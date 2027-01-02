@@ -318,8 +318,13 @@ priv fn clone_build_state_for_seed(
     }
 }
 
+priv fn carried_item_fits(stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem) -> bool {
+    let price_ok = match stage.budget_cap_div { .Some(cap) => it.cost_div <= cap, .None => true }
+    price_ok && it.req_lv <= stage.char_lv
+}
+
 /// Construct an initial legal `BuildState` seed for `stage`, carrying forward valid
-/// archetype, CI mode, flagship unique rings/helms, ascendancy, passives, jewels,
+/// archetype, CI mode, build-defining unique rings/helms, ascendancy, passives, jewels,
 /// and campaign choices from `prev_result` without violating stage caps.
 pub fn make_seed_state(
     cat: sebbuild.poe_catalog.Catalog,
@@ -377,15 +382,15 @@ pub fn make_seed_state(
         if find_item_in_slot(ps, .Ring2) is .Some(r2) {
             if r2.rarity == .Unique
                 && item_stat_val(r2, sebbuild.poe_types.STAT_ELE_TO_CHAOS_100) >= 1.0
-                && stage_allows_unique_name(cat, .Ring2, spec, stage, r2.name)
+                && carried_item_fits(stage, r2)
             {
                 carry_ring2 = .Some(r2.clone())
             }
         }
         if find_item_in_slot(ps, .Helmet) is .Some(h1) {
             if h1.rarity == .Unique
-                && item_stat_val(h1, sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) >= 4.0
-                && stage_allows_unique_name(cat, .Helmet, spec, stage, h1.name)
+                && item_stat_val(h1, sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) >= 1.0
+                && carried_item_fits(stage, h1)
             {
                 carry_helm = .Some(h1.clone())
             }

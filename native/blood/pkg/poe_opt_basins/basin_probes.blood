@@ -1,8 +1,8 @@
 // Unified data-driven BasinProbeSpec runner covering all 5 basin probe steps (Steps 2b–2f):
 //   (a) Chaos Inoculation (CI) basin (Step 2b)
-//   (b) Item-granted clear skill / Oro's Sacrifice basin + symmetric exit (Step 2c)
-//   (c) Surrounded basin (Constricting Command / surrounded_fewer_enemies >= 4) (Step 2d)
-//   (d) Elemental-to-Chaos conversion basin (Original Sin / ele_to_chaos_100 >= 1) (Step 2e)
+//   (b) Item-granted clear skill basin + symmetric exit (Step 2c)
+//   (c) Surrounded basin (surrounded_fewer_enemies) (Step 2d)
+//   (d) Elemental-to-Chaos conversion basin (ele_to_chaos_100 >= 1) (Step 2e)
 //   (e) Flat cooldown-reduction body basin (flat_cd_s <= -1.0) (Step 2f)
 //
 // Fixes W22 §4.3 & §4.4 cleanly by replacing 5 duplicated ad-hoc loops with a single
@@ -43,8 +43,6 @@ pub struct BasinProbeSpec {
     pub max_ci_hops: i32,
     pub require_post_invariant: bool,
     pub allow_symmetric_exit: bool,
-    pub flagship_unique_name: str,
-    pub granted_clear_skill_name: str,
     pub prefer_cultivated_in_chase: bool,
 }
 
@@ -72,14 +70,12 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         max_ci_hops: 24i32,
         require_post_invariant: true,
         allow_symmetric_exit: false,
-        flagship_unique_name: "",
-        granted_clear_skill_name: "",
         prefer_cultivated_in_chase: false,
     })
-    // Step 2c: Item-granted clear skill / Oro's Sacrifice basin (+ symmetric rare 2H exit)
+    // Step 2c: a weapon that grants its own clear skill (+ symmetric rare 2H exit)
     specs.push(BasinProbeSpec {
         kind: .ItemGrantedClearSkill,
-        name: "Oro's Sacrifice / Infernal Step Basin",
+        name: "Item-Granted Clear Skill Basin",
         target_slot: .Some(.Weapon1),
         required_stat_id: .None,
         required_stat_threshold: 0.0,
@@ -95,17 +91,15 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         max_ci_hops: 0i32,
         require_post_invariant: true,
         allow_symmetric_exit: true,
-        flagship_unique_name: "Oro's Sacrifice",
-        granted_clear_skill_name: "Infernal Step",
         prefer_cultivated_in_chase: false,
     })
-    // Step 2d: Surrounded basin (Constricting Command / surrounded_fewer_enemies >= 4)
+    // Step 2d: Surrounded basin (surrounded_fewer_enemies)
     specs.push(BasinProbeSpec {
         kind: .Surrounded,
         name: "Surrounded Basin",
         target_slot: .Some(.Helmet),
         required_stat_id: .Some(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES),
-        required_stat_threshold: 4.0,
+        required_stat_threshold: 1.0,
         required_stat_is_max: false,
         required_node_id: .None,
         pin_target_slot: true,
@@ -118,11 +112,9 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         max_ci_hops: 0i32,
         require_post_invariant: true,
         allow_symmetric_exit: false,
-        flagship_unique_name: "Constricting Command",
-        granted_clear_skill_name: "",
         prefer_cultivated_in_chase: true,
     })
-    // Step 2e: Elemental-to-Chaos conversion basin (Original Sin / ele_to_chaos_100 >= 1.0)
+    // Step 2e: Elemental-to-Chaos conversion basin (ele_to_chaos_100 >= 1.0)
     specs.push(BasinProbeSpec {
         kind: .EleToChaos,
         name: "Elemental-to-Chaos Conversion Basin",
@@ -141,8 +133,6 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         max_ci_hops: 0i32,
         require_post_invariant: true,
         allow_symmetric_exit: false,
-        flagship_unique_name: "Original Sin",
-        granted_clear_skill_name: "",
         prefer_cultivated_in_chase: false,
     })
     // Step 2f: Flat cooldown-reduction body armour basin (flat_cd_s <= -1.0)
@@ -164,8 +154,6 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
         max_ci_hops: 0i32,
         require_post_invariant: true,
         allow_symmetric_exit: false,
-        flagship_unique_name: "",
-        granted_clear_skill_name: "",
         prefer_cultivated_in_chase: false,
     })
     specs
@@ -265,6 +253,7 @@ pub fn item_matches_probe_slot(item: sebbuild.poe_types.LiteralItem, probe: Basi
 }
 
 pub fn item_satisfies_basin_stat(item: sebbuild.poe_types.LiteralItem, probe: BasinProbeSpec) -> bool {
+    if probe.kind == .ItemGrantedClearSkill { return !sebbuild.poe_types.granted_skill(item).0.is_empty() }
     let .Some(sid) = probe.required_stat_id else {
         return false
     }
@@ -312,39 +301,15 @@ pub fn state_has_basin_property(state: sebbuild.poe_types.BuildState, probe: Bas
             }
         }
     }
-    if probe.kind == .ItemGrantedClearSkill && probe.flagship_unique_name.len() > 0u64 {
-        if find_item_in_slot(state, .Weapon1) is .Some(w1) {
-            if w1.name == probe.flagship_unique_name {
-                return true
-            }
-        }
+    if probe.kind == .ItemGrantedClearSkill {
+        if find_item_in_slot(state, .Weapon1) is .Some(w1) { return item_satisfies_basin_stat(w1, probe) }
     }
     false
 }
 
-priv fn vec_contains_str_b(xs: [str], target: str) -> bool {
-    for x in xs {
-        if x == target {
-            return true
-        }
-    }
-    false
-}
-
-priv fn stage_allows_unique_name(
-    cat: sebbuild.poe_catalog.Catalog,
-    slot: sebbuild.poe_types.ItemSlot,
-    build_spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec,
-    unique_name: str,
-) -> bool {
-    let leg = sebbuild.poe_catalog.legal_uniques_for_stage(cat, slot, build_spec, stage)
-    for i in 0u64..leg.len() {
-        if leg[i].name == unique_name {
-            return true
-        }
-    }
-    false
+/// A probe for an item can only start once the stage can buy one, or to leave it.
+priv fn probe_has_item(probe: BasinProbeSpec, state: sebbuild.poe_types.BuildState, items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    probe.target_slot is .None || state_has_basin_property(state, probe) || !filter_candidates_for_probe(probe, items).is_empty()
 }
 
 pub fn set_or_replace_item(
@@ -471,18 +436,8 @@ pub fn should_run_basin_probe(
             hops_ok || is_es_archetype_name(build_spec.default_armour_archetype) || prev_had_ci
         },
         .ItemGrantedClearSkill => {
-            let has_granted = probe.granted_clear_skill_name.len() > 0u64
-                && vec_contains_str_b(stage.allowed_clear_skills.view_of(), probe.granted_clear_skill_name)
-                && stage.allowed_clear_skills.len() >= 2u64
-            if !has_granted {
-                return false
-            }
-            let currently_using = state_has_basin_property(state, probe)
-            if currently_using {
-                probe.allow_symmetric_exit
-            } else {
-                stage_allows_unique_name(cat, .Weapon1, build_spec, stage, probe.flagship_unique_name)
-            }
+            !state_has_basin_property(state, probe)
+                || (probe.allow_symmetric_exit && stage.allowed_clear_skills.len() != 1u64)
         },
         .Surrounded | .EleToChaos | .FlatCdBody => !state_has_basin_property(state, probe),
     }
@@ -519,6 +474,11 @@ pub struct BasinSeed {
     pub is_symmetric_exit: bool,
 }
 
+priv fn fewer_to_surround(it: sebbuild.poe_types.LiteralItem) -> f64 {
+    if item_has_stat(it, sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) { return item_stat_val(it, sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) }
+    surrounded_fewer_enemies_from_lines(it) ?? 0.0
+}
+
 priv fn rank_surrounded_candidates(
     items: [sebbuild.poe_types.LiteralItem],
     probe: BasinProbeSpec,
@@ -541,6 +501,10 @@ priv fn rank_surrounded_candidates(
         } else if a_atk > b_atk {
             .Less
         } else if a_atk < b_atk {
+            .Greater
+        } else if fewer_to_surround(a) > fewer_to_surround(b) {
+            .Less
+        } else if fewer_to_surround(a) < fewer_to_surround(b) {
             .Greater
         } else if a.cost_div < b.cost_div {
             .Less
@@ -631,6 +595,50 @@ priv fn clear_ci_incompatible_anoint(state: sebbuild.poe_types.BuildState) -> se
     state.clone()
 }
 
+/// The cheapest ring that turns elemental damage into Chaos.
+priv fn conversion_ring(items: [sebbuild.poe_types.LiteralItem]) -> Option<sebbuild.poe_types.LiteralItem> {
+    let out: Option<sebbuild.poe_types.LiteralItem> = .None
+    let price: f64 = 0.0
+    for it in items {
+        if it.slot != .Ring1 && it.slot != .Ring2 { continue }
+        if item_stat_val(it, sebbuild.poe_types.STAT_ELE_TO_CHAOS_100) < 1.0 || (out is .Some(_) && it.cost_div >= price) { continue }
+        let ring = it.clone()
+        ring.slot = .Ring2
+        price = it.cost_div
+        out = .Some(ring)
+    }
+    out
+}
+
+/// Equip a weapon that grants a skill and clear with that skill. A hybrid keeps
+/// the old weapons on the second set for the boss.
+priv fn with_granted_clear(
+    state: sebbuild.poe_types.BuildState, blade: sebbuild.poe_types.LiteralItem, hybrid: bool,
+) -> sebbuild.poe_types.BuildState {
+    let s = remove_item_slot(remove_item_slot(state, .Weapon2), .Offhand2)
+    if hybrid {
+        for (from, to) in [(sebbuild.poe_types.ItemSlot.Weapon1, sebbuild.poe_types.ItemSlot.Weapon2), (.Offhand1, .Offhand2)] {
+            if find_item_in_slot(state, from) is .Some(old) {
+                old.slot = to
+                s = set_or_replace_item(s, old)
+            }
+        }
+        s = remove_item_slot(s, .Offhand1)
+        for i in 0u64..s.skills.len() {
+            if s.skills[i].name == s.primary_boss_skill { s.skills[i].weapon_sets_mask = 2u8 }
+        }
+    }
+    s = set_or_replace_item(s, blade)
+    let (skill, level) = sebbuild.poe_types.granted_skill(blade)
+    if state.primary_clear_skill != state.primary_boss_skill { s = remove_skill_by_name(s, state.primary_clear_skill) }
+    s = remove_skill_by_name(s, skill)
+    s.primary_clear_skill = skill.clone()
+    s.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: skill, role: "clear", gem_lv: level, weapon_sets_mask: 1u8, granted_by_item: true,
+    })
+    s
+}
+
 /// Construct typed seed states for any of the 5 basin probes.
 pub fn build_basin_seeds(
     probe: BasinProbeSpec,
@@ -644,8 +652,8 @@ pub fn build_basin_seeds(
     let seeds = Vec.new<BasinSeed>()
     match probe.kind {
         .ChaosInoculation => {
-            let has_osin = stage_allows_unique_name(cat, .Ring2, build_spec, stage, "Original Sin")
-            let styles = if has_osin { ["tri_ele_crit", "phys_crit"] } else { ["phys_crit", "tri_ele_crit"] }
+            let ring = conversion_ring(candidate_items)
+            let styles = if ring is .Some(_) { ["tri_ele_crit", "phys_crit"] } else { ["phys_crit", "tri_ele_crit"] }
             for st_name in styles {
                 let s = state.clone()
                 s.disconnected_nodes = []
@@ -661,13 +669,10 @@ pub fn build_basin_seeds(
                     s.shared_nodes.push(sebbuild.poe_types.KS_CHAOS_INOCULATION)
                 }
                 s = clear_ci_incompatible_anoint(s)
-                if st_name == "tri_ele_crit" && has_osin {
-                    s = set_or_replace_item(s, sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32))
-                }
-                let pin_slot: Option<sebbuild.poe_types.ItemSlot> = if st_name == "tri_ele_crit" && has_osin {
-                    .Some(.Ring2)
-                } else {
-                    .None
+                let pin_slot: Option<sebbuild.poe_types.ItemSlot> = .None
+                if st_name == "tri_ele_crit" && ring is .Some(r) {
+                    s = set_or_replace_item(s, r)
+                    pin_slot = .Some(.Ring2)
                 }
                 seeds.push(BasinSeed {
                     label: if st_name == "tri_ele_crit" { "ci_tri_ele" } else { "ci_phys" },
@@ -685,57 +690,43 @@ pub fn build_basin_seeds(
             let currently_using = state_has_basin_property(state, probe)
             let alt_2h = find_first_2h_base(cat, build_spec, stage)
             if !currently_using {
-                let oro_w1 = sebbuild.poe_catalog.make_oros_sacrifice(cat, stage.tier, .Weapon1)
-                if alt_2h is .Some(b2h) {
-                    let s_hyb = set_or_replace_item(state, oro_w1)
-                    s_hyb = remove_item_slot(s_hyb, .Offhand1)
-                    s_hyb = set_or_replace_item(
-                        s_hyb,
-                        make_rare_weapon_shell(cat, .Weapon2, b2h, stage, "Basin 2H Boss Sword"),
-                    )
-                    s_hyb = remove_item_slot(s_hyb, .Offhand2)
-                    seeds.push(BasinSeed {
-                        label: "oro_hybrid",
-                        state: s_hyb,
-                        pinned_slot: .Some(.Weapon1),
-                        exclude_unique_name: "",
-                        extra_required_node: .None,
-                        weapon_style: "phys_crit",
-                        ci_es_mode: state_is_ci(state),
-                        is_symmetric_exit: false,
-                    })
+                let tried = Vec.new<str>()
+                for blade in candidate_items {
+                    if !item_matches_probe_slot(blade, probe) || !item_satisfies_basin_stat(blade, probe)
+                        || tried.contains(blade.name) { continue }
+                    tried.push(blade.name.clone())
+                    // The weapon brings the clear skill. The old weapons stay for the boss
+                    // on the second set, or the new one serves both.
+                    for hybrid in [true, false] {
+                        let s = with_granted_clear(state, blade, hybrid)
+                        if is_two_hand_weapon_class(item_weapon_class(cat, blade)) { s = remove_item_slot(s, .Offhand1) }
+                        seeds.push(BasinSeed {
+                            label: if hybrid { "granted_hybrid" } else { "granted_shared" },
+                            state: s,
+                            pinned_slot: .Some(.Weapon1),
+                            exclude_unique_name: "",
+                            extra_required_node: .None,
+                            weapon_style: "phys_crit",
+                            ci_es_mode: state_is_ci(state),
+                            is_symmetric_exit: false,
+                        })
+                    }
                 }
-                let s_sh = set_or_replace_item(state, oro_w1)
-                s_sh = remove_item_slot(s_sh, .Offhand1)
-                s_sh = remove_item_slot(s_sh, .Weapon2)
-                s_sh = remove_item_slot(s_sh, .Offhand2)
-                seeds.push(BasinSeed {
-                    label: "oro_shared",
-                    state: s_sh,
-                    pinned_slot: .Some(.Weapon1),
-                    exclude_unique_name: "",
-                    extra_required_node: .None,
-                    weapon_style: "fire_crit",
-                    ci_es_mode: state_is_ci(state),
-                    is_symmetric_exit: false,
-                })
             } else if probe.allow_symmetric_exit {
-                if alt_2h is .Some(b2h) {
+                if alt_2h is .Some(b2h) && find_item_in_slot(state, .Weapon1) is .Some(w1) {
                     let s_rare = set_or_replace_item(
                         state,
-                        make_rare_weapon_shell(cat, .Weapon1, b2h, stage, "Rare Non-Oro 2H Sword"),
+                        make_rare_weapon_shell(cat, .Weapon1, b2h, stage, "Rare Two-Hander"),
                     )
                     s_rare = remove_item_slot(s_rare, .Offhand1)
                     s_rare = remove_item_slot(s_rare, .Weapon2)
                     s_rare = remove_item_slot(s_rare, .Offhand2)
-                    if probe.granted_clear_skill_name.len() > 0u64 {
-                        s_rare = remove_skill_by_name(s_rare, probe.granted_clear_skill_name)
-                    }
+                    s_rare = remove_skill_by_name(s_rare, sebbuild.poe_types.granted_skill(w1).0)
                     seeds.push(BasinSeed {
-                        label: "rare_non_oro",
+                        label: "rare_exit",
                         state: s_rare,
                         pinned_slot: .None,
-                        exclude_unique_name: probe.flagship_unique_name.clone(),
+                        exclude_unique_name: w1.name.clone(),
                         extra_required_node: .None,
                         weapon_style: "phys_crit",
                         ci_es_mode: state_is_ci(state),
@@ -762,14 +753,8 @@ pub fn build_basin_seeds(
         },
         .EleToChaos => {
             let cands = rank_ele_to_chaos_candidates(candidate_items, probe)
-            let chosen_ring: Option<sebbuild.poe_types.LiteralItem> = if cands.len() > 0u64 {
-                Option.Some(cands[0u64].clone())
-            } else if stage_allows_unique_name(cat, .Ring2, build_spec, stage, "Original Sin") {
-                Option.Some(sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32))
-            } else {
-                Option.None
-            }
-            if chosen_ring is .Some(ring) {
+            if cands.len() > 0u64 {
+                let ring = cands[0u64].clone()
                 let base_st = remove_item_slot(remove_item_slot(state, .Weapon2), .Offhand2)
                 if stage.max_respec_from_prev is .None {
                     base_st.ws1_nodes = []
@@ -888,12 +873,7 @@ pub fn satisfies_post_invariant(
         }
         return state_has_basin_property(cand_state, probe)
     }
-    if probe.kind == .ItemGrantedClearSkill && probe.flagship_unique_name.len() > 0u64 {
-        let .Some(w1) = find_item_in_slot(cand_state, .Weapon1) else {
-            return false
-        }
-        return w1.name == probe.flagship_unique_name
-    }
+    if probe.kind == .ItemGrantedClearSkill { return state_has_basin_property(cand_state, probe) }
     true
 }
 
@@ -968,14 +948,13 @@ pub fn run_basin_probe(
     }
     let start_ns = now_fn()
     let alloc_s: f64 = compute_probe_budget_s(probe, remaining_budget_s, stage.tier)
-    let probe_cands = filter_candidates_for_probe(probe, candidate_items)
     let seeds = build_basin_seeds(
         probe,
         state,
         build_spec,
         stage,
         cat,
-        probe_cands.view_of(),
+        candidate_items,
         venom_draught_locked,
     )
     if seeds.len() == 0u64 || alloc_s <= 0.0 {
@@ -1137,7 +1116,7 @@ pub fn run_all_basin_probes(
                 rem_s,
                 ci_hops_opt,
                 prev_had_ci,
-            ) {
+            ) && probe_has_item(probes[k], cur_st, candidate_items) {
                 eligible_left = eligible_left + 1i32
             }
         }

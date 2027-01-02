@@ -1,0 +1,25 @@
+namespace sebbuild.poe_optimizer
+
+// The pool comes from the item data, so a unique with such a line is found whatever its name.
+test "Basin uniques are found by what they do for both builds" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        for (spec, name) in [(sebbuild.poe_specs.chayula_dagger_spec(), "Belmund's Bane"), (sebbuild.poe_specs.maa_sword_spec(), "Oro's Sacrifice")] {
+            let stage = spec.stages[9u64]
+            let st = sebbuild.poe_types.BuildState {
+                build_id: spec.build_id.clone(), stage_num: 10i32, stage_name: "Chase", char_lv: stage.char_lv,
+                class_name: spec.class_name.clone(), ascendancy: "",
+                shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+                asc_nodes: [], disconnected_nodes: [], travel_attrs: [], items: [], skills: [], jewels: [],
+                campaign_choices: sebbuild.poe_types.CampaignChoices {},
+                primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
+            }
+            let pool = build_basin_unique_candidates(world, spec, stage, st)
+            let names = Vec.new<str>()
+            for it in pool.view_of() { if !names.contains(it.name) { names.push(it.name.clone()) } }
+            std.sys.Stdio.write_out("${spec.build_id}: ${std.text.join(names, ", ")}\n")?
+            for want in ["Temporalis", "Constricting Command", "Original Sin"] { assert names.contains(want) }
+            assert names.contains(name)
+        }
+    }
+}

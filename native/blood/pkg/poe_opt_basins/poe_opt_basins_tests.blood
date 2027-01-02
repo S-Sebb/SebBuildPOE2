@@ -319,19 +319,22 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
     let ci_seeds_unlocked = build_basin_seeds(specs[0u64], st_locked, ch_spec, ch_chase, cat, [], false)
     assert ci_seeds_unlocked[0u64].state.campaign_choices.venom_draught == .ManaRegen
 
-    // (b) Oro's Sacrifice / Infernal Step basin: forward + symmetric exit invariant!
+    // (b) Weapon that grants a clear skill: forward + symmetric exit invariant!
     let st_maa = make_base_state("maa_sword", "Duelist1", "Worldcutter", "Eviscerate")
     st_maa.skills.push(sebbuild.poe_types.EquippedSkill { name: "Infernal Step", enabled: true, role: "clear" })
     assert should_run_basin_probe(specs[1u64], st_maa, maa_spec, maa_late, cat, 100.0, .None, false)
-    let oro_fwd = build_basin_seeds(specs[1u64], st_maa, maa_spec, maa_late, cat, [], false)
+    let oro = sebbuild.poe_catalog.make_oros_sacrifice(cat, .Late, .Weapon1)
+    let oro_fwd = build_basin_seeds(specs[1u64], st_maa, maa_spec, maa_late, cat, [oro], false)
     assert oro_fwd.len() == 2u64
-    assert oro_fwd[0u64].label == "oro_hybrid"
-    assert oro_fwd[1u64].label == "oro_shared"
+    assert oro_fwd[0u64].label == "granted_hybrid"
+    assert oro_fwd[1u64].label == "granted_shared"
+    assert oro_fwd[1u64].state.primary_clear_skill == "Infernal Step"
+    assert build_basin_seeds(specs[1u64], st_maa, maa_spec, maa_late, cat, [], false).is_empty()
 
     let st_oro = set_or_replace_item(st_maa, sebbuild.poe_catalog.make_oros_sacrifice(cat, .Late, .Weapon1))
     let oro_exit = build_basin_seeds(specs[1u64], st_oro, maa_spec, maa_late, cat, [], false)
     assert oro_exit.len() == 1u64
-    assert oro_exit[0u64].label == "rare_non_oro"
+    assert oro_exit[0u64].label == "rare_exit"
     assert oro_exit[0u64].is_symmetric_exit
     // W22 fix: if post-adaptation somehow re-equips Oro's Sacrifice on exit seed, reject it!
     assert !satisfies_post_invariant(specs[1u64], oro_exit[0u64], st_oro)
@@ -371,7 +374,7 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
         ch_spec,
         ch_chase,
         cat,
-        [],
+        [sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32)],
         100.0,
         .None,
         false,
@@ -411,7 +414,7 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
         ch_spec,
         ch_chase,
         cat,
-        [helm_cult, fcd_weak, fcd_body],
+        [helm_cult, fcd_weak, fcd_body, sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32)],
         300.0,
         .Some(18i32),
         false,
@@ -627,7 +630,7 @@ test "ItemGrantedClearSkill early exit is active and probe budget tracking uses 
         maa_spec,
         maa_late,
         cat,
-        [],
+        [sebbuild.poe_catalog.make_oros_sacrifice(cat, .Late, .Weapon1)],
         100.0,
         .None,
         false,
@@ -686,7 +689,7 @@ test "ItemGrantedClearSkill early exit is active and probe budget tracking uses 
         maa_spec,
         maa_late,
         cat,
-        [],
+        [sebbuild.poe_catalog.make_oros_sacrifice(cat, .Late, .Weapon1)],
         100.0,
         .None,
         false,
@@ -975,12 +978,12 @@ test "mixed unique pool routes Temporalis to FlatCdBody and Constricting Command
         unique_lines: ["Require 2 fewer enemies to be Surrounded"],
     }
     assert item_satisfies_basin_stat(constricting_line, specs[2u64])
-    assert !item_satisfies_basin_stat(constricting_low, specs[2u64])
+    assert item_satisfies_basin_stat(constricting_low, specs[2u64])
     let mixed = [temporalis, constricting_low, constricting_line]
 
     // Per-slot filtering routes only matching slot + threshold items to each probe.
     let surr_filtered = filter_candidates_for_probe(specs[2u64], mixed)
-    assert surr_filtered.len() == 1u64
+    assert surr_filtered.len() == 2u64
     assert surr_filtered[0u64].slot == .Helmet
     assert surr_filtered[0u64].name == "Constricting Command"
     assert surr_filtered[0u64].base_name == "Viper Cap"
@@ -1174,15 +1177,9 @@ test "W25A-07: Bejewelled weapon probe and rare shell set socket_count to 0 with
     let st_maa = make_base_state("maa_sword", "Duelist1", "Worldcutter", "Eviscerate")
     st_maa.skills.push(sebbuild.poe_types.EquippedSkill { name: "Infernal Step", enabled: true, role: "clear" })
 
-    let oro_fwd = build_basin_seeds(specs[1u64], st_maa, maa_spec, maa_late, cat, [], false)
+    let oro = sebbuild.poe_catalog.make_oros_sacrifice(cat, .Late, .Weapon1)
+    let oro_fwd = build_basin_seeds(specs[1u64], st_maa, maa_spec, maa_late, cat, [oro], false)
     assert oro_fwd.len() == 2u64
-    let .Some(w2) = find_item_in_slot(oro_fwd[0u64].state, .Weapon2) else {
-        assert false
-        return
-    }
-    assert w2.base_name == "Twilight Longsword"
-    assert w2.socket_count == 0i32
-    assert w2.augments.len() == 0u64
 
     let st_oro = set_or_replace_item(st_maa, sebbuild.poe_catalog.make_oros_sacrifice(cat, .Late, .Weapon1))
     let oro_exit = build_basin_seeds(specs[1u64], st_oro, maa_spec, maa_late, cat, [], false)

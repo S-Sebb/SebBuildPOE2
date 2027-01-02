@@ -310,3 +310,23 @@ pub fn item_grants_banned_keystone(it: LiteralItem) -> bool {
     for line in it.unique_lines { if line_grants_banned_keystone(line) { return true } }
     false
 }
+
+/// The skill a worn item grants and its level ("Grants Skill: Level 13 Infernal Step"), or ("", 0).
+pub fn granted_skill(it: LiteralItem) -> (str, i32) {
+    let prefix = "Grants Skill: Level "
+    for lines in [it.unique_lines.view_of(), it.implicit_lines_override.view_of()] {
+        for line in lines {
+            if !std.text.starts_with(line, prefix) { continue }
+            let at = prefix.len()
+            let level: i32 = 0i32
+            while at < line.len() && line.byte(at) >= 48u8 && line.byte(at) <= 57u8 {
+                level = level * 10i32 + (line.byte(at) - 48u8).to_i32()
+                at += 1u64
+            }
+            let name = std.bytes.Bytes.with_capacity(line.len())
+            for i in (at + 1u64)..line.len() { name.push_byte(line.byte(i)) }
+            return (name.to_str() ?? "", level)
+        }
+    }
+    ("", 0i32)
+}
