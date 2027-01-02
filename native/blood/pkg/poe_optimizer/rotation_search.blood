@@ -39,6 +39,62 @@ priv fn is_simulated_curse(name: str) -> bool {
     false
 }
 
+priv fn curse_bound_to_host(sk: sebbuild.poe_types.EquippedSkill, host_name: str) -> bool {
+    let hk = sebbuild.poe_types.norm_key(host_name)
+    let tk = sebbuild.poe_types.norm_key(sk.triggered_by)
+    if tk == hk { return true }
+    if tk.is_empty() || hk == "blasphemy" {
+        for link in sk.supports.view_of() {
+            if sebbuild.poe_types.norm_key(link) == hk { return true }
+        }
+    }
+    false
+}
+
+priv fn extra_curse_limit_for_mask(snap: sebbuild.poe_opt_travel_gems.EvalSnapshot, mask: u8) -> i32 {
+    let lim = 999i32
+    for ws in 0u64..snap.ws_stats.len() {
+        let bit = 1u8 << ws.to_u8()
+        if (mask & bit) != 0u8 {
+            let ex = snap.ws_stats[ws].stats.get(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT).to_i32()
+            lim = std.num.min(lim, ex)
+        }
+    }
+    if lim == 999i32 { 0i32 } else { lim }
+}
+
+priv fn can_drop_reserved_skill(
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.BuildState, i: u64, mask: u8,
+) -> bool {
+    let old = st.skills[i]
+    if !old.enabled || old.granted_by_item || old.granted_by_asc || !base.skills[i].triggered_by.is_empty()
+        || old.name == st.primary_boss_skill || old.name == st.primary_clear_skill
+        || (old.weapon_sets_mask & mask) == 0u8 { return false }
+    let reserved = old.role == "spirit" || old.role == "herald" || old.role == "banner"
+    if !reserved { return false }
+    for child in st.skills.view_of() {
+        if child.enabled && curse_bound_to_host(child, old.name) { return false }
+    }
+    true
+}
+
+priv fn fit_gem_level_for_budget(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    sk: sebbuild.poe_types.SkillSpec, eq: sebbuild.poe_types.EquippedSkill,
+    mut trial: sebbuild.poe_types.BuildState, at: u64,
+) -> bool {
+    if eq.granted_by_item || eq.granted_by_asc || stage_budget_ok(world.economy, trial, stage) { return true }
+    let floor = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+    let lv = eq.gem_lv
+    while lv > floor {
+        lv -= 1i32
+        if !sebbuild.poe_gems.skill_has_level_row(sk, lv) { continue }
+        trial.skills[at].gem_lv = lv
+        if stage_budget_ok(world.economy, trial, stage) { return true }
+    }
+    stage_budget_ok(world.economy, trial, stage)
+}
+
 // Puts each other simulated Curse in the place of the one a Blasphemy or trigger gem holds.
 priv fn swap_bound_curse(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
@@ -48,7 +104,7 @@ priv fn swap_bound_curse(
     let evals = 0u64
     for i in 0u64..st.skills.len() {
         let old = st.skills[i]
-        if !old.enabled || old.triggered_by != host.name || !is_simulated_curse(old.name) { continue }
+        if !old.enabled || !curse_bound_to_host(old, host.name) || !is_simulated_curse(old.name) { continue }
         for name in sebbuild.poe_sim.SIMULATED_CURSES {
             if sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), name) { continue }
             let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { continue }
@@ -61,6 +117,61 @@ priv fn swap_bound_curse(
             let trial = st.clone()
             trial.skills[i] = curse
             evals += rotation_keep(world, spec, stage, trial, mut winners, mut paid)
+        }
+    }
+    evals
+}
+
+// When extra Curse limit allows (>= 2), try adding another simulated Curse into an existing Blasphemy.
+priv fn add_bound_curse(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, host: sebbuild.poe_types.EquippedSkill,
+    mask: u8, extra_limit: i32, ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+    mut winners: Vec<RotationPick>, mut paid: RotationTrials,
+) -> u64 {
+    let bound_count = 0i32
+    for sk in st.skills.view_of() {
+        if sk.enabled && curse_bound_to_host(sk, host.name) && is_simulated_curse(sk.name) {
+            bound_count += 1i32
+        }
+    }
+    if bound_count >= 1i32 + extra_limit { return 0u64 }
+    let evals = 0u64
+    for name in sebbuild.poe_sim.SIMULATED_CURSES {
+        if sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), name) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { continue }
+        if !ctx.eligible_skill_ids.contains(id) { continue }
+        let csk = world.gems.skills[id.to_u64()]
+        let .Some(curse) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(
+            st, csk, stage, "curse", mask, ctx) else { continue }
+        curse.triggered_by = host.name.clone()
+        curse.quality = 0i32
+        let full = sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max
+            && sebbuild.poe_types.uses_active_gem_slot(curse)
+        if !full {
+            let trial = st.clone()
+            let at = trial.skills.len()
+            trial.skills.push(curse.clone())
+            if fit_gem_level_for_budget(world, stage, csk, curse, mut trial, at) {
+                evals += rotation_keep(world, spec, stage, trial, mut winners, mut paid)
+            }
+        }
+        // Also try freeing Spirit (and a slot) by dropping 1 or 2 smaller non-primary Spirit skills.
+        for i in 0u64..st.skills.len() {
+            if !can_drop_reserved_skill(st, st, i, mask) { continue }
+            let trial = st.clone()
+            trial.skills[i] = curse.clone()
+            if fit_gem_level_for_budget(world, stage, csk, curse, mut trial, i) {
+                evals += rotation_keep(world, spec, stage, trial, mut winners, mut paid)
+            }
+            for j in (i + 1u64)..st.skills.len() {
+                if !can_drop_reserved_skill(st, st, j, mask) { continue }
+                let trial2 = trial.clone()
+                trial2.skills[j].enabled = false
+                if fit_gem_level_for_budget(world, stage, csk, curse, mut trial2, i) {
+                    evals += rotation_keep(world, spec, stage, trial2, mut winners, mut paid)
+                }
+            }
         }
     }
     evals
@@ -636,6 +747,12 @@ fn search_rotation_utilities(
                     let old = st.skills[idx]
                     if bind && old.weapon_sets_mask == mask {
                         evals += swap_bound_curse(world, spec, stage, st, old, ctx, mut winners, mut paid)
+                        if old.name == "Blasphemy" {
+                            let extra_lim = extra_curse_limit_for_mask(snap, mask)
+                            if extra_lim >= 1i32 {
+                                evals += add_bound_curse(world, spec, stage, st, old, mask, extra_lim, ctx, mut winners, mut paid)
+                            }
+                        }
                         continue
                     }
                     if old.weapon_sets_mask == mask || !old.triggered_by.is_empty() || bind || old.granted_by_item
@@ -685,29 +802,35 @@ fn search_rotation_utilities(
                             trial.skills.push(eq.clone())
                         } else {
                             let old = st.skills[i]
-                            if !old.enabled || old.granted_by_item || old.granted_by_asc || !base.skills[i].triggered_by.is_empty()
-                                || old.name == st.primary_boss_skill || old.name == st.primary_clear_skill
-                                || (old.weapon_sets_mask & mask) == 0u8 { continue }
-                            if for child in st.skills.view_of() {
-                                if child.enabled && child.triggered_by == old.name { break true }
-                            } else { false } { continue }
-                            let reserved = old.role == "spirit" || old.role == "herald" || old.role == "banner"
-                            if persistent != reserved || (!persistent && (!need_slot || old.role == "travel")) { continue }
+                            if persistent {
+                                if !can_drop_reserved_skill(st, base, i, mask) { continue }
+                            } else {
+                                if !old.enabled || old.granted_by_item || old.granted_by_asc || !base.skills[i].triggered_by.is_empty()
+                                    || old.name == st.primary_boss_skill || old.name == st.primary_clear_skill
+                                    || (old.weapon_sets_mask & mask) == 0u8 { continue }
+                                if for child in st.skills.view_of() {
+                                    if child.enabled && curse_bound_to_host(child, old.name) { break true }
+                                } else { false } { continue }
+                                let reserved = old.role == "spirit" || old.role == "herald" || old.role == "banner"
+                                if reserved || !need_slot || old.role == "travel" { continue }
+                            }
                             trial.skills[i] = eq.clone()
                         }
                         // Use the highest fitting gem the remaining ledger can pay for.
-                        if !eq.granted_by_item && !eq.granted_by_asc && !stage_budget_ok(world.economy, trial, stage) {
-                            let floor = sebbuild.poe_gems.skill_min_obtainable_level(sk)
-                            let lv = eq.gem_lv
-                            while lv > floor {
-                                lv -= 1i32
-                                if !sebbuild.poe_gems.skill_has_level_row(sk, lv) { continue }
-                                trial.skills[at].gem_lv = lv
-                                if stage_budget_ok(world.economy, trial, stage) { break }
-                            }
-                            if !stage_budget_ok(world.economy, trial, stage) { continue }
+                        if fit_gem_level_for_budget(world, stage, sk, eq, mut trial, at) {
+                            evals += rotation_keep(world, spec, stage, trial, mut winners, mut paid)
                         }
-                        evals += rotation_keep(world, spec, stage, trial, mut winners, mut paid)
+                        // Allow Blasphemy + Curse to drop up to 2 smaller non-primary Spirit skills (e.g. two 30-Spirit skills).
+                        if eq.name == "Blasphemy" && persistent && i < st.skills.len() {
+                            for j in (i + 1u64)..st.skills.len() {
+                                if !can_drop_reserved_skill(st, base, j, mask) { continue }
+                                let trial2 = trial.clone()
+                                trial2.skills[j].enabled = false
+                                if fit_gem_level_for_budget(world, stage, sk, eq, mut trial2, at) {
+                                    evals += rotation_keep(world, spec, stage, trial2, mut winners, mut paid)
+                                }
+                            }
+                        }
                     }
                 }
             }

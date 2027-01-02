@@ -7527,6 +7527,27 @@ test "W31 Despair spends mana and takes effect only after its cast and delay" {
     assert report.mana.total_spent == 160.0
 }
 
+test "active_curse_ele_res_delta and active_curse_armour_reduction_flat track active windows and auras" {
+    let u = UtilitySkillState.empty()
+    u.curse_count = 2i32
+    let ew = CurseEntry.empty()
+    ew.active = true
+    ew.ele_res_delta = -29.5
+    ew.active_from = 2.0
+    ew.active_until = 10.0
+    let vuln = CurseEntry.empty()
+    vuln.active = true
+    vuln.is_aura = true
+    vuln.armour_reduction_flat = 5500.0
+    u.curses[0u64] = ew
+    u.curses[1u64] = vuln
+    assert active_curse_ele_res_delta(u, 1.99) == 0.0
+    assert active_curse_ele_res_delta(u, 2.00) == -29.5
+    assert active_curse_ele_res_delta(u, 10.00) == 0.0
+    assert active_curse_armour_reduction_flat(u, 0.0) == 5500.0
+    assert active_curse_armour_reduction_flat(u, 99.0) == 5500.0
+}
+
 priv fn hit_channel_timer(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
     let h = HitEvalOutput.simple_phys(1.0, 100.0 * (1.0 + st.continuous_channel_s), 0.0)
     h.flags = HIT_FLAG_ATTACK | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CHANNEL_KEEP

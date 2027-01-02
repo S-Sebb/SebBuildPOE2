@@ -8796,3 +8796,184 @@ test "Withering Presence, Cloak of Darkness, and Scavenged Plating datamine tabl
     let ex_alt = build_defense_extras_for_ws(st, 2u8, ws, TreeExtraFlags.empty(), rf_alt, true, false)
     assert std.f64.abs(ex_alt.scavenged_plating_more_ar_per_stack - 0.05) < 1e-9
 }
+
+test "Vulnerability and Elemental Weakness match GGPK tables, hit DPS, curse limits, Blasphemy host supports, and Whispers of Doom" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let state = mk_test_state_w14b(95i32)
+        let ws = mk_test_ws_stats_w14b()
+        let pb = std.Map.new<str, i32>()
+
+        // 1. SIMULATED_CURSES includes Vulnerability and Elemental Weakness.
+        assert SIMULATED_CURSES.len() == 5u64
+        assert curse_min_level("vulnerability") == 7i32
+        assert curse_min_level("elemental weakness") == 7i32
+
+        // 2. Vulnerability: Lv 7, 15 (target cap 74), 20, 40 tables & boss 0.5x penalty & quality & phys gem lv.
+        state.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Vulnerability", gem_lv: 15i32, quality: 20i32, role: "curse", weapon_sets_mask: 1u8,
+            supports: ["Heightened Curse"],
+        }]
+        let v_rf = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert v_rf.curses.len() == 1u64
+        assert v_rf.curses[0u64].max_target_level == 74i32
+        assert std.f64.abs(v_rf.curses[0u64].armour_reduction_flat - 6818.0 * 1.35) < 1e-9
+        let v_u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
+        configure_curses(mut v_u, v_rf.curses.view_of(), 82i32, .Boss)
+        assert v_u.curse_count == 0i32
+        configure_curses(mut v_u, v_rf.curses.view_of(), 74i32, .Boss)
+        assert v_u.curse_count == 1i32
+        assert std.f64.abs(v_u.curses[0u64].armour_reduction_flat - 6818.0 * 1.35 * 0.50) < 1e-9
+
+        // Lv 7, 20, and 40 (via STAT_PHYSICAL_GEM_LV / STAT_ALL_GEM_LV).
+        state.skills[0u64].gem_lv = 7i32
+        state.skills[0u64].quality = 0i32
+        state.skills[0u64].supports = []
+        let v7 = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses[0u64]
+        assert std.f64.abs(v7.armour_reduction_flat - 382.0) < 1e-9
+        assert v7.max_target_level == 39i32
+        assert std.f64.abs(v7.mana_cost - 76.0) < 1e-9
+        assert std.f64.abs(v7.dur_s - 8.2) < 1e-9
+        assert std.f64.abs(v7.delay_s - 1.5) < 1e-9
+
+        state.skills[0u64].gem_lv = 20i32
+        let v20 = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses[0u64]
+        assert std.f64.abs(v20.armour_reduction_flat - 19210.0) < 1e-9
+        assert v20.max_target_level == 0i32
+        assert std.f64.abs(v20.mana_cost - 178.0) < 1e-9
+        assert std.f64.abs(v20.dur_s - 9.0) < 1e-9
+
+        // Verify Physical hit damage increases when enemy Armour is reduced by Vulnerability.
+        let enemy_arm = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+        enemy_arm.armour = 20000.0
+        let phys_ws = mk_test_ws_stats_w14b()
+        phys_ws.weapon_min[0u64] = 100.0
+        phys_ws.weapon_max[0u64] = 100.0
+        phys_ws.accuracy = 10000.0
+        phys_ws.weapon_crit_pct = 0.0
+        let .Some(ds_id) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Dagger Stab") else { assert false; return () }
+        let phys_sk = world.gems.skills[ds_id.to_u64()].clone()
+        let phys_eq = sebbuild.poe_types.EquippedSkill { name: phys_sk.name.clone(), gem_lv: 20i32, enabled: true, weapon_sets_mask: 1u8 }
+        let phys_tpl = sebbuild.poe_sim_hit.build_skill_hit_template(phys_ws, phys_sk, phys_eq, [], enemy_arm)
+        let ds_no_vuln = sebbuild.poe_sim_hit.HitDynState.default()
+        let ds_vuln = sebbuild.poe_sim_hit.HitDynState.default()
+        ds_vuln.enemy_armour_reduction_flat = v20.armour_reduction_flat * 0.50
+        let dmg_no_vuln = sebbuild.poe_sim_hit.evaluate_template_hit(phys_tpl, ds_no_vuln).total_post_mit
+        let dmg_vuln = sebbuild.poe_sim_hit.evaluate_template_hit(phys_tpl, ds_vuln).total_post_mit
+        assert dmg_vuln > dmg_no_vuln
+
+        // 3. Elemental Weakness: Lv 7, 20, 40 tables & boss 0.5x penalty & Elemental hit DPS.
+        state.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Elemental Weakness", gem_lv: 7i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8,
+        }]
+        let ew7 = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses[0u64]
+        assert std.f64.abs(ew7.ele_res_delta + 46.0) < 1e-9
+        assert ew7.max_target_level == 39i32
+        assert std.f64.abs(ew7.mana_cost - 76.0) < 1e-9
+        assert std.f64.abs(ew7.dur_s - 8.2) < 1e-9
+
+        state.skills[0u64].gem_lv = 20i32
+        let ew20 = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses[0u64]
+        assert std.f64.abs(ew20.ele_res_delta + 59.0) < 1e-9
+        assert ew20.max_target_level == 0i32
+        assert std.f64.abs(ew20.mana_cost - 178.0) < 1e-9
+        assert std.f64.abs(ew20.dur_s - 9.0) < 1e-9
+
+        let ws_lv40 = mk_test_ws_stats_w14b()
+        ws_lv40.stats.set(sebbuild.poe_types.STAT_ALL_GEM_LV, 20.0)
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Vulnerability", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Elemental Weakness", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8 },
+        ]
+        let c40 = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws_lv40, pb).curses
+        assert std.f64.abs(c40[0u64].armour_reduction_flat - 57100.0) < 1e-9
+        assert std.f64.abs(c40[1u64].ele_res_delta + 74.0) < 1e-9
+
+        let enemy_ele = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+        enemy_ele.res[1u64] = 0.50
+        enemy_ele.res[2u64] = 0.50
+        enemy_ele.res[3u64] = 0.50
+        let ele_ws = mk_test_ws_stats_w14b()
+        ele_ws.weapon_min = [0.0, 100.0, 100.0, 100.0, 0.0]
+        ele_ws.weapon_max = [0.0, 100.0, 100.0, 100.0, 0.0]
+        ele_ws.accuracy = 10000.0
+        ele_ws.weapon_crit_pct = 0.0
+        let ele_tpl = sebbuild.poe_sim_hit.build_skill_hit_template(ele_ws, phys_sk, phys_eq, [], enemy_ele)
+        let ds_ew = sebbuild.poe_sim_hit.HitDynState.default()
+        ds_ew.enemy_ele_res_delta = ew20.ele_res_delta * 0.50
+        let dmg_no_ew = sebbuild.poe_sim_hit.evaluate_template_hit(ele_tpl, ds_no_vuln).total_post_mit
+        let dmg_ew = sebbuild.poe_sim_hit.evaluate_template_hit(ele_tpl, ds_ew).total_post_mit
+        assert dmg_ew > dmg_no_ew
+
+        // 4. Curse limit: Vulnerability + Enfeeble triggers legality error when limit is 1.
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Vulnerability", gem_lv: 20i32, role: "curse", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Enfeeble", gem_lv: 20i32, role: "curse", weapon_sets_mask: 1u8 },
+        ]
+        let ve = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses
+        let lim_err = Vec.new<str>()
+        check_curses(ve.view_of(), ws.stats, 1u8, mut lim_err)
+        assert lim_err.len() == 1u64
+
+        // Elemental Weakness + Enfeeble also triggers legality error when limit is 1.
+        state.skills[0u64].name = "Elemental Weakness"
+        let ee = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses
+        let lim_err2 = Vec.new<str>()
+        check_curses(ee.view_of(), ws.stats, 1u8, mut lim_err2)
+        assert lim_err2.len() == 1u64
+
+        // 5. Blasphemy host supports fold into bound curses without double-counting.
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Blasphemy", gem_lv: 18i32, quality: 0i32, role: "spirit", weapon_sets_mask: 1u8,
+                supports: ["Heightened Curse"],
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Elemental Weakness", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8,
+                triggered_by: "Blasphemy", supports: [],
+            },
+        ]
+        // Blasphemy Lv18 = 42% less -> 0.58 mult; Heightened Curse on host = +25% inc -> 1.25 scale.
+        let bl_hc = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses[0u64]
+        assert bl_hc.is_aura && bl_hc.delay_s == 0.0
+        assert std.f64.abs(bl_hc.ele_res_delta + 59.0 * 1.25 * 0.58) < 1e-9
+
+        // Listing Heightened Curse on BOTH host and child must NOT double-count it.
+        state.skills[1u64].supports = ["Heightened Curse"]
+        let bl_hc_dup = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses[0u64]
+        assert std.f64.abs(bl_hc_dup.ele_res_delta + 59.0 * 1.25 * 0.58) < 1e-9
+
+        // Uhtred's Exodus on Blasphemy host (sole support) adds +3 to Blasphemy level: Lv18 -> Lv21 (40% less -> 0.60 mult).
+        state.skills[0u64].supports = ["Uhtred's Exodus"]
+        state.skills[1u64].supports = []
+        let bl_uht = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses[0u64]
+        assert std.f64.abs(bl_uht.ele_res_delta + 59.0 * 0.60) < 1e-9
+
+        // Dialla's Desire on Blasphemy host adds +1 level (Lv18 -> Lv19, 41% less -> 0.59 mult) and +5% Q (for Gemling alt quality).
+        state.skills[0u64].supports = ["Dialla's Desire"]
+        let bl_dialla = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses[0u64]
+        assert std.f64.abs(bl_dialla.ele_res_delta + 59.0 * 0.59) < 1e-9
+        let ws_gemling = mk_test_ws_stats_w14b()
+        state.shared_nodes = [14429i32]
+        let bl_dialla_alt = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws_gemling, pb).curses[0u64]
+        assert std.f64.abs(bl_dialla_alt.ele_res_delta + 59.0 * 1.05 * 0.59) < 1e-9
+        state.shared_nodes = []
+
+        // 6. Whispers of Doom doubles manual curse delay (1.5s -> 3.0s) while keeping Blasphemy at 0.0s.
+        let ws_wod = mk_test_ws_stats_w14b()
+        ws_wod.keystone_flags = sebbuild.poe_sim_stats.KF_WHISPERS_OF_DOOM
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Vulnerability", gem_lv: 20i32, role: "curse", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Blasphemy", gem_lv: 18i32, role: "spirit", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Elemental Weakness", gem_lv: 20i32, role: "curse", weapon_sets_mask: 1u8,
+                triggered_by: "Blasphemy",
+            },
+        ]
+        let wod_curses = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws_wod, pb).curses
+        assert wod_curses.len() == 2u64
+        assert std.f64.abs(wod_curses[0u64].delay_s - 3.0) < 1e-9
+        assert wod_curses[1u64].is_aura && wod_curses[1u64].delay_s == 0.0
+    }
+}

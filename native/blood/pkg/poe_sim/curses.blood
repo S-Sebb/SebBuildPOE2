@@ -1,8 +1,9 @@
 // Curses on enemies: what each does at every gem level, how it is cast, and how many fit on a target.
 namespace sebbuild.poe_sim
 
-// https://poe2db.tw/us/Enfeeble, /us/Temporal_Chains (Level Effect, 1.0.1) and Despair.txt:51-275.
-// Mana, duration and the highest enemy level are the same for all three. Rows 3..40.
+// https://poe2db.tw/us/Enfeeble, /us/Temporal_Chains (Level Effect, 1.0.1), Despair.txt:51-275,
+// Vulnerability.txt / act_int.lua:23374-23510, and Elemental_Weakness.txt / act_int.lua:6164-6300.
+// Mana, duration and the highest enemy level are the same for all five. Rows 3..40.
 priv const CURSE_COST: [f64; 38] = [
     52.0, 57.0, 63.0, 69.0, 76.0, 82.0,
     89.0, 96.0, 103.0, 110.0, 118.0, 126.0, 134.0, 142.0,
@@ -20,7 +21,23 @@ priv const DESPAIR_CHAOS_RES: [f64; 32] = [
     -53.0, -53.0, -54.0, -55.0, -56.0, -56.0, -57.0, -57.0,
     -57.0, -58.0, -58.0, -59.0, -59.0, -59.0, -60.0, -60.0,
 ]
-// Blasphemy.txt:92-115,144-235,258-264. Level 8..40.
+// Elemental_Weakness.txt Level Effect & act_int.lua:6255-6289 (ElementalWeaknessPlayer). Levels 7..40.
+priv const ELEMENTAL_WEAKNESS_RES: [f64; 34] = [
+    -46.0, -47.0, -48.0, -49.0, -50.0, -51.0, -52.0, -53.0,
+    -54.0, -55.0, -56.0, -57.0, -58.0, -59.0, -60.0, -61.0,
+    -62.0, -63.0, -64.0, -65.0, -66.0, -67.0, -68.0, -69.0,
+    -69.0, -70.0, -70.0, -71.0, -71.0, -72.0, -72.0, -73.0,
+    -73.0, -74.0,
+]
+// Vulnerability.txt Level Effect & act_int.lua:23466-23500 (VulnerabilityPlayer). Levels 7..40.
+priv const VULNERABILITY_ARMOUR_RED: [f64; 34] = [
+    382.0, 536.0, 788.0, 1136.0, 1602.0, 2236.0, 3280.0, 4752.0,
+    6818.0, 9146.0, 10882.0, 12930.0, 16228.0, 19210.0, 20318.0, 21482.0,
+    22712.0, 24010.0, 25378.0, 26820.0, 28342.0, 29946.0, 31638.0, 33420.0,
+    35298.0, 37278.0, 39366.0, 41562.0, 43880.0, 46322.0, 48896.0, 51606.0,
+    54302.0, 57100.0,
+]
+// Blasphemy.txt:92-115,144-235,258-264 & SupportBlasphemyPlayer (act_int.lua:1145-1178). Level 8..40.
 priv const BLASPHEMY_LESS_CURSE_PCT: [f64; 33] = [
     47.0, 46.0, 46.0, 45.0, 45.0, 44.0, 44.0, 43.0,
     43.0, 42.0, 42.0, 41.0, 41.0, 40.0, 40.0, 39.0,
@@ -29,11 +46,16 @@ priv const BLASPHEMY_LESS_CURSE_PCT: [f64; 33] = [
     33.0,
 ]
 
-pub const SIMULATED_CURSES: [str; 3] = ["Despair", "Enfeeble", "Temporal Chains"]
+pub const SIMULATED_CURSES: [str; 5] = ["Despair", "Elemental Weakness", "Enfeeble", "Temporal Chains", "Vulnerability"]
 
 // The Curse skills the fight simulates, by lowest gem level. 0 for any other skill.
 fn curse_min_level(name: str) -> i32 {
-    match name { "enfeeble" => 3i32, "temporal chains" => 7i32, "despair" => 9i32, _ => 0i32 }
+    match name {
+        "enfeeble" => 3i32,
+        "elemental weakness" | "temporal chains" | "vulnerability" => 7i32,
+        "despair" => 9i32,
+        _ => 0i32,
+    }
 }
 
 // 0 when enemies of any level are affected.
@@ -63,13 +85,66 @@ struct CurseMods {
     quality: f64 = 0.0,
 }
 
+// Fold Blasphemy host supports (`Heightened Curse`, `Uhtred's`, `Dialla's Desire`, etc.)
+// without double-counting any support already listed on the socketed child curse.
+priv fn fold_blasphemy_host_supports(
+    world: WorldContext,
+    host: sebbuild.poe_types.EquippedSkill,
+    child_supports: [str],
+) -> (f64, i32, i32) {
+    let inc_mag: f64 = 0.0
+    let lv_bonus: i32 = 0i32
+    let q_bonus: i32 = 0i32
+    let n_host = host.supports.len()
+    for hsup in host.supports.view_of() {
+        let hkey = sebbuild.poe_types.norm_key(hsup)
+        let on_child = for csup in child_supports {
+            if sebbuild.poe_types.norm_key(csup) == hkey { break true }
+        } else { false }
+        let matched_lv = false
+        let matched_q = false
+        if sebbuild.poe_gems.get_support_by_name(world.gems, hsup) is .Some(sup_id) {
+            if sup_id.to_u64() < world.gems.support_mech.len() {
+                let mp = world.gems.support_mech[sup_id.to_u64()]
+                if !on_child {
+                    inc_mag = inc_mag + mp.inc_curse_effect
+                }
+                lv_bonus = lv_bonus + mp.lineage.level_bonus(n_host)
+                if mp.gem_lv_bonus != 0i32 {
+                    lv_bonus = lv_bonus + mp.gem_lv_bonus
+                    matched_lv = true
+                }
+                if mp.gem_quality_bonus != 0i32 {
+                    q_bonus = q_bonus + mp.gem_quality_bonus
+                    matched_q = true
+                }
+            }
+        }
+        if hkey == "dialla's desire" {
+            // Diallas_Desire.txt: +1 level and +5% quality (0.5.0+ Meta Gem fix).
+            if !matched_lv { lv_bonus = lv_bonus + 1i32 }
+            if !matched_q { q_bonus = q_bonus + 5i32 }
+        }
+    }
+    (inc_mag, lv_bonus, q_bonus)
+}
+
 // `none` when the host it is bound to is not active in this weapon set.
 fn resolve_curse(
+    world: WorldContext,
     state: sebbuild.poe_types.BuildState, sk: sebbuild.poe_types.EquippedSkill, name: str, level: i32, ws_bit: u8,
-    sb: sebbuild.poe_types.StatBlock, prism: std.Map<str, i32>, m: CurseMods, gemling_alt: bool, costs_life_es: bool,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, prism: std.Map<str, i32>, m: CurseMods, gemling_alt: bool, costs_life_es: bool,
 ) -> Option<sebbuild.poe_sim_timeline.CurseEntry> {
+    let sb = ws_stats.stats
     let levels = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV) + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV)
         + (if name == "despair" { sb.get(sebbuild.poe_types.STAT_CHAOS_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CHAOS_SPELL_GEM_LV) } else { 0.0 })
+        + (if name == "vulnerability" { sb.get(sebbuild.poe_types.STAT_PHYSICAL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_PHYSICAL_SPELL_GEM_LV) } else { 0.0 })
+        + (if name == "elemental weakness" {
+            sb.get(sebbuild.poe_types.STAT_FIRE_GEM_LV) + sb.get(sebbuild.poe_types.STAT_FIRE_SPELL_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_COLD_GEM_LV) + sb.get(sebbuild.poe_types.STAT_COLD_SPELL_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_LIGHTNING_GEM_LV) + sb.get(sebbuild.poe_types.STAT_LIGHTNING_SPELL_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_ELEMENTAL_GEM_LV)
+        } else { 0.0 })
     let lv = std.num.clamp(level + levels.to_i32(), curse_min_level(name), 40i32)
     let c = sebbuild.poe_sim_timeline.CurseEntry.empty()
     c.active = true
@@ -93,9 +168,11 @@ fn resolve_curse(
             if !host.enabled || (host.weapon_sets_mask & ws_bit) == 0u8 || sebbuild.poe_types.norm_key(host.name) != parent { continue }
             if parent == "blasphemy" {
                 c.is_aura = true
-                let bl_lv = host.gem_lv + prism_bonus_for_skill(prism, host.name) + sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV).to_i32()
+                let (host_inc_mag, host_lv_bonus, host_q_bonus) = fold_blasphemy_host_supports(world, host, sk.supports.view_of())
+                inc = inc + host_inc_mag
+                let bl_lv = host.gem_lv + prism_bonus_for_skill(prism, host.name) + sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV).to_i32() + host_lv_bonus
                 mult = 1.0 - BLASPHEMY_LESS_CURSE_PCT[(std.num.clamp(bl_lv, 8i32, 40i32) - 8i32).to_u64()] / 100.0
-                if gemling_alt { inc = inc + host.quality.to_f64() / 100.0 }
+                if gemling_alt { inc = inc + (host.quality + host_q_bonus).to_f64() / 100.0 }
                 bound = true
             } else if parent == "cast on critical" || parent == "cast on elemental ailment" {
                 c.is_triggered = true
@@ -107,12 +184,16 @@ fn resolve_curse(
     }
     let scale = std.f64.max(0.0, 1.0 + inc) * mult
     if name == "despair" { c.chaos_res_delta = DESPAIR_CHAOS_RES[(lv - 9i32).to_u64()] * scale }
+    if name == "elemental weakness" { c.ele_res_delta = ELEMENTAL_WEAKNESS_RES[(lv - 7i32).to_u64()] * scale }
+    if name == "vulnerability" { c.armour_reduction_flat = VULNERABILITY_ARMOUR_RED[(lv - 7i32).to_u64()] * scale }
     if name == "enfeeble" { c.less_damage = enfeeble_pct(lv) / 100.0 * scale }
     if name == "temporal chains" { c.slow = temporal_chains_pct(lv) / 100.0 * scale }
     c.dur_s = curse_base_duration(lv) * m.duration
     let cast_inc = sb.get(sebbuild.poe_types.STAT_CAST_SPEED) + sb.get(sebbuild.poe_types.STAT_SKILL_SPEED) + sb.get(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC)
     c.cast_s = if c.is_aura || c.is_triggered { 0.0 } else { 0.70 / std.f64.max(0.25, 1.0 + cast_inc / 100.0) }
-    c.delay_s = if c.is_aura { 0.0 } else { 1.5 * m.delay / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0) }
+    // tree-1.0.0.json node 47759 (Whispers of Doom): Double Activation Delay of Curses (aura stays 0.0s).
+    let wod_delay_mult = if !c.is_aura && (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_WHISPERS_OF_DOOM) != 0u64 { 2.0 } else { 1.0 }
+    c.delay_s = if c.is_aura { 0.0 } else { 1.5 * m.delay * wod_delay_mult / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0) }
     let eff = sb.get(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC) + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF)
         + sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
     c.mana_cost = if c.is_aura { 0.0 } else { CURSE_COST[(lv - 3i32).to_u64()] * m.cost / std.f64.max(0.1, 1.0 + eff / 100.0) }
@@ -131,6 +212,8 @@ priv fn configure_curses(
         let i = u.curse_count.to_u64()
         let felt = c.clone()
         felt.chaos_res_delta = c.chaos_res_delta * scale
+        felt.ele_res_delta = c.ele_res_delta * scale
+        felt.armour_reduction_flat = c.armour_reduction_flat * scale
         felt.less_damage = std.f64.min(1.0, c.less_damage * scale)
         felt.slow = std.f64.min(1.0, c.slow * scale)
         u.curses[i] = felt

@@ -141,7 +141,10 @@ fn hit_line(world: sebbuild.poe_sim.WorldContext, c: Case, at: sebbuild.poe_sim_
                 // PoB2 has every Curse of the build on the enemy.
                 let fight = sebbuild.poe_sim_timeline.TimelineState.new(p.fight)
                 for i in 0i32..fight.util.curse_count {
-                    now.enemy_chaos_res_delta = std.f64.min(now.enemy_chaos_res_delta, fight.util.curses[i.to_u64()].chaos_res_delta)
+                    let curse = fight.util.curses[i.to_u64()]
+                    now.enemy_chaos_res_delta = std.f64.min(now.enemy_chaos_res_delta, curse.chaos_res_delta)
+                    now.enemy_ele_res_delta = std.f64.min(now.enemy_ele_res_delta, curse.ele_res_delta)
+                    now.enemy_armour_reduction_flat = std.f64.max(now.enemy_armour_reduction_flat, curse.armour_reduction_flat)
                 }
                 now.rage_effect_mult = p.rage_effect
                 now.charge_reg_speed_inc = p.charge_speed

@@ -3256,6 +3256,28 @@ pub fn active_curse_chaos_res_delta(u: UtilitySkillState, t: f64) -> f64 {
     delta
 }
 
+pub fn active_curse_ele_res_delta(u: UtilitySkillState, t: f64) -> f64 {
+    let delta = 0.0
+    for i in 0i32..u.curse_count {
+        let c = u.curses[i.to_u64()]
+        if c.active && (c.is_aura || (t >= c.active_from && t < c.active_until)) {
+            delta = std.f64.min(delta, c.ele_res_delta)
+        }
+    }
+    delta
+}
+
+pub fn active_curse_armour_reduction_flat(u: UtilitySkillState, t: f64) -> f64 {
+    let red = 0.0
+    for i in 0i32..u.curse_count {
+        let c = u.curses[i.to_u64()]
+        if c.active && (c.is_aura || (t >= c.active_from && t < c.active_until)) {
+            red = std.f64.max(red, c.armour_reduction_flat)
+        }
+    }
+    red
+}
+
 
 // Deterministic expected charge retention, including alternate quality (#133).
 priv fn retained_charges(consumed: i32, chance: f64, mut carry: f64) -> i32 {

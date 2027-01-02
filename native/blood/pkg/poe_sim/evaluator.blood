@@ -5705,7 +5705,7 @@ priv fn scan_timeline_run_flags_for_ws(
                 duration: std.f64.max(0.1, 1.0 + (global_dur_inc + sb.get(sebbuild.poe_types.STAT_CURSE_DURATION_INC) + sup_inc_dur) / 100.0) * sup_more_dur,
                 cooldown_s: sup_added_cooldown_s / util_cdr_rate, quality: eff_q,
             }
-            if resolve_curse(state, sk, sn, eff_lv, ws_bit, sb, prism_bonuses, mods, rf.gemling_alt_quality, rf.costly_type >= 0i32) is .Some(c) {
+            if resolve_curse(world, state, sk, sn, eff_lv, ws_bit, ws_stats, prism_bonuses, mods, rf.gemling_alt_quality, rf.costly_type >= 0i32) is .Some(c) {
                 rf.curses.push(c)
                 rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
             }
@@ -6098,7 +6098,7 @@ priv fn eval_step_with_ctx(
         dyn_st.grim_crit_inc = dyn_st.grim_crit_inc + ctx.charge_reg_crit_pct
     }
     dyn_st.charge_reg_speed_inc = if ctx.has_charge_reg && st.frenzy > 0i32 { ctx.charge_reg_speed_inc } else { 0.0 }
-    dyn_st.enemy_armour_reduction_flat = dyn_st.enemy_armour_reduction_flat + st.armour_break_acc
+    dyn_st.enemy_armour_reduction_flat = dyn_st.enemy_armour_reduction_flat + st.armour_break_acc + st.step_armour_reduction_flat
     dyn_st.wither_stacks = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
     dyn_st.archon_active = archon_on
     dyn_st.war_banner_active = banner_on
@@ -6117,8 +6117,9 @@ priv fn eval_step_with_ctx(
     // Heavy Frost (4959) checks active frozen status at timestamp `t` (never unconditional).
     dyn_st.enemy_frozen = sebbuild.poe_sim_timeline.is_enemy_frozen(st, t)
     dyn_st.enemy_chaos_res_delta = st.step_chaos_res_delta
+    dyn_st.enemy_ele_res_delta = st.step_ele_res_delta
     // Only a Curse the replay casts or keeps up counts. Wearing the gem does not.
-    dyn_st.enemy_cursed = st.step_chaos_res_delta < 0.0
+    dyn_st.enemy_cursed = st.step_chaos_res_delta < 0.0 || st.step_ele_res_delta < 0.0 || st.step_armour_reduction_flat > 0.0
     // Keywords.txt:425-426. Use the current target, including after a respawn.
     dyn_st.enemy_low_life = target_life_share(ctx, st, t) <= 0.35
     // Killer Instinct (56453) explicit life state:

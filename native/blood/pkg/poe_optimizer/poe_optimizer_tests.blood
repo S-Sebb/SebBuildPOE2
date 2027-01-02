@@ -6466,3 +6466,68 @@ test "the worst second keeps half of a stage's minimum EHP, and in the acts a va
         last = floor
     }
 }
+
+test "Blasphemy binding recognizes triggered_by and link supports, extra curse limit, and droppable spirit skills" {
+    let trig_curse = sebbuild.poe_types.EquippedSkill {
+        name: "Vulnerability", role: "curse", enabled: true, weapon_sets_mask: 3u8, triggered_by: "Blasphemy",
+    }
+    let link_curse = sebbuild.poe_types.EquippedSkill {
+        name: "Elemental Weakness", role: "curse", enabled: true, weapon_sets_mask: 3u8, supports: ["Blasphemy"],
+    }
+    let manual_curse = sebbuild.poe_types.EquippedSkill {
+        name: "Despair", role: "curse", enabled: true, weapon_sets_mask: 3u8,
+    }
+    assert curse_bound_to_host(trig_curse, "Blasphemy")
+    assert curse_bound_to_host(link_curse, "Blasphemy")
+    assert !curse_bound_to_host(manual_curse, "Blasphemy")
+    assert is_simulated_curse("Vulnerability")
+    assert is_simulated_curse("Elemental Weakness")
+
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "t",
+        stage_num: 9i32,
+        stage_name: "Late",
+        char_lv: 90i32,
+        class_name: "Witch",
+        ascendancy: "",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_clear_skill: "MainSkill",
+        primary_boss_skill: "MainSkill",
+        skills: [
+            sebbuild.poe_types.EquippedSkill { name: "MainSkill", role: "both", enabled: true, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Blasphemy", role: "spirit", enabled: true, weapon_sets_mask: 3u8 },
+            link_curse,
+            sebbuild.poe_types.EquippedSkill { name: "SmallAura1", role: "spirit", enabled: true, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "SmallAura2", role: "spirit", enabled: true, weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "ItemAura", role: "spirit", enabled: true, granted_by_item: true, weapon_sets_mask: 3u8 },
+        ],
+    }
+    assert !can_drop_reserved_skill(st, st, 0u64, 3u8) // primary
+    assert !can_drop_reserved_skill(st, st, 1u64, 3u8) // Blasphemy host with link-bound curse
+    assert !can_drop_reserved_skill(st, st, 2u64, 3u8) // curse role
+    assert can_drop_reserved_skill(st, st, 3u64, 3u8)  // small spirit skill 1
+    assert can_drop_reserved_skill(st, st, 4u64, 3u8)  // small spirit skill 2
+    assert !can_drop_reserved_skill(st, st, 5u64, 3u8) // item-granted
+
+    let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+    let ws1 = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, empty_sd, empty_sd, empty_sd, empty_sd)
+    let ws2 = sebbuild.poe_sim_stats.resolve_ws_stats(st, 2u8, empty_sd, empty_sd, empty_sd, empty_sd)
+    ws1.stats.set(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT, 1.0)
+    ws2.stats.set(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT, 0.0)
+    let snap = sebbuild.poe_opt_travel_gems.EvalSnapshot {
+        legal: true, objective: 0.0, fun_met: 0i32, has_attr_violation: false, has_mana_violation: false,
+        violation_count: 0i32, ws_stats: [ws1, ws2],
+    }
+    assert extra_curse_limit_for_mask(snap, 1u8) == 1i32
+    assert extra_curse_limit_for_mask(snap, 2u8) == 0i32
+    assert extra_curse_limit_for_mask(snap, 3u8) == 0i32
+}
