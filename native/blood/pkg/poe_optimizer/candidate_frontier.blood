@@ -298,9 +298,8 @@ fn inert_base(pool: FinalistPool, i: u64) -> u64 {
     i
 }
 
-// Compare only completed ordinary layouts in the same qualification,
-// completion and idle band. A slower, less varied rotation still counts
-// towards every damage reference. It cannot win on Expedition alone.
+// Has another finalist proved to be this one without links or reservations that gain nothing?
+// More comfort than the stage asks for does not count here: only the objective weighs it.
 fn mapping_dominated(pool: FinalistPool, priorities: [i32], i: u64) -> bool {
     if !pool.compare_mapping { return false }
     // A stripped bar competes only after a separate full replay proved
@@ -310,17 +309,6 @@ fn mapping_dominated(pool: FinalistPool, priorities: [i32], i: u64) -> bool {
     let base = inert_base(pool, i)
     for (original, active) in pool.active_refits.view_of() {
         if (original == i || original == base) && priorities[active] == priorities[i] { return true }
-    }
-    if priorities[i] < 2i32 { return false }
-    let r = pool.measured[i]
-    let t = r.clear_timeline
-    if t.ordinary_duration_s <= 0.0 || t.min_ordinary_packs <= 0i32 { return false }
-    for j in 0u64..pool.measured.len() {
-        let alt = pool.measured[j]
-        if priorities[j] == priorities[i] && alt.fun_criteria_met > r.fun_criteria_met
-            && alt.clear_timeline.min_ordinary_packs == t.min_ordinary_packs
-            && alt.clear_timeline.ordinary_duration_s > 0.0
-            && alt.clear_timeline.ordinary_duration_s < t.ordinary_duration_s { return true }
     }
     false
 }

@@ -71,18 +71,20 @@ test "the pack sample credits partial rare damage but cannot certify sustain or 
         wave.oom_events = 1i32
         assert mapping_progress(wave) == 0.0
 
-        let better = probe.clone()
-        better.clear_timeline.min_ordinary_packs = 60i32
-        better.clear_timeline.ordinary_duration_s = 2400.0
-        better.fun_criteria_met = 3i32
-        let slower = better.clone()
-        slower.clear_timeline.ordinary_duration_s = 2500.0
-        slower.fun_criteria_met = 1i32
+        // A faster build that is more comfortable than asked does not drop a stronger one,
+        // the same build without a useless link does.
+        let varied = probe.clone()
+        varied.clear_timeline.min_ordinary_packs = 60i32
+        varied.clear_timeline.ordinary_duration_s = 2400.0
+        varied.fun_criteria_met = 7i32
+        let stronger = varied.clone()
+        stronger.clear_timeline.ordinary_duration_s = 2500.0
+        stronger.fun_criteria_met = 5i32
         let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {},
-            keys: [], measured: [better, slower], compare_mapping: true }
-        assert mapping_dominated(pool, [2i32, 2i32], 1u64)
-        assert !mapping_dominated(pool, [1i32, 2i32], 1u64)
-        assert !mapping_dominated(pool, [2i32, 2i32], 0u64)
+            keys: [], measured: [varied, stronger], compare_mapping: true }
+        assert !mapping_dominated(pool, [2i32, 2i32], 1u64) && !mapping_dominated(pool, [2i32, 2i32], 0u64)
+        pool.active_refits.push((1u64, 0u64))
+        assert mapping_dominated(pool, [2i32, 2i32], 1u64) && !mapping_dominated(pool, [1i32, 2i32], 1u64)
     }
 }
 
