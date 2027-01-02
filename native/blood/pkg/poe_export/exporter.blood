@@ -2005,7 +2005,9 @@ fn state_derived_description_with_items_and_tree(
         if it.name == "Essentia Sanguis" { redirected = true }
         else if it.name == "Scold's Bridle" && !state_has_blood_magic(st, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities) { scold = true }
         else if it.name == "Abyssus" {
-            cautions.push(if is_zh { "深淵之喚讓每點盛怒多承受 1% 物理傷害，盛怒高時避開重擊" } else { "Abyssus: you take 1% more physical damage per Rage, so dodge heavy hits" })
+            // Live https://poe2db.tw/us/Abyssus & /tw/Abyssus: "1% increased physical Damage Taken"
+            // ("每點盛怒也會使你增加1%承受物理傷害"); cached Abyssus.txt:101 is stale.
+            cautions.push(if is_zh { "深淵之喚讓每點盛怒增加 1% 承受物理傷害，盛怒高時避開重擊" } else { "Abyssus: you take 1% increased physical damage per Rage, so dodge heavy hits" })
         } else if it.name == "Blood Price" {
             cautions.push(if is_zh { "技能會耗血，留足生命再攻擊" } else { "Skills cost Life here. Keep enough to attack" })
         }
@@ -2039,8 +2041,8 @@ fn state_derived_description_with_items_and_tree(
     if !cautions.is_empty() {
         last.push(if is_zh { "<orange>{注意：}${std.text.join(cautions, "；")}" } else { "<orange>{Caution:} ${std.text.join(cautions, "; ")}" })
     }
-    // The game panel holds eight lines. Respec keeps its own, so first the two
-    // short setup facts share one, then the weapon sets do.
+    // The game panel holds eight lines, so first the two short setup facts
+    // share one, then the weapon sets do.
     let bar = if is_zh { "｜" } else { " | " }
     let rest = lines.len() + last.len()
     let anoint = for i in 0u64..setup.len() { if setup[i].contains("{項鍊塗油") || setup[i].contains("{Amulet anoint") { break i } } else { setup.len() }
