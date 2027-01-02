@@ -22,7 +22,14 @@ build.configTab:SetActiveConfigSet(stage, false, true)
 local title = build.treeTab.specList[stage].title or ""
 build.characterLevel = tonumber(title:match("Lv(%d+)")) or build.characterLevel
 build.characterLevelAutoMode = false
-for k, v in pairs(json.decode(config)) do build.configTab.input[k] = v end
+for k, v in pairs(json.decode(config)) do
+    if k == "customMods" then
+        -- Modifier text, as typed into the Configuration tab.
+        table.insert(build.configTab.configSets[build.configTab.activeConfigSetId].customModsList, { title = "hits", enabled = true, text = v })
+    else
+        build.configTab.input[k] = v
+    end
+end
 build.configTab:BuildModList()
 
 local function flat(t)

@@ -15,7 +15,10 @@ fn hit_state(c: std.json.Cursor) -> sebbuild.poe_sim_hit.HitDynState fails { std
     let d = sebbuild.poe_sim_hit.HitDynState.default()
     d.apply_no_recent_crit = false
     d.use_explicit_life_state = true
+    // Both sides have dealt a Critical Hit Recently (versus_pob.py, CONFIG).
     d.use_explicit_crit_history = true
+    d.crit_in_4s_prob = 1.0
+    d.crit_in_8s_prob = 1.0
     d.rage = c.f64_or("rage", 0.0)?
     d.frenzy_charges = c.f64_or("frenzy", 0.0)?.to_i32()
     d.surrounded = c.bool_or("surrounded", false)?

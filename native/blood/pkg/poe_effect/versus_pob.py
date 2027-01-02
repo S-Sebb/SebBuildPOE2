@@ -72,11 +72,19 @@ CONFIG = {
         30,
         "Enemy Chaos Resistance: PoB2 assumes 0%. Both sides use our benchmark boss here, 30% (docs/ASSUMPTIONS.md, G-MON-01).",
     ),
+    "conditionCritRecently": (
+        True,
+        "Recent Critical Hits: PoB2 assumes none. Both sides have dealt one here. The fight follows the real chance.",
+    ),
 }
 # Jewels PoB2 0.28 cannot calculate: worn by neither side.
 LEFT_OUT = {
     "heroic_tragedy": "Heroic Tragedy: PoB2 0.28 does not know the passives it rewrites. Compared without the jewel.",
 }
+MAGMA = (
+    "Magma Barrier: PoB2 0.28 tests its shield against the main hand and never applies it. It needs any shield "
+    "(poe2db.tw/us/Magma_Barrier), so PoB2 gets its increased Block chance as a custom modifier here."
+)
 RESTING = (
     "Persistent buffs of the other weapon set: PoB2 0.28 keeps them active. They are off while this "
     "set is in use (data/poe2db_1.0/Keywords.txt, Weapon Sets), so PoB2 goes without them here."
@@ -371,6 +379,7 @@ class Check:
         with open(a.xml) as f:
             self.xml = f.read()
         self.known = {v[1] for v in CONFIG.values()}
+        self.extra = {}
         # A class has its own version of some passives.
         self.twins = collections.defaultdict(list)
         for c in self.tree["classes"]:
@@ -379,8 +388,13 @@ class Check:
 
     def pob(self, tag, stage, moment, skills, xml, items, nodes):
         config = {k: v[0] for k, v in CONFIG.items()}
+        config.update(self.extra.get(stage, {}))
         for k, v in moment.items():
             config.update(MOMENTS[k](v))
+        if moment.get("rage"):
+            # PoB2 drops the Rage of this moment when the part taken away was its only source.
+            lines = [config.get("customMods"), "Gain 1 Rage on Melee Hit"]
+            config["customMods"] = "\n".join(x for x in lines if x)
         top = os.path.abspath(os.path.join(self.a.work, f"pob{os.getpid()}-{tag}"))
         for end, text in ((".xml", xml), (".items", json.dumps(items))):
             with open(top + end, "w") as f:
@@ -457,6 +471,14 @@ class Check:
         skills = list(
             dict.fromkeys((state["primary_boss_skill"], state["primary_clear_skill"]))
         )
+        for s in state["skills"]:
+            fights = next(x for x in state["skills"] if x["name"] == skills[0])
+            if s["name"] == "Magma Barrier" and set(s["weapon_sets"]) >= set(
+                fights["weapon_sets"]
+            ):
+                more = 25 + 0.25 * s["quality"]
+                self.extra[stage] = {"customMods": f"{more:g}% increased Block chance"}
+                self.known.add(MAGMA)
         nodes = self.tree["nodes"]
         ids = [
             n
