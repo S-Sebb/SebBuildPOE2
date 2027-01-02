@@ -435,14 +435,6 @@ priv fn UniqueScanBundle.build(
             has_ancestral_bond: false,
         }
     }
-    let unique_items = Vec.new<sebbuild.poe_types.LiteralItem>()
-    for idx in active_idxs.view_of() {
-        if idx >= state.items.len() { continue }
-        let it = state.items[idx]
-        if it.rarity == .Unique && !(nt_active && it.slot == .Amulet) {
-            unique_items.push(it.clone())
-        }
-    }
     let bespoke_ab = sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(
         state.items.view_of(),
         active_idxs.view_of(),
@@ -453,8 +445,16 @@ priv fn UniqueScanBundle.build(
         active_idxs.view_of(),
         nt_active,
     )
-    let drawbacks = sebbuild.poe_uniques.collect_drawback_summary(unique_items.view_of())
-    let has_ab = sebbuild.poe_uniques.has_gear_ancestral_bond(unique_items.view_of())
+    let drawbacks = sebbuild.poe_uniques.collect_drawback_summary_idx(
+        state.items.view_of(),
+        active_idxs.view_of(),
+        nt_active,
+    )
+    let has_ab = sebbuild.poe_uniques.has_gear_ancestral_bond_idx(
+        state.items.view_of(),
+        active_idxs.view_of(),
+        nt_active,
+    )
     let max_end_ch = if drawbacks.nebuloch {
         sebbuild.poe_uniques.gear_max_endurance_charges(active_items_for_ws_vec(state, ws).view_of())
     } else {
@@ -17042,8 +17042,8 @@ priv fn evaluate_ordered_windows(
             let ex1_hit = sebbuild.poe_sim_defense.extras_for_largest_hit(ws1_stats, ex1_bare, mean.rage)
             let ex2_hit = sebbuild.poe_sim_defense.extras_for_largest_hit(ws2_stats, ex2_bare, mean.rage)
             phys_hit = std.f64.min(phys_hit, std.f64.min(
-                sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws1, def_lv, false, ex1_hit).phys_max_hit,
-                sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws2, def_lv, true, ex2_hit).phys_max_hit,
+                sebbuild.poe_sim_defense.compute_phys_max_hit_only(hurt_ws1, def_lv, false, ex1_hit),
+                sebbuild.poe_sim_defense.compute_phys_max_hit_only(hurt_ws2, def_lv, true, ex2_hit),
             ))
         }
         ehp_ws1 = std.f64.min(ehp_ws1, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))

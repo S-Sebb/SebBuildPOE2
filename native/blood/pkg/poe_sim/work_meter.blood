@@ -4,6 +4,8 @@ namespace sebbuild.poe_sim
 // by this instead of by the wall clock do the same work on a busy machine as
 // on an idle one, and so find the same build.
 pub const METERS: u64 = 1024u64
+// Cache-line stride (8 * 8B = 64B) to prevent false sharing between concurrent PathRuns.
+priv const CACHE_STRIDE: u64 = 8u64
 // Measured on full Late and Chase runs.
 priv const BUILD_NS: u64 = 150000u64
 priv const STEP_NS: u64 = 1000u64
@@ -19,13 +21,15 @@ pub struct WorkMeters {
 }
 
 pub fn WorkMeters.new() -> WorkMeters {
-    WorkMeters { spent: Vec.zeroed_atomic_u64(METERS), share: Vec.zeroed_atomic_u64(METERS), held: Vec.zeroed_atomic_u64(METERS) }
+    let cap = METERS * CACHE_STRIDE
+    WorkMeters { spent: Vec.zeroed_atomic_u64(cap), share: Vec.zeroed_atomic_u64(cap), held: Vec.zeroed_atomic_u64(METERS) }
 }
 
 fn WorkMeters.evaluated(w: WorkMeters, meter: u64, steps: u64) {
     if meter >= METERS { return }
-    let share = std.num.max(1u64, w.share[meter].load(.Relaxed))
-    let _ = w.spent[meter].fetch_add((BUILD_NS + STEP_NS * steps) / share, .Relaxed)
+    let slot = meter * CACHE_STRIDE
+    let share = std.num.max(1u64, w.share[slot].load(.Relaxed))
+    let _ = w.spent[slot].fetch_add((BUILD_NS + STEP_NS * steps) / share, .Relaxed)
 }
 
 /// Read the meter. Each reading costs a little, so a loop that only watches
@@ -33,16 +37,17 @@ fn WorkMeters.evaluated(w: WorkMeters, meter: u64, steps: u64) {
 /// a worker: only there is the sum complete.
 pub fn WorkMeters.read(w: WorkMeters, meter: u64) -> u64 {
     if meter >= METERS { return 0u64 }
-    w.spent[meter].fetch_add(20000u64, .Relaxed) + 20000u64
+    let slot = meter * CACHE_STRIDE
+    w.spent[slot].fetch_add(20000u64, .Relaxed) + 20000u64
 }
 
 /// Call before handing `jobs` evaluations to workers, and `serial` after.
 pub fn WorkMeters.parallel(w: WorkMeters, meter: u64, jobs: u64) {
-    if meter < METERS { w.share[meter].store(std.num.clamp(jobs, 1u64, SHARED_BY), .Relaxed) }
+    if meter < METERS { w.share[meter * CACHE_STRIDE].store(std.num.clamp(jobs, 1u64, SHARED_BY), .Relaxed) }
 }
 
 pub fn WorkMeters.serial(w: WorkMeters, meter: u64) {
-    if meter < METERS { w.share[meter].store(1u64, .Relaxed) }
+    if meter < METERS { w.share[meter * CACHE_STRIDE].store(1u64, .Relaxed) }
 }
 
 /// Forget the builds of the stage before.
