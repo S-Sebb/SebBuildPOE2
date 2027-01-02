@@ -1781,7 +1781,8 @@ fn parse_clause(
                         }
                     }
                     if contains_word(sl, "damage") {
-                        add_delta(mut out, TREE_STAT_KILLED_RECENTLY_DMG, v)
+                        // Practised Hunter asks for a Bleeding Enemy.
+                        add_delta(mut out, if contains_sub(sl, "bleeding enemy") { sebbuild.poe_types.STAT_TREE_STAT_KILLED_BLEEDING_RECENTLY_DMG } else { TREE_STAT_KILLED_RECENTLY_DMG }, v)
                         return 0i32
                     }
                 }

@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 93 95-97 110 112-113 117-118 124 127-128
+// Free: 0 118 124 127-128
 // 135 140 142 149 151-153 156 169 172-174 181-185 187 192 197-198 205 226 236 242 276-277 279-280
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
@@ -972,14 +972,15 @@ pub const STAT_TREE_STAT_ARCHON_REC_SLOWER: u16 = 1755u16
 pub const STAT_TREE_STAT_CULLING_VS_MARKED: u16 = 1758u16
 pub const STAT_TREE_STAT_DODGE_ROLL_NO_AVOID: u16 = 1761u16
 pub const STAT_TREE_STAT_GLORY_PER_S_RARE_UNIQUE: u16 = 1767u16
-pub const STAT_TREE_STAT_KILLED_RECENTLY_AOE: u16 = 1770u16
-pub const STAT_TREE_STAT_KILLED_RECENTLY_AOE_CAP: u16 = 1771u16
-pub const STAT_TREE_STAT_KILLED_RECENTLY_AOE_PER_KILL: u16 = 1772u16
-pub const STAT_TREE_STAT_KILLED_RECENTLY_AS: u16 = 1773u16
-pub const STAT_TREE_STAT_KILLED_RECENTLY_AS_CAP: u16 = 1774u16
-pub const STAT_TREE_STAT_KILLED_RECENTLY_AS_PER_KILL: u16 = 1775u16
+pub const STAT_TREE_STAT_KILLED_RECENTLY_AOE: u16 = 93u16
+pub const STAT_TREE_STAT_KILLED_RECENTLY_AOE_CAP: u16 = 95u16
+pub const STAT_TREE_STAT_KILLED_RECENTLY_AOE_PER_KILL: u16 = 96u16
+pub const STAT_TREE_STAT_KILLED_RECENTLY_AS: u16 = 97u16
+pub const STAT_TREE_STAT_KILLED_RECENTLY_AS_CAP: u16 = 110u16
+pub const STAT_TREE_STAT_KILLED_RECENTLY_AS_PER_KILL: u16 = 112u16
 pub const STAT_TREE_STAT_KILLED_RECENTLY_DMG: u16 = 21u16
-pub const STAT_TREE_STAT_KILLED_RECENTLY_MS: u16 = 1777u16
+pub const STAT_TREE_STAT_KILLED_RECENTLY_MS: u16 = 113u16
+pub const STAT_TREE_STAT_KILLED_BLEEDING_RECENTLY_DMG: u16 = 117u16
 pub const STAT_TREE_STAT_LEECH_ONLY_LIFE_RECOVERY: u16 = 1778u16
 pub const STAT_TREE_STAT_LESS_CHILL_MAG_PCT: u16 = 1779u16
 pub const STAT_TREE_STAT_LESS_SHOCK_MAG_PCT: u16 = 1782u16
@@ -1739,18 +1740,19 @@ pub fn stat_name_from_id(id: u16) -> str {
         1767u16 => "tree_stat_glory_per_s_rare_unique",
         768u16 => "tree_stat_inc_hit_boss",
         769u16 => "tree_stat_increased_damage_taken",
-        1770u16 => "tree_stat_killed_recently_aoe",
-        1771u16 => "tree_stat_killed_recently_aoe_cap",
-        1772u16 => "tree_stat_killed_recently_aoe_per_kill",
-        1773u16 => "tree_stat_killed_recently_as",
-        1774u16 => "tree_stat_killed_recently_as_cap",
-        1775u16 => "tree_stat_killed_recently_as_per_kill",
+        93u16 => "tree_stat_killed_recently_aoe",
+        95u16 => "tree_stat_killed_recently_aoe_cap",
+        96u16 => "tree_stat_killed_recently_aoe_per_kill",
+        97u16 => "tree_stat_killed_recently_as",
+        110u16 => "tree_stat_killed_recently_as_cap",
+        112u16 => "tree_stat_killed_recently_as_per_kill",
         14u16 => "inc_dmg_vs_ignited",
         15u16 => "inc_dmg_vs_chilled",
         16u16 => "inc_dmg_vs_shocked",
         20u16 => "inc_atk_dmg_vs_bleeding",
         21u16 => "tree_stat_killed_recently_dmg",
-        1777u16 => "tree_stat_killed_recently_ms",
+        113u16 => "tree_stat_killed_recently_ms",
+        117u16 => "tree_stat_killed_bleeding_recently_dmg",
         1778u16 => "tree_stat_leech_only_life_recovery",
         1779u16 => "tree_stat_less_chill_mag_pct",
         780u16 => "tree_stat_less_flask_life_rec_pct",
@@ -3641,18 +3643,19 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "tree_stat_glory_per_s_rare_unique" => .Some(1767u16),
         "tree_stat_inc_hit_boss" => .Some(768u16),
         "tree_stat_increased_damage_taken" => .Some(769u16),
-        "tree_stat_killed_recently_aoe" => .Some(1770u16),
-        "tree_stat_killed_recently_aoe_cap" => .Some(1771u16),
-        "tree_stat_killed_recently_aoe_per_kill" => .Some(1772u16),
-        "tree_stat_killed_recently_as" => .Some(1773u16),
-        "tree_stat_killed_recently_as_cap" => .Some(1774u16),
-        "tree_stat_killed_recently_as_per_kill" => .Some(1775u16),
+        "tree_stat_killed_recently_aoe" => .Some(93u16),
+        "tree_stat_killed_recently_aoe_cap" => .Some(95u16),
+        "tree_stat_killed_recently_aoe_per_kill" => .Some(96u16),
+        "tree_stat_killed_recently_as" => .Some(97u16),
+        "tree_stat_killed_recently_as_cap" => .Some(110u16),
+        "tree_stat_killed_recently_as_per_kill" => .Some(112u16),
         "inc_dmg_vs_ignited" => .Some(14u16),
         "inc_dmg_vs_chilled" => .Some(15u16),
         "inc_dmg_vs_shocked" => .Some(16u16),
         "inc_atk_dmg_vs_bleeding" => .Some(20u16),
         "tree_stat_killed_recently_dmg" => .Some(21u16),
-        "tree_stat_killed_recently_ms" => .Some(1777u16),
+        "tree_stat_killed_recently_ms" => .Some(113u16),
+        "tree_stat_killed_bleeding_recently_dmg" => .Some(117u16),
         "tree_stat_leech_only_life_recovery" => .Some(1778u16),
         "tree_stat_less_chill_mag_pct" => .Some(1779u16),
         "tree_stat_less_flask_life_rec_pct" => .Some(780u16),

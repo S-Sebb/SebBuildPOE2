@@ -121,19 +121,18 @@ fn dash_over_gap_m(p: PackReplay, ambush: bool) -> f64 {
 }
 
 // Seconds to walk the gap when `covered` metres of it are crossed some other way.
-fn gap_walk_s(cfg: TimelineConfig, covered: f64) -> f64 {
-    let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
-    std.f64.max(0.0, cfg.replay.gap_m() - covered) / (3.8 * speed)
+fn gap_walk_s(p: PackReplay, speed_pct: f64, covered: f64) -> f64 {
+    let speed = std.f64.max(0.5, 1.0 + speed_pct / 100.0)
+    std.f64.max(0.0, p.gap_m() - covered) / (3.8 * speed)
 }
 
 // One paid movement interval after a complete pack, never concurrent with an attack.
 // Within a pack the character walks from where it stands until the next
 // target is in reach.
-priv fn pack_travel(cfg: TimelineConfig, kills: i32, x: f64, y: f64, ambush: bool) -> f64 {
-    let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
-    let p = cfg.replay
+priv fn pack_travel(p: PackReplay, speed_pct: f64, kills: i32, x: f64, y: f64, ambush: bool) -> f64 {
+    let speed = std.f64.max(0.5, 1.0 + speed_pct / 100.0)
     let k = (kills % p.size()).to_u64()
-    if k == 0u64 { return gap_walk_s(cfg, dash_over_gap_m(p, ambush)) }
+    if k == 0u64 { return gap_walk_s(p, speed_pct, dash_over_gap_m(p, ambush)) }
     let (u, v) = pack_position(p.layout, k)
     let reach = std.f64.max(p.strike_reach_m, p.strike_zone_m(0i32))
     if ambush { reach = std.f64.max(reach, p.ambush_reach_m) }
@@ -212,11 +211,12 @@ fn hurt_nearby(
     let dealt = std.f64.min(left, damage)
     if st.nearby_damage[idx] < life { return (dealt, false) }
     recover_kill(cfg, mut session, t, target)
+    st.note_kill(t, 0.0)
     let blast = if t < st.near[idx].grasp_until { st.near[idx].grasp } else { 0.0 }
     st.near[idx] = NearEnemy {}
     if blast > 0.0 {
         for j in (first % n + 1i32)..n {
-            if !in_pack_radius(cfg.replay, idx, j.to_u64(), 1.8 * cfg.replay.radius_scale) { continue }
+            if !in_pack_radius(cfg.replay, idx, j.to_u64(), 1.8 * live_replay(st, cfg, t).radius_scale) { continue }
             let (more, _) = hurt_nearby(mut st, cfg, mut session, t, blast, first, pack + j)
             dealt = dealt + more
         }

@@ -659,7 +659,7 @@ pub fn simulate_timeline_with_ctx<C>(
             if affordable && st.t + std.f64.max(0.15, st.util.shroud_atk_time_s) < cfg.dur_s {
                 update_timed_resources(mut st, cfg, session)
                 if try_shroud(mut st, cfg, mut session, true) {
-                    st.pack_travel_s = gap_walk_s(cfg, SHROUD_DASH_M + dash_over_gap_m(cfg.replay, true))
+                    st.pack_travel_s = gap_walk_s(cfg.replay, walk_speed_pct(st, cfg, st.t), SHROUD_DASH_M + dash_over_gap_m(live_replay(st, cfg, st.t), true))
                     st.pack_dash_saving_s = 0.0
                     st.steps_run = st.steps_run + 1i32
                     continue
@@ -688,7 +688,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     if session.try_mana_cost(st.t, transit_hit.mana_cost * due, false) {
                         let _ = finish_utility_cast_session(mut st, cfg, mut session, spin, transit_hit.mana_cost * due, transit_hit.life_cost * due, false, false)
                         st.continuous_channel_s += spin
-                        let speed = 4.0 * std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
+                        let speed = 4.0 * std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
                         spin_towards(mut st, cfg, mut session, speed * cfg.channel_walk * spin, spin / one)
                         st.pack_travel_s = std.f64.max(0.0, needed - spin * cfg.channel_walk)
                         st.steps_run = st.steps_run + 1i32
@@ -881,9 +881,9 @@ pub fn simulate_timeline_with_ctx<C>(
         // Overabundance III self-curse state active on this step (`Overabundance_III.txt:51-66`).
         let self_cursed: bool = cfg.primary_overabundance_self_curse && t < st.self_curse_until - 1e-9
 
-        let r3_as_mult: f64 = if is_attack && is_melee { rage_iii_speed_mult(cfg, rage_after_cost) } else { 1.0 }
-        let eff_atk_time_s: f64 = if r3_as_mult != 1.0 {
-            hit.attack_time_s / r3_as_mult
+        let live_speed: f64 = live_speed_mult(st, cfg, t, rage_after_cost, is_attack, is_melee)
+        let eff_atk_time_s: f64 = if live_speed != 1.0 {
+            hit.attack_time_s / live_speed
         } else {
             hit.attack_time_s
         }
@@ -1096,10 +1096,8 @@ pub fn simulate_timeline_with_ctx<C>(
                 + cfg.ele_inc_if_recent[2] * prev_sh_prob * std.f64.min(1.0, 4.0 / std.f64.max(0.1, ail.shock_dur))
             (base_inc_denom + inc / 100.0) / base_inc_denom
         } else { 1.0 }
-        // Killing is known from the replay itself. A boss fight has no kills.
-        if cfg.inc_if_killed_recently > 0.0 && !is_boss && st.packs_killed > 0i32 && t - st.last_pack_kill_t < 4.0 {
-            hit_dmg_scale = hit_dmg_scale * (base_inc_denom + cfg.inc_if_killed_recently / 100.0) / base_inc_denom
-        }
+        st.target_bleeds = prev_bl_p_cl
+        hit_dmg_scale = hit_dmg_scale * (base_inc_denom + kill_damage_pct(st, cfg, t) / 100.0) / base_inc_denom
         let h_pc: f64 = hit.post_cold * hit_dmg_scale * ele_recent_mult
         let h_pf: f64 = hit.post_fire * hit_dmg_scale * ele_recent_mult
         let h_pl: f64 = hit.post_light * hit_dmg_scale * ele_recent_mult
@@ -1123,9 +1121,9 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Eviscerate killing-blow charge strikes with quality scaling (`Eviscerate.txt:49-63,253-257`).
-        let r3_as_mult: f64 = if is_attack && is_melee { rage_iii_speed_mult(cfg, st.rage) } else { 1.0 }
-        let eff_atk_time_s: f64 = if r3_as_mult != 1.0 {
-            hit.attack_time_s / r3_as_mult
+        let live_speed: f64 = live_speed_mult(st, cfg, t, st.rage, is_attack, is_melee)
+        let eff_atk_time_s: f64 = if live_speed != 1.0 {
+            hit.attack_time_s / live_speed
         } else {
             hit.attack_time_s
         }
@@ -1230,7 +1228,7 @@ pub fn simulate_timeline_with_ctx<C>(
                         cast_kills = cast_kills + 1i32
                         pack_left = pack_left - 1i32
                         if pack_left == 0i32 {
-                            if chained || !eviscerate_reaches_next(cfg.replay, cast_kills) { break }
+                            if chained || !eviscerate_reaches_next(live_replay(st, cfg, t), cast_kills) { break }
                             chained = true
                             pack_left = cfg.replay.size()
                         }
@@ -1294,7 +1292,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         // Use the same fractional final action and multi-hit count as damage.
         st.primary_hits = st.primary_hits + eff_n_hits.to_f64() * frac * hit.hit_chance
-        let splash_radius: f64 = if cfg.strike_splash && !is_boss && !no_damage { 1.5 * cfg.replay.radius_scale } else { 0.0 }
+        let splash_radius: f64 = if cfg.strike_splash && !is_boss && !no_damage { 1.5 * live_replay(st, cfg, t).radius_scale } else { 0.0 }
         let st_dmg: f64 = if no_damage {
             0.0
         } else {
@@ -2363,7 +2361,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 ambush: is_ambush,
             }
             if cfg.channel_walk > 0.0 {
-                let speed = 4.0 * std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
+                let speed = 4.0 * std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
                 drift(mut st, cfg, speed * cfg.channel_walk * dt)
                 st.last_spin = sweep
             }
@@ -2378,7 +2376,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     if st.packs_killed % cfg.replay.size() != 0i32
                         && in_strike_zone(st, cfg, st.packs_killed - packs_before_step) { st.pack_travel_s = 0.0 }
                     if st.pack_travel_s > 0.0 {
-                        if consumed_fc == 0i32 || crossed || !eviscerate_reaches_next(cfg.replay, st.packs_killed - packs_before_step) { break }
+                        if consumed_fc == 0i32 || crossed || !eviscerate_reaches_next(live_replay(st, cfg, t), st.packs_killed - packs_before_step) { break }
                         crossed = true
                         st.pack_travel_s = 0.0
                     }

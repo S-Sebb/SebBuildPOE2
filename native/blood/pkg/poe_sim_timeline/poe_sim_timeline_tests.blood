@@ -7805,23 +7805,23 @@ test "Dagger replay charges unassisted strikes for gaps and preserves pack trans
     let cfg = make_base_cfg(.Clear, 30.0)
     cfg.replay.layout = .Spread
     cfg.replay.set_swing("dagger stab", 1.4, 0.0)
-    let walk = pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
-    assert walk > 0.0 && pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, true) == 0.0
+    let walk = pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
+    assert walk > 0.0 && pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, true) == 0.0
     // To the next pack, 6 m away here, an Ambush dashes 6.8 m minus the weapon's own reach.
-    assert std.f64.abs(pack_travel(cfg, 10i32, 1.55, -1.5, false) - 6.0 / 3.8) < 1e-9
-    assert std.f64.abs(pack_travel(cfg, 10i32, 1.55, -1.5, true) - 0.6 / 3.8) < 1e-9
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, false) - 6.0 / 3.8) < 1e-9
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, true) - 0.6 / 3.8) < 1e-9
     cfg.replay.set_swing("blade of night", 1.4, 0.0)
-    let blade = pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
+    let blade = pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
     assert blade > 0.0 && blade < walk
     cfg.replay.layout = .Standard
-    assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) < blade
+    assert pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) < blade
     cfg.replay.set_swing("whirling blades", 1.4, 0.0)
-    assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
+    assert pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
     // Viper_Strike.txt:16,25 dashes without an Ambush, over most of a 6 m gap but not 11 m.
     cfg.replay.layout = .Wide
     cfg.replay.set_swing("viper strike", 1.4, 0.0)
-    let viper = pack_travel(cfg, 10i32, 1.55, -1.5, false)
-    assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
+    let viper = pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, false)
+    assert pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
     assert std.f64.abs(viper - (11.0 - 6.8 + cfg.replay.weapon_m) / 3.8) < 1e-9
 }
 
@@ -7996,9 +7996,9 @@ test "No skill pays for its own movement twice" {
 
     let st = TimelineState.new(cfg)
     approach(mut st, cfg, 0i32, false)
-    let before = pack_travel(cfg, 1i32, st.stand_x, st.stand_y, false)
+    let before = pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, st.stand_x, st.stand_y, false)
     drift(mut st, cfg, 0.5)
-    assert pack_travel(cfg, 1i32, st.stand_x, st.stand_y, false) < before
+    assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, st.stand_x, st.stand_y, false) < before
     assert distance(st.stand_x, st.stand_y, 0.0, 0.0) <= cfg.replay.weapon_m + 1e-6
     // It hits those it passes on its way to a target out of reach.
     st.last_spin = SwingHit { damage: 10.0 }
@@ -8011,15 +8011,15 @@ test "No skill pays for its own movement twice" {
     // Perforate walks the whole gap and up to each enemy. Eviscerate teleports anywhere
     // in its zone, and starts on the next pack from the zone's edge.
     cfg.replay.set_swing("perforate", 1.0, 0.0)
-    assert pack_travel(cfg, 1i32, 3.0, 0.0, false) > 0.0
-    assert std.f64.abs(pack_travel(cfg, n, 0.0, 0.0, false) - 6.0 / 3.8) < 1e-9
+    assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) > 0.0
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - 6.0 / 3.8) < 1e-9
     cfg.replay.set_swing("eviscerate", 1.0, 0.0)
-    assert pack_travel(cfg, 1i32, 3.0, 0.0, false) == 0.0
-    assert std.f64.abs(pack_travel(cfg, n, 0.0, 0.0, false) - (6.0 - 5.0) / 3.8) < 1e-9
+    assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) == 0.0
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - (6.0 - 5.0) / 3.8) < 1e-9
     // Infernal Step stays within its pack.
     cfg.replay.set_swing("infernal step", 1.0, 0.0)
-    assert pack_travel(cfg, 1i32, 3.0, 0.0, false) == 0.0
-    assert std.f64.abs(pack_travel(cfg, n, 0.0, 0.0, false) - 6.0 / 3.8) < 1e-9
+    assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) == 0.0
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - 6.0 / 3.8) < 1e-9
 }
 
 test "Shroud replaces only interpack walks with paid casts and immediate Ambush" {

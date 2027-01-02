@@ -1564,7 +1564,7 @@ pub struct TimelineConfig {
     // Wave-28B Round-24 parity fields (defaulted for backward compatibility)
     // R24 Chayula 3 #2 & #3: Dynamic Harness the Elements (12611) & Vile Wounds (30695) hit scaling.
     pub harness_elements_pct_per_ail: f64 = 0.0,
-    pub inc_if_killed_recently: f64 = 0.0,
+    pub on_kills: KillBonus = KillBonus {},
     pub reads_target_ailments: bool = false,   // fills TimelineState.target_ailments
     pub counts_as_low_life: bool = false,
     pub lose_rage_at_max: bool = false,
@@ -1682,6 +1682,13 @@ pub struct TimelineState {
     pub boss_spawn_t: f64,
     pub boss_decay: f64,
     pub last_pack_kill_t: f64,
+    // When the last kills happened, neighbours included. See `recent_kills`.
+    kill_times: [f64; 10] = [-100.0; 10],
+    kill_count: u64 = 0u64,
+    // Chance that the target bleeds, and that a kill of the past 4 seconds did.
+    target_bleeds: f64 = 0.0,
+    bleeding_kill_t: f64 = -100.0,
+    bleeding_kill_p: f64 = 0.0,
     pub packs_killed: i32,
     pub shroud_reset_mask: u8 = 0u8,
 

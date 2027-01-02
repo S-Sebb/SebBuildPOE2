@@ -288,7 +288,7 @@ fn in_strike_zone(st: TimelineState, cfg: TimelineConfig, kills: i32) -> bool {
     let p = cfg.replay
     if p.swing.zone_m <= 0.0 { return false }
     let (u, v) = pack_position(p.layout, (st.packs_killed % p.size()).to_u64())
-    distance(st.stand_x, st.stand_y, u, v) <= p.strike_zone_m(kills)
+    distance(st.stand_x, st.stand_y, u, v) <= live_replay(st, cfg, st.t).strike_zone_m(kills)
 }
 
 // Cyclone moves while it hits (Cyclone.txt: "Channel to spin rapidly, damaging targets
@@ -356,7 +356,7 @@ fn burst_around(
     if n == 0i32 { return }
     let survived = st.packs_killed == struck
     let origin = struck % n
-    let radius = 1.5 * cfg.replay.radius_scale
+    let radius = 1.5 * live_replay(st, cfg, t).radius_scale
     let same = st.packs_killed / n == struck / n
     let hits_target = survived
     if same {

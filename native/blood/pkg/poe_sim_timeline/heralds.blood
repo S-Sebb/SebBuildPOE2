@@ -815,9 +815,10 @@ fn apply_heralds_from_query(
     } else {
         recover_kill(cfg, mut session, t_led, st.packs_killed - 1i32)
     }
+    st.note_kill(t_led, st.target_bleeds)
     // Blade_of_Night.txt:48-55,128-159,486-492.
     if grasp_exp_dmg > 0.0 && cfg.replay.size() > 0i32 {
-        let _ = pack_explosion(mut st, cfg, mut session, t_led, grasp_exp_dmg, 1.8 * cfg.replay.radius_scale)
+        let _ = pack_explosion(mut st, cfg, mut session, t_led, grasp_exp_dmg, 1.8 * live_replay(st, cfg, t_led).radius_scale)
     }
     if cfg.mrem_per_globe > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
         let no_ch: f64 = if chill_now { 0.0 } else { 1.0 }
@@ -892,7 +893,7 @@ fn apply_heralds_from_query(
             mut_phys_pre = hob_base_phys
         }
         // Herald_of_Blood.txt:121-129,395-407.
-        mut_hd = pack_explosion(mut st, cfg, mut session, t_led, mut_hd, cfg.replay.hob_radius)
+        mut_hd = pack_explosion(mut st, cfg, mut session, t_led, mut_hd, live_replay(st, cfg, t_led).hob_radius)
         if mut_hd <= 0.0 { mut_phys_pre = 0.0 }
         st.total_herald_dmg = st.total_herald_dmg + mut_hd
         if mut_hd > 0.0 { st.activated_mask = st.activated_mask | ACT_HOB }
@@ -967,7 +968,7 @@ fn apply_heralds_from_query(
             st.step_chaos_res_delta,
         )
         // Herald_of_Chayula.txt:78-99,306-316.
-        let hc_dmg = pack_explosion(mut st, cfg, mut session, t_led, hc_parts.0, cfg.replay.hoc_radius)
+        let hc_dmg = pack_explosion(mut st, cfg, mut session, t_led, hc_parts.0, live_replay(st, cfg, t_led).hoc_radius)
         st.total_herald_dmg = st.total_herald_dmg + hc_dmg * hc_overlap
         if hc_dmg * hc_overlap > 0.0 { st.activated_mask = st.activated_mask | ACT_HOC }
         // R21 Chayula 3 #2: Ordinary Lightning damage in HoC explosions contributes to Shock
@@ -985,7 +986,7 @@ fn apply_heralds_from_query(
     // AFTER `clear_target_ailments(t_death)` so dead-target cleanup does not erase Chill on surviving enemies.
     let hoi_shatter: bool = attack_hit_kill && hc.has_hoi && frozen_now && hc.hoi_total_dmg > 0.0
     if hoi_shatter {
-        let actual = pack_explosion(mut st, cfg, mut session, t_led, hc.hoi_total_dmg, cfg.replay.hoi_radius)
+        let actual = pack_explosion(mut st, cfg, mut session, t_led, hc.hoi_total_dmg, live_replay(st, cfg, t_led).hoi_radius)
         st.total_herald_dmg = st.total_herald_dmg + actual
         if actual > 0.0 { st.activated_mask = st.activated_mask | ACT_HOI }
     }
@@ -1045,7 +1046,7 @@ fn apply_heralds_from_query(
     let same_pack = n > 0i32 && original / n == next / n
     let origin_idx = if same_pack { (original % n).to_u64() } else { 0u64 }
     let next_idx = if same_pack { (next % n).to_u64() } else { 0u64 }
-    if hoi_shatter && (n == 0i32 || in_pack_radius(cfg.replay, origin_idx, next_idx, cfg.replay.hoi_radius)) {
+    if hoi_shatter && (n == 0i32 || in_pack_radius(cfg.replay, origin_idx, next_idx, live_replay(st, cfg, t_death).hoi_radius)) {
         let hi_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
             | sebbuild.combat_sim.FLAG_CAN_SHOCK
             | sebbuild.combat_sim.FLAG_CAN_IGNITE
@@ -1069,7 +1070,7 @@ fn apply_heralds_from_query(
     let hoc_shock_prob: f64 = 0.0
     let hoc_shock_len: i32 = 0i32
     if hoc_shock_total > 0.0 && hoc_shock_light > 0.0
-        && (n == 0i32 || in_pack_radius(cfg.replay, origin_idx, next_idx, cfg.replay.hoc_radius)) {
+        && (n == 0i32 || in_pack_radius(cfg.replay, origin_idx, next_idx, live_replay(st, cfg, t_death).hoc_radius)) {
         let hoc_sh_flags: i32 = sebbuild.combat_sim.FLAG_CAN_SHOCK | sebbuild.combat_sim.FLAG_IS_PLAYER
         let q_hoc = apply_herald_ail_step_session(
             mut session,
@@ -1225,9 +1226,10 @@ fn apply_heralds_from_query(
     }
     let next_pack_hp = pack_life(cfg, st.packs_killed)
     if cfg.replay.size() > 0i32 {
-        st.pack_travel_s = pack_travel(cfg, st.packs_killed, st.stand_x, st.stand_y, false)
+        let (live, walk) = (live_replay(st, cfg, t_death), walk_speed_pct(st, cfg, t_death))
+        st.pack_travel_s = pack_travel(live, walk, st.packs_killed, st.stand_x, st.stand_y, false)
         if cfg.replay.ambush_reach_m > 0.0 {
-            st.pack_dash_saving_s = st.pack_travel_s - pack_travel(cfg, st.packs_killed, st.stand_x, st.stand_y, true)
+            st.pack_dash_saving_s = st.pack_travel_s - pack_travel(live, walk, st.packs_killed, st.stand_x, st.stand_y, true)
         }
         // Despair.txt:17-25,293-299 and Elemental_Weakness.txt:67-95,442-448.
         // A different pack is outside the previous cast. Preserve auras,
