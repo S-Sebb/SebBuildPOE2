@@ -65,6 +65,19 @@ fn early_held_check(
     false
 }
 
+fn early_held_before(
+    slots: [std.sync.Atomic<u64>],
+    meter: u64,
+) -> bool {
+    if meter == 0u64 || meter >= slots.len() { return false }
+    let own = slots[meter].load(.Relaxed)
+    if own == 0u64 { return false }
+    for m in 1u64..meter {
+        if slots[m].load(.Relaxed) == own { return true }
+    }
+    false
+}
+
 fn early_frontier_held_key(
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
@@ -79,6 +92,11 @@ fn early_frontier_held_key(
     wstyle: str,
 ) -> u64 {
     let h = held_build_key(stage, prev_opt, st)
+    // Include predecessor state even when respec is unrestricted, because finalist generation
+    // imports prev_opt's skill bar.
+    if stage.max_respec_from_prev is .None && prev_opt is .Some(prev) {
+        h = sebbuild.poe_opt_io.fnv1a_str(h, sebbuild.poe_opt_io.serialize_build_state_json(prev.state))
+    }
     h = sebbuild.poe_opt_io.fnv1a_str(h, "${is_fast}|${res_legal}|${start}|${arch}|${wstyle}|${gear_origin}")
     if best_legal_st is .Some(bs) {
         h = sebbuild.poe_opt_io.fnv1a_str(h, sebbuild.poe_opt_io.serialize_build_state_json(bs))
@@ -102,6 +120,9 @@ fn early_pool_held_key(
     wstyle: str,
 ) -> u64 {
     let h = held_build_key(stage, prev_opt, st)
+    if stage.max_respec_from_prev is .None && prev_opt is .Some(prev) {
+        h = sebbuild.poe_opt_io.fnv1a_str(h, sebbuild.poe_opt_io.serialize_build_state_json(prev.state))
+    }
     h = sebbuild.poe_opt_io.fnv1a_str(h, "${compare_mapping}|${qualified}|${arch}|${wstyle}|${pool_keys.len()}|${probe_keys.len()}|")
     h = sebbuild.poe_opt_io.fnv1a_strs(h, pool_keys)
     h = sebbuild.poe_opt_io.fnv1a_strs(h, probe_keys)
@@ -109,6 +130,20 @@ fn early_pool_held_key(
 }
 
 // Read only when every run of the stage is done.
+fn distinct_runs_with_early(
+    world: sebbuild.poe_sim.WorldContext,
+    shared: StageShared,
+    runs: [PathRun],
+) -> Vec<PathRun> {
+    [
+        r.clone() for r in runs
+        if !r.stopped_early
+            && !world.meters.held_before(r.meter)
+            && !early_held_before(shared.early_held.view_of(), r.meter)
+            && !early_held_before(shared.mid_held.view_of(), r.meter)
+    ]
+}
+
 fn distinct_runs(world: sebbuild.poe_sim.WorldContext, runs: [PathRun]) -> Vec<PathRun> {
     [r.clone() for r in runs if !world.meters.held_before(r.meter)]
 }

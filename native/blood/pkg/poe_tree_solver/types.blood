@@ -466,8 +466,12 @@ pub fn SplitEvalCache.from_tree_cache(
     for v in tc.buckets.values_view() {
         for i in 0u64..v.len() {
             let entry = v[i]
-            let zh = hasher.hash_bitset(entry.bs, 0u8)
-            sc.store(zh, entry.bs, empty_bs, empty_bs, entry.status)
+            // Only carry over `.Ok` entries: global evaluation checks extra hygiene/budget
+            // predicates that local polish callbacks may omit, so `.Illegal` entries could differ.
+            if entry.status is .Ok(_) {
+                let zh = hasher.hash_bitset(entry.bs, 0u8)
+                sc.store(zh, entry.bs, empty_bs, empty_bs, entry.status)
+            }
         }
     }
     sc

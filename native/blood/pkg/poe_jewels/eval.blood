@@ -257,6 +257,9 @@ pub fn classify_jewel_record_is_magic(jw: sebbuild.poe_types.JewelRecord) -> boo
                 let tgt = ""
                 let key = if raw_k.starts_with("notable:") {
                     tgt = "notable"
+                    if i < jw.mod_targets.len() && jewel_eq_norm_ci(jw.mod_targets[i], "desecrated") {
+                        is_des = true
+                    }
                     raw_k[8u64..raw_k.len()].clone()
                 } else if raw_k.starts_with("small:") {
                     tgt = "small"

@@ -3763,3 +3763,59 @@ test "PR139-SignFix1: ignite immunity and ignite_able do not suppress shock/chil
     let fire_hit = StandardAttack { phys: 0.0, fire: 2000.0, cold: 0.0, light: 0.0, chaos: 0.0, phys_taken: 1.0, fire_taken: 1.0, chaos_taken: 1.0, lands: 1.0 }
     assert b.hits_in_fight(AilmentsOnYou { ignite_able: 0.0, ..base_a }, GainRates {}, fire_hit, 0.0) > b.hits_in_fight(base_a, GainRates {}, fire_hit, 0.0)
 }
+
+test "Inferno refresh_active_ignites and Solerai consume_ignite_for_orb never compound RollSpread" {
+    let spread = RollSpread { low: 0.5, high: 1.5, crit_chance: 0.40, crit_mult: 3.5 }
+    let a_cfg = base_ail_config(0.0, 0.0)
+    a_cfg.ignite_rolls = spread
+    let m_cfg = base_ledger_config()
+    let l_cfg = base_ledger_config()
+    let cfg = CombatSessionConfigC {
+        ail_cfg: a_cfg,
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s: 30.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 2000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 0i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+    // 1. Inferno: 100 repeated refreshes on a high-crit RollSpread stay bounded by max single-hit ceiling.
+    let s1 = CombatSession.new(cfg)
+    s1.push_ignite_with_prob(0.0, 4.0, 100.0, 1.0)
+    let ceil_mult = spread.best(100000.0, 1.0)
+    for i in 1i32..100i32 {
+        let t = i.to_f64() * 0.25
+        s1.refresh_active_ignites(t, 4.0, 0.20)
+        let q = s1.query_mut(t)
+        assert q.active_ignite_dps > 99.9 && q.active_ignite_dps <= 100.0 * ceil_mult + 1e-6
+    }
+    // Certain refresh (p=1.0) extends duration from 4.0 to t + 4.0 = 6.0 cleanly.
+    let s1b = CombatSession.new(cfg)
+    s1b.push_ignite_with_prob(0.0, 4.0, 100.0, 1.0)
+    s1b.refresh_active_ignites(2.0, 4.0, 1.0)
+    assert s1b.query_mut(5.5).active_ignite_dps > 99.9
+    assert s1b.query_mut(6.5).active_ignite_dps < 1e-9
+
+    // 2. Solerai's Spite: 25 repeated 1s orb consumptions preserve exact DPS & roll count without compounding.
+    let s2 = CombatSession.new(cfg)
+    s2.push_ignite_with_prob(0.0, 4.0, 100.0, 0.80)
+    s2.push_ignite_with_prob(0.2, 4.2, 100.0, 0.80)
+    let base_dps = s2.query_mut(0.5).active_ignite_dps
+    assert base_dps > 90.0 && base_dps <= 100.0 * ceil_mult + 1e-6
+    for i in 1i32..26i32 {
+        let t = i.to_f64()
+        let consumed = s2.consume_ignite_for_orb(t, 5.0)
+        assert std.f64.abs(consumed - base_dps) < 1e-6
+        let q = s2.query_mut(t + 0.5)
+        assert std.f64.abs(q.active_ignite_dps - base_dps) < 1e-6
+    }
+}

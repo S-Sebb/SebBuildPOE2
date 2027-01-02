@@ -966,6 +966,48 @@ fn run_general_polish(
     run_polish_rounds(world, spec, stage, prev, t0, deadline_ms, certify, true, mut lost, in_st, in_res, accept)
 }
 
+// Cross-slot state that can change another slot's legal moves (offhand bases depend on
+// main-hand weapon class; rune selection depends on body/armour defenses; unique exclusion
+// depends on equipped uniques; Giant's Blood / keystones depend on passives).
+priv fn cross_slot_move_sig(st: sebbuild.poe_types.BuildState) -> u64 {
+    let h = sebbuild.poe_opt_io.FNV_OFFSET_BASIS
+    let has_ele_to_chaos = false
+    for it in st.items.view_of() {
+        h = sebbuild.poe_opt_io.fnv1a_i32(h, it.slot.index().to_i32())
+        h = sebbuild.poe_opt_io.fnv1a_strs(h, it.augments.view_of())
+        if !has_ele_to_chaos {
+            for sd in it.global_stats.view_of() {
+                if sd.id == sebbuild.poe_types.STAT_ELE_TO_CHAOS_100 && sd.val > 0.0 {
+                    has_ele_to_chaos = true
+                    break
+                }
+            }
+        }
+        let is_cross = it.slot == .Weapon1 || it.slot == .Offhand1
+            || it.slot == .Weapon2 || it.slot == .Offhand2
+            || it.slot == .Weapon3 || it.slot == .Offhand3
+            || it.slot == .Body || it.rarity == .Unique
+        if is_cross {
+            h = sebbuild.poe_opt_io.fnv1a_str(h, "${it.slot.index()}|${it.rarity}|${it.name}|${it.base_name}|${it.corrupted}|")
+            h = sebbuild.poe_opt_io.fnv1a_strs(h, it.unique_lines.view_of())
+        }
+    }
+    h = sebbuild.poe_opt_io.fnv1a_bool(h, has_ele_to_chaos)
+    let has_itb = false
+    for sk in st.skills.view_of() {
+        if sk.enabled && sebbuild.poe_types.eq_norm_key(sk.name, "into the breach") {
+            has_itb = true
+            break
+        }
+    }
+    h = sebbuild.poe_opt_io.fnv1a_bool(h, has_itb)
+    h = sebbuild.poe_opt_io.fnv1a_i32s(h, st.shared_nodes.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_i32s(h, st.ws1_nodes.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_i32s(h, st.ws2_nodes.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_i32s(h, st.asc_nodes.view_of())
+    h
+}
+
 // `lost` holds what each change cost when it was last scored. A pass that is
 // not `full` at first only scores again what was close to an improvement.
 priv fn build_polish_moves_cached(
@@ -1126,6 +1168,7 @@ fn run_polish_rounds(
     let slot_cache_keys = std.Map.new<i32, Vec<str>>()
     let cache_ci = false
     let cache_lack = 0u64
+    let cache_cross = 0u64
     let cache_valid = false
     for round in 0i32..POLISH_MAX_ROUNDS {
         if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.stop = .TimeLimit; return out }
@@ -1135,13 +1178,15 @@ fn run_polish_rounds(
         let base = if spent.over() { unpriced(out.score) } else { out.score.clone() }
         let cur_ci = is_ci_active(st)
         let cur_lack = res_lack_sig(base)
-        let can_reuse = !full && cache_valid && cur_ci == cache_ci && cur_lack == cache_lack
+        let cur_cross = cross_slot_move_sig(st)
+        let can_reuse = !full && cache_valid && cur_ci == cache_ci && cur_lack == cache_lack && cur_cross == cache_cross
         let (moves, keys) = build_polish_moves_cached(
             world, spec, stage, st, base, try_corrupt, can_reuse,
             mut slot_cache_item, mut slot_cache_moves, mut slot_cache_keys,
         )
         cache_ci = cur_ci
         cache_lack = cur_lack
+        cache_cross = cur_cross
         cache_valid = true
         let gear = sebbuild.poe_sim.prepare_gear(world, st)
         let scores = Vec.filled<PolishScore>(moves.len(), PolishScore {})

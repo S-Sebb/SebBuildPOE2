@@ -809,8 +809,9 @@ pub fn optimize_jewels_batch(
         (base_rs[0u64].clone(), base_rs[1u64].clone())
     }
 
-    // Shared `sid -> per_point_worth` Jacobian memo across node weights & stat worth!
-    let sid_memo = std.Map.new<i32, f64>()
+    // Separate Jacobian memos for node weights (max passive mag / 10) vs jewel stat worth (jewel roll mag)
+    // so nonlinear scaling and legality thresholds never conflate different probe magnitudes.
+    let node_sid_memo = std.Map.new<i32, f64>()
 
     // Precompute live node weights once, reusing `cur_res` (no 3rd baseline eval!).
     let live_weights = match ctx.node_weights {
@@ -821,14 +822,15 @@ pub fn optimize_jewels_batch(
             } else {
                 let lw_evals = 0u64
                 compute_live_jewel_node_weights_batch(
-                    cur_st, cur_res, ctx.csr, ctx.raw_to_idx, mut sid_memo, mut lw_evals,
+                    cur_st, cur_res, ctx.csr, ctx.raw_to_idx, mut node_sid_memo, mut lw_evals,
                     batch_eval_fn, [], ctx.stage.ehp_curve(),
                 )
             }
         }
     }
 
-    let worth = measure_stat_worth_batch(cur_st, cur_res, ctx.stage, mut stats.eval_count, mut sid_memo, batch_eval_fn)
+    let jewel_sid_memo = std.Map.new<i32, f64>()
+    let worth = measure_stat_worth_batch(cur_st, cur_res, ctx.stage, mut stats.eval_count, mut jewel_sid_memo, batch_eval_fn)
 
     // Shared TimelessSeedCache across joint -> sequential fallback (W21 perf fix!).
     let seed_cache = TimelessSeedCache.new()

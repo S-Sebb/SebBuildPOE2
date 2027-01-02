@@ -996,6 +996,10 @@ priv fn simulate_timeline_tracked<C>(
         if mt.active && !mt.checked_240 {
             if st.packs_killed >= mt.goal_240 {
                 mt.checked_240 = true
+                let (_, post_mana) = session.current_pools()
+                if 3i32 * st.packs_killed >= 2i32 * mt.goal_240 && post_mana > mt.late_mana_240 {
+                    mt.late_mana_240 = post_mana
+                }
                 if session.mana_oom_events() > 0i32 || st.packs_killed < mt.req_240 {
                     mt.early_done = true
                     mt.early_ok = false
@@ -1007,9 +1011,21 @@ priv fn simulate_timeline_tracked<C>(
                     break
                 }
             } else if st.steps_run >= mt.max_steps_240 {
-                mt.early_done = true
-                mt.early_ok = false
-                break
+                mt.checked_240 = true
+                let (_, post_mana) = session.current_pools()
+                if 3i32 * st.packs_killed >= 2i32 * mt.goal_240 && post_mana > mt.late_mana_240 {
+                    mt.late_mana_240 = post_mana
+                }
+                if session.mana_oom_events() > 0i32 || st.packs_killed < mt.req_240 {
+                    mt.early_done = true
+                    mt.early_ok = false
+                    break
+                }
+                if mana_240_passes(mt, cfg) {
+                    mt.early_done = true
+                    mt.early_ok = true
+                    break
+                }
             }
         }
         // Shroud.txt:21-28,47-59,83-92. Its dash crosses 4.5 m of the gap and the Ambush
@@ -2241,8 +2257,8 @@ priv fn simulate_timeline_tracked<C>(
                 let orb_dur = 5.0 * cfg.skill_dur_mult
                 st.solerai_orbs_until[slot] = t + orb_dur
                 st.solerai_next_charge_t = t + 1.0 / std.f64.max(0.25, khatal_cdr_mult(st, cfg, t))
-                st.solerai_ignite_dps = std.f64.max(st.solerai_ignite_dps, active_ign_dps_pre)
-                session.push_ignite(t, t + orb_dur, active_ign_dps_pre)
+                let consumed_eff_dps = session.consume_ignite_for_orb(t, orb_dur)
+                st.solerai_ignite_dps = std.f64.max(st.solerai_ignite_dps, consumed_eff_dps)
             }
         }
         if cfg.primary_solerai_spite && !is_boss && st.solerai_ignite_dps > 0.0 {
@@ -2928,7 +2944,7 @@ priv fn simulate_timeline_tracked<C>(
             let p_ref_one: f64 = std.f64.clamp(hit.crit_chance * cfg.refresh_ignite_on_crit_chance, 0.0, 1.0)
             let p_ref: f64 = 1.0 - std.f64.pow(1.0 - p_ref_one, std.f64.max(1.0, eff_n_hits.to_f64()))
             if p_ref > 0.0 {
-                session.push_ignite_with_prob(t, t + eff_hit_ign_dur * cfg.yoke_dur_mult, active_ign_dps_pre, p_ref)
+                session.refresh_active_ignites(t, eff_hit_ign_dur * cfg.yoke_dur_mult, p_ref)
             }
         }
         let elec_proc: bool = false

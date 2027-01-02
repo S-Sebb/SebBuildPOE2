@@ -1870,7 +1870,12 @@ fn run_tree_phase_with_deadline_and_req(
     let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
     let cache = init_split_eval_cache(
         carried_tc, hasher,
-        !keep_chaos && mending == repairing && cur_st.ws1_nodes.is_empty() && cur_st.ws2_nodes.is_empty(),
+        !keep_chaos && mending == repairing
+            && cur_st.ws1_nodes.is_empty() && cur_st.ws2_nodes.is_empty()
+            && cur_st.ws3_nodes == base_tree.ws3_nodes
+            && jewel_records_equal(cur_st.jewels.view_of(), base_tree.jewels.view_of())
+            && cur_st.travel_attrs == base_tree.travel_attrs
+            && cur_st.disconnected_nodes == base_tree.disconnected_nodes,
     )
     let timed_out_tree = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
     if !timed_out_tree && (cfg.enable_ws_split || !cfg.is_fast) {
@@ -2493,7 +2498,12 @@ fn run_tree_phase_with_deadline_par(
     let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
     let cache = init_split_eval_cache(
         carried_tc, hasher,
-        !keep_chaos && mending == repairing && cur_st.ws1_nodes.is_empty() && cur_st.ws2_nodes.is_empty(),
+        !keep_chaos && mending == repairing
+            && cur_st.ws1_nodes.is_empty() && cur_st.ws2_nodes.is_empty()
+            && cur_st.ws3_nodes == base_tree.ws3_nodes
+            && jewel_records_equal(cur_st.jewels.view_of(), base_tree.jewels.view_of())
+            && cur_st.travel_attrs == base_tree.travel_attrs
+            && cur_st.disconnected_nodes == base_tree.disconnected_nodes,
     )
     // Local polish (with optional weapon-set split in full mode).
     let timed_out_tree = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
@@ -2881,6 +2891,26 @@ priv fn invoke_ws_split_batch(
             out
         },
     )
+}
+
+priv fn jewel_records_equal(a: [sebbuild.poe_types.JewelRecord], b: [sebbuild.poe_types.JewelRecord]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0u64..a.len() {
+        let x = a[i]
+        let y = b[i]
+        if x.kind != y.kind || x.socket_nid != y.socket_nid || x.name != y.name || x.base_name != y.base_name
+            || x.is_corrupted != y.is_corrupted || x.keystone_name != y.keystone_name || x.leader != y.leader
+            || x.ring_name != y.ring_name || x.skill_name != y.skill_name || x.seed != y.seed
+            || x.level_bonus != y.level_bonus || x.penalty_type != y.penalty_type || x.penalty_pct != y.penalty_pct
+            || x.ele_res_penalty != y.ele_res_penalty || x.notables != y.notables || x.mod_keys != y.mod_keys
+            || x.mod_vals != y.mod_vals || x.mod_targets != y.mod_targets
+            || x.corrupt_implicit_key != y.corrupt_implicit_key || x.corrupt_implicit_val != y.corrupt_implicit_val
+            || x.stats != y.stats || x.cost_div != y.cost_div
+        {
+            return false
+        }
+    }
+    true
 }
 
 priv fn init_split_eval_cache(
@@ -14879,7 +14909,7 @@ priv fn optimize_stage_from_seed_shared(
         }
 
         // Phase 2: Global passive tree solve + polish + WS split + hygiene.
-        let p2_deadline_ns: u64 = if cfg.is_fast && !rebuild {
+        let p2_deadline_ns: u64 = if cfg.is_fast {
             0u64
         } else {
             let p3_p5_reserve_s = if cfg.is_fast {
@@ -16610,7 +16640,7 @@ priv fn polish_belt_variants(
     mut best_r: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
     let .Some(belt) = sebbuild.poe_opt_repairs.get_item_clone(best.items.view_of(), .Belt) else { return 0u64 }
-    if belt.rarity != .Unique || !stage_gates_met(best, best_r, stage) { return 0u64 }
+    if !stage_gates_met(best, best_r, stage) { return 0u64 }
     let ele_to_chaos = false
     for it in best.items.view_of() {
         if it.slot != .Belt && sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_ELE_TO_CHAOS_100) > 0.0 {
@@ -16623,10 +16653,15 @@ priv fn polish_belt_variants(
     )
     let states = Vec.new<sebbuild.poe_types.BuildState>()
     for it in variants {
-        if it.name != belt.name || it.unique_lines == belt.unique_lines { continue }
+        let same_unique_belt = belt.rarity == .Unique && it.name == belt.name
+        let is_mageblood_recovery = it.name == "Mageblood"
+        if (!same_unique_belt && !is_mageblood_recovery) || it.unique_lines == belt.unique_lines { continue }
         if sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
             world.catalog, best, [it.clone()], sebbuild.poe_opt_repairs.stage_attr_budget_opt(stage), [], .Some(world.uniques),
-        ) is .Some(st) { states.push(st) }
+        ) is .Some(st) {
+            if !same_unique_belt && !stage_budget_ok(world.economy, st, stage) { continue }
+            states.push(st)
+        }
     }
     let ev = 0u64
     let blocked = Vec.new<(u64, f64)>()

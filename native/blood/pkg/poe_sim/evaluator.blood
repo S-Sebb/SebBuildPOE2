@@ -418,7 +418,7 @@ priv fn UniqueScanBundle.build(
             },
             _ => {},
         }
-        if it.rarity == .Unique && !(nt_active && it.slot == .Amulet) {
+        if it.rarity == .Unique {
             has_uniques = true
         }
     }
@@ -10468,7 +10468,9 @@ priv fn run_template_timeline_impl(
     let trep = run_timeline_cached(tl_cfg, ctx, mut memo)
     if tl_cfg.init_utilities.has_shroud
         && ((trep.activated_mask & sebbuild.poe_sim_timeline.ACT_SHROUD) != 0u64
-            || (trep.replay_marks & (sebbuild.poe_sim_timeline.MARK_AMBUSH_RESET | sebbuild.poe_sim_timeline.MARK_OTHER_RESET)) != 0u8)
+            || (trep.replay_marks & (sebbuild.poe_sim_timeline.MARK_AMBUSH_RESET | sebbuild.poe_sim_timeline.MARK_OTHER_RESET)) != 0u8
+            || trep.mana_report.oom_events > 0i32
+            || !trep.mana_settles)
     {
         // Nobody has to press Shroud. Against a boss, or where the attack's own dash
         // already reaches the next pack, its use time can cost more than it gives.

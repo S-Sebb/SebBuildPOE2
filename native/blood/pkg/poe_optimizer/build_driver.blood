@@ -503,7 +503,9 @@ fn optimize_progression(
         if show_prog && multi {
             for r in runs.view_of() {
                 let label = format_run_label(world, r.start, r.armour, r.keystones.view_of())
-                if r.stopped_early || world.meters.held_before(r.meter) {
+                if r.stopped_early || world.meters.held_before(r.meter)
+                    || early_held_before(shared.early_held.view_of(), r.meter)
+                    || early_held_before(shared.mid_held.view_of(), r.meter) {
                     emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${label}: came to the build of an earlier start, dropped work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
                     continue
                 }
@@ -511,8 +513,7 @@ fn optimize_progression(
                 emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${label}: obj=${m.objective} | ${format_stage_metrics(m)} | legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
             }
         }
-        let not_early = [r.clone() for r in runs.view_of() if !r.stopped_early]
-        runs = distinct_runs(world, not_early.view_of())
+        runs = distinct_runs_with_early(world, shared, runs.view_of())
         paths = keep_paths(extend_paths(base_bundle.csr, stage, paths.view_of(), runs.view_of()))
         let stage_wall_ms = std.time.Timer.elapsed_ms(t_stage)
         if emit_stage_line && !paths.is_empty() && !paths[0u64].outcomes.is_empty() {
@@ -598,7 +599,9 @@ priv fn scout_keystones(
     })
     let order = Vec.new<(f64, u64)>()
     for i in 0u64..runs.len() {
-        if runs[i].stopped_early { continue }
+        if runs[i].stopped_early
+            || early_held_before(scout_shared.early_held.view_of(), runs[i].meter)
+            || early_held_before(scout_shared.mid_held.view_of(), runs[i].meter) { continue }
         let r = runs[i].outcome.stage_result.sim
         if show_prog {
             let name = plan_name(world, jobs[i].keystones.view_of())
