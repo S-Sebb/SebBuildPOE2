@@ -1,0 +1,11 @@
+namespace sebbuild.combat_sim
+
+// PoB2 0.28's own damage of overlapping Ailments over that of one from the mean hit.
+test "The strongest of many Ailments is worth what PoB2 says" {
+    let bleed = RollSpread { low: 115.92, high: 248.4, crit_chance: 0.308, crit_mult: 4.22 }
+    assert std.f64.abs(bleed.best(17.73, 1.0) - 2.804) < 0.005
+    assert bleed.best(1.0, 1.0) == 1.0 && bleed.best(0.3, 1.0) == 1.0
+    // One more than the limit changes little, or the fight would jump.
+    assert std.f64.abs(bleed.best(1.0001, 1.0) - 1.0) < 0.001
+    assert std.f64.abs(bleed.best(2.0001, 2.0) - 1.0) < 0.001
+}

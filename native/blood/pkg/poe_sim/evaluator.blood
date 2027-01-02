@@ -7373,6 +7373,7 @@ priv fn run_template_timeline_impl(
         [ws_stats.hands[0].bleed_pct, ws_stats.hands[1].bleed_pct], ail_inc_m, false)
     sess_cfg.ail_cfg.bleed_chance = own_bleed.chance
     sess_cfg.ail_cfg.bleed_mag_mult = sess_cfg.ail_cfg.bleed_mag_mult * own_bleed.size
+    set_ailment_rolls(mut sess_cfg.ail_cfg, tpl)
     let tpl_eff = tpl.clone()
     // Combo Finisher. Only the main skill waits for its Combo (use_limits.blood), so
     // on a Skewer or Engage used in between the bonus would be free.

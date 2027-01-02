@@ -58,6 +58,9 @@ pub struct AilmentConfigC {
     pub shock_chance_more_mult: f64 = 1.0
     pub shock_mag_inc: f64 = 0.0
     pub shock_mag_crit_inc: f64 = 0.0
+    pub bleed_rolls: RollSpread = RollSpread {}
+    pub poison_rolls: RollSpread = RollSpread {}
+    pub ignite_rolls: RollSpread = RollSpread {}
 }
 
 @repr(C)
@@ -160,6 +163,7 @@ priv struct BleedPair {
 }
 
 priv struct AilState {
+    bleed_rolls: RollSpread = RollSpread {}
     chill_mag: f64
     refreeze: Hardened
     unb_fury: f64
@@ -245,6 +249,9 @@ priv fn clone_ail_config(cfg: AilmentConfigC) -> AilmentConfigC {
         shock_chance_more_mult: cfg.shock_chance_more_mult,
         shock_mag_inc: cfg.shock_mag_inc,
         shock_mag_crit_inc: cfg.shock_mag_crit_inc,
+        bleed_rolls: cfg.bleed_rolls,
+        poison_rolls: cfg.poison_rolls,
+        ignite_rolls: cfg.ignite_rolls,
     }
 }
 
@@ -1270,7 +1277,7 @@ priv fn query_ail_state(st: AilState, now_t: f64) -> AilQueryC {
         shock_prob: sh_prob,
         ignite_prob: if ig_n > 0u64 { qev_prob_at(st.ignite_events, now_t) } else { 0.0 },
         bleed_prob: if bl_n > 0u64 { bleed_prob_at(st.bleed_events, now_t) } else { 0.0 },
-        bleed_dps: if bl_n > 0u64 { active_bleed_dps_at(st.bleed_events, now_t) } else { 0.0 },
+        bleed_dps: if bl_n > 0u64 { strongest_bleed_dps(st, now_t) } else { 0.0 },
         freeze_until_t: st.freeze_until_t,
         chill_until_t: st.chill_until_t,
         chill_mag: st.chill_mag,
@@ -1293,7 +1300,7 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
     for fe in st.flam_events {
         flam_sum_end = flam_sum_end + fe.m
     }
-    let bleed_dps_end = active_bleed_dps_at(st.bleed_events, t_e)
+    let bleed_dps_end = strongest_bleed_dps(st, t_e)
     let sh_prob_end = if st.shock_events.len() > 0u64 { qev_prob_at(st.shock_events, t_e) } else { 0.0 }
     let shock_val_end = if sh_prob_end > 0.0 && st.shock_mag_events.len() > 0u64 {
         active_bleed_dps_at(st.shock_mag_events, t_e) / sh_prob_end
