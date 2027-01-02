@@ -1884,3 +1884,14 @@ test "Legacy rune cannot return to another copy of its donor unique" {
     sword.name = "Other Sword"
     let _ = finalize_item(db, mut sword, 0i32, false)?
 }
+
+test "an augment in any kind of shield changes that shield's own Block chance" {
+    for slot in ["shield", "targe", "crest shield", "tower shield"] { assert class_of_subslot(slot) == .Shield }
+    provide { std.sys.SystemFs } {
+        let db = load_item_database("../../data/poe2db_1.0")?
+        let .Some(id) = db.find_augment_for_key("Ox Idol (tower shield)") else { fail item_err("no Ox Idol") }
+        let idol = db.augments[id.to_u64()]
+        assert idol.global_effects.is_empty() && idol.local_effects.len() == 1u64
+        assert idol.local_effects[0].stat_id == sebbuild.poe_mods.LOCAL_STAT_BLOCK_PCT && idol.local_effects[0].val == 15.0
+    }
+}

@@ -57,8 +57,13 @@ pub fn ItemRules.line(r: ItemRules, line: str, class: sebbuild.poe_mods.ItemClas
 
 // A representative class where the data names only "weapon" or "armour".
 pub fn class_of_subslot(slot: str) -> sebbuild.poe_mods.ItemClass {
-    if slot == "shield" || slot == "buckler" || slot == "sceptre" || slot == "focus" {
-        return match slot { "shield" => .Shield, "buckler" => .Buckler, "sceptre" => .Sceptre, _ => .Focus }
+    match slot {
+        // augments_1.0.json names the three kinds of shield, and its Block chance is local.
+        "shield" | "targe" | "crest shield" | "tower shield" => { return .Shield },
+        "buckler" => { return .Buckler },
+        "sceptre" => { return .Sceptre },
+        "focus" => { return .Focus },
+        _ => {},
     }
     if is_weapon_subslot(slot) { .Dagger } else if is_armour_subslot(slot) { .BodyArmour } else { .Other }
 }
