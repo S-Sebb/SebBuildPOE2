@@ -37,7 +37,8 @@ pub fn augment_slot_compatible(aug_slot: str, item_class: str, add_mask: u16) ->
         return false
     }
     if is_armour_subslot_ga(st) {
-        if st == "armour" && sebbuild.poe_items.is_armour_class(item_class) { return true }
+        let has_add_armour = (add_mask & (sebbuild.poe_items.ADD_SLOT_BODY | sebbuild.poe_items.ADD_SLOT_HELMET | sebbuild.poe_items.ADD_SLOT_GLOVES | sebbuild.poe_items.ADD_SLOT_BOOTS | sebbuild.poe_items.ADD_SLOT_SHIELD | sebbuild.poe_items.ADD_SLOT_FOCUS)) != 0u16
+        if st == "armour" && (sebbuild.poe_items.is_armour_class(item_class) || has_add_armour) { return true }
         if (st == "body" || st == "body armour") && (item_class == "Body Armours" || (add_mask & sebbuild.poe_items.ADD_SLOT_BODY) != 0u16) { return true }
         if st == "helmet" && (item_class == "Helmets" || (add_mask & sebbuild.poe_items.ADD_SLOT_HELMET) != 0u16) { return true }
         if st == "gloves" && (item_class == "Gloves" || (add_mask & sebbuild.poe_items.ADD_SLOT_GLOVES) != 0u16) { return true }
@@ -528,7 +529,11 @@ pub fn query_res_augments(
     let .Some(sid) = res_stat_id_for_elem(elem) else { return [] }
     let f = filter
     f.want_local = false
-    query_augments_by_stat(db, econ, sid, item_class, char_lv, f)
+    if sid == sebbuild.poe_types.STAT_CHAOS_RES {
+        return query_augments_by_stat(db, econ, sid, item_class, char_lv, f)
+    }
+    let ids: [u16; 2] = [sid, sebbuild.poe_types.STAT_ALL_ELE_RES]
+    query_augments_by_stats(db, econ, ids, item_class, char_lv, f)
 }
 
 pub fn best_res_augment_for_level(
