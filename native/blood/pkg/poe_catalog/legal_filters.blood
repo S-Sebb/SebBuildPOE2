@@ -385,7 +385,7 @@ priv fn known_skill_weapon_mask(name: str) -> u32 {
         // Talismans
         "Conduit of the Stormy Seas" | "Feral Invocation"
         | "Forge of the Molten One" | "Hollow Resonance"
-        | "Tempest of the Snowy Peaks" => WC_TALISMANS,
+        | "Savage Fury" | "Tempest of the Snowy Peaks" => WC_TALISMANS,
 
         // One Hand Swords or Two Hand Swords
         "Blade Conduit" | "Bloodied Blade" | "Charged Slash"

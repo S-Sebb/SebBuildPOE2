@@ -1244,6 +1244,7 @@ fn sp2_sigil_of_power() -> ParsedSkillFile {
 }
 
 fn sp2_temporal_rift() -> ParsedSkillFile {
+    // SkillSpec.cooldown_s is scalar (Lv 20 = 5.1s); exact Lv 1-40 cooldown curve is preserved in extra_val.
     let lv = build_sp2_levels(
         0i32, 0i32, 0i32,
         zeros40(),
@@ -1252,7 +1253,12 @@ fn sp2_temporal_rift() -> ParsedSkillFile {
         zeros40(),
         zeros40(),
         zeros40(),
-        zeros40(),
+        [
+            7.0, 6.9, 6.8, 6.7, 6.6, 6.5, 6.4, 6.3, 6.2, 6.1,
+            6.0, 5.9, 5.8, 5.7, 5.6, 5.5, 5.4, 5.3, 5.2, 5.1,
+            5.0, 4.9, 4.8, 4.7, 4.6, 4.5, 4.4, 4.3, 4.2, 4.1,
+            4.05, 4.0, 3.95, 3.9, 3.85, 3.8, 3.75, 3.7, 3.65, 3.6,
+        ],
     )
     make_sp2_skill(
         "Temporal Rift",
@@ -1268,6 +1274,7 @@ fn sp2_temporal_rift() -> ParsedSkillFile {
 }
 
 fn sp2_time_freeze() -> ParsedSkillFile {
+    // SkillSpec.cooldown_s is scalar (Lv 20 = 55.5s); exact Lv 1-40 cooldown curve is preserved in extra_val.
     let lv = build_sp2_levels(
         0i32, 0i32, 0i32,
         zeros40(),
@@ -1276,7 +1283,12 @@ fn sp2_time_freeze() -> ParsedSkillFile {
         fill40(20.0),
         zeros40(),
         zeros40(),
-        zeros40(),
+        [
+            65.0, 64.5, 64.0, 63.5, 63.0, 62.5, 62.0, 61.5, 61.0, 60.5,
+            60.0, 59.5, 59.0, 58.5, 58.0, 57.5, 57.0, 56.5, 56.0, 55.5,
+            55.0, 54.5, 54.0, 53.5, 53.0, 52.5, 52.0, 51.5, 51.0, 50.5,
+            50.25, 50.0, 49.75, 49.5, 49.25, 49.0, 48.75, 48.5, 48.25, 48.0,
+        ],
     )
     make_sp2_skill(
         "Time Freeze",
@@ -1292,6 +1304,7 @@ fn sp2_time_freeze() -> ParsedSkillFile {
 }
 
 fn sp2_time_snap() -> ParsedSkillFile {
+    // SkillSpec.cooldown_s is scalar (Lv 20 = 32.4s); exact Lv 1-40 cooldown curve is preserved in extra_val.
     let lv = build_sp2_levels(
         0i32, 0i32, 0i32,
         zeros40(),
@@ -1300,7 +1313,12 @@ fn sp2_time_snap() -> ParsedSkillFile {
         fill40(20.0),
         zeros40(),
         zeros40(),
-        zeros40(),
+        [
+            40.0, 39.6, 39.2, 38.8, 38.4, 38.0, 37.6, 37.2, 36.8, 36.4,
+            36.0, 35.6, 35.2, 34.8, 34.4, 34.0, 33.6, 33.2, 32.8, 32.4,
+            32.0, 31.6, 31.2, 30.8, 30.4, 30.0, 29.6, 29.2, 28.8, 28.4,
+            28.2, 28.0, 27.8, 27.6, 27.4, 27.2, 27.0, 26.8, 26.6, 26.4,
+        ],
     )
     make_sp2_skill(
         "Time Snap",
@@ -1716,6 +1734,7 @@ fn sp2_abyssal_apparition() -> ParsedSkillFile {
 }
 
 fn sp2_dancing_mirages() -> ParsedSkillFile {
+    // SkillSpec.cooldown_s is scalar (Lv 20 = 5.1s); exact Lv 1-40 cooldown curve is preserved in extra_val.
     let lv = build_sp2_levels(
         0i32, 0i32, 0i32,
         zeros40(),
@@ -1724,7 +1743,12 @@ fn sp2_dancing_mirages() -> ParsedSkillFile {
         zeros40(),
         zeros40(),
         zeros40(),
-        zeros40(),
+        [
+            7.0, 6.9, 6.8, 6.7, 6.6, 6.5, 6.4, 6.3, 6.2, 6.1,
+            6.0, 5.9, 5.8, 5.7, 5.6, 5.5, 5.4, 5.3, 5.2, 5.1,
+            5.0, 4.9, 4.8, 4.7, 4.6, 4.5, 4.4, 4.3, 4.2, 4.1,
+            4.05, 4.0, 3.95, 3.9, 3.85, 3.8, 3.75, 3.7, 3.65, 3.6,
+        ],
     )
     make_sp2_skill(
         "Dancing Mirages",
@@ -1850,7 +1874,8 @@ fn sp2_fire_trap() -> ParsedSkillFile {
         1u64, 1.0, 6.0, 1.0, 0u32,
         false, 0i32, 0.0, "aoe",
         1.0, 0.0, 0.0, 0.0,
-        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Fire", "Limit", "Cooldown", "UsableWhileMoving"],
+        // Union damaging/detonation types from act_int.lua:FireTrapPlayer (omit Triggered* flags so is_triggered stays false).
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Fire", "Limit", "Cooldown", "UsableWhileMoving", "Hit", "Area", "Detonator"],
         lv,
     )
 }
@@ -1889,7 +1914,8 @@ fn sp2_freezing_trap() -> ParsedSkillFile {
         2u64, 1.0, 6.0, 1.0, 0u32,
         false, 0i32, 0.0, "aoe",
         0.0, 1.0, 0.0, 0.0,
-        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Cold", "Limit", "Cooldown", "UsableWhileMoving"],
+        // Union damaging types from act_int.lua:FreezingTrapPlayer.
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Cold", "Limit", "Cooldown", "UsableWhileMoving", "Hit", "Area"],
         lv,
     )
 }
@@ -1923,7 +1949,8 @@ fn sp2_poison_trap() -> ParsedSkillFile {
         0u64, 1.0, 3.0, 1.0, 0u32,
         false, 0i32, 0.0, "aoe",
         0.0, 0.0, 0.0, 0.0,
-        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "Chaos", "Fire", "UsableWhileMoving"],
+        // Union damaging/detonation types from act_int.lua:PoisonTrapPlayer.
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "Chaos", "Fire", "UsableWhileMoving", "Hit", "Area", "Duration", "CreatesGroundEffect", "CreatesGasCloud"],
         lv,
     )
 }
@@ -1962,7 +1989,8 @@ fn sp2_electrocution_trap() -> ParsedSkillFile {
         3u64, 1.0, 5.0, 1.0, 0u32,
         false, 0i32, 0.0, "aoe",
         0.0, 0.0, 1.0, 0.0,
-        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Lightning", "Limit", "Cooldown", "UsableWhileMoving"],
+        // Union damaging types from act_int.lua:ElectrocutionTrapPlayer.
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Lightning", "Limit", "Cooldown", "UsableWhileMoving", "Hit", "Area"],
         lv,
     )
 }
@@ -1996,7 +2024,8 @@ fn sp2_shrapnel_trap() -> ParsedSkillFile {
         0u64, 1.0, 3.0, 1.0, 0u32,
         false, 0i32, 0.0, "aoe",
         0.0, 0.0, 0.0, 0.0,
-        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving"],
+        // Union damaging types from other.lua:ShrapnelTrapPlayer.
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving", "Hit", "Area"],
         lv,
     )
 }
@@ -2030,7 +2059,8 @@ fn sp2_cluster_trap() -> ParsedSkillFile {
         0u64, 1.0, 8.0, 1.0, 0u32,
         false, 0i32, 0.0, "aoe",
         0.0, 0.0, 0.0, 0.0,
-        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving"],
+        // Union damaging/detonation types from act_int.lua:ClusterTrapPlayer.
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving", "Hit", "Area", "Physical", "Projectile", "ProjectilesNumberModifiersNotApplied", "ProjectilesNotFromUser", "GroundTargetedProjectile", "DetonatesAfterTime"],
         lv,
     )
 }
@@ -2064,7 +2094,8 @@ fn sp2_concussive_trap() -> ParsedSkillFile {
         0u64, 1.0, 6.0, 1.0, 0u32,
         false, 0i32, 0.0, "aoe",
         0.0, 0.0, 0.0, 0.0,
-        ["ThrowsTrap", "Hazard", "Attack", "Duration", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving"],
+        // Union damaging/detonation types from act_int.lua:ConcussiveTrapPlayer.
+        ["ThrowsTrap", "Hazard", "Attack", "Duration", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving", "Hit", "Area", "Wind", "CreatesGroundEffect", "SkillConsumesFreeze", "Projectile", "ProjectilesNotFromUser"],
         lv,
     )
 }
@@ -2098,7 +2129,8 @@ fn sp2_null_trap() -> ParsedSkillFile {
         4u64, 1.0, 5.0, 1.0, 0u32,
         false, 0i32, 0.0, "aoe",
         0.0, 0.0, 0.0, 1.0,
-        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Chaos", "Limit", "Cooldown", "UsableWhileMoving"],
+        // Union damaging types from act_int.lua:NullTrapPlayer.
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Chaos", "Limit", "Cooldown", "UsableWhileMoving", "Hit", "Area"],
         lv,
     )
 }
@@ -2122,6 +2154,7 @@ fn sp2_weavers_trap() -> ParsedSkillFile {
         0u64, 1.0, 0.0, 0.7, 0u32,
         false, 0i32, 0.0, "proj",
         0.0, 0.0, 0.0, 0.0,
+        // Pure Meta trap (act_int.lua:WeaverTrapThrowPlayer has no damaging sub-skill in GGPK).
         ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Meta"],
         lv,
     )

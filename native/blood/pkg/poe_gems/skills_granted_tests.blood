@@ -33,7 +33,11 @@ test "W2B-G1: all ascendancy and item granted skills load with Priority-1 GGPK l
 
     // Spot-check exact Priority-1 GGPK level rows
     let ac = db.skills[(get_skill_by_name(db, "Arctic Cyclone") ?? 65535u16).to_u64()]
-    assert approx_eq(ac.attack_speed_mult, 2.30, 0.001)
+    assert approx_eq(ac.attack_speed_mult, 3.30, 0.001)
+    assert approx_eq(ac.base_cast_time_s, 1.0, 0.001)
+    assert ac.weapon_class_mask == WC_TWO_HAND_SWORDS
+    let tw = db.skills[(get_skill_by_name(db, "Temper Weapon") ?? 65535u16).to_u64()]
+    assert tw.weapon_class_mask == WC_MELEE_MASK
     let .Some(ac_lv2) = get_skill_level_row(ac, 2i32) else { assert false; return }
     assert approx_eq(ac_lv2.attack_dmg_pct, 20.0, 0.001)
     assert approx_eq(ac_lv2.extra_val, 24.0, 0.001)
@@ -59,8 +63,6 @@ test "W2B-G1: all ascendancy and item granted skills load with Priority-1 GGPK l
     // Single-unique-exclusive mappings
     assert skill_granting_unique_name("Arctic Cyclone") == "Shiversting"
     assert skill_item_granted_level("Arctic Cyclone") == 2i32
-    assert skill_granting_unique_name("Purity of Ice") == "Guiding Palm of the Eye"
-    assert skill_granting_unique_name("Purity of Lightning") == "Guiding Palm of the Mind"
     assert skill_granting_unique_name("Thundergod's Wrath") == "Mjölner"
     assert skill_item_granted_level("Thundergod's Wrath") == 14i32
     assert skill_granting_unique_name("Icestorm") == "The Whispering Ice"
@@ -69,7 +71,10 @@ test "W2B-G1: all ascendancy and item granted skills load with Priority-1 GGPK l
     assert skill_item_granted_level("Bursting Fen Toad") == 10i32
 
     // Base-granted / multi-source skills must NOT be falsely locked to one unique
+    // (Shrine Sceptres grant Purity of Fire/Ice/Lightning in Data/Bases/sceptre.lua:60-92).
     assert skill_granting_unique_name("Purity of Fire") == ""
+    assert skill_granting_unique_name("Purity of Ice") == ""
+    assert skill_granting_unique_name("Purity of Lightning") == ""
     assert skill_granting_unique_name("Discipline") == ""
     assert skill_granting_unique_name("Malice") == ""
     assert skill_granting_unique_name("Chaos Bolt") == ""

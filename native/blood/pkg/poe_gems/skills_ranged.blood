@@ -527,10 +527,10 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
         [5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 13.0, 14.0, 16.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 30.0, 32.0, 35.0, 38.0],
         [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
     ))
-    // Crossbows: Kinetic Overload (KineticOverloadPlayer in other.lua)
+    // Crossbows: Kinetic Overload (KineticOverloadPlayer in other.lua: cost = { Mana = 0, ManaPerMinute = 0 })
     out.push(make_ranged_skill(
         "Kinetic Overload", "Metadata/Items/Gems/SkillGemKineticOverload", 0i32, WC_CROSSBOWS,
-        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        1.0, 1.0, 0.0, 0.0, 0.0, true,
         0i32, 0i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
         ["Channel", "UsableWhileMoving", "Attack", "Hit", "Area", "Physical", "Melee", "NotUsedByDuplicants", "ActiveBlock", "DoesNotBreakStealth"],
@@ -758,17 +758,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
         [6.0, 7.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 17.0, 19.0, 21.0, 23.0, 25.0, 28.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0],
         [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     ))
-    // Other Ranged Attacks: Trail of Caltrops (TrailOfCaltropsPlayer in act_dex.lua)
-    out.push(make_ranged_skill(
-        "Trail of Caltrops", "Metadata/Items/Gems/SkillGemTrailOfCaltrops", 8i32, 0u32,
-        1.0, 0.0, 0.0, 0.0, 30.0, false,
-        0i32, 1i32, 0i32,
-        0.0, 0.0, 0.0, 0.0,
-        ["HasReservation", "OngoingSkill", "Persistent", "Buff", "GeneratesEnergy", "TriggersOtherSkill", "AttackInPlace"],
-        [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0],
-        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-    ))
+    // Trail of Caltrops is owned by ggpk_supplemental_skills() in gem_loader.blood.
     // Other Ranged Attacks: Twister (TwisterPlayer in act_dex.lua)
     out.push(make_ranged_skill(
         "Twister", "Metadata/Items/Gems/SkillGemTwister", 1i32, WC_SPEARS,

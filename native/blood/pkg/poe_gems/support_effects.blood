@@ -1249,8 +1249,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.bursting_plague_cap_pct = mech.bursting_plague_cap_pct + val
         } else if key == "support_consume_power_charge_to_gain_curse_duration_+%_final" {
             mech.abide_hex_more_dur_pct = mech.abide_hex_more_dur_pct + val
-        } else if key == "base_number_of_additional_fissures" {
-            mech.extra_fissures = mech.extra_fissures + sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "number_of_dual_cascade_aftershocks" {
             mech.dual_cascade_aftershocks = mech.dual_cascade_aftershocks + sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "aftershock_damage_+%_final_from_support_dual_cascade_aftershocks" {

@@ -490,7 +490,7 @@ test "W4-02 active skill Lv 1..40 scaling and secondary damage" { provide { std.
             lv40_count = lv40_count + 1u64
         }
     }
-    assert lv40_count == 284u64
+    assert lv40_count == 293u64
 } }
 
 test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std.sys.Host } {
@@ -693,7 +693,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
             dw_count = dw_count + 1u64
         }
     }
-    assert restricted_count == 200u64
+    assert restricted_count == 202u64
     assert dw_count == 2u64
 } }
 
@@ -815,7 +815,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     assert dw2_cnt == 27u64
     assert banner_cnt == 4u64
     assert meta_cnt == 20u64
-    assert cps_cnt == 20u64
+    assert cps_cnt == 21u64
 
     // Wave 2A Shard W2-S2: verify all 13 newly loaded defensive Spirit & Meta gems
     let w2_specs: [(str, f64, f64, bool); 13] = [
@@ -2527,4 +2527,153 @@ test "pure shapeshift_totem_minion_skills verifies all 54 GGPK entries without F
     assert shapeshift_form_of("Pounce") == "wolf"
     assert shapeshift_form_of("Rend") == "wyvern"
     assert shapeshift_form_of("Demon Form") == "demon"
+}
+
+test "Wave 3B Fix3B-1 regressions: martial add_time, shapeshift 100%, traps AoE, ele crit, Lv40 tables" {
+    // BUG3B-M-002: direct martial_supplemental_skills() retains GGPK additionalAttackTime
+    let martial = martial_supplemental_skills()
+    let expected_add_time: [(str, f64); 8] = [
+        ("Gathering Storm", 0.8), ("Vaulting Impact", 1.0), ("Whirling Assault", 1.5),
+        ("Blood Hunt", 0.15), ("Disengage", 0.2), ("Rake", 0.4),
+        ("Tasalio's Charge", 0.15), ("Thunderous Leap", 1.1),
+    ]
+    let matched_add = 0u64
+    for m in martial.view_of() {
+        for (en, et) in expected_add_time {
+            if m.spec.name == en {
+                assert approx_eq(m.spec.additional_attack_time_s, et, 0.0001)
+                matched_add = matched_add + 1u64
+            }
+        }
+    }
+    assert matched_add == 8u64
+
+    // BUG3B-SHG-004 & BUG3B-SHG-009: default 100% baseMultiplier holes and Grim Feast lv1 Spirit
+    let shg = shapeshift_totem_minion_skills()
+    for e in shg.view_of() {
+        if e.spec.name == "Pounce" { assert approx_eq(e.spec.levels[0u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Cross Slash" { assert approx_eq(e.spec.levels[5u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Devour" { assert approx_eq(e.spec.levels[5u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Furious Slam" { assert approx_eq(e.spec.levels[4u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Rolling Magma" { assert approx_eq(e.spec.levels[4u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Grim Feast" { assert approx_eq(e.spec.levels[0u64].spirit_cost, 30.0, 0.001) }
+    }
+
+    // BUG3B-SP-008 & BUG3B-SP-013: damaging traps have Area+Hit (not Triggered), Meta Weaver's Trap stays non-AoE, cooldown curves preserved
+    let sp2 = ggpk_chaos_phys_utility_spells_and_traps()
+    let traps_checked = 0u64
+    let cds_checked = 0u64
+    for s in sp2.view_of() {
+        match s.spec.name {
+            "Fire Trap" | "Freezing Trap" | "Poison Trap" | "Electrocution Trap"
+            | "Shrapnel Trap" | "Null Trap" => {
+                assert s.spec.is_aoe && !s.spec.is_triggered
+                assert has_type_norm(s.raw_skill_types.view_of(), "hit")
+                traps_checked = traps_checked + 1u64
+            }
+            "Cluster Trap" | "Concussive Trap" => {
+                assert s.spec.is_aoe && s.spec.is_projectile && !s.spec.is_triggered
+                assert has_type_norm(s.raw_skill_types.view_of(), "hit")
+                traps_checked = traps_checked + 1u64
+            }
+            "Weaver's Trap" => {
+                assert !s.spec.is_aoe && s.spec.is_meta
+                traps_checked = traps_checked + 1u64
+            }
+            "Temporal Rift" | "Dancing Mirages" => {
+                assert approx_eq(s.spec.cooldown_s, 5.1, 0.001)
+                assert approx_eq(s.spec.levels[0u64].extra_val, 7.0, 0.001)
+                assert approx_eq(s.spec.levels[19u64].extra_val, 5.1, 0.001)
+                assert approx_eq(s.spec.levels[39u64].extra_val, 3.6, 0.001)
+                cds_checked = cds_checked + 1u64
+            }
+            "Time Freeze" => {
+                assert approx_eq(s.spec.cooldown_s, 55.5, 0.001)
+                assert approx_eq(s.spec.levels[0u64].extra_val, 65.0, 0.001)
+                assert approx_eq(s.spec.levels[39u64].extra_val, 48.0, 0.001)
+                cds_checked = cds_checked + 1u64
+            }
+            "Time Snap" => {
+                assert approx_eq(s.spec.cooldown_s, 32.4, 0.001)
+                assert approx_eq(s.spec.levels[0u64].extra_val, 40.0, 0.001)
+                assert approx_eq(s.spec.levels[39u64].extra_val, 26.4, 0.001)
+                cds_checked = cds_checked + 1u64
+            }
+            _ => {}
+        }
+    }
+    assert traps_checked == 9u64
+    assert cds_checked == 4u64
+
+    // BUG3B-SP-012: parent buff/reservation skills have 0% crit chance
+    let ele = ggpk_elemental_spells()
+    let ele_checked = 0u64
+    for s in ele.view_of() {
+        if s.spec.name == "Frostflame" || s.spec.name == "Blessing of Lunaris" || s.spec.name == "The Stars Answer" {
+            assert approx_eq(s.spec.levels[0u64].crit_chance_pct, 0.0, 0.001)
+            assert approx_eq(s.spec.levels[19u64].crit_chance_pct, 0.0, 0.001)
+            assert approx_eq(s.spec.levels[39u64].crit_chance_pct, 0.0, 0.001)
+            ele_checked = ele_checked + 1u64
+        }
+    }
+    assert ele_checked == 3u64
+
+    // BUG3B-S1-009 & BUG3B-RG-007 & BUG3B-RG-009: single Trail of Caltrops owner & Kinetic Overload ManaPerMinute flag
+    let ranged = Vec.new<ParsedSkillFile>()
+    append_ranged_skills(mut ranged)
+    for r in ranged.view_of() {
+        assert r.spec.name != "Trail of Caltrops"
+        if r.spec.name == "Kinetic Overload" {
+            assert r.spec.is_cost_per_second
+        }
+    }
+
+    // BUG3B-S2-006 & BUG3B-S2-012: W2-S3 supplemental tables extend to Lv 40 and Runic Tempering castTime = 1.125
+    let supp = ggpk_supplemental_skills()
+    let s2_checked = 0u64
+    for s in supp.view_of() {
+        match s.spec.name {
+            "Fortifying Cry" => {
+                assert s.spec.levels.len() == 32u64
+                assert s.spec.levels[31u64].gem_lv == 40i32
+                assert approx_eq(s.spec.levels[31u64].extra_val, 270.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Voltaic Mark" => {
+                assert s.spec.levels.len() == 34u64
+                assert approx_eq(s.spec.levels[33u64].extra_val, 45.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Dominate" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.levels[20u64].extra_val, -50.0, 0.001)
+                assert approx_eq(s.spec.levels[39u64].extra_val, -60.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Repulsion" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.levels[39u64].extra_val, 100.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Sand Blink" | "Shadowstep" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.levels[39u64].extra_val, 55.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Dreamer's Path" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.levels[39u64].flat_min, 9275.0, 0.001)
+                assert approx_eq(s.spec.levels[39u64].flat_max, 13913.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Runic Tempering" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.base_cast_time_s, 1.125, 0.001)
+                assert approx_eq(s.spec.levels[39u64].mana_cost, 4596.0 / 60.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            _ => {}
+        }
+    }
+    assert s2_checked == 8u64
 }

@@ -407,6 +407,8 @@ const MACE_STARBORN_ONSLAUGHT_SEC_AD: [f64; 40] = [
 ]
 
 pub fn append_mace_skills(mut out: Vec<ParsedSkillFile>) {
+    // Unified 1H/2H Mace default-attack alias: PoB2 0.28 other.lua Melee1HMacePlayer and
+    // Melee2HMacePlayer have identical Lv 1-40 baseMultiplier tables (100%..828%, 0 mana).
     out.push(make_mace_skill(
         "Mace Strike", "Metadata/Items/Gems/SkillGemPlayerDefault1HMace", 0i32, false, 0i32,
         WC_ONE_HAND_MACES | WC_TWO_HAND_MACES, 1.00, 1.0000, 0.00, 0.00, 0.00, false,

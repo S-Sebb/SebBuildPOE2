@@ -145,6 +145,7 @@ priv fn make_martial_skill(
         skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
         weapon_class_mask: weapon_mask,
         levels: rows,
+        additional_attack_time_s: add_time_s,
         attack_time_override_s: atk_time_ov_s,
         is_cost_per_second: is_cost_per_s,
         is_meta: is_meta,
