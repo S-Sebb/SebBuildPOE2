@@ -13354,7 +13354,10 @@ priv fn optimize_stage_from_seed(
     // Only the selected predecessor defines paid respecs and travel locks.
     // Fit other packages as complete alternatives, with current prices,
     // attributes and role restrictions. Never reuse their old measurements.
-    if !stage.is_campaign() && prev_opt is .Some(previous) {
+    // A start from new gear or from nothing goes without them: the first that
+    // is legal here would replace its own build, and every start of the path
+    // would then search the same.
+    if !stage.is_campaign() && (opts.start == .Best || opts.start == .KeepClear) && prev_opt is .Some(previous) {
         for prior in alternatives.view_of() {
             if prior.stage_num != previous.stage_num || prior.build_id != spec.build_id { continue }
             let trial = prior.clone()
