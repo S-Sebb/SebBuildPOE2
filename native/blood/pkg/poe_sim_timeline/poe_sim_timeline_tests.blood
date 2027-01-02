@@ -8336,7 +8336,7 @@ test "A waiting enemy of a later pack keeps its own Life and the damage it took"
     assert std.f64.abs(st.mob_hp - (pack_life(cfg, 11i32) - 300.0)) < 1e-9
 }
 
-test "Life differs between enemies and averages to the monster's" {
+test "Life differs between enemies and averages to the monster's, and the rare changes its place" {
     let sum = 0.0
     for k in 0i32..600i32 {
         let f = life_spread(k)
@@ -8345,8 +8345,15 @@ test "Life differs between enemies and averages to the monster's" {
     }
     assert std.f64.abs(sum / 600.0 - 1.0) < 0.002
     let rares = 0.0
-    for k in 0i32..60i32 { rares += life_spread(k * 10i32) }
+    let places = [0i32; 10]
+    for k in 0i32..600i32 {
+        if rarity_index(k) != 0i32 { continue }
+        rares += life_spread(k)
+        places[(k % 10i32).to_u64()] += 1i32
+    }
     assert std.f64.abs(rares / 60.0 - 1.0) < 0.01
+    // One rare in each pack, equally often at every place.
+    for n in places { assert n == 6i32 }
 }
 
 priv fn hit_costs_es(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
