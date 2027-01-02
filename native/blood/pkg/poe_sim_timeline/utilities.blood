@@ -1235,6 +1235,18 @@ priv fn max_mark_until(u: UtilitySkillState) -> f64 {
     )
 }
 
+// Keywords.txt:5574-5575: Khatal's Rejuvenation stacks up to 8 times and grants
+// 5% increased Cooldown Recovery Rate per stack for 10 seconds across all skills.
+fn khatal_cdr_mult(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    if !cfg.primary_khatal { return 1.0 }
+    let stacks = 0i32
+    for i in 0i32..st.remnant_collected_len {
+        let start = st.remnant_collected_t[i.to_u64()] + cfg.remnant_delay_s
+        if start <= t && t < start + 10.0 { stacks = stacks + 1i32 }
+    }
+    1.0 + 0.05 * std.num.min(8i32, stacks).to_f64()
+}
+
 // supports_1.0.1.json:29103, 10% of maximum Life per previous
 // recent use. Keep the three most recent timestamps per linked warcry.
 priv fn paquate_cost(mut uses: [f64; 3], t: f64, max_life: f64) -> f64 {
@@ -1473,17 +1485,19 @@ priv fn try_shroud(mut st: TimelineState, cfg: TimelineConfig, mut session: sebb
             }
         }
         st.util.shroud_ambush_more_pct = std.f64.max(0.0, st.darkness_cur) * 2.0
+        let k_cdr = khatal_cdr_mult(st, cfg, st.t)
+        let sh_cd = st.util.shroud_cd_s / k_cdr
         if sh_max_c > 1i32 {
             let was_full: bool = st.shroud_charges >= sh_max_c
             st.shroud_charges = std.num.max(0i32, st.shroud_charges - 1i32)
             if was_full || st.shroud_recharge_t <= 0.0 {
-                st.shroud_recharge_t = st.t + st.util.shroud_cd_s
+                st.shroud_recharge_t = st.t + sh_cd
             }
             st.util.next_shroud_t = if st.shroud_charges > 0i32 { st.t } else { st.shroud_recharge_t }
         } else {
-            st.util.next_shroud_t = st.t + st.util.shroud_cd_s
+            st.util.next_shroud_t = st.t + sh_cd
         }
-        apply_second_wind_life_rec(mut st, cfg, mut session, st.util.shroud_life_rec_pct_per_sec_cd, st.util.shroud_cd_s)
+        apply_second_wind_life_rec(mut st, cfg, mut session, st.util.shroud_life_rec_pct_per_sec_cd, sh_cd)
         return true
     }
 
@@ -1662,7 +1676,7 @@ pub fn step_utility_casts_session(
             // takes no time, although "increased Weapon Swap Speed" exists (Vaal_Orb.txt:1131). The game
             // swaps by itself (Keywords.txt:4485).
             let eng_dt = std.f64.max(0.10, eff_eng_atk_s)
-            st.util.next_engage_t = t + std.f64.max(eng_dt, st.util.engage_cd_s)
+            st.util.next_engage_t = t + std.f64.max(eng_dt, st.util.engage_cd_s / khatal_cdr_mult(st, cfg, t))
             return finish_utility_cast_session_ex(
                 mut st,
                 cfg,
@@ -1740,7 +1754,7 @@ pub fn step_utility_casts_session(
             let _ = gain_frenzy(mut st, more_kills, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         record_manual_use(mut st, 1u64 << 56u64)
-        st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s)
+        st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s / khatal_cdr_mult(st, cfg, t))
         let _ = finish_utility_cast_session_ex(
             mut st,
             cfg,
@@ -2162,8 +2176,9 @@ pub fn step_utility_casts_session(
         let run = st.util.ic_run
         st.util.empowered_left = st.util.ic_cry.shout(mut run, mut st, cfg, t, st.util.next_warcry_t)
         st.util.ic_run = run
-        st.util.next_warcry_t = st.t + st.util.ic_cd_s
-        apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, st.util.ic_cd_s)
+        let ic_cd = st.util.ic_cd_s / khatal_cdr_mult(st, cfg, st.t)
+        st.util.next_warcry_t = st.t + ic_cd
+        apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, ic_cd)
         st.util.ic_destabilised_until = st.t + 8.0
         if st.util.blind.warcries { st.debuff_around(cfg, WARCRY_REACH_M, st.t + BLIND_S, -1.0) }
         return true
@@ -2199,21 +2214,24 @@ pub fn step_utility_casts_session(
         }
         let use_s: f64 = st.util.warcries[wu].use_s
         let mana: f64 = st.util.warcries[wu].mana_cost
+        let life_c: f64 = st.util.warcries[wu].life_cost
+            + (if st.util.warcries[wu].paquate { paquate_cost(mut st.util.warcries[wu].paquate_uses, t, cfg.max_life) } else { 0.0 })
         let reset_ch: bool = !st.util.warcries[wu].does_not_break_stealth
-        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, use_s, mana, st.util.warcries[wu].life_cost, reset_ch, false, .Warcry, st.util.wc_atziri_loss_pct)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, use_s, mana, life_c, reset_ch, false, .Warcry, st.util.wc_atziri_loss_pct)
         record_manual_use(mut st, 1u64 << (40u64 + wu))
         st.activated_mask = st.activated_mask | ACT_WARCRY
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
         let run = st.util.warcries[wu].run
         let wc_emp: i32 = st.util.warcries[wu].cry.shout(mut run, mut st, cfg, t, st.util.warcries[wu].next_t)
         st.util.warcries[wu].run = run
-        st.util.warcries[wu].next_t = st.t + st.util.warcries[wu].cd_s
+        let wc_cd = st.util.warcries[wu].cd_s / khatal_cdr_mult(st, cfg, st.t)
+        st.util.warcries[wu].next_t = st.t + wc_cd
         apply_second_wind_life_rec(
             mut st,
             cfg,
             mut session,
             st.util.warcries[wu].life_rec_pct_per_sec_cd,
-            st.util.warcries[wu].cd_s,
+            wc_cd,
         )
         let blinds = if st.util.blind.warcries { st.t + BLIND_S } else { -1.0 }
         let intimidates = if st.util.warcries[wu].intimidate_dur_s > 0.0 { st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m } else { -1.0 }
@@ -2284,7 +2302,7 @@ pub fn step_utility_casts_session(
         let sw_base_t: f64 = if still_active { st.util.sw_until } else { st.t }
         st.util.sw_until = sw_base_t + 6.0 * benefit * st.util.sw_dur_mult
         if st.util.sw_cd_s > 0.0 {
-            st.util.next_sw_t = st.t + st.util.sw_cd_s
+            st.util.next_sw_t = st.t + st.util.sw_cd_s / khatal_cdr_mult(st, cfg, st.t)
         }
         record_manual_use(mut st, ACT_SLICING_WINDS)
         st.activated_mask = st.activated_mask | ACT_SLICING_WINDS
@@ -2305,7 +2323,7 @@ pub fn step_utility_casts_session(
             st.util.br_recent_until = st.t + 4.0
             note_frenzy_spent(mut st, st.t)
         }
-        let eff_cd: f64 = echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality)
+        let eff_cd: f64 = echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality) / khatal_cdr_mult(st, cfg, st.t)
         st.util.next_echo_t = st.t + eff_cd
         record_manual_use(mut st, ACT_ECHOING_STRIKES)
         st.activated_mask = st.activated_mask | ACT_ECHOING_STRIKES
@@ -2339,7 +2357,7 @@ pub fn step_utility_casts_session(
         if fc_gain > 0i32 {
             let _ = gain_frenzy(mut st, fc_gain, cfg.max_fc, st.util.base_extra_fc_pct + st.util.br_extra_fc_q)
         }
-        st.util.br_cd_until = st.t + st.util.br_cd_s
+        st.util.br_cd_until = st.t + st.util.br_cd_s / khatal_cdr_mult(st, cfg, st.t)
         record_manual_use(mut st, ACT_BLOOD_RAGE)
         st.activated_mask = st.activated_mask | ACT_BLOOD_RAGE
         return true
@@ -2390,8 +2408,9 @@ pub fn step_utility_casts_session(
             if was_empty || st.util.bw_next_tick_t > st.t + 1e6 {
                 st.util.bw_next_tick_t = st.t + 0.33
             }
-            st.util.next_bw_t = st.t + st.util.bw_cd_s
-            apply_second_wind_life_rec(mut st, cfg, mut session, st.util.bw_life_rec_pct_per_sec_cd, st.util.bw_cd_s)
+            let bw_cd = st.util.bw_cd_s / khatal_cdr_mult(st, cfg, st.t)
+            st.util.next_bw_t = st.t + bw_cd
+            apply_second_wind_life_rec(mut st, cfg, mut session, st.util.bw_life_rec_pct_per_sec_cd, bw_cd)
             record_manual_use(mut st, ACT_BATWING_BRUME)
             st.activated_mask = st.activated_mask | ACT_BATWING_BRUME
             return true

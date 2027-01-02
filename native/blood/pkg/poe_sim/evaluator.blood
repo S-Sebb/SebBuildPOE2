@@ -2008,6 +2008,7 @@ pub struct SupportFoldMeta {
     pub quality_move_penalty: f64 = 0.0,
     pub has_diallas: bool = false,
     pub invert_enemy_ele_res: bool = false,
+    pub rakiata_empowered_only: bool = false,
     pub added_cooldown_s: f64 = 0.0,
     pub dauntless_req_s: f64 = 0.0,
     pub dauntless_per_step: f64 = 0.0,
@@ -2511,6 +2512,10 @@ priv fn resolve_skill_and_supports_with_proj(
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_PIN) != 0u64 {
                         meta.cannot_pin = true
                     }
+                    if mp.invert_res_empowered_only {
+                        meta.invert_enemy_ele_res = true
+                        meta.rakiata_empowered_only = true
+                    }
                     if mp.cooldown_s > 0.0 {
                         meta.added_cooldown_s = meta.added_cooldown_s + mp.cooldown_s
                     }
@@ -2753,6 +2758,7 @@ priv fn build_template_opts(
     if sup_meta.armour_break_cold { opts.armour_break_applies_to_cold = true }
     if sup_meta.armour_break_lightning { opts.armour_break_applies_to_lightning = true }
     opts.invert_enemy_ele_res = sup_meta.invert_enemy_ele_res
+    opts.rakiata_empowered_only = sup_meta.rakiata_empowered_only
     opts.dauntless_req_s = sup_meta.dauntless_req_s
     opts.dauntless_per_step = sup_meta.dauntless_per_step
     opts.dauntless_cap = sup_meta.dauntless_cap
@@ -4881,6 +4887,7 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_has_eternal_mark: bool = false
         let sup_extra_fc_pct: f64 = 0.0
         let sup_ancestral_advantage = false
+        let sup_paquate = false
         let sup_extra_charge_pct: f64 = 0.0
         let sup_random_charge_pct: f64 = 0.0
         let sup_has_brutality_no_ele: bool = false
@@ -5009,6 +5016,7 @@ priv fn scan_timeline_run_flags_for_ws(
                         sup_diallas_lv_bonus = sup_diallas_lv_bonus + mp.lineage.level_bonus(sk.supports.len())
                         if mp.lineage.has(sebbuild.poe_gems.LINEAGE_TANGMAZU) { rf.has_tangmazu = true }
                         if mp.lineage.has(sebbuild.poe_gems.LINEAGE_VILENTA) { rf.has_vilenta = true }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_PAQUATE) { sup_paquate = true }
                         if mp.gem_lv_bonus != 0i32 {
                             sup_diallas_lv_bonus = sup_diallas_lv_bonus + mp.gem_lv_bonus
                             matched_sup_diallas_lv = true
@@ -5498,6 +5506,7 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.intimidate_sw_max_t = 5i32
             wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             wc.cry = cry_traits(world, sk, ws_stats, 4.0)
+            wc.paquate = sup_paquate
             rf.intimidate = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "whispers of the damned" {
@@ -7050,6 +7059,7 @@ priv fn build_independent_herald_hit(
     opts.extra_more_damage_mult = std.f64.max(0.01, sup_meta.extra_more_dmg_mult)
     opts.extra_more_ele_dmg_mult = std.f64.max(0.01, sup_meta.extra_more_ele_dmg_mult)
     opts.invert_enemy_ele_res = sup_meta.invert_enemy_ele_res
+    opts.rakiata_empowered_only = sup_meta.rakiata_empowered_only
     opts.embitter = sup_meta.embitter
     opts.pen_floor = primary_tpl.pen_floor
     opts.sup_cannot_crit = primary_tpl.sup_cannot_crit || sup_meta.cannot_crit

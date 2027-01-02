@@ -218,6 +218,7 @@ pub struct TemplateBuildOptions {
     pub extra_more_bleed_mag: f64 = 1.0,
     pub extra_more_ignite_mag: f64 = 1.0,
     pub invert_enemy_ele_res: bool = false,
+    pub rakiata_empowered_only: bool = false,
     pub use_finisher_extra_val: bool = false,
     // Optional skill gem-tag flags for +phys/+chaos/+ele/+strike/+slam/+aura/+corrupted gem level bonuses.
     pub is_physical_skill: bool = false,
@@ -383,6 +384,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         extra_more_bleed_mag: 1.0,
         extra_more_ignite_mag: 1.0,
         invert_enemy_ele_res: false,
+        rakiata_empowered_only: false,
         use_finisher_extra_val: false,
         is_physical_skill: false,
         is_chaos_skill: false,
@@ -1433,7 +1435,7 @@ pub fn build_skill_hit_template_with_opts(
     let sup_ga_ch_pct: f64 = 0.0
     let sup_stun_buildup_more_mult: f64 = 1.0
     let sup_invert_ele_res: bool = false
-    let sup_rakiata_empowered_only: bool = false
+    let sup_rakiata_empowered_only: bool = opts.rakiata_empowered_only
     let sup_crescendo_non_final_inc_as: f64 = 0.0
     let sup_no_ele_dmg: bool = opts.no_ele_dmg || sb.get(sebbuild.poe_types.STAT_DEAL_NO_ELE_DMG) > 0.0
     let sup_no_chaos_dmg: bool = opts.no_chaos_dmg

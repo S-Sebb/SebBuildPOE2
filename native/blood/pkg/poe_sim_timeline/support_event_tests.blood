@@ -53,3 +53,40 @@ test "shade procs require a live pack outside transit" {
     explode_shade(mut st, 20.0)
     assert st.shade_pack_procs == 1i32 && st.shade_pack_damage == 100.0
 }
+
+priv fn stun_probe(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 5000.0, 0.0)
+    h.stun_buildup_mult = 2.0
+    h
+}
+
+priv fn pin_probe(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    assert st.enemy_heavy_stun_until <= 0.0
+    let h = HitEvalOutput.simple_phys(1.0, 5000.0, 0.0)
+    h.stun_buildup_mult = 2.0
+    h.flags = HIT_FLAG_CAN_PIN
+    h
+}
+
+test "Pin blocks Heavy Stun buildup, Khatal speeds utility cooldowns, Paquate costs Life on warcry" {
+    let cfg = make_base_cfg(.Boss, 4.0)
+    cfg.monster_poise = 2000.0
+    cfg.stun_buildup_per_direct_dmg = 1.0
+    let with_stun = simulate_timeline(cfg, stun_probe)
+    assert with_stun.weakness.pace < 1.0
+    let with_pin = simulate_timeline(cfg, pin_probe)
+    assert with_pin.weakness.pace == 1.0
+
+    let st_k = TimelineState.new(cfg)
+    cfg.primary_khatal = true
+    assert std.f64.abs(khatal_cdr_mult(st_k, cfg, 5.0) - 1.0) < 1e-9
+    st_k.remnant_collected_t[0u64] = 1.0
+    st_k.remnant_collected_t[1u64] = 2.0
+    st_k.remnant_collected_len = 2i32
+    assert std.f64.abs(khatal_cdr_mult(st_k, cfg, 5.0) - 1.10) < 1e-9
+
+    let uses: [f64; 3] = [-100.0; 3]
+    assert paquate_cost(mut uses, 1.0, 1000.0) == 0.0
+    assert std.f64.abs(paquate_cost(mut uses, 2.0, 1000.0) - 100.0) < 1e-9
+    assert std.f64.abs(paquate_cost(mut uses, 3.0, 1000.0) - 200.0) < 1e-9
+}

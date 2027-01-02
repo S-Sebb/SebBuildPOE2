@@ -1025,15 +1025,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         let cooldown_floor: f64 = if cfg.primary_cooldown_s > 0.0 {
             let cd_period: f64 = cfg.primary_cooldown_s / std.num.max(1i32, cfg.primary_max_uses).to_f64()
-            if cfg.primary_khatal {
-                let stacks = 0i32
-                for i in 0i32..st.remnant_collected_len {
-                    let start = st.remnant_collected_t[i.to_u64()] + cfg.remnant_delay_s
-                    if start <= t && t < start + 10.0 { stacks = stacks + 1i32 }
-                }
-                cd_period = cd_period / (1.0 + 0.05 * std.num.min(8i32, stacks).to_f64())
-            }
-            cd_period
+            cd_period / khatal_cdr_mult(st, cfg, t)
         } else {
             0.0
         }
@@ -2329,12 +2321,15 @@ pub fn simulate_timeline_with_ctx<C>(
                 if cfg.gains.light_after_shock > 0.0 { st.shocks.add(t, 1.0) }
             }
         }
-        // Pin (direct pin_proc flag or buildup accumulator vs monster_poise)
+        // Pin (direct pin_proc flag or buildup accumulator vs monster_poise).
+        // supports_1.0.1.json (Pin): modifiers to Stun Buildup instead apply to Pin Buildup.
         let pin_proc: bool = hit.pin_proc
-        if !pin_proc && (hit.can_pin || has_u32(fl, HIT_FLAG_CAN_PIN)) && cfg.monster_poise > 0.0 && t >= st.pin_until - 1e-9 {
+        let pin_sup: bool = has_u32(fl, HIT_FLAG_CAN_PIN)
+        if !pin_proc && (hit.can_pin || pin_sup) && cfg.monster_poise > 0.0 && t >= st.pin_until - 1e-9 {
             let p_gain: f64 = if hit.pin_buildup > 0.0 { hit.pin_buildup } else { h_pp }
-            if p_gain > 0.0 {
-                st.pin_acc += p_gain * eff_ail_hits_total * am_immob_m * sebbuild.combat_sim.PIN_DMG_SCALE / st.pin_hardened.threshold(t)
+            let pin_stun_m: f64 = if pin_sup { std.f64.max(0.0, hit.stun_buildup_mult) } else { 1.0 }
+            if p_gain > 0.0 && pin_stun_m > 0.0 {
+                st.pin_acc += p_gain * pin_stun_m * eff_ail_hits_total * am_immob_m * sebbuild.combat_sim.PIN_DMG_SCALE / st.pin_hardened.threshold(t)
                 if st.pin_acc >= cfg.monster_poise - 1e-9 {
                     st.pin_acc = 0.0
                     st.pin_until = t + 3.0        // Keywords.txt:787
@@ -2430,7 +2425,8 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // R23 MAA 3 #1: Incremental Heavy Stun buildup from each hit's newly dealt direct damage
         // (never reusing historical cumulative `total_direct_dmg`).
-        if !no_damage {
+        // supports_1.0.1.json (Pin): "Supported Skills cannot cause Stun Buildup".
+        if !no_damage && !pin_sup {
             let hs_gain: f64 = if hit.stun_buildup_override > 0.0 {
                 hit.stun_buildup_override * std.f64.max(0.0, hit.stun_buildup_mult)
             } else if cfg.stun_buildup_per_direct_dmg > 0.0 && st_dmg > 0.0 {

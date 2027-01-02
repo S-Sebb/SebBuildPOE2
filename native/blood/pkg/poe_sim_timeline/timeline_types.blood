@@ -371,6 +371,8 @@ pub struct WarcryEntry {
     pub next_t: f64,
     // R26 Code 2 #5: Second Wind III life recovery (% of max Life per second of cooldown).
     pub life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub paquate: bool = false,
+    pub paquate_uses: [f64; 3] = [-100.0; 3],
 }
 
 pub fn WarcryEntry.empty() -> WarcryEntry {
