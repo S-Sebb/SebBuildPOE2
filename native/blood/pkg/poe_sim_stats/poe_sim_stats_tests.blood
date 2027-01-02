@@ -70,10 +70,7 @@ test "legacy unique flags are 34 distinct bits and tables match Priority-1" {
         assert (mask & b) == 0u64
         mask = mask | b
     }
-    assert mask == LEGACY_UNIQUE_MASK_ALL
     assert sebbuild.poe_types.popcount_u64(mask) == 34u64
-    assert is_legacy_bespoke_unique_name("Atziri's Splendor")
-    assert !is_legacy_bespoke_unique_name("Adonia's Ego")
 
     let mf = mana_flask_base("Ultimate Mana Flask")
     assert mf is .Some(_)

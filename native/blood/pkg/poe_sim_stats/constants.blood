@@ -155,8 +155,6 @@ pub const UF_WIDOWHAIL: u64 = 1u64 << 31u64
 pub const UF_XOPHS_BLOOD: u64 = 1u64 << 32u64
 pub const UF_YOKE_OF_SUFFERING: u64 = 1u64 << 33u64
 
-pub const LEGACY_UNIQUE_MASK_ALL: u64 = (1u64 << 34u64) - 1u64
-
 // Additional bespoke unique flags referenced directly by `resolve_character_stats`
 pub const UF_EX_ADONIAS_EGO: u64 = 1u64 << 0u64
 pub const UF_EX_DORYANIS_PROTOTYPE: u64 = 1u64 << 1u64
@@ -232,10 +230,6 @@ pub fn legacy_unique_bit(name: str) -> u64 {
         "Yoke of Suffering" => UF_YOKE_OF_SUFFERING,
         _ => 0u64,
     }
-}
-
-pub fn is_legacy_bespoke_unique_name(name: str) -> bool {
-    legacy_unique_bit(name) != 0u64
 }
 
 pub fn extra_unique_bit(name: str) -> u64 {
@@ -346,9 +340,6 @@ pub const EX_LIFE_REC_MULT: u16 = sebbuild.poe_types.STAT_EX_LIFE_REC_MULT
 pub const EX_LIFE_REGEN_EFF_MULT: u16 = sebbuild.poe_types.STAT_EX_LIFE_REGEN_EFF_MULT
 pub const EX_LIFE_REGEN_RATE_MULT: u16 = sebbuild.poe_types.STAT_EX_LIFE_REGEN_RATE_MULT
 pub const EX_MANA_REGEN_RATE_MULT: u16 = sebbuild.poe_types.STAT_EX_MANA_REGEN_RATE_MULT
-pub const EX_WIND_DANCER_MULT: u16 = sebbuild.poe_types.STAT_EX_WIND_DANCER_MULT
-pub const EX_GHOST_DANCE_ES_REGEN_S: u16 = sebbuild.poe_types.STAT_EX_GHOST_DANCE_ES_REGEN_S
-pub const EX_CAN_USE_BONDED_FLAG: u16 = sebbuild.poe_types.STAT_EX_CAN_USE_BONDED_FLAG
 pub const EX_CORRUPTED_ITEM_COUNT: u16 = sebbuild.poe_types.STAT_EX_CORRUPTED_ITEM_COUNT
 pub const EX_SOCKETED_RUNE_COUNT: u16 = sebbuild.poe_types.STAT_EX_SOCKETED_RUNE_COUNT
 pub const EX_SOCKETED_IDOL_COUNT: u16 = sebbuild.poe_types.STAT_EX_SOCKETED_IDOL_COUNT
@@ -374,7 +365,6 @@ pub const EX_GLOBAL_LIGHT_MAX: u16 = sebbuild.poe_types.STAT_EX_GLOBAL_LIGHT_MAX
 pub const EX_GLOBAL_CHAOS_MIN: u16 = sebbuild.poe_types.STAT_EX_GLOBAL_CHAOS_MIN
 pub const EX_GLOBAL_CHAOS_MAX: u16 = sebbuild.poe_types.STAT_EX_GLOBAL_CHAOS_MAX
 pub const EX_HAS_SHIELD_FLAG: u16 = sebbuild.poe_types.STAT_EX_HAS_SHIELD_FLAG
-pub const EX_STONE_OF_LAZHWAR_BLK_PCT: u16 = sebbuild.poe_types.STAT_EX_STONE_OF_LAZHWAR_BLK_PCT
 pub const EX_STRIPPED_EQUIP_SPIRIT: u16 = sebbuild.poe_types.STAT_EX_STRIPPED_EQUIP_SPIRIT
 pub const EX_DEFLECT_RATING: u16 = sebbuild.poe_types.STAT_EX_DEFLECT_RATING
 pub const EX_EV_PRE: u16 = sebbuild.poe_types.STAT_EX_EV_PRE
@@ -424,7 +414,6 @@ pub const LIFE_PER_STRENGTH: f64 = 2.0
 pub const MANA_PER_INTELLIGENCE: f64 = 2.0
 pub const ACCURACY_PER_DEXTERITY: f64 = 6.0
 pub const BASE_MANA_REGEN_PCT_PER_S: f64 = 4.0
-pub const BASE_ES_RECHARGE_PCT_PER_S: f64 = 12.5
 pub const BASE_ES_RECHARGE_DELAY_S: f64 = 4.0
 pub const PLAYER_MAX_PHYS_DR_PCT: f64 = 90.0
 pub const BASE_MAX_RES_PCT: f64 = 75.0
