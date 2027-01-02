@@ -78,6 +78,19 @@ fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: sebbui
     sim.legal
 }
 
+test "every tree stat reaches the simulator, as a stat or as a flag" {
+    let lost = 0i32
+    for i in 0u64..sebbuild.poe_types.STAT_BLOCK_CAP {
+        let id = i.to_u16()
+        let raw = sebbuild.poe_types.StatBlock.new()
+        raw.set(id, 3.0)
+        let (deltas, _) = remap_tree_stat_block(raw)
+        if travels_as_flag(id) || deltas.len() == 1u64 && deltas[0].id == id && deltas[0].val == 3.0 { continue }
+        lost += 1i32
+    }
+    assert lost == 0i32
+}
+
 test "remap_tree_stat_block separates colliding TREE_STAT and EX IDs" {
     let raw = sebbuild.poe_types.StatBlock.new()
     // Canonical ID passes straight through

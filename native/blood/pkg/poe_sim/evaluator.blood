@@ -77,122 +77,49 @@ pub struct JewelEvalBundle {
     pub prism_skill_bonuses: std.Map<str, i32>,
 }
 
-priv fn push_ex_delta(
-    mut deltas: Vec<sebbuild.poe_types.StatDelta>,
-    raw_block: sebbuild.poe_types.StatBlock,
-    id: u16,
-    raw_id: u16,
-) {
-    let v: f64 = raw_block.vals[raw_id.to_u64()]
-    if v != 0.0 && std.f64.is_finite(v) {
-        deltas.push(sebbuild.poe_types.StatDelta { id: id, val: v })
-    }
+// Stats of the tree that reach the simulator through `TreeExtraFlags` and must
+// not arrive a second time as a plain stat.
+priv fn travels_as_flag(id: u16) -> bool {
+    id == sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT
+        || id == sebbuild.poe_tree_data.TREE_STAT_INCREASED_DAMAGE_TAKEN
+        || id == sebbuild.poe_tree_data.TREE_STAT_DAMAGE_TAKEN_RED_PCT
+        || id == sebbuild.poe_tree_data.TREE_STAT_ENEMY_CRIT_DMG_MORE_PCT
+        || id == sebbuild.poe_tree_data.TREE_STAT_DOT_TAKEN_INC_PCT_CONDITIONAL
+        || id == sebbuild.poe_tree_data.TREE_STAT_DELAYED_HIT_DAMAGE_TAKEN_PCT
+        || id == sebbuild.poe_tree_data.TREE_STAT_PHASED_FORM_INITIAL_LESS_DMG_PCT
+        || id == sebbuild.poe_tree_data.TREE_STAT_LESS_SPIRIT
+        || id == sebbuild.poe_tree_data.TREE_STAT_LESS_SPIRIT_RES_EFF
+        || id == sebbuild.poe_tree_data.TREE_STAT_NO_SPIRIT_FROM_EQUIPMENT
+        || id == sebbuild.poe_tree_data.TREE_STAT_IRON_REFLEXES
+        || id == sebbuild.poe_tree_data.TREE_STAT_CHAOS_INOCULATION
+        || id == sebbuild.poe_tree_data.TREE_STAT_ELDRITCH_BATTERY
+        || id == sebbuild.poe_tree_data.TREE_STAT_RESOLUTE_TECHNIQUE
+        || id == sebbuild.poe_tree_data.TREE_STAT_UNWAVERING_STANCE
+        || id == sebbuild.poe_tree_data.TREE_STAT_NEVER_CRIT
+        || id == sebbuild.poe_tree_data.TREE_STAT_NO_DAMAGE_OVER_TIME
+        || id == sebbuild.poe_tree_data.TREE_STAT_NO_NON_FIRE_DMG
+        || id == sebbuild.poe_tree_data.TREE_STAT_NO_RAGE_EFFECT
+        || id == sebbuild.poe_tree_data.TREE_STAT_MORE_MANA_COST_NO_ES
+        || id == sebbuild.poe_tree_data.TREE_STAT_MANA_COST_DOUBLED
+        || id == sebbuild.poe_tree_data.TREE_STAT_TRIPLE_WEAPON_ATTR_REQ
+        || id == sebbuild.poe_tree_data.TREE_STAT_EVADE_UNLUCKY
+        || id == sebbuild.poe_tree_data.TREE_STAT_STR_LIFE_HALVED
 }
 
+// Every stat of the tree passes unless it has a route of its own. A new stat key
+// therefore needs no entry here to count.
 pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<sebbuild.poe_types.StatDelta>, TreeExtraFlags) {
     let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
     let flags = TreeExtraFlags.empty()
 
     let raw_has_vp: bool = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_VAAL_PACT) > 0.0
-    // Canonical IDs 0..658 pass through identically.
-    for i in 0u64..659u64 {
+    for i in 0u64..sebbuild.poe_types.STAT_BLOCK_CAP {
         let eff_v: f64 = raw_block.vals[i]
-        if eff_v != 0.0 && std.f64.is_finite(eff_v) {
+        if eff_v != 0.0 && std.f64.is_finite(eff_v) && !travels_as_flag(i.to_u16()) {
             deltas.push(sebbuild.poe_types.StatDelta { id: i.to_u16(), val: eff_v })
         }
     }
 
-    // Reconcile extension IDs 659..734 against `poe_sim_stats.EX_*`.
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_BODY_ARMOUR_MORE_PCT, sebbuild.poe_types.STAT_EX_BODY_ARMOUR_MORE_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH, sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_MANA_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_MANA_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_ES_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_ES_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_ARMOUR_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_ARMOUR_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_EVASION_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_EVASION_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MANA_RECOVERY_RATE_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MANA_RECOVERY_RATE_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_ATTR_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_ATTR_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_BLOOD_MAGIC_FLAG, sebbuild.poe_tree_data.TREE_STAT_BLOOD_MAGIC)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_VAAL_PACT_FLAG, sebbuild.poe_tree_data.TREE_STAT_VAAL_PACT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_SLOWER_ES_RECHARGE_START, sebbuild.poe_tree_data.TREE_STAT_SLOWER_ES_RECHARGE_START)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS, sebbuild.poe_tree_data.TREE_STAT_INC_HIT_BOSS)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS, sebbuild.poe_tree_data.TREE_STAT_CM_BOSS)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_AMULET_DISABLED_FOR_PLAYER, sebbuild.poe_tree_data.TREE_STAT_AMULET_DISABLED_FOR_PLAYER)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_CANNOT_USE_CHARMS, sebbuild.poe_tree_data.TREE_STAT_CANNOT_USE_CHARMS)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_LESS_FLASK_LIFE_REC_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_FLASK_LIFE_REC_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_tree_data.TREE_STAT_FLASK_MORE_REC_PCT, sebbuild.poe_tree_data.TREE_STAT_FLASK_MORE_REC_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST, sebbuild.poe_tree_data.TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST)
-    // Heavy Frost (4959): frozen-only non-negative elemental res ignore (never unconditional STAT_IGNORE_ENEMY_RES).
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_tree_data.TREE_STAT_IGNORE_ELE_RES_FROZEN, sebbuild.poe_tree_data.TREE_STAT_IGNORE_ELE_RES_FROZEN)
-    // Wave 22B: Forward Sanguine Tides (52703), Sanguimancy (8415), Vitality Siphon (23416),
-    // Mystic Harvest (3065), Vaal Artefacts (1718), and Sap of Nightmares (25781).
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE, sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST, sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LEECH_ELE_FLAG, sebbuild.poe_types.STAT_LEECH_ELE_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LEECH_FIRE_FLAG, sebbuild.poe_types.STAT_LEECH_FIRE_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG, sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG)
-    // Wave 24: Forward R20 tree stat keys (839..846) so req reduction, Adaptive Capability (53108),
-    // Enhanced Effectiveness (58591), Thaumaturgical Infusion (36728), Shimmering/Careful Consideration (53941/17955),
-    // and Ancestral Boost AoE pass through `remap_tree_stat_block` into `poe_sim_stats` and legality checks.
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT, sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ADAPTIVE_CAPABILITY_FLAG, sebbuild.poe_types.STAT_ADAPTIVE_CAPABILITY_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG, sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP, sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP, sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP, sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT, sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT, sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT)
-    // Wave 26C: Forward R22 tree stat keys (855, 856) for Polish That Gear (44371) and Rage on Ignite (14205, 7720).
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT, sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_RAGE_ON_IGNITE, sebbuild.poe_types.STAT_RAGE_ON_IGNITE)
-    // Wave 27C: Forward R23 tree stat keys (857..866) so Renly's Training, Stalking Panther,
-    // Soulless Form, Necromantic Conduit, Coal Stoker, Forged in Flame, The Fourth Teaching,
-    // and Defensive Styles variants pass through into `poe_sim_stats`, `poe_sim_timeline`, and `poe_sim_defense`.
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK, sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG, sebbuild.poe_types.STAT_STALKING_PANTHER_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE, sebbuild.poe_types.STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MANA_LOSS_PCT_PER_SEC, sebbuild.poe_types.STAT_MANA_LOSS_PCT_PER_SEC)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT, sebbuild.poe_types.STAT_COAL_STOKER_FIRE_TO_CL_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG, sebbuild.poe_types.STAT_FORGED_IN_FLAME_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA, sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG, sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_DEF_STYLE_DEFLECT_RECENT_FLAG, sebbuild.poe_types.STAT_DEF_STYLE_DEFLECT_RECENT_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG, sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG)
-    // Wave 28C: Forward R24 tree stat keys (867..869) so Favourable Odds (19546),
-    // Remorseless (44605) / Mauling Stuns (11886), and Molten Carapace (51868)
-    // pass through into `poe_sim_stats`, `poe_sim_timeline`, and `poe_sim_defense`.
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_IGNITED, sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_IGNITED)
-    // Wave 29C: Forward R25 tree stat keys (790 for Idolatry 56489, and 870..879 for
-    // Beidat's, Sacred Flow, Cadigan's Forge, Ruinic Helm, Thickened Arteries, and Dread Longsword).
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT, sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM, sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM, sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM, sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT, sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT, sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG, sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM, sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
-    // Wave 30C: Forward R26 tree stat keys (822 Altered Brain Chemistry, 880..885).
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S, sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE, sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC, sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC, sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED, sebbuild.poe_tree_data.TREE_STAT_ACC_WHILE_SURROUNDED)
-    // From here on the tree and the evaluation share one numbering, so every stat passes.
-    for i in 886u64..sebbuild.poe_types.STAT_BLOCK_CAP {
-        push_ex_delta(mut deltas, raw_block, i.to_u16(), i.to_u16())
-    }
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE, sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED, sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED)
     // Subtract Vaal Pact 33369's leaked `67% less quickly` so `make_session_config_ex`'s 0.33x never double-counts.
     let raw_less_ll_spd: f64 = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
     let eff_less_ll_spd: f64 = if raw_has_vp && raw_less_ll_spd >= 67.0 {
