@@ -59,13 +59,6 @@ pub struct SupportMechParams {
     pub more_ignite_mag: f64 = 1.0,
     pub more_shock_mag: f64 = 1.0,
     pub inc_shock_mag: f64 = 0.0,
-    pub more_minion_dmg: f64 = 1.0,
-    pub more_minion_life: f64 = 1.0,
-    pub minion_size_inc: f64 = 0.0,
-    pub minion_self_burn_life_pct_per_s: f64 = 0.0,
-    pub minion_non_command_more_dmg: f64 = 1.0,
-    pub command_skill_cdr_inc: f64 = 0.0,
-    pub command_skill_more_dmg: f64 = 1.0,
     pub inc_cast_speed: f64 = 0.0,
     pub more_skill_speed: f64 = 1.0,
     pub inc_duration: f64 = 0.0,
@@ -98,7 +91,6 @@ pub struct SupportMechParams {
     pub more_shock_chance_mult: f64 = 1.0,
     pub inc_shock_mag_pct: f64 = 0.0,
     pub more_flammability_mag_mult: f64 = 1.0,
-    pub non_ailment_dot_more_below_1s_mult: f64 = 1.0,
     pub requires_non_ailment_dot: bool = false,
     pub extra_projectiles: i32 = 0i32,
     pub extra_chains: i32 = 0i32,
@@ -117,15 +109,11 @@ pub struct SupportMechParams {
     pub combo_cost: i32 = 0i32,
     pub combo_finisher_more: f64 = 1.0,
     pub more_vs_bleeding: f64 = 0.0,
-    pub additional_fissures: i32 = 0i32,
     pub cooldown_s: f64 = 0.0,
     pub stoicism_more_dmg_per_s: f64 = 0.0,
     pub stoicism_more_dmg_cap: f64 = 0.0,
     pub stoicism_more_per_s: f64 = 0.0,
     pub stoicism_cap_pct: f64 = 0.0,
-    pub grenade_more_dmg_per_s_stationary: f64 = 0.0,
-    pub grenade_more_dmg_stationary_cap: f64 = 0.0,
-    pub reload_speed_more: f64 = 1.0,
     pub cadence_more_as_per_stack: f64 = 0.0,
     pub cadence_max_stacks: i32 = 0i32,
     pub cadence_lockout_s: f64 = 0.0,
@@ -143,8 +131,6 @@ pub struct SupportMechParams {
     pub dauntless_more_dmg_cap: f64 = 0.0,
     pub clash_more_vs_higher: f64 = 0.0,
     pub clash_more_vs_lower: f64 = 0.0,
-    pub charged_shots_every_n: i32 = 0i32,
-    pub retaliate_more_atk_dmg: f64 = 0.0,
     pub exploit_weakness_more_dmg: f64 = 0.0,
     pub gain_fire_vs_ignited: f64 = 0.0,
     pub gain_fire_after_crit: f64 = 0.0,
@@ -164,9 +150,6 @@ pub struct SupportMechParams {
     pub overpowering_fury_dur_s: f64 = 0.0,
     pub bleed_duration_inc: f64 = 0.0,
     pub break_armour_pct_on_freeze_or_electrocute: f64 = 0.0,
-    pub more_dmg_per_distinct_command: f64 = 0.0,
-    pub repeat_interval_s: f64 = 0.0,
-    pub gas_cloud_poison_mag_mult: f64 = 1.0,
     pub more_spell_dmg_above_90pct_mana: f64 = 0.0,
     pub mana_cost_efficiency_inc: f64 = 0.0,
     pub more_accuracy: f64 = 0.0,
@@ -177,14 +160,8 @@ pub struct SupportMechParams {
     pub ignite_faster_pct: f64 = 0.0,
     pub ward_cost_pct_of_cost: f64 = 0.0,
     pub ward_cost_flat: f64 = 0.0,
-    pub ward_cost_max_pct: f64 = 0.0,
-    pub added_phys_pct_ward_cost: f64 = 0.0,
-    pub added_cold_pct_ward_cost: f64 = 0.0,
     pub extra_cooldown_uses: i32 = 0i32,
     pub more_attack_per_ele_ailment: f64 = 0.0,
-    pub trigger_dmg_mult_lo: f64 = 1.0,
-    pub trigger_dmg_mult_hi: f64 = 1.0,
-    pub distance_more_dmg_max: f64 = 0.0,
     pub proj_hit_buff_more_melee: f64 = 0.0,
     pub melee_hit_buff_more_proj: f64 = 0.0,
     pub banner_exposure_per_1000_armour_pct: f64 = 0.0,
@@ -196,9 +173,6 @@ pub struct SupportMechParams {
     pub hit_and_run_more_speed: f64 = 0.0,
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
-    pub minion_more_dmg_taken: f64 = 1.0,
-    pub echoed_spell_inc_aoe: f64 = 0.0,
-    pub detonation_more_dmg: f64 = 1.0,
     pub embitter: bool = false,
     pub slam_aftershock_chance: f64 = 0.0,
     pub disk_breaks_armour: bool = false,
@@ -211,24 +185,13 @@ pub struct SupportMechParams {
     pub ancestral_advantage: bool = false,
     pub perfect_timing_more: f64 = 0.0,
     pub chunks_on_slice_chance: f64 = 0.0,
-    pub aftershock_more_dmg: f64 = 1.0,
-    pub aftershock_more_aoe: f64 = 1.0,
-    pub branching_fissure_more_dmg: f64 = 1.0,
-    pub branching_fissure_more_aoe: f64 = 1.0,
     pub post_chain_more_dmg: f64 = 1.0,
-    pub forked_proj_more_dmg: f64 = 1.0,
-    pub trap_more_dmg: f64 = 1.0,
-    pub cost_recover_lo: f64 = 0.0,
-    pub cost_recover_hi: f64 = 0.0,
-    pub inc_energy_generated: f64 = 0.0,
     pub more_ms_penalty_while_using: f64 = 0.0,
     pub inc_attack_dmg_on_low_life: f64 = 0.0,
     pub more_ignite_chance: f64 = 0.0,
     pub more_shock_chance: f64 = 0.0,
     pub unleash_seal_interval_cast_mult: f64 = 0.0,
     pub unleash_repeat_dmg_mult: f64 = 1.0,
-    pub charged_shots_extra_light: f64 = 0.0,
-    pub charged_shots_mana_recover_pct: f64 = 0.0,
     pub zerphi_glory_req: f64 = 0.0,
     pub hit_and_run_move_m: f64 = 0.0,
     pub req_stationary_s: f64 = 0.0,
@@ -239,7 +202,6 @@ pub struct SupportMechParams {
     pub rage_on_bleeding_hit: f64 = 0.0,
     pub inc_atk_spd_below_max_rage_pct: f64 = 0.0,
     pub inc_ignite_duration_pct: f64 = 0.0,
-    pub refresh_ignite_on_crit_pct: f64 = 0.0,
     pub life_recovery_pct_per_sec_cd: f64 = 0.0,
     pub armour_break_pct_of_chaos_dmg: f64 = 0.0,
     pub freeze_phys_dmg_as_armour_break_pct: f64 = 0.0,
@@ -249,8 +211,6 @@ pub struct SupportMechParams {
     pub more_freeze_buildup: f64 = 1.0,
     pub ice_bite_extra_cold: f64 = 0.0,
     pub can_only_damage_low_life: bool = false,
-    pub raw_param_count: u16 = 0u16,
-    pub ggpk_flag_count: u16 = 0u16,
 }
 
 pub fn SupportMechParams.has_flag(m: SupportMechParams, flag: u64) -> bool {
@@ -507,7 +467,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     let flags: u64 = 0u64
 
     let n_cs = cs_keys.len()
-    mech.raw_param_count = if n_cs <= 65535u64 { n_cs.to_u16() } else { 65535u16 }
     for idx in 0u64..n_cs {
         let key = cs_keys[idx].clone()
         let val: f64 = cs_vals[idx]
@@ -579,11 +538,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_swift_affliction_damaging_ailment_effect_+%_final" {
             mech.more_ailment_mag = mul_pct(mech.more_ailment_mag, val)
             mech.more_damaging_ailment_mag_mult = mul_pct(mech.more_damaging_ailment_mag_mult, val)
-        } else if key == "support_swift_affliction_non_ailment_damage_over_time_+%_final_if_duration_below_1_second" {
-            // Acute Affliction (supports_1.0.1.json:345-408): non-ailment DoT only if duration < 1s.
-            mech.non_ailment_dot_more_below_1s_mult = mul_pct(mech.non_ailment_dot_more_below_1s_mult, val)
-            mech.requires_non_ailment_dot = true
-        } else if key == "skill_enemies_affected_by_non_ailment_damage_over_time_life_regeneration_rate_+%"
+        } else if key == "support_swift_affliction_non_ailment_damage_over_time_+%_final_if_duration_below_1_second"
+            || key == "skill_enemies_affected_by_non_ailment_damage_over_time_life_regeneration_rate_+%"
             || key == "support_chaotic_assassination_damage_over_time_+%_final_against_full_life_enemies"
             || key == "support_drained_ailment_damage_over_time_+%_final_if_ailment_consumed"
         {
@@ -629,23 +585,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "shock_effect_+%" {
             mech.inc_shock_mag = mech.inc_shock_mag + val / 100.0
             mech.inc_shock_mag_pct = mech.inc_shock_mag_pct + val
-        } else if key == "feeding_frenzy_minion_damage_+%_final"
-            || key == "support_meat_shield_minion_damage_+%_final"
-        {
-            mech.more_minion_dmg = mul_pct(mech.more_minion_dmg, val)
-        } else if key == "feeding_frenzy_minion_damage_taken_+%_final"
-            || key == "support_minion_defensive_stance_minion_damage_taken_+%_final"
-        {
-            mech.minion_more_dmg_taken = round6(1.0 + val / 100.0)
-        } else if key == "support_trusty_companion_minion_life_+%_final" {
-            mech.more_minion_life = mul_pct(mech.more_minion_life, val)
-        } else if key == "support_minion_damage_with_non_command_skills_+%_final" {
-            let f: f64 = 1.0 + val / 100.0
-            mech.minion_non_command_more_dmg = if f > 0.0 { f } else { 0.0 }
-        } else if key == "minion_command_skill_cooldown_speed_+%" {
-            mech.command_skill_cdr_inc = val / 100.0
-        } else if key == "support_command_skill_damage_+%_final" {
-            mech.command_skill_more_dmg = round6(1.0 + val / 100.0)
         } else if key == "attack_speed_+%" {
             inc_as = inc_as + val / 100.0
         } else if key == "support_auto_shotgun_attack_speed_+%_final"
@@ -808,11 +747,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.combo_finisher_more = mul_pct(mech.combo_finisher_more, val)
         } else if key == "support_bloodlust_melee_physical_damage_+%_final_vs_bleeding_enemies" {
             mech.more_vs_bleeding = (1.0 + mech.more_vs_bleeding) * (1.0 + val / 100.0) - 1.0
-        } else if key == "base_number_of_additional_fissures" {
-            mech.additional_fissures = sebbuild.poe_types.lua_round(val).to_i32()
-        } else if key == "minion_fire_damage_%_of_maximum_life_taken_per_minute" {
-            // Unit conversion: per_minute -> per_s (/ 60.0)
-            mech.minion_self_burn_life_pct_per_s = round6(val / 60.0)
         } else if key == "support_no_fear_damage_+%_final_per_second_up_to_30%" {
             // PoE2 1.0.0: explicit cap is 20% (not legacy internal stat key 30%).
             let cap_pct: f64 = 20.0
@@ -827,11 +761,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.stoicism_more_per_s = val
             mech.stoicism_cap_pct = cap_pct
             flags = flags | SMFLAG_STOICISM_RESETS
-        } else if key == "grenade_hit_damage_+%_final_per_500_ms_stopped_up_to_cap" {
-            // PoE2 1.0.0: Adhesive Grenades II is 10% more Damage per SECOND stationary.
-            mech.grenade_more_dmg_per_s_stationary = val / 100.0
-        } else if key == "grenade_hit_damage_+%_final_per_500_ms_stopped_cap" {
-            mech.grenade_more_dmg_stationary_cap = val / 100.0
         } else if key == "support_measured_speed_attack_speed_+%_final_per_stack" {
             mech.cadence_more_as_per_stack = val / 100.0
         } else if key == "support_measured_speed_maximum_stacks" {
@@ -886,14 +815,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             || key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_8_seconds"
         {
             mech.melee_hit_buff_more_proj = val / 100.0
-        } else if key == "support_far_combat_attack_damage_+%_final_from_distance" {
-            mech.distance_more_dmg_max = val / 100.0
         } else if key == "support_elemental_armament_attack_damage_+%_final_per_elemental_ailment_on_target" {
             mech.more_attack_per_ele_ailment = val / 100.0
-        } else if key == "support_randomise_lower_damage_+%_final" {
-            mech.trigger_dmg_mult_lo = round6(1.0 + val / 100.0)
-        } else if key == "support_randomise_higher_damage_+%_final" {
-            mech.trigger_dmg_mult_hi = round6(1.0 + val / 100.0)
         } else if key == "support_spell_damage_+%_final_while_above_90%_maximum_mana" {
             mech.more_spell_dmg_above_90pct_mana = val / 100.0
         } else if key == "support_inspiration_cost_+%_final" {
@@ -919,20 +842,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             if mech.cooldown_s <= 0.0 {
                 mech.cooldown_s = round6(val / 1000.0)
             }
-        } else if key == "support_double_barrel_crossbow_reload_speed_-%_final" {
-            // Double Barrel reload inversion: positive val (30/20) = 30%/20% LESS reload speed (0.70/0.80).
-            let mult: f64 = 1.0 - val / 100.0
-            mech.reload_speed_more = round6(if mult > 0.0 { mult } else { 0.0 })
         } else if key == "base_skill_ward_cost_as_%_of_life_and_mana_cost" {
             mech.ward_cost_pct_of_cost = val / 100.0
         } else if key == "base_ward_cost_+" {
             mech.ward_cost_flat = val
-        } else if key == "base_ward_cost_+_%_of_maximum_ward" {
-            mech.ward_cost_max_pct = val / 100.0
-        } else if key == "added_physical_damage_%_ward_cost" {
-            mech.added_phys_pct_ward_cost = val / 100.0
-        } else if key == "added_cold_damage_%_ward_cost" {
-            mech.added_cold_pct_ward_cost = val / 100.0
         } else if key == "added_cooldown_count_if_not_instant"
             || key == "base_added_cooldown_count"
         {
@@ -953,10 +866,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.clash_more_vs_higher = val / 100.0
         } else if key == "support_melee_damage_+%_final_vs_lower_percent_life_target" {
             mech.clash_more_vs_lower = val / 100.0
-        } else if key == "support_charged_shots_applies_every_X_shots" {
-            mech.charged_shots_every_n = sebbuild.poe_types.lua_round(val).to_i32()
-        } else if key == "support_max_attack_damage_+%_final_if_current_poise_is_nonzero" {
-            mech.retaliate_more_atk_dmg = val / 100.0
         } else if key == "support_gem_consume_enemy_fully_broken_armour_to_gain_damage_+%_final" {
             mech.exploit_weakness_more_dmg = val / 100.0
         } else if key == "non_skill_base_all_damage_%_to_gain_as_fire_with_attacks_vs_burning_enemies" {
@@ -989,51 +898,19 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             // Note: Cool Headed's support_ignite_protection_spirit_cost_ignite_duration_on_self_+%_final
             // is Ignite duration on self, NOT on enemies, so it is intentionally not mapped here.
             mech.inc_ignite_duration_pct = mech.inc_ignite_duration_pct + val
-        } else if key == "refresh_ignite_duration_on_critical_strike_chance_%" {
-            // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162):
-            // "Supported Skills have 20% chance to refresh Ignite duration on Critical Hit".
-            mech.refresh_ignite_on_crit_pct = mech.refresh_ignite_on_crit_pct + val
         } else if key == "support_physical_damage_taken_while_bleeding_+%" {
             // Open Wound / Open Wound II: targets take 15% increased Physical Damage while Bleeding.
             mech.open_wound_phys_taken_pct = mech.open_wound_phys_taken_pct + val
         } else if key == "support_break_%_armour_on_freeze_or_electrocute" {
             mech.break_armour_pct_on_freeze_or_electrocute = val
-        } else if key == "support_djinn_lineage_damage_+%_final_per_different_command_in_last_8_seconds" {
-            mech.more_dmg_per_distinct_command = val / 100.0
-        } else if key == "support_lundaras_gale_base_repeat_interval_ms" {
-            mech.repeat_interval_s = round6(val / 1000.0)
-        } else if key == "echoed_spell_area_of_effect_+%" {
-            mech.echoed_spell_inc_aoe = val / 100.0
         } else if key == "support_tempered_valour_%_armour_to_apply_to_elemental_damage" {
             mech.banner_armour_applies_to_ele_pct = val
             flags = flags | SMFLAG_BANNER_PLACED_ONLY
         } else if key == "support_tempered_valour_deflection_rating_%_of_evasion_rating" {
             mech.banner_deflection_pct_evasion = val
             flags = flags | SMFLAG_BANNER_PLACED_ONLY
-        } else if key == "support_long_fuse_detonation_damage_+%_final" {
-            mech.detonation_more_dmg = round6(1.0 + val / 100.0)
-        } else if key == "aftershock_damage_+%_final_from_support_dual_cascade_aftershocks" {
-            mech.aftershock_more_dmg = round6(1.0 + val / 100.0)
-        } else if key == "aftershock_area_of_effect_+%_final_from_support_dual_cascade_aftershocks" {
-            mech.aftershock_more_aoe = round6(1.0 + val / 100.0)
-        } else if key == "branching_fissure_damage_+%_final" {
-            mech.branching_fissure_more_dmg = round6(1.0 + val / 100.0)
-        } else if key == "branching_fissure_area_of_effect_+%_final" {
-            mech.branching_fissure_more_aoe = round6(1.0 + val / 100.0)
         } else if key == "support_chain_hit_damage_+%_final_after_chaining" {
             mech.post_chain_more_dmg = round6(1.0 + val / 100.0)
-        } else if key == "support_fork_forked_projectile_damage_+%_final" {
-            mech.forked_proj_more_dmg = round6(1.0 + val / 100.0)
-        } else if key == "support_randomise_lower_recover_%_cost_on_use" {
-            mech.cost_recover_lo = val / 100.0
-        } else if key == "support_randomise_higher_recover_%_cost_on_use" {
-            mech.cost_recover_hi = val / 100.0
-        } else if key == "energy_generated_+%" {
-            mech.inc_energy_generated = val / 100.0
-        } else if key == "support_chain_reaction_damage_+%_final"
-            || key == "support_trap_damage_+%_final"
-        {
-            mech.trap_more_dmg = round6(1.0 + val / 100.0)
         } else if key == "support_deliberation_movement_speed_penalty_+%_final_while_performing_action" {
             mech.more_ms_penalty_while_using = val / 100.0
         } else if key == "support_attack_damage_spirit_cost_attack_damage_+%_on_low_life" {
@@ -1075,17 +952,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_spell_rapid_fire_repeat_use_damage_+%_final" && has_seal_repeats {
             let mult: f64 = 1.0 + val / 100.0
             mech.unleash_repeat_dmg_mult = round6(if mult > 0.0 { mult } else { 0.0 })
-        } else if key == "support_charged_shots_%_damage_to_gain_as_lightning" {
-            mech.charged_shots_extra_light = val / 100.0
-        } else if key == "support_charged_shots_recover_%_mana_cost_on_use" {
-            mech.charged_shots_mana_recover_pct = val / 100.0
         }
     }
 
     let stat_ids = cs_keys.clone()
     for g in ggpk_flags { stat_ids.push(g.clone()) }
     // Process ggpk_stats boolean flags.
-    mech.ggpk_flag_count = if ggpk_flags.len() <= 65535u64 { ggpk_flags.len().to_u16() } else { 65535u16 }
     for g in ggpk_flags {
         if g == "all_damage_gained_as_cold_instead" {
             mech.embitter = true
@@ -1120,9 +992,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if g == "skill_cannot_generate_frenzy_charges" {
             flags = flags | SMFLAG_CANNOT_GEN_FRENZY
         } else if g == "minions_are_gigantic" {
-            mech.more_minion_dmg = mul_pct(mech.more_minion_dmg, 20.0)
-            mech.more_minion_life = mul_pct(mech.more_minion_life, 20.0)
-            mech.minion_size_inc = 0.20
             flags = flags | SMFLAG_MINIONS_GIGANTIC
         } else if g == "fully_broken_armour_and_sundered_armour_you_inflict_also_applies_to_cold_damage" {
             flags = flags | SMFLAG_ARMOUR_BREAK_COLD
@@ -1175,14 +1044,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
 
     // Explicit-only PoE2 1.0.1 supports (empty constant_stats in GGPK).
     if name == "Toxic Residue" {
-        let mag: f64 = 15.0
-        for ex in explicits {
-            if extract_number_before(ex, "% more Magnitude") is .Some(v) {
-                mag = v
-                break
-            }
-        }
-        mech.gas_cloud_poison_mag_mult = round6(1.0 + mag / 100.0)
         flags = flags | SMFLAG_GAS_CLOUD_RESIDUE
     } else if name == "Scattered Fragments" {
         let spd: f64 = 30.0
@@ -1195,9 +1056,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         mech.more_proj_speed = mul_pct(mech.more_proj_speed, spd)
         flags = flags | SMFLAG_FRAG_RANDOM_SPREAD
     } else if name == "Hulking Minions" && (flags & SMFLAG_MINIONS_GIGANTIC) == 0u64 {
-        mech.more_minion_dmg = mul_pct(mech.more_minion_dmg, 20.0)
-        mech.more_minion_life = mul_pct(mech.more_minion_life, 20.0)
-        mech.minion_size_inc = 0.20
         flags = flags | SMFLAG_MINIONS_GIGANTIC
     } else if name == "Overabundance III" {
         // PoE2 1.0.1 explicit-only support: "Limits of Supported Skills are doubled" + self-curse on use.

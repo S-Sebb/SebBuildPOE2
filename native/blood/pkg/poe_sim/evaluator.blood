@@ -2006,7 +2006,6 @@ pub struct SupportFoldMeta {
     pub limit_mult: f64 = 1.0,
     pub double_final: bool = false,
     pub quality_move_penalty: f64 = 0.0,
-    pub has_diallas: bool = false,
     pub invert_enemy_ele_res: bool = false,
     pub rakiata_empowered_only: bool = false,
     pub added_cooldown_s: f64 = 0.0,
@@ -2199,9 +2198,6 @@ priv fn resolve_skill_and_supports_with_proj(
         if sn_low == "behead i" || sn_low == "behead ii" { meta.behead = true }
         if sn_low == "armour explosion" && (is_atk || spec.is_warcry) { meta.armour_explosion = true }
         if sn_low == "volatile shades" { meta.volatile_shades = true }
-        if sn_low == "dialla's desire" {
-            meta.has_diallas = true
-        }
         // Priority-1 `supports_1.0.1.json`: Atalui's Bloodletting converts 100% mana cost to life
         // and grants 2% of damage as extra physical per 20 life cost, up to 40%.
         if sn_low == "silas' hunger" && is_atk && eq.triggered_by.is_empty() && is_skill_strike(world, spec) {
@@ -4577,9 +4573,7 @@ pub struct TimelineRunFlags {
     pub gemling_alt_quality: bool = false,
     pub hoa_supports: Vec<str> = [],
     pub hoa_no_ele_dmg: bool = false,
-    pub hob_supports: Vec<str> = [],
     pub hob_no_ele_dmg: bool = false,
-    pub hoc_supports: Vec<str> = [],
     pub dw_zerphi_req: f64 = 0.0,
     pub hoc_crit_inc_pct: f64 = 0.0,
     pub hoc_crit_more_mult: f64 = 1.0,
@@ -5158,7 +5152,6 @@ priv fn scan_timeline_run_flags_for_ws(
             // Herald_of_Blood.txt:81-92,121-131,395-405. This explosion
             // uses its own supports and global area, not the primary's.
             rf.hob_radius = 1.5 * std.f64.sqrt(std.f64.max(0.0, (1.0 + herald_area / 100.0) * herald_more_area))
-            rf.hob_supports = sk.supports.clone()
             rf.hob_no_ele_dmg = sup_has_brutality_no_ele
             rf.hob_blast = sup_blast
             // Priority-1 `Herald_of_Blood.txt`: exact table for Buff increased Magnitude of Bleeding.
@@ -5170,7 +5163,6 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hoc_gem_lv = eff_lv
             rf.hoc_quality = eff_q
             rf.hoc_radius = (2.0 + 0.02 * eff_q) * std.f64.sqrt(std.f64.max(0.0, (1.0 + herald_area / 100.0) * herald_more_area))
-            rf.hoc_supports = sk.supports.clone()
             rf.dw_zerphi_req = sup_zerphi_glory_req
             rf.hoc_crit_inc_pct = sup_hoc_crit_inc_pct
             rf.hoc_crit_more_mult = sup_hoc_crit_more_mult

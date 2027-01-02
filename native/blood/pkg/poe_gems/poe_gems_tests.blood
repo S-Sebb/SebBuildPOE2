@@ -110,16 +110,14 @@ test "bugfix W14 #1 Upheaval and Seismic Upheaval route to global more_damage" {
     let up = db.supports[up_id.to_u64()]
     assert approx_eq(up.more_damage, 0.80, 0.0001)
     assert approx_eq(up.more_hit_damage, 1.0, 0.0001)
-    assert db.support_mech[up_id.to_u64()].additional_fissures == 1i32
     assert approx_eq(db.support_mech[up_id.to_u64()].more_skill_speed, 0.80, 0.0001)
-    assert up.sim_modeled
+    assert !up.sim_modeled
 
     let su_id = get_support_by_name(db, "Seismic Upheaval") ?? 65535u16
     let su = db.supports[su_id.to_u64()]
     assert approx_eq(su.more_damage, 0.60, 0.0001)
     assert approx_eq(su.more_hit_damage, 1.0, 0.0001)
-    assert db.support_mech[su_id.to_u64()].additional_fissures == 2i32
-    assert su.sim_modeled
+    assert !su.sim_modeled
 } }
 
 test "support unit conversions and special caps" { provide { std.sys.Host } {
@@ -134,37 +132,17 @@ test "support unit conversions and special caps" { provide { std.sys.Host } {
     assert approx_eq(db.support_mech[st2.to_u64()].stoicism_more_dmg_per_s, 0.05, 0.0001)
     assert approx_eq(db.support_mech[st2.to_u64()].stoicism_more_dmg_cap, 0.20, 0.0001)
 
-    // Adhesive Grenades II: 10%/s stationary, cap 40%
-    let ag2 = get_support_by_name(db, "Adhesive Grenades II") ?? 65535u16
-    assert approx_eq(db.support_mech[ag2.to_u64()].grenade_more_dmg_per_s_stationary, 0.10, 0.0001)
-    assert approx_eq(db.support_mech[ag2.to_u64()].grenade_more_dmg_stationary_cap, 0.40, 0.0001)
-
-    // Double Barrel I/II reload speed inversion: 30% / 20% less -> 0.70 / 0.80
-    let db1 = get_support_by_name(db, "Double Barrel I") ?? 65535u16
-    assert approx_eq(db.support_mech[db1.to_u64()].reload_speed_more, 0.70, 0.0001)
-    let db2 = get_support_by_name(db, "Double Barrel II") ?? 65535u16
-    assert approx_eq(db.support_mech[db2.to_u64()].reload_speed_more, 0.80, 0.0001)
-
-    // Infernal Legion I: 600 per minute -> 10.0 per second (/60)
-    let il1 = get_support_by_name(db, "Infernal Legion I") ?? 65535u16
-    assert approx_eq(db.support_mech[il1.to_u64()].minion_self_burn_life_pct_per_s, 10.0, 0.0001)
-
     // Life Leech I / Mana Leech: permyriad -> pct (/100)
     let ll1 = get_support_by_name(db, "Life Leech I") ?? 65535u16
     assert approx_eq(db.support_mech[ll1.to_u64()].phys_life_leech_pct, 12.0, 0.0001)
     let ml = get_support_by_name(db, "Mana Leech") ?? 65535u16
     assert approx_eq(db.support_mech[ml.to_u64()].phys_mana_leech_pct, 8.0, 0.0001)
 
-    // Hulking Minions: Gigantic -> 20% more minion dmg & life, 20% size inc
+    // Hulking Minions: Gigantic flag set
     let hm = get_support_by_name(db, "Hulking Minions") ?? 65535u16
     assert db.support_mech[hm.to_u64()].has_flag(SMFLAG_MINIONS_GIGANTIC)
-    assert approx_eq(db.support_mech[hm.to_u64()].more_minion_dmg, 1.20, 0.0001)
-    assert approx_eq(db.support_mech[hm.to_u64()].more_minion_life, 1.20, 0.0001)
-    assert approx_eq(db.support_mech[hm.to_u64()].minion_size_inc, 0.20, 0.0001)
 
-    // Explicit-only supports: Toxic Residue & Scattered Fragments
-    let tr = get_support_by_name(db, "Toxic Residue") ?? 65535u16
-    assert approx_eq(db.support_mech[tr.to_u64()].gas_cloud_poison_mag_mult, 1.15, 0.0001)
+    // Explicit-only supports: Scattered Fragments
     let sf = get_support_by_name(db, "Scattered Fragments") ?? 65535u16
     assert approx_eq(db.support_mech[sf.to_u64()].more_proj_speed, 1.30, 0.0001)
 
@@ -1209,7 +1187,6 @@ test "W18A-02 Heavy Swing phys-only + less AS, Charge Profusion I/II, Spell Echo
     let se_mp = db.support_mech[se_id.to_u64()]
     assert se_mp.spell_echo_cascades == 1i32
     assert approx_eq(se.more_cast_speed, 0.70, 0.0001)
-    assert approx_eq(se_mp.echoed_spell_inc_aoe, 0.40, 0.0001)
     assert se.sim_modeled
 
     // Unleash (Unleash.txt): 2 max seals, 1 repeat/seal, 200% cast time interval (2.0), 50% less repeat dmg (0.50)
@@ -1514,7 +1491,6 @@ test "W26A-02 R22 Brutality, Attunements, Chaos Attunement, Open Wound, Swift Af
     let aa = db.supports[aa_id.to_u64()]
     let aa_mp = db.support_mech[aa_id.to_u64()]
     assert aa_mp.requires_non_ailment_dot
-    assert approx_eq(aa_mp.non_ailment_dot_more_below_1s_mult, 1.50, 0.0001)
     assert approx_eq(aa_mp.more_damaging_ailment_dur_mult, 0.70, 0.0001)
     assert approx_eq(aa.more_duration, 0.70, 0.0001)
     assert approx_eq(aa.more_damage, 1.0, 0.0001)
@@ -1545,7 +1521,6 @@ test "W26A-02 R22 Brutality, Attunements, Chaos Attunement, Open Wound, Swift Af
     assert approx_eq(ah_mp.more_shock_chance_mult, 1.0, 0.0001)
     assert approx_eq(ah_mp.inc_shock_mag_pct, 0.0, 0.0001)
     assert approx_eq(ah_mp.more_flammability_mag_mult, 1.0, 0.0001)
-    assert approx_eq(ah_mp.non_ailment_dot_more_below_1s_mult, 1.0, 0.0001)
     assert !ah_mp.requires_non_ailment_dot
 } }
 
@@ -1624,7 +1599,6 @@ test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration 
     let ef1_mp = db.support_mech[ef1_id.to_u64()]
     assert ef1.obtainable_in_101 && ef1.sim_modeled
     assert approx_eq(ef1_mp.inc_ignite_duration_pct, 75.0, 0.0001)
-    assert approx_eq(ef1_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
     assert approx_eq(find_stat_delta(ef1, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 75.0, 0.0001)
     assert approx_eq(5.0 * (1.0 + ef1_mp.inc_ignite_duration_pct / 100.0), 8.75, 0.0001)
     // Must NOT leak into generic skill duration or damaging ailment more duration.
@@ -1639,20 +1613,18 @@ test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration 
     let ef2_mp = db.support_mech[ef2_id.to_u64()]
     assert ef2.obtainable_in_101 && ef2.sim_modeled
     assert approx_eq(ef2_mp.inc_ignite_duration_pct, 100.0, 0.0001)
-    assert approx_eq(ef2_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
     assert approx_eq(find_stat_delta(ef2, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 100.0, 0.0001)
     assert approx_eq(5.0 * (1.0 + ef2_mp.inc_ignite_duration_pct / 100.0), 10.0, 0.0001)
     assert approx_eq(ef2.more_duration, 1.0, 0.0001)
     assert approx_eq(ef2_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
 
-    // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162): 20% chance to refresh Ignite duration on Crit.
+    // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162): unsimulated refresh-on-crit must not leak into ignite duration.
     let inf_id = get_support_by_name(db, "Inferno") ?? 65535u16
     assert inf_id != 65535u16
     let inf = db.supports[inf_id.to_u64()]
     let inf_mp = db.support_mech[inf_id.to_u64()]
-    assert inf.obtainable_in_101
+    assert inf.obtainable_in_101 && !inf.sim_modeled
     assert approx_eq(inf_mp.inc_ignite_duration_pct, 0.0, 0.0001)
-    assert approx_eq(inf_mp.refresh_ignite_on_crit_pct, 20.0, 0.0001)
     assert approx_eq(find_stat_delta(inf, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
 
     // Cool Headed (supports_1.0.1.json:10035-10046): 50% less Ignite duration ON SELF must NOT leak into enemy ignite duration.
@@ -1661,7 +1633,6 @@ test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration 
     let ch = db.supports[ch_id.to_u64()]
     let ch_mp = db.support_mech[ch_id.to_u64()]
     assert approx_eq(ch_mp.inc_ignite_duration_pct, 0.0, 0.0001)
-    assert approx_eq(ch_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
     assert approx_eq(ch.more_duration, 1.0, 0.0001)
     assert approx_eq(ch_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
     assert approx_eq(find_stat_delta(ch, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
@@ -1683,7 +1654,6 @@ test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration 
     let ah = db.supports[ah_id.to_u64()]
     let ah_mp = db.support_mech[ah_id.to_u64()]
     assert approx_eq(ah_mp.inc_ignite_duration_pct, 0.0, 0.0001)
-    assert approx_eq(ah_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
     assert approx_eq(find_stat_delta(ah, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
 } }
 
