@@ -34,9 +34,11 @@ priv fn blinder(ws: sebbuild.poe_types.ResolvedWeaponSetStats, sup: SupportFoldM
     }
 }
 
-priv fn hampered(ws: sebbuild.poe_types.ResolvedWeaponSetStats, intimidated_on_enter: bool) -> sebbuild.poe_sim_timeline.Hampered {
+priv fn hampered(ws: sebbuild.poe_types.ResolvedWeaponSetStats, sup: SupportFoldMeta, intimidated_on_enter: bool) -> sebbuild.poe_sim_timeline.Hampered {
     let s = ws.stats
     sebbuild.poe_sim_timeline.Hampered {
+        slow_magnitude: 1.0 + (s.get(sebbuild.poe_types.STAT_SLOW_MAG_INC) + sup.slow_magnitude_inc) / 100.0,
+        presence_slow: s.get(sebbuild.poe_types.STAT_PRESENCE_SLOW) / 100.0,
         intimidate_effect: 1.0 + s.get(sebbuild.poe_types.STAT_INTIMIDATE_EFFECT_INC) / 100.0,
         intimidated_on_enter,
         intimidates_immobilised: s.get(sebbuild.poe_types.STAT_INTIMIDATE_IMMOBILISED) > 0.0,

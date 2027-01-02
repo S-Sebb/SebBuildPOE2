@@ -158,6 +158,7 @@ pub struct SupportMechParams {
     pub culls_rare_unique: bool = false,
     pub blinds_full_life: bool = false,
     pub blind_effect_inc: f64 = 0.0,
+    pub slow_magnitude_inc: f64 = 0.0,
     pub cull_threshold_inc: f64 = 0.0,
     pub overpowering_fury_extra_phys: f64 = 0.0,
     pub overpowering_fury_dur_s: f64 = 0.0,
@@ -1040,6 +1041,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         // supports_1.0.1.json:12418-12475,15353-15412,24198-24259,36776-36834.
         } else if key == "blind_effect_+%" {
             mech.blind_effect_inc = val
+        } else if key == "base_debuff_slow_magnitude_+%" {
+            mech.slow_magnitude_inc = val
         } else if key == "freeze_duration_+%" {
             mech.freeze_duration_inc = val / 100.0
         } else if key == "shock_duration_+%" {

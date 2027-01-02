@@ -1642,6 +1642,7 @@ test "ailments chill cutoff, flammability/bleed/blind, no herald chaining, non-r
         p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
     }, 1.0, 1.0)
     assert std.f64.abs(st1.chill_until_t - 8.5) < 1e-9
+    assert std.f64.abs(st1.chill_mag - 25000.0 / 71303.0) < 1e-9
     assert std.f64.abs(st1.unb_fury - 1.0) < 1e-9
 
     // 2. Flammability -> Ignite + Aggravated Bleed (50k * 0.30 * 2.0 = 30k DPS for 8s) + Blind

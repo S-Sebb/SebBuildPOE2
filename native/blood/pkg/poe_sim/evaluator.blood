@@ -1984,6 +1984,7 @@ pub struct SupportFoldMeta {
     pub cannot_blind: bool = false,
     pub blinds_full_life: bool = false,
     pub blind_effect_inc: f64 = 0.0,
+    pub slow_magnitude_inc: f64 = 0.0,
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
     pub double_final: bool = false,
@@ -2423,6 +2424,7 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.bifurcates_crits = meta.bifurcates_crits || (mp.bifurcates_crits && spec.is_attack)
                     meta.blinds_full_life = meta.blinds_full_life || mp.blinds_full_life
                     meta.blind_effect_inc += mp.blind_effect_inc
+                    meta.slow_magnitude_inc += mp.slow_magnitude_inc
                     if mp.triggers_impaling_blade { meta.impaling_blade = world.gems.supports[sup_id.to_u64()].tier.to_i32() }
                     if spec.is_melee {
                         meta.more_vs_bleeding = meta.more_vs_bleeding + mp.more_vs_bleeding
@@ -3586,8 +3588,9 @@ priv fn make_session_config_ex(
         boss_poise_mult: 1.0,
         freeze_buildup_mult: 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_FREEZE_BUILDUP_INC) / 100.0,
         freeze_dur_mult: 1.0,
-        chill_dur_mult: 1.0,
-        chill_mag_mult: 1.0,
+        chill_dur_mult: 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_CHILL_DUR_INC) / 100.0,
+        chill_mag_mult: (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_CHILL_MAG_INC) + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC)) / 100.0)
+            * (1.0 - ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_LESS_CHILL_MAG_PCT) / 100.0),
         shock_chance_mult: 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC)) / 100.0,
         // Pass base shock value (0.20 * support more mult); `TimelineConfig.shock_mag_inc`
         // and `shock_mag_crit_inc` apply STAT_SHOCK_MAG_INC once (and additively on crits)
@@ -7936,7 +7939,7 @@ priv fn run_template_timeline_impl(
     if tpl.is_attack { util.boosts = main_attack_boosts(sup_meta, ws_stats, rflags.ancestral_advantage) }
     util.gear = gear_events(ws_stats, tpl.is_attack)
     util.blind = blinder(ws_stats, sup_meta, tpl.is_attack)
-    util.hampered = hampered(ws_stats, tpl.has_her_declaration && is_boss)
+    util.hampered = hampered(ws_stats, sup_meta, tpl.has_her_declaration && is_boss)
     if tpl.is_attack { set_impales(mut util.gear, ws_stats, rflags, tpl.is_dual_wield) }
     util.glory_per_boosted_use = ws_stats.stats.get(sebbuild.poe_types.STAT_GLORY_PER_BOOSTED_USE)
     if sk_low == "eviscerate" {

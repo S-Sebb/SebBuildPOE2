@@ -360,7 +360,10 @@
   "warcry_grant_X_rage_per_5_power",
   "warcry_triggers_paquates_pact",
   "withered_on_hit_chance_%_for_every_100%_target_ailment_threshold_dealt_as_chaos_damage",
-  "your_strikes_are_vampirically_boosted"]},
+  "your_strikes_are_vampirically_boosted",
+  "base_debuff_slow_magnitude_+%",
+  "blind_effect_+%",
+  "blind_on_hit_vs_enemies_on_full_life"]},
 {"state": "modelled_cost", "reason": "Applied. A limit or price, so it is no reason to pick the gem.", "stats": [
   "support_ancestral_call_damage_+%_final",
   "support_innervate_chance_to_shock_+%_final",
@@ -510,9 +513,6 @@
 {"state": "unsupported_benefit", "reason": "Needs a control effect the fights do not track.", "stats": [
   "aggravate_bleeding_on_pin_chance_%",
   "apply_coated_in_sand_on_killing_a_blinded_enemy",
-  "base_debuff_slow_magnitude_+%",
-  "blind_effect_+%",
-  "blind_on_hit_vs_enemies_on_full_life",
   "consume_maim_on_hit_to_break_%_armour",
   "daze_on_hit_vs_enemies_at_full_life",
   "gain_X_guard_on_heavy_stun",

@@ -1885,6 +1885,9 @@ pub struct TimelineState {
     // Round-16 runtime state (defaulted for backward compatibility)
     pub enemy_heavy_stun_until: f64 = -1.0,
     pub enemy_frozen_until: f64 = -1.0,
+    pub enemy_chilled_until: f64 = -1.0,
+    pub enemy_chill: f64 = 0.0,
+    pub chill_struck_t: f64 = -1.0,
     // Round-17 runtime state (defaulted for backward compatibility)
     pub skewer_moved_m: f64 = 0.0,
     // Wave-22A runtime state (defaulted for backward compatibility)

@@ -33,6 +33,7 @@ pub fn Hardened.add(mut h: Hardened, until: f64) {
 }
 pub const CHILL_EFF_FRAC: f64 = 1.0
 pub const CHILL_MIN_MAG: f64 = 0.3
+pub const CHILL_MAX_MAG: f64 = 0.5      // Keywords.txt:188-204
 pub const SHOCK_CHANCE_MULT: f64 = 0.25
 pub const IGNITE_CHANCE_MULT: f64 = 0.2
 pub const FLAM_DUR_S: f64 = 8.0

@@ -113,6 +113,7 @@ pub struct AilQueryC {
     pub bleed_dps: f64
     pub freeze_until_t: f64
     pub chill_until_t: f64
+    pub chill_mag: f64
     pub ice_bite_until_t: f64
     pub freeze_count: i32
     pub shock_event_count: i32
@@ -159,6 +160,7 @@ priv struct BleedPair {
 }
 
 priv struct AilState {
+    chill_mag: f64
     refreeze: Hardened
     unb_fury: f64
     freeze_buildup: f64
@@ -257,6 +259,7 @@ priv fn new_ail_state() -> AilState {
         freeze_start_t: -100.0,
         frozen_by_player: false,
         chill_until_t: -1.0,
+        chill_mag: 0.0,
         chilled_ground_until_t: -1.0,
         freeze_until_t: -1.0,
         ice_bite_until_t: -1.0,
@@ -386,6 +389,7 @@ fn end_freeze(mut st: AilState, t: f64, chills: bool, chill_dur_mult: f64) {
     if t >= st.freeze_until_t { return }
     if chills {
         let c_end = t + 8.0 * std.f64.max(0.1, chill_dur_mult)
+        st.chill_mag = std.f64.max(CHILL_MIN_MAG, if t < st.chill_until_t { st.chill_mag } else { 0.0 })
         st.chill_until_t = std.f64.max(st.chill_until_t, c_end)
         push_win(mut st.chill_windows, t, c_end)
     }
@@ -1046,6 +1050,8 @@ priv fn apply_hit_group_state(
         let cmag = CHILL_EFF_FRAC * (per_cold / ail_th) * cfg.chill_mag_mult
         if cmag >= CHILL_MIN_MAG {
             did_chill = true
+            // Only the strongest counts.
+            st.chill_mag = std.f64.max(std.f64.min(cmag, CHILL_MAX_MAG), if ev.t < st.chill_until_t { st.chill_mag } else { 0.0 })
             let c_end = ev.t + 8.0 * std.f64.max(0.1, cfg.chill_dur_mult)
             st.chill_until_t = std.f64.max(st.chill_until_t, c_end)
             push_win(mut st.chill_windows, ev.t, c_end)
@@ -1267,6 +1273,7 @@ priv fn query_ail_state(st: AilState, now_t: f64) -> AilQueryC {
         bleed_dps: if bl_n > 0u64 { active_bleed_dps_at(st.bleed_events, now_t) } else { 0.0 },
         freeze_until_t: st.freeze_until_t,
         chill_until_t: st.chill_until_t,
+        chill_mag: st.chill_mag,
         ice_bite_until_t: st.ice_bite_until_t,
         freeze_count: st.freeze_count,
         shock_event_count: sh_n.to_i32(),

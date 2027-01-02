@@ -385,6 +385,8 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("blind_effect_+%", sebbuild.poe_types.STAT_BLIND_EFFECT_INC), glob("enemies_in_presence_are_blinded", sebbuild.poe_types.STAT_BLIND_PRESENCE),
         glob("enemies_in_presence_are_blinded_by_the_wendigo", sebbuild.poe_types.STAT_BLIND_PRESENCE), glob("blind_chilled_enemies_on_hit_%", sebbuild.poe_types.STAT_BLIND_CHILLED),
         glob("blind_on_poison_inflicted", sebbuild.poe_types.STAT_BLIND_POISONED), glob("warcries_inflict_blind", sebbuild.poe_types.STAT_WARCRIES_BLIND),
+        glob("chill_duration_+%", sebbuild.poe_types.STAT_CHILL_DUR_INC), glob("ignite_shock_chill_duration_+%", sebbuild.poe_types.STAT_CHILL_DUR_INC),
+        glob("chill_effect_+%", sebbuild.poe_types.STAT_CHILL_MAG_INC), glob("base_debuff_slow_magnitude_+%", sebbuild.poe_types.STAT_SLOW_MAG_INC),
         glob("enemies_you_pin_are_pacified", sebbuild.poe_types.STAT_PINNED_CANNOT_ACT), scaled("intimidate_enemy_on_block_for_duration_ms", sebbuild.poe_types.STAT_INTIMIDATE_BLOCKED_S, 0.001),
         glob("intimidate_enemies_for_X_seconds_when_they_hit_you", sebbuild.poe_types.STAT_INTIMIDATE_WHO_HITS),
         glob("enemies_blinded_by_you_cannot_inflict_damaging_ailments", sebbuild.poe_types.STAT_BLINDED_NO_AILMENTS),

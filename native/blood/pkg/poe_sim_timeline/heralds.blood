@@ -1223,12 +1223,15 @@ fn apply_heralds_from_query(
     st.nearby_damage[idx] = 0.0
     st.struck_next_t = -1.0
     st.enemy_blinded_until = -1.0
+    st.enemy_chilled_until = -1.0
     if idx == 0u64 {
         st.nearby_damage = [0.0; 10]
         st.near = [NearEnemy {}; 10]
     } else {
         carry_poison(mut session, st.near[idx], t_death, 0i32)
         st.enemy_blinded_until = st.near[idx].blinded_until
+        st.enemy_chilled_until = st.near[idx].chilled_until
+        st.enemy_chill = st.near[idx].chill
         st.util.intimidate_until = std.f64.max(st.util.intimidate_until, st.near[idx].intimidated_until)
         if st.near[idx].hit_t == t { st.struck_next_t = t_death }
         st.near[idx] = NearEnemy {}

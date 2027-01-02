@@ -1831,6 +1831,18 @@ fn parse_clause(
         set_flag(mut out, sebbuild.poe_types.STAT_MARKED_ENEMIES_NO_CRIT, 1.0)
         return 0i32
     }
+    if contains_sub(sl, "debuffs you inflict have") && contains_sub(sl, "increased slow magnitude") {
+        match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_SLOW_MAG_INC, v); return 0i32 }, .None => {} }
+    }
+    if contains_sub(sl, "enemies in your presence are slowed by") {
+        match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_PRESENCE_SLOW, v); return 0i32 }, .None => {} }
+    }
+    if contains_sub(sl, "increased chill duration on enemies") {
+        match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_CHILL_DUR_INC, v); return 0i32 }, .None => {} }
+    }
+    if contains_sub(sl, "increased magnitude of chill you inflict") {
+        match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_CHILL_MAG_INC, v); return 0i32 }, .None => {} }
+    }
     if contains_sub(sl, "enemies are intimidated for 4 seconds when you immobilise them") {
         set_flag(mut out, sebbuild.poe_types.STAT_INTIMIDATE_IMMOBILISED, 1.0)
         return 0i32

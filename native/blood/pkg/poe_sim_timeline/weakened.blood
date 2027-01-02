@@ -84,10 +84,32 @@ fn covered(a: f64, b: f64, from: f64, until: f64) -> f64 {
 @derive(Copy, Eq)
 pub struct Hampered {
     pub pin_stops: bool = false,        // "Pinned enemies cannot perform actions"
+    pub slow_magnitude: f64 = 1.0,      // "Debuffs you inflict have increased Slow Magnitude"
+    pub presence_slow: f64 = 0.0,       // "Enemies in your Presence are Slowed by 20%"
     // Keywords.txt:2730-2733: 10% reduced damage dealt, for 4 seconds unless the source says otherwise.
     pub intimidate_effect: f64 = 1.0,
     pub intimidated_on_enter: bool = false,     // Her Declaration, on a boss
     pub intimidates_immobilised: bool = false,  // "Enemies are Intimidated for 4 seconds when you Immobilise them"
+}
+
+// The Chill of the target, and when a hit last Chilled it: a swing Chills everyone it strikes.
+fn note_chill(mut st: TimelineState, t: f64, q: sebbuild.combat_sim.AilQueryC) {
+    if q.chill_until_t <= std.f64.max(t, st.enemy_chilled_until) + 1e-9 { return }
+    st.chill_struck_t = t
+    st.enemy_chilled_until = q.chill_until_t
+    st.enemy_chill = q.chill_mag
+}
+
+// Keywords.txt:1040-1049, by the rarity of this enemy.
+fn slow_scale(cfg: TimelineConfig, scenario: ScenarioKind, kills: i32) -> f64 {
+    if scenario.is_boss() || scenario.is_expedition() || cfg.replay.size() == 0i32 { return debuff_scale(scenario) }
+    let power = pack_power(cfg, kills)
+    if power == 5.0 { 0.70 } else if power == 2.0 { 0.85 } else { 1.0 }
+}
+
+// Slows multiply with each other. `chill` is the part of the time times its magnitude.
+fn Hampered.pace(h: Hampered, cursed: f64, chill: f64, scale: f64) -> f64 {
+    std.f64.max(LEAST_PACE, cursed * (1.0 - std.f64.min(1.0, h.presence_slow * scale)) * (1.0 - std.f64.min(1.0, chill * h.slow_magnitude * scale)))
 }
 
 // Called when the target becomes Frozen, Electrocuted, Heavy Stunned or Pinned.
@@ -128,14 +150,14 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
         if !c.active || (c.less_damage <= 0.0 && c.slow <= 0.0) { continue }
         let on = if c.is_aura { 1.0 } else { covered(a, b, c.active_from, c.active_until) }
         damage = damage * (1.0 - on * c.less_damage)
-        cursed_pace = cursed_pace * (1.0 - on * c.slow)
+        cursed_pace = cursed_pace * (1.0 - std.f64.min(1.0, on * c.slow * st.util.hampered.slow_magnitude))
     }
-    let slowed = std.f64.max(LEAST_PACE, cursed_pace)
+    let h = st.util.hampered
     // The target first, then everyone else who still lives.
     let enemies: f64 = 1.0
     let blind = covered(a, b, a, st.enemy_blinded_until)
     let intimidated = st.target_intimidated(a, b)
-    let pace = (1.0 - covered(a, b, a, st.cannot_act_until())) * slowed
+    let pace = (1.0 - covered(a, b, a, st.cannot_act_until())) * h.pace(cursed_pace, covered(a, b, a, st.enemy_chilled_until) * st.enemy_chill, slow_scale(cfg, st.scenario, st.packs_killed))
     if size > 0i32 {
         let first = st.packs_killed % size
         for j in (first + 1i32)..size {
@@ -143,8 +165,8 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
             if st.nearby_damage[i] > 0.0 && st.nearby_damage[i] >= pack_life(cfg, st.packs_killed - first + j) { continue }
             enemies += 1.0
             blind += covered(a, b, a, st.near[i].blinded_until)
-            intimidated += covered(a, b, a, st.near[i].intimidated_until) * st.util.hampered.intimidate_effect
-            pace += slowed
+            intimidated += covered(a, b, a, st.near[i].intimidated_until) * h.intimidate_effect
+            pace += h.pace(cursed_pace, covered(a, b, a, st.near[i].chilled_until) * st.near[i].chill, slow_scale(cfg, st.scenario, st.packs_killed - first + j))
         }
     }
     if st.util.blind.presence { blind = enemies }

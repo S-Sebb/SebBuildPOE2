@@ -557,6 +557,7 @@ priv fn advance_idle_step(
     }
     let idle_q_pre = session.query(t)
     note_freeze(mut st, cfg, t, idle_q_pre.ail.freeze_until_t)
+    note_chill(mut st, t, idle_q_pre.ail)
     let idle_prev_bl_dps: f64 = if idle_q_pre.ail.has_bleed_events != 0i32 {
         idle_q_pre.ail.bleed_dps
     } else {
@@ -2139,6 +2140,7 @@ pub fn simulate_timeline_with_ctx<C>(
             shock_probability = 1.0 - (1.0 - shock_probability) * (1.0 - q_post.ail.last_hit_shock_prob)
         }
         note_freeze(mut st, cfg, t, q_post.ail.freeze_until_t)
+        note_chill(mut st, t, q_post.ail)
         if cfg.gains.light_after_shock > 0.0 { st.shocks.add(t, shock_probability) }
 
         // Credit primary skill's actual Life spent (including Blood Magic converted costs) to other skills' Zerphi pools.

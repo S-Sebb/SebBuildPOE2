@@ -7490,6 +7490,20 @@ test "Intimidate counts for the enemies it reaches, with its own effect and ever
     assert std.f64.abs(after_ten_s(mut stunned, cfg).intimidated - 0.4) < 1e-9
 }
 
+test "Chill and a Slow in your Presence multiply, half as strong on a boss, never below a quarter" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    let st = TimelineState.new(cfg.clone())
+    st.enemy_chilled_until = 5.0
+    st.enemy_chill = 0.4
+    st.util.hampered.slow_magnitude = 1.5
+    st.util.hampered.presence_slow = 0.2
+    // 40% for half the time, 1.5 times as strong, half of it on a Unique enemy.
+    assert std.f64.abs(after_ten_s(mut st, cfg).pace - 0.85 * 0.9) < 1e-9
+    let stuck = TimelineState.new(cfg.clone())
+    stuck.util.hampered.presence_slow = 3.0
+    assert after_ten_s(mut stuck, cfg).pace == 0.25
+}
+
 test "W31 Despair spends mana and takes effect only after its cast and delay" {
     let cfg = make_base_cfg(.Boss, 15.0)
     cfg.init_utilities.enabled = true
