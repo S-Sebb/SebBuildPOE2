@@ -14,6 +14,7 @@ test "Plans are found by what a keystone changes, and a planned one is connected
             let prev = loaded.results.stages[at - 1u64].clone()
             let plans = measure_keystone_plans(world, spec, stage, .Some(prev.clone()), OptimizeOptions {}, ["es"])
             assert plans.any({ p => p.keystones.len() == 1u64 && p.keystones[0u64] == ci })
+            assert !plans.any({ p => p.keystones.contains(sebbuild.poe_types.BANNED_PASSIVE) })
             for p in plans.view_of() { assert p.route <= points_to_move(world, stage, prev.state) || stage.max_respec_from_prev is .None }
 
             let planned = stage.clone()

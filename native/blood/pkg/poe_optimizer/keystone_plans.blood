@@ -146,7 +146,9 @@ fn measure_keystone_plans(
     for i in 0u64..bundle.csr.n.to_u64() {
         let flags = bundle.csr.flags[i]
         if (flags & sebbuild.poe_types.NODE_FLAG_KEYSTONE) == 0u8 || (flags & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8 { continue }
-        for at in 0u64..armour.len() { jobs.push(PlanJob { keystones: [bundle.csr.raw_ids[i]], at }) }
+        let raw_id = bundle.csr.raw_ids[i]
+        if raw_id == sebbuild.poe_types.BANNED_PASSIVE { continue }
+        for at in 0u64..armour.len() { jobs.push(PlanJob { keystones: [raw_id], at }) }
     }
     let singles = measure_plan_jobs(world, bundle, spec, stage, prev, jobs.view_of(), with_life.view_of(), no_life.view_of())
     let out = Vec.new<KeystonePlan>()
