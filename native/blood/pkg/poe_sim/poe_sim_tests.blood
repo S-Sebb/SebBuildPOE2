@@ -10060,14 +10060,14 @@ test "PR139 evaluator blockers: meta triggers, minion spirit, drawbacks, provena
             assert has_err_substr(errs_bg.view_of(), "${bg} is not granted by any equipped item")
         }
 
-        // 8. Ungenerated Flicker Strike / Falling Thunder / Wind Serpent's Fury / Blood Hunt = 1.0.
+        // 8. Ungenerated Flicker Strike / Falling Thunder = 1.0; unsimulated Wind Serpent's Fury / Blood Hunt = 1.0.
         assert martial_profile_extra_mult("flicker strike", 10.0, 2.0, 3i32, 3i32, false, 0.0, 0.0, 10000.0, 500.0) == 1.0
         assert martial_profile_extra_mult("falling thunder", 10.0, 2.0, 3i32, 3i32, false, 0.0, 0.0, 10000.0, 500.0) == 1.0
         assert martial_profile_extra_mult("wind serpent's fury", 10.0, 2.0, 3i32, 3i32, false, 0.0, 0.0, 10000.0, 500.0) == 1.0
         assert martial_profile_extra_mult("blood hunt", 10.0, 2.0, 3i32, 3i32, false, 0.0, 0.0, 10000.0, 500.0) == 1.0
-        // Earned Frenzy / Bleed scale conservatively and honestly.
-        assert martial_profile_extra_mult("wind serpent's fury", 10.0, 2.0, 3i32, 3i32, false, 1.0, 0.0, 10000.0, 500.0) > 1.0
-        assert martial_profile_extra_mult("blood hunt", 10.0, 2.0, 3i32, 3i32, false, 0.0, 500.0, 10000.0, 500.0) > 1.0
+        // Unsimulated Frenzy/Bleed consumption post-multipliers stay disabled (1.0) until driver tracks consumption.
+        assert martial_profile_extra_mult("wind serpent's fury", 10.0, 2.0, 3i32, 3i32, false, 1.0, 0.0, 10000.0, 500.0) == 1.0
+        assert martial_profile_extra_mult("blood hunt", 10.0, 2.0, 3i32, 3i32, false, 0.0, 500.0, 10000.0, 500.0) == 1.0
         assert martial_profile_extra_mult("flicker strike", 10.0, 2.0, 10i32, 3i32, true, 0.0, 0.0, 10000.0, 500.0) <= 1.25
 
         // 9. Rejected curse (unbound Blasphemy target) does NOT activate Hayoxi / Doedre / Kalisa.
@@ -10105,5 +10105,167 @@ test "PR139 evaluator blockers: meta triggers, minion spirit, drawbacks, provena
         let ex3_ok = build_defense_extras_for_ws(st_ws3_sp, 3u8, ws, TreeExtraFlags {}, TimelineRunFlags {}, true, false)
         apply_ws_defense_lineage_gates(world, st_ws3_sp, 3u8, sp_ok, mut ex3_ok)
         assert ex3_ok.has_seraphs_heart
+    }
+}
+
+test "signfix-3 evaluator regressions: grant levels, meta sockets, mana budget, minion spirit, martial mult" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(90i32, false)
+        let (_, cr0) = collect_campaign_deltas(mk_fix3b_bs(), stage)
+        let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile {
+            armour: 0.0, evasion: 0.0,
+            res: [0.0, 0.75, 0.0, 0.50, 0.25],
+            level: 82i32, is_boss: true,
+            poise_threshold: 10000.0, ele_threshold: 1000.0,
+        }
+        let ws = mk_test_ws_stats_w14b()
+        ws.stats.set(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, 200.0)
+        let ok_sp = sebbuild.poe_sim_defense.SpiritLedger {
+            campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+            passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+            less_spirit_mult: 1.0, total_capacity: 100i32, entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+            total_reserved: 0i32, unreserved_spirit: 100i32, life_reserved_pct: 0.0, is_legal: true,
+        }
+        let ok_bd = sebbuild.poe_economy.BuildCostBreakdown {
+            rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+            lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+            budget_cap_div: .None,
+            per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+            itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+        }
+        let tl_ok = to_types_timeline_report(5000.0, 2000.0, 2.5, 50000.0, 10.0, 0i32, 100.0, 100.0, 0.5, 0.5, 0.5, 0.0, 0.0)
+
+        // 1. Base-item grant level parsing and active-WS validation (Lv 1 Firebolt vs Lv 20 Firebolt).
+        assert grant_line_level("Grants Skill: Level 1 Firebolt", "firebolt") == .Some(1i32)
+        assert grant_line_level("Grants Skill: Level 20 Firebolt", "firebolt") == .Some(20i32)
+        assert grant_line_level("Grants Skill: Level (1-20) Firebolt", "firebolt") == .Some(0i32)
+        assert grant_line_level("Grants Level 2 Arctic Cyclone Skill.", "arctic cyclone") == .Some(2i32)
+        assert grant_line_level("Grants Skill: Level 2 Arctic Cyclone", "cyclone") is .None
+
+        let staff_lv1 = mk_test_item_w14b(.Weapon1, "Test Staff 1", "Ashen Staff", .Rare, 1i32, 0i32, 0i32, 0i32, [])
+        staff_lv1.implicit_lines_override = ["Grants Skill: Level 1 Firebolt"]
+        let staff_lv20 = mk_test_item_w14b(.Weapon1, "Test Staff 20", "Ashen Staff", .Rare, 1i32, 0i32, 0i32, 0i32, [])
+        staff_lv20.implicit_lines_override = ["Grants Skill: Level 20 Firebolt"]
+        let staff_ws2_lv1 = mk_test_item_w14b(.Weapon2, "Test Staff WS2", "Ashen Staff", .Rare, 1i32, 0i32, 0i32, 0i32, [])
+        staff_ws2_lv1.implicit_lines_override = ["Grants Skill: Level 1 Firebolt"]
+
+        let st_fb_bad = mk_test_state_w14b(90i32)
+        st_fb_bad.items.push(staff_lv1.clone())
+        st_fb_bad.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Firebolt", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "boss", granted_by_item: true,
+        })
+        let errs_fb_bad = collect_legality_errors_full(
+            world, st_fb_bad, ws, ws, [], [], TreeExtraFlags.empty(), TreeExtraFlags.empty(),
+            [], [], [], [], std.Map.new<str, i32>(), ok_sp, ok_sp, tl_ok, tl_ok, tl_ok, stage, 1000.0, ok_bd,
+        )
+        assert has_err_substr(errs_fb_bad.view_of(), "Item-granted skill Firebolt must be Lv 1 (got Lv 20)")
+
+        let st_fb_ok = mk_test_state_w14b(90i32)
+        st_fb_ok.items.push(staff_lv20.clone())
+        st_fb_ok.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Firebolt", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "boss", granted_by_item: true,
+        })
+        let errs_fb_ok = collect_legality_errors_full(
+            world, st_fb_ok, ws, ws, [], [], TreeExtraFlags.empty(), TreeExtraFlags.empty(),
+            [], [], [], [], std.Map.new<str, i32>(), ok_sp, ok_sp, tl_ok, tl_ok, tl_ok, stage, 1000.0, ok_bd,
+        )
+        assert !has_err_substr(errs_fb_ok.view_of(), "Item-granted skill Firebolt")
+
+        // Mismatched WS2 grant level rejected when skill spans both sets.
+        let st_fb_ws2 = mk_test_state_w14b(90i32)
+        st_fb_ws2.items.push(staff_lv20.clone())
+        st_fb_ws2.items.push(staff_ws2_lv1.clone())
+        st_fb_ws2.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Firebolt", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8, role: "boss", granted_by_item: true,
+        })
+        let errs_fb_ws2 = collect_legality_errors_full(
+            world, st_fb_ws2, ws, ws, [], [], TreeExtraFlags.empty(), TreeExtraFlags.empty(),
+            [], [], [], [], std.Map.new<str, i32>(), ok_sp, ok_sp, tl_ok, tl_ok, tl_ok, stage, 1000.0, ok_bd,
+        )
+        assert has_err_substr(errs_fb_ws2.view_of(), "Item-granted skill Firebolt must be Lv 1 (got Lv 20)")
+
+        // 2. Meta trigger socket compatibility in scoring AND legality.
+        let spear_stab_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Spear Stab") ?? 65535u16
+        assert spear_stab_id != 65535u16
+        let solar_orb_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Solar Orb") ?? 65535u16
+        assert solar_orb_id != 65535u16
+        let maul_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Maul") ?? 65535u16
+        assert maul_id != 65535u16
+
+        let eq_spear = sebbuild.poe_types.EquippedSkill {
+            name: "Spear Stab", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Projected Mirage",
+        }
+        let eq_solar = sebbuild.poe_types.EquippedSkill {
+            name: "Solar Orb", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Cast on Critical", granted_by_item: true,
+        }
+        let eq_maul = sebbuild.poe_types.EquippedSkill {
+            name: "Maul", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Feral Invocation",
+        }
+        assert !is_meta_socket_compatible(world, .ProjectedMirage, eq_spear, world.gems.skills[spear_stab_id.to_u64()])
+        assert !is_meta_socket_compatible(world, .CastOnCritical, eq_solar, world.gems.skills[solar_orb_id.to_u64()])
+        assert !is_meta_socket_compatible(world, .FeralInvocation, eq_spear, world.gems.skills[spear_stab_id.to_u64()])
+        assert is_meta_socket_compatible(world, .FeralInvocation, eq_maul, world.gems.skills[maul_id.to_u64()])
+
+        let st_meta_bad = mk_test_state_w14b(90i32)
+        st_meta_bad.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Projected Mirage", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        })
+        st_meta_bad.skills.push(eq_spear.clone())
+        st_meta_bad.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Cast on Critical", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        })
+        st_meta_bad.skills.push(eq_solar.clone())
+        assert compute_meta_trigger_bonus_dps_with_spend(world, st_meta_bad, 1u8, TimelineRunFlags {}, ws, tl_ok, false, 0.50, enemy, true, 0.0) == 0.0
+        let errs_meta_bad = collect_legality_errors_full(
+            world, st_meta_bad, ws, ws, [], [], TreeExtraFlags.empty(), TreeExtraFlags.empty(),
+            [], [], [], [], std.Map.new<str, i32>(), ok_sp, ok_sp, tl_ok, tl_ok, tl_ok, stage, 1000.0, ok_bd,
+        )
+        assert has_err_substr(errs_meta_bad.view_of(), "Skill Spear Stab is not compatible with Meta trigger Projected Mirage")
+        assert has_err_substr(errs_meta_bad.view_of(), "Skill Solar Orb is not compatible with Meta trigger Cast on Critical")
+
+        // 3. Primary-exhausted mana leaves 0 triggered Comet DPS.
+        let st_coc = mk_fix3b_bs()
+        st_coc.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Cast on Critical", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        })
+        st_coc.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 11i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Cast on Critical",
+        })
+        assert compute_meta_trigger_bonus_dps_with_spend(world, st_coc, 1u8, TimelineRunFlags {}, ws, tl_ok, false, 0.50, enemy, true, 0.0) > 0.0
+        assert compute_meta_trigger_bonus_dps_with_spend(world, st_coc, 1u8, TimelineRunFlags {}, ws, tl_ok, false, 0.50, enemy, true, 200.0) == 0.0
+        let tl_oom = tl_ok.clone()
+        tl_oom.oom_events = 1i32
+        assert compute_meta_trigger_bonus_dps_with_spend(world, st_coc, 1u8, TimelineRunFlags {}, ws, tl_oom, false, 0.50, enemy, true, 0.0) == 0.0
+
+        // 4. Unified effective per-minion Spirit reservation & count (Lv 16 +1 -> Lv 17 = 48 Spirit, discounted unit_sp).
+        let sb_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Skeletal Brute") ?? 65535u16
+        assert sb_id != 65535u16
+        let sb_spec = world.gems.skills[sb_id.to_u64()]
+        let st_sb16 = mk_fix3b_bs()
+        st_sb16.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Skeletal Brute", gem_lv: 16i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "minion",
+        })
+        let sp_sb16 = compute_build_spirit(world, st_sb16, 1u8, ws, TreeExtraFlags.empty(), [], [], cr0)
+        assert sp_sb16.total_reserved == 51i32
+        let ws_plus1 = ws.clone()
+        ws_plus1.stats.set(sebbuild.poe_types.STAT_ALL_GEM_LV, 1.0)
+        let sp_sb17_all = compute_build_spirit(world, st_sb16, 1u8, ws_plus1, TreeExtraFlags.empty(), [], [], cr0)
+        assert sp_sb17_all.total_reserved == 48i32
+        let prism_sb = std.Map.new<str, i32>()
+        prism_sb.insert("skeletal brute", 1i32)
+        let sp_sb17_prism = compute_build_spirit_with_prism(world, st_sb16, 1u8, ws, TreeExtraFlags.empty(), [], [], cr0, prism_sb)
+        assert sp_sb17_prism.total_reserved == 48i32
+        // Ledger-discounted per-minion reservation (43 instead of raw 48): total 86 fits 2 minions, not 1.
+        let rf_disc = TimelineRunFlags { available_spirit_for_minions: 43.0, minion_spirit_already_reserved: 43.0 }
+        assert build_totem_minion_cfg_for_skill_with_flags(sb_spec, "skeletal brute", 20i32, ws, 0.0, rf_disc).minion.count == 2i32
+
+        // 5. Unsimulated Wind Serpent's Fury / Blood Hunt consumption post-multipliers stay disabled (1.0).
+        assert martial_profile_extra_mult("wind serpent's fury", 10.0, 2.0, 3i32, 3i32, true, 1.0, 500.0, 10000.0, 500.0) == 1.0
+        assert martial_profile_extra_mult("blood hunt", 10.0, 2.0, 3i32, 3i32, true, 1.0, 500.0, 10000.0, 500.0) == 1.0
     }
 }

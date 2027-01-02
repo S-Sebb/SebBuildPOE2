@@ -9020,16 +9020,20 @@ priv fn build_totem_minion_cfg_for_skill_with_flags(
         }
     }
     if m_kind != .None {
-        let unit_sp: f64 = match sebbuild.poe_gems.get_skill_level_row(sk_spec, eff_gem_lv) {
-            .Some(row) => row.spirit_cost,
-            .None => if !sk_spec.levels.is_empty() && eff_gem_lv > 20i32 {
-                match sebbuild.poe_gems.get_skill_level_row(sk_spec, 20i32) {
-                    .Some(r20) => r20.spirit_cost,
-                    .None => sk_spec.base_spirit,
-                }
-            } else {
-                sk_spec.base_spirit
-            },
+        let unit_sp: f64 = if rflags.minion_spirit_already_reserved > 0.0 {
+            rflags.minion_spirit_already_reserved
+        } else {
+            match sebbuild.poe_gems.get_skill_level_row(sk_spec, eff_gem_lv) {
+                .Some(row) => row.spirit_cost,
+                .None => if !sk_spec.levels.is_empty() && eff_gem_lv > 20i32 {
+                    match sebbuild.poe_gems.get_skill_level_row(sk_spec, 20i32) {
+                        .Some(r20) => r20.spirit_cost,
+                        .None => sk_spec.base_spirit,
+                    }
+                } else {
+                    sk_spec.base_spirit
+                },
+            }
         }
         let avail_sp: f64 = std.f64.max(0.0, rflags.available_spirit_for_minions + rflags.minion_spirit_already_reserved)
         let m_count: i32 = if unit_sp > 0.0 {
@@ -10329,22 +10333,8 @@ priv fn martial_profile_extra_mult(
                 1.0
             }
         },
-        "wind serpent's fury" => {
-            if frenzy_uptime > 0.0 && max_fc > 0i32 {
-                let eff_fc: i32 = std.num.max(1i32, std.f64.floor(max_fc.to_f64() * std.f64.clamp(frenzy_uptime, 0.0, 1.0)).to_i32())
-                1.0 + 0.15 * (sebbuild.poe_sim_timeline.wind_serpent_count(eff_fc) - 1i32).to_f64()
-            } else {
-                1.0
-            }
-        },
-        "blood hunt" => {
-            if bleed_dps > 0.0 {
-                let bleed_pool: f64 = std.f64.min(std.f64.max(0.0, mob_hp), bleed_dps * 4.0)
-                1.0 + sebbuild.poe_sim_timeline.spear_blood_hunt_explosion_bonus(true, bleed_pool, base_hit) / std.f64.max(1.0, base_hit)
-            } else {
-                1.0
-            }
-        },
+        "wind serpent's fury" => 1.0,
+        "blood hunt" => 1.0,
         "tempest bell" => {
             let (p_hit, _) = sebbuild.poe_sim_timeline.tempest_bell_pulse_counts(eff_dur, actual_hits_per_s, 10i32, 0.30)
             if p_hit > 0i32 { 1.0 + 0.10 * std.f64.min(10.0, p_hit.to_f64() / std.f64.max(1.0, eff_dur)) } else { 1.0 }
@@ -11959,6 +11949,20 @@ priv fn compute_build_spirit(
     jewel_deltas: [sebbuild.poe_types.StatDelta],
     cr: sebbuild.poe_mechanics.CampaignRewards,
 ) -> sebbuild.poe_sim_defense.SpiritLedger {
+    compute_build_spirit_with_prism(world, state, ws, ws_stats, tree_flags, tree_deltas, jewel_deltas, cr, std.Map.new<str, i32>())
+}
+
+priv fn compute_build_spirit_with_prism(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_flags: TreeExtraFlags,
+    tree_deltas: [sebbuild.poe_types.StatDelta],
+    jewel_deltas: [sebbuild.poe_types.StatDelta],
+    cr: sebbuild.poe_mechanics.CampaignRewards,
+    prism_bonuses: std.Map<str, i32>,
+) -> sebbuild.poe_sim_defense.SpiritLedger {
     let ws_bit: u8 = 1u8 << (ws - 1u8)
     // Pre-scan whether a meta trigger is active on this WS so explicit meta-bound curses bind properly.
     let meta_parent_name: str = ""
@@ -12029,9 +12033,16 @@ priv fn compute_build_spirit(
                     .Some(sti) => { if sdef.skill_types.has(sti) { is_totem_sk = true } },
                     .None => {},
                 }
-                let row_sp: f64 = match sebbuild.poe_gems.get_skill_level_row(sdef, sk.gem_lv) {
+                let is_minion_sk: bool = role == "minion" || has_skill_type_tag(world, sdef, "minion")
+                let lv_bonus: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ALL_GEM_LV)
+                    + (if is_minion_sk { ws_stats.stats.get(sebbuild.poe_types.STAT_MINION_GEM_LV) } else { 0.0 })
+                    + (if sdef.is_spell { ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_GEM_LV) } else { 0.0 })
+                    + (if sdef.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_ATTACK_GEM_LV) } else { 0.0 })
+                    + prism_bonus_for_skill(prism_bonuses, sk.name).to_f64()
+                let eff_lv: i32 = std.num.clamp(sk.gem_lv + lv_bonus.to_i32(), 1i32, 40i32)
+                let row_sp: f64 = match sebbuild.poe_gems.get_skill_level_row(sdef, eff_lv) {
                     .Some(row) => row.spirit_cost,
-                    .None => if !sdef.levels.is_empty() && sk.gem_lv > 20i32 {
+                    .None => if !sdef.levels.is_empty() && eff_lv > 20i32 {
                         match sebbuild.poe_gems.get_skill_level_row(sdef, 20i32) {
                             .Some(r20) => r20.spirit_cost,
                             .None => 0.0,
@@ -13688,22 +13699,110 @@ priv fn item_deals_no_phys_dmg(world: WorldContext, it: sebbuild.poe_types.Liter
 
 // Shiversting grants Arctic Cyclone, not Cyclone (uniques_1.0.json:21547-21560).
 // Match the complete name after an optional level on either kind of grant.
-priv fn grant_line_matches(line: str, skill: str) -> bool {
-    if skill.is_empty() { return false }
+// Returns .Some(lv) when line grants `skill` (lv == 0 if unlevelled or ranged), .None otherwise.
+priv fn grant_line_level(line: str, skill: str) -> Option<i32> {
+    if skill.is_empty() { return .None }
     let low = sebbuild.poe_types.norm_key(line)
     let prefix = "grants skill:"
     let rest = if low.starts_with(prefix) {
         low[prefix.len()..low.len()].trim()
     } else if low.starts_with("grants level ") {
         low[7u64..low.len()].trim()
-    } else { return false }
+    } else { return .None }
+    let parsed_lv: i32 = 0i32
     if rest.starts_with("level ") {
-        let i = 6u64
-        while i < rest.len() && rest.byte(i) >= 48u8 && rest.byte(i) <= 57u8 { i = i + 1u64 }
-        if i == 6u64 || i >= rest.len() || rest.byte(i) != 32u8 { return false }
-        rest = rest[i..rest.len()].trim()
+        if rest.len() > 6u64 && rest.byte(6u64) == 40u8 {
+            // Unrolled range like "Level (1-20) Firebolt" in base.implicit_lines.
+            let j: u64 = 7u64
+            while j < rest.len() && rest.byte(j) != 41u8 { j = j + 1u64 }
+            if j + 1u64 >= rest.len() || rest.byte(j + 1u64) != 32u8 { return .None }
+            rest = rest[(j + 1u64)..rest.len()].trim()
+        } else {
+            let i = 6u64
+            let acc: i64 = 0i64
+            while i < rest.len() && rest.byte(i) >= 48u8 && rest.byte(i) <= 57u8 {
+                acc = acc * 10i64 + (rest.byte(i) - 48u8).to_i64()
+                if acc > 1000i64 { acc = 1000i64 }
+                i = i + 1u64
+            }
+            if i == 6u64 || i >= rest.len() || rest.byte(i) != 32u8 { return .None }
+            parsed_lv = acc.to_i32()
+            rest = rest[i..rest.len()].trim()
+        }
     }
-    rest == skill || rest == "${skill}." || rest == "${skill} skill" || rest == "${skill} skill."
+    if rest == skill || rest == "${skill}." || rest == "${skill} skill" || rest == "${skill} skill." {
+        .Some(parsed_lv)
+    } else {
+        .None
+    }
+}
+
+priv fn grant_line_matches(line: str, skill: str) -> bool {
+    grant_line_level(line, skill) is .Some(_)
+}
+
+priv fn item_granted_skill_level_on_item(
+    it: sebbuild.poe_types.LiteralItem,
+    skill_name_low: str,
+    grant_uniq_low: str,
+) -> Option<i32> {
+    let seen_zero: bool = false
+    for ul in it.unique_lines.view_of() {
+        match grant_line_level(ul, skill_name_low) {
+            .Some(lv) => {
+                if lv > 0i32 { return .Some(lv) }
+                seen_zero = true
+            },
+            .None => {},
+        }
+    }
+    for il in it.implicit_lines_override.view_of() {
+        match grant_line_level(il, skill_name_low) {
+            .Some(lv) => {
+                if lv > 0i32 { return .Some(lv) }
+                seen_zero = true
+            },
+            .None => {},
+        }
+    }
+    if seen_zero { return .Some(0i32) }
+    if !grant_uniq_low.is_empty() {
+        let it_nk = sebbuild.poe_types.norm_key(it.name)
+        let base_nk = sebbuild.poe_types.norm_key(it.base_name)
+        if it_nk == grant_uniq_low || base_nk == grant_uniq_low {
+            return .Some(0i32)
+        }
+    }
+    .None
+}
+
+priv fn item_granted_skill_level_on_item_in_world(
+    world: WorldContext,
+    it: sebbuild.poe_types.LiteralItem,
+    skill_name_low: str,
+    grant_uniq_low: str,
+) -> Option<i32> {
+    match item_granted_skill_level_on_item(it, skill_name_low, grant_uniq_low) {
+        .Some(lv) => return .Some(lv),
+        .None => {},
+    }
+    match world.items.find_base(it.base_name) {
+        .Some(bid) => {
+            let base = world.items.bases[bid.to_u64()]
+            let seen_zero: bool = false
+            for bl in base.implicit_lines.view_of() {
+                match grant_line_level(bl, skill_name_low) {
+                    .Some(lv) => {
+                        if lv > 0i32 { return .Some(lv) }
+                        seen_zero = true
+                    },
+                    .None => {},
+                }
+            }
+            if seen_zero { .Some(0i32) } else { .None }
+        },
+        .None => .None,
+    }
 }
 
 priv fn item_grants_skill_on_item(
@@ -13711,49 +13810,52 @@ priv fn item_grants_skill_on_item(
     skill_name_low: str,
     grant_uniq_low: str,
 ) -> bool {
-    if !grant_uniq_low.is_empty() {
-        let it_nk = sebbuild.poe_types.norm_key(it.name)
-        let base_nk = sebbuild.poe_types.norm_key(it.base_name)
-        if it_nk == grant_uniq_low || base_nk == grant_uniq_low {
-            return true
-        }
-    }
-    for ul in it.unique_lines.view_of() {
-        if grant_line_matches(ul, skill_name_low) { return true }
-    }
-    for il in it.implicit_lines_override.view_of() {
-        if grant_line_matches(il, skill_name_low) { return true }
-    }
-    false
+    item_granted_skill_level_on_item(it, skill_name_low, grant_uniq_low) is .Some(_)
 }
 
-priv fn item_grants_skill_on_active_ws(
+priv fn check_item_grant_on_active_ws(
+    world: WorldContext,
     items: [sebbuild.poe_types.LiteralItem],
     skill_name_low: str,
     grant_uniq_low: str,
     ws_mask: u8,
     has_ws3_unlock: bool,
-) -> bool {
+    want_lv: i32,
+) -> (bool, i32) {
     let eff_mask: u8 = if ws_mask == 0u8 { 3u8 } else { ws_mask }
     let checked_any: bool = false
+    let mismatch_lv: i32 = 0i32
     let ws_list: [u8; 3] = [1u8, 2u8, 3u8]
     for ws in ws_list {
         if ws == 3u8 && !has_ws3_unlock { continue }
         let bit: u8 = 1u8 << (ws - 1u8)
         if (eff_mask & bit) == 0u8 { continue }
         checked_any = true
-        let found: bool = for it in items {
-            if is_item_active_for_ws_in(items, it.slot, ws) && item_grants_skill_on_item(it, skill_name_low, grant_uniq_low) {
-                break true
+        let found_any: bool = false
+        let found_match: bool = false
+        let first_lv: i32 = 0i32
+        for it in items {
+            if !is_item_active_for_ws_in(items, it.slot, ws) { continue }
+            match item_granted_skill_level_on_item_in_world(world, it, skill_name_low, grant_uniq_low) {
+                .Some(lv) => {
+                    found_any = true
+                    if lv == 0i32 || lv == want_lv {
+                        found_match = true
+                    } else if first_lv == 0i32 {
+                        first_lv = lv
+                    }
+                },
+                .None => {},
             }
-        } else {
-            false
         }
-        if !found {
-            return false
+        if !found_any {
+            return (false, 0i32)
+        }
+        if !found_match && mismatch_lv == 0i32 {
+            mismatch_lv = first_lv
         }
     }
-    checked_any
+    (checked_any, mismatch_lv)
 }
 
 priv fn parse_belt_charm_slot_line(ln: str) -> (i32, i32) {
@@ -14253,16 +14355,15 @@ priv fn validate_with_jewel_bundles(
         let grant_uniq_low = sebbuild.poe_types.norm_key(grant_uniq)
         let is_default_atk: bool = sebbuild.poe_gems.skill_is_default_weapon_attack(sk.name)
         let is_item_excl: bool = sebbuild.poe_gems.skill_is_item_exclusive(sk.name) && !is_default_atk
-        let is_base_item_granted: bool = match sn_low {
-            "purity of fire" | "purity of ice" | "purity of lightning"
-                | "discipline" | "malice" | "feast of flesh" => true,
-            _ => false,
-        }
-        let requires_item_grant: bool = !grant_uniq.is_empty() || is_item_excl || is_base_item_granted
+        let requires_item_grant: bool = !grant_uniq.is_empty() || is_item_excl
         let is_asc_excl: bool = sebbuild.poe_gems.skill_is_ascendancy_exclusive(sk.name)
         let (has_asc_grant_node, grant_nid) = verify_asc_grants_skill(world, state.asc_nodes.view_of(), sk.name)
-        let has_valid_item_grant: bool = (requires_item_grant || sk.granted_by_item)
-            && item_grants_skill_on_active_ws(state.items.view_of(), sn_low, grant_uniq_low, sk.weapon_sets_mask, has_ws3_unlock)
+        let (has_item_grant_on_all_ws, mismatch_grant_lv) = if requires_item_grant || sk.granted_by_item {
+            check_item_grant_on_active_ws(world, state.items.view_of(), sn_low, grant_uniq_low, sk.weapon_sets_mask, has_ws3_unlock, sk.gem_lv)
+        } else {
+            (false, 0i32)
+        }
+        let has_valid_item_grant: bool = (requires_item_grant || sk.granted_by_item) && has_item_grant_on_all_ws
         let has_valid_asc_grant: bool = (is_asc_excl || sk.granted_by_asc) && has_asc_grant_node
         let is_verified_item_grant: bool = has_valid_item_grant
         let is_verified_asc_grant: bool = has_valid_asc_grant && !is_verified_item_grant
@@ -14307,6 +14408,8 @@ priv fn validate_with_jewel_bundles(
                         let exp_lv: i32 = sebbuild.poe_gems.skill_item_granted_level(sk.name)
                         if exp_lv > 0i32 && sk.gem_lv != exp_lv {
                             errors.push("Item-granted skill ${sk.name} must be Lv ${exp_lv} (got Lv ${sk.gem_lv})")
+                        } else if has_valid_item_grant && mismatch_grant_lv > 0i32 && sk.gem_lv != mismatch_grant_lv {
+                            errors.push("Item-granted skill ${sk.name} must be Lv ${mismatch_grant_lv} (got Lv ${sk.gem_lv})")
                         }
                         if sk.quality != 0i32 {
                             errors.push("Item-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
@@ -14314,8 +14417,13 @@ priv fn validate_with_jewel_bundles(
                     } else if requires_item_grant || sk.granted_by_item {
                         if !has_valid_item_grant {
                             errors.push("Item-granted skill ${sk.name} is not granted by any equipped item on active weapon set")
-                        } else if sk.quality != 0i32 {
-                            errors.push("Item-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
+                        } else {
+                            if mismatch_grant_lv > 0i32 && sk.gem_lv != mismatch_grant_lv {
+                                errors.push("Item-granted skill ${sk.name} must be Lv ${mismatch_grant_lv} (got Lv ${sk.gem_lv})")
+                            }
+                            if sk.quality != 0i32 {
+                                errors.push("Item-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
+                            }
                         }
                     }
                     // (c) Ascendancy-exclusive skills (unless validly granted by an equipped item).
@@ -14360,6 +14468,18 @@ priv fn validate_with_jewel_bundles(
                             if sebbuild.poe_types.norm_key(sn_hr) == "hit and run" {
                                 errors.push("Support Hit and Run cannot support ${sk.name} (has existing usage condition)")
                             }
+                        }
+                    }
+                    // Meta trigger socket compatibility (Codex #3 + Neon #4).
+                    let trig_low = sebbuild.poe_types.norm_key(sk.triggered_by)
+                    if !trig_low.is_empty() {
+                        match sebbuild.poe_sim_timeline.meta_trigger_kind_by_name(trig_low) {
+                            .Some(mkind) => {
+                                if !is_meta_socket_compatible(world, mkind, sk, sspec) {
+                                    errors.push("Skill ${sk.name} is not compatible with Meta trigger ${sk.triggered_by}")
+                                }
+                            },
+                            .None => {},
                         }
                     }
                 },
@@ -14784,7 +14904,7 @@ priv fn validate_with_jewel_bundles(
                 world.generic_attr_nids, !world.generic_attr_nids.is_empty(), true, je3.timeless_keystone_mask,
                 red3, blue3, green3,
             )
-            spirit_ws3_leg = compute_build_spirit(world, eff_st3, 3u8, s3, f3, t3.view_of(), j3.view_of(), cr3)
+            spirit_ws3_leg = compute_build_spirit_with_prism(world, eff_st3, 3u8, s3, f3, t3.view_of(), j3.view_of(), cr3, je3.prism_skill_bonuses)
             has_spirit_ws3_leg = true
             ws3_stats_leg = s3.clone()
             has_ws3_stats_leg = true
@@ -15420,11 +15540,30 @@ priv fn minion_spirit_already_reserved(
 }
 
 priv fn is_projected_mirage_compatible_attack(sspec: sebbuild.poe_types.SkillSpec) -> bool {
-    if !sspec.is_attack {
+    sspec.is_attack && sspec.is_projectile && !sspec.is_melee
+}
+
+priv fn is_meta_socket_compatible(
+    world: WorldContext,
+    mkind: sebbuild.poe_sim_timeline.MetaTriggerKind,
+    sub: sebbuild.poe_types.EquippedSkill,
+    sspec: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    if sebbuild.poe_gems.skill_is_item_exclusive(sub.name)
+        || sebbuild.poe_gems.skill_is_ascendancy_exclusive(sub.name)
+        || sub.granted_by_item
+        || sub.granted_by_asc
+    {
         return false
     }
-    let bow_xbow_spear_mask: u32 = (1u32 << 9u32) | (1u32 << 11u32) | (1u32 << 12u32)
-    sspec.is_projectile || (sspec.weapon_class_mask & bow_xbow_spear_mask) != 0u32
+    match mkind {
+        .ProjectedMirage => is_projected_mirage_compatible_attack(sspec),
+        .FeralInvocation => sspec.is_attack && has_skill_type_tag(world, sspec, "Shapeshift"),
+        .CastOnCritical | .CastOnElementalAilment | .CastOnDodge
+            | .BarrierInvocation | .ElementalInvocation | .ReapersInvocation => {
+            sspec.is_spell && !sspec.is_triggered && !has_skill_type_tag(world, sspec, "meta")
+        },
+    }
 }
 
 priv fn meta_socketed_spell_avg_hit(
@@ -15461,9 +15600,31 @@ priv fn compute_meta_trigger_bonus_dps(
     enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
     is_boss: bool,
 ) -> f64 {
+    compute_meta_trigger_bonus_dps_with_spend(
+        world, state, ws, rflags, ws_stats, primary_tl, primary_is_melee, crit_chance, enemy, is_boss, 0.0,
+    )
+}
+
+priv fn compute_meta_trigger_bonus_dps_with_spend(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    rflags: TimelineRunFlags,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    primary_tl: sebbuild.poe_types.TimelineReport,
+    primary_is_melee: bool,
+    crit_chance: f64,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    is_boss: bool,
+    primary_mana_spend_s: f64,
+) -> f64 {
     let bit: u8 = 1u8 << (ws - 1u8)
     let total_dps: f64 = 0.0
-    let rem_mana_s: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S))
+    let rem_mana_s: f64 = if primary_tl.oom_events > 0i32 {
+        0.0
+    } else {
+        std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S) - std.f64.max(0.0, primary_mana_spend_s))
+    }
     let mpwr: f64 = sebbuild.poe_sim_timeline.meta_monster_power(
         if is_boss { sebbuild.poe_sim_timeline.MetaEnemyRarity.Unique } else { sebbuild.poe_sim_timeline.MetaEnemyRarity.Normal },
     )
@@ -15514,9 +15675,9 @@ priv fn compute_meta_trigger_bonus_dps(
             if sebbuild.poe_types.norm_key(sub.triggered_by) != mk_low { continue }
             let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, sub.name) else { continue }
             let sspec = world.gems.skills[sid.to_u64()]
+            if !is_meta_socket_compatible(world, mkind, sub, sspec) { continue }
             let .Some(row) = sebbuild.poe_gems.get_skill_level_row(sspec, sub.gem_lv) else { continue }
             if is_mirage {
-                if !is_projected_mirage_compatible_attack(sspec) { continue }
                 let (m_spec, m_sups, _) = resolve_skill_and_supports_with_proj(world, sub, is_boss, true)
                 let m_tpl = sebbuild.poe_sim_hit.build_skill_hit_template(ws_stats, m_spec, sub, m_sups.view_of(), enemy)
                 let m_hb = sebbuild.poe_sim_hit.evaluate_template_hit(m_tpl, sebbuild.poe_sim_hit.HitDynState.default())
@@ -15695,8 +15856,8 @@ priv fn evaluate_ordered_windows(
 
     // 4b. Spirit ledger BEFORE defense/EHP & timelines so `Atziri's Communion` life reservation
     //     reduces unreserved Life for defense/EHP and sustain (Audit A #14).
-    let spirit_ws1 = compute_build_spirit(world, eff_state_ws1, 1u8, ws1_stats, flags_ws1, tree_ws1.view_of(), jewel_ws1.view_of(), cr)
-    let spirit_ws2 = compute_build_spirit(world, eff_state_ws2, 2u8, ws2_stats, flags_ws2, tree_ws2.view_of(), jewel_ws2.view_of(), cr)
+    let spirit_ws1 = compute_build_spirit_with_prism(world, eff_state_ws1, 1u8, ws1_stats, flags_ws1, tree_ws1.view_of(), jewel_ws1.view_of(), cr, jewel_eval_ws1.prism_skill_bonuses)
+    let spirit_ws2 = compute_build_spirit_with_prism(world, eff_state_ws2, 2u8, ws2_stats, flags_ws2, tree_ws2.view_of(), jewel_ws2.view_of(), cr, jewel_eval_ws2.prism_skill_bonuses)
     if spirit_ws1.life_reserved_pct > 0.0 {
         let cur_lr1: f64 = ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT)
         ws1_stats.stats.set(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT, cur_lr1 + spirit_ws1.life_reserved_pct)
@@ -15767,7 +15928,7 @@ priv fn evaluate_ordered_windows(
         apply_drawback_uniques_to_ws_stats(eff_state_ws3, 3u8, mut ws3_stats, true)
     }
     let spirit_ws3 = if need_ws3_ev {
-        compute_build_spirit(world, eff_state_ws3, 3u8, ws3_stats, flags_ws3, tree_ws3.view_of(), jewel_eval_ws3.deltas.view_of(), cr)
+        compute_build_spirit_with_prism(world, eff_state_ws3, 3u8, ws3_stats, flags_ws3, tree_ws3.view_of(), jewel_eval_ws3.deltas.view_of(), cr, jewel_eval_ws3.prism_skill_bonuses)
     } else {
         spirit_ws1.clone()
     }
@@ -15948,8 +16109,14 @@ priv fn evaluate_ordered_windows(
                 boss_tl.dps = boss_tl.dps + dd_dps
                 boss_tl.total_damage = boss_tl.total_damage + dd_dps * boss_dur_s
             }
-            let b_meta_dps = compute_meta_trigger_bonus_dps(
-                world, b_eff_state, b_ws, b_tl_flags, ws_b_sk, boss_tl, b_spec.is_melee || b_is_strike || b_is_slam, b_crit_est, boss_enemy, true,
+            let b_hb_cost = sebbuild.poe_sim_hit.evaluate_template_hit(b_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+            let b_mana_spend_s: f64 = if b_tpl.is_cost_per_second {
+                std.f64.max(0.0, b_hb_cost.mana_cost)
+            } else {
+                std.f64.max(0.0, boss_tl.hits_per_s * b_hb_cost.mana_cost)
+            }
+            let b_meta_dps = compute_meta_trigger_bonus_dps_with_spend(
+                world, b_eff_state, b_ws, b_tl_flags, ws_b_sk, boss_tl, b_spec.is_melee || b_is_strike || b_is_slam, b_crit_est, boss_enemy, true, b_mana_spend_s,
             )
             if b_meta_dps > 0.0 {
                 boss_tl.dps = boss_tl.dps + b_meta_dps
@@ -16140,8 +16307,14 @@ priv fn evaluate_ordered_windows(
                 clear_tl.dps = clear_tl.dps + dd_c_dps
                 clear_tl.total_damage = clear_tl.total_damage + dd_c_dps * clear_dur_s
             }
-            let c_meta_dps = compute_meta_trigger_bonus_dps(
-                world, c_eff_state, c_ws, c_tl_flags, ws_c_sk, clear_tl, c_spec.is_melee || c_is_strike || c_is_slam, c_crit_est, clear_enemy, false,
+            let c_hb_cost = sebbuild.poe_sim_hit.evaluate_template_hit(c_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+            let c_mana_spend_s: f64 = if c_tpl.is_cost_per_second {
+                std.f64.max(0.0, c_hb_cost.mana_cost)
+            } else {
+                std.f64.max(0.0, clear_tl.hits_per_s * c_hb_cost.mana_cost)
+            }
+            let c_meta_dps = compute_meta_trigger_bonus_dps_with_spend(
+                world, c_eff_state, c_ws, c_tl_flags, ws_c_sk, clear_tl, c_spec.is_melee || c_is_strike || c_is_slam, c_crit_est, clear_enemy, false, c_mana_spend_s,
             )
             if c_meta_dps > 0.0 {
                 clear_tl.dps = clear_tl.dps + c_meta_dps
@@ -16209,6 +16382,7 @@ priv fn evaluate_ordered_windows(
             e_tl_flags.replay = if replay.is_wave() { replay } else { wave_sample(stage, sebbuild.poe_sim_timeline.leaves_pack(c_spec.name)).replay }
             e_tl_flags.no_dot = c_flags.no_dot || e_tl_flags.has_withering_disintegration
             e_tl_flags.no_rage_effect = c_flags.no_rage_effect
+            e_tl_flags.minion_spirit_already_reserved = c_tl_flags.minion_spirit_already_reserved
             let e_ic_sups = if e_tl_flags.has_infernal_cry {
                 resolve_infernal_cry_supports(world, e_tl_flags.ic_gem_lv, e_tl_flags.ic_supports.view_of(), false)
             } else {
