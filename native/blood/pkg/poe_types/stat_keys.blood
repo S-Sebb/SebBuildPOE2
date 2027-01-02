@@ -1044,7 +1044,7 @@ pub const STAT_OPENING_BLOW_CRIT_MULTI: u16 = 205u16
 pub const STAT_PHYS_RECOUP_ES_PCT: u16 = 320u16
 pub const STAT_PHYS_TAKEN_AS_RANDOM_ELE_PCT: u16 = 993u16
 pub const STAT_PIN_DUR_INC: u16 = 1545u16
-pub const STAT_PRESENCE_AOE_INC: u16 = 1549u16
+pub const STAT_PRESENCE_AOE_INC: u16 = 462u16
 pub const STAT_RAGE_FILL_CHANCE_ON_HIT: u16 = 1553u16
 pub const STAT_RECOUP_MANA_PCT: u16 = 1561u16
 pub const STAT_REDUCED_AILMENT_DUR_PCT: u16 = 975u16
@@ -1640,7 +1640,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         546u16 => "poison_chance_pct",
         547u16 => "poison_dur_inc",
         548u16 => "poison_mag_inc",
-        1549u16 => "presence_aoe_inc",
+        462u16 => "presence_aoe_inc",
         551u16 => "proj_speed_inc",
         552u16 => "projectile_gem_lv",
         1553u16 => "rage_fill_chance_on_hit",
@@ -2621,7 +2621,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "poison_chance_pct" => .Some(546u16),
         "poison_dur_inc" => .Some(547u16),
         "poison_mag_inc" => .Some(548u16),
-        "presence_aoe_inc" => .Some(1549u16),
+        "presence_aoe_inc" => .Some(462u16),
         "proj_speed_inc" => .Some(551u16),
         "projectile_gem_lv" => .Some(552u16),
         "rage_fill_chance_on_hit" => .Some(1553u16),
@@ -3408,7 +3408,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "poison_chance_pct" => .Some(546u16),
         "poison_dur_inc" => .Some(547u16),
         "poison_mag_inc" => .Some(548u16),
-        "presence_aoe_inc" => .Some(1549u16),
+        "presence_aoe_inc" => .Some(462u16),
         "proj_speed_inc" => .Some(551u16),
         "projectile_gem_lv" => .Some(552u16),
         "rage_fill_chance_on_hit" => .Some(1553u16),
