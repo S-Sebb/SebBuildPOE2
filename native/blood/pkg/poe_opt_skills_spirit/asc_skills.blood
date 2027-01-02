@@ -1659,6 +1659,50 @@ priv fn is_better_asc_cand(
     c_res.objective > b_res.objective + 1e-7
 }
 
+// Phase-local memoization helpers for ascendancy/skill/utility sweeps (zero globals, pure Blood).
+priv fn asc_bar_memo_key(db: sebbuild.poe_gems.GemDB, st: sebbuild.poe_types.BuildState) -> str {
+    let nodes = clone_i32_vec(st.asc_nodes.view_of())
+    nodes.sort()
+    let choices = st.asc_choices.clone()
+    choices.sort_by({ (a: (i32, i32), b: (i32, i32)) -> std.Ordering =>
+        if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater }
+        else if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { .Equal }
+    })
+    let key = "${st.ascendancy}\x1f${st.primary_boss_skill}\x1f${st.primary_clear_skill}\x1f${nodes.len()}"
+    for nid in nodes.view_of() { key = "${key},${nid}" }
+    key = "${key}\x1f${choices.len()}"
+    for ch in choices.view_of() { key = "${key},${ch.0}:${ch.1}" }
+    for eq in st.skills.view_of() {
+        let ids = resolve_support_ids(db, eq)
+        ids.sort()
+        let en = if eq.enabled { "1" } else { "0" }
+        let gi = if eq.granted_by_item { "1" } else { "0" }
+        let ga = if eq.granted_by_asc { "1" } else { "0" }
+        key = "${key}\x1e${en}${gi}${ga}|${eq.name}|${eq.skill_id}|${eq.gem_lv}|${eq.quality}|${eq.role}|${eq.weapon_sets_mask}|${eq.triggered_by}|${ids.len()}"
+        for sid in ids.view_of() { key = "${key},${sid}" }
+        if ids.len() != eq.supports.len() {
+            let names = clone_str_vec(eq.supports.view_of())
+            names.sort()
+            key = "${key}|u${names.len()}"
+            for nm in names.view_of() { key = "${key};${nm}" }
+        }
+    }
+    key
+}
+
+priv fn eval_asc_cached(
+    db: sebbuild.poe_gems.GemDB,
+    cand: sebbuild.poe_types.BuildState,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    mut memo: std.Map<str, sebbuild.poe_types.SimResult>,
+) -> sebbuild.poe_types.SimResult {
+    let key = asc_bar_memo_key(db, cand)
+    if memo.lookup(key) is .Some(hit) { return hit.clone() }
+    let r = eval_fn(clone_build_state(cand))
+    memo.insert(key, r.clone())
+    r
+}
+
 priv fn quick_seed_new_asc_skill_supports(
     cand_in: sebbuild.poe_types.BuildState,
     cand_res_in: sebbuild.poe_types.SimResult,
@@ -1670,6 +1714,7 @@ priv fn quick_seed_new_asc_skill_supports(
     c_pts: i32,
     max_pts: i32,
     min_fun: i32,
+    mut memo: std.Map<str, sebbuild.poe_types.SimResult>,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
     let cand = cand_in.clone()
     let cand_res = cand_res_in.clone()
@@ -1741,7 +1786,7 @@ priv fn quick_seed_new_asc_skill_supports(
                 }
                 let trial = clone_build_state(cand)
                 trial.skills[idx] = eq_with_added_support(cur_eq, sid, sup.name)
-                let t_res = eval_fn(clone_build_state(trial))
+                let t_res = eval_asc_cached(db, trial, eval_fn, mut memo)
                 if t_res.legal && is_better_asc_cand(t_res, c_pts, best_trial_res, c_pts, max_pts, min_fun) {
                     best_trial = trial
                     best_trial_res = t_res
@@ -1766,13 +1811,14 @@ pub fn optimize_ascendancy(
     ctx: AscOptContext,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
     let init_res = eval_fn(clone_build_state(state))
     if stage.asc_pts <= 0i32 || ctx.allowed_ascendancies.len() == 0u64 {
         let st0 = clone_build_state_with_choices(
             state, "", [], [], state.skills.view_of(),
             state.primary_boss_skill, state.primary_clear_skill,
         )
-        let r0 = eval_fn(clone_build_state(st0))
+        let r0 = eval_asc_cached(db, st0, eval_fn, mut memo)
         return (st0, r0)
     }
     let min_fun: i32 = stage.min_fun_criteria
@@ -1956,13 +2002,13 @@ pub fn optimize_ascendancy(
                 state, sub.ascendancy, cand_asc_nodes.view_of(), vchoices, cand_skills.view_of(),
                 state.primary_boss_skill, state.primary_clear_skill,
             )
-            let c_res = eval_fn(clone_build_state(cand))
+            let c_res = eval_asc_cached(db, cand, eval_fn, mut memo)
             // Fast greedy starter support pass for newly unlocked 0-Spirit ascendancy-granted
             // skills (e.g. Archon of Chayula, Herald of Chayula, Into the Breach) so they are
             // not compared naked against an incumbent whose ascendancy skills are already linked.
             let (cand, c_res) = quick_seed_new_asc_skill_supports(
                 cand, c_res, state.skills.view_of(), stage, db, regular_sup_ids.view_of(),
-                eval_fn, c_pts, max_pts, min_fun,
+                eval_fn, c_pts, max_pts, min_fun, mut memo,
             )
             let c_dead_botb: bool = is_dead_blackguard_choice(cand, db)
             let b_dead_botb: bool = is_dead_blackguard_choice(best_st, db)
@@ -2157,8 +2203,21 @@ pub fn prune_dead_zero_spirit_skills(
     min_fun: i32,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
+    prune_dead_zero_spirit_skills_cached(state, db, locked_skills, required_skill_by_node, min_fun, eval_fn, mut memo)
+}
+
+priv fn prune_dead_zero_spirit_skills_cached(
+    state: sebbuild.poe_types.BuildState,
+    db: sebbuild.poe_gems.GemDB,
+    locked_skills: [str],
+    required_skill_by_node: [(i32, str)],
+    min_fun: i32,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    mut memo: std.Map<str, sebbuild.poe_types.SimResult>,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
     let cur_st = clone_build_state(state)
-    let cur_res = eval_fn(clone_build_state(cur_st))
+    let cur_res = eval_asc_cached(db, cur_st, eval_fn, mut memo)
     let max_rounds = cur_st.skills.len()
     for _ in 0u64..max_rounds {
         let cur_dead = dead_asc_node_count(cur_st.asc_nodes.view_of(), cur_st.skills.view_of(), required_skill_by_node)
@@ -2199,7 +2258,7 @@ pub fn prune_dead_zero_spirit_skills(
                 continue
             }
             let cand = clone_build_state_skills(cur_st, next_skills.view_of())
-            let r_c = eval_fn(clone_build_state(cand))
+            let r_c = eval_asc_cached(db, cand, eval_fn, mut memo)
             if cur_res.legal && !r_c.legal { continue }
             if r_c.legality_errors.len() > cur_res.legality_errors.len() { continue }
             if min_fun > 0i32 && r_c.fun_criteria_met < cur_res.fun_criteria_met { continue }
@@ -2743,8 +2802,9 @@ pub fn optimize_active_skills(
     ctx: SkillOptContext,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
     let best_st = clone_build_state(state)
-    let best_res = eval_fn(clone_build_state(best_st))
+    let best_res = eval_asc_cached(db, best_st, eval_fn, mut memo)
     let has_valid_best: bool = state_primary_skills_allowed(best_st, stage, db)
     let min_fun: i32 = stage.min_fun_criteria
     let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
@@ -2783,7 +2843,7 @@ pub fn optimize_active_skills(
     }
     if atk_cands.len() == 0u64 {
         let fb_st = ensure_primary_skill_names_and_roles(best_st, stage, db)
-        let fb_res = eval_fn(clone_build_state(fb_st))
+        let fb_res = eval_asc_cached(db, fb_st, eval_fn, mut memo)
         return (fb_st, fb_res)
     }
 
@@ -2869,7 +2929,7 @@ pub fn optimize_active_skills(
                     keep_util.view_of(), keep_sp.view_of(), keep_free_asc.view_of(),
                     ctx.skill_slots_max,
                 )
-                let r = eval_fn(clone_build_state(cand))
+                let r = eval_asc_cached(db, cand, eval_fn, mut memo)
                 let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
                 let raw_clear = r.clear_dps + 0.5 * r.exp_clear_dps
                 if c_ok && raw_clear > peak_clear {
@@ -2961,7 +3021,7 @@ pub fn optimize_active_skills(
                         keep_util.view_of(), keep_sp.view_of(), keep_free_asc.view_of(),
                         ctx.skill_slots_max,
                     )
-                    let r = eval_fn(clone_build_state(cand))
+                    let r = eval_asc_cached(db, cand, eval_fn, mut memo)
                     let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
                     let raw_clear = r.clear_dps + 0.5 * r.exp_clear_dps
                     if c_ok && raw_clear > peak_clear {
@@ -3158,7 +3218,7 @@ pub fn optimize_active_skills(
                             state, state.ascendancy, state.asc_nodes.view_of(), bar.view_of(),
                             b_sk.name, c_sk.name,
                         )
-                        let r = eval_fn(clone_build_state(cand))
+                        let r = eval_asc_cached(db, cand, eval_fn, mut memo)
                         if skill_slots_used(cand.skills.view_of()) > ctx.skill_slots_max { continue }
                         // Pair construction put the bare clear host second. Refit
                         // only this challenger before the winning bar is handed
@@ -3174,7 +3234,7 @@ pub fn optimize_active_skills(
                                 for id in group.view_of() {
                                     trial.skills[1u64] = eq_with_added_support(trial.skills[1u64], id, db.supports[id.to_u64()].name)
                                 }
-                                let paid = eval_fn(clone_build_state(trial))
+                                let paid = eval_asc_cached(db, trial, eval_fn, mut memo)
                                 if group.len() == 1u64 && (paid.clear_oom_events > 0i32 || paid.exp_timeline.oom_events > 0i32) {
                                     short.push(group[0u64])
                                 }
@@ -3232,7 +3292,7 @@ pub fn optimize_active_skills(
                         let next_sks = clone_skills_vec(best_st.skills.view_of())
                         next_sks.push(clone_equipped_skill(eq_c))
                         let cand = clone_build_state_skills(best_st, next_sks.view_of())
-                        let r = eval_fn(clone_build_state(cand))
+                        let r = eval_asc_cached(db, cand, eval_fn, mut memo)
                         if skill_slots_used(cand.skills.view_of()) <= ctx.skill_slots_max
                             && bar_better(cand, r, best_u_st, best_u_res, ctx, min_fun)
                         {
@@ -3254,7 +3314,7 @@ pub fn optimize_active_skills(
                             }
                             next_sks.push(clone_equipped_skill(eq_c))
                             let cand = clone_build_state_skills(best_st, next_sks.view_of())
-                            let r = eval_fn(clone_build_state(cand))
+                            let r = eval_asc_cached(db, cand, eval_fn, mut memo)
                             if skill_slots_used(cand.skills.view_of()) <= ctx.skill_slots_max
                                 && bar_better(cand, r, best_u_st, best_u_res, ctx, min_fun)
                             {
@@ -3273,18 +3333,19 @@ pub fn optimize_active_skills(
     }
 
     // Prune dead or net-negative non-required 0-Spirit skills.
-    let (pruned_st, pruned_res) = prune_dead_zero_spirit_skills(
+    let (pruned_st, pruned_res) = prune_dead_zero_spirit_skills_cached(
         best_st,
         db,
         ctx.locked_skills.view_of(),
         ctx.required_skill_by_node.view_of(),
         min_fun,
         eval_fn,
+        mut memo,
     )
     let fixed_st = ensure_primary_skill_names_and_roles(pruned_st, stage, db)
     let reconciled_st = reconcile_asc_granted_skills(fixed_st, stage, db)
     let out_res = if reconciled_st.skills.len() != fixed_st.skills.len() {
-        eval_fn(clone_build_state(reconciled_st))
+        eval_asc_cached(db, reconciled_st, eval_fn, mut memo)
     } else {
         pruned_res
     }
@@ -3304,6 +3365,7 @@ pub fn post_spirit_util_competition(
     ctx: SkillOptContext,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
     let init_res = eval_fn(clone_build_state(state))
     if ctx.is_fast || !init_res.legal {
         return (clone_build_state(state), init_res)
@@ -3347,7 +3409,7 @@ pub fn post_spirit_util_competition(
                     let next_sks = clone_skills_vec(state.skills.view_of())
                     next_sks.push(clone_equipped_skill(eq_c))
                     let cand = clone_build_state_skills(state, next_sks.view_of())
-                    let r = eval_fn(clone_build_state(cand))
+                    let r = eval_asc_cached(db, cand, eval_fn, mut memo)
                     let ref_res = if has_best { best_res } else { init_res }
                     if r.legal
                         && skill_slots_used(cand.skills.view_of()) <= ctx.skill_slots_max
@@ -3371,7 +3433,7 @@ pub fn post_spirit_util_competition(
                         }
                         next_sks.push(clone_equipped_skill(eq_c))
                         let cand = clone_build_state_skills(state, next_sks.view_of())
-                        let r = eval_fn(clone_build_state(cand))
+                        let r = eval_asc_cached(db, cand, eval_fn, mut memo)
                         let ref_res = if has_best { best_res } else { init_res }
                         if r.legal
                             && skill_slots_used(cand.skills.view_of()) <= ctx.skill_slots_max

@@ -859,14 +859,25 @@ priv fn charge_layout_trial(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut pool: FinalistPool,
 ) -> Option<(sebbuild.poe_types.SimResult, f64)> {
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
-    if pool.probe_keys.contains(key) { return .None }
-    for i in 0u64..pool.keys.len() {
-        if pool.keys[i] == key { return .Some((pool.measured[i].clone(), pool.measured[i].clear_timeline.frenzy_wait_s)) }
+    if pool.probe_index.contains_str(key) { return .None }
+    if pool.key_index.lookup(key) is .Some(i) {
+        return .Some((pool.measured[i].clone(), pool.measured[i].clear_timeline.frenzy_wait_s))
     }
     let short = eval_state(world, spec, stage, st)
     let r = measure_or_reuse(world, spec, st, short, mut pool)
-    if !pool.keys.contains(key) { return .None }
+    if !pool.key_index.contains_str(key) { return .None }
     .Some((r.clone(), r.clear_timeline.frenzy_wait_s))
+}
+
+// Parallel batch version of `charge_layout_trial` for callers that only need
+// independent bars measured and recorded into `pool` in canonical order.
+priv fn charge_layout_trial_batch(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, trials: [sebbuild.poe_types.BuildState], mut pool: FinalistPool,
+) -> u64 needs { std.tasks.Tasks } {
+    if trials.is_empty() { return 0u64 }
+    measure_batch(world, spec, trials, 4u64, mut pool)
+    trials.len()
 }
 
 // The first pack layout a loadout cannot sustain or survive, and how far it is from a whole
@@ -1133,8 +1144,8 @@ priv fn refine_charge_rotation(
                 // A prior refinement can already have measured this
                 // exact failure. Never borrow another bar's mana error.
                 let key = sebbuild.poe_opt_io.serialize_build_state_json(t)
-                let failed_payment = for k in 0u64..pool.probe_keys.len() {
-                    if pool.probe_keys[k] == key { break pool.probe_scores[k].boss_oom_events > 0i32 }
+                let failed_payment = if pool.probe_index.lookup(key) is .Some(k) {
+                    pool.probe_scores[k].boss_oom_events > 0i32
                 } else { false }
                 if failed_payment { evals += fit_refill_cost(world, spec, stage, t, mut pool) }
             }
@@ -1349,14 +1360,23 @@ priv fn fit_mapping_skill(
     if sk.name == st.primary_clear_skill {
         let fitted = lane[2u64].state.clone()
         let host = fitted.skills[idx]
+        let host_id = sebbuild.poe_gems.get_skill_by_name(world.gems, host.name) ?? host.skill_id
+        let compat_sups = Vec.new<str>()
+        for sup in world.gems.supports.view_of() {
+            if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+                || (sup.is_lineage && !stage.allow_lineage)
+                || (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier)
+                || host.supports.contains(sup.name)
+                || !sebbuild.poe_gems.is_support_compatible(world.gems, host_id, sup.id) { continue }
+            compat_sups.push(sup.name.clone())
+        }
         for j in 0u64..(host.supports.len() + 1u64) {
             // j == len keeps the whole group and tests an open socket.
             let partial = sebbuild.poe_opt_skills_spirit.eq_without_support(host, j)
             if partial.supports.len().to_i32() >= stage.max_links - 1i32 { continue }
-            for sup in world.gems.supports.view_of() {
-                if host.supports.contains(sup.name) { continue }
+            for sup_name in compat_sups.view_of() {
                 let linked = partial.clone()
-                rotation_fit_links(world, stage, fitted, mut linked, [sup.name.clone()])
+                rotation_fit_links(world, stage, fitted, mut linked, [sup_name.clone()])
                 if linked.supports.len() == partial.supports.len() { continue }
                 let t = fitted.clone()
                 t.skills[idx] = linked
@@ -1499,7 +1519,7 @@ priv fn challenge_lineage_transfers(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, root: sebbuild.poe_types.BuildState,
     mut pool: FinalistPool,
-) -> u64 {
+) -> u64 needs { std.tasks.Tasks } {
     if !stage.allow_lineage { return 0u64 }
     let i = for k in 0u64..root.skills.len() {
         let eq = root.skills[k]
@@ -1510,7 +1530,7 @@ priv fn challenge_lineage_transfers(
     let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
     if original.len() != eq.supports.len() { return 0u64 }
     let price = SupportPricing { costs: [], original: [], within_budget: false }
-    let evals = 0u64
+    let trials = Vec.new<sebbuild.poe_types.BuildState>()
     for j in 0u64..root.skills.len() {
         let donor = root.skills[j]
         if i == j || !donor.enabled || donor.granted_by_asc || donor.granted_by_item { continue }
@@ -1533,19 +1553,17 @@ priv fn challenge_lineage_transfers(
                 let remaining = t.skills[j].support_ids
                 if sebbuild.poe_gems.validate_support_group(world.gems, source, remaining.view_of()).ok
                     && sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, t, t.skills[j], remaining.view_of()) {
-                    let _ = charge_layout_trial(world, spec, stage, t, mut pool)
-                    evals += 1u64
+                    trials.push(t.clone())
                 }
                 if l >= original.len() || !is_support_allowed_for_skill_in_state(world.gems, t, t.skills[j], original[l], eq.supports[l]) { continue }
                 let swap = remaining.clone()
                 swap.push(original[l])
                 let .Some(u) = support_trial_state(world, stage, t, j, source, swap.view_of(), price) else { continue }
-                let _ = charge_layout_trial(world, spec, stage, u, mut pool)
-                evals += 1u64
+                trials.push(u)
             }
         }
     }
-    evals
+    charge_layout_trial_batch(world, spec, stage, trials.view_of(), mut pool)
 }
 
 // A late tree refit may leave inexpensive placeholder jewels on the measured
@@ -1554,7 +1572,7 @@ priv fn challenge_lineage_transfers(
 priv fn challenge_shared_primary(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
-) -> u64 {
+) -> u64 needs { std.tasks.Tasks } {
     if stage.tier != .Chase { return 0u64 }
     let (idx, _) = measured_rank(world, spec, stage, mut pool)
     if idx >= pool.states.len() { return 0u64 }
@@ -1599,25 +1617,24 @@ priv fn challenge_shared_primary(
         if !bound { flexible.push(i) }
     }
     let evals = 0u64
+    let shared_trials = Vec.new<sebbuild.poe_types.BuildState>()
     for root in roots {
-        let _ = charge_layout_trial(world, spec, stage, root, mut pool)
-        evals += 1u64
+        shared_trials.push(root.clone())
         for i in flexible.view_of() {
             let original = root.skills[i].weapon_sets_mask
             if original == 3u8 { continue }
             let extended = root.clone()
             extended.skills[i].weapon_sets_mask = 3u8
-            let _ = charge_layout_trial(world, spec, stage, extended, mut pool)
-            evals += 1u64
+            shared_trials.push(extended.clone())
             for j in flexible.view_of() {
                 if root.skills[j].weapon_sets_mask != 3u8 { continue }
                 let t = extended.clone()
                 t.skills[j].weapon_sets_mask = original
-                let _ = charge_layout_trial(world, spec, stage, t, mut pool)
-                evals += 1u64
+                shared_trials.push(t)
             }
         }
     }
+    evals += charge_layout_trial_batch(world, spec, stage, shared_trials.view_of(), mut pool)
     let (leader, _) = measured_rank(world, spec, stage, mut pool)
     let best = pool.states[leader].clone()
     let finished = best.clone()
@@ -1652,7 +1669,7 @@ priv fn challenge_shared_primary(
 priv fn refit_active_reservations(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, idx: u64, work: WorkLimit, mut pool: FinalistPool,
-) -> u64 {
+) -> u64 needs { std.tasks.Tasks } {
     if idx >= pool.states.len() { return 0u64 }
     let st = pool.states[idx].clone()
     let active = sebbuild.poe_sim.primary_weapon_mask(st, false)
@@ -1690,11 +1707,11 @@ priv fn refit_active_reservations(
             }
         }
         for eq in unused {
+            if work.spent(world) { return evals }
             let moved = eq.clone()
             moved.weapon_sets_mask = active
+            let eq_trials = Vec.new<sebbuild.poe_types.BuildState>()
             for k in 0u64..(bare.skills.len() + 1u64) {
-                // Full replays, one at a time. A long one adds up quickly.
-                if work.spent(world) { return evals }
                 let trial = bare.clone()
                 if k == bare.skills.len() { trial.skills.push(moved.clone()) }
                 else {
@@ -1708,21 +1725,22 @@ priv fn refit_active_reservations(
                     if bound { continue }
                     trial.skills[k] = moved.clone()
                 }
-                evals += 1u64
-                let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+                eq_trials.push(trial)
             }
+            evals += charge_layout_trial_batch(world, spec, stage, eq_trials.view_of(), mut pool)
         }
     }
     // When the primary roles share a set, a boss-only mask cannot remove a warcry's
     // cast time from mapping (Intimidate.txt:46-56,282-286).
+    let warcry_trials = Vec.new<sebbuild.poe_types.BuildState>()
     for i in 0u64..bare.skills.len() {
         let eq = bare.skills[i]
         if !eq.enabled || eq.role != "warcry" || eq.granted_by_item || eq.granted_by_asc { continue }
         let trial = bare.clone()
         trial.skills = []
         for j in 0u64..bare.skills.len() { if j != i { trial.skills.push(bare.skills[j].clone()) } }
-        evals += 1u64
-        let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+        warcry_trials.push(trial)
     }
+    evals += charge_layout_trial_batch(world, spec, stage, warcry_trials.view_of(), mut pool)
     evals
 }

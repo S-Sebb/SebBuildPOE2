@@ -1567,6 +1567,65 @@ priv fn top_beam_indices(
 /// legality error count, or strictly improve objective without worsening violations.
 /// When greedy 1-at-a-time addition stalls on an underfilled skill, evaluates a bounded
 /// pair/beam fallback (top 6 fast / 8 full compatible supports) so synergistic
+// Phase-local memoization helpers (zero globals, pure Blood).
+priv fn skills_bar_memo_key(db: sebbuild.poe_gems.GemDB, st: sebbuild.poe_types.BuildState) -> str {
+    let key = "${st.primary_boss_skill}\x1f${st.primary_clear_skill}"
+    for eq in st.skills.view_of() {
+        let ids = resolve_support_ids(db, eq)
+        ids.sort()
+        let en = if eq.enabled { "1" } else { "0" }
+        let gi = if eq.granted_by_item { "1" } else { "0" }
+        let ga = if eq.granted_by_asc { "1" } else { "0" }
+        key = "${key}\x1e${en}${gi}${ga}|${eq.name}|${eq.skill_id}|${eq.gem_lv}|${eq.quality}|${eq.role}|${eq.weapon_sets_mask}|${eq.triggered_by}|${ids.len()}"
+        for sid in ids.view_of() { key = "${key},${sid}" }
+        if ids.len() != eq.supports.len() {
+            let names = clone_str_vec(eq.supports.view_of())
+            names.sort()
+            key = "${key}|u${names.len()}"
+            for nm in names.view_of() { key = "${key};${nm}" }
+        }
+    }
+    key
+}
+
+priv fn eval_bar_cached(
+    db: sebbuild.poe_gems.GemDB,
+    cand: sebbuild.poe_types.BuildState,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    mut memo: std.Map<str, sebbuild.poe_types.SimResult>,
+) -> sebbuild.poe_types.SimResult {
+    let key = skills_bar_memo_key(db, cand)
+    if memo.lookup(key) is .Some(hit) { return hit.clone() }
+    let r = eval_fn(clone_build_state(cand))
+    memo.insert(key, r.clone())
+    r
+}
+
+priv fn compute_persistent_sup_ids(db: sebbuild.poe_gems.GemDB, ctx: SpiritOptContext) -> Vec<u16> {
+    if ctx.persistent_sup_ids.len() > 0u64 {
+        let out: Vec<u16> = []
+        for sid in ctx.persistent_sup_ids.view_of() {
+            if sid.to_u64() < db.supports.len() { out.push(sid) }
+        }
+        return out
+    }
+    let out: Vec<u16> = []
+    for si in 0u64..db.supports.len() {
+        let sup = db.supports[si]
+        if sup.add_spirit > 0u16 || (sup.reservation_mult_pct > 0u16 && sup.reservation_mult_pct != 100u16) {
+            out.push(sup.id)
+        }
+    }
+    out
+}
+
+priv fn skill_id_sig_key(skills: [sebbuild.poe_types.EquippedSkill]) -> str {
+    let sig = sorted_skill_id_sig(skills)
+    let key = "${sig.len()}"
+    for sid in sig.view_of() { key = "${key},${sid}" }
+    key
+}
+
 /// multi-support combinations are not missed.
 pub fn fill_primary_supports(
     state: sebbuild.poe_types.BuildState,
@@ -1575,8 +1634,9 @@ pub fn fill_primary_supports(
     ctx: SkillOptContext,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
     let cur_st = clone_build_state(state)
-    let cur_res = eval_fn(clone_build_state(cur_st))
+    let cur_res = eval_bar_cached(db, cur_st, eval_fn, mut memo)
     let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
     if max_sups <= 0i32 {
         return (cur_st, cur_res)
@@ -1643,7 +1703,7 @@ pub fn fill_primary_supports(
                 next_skills[i] = next_eq
                 let cand = clone_build_state_skills(cur_st, next_skills.view_of())
                 if !herald_links_allowed(db, cand, i) { continue }
-                let r_c = eval_fn(clone_build_state(cand))
+                let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                 beam_ids.push(sid)
                 beam_res.push(r_c.clone())
                 let cmp_res = if has_best { best_res } else { cur_res }
@@ -1683,7 +1743,7 @@ pub fn fill_primary_supports(
                             next_skills[i] = next_eq
                             let cand = clone_build_state_skills(cur_st, next_skills.view_of())
                             if !herald_links_allowed(db, cand, i) { continue }
-                            let r_c = eval_fn(clone_build_state(cand))
+                            let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                             pair_a.push(sid_a)
                             pair_b.push(sid_b)
                             pair_res.push(r_c.clone())
@@ -1722,7 +1782,7 @@ pub fn fill_primary_supports(
                                 next_skills[i] = next_eq
                                 let cand = clone_build_state_skills(cur_st, next_skills.view_of())
                                 if !herald_links_allowed(db, cand, i) { continue }
-                                let r_c = eval_fn(clone_build_state(cand))
+                                let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                                 let cmp_res = if has_best { best_res } else { cur_res }
                                 if accept_secondary_cand(r_c, cmp_res, incoming_legal, min_fun) {
                                     best_st = cand
@@ -1755,8 +1815,9 @@ pub fn rebalance_lineage_supports(
     ctx: SkillOptContext,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
     let cur_st = clone_build_state(state)
-    let cur_res = eval_fn(clone_build_state(cur_st))
+    let cur_res = eval_bar_cached(db, cur_st, eval_fn, mut memo)
     if !stage.allow_lineage {
         return (cur_st, cur_res)
     }
@@ -1842,7 +1903,7 @@ pub fn rebalance_lineage_supports(
                         let cand = clone_build_state_skills(cur_st, next_sks.view_of())
                         if !herald_links_allowed(db, cand, src_i) { continue }
                         if !herald_links_allowed(db, cand, dst_i) { continue }
-                        let r_c = eval_fn(clone_build_state(cand))
+                        let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                         if !r_c.legal && cur_res.legal { continue }
                         let cmp_r = if has_swap { best_res } else { cur_res }
                         if is_strictly_better(r_c, cmp_r, 1e-5, min_fun) {
@@ -1883,7 +1944,7 @@ pub fn rebalance_lineage_supports(
                     let cand = clone_build_state_skills(cur_st, next_sks.view_of())
                     if !herald_links_allowed(db, cand, src_i) { continue }
                     if !herald_links_allowed(db, cand, dst_i) { continue }
-                    let r_c = eval_fn(clone_build_state(cand))
+                    let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                     if !r_c.legal && cur_res.legal { continue }
                     let cmp_r = if has_swap { best_res } else { cur_res }
                     if is_strictly_better(r_c, cmp_r, 1e-5, min_fun) {
@@ -2048,8 +2109,20 @@ pub fn fill_persistent_spirit_supports(
     ctx: SpiritOptContext,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
+    fill_persistent_spirit_supports_cached(state, stage, db, ctx, eval_fn, mut memo)
+}
+
+priv fn fill_persistent_spirit_supports_cached(
+    state: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+    db: sebbuild.poe_gems.GemDB,
+    ctx: SpiritOptContext,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    mut memo: std.Map<str, sebbuild.poe_types.SimResult>,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
     let best_st = clone_build_state(state)
-    let best_res = eval_fn(clone_build_state(best_st))
+    let best_res = eval_bar_cached(db, best_st, eval_fn, mut memo)
     let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
     if max_sups <= 0i32 {
         return (best_st, best_res)
@@ -2057,20 +2130,8 @@ pub fn fill_persistent_spirit_supports(
     let min_fun: i32 = stage.min_fun_criteria
     let sk_ctx = ctx.to_skill_ctx()
 
-    // Determine candidate persistent support pool.
-    let ps_pool: Vec<u16> = []
-    if ctx.persistent_sup_ids.len() > 0u64 {
-        for sid in ctx.persistent_sup_ids.view_of() {
-            if sid.to_u64() < db.supports.len() { ps_pool.push(sid) }
-        }
-    } else {
-        for si in 0u64..db.supports.len() {
-            let sup = db.supports[si]
-            if sup.add_spirit > 0u16 || (sup.reservation_mult_pct > 0u16 && sup.reservation_mult_pct != 100u16) {
-                ps_pool.push(sup.id)
-            }
-        }
-    }
+    // Determine candidate persistent support pool once.
+    let ps_pool: Vec<u16> = compute_persistent_sup_ids(db, ctx)
 
     for _ in 0i32..6i32 {
         let (rem1, rem2) = ws_spirit_remaining_pair(db, best_st.skills.view_of(), ctx)
@@ -2128,7 +2189,7 @@ pub fn fill_persistent_spirit_supports(
                 if !spirit_legal_for_ctx(db, next_sks.view_of(), ctx) { continue }
                 let cand = clone_build_state_skills(best_st, next_sks.view_of())
                 if !herald_links_allowed(db, cand, idx) { continue }
-                let r_c = eval_fn(clone_build_state(cand))
+                let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                 if !r_c.legal { continue }
                 let accepts_base: bool = is_strictly_better(r_c, best_res, 1e-6, min_fun)
                     || has_sustain_gain(r_c, best_res)
@@ -2162,7 +2223,16 @@ pub fn optimize_spirit_and_persistent_supports(
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
     let min_fun: i32 = stage.min_fun_criteria
+    // Populate persistent support IDs once locally if caller left them empty.
+    let ctx = if ctx.persistent_sup_ids.is_empty() {
+        let c = ctx.clone()
+        c.persistent_sup_ids = compute_persistent_sup_ids(db, ctx)
+        c
+    } else {
+        ctx.clone()
+    }
     let sk_ctx = ctx.to_skill_ctx()
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
 
     let rec_state = reconcile_asc_granted_skills(state, stage, db)
     let pool: Vec<u16> = []
@@ -2309,7 +2379,7 @@ pub fn optimize_spirit_and_persistent_supports(
     }
 
     if pool.len() == 0u64 && cur.len() == 0u64 {
-        let r0 = eval_fn(clone_build_state(rec_state))
+        let r0 = eval_bar_cached(db, rec_state, eval_fn, mut memo)
         return (rec_state, r0)
     }
 
@@ -2317,7 +2387,7 @@ pub fn optimize_spirit_and_persistent_supports(
         state.asc_nodes.view_of(), state.skills.view_of(), ctx.required_skill_by_node.view_of(),
     )
     let best_st = clone_build_state_skills(state, combine_bar(non_sp.view_of(), cur.view_of()).view_of())
-    let best_res = eval_fn(clone_build_state(best_st))
+    let best_res = eval_bar_cached(db, best_st, eval_fn, mut memo)
 
     // Step 0: Repair Spirit over-reservation (strip persistent supports or drop Spirit skills).
     for _ in 0i32..16i32 {
@@ -2342,7 +2412,7 @@ pub fn optimize_spirit_and_persistent_supports(
                 tri[i] = eq_without_support(eq, last_ps.to_u64())
                 let cand = clone_build_state_skills(state, combine_bar(non_sp.view_of(), tri.view_of()).view_of())
                 if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
-                    let r_c = eval_fn(clone_build_state(cand))
+                    let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                     let cand_ok = spirit_legal_for_ctx(db, cand.skills.view_of(), ctx)
                     let prev_ok = spirit_legal_for_ctx(db, s0_st.skills.view_of(), ctx)
                     let take: bool = if !has_s0 {
@@ -2364,7 +2434,7 @@ pub fn optimize_spirit_and_persistent_supports(
                 }
                 let cand = clone_build_state_skills(state, combine_bar(non_sp.view_of(), tri.view_of()).view_of())
                 if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
-                    let r_c = eval_fn(clone_build_state(cand))
+                    let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                     let cand_ok = spirit_legal_for_ctx(db, cand.skills.view_of(), ctx)
                     let prev_ok = spirit_legal_for_ctx(db, s0_st.skills.view_of(), ctx)
                     let take: bool = if !has_s0 {
@@ -2436,7 +2506,7 @@ pub fn optimize_spirit_and_persistent_supports(
                 if skill_slots_used(bar.view_of()) > ctx.skill_slots_max { continue }
                 if !spirit_legal_for_ctx(db, bar.view_of(), ctx) { continue }
                 let cand = clone_build_state_skills(state, bar.view_of())
-                let r_c = eval_fn(clone_build_state(cand))
+                let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                 if wsm == 3u8 && r_c.legal {
                     both_legal = true
                 }
@@ -2461,7 +2531,7 @@ pub fn optimize_spirit_and_persistent_supports(
                     if skill_slots_used(bar.view_of()) > ctx.skill_slots_max { continue }
                     if !spirit_legal_for_ctx(db, bar.view_of(), ctx) { continue }
                     let cand = clone_build_state_skills(state, bar.view_of())
-                    let r_c = eval_fn(clone_build_state(cand))
+                    let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                     if is_strictly_better(r_c, best_res, 1e-5, min_fun)
                         && (!has_a || is_strictly_better(r_c, a_res, 0.0, min_fun))
                     {
@@ -2485,13 +2555,24 @@ pub fn optimize_spirit_and_persistent_supports(
         let b_cur: Vec<sebbuild.poe_types.EquippedSkill> = []
         let b_st = clone_build_state(best_st)
         let b_res = best_res.clone()
-        let seen_sigs: Vec<Vec<u16>> = [sorted_skill_id_sig(cur.view_of())]
+        let seen_sigs = std.Set.new<str>()
+        seen_sigs.insert(skill_id_sig_key(cur.view_of()))
 
         let avail: Vec<u16> = []
+        let avail_eqs: Vec<sebbuild.poe_types.EquippedSkill> = []
+        let avail_costs: Vec<i32> = []
         for sid in pool.view_of() {
-            if !has_skill_named(cur.view_of(), db.skills[sid.to_u64()].name) {
-                avail.push(sid)
-            }
+            let sk = db.skills[sid.to_u64()]
+            if has_skill_named(cur.view_of(), sk.name) { continue }
+            let eq_opt = try_make_spirit_eq_for_state(state, sk, stage, 3u8, ctx)
+            if eq_opt is .None { continue }
+            let eq_v = eq_opt.unwrap_or(empty_equipped_skill())
+            let cost_v = skill_effective_spirit_cost(
+                db, eq_v, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
+            )
+            avail.push(sid)
+            avail_eqs.push(eq_v)
+            avail_costs.push(cost_v)
         }
 
         // 1-for-1 and 1-for-2
@@ -2507,25 +2588,19 @@ pub fn optimize_spirit_and_persistent_supports(
                 if k != i { rem_cur.push(clone_equipped_skill(cur[k])) }
             }
             for ai in 0u64..avail.len() {
-                let ska = db.skills[avail[ai].to_u64()]
-                let eqa_opt = try_make_spirit_eq_for_state(state, ska, stage, 3u8, ctx)
-                if eqa_opt is .None { continue }
-                let eqa = eqa_opt.unwrap_or(empty_equipped_skill())
-                let ra = skill_effective_spirit_cost(
-                    db, eqa, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
-                )
+                let ra = avail_costs[ai]
                 if ra > budget_i { continue }
+                let eqa = avail_eqs[ai]
                 // 1-for-1
                 let tri1 = clone_skills_vec(rem_cur.view_of())
                 tri1.push(clone_equipped_skill(eqa))
                 let bar1 = combine_bar(non_sp.view_of(), tri1.view_of())
                 if skill_slots_used(bar1.view_of()) <= ctx.skill_slots_max && spirit_legal_for_ctx(db, bar1.view_of(), ctx) {
-                    let sig1 = sorted_skill_id_sig(tri1.view_of())
-                    if !sig_seen(seen_sigs.view_of(), sig1.view_of()) {
-                        seen_sigs.push(sig1)
+                    let sig1 = skill_id_sig_key(tri1.view_of())
+                    if seen_sigs.insert(sig1) {
                         let cand = clone_build_state_skills(state, bar1.view_of())
                         if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
-                            let r_c = eval_fn(clone_build_state(cand))
+                            let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                             if is_strictly_better(r_c, best_res, 1e-5, min_fun)
                                 && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
                             {
@@ -2536,25 +2611,19 @@ pub fn optimize_spirit_and_persistent_supports(
                 }
                 // 1-for-2
                 for bi in (ai + 1u64)..avail.len() {
-                    let skb = db.skills[avail[bi].to_u64()]
-                    let eqb_opt = try_make_spirit_eq_for_state(state, skb, stage, 3u8, ctx)
-                    if eqb_opt is .None { continue }
-                    let eqb = eqb_opt.unwrap_or(empty_equipped_skill())
-                    let rb = skill_effective_spirit_cost(
-                        db, eqb, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
-                    )
+                    let rb = avail_costs[bi]
                     if ra + rb > budget_i { continue }
+                    let eqb = avail_eqs[bi]
                     let tri2 = clone_skills_vec(rem_cur.view_of())
                     tri2.push(clone_equipped_skill(eqa))
                     tri2.push(clone_equipped_skill(eqb))
                     let bar2 = combine_bar(non_sp.view_of(), tri2.view_of())
                     if skill_slots_used(bar2.view_of()) <= ctx.skill_slots_max && spirit_legal_for_ctx(db, bar2.view_of(), ctx) {
-                        let sig2 = sorted_skill_id_sig(tri2.view_of())
-                        if !sig_seen(seen_sigs.view_of(), sig2.view_of()) {
-                            seen_sigs.push(sig2)
+                        let sig2 = skill_id_sig_key(tri2.view_of())
+                        if seen_sigs.insert(sig2) {
                             let cand = clone_build_state_skills(state, bar2.view_of())
                             if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
-                                let r_c = eval_fn(clone_build_state(cand))
+                                let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                                 if is_strictly_better(r_c, best_res, 1e-5, min_fun)
                                     && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
                                 {
@@ -2586,24 +2655,18 @@ pub fn optimize_spirit_and_persistent_supports(
                     if k != ia && k != ib { rem_ab.push(clone_equipped_skill(cur[k])) }
                 }
                 for ai in 0u64..avail.len() {
-                    let ska = db.skills[avail[ai].to_u64()]
-                    let eqa_opt = try_make_spirit_eq_for_state(state, ska, stage, 3u8, ctx)
-                    if eqa_opt is .None { continue }
-                    let eqa = eqa_opt.unwrap_or(empty_equipped_skill())
-                    let ra = skill_effective_spirit_cost(
-                        db, eqa, ctx.base_res_eff_pct, ctx.global_inc_res_eff_pct, ctx.less_spirit_res_eff_pct,
-                    )
+                    let ra = avail_costs[ai]
                     if ra > budget_ab { continue }
+                    let eqa = avail_eqs[ai]
                     let tri = clone_skills_vec(rem_ab.view_of())
                     tri.push(clone_equipped_skill(eqa))
                     let bar = combine_bar(non_sp.view_of(), tri.view_of())
                     if skill_slots_used(bar.view_of()) <= ctx.skill_slots_max && spirit_legal_for_ctx(db, bar.view_of(), ctx) {
-                        let sig = sorted_skill_id_sig(tri.view_of())
-                        if !sig_seen(seen_sigs.view_of(), sig.view_of()) {
-                            seen_sigs.push(sig)
+                        let sig = skill_id_sig_key(tri.view_of())
+                        if seen_sigs.insert(sig) {
                             let cand = clone_build_state_skills(state, bar.view_of())
                             if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) <= base_dead_asc {
-                                let r_c = eval_fn(clone_build_state(cand))
+                                let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                                 if is_strictly_better(r_c, best_res, 1e-5, min_fun)
                                     && (!has_b || is_strictly_better(r_c, b_res, 0.0, min_fun))
                                 {
@@ -2671,7 +2734,7 @@ pub fn optimize_spirit_and_persistent_supports(
                     if skill_slots_used(bar.view_of()) > ctx.skill_slots_max { continue }
                     if !spirit_legal_for_ctx(db, bar.view_of(), ctx) { continue }
                     let cand = clone_build_state_skills(state, bar.view_of())
-                    let r_c = eval_fn(clone_build_state(cand))
+                    let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                     if is_strictly_better(r_c, best_res, 1e-5, min_fun)
                         && (!has_sp || is_strictly_better(r_c, sp_res, 0.0, min_fun))
                     {
@@ -2709,7 +2772,7 @@ pub fn optimize_spirit_and_persistent_supports(
             if dead_asc_node_count(cand.asc_nodes.view_of(), cand.skills.view_of(), ctx.required_skill_by_node.view_of()) > base_dead_asc {
                 continue
             }
-            let r_c = eval_fn(clone_build_state(cand))
+            let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
             let same_leg = r_c.legal == best_res.legal && r_c.legality_errors.len() <= best_res.legality_errors.len()
             let fixes_legality = (r_c.legal && !best_res.legal)
                 || r_c.legality_errors.len() < best_res.legality_errors.len()
@@ -2725,7 +2788,7 @@ pub fn optimize_spirit_and_persistent_supports(
 
     // Step C (FIX W21!): Attach persistent Spirit supports using exact effective Spirit delta!
     let _ = sk_ctx
-    fill_persistent_spirit_supports(best_st, stage, db, ctx, eval_fn)
+    fill_persistent_spirit_supports_cached(best_st, stage, db, ctx, eval_fn, mut memo)
 }
 
 // ---------------------------------------------------------------------------
@@ -2828,8 +2891,9 @@ pub fn optimize_secondary_skill_supports(
     ctx: SkillOptContext,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let memo = std.Map.new<str, sebbuild.poe_types.SimResult>()
     let cur_st = clone_build_state(state)
-    let cur_res = eval_fn(clone_build_state(cur_st))
+    let cur_res = eval_bar_cached(db, cur_st, eval_fn, mut memo)
     let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
     if max_sups <= 0i32 {
         return (cur_st, cur_res)
@@ -2920,7 +2984,7 @@ pub fn optimize_secondary_skill_supports(
             next_sks[idx].supports = keep_sups
             next_sks[idx].support_ids = keep_sids
             cur_st = clone_build_state_skills(cur_st, next_sks.view_of())
-            cur_res = eval_fn(clone_build_state(cur_st))
+            cur_res = eval_bar_cached(db, cur_st, eval_fn, mut memo)
             if cur_res.legal { incoming_legal = true }
         }
         let eq_clean = cur_st.skills[idx]
@@ -3006,7 +3070,7 @@ pub fn optimize_secondary_skill_supports(
                 next_sks[idx] = eq_with_added_support(eq, sid, sup.name)
                 let cand = clone_build_state_skills(cur_st, next_sks.view_of())
                 if !herald_links_allowed(db, cand, idx) { continue }
-                let r_c = eval_fn(clone_build_state(cand))
+                let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                 let ref_r = if has_a { best_res } else { cur_res }
                 if accept_secondary_cand(r_c, ref_r, incoming_legal, min_fun) {
                     best_st = cand
@@ -3053,7 +3117,7 @@ pub fn optimize_secondary_skill_supports(
                     next_sks[idx] = eq_with_replaced_support(eq, slot_j, sid, sup.name)
                     let cand = clone_build_state_skills(cur_st, next_sks.view_of())
                     if !herald_links_allowed(db, cand, idx) { continue }
-                    let r_c = eval_fn(clone_build_state(cand))
+                    let r_c = eval_bar_cached(db, cand, eval_fn, mut memo)
                     let ref_r = if has_sw { best_res } else { cur_res }
                     if accept_secondary_cand(r_c, ref_r, incoming_legal, min_fun) {
                         best_st = cand

@@ -32,6 +32,63 @@ priv fn main_support_trials(
     out
 }
 
+// Evaluate gear trials in parallel chunks through `meter_map`, giving each
+// worker chunk its own `TimelineMemo` so identical fights are reused while
+// work accounting stays exact and output order matches `trials`.
+priv fn meter_map_gear_cached(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, trials: [sebbuild.poe_types.BuildState],
+    gear: sebbuild.poe_sim.PreparedGear, chunk_size: u64,
+) -> Vec<sebbuild.poe_types.SimResult> needs { std.tasks.Tasks } {
+    if trials.is_empty() { return [] }
+    if trials.len() <= 1u64 {
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        return [sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, trials[0u64], gear, mut memo)]
+    }
+    let step = std.num.max(1u64, chunk_size)
+    let starts = Vec.new<u64>()
+    let off = 0u64
+    while off < trials.len() { starts.push(off); off += step }
+    let n = trials.len()
+    let chunks = meter_map<u64, Vec<sebbuild.poe_types.SimResult>>(world, stage, starts.view_of(), |first| {
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let end = std.num.min(first + step, n)
+        let out = Vec.new<sebbuild.poe_types.SimResult>()
+        for k in first..end {
+            out.push(sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, trials[k], gear, mut memo))
+        }
+        out
+    })
+    let results = Vec.new<sebbuild.poe_types.SimResult>()
+    for chunk in chunks.view_of() {
+        for r in chunk.view_of() { results.push(r.clone()) }
+    }
+    results
+}
+
+// Canonical skill-bar key with sorted support IDs on every skill so identical
+// support sets across scans (or duplicate swaps in one scan) hit the memo.
+priv fn main_support_bar_key(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> str {
+    let key = "${st.primary_boss_skill}\x1f${st.primary_clear_skill}"
+    for eq in st.skills.view_of() {
+        let ids = eq.support_ids.clone()
+        if ids.len() != eq.supports.len() {
+            ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+        }
+        ids.sort()
+        let en = if eq.enabled { "1" } else { "0" }
+        key = "${key}\x1e${en}|${eq.name}|${eq.skill_id}|${eq.gem_lv}|${eq.quality}|${eq.role}|${eq.weapon_sets_mask}|${eq.triggered_by}|${ids.len()}"
+        for sid in ids.view_of() { key = "${key},${sid}" }
+        if ids.len() != eq.supports.len() {
+            let names = eq.supports.clone()
+            names.sort()
+            key = "${key}|u${names.len()}"
+            for nm in names.view_of() { key = "${key};${nm}" }
+        }
+    }
+    key
+}
+
 // A sample does not see Mana run out over a whole map. Replay the best trials of
 // each main skill on their own, or those of the skill that cannot pay crowd out the other.
 fn refit_main_supports(
@@ -46,20 +103,52 @@ fn refit_main_supports(
             empty += std.num.max(0i32, stage.max_links - 1i32 - eq.supports.len().to_i32())
         }
     }
+    // Items/tree never change inside `refit_main_supports`, so prepare gear once
+    // and memoize evaluated bars by canonical sorted support-set key across scans.
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    let memo_cache = std.Map.new<str, sebbuild.poe_types.SimResult>()
     let settled = Vec.new<u64>()
     for _scan in 0i32..(SUPPORT_SCANS + empty) {
-        let gear = sebbuild.poe_sim.prepare_gear(world, st)
         let hosts = Vec.new<u64>()
         let trials = Vec.new<sebbuild.poe_types.BuildState>()
+        let trial_keys = Vec.new<str>()
+        let pending_trials = Vec.new<sebbuild.poe_types.BuildState>()
+        let pending_keys = Vec.new<str>()
+        let pending_seen = std.Map.new<str, u64>()
+        let cached_scores = Vec.new<Option<sebbuild.poe_types.SimResult>>()
         for (i, combo) in main_support_trials(world, stage, st) {
             if settled.contains(i) { continue }
             let .Some(t) = support_trial_state(world, stage, st, i, st.skills[i].skill_id, combo.view_of(), price) else { continue }
+            let key = main_support_bar_key(world, t)
             hosts.push(i)
-            trials.push(t)
+            trials.push(t.clone())
+            trial_keys.push(key.clone())
+            if memo_cache.lookup(key) is .Some(hit) {
+                cached_scores.push(.Some(hit.clone()))
+            } else {
+                cached_scores.push(.None)
+                if !pending_seen.contains_str(key) {
+                    pending_seen.insert(key.clone(), pending_trials.len())
+                    pending_keys.push(key)
+                    pending_trials.push(t)
+                }
+            }
         }
-        let scores = meter_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(world, stage, trials.view_of(),
-            |t| sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, t, gear))
-        evals += scores.len()
+        let fresh_scores = meter_map_gear_cached(world, spec, stage, pending_trials.view_of(), gear, 8u64)
+        evals += fresh_scores.len()
+        for pk in 0u64..pending_keys.len() {
+            memo_cache.insert(pending_keys[pk].clone(), fresh_scores[pk].clone())
+        }
+        let scores = Vec.new<sebbuild.poe_types.SimResult>()
+        for k in 0u64..trials.len() {
+            if cached_scores[k] is .Some(hit) {
+                scores.push(hit.clone())
+            } else if pending_seen.lookup(trial_keys[k]) is .Some(pk) {
+                scores.push(fresh_scores[pk].clone())
+            } else if memo_cache.lookup(trial_keys[k]) is .Some(hit) {
+                scores.push(hit.clone())
+            }
+        }
         let gains = Vec.new<(f64, u64)>()
         for k in 0u64..scores.len() {
             if is_strictly_better_for_stage(trials[k], scores[k], st, score, stage, 1e-3) { gains.push((scores[k].objective, k)) }
