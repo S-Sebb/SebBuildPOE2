@@ -396,7 +396,7 @@ fn build_initial_seed_and_carry(
     for ci in 1u64..results.len() {
         let cf_res = results[ci].clone()
         let cf_respec_ok = !respec_exceeded_with_csr(prev_opt, stage, cands[ci], csr_seed)
-        if cf_respec_ok && (!best_respec_ok || is_strictly_better_for_stage_with_prev(cands[ci], cf_res, best_st, best_res, stage, prev_opt, 1e-7)) {
+        if cf_respec_ok && (!best_respec_ok || is_strictly_better_for_stage(cands[ci], cf_res, best_st, best_res, stage, 1e-7)) {
             best_st = clone_build_state(cands[ci])
             best_res = cf_res
             best_respec_ok = true
@@ -2673,7 +2673,7 @@ fn compute_ele_res_extra_target(ele_tgt: f64, nr_res: f64, sim_res: f64) -> f64 
     }
 }
 
-/// Target elemental resistance floor for cross-stage continuity & deficit guards.
+/// Target elemental resistance floor for the deficit guards.
 /// Campaign uses `stage_target_ele_res_floor` (0..50%); Early >= 60%, Mid >= 70%, Late/Chase >= 75%.
 pub fn ele_res_continuity_target_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
     if stage.is_campaign() {
@@ -2817,146 +2817,6 @@ priv fn state_meets_ele_floor(
         }
     }
     true
-}
-
-/// Prevent Act-to-Act and Act-6-to-Endgame per-element resistance and defensive EHP
-/// collapses (e.g. Cold 35->14, Fire/Light 74->50/59, Early Endgame 76/59/76 -> 36/23/-6)
-/// when interchangeable runes or previous-stage rare rings/belts/armour improve
-/// continuity-adjusted score or restore the stage elemental resistance floor without
-/// mutating raw `sim.objective`.
-priv fn run_campaign_ele_res_continuity_step(
-    world: sebbuild.poe_sim.WorldContext,
-    spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec,
-    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    in_st: sebbuild.poe_types.BuildState,
-    in_res: sebbuild.poe_types.SimResult,
-) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
-    if stage.stage_num < 2i32 {
-        return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
-    }
-    let .Some(pr) = prev_opt else {
-        return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
-    }
-    let cur_st = clone_build_state(in_st)
-    let cur_res = clone_sim_result(in_res)
-    let changed = false
-    let evals = 0u64
-    let stage_ele_floor = ele_res_continuity_target_floor(stage)
-    let prev_f = std.f64.min(pr.sim.def_ws1.net_fire_res_pct, pr.sim.def_ws2.net_fire_res_pct)
-    let prev_c = std.f64.min(pr.sim.def_ws1.net_cold_res_pct, pr.sim.def_ws2.net_cold_res_pct)
-    let prev_l = std.f64.min(pr.sim.def_ws1.net_light_res_pct, pr.sim.def_ws2.net_light_res_pct)
-    let tgt_f = std.f64.max(stage_ele_floor, std.f64.min(prev_f, 75.0))
-    let tgt_c = std.f64.max(stage_ele_floor, std.f64.min(prev_c, 75.0))
-    let tgt_l = std.f64.max(stage_ele_floor, std.f64.min(prev_l, 75.0))
-
-    // For non-campaign stages, run whenever EHP regressed below prev_ehp or min ele res fell below floor or an element dropped > 5%.
-    if !stage.is_campaign() {
-        let cf0 = std.f64.min(cur_res.def_ws1.net_fire_res_pct, cur_res.def_ws2.net_fire_res_pct)
-        let cc0 = std.f64.min(cur_res.def_ws1.net_cold_res_pct, cur_res.def_ws2.net_cold_res_pct)
-        let cl0 = std.f64.min(cur_res.def_ws1.net_light_res_pct, cur_res.def_ws2.net_light_res_pct)
-        let ehp_regressed = pr.sim.sim_ehp_min > 0.0 && cur_res.sim_ehp_min + 1.0 < pr.sim.sim_ehp_min
-        let below_floor = std.f64.min(cf0, std.f64.min(cc0, cl0)) < stage_ele_floor - 0.5
-        let ele_dropped = cf0 + 5.0 < tgt_f || cc0 + 5.0 < tgt_c || cl0 + 5.0 < tgt_l
-        if !ehp_regressed && !below_floor && !ele_dropped {
-            return (cur_st, cur_res, false, 0u64)
-        }
-    }
-
-    // 1. Try restoring previous-stage rare Ring1/Ring2/Belt (and defensive armour slots when
-    // EHP regressed or min ele res is below stage floor) if an element dropped > 5% or below floor.
-    let restore_slots: [sebbuild.poe_types.ItemSlot; 7] = [
-        .Ring1, .Ring2, .Belt, .Body, .Helmet, .Gloves, .Boots,
-    ]
-    for sl in restore_slots {
-        let cf = std.f64.min(cur_res.def_ws1.net_fire_res_pct, cur_res.def_ws2.net_fire_res_pct)
-        let cc = std.f64.min(cur_res.def_ws1.net_cold_res_pct, cur_res.def_ws2.net_cold_res_pct)
-        let cl = std.f64.min(cur_res.def_ws1.net_light_res_pct, cur_res.def_ws2.net_light_res_pct)
-        let min_cur = std.f64.min(cf, std.f64.min(cc, cl))
-        let need_any = cf + 5.0 < tgt_f || cc + 5.0 < tgt_c || cl + 5.0 < tgt_l || min_cur < stage_ele_floor - 0.5
-        let is_armour = sl == .Body || sl == .Helmet || sl == .Gloves || sl == .Boots
-        let need_armour_ehp = is_armour && pr.sim.sim_ehp_min > 0.0 && cur_res.sim_ehp_min + 1.0 < pr.sim.sim_ehp_min
-        if !need_any && !need_armour_ehp { break }
-        if is_armour && stage.is_campaign() && !need_armour_ehp { continue }
-        let .Some(prev_it) = sebbuild.poe_opt_repairs.get_item_clone(pr.state.items.view_of(), sl) else { continue }
-        if prev_it.rarity != .Rare { continue }
-        let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl) else { continue }
-        if cur_it.rarity != .Rare { continue }
-        if cur_it.base_name == prev_it.base_name && cur_it.name == prev_it.name { continue }
-        let cand = sebbuild.poe_opt_repairs.with_item_replaced(
-            cur_st, sl, sebbuild.poe_gear_synth.clone_literal_item(prev_it),
-        )
-        if !stage_budget_ok(world.economy, cand, stage) { continue }
-        let r = eval_state(world, spec, stage, cand)
-        evals = evals + 1u64
-        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
-        let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-        let keep_dps = !is_dual_dps_regression(r, cur_res.boss_dps, cur_res.clear_dps, 0.90)
-        let cand_min = min_ele_res_for_sim(r)
-        let fixes_floor = min_cur < stage_ele_floor - 0.5 && cand_min > min_cur + 5.0
-        let better = is_strictly_better_for_stage_with_prev(cand, r, cur_st, cur_res, stage, prev_opt, 1e-7)
-            || (fixes_floor && r.sim_ehp_min >= cur_res.sim_ehp_min - 1.0 && r.objective >= cur_res.objective - 0.08)
-        if r.legal && keep_ehp && keep_fun && keep_dps && better {
-            cur_st = restore_asc_choices(cur_st, cand)
-            cur_res = r
-            changed = true
-        }
-    }
-
-    // 2. Try swapping armour runes toward whichever element dropped most below target floor / min(prev, 75).
-    let arm_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Body, .Helmet, .Gloves, .Boots]
-    for _pass in 0i32..8i32 {
-        let cf = std.f64.min(cur_res.def_ws1.net_fire_res_pct, cur_res.def_ws2.net_fire_res_pct)
-        let cc = std.f64.min(cur_res.def_ws1.net_cold_res_pct, cur_res.def_ws2.net_cold_res_pct)
-        let cl = std.f64.min(cur_res.def_ws1.net_light_res_pct, cur_res.def_ws2.net_light_res_pct)
-        let min_cur = std.f64.min(cf, std.f64.min(cc, cl))
-        let df = tgt_f - cf
-        let dc = tgt_c - cc
-        let dl = tgt_l - cl
-        let worst_drop = std.f64.max(df, std.f64.max(dc, dl))
-        if worst_drop <= 5.0 && min_cur >= stage_ele_floor - 0.5 { break }
-        let want_ele = if df >= dc && df >= dl {
-            "fire"
-        } else if dc >= dl {
-            "cold"
-        } else {
-            "lightning"
-        }
-        let rune_name = sebbuild.poe_opt_gear_assembly.res_rune_for_level(want_ele, stage.char_lv)
-        if rune_name.is_empty() { break }
-        let improved_r = false
-        for sl in arm_slots {
-            let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl) else { continue }
-            if cur_it.rarity != .Rare || cur_it.augments.is_empty() { continue }
-            for ai in 0u64..cur_it.augments.len() {
-                if cur_it.augments[ai] == rune_name { continue }
-                let trial_it = sebbuild.poe_gear_synth.clone_literal_item(cur_it)
-                trial_it.augments[ai] = rune_name.clone()
-                trial_it.augment_ids = []
-                let .Some(adj_it) = finalize_item_preserving_ilvl(world.items, trial_it) else { continue }
-                let cand = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, sl, adj_it)
-                if !stage_budget_ok(world.economy, cand, stage) { continue }
-                let r = eval_state(world, spec, stage, cand)
-                evals = evals + 1u64
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
-                let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                let cand_min = min_ele_res_for_sim(r)
-                let fixes_floor = min_cur < stage_ele_floor - 0.5 && cand_min > min_cur + 1.0
-                let better = is_strictly_better_for_stage_with_prev(cand, r, cur_st, cur_res, stage, prev_opt, 1e-7)
-                    || (fixes_floor && r.objective >= cur_res.objective - 0.05)
-                if r.legal && keep_ehp && keep_fun && better {
-                    cur_st = restore_asc_choices(cur_st, cand)
-                    cur_res = r
-                    changed = true
-                    improved_r = true
-                    break
-                }
-            }
-            if improved_r { break }
-        }
-        if !improved_r { break }
-    }
-    (cur_st, cur_res, changed, evals)
 }
 
 priv fn try_body_base_ehp_upgrade_with_travel(
@@ -3645,22 +3505,6 @@ fn run_final_repairs_phase(
         if fun_chg {
             cur_st = restore_asc_choices(cur_st, st_fun)
             cur_res = res_fun
-            passes_changed = passes_changed + 1i32
-        }
-    }
-
-    // 5h-ele-cont. Cross-stage per-element resistance & defensive EHP continuity pass
-    // (Acts 2-6 AND Early/Mid/Late/Chase Endgame): prevent collapsing an element (e.g.
-    // Cold 35->14 in Act 2, Fire/Light 74->50/59 in Act 6, or 76/59/76->36/23/-6 in Early)
-    // when interchangeable runes or previous-stage rare rings/belts/armour restore them.
-    if stage.stage_num >= 2i32 {
-        let (st_ec, res_ec, ec_chg, ec_ev) = run_campaign_ele_res_continuity_step(
-            world, spec, stage, prev_opt, cur_st, cur_res,
-        )
-        evals = evals + ec_ev
-        if ec_chg {
-            cur_st = st_ec
-            cur_res = res_ec
             passes_changed = passes_changed + 1i32
         }
     }
@@ -11427,7 +11271,7 @@ priv fn try_gear_subsets(
                 || respec_exceeded_with_csr(prev_opt, stage, cand, bundle.csr)
                 || (keep_ele && !state_meets_ele_floor(world, spec, stage, cand, ele))
                 || (stage.is_campaign() && (r.boss_dps < anchor_r.boss_dps || r.clear_dps < anchor_r.clear_dps))
-                || !is_strictly_better_for_stage_with_prev(cand, r, best, best_r, stage, prev_opt, 1e-7)
+                || !is_strictly_better_for_stage(cand, r, best, best_r, stage, 1e-7)
                 || !best_legal_should_take_with_margin(world, spec, stage, cand, r, best, best_r, 1e-7)
             { continue }
             best = cand
@@ -11576,7 +11420,7 @@ priv fn run_prev_stage_dps_recovery_check(
         } else if rep_non_reg && !best_non_reg {
             true
         } else if rep_non_reg == best_non_reg {
-            is_strictly_better_for_stage_with_prev(rep_st, rep_res, best_st, best_res, stage, prev_opt, 1e-7)
+            is_strictly_better_for_stage(rep_st, rep_res, best_st, best_res, stage, 1e-7)
         } else {
             false
         }

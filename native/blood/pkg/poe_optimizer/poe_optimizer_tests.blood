@@ -4554,7 +4554,6 @@ test "W26C-02: dual Boss+Clear DPS regression guard and ele-res continuity scori
     mixed.clear_dps = 75000.0
     assert !is_dual_dps_regression(mixed, prev.sim.boss_dps, prev.sim.clear_dps, 0.99)
 
-    // Campaign ele-res continuity favors keeping Cold 35% over collapsing 35% -> 14% at equal raw objective.
     let act2 = sebbuild.poe_types.StageSpec {
         stage_num: 2i32, name: "Act 2", tier: .Campaign, char_lv: 20i32,
         passive_budget: 25i32, asc_pts: 0i32, ilvl_cap: 20i32,
@@ -4571,26 +4570,6 @@ test "W26C-02: dual Boss+Clear DPS regression guard and ele-res continuity scori
     assert should_probe_previous_gear(act2, mixed, prev.sim)
     let chase = sebbuild.poe_specs.maa_sword_spec().stages[9u64]
     assert should_probe_previous_gear(chase, prev.sim, prev.sim)
-
-    let keep = make_test_stage_result(2i32, "Act 2", 5.0)
-    keep.sim.def_ws1.net_cold_res_pct = 35.0
-    keep.sim.def_ws2.net_cold_res_pct = 35.0
-    keep.sim.def_ws1.net_fire_res_pct = 74.0
-    keep.sim.def_ws2.net_fire_res_pct = 74.0
-    keep.sim.def_ws1.net_light_res_pct = 74.0
-    keep.sim.def_ws2.net_light_res_pct = 74.0
-    let drop = make_test_stage_result(2i32, "Act 2", 5.01)
-    drop.sim.def_ws1.net_cold_res_pct = 14.0
-    drop.sim.def_ws2.net_cold_res_pct = 14.0
-    drop.sim.def_ws1.net_fire_res_pct = 74.0
-    drop.sim.def_ws2.net_fire_res_pct = 74.0
-    drop.sim.def_ws1.net_light_res_pct = 74.0
-    drop.sim.def_ws2.net_light_res_pct = 74.0
-    assert ele_res_continuity_penalty_vs_prev(drop.sim, .Some(prev.clone()), act2) > 0.05
-    assert std.f64.abs(ele_res_continuity_penalty_vs_prev(keep.sim, .Some(prev.clone()), act2)) < 1e-12
-    assert is_strictly_better_for_stage_with_prev(keep.state, keep.sim, drop.state, drop.sim, act2, .Some(prev), 1e-7)
-    // Raw sim.objective stays completely untouched.
-    assert std.f64.abs(keep.sim.objective - 5.0) < 1e-12
 }
 
 test "W26C-02: blood_magic, grenade/ammo, and has_trap_mine detection" {
@@ -6196,7 +6175,7 @@ test "hard feasibility and legality error count precede fun across stage compara
         }
         assert is_strictly_better_opt(good, b, stage, 1e-7)
         assert is_strictly_better_for_stage(a.state, good, a.state, b, stage, 1e-7)
-        assert !is_strictly_better_for_stage_with_prev(a.state, b, a.state, good, stage, .None, 1e-7)
+        assert !is_strictly_better_for_stage(a.state, b, a.state, good, stage, 1e-7)
     }
 }
 

@@ -350,50 +350,6 @@ pub fn is_dual_dps_regression(
         && cand.clear_dps < ref_clear * ratio
 }
 
-/// Compute per-element resistance continuity penalty vs `prev_opt` for stage candidate
-/// comparisons WITHOUT mutating `sim.objective` (preserving `baseline_score` agreement
-/// with `poe_audit` optimality certification checks).
-pub fn ele_res_continuity_penalty_vs_prev(
-    r: sebbuild.poe_types.SimResult,
-    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    stage: sebbuild.poe_types.StageSpec,
-) -> f64 {
-    if stage.stage_num <= 1i32 {
-        return 0.0
-    }
-    match prev_opt {
-        .Some(pr) => {
-            let prev_f = std.f64.min(pr.sim.def_ws1.net_fire_res_pct, pr.sim.def_ws2.net_fire_res_pct)
-            let prev_c = std.f64.min(pr.sim.def_ws1.net_cold_res_pct, pr.sim.def_ws2.net_cold_res_pct)
-            let prev_l = std.f64.min(pr.sim.def_ws1.net_light_res_pct, pr.sim.def_ws2.net_light_res_pct)
-            let cur_f = std.f64.min(r.def_ws1.net_fire_res_pct, r.def_ws2.net_fire_res_pct)
-            let cur_c = std.f64.min(r.def_ws1.net_cold_res_pct, r.def_ws2.net_cold_res_pct)
-            let cur_l = std.f64.min(r.def_ws1.net_light_res_pct, r.def_ws2.net_light_res_pct)
-            sebbuild.poe_sim_defense.ele_res_continuity_penalty(
-                cur_f, cur_c, cur_l, prev_f, prev_c, prev_l, stage.stage_num,
-            )
-        },
-        .None => 0.0,
-    }
-}
-
-/// Candidate comparison factoring in per-element resistance continuity vs `prev_opt`
-/// without modifying raw `sim.objective`.
-pub fn is_strictly_better_for_stage_with_prev(
-    cand_st: sebbuild.poe_types.BuildState,
-    cand: sebbuild.poe_types.SimResult,
-    best_st: sebbuild.poe_types.BuildState,
-    best: sebbuild.poe_types.SimResult,
-    stage: sebbuild.poe_types.StageSpec,
-    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    tol: f64,
-) -> bool {
-    if state_feasibility_order(cand_st, cand, best_st, best, stage) is .Some(take) { return take }
-    let c_pen = ele_res_continuity_penalty_vs_prev(cand, prev_opt, stage)
-    let b_pen = ele_res_continuity_penalty_vs_prev(best, prev_opt, stage)
-    (cand.objective - c_pen) > (best.objective - b_pen) + tol
-}
-
 pub fn reconcile_travel_attrs(st: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, bool) {
     if st.travel_attrs.is_empty() {
         return (clone_build_state(st), false)
