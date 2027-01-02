@@ -4,11 +4,36 @@ SebBuildPOE2 `v0.1.0` · Path of Exile 2 `1.0.1` · Audited against `main @ 2147
 
 **Choose the strongest build a player can consistently use.** First check the requested archetype, stage legality (including PoE2 1.0+'s hard base 9 Skill Gem Slot cap, 90/90 GGPK Lineage `Limit: 1`, per-skill `gemFamily` exclusion, and all `15` regular `unlockConstraint` gated passive nodes), budget, sustain, and survival. Optimize every passive tree globally across all `4,341` reachable PoE2 1.0.1 nodes via [`core/exact_tree_solver.py`](../src/sebbuild_poe2/core/exact_tree_solver.py) (`O(N·B)` C++17 DP + smooth real-simulator log-Jacobian + cyclic union recombination + exhaustive nonlinear local polish — with legacy `prune_dead_passive_nodes` removed), optimize all 7 PoE2 1.0+ campaign rewards via [`core/campaign_choices.py`](../src/sebbuild_poe2/core/campaign_choices.py), and solve attribute requirements via [`core/gear_attributes.py`](../src/sebbuild_poe2/core/gear_attributes.py) before spending passive points on attribute travel. Among qualifying builds, apply the unified **3-axis** two-phase fun & comfort contract (`>= 75%` of stage optimum independently across **Bossing**, **Clearing**, and **Expedition Clearing**, plus `>= 5 / 7` fun criteria) to balance sustained boss damage, map clear, tough Expedition wave clear, movement, and real gameplay feel.
 
+## 0. Limits the Project Owner Confirmed (2027-01-02)
+
+These are the only project limits on top of the game's own rules. Do not add another limit without asking the owner, and do not treat a rule elsewhere in the docs or code as the owner's decision when it is missing here.
+
+| Limit | Decision |
+| --- | --- |
+| Main clear skill | Dagger: `Blade of Night` in Acts 1–6, then free except `Dagger Stab` and `Shadow Assault`. Sword: `Cyclone` from Act 2 to Mid, `Eviscerate` or `Infernal Step` in Late and Chase. Helper skills are always free. |
+| Main boss skill | Sword: `Eviscerate` in Late and Chase. Otherwise free. |
+| `Shadow Assault` for clear | Not as the main clear skill. Its area is long and narrow, so its reach looks better than the number of enemies it hits. |
+| Respec | None in Acts 1–6. Free from Act 6 to Early and from Late to Chase. At most `10` points from Early to Mid and from Mid to Late. Changing the anoint counts as a respec. |
+| Flasks | A life or mana flask may never have to be pressed. `Lavianga's Spirits` is fine, because it needs no press. |
+| Budget | Whole build: Early `5`, Mid `6`, Late `25` Divine, Chase unlimited. |
+| Rare items | Plain up to Mid: few mods, middling rolls, and weapons with only added damage and increased Physical Damage. Late: up to `5` mods, none top-tier. Chase: open, with up to `2` top-tier mods per item. |
+| Lineage supports | From Early on, when the budget allows. Level `21` gems only at Chase. |
+| Minimum EHP | Early `6,000`, Mid `9,000`, Late `15,000`, Chase `20,000`. |
+| Chaos resistance | At least `30%` at Late and `50%` at Chase. No minimum with `Chaos Inoculation`. |
+| Item rarity | At least `30%` at Late and `100%` at Chase. |
+| Movement speed on boots | At least `10%` from Act 3 and `20%` from Late, aiming for `30%` from Late. |
+| Comfort | At least `5` of the `7` checks at Late and Chase. |
+| Balance | Boss, clear, and Expedition damage each reach at least `75%` of the best found for the stage. |
+| Mana | Never run out. No minimum reserve. |
+| `Concentrated Area` | Allowed everywhere. The smaller area has to count against it in the replay. |
+| `Shroud` level | Free. It should still end at level 1, because levels mostly add Mana cost. Any other result points to a bug. |
+| `Loreweave` | Never used. |
+
 ## 1. Preserve the Playstyle & Evaluate Ascendancies on Equal Footing
 
 | Build | Core Gameplay Identity | What to Verify |
 | --- | --- | --- |
-| [Monk Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) ([poe.ninja `31fc0`](https://poe.ninja/poe2/pob/31fc0)) | **10/10 coherent `Acolyte of Chayula`** across all 10 stages (`0` mid-pack Ascendancy respecs): `Blade of Night` + `Shadow Assault` + `Withering Disintegration` (Act 4+) + `Archon of Chayula` through Mid; **`CI Acolyte of Chayula`** Late (`25D` cap: `Original Sin` + `Coward's Legacy` + `Whirling Blades` + `Blade Vortex` + `Withering Presence` + `Mana Remnants`, `140.81` fun `5/7`, `31,645.80` live PoB2 EHP) and Chase (`Original Sin` + `Mageblood` + WS2 `Belmund's Bane` `Batwing Brume` + `Whirling Blades` + `Blade Vortex` + `Volatile Shades`, `198.48` fun `7/7`, `35,573.60` live PoB2 EHP); monotonic `Shroud Lv1` and `<= 9` socketed skill gem slots (`0` Unset Rings) across all 10 stages. | Verify 60-pack steady-state, Expedition wave (`4.0×` HP / `1.75×` Armour / `75%` Ele / `50%` Chaos), and Lv68/75 fast-pack `0`-OOM sustain (`>= 50%` clear min mana across all 3 pack layouts and all 3 Shroud reset modes), bit-exact Shade Ambushing parity, zero Acolyte handicaps, `0` dead leaves, and `0` attr leaves. |
+| [Monk Dagger](../builds/invoker_dagger_en/PRINCIPLES.md) ([poe.ninja `31fc0`](https://poe.ninja/poe2/pob/31fc0)) | **10/10 coherent `Acolyte of Chayula`** across all 10 stages (`0` mid-pack Ascendancy respecs): `Blade of Night` + `Shadow Assault` + `Withering Disintegration` (Act 4+) + `Archon of Chayula` through Mid; **`CI Acolyte of Chayula`** Late (`25D` cap: `Original Sin` + `Coward's Legacy` + `Whirling Blades` + `Blade Vortex` + `Withering Presence` + `Mana Remnants`, `140.81` fun `5/7`, `31,645.80` live PoB2 EHP) and Chase (`Original Sin` + `Mageblood` + WS2 `Belmund's Bane` `Batwing Brume` + `Whirling Blades` + `Blade Vortex` + `Volatile Shades`, `198.48` fun `7/7`, `35,573.60` live PoB2 EHP); monotonic `Shroud Lv1` and `<= 9` socketed skill gem slots (`0` Unset Rings) across all 10 stages. | Verify 60-pack steady-state, Expedition wave (`4.0×` HP / `1.75×` Armour / `75%` Ele / `50%` Chaos), and Lv68/75 fast-pack `0`-OOM sustain (no missed casts across all 3 pack layouts and all 3 Shroud reset modes), bit-exact Shade Ambushing parity, zero Acolyte handicaps, `0` dead leaves, and `0` attr leaves. |
 | [Master at Arms Sword](../builds/maa_sword_zh_tw/PRINCIPLES.md) ([poe.ninja `31fc2`](https://poe.ninja/poe2/pob/31fc2)) | **10/10 coherent `Master at Arms` (`Duelist1`)** 2H sword across all 10 stages: `Perforate` → stun-safe `Worldcutter` bossing; `Cyclone` (Acts 3–Mid) → Dash-first teleporting `Eviscerate` (`1` `Unset Ring` `潛能之戒` Late & Chase, `10/10` skills with `Rending Dash`) with rare/tough-wave/boss WS3 Dual `Greentusk` `Engage` and deterministic Set II-only `Cyclone` binding. | Verify `Engage` is used wherever it helps, ordinary packs included (§2.2), Set II-only `Cyclone` Combo protection (`Keywords.txt:2594`), `Worldcutter` channel timing/Light Stun safety, `Cyclone` weighted combat MS, `0` dead leaves, `0` attr leaves, and `0` travel flips across all 9 transitions. |
 
 Keep all 10 stages coherent on the winning ascendancy (`0` mid-pack Trial respecs when equal-footing global optimization produces a clean single-ascendancy champion across campaign and endgame).
@@ -24,7 +49,7 @@ Keep all 10 stages coherent on the winning ascendancy (`0` mid-pack Trial respec
 1. **Do not force `Blink`:** Never sacrifice `60` Spirit and PoE2's **0-CD Dodge Roll** for a slow or short-distance `Blink` when the build already has fast travel or teleporting skills (`Shadow Assault` / `Blade of Night` / `Whirling Blades`, `Rending Dash`, `Eviscerate`). Only stack `Blink` alongside another travel skill when `Blink` is genuinely snappy (`<= 1.80s` CD). Both shipped builds run `use_blink=False`.
 2. **`Engage` is allowed on every pack:** Use `Engage` (WS3 Dual `Greentusk`) for Frenzy Charges wherever it makes the build clear faster or last longer: ordinary packs, rares, Expedition waves, and bosses. The game swaps weapon sets by itself when a skill needs the other set (`Keywords.txt:4485`), so it costs one button and no swap key. Do not ban or penalise it beyond its real attack time, movement, cost, and cooldown.
 3. **Protect boss Combo with Set II-only `Cyclone`:** On `Eviscerate` endgame bars that pair WS3 `Engage` with `Cyclone → Worldcutter` bossing, bind `Cyclone` deterministically to **Set II only** (`set1="false" set2="true"`) so transitioning out of WS3 into `Cyclone` lands on Set II and never wipes Combo (`Keywords.txt:2594`) before `Worldcutter`.
-4. **Protect clear AoE, boss channel safety & sustain:** Never socket `Concentrated Area` on your primary clearing skill (`Blade of Night`, `Whirling Blades`, `Cyclone`, `Eviscerate`). On channeled boss finishers (`Worldcutter`), pay honest moving-boss AoE coverage and `Light Stun` interrupt costs in the simulator. Keep `Shroud` monotonically at `Lv1` and pair `Mana Remnants` / `Into the Breach` with `Lavianga's Spirits` on CI Late & Chase.
+4. **Protect clear AoE, boss channel safety & sustain:** Count the smaller area of `Concentrated Area` honestly wherever it is used. On channeled boss finishers (`Worldcutter`), pay honest moving-boss AoE coverage and `Light Stun` interrupt costs in the simulator. Pair `Mana Remnants` / `Into the Breach` with `Lavianga's Spirits` on CI Late & Chase.
 5. **Gate flashy/meta trigger credit on real measured impact:** Meta triggers (`CoC`/`CoEA Comet`, `Volatile Shades`, etc.) earn **zero** visual, trigger, or fun credit unless they pass strict measured impact thresholds (`>= 5%` boss DPS share OR `>= 4` clear procs with `>= 5%` clear share for Comet; `>= 4` procs across standard+spread and `>= 8%` clear share for Volatile Shades)—zero unscaled spell gimmicks.
 6. **Verify gameplay feel & tree hygiene across all 10 stages (per build pack):** Rely on the exact global C++17 DP tree solver (no post-hoc dead-leaf pruner) and verify `0` dead leaves, `0` attr leaves, `0` shorter open Attribute bridges across all 20 stages, `0` travel flips across all 9 MAA transitions and `Act 1 → Mid` on Monk, decoupled rare gear suffixes (`core/gear_attributes.py`), and `0` headless PoB2 warnings across all 10 stages.
 
@@ -34,12 +59,13 @@ Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the fi
 
 | Stage | Required Live Unrounded `TotalEHP` |
 | --- | --- |
-| Early and Mid | No additional numerical floor; keep tier pool/max-hit safeguards. |
-| Late (Stage 9) | At least `12,000` (inclusive) |
-| Chase (Stage 10) | Strictly above `15,000` (exactly `15,000` fails) |
+| Early (Stage 7) | At least `6,000` |
+| Mid (Stage 8) | At least `9,000` |
+| Late (Stage 9) | At least `15,000` |
+| Chase (Stage 10) | At least `20,000` |
 
 - **Check landed hits & flasks accurately:** Report static Physical, Elemental, and Chaos Max Hits at `0%` avoidance and `0` temporary buffers (`Guard`, `Overflow`, `Wind Dancer`). Export verbatim PoE2 1.0+ GGPK flask lines (`Seething Ultimate Life Flask`: `50% reduced Amount Recovered`, `Instant Recovery`, 20Q). Check resource troughs after skill costs and drains (including `Blood Price` Blood Magic + `Berserk` life drain).
-- **Simulate the complete steady-state rotation:** Track Mana/Life, Rage (including `0.50s` ICD and WS3 clamping), Glory (including `Keywords.txt:4444` active-instance lockouts), Frenzy, leech limits (`40K` cap, single active instance, Lv82 Pinnacle leech resistance), and finite flask charges causally across **60-pack steady-state**, **Expedition Runic waves**, and **Lv68/75 fast-pack** mapping (`>= 50%` Monk clear min mana floor) and sustained boss fights. Reject OOM casts and self-kills.
+- **Simulate the complete steady-state rotation:** Track Mana/Life, Rage (including `0.50s` ICD and WS3 clamping), Glory (including `Keywords.txt:4444` active-instance lockouts), Frenzy, leech limits (`40K` cap, single active instance, Lv82 Pinnacle leech resistance), and finite flask charges causally across **60-pack steady-state**, **Expedition Runic waves**, and **Lv68/75 fast-pack** mapping (no missed casts) and sustained boss fights. Reject OOM casts and self-kills.
 - **Earn conditional damage:** Every ailment, Wither stack, Freeze, Combo, Rage, Parried, Armour Break, or overkill bonus must be generated causally in the timeline; zero credit for untracked conditionals.
 
 ## 4. Plan All Ten Stages & Enforce Skill Gem / Lineage Legality
@@ -49,8 +75,8 @@ Optimize every act with legal gear, skill bars, 7-choice quest rewards (`core/ca
 | Transition | Respec Allowance |
 | --- | --- |
 | `Act 1 → Act 6` | Strictly `0` at every step (`0` removals, `0` travel flips) |
-| `Act 6 → Early` and `Early → Mid` | At most `10` total respec points (`removals + travel flips`) |
-| `Mid → Late` and `Late → Chase` | No project cap |
+| `Act 6 → Early` and `Late → Chase` | Free |
+| `Early → Mid` and `Mid → Late` | At most `10` total respec points (`removals + travel flips`, anoint included) |
 
 - **Hard Base 9 Skill Gem Slots Budget (`BASE_SKILL_GEM_SLOTS = 9`):** Every character starts with `9` Skill Gem slots (`CalcSetup.lua:1026`, `CalcPerform.lua:3946`, `Classes/SkillsTab.lua:1899-1941`). Ascendancy- and item/weapon-granted skills are free (bound via `source="Item:..."` when item-granted in PoB2 XML), Meta-socketed child gems share 1 slot with their host, each equipped `Unset Ring` grants `+1` (`Data/Bases/ring.lua:97`), and Gemling Legionnaire `Augmented Flesh` grants `+2` (`TreeData/1_0/tree.lua:58488`).
 - **90/90 GGPK Lineage `Limit: 1` & Per-Skill `gemFamily` Exclusion:** Every Lineage support in PoE2 1.0+ (`90/90` `is_lineage=True` in `core/gem_meta.py`) is limited to `1` copy per distinct Lineage name across the entire character (`Keywords.txt:1924`), and no skill host may socket two supports sharing a GGPK `gemFamily`.
@@ -62,8 +88,8 @@ Published Mid and Late builds target **`6 Div`** and **`25 Div`** respectively f
 
 | Tier | Target Budget | Gear, Gem & Jewel Guidance |
 | --- | --- | --- |
-| Early (`Lv75`) | Self-found / `<= 5 Div` | Mostly T3/T4 rolls; `Lv17` gems, `0` Lineage supports, `<= 2`-mod rare jewels |
-| Mid (`Lv85`) | `<= 6 Div` total | Mostly T2/T3 rolls; `Lv19` gems, `0` Lineage supports, `<= 3`-mod rare jewels |
+| Early (`Lv75`) | Self-found / `<= 5 Div` | Mostly T3/T4 rolls; `Lv17` gems, affordable Lineage supports, `<= 2`-mod rare jewels |
+| Mid (`Lv85`) | `<= 6 Div` total | Mostly T2/T3 rolls; `Lv19` gems, affordable Lineage supports, `<= 3`-mod rare jewels |
 | Late (`Lv95`) | `<= 25 Div` total | Realistic T2/T3 rolls; `Lv20` base gems, affordable Lineage supports, `<= 3`-mod rares |
 | Chase (`Lv98`) | `500+ Div` | Selective high-tier rolls, `Lv21` corrupted gems, premium supports, chase uniques/jewels |
 
