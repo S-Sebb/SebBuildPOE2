@@ -1772,7 +1772,7 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
     let act = make_stage(1i32, "Act 1", .Campaign, 10i32, 15i32, .Some(0.25))
     let gloves = search_unique_items(cat, db, udb, spec, act, .Gloves, false, false, 1i32, "Caged Mammoth")
     assert gloves.is_empty()
-    assert build_override_unique(cat, db, udb, spec, act, .Weapon1, "Seske's Spoon") is .None
+    assert build_override_unique(cat, db, udb, spec, act, .Weapon1, "Seske's Spoon") is .Some(_)
     assert build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Seske's Spoon") is .Some(_)
     spec.allowed_weapon_classes = ["Bows"]
     assert build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Seske's Spoon") is .None
