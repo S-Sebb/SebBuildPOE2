@@ -14694,11 +14694,18 @@ priv fn optimize_stage_from_seed(
         let package = Vec.new<sebbuild.poe_types.BuildState>()
         let boss = cur_st.primary_boss_skill.clone()
         total_evals += challenge_boss_attacks(world, spec, stage, cur_st, cur_res, opts.threads, mut package)
+        let pairs_from = package.len()
+        total_evals += challenge_permitted_pairs(world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cur_st,
+            arch, wstyle, t0, deadline_ms, mut package)
         if !package.is_empty() {
             benchmark_finalists(world, spec, stage, prev_opt, bundle, package.view_of(), frontier,
                 opts.threads, mut cur_st, mut cur_res, mut pool)
             total_evals += package.len()
-            if cur_st.primary_boss_skill != boss {
+            let won = sebbuild.poe_opt_io.serialize_build_state_json(cur_st)
+            let new_pair = for i in pairs_from..package.len() {
+                if sebbuild.poe_opt_io.serialize_build_state_json(package[i]) == won { break true }
+            } else { false }
+            if cur_st.primary_boss_skill != boss || new_pair {
                 total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
             }
         }
