@@ -604,8 +604,9 @@
       ]
     },
     "# to level of all minion skills": {
-      "state": "unsupported_benefit",
-      "reason": "Minions are not simulated.",
+      "state": "modelled",
+      "via": "parser",
+      "scope": "minion skills",
       "stat_ids": [
         "minion_skill_gem_level_+"
       ]

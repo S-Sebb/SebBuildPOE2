@@ -1034,7 +1034,7 @@ pub const STAT_MAX_IMPALES_ADD: u16 = 1478u16
 pub const STAT_MAX_LIGHT_INFUSIONS: u16 = 1479u16
 pub const STAT_META_ENERGY_GAIN_INC: u16 = 1487u16
 pub const STAT_MINION_ATTACK_SPEED: u16 = 1489u16
-pub const STAT_MINION_GEM_LV: u16 = 1491u16
+pub const STAT_MINION_GEM_LV: u16 = 714u16
 pub const STAT_MINION_INC_MS: u16 = 1494u16
 pub const STAT_MINION_PDR_PCT: u16 = 1496u16
 pub const STAT_MINION_RESERVATION_EFF_INC: u16 = 1497u16
@@ -1614,7 +1614,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         488u16 => "minion_all_ele_res",
         1489u16 => "minion_attack_speed",
         490u16 => "minion_chaos_res",
-        1491u16 => "minion_gem_lv",
+        714u16 => "minion_gem_lv",
         492u16 => "minion_inc_dmg",
         493u16 => "minion_inc_life",
         1494u16 => "minion_inc_ms",
@@ -2622,7 +2622,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "minion_all_ele_res" => .Some(488u16),
         "minion_attack_speed" => .Some(1489u16),
         "minion_chaos_res" => .Some(490u16),
-        "minion_gem_lv" => .Some(1491u16),
+        "minion_gem_lv" => .Some(714u16),
         "minion_inc_dmg" => .Some(492u16),
         "minion_inc_life" => .Some(493u16),
         "minion_inc_ms" => .Some(1494u16),
@@ -3436,7 +3436,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "minion_all_ele_res" => .Some(488u16),
         "minion_attack_speed" => .Some(1489u16),
         "minion_chaos_res" => .Some(490u16),
-        "minion_gem_lv" => .Some(1491u16),
+        "minion_gem_lv" => .Some(714u16),
         "minion_inc_dmg" => .Some(492u16),
         "minion_inc_life" => .Some(493u16),
         "minion_inc_ms" => .Some(1494u16),
