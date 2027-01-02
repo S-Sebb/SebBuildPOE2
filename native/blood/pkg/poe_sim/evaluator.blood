@@ -823,6 +823,11 @@ priv fn jewel_record_to_poe_jewel(jr: sebbuild.poe_types.JewelRecord) -> Option<
             }))
         },
         .StandardRare => {
+            // Synthetic stat probes (socket_nid <= 0, no mod_keys, precompiled stats) use the
+            // direct StatDelta fallback in collect_jewel_eval_mode and skip socket validation.
+            if jr.mod_keys.is_empty() && !jr.stats.is_empty() && jr.socket_nid <= 0i32 {
+                return .None
+            }
             let bt = if sebbuild.poe_jewels.is_valid_standard_rare_base(jr.base_name) {
                 jr.base_name.clone()
             } else {
