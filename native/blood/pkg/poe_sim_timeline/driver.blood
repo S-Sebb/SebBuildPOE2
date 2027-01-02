@@ -2943,14 +2943,3 @@ pub fn simulate_timeline_steady_state(
 ) -> (TimelineReport, SustainCheckReport) {
     simulate_timeline_steady_state_with_ctx(cfg, hit_fn, call_stateless_hit_fn, fast_pack_dur_s)
 }
-
-/// Pass-through to `sebbuild.combat_sim.combat_session_run_burst` for zero-alloc
-/// steady-state burst segments inside the pure-Blood timeline layer.
-pub fn run_burst_segment(
-    session_h: u64,
-    cfg: sebbuild.combat_sim.TimelineBurstCfgC,
-    mut bst: sebbuild.combat_sim.TimelineBurstStateC,
-    mut shades: [f64],
-) -> Option<sebbuild.combat_sim.CombatQueryC> {
-    sebbuild.combat_sim.combat_session_run_burst(session_h, cfg, mut bst, mut shades)
-}

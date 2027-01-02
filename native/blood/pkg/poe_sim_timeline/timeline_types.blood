@@ -4,12 +4,7 @@ namespace sebbuild.poe_sim_timeline
 
 pub const MAX_SHADES: u64 = 16u64
 pub const MAX_IMPALES: u64 = 20u64
-pub const MAX_WITHERS: u64 = 16u64
-pub const MAX_CURSES: u64 = 8u64
-pub const MAX_WARCRIES: u64 = 8u64
 pub const MAX_CRIT_EVENTS: u64 = 128u64
-pub const MAX_WIND_BLADES: u64 = 16u64
-pub const MAX_BW_STORMS: u64 = 4u64
 pub const MAX_ARCHON_TORNS: u64 = 8u64
 
 // Activated skill bitmask flags (zero string allocations on the hot loop).
@@ -87,7 +82,6 @@ pub const HIT_FLAG_DAGGER_EQUIPPED: u32 = 1u32 << 22u32
 pub const HIT_FLAG_HAS_EONYRS: u32 = 1u32 << 23u32
 pub const HIT_FLAG_OISINS_OATH: u32 = 1u32 << 24u32
 pub const HIT_FLAG_SAP_NIGHTMARES: u32 = 1u32 << 25u32
-pub const HIT_FLAG_CAN_BREAK_ARMOUR: u32 = 1u32 << 26u32
 pub const HIT_FLAG_IS_PRIMARY: u32 = 1u32 << 27u32
 pub const HIT_FLAG_NO_DOT: u32 = 1u32 << 28u32
 pub const HIT_FLAG_CAN_PIN: u32 = 1u32 << 29u32
@@ -119,15 +113,6 @@ pub enum MarkKind {
     AssassinsMark,
     FreezingMark,
     SnipersMark,
-}
-
-@derive(Copy, Eq, Show)
-pub enum HeraldKind {
-    Ice,
-    Thunder,
-    Ash,
-    Blood,
-    Chayula,
 }
 
 @derive(Copy)
