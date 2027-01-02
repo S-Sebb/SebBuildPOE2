@@ -396,7 +396,8 @@ pub fn load_augments_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } 
                                             },
                                             .None => "",
                                         }
-                                        let limit_id = db.intern_limit_id(limit_str)
+                                        // A limit without a group counts the Augment's own name.
+                                        let limit_id = db.intern_limit_id(if limit > 0i32 && limit_str.is_empty() { name_norm } else { limit_str })
                                         let local_mod = sd.bool_or("local_mod", false)?
                                         let level_req = sd.i64_or("level_req", 0i64)?.to_i32()
                                         let can_unique = sd.bool_or("can_socket_in_unique", true)?
