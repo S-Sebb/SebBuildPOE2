@@ -1,0 +1,34 @@
+namespace sebbuild.poe_sim
+
+priv fn worn(slot: sebbuild.poe_types.ItemSlot, base: str, augments: Vec<str>) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: slot, rarity: .Rare, name: base.clone(), base_name: base.clone(),
+        socket_count: augments.len().to_i32(), augments: augments.clone(),
+    }
+}
+
+test "one limited Augment per weapon set in use, and every item in its own slot" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let st = mk_test_state_w14b(95i32)
+        st.skills = []
+        let rune = "Fenumus' Rune of Agony (weapon)"
+
+        // augments_1.0.json:5441-5444: limit 1 and no group.
+        st.items = [worn(.Weapon1, "Honed Dagger", [rune.clone()]), worn(.Offhand1, "Winged Dagger", [rune.clone()])]
+        let twice = wearing_errors(world, stage, st)
+        assert twice.len() == 1u64 && twice[0].contains("Limited to 1")
+        st.items = [worn(.Weapon1, "Honed Dagger", [rune.clone()]), worn(.Weapon2, "Winged Dagger", [rune.clone()])]
+        assert wearing_errors(world, stage, st).is_empty()
+
+        // Two limited names without a group do not exclude each other, two Ancient Augments do.
+        st.items = [worn(.Weapon1, "Honed Dagger", [rune.clone(), "Soul Core of Quipolatl (weapon)"])]
+        assert wearing_errors(world, stage, st).is_empty()
+        st.items = [worn(.Helmet, "Runemastered Guarded Helm", ["Tecrod's Gaze (helmet)"]), worn(.Body, "Ornate Ringmail", ["Amanamu's Gaze (body armour)"])]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        st.items = [worn(.Gloves, "Runemastered Stacked Sabatons", [])]
+        assert wearing_errors(world, stage, st).len() == 1u64
+    }
+}

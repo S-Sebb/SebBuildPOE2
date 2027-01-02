@@ -1,0 +1,94 @@
+// What a character can wear and socket at once. The evaluator asks for every build, so the
+// search and the audit see the same answer.
+namespace sebbuild.poe_sim
+
+priv struct WornLimit { id: u16, max: i32, sets: [i32; 3], names: str }
+
+/// Every rule here compares the finished build with the game's own tables.
+fn wearing_errors(
+    world: WorldContext, stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let limits = Vec.new<WornLimit>()
+    let filled: u32 = 0u32
+    for it in state.items.view_of() {
+        let slot = it.slot.as_str()
+        let bit: u32 = 1u32 << it.slot.index().to_u32()
+        if (filled & bit) != 0u32 { errors.push("Two items in the ${slot} slot") }
+        filled = filled | bit
+        if world.items.find_base(it.base_name) is .Some(id) {
+            let base = world.items.bases[id.to_u64()]
+            if !slot_holds(it.slot, base.item_class) { errors.push("${it.name} (${base.item_class}) does not fit the ${slot} slot") }
+            let sockets = most_sockets(world, it, world.items.base_meta[id.to_u64()].socket_limit)
+            if it.socket_count > sockets { errors.push("${slot} ${it.name} has ${it.socket_count} Augment Sockets, its base allows ${sockets}") }
+        }
+        if it.anoint_node > 0i32 && it.slot != .Amulet && !(it.slot == .Helmet && is_raven_touched(it)) {
+            errors.push("${slot} ${it.name} has an anoint, which only an Amulet can have")
+        }
+        count_limited(world, it, mut limits)
+    }
+    for l in limits.view_of() {
+        let worn = std.num.max(l.sets[0], std.num.max(l.sets[1], l.sets[2]))
+        if worn > l.max { errors.push("Limited to ${l.max}, but ${worn} are socketed at once: ${l.names}") }
+    }
+    let top_level: i32 = if stage.allow_corrupt_gem_21 { 21i32 } else { 20i32 }
+    for sk in state.skills.view_of() {
+        // Granted skills have their own levels, checked where their source is.
+        if !sk.enabled || sk.granted_by_item || sk.granted_by_asc { continue }
+        if sk.gem_lv > top_level { errors.push("Skill ${sk.name} is a level ${sk.gem_lv} gem, more than the ${top_level} this stage allows") }
+        // Quality has no cap here: public characters wear gems of 23% to 40%, and the datamine
+        // names only the default of 20% (Keywords.txt:5724-5727).
+    }
+    errors
+}
+
+// PoB2 0.28 CalcSetup.lua:1328,1599,1874-1897: Augments count by name, or by their shared group,
+// over the worn armour and the weapon set in use. The other weapon set does not count.
+priv fn count_limited(world: WorldContext, it: sebbuild.poe_types.LiteralItem, mut limits: Vec<WornLimit>) {
+    let sets = sebbuild.poe_mods.slot_sets(it.slot)
+    for key in it.augments.view_of() {
+        let found = world.items.find_augment_for_key(key)
+        if found is .None { found = world.items.find_augment_for_key(strip_paren_suffix(key)) }
+        let .Some(id) = found else { continue }
+        let ad = world.items.augments[id.to_u64()]
+        if ad.limit <= 0i32 { continue }
+        let at = limits.len()
+        for i in 0u64..limits.len() { if limits[i].id == ad.limit_id { at = i; break } }
+        if at == limits.len() { limits.push(WornLimit { id: ad.limit_id, max: ad.limit, sets: [0i32, 0i32, 0i32], names: "" }) }
+        for ws in 0u64..3u64 { if ((sets >> ws.to_u8()) & 1u8) != 0u8 { limits[at].sets[ws] += 1i32 } }
+        limits[at].names = if limits[at].names.is_empty() { ad.name.clone() } else { "${limits[at].names}, ${ad.name}" }
+    }
+}
+
+// socket_limit in bases_1.0.json. Some Uniques come with more, and corruption can add one.
+priv fn most_sockets(world: WorldContext, it: sebbuild.poe_types.LiteralItem, base_limit: i32) -> i32 {
+    if it.rarity != .Unique { return base_limit }
+    let .Some(id) = world.uniques.get_id(it.name) else { return std.num.max(base_limit, it.socket_count) }
+    let .Some(card) = world.uniques.get_entry_view(id) else { return std.num.max(base_limit, it.socket_count) }
+    let innate = if card.innate_sockets > 0i32 && it.corrupted { card.innate_sockets + 1i32 } else { card.innate_sockets }
+    std.num.max(base_limit, innate)
+}
+
+priv fn is_raven_touched(it: sebbuild.poe_types.LiteralItem) -> bool {
+    for sd in it.global_stats.view_of() { if sd.id == sebbuild.poe_types.STAT_RAVEN_TOUCHED && sd.val > 0.0 { return true } }
+    false
+}
+
+priv fn slot_holds(slot: sebbuild.poe_types.ItemSlot, class: str) -> bool {
+    match slot {
+        .Body => class == "Body Armours",
+        .Helmet => class == "Helmets",
+        .Gloves => class == "Gloves",
+        .Boots => class == "Boots",
+        .Amulet => class == "Amulets",
+        .Ring1 | .Ring2 => class == "Rings",
+        .Belt => class == "Belts",
+        .LifeFlask1 => class == "Life Flasks",
+        .ManaFlask1 => class == "Mana Flasks",
+        .Charm1 | .Charm2 | .Charm3 => class == "Charms",
+        .Weapon1 | .Weapon2 | .Weapon3 => is_weapon_class(class),
+        .Offhand1 | .Offhand2 | .Offhand3 => is_weapon_class(class) || class == "Shields" || class == "Bucklers" || class == "Foci" || class == "Quivers",
+    }
+}
+
+priv fn is_weapon_class(class: str) -> bool { sebbuild.poe_catalog.weapon_class_bit(class) != 0u32 }

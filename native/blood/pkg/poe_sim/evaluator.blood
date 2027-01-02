@@ -11724,6 +11724,7 @@ priv fn validate_with_jewel_bundles(
     if sebbuild.poe_opt_gear_assembly.is_illegal_pair_items(world.catalog, state.items.view_of(), gb_mask) {
         errors.push("Incompatible equipment slots or weapon and offhand pairing")
     }
+    for e in wearing_errors(world, stage, state).view_of() { errors.push(e.clone()) }
     let char_lv: i32 = if state.char_lv > 0i32 { state.char_lv } else { stage.char_lv }
     let slot_entries = Vec.new<sebbuild.poe_validators.SkillSlotEntry>()
     let host_specs = Vec.new<sebbuild.poe_validators.SkillHostSpec>()
