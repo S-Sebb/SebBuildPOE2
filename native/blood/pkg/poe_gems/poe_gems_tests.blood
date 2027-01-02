@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (120 .txt + 32 GGPK supplemental = 152)
-    assert db.skills.len() == 152u64
+    // Active / spirit / meta skills (120 .txt + 36 GGPK supplemental = 156)
+    assert db.skills.len() == 156u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -288,9 +288,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 152 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 156 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 152u64
+    assert n_skills == 156u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -2120,5 +2120,32 @@ test "w2-s3 GGPK supplemental warcries marks curses and travel skills load clean
         assert dpath != 65535u16 && db.skills[dpath.to_u64()].is_travel
         let rtemp = get_skill_by_name(db, "Runic Tempering") ?? 65535u16
         assert rtemp != 65535u16 && db.skills[rtemp.to_u64()].is_channelled
+    }
+}
+
+test "Wave 2A S1 offensive and resource Spirit gems load with exact GGPK reservations and min levels" {
+    provide { std.sys.Host } {
+        let dir = find_poe2db_dir()
+        let db = load_gem_db(dir)?
+
+        let am = db.skills[(get_skill_by_name(db, "Archmage") ?? 65535u16).to_u64()]
+        assert am.is_spirit && am.is_persistent && am.base_spirit == 100.0
+        assert am.levels[0u64].gem_lv == 14i32
+
+        let sf = db.skills[(get_skill_by_name(db, "Savage Fury") ?? 65535u16).to_u64()]
+        assert sf.is_spirit && sf.is_persistent && sf.base_spirit == 30.0
+        assert sf.levels[0u64].gem_lv == 4i32
+
+        let pb = db.skills[(get_skill_by_name(db, "Plague Bearer") ?? 65535u16).to_u64()]
+        assert pb.is_spirit && pb.is_persistent && pb.base_spirit == 30.0
+        assert pb.levels[0u64].gem_lv == 4i32
+
+        let se = db.skills[(get_skill_by_name(db, "Siphon Elements") ?? 65535u16).to_u64()]
+        assert se.is_spirit && se.is_persistent && se.base_spirit == 30.0
+        assert se.levels[0u64].gem_lv == 8i32
+
+        let er = db.skills[(get_skill_by_name(db, "Eternal Rage") ?? 65535u16).to_u64()]
+        assert er.is_spirit && er.is_persistent && er.base_spirit == 100.0
+        assert er.must_be_both_weapon_sets
     }
 }

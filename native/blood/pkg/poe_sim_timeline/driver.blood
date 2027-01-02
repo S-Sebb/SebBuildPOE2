@@ -412,6 +412,10 @@ priv fn build_report(
         dur_s,
         steps_run: st.steps_run,
         plague_eligible_poisons: st.plague_eligible_poisons,
+        pb_novas_released: st.pb_novas_released,
+        pb_nova_dmg_dealt: st.pb_nova_dmg_dealt,
+        siphon_infusions_exp: st.siphon_infusions_exp,
+        attrition_culled: st.attrition_culled,
         engage_uses: st.engage_uses,
         manual_seen: st.manual_seen,
         manual_repeated: st.manual_repeated,
@@ -1558,6 +1562,15 @@ pub fn simulate_timeline_with_ctx<C>(
         if (cfg.culling_strike || gem_culls) && !is_boss && !no_damage && st.mob_hp > 0.0 && in_culling_range(st, cfg) {
             st_dmg = std.f64.max(st_dmg, st.mob_hp * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
             on_support_cull(mut st, cfg, t, prev_sh_prob > 0.0 || prev_el_prob > 0.0)
+        }
+        // Attrition (act_str.lua:1186): grants Culling Strike vs Rare/Unique after `attrition_cull_s`.
+        if cfg.attrition_cull_s > 0.0 && is_boss && !no_damage && (t - st.boss_spawn_t) >= cfg.attrition_cull_s - 1e-9 && cfg.boss_max_hp > 0.0 {
+            let boss_rem_hp: f64 = std.f64.max(0.0, cfg.boss_max_hp - st.boss_dmg_acc)
+            let boss_cull_hp: f64 = cull_share(cfg, 20.0, cfg.gains.cull_threshold_inc) * cfg.boss_max_hp
+            if boss_rem_hp > 0.0 && boss_rem_hp <= boss_cull_hp + 1e-9 {
+                st.attrition_culled = true
+                st_dmg = std.f64.max(st_dmg, boss_rem_hp * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
+            }
         }
         // CritCanCull in PoB2's ModParser.lua:5657: a Strike skill culls with the hits that are critical.
         if cfg.crit_strikes_cull && !no_damage {
@@ -2954,6 +2967,40 @@ pub fn simulate_timeline_with_ctx<C>(
                 let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
                 session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * p_sp * rem_m, false, 0.0)
                 st.next_mrem_t = t + 2.0
+            }
+        }
+
+        // Plague Bearer (act_dex.lua:5494,5620): store a fraction of Poison damage dealt and
+        // release Plague Nova once incubation reaches `pb_max_stored`.
+        if cfg.pb_max_stored > 0.0 && cfg.pb_storage_rate > 0.0 && !no_dot {
+            let poi_step_dmg: f64 = std.f64.max(0.0, active_poi_dps_pre * dt)
+            if poi_step_dmg > 0.0 {
+                st.pb_stored = std.f64.min(cfg.pb_max_stored, st.pb_stored + poi_step_dmg * cfg.pb_storage_rate)
+            }
+            if st.pb_stored >= cfg.pb_max_stored - 1e-9 {
+                let nova_dmg: f64 = st.pb_stored
+                st.pb_stored = 0.0
+                st.pb_novas_released = st.pb_novas_released + 1i32
+                st.pb_nova_dmg_dealt = st.pb_nova_dmg_dealt + nova_dmg
+                st.total_direct_dmg = st.total_direct_dmg + nova_dmg
+                if is_boss {
+                    st.mob_hp = std.f64.max(0.0, st.mob_hp - nova_dmg)
+                }
+            }
+        }
+
+        // Siphon Elements (act_int.lua:18295): spawn elemental Infusion Remnant on Freeze/Ignite/Shock.
+        if cfg.siphon_infusion_chance > 0.0 {
+            let p_frz_s: f64 = if frz_delta > 0i32 { frz_delta.to_f64() } else { 0.0 }
+            let p_ign_s: f64 = if do_ign != 0i32 && cur_ig_prob > 0.0 { cur_ig_prob } else { 0.0 }
+            let p_shk_s: f64 = if can_shock && do_ail_hit != 0i32 { std.f64.clamp(shock_probability, 0.0, 1.0) } else { 0.0 }
+            let p_inf: f64 = (p_frz_s + p_ign_s + p_shk_s) * cfg.siphon_infusion_chance
+            if p_inf > 0.0 {
+                let prev_whole: i32 = std.f64.floor(st.siphon_infusions_exp).to_i32()
+                st.siphon_infusions_exp = st.siphon_infusions_exp + p_inf
+                if std.f64.floor(st.siphon_infusions_exp).to_i32() > prev_whole {
+                    record_remnant_collected(mut st, t)
+                }
             }
         }
 

@@ -9117,3 +9117,178 @@ test "w2-s3 warcries marks curses and travel skills wire cleanly from datamine" 
         assert rf.runic_tempering_mana_s > 19.0
     }
 }
+
+test "Wave 2A S1 offensive and resource Spirit buffs match GGPK Lv and Quality tables and combat impact" {
+    // 1. Trinity
+    assert std.f64.abs(trinity_more_per_30(14i32) - 0.03) < 1e-9
+    assert std.f64.abs(trinity_more_per_30(20i32) - 0.06) < 1e-9
+    assert std.f64.abs(trinity_more_per_30(40i32) - 0.10) < 1e-9
+    assert trinity_affinity_gain_per_hit(14i32) == 10.0
+    assert trinity_affinity_gain_per_hit(20i32) == 13.0
+    assert trinity_affinity_gain_per_hit(40i32) == 17.0
+    assert std.f64.abs(trinity_q_speed_inc(20.0, false) - 0.15) < 1e-9
+    assert trinity_q_speed_inc(20.0, true) == 0.0
+    assert std.f64.abs(trinity_alt_phys_to_random_ele(20.0, true) - 0.20) < 1e-9
+
+    // 2. Elemental Conflux
+    assert std.f64.abs(elemental_conflux_more_frac(1i32, 0.0, false) - 0.40) < 1e-9
+    assert std.f64.abs(elemental_conflux_more_frac(14i32, 0.0, false) - 0.53) < 1e-9
+    assert std.f64.abs(elemental_conflux_more_frac(20i32, 0.0, false) - 0.59) < 1e-9
+    assert std.f64.abs(elemental_conflux_more_frac(20i32, 20.0, false) - 0.69) < 1e-9
+    assert std.f64.abs(elemental_conflux_more_frac(40i32, 0.0, false) - 0.74) < 1e-9
+    assert std.f64.abs(elemental_conflux_interval_s(0.0, false) - 8.0) < 1e-9
+    assert std.f64.abs(elemental_conflux_interval_s(20.0, true) - 12.0) < 1e-9
+
+    // 3. Overwhelming Presence
+    assert std.f64.abs(overwhelming_presence_stun_mult(8i32, 0.0, 0.0, false) - 0.81) < 1e-9
+    assert std.f64.abs(overwhelming_presence_ailment_mult(8i32, 0.0, 0.0, false) - 0.82) < 1e-9
+    assert std.f64.abs(overwhelming_presence_stun_mult(20i32, 0.0, 0.0, false) - 0.75) < 1e-9
+    assert std.f64.abs(overwhelming_presence_ailment_mult(20i32, 0.0, 0.0, false) - 0.76) < 1e-9
+    assert std.f64.abs(overwhelming_presence_stun_mult(20i32, 20.0, 0.0, false) - (1.0 - 0.25 * 1.15)) < 1e-9
+    assert std.f64.abs(overwhelming_presence_stun_mult(40i32, 20.0, 500.0, false) - 0.10) < 1e-9
+
+    // 4. Archmage
+    assert std.f64.abs(archmage_extra_light_frac(1000.0, 0.0, false) - 0.40) < 1e-9
+    assert std.f64.abs(archmage_extra_light_frac(1000.0, 20.0, true) - 0.50) < 1e-9
+    assert std.f64.abs(archmage_extra_mana_cost(14i32, 1000.0, 0.0, false) - 67.0) < 1e-9
+    assert std.f64.abs(archmage_extra_mana_cost(20i32, 1000.0, 0.0, false) - 61.0) < 1e-9
+    assert std.f64.abs(archmage_extra_mana_cost(40i32, 1000.0, 0.0, false) - 41.0) < 1e-9
+    assert std.f64.abs(archmage_extra_mana_cost(20i32, 1000.0, 20.0, true) - 81.0) < 1e-9
+
+    // 5. Eternal Rage
+    assert std.f64.abs(eternal_rage_regen_per_s(14i32, 0.0, false) - 3.5) < 1e-9
+    assert std.f64.abs(eternal_rage_regen_per_s(20i32, 0.0, false) - 5.0) < 1e-9
+    assert std.f64.abs(eternal_rage_regen_per_s(20i32, 20.0, false) - 5.5) < 1e-9
+    assert std.f64.abs(eternal_rage_regen_per_s(40i32, 0.0, false) - 10.0) < 1e-9
+    assert std.f64.abs(eternal_rage_alt_res_eff(20.0, true) - 0.15) < 1e-9
+
+    // 6. Savage Fury
+    assert std.f64.abs(savage_fury_more_dmg_frac(1i32, 0.0, false) - 0.20) < 1e-9
+    assert std.f64.abs(savage_fury_more_dmg_frac(20i32, 0.0, false) - 0.29) < 1e-9
+    assert std.f64.abs(savage_fury_more_dmg_frac(20i32, 20.0, false) - 0.34) < 1e-9
+    assert std.f64.abs(savage_fury_more_dmg_frac(40i32, 0.0, false) - 0.39) < 1e-9
+    assert std.f64.abs(savage_fury_fury_per_hit(20.0, true) - 2.0) < 1e-9
+    assert std.f64.abs(savage_fury_life_degen_per_s(2000.0) - 60.0) < 1e-9
+
+    // 7. Plague Bearer
+    assert plague_bearer_max_stored(4i32) == 296.0
+    assert plague_bearer_max_stored(20i32) == 22886.0
+    assert plague_bearer_max_stored(40i32) == 82074.0
+    assert std.f64.abs(plague_bearer_storage_rate(0.0, false) - 0.06) < 1e-9
+    assert std.f64.abs(plague_bearer_storage_rate(20.0, false) - 0.08) < 1e-9
+    assert std.f64.abs(plague_bearer_alt_poison_eff_vs_non_poisoned(20.0, true) - 50.0) < 1e-9
+
+    // 8. Attrition cull threshold
+    assert std.f64.abs(attrition_cull_threshold_s(1i32, 0.0, false) - 40.0) < 1e-9
+    assert std.f64.abs(attrition_cull_threshold_s(4i32, 0.0, false) - 39.0) < 1e-9
+    assert std.f64.abs(attrition_cull_threshold_s(20i32, 0.0, false) - 31.0) < 1e-9
+    assert std.f64.abs(attrition_cull_threshold_s(20i32, 20.0, false) - 26.0) < 1e-9
+    assert std.f64.abs(attrition_cull_threshold_s(21i32, 0.0, false) - 30.0) < 1e-9
+    assert std.f64.abs(attrition_cull_threshold_s(40i32, 0.0, false) - 21.0) < 1e-9
+    assert std.f64.abs(attrition_cull_threshold_s(20i32, 20.0, true) - 31.0) < 1e-9
+
+    // 9. Mana Remnants
+    assert mana_remnants_per_globe(4i32, 0.0, false) == 47.0
+    assert mana_remnants_per_globe(20i32, 0.0, false) == 281.0
+    assert mana_remnants_per_globe(20i32, 20.0, false) == 321.0
+    assert mana_remnants_per_globe(40i32, 0.0, false) == 738.0
+    assert std.f64.abs(mana_remnants_alt_mana_regen_pct(20.0, true) - 40.0) < 1e-9
+
+    // 10. Alchemist's Boon
+    assert std.f64.abs(alchemists_boon_charges_per_s(4i32, 0.0, false) - 0.40) < 1e-9
+    assert std.f64.abs(alchemists_boon_charges_per_s(20i32, 0.0, false) - (40.0 / 60.0)) < 1e-9
+    assert std.f64.abs(alchemists_boon_charges_per_s(20i32, 20.0, false) - (46.0 / 60.0)) < 1e-9
+    assert std.f64.abs(alchemists_boon_charges_per_s(40i32, 0.0, false) - 1.0) < 1e-9
+    assert std.f64.abs(alchemists_boon_alt_speed_pct(20.0, true) - 12.0) < 1e-9
+
+    // 11. Siphon Elements + Charge Regulation + Grim Bargain + Seething Metal
+    assert std.f64.abs(siphon_elements_infusion_chance_pct(0.0, false) - 5.0) < 1e-9
+    assert std.f64.abs(siphon_elements_infusion_chance_pct(20.0, false) - 7.0) < 1e-9
+    assert std.f64.abs(siphon_elements_pickup_range_inc_pct(8i32, 0.0, false) - 14.0) < 1e-9
+    assert std.f64.abs(siphon_elements_pickup_range_inc_pct(20i32, 0.0, false) - 38.0) < 1e-9
+    assert std.f64.abs(siphon_elements_pickup_range_inc_pct(40i32, 0.0, false) - 78.0) < 1e-9
+    assert std.f64.abs(siphon_elements_pickup_range_inc_pct(20i32, 20.0, true) - 68.0) < 1e-9
+
+    assert charge_reg_endurance_more_def_pct(14i32) == 18.0
+    assert charge_reg_endurance_more_def_pct(20i32) == 20.0
+    assert charge_reg_endurance_more_def_pct(40i32) == 25.0
+    assert std.f64.abs(charge_reg_alt_dmg_per_charge_pct(20.0, true) - 2.0) < 1e-9
+
+    assert std.f64.abs(grim_bargain_darkness_consumed_inc_pct(8i32, 0.0, false) - 10.0) < 1e-9
+    assert std.f64.abs(grim_bargain_darkness_consumed_inc_pct(20i32, 0.0, false) - 22.0) < 1e-9
+    assert std.f64.abs(grim_bargain_darkness_consumed_inc_pct(20i32, 20.0, false) - 27.0) < 1e-9
+    assert std.f64.abs(grim_bargain_darkness_consumed_inc_pct(40i32, 0.0, false) - 42.0) < 1e-9
+    assert std.f64.abs(grim_bargain_alt_crit_pct(20.0, true) - 20.0) < 1e-9
+
+    assert std.f64.abs(seething_metal_proj_mult(4i32) - 1.07) < 1e-9
+    assert std.f64.abs(seething_metal_proj_mult(20i32) - 3.27) < 1e-9
+    assert std.f64.abs(seething_metal_proj_mult(40i32) - 14.48) < 1e-9
+    assert seething_metal_duration_s(4i32) == 12.0
+    assert seething_metal_duration_s(8i32) == 14.0
+    assert seething_metal_duration_s(12i32) == 16.0
+    assert seething_metal_duration_s(16i32) == 18.0
+    assert std.f64.abs(seething_metal_interval_s(1.0, 20.0, true) - (2.0 / 1.30)) < 1e-9
+
+    // Ineligible primary classification
+    for name in [
+        "alchemist's boon", "archmage", "elemental conflux", "eternal rage",
+        "grim bargain", "mana remnants", "overwhelming presence", "plague bearer",
+        "savage fury", "siphon elements", "trinity",
+    ] {
+        assert is_ineligible_primary_skill_name(name)
+    }
+}
+
+test "Wave 2A S1 offensive and resource Spirit buffs live hit and delta wiring" {
+    // Live HitDynState verification: Elemental Conflux (+59% / 3 on ele) & Savage Fury (+29% more)
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let .Some(ds_id) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Dagger Stab") else { assert false; return () }
+        let ws = mk_test_ws_stats_w14b()
+        ws.weapon_min[1u64] = 100.0
+        ws.weapon_max[1u64] = 100.0
+        ws.accuracy = 10000.0
+        ws.weapon_crit_pct = 0.0
+        ws.max_mana = 1000.0
+        let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+        let eq = sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 1u8 }
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, world.gems.skills[ds_id.to_u64()], eq, [], enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default())
+        let base_dyn = sebbuild.poe_sim_hit.HitDynState.default()
+        let base_hit = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, base_dyn).total_post_mit
+        let ec_dyn = base_dyn
+        ec_dyn.elemental_conflux_more = 0.59
+        let ec_hit = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, ec_dyn).total_post_mit
+        assert std.f64.abs(ec_hit / base_hit - (1.0 + 0.59 / 3.0)) < 1e-6
+        let sf_dyn = base_dyn
+        sf_dyn.savage_fury_more = 0.29
+        let sf_hit = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sf_dyn).total_post_mit
+        assert std.f64.abs(sf_hit / base_hit - 1.29) < 1e-6
+        let am_dyn = base_dyn
+        am_dyn.extra_light_gain = archmage_extra_light_frac(ws.max_mana, 0.0, false)
+        let am_hit = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, am_dyn).total_post_mit
+        assert std.f64.abs(am_hit / base_hit - 1.40) < 1e-6
+
+        // Archmage flat mana cost added to template via opts
+        let am_opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        am_opts.extra_flat_mana_cost = archmage_extra_mana_cost(20i32, 1000.0, 0.0, false)
+        let tpl_am = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, world.gems.skills[ds_id.to_u64()], eq, [], enemy, am_opts)
+        assert std.f64.abs(tpl_am.base_mana_cost - tpl.base_mana_cost - 61.0) < 1e-6
+
+        // append_offensive_spirit_deltas emits Alchemist's Boon flask charges/s & Mana Remnants alt-Q mana regen
+        let state = mk_test_state_w14b(95i32)
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Alchemist's Boon", gem_lv: 20i32, quality: 20i32, role: "spirit", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Mana Remnants", gem_lv: 20i32, quality: 20i32, role: "spirit", weapon_sets_mask: 1u8 },
+        ]
+        state.shared_nodes = [14429i32]
+        let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
+        append_offensive_spirit_deltas(world, state, 1u8, mut deltas)
+        let saw_ab = false
+        let saw_mr = false
+        for d in deltas {
+            if d.id == sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND && std.f64.abs(d.val - (40.0 / 60.0)) < 1e-9 { saw_ab = true }
+            if d.id == sebbuild.poe_types.STAT_MANA_REGEN_PCT && std.f64.abs(d.val - 40.0) < 1e-9 { saw_mr = true }
+        }
+        assert saw_ab && saw_mr
+    }
+}

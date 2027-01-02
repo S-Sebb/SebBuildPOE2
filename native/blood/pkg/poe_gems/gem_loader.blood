@@ -1701,6 +1701,10 @@ fn charge_curse_mana(move skill: ParsedSkillFile) -> ParsedSkillFile {
 fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     let out = Vec.new<ParsedSkillFile>()
     out.push(make_supplemental_skill(
+        "Archmage", "Metadata/Items/Gems/SkillGemArchmage", "Spirit Gems", 14i32, 100.0, 0i32, 0i32, 1i32,
+        ["OngoingSkill", "HasReservation", "Buff", "Persistent", "Lightning", "AttackInPlace"],
+    ))
+    out.push(make_supplemental_skill(
         "Attrition", "Metadata/Items/Gem/SkillGemAttrition", "Skill Gems", 4i32, 30.0, 2i32, 2i32, 0i32,
         ["OngoingSkill", "HasReservation", "Buff", "Persistent", "AttackInPlace"],
     ))
@@ -1757,6 +1761,18 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     out.push(make_supplemental_skill(
         "Mana Remnants", "Metadata/Items/Gem/SkillGemManaRemnants", "Spirit Gems", 4i32, 30.0, 0i32, 0i32, 1i32,
         ["Buff", "HasReservation", "TotemCastsAlone", "OngoingSkill", "Persistent", "GeneratesRemnants", "AttackInPlace"],
+    ))
+    out.push(make_supplemental_skill(
+        "Plague Bearer", "Metadata/Items/Gems/SkillGemPlagueBearer", "Spirit Gems", 4i32, 30.0, 0i32, 1i32, 0i32,
+        ["Buff", "OngoingSkill", "HasReservation", "Persistent", "AttackInPlace"],
+    ))
+    out.push(make_supplemental_skill(
+        "Savage Fury", "Metadata/Items/Gems/SkillGemSavageFury", "Spirit Gems", 4i32, 30.0, 1i32, 0i32, 0i32,
+        ["Buff", "OngoingSkill", "HasReservation", "Persistent", "AttackInPlace"],
+    ))
+    out.push(make_supplemental_skill(
+        "Siphon Elements", "Metadata/Items/Gems/SkillGemSiphonElements", "Spirit Gems", 8i32, 30.0, 0i32, 0i32, 1i32,
+        ["Buff", "HasReservation", "TotemCastsAlone", "OngoingSkill", "Persistent", "GeneratesRemnants", "GeneratesInfusion", "Fire", "Cold", "Lightning", "AttackInPlace"],
     ))
     out.push(charge_curse_mana(make_supplemental_skill(
         "Temporal Chains", "Metadata/Items/Gems/SkillGemTemporalChains", "Skill Gems", 7i32, 0.0, 0i32, 0i32, 1i32,

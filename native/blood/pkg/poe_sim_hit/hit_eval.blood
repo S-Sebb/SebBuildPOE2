@@ -83,6 +83,8 @@ pub struct HitDynState {
     pub war_banner_active: bool,
     pub attrition_more: f64,
     pub ambush_more: f64,
+    pub elemental_conflux_more: f64 = 0.0,
+    pub savage_fury_more: f64 = 0.0,
     pub ancestral_boost: bool,
     pub boosts_known: bool = false,        // a replay says which uses are Boosted
     pub intimidate_effect: f64 = 1.0,
@@ -483,6 +485,7 @@ priv fn evaluate_hit_with_medved_stacks(
     let eff_moving: bool = dyn_state.moving || dyn_state.is_moving
     let eff_travel: bool = tpl.is_travel || dyn_state.is_travel
     let global_more: f64 = tpl.base_global_more * dyn_state.attrition_more * dyn_state.ambush_more
+        * (1.0 + std.f64.max(0.0, dyn_state.savage_fury_more))
     let ancestral = ancestral_share(tpl, dyn_state, atk_time)
     global_more = global_more * (1.0 + ancestral * tpl.attack_procs.ancestral_more)
     if dyn_state.enemy_low_life { global_more = global_more * tpl.more_vs_low_life }
@@ -528,11 +531,12 @@ priv fn evaluate_hit_with_medved_stacks(
 
     let archon_m: f64 = if dyn_state.archon_active { 1.0 + 0.20 * dyn_state.archon_effect } else { 1.0 }
     let vamp_phys_m: f64 = if dyn_state.vampiric_boost || dyn_state.vampiric_disk { 1.30 } else { 1.0 }
+    let ec_m: f64 = 1.0 + std.f64.max(0.0, dyn_state.elemental_conflux_more) / 3.0
     let more_t: [f64; 5] = [
         tpl.base_more_by_type[DT_PHYS] * archon_m * vamp_phys_m,
-        tpl.base_more_by_type[DT_FIRE],
-        tpl.base_more_by_type[DT_COLD],
-        tpl.base_more_by_type[DT_LIGHT],
+        tpl.base_more_by_type[DT_FIRE] * ec_m,
+        tpl.base_more_by_type[DT_COLD] * ec_m,
+        tpl.base_more_by_type[DT_LIGHT] * ec_m,
         tpl.base_more_by_type[DT_CHAOS] * archon_m,
     ]
 

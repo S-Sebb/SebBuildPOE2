@@ -1723,6 +1723,11 @@ pub struct TimelineConfig {
     pub wither_increases_fire_hit: bool = false,
     pub wither_no_expire_on_ignited: bool = false,
     pub wither_infinite_duration: bool = false,
+    // Wave 2A S1 offensive/resource Spirit buffs (defaulted for backward compatibility)
+    pub attrition_cull_s: f64 = 0.0,
+    pub pb_storage_rate: f64 = 0.0,
+    pub pb_max_stored: f64 = 0.0,
+    pub siphon_infusion_chance: f64 = 0.0,
 }
 
 @derive(Copy, Eq)
@@ -1788,6 +1793,11 @@ pub struct TimelineState {
     pub extract_acc: f64 = 0.0,
     pub extra_extract: i32 = 0i32,   // Impales the next hit extracts on top of one
     pub plague_eligible_poisons: f64 = 0.0,
+    pub pb_stored: f64 = 0.0,
+    pub pb_novas_released: i32 = 0i32,
+    pub pb_nova_dmg_dealt: f64 = 0.0,
+    pub siphon_infusions_exp: f64 = 0.0,
+    pub attrition_culled: bool = false,
     pub primary_hits: f64 = 0.0,
     pub culmination: [Culmination; 4] = [Culmination {}; 4],
     pub cadence: CadenceState = CadenceState {},
@@ -2283,6 +2293,10 @@ pub struct TimelineReport {
     pub frenzy_wait_s: f64 = 0.0,
     pub eviscerate_sustained: bool = false,
     pub plague_eligible_poisons: f64 = 0.0,
+    pub pb_novas_released: i32 = 0i32,
+    pub pb_nova_dmg_dealt: f64 = 0.0,
+    pub siphon_infusions_exp: f64 = 0.0,
+    pub attrition_culled: bool = false,
     pub primary_hits: f64 = 0.0,
     pub scenario: ScenarioKind,
     pub mana_settles: bool = true,

@@ -598,6 +598,17 @@ priv fn is_ineligible_primary_skill_name(name: str) -> bool {
         | "liberator's chariot"
         | "echoing strikes"
         | "shock and awe"
+        | "alchemist's boon"
+        | "archmage"
+        | "elemental conflux"
+        | "eternal rage"
+        | "grim bargain"
+        | "mana remnants"
+        | "overwhelming presence"
+        | "plague bearer"
+        | "savage fury"
+        | "siphon elements"
+        | "trinity"
         // Duplicity.txt:13-19. A channelled stance that waits for an enemy
         // to hit you. No probe may score it as a repeatable free attack.
         | "duplicity" => true,

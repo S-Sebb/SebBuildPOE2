@@ -3494,6 +3494,10 @@ priv fn build_template_opts(
     if hrim_aft > 0.0 {
         opts.attack_procs.aftershock_chance = opts.attack_procs.aftershock_chance + hrim_aft
     }
+    let (tr_m30, tr_q_spd) = resolve_trinity_for_opts(world, state, ws, ws_stats, opts.gemling_alt_quality)
+    opts.trinity_more_per_30 = tr_m30
+    opts.trinity_q_speed_inc = tr_q_spd
+    opts.extra_flat_mana_cost = opts.extra_flat_mana_cost + resolve_archmage_mana_cost_for_opts(world, state, ws, ws_stats, sk_spec, opts.gemling_alt_quality)
     apply_lineage_options(mut opts, world, state, sk_spec, ws, ws_stats, sup_meta.lineage, is_boss)
     opts
 }
@@ -3837,6 +3841,7 @@ priv fn append_ws_dynamic_tree_deltas(
     mut tree_deltas: Vec<sebbuild.poe_types.StatDelta>,
 ) {
     append_persistent_support_deltas(world, state, ws, mut tree_deltas)
+    append_offensive_spirit_deltas(world, state, ws, mut tree_deltas)
     append_herald_damage(state, ws, mut tree_deltas)
     // 0. R23 Code 2 #1: Building Toxins (15986), Stacking Toxins (63759), and Weapon Mastery:
     //    Bombardment (18378) grant +1 to max Poisons (`tree-1.0.0.json`). Only emit if the
@@ -5096,6 +5101,7 @@ pub struct TimelineRunFlags {
     pub blessing_life_s: f64 = 0.0,
     pub has_attrition: bool = false,
     pub attrition_gem_lv: i32 = 20i32,
+    pub spirit_buffs: SpiritBuffConfig = SpiritBuffConfig {},
     pub has_seething_metal: bool = false,
     pub has_buried_blade_source: bool = false,
     pub has_into_the_breach: bool = false,
@@ -5584,6 +5590,7 @@ priv fn scan_timeline_run_flags_for_ws(
     let has_dagger_eq: bool = false
     let has_two_hand_eq: bool = false
     let has_shield_eq: bool = false
+    let has_talisman_eq: bool = false
     let active_rf_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
     for item_idx in active_rf_its.view_of() {
         let it = state.items[item_idx]
@@ -5617,6 +5624,7 @@ priv fn scan_timeline_run_flags_for_ws(
                     let cls = world.items.bases[bid.to_u64()].item_class
                     if cls == "One Hand Swords" || cls == "Two Hand Swords" { has_sword_eq = true }
                     if cls == "Daggers" { has_dagger_eq = true }
+                    if cls == "Talismans" || cls == "Talisman" { has_talisman_eq = true }
                     if sebbuild.poe_items.is_two_hand_weapon_class(cls) { has_two_hand_eq = true }
                 },
                 .None => {},
@@ -5993,6 +6001,13 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hob_bleed_mag_inc = herald_of_blood_bleed_mag_inc(eff_lv)
         } else if sn == "herald of plague" {
             rf.plague = plague_spread(eff_lv, eff_q, rf.gemling_alt_quality)
+        } else if sn == "trinity" || sn == "elemental conflux" || sn == "overwhelming presence"
+            || sn == "archmage" || sn == "eternal rage" || sn == "savage fury"
+            || sn == "plague bearer" || sn == "mana remnants" || sn == "alchemist's boon"
+            || sn == "siphon elements" || sn == "grim bargain" {
+            let aura_eff_pct: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_AURA_MAG_INC)
+                + ws_stats.stats.get(sebbuild.poe_types.STAT_AURA_MAGNITUDE_INC)
+            record_offensive_spirit_buff(mut rf.spirit_buffs, sn, eff_lv, eff_q, ws_stats, aura_eff_pct, rf.gemling_alt_quality, has_talisman_eq, sk.supports.view_of())
         } else if sn == "herald of chayula" {
             rf.has_hoc = true
             rf.hoc_gem_lv = eff_lv
@@ -6080,6 +6095,7 @@ priv fn scan_timeline_run_flags_for_ws(
             // Charge_Regulation.txt:170-298,328-330. GGPK act_int.lua normal quality adds 120 ms per point.
             rf.charge_reg_speed_inc = (18i32 + (std.num.clamp(eff_lv, 14i32, 40i32) - 13i32) / 4i32).to_f64() / 100.0
             if !rf.gemling_alt_quality { rf.charge_reg_interval_s = 10.0 + 0.12 * eff_q }
+            record_offensive_spirit_buff(mut rf.spirit_buffs, sn, eff_lv, eff_q, ws_stats, 0.0, rf.gemling_alt_quality, has_talisman_eq, sk.supports.view_of())
         } else if sn == "wind dancer" {
             rf.has_wind_dancer = true
             rf.wd_gem_lv = eff_lv
@@ -6117,6 +6133,7 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "attrition" {
             rf.has_attrition = true
             rf.attrition_gem_lv = eff_lv
+            record_offensive_spirit_buff(mut rf.spirit_buffs, sn, eff_lv, eff_q, ws_stats, 0.0, rf.gemling_alt_quality, has_talisman_eq, sk.supports.view_of())
         } else if sn == "seething metal" {
             rf.has_seething_metal = true
             rf.sm_gem_lv = eff_lv
@@ -6735,6 +6752,7 @@ priv fn scan_timeline_run_flags(
     if rf2.attrition_gem_lv > rf1.attrition_gem_lv || !rf1.has_attrition {
         rf1.attrition_gem_lv = rf2.attrition_gem_lv
     }
+    rf1.spirit_buffs = merge_spirit_buff_config(rf1.spirit_buffs, rf2.spirit_buffs)
     if rf2.jagged_edge_gem_lv > rf1.jagged_edge_gem_lv || !rf1.has_jagged_edge {
         rf1.jagged_edge_gem_lv = rf2.jagged_edge_gem_lv
         rf1.jagged_edge_extra = rf2.jagged_edge_extra
@@ -6796,6 +6814,7 @@ pub struct StepCtx {
     pub rage_on_bleeding_hit: f64 = 0.0,
     pub has_attrition: bool,
     pub attrition_gem_lv: i32,
+    pub spirit_buffs: SpiritBuffConfig = SpiritBuffConfig {},
     pub has_into_the_breach: bool,
     pub has_volatility: bool,
     pub has_shadow_assault: bool,
@@ -7125,6 +7144,16 @@ priv fn eval_step_with_ctx(
         let att_cap: f64 = (39.0 + att_lv.to_f64()) / 100.0
         let pres_s: f64 = std.f64.max(0.0, t - st.boss_spawn_t)
         dyn_st.attrition_more = 1.0 + std.f64.min(att_cap, 0.01 * std.f64.floor(pres_s / 2.0))
+    }
+    if ctx.spirit_buffs.has_elemental_conflux {
+        dyn_st.elemental_conflux_more = ctx.spirit_buffs.ec_more_frac
+    }
+    if ctx.spirit_buffs.has_archmage && ctx.tpl.is_spell && !ctx.is_channelled {
+        dyn_st.extra_light_gain = dyn_st.extra_light_gain + ctx.spirit_buffs.archmage_extra_light_frac
+    }
+    if ctx.spirit_buffs.has_savage_fury && ctx.spirit_buffs.sf_has_talisman {
+        dyn_st.savage_fury_more = ctx.spirit_buffs.sf_more_dmg_frac
+        dyn_st.inc_speed = dyn_st.inc_speed + SAVAGE_FURY_ONSLAUGHT_SPEED_INC
     }
     if dyn_st.is_ambush {
         // Driven by expended Darkness from Shroud (2% more per Darkness), never a hardcoded 25%.
@@ -7490,6 +7519,7 @@ priv fn build_utility_state(
     u.sb_cd_s = rf.sb_cd_s
     u.enabled = has_any || u.has_sg || u.has_br || u.has_eclipse || u.has_nm || u.has_sb || u.dune_disk.damage > 0.0
     u.has_charge_regulation = rf.has_charge_reg
+    u.has_grim_bargain = rf.spirit_buffs.has_grim_bargain
     u.mark_atziri_loss_pct = rf.mark_atziri_loss_pct
     u.wc_atziri_loss_pct = rf.wc_atziri_loss_pct
     u.curse_atziri_loss_pct = rf.curse_atziri_loss_pct
@@ -8612,6 +8642,11 @@ priv fn run_template_timeline_impl(
     let enemy = target
     if tpl.zero_ele_res_in_presence { enemy.res = tpl.enemy_res }
     else if tpl.doryani_light_res_in_presence { enemy.res[sebbuild.poe_sim_hit.DT_LIGHT] = tpl.enemy_res[sebbuild.poe_sim_hit.DT_LIGHT] }
+    let op_in_presence: bool = rflags.weapon_range_m <= 4.0 * sebbuild.poe_uniques.bespoke_alphas_howl_presence_radius_mult(rflags.bespoke_ab) * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0))
+    if rflags.spirit_buffs.has_overwhelming_presence && op_in_presence {
+        enemy.ele_threshold = std.f64.max(1.0, enemy.ele_threshold * rflags.spirit_buffs.op_ailment_mult)
+        enemy.poise_threshold = std.f64.max(1.0, enemy.poise_threshold * rflags.spirit_buffs.op_stun_mult)
+    }
     let has_berserk_eff: bool = rflags.has_berserk && !rflags.no_rage_effect
     let use_loss: f64 = if rflags.costly_type >= 0i32 && sk_spec.skill_types.has(rflags.costly_type.to_u8()) { 0.03 } else { 0.0 }
     let sess_cfg = make_session_config_ex(
@@ -9038,6 +9073,7 @@ priv fn run_template_timeline_impl(
         },
         has_attrition: rflags.has_attrition,
         attrition_gem_lv: rflags.attrition_gem_lv,
+        spirit_buffs: rflags.spirit_buffs,
         has_into_the_breach: rflags.has_into_the_breach,
         has_volatility: rflags.has_volatility,
         has_shadow_assault: has_shadow_assault,
@@ -9365,14 +9401,20 @@ priv fn run_template_timeline_impl(
         es_regen_s: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S),
         base_kill_degen_s: 0.0,
         // Regeneration without decay. With decay it would only slow the loss, which is not credited.
-        eternal_rage_per_s: if ws_stats.stats.get(sebbuild.poe_types.STAT_NO_RAGE_LOSS) > 0.0 { ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_REGEN_PER_S) } else { 0.0 },
+        eternal_rage_per_s: (if ws_stats.stats.get(sebbuild.poe_types.STAT_NO_RAGE_LOSS) > 0.0 { ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_REGEN_PER_S) } else { 0.0 })
+            + rflags.spirit_buffs.eternal_rage_per_s,
         rage_delay_s: rflags.rage_delay_s,
         life_on_kill_net: life_on_kill_amount(ws_stats),
         mana_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL),
         mana_on_kill_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL_PCT) / 100.0,
         mana_on_remnant_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_REMNANT_PCT) / 100.0,
-        mrem_per_globe: 0.0,
-        has_mrem: false,
+        mrem_per_globe: rflags.spirit_buffs.mrem_per_globe,
+        has_mrem: rflags.spirit_buffs.has_mrem,
+        mrem_khatal: rflags.mrem_khatal || rflags.spirit_buffs.mrem_khatal,
+        attrition_cull_s: rflags.spirit_buffs.attrition_cull_s,
+        pb_storage_rate: rflags.spirit_buffs.pb_storage_rate,
+        pb_max_stored: rflags.spirit_buffs.pb_max_stored,
+        siphon_infusion_chance: rflags.spirit_buffs.siphon_infusion_chance,
         blood_price_pct: eff_bp_pct,
         boss_life_reserved_pct: eff_bp_pct,
         skill_dur_mult: skill_dur_mult,
@@ -9439,7 +9481,6 @@ priv fn run_template_timeline_impl(
         primary_cooldown_s: tpl.cooldown_s,
         primary_arakaali: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_ARAKAALI),
         primary_khatal: rflags.itb_khatal,
-        mrem_khatal: rflags.mrem_khatal,
         primary_medved: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEDVED),
         primary_meginord: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEGINORD),
         primary_sustained: sup_meta.sustained,
@@ -9803,6 +9844,17 @@ priv fn skill_is_persistent_buff(
         || sk_low == "feral invocation"
         || sk_low == "reaper's invocation"
         || sk_low == "projected mirage"
+        || sk_low == "alchemist's boon"
+        || sk_low == "archmage"
+        || sk_low == "elemental conflux"
+        || sk_low == "eternal rage"
+        || sk_low == "grim bargain"
+        || sk_low == "mana remnants"
+        || sk_low == "overwhelming presence"
+        || sk_low == "plague bearer"
+        || sk_low == "savage fury"
+        || sk_low == "siphon elements"
+        || sk_low == "trinity"
 }
 
 priv fn skill_projectile_component_active(
@@ -11067,6 +11119,7 @@ priv fn build_defense_extras_for_ws(
         ex.has_defiance_banner = rf.has_defiance_banner
         ex.has_dread_banner = rf.has_dread_banner
         ex.has_charge_regulation_endurance = rf.has_charge_reg
+        ex.charge_reg_end_more_def_pct = rf.spirit_buffs.charge_reg_end_more_def_pct
         if rf.has_barkskin && ws_stats.max_es > 0.0 && ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) > 0.0 {
             let bs_pct: f64 = sebbuild.poe_sim_defense.barkskin_es_lost_pct(rf.barkskin_gem_lv, rf.barkskin_quality, rf.gemling_alt_quality)
             ex.barkskin_es_lost_frac = bs_pct / 100.0
@@ -12230,7 +12283,18 @@ priv fn is_ineligible_primary_skill_name(sk_low: str) -> bool {
         | "charge regulation"
         | "time of need"
         | "archon of chayula"
-        | "jagged edge" => true,
+        | "jagged edge"
+        | "alchemist's boon"
+        | "archmage"
+        | "elemental conflux"
+        | "eternal rage"
+        | "grim bargain"
+        | "mana remnants"
+        | "overwhelming presence"
+        | "plague bearer"
+        | "savage fury"
+        | "siphon elements"
+        | "trinity" => true,
         _ => false,
     }
 }

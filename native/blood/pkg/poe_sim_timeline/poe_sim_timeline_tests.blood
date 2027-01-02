@@ -9336,3 +9336,63 @@ test "W2-U3 Blackflame and Cospri's Will govern Ignite resistance, Fire hit With
     let rep_cw = simulate_timeline(cfg_cw, hit_fire_ignite_with_wither)
     assert rep_cw.direct_dps > rep_cw_off.direct_dps
 }
+
+priv fn hit_poison_small(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 10.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE | HIT_FLAG_CAN_SHOCK
+    h.pre_phys = 0.0
+    h.post_phys = 0.0
+    h.pre_fire = 100.0
+    h.post_fire = 100.0
+    h.post_light = 100.0
+    h.pre_chaos = 500.0
+    h.post_chaos = 500.0
+    h.poison_chance = 1.0
+    h.poison_res_mult = 1.0
+    h.poison_mag_mult = 5.0
+    h.poison_dur_base = 4.0
+    h.poison_max_stacks = 2i32
+    h.hit_chance = 1.0
+    h.ail_flags = sebbuild.combat_sim.FLAG_IS_PLAYER | sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_CAN_SHOCK
+    h
+}
+
+priv fn hit_attr_cull(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let dmg: f64 = if t < 0.1 { 960000.0 } else { 10.0 }
+    let h = HitEvalOutput.simple_phys(0.5, dmg, 0.0)
+    h.hit_chance = 1.0
+    h
+}
+
+test "Wave 2A S1 Attrition boss cull fires only after cull threshold elapsed" {
+    let cfg_early = make_base_cfg(.Boss, 10.0)
+    cfg_early.boss_max_hp = 1000.0
+    cfg_early.attrition_cull_s = 26.0
+    let rep_early = simulate_timeline(cfg_early, hit_clear_overkill)
+    assert !rep_early.attrition_culled
+
+    let cfg_late = make_base_cfg(.Boss, 40.0)
+    cfg_late.boss_max_hp = 1000000.0
+    cfg_late.attrition_cull_s = 5.0
+    let rep_late = simulate_timeline(cfg_late, hit_attr_cull)
+    assert rep_late.attrition_culled
+}
+
+test "Wave 2A S1 Plague Bearer stores poison damage and releases Plague Nova" {
+    let cfg = make_base_cfg(.Boss, 15.0)
+    cfg.boss_max_hp = 1000000.0
+    cfg.pb_storage_rate = 0.08
+    cfg.pb_max_stored = 50.0
+    let rep = simulate_timeline(cfg, hit_poison_small)
+    assert rep.pb_novas_released >= 1i32
+    assert rep.pb_nova_dmg_dealt >= 50.0 - 1e-6
+}
+
+test "Wave 2A S1 Siphon Elements tracks elemental infusion spawns on ignite and shock" {
+    let cfg = make_base_cfg(.Boss, 12.0)
+    cfg.boss_max_hp = 1000000.0
+    cfg.siphon_infusion_chance = 0.07
+    cfg.session_cfg.ail_cfg.ailment_threshold = 10.0
+    let rep = simulate_timeline(cfg, hit_poison_small)
+    assert rep.siphon_infusions_exp > 0.0
+}
