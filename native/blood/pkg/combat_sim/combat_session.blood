@@ -244,41 +244,69 @@ priv fn sort_dots_by_a(mut v: Vec<TimedDot>) {
     }
 }
 
-priv fn sift_down_dot_prob_min(mut v: Vec<DotProb>, root: u64, end_excl: u64) {
-    // Hold the root outside the heap and promote the same children the
-    // swap-based sift would choose. This preserves even unequal-probability
-    // ties and writes each promoted element once.
+priv fn sift_down_strongest(mut v: Vec<DotProb>, root: u64, end_excl: u64) {
     let item = v[root]
     let i = root
     while i < end_excl / 2u64 {
         let left = i * 2u64 + 1u64
         let right = left + 1u64
-        let smallest = if right < end_excl && v[right].dps < v[left].dps { right } else { left }
-        if item.dps <= v[smallest].dps { break }
-        v[i] = v[smallest]
-        i = smallest
+        let top = if right < end_excl && v[right].dps > v[left].dps { right } else { left }
+        if item.dps >= v[top].dps { break }
+        v[i] = v[top]
+        i = top
     }
     if i != root { v[i] = item }
 }
 
-priv fn sort_dot_prob_desc(mut v: Vec<DotProb>) {
-    let n = v.len()
-    if n <= 1u64 {
-        return
-    }
-    let start = n / 2u64
+// The strongest instances decide nearly everything, so order only as many as count.
+priv fn heap_strongest(mut v: Vec<DotProb>) {
+    let start = v.len() / 2u64
     while start > 0u64 {
         start = start - 1u64
-        sift_down_dot_prob_min(mut v, start, n)
+        sift_down_strongest(mut v, start, v.len())
     }
-    let end = n
-    while end > 1u64 {
-        end = end - 1u64
-        let tmp = v[0u64]
-        v[0u64] = v[end]
-        v[end] = tmp
-        sift_down_dot_prob_min(mut v, 0u64, end)
+}
+
+// The strongest of the first `left`, which are `left - 1` afterwards.
+priv fn take_strongest(mut v: Vec<DotProb>, left: u64) -> DotProb {
+    let it = v[0u64]
+    v[0u64] = v[left - 1u64]
+    if left > 2u64 { sift_down_strongest(mut v, 0u64, left - 1u64) }
+    it
+}
+
+// What weaker instances can still add once this little chance is left is lost in rounding.
+priv const NO_CHANCE: f64 = 1e-15
+
+// Only the strongest instance counts. Hits of one kind leave equal instances, so a handful
+// of groups replaces dozens of them: sort by insertion and merge equals on the way.
+priv fn expected_strongest_dps(mut active: Vec<DotProb>) -> f64 {
+    let groups = 0u64
+    for i in 0u64..active.len() {
+        let it = active[i]
+        let at = groups
+        while at > 0u64 && active[at - 1u64].dps < it.dps { at -= 1u64 }
+        if at > 0u64 && active[at - 1u64].dps == it.dps && active[at - 1u64].weight == it.weight {
+            active[at - 1u64].prob = 1.0 - (1.0 - active[at - 1u64].prob) * (1.0 - it.prob)
+            continue
+        }
+        let k = groups
+        while k > at {
+            active[k] = active[k - 1u64]
+            k -= 1u64
+        }
+        active[at] = it
+        groups += 1u64
     }
+    let total = 0.0
+    let survival = 1.0
+    for i in 0u64..groups {
+        let it = active[i]
+        total = total + it.dps * it.prob * survival * it.weight
+        survival = survival * (1.0 - it.prob)
+        if survival <= NO_CHANCE { break }
+    }
+    total
 }
 
 // Exact expected DPS of top-K strongest active independent Bernoulli DoT instances.
@@ -309,20 +337,8 @@ priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
         } else { true }
         if certain { return peak }
     }
-    sort_dot_prob_desc(mut active)
-    if k_cap == 1u64 {
-        let total = 0.0
-        let survival = 1.0
-        for i in 0u64..n {
-            let it = active[i]
-            total = total + it.dps * it.prob * survival * it.weight
-            survival = survival * (1.0 - it.prob)
-            if survival <= 0.0 {
-                break
-            }
-        }
-        return total
-    }
+    if k_cap == 1u64 { return expected_strongest_dps(mut active) }
+    heap_strongest(mut active)
     let dp = Vec.with_capacity<f64>(k_cap)
     dp.push(1.0)
     for _ in 1u64..k_cap {
@@ -330,14 +346,14 @@ priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
     }
     let total = 0.0
     for i in 0u64..n {
-        let it = active[i]
+        let it = take_strongest(mut active, n - i)
         let p = it.prob
         let q = 1.0 - p
         let prob_open = 0.0
         for c in 0u64..k_cap {
             prob_open = prob_open + dp[c]
         }
-        if prob_open <= 0.0 {
+        if prob_open <= NO_CHANCE {
             break
         }
         total = total + it.dps * p * prob_open * it.weight
