@@ -27,40 +27,11 @@ pub fn SemVer.cmp(a: SemVer, b: SemVer) -> std.Ordering {
     }
 }
 
-pub fn SemVer.eq(a: SemVer, b: SemVer) -> bool {
-    a.major == b.major && a.minor == b.minor && a.patch == b.patch
-}
-
 pub fn SemVer.gt(a: SemVer, b: SemVer) -> bool {
     match SemVer.cmp(a, b) {
         .Greater => true,
         _ => false,
     }
-}
-
-pub fn SemVer.lt(a: SemVer, b: SemVer) -> bool {
-    match SemVer.cmp(a, b) {
-        .Less => true,
-        _ => false,
-    }
-}
-
-pub fn SemVer.ge(a: SemVer, b: SemVer) -> bool {
-    !SemVer.lt(a, b)
-}
-
-pub fn SemVer.le(a: SemVer, b: SemVer) -> bool {
-    !SemVer.gt(a, b)
-}
-
-pub fn SemVer.to_str(v: SemVer) -> str {
-    let out = std.bytes.Bytes.with_capacity(24u64)
-    push_i64_dec(mut out, v.major)
-    out.push_byte(46u8)
-    push_i64_dec(mut out, v.minor)
-    out.push_byte(46u8)
-    push_i64_dec(mut out, v.patch)
-    out.to_str() ?? "0.0.0"
 }
 
 priv fn push_i64_dec(mut out: std.bytes.Bytes, v: i64) {

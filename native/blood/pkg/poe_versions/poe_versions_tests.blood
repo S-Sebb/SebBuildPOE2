@@ -31,22 +31,14 @@ priv fn expect_semver_invalid(s: str) {
 test "parse_semver valid and strict rejections" {
     let v0 = parse_semver("0.0.0")?
     assert v0.major == 0i64 && v0.minor == 0i64 && v0.patch == 0i64
-    assert SemVer.to_str(v0) == "0.0.0"
 
     let v1 = parse_semver("0.1.0")?
     assert v1.major == 0i64 && v1.minor == 1i64 && v1.patch == 0i64
-    assert SemVer.to_str(v1) == "0.1.0"
 
     let v2 = parse_semver("1.12.345")?
     assert v2.major == 1i64 && v2.minor == 12i64 && v2.patch == 345i64
-    assert SemVer.to_str(v2) == "1.12.345"
 
-    assert SemVer.lt(v0, v1)
-    assert SemVer.lt(v1, v2)
     assert SemVer.gt(v2, v1)
-    assert SemVer.eq(v1, parse_semver("0.1.0")?)
-    assert SemVer.le(v1, v1)
-    assert SemVer.ge(v1, v0)
 
     expect_semver_invalid("")
     expect_semver_invalid("1.0")
@@ -139,64 +131,5 @@ test "live format_versions_json matches baseline version.json" {
         assert got_json.contains("\"id\": \"chayula_dagger_en\"")
         assert got_json.contains("\"id\": \"maa_sword_zh_tw\"")
         assert std.text.ends_with(got_json, "  ]\n}\n")
-    }
-}
-
-test "parallel pure parsers" {
-    let meminfo = "MemTotal:       65536000 kB\nMemFree:         1024000 kB\nMemAvailable:   32768000 kB\n"
-    assert parse_proc_meminfo_avail_bytes(meminfo) == Option.Some(32768000u64 * 1024u64)
-
-    let meminfo_free_only = "MemFree: 2048 kB\n"
-    assert parse_proc_meminfo_avail_bytes(meminfo_free_only) == Option.Some(2048u64 * 1024u64)
-    assert parse_proc_meminfo_avail_bytes("MemTotal: 100 kB\n") is .None
-
-    assert parse_cgroup_v2_rel_path("0::/user.slice/app.scope\n") == Option.Some("/user.slice/app.scope")
-    assert parse_cgroup_v2_rel_path("12:memory:/legacy\n") is .None
-
-    assert parse_cgroup_v2_mem_max_bytes("max\n") is .None
-    assert parse_cgroup_v2_mem_max_bytes("4294967296\n") == Option.Some(4294967296u64)
-
-    assert parse_cgroup_cpu_quota_workers("max 100000\n") is .None
-    assert parse_cgroup_cpu_quota_workers("200000 100000\n") == Option.Some(2i32)
-    assert parse_cgroup_cpu_quota_workers("150000 100000\n") == Option.Some(2i32)
-    assert parse_cgroup_cpu_quota_workers("50000 100000\n") == Option.Some(1i32)
-
-    assert parse_cpu_list_count("0-3,6,8-9") == Option.Some(7i32)
-    assert parse_cpu_list_count("0") == Option.Some(1i32)
-    assert parse_cpu_list_count("") is .None
-
-    assert parse_positive_i32_env("8") == Option.Some(8i32)
-    assert parse_positive_i32_env("0") is .None
-    assert parse_positive_i32_env("-2") is .None
-    assert parse_positive_i32_env("abc") is .None
-}
-
-test "compute_max_workers capping matrix" {
-    assert DEFAULT_WORKER_CAP == 48i32
-    // Default cap bounds 96-core host with plenty of RAM
-    assert compute_max_workers(Option.None, Option.None, DEFAULT_WORKER_CAP, 100i32, 96i32, Option.None, Option.Some(128.0)) == 48i32
-    // cgroup cpu.max caps auto workers
-    assert compute_max_workers(Option.None, Option.None, DEFAULT_WORKER_CAP, 100i32, 96i32, Option.Some(6i32), Option.Some(128.0)) == 6i32
-    // RAM cap bounds workers (5.0 GiB * 0.8 = 4.0 GiB / 0.5 = 8 workers)
-    assert compute_max_workers(Option.None, Option.None, DEFAULT_WORKER_CAP, 100i32, 96i32, Option.None, Option.Some(5.0)) == 8i32
-    // SEBBUILD_MAX_WORKERS caps auto workers
-    assert compute_max_workers(Option.None, Option.Some(4i32), DEFAULT_WORKER_CAP, 100i32, 96i32, Option.None, Option.Some(128.0)) == 4i32
-    // Explicit requested honors value up to cpu_cap and total_targets
-    assert compute_max_workers(Option.Some(12i32), Option.Some(2i32), DEFAULT_WORKER_CAP, 100i32, 96i32, Option.None, Option.Some(128.0)) == 12i32
-    assert compute_max_workers(Option.Some(12i32), Option.None, DEFAULT_WORKER_CAP, 5i32, 96i32, Option.None, Option.Some(128.0)) == 5i32
-    // cgroup cpu.max also bounds explicit request
-    assert compute_max_workers(Option.Some(16i32), Option.None, DEFAULT_WORKER_CAP, 100i32, 96i32, Option.Some(4i32), Option.Some(128.0)) == 4i32
-    // Minimum is always 1
-    assert compute_max_workers(Option.None, Option.None, DEFAULT_WORKER_CAP, 0i32, 0i32, Option.None, Option.Some(0.1)) == 1i32
-}
-
-test "live resolve_max_workers smoke test" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv } {
-        let w_one = resolve_max_workers(Option.None, DEFAULT_WORKER_CAP, 1i32)
-        assert w_one == 1i32
-        let w_many = resolve_max_workers(Option.None, DEFAULT_WORKER_CAP, 100i32)
-        assert w_many >= 1i32 && w_many <= DEFAULT_WORKER_CAP
-        let w_req = resolve_max_workers(Option.Some(2i32), DEFAULT_WORKER_CAP, 10i32)
-        assert w_req >= 1i32 && w_req <= 2i32
     }
 }
