@@ -1302,6 +1302,21 @@ test "lv 25 and 30 skill scaling with dialla desire and gem level stats" {
     let tpl_notag = build_skill_hit_template(ws30, sk, eq, sups_dialla.view_of(), EnemyDefenseProfile.zero())
     assert tpl_notag.effective_gem_lv == 25i32
 
+    // Levels for corrupted gems reach gems the player corrupted, never skills without a gem.
+    let sb_corrupted = sb.clone()
+    sb_corrupted.add(sebbuild.poe_types.STAT_CORRUPTED_GEM_LV, 1.0)
+    let ws_corrupted = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_corrupted)
+    let clean = make_eq("Scale Strike")
+    clean.uncorrupted = true
+    let granted = make_eq("Scale Strike")
+    granted.granted_by_item = true
+    let level_21 = clean.clone()
+    level_21.gem_lv = 21i32
+    for (e, want) in [(eq.clone(), 26i32), (clean, 25i32), (granted, 25i32), (level_21, 27i32)] {
+        assert effective_gem_lv_with_supports(ws_corrupted, sk, e, sups_dialla.view_of(), TemplateBuildOptions.default()) == want
+    }
+
     // Overflow clamps at Lv 40 -> AD 300%
     let sb_cap = sb30.clone()
     sb_cap.add(sebbuild.poe_types.STAT_ALL_GEM_LV, 20.0)

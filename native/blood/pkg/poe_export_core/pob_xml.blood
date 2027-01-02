@@ -29,6 +29,7 @@ pub struct PobSkillSpec {
     pub source: str = "",
     pub slot: str = "",
     pub triggered_by: str = "",
+    pub corrupted: bool = false,
 }
 
 pub struct PobItemEntry {
@@ -770,6 +771,7 @@ pub fn build_pob2_xml_with_weapon_sets(
             push_attr_i64(mut out, "level", sk.level.to_i64())
             push_attr_i64(mut out, "quality", sk.quality.to_i64())
             push_attr_bool(mut out, "enabled", sk.enabled)
+            if sk.corrupted { push_attr_bool(mut out, "corrupted", true) }
             out.push_str(" />\n")
             if has_children.contains(sk_i) {
                 let emitted_gems = Set.new<str>()

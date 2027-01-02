@@ -190,6 +190,7 @@ pub fn skill_fingerprint(sk: sebbuild.poe_types.EquippedSkill) -> u64 {
     h = fnv1a_str(h, sk.role)
     h = fnv1a_bool(h, sk.granted_by_item)
     h = fnv1a_bool(h, sk.granted_by_asc)
+    if sk.uncorrupted { h = fnv1a_bool(h, true) }
     mix64(h)
 }
 

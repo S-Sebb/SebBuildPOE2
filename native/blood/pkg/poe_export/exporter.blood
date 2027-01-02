@@ -6207,6 +6207,8 @@ fn build_pob_stage_spec_full_with_variants(
                 source: sk_source,
                 slot: sk_slot,
                 triggered_by: eq.triggered_by.clone(),
+                corrupted: !is_item_granted && !is_asc_granted
+                    && sebbuild.poe_types.gem_is_corrupted(eq, sebbuild.poe_types.corrupted_gem_levels(st.items.view_of())),
             })
         }
     }

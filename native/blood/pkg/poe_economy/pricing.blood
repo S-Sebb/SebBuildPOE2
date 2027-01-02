@@ -1583,6 +1583,7 @@ pub fn estimate_build_total_cost_div(
     let gems = 0.0
     let quality = 0.0
     let sockets = 0.0
+    let corrupted_lv = sebbuild.poe_types.corrupted_gem_levels(state.items.view_of())
     if !is_campaign {
         for sk in state.skills {
             if !sk.enabled { continue }
@@ -1594,6 +1595,15 @@ pub fn estimate_build_total_cost_div(
                 let prisms = (std.num.clamp(sk.quality, 0i32, 20i32) + 4i32) / 5i32
                 quality = quality + prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
                 sockets = sockets + host_socket_price(db, sk.supports.len())
+                // docs/ASSUMPTIONS.md, G-MECH-22: every second Vaal Orb spoils the gem's sockets, quality
+                // or level. Uncut gems raise the level afterwards, so only the other two are paid twice.
+                if sk.gem_lv <= 20i32 && sebbuild.poe_types.gem_is_corrupted(sk, corrupted_lv) {
+                    let orb = db.currency_prices.lookup_str("vaal orb") ?? 0.0
+                    if orb <= 0.0 { unknown_count = unknown_count + 1i32 }
+                    gems = gems + 2.0 * orb
+                    quality = quality + prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
+                    sockets = sockets + host_socket_price(db, sk.supports.len())
+                }
             }
             for sup in sk.supports {
                 let lc = estimate_lineage_support_cost_div(db, sup, tier)

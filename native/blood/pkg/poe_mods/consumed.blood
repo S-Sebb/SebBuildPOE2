@@ -318,6 +318,7 @@ fn character_rows() -> Vec<StatRow> {
         glob("skills_deal_you_x%_of_mana_cost_as_physical_damage", sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT),
         glob("attacks_base_mana_cost_+_%_of_maximum_mana", sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_MANA), glob("base_life_cost_+_with_non_channelling_spells_%_maximum_life", sebbuild.poe_types.STAT_SPELL_COST_PCT_MAX_LIFE),
         glob("spells_cost_life_instead_of_mana_%", sebbuild.poe_types.STAT_SPELL_MANA_COST_TO_LIFE_PCT),
+        glob("skills_from_corrupted_gems_cost_life_instead_of_%_mana_cost", sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_CORRUPTED),
         // Keywords.txt:3531-3545. Iron Grip's own bonus, Projectile Attack damage, is not credited.
         glob("keystone_iron_grip", sebbuild.poe_types.STAT_NO_STR_LIFE), glob("keystone_iron_will", sebbuild.poe_types.STAT_NO_STR_LIFE), glob("keystone_iron_will", sebbuild.poe_types.STAT_SPELL_DMG_PER_2_STR),
         glob("unique_body_armour_maximum_energy_shield_override_is_%_of_strength", sebbuild.poe_types.STAT_ES_IS_PCT_OF_STR), glob("converts_all_armour_to_evasion_rating", sebbuild.poe_types.STAT_ARMOUR_TO_EVASION_ALL),

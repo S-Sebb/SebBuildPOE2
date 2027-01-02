@@ -242,7 +242,6 @@ pub struct TemplateBuildOptions {
     pub is_sword_skill: bool = false,
     pub is_slam_skill: bool = false,
     pub is_aura_skill: bool = false,
-    pub is_corrupted_gem: bool = false,
     // Dauntless stationary ramp, Burgeon channel ramp, and Momentum moving bonus.
     pub dauntless_req_s: f64 = 0.0,
     pub dauntless_per_step: f64 = 0.0,
@@ -406,7 +405,6 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         is_wind_skill: false,
         is_slam_skill: false,
         is_aura_skill: false,
-        is_corrupted_gem: false,
         dauntless_req_s: 0.0,
         dauntless_per_step: 0.0,
         dauntless_cap: 0.0,
@@ -1127,9 +1125,8 @@ pub fn effective_gem_lv_with_supports(
     if opts.is_fire_skill || opts.is_cold_skill || opts.is_lightning_skill {
         bonus = bonus + sb.get(sebbuild.poe_types.STAT_ELEMENTAL_GEM_LV)
     }
-    if opts.is_corrupted_gem {
-        bonus = bonus + sb.get(sebbuild.poe_types.STAT_CORRUPTED_GEM_LV)
-    }
+    let corrupted_lv: f64 = sb.get(sebbuild.poe_types.STAT_CORRUPTED_GEM_LV)
+    if corrupted_lv != 0.0 && sebbuild.poe_types.gem_is_corrupted(eq, corrupted_lv) { bonus = bonus + corrupted_lv }
     for se in supports {
         for d in se.stat_deltas {
             if d.id == sebbuild.poe_types.STAT_ALL_GEM_LV {
@@ -2071,6 +2068,7 @@ pub fn build_skill_hit_template_with_opts(
     let mana_cost_inc_mult: f64 = std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MANA_COST_INC) / 100.0)
     let life_cost_inc_mult: f64 = std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_LIFE_COST_INC) / 100.0)
     let partial_m2l_pct: f64 = (if skill.is_spell { sb.get(sebbuild.poe_types.STAT_SPELL_MANA_COST_TO_LIFE_PCT) } else { 0.0 }) + sb.get(sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_PCT) + sb.get(sebbuild.poe_types.STAT_MANA_COST_CONVERTED_TO_LIFE)
+        + (if sebbuild.poe_types.gem_is_corrupted(eq, sb.get(sebbuild.poe_types.STAT_CORRUPTED_GEM_LV)) { sb.get(sebbuild.poe_types.STAT_EX_CORRUPTED_MANA_TO_LIFE_PCT) } else { 0.0 })
     let hybrid_life_cost_frac: f64 = if converts_to_life { 0.0 } else { std.f64.clamp(partial_m2l_pct / 100.0, 0.0, 1.0) }
     let eb_mult: f64 = if has_eb { 2.0 } else { 1.0 }
     let is_cps: bool = opts.is_cost_per_second || skill.is_cost_per_second

@@ -128,10 +128,11 @@ priv fn carry_skills(
             let known = for s in out { if s.name == sk.name && (s.weapon_sets_mask & mask) != 0u8 { break true } } else { false }
             if known { continue }
             let eq = sebbuild.poe_types.EquippedSkill {
-                name: sk.name.clone(), skill_id: id, gem_lv: whole(attr(gems[h], "level")), quality: whole(attr(gems[h], "quality")),
+                name: sk.name.clone(), skill_id: id, gem_lv: std.num.max(1i32, whole(attr(gems[h], "level")) + whole(attr(gems[h], "corruptLevel"))), quality: whole(attr(gems[h], "quality")),
                 weapon_sets_mask: mask, role: role_of(sk),
                 granted_by_item: source.starts_with("Item:"), granted_by_asc: source.starts_with("Tree:"),
                 triggered_by: if sk.name == meta { "" } else { meta.clone() },
+                uncorrupted: attr(gems[h], "corrupted") != "true",
             }
             for x in gems {
                 let name = attr(x, "nameSpec")

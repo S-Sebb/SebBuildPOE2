@@ -482,6 +482,25 @@ pub struct EquippedSkill {
     pub distance_m: f64 = -1.0,
     // Kept for waves and bosses: the player does not press it on ordinary packs.
     pub off_packs: bool = false,
+    // The player keeps this gem uncorrupted although the gear rewards corrupted gems.
+    pub uncorrupted: bool = false,
+}
+
+// Is this a Corrupted gem? Level 21 only comes from corruption. Below that a gem is corrupted
+// when the gear adds levels to corrupted gems: corruption has no penalty of its own
+// (Keywords.txt:3605). Skills from items, the Ascendancy and weapons have no gem.
+pub fn gem_is_corrupted(eq: EquippedSkill, gear_levels: f64) -> bool {
+    if eq.granted_by_item || eq.granted_by_asc || skill_is_default_weapon_attack(eq.name) { return false }
+    eq.gem_lv > 20i32 || (gear_levels > 0.0 && !eq.uncorrupted)
+}
+
+// Levels the equipped items give to corrupted gems.
+pub fn corrupted_gem_levels(items: [LiteralItem]) -> f64 {
+    let n: f64 = 0.0
+    for it in items {
+        for d in it.global_stats.view_of() { if d.id == STAT_CORRUPTED_GEM_LV { n += d.val } }
+    }
+    n
 }
 
 pub struct JewelRecord {
