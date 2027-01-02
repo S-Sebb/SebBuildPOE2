@@ -62,44 +62,6 @@ fn offhand_ws_num(slot: sebbuild.poe_types.ItemSlot) -> i32 {
 // ---------------------------------------------------------------------------
 // Unified Keystone Queries (Tree + FleshCrucible Jewel + Unique Keystones)
 // ---------------------------------------------------------------------------
-fn item_grants_keystone(
-    it: sebbuild.poe_types.LiteralItem,
-    ks_norm: str,
-) -> bool {
-    if it.rarity != .Unique { return false }
-    for ln in it.unique_lines {
-        if sebbuild.poe_types.norm_key(ln) == ks_norm {
-            return true
-        }
-        let low = sebbuild.poe_types.norm_key(ln)
-        if std.text.contains(low, ks_norm) {
-            return true
-        }
-    }
-    false
-}
-
-// Unified Chaos Inoculation check across passive tree, FleshCrucible jewel,
-// and equipped unique item keystones.
-pub fn has_ci(state: sebbuild.poe_types.BuildState) -> bool {
-    if state.shared_nodes.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
-        return true
-    }
-    if state.disconnected_nodes.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
-        return true
-    }
-    for j in state.jewels {
-        if j.kind == .FleshCrucible && sebbuild.poe_types.norm_key(j.keystone_name) == "chaos inoculation" {
-            return true
-        }
-    }
-    for it in state.items {
-        if item_grants_keystone(it, "chaos inoculation") {
-            return true
-        }
-    }
-    false
-}
 
 // Return bitmask of weapon sets (bit0=WS1, bit1=WS2, bit2=WS3) where Giant's Blood 2H wielding is legal.
 pub fn compute_allow_gb_ws(
@@ -358,38 +320,4 @@ pub fn apply_multi_slot_swap_with_uniques(
     let cand = clone_build_state(base_state)
     cand.items = new_items
     .Some(cand)
-}
-
-pub fn apply_pair_swap_with_uniques(
-    cat: sebbuild.poe_catalog.Catalog,
-    base_state: sebbuild.poe_types.BuildState,
-    slot_a: sebbuild.poe_types.ItemSlot,
-    item_a: sebbuild.poe_types.LiteralItem,
-    slot_b: sebbuild.poe_types.ItemSlot,
-    item_b: sebbuild.poe_types.LiteralItem,
-    stage_attr_bud: Option<i32>,
-    pinned_slots: [sebbuild.poe_types.ItemSlot],
-    udb_opt: Option<view sebbuild.poe_uniques.UniqueDb>,
-) -> Option<sebbuild.poe_types.BuildState> {
-    let upd = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(2u64)
-    let a = sebbuild.poe_gear_synth.clone_literal_item(item_a)
-    a.slot = slot_a
-    let b = sebbuild.poe_gear_synth.clone_literal_item(item_b)
-    b.slot = slot_b
-    upd.push(a)
-    upd.push(b)
-    apply_multi_slot_swap_with_uniques(cat, base_state, upd.view_of(), stage_attr_bud, pinned_slots, udb_opt)
-}
-
-pub fn apply_pair_swap(
-    cat: sebbuild.poe_catalog.Catalog,
-    base_state: sebbuild.poe_types.BuildState,
-    slot_a: sebbuild.poe_types.ItemSlot,
-    item_a: sebbuild.poe_types.LiteralItem,
-    slot_b: sebbuild.poe_types.ItemSlot,
-    item_b: sebbuild.poe_types.LiteralItem,
-    stage_attr_bud: Option<i32>,
-    pinned_slots: [sebbuild.poe_types.ItemSlot],
-) -> Option<sebbuild.poe_types.BuildState> {
-    apply_pair_swap_with_uniques(cat, base_state, slot_a, item_a, slot_b, item_b, stage_attr_bud, pinned_slots, .None)
 }
