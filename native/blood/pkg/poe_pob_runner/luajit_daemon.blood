@@ -174,7 +174,7 @@ pub fn lua_core_script() -> str {
     b.push_str("        local ehpDisabled = {}\n")
     b.push_str("        local hasValour = env.configInput and (tonumber(env.configInput.valourStacks) or 0) > 0\n")
     b.push_str("        for _, grp in ipairs(build.skillsTab.socketGroupList or {}) do\n")
-    b.push_str("            if grp.enabled and grp[\"set\" .. resolvedWs] ~= false then\n")
+    b.push_str("            if grp.enabled then\n")
     b.push_str("                for _, gem in ipairs(grp.gemList or {}) do\n")
     b.push_str("                    local ge = gem.enabled and (gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect))\n")
     b.push_str("                    local ss = ge and ge.statSets and ge.statSets[1]\n")
