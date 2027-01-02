@@ -5854,3 +5854,21 @@ test "a timeline's uptimes equal the full ailment report" {
     for i in 0u64..40u64 { shuffled.shock_events.push(st.shock_events[39u64 - i]) }
     assert std.f64.abs(finish_ail_uptimes(shuffled, 15.0).shock_uptime - quick.shock_uptime) < 1e-12
 }
+
+test "repeated ailment magnitudes add up as the sorted events do" {
+    let evs = Vec.new<BleedEv>()
+    for i in 0u64..90u64 {
+        let size = (i * 7u64) % 11u64
+        evs.push(BleedEv { st: 0.0, ex: if i % 9u64 == 0u64 { 0.5 } else { 9.0 }, q: 0.9 - size.to_f64() * 0.03, dps: 10.0 + size.to_f64() * 3.7 })
+    }
+    let sum = 0.0
+    let q = 1.0
+    for back in 0u64..11u64 {
+        for i in 0u64..90u64 {
+            if i % 9u64 == 0u64 || (i * 7u64) % 11u64 != 10u64 - back { continue }
+            sum = sum + q * (1.0 - evs[i].q) * evs[i].dps
+            q = q * evs[i].q
+        }
+    }
+    assert active_bleed_dps_at(evs, 1.0) == sum
+}

@@ -824,34 +824,47 @@ priv fn active_bleed_dps_at(evs: [BleedEv], now_t: f64) -> f64 {
         }
         return sum
     }
-    // Short target lifetimes usually leave only a handful of distinct
-    // magnitudes. Sort those on the stack. Preserve the general sort for
-    // equal magnitudes with different probabilities (rounding depends on
-    // tie order), non-finite damage and longer event histories.
-    if evs.len() <= 16u64 {
-        let pairs = [BleedPair { q: 0.0, dps: 0.0 }; 16]
-        let n = 0u64
-        let ordered = for e in evs {
-            if !(e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9) { continue }
-            if !std.f64.is_finite(e.dps) { break false }
-            let j = n
-            while j > 0u64 && pairs[j - 1u64].dps < e.dps {
-                pairs[j] = pairs[j - 1u64]
-                j -= 1u64
-            }
-            if j > 0u64 && pairs[j - 1u64].dps == e.dps && pairs[j - 1u64].q != e.q { break false }
-            pairs[j] = BleedPair { q: e.q, dps: e.dps }
-            n += 1u64
-        } else { true }
-        if ordered {
-            let sum = 0.0
-            let q = 1.0
-            for i in 0u64..n {
-                sum = sum + q * (1.0 - pairs[i].q) * pairs[i].dps
-                q = q * pairs[i].q
-            }
-            return sum
+    // A fight repeats a handful of magnitudes. Count each of them on the stack,
+    // largest first, instead of sorting every event. Preserve the general sort
+    // for equal magnitudes with different probabilities (rounding depends on
+    // tie order), non-finite damage and many distinct magnitudes.
+    let sizes = [BleedPair { q: 0.0, dps: 0.0 }; 32]
+    let counts = [0u32; 32]
+    let n = 0u64
+    let counted = for e in evs {
+        if !(e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9) { continue }
+        if !std.f64.is_finite(e.dps) { break false }
+        let (lo, hi) = (0u64, n)
+        while lo < hi {
+            let mid = (lo + hi) / 2u64
+            if sizes[mid].dps > e.dps { lo = mid + 1u64 } else { hi = mid }
         }
+        if lo < n && sizes[lo].dps == e.dps {
+            if sizes[lo].q != e.q { break false }
+            counts[lo] += 1u32
+            continue
+        }
+        if n == 32u64 { break false }
+        let k = n
+        while k > lo {
+            sizes[k] = sizes[k - 1u64]
+            counts[k] = counts[k - 1u64]
+            k -= 1u64
+        }
+        sizes[lo] = BleedPair { q: e.q, dps: e.dps }
+        counts[lo] = 1u32
+        n += 1u64
+    } else { true }
+    if counted {
+        let sum = 0.0
+        let q = 1.0
+        for i in 0u64..n {
+            for _ in 0u32..counts[i] {
+                sum = sum + q * (1.0 - sizes[i].q) * sizes[i].dps
+                q = q * sizes[i].q
+            }
+        }
+        return sum
     }
     let active = Vec.new<BleedPair>()
     for e in evs {
