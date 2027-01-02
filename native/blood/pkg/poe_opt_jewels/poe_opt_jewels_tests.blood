@@ -1123,15 +1123,18 @@ test "W8-07: UndyingHateJewel emits Kingslayer override at any endgame stage wit
     }
 } }
 
-test "Chase revisits a three-mod tree placeholder at the final jewel budget" {
+test "The best rare jewel takes the modifiers worth most, at the number the stage may have" {
+    let worth = std.Map.new<str, f64>()
+    let entries: [(str, f64); 5] = [
+        ("inc_crit_dmg", 0.3), ("inc_attack", 0.2), ("inc_as", 0.1), ("inc_evasion", 0.05), ("inc_ms", -1.0),
+    ]
+    for (key, w) in entries { worth.insert(key.clone(), w) }
     let stage = make_stage(.Chase, .None)
-    let .Some(.StandardRare(seed)) = tree_socket_jewel(stage, 11753i32, false) else { assert false; return }
-    let .Some(.StandardRare(full)) = finished_tree_socket_jewel(stage, seed.socket_nid, false) else { assert false; return }
-    assert seed.mods.len() == 3u64 && full.mods.len() == 4u64
-    assert full.socket_nid == seed.socket_nid && full.base_type == seed.base_type
-    assert full.mods[3].stat_key == "inc_ms" && full.mods[3].value > 0.0
-    let .Some(.StandardRare(late)) = finished_tree_socket_jewel(make_stage(.Late, .None), seed.socket_nid, false) else { assert false; return }
-    assert late.mods.len() == 3u64
+    let .Some(.StandardRare(seed)) = best_rare_jewel(stage, worth, 11753i32, true) else { assert false; return }
+    let .Some(.StandardRare(full)) = best_rare_jewel(stage, worth, 11753i32, false) else { assert false; return }
+    assert seed.mods.len() == 3u64 && full.mods.len() == 4u64 && full.socket_nid == 11753i32
+    for m in full.mods.view_of() { assert m.stat_key != "inc_ms" }
+    assert best_rare_jewel(stage, std.Map.new<str, f64>(), 11753i32, false) is .None
 }
 
 test "W9-08: TimeLost and GrandSpectrum JewelRecord keep mod_keys and mod_vals aligned" { provide { std.sys.SystemFs } {

@@ -1500,12 +1500,15 @@ priv fn challenge_shared_primary(
     let finished = best.clone()
     let (limit, _) = sebbuild.poe_opt_jewels.jewel_budget_for_stage(stage, false)
     let changed = false
+    let filler: Option<sebbuild.poe_types.JewelRecord> = .None
     for i in 0u64..best.jewels.len() {
         let j = best.jewels[i]
-        if j.kind != .StandardRare || j.mod_keys.len().to_i32() >= limit
-            || (j.base_name != "Emerald" && j.base_name != "Sapphire") { continue }
-        let .Some(jewel) = sebbuild.poe_opt_jewels.finished_tree_socket_jewel(stage, j.socket_nid, j.base_name == "Sapphire") else { continue }
-        finished.jewels[i] = sebbuild.poe_opt_jewels.jewel_to_record(jewel, world.jewel_geom)
+        if j.kind != .StandardRare || j.mod_keys.len().to_i32() >= limit { continue }
+        if filler is .None { filler = socket_filler(world, spec, stage, best, true, mut evals) }
+        let .Some(jewel) = filler else { break }
+        let placed = jewel.clone()
+        placed.socket_nid = j.socket_nid
+        finished.jewels[i] = placed
         changed = true
     }
     if changed && stage_budget_ok(world.economy, finished, stage) {

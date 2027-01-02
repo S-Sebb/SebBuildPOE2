@@ -1,0 +1,25 @@
+// The rare jewel a trial puts into an empty socket. Its modifiers are those measured to do most
+// for the build, once for a whole search, because a tree search tries thousands of sockets.
+namespace sebbuild.poe_optimizer
+
+fn has_empty_socket(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> bool {
+    for raw in st.shared_nodes.view_of() {
+        if !world.jewel_geom.is_non_sinister_regular_socket(raw) { continue }
+        let filled = for jw in st.jewels.view_of() { if jw.socket_nid == raw { break true } } else { false }
+        if !filled { return true }
+    }
+    false
+}
+
+/// The jewel, to be moved to its socket. `finished` asks for as many modifiers as the stage may have.
+fn socket_filler(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, finished: bool, mut evals: u64,
+) -> Option<sebbuild.poe_types.JewelRecord> {
+    if stage.stage_num == 1i32 { return .None }
+    let now = eval_state(world, spec, stage, st)
+    evals += 1u64
+    let worth = sebbuild.poe_opt_jewels.measure_stat_worth(st, now, stage, mut evals, { s => eval_state(world, spec, stage, s) })
+    let .Some(jewel) = sebbuild.poe_opt_jewels.best_rare_jewel(stage, worth, 0i32, !finished) else { return .None }
+    .Some(sebbuild.poe_opt_jewels.jewel_to_record(jewel, world.jewel_geom))
+}

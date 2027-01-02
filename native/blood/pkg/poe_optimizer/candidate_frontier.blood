@@ -189,7 +189,9 @@ fn benchmark_finalists(
             let fitted = apply_tree_split_state(bundle, st, build_tree_split_state(bundle, anchor))
             fitted.travel_attrs = anchor.travel_attrs.clone()
             fitted.jewels = anchor.jewels.clone()
-            st = prepare_tree_trial(world, csr, spec, stage, prev, fitted)
+            let spent = 0u64
+            let filler: Option<sebbuild.poe_types.JewelRecord> = if has_empty_socket(world, fitted) { socket_filler(world, spec, stage, fitted, false, mut spent) } else { .None }
+            st = prepare_tree_trial(world, csr, spec, stage, prev, fitted, filler)
         }
         if has_stale_supports(st) {
             let (clean, _) = strip_invalid_supports_for_state(world, st)

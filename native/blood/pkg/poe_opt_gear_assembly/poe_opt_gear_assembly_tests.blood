@@ -976,99 +976,31 @@ test "W25A-06 clears stale socket_count and augments on Bejewelled zero-socket i
     assert items[2u64].ilvl == 75i32
 }}
 
-test "W26A-08 R22 MAA 1 #4 belt and jewellery base ranking avoids dead implicits" { provide { std.sys.SystemFs } {
+test "legal_jewellery_bases returns every wearable base for the level and skips CI-fatal bases" { provide { std.sys.SystemFs } {
     let cat = sebbuild.poe_catalog.load_catalog("../..")
-    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
-    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
-    let econ = sebbuild.poe_economy.EconomyDb.empty()
-    let spec = make_spec()
 
-    // 1. Late/Chase non-grenade/non-ammo build must NOT pick Loaded Belt.
-    let late85 = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
-    let items_85 = assemble_stage_items(cat, db, udb, econ, spec, late85, AssembleParams {
-        archetype: "ar",
-    })
-    if get_item_by_slot(items_85.view_of(), .Belt) is .Some(belt) {
-        assert belt.base_name != "Loaded Belt"
-        assert belt.base_name == "Fine Belt"
-    } else {
-        assert false
-    }
+    let bl_82 = legal_jewellery_bases(cat, "Belts", 82i32, false)
+    assert !bl_82.is_empty()
+    assert bl_82.contains("Loaded Belt")
+    assert bl_82.contains("Fine Belt")
+    assert bl_82.contains("Heavy Belt")
 
-    // Level-band checks verify universal (1-3) charm-slot belt ranking over Runemastered/fixed-1-charm bases.
-    let ctx_ar = JewelleryRankCtx { archetype: "ar" }
-    let ctx_ev_es = JewelleryRankCtx { archetype: "ev_es" }
-    let ctx_bm_ci = JewelleryRankCtx { archetype: "es", ci_es_mode: true, blood_magic_active: true }
-    let ctx_bm_ar = JewelleryRankCtx { archetype: "ar", blood_magic_active: true }
-    let ctx_ci_es = JewelleryRankCtx { archetype: "es", ci_es_mode: true }
+    let bl_10 = legal_jewellery_bases(cat, "Belts", 10i32, false)
+    assert !bl_10.is_empty()
+    assert !bl_10.contains("Loaded Belt")
+    assert bl_10.contains("Rawhide Belt")
 
-    let bl_58 = legal_jewellery_bases_sorted(cat, "Belts", 58i32, ctx_ar)
-    assert !bl_58.is_empty() && bl_58[0u64] == "Utility Belt"
-    let bl_52 = legal_jewellery_bases_sorted(cat, "Belts", 52i32, ctx_ar)
-    assert !bl_52.is_empty() && bl_52[0u64] == "Heavy Belt"
-    let bl_45_ar = legal_jewellery_bases_sorted(cat, "Belts", 45i32, ctx_ar)
-    assert !bl_45_ar.is_empty() && bl_45_ar[0u64] == "Plate Belt"
-    let bl_45_ev = legal_jewellery_bases_sorted(cat, "Belts", 45i32, ctx_ev_es)
-    assert !bl_45_ev.is_empty() && bl_45_ev[0u64] == "Wide Belt"
-    let bl_10 = legal_jewellery_bases_sorted(cat, "Belts", 10i32, ctx_ar)
-    assert !bl_10.is_empty() && bl_10[0u64] == "Rawhide Belt"
-
-    // Fixed 1-charm bases and Loaded Belt rank below usable (1-3) charm-slot belts when !uses_grenade_or_ammo.
-    let bl_82 = legal_jewellery_bases_sorted(cat, "Belts", 82i32, ctx_ev_es)
-    let pos_loaded = 999u64
-    let pos_fine = 999u64
-    let pos_util = 999u64
-    let pos_heavy = 999u64
-    let pos_invoking = 999u64
-    for i in 0u64..bl_82.len() {
-        if bl_82[i] == "Loaded Belt" { pos_loaded = i }
-        if bl_82[i] == "Fine Belt" { pos_fine = i }
-        if bl_82[i] == "Utility Belt" { pos_util = i }
-        if bl_82[i] == "Heavy Belt" { pos_heavy = i }
-        if bl_82[i] == "Invoking Belt" { pos_invoking = i }
-    }
-    assert pos_fine < pos_loaded
-    assert pos_util < pos_loaded
-    assert pos_heavy < pos_loaded
-    assert pos_heavy < pos_invoking
-
-    // 2. When grenade/ammo skills ARE active, Loaded Belt ranks at the top.
-    let items_gren = assemble_stage_items(cat, db, udb, econ, spec, late85, AssembleParams {
-        archetype: "ev_es",
-        uses_grenade_or_ammo: true,
-    })
-    if get_item_by_slot(items_gren.view_of(), .Belt) is .Some(belt) {
-        assert belt.base_name == "Loaded Belt"
-    } else {
-        assert false
-    }
-
-    // 3. Under Blood Magic + CI, Heavy Belt beats dead flask-recovery and grenade/ammo bases.
-    let bl_bm_ci = legal_jewellery_bases_sorted(cat, "Belts", 82i32, ctx_bm_ci)
-    assert !bl_bm_ci.is_empty() && bl_bm_ci[0u64] == "Heavy Belt"
-
-    // 4. Under Blood Magic, mana-only jewellery bases rank behind universally useful bases.
-    // Non-CI Blood Magic prefers Rawhide Belt over Linen Belt at low level.
-    let bl_bm_nonci = legal_jewellery_bases_sorted(cat, "Belts", 10i32, ctx_bm_ar)
-    let pos_linen = 999u64
-    let pos_raw = 999u64
-    for i in 0u64..bl_bm_nonci.len() {
-        if bl_bm_nonci[i] == "Linen Belt" { pos_linen = i }
-        if bl_bm_nonci[i] == "Rawhide Belt" { pos_raw = i }
-    }
-    assert pos_raw < pos_linen
-    let am_bm = legal_jewellery_bases_sorted(cat, "Amulets", 82i32, ctx_bm_ar)
-    assert !am_bm.is_empty()
-    assert am_bm[0u64] != "Scarlet Pendant"
-    assert am_bm[0u64] != "Azure Amulet"
-    let rg_bm = legal_jewellery_bases_sorted(cat, "Rings", 82i32, ctx_bm_ar)
-    assert !rg_bm.is_empty() && rg_bm[0u64] == "Biostatic Ring"
-    let am_ci = legal_jewellery_bases_sorted(cat, "Amulets", 82i32, ctx_ci_es)
+    let am_ci = legal_jewellery_bases(cat, "Amulets", 82i32, true)
     assert !am_ci.is_empty()
-    assert am_ci[0u64] != "Bloodstone Amulet"
-    assert am_ci[0u64] != "Crimson Amulet"
-    let rg_ci = legal_jewellery_bases_sorted(cat, "Rings", 82i32, ctx_ci_es)
-    assert !rg_ci.is_empty() && rg_ci[0u64] == "Biostatic Ring"
+    for nm in am_ci.view_of() {
+        assert !sebbuild.poe_uniques.is_ci_fatal_base(nm)
+    }
+
+    let rg_ci = legal_jewellery_bases(cat, "Rings", 82i32, true)
+    assert !rg_ci.is_empty()
+    for nm in rg_ci.view_of() {
+        assert !sebbuild.poe_uniques.is_ci_fatal_base(nm)
+    }
 }}
 
 test "W26A-08 R22 MAA 1 #5 Blood Magic omits dead ManaFlask1 and keeps non-mana unique utility" { provide { std.sys.SystemFs } {

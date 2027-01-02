@@ -844,25 +844,6 @@ pub fn state_has_blood_magic(st: sebbuild.poe_types.BuildState) -> bool {
     false
 }
 
-/// Detect whether any enabled skill uses grenades or crossbow ammunition.
-pub fn state_uses_grenade_or_ammo(
-    gems: sebbuild.poe_gems.GemDB,
-    st: sebbuild.poe_types.BuildState,
-) -> bool {
-    let _ = gems
-    for eq in st.skills.view_of() {
-        if !eq.enabled { continue }
-        let nlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(eq.name)
-        if sebbuild.poe_opt_tree_rules.str_contains(nlow, "grenade")
-            || sebbuild.poe_opt_tree_rules.str_contains(nlow, "ammunition")
-            || sebbuild.poe_opt_tree_rules.str_contains(nlow, "ammo")
-        {
-            return true
-        }
-    }
-    false
-}
-
 pub fn is_node_in_slice(xs: [i32], target: i32) -> bool {
     for x in xs {
         if x == target { return true }

@@ -294,7 +294,6 @@ fn build_initial_seed_and_carry(
         es_hybrid_mode: arch == "ev_es" && !ci_mode,
         chaos_mana_leech_active: false,
         blood_magic_active: state_has_blood_magic(base_st),
-        uses_grenade_or_ammo: state_uses_grenade_or_ammo(world.gems, base_st),
     }
     let assembled = sebbuild.poe_opt_gear_assembly.assemble_stage_items(
         world.catalog, world.items, world.uniques, world.economy, spec, stage, params,
@@ -306,6 +305,9 @@ fn build_initial_seed_and_carry(
     let (base_reval, _br_chg) = revalidate_skills_for_equipped_weapons(world, spec, stage, base_st)
     base_st = restore_asc_choices(base_st, base_reval)
     base_st = sebbuild.poe_opt_skills_spirit.normalize_primary_skills_for_stage(base_st, stage, world.gems)
+    let (jewelled, tried) = fit_jewellery_bases(world, spec, stage, base_st, opts.threads)
+    base_st = jewelled
+    evals = evals + tried
 
     // Evaluate seed + carry-forward candidates in a single parallel batch when threads > 1.
     let cands = Vec.new<sebbuild.poe_types.BuildState>()
@@ -1048,6 +1050,7 @@ fn improve_weapon_set_trees(
     // would benefit. Spend at most a third of this refinement window here.
     let now = clock_ns(world, stage)
     let socket_deadline = if deadline_ns > now { now + (deadline_ns - now) / 3u64 } else { now }
+    let filler = socket_filler(world, spec, stage, st, false, mut evals)
     let shared_blocked = blocked.clone()
     let ts = build_tree_split_state(bundle, st)
     let occupied = ts.ws1.or_with(ts.ws2).or_with(ts.ws3)
@@ -1116,7 +1119,7 @@ fn improve_weapon_set_trees(
                 }
                 if respec_exceeded_with_csr(prev_opt, stage, cand, csr) || !is_state_hygiene_valid(world, bundle, stage, cand) { continue }
                 if sockets {
-                    cand = sync_tree_jewels(world, stage, cand)
+                    cand = sync_tree_jewels(world, stage, cand, filler)
                     if cand.jewels.len() <= st.jewels.len() { continue }
                 }
                 let r = eval_state(world, spec, stage, cand)
@@ -1368,6 +1371,7 @@ priv fn sync_tree_jewels(
     world: sebbuild.poe_sim.WorldContext,
     stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
+    filler: Option<sebbuild.poe_types.JewelRecord>,
 ) -> sebbuild.poe_types.BuildState {
     let (out, _) = prune_orphaned_jewels(st)
     remove_stranded_passives(world, mut out)
@@ -1375,19 +1379,17 @@ priv fn sync_tree_jewels(
         out.jewels = []
         return out
     }
-    let spell = match sebbuild.poe_gems.get_skill_by_name(world.gems, st.primary_boss_skill) {
-        .Some(id) => world.gems.skills[id.to_u64()].is_spell && !world.gems.skills[id.to_u64()].is_attack,
-        .None => false,
-    }
+    let .Some(jw) = filler else { return out }
     for raw in st.shared_nodes.view_of() {
         if !world.jewel_geom.is_non_sinister_regular_socket(raw) { continue }
         let filled = for jw in out.jewels.view_of() {
             if jw.socket_nid == raw { break true }
         } else { false }
         if filled { continue }
-        let .Some(jw) = sebbuild.poe_opt_jewels.tree_socket_jewel(stage, raw, spell) else { continue }
         let before = out.jewels.len()
-        out.jewels.push(sebbuild.poe_opt_jewels.jewel_to_record(jw, world.jewel_geom))
+        let placed = jw.clone()
+        placed.socket_nid = raw
+        out.jewels.push(placed)
         if !stage_budget_ok(world.economy, out, stage) {
             out.jewels.truncate(before)
             break
@@ -1403,9 +1405,10 @@ priv fn prepare_tree_trial(
     stage: sebbuild.poe_types.StageSpec,
     prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     st: sebbuild.poe_types.BuildState,
+    filler: Option<sebbuild.poe_types.JewelRecord>,
 ) -> sebbuild.poe_types.BuildState {
     let gear = sebbuild.poe_sim.prepare_gear(world, st)
-    prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev, st)
+    prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev, st, filler)
 }
 
 priv fn prepare_tree_trial_with_gear(
@@ -1416,8 +1419,9 @@ priv fn prepare_tree_trial_with_gear(
     stage: sebbuild.poe_types.StageSpec,
     prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     st: sebbuild.poe_types.BuildState,
+    filler: Option<sebbuild.poe_types.JewelRecord>,
 ) -> sebbuild.poe_types.BuildState {
-    let synced = sync_tree_jewels(world, stage, st)
+    let synced = sync_tree_jewels(world, stage, st, filler)
     if travel_attrs_missing_any(csr, synced) {
         let (planned, _) = reconcile_travel_prepared(world, csr, spec, stage, prev, synced, gear)
         return planned
@@ -1554,6 +1558,7 @@ fn run_tree_phase_with_deadline_and_req(
     let shared_forb = split_banned.to_indices()
     let init_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
     let socket_bonuses = tree_socket_bonuses(world, bundle, stage, cur_st, split_banned)
+    let filler = socket_filler(world, spec, stage, cur_st, false, mut evals)
 
     let solve_cfg = sebbuild.poe_tree_solver.GlobalSolveConfig {
         budget: shared_budget,
@@ -1600,7 +1605,7 @@ fn run_tree_phase_with_deadline_and_req(
             }
             let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, idxs)
-            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
+            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
             // The start can lack the required node. It must not win as the incumbent.
             let lacks = match extra_req_raw { .Some(id) => !cand_rec.shared_nodes.contains(id), .None => false }
             if lacks || respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
@@ -1635,7 +1640,7 @@ fn run_tree_phase_with_deadline_and_req(
                 if !same_base {
                     let b_cand = clone_build_state(base_tree)
                     b_cand.shared_nodes = base_raw
-                    jac_state = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, b_cand)
+                    jac_state = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, b_cand, filler)
                     // With the probe belt on: its own Armour must not look like a gain of every stat.
                     let bare = inject_stat_delta_on_state(jac_state, sebbuild.poe_types.STAT_LIFE_FLAT, 0.0)
                     let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, bare, gear, mut jac_memo)
@@ -1672,7 +1677,7 @@ fn run_tree_phase_with_deadline_and_req(
             if stage.min_pob_ehp > 0.0 { ehp_price = .Some(gres.ehp_price) }
             let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, gres.nodes.view_of())
-            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
+            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
             let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
             evals = evals + 1u64
             if is_state_hygiene_valid(world, bundle, stage, cand_rec)
@@ -1725,7 +1730,7 @@ fn run_tree_phase_with_deadline_and_req(
                 cand.shared_nodes = idxs_to_raw_ids(csr, sh)
                 cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
                 cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
+                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
                 if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                     .Illegal
                 } else {
@@ -1742,7 +1747,7 @@ fn run_tree_phase_with_deadline_and_req(
                 cand.shared_nodes = idxs_to_raw_ids(csr, pres.shared_nodes.view_of())
                 cand.ws1_nodes = idxs_to_raw_ids(csr, pres.ws1_nodes.view_of())
                 cand.ws2_nodes = idxs_to_raw_ids(csr, pres.ws2_nodes.view_of())
-                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
+                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
                 let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                 evals = evals + 1u64
                 if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
@@ -1790,7 +1795,7 @@ fn run_tree_phase_with_deadline_and_req(
                     cand.shared_nodes = idxs_to_raw_ids(csr, sh)
                     cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
                     cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
+                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
                     if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                         .Illegal
                     } else {
@@ -1809,7 +1814,7 @@ fn run_tree_phase_with_deadline_and_req(
                     cand.shared_nodes = idxs_to_raw_ids(csr, wsres.shared_nodes.view_of())
                     cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
                     cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
-                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
+                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
                     let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                     evals = evals + 1u64
                     if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
@@ -1840,7 +1845,7 @@ fn run_tree_phase_with_deadline_and_req(
     )
     if rep.repaired || fill.changed {
         let cand_raw = apply_tree_split_state(bundle, cur_st, fill.state)
-        let cand = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand_raw)
+        let cand = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand_raw, filler)
         let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand, gear, mut timeline_memo)
         evals = evals + 1u64
         if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)
@@ -3755,16 +3760,23 @@ priv fn try_replace_self_drain_unique_slot(
     }
     // 4. Clean rare fallback on a valid stage base if the unique's base failed synthesis.
     if cands.is_empty() {
-        let base_nm = match it.slot {
-            .Belt => "Fine Belt",
-            .Amulet => "Solar Amulet",
-            .Ring1 | .Ring2 => "Prismatic Ring",
-            _ => it.base_name.clone(),
+        let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
+        let bases = match it.slot {
+            .Belt | .Amulet | .Ring1 | .Ring2 => sebbuild.poe_opt_gear_assembly.legal_jewellery_bases(
+                world.catalog, item_class_for_slot(it.slot), max_lv, ci_sd),
+            _ => {
+                let single = Vec.new<str>()
+                single.push(it.base_name.clone())
+                single
+            },
         }
-        let dummy = sebbuild.poe_gear_synth.clone_literal_item(it)
-        dummy.base_name = base_nm
-        if resynth_rare_for_ehp(world.items, stage, ci_sd, it.slot, dummy, false) is .Some(fb_rare) {
-            cands.push(fb_rare)
+        for base_nm in bases.view_of() {
+            let dummy = sebbuild.poe_gear_synth.clone_literal_item(it)
+            dummy.base_name = base_nm.clone()
+            if resynth_rare_for_ehp(world.items, stage, ci_sd, it.slot, dummy, false) is .Some(fb_rare) {
+                cands.push(fb_rare)
+                break
+            }
         }
     }
     if cands.is_empty() {

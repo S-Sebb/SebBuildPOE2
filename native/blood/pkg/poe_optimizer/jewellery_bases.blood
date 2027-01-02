@@ -1,0 +1,39 @@
+// The amulet, rings and belt a stage starts with. The gear search measures every base again later.
+namespace sebbuild.poe_optimizer
+
+/// Puts each rare amulet, ring and belt on the base that does most for the build, slot by slot.
+fn fit_jewellery_bases(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, threads: u64,
+) -> (sebbuild.poe_types.BuildState, u64) needs { std.tasks.Tasks } {
+    let best = st.clone()
+    let evals = 0u64
+    for slot in [sebbuild.poe_types.ItemSlot.Amulet, .Ring1, .Ring2, .Belt] {
+        let at = for i in 0u64..best.items.len() {
+            if best.items[i].slot == slot && best.items[i].rarity == .Rare { break i }
+        } else { continue }
+        let trials = Vec.new<sebbuild.poe_types.BuildState>()
+        trials.push(best.clone())
+        for base in sebbuild.poe_opt_gear_assembly.legal_jewellery_bases(
+            world.catalog, item_class_for_slot(slot), std.num.min(stage.char_lv, stage.ilvl_cap), is_ci_active(best),
+        ) {
+            if base == best.items[at].base_name { continue }
+            let it = best.items[at].clone()
+            it.base_name = base.clone()
+            it.implicit_lines_override = []
+            let .Some(fin) = finalize_item_preserving_ilvl(world.items, it) else { continue }
+            let t = best.clone()
+            t.items[at] = fin
+            trials.push(t)
+        }
+        let scores = eval_states_maybe_par(world, spec, stage, trials.view_of(), threads)
+        evals += scores.len()
+        let pick = 0u64
+        for i in 1u64..scores.len() {
+            let (a, b) = (scores[i].legality_errors.len(), scores[pick].legality_errors.len())
+            if a < b || (a == b && scores[i].objective > scores[pick].objective + 1e-9) { pick = i }
+        }
+        best = trials[pick].clone()
+    }
+    (best, evals)
+}

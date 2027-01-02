@@ -4573,7 +4573,6 @@ test "W26C-02: blood_magic, grenade/ammo, and has_trap_mine detection" {
         }
         let st = make_test_stage_result(9i32, "Late", 10.0).state
         assert !state_has_blood_magic(st)
-        assert !state_uses_grenade_or_ammo(world.gems, st)
         assert !build_dead_arch_flags_for_state(world, spec, st).has_trap_mine
 
         st.shared_nodes.push(51749i32)
@@ -4587,7 +4586,6 @@ test "W26C-02: blood_magic, grenade/ammo, and has_trap_mine detection" {
         st.skills.push(sebbuild.poe_types.EquippedSkill {
             name: "Explosive Grenade", role: "primary_clear", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
         })
-        assert state_uses_grenade_or_ammo(world.gems, st)
         assert build_dead_arch_flags_for_state(world, spec, st).has_grenade
 
         st.skills.push(sebbuild.poe_types.EquippedSkill {
@@ -5751,17 +5749,20 @@ test "Tree trials price filled sockets, drop stale jewels and index radius bonus
         }
         assert sockets.len() == 2u64
         st.shared_nodes = [sockets[0u64]]
-        let first = sync_tree_jewels(world, stage, st)
+        let spent = 0u64
+        let filler = socket_filler(world, spec, stage, st, false, mut spent)
+        assert filler is .Some(_) && socket_filler(world, spec, act1, st, false, mut spent) is .None
+        let first = sync_tree_jewels(world, stage, st, filler)
         assert first.jewels.len() == 1u64 && first.jewels[0u64].socket_nid == sockets[0u64]
         assert first.jewels[0u64].kind == .StandardRare && first.jewels[0u64].cost_div > 0.0
-        assert sync_tree_jewels(world, stage, first).jewels.len() == 1u64
+        assert sync_tree_jewels(world, stage, first, filler).jewels.len() == 1u64
         first.shared_nodes = [sockets[1u64]]
-        let second = sync_tree_jewels(world, stage, first)
+        let second = sync_tree_jewels(world, stage, first, filler)
         assert second.jewels.len() == 1u64 && second.jewels[0u64].socket_nid == sockets[1u64]
-        assert sync_tree_jewels(world, act1, second).jewels.is_empty()
+        assert sync_tree_jewels(world, act1, second, filler).jewels.is_empty()
         let tight = stage.clone()
         tight.budget_cap_div = .Some(0.0)
-        assert sync_tree_jewels(world, tight, st).jewels.is_empty()
+        assert sync_tree_jewels(world, tight, st, filler).jewels.is_empty()
         let idx = bundle.raw_id_to_idx.lookup(sockets[0u64]) ?? -1i32
         forbidden.set(idx.to_u64())
         assert tree_socket_bonuses(world, bundle, stage, st, forbidden)[idx.to_u64()] == 0.0

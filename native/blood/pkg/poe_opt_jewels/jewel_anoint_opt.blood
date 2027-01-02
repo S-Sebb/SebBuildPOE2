@@ -673,48 +673,34 @@ priv fn score_candidates_for_socket(
     out
 }
 
-// A real, replaceable rare for pricing a new socket during tree search.
-// Use the same capped stage rolls and registered affixes as the jewel sweep.
-pub fn tree_socket_jewel(
-    stage: sebbuild.poe_types.StageSpec,
-    socket_nid: i32,
-    spell: bool,
+/// The rare jewel worth most to the build, on any base, with the rolls and the number of
+/// modifiers the stage may have. A placeholder is a little worse, so that it can be replaced.
+pub fn best_rare_jewel(
+    stage: sebbuild.poe_types.StageSpec, worth: std.Map<str, f64>, socket_nid: i32, placeholder: bool,
 ) -> Option<sebbuild.poe_jewels.Jewel> {
-    if stage.is_campaign() && stage.stage_num == 1i32 { return .None }
-    let (limit, q) = jewel_budget_for_stage(stage, true)
-    non_speed_rare(socket_nid, spell, limit, q)
-}
-
-pub fn finished_tree_socket_jewel(
-    stage: sebbuild.poe_types.StageSpec, socket_nid: i32, spell: bool,
-) -> Option<sebbuild.poe_jewels.Jewel> {
-    if stage.is_campaign() { return .None }
-    let (limit, q) = jewel_budget_for_stage(stage, false)
-    non_speed_rare(socket_nid, spell, limit, q)
-}
-
-priv fn non_speed_rare(
-    socket_nid: i32,
-    spell: bool,
-    limit: i32,
-    q: f64,
-) -> Option<sebbuild.poe_jewels.Jewel> {
-    let base = if spell { "Sapphire" } else { "Emerald" }
-    let keys = if spell { ["inc_spell", "inc_crit_dmg", "inc_es", "mana_regen_pct"] }
-        else { ["inc_attack", "inc_crit_dmg", "inc_evasion", "inc_ms"] }
-    let mods = Vec.new<sebbuild.poe_jewels.RareJewelMod>()
-    for key in keys {
-        if mods.len().to_i32() >= limit { break }
-        let .Some(sp) = sebbuild.poe_jewels.standard_rare_pool_spec(base, key) else { continue }
-        mods.push(sebbuild.poe_jewels.RareJewelMod {
-            affix_type: sp.affix_type.clone(), stat_key: key.clone(),
-            value: roll_value_in_range(sp.min_val, sp.max_val, q), roll_quality: q,
-        })
+    let (limit, q) = jewel_budget_for_stage(stage, placeholder)
+    let best = 0.0
+    let out: Option<sebbuild.poe_jewels.Jewel> = .None
+    for base in ["Ruby", "Emerald", "Sapphire"] {
+        let (pre, suf) = ranked_rare_mods(base, q, worth)
+        let pool = Vec.new<(f64, sebbuild.poe_jewels.RareJewelMod)>()
+        // A rare jewel holds two prefixes and two suffixes.
+        for side in [pre.view_of(), suf.view_of()] {
+            for i in 0u64..std.num.min(2u64, side.len()) { pool.push((-worth_of(worth, side[i].stat_key, side[i].value), side[i].clone())) }
+        }
+        pool.sort_by_key({ x => x.0 })
+        let mods = Vec.new<sebbuild.poe_jewels.RareJewelMod>()
+        let total = 0.0
+        for m in pool {
+            if mods.len().to_i32() >= limit || m.0 >= 0.0 { break }
+            total = total - m.0
+            mods.push(m.1.clone())
+        }
+        if total <= best { continue }
+        best = total
+        out = .Some(.StandardRare(sebbuild.poe_jewels.StandardRareJewel { base_type: base.clone(), socket_nid: socket_nid, mods: mods }))
     }
-    if mods.is_empty() { return .None }
-    .Some(.StandardRare(sebbuild.poe_jewels.StandardRareJewel {
-        base_type: base, socket_nid: socket_nid, mods,
-    }))
+    out
 }
 
 // One modifier, the one worth most on any base.
