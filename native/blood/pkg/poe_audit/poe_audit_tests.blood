@@ -5822,3 +5822,42 @@ test "A build's name decides nothing: the same states under another id evaluate,
         }
     }
 }
+
+test "Blasphemy-socketed curse passes XML parity at its own level/quality/gemId and fails mismatches" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let res = load_audit_resources("../..")
+        let sr = make_w20b03_stage(10i32, "Chase", .Chase)
+        sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Blasphemy", supports: [], gem_lv: 20i32, quality: 0i32,
+                weapon_sets_mask: 3u8, role: "spirit", enabled: true,
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Temporal Chains", supports: [], gem_lv: 20i32, quality: 0i32,
+                weapon_sets_mask: 3u8, role: "curse", enabled: true, triggered_by: "Blasphemy",
+            },
+        ]
+        let ok_xml = "<PathOfBuilding2><Skills><SkillSet id=\"1\" title=\"Chase\"><Skill enabled=\"true\" label=\"Blasphemy\" set1=\"true\" set2=\"true\"><Gem nameSpec=\"Blasphemy\" gemId=\"Metadata/Items/Gems/SkillGemBlasphemy\" level=\"20\" quality=\"0\" enabled=\"true\" /><Gem nameSpec=\"Temporal Chains\" gemId=\"Metadata/Items/Gems/SkillGemTemporalChains\" level=\"20\" quality=\"0\" enabled=\"true\" /></Skill></SkillSet></Skills><Tree activeSpec=\"1\"><Spec title=\"Chase\" nodes=\"\" /></Tree></PathOfBuilding2>"
+        let root_ok = sebbuild.poe_pob_runner.parse_xml(ok_xml)?
+        let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr.clone()], root_ok, 0i32, res, mut f_ok)
+        assert count_finding_code(f_ok.view_of(), "XML_SKILL_MISMATCH") == 0i32
+        assert count_finding_code(f_ok.view_of(), "XML_SUPPORTS_MISMATCH") == 0i32
+        assert count_finding_code(f_ok.view_of(), "XML_GEM_ID_MISMATCH") == 0i32
+        assert count_finding_code(f_ok.view_of(), "XML_GEM_LEVEL_MISMATCH") == 0i32
+        assert count_finding_code(f_ok.view_of(), "XML_GEM_QUALITY_MISMATCH") == 0i32
+
+        let bad_lv_xml = replace_first_substr(ok_xml, "SkillGemTemporalChains\" level=\"20\" quality=\"0\"", "SkillGemTemporalChains\" level=\"1\" quality=\"5\"")
+        let root_lv = sebbuild.poe_pob_runner.parse_xml(bad_lv_xml)?
+        let f_lv = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr.clone()], root_lv, 0i32, res, mut f_lv)
+        assert has_finding_code_sev(f_lv.view_of(), "XML_GEM_LEVEL_MISMATCH", .Critical)
+        assert has_finding_code_sev(f_lv.view_of(), "XML_GEM_QUALITY_MISMATCH", .Critical)
+
+        let bad_id_xml = replace_first_substr(ok_xml, "SkillGemTemporalChains", "SkillGemDespair")
+        let root_id = sebbuild.poe_pob_runner.parse_xml(bad_id_xml)?
+        let f_id = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity([sr], root_id, 0i32, res, mut f_id)
+        assert has_finding_code_sev(f_id.view_of(), "XML_GEM_ID_MISMATCH", .Critical)
+    }
+}

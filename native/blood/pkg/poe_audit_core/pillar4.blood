@@ -987,12 +987,13 @@ pub fn audit_pillar_4_xml(
         }
         // Skills, weapon-set masks & supports (4-tier occurrence-aware matching so duplicate names match cleanly)
         let has_xml_supports = xs.skill_supports.len() == xs.skill_names.len() && !xs.skill_names.is_empty()
-        let exp_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        let raw_exp = Vec.new<sebbuild.poe_types.EquippedSkill>()
         for sk in st.skills {
             if !sk.enabled { continue }
             if (sk.weapon_sets_mask & 3u8) == 0u8 { continue }
-            exp_skills.push(sk.clone())
+            raw_exp.push(sk.clone())
         }
+        let (exp_skills, _exp_children) = fold_triggered_skills_for_xml(raw_exp.view_of())
         let xml_skill_entries = Vec.with_capacity<XmlSkillEntry>(xs.skill_names.len())
         let xml_has_mask = Vec.with_capacity<bool>(xs.skill_names.len())
         for j in 0u64..xs.skill_names.len() {
@@ -1141,6 +1142,86 @@ fn support_multiset_diff(exp: [str], got: [str]) -> (Vec<str>, Vec<str>) {
         }
     }
     (missing, extra)
+}
+
+// Mirrors poe_export_core/pob_xml.blood:find_meta_host_index: an enabled skill
+// with non-empty `triggered_by` folds inside its enabled, non-triggered host
+// `<Skill>` group when their weapon-set masks overlap.
+pub fn find_triggered_host_index(
+    skills: [sebbuild.poe_types.EquippedSkill],
+    child_idx: u64,
+) -> Option<u64> {
+    let child = skills[child_idx]
+    let trig_key = sebbuild.poe_types.norm_key(child.triggered_by)
+    if trig_key.is_empty() || !child.enabled {
+        return .None
+    }
+    let child_ws = child.weapon_sets_mask & 3u8
+    for hi in 0u64..skills.len() {
+        if hi == child_idx { continue }
+        let host = skills[hi]
+        if !host.enabled { continue }
+        // Prevent chained/cyclic absorption.
+        if !sebbuild.poe_types.norm_key(host.triggered_by).is_empty() { continue }
+        if sebbuild.poe_types.norm_key(host.name) != trig_key { continue }
+        let host_ws = host.weapon_sets_mask & 3u8
+        if (host_ws & child_ws) == 0u8 { continue }
+        return .Some(hi)
+    }
+    .None
+}
+
+// Folds `triggered_by` child skills (e.g. a Curse inside Blasphemy or a spell
+// inside Cast on Critical) into their host skill's expected `<Gem>` list so
+// XML-vs-state parity matches PoB2's socketed `<Skill>` grouping without
+// loosening mismatch detection for unlinked or wrong skills/supports.
+pub fn fold_triggered_skills_for_xml(
+    raw_exp: [sebbuild.poe_types.EquippedSkill],
+) -> (Vec<sebbuild.poe_types.EquippedSkill>, Vec<Vec<sebbuild.poe_types.EquippedSkill>>) {
+    let parent_of = Vec.with_capacity<Option<u64>>(raw_exp.len())
+    for i in 0u64..raw_exp.len() {
+        parent_of.push(find_triggered_host_index(raw_exp, i))
+    }
+    let folded = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    let children_per_host = Vec.new<Vec<sebbuild.poe_types.EquippedSkill>>()
+    for hi in 0u64..raw_exp.len() {
+        if parent_of[hi] is .Some(_) { continue }
+        let host = raw_exp[hi].clone()
+        let children = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        let has_children = for ci in 0u64..raw_exp.len() {
+            match parent_of[ci] {
+                .Some(p) => if p == hi { break true },
+                .None => {},
+            }
+        } else { false }
+        if has_children {
+            let seen = Set.new<str>()
+            let _ = seen.insert(sebbuild.poe_types.norm_key(host.name))
+            for s in host.supports.view_of() {
+                let _ = seen.insert(sebbuild.poe_types.norm_key(s))
+            }
+            for ci in 0u64..raw_exp.len() {
+                let is_child = match parent_of[ci] {
+                    .Some(p) => p == hi,
+                    .None => false,
+                }
+                if !is_child { continue }
+                let child = raw_exp[ci].clone()
+                if seen.insert(sebbuild.poe_types.norm_key(child.name)) {
+                    host.supports.push(child.name.clone())
+                }
+                children.push(child.clone())
+                for csup in child.supports.view_of() {
+                    if seen.insert(sebbuild.poe_types.norm_key(csup)) {
+                        host.supports.push(csup.clone())
+                    }
+                }
+            }
+        }
+        folded.push(host)
+        children_per_host.push(children)
+    }
+    (folded, children_per_host)
 }
 
 fn match_xml_skill_indices(

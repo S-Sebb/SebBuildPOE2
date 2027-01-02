@@ -2982,3 +2982,49 @@ test "A banned clear skill is rejected under any of its names and only as a clea
     audit_pillar_1_legality(sr, ctx, mut bad)
     assert has_critical_code(bad.view_of(), "DISALLOWED_CLEAR_SKILL")
 }
+
+test "triggered_by child skills fold inside their host Skill group for XML parity" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Blasphemy", supports: ["Ritualistic Curse"], gem_lv: 20i32, quality: 0i32,
+            weapon_sets_mask: 3u8, role: "spirit", enabled: true,
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Temporal Chains", supports: ["Heightened Curse"], gem_lv: 20i32, quality: 0i32,
+            weapon_sets_mask: 3u8, role: "curse", enabled: true, triggered_by: "Blasphemy",
+        },
+    ]
+    let xs_ok = Pillar4XmlStage {
+        stage_num: 10i32, stage_name: "Chase", passive_ids: [],
+        skill_names: ["Blasphemy"], skill_ws_masks: [3u8],
+        skill_supports: [["Ritualistic Curse", "Temporal Chains", "Heightened Curse"]],
+        item_count: sr.state.items.len().to_i32(), xml_valid: true,
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xs_ok], mut f_ok)
+    assert !has_code(f_ok.view_of(), "XML_SKILLS_MISMATCH")
+    assert !has_code(f_ok.view_of(), "XML_SUPPORTS_MISMATCH")
+
+    // A triggered child placed in a separate XML group instead of inside its host MUST still fail.
+    let xs_split = Pillar4XmlStage {
+        stage_num: 10i32, stage_name: "Chase", passive_ids: [],
+        skill_names: ["Blasphemy", "Temporal Chains"], skill_ws_masks: [3u8, 3u8],
+        skill_supports: [["Ritualistic Curse"], ["Heightened Curse"]],
+        item_count: sr.state.items.len().to_i32(), xml_valid: true,
+    }
+    let f_split = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xs_split], mut f_split)
+    assert has_code(f_split.view_of(), "XML_SUPPORTS_MISMATCH")
+
+    // An extra wrong curse socketed inside Blasphemy MUST still fail.
+    let xs_extra = Pillar4XmlStage {
+        stage_num: 10i32, stage_name: "Chase", passive_ids: [],
+        skill_names: ["Blasphemy"], skill_ws_masks: [3u8],
+        skill_supports: [["Ritualistic Curse", "Temporal Chains", "Heightened Curse", "Despair"]],
+        item_count: sr.state.items.len().to_i32(), xml_valid: true,
+    }
+    let f_extra = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xs_extra], mut f_extra)
+    assert has_code(f_extra.view_of(), "XML_SUPPORTS_MISMATCH")
+}

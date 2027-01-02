@@ -8466,6 +8466,10 @@ fn audit_pillar_4_xml_parity_with_meta(
             let xml_sups = Vec.new<Vec<str>>()
             let xml_sup_gids = Vec.new<Vec<str>>()
             let xml_sup_enabled = Vec.new<Vec<bool>>()
+            let xml_sup_lvs = Vec.new<Vec<i32>>()
+            let xml_sup_lv_ok = Vec.new<Vec<bool>>()
+            let xml_sup_quals = Vec.new<Vec<i32>>()
+            let xml_sup_q_ok = Vec.new<Vec<bool>>()
             let xml_sets = Vec.new<u8>()
             let xml_usws = Vec.new<Option<bool>>()
             let xml_lvs = Vec.new<i32>()
@@ -8532,32 +8536,32 @@ fn audit_pillar_4_xml_parity_with_meta(
                 let sups = Vec.new<str>()
                 let sgids = Vec.new<str>()
                 let sens = Vec.new<bool>()
+                let slvs = Vec.new<i32>()
+                let slv_oks = Vec.new<bool>()
+                let sqs = Vec.new<i32>()
+                let sq_oks = Vec.new<bool>()
                 for gi in 1u64..valid_gems.len() {
                     let ge = valid_gems[gi]
                     let sname_g = sebbuild.poe_pob_runner.elem_get_attr(ge, "nameSpec") ?? ""
                     let (slv, slv_ok) = parse_xml_gem_nonneg_int_attr(ge, "level", 1i32, sname, idx + 1u64, sname_g, mut findings)
                     let (sq, sq_ok) = parse_xml_gem_nonneg_int_attr(ge, "quality", 0i32, sname, idx + 1u64, sname_g, mut findings)
-                    if slv_ok && slv != 1i32 {
-                        sebbuild.poe_audit_core.push_finding(
-                            mut findings, 4i32, .Critical, sname, "XML_SKILL_MISMATCH",
-                            "PoB2 XML SkillSet[${idx + 1u64}] support '$sname_g' on skill '$g0_name' has level=$slv, expected 1",
-                        )
-                    }
-                    if sq_ok && sq != 0i32 {
-                        sebbuild.poe_audit_core.push_finding(
-                            mut findings, 4i32, .Critical, sname, "XML_SKILL_MISMATCH",
-                            "PoB2 XML SkillSet[${idx + 1u64}] support '$sname_g' on skill '$g0_name' has quality=$sq, expected 0",
-                        )
-                    }
                     sups.push(sname_g)
                     sgids.push(sebbuild.poe_pob_runner.elem_get_attr(ge, "gemId") ?? "")
                     sens.push(parked || xml_gem_is_enabled(ge))
+                    slvs.push(slv)
+                    slv_oks.push(slv_ok)
+                    sqs.push(sq)
+                    sq_oks.push(sq_ok)
                 }
                 xml_names.push(g0_name)
                 xml_enabled.push(g0_en)
                 xml_sups.push(sups)
                 xml_sup_gids.push(sgids)
                 xml_sup_enabled.push(sens)
+                xml_sup_lvs.push(slvs)
+                xml_sup_lv_ok.push(slv_oks)
+                xml_sup_quals.push(sqs)
+                xml_sup_q_ok.push(sq_oks)
                 xml_sets.push(smask)
                 xml_usws.push(sk_usws)
                 xml_lvs.push(g0_lv)
@@ -8567,13 +8571,14 @@ fn audit_pillar_4_xml_parity_with_meta(
                 xml_gids.push(g0_gid)
                 xml_skill_ids.push(g0_sid)
             }
-            let exp_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+            let raw_exp_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
             for sk in st.skills {
                 if !sk.enabled { continue }
                 let exp_mask = sk.weapon_sets_mask & 3u8
                 if exp_mask == 0u8 { continue }
-                exp_skills.push(sk.clone())
+                raw_exp_skills.push(sk.clone())
             }
+            let (exp_skills, exp_children) = sebbuild.poe_audit_core.fold_triggered_skills_for_xml(raw_exp_skills.view_of())
             let used = Vec.filled<bool>(xml_names.len(), false)
             let matched_xml = Vec.filled<i32>(exp_skills.len(), -1i32)
             let matched_xml2 = Vec.filled<i32>(exp_skills.len(), -1i32)
@@ -8749,25 +8754,84 @@ fn audit_pillar_4_xml_parity_with_meta(
                             )
                         }
                     }
-                    // Support gemId & enabled parity
+                    // Support & folded meta-child gem level, quality, gemId & enabled parity
                     let s_gids = xml_sup_gids[ci]
                     let s_names = xml_sups[ci]
                     let s_enabled = xml_sup_enabled[ci]
+                    let s_lvs = xml_sup_lvs[ci]
+                    let s_lv_ok = xml_sup_lv_ok[ci]
+                    let s_quals = xml_sup_quals[ci]
+                    let s_q_ok = xml_sup_q_ok[ci]
+                    let host_children = exp_children[ei]
+                    let used_child = Vec.filled<bool>(host_children.len(), false)
                     for gi in 0u64..s_names.len() {
-                        if gi < s_enabled.len() && !s_enabled[gi]
-                            && sebbuild.poe_audit_core.str_vec_contains(sk.supports.view_of(), s_names[gi]) {
-                            sebbuild.poe_audit_core.push_finding(
-                                mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
-                                "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' on skill '${sk.name}' has enabled=\"false\"",
-                            )
+                        let sname_g = s_names[gi]
+                        let s_nk = sebbuild.poe_types.norm_key(sname_g)
+                        let child_idx = -1i32
+                        for chi in 0u64..host_children.len() {
+                            if !used_child[chi] && sebbuild.poe_types.norm_key(host_children[chi].name) == s_nk {
+                                child_idx = chi.to_i32()
+                                used_child[chi] = true
+                                break
+                            }
                         }
-                        if gi < s_gids.len() && !s_gids[gi].is_empty() {
-                            let resolved_sup = resolve_support_name_from_meta_id(s_gids[gi], res, st.skills.view_of())
-                            if !resolved_sup.is_empty() && sebbuild.poe_types.norm_key(resolved_sup) != sebbuild.poe_types.norm_key(s_names[gi]) {
+                        if child_idx >= 0i32 {
+                            let child = host_children[child_idx.to_u64()]
+                            if gi < s_lv_ok.len() && s_lv_ok[gi] && s_lvs[gi] != child.gem_lv {
                                 sebbuild.poe_audit_core.push_finding(
-                                    mut findings, 4i32, .Critical, sname, "XML_GEM_ID_MISMATCH",
-                                    "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' gemId='${s_gids[gi]}' resolves to '$resolved_sup'",
+                                    mut findings, 4i32, .Critical, sname, "XML_GEM_LEVEL_MISMATCH",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] socketed skill '${child.name}' on '${sk.name}' gem level ${s_lvs[gi]} != expected ${child.gem_lv}",
                                 )
+                            }
+                            if gi < s_q_ok.len() && s_q_ok[gi] && s_quals[gi] != child.quality {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_GEM_QUALITY_MISMATCH",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] socketed skill '${child.name}' on '${sk.name}' gem quality ${s_quals[gi]} != expected ${child.quality}",
+                                )
+                            }
+                            if gi < s_enabled.len() && !s_enabled[gi] {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] socketed skill '${child.name}' on '${sk.name}' has enabled=\"false\"",
+                                )
+                            }
+                            if gi < s_gids.len() && !s_gids[gi].is_empty() {
+                                let resolved_child = resolve_skill_name_from_meta_id(s_gids[gi], res, st.skills.view_of())
+                                if !resolved_child.is_empty() && sebbuild.poe_types.norm_key(resolved_child) != sebbuild.poe_types.norm_key(child.name) {
+                                    sebbuild.poe_audit_core.push_finding(
+                                        mut findings, 4i32, .Critical, sname, "XML_GEM_ID_MISMATCH",
+                                        "PoB2 XML SkillSet[${idx + 1u64}] socketed skill '${child.name}' gemId='${s_gids[gi]}' resolves to '$resolved_child'",
+                                    )
+                                }
+                            }
+                        } else {
+                            if gi < s_lv_ok.len() && s_lv_ok[gi] && s_lvs[gi] != 1i32 {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_SKILL_MISMATCH",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] support '$sname_g' on skill '${sk.name}' has level=${s_lvs[gi]}, expected 1",
+                                )
+                            }
+                            if gi < s_q_ok.len() && s_q_ok[gi] && s_quals[gi] != 0i32 {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_SKILL_MISMATCH",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] support '$sname_g' on skill '${sk.name}' has quality=${s_quals[gi]}, expected 0",
+                                )
+                            }
+                            if gi < s_enabled.len() && !s_enabled[gi]
+                                && sebbuild.poe_audit_core.str_vec_contains(sk.supports.view_of(), sname_g) {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] support '$sname_g' on skill '${sk.name}' has enabled=\"false\"",
+                                )
+                            }
+                            if gi < s_gids.len() && !s_gids[gi].is_empty() {
+                                let resolved_sup = resolve_support_name_from_meta_id(s_gids[gi], res, st.skills.view_of())
+                                if !resolved_sup.is_empty() && sebbuild.poe_types.norm_key(resolved_sup) != s_nk {
+                                    sebbuild.poe_audit_core.push_finding(
+                                        mut findings, 4i32, .Critical, sname, "XML_GEM_ID_MISMATCH",
+                                        "PoB2 XML SkillSet[${idx + 1u64}] support '$sname_g' gemId='${s_gids[gi]}' resolves to '$resolved_sup'",
+                                    )
+                                }
                             }
                         }
                     }
@@ -8775,6 +8839,25 @@ fn audit_pillar_4_xml_parity_with_meta(
             }
             for j in 0u64..xml_names.len() {
                 if !used[j] {
+                    let s_names = xml_sups[j]
+                    let s_lvs = xml_sup_lvs[j]
+                    let s_lv_ok = xml_sup_lv_ok[j]
+                    let s_quals = xml_sup_quals[j]
+                    let s_q_ok = xml_sup_q_ok[j]
+                    for gi in 0u64..s_names.len() {
+                        if gi < s_lv_ok.len() && s_lv_ok[gi] && s_lvs[gi] != 1i32 {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, sname, "XML_SKILL_MISMATCH",
+                                "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' on skill '${xml_names[j]}' has level=${s_lvs[gi]}, expected 1",
+                            )
+                        }
+                        if gi < s_q_ok.len() && s_q_ok[gi] && s_quals[gi] != 0i32 {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, sname, "XML_SKILL_MISMATCH",
+                                "PoB2 XML SkillSet[${idx + 1u64}] support '${s_names[gi]}' on skill '${xml_names[j]}' has quality=${s_quals[gi]}, expected 0",
+                            )
+                        }
+                    }
                     sebbuild.poe_audit_core.push_finding(
                         mut findings, 4i32, .Critical, sname, "XML_EXTRA_SKILL",
                         "PoB2 XML SkillSet[${idx + 1u64}] contains extra skill occurrence '${xml_names[j]}'",
