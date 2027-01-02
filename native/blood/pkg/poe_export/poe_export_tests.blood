@@ -4518,3 +4518,44 @@ test "every jewel modifier the optimizer can roll is written in both languages" 
         assert std.text.join(bad, "\n") == ""
     }
 }
+
+priv fn mk_news_test_rare(corrupted: bool, imps: Vec<str>, sockets: i32, augs: Vec<str>) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Storm Coat", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32, corrupted: corrupted, corrupted_implicit_lines: imps.clone(),
+        socket_count: sockets, augments: augs.clone(),
+    }
+}
+
+priv fn mk_news_test_state(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "news_test", stage_num: 1i32, stage_name: "Test", char_lv: 80i32,
+        class_name: "Monk", ascendancy: "Monk1",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [],
+        disconnected_nodes: [], travel_attrs: [], items: [it.clone()], skills: [], jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+}
+
+test "items_news treats re-corrupted implicit or socket changes as new items" {
+    // Old corrupted -> new corrupted with same implicit and socket_count, different augment => Finished.
+    let old_corr = mk_news_test_rare(true, ["+15% to Fire Resistance"], 2i32, ["Desert Rune"])
+    let same_corr_diff_aug = mk_news_test_rare(true, ["+15% to Fire Resistance"], 2i32, ["Storm Rune"])
+    assert items_news(mk_news_test_state(old_corr), mk_news_test_state(same_corr_diff_aug))[0u64] == .Finished
+
+    // Old corrupted -> new corrupted with different corrupted_implicit_lines => New.
+    let diff_imp = mk_news_test_rare(true, ["+15% to Cold Resistance"], 2i32, ["Desert Rune"])
+    assert items_news(mk_news_test_state(old_corr), mk_news_test_state(diff_imp))[0u64] == .New
+
+    // Old corrupted -> new corrupted with different socket_count => New.
+    let diff_sock = mk_news_test_rare(true, ["+15% to Fire Resistance"], 3i32, ["Desert Rune"])
+    assert items_news(mk_news_test_state(old_corr), mk_news_test_state(diff_sock))[0u64] == .New
+
+    // Old corrupted -> new uncorrupted => New.
+    let unc = mk_news_test_rare(false, [], 2i32, ["Desert Rune"])
+    assert items_news(mk_news_test_state(old_corr), mk_news_test_state(unc))[0u64] == .New
+
+    // Old uncorrupted -> new corrupted => Finished.
+    assert items_news(mk_news_test_state(unc), mk_news_test_state(old_corr))[0u64] == .Finished
+}

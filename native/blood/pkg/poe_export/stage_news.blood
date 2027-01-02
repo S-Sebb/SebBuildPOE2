@@ -10,6 +10,7 @@ priv fn same_lines(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.Lite
 priv fn same_finish(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> bool {
     a.augments == b.augments && a.anoint_name == b.anoint_name && a.quality == b.quality && a.catalyst == b.catalyst
         && a.catalyst_quality == b.catalyst_quality && a.corrupted == b.corrupted && a.corrupted_implicit_lines == b.corrupted_implicit_lines
+        && a.socket_count == b.socket_count
 }
 
 @derive(Copy, Eq)
@@ -28,7 +29,8 @@ fn items_news(prev: sebbuild.poe_types.BuildState, st: sebbuild.poe_types.BuildS
                 if used[k] || old.base_name != it.base_name || old.rarity != it.rarity { continue }
                 let fits = match found {
                     .Same => same_lines(old, it) && same_finish(old, it),
-                    .Finished => same_lines(old, it) && (!old.corrupted || it.corrupted),
+                    .Finished => same_lines(old, it)
+                        && (!old.corrupted || (it.corrupted && old.corrupted_implicit_lines == it.corrupted_implicit_lines && old.socket_count == it.socket_count)),
                     _ => it.rarity == .Unique && old.name == it.name,
                 }
                 if !fits { continue }
