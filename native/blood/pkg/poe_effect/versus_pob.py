@@ -93,6 +93,29 @@ CRESCENDO = (
     "Crescendo: PoB2 gives its attack speed to every Strike, the gem only to those before the Final Strike "
     "(data/poe2db_1.0/Crescendo_II.txt)."
 )
+LEECHING = (
+    "Life Leech that full Life does not end: PoB2 then always counts as Leeching (Modules/CalcPerform.lua:1005). "
+    "Our side does so only in the fight, so attack speed without conditions is not compared."
+)
+INEVITABLE = (
+    "Inevitable Critical Hits with two weapons: PoB2 takes the lost Critical Damage Bonus from the main hand, then once "
+    "more from the off-hand (Modules/CalcOffence.lua:4197). The off-hand gets the main hand's bonus here."
+)
+ECHOES = (
+    "Ancestral Call: PoB2 does not count the two Echoes of a Strike, each half its damage (data/poe2db_1.0/Keywords.txt, "
+    "Ancestral Boost). Our hit holds their share, so PoB2's gets the same."
+)
+MIXED = (
+    "Two different weapons: we hit with their mean, PoB2 with each in turn (docs/ASSUMPTIONS.md, G-MECH-14). Their "
+    "lines, the Shock chance and what a part adds to Ailments are not compared on their own, the whole hit is."
+)
+NEVER_ENDS = "Life Leech effects are not removed when Unreserved Life is Filled"
+AUGMENT_SLOTS = {
+    "BodyArmour": "body armour",
+    "Helm": "helmet",
+    "Gloves": "gloves",
+    "Boots": "boots",
+}
 
 
 def ours(u):
@@ -227,6 +250,27 @@ def ailment_gaps(mine, other, limit, base=None):
             yield k, x, y
 
 
+def same_bonus(r):
+    """See INEVITABLE. True when something had to be put right."""
+    main, off = r.get("main"), r.get("off")
+    if (
+        not (main and off)
+        or main.get("CritChance") != 100
+        or off.get("CritChance") != 100
+    ):
+        return False
+    here, there = main["CritMultiplier"], off["CritMultiplier"]
+    if there >= here:
+        return False
+    for k in ("AverageHit", "CritEffect", "CritMultiplier"):
+        off[k] *= here / there
+    # PoB2 keeps the Ailments of the hand it calculates last.
+    for k in ("Poison", "Bleed", "Ignite"):
+        if r["output"].get(f"{k}UnmitigatedDamage"):
+            r["output"][f"{k}UnmitigatedDamage"] *= here / there
+    return True
+
+
 def theirs(r, more=1.0, speed=1.0):
     return joined([hand_hit(h, more, speed) for h in hands(r)])
 
@@ -282,6 +326,17 @@ class Pack:
         return self.items.get(self.slots.get(slot))
 
 
+def weapon_text(state, hand):
+    """What the weapon of a hand does, without its name. None when it holds no weapon."""
+    it = state["items"].get(f"{hand}1") or state["items"].get(f"{hand}2")
+    if not it or not (it.get("local") or it.get("affixes") or it.get("unique_lines")):
+        return None
+    lines = sorted(
+        [a["text"] for a in it.get("affixes") or []] + (it.get("unique_lines") or [])
+    )
+    return it["base_name"], lines, sorted(it.get("augments") or [])
+
+
 def parts(state, pack, augments):
     """(label, our patch, PoB2's slot, its new text). A label without a patch: not comparable."""
     for slot, it in state["items"].items():
@@ -333,8 +388,11 @@ def parts(state, pack, augments):
         head = next((i for i, r in enumerate(rows) if r.startswith("Implicits: ")), -1)
         sizes = []
         for a in worn:
-            m = re.match(r"(.*) \((.*)\)$", a)
-            data = augments.get(m[1], {}).get("slots", {}).get(m[2], {}) if m else {}
+            # "Iron Rune (weapon)", or only the name when the slot decides.
+            m = re.match(r"(.*?)(?: \(([^()]*)\))?$", a)
+            kinds = augments.get(m[1], {}).get("slots", {})
+            own = AUGMENT_SLOTS.get(slot[:-1], "weapon")
+            data = kinds.get((m[2] or own).lower()) or kinds.get("armour", {})
             sizes.append(len("\n".join(data.get("lines", [])).split("\n")))
         fits = len(made) == sum(sizes)
         for i, a in enumerate(worn):
@@ -551,6 +609,11 @@ class Check:
             "todo": todo,
             "links": links,
             "skipped": skipped,
+            "mixed": weapon_text(state, "Weapon") != weapon_text(state, "Offhand"),
+            "leeching": any(
+                NEVER_ENDS in (it or {}).get("unique_lines", [])
+                for it in state["items"].values()
+            ),
             "pob": [
                 pool.submit(self.pob, f"{stage}-{i}", stage, m, skills, xml, items, ids)
                 for i, m in enumerate(moments)
@@ -575,6 +638,13 @@ class Check:
                     print(f"  FAIL {s}: not in this build on both sides")
                     bad += 1
                     continue
+                mended = False
+                if any(x["source"] == "Tree:55135" for x in r["mods"]["critBonusMore"]):
+                    mended = same_bonus(r)
+                    for x in r["without"].values():
+                        same_bonus(x)
+                    if mended:
+                        self.known.add(INEVITABLE)
                 factor = collections.Counter(moreDamage=1.0, speedMore=1.0)
                 for (kind, source), why in ELSEWHERE.items():
                     for row in r["mods"][kind]:
@@ -583,18 +653,33 @@ class Check:
                             self.known.add(why)
                 more, speed = factor["moreDamage"], factor["speedMore"]
                 u0, t0 = ours(base), theirs(r, more, speed)
+                echoes = 1.0
+                for key, x in job["links"][s].items():
+                    if x.startswith("Ancestral Call"):
+                        echoes = (
+                            base["average_hit"] / gear[f"{i}|{s}|{key}"]["average_hit"]
+                        )
+                        self.known.add(ECHOES)
+                mixed = bool(r.get("off")) and job["mixed"]
                 off = []
                 for k, x in u0.items():
                     y = t0[k]
+                    if k == "average hit":
+                        x /= echoes
                     # A damage type that is a sliver of the hit is judged by the hit.
                     share = max(x, y) / max(sum(base["pre"]), 1e-9)
                     if "before" in k and share < limit:
                         continue
-                    if abs(x - y) <= limit * max(abs(y), 1e-9):
+                    # Armour takes more from the smaller hit PoB2 had for the off-hand.
+                    room = 2 * limit if mended and k == "average hit" else limit
+                    if abs(x - y) <= room * max(abs(y), 1e-9):
                         continue
                     sped = any(
                         "Crescendo" in row["source"] for row in r["mods"]["speedInc"]
                     )
+                    if k == "uses per second" and job["leeching"] and not moment:
+                        self.known.add(LEECHING)
+                        continue
                     if k == "uses per second" and sped and 0.8 < x / y < 1:
                         self.known.add(CRESCENDO)
                         continue
@@ -606,6 +691,9 @@ class Check:
                 rate = hits * pace(r) * t0["hit chance"] / 100
                 ailing = our_ailments(base, rate, more), their_ailments(r, more)
                 for k, x, y in ailment_gaps(*ailing, limit):
+                    if mixed and k == "Shock chance":
+                        self.known.add(MIXED)
+                        continue
                     off.append(f"{k} {x:.4g} ours, {y:.4g} PoB2")
                 taken = r["output"].get("PoisonEffMult")
                 if not moment and taken is not None and base["poison_chance"]:
@@ -664,10 +752,29 @@ class Check:
                         if label.startswith("support Heightened Charges of Eviscerate"):
                             self.known.add(HEIGHTENED)
                             continue
+                        if (
+                            label.startswith("support Ancestral Call")
+                            and k == "average hit"
+                        ):
+                            continue
+                        if k == "uses per second" and job["leeching"] and not moment:
+                            self.known.add(LEECHING)
+                            continue
                         if label.startswith("support Crescendo") and k[:4] == "uses":
                             self.known.add(CRESCENDO)
                             continue
-                        if abs(x - y) > limit * max(y, 1e-9):
+                        if abs(x - y) <= (2 * limit if mended else limit) * max(
+                            y, 1e-9
+                        ):
+                            continue
+                        # Without a weapon a use takes another time, and so the share of Echoes.
+                        weapon = (
+                            label.startswith(("Weapon", "Offhand"))
+                            and k == "average hit"
+                        )
+                        if weapon and (mixed or echoes > 1):
+                            self.known.add(MIXED if mixed else ECHOES)
+                        else:
                             found[label].append(
                                 f"{s}, {when}: {k} {x - 1:+.1%} ours, {y - 1:+.1%} PoB2"
                             )
@@ -686,6 +793,9 @@ class Check:
                         limit,
                         ailing,
                     ):
+                        if mixed:
+                            self.known.add(MIXED)
+                            continue
                         found[label].append(
                             f"{s}, {when}: without it, {k} {x:.4g} ours, {y:.4g} PoB2"
                         )
