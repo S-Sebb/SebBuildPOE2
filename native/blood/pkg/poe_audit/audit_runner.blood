@@ -373,16 +373,6 @@ fn load_node_str_id_map_implicit_and_mc(tree_json_path: str) -> (Map<str, i32>, 
     (out, implicit_ids, mc_option_ids)
 }
 
-fn load_node_str_id_map_and_implicit(tree_json_path: str) -> (Map<str, i32>, Set<i32>) needs { std.sys.Fs } fails { AuditError } {
-    let (out, implicit_ids, _mc_opts) = load_node_str_id_map_implicit_and_mc(tree_json_path)?
-    (out, implicit_ids)
-}
-
-pub fn load_node_str_id_map(tree_json_path: str) -> Map<str, i32> needs { std.sys.Fs } fails { AuditError } {
-    let (out, _imp) = load_node_str_id_map_and_implicit(tree_json_path)?
-    out
-}
-
 fn read_reversed_json_str_map(cur: std.json.Cursor, section: str) -> Map<str, str> {
     let out = Map.new<str, str>()
     let sec_opt = try {
@@ -836,82 +826,6 @@ pub fn load_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs
     }
 }
 
-// Fast lightweight loader when caller already has a cached tree/gems or only wants
-// fast JSON/XML/manifest parsing (still loads tree id map + zh_TW reverse maps).
-pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.sys.Fs } {
-    let poe2db_dir = std.path.join(repo_root, "data/poe2db_1.0")
-    let tree_path = std.path.join(repo_root, "data/reference/tree-1.0.0.json")
-    let zh_path = std.path.join(poe2db_dir, "zh_tw_dictionary_1.0.json")
-
-    let has_tree = false
-    let raw_tree = empty_raw_tree()
-    let topology = empty_topology()
-    let str_map = Map.new<str, i32>()
-    let free_or_start_node_ids = Set.new<i32>()
-    let mc_option_node_ids = Set.new<i32>()
-    if fs_exists_safe(tree_path) {
-        try {
-            let (smap, imp_ids, mc_ids) = load_node_str_id_map_implicit_and_mc(tree_path)?
-            str_map = smap
-            free_or_start_node_ids = imp_ids
-            mc_option_node_ids = mc_ids
-            raw_tree = sebbuild.poe_tree_data.load_raw_tree(tree_path)?
-            topology = build_audit_topology(raw_tree)
-            has_tree = true
-        } catch {
-            std.sys.IoError { .. } => has_tree = false,
-            std.json.Bad { .. } => has_tree = false,
-            AuditError { .. } => has_tree = false,
-        }
-    }
-
-    let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(zh_path)
-    let zh_rev_bases = Map.new<str, str>()
-    let zh_rev_uniques = Map.new<str, str>()
-    let zh_rev_skills = Map.new<str, str>()
-    if fs_exists_safe(zh_path) {
-        let raw_opt: Option<std.Vec<u8>> = try {
-            Option.Some(std.sys.Fs.read(zh_path)?)
-        } catch {
-            std.sys.IoError { .. } => .None,
-        }
-        match raw_opt {
-            .Some(raw) => {
-                let c = std.json.Cursor.new(raw.view_of())
-                zh_rev_bases = read_reversed_json_str_map(c, "bases")
-                zh_rev_uniques = read_reversed_json_str_map(c, "uniques")
-                zh_rev_skills = read_reversed_json_str_map(c, "granted_skills")
-            },
-            .None => {},
-        }
-    }
-
-    let (base_item_classes, base_socket_limits, base_bejewelled) = load_bases_audit_maps(repo_root)
-    let aug_iir_map = load_augment_iir_map(repo_root)
-
-    AuditResources {
-        repo_root: repo_root.clone(),
-        raw_tree: raw_tree,
-        topology: topology,
-        node_str_to_raw_id: str_map,
-        free_or_start_node_ids: free_or_start_node_ids,
-        gem_db: empty_gem_db(),
-        econ_db: sebbuild.poe_economy.EconomyDb.empty(),
-        zh_dict: zh_dict,
-        zh_rev_bases: zh_rev_bases,
-        zh_rev_uniques: zh_rev_uniques,
-        zh_rev_skills: zh_rev_skills,
-        base_item_classes: base_item_classes,
-        base_socket_limits: base_socket_limits,
-        base_bejewelled: base_bejewelled,
-        aug_iir_map: aug_iir_map,
-        has_tree: has_tree,
-        has_gems: false,
-        has_econ: false,
-        mc_option_node_ids: mc_option_node_ids,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Manifest, pob_links.json & results JSON metadata parsers
 // ---------------------------------------------------------------------------
@@ -1091,25 +1005,6 @@ fn read_res_obj(c: std.json.Cursor, key: str) -> (f64, f64, f64, f64) {
             (f, co, li, ch)
         },
         .None => (75.0, 75.0, 75.0, 0.0),
-    }
-}
-
-fn count_json_array_len(c: std.json.Cursor, key: str) -> i32 {
-    let opt = try { c.opt_field(key)? } catch { std.json.Bad { .. } => .None }
-    match opt {
-        .Some(ac) => {
-            let n = 0i32
-            let iter = ac
-            while true {
-                let el = try { iter.next_elem()? } catch { std.json.Bad { .. } => .None }
-                match el {
-                    .Some(_) => n = n + 1i32,
-                    .None => break,
-                }
-            }
-            n
-        },
-        .None => 0i32,
     }
 }
 
@@ -2527,25 +2422,6 @@ fn load_pillar4_build_docs_with_slots_opts(
     (docs, slots_by_stage, matched_stages)
 }
 
-fn load_pillar4_build_docs_with_slots(
-    stages_dir: str,
-    stages: [sebbuild.poe_types.UnifiedStageResult],
-    res: AuditResources,
-    mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
-) -> (Vec<sebbuild.poe_audit_core.Pillar4BuildDoc>, Map<i32, Vec<(str, str)>>, Set<i32>) needs { std.sys.Fs } {
-    load_pillar4_build_docs_with_slots_opts(stages_dir, stages, res, false, mut extra_findings)
-}
-
-pub fn load_pillar4_build_docs(
-    stages_dir: str,
-    stages: [sebbuild.poe_types.UnifiedStageResult],
-    res: AuditResources,
-    mut extra_findings: Vec<sebbuild.poe_types.AuditFinding>,
-) -> Vec<sebbuild.poe_audit_core.Pillar4BuildDoc> needs { std.sys.Fs } {
-    let (docs, _slots, _matched) = load_pillar4_build_docs_with_slots(stages_dir, stages, res, mut extra_findings)
-    docs
-}
-
 // ---------------------------------------------------------------------------
 // Pillar 4 PoB2 XML parser (using poe_pob_runner.parse_xml)
 // ---------------------------------------------------------------------------
@@ -3097,15 +2973,6 @@ fn is_valid_sha256_hex(s: str) -> bool {
         if !ok { return false }
     }
     true
-}
-
-fn is_item_active_for_ws(slot: sebbuild.poe_types.ItemSlot, ws: u8) -> bool {
-    match slot {
-        .Weapon1 | .Offhand1 => ws == 1u8,
-        .Weapon2 | .Offhand2 => ws == 2u8,
-        .Weapon3 | .Offhand3 => ws == 3u8,
-        _ => true,
-    }
 }
 
 fn is_one_hand_weapon_class(cls: str) -> bool {
@@ -5976,25 +5843,6 @@ fn filter_ws_implicit_passives_with_meta(
     out
 }
 
-fn filter_ws_implicit_passives(
-    ws_nodes: [i32],
-    exp_ws_nodes: [i32],
-    asc_nodes: [i32],
-    tree_root: i32,
-    res: AuditResources,
-) -> Vec<i32> {
-    let out = Vec.with_capacity<i32>(ws_nodes.len())
-    for pid in ws_nodes {
-        if !sebbuild.poe_audit_core.i32_vec_contains(exp_ws_nodes, pid)
-            && !sebbuild.poe_audit_core.i32_vec_contains(asc_nodes, pid)
-            && is_allowed_implicit_passive(pid, tree_root, res) {
-            continue
-        }
-        out.push(pid)
-    }
-    out
-}
-
 fn is_mc_option_child_of(parent_nid: i32, child_nid: i32, res: AuditResources) -> bool {
     if parent_nid <= 0i32 || child_nid <= 0i32 { return false }
     if !res.mc_option_node_ids.contains(child_nid) { return false }
@@ -6148,56 +5996,6 @@ fn check_xml_ws_passive_parity_with_meta(
         if sebbuild.poe_audit_core.i32_vec_contains(st.asc_nodes.view_of(), nid) { continue }
         if is_allowed_implicit_passive(nid, tree_root, res) { continue }
         if is_selected_legacy_wm_for_ws(nid, ws_idx, st, jm_opt) { continue }
-        if seen_e.insert(nid) {
-            extra.push(nid)
-        }
-    }
-    if !extra.is_empty() {
-        let sample = Vec.new<str>()
-        let lim_e = if extra.len() < 5u64 { extra.len() } else { 5u64 }
-        for ei in 0u64..lim_e { sample.push("${extra[ei]}") }
-        let s_joined = std.text.join(sample, ", ")
-        sebbuild.poe_audit_core.push_finding(
-            mut findings, 4i32, .Critical, sname, "XML_WS_EXTRA_PASSIVE",
-            "PoB2 XML Spec[$spec_num] $ws_label contains ${extra.len()} unexpected passive node(s): [$s_joined]",
-        )
-    }
-}
-
-fn check_xml_ws_passive_parity(
-    sname: str,
-    spec_num: u64,
-    ws_label: str,
-    exp_ws: [i32],
-    got_ws: [i32],
-    asc_nodes: [i32],
-    tree_root: i32,
-    res: AuditResources,
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    let missing = Vec.new<i32>()
-    let seen_m = Set.new<i32>()
-    for nid in exp_ws {
-        if !sebbuild.poe_audit_core.i32_vec_contains(got_ws, nid) && seen_m.insert(nid) {
-            missing.push(nid)
-        }
-    }
-    if !missing.is_empty() {
-        let sample = Vec.new<str>()
-        let lim_m = if missing.len() < 5u64 { missing.len() } else { 5u64 }
-        for mi in 0u64..lim_m { sample.push("${missing[mi]}") }
-        let s_joined = std.text.join(sample, ", ")
-        sebbuild.poe_audit_core.push_finding(
-            mut findings, 4i32, .Critical, sname, "XML_WS_PASSIVES_MISMATCH",
-            "PoB2 XML Spec[$spec_num] $ws_label missing ${missing.len()} passive node(s): [$s_joined]",
-        )
-    }
-    let extra = Vec.new<i32>()
-    let seen_e = Set.new<i32>()
-    for nid in got_ws {
-        if sebbuild.poe_audit_core.i32_vec_contains(exp_ws, nid) { continue }
-        if sebbuild.poe_audit_core.i32_vec_contains(asc_nodes, nid) { continue }
-        if is_allowed_implicit_passive(nid, tree_root, res) { continue }
         if seen_e.insert(nid) {
             extra.push(nid)
         }
@@ -10215,66 +10013,6 @@ pub struct AuditOptions {
     pub allow_unverified_pob_ehp: bool = false,
 }
 
-pub fn resolve_effective_stage_filter(
-    results: sebbuild.poe_types.UnifiedBuildResults,
-    export_dir: str,
-    opts: AuditOptions,
-) -> Vec<i32> needs { std.sys.Fs } {
-    let valid_result_nums = Set.new<i32>()
-    let dup_result_nums = Set.new<i32>()
-    for sr in results.stages {
-        if valid_result_nums.contains(sr.stage_num) {
-            dup_result_nums.insert(sr.stage_num)
-        } else {
-            valid_result_nums.insert(sr.stage_num)
-        }
-    }
-    let out = Vec.new<i32>()
-    if !opts.stage_filters.is_empty() {
-        let seen = Set.new<i32>()
-        for sn in opts.stage_filters {
-            if valid_result_nums.contains(sn) && !seen.contains(sn) {
-                seen.insert(sn)
-                out.push(sn)
-            }
-        }
-        return out
-    }
-    if opts.stage_filter > 0i32 {
-        if valid_result_nums.contains(opts.stage_filter) {
-            out.push(opts.stage_filter)
-        }
-        return out
-    }
-    match load_manifest(export_dir) {
-        .Some(mi) => {
-            if mi.partial && !mi.exported_stage_nums_invalid && !mi.exported_stage_nums.is_empty() {
-                let partial_set = Set.new<i32>()
-                let partial_nums = Vec.new<i32>()
-                let partial_ok = for sn in mi.exported_stage_nums {
-                    if sn <= 0i32 || !valid_result_nums.contains(sn) || partial_set.contains(sn) {
-                        break false
-                    }
-                    partial_set.insert(sn)
-                    partial_nums.push(sn)
-                } else {
-                    true
-                }
-                if partial_ok
-                    && partial_set.len() < valid_result_nums.len()
-                    && mi.stage_count == partial_set.len().to_i32() {
-                    return partial_nums
-                }
-            }
-        },
-        .None => {},
-    }
-    for sr in results.stages {
-        out.push(sr.stage_num)
-    }
-    out
-}
-
 fn is_ascii_digits_nonempty(s: str) -> bool {
     let n = s.len()
     if n == 0u64 { return false }
@@ -11066,16 +10804,6 @@ pub fn audit_unified_results_dir_with_path(
     audit_unified_results_with_path(res, spec, results, export_dir, results_json_path)
 }
 
-pub fn audit_unified_results_dir(
-    repo_root: str,
-    spec: sebbuild.poe_types.BuildSpec,
-    results: sebbuild.poe_types.UnifiedBuildResults,
-    export_dir: str,
-) -> sebbuild.poe_types.UnifiedAuditReport needs { std.tasks.Tasks, std.sys.Fs } {
-    let res = load_audit_resources(repo_root)
-    audit_unified_results_dir_with_resources(res, spec, results, export_dir)
-}
-
 // Pre-upload audit gate: delegates directly to poe_audit_core.audit_passed_for_pre_upload
 // (waives only MISSING_POB_LINK; never waives INVALID_POB_LINK).
 pub fn audit_passed_for_upload(report: sebbuild.poe_types.UnifiedAuditReport) -> bool {
@@ -11085,13 +10813,6 @@ pub fn audit_passed_for_upload(report: sebbuild.poe_types.UnifiedAuditReport) ->
 // ---------------------------------------------------------------------------
 // Output formatters for CLI JSON summary and stderr reporting
 // ---------------------------------------------------------------------------
-pub fn format_audit_summary_json(
-    build_id: str,
-    stages_audited: i32,
-    report: sebbuild.poe_types.UnifiedAuditReport,
-) -> str {
-    sebbuild.poe_audit_core.format_audit_report_json(build_id, stages_audited, report)
-}
 
 pub fn format_critical_high_stderr(report: sebbuild.poe_types.UnifiedAuditReport) -> str {
     let out = std.bytes.Bytes.with_capacity(512u64)

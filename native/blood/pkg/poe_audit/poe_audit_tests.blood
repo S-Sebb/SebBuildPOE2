@@ -150,12 +150,6 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         assert !has_finding_code(ma_rep.findings.view_of(), "LOW_MOVE_SPEED")
         assert !has_finding_code(ma_rep.findings.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH")
 
-        // Verify CLI-compatible JSON & stderr formatters.
-        let ch_json = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
-        assert ch_json.contains("\"build_id\":\"chayula_dagger\"")
-        assert ch_json.contains("\"stages_audited\":10")
-        assert ch_json.contains("\"pillar_counts\":")
-
         let ch_err = format_critical_high_stderr(ch_rep)
         // W17B-03: Act 2 Valley of the Titans quest grants +1 Charm Slot (S2+), making frozen
         // S3 & S4 (Chayula) and S3, S4, S6 (MAA) Forking Belt (1) + Quest (+1) = 2 charms legal.
@@ -179,13 +173,6 @@ test "format_audit_summary_json and format_critical_high_stderr format summary o
     assert rep.critical_count == 1i32
     assert rep.high_count == 1i32
     assert rep.info_count == 1i32
-
-    let js = format_audit_summary_json("demo", 10i32, rep)
-    assert js.contains("\"build_id\":\"demo\"")
-    assert js.contains("\"stages_audited\":10")
-    assert js.contains("\"critical\":1")
-    assert js.contains("\"high\":1")
-    assert js.contains("\"info\":1")
 
     let err = format_critical_high_stderr(rep)
     assert err.contains("[CRITICAL] P1 Late ELE_RES_BELOW_75: cold 60 < 75\n")
@@ -2769,40 +2756,11 @@ test "W17B-03 undeclared partial bypass, canonical XML selection, filtered earli
         std.sys.Fs.remove(wrong_only_path)?
         std.sys.Fs.write(xml_path, std.bytes.of_str(xml_trunc))?
 
-        // 3. resolve_effective_stage_filter returns [9, 10] for valid partial manifest without CLI flags
-        let eff_partial = resolve_effective_stage_filter(
-            ch_loaded.results,
-            tmp_dir,
-            AuditOptions { stage_filter: 0i32, stage_filters: [] },
-        )
-        assert eff_partial.len() == 2u64
-        assert eff_partial[0u64] == 9i32 && eff_partial[1u64] == 10i32
-
-        let eff_single = resolve_effective_stage_filter(
-            ch_loaded.results,
-            tmp_dir,
-            AuditOptions { stage_filter: 10i32, stage_filters: [] },
-        )
-        assert eff_single.len() == 1u64 && eff_single[0u64] == 10i32
-
-        let eff_multi = resolve_effective_stage_filter(
-            ch_loaded.results,
-            tmp_dir,
-            AuditOptions { stage_filter: 0i32, stage_filters: [9i32, 10i32] },
-        )
-        assert eff_multi.len() == 2u64 && eff_multi[0u64] == 9i32 && eff_multi[1u64] == 10i32
-
         // Invalid partial manifest falls back to full 10-stage snapshot
         std.sys.Fs.write(
             manifest_path,
             std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,9]}"),
         )?
-        let eff_fallback = resolve_effective_stage_filter(
-            ch_loaded.results,
-            tmp_dir,
-            AuditOptions { stage_filter: 0i32, stage_filters: [] },
-        )
-        assert eff_fallback.len() == ch_loaded.results.stages.len()
 
         // 4. Filtered single-stage audit (--stage 10) catches permanent campaign-choice drift in S3 vs S4 via earlier_stages
         let drift_results = ch_loaded.results.clone()
@@ -3521,12 +3479,10 @@ test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and so
         let ch_full_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         assert_historical_critical(ch_full_rep, false, false)
         assert ch_full_rep.high_count == 0i32
-        assert format_audit_summary_json("chayula_dagger", 10i32, ch_full_rep).contains("\"4\":0")
         assert has_finding_code_sev(ch_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
         let ma_full_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         assert_historical_critical(ma_full_rep, true, false)
         assert ma_full_rep.high_count == 2i32 && !has_finding_code(ma_full_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED")
-        assert format_audit_summary_json("maa_sword", 10i32, ma_full_rep).contains("\"4\":0")
         assert has_finding_code_sev(ma_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
 
         // 1. Swapping WS1/WS2 XML passive allocations on Chayula stage 1 is strictly caught
@@ -3681,10 +3637,8 @@ test "W22B-03 VariantOverride XML parsing and strict selected-only isMultipleCho
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         assert_historical_critical(ch_rep, false, false)
         assert ch_rep.high_count == 0i32
-        assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
         assert_historical_critical(ma_rep, true, false)
         assert ma_rep.high_count == 2i32 && !has_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED")
-        assert format_audit_summary_json("maa_sword", 10i32, ma_rep).contains("\"4\":0")
 
         let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
         let tmp_dir = std.path.join(base_tmp, "sebbuild-w22b03-test")
@@ -3748,16 +3702,6 @@ test "W22B-03 VariantOverride XML parsing and strict selected-only isMultipleCho
             mc_xs[5u64], ma_loaded.results.stages[5u64], ma_loaded.results.tree_root, res,
         )
         assert sebbuild.poe_audit_core.i32_vec_contains(s6_filt.passive_ids.view_of(), 49874i32)
-        let f_mc_core = Vec.new<sebbuild.poe_types.AuditFinding>()
-        sebbuild.poe_audit_core.check_xml_extra_passives(
-            ma_loaded.results.stages[5u64].state,
-            ma_loaded.results.stages[5u64].stage_name,
-            s6_filt.passive_ids.view_of(),
-            [],
-            mut f_mc_core,
-        )
-        assert has_finding_code_sev(f_mc_core.view_of(), "XML_EXTRA_PASSIVE", .Critical)
-        assert find_finding_msg(f_mc_core.view_of(), "XML_EXTRA_PASSIVE").contains("49874")
 
         let f_mc_par = Vec.new<sebbuild.poe_types.AuditFinding>()
         match mc_root_opt {
@@ -3784,10 +3728,8 @@ test "W23B-03 reject unselected isFree Weapon Mastery and synthesize isMultipleC
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         assert_historical_critical(ch_rep, false, false)
         assert ch_rep.high_count == 0i32
-        assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
         assert_historical_critical(ma_rep, true, false)
         assert ma_rep.high_count == 2i32 && !has_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED")
-        assert format_audit_summary_json("maa_sword", 10i32, ma_rep).contains("\"4\":0")
 
         let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
         let tmp_dir = std.path.join(base_tmp, "sebbuild-w23b03-test")
@@ -3981,16 +3923,11 @@ test "w24b03 r20 legacy wm parity, ws3 notes, build ws split, item mods, class i
 
         // 0. Both committed packs MUST keep exact CI baseline findings.
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
-        let ch_sum = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
         assert_historical_critical(ch_rep, false, false)
         assert ch_rep.high_count == 0i32
-        assert ch_sum.contains("\"4\":0")
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
-        let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
         assert_historical_critical(ma_rep, true, false)
         assert ma_rep.high_count == 2i32 && !has_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED")
-        assert ma_sum.contains("\"2\":0")
-        assert ma_sum.contains("\"4\":0")
 
         let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
         let tmp_dir = std.path.join(base_tmp, "sebbuild-w24b03-test")
@@ -4245,16 +4182,11 @@ test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta
 
         // 0. Both committed packs MUST keep exact CI baseline findings.
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
-        let ch_sum = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
         assert_historical_critical(ch_rep, false, false)
         assert ch_rep.high_count == 0i32
-        assert ch_sum.contains("\"4\":0")
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
-        let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
         assert_historical_critical(ma_rep, true, false)
         assert ma_rep.high_count == 2i32 && !has_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED")
-        assert ma_sum.contains("\"2\":0")
-        assert ma_sum.contains("\"4\":0")
 
         // 1. R21 Chayula 2/3: Coalesce disjoint-mask Dagger Stab XML skill pairs (mask 1 + mask 2 == mask 3).
         let ds_sk = sebbuild.poe_types.EquippedSkill {
