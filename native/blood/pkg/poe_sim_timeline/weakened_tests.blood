@@ -54,3 +54,26 @@ test "Infernal Cry Blinds like every other Warcry where Warcries inflict Blind" 
     assert (blinding.activated_mask & ACT_INFERNAL_CRY) != 0u64
     assert plain.weakness.blinded == 0.0 && blinding.weakness.blinded > 0.3
 }
+
+test "Surprise Attack blinds the next boss even after a delay between rollover and first hit" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.boss_max_hp = 1e9
+    cfg.init_utilities.blind.full_life = true
+    let st = TimelineState.new(cfg)
+    st.total_direct_dmg = 5000.0
+    st.boss_dmg_acc = 0.0
+    st.boss_spawn_t = 5.0
+    st.blind_on_hit(5.5, 1.0, false, 0.0, st.boss_dmg_acc)
+    assert std.f64.abs(st.enemy_blinded_until - (5.5 + BLIND_S)) < 1e-9
+}
+
+test "Hit Blind does not shorten a longer existing Blind on a struck enemy" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.replay.layout = .Standard
+    cfg.monster_base_life = 1e6
+    let st = TimelineState.new(cfg)
+    st.util.blind.last_t = 1.0
+    st.near[1u64].blinded_until = 10.0
+    st.debuff_struck(1u64, 1.0)
+    assert st.near[1u64].blinded_until == 10.0
+}
