@@ -401,15 +401,15 @@ test "Bug #4 canonical ignite_faster_pct only" {
 }
 
 test "roll policy parity and decimal affix formatting" {
-    // non-weapon max mods: Campaign 3, Early 3, Mid 3, Late 5, Chase 6
-    assert rare_max_mods(.Campaign, false) == 3u64
+    // non-weapon max mods: Campaign 1 (owner limit), Early 3, Mid 3, Late 5, Chase 6
+    assert rare_max_mods(.Campaign, false) == sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64()
     assert rare_max_mods(.Early, false) == 3u64
     assert rare_max_mods(.Mid, false) == 3u64
     assert rare_max_mods(.Late, false) == 5u64
     assert rare_max_mods(.Chase, false) == 6u64
 
-    // weapon max mods: Campaign 2, Early 2, Mid 3, Late 5, Chase 6
-    assert rare_max_mods(.Campaign, true) == 2u64
+    // weapon max mods: Campaign 1 (owner limit), Early 2, Mid 3, Late 5, Chase 6
+    assert rare_max_mods(.Campaign, true) == sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64()
     assert rare_max_mods(.Early, true) == 2u64
     assert rare_max_mods(.Mid, true) == 3u64
     assert rare_max_mods(.Late, true) == 5u64
@@ -838,9 +838,27 @@ test "Abalone hybrid br newline, Healthy canonical T12, and finalized stage rare
     let cat = load_catalog("../..")
     let empty_tags: [str; 0] = []
 
-    // Act 1 str body armour: Healthy is canonical T12 (not T2), Abalone's keeps '\n', and local armour is finalized.
+    // Act 1 str body armour: capped at 1 chosen mod (owner campaign limit); Healthy is canonical T12 (not T2).
     let act1 = make_test_stage(1i32, "Act1", .Campaign, 12i32, 12i32, .None)
-    let body_opt = build_stage_rare_item(cat, rules, .Body, "Iron Cuirass", act1, "ar", "", 0i32, "", empty_tags)
+    let act1_body_opt = build_stage_rare_item(cat, rules, .Body, "Iron Cuirass", act1, "ar", "", 0i32, "", empty_tags)
+    assert act1_body_opt is .Some(_)
+    if act1_body_opt is .Some(act1_body) {
+        assert act1_body.ilvl == 12i32
+        assert act1_body.affixes.len() == sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64()
+        let act1_healthy = false
+        for a in act1_body.affixes {
+            if a.mod_name == "Healthy" {
+                act1_healthy = true
+                assert a.affix_tier == 12i32
+                assert a.level == 6i32
+            }
+        }
+        assert act1_healthy
+    }
+
+    // Early ilvl-12 str body armour (3 mods): Healthy is canonical T12 (not T2), Abalone's keeps '\n', and local armour is finalized.
+    let early12 = make_test_stage(7i32, "Early12", .Early, 68i32, 12i32, .None)
+    let body_opt = build_stage_rare_item(cat, rules, .Body, "Iron Cuirass", early12, "ar", "", 0i32, "", empty_tags)
     assert body_opt is .Some(_)
     if body_opt is .Some(body) {
         assert body.ilvl == 12i32

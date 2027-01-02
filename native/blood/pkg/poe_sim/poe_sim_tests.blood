@@ -177,6 +177,12 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 let error = if stg.stage_num == 7i32 { "total build cost 5.417 Div exceeds early budget cap 5.0 Div" }
                     else { "total build cost 12.3761 Div exceeds mid budget cap 6.0 Div" }
                 assert sim.legality_errors[0u64] == error
+            } else if stg.stage_num <= 6i32 {
+                // Frozen campaign snapshots predate the owner's 1-mod cap on non-unique campaign items (10 slots each).
+                assert !ok && sim.legality_errors.len() == 10u64
+                for e in sim.legality_errors.view_of() {
+                    assert e.ends_with("allowed on non-unique campaign items")
+                }
             } else if !ok {
                 all_legal = false
             }
@@ -206,22 +212,55 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             let ok = assert_valid_sim("MA_S${stg.stage_num}", sim, stg.sim)
             if stg.stage_num == 1i32 && !ok {
                 // After enforcing character-wide cumulative support attribute requirements across
-                // all enabled skills (not per-WS) and midpoint base implicits (Lapis Amulet +12 Int),
-                // the frozen legacy MA_S1 snapshot has 4 Blue supports across WS1+WS2 (Int 19 < 20)
-                // and no other errors.
+                // all enabled skills (not per-WS), midpoint base implicits (Lapis Amulet +12 Int),
+                // and the owner's 1-mod cap on non-unique campaign items, the frozen legacy MA_S1
+                // snapshot has 10 over-modded items and 2 cumulative support Int 19 < 20 errors.
+                assert sim.legality_errors.len() == 12u64
+                let mod_errs = 0i32
+                let attr_errs = 0i32
                 for e in sim.legality_errors.view_of() {
-                    assert e.contains("cumulative support gem attribute requirement") && e.contains("Int 19 < 20")
+                    if e.ends_with("allowed on non-unique campaign items") { mod_errs += 1i32 }
+                    else {
+                        assert e.contains("cumulative support gem attribute requirement") && e.contains("Int 19 < 20")
+                        attr_errs += 1i32
+                    }
                 }
+                assert mod_errs == 10i32 && attr_errs == 2i32
             } else if stg.stage_num == 2i32 {
-                // Frozen amulet predates the DropLevel 25 correction at poe2db.tw/us/Stellar_Amulet.
-                assert !ok && sim.legality_errors.len() == 1u64
-                assert sim.legality_errors[0u64].contains("Stellar Amulet ilvl 24 below base/affix minimum 25")
+                // Frozen amulet predates the DropLevel 25 correction at poe2db.tw/us/Stellar_Amulet,
+                // and all 10 campaign non-unique items predate the owner's 1-mod cap.
+                assert !ok && sim.legality_errors.len() == 11u64
+                let mod_errs = 0i32
+                let ilvl_errs = 0i32
+                for e in sim.legality_errors.view_of() {
+                    if e.ends_with("allowed on non-unique campaign items") { mod_errs += 1i32 }
+                    else {
+                        assert e.contains("Stellar Amulet ilvl 24 below base/affix minimum 25")
+                        ilvl_errs += 1i32
+                    }
+                }
+                assert mod_errs == 10i32 && ilvl_errs == 1i32
+            } else if stg.stage_num == 3i32 || stg.stage_num == 4i32 {
+                // Frozen campaign snapshots predate the owner's 1-mod cap on non-unique campaign items (10 slots each).
+                assert !ok && sim.legality_errors.len() == 10u64
+                for e in sim.legality_errors.view_of() {
+                    assert e.ends_with("allowed on non-unique campaign items")
+                }
             } else if stg.stage_num >= 5i32 && stg.stage_num <= 8i32 {
                 // Vampiric Boosts Leech enough on packs, not on a boss. Maps also ask for EHP, and Mid for its budget.
-                assert !ok && sim.legality_errors.len() == [1u64, 1u64, 2u64, 3u64][(stg.stage_num - 5i32).to_u64()]
-                assert sim.legality_errors[0u64].starts_with("Boss timeline fails life/self-drain sustain: Life keeps falling")
-                if stg.stage_num >= 7i32 { assert sim.legality_errors[1u64] == "EHP below stage floor" }
-                if stg.stage_num == 8i32 { assert sim.legality_errors[2u64] == "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div" }
+                // Acts 5 and 6 also carry 10 frozen campaign items exceeding the 1-mod cap.
+                let mod_cap_errs = if stg.stage_num <= 6i32 { 10u64 } else { 0u64 }
+                assert !ok && sim.legality_errors.len() == [1u64, 1u64, 2u64, 3u64][(stg.stage_num - 5i32).to_u64()] + mod_cap_errs
+                let other = Vec.new<str>()
+                let mod_errs = 0u64
+                for e in sim.legality_errors.view_of() {
+                    if e.ends_with("allowed on non-unique campaign items") { mod_errs += 1u64 }
+                    else { other.push(e.clone()) }
+                }
+                assert mod_errs == mod_cap_errs
+                assert other[0u64].starts_with("Boss timeline fails life/self-drain sustain: Life keeps falling")
+                if stg.stage_num >= 7i32 { assert other[1u64] == "EHP below stage floor" }
+                if stg.stage_num == 8i32 { assert other[2u64] == "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div" }
             } else if stg.stage_num == 9i32 {
                 assert !ok && sim.legality_errors.len() == 4u64
                 assert sim.legality_errors[0u64].starts_with("Boss timeline has ") && sim.legality_errors[1u64].starts_with("Expedition timeline has ")
@@ -8009,9 +8048,16 @@ test "final skill roles reject unknown hosts, stale hints and stage violations w
         let ms = ma.stage_specs[1u64].clone()
         ms.allowed_clear_skills = ["Cyclone"]
         let bar = ma.results.stages[1u64].state.clone()
-        // Isolate role validation from the obsolete Stellar Amulet level in this snapshot.
+        // Isolate role validation from the obsolete Stellar Amulet level and pre-cap campaign affixes in this snapshot.
+        let mod_cap = sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64()
         for i in 0u64..bar.items.len() {
             if bar.items[i].base_name == "Stellar Amulet" { bar.items[i].ilvl = 25i32 }
+            if bar.items[i].rarity != .Unique && bar.items[i].affixes.len() > mod_cap {
+                let kept = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+                for j in 0u64..mod_cap { kept.push(bar.items[i].affixes[j].clone()) }
+                bar.items[i].affixes = kept
+                bar.items[i].global_stats = []
+            }
             bar.items[i].augments = []
             bar.items[i].augment_ids = []
         }

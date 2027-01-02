@@ -42,7 +42,10 @@ fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa
     // Written before the largest Physical hit was recorded, so no endgame stage proves it.
     let hits = if late_only { 2i32 } else { 4i32 }
     assert count_finding_code(report.findings.view_of(), "PHYS_HIT_BELOW_FLOOR") == hits
-    assert !report.passed && report.critical_count == expected + removed + hits
+    // Frozen campaign stages (Acts 1-6) predate the owner's 1-mod cap on non-unique items (10 slots each).
+    let mod_cap = if late_only { 0i32 } else { 60i32 }
+    assert count_finding_code(report.findings.view_of(), "CAMPAIGN_MOD_CAP_EXCEEDED") == mod_cap
+    assert !report.passed && report.critical_count == expected + removed + hits + mod_cap
     let seen = Set.new<str>()
     for f in report.findings.view_of() {
         if f.severity != .Critical { continue }
@@ -52,6 +55,10 @@ fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa
         }
         if f.code == "PHYS_HIT_BELOW_FLOOR" {
             assert f.message.contains("was not recorded")
+            continue
+        }
+        if f.code == "CAMPAIGN_MOD_CAP_EXCEEDED" {
+            assert f.pillar == 1i32 && f.message.ends_with("(max ${sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS} in campaign)")
             continue
         }
         if f.code == "RESPEC_CAP_EXCEEDED" && maa && (f.stage == "Act 4" || f.stage == "Act 5") {
@@ -1416,6 +1423,39 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
 
         // 8. Positive UNUSED_GEM_LINK check: removing a real improving support from legal CH_S6 Shadow Assault triggers UNUSED_GEM_LINK
         let st_unlinked = ch_loaded.results.stages[5u64].state.clone()
+        // The pack predates the owner's 1-mod cap on non-unique campaign items, which makes every trial illegal.
+        // Keep Ring2's +Int and move its +Dex suffix to Ring1 (a genuine Rings mod, replacing +Str) so every
+        // item has 1 legal mod; disable Overwhelming Presence (unused in this check) since Str drops by 2.
+        let mod_cap = sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64()
+        let ring1_idx = st_unlinked.items.len()
+        let saved_dex: Option<sebbuild.poe_types.ValidatedAffix> = .None
+        for ii in 0u64..st_unlinked.items.len() {
+            let it = st_unlinked.items[ii]
+            if it.slot == .Ring1 { ring1_idx = ii }
+            if it.rarity == .Unique || it.affixes.len() <= mod_cap { continue }
+            let pick = 0u64
+            for j in 0u64..it.affixes.len() {
+                let t = it.affixes[j].text
+                if t.ends_with("to Intelligence") {
+                    pick = j
+                } else if it.slot == .Ring2 && t.ends_with("to Dexterity") {
+                    saved_dex = .Some(it.affixes[j].clone())
+                }
+            }
+            let kept_af = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+            kept_af.push(it.affixes[pick].clone())
+            st_unlinked.items[ii].affixes = kept_af
+            st_unlinked.items[ii].global_stats = []
+        }
+        if ring1_idx < st_unlinked.items.len() && saved_dex is .Some(dex_af) {
+            st_unlinked.items[ring1_idx].affixes = [dex_af]
+            st_unlinked.items[ring1_idx].global_stats = []
+        }
+        for si in 0u64..st_unlinked.skills.len() {
+            if st_unlinked.skills[si].name == "Overwhelming Presence" {
+                st_unlinked.skills[si].enabled = false
+            }
+        }
         let removed_sup = false
         for si in 0u64..st_unlinked.skills.len() {
             // The pack wears supports the game has removed, which make every trial illegal.

@@ -4,7 +4,9 @@ namespace sebbuild.poe_optimizer
 priv fn polish_fixture(world: sebbuild.poe_sim.WorldContext, root: str, spec: sebbuild.poe_types.BuildSpec, k: u64,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.UnifiedStageResult) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
-    (published_state(world, loaded.results.stages[k].state), loaded.results.stages[k - 1u64].clone())
+    let st = published_state(world, loaded.results.stages[k].state)
+    if spec.stages[k].tier == .Campaign { st = trim_campaign_non_uniques(world, st) }
+    (st, loaded.results.stages[k - 1u64].clone())
 }
 
 test "affix moves cover damage rolls that the fixed craft weights ignore" {

@@ -79,6 +79,29 @@ fn published_state(world: sebbuild.poe_sim.WorldContext, saved: sebbuild.poe_typ
     sebbuild.poe_sim.hydrate_state_for_eval(world, st)
 }
 
+// Trim non-unique campaign items to the owner's 1-mod cap for fixtures loaded from older packs.
+// Keep an attribute affix when present so the frozen snapshot still meets gem/gear requirements.
+priv fn trim_campaign_non_uniques(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    let out = st.clone()
+    let cap = sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64()
+    for i in 0u64..out.items.len() {
+        if out.items[i].rarity == .Unique || out.items[i].affixes.len() <= cap { continue }
+        let pick = 0u64
+        for j in 0u64..out.items[i].affixes.len() {
+            let t = out.items[i].affixes[j].text
+            if t.ends_with("to Strength") || t.ends_with("to Dexterity") || t.ends_with("to Intelligence") {
+                pick = j
+                break
+            }
+        }
+        let kept = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+        kept.push(out.items[i].affixes[pick].clone())
+        out.items[i].affixes = kept
+        out.items[i].global_stats = []
+    }
+    sebbuild.poe_sim.hydrate_state_for_eval(world, out)
+}
+
 test "campaign finalists recover both primary levels but exclude missed Expedition payments" {
     provide { std.sys.Host } {
         let root = find_repo_root()
@@ -87,11 +110,11 @@ test "campaign finalists recover both primary levels but exclude missed Expediti
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
         for ix in [2u64, 3u64] {
             let stage = spec.stages[ix]
-            let st = published_state(world, loaded.results.stages[ix].state)
+            let st = trim_campaign_non_uniques(world, published_state(world, loaded.results.stages[ix].state))
             for i in 0u64..st.skills.len() {
                 if st.skills[i].name == st.primary_boss_skill || st.skills[i].name == st.primary_clear_skill {
-                    // Act 4 cannot pay for a higher clear skill from the start.
-                    st.skills[i].gem_lv = if ix == 3u64 && st.skills[i].name == st.primary_clear_skill { 3i32 } else { 8i32 }
+                    // With 1-mod campaign weapons, Act 3 and Act 4 both run out of Expedition mana before max clear level.
+                    st.skills[i].gem_lv = if st.skills[i].name == st.primary_clear_skill { 3i32 } else { 8i32 }
                     // Dauntless, now gone, kept the pack's uses rare enough to pay for.
                     if st.skills[i].supports.len() < 3u64 { st.skills[i].supports.push("Efficiency I") }
                     st.skills[i].support_ids = []
@@ -110,10 +133,12 @@ test "campaign finalists recover both primary levels but exclude missed Expediti
             assert stage_gates_met(st, score, stage) && stage_budget_ok(world.economy, st, stage)
             assert !respec_exceeded(.Some(prev), stage, st)
             for r in pool.measured.view_of() { assert mana_sustainable(r) }
-            // Act 4 can level the boss to 13, but Mana stops its clear group earlier.
+            // With 1-mod campaign items, boss reaches its cap (11 in Act 3, 13 in Act 4),
+            // while Expedition Mana stops the clear group earlier.
             for eq in st.skills.view_of() {
-                if eq.name == st.primary_boss_skill { assert eq.gem_lv == (if ix == 2u64 { 11i32 } else { 13i32 }) }
-                if eq.name == st.primary_clear_skill { assert if ix == 2u64 { eq.gem_lv == 11i32 } else { eq.gem_lv > 3i32 && eq.gem_lv < 13i32 } }
+                let cap = if ix == 2u64 { 11i32 } else { 13i32 }
+                if eq.name == st.primary_boss_skill { assert eq.gem_lv == cap }
+                if eq.name == st.primary_clear_skill { assert eq.gem_lv > 3i32 && eq.gem_lv < cap }
             }
         }
     }
