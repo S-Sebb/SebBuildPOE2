@@ -1715,7 +1715,7 @@ fn charge_curse_mana(move skill: ParsedSkillFile) -> ParsedSkillFile {
 fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     let out = Vec.new<ParsedSkillFile>()
     out.push(make_supplemental_skill(
-        "Archmage", "Metadata/Items/Gems/SkillGemArchmage", "Spirit Gems", 14i32, 100.0, 0i32, 0i32, 1i32,
+        "Archmage", "Metadata/Items/Gem/SkillGemArchmage", "Spirit Gems", 14i32, 100.0, 0i32, 0i32, 1i32,
         ["OngoingSkill", "HasReservation", "Buff", "Persistent", "Lightning", "AttackInPlace"],
     ))
     out.push(make_supplemental_skill(
@@ -1785,7 +1785,7 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         ["Buff", "OngoingSkill", "HasReservation", "Persistent", "AttackInPlace"],
     ))
     out.push(make_supplemental_skill(
-        "Siphon Elements", "Metadata/Items/Gems/SkillGemSiphonElements", "Spirit Gems", 8i32, 30.0, 0i32, 0i32, 1i32,
+        "Siphon Elements", "Metadata/Items/Gem/SkillGemSiphonElements", "Spirit Gems", 8i32, 30.0, 0i32, 0i32, 1i32,
         ["Buff", "HasReservation", "TotemCastsAlone", "OngoingSkill", "Persistent", "GeneratesRemnants", "GeneratesInfusion", "Fire", "Cold", "Lightning", "AttackInPlace"],
     ))
     out.push(charge_curse_mana(make_supplemental_skill(
@@ -1930,7 +1930,7 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     out.push(pm)
     // PoB2 0.28 Data/Skills/act_str.lua: FortifyingCryPlayer (Tier 9, Lv 9..40).
     let fort = make_supplemental_skill(
-        "Fortifying Cry", "Metadata/Items/Gems/SkillGemFortifyingCry", "Skill Gems", 9i32, 0.0, 1i32, 0i32, 0i32,
+        "Fortifying Cry", "Metadata/Items/Gem/SkillGemFortifyingCry", "Skill Gems", 9i32, 0.0, 1i32, 0i32, 0i32,
         ["Warcry", "Area", "Duration", "Hit", "ConsumesCharges", "Cooldown", "Physical", "ShieldSkill", "EmpowersOtherSkill", "UsableWhileMoving", "SkillConsumesEnduranceChargesOnUse", "Nova"],
     )
     fort.spec.levels = build_synthetic_levels_to(9i32, 40i32, 1i32, 0i32, 0i32, 0.0)
@@ -1953,7 +1953,7 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     out.push(fort)
     // PoB2 0.28 Data/Skills/act_dex.lua: VoltaicMarkPlayer (Tier 7, Lv 7..40).
     let vmark = make_supplemental_skill(
-        "Voltaic Mark", "Metadata/Items/Gems/SkillGemVoltaicMark", "Skill Gems", 7i32, 0.0, 0i32, 1i32, 0i32,
+        "Voltaic Mark", "Metadata/Items/Gem/SkillGemVoltaicMark", "Skill Gems", 7i32, 0.0, 0i32, 1i32, 0i32,
         ["Totemable", "Multicastable", "Triggerable", "Duration", "UsableWhileMoving", "Mark", "Lightning", "Limit", "UsableWhileMounted", "Cooldown", "Buff"],
     )
     vmark.spec.levels = build_synthetic_levels_to(7i32, 40i32, 0i32, 1i32, 0i32, 0.0)
@@ -2021,7 +2021,7 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     out.push(rep)
     // PoB2 0.28 Data/Skills/other.lua: BlinkSandPlayer (Travel spell, 3 stored uses, Lv 1..40).
     let sblink = make_supplemental_skill(
-        "Sand Blink", "Metadata/Items/Gems/SkillGemBlinkSandPlayer", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
+        "Sand Blink", "Metadata/Items/Gem/SkillGemBlinkSandPlayer", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
         ["Spell", "Travel", "Cooldown"],
     )
     sblink.spec.levels = build_synthetic_levels_to(1i32, 40i32, 0i32, 0i32, 0i32, 0.0)
@@ -2041,7 +2041,7 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     out.push(sblink)
     // PoB2 0.28 Data/Skills/other.lua: ShadowstepPlayer (Travel spell, grants Stealth, Lv 1..40).
     let sstep = make_supplemental_skill(
-        "Shadowstep", "Metadata/Items/Gems/SkillGemShadowstepReservation", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
+        "Shadowstep", "Metadata/Items/Gem/SkillGemShadowstep", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
         ["Spell", "Duration", "Travel", "Cooldown", "GrantsStealth"],
     )
     sstep.spec.levels = build_synthetic_levels_to(1i32, 40i32, 0i32, 0i32, 0i32, 0.0)

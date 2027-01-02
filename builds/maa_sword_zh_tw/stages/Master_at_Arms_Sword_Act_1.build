@@ -1,8 +1,8 @@
 {
   "name": "萬兵之主劍士 第一章",
-  "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
-  "link": "https://poe.ninja/poe2/pob/360b0",
-  "description": "<rgb(255, 105, 105)>{清怪：}充能斬\n<rgb(105, 220, 135)>{打王：}威嚇 → 裂地刺穿 → 戰爭之旗（滿 100 榮耀）\n<rgb(255, 105, 105)>{套裝 I：}充能斬｜<rgb(105, 220, 135)>{套裝 II：}裂地刺穿、威嚇\n<rgb(170, 205, 235)>{套裝 I+II：}戰爭之旗",
+  "author": "流亡黯道 2 1.0 萬兵之主劍士 流派攻略",
+  "link": "https://poe.ninja/poe2/pob/37270",
+  "description": "<rgb(255, 105, 105)>{清怪：}浴血之刃。榮耀集滿就插戰爭之旗\n<rgb(105, 220, 135)>{打王：}烈焰爆破\n<orange>{注意：}連續清怪會耗盡魔力，要喝魔力藥劑",
   "passives": [
     {
       "id": "attack_speed2_",
@@ -12,14 +12,6 @@
       ]
     },
     {
-      "id": "projectiles19",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
       "id": "projectiles7",
       "level_interval": [
         1,
@@ -27,7 +19,7 @@
       ]
     },
     {
-      "id": "one_handed22",
+      "id": "two_handed17",
       "level_interval": [
         1,
         100
@@ -48,27 +40,33 @@
       ]
     },
     {
-      "id": "one_handed21",
+      "id": "two_handed7",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack23_",
+      "id": "two_handed18",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 2
+      ]
     },
     {
-      "id": "dexterity13",
+      "id": "strength36",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
+    },
+    {
+      "id": "two_handed6",
+      "level_interval": [
+        1,
+        100
+      ]
     },
     {
       "id": "projectiles28_",
@@ -85,13 +83,6 @@
       ]
     },
     {
-      "id": "one_handed26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "duelist_mercenary_notable2",
       "level_interval": [
         1,
@@ -99,12 +90,11 @@
       ]
     },
     {
-      "id": "attributes30_",
+      "id": "two_handed5_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
+      ]
     },
     {
       "id": "dexterity30_",
@@ -112,23 +102,14 @@
         1,
         100
       ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
     },
     {
-      "id": "attack_speed1",
+      "id": "two_handed20",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1
-    },
-    {
-      "id": "dual_wielding7",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
+      ]
     },
     {
       "id": "projectiles6__",
@@ -145,87 +126,39 @@
       ]
     },
     {
-      "id": "one_handed23",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength37",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+    },
+    {
+      "id": "two_handed14",
+      "level_interval": [
+        1,
+        100
+      ]
     }
   ],
   "skills": [
     {
-      "id": "Metadata/Items/Gems/SkillGemPerforate",
+      "id": "Metadata/Items/Gems/SkillGemBloodiedBlade",
       "level_interval": [
         14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}裂地刺穿（等級 5）\n輔助：逐漸增強 I、集中範圍",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}浴血之刃（等級 5）\n輔助：效率 I、閃電同調",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemCrescendo",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemChargedSlash",
-      "level_interval": [
-        14,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I：}充能斬（等級 5）\n輔助：增幅光環 I、連鎖 I",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemChain",
-          "level_interval": [
-            1,
-            100
-          ]
-        }
-      ]
-    },
-    {
-      "id": "Metadata/Items/Gems/SkillGemIntimidate",
-      "level_interval": [
-        14,
-        100
-      ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}威嚇（等級 5）\n輔助：集中範圍、野性殘暴 I",
-      "support_skills": [
-        {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
-          "level_interval": [
-            1,
-            100
-          ]
-        },
-        {
-          "id": "Metadata/Items/Gems/SupportGemBrutality",
+          "id": "Metadata/Items/Gems/SupportGemLightningInfusion",
           "level_interval": [
             1,
             100
@@ -249,6 +182,30 @@
           ]
         }
       ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemFlameblast",
+      "level_interval": [
+        10,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}烈焰爆破（等級 4）\n輔助：集中範圍、火焰同調",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "level_interval": [
+            1,
+            100
+          ]
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemFireInfusion",
+          "level_interval": [
+            1,
+            100
+          ]
+        }
+      ]
     }
   ],
   "inventory_slots": [
@@ -257,60 +214,50 @@
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        9,
         100
       ],
-      "additional_text": "<green>{基底：}聖域之劍（物品等級 10）\n招架減益效果持續時間延長 1 秒\n物理傷害提高 57%\n附加 5 至 9 物理傷害"
-    },
-    {
-      "inventory_id": "Weapon1",
-      "slot_x": 1,
-      "slot_y": 0,
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{基底：}聖域之劍（物品等級 10）\n招架減益效果持續時間延長 1 秒\n物理傷害提高 57%\n附加 5 至 9 物理傷害"
+      "additional_text": "<green>{基底：}吸血長劍（物品等級 15）\n以10%物理傷害偷取生命\n增加57%物理傷害"
     },
     {
       "inventory_id": "BodyArmour1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        11,
         100
       ],
-      "additional_text": "<green>{基底：}打蠟外衣（物品等級 11）\n+24 最大生命\n閃避與能量護盾提高 20%\n+8 閃避值\n+6 最大能量護盾"
+      "additional_text": "<green>{基底：}鍛鐵胸甲（物品等級 15）\n+13%火焰抗性"
     },
     {
       "inventory_id": "Helm1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        12,
         100
       ],
-      "additional_text": "<green>{基底：}護臉之面（物品等級 10）\n+24 最大生命\n閃避與能量護盾提高 20%\n+8 閃避值\n+6 最大能量護盾"
+      "additional_text": "<green>{基底：}符鍛士兵巨盔（物品等級 12）\n+19最大魔力\n鑲嵌：低階沙漠符文"
     },
     {
       "inventory_id": "Gloves1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        11,
         100
       ],
-      "additional_text": "<green>{基底：}暗淡手套（物品等級 12）\n+24 最大生命\n能量護盾提高 20%\n+21 最大能量護盾"
+      "additional_text": "<green>{基底：}鉚接長手套（物品等級 11）\n+24最大生命\n鑲嵌：低階暴風符文"
     },
     {
       "inventory_id": "Boots1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        11,
         100
       ],
-      "additional_text": "<green>{基底：}鐵鍛脛甲（物品等級 11）\n移動速度提高 10%\n+24 最大生命\n護甲值提高 20%"
+      "additional_text": "<green>{基底：}鐵鍛脛甲（物品等級 11）\n增加10%移動速度\n鑲嵌：低階冰川符文"
     },
     {
       "inventory_id": "Amulet1",
@@ -320,77 +267,88 @@
         1,
         100
       ],
-      "additional_text": "<green>{基底：}海玉護身符（物品等級 8）\n+14 智慧\n最大能量護盾提高 12%\n閃避值提高 12%\n+24 最大生命"
+      "additional_text": "<green>{基底：}蒼藍項鍊（物品等級 15）\n增加25%魔力回復率\n增加12%最大能量護盾"
     },
     {
       "inventory_id": "Ring1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        12,
         100
       ],
-      "additional_text": "<green>{基底：}鍛鐵戒指（物品等級 11）\n攻擊附加 1 至 4 物理傷害\n+28 閃避值\n+24 最大生命"
+      "additional_text": "<green>{基底：}金環（物品等級 15）\n+10點全部能力值\n+24最大生命"
     },
     {
       "inventory_id": "Ring2",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        4,
         100
       ],
-      "additional_text": "<green>{基底：}鍛鐵戒指（物品等級 11）\n攻擊附加 1 至 4 物理傷害\n+28 閃避值\n+24 最大生命"
+      "additional_text": "<green>{基底：}鍛鐵戒指（物品等級 15）\n攻擊附加1至4物理傷害\n+24最大生命"
     },
     {
       "inventory_id": "Belt1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        14,
         100
       ],
-      "additional_text": "<green>{基底：}寬大腰帶（物品等級 14）\n有 2 個護符欄位\n藥劑充能獲取提高 25%\n+24 最大生命\n+37 護甲值\n+19 最大魔力"
+      "additional_text": "<green>{基底：}寬大腰帶（物品等級 15）\n有2個護符欄位\n增加25%藥劑充能獲取\n+24最大生命"
     },
     {
       "inventory_id": "Flask1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        10,
         100
       ],
-      "additional_text": "<green>{基底：}良質生命藥劑（物品等級 15）\n減少 50% 恢復量\n立即回復"
+      "additional_text": "<green>{基底：}良質生命藥劑（物品等級 10、品質 20%）\n21%恢復量立即恢復"
     },
     {
       "inventory_id": "Flask1",
       "slot_x": 1,
       "slot_y": 0,
       "level_interval": [
-        1,
+        10,
         100
       ],
-      "additional_text": "<green>{基底：}良質魔力藥劑（物品等級 15）\n增加 60% 恢復量\n每秒獲得 0.25 次充能"
+      "additional_text": "<green>{基底：}良質魔力藥劑（物品等級 11、品質 20%）\n增加48%恢復量"
     },
     {
       "inventory_id": "Charm1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        5,
         100
       ],
-      "additional_text": "<green>{基底：}解凍護符（物品等級 15）\n當你被冰凍時使用"
+      "additional_text": "<green>{基底：}紅玉護符（物品等級 5）\n當你被火焰傷害擊中時使用"
     },
     {
       "inventory_id": "Charm1",
       "slot_x": 1,
       "slot_y": 0,
       "level_interval": [
-        1,
+        5,
         100
       ],
-      "additional_text": "<green>{基底：}岩石護符（物品等級 15）\n當你被暈眩時使用"
+      "additional_text": "<green>{基底：}藍玉護符（物品等級 5）\n當你被冰冷傷害擊中時使用"
+    },
+    {
+      "inventory_id": "Weapon2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        9,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{套裝 II（與套裝 I 共用）：}不需第二件，在裝備頁右鍵點武器組按鈕，設為兩套共用\n<green>{基底：}吸血長劍（物品等級 15）\n以10%物理傷害偷取生命\n增加57%物理傷害"
     }
   ]
 }
+

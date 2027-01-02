@@ -5676,6 +5676,7 @@ pub struct TimelineRunFlags {
     pub vmark_gain_light: f64 = 0.30,
     pub ic_zerphi_req: f64 = 0.0,
     pub has_infernal_cry: bool = false,
+    pub runic_ward_max: f64 = 0.0,
     pub curses: Vec<sebbuild.poe_sim_timeline.CurseEntry> = [],
     pub rage_on_hit: f64 = 0.0,
     pub fmark_cold_gain: f64 = 0.30,
@@ -6125,6 +6126,7 @@ priv fn scan_timeline_run_flags_for_ws_with_bundle(
     let rf = TimelineRunFlags {
         char_lv: state.char_lv,
         is_campaign: stage.is_campaign(),
+        runic_ward_max: ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX),
         corrupted_blood_immune: !bears_corrupted_blood(state),
         rage_on_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_HIT) + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT),
         gear_extra_fc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT),
@@ -6990,7 +6992,7 @@ priv fn scan_timeline_run_flags_for_ws_with_bundle(
             wc.paquate = sup_paquate
             wc.paquate_gem_lv = eff_lv
             wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
-            wc.olroth_extra_empowers = if sk.supports.contains("Olroth's Conviction") { 2i32 } else { 0i32 }
+            wc.olroth_extra_empowers = if sk.supports.contains("Olroth's Conviction") && rf.runic_ward_max >= 500.0 { 2i32 } else { 0i32 }
             rf.intimidate = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "whispers of the damned" {
@@ -7015,7 +7017,7 @@ priv fn scan_timeline_run_flags_for_ws_with_bundle(
             wc.paquate = sup_paquate
             wc.paquate_gem_lv = eff_lv
             wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
-            wc.olroth_extra_empowers = if sk.supports.contains("Olroth's Conviction") { 2i32 } else { 0i32 }
+            wc.olroth_extra_empowers = if sk.supports.contains("Olroth's Conviction") && rf.runic_ward_max >= 500.0 { 2i32 } else { 0i32 }
             rf.whispers = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "seismic cry" {
@@ -8401,7 +8403,7 @@ priv fn build_utility_state(
         for link in rf.ic_supports.view_of() {
             if link == "Paquate's Pact" { u.ic_paquate = true }
             if link == "Vruun's Aftermath" { u.ic_vruun_aftermath = true }
-            if link == "Olroth's Conviction" { u.ic_olroth_extra_empowers = u.ic_olroth_extra_empowers + 2i32 }
+            if link == "Olroth's Conviction" && rf.runic_ward_max >= 500.0 { u.ic_olroth_extra_empowers = u.ic_olroth_extra_empowers + 2i32 }
         }
         u.ic_paquate_gem_lv = rf.ic_gem_lv
         u.has_ice_crystals = rf.has_ice_crystals
@@ -15442,6 +15444,26 @@ priv fn validate_with_jewel_bundles_and_ws3(
         ) {
             errors.push(e.clone())
         }
+        // Flat Runic Ward skill cost validation (e.g. Olroth's Conviction:
+        // supports_1.0.1.json `base_ward_cost_+ = 500.0`, "Supported Skills Cost +500 Runic Ward").
+        let ws_max_ward: f64 = st_ws.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
+        for sk in state.skills.view_of() {
+            if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 { continue }
+            let flat_ward_req: f64 = 0.0
+            for sn in sk.supports.view_of() {
+                match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
+                    .Some(sup_id) => {
+                        if sup_id.to_u64() < world.gems.support_mech.len() {
+                            flat_ward_req = flat_ward_req + world.gems.support_mech[sup_id.to_u64()].ward_cost_flat
+                        }
+                    },
+                    .None => {},
+                }
+            }
+            if flat_ward_req > 0.0 && ws_max_ward < flat_ward_req {
+                errors.push("Skill ${sk.name} requires ${flat_ward_req} Runic Ward on WS${ws} (have ${ws_max_ward})")
+            }
+        }
     }
     // Audit A #10 & Astra 3 #4: Life, self-drain, ES cost, mana OOM, and continuous boss recovery checks.
     // Evaluate strictly on the weapon set actually used by the boss timeline (`boss_ws`).
@@ -16891,6 +16913,38 @@ priv fn evaluate_ordered_windows(
     ex2_bare.weakness = weak[1u64]
     ex1_cbt.weakness = weak[0u64]
     ex2_cbt.weakness = weak[1u64]
+    // PoB2 dev CalcPerform.lua:621-625 infers HitRecently from the active
+    // skill on each weapon set; when both primary boss/clear skills live on
+    // the other set, an enabled direct-hit skill on this set (e.g. travel attack)
+    // still triggers HitRecently for PoB2's bare EHP view.
+    if !pob_hit_ws1 {
+        for sk in eff_state_ws1.skills.view_of() {
+            if !sk.enabled || (sk.weapon_sets_mask & 1u8) == 0u8 { continue }
+            match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
+                .Some(sid) => {
+                    if pob_primary_hit_evasion(world, ws1_stats, world.gems.skills[sid.to_u64()]) {
+                        pob_hit_ws1 = true
+                        break
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+    if !pob_hit_ws2 {
+        for sk in eff_state_ws2.skills.view_of() {
+            if !sk.enabled || (sk.weapon_sets_mask & 2u8) == 0u8 { continue }
+            match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
+                .Some(sid) => {
+                    if pob_primary_hit_evasion(world, ws2_stats, world.gems.skills[sid.to_u64()]) {
+                        pob_hit_ws2 = true
+                        break
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
     ex1_bare.pob_primary_hit = pob_hit_ws1
     ex1_bare.conditional_evasion_pct = prims_ws1.evasion_pct
     ex2_bare.pob_primary_hit = pob_hit_ws2
@@ -17287,6 +17341,18 @@ priv fn evaluate_ordered_windows(
     obj_ex.mana_ok_boss = boss_tl.oom_events == 0i32
     obj_ex.mana_ok_clear = clear_tl.oom_events == 0i32
     obj_ex.mana_ok_exp = exp_tl.oom_events == 0i32
+    if boss_tl.oom_events > 0i32 {
+        obj_ex.mana_deficit_boss = boss_tl.oom_events.to_f64() * 50.0
+        obj_ex.mana_pool_max_boss = std.f64.max(50.0, ws2_stats.max_mana)
+    }
+    if clear_tl.oom_events > 0i32 {
+        obj_ex.mana_deficit_clear = clear_tl.oom_events.to_f64() * 50.0
+        obj_ex.mana_pool_max_clear = std.f64.max(50.0, ws1_stats.max_mana)
+    }
+    if exp_tl.oom_events > 0i32 {
+        obj_ex.mana_deficit_exp = exp_tl.oom_events.to_f64() * 50.0
+        obj_ex.mana_pool_max_exp = std.f64.max(50.0, ws1_stats.max_mana)
+    }
     obj_ex.mana_min_pct_boss = boss_tl.min_mana_pct
     obj_ex.mana_min_pct_clear = clear_tl.min_mana_pct
     obj_ex.mana_min_pct_exp = exp_tl.min_mana_pct

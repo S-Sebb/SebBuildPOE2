@@ -380,6 +380,82 @@ pub fn standard_hit(level: i32, map_or_boss: bool) -> (f64, f64) {
     (base, round_half_even_pos(base / 2.5))
 }
 
+// PoB2 0.28 CalcDefence.lua:2102-2260 discrete `numberOfHitsToDie` with
+// `data.misc.ehpCalcSpeedUp = 8`, used ONLY in the bare Layer A (`!inc_cm`)
+// parity path so `pob_view_ehp` tracks PoB2's TotalEHP within 0.1% even when
+// large ES + Chaos straddles the recursive batching boundary (~8..9.5 hits).
+@budget(max_heap_allocs: 0)
+priv fn pob_hits_to_die_su8(
+    dmg_rev: [f64; 5], // [Chaos, Fire, Cold, Lightning, Physical]
+    full_life: f64,
+    full_es: f64,
+    full_ward: f64,
+    cycles: i32,
+) -> f64 {
+    let dmg_tot = dmg_rev[0u64] + dmg_rev[1u64] + dmg_rev[2u64] + dmg_rev[3u64] + dmg_rev[4u64]
+    if dmg_tot <= 1e-12 {
+        return 1e9
+    }
+    let life = full_life
+    let es = full_es
+    let ward = if cycles == 1i32 { full_ward } else { 0.0 }
+    let num_hits = 0.0
+    let it_mult = 1.0
+    let cycles_ran = false
+    let iter = 0i32
+    while life > 0.0 && iter < 200i32 {
+        iter = iter + 1i32
+        let overkill = 0.0
+        for i in 0u64..5u64 {
+            let rem = dmg_rev[i] * it_mult
+            if rem <= 0.0 { continue }
+            let es_mult = if i == 0u64 { 2.0 } else { 1.0 }
+            if es > 0.0 {
+                let take = std.f64.min(rem, es / es_mult)
+                es = es - take * es_mult
+                rem = rem - take
+            }
+            if rem > 0.0 {
+                if ward > 0.0 {
+                    let take_w = std.f64.min(rem, ward)
+                    ward = ward - take_w
+                    rem = rem - take_w
+                }
+                if rem > life {
+                    overkill = overkill + (rem - life)
+                    life = 0.0
+                } else {
+                    life = life - rem
+                }
+            }
+        }
+        num_hits = num_hits + it_mult
+        if life <= 0.0 {
+            if cycles == 1i32 {
+                num_hits = num_hits - overkill / dmg_tot
+            }
+            break
+        }
+        it_mult = 1.0
+        if !cycles_ran && cycles < 1048576i32 {
+            let d2: [f64; 5] = [
+                dmg_rev[0u64] * 8.0,
+                dmg_rev[1u64] * 8.0,
+                dmg_rev[2u64] * 8.0,
+                dmg_rev[3u64] * 8.0,
+                dmg_rev[4u64] * 8.0,
+            ]
+            let sub = pob_hits_to_die_su8(d2, full_life, full_es, full_ward, cycles * 8i32)
+            if sub >= 1e8 {
+                return 1e9
+            }
+            it_mult = std.f64.max((sub - 1.0) * 8.0 - 1.0, 1.0)
+            cycles_ran = true
+        }
+    }
+    std.f64.max(num_hits, 0.0)
+}
+
 /// Pure-Blood implementation of the two-layer PoB2 TotalEHP estimator.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
@@ -667,16 +743,31 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         rates.recharge_per_hit = recharge_per_hit(gains.recharge_per_s, gains.recharge_delay_s, ev_c, if bdt_frac > 0.0 { 0.0 } else { block_c }, es_rate, rates.every_s)
     }
     // The floor leaves damage over time out, like PoB2.
-    let hits_to_die = burst.hits_in_fight(if inc_cm { ailments } else { AilmentsOnYou {} }, rates, StandardAttack {
-        phys: in_by_type[0u64], fire: in_by_type[1u64], chaos: in_by_type[4u64],
-        phys_taken: std.f64.max(0.0, 1.0 - flat_pdr) * phys_ti_m * eff_vuln_m,
-        // Penetration is a matter of hits only.
-        fire_taken: ehp_ele_res_mult(inp.net_fire_res_pct, 0.0) * ele_ti_m,
-        chaos_taken: ch_m * chaos_ti_m,
-        lands: (1.0 - ev_c) * (1.0 - (if bdt_frac > 0.0 { 0.0 } else { block_c })),
-        cold: in_by_type[2u64],
-        light: in_by_type[3u64],
-    }, ev_c)
+    let use_pob_su8 = !inc_cm
+        && !gains.any()
+        && life_recoup == 0.0
+        && also_es == 0.0
+        && inp.max_nightguard <= 0.0
+        && bypass == 0.0
+        && !is_ci
+        && es_pool > 0.0
+    let hits_to_die = if use_pob_su8 {
+        let w_bare = std.f64.max(0.0, inp.runic_ward_max)
+        let life_bare = std.f64.max(1.0, life_pool - w_bare)
+        let dmg_rev: [f64; 5] = [ch_hit, t_fire * mit, t_cold * mit, t_light * mit, t_phys * mit]
+        pob_hits_to_die_su8(dmg_rev, life_bare, es_pool, w_bare, 1i32)
+    } else {
+        burst.hits_in_fight(if inc_cm { ailments } else { AilmentsOnYou {} }, rates, StandardAttack {
+            phys: in_by_type[0u64], fire: in_by_type[1u64], chaos: in_by_type[4u64],
+            phys_taken: std.f64.max(0.0, 1.0 - flat_pdr) * phys_ti_m * eff_vuln_m,
+            // Penetration is a matter of hits only.
+            fire_taken: ehp_ele_res_mult(inp.net_fire_res_pct, 0.0) * ele_ti_m,
+            chaos_taken: ch_m * chaos_ti_m,
+            lands: (1.0 - ev_c) * (1.0 - (if bdt_frac > 0.0 { 0.0 } else { block_c })),
+            cold: in_by_type[2u64],
+            light: in_by_type[3u64],
+        }, ev_c)
+    }
     // Counted as attacks of an enemy nothing slows, over the same time.
     let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c) / std.f64.max(0.05, enemy.pace)
     if inp.lead_the_crusade_boss != 0i32 {

@@ -169,7 +169,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         131.0, 157.0, 176.0, 205.0, 232.0, 263.0, 301.0, 337.0, 374.0, 410.0,
     ]
     out.push(make_granted_skill(
-        "Life Remnants", "Metadata/Items/Gems/SkillGemAscendancyLifeRemnants", "Skill Gems",
+        "Life Remnants", "Metadata/Items/Gem/SkillGemAscendancyLifeRemnants", "Skill Gems",
         0.0, 0.0, 0.0, 1.0, 0u64, false,
         ["Buff", "OngoingSkill", "Persistent", "GeneratesRemnants", "AttackInPlace"],
         build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, lr_life),
@@ -195,7 +195,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
     ]
     // act_str.lua:ArcticCyclonePlayer: castTime=1, attackSpeedMultiplier=230 -> 1 + 230/100 = 3.30, Two Hand Sword only.
     let ac = make_granted_skill(
-        "Arctic Cyclone", "Metadata/Items/Gems/SkillGemArcticCyclone", "Skill Gems",
+        "Arctic Cyclone", "Metadata/Items/Gem/SkillGemArcticCyclone", "Skill Gems",
         0.0, 1.0, 0.0, 3.30, 2u64, true,
         ["Attack", "Hit", "Area", "Melee", "Cold", "Channel", "UsableWhileMoving"],
         build_granted_levels(0.0, 0.0, zeros, ac_pct, zeros, zeros, ac_cold_gain),
@@ -246,7 +246,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         600.0, 590.0, 580.0, 570.0, 560.0, 550.0, 540.0, 530.0, 520.0, 510.0,
     ]
     out.push(make_granted_skill(
-        "Malice", "Metadata/Items/Gems/SkillGemMalice", "Skill Gems",
+        "Malice", "Metadata/Items/Gem/SkillGemMalice", "Skill Gems",
         0.0, 1.0, 0.0, 1.0, 0u64, false,
         ["Buff", "Aura", "OngoingSkill", "Persistent", "AffectsPresence", "Duration", "ReserveInAllSets"],
         build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, malice_ms),
@@ -258,7 +258,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         101.0, 113.0, 127.0, 140.0, 154.0, 168.0, 173.0, 188.0, 203.0, 211.0,
     ]
     out.push(make_granted_skill(
-        "Feast of Flesh", "Metadata/Items/Gems/SkillGemFeastOfFlesh", "Skill Gems",
+        "Feast of Flesh", "Metadata/Items/Gem/SkillGemFeastOfFlesh", "Skill Gems",
         0.0, 1.3, 0.0, 1.0, 0u64, false,
         ["Spell", "Area", "Duration", "UsableWhileMoving", "AttackInPlace"],
         build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, fof_rec),
@@ -266,7 +266,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
 
     // Thundergod's Wrath (act_str.lua:MetaCastLightningSpellOnHitPlayer — Mjölner Lv 14)
     out.push(make_granted_skill(
-        "Thundergod's Wrath", "Metadata/Items/Gems/SkillGemCastLightningSpellOnHit", "Meta Skill Gem",
+        "Thundergod's Wrath", "Metadata/Items/Gems/SkillGemLightningSpellOnHit", "Meta Skill Gem",
         0.0, 0.0, 0.0, 1.0, 0u64, false,
         ["Meta", "Lightning", "OngoingSkill", "Persistent", "Triggered"],
         build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, zeros),
@@ -338,7 +338,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         91.0, 107.0, 124.0, 145.0, 167.0, 193.0, 223.0, 257.0, 295.0, 339.0,
     ]
     out.push(make_granted_skill(
-        "Bone Blast", "Metadata/Items/Gems/SkillGemBoneBlast", "Skill Gems",
+        "Bone Blast", "Metadata/Items/Gem/SkillGemBoneBlast", "Skill Gems",
         0.0, 0.75, 0.0, 1.0, 0u64, false,
         ["Spell", "Hit", "Area", "Physical", "Triggerable", "UsableWhileMoving"],
         build_granted_levels(0.0, 14.0, zeros, zeros, bb_min, bb_max, zeros),
@@ -366,7 +366,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         162.0, 186.0, 210.0, 234.0, 258.0, 282.0, 312.0, 342.0, 378.0, 408.0,
     ]
     out.push(make_granted_skill(
-        "Mana Drain", "Metadata/Items/Gems/SkillGemManaDrain", "Skill Gems",
+        "Mana Drain", "Metadata/Items/Gem/SkillGemManaDrain", "Skill Gems",
         0.0, 0.85, 0.0, 1.0, 0u64, false,
         ["Spell", "UsableWhileMoving"],
         build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, md_amt),
@@ -402,7 +402,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         41.0, 47.0, 54.0, 63.0, 72.0, 82.0, 94.0, 107.0, 122.0, 139.0,
     ]
     out.push(make_granted_skill(
-        "Icestorm", "Metadata/Items/Gems/SkillGemIcestorm", "Skill Gems",
+        "Icestorm", "Metadata/Items/Gem/SkillGemIcestorm", "Skill Gems",
         0.0, 1.2, 0.0, 1.0, 2u64, false,
         ["Spell", "Hit", "Area", "Duration", "Cold", "Triggerable", "UsableWhileMoving"],
         build_granted_levels(0.0, 11.0, ic_mana, zeros, ic_min, ic_max, zeros),
@@ -418,7 +418,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         73.0, 85.0, 99.0, 115.0, 134.0, 154.0, 178.0, 205.0, 236.0, 271.0,
     ]
     out.push(make_granted_skill(
-        "Solar Orb", "Metadata/Items/Gems/SkillGemSolarOrb", "Skill Gems",
+        "Solar Orb", "Metadata/Items/Gem/SkillGemSolarOrb", "Skill Gems",
         0.0, 0.8, 0.0, 1.0, 1u64, false,
         ["Spell", "Hit", "Area", "Duration", "Fire", "Triggerable", "UsableWhileMoving"],
         build_granted_levels(0.0, 7.0, zeros, zeros, so_min, so_max, zeros),
@@ -438,7 +438,7 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         112.0, 126.0, 140.0, 155.0, 170.0, 186.0, 203.0, 220.0, 238.0, 256.0,
     ]
     out.push(make_granted_skill(
-        "Bursting Fen Toad", "Metadata/Items/Gems/SkillGemExplodingPoisonToad", "Skill Gems",
+        "Bursting Fen Toad", "Metadata/Items/Gem/SkillGemExplodingPoisonToad", "Skill Gems",
         0.0, 0.0, 0.0, 1.0, 0u64, false,
         ["Attack", "Hit", "Area", "Chaos", "Physical", "Triggered"],
         build_granted_levels(0.0, 5.0, zeros, toad_pct, toad_min, toad_max, zeros),

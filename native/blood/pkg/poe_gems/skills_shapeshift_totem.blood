@@ -95,7 +95,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Shred (WolfShredPlayer, wolf)
     out.push(build_ggpk_skill(
-        "Shred", "Metadata/Items/Gems/SkillGemWolfShred", "Skill Gems",
+        "Shred", "Metadata/Items/Gem/SkillGemWolfShred", "Skill Gems",
         0.0, 1.0, 0.0, 2.0, 0.0,
         false, 0u64, WC_TALISMANS, 0i32, 0i32, 0i32,
         ["Attack", "Hit", "Melee", "Strike", "Shapeshift", "Wolf", "PerformsFinalStrike"],
@@ -109,7 +109,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Rend (WyvernRendPlayer, wyvern)
     out.push(build_ggpk_skill(
-        "Rend", "Metadata/Items/Gems/SkillGemWyvernRend", "Skill Gems",
+        "Rend", "Metadata/Items/Gems/SkillGemRend", "Skill Gems",
         0.0, 1.0, 0.0, 0.9, 0.0,
         false, 0u64, WC_TALISMANS, 0i32, 0i32, 0i32,
         ["Attack", "Hit", "Strike", "Melee", "Area", "Shapeshift", "Wyvern", "ConsumesCharges", "Duration"],
@@ -137,7 +137,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Cross Slash (WolfCrossSlashPlayer, wolf)
     out.push(build_ggpk_skill(
-        "Cross Slash", "Metadata/Items/Gems/SkillGemWolfCrossSlash", "Skill Gems",
+        "Cross Slash", "Metadata/Items/Gem/SkillGemWolfCrossSlash", "Skill Gems",
         0.0, 1.0, 2.0, 1.1, 0.0,
         false, 0u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Attack", "Hit", "Melee", "Shapeshift", "Wolf", "Cooldown", "CanCancelActions", "Area", "Triggerable"],
@@ -151,7 +151,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Devour (WyvernDevourPlayer, wyvern)
     out.push(build_ggpk_skill(
-        "Devour", "Metadata/Items/Gems/SkillGemWyvernDevour", "Skill Gems",
+        "Devour", "Metadata/Items/Gem/SkillGemWyvernDevour", "Skill Gems",
         0.0, 1.0, 0.0, 1.7, 0.0,
         false, 0u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Attack", "Hit", "TargetsDestructibleCorpses", "Melee", "Area", "Movement", "Shapeshift", "Wyvern", "GeneratesCharges", "Jumping", "Slam", "GamepadDoNotForceSkillAtLocation", "Triggerable"],
@@ -179,7 +179,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Fury of the Mountain (BearFuryOfTheMountainPlayer, bear)
     out.push(build_ggpk_skill(
-        "Fury of the Mountain", "Metadata/Items/Gems/SkillGemBearFuryOfTheMountain", "Skill Gems",
+        "Fury of the Mountain", "Metadata/Items/Gem/SkillGemBearFuryOfTheMountain", "Skill Gems",
         0.0, 1.0, 0.0, 0.7, 0.0,
         true, 0u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Attack", "Hit", "Melee", "Area", "Slam", "Channel", "Duration", "Shapeshift", "Bear", "ConsumesRage", "CreatesFissure", "Sustained", "Fire"],
@@ -193,7 +193,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Lunar Assault (LunarAssaultPlayer, wolf)
     out.push(build_ggpk_skill(
-        "Lunar Assault", "Metadata/Items/Gems/SkillGemLunarAssault", "Skill Gems",
+        "Lunar Assault", "Metadata/Items/Gem/SkillGemLunarAssault", "Skill Gems",
         0.0, 1.0, 0.0, 1.1, 0.0,
         false, 2u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Attack", "Hit", "Melee", "Area", "Strike", "Shapeshift", "Wolf", "AttackInPlace", "Cold", "Triggerable"],
@@ -207,7 +207,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Lunar Blessing (WolfLunarBlessingPlayer, wolf)
     out.push(build_ggpk_skill(
-        "Lunar Blessing", "Metadata/Items/Gems/SkillGemWolfLunarBlessing", "Skill Gems",
+        "Lunar Blessing", "Metadata/Items/Gem/SkillGemWolfLunarBlessing", "Skill Gems",
         0.0, 1.0, 22.0, 1.0, 0.0,
         false, 0u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Warcry", "Shapeshift", "Buff", "Wolf", "Cold", "Cooldown", "Duration"],
@@ -249,7 +249,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Wing Blast (WingBlastPlayer, wyvern)
     out.push(build_ggpk_skill(
-        "Wing Blast", "Metadata/Items/Gems/SkillGemWingBlast", "Skill Gems",
+        "Wing Blast", "Metadata/Items/Gem/SkillGemWingBlast", "Skill Gems",
         0.0, 0.5, 0.0, 1.0, 0.3,
         false, 0u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Attack", "Hit", "Melee", "Area", "Shapeshift", "Wyvern", "CanCancelActions", "GeneratesCharges", "Wind", "Triggerable"],
@@ -263,7 +263,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Flame Breath (WyvernFlameBreathPlayer, wyvern)
     out.push(build_ggpk_skill(
-        "Flame Breath", "Metadata/Items/Gems/SkillGemWyvernFlameBreath", "Skill Gems",
+        "Flame Breath", "Metadata/Items/Gem/SkillGemWyvernFlameBreath", "Skill Gems",
         0.0, 1.0, 6.0, 8.0, 0.0,
         false, 1u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Hit", "Shapeshift", "Attack", "Fire", "Area", "Duration", "CreatesGroundEffect", "UsableWhileMoving", "Sustained", "ConsumesRage", "Wyvern", "Channel", "Cooldown", "SkillConsumesPowerChargesOnUse", "ConsumesCharges", "Detonator"],
@@ -277,7 +277,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Oil Barrage (OilBarragePlayer, wyvern)
     out.push(build_ggpk_skill(
-        "Oil Barrage", "Metadata/Items/Gems/SkillGemOilBarrage", "Skill Gems",
+        "Oil Barrage", "Metadata/Items/Gem/SkillGemOilBarrage", "Skill Gems",
         0.0, 1.0, 0.0, 3.0, 0.0,
         false, 0u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Attack", "Hit", "Projectile", "ProjectilesFromUser", "Area", "RangedAttack", "Channel", "Shapeshift", "Wyvern", "ConsumesCharges", "SkillConsumesPowerChargesOnUse", "CreatesGroundEffect", "Sustained", "Duration"],
@@ -319,7 +319,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Arctic Howl (WolfArcticHowlPlayer, wolf)
     out.push(build_ggpk_skill(
-        "Arctic Howl", "Metadata/Items/Gems/SkillGemWolfArcticHowl", "Skill Gems",
+        "Arctic Howl", "Metadata/Items/Gem/SkillGemWolfArcticHowl", "Skill Gems",
         0.0, 0.8, 8.0, 1.0, 0.0,
         false, 2u64, WC_TALISMANS, 2i32, 0i32, 2i32,
         ["Warcry", "Area", "Duration", "Cold", "Hit", "Cooldown", "EmpowersOtherSkill", "UsableWhileMoving", "Nova", "SkillConsumesEnduranceChargesOnUse", "ConsumesCharges", "Buff", "Shapeshift", "Wolf"],
@@ -347,7 +347,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Demon Form (DemonFormPlayer, demon)
     out.push(build_ggpk_skill(
-        "Demon Form", "Metadata/Items/Gems/SkillGemDemonForm", "Skill Gems",
+        "Demon Form", "Metadata/Items/Gem/SkillGemAscendancyDemonForm", "Skill Gems",
         0.0, 1.0, 15.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 0i32, 0i32,
         ["Buff", "Cooldown", "Shapeshift"],
@@ -403,7 +403,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Siege Ballista (SiegeBallistaPlayer, totem)
     out.push(build_ggpk_skill(
-        "Siege Ballista", "Metadata/Items/Gems/SkillGemSiegeBallista", "Skill Gems",
+        "Siege Ballista", "Metadata/Items/Gems/SkillGemArtilleryBallista", "Skill Gems",
         0.0, 1.0, 0.0, 0.25, 0.0,
         false, 0u64, WC_CROSSBOWS, 2i32, 2i32, 0i32,
         ["ProjectilesFromUser", "SummonsTotem", "TotemsAreBallistae", "UsableWhileMoving", "Limit", "Duration"],
@@ -417,7 +417,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Dark Effigy (DarkEffigyPlayer, totem)
     out.push(build_ggpk_skill(
-        "Dark Effigy", "Metadata/Items/Gems/SkillGemDarkEffigy", "Skill Gems",
+        "Dark Effigy", "Metadata/Items/Gem/SkillGemDarkEffigy", "Skill Gems",
         0.0, 1.0, 0.0, 1.0, 0.0,
         false, 4u64, 0u32, 0i32, 0i32, 1i32,
         ["SummonsTotem", "Multicastable", "Duration", "UsableWhileMoving", "Chaos", "Limit"],
@@ -431,7 +431,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Burning Effigy (FlameEffigyPlayer, totem)
     out.push(build_ggpk_skill(
-        "Burning Effigy", "Metadata/Items/Gems/SkillGemFlameEffigy", "Skill Gems",
+        "Burning Effigy", "Metadata/Items/Gem/SkillGemFlameEffigy", "Skill Gems",
         0.0, 1.0, 0.0, 1.0, 0.0,
         false, 1u64, 0u32, 0i32, 0i32, 1i32,
         ["SummonsTotem", "Multicastable", "Duration", "UsableWhileMoving", "Fire", "Limit"],
@@ -445,7 +445,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Mortar Cannon (MetaMortarCannonPlayer, totem)
     out.push(build_ggpk_skill(
-        "Mortar Cannon", "Metadata/Items/Gems/SkillGemMortarCannon", "Skill Gems",
+        "Mortar Cannon", "Metadata/Items/Gem/SkillGemMortarCannon", "Skill Gems",
         0.0, 1.0, 1.0, 1.0, 0.0,
         false, 0u64, WC_CROSSBOWS, 2i32, 2i32, 0i32,
         ["SummonsTotem", "Duration", "Meta", "Limit", "Grenade", "TotemsAreBallistae", "UsableWhileMoving", "Cooldown"],
@@ -459,7 +459,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Spell Totem (SummonMetaTotemSpellTotemPlayer, totem)
     out.push(build_ggpk_skill(
-        "Spell Totem", "Metadata/Items/Gems/SkillGemMetaSpellTotem", "Skill Gems",
+        "Spell Totem", "Metadata/Items/Gems/SkillGemSpellTotem", "Skill Gems",
         0.0, 0.5, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 2i32, 0i32, 2i32,
         ["SummonsTotem", "Duration", "Meta", "Limit", "HasUsageCondition", "RequiresCharges", "ConsumesCharges", "SkillConsumesEnduranceChargesOnUse", "SkillConsumesPowerChargesOnUse", "UsableWhileMoving"],
@@ -515,7 +515,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Soul Offering (SoulOfferingPlayer, offering)
     out.push(build_ggpk_skill(
-        "Soul Offering", "Metadata/Items/Gems/SkillGemSoulOffering", "Skill Gems",
+        "Soul Offering", "Metadata/Items/Gem/SkillGemSoulOffering", "Skill Gems",
         0.0, 1.0, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 0i32, 1i32,
         ["Offering", "Minion", "Duration", "UsableWhileMoving", "Triggerable", "CreatesMinion", "Limit", "Buff"],
@@ -641,7 +641,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Raging Spirits (RagingSpiritsPlayer, minion)
     out.push(build_ggpk_skill(
-        "Raging Spirits", "Metadata/Items/Gems/SkillGemRagingSpirits", "Spirit Gems",
+        "Raging Spirits", "Metadata/Items/Gem/SkillGemRagingSpirits", "Spirit Gems",
         30.0, 1.0, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 0i32, 1i32,
         ["Buff", "Minion", "Fire", "CreatesMinion", "CreatesUndeadMinion", "HasReservation", "OngoingSkill", "Duration", "Persistent", "Limit", "AttackInPlace"],
@@ -683,7 +683,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Unearth (UnearthPlayer, minion)
     out.push(build_ggpk_skill(
-        "Unearth", "Metadata/Items/Gems/SkillGemUnearth", "Skill Gems",
+        "Unearth", "Metadata/Items/Gem/SkillGemUnearth", "Skill Gems",
         0.0, 0.95, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 0i32, 1i32,
         ["Spell", "Physical", "Duration", "Area", "Minion", "Unleashable", "UsableWhileMoving", "CreatesMinion", "Hit", "TargetsDestructibleCorpses", "Limit", "Triggerable", "Necrotic", "Totemable", "CreatesUndeadMinion", "Bone"],
@@ -697,7 +697,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Ravenous Swarm (RavenousSwarmPlayer, minion)
     out.push(build_ggpk_skill(
-        "Ravenous Swarm", "Metadata/Items/Gems/SkillGemRavenousSwarm", "Spirit Gems",
+        "Ravenous Swarm", "Metadata/Items/Gem/SkillGemRavenousSwarm", "Spirit Gems",
         30.0, 0.0, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 0i32, 1i32,
         ["Buff", "HasReservation", "OngoingSkill", "Persistent", "Limit", "Duration", "Minion", "CreatesMinion", "Physical", "Chaos", "AttackInPlace", "AffectedByCooldownRate", "ReserveInAllSets", "MinionsAreUndamagable"],
@@ -739,7 +739,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Summon Infernal Hound (SummonInfernalHoundPlayer, minion)
     out.push(build_ggpk_skill(
-        "Summon Infernal Hound", "Metadata/Items/Gems/SkillGemAscendancySummonInfernalHound", "Skill Gems",
+        "Summon Infernal Hound", "Metadata/Items/Gem/SkillGemAscendancySummonInfernalHound", "Skill Gems",
         0.0, 0.0, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 0i32, 0i32,
         ["Minion", "CreatesMinion", "Persistent", "Fire", "CreatesDemonMinion", "MinionsCanExplode", "HasReservation", "AttackInPlace"],
@@ -767,7 +767,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Grim Feast (GrimFeastPlayer, minion — GGPK omits spiritReservationFlat at lv1; align with base_spirit 30.0)
     out.push(build_ggpk_skill(
-        "Grim Feast", "Metadata/Items/Gems/SkillGemGrimFeast", "Spirit Gems",
+        "Grim Feast", "Metadata/Items/Gem/SkillGemGrimFeast", "Spirit Gems",
         30.0, 0.0, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 0i32, 1i32,
         ["Buff", "HasReservation", "OngoingSkill", "Persistent", "GeneratesRemnants", "AffectsPresence", "RemnantCannotBeShared", "AttackInPlace", "Minion"],
@@ -781,7 +781,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Sacrifice (SacrificePlayer, minion)
     out.push(build_ggpk_skill(
-        "Sacrifice", "Metadata/Items/Gems/SkillGemSacrifice", "Spirit Gems",
+        "Sacrifice", "Metadata/Items/Gem/SkillGemSacrifice", "Spirit Gems",
         60.0, 1.0, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 0i32, 1i32,
         ["OngoingSkill", "HasReservation", "Buff", "Persistent", "Minion", "ReserveInAllSets", "AttackInPlace"],
@@ -809,7 +809,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Tame Beast (TameBeastPlayer, minion)
     out.push(build_ggpk_skill(
-        "Tame Beast", "Metadata/Items/Gems/SkillGemTameBeast", "Skill Gems",
+        "Tame Beast", "Metadata/Items/Gem/SkillGemTameBeast", "Skill Gems",
         0.0, 1.0, 0.0, 1.0, 0.0,
         false, 0u64, 0u32, 0i32, 1i32, 0i32,
         ["Minion", "Companion", "Duration"],
@@ -823,7 +823,7 @@ fn shapeshift_totem_minion_skills() -> Vec<ParsedSkillFile> {
     ))
     // Manifest Weapon (ManifestWeaponPlayer, minion)
     out.push(build_ggpk_skill(
-        "Manifest Weapon", "Metadata/Items/Gems/SkillGemManifestWeapon", "Skill Gems",
+        "Manifest Weapon", "Metadata/Items/Gem/SkillGemAscendancyManifestWeapon", "Skill Gems",
         0.0, 0.0, 0.0, 1.0, 0.0,
         false, 0u64, WC_CLAWS | WC_DAGGERS | WC_FLAILS | WC_ONE_HAND_AXES | WC_ONE_HAND_MACES | WC_ONE_HAND_SWORDS | WC_QUARTERSTAVES | WC_SPEARS | WC_TALISMANS | WC_TWO_HAND_AXES | WC_TWO_HAND_MACES | WC_TWO_HAND_SWORDS, 0i32, 0i32, 0i32,
         ["Minion", "CreatesMinion", "Persistent", "HasReservation", "Companion", "MinionsAreUndamagable", "CreatesCompanion"],

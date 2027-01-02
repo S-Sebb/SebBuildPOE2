@@ -290,6 +290,7 @@ fn load_fixture_summary(path: str) -> (sebbuild.poe_types.UnifiedBuildResults, s
                             let pob1: f64 = s_cur.opt_f64("pob_ehp_ws1")? ?? ehp
                             let pob2: f64 = s_cur.opt_f64("pob_ehp_ws2")? ?? ehp
                             let skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+                            let items = Vec.new<sebbuild.poe_types.LiteralItem>()
                             match s_cur.opt_field("state")? {
                                 .Some(st_c) => {
                                     match st_c.opt_field("skills")? {
@@ -312,6 +313,31 @@ fn load_fixture_summary(path: str) -> (sebbuild.poe_types.UnifiedBuildResults, s
                                         },
                                         .None => {},
                                     }
+                                    match st_c.opt_field("items")? {
+                                        .Some(it_m) => {
+                                            if it_m.kind()? == .Object {
+                                                let it_it = it_m
+                                                while true {
+                                                    match it_it.next_field()? {
+                                                        .Some(ifld) => {
+                                                            let iv = ifld.value
+                                                            if iv.kind()? == .Object {
+                                                                items.push(sebbuild.poe_types.LiteralItem {
+                                                                    slot: .Ring1,
+                                                                    rarity: .Rare,
+                                                                    name: iv.opt_str("name")? ?? "",
+                                                                    base_name: iv.opt_str("base_name")? ?? "",
+                                                                    ilvl: 82i32,
+                                                                })
+                                                            }
+                                                        },
+                                                        .None => break,
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        .None => {},
+                                    }
                                 },
                                 .None => {},
                             }
@@ -320,7 +346,7 @@ fn load_fixture_summary(path: str) -> (sebbuild.poe_types.UnifiedBuildResults, s
                                 char_lv: 90i32, class_name: class_name.clone(), ascendancy: "",
                                 shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
                                 asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
-                                items: [], skills: skills, jewels: [],
+                                items: items, skills: skills, jewels: [],
                                 campaign_choices: sebbuild.poe_types.CampaignChoices {},
                                 primary_boss_skill: "", primary_clear_skill: "",
                             }

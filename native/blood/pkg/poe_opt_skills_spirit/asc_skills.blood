@@ -944,19 +944,12 @@ pub fn is_asc_skill_granted(state: sebbuild.poe_types.BuildState, name: str) -> 
     true
 }
 
-// Datamined PoE2 1.0+ item-exclusive skills from `data/poe2db_1.0/` (`Agnar.txt:25-27`,
-// `Oros_Sacrifice.txt:25-27`, `uniques_1.0.json`).
+// Datamined PoE2 1.0+ item-exclusive skills aligned with `evaluator.blood:14695-14697`
+// (covers unique-granted and base-item-granted skills like Discipline while keeping
+// default weapon attacks such as Parry / Sword Slash / Dagger Stab eligible).
 pub fn is_item_exclusive_skill(name: str) -> bool {
-    match name {
-        "Batwing Brume"
-        | "Curtain Call"
-        | "Fangs of Agnar"
-        | "Flamewalker"
-        | "Idle Hands"
-        | "Infernal Step"
-        | "Lightning Bolt" => true,
-        _ => false,
-    }
+    sebbuild.poe_gems.skill_is_item_exclusive(name)
+        && !sebbuild.poe_gems.skill_is_default_weapon_attack(name)
 }
 
 priv fn known_item_grant_level(item_name: str, skill_name: str) -> i32 {

@@ -1038,10 +1038,17 @@ fn lookup_skill_meta(name: str, gem_lv: i32, gem_db: sebbuild.poe_gems.GemDB) ->
     }
 }
 
-// A skill missing from our gem data is an item grant, which PoB2 finds by id only.
+// An item-granted skill must use PoB2's exact `fromItem` gameId (SkillsTab.lua:1286 leaves
+// `fromItem` skills out of name lookup, so a wrong `Metadata/Items/Gems/...` key causes PoB2
+// to fail gem resolution). Prefer `item_skill_gem_id` whenever known.
 fn pob_skill_gem_id(name: str, gem_lv: i32, gem_db: sebbuild.poe_gems.GemDB) -> str {
-    let (gid, _) = lookup_skill_meta(name, gem_lv, gem_db)
-    if gid == name { sebbuild.poe_export_core.item_skill_gem_id(name) ?? gid } else { gid }
+    match sebbuild.poe_export_core.item_skill_gem_id(name) {
+        .Some(iid) => iid,
+        .None => {
+            let (gid, _) = lookup_skill_meta(name, gem_lv, gem_db)
+            gid
+        }
+    }
 }
 
 fn lookup_support_meta_with_ids(

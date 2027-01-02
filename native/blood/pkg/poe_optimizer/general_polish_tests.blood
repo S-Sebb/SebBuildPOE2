@@ -46,6 +46,13 @@ test "general polish improves a leader, keeps its floors and then reports a comp
         // Act 3 is small enough to settle quickly and has a legal start.
         let stage = spec.stages[2u64]
         let (st, prev) = polish_fixture(world, root, spec, 2u64)?
+        // The refreshed Act 3 build is already polished; step one gem down so
+        // general polish has a legal, improvable starting leader.
+        for i in 0u64..st.skills.len() {
+            if st.skills[i].name == st.primary_boss_skill && st.skills[i].gem_lv > 5i32 {
+                st.skills[i].gem_lv -= 1i32
+            }
+        }
         let base = eval_state(world, spec, stage, st)
         assert base.legal
         let t0 = StageTimer.counted(world, stage)

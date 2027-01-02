@@ -352,7 +352,7 @@ fn sp2_profane_ritual() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Profane Ritual",
-        "Metadata/Items/Gems/SkillGemProfaneRitual",
+        "Metadata/Items/Gem/SkillGemProfaneRitual",
         "Skill Gems",
         7u8, true, 0.0,
         4u64, 1.0, 0.0, 1.0, 0u32,
@@ -473,7 +473,7 @@ fn sp2_inevitable_agony() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Inevitable Agony",
-        "Metadata/Items/Gems/SkillGemInevitableAgony",
+        "Metadata/Items/Gem/SkillGemAscendancyInevitableAgony",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.7, 2.0, 1.0, 0u32,
@@ -536,7 +536,7 @@ fn sp2_into_the_shadows() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Into The Shadows",
-        "Metadata/Items/Gems/SkillGemIntoTheShadows",
+        "Metadata/Items/Gems/SkillGemAscendancyIntoTheShadows",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.0, 8.0, 1.0, 0u32,
@@ -648,7 +648,7 @@ fn sp2_bone_blast() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Bone Blast",
-        "Metadata/Items/Gems/SkillGemBoneBlast",
+        "Metadata/Items/Gem/SkillGemBoneBlast",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.75, 0.0, 1.0, 0u32,
@@ -687,7 +687,7 @@ fn sp2_bone_cage() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Bone Cage",
-        "Metadata/Items/Gems/SkillGemBoneCage",
+        "Metadata/Items/Gem/SkillGemBoneCage",
         "Skill Gems",
         3u8, true, 0.0,
         0u64, 1.0, 0.0, 1.0, 0u32,
@@ -731,7 +731,7 @@ fn sp2_bonestorm() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Bonestorm",
-        "Metadata/Items/Gems/SkillGemBonestorm",
+        "Metadata/Items/Gem/SkillGemBonestorm",
         "Skill Gems",
         5u8, true, 0.0,
         0u64, 0.125, 0.0, 1.0, 0u32,
@@ -965,7 +965,7 @@ fn sp2_entangle() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Entangle",
-        "Metadata/Items/Gems/SkillGemEntangle",
+        "Metadata/Items/Gem/SkillGemEntangle",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.9, 0.0, 1.0, 0u32,
@@ -1004,7 +1004,7 @@ fn sp2_thrashing_vines() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Thrashing Vines",
-        "Metadata/Items/Gems/SkillGemThrashingVines",
+        "Metadata/Items/Gem/SkillGemThrashingVines",
         "Skill Gems",
         9u8, true, 0.0,
         0u64, 1.0, 0.0, 1.0, 0u32,
@@ -1262,7 +1262,7 @@ fn sp2_temporal_rift() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Temporal Rift",
-        "Metadata/Items/Gems/SkillGemTemporalRift",
+        "Metadata/Items/Gem/SkillGemAscendancyTemporalRift",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.1, 5.1, 1.0, 0u32,
@@ -1292,7 +1292,7 @@ fn sp2_time_freeze() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Time Freeze",
-        "Metadata/Items/Gems/SkillGemTimeFreeze",
+        "Metadata/Items/Gem/SkillGemAscendancyTimeFreeze",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.7, 55.5, 1.0, 0u32,
@@ -1322,7 +1322,7 @@ fn sp2_time_snap() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Time Snap",
-        "Metadata/Items/Gems/SkillGemTimeSnap",
+        "Metadata/Items/Gem/SkillGemAscendancyTimeSnap",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.6, 32.4, 1.0, 0u32,
@@ -1380,7 +1380,7 @@ fn sp2_mana_drain() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Mana Drain",
-        "Metadata/Items/Gems/SkillGemManaDrain",
+        "Metadata/Items/Gem/SkillGemManaDrain",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.85, 0.0, 1.0, 0u32,
@@ -1433,7 +1433,7 @@ fn sp2_consecrate() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Consecrate",
-        "Metadata/Items/Gems/SkillGemStaffConsecrate",
+        "Metadata/items/Gems/SkillGemStaffConsecrate",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 1.25, 0.0, 1.0, 0u32,
@@ -1515,7 +1515,7 @@ fn sp2_convalescence() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Convalescence",
-        "Metadata/Items/Gems/SkillGemConvalescence",
+        "Metadata/Items/Gem/SkillGemConvalescence",
         "Spirit Gems",
         4u8, true, 30.0,
         0u64, 0.0, 0.0, 1.0, 0u32,
@@ -1539,7 +1539,7 @@ fn sp2_encase_in_jade() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Encase in Jade",
-        "Metadata/Items/Gems/SkillGemAscendancyEncasedInJade",
+        "Metadata/Items/Gem/SkillGemAscendancyEncasedInJade",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.3, 0.0, 1.0, 0u32,
@@ -1587,7 +1587,7 @@ fn sp2_pinnacle_of_power() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Pinnacle of Power",
-        "Metadata/Items/Gems/SkillGemPinnacleOfPower",
+        "Metadata/Items/Gem/SkillGemPinnacleOfPower",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.0, 4.0, 1.0, 0u32,
@@ -1722,7 +1722,7 @@ fn sp2_abyssal_apparition() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Abyssal Apparition",
-        "Metadata/Items/Gems/SkillGemTriggeredAbyssalApparition",
+        "Metadata/Items/Gem/SkillGemTriggeredAbyssalApparition",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.0, 0.0, 1.0, 0u32,
@@ -1752,7 +1752,7 @@ fn sp2_dancing_mirages() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Dancing Mirages",
-        "Metadata/Items/Gems/SkillGemDancingMirages",
+        "Metadata/Items/Gem/SkillGemDancingMirages",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.1, 5.1, 1.0, 0u32,
@@ -1834,7 +1834,7 @@ fn sp2_black_powder_blitz() -> ParsedSkillFile {
     )
     make_sp2_skill(
         "Black Powder Blitz",
-        "Metadata/Items/Gems/SkillGemBlackPowderBlitzReservation",
+        "Metadata/Items/Gem/SkillGemBlackPowderBlitz",
         "Skill Gems",
         1u8, true, 0.0,
         0u64, 0.0, 0.0, 1.0, 0u32,

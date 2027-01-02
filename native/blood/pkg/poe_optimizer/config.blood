@@ -1535,18 +1535,20 @@ priv fn skill_granting_unique_ws_info(
             if g_lv > best_lv { best_lv = g_lv }
         }
     }
-    for it in st.items.view_of() {
-        let nm_match = it.rarity == .Unique && sebbuild.poe_types.norm_key(it.name) == target_k
-        let base_match = sebbuild.poe_types.norm_key(it.base_name) == target_k
-        if !nm_match && !base_match { continue }
-        let smask: u8 = match it.slot {
-            .Weapon1 | .Offhand1 => 1u8,
-            .Weapon2 | .Offhand2 => 2u8,
-            .Weapon3 | .Offhand3 => if has3 { 4u8 } else { 0u8 },
-            _ => all_ws_mask,
+    if !target_k.is_empty() {
+        for it in st.items.view_of() {
+            let nm_match = it.rarity == .Unique && sebbuild.poe_types.norm_key(it.name) == target_k
+            let base_match = sebbuild.poe_types.norm_key(it.base_name) == target_k
+            if !nm_match && !base_match { continue }
+            let smask: u8 = match it.slot {
+                .Weapon1 | .Offhand1 => 1u8,
+                .Weapon2 | .Offhand2 => 2u8,
+                .Weapon3 | .Offhand3 => if has3 { 4u8 } else { 0u8 },
+                _ => all_ws_mask,
+            }
+            mask = mask | smask
+            if fixed_lv > best_lv { best_lv = fixed_lv }
         }
-        mask = mask | smask
-        if fixed_lv > best_lv { best_lv = fixed_lv }
     }
     if best_lv <= 0i32 && fixed_lv > 0i32 {
         best_lv = fixed_lv
@@ -1595,7 +1597,10 @@ pub fn filter_skills_provenance_and_levels(
         let sk_k = sebbuild.poe_types.norm_key(eq.name)
         let orig_mask: u8 = if eq.weapon_sets_mask == 0u8 { all_ws_mask } else { eq.weapon_sets_mask }
         let g_uniq = sebbuild.poe_gems.skill_granting_unique_name(eq.name)
-        if !g_uniq.is_empty() {
+        let is_item_excl = !g_uniq.is_empty()
+            || (sebbuild.poe_gems.skill_is_item_exclusive(eq.name)
+                && !sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name))
+        if is_item_excl {
             let (g_mask, g_lv) = skill_granting_unique_ws_info(out, eq.name, g_uniq)
             let eff_mask: u8 = orig_mask & g_mask
             if g_mask == 0u8 || eff_mask == 0u8 {
@@ -1759,7 +1764,10 @@ pub fn skill_provenance_ok_for_state(
 ) -> (bool, bool, bool, i32, u8) {
     let all_ws_mask: u8 = if stage_has_ws3(st) { 7u8 } else { 3u8 }
     let g_uniq = sebbuild.poe_gems.skill_granting_unique_name(skill_name)
-    if !g_uniq.is_empty() {
+    let is_item_excl = !g_uniq.is_empty()
+        || (sebbuild.poe_gems.skill_is_item_exclusive(skill_name)
+            && !sebbuild.poe_gems.skill_is_default_weapon_attack(skill_name))
+    if is_item_excl {
         let (gm, glv) = skill_granting_unique_ws_info(st, skill_name, g_uniq)
         return (gm != 0u8, true, false, glv, gm)
     }

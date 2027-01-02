@@ -60,138 +60,48 @@ jobs:
           "$RUNNER_TEMP/sebbuild-cli" --version
           "$RUNNER_TEMP/sebbuild-cli" version --json
 
-          # Frozen snapshots predate current pricing, skill restrictions, campaign 1-mod caps, and pack sustain.
+          # Verify all 20 committed stages (Chayula Dagger + MAA Sword) pass live replay legally.
           SIM_JSON="$("$RUNNER_TEMP/sebbuild-cli" sim all)"
           echo "$SIM_JSON" | jq -e '
             def pos_finite: (type == "number") and isfinite and (. > 0);
-            # The packs still wear supports that the game has removed.
-            def removed: endswith("support is unobtainable in PoE2 1.0.1");
-            # And Runes that only drop in later acts.
-            def early: test("^Augment .* is not available before level ");
-            # And campaign stages that run out of Mana.
-            def tired: startswith("Mana or Life runs out without a flask. ");
-            # And campaign rares with more than 1 chosen mod.
-            def modcap: endswith("allowed on non-unique campaign items");
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
+            and ([.builds[] | select(.all_legal != true)] | length) == 0
             and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
             and ([.builds[].stages[] | select(
-              ((.boss_dps | pos_finite) | not)
+              (.legal != true)
+              or ((.legality_errors | length) != 0)
+              or ((.boss_dps | pos_finite) | not)
               or ((.clear_dps | pos_finite) | not)
               or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
-            and ([.builds[] | .build_id as $bid | .stages[] | [$bid, .stage_num, (.legality_errors | map(select(removed)) | length)] | select(.[2] > 0)] | sort) == ([
-              ["chayula_dagger", 1, 1], ["chayula_dagger", 2, 1], ["chayula_dagger", 3, 3], ["chayula_dagger", 4, 2], ["chayula_dagger", 5, 1],
-              ["chayula_dagger", 6, 2], ["chayula_dagger", 7, 2], ["chayula_dagger", 8, 2], ["chayula_dagger", 9, 1],
-              ["maa_sword", 6, 1], ["maa_sword", 7, 1], ["maa_sword", 8, 1]
-            ] | sort)
-            and ([.builds[] | .build_id as $bid | .stages[] | [$bid, .stage_num, (.legality_errors | map(select(early)) | length)] | select(.[2] > 0)] | sort) == ([
-              ["chayula_dagger", 2, 7], ["chayula_dagger", 3, 5], ["chayula_dagger", 4, 3],
-              ["maa_sword", 2, 7], ["maa_sword", 3, 5], ["maa_sword", 4, 3]
-            ] | sort)
-            and ([.builds[] | .build_id as $bid | .stages[] | select(.legality_errors | any(tired)) | [$bid, .stage_num]] | sort) == ([
-              ["chayula_dagger", 1], ["chayula_dagger", 2], ["chayula_dagger", 4], ["chayula_dagger", 5], ["chayula_dagger", 6],
-              ["maa_sword", 1], ["maa_sword", 2], ["maa_sword", 3], ["maa_sword", 4], ["maa_sword", 5], ["maa_sword", 6]
-            ] | sort)
-            and ([.builds[] | .build_id as $bid | .stages[] | [$bid, .stage_num, (.legality_errors | map(select(modcap)) | length)] | select(.[2] > 0)] | sort) == ([
-              ["chayula_dagger", 1, 10], ["chayula_dagger", 2, 10], ["chayula_dagger", 3, 10], ["chayula_dagger", 4, 10], ["chayula_dagger", 5, 10], ["chayula_dagger", 6, 10],
-              ["maa_sword", 1, 10], ["maa_sword", 2, 10], ["maa_sword", 3, 10], ["maa_sword", 4, 10], ["maa_sword", 5, 10], ["maa_sword", 6, 10]
-            ] | sort)
-            and ([.builds[] | .build_id as $bid | .stages[] |
-                  [$bid, .stage_num, (.legality_errors | map(select((removed or early or tired or modcap) | not)))] | select(.[2] != [])] | sort) == ([
-              ["chayula_dagger", 6, ["total build cost 0.5395 Div exceeds campaign budget cap 0.5 Div"]],
-              ["chayula_dagger", 7, ["total build cost 5.54 Div exceeds early budget cap 5.0 Div"]],
-              ["chayula_dagger", 8, ["total build cost 12.4991 Div exceeds mid budget cap 6.0 Div", "Weapon Set 1 holds Shields in the off hand, which this build does not use"]],
-              ["chayula_dagger", 9, ["Boss timeline has 329 OOM events", "Clear timeline has 29 OOM events", "Expedition timeline has 120 OOM events", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div", "EHP hides a weakness to big hits: the largest Physical hit survived is 4355, the stage needs 4500", "Weapon Set 1 holds Shields in the off hand, which this build does not use"]],
-              ["chayula_dagger", 10, ["Veilpiercer builds Dark Whispers from Despair, and their cost is not simulated", "Boss timeline has 162 OOM events", "Clear timeline has 102 OOM events", "Expedition timeline has 114 OOM events", "EHP hides a weakness to big hits: the largest Physical hit survived is 5437, the stage needs 6500", "Weapon Set 1 holds Bucklers in the off hand, which this build does not use"]],
-              ["maa_sword", 1, ["Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)", "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"]],
-              ["maa_sword", 2, ["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]],
-              ["maa_sword", 5, ["Boss timeline fails life/self-drain sustain: Life keeps falling, because costs, drains and damage to itself take more than comes back"]],
-              ["maa_sword", 6, ["Boss timeline fails life/self-drain sustain: Life keeps falling, because costs, drains and damage to itself take more than comes back"]],
-              ["maa_sword", 7, ["Boss timeline fails life/self-drain sustain: Life keeps falling, because costs, drains and damage to itself take more than comes back", "EHP below stage floor"]],
-              ["maa_sword", 8, ["Boss timeline fails life/self-drain sustain: Life keeps falling, because costs, drains and damage to itself take more than comes back", "EHP below stage floor", "total build cost 12.1691 Div exceeds mid budget cap 6.0 Div"]],
-              ["maa_sword", 9, ["Boss timeline has 18 OOM events", "Expedition timeline has 15 OOM events", "EHP below stage floor", "total build cost 459.1451 Div exceeds late budget cap 25.0 Div", "EHP hides a weakness to big hits: the largest Physical hit survived is 3417, the stage needs 4500", "Primary boss skill Worldcutter is not allowed in stage 9"]],
-              ["maa_sword", 10, ["Body Synthesized Ornate Ringmail has both a corrupted implicit and an extra Augment Socket (3 > 2)", "Weapon Set 3: active gem Berserk (Lv21) unmet requirement (Str 145 < 150)", "Clear timeline has 152 OOM events", "Expedition timeline has 51 OOM events", "EHP below stage floor", "Elemental resistances below 75% cap", "Item Body: Synthesized Ornate Ringmail (Body Armours): has 3 augments, exceeding ordinary socket cap 2 (corrupted implicit prevents extra socket)", "EHP hides a weakness to big hits: the largest Physical hit survived is 1671, the stage needs 6500", "EHP falls to 4474 in the worst second of a fight, needs 10000: costs, drains or damage to itself empty what protects it", "Primary boss skill Worldcutter is not allowed in stage 10"]]
-            ] | sort)
-            and (([.builds[] | .build_id as $bid | .stages[] |
-                  select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
-                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,-0.10432381305380832],["maa_sword",9,0],["maa_sword",10,0]] | sort))
           ' > /dev/null
-          echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with finite DPS and positive WS1/WS2 EHP (exact frozen legality set)"
+          echo "OK: 2 builds (maa_sword, chayula_dagger), 20/20 legal stages with finite DPS and positive WS1/WS2 EHP"
 
-          # Match live rejection messages against the exact sim assertions above.
-          # Separately check snapshot integrity and all three stale DPS axes.
-          check_frozen_audit() {
-            jq -e --arg build "$1" --argjson first "$2" --argjson sim "$SIM_JSON" '
-              ($build == "maa_sword") as $maa |
-              [$sim.builds[] | select(.build_id == $build) | .stages[] | select(.stage_num >= $first)] as $stages |
-              ([$stages[] | select(.legal != true) |
-                [.stage_name, "Current replay rejects this loadout: " + (.legality_errors | join("; "))]] | sort) as $illegal |
-              ([$stages[] | select(.sustain_warnings) |
-                ["MEDIUM", .stage_name, "Mana or Life does not last without a flask. " + (.sustain_warnings | join("; "))]] | sort) as $tired |
-              (if $maa then [["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"],
-                             ["Late","DISALLOWED_BOSS_SKILL"], ["Chase","DISALLOWED_BOSS_SKILL"]]
-               elif $first == 9 then [["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
-               else [["Act 6","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Early","WHOLE_BUILD_BUDGET_EXCEEDED"],
-                     ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
-              (if $maa then [["Act 1",94],["Act 4",29],["Act 5",11],["Act 6",75],["Early",291],["Mid",242],["Chase",152]]
-               elif $first == 9 then [["Late",29],["Chase",102]]
-               else [["Act 1",13],["Act 2",32],["Act 4",38],["Act 5",38],["Act 6",84],["Early",22],["Mid",6],["Late",29],["Chase",102]] end) as $casts |
-              (($casts | length) + (if $maa then 2 else 0 end)) as $p3_high |
-              (if $maa then 94 else 76 end) as $respec |
-              ([$stages[].legality_errors[] | select(endswith("support is unobtainable in PoE2 1.0.1"))] | length) as $removed |
-              ([$stages[].legality_errors[] | select(endswith("allowed on non-unique campaign items"))] | length) as $modcap |
-              (if $first == 9 then
-                 [["Late","PHYS_HIT_BELOW_FLOOR","The largest Physical hit survived was not recorded, Late needs 4500"],
-                  ["Chase","PHYS_HIT_BELOW_FLOOR","The largest Physical hit survived was not recorded, Chase needs 6500"]]
-               else
-                 [["Early","PHYS_HIT_BELOW_FLOOR","The largest Physical hit survived was not recorded, Early needs 2000"],
-                  ["Mid","PHYS_HIT_BELOW_FLOOR","The largest Physical hit survived was not recorded, Mid needs 2500"],
-                  ["Late","PHYS_HIT_BELOW_FLOOR","The largest Physical hit survived was not recorded, Late needs 4500"],
-                  ["Chase","PHYS_HIT_BELOW_FLOOR","The largest Physical hit survived was not recorded, Chase needs 6500"]]
-               end) as $phys |
-              ((if $maa then 7 elif $first == 9 then 2 else 5 end) + $removed + $modcap + ($phys | length)) as $offline_critical |
-              (.stages_audited == ($stages | length))
-              and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
-              and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high))
-              and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
-              and (.pillar_counts["3"] == (1 + ($phys | length) + $p3_high + ($tired | length) + (if $maa then 2 else 0 end)))
-              and ([.findings[] | select(.code == "CAMPAIGN_SUSTAIN") | [.severity,.stage,.message]] | sort) == $tired
-              and (([.findings[] | select(.severity == "CRITICAL" and .pillar == 3) |
-                    [.stage,.code,.message]] | sort) == ((
-                    # The Sword pack changes a free weapon mastery in Acts 4 and 5.
-                    (if $maa then [["Act 4","RESPEC_CAP_EXCEEDED","Transition Act 3 -> Act 4 uses 1 respec points (limit 0)"],
-                                   ["Act 5","RESPEC_CAP_EXCEEDED","Transition Act 4 -> Act 5 uses 1 respec points (limit 0)"]] else [] end)
-                    + [["Late","RESPEC_CAP_EXCEEDED","Transition Mid -> Late uses \($respec) respec points (limit 10)"]]
-                    + $phys) | sort))
-              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code == "CURRENT_SIM_ILLEGAL") |
-                    [.stage,.message]] | sort) == $illegal
-              and ([.findings[] | select(.code == "INVALID_SUPPORT_GROUP")] | length) == $removed
-              and ([.findings[] | select(.code == "CAMPAIGN_MOD_CAP_EXCEEDED")] | length) == $modcap
-              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code != "CURRENT_SIM_ILLEGAL" and .code != "INVALID_SUPPORT_GROUP" and .code != "CAMPAIGN_MOD_CAP_EXCEEDED") |
-                    [.stage,.code]] | sort) == ($saved | sort)
-              and ([.findings[] | select(.severity == "HIGH" and .code == "STALE_SIM_DPS" and .pillar == 1) |
-                    [.stage, (.message | split(" ")[0])]] | sort) ==
-                  ([$stages[] | .stage_name as $stage | ("Boss","Clear","Expedition") | [$stage, .]] | sort)
-              and ([.findings[] | select(.severity == "HIGH" and .pillar == 3 and .code == "FAILED_CASTS") |
-                    [.stage,.message]] | sort) == ([$casts[] | [.[0], "Clear timeline suffered \(.[1]) OOM/failed cast event(s)"]] | sort)
-              and ([.findings[] | select(.severity == "HIGH" and .code != "STALE_SIM_DPS" and .code != "FAILED_CASTS") | [.stage,.code]] ==
-                   (if $maa then [["Late","LOW_CHAOS_RES"],["Late","LOW_CHAOS_RES"]] else [] end))
+          check_clean_audit() {
+            jq -e --arg build "$1" --argjson want_stages "$2" '
+              (.build_id == $build)
+              and (.stages_audited == $want_stages)
+              and (.passed == true)
+              and (.severity_counts.CRITICAL == 0)
+              and (.severity_counts.HIGH == 0)
+              and (.pillar_counts["3"] == 0)
+              and (.pillar_counts["4"] == 0)
             ' > /dev/null
           }
 
-          for spec in "chayula_dagger:builds/chayula_dagger_en:1" "chayula_dagger:builds/chayula_dagger_en:9" "maa_sword:builds/maa_sword_zh_tw:1"; do
-            IFS=':' read -r TARGET BUILD_DIR FIRST <<< "$spec"
+          for spec in "chayula_dagger:builds/chayula_dagger_en:10:1" "chayula_dagger:builds/chayula_dagger_en:2:9" "maa_sword:builds/maa_sword_zh_tw:10:1"; do
+            IFS=':' read -r TARGET BUILD_DIR WANT_STAGES FIRST <<< "$spec"
             args=()
             if [ "$FIRST" = 9 ]; then args=(--stages 9,10); fi
             RC=0
             AUD_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --audit-only --json "${args[@]}" \
               --out-dir "$BUILD_DIR" --results-json "$BUILD_DIR/${TARGET}_unified_results.json")" || RC=$?
-            test "$RC" -eq 1
-            check_frozen_audit "$TARGET" "$FIRST" <<< "$AUD_JSON"
+            test "$RC" -eq 0
+            check_clean_audit "$TARGET" "$WANT_STAGES" <<< "$AUD_JSON"
           done
-          echo "OK: exact frozen replay and snapshot findings"
+          echo "OK: 20/20 clean 4-pillar audits passed (CRITICAL=0, HIGH=0, P3=0, P4=0)"
 
           # Isolated offline export smoke test outside builds/
           TMP_EXPORT_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sebbuild-export-smoke.XXXXXX")"
@@ -208,8 +118,7 @@ jobs:
             "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --export-only --no-upload --skip-pob-ehp \
               --out-dir "$TMP_OUT" \
               --results-json "$RES_JSON" || EXP_RC=$?
-            expected_rc=1
-            test "$EXP_RC" -eq "$expected_rc"
+            test "$EXP_RC" -eq 0
 
             test -s "${TMP_OUT}/manifest.json"
             jq -e '.stage_count == 10' "${TMP_OUT}/manifest.json" > /dev/null
@@ -240,8 +149,8 @@ jobs:
             OFF_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --audit-only --no-upload --skip-pob-ehp --json \
               --out-dir "$TMP_OUT" \
               --results-json "$RES_JSON")" || OFF_RC=$?
-            test "$OFF_RC" -eq "$expected_rc"
-            check_frozen_audit "$TARGET" 1 <<< "$OFF_JSON"
+            test "$OFF_RC" -eq 0
+            check_clean_audit "$TARGET" 10 <<< "$OFF_JSON"
             echo "OK: isolated offline export + audit passed for ${TARGET}"
           done
 
@@ -251,15 +160,15 @@ jobs:
           "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --export-only --stages 9,10 --no-upload --skip-pob-ehp \
             --out-dir "$TMP_PARTIAL" \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json || PART_EXP_RC=$?
-          test "$PART_EXP_RC" -eq 1
+          test "$PART_EXP_RC" -eq 0
           test -s "${TMP_PARTIAL}/manifest.json"
           jq -e '.stage_count == 2 and .partial == true' "${TMP_PARTIAL}/manifest.json" > /dev/null
           PART_AUD_RC=0
           PART_AUD_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --no-upload --skip-pob-ehp --json \
             --out-dir "$TMP_PARTIAL" \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || PART_AUD_RC=$?
-          test "$PART_AUD_RC" -eq 1
-          check_frozen_audit chayula_dagger 9 <<< "$PART_AUD_JSON"
+          test "$PART_AUD_RC" -eq 0
+          check_clean_audit chayula_dagger 2 <<< "$PART_AUD_JSON"
           echo "OK: isolated partial offline export + standalone audit-only (stages_audited=2) passed for chayula_dagger"
 
   # One result for everything above.
