@@ -2299,11 +2299,7 @@ pub fn build_unique_jewel_candidates(
     // 6. Flesh Crucible (Limit: 1)
     if !used_fams.contains("flesh_crucible") {
         let fc_alloc = collect_all_alloc_raw_set(state)
-        let prior_ks: [str; 8] = [
-            "Chaos Inoculation", "Blood Magic", "Mind Over Matter", "Resolute Technique",
-            "Iron Reflexes", "Zealot's Oath", "Ancestral Bond", "Pain Attunement",
-        ]
-        let pen_type = if has_ci { "less_life" } else if has_bm { "less_mana" } else { "less_mana" }
+        let pen_type = if has_ci { "less_life" } else { "less_mana" }
         let pen_pct = match sebbuild.poe_jewels.flesh_crucible_penalty_bounds(pen_type) {
             .Some(b) => {
                 let raw: f64 = b.1 - (b.1 - b.0) * (if roll_q < 0.0 { 0.0 } else if roll_q > 1.0 { 1.0 } else { roll_q })
@@ -2311,28 +2307,22 @@ pub fn build_unique_jewel_candidates(
             }
             .None => 15.0,
         }
-        let fc_cap: i32 = if is_full { 4i32 } else { 2i32 }
-        let fc_picked = 0i32
-        for ki in 0u64..8u64 {
-            if fc_picked >= fc_cap { break }
-            let kn = prior_ks[ki].clone()
-            match geom.resolve_keystone_nid(kn) {
-                .Some(knid) => {
-                    if fc_alloc.contains(knid) || knid == sebbuild.poe_types.BANNED_PASSIVE {
-                        continue
-                    }
-                    let fcj: sebbuild.poe_jewels.Jewel = .FleshCrucible(sebbuild.poe_jewels.FleshCrucibleJewel {
-                        keystone_name: kn,
-                        penalty_type: pen_type.clone(),
-                        penalty_pct: pen_pct,
-                        socket_nid: socket_nid,
-                    })
-                    if is_valid_unique_cand(fcj, used_fams, geom, td_opt, affinities_opt) {
-                        out_j.push(fcj)
-                        fc_picked = fc_picked + 1i32
-                    }
-                }
-                .None => {}
+        // Try every legal keystone on the tree rather than a fixed list of names.
+        for knid in geom.mask_to_raw_ids(geom.keystone_mask) {
+            if fc_alloc.contains(knid) || knid == sebbuild.poe_types.BANNED_PASSIVE || dead_nodes.contains(knid) {
+                continue
+            }
+            let .Some(gi) = geom.idx_of(knid) else { continue }
+            let kn = geom.names[gi].clone()
+            if kn.is_empty() { continue }
+            let fcj: sebbuild.poe_jewels.Jewel = .FleshCrucible(sebbuild.poe_jewels.FleshCrucibleJewel {
+                keystone_name: kn,
+                penalty_type: pen_type.clone(),
+                penalty_pct: pen_pct,
+                socket_nid: socket_nid,
+            })
+            if is_valid_unique_cand(fcj, used_fams, geom, td_opt, affinities_opt) {
+                out_j.push(fcj)
             }
         }
     }
