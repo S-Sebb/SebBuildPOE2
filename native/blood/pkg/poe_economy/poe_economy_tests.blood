@@ -430,9 +430,9 @@ test "special variant market, lineage fallback table, and base-aware item class"
     assert mb_var.source == .Unknown && mb_var.div == 0.0
     assert db.unique_prices_table.lookup("mageblood") is .Some(mb_p) && approx_eq(mb_p, 250.0, 0.01)
 
-    // Real lineage entry absent from market_snapshot_1.0.json falls back to lineage_supports_1.0.json
+    // Absent from market_snapshot_1.0.json: as dear as Atziri's Communion, the dearest with a price.
     let bb = estimate_lineage_support_cost_div(db, "Brutus' Brain", .Late)
-    assert bb.source == .Table && approx_eq(bb.div, 0.6, 0.0001)
+    assert bb.source == .Table && approx_eq(bb.div, estimate_lineage_support_cost_div(db, "Atziri's Communion", .Late).div, 0.0001)
 
     // Lineage fallback table tiers via synthetic db (no live snapshot entry)
     let syn = EconomyDb.empty()

@@ -200,11 +200,11 @@ pub fn make_default_stages(early_asc_pts: i32) -> Vec<sebbuild.poe_types.StageSp
     stages.push(make_campaign_stage(5i32, "Act 5", 60i32, 79i32, 4i32, 5i32, 4i32))
     stages.push(make_campaign_stage(6i32, "Act 6", 65i32, 88i32, 6i32, 5i32, 5i32))
     stages.push(make_endgame_stage(
-        7i32, "Early", .Early, early_asc_pts, 75i32, false, 5i32, false,
+        7i32, "Early", .Early, early_asc_pts, 75i32, true, 5i32, false,
         EARLY_EHP_FLOOR, EARLY_EHP_TARGET, false,
     ))
     stages.push(make_endgame_stage(
-        8i32, "Mid", .Mid, 8i32, 82i32, false, 5i32, false,
+        8i32, "Mid", .Mid, 8i32, 82i32, true, 5i32, false,
         MID_EHP_FLOOR, MID_EHP_TARGET, false,
     ))
     stages.push(make_endgame_stage(

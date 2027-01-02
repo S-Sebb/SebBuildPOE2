@@ -938,14 +938,17 @@ pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: seb
             return ItemCost { div: round4(live_p), source: .Live }
         }
     }
-    // Fallback to lineage_supports_1.0.json tier prices (4.5 / 3.5 / 1.5 / 0.6 Div).
     let flag_opt: Option<i32> = match db.lineage_tier_flags.lookup(norm) {
         .Some(f) => .Some(f),
         .None => if stripped != norm { db.lineage_tier_flags.lookup(stripped) } else { .None },
     }
     match flag_opt {
         .Some(flag) => {
-            let p: f64 = if flag == 2i32 {
+            // Nobody in the snapshot sells it, so it is scarce: as dear as the dearest one there.
+            // Without a snapshot: lineage_supports_1.0.json tier prices (4.5 / 3.5 / 1.5 / 0.6 Div).
+            let dearest: f64 = 0.0
+            for entry in db.lineage_prices.entries() { dearest = std.f64.max(dearest, entry.1) }
+            let p: f64 = if dearest > 0.0 { round4(dearest) } else if flag == 2i32 {
                 if tier == .Chase { 4.5 } else { 3.5 }
             } else if flag == 1i32 {
                 1.5

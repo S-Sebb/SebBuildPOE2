@@ -18,7 +18,8 @@ test "default 10 stages match canonical PoE2 1.0 budgets and floors" {
     assert stages[7u64].budget_cap_div == .Some(6.0)
     assert stages[8u64].budget_cap_div == .Some(25.0)
     assert stages[9u64].budget_cap_div == .None
-    assert !stages[6u64].allow_lineage && !stages[7u64].allow_lineage
+    for i in 0u64..6u64 { assert !stages[i].allow_lineage }
+    assert stages[6u64].allow_lineage && stages[7u64].allow_lineage
     assert stages[8u64].allow_lineage && stages[9u64].allow_lineage
 
     // Boots MS floors: Act 1-2 = 0, Act 3-Mid = 10, Late-Chase = 20
