@@ -2221,9 +2221,8 @@ pub fn try_make_equipped_for_state(
         )
     }
     if lv <= 0i32 { return .None }
-    if sebbuild.poe_types.norm_key(sk.name) == "elemental weakness" && lv < 7i32 {
-        return .None
-    }
+    // A gem does not exist below the first level of its table.
+    if !g_item && !g_asc && !is_default_atk && lv < sebbuild.poe_gems.skill_min_obtainable_level(sk) { return .None }
     let q: i32 = if g_item || g_asc || is_default_atk {
         0i32
     } else {
