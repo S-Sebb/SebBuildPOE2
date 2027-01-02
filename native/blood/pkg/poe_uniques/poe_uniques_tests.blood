@@ -50,8 +50,10 @@ test "load all 501 uniques and 127 corrupted implicits" {
         }
         assert is_unique_modeled_and_safe(db, "Kaom's Heart")
         assert is_unique_modeled_and_safe(db, "Killjoy")
-        // W2-U2 modeled Indigon's cost increase, spell damage ramp, and mana recovery restriction.
-        assert is_unique_modeled_and_safe(db, "Indigon")
+        // Indigon, Demon Stitcher, and Fireflower fail closed until timeline-driven rates replace fixed baselines.
+        assert !is_unique_modeled_and_safe(db, "Indigon")
+        assert !is_unique_modeled_and_safe(db, "Demon Stitcher")
+        assert !is_unique_modeled_and_safe(db, "Fireflower")
         assert !is_unique_modeled_and_safe(db, "Definitely Not A Real Unique")
         assert is_unique_modeled_and_safe(db, "Grand Spectrum")
         assert is_unique_modeled_and_safe(db, "The Adorned")

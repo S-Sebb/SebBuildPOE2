@@ -9075,6 +9075,8 @@ test "w2-s3 warcries marks curses and travel skills wire cleanly from datamine" 
         let stage = mk_test_stage_w14b(95i32, false)
         let state = mk_test_state_w14b(95i32)
         let ws = mk_test_ws_stats_w14b()
+        // Lv 20 Repulsion costs 32 Runic Ward (enforced by resolve_curse).
+        ws.stats.set(sebbuild.poe_types.STAT_RUNIC_WARD_MAX, 32.0)
         let pb = std.Map.new<str, i32>()
 
         // Warcries: Seismic, Ancestral, Fortifying (requires shield), Infernal, Intimidate, Whispers.
