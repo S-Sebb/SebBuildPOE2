@@ -15,3 +15,13 @@ test "a build above its budget gives up what loses least for each Divine" {
     let (_, two) = budget_plan(moves, scores, 10.0, Spending { cost: 100.0, cap: 45.0 })
     assert two.len() == 2u64 && two[0u64] == 1u64 && two[1u64] == 2u64
 }
+
+test "a build above its budget still has to respect its passive points" {
+    let r = make_test_stage_result(7i32, "Early", 1.0).sim
+    r.legal = false
+    r.legality_errors = ["total build cost 7.5 Div exceeds early budget cap 5.0 Div", "WS1 passive points (99) exceed stage budget (98)"]
+    let fair = unpriced(r)
+    assert !fair.legal && fair.legality_errors.len() == 1u64
+    r.legality_errors = ["total build cost 7.5 Div exceeds early budget cap 5.0 Div"]
+    assert unpriced(r).legal
+}

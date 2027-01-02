@@ -15,14 +15,16 @@ fn Spending.over(s: Spending) -> bool { s.cost > s.cap + 1e-6 }
 // A change must fit the budget. Above the cap already, it must at least be cheaper.
 fn Spending.allows(s: Spending, paid: bool, cost: f64) -> bool { paid || (s.over() && cost < s.cost - 1e-6) }
 
-// The same result without its budget errors, to compare builds on everything else.
+// The evaluator's two price errors. Passive and ascendancy points spent beyond the stage
+// "budget" are no price.
+fn is_price_error(e: str) -> bool { e.starts_with("total build cost ") || e == "Build cost exceeds stage budget cap" }
+
+// The same result without its price errors, to compare builds on everything else.
 fn unpriced(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {
     let out = r.clone()
     let kept = Vec.new<str>()
     for e in r.legality_errors.view_of() {
-        let one = r.clone()
-        one.legality_errors = [e.clone()]
-        if sebbuild.poe_opt_repairs.violation_category_mask(one, false) != 64u32 { kept.push(e.clone()) }
+        if !is_price_error(e) { kept.push(e.clone()) }
     }
     // compute_stage_objective_full takes 2 off for each error.
     out.objective += 2.0 * (r.legality_errors.len() - kept.len()).to_f64()
