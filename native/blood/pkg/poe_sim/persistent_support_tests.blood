@@ -54,3 +54,42 @@ test "persistent supports grant per-set recovery and accuracy once and reserve p
         }
     }
 }
+
+test "W2-R1 persistent Mysticism, Strong Hearted, Warm Blooded, and Overamplification wire into sim flags" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(95i32)
+        let host = sebbuild.poe_types.EquippedSkill {
+            name: "Combat Frenzy", gem_lv: 15i32, quality: 0i32, enabled: true,
+            weapon_sets_mask: 1u8, role: "spirit",
+            supports: ["Mysticism II", "Strong Hearted", "Warm Blooded"],
+        }
+        let shock_atk = sebbuild.poe_types.EquippedSkill {
+            name: "Lightning Arrow", gem_lv: 15i32, quality: 0i32, enabled: true,
+            weapon_sets_mask: 1u8, role: "clear",
+            supports: ["Overamplification"],
+        }
+        st.skills = [host, shock_atk]
+        let ws1 = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, [], [], [], [])
+        let stage = mk_test_stage_w14b(95i32, false)
+        let empty_pb = std.Map.new<str, i32>()
+        let rf1 = scan_timeline_run_flags_for_ws(world, st, stage, 1u8, ws1, empty_pb)
+        let rf2 = scan_timeline_run_flags_for_ws(world, st, stage, 2u8, ws1, empty_pb)
+        assert rf1.has_mysticism && std.f64.abs(rf1.mysticism_effect_inc - 0.35) < 1e-9
+        assert std.f64.abs(rf1.shock_dur_on_self_mult - 0.50) < 1e-9
+        assert std.f64.abs(rf1.freeze_dur_on_self_mult - 0.50) < 1e-9
+        assert rf1.reflect_shock_to_self
+        assert !rf2.has_mysticism && !rf2.reflect_shock_to_self
+        assert std.f64.abs(rf2.shock_dur_on_self_mult - 1.0) < 1e-9
+        assert std.f64.abs(rf2.freeze_dur_on_self_mult - 1.0) < 1e-9
+        // Also verify Overamplification is suppressed if Elemental Focus blocks Shock.
+        let blocked = sebbuild.poe_types.EquippedSkill {
+            name: "Lightning Arrow", gem_lv: 15i32, quality: 0i32, enabled: true,
+            weapon_sets_mask: 1u8, role: "clear",
+            supports: ["Overamplification", "Elemental Focus"],
+        }
+        st.skills = [blocked]
+        let rf_blk = scan_timeline_run_flags_for_ws(world, st, stage, 1u8, ws1, empty_pb)
+        assert !rf_blk.reflect_shock_to_self
+    }
+}

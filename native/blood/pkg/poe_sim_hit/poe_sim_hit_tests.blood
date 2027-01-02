@@ -3851,3 +3851,50 @@ test "W2-L1 Uruk permanent phys taken, Sundered Armour, Vorana Isolated, Esh luc
     assert tpl_gw.greatwolf_cb_frac > 0.0 && tpl_gw.greatwolf_cb_frac < 0.35
     assert tpl_gw.returning_always_pierce
 }
+
+test "W2-R1 Derange ES cost, Zenith II mana cost efficiency, and Pursuit/Retreat zeroing" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 100.0)
+    let base_opts = TemplateBuildOptions.default()
+    let base_tpl = build_skill_hit_template_with_opts(ws, sk, make_eq("Base"), [], EnemyDefenseProfile.zero(), base_opts)
+    assert approx_eq(base_tpl.base_mana_cost, 100.0, 1e-9)
+    assert approx_eq(base_tpl.base_es_cost, 0.0, 1e-9)
+
+    // Derange: 100% of mana cost added as extra ES cost.
+    let der_opts = TemplateBuildOptions.default()
+    der_opts.extra_es_cost_pct_of_mana = 1.0
+    der_opts.more_non_ailment_dot_mult = 1.30
+    let der_tpl = build_skill_hit_template_with_opts(ws, sk, make_eq("Derange"), [], EnemyDefenseProfile.zero(), der_opts)
+    assert approx_eq(der_tpl.base_es_cost, 100.0, 1e-9)
+    assert approx_eq(der_tpl.more_non_ailment_dot_mult, 1.30, 1e-9)
+
+    // Zenith II: +25% increased Mana Cost Efficiency -> cost / 1.25 = 80.0.
+    let zen_opts = TemplateBuildOptions.default()
+    zen_opts.extra_mana_cost_eff_pct = 25.0
+    let zen_tpl = build_skill_hit_template_with_opts(ws, sk, make_eq("Zenith"), [], EnemyDefenseProfile.zero(), zen_opts)
+    assert approx_eq(zen_tpl.base_mana_cost, 80.0, 1e-9)
+
+    // Pursuit zeroes projectile damage; Retreat zeroes melee damage.
+    let sk_proj = make_attack_skill(100.0, 50.0)
+    sk_proj.is_melee = false
+    sk_proj.is_projectile = true
+    let zp_opts = TemplateBuildOptions.default()
+    zp_opts.projectile_component_active = true
+    zp_opts.zero_proj_dmg = true
+    let zp_tpl = build_skill_hit_template_with_opts(ws, sk_proj, make_eq("Pursuit"), [], EnemyDefenseProfile.zero(), zp_opts)
+    assert zp_tpl.deals_no_damage
+    let zp_hit = evaluate_template_hit(zp_tpl, HitDynState.default())
+    assert zp_hit.total_post_mit == 0.0 && approx_eq(zp_hit.mana_cost, 50.0, 1e-9)
+
+    let sk_mel = make_attack_skill(100.0, 50.0)
+    sk_mel.is_melee = true
+    sk_mel.is_projectile = false
+    let zm_opts = TemplateBuildOptions.default()
+    zm_opts.projectile_component_active = false
+    zm_opts.zero_melee_dmg = true
+    let zm_tpl = build_skill_hit_template_with_opts(ws, sk_mel, make_eq("Retreat"), [], EnemyDefenseProfile.zero(), zm_opts)
+    assert zm_tpl.deals_no_damage
+    let zm_hit = evaluate_template_hit(zm_tpl, HitDynState.default())
+    assert zm_hit.total_post_mit == 0.0 && approx_eq(zm_hit.mana_cost, 50.0, 1e-9)
+}

@@ -27,7 +27,8 @@ pub struct AilmentsOnYou {
     pub poison_s: f64 = 4.0,
     pub ignite_s: f64 = 5.0,
     pub chill_s: f64 = 2.0,
-    pub freeze_s: f64 = 4.0,
+    // Keywords.txt:266,577: on players, Shock lasts 4 s and Freeze lasts 2 s by default.
+    pub freeze_s: f64 = 2.0,
     pub shock_s: f64 = 4.0,
     pub cannot_be_chilled: bool = false,
     pub cannot_be_frozen: bool = false,

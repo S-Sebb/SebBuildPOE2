@@ -2048,3 +2048,53 @@ test "W2-R2 exposure, conditional crit, distance, ailment, and channeling suppor
         }
     }
 }
+
+test "W2-R1 regular and persistent spirit supports parse exact Priority-1 stats" {
+    provide { std.sys.Host } {
+        let db = load_gem_db(find_poe2db_dir())?
+
+        let acr_id = get_support_by_name(db, "Acrimony") ?? 65535u16
+        assert acr_id != 65535u16
+        let acr = db.support_mech[acr_id.to_u64()]
+        assert approx_eq(acr.more_dot_dmg, 1.20, 0.0001)
+        assert acr.has_flag(SMFLAG_NON_AILMENT_DOT_NO_REGEN)
+
+        let der_id = get_support_by_name(db, "Derange") ?? 65535u16
+        assert der_id != 65535u16
+        let der = db.support_mech[der_id.to_u64()]
+        assert approx_eq(der.more_dot_dmg, 1.30, 0.0001)
+        assert approx_eq(der.extra_es_cost_pct_of_mana, 1.0, 0.0001)
+
+        let as_id = get_support_by_name(db, "Arcane Surge") ?? 65535u16
+        assert as_id != 65535u16
+        let as_mp = db.support_mech[as_id.to_u64()]
+        assert approx_eq(as_mp.arcane_surge_mana_threshold_pct, 0.40, 0.0001)
+        assert approx_eq(as_mp.arcane_surge_dur_s, 8.0, 0.0001)
+
+        let d2_id = get_support_by_name(db, "Dismember II") ?? 65535u16
+        assert d2_id != 65535u16
+        let d2 = db.support_mech[d2_id.to_u64()]
+        assert approx_eq(d2.chunks_on_slice_chance, 1.0, 0.0001)
+        assert approx_eq(d2.chunks_on_windblade_chance, 0.10, 0.0001)
+
+        let m1_id = get_support_by_name(db, "Mysticism I") ?? 65535u16
+        let m2_id = get_support_by_name(db, "Mysticism II") ?? 65535u16
+        assert m1_id != 65535u16 && m2_id != 65535u16
+        let m1 = db.support_mech[m1_id.to_u64()]
+        let m2 = db.support_mech[m2_id.to_u64()]
+        assert m1.has_flag(SMFLAG_MYSTICISM_FULL_ES) && approx_eq(m1.mysticism_linger_s, 0.25, 0.0001)
+        assert approx_eq(m1.mysticism_effect_inc, 0.0, 0.0001)
+        assert m2.has_flag(SMFLAG_MYSTICISM_FULL_ES) && approx_eq(m2.mysticism_linger_s, 0.25, 0.0001)
+        assert approx_eq(m2.mysticism_effect_inc, 0.35, 0.0001)
+
+        let p1 = db.support_mech[(get_support_by_name(db, "Pursuit I") ?? 65535u16).to_u64()]
+        let p3 = db.support_mech[(get_support_by_name(db, "Pursuit III") ?? 65535u16).to_u64()]
+        assert p1.has_flag(SMFLAG_ZERO_PROJ_DMG) && approx_eq(p1.proj_hit_buff_more_melee, 0.20, 0.0001) && approx_eq(p1.proj_hit_buff_window_s, 8.0, 0.0001)
+        assert p3.has_flag(SMFLAG_ZERO_PROJ_DMG) && approx_eq(p3.proj_hit_buff_more_melee, 0.35, 0.0001) && approx_eq(p3.proj_hit_buff_window_s, 4.0, 0.0001)
+
+        let r1 = db.support_mech[(get_support_by_name(db, "Retreat I") ?? 65535u16).to_u64()]
+        let r3 = db.support_mech[(get_support_by_name(db, "Retreat III") ?? 65535u16).to_u64()]
+        assert r1.has_flag(SMFLAG_ZERO_MELEE_DMG) && approx_eq(r1.melee_hit_buff_more_proj, 0.20, 0.0001) && approx_eq(r1.melee_hit_buff_window_s, 8.0, 0.0001)
+        assert r3.has_flag(SMFLAG_ZERO_MELEE_DMG) && approx_eq(r3.melee_hit_buff_more_proj, 0.35, 0.0001) && approx_eq(r3.melee_hit_buff_window_s, 4.0, 0.0001)
+    }
+}

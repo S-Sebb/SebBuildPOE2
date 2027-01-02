@@ -152,6 +152,7 @@
   "base_life_leech_from_physical_attack_damage_permyriad",
   "base_lightning_damage_can_electrocute",
   "base_limit_+",
+  "base_mana_cost_efficiency_+%",
   "base_mana_cost_efficiency_+%_if_used_mana_flask_in_past_8_seconds",
   "base_mana_leech_from_physical_attack_damage_permyriad",
   "base_number_of_additional_fissures",
@@ -274,6 +275,7 @@
   "skill_echoes_per_seal_broken",
   "skill_gain_seal_every_x_hits_blocked",
   "skill_maximum_number_of_combo_stacks",
+  "skill_mysticism_effect_+%",
   "skill_rapid_fire_repeats_per_broken_seal",
   "skill_reserves_X_life_permyriad_per_spirit_instead_of_spirit",
   "skills_are_usable_without_mana_cost_while_surrounded",
@@ -285,11 +287,15 @@
   "support_%_chance_to_trigger_forward_sword_on_attack_hit",
   "support_%_chance_trigger_flesh_chunks_on_slice",
   "support_%_chance_trigger_flesh_chunks_on_windblade_stack_hit",
+  "support_acrimony_damage_over_time_+%_final",
   "support_active_skill_consume_enemy_freeze_to_apply_chill",
   "support_active_skill_consume_enemy_freeze_to_gain_damage_+%_final",
   "support_additional_accurary_rating_+%_final",
+  "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_4_seconds",
+  "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_8_seconds",
   "support_ancestral_call_strike_is_ancestral_boosted",
   "support_apply_exposure_for_X_ms_on_freeze",
+  "support_arcane_surge_gain_buff_on_%_of_maximum_mana_use_threshold",
   "support_area_concentrate_area_damage_+%_final",
   "support_armour_explosion",
   "support_attack_damage_spirit_cost_attack_damage_+%_on_low_life",
@@ -326,10 +332,12 @@
   "support_deliberation_damage_+%_final",
   "support_deliberation_movement_speed_penalty_+%_final_while_performing_action",
   "support_demolisher_physical_damage_taken_+%_on_fully_armour_breaking_up_to_20%",
+  "support_derange_damage_over_time_+%_final",
   "support_dominus_grasp_chain_count_+%_final",
   "support_double_barrel_number_of_crossbow_bolts_+",
   "support_double_number_of_cooldown_uses",
   "support_electrocute_lineage_triggers_explosion",
+  "support_elemental_armament_attack_damage_+%_final_per_elemental_ailment_on_target",
   "support_elemental_damage_+%_final_per_different_elemental_skill_used_in_the_past_8_seconds",
   "support_empowers_x_additional_other_skills",
   "support_enter_shadow_gain_darkness_on_entering_stealth",
@@ -339,12 +347,14 @@
   "support_executioner_gain_two_rare_monster_mod_on_kill_ms",
   "support_far_combat_attack_damage_+%_final_from_distance",
   "support_focus_curse_curse_delay_+%_final",
+  "support_freeze_protection_spirit_cost_freeze_duration_on_self_+%_final",
   "support_frostfire_ignite_effect_+%_final_per_freeze_consumption",
   "support_fury_buff_grant_%_added_physical_damage",
   "support_gem_consume_enemy_fully_broken_armour_to_gain_damage_+%_final",
   "support_gem_elemental_damage_+%_final",
   "support_glory_required_+%_final",
   "support_heft_maximum_physical_damage_+%_final",
+  "support_herbalism_life_recovery_+%_from_life_flasks",
   "support_hide_of_helbrym_gain_guard_from_%_of_damage_taken",
   "support_hide_of_helbrym_gain_rage_from_%_of_damage_taken",
   "support_hits_inflict_sundered_armour_on_hit",
@@ -394,14 +404,19 @@
   "support_randomise_higher_damage_+%_final",
   "support_randomise_higher_projectile_speed_+%_final",
   "support_randomise_higher_recover_%_cost_on_use",
+  "support_rapid_decay_damage_over_time_+%_final",
+  "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_4_seconds",
+  "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_8_seconds",
   "support_rigwald_attack_speed_+%_in_weapon_set_one",
   "support_rigwald_damage_+%_final_in_weapon_set_two",
   "support_ritual_curse_curse_delay_+%_final",
   "support_sand_disk_break_X_armour_on_hit",
   "support_scouring_flame_ignite_effect_+%_final",
   "support_seraphs_heart_enemy_hits_%_chance_to_treat_all_resistances_as_90%",
+  "support_shock_protection_spirit_cost_shock_duration_on_self_+%_final",
   "support_slow_cast_spell_damage_+%_final",
   "support_spell_cascade_number_of_cascades_per_side",
+  "support_spell_damage_+%_final_while_above_90%_maximum_mana",
   "support_spell_echo_number_of_echo_cascades",
   "support_static_charge_%_damage_gained_as_lightning_per_10_charge",
   "support_static_charge_X_chains_per_40_charge",
@@ -454,6 +469,7 @@
   "warcry_triggers_corrupting_cry",
   "warcry_triggers_paquates_pact",
   "withered_on_hit_chance_%_for_every_100%_target_ailment_threshold_dealt_as_chaos_damage",
+  "you_have_mysticism_while_on_full_energy_shield",
   "your_strikes_are_vampirically_boosted"
 ]},
 {"state": "modelled_cost", "reason": "Applied. A limit or price, so it is no reason to pick the gem.", "stats": [
@@ -464,6 +480,7 @@
   "aftershock_damage_+%_final_from_support_dual_cascade_aftershocks",
   "base_cooldown_speed_+%_final",
   "base_deal_no_chaos_damage",
+  "base_skill_gain_es_cost_%_of_mana_cost",
   "base_skill_ward_cost_as_%_of_life_and_mana_cost",
   "base_ward_cost_+",
   "base_ward_cost_+_%_of_maximum_ward",
@@ -486,6 +503,8 @@
   "never_ignite",
   "never_shock",
   "perfect_timing_window_ms_+%",
+  "sacrifice_%_life_on_skill_use",
+  "shocks_reflected_to_self",
   "skill_cannot_be_used_unless_stationary_for_X_ms",
   "skill_cannot_generate_frenzy_charges",
   "skill_count_as_consuming_darkness_amount_+%_final",
@@ -493,6 +512,7 @@
   "skill_used_by_fractured_mimic_spell_damage_+%_final",
   "support_additional_fissures_damage_+%_final",
   "support_additional_fissures_skill_speed_+%_final",
+  "support_advancing_assault_projectile_damage_+%_final",
   "support_ancestral_call_damage_+%_final",
   "support_approaching_storms_area_of_effect_+%_final",
   "support_auto_shotgun_damage_+%_final",
@@ -539,6 +559,7 @@
   "support_randomise_lower_damage_+%_final",
   "support_randomise_lower_projectile_speed_+%_final",
   "support_reduced_duration_skill_effect_duration_+%_final",
+  "support_retreating_assault_melee_damage_+%_final",
   "support_rigwald_attack_speed_+%_in_weapon_set_two",
   "support_rigwald_damage_+%_final_in_weapon_set_one",
   "support_scattershot_skill_speed_+%_final",
@@ -565,9 +586,6 @@
   "marked_enemies_leech_physical_attack_damage_taken_as_mana_to_you_permyriad",
   "transfer_hexes_to_X_nearby_enemies_on_kill",
   "trigger_doom_blast_when_curse_is_removed"
-]},
-{"state": "unsupported_benefit", "reason": "Flasks are never required.", "stats": [
-  "support_herbalism_life_recovery_+%_from_life_flasks"
 ]},
 {"state": "unsupported_benefit", "reason": "Minions, totems and their kin are not simulated.", "stats": [
   "area_of_effect_+%_per_totem_in_radius_from_support_greatwood",
@@ -690,10 +708,8 @@
   "remove_ailment_when_applying_relevant_ailment",
   "skill_area_of_effect_+%_per_broken_seal",
   "skill_detonation_time_+%",
-  "skill_mysticism_effect_+%",
   "strikes_are_ancestrally_boosted",
   "support_%_chance_to_shock_nearby_enemy_on_shock",
-  "support_acrimony_damage_over_time_+%_final",
   "support_ailment_cooldown_ailment_chance_+%_final",
   "support_ailment_effect_+%_final_while_afflicted_by_relevant_ailment",
   "support_buried_blade_fountain_melee_weapon_damage_+%_final",
@@ -706,10 +722,8 @@
   "support_consume_X_endurance_charges_on_use",
   "support_crit_cooldown_crit_chance_+%_final",
   "support_decay_decay_inflicted_+%_final",
-  "support_derange_damage_over_time_+%_final",
   "support_discount_accuracy_rating_+%_final_if_empowered",
   "support_drained_ailment_damage_over_time_+%_final_if_ailment_consumed",
-  "support_elemental_armament_attack_damage_+%_final_per_elemental_ailment_on_target",
   "support_empowered_culling_strike",
   "support_faster_attacks_damage_+%_final",
   "support_fiery_demise_buff_grant_minimum_added_fire_damage",
@@ -725,7 +739,6 @@
   "support_next_skill_used_from_readied_gains_area_of_effect_+%",
   "support_number_of_additional_uses_before_expiry",
   "support_overextend_critical_strike_multiplier_+%_final",
-  "support_rapid_decay_damage_over_time_+%_final",
   "support_relentless_rage_gain_X_rage_on_skill_use_if_enough_was_spent",
   "support_relentless_rage_spending_X_rage_grants_rage_on_next_skill_use",
   "support_sacrificial_lamb",
@@ -805,13 +818,7 @@
   "support_chain_reaction_damage_+%_final_per_trap_in_stealth_trigger_sequence",
   "support_damage_+%_final_per_crossbow_bolt_reloaded_in_past_4_seconds",
   "support_damage_+%_final_per_crossbow_bolt_reloaded_in_past_8_seconds",
-  "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_4_seconds",
-  "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_8_seconds",
   "trigger_caltrops_at_end_of_projectile_flight"
-]},
-{"state": "unsupported_benefit", "reason": "Recent projectile hits by other skills are not tracked.", "stats": [
-  "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_4_seconds",
-  "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_8_seconds"
 ]},
 {"state": "unsupported_benefit", "reason": "Recovery, sacrifice or flask effect that no resource ledger reads.", "stats": [
   "create_life_remnant_on_melee_kill_bleeding_enemy_%",
@@ -820,12 +827,10 @@
   "loyalty_%_of_redirected_damage_recouped_as_life_for_owner",
   "rip_support_life_regeneration_rate_+%",
   "skill_enemies_affected_by_non_ailment_damage_over_time_life_regeneration_rate_+%",
-  "support_arcane_surge_gain_buff_on_%_of_maximum_mana_use_threshold",
   "support_chaotic_assassination_damage_over_time_+%_final_against_full_life_enemies",
   "support_concoct_bleed_effect_+%_final_per_life_flask_charge_consumed",
   "support_frozen_fragments_create_ice_fragment_every_X_life_lost",
-  "support_shade_maximum_life_+%_final",
-  "support_spell_damage_+%_final_while_above_90%_maximum_mana"
+  "support_shade_maximum_life_+%_final"
 ]},
 {"state": "unsupported_benefit", "reason": "Runic Ward costs and Remnants of Verisium are not simulated.", "stats": [
   "support_healing_runes_healing_per_ward_spent_%"
@@ -860,8 +865,7 @@
   "trigger_doom_blast_when_target_is_killed",
   "trigger_poison_spore_pustule",
   "trigger_skills_refund_half_energy_spent_chance_%",
-  "trigger_spiked_gauntlets_for_X_hits_after_thorns_trigger",
-  "you_have_mysticism_while_on_full_energy_shield"
+  "trigger_spiked_gauntlets_for_X_hits_after_thorns_trigger"
 ]},
 {"state": "unsupported_benefit", "reason": "Whether the player has Stun Buildup is not tracked.", "stats": [
   "support_max_attack_damage_+%_final_if_current_poise_is_nonzero"
@@ -900,14 +904,11 @@
   "support_chaotic_assassination_skill_effect_duration_+%_final",
   "support_decay_damage_+%_final",
   "support_discount_skill_cost_+%_final_if_empowered",
-  "support_freeze_protection_spirit_cost_freeze_duration_on_self_+%_final",
   "support_ignite_protection_spirit_cost_ignite_duration_on_self_+%_final",
   "support_inevitable_criticals_critical_strike_multiplier_+%_final_cap",
   "support_inevitable_criticals_critical_strike_multiplier_+%_final_per_second",
   "support_multithrow_damage_+%_final",
   "support_reach_accuracy_within_2m_+%_final",
-  "support_retreating_assault_melee_damage_+%_final",
-  "support_shock_protection_spirit_cost_shock_duration_on_self_+%_final",
   "support_thorns_spirit_cost_thorns_damage_+%"
 ]},
 {"state": "unsupported_drawback", "reason": "Placed objects, walls, storms and extra cascades are not simulated.", "stats": [
@@ -921,25 +922,16 @@
   "trap_detonation_radius_+%"
 ]},
 {"state": "unsupported_drawback", "reason": "Projectile paths, ammunition and grenades are not simulated.", "stats": [
-  "support_advancing_assault_projectile_damage_+%_final",
   "support_ammo_conservation_crossbow_reload_speed_+%_final",
   "support_chain_reaction_damage_+%_final",
   "support_slower_projectiles_projectile_speed_+%_final",
   "support_spectral_arrows_damage_+%_final_with_spectral_projectiles"
 ]},
 {"state": "unsupported_drawback", "reason": "Recovery, sacrifice or flask effect that no resource ledger reads.", "stats": [
-  "base_mana_cost_efficiency_+%",
-  "base_skill_gain_es_cost_%_of_mana_cost",
   "support_atmospheric_mana_spells_usable_without_mana_cost_for_X_ms_on_reaching_low_mana",
   "support_charged_shots_recover_%_mana_cost_on_use"
 ]},
 {"state": "unsupported_drawback", "reason": "Runic Ward costs and Remnants of Verisium are not simulated.", "stats": [
   "support_fast_forward_detonation_time_+%_final"
-]},
-{"state": "unsupported_drawback", "reason": "The Life loss per use is not paid.", "stats": [
-  "sacrifice_%_life_on_skill_use"
-]},
-{"state": "unsupported_drawback", "reason": "The Shock on the player is not simulated.", "stats": [
-  "shocks_reflected_to_self"
 ]}
 ]}

@@ -1017,6 +1017,10 @@ pub fn CombatSession.set_berserk_rage_losing(mut s: CombatSession, losing: bool)
     s.berserk_rage_losing = losing
 }
 
+pub fn CombatSession.set_mana_regen_more_mult(mut s: CombatSession, mult: f64) {
+    s.mana.regen_more_mult = std.f64.max(0.0, mult)
+}
+
 pub fn CombatSession.spend(mut s: CombatSession, t: f64, mc: f64, lc: f64, waive_mana: bool) {
     do_spend(mut s, t, mc, lc, waive_mana)
 }

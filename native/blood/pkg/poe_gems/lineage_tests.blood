@@ -10,8 +10,8 @@ test "a support is offered only with an applied benefit and no missing drawback"
         for why in missing { assert !why.ends_with("not declared") || !db.supports[i].obtainable_in_101 }
         assert !db.supports[i].sim_modeled || missing.is_empty()
     }
-    // Applied benefits and limits; a free drawback; newly modeled curse zone (Hayoxi's Fulmination).
-    let want: [(str, bool); 4] = [("Controlled Destruction", true), ("Heavy Swing", true), ("Extraction", false), ("Hayoxi's Fulmination", true)]
+    // Applied benefits and limits; Extraction (life sacrifice wired) & Hayoxi's Fulmination (curse zone wired).
+    let want: [(str, bool); 4] = [("Controlled Destruction", true), ("Heavy Swing", true), ("Extraction", true), ("Hayoxi's Fulmination", true)]
     for (name, offered) in want {
         assert db.supports[(get_support_by_name(db, name) ?? 65535u16).to_u64()].sim_modeled == offered
     }

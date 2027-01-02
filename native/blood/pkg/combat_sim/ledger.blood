@@ -109,6 +109,7 @@ priv struct LedgerState {
     flat_regen_s: f64
     pct_regen_per_s: f64
     regen_rate_mult: f64
+    regen_more_mult: f64 = 1.0
     recovery_rate_mult: f64
     has_regen_eff_mult: bool
     regen_eff_mult: f64
@@ -148,7 +149,7 @@ priv fn LedgerState.regen_per_s(st: LedgerState) -> f64 {
     } else {
         st.regen_rate_mult * st.recovery_rate_mult
     }
-    std.f64.max(0.0, base_combined * eff_m) + st.non_regen_recovery_s
+    std.f64.max(0.0, base_combined * eff_m) * std.f64.max(0.0, st.regen_more_mult) + st.non_regen_recovery_s
 }
 
 priv fn prune_timed(mut list: Vec<TimedRate>, cutoff: f64) {

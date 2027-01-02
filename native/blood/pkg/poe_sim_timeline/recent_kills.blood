@@ -53,9 +53,17 @@ fn live_speed_mult(st: TimelineState, cfg: TimelineConfig, t: f64, rage: f64, at
 
 priv fn own_speed_mult(st: TimelineState, cfg: TimelineConfig, t: f64, rage: f64, attack: bool, melee: bool) -> f64 {
     let b = cfg.on_kills
-    let rage_iii = if attack && melee { rage_iii_speed_mult(cfg, rage) } else { 1.0 }
+    // Arcane Surge (Keywords.txt:2378-2380): +15% increased Cast Speed (scaled by effect) while active.
+    if !attack {
+        if t < st.arcane_surge_until - 1e-9 && cfg.arcane_surge_effect_mult > 0.0 {
+            let base_c = std.f64.max(0.05, 1.0 + cfg.base_inc_cast_speed_pct / 100.0)
+            return 1.0 + (15.0 * cfg.arcane_surge_effect_mult) / 100.0 / base_c
+        }
+        return 1.0
+    }
+    let rage_iii = if melee { rage_iii_speed_mult(cfg, rage) } else { 1.0 }
     let onslaught: f64 = (if st.has_onslaught(t) { 20.0 } else { 0.0 }) + (if cfg.has_charms { st.spirit(cfg.charms, t).speed } else { 0.0 })
-    if !attack || (b.speed == 0.0 && b.speed_each == 0.0 && onslaught == 0.0) { return rage_iii }
+    if b.speed == 0.0 && b.speed_each == 0.0 && onslaught == 0.0 { return rage_iii }
     // Both join the other increases.
     let base = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
     rage_iii + (onslaught + per_kill(b.speed, b.speed_each, b.speed_cap, st.recent_kills(t))) / 100.0 / base

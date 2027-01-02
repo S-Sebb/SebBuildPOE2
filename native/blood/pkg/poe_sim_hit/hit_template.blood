@@ -87,6 +87,7 @@ pub struct AttackProcs {
     pub ancestral_echoes: f64 = 0.0,
     pub ancestral_more: f64 = 0.0,
     pub chunks_on_slice: f64 = 0.0,
+    pub chunks_on_windblade: f64 = 0.0,
 }
 
 // Optional skill/unique/context flags not directly stored on `poe_types.ResolvedWeaponSetStats`
@@ -193,6 +194,10 @@ pub struct TemplateBuildOptions {
     pub inc_phys_per_10_rage: f64,
     pub fire_dmg_pct_per_rage: f64,
     pub extra_es_cost_pct_of_mana: f64,
+    pub extra_mana_cost_eff_pct: f64 = 0.0,
+    pub more_non_ailment_dot_mult: f64 = 1.0,
+    pub zero_proj_dmg: bool = false,
+    pub zero_melee_dmg: bool = false,
     pub mana_cost_recovery_mult: f64,
     pub more_mana_cost_no_es_pct: f64,
     pub quality_dmg_inc_pct: f64,
@@ -563,6 +568,7 @@ pub struct SkillHitTemplate {
     pub mana_cost_recovery_mult: f64,
     pub more_mana_cost_no_es_pct: f64,
     pub extra_es_cost_pct_of_mana: f64,
+    pub more_non_ailment_dot_mult: f64 = 1.0,
     pub max_life: f64,
     pub max_es: f64,
     pub base_mana_cost: f64,
@@ -2103,7 +2109,7 @@ pub fn build_skill_hit_template_with_opts(
     let has_sanguimancy: bool = opts.has_sanguimancy || (sb.get(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST) > 0.0)
     let atk_ce: f64 = if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY) } else { 0.0 }
     let spl_ce: f64 = if skill.is_spell { sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) } else { 0.0 }
-    let mana_ce_pct: f64 = opts.rite_mana_eff + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
+    let mana_ce_pct: f64 = opts.rite_mana_eff + opts.extra_mana_cost_eff_pct + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
     // "Cost Efficiency of Attacks" covers every cost, like plain Cost Efficiency.
     let life_ce_pct: f64 = sb.get(sebbuild.poe_types.STAT_LIFE_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
     let mana_cost_eff_denom: f64 = std.f64.max(0.10, 1.0 + mana_ce_pct / 100.0)
@@ -2377,7 +2383,9 @@ pub fn build_skill_hit_template_with_opts(
         dw_hits_per_swing: if opts.dw_hits_per_swing > 0.0 { opts.dw_hits_per_swing } else { 1.0 },
         dw_as_mult: dw_as_m,
         is_cost_per_second: is_cps,
-        deals_no_damage: opts.deals_no_damage,
+        deals_no_damage: opts.deals_no_damage
+            || (opts.zero_proj_dmg && opts.projectile_component_active)
+            || (opts.zero_melee_dmg && skill.is_melee && !opts.projectile_component_active),
         can_only_damage_low_life: opts.can_only_damage_low_life,
         effective_gem_lv: eff_lv,
         quality: eq.quality,
@@ -2467,6 +2475,7 @@ pub fn build_skill_hit_template_with_opts(
         mana_cost_recovery_mult: opts.mana_cost_recovery_mult,
         more_mana_cost_no_es_pct: opts.more_mana_cost_no_es_pct,
         extra_es_cost_pct_of_mana: opts.extra_es_cost_pct_of_mana,
+        more_non_ailment_dot_mult: opts.more_non_ailment_dot_mult,
         max_life: ws_stats.max_life,
         max_es: ws_stats.max_es,
         base_mana_cost: 0.0,

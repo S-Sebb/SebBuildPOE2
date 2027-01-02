@@ -45,7 +45,10 @@ pub const SMFLAG_ARMOUR_BREAK_LIGHTNING: u64 = 1u64 << 34u64
 pub const SMFLAG_CAN_ELECTROCUTE: u64 = 1u64 << 35u64
 pub const SMFLAG_CANNOT_ELE_AILMENTS: u64 = 1u64 << 36u64
 pub const SMFLAG_ZERPHI_GLORY: u64 = 1u64 << 37u64
-// Wave 2A Shard W2-R2 reserved bits (46..54) + W2-L1 lineage helper flags (50..52, keeping 38..45 free for W2-R1).
+// Wave 2A Shard W2-R1 reserved bit range: 38..45.
+pub const SMFLAG_MYSTICISM_FULL_ES: u64 = 1u64 << 38u64
+pub const SMFLAG_NON_AILMENT_DOT_NO_REGEN: u64 = 1u64 << 39u64
+// Wave 2A Shard W2-R2 reserved bits (46..54) + W2-L1 lineage helper flags (50..52).
 pub const SMFLAG_BRINK_NO_STUN: u64 = 1u64 << 46u64
 pub const SMFLAG_ALWAYS_HIT_FULL_LIFE: u64 = 1u64 << 47u64
 pub const SMFLAG_DAZE_FULL_LIFE: u64 = 1u64 << 48u64
@@ -187,7 +190,9 @@ pub struct SupportMechParams {
     pub extra_cooldown_uses: i32 = 0i32,
     pub more_attack_per_ele_ailment: f64 = 0.0,
     pub proj_hit_buff_more_melee: f64 = 0.0,
+    pub proj_hit_buff_window_s: f64 = 0.0,
     pub melee_hit_buff_more_proj: f64 = 0.0,
+    pub melee_hit_buff_window_s: f64 = 0.0,
     pub banner_exposure_per_1000_armour_pct: f64 = 0.0,
     pub banner_exposure_cap_pct: f64 = 0.0,
     pub banner_armour_applies_to_ele_pct: f64 = 0.0,
@@ -209,6 +214,11 @@ pub struct SupportMechParams {
     pub ancestral_advantage: bool = false,
     pub perfect_timing_more: f64 = 0.0,
     pub chunks_on_slice_chance: f64 = 0.0,
+    pub chunks_on_windblade_chance: f64 = 0.0,
+    pub mysticism_effect_inc: f64 = 0.0,
+    pub mysticism_linger_s: f64 = 0.0,
+    pub arcane_surge_mana_threshold_pct: f64 = 0.0,
+    pub arcane_surge_dur_s: f64 = 0.0,
     pub post_chain_more_dmg: f64 = 1.0,
     pub more_ms_penalty_while_using: f64 = 0.0,
     pub inc_attack_dmg_on_low_life: f64 = 0.0,
@@ -611,6 +621,16 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.perfect_timing_more = val / 100.0
         } else if key == "support_%_chance_trigger_flesh_chunks_on_slice" {
             mech.chunks_on_slice_chance = val / 100.0
+        } else if key == "support_%_chance_trigger_flesh_chunks_on_windblade_stack_hit" {
+            mech.chunks_on_windblade_chance = val / 100.0
+        } else if key == "skill_mysticism_effect_+%" {
+            mech.mysticism_effect_inc = val / 100.0
+        } else if key == "skill_mysticism_lingers_x_ms" {
+            mech.mysticism_linger_s = round6(val / 1000.0)
+        } else if key == "support_arcane_surge_gain_buff_on_%_of_maximum_mana_use_threshold" {
+            mech.arcane_surge_mana_threshold_pct = val / 100.0
+        } else if key == "support_arcane_surge_base_duration_ms" {
+            mech.arcane_surge_dur_s = round6(val / 1000.0)
         } else if is_global_more_dmg_key(key) {
             if val != 0.0 {
                 more_damage = mul_pct(more_damage, val)
@@ -707,11 +727,13 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.more_ailment_mag = mul_pct(mech.more_ailment_mag, val)
             mech.more_damaging_ailment_mag_mult = mul_pct(mech.more_damaging_ailment_mag_mult, val)
         } else if key == "support_swift_affliction_non_ailment_damage_over_time_+%_final_if_duration_below_1_second"
-            || key == "skill_enemies_affected_by_non_ailment_damage_over_time_life_regeneration_rate_+%"
             || key == "support_chaotic_assassination_damage_over_time_+%_final_against_full_life_enemies"
             || key == "support_drained_ailment_damage_over_time_+%_final_if_ailment_consumed"
         {
             mech.requires_non_ailment_dot = true
+        } else if key == "skill_enemies_affected_by_non_ailment_damage_over_time_life_regeneration_rate_+%" {
+            mech.requires_non_ailment_dot = true
+            if val < 0.0 { flags = flags | SMFLAG_NON_AILMENT_DOT_NO_REGEN }
         } else if key == "support_deadly_poison_poison_effect_+%_final" {
             mech.more_poison_mag = mul_pct(mech.more_poison_mag, val)
         } else if key == "support_deep_cuts_bleeding_effect_+%_final" {
@@ -976,16 +998,20 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_BANNER_PLACED_ONLY
         } else if key == "support_advancing_assault_projectile_damage_+%_final" {
             if val <= -100.0 { flags = flags | SMFLAG_ZERO_PROJ_DMG }
-        } else if key == "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_4_seconds"
-            || key == "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_8_seconds"
-        {
+        } else if key == "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_4_seconds" {
             mech.proj_hit_buff_more_melee = val / 100.0
+            mech.proj_hit_buff_window_s = 4.0
+        } else if key == "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_8_seconds" {
+            mech.proj_hit_buff_more_melee = val / 100.0
+            mech.proj_hit_buff_window_s = 8.0
         } else if key == "support_retreating_assault_melee_damage_+%_final" {
             if val <= -100.0 { flags = flags | SMFLAG_ZERO_MELEE_DMG }
-        } else if key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_4_seconds"
-            || key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_8_seconds"
-        {
+        } else if key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_4_seconds" {
             mech.melee_hit_buff_more_proj = val / 100.0
+            mech.melee_hit_buff_window_s = 4.0
+        } else if key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_8_seconds" {
+            mech.melee_hit_buff_more_proj = val / 100.0
+            mech.melee_hit_buff_window_s = 8.0
         } else if key == "support_elemental_armament_attack_damage_+%_final_per_elemental_ailment_on_target" {
             mech.more_attack_per_ele_ailment = val / 100.0
         } else if key == "support_spell_damage_+%_final_while_above_90%_maximum_mana" {
@@ -1374,6 +1400,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_DAZE_FULL_LIFE
         } else if g == "consume_all_freeze_on_ignite" {
             flags = flags | SMFLAG_FROSTFIRE_CONSUME
+        } else if g == "you_have_mysticism_while_on_full_energy_shield" {
+            flags = flags | SMFLAG_MYSTICISM_FULL_ES
         }
     }
 

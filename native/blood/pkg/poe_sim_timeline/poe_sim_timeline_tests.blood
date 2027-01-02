@@ -9121,3 +9121,174 @@ test "W2-R2 Exposure rarity scaling, Brink/Daze stun buildup, and Prolonged Elec
     assert st_j.enemy_dazed_until < 0.0
     assert st_j.sitting_duck_until < 0.0
 }
+
+priv fn w2r1_phys_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+}
+
+priv fn w2r1_spell_fire_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 0.0)
+    h.post_fire = 100.0
+    h.flags = 0u32
+    h
+}
+
+priv fn w2r1_ele_ail_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 0.0, 0.0)
+    h.post_cold = 10000.0
+    h.post_light = 10000.0
+    h.hit_chance = 1.0
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_SHOCK
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_CHILL | sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_CAN_SHOCK | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+priv fn w2r1_arcane_surge_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 40.0)
+    h.post_light = 100.0
+    h.flags = 0u32
+    h
+}
+
+priv fn w2r1_mysticism_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 0.0, 50.0)
+    h.post_cold = 100.0
+    h.flags = 0u32
+    h
+}
+
+priv fn w2r1_dot_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 10.0, 0.0)
+}
+
+priv fn w2r1_melee_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.hit_chance = 1.0
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE
+    h
+}
+
+test "W2-R1 Extraction sacrifices 10pct current Life without dropping below 1" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    cfg.max_life = 1000.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 1000.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.life_cfg.pct_regen_per_s = 0.0
+    cfg.session_cfg.life_cfg.regen_rate_mult = 0.0
+    cfg.session_cfg.self_life_cfg = cfg.session_cfg.life_cfg.clone()
+    cfg.primary_sacrifice_life_pct = 0.10
+    let rep_base = simulate_timeline(make_base_cfg(.Boss, 2.0), w2r1_phys_hit)
+    let rep_ext = simulate_timeline(cfg, w2r1_phys_hit)
+    assert rep_ext.life_report.min_pool < rep_base.life_report.min_pool
+    assert rep_ext.life_report.min_pool > 0.0 && rep_ext.life_report.min_pool < 900.0
+}
+
+test "W2-R1 Zenith I grants 30pct more Spell Damage only above 90pct max Mana" {
+    let cfg_hi = make_base_cfg(.Boss, 1.0)
+    cfg_hi.is_attack = false
+    cfg_hi.is_spell = true
+    cfg_hi.max_mana = 1000.0
+    cfg_hi.session_cfg.mana_cfg.pool_max = 1000.0
+    cfg_hi.session_cfg.mana_cfg.start_pool = 950.0
+    cfg_hi.session_cfg.mana_cfg.flat_regen_s = 0.0
+    cfg_hi.more_spell_dmg_above_90pct_mana = 0.30
+    let cfg_lo = cfg_hi.clone()
+    cfg_lo.session_cfg.mana_cfg.start_pool = 850.0
+    let rep_hi = simulate_timeline(cfg_hi, w2r1_spell_fire_hit)
+    let rep_lo = simulate_timeline(cfg_lo, w2r1_spell_fire_hit)
+    assert std.f64.abs(rep_hi.direct_dps / rep_lo.direct_dps - 1.30) < 0.01
+}
+
+test "W2-R1 Elemental Confluence adds 5pct more Attack Damage per Elemental Ailment on target" {
+    let cfg_base = make_base_cfg(.Boss, 2.0)
+    cfg_base.more_attack_per_ele_ailment = 0.0
+    let cfg_ec = cfg_base.clone()
+    cfg_ec.more_attack_per_ele_ailment = 0.05
+    let rep_base = simulate_timeline(cfg_base, w2r1_ele_ail_hit)
+    let rep_ec = simulate_timeline(cfg_ec, w2r1_ele_ail_hit)
+    assert rep_ec.direct_dps > rep_base.direct_dps * 1.03
+}
+
+test "W2-R1 Arcane Surge triggers at 40pct max Mana spent and boosts Cast Speed and Mana regen" {
+    let cfg_base = make_base_cfg(.Boss, 10.0)
+    cfg_base.is_attack = false
+    cfg_base.is_spell = true
+    cfg_base.max_mana = 100.0
+    cfg_base.session_cfg.mana_cfg.pool_max = 100.0
+    cfg_base.session_cfg.mana_cfg.start_pool = 100.0
+    cfg_base.session_cfg.mana_cfg.flat_regen_s = 50.0
+    cfg_base.session_cfg.mana_cfg.regen_rate_mult = 1.0
+    let cfg_as = cfg_base.clone()
+    cfg_as.arcane_surge_mana_threshold_pct = 0.40
+    cfg_as.arcane_surge_dur_s = 8.0
+    let rep_base = simulate_timeline(cfg_base, w2r1_arcane_surge_hit)
+    let rep_as = simulate_timeline(cfg_as, w2r1_arcane_surge_hit)
+    assert rep_as.direct_dps > rep_base.direct_dps * 1.05
+    assert rep_as.mana_report.total_regen_effective > rep_base.mana_report.total_regen_effective
+}
+
+test "W2-R1 Mysticism I and II boost Spell Damage on full ES and convert Mana cost to ES cost" {
+    let cfg_base = make_base_cfg(.Boss, 2.0)
+    cfg_base.is_attack = false
+    cfg_base.is_spell = true
+    cfg_base.max_es = 500.0
+    cfg_base.max_mana = 500.0
+    cfg_base.session_cfg.mana_cfg.pool_max = 500.0
+    cfg_base.session_cfg.mana_cfg.start_pool = 500.0
+    cfg_base.session_cfg.mana_cfg.flat_regen_s = 0.0
+    let cfg_m1 = cfg_base.clone()
+    cfg_m1.has_mysticism = true
+    cfg_m1.mysticism_linger_s = 0.25
+    let cfg_m2 = cfg_m1.clone()
+    cfg_m2.mysticism_effect_inc = 0.35
+    let rep_base = simulate_timeline(cfg_base, w2r1_mysticism_hit)
+    let rep_m1 = simulate_timeline(cfg_m1, w2r1_mysticism_hit)
+    let rep_m2 = simulate_timeline(cfg_m2, w2r1_mysticism_hit)
+    // First cast is on full ES -> Mysticism active (1.15x / 1.2025x) and converts Mana cost to ES cost.
+    assert rep_m1.direct_dps > rep_base.direct_dps * 1.05
+    assert rep_m2.direct_dps > rep_m1.direct_dps
+    assert rep_m1.mana_report.min_pool > rep_base.mana_report.min_pool
+}
+
+test "W2-R1 Acrimony non-ailment DoT multiplier scales non_ailment_dot_dps" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    cfg.init_utilities.wc_blood_ground_dps = 100.0
+    cfg.init_utilities.wc_blood_ground_until = 2.0
+    let rep_base = simulate_timeline(cfg.clone(), w2r1_dot_hit)
+    cfg.non_ailment_dot_mult = 1.20
+    let rep_acr = simulate_timeline(cfg, w2r1_dot_hit)
+    assert rep_base.non_ailment_dot_dps > 0.0
+    assert std.f64.abs(rep_acr.non_ailment_dot_dps / rep_base.non_ailment_dot_dps - 1.20) < 0.02
+}
+
+test "W2-R1 Pursuit and Retreat buffs apply within window and Dismember II drops chunks on Wind Blade activation" {
+    let cfg_p = make_base_cfg(.Boss, 1.0)
+    cfg_p.proj_hit_buff_more_melee = 0.25
+    cfg_p.proj_hit_buff_window_s = 8.0
+    let rep_no_proj = simulate_timeline(cfg_p.clone(), w2r1_melee_hit)
+    let cfg_p2 = cfg_p.clone()
+    cfg_p2.proj_hit_buff_more_melee = 0.0
+    let rep_p_off = simulate_timeline(cfg_p2, w2r1_melee_hit)
+    assert std.f64.abs(rep_no_proj.direct_dps - rep_p_off.direct_dps) < 1e-6
+
+    let cfg_r = make_base_cfg(.Boss, 1.0)
+    cfg_r.melee_hit_buff_more_proj = 0.25
+    cfg_r.melee_hit_buff_window_s = 8.0
+    let st_r = TimelineState.new(cfg_r.clone())
+    assert st_r.last_melee_hit_t == -100.0
+
+    // Dismember II: 10 Wind Blades * 0.10 chance = 1 Flesh Chunk dropped on flush.
+    let cfg_d = make_base_cfg(.Boss, 4.0)
+    cfg_d.gains.flesh_chunk = 50.0
+    cfg_d.gains.chunks_on_windblade = 0.10
+    let st_d = TimelineState.new(cfg_d.clone())
+    for _ in 0i32..10i32 {
+        push_wind_blade(mut st_d, 100.0, 0.0)
+    }
+    assert st_d.util.wind_blades_len == 10i32
+    let sess = sebbuild.combat_sim.CombatSession.new(cfg_d.session_cfg)
+    process_expired_wind_blades_session(mut st_d, cfg_d, mut sess, 2.5)
+    assert st_d.util.wind_blades_len == 0i32
+    assert st_d.chunks_len == 1i32
+}

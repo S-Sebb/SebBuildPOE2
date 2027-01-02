@@ -2135,6 +2135,23 @@ pub struct SupportFoldMeta {
     pub open_wound_phys_taken_pct: f64 = 0.0,
     pub bleed_dur_inc_pct: f64 = 0.0,
     pub more_damaging_ailment_mag_mult: f64 = 1.0,
+    pub more_dot_dmg: f64 = 1.0,
+    pub non_ailment_dot_no_regen: bool = false,
+    pub extra_es_cost_pct_of_mana: f64 = 0.0,
+    pub sacrifice_life_pct_on_use: f64 = 0.0,
+    pub more_attack_per_ele_ailment: f64 = 0.0,
+    pub more_spell_dmg_above_90pct_mana: f64 = 0.0,
+    pub mana_cost_efficiency_inc: f64 = 0.0,
+    pub proj_hit_buff_more_melee: f64 = 0.0,
+    pub proj_hit_buff_window_s: f64 = 0.0,
+    pub melee_hit_buff_more_proj: f64 = 0.0,
+    pub melee_hit_buff_window_s: f64 = 0.0,
+    pub zero_proj_dmg: bool = false,
+    pub zero_melee_dmg: bool = false,
+    pub reflect_shock_self: bool = false,
+    pub arcane_surge_mana_threshold_pct: f64 = 0.0,
+    pub arcane_surge_dur_s: f64 = 0.0,
+    pub chunks_on_windblade_chance: f64 = 0.0,
     pub more_damaging_ailment_dur_mult: f64 = 1.0,
     pub freeze_duration_inc: f64 = 0.0,
     pub shock_duration_inc: f64 = 0.0,
@@ -2442,7 +2459,8 @@ priv fn resolve_skill_and_supports_with_proj(
                     // supports_1.0.1.json:722,1825,13162,17659. Check the actual
                     // link as well as GGPK exclusions (including CannotSpiritStrike).
                     if (mp.slam_aftershock_chance > 0.0 || mp.ancestral_slam_s > 0.0
-                        || mp.ancestral_call_s > 0.0 || mp.chunks_on_slice_chance > 0.0)
+                        || mp.ancestral_call_s > 0.0 || mp.chunks_on_slice_chance > 0.0
+                        || mp.chunks_on_windblade_chance > 0.0)
                         && is_atk && eq.triggered_by.is_empty() && !spec.is_triggered && !spec.is_persistent
                         && sebbuild.poe_gems.is_support_compatible(world.gems, spec.id, sup_id) {
                         if mp.slam_aftershock_chance > 0.0 && has_skill_type_tag(world, spec, "Slam") {
@@ -2460,6 +2478,10 @@ priv fn resolve_skill_and_supports_with_proj(
                         // An ordinary hit is neither a slice nor a Wind Blade activation.
                         if mp.chunks_on_slice_chance > 0.0 && !is_boss && has_skill_type_tag(world, spec, "KillingBlowsSliceEnemies") {
                             meta.attack_procs.chunks_on_slice = mp.chunks_on_slice_chance
+                        }
+                        if mp.chunks_on_windblade_chance > 0.0 {
+                            meta.attack_procs.chunks_on_windblade = std.f64.max(meta.attack_procs.chunks_on_windblade, mp.chunks_on_windblade_chance)
+                            meta.gains.chunks_on_windblade = std.f64.max(meta.gains.chunks_on_windblade, mp.chunks_on_windblade_chance)
                         }
                     }
                     if mp.lineage.flags != 0u64 {
@@ -2903,6 +2925,51 @@ priv fn resolve_skill_and_supports_with_proj(
                     if mp.steadfast_ailment_thresh_more > 0.0 {
                         meta.steadfast_ailment_thresh_more = meta.steadfast_ailment_thresh_more * mp.steadfast_ailment_thresh_more
                     }
+                    // Wave 2A W2-R1 regular support mechanics.
+                    if mp.more_dot_dmg > 0.0 && mp.more_dot_dmg != 1.0 {
+                        meta.more_dot_dmg = meta.more_dot_dmg * mp.more_dot_dmg
+                    }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_NON_AILMENT_DOT_NO_REGEN) {
+                        meta.non_ailment_dot_no_regen = true
+                    }
+                    if mp.extra_es_cost_pct_of_mana > 0.0 {
+                        meta.extra_es_cost_pct_of_mana = meta.extra_es_cost_pct_of_mana + mp.extra_es_cost_pct_of_mana
+                    }
+                    if mp.sacrifice_life_pct_on_use > 0.0 {
+                        meta.sacrifice_life_pct_on_use = meta.sacrifice_life_pct_on_use + mp.sacrifice_life_pct_on_use
+                    }
+                    if is_atk && mp.more_attack_per_ele_ailment > 0.0 {
+                        meta.more_attack_per_ele_ailment = meta.more_attack_per_ele_ailment + mp.more_attack_per_ele_ailment
+                    }
+                    if is_sp && mp.more_spell_dmg_above_90pct_mana > 0.0 {
+                        meta.more_spell_dmg_above_90pct_mana = (1.0 + meta.more_spell_dmg_above_90pct_mana) * (1.0 + mp.more_spell_dmg_above_90pct_mana) - 1.0
+                    }
+                    if mp.mana_cost_efficiency_inc != 0.0 {
+                        meta.mana_cost_efficiency_inc = meta.mana_cost_efficiency_inc + mp.mana_cost_efficiency_inc
+                    }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_ZERO_PROJ_DMG) {
+                        meta.zero_proj_dmg = true
+                    }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_ZERO_MELEE_DMG) {
+                        meta.zero_melee_dmg = true
+                    }
+                    if mp.proj_hit_buff_more_melee > 0.0 && mp.proj_hit_buff_window_s > 0.0 {
+                        meta.proj_hit_buff_more_melee = (1.0 + meta.proj_hit_buff_more_melee) * (1.0 + mp.proj_hit_buff_more_melee) - 1.0
+                        meta.proj_hit_buff_window_s = std.f64.max(meta.proj_hit_buff_window_s, mp.proj_hit_buff_window_s)
+                    }
+                    if mp.melee_hit_buff_more_proj > 0.0 && mp.melee_hit_buff_window_s > 0.0 {
+                        meta.melee_hit_buff_more_proj = (1.0 + meta.melee_hit_buff_more_proj) * (1.0 + mp.melee_hit_buff_more_proj) - 1.0
+                        meta.melee_hit_buff_window_s = std.f64.max(meta.melee_hit_buff_window_s, mp.melee_hit_buff_window_s)
+                    }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_REFLECT_SHOCK_SELF) {
+                        meta.reflect_shock_self = true
+                    }
+                    if mp.arcane_surge_mana_threshold_pct > 0.0 && mp.arcane_surge_dur_s > 0.0 {
+                        if meta.arcane_surge_mana_threshold_pct <= 0.0 || mp.arcane_surge_mana_threshold_pct < meta.arcane_surge_mana_threshold_pct {
+                            meta.arcane_surge_mana_threshold_pct = mp.arcane_surge_mana_threshold_pct
+                        }
+                        meta.arcane_surge_dur_s = std.f64.max(meta.arcane_surge_dur_s, mp.arcane_surge_dur_s)
+                    }
                 }
                 sups.push(se)
             },
@@ -3155,6 +3222,11 @@ priv fn build_template_opts(
     let dw_dmg_mult: f64 = if ws_stats.is_dual_wield { sk_spec.dw_dmg_mult } else { 1.0 }
     let more_as_mult: f64 = sk_spec.more_attack_speed
     opts.more_accuracy_mult = sup_meta.more_accuracy
+    opts.extra_es_cost_pct_of_mana = sup_meta.extra_es_cost_pct_of_mana
+    opts.extra_mana_cost_eff_pct = sup_meta.mana_cost_efficiency_inc * 100.0
+    opts.more_non_ailment_dot_mult = sup_meta.more_dot_dmg
+    opts.zero_proj_dmg = sup_meta.zero_proj_dmg
+    opts.zero_melee_dmg = sup_meta.zero_melee_dmg
     opts.lucky_hits_while_surrounded = sup_meta.lucky_when_surrounded
     opts.can_only_damage_low_life = sup_meta.can_only_damage_low_life
     if sup_meta.ward_cost_pct_max_ward > 0.0 {
@@ -5184,6 +5256,13 @@ pub struct TimelineRunFlags {
     pub archon_dur_mult: f64 = 1.0,
     pub archon_cw_hit_dmg: f64 = 0.0,
     pub archon_cw_hit_chance: f64 = 1.0,
+    // Wave 2A W2-R1 persistent spirit & reflected-shock flags
+    pub has_mysticism: bool = false,
+    pub mysticism_effect_inc: f64 = 0.0,
+    pub mysticism_linger_s: f64 = 0.0,
+    pub shock_dur_on_self_mult: f64 = 1.0,
+    pub freeze_dur_on_self_mult: f64 = 1.0,
+    pub reflect_shock_to_self: bool = false,
     pub skewer_gem_lv: i32 = 20i32,
     pub skewer_own_hit_dmg: f64 = 0.0,
     pub skewer_own_attack_time_s: f64 = 0.0,
@@ -6228,6 +6307,54 @@ priv fn scan_timeline_run_flags_for_ws(
         }
     }
     rf.extra_procs = scan_utility_support_procs(world, state, ws)
+    // Scan persistent buff hosts for Mysticism I/II, Strong Hearted, Warm Blooded,
+    // and active skills for Overamplification (SMFLAG_REFLECT_SHOCK_SELF).
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 || sk.supports.is_empty() { continue }
+        let is_pers_host: bool = match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
+            .Some(hid) => skill_is_persistent_buff(world, sebbuild.poe_types.norm_key(sk.name), .Some(world.gems.skills[hid.to_u64()].clone())),
+            .None => false,
+        }
+        let sk_blocks_shock: bool = false
+        let sk_reflects_shock: bool = false
+        for i in 0u64..sk.supports.len() {
+            let sid = if i < sk.support_ids.len() && sk.support_ids[i].to_u64() < world.gems.supports.len()
+                && world.gems.supports[sk.support_ids[i].to_u64()].name == sk.supports[i]
+            {
+                sk.support_ids[i]
+            } else {
+                let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, sk.supports[i]) else { continue }
+                id
+            }
+            let mp = world.gems.support_mech[sid.to_u64()]
+            if mp.has_flag(sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK) || mp.has_flag(sebbuild.poe_gems.SMFLAG_CANNOT_ELE_AILMENTS) {
+                sk_blocks_shock = true
+            }
+            if mp.has_flag(sebbuild.poe_gems.SMFLAG_REFLECT_SHOCK_SELF) {
+                sk_reflects_shock = true
+            }
+            if is_pers_host {
+                if mp.has_flag(sebbuild.poe_gems.SMFLAG_MYSTICISM_FULL_ES) {
+                    rf.has_mysticism = true
+                    rf.mysticism_linger_s = std.f64.max(rf.mysticism_linger_s, mp.mysticism_linger_s)
+                }
+                if mp.mysticism_effect_inc > rf.mysticism_effect_inc {
+                    rf.mysticism_effect_inc = mp.mysticism_effect_inc
+                }
+                if sebbuild.poe_mechanics.persistent_spirit_support_effect(world.gems.supports[sid.to_u64()].name) is .Some(pe) {
+                    if pe.shock_dur_on_self_mult < rf.shock_dur_on_self_mult {
+                        rf.shock_dur_on_self_mult = pe.shock_dur_on_self_mult
+                    }
+                    if pe.freeze_dur_on_self_mult < rf.freeze_dur_on_self_mult {
+                        rf.freeze_dur_on_self_mult = pe.freeze_dur_on_self_mult
+                    }
+                }
+            }
+        }
+        if sk_reflects_shock && !sk_blocks_shock {
+            rf.reflect_shock_to_self = true
+        }
+    }
     rf
 }
 
@@ -6319,6 +6446,12 @@ priv fn scan_timeline_run_flags(
         rf1.conv_quality = rf2.conv_quality
     }
     rf1.has_convalescence = rf1.has_convalescence || rf2.has_convalescence
+    rf1.has_mysticism = rf1.has_mysticism || rf2.has_mysticism
+    rf1.mysticism_effect_inc = std.f64.max(rf1.mysticism_effect_inc, rf2.mysticism_effect_inc)
+    rf1.mysticism_linger_s = std.f64.max(rf1.mysticism_linger_s, rf2.mysticism_linger_s)
+    rf1.shock_dur_on_self_mult = std.f64.min(rf1.shock_dur_on_self_mult, rf2.shock_dur_on_self_mult)
+    rf1.freeze_dur_on_self_mult = std.f64.min(rf1.freeze_dur_on_self_mult, rf2.freeze_dur_on_self_mult)
+    rf1.reflect_shock_to_self = rf1.reflect_shock_to_self || rf2.reflect_shock_to_self
     rf1.has_berserk = rf1.has_berserk || rf2.has_berserk
     rf1.has_into_the_breach = rf1.has_into_the_breach || rf2.has_into_the_breach
     rf1.itb_khatal = rf1.itb_khatal || rf2.itb_khatal
@@ -8547,6 +8680,11 @@ priv fn run_template_timeline_impl(
     }
     set_item_triggers(mut gains, ws_stats, enemy, tpl, rflags.char_lv, std.f64.sqrt(eff_aoe),
         std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0))
+    if gains.chunks_on_windblade > 0.0 && gains.flesh_chunk <= 0.0 && tpl.is_attack && !tpl.deals_no_damage {
+        let wb_chunks: [f64; 20] = [54.0, 59.0, 65.0, 71.0, 77.0, 83.0, 88.0, 94.0, 98.0, 103.0, 109.0, 114.0, 120.0, 126.0, 132.0, 139.0, 145.0, 153.0, 160.0, 168.0]
+        let wb_chunk_ad: f64 = wb_chunks[std.num.clamp(eff_gem_lv, 1i32, 20i32).to_u64() - 1u64]
+        gains.flesh_chunk = support_attack_hit(ws_stats, enemy, tpl, "Flesh Chunks", eff_gem_lv, wb_chunk_ad, false, false).total_post_mit
+    }
     let ctx = StepCtx {
         has_charms: rflags.has_charms,
         charms: rflags.charms,
@@ -9128,6 +9266,27 @@ priv fn run_template_timeline_impl(
         extra_extract_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_EXTRA_EXTRACT_CHANCE) / 100.0
             + (if tpl.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_EXTRA_EXTRACT) } else { 0.0 }),
         warcry_rage_per_empower: ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_RAGE_PER_EMPOWER),
+        non_ailment_dot_mult: sup_meta.more_dot_dmg,
+        non_ailment_dot_suppresses_regen: sup_meta.non_ailment_dot_no_regen,
+        primary_sacrifice_life_pct: sup_meta.sacrifice_life_pct_on_use,
+        more_attack_per_ele_ailment: sup_meta.more_attack_per_ele_ailment,
+        more_spell_dmg_above_90pct_mana: sup_meta.more_spell_dmg_above_90pct_mana,
+        proj_hit_buff_more_melee: sup_meta.proj_hit_buff_more_melee,
+        proj_hit_buff_window_s: sup_meta.proj_hit_buff_window_s,
+        melee_hit_buff_more_proj: sup_meta.melee_hit_buff_more_proj,
+        melee_hit_buff_window_s: sup_meta.melee_hit_buff_window_s,
+        arcane_surge_mana_threshold_pct: sup_meta.arcane_surge_mana_threshold_pct,
+        arcane_surge_dur_s: sup_meta.arcane_surge_dur_s,
+        arcane_surge_effect_mult: 1.0,
+        base_inc_cast_speed_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CAST_SPEED)
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_SKILL_SPEED)
+            + tpl.base_inc_as * 100.0,
+        has_mysticism: rflags.has_mysticism,
+        mysticism_effect_inc: rflags.mysticism_effect_inc,
+        mysticism_linger_s: rflags.mysticism_linger_s,
+        is_spell: sk_spec.is_spell,
+        is_melee: tpl.is_melee,
+        is_proj: sk_spec.is_projectile,
         crit_damaging_ailment_mag_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CRIT_DAMAGING_AILMENT_MAG_INC),
         ambush_corrupted_blood: ws_stats.stats.get(sebbuild.poe_types.STAT_AMBUSH_CORRUPTED_BLOOD) / 100.0,
         crit_strikes_cull: is_strike_skill && ws_stats.stats.get(sebbuild.poe_types.STAT_CRIT_STRIKES_CULL) > 0.0,
@@ -10502,6 +10661,8 @@ priv fn build_defense_extras_for_ws(
     ex.self_blinded_ev_mult = rf.self_blind_mult
     ex.more_stun_thresh_mult = rf.steadfast_stun_thresh_more
     ex.more_ailment_thresh_mult = rf.steadfast_ailment_thresh_more
+    ex.shock_dur_on_self_mult = rf.shock_dur_on_self_mult
+    ex.freeze_dur_on_self_mult = rf.freeze_dur_on_self_mult
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
         for sn in sk.supports.view_of() {
@@ -14798,6 +14959,8 @@ priv fn evaluate_ordered_windows(
         ex2_cbt.cloak_of_darkness_consumed_total = dc_ws2_tot
         ex2_cbt.cloak_of_darkness_fight_dur_s = dc_ws2_dur
     }
+    ex1_cbt.reflect_shock_to_self = tl_flags_ws1.reflect_shock_to_self
+    ex2_cbt.reflect_shock_to_self = tl_flags_ws2.reflect_shock_to_self
     // Refraction I/II (`supports_1.0.1.json`): Refractive Plating grants Deflection Rating from
     // Evasion and Armour applying to Elemental Hits while inside a supported placed Banner's aura.
     ex1_cbt.armour_to_ele_pct += std.f64.max(

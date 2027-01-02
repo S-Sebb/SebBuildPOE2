@@ -628,7 +628,8 @@ priv fn advance_idle_step(
         }
         if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
             let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
-            idle_non_ail_dmg = st.util.wc_blood_ground_dps * idle_wither_dot * bg_dt
+            let dot_m: f64 = if cfg.non_ailment_dot_mult > 0.0 { cfg.non_ailment_dot_mult } else { 1.0 }
+            idle_non_ail_dmg = st.util.wc_blood_ground_dps * idle_wither_dot * dot_m * bg_dt
             st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + idle_non_ail_dmg
         }
     }
@@ -676,6 +677,7 @@ priv fn advance_idle_step(
         }
     }
     record_flame_leech_tracker(mut st, cfg, idle_q_pre.life_cur, idle_q_pre.mana_cur, t, idle_rn, idle_ramt, idle_bn, idle_bamt)
+    session.set_mana_regen_more_mult(if t < st.arcane_surge_until - 1e-9 { 1.0 + 0.20 * cfg.arcane_surge_effect_mult } else { 1.0 })
     session.advance(t_next, if idle_losing_rage { 0.0 } else { st.rage }, cfg.base_kill_degen_s)
     if !is_boss {
         step_herald_effects_session(
@@ -1058,7 +1060,16 @@ pub fn simulate_timeline_with_ctx<C>(
         // interval prorates channel costs only. Multi-strike uses pay once.
         let tick = std.f64.max(eff_atk_time_s, cooldown_floor)
         let channel_dt = std.f64.min(cfg.dur_s - t, std.f64.max(0.05, if self_cursed { tick / 0.90 } else { tick }))
-        let mana_due = if cost_per_s { hit.mana_cost * channel_dt } else { hit.mana_cost }
+        // Mysticism (Keywords.txt:7041-7050): while on full ES (plus 250ms linger), Spells deal
+        // 15% more Spell Damage (scaled by effect) and convert Mana costs to Energy Shield costs.
+        let myst_active: bool = cfg.has_mysticism && cfg.is_spell && cfg.max_es > 0.0
+            && (st.es_pool_rem >= cfg.max_es - 1e-6 || t <= st.mysticism_linger_until + 1e-9)
+        if myst_active && st.es_pool_rem >= cfg.max_es - 1e-6 {
+            st.mysticism_linger_until = t + cfg.mysticism_linger_s
+        }
+        let raw_mana_due = if cost_per_s { hit.mana_cost * channel_dt } else { hit.mana_cost }
+        let mana_due = if myst_active { 0.0 } else { raw_mana_due }
+        let myst_es_due = if myst_active && !waive_mana { raw_mana_due } else { 0.0 }
         // Known even when it cannot be paid, so that Engage does not take what it is saving for.
         st.util.primary_mana_s = (if waive_mana { 0.0 } else { mana_due / channel_dt })
         st.util.primary_life_s = if cost_per_s { hit.life_cost } else { hit.life_cost / channel_dt }
@@ -1232,12 +1243,12 @@ pub fn simulate_timeline_with_ctx<C>(
         let prev_ig_p_cl: f64 = std.f64.clamp(prev_ig_prob, 0.0, 1.0)
         let prev_bl_p_cl: f64 = std.f64.clamp(prev_bl_prob, 0.0, 1.0)
         let prev_poi_prob: f64 = if has_act_poi { 1.0 } else { 0.0 }
+        let exp_ele_ails: f64 = std.f64.clamp(
+            prev_ig_p_cl + prev_ch_prob + prev_fr_prob + prev_sh_prob + prev_el_prob,
+            0.0,
+            5.0,
+        )
         let harness_inc_pct: f64 = if cfg.harness_elements_pct_per_ail > 0.0 {
-            let exp_ele_ails: f64 = std.f64.clamp(
-                prev_ig_p_cl + prev_ch_prob + prev_fr_prob + prev_sh_prob + prev_el_prob,
-                0.0,
-                5.0,
-            )
             cfg.harness_elements_pct_per_ail * exp_ele_ails
         } else {
             0.0
@@ -1269,8 +1280,30 @@ pub fn simulate_timeline_with_ctx<C>(
 
         let base_dmg_scale: f64 = (if self_cursed { 0.94 } else { 1.0 }) * inf_more_mult
         if cfg.primary_meginord { base_dmg_scale = base_dmg_scale * 1.20 }
+        if myst_active {
+            base_dmg_scale = base_dmg_scale * (1.0 + 0.15 * (1.0 + cfg.mysticism_effect_inc))
+        }
+        // Zenith I/II: more Spell Damage while above 90% of Maximum Mana.
+        if cfg.more_spell_dmg_above_90pct_mana > 0.0 && cfg.is_spell && cfg.max_mana > 0.0
+            && q_pre.mana_cur > 0.90 * cfg.max_mana {
+            base_dmg_scale = base_dmg_scale * (1.0 + cfg.more_spell_dmg_above_90pct_mana)
+        }
+        // Pursuit I/II/III & Retreat I/II/III: alternating Melee/Projectile more damage buffs.
+        if cfg.proj_hit_buff_more_melee > 0.0 && is_melee
+            && t - st.last_proj_attack_hit_t <= cfg.proj_hit_buff_window_s + 1e-9 {
+            base_dmg_scale = base_dmg_scale * (1.0 + cfg.proj_hit_buff_more_melee)
+        }
+        if cfg.melee_hit_buff_more_proj > 0.0 && is_proj
+            && t - st.last_melee_hit_t <= cfg.melee_hit_buff_window_s + 1e-9 {
+            base_dmg_scale = base_dmg_scale * (1.0 + cfg.melee_hit_buff_more_proj)
+        }
         let dmg_scale: f64 = base_dmg_scale * harness_mult
-        let hit_dmg_scale: f64 = base_dmg_scale * hit_ail_mult
+        let ele_confluence_mult: f64 = if cfg.more_attack_per_ele_ailment > 0.0 && is_attack && exp_ele_ails > 0.0 {
+            1.0 + cfg.more_attack_per_ele_ailment * exp_ele_ails
+        } else {
+            1.0
+        }
+        let hit_dmg_scale: f64 = base_dmg_scale * hit_ail_mult * ele_confluence_mult
         if cfg.primary_arakaali && has_act_poi {
             hit_dmg_scale = hit_dmg_scale * (1.0 + 0.08 * session.active_poison_stacks(t, 5i32))
         }
@@ -2052,15 +2085,37 @@ pub fn simulate_timeline_with_ctx<C>(
         let m_mult: f64 = if cost_per_s { dt } else { frac }
         let mana_spent: f64 = session.effective_mana_cost(mana_due)
         if waive_mana { mana_spent = std.f64.min(mana_spent, q_pre.mana_cur) }
+        // Arcane Surge: gain buff for 8s after spending threshold % of max Mana on supported skills.
+        if cfg.arcane_surge_mana_threshold_pct > 0.0 && cfg.max_mana > 0.0 && mana_spent > 0.0 && !cfg.blood_magic {
+            let as_thresh: f64 = cfg.max_mana * cfg.arcane_surge_mana_threshold_pct
+            st.arcane_surge_mana_acc = st.arcane_surge_mana_acc + mana_spent
+            if st.arcane_surge_mana_acc >= as_thresh - 1e-9 {
+                st.arcane_surge_mana_acc = st.arcane_surge_mana_acc - std.f64.floor(st.arcane_surge_mana_acc / as_thresh) * as_thresh
+                st.arcane_surge_until = t + cfg.arcane_surge_dur_s
+            }
+        }
+        // Record qualifying Melee / Projectile Attack hits for Pursuit & Retreat.
+        if !no_damage && is_attack && hit.hit_chance > 0.0 && h_tot > 0.0 {
+            if is_melee { st.last_melee_hit_t = t }
+            if is_proj { st.last_proj_attack_hit_t = t }
+        }
         let life_spent: f64 = (hit.life_cost - hit.medved_cost) * m_mult + hit.medved_cost
+        // Extraction (Keywords.txt:2259-2264): Sacrifice % of current Life on use (cannot drop below 1,
+        // does not count as taking damage).
+        let sac_life: f64 = if cfg.primary_sacrifice_life_pct > 0.0 && !cfg.chaos_inoculation {
+            std.f64.max(0.0, q_pre.life_cur - 1.0) * cfg.primary_sacrifice_life_pct
+        } else {
+            0.0
+        }
         let extra_sl: f64 = 0.0
-        if hit.es_cost > 0.0 {
-            let es_step: f64 = hit.es_cost * m_mult
-            if cfg.max_es < hit.es_cost - 1e-9 || st.es_pool_rem < es_step - 1e-9 {
+        let total_es_step: f64 = (if hit.es_cost > 0.0 { hit.es_cost * m_mult } else { 0.0 }) + myst_es_due
+        if total_es_step > 0.0 {
+            let req_es: f64 = std.f64.max(hit.es_cost, total_es_step)
+            if cfg.max_es < req_es - 1e-9 || st.es_pool_rem < total_es_step - 1e-9 {
                 st.es_cost_failed = true
             }
-            st.es_cost_total = st.es_cost_total + es_step
-            st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - es_step)
+            st.es_cost_total = st.es_cost_total + total_es_step
+            st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - total_es_step)
         }
         let total_ward_cost = hit.ward_cost
             + (hit.mana_cost + hit.life_cost) * cfg.procs.ward_cost_pct_of_cost
@@ -2190,7 +2245,7 @@ pub fn simulate_timeline_with_ctx<C>(
             rage: berserk_rage_for_sustain,
             base_kill_degen_s: cfg.base_kill_degen_s,
             mana_spend: pending_mana_cost,
-            life_spend: life_spent + nova_life,
+            life_spend: life_spent + nova_life + sac_life,
             waive_mana_shortfall: if waive_mana { 1i32 } else { 0i32 },
             n_hits: eff_n_hits,
             extra_self_life_spend: extra_sl,
@@ -2212,6 +2267,7 @@ pub fn simulate_timeline_with_ctx<C>(
             non_hit_mana_leech_count: blue_flame_n,
         }
         pools_paid(mut st, cfg, q_pre.life_cur - sus_in.life_spend - sus_in.extra_self_life_spend, q_pre.mana_cur - mana_spent - mana_damage)
+        session.set_mana_regen_more_mult(if t < st.arcane_surge_until - 1e-9 { 1.0 + 0.20 * cfg.arcane_surge_effect_mult } else { 1.0 })
         let q_post = session.step_full(ail_in, sus_in)
         let shock_probability = q_post.ail.last_hit_shock_prob
         if do_ml != 0i32 {
@@ -2221,7 +2277,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         if do_ll != 0i32 {
             let l_max_h: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
-            let l_cur_hit: f64 = std.f64.min(l_max_h, std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl) + loh_f)
+            let l_cur_hit: f64 = std.f64.min(l_max_h, std.f64.max(0.0, q_pre.life_cur - life_spent - sac_life - extra_sl) + loh_f)
             record_life_leech_instance(mut st, cfg, l_cur_hit, t, sus_in.life_leech_persist_at_full_life)
         }
         let m_cur_fl: f64 = std.f64.min(
@@ -2230,7 +2286,7 @@ pub fn simulate_timeline_with_ctx<C>(
         )
         let l_cur_fl: f64 = std.f64.min(
             std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max),
-            std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl) + loh_f,
+            std.f64.max(0.0, q_pre.life_cur - life_spent - sac_life - extra_sl) + loh_f,
         )
         record_flame_leech_tracker(mut st, cfg, l_cur_fl, m_cur_fl, t, red_flame_n, red_flame_amt, blue_flame_n, blue_flame_amt)
         // Separate Shade Dash ailment hit group scaled by `cfg.sa_rat` (pre-mit and post-mit).
@@ -2635,7 +2691,8 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
                 let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
-                st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.util.wc_blood_ground_dps * wither_dot_mult * bg_dt
+                let dot_m: f64 = if cfg.non_ailment_dot_mult > 0.0 { cfg.non_ailment_dot_mult } else { 1.0 }
+                st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.util.wc_blood_ground_dps * wither_dot_mult * dot_m * bg_dt
             }
         }
 

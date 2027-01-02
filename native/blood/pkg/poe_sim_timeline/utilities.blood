@@ -2686,8 +2686,18 @@ pub fn process_expired_wind_blades_session(
     if st.util.wind_blades_len <= 0i32 || now_t < st.util.wind_blades_flush_t - 1e-9 {
         return
     }
+    let wb_n: i32 = st.util.wind_blades_len
     let dealt: f64 = flush_wind_blades(mut st, cfg.monster_armour)
     deplete_weakness(mut st, dealt)
+    // Dismember II: chance to trigger Flesh Chunks when a Wind Blade activation hits.
+    if cfg.gains.chunks_on_windblade > 0.0 && cfg.gains.flesh_chunk > 0.0 {
+        st.wb_chunk_acc = st.wb_chunk_acc + wb_n.to_f64() * cfg.gains.chunks_on_windblade
+        let drop_t: f64 = std.f64.min(cfg.dur_s, now_t)
+        while st.wb_chunk_acc >= 1.0 - 1e-9 {
+            st.wb_chunk_acc = std.f64.max(0.0, st.wb_chunk_acc - 1.0)
+            drop_flesh_chunk(mut st, cfg, drop_t, st.packs_killed)
+        }
+    }
     if st.scenario.is_boss() || dealt <= 0.0 {
         return
     }

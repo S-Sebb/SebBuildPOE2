@@ -175,6 +175,8 @@ pub struct DefenseExtras {
     pub self_chill_on_hit_risk: bool = false,
     pub self_shock_inc_dmg_pct: f64 = 0.0,
     pub corrupted_blood_extra_loss_mult: f64 = 1.0,
+    pub shock_dur_on_self_mult: f64 = 1.0,
+    pub freeze_dur_on_self_mult: f64 = 1.0,
     pub has_abyssus: bool = false,
     pub max_rage: f64 = 0.0,
     pub rage_effect: f64 = 1.0,
@@ -1274,13 +1276,18 @@ fn left(reduced: f64) -> f64 { std.f64.max(0.0, 1.0 - reduced / 100.0) }
 // to Chaos damage and Bleeding (Keywords.txt:2225-2230), and its threshold counts the Life it
 // had before (PoB2 0.28 CalcSetup.lua:70).
 pub fn ailments_on_you(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> sebbuild.combat_sim.AilmentsOnYou {
-    // No map, no Ailments: the campaign has no data to judge them by.
-    if ex.enemy_bleed_chance <= 0.0 && ex.enemy_poison_chance <= 0.0 { return sebbuild.combat_sim.AilmentsOnYou {} }
+    // No map, no Ailments: the campaign has no data to judge them by, except explicit
+    // self-ailment duration modifiers (Strong Hearted, Warm Blooded).
     let s = ws_stats.stats
+    let all_s = s.get(sebbuild.poe_types.STAT_REDUCED_AILMENT_DUR_PCT)
+    let shock_s = 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_SHOCK_DUR_PCT)) * std.f64.max(0.0, ex.shock_dur_on_self_mult)
+    let freeze_s = 2.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_FREEZE_DUR_PCT)) * std.f64.max(0.0, ex.freeze_dur_on_self_mult)
+    if ex.enemy_bleed_chance <= 0.0 && ex.enemy_poison_chance <= 0.0 {
+        return sebbuild.combat_sim.AilmentsOnYou { shock_s, freeze_s }
+    }
     let ci = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     // "Targets Blinded by you cannot inflict Damaging Ailments": the share of hits that still can.
     let able = if s.get(sebbuild.poe_types.STAT_BLINDED_NO_AILMENTS) <= 0.0 { 1.0 } else { std.f64.clamp(1.0 - ex.weakness.blinded, 0.0, 1.0) }
-    let all_s = s.get(sebbuild.poe_types.STAT_REDUCED_AILMENT_DUR_PCT)
     let life = std.f64.max(ws_stats.max_life, s.get(sebbuild.poe_types.STAT_LIFE_FOR_THRESHOLD))
     let threshold = (0.5 * life + s.get(sebbuild.poe_types.STAT_AILMENT_THRESHOLD_FLAT)
             + ws_stats.max_es * s.get(sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD) / 100.0)
@@ -1294,8 +1301,8 @@ pub fn ailments_on_you(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
         poison_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)),
         ignite_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT)),
         chill_s: 2.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_CHILL_DUR_PCT)),
-        freeze_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_FREEZE_DUR_PCT)),
-        shock_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_SHOCK_DUR_PCT)),
+        freeze_s,
+        shock_s,
         cannot_be_chilled: s.get(sebbuild.poe_types.STAT_CANNOT_BE_CHILLED) > 0.0,
         cannot_be_frozen: s.get(sebbuild.poe_types.STAT_CANNOT_BE_FROZEN) > 0.0,
         cannot_be_shocked: s.get(sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED) > 0.0,
