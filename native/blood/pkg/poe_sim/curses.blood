@@ -139,12 +139,7 @@ priv fn configure_curses(
 }
 
 // Keywords.txt:1562-1566: one Curse on a target at a time, more only with "additional Curse".
-fn check_curses(curses: [sebbuild.poe_sim_timeline.CurseEntry], sb: sebbuild.poe_types.StatBlock, enemy: i32, ws: u8, mut errors: Vec<str>) {
-    for c in curses {
-        if c.max_target_level > 0i32 && enemy > c.max_target_level {
-            errors.push("WS${ws} a Curse of this gem level only affects enemies up to level ${c.max_target_level}, below target level ${enemy}")
-        }
-    }
+fn check_curses(curses: [sebbuild.poe_sim_timeline.CurseEntry], sb: sebbuild.poe_types.StatBlock, ws: u8, mut errors: Vec<str>) {
     // Atziris_Allure.txt: its Curse ignores the limit, but you get it too. On you only Despair is simulated.
     let counted = 0i32
     for c in curses {

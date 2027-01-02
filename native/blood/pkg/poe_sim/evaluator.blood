@@ -13146,7 +13146,7 @@ priv fn evaluate_ordered_windows(
             let b_flags = if b_ws == 1u8 { flags_ws1 } else if b_ws == 3u8 { flags_ws3 } else { flags_ws2 }
             let b_jwl = if b_ws == 1u8 { jewel_eval_ws1 } else if b_ws == 3u8 { jewel_eval_ws3 } else { jewel_eval_ws2 }
             let b_tl_flags_pre = if b_ws == 1u8 { tl_flags_ws1.clone() } else if b_ws == 3u8 { tl_flags_ws3.clone() } else { tl_flags_ws2.clone() }
-            check_curses(b_tl_flags_pre.curses.view_of(), b_stats.stats, boss_enemy.level, b_ws, mut target_errors)
+            check_curses(b_tl_flags_pre.curses.view_of(), b_stats.stats, b_ws, mut target_errors)
             let eq_b = eq_b_raw.clone()
             let b_prism_lv: i32 = prism_bonus_for_skill(b_jwl.prism_skill_bonuses, eq_b.name)
             if b_prism_lv != 0i32 {
@@ -13243,7 +13243,7 @@ priv fn evaluate_ordered_windows(
             let c_jwl = if c_ws == 1u8 { jewel_eval_ws1 } else if c_ws == 3u8 { jewel_eval_ws3 } else { jewel_eval_ws2 }
             let c_tl_flags_pre = if c_ws == 1u8 { tl_flags_ws1.clone() } else if c_ws == 3u8 { tl_flags_ws3.clone() } else { tl_flags_ws2.clone() }
             if target_errors.is_empty() {
-                check_curses(c_tl_flags_pre.curses.view_of(), c_stats.stats, clear_enemy.level, c_ws, mut target_errors)
+                check_curses(c_tl_flags_pre.curses.view_of(), c_stats.stats, c_ws, mut target_errors)
             }
             let eq_c = eq_c_raw.clone()
             let c_prism_lv: i32 = prism_bonus_for_skill(c_jwl.prism_skill_bonuses, eq_c.name)
