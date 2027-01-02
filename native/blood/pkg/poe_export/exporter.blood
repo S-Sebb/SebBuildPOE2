@@ -1978,6 +1978,7 @@ fn state_derived_description_with_items_and_tree(
             let more = if own == 0u64 { "" } else if is_zh { "（另有 $own 個專屬天賦，見天賦樹）" } else if own == 1u64 { " (and 1 passive of its own, see the tree)" } else { " (and $own passives of its own, see the tree)" }
             set_rows.push("${colors[k]}${label}${std.text.join(on_set[k], sep)}$more")
         }
+        if set_rows.len() < 2u64 { set_rows = [] }
     }
 
     // Only risks the player can act on. PoB Notes carry the mechanics.
@@ -2031,9 +2032,10 @@ fn state_derived_description_with_items_and_tree(
     let pairs = Vec.new<((f64, f64, f64), (f64, f64, f64))>()
     if ws1_res is .Some(net) { pairs.push((net, ws1_caps)) }
     if ws2_res is .Some(net) { pairs.push((net, ws2_caps)) }
-    let dropped = if prev is .Some(old) { res_dropped(old, sr) } else { false }
+    let chaos_goal = stage_spec.tier.min_chaos_res()
+    let dropped = if prev is .Some(old) { res_dropped(old, sr, chaos_goal) } else { false }
     let chaos = std.f64.min(sr.sim.def_ws1.net_chaos_res_pct, sr.sim.def_ws2.net_chaos_res_pct)
-    let low_res = res_caution(stage_spec.stage_num, pairs.view_of(), chaos, dropped, is_zh)
+    let low_res = res_caution(stage_spec.stage_num, pairs.view_of(), chaos, chaos_goal, dropped, is_zh)
     if !low_res.is_empty() { cautions.push(low_res) }
     let last = Vec.new<str>()
     if !cautions.is_empty() {
@@ -3253,7 +3255,14 @@ fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) 
             if find_substr(rest, " (", 0u64) is .Some(sp_pos) {
                 let raw_base = rest[0u64..sp_pos].trim()
                 let loc_base = localize_zh_tw_base_fallback(raw_base, zh_dict)
-                out.push("<green>{珠寶：} ${rarity}${loc_base}${rest[sp_pos..rest.len()]}")
+                let paren = rest[sp_pos + 2u64..rest.len()].trim()
+                let inner = if paren.ends_with(")") { paren[0u64..paren.len() - 1u64].trim() } else { paren }
+                let loc_inner = localize_zh_tw_base_fallback(inner, zh_dict)
+                if inner == raw_base || loc_inner == loc_base {
+                    out.push("<green>{珠寶：} ${rarity}${loc_base}")
+                } else {
+                    out.push("<green>{珠寶：} ${rarity}${loc_base}（${loc_inner}）")
+                }
             } else {
                 out.push("<green>{珠寶：} ${rarity}${localize_zh_tw_base_fallback(rest.trim(), zh_dict)}")
             }

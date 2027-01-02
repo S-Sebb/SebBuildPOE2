@@ -618,7 +618,8 @@ test "W9-04: zh_TW tooltip localizer fixes all live maa_sword leaks and unalloca
         assert loc.contains("+1%最大全部抗性")
         assert loc.contains("增加17%混沌傷害")
         assert loc.contains("增加10%攻擊傷害")
-        assert loc.contains("稀有綠寶石 (綠寶石)")
+        assert loc.contains("稀有綠寶石")
+        assert !loc.contains("(綠寶石)")
         assert loc.contains("增加3%攻擊速度")
         assert loc.contains("增加17%暴擊傷害加成")
         assert !loc.contains("Golden Hoop")
@@ -2853,6 +2854,8 @@ test "per-ws elemental res caps and allocated tree max res bonuses (W22B-02)" {
         assert w1_caps.0 == 75.0 && w1_caps.1 == 75.0 && w1_caps.2 == 75.0
         assert w2_caps.0 == 78.0 && w2_caps.1 == 75.0 && w2_caps.2 == 75.0
 
+        ws2_shield_sr.sim.def_ws1.net_chaos_res_pct = 50.0
+        ws2_shield_sr.sim.def_ws2.net_chaos_res_pct = 50.0
         let capped_doc = build_stage_build_doc_with_ids(
             ch_spec, ws2_shield_sr, raw_tree, gem_db, zh_dict, node_str_ids, "",
         )
@@ -2867,6 +2870,8 @@ test "per-ws elemental res caps and allocated tree max res bonuses (W22B-02)" {
         harm_sr.sim.def_ws2.net_fire_res_pct = 75.0
         harm_sr.sim.def_ws2.net_cold_res_pct = 75.0
         harm_sr.sim.def_ws2.net_light_res_pct = 75.0
+        harm_sr.sim.def_ws1.net_chaos_res_pct = 50.0
+        harm_sr.sim.def_ws2.net_chaos_res_pct = 50.0
         harm_sr.state.shared_nodes = [16395i32]
         let (h1_caps, h2_caps) = compute_stage_ele_res_caps_pair_pct(
             harm_sr, gem_db, item_db_opt, raw_tree, .None, .None, empty_affs,
@@ -4273,10 +4278,11 @@ test "Clear and Boss name every recorded press and nothing that no replay presse
                 let en = state_derived_description(spec, sr, .En, db, zh)
                 let tw = state_derived_description(spec, sr, .ZhTw, db, zh)
                 let local = loc_skill_name(nm, .ZhTw, db, zh)
+                let clear_named = pressed == 2i32 && !(press_rule(nm) is .Some(pr) && pr.when == .Travel)
                 assert guide_line(en, "{Boss:}").contains(nm) == (pressed == 1i32)
-                assert guide_line(en, "{Clear:}").contains(nm) == (pressed == 2i32)
+                assert guide_line(en, "{Clear:}").contains(nm) == clear_named
                 assert guide_line(tw, "{打王：}").contains(local) == (pressed == 1i32)
-                assert guide_line(tw, "{清怪：}").contains(local) == (pressed == 2i32)
+                assert guide_line(tw, "{清怪：}").contains(local) == clear_named
                 assert !has_ascii_letter(play_row(sr, true, .ZhTw, db, zh)) && !has_ascii_letter(play_row(sr, false, .ZhTw, db, zh))
                 assert en.contains("{Both sets:} ${nm}") && count_lines(en) <= 8u64
             }
@@ -4328,18 +4334,20 @@ test "Flames, resistance and Ascendancy lines state only what is true" {
     assert flames_row(sr.state, false).ends_with("they give damage") && flames_row(sr.state, true).ends_with("可獲得傷害")
     // At a lowered maximum, or above 75% under a raised one: nothing to do.
     let low: ((f64, f64, f64), (f64, f64, f64)) = ((65.0, 52.0, 65.0), (65.0, 65.0, 65.0))
-    assert res_caution(6i32, [low], 80.0, false, false).contains("before maps: Cold 52/65%. Use")
-    assert res_caution(9i32, [((75.0, 78.0, 75.0), (75.0, 80.0, 75.0))], 20.0, false, false).is_empty()
-    // A big fall names every short Resistance, not only the one that fell.
-    assert res_caution(5i32, [low], 20.0, false, false).is_empty()
-    assert res_caution(5i32, [low], 20.0, true, false).contains("Cold 52/65%, Chaos 20/75%")
+    assert res_caution(6i32, [low], 0.0, 0.0, false, false) == "Fill your Resistances before maps: Cold 52/65%"
+    assert res_caution(9i32, [((75.0, 78.0, 75.0), (75.0, 80.0, 75.0))], 36.0, 30.0, false, false).is_empty()
+    assert res_caution(9i32, [((75.0, 78.0, 75.0), (75.0, 80.0, 75.0))], 20.0, 30.0, false, false) == "Resistances still short: Chaos 20/30%"
+    // A big fall names every short Resistance against the stage target.
+    assert res_caution(5i32, [low], 0.0, 0.0, false, false).is_empty()
+    assert res_caution(5i32, [low], 0.0, 0.0, true, false) == "Resistances still short: Cold 52/65%"
 
     let old = make_stub_stage_result(8i32, "Mid", .Mid)
     old.state.asc_nodes = [52395i32, 34817i32]
     old.sim.def_ws1.net_chaos_res_pct = 34.0
     sr.sim.def_ws1.net_chaos_res_pct = 13.0
-    assert res_dropped(old, sr)
-    assert !res_dropped(sr, old)
+    assert res_dropped(old, sr, 30.0)
+    assert !res_dropped(old, sr, 0.0)
+    assert !res_dropped(sr, old, 30.0)
     provide { std.sys.Host } {
         let tree = sebbuild.poe_tree_data.load_raw_tree(sebbuild.poe_types.repo_paths(find_repo_root()?).tree_json)?
         assert ascendancy_change(old.state, sr.state, tree, false) == "Ascendancy: refund Herald of the Dreamer, take Chayula's Gift"
@@ -4372,10 +4380,10 @@ test "A set-limited Magma Barrier never shows as reserving Spirit on the other s
             for sk in st.unused_grants { if sk.name == "Magma Barrier" && !sk.enabled && sk.weapon_sets_mask == mask { parked += 1i32 } }
             assert live == (if on { 1i32 } else { 0i32 }) && parked == 1i32 - live
         }
-        // Nothing fights on Set I here, so only the gem list shows its skills.
+        // Nothing fights on Set I here and Set III is empty, so only one set is used and no set row is emitted.
         sr.state.skills[2u64].weapon_sets_mask = 1u8
         let en = state_derived_description(spec, sr, .En, db, sebbuild.poe_export_core.ZhTwDict.empty())
-        assert !en.contains("Magma Barrier") && en.contains("{Set II:} Blade of Night, Shadow Assault")
+        assert !en.contains("Magma Barrier") && !en.contains("{Set II:}")
         assert is_spare(sr, sr.state.skills[2u64], db) && !is_spare(sr, sr.state.skills[0u64], db)
     }
 }
@@ -4398,7 +4406,7 @@ test "A Glory skill is named with its own source, and a banner never asks a movi
         sr.sim.boss_timeline.manual_seen = pressed
         sr.sim.clear_timeline.manual_seen = pressed
         let clear = play_row(sr, false, .En, db, zh)
-        assert clear.contains("Keep moving") && !clear.contains("stay near it") && clear.contains("(each fills its own Glory)")
+        assert !clear.contains("Keep moving") && !clear.contains("stay near it") && !clear.contains("each fills its own Glory") && clear.contains("place War Banner")
         let boss = play_row(sr, true, .En, db, zh)
         assert boss.contains("place War Banner") && !boss.contains("stay near it") && boss.contains("Eclipse fills its Glory from Darkness") && !boss.contains("use Eclipse")
         // A press that measures as worthless on bosses only leaves that row.

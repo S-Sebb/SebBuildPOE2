@@ -123,10 +123,6 @@ fn play_row(
     let tail = Vec.new<str>()
     let glory = Vec.new<str>()
     let dash = ""
-    // Momentum.txt: 40% more damage after moving 2 metres during the use.
-    // evaluator.blood credits it to skills that can move while in use.
-    let moves = false
-    for eq in st.skills { if eq.enabled && eq.name == main_en && eq.name == "Cyclone" && skill_has_support_norm(eq, "momentum") { moves = true } }
     for p in presses { if p.when == .Refill && p.skill.name == "Rending Dash" { dash = loc_skill_name(p.skill.name, locale, gem_db, zh_dict) } }
     for p in presses {
         if p.skill.name == main_en { continue }
@@ -161,31 +157,25 @@ fn play_row(
                 let banner = p.skill.name.ends_with("Banner")
                 glory.push(if zh { if banner { "插${nm}" } else { "用${nm}" } } else if banner { "place ${nm}" } else { "use ${nm}" })
             }
-            .Travel => tail.push(if boss { if zh { "${nm}冷卻好就用" } else { "${nm} whenever ready" } }
-                else if zh { "怪群之間用${nm}趕路" } else { "${nm} between packs" }),
+            .Travel => if boss { tail.push(if zh { "${nm}冷卻好就用" } else { "${nm} whenever ready" }) },
             .Rage => tail.push(if zh { "滿 20 盛怒用${nm}補狂怒球" } else { "${nm} at 20 Rage for more Frenzy Charges" }),
         }
     }
     steps.push(main.clone())
     if !glory.is_empty() {
-        let own = if glory.len() < 2u64 { "" } else if zh { "（榮耀各自累積）" } else { " (each fills its own Glory)" }
-        tail.push(if zh { "榮耀集滿就${std.text.join(glory, "、")}${own}" } else { "At full Glory, ${std.text.join(glory, " and ")}${own}" })
+        tail.push(if zh { "榮耀集滿就${std.text.join(glory, "、")}" } else { "At full Glory, ${std.text.join(glory, " and ")}" })
     }
     if resolve_primary_skill_for_role(st.skills.view_of(), main_en, if boss { "boss" } else { "clear" }) is .Some(eq) {
-        if moves { tail.push(if zh { "旋轉時保持移動" } else { "Keep moving while you spin" }) }
-        // Perforate.txt:50,89-96. The numbers assume every drill hit lands.
-        if eq.name == "Perforate" { tail.push(if zh { "第三擊對準目標，讓鑽刺連續命中" } else { "Aim the third strike well: it drills for several hits" }) }
         // Worldcutter.txt:50-55. The simulator always releases at stage 3.
         if eq.name == "Worldcutter" { tail.push(if zh { "引導到第 3 階段再放開" } else { "Release at stage 3" }) }
     }
     if boss {
-        // Herald_of_Chayula.txt:100-113, Keywords.txt:6956 (purple cracks).
-        // heralds.blood detonates Decay on the boss.
+        // Herald_of_Chayula.txt:100-113. heralds.blood detonates Decay on the boss.
         let set = 3u8
         for eq in st.skills { if eq.enabled && eq.name == main_en { set = guide_mask(st, eq) } }
         for eq in st.skills {
             if !eq.enabled || eq.name != "Herald of Chayula" || (eq.weapon_sets_mask & set & 3u8) == 0u8 { continue }
-            tail.push(if zh { "首領布滿紫色裂痕（衰敗已滿）時，用夏烏拉之捷附帶的幻夢者之怒" } else { "When purple cracks cover the boss (full Decay), use Dreamer's Wrath, which comes with Herald of Chayula" })
+            tail.push(if zh { "衰敗已滿時用幻夢者之怒" } else { "Use Dreamer's Wrath at full Decay" })
             break
         }
     }
@@ -346,22 +336,23 @@ fn res_names(zh: bool) -> [str; 4] {
 
 // A big fall counts: the campaign alone takes 10% Elemental Resistance per act,
 // so those need a larger one than Chaos.
-fn res_dropped(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult) -> bool {
+fn res_dropped(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult, chaos_goal: f64 = 0.0) -> bool {
     if prev.stage_num + 1i32 != sr.stage_num { return false }
     for ws in 0u64..2u64 {
         let a = if ws == 0u64 { prev.sim.def_ws1 } else { prev.sim.def_ws2 }
         let b = if ws == 0u64 { sr.sim.def_ws1 } else { sr.sim.def_ws2 }
         let old = [a.net_fire_res_pct, a.net_cold_res_pct, a.net_light_res_pct, a.net_chaos_res_pct]
         let now = [b.net_fire_res_pct, b.net_cold_res_pct, b.net_light_res_pct, b.net_chaos_res_pct]
-        for k in 0u64..4u64 { if now[k] < 75.0 && old[k] - now[k] >= (if k == 3u64 { 15.0 } else { 20.0 }) { return true } }
+        for k in 0u64..3u64 { if now[k] < 75.0 && old[k] - now[k] >= 20.0 { return true } }
+        if chaos_goal > 0.0 && now[3] < chaos_goal && old[3] - now[3] >= 15.0 { return true }
     }
     false
 }
 
-// Names every Resistance that is short, or none. Sitting at a lowered maximum is
-// not a shortage: the goal is the smaller of the maximum and 75%.
+// Names every Resistance short of the stage's target, or none. Sitting at a lowered maximum is
+// not a shortage: Elemental goal is min(max_cap, 75%); Chaos goal comes from owner_limits (0%/30%/50%).
 fn res_caution(
-    stage_num: i32, pairs: [((f64, f64, f64), (f64, f64, f64))], chaos: f64, dropped: bool, zh: bool,
+    stage_num: i32, pairs: [((f64, f64, f64), (f64, f64, f64))], chaos: f64, chaos_goal: f64, dropped: bool, zh: bool,
 ) -> str {
     let names = res_names(zh)
     let short = Vec.new<str>()
@@ -375,12 +366,14 @@ fn res_caution(
         }
         if worst < 1000.0 { short.push("${names[k]} ${fmt_f64_commas(worst)}/${fmt_f64_commas(goal)}%") }
     }
-    if !dropped && (stage_num < 6i32 || short.is_empty()) { return "" }
-    if chaos < 74.5 { short.push("${names[3]} ${fmt_f64_commas(chaos)}/75%") }
+    if chaos_goal > 0.0 && chaos < chaos_goal - 0.5 {
+        short.push("${names[3]} ${fmt_f64_commas(chaos)}/${fmt_f64_commas(chaos_goal)}%")
+    }
+    if !dropped && stage_num < 6i32 { return "" }
     if short.is_empty() { return "" }
     let list = std.text.join(short, if zh { "、" } else { ", " })
-    if stage_num == 6i32 { return if zh { "進地圖前補滿抗性：${list}，用防具符文、戒指或稀有裝備補" } else { "Fill your Resistances before maps: ${list}. Use runes in armour, rings or rare gear" } }
-    if zh { "抗性未滿：${list}，用防具符文、戒指或稀有裝備補" } else { "Resistances still short: ${list}. Use runes in armour, rings or rare gear" }
+    if stage_num == 6i32 { return if zh { "進地圖前補滿抗性：${list}" } else { "Fill your Resistances before maps: ${list}" } }
+    if zh { "抗性未滿：${list}" } else { "Resistances still short: ${list}" }
 }
 
 // Gems the fights never use: on a set nobody fights with, or not worth pressing.
