@@ -5900,9 +5900,10 @@ test "w26b r22 #4 soul tether drains 5% max es per s and routes excess life leec
     cfg_ok.es_recovery_cap = 600.0
     let capped = simulate_timeline(cfg_ok, hit_w26b_with_leech)
     assert std.f64.abs(capped.es_pool_end - 600.0) < 1e-6
+    // Scarred Faith with 600 Armour: the fight does not start above that either.
     cfg_ok.dur_s = 1.0
-    let above = simulate_timeline(cfg_ok, hit_w26b_with_leech)
-    assert std.f64.abs(above.es_pool_end - 950.0) < 1e-6
+    let short = simulate_timeline(cfg_ok, hit_w26b_with_leech)
+    assert std.f64.abs(short.es_pool_end - 600.0) < 1e-6
     assert rep_ok.es_drain_ok
     assert rep_ok.self_drain_ok
 }
@@ -8315,7 +8316,7 @@ struct Payer {
     name: str,
     life: f64 = 2000.0, life_regen: f64 = 0.0,
     mana: f64 = 1000.0, mana_regen: f64 = 0.0,
-    es: f64 = 0.0, es_regen: f64 = 0.0,
+    es: f64 = 0.0, es_regen: f64 = 0.0, es_cap: f64 = -1.0,
     mana_cost: f64 = 0.0, life_cost: f64 = 0.0, es_cost: f64 = 0.0, ward_cost: f64 = 0.0,
     mana_share: f64 = 0.0, blood_magic: bool = false, ci: bool = false,
     dur: f64 = 60.0,
@@ -8356,6 +8357,10 @@ test "Every way to pay and to protect gets the right verdict" {
         Payer { name: "Energy Shield pays and comes back", es: 1000.0, es_cost: 50.0, es_regen: 100.0, mean: 3000.0, low: 2950.0 },
         Payer { name: "Energy Shield pays and only falls", es: 10000.0, es_cost: 50.0, fault: .EsFalls, mean: 9000.0, low: 6000.0 },
         Payer { name: "Energy Shield is too small for the cost", es: 40.0, es_cost: 50.0, fault: .EsUnpaid },
+        // Scarred Faith: Energy Shield never recovers to above Armour.
+        Payer { name: "Scarred Faith, little Armour", es: 1000.0, es_cap: 300.0, mean: 2300.0, low: 2300.0 },
+        Payer { name: "Scarred Faith, more Armour than Energy Shield", es: 1000.0, es_cap: 5000.0, mean: 3000.0, low: 3000.0 },
+        Payer { name: "Scarred Faith pays and comes back", es: 1000.0, es_cap: 300.0, es_cost: 50.0, es_regen: 110.0, mean: 2300.0, low: 2250.0 },
         // Chaos Inoculation: Life is 1 and can pay nothing.
         Payer { name: "Chaos Inoculation pays Mana", ci: true, life: 1.0, es: 5000.0, mana_cost: 50.0, mana_regen: 100.0, mean: 5001.0, low: 5001.0 },
         Payer { name: "Chaos Inoculation pays Life", ci: true, life: 1.0, es: 5000.0, life_cost: 20.0, fault: .LifeOut },
@@ -8363,6 +8368,7 @@ test "Every way to pay and to protect gets the right verdict" {
         // Half of 4,000 Life is reserved: it neither pays nor protects.
         Payer { name: "Reserved Life", life: 2000.0, life_cost: 50.0, life_regen: 100.0, mean: 2000.0, low: 1950.0 },
     ]
+    let wrong: Vec<str> = []
     for p in all.view_of() {
         let cfg = make_base_cfg(.Boss, p.dur)
         cfg.boss_max_hp = 1e12
@@ -8370,19 +8376,21 @@ test "Every way to pay and to protect gets the right verdict" {
         cfg.max_mana = p.mana
         cfg.max_es = p.es
         cfg.es_regen_s = p.es_regen
+        cfg.es_recovery_cap = p.es_cap
         cfg.blood_magic = p.blood_magic
         cfg.chaos_inoculation = p.ci
         cfg.damage_to_mana_frac = p.mana_share
         cfg.session_cfg = make_base_session_cfg(p.dur, p.mana, p.mana_regen, p.life, p.life_regen)
         cfg.session_cfg.blood_magic = if p.blood_magic { 1i32 } else { 0i32 }
         let r = simulate_timeline_with_ctx(cfg, p, use_of)
-        std.test.assert_eq("${p.name}: ${r.fault.words()}", r.fault, p.fault)
-        std.test.assert_eq("${p.name}: uses without Mana", r.mana_report.oom_events == 0i32, p.mana_lasts)
-        std.test.assert_eq("${p.name}: verdict", r.self_drain_ok, p.fault == .None)
+        if r.fault != p.fault { wrong.push("${p.name}: ${r.fault.words()}") }
+        if (r.mana_report.oom_events == 0i32) != p.mana_lasts { wrong.push("${p.name}: uses without Mana") }
+        if r.self_drain_ok != (p.fault == .None) { wrong.push("${p.name}: verdict") }
         if p.mean <= 0.0 { continue }
         let mean = r.pools.life + r.pools.mana + r.pools.es
         let low = r.low_pools.life + r.low_pools.mana + r.low_pools.es
-        std.test.assert_eq("${p.name}: average ${mean}", std.f64.abs(mean - p.mean) < 60.0, true)
-        std.test.assert_eq("${p.name}: worst second ${low}", std.f64.abs(low - p.low) < 60.0, true)
+        if std.f64.abs(mean - p.mean) >= 60.0 { wrong.push("${p.name}: average ${mean}") }
+        if std.f64.abs(low - p.low) >= 60.0 { wrong.push("${p.name}: worst second ${low}") }
     }
+    std.test.assert_eq(std.text.join(wrong, "\n"), wrong.len(), 0u64)
 }

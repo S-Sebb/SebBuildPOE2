@@ -91,7 +91,7 @@ priv fn step_soul_tether_es(
     let pre_es: f64 = st.es_pool_rem
     let post_drain: f64 = std.f64.max(0.0, pre_es - drain_dt)
     let regen_dt: f64 = if cfg.es_regen_s > 0.0 { cfg.es_regen_s * dt } else { 0.0 }
-    // Scarred Faith (49547) limits recovery, preserving an existing pool above Armour.
+    // Scarred Faith (49547) limits recovery. It takes nothing away from what is already there.
     let cap = if cfg.es_recovery_cap >= 0.0 {
         std.f64.min(cfg.max_es, std.f64.max(post_drain, cfg.es_recovery_cap))
     } else { cfg.max_es }
@@ -306,7 +306,7 @@ priv fn build_report(
     let es_spent: f64 = st.es_cost_total + st.es_self_dmg_total
     let es_steady: bool = es_spent <= 0.0
         || cfg.es_regen_s * std.f64.max(1.0, dur_s) >= 0.99 * es_spent
-        || (cfg.max_es > 0.0 && st.late_es >= 0.99 * cfg.max_es)
+        || (cfg.max_es > 0.0 && st.late_es >= 0.99 * reachable_es(cfg))
     let es_cost_ok: bool = !st.es_cost_failed && (st.es_cost_total <= 0.0 || es_steady)
     let ward_cost_ok: bool = !st.ward_cost_failed
     let es_drain_ok: bool = cfg.es_drain_ok && !st.es_drain_failed
@@ -2671,8 +2671,8 @@ pub fn simulate_timeline_with_ctx<C>(
             let st_timed_life_def: f64 = std.f64.max(0.0, st_life_def_pre - st_inst_raw)
             let full = q_post.life_cur >= st_l_max - 1e-9
             step_soul_tether_es(mut st, cfg, t, dt, st_excess_inst_es, st_timed_life_def, full)
-        } else if cfg.es_regen_s > 0.0 && st.es_pool_rem < cfg.max_es {
-            st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * dt)
+        } else if cfg.es_regen_s > 0.0 && st.es_pool_rem < reachable_es(cfg) {
+            st.es_pool_rem = std.f64.min(reachable_es(cfg), st.es_pool_rem + cfg.es_regen_s * dt)
         }
 
         // Boss HP phase rollover

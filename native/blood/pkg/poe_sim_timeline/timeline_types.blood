@@ -1913,6 +1913,12 @@ fn gain_darkness(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
     st.rage = std.f64.min(st.rage, room)
 }
 
+// Scarred Faith (49547): "You cannot Recover Energy Shield to above Armour". Energy Shield only
+// ever fills by recovering, so a fight starts with no more than that either.
+pub fn reachable_es(cfg: TimelineConfig) -> f64 {
+    if cfg.es_recovery_cap >= 0.0 { std.f64.min(cfg.max_es, cfg.es_recovery_cap) } else { cfg.max_es }
+}
+
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
     let pack_hp = std.f64.max(1.0, cfg.pack_hp)
     let init_target_life = if cfg.replay.size() > 0i32 { pack_life(cfg, 0i32) } else if cfg.clear_target_life > 0.0 {
@@ -1956,7 +1962,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         coea_energy: 0.0,
         es_cost_total: 0.0,
         es_self_dmg_total: 0.0,
-        es_pool_rem: cfg.max_es,
+        es_pool_rem: reachable_es(cfg),
         es_cost_failed: false,
         ward_cost_failed: false,
         armour_break_acc: 0.0,

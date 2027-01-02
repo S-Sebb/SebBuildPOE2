@@ -5980,6 +5980,11 @@ priv fn pool_shares(points: sebbuild.poe_types.HitPools, life: f64, mana: f64, e
     }
 }
 
+// Scarred Faith (49547): Energy Shield never recovers to above Armour.
+priv fn most_es(s: sebbuild.poe_types.ResolvedWeaponSetStats) -> f64 {
+    if s.stats.get(sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED) > 0.0 { std.f64.clamp(s.armour, 0.0, s.max_es) } else { s.max_es }
+}
+
 // The character as a hit meets it: costs, drains and damage to oneself keep the pools
 // below their maximum even when leech keeps up (G-MECH-11).
 fn set_pools(mut hurt: sebbuild.poe_types.ResolvedWeaponSetStats, whole: sebbuild.poe_types.ResolvedWeaponSetStats, left: sebbuild.poe_types.HitPools) {
@@ -13533,10 +13538,12 @@ priv fn evaluate_ordered_windows(
     ex1_cbt.combat_rage = if max_rage_ws1 > 0.0 { max_rage_ws1 * 0.5 } else { 0.0 }
     ex2_cbt.combat_rage = if max_rage_ws2 > 0.0 { max_rage_ws2 * 0.5 } else { 0.0 }
     let def_lv: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
-    let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws1_stats, def_lv, false, ex1_bare)
-    let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws2_stats, def_lv, true, ex2_bare)
     let hurt_ws1 = ws1_stats.clone()
     let hurt_ws2 = ws2_stats.clone()
+    hurt_ws1.max_es = most_es(ws1_stats)
+    hurt_ws2.max_es = most_es(ws2_stats)
+    let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws1, def_lv, false, ex1_bare)
+    let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws2, def_lv, true, ex2_bare)
     // Stone of Lazhwar: 5% Block for each full 10% of Mana, and a fight spends that Mana.
     let least_mana = std.f64.clamp(std.f64.min(boss_tl.min_mana_pct, std.f64.min(clear_tl.min_mana_pct, exp_tl.min_mana_pct)), 0.0, 100.0)
     let mana_left_block = 5.0 * sebbuild.poe_types.floor_f64(least_mana / 10.0)
