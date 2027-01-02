@@ -3,11 +3,6 @@
 namespace sebbuild.poe_mechanics
 
 
-pub const POB_EHP_FLOOR_EARLY: f64 = 6000.0
-pub const POB_EHP_FLOOR_MID: f64 = 9000.0
-pub const POB_EHP_FLOOR_LATE: f64 = 15000.0
-pub const POB_EHP_FLOOR_CHASE: f64 = 20000.0 // strictly greater (>)
-
 pub const SIM_EHP_FLOOR_EARLY: f64 = 6300.0
 pub const SIM_EHP_FLOOR_MID: f64 = 9450.0
 pub const SIM_EHP_FLOOR_LATE: f64 = 15750.0
@@ -18,15 +13,7 @@ pub const DEF_EHP_TARGET_MID: f64 = 11000.0
 pub const DEF_EHP_TARGET_LATE: f64 = 17500.0
 pub const DEF_EHP_TARGET_CHASE: f64 = 23000.0
 
-pub fn pob_ehp_floor(tier: sebbuild.poe_types.StageTier) -> f64 {
-    match tier {
-        .Campaign => 0.0,
-        .Early => POB_EHP_FLOOR_EARLY,
-        .Mid => POB_EHP_FLOOR_MID,
-        .Late => POB_EHP_FLOOR_LATE,
-        .Chase => POB_EHP_FLOOR_CHASE,
-    }
-}
+pub fn pob_ehp_floor(tier: sebbuild.poe_types.StageTier) -> f64 { tier.min_ehp() }
 
 pub fn is_strict_ehp_tier(tier: sebbuild.poe_types.StageTier) -> bool {
     tier == .Chase

@@ -1,0 +1,89 @@
+// Every limit the project owner confirmed, on top of the game's own rules. Specs, search,
+// simulator, PoB2 check and audits read them here, so a limit has one value and is enforced.
+// Nobody adds, changes or removes one without asking the owner. A limit that stands elsewhere in
+// the code is not the owner's decision, except these, which need the types of their own package:
+//   main clear and boss skills, and the two daggers      poe_specs/specs.blood
+//   plain rares, rolls by stage, sanctified, Essences    poe_items/roll_policy.blood
+//   level, Life and resistances of the test monsters     poe_sim/enemies.blood
+//   flasks are never pressed                             poe_sim/evaluator.blood
+namespace sebbuild.poe_types
+
+// One Mirror of Kalandra in Divine Orbs, by the market snapshot that prices everything else.
+pub const MIRROR_DIV: f64 = 2648.0
+
+/// Whole equipped loadout in Divine Orbs. There is no cap per slot and none for jewels.
+pub fn StageTier.total_build_cap_div(t: StageTier) -> Option<f64> {
+    match t {
+        .Campaign => .Some(0.5),
+        .Early => .Some(5.0),
+        .Mid => .Some(6.0),
+        .Late => .Some(25.0),
+        .Chase => .Some(MIRROR_DIV),
+    }
+}
+
+/// Least EHP of both weapon sets. Chase has to be above it, the others may meet it exactly.
+pub fn StageTier.min_ehp(t: StageTier) -> f64 {
+    match t { .Campaign => 0.0, .Early => 6000.0, .Mid => 9000.0, .Late => 15000.0, .Chase => 20000.0 }
+}
+
+/// The largest Physical hit both weapon sets survive. EHP hides a small one behind avoidance.
+pub fn StageTier.min_phys_hit(t: StageTier) -> f64 {
+    match t { .Campaign => 0.0, .Early => 2000.0, .Mid => 2500.0, .Late => 4500.0, .Chase => 6500.0 }
+}
+
+/// Fire, Cold and Lightning at their cap. Before Late they count only through EHP.
+pub fn StageTier.caps_ele_res(t: StageTier) -> bool { t == .Late || t == .Chase }
+
+/// Chaos Resistance, without Chaos Inoculation.
+pub fn StageTier.min_chaos_res(t: StageTier) -> f64 {
+    match t { .Late => 30.0, .Chase => 50.0, _ => 0.0 }
+}
+
+pub fn StageTier.min_item_rarity(t: StageTier) -> f64 {
+    match t { .Late => 30.0, .Chase => 100.0, _ => 0.0 }
+}
+
+/// Corrupted gems of level 21.
+pub fn StageTier.allows_gem_21(t: StageTier) -> bool { t == .Chase }
+
+pub fn StageTier.allows_lineage(t: StageTier) -> bool { t != .Campaign }
+
+/// Of the seven comfort checks.
+pub const MIN_COMFORT_CHECKS: i32 = 5i32
+pub fn StageTier.min_comfort_checks(t: StageTier) -> i32 {
+    match t { .Late | .Chase => MIN_COMFORT_CHECKS, _ => 0i32 }
+}
+
+/// Movement Speed on boots from Act 3 on, by number of the stage.
+pub fn min_boots_speed(stage_num: i32) -> f64 {
+    if stage_num < 3i32 { 0.0 } else if stage_num < 9i32 { 10.0 } else { 20.0 }
+}
+
+/// Passive points, anoint included, that may be taken back on the way into a stage. None: no limit.
+pub fn max_respec_into(stage_num: i32) -> Option<i32> {
+    match stage_num {
+        2i32 | 3i32 | 4i32 | 5i32 | 6i32 => .Some(0i32),
+        8i32 | 9i32 => .Some(10i32),
+        _ => .None,
+    }
+}
+
+/// Boss, Clear and Expedition damage each reach this share of the best found for the stage.
+pub const DAMAGE_FLOOR_FRAC: f64 = 0.75
+
+/// Never used, from any source.
+pub const BANNED_UNIQUES: [str; 2] = ["Loreweave", "Ventor's Gamble"]
+
+pub fn is_banned_unique(name: str) -> bool {
+    let key = norm_key(name)
+    for b in BANNED_UNIQUES { if norm_key(b) == key { return true } }
+    false
+}
+
+/// Unwavering Stance, which halves the Movement Speed bonus of Sprinting (tree-1.0.0.json, node
+/// 14540). Banned from the tree, items, runes and jewels.
+pub const BANNED_PASSIVE: i32 = 14540i32
+
+/// Shroud may have any level, but levels mostly add Mana cost. Another one points to a bug.
+pub const EXPECTED_SHROUD_LEVEL: i32 = 1i32

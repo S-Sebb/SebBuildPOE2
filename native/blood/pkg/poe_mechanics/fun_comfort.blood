@@ -3,7 +3,7 @@
 namespace sebbuild.poe_mechanics
 
 pub const MIN_DAMAGE_FLOOR_FRAC: f64 = sebbuild.poe_types.DAMAGE_FLOOR_FRAC
-pub const MIN_FUN_CRITERIA_MET: i32 = 5i32
+pub const MIN_FUN_CRITERIA_MET: i32 = sebbuild.poe_types.MIN_COMFORT_CHECKS
 pub const FUN_CRITERIA_COUNT: i32 = 7i32
 
 // Fixed-width 128-bit bitset for fast allow/deny fun-source membership checks.

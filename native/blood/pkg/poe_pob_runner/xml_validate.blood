@@ -2,10 +2,6 @@
 // Pure Blood PoB2 XML validation core.
 namespace sebbuild.poe_pob_runner
 
-pub const EARLY_EHP_FLOOR: f64 = 6000.0
-pub const MID_EHP_FLOOR: f64 = 9000.0
-pub const LATE_EHP_FLOOR: f64 = 15000.0
-pub const CHASE_EHP_FLOOR: f64 = 20000.0
 pub const EXPECTED_STAGE_COUNT: i32 = 10i32
 
 pub struct PobError {
@@ -226,10 +222,10 @@ pub fn meets_ehp_floor(tier: str, total_ehp: f64) -> bool fails { PobError } {
     let t = ascii_lower(tier.trim())
     let floor_val: f64 = match t {
         "act1" | "act2" | "act3" | "act4" | "act5" | "act6" => 0.0,
-        "early" => EARLY_EHP_FLOOR,
-        "mid" => MID_EHP_FLOOR,
-        "late" => LATE_EHP_FLOOR,
-        "chase" => CHASE_EHP_FLOOR,
+        "early" => sebbuild.poe_types.StageTier.Early.min_ehp(),
+        "mid" => sebbuild.poe_types.StageTier.Mid.min_ehp(),
+        "late" => sebbuild.poe_types.StageTier.Late.min_ehp(),
+        "chase" => sebbuild.poe_types.StageTier.Chase.min_ehp(),
         _ => fail pob_validation_error("Unknown EHP tier '${tier}'; expected one of early, mid, late, chase"),
     }
     if !is_finite_f64(total_ehp) || total_ehp <= 0.0 {

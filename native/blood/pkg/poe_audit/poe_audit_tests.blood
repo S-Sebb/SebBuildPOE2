@@ -40,7 +40,7 @@ fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa
     let removed = if late_only { 1i32 } else if maa { 3i32 } else { 15i32 }
     assert count_finding_code(report.findings.view_of(), "INVALID_SUPPORT_GROUP") == removed
     // Written before the largest Physical hit was recorded, so no endgame stage proves it.
-    let hits = if late_only { 1i32 } else { 4i32 }
+    let hits = if late_only { 2i32 } else { 4i32 }
     assert count_finding_code(report.findings.view_of(), "PHYS_HIT_BELOW_FLOOR") == hits
     assert !report.passed && report.critical_count == expected + removed + hits
     let seen = Set.new<str>()
@@ -4528,7 +4528,8 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
             if f.pillar == 3i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p3 = ch_p3 + 1i32 }
             if f.pillar == 4i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p4 = ch_p4 + 1i32 }
         }
-        assert ch_p3 == 1i32
+        // The respec into Late, and four stages without a recorded Physical hit.
+        assert ch_p3 == 5i32
         assert ch_p4 == 0i32
 
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)

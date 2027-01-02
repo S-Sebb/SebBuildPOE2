@@ -62,8 +62,6 @@ pub struct DamageBenchmark {
     pub samples: i32 = 0i32,
 }
 
-pub const DAMAGE_FLOOR_FRAC: f64 = 0.75
-
 pub fn DamageBenchmark.observe(mut b: DamageBenchmark, r: SimResult) {
     if !r.legal || !r.boss_dps.is_finite() || !r.clear_dps.is_finite() || !r.exp_clear_dps.is_finite()
         || r.boss_dps <= 0.0 || r.clear_dps <= 0.0 || r.exp_clear_dps <= 0.0 { return }

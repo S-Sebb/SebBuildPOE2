@@ -1,23 +1,11 @@
 // Declarative build and stage specifications for the unified PoE2 1.0+ engine.
 namespace sebbuild.poe_specs
 
-pub const EARLY_EHP_FLOOR: f64 = 6000.0
-pub const MID_EHP_FLOOR: f64 = 9000.0
-pub const LATE_EHP_FLOOR: f64 = 15000.0
-pub const CHASE_EHP_FLOOR: f64 = 20000.0
-
-// The largest Physical hit both weapon sets must survive, set by the owner (G-DEF-07).
-pub const EARLY_PHYS_HIT: f64 = 2000.0
-pub const MID_PHYS_HIT: f64 = 2500.0
-pub const LATE_PHYS_HIT: f64 = 4500.0
-pub const CHASE_PHYS_HIT: f64 = 6500.0
-
+// Where more EHP stops being worth much to the search. Not a limit.
 pub const EARLY_EHP_TARGET: f64 = 7500.0
 pub const MID_EHP_TARGET: f64 = 11000.0
 pub const LATE_EHP_TARGET: f64 = 17500.0
 pub const CHASE_EHP_TARGET: f64 = 23000.0
-
-pub const MIN_FUN_CRITERIA_MET: i32 = 5i32
 
 // Canonical class start node IDs from `core.passive_stat_bridge.CLASS_START_NODE`.
 pub fn class_start_node(class_name: str) -> Option<i32> {
@@ -71,19 +59,6 @@ pub fn endgame_passive_budget(name: str) -> i32 {
     }
 }
 
-// Transition respec limit from `core.mechanics.STAGE_RESPEC_LIMITS`.
-priv fn stage_respec_limit(stage_num: i32) -> Option<i32> {
-    if stage_num <= 1i32 {
-        .None
-    } else if stage_num <= 6i32 {
-        .Some(0i32)
-    } else if stage_num == 8i32 || stage_num == 9i32 {
-        .Some(10i32)
-    } else {
-        .None
-    }
-}
-
 priv fn make_campaign_stage(
     act: i32,
     name: str,
@@ -104,10 +79,10 @@ priv fn make_campaign_stage(
         max_support_tier: max_support_tier,
         allow_lineage: false,
         max_links: max_links,
-        budget_cap_div: .None,
+        budget_cap_div: sebbuild.poe_types.StageTier.Campaign.total_build_cap_div(),
         require_ele_res_cap: false,
         min_pob_ehp: 0.0,
-        max_respec_from_prev: stage_respec_limit(act),
+        max_respec_from_prev: sebbuild.poe_types.max_respec_into(act),
         target_pob_ehp: .None,
         min_fun_criteria: 0i32,
         require_full_runes: act >= 2i32,
@@ -117,7 +92,7 @@ priv fn make_campaign_stage(
         allowed_boss_skills: [],
         banned_boss_skills: [],
         strict_ehp_floor: false,
-        min_boots_ms: if act >= 3i32 { 10.0 } else { 0.0 },
+        min_boots_ms: sebbuild.poe_types.min_boots_speed(act),
         comfort_boots_ms: 0.0,
         allow_corrupt_gem_21: false,
         min_chaos_res_pct: 0.0,
@@ -132,30 +107,12 @@ priv fn make_endgame_stage(
     tier: sebbuild.poe_types.StageTier,
     asc_pts: i32,
     ilvl_cap: i32,
-    allow_lineage: bool,
     max_links: i32,
-    require_ele_res_cap: bool,
-    min_pob_ehp: f64,
     target_pob_ehp: f64,
-    strict_ehp_floor: bool,
 ) -> sebbuild.poe_types.StageSpec {
     let is_late_or_chase = tier == .Late || tier == .Chase
     let is_chase = tier == .Chase
     let is_late = tier == .Late
-    let min_rarity: f64 = if is_late {
-        30.0
-    } else if is_chase {
-        100.0
-    } else {
-        0.0
-    }
-    let min_chaos: f64 = if is_late {
-        30.0
-    } else if is_chase {
-        50.0
-    } else {
-        0.0
-    }
     let budget_floor_s: f64 = if is_late {
         90.0
     } else if is_chase {
@@ -172,32 +129,26 @@ priv fn make_endgame_stage(
         asc_pts: asc_pts,
         ilvl_cap: ilvl_cap,
         max_support_tier: 5i32,
-        allow_lineage: allow_lineage,
+        allow_lineage: tier.allows_lineage(),
         max_links: max_links,
         budget_cap_div: tier.total_build_cap_div(),
-        require_ele_res_cap: require_ele_res_cap,
-        min_pob_ehp: min_pob_ehp,
-        min_phys_hit: match tier {
-            .Campaign => 0.0,
-            .Early => EARLY_PHYS_HIT,
-            .Mid => MID_PHYS_HIT,
-            .Late => LATE_PHYS_HIT,
-            .Chase => CHASE_PHYS_HIT,
-        },
-        max_respec_from_prev: stage_respec_limit(stage_num),
+        require_ele_res_cap: tier.caps_ele_res(),
+        min_pob_ehp: tier.min_ehp(),
+        min_phys_hit: tier.min_phys_hit(),
+        max_respec_from_prev: sebbuild.poe_types.max_respec_into(stage_num),
         target_pob_ehp: .Some(target_pob_ehp),
-        min_fun_criteria: if is_late_or_chase { MIN_FUN_CRITERIA_MET } else { 0i32 },
+        min_fun_criteria: tier.min_comfort_checks(),
         require_full_runes: true,
-        min_item_rarity: min_rarity,
+        min_item_rarity: tier.min_item_rarity(),
         allowed_clear_skills: [],
         banned_clear_skills: [],
         allowed_boss_skills: [],
         banned_boss_skills: [],
-        strict_ehp_floor: strict_ehp_floor,
-        min_boots_ms: if is_late_or_chase { 20.0 } else { 10.0 },
+        strict_ehp_floor: is_chase,
+        min_boots_ms: sebbuild.poe_types.min_boots_speed(stage_num),
         comfort_boots_ms: if is_late_or_chase { 30.0 } else { 0.0 },
-        allow_corrupt_gem_21: is_chase,
-        min_chaos_res_pct: min_chaos,
+        allow_corrupt_gem_21: tier.allows_gem_21(),
+        min_chaos_res_pct: tier.min_chaos_res(),
         require_boss_recovery: is_late_or_chase,
         stage_budget_floor_s: budget_floor_s,
     }
@@ -213,20 +164,16 @@ pub fn make_default_stages(early_asc_pts: i32) -> Vec<sebbuild.poe_types.StageSp
     stages.push(make_campaign_stage(5i32, "Act 5", 60i32, 79i32, 4i32, 5i32, 4i32))
     stages.push(make_campaign_stage(6i32, "Act 6", 65i32, 88i32, 6i32, 5i32, 5i32))
     stages.push(make_endgame_stage(
-        7i32, "Early", .Early, early_asc_pts, 75i32, true, 5i32, false,
-        EARLY_EHP_FLOOR, EARLY_EHP_TARGET, false,
+        7i32, "Early", .Early, early_asc_pts, 75i32, 5i32, EARLY_EHP_TARGET,
     ))
     stages.push(make_endgame_stage(
-        8i32, "Mid", .Mid, 8i32, 82i32, true, 5i32, false,
-        MID_EHP_FLOOR, MID_EHP_TARGET, false,
+        8i32, "Mid", .Mid, 8i32, 82i32, 5i32, MID_EHP_TARGET,
     ))
     stages.push(make_endgame_stage(
-        9i32, "Late", .Late, 8i32, 82i32, true, 6i32, true,
-        LATE_EHP_FLOOR, LATE_EHP_TARGET, false,
+        9i32, "Late", .Late, 8i32, 82i32, 6i32, LATE_EHP_TARGET,
     ))
     stages.push(make_endgame_stage(
-        10i32, "Chase", .Chase, 8i32, 82i32, true, 6i32, true,
-        CHASE_EHP_FLOOR, CHASE_EHP_TARGET, true,
+        10i32, "Chase", .Chase, 8i32, 82i32, 6i32, CHASE_EHP_TARGET,
     ))
     stages
 }

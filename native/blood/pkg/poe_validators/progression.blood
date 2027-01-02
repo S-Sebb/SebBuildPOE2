@@ -33,13 +33,19 @@ pub fn canon_transition_key(prev_stage: str, next_stage: str) -> str {
 /// Returns `(limit_opt, is_known)`. `limit_opt == .None` when `is_known == true` means unlimited.
 pub fn stage_respec_limit(prev_stage: str, next_stage: str) -> (Option<i32>, bool) {
     let key = canon_transition_key(prev_stage, next_stage)
-    match key {
-        "act 1 -> act 2" | "act 2 -> act 3" | "act 3 -> act 4" |
-        "act 4 -> act 5" | "act 5 -> act 6" => (.Some(0i32), true),
-        "early -> mid" | "mid -> late" => (.Some(10i32), true),
-        "act 6 -> early" | "late -> chase" => (.None, true),
-        _ => (.None, false),
+    let into: i32 = match key {
+        "act 1 -> act 2" => 2i32,
+        "act 2 -> act 3" => 3i32,
+        "act 3 -> act 4" => 4i32,
+        "act 4 -> act 5" => 5i32,
+        "act 5 -> act 6" => 6i32,
+        "act 6 -> early" => 7i32,
+        "early -> mid" => 8i32,
+        "mid -> late" => 9i32,
+        "late -> chase" => 10i32,
+        _ => return (.None, false),
     }
+    (sebbuild.poe_types.max_respec_into(into), true)
 }
 
 @derive(Copy, Eq)

@@ -307,11 +307,6 @@ priv fn has_line_with(it: LiteralItem, text: str) -> bool {
     false
 }
 
-/// The one keystone the user forbids, from the tree, an item, a rune or a jewel: Unwavering
-/// Stance, which halves the Movement Speed bonus of Sprinting (tree-1.0.0.json, node 14540).
-/// BUILD_PRINCIPLES.md section 0.
-pub const BANNED_PASSIVE: i32 = 14540i32
-
 /// Items and runes write a granted keystone as a line with its name only.
 pub fn line_grants_banned_keystone(line: str) -> bool { norm_key(line) == "unwavering stance" }
 
