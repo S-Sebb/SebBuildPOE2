@@ -278,11 +278,11 @@ fn make_test_econ_db() -> sebbuild.poe_economy.EconomyDb {
     let db = sebbuild.poe_economy.EconomyDb.empty()
     db.socketable_prices.insert(sebbuild.poe_types.norm_key("Expensive Soul Core"), 12.0)
     db.socketable_prices.insert(sebbuild.poe_types.norm_key("Cheap Soul Core"), 0.5)
-    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Desert Rune (Armour)"), 0.05)
-    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Glacial Rune (Armour)"), 0.05)
-    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Storm Rune (Armour)"), 0.05)
-    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Perfect Body Rune (Armour)"), 0.1)
-    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rabbit Idol (Body Armour)"), 0.5)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Desert Rune"), 0.05)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Glacial Rune"), 0.05)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Storm Rune"), 0.05)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Perfect Body Rune"), 0.1)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rabbit Idol"), 0.5)
     db
 }
 

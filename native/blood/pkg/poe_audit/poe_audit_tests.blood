@@ -67,7 +67,7 @@ fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa
             let cap = if f.stage == "Early" { "5.0" } else if f.stage == "Mid" { "6.0" } else { "25.0" }
             assert f.message.contains("budget_cap_div $cap")
             if f.stage == "Late" {
-                let total = if maa { "264.852" } else { "254.5179" }
+                let total = if maa { "459.022" } else { "254.5179" }
                 assert f.message == "Late whole-build cost $total div > budget_cap_div 25.0"
             }
         } else {

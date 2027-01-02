@@ -1,0 +1,38 @@
+// What the price list does not know. An unknown price costs as much as the dearest known thing of
+// its kind, so it never looks free, and every build names what it holds of it.
+namespace sebbuild.poe_economy
+
+pub fn dearest(prices: Map<str, f64>) -> f64 {
+    let top: f64 = 0.0
+    for entry in prices.entries() { top = std.f64.max(top, entry.1) }
+    top
+}
+
+fn is_named_craft(key: str) -> bool { key.contains("essence of ") || key.ends_with(" essence") || key.ends_with(" alloy") }
+
+/// Parts of one item that no source prices, in words.
+pub fn unpriced_parts(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> Vec<str> {
+    let out = Vec.new<str>()
+    let base = sebbuild.poe_types.norm_key(it.base_name)
+    if it.rarity != .Unique {
+        if sebbuild.poe_types.changes_affix_room(it.base_name) { out.push("base ${it.base_name}") }
+        // poe2db.tw/us/Runeforging has no recipe that makes an ordinary item with such a base.
+        if is_runeforged(base) && !db.runeforging.contains_str(base) { out.push("runeforged base ${it.base_name}") }
+    }
+    for a in it.affixes {
+        let key = sebbuild.poe_types.norm_key(a.mod_name)
+        if a.is_essence && is_named_craft(key) && db.essence_prices.lookup(key) is .None { out.push("${a.mod_name}") }
+        if sebbuild.poe_types.is_birthed_affix(a) { out.push("birthed modifier ${a.text}") }
+    }
+    for aug in it.augments {
+        if estimate_socketable_cost_div(db, aug).source == .Unknown { out.push(aug.clone()) }
+    }
+    out
+}
+
+fn is_runeforged(base: str) -> bool { base.starts_with("runeforged ") || base.starts_with("runemastered ") }
+
+/// What the Runeforging of a base costs. 0 for other bases and where the recipe is unknown.
+pub fn runeforging_cost_div(db: EconomyDb, base_name: str) -> f64 {
+    db.runeforging.lookup(sebbuild.poe_types.norm_key(base_name)) ?? 0.0
+}

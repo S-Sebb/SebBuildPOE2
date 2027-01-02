@@ -67,8 +67,8 @@ test "socketable, anoint, flux, sanctification, and reforge helpers" {
     assert approx_eq(rune.div, 0.0134, 0.0001)
 
     let fb_rune = estimate_socketable_cost_div(db, "Unknown Test Rune")
-    assert fb_rune.source == .Fallback
-    assert approx_eq(fb_rune.div, 0.03, 0.0001)
+    assert fb_rune.source == .Unknown
+    assert fb_rune.div >= estimate_socketable_cost_div(db, "Aldur's Legacy").div
 
     let anoint = estimate_anoint_cost_div(db, "A Debt to Darkness", .Mid)
     assert anoint.source == .Live
@@ -97,7 +97,7 @@ test "unique pricing distinguishes Live, Table, and Unknown (W09 Bug #5)" {
     }
     let (uc, _) = estimate_unique_item_cost_div(db, unknown_item, .Late)
     assert uc.source == .Unknown
-    assert uc.div == 0.0
+    assert uc.div >= 500.0
 
     // Table-only price source check via synthetic db
     let syn = EconomyDb.empty()
@@ -247,8 +247,8 @@ test "full build total cost aggregation and cap violations" {
     }
 
     let b = estimate_build_total_cost_div(db, state, .Mid)
-    assert b.unknown_price_count == 1i32
-    assert approx_eq(b.uniques_div, 0.0428, 0.0001)
+    assert b.unpriced == ["Unknown Unique Helm"] && b.unknown_price_count == 1i32
+    assert b.uniques_div > 500.0
     assert approx_eq(b.socketables_div, 0.0134, 0.0001)
     assert approx_eq(b.lineage_div, 0.0303, 0.0001)
     assert approx_eq(b.jewels_div, 3.73, 0.0001)
@@ -423,7 +423,7 @@ test "special variant market, lineage fallback table, and base-aware item class"
 
     // Absent from market_snapshot_1.0.json: as dear as Atziri's Communion, the dearest with a price.
     let bb = estimate_lineage_support_cost_div(db, "Brutus' Brain", .Late)
-    assert bb.source == .Table && approx_eq(bb.div, estimate_lineage_support_cost_div(db, "Atziri's Communion", .Late).div, 0.0001)
+    assert bb.source == .Fallback && approx_eq(bb.div, estimate_lineage_support_cost_div(db, "Atziri's Communion", .Late).div, 0.0001)
 
     // Lineage fallback table tiers via synthetic db (no live snapshot entry)
     let syn = EconomyDb.empty()
@@ -434,10 +434,10 @@ test "special variant market, lineage fallback table, and base-aware item class"
     let f_late = estimate_lineage_support_cost_div(syn, "Rakiata's Flow", .Late)
     let f_boss = estimate_lineage_support_cost_div(syn, "Boss Lineage", .Late)
     let f_glob = estimate_lineage_support_cost_div(syn, "Global Lineage", .Late)
-    assert f_chase.source == .Table && approx_eq(f_chase.div, 4.5, 0.0001)
-    assert f_late.source == .Table && approx_eq(f_late.div, 3.5, 0.0001)
-    assert f_boss.source == .Table && approx_eq(f_boss.div, 1.5, 0.0001)
-    assert f_glob.source == .Table && approx_eq(f_glob.div, 0.6, 0.0001)
+    assert f_chase.source == .Fallback && approx_eq(f_chase.div, 4.5, 0.0001)
+    assert f_late.source == .Fallback && approx_eq(f_late.div, 3.5, 0.0001)
+    assert f_boss.source == .Fallback && approx_eq(f_boss.div, 1.5, 0.0001)
+    assert f_glob.source == .Fallback && approx_eq(f_glob.div, 0.6, 0.0001)
 
     // Real lineage_supports_1.0.json loaded
     assert db.lineage_tier_flags.len() >= 80u64
@@ -676,4 +676,40 @@ test "Legacy rune acquisition charges catalyst and donor once unless a finished 
     db.socketable_prices.insert("legacy of greentusk", 3.0)
     let finished = estimate_socketable_cost_div(db, "Legacy of Greentusk")
     assert finished.div == 3.0 && finished.source == .Live
+}
+
+fn one_gem(db: EconomyDb, lv: i32, corrupted: bool, tier: sebbuild.poe_types.StageTier) -> BuildCostBreakdown {
+    let eq = sebbuild.poe_types.EquippedSkill { name: "Blade of Night", gem_lv: lv, quality: 20i32, corrupted,
+        supports: ["Rapid Attacks II", "Close Combat II", "Efficiency II"] }
+    estimate_build_total_cost_div(db, sebbuild.poe_types.BuildState {
+        build_id: "gem", stage_num: 10i32, stage_name: "", char_lv: 95i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [eq], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }, tier)
+}
+
+test "a corrupted gem costs the tries it takes, and level 21 the most" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let plain = one_gem(db, 20i32, false, .Chase)
+    let corrupted = one_gem(db, 20i32, true, .Chase)
+    let raised = one_gem(db, 21i32, true, .Chase)
+    assert corrupted.total_div > plain.total_div && raised.total_div > corrupted.total_div
+    assert approx_eq(raised.gem_quality_div, 8.0 * plain.gem_quality_div, 0.001)
+    assert raised.unpriced.is_empty()
+    // The acts pay for supports and quality, and only the Uncut Skill Gem is found.
+    let act = one_gem(db, 14i32, false, .Campaign)
+    assert act.gem_quality_div == plain.gem_quality_div && act.gems_div > 0.0 && act.gems_div < one_gem(db, 14i32, false, .Early).gems_div
+}
+
+test "Alloys have a price of the snapshot, and a base nobody can make is named" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.essence_prices.lookup("expansive alloy") is .Some(_)
+    assert runeforging_cost_div(db, "Runeforged Barbed Bracers") > 0.0
+    let it = sebbuild.poe_types.LiteralItem { slot: .Boots, rarity: .Rare, name: "Boots", base_name: "Runemastered Stacked Sabatons" }
+    assert unpriced_parts(db, it) == ["runeforged base Runemastered Stacked Sabatons"]
+    it.base_name = "Runeforged Stacked Sabatons"
+    assert unpriced_parts(db, it).is_empty()
+    it.affixes = [make_affix("Perfect Essence of Nothing Known", "+1 to Level of all Melee Skills", 1i32, 72i32, false, true)]
+    assert unpriced_parts(db, it).len() == 1u64
 }

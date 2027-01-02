@@ -40,6 +40,8 @@ pub struct BuildCostBreakdown {
     pub itemized_notes: Vec<str>,
     pub violations: Vec<str>,
     pub unknown_price_count: i32,
+    /// Everything in the build that no source prices, by name. See price_gaps.blood.
+    pub unpriced: Vec<str> = [],
 }
 
 pub fn round4(x: f64) -> f64 {
@@ -537,6 +539,7 @@ fn essence_tier_cost(db: EconomyDb, mod_name: str, level: i32, tier: sebbuild.po
         if db.essence_prices.lookup(low) is .Some(p) {
             return (p, is_high)
         }
+        if is_named_craft(low) && db.essence_prices.len() > 0u64 { return (dearest(db.essence_prices), is_high) }
     }
     if db.essence_medians.lookup(tier_key) is .Some(mp) {
         return (mp, is_high)
@@ -880,9 +883,11 @@ pub fn estimate_unique_item_cost_div(
     } else if db.special_variant_prices.lookup(fk) is .Some(sv_p) {
         base = sv_p
         src = .Live
+    } else {
+        base = dearest(db.unique_prices_live)
     }
 
-    if item.corrupted && item.corrupted_implicit_lines.len() > 0u64 && src != .Unknown {
+    if item.corrupted && item.corrupted_implicit_lines.len() > 0u64 {
         let ic = item_class_for_item(db, item)
         let (corr_total, corr_added) = estimate_corrupted_item_cost_div(
             db,
@@ -899,14 +904,6 @@ pub fn estimate_unique_item_cost_div(
 // ---------------------------------------------------------------------------
 // Socketables, Lineage Supports, Anointments, Jewels, Misc
 // ---------------------------------------------------------------------------
-
-fn is_high_soul_core(norm: str) -> bool {
-    norm.contains("citaqualotl") ||
-    norm.contains("tacati") ||
-    norm.contains("jiquani") ||
-    norm.contains("ticaba") ||
-    norm.contains("zalatl")
-}
 
 pub fn estimate_socketable_cost_div(db: EconomyDb, aug_name: str) -> ItemCost {
     let norm = normalize_augment_name(aug_name)
@@ -926,33 +923,10 @@ pub fn estimate_socketable_cost_div(db: EconomyDb, aug_name: str) -> ItemCost {
         let source: sebbuild.poe_types.PriceSource = if catalyst > 0.0 && unique > 0.0 { .Fallback } else { .Unknown }
         return ItemCost { div: round4(catalyst + unique), source }
     }
-    if norm.contains("idol") || norm.contains("erian") || norm.contains("rabbit") {
-        let p: f64 = if norm.contains("rarity") || norm.contains("rabbit") || norm.contains("erian") { 1.5 } else { 0.6 }
-        return ItemCost { div: p, source: .Fallback }
-    }
-    if norm.contains("rune") {
-        return ItemCost { div: 0.03, source: .Fallback }
-    }
-    if norm.contains("soul core") {
-        let p: f64 = if norm.contains("azcapa") {
-            1.2
-        } else if is_high_soul_core(norm) {
-            0.8
-        } else {
-            0.35
-        }
-        return ItemCost { div: p, source: .Fallback }
-    }
-    if norm.contains("abyssal eye") || norm.contains("congealed mist") {
-        return ItemCost { div: 1.0, source: .Fallback }
-    }
-    ItemCost { div: 0.0, source: .Unknown }
+    ItemCost { div: round4(dearest(db.socketable_prices)), source: .Unknown }
 }
 
 pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: sebbuild.poe_types.StageTier) -> ItemCost {
-    if tier == .Campaign {
-        return ItemCost { div: 0.0, source: .Table }
-    }
     let norm = sebbuild.poe_types.norm_key(sup_name)
     if norm.len() == 0u64 {
         return ItemCost { div: 0.0, source: .Unknown }
@@ -972,29 +946,20 @@ pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: seb
     }
     match flag_opt {
         .Some(flag) => {
-            // Nobody in the snapshot sells it, so it is scarce: as dear as the dearest one there.
+            // Nobody in the snapshot sells it, so it is scarce.
             // Without a snapshot: lineage_supports_1.0.json tier prices (4.5 / 3.5 / 1.5 / 0.6 Div).
-            let dearest: f64 = 0.0
-            for entry in db.lineage_prices.entries() { dearest = std.f64.max(dearest, entry.1) }
-            let p: f64 = if dearest > 0.0 { round4(dearest) } else if flag == 2i32 {
+            let top = round4(dearest(db.lineage_prices))
+            let p: f64 = if top > 0.0 { top } else if flag == 2i32 {
                 if tier == .Chase { 4.5 } else { 3.5 }
             } else if flag == 1i32 {
                 1.5
             } else {
                 0.6
             }
-            ItemCost { div: p, source: .Table }
+            ItemCost { div: p, source: .Fallback }
         },
         .None => ItemCost { div: 0.0, source: .Unknown },
     }
-}
-
-fn is_chase_anoint(fk: str) -> bool {
-    fk == "whisper of doom" || fk == "whispers of doom" || fk == "charisma" ||
-    fk == "sovereignty" || fk == "overcharge" || fk == "pure power" ||
-    fk == "heartseeker" || fk == "throatseeker" || fk == "fatal blade" ||
-    fk == "assassination" || fk == "wild storm" || fk == "tempestuous" ||
-    fk == "crushing verdict" || fk == "titanic" || fk == "jack of all trades"
 }
 
 pub fn estimate_anoint_cost_div(db: EconomyDb, notable_name: str, tier: sebbuild.poe_types.StageTier) -> ItemCost {
@@ -1005,20 +970,7 @@ pub fn estimate_anoint_cost_div(db: EconomyDb, notable_name: str, tier: sebbuild
     if db.anoint_prices.lookup(fk) is .Some(live_p) {
         return ItemCost { div: round4(live_p), source: .Live }
     }
-    if db.has_live_delirium {
-        let p: f64 = match tier {
-            .Early => 0.05,
-            .Mid => 0.15,
-            _ => 0.5,
-        }
-        return ItemCost { div: p, source: .Fallback }
-    }
-    let fb: f64 = match tier {
-        .Early => 0.1,
-        .Mid => 0.25,
-        _ => if is_chase_anoint(fk) { 1.5 } else { 0.5 },
-    }
-    ItemCost { div: fb, source: .Fallback }
+    ItemCost { div: round4(dearest(db.anoint_prices)), source: .Unknown }
 }
 
 fn jewel_market_name(kind: sebbuild.poe_types.JewelKind) -> str {
@@ -1331,7 +1283,11 @@ pub fn estimate_typed_jewel_cost_div(
     let src: sebbuild.poe_types.PriceSource = .Fallback
     let mname = jewel_market_name(kind)
     if mname.len() > 0u64 {
-        if lookup_jewel_market_price(db, mname) is .Some(floor) {
+        let listed = lookup_jewel_market_price(db, mname)
+        if listed is .None && db.unique_jewel_prices.len() > 0u64 {
+            return ItemCost { div: round4(std.f64.max(est, dearest(db.unique_jewel_prices))), source: .Unknown }
+        }
+        if listed is .Some(floor) {
             if floor > 0.0 {
                 match jewel_variant_min_anchor(kind) {
                     .Some(anchor) => {
@@ -1412,8 +1368,33 @@ pub fn uncut_host_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> 
     let kind = if sk.role == "spirit" || sk.role == "herald" || sk.role == "banner" || sk.role == "persistent" {
         "spirit"
     } else { "skill" }
-    let lv = std.num.min(20i32, sk.gem_lv)
-    db.currency_prices.lookup("uncut ${kind} gem (level ${lv})") ?? 0.0
+    // The snapshot lacks the lowest Uncut Spirit Gems. The next level it has costs no less.
+    for lv in std.num.min(20i32, sk.gem_lv)..21i32 {
+        if db.currency_prices.lookup("uncut ${kind} gem (level ${lv})") is .Some(p) { return p }
+    }
+    0.0
+}
+
+// A Vaal Orb leaves a gem as it is, moves its level by 1, adds or removes a socket, or changes its
+// quality, all equally likely (poe2wiki.net/wiki/Corrupted, Gems). Assumption: up is as likely as down.
+// An Uncut Gem raises the level afterwards, but sockets and quality have to be there before.
+const TRIES_FOR_LEVEL: f64 = 8.0
+const TRIES_UNSPOILT: f64 = 1.6  // loses no level, socket or quality in 5 of 8 cases
+
+fn gem_tries(sk: sebbuild.poe_types.EquippedSkill) -> f64 {
+    if sk.gem_lv > 20i32 { TRIES_FOR_LEVEL } else if sebbuild.poe_types.gem_is_corrupted(sk) { TRIES_UNSPOILT } else { 1.0 }
+}
+
+// The cheapest Uncut Gem that any skill can be made from and that is levelled up later.
+fn spare_gem_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> f64 {
+    let best = uncut_host_price(db, sk)
+    for lv in 15i32..20i32 {
+        let other = sk.clone()
+        other.gem_lv = lv
+        let p = uncut_host_price(db, other)
+        if p > 0.0 && p < best { best = p }
+    }
+    best
 }
 
 // poe2db.tw/us/{Lesser,Greater,Perfect}_Jewellers_Orb: each sets the
@@ -1437,6 +1418,7 @@ pub fn regular_support_price(db: EconomyDb, name: str) -> f64 {
 fn equipment_upgrades(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> f64 {
     let n = std.num.max(it.socket_count, it.augments.len().to_i32())
     let sockets = n.to_f64() * (db.currency_prices.lookup_str("artificer's orb") ?? 0.0)
+        + (if it.rarity == .Unique { 0.0 } else { runeforging_cost_div(db, it.base_name) })
     if !it.catalyst.is_empty() {
         // Assumption: one Catalyst gives 1% quality, which makes this a ceiling.
         return sockets + it.catalyst_quality.to_f64() * (db.currency_prices.lookup("${sebbuild.poe_types.norm_key(it.catalyst)} catalyst") ?? 1.0)
@@ -1468,7 +1450,7 @@ pub fn estimate_build_total_cost_div(
     let per_slot_div = Vec.new<SlotCost>()
     let notes = Vec.new<str>()
     let violations = Vec.new<str>()
-    let unknown_count = 0i32
+    let unpriced = Vec.new<str>()
     let anoint_name = ""
 
     let is_campaign = tier == .Campaign
@@ -1476,12 +1458,12 @@ pub fn estimate_build_total_cost_div(
     for item in state.items {
         let slot_name = sebbuild.poe_types.ItemSlot.as_str(item.slot)
         let slot_sock_div: f64 = 0.0
+        for what in unpriced_parts(db, item) { unpriced.push("${slot_name}: ${what}") }
         equipment_raw = equipment_raw + equipment_upgrades(db, item)
         for aug in item.augments {
             let ac = estimate_socketable_cost_div(db, aug)
             if ac.source == .Live { snapshot = snapshot + ac.div }
             if ac.source == .Unknown {
-                unknown_count += 1i32
                 if normalize_augment_name(aug).starts_with("legacy of ") {
                     violations.push("Missing Aldur's Legacy recipe price for ${aug}")
                 }
@@ -1496,9 +1478,7 @@ pub fn estimate_build_total_cost_div(
 
         if item.rarity == .Unique {
             let (ucost, u_corr) = estimate_unique_item_cost_div(db, item, tier)
-            if ucost.source == .Unknown {
-                unknown_count = unknown_count + 1i32
-            }
+            if ucost.source == .Unknown { unpriced.push(item.name.clone()) }
             let u_base: f64 = if ucost.div > u_corr { ucost.div - u_corr } else { 0.0 }
             if ucost.source == .Live { snapshot = snapshot + u_base }
             uniques_div = uniques_div + u_base
@@ -1534,55 +1514,57 @@ pub fn estimate_build_total_cost_div(
     let quality = 0.0
     let sockets = 0.0
     for sk in state.skills {
-        // Assumption: every second Vaal Orb spoils the gem's sockets, quality or level, as no source
-        // gives the odds. Uncut gems raise the level afterwards, so only the other two are paid twice.
-        if purchased_host(sk) && sk.gem_lv <= 20i32 && sebbuild.poe_types.gem_is_corrupted(sk) {
-            let orb = db.currency_prices.lookup_str("vaal orb") ?? 0.0
-            if orb <= 0.0 { unknown_count = unknown_count + 1i32 }
-            let prisms = (std.num.clamp(sk.quality, 0i32, 20i32) + 4i32) / 5i32
-            gems = gems + 2.0 * orb
-            quality = quality + prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
-            sockets = sockets + host_socket_price(db, sk.supports.len())
-        }
-    }
-    // Ordinary gems, like ordinary rares, drop while levelling.
-    if !is_campaign {
-        for sk in state.skills {
-            if !sk.enabled { continue }
-            if purchased_host(sk) {
-                let host = uncut_host_price(db, sk)
-                if host <= 0.0 || sk.gem_lv > 20i32 { unknown_count = unknown_count + 1i32 }
-                gems = gems + host
-                // poe2wiki.net/wiki/Quality (Amount): 5 quality per Prism.
-                let prisms = (std.num.clamp(sk.quality, 0i32, 20i32) + 4i32) / 5i32
-                quality = quality + prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
-                sockets = sockets + host_socket_price(db, sk.supports.len())
+        if !sk.enabled { continue }
+        if purchased_host(sk) {
+            let tries = gem_tries(sk)
+            if tries > 1.0 {
+                let orb = db.currency_prices.lookup_str("vaal orb") ?? 0.0
+                if orb <= 0.0 { unpriced.push("Vaal Orb") }
+                gems = gems + tries * orb
             }
-            for sup in sk.supports {
-                let lc = estimate_lineage_support_cost_div(db, sup, tier)
-                if lc.source == .Unknown {
-                    let regular = regular_support_price(db, sup)
-                    gems = gems + regular
-                    if !db.support_tiers.contains_str(strip_support_suffix(sebbuild.poe_types.norm_key(sup))) {
-                        unknown_count = unknown_count + 1i32
-                        snapshot = snapshot - regular
-                    }
-                } else {
-                    if lc.source == .Live { snapshot = snapshot + lc.div }
-                    lineage_raw = lineage_raw + lc.div
+            // Assumption: while levelling, Uncut Skill and Spirit Gems of one's own level drop like
+            // ordinary rares do. Everything else on a gem is counted in the acts too.
+            if !is_campaign {
+                let host = uncut_host_price(db, sk)
+                if host <= 0.0 { unpriced.push("${sk.name} (level ${sk.gem_lv})") }
+                gems = gems + host + (if tries > 1.0 { tries * spare_gem_price(db, sk) } else { 0.0 })
+            }
+            // poe2wiki.net/wiki/Quality (Amount): 5 quality per Prism.
+            let prisms = (std.num.clamp(sk.quality, 0i32, 20i32) + 4i32) / 5i32
+            quality = quality + tries * prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
+            sockets = sockets + tries * host_socket_price(db, sk.supports.len())
+        }
+        for sup in sk.supports {
+            let lc = estimate_lineage_support_cost_div(db, sup, tier)
+            let ordinary = db.support_tiers.contains_str(strip_support_suffix(sebbuild.poe_types.norm_key(sup)))
+            if ordinary || lc.source == .Unknown {
+                let regular = regular_support_price(db, sup)
+                gems = gems + regular
+                if !ordinary {
+                    unpriced.push(sup.clone())
+                    snapshot = snapshot - regular
                 }
+            } else {
+                if lc.source == .Live { snapshot = snapshot + lc.div }
+                if lc.source == .Fallback { unpriced.push(sup.clone()) }
+                lineage_raw = lineage_raw + lc.div
             }
         }
     }
     let lineage_div: f64 = if lineage_raw > 0.0 { round4(lineage_raw) } else { 0.0 }
 
     let jewels_raw: f64 = 0.0
-    for j in state.jewels { jewels_raw = jewels_raw + estimate_jewel_cost_div(db, j, tier).div }
+    for j in state.jewels {
+        let jc = estimate_jewel_cost_div(db, j, tier)
+        jewels_raw = jewels_raw + jc.div
+        if jc.source == .Unknown { unpriced.push(j.name.clone()) }
+    }
     let jewels_div: f64 = if jewels_raw > 0.0 { round4(jewels_raw) } else { 0.0 }
 
     let anoint_div: f64 = if anoint_name.len() > 0u64 {
         let an = estimate_anoint_cost_div(db, anoint_name, tier)
         if an.source == .Live { snapshot = snapshot + an.div }
+        if an.source == .Unknown { unpriced.push("anoint ${anoint_name}") }
         an.div
     } else {
         0.0
@@ -1628,6 +1610,7 @@ pub fn estimate_build_total_cost_div(
         per_slot_div: per_slot_div,
         itemized_notes: notes,
         violations: violations,
-        unknown_price_count: unknown_count,
+        unknown_price_count: unpriced.len().to_i32(),
+        unpriced,
     }
 }
