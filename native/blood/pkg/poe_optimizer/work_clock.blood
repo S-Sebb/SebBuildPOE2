@@ -39,11 +39,13 @@ pub fn remaining_stage_s(world: sebbuild.poe_sim.WorldContext, t0: StageTimer, d
 
 // Workers only evaluate. They never read the time, and the total is complete
 // when they are done.
-fn meter_map<T: ?Discard, U>(
+// Evaluations differ widely in cost, so a free worker takes the next one
+// instead of owning a fixed share. Results keep the order of the items.
+fn meter_map<T: std.Shareable, U: std.Portable>(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, items: [T], f: |T| -> U from {},
 ) -> Vec<U> needs { std.tasks.Tasks } {
     world.meters.parallel(stage.meter, items.len())
-    let out = std.tasks.par_map<T, U>(items, f)
+    let out = std.tasks.par_map_dynamic<T, U>(items, 1u64, f)
     world.meters.serial(stage.meter)
     out
 }

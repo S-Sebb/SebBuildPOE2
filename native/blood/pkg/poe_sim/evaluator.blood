@@ -13937,8 +13937,9 @@ pub fn evaluate_link_batch(
     if variants.is_empty() { return scores }
     let (state, errors) = hydrate_state_for_eval_with_errors(world, base)
     if parallel && variants.len() > 1u64 {
-        return std.tasks.par_map<sebbuild.poe_types.EquippedSkill, sebbuild.poe_types.SimResult>(
+        return std.tasks.par_map_dynamic<sebbuild.poe_types.EquippedSkill, sebbuild.poe_types.SimResult>(
             variants,
+            1u64,
             |gem| {
                 let trial = state.clone()
                 trial.skills[host] = gem.clone()
@@ -13968,8 +13969,9 @@ pub fn evaluate_build_batch_par(
         indices.push(i)
     }
     world.meters.parallel(stage.meter, n)
-    let out = std.tasks.par_map<u64, sebbuild.poe_types.SimResult>(
+    let out = std.tasks.par_map_dynamic<u64, sebbuild.poe_types.SimResult>(
         indices.view_of(),
+        1u64,
         |i| evaluate_build_state(world, spec, stage, states[i]),
     )
     world.meters.serial(stage.meter)
