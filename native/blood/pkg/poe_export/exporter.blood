@@ -625,9 +625,9 @@ fn zh_tw_variant_override_text(nid: i32, eff_id: i32) -> str {
         }
     } else if nid == 34566i32 {
         match eff_id {
-            49874i32 => "卡魯遺物",
-            1718i32 => "瓦爾遺物",
-            37i32 => "馬拉克斯遺物",
+            49874i32 => "卡魯神器",
+            1718i32 => "瓦爾神器",
+            37i32 => "馬拉克斯神器",
             _ => "",
         }
     } else {

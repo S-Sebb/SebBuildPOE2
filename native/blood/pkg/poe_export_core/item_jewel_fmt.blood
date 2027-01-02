@@ -1922,7 +1922,7 @@ pub fn item_slot_tooltip(
         }
     }
     for raw_ln in it.unique_lines {
-        let clean = raw_ln.trim()
+        let clean = signed_pob_resistance(raw_ln.trim())
         if clean.is_empty() || is_hidden_datamine_line(clean) { continue }
         if clean == "Corrupted" || clean == "Sanctified" {
             push_unique_str(mut trailing, clean)
