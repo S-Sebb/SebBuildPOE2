@@ -281,7 +281,6 @@ pub struct LocalItemStats {
 
 // The owner's limit for all equipment, whatever could raise it (BUILD_PRINCIPLES §0). It holds
 // for a Catalyst's quality too, so lines like "+5% to Maximum Quality" do nothing.
-pub const MAX_ITEM_QUALITY: i32 = 20i32
 
 @derive(Eq)
 pub struct LiteralItem {

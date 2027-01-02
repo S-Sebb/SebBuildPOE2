@@ -1,5 +1,8 @@
 // What a character gains from each further enemy one use hits. The target's own share is part
-// of the sustain step. ASSUMPTIONS.md G-MECH-36.
+// of the sustain step. Rage on hit stays at once per 0.5 s and Combo at once per Strike.
+// Not counted: the stronger Leech when a waiting enemy takes more damage than the target, gains
+// from secondary hits, explosions and Echoes on others, and Energy of Cast on Critical and Cast
+// on Elemental Ailment from enemies other than the target.
 namespace sebbuild.poe_sim_timeline
 
 // Everything the hits of one use on ONE enemy give, chance to hit included.

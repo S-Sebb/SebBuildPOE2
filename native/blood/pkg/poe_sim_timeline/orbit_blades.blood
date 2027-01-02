@@ -1,6 +1,11 @@
 // Blade Vortex. Each attack time pulls one blade out of an Impaled target. The blades orbit the
 // character and hit on their own until they are used up (Blade_Vortex.txt:50-85, PoB2 0.28
-// Data/Skills/act_int.lua:24434, stat set "Blades"). ASSUMPTIONS.md G-MECH-37.
+// Data/Skills/act_int.lua:24434, stat set "Blades").
+// Assumption: a blade hits everyone in reach once per turn, as no source gives a hit interval.
+// Assumption: with two daggers only one of them orbits, because the card says "your weapon".
+// Not counted: 500% more Poison from Poisoned targets, Spectral and Electrified blades, Ailments
+// and gains on hit of the blades, Impales taken from corpses.
+// The replay has one main attack, so only a helper skill can supply the Impales.
 namespace sebbuild.poe_sim_timeline
 
 const ORBIT_PER_S: f64 = 540.0 / 360.0   // a blade passes each enemy once per turn

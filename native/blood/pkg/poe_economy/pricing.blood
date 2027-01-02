@@ -1528,8 +1528,8 @@ pub fn estimate_build_total_cost_div(
     let quality = 0.0
     let sockets = 0.0
     for sk in state.skills {
-        // docs/ASSUMPTIONS.md, G-MECH-26: every second Vaal Orb spoils the gem's sockets, quality
-        // or level. Uncut gems raise the level afterwards, so only the other two are paid twice.
+        // Assumption: every second Vaal Orb spoils the gem's sockets, quality or level, as no source
+        // gives the odds. Uncut gems raise the level afterwards, so only the other two are paid twice.
         if purchased_host(sk) && sk.gem_lv <= 20i32 && sebbuild.poe_types.gem_is_corrupted(sk) {
             let orb = db.currency_prices.lookup_str("vaal orb") ?? 0.0
             if orb <= 0.0 { unknown_count = unknown_count + 1i32 }
