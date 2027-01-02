@@ -227,12 +227,9 @@
       "reason": "Not credited."
     },
     "# to # added attack fire damage per # strength": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "minimum_added_fire_damage_to_attacks_per_25_strength",
-        "maximum_added_fire_damage_to_attacks_per_25_strength"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_brutus_added_fire",
+      "scope": "Brutus' Lead Sprinkler adds 5 to 10 flat Attack Fire damage per 25 Strength in apply_bespoke_ab_to_ws_stats"
     },
     "# to # added physical thorns damage per runic plate": {
       "state": "unsupported_benefit",
@@ -1467,11 +1464,9 @@
       "scope": "attack"
     },
     "#% chance to poison on hit with spell damage": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "spells_chance_to_poison_on_hit_%"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_apep_spell_poison",
+      "scope": "Apep's Supremacy grants 100% Poison chance on hit with Spell skills"
     },
     "#% chance to poison on hit with this weapon": {
       "state": "modelled",
@@ -4717,11 +4712,9 @@
       "scope": "spell"
     },
     "#% more unarmed damage per # strength": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "unique_facebreaker_unarmed_attack_damage_+1%_final_per_X_strength"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_facebreaker_unarmed_more",
+      "scope": "Facebreaker grants 1% more Unarmed Attack damage per 5 Strength when no hand weapon is equipped"
     },
     "#% of armour also applies to chaos damage": {
       "state": "modelled",
@@ -4760,11 +4753,9 @@
       ]
     },
     "#% of armour also applies to elemental damage per #% chance to deflect that hit": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "x%_of_armour_applies_to_elemental_damage_per_5%_chance_to_deflect_each_hit"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_daressos_defiance_ar_to_ele",
+      "scope": "Daresso's Defiance adds +5% of Armour applying to Elemental damage per full 5% Deflect chance"
     },
     "#% of armour also applies to elemental damage while shapeshifted": {
       "state": "unsupported_benefit",
@@ -4997,11 +4988,9 @@
       ]
     },
     "#% of elemental damage from hits taken as chaos damage": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "elemental_damage_taken_%_as_chaos"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_apep_ele_as_chaos",
+      "scope": "Apep's Supremacy shifts rolled % of Fire, Cold, and Lightning hit damage to Chaos in build_conv_matrix"
     },
     "#% of elemental damage taken recouped as energy shield": {
       "state": "modelled",
@@ -5020,11 +5009,9 @@
       "scope": "player"
     },
     "#% of evasion rating also grants chaos damage reduction": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "chaos_damage_reduction_%_from_evasion_rating"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_duskblight_ev_to_chaos_ar",
+      "scope": "Duskblight applies rolled % of Evasion Rating via armour-formula DR against Chaos share of enemy hits"
     },
     "#% of evasion rating also grants elemental damage reduction": {
       "state": "modelled",
@@ -7158,11 +7145,9 @@
       ]
     },
     "attacks with this weapon gain #% of physical damage as extra damage of each element": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "local_non_skill_physical_damage_%_to_gain_as_each_element_with_attacks_while_have_this_two_handed_hand_weapon"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_doomfletch_extra_gft",
+      "scope": "Doomfletch attack hits gain 100% of Physical damage as extra Fire, Cold, and Lightning damage via extra_gft in build_template_opts"
     },
     "attacks with this weapon have #% chance to inflict exposure": {
       "state": "unsupported_benefit",
@@ -7240,11 +7225,9 @@
       "scope": "attack"
     },
     "bear skills convert #% of physical damage to fire damage": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "non_skill_physical_damage_%_to_convert_to_fire_with_bear_skills"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_fury_of_the_king_conv",
+      "scope": "Fury of the King converts 80% of Physical damage to Fire damage for Bear-tagged skills"
     },
     "bejewelled": {
       "state": "unsupported_benefit",
@@ -7781,11 +7764,9 @@
       "reason": "Not credited."
     },
     "causes #% increased stun buildup": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "local_hit_damage_stun_multiplier_+%"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_stun_buildup_inc",
+      "scope": "Shared weapon/item line adds rolled increased Stun Buildup % to STAT_STUN_BUILDUP_INC"
     },
     "causes double stun buildup": {
       "state": "unsupported_benefit",
@@ -8653,11 +8634,9 @@
       "reason": "Not credited."
     },
     "enemies chilled by your hits increase damage taken by chill magnitude": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "enemies_chilled_by_hits_take_damage_increased_by_chill_effect"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_asphyxias_wrath_chill_taken",
+      "scope": "Asphyxia's Wrath increases enemy damage taken by effective Chill magnitude when hits deal Cold damage"
     },
     "enemies frozen by you take #% increased damage": {
       "state": "modelled",
@@ -8798,11 +8777,9 @@
       ]
     },
     "enemies in your presence have exposure": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "enemies_in_presence_have_exposure"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_fury_of_the_king_exposure",
+      "scope": "Fury of the King applies PoE2 base Exposure (-30% elemental res, 50% less = -15% on Unique bosses) to enemies in Presence"
     },
     "enemies in your presence have lightning resistance equal to yours": {
       "state": "modelled",
@@ -9117,11 +9094,9 @@
       ]
     },
     "every rage also grants # life regeneration per second": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "base_life_regeneration_rate_per_minute_per_rage"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_bristleboar_regen_per_rage",
+      "scope": "Bristleboar adds rolled Life regeneration per second per effective combat Rage in defense burst recovery"
     },
     "every rage also grants # to # added physical damage to melee attacks": {
       "state": "modelled",
@@ -9619,11 +9594,9 @@
       "reason": "Not credited."
     },
     "gain #% of cold damage as extra fire damage per #% chill magnitude on enemy": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "non_skill_cold_damage_%_to_gain_as_fire_per_1%_chill_effect_on_enemy"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_heatshiver_cold_as_fire",
+      "scope": "Heatshiver gains 1% of Cold damage as extra Fire damage per 1% effective Chill magnitude on chilled enemies"
     },
     "gain #% of damage as chaos damage per undead minion": {
       "state": "unsupported_benefit",
@@ -11483,11 +11456,9 @@
       ]
     },
     "ignite you inflict deals chaos damage instead of fire damage": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "base_ignite_deals_chaos_instead"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_blackflame_active",
+      "scope": "Blackflame mitigates player-inflicted Ignite by enemy Chaos Resistance instead of Fire Resistance in timeline"
     },
     "ignites inflicted with this weapon spread to other enemies that stay within # metres for # seconds": {
       "state": "unsupported_benefit",
@@ -12159,11 +12130,9 @@
       "reason": "Not credited."
     },
     "life leech can overflow maximum life": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "life_leech_can_overcap_life"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_couture_leech_overflow",
+      "scope": "Couture of Crimson enables overleech recovery via def_style_overleech_active in build_defense_extras_for_ws"
     },
     "life leech effects are not removed when unreserved life is filled": {
       "state": "unsupported_benefit",
@@ -12190,11 +12159,9 @@
       "reason": "Not credited."
     },
     "life leech recovers based on your fire damage as well as physical damage": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "life_leech_also_recovers_based_on_fire_damage"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_corona_red_sun_leech",
+      "scope": "Corona of the Red Sun sets STAT_LEECH_FIRE_FLAG so Life Leech recovers based on Fire damage as well as Physical"
     },
     "life leech recovers based on your lightning damage as well as physical damage": {
       "state": "unsupported_benefit",
@@ -13390,11 +13357,9 @@
       ]
     },
     "presence radius is doubled": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "unique_double_presence_radius"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_alphas_howl_presence_radius_mult",
+      "scope": "Alpha's Howl doubles effective Presence radius in timeline and Presence-gated Exposure checks"
     },
     "prevent #% of damage from deflected hits": {
       "state": "modelled",
@@ -13743,11 +13708,9 @@
       "reason": "Not credited."
     },
     "recover #% of missing life before being hit by an enemy": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "missing_life_%_gained_as_life_before_hit"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_defiance_of_destiny_frac",
+      "scope": "Defiance of Destiny recovers rolled % of missing Life before incoming hits in multi-hit combat EHP (not full-life one-shots)"
     },
     "recover energy shield equal to #% of armour over # seconds when you block": {
       "state": "modelled",
@@ -14342,11 +14305,9 @@
       "reason": "Not credited."
     },
     "slam skills you use yourself cause an additional aftershock": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "unique_hrimnors_hymn_slams_you_use_+1_aftershock"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_hrimnors_hymn_aftershock",
+      "scope": "Hrimnor's Hymn adds an additional Aftershock (+1.0 aftershock_chance) to Slam skills"
     },
     "soul eater": {
       "state": "unsupported_benefit",
@@ -14523,11 +14484,9 @@
       "reason": "Not credited."
     },
     "sword skills convert #% of physical damage to chaos damage": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "unique_sword_physical_damage_with_sword_skills_%_to_convert_to_chaos"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_makoto_sword_chaos_conv",
+      "scope": "Makoto converts 73% of Physical damage to Chaos damage for Sword skills"
     },
     "sword skills used from ready stance have #% chance to be echoed": {
       "state": "unsupported_benefit",
@@ -15350,25 +15309,19 @@
       "reason": "Not credited."
     },
     "withered does not expire on enemies ignited by you": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "enemies_you_ignite_wither_does_not_expire"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_blackflame_active",
+      "scope": "Blackflame pauses Withered stack expiry while enemy has an active Ignite in timeline"
     },
     "withered you inflict also increases fire hit damage taken": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "wither_inflicted_also_does_fire_hits"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_blackflame_active",
+      "scope": "Blackflame scales Fire hit damage share by active Withered multiplier in timeline"
     },
     "withered you inflict has infinite duration": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "wither_never_expires"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_ab.blood#bespoke_cospris_will_wither_inf",
+      "scope": "Cospri's Will applies Withered stacks with infinite duration in timeline"
     },
     "you are blind": {
       "state": "modelled",

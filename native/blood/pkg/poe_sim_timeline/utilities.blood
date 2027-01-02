@@ -63,7 +63,7 @@ pub fn tick_withering_presence(cfg: TimelineConfig, mut st: TimelineState, t: f6
         st.wp_next_t = st.boss_spawn_t + interval
     }
     while st.wp_next_t <= t + 1e-9 {
-        let exp_t = st.wp_next_t + cfg.wp_dur_s
+        let exp_t = if cfg.wither_infinite_duration { 1e9 } else { st.wp_next_t + cfg.wp_dur_s }
         if exp_t > t + 1e-9 {
             push_wither_stack(mut st, exp_t)
         }
@@ -3083,7 +3083,8 @@ pub fn step_attack_triggered_effects(
                 st.wither_hit_acc = st.wither_hit_acc + 0.25 * cw_hits * cw_hit_ch
                 while st.wither_hit_acc >= 1.0 {
                     st.wither_hit_acc = st.wither_hit_acc - 1.0
-                    push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)
+                    let w_exp: f64 = if cfg.wither_infinite_duration { 1e9 } else { t + 4.0 * cfg.skill_dur_mult }
+                    push_wither_stack(mut st, w_exp)
                 }
             }
         }
@@ -3099,7 +3100,8 @@ pub fn step_attack_triggered_effects(
                 + std.f64.min(1.0, p_w) * std.num.max(1i32, n_hits).to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
             while st.wither_hit_acc >= 1.0 {
                 st.wither_hit_acc = st.wither_hit_acc - 1.0
-                push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)
+                let w_exp: f64 = if cfg.wither_infinite_duration { 1e9 } else { t + 4.0 * cfg.skill_dur_mult }
+                push_wither_stack(mut st, w_exp)
             }
         }
     }

@@ -202,6 +202,17 @@ pub const UF_EX_AB_AETERNO: u64 = 1u64 << 41u64
 pub const UF_EX_ESSENTIA_SANGUIS: u64 = 1u64 << 42u64
 pub const UF_EX_SPIRE_OF_IRE: u64 = 1u64 << 43u64
 pub const UF_EX_NEBULOCH: u64 = 1u64 << 44u64
+// Wave 2A Shard W2-U3 reserved bits `45..54` (disjoint from W2-U2 `35..44` and W2-U4 `55..63`).
+pub const UF_EX_ALPHAS_HOWL: u64 = 1u64 << 45u64
+pub const UF_EX_BRISTLEBOAR: u64 = 1u64 << 46u64
+pub const UF_EX_COUTURE_OF_CRIMSON: u64 = 1u64 << 47u64
+pub const UF_EX_FOXSHADE: u64 = 1u64 << 48u64
+pub const UF_EX_DUSKBLIGHT: u64 = 1u64 << 49u64
+pub const UF_EX_APEP_SUPREMACY: u64 = 1u64 << 50u64
+pub const UF_EX_ALKEM_EIRA: u64 = 1u64 << 51u64
+pub const UF_EX_BELLY_OF_THE_BEAST: u64 = 1u64 << 52u64
+pub const UF_EX_BLISTERING_BOND: u64 = 1u64 << 53u64
+pub const UF_EX_DIONADAIR: u64 = 1u64 << 54u64
 // W2-U4 bespoke combat/defense unique flags (bits 55..63; disjoint from W2-U2 35..44 & W2-U3 45..54)
 pub const UF_EX_MATSYA: u64 = 1u64 << 55u64
 pub const UF_EX_SVALINN: u64 = 1u64 << 56u64
@@ -298,6 +309,16 @@ pub fn extra_unique_bit(name: str) -> u64 {
         "Essentia Sanguis" => UF_EX_ESSENTIA_SANGUIS,
         "Spire of Ire" => UF_EX_SPIRE_OF_IRE,
         "Nebuloch" => UF_EX_NEBULOCH,
+        "Alpha's Howl" => UF_EX_ALPHAS_HOWL,
+        "Bristleboar" => UF_EX_BRISTLEBOAR,
+        "Couture of Crimson" => UF_EX_COUTURE_OF_CRIMSON,
+        "Foxshade" => UF_EX_FOXSHADE,
+        "Duskblight" => UF_EX_DUSKBLIGHT,
+        "Apep's Supremacy" => UF_EX_APEP_SUPREMACY,
+        "Alkem Eira" => UF_EX_ALKEM_EIRA,
+        "Belly of the Beast" => UF_EX_BELLY_OF_THE_BEAST,
+        "Blistering Bond" => UF_EX_BLISTERING_BOND,
+        "Dionadair" => UF_EX_DIONADAIR,
         "Matsya" => UF_EX_MATSYA,
         "Svalinn" => UF_EX_SVALINN,
         "The Whispering Ice" => UF_EX_WHISPERING_ICE,

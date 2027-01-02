@@ -1,0 +1,163 @@
+namespace sebbuild.poe_uniques
+
+fn mk_unique(name: str, slot: sebbuild.poe_types.ItemSlot, base: str, lines: Vec<str>, imps: Vec<str>) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Unique,
+        name: name.clone(),
+        base_name: base.clone(),
+        unique_lines: lines.clone(),
+        implicit_lines_override: imps.clone(),
+    }
+}
+
+test "W2-U3 bespoke_ab exact offense, conversion, and scaling math" {
+    let items: Vec<sebbuild.poe_types.LiteralItem> = []
+    items.push(mk_unique("Doomfletch", .Weapon1, "Composite Bow", [
+        "Attacks with this Weapon Gain 100% of Physical damage as extra damage of each Element",
+    ], []))
+    items.push(mk_unique("Heatshiver", .Helmet, "Leather Hood", [
+        "Gain 1% of Cold damage as Extra Fire damage per 1% Chill Magnitude on enemy",
+    ], []))
+    items.push(mk_unique("Asphyxia's Wrath", .Offhand1, "Two-Point Quiver", [
+        "Enemies Chilled by your Hits increase damage taken by Chill Magnitude",
+    ], []))
+    items.push(mk_unique("Marohi Erqi", .Weapon1, "Cultist Greathammer", [
+        "Causes 55% increased Stun Buildup",
+    ], []))
+    let fx = extract_bespoke_ab_effects_all(items.view_of())
+    assert bespoke_doomfletch_extra_gft(fx, true) == 1.0
+    assert bespoke_doomfletch_extra_gft(fx, false) == 0.0
+    assert std.f64.abs(bespoke_heatshiver_cold_as_fire(fx, BespokeQuery { flag_a: true, flag_b: false }, 0.0) - 0.30) < 1e-9
+    assert std.f64.abs(bespoke_heatshiver_cold_as_fire(fx, BespokeQuery { flag_a: true, flag_b: true }, 0.0) - 0.15) < 1e-9
+    assert std.f64.abs(bespoke_heatshiver_cold_as_fire(fx, BespokeQuery { flag_a: false, flag_b: false }, 0.0) - 0.0) < 1e-9
+    assert std.f64.abs(bespoke_asphyxias_wrath_chill_taken(fx, BespokeQuery { flag_a: true, flag_b: false }, 50.0) - 45.0) < 1e-9
+    assert std.f64.abs(bespoke_asphyxias_wrath_chill_taken(fx, BespokeQuery { flag_a: true, flag_b: false }, 200.0) - 50.0) < 1e-9
+    assert std.f64.abs(bespoke_stun_buildup_inc(fx) - 55.0) < 1e-9
+
+    // Brutus' Lead Sprinkler + Facebreaker unarmed gate
+    let b_items: Vec<sebbuild.poe_types.LiteralItem> = []
+    b_items.push(mk_unique("Brutus' Lead Sprinkler", .Weapon1, "Morning Star", [
+        "5 to 10 Added Attack Fire Damage per 25 Strength",
+    ], []))
+    let b_fx = extract_bespoke_ab_effects_all(b_items.view_of())
+    let (fmin, fmax) = bespoke_brutus_added_fire(b_fx, true, 124.0)
+    assert fmin == 20.0 && fmax == 40.0
+    let (smin, smax) = bespoke_brutus_added_fire(b_fx, false, 200.0)
+    assert smin == 0.0 && smax == 0.0
+
+    let fb_items: Vec<sebbuild.poe_types.LiteralItem> = []
+    fb_items.push(mk_unique("Facebreaker", .Gloves, "Strapped Mitts", [
+        "1% more Unarmed Damage per 5 Strength",
+    ], []))
+    let fb_unarmed = extract_bespoke_ab_effects_all(fb_items.view_of())
+    assert std.f64.abs(bespoke_facebreaker_unarmed_more(fb_unarmed, true, 254.0) - 1.50) < 1e-9
+    fb_items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Some Mace", base_name: "Spiked Club",
+    })
+    let fb_armed = extract_bespoke_ab_effects_all(fb_items.view_of())
+    assert std.f64.abs(bespoke_facebreaker_unarmed_more(fb_armed, true, 254.0) - 1.0) < 1e-9
+
+    // Fury of the King + Makoto + Hrimnor's Hymn
+    let c_items: Vec<sebbuild.poe_types.LiteralItem> = []
+    c_items.push(mk_unique("Fury of the King", .Weapon1, "Primal Talisman", [
+        "Bear Skills Convert 80% of Physical Damage to Fire Damage",
+        "Enemies in your Presence have Exposure",
+    ], []))
+    c_items.push(mk_unique("Makoto", .Weapon1, "Greatblade", [
+        "Sword Skills Convert 73% of Physical Damage to Chaos Damage",
+    ], []))
+    c_items.push(mk_unique("Hrimnor's Hymn", .Weapon1, "Oak Greathammer", [
+        "Slam Skills you use yourself cause an additional Aftershock",
+    ], ["Causes 35% increased Stun Buildup"]))
+    let c_fx = extract_bespoke_ab_effects_all(c_items.view_of())
+    assert std.f64.abs(bespoke_fury_of_the_king_conv(c_fx, true) - 0.80) < 1e-9
+    assert std.f64.abs(bespoke_fury_of_the_king_conv(c_fx, false) - 0.0) < 1e-9
+    assert std.f64.abs(bespoke_fury_of_the_king_exposure(c_fx, BespokeQuery { flag_a: true, flag_b: false }) - 30.0) < 1e-9
+    assert std.f64.abs(bespoke_fury_of_the_king_exposure(c_fx, BespokeQuery { flag_a: true, flag_b: true }) - 15.0) < 1e-9
+    assert std.f64.abs(bespoke_fury_of_the_king_exposure(c_fx, BespokeQuery { flag_a: false, flag_b: false }) - 0.0) < 1e-9
+    assert std.f64.abs(bespoke_makoto_sword_chaos_conv(c_fx, true) - 0.73) < 1e-9
+    assert std.f64.abs(bespoke_hrimnors_hymn_aftershock(c_fx, true) - 1.0) < 1e-9
+    assert std.f64.abs(bespoke_hrimnors_hymn_aftershock(c_fx, false) - 0.0) < 1e-9
+    assert std.f64.abs(bespoke_stun_buildup_inc(c_fx) - 35.0) < 1e-9
+}
+
+test "W2-U3 bespoke_ab exact defense, ailment, recovery, and rarity gating" {
+    let items: Vec<sebbuild.poe_types.LiteralItem> = []
+    items.push(mk_unique("Defiance of Destiny", .Amulet, "Jade Amulet", [
+        "Recover 28% of Missing Life before being Hit by an Enemy",
+    ], []))
+    items.push(mk_unique("Apep's Supremacy", .Offhand1, "Crystal Focus", [
+        "20% of Elemental damage from Hits taken as Chaos damage",
+        "100% chance to Poison on Hit with Spell Damage",
+    ], []))
+    items.push(mk_unique("Daresso's Defiance", .Body, "Full Plate", [
+        "+5% of Armour also applies to Elemental Damage per 5% Chance to Deflect that Hit",
+    ], []))
+    items.push(mk_unique("Duskblight", .Boots, "Satin Slippers", [
+        "46% of Evasion Rating also grants Chaos Damage reduction",
+    ], []))
+    items.push(mk_unique("Astramentis", .Amulet, "Stellar Amulet", [
+        "-4 Physical Damage taken from Attack Hits",
+    ], []))
+    items.push(mk_unique("Ashrend", .Body, "Buckskin Tunic", [
+        "-10 Physical Damage taken from Attack Hits",
+    ], []))
+    items.push(mk_unique("Fairgraves' Curse", .Weapon1, "Crude Bow", [
+        "-30 Physical Damage taken from Hits",
+    ], []))
+    items.push(mk_unique("Alpha's Howl", .Helmet, "Sinner Tricorne", [
+        "Presence Radius is doubled",
+    ], []))
+    items.push(mk_unique("Bristleboar", .Body, "Leather Vest", [
+        "Every Rage also grants 1 Life Regeneration per second",
+    ], []))
+    items.push(mk_unique("Couture of Crimson", .Body, "Crimson Raiment", [
+        "Life Leech can Overflow maximum Life",
+    ], []))
+    items.push(mk_unique("Corona of the Red Sun", .Helmet, "Sun Crown", [
+        "Leech 12% of Physical Attack Damage as Life against Ignited Enemies",
+        "Life Leech recovers based on your Fire damage as well as Physical damage",
+    ], []))
+    items.push(mk_unique("Blackflame", .Ring1, "Amethyst Ring", [
+        "Ignite you inflict deals Chaos Damage instead of Fire Damage",
+        "Withered you inflict also increases Fire Hit Damage Taken",
+        "Withered does not expire on Enemies Ignited by you",
+    ], []))
+    items.push(mk_unique("Cospri's Will", .Body, "Assassin's Garb", [
+        "Withered you inflict has infinite Duration",
+    ], []))
+    // Non-unique item with same name must be ignored.
+    items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring2, rarity: .Rare, name: "Blackflame", base_name: "Amethyst Ring",
+        unique_lines: ["Ignite you inflict deals Chaos Damage instead of Fire Damage"],
+    })
+    let fx = extract_bespoke_ab_effects_all(items.view_of())
+    assert std.f64.abs(bespoke_defiance_of_destiny_frac(fx.defiance_of_destiny_pct) - 0.28) < 1e-9
+    assert std.f64.abs(bespoke_apep_ele_as_chaos(fx) - 20.0) < 1e-9
+    assert std.f64.abs(bespoke_apep_spell_poison(fx, true) - 100.0) < 1e-9
+    assert std.f64.abs(bespoke_apep_spell_poison(fx, false) - 0.0) < 1e-9
+    assert std.f64.abs(bespoke_daressos_defiance_ar_to_ele(fx.daressos_defiance, 0.37) - 35.0) < 1e-9
+    assert std.f64.abs(bespoke_duskblight_ev_to_chaos_ar(2000.0, fx.duskblight_ev_to_chaos_pct) - 920.0) < 1e-9
+    assert std.f64.abs(bespoke_flat_phys_taken_reduction(fx) - 44.0) < 1e-9
+    assert std.f64.abs(bespoke_alphas_howl_presence_radius_mult(fx) - 2.0) < 1e-9
+    assert std.f64.abs(bespoke_bristleboar_regen_per_rage(fx) - 1.0) < 1e-9
+    assert bespoke_couture_leech_overflow(fx)
+    let (cf, cll) = bespoke_corona_red_sun_leech(fx, BespokeQuery { flag_a: true, flag_b: true })
+    assert cf && std.f64.abs(cll - 12.0) < 1e-9
+    let (cf2, cll2) = bespoke_corona_red_sun_leech(fx, BespokeQuery { flag_a: true, flag_b: false })
+    assert cf2 && cll2 == 0.0
+    assert bespoke_blackflame_active(fx)
+    assert bespoke_cospris_will_wither_inf(fx)
+
+    // Rare-only list grants zero bespoke effects.
+    let rare_only: Vec<sebbuild.poe_types.LiteralItem> = []
+    rare_only.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Alpha's Howl", base_name: "Sinner Tricorne",
+        unique_lines: ["Presence Radius is doubled"],
+    })
+    let rfx = extract_bespoke_ab_effects_all(rare_only.view_of())
+    assert bespoke_alphas_howl_presence_radius_mult(rfx) == 1.0
+    assert !bespoke_blackflame_active(rfx)
+    assert bespoke_flat_phys_taken_reduction(rfx) == 0.0
+}

@@ -190,6 +190,13 @@ pub struct DefenseExtras {
     pub combat_rage: f64 = 0.0,
     pub base_assumed_rage: f64 = 0.0,
     pub charms: sebbuild.poe_types.CharmCover = sebbuild.poe_types.CharmCover {},
+    // Wave 2A Shard W2-U3 bespoke combat/defense uniques (`[0:250]`)
+    pub defiance_of_destiny_pct: f64 = 0.0,
+    pub apep_ele_as_chaos_pct: f64 = 0.0,
+    pub daressos_defiance: bool = false,
+    pub duskblight_ev_to_chaos_pct: f64 = 0.0,
+    pub flat_phys_taken_red: f64 = 0.0,
+    pub bristleboar_regen_per_rage: f64 = 0.0,
 }
 
 pub fn DefenseExtras.default() -> DefenseExtras {
@@ -306,6 +313,13 @@ priv fn build_conv_matrix(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, e
     }
     if ex.light_taken_as_cold_pct > 0.0 {
         mat[17u64] = mat[17u64] + std.f64.clamp(ex.light_taken_as_cold_pct / 100.0, 0.0, 1.0)
+    }
+    // Apep's Supremacy: "20% of Elemental damage from Hits taken as Chaos damage"
+    if ex.apep_ele_as_chaos_pct > 0.0 {
+        let e_c: f64 = std.f64.clamp(ex.apep_ele_as_chaos_pct / 100.0, 0.0, 1.0)
+        mat[9u64] = mat[9u64] + e_c
+        mat[14u64] = mat[14u64] + e_c
+        mat[19u64] = mat[19u64] + e_c
     }
     // Zero diagonal self-shifts.
     for i in 0u64..5u64 {
@@ -918,6 +932,16 @@ pub fn compute_defense_for_ws_with(
     let defl_dr: f64 = std.f64.clamp(BASE_DEFLECT_DR + deflect_prevent_pct_eff / 100.0, 0.0, 1.0)
     let avg_taken_mult: f64 = std.f64.max(0.05, (1.0 - evade_c) * (1.0 - defl_c * defl_dr))
 
+    // Daresso's Defiance: "+5% of Armour also applies to Elemental Damage per 5% Chance to Deflect that Hit"
+    if ex.daressos_defiance && defl_c > 0.0 {
+        let daresso_pct: f64 = std.f64.floor(std.f64.clamp(defl_c * 100.0, 0.0, 100.0) / 5.0) * 5.0
+        let daresso_eff: f64 = daresso_pct * ar_scale
+        ele_ar_pct_eff = ele_ar_pct_eff + daresso_eff
+        fire_ar_pct_eff = fire_ar_pct_eff + daresso_eff
+        cold_ar_pct_eff = cold_ar_pct_eff + daresso_eff
+        light_ar_pct_eff = light_ar_pct_eff + daresso_eff
+    }
+
     let mat: [f64; 25] = build_conv_matrix(ws_stats, ex)
     // A full Runic Ward absorbs one large hit before anything else does, as in PoB2
     // (CalcDefence.lua:553-560). The branch for fights below adds it together with Guard.
@@ -1369,6 +1393,14 @@ priv fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
     } else { 0.0 }
     if ex.life_at_rest { g.life_per_s = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S)) }
     g.life_per_s += thorns_life_leech_per_s(ws_stats, evade)
+    // Bristleboar: "Every Rage also grants 1 Life Regeneration per second"
+    if ex.bristleboar_regen_per_rage > 0.0 {
+        let br_rage: f64 = effective_combat_rage(ex)
+        if br_rage > 0.0 && s.get(sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG) <= 0.0 {
+            let lr_mult: f64 = std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) / 100.0)
+            g.life_per_s += br_rage * ex.bristleboar_regen_per_rage * lr_mult
+        }
+    }
     g.life_per_s += ex.blessing_life_s + ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY) / 100.0
         * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) / 100.0) * sebbuild.combat_sim.hit_recently(evade, every_s)
     if ex.es_at_rest {
@@ -1491,18 +1523,30 @@ priv fn estimate_pob2_total_ehp_core(
     let crit_deflect = if include_combat_mods { crits * 1.3 / (1.0 + 0.3 * crits) * ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_CRIT_PREVENT_PCT) } else { 0.0 }
 
     let r_frac: f64 = if is_ci { 0.0 } else { restraint_prevent_frac(ex.def_style_restraint_rage) }
-    let ehp_has_sf: bool = ex.has_sacrifice_of_flesh || r_frac > 0.0
-    let ehp_sf_frac: f64 = if r_frac > 0.0 {
+    // Defiance of Destiny: "Recover (20-30)% of Missing Life before being Hit by an Enemy"
+    // Applies to multi-hit combat EHP only (not full-life one-shot max hits).
+    let dod_frac: f64 = if include_combat_mods && !is_ci && ex.defiance_of_destiny_pct > 0.0 {
+        std.f64.clamp(ex.defiance_of_destiny_pct / 100.0, 0.0, 0.90)
+    } else {
+        0.0
+    }
+    let ehp_has_sf: bool = ex.has_sacrifice_of_flesh || r_frac > 0.0 || dod_frac > 0.0
+    let ehp_sf_frac: f64 = if r_frac > 0.0 || dod_frac > 0.0 {
         let sf_kept: f64 = if ex.has_sacrifice_of_flesh {
             std.f64.max(1e-6, 1.0 - std.f64.clamp(ex.hit_life_loss_prevented_frac, 0.0, 0.99))
         } else {
             1.0
         }
-        1.0 - sf_kept * (1.0 - r_frac)
+        1.0 - sf_kept * (1.0 - r_frac) * (1.0 - dod_frac)
     } else {
         ex.hit_life_loss_prevented_frac
     }
 
+    let daresso_ehp_pct: f64 = if ex.daressos_defiance && defl_c > 0.0 {
+        std.f64.floor(std.f64.clamp(defl_c * 100.0, 0.0, 100.0) / 5.0) * 5.0
+    } else {
+        0.0
+    }
     let mat: [f64; 25] = build_conv_matrix(ws_stats, ex)
     let ehp_inp = sebbuild.combat_sim.Pob2EhpInputC {
         conv: mat,
@@ -1512,7 +1556,7 @@ priv fn estimate_pob2_total_ehp_core(
         ev_cap_pct: ex.max_evade_chance_cap_pct,
         armour: eff_armour * defended,
         effective_armour_for_phys: phys_armour * defended,
-        armour_applies_to_ele_pct: std.f64.max(0.0, ex.armour_to_ele_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_ELE)),
+        armour_applies_to_ele_pct: std.f64.max(0.0, ex.armour_to_ele_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_ELE) + daresso_ehp_pct),
         ele_extra_armour: eff_ev * std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_EVASION_TO_ELE_DR)) / 100.0,
         armour_to_fire_pct: std.f64.max(0.0, ex.armour_to_fire_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_FIRE)),
         net_fire_res_pct: net_fire,
@@ -1604,6 +1648,25 @@ priv fn estimate_pob2_total_ehp_core(
     if include_combat_mods { intimidate_attackers(mut enemy, ws_stats, ex, evade_c, ehp_inp.block_chance) }
     let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, enemy, ailments_on_you(ws_stats, ex),
         gains_in_burst(ws_stats, ex, wind_dancer, evade_c, boss, include_combat_mods, enemy.every_s(), ev_mult_ov * ex.self_blinded_ev_mult))
+    // Duskblight: "(40-50)% of Evasion Rating also grants Chaos Damage reduction"
+    // Applies armour-formula DR on the Chaos share of the standard enemy hit.
+    if !is_ci && ex.duskblight_ev_to_chaos_pct > 0.0 && eff_ev > 0.0 {
+        let (std_phys, std_chaos) = sebbuild.combat_sim.standard_hit(enemy_lv, !is_campaign)
+        let db_chaos_ar: f64 = eff_ev * ex.duskblight_ev_to_chaos_pct / 100.0
+        let ch_hit: f64 = std.f64.max(1.0, std_chaos)
+        let dr_frac: f64 = std.f64.min(0.90, db_chaos_ar / (db_chaos_ar + ch_hit * ARMOUR_RATIO))
+        let ch_share: f64 = std_chaos / std.f64.max(1.0, 4.0 * std_phys + std_chaos)
+        let eff_red: f64 = dr_frac * ch_share
+        ehp = ehp / std.f64.max(0.10, 1.0 - eff_red)
+    }
+    // Flat physical hit reduction (Astramentis -4, Ashrend -10, Fairgraves' Curse -30).
+    if ex.flat_phys_taken_red > 0.0 {
+        let (std_phys, std_chaos) = sebbuild.combat_sim.standard_hit(enemy_lv, !is_campaign)
+        let p_in: f64 = std.f64.max(1.0, std_phys * enemy.damage)
+        let p_red_frac: f64 = std.f64.clamp(ex.flat_phys_taken_red / p_in, 0.0, 0.90)
+        let p_share: f64 = p_in / std.f64.max(1.0, 4.0 * p_in + std_chaos * enemy.damage)
+        ehp = ehp / std.f64.max(0.10, 1.0 - p_red_frac * p_share)
+    }
     if include_combat_mods {
         ehp = ehp / (1.0 - (1.0 - hit) * std.f64.clamp(ws_stats.stats.get(sebbuild.poe_types.STAT_LESS_TAKEN_NOT_HIT_RECENTLY) / 100.0, 0.0, 0.9))
         if ex.enemy_crit_dmg_more_pct > 0.0 {

@@ -1681,6 +1681,12 @@ pub struct TimelineConfig {
     pub is_spell: bool = false,
     pub is_melee: bool = false,
     pub is_proj: bool = false,
+    // Wave 2A Shard W2-U3 (Blackflame & Cospri's Will)
+    pub ignite_deals_chaos: bool = false,
+    pub enemy_chaos_res: f64 = 0.0,
+    pub wither_increases_fire_hit: bool = false,
+    pub wither_no_expire_on_ignited: bool = false,
+    pub wither_infinite_duration: bool = false,
 }
 
 @derive(Copy, Eq)

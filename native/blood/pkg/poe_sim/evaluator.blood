@@ -3429,6 +3429,53 @@ priv fn build_template_opts(
     opts.skill_conv_phys_cold = sc_c
     opts.skill_conv_phys_light = sc_l
     opts.skill_conv_phys_chaos = sc_ch
+    // Wave 2A Shard W2-U3 bespoke combat uniques (`[0:250]`)
+    let bespoke_ab = sebbuild.poe_uniques.extract_bespoke_ab_effects(state.items.view_of(), active_tpl_its.view_of())
+    let df_gft = sebbuild.poe_uniques.bespoke_doomfletch_extra_gft(bespoke_ab, sk_spec.is_attack)
+    if df_gft > 0.0 {
+        opts.has_extra_gft = true
+        opts.extra_gft[sebbuild.poe_sim_hit.DT_FIRE * 5u64 + sebbuild.poe_sim_hit.DT_PHYS] =
+            opts.extra_gft[sebbuild.poe_sim_hit.DT_FIRE * 5u64 + sebbuild.poe_sim_hit.DT_PHYS] + df_gft
+        opts.extra_gft[sebbuild.poe_sim_hit.DT_COLD * 5u64 + sebbuild.poe_sim_hit.DT_PHYS] =
+            opts.extra_gft[sebbuild.poe_sim_hit.DT_COLD * 5u64 + sebbuild.poe_sim_hit.DT_PHYS] + df_gft
+        opts.extra_gft[sebbuild.poe_sim_hit.DT_LIGHT * 5u64 + sebbuild.poe_sim_hit.DT_PHYS] =
+            opts.extra_gft[sebbuild.poe_sim_hit.DT_LIGHT * 5u64 + sebbuild.poe_sim_hit.DT_PHYS] + df_gft
+    }
+    let fb_more = sebbuild.poe_uniques.bespoke_facebreaker_unarmed_more(bespoke_ab, sk_spec.is_attack, ws_stats.str_val)
+    if fb_more != 1.0 {
+        opts.extra_more_damage_mult = opts.extra_more_damage_mult * fb_more
+    }
+    let fotk_conv = sebbuild.poe_uniques.bespoke_fury_of_the_king_conv(bespoke_ab, has_skill_type_tag(world, sk_spec, "bear"))
+    if fotk_conv > 0.0 {
+        opts.skill_conv_phys_fire = opts.skill_conv_phys_fire + fotk_conv
+    }
+    let mk_conv = sebbuild.poe_uniques.bespoke_makoto_sword_chaos_conv(bespoke_ab, opts.is_sword_skill)
+    if mk_conv > 0.0 {
+        opts.skill_conv_phys_chaos = opts.skill_conv_phys_chaos + mk_conv
+    }
+    let deals_cold_ab: bool = opts.is_cold_skill
+        || ws_stats.weapon_max[sebbuild.poe_sim_hit.DT_COLD] > 0.0
+        || ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX) > 0.0
+        || ws_stats.stats.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX) > 0.0
+        || opts.skill_conv_phys_cold > 0.0
+        || opts.extra_gft[sebbuild.poe_sim_hit.DT_COLD * 5u64 + sebbuild.poe_sim_hit.DT_PHYS] > 0.0
+    let chill_inc_ab: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_CHILL_MAG_INC)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC)
+    let q_cold_ab = sebbuild.poe_uniques.BespokeQuery { flag_a: deals_cold_ab, flag_b: is_boss }
+    let hs_gft = sebbuild.poe_uniques.bespoke_heatshiver_cold_as_fire(bespoke_ab, q_cold_ab, chill_inc_ab)
+    if hs_gft > 0.0 {
+        opts.has_extra_gft = true
+        opts.extra_gft[sebbuild.poe_sim_hit.DT_FIRE * 5u64 + sebbuild.poe_sim_hit.DT_COLD] =
+            opts.extra_gft[sebbuild.poe_sim_hit.DT_FIRE * 5u64 + sebbuild.poe_sim_hit.DT_COLD] + hs_gft
+    }
+    let aw_taken = sebbuild.poe_uniques.bespoke_asphyxias_wrath_chill_taken(bespoke_ab, q_cold_ab, chill_inc_ab)
+    if aw_taken > 0.0 {
+        opts.enemy_dmg_taken_inc_pct = opts.enemy_dmg_taken_inc_pct + aw_taken
+    }
+    let hrim_aft = sebbuild.poe_uniques.bespoke_hrimnors_hymn_aftershock(bespoke_ab, opts.is_slam_skill)
+    if hrim_aft > 0.0 {
+        opts.attack_procs.aftershock_chance = opts.attack_procs.aftershock_chance + hrim_aft
+    }
     apply_lineage_options(mut opts, world, state, sk_spec, ws, ws_stats, sup_meta.lineage, is_boss)
     opts
 }
@@ -3444,6 +3491,36 @@ priv fn apply_support_meta_to_ws_stats(
     for d in ws_stats.by_skill { if d.skill_id == skill_id { ws_sk.stats.add(d.id, d.val) } }
     if sup_meta.extra_inc_crit != 0.0 { ws_sk.stats.add(sebbuild.poe_types.STAT_CRIT_CHANCE_INC, sup_meta.extra_inc_crit * 100.0) }
     ws_sk
+}
+
+priv fn apply_bespoke_ab_to_ws_stats(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    mut ws_sk: sebbuild.poe_types.ResolvedWeaponSetStats,
+) {
+    let idxs = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    let fx = sebbuild.poe_uniques.extract_bespoke_ab_effects(state.items.view_of(), idxs.view_of())
+    let (br_min, br_max) = sebbuild.poe_uniques.bespoke_brutus_added_fire(fx, sk_spec.is_attack, ws_sk.str_val)
+    if br_min > 0.0 || br_max > 0.0 {
+        ws_sk.stats.add(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN, br_min)
+        ws_sk.stats.add(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX, br_max)
+    }
+    let stun_b = sebbuild.poe_uniques.bespoke_stun_buildup_inc(fx)
+    if stun_b > 0.0 {
+        ws_sk.stats.add(sebbuild.poe_types.STAT_STUN_BUILDUP_INC, stun_b)
+    }
+    let (cor_fire, cor_ll) = sebbuild.poe_uniques.bespoke_corona_red_sun_leech(fx, sebbuild.poe_uniques.BespokeQuery { flag_a: sk_spec.is_attack, flag_b: false })
+    if cor_fire {
+        ws_sk.stats.set(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG, 1.0)
+        if cor_ll > 0.0 {
+            ws_sk.stats.add(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, cor_ll)
+        }
+    }
+    let apep_poi = sebbuild.poe_uniques.bespoke_apep_spell_poison(fx, sk_spec.is_spell)
+    if apep_poi > 0.0 {
+        ws_sk.stats.add(sebbuild.poe_types.STAT_POISON_CHANCE_PCT, apep_poi)
+    }
 }
 
 priv fn has_black_scythe_training(state: sebbuild.poe_types.BuildState) -> bool {
@@ -5137,6 +5214,7 @@ pub struct TimelineRunFlags {
     pub has_wither_away: bool = false,
     pub has_blighted_blade: bool = false,
     pub has_withering_disintegration: bool = false,
+    pub bespoke_ab: sebbuild.poe_uniques.BespokeAbEffects = sebbuild.poe_uniques.BespokeAbEffects {},
     pub has_blood_price: bool = false,
     pub max_frenzy_charges: i32 = 3i32,
     pub berserk_gem_lv: i32 = 20i32,
@@ -5487,6 +5565,7 @@ priv fn scan_timeline_run_flags_for_ws(
         has_wither_away: has_allocated_node_for_ws(state, ws, 44373i32),
         has_blighted_blade: has_allocated_node_for_ws(state, ws, 4423i32),
         has_withering_disintegration: has_allocated_node_for_ws(state, ws, 59451i32),
+        bespoke_ab: sebbuild.poe_uniques.extract_bespoke_ab_effects(state.items.view_of(), sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws).view_of()),
         has_blood_price: has_bp,
         has_oros_sacrifice: has_oro,
         has_impale_source: has_imp_src,
@@ -6394,6 +6473,10 @@ priv fn scan_timeline_run_flags(
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
     rf1.banner_exposure_per_1000 = std.f64.max(rf1.banner_exposure_per_1000, rf2.banner_exposure_per_1000)
     rf1.banner_exposure_cap = std.f64.max(rf1.banner_exposure_cap, rf2.banner_exposure_cap)
+    if rf2.bespoke_ab.blackflame_active { rf1.bespoke_ab.blackflame_active = true }
+    if rf2.bespoke_ab.cospris_will_wither_inf { rf1.bespoke_ab.cospris_will_wither_inf = true }
+    if rf2.bespoke_ab.alphas_howl { rf1.bespoke_ab.alphas_howl = true }
+    if rf2.bespoke_ab.fury_of_the_king { rf1.bespoke_ab.fury_of_the_king = true }
     rf1.wb_refract_ar_ele = std.f64.max(rf1.wb_refract_ar_ele, rf2.wb_refract_ar_ele)
     rf1.wb_refract_ev_defl = std.f64.max(rf1.wb_refract_ev_defl, rf2.wb_refract_ev_defl)
     rf1.db_refract_ar_ele = std.f64.max(rf1.db_refract_ar_ele, rf2.db_refract_ar_ele)
@@ -8442,6 +8525,7 @@ priv fn run_template_timeline_impl(
     let spell_ll_pct_tl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT)
     let leech_ele_tl: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_ELE_FLAG) > 0.0
     let leech_fire_tl: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG) > 0.0
+        || rflags.bespoke_ab.corona_fire_leech
     let leech_chaos_tl: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG) > 0.0
     let toc_ele: u8 = if (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_THREADS_OF_CHAOS) != 0u64 {
         resolve_threads_of_chaos_ele(threads_of_chaos_ele, rflags.asc_choices.view_of())
@@ -8560,7 +8644,8 @@ priv fn run_template_timeline_impl(
     let own_poison = if no_poison || is_viper_strike {
         OwnAilment { chance: if no_poison { 0.0 } else { 1.0 } }
     } else {
-        own_ailment(ws_stats, tpl, ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + sup_meta.poison_chance_pct,
+        own_ailment(ws_stats, tpl, ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + sup_meta.poison_chance_pct
+            + sebbuild.poe_uniques.bespoke_apep_spell_poison(rflags.bespoke_ab, !tpl.is_attack),
             [ws_stats.hands[0].poison_pct, ws_stats.hands[1].poison_pct], ail_inc_m, true)
     }
     let poison_ch: f64 = own_poison.chance
@@ -8848,7 +8933,16 @@ priv fn run_template_timeline_impl(
         clash_lower: sup_meta.clash_lower,
         max_life: ws_stats.max_life,
         chained_more: sup_meta.chained_more,
-        banner_exposure_pct: std.f64.min(rflags.banner_exposure_cap, rflags.banner_exposure_per_1000 * ws_stats.armour / 1000.0),
+        banner_exposure_pct: std.f64.max(
+            std.f64.min(rflags.banner_exposure_cap, rflags.banner_exposure_per_1000 * ws_stats.armour / 1000.0),
+            sebbuild.poe_uniques.bespoke_fury_of_the_king_exposure(
+                rflags.bespoke_ab,
+                sebbuild.poe_uniques.BespokeQuery {
+                    flag_a: is_boss || rflags.weapon_range_m <= 4.0 * sebbuild.poe_uniques.bespoke_alphas_howl_presence_radius_mult(rflags.bespoke_ab) * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0)),
+                    flag_b: is_boss,
+                },
+            ),
+        ),
         always_hit_full_life: sup_meta.always_hit_full_life,
     }
 
@@ -9081,9 +9175,9 @@ priv fn run_template_timeline_impl(
         has_wither: has_any_wither,
         wp_interval_s: rflags.wp_interval_s,
         wp_dur_s: rflags.wp_dur_s,
-        // Keywords.txt:1729: default Presence radius is 4m, scaled by Presence AoE modifiers.
-        wp_in_presence: rflags.weapon_range_m <= 4.0 * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0)),
-        blasphemy_in_presence: rflags.weapon_range_m <= 4.0 * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0)),
+        // Keywords.txt:1729: default Presence radius is 4m, scaled by Presence AoE modifiers (doubled by Alpha's Howl).
+        wp_in_presence: rflags.weapon_range_m <= 4.0 * sebbuild.poe_uniques.bespoke_alphas_howl_presence_radius_mult(rflags.bespoke_ab) * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0)),
+        blasphemy_in_presence: rflags.weapon_range_m <= 4.0 * sebbuild.poe_uniques.bespoke_alphas_howl_presence_radius_mult(rflags.bespoke_ab) * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0)),
         yoke_dur_mult: 1.0,
         wc_blood_dps: 0.0,
         blood_ground_until: -1.0,
@@ -9163,6 +9257,11 @@ priv fn run_template_timeline_impl(
         primary_max_uses: if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_AMALGAM | sebbuild.poe_gems.LINEAGE_CONSTELLATION) { 3i32 } else { 1i32 },
         enemy_fire_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_FIRE],
         has_withering_disintegration: rflags.has_withering_disintegration,
+        ignite_deals_chaos: sebbuild.poe_uniques.bespoke_blackflame_active(rflags.bespoke_ab),
+        enemy_chaos_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_CHAOS],
+        wither_increases_fire_hit: sebbuild.poe_uniques.bespoke_blackflame_active(rflags.bespoke_ab),
+        wither_no_expire_on_ignited: sebbuild.poe_uniques.bespoke_blackflame_active(rflags.bespoke_ab),
+        wither_infinite_duration: sebbuild.poe_uniques.bespoke_cospris_will_wither_inf(rflags.bespoke_ab),
         primary_hit_and_run_move_m: sup_meta.hit_and_run_move_m,
         primary_zerphi_glory_req: sup_meta.zerphi_glory_req,
         primary_req_stationary_s: sup_meta.req_stationary_s,
@@ -9632,6 +9731,7 @@ priv fn build_independent_skill_hit_info_ex(
         opts.skill_conv = sc
     }
     let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sk_spec.id, sup_meta)
+    apply_bespoke_ab_to_ws_stats(state, ws, sk_spec, mut ws_sk)
     let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eq, sups.view_of(), enemy, opts)
     let hit_res = sebbuild.poe_sim_hit.evaluate_template_hit_detailed(tpl, dyn_ind)
     let hb = hit_res.breakdown
@@ -10805,6 +10905,17 @@ priv fn build_defense_extras_for_ws(
     }
     let has_mf_eq: bool = false
     let active_def_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    let bespoke_def = sebbuild.poe_uniques.extract_bespoke_ab_effects(state.items.view_of(), active_def_its.view_of())
+    ex.defiance_of_destiny_pct = bespoke_def.defiance_of_destiny_pct
+    ex.apep_ele_as_chaos_pct = bespoke_def.apep_ele_as_chaos_pct
+    ex.daressos_defiance = bespoke_def.daressos_defiance
+    ex.duskblight_ev_to_chaos_pct = bespoke_def.duskblight_ev_to_chaos_pct
+    if ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_ATTACK) == 0.0
+        && ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_HIT) == 0.0
+    {
+        ex.flat_phys_taken_red = bespoke_def.flat_phys_taken_red
+    }
+    ex.bristleboar_regen_per_rage = bespoke_def.bristleboar_regen_per_rage
     for item_idx in active_def_its.view_of() {
         let it = state.items[item_idx]
         if it.slot == .ManaFlask1 && !it.base_name.is_empty() {
@@ -10892,6 +11003,7 @@ priv fn build_defense_extras_for_ws(
     // R23 MAA 1 #4: Defensive Styles (57008) variants Abundance (14514), Bait and Switch (25284).
     // Restraint (60964) rage is wired from the evaluated timeline in `evaluate_build_state`.
     ex.def_style_overleech_active = ws_stats.stats.get(sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG) > 0.0
+        || sebbuild.poe_uniques.bespoke_couture_leech_overflow(bespoke_def)
     // tree-1.0.0.json 57008/25284 only guarantees a hit after no recent
     // Deflect. PoB CalcDefence.lua:1617 derives chance from rating alone.
     // Keep the first-hit and uptime estimates in combat only.
@@ -12141,6 +12253,7 @@ priv fn ws_has_eligible_leech_for_fortifying_blood(
         let (sk_spec, sups, sup_meta) = resolve_skill_and_supports_with_proj(world, eq, is_boss, false)
         let opts = build_template_opts(world, state, sk_spec, ws, is_boss, false, tree_flags, ws_stats, sup_meta)
         let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sk_spec.id, sup_meta)
+        apply_bespoke_ab_to_ws_stats(state, ws, sk_spec, mut ws_sk)
         let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eq, sups.view_of(), enemy, opts)
         let hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
         if hb.total_post_mit <= 0.0 {
@@ -12238,6 +12351,7 @@ priv fn boss_skill_leech_info_full(
             let b_opts = build_template_opts(world, state, b_spec, boss_ws, true, false, boss_ws_flags, boss_ws_stats, b_meta)
             let (boss_enemy, _) = build_boss_enemy_profile(stage)
             let ws_b_sk = apply_support_meta_to_ws_stats(boss_ws_stats, b_spec.id, b_meta)
+            apply_bespoke_ab_to_ws_stats(state, boss_ws, b_spec, mut ws_b_sk)
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             let hb = sebbuild.poe_sim_hit.evaluate_template_hit(b_tpl, sebbuild.poe_sim_hit.HitDynState.default())
             let has_ll_sup: bool = b_meta.phys_life_leech_pct > 0.0 || skill_has_life_leech_support(eq_b)
@@ -14554,6 +14668,7 @@ priv fn evaluate_ordered_windows(
                 }
             }
             let ws_b_sk = apply_support_meta_to_ws_stats(b_stats, b_spec_tpl.id, b_meta)
+            apply_bespoke_ab_to_ws_stats(b_eff_state, b_ws, b_spec, mut ws_b_sk)
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec_tpl, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             // Audit A #19: `hit_template.blood:1600-1601` already divides `cooldown_s` by `cdr_rate`
             // (which includes `extra_more_cdr_mult`). Do NOT divide a second time here!
@@ -14693,6 +14808,7 @@ priv fn evaluate_ordered_windows(
                 }
             }
             let ws_c_sk = apply_support_meta_to_ws_stats(c_stats, c_spec_tpl.id, c_meta)
+            apply_bespoke_ab_to_ws_stats(c_eff_state, c_ws, c_spec, mut ws_c_sk)
             let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_c_sk, c_spec_tpl, eq_c, c_sups.view_of(), clear_enemy, c_opts)
             let c_tl_flags = populate_utility_own_hits(
                 world, c_eff_state, c_ws, clear_enemy, false, c_spec, c_meta, c_stats, c_flags,

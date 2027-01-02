@@ -2743,3 +2743,52 @@ test "W2-R1 Strong Hearted and Warm Blooded halve self Shock and Freeze duration
     assert std.f64.abs(sh_ail.shock_s - 2.0) < 1e-9
     assert std.f64.abs(sh_ail.freeze_s - 1.0) < 1e-9
 }
+
+test "W2-U3 defense_ehp models Defiance of Destiny, Apep's Supremacy, Daresso's Defiance, Duskblight, flat phys red, and Bristleboar" {
+    let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 4000.0, 4000.0, 75.0, 75.0, 75.0, 75.0, 0u64)
+    ws.deflect_pct = 37.0
+
+    let ex_plain = DefenseExtras { bare_pob: false, enemy_accuracy_override: 2000.0 }
+    let ehp_plain = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_plain)
+    let sum_plain = compute_defense_for_ws_with(ws, 82i32, true, ex_plain)
+
+    // Defiance of Destiny raises multi-hit combat EHP without inflating full-life one-shot max hit.
+    let ex_dod = DefenseExtras { bare_pob: false, enemy_accuracy_override: 2000.0, defiance_of_destiny_pct: 25.0 }
+    let ehp_dod = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_dod)
+    let sum_dod = compute_defense_for_ws_with(ws, 82i32, true, ex_dod)
+    assert ehp_dod > ehp_plain * 1.20
+    assert std.f64.abs(sum_dod.phys_max_hit - sum_plain.phys_max_hit) < 1e-6
+
+    // Daresso's Defiance adds floor(37/5)*5 = 35% of Armour to Elemental hits.
+    let ex_dar = DefenseExtras { bare_pob: false, enemy_accuracy_override: 2000.0, daressos_defiance: true }
+    let sum_dar = compute_defense_for_ws_with(ws, 82i32, true, ex_dar)
+    assert sum_dar.ele_max_hit > sum_plain.ele_max_hit
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_dar) > ehp_plain
+
+    // Duskblight converts Evasion Rating to Chaos DR against Chaos hit share.
+    let ex_db = DefenseExtras { bare_pob: false, enemy_accuracy_override: 2000.0, duskblight_ev_to_chaos_pct: 50.0 }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_db) > ehp_plain
+
+    // Flat physical hit reduction (Astramentis -4, Ashrend -10, Fairgraves' Curse -30) increases EHP.
+    let ex_fp = DefenseExtras { bare_pob: false, enemy_accuracy_override: 2000.0, flat_phys_taken_red: 30.0 }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_fp) > ehp_plain
+
+    // Apep's Supremacy shifts Elemental hit damage to Chaos (strictly better when Chaos res > Fire res).
+    let ws_apep = ws.clone()
+    ws_apep.res[1u64] = 0.0
+    ws_apep.res[2u64] = 0.0
+    ws_apep.res[3u64] = 0.0
+    ws_apep.res[4u64] = 75.0
+    let sum_ap0 = compute_defense_for_ws_with(ws_apep, 82i32, true, DefenseExtras { bare_pob: false })
+    let sum_ap1 = compute_defense_for_ws_with(ws_apep, 82i32, true, DefenseExtras { bare_pob: false, apep_ele_as_chaos_pct: 20.0 })
+    assert sum_ap1.ele_max_hit > sum_ap0.ele_max_hit
+
+    // Bristleboar grants Life regen per effective combat Rage in burst gains.
+    let ex_br = DefenseExtras {
+        bare_pob: false,
+        enemy_accuracy_override: 2000.0,
+        combat_rage: 30.0,
+        bristleboar_regen_per_rage: 1.0,
+    }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_br) > ehp_plain
+}

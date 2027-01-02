@@ -1156,7 +1156,8 @@ fn apply_heralds_from_query(
         let whole = std.f64.floor(total)
         st.wither_hit_acc = total - whole
         for _ in 0i32..std.f64.min(10.0, whole).to_i32() {
-            push_wither_stack(mut st, t_death + 4.0 * cfg.skill_dur_mult)
+            let w_exp: f64 = if cfg.wither_infinite_duration { 1e9 } else { t_death + 4.0 * cfg.skill_dur_mult }
+            push_wither_stack(mut st, w_exp)
         }
     }
 

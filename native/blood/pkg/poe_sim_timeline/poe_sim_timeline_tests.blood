@@ -9292,3 +9292,47 @@ test "W2-R1 Pursuit and Retreat buffs apply within window and Dismember II drops
     assert st_d.util.wind_blades_len == 0i32
     assert st_d.chunks_len == 1i32
 }
+
+priv fn hit_fire_ignite_with_wither(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 500.0, 20.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_IGNITE
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_IGNITE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.pre_mit_fire = 500.0
+    h.post_fire = 500.0
+    h.hit_chance = 1.0
+    h.crit_chance = 0.0
+    h.crit_mult = 1.0
+    if t < 1.0 {
+        h.wither_on_hit_chance = 1.0
+    }
+    h
+}
+
+test "W2-U3 Blackflame and Cospri's Will govern Ignite resistance, Fire hit Wither scaling, and Wither duration" {
+    let cfg_base = make_base_cfg(.Boss, 10.0)
+    cfg_base.has_wither = true
+    cfg_base.enemy_fire_res = 0.70
+    cfg_base.enemy_chaos_res = 0.0
+    cfg_base.session_cfg.ail_cfg.ignite_chance_mult = 100.0
+    cfg_base.session_cfg.ail_cfg.ailment_threshold = 1.0
+    let rep_base = simulate_timeline(cfg_base, hit_fire_ignite_with_wither)
+
+    // Blackflame: Ignite mitigated by Chaos res (0%) instead of Fire res (70%) + Fire hits scale with Wither.
+    let cfg_bf = cfg_base.clone()
+    cfg_bf.ignite_deals_chaos = true
+    cfg_bf.wither_increases_fire_hit = true
+    cfg_bf.wither_no_expire_on_ignited = true
+    let rep_bf = simulate_timeline(cfg_bf, hit_fire_ignite_with_wither)
+    assert rep_bf.ignite_dps > rep_base.ignite_dps * 2.0
+    assert rep_bf.direct_dps > rep_base.direct_dps
+
+    // Cospri's Will: infinite Wither duration preserves Wither stacks past base 4s expiry.
+    let cfg_cw = cfg_base.clone()
+    cfg_cw.wither_increases_fire_hit = true
+    cfg_cw.wither_infinite_duration = true
+    let cfg_cw_off = cfg_base.clone()
+    cfg_cw_off.wither_increases_fire_hit = true
+    let rep_cw_off = simulate_timeline(cfg_cw_off, hit_fire_ignite_with_wither)
+    let rep_cw = simulate_timeline(cfg_cw, hit_fire_ignite_with_wither)
+    assert rep_cw.direct_dps > rep_cw_off.direct_dps
+}

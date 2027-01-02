@@ -895,7 +895,10 @@ pub fn simulate_timeline_with_ctx<C>(
         // BEFORE evaluating the next hit so the first hit after expiry never sees stale stacks.
         tick_withering_presence(cfg, mut st, t)
         if st.withers_len > 0i32 {
-            prune_withers(mut st, t)
+            let bf_ign_keep: bool = cfg.wither_no_expire_on_ignited && session.query(t).active_ignite_dps > 0.0
+            if !bf_ign_keep {
+                prune_withers(mut st, t)
+            }
         }
         if st.je_shards_len > 0i32 {
             prune_jagged_shards(mut st, t)
@@ -1534,13 +1537,21 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             n_hits
         }
+        // Blackflame: "Withered you inflict also increases Fire Hit Damage Taken"
+        let bf_fire_hit_bonus: f64 = if cfg.wither_increases_fire_hit && active_w > 0i32 && hit.pre_mit_fire > 0.0 && !no_damage {
+            let pre_sum: f64 = std.f64.max(1e-6, hit.pre_mit_fire + hit.pre_mit_chaos + hit.pre_mit_phys_post_crit)
+            let f_share: f64 = std.f64.clamp(hit.pre_mit_fire / pre_sum, 0.0, 1.0)
+            h_tot * f_share * (wither_dot_mult - 1.0)
+        } else {
+            0.0
+        }
         // Use the same fractional final action and multi-hit count as damage.
         st.primary_hits = st.primary_hits + eff_n_hits.to_f64() * frac * hit.hit_chance
         let splash_radius: f64 = if cfg.strike_splash && !is_boss && !no_damage { 1.5 * live_replay(st, cfg, t).radius_scale } else { 0.0 }
         let st_dmg: f64 = if no_damage {
             0.0
         } else {
-            h_tot * n_hits.to_f64() * dw_mult * frac
+            (h_tot + bf_fire_hit_bonus) * n_hits.to_f64() * dw_mult * frac
         }
         // Support gems cull Rare and Unique enemies only.
         let gem_culls = cfg.gains.culls && cfg.replay.size() > 0i32 && pack_power(cfg, st.packs_killed) == 5.0
@@ -2005,8 +2016,9 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             1.0
         }
-        // The Ignite itself is mitigated once by Fire Resistance, never by hit penetration.
-        let ign_f: f64 = if ign_pre_sum > 0.0 { ail_f * std.f64.max(0.0, 1.0 - cfg.enemy_fire_res) } else { ail_f }
+        // The Ignite itself is mitigated once by Fire Resistance (or Chaos Resistance with Blackflame), never by hit penetration.
+        let ign_res_val: f64 = if cfg.ignite_deals_chaos { cfg.enemy_chaos_res } else { cfg.enemy_fire_res }
+        let ign_f: f64 = if ign_pre_sum > 0.0 { ail_f * std.f64.max(0.0, 1.0 - ign_res_val) } else { ail_f }
         let crit_ail_m: f64 = crit_ailment_mult(cfg, hit)
         let ign_ws: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
         let ignite = ignite_size(cfg, hit, ign_f, crit_ail_m, ign_ws, eff_dam_dur_m)
@@ -2487,7 +2499,8 @@ pub fn simulate_timeline_with_ctx<C>(
             let whole = std.f64.floor(total)
             st.wither_hit_acc = total - whole
             for _ in 0i32..std.f64.min(10.0, whole).to_i32() {
-                push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)
+                let w_exp: f64 = if cfg.wither_infinite_duration { 1e9 } else { t + 4.0 * cfg.skill_dur_mult }
+                push_wither_stack(mut st, w_exp)
             }
         }
         if cfg.exposure_on_ignite_s > 0.0 && do_ign != 0i32 && cur_ig_prob > 0.0 {
