@@ -950,7 +950,7 @@ pub const STAT_AOE_WHILE_READIED: u16 = 1022u16
 pub const STAT_ARMOUR_IF_MELEE_HIT_RECENTLY: u16 = 1029u16
 pub const STAT_ATTACK_MANA_ON_HIT: u16 = 454u16
 pub const STAT_AUGMENT_ALSO_BODY: u16 = 1060u16
-pub const STAT_AURA_MAGNITUDE_INC: u16 = 1063u16
+pub const STAT_AURA_MAGNITUDE_INC: u16 = 656u16
 pub const STAT_AURA_RESERVATION_EFF_INC: u16 = 1064u16
 pub const STAT_BLEED_IMMUNE_WHILE_ARCHON: u16 = 1075u16
 pub const STAT_BLIGHTED_BLADE_WITHER: u16 = 1076u16
@@ -1204,7 +1204,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         1060u16 => "augment_also_body",
         61u16 => "aura_gem_lv",
         62u16 => "aura_mag_inc",
-        1063u16 => "aura_magnitude_inc",
+        656u16 => "aura_magnitude_inc",
         1064u16 => "aura_reservation_eff_inc",
         65u16 => "avatar_of_fire",
         68u16 => "base_dmg_to_cold_pct",
@@ -2187,7 +2187,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "augment_also_body" => .Some(1060u16),
         "aura_gem_lv" => .Some(61u16),
         "aura_mag_inc" => .Some(62u16),
-        "aura_magnitude_inc" => .Some(1063u16),
+        "aura_magnitude_inc" => .Some(656u16),
         "aura_reservation_eff_inc" => .Some(1064u16),
         "avatar_of_fire" => .Some(65u16),
         "base_damage_is_cold_pct" => .Some(68u16),
@@ -2976,7 +2976,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "augment_also_body" => .Some(1060u16),
         "aura_gem_lv" => .Some(61u16),
         "aura_mag_inc" => .Some(62u16),
-        "aura_magnitude_inc" => .Some(1063u16),
+        "aura_magnitude_inc" => .Some(656u16),
         "aura_reservation_eff_inc" => .Some(1064u16),
         "avatar_of_fire" => .Some(65u16),
         "base_damage_is_cold_pct" => .Some(68u16),

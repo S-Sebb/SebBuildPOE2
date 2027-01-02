@@ -9258,6 +9258,8 @@ test "Wave 2A S1 offensive and resource Spirit buffs live hit and delta wiring" 
         let world = load_world_context("../..")?
         let .Some(ds_id) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Dagger Stab") else { assert false; return () }
         let ws = mk_test_ws_stats_w14b()
+        ws.weapon_min[0u64] = 0.0
+        ws.weapon_max[0u64] = 0.0
         ws.weapon_min[1u64] = 100.0
         ws.weapon_max[1u64] = 100.0
         ws.accuracy = 10000.0

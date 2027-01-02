@@ -6182,6 +6182,7 @@ priv fn scan_timeline_run_flags_for_ws(
             let aura_eff_pct: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_AURA_MAG_INC)
                 + ws_stats.stats.get(sebbuild.poe_types.STAT_AURA_MAGNITUDE_INC)
             record_offensive_spirit_buff(mut rf.spirit_buffs, sn, eff_lv, eff_q, ws_stats, aura_eff_pct, rf.gemling_alt_quality, has_talisman_eq, sk.supports.view_of())
+            if rf.spirit_buffs.mrem_khatal { rf.mrem_khatal = true }
         } else if sn == "herald of chayula" {
             rf.has_hoc = true
             rf.hoc_gem_lv = eff_lv
