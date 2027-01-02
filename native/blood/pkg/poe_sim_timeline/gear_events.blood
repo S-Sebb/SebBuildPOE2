@@ -1,6 +1,6 @@
 // What an item's own lines do after a kill, after a hit, or to enemies in your Presence.
 // Onslaught: Keywords.txt:2501-2505. Intimidate: 2730-2733. Critical Weakness: 1979-1983.
-// ASSUMPTIONS.md G-MECH-19.
+// ASSUMPTIONS.md G-MECH-20.
 namespace sebbuild.poe_sim_timeline
 
 @derive(Copy, Eq)
