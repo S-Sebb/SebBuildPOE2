@@ -3788,7 +3788,8 @@ test "Inferno refresh_active_ignites and Solerai consume_ignite_for_orb never co
         has_berserk: 0i32,
         _pad: 0i32,
     }
-    // 1. Inferno: 100 repeated refreshes on a high-crit RollSpread stay bounded by max single-hit ceiling.
+    // 1. Inferno: 100 repeated refreshes on a high-crit RollSpread stay strictly bounded
+    // by the single-hit RollSpread ceiling and match exact Bernoulli survival 1 - 0.8^15 at t=4.0.
     let s1 = CombatSession.new(cfg)
     s1.push_ignite_with_prob(0.0, 4.0, 100.0, 1.0)
     let ceil_mult = spread.best(100000.0, 1.0)
@@ -3796,8 +3797,31 @@ test "Inferno refresh_active_ignites and Solerai consume_ignite_for_orb never co
         let t = i.to_f64() * 0.25
         s1.refresh_active_ignites(t, 4.0, 0.20)
         let q = s1.query_mut(t)
-        assert q.active_ignite_dps > 99.9 && q.active_ignite_dps <= 100.0 * ceil_mult + 1e-6
+        assert q.active_ignite_dps >= 0.0 && q.active_ignite_dps <= 100.0 * ceil_mult + 1e-6
+        if i == 16i32 {
+            // At t = 4.0, original [0, 4) has expired; 15 refreshes at t = 0.25..3.75 yield 1 - 0.8^15.
+            assert std.f64.abs(q.active_ignite_dps - 100.0 * (1.0 - std.f64.pow(0.8, 15.0))) < 1e-6
+        }
     }
+    // Continuous stream of new Ignites + Inferno refreshes never compounds RollSpread.
+    let s1s = CombatSession.new(cfg)
+    for i in 0i32..100i32 {
+        let t = i.to_f64() * 0.25
+        s1s.push_ignite_with_prob(t, t + 4.0, 100.0, 0.80)
+        s1s.refresh_active_ignites(t, 4.0, 0.20)
+        let q = s1s.query_mut(t)
+        assert q.active_ignite_dps > 79.9 && q.active_ignite_dps <= 100.0 * ceil_mult + 1e-6
+    }
+    // 1b. Probabilistic refresh (p=0.20) at t=2.0 on a guaranteed [0, 4) 100 DPS Ignite
+    // gives 100% on [0, 4), exact 20% uptime across [4, 6), and 0% after 6s.
+    let s1p = CombatSession.new(cfg)
+    s1p.push_ignite_with_prob(0.0, 4.0, 100.0, 1.0)
+    s1p.refresh_active_ignites(2.0, 4.0, 0.20)
+    assert std.f64.abs(s1p.query_mut(3.5).active_ignite_dps - 100.0) < 1e-6
+    assert std.f64.abs(s1p.query_mut(4.5).active_ignite_dps - 20.0) < 1e-6
+    assert std.f64.abs(s1p.query_mut(5.5).active_ignite_dps - 20.0) < 1e-6
+    assert s1p.query_mut(6.5).active_ignite_dps < 1e-9
+
     // Certain refresh (p=1.0) extends duration from 4.0 to t + 4.0 = 6.0 cleanly.
     let s1b = CombatSession.new(cfg)
     s1b.push_ignite_with_prob(0.0, 4.0, 100.0, 1.0)
@@ -3818,4 +3842,16 @@ test "Inferno refresh_active_ignites and Solerai consume_ignite_for_orb never co
         let q = s2.query_mut(t + 0.5)
         assert std.f64.abs(q.active_ignite_dps - base_dps) < 1e-6
     }
+
+    // 2b. Solerai's Spite preserves multi-DPS distribution: 100 DPS (p=1.0) + 300 DPS (p=0.5)
+    // consumed into an orb, then overlapped with a guaranteed 200 DPS Ignite yields 250 expected max DPS.
+    let flat_cfg = cfg
+    flat_cfg.ail_cfg.ignite_rolls = RollSpread {}
+    let s3 = CombatSession.new(flat_cfg)
+    s3.push_ignite_with_prob(0.0, 4.0, 100.0, 1.0)
+    s3.push_ignite_with_prob(0.0, 4.0, 300.0, 0.5)
+    let c3 = s3.consume_ignite_for_orb(1.0, 5.0)
+    assert std.f64.abs(c3 - 200.0) < 1e-6
+    s3.push_ignite_with_prob(2.0, 6.0, 200.0, 1.0)
+    assert std.f64.abs(s3.query_mut(2.5).active_ignite_dps - 250.0) < 1e-6
 }

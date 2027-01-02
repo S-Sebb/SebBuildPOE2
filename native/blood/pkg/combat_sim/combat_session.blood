@@ -122,6 +122,11 @@ priv struct TimedDot {
     rolls: f64 = 0.0
     break_ratio: f64 = 0.0
     necrotic: bool = false      // outside the limit on Poisons
+    is_refresh: bool = false    // refreshed Ignite tail: adds no extra hit rolls
+}
+
+priv fn dot_rolls(it: TimedDot) -> f64 {
+    if it.is_refresh { 0.0 } else if it.rolls > 0.0 { it.rolls } else { it.prob }
 }
 
 @derive(Copy)
@@ -431,7 +436,7 @@ priv fn integrate_ignite_max_overlap_both(arch: [TimedDot], live: [TimedDot], du
         if v - u <= 1e-9 || it.dps <= 0.0 || it.prob <= 0.0 {
             return 0.0
         }
-        let n_rolls = if it.rolls > 0.0 { it.rolls } else { it.prob }
+        let n_rolls = dot_rolls(it)
         return rolls.best(n_rolls, 1.0) * (it.dps * it.prob) * (v - u)
     }
     let ign_s = Vec.with_capacity<TimedDot>(n_ign)
@@ -476,7 +481,7 @@ priv fn integrate_ignite_max_overlap_both(arch: [TimedDot], live: [TimedDot], du
             }
             if mid < it.b && it.dps > 0.0 && it.prob > 0.0 {
                 active.push(DotProb { dps: it.dps, prob: it.prob })
-                n_rolls += if it.rolls > 0.0 { it.rolls } else { it.prob }
+                n_rolls += dot_rolls(it)
             }
         }
         if active.len() > 0u64 {
@@ -613,7 +618,7 @@ priv fn active_ignite_dps_buf(arch: [TimedDot], live: [TimedDot], pruned_to: f64
             let it = arch[i]
             if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
                 active.push(DotProb { dps: it.dps, prob: it.prob })
-                n_rolls += if it.rolls > 0.0 { it.rolls } else { it.prob }
+                n_rolls += dot_rolls(it)
             }
         }
     }
@@ -621,7 +626,7 @@ priv fn active_ignite_dps_buf(arch: [TimedDot], live: [TimedDot], pruned_to: f64
         let it = live[i]
         if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
             active.push(DotProb { dps: it.dps, prob: it.prob })
-            n_rolls += if it.rolls > 0.0 { it.rolls } else { it.prob }
+            n_rolls += dot_rolls(it)
         }
     }
     if active.len() == 0u64 {
@@ -662,7 +667,7 @@ priv fn active_ignite_dps_at_all(arch: [TimedDot], live: [TimedDot], pruned_to: 
                 }
                 if it.prob != 1.0 { all_certain = false }
                 cnt = cnt + 1u64
-                n_rolls += if it.rolls > 0.0 { it.rolls } else { it.prob }
+                n_rolls += dot_rolls(it)
             }
         }
         if cnt == 0u64 { return 0.0 }
@@ -1389,59 +1394,137 @@ pub fn CombatSession.push_ignite_with_prob(mut s: CombatSession, a: f64, b: f64,
     do_push_ignite(mut s, a, b, dps, prob)
 }
 
-/// Refresh the duration of active Ignite instances in place (Inferno:
-/// `refresh_ignite_duration_on_critical_strike_chance_%`). Never feeds
-/// RollSpread-inflated DPS back into `ignite_instances` or adds synthetic rolls.
+/// Refresh the duration of active Ignite instances (Inferno:
+/// `refresh_ignite_duration_on_critical_strike_chance_%`).
+/// - Certain refresh (`prob >= 1.0`): extends active expiries in place to `t + dur`.
+/// - Probabilistic refresh (`0 < prob < 1`): pushes one `is_refresh` tail per distinct
+///   active Ignite DPS covering `[tail_start, t + dur)` with probability `grp_prob * prob`,
+///   so a 20% refresh yields 20% uptime across `[old_expiry, t + dur)` without feeding
+///   `RollSpread.best` back into `dps` or inflating `n_rolls`.
 pub fn CombatSession.refresh_active_ignites(mut s: CombatSession, t: f64, dur: f64, prob: f64) {
     let p = std.f64.clamp(prob, 0.0, 1.0)
     if dur <= 0.0 || p <= 0.0 { return }
     let cut = t + 1e-9
     let target_end = t + dur
-    for i in 0u64..s.ignite_instances.len() {
-        let it = s.ignite_instances[i]
-        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 && target_end > it.b {
-            let old_b = it.b
-            let new_b = old_b + p * (target_end - old_b)
-            s.ignite_instances[i].b = new_b
-            push_qev(mut s.ail.ignite_events, old_b, new_b, 1.0 - it.prob, true)
+    if p >= 1.0 - 1e-12 {
+        for i in 0u64..s.ignite_instances.len() {
+            let it = s.ignite_instances[i]
+            if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 && target_end > it.b {
+                let old_b = it.b
+                s.ignite_instances[i].b = target_end
+                push_qev(mut s.ail.ignite_events, old_b, target_end, 1.0 - it.prob, true)
+            }
         }
+        return
     }
-}
-
-/// Consume active Ignites at `t` and re-apply the consumed Ignite via an orb
-/// lasting `orb_dur` seconds (Solerai's Spite: `Solerais_Spite.txt`).
-/// Preserves the raw (pre-RollSpread) Ignite DPS and roll count so repeated
-/// consumption never compounds `RollSpread.best(...)`. Returns the effective
-/// (post-RollSpread) consumed Ignite DPS for pack-spread accounting.
-pub fn CombatSession.consume_ignite_for_orb(mut s: CombatSession, t: f64, orb_dur: f64) -> f64 {
-    if orb_dur <= 0.0 { return 0.0 }
-    let cut = t + 1e-9
-    s.dot_buf.clear()
-    let n_rolls = 0.0
-    let q_none = 1.0
+    // Group active Ignites by distinct un-spread `dps` to keep vector size O(distinct_dps).
+    let grp_dps = Vec.new<f64>()
+    let grp_q = Vec.new<f64>()
+    let grp_max_b = Vec.new<f64>()
+    let grp_cert_b = Vec.new<f64>()
     for i in 0u64..s.ignite_instances.len() {
         let it = s.ignite_instances[i]
         if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
-            s.dot_buf.push(DotProb { dps: it.dps, prob: it.prob })
-            n_rolls += if it.rolls > 0.0 { it.rolls } else { it.prob }
-            q_none = q_none * (1.0 - std.f64.clamp(it.prob, 0.0, 1.0))
+            let it_p = std.f64.clamp(it.prob, 0.0, 1.0)
+            let found = false
+            for g in 0u64..grp_dps.len() {
+                if grp_dps[g] == it.dps {
+                    grp_q[g] = grp_q[g] * (1.0 - it_p)
+                    if it.b > grp_max_b[g] { grp_max_b[g] = it.b }
+                    if it_p >= 1.0 - 1e-12 && it.b > grp_cert_b[g] { grp_cert_b[g] = it.b }
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                grp_dps.push(it.dps)
+                grp_q.push(1.0 - it_p)
+                grp_max_b.push(it.b)
+                grp_cert_b.push(if it_p >= 1.0 - 1e-12 { it.b } else { -1e100 })
+            }
         }
     }
-    if s.dot_buf.len() == 0u64 { return 0.0 }
-    let raw_expected_dps = expected_topk_dot_dps_buf(mut s.dot_buf, 1u64, mut s.dp_buf)
-    if raw_expected_dps <= 0.0 { return 0.0 }
-    let p_active = std.f64.clamp(1.0 - q_none, 0.0, 1.0)
-    if p_active <= 1e-12 { return 0.0 }
-    let raw_dps = raw_expected_dps / p_active
-    let eff_dps = s.ail_cfg.ignite_rolls.best(n_rolls, 1.0) * raw_expected_dps
+    for g in 0u64..grp_dps.len() {
+        let tail_a = if grp_cert_b[g] > -1e99 { grp_cert_b[g] } else { grp_max_b[g] }
+        if target_end <= tail_a + 1e-9 { continue }
+        let tail_p = std.f64.clamp((1.0 - grp_q[g]) * p, 0.0, 1.0)
+        if tail_p < 1e-6 { continue }
+        s.ignite_instances.push(TimedDot {
+            a: tail_a,
+            b: target_end,
+            dps: grp_dps[g],
+            prob: tail_p,
+            rolls: 0.0,
+            is_refresh: true,
+        })
+        push_qev(mut s.ail.ignite_events, tail_a, target_end, 1.0 - tail_p, true)
+    }
+}
+
+/// Consume active Ignites at `t` and re-apply the exact consumed Ignite distribution via
+/// an orb lasting `orb_dur` seconds (Solerai's Spite: `Solerais_Spite.txt`).
+/// Preserves each distinct raw (pre-RollSpread) Ignite DPS level, probability, and roll
+/// count so neither `RollSpread.best(...)` nor multi-Ignite max-overlap distributions are
+/// distorted. Returns the effective (post-RollSpread) consumed Ignite DPS for pack spread.
+pub fn CombatSession.consume_ignite_for_orb(mut s: CombatSession, t: f64, orb_dur: f64) -> f64 {
+    if orb_dur <= 0.0 { return 0.0 }
+    let cut = t + 1e-9
+    let eff_dps = active_ignite_dps_buf(
+        s.ignite_archived.view_of(),
+        s.ignite_instances.view_of(),
+        s.ignite_pruned_to,
+        t,
+        s.ail_cfg.ignite_rolls,
+        mut s.dot_buf,
+        mut s.dp_buf,
+    )
+    if eff_dps <= 0.0 { return 0.0 }
+    // Snapshot active distribution merged by exact raw `dps` (exact for K=1 max-overlap).
+    let grp_dps = Vec.new<f64>()
+    let grp_q = Vec.new<f64>()
+    let grp_rolls = Vec.new<f64>()
+    for i in 0u64..s.ignite_instances.len() {
+        let it = s.ignite_instances[i]
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+            let it_p = std.f64.clamp(it.prob, 0.0, 1.0)
+            let it_r = dot_rolls(it)
+            let found = false
+            for g in 0u64..grp_dps.len() {
+                if grp_dps[g] == it.dps {
+                    grp_q[g] = grp_q[g] * (1.0 - it_p)
+                    grp_rolls[g] = grp_rolls[g] + it_r
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                grp_dps.push(it.dps)
+                grp_q.push(1.0 - it_p)
+                grp_rolls.push(it_r)
+            }
+        }
+    }
+    if grp_dps.len() == 0u64 { return 0.0 }
     clip_dots_at(mut s.ignite_instances, t)
     if s.ail.skip_archive {
         s.ail.ignite_events.clear()
     } else {
         archive_and_clear_qev(mut s.ail.archived_ignite_events, mut s.ail.ignite_events, t)
     }
-    s.ignite_instances.push(TimedDot { a: t, b: t + orb_dur, dps: raw_dps, prob: p_active, rolls: n_rolls })
-    push_qev(mut s.ail.ignite_events, t, t + orb_dur, 1.0 - p_active, true)
+    for g in 0u64..grp_dps.len() {
+        let gp = std.f64.clamp(1.0 - grp_q[g], 0.0, 1.0)
+        if gp <= 1e-12 { continue }
+        let gr = grp_rolls[g]
+        s.ignite_instances.push(TimedDot {
+            a: t,
+            b: t + orb_dur,
+            dps: grp_dps[g],
+            prob: gp,
+            rolls: gr,
+            is_refresh: gr <= 0.0,
+        })
+        push_qev(mut s.ail.ignite_events, t, t + orb_dur, 1.0 - gp, true)
+    }
     eff_dps
 }
 
@@ -1513,7 +1596,7 @@ priv fn clip_dots_at(mut insts: Vec<TimedDot>, t: f64) {
         if it.a < t {
             let b = if it.b < t { it.b } else { t }
             if b > it.a {
-                insts[w] = TimedDot { a: it.a, b, dps: it.dps, prob: it.prob, break_ratio: it.break_ratio, necrotic: it.necrotic, rolls: it.rolls }
+                insts[w] = TimedDot { a: it.a, b, dps: it.dps, prob: it.prob, break_ratio: it.break_ratio, necrotic: it.necrotic, rolls: it.rolls, is_refresh: it.is_refresh }
                 w = w + 1u64
             }
         }
