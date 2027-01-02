@@ -8,6 +8,25 @@ pub struct CmdOutput {
     pub stderr: str,
 }
 
+priv fn default_threads_from_env() -> u64 needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("BLOOD_THREADS") {
+        .Some(raw) => {
+            let s = raw.trim()
+            if s.is_empty() { return 4u64 }
+            let val = 0u64
+            for i in 0u64..s.len() {
+                let b = s.byte(i)
+                if b < 48u8 || b > 57u8 { return 4u64 }
+                let d = (b - 48u8).to_u64()
+                if val > (18446744073709551615u64 - d) / 10u64 { return 4u64 }
+                val = val * 10u64 + d
+            }
+            if val > 0u64 { val } else { 4u64 }
+        },
+        .None => 4u64,
+    }
+}
+
 pub fn show_progress_enabled() -> bool needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("SEBBUILD_PROGRESS") {
         .Some(v) => {
@@ -2721,7 +2740,7 @@ pub fn run_unified_optimize_ex(
     let show_prog = show_progress_enabled()
     let threads: u64 = match uargs.workers {
         .Some(w) => if w > 0i32 { w.to_u64() } else { 1u64 },
-        .None => if uargs.fast { 1u64 } else { 4u64 },
+        .None => if uargs.fast { 1u64 } else { default_threads_from_env() },
     }
 
     if show_prog {
@@ -2754,6 +2773,7 @@ pub fn run_unified_optimize_ex(
             multi,
             target_out_dir,
         )
+        opts.stream_stage_summary = stream_progress
         let res_out = sebbuild.poe_optimizer.optimize_build(repo_root, bid, opts)
         if show_prog {
             match res_out {

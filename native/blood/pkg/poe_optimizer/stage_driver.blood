@@ -2373,6 +2373,7 @@ priv fn try_weapon_with_leech(
         let ids = sync_skill_support_ids(world.gems, sk.supports.view_of())
         if ids.len() != sk.supports.len() { continue }
         let used = sebbuild.poe_opt_skills_spirit.used_lineage_bitset(world.gems, st.skills.view_of(), i.to_i64())
+        let host_ctx = build_host_support_check_ctx(world.gems, st, sk)
         for si in 0u64..world.gems.supports.len() {
             let sup = world.gems.supports[si]
             // Keywords.txt:7172-7188, supports_1.0.1.json:37244-37273.
@@ -2381,7 +2382,7 @@ priv fn try_weapon_with_leech(
             if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv || ids.contains(sup.id) { continue }
             if sup.is_lineage && (!stage.allow_lineage || used.has(sup.id)) { continue }
             if !sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier { continue }
-            if !is_support_allowed_for_skill_in_state(world.gems, st, sk, sup.id, sup.name) { continue }
+            if !is_support_allowed_for_skill_with_ctx(world.gems, st, sk, host_ctx, sup.id, sup.name) { continue }
             for j in 0u64..(ids.len() + 1u64) {
                 let combo = ids.clone()
                 if j < ids.len() { combo[j] = sup.id }
@@ -2936,6 +2937,7 @@ fn run_gear_and_unique_phase(
                         added_alt = added_alt + 1i32
                     }
                     let ci_w = is_ci_active(cur_st)
+                    let weap_trials = Vec.new<sebbuild.poe_types.BuildState>()
                     for bname in cand_bases.view_of() {
                         let upg_opt = synth_weapon_rare_for_stage(
                             world.items, stage, .Weapon1, bname, [], ci_w,
@@ -2963,20 +2965,32 @@ fn run_gear_and_unique_phase(
                                 ) else { continue }
                                 if !stage_budget_ok(world.economy, trial, stage) { continue }
                                 let (tr_rv, _rv_c) = revalidate_skills_for_equipped_weapons(world, spec, stage, trial)
-                                let tr_st = restore_asc_choices(cur_st, tr_rv)
-                                let tr_res = eval_state(world, spec, stage, tr_st)
-                                evals = evals + 1u64
-                                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(tr_res.survival())
-                                let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || tr_res.item_rarity_pct >= stage.min_item_rarity - 0.5
-                                let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(tr_st, tr_res, stage)
-                                if keep_ehp && keep_iir && keep_ch
-                                    && is_strictly_better_for_stage(tr_st, tr_res, cur_st, cur_res, stage, 1e-7)
-                                {
-                                    cur_st = tr_st
-                                    cur_res = tr_res
-                                }
+                                weap_trials.push(restore_asc_choices(cur_st, tr_rv))
                             },
                             .None => (),
+                        }
+                    }
+                    let weap_scores = if threads > 1u64 && weap_trials.len() > 1u64 {
+                        meter_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(
+                            world, stage, weap_trials.view_of(), |t| eval_state(world, spec, stage, t),
+                        )
+                    } else {
+                        let serial = Vec.with_capacity<sebbuild.poe_types.SimResult>(weap_trials.len())
+                        for t in weap_trials.view_of() { serial.push(eval_state(world, spec, stage, t)) }
+                        serial
+                    }
+                    evals = evals + weap_scores.len()
+                    for wi in 0u64..weap_trials.len() {
+                        let tr_st = weap_trials[wi]
+                        let tr_res = weap_scores[wi]
+                        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(tr_res.survival())
+                        let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || tr_res.item_rarity_pct >= stage.min_item_rarity - 0.5
+                        let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(tr_st, tr_res, stage)
+                        if keep_ehp && keep_iir && keep_ch
+                            && is_strictly_better_for_stage(tr_st, tr_res, cur_st, cur_res, stage, 1e-7)
+                        {
+                            cur_st = tr_st.clone()
+                            cur_res = tr_res.clone()
                         }
                     }
                 }
@@ -8749,6 +8763,130 @@ priv fn is_support_allowed_for_skill_with_flags(
 /// - Priority-1 `data/poe2db_1.0/Charged_Slash.txt`: Chaining Projectiles only fire when
 ///   used from Ready Stance, so when Ready Stance is absent, exclude supports whose GGPK
 ///   `require_rpn` requires Projectile/ProjectileSpeed/ProjectileNumber/Chains/RangedAttack.
+struct HostSupportCheckCtx {
+    is_herald: bool,
+    herald_elec_ok: bool,
+    herald_overamp_ok: bool,
+    herald_armour_ok: bool,
+    mech_flags: (bool, bool, bool, bool),
+    host_id: Option<u16>,
+    has_life_spend: bool,
+    is_charged_slash_no_ready: bool,
+    non_proj_types: sebbuild.poe_types.SkillTypeSet,
+}
+
+priv fn build_host_support_check_ctx(
+    db: sebbuild.poe_gems.GemDB,
+    st: sebbuild.poe_types.BuildState,
+    eq: sebbuild.poe_types.EquippedSkill,
+) -> HostSupportCheckCtx {
+    let nk = sebbuild.poe_types.norm_key(eq.name)
+    let is_herald = std.text.starts_with(nk, "herald of ")
+    let herald_elec_ok = !is_herald || sebbuild.poe_opt_skills_spirit.herald_support_allowed(db, st, eq, "Electrocute")
+    let herald_overamp_ok = !is_herald || sebbuild.poe_opt_skills_spirit.herald_support_allowed(db, st, eq, "Overamplification")
+    let herald_armour_ok = !is_herald || sebbuild.poe_opt_skills_spirit.herald_support_allowed(db, st, eq, "Armour Demolisher")
+    let mech_flags = skill_mech_flags_for_state(db, st, eq, false, false)
+    let host_id = sebbuild.poe_opt_skills_spirit.resolve_skill_id(db, eq)
+    let skill_idx = -1i64
+    for i in 0u64..st.skills.len() {
+        if st.skills[i].name == eq.name && st.skills[i].weapon_sets_mask == eq.weapon_sets_mask {
+            skill_idx = i.to_i64()
+            break
+        }
+    }
+    let has_life_spend = sebbuild.poe_opt_skills_spirit.state_has_life_spend_for_skill(st, db, skill_idx)
+    let is_charged_slash_no_ready = nk == "charged slash" && !state_has_ready_stance_source(st)
+    let non_proj_types = sebbuild.poe_types.SkillTypeSet.empty()
+    if is_charged_slash_no_ready {
+        if host_id is .Some(hid) {
+            if hid.to_u64() < db.skills.len() {
+                let base_types = db.skills[hid.to_u64()].skill_types
+                let clear_names: [str; 6] = [
+                    "projectile",
+                    "projectilespeed",
+                    "projectilenumber",
+                    "chains",
+                    "rangedattack",
+                    "projectilesnotfromuser",
+                ]
+                let clear_mask = sebbuild.poe_types.SkillTypeSet.empty()
+                for cn in clear_names {
+                    match db.skill_types.lookup(cn) {
+                        .Some(tid) => clear_mask.set(tid),
+                        .None => (),
+                    }
+                }
+                non_proj_types = sebbuild.poe_types.SkillTypeSet {
+                    words: [
+                        base_types.words[0] - (base_types.words[0] & clear_mask.words[0]),
+                        base_types.words[1] - (base_types.words[1] & clear_mask.words[1]),
+                        base_types.words[2] - (base_types.words[2] & clear_mask.words[2]),
+                        base_types.words[3] - (base_types.words[3] & clear_mask.words[3]),
+                    ],
+                }
+            }
+        }
+    }
+    HostSupportCheckCtx {
+        is_herald,
+        herald_elec_ok,
+        herald_overamp_ok,
+        herald_armour_ok,
+        mech_flags,
+        host_id,
+        has_life_spend,
+        is_charged_slash_no_ready,
+        non_proj_types,
+    }
+}
+
+priv fn is_support_allowed_for_skill_with_ctx(
+    db: sebbuild.poe_gems.GemDB,
+    st: sebbuild.poe_types.BuildState,
+    eq: sebbuild.poe_types.EquippedSkill,
+    ctx: HostSupportCheckCtx,
+    sup_id: u16,
+    sup_name: str,
+) -> bool {
+    if !sebbuild.poe_opt_skills_spirit.equipped_damage_support_useful(st, eq, sup_name) {
+        return false
+    }
+    if ctx.is_herald {
+        let snk = sebbuild.poe_types.norm_key(sup_name)
+        if snk == "electrocute" && !ctx.herald_elec_ok { return false }
+        if snk == "overamplification" && !ctx.herald_overamp_ok { return false }
+        if (snk == "armour demolisher" || snk == "armour demolisher i" || snk == "armour demolisher ii")
+            && !ctx.herald_armour_ok { return false }
+    }
+    if sup_name == "Zerphi's Infamy" && !ctx.has_life_spend { return false }
+    if !is_support_allowed_for_skill_role(db, st, eq, sup_name) {
+        return false
+    }
+    let (has_poison, has_bleed, has_non_ailment_dot, is_spell) = ctx.mech_flags
+    if !sebbuild.poe_opt_skills_spirit.is_support_mechanically_valid_for_skill(
+        eq.name, sup_name, has_poison, has_bleed, has_non_ailment_dot, is_spell,
+    ) {
+        return false
+    }
+    if ctx.host_id is .Some(hid) {
+        if sebbuild.poe_opt_skills_spirit.is_support_excluded_for_host_skill(db, hid, sup_id) {
+            return false
+        }
+    }
+    if ctx.is_charged_slash_no_ready {
+        let si = sup_id.to_u64()
+        if si < db.support_compat.len() {
+            let meta = db.support_compat[si]
+            if meta.require_rpn.len() > 0u64 {
+                if !sebbuild.poe_gems.eval_skill_type_rpn(meta.require_rpn.view_of(), ctx.non_proj_types) {
+                    return false
+                }
+            }
+        }
+    }
+    true
+}
+
 pub fn is_support_allowed_for_skill_in_state(
     db: sebbuild.poe_gems.GemDB,
     st: sebbuild.poe_types.BuildState,
@@ -8756,8 +8894,8 @@ pub fn is_support_allowed_for_skill_in_state(
     sup_id: u16,
     sup_name: str,
 ) -> bool {
-    sebbuild.poe_opt_skills_spirit.herald_support_allowed(db, st, eq, sup_name)
-        && is_support_allowed_for_skill_with_global(db, st, eq, sup_id, sup_name, false, false)
+    let ctx = build_host_support_check_ctx(db, st, eq)
+    is_support_allowed_for_skill_with_ctx(db, st, eq, ctx, sup_id, sup_name)
 }
 
 /// Remove any already-equipped mechanically invalid supports (e.g. `Deadly Poison I/II/III`
@@ -8904,7 +9042,7 @@ priv fn replay_support_axes(
     let keys = Vec.new<str>()
     for i in 0u64..memo.nominations.len() {
         let key = sebbuild.poe_opt_io.serialize_build_state_json(memo.nominations[i])
-        if pool.keys.contains(key) || pool.probe_keys.contains(key) || keys.contains(key) { continue }
+        if pool.key_index.contains_str(key) || pool.probe_index.contains_str(key) || keys.contains(key) { continue }
         pending.push(i)
         keys.push(key)
     }
@@ -12409,6 +12547,7 @@ fn refine_shared_clear(
         if !dash && skill.name != shared.primary_clear_skill { continue }
         let .Some(host) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, skill) else { continue }
         let pool = Vec.new<u16>()
+        let host_ctx = build_host_support_check_ctx(world.gems, current, skill)
         for sup in world.gems.supports.view_of() {
             if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
                 || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier) { continue }
@@ -12417,7 +12556,7 @@ fn refine_shared_clear(
             if sup.more_damage <= 1.0 && sup.more_hit_damage <= 1.0 && sup.more_melee_dmg <= 1.0
                 && sup.more_phys_dmg <= 1.0 && sup.more_max_phys <= 1.0 && sup.more_attack_speed <= 1.0
                 && mech.inc_cdr <= 0.0 && mech.more_cdr <= 1.0 && mech.extra_charge_chance_pct <= 0.0 { continue }
-            if is_support_allowed_for_skill_in_state(world.gems, current, skill, sup.id, sup.name) { pool.push(sup.id) }
+            if is_support_allowed_for_skill_with_ctx(world.gems, current, skill, host_ctx, sup.id, sup.name) { pool.push(sup.id) }
         }
         let high = -1.0
         for _slot in skill.supports.len()..(stage.max_links - 1i32).to_u64() {
@@ -12500,6 +12639,7 @@ fn challenge_dash_links(
     cand.skills[dash].support_ids = []
     let pricing = SupportPricing { costs: [], original: [], within_budget: false }
     let options = Vec.new<u16>()
+    let dash_ctx = build_host_support_check_ctx(world.gems, cand, cand.skills[dash])
     for sup in world.gems.supports.view_of() {
         if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
             || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier) { continue }
@@ -12509,7 +12649,7 @@ fn challenge_dash_links(
             && sup.more_damage <= 1.0 && sup.more_hit_damage <= 1.0 && sup.more_melee_dmg <= 1.0
             && sup.more_phys_dmg <= 1.0 && sup.more_ele_dmg <= 1.0 && sup.more_max_phys <= 1.0
             && sup.more_area_dmg <= 1.0 && sup.close_combat_max_more <= 0.0 { continue }
-        if is_support_allowed_for_skill_in_state(world.gems, cand, cand.skills[dash], sup.id, sup.name) {
+        if is_support_allowed_for_skill_with_ctx(world.gems, cand, cand.skills[dash], dash_ctx, sup.id, sup.name) {
             options.push(sup.id)
         }
     }
@@ -12614,9 +12754,10 @@ fn challenge_clear_groups(
         let best: Option<sebbuild.poe_types.BuildState> = .None
         let best_fun = -1i32
         let best_obj = 0.0
+        let eq_ctx = build_host_support_check_ctx(world.gems, trial, eq)
         for sid in sebbuild.poe_gems.stage_links(world.gems, stage, sebbuild.poe_gems.takes_rare_mods) {
             if eq.support_ids.contains(sid)
-                || !is_support_allowed_for_skill_in_state(world.gems, trial, eq, sid, world.gems.supports[sid.to_u64()].name) { continue }
+                || !is_support_allowed_for_skill_with_ctx(world.gems, trial, eq, eq_ctx, sid, world.gems.supports[sid.to_u64()].name) { continue }
             for j in 0u64..(eq.support_ids.len() + 1u64) {
                 let ids = eq.support_ids.clone()
                 if j < ids.len() { ids[j] = sid }
@@ -13005,7 +13146,7 @@ priv fn pack_gear_ok(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_t
 priv fn rescue_pack_clear(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, work: WorkLimit, mut pool: FinalistPool,
-) -> u64 {
+) -> u64 needs { std.tasks.Tasks } {
     if stage.is_campaign() { return 0u64 }
     let evals = 0u64
     let high = 0.0
@@ -13044,15 +13185,31 @@ priv fn rescue_pack_clear(
                 else { Vec.new<sebbuild.poe_types.LiteralItem>() }
             gear_add_uniques_and_runes(world, spec, stage, current, slot, world.uniques.entries.len().to_i32(), mut options)
             let base = current.clone()
+            let slot_trials = Vec.new<sebbuild.poe_types.BuildState>()
             for item in options.view_of() {
                 let t = sebbuild.poe_opt_repairs.with_item_replaced(base, slot, item)
                 if !stage_budget_ok(world.economy, t, stage) { continue }
-                let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
-                evals += 1u64
+                slot_trials.push(t)
+            }
+            let slot_scores = if slot_trials.len() > 1u64 {
+                meter_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(
+                    world, stage, slot_trials.view_of(), |t| sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay),
+                )
+            } else {
+                let serial = Vec.with_capacity<sebbuild.poe_types.SimResult>(slot_trials.len())
+                for t in slot_trials.view_of() {
+                    serial.push(sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay))
+                }
+                serial
+            }
+            evals += slot_scores.len()
+            for ti in 0u64..slot_trials.len() {
+                let t = slot_trials[ti]
+                let r = slot_scores[ti]
                 if r.clear_timeline.dps <= high || !r.legal || !stage.meets_ehp_floor(r.survival()) { continue }
                 if shared && !pack_gear_ok(world, stage, t, r) { continue }
                 high = r.clear_timeline.dps
-                current = t
+                current = t.clone()
             }
         }
         let _ = charge_layout_trial(world, spec, stage, current, mut pool)
@@ -13072,10 +13229,11 @@ priv fn rescue_pack_clear(
                 if work.spent(world) { break }
                 let peak = 0.0
                 let winner = current.clone()
+                let rescue_ctx = build_host_support_check_ctx(world.gems, current, current.skills[index])
                 for sup in world.gems.supports.view_of() {
                     if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
                         || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
-                        || ids.contains(sup.id) || !is_support_allowed_for_skill_in_state(world.gems, current, current.skills[index], sup.id, sup.name) { continue }
+                        || ids.contains(sup.id) || !is_support_allowed_for_skill_with_ctx(world.gems, current, current.skills[index], rescue_ctx, sup.id, sup.name) { continue }
                     let combo = ids.clone()
                     combo.push(sup.id)
                     let .Some(t) = support_trial_state(world, stage, current, index, host, combo.view_of(), price) else { continue }
@@ -13132,11 +13290,12 @@ priv fn append_clear_link_repairs(
     // damage, then challenge the resulting groups with actual wave replays.
     // Never carry another host's socket, price or compatibility decisions.
     let pool = Vec.new<u16>()
+    let clear_ctx = build_host_support_check_ctx(world.gems, st, eq)
     for sup in world.gems.supports.view_of() {
         if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
             || (sup.is_lineage && !stage.allow_lineage)
             || (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier)
-            || !is_support_allowed_for_skill_in_state(world.gems, st, eq, sup.id, sup.name) { continue }
+            || !is_support_allowed_for_skill_with_ctx(world.gems, st, eq, clear_ctx, sup.id, sup.name) { continue }
         pool.push(sup.id)
     }
     let evals = 0u64
@@ -13452,11 +13611,8 @@ fn challenge_final_loadout(
         // Even a certified short-window winner can have an open link
         // that wins on full layouts. Admit every sustainable alternative
         // before checking the independent reference or carrying certificates.
-        for i in 0u64..pool.keys.len() {
-            if pool.keys[i] == key {
-                total_evals += measure_open_mapping_links(world, spec, stage, i, threads, mut pool)
-                break
-            }
+        if pool.key_index.lookup(key) is .Some(i) {
+            total_evals += measure_open_mapping_links(world, spec, stage, i, threads, mut pool)
         }
         if reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured) {
             checks = FinalChecks {}
@@ -13468,7 +13624,7 @@ fn challenge_final_loadout(
         // Recovery can change both the mapping spender and the affordable
         // boss opener. Only challenge an admitted, fully measured host.
         if !stage.is_campaign() && sebbuild.poe_gems.needs_frenzy(world.gems, out_st.primary_clear_skill)
-            && pool.keys.contains(key) && measured.clear_timeline.frenzy_wait_s > 0.0 {
+            && pool.key_index.contains_str(key) && measured.clear_timeline.frenzy_wait_s > 0.0 {
             let extra = Vec.new<sebbuild.poe_types.BuildState>()
             // The refinement below reads these replays from the pool.
             let ahead = Vec.new<sebbuild.poe_types.BuildState>()
@@ -13697,20 +13853,22 @@ fn challenge_final_loadout(
     total_evals
 }
 
-priv fn optimize_stage_from_seed(
+struct StageShared {
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    tree_masks: sebbuild.poe_tree_solver.TreeFlagMasks,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    ci_incompat: sebbuild.poe_types.BitSet88,
+    ci_idx: i32,
+    early_held: Vec<std.sync.Atomic<u64>>,
+    mid_held: Vec<std.sync.Atomic<u64>>,
+}
+
+priv fn eval_prev_opt_short(
     world: sebbuild.poe_sim.WorldContext,
-    asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
     spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    opts: OptimizeOptions,
-    warm: Option<sebbuild.poe_types.UnifiedStageResult>,
-    mut alternatives: Vec<sebbuild.poe_types.BuildState>,
-) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
-    let stage = stage.clone()
-    // Regression guards inside the search compare short-window scores.
-    // Stored metrics use measured layouts and are not comparable.
-    let prev_opt: Option<sebbuild.poe_types.UnifiedStageResult> = match prev_opt {
+) -> Option<sebbuild.poe_types.UnifiedStageResult> {
+    match prev_opt {
         .Some(pr) => {
             let prior = pr.clone()
             for prior_stage in spec.stages.view_of() {
@@ -13722,6 +13880,78 @@ priv fn optimize_stage_from_seed(
             .Some(prior)
         },
         .None => .None,
+    }
+}
+
+priv fn sync_cur_from_pool(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    pool_st: sebbuild.poe_types.BuildState,
+    mut cur_st: sebbuild.poe_types.BuildState,
+    mut cur_res: sebbuild.poe_types.SimResult,
+) -> u64 {
+    if sebbuild.poe_opt_io.serialize_build_state_json(pool_st) == sebbuild.poe_opt_io.serialize_build_state_json(cur_st) {
+        return 0u64
+    }
+    cur_st = pool_st.clone()
+    cur_res = eval_state(world, spec, stage, cur_st)
+    1u64
+}
+
+priv fn optimize_stage_from_seed(
+    world: sebbuild.poe_sim.WorldContext,
+    asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    opts: OptimizeOptions,
+    warm: Option<sebbuild.poe_types.UnifiedStageResult>,
+    mut alternatives: Vec<sebbuild.poe_types.BuildState>,
+) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let b = world.tree_bundle_for_class(spec.class_name)
+    let tm = sebbuild.poe_tree_solver.build_flag_masks(b.csr)
+    let kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, b, spec.class_name)
+    let ci = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(b.raw_id_to_idx)
+    let cx = match b.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+        .Some(i) => i,
+        .None => -1i32,
+    }
+    let sh = StageShared {
+        bundle: b,
+        tree_masks: tm,
+        kw_table: kw,
+        ci_incompat: ci,
+        ci_idx: cx,
+        early_held: [],
+        mid_held: [],
+    }
+    let (out, _stopped) = optimize_stage_from_seed_shared(
+        world, asc_meta, spec, stage, prev_opt, opts, warm, mut alternatives, sh, .None, .None,
+    )
+    out
+}
+
+priv fn optimize_stage_from_seed_shared(
+    world: sebbuild.poe_sim.WorldContext,
+    asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    opts: OptimizeOptions,
+    warm: Option<sebbuild.poe_types.UnifiedStageResult>,
+    mut alternatives: Vec<sebbuild.poe_types.BuildState>,
+    shared: StageShared,
+    pre_prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    pre_seed: Option<PreparedSeed>,
+) -> (StageOptOutcome, bool) needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let stage = stage.clone()
+    // Regression guards inside the search compare short-window scores.
+    // Stored metrics use measured layouts and are not comparable.
+    let prev_opt: Option<sebbuild.poe_types.UnifiedStageResult> = if pre_prev is .Some(_) {
+        pre_prev
+    } else {
+        eval_prev_opt_short(world, spec, prev_opt)
     }
     let frontier = CandidateFrontier {}
     let t0 = StageTimer.start(world, stage)
@@ -13735,19 +13965,17 @@ priv fn optimize_stage_from_seed(
     let checked_discrete = 0i32
     let discrete_audit_ok = false
 
-    let bundle = world.tree_bundle_for_class(spec.class_name)
-    let tree_masks = sebbuild.poe_tree_solver.build_flag_masks(bundle.csr)
-    let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
-    let ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
-    let ci_idx = match bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
-        .Some(i) => i,
-        .None => -1i32,
-    }
+    let bundle = shared.bundle
+    let tree_masks = shared.tree_masks
+    let kw_table = shared.kw_table
+    let ci_incompat = shared.ci_incompat
+    let ci_idx = shared.ci_idx
 
     // Phase 0: Seed + full item assembly + optional carry-forward.
-    let (seed_st, seed_res, arch, wstyle, carried, e0) = build_initial_seed_and_carry(
-        world, spec, stage, prev_opt, cfg, opts,
-    )
+    let (seed_st, seed_res, arch, wstyle, carried, e0) = match pre_seed {
+        .Some(ps) => (ps.seed.clone(), ps.seed_res.clone(), ps.arch.clone(), ps.wstyle.clone(), ps.carried, ps.evals),
+        .None => build_initial_seed_and_carry(world, spec, stage, prev_opt, cfg, opts),
+    }
     total_evals = total_evals + e0
 
     // Gems and prices of a planned start must see its keystones from the first step.
@@ -13903,10 +14131,12 @@ priv fn optimize_stage_from_seed(
         }
 
         // Phase 2: Global passive tree solve + polish + WS split + hygiene.
-        let p2_deadline_ns: u64 = if cfg.is_fast {
+        let p2_deadline_ns: u64 = if cfg.is_fast && !rebuild {
             0u64
         } else {
-            let p3_p5_reserve_s = if stage.tier == .Chase || stage.stage_num >= 10i32 {
+            let p3_p5_reserve_s = if cfg.is_fast {
+                0.0
+            } else if stage.tier == .Chase || stage.stage_num >= 10i32 {
                 18.0
             } else if stage.tier == .Late || stage.stage_num == 9i32 {
                 12.0
@@ -14088,6 +14318,9 @@ priv fn optimize_stage_from_seed(
             ci_start_idxs.push(idx)
         }
         let ci_hops_opt = shortest_tree_distance_hops(bundle.csr, ci_start_idxs.view_of(), ci_idx)
+        let cur_basin_key = sebbuild.poe_opt_io.serialize_build_state_json(cur_st)
+        let last_adapt_key = cur_basin_key.clone()
+        let last_adapt_res: Option<sebbuild.poe_types.SimResult> = .Some(cur_res.clone())
         let mb = sebbuild.poe_opt_basins.run_all_basin_probes(
             probes.view_of(), cur_st, cur_res, spec, stage, world.catalog, basin_cands.view_of(),
             budget_s, ci_hops_opt, prev_had_ci, false, mut archive,
@@ -14119,15 +14352,34 @@ priv fn optimize_stage_from_seed(
                         beam_rounds: 1i32,
                         polish_max_cycles: if eff_b < 4.0 { 1i32 } else { 2i32 },
                     }
-                    let sr0 = eval_state(world, spec, stage, s)
+                    let sk = sebbuild.poe_opt_io.serialize_build_state_json(s)
+                    let sr0 = match last_adapt_res {
+                        .Some(lr) => {
+                            if sk == last_adapt_key { lr.clone() }
+                            else if sk == cur_basin_key { cur_res.clone() }
+                            else {
+                                basin_adapt_cnt = basin_adapt_cnt + 1u64
+                                eval_state(world, spec, stage, s)
+                            }
+                        },
+                        .None => {
+                            if sk == cur_basin_key { cur_res.clone() }
+                            else {
+                                basin_adapt_cnt = basin_adapt_cnt + 1u64
+                                eval_state(world, spec, stage, s)
+                            }
+                        },
+                    }
                     let adapt_dl_ns = clock_ns(world, stage) + (eff_b * 1000000000.0).to_u64()
                     let clamped_dl_ns = if adapt_dl_ns < basin_deadline_ns { adapt_dl_ns } else { basin_deadline_ns }
-                    let (st_t, _res_t, e_t) = run_tree_phase_with_deadline_and_req(
+                    let (st_t, res_t, e_t) = run_tree_phase_with_deadline_and_req(
                         world, bundle, tree_masks, kw_table, ci_incompat, ci_idx,
                         spec, stage, prev_opt, iter_cfg, s, sr0, clamped_dl_ns,
                         seed.extra_required_node, false,
                     )
-                    basin_adapt_cnt = basin_adapt_cnt + e_t + 1u64
+                    basin_adapt_cnt = basin_adapt_cnt + e_t
+                    last_adapt_key = sebbuild.poe_opt_io.serialize_build_state_json(st_t)
+                    last_adapt_res = .Some(res_t.clone())
                     st_t
                 }
             },
@@ -14411,6 +14663,15 @@ priv fn optimize_stage_from_seed(
         total_evals += search_gear_frontier(world, spec, stage, cur_st, cur_res, prev_opt, cfg.is_fast, mut late)
         for st in late.view_of() { total_evals += frontier.add(world, spec, stage, st) }
     }
+    if !shared.early_held.is_empty() {
+        let ek = early_frontier_held_key(
+            stage, prev_opt, cur_st, cur_res.legal, best_legal_st,
+            frontier.states.view_of(), gear_origin, cfg.is_fast, opts.start, arch, wstyle,
+        )
+        if early_held_check(shared.early_held.view_of(), stage.meter, ek) {
+            return (stopped_outcome(world, stage, t0, total_evals, cur_st, cur_res), true)
+        }
+    }
     total_evals += fit_frontier(world, spec, stage, prev_opt, cfg, bundle, tree_masks, kw_table,
         ci_incompat, ci_idx, mut frontier)
     if !finalist_tree_ok(bundle, stage, cur_st) {
@@ -14480,9 +14741,7 @@ priv fn optimize_stage_from_seed(
             total_evals += fit_pack_utilities(world, spec, stage, mut pool)
             let (idx, rank) = measured_rank(world, spec, stage, mut pool)
             if idx < pool.keys.len() {
-                cur_st = pool.states[idx].clone()
-                cur_res = eval_state(world, spec, stage, cur_st)
-                total_evals += 1u64
+                total_evals += sync_cur_from_pool(world, spec, stage, pool.states[idx], mut cur_st, mut cur_res)
                 pool.qualified = rank >= 2i32
             }
         }
@@ -14495,9 +14754,7 @@ priv fn optimize_stage_from_seed(
         total_evals += refine_charge_rotation(world, spec, stage, cur_st, 0u64, mut extra, mut pool)
         let (idx, rank) = measured_rank(world, spec, stage, mut pool)
         if idx < pool.keys.len() {
-            cur_st = pool.states[idx].clone()
-            cur_res = eval_state(world, spec, stage, cur_st)
-            total_evals += 1u64
+            total_evals += sync_cur_from_pool(world, spec, stage, pool.states[idx], mut cur_st, mut cur_res)
             pool.qualified = rank >= 2i32
         }
     }
@@ -14515,9 +14772,7 @@ priv fn optimize_stage_from_seed(
         }
         let (idx, rank) = measured_rank(world, spec, stage, mut pool)
         if idx < pool.keys.len() {
-            cur_st = pool.states[idx].clone()
-            cur_res = eval_state(world, spec, stage, cur_st)
-            total_evals += 1u64
+            total_evals += sync_cur_from_pool(world, spec, stage, pool.states[idx], mut cur_st, mut cur_res)
             pool.qualified = rank >= 2i32
         }
     }
@@ -14562,6 +14817,15 @@ priv fn optimize_stage_from_seed(
         }
     }
     if !cfg.is_fast {
+        if !shared.mid_held.is_empty() {
+            let mk = early_pool_held_key(
+                stage, prev_opt, cur_st, pool.keys.view_of(), pool.probe_keys.view_of(),
+                pool.compare_mapping, pool.qualified, arch, wstyle,
+            )
+            if early_held_check(shared.mid_held.view_of(), stage.meter, mk) {
+                return (stopped_outcome(world, stage, t0, total_evals, cur_st, cur_res), true)
+            }
+        }
         total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
         // Complete boss packages need the finished bar: before the polish
         // its budget, sockets and mapping links are still spoken for.
@@ -14597,7 +14861,7 @@ priv fn optimize_stage_from_seed(
         }
     }
     note_held_build(world, stage, prev_opt, cur_st)
-    if world.meters.held_before(stage.meter) { return stopped_outcome(world, stage, t0, total_evals, cur_st, cur_res) }
+    if world.meters.held_before(stage.meter) { return (stopped_outcome(world, stage, t0, total_evals, cur_st, cur_res), false) }
     // P7 probes fight samples. Only compare their measured finalist
     // against the measured reference after the final replay.
     let search_floor = sebbuild.poe_types.DamageBenchmark {}
@@ -14842,7 +15106,7 @@ priv fn optimize_stage_from_seed(
         if discrete_verified { improving_discrete = 0i32 }
         for _conv in 0i32..16i32 {
             // Another run may have noted the same build a little later than this one.
-            if world.meters.held_before(stage.meter) { return stopped_outcome(world, stage, t0, total_evals, cur_st, cur_res) }
+            if world.meters.held_before(stage.meter) { return (stopped_outcome(world, stage, t0, total_evals, cur_st, cur_res), false) }
             let rem_round_s = remaining_stage_s(world, t0, deadline_ms)
             if rem_round_s <= 0.25 { break }
             let any_changed = false
@@ -15206,10 +15470,6 @@ priv fn optimize_stage_from_seed(
             discrete_settled = false
         }
     }
-    if !zm_post_chg && !post_changed {
-        cur_res = eval_state(world, spec, stage, cur_st)
-        total_evals = total_evals + 1u64
-    }
 
     // Post-Phase-7 dead-archetype leaf pruning + passive refill (includes 2-leaf-release
     // 3-node hygiene-clean path fill before last-resort +5 Attribute frontier fallback)
@@ -15395,7 +15655,7 @@ priv fn optimize_stage_from_seed(
             mut discrete_audit_ok, mut discrete_settled,
         )
     }
-    if world.meters.held_before(stage.meter) { return stopped_outcome(world, stage, t0, total_evals, out_st, out_res) }
+    if world.meters.held_before(stage.meter) { return (stopped_outcome(world, stage, t0, total_evals, out_st, out_res), false) }
     let short_floor = stage.damage_benchmark
     let short = out_res.clone()
     stage.damage_benchmark = .None
@@ -15431,7 +15691,7 @@ priv fn optimize_stage_from_seed(
         if !stage_budget_ok(world.economy, trial, stage) || !finalist_tree_ok(bundle, stage, trial)
             || respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) { continue }
         let key = sebbuild.poe_opt_io.serialize_build_state_json(trial)
-        if pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
+        if pool.key_index.contains_str(key) || pool.probe_index.contains_str(key) { continue }
         let r = eval_state(world, spec, stage, trial)
         total_evals += 1u64
         if r.legal { let _ = measure_or_reuse(world, spec, trial, r, mut pool) }
@@ -15446,7 +15706,7 @@ priv fn optimize_stage_from_seed(
         append_splash_anoints(world, spec, pool.states[leader], mut choices)
         for trial in choices {
             let key = sebbuild.poe_opt_io.serialize_build_state_json(trial)
-            if pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
+            if pool.key_index.contains_str(key) || pool.probe_index.contains_str(key) { continue }
             let r = eval_state(world, spec, stage, trial)
             total_evals += 1u64
             let _ = measure_or_reuse(world, spec, trial, r, mut pool)
@@ -15559,7 +15819,7 @@ priv fn optimize_stage_from_seed(
         pob_ehp_status: "",
         search_limits_hit: std.text.join(pool.limits_hit, "; "),
     }
-    StageOptOutcome {
+    (StageOptOutcome {
         stage_result: sr,
         archetype: final_arch,
         elapsed_ms: elapsed_ms,
@@ -15569,7 +15829,7 @@ priv fn optimize_stage_from_seed(
         basin_probes_improved: probes_improved,
         repair_passes_changed: repair_changed,
         warnings: warnings,
-    }
+    }, false)
 }
 
 pub fn optimize_stage(

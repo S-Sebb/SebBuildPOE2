@@ -10,6 +10,7 @@ pub struct OptimizeOptions {
     pub no_upload: bool = true,
     pub stage_filter: Option<i32> = .None,
     pub progress_verbose: bool = false,
+    pub stream_stage_summary: bool = false,
     pub threads: u64 = 1u64,
     pub out_dir: Option<str> = .None,
     pub stage_filters: Vec<i32> = Vec.new(),
@@ -1388,6 +1389,7 @@ pub fn build_skill_opt_ctx(
     for pair in req_by_asc.view_of() {
         asc_granted.push((pair.1.clone(), ""))
     }
+    let persistent_sups = collect_persistent_spirit_sup_ids(world.gems)
     sebbuild.poe_opt_skills_spirit.SkillOptContext {
         avs: if avs > 0i32 { avs } else { 100i32 },
         avd: if avd > 0i32 { avd } else { 100i32 },
@@ -1413,11 +1415,22 @@ pub fn build_skill_opt_ctx(
         duration_skill_ids: [],
         shock_ground_skill_ids: [],
         cdr_utility_skill_ids: [],
-        persistent_spirit_sup_ids: [],
+        persistent_spirit_sup_ids: persistent_sups,
         ci_dead_sup_ids: [],
         max_budget_div: bud,
         lineage_price_by_id: lineage_prices,
     }
+}
+
+priv fn collect_persistent_spirit_sup_ids(db: sebbuild.poe_gems.GemDB) -> Vec<u16> {
+    let out = Vec.new<u16>()
+    for si in 0u64..db.supports.len() {
+        let sup = db.supports[si]
+        if sup.add_spirit > 0u16 || (sup.reservation_mult_pct > 0u16 && sup.reservation_mult_pct != 100u16) {
+            out.push(sup.id)
+        }
+    }
+    out
 }
 
 pub fn build_spirit_opt_ctx(
@@ -1460,7 +1473,7 @@ pub fn build_spirit_opt_ctx(
         global_inc_res_eff_pct: 0.0,
         less_spirit_res_eff_pct: 0.0,
         pool_skill_ids: spirit_pool,
-        persistent_sup_ids: [],
+        persistent_sup_ids: sk_ctx.persistent_spirit_sup_ids.clone(),
         ci_dead_sup_ids: [],
         required_skill_by_node: sk_ctx.required_skill_by_node.clone(),
         max_budget_div: sk_ctx.max_budget_div,

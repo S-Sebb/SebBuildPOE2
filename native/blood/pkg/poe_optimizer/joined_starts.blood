@@ -48,6 +48,66 @@ fn stopped_outcome(
     }
 }
 
+// Write-once per checkpoint array so an earlier run can never clobber a slot
+// a later stopped run already matched. Returns true only when a strictly
+// earlier run index (1..meter) already recorded the same key.
+fn early_held_check(
+    slots: [std.sync.Atomic<u64>],
+    meter: u64,
+    key: u64,
+) -> bool {
+    if meter == 0u64 || meter >= slots.len() { return false }
+    let norm = if key == 0u64 { 1u64 } else { key }
+    slots[meter].store(norm, .Relaxed)
+    for m in 1u64..meter {
+        if slots[m].load(.Relaxed) == norm { return true }
+    }
+    false
+}
+
+fn early_frontier_held_key(
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+    res_legal: bool,
+    best_legal_st: Option<sebbuild.poe_types.BuildState>,
+    frontier_states: [sebbuild.poe_types.BuildState],
+    gear_origin: str,
+    is_fast: bool,
+    start: StageStart,
+    arch: str,
+    wstyle: str,
+) -> u64 {
+    let h = held_build_key(stage, prev_opt, st)
+    h = sebbuild.poe_opt_io.fnv1a_str(h, "${is_fast}|${res_legal}|${start}|${arch}|${wstyle}|${gear_origin}")
+    if best_legal_st is .Some(bs) {
+        h = sebbuild.poe_opt_io.fnv1a_str(h, sebbuild.poe_opt_io.serialize_build_state_json(bs))
+    }
+    h = sebbuild.poe_opt_io.fnv1a_str(h, "|${frontier_states.len()}|")
+    for fs in frontier_states {
+        h = sebbuild.poe_opt_io.fnv1a_str(h, sebbuild.poe_opt_io.serialize_build_state_json(fs))
+    }
+    if h == 0u64 { 1u64 } else { h }
+}
+
+fn early_pool_held_key(
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+    pool_keys: [str],
+    probe_keys: [str],
+    compare_mapping: bool,
+    qualified: bool,
+    arch: str,
+    wstyle: str,
+) -> u64 {
+    let h = held_build_key(stage, prev_opt, st)
+    h = sebbuild.poe_opt_io.fnv1a_str(h, "${compare_mapping}|${qualified}|${arch}|${wstyle}|${pool_keys.len()}|${probe_keys.len()}|")
+    h = sebbuild.poe_opt_io.fnv1a_strs(h, pool_keys)
+    h = sebbuild.poe_opt_io.fnv1a_strs(h, probe_keys)
+    if h == 0u64 { 1u64 } else { h }
+}
+
 // Read only when every run of the stage is done.
 fn distinct_runs(world: sebbuild.poe_sim.WorldContext, runs: [PathRun]) -> Vec<PathRun> {
     [r.clone() for r in runs if !world.meters.held_before(r.meter)]
