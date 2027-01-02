@@ -50,7 +50,8 @@ test "load all 501 uniques and 127 corrupted implicits" {
         }
         assert is_unique_modeled_and_safe(db, "Kaom's Heart")
         assert is_unique_modeled_and_safe(db, "Killjoy")
-        assert !is_unique_modeled_and_safe(db, "Indigon")
+        // W2-U2 modeled Indigon's cost increase, spell damage ramp, and mana recovery restriction.
+        assert is_unique_modeled_and_safe(db, "Indigon")
         assert !is_unique_modeled_and_safe(db, "Definitely Not A Real Unique")
         assert is_unique_modeled_and_safe(db, "Grand Spectrum")
         assert is_unique_modeled_and_safe(db, "The Adorned")
@@ -96,8 +97,8 @@ test "CI-fatal gating, slot conflicts, zero-phys bases, and Mageblood variants" 
         let amulets_ci = prescreen_uniques_for_slot(db, .Amulet, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: true, ele_to_chaos_active: false }, .None)
         let amulets_life = prescreen_uniques_for_slot(db, .Amulet, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         assert !amulets_ci.contains(reigns_id)
-        // Its self-inflicted Corrupted Blood is not simulated.
-        assert !amulets_life.contains(reigns_id)
+        // W2-U2 models Reins of the Lord's self-inflicted Corrupted Blood penalty on non-CI builds.
+        assert amulets_life.contains(reigns_id)
 
         // Slot conflicts: The Bringer of Rain disables Body; Thief's Torment bans other Ring
         let bor_id = db.get_id("The Bringer of Rain") ?? 65535u16
@@ -186,7 +187,8 @@ test "W4-07 Fix 1: UFLAG_CI_FATAL only flags genuinely CI-fatal uniques" {
         let bodies_ci = prescreen_uniques_for_slot(db, .Body, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: true, ele_to_chaos_active: false }, .None)
         assert helms_ci.contains(db.get_id("Atziri's Disdain") ?? 65535u16)
         assert bodies_ci.contains(db.get_id("Atziri's Splendour") ?? 65535u16)
-        assert !bodies_ci.contains(db.get_id("The Unleashed") ?? 65535u16)
+        // W2-U2 models The Unleashed's conditional ES bypass; it is not UFLAG_CI_FATAL (line 160).
+        assert bodies_ci.contains(db.get_id("The Unleashed") ?? 65535u16)
         assert !bodies_ci.contains(db.get_id("The Black Doubt") ?? 65535u16)
         assert !bodies_ci.contains(db.get_id("The Covenant") ?? 65535u16)
     }

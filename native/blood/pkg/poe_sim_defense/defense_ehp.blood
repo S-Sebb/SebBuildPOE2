@@ -152,6 +152,14 @@ pub struct DefenseExtras {
     pub reflected_armour_red_flat: f64 = 0.0,
     pub ward_cost_drain: f64 = 0.0,
     pub reflect_shock_to_self: bool = false,
+    // W2-U2 drawback-unique defense flags (all default to inert / no penalty)
+    pub dot_bypasses_es: bool = false,
+    pub low_life_non_flask_rec_cap: bool = false,
+    pub widows_reign_damage_reserves_life: bool = false,
+    pub mahuxotl_everlasting_sacrifice: bool = false,
+    pub self_chill_on_hit_risk: bool = false,
+    pub self_shock_inc_dmg_pct: f64 = 0.0,
+    pub corrupted_blood_extra_loss_mult: f64 = 1.0,
     pub has_abyssus: bool = false,
     pub max_rage: f64 = 0.0,
     pub rage_effect: f64 = 1.0,
@@ -794,13 +802,20 @@ pub fn compute_defense_for_ws_with(
     let bare: bool = ex.bare_pob
 
     let eff_self_cursed: bool = if bare { false } else { ex.self_cursed || ex.has_atziri_allure || ex.curses_reflected_to_self }
+    // Mahuxotl's Machination (Everlasting Sacrifice): +5% to all max resistances in combat when max_es > 0
+    // (capped at 90%), paired with ES sacrifice down to 50% standing effective ES buffer.
+    let mahu_on: bool = !bare && ex.mahuxotl_everlasting_sacrifice && ws_stats.max_es > 0.0 && !is_eb
+    let mahu_res_bonus: f64 = if mahu_on { 5.0 } else { 0.0 }
     let (net_fire, net_cold, net_light, net_chaos) = resolve_net_resistances(
         ws_stats, ex, eff_self_cursed, !bare && ex.has_seraphs_heart, is_ci,
-        ws_stats.max_res[1u64], ws_stats.max_res[2u64], ws_stats.max_res[3u64],
+        std.f64.min(90.0, ws_stats.max_res[1u64] + mahu_res_bonus),
+        std.f64.min(90.0, ws_stats.max_res[2u64] + mahu_res_bonus),
+        std.f64.min(90.0, ws_stats.max_res[3u64] + mahu_res_bonus),
     )
 
     // Eldritch Battery converts ES to Mana (if caller has not already zeroed max_es).
-    let eff_es: f64 = if is_eb { 0.0 } else { std.f64.max(0.0, ws_stats.max_es) }
+    let eff_es_raw: f64 = if is_eb { 0.0 } else { std.f64.max(0.0, ws_stats.max_es) }
+    let eff_es: f64 = if mahu_on { eff_es_raw * 0.50 } else { eff_es_raw }
     let avail_mana: f64 = if is_eb { std.f64.max(0.0, ws_stats.max_mana + ws_stats.max_es) } else { std.f64.max(0.0, ws_stats.max_mana) }
     let unres_life: f64 = if ex.life_reserved_pct > 0.0 {
         ws_stats.max_life * std.f64.max(0.0, 1.0 - ex.life_reserved_pct / 100.0)
@@ -936,7 +951,8 @@ pub fn compute_defense_for_ws_with(
     let ehp_only_s: f64 = ev_cap_ehp_s
 
     let eff_abyssus: f64 = if !bare { effective_abyssus_inc_taken_pct(ws_stats, ex) } else { 0.0 }
-    let all_taken_inc: f64 = ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct
+    let all_taken_inc_base: f64 = ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct + (if bare { 0.0 } else { ex.self_shock_inc_dmg_pct })
+    let all_taken_inc: f64 = all_taken_inc_base
     // Live Priority-1 poe2db.tw/us/Abyssus & uniques_1.0.json:7918:
     // "Every Rage also grants 1% increased physical Damage Taken" (physical only).
     let phys_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.phys_dmg_taken_inc_pct + eff_abyssus) / 100.0)
@@ -1071,9 +1087,39 @@ pub fn compute_defense_for_ws_with(
 
     let pdr_cap_d: f64 = std.f64.clamp(ex.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
 
+    // Reins of the Lord: unreduced Corrupted Blood extra Life Loss penalty on non-CI hits.
+    if !bare && !is_ci && ex.corrupted_blood_extra_loss_mult > 1.0 && cur_life > 0.0 {
+        let cb_prev_total: f64 = pool_val
+        let cb_prev_ch: f64 = ch_pool_val
+        cur_life = std.f64.max(1.0, cur_life / ex.corrupted_blood_extra_loss_mult)
+        let cb_new_total: f64 = cur_es + cur_life
+        let cb_new_ch: f64 = 0.5 * cur_es + cur_life
+        if cb_prev_total > 0.0 { es_s = es_s * (cb_new_total / cb_prev_total) }
+        if cb_prev_ch > 0.0 { cs = cs * (cb_new_ch / cb_prev_ch) }
+        pool_val = cb_new_total
+        ch_pool_val = cb_new_ch
+    }
+
     if !bare {
         if ex.overencumbrance_on_dodge_roll {
             ehp_only_s = ehp_only_s * 0.92
+        }
+        // Widow's Reign: Life lost from hits is Reserved until 3s without taking damage to Life.
+        if ex.widows_reign_damage_reserves_life && !is_ci {
+            ehp_only_s = ehp_only_s * 0.70
+        }
+        // Icefang Orbit / Venopuncture: self-Chill risk when hit while Poisoned/Bleeding.
+        if ex.self_chill_on_hit_risk {
+            ehp_only_s = ehp_only_s * 0.90
+        }
+        // The Black Doubt: DoT bypasses Energy Shield (penalizes ES-heavy builds).
+        if ex.dot_bypasses_es && cur_es > 0.0 && !is_ci {
+            let es_share: f64 = cur_es / std.f64.max(1.0, cur_es + cur_life)
+            ehp_only_s = ehp_only_s * std.f64.max(0.50, 1.0 - 0.30 * es_share)
+        }
+        // Cat O' Nine Tails: non-flask Life recovery capped at Low Life (35% max Life).
+        if ex.low_life_non_flask_rec_cap && !is_ci {
+            ehp_only_s = ehp_only_s * 0.65
         }
     }
 
@@ -1337,7 +1383,9 @@ priv fn estimate_pob2_total_ehp_core(
     let is_bm: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
     let is_campaign: bool = enemy_lv < 65i32 && !boss
 
-    let eff_es: f64 = if is_eb { 0.0 } else { std.f64.max(0.0, max_es_ov) }
+    let mahu_on_ehp: bool = include_combat_mods && ex.mahuxotl_everlasting_sacrifice && max_es_ov > 0.0 && !is_eb
+    let eff_es_raw: f64 = if is_eb { 0.0 } else { std.f64.max(0.0, max_es_ov) }
+    let eff_es: f64 = if mahu_on_ehp { eff_es_raw * 0.50 } else { eff_es_raw }
     let avail_mana: f64 = if is_eb { std.f64.max(0.0, ws_stats.max_mana + max_es_ov) } else { std.f64.max(0.0, ws_stats.max_mana) }
     let unres_life: f64 = if ex.life_reserved_pct > 0.0 {
         ws_stats.max_life * std.f64.max(0.0, 1.0 - ex.life_reserved_pct / 100.0)
@@ -1394,11 +1442,16 @@ priv fn estimate_pob2_total_ehp_core(
     // Every attack of the standard enemy brings all three Elements.
     let hit_max_res = hit * ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_ELE_RES_IF_HIT_RECENTLY)
     let eff_self_cursed: bool = include_combat_mods && (ex.self_cursed || ex.has_atziri_allure || ex.curses_reflected_to_self)
+    let mahu_res_ehp: f64 = if mahu_on_ehp { 5.0 } else { 0.0 }
     let (net_fire, net_cold, net_light, net_chaos) = with_charm_res(resolve_net_resistances(
         ws_stats, ex, eff_self_cursed, include_combat_mods && ex.has_seraphs_heart, is_ci,
-        std.f64.min(90.0, max_res_f_ov + hit_max_res), std.f64.min(90.0, max_res_c_ov + hit_max_res), std.f64.min(90.0, max_res_l_ov + hit_max_res),
+        std.f64.min(90.0, max_res_f_ov + hit_max_res + mahu_res_ehp),
+        std.f64.min(90.0, max_res_c_ov + hit_max_res + mahu_res_ehp),
+        std.f64.min(90.0, max_res_l_ov + hit_max_res + mahu_res_ehp),
     ), ws_stats, ex, eff_self_cursed, include_combat_mods && ex.has_seraphs_heart, is_ci,
-        std.f64.min(90.0, max_res_f_ov + hit_max_res), std.f64.min(90.0, max_res_c_ov + hit_max_res), std.f64.min(90.0, max_res_l_ov + hit_max_res))
+        std.f64.min(90.0, max_res_f_ov + hit_max_res + mahu_res_ehp),
+        std.f64.min(90.0, max_res_c_ov + hit_max_res + mahu_res_ehp),
+        std.f64.min(90.0, max_res_l_ov + hit_max_res + mahu_res_ehp))
     // PoB2 0.28 Data/Misc.lua: 5% of hits are critical, once they are not evaded.
     let crits = 0.05 * (1.0 - evade_c)
     let defended = 1.0 + defend_extra(ws_stats.stats, include_combat_mods, eff_es / std.f64.max(1.0, eff_es + mom_life), crits, phys_armour / (phys_armour + 9650.0), ex.charms.double_armour)
@@ -1528,6 +1581,26 @@ priv fn estimate_pob2_total_ehp_core(
         }
         if ex.self_curse_uptime > 0.0 {
             ehp = ehp * self_curse_ehp_factor(ex.self_curse_uptime)
+        }
+        // W2-U2 drawback-unique combat EHP adjustments
+        if ex.self_shock_inc_dmg_pct > 0.0 {
+            ehp = ehp / (1.0 + ex.self_shock_inc_dmg_pct / 100.0)
+        }
+        if ex.widows_reign_damage_reserves_life && !is_ci {
+            ehp = ehp * 0.70
+        }
+        if ex.self_chill_on_hit_risk {
+            ehp = ehp * 0.90
+        }
+        if ex.dot_bypasses_es && eff_es > 0.0 && !is_ci {
+            let es_share_e: f64 = eff_es / std.f64.max(1.0, eff_es + eff_life)
+            ehp = ehp * std.f64.max(0.50, 1.0 - 0.30 * es_share_e)
+        }
+        if !is_ci && ex.corrupted_blood_extra_loss_mult > 1.0 {
+            ehp = ehp / ex.corrupted_blood_extra_loss_mult
+        }
+        if ex.low_life_non_flask_rec_cap && !is_ci {
+            ehp = ehp * 0.65
         }
     }
     ehp

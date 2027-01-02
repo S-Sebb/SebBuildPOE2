@@ -191,6 +191,17 @@ pub const UF_EX_UHTREDS_CHALICE: u64 = 1u64 << 31u64
 pub const UF_EX_WINDSCREAM: u64 = 1u64 << 32u64
 pub const UF_EX_BURDEN_OF_SHADOWS: u64 = 1u64 << 33u64
 pub const UF_EX_RATHPITH_GLOBE: u64 = 1u64 << 34u64
+// W2-U2 Drawback Uniques (bits 35..44; disjoint from W2-U3 45..54 and W2-U4 55..63)
+pub const UF_EX_DECREE_OF_LOYALTY: u64 = 1u64 << 35u64
+pub const UF_EX_DECREE_OF_ACUITY: u64 = 1u64 << 36u64
+pub const UF_EX_BLOOD_OF_THE_WARRIOR: u64 = 1u64 << 37u64
+pub const UF_EX_CAT_O_NINE_TAILS: u64 = 1u64 << 38u64
+pub const UF_EX_THE_BLACK_DOUBT: u64 = 1u64 << 39u64
+pub const UF_EX_ZERPHIS_SERAPE: u64 = 1u64 << 40u64
+pub const UF_EX_AB_AETERNO: u64 = 1u64 << 41u64
+pub const UF_EX_ESSENTIA_SANGUIS: u64 = 1u64 << 42u64
+pub const UF_EX_SPIRE_OF_IRE: u64 = 1u64 << 43u64
+pub const UF_EX_NEBULOCH: u64 = 1u64 << 44u64
 
 pub fn legacy_unique_bit(name: str) -> u64 {
     match name {
@@ -267,6 +278,16 @@ pub fn extra_unique_bit(name: str) -> u64 {
         "Windscream" => UF_EX_WINDSCREAM,
         "The Burden of Shadows" => UF_EX_BURDEN_OF_SHADOWS,
         "Rathpith Globe" => UF_EX_RATHPITH_GLOBE,
+        "Decree of Loyalty" => UF_EX_DECREE_OF_LOYALTY,
+        "Decree of Acuity" => UF_EX_DECREE_OF_ACUITY,
+        "Blood of the Warrior" => UF_EX_BLOOD_OF_THE_WARRIOR,
+        "Cat O' Nine Tails" => UF_EX_CAT_O_NINE_TAILS,
+        "The Black Doubt" => UF_EX_THE_BLACK_DOUBT,
+        "Zerphi's Serape" => UF_EX_ZERPHIS_SERAPE,
+        "Ab Aeterno" => UF_EX_AB_AETERNO,
+        "Essentia Sanguis" => UF_EX_ESSENTIA_SANGUIS,
+        "Spire of Ire" => UF_EX_SPIRE_OF_IRE,
+        "Nebuloch" => UF_EX_NEBULOCH,
         _ => 0u64,
     }
 }

@@ -1,0 +1,501 @@
+// Priority-1 PoE2 1.0+ Drawback Uniques (`unsupported_drawback` remediation, Wave 2A W2-U2).
+// Models BOTH the drawback AND paired benefit honestly for every combat/defense/sustain
+// drawback unique whose host mechanic exists in the simulator.
+//
+// Sources (Priority 1):
+// - `data/poe2db_1.0/uniques_1.0.json`
+// - `data/poe2db_1.0/Keywords.txt` (Low Life 35%, Blind 20% less Acc/Ev 4s, Shock 20% inc dmg taken 4s,
+//   Chill min 30% Slow 2s, Everlasting Sacrifice, Spectral Fire, Corrupted Blood, Petrified Blood,
+//   Soul Eater, Ancestral Bond, Energy Shield Leech)
+// - Live `poe2db.tw`: `Ab_Aeterno` (Overencumbrance: -10% Action Speed/stack, 4s),
+//   `Decree_of_Flight` (Divine Flight: floating hover visual), `Makoto` (Entropic Wasting max 10 stacks),
+//   `Vestige_of_Darkness` (The Bodach manifest delay 500ms, unverified damage).
+//
+// Explicitly deferred (host subsystem not simulated; left as `unsupported_drawback` in line_outcomes):
+// - `Font of Power` (party members)
+// - `Hand of Weeping Black` (Raise Zombie cast loop)
+// - `Heartbound Loop` (minion death loop)
+// - `Immaculate Adherence` (Divinity resource & skill cost subsystem)
+// - `Rampart Raptor` (crossbow reload speed cycle)
+// - `Redemption` (crossbow ammo / Explosive Rhythm)
+// - `Rondel of Fragility` (Incubating a New Modifier — unverified outcome)
+// - `Soul Mantle` (totem death event loop)
+// - `Spinehail` (reviving minion sacrifice per arrow)
+// - `The Last Lament` (crossbow reload / last-bolt sacrifice)
+// - `The Lethal Draw` (life flask charge sacrifice per bow arrow)
+// - `Vestige of Darkness` (The Bodach — unverified combat effect)
+namespace sebbuild.poe_uniques
+
+pub const POE2_LOW_LIFE_FRAC: f64 = 0.35
+pub const POE2_BLIND_LESS_FRAC: f64 = 0.20
+pub const POE2_SHOCK_INC_DMG_TAKEN_PCT: f64 = 20.0
+pub const POE2_OVERENCUMBRANCE_ACTION_SPEED_MULT: f64 = 0.90
+pub const POE2_ENTROPIC_WASTING_MAX_STACKS: i32 = 10i32
+pub const POE2_ENTROPIC_WASTING_CHAOS_PER_STACK: f64 = 100.0
+pub const POE2_NEBULOCH_CHAOS_PER_END_CHARGE: f64 = 100.0
+pub const POE2_FIREFLOWER_FIRE_PER_IGNITE: f64 = 100.0
+pub const POE2_MAHU_EVERLASTING_MAX_RES_BONUS: f64 = 5.0
+pub const POE2_BLACK_DOUBT_MANA_SAC_PCT_S: f64 = 10.0
+pub const POE2_UHTRED_NO_WARD_LIFE_LOSS_PCT_S: f64 = 5.0
+pub const POE2_ZERPHI_SOUL_LIFE_LOSS_PCT_S: f64 = 1.0
+pub const POE2_WIDOWS_REIGN_EHP_PENALTY_MULT: f64 = 0.70
+pub const POE2_MAHU_ES_UPTIME_MULT: f64 = 0.50
+pub const POE2_SELF_CHILL_EHP_PENALTY_MULT: f64 = 0.90
+pub const POE2_BITING_GALE_DEFLECT_PENALTY_PCT: f64 = -10.0
+pub const POE2_BLOOD_OF_WARRIOR_LF_MULT: f64 = 0.10
+pub const POE2_SEED_CRIT_PENALTY_PER_RECENT_CRIT: f64 = 5.0
+pub const POE2_VILE_COMMUNION_DOT_MORE_PER_CHARGE: f64 = 2.0
+pub const POE2_VILE_COMMUNION_PC_INTERVAL_S: f64 = 8.0
+pub const POE2_VILE_COMMUNION_CHARGES_PER_PC: f64 = 20.0
+pub const POE2_SPECTRAL_FIRE_DURATION_S: f64 = 8.0
+pub const POE2_MAKOTO_SWORD_PHYS_TO_CHAOS_PCT: f64 = 73.0
+
+// Parsed slot rules for `Snakepit` (Pearl Ring).
+@derive(Copy, Eq, Show)
+pub struct SnakepitRules {
+    pub blocks_chain: bool = false,
+    pub grants_fork: bool = false,
+    pub blocks_fork: bool = false,
+    pub extra_chain: i32 = 0i32,
+    pub blocks_pierce: bool = false,
+}
+
+// Aggregated snapshot of all modeled drawback uniques equipped on an active weapon set.
+@derive(Show)
+pub struct DrawbackSummary {
+    // U1
+    pub ab_aeterno: bool = false,
+    pub ancestral_arbalest: bool = false,
+    pub blood_of_the_warrior: bool = false,
+    pub botw_recoup_pct: f64 = 0.0,
+    pub botw_rage_on_hit: f64 = 0.0,
+    pub cat_o_nine_tails: bool = false,
+    pub cat_thorns_pct: f64 = 0.0,
+    pub decree_of_acuity: bool = false,
+    pub decree_of_flight: bool = false,
+    pub flight_guard_missing_es_pct: f64 = 0.0,
+    pub decree_of_loyalty: bool = false,
+    pub decree_of_loyalty_defend_pct: f64 = 0.0,
+    pub demon_stitcher: bool = false,
+    pub demon_stitcher_sac_pct: f64 = 0.0,
+    // U2
+    pub essentia_sanguis: bool = false,
+    pub fairgraves_curse: bool = false,
+    pub fireflower: bool = false,
+    pub icefang_orbit: bool = false,
+    pub indigon: bool = false,
+    pub indigon_cost_inc_per_200: f64 = 0.0,
+    pub indigon_spell_dmg_per_200: f64 = 0.0,
+    pub mahuxotls_machination: bool = false,
+    pub makoto: bool = false,
+    // U3
+    pub nebuloch: bool = false,
+    pub nocturne: bool = false,
+    pub opportunity_life_flask: bool = false,
+    pub redflare_conduit: bool = false,
+    pub redflare_shock_eff_red_pct: f64 = 0.0,
+    pub reins_of_the_lord: bool = false,
+    pub reins_cb_red_pct: f64 = 0.0,
+    pub seed_of_cataclysm: bool = false,
+    pub shackles_of_the_wretched: bool = false,
+    pub snakepit_left: bool = false,
+    pub snakepit_right: bool = false,
+    pub spire_of_ire: bool = false,
+    // U4
+    pub the_biting_gale: bool = false,
+    pub the_black_doubt: bool = false,
+    pub the_prisoners_manacles: bool = false,
+    pub the_unleashed: bool = false,
+    pub the_unleashed_bypass_pct: f64 = 0.0,
+    pub uhtreds_chalice: bool = false,
+    pub venopuncture: bool = false,
+    pub vile_communion: bool = false,
+    pub widows_reign: bool = false,
+    pub zerphis_serape: bool = false,
+}
+
+pub fn DrawbackSummary.default() -> DrawbackSummary {
+    DrawbackSummary {}
+}
+
+// Extract the first numeric value rolled on a matching affix line, or `fallback`.
+priv fn du_affix_val(it: sebbuild.poe_types.LiteralItem, needle: str, fallback: f64) -> f64 {
+    let nk = sebbuild.poe_types.norm_key(needle)
+    for af in it.affixes.view_of() {
+        let txt = sebbuild.poe_types.norm_key(af.text)
+        if txt.contains(nk) && af.values.len() > 0u64 {
+            return af.values[0u64]
+        }
+    }
+    fallback
+}
+
+priv fn du_has_affix(it: sebbuild.poe_types.LiteralItem, needle: str) -> bool {
+    let nk = sebbuild.poe_types.norm_key(needle)
+    for af in it.affixes.view_of() {
+        if sebbuild.poe_types.norm_key(af.text).contains(nk) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn has_gear_ancestral_bond(items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    for it in items {
+        if it.rarity == .Unique && (it.name == "Ancestral Arbalest" || du_has_affix(it, "ancestral bond")) {
+            return true
+        }
+    }
+    false
+}
+
+// Scan all active items for a weapon set and populate every modeled drawback unique flag & roll.
+// Note: defaults use midpoint/honest rolls when a synthetic test fixture constructs a unique by
+// name without affix text populated.
+pub fn collect_drawback_summary(items: [sebbuild.poe_types.LiteralItem]) -> DrawbackSummary {
+    let s = DrawbackSummary.default()
+    for it in items {
+        if it.rarity != .Unique { continue }
+        match it.name {
+            // --- U1 ---
+            // Ab Aeterno: Dodge Roll avoids all Hits; Gain Overencumbrance for 4 seconds when you Dodge Roll
+            "Ab Aeterno" => {
+                s.ab_aeterno = true
+            },
+            // Ancestral Arbalest: Ancestral Bond (doubles Totem limit, 75 Spirit reserved per Totem)
+            "Ancestral Arbalest" => {
+                s.ancestral_arbalest = true
+            },
+            // Blood of the Warrior: 90% less Life Recovered; (15-30)% recoup; (3-5) Rage on Hit; no inherent Rage loss
+            "Blood of the Warrior" => {
+                s.blood_of_the_warrior = true
+                s.botw_recoup_pct = std.f64.max(s.botw_recoup_pct, du_affix_val(it, "recouped as life", 22.5))
+                s.botw_rage_on_hit = std.f64.max(s.botw_rage_on_hit, du_affix_val(it, "rage when hit", 4.0))
+            },
+            // Cat O' Nine Tails: Life Recovery other than Flasks cannot Recover Life to above Low Life;
+            // Gain Physical Thorns damage equal to (8-12)% of maximum Life
+            "Cat O' Nine Tails" => {
+                s.cat_o_nine_tails = true
+                s.cat_thorns_pct = std.f64.max(s.cat_thorns_pct, du_affix_val(it, "physical thorns damage equal to", 10.0))
+            },
+            // Decree of Acuity: You are Blind; The Effect of Blind on you is reversed
+            "Decree of Acuity" => {
+                s.decree_of_acuity = true
+            },
+            // Decree of Flight: Divine Flight (visual hover); Gain Guard equal to (10-20)% of missing ES when you Dodge Roll
+            "Decree of Flight" => {
+                s.decree_of_flight = true
+                s.flight_guard_missing_es_pct = std.f64.max(s.flight_guard_missing_es_pct, du_affix_val(it, "missing energy shield", 15.0))
+            },
+            // Decree of Loyalty: Convert 1% of max Life to twice as much Armour per 1% Chaos Res above 0%;
+            // Defend with (150-200)% of Armour while you have ES; DoT cannot bypass ES
+            "Decree of Loyalty" => {
+                s.decree_of_loyalty = true
+                s.decree_of_loyalty_defend_pct = std.f64.max(s.decree_of_loyalty_defend_pct, du_affix_val(it, "defend with", 175.0))
+            },
+            // Demon Stitcher: Sacrifice (5-15)% of maximum Life to gain that much Energy Shield when you Cast a Spell
+            "Demon Stitcher" => {
+                // Skip when cultivated away (no sacrifice affix present only if affixes populated).
+                let has_sac = it.affixes.len() == 0u64 || du_has_affix(it, "sacrifice")
+                if has_sac {
+                    s.demon_stitcher = true
+                    s.demon_stitcher_sac_pct = std.f64.max(s.demon_stitcher_sac_pct, du_affix_val(it, "sacrifice", 10.0))
+                }
+            },
+            // --- U2 ---
+            // Essentia Sanguis: Life Leech is Converted to Energy Shield Leech
+            "Essentia Sanguis" => {
+                s.essentia_sanguis = true
+            },
+            // Fairgraves' Curse: Attack Hits inflict Spectral Fire for 8 seconds
+            "Fairgraves' Curse" => {
+                s.fairgraves_curse = true
+            },
+            // Fireflower: Take 100 Fire Damage when you Ignite an Enemy
+            "Fireflower" => {
+                s.fireflower = true
+            },
+            // Icefang Orbit: All Damage taken from Hits while Poisoned Contributes to Magnitude of Chill on you
+            "Icefang Orbit" => {
+                s.icefang_orbit = true
+            },
+            // Indigon: (5-10)% inc Cost per 200 Mana Spent Recently; (10-15)% inc Spell dmg per 200 Mana Spent Recently
+            "Indigon" => {
+                s.indigon = true
+                s.indigon_cost_inc_per_200 = std.f64.max(s.indigon_cost_inc_per_200, du_affix_val(it, "increased cost of skills for each", 7.5))
+                s.indigon_spell_dmg_per_200 = std.f64.max(s.indigon_spell_dmg_per_200, du_affix_val(it, "increased spell damage for each", 12.5))
+            },
+            // Mahuxotl's Machination: Everlasting Sacrifice
+            "Mahuxotl's Machination" => {
+                let has_es_sac = it.affixes.len() == 0u64 || du_has_affix(it, "everlasting sacrifice")
+                if has_es_sac { s.mahuxotls_machination = true }
+            },
+            // Makoto: Entropic Wasting (1/s if not Perfectly Timed Recently, max 10);
+            // 100 Chaos DoT/s per Entropic Wasting while not on Low Life; Sword Skills convert 73% Phys to Chaos
+            "Makoto" => {
+                s.makoto = true
+            },
+            // --- U3 ---
+            // Nebuloch: Consume an Endurance Charge on Damaging Attack to Gain 150% as Chaos;
+            // Take 100 Chaos damage per second per Endurance Charge
+            "Nebuloch" => {
+                s.nebuloch = true
+            },
+            // Nocturne: Parried enemies take more Spell Damage instead of more Attack Damage
+            "Nocturne" => {
+                s.nocturne = true
+            },
+            // Opportunity: Cannot be Used manually (triggered on Perfect Timing)
+            "Opportunity" => {
+                s.opportunity_life_flask = true
+            },
+            // Redflare Conduit: Lose all Power Charges on reaching max; Shocks you when reaching max
+            "Redflare Conduit" => {
+                s.redflare_conduit = true
+                s.redflare_shock_eff_red_pct = std.f64.max(s.redflare_shock_eff_red_pct, du_affix_val(it, "reduced effect of shock on you", 0.0))
+            },
+            // Reins of the Lord: Losing Life causes you to gain that much Corrupted Blood;
+            // (100-25)% reduced additional Life Loss from Corrupted Blood; Petrified Blood at half max Life
+            "Reins of the Lord" => {
+                s.reins_of_the_lord = true
+                s.reins_cb_red_pct = std.f64.max(s.reins_cb_red_pct, du_affix_val(it, "reduced additional life loss from corrupted blood", 62.5))
+            },
+            // Seed of Cataclysm: 5% reduced Critical Spell Damage Bonus per Critical Hit dealt with Spells Recently
+            "Seed of Cataclysm" => {
+                s.seed_of_cataclysm = true
+            },
+            // Shackles of the Wretched: Curses you inflict are reflected back to you
+            "Shackles of the Wretched" => {
+                let has_ref = it.affixes.len() == 0u64 || du_has_affix(it, "reflected back to you")
+                if has_ref { s.shackles_of_the_wretched = true }
+            },
+            // Snakepit: Left ring slot cannot Chain + Fork; Right ring slot Chain+1 + cannot Fork; cannot Pierce
+            "Snakepit" => {
+                if it.slot == .Ring1 { s.snakepit_left = true }
+                else if it.slot == .Ring2 { s.snakepit_right = true }
+            },
+            // Spire of Ire: Life Leech recovers based on your Chaos damage instead of Physical damage
+            "Spire of Ire" => {
+                s.spire_of_ire = true
+            },
+            // --- U4 ---
+            // The Biting Gale: Deflect all Hits while you have Endurance Charges; -10% Deflect DR; lose 1 EC per Deflected Hit
+            "The Biting Gale" => {
+                s.the_biting_gale = true
+            },
+            // The Black Doubt: Damage over Time bypasses your Energy Shield;
+            // While not on Full Life, Sacrifice 10% of maximum Mana per Second to Recover that much Life
+            "The Black Doubt" => {
+                s.the_black_doubt = true
+            },
+            // The Prisoner's Manacles: Cannot Immobilise enemies
+            "The Prisoner's Manacles" => {
+                s.the_prisoners_manacles = true
+            },
+            // The Unleashed: (15-25)% of Damage taken from Hits bypasses Energy Shield if Energy Shield is below half
+            "The Unleashed" => {
+                s.the_unleashed = true
+                s.the_unleashed_bypass_pct = std.f64.max(s.the_unleashed_bypass_pct, du_affix_val(it, "bypasses energy shield", 20.0))
+            },
+            // Uhtred's Chalice: Lose 5% Life per second while you have no Runic Ward during Effect
+            "Uhtred's Chalice" => {
+                s.uhtreds_chalice = true
+            },
+            // Venopuncture: All Damage taken from Hits while Bleeding Contributes to Magnitude of Chill on you
+            "Venopuncture" => {
+                s.venopuncture = true
+            },
+            // Vile Communion: Set Mana Flask >50% to 50% on Spell cast (+2% more Chaos DoT per charge removed);
+            // Consume all Power Charges every 8s -> +20 Mana Flask charges per PC
+            "Vile Communion" => {
+                s.vile_communion = true
+            },
+            // Widow's Reign: Life that would be lost by taking Damage is instead Reserved for 3s
+            "Widow's Reign" => {
+                s.widows_reign = true
+            },
+            // Zerphi's Serape: Lose 1% of maximum Life per second while you have a Soul (Soul Eater)
+            "Zerphi's Serape" => {
+                s.zerphis_serape = true
+            },
+            _ => {},
+        }
+    }
+    s
+}
+
+// Extract max Endurance Charge bonus from gear affix lines (avoids reading out-of-cap stat id 1472).
+pub fn gear_max_endurance_charges(items: [sebbuild.poe_types.LiteralItem]) -> i32 {
+    let bonus = 0i32
+    for it in items {
+        for af in it.affixes.view_of() {
+            let txt = sebbuild.poe_types.norm_key(af.text)
+            if txt.contains("maximum endurance charge") && af.values.len() > 0u64 {
+                bonus = bonus + af.values[0u64].to_i32()
+            }
+        }
+    }
+    std.num.max(0i32, 3i32 + bonus)
+}
+
+// Decree of Acuity: Blind is -20% Acc/Ev; reversed Blind is +20% Acc/Ev (`1.20`).
+pub fn decree_of_acuity_blind_mult(has_acuity: bool, other_blind: bool) -> f64 {
+    if has_acuity { 1.0 + POE2_BLIND_LESS_FRAC }
+    else if other_blind { 1.0 - POE2_BLIND_LESS_FRAC }
+    else { 1.0 }
+}
+
+// Decree of Loyalty: Convert 1% of max Life to twice as much Armour per 1% Chaos Res above 0%.
+// Returns `(life_lost, armour_gained)`. Never kills a non-CI character (leaves >= 1.0 Life).
+pub fn decree_of_loyalty_conversion(max_life: f64, chaos_res_pct: f64, max_chaos_res_pct: f64, ci: bool) -> (f64, f64) {
+    if ci || max_life <= 1.0 || chaos_res_pct <= 0.0 { return (0.0, 0.0) }
+    let pct = std.f64.clamp(chaos_res_pct, 0.0, std.f64.max(0.0, max_chaos_res_pct))
+    let raw_lost = max_life * pct / 100.0
+    let life_lost = std.f64.min(max_life - 1.0, raw_lost)
+    (life_lost, 2.0 * life_lost)
+}
+
+// Cat O' Nine Tails: Physical Thorns damage = (8-12)% of maximum Life.
+pub fn cat_o_nine_tails_thorns(max_life: f64, thorns_pct: f64) -> f64 {
+    std.f64.max(0.0, max_life) * std.f64.max(0.0, thorns_pct) / 100.0
+}
+
+// Decree of Flight: Guard gained on Dodge Roll from missing ES, capped by maximum ES.
+pub fn decree_of_flight_guard(max_es: f64, missing_es_frac: f64, roll_pct: f64) -> f64 {
+    let es = std.f64.max(0.0, max_es)
+    if es <= 0.0 { return 0.0 }
+    let missing = es * std.f64.clamp(missing_es_frac, 0.0, 1.0)
+    std.f64.min(es, missing * std.f64.max(0.0, roll_pct) / 100.0)
+}
+
+// Demon Stitcher: Sacrifice (5-15)% of max Life to gain that much ES per Spell cast.
+// Returns `(life_drain_per_s, es_gain_per_s)`.
+pub fn demon_stitcher_exchange(max_life: f64, max_es: f64, sac_pct: f64, casts_per_s: f64, ci: bool) -> (f64, f64) {
+    if ci || casts_per_s <= 0.0 || max_life <= 1.0 || sac_pct <= 0.0 { return (0.0, 0.0) }
+    let per_cast = max_life * std.f64.clamp(sac_pct, 0.0, 50.0) / 100.0
+    let drain_s = per_cast * casts_per_s
+    let es_gain_s = if max_es > 0.0 { drain_s } else { 0.0 }
+    (drain_s, es_gain_s)
+}
+
+// Fireflower: Take 100 Fire Damage (mitigated by Fire Res) when you Ignite an Enemy.
+pub fn fireflower_self_fire_dps(ignites_per_s: f64, fire_res_pct: f64) -> f64 {
+    if ignites_per_s <= 0.0 { return 0.0 }
+    let taken_mult = std.f64.max(0.0, 1.0 - fire_res_pct / 100.0)
+    ignites_per_s * POE2_FIREFLOWER_FIRE_PER_IGNITE * taken_mult
+}
+
+// Indigon: returns `(inc_skill_cost_pct, inc_spell_dmg_pct)` for total Mana spent in last 4s.
+pub fn indigon_ramp(mana_spent_recently: f64, cost_inc_per_200: f64, spell_dmg_per_200: f64) -> (f64, f64) {
+    if mana_spent_recently <= 0.0 { return (0.0, 0.0) }
+    let steps = std.f64.floor(mana_spent_recently / 200.0)
+    (steps * std.f64.max(0.0, cost_inc_per_200), steps * std.f64.max(0.0, spell_dmg_per_200))
+}
+
+// Makoto: steady-state 10 Entropic Wasting stacks (1000 Chaos DoT/s pre-mitigation) while not on Low Life.
+pub fn makoto_chaos_dot_s(chaos_res_pct: f64, on_low_life: bool, ci: bool) -> f64 {
+    if ci || on_low_life { return 0.0 }
+    let raw = POE2_ENTROPIC_WASTING_MAX_STACKS.to_f64() * POE2_ENTROPIC_WASTING_CHAOS_PER_STACK
+    raw * std.f64.max(0.0, 1.0 - chaos_res_pct / 100.0)
+}
+
+// Nebuloch: 100 Chaos DoT/s per Endurance Charge, mitigated by Chaos Res.
+pub fn nebuloch_chaos_dot_s(endurance_charges: i32, chaos_res_pct: f64, ci: bool) -> f64 {
+    if ci || endurance_charges <= 0i32 { return 0.0 }
+    let raw = endurance_charges.to_f64() * POE2_NEBULOCH_CHAOS_PER_END_CHARGE
+    raw * std.f64.max(0.0, 1.0 - chaos_res_pct / 100.0)
+}
+
+// Redflare Conduit: Shock uptime-weighted increased damage taken (default 20% in Keywords.txt).
+pub fn redflare_self_shock_inc_dmg_pct(shock_eff_red_pct: f64, uptime: f64) -> f64 {
+    let eff = std.f64.max(0.0, 1.0 - shock_eff_red_pct / 100.0)
+    POE2_SHOCK_INC_DMG_TAKEN_PCT * eff * std.f64.clamp(uptime, 0.0, 1.0)
+}
+
+// Reins of the Lord: Corrupted Blood doubles hit Life Loss (`+100%`) scaled by `(1 - red_pct/100)`.
+pub fn reins_of_the_lord_life_loss_mult(cb_red_pct: f64) -> f64 {
+    let unred = std.f64.clamp(1.0 - cb_red_pct / 100.0, 0.0, 1.0)
+    1.0 + unred
+}
+
+// Seed of Cataclysm: 5% reduced Critical Spell Damage Bonus per Spell Crit dealt Recently (4s window).
+pub fn seed_of_cataclysm_crit_penalty(cast_rate: f64, spell_crit_chance: f64) -> f64 {
+    if cast_rate <= 0.0 || spell_crit_chance <= 0.0 { return 0.0 }
+    let recent_crits = std.f64.floor(cast_rate * 4.0 * std.f64.clamp(spell_crit_chance, 0.0, 1.0))
+    recent_crits * POE2_SEED_CRIT_PENALTY_PER_RECENT_CRIT
+}
+
+// Snakepit exact slot rules.
+pub fn snakepit_rules(left_slot: bool, right_slot: bool) -> SnakepitRules {
+    let any = left_slot || right_slot
+    SnakepitRules {
+        blocks_chain: left_slot,
+        grants_fork: left_slot,
+        blocks_fork: right_slot,
+        extra_chain: if right_slot { 1i32 } else { 0i32 },
+        blocks_pierce: any,
+    }
+}
+
+// The Black Doubt: while not on Full Life, sacrifice 10% max Mana/s to recover that much Life.
+// Returns `(mana_drain_s, life_gain_s)`.
+pub fn black_doubt_exchange(max_mana: f64, on_full_life: bool, ci: bool, bm: bool) -> (f64, f64) {
+    if on_full_life || ci || bm || max_mana <= 0.0 { return (0.0, 0.0) }
+    let amt = max_mana * POE2_BLACK_DOUBT_MANA_SAC_PCT_S / 100.0
+    (amt, amt)
+}
+
+// The Unleashed: conditional hit ES bypass (15-25%) when ES is below half.
+// Combat average uses 0.50 weight when sustained hits can drop ES below 50%.
+pub fn the_unleashed_combat_bypass_frac(rolled_pct: f64, below_half: bool) -> f64 {
+    let f = std.f64.clamp(rolled_pct / 100.0, 0.0, 1.0)
+    if below_half { f } else { f * 0.5 }
+}
+
+// Uhtred's Chalice: 5% max Life/s loss while no Runic Ward during effect.
+pub fn uhtred_life_loss_pct_s(has_runic_ward: bool, ci: bool) -> f64 {
+    if ci || has_runic_ward { 0.0 } else { POE2_UHTRED_NO_WARD_LIFE_LOSS_PCT_S }
+}
+
+// Vile Communion: returns `(chaos_dot_more_pct, flask_charge_cap_mult, pc_charges_per_s)`.
+pub fn vile_communion_effect(charges_removed: f64, power_charges: i32) -> (f64, f64, f64) {
+    let more_pct = std.f64.max(0.0, charges_removed) * POE2_VILE_COMMUNION_DOT_MORE_PER_CHARGE
+    let pc_cps = std.num.max(0i32, power_charges).to_f64() * POE2_VILE_COMMUNION_CHARGES_PER_PC / POE2_VILE_COMMUNION_PC_INTERVAL_S
+    (more_pct, 0.50, pc_cps)
+}
+
+// Zerphi's Serape: 1% max Life/s loss while you have at least 1 eaten Soul.
+pub fn zerphi_soul_life_loss_pct_s(soul_count: i32, ci: bool) -> f64 {
+    if ci || soul_count <= 0i32 { 0.0 } else { POE2_ZERPHI_SOUL_LIFE_LOSS_PCT_S }
+}
+
+pub fn is_modeled_drawback_unique(name: str) -> bool {
+    match name {
+        "Ab Aeterno" | "Ancestral Arbalest" | "Blood of the Warrior" | "Cat O' Nine Tails"
+        | "Decree of Acuity" | "Decree of Flight" | "Decree of Loyalty" | "Demon Stitcher"
+        | "Essentia Sanguis" | "Fairgraves' Curse" | "Fireflower" | "Icefang Orbit"
+        | "Indigon" | "Mahuxotl's Machination" | "Makoto" | "Nebuloch" | "Nocturne"
+        | "Opportunity" | "Redflare Conduit" | "Reins of the Lord" | "Seed of Cataclysm"
+        | "Shackles of the Wretched" | "Snakepit" | "Spire of Ire" | "The Biting Gale"
+        | "The Black Doubt" | "The Prisoner's Manacles" | "The Unleashed" | "Uhtred's Chalice"
+        | "Venopuncture" | "Vile Communion" | "Widow's Reign" | "Zerphi's Serape" => true,
+        _ => false,
+    }
+}
+
+pub fn deferred_drawback_uniques() -> [str; 12] {
+    [
+        "Font of Power",
+        "Hand of Weeping Black",
+        "Heartbound Loop",
+        "Immaculate Adherence",
+        "Rampart Raptor",
+        "Redemption",
+        "Rondel of Fragility",
+        "Soul Mantle",
+        "Spinehail",
+        "The Last Lament",
+        "The Lethal Draw",
+        "Vestige of Darkness",
+    ]
+}

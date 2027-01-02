@@ -5296,7 +5296,10 @@ priv fn scan_timeline_run_flags_for_ws(
         // R25 Chayula 3 #1: Blinded-enemy hit damage passives (`tree-1.0.0.json`: 11836/11871/53471 = +15% each, 32721 = +20%).
         rage_delay_s: rage_loss_delay(state, ws),
         bleed_base_mult: bleed_base_mult(state, ws),
-        self_blind_mult: self_blind_mult(state, ws, ws_stats.stats),
+        // Decree of Acuity reverses Blind to +20% Evasion & Accuracy (applied in resolve_stats.blood).
+        self_blind_mult: if sebbuild.poe_uniques.collect_drawback_summary(
+            active_items_for_ws_vec(state, ws).view_of(),
+        ).decree_of_acuity { 1.0 } else { self_blind_mult(state, ws, ws_stats.stats) },
         costly_type: event_horizon_type(world, state, ws),
         inc_dmg_vs_blinded_pct: (if has_allocated_node_for_ws(state, ws, 11836i32) { 15.0 } else { 0.0 })
             + (if has_allocated_node_for_ws(state, ws, 11871i32) { 15.0 } else { 0.0 })
@@ -10126,6 +10129,121 @@ priv fn build_defense_extras(
     )
 }
 
+// Helper: collect active items on `ws`, excluding Amulet when Necromantic Talisman applies.
+priv fn active_items_for_ws_vec(state: sebbuild.poe_types.BuildState, ws: u8) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let no_amulet = is_necromantic_talisman_active(state, ws)
+    for i in sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws) {
+        let it = state.items[i]
+        if no_amulet && it.slot == .Amulet { continue }
+        out.push(it.clone())
+    }
+    out
+}
+
+// W2-U2: apply honest sustain, degen, leech-conversion, cost, and restriction penalties/benefits
+// from equipped drawback uniques onto resolved weapon-set stats.
+priv fn apply_drawback_uniques_to_ws_stats(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    mut ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    is_boss_ws: bool,
+) {
+    let items = active_items_for_ws_vec(state, ws)
+    let du = sebbuild.poe_uniques.collect_drawback_summary(items.view_of())
+    let ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    let bm: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
+        || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_BLOOD_MAGIC_FLAG) > 0.0
+    let max_life: f64 = std.f64.max(1.0, ws_stats.max_life)
+    let max_mana: f64 = std.f64.max(0.0, ws_stats.max_mana)
+    let max_es: f64 = std.f64.max(0.0, ws_stats.max_es)
+    let has_runic_ward: bool = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_RUNIC_WARD_MAX) > 0.0
+    let chaos_res: f64 = ws_stats.res[4u64]
+    let fire_res: f64 = ws_stats.res[1u64]
+    let extra_degen_pct: f64 = 0.0
+    let extra_degen_flat: f64 = 0.0
+
+    // Uhtred's Chalice: 5% Life/s loss while no Runic Ward during effect.
+    if du.uhtreds_chalice {
+        extra_degen_pct = extra_degen_pct + sebbuild.poe_uniques.uhtred_life_loss_pct_s(has_runic_ward, ci)
+    }
+    // Zerphi's Serape: 1% max Life/s loss while you have a Soul (active while mapping).
+    if du.zerphis_serape && !is_boss_ws {
+        extra_degen_pct = extra_degen_pct + sebbuild.poe_uniques.zerphi_soul_life_loss_pct_s(1i32, ci)
+    }
+    // Makoto: Entropic Wasting reaches 10 stacks without Perfect Timing (1000 Chaos DoT/s pre-mit).
+    if du.makoto {
+        extra_degen_flat = extra_degen_flat + sebbuild.poe_uniques.makoto_chaos_dot_s(chaos_res, false, ci)
+    }
+    // Nebuloch: 100 Chaos DoT/s per Endurance Charge.
+    if du.nebuloch {
+        let end_ch: i32 = sebbuild.poe_uniques.gear_max_endurance_charges(items.view_of())
+        extra_degen_flat = extra_degen_flat + sebbuild.poe_uniques.nebuloch_chaos_dot_s(end_ch, chaos_res, ci)
+    }
+    // Demon Stitcher: Sacrifice (5-15)% max Life per Spell cast (1 cast/s conservative baseline).
+    if du.demon_stitcher {
+        let (ds_drain, _ds_es) = sebbuild.poe_uniques.demon_stitcher_exchange(max_life, max_es, du.demon_stitcher_sac_pct, 1.0, ci)
+        extra_degen_flat = extra_degen_flat + ds_drain
+    }
+    // Fireflower: 100 Fire dmg taken per Ignite (1 Ignite/s baseline when Fireflower equipped).
+    if du.fireflower && !ci {
+        extra_degen_flat = extra_degen_flat + sebbuild.poe_uniques.fireflower_self_fire_dps(1.0, fire_res)
+    }
+    if extra_degen_flat > 0.0 && max_life > 1.0 {
+        extra_degen_pct = extra_degen_pct + extra_degen_flat / max_life * 100.0
+    }
+    if extra_degen_pct > 0.0 {
+        let cur_dg = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S)
+        ws_stats.stats.set(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S, cur_dg + extra_degen_pct)
+    }
+    // The Black Doubt: sacrifice 10% max Mana/s to recover that much Life while not Full Life.
+    if du.the_black_doubt {
+        let (m_drain, l_gain) = sebbuild.poe_uniques.black_doubt_exchange(max_mana, false, ci, bm)
+        if m_drain > 0.0 {
+            let cur_mr = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S)
+            let cur_lr = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S)
+            ws_stats.stats.set(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, std.f64.max(0.0, cur_mr - m_drain))
+            ws_stats.stats.set(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S, cur_lr + l_gain)
+        }
+    }
+    // Essentia Sanguis: Life Leech is converted to Energy Shield Leech (remove Life Leech).
+    if du.essentia_sanguis {
+        ws_stats.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 0.0)
+        ws_stats.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 0.0)
+        ws_stats.stats.set(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, 0.0)
+    }
+    // The Prisoner's Manacles: Cannot Immobilise enemies (disable Immobilise triggers).
+    if du.the_prisoners_manacles {
+        ws_stats.stats.set(sebbuild.poe_types.STAT_INTIMIDATE_IMMOBILISED, 0.0)
+    }
+    // Indigon: steady-state ramp from conservative Mana Spent Recently (25% of max Mana if not BM).
+    if du.indigon && !bm && max_mana > 0.0 {
+        let (cost_inc, spell_inc) = sebbuild.poe_uniques.indigon_ramp(max_mana * 0.25, du.indigon_cost_inc_per_200, du.indigon_spell_dmg_per_200)
+        if cost_inc > 0.0 {
+            ws_stats.stats.set(sebbuild.poe_types.STAT_MANA_COST_INC, ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_COST_INC) + cost_inc)
+        }
+        if spell_inc > 0.0 {
+            ws_stats.stats.set(sebbuild.poe_types.STAT_INC_SPELL, ws_stats.stats.get(sebbuild.poe_types.STAT_INC_SPELL) + spell_inc)
+        }
+    }
+    // Seed of Cataclysm: 5% reduced Critical Spell Damage Bonus per recent Spell Crit (2 crits/4s floor).
+    if du.seed_of_cataclysm {
+        let pen = sebbuild.poe_uniques.seed_of_cataclysm_crit_penalty(1.0, 0.50)
+        ws_stats.stats.set(sebbuild.poe_types.STAT_SPELL_CRIT_DMG_BONUS, ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_CRIT_DMG_BONUS) - pen)
+    }
+    // Blood of the Warrior: grant recoup benefit during combat (drawback 90% less LF recovery is in resolve_stats.blood).
+    if du.blood_of_the_warrior && du.botw_recoup_pct > 0.0 {
+        ws_stats.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT) + du.botw_recoup_pct)
+    }
+    // Vile Communion: halve Mana Flask sustained output when casting Spells.
+    if du.vile_communion {
+        let cur_mfb = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_BOSS_S)
+        let cur_mfc = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_CLEAR_S)
+        ws_stats.stats.set(sebbuild.poe_sim_stats.EX_MANA_FLASK_BOSS_S, cur_mfb * 0.50)
+        ws_stats.stats.set(sebbuild.poe_sim_stats.EX_MANA_FLASK_CLEAR_S, cur_mfc * 0.50)
+    }
+}
+
 priv fn build_defense_extras_for_ws(
     state: sebbuild.poe_types.BuildState,
     ws: u8,
@@ -10315,6 +10433,32 @@ priv fn build_defense_extras_for_ws(
             _ => {},
         }
     }
+    // W2-U2 drawback-unique defense & combat wiring
+    let du_def = sebbuild.poe_uniques.collect_drawback_summary(active_items_for_ws_vec(state, ws).view_of())
+    if du_def.ab_aeterno { ex.overencumbrance_on_dodge_roll = true }
+    if du_def.shackles_of_the_wretched { ex.curses_reflected_to_self = true }
+    if du_def.the_black_doubt && !du_def.decree_of_loyalty { ex.dot_bypasses_es = true }
+    if du_def.cat_o_nine_tails { ex.low_life_non_flask_rec_cap = true }
+    if du_def.widows_reign { ex.widows_reign_damage_reserves_life = true }
+    if du_def.mahuxotls_machination { ex.mahuxotl_everlasting_sacrifice = true }
+    if du_def.the_biting_gale { ex.deflect_prevent_pct = ex.deflect_prevent_pct + sebbuild.poe_uniques.POE2_BITING_GALE_DEFLECT_PENALTY_PCT }
+    if du_def.the_unleashed && !bare_pob && du_def.the_unleashed_bypass_pct > 0.0 {
+        let u_bp = sebbuild.poe_uniques.the_unleashed_combat_bypass_frac(du_def.the_unleashed_bypass_pct, false)
+        ex.damage_bypasses_es_frac = std.f64.clamp(ex.damage_bypasses_es_frac + u_bp, 0.0, 1.0)
+    }
+    if du_def.redflare_conduit && !bare_pob {
+        ex.self_shock_inc_dmg_pct = ex.self_shock_inc_dmg_pct + sebbuild.poe_uniques.redflare_self_shock_inc_dmg_pct(du_def.redflare_shock_eff_red_pct, 0.50)
+    }
+    if du_def.reins_of_the_lord && !bare_pob {
+        ex.corrupted_blood_extra_loss_mult = sebbuild.poe_uniques.reins_of_the_lord_life_loss_mult(du_def.reins_cb_red_pct)
+    }
+    if (du_def.icefang_orbit && ex.enemy_poison_chance > 0.0) || (du_def.venopuncture && ex.enemy_bleed_chance > 0.0) {
+        ex.self_chill_on_hit_risk = true
+    }
+    if du_def.decree_of_flight && !bare_pob && ws_stats.max_es > 0.0 {
+        let fl_guard = sebbuild.poe_uniques.decree_of_flight_guard(ws_stats.max_es, 0.50, du_def.flight_guard_missing_es_pct)
+        ex.guard_amount = std.f64.max(ex.guard_amount, fl_guard)
+    }
     // Equipment alone never sets the recent-use flag for Fortified Flask.
     ex.has_mana_flask_equipped = has_mf_eq && !bm_def
     // R23 MAA 1 #4: Defensive Styles (57008) variants Abundance (14514), Bait and Switch (25284).
@@ -10352,7 +10496,9 @@ priv fn compute_build_spirit(
 
     let totem_type_idx = world.gems.skill_types.lookup("Totem")
     let summons_totem_type_idx = world.gems.skill_types.lookup("SummonsTotem")
+    let active_ws_its = active_items_for_ws_vec(state, ws)
     let has_ancestral_bond: bool = has_allocated_node_for_ws(state, ws, 45202i32)
+        || sebbuild.poe_uniques.has_gear_ancestral_bond(active_ws_its.view_of())
     let raw_totem_sp: f64 = std.f64.max(
         ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST),
         tree_flags.totem_spirit_res_cost,
@@ -13774,6 +13920,8 @@ priv fn evaluate_ordered_windows(
     ws2_stats.by_skill = ws2_stats_raw.by_skill.clone()
     ws1_stats.accuracy = ws1_stats.accuracy * tl_flags_ws1.self_blind_mult
     ws2_stats.accuracy = ws2_stats.accuracy * tl_flags_ws2.self_blind_mult
+    apply_drawback_uniques_to_ws_stats(eff_state_ws1, 1u8, mut ws1_stats, false)
+    apply_drawback_uniques_to_ws_stats(eff_state_ws2, 2u8, mut ws2_stats, true)
 
     // 4b. Spirit ledger BEFORE defense/EHP & timelines so `Atziri's Communion` life reservation
     //     reduces unreserved Life for defense/EHP and sustain (Audit A #14).
@@ -13844,6 +13992,7 @@ priv fn evaluate_ordered_windows(
     if need_ws3_ev {
         ws3_stats.by_skill = ws3_stats_raw.by_skill.clone()
         ws3_stats.accuracy = ws3_stats.accuracy * tl_flags_ws3.self_blind_mult
+        apply_drawback_uniques_to_ws_stats(eff_state_ws3, 3u8, mut ws3_stats, true)
     }
     let spirit_ws3 = if need_ws3_ev {
         compute_build_spirit(world, eff_state_ws3, 3u8, ws3_stats, flags_ws3, tree_ws3.view_of(), jewel_eval_ws3.deltas.view_of(), cr)

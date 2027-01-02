@@ -1,0 +1,163 @@
+namespace sebbuild.poe_uniques
+
+fn mk_du_unique(name: str, slot: sebbuild.poe_types.ItemSlot, move affixes: Vec<sebbuild.poe_types.ValidatedAffix>) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Unique,
+        name: name.clone(),
+        base_name: "Test Base",
+        affixes: move affixes,
+    }
+}
+
+fn mk_du_affix(text: str, v0: f64) -> sebbuild.poe_types.ValidatedAffix {
+    sebbuild.poe_types.ValidatedAffix {
+        table: "",
+        mod_name: "",
+        is_prefix: false,
+        level: 1i32,
+        families: [],
+        values: [v0],
+        text: text.clone(),
+    }
+}
+
+test "W2-U2 drawback unique flags and rolls are collected accurately across U1-U4" {
+    let items = [
+        mk_du_unique("Ab Aeterno", .Boots, []),
+        mk_du_unique("Ancestral Arbalest", .Weapon1, []),
+        mk_du_unique("Blood of the Warrior", .LifeFlask1, [
+            mk_du_affix("25% of Damage taken during effect Recouped as Life", 25.0),
+            mk_du_affix("Gain 4 Rage when Hit by an Enemy during effect", 4.0),
+        ]),
+        mk_du_unique("Cat O' Nine Tails", .Belt, [
+            mk_du_affix("Gain Physical Thorns damage equal to 12% of maximum Life", 12.0),
+        ]),
+        mk_du_unique("Decree of Acuity", .Helmet, []),
+        mk_du_unique("Decree of Flight", .Boots, [
+            mk_du_affix("Gain Guard equal to 18% of missing Energy Shield for 4 seconds when you Dodge Roll", 18.0),
+        ]),
+        mk_du_unique("Decree of Loyalty", .Body, [
+            mk_du_affix("Defend with 180% of Armour while you have Energy Shield", 180.0),
+        ]),
+        mk_du_unique("Demon Stitcher", .Gloves, [
+            mk_du_affix("Sacrifice 12% of maximum Life to gain that much Energy Shield when you Cast a Spell", 12.0),
+        ]),
+        mk_du_unique("Indigon", .Helmet, [
+            mk_du_affix("8% increased Cost of Skills for each 200 total Mana Spent Recently", 8.0),
+            mk_du_affix("14% increased Spell damage for each 200 total Mana you have Spent Recently", 14.0),
+        ]),
+        mk_du_unique("Redflare Conduit", .Body, [
+            mk_du_affix("40% reduced effect of Shock on you", 40.0),
+        ]),
+        mk_du_unique("Reins of the Lord", .Amulet, [
+            mk_du_affix("60% reduced additional Life Loss from Corrupted Blood", 60.0),
+        ]),
+        mk_du_unique("The Unleashed", .Body, [
+            mk_du_affix("22% of Damage taken from Hits bypasses Energy Shield if Energy Shield is below half", 22.0),
+        ]),
+        mk_du_unique("Snakepit", .Ring1, []),
+        mk_du_unique("Snakepit", .Ring2, []),
+    ]
+    let s = collect_drawback_summary(items)
+    assert s.ab_aeterno
+    assert s.ancestral_arbalest
+    assert has_gear_ancestral_bond(items)
+    assert s.blood_of_the_warrior && s.botw_recoup_pct == 25.0 && s.botw_rage_on_hit == 4.0
+    assert s.cat_o_nine_tails && s.cat_thorns_pct == 12.0
+    assert s.decree_of_acuity
+    assert s.decree_of_flight && s.flight_guard_missing_es_pct == 18.0
+    assert s.decree_of_loyalty && s.decree_of_loyalty_defend_pct == 180.0
+    assert s.demon_stitcher && s.demon_stitcher_sac_pct == 12.0
+    assert s.indigon && s.indigon_cost_inc_per_200 == 8.0 && s.indigon_spell_dmg_per_200 == 14.0
+    assert s.redflare_conduit && s.redflare_shock_eff_red_pct == 40.0
+    assert s.reins_of_the_lord && s.reins_cb_red_pct == 60.0
+    assert s.the_unleashed && s.the_unleashed_bypass_pct == 22.0
+    assert s.snakepit_left && s.snakepit_right
+    // Non-unique item with same name must NEVER trigger unique mechanics.
+    let fake = sebbuild.poe_types.LiteralItem { slot: .Boots, rarity: .Rare, name: "Ab Aeterno", base_name: "Grand Cuisses" }
+    assert !collect_drawback_summary([fake]).ab_aeterno
+}
+
+test "W2-U2 drawback and benefit math checks across all modeled uniques" {
+    // Decree of Acuity: Blind (-20%) reversed to +20%.
+    assert std.f64.abs(decree_of_acuity_blind_mult(true, true) - 1.20) < 1e-9
+    assert std.f64.abs(decree_of_acuity_blind_mult(false, true) - 0.80) < 1e-9
+    assert std.f64.abs(decree_of_acuity_blind_mult(false, false) - 1.00) < 1e-9
+
+    // Decree of Loyalty: 50% Chaos Res converts 50% max Life into 2x flat Armour; CI converts 0.
+    let (lost, ar) = decree_of_loyalty_conversion(2000.0, 50.0, 75.0, false)
+    assert std.f64.abs(lost - 1000.0) < 1e-6 && std.f64.abs(ar - 2000.0) < 1e-6
+    let (ci_lost, ci_ar) = decree_of_loyalty_conversion(1.0, 100.0, 100.0, true)
+    assert ci_lost == 0.0 && ci_ar == 0.0
+
+    // Cat O' Nine Tails: Thorns = % max Life.
+    assert std.f64.abs(cat_o_nine_tails_thorns(3000.0, 10.0) - 300.0) < 1e-6
+
+    // Decree of Flight: Guard from missing ES capped by max ES.
+    assert std.f64.abs(decree_of_flight_guard(1000.0, 0.50, 20.0) - 100.0) < 1e-6
+    assert decree_of_flight_guard(0.0, 1.0, 20.0) == 0.0
+
+    // Demon Stitcher: Life sacrifice paired with ES gain; 0 on CI.
+    let (ds_l, ds_es) = demon_stitcher_exchange(2000.0, 1000.0, 10.0, 2.0, false)
+    assert std.f64.abs(ds_l - 400.0) < 1e-6 && std.f64.abs(ds_es - 400.0) < 1e-6
+    let (ds_ci_l, _) = demon_stitcher_exchange(1.0, 1000.0, 10.0, 2.0, true)
+    assert ds_ci_l == 0.0
+
+    // Fireflower: 100 Fire dmg per Ignite mitigated by Fire Res.
+    assert std.f64.abs(fireflower_self_fire_dps(2.0, 75.0) - 50.0) < 1e-6
+
+    // Indigon: both cost increase and spell damage increase ramp per 200 Mana spent.
+    let (cost_inc, spell_inc) = indigon_ramp(800.0, 8.0, 12.0)
+    assert std.f64.abs(cost_inc - 32.0) < 1e-6 && std.f64.abs(spell_inc - 48.0) < 1e-6
+
+    // Makoto: 10 Entropic Wasting stacks = 1000 Chaos DoT/s mitigated by Chaos Res; 0 on Low Life or CI.
+    assert std.f64.abs(makoto_chaos_dot_s(50.0, false, false) - 500.0) < 1e-6
+    assert makoto_chaos_dot_s(0.0, true, false) == 0.0
+    assert makoto_chaos_dot_s(100.0, false, true) == 0.0
+
+    // Nebuloch: 100 Chaos DoT/s per Endurance Charge.
+    assert std.f64.abs(nebuloch_chaos_dot_s(4i32, 25.0, false) - 300.0) < 1e-6
+    assert nebuloch_chaos_dot_s(4i32, 100.0, true) == 0.0
+
+    // Redflare Conduit: self-Shock increases damage taken (reduced by Shock effect reduction).
+    assert std.f64.abs(redflare_self_shock_inc_dmg_pct(0.0, 1.0) - 20.0) < 1e-6
+    assert std.f64.abs(redflare_self_shock_inc_dmg_pct(50.0, 0.5) - 5.0) < 1e-6
+
+    // Reins of the Lord: CB extra Life Loss penalty.
+    assert std.f64.abs(reins_of_the_lord_life_loss_mult(25.0) - 1.75) < 1e-6
+    assert std.f64.abs(reins_of_the_lord_life_loss_mult(100.0) - 1.00) < 1e-6
+
+    // Seed of Cataclysm: 5% reduced Crit Spell Dmg Bonus per recent Spell Crit (4s window).
+    assert std.f64.abs(seed_of_cataclysm_crit_penalty(2.0, 0.50) - 20.0) < 1e-6
+
+    // Snakepit: Left blocks Chain + grants Fork; Right grants Chain+1 + blocks Fork; both block Pierce.
+    let sl = snakepit_rules(true, false)
+    assert sl.blocks_chain && sl.grants_fork && !sl.blocks_fork && sl.extra_chain == 0i32 && sl.blocks_pierce
+    let sr = snakepit_rules(false, true)
+    assert !sr.blocks_chain && !sr.grants_fork && sr.blocks_fork && sr.extra_chain == 1i32 && sr.blocks_pierce
+
+    // The Black Doubt: 10% max Mana/s drained -> Life recovered when not Full Life.
+    let (bd_m, bd_l) = black_doubt_exchange(1000.0, false, false, false)
+    assert std.f64.abs(bd_m - 100.0) < 1e-6 && std.f64.abs(bd_l - 100.0) < 1e-6
+    assert black_doubt_exchange(1000.0, true, false, false).0 == 0.0
+
+    // Uhtred's Chalice: 5% Life/s without Runic Ward; 0 with Runic Ward or CI.
+    assert std.f64.abs(uhtred_life_loss_pct_s(false, false) - 5.0) < 1e-6
+    assert uhtred_life_loss_pct_s(true, false) == 0.0
+    assert uhtred_life_loss_pct_s(false, true) == 0.0
+
+    // Vile Communion: Chaos DoT more mult, 0.50 flask cap, 2.5 charges/s per PC.
+    let (vc_dot, vc_cap, vc_cps) = vile_communion_effect(15.0, 4i32)
+    assert std.f64.abs(vc_dot - 30.0) < 1e-6 && std.f64.abs(vc_cap - 0.50) < 1e-6 && std.f64.abs(vc_cps - 10.0) < 1e-6
+
+    // Zerphi's Serape: 1% max Life/s while >= 1 Soul.
+    assert std.f64.abs(zerphi_soul_life_loss_pct_s(5i32, false) - 1.0) < 1e-6
+    assert zerphi_soul_life_loss_pct_s(0i32, false) == 0.0
+    assert zerphi_soul_life_loss_pct_s(5i32, true) == 0.0
+
+    // Deferred list count matches the 12 unsimulated subsystems.
+    assert deferred_drawback_uniques().len() == 12u64
+    assert is_modeled_drawback_unique("Decree of Loyalty")
+    assert !is_modeled_drawback_unique("Font of Power")
+}

@@ -1,0 +1,47 @@
+namespace sebbuild.poe_sim_stats
+
+fn mk_du_state(move items: Vec<sebbuild.poe_types.LiteralItem>) -> sebbuild.poe_types.BuildState {
+    mk_state("Warrior", 10i32, 80i32, [], [], move items)
+}
+
+test "W2-U2 resolve_ws_stats applies Decree of Loyalty, Decree of Acuity, Blood of the Warrior, and Opportunity" {
+    let base_st = mk_du_state([
+        mk_item(.LifeFlask1, .Unique, "Plain Life Flask", "Ultimate Life Flask"),
+    ])
+    // Give 50% Chaos Res via delta so Decree of Loyalty converts 50% max Life -> 2x Armour.
+    let deltas = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: 50.0 }]
+    let base_r = resolve_ws_stats(base_st, 1u8, deltas, [], [], [])
+
+    // Decree of Loyalty: loses 50% max Life, gains 2x that as flat Armour.
+    let loy_st = mk_du_state([
+        mk_item(.Body, .Unique, "Decree of Loyalty", "Ancient Mail"),
+    ])
+    let loy_r = resolve_ws_stats(loy_st, 1u8, deltas, [], [], [])
+    assert loy_r.max_life < base_r.max_life * 0.55
+    assert loy_r.armour > base_r.armour + 1.8 * (base_r.max_life - loy_r.max_life)
+
+    // Decree of Acuity: Blind reversed -> exactly 1.20x Evasion & Accuracy.
+    let ac_st = mk_du_state([
+        mk_item(.Helmet, .Unique, "Decree of Acuity", "Ancient Visor"),
+    ])
+    let ac_r = resolve_ws_stats(ac_st, 1u8, deltas, [], [], [])
+    assert std.f64.abs(ac_r.evasion / base_r.evasion - 1.20) < 1e-6
+    assert std.f64.abs(ac_r.accuracy / base_r.accuracy - 1.20) < 1e-6
+
+    // Blood of the Warrior: 90% less Life Recovered from Life Flask (0.10x).
+    let botw_st = mk_du_state([
+        mk_item(.LifeFlask1, .Unique, "Blood of the Warrior", "Ultimate Life Flask"),
+    ])
+    let botw_r = resolve_ws_stats(botw_st, 1u8, deltas, [], [], [])
+    let base_lf = base_r.stats.get(EX_LIFE_FLASK_BOSS_S)
+    let botw_lf = botw_r.stats.get(EX_LIFE_FLASK_BOSS_S)
+    assert base_lf > 0.0
+    assert std.f64.abs(botw_lf / base_lf - 0.10) < 1e-6
+
+    // Opportunity: Cannot be used manually -> 0 manual Life Flask recovery.
+    let opp_st = mk_du_state([
+        mk_item(.LifeFlask1, .Unique, "Opportunity", "Ultimate Life Flask"),
+    ])
+    let opp_r = resolve_ws_stats(opp_st, 1u8, deltas, [], [], [])
+    assert opp_r.stats.get(EX_LIFE_FLASK_BOSS_S) == 0.0
+}
