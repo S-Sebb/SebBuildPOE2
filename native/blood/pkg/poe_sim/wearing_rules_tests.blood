@@ -62,15 +62,24 @@ test "one limited Augment per weapon set in use, and every item in its own slot"
         st.items = [extra_aug]
         assert wearing_errors(world, stage, st).len() == 1u64
 
-        // Corrupted item cannot hold Raven-Touched Shard or a rune banned from uniques.
+        // Pre-corruption socket-bound augments (Raven-Touched Shard, Kolr's Hunt, Serle's Triumph)
+        // may survive Vaal corruption in ordinary sockets, but cannot occupy a post-corruption Vaal
+        // extra socket, and non-unique augments are forbidden on Unique items.
         let corr_helm = worn(.Helmet, "Runeforged Paragon Greathelm", ["Raven-Touched Shard"])
         corr_helm.corrupted = true
-        st.items = [corr_helm]
+        st.items = [corr_helm.clone()]
+        assert wearing_errors(world, stage, st).is_empty()
+        // Extra socket on corrupted helmet cannot hold a second socket-bound augment.
+        let corr_helm_extra = worn(.Helmet, "Runeforged Paragon Greathelm", ["Raven-Touched Shard", "Vorana's Carnage (helmet)"])
+        corr_helm_extra.corrupted = true
+        st.items = [corr_helm_extra]
         assert wearing_errors(world, stage, st).len() == 1u64
 
-        let corr_gloves = worn(.Gloves, "Runeforged Barbed Bracers", ["Kolr's Hunt (gloves)"])
-        corr_gloves.corrupted = true
-        st.items = [corr_gloves]
+        let uniq_gloves = sebbuild.poe_types.LiteralItem {
+            slot: .Gloves, rarity: .Unique, name: "Maligaro's Virtuosity", base_name: "Fine Bracers",
+            socket_count: 1i32, augments: ["Kolr's Hunt (gloves)"],
+        }
+        st.items = [uniq_gloves]
         assert wearing_errors(world, stage, st).len() == 1u64
 
         // Morior Invictus: 4 uncorrupted allowed, 5 corrupted (no implicit) allowed, 6 rejected.

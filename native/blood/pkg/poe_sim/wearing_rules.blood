@@ -16,11 +16,13 @@ fn wearing_errors(
         let bit: u32 = 1u32 << it.slot.index().to_u32()
         if (filled & bit) != 0u32 { errors.push("Two items in the ${slot} slot") }
         filled = filled | bit
+        let ord_sockets = -1i32
+        let used_sockets = std.num.max(it.socket_count, it.augments.len().to_i32())
         if world.items.find_base(it.base_name) is .Some(id) {
             let base = world.items.bases[id.to_u64()]
             if !slot_holds(it.slot, base.item_class) { errors.push("${it.name} (${base.item_class}) does not fit the ${slot} slot") }
-            let (ord_sockets, most_sockets, jewel_only_sockets) = socket_limits(world, it, base)
-            let used_sockets = std.num.max(it.socket_count, it.augments.len().to_i32())
+            let (ord_s, most_sockets, jewel_only_sockets) = socket_limits(world, it, base)
+            ord_sockets = ord_s
             if jewel_only_sockets > 0i32 {
                 if !it.augments.is_empty() {
                     errors.push("${slot} ${it.name} has Jewel Sockets, not Augment Sockets")
@@ -33,16 +35,24 @@ fn wearing_errors(
                 errors.push("${slot} ${it.name} has ${used_sockets} Augment Sockets, its base allows ${most_sockets}")
             }
         }
-        if it.corrupted {
-            for key in it.augments.view_of() {
-                let found = world.items.find_augment_for_key(key)
-                if found is .None { found = world.items.find_augment_for_key(strip_paren_suffix(key)) }
-                let .Some(aid) = found else { continue }
-                let ad = world.items.augments[aid.to_u64()]
-                if !ad.can_socket_in_unique || ad.name == "Raven-Touched Shard" {
-                    errors.push("${slot} ${it.name} is corrupted and cannot hold ${ad.name}")
-                }
+        let bound_count = 0i32
+        for key in it.augments.view_of() {
+            let found = world.items.find_augment_for_key(key)
+            if found is .None { found = world.items.find_augment_for_key(strip_paren_suffix(key)) }
+            let .Some(aid) = found else { continue }
+            let ad = world.items.augments[aid.to_u64()]
+            if it.rarity == .Unique && !ad.can_socket_in_unique {
+                errors.push("${slot} ${it.name} is Unique and cannot hold ${ad.name}")
             }
+            if !ad.can_socket_in_unique || ad.name == "Raven-Touched Shard" {
+                bound_count += 1i32
+            }
+        }
+        // Socket-bound augments (e.g. Serle's Triumph, Astrid's Creativity, Raven-Touched Shard)
+        // can be socketed before applying a Vaal Orb and remain after corruption, so they may occupy
+        // ordinary pre-corruption sockets, but cannot fill a Vaal extra socket created by corruption.
+        if it.corrupted && ord_sockets >= 0i32 && used_sockets > ord_sockets && bound_count > ord_sockets {
+            errors.push("${slot} ${it.name} is corrupted and cannot socket ${bound_count} socket-bound augments into ${ord_sockets} pre-corruption sockets")
         }
         if it.anoint_node > 0i32 && it.slot != .Amulet && !(it.slot == .Helmet && is_raven_touched(it)) {
             errors.push("${slot} ${it.name} has an anoint, which only an Amulet can have")

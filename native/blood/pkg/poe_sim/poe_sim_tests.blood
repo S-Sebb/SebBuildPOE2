@@ -199,11 +199,13 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             assert drop_early_augments(mut sim) == [0i32, 7i32, 5i32, 3i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32][i]
             if stg.stage_num == 10i32 {
                 // The published Chase snapshot has WS3 Engage and no Dash. Engage opens its packs.
-                assert !sim.legal && sim.legality_errors.len() == 3u64
-                // Silas' Hunger keeps Corrupted Blood on the player.
-                assert sim.legality_errors[2u64] == "EHP below stage floor"
-                // ci.yml pins the exact counts.
-                assert sim.legality_errors[0u64].starts_with("Clear timeline has ") && sim.legality_errors[1u64].starts_with("Expedition timeline has ")
+                // Frozen Chase Body (Synthesized Ornate Ringmail) also predates the single-Vaal-outcome rule
+                // (both a corrupted implicit and 3 augments), so finalize rejects it (dropping Str/res/EHP).
+                assert !sim.legal && sim.legality_errors.len() == 8u64
+                assert sim.legality_errors[0u64].contains("has both a corrupted implicit and an extra Augment Socket")
+                assert sim.legality_errors[2u64].starts_with("Clear timeline has ") && sim.legality_errors[3u64].starts_with("Expedition timeline has ")
+                assert sim.legality_errors[4u64] == "EHP below stage floor"
+                assert sim.legality_errors[6u64].contains("exceeding ordinary socket cap 2")
                 assert sim.exp_timeline.engage_uses > 0i32 && sim.exp_timeline.eviscerate_uses > 0i32
                 assert sim.clear_timeline.engage_uses > 0i32 && sim.clear_timeline.eviscerate_uses > 0i32 && sim.clear_dps > 0.0
                 assert sim.boss_dps > 0.0 && sim.exp_clear_dps > 0.0
@@ -8141,6 +8143,13 @@ test "one Eviscerate link setup can sustain both MAA roles with WS3 Engage" {
         stage.allowed_clear_skills = ["Eviscerate"]
         stage.allowed_boss_skills = ["Eviscerate"]
         let st = ma.results.stages[9u64].state.clone()
+        // Frozen Chase snapshot predates the single-Vaal-outcome rule (chest has both corrupted implicit and 3 augments).
+        for i in 0u64..st.items.len() {
+            if st.items[i].slot == .Body {
+                st.items[i].corrupted_implicit_lines = []
+                st.items[i].global_stats = []
+            }
+        }
         st.primary_clear_skill = "Eviscerate"
         st.primary_boss_skill = "Eviscerate"
         st.skills = []

@@ -78,28 +78,13 @@ priv fn trim_to_ordinary_sockets(mut it: sebbuild.poe_types.LiteralItem, ord: i3
     }
 }
 
-priv fn has_corrupt_banned_augment(world: sebbuild.poe_sim.WorldContext, it: sebbuild.poe_types.LiteralItem) -> bool {
-    for key in it.augments.view_of() {
-        let found = world.items.find_augment_for_key(key)
-        if found is .None {
-            let cut = key.find(" (") ?? key.len()
-            found = world.items.find_augment_for_key(key[0u64..cut].trim())
-        }
-        if found is .Some(aid) {
-            if binds_to_socket(world, aid) { return true }
-        }
-    }
-    false
-}
-
 priv fn append_corruption_moves(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
 ) {
     if stage.is_campaign() || it.is_sanctified || it.sacrifice_cost_floor_div > 0.0 || it.corrupted_implicit_lines.len() > 1u64
         || (it.rarity != .Rare && it.rarity != .Unique)
-        || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0
-        || has_corrupt_banned_augment(world, it) { return }
+        || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0 { return }
     let .Some(id) = world.items.find_base(it.base_name) else { return }
     if id.to_u64() >= world.items.base_spawn_tags.len() { return }
     let base = world.items.bases[id.to_u64()]
@@ -129,7 +114,6 @@ priv fn append_extra_socket(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
 ) {
-    if has_corrupt_banned_augment(world, it) { return }
     let (ord, corr) = item_ordinary_and_corrupted_caps(world, it)
     if ord <= 0i32 || corr != ord + 1i32 || it.augments.len().to_i32() != ord { return }
     if it.corrupted && it.corrupted_implicit_lines.is_empty() && std.num.max(it.socket_count, it.augments.len().to_i32()) >= corr { return }
