@@ -1,0 +1,40 @@
+namespace sebbuild.poe_sim
+
+test "sparse jewel node stats match dense remap_tree_stat_block on every passive node" {
+    provide { std.sys.SystemFs } {
+        let world = load_world_context("../..")?
+        let open: Vec<bool> = []
+        for bundle in [world.monk_bundle, world.duelist_bundle] {
+            let ns = std.Map.new<i32, Vec<(str, f64)>>()
+            for idx_u in 0u64..bundle.csr.raw_ids.len() {
+                let nid = bundle.csr.raw_ids[idx_u]
+                insert_node_stats_entry_for_jewels(bundle, open.view_of(), nid, mut ns)
+                let start = bundle.csr.stat_off[idx_u].to_u64()
+                let stop = bundle.csr.stat_off[idx_u + 1u64].to_u64()
+                let block = sebbuild.poe_types.StatBlock.new()
+                let any = false
+                for p in start..stop {
+                    let v = bundle.csr.stat_vals[p]
+                    if v != 0.0 && std.f64.is_finite(v) && sebbuild.poe_tree_data.gate_open(open.view_of(), bundle.csr.stat_gate[p]) {
+                        block.add(bundle.csr.stat_ids[p], v)
+                        any = true
+                    }
+                }
+                let expected = Vec.new<(str, f64)>()
+                if any {
+                    let (remapped, _) = remap_tree_stat_block(block)
+                    for d in remapped.view_of() {
+                        if d.val != 0.0 && std.f64.is_finite(d.val) {
+                            let sname = sebbuild.poe_types.stat_name_from_id(d.id)
+                            if !sname.is_empty() { expected.push((sname, d.val)) }
+                        }
+                    }
+                }
+                match ns.lookup(nid) {
+                    .Some(got) => assert got == expected,
+                    .None => assert expected.is_empty(),
+                }
+            }
+        }
+    }
+}

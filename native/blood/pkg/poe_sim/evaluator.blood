@@ -870,29 +870,46 @@ priv fn insert_node_stats_entry_for_jewels(
     let start = bundle.csr.stat_off[idx_u].to_u64()
     let stop = bundle.csr.stat_off[idx_u + 1u64].to_u64()
     if stop <= start { return }
-    let node_block = sebbuild.poe_types.StatBlock.new()
-    let has_any: bool = false
+    // Sparse equivalent of StatBlock.new() + remap_tree_stat_block(node_block):
+    // avoids allocating and scanning all STAT_BLOCK_CAP entries for a single node.
+    let acc = Vec.with_capacity<(u16, f64)>(stop - start)
+    let vp_val: f64 = 0.0
+    let less_ll_spd: f64 = 0.0
     for p in start..stop {
         let sid = bundle.csr.stat_ids[p]
         let v = bundle.csr.stat_vals[p]
-        if v != 0.0 && std.f64.is_finite(v) && sebbuild.poe_tree_data.gate_open(open, bundle.csr.stat_gate[p]) {
-            node_block.add(sid, v)
-            has_any = true
+        if v == 0.0 || !std.f64.is_finite(v) || sid.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP
+            || !sebbuild.poe_tree_data.gate_open(open, bundle.csr.stat_gate[p]) { continue }
+        if sid == sebbuild.poe_tree_data.TREE_STAT_VAAL_PACT { vp_val += v }
+        if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT {
+            less_ll_spd += v
+            continue
+        }
+        if travels_as_flag(sid) { continue }
+        let merged = for i in 0u64..acc.len() {
+            if acc[i].0 == sid {
+                acc[i] = (sid, acc[i].1 + v)
+                break true
+            }
+        } else { false }
+        if !merged { acc.push((sid, v)) }
+    }
+    if acc.len() > 1u64 {
+        acc.sort_by({ (a: (u16, f64), b: (u16, f64)) -> std.Ordering =>
+            if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal }
+        })
+    }
+    let pairs = Vec.with_capacity<(str, f64)>(acc.len() + 1u64)
+    for kv in acc.view_of() {
+        if kv.1 != 0.0 && std.f64.is_finite(kv.1) {
+            let sname = sebbuild.poe_types.stat_name_from_id(kv.0)
+            if !sname.is_empty() { pairs.push((sname, kv.1)) }
         }
     }
-    if !has_any { return }
-    // Route through `remap_tree_stat_block` so extended stats (e.g. 845 ev_not_hit_recently_pct
-    // from Careful Consideration 17955 / Shimmering 53941, and 855..879) are preserved without
-    // leaking unmapped TREE_STAT_* IDs.
-    let (remapped, _) = remap_tree_stat_block(node_block)
-    let pairs = Vec.with_capacity<(str, f64)>(remapped.len())
-    for d in remapped.view_of() {
-        if d.val != 0.0 && std.f64.is_finite(d.val) {
-            let sname = sebbuild.poe_types.stat_name_from_id(d.id)
-            if !sname.is_empty() {
-                pairs.push((sname, d.val))
-            }
-        }
+    let eff_less_ll_spd: f64 = if vp_val > 0.0 && less_ll_spd >= 67.0 { less_ll_spd - 67.0 } else { less_ll_spd }
+    if eff_less_ll_spd != 0.0 && std.f64.is_finite(eff_less_ll_spd) {
+        let sname = sebbuild.poe_types.stat_name_from_id(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
+        if !sname.is_empty() { pairs.push((sname, eff_less_ll_spd)) }
     }
     if !pairs.is_empty() {
         ns.insert(nid, pairs)
@@ -1222,8 +1239,15 @@ priv fn collect_jewel_eval_mode(
             std.Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>()
         }
         let node_stats = if need_node_stats {
-            let bundle = world.tree_bundle_for_class(state.class_name)
-            build_node_stats_map_for_jewels(bundle, open_passive_gates(world, state, ws).view_of(), world.jewel_geom, alloc_ids.view_of(), poe_jewels.view_of())
+            let open = open_passive_gates(world, state, ws)
+            if WorldContext.is_monk_class(state.class_name) {
+                build_node_stats_map_for_jewels(world.monk_bundle, open.view_of(), world.jewel_geom, alloc_ids.view_of(), poe_jewels.view_of())
+            } else if WorldContext.is_duelist_class(state.class_name) {
+                build_node_stats_map_for_jewels(world.duelist_bundle, open.view_of(), world.jewel_geom, alloc_ids.view_of(), poe_jewels.view_of())
+            } else {
+                let bundle = world.tree_bundle_for_class(state.class_name)
+                build_node_stats_map_for_jewels(bundle, open.view_of(), world.jewel_geom, alloc_ids.view_of(), poe_jewels.view_of())
+            }
         } else {
             std.Map.new<i32, Vec<(str, f64)>>()
         }
