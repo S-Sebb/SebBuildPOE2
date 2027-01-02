@@ -230,12 +230,6 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
 }
 
 test "normalize_implicit_range and extract_item_type_metadata_id helpers" {
-    assert normalize_implicit_range("+(10-15) to Strength") == "+12.5 to Strength"
-    assert normalize_implicit_range("+(8—12) to all Attributes") == "+10 to all Attributes"
-    assert normalize_implicit_range("+(20–30)% to Fire Resistance") == "+25% to Fire Resistance"
-    assert normalize_implicit_range("Has (1-3) Charm Slot") == "Has 2 Charm Slot"
-    assert normalize_implicit_range("Adds 1 to 4 Physical Damage to Attacks") == "Adds 1 to 4 Physical Damage to Attacks"
-
     let sample = "Header\nItemType\nMetadata/Items/Gems/SupportGemCrescendo\nOther\nMetadata/Items/Gems/SkillGemCrescendoSupport"
     assert (extract_item_type_metadata_id(sample) ?? "") == "Metadata/Items/Gems/SupportGemCrescendo"
     assert extract_item_type_metadata_id("No header here Metadata/Items/Gems/Foo") is .None
@@ -431,50 +425,6 @@ test "per-augment eff_mult scales Runes, Soul Cores, and Idols independently" {
     assert formatted.contains("{enchant}{rune}+25 to Maximum Life")
     assert formatted.contains("{enchant}{rune}+25 to Spirit")
     assert formatted.contains("{enchant}{rune}+22 to Armour")
-}
-
-test "W8-14: compute_stage_min_ele_res_pct prefers populated DefenseSummary net res" {
-    let empty_tl = sebbuild.poe_types.TimelineReport {
-        dps: 0.0, avg_hit: 0.0, hits_per_s: 0.0, total_damage: 0.0,
-        duration_s: 0.0, oom_events: 0i32, min_mana_pct: 100.0, min_life_pct: 100.0,
-        freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0,
-        bleed_uptime: 0.0, blind_uptime: 0.0,
-    }
-    let st = sebbuild.poe_types.BuildState {
-        build_id: "res_test", stage_num: 7i32, stage_name: "Early", char_lv: 75i32,
-        class_name: "Monk", ascendancy: "Monk3",
-        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [],
-        disconnected_nodes: [], travel_attrs: [], items: [], skills: [], jewels: [],
-        campaign_choices: sebbuild.poe_types.CampaignChoices {},
-        primary_boss_skill: "", primary_clear_skill: "",
-    }
-    let d1 = sebbuild.poe_types.DefenseSummary {
-        phys_max_hit: 0.0, fire_max_hit: 0.0, cold_max_hit: 0.0, light_max_hit: 0.0,
-        ele_max_hit: 0.0, chaos_max_hit: 0.0, phys_ehp: 0.0, ele_ehp: 0.0, chaos_ehp: 0.0,
-        total_ehp: 1000.0, effective_pool: 1000.0,
-        net_fire_res_pct: 75.0, net_cold_res_pct: 75.0, net_light_res_pct: 75.0, net_chaos_res_pct: 10.0,
-    }
-    let d2 = sebbuild.poe_types.DefenseSummary {
-        phys_max_hit: 0.0, fire_max_hit: 0.0, cold_max_hit: 0.0, light_max_hit: 0.0,
-        ele_max_hit: 0.0, chaos_max_hit: 0.0, phys_ehp: 0.0, ele_ehp: 0.0, chaos_ehp: 0.0,
-        total_ehp: 1000.0, effective_pool: 1000.0,
-        net_fire_res_pct: 71.0, net_cold_res_pct: 62.5, net_light_res_pct: 75.0, net_chaos_res_pct: 10.0,
-    }
-    let sim = sebbuild.poe_types.SimResult {
-        legal: true, legality_errors: [], boss_dps: 0.0, clear_dps: 0.0, exp_clear_dps: 0.0,
-        objective: 0.0, effective_pool: 1000.0, sim_ehp_ws1: 1000.0, sim_ehp_ws2: 1000.0,
-        sim_ehp_min: 1000.0, move_speed_pct: 0.0, item_rarity_pct: 0.0, spirit_total: 0.0,
-        spirit_reserved: 0.0, total_cost_div: 0.0, fun_score: 0.0, fun_criteria_met: 0i32,
-        boss_oom_events: 0i32, clear_oom_events: 0i32,
-        boss_timeline: empty_tl.clone(), clear_timeline: empty_tl.clone(), exp_timeline: empty_tl.clone(),
-        def_ws1: d1, def_ws2: d2,
-    }
-    let sr = sebbuild.poe_types.UnifiedStageResult {
-        stage_num: 7i32, stage_name: "Early", tier: .Early, state: st, sim: sim,
-        elapsed_s: 0.0, respec_from_prev: 0i32, passive_audit_complete: false,
-    }
-    let sp = stage_tier_for_num(7i32, .Early)
-    assert compute_stage_min_ele_res_pct(sr, sp) == 62.5
 }
 
 fn make_stub_stage_result(stage_num: i32, stage_name: str, tier: sebbuild.poe_types.StageTier) -> sebbuild.poe_types.UnifiedStageResult {

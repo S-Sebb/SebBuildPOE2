@@ -966,16 +966,6 @@ fn is_persistent_buff_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: seb
     }
 }
 
-fn is_banner_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
-    if eq.role == "banner" { return true }
-    let nk = sebbuild.poe_types.norm_key(eq.name)
-    if nk == "defiance banner" || nk == "war banner" || nk == "dread banner" { return true }
-    match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
-        .Some(sid) => gem_db.skills[sid.to_u64()].is_banner,
-        .None => false,
-    }
-}
-
 fn skill_has_support_norm(eq: sebbuild.poe_types.EquippedSkill, target_norm: str) -> bool {
     for sn in eq.supports {
         if sebbuild.poe_types.norm_key(sn) == target_norm {
@@ -3579,14 +3569,6 @@ priv fn build_stage_inventory_slots_with_items_and_bm(
     out
 }
 
-fn min_f64(a: f64, b: f64) -> f64 {
-    if a < b { a } else { b }
-}
-
-fn max_f64(a: f64, b: f64) -> f64 {
-    if a > b { a } else { b }
-}
-
 fn item_is_kalandra_export(it: sebbuild.poe_types.LiteralItem) -> bool {
     if sebbuild.poe_types.norm_key(it.name) == "kalandra's touch" {
         return true
@@ -3801,23 +3783,6 @@ fn compute_stage_ele_res_pair_pct(
     )
 }
 
-fn compute_stage_min_ele_res_pct(
-    stage_res: sebbuild.poe_types.UnifiedStageResult,
-    stage_spec: sebbuild.poe_types.StageSpec,
-) -> f64 {
-    let (r1, r2) = compute_stage_ele_res_pair_pct(stage_res, stage_spec)
-    match (r1, r2) {
-        (.Some((f1, c1, l1)), .Some((f2, c2, l2))) => {
-            let m1 = min_f64(f1, min_f64(c1, l1))
-            let m2 = min_f64(f2, min_f64(c2, l2))
-            min_f64(m1, m2)
-        }
-        (.Some((f1, c1, l1)), .None) => min_f64(f1, min_f64(c1, l1)),
-        (.None, .Some((f2, c2, l2))) => min_f64(f2, min_f64(c2, l2)),
-        (.None, .None) => 0.0,
-    }
-}
-
 fn clamp_max_res_pct(val: f64) -> f64 {
     if val < 0.0 {
         0.0
@@ -3825,18 +3790,6 @@ fn clamp_max_res_pct(val: f64) -> f64 {
         sebbuild.poe_sim_stats.HARD_MAX_RES_PCT
     } else {
         val
-    }
-}
-
-fn fmt_res_cap_pct(val: f64) -> str {
-    let rounded = sebbuild.poe_types.lua_round(val * 10.0)
-    if rounded % 10i64 == 0i64 {
-        let whole = rounded / 10i64
-        let b = std.bytes.Bytes.with_capacity(12u64)
-        b.push_i64(whole)
-        b.to_str() ?? "75"
-    } else {
-        fmt_f64_1d(val)
     }
 }
 
@@ -4997,16 +4950,6 @@ fn estimate_stage_player_pools_for_ws(
     estimate_stage_player_pools_for_ws_with_jewels(spec, sr, stage_spec, raw_tree, active_ws, .None, .None)
 }
 
-fn estimate_stage_player_pools(
-    spec: sebbuild.poe_types.BuildSpec,
-    sr: sebbuild.poe_types.UnifiedStageResult,
-    stage_spec: sebbuild.poe_types.StageSpec,
-    raw_tree: sebbuild.poe_tree_data.RawTreeData,
-) -> (f64, f64, f64) {
-    let active_ws: u8 = if sr.state.ws2_nodes.len() > 0u64 { 2u8 } else { 1u8 }
-    estimate_stage_player_pools_for_ws(spec, sr, stage_spec, raw_tree, active_ws)
-}
-
 fn build_stage_build_doc_full_with_variants(
     spec: sebbuild.poe_types.BuildSpec,
     stage_res: sebbuild.poe_types.UnifiedStageResult,
@@ -5343,79 +5286,12 @@ pub fn build_stage_build_doc_with_ids(
     )
 }
 
-pub fn build_stage_build_doc(
-    spec: sebbuild.poe_types.BuildSpec,
-    stage_res: sebbuild.poe_types.UnifiedStageResult,
-    raw_tree: sebbuild.poe_tree_data.RawTreeData,
-    gem_db: sebbuild.poe_gems.GemDB,
-    zh_dict: sebbuild.poe_export_core.ZhTwDict,
-    pob_link: str,
-) -> str {
-    let empty_ids = Map.new<i32, str>()
-    build_stage_build_doc_with_ids(spec, stage_res, raw_tree, gem_db, zh_dict, empty_ids, pob_link)
-}
-
 // ---------------------------------------------------------------------------
 // 2. PoB2 Multi-Stage XML Builder (with campaign quest <Input> injection)
 // ---------------------------------------------------------------------------
 
 fn is_ascii_digit_byte(b: u8) -> bool {
     b >= 48u8 && b <= 57u8
-}
-
-fn range_dash_len(s: str, pos: u64) -> u64 {
-    let n = s.len()
-    if pos < n && s.byte(pos) == 45u8 {
-        return 1u64
-    }
-    // UTF-8 en-dash (E2 80 93) or em-dash (E2 80 94)
-    if pos + 2u64 < n && s.byte(pos) == 0xE2u8 && s.byte(pos + 1u64) == 0x80u8 {
-        let b2 = s.byte(pos + 2u64)
-        if b2 == 0x93u8 || b2 == 0x94u8 {
-            return 3u64
-        }
-    }
-    0u64
-}
-
-// Normalize PoE2DB `(lo-hi)` / `(lo—hi)` implicit roll ranges to their midpoint.
-fn normalize_implicit_range(raw: str) -> str {
-    let n = raw.len()
-    let out = std.bytes.Bytes.with_capacity(n + 8u64)
-    let i = 0u64
-    while i < n {
-        if raw.byte(i) == 40u8 {
-            let p = i + 1u64
-            let lo_start = p
-            while p < n && (is_ascii_digit_byte(raw.byte(p)) || raw.byte(p) == 46u8) {
-                p = p + 1u64
-            }
-            let lo_end = p
-            if lo_end > lo_start {
-                let dlen = range_dash_len(raw, p)
-                if dlen > 0u64 {
-                    let hi_start = p + dlen
-                    let q = hi_start
-                    while q < n && (is_ascii_digit_byte(raw.byte(q)) || raw.byte(q) == 46u8) {
-                        q = q + 1u64
-                    }
-                    if q > hi_start && q < n && raw.byte(q) == 41u8 {
-                        let lo_opt: Option<f64> = try { .Some(std.num.parse_f64(raw[lo_start..lo_end])?) } catch { std.Malformed { .. } => .None }
-                        let hi_opt: Option<f64> = try { .Some(std.num.parse_f64(raw[hi_start..q])?) } catch { std.Malformed { .. } => .None }
-                        if lo_opt is .Some(lo) && hi_opt is .Some(hi) {
-                            let mid = (lo + hi) * 0.5
-                            out.push_str(sebbuild.poe_export_core.fmt_num_compact(mid))
-                            i = q + 1u64
-                            continue
-                        }
-                    }
-                }
-            }
-        }
-        out.push_byte(raw.byte(i))
-        i = i + 1u64
-    }
-    out.to_str() ?? raw.clone()
 }
 
 fn lookup_base_implicits(item: sebbuild.poe_types.LiteralItem, item_db_opt: Option<sebbuild.poe_items.ItemDatabase>) -> Vec<str> {
@@ -6469,20 +6345,6 @@ fn build_pob_stage_spec_full_with_variants(
     }
 }
 
-fn build_pob_stage_spec_full(
-    spec: sebbuild.poe_types.BuildSpec,
-    sr: sebbuild.poe_types.UnifiedStageResult,
-    raw_tree: sebbuild.poe_tree_data.RawTreeData,
-    gem_db: sebbuild.poe_gems.GemDB,
-    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
-    sup_gem_ids: Map<str, str>,
-    force_ws: Option<u8>,
-) -> sebbuild.poe_export_core.PobStageSpec {
-    build_pob_stage_spec_full_with_variants(
-        spec, sr, raw_tree, gem_db, item_db_opt, sup_gem_ids, Map.new<i32, TreeChoiceNodeInfo>(), force_ws,
-    )
-}
-
 fn build_unified_pob2_xml_full_checked_with_variants_and_jewels(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
@@ -7430,16 +7292,6 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
         stage_statuses: paired.stage_statuses,
         readings: readings,
     }
-}
-
-pub fn verify_dual_weapon_set_pob_ehp(
-    spec: sebbuild.poe_types.BuildSpec,
-    results: sebbuild.poe_types.UnifiedBuildResults,
-    raw_tree: sebbuild.poe_tree_data.RawTreeData,
-    gem_db: sebbuild.poe_gems.GemDB,
-) -> DualSetEhpResult needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
-    let empty_sup_ids = Map.new<str, str>()
-    verify_dual_weapon_set_pob_ehp_full(spec, results, raw_tree, gem_db, .None, empty_sup_ids)
 }
 
 // ---------------------------------------------------------------------------
