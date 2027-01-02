@@ -226,6 +226,7 @@ fn hurt_nearby(
     st.explosion_kills = st.explosion_kills + 1i32
     recover_kill(cfg, mut session, t, target)
     st.note_kill(t, 0.0)
+    on_support_kill(mut st, cfg, mut session, t, target, false)
     drop_flesh_chunk(mut st, cfg, t, target)
     st.util.gear.killed(t, false)
     st.charm_kill(cfg, mut session, target)

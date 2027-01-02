@@ -2133,6 +2133,61 @@ pub struct SupportFoldMeta {
     pub freeze_phys_dmg_as_armour_break_pct: f64 = 0.0,
     pub poison_dmg_as_armour_break_pct: f64 = 0.0,
     pub lucky_when_surrounded: bool = false,
+    // Wave 2A Shard W2-R3 fields
+    pub break_endurance: bool = false,
+    pub glory_on_kill: f64 = 0.0,
+    pub darkness_consumed_to_rage_pct: f64 = 0.0,
+    pub life_on_cull_pct: f64 = 0.0,
+    pub thrill_kill_extra_light_pct: f64 = 0.0,
+    pub thrill_kill_dur_s: f64 = 0.0,
+    pub thrill_kill_shock_inc_pct: f64 = 0.0,
+    pub honed_edge_phys_pct: f64 = 0.0,
+    pub honed_edge_dur_s: f64 = 0.0,
+    pub honed_edge_max_stacks: i32 = 0i32,
+    pub tear_double_kill_pct: f64 = 0.0,
+    pub ambrosia_consume_pct: f64 = 0.0,
+    pub ambrosia_light_per_charge_pct: f64 = 0.0,
+    pub bounty_charges_on_kill: f64 = 0.0,
+    pub bounty_charges_delayed: f64 = 0.0,
+    pub dark_torture_cost: f64 = 0.0,
+    pub dark_torture_less_eff_pct: f64 = 0.0,
+    pub ancestral_spell_s: f64 = 0.0,
+    pub ward_cost_pct_of_cost: f64 = 0.0,
+    pub ward_cost_pct_of_max: f64 = 0.0,
+    pub added_phys_pct_ward_cost: f64 = 0.0,
+    pub verisium_remnant_on_kill_pct: f64 = 0.0,
+    pub fist_kalguur_ward_pct_of_cost: f64 = 0.0,
+    pub fist_kalguur_extra_phys_pct: f64 = 0.0,
+    pub volt_gain_per_m: f64 = 0.0,
+    pub volt_max_charge: f64 = 0.0,
+    pub volt_light_per_10_pct: f64 = 0.0,
+    pub volt_chains_per_40: i32 = 0i32,
+    pub cast_speed_per_unique_spell_pct: f64 = 0.0,
+    pub impact_shockwave: bool = false,
+    pub bone_shrapnel: bool = false,
+    pub bursting_plague_store_pct: f64 = 0.0,
+    pub bursting_plague_cap_pct: f64 = 0.0,
+    pub echoed_aoe_inc_pct: f64 = 0.0,
+    pub extra_fissures: i32 = 0i32,
+    pub dual_cascade_aftershocks: i32 = 0i32,
+    pub dual_cascade_aftershock_dmg_mult: f64 = 1.0,
+    pub dual_cascade_aftershock_aoe_mult: f64 = 1.0,
+    pub spell_cascade_per_side: i32 = 0i32,
+    pub spell_cascade_aoe_mult: f64 = 1.0,
+    pub projectiles_fork: bool = false,
+    pub fork_dmg_mult: f64 = 1.0,
+    pub pierce_chance_pct: f64 = 0.0,
+    pub always_pierce: bool = false,
+    pub pierce_after_dmg_mult: f64 = 1.0,
+    pub pierce_per_target_dmg_mult: f64 = 1.0,
+    pub terrain_chain_chance_pct: f64 = 0.0,
+    pub wildshards_nova_chance_pct: f64 = 0.0,
+    pub projectiles_nova: bool = false,
+    pub inc_proj_speed: f64 = 0.0,
+    pub extra_crossbow_bolts: i32 = 0i32,
+    pub reload_speed_more_mult: f64 = 1.0,
+    pub ammo_preserve_chance_pct: f64 = 0.0,
+    pub primary_slices: bool = false,
     pub waive_shortfall_when_surrounded: bool = false,
     pub more_freeze_buildup: f64 = 1.0,
     pub can_only_damage_low_life: bool = false,
@@ -2641,6 +2696,85 @@ priv fn resolve_skill_and_supports_with_proj(
                     if mp.has_flag(sebbuild.poe_gems.SMFLAG_SELF_CURSE_ON_USE) {
                         meta.overabundance_self_curse = true
                     }
+                    // Wave 2A Shard W2-R3 folding
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_BREAK_ENDURANCE) { meta.break_endurance = true }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_IMPACT_SHOCKWAVE) { meta.impact_shockwave = true }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_BONE_SHRAPNEL) { meta.bone_shrapnel = true }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_PROJECTILES_FORK) && is_proj { meta.projectiles_fork = true }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_ALWAYS_PIERCE) && is_proj { meta.always_pierce = true }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_PROJECTILES_NOVA) && is_proj { meta.projectiles_nova = true }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_FINAL_STRIKE_ANCESTRAL) && meta.strike {
+                        meta.attack_procs.ancestral_echoes = std.f64.max(meta.attack_procs.ancestral_echoes, 1.0 / 3.0)
+                    }
+                    meta.glory_on_kill = meta.glory_on_kill + mp.glory_on_kill
+                    meta.darkness_consumed_to_rage_pct = meta.darkness_consumed_to_rage_pct + mp.darkness_consumed_to_rage_pct
+                    meta.life_on_cull_pct = meta.life_on_cull_pct + mp.life_on_cull_pct
+                    if mp.thrill_kill_extra_light_pct > 0.0 {
+                        meta.thrill_kill_extra_light_pct = meta.thrill_kill_extra_light_pct + mp.thrill_kill_extra_light_pct
+                        meta.thrill_kill_dur_s = std.f64.max(meta.thrill_kill_dur_s, mp.thrill_kill_dur_s)
+                    }
+                    meta.thrill_kill_shock_inc_pct = meta.thrill_kill_shock_inc_pct + mp.thrill_kill_shock_inc_pct
+                    if mp.honed_edge_phys_pct > 0.0 {
+                        meta.honed_edge_phys_pct = mp.honed_edge_phys_pct
+                        meta.honed_edge_dur_s = std.f64.max(meta.honed_edge_dur_s, mp.honed_edge_dur_s)
+                        meta.honed_edge_max_stacks = std.num.max(meta.honed_edge_max_stacks, mp.honed_edge_max_stacks)
+                    }
+                    meta.tear_double_kill_pct = meta.tear_double_kill_pct + mp.tear_double_kill_pct
+                    if mp.ambrosia_consume_pct > 0.0 && mp.ambrosia_light_per_charge_pct > 0.0 {
+                        meta.ambrosia_consume_pct = meta.ambrosia_consume_pct + mp.ambrosia_consume_pct
+                        meta.ambrosia_light_per_charge_pct = std.f64.max(meta.ambrosia_light_per_charge_pct, mp.ambrosia_light_per_charge_pct)
+                    }
+                    meta.bounty_charges_on_kill = meta.bounty_charges_on_kill + mp.bounty_charges_on_kill
+                    meta.bounty_charges_delayed = meta.bounty_charges_delayed + mp.bounty_charges_delayed
+                    if mp.dark_torture_cost > 0.0 {
+                        meta.dark_torture_cost = mp.dark_torture_cost
+                        meta.dark_torture_less_eff_pct = mp.dark_torture_less_eff_pct
+                    }
+                    if mp.ancestral_spell_s > 0.0 && is_sp && has_skill_type_tag(world, spec, "Fire") {
+                        meta.ancestral_spell_s = mp.ancestral_spell_s
+                    }
+                    meta.ward_cost_pct_of_cost = meta.ward_cost_pct_of_cost + mp.ward_cost_pct_of_cost
+                    meta.ward_cost_pct_of_max = meta.ward_cost_pct_of_max + mp.ward_cost_pct_of_max
+                    meta.added_phys_pct_ward_cost = meta.added_phys_pct_ward_cost + mp.added_phys_pct_ward_cost
+                    meta.verisium_remnant_on_kill_pct = meta.verisium_remnant_on_kill_pct + mp.verisium_remnant_on_kill_pct
+                    if mp.fist_kalguur_ward_pct_of_cost > 0.0 {
+                        meta.fist_kalguur_ward_pct_of_cost = mp.fist_kalguur_ward_pct_of_cost
+                        meta.fist_kalguur_extra_phys_pct = meta.fist_kalguur_extra_phys_pct + mp.fist_kalguur_extra_phys_pct
+                    }
+                    if mp.volt_gain_per_m > 0.0 {
+                        meta.volt_gain_per_m = meta.volt_gain_per_m + mp.volt_gain_per_m
+                        meta.volt_max_charge = std.f64.max(meta.volt_max_charge, mp.volt_max_charge)
+                        meta.volt_light_per_10_pct = meta.volt_light_per_10_pct + mp.volt_light_per_10_pct
+                        meta.volt_chains_per_40 = meta.volt_chains_per_40 + mp.volt_chains_per_40
+                    }
+                    meta.cast_speed_per_unique_spell_pct = meta.cast_speed_per_unique_spell_pct + mp.cast_speed_per_unique_spell_pct
+                    if mp.bursting_plague_store_pct > 0.0 {
+                        meta.bursting_plague_store_pct = meta.bursting_plague_store_pct + mp.bursting_plague_store_pct
+                        meta.bursting_plague_cap_pct = std.f64.max(meta.bursting_plague_cap_pct, mp.bursting_plague_cap_pct)
+                    }
+                    meta.echoed_aoe_inc_pct = meta.echoed_aoe_inc_pct + mp.echoed_aoe_inc_pct
+                    meta.extra_fissures = meta.extra_fissures + mp.extra_fissures
+                    if mp.dual_cascade_aftershocks > 0i32 {
+                        meta.dual_cascade_aftershocks = meta.dual_cascade_aftershocks + mp.dual_cascade_aftershocks
+                        meta.dual_cascade_aftershock_dmg_mult = meta.dual_cascade_aftershock_dmg_mult * mp.dual_cascade_aftershock_dmg_mult
+                        meta.dual_cascade_aftershock_aoe_mult = meta.dual_cascade_aftershock_aoe_mult * mp.dual_cascade_aftershock_aoe_mult
+                    }
+                    if mp.spell_cascade_per_side > 0i32 {
+                        meta.spell_cascade_per_side = meta.spell_cascade_per_side + mp.spell_cascade_per_side
+                        meta.spell_cascade_aoe_mult = meta.spell_cascade_aoe_mult * mp.spell_cascade_aoe_mult
+                    }
+                    if is_proj {
+                        meta.fork_dmg_mult = meta.fork_dmg_mult * mp.fork_dmg_mult
+                        meta.pierce_chance_pct = meta.pierce_chance_pct + mp.pierce_chance_pct
+                        meta.pierce_after_dmg_mult = meta.pierce_after_dmg_mult * mp.pierce_after_dmg_mult
+                        meta.pierce_per_target_dmg_mult = meta.pierce_per_target_dmg_mult * mp.pierce_per_target_dmg_mult
+                        meta.terrain_chain_chance_pct = meta.terrain_chain_chance_pct + mp.terrain_chain_chance_pct
+                        meta.wildshards_nova_chance_pct = meta.wildshards_nova_chance_pct + mp.wildshards_nova_chance_pct
+                        meta.inc_proj_speed = meta.inc_proj_speed + mp.inc_proj_speed
+                    }
+                    meta.extra_crossbow_bolts = meta.extra_crossbow_bolts + mp.extra_crossbow_bolts
+                    meta.reload_speed_more_mult = meta.reload_speed_more_mult * mp.reload_speed_more_mult
+                    meta.ammo_preserve_chance_pct = meta.ammo_preserve_chance_pct + mp.ammo_preserve_chance_pct
                 }
                 sups.push(se)
             },
@@ -2648,6 +2782,31 @@ priv fn resolve_skill_and_supports_with_proj(
         }
     }
     let quality_deltas = fold_gem_quality(world, spec, (eq.quality + meta.gem_quality_bonus).to_f64(), is_proj, mut meta)
+    meta.primary_slices = has_skill_type_tag(world, spec, "KillingBlowsSliceEnemies")
+    // Spell Echo: average echoed AoE bonus across original + echoed casts.
+    if meta.echoed_aoe_inc_pct > 0.0 && meta.spell_echo_cascades > 0i32 {
+        let c = meta.spell_echo_cascades.to_f64()
+        meta.inc_aoe = meta.inc_aoe + meta.echoed_aoe_inc_pct * (c / (1.0 + c))
+    }
+    // Crossbow reload-cycle throughput (Double Barrel I/II/III, Streamlined Rounds, Ammo Conservation I/II).
+    if has_skill_type_tag(world, spec, "CrossbowSkill") || has_skill_type_tag(world, spec, "CrossbowAmmoSkill") {
+        let ammo_m = sebbuild.poe_sim_timeline.crossbow_ammo_cycle_mult(
+            meta.extra_crossbow_bolts, meta.reload_speed_more_mult, meta.ammo_preserve_chance_pct,
+        )
+        if ammo_m != 1.0 {
+            meta.extra_more_speed_mult = meta.extra_more_speed_mult * ammo_m
+        }
+    }
+    // Shifting Rapid Casting: +10% cast speed per distinct enabled spell cast in the last 8s (at least self).
+    if is_sp && meta.cast_speed_per_unique_spell_pct > 0.0 {
+        meta.extra_inc_as = meta.extra_inc_as + meta.cast_speed_per_unique_spell_pct / 100.0
+    }
+    // Ancestral Inferno: Fire Spell gains Ancestral Boost once every `ancestral_spell_s` seconds (6.0s).
+    if is_sp && meta.ancestral_spell_s > 0.0 {
+        let eff_cast_s = std.f64.max(0.15, spec.base_cast_time_s)
+        let uptime = std.f64.min(1.0, eff_cast_s / std.f64.max(0.5, meta.ancestral_spell_s))
+        meta.extra_more_dmg_mult = meta.extra_more_dmg_mult * (1.0 + 0.30 * uptime)
+    }
     if meta.extra_inc_as != 0.0 || meta.extra_more_crit_dmg != 1.0 || meta.extra_inc_dmg != 0.0
         || meta.quality_more_bleed != 1.0 || !quality_deltas.is_empty() {
         let synth = sebbuild.poe_types.SupportEffect {
@@ -2701,6 +2860,106 @@ priv fn resolve_skill_and_supports_with_proj(
     // Charge Inhibitor: "cannot consume" Charges, so Charges speed up nothing either.
     if meta.gains.more_with_charge > 0.0 { meta.use_supports.frenzy_more_speed = 0.0 }
     (spec, sups, meta)
+}
+
+/// Scan active Warcry/Curse/Mark support links on `ws` for W2-R3 triggered support procs.
+priv fn scan_utility_support_procs(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+) -> sebbuild.poe_sim_timeline.SupportProcConfig {
+    let p = sebbuild.poe_sim_timeline.SupportProcConfig {}
+    let bit = 1u8 << (ws - 1u8)
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & bit) == 0u8 { continue }
+        let .Some(hid) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
+        let sdef = world.gems.skills[hid.to_u64()]
+        if !sdef.is_warcry && !sdef.is_curse && !sdef.is_mark { continue }
+        for sn in sk.supports.view_of() {
+            let .Some(sid) = sebbuild.poe_gems.get_support_by_name(world.gems, sn) else { continue }
+            if sid.to_u64() >= world.gems.support_mech.len() { continue }
+            let mp = world.gems.support_mech[sid.to_u64()]
+            if sdef.is_warcry {
+                if mp.has_flag(sebbuild.poe_gems.SMFLAG_BATTERSHOUT) {
+                    p.battershout = true
+                    p.warcry_gem_lv = std.num.max(p.warcry_gem_lv, sk.gem_lv)
+                }
+                if mp.has_flag(sebbuild.poe_gems.SMFLAG_CORRUPTING_CRY) {
+                    p.corrupting_cry = true
+                    p.warcry_gem_lv = std.num.max(p.warcry_gem_lv, sk.gem_lv)
+                }
+            }
+            if sdef.is_curse {
+                if mp.abide_hex_more_dur_pct > 0.0 {
+                    p.abide_hex_more_dur_pct = std.f64.max(p.abide_hex_more_dur_pct, mp.abide_hex_more_dur_pct)
+                }
+                if mp.has_flag(sebbuild.poe_gems.SMFLAG_DECAYING_HEX) {
+                    p.decaying_hex = true
+                    p.curse_gem_lv = std.num.max(p.curse_gem_lv, sk.gem_lv)
+                }
+                if mp.has_flag(sebbuild.poe_gems.SMFLAG_WASTING_HEX) {
+                    p.wasting_hex = true
+                    p.curse_gem_lv = std.num.max(p.curse_gem_lv, sk.gem_lv)
+                }
+            }
+            if sdef.is_mark && mp.has_flag(sebbuild.poe_gems.SMFLAG_CHARGED_MARK) {
+                p.charged_mark = true
+            }
+        }
+    }
+    p
+}
+
+/// Merge primary skill's folded `SupportFoldMeta` with `rflags.extra_procs` (warcry/curse/mark links).
+priv fn merge_support_proc_cfg(
+    sup_meta: SupportFoldMeta,
+    util_procs: sebbuild.poe_sim_timeline.SupportProcConfig,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    eff_gem_lv: i32,
+) -> sebbuild.poe_sim_timeline.SupportProcConfig {
+    sebbuild.poe_sim_timeline.SupportProcConfig {
+        break_endurance: sup_meta.break_endurance,
+        glory_on_kill: sup_meta.glory_on_kill,
+        darkness_to_rage_pct: sup_meta.darkness_consumed_to_rage_pct,
+        dark_torture_cost: sup_meta.dark_torture_cost,
+        dark_torture_less_eff_pct: sup_meta.dark_torture_less_eff_pct,
+        life_on_cull_pct: sup_meta.life_on_cull_pct,
+        thrill_kill_extra_light_pct: sup_meta.thrill_kill_extra_light_pct,
+        thrill_kill_dur_s: sup_meta.thrill_kill_dur_s,
+        thrill_kill_shock_inc_pct: sup_meta.thrill_kill_shock_inc_pct,
+        honed_edge_phys_pct: sup_meta.honed_edge_phys_pct,
+        honed_edge_dur_s: sup_meta.honed_edge_dur_s,
+        honed_edge_max_stacks: sup_meta.honed_edge_max_stacks,
+        primary_slices: sup_meta.primary_slices,
+        tear_double_kill_pct: sup_meta.tear_double_kill_pct,
+        ambrosia_consume_pct: sup_meta.ambrosia_consume_pct,
+        ambrosia_light_per_charge_pct: sup_meta.ambrosia_light_per_charge_pct,
+        bounty_charges_on_kill: sup_meta.bounty_charges_on_kill,
+        bounty_charges_delayed: sup_meta.bounty_charges_delayed,
+        ward_cost_pct_of_cost: sup_meta.ward_cost_pct_of_cost,
+        ward_cost_pct_of_max: sup_meta.ward_cost_pct_of_max,
+        added_phys_pct_ward_cost: sup_meta.added_phys_pct_ward_cost,
+        verisium_remnant_on_kill_pct: sup_meta.verisium_remnant_on_kill_pct,
+        fist_kalguur_ward_pct_of_cost: sup_meta.fist_kalguur_ward_pct_of_cost,
+        fist_kalguur_extra_phys_pct: sup_meta.fist_kalguur_extra_phys_pct,
+        volt_gain_per_m: sup_meta.volt_gain_per_m,
+        volt_max_charge: sup_meta.volt_max_charge,
+        volt_light_per_10_pct: sup_meta.volt_light_per_10_pct,
+        volt_chains_per_40: sup_meta.volt_chains_per_40,
+        impact_shockwave: sup_meta.impact_shockwave,
+        bone_shrapnel: sup_meta.bone_shrapnel,
+        bursting_plague_store_pct: sup_meta.bursting_plague_store_pct,
+        bursting_plague_cap_pct: sup_meta.bursting_plague_cap_pct,
+        battershout: util_procs.battershout,
+        corrupting_cry: util_procs.corrupting_cry,
+        warcry_gem_lv: std.num.max(eff_gem_lv, util_procs.warcry_gem_lv),
+        abide_hex_more_dur_pct: util_procs.abide_hex_more_dur_pct,
+        decaying_hex: util_procs.decaying_hex,
+        wasting_hex: util_procs.wasting_hex,
+        curse_gem_lv: std.num.max(eff_gem_lv, util_procs.curse_gem_lv),
+        curse_chaos_res: enemy.res[4u64],
+        charged_mark: util_procs.charged_mark,
+    }
 }
 
 pub fn boss_weapon_set(state: sebbuild.poe_types.BuildState) -> u8 {
@@ -4546,6 +4805,7 @@ pub struct TimelineRunFlags {
     pub engage_extra_fc_pct: f64 = 0.0,
     pub parried_s: f64 = 2.0,
     pub ancestral_advantage: bool = false,
+    pub extra_procs: sebbuild.poe_sim_timeline.SupportProcConfig = sebbuild.poe_sim_timeline.SupportProcConfig {},
     pub parried_more: f64 = 0.5,
     pub blink_cd_s: f64 = 0.0,
     pub has_rending_dash: bool = false,
@@ -5718,6 +5978,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
         }
     }
+    rf.extra_procs = scan_utility_support_procs(world, state, ws)
     rf
 }
 
@@ -5856,6 +6117,15 @@ pub struct StepCtx {
     pub gem_min_lv: i32,
     pub extra_projectiles: i32,
     pub extra_chains: i32,
+    pub projectiles_fork: bool = false,
+    pub fork_dmg_mult: f64 = 1.0,
+    pub pierce_chance_pct: f64 = 0.0,
+    pub always_pierce: bool = false,
+    pub pierce_after_dmg_mult: f64 = 1.0,
+    pub pierce_per_target_dmg_mult: f64 = 1.0,
+    pub terrain_chain_chance_pct: f64 = 0.0,
+    pub wildshards_nova_chance_pct: f64 = 0.0,
+    pub projectiles_nova: bool = false,
     pub eff_shock_val: f64,
     pub shock_chance_mult: f64,
     pub more_freeze_buildup: f64,
@@ -6377,6 +6647,15 @@ priv fn eval_step_with_ctx(
     out.grasp_exp_mult = ctx.grasp_exp_mult
     out.extra_projectiles = ctx.extra_projectiles
     out.extra_chains = ctx.extra_chains
+    out.projectiles_fork = ctx.projectiles_fork
+    out.fork_dmg_mult = ctx.fork_dmg_mult
+    out.pierce_chance_pct = ctx.pierce_chance_pct
+    out.always_pierce = ctx.always_pierce
+    out.pierce_after_dmg_mult = ctx.pierce_after_dmg_mult
+    out.pierce_per_target_dmg_mult = ctx.pierce_per_target_dmg_mult
+    out.terrain_chain_chance_pct = ctx.terrain_chain_chance_pct
+    out.wildshards_nova_chance_pct = ctx.wildshards_nova_chance_pct
+    out.projectiles_nova = ctx.projectiles_nova
     out.eff_gem_lv = ctx.eff_gem_lv
     out.gem_min_lv = ctx.gem_min_lv
     out.eff_shock_val = ctx.eff_shock_val
@@ -7813,6 +8092,24 @@ priv fn run_template_timeline_impl(
         (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + tpl.scoped_aoe_inc + sup_meta.inc_aoe) / 100.0) * sup_meta.more_aoe,
     )
     let aoe_cov: f64 = if eff_aoe < 1.0 { eff_aoe } else { std.f64.sqrt(eff_aoe) }
+    // Upheaval / Seismic Upheaval, Tectonic Slams, Spell Cascade clear coverage bonuses.
+    if !is_boss {
+        if sup_meta.extra_fissures > 0i32 {
+            aoe_cov = aoe_cov + 0.30 * sup_meta.extra_fissures.to_f64()
+        }
+        if sup_meta.dual_cascade_aftershocks > 0i32 {
+            aoe_cov = aoe_cov + 0.50 * sup_meta.dual_cascade_aftershocks.to_f64()
+                * std.f64.max(0.0, sup_meta.dual_cascade_aftershock_dmg_mult)
+                * std.f64.sqrt(std.f64.max(0.25, sup_meta.dual_cascade_aftershock_aoe_mult))
+        }
+        if sup_meta.spell_cascade_per_side > 0i32 {
+            aoe_cov = aoe_cov + 0.50 * sup_meta.spell_cascade_per_side.to_f64()
+                * std.f64.sqrt(std.f64.max(0.25, sup_meta.spell_cascade_aoe_mult))
+        }
+        if tpl.is_projectile && sup_meta.inc_proj_speed > 0.0 {
+            aoe_cov = aoe_cov * (1.0 + 0.08 * std.f64.min(1.0, sup_meta.inc_proj_speed))
+        }
+    }
     let base_pack_mult: f64 = effective_base_pack_mult(sk_spec, is_boss, tpl.is_aoe)
     let chain_splash_mult: f64 = effective_chain_splash_mult(sk_spec, is_seq_chain)
     let w_cov: f64 = if is_boss {
@@ -7981,6 +8278,15 @@ priv fn run_template_timeline_impl(
         gem_min_lv: 1i32,
         extra_projectiles: if tpl.is_projectile { sup_meta.extra_projectiles } else { 0i32 },
         extra_chains: if tpl.is_projectile { sup_meta.extra_chains } else { 0i32 },
+        projectiles_fork: tpl.is_projectile && sup_meta.projectiles_fork,
+        fork_dmg_mult: sup_meta.fork_dmg_mult,
+        pierce_chance_pct: if tpl.is_projectile { sup_meta.pierce_chance_pct } else { 0.0 },
+        always_pierce: tpl.is_projectile && sup_meta.always_pierce,
+        pierce_after_dmg_mult: sup_meta.pierce_after_dmg_mult,
+        pierce_per_target_dmg_mult: sup_meta.pierce_per_target_dmg_mult,
+        terrain_chain_chance_pct: if tpl.is_projectile { sup_meta.terrain_chain_chance_pct } else { 0.0 },
+        wildshards_nova_chance_pct: if tpl.is_projectile { sup_meta.wildshards_nova_chance_pct } else { 0.0 },
+        projectiles_nova: tpl.is_projectile && sup_meta.projectiles_nova,
         eff_shock_val: sess_cfg.ail_cfg.shock_val,
         // Keep support chance on the linked hit. Herald and utility hits
         // in this session only inherit the character's global modifiers.
@@ -8268,6 +8574,8 @@ priv fn run_template_timeline_impl(
         if rflags.rd_off_packs { util.has_rd_sword = false }
     }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
+        procs: merge_support_proc_cfg(sup_meta, rflags.extra_procs, enemy, eff_gem_lv),
+        max_ec: std.num.max(0i32, 3i32 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_ENDURANCE_CHARGES).to_i32()),
         replay: replay,
         volley: volley,
         orbit: if sk_low == "blade vortex" {

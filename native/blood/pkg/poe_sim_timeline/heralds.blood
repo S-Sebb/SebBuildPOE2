@@ -854,6 +854,7 @@ fn apply_heralds_from_query(
         recover_kill(cfg, mut session, t_led, st.packs_killed - 1i32)
     }
     st.note_kill(t_led, st.target_bleeds)
+    on_support_kill(mut st, cfg, mut session, t_led, st.packs_killed - 1i32, t < st.pin_until - 1e-9)
     st.charm_kill(cfg, mut session, st.packs_killed - 1i32)
     st.util.boosts.killed(t_led)
     st.util.gear.killed(t_led, direct_hit_killed)

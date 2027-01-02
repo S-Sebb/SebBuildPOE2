@@ -111,13 +111,13 @@ test "bugfix W14 #1 Upheaval and Seismic Upheaval route to global more_damage" {
     assert approx_eq(up.more_damage, 0.80, 0.0001)
     assert approx_eq(up.more_hit_damage, 1.0, 0.0001)
     assert approx_eq(db.support_mech[up_id.to_u64()].more_skill_speed, 0.80, 0.0001)
-    assert !up.sim_modeled
+    assert up.sim_modeled
 
     let su_id = get_support_by_name(db, "Seismic Upheaval") ?? 65535u16
     let su = db.supports[su_id.to_u64()]
     assert approx_eq(su.more_damage, 0.60, 0.0001)
     assert approx_eq(su.more_hit_damage, 1.0, 0.0001)
-    assert !su.sim_modeled
+    assert su.sim_modeled
 } }
 
 test "support unit conversions and special caps" { provide { std.sys.Host } {

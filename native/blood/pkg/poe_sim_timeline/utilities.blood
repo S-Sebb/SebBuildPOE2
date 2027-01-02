@@ -1858,6 +1858,7 @@ pub fn step_utility_casts_session(
                 let af: f64 = t + st.util.curses[cu].delay_s
                 st.util.curses[cu].active_from = af
                 st.util.curses[cu].active_until = af + st.util.curses[cu].dur_s
+                on_support_curse_cast(mut st, cfg, t, cu)
                 st.util.curses[cu].pending_from = 1e9
                 st.util.curses[cu].pending_until = -1.0
                 st.util.curses[cu].cooldown_until = t + st.util.curses[cu].cooldown_s
@@ -1887,6 +1888,7 @@ pub fn step_utility_casts_session(
             } else {
                 st.util.curses[cu].active_from = new_from
                 st.util.curses[cu].active_until = new_until
+                on_support_curse_cast(mut st, cfg, st.t, cu)
                 st.util.curses[cu].pending_from = 1e9
                 st.util.curses[cu].pending_until = -1.0
             }
@@ -2271,6 +2273,7 @@ pub fn step_utility_casts_session(
         let run = st.util.warcries[wu].run
         let wc_emp: i32 = st.util.warcries[wu].cry.shout(mut run, mut st, cfg, t, st.util.warcries[wu].next_t)
         st.util.warcries[wu].run = run
+        on_support_warcry(mut st, cfg, mut session, t, st.util.warcries[wu].cry.radius_m)
         let wc_cd = st.util.warcries[wu].cd_s / khatal_cdr_mult(st, cfg, st.t)
         st.util.warcries[wu].next_t = st.t + wc_cd
         apply_second_wind_life_rec(

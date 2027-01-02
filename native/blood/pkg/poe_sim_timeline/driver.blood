@@ -713,6 +713,8 @@ priv fn advance_idle_step(
     if st.util.has_shade_sys || st.shades_len > 0i32 {
         advance_darkness_and_shades(mut st, cfg, idle_dt)
     }
+    let idle_dist = if is_moving { WALK_M_S * (1.0 + std.f64.max(-0.90, walk_speed_pct(st, cfg, t) / 100.0)) * idle_dt } else { 0.0 }
+    step_support_procs_dt(mut st, cfg, mut session, t, idle_dt, idle_dist, 0.0)
     let disk_from = st.total_direct_dmg
     step_sand_disks(mut st, cfg, mut session, t_next, t_next, is_boss)
     if cfg.orbit.hits > 0.0 { step_orbit(mut st, cfg, mut session, t_next, t_next, is_boss, false) }
@@ -1176,7 +1178,16 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.darkness_cur = 0.0
                 st.darkness_consumed = st.darkness_consumed + expended_d
                 st.util.shroud_ambush_more_pct = expended_d * 2.0
+                on_support_darkness_consumed(mut st, cfg, expended_d)
             }
+        }
+        // Dark Torture, Volt, Ambrosia I/II, Fist Of Kalguur per-use resource procs.
+        let (dt_ambush, dt_dark_eff) = apply_support_use_procs(
+            mut st, cfg, mut session, t, hit.mana_cost, hit.life_cost, is_ambush,
+        )
+        if dt_ambush {
+            is_ambush = true
+            st.util.shroud_ambush_more_pct = st.util.shroud_ambush_more_pct * dt_dark_eff
         }
 
         // Dual-wield hits per swing / combo hits
@@ -1433,6 +1444,20 @@ pub fn simulate_timeline_with_ctx<C>(
         let h_pre_p: f64 = hit.pre_phys * dmg_scale
         let eff_pre_fire: f64 = hit.pre_fire * dmg_scale
         let eff_pre_chaos: f64 = hit.pre_chaos * dmg_scale
+        // Live extra Lightning / Physical damage from Thrill of the Kill, Ambrosia, Volt,
+        // Sharpened Blades (Honed Edge), and Fist Of Kalguur.
+        let sup_ext_l = support_live_extra_light_pct(st, cfg, t)
+        let sup_ext_p = support_live_extra_phys_pct(st, cfg, t)
+        if sup_ext_l > 0.0 && h_tot > 0.0 {
+            let add_l = h_tot * sup_ext_l / 100.0
+            h_pl = h_pl + add_l
+            h_tot = h_tot + add_l
+        }
+        if sup_ext_p > 0.0 && h_tot > 0.0 {
+            let add_p = h_tot * sup_ext_p / 100.0
+            h_pp = h_pp + add_p
+            h_tot = h_tot + add_p
+        }
 
         let raw_step_dt: f64 = if consumed_fc > 0i32 {
             // PoB2 act_str.lua, Eviscerate preDamageFunc: an opening swing at normal speed
@@ -1480,6 +1505,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let gem_culls = cfg.gains.culls && cfg.replay.size() > 0i32 && pack_power(cfg, st.packs_killed) == 5.0
         if (cfg.culling_strike || gem_culls) && !is_boss && !no_damage && st.mob_hp > 0.0 && in_culling_range(st, cfg) {
             st_dmg = std.f64.max(st_dmg, st.mob_hp * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
+            on_support_cull(mut st, cfg, t, prev_sh_prob > 0.0 || prev_el_prob > 0.0)
         }
         // CritCanCull in PoB2's ModParser.lua:5657: a Strike skill culls with the hits that are critical.
         if cfg.crit_strikes_cull && !no_damage {
@@ -1600,6 +1626,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 } else {
                     st.util.smark_crit_acc = std.f64.max(0.0, st.util.smark_crit_acc - 1.0)
                 }
+                on_support_mark_activate(mut st, cfg, t)
             }
         }
 
@@ -1650,13 +1677,14 @@ pub fn simulate_timeline_with_ctx<C>(
         let cycle_dmg: f64 = if !is_boss {
             let proj_cov_m: f64 = 1.0
             if is_proj && cfg.volley.thrown() {
-                if hit.projectiles_fork { proj_cov_m = 1.25 }
+                if hit.projectiles_fork { proj_cov_m = 1.0 + 0.25 * std.f64.max(0.0, hit.fork_dmg_mult) }
             } else if is_proj {
                 if hit.extra_projectiles > 0i32 {
                     proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.55, 0.12 * hit.extra_projectiles.to_f64()))
                 }
-                if hit.extra_chains > 0i32 {
-                    proj_cov_m = proj_cov_m * (1.0 + hit.chained_more * std.f64.min(0.45, 0.18 * hit.extra_chains.to_f64()))
+                let eff_chains = hit.extra_chains + st.procs.volt_consumed_chains
+                if eff_chains > 0i32 {
+                    proj_cov_m = proj_cov_m * (1.0 + hit.chained_more * std.f64.min(0.45, 0.18 * eff_chains.to_f64()))
                 }
                 if hit.poisoned_extra_chains_hi > 0.0 && has_act_poi {
                     let cl_ch: f64 = poisoned_extra_chains_eff(
@@ -1667,9 +1695,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     )
                     proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.65, 0.10 * cl_ch))
                 }
-                if hit.projectiles_fork {
-                    proj_cov_m = proj_cov_m * 1.25
-                }
+                proj_cov_m = proj_cov_m * proj_geometry_clear_mult(hit)
             }
             let ms_pen_mult: f64 = std.f64.max(0.0, 1.0 - cfg.primary_ms_penalty_while_using / 100.0)
             let ms_cov: f64 = if cfg.use_ms_cov {
@@ -1939,7 +1965,7 @@ pub fn simulate_timeline_with_ctx<C>(
             ail_p_hit_crit: hit.crit_chance,
             ail_ign_dur_ov: eff_hit_ign_dur,
             ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
-            ail_shm_scale: hit.shock_chance_mult,
+            ail_shm_scale: hit.shock_chance_mult * (1.0 + support_live_shock_inc_pct(st, cfg, t) / 100.0),
             shock_duration_mult: cfg.shock_duration_mult,
             freeze_duration_mult: cfg.freeze_duration_mult,
             do_ignite: do_ign,
@@ -1968,8 +1994,17 @@ pub fn simulate_timeline_with_ctx<C>(
             st.es_cost_total = st.es_cost_total + es_step
             st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - es_step)
         }
-        if hit.ward_cost > 0.0 && cfg.max_ward < hit.ward_cost - 1e-9 {
+        let total_ward_cost = hit.ward_cost
+            + (hit.mana_cost + hit.life_cost) * cfg.procs.ward_cost_pct_of_cost
+            + cfg.max_ward * cfg.procs.ward_cost_pct_of_max / 100.0
+        if total_ward_cost > 0.0 && cfg.max_ward < total_ward_cost - 1e-9 {
             st.ward_cost_failed = true
+        }
+        if total_ward_cost > 0.0 && cfg.procs.added_phys_pct_ward_cost > 0.0 && !no_damage && h_tot > 0.0 {
+            let bonus_phys = total_ward_cost * cfg.procs.added_phys_pct_ward_cost / 100.0
+            h_pp = h_pp + bonus_phys
+            h_tot = h_tot + bonus_phys
+            st_dmg = st_dmg + bonus_phys * eff_n_hits.to_f64() * frac
         }
         if hit.self_phys_mana_scale > 0.0 && mana_spent > 0.0 && !cfg.blood_magic {
             let sb_dmg: f64 = mana_spent * hit.self_phys_mana_scale
@@ -2148,7 +2183,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 ail_p_hit_crit: hit.crit_chance,
                 ail_ign_dur_ov: eff_hit_ign_dur,
                 ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
-                ail_shm_scale: hit.shock_chance_mult,
+                ail_shm_scale: hit.shock_chance_mult * (1.0 + support_live_shock_inc_pct(st, cfg, t) / 100.0),
                 shock_duration_mult: cfg.shock_duration_mult,
                 freeze_duration_mult: cfg.freeze_duration_mult,
                 do_ignite: do_ign,
@@ -2388,6 +2423,7 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 st.util.fmark_target_until = -1.0
             }
+            on_support_mark_activate(mut st, cfg, t)
         }
 
         // Assassin's Mark activates CW on Immobilise (Freeze, Electrocution, or Pin).
@@ -2399,6 +2435,7 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 st.util.am_marked_until = -1.0
             }
+            on_support_mark_activate(mut st, cfg, t)
         }
 
         // Armour Break accumulation
@@ -2424,10 +2461,13 @@ pub fn simulate_timeline_with_ctx<C>(
             apply_armour_break(mut st, cfg, ab_gain * hit.ab_mult, t)
             // Armour_Explosion.txt:99-127. Only this linked hit crossing
             // the threshold can trigger. The explosion cannot break armour.
-            if !was_broken && t < st.armour_broken_until && cfg.armour_explosion_dmg > 0.0 {
-                st.total_direct_dmg = st.total_direct_dmg + cfg.armour_explosion_dmg
-                st_dmg = st_dmg + cfg.armour_explosion_dmg
-                st.activated_mask = st.activated_mask | ACT_ARMOUR_EXPLOSION
+            if !was_broken && t < st.armour_broken_until {
+                if cfg.armour_explosion_dmg > 0.0 {
+                    st.total_direct_dmg = st.total_direct_dmg + cfg.armour_explosion_dmg
+                    st_dmg = st_dmg + cfg.armour_explosion_dmg
+                    st.activated_mask = st.activated_mask | ACT_ARMOUR_EXPLOSION
+                }
+                on_support_full_armour_break(mut st, cfg, t)
             }
             if hit.ab_poison_pct > 0.0 && do_poi != 0i32 {
                 st.corrosion_until = std.f64.max(st.corrosion_until, t + poi_dur)
@@ -2457,7 +2497,10 @@ pub fn simulate_timeline_with_ctx<C>(
                 0.0
             }
             if hs_gain > 0.0 {
-                if apply_heavy_stun_buildup(mut st, cfg, t, hs_gain) { st.stun_gain_until = t + cfg.gains.phys_after_stun_s }
+                if apply_heavy_stun_buildup(mut st, cfg, t, hs_gain) {
+                    st.stun_gain_until = t + cfg.gains.phys_after_stun_s
+                    on_support_heavy_stun(mut st, cfg, mut session, t, st_dmg)
+                }
             }
         }
 
@@ -2810,6 +2853,7 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
         process_expired_wind_blades_session(mut st, cfg, mut session, t_next)
+        step_support_procs_dt(mut st, cfg, mut session, t, dt, 0.0, active_poi_dps_pre)
 
         // Uptimes & CI ES regen
         if archon_on { st.archon_active_s = st.archon_active_s + dt }

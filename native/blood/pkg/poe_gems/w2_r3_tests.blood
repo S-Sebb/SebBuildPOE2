@@ -1,0 +1,87 @@
+// Datamine compilation tests for Wave 2A Shard W2-R3 regular support gems.
+namespace sebbuild.poe_gems
+
+priv fn w2r3_approx(a: f64, b: f64, eps: f64) -> bool {
+    std.f64.abs(a - b) <= eps
+}
+
+test "W2-R3 Priority-1 datamine parsing and SMFLAG bits 55..62" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+    let out = SupportOutcomes.load(dir)?
+
+    // Break Endurance (explicit-only in 1.0.1)
+    let .Some(be_id) = get_support_by_name(db, "Break Endurance") else { assert false; return }
+    assert db.support_mech[be_id.to_u64()].has_flag(SMFLAG_BREAK_ENDURANCE)
+
+    // Glorious Carnage, Inner Rage, Life Drain (no longer harmless!)
+    let .Some(gc_id) = get_support_by_name(db, "Glorious Carnage") else { assert false; return }
+    assert w2r3_approx(db.support_mech[gc_id.to_u64()].glory_on_kill, 1.0, 1e-6)
+    let .Some(ir_id) = get_support_by_name(db, "Inner Rage") else { assert false; return }
+    assert w2r3_approx(db.support_mech[ir_id.to_u64()].darkness_consumed_to_rage_pct, 100.0, 1e-6)
+    let .Some(ld_id) = get_support_by_name(db, "Life Drain") else { assert false; return }
+    assert w2r3_approx(db.support_mech[ld_id.to_u64()].life_on_cull_pct, 12.0, 1e-6)
+    assert out.state("recover_%_maximum_life_on_cull") == "modelled"
+
+    // Thrill of the Kill II, Sharpened Blades, Tear, Ambrosia I/II, Bounty, Dark Torture
+    let .Some(tk2_id) = get_support_by_name(db, "Thrill of the Kill II") else { assert false; return }
+    assert w2r3_approx(db.support_mech[tk2_id.to_u64()].thrill_kill_extra_light_pct, 25.0, 1e-6)
+    assert w2r3_approx(db.support_mech[tk2_id.to_u64()].thrill_kill_shock_inc_pct, 40.0, 1e-6)
+    let .Some(sb_id) = get_support_by_name(db, "Sharpened Blades") else { assert false; return }
+    assert w2r3_approx(db.support_mech[sb_id.to_u64()].honed_edge_phys_pct, 10.0, 1e-6)
+    assert db.support_mech[sb_id.to_u64()].honed_edge_max_stacks == 3i32
+    let .Some(am1_id) = get_support_by_name(db, "Ambrosia I") else { assert false; return }
+    assert w2r3_approx(db.support_mech[am1_id.to_u64()].ambrosia_consume_pct, 14.0, 1e-6)
+    assert w2r3_approx(db.support_mech[am1_id.to_u64()].ambrosia_light_per_charge_pct, 2.0, 1e-6)
+    let .Some(bty_id) = get_support_by_name(db, "Bounty") else { assert false; return }
+    assert w2r3_approx(db.support_mech[bty_id.to_u64()].bounty_charges_on_kill, 5.0, 1e-6)
+    assert w2r3_approx(db.support_mech[bty_id.to_u64()].bounty_charges_delayed, 10.0, 1e-6)
+    let .Some(dt_id) = get_support_by_name(db, "Dark Torture") else { assert false; return }
+    assert w2r3_approx(db.support_mech[dt_id.to_u64()].dark_torture_cost, 30.0, 1e-6)
+    assert w2r3_approx(db.support_mech[dt_id.to_u64()].dark_torture_less_eff_pct, -30.0, 1e-6)
+
+    // Runic Ward, Volt, Shifting Rapid Casting
+    let .Some(fk_id) = get_support_by_name(db, "Fist Of Kalguur") else { assert false; return }
+    assert w2r3_approx(db.support_mech[fk_id.to_u64()].fist_kalguur_extra_phys_pct, 20.0, 1e-6)
+    assert w2r3_approx(db.support_mech[fk_id.to_u64()].fist_kalguur_ward_pct_of_cost, 150.0, 1e-6)
+    let .Some(ri_id) = get_support_by_name(db, "Runic Infusion") else { assert false; return }
+    assert w2r3_approx(db.support_mech[ri_id.to_u64()].ward_cost_pct_of_max, 20.0, 1e-6)
+    assert w2r3_approx(db.support_mech[ri_id.to_u64()].added_phys_pct_ward_cost, 25.0, 1e-6)
+    let .Some(re_id) = get_support_by_name(db, "Runic Extraction") else { assert false; return }
+    assert w2r3_approx(db.support_mech[re_id.to_u64()].verisium_remnant_on_kill_pct, 35.0, 1e-6)
+    assert out.state("base_skill_ward_cost_as_%_of_life_and_mana_cost") == "modelled_cost"
+    let .Some(v_id) = get_support_by_name(db, "Volt") else { assert false; return }
+    assert w2r3_approx(db.support_mech[v_id.to_u64()].volt_gain_per_m, 4.0, 1e-6)
+    assert w2r3_approx(db.support_mech[v_id.to_u64()].volt_max_charge, 40.0, 1e-6)
+    assert db.support_mech[v_id.to_u64()].volt_chains_per_40 == 1i32
+
+    // Trigger / Warcry / Curse / Mark flags 56..62
+    let .Some(is_id) = get_support_by_name(db, "Impact Shockwave") else { assert false; return }
+    assert db.support_mech[is_id.to_u64()].has_flag(SMFLAG_IMPACT_SHOCKWAVE)
+    let .Some(bs_id) = get_support_by_name(db, "Bone Shrapnel") else { assert false; return }
+    assert db.support_mech[bs_id.to_u64()].has_flag(SMFLAG_BONE_SHRAPNEL)
+    let .Some(bt_id) = get_support_by_name(db, "Battershout") else { assert false; return }
+    assert db.support_mech[bt_id.to_u64()].has_flag(SMFLAG_BATTERSHOUT)
+    let .Some(cc1_id) = get_support_by_name(db, "Corrupting Cry I") else { assert false; return }
+    assert db.support_mech[cc1_id.to_u64()].has_flag(SMFLAG_CORRUPTING_CRY)
+    let .Some(dh_id) = get_support_by_name(db, "Decaying Hex") else { assert false; return }
+    assert db.support_mech[dh_id.to_u64()].has_flag(SMFLAG_DECAYING_HEX)
+    let .Some(wh_id) = get_support_by_name(db, "Wasting Hex") else { assert false; return }
+    assert db.support_mech[wh_id.to_u64()].has_flag(SMFLAG_WASTING_HEX)
+    let .Some(cm_id) = get_support_by_name(db, "Charged Mark") else { assert false; return }
+    assert db.support_mech[cm_id.to_u64()].has_flag(SMFLAG_CHARGED_MARK)
+
+    // Fissure / Echo / Cascade / Projectile Geometry / Crossbow Ammo
+    let .Some(se_id) = get_support_by_name(db, "Spell Echo") else { assert false; return }
+    assert w2r3_approx(db.support_mech[se_id.to_u64()].echoed_aoe_inc_pct, 40.0, 1e-6)
+    let .Some(up_id) = get_support_by_name(db, "Upheaval") else { assert false; return }
+    assert db.support_mech[up_id.to_u64()].extra_fissures == 1i32
+    let .Some(ts_id) = get_support_by_name(db, "Tectonic Slams") else { assert false; return }
+    assert db.support_mech[ts_id.to_u64()].dual_cascade_aftershocks == 1i32
+    assert w2r3_approx(db.support_mech[ts_id.to_u64()].dual_cascade_aftershock_dmg_mult, 0.65, 1e-6)
+    let .Some(sr_id) = get_support_by_name(db, "Streamlined Rounds") else { assert false; return }
+    assert db.support_mech[sr_id.to_u64()].extra_crossbow_bolts == 5i32
+    assert w2r3_approx(db.support_mech[sr_id.to_u64()].reload_speed_more_mult, 0.70, 1e-6)
+    let .Some(rc_id) = get_support_by_name(db, "Ritualistic Curse") else { assert false; return }
+    assert w2r3_approx(db.supports[rc_id.to_u64()].inc_aoe, 0.50, 1e-6)
+} }

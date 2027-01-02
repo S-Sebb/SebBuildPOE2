@@ -45,6 +45,15 @@ pub const SMFLAG_ARMOUR_BREAK_LIGHTNING: u64 = 1u64 << 34u64
 pub const SMFLAG_CAN_ELECTROCUTE: u64 = 1u64 << 35u64
 pub const SMFLAG_CANNOT_ELE_AILMENTS: u64 = 1u64 << 36u64
 pub const SMFLAG_ZERPHI_GLORY: u64 = 1u64 << 37u64
+// Wave 2A Shard W2-R3 reserved bits (55..63, disjoint from W2-R1/W2-R2).
+pub const SMFLAG_BREAK_ENDURANCE: u64 = 1u64 << 55u64
+pub const SMFLAG_IMPACT_SHOCKWAVE: u64 = 1u64 << 56u64
+pub const SMFLAG_BONE_SHRAPNEL: u64 = 1u64 << 57u64
+pub const SMFLAG_BATTERSHOUT: u64 = 1u64 << 58u64
+pub const SMFLAG_CORRUPTING_CRY: u64 = 1u64 << 59u64
+pub const SMFLAG_DECAYING_HEX: u64 = 1u64 << 60u64
+pub const SMFLAG_WASTING_HEX: u64 = 1u64 << 61u64
+pub const SMFLAG_CHARGED_MARK: u64 = 1u64 << 62u64
 
 pub struct SupportMechParams {
     pub lineage: LineageMechanics = LineageMechanics {},
@@ -218,6 +227,54 @@ pub struct SupportMechParams {
     pub more_freeze_buildup: f64 = 1.0,
     pub ice_bite_extra_cold: f64 = 0.0,
     pub can_only_damage_low_life: bool = false,
+    // Wave 2A Shard W2-R3: Resource, Kill, Glory, Charge, Ward, Trigger & Projectile Geometry.
+    // Every field below is read and applied in poe_sim / poe_sim_timeline.
+    pub glory_on_kill: f64 = 0.0,
+    pub darkness_consumed_to_rage_pct: f64 = 0.0,
+    pub life_on_cull_pct: f64 = 0.0,
+    pub thrill_kill_extra_light_pct: f64 = 0.0,
+    pub thrill_kill_dur_s: f64 = 0.0,
+    pub thrill_kill_shock_inc_pct: f64 = 0.0,
+    pub honed_edge_phys_pct: f64 = 0.0,
+    pub honed_edge_dur_s: f64 = 0.0,
+    pub honed_edge_max_stacks: i32 = 0i32,
+    pub tear_double_kill_pct: f64 = 0.0,
+    pub ambrosia_consume_pct: f64 = 0.0,
+    pub ambrosia_light_per_charge_pct: f64 = 0.0,
+    pub bounty_charges_on_kill: f64 = 0.0,
+    pub bounty_charges_delayed: f64 = 0.0,
+    pub dark_torture_cost: f64 = 0.0,
+    pub dark_torture_less_eff_pct: f64 = 0.0,
+    pub ancestral_spell_s: f64 = 0.0,
+    pub ward_cost_pct_of_max: f64 = 0.0,
+    pub added_phys_pct_ward_cost: f64 = 0.0,
+    pub verisium_remnant_on_kill_pct: f64 = 0.0,
+    pub fist_kalguur_ward_pct_of_cost: f64 = 0.0,
+    pub fist_kalguur_extra_phys_pct: f64 = 0.0,
+    pub volt_gain_per_m: f64 = 0.0,
+    pub volt_max_charge: f64 = 0.0,
+    pub volt_light_per_10_pct: f64 = 0.0,
+    pub volt_chains_per_40: i32 = 0i32,
+    pub cast_speed_per_unique_spell_pct: f64 = 0.0,
+    pub bursting_plague_store_pct: f64 = 0.0,
+    pub bursting_plague_cap_pct: f64 = 0.0,
+    pub abide_hex_more_dur_pct: f64 = 0.0,
+    pub echoed_aoe_inc_pct: f64 = 0.0,
+    pub extra_fissures: i32 = 0i32,
+    pub dual_cascade_aftershocks: i32 = 0i32,
+    pub dual_cascade_aftershock_dmg_mult: f64 = 1.0,
+    pub dual_cascade_aftershock_aoe_mult: f64 = 1.0,
+    pub spell_cascade_per_side: i32 = 0i32,
+    pub spell_cascade_aoe_mult: f64 = 1.0,
+    pub fork_dmg_mult: f64 = 1.0,
+    pub pierce_chance_pct: f64 = 0.0,
+    pub pierce_after_dmg_mult: f64 = 1.0,
+    pub pierce_per_target_dmg_mult: f64 = 1.0,
+    pub terrain_chain_chance_pct: f64 = 0.0,
+    pub wildshards_nova_chance_pct: f64 = 0.0,
+    pub extra_crossbow_bolts: i32 = 0i32,
+    pub reload_speed_more_mult: f64 = 1.0,
+    pub ammo_preserve_chance_pct: f64 = 0.0,
 }
 
 pub fn SupportMechParams.has_flag(m: SupportMechParams, flag: u64) -> bool {
@@ -634,6 +691,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.more_skill_speed = mul_pct(mech.more_skill_speed, val)
         } else if key == "base_skill_area_of_effect_+%"
             || key == "support_zerphis_legacy_area_of_effect_+%"
+            || key == "curse_area_of_effect_+%"
         {
             inc_aoe = inc_aoe + val / 100.0
         } else if key == "support_corrupting_cry_area_of_effect_+%_final"
@@ -971,6 +1029,103 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_spell_rapid_fire_repeat_use_damage_+%_final" && has_seal_repeats {
             let mult: f64 = 1.0 + val / 100.0
             mech.unleash_repeat_dmg_mult = round6(if mult > 0.0 { mult } else { 0.0 })
+        // --- Wave 2A Shard W2-R3: Resource, Kill, Glory, Charge, Ward, Trigger & Projectile Geometry ---
+        } else if key == "gain_X_glory_when_an_enemy_is_killed" {
+            mech.glory_on_kill = mech.glory_on_kill + val
+        } else if key == "support_deaths_fury_gain_x%_of_darkness_consumed_as_rage" {
+            mech.darkness_consumed_to_rage_pct = mech.darkness_consumed_to_rage_pct + val
+        } else if key == "recover_%_maximum_life_on_cull" {
+            mech.life_on_cull_pct = mech.life_on_cull_pct + val
+        } else if key == "support_thrill_of_the_kill_buff_grant_%_added_lightning_damage" {
+            mech.thrill_kill_extra_light_pct = mech.thrill_kill_extra_light_pct + val
+        } else if key == "support_thrill_of_the_kill_buff_base_duration_ms" {
+            mech.thrill_kill_dur_s = round6(val / 1000.0)
+        } else if key == "support_thrill_of_the_kill_buff_shock_chance_+%" {
+            mech.thrill_kill_shock_inc_pct = mech.thrill_kill_shock_inc_pct + val
+        } else if key == "sharpened_blades_gain_%_of_damage_as_physical_on_slicing" {
+            mech.honed_edge_phys_pct = mech.honed_edge_phys_pct + val
+        } else if key == "sharpened_blades_duration_ms" {
+            mech.honed_edge_dur_s = round6(val / 1000.0)
+        } else if key == "sharpened_blades_max_stacks" {
+            mech.honed_edge_max_stacks = sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "on_kill_effect_occur_twice_chance_%_vs_bleeding_enemies" {
+            mech.tear_double_kill_pct = mech.tear_double_kill_pct + val
+        } else if key == "consume_%_of_maximum_mana_flask_charges_on_skill_use" {
+            mech.ambrosia_consume_pct = mech.ambrosia_consume_pct + val
+        } else if key == "gain_%_damage_as_lighting_per_mana_flask_charge_consumed" {
+            mech.ambrosia_light_per_charge_pct = mech.ambrosia_light_per_charge_pct + val
+        } else if key == "gain_X_flask_and_charm_charges_on_kill" {
+            mech.bounty_charges_on_kill = mech.bounty_charges_on_kill + val
+        } else if key == "gain_X_flask_and_charm_charges_after_4_seconds_after_on_kill" {
+            mech.bounty_charges_delayed = mech.bounty_charges_delayed + val
+        } else if key == "support_dark_torture_darkness_cost" {
+            mech.dark_torture_cost = val
+        } else if key == "skill_count_as_consuming_darkness_amount_+%_final" {
+            mech.dark_torture_less_eff_pct = val
+        } else if key == "support_infernal_ancestors_spells_have_ancestral_boost_when_cast_interval_ms" {
+            mech.ancestral_spell_s = round6(val / 1000.0)
+        } else if key == "base_ward_cost_+_%_of_maximum_ward" {
+            mech.ward_cost_pct_of_max = mech.ward_cost_pct_of_max + val
+        } else if key == "added_physical_damage_%_ward_cost" {
+            mech.added_phys_pct_ward_cost = mech.added_phys_pct_ward_cost + val
+        } else if key == "create_verisium_remmant_on_kill_enemy_%" {
+            mech.verisium_remnant_on_kill_pct = mech.verisium_remnant_on_kill_pct + val
+        } else if key == "runic_boosted_attack_damage_%_gained_as_physical" {
+            mech.fist_kalguur_extra_phys_pct = mech.fist_kalguur_extra_phys_pct + val
+        } else if key == "support_slam_spend_%_supported_skill_cost_as_ward_for_runic_boost" {
+            mech.fist_kalguur_ward_pct_of_cost = mech.fist_kalguur_ward_pct_of_cost + val
+        } else if key == "support_static_charge_charge_gain_per_metre" {
+            mech.volt_gain_per_m = mech.volt_gain_per_m + val
+        } else if key == "support_static_charge_maximum_charge" {
+            mech.volt_max_charge = val
+        } else if key == "support_static_charge_%_damage_gained_as_lightning_per_10_charge" {
+            mech.volt_light_per_10_pct = mech.volt_light_per_10_pct + val
+        } else if key == "support_static_charge_X_chains_per_40_charge" {
+            mech.volt_chains_per_40 = mech.volt_chains_per_40 + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "support_cast_speed_+%_per_num_unique_spells_cast_in_last_8_seconds" {
+            mech.cast_speed_per_unique_spell_pct = mech.cast_speed_per_unique_spell_pct + val
+        } else if key == "support_impact_shockwave_base_non_slam_aftershock_on_heavy_stun_radius" {
+            if val > 0.0 { flags = flags | SMFLAG_IMPACT_SHOCKWAVE }
+        } else if key == "support_bursting_plague_store_%_poison_applied_magnitude_towards_burst" {
+            mech.bursting_plague_store_pct = mech.bursting_plague_store_pct + val
+        } else if key == "support_bursting_plague_max_value_%_of_max_life" {
+            mech.bursting_plague_cap_pct = mech.bursting_plague_cap_pct + val
+        } else if key == "support_consume_power_charge_to_gain_curse_duration_+%_final" {
+            mech.abide_hex_more_dur_pct = mech.abide_hex_more_dur_pct + val
+        } else if key == "echoed_spell_area_of_effect_+%" {
+            mech.echoed_aoe_inc_pct = mech.echoed_aoe_inc_pct + val
+        } else if key == "base_number_of_additional_fissures" {
+            mech.extra_fissures = mech.extra_fissures + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "number_of_dual_cascade_aftershocks" {
+            mech.dual_cascade_aftershocks = mech.dual_cascade_aftershocks + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "aftershock_damage_+%_final_from_support_dual_cascade_aftershocks" {
+            mech.dual_cascade_aftershock_dmg_mult = mul_pct(mech.dual_cascade_aftershock_dmg_mult, val)
+        } else if key == "aftershock_area_of_effect_+%_final_from_support_dual_cascade_aftershocks" {
+            mech.dual_cascade_aftershock_aoe_mult = mul_pct(mech.dual_cascade_aftershock_aoe_mult, val)
+        } else if key == "support_spell_cascade_number_of_cascades_per_side" {
+            mech.spell_cascade_per_side = mech.spell_cascade_per_side + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "support_spell_cascade_area_of_effect_+%_for_cascade" {
+            mech.spell_cascade_aoe_mult = mul_pct(mech.spell_cascade_aoe_mult, val)
+        } else if key == "support_fork_forked_projectile_damage_+%_final" {
+            mech.fork_dmg_mult = mul_pct(mech.fork_dmg_mult, val)
+        } else if key == "base_chance_to_pierce_%" {
+            mech.pierce_chance_pct = mech.pierce_chance_pct + val
+        } else if key == "support_pierce_projectile_damage_+%_final_if_pierced_enemy" {
+            mech.pierce_after_dmg_mult = mul_pct(mech.pierce_after_dmg_mult, val)
+        } else if key == "support_pierce_damage_+%_final_per_pierced_target" {
+            mech.pierce_per_target_dmg_mult = mul_pct(mech.pierce_per_target_dmg_mult, val)
+        } else if key == "projectile_chance_to_chain_1_extra_time_from_terrain_%" {
+            mech.terrain_chain_chance_pct = mech.terrain_chain_chance_pct + val
+        } else if key == "spell_skill_%_chance_to_fire_8_additional_projectiles_in_nova" {
+            mech.wildshards_nova_chance_pct = mech.wildshards_nova_chance_pct + val
+        } else if key == "support_double_barrel_number_of_crossbow_bolts_+" {
+            mech.extra_crossbow_bolts = mech.extra_crossbow_bolts + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "support_double_barrel_crossbow_reload_speed_-%_final" {
+            mech.reload_speed_more_mult = mul_pct(mech.reload_speed_more_mult, -val)
+        } else if key == "support_auto_shotgun_reload_speed_+%_final" {
+            mech.reload_speed_more_mult = mul_pct(mech.reload_speed_more_mult, val)
+        } else if key == "crossbow_attack_%_chance_to_not_consume_ammo" {
+            mech.ammo_preserve_chance_pct = mech.ammo_preserve_chance_pct + val
         }
     }
 
@@ -1060,6 +1215,18 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_CANNOT_RELOAD
         } else if g == "repeat_last_step_of_combo_attack" {
             flags = flags | SMFLAG_CRESCENDO_DOUBLE_FINAL
+        } else if g == "trigger_bone_shrapnel_explosion_on_killing_pinned_enemy" {
+            flags = flags | SMFLAG_BONE_SHRAPNEL
+        } else if g == "consume_armour_break_to_trigger_battershout_explosion" {
+            flags = flags | SMFLAG_BATTERSHOUT
+        } else if g == "warcry_triggers_corrupting_cry" {
+            flags = flags | SMFLAG_CORRUPTING_CRY
+        } else if g == "curse_triggers_decaying_hex" {
+            flags = flags | SMFLAG_DECAYING_HEX
+        } else if g == "curse_triggers_wasting_hex" {
+            flags = flags | SMFLAG_WASTING_HEX
+        } else if g == "support_trigger_shocked_ground_on_mark_activate" {
+            flags = flags | SMFLAG_CHARGED_MARK
         }
     }
 
@@ -1082,6 +1249,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         // PoE2 1.0.1 explicit-only support: "Limits of Supported Skills are doubled" + self-curse on use.
         mech.limit_mult = 2.0
         flags = flags | SMFLAG_SELF_CURSE_ON_USE
+    } else if name == "Break Endurance" {
+        // PoE2 1.0.1 explicit-only support (empty constant_stats):
+        // "10% Surpassing Chance to gain an Endurance Charge per Power of enemies Fully Armour Broken by Supported Skills".
+        flags = flags | SMFLAG_BREAK_ENDURANCE
     }
 
     mech.flags = flags

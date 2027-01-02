@@ -290,6 +290,36 @@ pub fn CombatSession.credit_flask_kill_scaled(mut s: CombatSession, t: f64, powe
     if !s.same_life { ledger_credit_flask_kill(mut s.self_life, t, power * life_mult) }
 }
 
+priv fn ledger_credit_flask_flat(mut st: LedgerState, t: f64, amount: f64) {
+    let f = st.flask
+    if f.amount <= 0.0 || amount <= 0.0 { return }
+    st.advance_to(t)
+    let previous = st.charges
+    st.charges = std.f64.min(f.capacity, previous + amount * f.gain_mult)
+    if previous + 1e-9 < f.cost { use_ready_flask(mut st) }
+}
+
+/// Bounty (`supports_1.0.1.json`): grant flat Life/Mana flask charges on kill.
+pub fn CombatSession.credit_flask_flat_charges(mut s: CombatSession, t: f64, amount: f64) {
+    if amount <= 0.0 { return }
+    if !s.blood_magic { ledger_credit_flask_flat(mut s.mana, t, amount) }
+    ledger_credit_flask_flat(mut s.life, t, amount)
+    if !s.same_life { ledger_credit_flask_flat(mut s.self_life, t, amount) }
+}
+
+/// Ambrosia I/II (`supports_1.0.1.json`): consume `pct`% of maximum Mana Flask charges on use.
+/// Returns the exact integer number of charges consumed (0.0 if unavailable).
+pub fn CombatSession.consume_mana_flask_pct(mut s: CombatSession, t: f64, pct: f64) -> f64 {
+    if s.blood_magic || pct <= 0.0 { return 0.0 }
+    let f = s.mana.flask
+    if f.capacity <= 0.0 || f.amount <= 0.0 { return 0.0 }
+    s.mana.advance_to(t)
+    let want = std.f64.floor(f.capacity * pct / 100.0 + 1e-9)
+    if want <= 0.0 || s.mana.charges + 1e-9 < want { return 0.0 }
+    s.mana.charges = std.f64.max(0.0, s.mana.charges - want)
+    want
+}
+
 priv fn LedgerState.advance_segment(mut st: LedgerState, target_t: f64) {
     let t_p = st.now_t
     if target_t <= t_p + 1e-12 {
