@@ -68,10 +68,6 @@ CONFIG = {
         0,
         "Into the Breach: PoB2 always counts 10 Purple Flames. Both sides count none here.",
     ),
-    "enemyChaosResist": (
-        30,
-        "Enemy Chaos Resistance: PoB2 assumes 0%. Both sides use our benchmark boss here, 30% (docs/ASSUMPTIONS.md, G-MON-01).",
-    ),
     "conditionCritRecently": (
         True,
         "Recent Critical Hits: PoB2 assumes none. Both sides have dealt one here. The fight follows the real chance.",

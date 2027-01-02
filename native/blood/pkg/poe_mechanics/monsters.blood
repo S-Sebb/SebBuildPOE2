@@ -260,7 +260,7 @@ pub fn monster_stats(level: i32, profile: MonsterProfileName) -> MonsterProfile 
             fire_res: 0.50,
             cold_res: 0.50,
             lightning_res: 0.50,
-            chaos_res: 0.30,
+            chaos_res: 0.0,
             ailment_threshold: ail,
             poise_threshold: poise,
             poise_threshold_mult: POISE_MORE_MAP_BOSS,

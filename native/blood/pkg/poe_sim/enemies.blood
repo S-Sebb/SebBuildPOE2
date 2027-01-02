@@ -19,3 +19,7 @@ fn campaign_level(char_lv: i32) -> i32 { std.num.clamp(char_lv, 1i32, 68i32) }
 const WAVE_LIFE: f64 = 4.0
 const WAVE_ARMOUR: f64 = 1.75
 const WAVE_RES: [f64; 5] = [0.0, 0.75, 0.75, 0.75, 0.50]
+
+// Every boss, those of the campaign included. No Chaos Resistance, as in PoB2 0.28
+// Modules/ConfigOptions.lua:2047 (owner, 2027-01-02).
+const BOSS_RES: [f64; 5] = [0.0, 0.50, 0.50, 0.50, 0.0]

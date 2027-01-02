@@ -1886,7 +1886,7 @@ pub fn build_boss_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuil
         let prof = sebbuild.poe_sim_hit.EnemyDefenseProfile {
             armour: mp.armour.to_f64(),
             evasion: mp.evasion.to_f64(),
-            res: [0.0, mp.fire_res, mp.cold_res, mp.lightning_res, mp.chaos_res],
+            res: BOSS_RES,
             level: lv,
             is_boss: true,
             poise_threshold: mp.poise_threshold.to_f64() * mp.poise_threshold_mult,
@@ -1894,13 +1894,12 @@ pub fn build_boss_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuil
         }
         return (prof, mp.base_life.to_f64() * 8.0)
     }
-    // ASSUMPTIONS.md G-MON-01 benchmark overrides raw Pinnacle Chaos resistance.
     let lv = 82i32
     let mp = sebbuild.poe_mechanics.monster_stats(lv, .Pinnacle)
     let prof = sebbuild.poe_sim_hit.EnemyDefenseProfile {
         armour: mp.armour.to_f64(),
         evasion: mp.evasion.to_f64(),
-        res: [0.0, 0.50, 0.50, 0.50, 0.30],
+        res: BOSS_RES,
         level: lv,
         is_boss: true,
         poise_threshold: mp.poise_threshold.to_f64() * mp.poise_threshold_mult,

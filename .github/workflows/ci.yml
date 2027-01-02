@@ -100,7 +100,7 @@ jobs:
             ] | sort)
             and (([.builds[] | .build_id as $bid | .stages[] |
                   select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
-                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,2.838156404360167],["maa_sword",9,0],["maa_sword",10,0]] | sort))
+                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,2.9030924843531207],["maa_sword",9,0],["maa_sword",10,0]] | sort))
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with finite DPS and positive WS1/WS2 EHP (exact frozen legality set)"
 
