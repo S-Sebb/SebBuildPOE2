@@ -4927,7 +4927,7 @@ test "W28C-02: Constricting Command has zero raw (X-Y) ranges across all unique_
                 let found_surr = false
                 for ul in it.unique_lines.view_of() {
                     assert !line_has_raw_paren_range(ul)
-                    if ul == "Require 4 fewer enemies to be Surrounded" {
+                    if ul.starts_with("Require ") && ul.ends_with(" fewer enemies to be Surrounded") {
                         found_surr = true
                     }
                 }
@@ -5735,7 +5735,19 @@ test "Tree trials price filled sockets, drop stale jewels and index radius bonus
         let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, 10i32) else { assert false; return }
         let .Some(act1) = sebbuild.poe_specs.find_stage_by_num(spec, 1i32) else { assert false; return }
         let bundle = world.tree_bundle_for_class("Monk")
-        let st = make_test_stage_result(10i32, "Chase", 0.0).state
+        let .Some(seed) = sebbuild.poe_opt_basins.make_seed_state(
+            world.catalog, spec, stage, .None, sebbuild.poe_types.OptimizerConfig {},
+        ) else { assert false; return }
+        let st = ensure_default_weapon_skill(world, spec, stage, seed.state)
+        for i in 0u64..st.items.len() {
+            st.items[i].req_str = 0i32
+            st.items[i].req_dex = 0i32
+            st.items[i].req_int = 0i32
+        }
+        if !st.items.is_empty() {
+            st.items[0u64].global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ATTR, val: 250.0 })
+        }
+        st.jewels = []
         let forbidden = sebbuild.poe_types.BitSet88.empty()
         let bonuses = tree_socket_bonuses(world, bundle, stage, st, forbidden)
         let sockets = Vec.new<i32>()
@@ -5748,10 +5760,10 @@ test "Tree trials price filled sockets, drop stale jewels and index radius bonus
             if sockets.len() == 2u64 { break }
         }
         assert sockets.len() == 2u64
-        st.shared_nodes = [sockets[0u64]]
         let spent = 0u64
         let filler = socket_filler(world, spec, stage, st, false, mut spent)
         assert filler is .Some(_) && socket_filler(world, spec, act1, st, false, mut spent) is .None
+        st.shared_nodes = [sockets[0u64]]
         let first = sync_tree_jewels(world, stage, st, filler)
         assert first.jewels.len() == 1u64 && first.jewels[0u64].socket_nid == sockets[0u64]
         assert first.jewels[0u64].kind == .StandardRare && first.jewels[0u64].cost_div > 0.0

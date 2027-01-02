@@ -2178,7 +2178,6 @@ pub fn build_unique_jewel_candidates(
     let out_j = Vec.new<sebbuild.poe_jewels.Jewel>()
     let out_p = Vec.new<FromNothingPlan>()
     let has_ci = is_state_has_ci(state)
-    let has_bm = is_state_has_blood_magic(state)
     let seen = std.Set.new<str>()
 
     // 1. Against the Darkness (Limit: 1)

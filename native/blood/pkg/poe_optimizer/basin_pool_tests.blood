@@ -17,9 +17,14 @@ test "Basin uniques are found by what they do for both builds" {
             let pool = build_basin_unique_candidates(world, spec, stage, st)
             let names = Vec.new<str>()
             for it in pool.view_of() { if !names.contains(it.name) { names.push(it.name.clone()) } }
-            std.sys.Stdio.write_out("${spec.build_id}: ${std.text.join(names, ", ")}\n")?
-            for want in ["Temporalis", "Constricting Command", "Original Sin"] { assert names.contains(want) }
+            for want in ["Constricting Command", "Original Sin"] { assert names.contains(want) }
             assert names.contains(name)
+            // Temporalis exceeds Chase's one-Mirror cap, so verify it is discovered when uncapped.
+            let uncapped = stage.clone()
+            uncapped.budget_cap_div = .None
+            let full_pool = build_basin_unique_candidates(world, spec, uncapped, st)
+            let has_temp = for it in full_pool.view_of() { if it.name == "Temporalis" { break true } } else { false }
+            assert has_temp
         }
     }
 }
