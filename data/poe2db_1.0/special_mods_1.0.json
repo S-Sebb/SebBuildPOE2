@@ -1877,7 +1877,7 @@
       ],
       "lines": [
         "(30-40)% of Physical damage taken as Lightning damage while Blocking",
-        "You take {0:+%}% of damage from Blocked Hits while Blocking"
+        "You take +(8-15)% of damage from Blocked Hits while Blocking"
       ],
       "tag": "dex_shield",
       "tier": null,

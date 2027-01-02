@@ -2077,7 +2077,7 @@
     "you recoup #% of damage taken by your offerings as life": {"state": "unsupported_benefit", "stat_ids": ["recoup_life_equal_to_%_of_hit_damage_dealt_to_your_offerings"], "reason": "Not credited."},
     "you take #% of damage from blocked hits": {"state": "modelled", "via": "parser", "scope": "player", "stat_ids": ["base_block_%_damage_taken"]},
     "you take fire damage instead of physical damage from bleeding": {"state": "unsupported_benefit", "stat_ids": ["bleeding_damage_on_self_taken_as_fire_instead"], "reason": "Not credited."},
-    "you take {#:+%}% of damage from blocked hits while blocking": {"state": "unsupported_benefit", "reason": "Not credited."},
+    "you take #% of damage from blocked hits while blocking": {"state": "unsupported_drawback", "reason": "Takes more damage from blocked Hits while actively blocking."},
     "your armour cannot be broken": {"state": "unsupported_benefit", "stat_ids": ["cannot_be_armour_broken"], "reason": "Not credited."},
     "your base energy shield recharge delay is # seconds": {"state": "modelled", "via": "native/blood/pkg/poe_sim_stats/resolve_stats.blood#UF_EX_GLOAMGOWN", "scope": "player", "items": ["Gloamgown"], "otherwise": "unsupported_benefit", "stat_ids": ["energy_shield_recharge_delay_override_ms"]},
     "your critical damage bonus is #%": {"state": "modelled", "via": "parser", "scope": "player", "stat_ids": ["critical_strike_multiplier_is_250"]},
