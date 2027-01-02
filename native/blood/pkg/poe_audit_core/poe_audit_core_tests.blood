@@ -1,7 +1,6 @@
 // Unit & real-fixture integration tests for sebbuild.poe_audit_core.
 namespace sebbuild.poe_audit_core
 
-
 fn base_timeline(dps: f64) -> sebbuild.poe_types.TimelineReport {
     sebbuild.poe_types.TimelineReport {
         dps: dps, avg_hit: 500.0, hits_per_s: 2.0, total_damage: 10000.0, duration_s: 10.0,
@@ -256,12 +255,6 @@ test "pillar 4 detects stale prose skill, unbalanced braces, xml mismatch and fo
     assert has_code(report.findings.view_of(), "BUILD_SKILLS_MISMATCH")
     assert has_code(report.findings.view_of(), "BUILD_ITEMS_MISMATCH")
     assert has_code(report.findings.view_of(), "XML_WEAPON_SET_MISMATCH")
-
-    let js = format_audit_report_json("demo", 1i32, report)
-    assert js.contains("\"passed\":false")
-    assert js.contains("\"pillar_counts\":{\"1\":")
-    assert js.contains("\"critical\":")
-    assert js.contains("\"findings\":[")
 }
 
 // Lightweight helper to audit real committed unified_wave2_v2 JSON fixtures
@@ -382,32 +375,7 @@ test "audit real committed chayula_dagger and maa_sword fixtures" {
         let ma_rep = audit_unified_results(ma_res, [], [], [], ma_loc)
         assert ma_rep.passed
         assert ma_rep.critical_count == 0i32
-        let js = format_audit_report_json("maa_sword", 10i32, ma_rep)
-        assert js.contains("\"passed\":true")
     }
-}
-
-test "format_audit_summary_json emits exact baseline envelope" {
-    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
-    push_finding(mut findings, 1i32, .Medium, "Act 1", "CODE_M", "medium finding")
-    push_finding(mut findings, 2i32, .High, "Early", "CODE_H", "high finding")
-    push_finding(mut findings, 4i32, .Critical, "Chase", "CODE_C", "critical finding")
-    push_finding(mut findings, 1i32, .Low, "Act 2", "CODE_L", "low finding")
-    push_finding(mut findings, 3i32, .Info, "Late", "CODE_I", "info finding")
-    let rep = build_audit_report(findings)
-    let locked: Vec<(str, i32)> = [
-        ("Act 1", 0i32),
-        ("Act 2", 15i32),
-        ("Chase", 6i32),
-    ]
-    let js = format_audit_summary_json("chayula_dagger", 3i32, rep, locked.view_of())
-    assert js.contains("\"build_id\":\"chayula_dagger\"")
-    assert js.contains("\"stages_audited\":3")
-    assert js.contains("\"passed\":false")
-    assert js.contains("\"severity_counts\":{\"CRITICAL\":1,\"HIGH\":1,\"MEDIUM\":1,\"LOW\":1,\"INFO\":1}")
-    assert js.contains("\"pillar_counts\":{\"1\":2,\"2\":1,\"3\":1,\"4\":1}")
-    assert js.contains("\"stages\":[\"Act 1\",\"Act 2\",\"Chase\"]")
-    assert js.contains("\"locked_node_counts\":{\"Act 1\":0,\"Act 2\":15,\"Chase\":6}")
 }
 
 test "pillar 4 short English leak detection and whitelist" {
@@ -445,37 +413,6 @@ test "pillar 4 XML parity, build tooltips, and export structure helpers" {
     sr.state.items.push(sebbuild.poe_types.LiteralItem {
         slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia", ilvl: 82i32,
     })
-
-    // XML items parity: Body wrong unique name -> XML_ITEM_MISMATCH; Boots missing -> XML_ITEMS_MISSING.
-    let xml_items: Vec<XmlItemEntry> = [
-        XmlItemEntry { slot: "Weapon 1", item_text: "Rarity: RARE\nFast Dagger\nSimple Dagger" },
-        XmlItemEntry { slot: "Body Armour", item_text: "Rarity: UNIQUE\nWrong Chest\nGrand Regalia" },
-    ]
-    let f_items = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_items_parity("Chase", sr.state.items.view_of(), xml_items.view_of(), mut f_items)
-    assert has_code(f_items.view_of(), "XML_ITEM_MISMATCH")
-    assert has_code(f_items.view_of(), "XML_ITEMS_MISSING")
-
-    // XML extra passives: node 999 not allocated and not a quest reward -> XML_EXTRA_PASSIVE.
-    let f_pass = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_extra_passives(sr.state, "Chase", [1i32, 2i32, 3i32, 777i32, 999i32], [777i32], mut f_pass)
-    assert has_code(f_pass.view_of(), "XML_EXTRA_PASSIVE")
-
-    // Clean passives with quest reward node -> no finding.
-    let f_pass_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_extra_passives(sr.state, "Chase", [1i32, 2i32, 3i32, 777i32], [777i32], mut f_pass_ok)
-    assert !has_code(f_pass_ok.view_of(), "XML_EXTRA_PASSIVE")
-
-    // XML skills & supports parity: wrong support + extra skill.
-    let xml_skills: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Shadow Assault", supports: ["Wrong Support"], ws_mask: 2u8 },
-        XmlSkillEntry { name: "Flicker Strike", supports: ["Ancestral Call"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Ghost Extra", supports: [], ws_mask: 1u8 },
-    ]
-    let f_sk = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr.state, "Chase", xml_skills.view_of(), mut f_sk)
-    assert has_code(f_sk.view_of(), "XML_SUPPORTS_MISMATCH")
-    assert has_code(f_sk.view_of(), "XML_EXTRA_SKILL")
 
     // Build item tooltips: localized name passes, mismatched tooltip fails.
     let doc_slots: Vec<BuildDocSlotTooltip> = [
@@ -531,60 +468,14 @@ test "pillar 4 XML parity, build tooltips, and export structure helpers" {
     assert has_code(f_exp4.view_of(), "XML_SKILLSET_COUNT_MISMATCH")
 }
 
-test "pillar 1 offhand and two-hand handedness rules incl Giants Blood" {
-    let classes: Vec<ItemClassEntry> = [
-        ItemClassEntry { base_name: "Simple Dagger", item_class: "Daggers" },
-        ItemClassEntry { base_name: "Great Axe", item_class: "Two Hand Axes" },
-        ItemClassEntry { base_name: "Crude Bow", item_class: "Bows" },
-        ItemClassEntry { base_name: "Broadhead Quiver", item_class: "Quivers" },
-        ItemClassEntry { base_name: "Tower Shield", item_class: "Shields" },
-    ]
-    // Offhand1 Dagger without Weapon1 -> OFFHAND_WITHOUT_MAINHAND
-    let sr1 = make_clean_stage(5i32, "Early", .Early)
-    sr1.state.items = [
-        sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "OH", base_name: "Simple Dagger" },
-    ]
-    let f1 = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_offhand_and_twohand_rules(sr1.state, "Early", classes.view_of(), mut f1)
-    assert has_code(f1.view_of(), "OFFHAND_WITHOUT_MAINHAND")
-
-    // Two-hand in offhand & two-hand with shield without Giant's Blood.
-    let sr2 = make_clean_stage(5i32, "Early", .Early)
-    sr2.state.items = [
-        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "MH", base_name: "Great Axe" },
-        sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "OH", base_name: "Great Axe" },
-    ]
-    let f2 = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_offhand_and_twohand_rules(sr2.state, "Early", classes.view_of(), mut f2)
-    assert has_code(f2.view_of(), "TWO_HAND_IN_OFFHAND")
-    assert has_code(f2.view_of(), "TWO_HAND_WITH_OFFHAND")
-
-    // With Giant's Blood allocated on WS1, Two Hand Axe dual wield is legal.
-    sr2.state.ws1_nodes.push(sebbuild.poe_types.KS_GIANTS_BLOOD)
-    let f2_gb = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_offhand_and_twohand_rules(sr2.state, "Early", classes.view_of(), mut f2_gb)
-    assert f2_gb.is_empty()
-
-    // Bow + Quiver is legal.
-    let sr3 = make_clean_stage(5i32, "Early", .Early)
-    sr3.state.items = [
-        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Bow", base_name: "Crude Bow" },
-        sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Quiv", base_name: "Broadhead Quiver" },
-    ]
-    let f3 = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_offhand_and_twohand_rules(sr3.state, "Early", classes.view_of(), mut f3)
-    assert f3.is_empty()
-}
-
 test "pillar 1 banned uniques, budget, jewels, affix families, lineage, exposure, sockets, boots ms, anoint leak" {
     let sr = make_clean_stage(9i32, "Late", .Late)
     sr.state.items.push(sebbuild.poe_types.LiteralItem {
         slot: .Body, rarity: .Unique, name: "Loreweave", base_name: "Elegant Ringmail", ilvl: 82i32,
     })
-    // Banned uniques
-    let f_u = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_banned_uniques(sr.state, "Late", [], mut f_u)
-    assert has_code(f_u.view_of(), "BANNED_UNIQUE_EQUIPPED")
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Unique, name: "Astramentis", base_name: "Stellar Amulet", ilvl: 82i32, cost_div: 50.0,
+    })
 
     // Jewel loadout rules: unallocated socket, duplicate socket, Heroic+Undying mutual exclusion, >3 GrandSpectrum.
     sr.state.jewels = [
@@ -615,26 +506,9 @@ test "pillar 1 banned uniques, budget, jewels, affix families, lineage, exposure
     check_unobtainable_lineage_supports(sr.state, "Late", [], mut f_lin)
     assert has_code(f_lin.view_of(), "UNOBTAINABLE_LINEAGE")
 
-    // Exposure overcap LOW & unbacked assume_surrounded MEDIUM
-    let f_ex = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_exposure_overcap_and_config(
-        sr.state,
-        "Late",
-        .Late,
-        ExposureConfigInput { ws1_fire_raw: 90.0, assume_surrounded: true },
-        mut f_ex,
-    )
-    assert has_code(f_ex.view_of(), "EXPOSURE_OVERCAP_LOW")
-    assert has_code(f_ex.view_of(), "UNBACKED_CONFIG_FLAG")
-    assert f_ex[0u64].severity == .Low
-    assert f_ex[1u64].severity == .Medium
-
     // Empty rune sockets
     sr.state.items[0u64].socket_count = 2i32
     sr.state.items[0u64].augments = []
-    let f_sock = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_empty_rune_sockets(sr.state, "Late", .Late, mut f_sock)
-    assert has_code(f_sock.view_of(), "EMPTY_RUNE_SOCKETS")
 
     // Boots missing MS
     let f_ms = Vec.new<sebbuild.poe_types.AuditFinding>()
@@ -656,10 +530,6 @@ test "pillar 1 banned uniques, budget, jewels, affix families, lineage, exposure
     sr.state.items.push(sebbuild.poe_types.LiteralItem {
         slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Jade Amulet", anoint_node: 999i32,
     })
-    let f_an = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_non_amulet_anoint_leak(sr.state, "Late", mut f_an)
-    assert has_code(f_an.view_of(), "NON_AMULET_ANOINT_LEAK")
-    assert f_an.len() == 1u64
 }
 
 test "pillar 1 unset ring adds +1 skill slot cap" {
@@ -1837,55 +1707,6 @@ test "w20a-12 pillar 4 xml item count ignores explicit swap and ws3 slots" {
     assert has_code(f_miss.view_of(), "XML_ITEMS_MISSING")
 }
 
-test "w20a-12 pillar 4 catches swapped support lists on duplicate skill across ws1 and ws2" {
-    let sr = make_clean_stage(8i32, "Maps", .Late)
-    sr.state.skills = [
-        sebbuild.poe_types.EquippedSkill { name: "Spark", gem_lv: 18i32, supports: ["Fork"], weapon_sets_mask: 1u8, role: "clear" },
-        sebbuild.poe_types.EquippedSkill { name: "Spark", gem_lv: 18i32, supports: ["Pierce"], weapon_sets_mask: 2u8, role: "boss" },
-    ]
-
-    // Swapped supports across WS1 and WS2 in audit_pillar_4_xml MUST be caught.
-    let xml_swapped = Pillar4XmlStage {
-        stage_num: 8i32,
-        stage_name: "Maps",
-        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
-        skill_names: ["Spark", "Spark"],
-        skill_ws_masks: [1u8, 2u8],
-        skill_supports: [["Pierce"], ["Fork"]],
-        item_count: 2i32,
-        xml_valid: true,
-    }
-    let f_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
-    audit_pillar_4_xml([sr.clone()], [xml_swapped], mut f_swap)
-    assert has_code(f_swap.view_of(), "XML_SUPPORTS_MISMATCH")
-
-    // Reversed XML order with matching (ws_mask, supports) pairs MUST pass cleanly.
-    let xml_reordered = Pillar4XmlStage {
-        stage_num: 8i32,
-        stage_name: "Maps",
-        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
-        skill_names: ["Spark", "Spark"],
-        skill_ws_masks: [2u8, 1u8],
-        skill_supports: [["Pierce"], ["Fork"]],
-        item_count: 2i32,
-        xml_valid: true,
-    }
-    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
-    audit_pillar_4_xml([sr.clone()], [xml_reordered], mut f_ok)
-    assert !has_code(f_ok.view_of(), "XML_SUPPORTS_MISMATCH")
-    assert !has_code(f_ok.view_of(), "XML_WEAPON_SET_MISMATCH")
-    assert !has_code(f_ok.view_of(), "XML_SKILLS_MISMATCH")
-
-    // Same swapped-support case in check_xml_skills_and_supports_parity MUST also be caught.
-    let xml_entries: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Spark", supports: ["Pierce"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Spark", supports: ["Fork"], ws_mask: 2u8 },
-    ]
-    let f_ent = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr.state, "Maps", xml_entries.view_of(), mut f_ent)
-    assert has_code(f_ent.view_of(), "XML_SUPPORTS_MISMATCH")
-}
-
 fn has_code_and_substr(findings: [sebbuild.poe_types.AuditFinding], code: str, needle: str) -> bool {
     for f in findings {
         if f.code == code && f.message.contains(needle) { return true }
@@ -2374,16 +2195,6 @@ test "w24a-12 coalesce disjoint multi-slot default-attack xml skills" {
         sebbuild.poe_types.EquippedSkill { name: "Flicker Strike", gem_lv: 5i32, supports: [], weapon_sets_mask: 1u8, role: "clear" },
     ]
 
-    // 1) Disjoint (1, 2) with identical supports -> ZERO findings in parity helper and audit_pillar_4_xml.
-    let xml_ok: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
-        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
-    ]
-    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_ok.view_of(), mut f_ok)
-    assert f_ok.is_empty()
-
     let xs_ok = Pillar4XmlStage {
         stage_num: 2i32,
         stage_name: "Act2",
@@ -2412,90 +2223,6 @@ test "w24a-12 coalesce disjoint multi-slot default-attack xml skills" {
     audit_pillar_4_xml([sr.clone()], [xs_no_sups], mut f_no_sups)
     assert f_no_sups.is_empty()
 
-    // 3) Overlapping masks (1, 1) MUST NOT coalesce.
-    let xml_overlap: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
-    ]
-    let f_ov = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_overlap.view_of(), mut f_ov)
-    assert has_code(f_ov.view_of(), "XML_WEAPON_SET_MISMATCH")
-    assert has_code(f_ov.view_of(), "XML_EXTRA_SKILL")
-
-    // 4) Differing supports across disjoint masks MUST NOT coalesce.
-    let xml_diff_sups: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Close Combat"], ws_mask: 2u8 },
-        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
-    ]
-    let f_ds = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_diff_sups.view_of(), mut f_ds)
-    assert has_code(f_ds.view_of(), "XML_WEAPON_SET_MISMATCH")
-    assert has_code(f_ds.view_of(), "XML_EXTRA_SKILL")
-
-    // 5) Extra 3rd occurrence stays flagged as XML_EXTRA_SKILL.
-    let xml_extra: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
-        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
-    ]
-    let f_ex = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_extra.view_of(), mut f_ex)
-    assert !has_code(f_ex.view_of(), "XML_WEAPON_SET_MISMATCH")
-    assert has_code_and_substr(f_ex.view_of(), "XML_EXTRA_SKILL", "Dagger Stab")
-
-    // 6) Both disjoint entries sharing the same wrong supports coalesce -> clean XML_SUPPORTS_MISMATCH only.
-    let xml_wrong_both: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Close Combat"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Close Combat"], ws_mask: 2u8 },
-        XmlSkillEntry { name: "Flicker Strike", supports: [], ws_mask: 1u8 },
-    ]
-    let f_wb = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr.state, "Act2", xml_wrong_both.view_of(), mut f_wb)
-    assert has_code(f_wb.view_of(), "XML_SUPPORTS_MISMATCH")
-    assert !has_code(f_wb.view_of(), "XML_WEAPON_SET_MISMATCH")
-    assert !has_code(f_wb.view_of(), "XML_EXTRA_SKILL")
-
-    // 7) Expected has mask=3 AND a separate mask=1 copy; exact match is reserved before coalescing.
-    let sr_mixed = make_clean_stage(2i32, "Act2", .Early)
-    sr_mixed.state.skills = [
-        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 3u8, role: "filler" },
-        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 1u8, role: "boss" },
-    ]
-    let xml_mixed: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
-    ]
-    let f_mx = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr_mixed.state, "Act2", xml_mixed.view_of(), mut f_mx)
-    assert f_mx.is_empty()
-
-    // 8) Two expected copies with separate masks (1 and 2) match 1-to-1 without coalescing.
-    let sr_two_sep = make_clean_stage(2i32, "Act2", .Early)
-    sr_two_sep.state.skills = [
-        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 1u8, role: "clear" },
-        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 2u8, role: "boss" },
-    ]
-    let xml_two_sep: Vec<XmlSkillEntry> = [
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 1u8 },
-        XmlSkillEntry { name: "Dagger Stab", supports: ["Martial Tempo"], ws_mask: 2u8 },
-    ]
-    let f_sep = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr_two_sep.state, "Act2", xml_two_sep.view_of(), mut f_sep)
-    assert f_sep.is_empty()
-
-    // 9) Two expected mask=3 copies with only one (1, 2) pair MUST flag the missing second copy.
-    let sr_two_both = make_clean_stage(2i32, "Act2", .Early)
-    sr_two_both.state.skills = [
-        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 3u8, role: "clear" },
-        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 3u8, role: "boss" },
-    ]
-    let f_tb = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_skills_and_supports_parity(sr_two_both.state, "Act2", xml_two_sep.view_of(), mut f_tb)
-    assert has_code(f_tb.view_of(), "XML_SKILLS_MISMATCH")
 }
 
 test "w24a-12 guide weapon_set passive parity on Pillar4BuildDoc" {
@@ -3124,19 +2851,6 @@ test "W26A-11 Pillar 4 multiset item parity and missing slot detection" {
     check_build_item_tooltips("Chase", sr_ws3.state.items.view_of(), slots_ws3_zh_ok.view_of(), mut f_ws3_zh_ok)
     assert f_ws3_zh_ok.is_empty()
 
-    // 8. check_xml_items_parity enforces 1-to-1 slot consumption (duplicate slot cannot satisfy two items).
-    let dup_slot_items: Vec<sebbuild.poe_types.LiteralItem> = [
-        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D1", base_name: "Simple Dagger", ilvl: 10i32 },
-        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D2", base_name: "Simple Dagger", ilvl: 10i32 },
-    ]
-    let one_xml_slot: Vec<XmlItemEntry> = [
-        XmlItemEntry { slot: "Weapon 1", item_text: "Rarity: RARE\nD1\nSimple Dagger" },
-    ]
-    let f_xml_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_xml_items_parity("Act 1", dup_slot_items.view_of(), one_xml_slot.view_of(), mut f_xml_dup)
-    assert has_code_and_substr(f_xml_dup.view_of(), "XML_ITEMS_MISSING", "Weapon1")
-    assert f_xml_dup.len() == 1u64
-    assert f_xml_dup[0].severity == .Critical
 }
 
 test "W26A-11 Pillar 3 DUAL_DPS_REGRESSION detection" {

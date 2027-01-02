@@ -1,7 +1,6 @@
 // Pillar 1 — Mechanics, Legality & Priority-1 Invariants.
 namespace sebbuild.poe_audit_core
 
-
 pub const MAX_SKILL_SLOTS: i32 = 9i32
 
 fn classify_sim_violation(msg: str) -> str {
@@ -834,43 +833,6 @@ fn ascii_lower_p1(s: str) -> str {
     out.to_str() ?? ""
 }
 
-fn find_item_class(entries: [ItemClassEntry], base_name: str) -> str {
-    let key = sebbuild.poe_types.norm_key(base_name)
-    for e in entries {
-        if sebbuild.poe_types.norm_key(e.base_name) == key {
-            return e.item_class.clone()
-        }
-    }
-    ""
-}
-
-fn is_one_hand_weapon_class(cls: str) -> bool {
-    cls == "One Hand Swords"
-        || cls == "One Hand Axes"
-        || cls == "One Hand Maces"
-        || cls == "Daggers"
-        || cls == "Claws"
-        || cls == "Flails"
-        || cls == "Spears"
-        || cls == "Wands"
-        || cls == "Sceptres"
-}
-
-fn is_two_hand_weapon_class(cls: str) -> bool {
-    cls == "Two Hand Swords"
-        || cls == "Two Hand Axes"
-        || cls == "Two Hand Maces"
-        || cls == "Quarterstaves"
-        || cls == "Bows"
-        || cls == "Crossbows"
-        || cls == "Staves"
-        || cls == "Talismans"
-}
-
-fn is_gb_allowed_2h_class(cls: str) -> bool {
-    cls == "Two Hand Axes" || cls == "Two Hand Maces" || cls == "Two Hand Swords"
-}
-
 fn find_item_in_slot(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<sebbuild.poe_types.LiteralItem> {
     for it in items {
         if it.slot == slot {
@@ -878,113 +840,6 @@ fn find_item_in_slot(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe
         }
     }
     .None
-}
-
-fn ws_has_giants_blood(st: sebbuild.poe_types.BuildState, ws: i32) -> bool {
-    (sebbuild.poe_types.giants_blood_sets(st, st.items.view_of()) & (1u8 << (ws - 1i32).to_u8())) != 0u8
-}
-
-pub fn check_offhand_and_twohand_rules(
-    st: sebbuild.poe_types.BuildState,
-    sname: str,
-    item_classes: [ItemClassEntry],
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    let pairs: [(i32, sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot); 3] = [
-        (1i32, .Weapon1, .Offhand1),
-        (2i32, .Weapon2, .Offhand2),
-        (3i32, .Weapon3, .Offhand3),
-    ]
-    for p in pairs {
-        let (ws, w_slot, o_slot) = p
-        match find_item_in_slot(st.items.view_of(), o_slot) {
-            .None => {},
-            .Some(o_it) => {
-                let o_cls = find_item_class(item_classes, o_it.base_name)
-                let gb_ok = ws_has_giants_blood(st, ws)
-                match find_item_in_slot(st.items.view_of(), w_slot) {
-                    .None => {
-                        if is_one_hand_weapon_class(o_cls) || o_cls == "Quivers" {
-                            push_finding(
-                                mut findings,
-                                1i32,
-                                .Critical,
-                                sname,
-                                "OFFHAND_WITHOUT_MAINHAND",
-                                "${o_slot.as_str()} (${o_it.name}, $o_cls) cannot be equipped while ${w_slot.as_str()} is empty",
-                            )
-                        }
-                        if is_two_hand_weapon_class(o_cls) && !(gb_ok && is_gb_allowed_2h_class(o_cls)) {
-                            push_finding(
-                                mut findings,
-                                1i32,
-                                .Critical,
-                                sname,
-                                "TWO_HAND_IN_OFFHAND",
-                                "${o_slot.as_str()} (${o_it.name}, $o_cls) cannot hold a Two-Handed weapon",
-                            )
-                        }
-                    },
-                    .Some(w_it) => {
-                        if is_two_hand_weapon_class(o_cls) && !(gb_ok && is_gb_allowed_2h_class(o_cls)) {
-                            push_finding(
-                                mut findings,
-                                1i32,
-                                .Critical,
-                                sname,
-                                "TWO_HAND_IN_OFFHAND",
-                                "${o_slot.as_str()} (${o_it.name}, $o_cls) cannot hold a Two-Handed weapon",
-                            )
-                        }
-                        let w_cls = find_item_class(item_classes, w_it.base_name)
-                        if is_two_hand_weapon_class(w_cls)
-                            && !(w_cls == "Bows" && o_cls == "Quivers")
-                            && !(gb_ok && is_gb_allowed_2h_class(w_cls))
-                        {
-                            push_finding(
-                                mut findings,
-                                1i32,
-                                .Critical,
-                                sname,
-                                "TWO_HAND_WITH_OFFHAND",
-                                "${w_slot.as_str()} (${w_it.name}, $w_cls) cannot be paired with ${o_slot.as_str()} (${o_it.name}, $o_cls)",
-                            )
-                        }
-                    },
-                }
-            },
-        }
-    }
-}
-
-fn is_banned_unique_name(name: str, extra_banned: [str]) -> bool {
-    if sebbuild.poe_types.is_banned_unique(name) { return true }
-    let key = sebbuild.poe_types.norm_key(name)
-    for b in extra_banned {
-        if sebbuild.poe_types.norm_key(b) == key {
-            return true
-        }
-    }
-    false
-}
-
-pub fn check_banned_uniques(
-    st: sebbuild.poe_types.BuildState,
-    sname: str,
-    banned_uniques: [str],
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    for it in st.items {
-        if it.rarity != .Unique || !is_banned_unique_name(it.name, banned_uniques) { continue }
-        push_finding(
-            mut findings,
-            1i32,
-            .Critical,
-            sname,
-            "BANNED_UNIQUE_EQUIPPED",
-            "${it.slot.as_str()}: ${it.name} is banned from optimizer selection",
-        )
-    }
 }
 
 fn jewel_kind_limit_one_key(k: sebbuild.poe_types.JewelKind) -> str {
@@ -1177,115 +1032,6 @@ pub fn check_unobtainable_lineage_supports(
     }
 }
 
-fn check_ws_exposure_overcap(
-    sname: str,
-    ws_lbl: str,
-    res_lbl: str,
-    raw_res: f64,
-    max_res: f64,
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    let overcap = raw_res - max_res
-    if overcap < 30.0 {
-        push_finding(
-            mut findings,
-            1i32,
-            .Low,
-            sname,
-            "EXPOSURE_OVERCAP_LOW",
-            "$ws_lbl $res_lbl Resistance overcap is $overcap% (<30% Exposure buffer)",
-        )
-    }
-}
-
-pub fn check_exposure_overcap_and_config(
-    st: sebbuild.poe_types.BuildState,
-    sname: str,
-    tier: sebbuild.poe_types.StageTier,
-    cfg: ExposureConfigInput,
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    if tier == .Late || tier == .Chase {
-        check_ws_exposure_overcap(sname, "WS1", "Fire", cfg.ws1_fire_raw, cfg.ws1_max_fire, mut findings)
-        check_ws_exposure_overcap(sname, "WS1", "Cold", cfg.ws1_cold_raw, cfg.ws1_max_cold, mut findings)
-        check_ws_exposure_overcap(sname, "WS1", "Lightning", cfg.ws1_light_raw, cfg.ws1_max_light, mut findings)
-        check_ws_exposure_overcap(sname, "WS2", "Fire", cfg.ws2_fire_raw, cfg.ws2_max_fire, mut findings)
-        check_ws_exposure_overcap(sname, "WS2", "Cold", cfg.ws2_cold_raw, cfg.ws2_max_cold, mut findings)
-        check_ws_exposure_overcap(sname, "WS2", "Lightning", cfg.ws2_light_raw, cfg.ws2_max_light, mut findings)
-        if cfg.has_ws3 {
-            check_ws_exposure_overcap(sname, "WS3", "Fire", cfg.ws3_fire_raw, cfg.ws3_max_fire, mut findings)
-            check_ws_exposure_overcap(sname, "WS3", "Cold", cfg.ws3_cold_raw, cfg.ws3_max_cold, mut findings)
-            check_ws_exposure_overcap(sname, "WS3", "Lightning", cfg.ws3_light_raw, cfg.ws3_max_light, mut findings)
-        }
-    }
-    if cfg.assume_surrounded {
-        let has_surr = for it in st.items {
-            if it.name == "Constricting Command" || it.name == "Surrounded" {
-                break true
-            }
-        } else {
-            false
-        }
-        if !has_surr {
-            push_finding(
-                mut findings,
-                1i32,
-                .Medium,
-                sname,
-                "UNBACKED_CONFIG_FLAG",
-                "asc_choices sets assume_surrounded without a backing surrounded-enabling item",
-            )
-        }
-    }
-}
-
-fn is_innate_socket_unique(name: str) -> bool {
-    name == "Morior Invictus" || name == "Atziri's Splendour" || name == "Darkness Enthroned"
-}
-
-pub fn check_empty_rune_sockets(
-    st: sebbuild.poe_types.BuildState,
-    sname: str,
-    tier: sebbuild.poe_types.StageTier,
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    let require_full = tier == .Late || tier == .Chase
-    for it in st.items {
-        if it.socket_count <= 0i32 { continue }
-        let filled = it.augments.len().to_i32()
-        if it.rarity == .Unique && is_innate_socket_unique(it.name) {
-            if filled < it.socket_count {
-                push_finding(
-                    mut findings,
-                    1i32,
-                    .High,
-                    sname,
-                    "EMPTY_RUNE_SOCKETS",
-                    "${it.slot.as_str()} (${it.name}) has $filled/${it.socket_count} innate sockets filled",
-                )
-            }
-        } else if it.rarity == .Rare {
-            let check_req = if require_full {
-                true
-            } else {
-                tier != .Campaign && (it.slot == .Weapon1 || it.slot == .Body)
-            }
-            let min_sockets = if require_full { it.socket_count } else { 1i32 }
-            if check_req && filled < min_sockets {
-                let code = if filled == 0i32 { "EMPTY_RUNE_SOCKETS" } else { "UNDERFILLED_RUNE_SOCKETS" }
-                push_finding(
-                    mut findings,
-                    1i32,
-                    .High,
-                    sname,
-                    code,
-                    "${it.slot.as_str()} (${it.base_name}) has $filled/$min_sockets socketed Runes/Soul Cores in $sname (requires $min_sockets)",
-                )
-            }
-        }
-    }
-}
-
 pub fn check_boots_missing_ms(
     st: sebbuild.poe_types.BuildState,
     sname: str,
@@ -1325,41 +1071,5 @@ pub fn check_boots_missing_ms(
                 )
             }
         },
-    }
-}
-
-fn item_has_raven_touched(it: sebbuild.poe_types.LiteralItem) -> bool {
-    let nl = ascii_lower_p1(it.notes)
-    if nl.contains("raven_touched") || nl.contains("raven-touched") {
-        return true
-    }
-    for ln in it.unique_lines {
-        let ll = ascii_lower_p1(ln)
-        if ll.contains("raven_touched") || ll.contains("raven-touched") {
-            return true
-        }
-    }
-    false
-}
-
-pub fn check_non_amulet_anoint_leak(
-    st: sebbuild.poe_types.BuildState,
-    sname: str,
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    for it in st.items {
-        if it.slot == .Amulet { continue }
-        let has_anoint = it.anoint_node != 0i32 || !it.anoint_name.is_empty()
-        if has_anoint && !(it.slot == .Helmet && item_has_raven_touched(it)) {
-            let label = if !it.anoint_name.is_empty() { it.anoint_name.clone() } else { "${it.anoint_node}" }
-            push_finding(
-                mut findings,
-                1i32,
-                .High,
-                sname,
-                "NON_AMULET_ANOINT_LEAK",
-                "${it.slot.as_str()} (${it.name}) carries unexpected anoint_node='$label'",
-            )
-        }
     }
 }

@@ -1,7 +1,6 @@
 // Core types and helpers for the 4-pillar PoE2 1.0+ pre-deploy auditor.
 namespace sebbuild.poe_audit_core
 
-
 pub fn is_fail_severity(sev: sebbuild.poe_types.AuditSeverity) -> bool {
     match sev {
         .Critical | .High => true,
@@ -180,12 +179,6 @@ pub struct Pillar4XmlStage {
     pub ascendancy_internal_id: str = "",
 }
 
-// Additive Pillar 4 parity structs (keep existing structs 100% backward-compatible).
-pub struct XmlItemEntry {
-    pub slot: str,
-    pub item_text: str,
-}
-
 pub struct XmlSkillEntry {
     pub name: str,
     pub supports: Vec<str>,
@@ -207,35 +200,6 @@ pub struct ExportStructureSnapshot {
     pub expected_stage_count: i32 = 0i32,
     pub xml_itemset_count: i32 = 0i32,
     pub xml_skillset_count: i32 = 0i32,
-}
-
-// Additive Pillar 1 metadata structs for equipment, unique budget, and exposure checks.
-pub struct ItemClassEntry {
-    pub base_name: str,
-    pub item_class: str,
-}
-
-pub struct ExposureConfigInput {
-    pub ws1_fire_raw: f64 = 105.0,
-    pub ws1_cold_raw: f64 = 105.0,
-    pub ws1_light_raw: f64 = 105.0,
-    pub ws2_fire_raw: f64 = 105.0,
-    pub ws2_cold_raw: f64 = 105.0,
-    pub ws2_light_raw: f64 = 105.0,
-    pub ws1_max_fire: f64 = 75.0,
-    pub ws1_max_cold: f64 = 75.0,
-    pub ws1_max_light: f64 = 75.0,
-    pub ws2_max_fire: f64 = 75.0,
-    pub ws2_max_cold: f64 = 75.0,
-    pub ws2_max_light: f64 = 75.0,
-    pub has_ws3: bool = false,
-    pub ws3_fire_raw: f64 = 105.0,
-    pub ws3_cold_raw: f64 = 105.0,
-    pub ws3_light_raw: f64 = 105.0,
-    pub ws3_max_fire: f64 = 75.0,
-    pub ws3_max_cold: f64 = 75.0,
-    pub ws3_max_light: f64 = 75.0,
-    pub assume_surrounded: bool = false,
 }
 
 pub fn str_vec_contains(xs: [str], target: str) -> bool {

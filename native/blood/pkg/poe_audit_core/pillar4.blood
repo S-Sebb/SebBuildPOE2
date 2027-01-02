@@ -2,7 +2,6 @@
 // Includes W23 Bug #5 FIX: explicit `locale: ExportLocale` parameter — never sniff title/author text!
 namespace sebbuild.poe_audit_core
 
-
 pub fn has_balanced_braces(s: str) -> bool {
     let depth = 0i32
     let n = s.len()
@@ -1096,92 +1095,6 @@ fn canonical_pob_slot_key(raw: str) -> str {
     }
 }
 
-pub fn check_xml_items_parity(
-    sname: str,
-    items: [sebbuild.poe_types.LiteralItem],
-    xml_items: [XmlItemEntry],
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    let used = Vec.filled<bool>(xml_items.len(), false)
-    for it in items {
-        let exp_key = it.slot.as_str()
-        let found_idx = -1i32
-        for i in 0u64..xml_items.len() {
-            if used[i] { continue }
-            if canonical_pob_slot_key(xml_items[i].slot) == exp_key {
-                found_idx = i.to_i32()
-                break
-            }
-        }
-        if found_idx < 0i32 {
-            push_finding(
-                mut findings,
-                4i32,
-                .Critical,
-                sname,
-                "XML_ITEMS_MISSING",
-                "PoB2 XML missing equipped slot '$exp_key'",
-            )
-        } else {
-            let fi = found_idx.to_u64()
-            used[fi] = true
-            let txt = xml_items[fi].item_text
-            let base_ok = txt.contains(it.base_name)
-            let uniq_ok = it.rarity != .Unique || txt.contains(it.name)
-            if !base_ok || !uniq_ok {
-                push_finding(
-                    mut findings,
-                    4i32,
-                    .Critical,
-                    sname,
-                    "XML_ITEM_MISMATCH",
-                    "PoB2 XML slot '$exp_key' item text does not match '${it.name}' ('${it.base_name}')",
-                )
-            }
-        }
-    }
-}
-
-pub fn check_xml_extra_passives(
-    st: sebbuild.poe_types.BuildState,
-    sname: str,
-    xml_passive_ids: [i32],
-    quest_reward_nodes: [i32],
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    let expected = Vec.new<i32>()
-    for n in st.shared_nodes { if !i32_vec_contains(expected.view_of(), n) { expected.push(n) } }
-    for n in st.ws1_nodes { if !i32_vec_contains(expected.view_of(), n) { expected.push(n) } }
-    for n in st.ws2_nodes { if !i32_vec_contains(expected.view_of(), n) { expected.push(n) } }
-    for n in st.ws3_nodes { if !i32_vec_contains(expected.view_of(), n) { expected.push(n) } }
-    for n in st.disconnected_nodes { if !i32_vec_contains(expected.view_of(), n) { expected.push(n) } }
-    for n in st.asc_nodes { if !i32_vec_contains(expected.view_of(), n) { expected.push(n) } }
-    for n in quest_reward_nodes { if !i32_vec_contains(expected.view_of(), n) { expected.push(n) } }
-
-    let extras = Vec.new<i32>()
-    for nid in xml_passive_ids {
-        if !i32_vec_contains(expected.view_of(), nid) && !i32_vec_contains(extras.view_of(), nid) {
-            extras.push(nid)
-        }
-    }
-    if !extras.is_empty() {
-        let sample = Vec.new<str>()
-        let lim = if extras.len() < 5u64 { extras.len() } else { 5u64 }
-        for i in 0u64..lim {
-            sample.push("${extras[i]}")
-        }
-        let s_joined = std.text.join(sample, ", ")
-        push_finding(
-            mut findings,
-            4i32,
-            .Critical,
-            sname,
-            "XML_EXTRA_PASSIVE",
-            "PoB2 XML contains ${extras.len()} extra unallocated node(s): [$s_joined]",
-        )
-    }
-}
-
 fn count_str_occurrences(xs: [str], target: str) -> i32 {
     let c = 0i32
     for x in xs {
@@ -1370,87 +1283,6 @@ fn coalesce_disjoint_xml_skills(
         out_has_mask.push(merged_has_mask[k])
     }
     (out_entries, out_has_mask)
-}
-
-pub fn check_xml_skills_and_supports_parity(
-    st: sebbuild.poe_types.BuildState,
-    sname: str,
-    xml_skills: [XmlSkillEntry],
-    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
-) {
-    let exp_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
-    for sk in st.skills {
-        if !sk.enabled { continue }
-        if (sk.weapon_sets_mask & 3u8) == 0u8 { continue }
-        exp_skills.push(sk.clone())
-    }
-    let all_masks = Vec.filled<bool>(xml_skills.len(), true)
-    let (eff_xml_skills, _eff_has_mask) = coalesce_disjoint_xml_skills(
-        exp_skills.view_of(),
-        xml_skills,
-        all_masks.view_of(),
-        true,
-    )
-    let (matched_indices, used) = match_xml_skill_indices(exp_skills.view_of(), eff_xml_skills.view_of(), true)
-    for ei in 0u64..exp_skills.len() {
-        let sk = exp_skills[ei]
-        let exp_mask = sk.weapon_sets_mask & 3u8
-        let exp_sups = sk.supports.view_of()
-        let chosen = matched_indices[ei]
-        if chosen < 0i32 {
-            push_finding(
-                mut findings,
-                4i32,
-                .Critical,
-                sname,
-                "XML_SKILLS_MISMATCH",
-                "PoB2 XML missing equipped skill '${sk.name}'",
-            )
-            continue
-        }
-        let cu = chosen.to_u64()
-        let matched = eff_xml_skills[cu]
-        if !supports_multiset_eq(exp_sups, matched.supports.view_of()) {
-            let (miss_s, extra_s) = support_multiset_diff(exp_sups, matched.supports.view_of())
-            if !miss_s.is_empty() || !extra_s.is_empty() {
-                let mj = std.text.join(miss_s, ", ")
-                let ej = std.text.join(extra_s, ", ")
-                push_finding(
-                    mut findings,
-                    4i32,
-                    .Critical,
-                    sname,
-                    "XML_SUPPORTS_MISMATCH",
-                    "PoB2 XML skill '${sk.name}' support mismatch: missing=[$mj], extra=[$ej]",
-                )
-            }
-        }
-        let got_mask = matched.ws_mask & 3u8
-        if got_mask != exp_mask {
-            push_finding(
-                mut findings,
-                4i32,
-                .Critical,
-                sname,
-                "XML_WEAPON_SET_MISMATCH",
-                "PoB2 XML skill '${sk.name}' set mask $got_mask != expected $exp_mask",
-            )
-        }
-    }
-    for j in 0u64..eff_xml_skills.len() {
-        if !used[j] {
-            let ex = eff_xml_skills[j]
-            let sj = std.text.join(ex.supports, ", ")
-            push_finding(
-                mut findings,
-                4i32,
-                .Critical,
-                sname,
-                "XML_EXTRA_SKILL",
-                "PoB2 XML contains extra skill occurrence '${ex.name}' (supports=[$sj])",
-            )
-        }
-    }
 }
 
 // PoB / .build inventory_slots have no slot ID for Weapon3/Offhand3, so poe_export embeds them
