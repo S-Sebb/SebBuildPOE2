@@ -22,6 +22,9 @@ priv const POLISH_NEAR: f64 = 0.05
 priv const POLISH_MIN_GAIN: f64 = 1e-3
 priv const POLISH_BLOCKED: u64 = 12u64
 priv const POLISH_PARTNERS: u64 = 48u64
+// A chunk caps how far a single parallel batch inside `score_linked_gems` can
+// overshoot a stage or fast-mode work deadline.
+priv const POLISH_LINK_CHUNK: u64 = 64u64
 // Work, not time: fast stages polish on every core, and time alone let this
 // one pass use more CPU than the other nine stages together.
 const FAST_POLISH_WORK_MS: u64 = 1000u64
@@ -558,7 +561,7 @@ priv fn polish_relieves(st: sebbuild.poe_types.BuildState, m: PolishMove, s: Pol
 
 priv fn polish_key(m: PolishMove) -> str {
     let .Some(it) = m.item else {
-        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.gem_lv}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}" } else if !m.drop.is_empty() { "drop/${m.drop}" } else if m.flip_packs { "packs/${m.host}" } else if m.flip_corrupt { "corrupt/${m.host}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
+        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.gem_lv}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}/${std.text.join(eq.supports, "+")}" } else if !m.drop.is_empty() { "drop/${m.drop}" } else if m.flip_packs { "packs/${m.host}" } else if m.flip_corrupt { "corrupt/${m.host}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
     }
     let key = "${it.slot.as_str()}/${it.name}/${it.base_name}/${it.catalyst}/${it.catalyst_quality}"
     for a in it.affixes.view_of() { key = "${key}/${a.text}" }
@@ -609,6 +612,96 @@ priv fn polish_pairs(
         }
     }
     out
+}
+
+// Is trial `a` a better start for another support than trial `b`?
+priv fn better_link(a: PolishScore, b: PolishScore) -> bool {
+    if a.blocked != b.blocked { return b.blocked }
+    if a.blocked { a.damage > b.damage } else { a.objective > b.objective }
+}
+
+// A new gem comes without supports. Some only pay with one: a warcry costs the time of an
+// attack, which Raging Cry or Second Wind can win back. So every new gem that changes the
+// fight at all is scored again in its best place with each support it can hold, and then
+// with one more as long as that helps. Checks the stage deadline before each link round
+// and each evaluation chunk so it never blows past `--fast` or stage work budgets.
+priv fn score_linked_gems(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, gear: sebbuild.poe_sim.PreparedGear,
+    t0: StageTimer, deadline_ms: u64,
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor, spent: Spending,
+    mut moves: Vec<PolishMove>, mut scores: Vec<PolishScore>,
+) -> u64 needs { std.tasks.Tasks } {
+    if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { return 0u64 }
+    let without = std.Map.new<str, f64>()
+    without.insert("", polish_damage(base))
+    for i in 0u64..moves.len() {
+        if moves[i].gem is .None && !moves[i].drop.is_empty() && scores[i].valid { without.insert(moves[i].drop.clone(), scores[i].damage) }
+    }
+    let best = std.Map.new<str, u64>()
+    let names = Vec.new<str>()
+    for i in 0u64..moves.len() {
+        let .Some(eq) = moves[i].gem else { continue }
+        // No support brings missing attributes, resistances or currency.
+        let s = scores[i]
+        if !s.valid || s.attr || s.res || s.budget { continue }
+        let .Some(was) = without.lookup(moves[i].drop) else { continue }
+        if std.f64.abs(s.damage - was) < 1e-6 { continue }
+        match best.lookup(eq.name) {
+            .Some(b) => if better_link(s, scores[b]) { best.insert(eq.name.clone(), i) },
+            .None => { names.push(eq.name.clone()); best.insert(eq.name.clone(), i) },
+        }
+    }
+    let tried = 0u64
+    for _ in 1i32..stage.max_links {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
+        let trials = Vec.new<PolishMove>()
+        for name in names.view_of() {
+            let .Some(at) = best.lookup(name) else { continue }
+            let .Some(eq) = moves[at].gem else { continue }
+            for sup in world.gems.supports.view_of() {
+                let linked = eq.clone()
+                rotation_fit_links(world, stage, st, mut linked, [sup.name.clone()])
+                if linked.supports.len() == eq.supports.len() { continue }
+                let m = moves[at].clone()
+                m.gem = .Some(linked)
+                m.stronger = .None
+                trials.push(m)
+            }
+        }
+        if trials.is_empty() { break }
+        let batch = Vec.with_capacity<PolishScore>(trials.len())
+        let start = 0u64
+        let cut = false
+        while start < trials.len() {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { cut = true; break }
+            let end = std.num.min(start + POLISH_LINK_CHUNK, trials.len())
+            let ids = [i for i in start..end]
+            let part = meter_map<u64, PolishScore>(world, stage, ids.view_of(), |i| {
+                match apply_polish_move(world, spec, stage, st, trials[i]) {
+                    .Some(t) => score_polish_trial(world, spec, stage, gear, st, base, floor, spent, t),
+                    .None => PolishScore {},
+                }
+            })
+            tried += ids.len()
+            for s in part { batch.push(s) }
+            start = end
+        }
+        let next = Vec.new<str>()
+        for i in 0u64..batch.len() {
+            let .Some(eq) = trials[i].gem else { continue }
+            let .Some(at) = best.lookup(eq.name) else { continue }
+            if !batch[i].valid || !better_link(batch[i], scores[at]) { continue }
+            // Keep only what beats every earlier trial of this gem: each step costs a full replay.
+            moves.push(trials[i].clone())
+            scores.push(batch[i])
+            best.insert(eq.name.clone(), moves.len() - 1u64)
+            if !next.contains(eq.name) { next.push(eq.name.clone()) }
+        }
+        if cut { break }
+        names = next
+    }
+    tried
 }
 
 // `accept` is the caller's final comparison on full replays. It sees the
@@ -694,6 +787,10 @@ fn run_polish_rounds(
                 lost.insert(keys[ids[k]].clone(), if !s.valid { 1.0 } else if s.blocked { polish_damage(base) - s.damage } else { base.objective - s.objective })
             }
             tried += ids.len()
+        }
+        if full && remaining_stage_s(world, t0, deadline_ms) > 0.25 {
+            tried += score_linked_gems(world, spec, stage, gear, t0, deadline_ms, st, base, floor, spent, mut moves, mut scores)
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.evals += tried; out.checked += tried.to_i32(); out.stop = .TimeLimit; return out }
         }
         let pairs = polish_pairs(st, base, spent.cost, spent.cap, moves.view_of(), scores.view_of())
         let pair_ids = Vec.new<u64>()
