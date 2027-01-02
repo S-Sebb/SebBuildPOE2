@@ -1233,14 +1233,23 @@ pub fn CombatSession.failed_replay_floor(s: CombatSession) -> bool {
 }
 
 pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
-    s.finish_impl(dur_s, true)
+    let ail = finish_ail_report(s.ail, 0.0, dur_s)
+    s.finish_impl(dur_s, move ail)
+}
+
+/// Everything a timeline reports: the resources, and of the Ailments only the
+/// Freeze, Chill, Shock and Ignite uptimes. The other Ailment numbers are 0.
+pub fn CombatSession.finish_timeline(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
+    let ail = finish_ail_uptimes(s.ail, dur_s)
+    s.finish_impl(dur_s, move ail)
 }
 
 pub fn CombatSession.finish_resources(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
-    s.finish_impl(dur_s, false)
+    let ail = finish_ail_report(s.ail, 0.0, 0.0)
+    s.finish_impl(dur_s, move ail)
 }
 
-priv fn CombatSession.finish_impl(mut s: CombatSession, dur_s: f64, full: bool) -> CombatFinishC {
+priv fn CombatSession.finish_impl(mut s: CombatSession, dur_s: f64, move a_rep: AilmentReportC) -> CombatFinishC {
     if s.blood_magic {
         ledger_advance_to(mut s.mana, dur_s)
     }
@@ -1253,7 +1262,6 @@ priv fn CombatSession.finish_impl(mut s: CombatSession, dur_s: f64, full: bool) 
     let m_rep = ledger_finish(s.mana)
     let l_rep = ledger_finish(s.life)
     let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
-    let a_rep = finish_ail_report(s.ail, 0.0, if full { dur_s } else { 0.0 })
     let tot_ign = s.dead_target_ignite + integrate_ignite_max_overlap(s.ignite_instances, dur_s)
     let tot_poi = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, s.wounds.view_of(), dur_s, s.poison_max_stacks)
     CombatFinishC {

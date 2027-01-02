@@ -5833,3 +5833,24 @@ test "Time spent with an Ailment follows chance, evasion and duration" {
     let f = time_affected(0.2, 0.2, 1.0, 5.0, 40.0)
     assert std.f64.abs(f.seconds(3.0) - f.seconds(2.0) - 0.7 * (1.0 - 0.8 * 0.6 * 0.4)) < 1e-9
 }
+
+test "a timeline's uptimes equal the full ailment report" {
+    // Shocks and ignites overlap, expire and repeat, so the running list of
+    // the integral gains and loses events in every slice.
+    let st = new_ail_state()
+    for i in 0u64..40u64 {
+        let t = i.to_f64() * 0.37
+        st.shock_events.push(QEv { st: t, ex: t + 1.1 + (i % 7u64).to_f64() * 0.3, q: 0.55 + (i % 5u64).to_f64() * 0.07 })
+        st.ignite_events.push(QEv { st: t, ex: t + 4.0, q: 0.9 })
+        st.freeze_windows.push(Win { st: t, ex: t + 0.2 })
+        st.chill_windows.push(Win { st: t, ex: t + 0.3 })
+    }
+    let full = finish_ail_report(st, 0.0, 15.0)
+    let quick = finish_ail_uptimes(st, 15.0)
+    assert quick.freeze_uptime == full.freeze_uptime && quick.chill_uptime == full.chill_uptime
+    assert quick.shock_uptime == full.shock_uptime && quick.ignite_uptime == full.ignite_uptime
+    // The same events out of order take the plain path.
+    let shuffled = new_ail_state()
+    for i in 0u64..40u64 { shuffled.shock_events.push(st.shock_events[39u64 - i]) }
+    assert std.f64.abs(finish_ail_uptimes(shuffled, 15.0).shock_uptime - quick.shock_uptime) < 1e-12
+}

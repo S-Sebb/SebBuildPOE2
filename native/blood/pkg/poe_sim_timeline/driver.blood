@@ -2756,7 +2756,7 @@ pub fn simulate_timeline_with_ctx<C>(
     process_expired_wind_blades_session(mut st, cfg, mut session, end_t)
     // Fail-fast callers consume only paid HP depletion, primary actions and
     // sustain. Skip the quadratic retrospective uptime report, not live ticks.
-    let fin = if cfg.replay.fail_fast && kill_goal > 0i32 { session.finish_resources(end_t) } else { session.finish(end_t) }
+    let fin = if cfg.replay.fail_fast && kill_goal > 0i32 { session.finish_resources(end_t) } else { session.finish_timeline(end_t) }
     build_report(mut st, cfg, fin)
 }
 
