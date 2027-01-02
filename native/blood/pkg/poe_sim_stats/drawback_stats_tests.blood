@@ -45,3 +45,41 @@ test "W2-U2 resolve_ws_stats applies Decree of Loyalty, Decree of Acuity, Blood 
     let opp_r = resolve_ws_stats(opp_st, 1u8, deltas, [], [], [])
     assert opp_r.stats.get(EX_LIFE_FLASK_BOSS_S) == 0.0
 }
+
+test "BUG3B-U2-011 Decree of Loyalty converts max Life BEFORE Reins of the Lord grants +50% Armour" {
+    let deltas = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: 50.0 }]
+    let loy_only = mk_du_state([
+        mk_item(.Body, .Unique, "Decree of Loyalty", "Ancient Mail"),
+    ])
+    let both = mk_du_state([
+        mk_item(.Body, .Unique, "Decree of Loyalty", "Ancient Mail"),
+        mk_item(.Amulet, .Unique, "Reins of the Lord", "Amber Amulet"),
+    ])
+    let r_loy = resolve_ws_stats(loy_only, 1u8, deltas, [], [], [])
+    let r_both = resolve_ws_stats(both, 1u8, deltas, [], [], [])
+    // Reins adds 50% of POST-Decree unreserved max Life, not pre-Decree max Life.
+    assert std.f64.abs((r_both.armour - r_loy.armour) - 0.50 * r_both.max_life) < 1e-6
+}
+
+test "BUG3B-U3-008 Shavronne's Satchel parses implicit_lines_override for Flask charges per second" {
+    let belt_high = mk_item(.Belt, .Unique, "Shavronne's Satchel", "Fine Belt")
+    belt_high.implicit_lines_override = ["Has 2 Charm Slots", "Flasks gain 0.33 charges per Second"]
+    let belt_low = mk_item(.Belt, .Unique, "Shavronne's Satchel", "Fine Belt")
+    belt_low.implicit_lines_override = ["Has 2 Charm Slots", "Flasks gain 0.25 charges per Second"]
+    let belt_range = mk_item(.Belt, .Unique, "Shavronne's Satchel", "Fine Belt")
+    belt_range.implicit_lines_override = ["Flasks gain (0.25—0.33) charges per Second"]
+
+    assert std.f64.abs(parse_shavronne_cps(belt_high) - 0.33) < 1e-9
+    assert std.f64.abs(parse_shavronne_cps(belt_low) - 0.25) < 1e-9
+    assert std.f64.abs(parse_shavronne_cps(belt_range) - 0.29) < 1e-9
+
+    let r_high = resolve_ws_stats(mk_du_state([
+        belt_high,
+        mk_item(.ManaFlask1, .Normal, "", "Ultimate Mana Flask"),
+    ]), 1u8, [], [], [], [])
+    let r_low = resolve_ws_stats(mk_du_state([
+        belt_low,
+        mk_item(.ManaFlask1, .Normal, "", "Ultimate Mana Flask"),
+    ]), 1u8, [], [], [], [])
+    assert r_high.stats.get(EX_MANA_FLASK_BOSS_S) > r_low.stats.get(EX_MANA_FLASK_BOSS_S)
+}

@@ -84,18 +84,24 @@ priv fn is_mainhand_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
 }
 
 // Extract all active W2-U3 bespoke unique effects for the already-filtered active item indices.
-pub fn extract_bespoke_ab_effects(
+// Set `ignore_amulet` when Necromantic Talisman / `tree_flags.amulet_disabled` suppresses the amulet slot.
+pub fn extract_bespoke_ab_effects_ex(
     items: [sebbuild.poe_types.LiteralItem],
     active_idxs: [u64],
+    ignore_amulet: bool,
 ) -> BespokeAbEffects {
     let fx = BespokeAbEffects.default()
     for idx in active_idxs {
+        if idx >= items.len() { continue }
         let it = items[idx]
         if is_hand_slot(it.slot) && !it.base_name.is_empty() {
             fx.has_any_weapon = true
         }
         // Only genuine `.Unique` items grant unique-item bespoke mechanics.
         if it.rarity != .Unique {
+            continue
+        }
+        if ignore_amulet && it.slot == .Amulet {
             continue
         }
         // Shared line: `Causes (X—Y)% increased Stun Buildup` (Marohi Erqi, Facebreaker, Dreadroar, Goldshaper, Hrimnor's Hymn)
@@ -197,6 +203,13 @@ pub fn extract_bespoke_ab_effects(
         }
     }
     fx
+}
+
+pub fn extract_bespoke_ab_effects(
+    items: [sebbuild.poe_types.LiteralItem],
+    active_idxs: [u64],
+) -> BespokeAbEffects {
+    extract_bespoke_ab_effects_ex(items, active_idxs, false)
 }
 
 pub fn extract_bespoke_ab_effects_all(items: [sebbuild.poe_types.LiteralItem]) -> BespokeAbEffects {

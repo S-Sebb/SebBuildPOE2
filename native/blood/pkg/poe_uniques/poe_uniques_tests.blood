@@ -385,12 +385,22 @@ test "W2-U4 bespoke combat and defense uniques math and rarity gating" {
     }
     assert std.f64.abs(extract_molten_tenet_fire_prevented_recoup_pct(mt) - 10.0) < 1e-9
 
-    // 3. Shavronne's Satchel Flasks gain charges per second.
+    // 3. Shavronne's Satchel Flasks gain charges per second (unique_lines & implicit_lines_override).
     let shav = sebbuild.poe_types.LiteralItem {
         slot: .Belt, rarity: .Unique, name: "Shavronne's Satchel", base_name: "Linen Belt",
         unique_lines: ["Flasks gain 0.33 charges per Second"],
     }
     assert std.f64.abs(extract_shavronne_flask_cps(shav) - 0.33) < 1e-9
+    let shav_imp = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Shavronne's Satchel", base_name: "Fine Belt",
+        implicit_lines_override: ["Has 2 Charm Slots", "Flasks gain 0.31 charges per Second"],
+    }
+    assert std.f64.abs(extract_shavronne_flask_cps(shav_imp) - 0.31) < 1e-9
+    let shav_imp_range = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Shavronne's Satchel", base_name: "Fine Belt",
+        implicit_lines_override: ["Flasks gain (0.25—0.33) charges per Second"],
+    }
+    assert std.f64.abs(extract_shavronne_flask_cps(shav_imp_range) - 0.29) < 1e-9
 
     // 4. Scan respects rarity and ignore_amulet for The Pandemonius.
     let pand = sebbuild.poe_types.LiteralItem {
@@ -410,13 +420,14 @@ test "W2-U4 bespoke combat and defense uniques math and rarity gating" {
     let st_no_am = scan_bespoke_cd_items(items, idxs, true)
     assert !st_no_am.has(BESPOKE_CD_THE_PANDEMONIUS)
 
-    // 5. Painter's Servant (33/33/33 Ele->F/C/L) & Voltaxic Rift (100% Light->Chaos).
+    // 5. Painter's Servant (33/33/33 Ele->F/C/L incl. diagonal) & Voltaxic Rift (100% Light->Chaos).
     let conv: [f64; 25] = [0.0; 25]
     assert apply_bespoke_cd_conv(st_on, mut conv)
+    assert std.f64.abs(conv[1u64 * 5u64 + 1u64] - 0.33) < 1e-9
     assert std.f64.abs(conv[1u64 * 5u64 + 2u64] - 0.33) < 1e-9
     assert std.f64.abs(conv[1u64 * 5u64 + 3u64] - 0.33) < 1e-9
+    assert std.f64.abs(conv[3u64 * 5u64 + 3u64] - 0.33) < 1e-9
     assert std.f64.abs(conv[3u64 * 5u64 + 4u64] - 1.0) < 1e-9
-    assert conv[1u64 * 5u64 + 1u64] == 0.0
 
     // 6. Rathpith Globe: non-channelling spells only, floored per 100 max Life.
     let (rp_c, rp_d) = rathpith_spell_bonuses(2499.0, true, false)

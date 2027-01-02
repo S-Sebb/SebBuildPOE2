@@ -4252,3 +4252,50 @@ test "W2B-SP2 Chaos/Phys spell hits and Trap conversion hit templates" {
     assert approx_eq(nt_hit.pre_mit[DT_CHAOS], 453.0, 1e-6)
     assert approx_eq(nt_hit.pre_mit[DT_PHYS], 0.0, 1e-6)
 }
+
+test "BUG3B-U3-011 Painter's Servant diagonal 0.33 participates in Voltaxic Rift conversion normalization" {
+    let gc: [f64; 25] = [0.0; 25]
+    for src in [DT_FIRE, DT_COLD, DT_LIGHT] {
+        for dst in [DT_FIRE, DT_COLD, DT_LIGHT] {
+            gc[src * 5u64 + dst] = 0.33
+        }
+    }
+    gc[DT_LIGHT * 5u64 + DT_CHAOS] = 1.0
+    let (rows, ret, _) = compile_damage_conversion_matrix([0.0; 25], gc)
+    // Lightning row total = 0.33*3 + 1.00 = 1.99 -> normalized ~17% F, ~17% C, ~50% Chaos, ~16-17% Light retained.
+    assert approx_eq(rows[DT_LIGHT * 5u64 + DT_FIRE], 0.17, 1e-9)
+    assert approx_eq(rows[DT_LIGHT * 5u64 + DT_COLD], 0.17, 1e-9)
+    assert approx_eq(rows[DT_LIGHT * 5u64 + DT_CHAOS], 0.50, 1e-9)
+    assert approx_eq(ret[DT_LIGHT], 0.16, 1e-9)
+    // Fire row total = 0.99 <= 1.0 -> 33% Cold, 33% Light, 34% Fire retained.
+    assert approx_eq(rows[DT_FIRE * 5u64 + DT_COLD], 0.33, 1e-9)
+    assert approx_eq(rows[DT_FIRE * 5u64 + DT_LIGHT], 0.33, 1e-9)
+    assert approx_eq(ret[DT_FIRE], 0.34, 1e-9)
+}
+
+test "BUG3B-L-002 Dominus' Grasp doubles innate chains on non-projectile chaining skill without Chain support" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 0.0, 10000.0, 0u64, sb)
+    let sk = make_spell_skill(100.0, 100.0, 0.0, 1.0, 0.0)
+    sk.name = "Arc"
+    sk.is_projectile = false
+    let eq = make_eq("Arc")
+    let dominus = sebbuild.poe_types.SupportEffect {
+        id: 603u16, name: "Dominus' Grasp", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemPietysMercy",
+        tier: 1u8, req_level: 65u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: true, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let opts = TemplateBuildOptions.default()
+    opts.projectile_component_active = false
+    opts.has_chains = true
+    opts.innate_chains = 5i32
+    opts.passive_extra_chains = 0i32
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [dominus], EnemyDefenseProfile.zero(), opts)
+    // Total = 2 * 5 = 10; extra beyond innate = 5.
+    assert tpl.extra_chains == 5i32
+}

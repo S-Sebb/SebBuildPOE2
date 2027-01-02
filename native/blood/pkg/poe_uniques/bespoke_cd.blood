@@ -34,7 +34,6 @@ pub struct BespokeCdState {
     pub fire_taken_as_cold_pct: f64 = 0.0,
     pub light_taken_as_cold_pct: f64 = 0.0,
     pub fire_prevented_life_recoup_pct: f64 = 0.0,
-    pub flask_charges_per_sec: f64 = 0.0,
 }
 
 pub fn BespokeCdState.has(s: BespokeCdState, bit: u32) -> bool {
@@ -129,14 +128,18 @@ pub fn extract_molten_tenet_fire_prevented_recoup_pct(it: sebbuild.poe_types.Lit
 }
 
 /// Priority-1 `uniques_1.0.json` Shavronne's Satchel (Belt):
-///   - `Flasks gain (0.25—0.33) charges per Second`
+///   - implicit: `Flasks gain (0.25—0.33) charges per Second`
 pub fn extract_shavronne_flask_cps(it: sebbuild.poe_types.LiteralItem) -> f64 {
     if it.rarity != .Unique || it.name != "Shavronne's Satchel" {
         return 0.0
     }
+    let from_uniq = extract_first_num_matching(it.unique_lines.view_of(), "flasks gain", -1.0)
+    if from_uniq >= 0.0 {
+        return from_uniq
+    }
     std.f64.max(
         0.0,
-        extract_first_num_matching(it.unique_lines.view_of(), "flasks gain", 0.29),
+        extract_first_num_matching(it.implicit_lines_override.view_of(), "flasks gain", 0.29),
     )
 }
 
@@ -179,8 +182,6 @@ pub fn scan_bespoke_cd_items(
             },
             "Shavronne's Satchel" => {
                 st.mask = st.mask | BESPOKE_CD_SHAVRONNES_SATCHEL
-                st.flask_charges_per_sec = st.flask_charges_per_sec
-                    + extract_shavronne_flask_cps(it)
             },
             _ => {},
         }
@@ -200,13 +201,13 @@ pub fn apply_bespoke_cd_conv(flags: BespokeCdState, mut conv: [f64; 25]) -> bool
         //   33% of Elemental Damage Converted to Fire Damage
         //   33% of Elemental Damage Converted to Cold Damage
         //   33% of Elemental Damage Converted to Lightning Damage
-        // Diagonal entries (src == dst) are ignored during normalization in `hit_template.blood`.
+        // Keep diagonal entries (`src == dst = 0.33`) so self-conversion participates in
+        // `normalize_conv_row` (matching Avatar of Fire in `hit_template.blood:927-939,1868-1871`)
+        // when combined with Voltaxic Rift (100% Lightning -> Chaos).
         for src in [1u64, 2u64, 3u64] {
             for dst in [1u64, 2u64, 3u64] {
-                if src != dst {
-                    conv[src * 5u64 + dst] = conv[src * 5u64 + dst] + 0.33
-                    changed = true
-                }
+                conv[src * 5u64 + dst] = conv[src * 5u64 + dst] + 0.33
+                changed = true
             }
         }
     }

@@ -120,6 +120,7 @@ pub struct AttackProcs {
     pub ancestral_echoes: f64 = 0.0,
     pub ancestral_more: f64 = 0.0,
     pub chunks_on_slice: f64 = 0.0,
+    // DEAD (unused): still written by `poe_sim/evaluator.blood:2503`; remove alongside Fix3B-9.
     pub chunks_on_windblade: f64 = 0.0,
 }
 
@@ -2428,6 +2429,11 @@ pub fn build_skill_hit_template_with_opts(
         eff_echo_hit_mult = eff_echo_hit_mult + procs.chunks_on_slice * 0.35 * chunk_ad / std.f64.max(100.0, ad_pct)
     }
     let eff_is_projectile: bool = skill.is_projectile && opts.projectile_component_active
+    // `SkillHitTemplate.extra_chains` stores chains BEYOND `innate_chains + passive_extra_chains`
+    // (baseline chains are already baked into skill clear coverage; see `driver.blood:1802,1818`).
+    // Dominus' Grasp ("Chain 100% more times"): total = 2 * (I + P + S), so delta beyond (I + P)
+    // is `2 * (I + P + S) - (I + P) = I + P + 2 * S`.
+    // Note: `evaluator.blood` (outside this shard) must populate `opts.innate_chains` from skill data.
     let raw_extra_chains: i32 = if opts.projectile_component_active || opts.has_chains { sup_extra_chains } else { 0i32 }
     let eff_extra_chains: i32 = if sup_has_dominus && (opts.projectile_component_active || opts.has_chains) {
         opts.innate_chains + opts.passive_extra_chains + raw_extra_chains * 2i32

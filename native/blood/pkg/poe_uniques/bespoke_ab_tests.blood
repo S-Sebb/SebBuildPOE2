@@ -161,3 +161,29 @@ test "W2-U3 bespoke_ab exact defense, ailment, recovery, and rarity gating" {
     assert !bespoke_blackflame_active(rfx)
     assert bespoke_flat_phys_taken_reduction(rfx) == 0.0
 }
+
+test "BUG3B-U3-003 extract_bespoke_ab_effects_ex skips amulet uniques when ignore_amulet is true" {
+    let items: Vec<sebbuild.poe_types.LiteralItem> = []
+    items.push(mk_unique("Defiance of Destiny", .Amulet, "Jade Amulet", [
+        "Recover 28% of Missing Life before being Hit by an Enemy",
+    ], []))
+    items.push(mk_unique("Astramentis", .Amulet, "Stellar Amulet", [
+        "-4 Physical Damage taken from Attack Hits",
+    ], []))
+    items.push(mk_unique("Ashrend", .Body, "Leather Tunic", [
+        "-10 Physical Damage taken from Attack Hits",
+    ], []))
+    let idxs: [u64; 3] = [0u64, 1u64, 2u64]
+
+    let fx_on = extract_bespoke_ab_effects_ex(items.view_of(), idxs, false)
+    assert std.f64.abs(fx_on.defiance_of_destiny_pct - 28.0) < 1e-9
+    assert std.f64.abs(fx_on.flat_phys_taken_red - 14.0) < 1e-9
+
+    let fx_compat = extract_bespoke_ab_effects(items.view_of(), idxs)
+    assert std.f64.abs(fx_compat.defiance_of_destiny_pct - 28.0) < 1e-9
+    assert std.f64.abs(fx_compat.flat_phys_taken_red - 14.0) < 1e-9
+
+    let fx_off = extract_bespoke_ab_effects_ex(items.view_of(), idxs, true)
+    assert fx_off.defiance_of_destiny_pct == 0.0
+    assert std.f64.abs(fx_off.flat_phys_taken_red - 10.0) < 1e-9
+}

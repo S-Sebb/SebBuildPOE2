@@ -831,9 +831,9 @@ priv fn item_delta_val(it: sebbuild.poe_types.LiteralItem, id: u16) -> f64 {
     acc
 }
 
-// Shavronne's Satchel (`uniques_1.0.json`): "Flasks gain (0.25—0.33) charges per Second".
-priv fn parse_shavronne_cps(it: sebbuild.poe_types.LiteralItem) -> f64 {
-    for ln in it.unique_lines.view_of() {
+// Shavronne's Satchel (`uniques_1.0.json`): implicit "Flasks gain (0.25—0.33) charges per Second".
+priv fn parse_shavronne_cps_in_lines(lines: [str]) -> f64 {
+    for ln in lines {
         let low = sebbuild.poe_types.norm_key(ln)
         if !low.contains("flasks gain") { continue }
         let n = ln.len()
@@ -864,7 +864,26 @@ priv fn parse_shavronne_cps(it: sebbuild.poe_types.LiteralItem) -> f64 {
             i = i + 1u64
         }
     }
+    -1.0
+}
+
+priv fn parse_shavronne_cps(it: sebbuild.poe_types.LiteralItem) -> f64 {
+    let from_uniq = parse_shavronne_cps_in_lines(it.unique_lines.view_of())
+    if from_uniq >= 0.0 { return from_uniq }
+    let from_imp = parse_shavronne_cps_in_lines(it.implicit_lines_override.view_of())
+    if from_imp >= 0.0 { return from_imp }
     0.29
+}
+
+// Decree of Loyalty: Convert 1% of max Life to twice as much Armour per 1% Chaos Res above 0%.
+// Mirrors `sebbuild.poe_uniques.decree_of_loyalty_conversion` (`poe_sim_stats` keeps `caps: []`
+// and cannot import `poe_uniques` which has `caps: [.Fs]`).
+priv fn decree_of_loyalty_conversion(max_life: f64, chaos_res_pct: f64, max_chaos_res_pct: f64, ci: bool) -> (f64, f64) {
+    if ci || max_life <= 1.0 || chaos_res_pct <= 0.0 { return (0.0, 0.0) }
+    let pct = std.f64.clamp(chaos_res_pct, 0.0, std.f64.max(0.0, max_chaos_res_pct))
+    let raw_lost = max_life * pct / 100.0
+    let life_lost = std.f64.min(max_life - 1.0, raw_lost)
+    (life_lost, 2.0 * life_lost)
 }
 
 priv fn resolve_act_num(stage_num: i32, pre_block: sebbuild.poe_types.StatBlock) -> i32 {
@@ -2369,26 +2388,11 @@ pub fn resolve_ws_stats_full(
 
     // Player life reservation only: `Blood Price`'s STAT_BOSS_LIFE_RESERVED_PCT reserves *enemy* life,
     // NOT player life (Priority-1 `data/poe2db_1.0/Blood_Price.txt:287-295`).
-    // Reins of the Lord: +50% of unreserved max Life as Armour.
     let life_reserved_pct: f64 = ts.get(EX_LIFE_RESERVED_PCT) + gs.get(EX_LIFE_RESERVED_PCT) + prim_b.get(EX_LIFE_RESERVED_PCT)
         + ts.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT)
         + gs.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT)
         + prim_b.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT)
-    let unreserved_max_life: f64 = if ci {
-        1.0
-    } else {
-        std.f64.max(1.0, defs.max_life * std.f64.max(0.0, 1.0 - life_reserved_pct / 100.0))
-    }
     let final_armour: f64 = defs.armour
-    if (extra_uflags & UF_EX_REINS_OF_THE_LORD) != 0u64 && !ci {
-        final_armour = final_armour + 0.50 * unreserved_max_life
-    }
-    // Keywords.txt:1755-1772: a Fully Broken player only loses the Armour.
-    let missing_armour: f64 = 0.0
-    if gs.get(sebbuild.poe_types.STAT_OWN_ARMOUR_BROKEN) > 0.0 {
-        missing_armour = final_armour
-        final_armour = 0.0
-    }
 
     // 12. Resistances & `max_res` (strict `<= 90.0` clamp for non-CI).
     let lw_raw: f64 = gs.get(sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES)
@@ -2535,11 +2539,26 @@ pub fn resolve_ws_stats_full(
     let doryani_light_res: f64 = std.f64.min(max_light_res, light_uncap)
 
     // Decree of Loyalty: Convert 1% of max Life to twice as much Armour per 1% Chaos Res above 0%.
-    if (extra_uflags & UF_EX_DECREE_OF_LOYALTY) != 0u64 && !ci && res[4u64] > 0.0 && defs.max_life > 1.0 {
-        let chaos_above_zero: f64 = std.f64.clamp(res[4u64], 0.0, max_chaos_res)
-        let conv_life: f64 = std.f64.min(defs.max_life - 1.0, defs.max_life * chaos_above_zero / 100.0)
+    // Must run BEFORE Reins of the Lord reads `unreserved_max_life` and before Armour Break zeroes Armour.
+    if (extra_uflags & UF_EX_DECREE_OF_LOYALTY) != 0u64 {
+        let (conv_life, gained_armour) = decree_of_loyalty_conversion(defs.max_life, res[4u64], max_chaos_res, ci)
         defs.max_life = defs.max_life - conv_life
-        final_armour = final_armour + 2.0 * conv_life
+        final_armour = final_armour + gained_armour
+    }
+    // Reins of the Lord: +50% of unreserved max Life as Armour.
+    let unreserved_max_life: f64 = if ci {
+        1.0
+    } else {
+        std.f64.max(1.0, defs.max_life * std.f64.max(0.0, 1.0 - life_reserved_pct / 100.0))
+    }
+    if (extra_uflags & UF_EX_REINS_OF_THE_LORD) != 0u64 && !ci {
+        final_armour = final_armour + 0.50 * unreserved_max_life
+    }
+    // Keywords.txt:1755-1772: a Fully Broken player only loses the Armour.
+    let missing_armour: f64 = 0.0
+    if gs.get(sebbuild.poe_types.STAT_OWN_ARMOUR_BROKEN) > 0.0 {
+        missing_armour = final_armour
+        final_armour = 0.0
     }
     // Decree of Acuity: You are Blind + The Effect of Blind on you is reversed (+20% Evasion & Accuracy).
     if (extra_uflags & UF_EX_DECREE_OF_ACUITY) != 0u64 {
