@@ -1074,10 +1074,10 @@ pub fn repair_item_rarity(
         }
     }
 
-    // Phase 3: Explicit multi-slot no-Andvarius IIR plans.
-    // FIX W20 quirk: ALWAYS refresh `has_andv = state_has_andvarius(cur_st)` on EVERY accepted replacement!
-    let has_andv = state_has_andvarius(cur_st)
-    if cur_sim.item_rarity_pct < min_iir - RES_EPS || has_andv {
+    // Phase 3: Explicit multi-slot plans to replace resistance-penalizing IIR unique rings.
+    // Refresh the check after every accepted replacement.
+    let has_pen_iir_ring = state_has_res_penalty_iir_ring(cur_st)
+    if cur_sim.item_rarity_pct < min_iir - RES_EPS || has_pen_iir_ring {
         let plans = no_andv_plans_fn(cur_st)
         let cur_ni_p3 = count_non_matching_viols(cur_sim, "item rarity")
         let cur_cats_p3 = violation_category_mask(cur_sim, true)
@@ -1149,7 +1149,7 @@ pub fn repair_item_rarity(
                    (p_sim.item_rarity_pct >= min_iir - RES_EPS || p_sim.item_rarity_pct > cur_iir_now + 5.0) {
                     accepted = true
                 }
-            } else if has_andv && p_sim.item_rarity_pct >= min_iir - RES_EPS && p_sim.objective > cur_sim.objective + 1e-5 {
+            } else if has_pen_iir_ring && p_sim.item_rarity_pct >= min_iir - RES_EPS && p_sim.objective > cur_sim.objective + 1e-5 {
                 accepted = true
             }
             if accepted {
@@ -1157,8 +1157,7 @@ pub fn repair_item_rarity(
                 cur_sim = clone_sim_result(p_sim)
                 cur_ni_p3 = p_ni
                 cur_cats_p3 = p_cats
-                // FIX W20: refresh `has_andv` on EVERY accepted replacement!
-                has_andv = state_has_andvarius(cur_st)
+                has_pen_iir_ring = state_has_res_penalty_iir_ring(cur_st)
                 changed = true
             }
         }

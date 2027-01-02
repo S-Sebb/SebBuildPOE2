@@ -2158,14 +2158,13 @@ priv fn try_mana_flask_rescue(
 ) -> (u64, bool) {
     let evals = 0u64
     let changed = false
-    // Laviangas_Spirits.txt:59-63. Only continuous recovery can pay
-    // for the rotation. Ordinary flasks require manual use.
+    // Try every legal unique Mana flask; only one with passive unpressed recovery
+    // can satisfy mana_sustainable(score) in the simulator.
     let flasks = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
         world.catalog, world.items, world.uniques, spec, stage, .ManaFlask1,
         is_ci_active(trial), false, world.uniques.entries.len().to_i32(),
     )
     for flask in flasks {
-        if flask.name != "Lavianga's Spirits" { continue }
         let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
             world.catalog, trial, [flask.clone()], .None, [], .Some(world.uniques),
         ) else { continue }
@@ -2273,17 +2272,22 @@ fn run_gear_and_unique_phase(
     // inherits the same shortfall and loses against a repaired boot swap.
     if !sebbuild.poe_opt_repairs.boots_meet_floor(cur_st, stage) {
         if sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), .Boots) is .Some(boots) {
-            for ai in 0u64..boots.augments.len() {
-                let .Some(fixed) = gear_rune_variant(world.items, stage, cur_st, boots, sebbuild.poe_opt_gear_assembly.RUNE_FC, ai) else { continue }
-                let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, .Boots, fixed)
-                if !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) || !stage_budget_ok(world.economy, trial, stage) { continue }
-                let r = eval_state(world, spec, stage, trial)
-                evals = evals + 1u64
-                if r.legal && is_strictly_better_for_stage(trial, r, cur_st, cur_res, stage, 1e-7) {
-                    cur_st = trial
-                    cur_res = r
-                    break
+            let fixed_boots = false
+            for ms_rune in boots_speed_augments(world.items, stage, boots).view_of() {
+                for ai in 0u64..boots.augments.len() {
+                    let .Some(fixed) = gear_rune_variant(world.items, stage, cur_st, boots, ms_rune, ai) else { continue }
+                    let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, .Boots, fixed)
+                    if !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) || !stage_budget_ok(world.economy, trial, stage) { continue }
+                    let r = eval_state(world, spec, stage, trial)
+                    evals = evals + 1u64
+                    if r.legal && is_strictly_better_for_stage(trial, r, cur_st, cur_res, stage, 1e-7) {
+                        cur_st = trial
+                        cur_res = r
+                        fixed_boots = true
+                        break
+                    }
                 }
+                if fixed_boots { break }
             }
         }
     }
@@ -2389,17 +2393,21 @@ fn run_gear_and_unique_phase(
                     mut probe, world.items, world.catalog, world.economy, stage, rune_cfg,
                 )
             }
-            // augments_1.0.json:5386-5403,5462-5478. Try a socketed
-            // speed fix before excluding boots. Compare Hunt on each weapon
-            // before ranking bases, rather than only on the winning preset.
+            // Try any legal boots Movement Speed augment before excluding boots, and
+            // compare boss-damage weapon augments on each base before ranking bases.
             if sl == .Boots && sebbuild.poe_opt_repairs.item_global_stat(probe[0], sebbuild.poe_types.STAT_MOVE_SPEED) + 1e-6 < stage.min_boots_ms {
-                if gear_rune_variant(world.items, stage, anchor, probe[0], sebbuild.poe_opt_gear_assembly.RUNE_FC, 0u64) is .Some(fixed) {
-                    probe[0] = fixed
+                for ms_rune in boots_speed_augments(world.items, stage, probe[0]).view_of() {
+                    if gear_rune_variant(world.items, stage, anchor, probe[0], ms_rune, 0u64) is .Some(fixed) {
+                        probe[0] = fixed
+                        break
+                    }
                 }
             }
             if idx < preset_count && sl == .Weapon1 && !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
-                if gear_rune_variant(world.items, stage, anchor, probe[0], "Farrul's Rune of the Hunt (Weapon)", 0u64) is .Some(alt) {
-                    probe.push(alt)
+                for boss_rune in weapon_rare_unique_augments(world.items, stage, probe[0]).view_of() {
+                    if gear_rune_variant(world.items, stage, anchor, probe[0], boss_rune, 0u64) is .Some(alt) {
+                        probe.push(alt)
+                    }
                 }
             }
             for pit in probe.view_of() {
@@ -10439,8 +10447,10 @@ priv fn equipped_weapon_refits(
             },
         )
         out.push(items[0].clone())
-        if gear_rune_variant(world.items, stage, st, items[0], "Farrul's Rune of the Hunt (Weapon)", 0u64) is .Some(alt) {
-            out.push(alt)
+        for boss_rune in weapon_rare_unique_augments(world.items, stage, items[0]).view_of() {
+            if gear_rune_variant(world.items, stage, st, items[0], boss_rune, 0u64) is .Some(alt) {
+                out.push(alt)
+            }
         }
     }
     out
@@ -12808,11 +12818,13 @@ priv fn challenge_mobility_gear(
     if (stage.tier != .Late && stage.tier != .Chase) || stage.min_fun_criteria <= 0i32
         || score.move_speed_pct >= 45.0 || start >= finalists.len() { return 0u64 }
     let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Boots) else { return 0u64 }
-    let rune = sebbuild.poe_opt_gear_assembly.RUNE_FC
     let variants = Vec.new<sebbuild.poe_types.LiteralItem>()
-    if !old.augments.contains(rune) && takes_augments(old) {
-        for i in 0u64..old.augments.len() {
-            if gear_rune_variant(world.items, stage, st, old, rune, i) is .Some(it) { variants.push(it) }
+    if takes_augments(old) {
+        for rune in boots_speed_augments(world.items, stage, old).view_of() {
+            if old.augments.contains(rune) { continue }
+            for i in 0u64..old.augments.len() {
+                if gear_rune_variant(world.items, stage, st, old, rune, i) is .Some(it) { variants.push(it) }
+            }
         }
     }
     let current = sebbuild.poe_opt_repairs.item_global_stat(old, sebbuild.poe_types.STAT_MOVE_SPEED)
@@ -15556,13 +15568,13 @@ priv fn polish_endgame_loadout(
         ev += try_affordable_weapon(world, bundle, spec, stage, prev_opt, in_st, expensive, t0, dl, mut best, mut best_r)
     }
 
-    // Compare the preset against a single Hunt rune on the equipped weapon.
-    // augments_1.0.json:5462-5478. Re-finalize so cost and local damage change too.
+    // Compare the preset against legal boss-damage weapon augments on the equipped weapon.
+    // Re-finalize so cost and local damage change too.
     if sebbuild.poe_opt_repairs.get_item_clone(best.items.view_of(), .Weapon1) is .Some(weapon) {
-        let hunt = "Farrul's Rune of the Hunt (Weapon)"
-        if !weapon.augments.contains(hunt) {
+        for boss_rune in weapon_rare_unique_augments(world.items, stage, weapon).view_of() {
+            if weapon.augments.contains(boss_rune) { continue }
             for i in 0u64..weapon.augments.len() {
-                let .Some(fin) = gear_rune_variant(world.items, stage, best, weapon, hunt, i) else { continue }
+                let .Some(fin) = gear_rune_variant(world.items, stage, best, weapon, boss_rune, i) else { continue }
                 let trial = sebbuild.poe_opt_repairs.with_item_replaced(best, .Weapon1, fin)
                 let score = eval_state(world, spec, stage, trial)
                 ev = ev + 1u64

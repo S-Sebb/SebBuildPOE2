@@ -2013,6 +2013,25 @@ fn items_have_blood_magic(items: [sebbuild.poe_types.LiteralItem]) -> bool {
     false
 }
 
+fn overrides_convert_ele_to_chaos(
+    ov: [(sebbuild.poe_types.ItemSlot, str)],
+    udb: sebbuild.poe_uniques.UniqueDb,
+) -> bool {
+    for (_sl, nm) in ov {
+        if udb.get_id(nm) is .Some(uid) {
+            if udb.get_entry_view(uid) is .Some(ue) {
+                for ln in ue.explicit_lines {
+                    let low = sebbuild.poe_types.norm_key(ln)
+                    if std.text.contains(low, "elemental damage converted to chaos") {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 fn overrides_have_blood_magic(
     ov: [(sebbuild.poe_types.ItemSlot, str)],
     udb: sebbuild.poe_uniques.UniqueDb,
@@ -2278,7 +2297,7 @@ pub fn assemble_stage_items(
         }
     }
 
-    let chaos_leech_ok = params.chaos_mana_leech_active || has_override(eff_ov.view_of(), "Original Sin")
+    let chaos_leech_ok = params.chaos_mana_leech_active || overrides_convert_ele_to_chaos(eff_ov.view_of(), udb)
     let eff_mana_leech = params.need_mana_leech && (!w1_ele_dom || chaos_leech_ok)
 
     // 2. Armour slots (Body, Helmet, Gloves, Boots)

@@ -1,0 +1,71 @@
+// Queries over the loaded augment catalog by stat effect rather than by rune name.
+namespace sebbuild.poe_optimizer
+
+priv fn augment_key_for_slot(db: sebbuild.poe_items.ItemDatabase, aid: u16) -> str {
+    let ad = db.augments[aid.to_u64()]
+    if db.find_augment_for_key(ad.name) is .Some(id) {
+        if id == aid { return ad.name.clone() }
+    }
+    "${ad.name} (${ad.slot_type})"
+}
+
+/// Legal augments for `boots` that grant unconditional Movement Speed, highest bonus first.
+fn boots_speed_augments(
+    db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    boots: sebbuild.poe_types.LiteralItem,
+) -> Vec<str> {
+    let scored = Vec.new<(f64, str)>()
+    for i in 0u64..db.augments.len() {
+        let aid = i.to_u16()
+        let ad = db.augments[i]
+        if !ad.unsupported_line.is_empty() { continue }
+        let ms = 0.0
+        for op in ad.global_effects.view_of() {
+            if op.stat_id == sebbuild.poe_types.STAT_MOVE_SPEED { ms = ms + op.val }
+        }
+        if ms <= 0.0 { continue }
+        if !sebbuild.poe_opt_repairs.augment_legal_for_item(db, aid, boots, stage.char_lv) { continue }
+        scored.push((-ms, augment_key_for_slot(db, aid)))
+    }
+    scored.sort_by({ (a: (f64, str), b: (f64, str)) -> std.Ordering =>
+        if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { std.text.cmp(a.1, b.1) }
+    })
+    let out = Vec.new<str>()
+    for e in scored {
+        if !out.contains(e.1) { out.push(e.1.clone()) }
+    }
+    out
+}
+
+/// Legal non-local weapon augments that grant damage against Rare or Unique enemies, highest bonus first.
+fn weapon_rare_unique_augments(
+    db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    weapon: sebbuild.poe_types.LiteralItem,
+) -> Vec<str> {
+    let scored = Vec.new<(f64, str)>()
+    for i in 0u64..db.augments.len() {
+        let aid = i.to_u16()
+        let ad = db.augments[i]
+        if ad.local_mod || !ad.unsupported_line.is_empty() { continue }
+        let dmg = 0.0
+        for op in ad.global_effects.view_of() {
+            if op.stat_id == sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE
+                || op.stat_id == sebbuild.poe_types.STAT_DMG_VS_RARE_UNIQUE {
+                dmg = dmg + op.val
+            }
+        }
+        if dmg <= 0.0 { continue }
+        if !sebbuild.poe_opt_repairs.augment_legal_for_item(db, aid, weapon, stage.char_lv) { continue }
+        scored.push((-dmg, augment_key_for_slot(db, aid)))
+    }
+    scored.sort_by({ (a: (f64, str), b: (f64, str)) -> std.Ordering =>
+        if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { std.text.cmp(a.1, b.1) }
+    })
+    let out = Vec.new<str>()
+    for e in scored {
+        if !out.contains(e.1) { out.push(e.1.clone()) }
+    }
+    out
+}

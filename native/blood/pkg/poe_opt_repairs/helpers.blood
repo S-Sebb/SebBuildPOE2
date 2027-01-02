@@ -260,13 +260,17 @@ pub fn item_is_kalandra(it: sebbuild.poe_types.LiteralItem) -> bool {
     it.rarity == .Unique && str_eq_ci(it.name, "Kalandra's Touch")
 }
 
-pub fn item_is_andvarius(it: sebbuild.poe_types.LiteralItem) -> bool {
-    it.rarity == .Unique && str_eq_ci(it.name, "Andvarius")
+pub fn item_is_res_penalty_iir_unique(it: sebbuild.poe_types.LiteralItem) -> bool {
+    if it.rarity != .Unique || item_iir_pct(it) <= 0.0 { return false }
+    item_global_stat(it, sebbuild.poe_types.STAT_ALL_ELE_RES) < 0.0
+        || item_global_stat(it, sebbuild.poe_types.STAT_FIRE_RES) < 0.0
+        || item_global_stat(it, sebbuild.poe_types.STAT_COLD_RES) < 0.0
+        || item_global_stat(it, sebbuild.poe_types.STAT_LIGHT_RES) < 0.0
 }
 
-pub fn state_has_andvarius(st: sebbuild.poe_types.BuildState) -> bool {
+pub fn state_has_res_penalty_iir_ring(st: sebbuild.poe_types.BuildState) -> bool {
     for it in st.items {
-        if (it.slot == .Ring1 || it.slot == .Ring2) && item_is_andvarius(it) {
+        if (it.slot == .Ring1 || it.slot == .Ring2) && item_is_res_penalty_iir_unique(it) {
             return true
         }
     }

@@ -398,6 +398,7 @@ test "repair_item_rarity fixes W20 _has_andv stale flag in Phase 3" {
     let stage = make_stage(.Late, 10i32, false, 0.0, 60.0, .Some(50.0))
     let andv = make_unique_item(.Ring1, "Andvarius", "Gold Ring", 0i32, [], [
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ELE_RES, val: -20.0 },
     ], 1.0)
     let r2 = make_rare_item(.Ring2, "Plain Ring", "Ruby Ring", 0i32, [])
     let st = make_base_state([andv, r2])
@@ -436,7 +437,7 @@ test "repair_item_rarity fixes W20 _has_andv stale flag in Phase 3" {
         },
     )
     assert(out.changed)
-    assert(!state_has_andvarius(out.state))
+    assert(!state_has_res_penalty_iir_ring(out.state))
     match get_item_clone(out.state.items.view_of(), .Ring1) {
         .Some(r1_after) => {
             assert(r1_after.name == "Plan1 Good")
