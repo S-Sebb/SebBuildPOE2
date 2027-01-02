@@ -3043,14 +3043,21 @@ fn gate_differences(world: WorldContext, class_name: str, state: sebbuild.poe_ty
 fn gate_differences_in(world: WorldContext, b: sebbuild.poe_tree_data.TreeGraphBundle, state: sebbuild.poe_types.BuildState, ws: u8, shared: sebbuild.poe_mods.Held) -> Vec<sebbuild.poe_types.SkillDelta> {
     let out: Vec<sebbuild.poe_types.SkillDelta> = []
     let stats: Vec<sebbuild.poe_mods.GatedStat> = []
+    let seen_idx = std.Set.new<i32>()
     let own = if ws == 1u8 { state.ws1_nodes.view_of() } else if ws == 2u8 { state.ws2_nodes.view_of() } else { state.ws3_nodes.view_of() }
     for list in [state.shared_nodes.view_of(), own, state.disconnected_nodes.view_of()] {
-        for id in list { if b.raw_id_to_idx.lookup(id) is .Some(i) { push_gated(world.passive_gates, b, i, mut stats) } }
+        for id in list {
+            if b.raw_id_to_idx.lookup(id) is .Some(i) && seen_idx.insert(i) {
+                push_gated(world.passive_gates, b, i, mut stats)
+            }
+        }
     }
     let anoint = find_amulet_anoint_idx_for_ws(b, state, ws)
-    if anoint >= 0i32 && anoint < b.csr.n { push_gated(world.passive_gates, b, anoint, mut stats) }
+    if anoint >= 0i32 && anoint < b.csr.n && seen_idx.insert(anoint) {
+        push_gated(world.passive_gates, b, anoint, mut stats)
+    }
     let helm_anoint = find_helmet_anoint_idx_for_ws(b, state)
-    if helm_anoint >= 0i32 && helm_anoint < b.csr.n && helm_anoint != anoint {
+    if helm_anoint >= 0i32 && helm_anoint < b.csr.n && seen_idx.insert(helm_anoint) {
         push_gated(world.passive_gates, b, helm_anoint, mut stats)
     }
     for id in state.asc_nodes.view_of() {
