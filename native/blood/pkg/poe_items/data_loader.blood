@@ -913,6 +913,7 @@ pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -
     load_genesis_mods_into(mut db, std.path.join(poe2db_dir, "genesis_mods_1.0.json"))?
     load_bloodforged_mods_into(mut db, std.path.join(poe2db_dir, "bloodforged_mods_1.0.json"))?
     load_crafted_mods_into(mut db, std.path.join(poe2db_dir, "crafted_mods_1.0.json"))?
+    db.line_tags = LineTags.load(std.path.join(poe2db_dir, "line_tags_1.0.json"))?
     block_unsupported_lines(mut db)
     db
 }

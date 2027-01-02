@@ -1,0 +1,133 @@
+// The game's own tags of a modifier line ("attack", "life", "fire", ...), as Catalysts,
+// Affinities and PoB2 use them. data/poe2db_1.0/line_tags_1.0.json, made by
+// native/tools/gen_line_tags.py, names them for every line with # for its numbers.
+namespace sebbuild.poe_items
+
+// Tags separated by one space, per line template.
+pub struct LineTags {
+    tags: std.Map<str, str>,
+    // Local modifiers of a weapon whose words mean something else on other items.
+    weapon: std.Map<str, str>,
+}
+
+pub fn LineTags.empty() -> LineTags {
+    LineTags { tags: std.Map.new<str, str>(), weapon: std.Map.new<str, str>() }
+}
+
+fn read_tag_map(mut c: std.json.Cursor) -> std.Map<str, str> fails { std.json.Bad } {
+    let out = std.Map.new<str, str>()
+    while true {
+        let .Some(f) = c.next_field()? else { break }
+        out.insert(f.key_str()?, f.value.as_str()?)
+    }
+    out
+}
+
+pub fn LineTags.load(path: str) -> LineTags needs { std.sys.Fs } fails { ItemError } {
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read line_tags_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        let tags = root.field("tags")?
+        let weapon = root.field("weapon")?
+        LineTags { tags: read_tag_map(mut tags)?, weapon: read_tag_map(mut weapon)? }
+    } catch {
+        e => fail json_err("line_tags_1.0.json", e)
+    }
+}
+
+fn is_digit(b: u8) -> bool { b >= 48u8 && b <= 57u8 }
+
+fn is_sign(b: u8) -> bool { b == 43u8 || b == 45u8 }
+
+// End of the number with an optional sign that starts at `i`, or `i` when there is none.
+fn number_end(s: str, i: u64) -> u64 {
+    let n = s.len()
+    let j = if i < n && is_sign(s.byte(i)) { i + 1u64 } else { i }
+    if j >= n || !is_digit(s.byte(j)) { return i }
+    while j < n && is_digit(s.byte(j)) { j = j + 1u64 }
+    if j + 1u64 < n && s.byte(j) == 46u8 && is_digit(s.byte(j + 1u64)) {
+        j = j + 1u64
+        while j < n && is_digit(s.byte(j)) { j = j + 1u64 }
+    }
+    j
+}
+
+// End of a range "(5-8)" with an optional sign before it, or `i` when there is none.
+fn range_end(s: str, i: u64) -> u64 {
+    let n = s.len()
+    let j = if i < n && is_sign(s.byte(i)) { i + 1u64 } else { i }
+    if j >= n || s.byte(j) != 40u8 { return i }
+    let low = number_end(s, j + 1u64)
+    if low == j + 1u64 || low >= n || s.byte(low) != 45u8 { return i }
+    let high = number_end(s, low + 1u64)
+    if high == low + 1u64 || high >= n || s.byte(high) != 41u8 { return i }
+    high + 1u64
+}
+
+// "+(5-8)% to [Resistances|Fire Resistance]" -> "#% to fire resistance".
+// Same as `template` in native/tools/gen_line_tags.py.
+fn template(line: str) -> str {
+    let s = line.replace("\u{2014}", "-").replace("\u{2013}", "-")
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    let space = false
+    let in_link = false
+    while i < n {
+        let b = s.byte(i)
+        if b == 91u8 {
+            // Of "[key|words]" only the words are shown.
+            in_link = true
+            let j = i + 1u64
+            while j < n && s.byte(j) != 93u8 && s.byte(j) != 124u8 { j = j + 1u64 }
+            i = if j < n && s.byte(j) == 124u8 { j + 1u64 } else { i + 1u64 }
+            continue
+        }
+        if b == 93u8 && in_link { in_link = false; i = i + 1u64; continue }
+        if b == 10u8 {
+            space = false
+            if out.len() > 0u64 && out.byte(out.len() - 1u64) != 10u8 { out.push_byte(10u8) }
+            i = i + 1u64
+            continue
+        }
+        if b == 32u8 || b == 9u8 || b == 13u8 { space = true; i = i + 1u64; continue }
+        if space && out.len() > 0u64 && out.byte(out.len() - 1u64) != 10u8 { out.push_byte(32u8) }
+        space = false
+        let range = range_end(s, i)
+        let end = if range > i { range } else { number_end(s, i) }
+        if end > i { out.push_byte(35u8); i = end; continue }
+        out.push_byte(if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b })
+        i = i + 1u64
+    }
+    (out.to_str() ?? "").trim()
+}
+
+fn add_tags(mut out: Vec<str>, joined: str) {
+    for tag in std.text.split(joined, " ") {
+        if !tag.is_empty() && !out.contains(tag) { out.push(tag.clone()) }
+    }
+}
+
+fn LineTags.find(t: LineTags, key: str, weapon: bool) -> Option<str> {
+    if weapon { if t.weapon.lookup_str(key) is .Some(v) { return .Some(v) } }
+    t.tags.lookup_str(key)
+}
+
+// Tags of one modifier, whose text may have several lines. `weapon` says that a martial
+// weapon carries it. A modifier the game data does not know has none: never a guess.
+pub fn LineTags.of(t: LineTags, text: str, weapon: bool) -> Vec<str> {
+    let out = Vec.new<str>()
+    let key = template(text)
+    if t.find(key, weapon) is .Some(v) { add_tags(mut out, v); return out }
+    if key.contains("\n") {
+        for part in key.lines() {
+            if t.find(part, weapon) is .Some(v) { add_tags(mut out, v) }
+        }
+    }
+    out
+}
+
+// Tags of a rolled affix. Affixes with tags of their own keep them.
+pub fn LineTags.of_affix(t: LineTags, affix: sebbuild.poe_types.ValidatedAffix, weapon: bool) -> Vec<str> {
+    if affix.tags.is_empty() { t.of(affix.text, weapon) } else { affix.tags.clone() }
+}

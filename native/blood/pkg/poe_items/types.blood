@@ -455,6 +455,7 @@ pub struct ItemDatabase {
     pub family_id_by_name: std.Map<str, u16>,
     pub special_mods: SpecialModsDb,
     pub rules: ItemRules = ItemRules.empty(),
+    pub line_tags: LineTags = LineTags.empty(),
 }
 
 pub fn ItemDatabase.empty() -> ItemDatabase {
