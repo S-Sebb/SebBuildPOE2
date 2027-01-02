@@ -28,6 +28,13 @@ fn bolts_at_lv(table: [i32; 20], gem_lv: i32) -> i32 {
     table[idx]
 }
 
+// PoB2 0.28 GGPK Data/Skills/act_str.lua ToxicGrenadePlayer.levels[lv].storedUses:
+// 3 (Lv 1-9), 4 (Lv 10-14), 5 (Lv 15-19), 6 (Lv 20-24), 7 (Lv 25-29), 8 (Lv 30-34), 9 (Lv 35-40).
+fn gas_grenade_stored_uses(gem_lv: i32) -> i32 {
+    let lv = std.num.clamp(gem_lv, 1i32, 40i32)
+    std.num.clamp(2i32 + lv / 5i32, 3i32, 9i32)
+}
+
 @derive(Copy, Eq)
 pub struct RangedAmmoSpec {
     // Crossbow magazine / reload fields (bolt_capacity == 0 for non-ammo skills).
@@ -54,6 +61,10 @@ pub fn RangedAmmoSpec.is_crossbow_ammo(s: RangedAmmoSpec) -> bool {
 
 pub fn RangedAmmoSpec.is_grenade(s: RangedAmmoSpec) -> bool {
     s.grenade_fuse_s > 0.0 && s.grenade_stored_uses > 0i32
+}
+
+pub fn RangedAmmoSpec.has_fuse(s: RangedAmmoSpec) -> bool {
+    s.grenade_fuse_s > 0.0
 }
 
 // CalcOffence.lua:388-395: reloadTime = baseReloadTime / reloadTimeMulti.
@@ -191,7 +202,7 @@ pub fn ranged_ammo_spec_for(norm_name: str, gem_lv: i32) -> RangedAmmoSpec {
         },
         "gas grenade" => RangedAmmoSpec {
             grenade_fuse_s: 2.0,
-            grenade_stored_uses: 3i32,
+            grenade_stored_uses: gas_grenade_stored_uses(gem_lv),
         },
         "grenade" => RangedAmmoSpec {
             grenade_fuse_s: 1.5,
@@ -330,11 +341,11 @@ pub fn RangedAmmoState.schedule_fuse(mut a: RangedAmmoState, spec: RangedAmmoSpe
             return
         }
     }
-    // Overflow fallback: merge into earliest pending slot.
+    // Overflow fallback: merge into latest pending slot so overflowing grenades don't detonate early.
     let best_i = 0u64
     let best_t = a.fuse_at[0u64]
     for i in 1u64..MAX_PENDING_FUSES {
-        if a.fuse_at[i] < best_t {
+        if a.fuse_at[i] > best_t {
             best_t = a.fuse_at[i]
             best_i = i
         }

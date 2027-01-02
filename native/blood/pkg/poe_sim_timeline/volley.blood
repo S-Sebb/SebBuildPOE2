@@ -31,6 +31,7 @@ pub struct Volley {
     pub chains: i32 = 0i32,
     pub chains_if_poisoned: i32 = 0i32,
     pub chained_more: f64 = 1.0,
+    pub chains_frac: f64 = 0.0,     // Fractional surpassing chain chance (Keywords.txt:5721-5723)
     pub pierce_chance: f64 = 0.0,   // Surpassing chance to pierce (Keywords.txt:5721-5723)
     pub spreads_poison: bool = false,
     pub blast_m: f64 = 0.0,
@@ -54,6 +55,10 @@ pub fn Volley.throw_from_m(v: Volley) -> f64 {
 
 fn Volley.amount(v: Volley, darkness: f64) -> i32 {
     std.num.max(1i32, std.f64.floor(v.count + v.per_darkness * darkness + 1e-9).to_i32())
+}
+
+fn Volley.amount_f(v: Volley, darkness: f64) -> f64 {
+    std.f64.max(1.0, v.count + v.per_darkness * darkness)
 }
 
 // Degrees between projectile `k` and the line to the target.
@@ -109,8 +114,8 @@ fn next_in_chain(p: Targets, hits: [f64; 10], from: u64) -> i32 {
     found
 }
 
-/// Hits on each enemy of the pack.
-fn Volley.trace(v: Volley, pack: Targets, n: i32, radius_scale: f64) -> [f64; 10] {
+/// Hits on each enemy of the pack for exact integer pierce and extra-chain counts.
+fn Volley.trace_exact(v: Volley, pack: Targets, n: i32, radius_scale: f64, base_pierces: i32, base_chains: i32) -> [f64; 10] {
     let p = pack
     let hits: [f64; 10] = [0.0; 10]
     let taken: [bool; 10] = [false; 10]
@@ -124,10 +129,8 @@ fn Volley.trace(v: Volley, pack: Targets, n: i32, radius_scale: f64) -> [f64; 10
         let at = if k == 0i32 { p.aim.to_i32() } else { first_struck(p, taken, fx * c - fy * s, fx * s + fy * c) }
         if at < 0i32 { continue }
         let share = 1.0
-        let links = v.chains + (if p.poisoned[at.to_u64()] { v.chains_if_poisoned } else { 0i32 })
-        let pierces = std.f64.floor(std.f64.max(0.0, v.pierce_chance)).to_i32()
-        let extra_pierce_frac = std.f64.max(0.0, v.pierce_chance) - pierces.to_f64()
-        let total_pierces = pierces + (if extra_pierce_frac >= 0.5 { 1i32 } else { 0i32 })
+        let links = base_chains + (if p.poisoned[at.to_u64()] { v.chains_if_poisoned } else { 0i32 })
+        let total_pierces = base_pierces
         let skip = taken
         while at >= 0i32 {
             let j = at.to_u64()
@@ -161,6 +164,56 @@ fn Volley.trace(v: Volley, pack: Targets, n: i32, radius_scale: f64) -> [f64; 10
     blasts
 }
 
+fn add_weighted_hits(mut acc: [f64; 10], hits: [f64; 10], w: f64) {
+    for i in 0u64..10u64 {
+        acc[i] = acc[i] + w * hits[i]
+    }
+}
+
+/// Hits on each enemy of the pack, weighting fractional surpassing pierce and chain chances
+/// exactly (Keywords.txt:5721-5723) instead of snapping at 0.5 or flooring.
+fn Volley.trace(v: Volley, pack: Targets, n: i32, radius_scale: f64) -> [f64; 10] {
+    let p_val = std.f64.max(0.0, v.pierce_chance)
+    let p_lo = std.f64.floor(p_val + 1e-9).to_i32()
+    let p_frac = std.f64.clamp(p_val - p_lo.to_f64(), 0.0, 1.0)
+    let c_val = std.f64.max(0.0, v.chains.to_f64() + v.chains_frac)
+    let c_lo = std.f64.floor(c_val + 1e-9).to_i32()
+    let c_frac = std.f64.clamp(c_val - c_lo.to_f64(), 0.0, 1.0)
+    if p_frac <= 1e-9 && c_frac <= 1e-9 {
+        return v.trace_exact(pack, n, radius_scale, p_lo, c_lo)
+    }
+    let out: [f64; 10] = [0.0; 10]
+    let p0 = 1.0 - p_frac
+    let c0 = 1.0 - c_frac
+    if p0 > 1e-9 && c0 > 1e-9 {
+        add_weighted_hits(mut out, v.trace_exact(pack, n, radius_scale, p_lo, c_lo), p0 * c0)
+    }
+    if p_frac > 1e-9 && c0 > 1e-9 {
+        add_weighted_hits(mut out, v.trace_exact(pack, n, radius_scale, p_lo + 1i32, c_lo), p_frac * c0)
+    }
+    if p0 > 1e-9 && c_frac > 1e-9 {
+        add_weighted_hits(mut out, v.trace_exact(pack, n, radius_scale, p_lo, c_lo + 1i32), p0 * c_frac)
+    }
+    if p_frac > 1e-9 && c_frac > 1e-9 {
+        add_weighted_hits(mut out, v.trace_exact(pack, n, radius_scale, p_lo + 1i32, c_lo + 1i32), p_frac * c_frac)
+    }
+    out
+}
+
+/// Trace with exact fractional projectile count by linearly interpolating floor and ceil counts.
+fn Volley.trace_expected_n(v: Volley, pack: Targets, exact_n: f64, radius_scale: f64) -> [f64; 10] {
+    let clamped = std.f64.max(1.0, exact_n)
+    let n_lo = std.num.max(1i32, std.f64.floor(clamped + 1e-9).to_i32())
+    let n_frac = std.f64.clamp(clamped - n_lo.to_f64(), 0.0, 1.0)
+    if n_frac <= 1e-9 {
+        return v.trace(pack, n_lo, radius_scale)
+    }
+    let out: [f64; 10] = [0.0; 10]
+    add_weighted_hits(mut out, v.trace(pack, n_lo, radius_scale), 1.0 - n_frac)
+    add_weighted_hits(mut out, v.trace(pack, n_lo + 1i32, radius_scale), n_frac)
+    out
+}
+
 // Hits on a lone large enemy `from` metres away.
 fn Volley.hits_on_boss(v: Volley, n: i32, from: f64) -> i32 {
     if !v.same_target { return 1i32 }
@@ -180,16 +233,27 @@ fn throw_volley(
 ) -> (i32, f64) {
     let v = cfg.volley
     let darkness = if !ambush { 0.0 } else if st.util.eclipse_active { cfg.max_darkness } else { st.darkness_cur }
-    let amount = v.amount(darkness)
+    let exact_n = v.amount_f(darkness)
+    let n_lo = std.num.max(1i32, std.f64.floor(exact_n + 1e-9).to_i32())
+    let n_frac = std.f64.clamp(exact_n - n_lo.to_f64(), 0.0, 1.0)
     let live = live_replay(st, cfg, t)
-    if is_boss { return (v.hits_on_boss(amount, live.reach_m), 1.0) }
+    if is_boss {
+        let h_lo = v.hits_on_boss(n_lo, live.reach_m).to_f64()
+        let exp_hits = if n_frac > 1e-9 {
+            (1.0 - n_frac) * h_lo + n_frac * v.hits_on_boss(n_lo + 1i32, live.reach_m).to_f64()
+        } else {
+            h_lo
+        }
+        let n_out = std.num.max(1i32, std.f64.round(exp_hits).to_i32())
+        return (n_out, exp_hits / n_out.to_f64())
+    }
     let (stacks, dps, until) = session.regular_poisons(t)
     let poisoned = session.query(t).has_active_poison != 0i32
     let n = cfg.replay.size()
     if n == 0i32 {
         // From one side, and then from another, as packs are entered.
         let fresh = Targets { foes: foes_at_rest(.Standard), x: 0.0, y: -live.reach_m, aim: 0u64, poisoned: [poisoned; 10] }
-        let hits = v.trace(fresh, amount, live.radius_scale)
+        let hits = v.trace_expected_n(fresh, exact_n, live.radius_scale)
         let all = 0.0
         for h in hits { all += h }
         return (std.num.max(1i32, std.f64.round(hits[0u64]).to_i32()), all / std.f64.max(1.0, hits[0u64]))
@@ -203,7 +267,7 @@ fn throw_volley(
         if left <= 0.0 { p.left[i] = 0.0 } else if damage > 0.0 { p.left[i] = std.f64.ceil(left / damage) }
         p.poisoned[i] = if j == first { poisoned } else { st.near[i].poison_stacks > 0.0 && t < st.near[i].poison_until }
     }
-    st.volley_hits = v.trace(p, amount, live.radius_scale)
+    st.volley_hits = v.trace_expected_n(p, exact_n, live.radius_scale)
     if v.spreads_poison && stacks > 0.0 {
         let spread = SwingHit { poison_dps: dps / stacks, poison_stacks: stacks, poison_limit: stacks, poison_s: until - t }
         for j in (first + 1i32)..n {

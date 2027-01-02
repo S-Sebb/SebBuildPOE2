@@ -216,14 +216,47 @@ fn prune_mace_ground(mut ms: MaceSlamState, t: f64) {
     ms.spike_len = keep_s
 }
 
-fn push_fissure(mut ms: MaceSlamState, t: f64, dur_s: f64, max_fissures: i32) {
+fn push_fissure(mut ms: MaceSlamState, t: f64, dur_s: f64, max_fissures: i32) -> bool {
     prune_mace_ground(mut ms, t)
     let cap = std.num.clamp(max_fissures, 1i32, 16i32)
     if ms.fissure_len < cap {
         ms.fissure_exp_t[ms.fissure_len.to_u64()] = t + dur_s
         ms.fissure_len += 1i32
         ms.fissures_created += 1i32
+        return true
     }
+    false
+}
+
+/// Shatter all active Earthshatter Earthen Pillars (spikes) when a Warcry is performed.
+/// PoB2 0.28 GGPK Data/Skills/act_str.lua EarthshatterPlayer SS2(Explosion): 1.0m radius,
+/// +0.3% more damage per spike per 1% quality.
+pub fn on_mace_warcry(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    in_reach: bool,
+) -> i32 {
+    let mc = cfg.mace_cfg
+    if mc.kind != .Earthshatter { return 0i32 }
+    prune_mace_ground(mut st.mace, t)
+    let count = st.mace.spike_len
+    if count <= 0i32 { return 0i32 }
+    st.mace.spike_len = 0i32
+    if mc.shockwave_dmg > 0.0 && in_reach {
+        let q_mult = if mc.quality > 0i32 {
+            1.0 + 0.003 * mc.quality.to_f64() * count.to_f64()
+        } else {
+            1.0
+        }
+        let dmg = mc.shockwave_dmg * q_mult
+        for _ in 0i32..count {
+            apply_mace_bonus_hit(mut st, cfg, mut session, t, dmg, 1.0, in_reach)
+            st.mace.shockwaves_fired += 1i32
+        }
+    }
+    count
 }
 
 fn apply_mace_bonus_hit(
@@ -274,8 +307,14 @@ pub fn on_mace_swing(
             if st.mace.spike_len < cap {
                 st.mace.spike_exp_t[st.mace.spike_len.to_u64()] = t + 8.0
                 st.mace.spike_len += 1i32
+            } else if cap > 0i32 {
+                // FIFO replacement when exceeding max spikes (PoE2 Earthshatter removes oldest pillar).
+                for i in 1i32..cap {
+                    st.mace.spike_exp_t[(i - 1i32).to_u64()] = st.mace.spike_exp_t[i.to_u64()]
+                }
+                st.mace.spike_exp_t[(cap - 1i32).to_u64()] = t + 8.0
             }
-            push_fissure(mut st.mace, t, 8.0, mc.max_fissures)
+            let _ = push_fissure(mut st.mace, t, 8.0, mc.max_fissures)
         }
         .RollingSlam => {
             if mc.second_slam_dmg > 0.0 && in_reach {
@@ -303,14 +342,25 @@ pub fn on_mace_swing(
             }
         }
         .VolcanicFissure => {
-            push_fissure(mut st.mace, t, mc.fissure_dur_s, mc.max_fissures)
+            let f_dmg = mc.shockwave_dmg * FISSURE_AFTERSHOCK_MULT
+            if push_fissure(mut st.mace, t, mc.fissure_dur_s, mc.max_fissures) && f_dmg > 0.0 && in_reach {
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, f_dmg, 1.0, in_reach)
+                st.mace.shockwaves_fired += 1i32
+            }
             // Branching fissures (2) stay within the max fissure cap.
-            push_fissure(mut st.mace, t, mc.fissure_dur_s, mc.max_fissures)
+            if push_fissure(mut st.mace, t, mc.fissure_dur_s, mc.max_fissures) && f_dmg > 0.0 && in_reach {
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, f_dmg, 1.0, in_reach)
+                st.mace.shockwaves_fired += 1i32
+            }
         }
         .ForgeHammer => {
-            // Releases 5 Molten Fissures (up to max_fissures = 10).
+            // Releases 5 Molten Fissures (up to max_fissures = 10); GGPK Fissures aftershock = -40% final.
+            let f_dmg = mc.shockwave_dmg * FISSURE_AFTERSHOCK_MULT
             for _ in 0i32..5i32 {
-                push_fissure(mut st.mace, t, 8.0, mc.max_fissures)
+                if push_fissure(mut st.mace, t, 8.0, mc.max_fissures) && f_dmg > 0.0 && in_reach {
+                    apply_mace_bonus_hit(mut st, cfg, mut session, t, f_dmg, 1.0, in_reach)
+                    st.mace.shockwaves_fired += 1i32
+                }
             }
         }
         .Sunder => {
@@ -353,8 +403,12 @@ pub fn on_mace_swing(
         }
         .StarbornOnslaught => {
             // Impact releases 3 fissures (max 8) and queues 20 + floor(0.2*Q) Star Falls (0.3s start, 0.3s gap).
+            let f_dmg = mc.shockwave_dmg * FISSURE_AFTERSHOCK_MULT
             for _ in 0i32..3i32 {
-                push_fissure(mut st.mace, t, 8.0, mc.max_fissures)
+                if push_fissure(mut st.mace, t, 8.0, mc.max_fissures) && f_dmg > 0.0 && in_reach {
+                    apply_mace_bonus_hit(mut st, cfg, mut session, t, f_dmg, 1.0, in_reach)
+                    st.mace.shockwaves_fired += 1i32
+                }
             }
             st.mace.star_rem = mc.star_fall_count + mc.quality / 5i32
             st.mace.star_next_t = t + 0.30

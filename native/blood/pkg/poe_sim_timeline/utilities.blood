@@ -2316,8 +2316,14 @@ pub fn step_utility_casts_session(
         apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, ic_cd)
         st.util.ic_destabilised_until = st.t + 8.0
         if st.util.ic_cry.exposure_s > 0.0 {
-            apply_enemy_exposure(mut st, cfg, t, st.util.ic_cry.exposure_s, st.util.ic_cry.exposure_effect_inc)
+            let ic_dur_m = if st.util.ic_cry.dur_m > 0.0 && std.f64.abs(st.util.ic_cry.dur_m - 1.0) > 1e-9 {
+                st.util.ic_cry.dur_m
+            } else {
+                std.f64.max(0.1, cfg.skill_dur_mult)
+            }
+            apply_enemy_exposure(mut st, cfg, t, st.util.ic_cry.exposure_s * ic_dur_m, st.util.ic_cry.exposure_effect_inc)
         }
+        let _ = on_mace_warcry(mut st, cfg, mut session, st.t, true)
         if st.util.blind.warcries { st.debuff_around(cfg, st.util.ic_cry.radius_m, st.t + BLIND_S, -1.0) }
         return true
     }
@@ -2343,7 +2349,8 @@ pub fn step_utility_casts_session(
             && st.util.seismic_slam_left <= 0i32
         let need_anc: bool = st.util.warcries[wu].ancestral_dur_s > 0.0 && t >= st.util.ancestral_until - 0.5
         let need_fort: bool = st.util.warcries[wu].fortifying_dur_s > 0.0 && t >= st.util.fortifying_until - 0.5
-        if !(need_intim || need_chaos || need_slam || need_anc || need_fort) {
+        let need_exposure: bool = st.util.warcries[wu].cry.exposure_s > 0.0 && t >= st.enemy_exposure_until - 0.5
+        if !(need_intim || need_chaos || need_slam || need_anc || need_fort || need_exposure) {
             continue
         }
         if !session.try_mana_cost(t, st.util.warcries[wu].mana_cost, false) { continue }
@@ -2377,6 +2384,7 @@ pub fn step_utility_casts_session(
         let wc_emp: i32 = st.util.warcries[wu].cry.shout(mut run, mut st, cfg, t, st.util.warcries[wu].next_t) + wc_extra
         st.util.warcries[wu].run = run
         on_support_warcry(mut st, cfg, mut session, t, st.util.warcries[wu].cry.radius_m)
+        let _ = on_mace_warcry(mut st, cfg, mut session, st.t, true)
         let wc_cd = st.util.warcries[wu].cd_s / khatal_cdr_mult(st, cfg, st.t)
         st.util.warcries[wu].next_t = st.util.warcries[wu].cd.consume(st.t, wc_cd)
         apply_second_wind_life_rec(

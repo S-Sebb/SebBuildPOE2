@@ -37,6 +37,7 @@ pub struct CryTraits {
     pub rage_per_power: f64 = 0.0,  // Raging Cry
     pub exposure_s: f64 = 0.0,      // Exposing Cry: Exposure on Hit duration
     pub exposure_effect_inc: f64 = 0.0, // Potent Exposure: increased Exposure effect
+    pub dur_m: f64 = 1.0,           // Skill duration multiplier (for Infernal Cry exposure)
 }
 
 @derive(Copy, Eq)

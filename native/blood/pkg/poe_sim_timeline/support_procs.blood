@@ -102,8 +102,9 @@ pub struct SupportProcState {
     // Sharpened Blades Honed Edge stacks (expiry timestamps)
     pub honed_exp: [f64; 8] = [-1.0; 8],
     pub honed_len: i32 = 0i32,
-    // Bounty delayed +4s charge timestamps
+    // Bounty delayed +4s charge timestamps and per-entry scaled amounts
     pub bounty_due: [f64; 16] = [-1.0; 16],
+    pub bounty_amt: [f64; 16] = [0.0; 16],
     pub bounty_len: i32 = 0i32,
     // Verisium remnant surpassing accumulator
     pub verisium_acc: f64 = 0.0,
@@ -295,7 +296,9 @@ pub fn on_support_kill(
         session.credit_flask_flat_charges(t, cfg.procs.bounty_charges_on_kill * tear_mult)
     }
     if cfg.procs.bounty_charges_delayed > 0.0 && st.procs.bounty_len < MAX_DELAYED_BOUNTY.to_i32() {
-        st.procs.bounty_due[st.procs.bounty_len.to_u64()] = t + 4.0
+        let idx = st.procs.bounty_len.to_u64()
+        st.procs.bounty_due[idx] = t + 4.0
+        st.procs.bounty_amt[idx] = cfg.procs.bounty_charges_delayed * tear_mult
         st.procs.bounty_len = st.procs.bounty_len + 1i32
     }
     if cfg.procs.verisium_remnant_on_kill_pct > 0.0 {
@@ -383,11 +386,15 @@ pub fn step_support_procs_dt(
     if st.procs.bounty_len > 0i32 && cfg.procs.bounty_charges_delayed > 0.0 {
         let w = 0i32
         for i in 0i32..st.procs.bounty_len {
-            let due = st.procs.bounty_due[i.to_u64()]
+            let iu = i.to_u64()
+            let due = st.procs.bounty_due[iu]
+            let amt = if st.procs.bounty_amt[iu] > 0.0 { st.procs.bounty_amt[iu] } else { cfg.procs.bounty_charges_delayed }
             if due <= t + 1e-9 {
-                session.credit_flask_flat_charges(t, cfg.procs.bounty_charges_delayed)
+                session.credit_flask_flat_charges(t, amt)
             } else {
-                st.procs.bounty_due[w.to_u64()] = due
+                let wu = w.to_u64()
+                st.procs.bounty_due[wu] = due
+                st.procs.bounty_amt[wu] = amt
                 w = w + 1i32
             }
         }
@@ -526,10 +533,15 @@ pub fn on_support_warcry(
         }
     }
     if cfg.procs.corrupting_cry {
+        // Priority 1: data/poe2db_1.0/Keywords.txt:2409-2420 & Corrupted_Blood.txt:46-52.
+        // PoE2 1.0 Corrupted Blood is a Life-Loss doubling debuff pool (capped at 50% target
+        // max Life), NOT a PoE1 Physical DoT. PoB2 0.28 sup_str.lua TriggeredCorruptingCryPlayer:
+        // amount * monster Power, 50% less on Uniques.
         let pwr = std.f64.max(1.0, power_in_range(st, cfg, radius_m))
         let unique_m = if st.scenario.is_boss() { 0.5 } else { 1.0 }
         let cb_add = corrupting_cry_cb_amount(cfg.procs.warcry_gem_lv) * pwr * unique_m
         st.procs.corrupting_cry_cb = st.procs.corrupting_cry_cb + cb_add
+        apply_target_corrupted_blood(mut st, cfg, cb_add)
     }
 }
 
