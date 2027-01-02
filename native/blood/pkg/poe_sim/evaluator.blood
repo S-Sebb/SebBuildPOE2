@@ -4443,10 +4443,16 @@ pub struct TimelineRunFlags {
     pub wb_glory_req: f64 = 100.0,
     pub banner_exposure_per_1000: f64 = 0.0,
     pub banner_exposure_cap: f64 = 0.0,
+    pub wb_refract_ar_ele: f64 = 0.0,
+    pub wb_refract_ev_defl: f64 = 0.0,
     pub wb_dur_mult: f64 = 1.0,
     pub db_glory_req: f64 = 100.0,
+    pub db_refract_ar_ele: f64 = 0.0,
+    pub db_refract_ev_defl: f64 = 0.0,
     pub db_dur_mult: f64 = 1.0,
     pub drb_glory_req: f64 = 100.0,
+    pub drb_refract_ar_ele: f64 = 0.0,
+    pub drb_refract_ev_defl: f64 = 0.0,
     pub drb_dur_mult: f64 = 1.0,
     pub itb_quality: f64 = 0.0,
     pub itb_extra_rem: f64 = 0.0,
@@ -4889,6 +4895,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_banner_glory_m: f64 = 1.0
         let sup_banner_exposure = 0.0
         let sup_banner_exposure_cap = 0.0
+        let sup_banner_refract_ar_ele = 0.0
+        let sup_banner_refract_ev_defl = 0.0
         let sup_rem_pickup: f64 = 0.0
         let sup_rem_eff: f64 = 0.0
         let sup_rem_delay_s: f64 = 0.0
@@ -4975,6 +4983,8 @@ priv fn scan_timeline_run_flags_for_ws(
                         }
                         sup_banner_exposure = std.f64.max(sup_banner_exposure, mp.banner_exposure_per_1000_armour_pct)
                         sup_banner_exposure_cap = std.f64.max(sup_banner_exposure_cap, mp.banner_exposure_cap_pct)
+                        sup_banner_refract_ar_ele = std.f64.max(sup_banner_refract_ar_ele, mp.banner_armour_applies_to_ele_pct)
+                        sup_banner_refract_ev_defl = std.f64.max(sup_banner_refract_ev_defl, mp.banner_deflection_pct_evasion)
                         sup_curse_inc = sup_curse_inc + mp.inc_curse_effect
                         sup_curse_delay = sup_curse_delay * mp.curse_delay_mult
                         sup_inc_dur = sup_inc_dur + mp.inc_duration
@@ -5164,14 +5174,20 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.wb_glory_req = 100.0 * sup_banner_glory_m
             rf.banner_exposure_per_1000 = sup_banner_exposure
             rf.banner_exposure_cap = sup_banner_exposure_cap
+            rf.wb_refract_ar_ele = sup_banner_refract_ar_ele
+            rf.wb_refract_ev_defl = sup_banner_refract_ev_defl
             rf.wb_dur_mult = util_dur_m
         } else if sn == "defiance banner" {
             rf.has_defiance_banner = true
             rf.db_glory_req = 100.0 * sup_banner_glory_m
+            rf.db_refract_ar_ele = sup_banner_refract_ar_ele
+            rf.db_refract_ev_defl = sup_banner_refract_ev_defl
             rf.db_dur_mult = util_dur_m
         } else if sn == "dread banner" {
             rf.has_dread_banner = true
             rf.drb_glory_req = 100.0 * sup_banner_glory_m
+            rf.drb_refract_ar_ele = sup_banner_refract_ar_ele
+            rf.drb_refract_ev_defl = sup_banner_refract_ev_defl
             rf.drb_dur_mult = util_dur_m
         } else if sn == "freezing mark" {
             // Audit A #25: `Freezing_Mark.txt:58-137` — Cost 33-79 Mana (Lv 7-20), 0.5s CD, (28-35)% more Freeze buildup.
@@ -5573,6 +5589,12 @@ priv fn scan_timeline_run_flags(
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
     rf1.banner_exposure_per_1000 = std.f64.max(rf1.banner_exposure_per_1000, rf2.banner_exposure_per_1000)
     rf1.banner_exposure_cap = std.f64.max(rf1.banner_exposure_cap, rf2.banner_exposure_cap)
+    rf1.wb_refract_ar_ele = std.f64.max(rf1.wb_refract_ar_ele, rf2.wb_refract_ar_ele)
+    rf1.wb_refract_ev_defl = std.f64.max(rf1.wb_refract_ev_defl, rf2.wb_refract_ev_defl)
+    rf1.db_refract_ar_ele = std.f64.max(rf1.db_refract_ar_ele, rf2.db_refract_ar_ele)
+    rf1.db_refract_ev_defl = std.f64.max(rf1.db_refract_ev_defl, rf2.db_refract_ev_defl)
+    rf1.drb_refract_ar_ele = std.f64.max(rf1.drb_refract_ar_ele, rf2.drb_refract_ar_ele)
+    rf1.drb_refract_ev_defl = std.f64.max(rf1.drb_refract_ev_defl, rf2.drb_refract_ev_defl)
     rf1.has_defiance_banner = rf1.has_defiance_banner || rf2.has_defiance_banner
     rf1.has_dread_banner = rf1.has_dread_banner || rf2.has_dread_banner
     rf1.has_fmark = rf1.has_fmark || rf2.has_fmark
@@ -7412,7 +7434,7 @@ priv fn run_template_timeline_impl(
     hot_sups: [sebbuild.poe_types.SupportEffect],
     hot_meta: SupportFoldMeta,
     ic_sups: [sebbuild.poe_types.SupportEffect],
-) -> (sebbuild.poe_types.TimelineReport, u64, f64, f64, f64, f64) {
+) -> (sebbuild.poe_types.TimelineReport, u64, f64, f64, f64, f64, f64) {
     // Secondary damage uses the same target and engagement as this skill.
     let enemy = target
     if tpl.zero_ele_res_in_presence { enemy.res = tpl.enemy_res }
@@ -8358,7 +8380,7 @@ priv fn run_template_timeline_impl(
     rep.life_ok = trep.life_ok
     rep.self_drain_ok = trep.self_drain_ok
     rep.es_cost_ok = trep.es_cost_ok
-    (rep, trep.activated_mask, trep.self_curse_uptime, trep.defiance_banner_uptime, trep.drb_uptime, trep.max_rage_reached)
+    (rep, trep.activated_mask, trep.self_curse_uptime, trep.banner_uptime, trep.defiance_banner_uptime, trep.drb_uptime, trep.max_rage_reached)
 }
 
 pub fn run_template_timeline(
@@ -8377,7 +8399,7 @@ pub fn run_template_timeline(
     let fb_spec = fallback_skill_spec(eq_skill.name, tpl.is_spell && !tpl.is_attack)
     let empty_sups: [sebbuild.poe_types.SupportEffect; 0] = []
     let memo = TimelineMemo {}
-    let (rep, mask, _, _, _, _) = run_template_timeline_impl(mut memo,
+    let (rep, mask, _, _, _, _, _) = run_template_timeline_impl(mut memo,
         scenario, dur_s, mob_hp, pack_hp, boss_hp, ws_stats, enemy, tpl,
         fb_spec, eq_skill, sup_meta, rflags, "", "", false,
         false, false, empty_sups, SupportFoldMeta.empty(), empty_sups, SupportFoldMeta.empty(), empty_sups,
@@ -13194,6 +13216,8 @@ priv fn evaluate_ordered_windows(
     // https://poe2db.tw/us/Defiance_Banner and /us/Dread_Banner require placement.
     // A set with no timeline has no placements. Negative uptime would
     // request the standalone defence estimator’s assumed uptime.
+    let wb_up_ws1: f64 = 0.0
+    let wb_up_ws2: f64 = 0.0
     let db_up_ws1: f64 = 0.0
     let db_up_ws2: f64 = 0.0
     let drb_up_ws1: f64 = 0.0
@@ -13265,7 +13289,7 @@ priv fn evaluate_ordered_windows(
             }
             let b_is_strike: bool = is_skill_strike(world, b_spec)
             let b_is_slam: bool = is_skill_slam(world, b_spec)
-            let (rep, m, sc_b, db_b, drb_b, mr_b) = run_template_timeline_impl(mut memo,
+            let (rep, m, sc_b, wb_b, db_b, drb_b, mr_b) = run_template_timeline_impl(mut memo,
                 .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_b_sk, boss_enemy, b_tpl, b_spec, eq_b, b_meta, b_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                 b_is_strike, b_is_slam, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta, b_ic_sups.view_of(),
@@ -13280,6 +13304,7 @@ priv fn evaluate_ordered_windows(
                 pob_hit_ws1 = pob_hit_ws1 || pob_primary_hit_evasion(world, b_stats, b_spec)
                 hit_ws1 = hit_ws1 || (rep.avg_hit > 0.0 && rep.hits_per_s >= 0.25 && rep.dps > 0.0)
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_b)
+                if wb_b > wb_up_ws1 { wb_up_ws1 = wb_b }
                 if db_b > db_up_ws1 { db_up_ws1 = db_b }
                 if drb_b > drb_up_ws1 { drb_up_ws1 = drb_b }
                 if mr_b > max_rage_ws1 { max_rage_ws1 = mr_b }
@@ -13288,6 +13313,7 @@ priv fn evaluate_ordered_windows(
                 boss_presence_ws2 = b_tpl.presence_intimidate
                 hit_ws2 = hit_ws2 || (rep.avg_hit > 0.0 && rep.hits_per_s >= 0.25 && rep.dps > 0.0)
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_b)
+                if wb_b > wb_up_ws2 { wb_up_ws2 = wb_b }
                 if db_b > db_up_ws2 { db_up_ws2 = db_b }
                 if drb_b > drb_up_ws2 { drb_up_ws2 = drb_b }
                 if mr_b > max_rage_ws2 { max_rage_ws2 = mr_b }
@@ -13367,6 +13393,7 @@ priv fn evaluate_ordered_windows(
             let rep_c = clear_tl.clone()
             let m_c = 0u64
             let sc_c: f64 = 0.0
+            let wb_c: f64 = 0.0
             let db_c: f64 = 0.0
             let drb_c: f64 = 0.0
             let mr_c: f64 = 0.0
@@ -13375,7 +13402,7 @@ priv fn evaluate_ordered_windows(
             let shade_total: f64 = 0.0
             for c in cases.view_of() {
                 c_tl_flags.replay = c.replay
-                let (rep, mask, sc, db, drb, mr) = run_template_timeline_impl(mut memo,
+                let (rep, mask, sc, wb, db, drb, mr) = run_template_timeline_impl(mut memo,
                     .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, c_tl_flags,
                     state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                     c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
@@ -13393,6 +13420,7 @@ priv fn evaluate_ordered_windows(
                 first = false
                 m_c = m_c | mask
                 sc_c = std.f64.max(sc_c, sc)
+                wb_c = std.f64.max(wb_c, wb)
                 db_c = std.f64.max(db_c, db)
                 drb_c = std.f64.max(drb_c, drb)
                 mr_c = std.f64.max(mr_c, mr)
@@ -13409,6 +13437,7 @@ priv fn evaluate_ordered_windows(
                 clear_presence_ws1 = c_tpl.presence_intimidate
                 hit_ws1 = hit_ws1 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_c)
+                if wb_c > wb_up_ws1 { wb_up_ws1 = wb_c }
                 if db_c > db_up_ws1 { db_up_ws1 = db_c }
                 if drb_c > drb_up_ws1 { drb_up_ws1 = drb_c }
                 if mr_c > max_rage_ws1 { max_rage_ws1 = mr_c }
@@ -13416,6 +13445,7 @@ priv fn evaluate_ordered_windows(
                 pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, c_stats, c_spec)
                 hit_ws2 = hit_ws2 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_c)
+                if wb_c > wb_up_ws2 { wb_up_ws2 = wb_c }
                 if db_c > db_up_ws2 { db_up_ws2 = db_c }
                 if drb_c > drb_up_ws2 { drb_up_ws2 = drb_c }
                 if mr_c > max_rage_ws2 { max_rage_ws2 = mr_c }
@@ -13444,7 +13474,7 @@ priv fn evaluate_ordered_windows(
             } else {
                 Vec.new<sebbuild.poe_types.SupportEffect>()
             }
-            let (rep_e, m_e, sc_e, db_e, drb_e, mr_e) = run_template_timeline_impl(mut memo,
+            let (rep_e, m_e, sc_e, wb_e, db_e, drb_e, mr_e) = run_template_timeline_impl(mut memo,
                 .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, ws_c_sk, exp_enemy, e_tpl, c_spec, eq_c, c_meta, e_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                 c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, e_ic_sups.view_of(),
@@ -13457,11 +13487,13 @@ priv fn evaluate_ordered_windows(
             exp_sc_up = sc_e
             if c_ws == 1u8 {
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_e)
+                if wb_e > wb_up_ws1 { wb_up_ws1 = wb_e }
                 if db_e > db_up_ws1 { db_up_ws1 = db_e }
                 if drb_e > drb_up_ws1 { drb_up_ws1 = drb_e }
                 if mr_e > max_rage_ws1 { max_rage_ws1 = mr_e }
             } else if c_ws == 2u8 {
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_e)
+                if wb_e > wb_up_ws2 { wb_up_ws2 = wb_e }
                 if db_e > db_up_ws2 { db_up_ws2 = db_e }
                 if drb_e > drb_up_ws2 { drb_up_ws2 = drb_e }
                 if mr_e > max_rage_ws2 { max_rage_ws2 = mr_e }
@@ -13518,6 +13550,36 @@ priv fn evaluate_ordered_windows(
     ex2_cbt.defiance_banner_uptime = db_up_ws2
     ex1_cbt.dread_banner_uptime = drb_up_ws1
     ex2_cbt.dread_banner_uptime = drb_up_ws2
+    // Refraction I/II (`supports_1.0.1.json`): Refractive Plating grants Deflection Rating from
+    // Evasion and Armour applying to Elemental Hits while inside a supported placed Banner's aura.
+    ex1_cbt.armour_to_ele_pct += std.f64.max(
+        tl_flags_ws1.wb_refract_ar_ele * std.f64.clamp(wb_up_ws1, 0.0, 1.0),
+        std.f64.max(
+            tl_flags_ws1.db_refract_ar_ele * std.f64.clamp(db_up_ws1, 0.0, 1.0),
+            tl_flags_ws1.drb_refract_ar_ele * std.f64.clamp(drb_up_ws1, 0.0, 1.0),
+        ),
+    )
+    ex1_cbt.ev_to_deflect_pct += std.f64.max(
+        tl_flags_ws1.wb_refract_ev_defl * std.f64.clamp(wb_up_ws1, 0.0, 1.0),
+        std.f64.max(
+            tl_flags_ws1.db_refract_ev_defl * std.f64.clamp(db_up_ws1, 0.0, 1.0),
+            tl_flags_ws1.drb_refract_ev_defl * std.f64.clamp(drb_up_ws1, 0.0, 1.0),
+        ),
+    )
+    ex2_cbt.armour_to_ele_pct += std.f64.max(
+        tl_flags_ws2.wb_refract_ar_ele * std.f64.clamp(wb_up_ws2, 0.0, 1.0),
+        std.f64.max(
+            tl_flags_ws2.db_refract_ar_ele * std.f64.clamp(db_up_ws2, 0.0, 1.0),
+            tl_flags_ws2.drb_refract_ar_ele * std.f64.clamp(drb_up_ws2, 0.0, 1.0),
+        ),
+    )
+    ex2_cbt.ev_to_deflect_pct += std.f64.max(
+        tl_flags_ws2.wb_refract_ev_defl * std.f64.clamp(wb_up_ws2, 0.0, 1.0),
+        std.f64.max(
+            tl_flags_ws2.db_refract_ev_defl * std.f64.clamp(db_up_ws2, 0.0, 1.0),
+            tl_flags_ws2.drb_refract_ev_defl * std.f64.clamp(drb_up_ws2, 0.0, 1.0),
+        ),
+    )
     ex1_cbt.def_style_restraint_rage = if ws1_stats.stats.get(sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG) > 0.0 && max_rage_ws1 > 0.0 {
         max_rage_ws1
     } else {

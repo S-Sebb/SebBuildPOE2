@@ -2582,7 +2582,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let eq_is = st_oro.skills[0u64]
     let tpl_is = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_fragile, is_spec, eq_is, [], en0, opts_oro)
     let memo = TimelineMemo {}
-    let (rep_is, _, _, _, _, _) = run_template_timeline_impl(mut memo,
+    let (rep_is, _, _, _, _, _, _) = run_template_timeline_impl(mut memo,
         .Boss, 6.0, 500.0, 1500.0, 50000.0, ws_fragile, en0, tpl_is, is_spec, eq_is,
         SupportFoldMeta.empty(), rf_oro, "", "", false, true, false,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -2598,7 +2598,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let oa_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
         ws_base, oa_spec, eq_oa, oa_sups.view_of(), en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
     )
-    let (_, _, sc_up_oa, _, _, _) = run_template_timeline_impl(mut memo,
+    let (_, _, sc_up_oa, _, _, _, _) = run_template_timeline_impl(mut memo,
         .Boss, 8.0, 500.0, 1500.0, 50000.0, ws_base, en0, oa_tpl, oa_spec, eq_oa,
         oa_meta, TimelineRunFlags {}, "", "", false, false, true,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -3623,7 +3623,7 @@ test "W19B-01: Round-15 legality, stats, jewel, defense, and combat-fairness hoo
     }
     let rf_db = TimelineRunFlags { has_dread_banner: true, drb_glory_req: 100.0 }
     let memo = TimelineMemo {}
-    let (_, _, _, _, drb_up_zero, _) = run_template_timeline_impl(mut memo,
+    let (_, _, _, _, _, drb_up_zero, _) = run_template_timeline_impl(mut memo,
         .Boss, 4.0, 500.0, 1500.0, 500000.0, ws_cs, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(),
         cs_tpl, cs_spec, eq_db, SupportFoldMeta.empty(), rf_db, "", "", false, false, false,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -6038,6 +6038,16 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     let rf_roi = scan_timeline_run_flags_for_ws(world, st_empty, stage, 1u8, ws_roi, empty_pb)
     assert std.f64.abs(rf_roi.rage_on_ignite - 1.0) < 1e-9
 
+    // Refraction II on War Banner records Refractive Plating bonuses (30% Armour->Ele, 20% EV->Deflect).
+    let st_wb_ref = mk_test_state_w14b(90i32)
+    st_wb_ref.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "War Banner", gem_lv: 20i32, quality: 0i32, supports: ["Refraction II"],
+        enabled: true, weapon_sets_mask: 3u8, role: "banner",
+    }]
+    let rf_wb_ref = scan_timeline_run_flags_for_ws(world, st_wb_ref, stage, 1u8, ws0, empty_pb)
+    assert std.f64.abs(rf_wb_ref.wb_refract_ar_ele - 30.0) < 1e-6
+    assert std.f64.abs(rf_wb_ref.wb_refract_ev_defl - 20.0) < 1e-6
+
     // 17. W26A-06 follow-up: Augmented Flesh (17696) grants +2 skill gem slots (allocated or anointed).
     let eleven_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let sk_names: [str; 11] = [
@@ -6287,7 +6297,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
         ws0, r3_spec, eq_r3, r3_sups.view_of(), en_zero, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
     )
     let memo = TimelineMemo {}
-    let (_, _, _, _, _, r3_max_rage) = run_template_timeline_impl(mut memo,
+    let (_, _, _, _, _, _, r3_max_rage) = run_template_timeline_impl(mut memo,
         .Boss, 4.0, 1000.0, 1000.0, 1e8, ws0, en_zero, r3_tpl, r3_spec, eq_r3, r3_meta, TimelineRunFlags {},
         "", "", false, true, false, [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
     )
