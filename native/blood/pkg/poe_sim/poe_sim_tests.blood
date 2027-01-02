@@ -9874,3 +9874,234 @@ test "Fix3B-9 evaluator regressions (P0 shield_armour, Tidebreaker, reload, DoT,
         assert ex_gz.life_degen_per_s > 0.0
     }
 }
+
+test "PR139 evaluator blockers: meta triggers, minion spirit, drawbacks, provenance, martial, curses" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(90i32, false)
+        let (_, cr0) = collect_campaign_deltas(mk_fix3b_bs(), stage)
+        let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile {
+            armour: 0.0, evasion: 0.0,
+            res: [0.0, 0.75, 0.0, 0.50, 0.25], // High Fire res (0.75), 0 Cold res (0.0)
+            level: 82i32, is_boss: true,
+            poise_threshold: 10000.0, ele_threshold: 1000.0,
+        }
+        let ws = mk_test_ws_stats_w14b()
+        ws.stats.set(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, 200.0)
+        ws.max_es = 1000.0
+
+        // 1. Empty Projected Mirage and incompatible melee attack yield 0.0 DPS.
+        let st_pm_empty = mk_fix3b_bs()
+        st_pm_empty.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Projected Mirage", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        })
+        let tl_active = to_types_timeline_report(5000.0, 2000.0, 2.5, 50000.0, 10.0, 0i32, 100.0, 100.0, 0.5, 0.5, 0.5, 0.0, 0.0)
+        tl_active.targets_killed = 10i32
+        assert compute_meta_trigger_bonus_dps(world, st_pm_empty, 1u8, TimelineRunFlags {}, ws, tl_active, true, 0.50, enemy, true) == 0.0
+
+        // Incompatible melee attack linked to Projected Mirage yields 0.0 DPS.
+        let st_pm_melee = st_pm_empty.clone()
+        st_pm_melee.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Boneshatter", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Projected Mirage",
+        })
+        assert compute_meta_trigger_bonus_dps(world, st_pm_melee, 1u8, TimelineRunFlags {}, ws, tl_active, true, 0.50, enemy, false) == 0.0
+
+        // 2. Comet Lv 11 row lookup + actual Cold damage type (res[2]=0.0, not Fire res[1]=0.75).
+        let comet_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Comet") ?? 65535u16
+        assert comet_id != 65535u16
+        let comet_spec = world.gems.skills[comet_id.to_u64()]
+        assert comet_spec.flat_damage_type == 2u64
+        let row11 = sebbuild.poe_gems.get_skill_level_row(comet_spec, 11i32)
+        assert row11 is .Some(_)
+        assert sebbuild.poe_gems.get_skill_level_row(comet_spec, 1i32) is .None
+        if row11 is .Some(r11) {
+            let cold_hit = meta_socketed_spell_avg_hit(comet_spec, r11, ws, enemy)
+            let expected_raw = 0.5 * (r11.flat_min + r11.flat_max)
+            assert std.f64.abs(cold_hit - expected_raw) < 1e-6
+        }
+
+        // Invalid gem_lv 1 Comet under Cast on Critical yields 0.0 DPS.
+        let st_coc_lv1 = mk_fix3b_bs()
+        st_coc_lv1.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Cast on Critical", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        })
+        st_coc_lv1.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 1i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Cast on Critical",
+        })
+        assert compute_meta_trigger_bonus_dps(world, st_coc_lv1, 1u8, TimelineRunFlags {}, ws, tl_active, false, 0.50, enemy, true) == 0.0
+
+        // 3. Zero mana regen gives 0.0 DPS (never substituted with 1e9), positive regen triggers Comet Lv 11.
+        let st_coc_lv11 = mk_fix3b_bs()
+        st_coc_lv11.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Cast on Critical", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        })
+        st_coc_lv11.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 11i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Cast on Critical",
+        })
+        let ws_nomana = ws.clone()
+        ws_nomana.stats.set(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, 0.0)
+        assert compute_meta_trigger_bonus_dps(world, st_coc_lv11, 1u8, TimelineRunFlags {}, ws_nomana, tl_active, false, 0.50, enemy, true) == 0.0
+        assert compute_meta_trigger_bonus_dps(world, st_coc_lv11, 1u8, TimelineRunFlags {}, ws, tl_active, false, 0.50, enemy, true) > 0.0
+
+        // Zero qualifying events: 0 crit, 0 ailment uptimes, unsimulated dodge/ES/mana invocations, Reaper on boss.
+        let tl_zero_ev = to_types_timeline_report(5000.0, 2000.0, 2.5, 50000.0, 10.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        assert compute_meta_trigger_bonus_dps(world, st_coc_lv11, 1u8, TimelineRunFlags {}, ws, tl_zero_ev, false, 0.0, enemy, true) == 0.0
+        let unsim_names: [str; 5] = [
+            "Cast on Elemental Ailment", "Cast on Dodge", "Barrier Invocation", "Feral Invocation", "Reaper's Invocation",
+        ]
+        for uname in unsim_names {
+            let st_u = mk_fix3b_bs()
+            st_u.skills.push(sebbuild.poe_types.EquippedSkill {
+                name: uname.clone(), gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+            })
+            st_u.skills.push(sebbuild.poe_types.EquippedSkill {
+                name: "Comet", gem_lv: 11i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+                role: "triggered", triggered_by: uname.clone(),
+            })
+            assert compute_meta_trigger_bonus_dps(world, st_u, 1u8, TimelineRunFlags {}, ws, tl_zero_ev, false, 0.50, enemy, true) == 0.0
+        }
+
+        // 4. Shared mana budget across multiple Meta trigger hosts.
+        let st_two_meta = mk_fix3b_bs()
+        st_two_meta.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Cast on Critical", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        })
+        st_two_meta.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 11i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Cast on Critical",
+        })
+        st_two_meta.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Cast on Elemental Ailment", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        })
+        st_two_meta.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 11i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "triggered", triggered_by: "Cast on Elemental Ailment",
+        })
+        let ws_tight_mana = ws.clone()
+        ws_tight_mana.stats.set(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, 10.0)
+        let one_dps = compute_meta_trigger_bonus_dps(world, st_coc_lv11, 1u8, TimelineRunFlags {}, ws_tight_mana, tl_active, false, 0.80, enemy, true)
+        let two_dps = compute_meta_trigger_bonus_dps(world, st_two_meta, 1u8, TimelineRunFlags {}, ws_tight_mana, tl_active, false, 0.80, enemy, true)
+        assert one_dps > 0.0
+        assert std.f64.abs(two_dps - one_dps) < 1e-6
+
+        // 5. Level-dependent Skeletal Brute Spirit reservation (Lv 1 = 165, Lv 20 = 48) and consistent count.
+        let sb_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Skeletal Brute") ?? 65535u16
+        assert sb_id != 65535u16
+        let sb_spec = world.gems.skills[sb_id.to_u64()]
+        let st_sb1 = mk_fix3b_bs()
+        st_sb1.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Skeletal Brute", gem_lv: 1i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "minion",
+        })
+        let sp_sb1 = compute_build_spirit(world, st_sb1, 1u8, ws, TreeExtraFlags.empty(), [], [], cr0)
+        assert sp_sb1.total_reserved == 165i32
+        let st_sb20 = mk_fix3b_bs()
+        st_sb20.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Skeletal Brute", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "minion",
+        })
+        let sp_sb20 = compute_build_spirit(world, st_sb20, 1u8, ws, TreeExtraFlags.empty(), [], [], cr0)
+        assert sp_sb20.total_reserved == 48i32
+        // Unaffordable (capacity 40 < 48): count is 0, NOT max(1, 0).
+        let rf_unaff = TimelineRunFlags { available_spirit_for_minions: -8.0, minion_spirit_already_reserved: 48.0 }
+        assert build_totem_minion_cfg_for_skill_with_flags(sb_spec, "skeletal brute", 20i32, ws, 0.0, rf_unaff).minion.count == 0i32
+        // Affordable for 2 (capacity 100 = surplus 52 + already_reserved 48): count is 2 (no double subtraction).
+        let rf_two = TimelineRunFlags { available_spirit_for_minions: 52.0, minion_spirit_already_reserved: 48.0 }
+        assert build_totem_minion_cfg_for_skill_with_flags(sb_spec, "skeletal brute", 20i32, ws, 0.0, rf_two).minion.count == 2i32
+
+        // 6. Fabricated drawback rates removed for Demon Stitcher, Fireflower, Indigon.
+        let st_draw = mk_fix3b_bs()
+        st_draw.items.push(sebbuild.poe_types.LiteralItem { slot: .Gloves, rarity: .Unique, name: "Demon Stitcher", base_name: "Velvet Gloves" })
+        st_draw.items.push(sebbuild.poe_types.LiteralItem { slot: .Amulet, rarity: .Unique, name: "Fireflower", base_name: "Solar Amulet" })
+        st_draw.items.push(sebbuild.poe_types.LiteralItem { slot: .Helmet, rarity: .Unique, name: "Indigon", base_name: "Hubris Circlet" })
+        let ws_draw = mk_test_ws_stats_w14b()
+        ws_draw.max_life = 2000.0
+        ws_draw.max_mana = 2000.0
+        ws_draw.max_es = 1000.0
+        apply_drawback_uniques_to_ws_stats(st_draw, 1u8, mut ws_draw, false)
+        assert ws_draw.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) == 0.0
+        assert ws_draw.stats.get(sebbuild.poe_types.STAT_MANA_COST_INC) == 0.0
+        assert ws_draw.stats.get(sebbuild.poe_types.STAT_INC_SPELL) == 0.0
+
+        // 7. Base-item-granted skills rejected without granting item on active WS.
+        let ok_bd = sebbuild.poe_economy.BuildCostBreakdown {
+            rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+            lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+            budget_cap_div: .None,
+            per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+            itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+        }
+        let base_granted: [str; 4] = ["Purity of Fire", "Discipline", "Malice", "Feast of Flesh"]
+        for bg in base_granted {
+            let st_bg = mk_test_state_w14b(90i32)
+            st_bg.skills.push(sebbuild.poe_types.EquippedSkill {
+                name: bg.clone(), gem_lv: 18i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "spirit", granted_by_item: false,
+            })
+            let errs_bg = collect_legality_errors_full(
+                world, st_bg, ws, ws, [], [], TreeExtraFlags.empty(), TreeExtraFlags.empty(),
+                [], [], [], [], std.Map.new<str, i32>(),
+                sebbuild.poe_sim_defense.SpiritLedger {
+                    campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+                    passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+                    less_spirit_mult: 1.0, total_capacity: 100i32, entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+                    total_reserved: 0i32, unreserved_spirit: 100i32, life_reserved_pct: 0.0, is_legal: true,
+                },
+                sebbuild.poe_sim_defense.SpiritLedger {
+                    campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+                    passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+                    less_spirit_mult: 1.0, total_capacity: 100i32, entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+                    total_reserved: 0i32, unreserved_spirit: 100i32, life_reserved_pct: 0.0, is_legal: true,
+                },
+                tl_zero_ev, tl_zero_ev, tl_zero_ev, stage, 1000.0, ok_bd,
+            )
+            assert has_err_substr(errs_bg.view_of(), "${bg} is not granted by any equipped item")
+        }
+
+        // 8. Ungenerated Flicker Strike / Falling Thunder / Wind Serpent's Fury / Blood Hunt = 1.0.
+        assert martial_profile_extra_mult("flicker strike", 10.0, 2.0, 3i32, 3i32, false, 0.0, 0.0, 10000.0, 500.0) == 1.0
+        assert martial_profile_extra_mult("falling thunder", 10.0, 2.0, 3i32, 3i32, false, 0.0, 0.0, 10000.0, 500.0) == 1.0
+        assert martial_profile_extra_mult("wind serpent's fury", 10.0, 2.0, 3i32, 3i32, false, 0.0, 0.0, 10000.0, 500.0) == 1.0
+        assert martial_profile_extra_mult("blood hunt", 10.0, 2.0, 3i32, 3i32, false, 0.0, 0.0, 10000.0, 500.0) == 1.0
+        // Earned Frenzy / Bleed scale conservatively and honestly.
+        assert martial_profile_extra_mult("wind serpent's fury", 10.0, 2.0, 3i32, 3i32, false, 1.0, 0.0, 10000.0, 500.0) > 1.0
+        assert martial_profile_extra_mult("blood hunt", 10.0, 2.0, 3i32, 3i32, false, 0.0, 500.0, 10000.0, 500.0) > 1.0
+        assert martial_profile_extra_mult("flicker strike", 10.0, 2.0, 10i32, 3i32, true, 0.0, 0.0, 10000.0, 500.0) <= 1.25
+
+        // 9. Rejected curse (unbound Blasphemy target) does NOT activate Hayoxi / Doedre / Kalisa.
+        let st_rej_curse = mk_fix3b_bs()
+        st_rej_curse.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Vulnerability", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8,
+            role: "curse", triggered_by: "Blasphemy",
+            supports: ["Hayoxi's Fulmination", "Doedre's Undoing", "Kalisa's Crescendo"],
+        })
+        let rf_rej = scan_timeline_run_flags_for_ws(world, st_rej_curse, stage, 1u8, ws, std.Map.new<str, i32>())
+        assert rf_rej.curses.is_empty()
+        assert !rf_rej.has_hayoxi && !rf_rej.has_doedre && !rf_rej.has_kalisa
+
+        // 10. WS3 defense lineage gate respects spirit_ws3 (not spirit_ws1).
+        let st_ws3_sp = mk_fix3b_bs()
+        st_ws3_sp.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Grim Feast", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 4u8,
+            role: "spirit", supports: ["Seraph's Heart"],
+        })
+        let sp_over = sebbuild.poe_sim_defense.SpiritLedger {
+            campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+            passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+            less_spirit_mult: 1.0, total_capacity: 100i32, entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+            total_reserved: 150i32, unreserved_spirit: -50i32, life_reserved_pct: 0.0, is_legal: false,
+        }
+        let ex3_over = build_defense_extras_for_ws(st_ws3_sp, 3u8, ws, TreeExtraFlags {}, TimelineRunFlags {}, true, false)
+        apply_ws_defense_lineage_gates(world, st_ws3_sp, 3u8, sp_over, mut ex3_over)
+        assert !ex3_over.has_seraphs_heart
+        let sp_ok = sebbuild.poe_sim_defense.SpiritLedger {
+            campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+            passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+            less_spirit_mult: 1.0, total_capacity: 100i32, entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+            total_reserved: 30i32, unreserved_spirit: 70i32, life_reserved_pct: 0.0, is_legal: true,
+        }
+        let ex3_ok = build_defense_extras_for_ws(st_ws3_sp, 3u8, ws, TreeExtraFlags {}, TimelineRunFlags {}, true, false)
+        apply_ws_defense_lineage_gates(world, st_ws3_sp, 3u8, sp_ok, mut ex3_ok)
+        assert ex3_ok.has_seraphs_heart
+    }
+}
