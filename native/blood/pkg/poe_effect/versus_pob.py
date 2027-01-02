@@ -161,13 +161,20 @@ def hands(r):
 
 def joined(rows):
     """Both weapons as one, like combineStat (PoB2 0.28 Modules/CalcOffence.lua:2848-2900):
-    mean values, and the mean time of a use. Ours is the mean hit, so Ailments are not
-    weighted towards the weapon that inflicts more of them."""
+    mean values, and the mean time of a use. Ours is the mean hit, so only Bleeding and Poison
+    are weighted towards the weapon that inflicts more of them (poe_sim/own_weapon.blood)."""
     if len(rows) == 1:
         return rows[0]
     out = {}
     for k in {k: 0 for row in rows for k in row}:
         xs = [row.get(k, 0) for row in rows]
+        # A weapon that cannot inflict an Ailment has no size or duration of it, and one that
+        # does so more often counts for more.
+        kind = k.split()[0]
+        if kind in ("Bleed", "Poison") and k.endswith(("size", "duration")):
+            part = [(row[f"{kind} chance"], row[k]) for row in rows if k in row]
+            out[k] = sum(c * x for c, x in part) / sum(c for c, _ in part)
+            continue
         if k == "uses per second":
             out[k] = len(xs) / sum(1 / x for x in xs) if all(xs) else 0
         else:
