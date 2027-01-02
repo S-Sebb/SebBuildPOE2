@@ -163,6 +163,11 @@ test "MAA life, armour, Iron Reflexes, dual-wield averaging, and Giant's Blood" 
     oh.local.aps = 1.4
     oh.local.crit_pct = 7.0
     oh.req_str = 120i32
+    // A weapon's own bonus counts for its hits only, a ring's for all of them.
+    mh.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED, val: 20.0 }, sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, val: 12.0 }]
+    oh.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, val: 12.0 }]
+    let ring = mk_item(.Ring1, .Rare, "Ring", "Iron Ring")
+    ring.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, val: 5.0 }]
 
     let body = mk_item(.Body, .Rare, "Plate", "Steel Plate")
     body.local.armour = 500.0
@@ -170,7 +175,7 @@ test "MAA life, armour, Iron Reflexes, dual-wield averaging, and Giant's Blood" 
 
     let shared: Vec<i32> = [KS_GIANTS_BLOOD, KS_IRON_REFLEXES]
     let asc: Vec<i32> = [NODE_MANIFOLD_MASTER]
-    let state = mk_state("Warrior", 10i32, 80i32, move shared, move asc, [mh, oh, body])
+    let state = mk_state("Warrior", 10i32, 80i32, move shared, move asc, [mh, oh, body, ring])
     let tree_d: [sebbuild.poe_types.StatDelta; 3] = [
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 100.0 },
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 100.0 },
@@ -184,6 +189,8 @@ test "MAA life, armour, Iron Reflexes, dual-wield averaging, and Giant's Blood" 
     // The mean time of an attack, 1 / 1.2 and 1 / 1.4 seconds.
     assert approx(out.weapon_aps, 1.292, 1e-6)
     assert approx(out.weapon_crit_pct, 6.0, 1e-6)
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED), 10.0, 1e-6)
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH), 17.0, 1e-6)
     // Giant's Blood 3x req scaled by Manifold Master (20% reduced) => floor(120 * 3 * 0.8) = 288
     assert approx(out.stats.get(EX_WEAPON_REQ_STR), 288.0, 1e-6)
     // Str = 15 (Warrior base) + 100 = 115

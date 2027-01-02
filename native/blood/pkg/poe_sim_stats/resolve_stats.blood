@@ -1406,6 +1406,20 @@ pub fn resolve_ws_stats_full(
             }
         }
     }
+    // A weapon's own Accuracy, Critical Damage Bonus and Leech count for its hits only
+    // (local_accuracy_rating, local_critical_strike_multiplier_+, local_life_leech_from_physical_damage_permyriad
+    // in stat_descriptions_1.0.tsv; PoB2 0.28 Classes/Item.lua:2792). Rings and passives use the same stats.
+    if weap_count >= 2i32 {
+        for k in [sebbuild.poe_types.STAT_ACC_FLAT, sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED,
+            sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, sebbuild.poe_types.STAT_PHYS_MANA_LEECH] {
+            let own = 0.0
+            for ai in active_idxs.view_of() {
+                let it = state.items[ai]
+                if is_any_ws_slot(it.slot) && item_is_weapon(it) { own = own + item_delta_val(it, k) }
+            }
+            if own != 0.0 { gs.add(k, own / weap_count.to_f64() - own) }
+        }
+    }
 
     // Complete keystone flags from gear / tree / prim_pre_deltas
     if gs.get(EX_BLOOD_MAGIC_FLAG) > 0.0 || ts.get(EX_BLOOD_MAGIC_FLAG) > 0.0 || prim_b.get(EX_BLOOD_MAGIC_FLAG) > 0.0 {
