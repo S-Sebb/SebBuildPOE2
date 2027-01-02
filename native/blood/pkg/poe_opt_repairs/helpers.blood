@@ -842,7 +842,12 @@ pub fn single_item_cost_div(
     for aug in it.augments {
         sock_c = sock_c + sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, aug).div
     }
-    let tot = base_c + sock_c
+    let rf_c: f64 = if it.rarity == .Unique {
+        0.0
+    } else {
+        sebbuild.poe_economy.runeforging_cost_div(econ_db, it.base_name)
+    }
+    let tot = base_c + sock_c + rf_c
     if tot > 0.0 { tot } else { 0.0 }
 }
 

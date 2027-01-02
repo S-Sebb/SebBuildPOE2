@@ -829,7 +829,8 @@ pub fn repair_whole_build_budget(
             let ranked = Vec.new<(f64, sebbuild.poe_types.ItemSlot)>()
             for it in cur_st.items {
                 if is_slot_pinned(pinned_mask, it.slot) || is_flask_or_charm_slot(it.slot) { continue }
-                let sc = slot_cost_in_breakdown(bd_now, it.slot)
+                let rf_c: f64 = if it.rarity == .Unique { 0.0 } else { sebbuild.poe_economy.runeforging_cost_div(econ_db, it.base_name) }
+                let sc = slot_cost_in_breakdown(bd_now, it.slot) + rf_c
                 if sc > small { ranked.push((sc, it.slot)) }
             }
             for i in 1u64..ranked.len() {
@@ -848,6 +849,62 @@ pub fn repair_whole_build_budget(
                 for e in alt_cands {
                     if e.slot == sl {
                         cand_list.push(sebbuild.poe_gear_synth.clone_literal_item(e.item))
+                    }
+                }
+                if it.rarity != .Unique && sebbuild.poe_economy.runeforging_cost_div(econ_db, it.base_name) > small {
+                    let cur_base_opt = item_db.find_base(it.base_name)
+                    let stripped = if it.base_name.starts_with("Runemastered ") {
+                        it.base_name[13u64..it.base_name.len()]
+                    } else if it.base_name.starts_with("Runeforged ") {
+                        it.base_name[11u64..it.base_name.len()]
+                    } else { "" }
+                    let picked_base: Option<str> = if stripped.len() > 0u64 {
+                        match item_db.find_base(stripped) {
+                            .Some(bid) => {
+                                if !item_db.hidden_base(bid) {
+                                    match item_db.get_base(bid) {
+                                        .Some(b) => if b.req_lv <= stage.char_lv && sebbuild.poe_economy.runeforging_cost_div(econ_db, b.base_name) <= 0.0 { .Some(b.base_name.clone()) } else { .None },
+                                        .None => .None,
+                                    }
+                                } else { .None }
+                            },
+                            .None => .None,
+                        }
+                    } else { .None }
+                    let fallback_base: Option<str> = match picked_base {
+                        .Some(nm) => .Some(nm),
+                        .None => {
+                            match cur_base_opt {
+                                .Some(cid) => {
+                                    match item_db.get_base(cid) {
+                                        .Some(cb) => {
+                                            let best_nm = ""
+                                            let best_lv = -1i32
+                                            for bi in 0u64..item_db.bases.len() {
+                                                let b = item_db.bases[bi]
+                                                if item_db.hidden_base(b.id) || b.item_class != cb.item_class { continue }
+                                                if b.req_lv > stage.char_lv || b.req_str > cb.req_str || b.req_dex > cb.req_dex || b.req_int > cb.req_int { continue }
+                                                if sebbuild.poe_economy.runeforging_cost_div(econ_db, b.base_name) > 0.0 { continue }
+                                                if b.req_lv > best_lv {
+                                                    best_lv = b.req_lv
+                                                    best_nm = b.base_name.clone()
+                                                }
+                                            }
+                                            if best_nm.len() > 0u64 { .Some(best_nm) } else { .None }
+                                        },
+                                        .None => .None,
+                                    }
+                                },
+                                .None => .None,
+                            }
+                        },
+                    }
+                    if fallback_base is .Some(bn) {
+                        let s = sebbuild.poe_gear_synth.clone_literal_item(it)
+                        s.base_name = bn.clone()
+                        s.name = "Synthesized ${bn}"
+                        trim_sockets_to_cap(item_db, mut s)
+                        cand_list.push(s)
                     }
                 }
                 if it.rarity == .Rare {
