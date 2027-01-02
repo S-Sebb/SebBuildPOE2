@@ -8376,6 +8376,7 @@ priv fn run_template_timeline_impl(
             + (if tpl.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_EXTRA_EXTRACT) } else { 0.0 }),
         warcry_rage_per_empower: ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_RAGE_PER_EMPOWER),
         crit_damaging_ailment_mag_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CRIT_DAMAGING_AILMENT_MAG_INC),
+        ambush_corrupted_blood: ws_stats.stats.get(sebbuild.poe_types.STAT_AMBUSH_CORRUPTED_BLOOD) / 100.0,
         crit_strikes_cull: is_strike_skill && ws_stats.stats.get(sebbuild.poe_types.STAT_CRIT_STRIKES_CULL) > 0.0,
         culling_strike: tpl.is_attack && ws_stats.stats.get(sebbuild.poe_types.STAT_CULLING_STRIKE) > 0.0,
         lose_rage_at_max: ws_stats.stats.get(sebbuild.poe_types.STAT_LOSE_RAGE_AT_MAX) > 0.0,

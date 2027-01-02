@@ -1581,6 +1581,7 @@ pub struct TimelineConfig {
     pub lose_rage_at_max: bool = false,
     pub culling_strike: bool = false,
     pub crit_strikes_cull: bool = false,
+    pub ambush_corrupted_blood: f64 = 0.0, // share of the damage of Ambushing hits
     // Increased Elemental Damage if you have Ignited, Chilled, Shocked an enemy Recently.
     pub ele_inc_if_recent: [f64; 3] = [0.0, 0.0, 0.0],
     pub strike_splash: bool = false,               // the primary skill is a Strike that splashes
@@ -1686,6 +1687,7 @@ pub struct TimelineState {
     pub mob_bl: f64,
     pub mob_decay: f64,
     pub boss_dmg_acc: f64,
+    pub target_corrupted_blood: f64 = 0.0,
     pub crit_cull_chance: f64 = 0.0, // that the last use has a critical hit, if those cull
     pub corrupted_blood: f64 = 0.0,
     pub corrupted_blood_s: f64 = 0.0,      // summed over time

@@ -2172,7 +2172,7 @@
     "allies in your presence regenerate # rage per second if you have gained rage recently": {"state": "unsupported_benefit", "stat_ids": ["allies_in_presence_regenerate_X_rage_per_minute_if_you_gained_rage_recently"], "reason": "Not credited."},
     "also be boosted by blood ground": {"state": "unsupported_benefit", "stat_ids": ["skills_boosted_by_elemental_ground_effects_can_also_be_boosted_by_blood_ground"], "reason": "Not credited."},
     "always poison on hit with attacks": {"state": "modelled", "stat_ids": ["chance_to_poison_on_hit_with_attacks_%"], "via": "parser", "scope": "player"},
-    "ambushing hits inflict corrupted blood equal to #% of damage": {"state": "unsupported_benefit", "stat_ids": ["ambushing_strikes_inflict_corrupted_blood_%_damage_dealt"], "reason": "Not credited."},
+    "ambushing hits inflict corrupted blood equal to #% of damage": {"state": "modelled", "stat_ids": ["ambushing_strikes_inflict_corrupted_blood_%_damage_dealt"], "via": "parser", "scope": "player"},
     "break #% of armour on heavy stunning an enemy": {"state": "unsupported_benefit", "stat_ids": ["armour_break_%_of_armour_on_heavy_stunning"], "reason": "Not credited."},
     "critical strikes have culling strike": {"state": "modelled", "stat_ids": ["crits_have_culling_strike"], "via": "parser", "scope": "player"},
     "curse skills have #% reduced skill effect duration": {"state": "unsupported_benefit", "stat_ids": ["curse_skill_effect_duration_+%"], "reason": "Not credited."},

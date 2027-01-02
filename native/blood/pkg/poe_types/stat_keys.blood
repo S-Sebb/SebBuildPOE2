@@ -1055,6 +1055,7 @@ pub const STAT_MOVE_SPEED_FULL_LIFE_PCT: u16 = 1910u16
 // % of Evasion Rating that counts as Armour against Elemental damage.
 pub const STAT_EVASION_TO_ELE_DR: u16 = 988u16
 pub const STAT_CRIT_STRIKES_CULL: u16 = 989u16
+pub const STAT_AMBUSH_CORRUPTED_BLOOD: u16 = 990u16
 
 pub fn stat_name_from_id(id: u16) -> str {
     match id {

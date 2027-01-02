@@ -1626,6 +1626,11 @@ pub fn simulate_timeline_with_ctx<C>(
         if weakness_mult != 1.0 && cycle_dmg > 0.0 {
             cycle_dmg = cycle_dmg * weakness_mult
         }
+        if cfg.ambush_corrupted_blood > 0.0 && !no_damage {
+            let extra = corrupted_blood_loss(mut st, cfg, st_dmg, is_ambush)
+            st_dmg += extra
+            cycle_dmg += extra
+        }
 
         let packs_before_step: i32 = st.packs_killed
         let had_due_wb: bool = st.util.wind_blades_len > 0i32 && t >= st.util.wind_blades_flush_t - 1e-9

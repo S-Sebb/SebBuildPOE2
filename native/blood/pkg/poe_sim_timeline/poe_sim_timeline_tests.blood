@@ -8416,3 +8416,18 @@ test "Every way to pay and to protect gets the right verdict" {
     }
     std.test.assert_eq(std.text.join(wrong, "\n"), wrong.len(), 0u64)
 }
+
+test "Corrupted Blood on an enemy costs it Life again with the next hits, up to half of its Life" {
+    let cfg = make_base_cfg(.Boss, 4.0)
+    cfg.ambush_corrupted_blood = 0.4
+    let st = TimelineState.new(cfg)
+    let life = current_target_max_hp(st, cfg)
+    assert life > 0.0
+    assert corrupted_blood_loss(mut st, cfg, 0.1 * life, true) == 0.0
+    assert std.f64.abs(st.target_corrupted_blood - 0.04 * life) < 1e-9 * life
+    assert std.f64.abs(corrupted_blood_loss(mut st, cfg, 0.03 * life, false) - 0.03 * life) < 1e-9 * life
+    assert std.f64.abs(corrupted_blood_loss(mut st, cfg, 0.03 * life, false) - 0.01 * life) < 1e-9 * life
+    assert corrupted_blood_loss(mut st, cfg, life, false) == 0.0
+    let _ = corrupted_blood_loss(mut st, cfg, 2.0 * life, true)
+    assert st.target_corrupted_blood == 0.5 * life
+}
