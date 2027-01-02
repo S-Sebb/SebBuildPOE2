@@ -507,16 +507,16 @@ pub struct EquippedSkill {
     pub distance_m: f64 = -1.0,
     // Kept for waves and bosses: the player does not press it on ordinary packs.
     pub off_packs: bool = false,
-    // The player keeps this gem uncorrupted although the gear rewards corrupted gems.
-    pub uncorrupted: bool = false,
+    // The player corrupted this gem, which gear can reward.
+    pub corrupted: bool = false,
 }
 
-// Is this a Corrupted gem? Level 21 only comes from corruption. Below that a gem is corrupted
-// when the gear adds levels to corrupted gems: corruption has no penalty of its own
-// (Keywords.txt:3605). Skills from items, the Ascendancy and weapons have no gem.
-pub fn gem_is_corrupted(eq: EquippedSkill, gear_levels: f64) -> bool {
+// Is this a Corrupted gem? Level 21 only comes from corruption. Below that the build says so:
+// corruption can also hurt, as it lets some gear turn Mana costs into Life costs.
+// Skills from items, the Ascendancy and weapons have no gem.
+pub fn gem_is_corrupted(eq: EquippedSkill) -> bool {
     if eq.granted_by_item || eq.granted_by_asc || skill_is_default_weapon_attack(eq.name) { return false }
-    eq.gem_lv > 20i32 || (gear_levels > 0.0 && !eq.uncorrupted)
+    eq.gem_lv > 20i32 || eq.corrupted
 }
 
 // Levels the equipped items give to corrupted gems.

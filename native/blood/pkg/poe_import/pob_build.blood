@@ -133,7 +133,7 @@ priv fn carry_skills(
                 weapon_sets_mask: mask, role: role_of(sk),
                 granted_by_item: source.starts_with("Item:"), granted_by_asc: source.starts_with("Tree:"),
                 triggered_by: if sk.name == meta { "" } else { meta.clone() },
-                uncorrupted: attr(gems[h], "corrupted") != "true",
+                corrupted: attr(gems[h], "corrupted") == "true",
             }
             for x in gems {
                 let name = attr(x, "nameSpec")

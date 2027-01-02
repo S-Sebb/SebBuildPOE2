@@ -38,7 +38,7 @@ priv struct PolishMove {
     sets: u8 = 0u8,
     // Start or stop pressing the gem `host` on ordinary packs.
     flip_packs: bool = false,
-    // Corrupt the gem `host` or keep it clean.
+    // Corrupt the gem `host` or keep it clean. Without a host: corrupt every gem.
     flip_corrupt: bool = false,
     skill: u64 = 0u64,
     // Steps of one scan stack. An earlier item swap can remove a granted
@@ -372,6 +372,8 @@ priv fn append_gem_moves(
     }
     // A gem on a set the character does not fight with does nothing. One button fewer can be
     // worth more than what a gem adds.
+    let rewarded = sebbuild.poe_types.corrupted_gem_levels(st.items.view_of()) > 0.0
+    if rewarded { out.push(PolishMove { flip_corrupt: true }) }
     let sources = 0i32
     for eq in st.skills.view_of() { if eq.enabled && sebbuild.poe_opt_jewels.is_frenzy_generator_skill_name(eq.name) { sources += 1i32 } }
     for eq in st.skills.view_of() {
@@ -381,7 +383,7 @@ priv fn append_gem_moves(
             out.push(PolishMove { host: eq.name.clone(), flip_packs: true })
         }
         // Corrupted gems can gain levels and pay with Life. The price and the Life decide.
-        if eq.enabled && eq.gem_lv <= 20i32 && (eq.uncorrupted || sebbuild.poe_types.gem_is_corrupted(eq, sebbuild.poe_types.corrupted_gem_levels(st.items.view_of()))) {
+        if eq.enabled && eq.gem_lv <= 20i32 && !eq.granted_by_item && !eq.granted_by_asc && (eq.corrupted || rewarded) {
             out.push(PolishMove { host: eq.name.clone(), flip_corrupt: true })
         }
         if !swappable_gem(st, eq) && eq.name != st.primary_boss_skill && eq.name != st.primary_clear_skill { continue }
@@ -443,8 +445,14 @@ priv fn apply_polish_move(
             for i in 0u64..t.skills.len() { if t.skills[i].name == m.host { t.skills[i].weapon_sets_mask = m.sets; return .Some(t) } }
             return .None
         }
+        if m.flip_corrupt && m.host.is_empty() {
+            for i in 0u64..t.skills.len() {
+                if !t.skills[i].granted_by_item && !t.skills[i].granted_by_asc { t.skills[i].corrupted = true }
+            }
+            return .Some(t)
+        }
         for i in 0u64..t.skills.len() {
-            if t.skills[i].name == m.host && m.flip_corrupt { t.skills[i].uncorrupted = !t.skills[i].uncorrupted; return .Some(t) }
+            if t.skills[i].name == m.host && m.flip_corrupt { t.skills[i].corrupted = !t.skills[i].corrupted; return .Some(t) }
             if t.skills[i].name == m.host && m.flip_packs { t.skills[i].off_packs = !t.skills[i].off_packs; return .Some(t) }
             if t.skills[i].name == m.host { t.skills[i].gem_lv = m.level; return .Some(t) }
         }

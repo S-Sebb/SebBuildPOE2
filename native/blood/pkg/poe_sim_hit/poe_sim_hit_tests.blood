@@ -1308,12 +1308,13 @@ test "lv 25 and 30 skill scaling with dialla desire and gem level stats" {
     let ws_corrupted = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0,
         sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_corrupted)
     let clean = make_eq("Scale Strike")
-    clean.uncorrupted = true
-    let granted = make_eq("Scale Strike")
+    let corrupted = make_eq("Scale Strike")
+    corrupted.corrupted = true
+    let granted = corrupted.clone()
     granted.granted_by_item = true
     let level_21 = clean.clone()
     level_21.gem_lv = 21i32
-    for (e, want) in [(eq.clone(), 26i32), (clean, 25i32), (granted, 25i32), (level_21, 27i32)] {
+    for (e, want) in [(corrupted, 26i32), (clean, 25i32), (granted, 25i32), (level_21, 27i32)] {
         assert effective_gem_lv_with_supports(ws_corrupted, sk, e, sups_dialla.view_of(), TemplateBuildOptions.default()) == want
     }
 
