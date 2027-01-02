@@ -4122,7 +4122,7 @@ test "Clear and Boss name every recorded press and nothing that no replay presse
         let spec = sebbuild.poe_specs.maa_sword_spec()
         let names = ["Engage", "Rending Dash", "Despair", "Assassin's Mark", "Eclipse", "Shroud", "Freezing Mark", "Sniper's Mark", "Skewer",
             "Infernal Cry", "Intimidate", "Blade Conduit", "Slicing Winds", "Echoing Strikes", "Shock and Awe", "Blood Rage", "Nightmare",
-            "Batwing Brume", "Archon of Chayula", "War Banner", "Defiance Banner", "Dread Banner", "Sandblast"]
+            "Batwing Brume", "Archon of Chayula", "War Banner", "Defiance Banner", "Dread Banner", "Sandblast", "Whispers of the Damned"]
         assert names.len().to_i32() == LAST_PRESS_RANK
         let all = 0u64
         for nm in names {
@@ -4133,7 +4133,7 @@ test "Clear and Boss name every recorded press and nothing that no replay presse
         // One skill at a time: pressed on bosses, pressed while clearing, or neither.
         for nm in names {
             let .Some(rule) = press_rule(nm) else { assert false; return () }
-            let bit = if rule.mask == 255u64 << 48u64 { 1u64 << 48u64 } else if rule.mask == 255u64 << 40u64 { 1u64 << 40u64 } else { rule.mask }
+            let bit = if rule.mask == 255u64 << 48u64 { 1u64 << 48u64 } else { rule.mask }
             for pressed in 0i32..3i32 {
                 let sr = make_stub_stage_result(10i32, "Chase", .Chase)
                 sr.state.primary_clear_skill = "Cyclone"

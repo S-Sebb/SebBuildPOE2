@@ -546,6 +546,7 @@ priv fn advance_idle_step(
         let eff_ms_m_s: f64 = WALK_M_S * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
         st.util.engage_moved_m = st.util.engage_moved_m + eff_ms_m_s * idle_dt
         st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * idle_dt
+        st.walked_m += eff_ms_m_s * idle_dt
         st.stationary_s = 0.0
     } else {
         st.stationary_s = st.stationary_s + idle_dt
@@ -1149,10 +1150,8 @@ pub fn simulate_timeline_with_ctx<C>(
             inf_self_fire = std.f64.max(0.0, cfg.infernal_step_self_fire_per_flame) * inf_flames_f
         }
 
-        // Consume one Infernal Cry empowerment after hit_fn evaluates the eligible melee attack.
-        if is_attack && is_melee && !is_herald && st.util.empowered_left > 0i32 {
-            st.util.empowered_left = st.util.empowered_left - 1i32
-        }
+        // After hit_fn has evaluated the Empowered Attack.
+        if is_attack && !is_herald { spend_empowered(mut st, is_melee) }
 
         // Consume pending Ambush on primary damaging action & expend Darkness (2% more per Darkness).
         if is_ambush && !st.util.eclipse_active {
@@ -2539,6 +2538,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if cfg.moves_while_using {
             let eff_ms_m_s: f64 = WALK_M_S * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
             st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * dt
+            st.walked_m += eff_ms_m_s * dt
             st.stationary_s = 0.0
         } else {
             st.stationary_s = st.stationary_s + dt
@@ -2575,6 +2575,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 ambush: is_ambush,
                 low_life_more: hit.low_life_more,
                 met_low_life: hit.met_low_life,
+                chaos_share: if h_tot > 0.0 { h_pch / h_tot } else { 0.0 },
                 thrown: cfg.volley.thrown(),
                 gain: OnHitGain {
                     life: loh_f, mana: moh_f, hits: eff_n_hits.to_f64(), leech_damage: leech_h_tot,

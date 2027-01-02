@@ -1877,8 +1877,27 @@ priv fn find_primary_skill(state: sebbuild.poe_types.BuildState, want_role: str,
     .None
 }
 
-// supports_1.0.1.json:17040-17070,20838-20892,29357-29417,32375-32513;
-// Raging_Cry.txt:80-83. Scope each effect to the linked skill's own uses.
+// Warcry Speed and Skill Speed shorten a Warcry, attack and cast speed do not.
+priv fn cry_use_s(ws: sebbuild.poe_types.ResolvedWeaponSetStats, more_speed_pct: f64) -> f64 {
+    let speed = ws.stats.get(sebbuild.poe_types.STAT_WARCRY_SPEED) + ws.stats.get(sebbuild.poe_types.STAT_SKILL_SPEED) + more_speed_pct
+    0.8 / std.f64.max(0.1, 1.0 + speed / 100.0)
+}
+
+priv fn cry_traits(
+    world: WorldContext, sk: sebbuild.poe_types.EquippedSkill, ws: sebbuild.poe_types.ResolvedWeaponSetStats, radius_m: f64,
+) -> sebbuild.poe_sim_timeline.CryTraits {
+    let (_, _, meta) = resolve_skill_and_supports(world, sk, false)
+    let inc = ws.stats.get(sebbuild.poe_types.STAT_INC_AOE) + ws.stats.get(sebbuild.poe_types.STAT_WARCRY_AOE_INC) + meta.inc_aoe
+    let cry = sebbuild.poe_sim_timeline.CryTraits {
+        radius_m: radius_m * std.f64.sqrt(std.f64.max(0.0, (1.0 + inc / 100.0) * meta.more_aoe)),
+        power_mult: 1.0 + ws.stats.get(sebbuild.poe_types.STAT_WARCRY_POWER_INC) / 100.0,
+        extra_empowered: ws.stats.get(sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER).to_i32(),
+    }
+    for name in sk.supports.view_of() { cry.add_support(sebbuild.poe_types.norm_key(name)) }
+    cry
+}
+
+// supports_1.0.1.json:17040-17070,20838-20892,29357-29417,32375-32513. Scope each effect to the linked skill's own uses.
 priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: str) {
     match name {
         // supports_1.0.1.json:11120-11278,34753-34820 (1.0.0 history).
@@ -1894,7 +1913,6 @@ priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: 
             uses.rage_free_chance = if name == "rageforged ii" { 0.30 } else { 0.0 }
             uses.rage_more = 1.35
         },
-        "raging cry" => { uses.rage_per_power = 4.0 / 5.0 },
         "perpetual charge" => { uses.keep_chance = 0.25 },
         "heightened charges" => { uses.double_chance = 0.25 },
         "ferocity" => { uses.frenzy_more_speed = 0.40 },
@@ -4292,7 +4310,8 @@ pub struct TimelineRunFlags {
     pub sw_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub echo_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub skewer_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
-    pub ic_rage_per_power: f64 = 0.0,
+    pub ic_cry: sebbuild.poe_sim_timeline.CryTraits = sebbuild.poe_sim_timeline.CryTraits {},
+    pub ic_use_s: f64 = 0.8,
     pub is_campaign: bool = false,
     pub has_hoi: bool = false,
     pub has_hot: bool = false,
@@ -4407,6 +4426,7 @@ pub struct TimelineRunFlags {
     pub conduit_mana: f64 = 0.0,
     pub conduit_life: f64 = 0.0,
     pub intimidate: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
+    pub whispers: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
     pub ic_zerphi_req: f64 = 0.0,
     pub has_infernal_cry: bool = false,
     pub curses: Vec<sebbuild.poe_sim_timeline.CurseEntry> = [],
@@ -4469,7 +4489,6 @@ pub struct TimelineRunFlags {
     pub ic_mana: f64 = 85.0,
     pub ic_cd_s: f64 = 8.0,
     pub ic_extra_fire_frac: f64 = 0.49,
-    pub ic_extra_empowered: i32 = 0i32,
     pub ic_combust_on_death_pct: f64 = 0.0,
     pub ic_combust_base_hit_dmg: f64 = 0.0,
     pub ic_corpse_power: f64 = 1.0,
@@ -5057,7 +5076,7 @@ priv fn scan_timeline_run_flags_for_ws(
         }
         // Unsupported secondary actions must not bypass the Glory gate.
         // Primaries are gated separately by primary_zerphi_glory_req.
-        if sup_zerphi_glory_req > 0.0 && sn != "intimidate" && sn != "infernal cry"
+        if sup_zerphi_glory_req > 0.0 && sn != "intimidate" && sn != "infernal cry" && sn != "whispers of the damned"
             && sn != "engage" && sn != "rending dash" && sn != "skewer" && sn != "herald of chayula" && sn != "sandblast" {
             continue
         }
@@ -5069,6 +5088,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let global_dur_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SKILL_DUR_INC)
         let util_dur_m: f64 = std.f64.max(0.1, 1.0 + sup_inc_dur / 100.0) * sup_more_dur
         let util_cdr_rate: f64 = std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr) * sup_more_cdr)
+        let cry_cdr_rate = std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_CDR) / 100.0) * sup_more_cdr)
         if sn == "gladiator's prowess" {
             rf.has_ready_stance_source = true
             rf.has_blood_stance = true
@@ -5468,34 +5489,49 @@ priv fn scan_timeline_run_flags_for_ws(
             // The linked Shockwave is a triggered melee area attack.
             let wc = sebbuild.poe_sim_timeline.WarcryEntry.empty()
             wc.active = true
-            let speed = ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_SPEED)
-                + ws_stats.stats.get(sebbuild.poe_types.STAT_SKILL_SPEED)
-                + (if rf.gemling_alt_quality { 0.0 } else { 2.0 * eff_q })
-            wc.use_s = 0.8 / std.f64.max(0.1, 1.0 + speed / 100.0)
-            let cdr = ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_CDR) / 100.0
-            wc.cd_s = 8.0 / std.f64.max(0.1, (1.0 + global_cdr_inc + sup_inc_cdr + cdr) * sup_more_cdr)
+            wc.use_s = cry_use_s(ws_stats, if rf.gemling_alt_quality { 0.0 } else { 2.0 * eff_q })
+            wc.cd_s = 8.0 / cry_cdr_rate
             wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
             wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
             wc.requires_glory = sup_zerphi_glory_req
             wc.intimidate_dur_s = 8.0
             wc.intimidate_sw_max_t = 5i32
-            wc.rage_per_power = use_supports.rage_per_power
             wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
-            wc.extra_empowered = ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER).to_i32()
+            wc.cry = cry_traits(world, sk, ws_stats, 4.0)
             rf.intimidate = .Some(wc)
+            rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
+        } else if sn == "whispers of the damned" {
+            // Whispers_of_the_Damned.txt:60-130,147-. Level 5 to 20: 34% to 49% and 6.5 to 8
+            // seconds, then 1% and 0.05 seconds per level. It does not break Stealth.
+            let wc = sebbuild.poe_sim_timeline.WarcryEntry.empty()
+            let lv = std.num.max(5i32, eff_lv)
+            wc.active = true
+            wc.does_not_break_stealth = true
+            wc.use_s = cry_use_s(ws_stats, 0.0)
+            wc.cd_s = 6.0 / cry_cdr_rate
+            wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 5i32, 30.0, 85.0)
+            wc.requires_glory = sup_zerphi_glory_req
+            wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
+            wc.empower_extra_chaos = (29.0 + lv.to_f64() + (if rf.gemling_alt_quality { 0.0 } else { 0.5 * eff_q })) / 100.0
+            wc.fate_link_dur_s = 6.5 + 0.10 * (std.num.min(lv, 20i32) - 5i32).to_f64() + 0.05 * std.num.max(0i32, lv - 20i32).to_f64()
+                + (if rf.gemling_alt_quality { 0.10 * eff_q } else { 0.0 })
+            wc.fate_link_share = 0.25
+            wc.cry = cry_traits(world, sk, ws_stats, 6.0)
+            rf.whispers = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "infernal cry" {
             // Audit A #29: `Infernal_Cry.txt:46-75` — Cost 24-85 Mana, (32-49)% extra Fire (Lv 3-20), +0-10% extra Fire from quality.
             rf.has_infernal_cry = true
             rf.ic_zerphi_req = sup_zerphi_glory_req
-            rf.ic_rage_per_power = use_supports.rage_per_power
+            rf.ic_cry = cry_traits(world, sk, ws_stats, 4.0)
+            rf.ic_use_s = cry_use_s(ws_stats, 0.0)
             rf.ic_gem_lv = eff_lv
             rf.ic_supports = sk.supports.clone()
             rf.ic_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
-            rf.ic_cd_s = 8.0 / util_cdr_rate
+            rf.ic_cd_s = 8.0 / cry_cdr_rate
             rf.ic_extra_fire_frac = (interp_skill_val(eff_lv, 3i32, 20i32, 32.0, 49.0) + 0.5 * std.f64.min(20.0, eff_q)) / 100.0
             rf.ic_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
-            rf.ic_extra_empowered = 0i32
             rf.ic_combust_on_death_pct = 0.0
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if curse_min_level(sn) > 0i32 {
@@ -5577,6 +5613,7 @@ priv fn scan_timeline_run_flags(
     rf1.has_archon = rf1.has_archon || rf2.has_archon
     rf1.has_echoing_strikes = rf1.has_echoing_strikes || rf2.has_echoing_strikes
     if rf1.intimidate is .None { rf1.intimidate = rf2.intimidate }
+    if rf1.whispers is .None { rf1.whispers = rf2.whispers }
     rf1.has_infernal_cry = rf1.has_infernal_cry || rf2.has_infernal_cry
     rf1.has_buried_blade_source = rf1.has_buried_blade_source || rf2.has_buried_blade_source
     rf1.has_impale_source = rf1.has_impale_source || rf2.has_impale_source
@@ -5875,6 +5912,9 @@ priv fn eval_step_with_ctx(
     if ctx.ic_extra_fire_frac > 0.0 && st.util.empowered_left > 0i32
         && ctx.tpl.is_attack && ctx.tpl.is_melee && !ctx.is_herald_primary {
         dyn_st.empowered_extra_fire = ctx.ic_extra_fire_frac
+    }
+    if st.util.wc_chaos_empowered_left > 0i32 && ctx.tpl.is_attack && !ctx.is_herald_primary {
+        dyn_st.empowered_extra_chaos = st.util.wc_chaos_extra
     }
     dyn_st.enemy_armour_broken = arm_broken
     // Heavy Frost (4959) checks active frozen status at timestamp `t` (never unconditional).
@@ -6258,7 +6298,7 @@ priv fn build_utility_state(
         || rf.has_defiance_banner || rf.has_dread_banner || rf.has_cfrenzy
         || rf.has_charge_reg || rf.has_archon || rf.has_shroud || rf.has_engage_ws3
         || rf.has_seething_metal || rf.has_slicing_winds || rf.has_echoing_strikes
-        || rf.has_botb || rf.has_rending_dash || rf.has_infernal_cry || (rf.intimidate is .Some(_)) || rf.has_saa
+        || rf.has_botb || rf.has_rending_dash || rf.has_infernal_cry || (rf.intimidate is .Some(_)) || (rf.whispers is .Some(_)) || rf.has_saa
         || rf.has_skewer || rf.has_blood_of_arena || rf.extra_blood_loss_kill_leech_pct > 0.0
         || rf.vs_burst_count > 0i32
         || (rf.has_jagged_edge && rf.has_impale_source)
@@ -6556,22 +6596,29 @@ priv fn build_utility_state(
     }
     if rf.intimidate is .Some(wc) {
         u.warcries[0u64] = wc
-        if rf.no_rage_effect { u.warcries[0u64].rage_per_power = 0.0 }
         u.warcry_count = 1i32
+    }
+    if rf.whispers is .Some(wc) {
+        // A place of its own, so a replay records who used it.
+        u.warcries[1u64] = wc
+        u.warcry_count = 2i32
+    }
+    if rf.no_rage_effect {
+        for i in 0u64..u.warcry_count.to_u64() { u.warcries[i].cry.rage_per_power = 0.0 }
     }
     if rf.has_infernal_cry {
         // Audit A #29: Real mana cost, 0.8s use time, CDR-scaled 8.0s CD, Combust weapon attack (`Infernal_Cry.txt:47-75`).
         u.has_infernal_cry = true
         u.ic_zerphi_req = rf.ic_zerphi_req
-        u.ic_raging_cry_rage = if rf.no_rage_effect { 0.0 } else { rf.ic_rage_per_power }
-        u.ic_use_s = 0.8
+        u.ic_cry = rf.ic_cry
+        if rf.no_rage_effect { u.ic_cry.rage_per_power = 0.0 }
+        u.ic_use_s = rf.ic_use_s
         u.ic_cd_s = rf.ic_cd_s
         for link in rf.ic_supports.view_of() {
             if link == "Paquate's Pact" { u.ic_paquate = true }
         }
         u.ic_life_rec_pct_per_sec_cd = rf.ic_life_rec_pct_per_sec_cd
         u.ic_mana = rf.ic_mana
-        u.ic_extra_empowered = rf.ic_extra_empowered
         u.ic_combust_on_death_pct = 0.0
         u.ic_combust_base_hit_dmg = rf.ic_combust_base_hit_dmg
         u.ic_corpse_power = rf.ic_corpse_power

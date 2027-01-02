@@ -203,6 +203,8 @@ fn volley_through(
     let aim = st.packs_killed % n
     let pack = st.packs_killed - aim
     let own = std.f64.max(1.0, std.f64.round(st.volley_hits[aim.to_u64()]))
+    let chaos: [f64; 10] = [0.0; 10]
+    chaos[aim.to_u64()] = hit.chaos_share * std.f64.min(hit.damage, std.f64.max(0.0, st.mob_hp))
     for j in (aim + 1i32)..n {
         let i = j.to_u64()
         let share = st.volley_hits[i] / own
@@ -212,6 +214,8 @@ fn volley_through(
         poison_nearby(mut st, cfg, mut session, t, pack + j, one)
         st.near[i].hit_t = t
         gain_from_enemy(mut session, t, hit.gain, share)
-        let _ = hurt_nearby(mut st, cfg, mut session, t, hit.damage * share, pack + aim, pack + j)
+        let (dealt, _) = hurt_nearby(mut st, cfg, mut session, t, hit.damage * share, pack + aim, pack + j)
+        chaos[i] = hit.chaos_share * std.f64.min(dealt, hit.damage * share)
     }
+    if hit.chaos_share > 0.0 { share_fate(mut st, cfg, mut session, t, chaos) }
 }

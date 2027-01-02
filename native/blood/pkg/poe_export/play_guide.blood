@@ -19,8 +19,8 @@ struct Press {
 }
 
 // Bits, order and conditions follow poe_sim_timeline/utilities.blood
-// step_utility_casts_session. Intimidate is its only warcry entry besides
-// Infernal Cry, and Despair, Enfeeble and Temporal Chains its hand-cast curses.
+// step_utility_casts_session. Despair, Enfeeble and Temporal Chains are its
+// hand-cast curses.
 fn press_rule(name: str) -> Option<PressRule> {
     match sebbuild.poe_types.norm_key(name) {
         "engage" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_ENGAGE, rank: 1i32, when: .Refill }),
@@ -33,7 +33,8 @@ fn press_rule(name: str) -> Option<PressRule> {
         "sniper's mark" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SMARK, rank: 8i32, when: .KeepUp }),
         "skewer" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SKEWER, rank: 9i32, when: .Opening }),
         "infernal cry" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_INFERNAL_CRY, rank: 10i32, when: .WhenReady }),
-        "intimidate" => .Some(PressRule { mask: 255u64 << 40u64, rank: 11i32, when: .WhenReady }),
+        "intimidate" => .Some(PressRule { mask: 1u64 << 40u64, rank: 11i32, when: .WhenReady }),
+        "whispers of the damned" => .Some(PressRule { mask: 1u64 << 41u64, rank: 24i32, when: .WhenReady }),
         "blade conduit" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SHOCKED_GROUND, rank: 12i32, when: .KeepUp }),
         "slicing winds" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SLICING_WINDS, rank: 13i32, when: .KeepUp }),
         "echoing strikes" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_ECHOING_STRIKES, rank: 14i32, when: .WhenReady }),
@@ -50,7 +51,7 @@ fn press_rule(name: str) -> Option<PressRule> {
     }
 }
 
-const LAST_PRESS_RANK: i32 = 23i32
+const LAST_PRESS_RANK: i32 = 24i32
 
 fn recorded_presses(st: sebbuild.poe_types.BuildState, tl: sebbuild.poe_types.TimelineReport) -> Vec<Press> {
     let out = Vec.new<Press>()

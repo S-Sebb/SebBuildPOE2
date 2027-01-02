@@ -1,0 +1,104 @@
+namespace sebbuild.poe_sim_timeline
+
+priv fn cry_cfg(layout: PackLayout) -> TimelineConfig {
+    let cfg = make_base_cfg(.Clear, 60.0)
+    cfg.monster_base_life = 1000.0
+    cfg.replay = PackReplay { layout: layout, foe_speed: 0.0 }
+    cfg
+}
+
+// Standing in the middle of the first pack.
+priv fn in_first_pack(cfg: TimelineConfig) -> TimelineState {
+    let st = TimelineState.new(cfg)
+    st.entered = 0i32
+    st.foes = foes_of_pack(cfg, 0i32, 0.0)
+    st
+}
+
+test "a Warcry counts the Power of everyone alive in range and always Empowers one Attack" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg)
+    // One rare, two magic and seven normal enemies.
+    assert power_in_range(st, cfg, 4.0) == 16.0
+    assert power_in_range(st, cfg, 0.5) == 5.0
+    st.nearby_damage[1u64] = 1e9
+    assert power_in_range(st, cfg, 4.0) == 14.0
+    // The next pack has not been reached yet.
+    st.packs_killed = 10i32
+    assert power_in_range(st, cfg, 4.0) == 0.0
+    assert empowered_by(0.0) == 0i32 && empowered_by(1.0) == 1i32 && empowered_by(20.0) == 2i32 && empowered_by(300.0) == 5i32
+}
+
+test "a player shouts at a pack and not at what is left of it" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg)
+    let cry = CryTraits {}
+    assert cry.ready(CryRun {}, st, cfg, 0.0) && !cry.ready(CryRun {}, st, cfg, 1.0)
+    for j in 1u64..9u64 { st.nearby_damage[j] = 1e9 }
+    assert !cry.ready(CryRun {}, st, cfg, 0.0)
+}
+
+test "Echoing Cry shouts three times at half the Power, and again only after 10 metres" {
+    let cfg = make_base_cfg(.Boss, 60.0)
+    cfg.monster_power = 40.0
+    let st = TimelineState.new(cfg)
+    let cry = CryTraits { extra_empowered: 1i32 }
+    cry.add_support("echoing cry")
+    let run = CryRun {}
+    assert cry.shout(mut run, mut st, cfg, 0.0, 0.0) == 3i32
+    assert cry.echo(mut run, mut st, cfg) == 0i32
+    st.t = 1.3
+    assert cry.echo(mut run, mut st, cfg) == 2i32
+    st.t = 9.0
+    assert cry.echo(mut run, mut st, cfg) == 2i32 && run.echoes_left == 0i32
+    assert !cry.ready(run, st, cfg, 0.0)
+    st.walked_m = 10.0
+    assert cry.ready(run, st, cfg, 0.0)
+}
+
+test "Enraged Warcry pays Rage for the cooldown, and Tireless keeps every fourth Attack" {
+    let cfg = make_base_cfg(.Boss, 60.0)
+    let st = TimelineState.new(cfg)
+    let cry = CryTraits {}
+    cry.add_support("enraged warcry ii")
+    st.rage = 14.0
+    assert !cry.ready(CryRun {}, st, cfg, 5.0)
+    st.rage = 18.0
+    assert cry.ready(CryRun {}, st, cfg, 5.0)
+    let run = CryRun {}
+    let _ = cry.shout(mut run, mut st, cfg, 0.0, 5.0)
+    assert st.rage == 3.0
+    let calm = CryTraits {}
+    calm.add_support("tireless")
+    let (left, attacks, kept) = (3i32, 0i32, CryRun {})
+    while left > 0i32 {
+        left = calm.after_attack(mut kept, left)
+        attacks += 1i32
+    }
+    assert attacks == 3i32
+    left = 3i32
+    while left > 0i32 {
+        left = calm.after_attack(mut kept, left)
+        attacks += 1i32
+    }
+    assert attacks == 7i32
+}
+
+test "linked enemies lose Life to the Chaos damage the others take" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.mob_hp = pack_life(cfg, 0i32)
+    let whole = st.mob_hp
+    st.util.fate_link_share = 0.25
+    let taken: [f64; 10] = [0.0; 10]
+    taken[0u64] = 80.0
+    taken[1u64] = 80.0
+    share_fate(mut st, cfg, mut s, 0.0, taken)
+    assert st.nearby_damage[2u64] == 0.0
+    // Ten linked enemies: half of 25%.
+    st.util.fate_link_until = 5.0
+    share_fate(mut st, cfg, mut s, 0.0, taken)
+    assert std.f64.abs(st.nearby_damage[2u64] - 20.0) < 1e-9
+    assert std.f64.abs(st.nearby_damage[1u64] - 10.0) < 1e-9 && std.f64.abs(st.mob_hp - whole + 10.0) < 1e-9
+}

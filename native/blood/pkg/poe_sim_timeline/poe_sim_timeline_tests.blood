@@ -2884,8 +2884,8 @@ test "R13-12 Deliberation movement-speed penalty reduces clear coverage" {
 }
 
 test "R13-13 Infernal Cry power<10, Jagged Edge shards, BotB slam area, and Worldcutter Blood/Sand" {
-    // 1. Infernal Cry on monster_power = 5.0 -> 0 empowered attacks (no forced min 1).
-    let cfg_ic = make_base_cfg(.Clear, 2.0)
+    // 1. Infernal_Cry.txt:65, "minimum benefit if monster power present": 5 Power still Empower one.
+    let cfg_ic = make_base_cfg(.Boss, 2.0)
     cfg_ic.monster_power = 5.0
     cfg_ic.init_utilities.enabled = true
     cfg_ic.init_utilities.has_infernal_cry = true
@@ -2895,7 +2895,7 @@ test "R13-13 Infernal Cry power<10, Jagged Edge shards, BotB slam area, and Worl
     let did_ic: bool = step_utility_casts(mut st_ic, cfg_ic, h_ic)
     let _ = sebbuild.combat_sim.combat_session_drop(h_ic)
     assert did_ic
-    assert st_ic.util.empowered_left == 0i32
+    assert st_ic.util.empowered_left == 1i32
 
     // 2. Jagged Edge shards added ONLY on Impale extraction, 8s duration, cap min(21, lv+1).
     let cfg_je = make_base_cfg(.Boss, 10.0)

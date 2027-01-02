@@ -1685,7 +1685,7 @@ test "W14B-01 Round 10 Astra 1/2/3 regression tests" {
         ]
         let rf_u = scan_timeline_run_flags_for_ws(world, st_util, mk_test_stage_w14b(95i32, false), 1u8, ws_v, std.Map.new<str, i32>())
         let u_st = build_utility_state(rf_u, true, 100.0, 0.5, 1.0)
-        assert u_st.ic_extra_empowered == 0i32
+        assert u_st.ic_cry.extra_empowered == 0i32
         assert std.f64.abs(u_st.ic_use_s - 0.8) < 1e-6
         assert std.f64.abs(u_st.ic_cd_s - 8.0) < 1e-6
         assert std.f64.abs(u_st.ic_combust_on_death_pct - 0.0) < 1e-6

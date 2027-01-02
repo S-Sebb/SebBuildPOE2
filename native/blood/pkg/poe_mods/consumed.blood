@@ -448,6 +448,7 @@ fn passive_rows() -> Vec<StatRow> {
         glob("attack_area_of_effect_+%_while_wielding_quarterstaff", sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC),
         glob("two_handed_melee_area_of_effect_+%", sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC),
         glob("slam_skill_area_of_effect_+%", sebbuild.poe_types.STAT_SLAM_AOE_INC), glob("warcry_skill_area_of_effect_+%", sebbuild.poe_types.STAT_WARCRY_AOE_INC),
+        glob("warcry_monster_power_+%", sebbuild.poe_types.STAT_WARCRY_POWER_INC), glob("warcry_empowers_next_x_melee_attacks", sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER),
         glob("area_of_effect_+%_with_herald_skills", sebbuild.poe_types.STAT_HERALD_AOE_INC),
         scaled("additional_critical_strike_chance_permyriad_with_herald_skills", sebbuild.poe_types.STAT_HERALD_CRIT_CHANCE, 0.01),
         glob("attack_and_cast_speed_+%_with_lightning_skills", sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC),

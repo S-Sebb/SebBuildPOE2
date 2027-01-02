@@ -1986,12 +1986,11 @@ pub fn step_utility_casts_session(
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             // Consume 1 Infernal Cry empowerment charge if still active when melee Skewer fires.
             let sk_ic_bonus: f64 = 0.0
-            if st.util.empowered_left > 0i32 {
-                st.util.empowered_left = st.util.empowered_left - 1i32
-                if st.util.ic_extra_fire_pct > 0.0 && eff_sk_dmg > 0.0 {
-                    sk_ic_bonus = eff_sk_dmg * (st.util.ic_extra_fire_pct / 100.0)
-                }
+            if st.util.empowered_left > 0i32 && st.util.ic_extra_fire_pct > 0.0 && eff_sk_dmg > 0.0 {
+                sk_ic_bonus = eff_sk_dmg * (st.util.ic_extra_fire_pct / 100.0)
             }
+            if st.util.wc_chaos_empowered_left > 0i32 && eff_sk_dmg > 0.0 { sk_ic_bonus += eff_sk_dmg * st.util.wc_chaos_extra }
+            spend_empowered(mut st, true)
             let rf_more = if rf_ok && st.util.skewer_rf_cost > 0.0 { st.util.skewer_rf_more } else { 1.0 }
             let sk_dmg_after_ic: f64 = (eff_sk_dmg + sk_ic_bonus) * rf_more
             if sk_base > 0.0 {
@@ -2144,9 +2143,10 @@ pub fn step_utility_casts_session(
         }
     }
 
-    // 9. Infernal Cry (Infernal_Cry.txt:50-54: floor(enemy_power / 10.0), NO forced min 1).
-    if st.util.has_infernal_cry && !st.util.has_no_warcries
-        && t >= st.util.next_warcry_t - 1e-9 && st.util.empowered_left <= 0i32
+    // 9. Infernal Cry.
+    step_echoes(mut st, cfg)
+    if st.util.has_infernal_cry && !st.util.has_no_warcries && st.util.empowered_left <= 0i32
+        && st.util.ic_cry.ready(st.util.ic_run, st, cfg, st.util.next_warcry_t)
         && st.util.ic_zerphi >= st.util.ic_zerphi_req - 1e-9
         && session.try_mana_cost(t, st.util.ic_mana, false)
     {
@@ -2159,17 +2159,12 @@ pub fn step_utility_casts_session(
         record_manual_use(mut st, ACT_INFERNAL_CRY)
         st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
         record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
-        let mp_clamped: f64 = std.f64.clamp(pack_power(cfg, st.packs_killed), 0.0, 50.0)
-        let base_emp: i32 = std.f64.floor(mp_clamped / 10.0).to_i32()
-        st.util.empowered_left = base_emp + st.util.ic_extra_empowered + spend_rage_on_warcry(mut st, cfg)
+        let run = st.util.ic_run
+        st.util.empowered_left = st.util.ic_cry.shout(mut run, mut st, cfg, t, st.util.next_warcry_t)
+        st.util.ic_run = run
         st.util.next_warcry_t = st.t + st.util.ic_cd_s
         apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, st.util.ic_cd_s)
         st.util.ic_destabilised_until = st.t + 8.0
-        if st.util.ic_raging_cry_rage > 0.0 {
-            gain_rage(mut st, cfg, pack_power(cfg, st.packs_killed) * st.util.ic_raging_cry_rage)
-            if pack_power(cfg, st.packs_killed) > 0.0 { st.last_rage_t = st.t }
-            st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
-        }
         return true
     }
 
@@ -2177,7 +2172,8 @@ pub fn step_utility_casts_session(
     let wc_n: i32 = st.util.warcry_count
     for wi in 0i32..wc_n {
         let wu: u64 = wi.to_u64()
-        if !st.util.warcries[wu].active || st.util.has_no_warcries || t < st.util.warcries[wu].next_t - 1e-9 {
+        if !st.util.warcries[wu].active || st.util.has_no_warcries
+            || !st.util.warcries[wu].cry.ready(st.util.warcries[wu].run, st, cfg, st.util.warcries[wu].next_t) {
             continue
         }
         if st.util.warcries[wu].requires_glory > 0.0
@@ -2207,9 +2203,9 @@ pub fn step_utility_casts_session(
         record_manual_use(mut st, 1u64 << (40u64 + wu))
         st.activated_mask = st.activated_mask | ACT_WARCRY
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
-        let mp_clamped: i32 = std.num.clamp(pack_power(cfg, st.packs_killed).to_i32(), 1i32, 50i32)
-        let emp_base: i32 = mp_clamped / 10i32
-        let wc_emp: i32 = (if emp_base > 1i32 { emp_base } else { 1i32 }) + st.util.warcries[wu].extra_empowered + spend_rage_on_warcry(mut st, cfg)
+        let run = st.util.warcries[wu].run
+        let wc_emp: i32 = st.util.warcries[wu].cry.shout(mut run, mut st, cfg, t, st.util.warcries[wu].next_t)
+        st.util.warcries[wu].run = run
         st.util.warcries[wu].next_t = st.t + st.util.warcries[wu].cd_s
         apply_second_wind_life_rec(
             mut st,
@@ -2241,11 +2237,6 @@ pub fn step_utility_casts_session(
         if st.util.warcries[wu].empower_slam_aftershock {
             st.activated_mask = st.activated_mask | ACT_SEISMIC_CRY
             st.util.seismic_slam_left = wc_emp
-        }
-        if st.util.warcries[wu].rage_per_power > 0.0 {
-            gain_rage(mut st, cfg, pack_power(cfg, st.packs_killed) * st.util.warcries[wu].rage_per_power)
-            if pack_power(cfg, st.packs_killed) > 0.0 { st.last_rage_t = st.t }
-            st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
         }
         return true
     }
@@ -2842,7 +2833,8 @@ pub fn step_attack_triggered_effects(
         }
 
         // Fate Link chaos splash (Clear / ExpeditionClear only)
-        if !is_boss && t < st.util.fate_link_until && h_pch > 0.0 {
+        // The replays of packs follow each enemy (`share_fate`).
+        if !is_boss && cfg.replay.size() == 0i32 && t < st.util.fate_link_until && h_pch > 0.0 {
             let n_t: i32 = std.num.clamp(std.f64.floor(hit.aoe_cov * 2.0 + 0.5).to_i32(), 1i32, 5i32)
             let fl_share: f64 = st.util.fate_link_share * std.f64.max(0.50, 1.0 - 0.10 * n_t.to_f64())
             st.total_direct_dmg = st.total_direct_dmg + h_pch * fl_share * n_hits.to_f64() * frac

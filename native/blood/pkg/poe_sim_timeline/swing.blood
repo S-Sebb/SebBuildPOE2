@@ -126,6 +126,7 @@ pub struct SwingHit {
     pub ambush: bool = false,
     pub low_life_more: f64 = 1.0,   // as in HitEvalOutput
     pub met_low_life: bool = false,
+    pub chaos_share: f64 = 0.0,     // of the damage
     pub blast_m: f64 = 1.5,         // radius of Virulent Burst, or of the serpent's bite
     pub thrown: bool = false,       // `volley_hits` says who is hit
     pub gain: OnHitGain = OnHitGain {},
@@ -211,6 +212,8 @@ fn swing_through(
     if n == 0i32 || (hit.damage <= 0.0 && hit.dash_damage <= 0.0) { return }
     let aim = st.packs_killed % n
     let pack = st.packs_killed - aim
+    let chaos: [f64; 10] = [0.0; 10]
+    chaos[aim.to_u64()] = hit.chaos_share * std.f64.min(hit.damage + hit.dash_damage, std.f64.max(0.0, st.mob_hp))
     for j in (aim + 1i32)..n {
         let i = j.to_u64()
         let in_arc = swing_hits(p, st.foes, st.stand_x, st.stand_y, aim.to_u64(), i, hit.ambush)
@@ -237,12 +240,14 @@ fn swing_through(
         let execute = if low == hit.met_low_life { 1.0 } else if low { hit.low_life_more } else { 1.0 / hit.low_life_more }
         let damage = execute * ((if in_arc { hit.damage } else { 0.0 }) + (if in_path { hit.dash_damage } else { 0.0 }))
         let over = st.util.gear.overkill_share * (damage - life + st.nearby_damage[i])
-        let (_, died) = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
+        let (dealt, died) = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
+        chaos[i] = hit.chaos_share * std.f64.min(dealt, damage)
         if !died || over <= 0.0 { continue }
         for k in (aim + 1i32)..n {
             if in_pack_radius(st.foes, i, k.to_u64(), OVERKILL_SPLASH_M) { let _ = hurt_nearby(mut st, cfg, mut session, t, over, pack + aim, pack + k) }
         }
     }
+    if hit.chaos_share > 0.0 { share_fate(mut st, cfg, mut session, t, chaos) }
 }
 
 const REND_PATH_M: f64 = 9.0

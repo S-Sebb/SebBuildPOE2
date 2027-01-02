@@ -12,7 +12,7 @@ test "Rage and charge supports only affect linked uses with the required resourc
     let pb = std.Map.new<str, i32>()
     let active = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
     let inactive = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
-    assert build_utility_state(active, true, 100.0, 0.5, 1.0).ic_raging_cry_rage == 0.8
+    assert build_utility_state(active, true, 100.0, 0.5, 1.0).ic_cry.rage_per_power == 0.8
     assert !inactive.has_infernal_cry
     state.skills = [
         sebbuild.poe_types.EquippedSkill {
