@@ -819,10 +819,8 @@ pub fn single_item_cost_div(
         it.cost_div
     }
     let sock_c: f64 = 0.0
-    if tier != .Campaign {
-        for aug in it.augments {
-            sock_c = sock_c + sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, aug).div
-        }
+    for aug in it.augments {
+        sock_c = sock_c + sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, aug).div
     }
     let tot = base_c + sock_c
     if tot > 0.0 { tot } else { 0.0 }
