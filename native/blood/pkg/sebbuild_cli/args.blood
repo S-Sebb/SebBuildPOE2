@@ -45,6 +45,7 @@ pub struct ImportArgs {
     pub paths: Vec<str>,
     pub out_dir: Option<str> = .None,
     pub as_json: bool = false,
+    pub no_sim: bool = false,
 }
 
 pub enum CliCommand {
@@ -625,7 +626,7 @@ priv fn parse_sim_args(args: [str], start: u64, init_repo_root: Option<str>) -> 
 }
 
 pub fn import_help_text() -> str {
-    "usage: sebbuild import [-h] [--json] [--out-dir DIR] [--repo-root PATH] xml [xml ...]\n\nRead public PoB2 XMLs as builds, simulate them, and list what could not be carried over\nand every line the simulator gives no effect. --out-dir also writes each build back as a\nPoB2 XML, to compare it with the original there.\n"
+    "usage: sebbuild import [-h] [--json] [--no-sim] [--out-dir DIR] [--repo-root PATH] xml [xml ...]\n\nRead public PoB2 XMLs as builds, simulate them, and list what could not be carried over\nand every line the simulator gives no effect. --out-dir also writes each build back as a\nPoB2 XML, to compare it with the original there. --no-sim only reads the files.\n"
 }
 
 priv fn parse_import_args(args: [str], start: u64, init_repo_root: Option<str>) -> ParsedCli fails { CliParseError } {
@@ -636,6 +637,7 @@ priv fn parse_import_args(args: [str], start: u64, init_repo_root: Option<str>) 
         let a = args[i]
         if a == "-h" || a == "--help" { return ParsedCli { repo_root: repo_root, command: .Help } }
         if a == "--json" { out.as_json = true; i += 1u64; continue }
+        if a == "--no-sim" { out.no_sim = true; i += 1u64; continue }
         if a == "--repo-root" || a.starts_with("--repo-root=") {
             let (v, next_i) = take_flag_value(args, i, "--repo-root")?
             repo_root = .Some(v)

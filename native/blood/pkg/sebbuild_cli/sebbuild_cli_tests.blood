@@ -2892,5 +2892,9 @@ test "import takes files and an optional folder" {
         .Import { args } => { assert args.paths == ["a.xml", "b.xml"] && args.out_dir == .Some("back") && args.as_json },
         _ => { assert false },
     }
+    match parse_cli(make_args(["import", "--no-sim", "a.xml"]).view_of())?.command {
+        .Import { args } => { assert args.no_sim && args.paths == ["a.xml"] },
+        _ => { assert false },
+    }
     assert_parse_fails(make_args(["import", "--json"]).view_of())
 }

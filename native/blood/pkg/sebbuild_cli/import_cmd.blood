@@ -107,6 +107,9 @@ priv fn write_row(mut w: std.json.Writer, r: ImportRow) {
             if !r.saved_as.is_empty() { w.field_str("exported", r.saved_as) }
             w.key("state")
             try { w.raw(sebbuild.poe_opt_io.serialize_build_state_json(a.state))? } catch { std.json.Bad { .. } => w.null() }
+        } else {
+            w.key("state")
+            try { w.raw(sebbuild.poe_opt_io.serialize_build_state_json(b.state))? } catch { std.json.Bad { .. } => w.null() }
         }
     }
     w.end_object()
@@ -152,6 +155,7 @@ pub fn run_import_command(root: str, args: ImportArgs) -> CmdOutput needs { std.
         if !t.2.is_empty() { return ImportRow { path: t.0.clone(), problem: t.2.clone() } }
         let xml = try { sebbuild.poe_pob_runner.parse_xml(t.1)? } catch { e => return ImportRow { path: t.0.clone(), problem: e.message } }
         let b = sebbuild.poe_import.import_build(world, xml)
+        if args.no_sim { return ImportRow { path: t.0.clone(), build: .Some(b) } }
         let a = sebbuild.poe_import.assess(world, b)
         ImportRow { path: t.0.clone(), build: .Some(b), result: .Some(a) }
     })

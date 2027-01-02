@@ -6,6 +6,7 @@ Reads a PoB2 XML into one of our builds and simulates it:
 sebbuild import build.xml            # summary
 sebbuild import *.xml --json         # everything, with the full state
 sebbuild import build.xml --out-dir back/   # also write it back as a PoB2 XML
+sebbuild import *.xml --json --no-sim   # only read them, about 30 files a second
 ```
 
 It reports three lists: what could not be carried over, every line, passive and support our
