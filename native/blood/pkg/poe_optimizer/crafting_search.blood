@@ -1,0 +1,51 @@
+// What currency can do to a finished rare. Each way gives items that the search simulates like
+// any other. Nothing here ranks a modifier.
+namespace sebbuild.poe_optimizer
+
+// The crafted modifiers no ordinary affix gives: Perfect and Corrupted Essences and Alloys
+// (crafted_mods_1.0.json, special_mods_1.0.json). An item holds one (Keywords.txt:6108), so
+// a new one replaces the old. The other essences give ordinary affixes, which
+// `append_affix_moves` tries already.
+priv fn crafted_upgrades(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, item: sebbuild.poe_types.LiteralItem,
+    base: sebbuild.poe_types.BaseItemDef, table: str, tags: [str],
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let slot = essence_slot_for_base(base.item_class, tags)
+    if slot.is_empty() { return out }
+    let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
+    let weapon = is_weapon_item_class(base.item_class)
+    let plain = item.clone()
+    plain.affixes = []
+    for a in item.affixes { if !a.is_essence { plain.affixes.push(a.clone()) } }
+    let cap = std.num.min(item.ilvl, stage.ilvl_cap)
+    for e in world.items.special_mods.essences.view_of() {
+        if e.tier_class != "Perfect" && e.tier_class != "Corrupted" && e.tier_class != "Alloy" { continue }
+        if !sebbuild.poe_gear_synth.validate_essence_policy(stage.tier, e.tier_class) { continue }
+        for sm in e.slot_mods.view_of() {
+            if sm.slot != slot || !sm.resolved || (sm.affix != "Prefix" && sm.affix != "Suffix") || sm.level <= 0i32 || sm.level > cap { continue }
+            let m = sebbuild.poe_items.SpecialModEntry {
+                id: e.name.clone(), name: e.name.clone(), affix: sm.affix.clone(), level: sm.level,
+                group_name: sm.group_name.clone(), family_id: sm.family_id, tag: "", category: "", mod_type: "",
+                lines: sm.lines.clone(), tag_mask: 0u64, spawnable: true,
+            }
+            if !does_something(world, class, m) { continue }
+            let r = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, sm.affix == "Prefix", 1.0)
+            let crafted = sebbuild.poe_types.ValidatedAffix {
+                table: table.clone(), mod_name: e.name.clone(), is_prefix: r.is_prefix, level: sm.level, families: [r.group.clone()],
+                values: r.values.clone(), text: r.text.clone(), is_essence: true, tags: sm.tags.clone(), stats: r.stats.clone(),
+            }
+            let more = plain.clone()
+            more.affixes.push(crafted.clone())
+            if rare_policy_errors(stage, weapon, more.affixes.view_of()) == 0u64 { out.push(more); continue }
+            // No room, so it takes the place of an ordinary affix. Which one is for the simulation.
+            for i in 0u64..plain.affixes.len() {
+                if plain.affixes[i].is_desecrated || plain.affixes[i].tags.contains("fractured") { continue }
+                let trial = plain.clone()
+                trial.affixes[i] = crafted.clone()
+                if rare_policy_errors(stage, weapon, trial.affixes.view_of()) == 0u64 { out.push(trial) }
+            }
+        }
+    }
+    out
+}

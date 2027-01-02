@@ -16,29 +16,15 @@ priv fn special_priority(group: str) -> f64 {
     }
 }
 
-priv fn essence_slot_for_class(cls: str) -> str {
+priv fn essence_slot_for_base(cls: str, tags: [str]) -> str {
+    let shield = for t in tags { if t.ends_with("_shield") { break t.clone() } } else { "" }
     match cls {
         "Gloves" | "Boots" => cls.clone(),
         "Foci" => "Focus",
         "Quarterstaves" => "Warstaff",
         "Staves" => "Staff",
-        "Shields" => "",
+        "Shields" => match shield { "str_shield" => "TowerShield", "str_dex_shield" => "Targe", "str_int_shield" => "CrestShield", _ => "" },
         _ => if cls.ends_with("s") { cls[0u64..(cls.len() - 1u64)].clone() } else { "" },
-    }
-}
-
-// special_mods_1.0.json:24469-24603 gives slot->mod_id. GGPK
-// PathOfBuilding-PoE2 dev src/Data/ModItem.lua:448,454,985,1143,
-// 1283,1389 supplies mod levels, distinct from the currency drop level.
-priv fn hysteria_affix_level(mod_id: str) -> i32 {
-    match mod_id {
-        "StunThreshold10" => 72i32,
-        "MovementVelocity5" => 65i32,
-        "ManaRegeneration5" => 55i32,
-        "CriticalMultiplier4" => 45i32,
-        "EnergyShieldRechargeRate5______" => 66i32,
-        "DamageTakenGainedAsLife4_" => 68i32,
-        _ => 0i32,
     }
 }
 
@@ -88,14 +74,14 @@ priv fn stage_special_upgrades(
         entry.is_desecrated = true
         des.push(entry)
     }
-    let slot = essence_slot_for_class(base.item_class)
+    let slot = essence_slot_for_base(base.item_class, tags)
     if !existing_ess && !slot.is_empty() {
         for e in world.items.special_mods.essences.view_of() {
             let hysteria = e.name == "Essence of Hysteria"
-            if e.tier_class == "Corrupted" && !hysteria { continue }
+            if (e.tier_class == "Corrupted" && !hysteria) || e.tier_class == "Alloy" { continue }
             for sm in e.slot_mods.view_of() {
                 if sm.slot != slot || !sm.resolved || sm.lines.len() != 1u64 || (sm.affix != "Prefix" && sm.affix != "Suffix") { continue }
-                let lv = if hysteria { hysteria_affix_level(sm.mod_id) } else { e.tier_level }
+                let lv = if sm.level > 0i32 { sm.level } else { e.tier_level }
                 if lv <= 0i32 || lv > cap { continue }
                 let score = if hysteria { 10.0 } else { special_priority(sm.group_name) }
                 if score <= 0.0 || sm.lines[0].contains(" or ") { continue }
@@ -217,6 +203,7 @@ priv fn other_rare_upgrades(
         entry.id = "${sebbuild.poe_types.BLOODFORGED_PREFIX}${m.id}"
         if sebbuild.poe_gear_synth.synthesize_with_affix(item, base.implicit_effects.view_of(), stage, table, entry, sebbuild.poe_items.is_weapon_class(base.item_class)) is .Some(up) { out.push(up) }
     }
+    for up in crafted_upgrades(world, stage, item, base, table, tags) { out.push(up.clone()) }
     if finished.corrupted {
         for i in 0u64..out.len() {
             out[i].corrupted = true

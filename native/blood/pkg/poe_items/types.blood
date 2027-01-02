@@ -396,6 +396,8 @@ pub struct EssenceSlotMod {
     pub family_id: u16,
     pub lines: Vec<str>,
     pub resolved: bool,
+    pub level: i32 = 0i32,    // the modifier's own level, which is not the essence's
+    pub tags: Vec<str> = [],
 }
 
 pub struct EssenceDef {

@@ -182,7 +182,7 @@ priv fn append_affix_moves(
     bare.sacrifice_cost_floor_div = 0.0
     let bare_cost = if sacrificed { sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, bare, stage.tier).0 } else { 0.0 }
     for j in 0u64..(it.affixes.len() + (if sacrificed { 0u64 } else { 1u64 })) {
-        if j < it.affixes.len() && (it.affixes[j].is_desecrated || it.affixes[j].is_essence || it.affixes[j].tags.contains("fractured")) { continue }
+        if j < it.affixes.len() && (it.affixes[j].is_desecrated || (it.affixes[j].is_essence && sacrificed) || it.affixes[j].tags.contains("fractured")) { continue }
         let rest = it.clone()
         rest.affixes = []
         for k in 0u64..it.affixes.len() { if k != j { rest.affixes.push(it.affixes[k].clone()) } }

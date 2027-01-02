@@ -1360,6 +1360,17 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
             }
         }
         assert replaced
+        // An item holds one crafted modifier (Keywords.txt:6108), and no plain rare of Mid holds one.
+        let blade = Vec.new<sebbuild.poe_types.LiteralItem>()
+        for it in stage_rare_alternatives(world, spec, stage, st, .Weapon1, false) { if it.rarity == .Rare && blade.is_empty() { blade.push(it.clone()) } }
+        let crafts = std.Set.new<str>()
+        for it in other_rare_upgrades(world, stage, st, blade[0]) {
+            let n = 0u64
+            for a in it.affixes { if a.is_essence { n = n + 1u64; crafts.insert(a.mod_name.clone()) } }
+            assert n <= 1u64
+        }
+        assert crafts.contains_str("Perfect Essence of Abrasion") && crafts.contains_str("Perfect Essence of Battle") && crafts.contains_str("Sovereign Alloy")
+        for it in other_rare_upgrades(world, spec.stages[7u64], st, blade[0]) { for a in it.affixes { assert !a.is_essence } }
         // Remnant affixes only for a build that collects Remnants.
         let collector = st.clone()
         collector.skills = [sebbuild.poe_types.EquippedSkill { name: "Into the Breach" }]

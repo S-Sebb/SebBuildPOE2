@@ -739,6 +739,8 @@ fn read_essence_list(mut db: ItemDatabase, arr: std.json.Cursor) -> Vec<EssenceD
                                         family_id: fid,
                                         lines: lines,
                                         resolved: sm.bool_or("resolved", false)?,
+                                        level: sm.i64_or("level", 0i64)?.to_i32(),
+                                        tags: match sm.opt_field("tags")? { .Some(t) => read_str_vec(t)?, .None => [] },
                                     })
                                 }
                                 .None => { break }
@@ -874,6 +876,31 @@ fn load_bloodforged_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.F
     }
 }
 
+// Alloys and the essences that special_mods_1.0.json lacks. All of them leave an item's one
+// crafted modifier (poe2db.tw/us/Crafted_Modifier). The file also has the level of each
+// modifier an essence gives.
+fn load_crafted_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read crafted_mods_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        let levels = std.Map.new<str, (i32, Vec<str>)>()
+        let mods = root.field("essence_mods")?
+        while mods.next_field()? is .Some(f) {
+            levels.insert(f.key_str()?, (f.value.i64_or("level", 0i64)?.to_i32(), read_str_vec(f.value.field("tags")?)?))
+        }
+        for e in 0u64..db.special_mods.essences.len() {
+            for m in 0u64..db.special_mods.essences[e].slot_mods.len() {
+                let .Some(known) = levels.lookup(db.special_mods.essences[e].slot_mods[m].mod_id) else { continue }
+                db.special_mods.essences[e].slot_mods[m].level = known.0
+                db.special_mods.essences[e].slot_mods[m].tags = known.1.clone()
+            }
+        }
+        for e in read_essence_list(mut db, root.field("crafts")?)? { db.special_mods.essences.push(e.clone()) }
+    } catch {
+        e => fail json_err("crafted_mods_1.0.json", e)
+    }
+}
+
 // `gems` supplies the skill types, so scopes here match the loaded skills.
 pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
     let db = ItemDatabase.empty()
@@ -885,6 +912,7 @@ pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -
     load_special_mods_into(mut db, std.path.join(poe2db_dir, "special_mods_1.0.json"))?
     load_genesis_mods_into(mut db, std.path.join(poe2db_dir, "genesis_mods_1.0.json"))?
     load_bloodforged_mods_into(mut db, std.path.join(poe2db_dir, "bloodforged_mods_1.0.json"))?
+    load_crafted_mods_into(mut db, std.path.join(poe2db_dir, "crafted_mods_1.0.json"))?
     block_unsupported_lines(mut db)
     db
 }
