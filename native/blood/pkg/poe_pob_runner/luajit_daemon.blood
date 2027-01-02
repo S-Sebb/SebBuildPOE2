@@ -125,6 +125,13 @@ pub fn lua_core_script() -> str {
     b.push_str("            if q.effectId ~= 0 and (not picked or picked.variantEffectId ~= q.effectId) then failValidation(tier .. \": PoB2 did not apply the choice of quest reward node \" .. q.nodeId) end\n")
     b.push_str("        end\n")
     b.push_str("        build.treeTab:SetActiveSpec(specIdx, true)\n")
+    // ItemsTab.lua:2887-2902 checks an off-hand against the stage shown before, and drops a
+    // shield beside a greatsword when only the new tree has Giant's Blood. Put back what the
+    // file equips once the new tree is known, and let PoB2 judge it again.
+    b.push_str("        local offHand = {}\n")
+    b.push_str("        for _, name in ipairs({ \"Weapon 2\", \"Weapon 2 Swap\" }) do\n")
+    b.push_str("            local equipped = build.itemsTab.itemSets[itemSetId] and build.itemsTab.itemSets[itemSetId][name]\n")
+    b.push_str("            offHand[name] = equipped and equipped.selItemId or 0\n        end\n")
     b.push_str("        build.itemsTab:SetActiveItemSet(itemSetId, true)\n")
     b.push_str("        build.skillsTab:SetActiveSkillSet(skillSetId, true)\n")
     b.push_str("        if build.configTab.activeConfigSetId ~= configSetId then build.configTab:SetActiveConfigSet(configSetId, false, true) end\n")
@@ -144,6 +151,9 @@ pub fn lua_core_script() -> str {
     // CalcSetup.lua:2032-33 resolves free grants during the first calculation.
     // Refresh the same assignments as SkillsTab.lua:1265 before reading the
     // sidebar rebuilt by Build.lua:1402-08. Never suppress individual warnings.
+    b.push_str("        for name, id in pairs(offHand) do\n")
+    b.push_str("            if id ~= 0 and build.itemsTab.slots[name].selItemId ~= id then build.itemsTab.slots[name]:SetSelItemId(id) end\n        end\n")
+    b.push_str("        build.itemsTab:PopulateSlots()\n")
     b.push_str("        build.skillsTab:UpdateGlobalGemCountAssignments()\n")
     b.push_str("        local revision = build.outputRevision\n")
     b.push_str("        build.buildFlag = true\n        runCallback(\"OnFrame\")\n")
