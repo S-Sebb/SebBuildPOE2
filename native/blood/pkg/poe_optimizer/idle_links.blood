@@ -72,7 +72,7 @@ priv fn refill_link(
     for k in 0u64..order.len() {
         if dead_passive_count(world, spec, bundle, kw_table, trials[order[k]]) > dead { continue }
         let bar = if best < order.len() { results[best].objective } else { score.objective + 0.000001 }
-        if results[k].legal && results[k].objective > bar && keeps_floors(pool, score, results[k]) && !has_stale_supports(trials[order[k]]) { best = k }
+        if results[k].legal && results[k].objective > bar && keeps_floors(pool, score, results[k]) && !has_stale_supports(world.gems, trials[order[k]]) { best = k }
     }
     if best == order.len() { return (false, trials.len()) }
     st = trials[order[best]].clone()

@@ -11,6 +11,21 @@ pub fn takes_rare_mods(_sup: sebbuild.poe_types.SupportEffect, mp: SupportMechPa
 /// A persistent link that reserves Spirit of its own, such as Vitality.
 pub fn reserves_spirit(sup: sebbuild.poe_types.SupportEffect, _mp: SupportMechParams) -> bool { sup.add_spirit > 0u16 }
 
+/// A support that builds, requires, or spends Combo stacks (`supports_1.0.1.json`).
+pub fn uses_combo(db: GemDB, name: str) -> bool {
+    let .Some(id) = get_support_by_name(db, name) else { return false }
+    let mp = db.support_mech[id.to_u64()]
+    mp.stacks_combo || mp.rewards_combo_spent || mp.extra_combo_chance_pct > 0.0 || mp.combo_cost > 0i32
+}
+
+/// A support that spends or drains Life or Energy Shield on skill use (`supports_1.0.1.json`,
+/// `Medveds_Felling.txt:45-48,69-73`, `Seviras_Devotion.txt:70-107,272-278`, `Atziris_Impatience.txt:46-48,71-75`).
+pub fn spends_life(sup: sebbuild.poe_types.SupportEffect, mp: SupportMechParams) -> bool {
+    sup.costs_life || mp.lose_max_life_mana_es_pct_on_use > 0.0
+        || mp.sacrifice_life_pct_on_use > 0.0 || mp.extra_es_cost_pct_of_mana > 0.0
+        || mp.lineage.has(LINEAGE_MEDVED) || mp.lineage.has(LINEAGE_SEVIRA)
+}
+
 /// The stage's supports of one kind, the highest tier first.
 pub fn stage_links(
     db: GemDB, stage: sebbuild.poe_types.StageSpec, is: fn(sebbuild.poe_types.SupportEffect, SupportMechParams) -> bool,

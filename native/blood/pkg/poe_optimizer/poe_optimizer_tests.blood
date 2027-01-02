@@ -6308,31 +6308,35 @@ test "progression alternatives keep complete packages across distinct equipment 
 }
 
 test "Combo cannot be carried to a dedicated Engage swap but same-set attacks keep their links" {
-    let st = make_test_stage_result(9i32, "Late", 100.0).state.clone()
-    let eq = sebbuild.poe_types.EquippedSkill {
-        name: "Engage", role: "utility", gem_lv: 16i32, quality: 20i32, enabled: true,
-        supports: ["Culmination II", "Ailith's Chimes"], weapon_sets_mask: 4u8,
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let st = make_test_stage_result(9i32, "Late", 100.0).state.clone()
+        let eq = sebbuild.poe_types.EquippedSkill {
+            name: "Engage", role: "utility", gem_lv: 16i32, quality: 20i32, enabled: true,
+            supports: ["Culmination II", "Ailith's Chimes"], weapon_sets_mask: 4u8,
+        }
+        st.primary_boss_skill = "Eviscerate"
+        st.primary_clear_skill = "Cyclone"
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Eviscerate", role: "boss", enabled: true, weapon_sets_mask: 2u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Cyclone", role: "clear", enabled: true, weapon_sets_mask: 1u8 },
+            eq.clone(),
+        ]
+        assert has_lost_combo(world.gems, st)
+        // The same build with its sets numbered in another order.
+        let other = st.clone()
+        other.skills[1u64].weapon_sets_mask = 4u8
+        other.skills[2u64].weapon_sets_mask = 1u8
+        assert has_lost_combo(world.gems, other)
+        other.skills[2u64].weapon_sets_mask = 4u8
+        assert !has_lost_combo(world.gems, other)
+        assert !is_support_allowed_for_skill_role(world.gems, st, eq, "Culmination II")
+        assert !is_support_allowed_for_skill_role(world.gems, st, eq, "Vruun's Inevitability")
+        assert !is_support_allowed_for_skill_role(world.gems, st, eq, "Combo Finisher II")
+        assert is_support_allowed_for_skill_role(world.gems, st, eq, "Rapid Attacks II")
+        eq.weapon_sets_mask = 1u8
+        assert is_support_allowed_for_skill_role(world.gems, st, eq, "Culmination II")
     }
-    st.primary_boss_skill = "Eviscerate"
-    st.primary_clear_skill = "Cyclone"
-    st.skills = [
-        sebbuild.poe_types.EquippedSkill { name: "Eviscerate", role: "boss", enabled: true, weapon_sets_mask: 2u8 },
-        sebbuild.poe_types.EquippedSkill { name: "Cyclone", role: "clear", enabled: true, weapon_sets_mask: 1u8 },
-        eq.clone(),
-    ]
-    assert has_lost_combo(st)
-    // The same build with its sets numbered in another order.
-    let other = st.clone()
-    other.skills[1u64].weapon_sets_mask = 4u8
-    other.skills[2u64].weapon_sets_mask = 1u8
-    assert has_lost_combo(other)
-    other.skills[2u64].weapon_sets_mask = 4u8
-    assert !has_lost_combo(other)
-    assert !is_support_allowed_for_skill_role(st, eq, "Culmination II")
-    assert !is_support_allowed_for_skill_role(st, eq, "Vruun's Inevitability")
-    assert is_support_allowed_for_skill_role(st, eq, "Rapid Attacks II")
-    eq.weapon_sets_mask = 1u8
-    assert is_support_allowed_for_skill_role(st, eq, "Culmination II")
 }
 
 test "paired suffix repair closes the targeted gap before spending a second socket" {

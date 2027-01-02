@@ -887,7 +887,7 @@ priv fn rescue_pack_links(
             let trials = Vec.new<sebbuild.poe_types.BuildState>()
             for m in polish_moves(world, spec, stage, current, score) {
                 if apply_polish_move(world, spec, stage, current, m) is .Some(t) && stage_primary_skills_allowed_opt(t, stage)
-                    && !has_stale_supports(t) && stage_budget_ok(world.economy, t, stage) { trials.push(t) }
+                    && !has_stale_supports(world.gems, t) && stage_budget_ok(world.economy, t, stage) { trials.push(t) }
             }
             found.play(world, spec, stage, failed, left, trials.view_of(), t0, until)
         }

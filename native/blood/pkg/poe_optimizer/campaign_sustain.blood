@@ -92,7 +92,7 @@ priv fn lasting_trial(
     prev: Option<sebbuild.poe_types.UnifiedStageResult>, floor: PolishFloor, dead: u64,
     from: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, t: sebbuild.poe_types.BuildState,
 ) -> Option<LastTrial> {
-    if !stage_primary_skills_allowed_opt(t, stage) || has_stale_supports(t) || !stage_budget_ok(world.economy, t, stage)
+    if !stage_primary_skills_allowed_opt(t, stage) || has_stale_supports(world.gems, t) || !stage_budget_ok(world.economy, t, stage)
         || respec_exceeded_with_csr(prev, stage, t, bundle.csr) || !finalist_tree_ok(bundle, stage, t) { return .None }
     if sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) is .Some(cap) {
         let used = sebbuild.poe_opt_travel_gems.stage_used_rare_attr_points(t.items.view_of())

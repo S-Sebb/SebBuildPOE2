@@ -7954,25 +7954,21 @@ priv fn swap_loses_combo(st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_typ
     eq.enabled && fights != 0u8 && (eq.weapon_sets_mask & fights) == 0u8
 }
 
-priv fn uses_swap_combo(name: str) -> bool {
-    name == "Culmination I" || name == "Culmination II" || name == "Vruun's Inevitability"
-        || name == "Ailith's Chimes" || name == "Practiced Combo"
-}
-
-priv fn has_lost_combo(st: sebbuild.poe_types.BuildState) -> bool {
+priv fn has_lost_combo(db: sebbuild.poe_gems.GemDB, st: sebbuild.poe_types.BuildState) -> bool {
     for eq in st.skills.view_of() {
         if !swap_loses_combo(st, eq) { continue }
-        for name in eq.supports.view_of() { if uses_swap_combo(name) { return true } }
+        for name in eq.supports.view_of() { if sebbuild.poe_gems.uses_combo(db, name) { return true } }
     }
     false
 }
 
 pub fn is_support_allowed_for_skill_role(
+    db: sebbuild.poe_gems.GemDB,
     st: sebbuild.poe_types.BuildState,
     eq: sebbuild.poe_types.EquippedSkill,
     sup_name: str,
 ) -> bool {
-    !uses_swap_combo(sup_name) || !swap_loses_combo(st, eq)
+    !sebbuild.poe_gems.uses_combo(db, sup_name) || !swap_loses_combo(st, eq)
 }
 
 /// Whether `state` has an enabled skill that provides Ready Stance
@@ -8300,7 +8296,7 @@ priv fn is_support_allowed_for_skill_with_flags(
         }
         if !sebbuild.poe_opt_skills_spirit.state_has_life_spend_for_skill(st, db, index) { return false }
     }
-    if !is_support_allowed_for_skill_role(st, eq, sup_name) {
+    if !is_support_allowed_for_skill_role(db, st, eq, sup_name) {
         return false
     }
     let (has_poison, has_bleed, has_non_ailment_dot, is_spell) = flags
@@ -8407,7 +8403,7 @@ priv fn strip_invalid_supports_for_state(
             }
             let glory_ok = sname != "Zerphi's Infamy"
                 || sebbuild.poe_opt_skills_spirit.state_has_life_spend_for_skill(out, world.gems, si.to_i64())
-            if host_ok && glory_ok && !(uses_swap_combo(sname) && swap_loses_combo(out, eq))
+            if host_ok && glory_ok && !(sebbuild.poe_gems.uses_combo(world.gems, sname) && swap_loses_combo(out, eq))
                 && sebbuild.poe_opt_skills_spirit.herald_support_allowed(world.gems, out, eq, sname) {
                 kept.push(sname.clone())
             } else {
@@ -11982,7 +11978,7 @@ fn shared_clear_challenger(
             eq.weapon_sets_mask = 3u8
             eq.supports = []
             for name in sk.supports.view_of() {
-                if is_support_allowed_for_skill_role(trial, eq, name) { eq.supports.push(name.clone()) }
+                if is_support_allowed_for_skill_role(world.gems, trial, eq, name) { eq.supports.push(name.clone()) }
             }
             eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
         }
@@ -12203,7 +12199,7 @@ fn challenge_clear_groups(
         let role = if shared { "both" } else { "clear" }
         let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage, role, mask, ctx) else { continue }
         for link in source.supports.view_of() {
-            if is_support_allowed_for_skill_role(st, eq, link) { eq.supports.push(link.clone()) }
+            if is_support_allowed_for_skill_role(world.gems, st, eq, link) { eq.supports.push(link.clone()) }
         }
         eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
         if eq.support_ids.len() != eq.supports.len() { continue }
@@ -12524,14 +12520,9 @@ fn append_sustain_repairs(
         let kept = Vec.new<str>()
         for j in 0u64..sk.supports.len() {
             let name = sk.supports[j]
-            let life = name == "Medved's Felling" || name == "Sevira's Devotion"
-            if sebbuild.poe_gems.get_support_by_name(world.gems, name) is .Some(id) {
-                // Atziris_Impatience.txt:46-48,71-75. On-use losses are
-                // separate from converted costs, including on utility links.
-                let mech = world.gems.support_mech[id.to_u64()]
-                life = life || world.gems.supports[id.to_u64()].costs_life
-                    || mech.lose_max_life_mana_es_pct_on_use > 0.0
-                    || mech.sacrifice_life_pct_on_use > 0.0 || mech.extra_es_cost_pct_of_mana > 0.0
+            let life = match sebbuild.poe_gems.get_support_by_name(world.gems, name) {
+                .Some(id) => sebbuild.poe_gems.spends_life(world.gems.supports[id.to_u64()], world.gems.support_mech[id.to_u64()]),
+                .None => false,
             }
             if !life {
                 kept.push(name.clone())

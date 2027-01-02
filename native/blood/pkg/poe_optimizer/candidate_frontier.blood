@@ -96,8 +96,8 @@ fn measure_batch(
 
 // Tree refits and gear changes can remove the last source a link needs.
 // Recheck before recording a score or accepting a measured challenger.
-priv fn has_stale_supports(st: sebbuild.poe_types.BuildState) -> bool {
-    if has_lost_combo(st) { return true }
+priv fn has_stale_supports(db: sebbuild.poe_gems.GemDB, st: sebbuild.poe_types.BuildState) -> bool {
+    if has_lost_combo(db, st) { return true }
     for eq in st.skills.view_of() {
         if !eq.enabled { continue }
         for name in eq.supports.view_of() {
@@ -116,7 +116,7 @@ fn remember_measurement(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe
     physical.damage_benchmark = .None
     let bundle = world.tree_bundle_for_class(spec.class_name)
     if st.stage_num == stage.stage_num && st.build_id == spec.build_id
-        && !has_stale_supports(st) && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
+        && !has_stale_supports(world.gems, st) && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
         && stage_budget_ok(world.economy, st, stage) && finalist_tree_ok(bundle, stage, st)
         && !respec_exceeded_with_csr(pool.prev, stage, st, bundle.csr)
         && pinned_res_gap(world, stage, st) is .None
@@ -193,7 +193,7 @@ fn benchmark_finalists(
             let filler: Option<sebbuild.poe_types.JewelRecord> = if has_empty_socket(world, fitted) { socket_filler(world, spec, stage, fitted, false, mut spent) } else { .None }
             st = prepare_tree_trial(world, csr, spec, stage, prev, fitted, filler)
         }
-        if has_stale_supports(st) {
+        if has_stale_supports(world.gems, st) {
             let (clean, _) = strip_invalid_supports_for_state(world, st)
             st = clean
         }
@@ -589,7 +589,7 @@ fn measured_challenge(
 ) -> bool {
     let spent = spending(world, current, stage)
     let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
-    if has_stale_supports(trial) || !spent.allows(paid, cost) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
+    if has_stale_supports(world.gems, trial) || !spent.allows(paid, cost) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
     if !finalist_tree_ok(world.tree_bundle_for_class(spec.class_name), stage, trial) { return false }
     if pinned_res_gap(world, stage, trial) is .Some(_) { return false }
     if stage.is_campaign() && !pool.scoring_stage.must_last { return true }

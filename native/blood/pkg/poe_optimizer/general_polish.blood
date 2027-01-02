@@ -481,7 +481,7 @@ priv fn score_polish_trial(
     cur: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor, spent: Spending,
     t: sebbuild.poe_types.BuildState,
 ) -> PolishScore {
-    if !stage_primary_skills_allowed_opt(t, stage) || has_stale_supports(t) { return PolishScore {} }
+    if !stage_primary_skills_allowed_opt(t, stage) || has_stale_supports(world.gems, t) { return PolishScore {} }
     if sebbuild.poe_opt_repairs.boots_meet_floor(cur, stage) && !sebbuild.poe_opt_repairs.boots_meet_floor(t, stage) { return PolishScore {} }
     if sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) is .Some(cap) {
         let used = sebbuild.poe_opt_travel_gems.stage_used_rare_attr_points(t.items.view_of())
