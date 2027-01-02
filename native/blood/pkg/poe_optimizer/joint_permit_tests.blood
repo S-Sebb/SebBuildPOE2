@@ -34,7 +34,7 @@ test "A weapon pair gets its permission from the modelled rule, by a connected r
             tight.passive_budget = stage.passive_budget + budget - sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, st.asc_nodes.view_of())
             let paid = pairs[0u64].clone()
             let evals = 0u64
-            assert pay_for_route(world, bundle, spec, tight, .None, keep.view_of(), mut paid, mut evals)
+            assert pay_for_route(world, bundle, spec, tight, .None, keep.view_of(), std.f64.INFINITY, mut paid, mut evals)
             assert passive_spent_paid_count(world.raw_tree, paid).to_i32() == budget && finalist_tree_ok(bundle, tight, paid)
             for n in keep.view_of() { assert paid.shared_nodes.contains(n) }
         }

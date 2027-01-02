@@ -1,0 +1,63 @@
+namespace sebbuild.poe_optimizer
+
+test "Public ideas are optional, and every one of them names something the game data knows" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        assert load_public_ideas("${root}/no-such-folder", sebbuild.poe_specs.maa_sword_spec()) is .Ok(none) && none.is_empty()
+        for id in sebbuild.poe_specs.all_build_spec_ids() {
+            let .Some(spec) = sebbuild.poe_specs.get_build_spec(id) else { assert false; continue }
+            let .Ok(ideas) = load_public_ideas(root, spec) else { assert false; continue }
+            assert ideas.len() > 50u64
+            let bundle = world.tree_bundle_for_class(spec.class_name)
+            let before = 1.0
+            let together = false
+            for idea in ideas.view_of() {
+                assert idea.share <= before && idea.share > 0.0
+                before = idea.share
+                if idea.parts.len() > 1u64 { together = true }
+                for p in idea.parts.view_of() {
+                    match p.kind {
+                        .Passive | .Anoint => { assert bundle.raw_id_to_idx.lookup(p.node) is .Some(_) },
+                        .Skill => { assert sebbuild.poe_gems.get_skill_by_name(world.gems, p.name) is .Some(_) },
+                        .Support => { assert sebbuild.poe_gems.get_support_by_name(world.gems, p.name) is .Some(_) },
+                        .Augment => { assert world.items.augment_by_name.lookup_str(sebbuild.poe_types.norm_key(p.name)) is .Some(_) },
+                        .Unique => {},
+                    }
+                }
+            }
+            assert together
+        }
+    }
+}
+
+test "An idea is taken whole, connected and paid for, or not at all" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64]
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = published_state(world, loaded.results.stages[9u64].state)
+        st.ws1_nodes = []
+        st.ws2_nodes = []
+        st.ws3_nodes = []
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, eval_state(world, spec, stage, st)), true)
+        let .Ok(ideas) = load_public_ideas(root, spec) else { assert false; return }
+        let changed = 0u64
+        for idea in ideas.view_of() {
+            let .Some(t) = with_idea(world, bundle, stage, ctx, IdeaItems {}, st, idea) else { continue }
+            changed += 1u64
+            assert split_connected(bundle, stage, t.state)
+            for n in t.bought.view_of() { assert t.state.shared_nodes.contains(n) && !st.shared_nodes.contains(n) }
+            assert t.state.primary_boss_skill == st.primary_boss_skill && t.state.primary_clear_skill == st.primary_clear_skill
+        }
+        assert changed > 10u64
+        // Without ideas the step spends nothing.
+        let out = Vec.new<sebbuild.poe_types.BuildState>()
+        assert challenge_public_ideas(world, bundle, sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name),
+            sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx), -1i32, spec, stage, .None, st, [], "ar_ev", "phys_crit", true, mut out) == 0u64
+        assert out.is_empty()
+    }
+}

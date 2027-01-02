@@ -29,8 +29,11 @@ struct PairTrial {
 }
 
 // How good an unfinished build is. The objective only sees what is broken so far.
-priv fn pair_worth(r: sebbuild.poe_types.SimResult) -> f64 {
-    polish_damage(r) + std.f64.ln(1.0 + r.sim_ehp_min)
+priv fn pair_worth(r: sebbuild.poe_types.SimResult) -> f64 { capped_worth(r, std.f64.INFINITY) }
+
+// The same, where EHP beyond `enough` is worth nothing more.
+priv fn capped_worth(r: sebbuild.poe_types.SimResult, enough: f64) -> f64 {
+    polish_damage(r) + std.f64.ln(1.0 + std.f64.min(enough, r.sim_ehp_min))
 }
 
 priv fn pair_trials(
@@ -265,11 +268,18 @@ priv fn prunable_branches(
     out
 }
 
-// Give back the passives that are worth least to this very build until the tree fits.
+// May the build wear its weapons together? The rule that judges the finished build decides.
+priv fn weapons_allowed(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> bool {
+    !sebbuild.poe_opt_gear_assembly.is_illegal_pair_items(world.catalog, st.items.view_of(),
+        sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(st, st.items.view_of()))
+}
+
+// Give back the passives that are worth least to this very build until the tree fits. EHP
+// beyond `enough` is free to give away. A passive that the worn weapons need stays.
 priv fn pay_for_route(
     world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
-    prev: Option<sebbuild.poe_types.UnifiedStageResult>, keep: [i32],
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, keep: [i32], enough: f64,
     mut st: sebbuild.poe_types.BuildState, mut evals: u64,
 ) -> bool {
     let budget = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, st.asc_nodes.view_of())
@@ -277,17 +287,19 @@ priv fn pay_for_route(
         let over = passive_spent_paid_count(world.raw_tree, st).to_i32() - budget
         if over <= 0i32 { return !respec_exceeded_with_csr(prev, stage, st, bundle.csr) }
         let cuts = Vec.new<sebbuild.poe_types.BuildState>()
+        let armed = weapons_allowed(world, st)
         for t in prunable_branches(bundle, stage, st, keep, over.to_u64()) {
+            if armed && !weapons_allowed(world, t) { continue }
             if !respec_exceeded_with_csr(prev, stage, t, bundle.csr) { cuts.push(t.clone()) }
         }
         if cuts.is_empty() { return false }
-        let have = pair_worth(eval_state(world, spec, stage, st))
+        let have = capped_worth(eval_state(world, spec, stage, st), enough)
         evals += cuts.len() + 1u64
         let best = 0u64
         let least = std.f64.INFINITY
         for i in 0u64..cuts.len() {
             let freed = (st.shared_nodes.len() - cuts[i].shared_nodes.len()).to_f64()
-            let loss = (have - pair_worth(eval_state(world, spec, stage, cuts[i]))) / freed
+            let loss = (have - capped_worth(eval_state(world, spec, stage, cuts[i]), enough)) / freed
             if loss < least { least = loss; best = i }
         }
         st = cuts[best].clone()
@@ -409,7 +421,7 @@ fn fit_permitted_pairs(
         let fits = meter_map<PairJob, (Option<PairTrial>, u64)>(world, stage, jobs.view_of(), |job| {
             let t = job.state.clone()
             let n = 0u64
-            if !pay_for_route(world, bundle, spec, stage, prev, job.keep.view_of(), mut t, mut n) { return (.None, n) }
+            if !pay_for_route(world, bundle, spec, stage, prev, job.keep.view_of(), std.f64.INFINITY, mut t, mut n) { return (.None, n) }
             let (fit, m) = repair_pair(world, bundle, kw, ci_incompat, ci_idx, spec, stage, prev, t, arch, style)
             (.Some(fit), n + m)
         })

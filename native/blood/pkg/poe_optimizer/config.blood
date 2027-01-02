@@ -17,6 +17,8 @@ pub struct OptimizeOptions {
     // Where a stage starts from. Every start keeps the predecessor's respec
     // limits and passes the same gates.
     start: StageStart = .Best,
+    // What top players combine. Empty without the data file.
+    ideas: Vec<PublicIdea> = [],
 }
 
 @derive(Copy, Eq, Show)

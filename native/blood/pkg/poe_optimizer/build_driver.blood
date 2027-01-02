@@ -655,7 +655,9 @@ pub fn optimize_build(
     let show_prog = show_progress_enabled()
     let stage_results = Vec.with_capacity<sebbuild.poe_types.UnifiedStageResult>(selected.len())
     let stage_outcomes = Vec.with_capacity<StageOptOutcome>(selected.len())
-    let chosen = optimize_progression(world, asc_meta, spec, selected.view_of(), warm_stages.view_of(), opts, show_prog)
+    let learned = opts.clone()
+    learned.ideas = load_public_ideas(repo_root, spec)?
+    let chosen = optimize_progression(world, asc_meta, spec, selected.view_of(), warm_stages.view_of(), learned, show_prog)
     for outcome in chosen.view_of() {
         stage_results.push(outcome.stage_result.clone())
         stage_outcomes.push(outcome.clone())

@@ -14395,6 +14395,16 @@ priv fn optimize_stage_from_seed(
     if cfg.is_fast && !stage.is_campaign() && !pool.keys.is_empty() {
         total_evals += refit_main_supports(world, spec, stage, mut pool, mut cur_st, mut cur_res)
     }
+    if cfg.is_fast && !pool.keys.is_empty() {
+        let taken = Vec.new<sebbuild.poe_types.BuildState>()
+        total_evals += challenge_public_ideas(world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cur_st,
+            opts.ideas.view_of(), arch, wstyle, true, mut taken)
+        if !taken.is_empty() {
+            benchmark_finalists(world, spec, stage, prev_opt, bundle, taken.view_of(), frontier,
+                opts.threads, mut cur_st, mut cur_res, mut pool)
+            total_evals += taken.len() + refit_main_supports(world, spec, stage, mut pool, mut cur_st, mut cur_res)
+        }
+    }
     if !cfg.is_fast {
         total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
         // Complete boss packages need the finished bar: before the polish
@@ -14405,6 +14415,8 @@ priv fn optimize_stage_from_seed(
         let pairs_from = package.len()
         total_evals += challenge_permitted_pairs(world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cur_st,
             next_stage_alternatives(pool, cur_st, 2u64).view_of(), arch, wstyle, t0, deadline_ms, mut package)
+        total_evals += challenge_public_ideas(world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cur_st,
+            opts.ideas.view_of(), arch, wstyle, false, mut package)
         if !package.is_empty() {
             benchmark_finalists(world, spec, stage, prev_opt, bundle, package.view_of(), frontier,
                 opts.threads, mut cur_st, mut cur_res, mut pool)

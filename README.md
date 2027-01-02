@@ -129,3 +129,5 @@ Offline export notes:
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+`data/reference/public_choices.json` is counted from the [PoB Redux build corpus](https://github.com/pobredux/corpus-public), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
