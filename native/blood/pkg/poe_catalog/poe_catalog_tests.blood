@@ -149,7 +149,7 @@ test "load real catalog base counts and Bug #5 Topaz Charm" { provide { std.sys.
         }
     }
     assert cat.unsupported_bases.contains_str("Enriched Bloodstone Amulet")
-    assert cat.banned_uniques.contains_str("Loreweave")
+    assert cat.banned_uniques.contains_str("Loreweave") && cat.banned_uniques.contains_str("Ventor's Gamble")
 
     // No base keeps `Modifier(s) allowed` or `{variant:` implicits
     for b in cat.bases {

@@ -3140,10 +3140,6 @@ fn is_any_weapon_class(cls: str) -> bool {
     is_one_hand_weapon_class(cls) || is_two_hand_weapon_class(cls)
 }
 
-fn is_banned_unique_name(name: str) -> bool {
-    name == "Loreweave"
-}
-
 fn is_innate_socket_unique(name: str) -> bool {
     name == "Morior Invictus" || name == "Atziri's Splendour" || name == "Darkness Enthroned"
 }
@@ -4775,7 +4771,7 @@ fn audit_pillar_1_extra_items(
         .None => sr.tier == .Late || sr.tier == .Chase,
     }
     for it in st.items {
-        if it.rarity == .Unique && is_banned_unique_name(it.name) {
+        if it.rarity == .Unique && sebbuild.poe_types.is_banned_unique(it.name) {
             sebbuild.poe_audit_core.push_finding(
                 mut findings, 1i32, .Critical, sname, "BANNED_UNIQUE_EQUIPPED",
                 "${it.slot.as_str()}: ${it.name} is banned from optimizer selection",

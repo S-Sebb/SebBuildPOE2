@@ -38,6 +38,7 @@ These are the only project limits on top of the game's own rules. Do not add ano
 | `Concentrated Area` | Allowed everywhere. The smaller area has to count against it in the replay. |
 | `Shroud` level | Free. It should still end at level 1, because levels mostly add Mana cost. Any other result points to a bug. |
 | `Loreweave` | Never used. |
+| `Ventor's Gamble` | Never used (owner, 2027-01-02). |
 | `Unwavering Stance` | Never used, in either build, from the tree or from an item (owner, 2027-01-02). It halves the Movement Speed bonus from Sprinting. |
 | Test maps | Clear and Expedition are scored against monsters of level `74` at Early, `79` at Mid, `80` at Late and `82` at Chase. |
 | Expedition monsters | `4×` Life, `1.75×` Armour, `75%` Elemental and `50%` Chaos Resistance: an estimate kept on purpose as the harsh case. |

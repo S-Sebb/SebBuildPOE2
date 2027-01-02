@@ -91,10 +91,6 @@ pub fn is_armour_class(item_class: str) -> bool {
     }
 }
 
-pub fn is_banned_unique(name: str) -> bool {
-    name == "Loreweave"
-}
-
 pub fn is_jewel_engine_unique(name: str) -> bool {
     match name {
         "Against the Darkness"
@@ -124,7 +120,6 @@ pub fn is_flagship_combo_unique(name: str) -> bool {
         | "Mageblood"
         | "Original Sin"
         | "Kalandra's Touch"
-        | "Ventor's Gamble"
         | "Ming's Heart"
         | "Constricting Command" => true,
         _ => false,
@@ -645,7 +640,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                 } else {
                     db.equipment_count = db.equipment_count + 1u32
                 }
-                if is_banned_unique(name_en) { flags = flags | UFLAG_BANNED }
+                if sebbuild.poe_types.is_banned_unique(name_en) { flags = flags | UFLAG_BANNED }
                 if is_legacy_sim_handled(name_en) { flags = flags | UFLAG_LEGACY_BESPOKE }
                 if is_jewel_engine_unique(name_en) { flags = flags | UFLAG_JEWEL_ENGINE }
                 if is_flagship_combo_unique(name_en) { flags = flags | UFLAG_FLAGSHIP_COMBO }

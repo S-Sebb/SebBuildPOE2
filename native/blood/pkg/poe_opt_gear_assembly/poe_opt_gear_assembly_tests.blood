@@ -1708,7 +1708,7 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
         let items = legal_unique_items_for_stage(cat, db, udb, spec, stage, slot, false, false, 501i32)
         let counts = Vec.filled<i32>(udb.entries.len(), 0i32)
         for it in items {
-            assert it.cost_div > 0.0 && it.slot == slot && it.name != "Loreweave"
+            assert it.cost_div > 0.0 && it.slot == slot && !sebbuild.poe_types.is_banned_unique(it.name)
             assert it.unique_id >= 0i32
             let id = it.unique_id.to_u64()
             let idx = counts[id]
@@ -1747,7 +1747,7 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
                 blocked += 1i32
                 continue
             }
-            if e.name_en == "Loreweave" || e.name_en == "Echo of Kalandra" || e.name_en == "Palm of the Dreamer" {
+            if sebbuild.poe_types.is_banned_unique(e.name_en) || e.name_en == "Echo of Kalandra" || e.name_en == "Palm of the Dreamer" {
                 assert counts[e.id.to_u64()] == 0i32
                 // Banned or unpriced equipment can still be inspected outside search.
                 let vars = sebbuild.poe_uniques.synthesize_unique_variants(udb, e.name_en, slot, stage, [], .None, 1i32, false)

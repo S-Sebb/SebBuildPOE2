@@ -978,10 +978,8 @@ fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
 }
 
 fn is_banned_unique_name(name: str, extra_banned: [str]) -> bool {
+    if sebbuild.poe_types.is_banned_unique(name) { return true }
     let key = sebbuild.poe_types.norm_key(name)
-    if key == "loreweave" {
-        return true
-    }
     for b in extra_banned {
         if sebbuild.poe_types.norm_key(b) == key {
             return true

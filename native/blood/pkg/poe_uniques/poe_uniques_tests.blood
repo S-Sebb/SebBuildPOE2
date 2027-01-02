@@ -132,6 +132,12 @@ test "CI-fatal gating, slot conflicts, zero-phys bases, and Mageblood variants" 
         assert lore_id != 65535u16
         let bodies = prescreen_uniques_for_slot(db, .Body, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         assert !bodies.contains(lore_id)
+        let ventor_id = db.get_id("Ventor's Gamble") ?? 65535u16
+        assert ventor_id != 65535u16
+        for ring_slot in [sebbuild.poe_types.Slot.Ring1, sebbuild.poe_types.Slot.Ring2] {
+            let rings = prescreen_uniques_for_slot(db, ring_slot, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+            assert !rings.is_empty() && !rings.contains(ventor_id)
+        }
 
         // Mageblood Bismuth & duplicate amplification synthesis + cache
         let weights = [

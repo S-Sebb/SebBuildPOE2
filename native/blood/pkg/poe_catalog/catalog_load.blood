@@ -88,7 +88,7 @@ pub fn make_ephemeral_bases() -> std.Set<str> {
 
 pub fn make_banned_uniques() -> std.Set<str> {
     let s = std.Set.new<str>()
-    s.insert("Loreweave")
+    for name in sebbuild.poe_types.BANNED_UNIQUES { s.insert(name.clone()) }
     s
 }
 
