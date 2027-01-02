@@ -179,7 +179,8 @@ const MANA_FALL: f64 = 2.5
 
 // Whether Mana that did not come back to full lasts all the same. It can fall for 60 packs and
 // more before it levels off, which looks no different from a loss that empties it, so play on:
-// 240 packs, and 600 if it still falls there. Also returns the steps that took.
+// 240 packs, and 600, ten maps without a break, if it still falls there. A cast that fails
+// decides, not the trend, which a little more damage can tip. Also returns the steps that took.
 pub fn mana_lasts<C>(
     cfg: TimelineConfig, ctx: C, hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
 ) -> (bool, i32) {
@@ -188,12 +189,14 @@ pub fn mana_lasts<C>(
         let long = cfg.clone()
         long.replay.packs = packs
         long.replay.fail_fast = true
+        // More packs need more steps, or the limit would end the fight and look like a failure.
+        long.max_steps = (if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }) * (packs / std.num.max(1i32, cfg.replay.goal()) + 1i32)
         let r = simulate_timeline_with_ctx(long, ctx, hit_fn)
         steps += r.steps_run
         if r.mana_report.oom_events > 0i32 || r.packs_killed < packs * long.replay.size() { return (false, steps) }
         if r.mana_settles || r.mana_means[1u64] - r.mana_means[2u64] <= MANA_FALL * packs.to_f64() / 300.0 { return (true, steps) }
     }
-    (false, steps)
+    (true, steps)
 }
 
 // Life recovered beyond the maximum removes Corrupted Blood (Keywords.txt:2420).

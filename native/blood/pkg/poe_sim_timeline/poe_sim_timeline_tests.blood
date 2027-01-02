@@ -8698,8 +8698,8 @@ priv fn mana_trend(per_pack: f64, low_mana_efficiency: f64) -> (TimelineReport, 
     (simulate_timeline_with_ctx(cfg, ctx, hit_with_ctx), lasts)
 }
 
-test "Mana that levels off low lasts, and a slow loss does not, even one that empties long after the replay" {
-    let cases: [(f64, f64, bool); 3] = [(-1.0, 100.0, true), (-0.25, 0.0, false), (-0.10, 0.0, false)]
+test "Mana lasts if it levels off low or pays for ten maps in a row, and a loss that empties it sooner does not" {
+    let cases: [(f64, f64, bool); 3] = [(-1.0, 100.0, true), (-0.25, 0.0, false), (-0.10, 0.0, true)]
     for (per_pack, efficiency, lasting) in cases {
         let (r, lasts) = mana_trend(per_pack, efficiency)
         // 60 packs do not tell them apart: no failed cast, and never full again.
