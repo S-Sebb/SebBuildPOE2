@@ -15,14 +15,6 @@ pub const ASCENDANCY_SOCKET_ID: i32 = 17788i32
 // Exact 5 core Sinister Jewel Sockets ordered by official slot ID (`voices_jewel_slot1..5`).
 pub const SINISTER_JEWEL_SOCKET_ORDER: [i32; 5] = [62152i32, 26178i32, 23960i32, 39087i32, 3367i32]
 
-// Additional anointable Delirium Sinister Jewel Socket (`DeliriumAnoint_ZarokhsGift_`).
-// W08 FIX: Classified as a sinister socket in PassiveTreeGeometry.
-pub const ZAROKHS_GIFT_SOCKET_ID: i32 = 11184i32
-
-pub const ALL_SINISTER_JEWEL_SOCKET_IDS: [i32; 6] = [
-    62152i32, 26178i32, 23960i32, 39087i32, 3367i32, 11184i32,
-]
-
 pub fn is_sinister_socket_id_const(raw_id: i32) -> bool {
     raw_id == 62152i32
         || raw_id == 26178i32
@@ -68,15 +60,6 @@ pub fn CircleRadius.from_str(s: str) -> Option<CircleRadius> {
         "large" => .Some(.Large),
         "very_large" => .Some(.VeryLarge),
         _ => .None,
-    }
-}
-
-pub fn CircleRadius.as_str(r: CircleRadius) -> str {
-    match r {
-        .Small => "small",
-        .Medium => "medium",
-        .Large => "large",
-        .VeryLarge => "very_large",
     }
 }
 
@@ -134,19 +117,6 @@ pub fn CmRing.from_str(s: str) -> Option<CmRing> {
         "very_large" => .Some(.VeryLarge),
         "massive" => .Some(.Massive),
         _ => .None,
-    }
-}
-
-pub fn CmRing.as_str(r: CmRing) -> str {
-    match r {
-        .VerySmall => "very_small",
-        .Small => "small",
-        .MediumSmall => "medium_small",
-        .Medium => "medium",
-        .MediumLarge => "medium_large",
-        .Large => "large",
-        .VeryLarge => "very_large",
-        .Massive => "massive",
     }
 }
 
@@ -338,10 +308,6 @@ pub struct FleshCrucibleJewel {
     pub penalty_pct: f64,
     pub socket_nid: i32,
     pub corrupt_implicit: Option<CorruptImplicit> = .None,
-}
-
-pub fn FleshCrucibleJewel.penalty_multiplier(j: FleshCrucibleJewel) -> f64 {
-    1.0 - j.penalty_pct / 100.0
 }
 
 pub struct MegalomaniacJewel {
@@ -644,13 +610,6 @@ pub struct VoicesEvaluation {
     pub sinister_sockets: i32,
     pub socket_nid: i32,
     pub unlocked_socket_nids: Vec<i32>,
-}
-
-pub struct SplitPersonalityEvaluation {
-    pub starting_class: str,
-    pub unlocked_root_nid: i32,
-    pub socket_nid: i32,
-    pub reachable_mask: sebbuild.poe_types.BitSet88,
 }
 
 pub struct AffinityItem {

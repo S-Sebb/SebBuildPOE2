@@ -389,15 +389,6 @@ priv fn is_in_u32_vec(hay: [u32], needle: u32) -> bool {
     false
 }
 
-pub fn TimelessData.compute_break_value(d: TimelessData, kind: str, socket_nid: i32, seed: i32) -> i32 {
-    let slot_idx = match d.jewel_slots.lookup(socket_nid) { .Some(s) => s, .None => return 0i32 }
-    let sec = match d.section(kind) { .Some(s) => s, .None => return 0i32 }
-    let empty_u32: [u32; 0] = []
-    let empty_i32: [i32; 0] = []
-    let seed_u = std.i32.cast_unsigned(seed)
-    sebbuild.timeless_engine.timeless_eval_seed(seed_u, sec.version, slot_idx, empty_u32, empty_u32, mut empty_i32)
-}
-
 // Direct pure-Blood call into `sebbuild.timeless_engine.timeless_eval_seed`.
 pub fn TimelessData.eval_conquered_notables(
     d: TimelessData,

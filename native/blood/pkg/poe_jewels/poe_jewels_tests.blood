@@ -406,9 +406,6 @@ test "cultivated The Adorned + corrupted Rare TimeLost + disconnected chaining +
     let v_bad = Jewel.Voices(VoicesJewel { sinister_sockets: 2i32, socket_nid: 26725i32, allocated_sinister_sockets: [62152i32, 11184i32] })
     assert validate_jewel_mechanics(v_bad, g, .None, .None).len() > 0u64
 
-    // Split Personality evaluation check
-    let sp_ev = evaluate_split_personality(SplitPersonalityJewel { starting_class: "Warrior", socket_nid: 26725i32 }, alloc_pp, g)
-    assert sp_ev is .Some(_)
 } }
 
 test "pale sovereign parser covers >= 351/485 bonus lines into resolved StatDeltas" { provide { std.sys.SystemFs } {
@@ -608,70 +605,6 @@ test "W12-08: Flesh Crucible emits granted keystone and positive penalty multipl
     // Positive multiplier stored (never negative dynamic stat key!)
     assert approx_eq(out_dmg.stats.lookup_str("flesh_crucible_less_damage") ?? 0.0, 0.85)
     assert out_dmg.deltas.len() == 0u64
-
-    // 3. flesh_crucible_stat_deltas direct helper on JewelRecord
-    let jr_life = sebbuild.poe_types.JewelRecord {
-        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
-        keystone_name: "Chaos Inoculation", penalty_type: "less_life", penalty_pct: 15i32,
-    }
-    let d_life = flesh_crucible_stat_deltas(jr_life)
-    assert d_life.len() == 1u64
-    assert d_life[0u64].id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE
-    assert approx_eq(d_life[0u64].val, 0.85)
-
-    let jr_mana = sebbuild.poe_types.JewelRecord {
-        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
-        keystone_name: "Blood Magic", penalty_type: "LESS_MANA", penalty_pct: 20i32,
-    }
-    let d_mana = flesh_crucible_stat_deltas(jr_mana)
-    assert d_mana.len() == 1u64
-    assert d_mana[0u64].id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MANA
-    assert approx_eq(d_mana[0u64].val, 0.80)
-
-    let jr_def = sebbuild.poe_types.JewelRecord {
-        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
-        keystone_name: "Iron Reflexes", penalty_type: "less_defences", penalty_pct: 14i32,
-    }
-    let d_def = flesh_crucible_stat_deltas(jr_def)
-    assert d_def.len() == 1u64
-    assert d_def[0u64].id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_DEF
-    assert approx_eq(d_def[0u64].val, 0.86)
-
-    let jr_ms = sebbuild.poe_types.JewelRecord {
-        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
-        keystone_name: "Iron Reflexes", penalty_type: "less_ms", penalty_pct: 10i32,
-    }
-    let d_ms = flesh_crucible_stat_deltas(jr_ms)
-    assert d_ms.len() == 1u64
-    assert d_ms[0u64].id == sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS
-    assert approx_eq(d_ms[0u64].val, 0.90)
-
-    let jr_spirit = sebbuild.poe_types.JewelRecord {
-        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
-        keystone_name: "Embrace the Night", penalty_type: "less_spirit", penalty_pct: 16i32,
-    }
-    let d_spirit = flesh_crucible_stat_deltas(jr_spirit)
-    assert d_spirit.len() == 1u64
-    assert d_spirit[0u64].id == sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT
-    assert approx_eq(d_spirit[0u64].val, 16.0)
-
-    let jr_dmg = sebbuild.poe_types.JewelRecord {
-        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
-        keystone_name: "Giant's Blood", penalty_type: "less_damage", penalty_pct: 15i32,
-    }
-    assert flesh_crucible_stat_deltas(jr_dmg).len() == 0u64
-
-    let jr_non_fc = sebbuild.poe_types.JewelRecord {
-        kind: .StandardRare, socket_nid: 26725i32, name: "Rare", base_name: "Ruby",
-        penalty_type: "less_life", penalty_pct: 15i32,
-    }
-    assert flesh_crucible_stat_deltas(jr_non_fc).len() == 0u64
-
-    let jr_zero = sebbuild.poe_types.JewelRecord {
-        kind: .FleshCrucible, socket_nid: 26725i32, name: "Flesh Crucible", base_name: "Diamond",
-        penalty_type: "less_life", penalty_pct: 0i32,
-    }
-    assert flesh_crucible_stat_deltas(jr_zero).len() == 0u64
 
     // 4. Timeless jewel converted keystone reuses the same granted_keystones field
     let td = TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?

@@ -702,41 +702,6 @@ pub fn evaluate_voices(j: VoicesJewel, geom: PassiveTreeGeometry) -> VoicesEvalu
     }
 }
 
-pub fn evaluate_split_personality(
-    j: SplitPersonalityJewel,
-    allocated_mask: sebbuild.poe_types.BitSet88,
-    geom: PassiveTreeGeometry,
-) -> Option<SplitPersonalityEvaluation> {
-    let root_raw = split_personality_class_root(j.starting_class)?
-    let root_idx = geom.raw_to_idx.lookup(root_raw)?
-    let visited = sebbuild.poe_types.BitSet88.empty()
-    let reachable = sebbuild.poe_types.BitSet88.empty()
-    let queue = Vec.new<u64>()
-    visited.set(root_idx)
-    queue.push(root_idx)
-    let head: u64 = 0u64
-    while head < queue.len() {
-        let u = queue[head]
-        head = head + 1u64
-        let start = geom.adj_off[u]
-        let stop = geom.adj_off[u + 1u64]
-        for p in start..stop {
-            let nb = geom.adj_dst[p]
-            if allocated_mask.has(nb) && !visited.has(nb) {
-                visited.set(nb)
-                reachable.set(nb)
-                queue.push(nb)
-            }
-        }
-    }
-    .Some(SplitPersonalityEvaluation {
-        starting_class: j.starting_class.clone(),
-        unlocked_root_nid: root_raw,
-        socket_nid: j.socket_nid,
-        reachable_mask: reachable,
-    })
-}
-
 pub fn count_affinity_items(equipped_items: [AffinityItem], tag: str) -> i32 {
     let norm_tag = sebbuild.poe_types.norm_key(tag)
     let count = 0i32
@@ -883,31 +848,6 @@ priv fn apply_flesh_crucible_penalty(mut totals: std.Map<str, f64>, penalty_type
         "less_damage" => mul_stat(mut totals, "flesh_crucible_less_damage", mult),
         _ => {}
     }
-}
-
-// Map a Flesh Crucible `JewelRecord` penalty into the exact `StatDelta` IDs & value
-// conventions consumed by `poe_sim_stats` (`EX_FLESH_CRUCIBLE_LESS_*` positive multipliers
-// and `STAT_TREE_STAT_LESS_SPIRIT` positive percentage). `less_damage` has no canonical
-// global damage-multiplier StatId in `poe_types` yet and is returned empty here (while
-// `aggregate_jewel_loadout_stats` records positive `flesh_crucible_less_damage` in `stats`).
-pub fn flesh_crucible_stat_deltas(jr: sebbuild.poe_types.JewelRecord) -> Vec<sebbuild.poe_types.StatDelta> {
-    let out = Vec.new<sebbuild.poe_types.StatDelta>()
-    if jr.kind != .FleshCrucible || jr.penalty_pct == 0i32 { return out }
-    let pct: f64 = jr.penalty_pct.to_f64()
-    let mult: f64 = flesh_crucible_less_multiplier(pct)
-    match sebbuild.poe_types.norm_key(jr.penalty_type) {
-        "less_life" => out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE, val: mult }),
-        "less_mana" => out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MANA, val: mult }),
-        "less_defences" => out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_DEF, val: mult }),
-        "less_ms" => out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS, val: mult }),
-        "less_spirit" => {
-            if pct > 0.0 {
-                out.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT, val: pct })
-            }
-        }
-        _ => {}
-    }
-    out
 }
 
 // Extract normalized skill name -> total `+level` bonus from valid `.PrismOfBelief` jewels.
