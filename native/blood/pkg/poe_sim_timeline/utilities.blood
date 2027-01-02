@@ -350,6 +350,7 @@ pub fn notify_heavy_stun_at(mut st: TimelineState, t: f64, dur_s: f64) {
     st.heavy_stun_count = st.heavy_stun_count + 1i32
     let d: f64 = if dur_s > 0.0 { dur_s } else { 3.0 }
     st.enemy_heavy_stun_until = std.f64.max(st.enemy_heavy_stun_until, t + d)
+    leave_sand_disk(mut st, t)
 }
 
 /// Accumulate incremental Heavy Stun buildup from a newly dealt hit.
@@ -864,6 +865,12 @@ priv fn credit_zerphi_spend(
         st.util.last_engage_zerphi_t = st.t
         st.util.engage_zerphi = std.f64.min(st.util.engage_zerphi_req, st.util.engage_zerphi + gain)
     }
+    // It keeps its own way to gain Glory, so both fill the same pool. Its own cost is paid
+    // in the moment the pool is spent.
+    if st.util.has_sb && st.util.sb_zerphi_req > 0.0 && st.t >= st.util.sb_disk.until {
+        st.util.last_sb_zerphi_t = st.t
+        st.util.glory_sb = std.f64.min(100.0 + st.util.sb_zerphi_req, st.util.glory_sb + gain)
+    }
     if spender != .Skewer && st.util.skewer_zerphi_glory_req > 0.0
         && !(spender == .Primary && cfg.primary_combo_slot == COMBO_SKEWER) {
         st.last_sk_zerphi_glory_t = st.t
@@ -1217,8 +1224,8 @@ priv fn credit_meginord(mut st: TimelineState, cfg: TimelineConfig, t: f64, land
 // Sandblast.txt:88-111 and Keywords.txt:4440-4446. Like banners, the
 // disk gains Monster Power from Attack Hits, but cannot charge while active.
 priv fn credit_sandblast_glory(mut st: TimelineState, t: f64, amount: f64) {
-    if st.util.has_sb && t >= st.util.sb_until && t - st.last_sb_glory_t >= 0.5 - 1e-9 {
-        st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + amount)
+    if st.util.has_sb && t >= st.util.sb_disk.until && t - st.last_sb_glory_t >= 0.5 - 1e-9 {
+        st.util.glory_sb = std.f64.min(100.0 + st.util.sb_zerphi_req, st.util.glory_sb + amount)
         st.last_sb_glory_t = t
     }
 }
@@ -2370,16 +2377,17 @@ pub fn step_utility_casts_session(
     }
 
     // 20. Sandblast.
-    if st.util.has_sb && st.util.glory_sb >= 100.0 - 1e-9
-        && t >= st.util.sb_until && t >= st.util.next_sb_t - 1e-9
+    if st.util.has_sb && st.util.glory_sb >= 100.0 + st.util.sb_zerphi_req - 1e-9
+        && t >= st.util.sb_disk.until && t >= st.util.next_sb_t - 1e-9
         && session.try_mana_cost(t, st.util.sb_mana, false)
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sb_cast_s, st.util.sb_mana, st.util.sb_life, true, false)
         record_manual_use(mut st, ACT_SANDBLAST)
         st.activated_mask = st.activated_mask | ACT_SANDBLAST
         st.util.glory_sb = 0.0
-        st.util.sb_until = st.t + 10.0 * st.util.sb_more_dur
-        st.util.next_sb_tick_t = st.t + 0.15
+        if st.util.sb_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
+        let now = st.t
+        st.util.sb_disk.start(now)
         if st.util.sb_cd_s > 0.0 {
             st.util.next_sb_t = st.t + st.util.sb_cd_s
         }
@@ -2573,15 +2581,6 @@ pub fn step_attack_triggered_effects(
     if hit.new_impales > 0i32 && h_pre_p > 0.0 && !has_hit_flag(fl, HIT_FLAG_NO_DAMAGE) {
         let stored = 0.30 * h_pre_p * hit.crit_mult * hit.impale_mag
         store_impales(mut st, stored, hit.new_impales * n_hits, hit.hit_chance)
-    }
-
-    // Sandblast periodic ticks (0.15s)
-    if st.util.has_sb && t < st.util.sb_until && st.util.sb_tick_dmg > 0.0 {
-        let lim: f64 = std.f64.min(t + dt + 1e-9, st.util.sb_until)
-        while st.util.next_sb_tick_t <= lim {
-            st.total_direct_dmg = st.total_direct_dmg + st.util.sb_tick_dmg * st.util.sb_cov_mult
-            st.util.next_sb_tick_t = st.util.next_sb_tick_t + 0.15
-        }
     }
 
     if deals_dmg {
@@ -3092,7 +3091,7 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.util.glory_archon = sebbuild.combat_sim.decay_glory(st.util.glory_archon, std.f64.max(st.last_archon_glory_t, st.previous_target_glory_t[4u64]), st.glory_decay_t, t)
         st.util.glory_nm = sebbuild.combat_sim.decay_glory(st.util.glory_nm, st.last_nm_glory_t, st.glory_decay_t, t)
         st.util.glory_eclipse = sebbuild.combat_sim.decay_glory(st.util.glory_eclipse, st.last_eclipse_glory_t, st.glory_decay_t, t)
-        st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, std.f64.max(st.last_sb_glory_t, st.previous_target_glory_t[5u64]), st.glory_decay_t, t)
+        st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, std.f64.max(std.f64.max(st.last_sb_glory_t, st.util.last_sb_zerphi_t), st.previous_target_glory_t[5u64]), st.glory_decay_t, t)
         st.zerphi_glory = sebbuild.combat_sim.decay_glory(st.zerphi_glory, st.last_zerphi_glory_t, st.glory_decay_t, t)
         st.dw_zerphi = sebbuild.combat_sim.decay_glory(st.dw_zerphi, st.last_dw_zerphi_t, st.glory_decay_t, t)
         st.util.ic_zerphi = sebbuild.combat_sim.decay_glory(st.util.ic_zerphi, st.util.last_ic_zerphi_t, st.glory_decay_t, t)

@@ -198,6 +198,8 @@ pub struct SupportMechParams {
     pub detonation_more_dmg: f64 = 1.0,
     pub embitter: bool = false,
     pub slam_aftershock_chance: f64 = 0.0,
+    pub disk_breaks_armour: bool = false,
+    pub disk_extra_lightning: f64 = 0.0,
     pub ancestral_call_s: f64 = 0.0,
     pub ancestral_call_more: f64 = 0.0,
     pub ancestral_slam_s: f64 = 0.0,
@@ -508,6 +510,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         let val: f64 = cs_vals[idx]
         if key == "slam_aftershock_chance_%" {
             mech.slam_aftershock_chance = val / 100.0
+        } else if key == "sand_disk_non_skill_physical_damage_%_to_gain_as_lightning" {
+            mech.disk_extra_lightning = val / 100.0
         } else if key == "ancestral_call_spirit_strike_interval_ms" {
             mech.ancestral_call_s = val / 1000.0
         } else if key == "support_ancestral_call_damage_+%_final" {
@@ -1118,6 +1122,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_CAN_ELECTROCUTE
         } else if g == "shocks_reflected_to_self" {
             flags = flags | SMFLAG_REFLECT_SHOCK_SELF
+        } else if g == "support_sand_disk_break_X_armour_on_hit" {
+            mech.disk_breaks_armour = true
         } else if g == "cannot_break_armour" {
             flags = flags | SMFLAG_CANNOT_BREAK_ARMOUR
         } else if g == "can_only_damage_low_life_enemies" {

@@ -645,6 +645,10 @@ priv fn advance_idle_step(
     if st.util.has_shade_sys || st.shades_len > 0i32 {
         advance_darkness_and_shades(mut st, cfg, idle_dt)
     }
+    let disk_from = st.total_direct_dmg
+    step_sand_disks(mut st, cfg, mut session, t_next, t_next, is_boss)
+    let disk_damage = st.total_direct_dmg - disk_from
+    deplete_weakness(mut st, disk_damage)
     process_expired_wind_blades_session(mut st, cfg, mut session, t_next)
     st.t = t_next
     st.steps_run = st.steps_run + 1i32
@@ -1707,6 +1711,7 @@ pub fn simulate_timeline_with_ctx<C>(
             frac,
             TriggerStepFlags { is_ambush, archon_on, defer_wind_blade_flush: true },
         )
+        step_sand_disks(mut st, cfg, mut session, t, t + dt, true)
 
         // Shocked ground uptime
         if sg_active {

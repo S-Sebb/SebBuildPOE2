@@ -23,6 +23,7 @@ pub struct HitDynState {
     pub extra_fire_gain: f64,
     pub extra_light_gain: f64 = 0.0,
     pub vampiric_boost: bool,
+    pub vampiric_disk: bool = false,   // no Boost, but the same 30% more
     pub freezing_mark_active: bool,
     pub freezing_mark_cold_gain: f64,
     pub ice_bite_extra_cold: f64,
@@ -492,7 +493,7 @@ priv fn evaluate_hit_with_medved_stacks(
     }
 
     let archon_m: f64 = if dyn_state.archon_active { 1.20 } else { 1.0 }
-    let vamp_phys_m: f64 = if dyn_state.vampiric_boost { 1.30 } else { 1.0 }
+    let vamp_phys_m: f64 = if dyn_state.vampiric_boost || dyn_state.vampiric_disk { 1.30 } else { 1.0 }
     let more_t: [f64; 5] = [
         tpl.base_more_by_type[DT_PHYS] * archon_m * vamp_phys_m,
         tpl.base_more_by_type[DT_FIRE],

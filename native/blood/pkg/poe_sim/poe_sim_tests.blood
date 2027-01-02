@@ -7797,8 +7797,8 @@ test "Active utilities resolve their own costs and secondary attack rows on the 
                 assert sebbuild.poe_sim_hit.resolve_skill_level_row(nm, 20i32).extra_val == 156.0
             } else {
                 assert !u.has_br && !u.has_nm && u.has_sb
-                assert u.sb_tick_dmg > 0.0 && u.sb_cast_s > 0.0 && u.sb_mana == 60.0
-                assert std.f64.abs(u.sb_more_dur - 1.30) < 1e-9
+                assert u.sb_disk.damage > 0.0 && u.sb_cast_s > 0.0 && u.sb_mana == 60.0
+                assert std.f64.abs(u.sb_disk.lasts_s - 13.0) < 1e-9
             }
         }
     }

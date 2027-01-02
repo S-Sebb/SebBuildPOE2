@@ -110,3 +110,40 @@ test "Attacks that a weapon triggers use the skill level of the character and ne
         assert low.flesh_chunk > 0.0 && high.flesh_chunk > low.flesh_chunk && high.stun_blade.impale > 0.0
     }
 }
+
+priv fn disk_user(
+    world: WorldContext, state: sebbuild.poe_types.BuildState, stage: sebbuild.poe_types.StageSpec,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile, ws: sebbuild.poe_types.ResolvedWeaponSetStats, name: str, supports: Vec<str>,
+) -> sebbuild.poe_sim_timeline.UtilitySkillState {
+    let s = state.clone()
+    s.skills = [sebbuild.poe_types.EquippedSkill { name: name.clone(), gem_lv: 20i32, quality: 20i32, role: "utility", weapon_sets_mask: 1u8, supports: supports.clone() }]
+    let pb = std.Map.new<str, i32>()
+    let rf = scan_timeline_run_flags_for_ws(world, s, stage, 1u8, ws, pb)
+    let hits = populate_utility_own_hits(
+        world, s, 1u8, enemy, true, fallback_skill_spec("Strike", false), SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), pb, rf,
+    )
+    build_utility_state(hits, true, 0.0, 1.0, 1.0)
+}
+
+test "Sand Disks gain from Vampiric, Sandstorm and Eroding Sands, and Sand of the Dunes is counted" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let state = mk_test_state_w14b(95i32)
+        let ws = mk_test_ws_stats_w14b()
+        let (enemy, _) = build_boss_enemy_profile(stage)
+        state.items = [sebbuild.poe_types.LiteralItem { slot: .Weapon1, name: "Broadsword", base_name: "Broadsword", rarity: .Normal }]
+        let plain = disk_user(world, state, stage, enemy, ws, "Sand of the Dunes", [])
+        assert plain.enabled && plain.dune_disk.damage > 0.0 && plain.dune_disk.damage_broken > plain.dune_disk.damage
+        assert std.f64.abs(plain.dune_disk.lasts_s - 1.8) < 1e-9 && plain.dune_disk.leech == 0.0 && plain.dune_disk.armour_break == 0.0
+        let blast = disk_user(world, state, stage, enemy, ws, "Sandblast", ["Eroding Sands"]).sb_disk
+        assert blast.armour_break > 700.0 && blast.armour_break <= 820.0 && blast.radius_m == 4.0
+        let storm = disk_user(world, state, stage, enemy, ws, "Sandblast", ["Sandstorm"]).sb_disk
+        assert storm.damage > blast.damage && storm.leechable == blast.leechable
+        ws.stats.set(sebbuild.poe_types.STAT_VAMPIRIC_SAND_DISKS, 1.0)
+        let red = disk_user(world, state, stage, enemy, ws, "Sandblast", ["Eroding Sands"]).sb_disk
+        // 30% more, and a bigger hit also meets less armour reduction.
+        assert red.leechable > 1.30 * blast.leechable && red.leechable < 1.45 * blast.leechable
+        assert red.leech == 0.30
+    }
+}

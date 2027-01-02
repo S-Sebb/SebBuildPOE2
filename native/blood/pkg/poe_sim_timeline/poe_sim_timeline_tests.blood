@@ -7431,7 +7431,7 @@ test "Sandblast requires qualifying attack hits and charges at half rate against
     cfg.init_utilities.enabled = true
     cfg.init_utilities.has_sb = true
     cfg.init_utilities.sb_cast_s = 0.5
-    cfg.init_utilities.sb_tick_dmg = 100.0
+    cfg.init_utilities.sb_disk = SandDisk { damage: 100.0, damage_broken: 100.0, lasts_s: 10.0 }
     let spell = simulate_timeline(cfg, hit_spell_ok)
     assert (spell.activated_mask & ACT_SANDBLAST) == 0u64
     let attacks = simulate_timeline(cfg, hit_herald_attack_ok)

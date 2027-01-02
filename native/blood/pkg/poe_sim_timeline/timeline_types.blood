@@ -753,13 +753,12 @@ pub struct UtilitySkillState {
     pub sb_cast_s: f64,
     pub sb_mana: f64,
     pub sb_life: f64 = 0.0,
-    pub sb_more_dur: f64,
     pub sb_cd_s: f64,
-    pub sb_tick_dmg: f64,
-    pub sb_cov_mult: f64,
-    pub sb_until: f64,
+    pub sb_disk: SandDisk = SandDisk {},
+    pub sb_zerphi_req: f64 = 0.0,   // Glory that Zerphi's Infamy adds to the 100
+    pub last_sb_zerphi_t: f64 = 0.0,
+    pub dune_disk: SandDisk = SandDisk {},   // Sand of the Dunes
     pub next_sb_t: f64,
-    pub next_sb_tick_t: f64,
     pub glory_sb: f64,
 
     // Declarative attack-triggered skill state
@@ -1078,13 +1077,8 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         has_sb: false,
         sb_cast_s: 0.75,
         sb_mana: 0.0,
-        sb_more_dur: 1.0,
         sb_cd_s: 0.0,
-        sb_tick_dmg: 0.0,
-        sb_cov_mult: 1.0,
-        sb_until: -1.0,
         next_sb_t: 0.0,
-        next_sb_tick_t: 1e9,
         glory_sb: 0.0,
         intimidate_until: -1.0,
         intimidate_sw_left: 0i32,

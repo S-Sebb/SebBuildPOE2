@@ -2,6 +2,7 @@
 "source": "Checked with pkg/poe_effect against the simulator. States: modelled, modelled_cost, harmless, unsupported_benefit, unsupported_drawback. An undeclared stat counts as unsupported_drawback.",
 "stats": [
 {"state": "harmless", "reason": "Art, naming, or a detail already inside the modelled effect.", "stats": [
+  "supported_sand_disks_are_imbued_with_lightning",
   "base_maximum_seals_for_skill",
   "base_skill_is_sealed_skill",
   "blood_magic_skill_life_cost_+%_final",
@@ -137,6 +138,8 @@
   "vicious_hex_explosion_delay_ms_maximum",
   "warcry_echo_delay_ms_from_support"]},
 {"state": "modelled", "reason": "Applied.", "stats": [
+  "support_sand_disk_break_X_armour_on_hit",
+  "sand_disk_non_skill_physical_damage_%_to_gain_as_lightning",
   "support_innervate_buff_grant_%_added_lightning_attack_damage",
   "support_active_skill_consume_enemy_freeze_to_gain_damage_+%_final",
   "support_active_skill_consume_enemy_freeze_to_apply_chill",
@@ -581,7 +584,6 @@
   "remnants_affect_allies_in_presence_instead",
   "remove_ailment_when_applying_relevant_ailment",
   "runic_boosted_attack_damage_%_gained_as_physical",
-  "sand_disk_non_skill_physical_damage_%_to_gain_as_lightning",
   "sharpened_blades_gain_%_of_damage_as_physical_on_slicing",
   "sharpened_blades_max_stacks",
   "skill_area_of_effect_+%_per_broken_seal",
@@ -638,7 +640,6 @@
   "support_relentless_rage_gain_X_rage_on_skill_use_if_enough_was_spent",
   "support_relentless_rage_spending_X_rage_grants_rage_on_next_skill_use",
   "support_sacrificial_lamb",
-  "support_sand_disk_break_X_armour_on_hit",
   "support_shade_all_elemental_resistance_%",
   "support_static_charge_%_damage_gained_as_lightning_per_10_charge",
   "support_static_charge_charge_gain_per_metre",
@@ -652,7 +653,6 @@
   "support_warcries_detonate_your_ice_fragments",
   "supported_by_greatwood",
   "supported_by_inevitable_criticals",
-  "supported_sand_disks_are_imbued_with_lightning",
   "surpassing_chance_%_to_gain_endurance_charge_per_monster_power_on_full_armour_break",
   "targets_electrocuted_by_you_gain_1_jolt_per_second",
   "warcry_bypass_cooldown_spending_X_rage_instead_of_endurance_charge",

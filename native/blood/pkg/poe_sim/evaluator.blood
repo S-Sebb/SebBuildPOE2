@@ -2091,6 +2091,8 @@ pub struct SupportFoldMeta {
     pub strike: bool = false,
     pub slam: bool = false,
     pub vampiric_interval_s: f64 = 0.0,
+    pub disk_breaks_armour: bool = false,
+    pub disk_extra_lightning: f64 = 0.0,
     pub phys_mana_leech_pct: f64 = 0.0,
     pub life_leech_persist_at_full_life: bool = false,
     pub cost_mult: f64 = 1.0,
@@ -2378,6 +2380,8 @@ priv fn resolve_skill_and_supports_with_proj(
                 if sup_id.to_u64() < world.gems.support_mech.len() {
                     let mp = world.gems.support_mech[sup_id.to_u64()]
                     meta.gem_quality_bonus = meta.gem_quality_bonus + mp.gem_quality_bonus
+                    if mp.disk_breaks_armour { meta.disk_breaks_armour = true }
+                    if mp.disk_extra_lightning > 0.0 { meta.disk_extra_lightning = mp.disk_extra_lightning }
                     if mp.embitter && has_skill_type_tag(world, spec, "Hit") && !has_skill_type_tag(world, spec, "DegenOnlySpellDamage") {
                         meta.embitter = true
                     }
@@ -4473,13 +4477,14 @@ pub struct TimelineRunFlags {
     pub nm_mana: f64 = 0.0,
     pub nm_life: f64 = 0.0,
     pub sb_lv: i32 = 0i32,
-    pub sb_dur_mult: f64 = 1.0,
     pub sb_cd_s: f64 = 0.0,
-    pub sb_hit: f64 = 0.0,
+    pub sb_disk: sebbuild.poe_sim_timeline.SandDisk = sebbuild.poe_sim_timeline.SandDisk {},
+    pub sb_zerphi_req: f64 = 0.0,
+    pub dune_lv: i32 = 0i32,
+    pub dune_disk: sebbuild.poe_sim_timeline.SandDisk = sebbuild.poe_sim_timeline.SandDisk {},
     pub sb_cast_s: f64 = 0.0,
     pub sb_mana: f64 = 0.0,
     pub sb_life: f64 = 0.0,
-    pub sb_cov_mult: f64 = 1.0,
     pub has_shroud: bool = false,
     pub shroud_volatile: bool = false,
     pub has_engage_ws3: bool = false,
@@ -5257,7 +5262,7 @@ priv fn scan_timeline_run_flags_for_ws(
         // Unsupported secondary actions must not bypass the Glory gate.
         // Primaries are gated separately by primary_zerphi_glory_req.
         if sup_zerphi_glory_req > 0.0 && sn != "intimidate" && sn != "infernal cry"
-            && sn != "engage" && sn != "rending dash" && sn != "skewer" && sn != "herald of chayula" {
+            && sn != "engage" && sn != "rending dash" && sn != "skewer" && sn != "herald of chayula" && sn != "sandblast" {
             continue
         }
         let eff_lv_with_sup: i32 = eff_lv + sup_diallas_lv_bonus
@@ -5492,7 +5497,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.echo_base_cd_s = interp_skill_val(eff_lv, 9i32, 20i32, 11.20, 9.00)
             rf.echo_cdr_inc = (1.0 + global_cdr_inc + sup_inc_cdr) * sup_more_cdr - 1.0
         } else if sn == "blood rage" || sn == "eclipse"
-            || (sn == "nightmare" && has_dagger_eq) || (sn == "sandblast" && has_sword_eq) {
+            || (sn == "nightmare" && has_dagger_eq) || (sn == "sandblast" && has_sword_eq) || sn == "sand of the dunes" {
             let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
             let host = sk.clone()
             host.gem_lv = eff_lv
@@ -5519,12 +5524,17 @@ priv fn scan_timeline_run_flags_for_ws(
                 rf.nm_lv = lv
                 rf.nm_dur_s = 15.0 * dur
                 rf.nm_interval = 1.0 / (std.f64.max(0.5, ws_stats.weapon_aps) * 0.30 * (if ws_stats.is_dual_wield { 1.30 } else { 1.0 }))
+            } else if sn == "sand of the dunes" {
+                // Sand_of_the_Dunes.txt:37-42: 1.4 seconds, and 20 ms per 1% quality.
+                rf.dune_lv = lv
+                rf.dune_disk.lasts_s = (1.4 + 0.02 * q) * dur
+                rf.dune_disk.radius_m = 1.5
             } else {
                 rf.sb_lv = lv
-                rf.sb_dur_mult = dur * (1.0 + 0.015 * q)
+                rf.sb_zerphi_req = sup_zerphi_glory_req
+                rf.sb_disk.lasts_s = 10.0 * dur * (1.0 + 0.015 * q)
+                rf.sb_disk.radius_m = 3.0 + 0.05 * q
                 rf.sb_cd_s = sup_added_cooldown_s / util_cdr_rate
-                rf.sb_cov_mult = std.f64.max(0.35, (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SAND_DISK_AOE_INC) / 100.0)
-                    * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SAND_DISK_TRAVEL_DISTANCE_INC) / 200.0))
             }
         } else if sn == "shroud" {
             // Priority-1 `Shroud.txt:20-35,72`: 9.0s CD, Cost 12-81 Mana (Lv 1-20), 80% base Attack Speed,
@@ -6513,11 +6523,11 @@ priv fn build_utility_state(
     u.sb_mana = rf.sb_mana
     u.sb_life = rf.sb_life
     u.sb_cast_s = rf.sb_cast_s
-    u.sb_tick_dmg = rf.sb_hit
-    u.sb_more_dur = rf.sb_dur_mult
-    u.sb_cov_mult = rf.sb_cov_mult
+    u.sb_disk = rf.sb_disk
+    u.sb_zerphi_req = rf.sb_zerphi_req
+    u.dune_disk = rf.dune_disk
     u.sb_cd_s = rf.sb_cd_s
-    u.enabled = has_any || u.has_sg || u.has_br || u.has_eclipse || u.has_nm || u.has_sb
+    u.enabled = has_any || u.has_sg || u.has_br || u.has_eclipse || u.has_nm || u.has_sb || u.dune_disk.damage > 0.0
     u.has_charge_regulation = rf.has_charge_reg
     u.mark_atziri_loss_pct = rf.mark_atziri_loss_pct
     u.wc_atziri_loss_pct = rf.wc_atziri_loss_pct
@@ -8621,7 +8631,7 @@ priv fn build_independent_skill_hit_info(
     build_independent_skill_hit_info_ex(
         world, state, ws, enemy, is_boss, eq_in, ws_stats, tree_flags, prism_bonuses,
         override_ad_pct, override_as_mult, override_mana_cost, is_proj_override, is_aoe_override,
-        phys_to_chaos_frac, false,
+        phys_to_chaos_frac, sebbuild.poe_sim_hit.HitDynState.default(),
     )
 }
 
@@ -8641,7 +8651,7 @@ priv fn build_independent_skill_hit_info_ex(
     is_proj_override: bool,
     is_aoe_override: bool,
     phys_to_chaos_frac: f64,
-    cannot_be_evaded: bool,
+    dyn_ind: sebbuild.poe_sim_hit.HitDynState,
 ) -> IndependentSkillHitInfo {
     let eq = eq_in.clone()
     let p_lv = prism_bonus_for_skill(prism_bonuses, eq.name)
@@ -8696,10 +8706,6 @@ priv fn build_independent_skill_hit_info_ex(
     }
     let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sk_spec.id, sup_meta)
     let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eq, sups.view_of(), enemy, opts)
-    let dyn_ind = sebbuild.poe_sim_hit.HitDynState.default()
-    if cannot_be_evaded {
-        dyn_ind.cannot_be_evaded = true
-    }
     let hit_res = sebbuild.poe_sim_hit.evaluate_template_hit_detailed(tpl, dyn_ind)
     let hb = hit_res.breakdown
     let ci: bool = (ws_sk.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
@@ -8944,6 +8950,50 @@ priv fn linked_impale(eq: sebbuild.poe_types.EquippedSkill, ws: sebbuild.poe_typ
         stored: if source { 0.30 * physical.base * mag } else { 0.0 },
         limit: if source { 0i32 } else if eq.supports.contains("Excision") { 2i32 } else { 1i32 },
     }
+}
+
+// Attack Damage of Sand of the Dunes by level (Sand_of_the_Dunes.txt, Level Effect /40).
+const DUNE_AD: [f64; 40] = [
+    20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 33.0, 34.0, 36.0, 38.0, 39.0, 41.0, 43.0, 45.0, 47.0, 49.0, 51.0, 53.0, 56.0, 58.0,
+    60.0, 63.0, 66.0, 68.0, 71.0, 74.0, 77.0, 81.0, 84.0, 88.0, 91.0, 95.0, 99.0, 103.0, 108.0, 112.0, 117.0, 122.0, 127.0, 132.0,
+]
+// Armour broken by each hit of a Sand Disk with Eroding Sands, by the level of the supported
+// skill (GGPK sup_str.lua, SupportErodingSandsPlayer).
+const ERODING_SANDS: [f64; 28] = [
+    1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0, 21.0, 31.0, 44.0, 63.0, 89.0, 132.0, 193.0, 279.0, 377.0, 453.0, 542.0, 687.0, 820.0,
+    874.0, 932.0, 994.0, 1059.0, 1128.0, 1202.0, 1280.0, 1363.0,
+]
+
+priv fn fill_sand_disk(
+    mut disk: sebbuild.poe_sim_timeline.SandDisk, world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile, is_boss: bool, eq: sebbuild.poe_types.EquippedSkill,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, tree_flags: TreeExtraFlags, prism_bonuses: std.Map<str, i32>,
+    ad: f64, lv: i32,
+) {
+    let (_, _, meta) = resolve_skill_and_supports(world, eq, is_boss)
+    // Keywords.txt:7189-7197.
+    let vampiric = ws_stats.stats.get(sebbuild.poe_types.STAT_VAMPIRIC_SAND_DISKS) > 0.0
+    for broken in [false, true] {
+        let met = sebbuild.poe_sim_hit.HitDynState.default()
+        met.vampiric_disk = vampiric
+        met.extra_light_gain = meta.disk_extra_lightning
+        met.enemy_armour_broken = broken
+        let h = build_independent_skill_hit_info_ex(
+            world, state, ws, enemy, is_boss, eq, ws_stats, tree_flags, prism_bonuses, ad, 1.0, 0.0, false, true, 0.0, met,
+        )
+        let leechable = if h.life_leech_elig_override >= 0.0 { h.life_leech_elig_override } else { h.post_mit_phys }
+        if broken {
+            disk.damage_broken = h.total_post_mit
+            disk.leechable_broken = leechable
+            continue
+        }
+        disk.damage = h.total_post_mit
+        disk.leechable = leechable
+        disk.leech = h.life_leech_pct + (if vampiric { 0.30 } else { 0.0 })
+        if meta.disk_breaks_armour { disk.armour_break = ERODING_SANDS[(std.num.clamp(lv, 1i32, 28i32) - 1i32).to_u64()] * h.hit_chance * h.ab_mult }
+    }
+    let area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + ws_stats.stats.get(sebbuild.poe_types.STAT_SAND_DISK_AOE_INC) + meta.inc_aoe) / 100.0) * meta.more_aoe
+    disk.radius_m = disk.radius_m * std.f64.sqrt(std.f64.max(0.0, area))
 }
 
 // Extra area radius from quality, in tenths of a metre.
@@ -9262,12 +9312,16 @@ priv fn populate_utility_own_hits(
                 rf.nm_mana = mana
                 rf.nm_life = life
             } else {
-                rf.sb_hit = d
+                fill_sand_disk(mut rf.sb_disk, world, state, ws, enemy, is_boss, eq, ws_stats, tree_flags, prism_bonuses, ad, lv)
                 rf.sb_cast_s = time
                 rf.sb_mana = mana
                 rf.sb_life = life
             }
         }
+    }
+    if rf.dune_lv > 0i32 && find_enabled_skill_on_ws(state, ws, "sand of the dunes") is .Some(eq) {
+        let ad = DUNE_AD[(std.num.clamp(rf.dune_lv, 1i32, 40i32) - 1i32).to_u64()]
+        fill_sand_disk(mut rf.dune_disk, world, state, ws, enemy, is_boss, eq, ws_stats, tree_flags, prism_bonuses, ad, rf.dune_lv)
     }
     if rf.intimidate is .Some(wc) {
         if find_enabled_skill_on_ws(state, ws, "intimidate") is .Some(eq) {
@@ -9383,9 +9437,11 @@ priv fn populate_utility_own_hits(
                 // Can't be Evaded, 300% more Stun buildup (4.0x).
                 let sh_lv: i32 = sh_eq.gem_lv + prism_bonus_for_skill(prism_bonuses, sh_eq.name)
                 let sh_ad: f64 = shroud_ad_pct(sh_lv)
+                let sure = sebbuild.poe_sim_hit.HitDynState.default()
+                sure.cannot_be_evaded = true
                 let sh_info = build_independent_skill_hit_info_ex(
                     world, state, ws, enemy, is_boss, sh_eq, ws_stats, tree_flags, prism_bonuses,
-                    sh_ad, 0.80, 0.0, false, true, 0.0, true,
+                    sh_ad, 0.80, 0.0, false, true, 0.0, sure,
                 )
                 // 80% of base attack speed, with every increase the character has.
                 rf.shroud_atk_time_s = sh_info.attack_time_s

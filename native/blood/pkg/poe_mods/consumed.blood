@@ -405,6 +405,7 @@ fn passive_rows() -> Vec<StatRow> {
         scaled("local_weapon_implicit_strikes_are_vampirically_boosted_once_every_x_ms", sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_ITEM_S, 0.001),
         scaled("ascendancy_master_at_arms_strikes_are_ancestral_boosted_once_every_x_ms", sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S, 0.001),
         scaled("local_weapon_implicit_strikes_are_ancestral_boosted_once_every_x_ms", sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S, 0.001),
+        glob("sand_disks_are_vampiric", sebbuild.poe_types.STAT_VAMPIRIC_SAND_DISKS), glob("sand_disk_area_of_effect_+%", sebbuild.poe_types.STAT_SAND_DISK_AOE_INC),
     ]
 }
 
