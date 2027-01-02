@@ -981,6 +981,9 @@ pub fn simulate_timeline_with_ctx<C>(
         let tick = std.f64.max(eff_atk_time_s, cooldown_floor)
         let channel_dt = std.f64.min(cfg.dur_s - t, std.f64.max(0.05, if self_cursed { tick / 0.90 } else { tick }))
         let mana_due = if cost_per_s { hit.mana_cost * channel_dt } else { hit.mana_cost }
+        // Known even when it cannot be paid, so that Engage does not take what it is saving for.
+        st.util.primary_mana_s = (if waive_mana { 0.0 } else { mana_due / channel_dt })
+        st.util.primary_life_s = if cost_per_s { hit.life_cost } else { hit.life_cost / channel_dt }
         if !session.try_mana_cost(t, mana_due, waive_mana) {
             if inf_pre_acquired {
                 st.sacrificial_flames = prev_inf_flames

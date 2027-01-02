@@ -68,10 +68,11 @@ priv fn spend_combo(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f6
 // a boss is counted.
 pub fn target_is_parried(st: TimelineState, t: f64) -> bool { st.scenario.is_boss() && t < st.util.parried_until - 1e-9 }
 
-// Whether half of both pools is left after an attack that only helps the next ones.
-fn can_spare(cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession, mana: f64, life: f64) -> bool {
+// Whether an attack that only helps the next ones leaves enough to pay for the main attack over
+// `seconds`, before any recovery. What is left to absorb hits is a matter of EHP.
+fn leaves_main_attack(st: TimelineState, session: sebbuild.combat_sim.CombatSession, mana: f64, life: f64, seconds: f64) -> bool {
     let (life_left, mana_left) = session.current_pools()
-    (mana <= 0.0 || mana_left - session.effective_mana_cost(mana) >= 0.5 * cfg.max_mana) && (life <= 0.0 || life_left - life >= 0.5 * cfg.max_life)
+    (mana <= 0.0 || mana_left >= session.effective_mana_cost(mana + st.util.primary_mana_s * seconds)) && (life <= 0.0 || life_left > life + st.util.primary_life_s * seconds)
 }
 
 priv fn melee_utility_multiplier(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f64, hits: f64) -> f64 {

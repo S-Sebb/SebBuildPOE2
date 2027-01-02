@@ -1485,9 +1485,9 @@ pub fn step_utility_casts_session(
             (st.util.primary_req_fc > 0i32 && st.frenzy < st.util.primary_req_fc)
             || (st.util.has_charge_regulation && st.frenzy == 0i32)
         ) && (is_boss || engage_is_sooner(st, cfg))
-        // Stab again once the enemy recovers, unless the main attack needs the Mana or Life.
+        // Stab again once the enemy recovers, unless the main attack would then run out.
         let need_parried: bool = can_apply_parry && eng_ready && st.util.primary_attack && is_boss && t >= st.util.parried_until - 1e-9
-            && can_spare(cfg, session, if st.util.engage_waive_mana { 0.0 } else { st.util.engage_mana_cost }, st.util.engage_life_cost)
+            && leaves_main_attack(st, session, if st.util.engage_waive_mana { 0.0 } else { st.util.engage_mana_cost }, st.util.engage_life_cost, st.util.parried_s)
         if need_refill && !is_boss {
             // Walk into the reach of the stab first.
             let walk = walk_to_reach_s(st, cfg, st.util.engage_reach_m)

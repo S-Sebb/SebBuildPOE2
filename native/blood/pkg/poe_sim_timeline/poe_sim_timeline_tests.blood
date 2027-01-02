@@ -289,6 +289,32 @@ test "unaffordable Engage grants no parry or charges and waived shortfall can st
     assert allowed.mana_report.oom_events == 0i32 && allowed.mana_report.total_spent == 10.0
 }
 
+priv fn hit_10_mana(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.mana_cost = 10.0
+    h
+}
+
+test "a cheap Engage does not take the Mana an unpaid main attack needs" {
+    // 25 Mana, no recovery. The attack costs 10 each half second, Engage 2 and Parried lasts 1 second.
+    let cfg = make_base_cfg(.Boss, 6.0)
+    cfg.session_cfg = make_base_session_cfg(6.0, 25.0, 0.0, 2000.0, 0.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.primary_attack = true
+    cfg.init_utilities.has_engage_ws3 = true
+    cfg.init_utilities.engage_parry_capable = true
+    cfg.init_utilities.engage_dual_wield = true
+    cfg.init_utilities.engage_hit_dmg = 150.0
+    cfg.init_utilities.engage_hit_chance = 1.0
+    cfg.init_utilities.engage_atk_time_s = 0.25
+    cfg.init_utilities.engage_mana_cost = 2.0
+    cfg.init_utilities.parried_s = 1.0
+    let poor = simulate_timeline(cfg, hit_10_mana)
+    assert poor.engage_uses == 1i32 && poor.mana_report.total_spent == 22.0
+    cfg.session_cfg = make_base_session_cfg(6.0, 500.0, 0.0, 2000.0, 0.0)
+    assert simulate_timeline(cfg, hit_10_mana).engage_uses >= 4i32
+}
+
 test "warcry pays its converted life cost only after passing mana gate" {
     let cfg = make_base_cfg(.Boss, 1.0)
     cfg.session_cfg = make_base_session_cfg(1.0, 10.0, 0.0, 2000.0, 0.0)
