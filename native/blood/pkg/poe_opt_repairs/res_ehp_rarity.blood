@@ -743,8 +743,7 @@ pub fn repair_ehp_floor(
             if stage.meets_ehp_floor(cur_sim.survival()) { break }
             if is_slot_pinned(pinned_mask, sl) { continue }
             let .Some(cur_it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
-            let elig = cur_it.rarity == .Rare || cur_it.rarity == .Unique
-            if !elig { continue }
+            if cur_it.rarity != .Rare && cur_it.rarity != .Unique { continue }
             let keep_iir = min_iir > 0.0 && item_iir_pct(cur_it) > 0.0
             let .Some(cand_it) = rare_ehp_fn(sl, cur_it, keep_iir) else { continue }
             let fin_it = finalize_item_safe(item_db, cand_it, stage.char_lv)

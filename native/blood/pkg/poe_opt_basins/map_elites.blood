@@ -38,7 +38,7 @@ pub fn NicheKey.to_key_str(k: NicheKey) -> str {
 }
 
 // ---------------------------------------------------------------------------
-// Internal helpers for weapon handedness, heralds, and flagship unique tags
+// Internal helpers for weapon handedness, heralds, and unique names
 // ---------------------------------------------------------------------------
 pub fn is_two_hand_weapon_class(item_class: str) -> bool {
     match item_class {
@@ -113,31 +113,6 @@ priv fn is_core_niche_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
         .Weapon1 | .Offhand1 | .Body | .Helmet | .Gloves | .Boots | .Amulet | .Ring1 | .Ring2 | .Belt => true,
         _ => false,
     }
-}
-
-priv fn is_fallback_unique_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
-    match slot {
-        .Body | .Weapon1 | .Belt | .Amulet => true,
-        _ => false,
-    }
-}
-
-priv fn match_flagship_unique_tag(lower_name: str) -> str {
-    if std.text.contains(lower_name, "original sin") { return "osin" }
-    if std.text.contains(lower_name, "mageblood") { return "mageblood" }
-    if std.text.contains(lower_name, "kalandra's touch") { return "kalandra" }
-    if std.text.contains(lower_name, "atziri's splendour") { return "atziri" }
-    if std.text.contains(lower_name, "atziri's splendor") { return "atziri" }
-    if std.text.contains(lower_name, "morior invictus") { return "morior" }
-    if std.text.contains(lower_name, "ming's heart") { return "mings" }
-    if std.text.contains(lower_name, "ingenuity") { return "ingenuity" }
-    if std.text.contains(lower_name, "headhunter") { return "headhunter" }
-    if std.text.contains(lower_name, "astramentis") { return "astramentis" }
-    if std.text.contains(lower_name, "temporalis") { return "temporalis" }
-    if std.text.contains(lower_name, "brass dome") { return "brass_dome" }
-    if std.text.contains(lower_name, "aegis aurora") { return "aegis" }
-    if std.text.contains(lower_name, "doryani's prototype") { return "doryani" }
-    ""
 }
 
 priv fn slug_short(lower_name: str, max_len: u64) -> str {
@@ -251,38 +226,22 @@ pub fn classify_gear_niche(
     w_buf.push_str(eff_style)
     let w_key = w_buf.to_str() ?? "1h:phys_crit"
 
-    let flagships = Vec.new<str>()
-    let first_core_u = ""
-    for i in 0u64..state.items.len() {
-        let it = state.items[i]
-        if it.rarity != .Unique || !is_core_niche_slot(it.slot) {
-            continue
-        }
-        let nl = sebbuild.poe_types.norm_key(it.name)
-        let tag = match_flagship_unique_tag(nl)
-        if tag.len() > 0u64 {
-            if !vec_contains_str(flagships.view_of(), tag) {
-                flagships.push(tag)
-            }
-        } else if is_fallback_unique_slot(it.slot) && first_core_u.len() == 0u64 {
-            first_core_u = slug_short(nl, 18u64)
-        }
+    // Every unique in a core slot can make a different build. Three names keep the key short.
+    let names = Vec.new<str>()
+    for it in state.items.view_of() {
+        if it.rarity != .Unique || !is_core_niche_slot(it.slot) { continue }
+        let name = slug_short(sebbuild.poe_types.norm_key(it.name), 18u64)
+        if !vec_contains_str(names.view_of(), name) { names.push(name) }
     }
-    let u_cluster = if flagships.len() > 0u64 {
-        flagships.sort_by({ (a: str, b: str) -> std.Ordering => std.text.cmp(a, b) })
-        let take = if flagships.len() < 3u64 { flagships.len() } else { 3u64 }
-        let u_buf = std.bytes.Bytes.with_capacity(48u64)
-        for i in 0u64..take {
-            if i > 0u64 {
-                u_buf.push_byte(43u8) // '+'
-            }
-            u_buf.push_str(flagships[i])
+    names.sort_by({ (a: str, b: str) -> std.Ordering => std.text.cmp(a, b) })
+    let u_cluster = if names.is_empty() { "rare" } else {
+        let u_buf = std.bytes.Bytes.with_capacity(64u64)
+        for i in 0u64..names.len() {
+            if i == 3u64 { break }
+            if i > 0u64 { u_buf.push_byte(43u8) } // '+'
+            u_buf.push_str(names[i])
         }
         u_buf.to_str() ?? "rare"
-    } else if first_core_u.len() > 0u64 {
-        std.text.concat("u:", first_core_u)
-    } else {
-        "rare"
     }
 
     NicheKey {

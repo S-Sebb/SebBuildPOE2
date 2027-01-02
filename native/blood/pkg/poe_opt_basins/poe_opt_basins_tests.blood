@@ -226,7 +226,7 @@ priv fn make_base_state(
     }
 }
 
-test "NicheKey classifies CI, handedness, herald mode, skills, and flagship uniques" {
+test "NicheKey classifies CI, handedness, herald mode, skills, and uniques" {
     let cat = make_synthetic_catalog()
     let st = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
     let k_life = classify_gear_niche(cat, st, "ev_es", "phys_crit")
@@ -254,7 +254,7 @@ test "NicheKey classifies CI, handedness, herald mode, skills, and flagship uniq
     assert k_ci.defence_archetype == "ci"
     assert k_ci.weapon_style == "dw:tri_ele_crit"
     assert k_ci.herald_mode == "ash+ice"
-    assert k_ci.unique_cluster == "mageblood+osin"
+    assert k_ci.unique_cluster == "mageblood+original_sin"
 }
 
 test "NicheArchive retains diversity and deduplicates structurally via state_fingerprint" {

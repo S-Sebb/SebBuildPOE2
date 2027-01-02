@@ -11528,7 +11528,7 @@ priv fn run_ehp_floor_recovery_pass(
         changed = true
     }
 
-    // 2. Defensive rare upgrades (including non-flagship offensive unique swaps + runes + shield).
+    // 2. Defensive rare upgrades (including offensive unique swaps + runes + shield).
     if !stage.meets_ehp_floor(cur_res.survival()) {
         let (st_def, res_def, def_chg, def_ev) = run_defensive_ehp_upgrade_pass(
             world, spec, stage, cur_st, cur_res,

@@ -1907,7 +1907,7 @@ pub fn run_iir_fallback_upgrade_pass(
     let flux_pool = build_flux_res_suffix_pool(world.items, stage)
 
     // Step 1: Try rare IIR swaps on Ring1, Ring2, Amulet, Helmet, Gloves, Boots
-    // (Rare slots before non-flagship Unique slots; res-recapping each trial).
+    // (Rare slots before Unique slots; res-recapping each trial).
     let slot_order: [sebbuild.poe_types.ItemSlot; 6] = [
         .Ring1, .Ring2, .Amulet, .Helmet, .Gloves, .Boots,
     ]
@@ -3334,7 +3334,7 @@ pub fn run_defensive_ehp_upgrade_pass(
     (cur_st, cur_res, changed, evals)
 }
 
-// Build rare fallback candidates for non-flagship uniques when a state is over budget
+// Build rare fallback candidates for uniques when a state is over budget
 // so `repair_whole_build_budget` can swap out an expensive unique instead of stripping
 // every rare down to 1 affix.
 pub fn build_budget_unique_alt_cands(

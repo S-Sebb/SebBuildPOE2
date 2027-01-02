@@ -741,7 +741,6 @@ struct PrescreenCand {
     rar: f64,
     def_sc: f64,
     id: u16,
-    is_flagship: bool,
     is_prim: bool,
 }
 
@@ -819,16 +818,11 @@ pub fn prescreen_priced_uniques(
         if is_weapon_slot && allowed_weapon_class_mask != 0u32 && (e.weapon_class_mask & allowed_weapon_class_mask) == 0u32 {
             continue
         }
-        let is_flagship = (e.flags & UFLAG_FLAGSHIP_COMBO) != 0u32
-        // Fail closed on unpriced non-flagship uniques even without an explicit budget cap.
+        // Fail closed on unpriced uniques even without an explicit budget cap.
         let price = prices.lookup_str(e.name_en) ?? e.market_price_div
-        if !is_flagship && price <= 0.0 { continue }
-        if !is_flagship {
-            if eff_budget is .Some(rem) {
-                if price > rem + 0.000001 {
-                    continue
-                }
-            }
+        if price <= 0.0 { continue }
+        if eff_budget is .Some(rem) {
+            if price > rem + 0.000001 { continue }
         }
         let is_prim_eligible = (e.flags & UFLAG_SPECIAL_LINES) != 0u32
             && !(ele_to_chaos_active && (e.flags & UFLAG_ELE_ONLY_IGNORE_RES) != 0u32)
@@ -838,14 +832,12 @@ pub fn prescreen_priced_uniques(
             + e.relevance_hint_rarity * w_rar
             + e.relevance_hint_spirit * w_spr
             + prim_sc
-            + (if is_flagship { 10.0 } else { 0.0 })
         cands.push(PrescreenCand {
             total: sc,
             prim: prim_sc,
             rar: e.relevance_hint_rarity,
             def_sc: e.relevance_hint_def,
             id: e.id,
-            is_flagship: is_flagship,
             is_prim: is_prim_eligible,
         })
     }
@@ -865,15 +857,7 @@ pub fn prescreen_priced_uniques(
     }
 
     let out = Vec.new<u16>()
-    // 1. Flagship combo uniques whenever legal for this slot & stage (counted against top_k).
-    for c in cands {
-        if out.len().to_i32() >= top_k { break }
-        if c.is_flagship && !out.contains(c.id) {
-            out.push(c.id)
-        }
-    }
-
-    // 2. Dedicated quota for top primitive-modeled uniques.
+    // 1. Dedicated quota for top primitive-modeled uniques.
     if out.len().to_i32() < top_k {
         let prim_quota: i32 = if top_k / 3i32 > 2i32 { top_k / 3i32 } else { 2i32 }
         let prim_added = 0i32
@@ -886,7 +870,7 @@ pub fn prescreen_priced_uniques(
         }
     }
 
-    // 3. Top rarity contributor when rarity weight > 0.
+    // 2. Top rarity contributor when rarity weight > 0.
     if w_rar > 0.0 && out.len().to_i32() < top_k {
         let best_rar: f64 = 0.0
         let best_rar_id: u16 = 0u16

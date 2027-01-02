@@ -239,33 +239,27 @@ test "W4-07 Fix 3: prescreen enforces the budget, unpriced rejection, campaign i
         let body_early = prescreen_uniques_for_slot(db, .Body, early, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         for uid in body_early {
             let e = db.get_entry_view(uid) ?? continue
-            if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
-                assert e.market_price_div > 0.0
-                assert e.market_price_div <= 5.000001
-            }
+            assert e.market_price_div > 0.0
+            assert e.market_price_div <= 5.000001
         }
 
         let mid = test_stage(.Mid, 80i32, .Some(6.0))
         let body_mid = prescreen_uniques_for_slot(db, .Body, mid, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         for uid in body_mid {
             let e = db.get_entry_view(uid) ?? continue
-            if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
-                assert e.market_price_div > 0.0
-                assert e.market_price_div <= 6.000001
-            }
+            assert e.market_price_div > 0.0
+            assert e.market_price_div <= 6.000001
         }
 
         let late = test_stage(.Late, 90i32, .Some(25.0))
         let body_late = prescreen_uniques_for_slot(db, .Body, late, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         for uid in body_late {
             let e = db.get_entry_view(uid) ?? continue
-            if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
-                assert e.market_price_div > 0.0
-                assert e.market_price_div <= 25.000001
-            }
+            assert e.market_price_div > 0.0
+            assert e.market_price_div <= 25.000001
         }
 
-        // 2. Unpriced non-flagship uniques rejected even at Chase with no budget cap
+        // 2. Unpriced uniques rejected even at Chase with no budget cap
         let chase = test_stage(.Chase, 95i32, .None)
         let boots_chase = prescreen_uniques_for_slot(db, .Boots, chase, 0u32, [], 200i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         let thunderstep_id = db.get_id("Thunderstep") ?? 65535u16
@@ -293,12 +287,10 @@ test "W4-07 Fix 3: prescreen enforces the budget, unpriced rejection, campaign i
         for uid in body_camp {
             let e = db.get_entry_view(uid) ?? continue
             assert e.req_lv <= 20i32
-            if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
-                assert e.market_price_div <= 1.500001
-            }
+            assert e.market_price_div <= 1.500001
         }
 
-        // 4. Pareto quotas reserve primitive-modeled & flagship & rarity/defensive slots
+        // 4. Pareto quotas reserve primitive-modeled & rarity/defensive slots
         let w = [
             StatWeight { key: "dps", weight: 1.0 },
             StatWeight { key: "item_rarity", weight: 0.5 },

@@ -9,7 +9,6 @@ pub const UFLAG_MODELED_SAFE: u32 = 1u32 << 0u32
 pub const UFLAG_BANNED: u32 = 1u32 << 1u32
 pub const UFLAG_LEGACY_BESPOKE: u32 = 1u32 << 2u32
 pub const UFLAG_JEWEL_ENGINE: u32 = 1u32 << 3u32
-pub const UFLAG_FLAGSHIP_COMBO: u32 = 1u32 << 4u32
 pub const UFLAG_SPECIAL_LINES: u32 = 1u32 << 5u32
 pub const UFLAG_CI_FATAL: u32 = 1u32 << 6u32
 pub const UFLAG_NO_PHYS_DMG: u32 = 1u32 << 7u32
@@ -102,20 +101,6 @@ pub fn is_jewel_engine_unique(name: str) -> bool {
     }
 }
 
-pub fn is_flagship_combo_unique(name: str) -> bool {
-    match name {
-        "Morior Invictus"
-        | "Atziri's Splendour"
-        | "Darkness Enthroned"
-        | "Ingenuity"
-        | "Mageblood"
-        | "Original Sin"
-        | "Kalandra's Touch"
-        | "Ming's Heart"
-        | "Constricting Command" => true,
-        _ => false,
-    }
-}
 
 pub fn is_zero_phys_base(base_name: str) -> bool {
     match base_name {
@@ -596,7 +581,6 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                 if sebbuild.poe_types.is_banned_unique(name_en) { flags = flags | UFLAG_BANNED }
                 if is_legacy_sim_handled(name_en) { flags = flags | UFLAG_LEGACY_BESPOKE }
                 if is_jewel_engine_unique(name_en) { flags = flags | UFLAG_JEWEL_ENGINE }
-                if is_flagship_combo_unique(name_en) { flags = flags | UFLAG_FLAGSHIP_COMBO }
                 if is_two_hand_weapon_class(item_class) { flags = flags | UFLAG_IS_TWO_HAND }
                 let wbit = weapon_class_bit(item_class)
                 if wbit != 0u32 { flags = flags | UFLAG_IS_WEAPON }
