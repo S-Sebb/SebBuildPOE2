@@ -1986,10 +1986,38 @@ pub fn seed_utility_supports(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Dead 0-Spirit skill pruning (`_prune_dead_zero_spirit_skills`)
+// 3. Dead skill pruning (`_prune_dead_zero_spirit_skills`)
 // ---------------------------------------------------------------------------
 
-/// Drop any non-required 0-Spirit skill whose removal improves or ties objective without losing legality/fun.
+priv fn metric_falls(was: f64, now: f64) -> bool {
+    now < was - 1e-9 * std.f64.abs(was)
+}
+
+/// True when removing a skill loses nothing across objective, DPS, EHP, max phys hit,
+/// utility, fun, and sustain metrics.
+pub fn skill_drop_loses_no_metrics(
+    cur_res: sebbuild.poe_types.SimResult,
+    cand_res: sebbuild.poe_types.SimResult,
+) -> bool {
+    !metric_falls(cur_res.objective, cand_res.objective)
+        && !metric_falls(cur_res.boss_dps, cand_res.boss_dps)
+        && !metric_falls(cur_res.clear_dps, cand_res.clear_dps)
+        && !metric_falls(cur_res.exp_clear_dps, cand_res.exp_clear_dps)
+        && !metric_falls(cur_res.sim_ehp_min, cand_res.sim_ehp_min)
+        && !metric_falls(cur_res.phys_hit, cand_res.phys_hit)
+        && !metric_falls(cur_res.low_ehp, cand_res.low_ehp)
+        && !metric_falls(cur_res.move_speed_pct, cand_res.move_speed_pct)
+        && !metric_falls(cur_res.item_rarity_pct, cand_res.item_rarity_pct)
+        && !metric_falls(cur_res.fun_score, cand_res.fun_score)
+        && cand_res.fun_criteria_met >= cur_res.fun_criteria_met
+        && cand_res.boss_oom_events <= cur_res.boss_oom_events
+        && cand_res.clear_oom_events <= cur_res.clear_oom_events
+        && cand_res.sustain_warnings.len() <= cur_res.sustain_warnings.len()
+}
+
+/// Drop any non-required skill (including disabled non-primary skills and zero-contribution
+/// persistent/Spirit buffs) whose removal improves or ties objective without losing legality,
+/// fun, or (for persistent/disabled skills) any tracked combat, survival, or sustain metric.
 pub fn prune_dead_zero_spirit_skills(
     state: sebbuild.poe_types.BuildState,
     db: sebbuild.poe_gems.GemDB,
@@ -2008,16 +2036,27 @@ pub fn prune_dead_zero_spirit_skills(
         let best_drop_res = cur_res.clone()
         for idx in 0u64..cur_st.skills.len() {
             let eq = cur_st.skills[idx]
-            if contains_str(locked_skills, eq.name) || is_primary_role(eq.role) || eq.role == "travel" || eq.granted_by_asc || is_asc_skill_granted(cur_st, eq.name) {
+            let is_protected: bool = contains_str(locked_skills, eq.name)
+                || is_primary_role(eq.role)
+                || eq.name == cur_st.primary_boss_skill
+                || eq.name == cur_st.primary_clear_skill
+                || eq.granted_by_asc
+                || is_asc_skill_granted(cur_st, eq.name)
+                || (eq.enabled && (eq.role == "travel" || eq.granted_by_item))
+            if is_protected {
                 continue
             }
-            let skip_sp: bool = false
-            if resolve_skill_id(db, eq) is .Some(sid) {
-                if is_persistent_skill(db.skills[sid.to_u64()]) {
-                    skip_sp = true
+            let is_persistent_or_disabled: bool = !eq.enabled
+                || eq.role == "spirit"
+                || eq.role == "herald"
+                || eq.role == "banner"
+            if !is_persistent_or_disabled {
+                if resolve_skill_id(db, eq) is .Some(sid) {
+                    if is_persistent_skill(db.skills[sid.to_u64()]) {
+                        is_persistent_or_disabled = true
+                    }
                 }
             }
-            if skip_sp { continue }
 
             let next_skills: Vec<sebbuild.poe_types.EquippedSkill> = []
             for k in 0u64..cur_st.skills.len() {
@@ -2034,9 +2073,14 @@ pub fn prune_dead_zero_spirit_skills(
             if r_c.legality_errors.len() > cur_res.legality_errors.len() { continue }
             if min_fun > 0i32 && r_c.fun_criteria_met < cur_res.fun_criteria_met { continue }
 
-            let improves_or_ties: bool = (r_c.legal && !cur_res.legal)
+            let fixes_legality: bool = (r_c.legal && !cur_res.legal)
                 || r_c.legality_errors.len() < cur_res.legality_errors.len()
-                || r_c.objective >= cur_res.objective - 1e-6
+            let improves_or_ties: bool = fixes_legality
+                || if is_persistent_or_disabled {
+                    skill_drop_loses_no_metrics(cur_res, r_c)
+                } else {
+                    r_c.objective >= cur_res.objective - 1e-6
+                }
             if !improves_or_ties { continue }
 
             let better_than_best: bool = if !has_drop {

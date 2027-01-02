@@ -3841,3 +3841,125 @@ test "Active search refits the strongest bare clear outside the sustainable shor
         }
     }
 }
+
+test "prune_dead_zero_spirit_skills prunes zero-value persistent buffs and disabled skills while preserving contributing ones" {
+    let sk_boss = mk_skill(0u16, "BossStrike", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_ton = mk_skill(1u16, "Time of Need", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_hot = mk_skill(2u16, "Herald of Thunder", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_gd = mk_skill(3u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_wd = mk_skill(4u16, "Wind Dancer", false, false, true, true, false, false, 30.0, 0.0)
+    let sk_brs = mk_skill(5u16, "Berserk", false, false, false, true, false, false, 60.0, 0.0)
+    let sk_mb = mk_skill(6u16, "Magma Barrier", false, false, true, true, false, false, 30.0, 0.0)
+    let sk_ba = mk_skill(7u16, "Blood of the Arena", false, false, false, true, false, false, 0.0, 0.0)
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db(
+        [sk_boss, sk_ton, sk_hot, sk_gd, sk_wd, sk_brs, sk_mb, sk_ba],
+        [sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc],
+        [],
+        [],
+        [],
+    )
+
+    // Case 1: unused WS2 Time of Need (0%), active-set Herald of Thunder (0%),
+    // disabled Berserk (enabled=false), zero-value Blood of the Arena (granted_by_asc=true),
+    // active-set Ghost Dance (+500 sim_ehp_min, tied objective),
+    // active-set Wind Dancer (+200 phys_hit, tied objective),
+    // active-set Magma Barrier (+100 clear_dps, tied objective).
+    let disabled_brs = mk_eq(5u16, "Berserk", "spirit", 3u8, [], [])
+    disabled_brs.enabled = false
+    let asc_ba = mk_eq(7u16, "Blood of the Arena", "spirit", 3u8, [], [])
+    asc_ba.granted_by_asc = true
+    let item_mb = mk_eq(6u16, "Magma Barrier", "spirit", 3u8, [], [])
+    let st = mk_state([
+        mk_eq(0u16, "BossStrike", "both", 1u8, [], []),
+        mk_eq(1u16, "Time of Need", "spirit", 2u8, [], []),
+        mk_eq(2u16, "Herald of Thunder", "herald", 3u8, [], []),
+        mk_eq(3u16, "Ghost Dance", "spirit", 3u8, [], []),
+        mk_eq(4u16, "Wind Dancer", "spirit", 3u8, [], []),
+        disabled_brs,
+        item_mb,
+        asc_ba,
+    ])
+    st.primary_boss_skill = "BossStrike"
+    st.primary_clear_skill = "BossStrike"
+
+    let (pruned, _) = prune_dead_zero_spirit_skills(st, db, [], [], 0i32, { s =>
+        let r = mk_sim(true, 0i32, 10.0, 0i32)
+        if has_skill_named(s.skills.view_of(), "Ghost Dance") {
+            r.sim_ehp_min = 10500.0
+        }
+        r.phys_hit = if has_skill_named(s.skills.view_of(), "Wind Dancer") { 5200.0 } else { 5000.0 }
+        if has_skill_named(s.skills.view_of(), "Magma Barrier") {
+            r.clear_dps = r.clear_dps + 100.0
+        }
+        r
+    })
+    assert(has_skill_named(pruned.skills.view_of(), "BossStrike"))
+    assert(has_skill_named(pruned.skills.view_of(), "Ghost Dance"))
+    assert(has_skill_named(pruned.skills.view_of(), "Wind Dancer"))
+    assert(has_skill_named(pruned.skills.view_of(), "Magma Barrier"))
+    assert(has_skill_named(pruned.skills.view_of(), "Blood of the Arena"))
+    assert(!has_skill_named(pruned.skills.view_of(), "Time of Need"))
+    assert(!has_skill_named(pruned.skills.view_of(), "Herald of Thunder"))
+    assert(!has_skill_named(pruned.skills.view_of(), "Berserk"))
+
+    // Case 2: disabled travel skill is pruned, while enabled travel and item-granted skills are kept.
+    let dis_tr = mk_eq(5u16, "Berserk", "travel", 3u8, [], [])
+    dis_tr.enabled = false
+    let en_item = mk_eq(1u16, "Time of Need", "spirit", 2u8, [], [])
+    en_item.granted_by_item = true
+    let st2 = mk_state([
+        mk_eq(0u16, "BossStrike", "both", 1u8, [], []),
+        dis_tr,
+        en_item,
+    ])
+    st2.primary_boss_skill = "BossStrike"
+    st2.primary_clear_skill = "BossStrike"
+    let (pruned2, _) = prune_dead_zero_spirit_skills(st2, db, [], [], 0i32, { _s =>
+        mk_sim(true, 0i32, 10.0, 0i32)
+    })
+    assert(has_skill_named(pruned2.skills.view_of(), "BossStrike"))
+    assert(has_skill_named(pruned2.skills.view_of(), "Time of Need"))
+    assert(!has_skill_named(pruned2.skills.view_of(), "Berserk"))
+
+    // Case 3: persistent buff that prevents sustain warnings is preserved even on tied objective.
+    let st3 = mk_state([
+        mk_eq(0u16, "BossStrike", "both", 1u8, [], []),
+        mk_eq(1u16, "Time of Need", "spirit", 3u8, [], []),
+        mk_eq(2u16, "Herald of Thunder", "herald", 3u8, [], []),
+    ])
+    st3.primary_boss_skill = "BossStrike"
+    st3.primary_clear_skill = "BossStrike"
+    let (pruned3, _) = prune_dead_zero_spirit_skills(st3, db, [], [], 0i32, { s =>
+        let r = mk_sim(true, 0i32, 10.0, 0i32)
+        if !has_skill_named(s.skills.view_of(), "Time of Need") {
+            r.sustain_warnings = ["low recovery"]
+        }
+        r
+    })
+    assert(has_skill_named(pruned3.skills.view_of(), "Time of Need"))
+    assert(!has_skill_named(pruned3.skills.view_of(), "Herald of Thunder"))
+
+    // Case 4: optimize_spirit_and_persistent_supports Step D preserves a persistent buff
+    // that contributes phys_hit even on tied objective, while dropping a 0%-value buff.
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let sp_ctx = SpiritOptContext {
+        spirit_total_ws1: 120i32,
+        spirit_total_ws2: 120i32,
+        pool_skill_ids: [1u16, 4u16],
+    }
+    let st4 = mk_state([
+        mk_eq(0u16, "BossStrike", "both", 1u8, [], []),
+        mk_eq(1u16, "Time of Need", "spirit", 2u8, [], []),
+        mk_eq(4u16, "Wind Dancer", "spirit", 3u8, [], []),
+    ])
+    st4.primary_boss_skill = "BossStrike"
+    st4.primary_clear_skill = "BossStrike"
+    let (sp_out, _) = optimize_spirit_and_persistent_supports(st4, stg, db, sp_ctx, { s =>
+        let r = mk_sim(spirit_legal_for_ctx(db, s.skills.view_of(), sp_ctx), 0i32, 10.0, 0i32)
+        r.phys_hit = if has_skill_named(s.skills.view_of(), "Wind Dancer") { 5200.0 } else { 5000.0 }
+        r
+    })
+    assert(has_skill_named(sp_out.skills.view_of(), "Wind Dancer"))
+    assert(!has_skill_named(sp_out.skills.view_of(), "Time of Need"))
+}

@@ -2675,7 +2675,7 @@ pub fn optimize_spirit_and_persistent_supports(
         }
     }
 
-    // Step D: Drop any zero-gain persistent Spirit skill (keep asc-granted ones).
+    // Step D: Drop any zero-gain persistent Spirit skill (keep asc-granted, item-granted, and primary ones).
     for _ in 0i32..12i32 {
         if cur.len() == 0u64 { break }
         let has_d: bool = false
@@ -2684,7 +2684,13 @@ pub fn optimize_spirit_and_persistent_supports(
         let d_res = best_res.clone()
         for i in 0u64..cur.len() {
             let eq = cur[i]
-            if eq.granted_by_asc { continue }
+            if eq.granted_by_asc
+                || is_asc_skill_granted(best_st, eq.name)
+                || is_primary_role(eq.role)
+                || eq.name == best_st.primary_boss_skill
+                || eq.name == best_st.primary_clear_skill
+                || (eq.enabled && eq.granted_by_item)
+            { continue }
             let tri: Vec<sebbuild.poe_types.EquippedSkill> = []
             for k in 0u64..cur.len() {
                 if k != i { tri.push(clone_equipped_skill(cur[k])) }
@@ -2695,10 +2701,10 @@ pub fn optimize_spirit_and_persistent_supports(
             }
             let r_c = eval_fn(clone_build_state(cand))
             let same_leg = r_c.legal == best_res.legal && r_c.legality_errors.len() <= best_res.legality_errors.len()
-            let keeps_ehp = r_c.survival() >= best_res.survival() - 1.0
-            let better = (r_c.legal && !best_res.legal)
+            let fixes_legality = (r_c.legal && !best_res.legal)
                 || r_c.legality_errors.len() < best_res.legality_errors.len()
-                || (same_leg && keeps_ehp && r_c.objective >= best_res.objective - 1e-6 && r_c.fun_criteria_met >= best_res.fun_criteria_met)
+            let better = fixes_legality
+                || (same_leg && skill_drop_loses_no_metrics(best_res, r_c))
             if better && (!has_d || is_strictly_better(r_c, d_res, 0.0, min_fun)) {
                 d_cur = tri; d_st = cand; d_res = r_c; has_d = true
             }
