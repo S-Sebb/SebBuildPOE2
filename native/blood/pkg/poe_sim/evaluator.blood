@@ -13599,8 +13599,8 @@ priv fn evaluate_ordered_windows(
         // Named after EHP, so that every step repairing survival recognises it.
         errors.push("EHP hides a weakness to big hits: the largest Physical hit survived is ${phys_hit.to_i64()}, the stage needs ${stage.min_phys_hit.to_i64()}")
     }
-    if low_ehp < stage.worst_second_floor(ehp_min) {
-        errors.push("EHP falls to ${low_ehp.to_i64()} in the worst second of a fight, needs ${stage.worst_second_floor(ehp_min).to_i64()}: costs, drains or damage to itself empty what protects it")
+    if low_ehp < worst_second_floor(stage) {
+        errors.push("EHP falls to ${low_ehp.to_i64()} in the worst second of a fight, needs ${worst_second_floor(stage).to_i64()}: costs, drains or damage to itself empty what protects it")
     }
     // Keep the short timeline diagnostics intact. Use the measured layout
     // scores for final ranking, fun, exported DPS and the observed floors.

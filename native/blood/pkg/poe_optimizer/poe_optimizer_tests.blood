@@ -6422,3 +6422,14 @@ test "Full Act 1 final competition retains independent sustainable alternatives"
         }
     }
 }
+
+test "the worst second keeps half of a stage's minimum EHP, and in the acts a value that depends on the act alone" {
+    let stages = sebbuild.poe_specs.default_stages()
+    let last = 0.0
+    for stage in stages.view_of() {
+        let floor = sebbuild.poe_sim.worst_second_floor(stage)
+        assert floor > last
+        if !stage.is_campaign() { assert floor == 0.5 * stage.min_pob_ehp }
+        last = floor
+    }
+}

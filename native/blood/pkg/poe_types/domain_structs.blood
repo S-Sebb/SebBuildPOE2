@@ -173,12 +173,6 @@ pub fn StageSpec.map_ailments(s: StageSpec) -> (f64, f64) {
     }
 }
 
-/// G-DEF-06. Even in its worst second a build keeps half of the EHP its stage asks for, and
-/// where a stage asks for none, half of its own average.
-pub fn StageSpec.worst_second_floor(s: StageSpec, mean_ehp: f64) -> f64 {
-    0.5 * (if s.min_pob_ehp > 0.0 { s.min_pob_ehp } else { mean_ehp })
-}
-
 pub struct BuildSpec {
     pub build_id: str,
     pub display_name: str,
