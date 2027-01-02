@@ -942,18 +942,11 @@ pub fn build_basin_unique_candidates(
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     for probe in sebbuild.poe_opt_basins.default_basin_probe_specs() {
         let .Some(slot) = probe.target_slot else { continue }
-        let items = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
-            world.catalog, world.items, world.uniques, spec, stage, slot, is_ci_active(state), false, world.uniques.entries.len().to_i32(),
-        )
-        for it in sebbuild.poe_opt_basins.filter_candidates_for_probe(probe, items.view_of()) {
-            if probe.kind == .ItemGrantedClearSkill {
-                let name = sebbuild.poe_types.granted_skill(it).0
-                let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { continue }
-                if !world.gems.skills[id.to_u64()].is_attack
-                    || !skill_allowed_and_not_banned_opt(name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { continue }
-            }
-            out.push(it.clone())
-        }
+        let items = if probe.kind == .ItemGrantedClearSkill { granted_clear_weapons(world, spec, stage, slot, is_ci_active(state)) }
+            else { sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+                world.catalog, world.items, world.uniques, spec, stage, slot, is_ci_active(state), false, world.uniques.entries.len().to_i32(),
+            ) }
+        for it in sebbuild.poe_opt_basins.filter_candidates_for_probe(probe, items.view_of()) { out.push(it.clone()) }
     }
     out
 }
@@ -2701,45 +2694,26 @@ pub fn run_defensive_ehp_upgrade_pass(
         let init_clear_u = cur_res.clear_dps
         for usl in def_u_slots {
             if stage.meets_ehp_floor(cur_res.survival()) { break }
-            let legal_us = sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, usl, spec, stage)
+            // Judge every unique of the slot once, then repair only the toughest few.
+            let tough = Vec.new<(f64, sebbuild.poe_types.LiteralItem)>()
+            for it in sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+                world.catalog, world.items, world.uniques, spec, stage, usl, ci_on, false, world.uniques.entries.len().to_i32(),
+            ) {
+                let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, usl, it)
+                if !sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage).0 { continue }
+                let r = eval_state(world, spec, stage, trial)
+                evals = evals + 1u64
+                if r.survival() > cur_res.survival() { tough.push((r.survival(), it.clone())) }
+            }
+            tough.sort_by({ (a: (f64, sebbuild.poe_types.LiteralItem), b: (f64, sebbuild.poe_types.LiteralItem)) -> std.Ordering =>
+                if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { std.text.cmp(a.1.name, b.1.name) }
+            })
             let best_u_st = clone_build_state(cur_st)
             let best_u_res = clone_sim_result(cur_res)
             let found_u = false
-            for uentry in legal_us.view_of() {
-                let .Some(uid) = world.uniques.get_id(uentry.name) else { continue }
-                let .Some(ue) = world.uniques.get_entry_view(uid) else { continue }
-                if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(ue.base_name) { continue }
-                let over_cap = match stage.budget_cap_div {
-                    .Some(psc) => ue.market_price_div > psc + 1e-6,
-                    .None => false,
-                }
-                if over_cap { continue }
-                let res_exp = Vec.with_capacity<str>(ue.explicit_lines.len())
-                for ln in ue.explicit_lines.view_of() {
-                    let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
-                    res_exp.push(rl)
-                }
-                let res_imp = Vec.with_capacity<str>(ue.implicit_lines.len())
-                for ln in ue.implicit_lines.view_of() {
-                    let (rl, _) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
-                    res_imp.push(rl)
-                }
-                let raw_u = sebbuild.poe_types.LiteralItem {
-                    slot: usl,
-                    rarity: .Unique,
-                    name: ue.name_en.clone(),
-                    base_name: ue.base_name.clone(),
-                    unique_id: uid.to_i32(),
-                    ilvl: stage.ilvl_cap,
-                    quality: 0i32,
-                    socket_count: ue.innate_sockets,
-                    unique_lines: res_exp,
-                    req_lv: ue.req_lv,
-                    implicit_lines_override: res_imp,
-                    cost_div: ue.market_price_div,
-                    price_source: .Table,
-                }
-                let .Some(fin_u) = finalize_item_preserving_ilvl(world.items, raw_u) else { continue }
+            for ti in 0u64..tough.len() {
+                if ti == 4u64 { break }
+                let fin_u = tough[ti].1.clone()
                 let trial_u = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, usl, fin_u)
                 let (ok_bu, _tbu, _bdbu) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial_u, stage)
                 if !ok_bu { continue }

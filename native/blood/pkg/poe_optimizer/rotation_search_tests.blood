@@ -11,7 +11,7 @@ test "rotation search retains the item grant and shared mapping alternative on t
         let snap = build_eval_snapshot(world, spec, stage, st, eval_state(world, spec, stage, st))
         let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, true)
         let .Some(seed) = shared_eviscerate_seed(world, spec, stage, st, ctx) else { assert false; return }
-        let .Some(pair) = infernal_step_core(world, spec, stage, seed) else { assert false; return }
+        let pair = granted_clear_cores(world, spec, stage, seed)[0u64].clone()
         let bars = Vec.new<sebbuild.poe_types.BuildState>()
         let n = search_rotations(world, spec, stage, pair, eval_state(world, spec, stage, pair), .None, true, mut bars)
         assert n > 0u64

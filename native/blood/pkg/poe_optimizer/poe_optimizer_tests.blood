@@ -5965,7 +5965,7 @@ test "MAA shared Eviscerate uses three paid slots with Engage on packs and bosse
             assert core[0u64].weapon_sets_mask == 3u8 && core[1u64].weapon_sets_mask == 4u8
             let bare = seed.clone()
             bare.skills = [core[0u64].clone(), core[1u64].clone()]
-            let .Some(pair) = infernal_step_core(world, spec, stage, bare) else { assert false; return }
+            let pair = granted_clear_cores(world, spec, stage, bare)[0u64].clone()
             assert pair.primary_clear_skill == "Infernal Step" && pair.primary_boss_skill == "Eviscerate"
             assert pair.skills[0u64].role == "boss" && pair.skills[0u64].weapon_sets_mask == 1u8
             let step = pair.skills[2u64]

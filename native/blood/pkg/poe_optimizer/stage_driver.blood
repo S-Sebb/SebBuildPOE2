@@ -501,18 +501,18 @@ fn with_parrying_set(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
 ) -> Option<sebbuild.poe_types.BuildState> {
     if !spec.dual_wield_allowed || !st.asc_nodes.contains(sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) { return .None }
-    let available = for entry in sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, .Offhand3, spec, stage) {
-        if entry.name == "Greentusk" { break true }
-    } else { false }
-    if !available { return .None }
+    let blades = sebbuild.poe_opt_gear_assembly.legal_uniques_with_line(
+        world.catalog, world.items, world.uniques, spec, stage, .Offhand3, is_ci_active(st), "applies Parried on Hit",
+    )
+    if blades.is_empty() { return .None }
     let cand = st.clone()
     cand.items = []
     for it in st.items.view_of() {
         if it.slot != .Weapon3 && it.slot != .Offhand3 { cand.items.push(it.clone()) }
     }
     for slot in [sebbuild.poe_types.ItemSlot.Weapon3, .Offhand3] {
-        let blade = sebbuild.poe_catalog.make_greentusk(world.catalog, slot)
-        blade.ilvl = std.num.min(blade.ilvl, stage.ilvl_cap)
+        let blade = blades[0u64].clone()
+        blade.slot = slot
         cand.items.push(blade)
     }
     .Some(cand)
@@ -573,34 +573,51 @@ fn charge_package(
     .Some(cand)
 }
 
-// Oros_Sacrifice.txt:22-33 grants Infernal Step only on the equipped set.
-// Compete the weapon and its free clear skill together, leaving WS1 for boss.
-fn infernal_step_core(
+// A weapon can grant a clear skill on its own set (Oros_Sacrifice.txt:22-33). Compete each
+// such weapon together with its free skill, leaving WS1 for the boss.
+fn granted_clear_cores(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     seed: sebbuild.poe_types.BuildState,
-) -> Option<sebbuild.poe_types.BuildState> {
-    if !skill_allowed_and_not_banned_opt("Infernal Step", stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { return .None }
-    let available = for entry in sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, .Weapon2, spec, stage) {
-        if entry.name == "Oro's Sacrifice" { break true }
-    } else { false }
-    if !available { return .None }
-    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Infernal Step") else { return .None }
-    let oro = sebbuild.poe_catalog.make_oros_sacrifice(world.catalog, stage.tier, .Weapon2)
-    let .Some(core) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
-        world.catalog, seed, [oro], .None, [], .Some(world.uniques),
-    ) else { return .None }
-    let (ok, item, _, lv, mask) = skill_provenance_ok_for_state(core, "Infernal Step")
-    if !ok || !item || (mask & 2u8) == 0u8 { return .None }
-    core.primary_clear_skill = "Infernal Step"
-    core.skills[0u64].role = "boss"
-    core.skills[0u64].weapon_sets_mask = 1u8
-    core.skills.push(sebbuild.poe_types.EquippedSkill {
-        name: "Infernal Step", skill_id: id, gem_lv: lv, role: "clear",
-        weapon_sets_mask: 2u8, granted_by_item: true, quality: 0i32,
-    })
-    .Some(core)
+) -> Vec<sebbuild.poe_types.BuildState> {
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    if seed.skills.is_empty() { return out }
+    for blade in granted_clear_weapons(world, spec, stage, .Weapon2, is_ci_active(seed)) {
+        let name = sebbuild.poe_types.granted_skill(blade).0
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { continue }
+        let .Some(core) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, seed, [blade.clone()], .None, [], .Some(world.uniques),
+        ) else { continue }
+        let (ok, item, _, lv, mask) = skill_provenance_ok_for_state(core, name)
+        if !ok || !item || (mask & 2u8) == 0u8 { continue }
+        core.primary_clear_skill = name.clone()
+        core.skills[0u64].role = "boss"
+        core.skills[0u64].weapon_sets_mask = 1u8
+        core.skills.push(sebbuild.poe_types.EquippedSkill {
+            name, skill_id: id, gem_lv: lv, role: "clear",
+            weapon_sets_mask: 2u8, granted_by_item: true, quality: 0i32,
+        })
+        out.push(core)
+    }
+    out
+}
+
+/// Every weapon of the stage that grants an attack the stage may clear with.
+pub fn granted_clear_weapons(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot, ci_active: bool,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for it in sebbuild.poe_opt_gear_assembly.legal_uniques_with_line(
+        world.catalog, world.items, world.uniques, spec, stage, slot, ci_active, "Grants Skill: Level ",
+    ) {
+        let name = sebbuild.poe_types.granted_skill(it).0
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { continue }
+        if world.gems.skills[id.to_u64()].is_attack
+            && skill_allowed_and_not_banned_opt(name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { out.push(it.clone()) }
+    }
+    out
 }
 
 fn compete_eviscerate_core(
@@ -612,6 +629,7 @@ fn compete_eviscerate_core(
     mut score: sebbuild.poe_types.SimResult,
 ) -> u64 {
     let evals = 0u64
+    let cores = Vec.new<sebbuild.poe_types.BuildState>()
     for (separate, dash) in [(false, true), (true, false), (false, false)] {
         let core = seed.clone()
         core.skills = []
@@ -620,10 +638,10 @@ fn compete_eviscerate_core(
                 || (dash && sebbuild.poe_gems.opens_with_charges(world.gems, eq.name))
                 || eq.granted_by_asc { core.skills.push(eq.clone()) }
         }
-        if separate {
-            let .Some(swapped) = infernal_step_core(world, spec, stage, core) else { continue }
-            core = swapped
-        }
+        if !separate { cores.push(core) }
+        else { for c in granted_clear_cores(world, spec, stage, core) { cores.push(c.clone()) } }
+    }
+    for core in cores {
         let raw = eval_state(world, spec, stage, core)
         let (trial, r, _, n) = repair_primary_mana(world, spec, stage, core, raw)
         evals = evals + 1u64 + n

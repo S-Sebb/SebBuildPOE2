@@ -184,7 +184,6 @@ test "load real catalog base counts and Bug #5 Topaz Charm" { provide { std.sys.
 test "legal weapon and armour filters for Chayula Dagger and MAA Sword" { provide { std.sys.SystemFs } {
     let cat = load_catalog("../..")
     let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
-    let early = make_test_stage(4i32, "Early", .Early, 60i32, 65i32, .Some(5.0))
 
     let chayula = make_chayula_dagger_spec(true)
     let daggers = legal_weapon_bases(cat, chayula, chase)
@@ -213,24 +212,6 @@ test "legal weapon and armour filters for Chayula Dagger and MAA Sword" { provid
     assert ar_body[0].base_armour > 0.0
     assert ar_body[0].base_evasion == 0.0
     assert ar_body[0].base_es == 0.0
-
-    // Legal uniques respect weapon class, budget, campaign ban, and banned list
-    let u_chase_w = legal_uniques_for_stage(cat, .Weapon1, chayula, chase)
-    let found_bb = false
-    let found_oro = false
-    for u in u_chase_w {
-        if u.name == "Belmund's Bane" { found_bb = true }
-        if u.name == "Oro's Sacrifice" { found_oro = true }
-    }
-    assert found_bb
-    assert !found_oro
-
-    let u_early_w = legal_uniques_for_stage(cat, .Weapon1, chayula, early)
-    for u in u_early_w {
-        assert u.price_div <= 5.0
-    }
-    let camp = make_test_stage(1i32, "Act1", .Campaign, 12i32, 16i32, .None)
-    assert legal_uniques_for_stage(cat, .Weapon1, chayula, camp).len() == 0u64
 }}
 
 test "legal_skills_for_spec honors requires_dual_wield (Bug #9) and ascendancy" { provide { std.sys.SystemFs } {
@@ -922,9 +903,6 @@ test "Abalone hybrid br newline, Healthy canonical T12, and finalized stage rare
 
 test "catalog unique prices match canonical market_snapshot_1.0.json (Mageblood 500 Div)" { provide { std.sys.SystemFs } {
     let cat = load_catalog("../..")
-    let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
-    let cap_300 = make_test_stage(10i32, "Cap300", .Chase, 98i32, 82i32, .Some(300.0))
-    let cap_500 = make_test_stage(10i32, "Cap500", .Chase, 98i32, 82i32, .Some(500.0))
 
     // Explicit regression assertions against stale special_variant_market_2026-12-16.json prices.
     assert unique_price_div(cat, "Mageblood", 0.0) == 500.0
@@ -952,33 +930,6 @@ test "catalog unique prices match canonical market_snapshot_1.0.json (Mageblood 
         verified_count = verified_count + 1u64
     }
     assert verified_count == snap.len()
-
-    // Stage budget filtering sees canonical 500.0 Div Mageblood (excluded at 300.0, included at 500.0).
-    let chayula = make_chayula_dagger_spec(true)
-    let belts_chase = legal_uniques_for_stage(cat, .Belt, chayula, chase)
-    let mb_seen = false
-    for u in belts_chase {
-        if u.name == "Mageblood" {
-            mb_seen = true
-            assert u.price_div == 500.0
-        }
-    }
-    assert mb_seen
-
-    let belts_300 = legal_uniques_for_stage(cat, .Belt, chayula, cap_300)
-    for u in belts_300 {
-        assert u.name != "Mageblood"
-    }
-
-    let belts_500 = legal_uniques_for_stage(cat, .Belt, chayula, cap_500)
-    let mb_at_500 = false
-    for u in belts_500 {
-        if u.name == "Mageblood" {
-            mb_at_500 = true
-            assert u.price_div == 500.0
-        }
-    }
-    assert mb_at_500
 
     // Named unique factories carry canonical market_snapshot_1.0.json prices and `.Live` source.
     let osin = make_original_sin(cat, .Ring1, 20i32)

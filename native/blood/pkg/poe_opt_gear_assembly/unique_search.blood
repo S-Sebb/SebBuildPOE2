@@ -16,6 +16,23 @@ pub fn legal_unique_items_for_stage(
     search_unique_items(cat, db, udb, spec, stage, slot, ci_active, ele_to_chaos_active, top_k, "")
 }
 
+/// The legal versions of every unique with a line that holds `text`,
+/// in the data's order. Looking up the line first keeps this far cheaper than a full sweep.
+pub fn legal_uniques_with_line(
+    cat: sebbuild.poe_catalog.Catalog, db: sebbuild.poe_items.ItemDatabase, udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec, slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool, text: str,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for e in udb.entries.view_of() {
+        let found = for l in e.explicit_lines.view_of() { if std.text.contains(l, text) { break true } }
+            else { for l in e.implicit_lines.view_of() { if std.text.contains(l, text) { break true } } else { false } }
+        if !found { continue }
+        for it in search_unique_items(cat, db, udb, spec, stage, slot, ci_active, false, udb.entries.len().to_i32(), e.name_en) { out.push(it.clone()) }
+    }
+    out
+}
+
 fn search_unique_items(
     cat: sebbuild.poe_catalog.Catalog,
     db: sebbuild.poe_items.ItemDatabase,
