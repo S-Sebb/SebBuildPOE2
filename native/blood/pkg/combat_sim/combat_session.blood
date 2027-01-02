@@ -84,48 +84,6 @@ pub struct CombatSustainStepInC {
 }
 
 @repr(C)
-pub struct CombatHeraldSustainInC {
-    pub sus: CombatSustainStepInC
-    pub do_h1: i32
-    pub h1_flags: i32
-    pub h1_total_dmg: f64
-    pub h1_cold_dmg: f64
-    pub h1_fire_dmg: f64
-    pub h1_light_dmg: f64
-    pub h1_phys_pre_mit: f64
-    pub do_h2: i32
-    pub h2_flags: i32
-    pub h2_total_dmg: f64
-    pub h2_cold_dmg: f64
-    pub h2_fire_dmg: f64
-    pub h2_light_dmg: f64
-    pub h2_phys_pre_mit: f64
-    pub do_h3: i32
-    pub h3_flags: i32
-    pub h3_total_dmg: f64
-    pub h3_cold_dmg: f64
-    pub h3_fire_dmg: f64
-    pub h3_light_dmg: f64
-    pub h3_phys_pre_mit: f64
-    pub do_h4: i32
-    pub h4_flags: i32
-    pub h4_total_dmg: f64
-    pub h4_cold_dmg: f64
-    pub h4_fire_dmg: f64
-    pub h4_light_dmg: f64
-    pub h4_phys_pre_mit: f64
-    pub do_push_ign: i32
-    pub _pad_hs: i32
-    pub push_ign_a: f64
-    pub push_ign_b: f64
-    pub push_ign_dps: f64
-    pub kill_life_flat: f64
-    pub kill_self_life_spend: f64
-    pub kill_mana_flat: f64
-    pub mrem_kill_globe: f64
-}
-
-@repr(C)
 pub struct CombatQueryC {
     pub ail: AilQueryC
     pub mana_cur: f64
@@ -365,17 +323,6 @@ priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
         dp[0u64] = dp[0u64] * q
     }
     total
-}
-
-priv fn has_poison_after(insts: Vec<TimedDot>, t: f64) -> bool {
-    let cutoff = t + 1e-9
-    for i in 0u64..insts.len() {
-        let it = insts[i]
-        if it.b > cutoff && it.prob > 0.0 {
-            return true
-        }
-    }
-    false
 }
 
 priv fn max_poison_expiry_after(insts: Vec<TimedDot>, t: f64) -> (bool, f64) {
@@ -1223,57 +1170,6 @@ pub fn CombatSession.shroud_cast_with_hit(
     make_combat_query(s, move aq, t, s.ail.freeze_count)
 }
 
-pub fn CombatSession.step_herald_sustain(
-    mut s: CombatSession,
-    inp: CombatHeraldSustainInC,
-) -> CombatQueryC {
-    let t = inp.sus.t
-    if inp.do_h1 != 0i32 {
-        apply_herald_ail(mut s, t, inp.h1_flags, inp.h1_total_dmg, inp.h1_cold_dmg, inp.h1_fire_dmg, inp.h1_light_dmg, inp.h1_phys_pre_mit)
-    }
-    if inp.kill_life_flat > 0.0 {
-        ledger_on_hit(mut s.life, t, 0.0, 0.0, inp.kill_life_flat, false, 0.0)
-        if !s.same_life {
-            ledger_on_hit(mut s.self_life, t, 0.0, 0.0, inp.kill_life_flat, false, 0.0)
-        }
-    }
-    if inp.kill_self_life_spend > 0.0 {
-        ledger_spend(mut s.life, t, inp.kill_self_life_spend)
-        if !s.same_life {
-            ledger_spend(mut s.self_life, t, inp.kill_self_life_spend)
-        }
-    }
-    if inp.kill_mana_flat > 0.0 {
-        ledger_on_hit(mut s.mana, t, 0.0, 0.0, inp.kill_mana_flat, false, 0.0)
-    }
-    if inp.mrem_kill_globe > 0.0 {
-        let aq_m = query_ail_state(s.ail, t)
-        let ps = if aq_m.has_shock_events != 0i32 { aq_m.shock_prob } else { 0.0 }
-        let pi = if aq_m.has_ignite_events != 0i32 { aq_m.ignite_prob } else { 0.0 }
-        let no_ch = if t < aq_m.chill_until_t { 0.0 } else { 1.0 }
-        let no_fr = if t < aq_m.freeze_until_t { 0.0 } else { 1.0 }
-        let p_ail = 1.0 - no_ch * no_fr * (1.0 - ps) * (1.0 - pi)
-        if p_ail > 0.0 {
-            ledger_on_hit(mut s.mana, t, 0.0, 0.0, inp.mrem_kill_globe * 0.25 * p_ail, false, 0.0)
-        }
-    }
-    if inp.do_h2 != 0i32 {
-        apply_herald_ail(mut s, t, inp.h2_flags, inp.h2_total_dmg, inp.h2_cold_dmg, inp.h2_fire_dmg, inp.h2_light_dmg, inp.h2_phys_pre_mit)
-    }
-    if inp.do_h3 != 0i32 {
-        apply_herald_ail(mut s, t, inp.h3_flags, inp.h3_total_dmg, inp.h3_cold_dmg, inp.h3_fire_dmg, inp.h3_light_dmg, inp.h3_phys_pre_mit)
-    }
-    if inp.do_h4 != 0i32 {
-        apply_herald_ail(mut s, t, inp.h4_flags, inp.h4_total_dmg, inp.h4_cold_dmg, inp.h4_fire_dmg, inp.h4_light_dmg, inp.h4_phys_pre_mit)
-    }
-    if inp.do_push_ign != 0i32 && inp.push_ign_dps > 0.0 {
-        do_push_ignite(mut s, inp.push_ign_a, inp.push_ign_b, inp.push_ign_dps, 1.0)
-    }
-    do_step_sustain(mut s, inp.sus)
-    let aq = query_ail_state(s.ail, inp.sus.t_next)
-    make_combat_query(s, move aq, inp.sus.t_next, s.ail.freeze_count)
-}
-
 priv fn clip_dots_at(mut insts: Vec<TimedDot>, t: f64) {
     let w = 0u64
     for i in 0u64..insts.len() {
@@ -1403,14 +1299,6 @@ pub fn combat_session_step_ail(handle: u64, inp: CombatAilStepInC) -> Option<Com
     }
 }
 
-pub fn combat_session_step_sustain(handle: u64, inp: CombatSustainStepInC) -> Option<CombatQueryC> {
-    std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
-        do_step_sustain(mut s, inp)
-        let aq = query_ail_state(s.ail, inp.t_next)
-        make_combat_query(s, move aq, inp.t_next, s.ail.freeze_count)
-    }
-}
-
 pub fn combat_session_step_full(
     handle: u64,
     ail_in: CombatAilStepInC,
@@ -1421,108 +1309,6 @@ pub fn combat_session_step_full(
         do_step_sustain(mut s, sus_in)
         make_combat_query(s, move aq, ail_in.t, prev_frz)
     }
-}
-
-priv fn apply_herald_ail(
-    mut s: CombatSession,
-    t: f64,
-    flags: i32,
-    total_dmg: f64,
-    cold_dmg: f64,
-    fire_dmg: f64,
-    light_dmg: f64,
-    phys_pre_mit: f64,
-) {
-    let ev = AilmentEventC {
-        kind: AIL_EV_HIT_GROUP,
-        n_hits: 1i32,
-        flags,
-        source_skill_id: 0i32,
-        t,
-        total_dmg,
-        cold_dmg,
-        fire_dmg,
-        light_dmg,
-        phys_pre_mit_dmg: phys_pre_mit,
-        p_hit_crit: 0.0,
-        bleed_chance_override: 0.0,
-        ignite_dur_override: 0.0,
-    }
-    apply_hit_group_state(mut s.ail, s.ail_cfg, ev, 1.0, 1.0)
-}
-
-pub fn combat_session_step_herald_sustain(
-    handle: u64,
-    inp: CombatHeraldSustainInC,
-) -> Option<CombatQueryC> {
-    std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
-        let t = inp.sus.t
-        if inp.do_h1 != 0i32 {
-            apply_herald_ail(mut s, t, inp.h1_flags, inp.h1_total_dmg, inp.h1_cold_dmg, inp.h1_fire_dmg, inp.h1_light_dmg, inp.h1_phys_pre_mit)
-        }
-        if inp.kill_life_flat > 0.0 {
-            ledger_on_hit(mut s.life, t, 0.0, 0.0, inp.kill_life_flat, false, 0.0)
-            if !s.same_life {
-                ledger_on_hit(mut s.self_life, t, 0.0, 0.0, inp.kill_life_flat, false, 0.0)
-            }
-        }
-        if inp.kill_self_life_spend > 0.0 {
-            ledger_spend(mut s.life, t, inp.kill_self_life_spend)
-            if !s.same_life {
-                ledger_spend(mut s.self_life, t, inp.kill_self_life_spend)
-            }
-        }
-        if inp.kill_mana_flat > 0.0 {
-            ledger_on_hit(mut s.mana, t, 0.0, 0.0, inp.kill_mana_flat, false, 0.0)
-        }
-        if inp.mrem_kill_globe > 0.0 {
-            let aq_m = query_ail_state(s.ail, t)
-            let ps = if aq_m.has_shock_events != 0i32 { aq_m.shock_prob } else { 0.0 }
-            let pi = if aq_m.has_ignite_events != 0i32 { aq_m.ignite_prob } else { 0.0 }
-            let no_ch = if t < aq_m.chill_until_t { 0.0 } else { 1.0 }
-            let no_fr = if t < aq_m.freeze_until_t { 0.0 } else { 1.0 }
-            let p_ail = 1.0 - no_ch * no_fr * (1.0 - ps) * (1.0 - pi)
-            if p_ail > 0.0 {
-                ledger_on_hit(mut s.mana, t, 0.0, 0.0, inp.mrem_kill_globe * 0.25 * p_ail, false, 0.0)
-            }
-        }
-        if inp.do_h2 != 0i32 {
-            apply_herald_ail(mut s, t, inp.h2_flags, inp.h2_total_dmg, inp.h2_cold_dmg, inp.h2_fire_dmg, inp.h2_light_dmg, inp.h2_phys_pre_mit)
-        }
-        if inp.do_h3 != 0i32 {
-            apply_herald_ail(mut s, t, inp.h3_flags, inp.h3_total_dmg, inp.h3_cold_dmg, inp.h3_fire_dmg, inp.h3_light_dmg, inp.h3_phys_pre_mit)
-        }
-        if inp.do_h4 != 0i32 {
-            apply_herald_ail(mut s, t, inp.h4_flags, inp.h4_total_dmg, inp.h4_cold_dmg, inp.h4_fire_dmg, inp.h4_light_dmg, inp.h4_phys_pre_mit)
-        }
-        if inp.do_push_ign != 0i32 && inp.push_ign_dps > 0.0 {
-            do_push_ignite(mut s, inp.push_ign_a, inp.push_ign_b, inp.push_ign_dps, 1.0)
-        }
-        do_step_sustain(mut s, inp.sus)
-        let aq = query_ail_state(s.ail, inp.sus.t_next)
-        make_combat_query(s, move aq, inp.sus.t_next, s.ail.freeze_count)
-    }
-}
-
-pub fn combat_session_spend(handle: u64, t: f64, mc: f64, lc: f64, waive_mana: bool) -> bool {
-    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
-        do_spend(mut s, t, mc, lc, waive_mana)
-        true
-    }
-    opt is .Some(_)
-}
-
-pub fn combat_session_spend_self_dmg(handle: u64, t: f64, amt: f64) -> bool {
-    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
-        if amt > 0.0 {
-            ledger_spend(mut s.life, t, amt)
-            if !s.same_life {
-                ledger_spend(mut s.self_life, t, amt)
-            }
-        }
-        true
-    }
-    opt is .Some(_)
 }
 
 pub fn combat_session_advance(handle: u64, t_next: f64, rage: f64, base_kill_degen_s: f64) -> bool {
@@ -1624,14 +1410,6 @@ pub fn combat_session_push_poison_with_prob(
         true
     }
     opt is .Some(_)
-}
-
-pub fn combat_session_shroud_cast(handle: u64, ev: AilmentEventC) -> Option<CombatQueryC> {
-    std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
-        apply_shroud_cast_state(mut s.ail, s.ail_cfg, ev)
-        let aq = query_ail_state(s.ail, ev.t)
-        make_combat_query(s, move aq, ev.t, s.ail.freeze_count)
-    }
 }
 
 pub fn combat_session_finish(handle: u64, dur_s: f64) -> Option<CombatFinishC> {

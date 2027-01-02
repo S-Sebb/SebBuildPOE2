@@ -37,27 +37,9 @@ pub const CHILL_MAX_MAG: f64 = 0.5      // Keywords.txt:188-204
 pub const SHOCK_CHANCE_MULT: f64 = 0.25
 pub const IGNITE_CHANCE_MULT: f64 = 0.2
 pub const FLAM_DUR_S: f64 = 8.0
-pub const BLIND_BASE_DURATION_S: f64 = 4.0
-pub const BLIND_LESS_EV_ACC_FRAC: f64 = 0.20
-pub const UNBOUND_AVATAR_MORE_ELE: f64 = 1.50
-pub const UNBOUND_AVATAR_AILMENT_BONUS: f64 = 0.0
-pub const PROTECT_ME_FROM_HARM_EV_MULT: f64 = 0.75
-pub const CELESTIAL_CONCOCTION_NODE_ID: i32 = 54425i32
 pub const ARMOUR_RATIO: f64 = 10.0
 pub const PLAYER_MAX_PHYS_DR: f64 = 0.90
 pub const BASE_DEFLECT_DR: f64 = 0.40
-pub const DEFLECT_CHANCE_CAP: f64 = 0.95
-pub const EVADE_CHANCE_CAP: f64 = 0.95
-pub const CAMPAIGN_SPIRIT: i32 = 100i32
-pub const ECLIPSE_BASE_DRAIN_DELAY_MS: f64 = 3000.0
-
-// Named HitSourceFlags bitmask presets.
-pub const FLAG_DEFAULT_PLAYER: i32 = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER
-pub const FLAG_SHADE_HIT: i32 = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND
-pub const FLAG_ELEMENTAL_EXPRESSION: i32 = FLAG_DEFAULT_PLAYER ^ FLAG_CAN_BLEED
-pub const FLAG_HERALD_OF_ICE: i32 = FLAG_DEFAULT_PLAYER ^ FLAG_CAN_FREEZE
-pub const FLAG_HERALD_OF_THUNDER: i32 = FLAG_DEFAULT_PLAYER ^ FLAG_CAN_SHOCK
-pub const FLAG_HERALD_OF_BLOOD: i32 = FLAG_DEFAULT_PLAYER ^ FLAG_CAN_BLEED
 
 // Exact PoB2 `monsterLeechResistanceTable` in basis points (levels 1..100).
 priv const MONSTER_LEECH_RES_BPS: [i32; 100] = [
@@ -78,31 +60,8 @@ pub fn monster_leech_resistance(monster_level: i32) -> f64 {
     MONSTER_LEECH_RES_BPS[(lv - 1i32).to_u64()].to_f64() / 10000.0
 }
 
-pub fn leech_hit_amount(
-    total_hit: f64,
-    eligible_hit: f64,
-    leech_pct: f64,
-    leech_amount_mult: f64,
-    monster_level: i32,
-) -> f64 {
-    if total_hit <= 0.0 || eligible_hit <= 0.0 || leech_pct <= 0.0 {
-        return 0.0
-    }
-    let share = std.f64.min(1.0, eligible_hit / total_hit)
-    let leechable = std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
-    let res_mod = std.f64.max(0.0, 1.0 - monster_leech_resistance(monster_level))
-    leechable * leech_pct * leech_amount_mult * res_mod
-}
-
 pub const MONSTER_MAX_PHYS_DR: f64 = 0.75
 pub const FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC: f64 = 0.25
-
-pub fn armour_mitigation(armour: f64, hit_dmg: f64) -> f64 {
-    if armour <= 0.0 || hit_dmg <= 0.0 {
-        return 0.0
-    }
-    std.f64.clamp(armour / (armour + ARMOUR_RATIO * hit_dmg), 0.0, 0.90)
-}
 
 pub fn armour_reduction_signed(armour: f64, raw_hit: f64, max_dr: f64) -> f64 {
     if std.f64.is_nan(armour) || std.f64.is_nan(raw_hit) || std.f64.is_nan(max_dr) {
@@ -169,17 +128,8 @@ pub fn lucky_range_expected(min_val: f64, max_val: f64, mode: i32) -> f64 {
     }
 }
 
-pub fn lucky_prob(p: f64) -> f64 {
-    let q = 1.0 - p
-    1.0 - q * q
-}
-
 priv fn mech_lua_round(x: f64) -> i64 {
     std.f64.floor(x + 0.5).to_i64()
-}
-
-priv fn mech_lua_floor_dec4(x: f64) -> f64 {
-    std.f64.floor(x * 10000.0 + 0.0001) / 10000.0
 }
 
 pub fn player_evade_chance(evasion: f64, enemy_accuracy: f64) -> f64 {
@@ -205,47 +155,4 @@ pub fn player_evade_chance(evasion: f64, enemy_accuracy: f64) -> f64 {
         }
     }
     (100i64 - hit_pct).to_f64() / 100.0
-}
-
-pub fn deflect_chance(deflection_rating: f64, enemy_accuracy: f64, cap: f64) -> f64 {
-    if std.f64.is_nan(deflection_rating) || std.f64.is_nan(enemy_accuracy) || std.f64.is_nan(cap) {
-        return 0.0 / 0.0
-    }
-    if deflection_rating < 1.0 {
-        return 0.0
-    }
-    let not_deflect = enemy_accuracy / (enemy_accuracy + deflection_rating * 0.12) * 150.0 - 50.0
-    let raw_pct = (100i64 - mech_lua_round(not_deflect)).to_f64()
-    let cap_pct = cap * 100.0
-    std.f64.max(std.f64.min(raw_pct, cap_pct), 0.0) / 100.0
-}
-
-pub fn host_spirit_reservation(
-    base: f64,
-    extra: f64,
-    res_mult: f64,
-    inc_res: f64,
-    more_res: f64,
-    inc_eff: f64,
-    more_eff: f64,
-) -> i32 {
-    if !std.f64.is_finite(base)
-        || !std.f64.is_finite(extra)
-        || !std.f64.is_finite(res_mult)
-        || !std.f64.is_finite(inc_res)
-        || !std.f64.is_finite(more_res)
-        || !std.f64.is_finite(inc_eff)
-        || !std.f64.is_finite(more_eff)
-        || inc_eff <= -100.0
-        || more_eff <= 0.0
-    {
-        return 0i32
-    }
-    let flat = (base + extra) * mech_lua_floor_dec4(res_mult)
-    if !(more_res > 0.0 && inc_res > -100.0 && flat != 0.0) {
-        return 0i32
-    }
-    let val = flat * (100.0 + inc_res) / 100.0 * more_res / (1.0 + inc_eff / 100.0) / more_eff
-    let r = mech_lua_round(val)
-    if r < 0i64 { 0i32 } else { r.to_i32() }
 }
