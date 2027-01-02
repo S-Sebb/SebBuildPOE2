@@ -181,6 +181,19 @@ fn spend_empowered(mut st: TimelineState, is_melee: bool) {
     }
 }
 
+// Consumes one Empowered Attack of Intimidate, applying Tireless (after_attack) when present.
+fn spend_intimidate_empowered(mut st: TimelineState) {
+    if st.util.intimidate_sw_left <= 0i32 { return }
+    for i in 0u64..st.util.warcry_count.to_u64() {
+        if st.util.warcries[i].intimidate_dur_s <= 0.0 { continue }
+        let run = st.util.warcries[i].run
+        st.util.intimidate_sw_left = st.util.warcries[i].cry.after_attack(mut run, st.util.intimidate_sw_left)
+        st.util.warcries[i].run = run
+        return
+    }
+    st.util.intimidate_sw_left = st.util.intimidate_sw_left - 1i32
+}
+
 // Whispers_of_the_Damned.txt:62-75. Chaos damage one linked enemy takes makes each of the
 // others lose Life. `taken[j]` is what the hit has just dealt to enemy `j` of the pack.
 fn share_fate(
@@ -199,6 +212,7 @@ fn share_fate(
     if total <= 0.0 || linked < 2i32 { return }
     let share = st.util.fate_link_share * (1.0 - std.f64.min(LINK_LESS_MOST, LINK_LESS_PER_TARGET * linked.to_f64()))
     for j in aim..n {
+        if j != aim && st.nearby_damage[j.to_u64()] >= pack_life(cfg, pack + j) { continue }
         let loss = share * (total - taken[j.to_u64()])
         if loss <= 0.0 { continue }
         // The hit itself settles whether the target dies.

@@ -8,9 +8,6 @@
 // that Blinded enemies have no Critical Damage (at most 1.8%).
 namespace sebbuild.poe_sim_timeline
 
-// Infernal_Cry.txt:55, Ancestral_Cry.txt:54.
-const WARCRY_REACH_M: f64 = 4.0
-
 // Keywords.txt:1562-1571 and 1040-1049: Curses and Slows have 15% less effect on Magic, 30% less
 // on Rare and 50% less on Unique monsters. Clear packs count as Magic, Expedition as Rare.
 pub fn debuff_scale(scenario: ScenarioKind) -> f64 {
@@ -55,7 +52,7 @@ fn TimelineState.blind_on_hit(mut st: TimelineState, t: f64, hits: f64, chilled:
 // Another enemy struck by the same use suffers what its hit did to the target.
 fn TimelineState.debuff_struck(mut st: TimelineState, i: u64, t: f64) {
     if st.util.blind.last_t == t || st.util.blind.full_life && st.nearby_damage[i] <= 0.0 { st.near[i].blinded_until = std.f64.max(st.near[i].blinded_until, t + BLIND_S) }
-    if std.f64.max(st.util.gear.struck_t, st.util.boosts.struck_t) == t { st.near[i].intimidated_until = t + INTIMIDATE_S }
+    if std.f64.max(st.util.gear.struck_t, st.util.boosts.struck_t) == t { st.near[i].intimidated_until = std.f64.max(st.near[i].intimidated_until, t + INTIMIDATE_S) }
     if st.chill_struck_t == t {
         st.near[i].chilled_until = st.enemy_chilled_until
         st.near[i].chill = st.enemy_chill

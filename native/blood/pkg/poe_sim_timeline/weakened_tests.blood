@@ -77,3 +77,50 @@ test "Hit Blind does not shorten a longer existing Blind on a struck enemy" {
     st.debuff_struck(1u64, 1.0)
     assert st.near[1u64].blinded_until == 10.0
 }
+
+test "Hit Intimidate does not shorten a longer existing Warcry Intimidate on a struck enemy" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.replay.layout = .Standard
+    cfg.monster_base_life = 1e6
+    let st = TimelineState.new(cfg)
+    st.util.gear.struck_t = 1.0
+    st.near[1u64].intimidated_until = 9.0
+    st.debuff_struck(1u64, 1.0)
+    assert st.near[1u64].intimidated_until == 9.0
+    st.near[2u64].intimidated_until = 2.0
+    st.debuff_struck(2u64, 1.0)
+    assert std.f64.abs(st.near[2u64].intimidated_until - (1.0 + INTIMIDATE_S)) < 1e-9
+}
+
+test "Warcry Blind and Intimidate use each cry's modified radius_m" {
+    // In Wide layout from enemy 0 (0.85, 0.65): enemy 1 is 2.98 m away, enemy 8 is 4.60 m away.
+    let cfg_big = cry_cfg(.Wide)
+    cfg_big.init_utilities.enabled = true
+    cfg_big.init_utilities.blind.warcries = true
+    cfg_big.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.intimidate_dur_s = 8.0
+    wc.cry.radius_m = 5.0
+    cfg_big.init_utilities.warcries[0u64] = wc
+    let st_big = in_first_pack(cfg_big.clone())
+    st_big.stand_x = st_big.foes.x[0u64]
+    st_big.stand_y = st_big.foes.y[0u64]
+    let s_big = sebbuild.combat_sim.CombatSession.new(cfg_big.session_cfg.clone())
+    assert step_utility_casts_session(mut st_big, cfg_big, mut s_big)
+    assert st_big.near[8u64].blinded_until > 0.0
+    assert st_big.near[8u64].intimidated_until > 0.0
+
+    let cfg_small = cry_cfg(.Wide)
+    cfg_small.init_utilities.enabled = true
+    cfg_small.init_utilities.blind.warcries = true
+    cfg_small.init_utilities.has_infernal_cry = true
+    cfg_small.init_utilities.ic_cry.radius_m = 2.5
+    let st_small = in_first_pack(cfg_small.clone())
+    st_small.stand_x = st_small.foes.x[0u64]
+    st_small.stand_y = st_small.foes.y[0u64]
+    let s_small = sebbuild.combat_sim.CombatSession.new(cfg_small.session_cfg.clone())
+    assert step_utility_casts_session(mut st_small, cfg_small, mut s_small)
+    assert st_small.near[2u64].blinded_until > 0.0
+    assert st_small.near[1u64].blinded_until < 0.0
+}

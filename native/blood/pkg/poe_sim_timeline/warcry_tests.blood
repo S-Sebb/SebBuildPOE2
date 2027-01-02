@@ -102,3 +102,83 @@ test "linked enemies lose Life to the Chaos damage the others take" {
     assert std.f64.abs(st.nearby_damage[2u64] - 20.0) < 1e-9
     assert std.f64.abs(st.nearby_damage[1u64] - 10.0) < 1e-9 && std.f64.abs(st.mob_hp - whole + 10.0) < 1e-9
 }
+
+test "Tireless retains every fourth Intimidate shockwave empowerment" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.intimidate_dur_s = 8.0
+    wc.intimidate_sw_dmg = 100.0
+    wc.intimidate_sw_max_t = 7i32
+    wc.cry.add_support("tireless")
+    cfg.init_utilities.warcries[0u64] = wc
+    cfg.init_utilities.intimidate_sw_left = 3i32
+    cfg.init_utilities.intimidate_sw_dmg = 100.0
+    cfg.init_utilities.intimidate_sw_max_t = 7i32
+    let st = TimelineState.new(cfg.clone())
+    let hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    hit.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE
+    let tf = TriggerStepFlags { is_ambush: false, archon_on: false }
+    // First 3 empowered stacks consume cleanly (accumulating 0.75 kept).
+    for _ in 0i32..3i32 {
+        step_attack_triggered_effects(mut st, cfg.clone(), hit.clone(), 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, tf)
+    }
+    assert st.util.intimidate_sw_left == 0i32
+    assert std.f64.abs(st.util.warcries[0u64].run.kept - 0.75) < 1e-9
+    // Next 3 stacks trigger 4 shockwaves because the 4th attack retains empowerment.
+    st.util.intimidate_sw_left = 3i32
+    let waves = 0i32
+    while st.util.intimidate_sw_left > 0i32 {
+        step_attack_triggered_effects(mut st, cfg.clone(), hit.clone(), 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, tf)
+        waves += 1i32
+    }
+    assert waves == 4i32
+}
+
+test "reshouting Intimidate accumulates remaining shockwave empowerments" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.monster_power = 20.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.cd_s = 1.0
+    wc.use_s = 0.5
+    wc.intimidate_dur_s = 8.0
+    wc.intimidate_sw_dmg = 50.0
+    wc.intimidate_sw_max_t = 7i32
+    cfg.init_utilities.warcries[0u64] = wc
+    cfg.init_utilities.intimidate_sw_left = 3i32
+    cfg.init_utilities.intimidate_sw_dmg = 50.0
+    cfg.init_utilities.intimidate_sw_max_t = 7i32
+    cfg.init_utilities.intimidate_until = 0.4
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    assert step_utility_casts_session(mut st, cfg, mut s)
+    assert st.util.intimidate_sw_left == 5i32
+}
+
+test "share_fate skips already-dead pack members" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.mob_hp = pack_life(cfg, 0i32)
+    st.util.fate_link_share = 0.25
+    st.util.fate_link_until = 5.0
+    let dead_life = pack_life(cfg, 2i32)
+    st.nearby_damage[2u64] = dead_life
+    // Put a death-explosion marker on the dead member to ensure it is skipped entirely.
+    st.near[2u64].grasp = 500.0
+    st.near[2u64].grasp_until = 10.0
+    let kills_before = st.packs_killed
+    let taken: [f64; 10] = [0.0; 10]
+    taken[0u64] = 80.0
+    taken[1u64] = 80.0
+    share_fate(mut st, cfg, mut s, 0.0, taken)
+    assert st.nearby_damage[2u64] == dead_life
+    assert st.packs_killed == kills_before
+    // 9 linked enemies (member 2 is dead): 0.25 * (1 - 0.50) * 160 = 20.0.
+    assert std.f64.abs(st.nearby_damage[3u64] - 20.0) < 1e-9
+}

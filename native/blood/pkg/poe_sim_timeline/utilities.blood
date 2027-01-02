@@ -2180,7 +2180,7 @@ pub fn step_utility_casts_session(
         st.util.next_warcry_t = st.t + ic_cd
         apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, ic_cd)
         st.util.ic_destabilised_until = st.t + 8.0
-        if st.util.blind.warcries { st.debuff_around(cfg, WARCRY_REACH_M, st.t + BLIND_S, -1.0) }
+        if st.util.blind.warcries { st.debuff_around(cfg, st.util.ic_cry.radius_m, st.t + BLIND_S, -1.0) }
         return true
     }
 
@@ -2235,12 +2235,12 @@ pub fn step_utility_casts_session(
         )
         let blinds = if st.util.blind.warcries { st.t + BLIND_S } else { -1.0 }
         let intimidates = if st.util.warcries[wu].intimidate_dur_s > 0.0 { st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m } else { -1.0 }
-        if blinds > 0.0 || intimidates > 0.0 { st.debuff_around(cfg, WARCRY_REACH_M, blinds, intimidates) }
+        if blinds > 0.0 || intimidates > 0.0 { st.debuff_around(cfg, st.util.warcries[wu].cry.radius_m, blinds, intimidates) }
         if st.util.warcries[wu].intimidate_dur_s > 0.0 {
             st.activated_mask = st.activated_mask | ACT_INTIMIDATE
             st.util.intimidate_until = intimidates
             st.util.warcries[wu].active_until_zerphi = st.util.intimidate_until
-            st.util.intimidate_sw_left = wc_emp
+            st.util.intimidate_sw_left += wc_emp
             st.util.intimidate_sw_dmg = st.util.warcries[wu].intimidate_sw_dmg
             st.util.intimidate_sw_max_t = std.num.max(1i32, st.util.warcries[wu].intimidate_sw_max_t)
         }
@@ -2700,7 +2700,7 @@ pub fn step_attack_triggered_effects(
 
         // Intimidate Shockwave
         if is_melee && st.util.intimidate_sw_left > 0i32 && st.util.intimidate_sw_dmg > 0.0 {
-            st.util.intimidate_sw_left = st.util.intimidate_sw_left - 1i32
+            spend_intimidate_empowered(mut st)
             let sw_t_cnt: f64 = if is_boss {
                 1.0
             } else {
