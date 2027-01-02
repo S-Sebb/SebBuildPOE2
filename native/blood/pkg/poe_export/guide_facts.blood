@@ -179,6 +179,7 @@ fn measure_guide_facts(
         let long = was.clone()
         sebbuild.poe_sim.show_measured_damage(world, spec, stage, st, mut long)
         for w in long.sustain_warnings {
+            if w.starts_with("boss: ") { continue } // counted above, and no pack
             if w.contains("Life does not recover") { out.dry_life = true }
             if !w.contains(": 0 casts without Mana") || w.contains("falling to empty") { out.dry_mana_packs = true }
         }
