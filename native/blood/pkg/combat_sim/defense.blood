@@ -414,13 +414,22 @@ pub fn standard_hit(level: i32, map_or_boss: bool) -> (f64, f64) {
 /// Pure-Blood implementation of the two-layer PoB2 TotalEHP estimator.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
-    estimate_pob2_total_ehp_with_avoidance(inp, [0.0; 5], false, AilmentsOnYou {}, BurstGains {})
+    estimate_pob2_total_ehp_with_avoidance(inp, [0.0; 5], EnemyAttacks {}, AilmentsOnYou {}, BurstGains {})
 }
+
+// What debuffs leave of the standard enemy's attacks.
+@derive(Copy)
+pub struct EnemyAttacks {
+    pub damage: f64 = 1.0,
+    pub pace: f64 = 1.0,
+}
+
+pub fn EnemyAttacks.every_s(e: EnemyAttacks) -> f64 { ENEMY_ATTACK_S / std.f64.max(0.05, e.pace) }
 
 // Keep the C input layout stable. Damage type order matches the conversion matrix.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp_with_avoidance(
-    inp: Pob2EhpInputC, avoid_pct: [f64; 5], intimidated: bool, ailments: AilmentsOnYou, gains: BurstGains,
+    inp: Pob2EhpInputC, avoid_pct: [f64; 5], enemy: EnemyAttacks, ailments: AilmentsOnYou, gains: BurstGains,
 ) -> f64 {
     let is_camp = inp.is_campaign != 0i32
     let inc_cm = inp.include_combat_mods != 0i32
@@ -483,8 +492,8 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         1.0 - p_unlk * (1.0 - unlk_light_f) - unlk_ll_res
     }
 
-    // Keywords.txt:2730-2733. Reduced enemy damage precedes armour.
-    let hit_mult = crit_eff * (if intimidated { 0.9 } else { 1.0 })
+    // PoB2 CalcDefence.lua:2400-2416. Reduced enemy damage precedes armour.
+    let hit_mult = crit_eff * enemy.damage
     let in_by_type: [f64; 5] = [
         base_d * hit_mult,
         base_d * hit_mult * (1.0 + inp.enemies_extra_fire_pct / 100.0),
@@ -659,7 +668,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             if losses[k] <= ng_cap { burst.guard_takes += losses[k] } else { burst.guard_passes += losses[k] }
         }
     }
-    let rates = GainRates { recoup_s: 8.0 / std.f64.max(0.25, 1.0 + inp.recoup_speed_inc / 100.0) }
+    let rates = GainRates { every_s: enemy.every_s(), recoup_s: 8.0 / std.f64.max(0.25, 1.0 + inp.recoup_speed_inc / 100.0) }
     if gains.any() || life_recoup > 0.0 || also_es > 0.0 {
         // With part of the damage taken from Mana, Life that comes back counts for more, and Mana
         // only when it is the pool that runs out.
@@ -672,11 +681,11 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         rates.life_per_s = gains.life_per_s * worth
         rates.life_recoup_per_hit = life_recoup * (non_ch + ch_life_mult * ch_hit) * worth
         rates.es_per_hit = block_c * gains.es_per_block
-        rates.es_per_s = gains.es_per_s + (if gains.es_per_s_blocked > 0.0 { gains.es_per_s_blocked * blocked_recently(block_c, ev_c) } else { 0.0 })
+        rates.es_per_s = gains.es_per_s + (if gains.es_per_s_blocked > 0.0 { gains.es_per_s_blocked * blocked_recently(block_c, ev_c, rates.every_s) } else { 0.0 })
         rates.es_recoup_per_hit = (gains.ele_recoup_es * t_ele + gains.phys_recoup_es * t_phys + gains.chaos_recoup_es * t_chaos) * mit
             + gains.phys_prevented_es * t_phys_prevented * (1.0 - block_c)
             + also_es * (non_ch + ch_life_mult * ch_hit)
-        rates.recharge_per_hit = recharge_per_hit(gains.recharge_per_s, gains.recharge_delay_s, ev_c, if bdt_frac > 0.0 { 0.0 } else { block_c }, es_rate)
+        rates.recharge_per_hit = recharge_per_hit(gains.recharge_per_s, gains.recharge_delay_s, ev_c, if bdt_frac > 0.0 { 0.0 } else { block_c }, es_rate, rates.every_s)
     }
     // The floor leaves damage over time out, like PoB2.
     let hits_to_die = burst.hits_in_fight(if inc_cm { ailments } else { AilmentsOnYou {} }, rates, StandardAttack {
@@ -687,7 +696,8 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         chaos_taken: ch_m * chaos_ti_m,
         lands: (1.0 - ev_c) * (1.0 - (if bdt_frac > 0.0 { 0.0 } else { block_c })),
     }, ev_c)
-    let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c)
+    // Counted as attacks of an enemy nothing slows, over the same time.
+    let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c) / std.f64.max(0.05, enemy.pace)
     if inp.lead_the_crusade_boss != 0i32 {
         ehp * (1.0 / 0.85)
     } else {

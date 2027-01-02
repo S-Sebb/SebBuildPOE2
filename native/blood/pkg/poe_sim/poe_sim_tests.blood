@@ -7741,9 +7741,9 @@ test "W31 Despair respects target level, utility role, links, delay and rarity" 
         }]
         let rf = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, std.Map.new<str, i32>())
         let u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
-        configure_despair(mut u, rf.despair, 82i32, .Boss)
+        configure_curses(mut u, rf.curses.view_of(), 82i32, .Boss)
         assert u.curse_count == 0i32
-        configure_despair(mut u, rf.despair, 78i32, .Boss)
+        configure_curses(mut u, rf.curses.view_of(), 78i32, .Boss)
         assert u.curse_count == 1i32
         assert std.f64.abs(u.curses[0u64].chaos_res_delta + 47.0 * 1.35 * 0.50) < 1e-9
         assert std.f64.abs(u.curses[0u64].dur_s - 8.8 * 1.30) < 1e-9
@@ -7753,14 +7753,14 @@ test "W31 Despair respects target level, utility role, links, delay and rarity" 
         state.skills[0u64].gem_lv = 16i32
         let high = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, std.Map.new<str, i32>())
         let high_u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
-        configure_despair(mut high_u, high.despair, 82i32, .ExpeditionClear)
+        configure_curses(mut high_u, high.curses.view_of(), 82i32, .ExpeditionClear)
         assert high_u.curse_count == 1i32
         assert std.f64.abs(high_u.curses[0u64].chaos_res_delta + 47.0 * 1.35 * 0.70) < 1e-9
         state.skills[0u64].triggered_by = "Blasphemy"
         state.skills.push(sebbuild.poe_types.EquippedSkill { name: "Blasphemy", gem_lv: 18i32, quality: 0i32 })
         let aura = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, std.Map.new<str, i32>())
         let au = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
-        configure_despair(mut au, aura.despair, 82i32, .Boss)
+        configure_curses(mut au, aura.curses.view_of(), 82i32, .Boss)
         assert au.curses[0u64].is_aura
         assert au.curses[0u64].mana_cost == 0.0
         assert std.f64.abs(sebbuild.poe_sim_timeline.active_curse_chaos_res_delta(au, 0.0) + 47.0 * 1.35 * 0.50 * 0.59) < 1e-9
@@ -8314,35 +8314,52 @@ test "Link batches preserve equipment errors and match isolated evaluations in b
     }
 }
 
-test "Enfeeble caps use effective levels on the active set without free curse uptime" {
+test "Enfeeble and Temporal Chains follow their gem level, the enemy's rarity and the Curse limit" {
     provide { std.sys.Host } {
         let world = load_world_context("../..")?
         let stage = mk_test_stage_w14b(95i32, false)
         let state = mk_test_state_w14b(95i32)
         let ws = mk_test_ws_stats_w14b()
         state.skills = [sebbuild.poe_types.EquippedSkill {
-            name: "Enfeeble", gem_lv: 10i32, role: "curse", weapon_sets_mask: 2u8,
+            name: "Enfeeble", gem_lv: 10i32, quality: 0i32, role: "curse", weapon_sets_mask: 2u8,
         }]
         let pb = std.Map.new<str, i32>()
         ws.stats.set(sebbuild.poe_types.STAT_MELEE_GEM_LV, 5.0)
-        let low = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
-        assert low.enfeeble_level == 10i32
-        assert scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).enfeeble_level == 0i32
+        let low = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb).curses
+        assert low.len() == 1u64 && low[0u64].max_target_level == 52i32
+        assert scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).curses.is_empty()
         let errors = Vec.new<str>()
-        check_enfeeble_target(low.enfeeble_level, 52i32, 2u8, mut errors)
+        check_curses(low.view_of(), ws.stats, 52i32, 2u8, mut errors)
         assert errors.is_empty()
-        check_enfeeble_target(low.enfeeble_level, 82i32, 2u8, mut errors)
+        check_curses(low.view_of(), ws.stats, 82i32, 2u8, mut errors)
         assert errors.len() == 1u64
         ws.stats.set(sebbuild.poe_types.STAT_ALL_GEM_LV, 2.0)
         ws.stats.set(sebbuild.poe_types.STAT_CURSE_GEM_LV, 3.0)
         ws.stats.set(sebbuild.poe_types.STAT_SPELL_GEM_LV, 2.0)
-        let near = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
-        assert enfeeble_target_cap(near.enfeeble_level) == 78i32
+        assert scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb).curses[0u64].max_target_level == 78i32
         state.skills[0u64].gem_lv = 11i32
-        let high = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
-        assert high.enfeeble_level == 18i32
-        check_enfeeble_target(high.enfeeble_level, 82i32, 2u8, mut errors)
-        assert errors.len() == 1u64
+        state.skills.push(sebbuild.poe_types.EquippedSkill { name: "Temporal Chains", gem_lv: 13i32, quality: 0i32, role: "curse", weapon_sets_mask: 2u8 })
+        let both = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb).curses
+        // Gem levels 18 and 20: 28% less damage for 9 seconds, 59% slower.
+        assert std.f64.abs(both[0u64].less_damage - 0.28) < 1e-9 && std.f64.abs(both[0u64].dur_s - 9.0) < 1e-9
+        assert std.f64.abs(both[1u64].slow - 0.59) < 1e-9 && both[1u64].mana_cost > both[0u64].mana_cost
+        check_curses(both.view_of(), ws.stats, 82i32, 2u8, mut errors)
+        assert errors.len() == 2u64
+        ws.stats.set(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT, 1.0)
+        check_curses(both.view_of(), ws.stats, 82i32, 2u8, mut errors)
+        assert errors.len() == 2u64
+        // Atziri's Allure ignores the limit, but would put Enfeeble on you as well.
+        ws.stats.set(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT, 0.0)
+        both[0u64].reflected = true
+        check_curses(both.view_of(), ws.stats, 82i32, 2u8, mut errors)
+        assert errors.len() == 3u64 && errors[2u64].contains("Atziri's Allure")
+        let u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
+        configure_curses(mut u, both.view_of(), 82i32, .Boss)
+        assert u.curse_count == 2i32 && std.f64.abs(u.curses[0u64].less_damage - 0.14) < 1e-9
+        // https://poe2db.tw/us/Enfeeble and /us/Temporal_Chains, Level Effect.
+        for i in 0u64..8u64 { assert std.f64.abs(enfeeble_pct([3i32, 20i32, 29i32, 31i32, 32i32, 35i32, 39i32, 40i32][i]) - [21.0f64, 29.0, 34.0, 34.0, 35.0, 35.0, 36.0, 37.0][i]) < 1e-9 }
+        for i in 0u64..6u64 { assert std.f64.abs(temporal_chains_pct([7i32, 20i32, 30i32, 31i32, 35i32, 40i32][i]) - [46.0f64, 59.0, 69.0, 69.0, 71.0, 74.0][i]) < 1e-9 }
+        for i in 0u64..4u64 { assert std.f64.abs(curse_base_duration([3i32, 9i32, 20i32, 40i32][i]) - [8.0f64, 8.4, 9.0, 10.4][i]) < 1e-9 }
     }
 }
 

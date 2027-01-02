@@ -4416,8 +4416,7 @@ pub struct TimelineRunFlags {
     pub intimidate: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
     pub ic_zerphi_req: f64 = 0.0,
     pub has_infernal_cry: bool = false,
-    pub enfeeble_level: i32 = 0i32,
-    pub despair: Option<sebbuild.poe_sim_timeline.CurseEntry> = .None,
+    pub curses: Vec<sebbuild.poe_sim_timeline.CurseEntry> = [],
     pub rage_on_hit: f64 = 0.0,
     pub fmark_cold_gain: f64 = 0.30,
     pub fmark_dur_mult: f64 = 1.0,
@@ -4705,73 +4704,6 @@ priv fn has_notable_for_ws(
         }
     }
     false
-}
-
-// https://poe2db.tw/us/Enfeeble Level Effect (1.0.0 history changes
-// area and duration). Levels 3..17 have caps, 18+ are unrestricted.
-priv fn enfeeble_target_cap(level: i32) -> i32 {
-    let caps: [i32; 15] = [25i32, 29i32, 32i32, 36i32, 39i32, 43i32, 47i32,
-        52i32, 56i32, 61i32, 66i32, 72i32, 74i32, 76i32, 78i32]
-    if level < 3i32 || level >= 18i32 { return 0i32 }
-    caps[(level - 3i32).to_u64()]
-}
-
-priv fn check_enfeeble_target(level: i32, enemy: i32, ws: u8, mut errors: Vec<str>) {
-    let cap = enfeeble_target_cap(level)
-    if cap > 0i32 && enemy > cap {
-        errors.push("WS${ws} Enfeeble effective level ${level} only affects enemies up to level ${cap}, below target level ${enemy}")
-    }
-}
-
-// Despair.txt:17-33,51-275,293-306 and GGPK act_int.lua DespairPlayer.
-// Rows 9..40. Zero in the target-level column means unrestricted, starting at 18.
-priv const DESPAIR_MAX_TARGET: [i32; 9] = [47i32, 52i32, 56i32, 61i32, 66i32, 72i32, 74i32, 76i32, 78i32]
-priv const DESPAIR_CHAOS_RES: [f64; 32] = [
-    -41.0, -41.0, -42.0, -43.0, -44.0, -44.0, -45.0, -46.0,
-    -47.0, -47.0, -48.0, -49.0, -50.0, -50.0, -51.0, -52.0,
-    -53.0, -53.0, -54.0, -55.0, -56.0, -56.0, -57.0, -57.0,
-    -57.0, -58.0, -58.0, -59.0, -59.0, -59.0, -60.0, -60.0,
-]
-priv const DESPAIR_DURATION: [f64; 32] = [
-    8.4, 8.4, 8.4, 8.6, 8.6, 8.6, 8.8, 8.8,
-    8.8, 9.0, 9.0, 9.0, 9.2, 9.2, 9.2, 9.4,
-    9.4, 9.4, 9.6, 9.6, 9.6, 9.8, 9.8, 9.8,
-    10.0, 10.0, 10.0, 10.2, 10.2, 10.2, 10.4, 10.4,
-]
-priv const DESPAIR_MANA: [f64; 32] = [
-    89.0, 96.0, 103.0, 110.0, 118.0, 126.0, 134.0, 142.0,
-    151.0, 160.0, 169.0, 178.0, 188.0, 198.0, 208.0, 219.0,
-    230.0, 241.0, 253.0, 265.0, 277.0, 289.0, 302.0, 316.0,
-    329.0, 344.0, 358.0, 373.0, 388.0, 404.0, 420.0, 437.0,
-]
-// Blasphemy.txt:92-115,144-235,258-264. Level 8..40.
-priv const BLASPHEMY_LESS_CURSE_PCT: [f64; 33] = [
-    47.0, 46.0, 46.0, 45.0, 45.0, 44.0, 44.0, 43.0,
-    43.0, 42.0, 42.0, 41.0, 41.0, 40.0, 40.0, 39.0,
-    39.0, 38.0, 38.0, 37.0, 37.0, 36.0, 36.0, 36.0,
-    35.0, 35.0, 35.0, 35.0, 34.0, 34.0, 34.0, 34.0,
-    33.0,
-]
-
-priv fn configure_despair(
-    mut u: sebbuild.poe_sim_timeline.UtilitySkillState,
-    entry: Option<sebbuild.poe_sim_timeline.CurseEntry>,
-    enemy_level: i32,
-    scenario: sebbuild.poe_sim_timeline.ScenarioKind,
-) {
-    match entry {
-        .Some(c) => {
-            if c.max_target_level > 0i32 && enemy_level > c.max_target_level { return }
-            // Keywords.txt:1562-1571. Unique boss, Rare expedition, Magic clear.
-            let scale = if scenario.is_boss() { 0.50 } else if scenario.is_expedition() { 0.70 } else { 0.85 }
-            let idx = u.curse_count.to_u64()
-            u.curses[idx] = c
-            u.curses[idx].chaos_res_delta = u.curses[idx].chaos_res_delta * scale
-            u.curse_count = u.curse_count + 1i32
-            u.enabled = true
-        },
-        .None => {},
-    }
 }
 
 // https://poe2db.tw/us/Herald_of_Plague Level Effect /33 and 1.0.1 history.
@@ -5580,66 +5512,18 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.ic_extra_empowered = 0i32
             rf.ic_combust_on_death_pct = 0.0
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
-        } else if sn == "enfeeble" {
-            // Prism and linked gem levels are already in eff_lv. Equipping
-            // Enfeeble alone does not prove a paid cast or curse uptime.
-            let sb = ws_stats.stats
-            let levels = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV)
-                + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV)
-            rf.enfeeble_level = std.num.clamp(eff_lv + levels.to_i32(), 3i32, 40i32)
-        } else if sn == "despair" {
+        } else if curse_min_level(sn) > 0i32 {
             // Imported builds can mark self-cast curses as utility skills.
             let sb = ws_stats.stats
-            let levels = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV)
-                + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CHAOS_GEM_LV)
-                + sb.get(sebbuild.poe_types.STAT_CHAOS_SPELL_GEM_LV)
-            let idx = (std.num.clamp(eff_lv + levels.to_i32(), 9i32, 40i32) - 9i32).to_u64()
-            let c = sebbuild.poe_sim_timeline.CurseEntry.empty()
-            c.active = true
-            c.max_target_level = if idx < 9u64 { DESPAIR_MAX_TARGET[idx] } else { 0i32 }
-            c.cooldown_s = sup_added_cooldown_s / util_cdr_rate
-            let inc = sb.get(sebbuild.poe_types.STAT_CURSE_MAG_INC) / 100.0 + sup_curse_inc + 0.005 * eff_q
-            let mult = 1.0
-            let parent = sebbuild.poe_types.norm_key(sk.triggered_by)
-            if parent.is_empty() {
-                for link in sk.supports.view_of() {
-                    let key = sebbuild.poe_types.norm_key(link)
-                    if key == "blasphemy" || key == "cast on critical" || key == "cast on elemental ailment" { parent = key.clone() }
-                }
+            let mods = CurseMods {
+                magnitude_inc: sup_curse_inc, delay: sup_curse_delay, cost: sup_cost_mult,
+                duration: std.f64.max(0.1, 1.0 + (global_dur_inc + sb.get(sebbuild.poe_types.STAT_CURSE_DURATION_INC) + sup_inc_dur) / 100.0) * sup_more_dur,
+                cooldown_s: sup_added_cooldown_s / util_cdr_rate, quality: eff_q,
             }
-            if !parent.is_empty() {
-                let bound = false
-                for host in state.skills.view_of() {
-                    if !host.enabled || (host.weapon_sets_mask & ws_bit) == 0u8 || sebbuild.poe_types.norm_key(host.name) != parent { continue }
-                    if parent == "blasphemy" {
-                        c.is_aura = true
-                        let bl_lv = host.gem_lv + prism_bonus_for_skill(prism_bonuses, host.name) + sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV).to_i32()
-                        mult = 1.0 - BLASPHEMY_LESS_CURSE_PCT[(std.num.clamp(bl_lv, 8i32, 40i32) - 8i32).to_u64()] / 100.0
-                        if rf.gemling_alt_quality { inc = inc + host.quality.to_f64() / 100.0 }
-                        bound = true
-                    } else if parent == "cast on critical" || parent == "cast on elemental ailment" {
-                        c.is_triggered = true
-                        c.trig_coea = parent == "cast on elemental ailment"
-                        bound = true
-                    }
-                }
-                if !bound { continue }
+            if resolve_curse(state, sk, sn, eff_lv, ws_bit, sb, prism_bonuses, mods, rf.gemling_alt_quality, rf.costly_type >= 0i32) is .Some(c) {
+                rf.curses.push(c)
+                rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
             }
-            c.chaos_res_delta = DESPAIR_CHAOS_RES[idx] * std.f64.max(0.0, 1.0 + inc) * mult
-            let curse_dur_inc = sb.get(sebbuild.poe_types.STAT_CURSE_DURATION_INC)
-            c.dur_s = DESPAIR_DURATION[idx] * std.f64.max(0.1, 1.0 + (global_dur_inc + curse_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
-            let cast_inc = sb.get(sebbuild.poe_types.STAT_CAST_SPEED) + sb.get(sebbuild.poe_types.STAT_SKILL_SPEED)
-                + sb.get(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC)
-            c.cast_s = if c.is_aura || c.is_triggered { 0.0 } else { 0.70 / std.f64.max(0.25, 1.0 + cast_inc / 100.0) }
-            c.delay_s = if c.is_aura { 0.0 } else {
-                1.5 * sup_curse_delay / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0)
-            }
-            let eff = sb.get(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC) + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF)
-                + sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
-            c.mana_cost = if c.is_aura { 0.0 } else { DESPAIR_MANA[idx] * sup_cost_mult / std.f64.max(0.1, 1.0 + eff / 100.0) }
-            if rf.costly_type >= 0i32 && !c.is_aura && !c.is_triggered { c.life_es_loss_pct = 3.0 }
-            rf.despair = .Some(c)
-            rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sebbuild.poe_types.norm_key(sk.role) == "curse" {
             rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
         }
@@ -8043,7 +7927,7 @@ priv fn run_template_timeline_impl(
         populate_hob_scaling_config(mut hc, ws_stats, rflags)
     }
     let util = build_utility_state(rflags, is_boss, base_hb.total_post_mit, base_hb.attack_time_s, skill_dur_mult)
-    configure_despair(mut util, rflags.despair, enemy.level, scenario)
+    configure_curses(mut util, rflags.curses.view_of(), enemy.level, scenario)
     util.primary_attack = tpl.is_attack
     if tpl.is_attack { util.boosts = main_attack_boosts(sup_meta, ws_stats, rflags.ancestral_advantage) }
     util.gear = gear_events(ws_stats, tpl.is_attack)
@@ -8391,6 +8275,7 @@ priv fn run_template_timeline_impl(
     rep.excess_life_pct_s = 100.0 * trep.excess_life_s / std.f64.max(1.0, ws_stats.max_life)
     rep.corrupted_blood_pct = 100.0 * trep.corrupted_blood / std.f64.max(1.0, ws_stats.max_life)
     rep.fault = trep.fault
+    rep.weakness = trep.weakness
     rep.pools = pool_shares(trep.pools, l_max, m_max, ws_stats.max_es)
     rep.low_pools = pool_shares(trep.low_pools, l_max, m_max, ws_stats.max_es)
     rep.charm_cover = trep.charm_cover
@@ -13246,6 +13131,8 @@ priv fn evaluate_ordered_windows(
     // skills use the same set, only the matching role establishes range.
     let clear_presence_ws1 = false
     let boss_presence_ws2 = false
+    let weak = [sebbuild.poe_types.EnemyWeakness {}; 3]
+    let weak_seen = 0u8
     let pob_hit_ws1 = false
     let pob_hit_ws2 = false
     let hit_ws1 = false
@@ -13271,7 +13158,7 @@ priv fn evaluate_ordered_windows(
             let b_flags = if b_ws == 1u8 { flags_ws1 } else if b_ws == 3u8 { flags_ws3 } else { flags_ws2 }
             let b_jwl = if b_ws == 1u8 { jewel_eval_ws1 } else if b_ws == 3u8 { jewel_eval_ws3 } else { jewel_eval_ws2 }
             let b_tl_flags_pre = if b_ws == 1u8 { tl_flags_ws1.clone() } else if b_ws == 3u8 { tl_flags_ws3.clone() } else { tl_flags_ws2.clone() }
-            check_enfeeble_target(b_tl_flags_pre.enfeeble_level, boss_enemy.level, b_ws, mut target_errors)
+            check_curses(b_tl_flags_pre.curses.view_of(), b_stats.stats, boss_enemy.level, b_ws, mut target_errors)
             let eq_b = eq_b_raw.clone()
             let b_prism_lv: i32 = prism_bonus_for_skill(b_jwl.prism_skill_bonuses, eq_b.name)
             if b_prism_lv != 0i32 {
@@ -13333,6 +13220,7 @@ priv fn evaluate_ordered_windows(
                 b_is_strike, b_is_slam, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta, b_ic_sups.view_of(),
             )
             boss_tl = rep
+            keep_weakest(mut weak, mut weak_seen, b_ws, rep.weakness)
             played = played | (1u8 << (b_ws - 1u8))
             act_mask = act_mask | m
             boss_sc_up = sc_b
@@ -13366,7 +13254,7 @@ priv fn evaluate_ordered_windows(
             let c_jwl = if c_ws == 1u8 { jewel_eval_ws1 } else if c_ws == 3u8 { jewel_eval_ws3 } else { jewel_eval_ws2 }
             let c_tl_flags_pre = if c_ws == 1u8 { tl_flags_ws1.clone() } else if c_ws == 3u8 { tl_flags_ws3.clone() } else { tl_flags_ws2.clone() }
             if target_errors.is_empty() {
-                check_enfeeble_target(c_tl_flags_pre.enfeeble_level, clear_enemy.level, c_ws, mut target_errors)
+                check_curses(c_tl_flags_pre.curses.view_of(), c_stats.stats, clear_enemy.level, c_ws, mut target_errors)
             }
             let eq_c = eq_c_raw.clone()
             let c_prism_lv: i32 = prism_bonus_for_skill(c_jwl.prism_skill_bonuses, eq_c.name)
@@ -13450,6 +13338,7 @@ priv fn evaluate_ordered_windows(
                 shade_credit = shade_fun_mask(procs, damage, total)
             }
             clear_tl = rep_c
+            keep_weakest(mut weak, mut weak_seen, c_ws, rep_c.weakness)
             played = played | (1u8 << (c_ws - 1u8))
             clear_mask = m_c
             act_mask = act_mask | m_c
@@ -13503,6 +13392,7 @@ priv fn evaluate_ordered_windows(
                 c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, e_ic_sups.view_of(),
             )
             exp_tl = rep_e
+            keep_weakest(mut weak, mut weak_seen, c_ws, rep_e.weakness)
             act_mask = act_mask | m_e
             exp_sc_up = sc_e
             if c_ws == 1u8 {
@@ -13541,6 +13431,13 @@ priv fn evaluate_ordered_windows(
         ex2_cbt.wind_dancer_lv = 0i32
         ex2_cbt.has_charge_regulation_endurance = false
     }
+    // A set the build never fights with meets the same enemies when it holds the Curse as well.
+    if (weak_seen & 1u8) == 0u8 && !tl_flags_ws1.curses.is_empty() { weak[0u64] = weak[1u64] }
+    if (weak_seen & 2u8) == 0u8 && !tl_flags_ws2.curses.is_empty() { weak[1u64] = weak[0u64] }
+    ex1_bare.weakness = weak[0u64]
+    ex2_bare.weakness = weak[1u64]
+    ex1_cbt.weakness = weak[0u64]
+    ex2_cbt.weakness = weak[1u64]
     ex1_bare.pob_primary_hit = pob_hit_ws1
     ex1_bare.conditional_evasion_pct = prims_ws1.evasion_pct
     ex2_bare.pob_primary_hit = pob_hit_ws2

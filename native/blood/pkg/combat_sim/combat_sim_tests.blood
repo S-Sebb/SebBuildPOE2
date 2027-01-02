@@ -5829,7 +5829,7 @@ test "enemy Armour reduces a Critical Hit on its own" {
 
 test "Time spent with an Ailment follows chance, evasion and duration" {
     // One attack every 0.7 s. After the first the chance is p, after the second 1 - (1 - p)^2.
-    let t = time_affected(0.37, 0.0, 1.0, 4.0, 40.0)
+    let t = time_affected(0.37, 0.0, 1.0, 4.0, 40.0, ENEMY_ATTACK_S)
     assert std.f64.abs(t.seconds(1.0) - 0.7 * 0.37) < 1e-9
     assert std.f64.abs(t.seconds(2.0) - 0.7 * (0.37 + 1.0 - 0.63 * 0.63)) < 1e-9
     // Long fights settle at the chance to have been hit by it within its 4 s.
@@ -5837,12 +5837,12 @@ test "Time spent with an Ailment follows chance, evasion and duration" {
     assert std.f64.abs(t.seconds(50.0) - t.seconds(40.0) - 7.0 * t.share) < 1e-9
     // Who evades more is poisoned less, and a shorter Poison hurts for less time.
     for n in [1.0f64, 3.0, 10.0, 60.0] {
-        assert time_affected(0.37, 0.0, 0.4, 4.0, 40.0).seconds(n) < t.seconds(n)
-        assert time_affected(0.37, 0.0, 1.0, 1.0, 40.0).seconds(n) <= t.seconds(n)
+        assert time_affected(0.37, 0.0, 0.4, 4.0, 40.0, ENEMY_ATTACK_S).seconds(n) < t.seconds(n)
+        assert time_affected(0.37, 0.0, 1.0, 1.0, 40.0, ENEMY_ATTACK_S).seconds(n) <= t.seconds(n)
     }
-    assert time_affected(0.0, 0.0, 1.0, 4.0, 40.0).seconds(9.0) == 0.0
+    assert time_affected(0.0, 0.0, 1.0, 4.0, 40.0, ENEMY_ATTACK_S).seconds(9.0) == 0.0
     // Flammability adds up: 20%, 40%, 60%.
-    let f = time_affected(0.2, 0.2, 1.0, 5.0, 40.0)
+    let f = time_affected(0.2, 0.2, 1.0, 5.0, 40.0, ENEMY_ATTACK_S)
     assert std.f64.abs(f.seconds(3.0) - f.seconds(2.0) - 0.7 * (1.0 - 0.8 * 0.6 * 0.4)) < 1e-9
 }
 
@@ -5887,15 +5887,15 @@ test "repeated ailment magnitudes add up as the sorted events do" {
 
 test "gains during a burst: Wind Dancer, Ghost Dance and Block" {
     // Nothing evaded: hits come every 0.7 s and a stage takes 1.12 s. Evading 95% keeps nearly all three.
-    let few = wind_dancer_stages(0.0, 2000.0, false, 0.95, 20i32)
-    let many = wind_dancer_stages(1e9, 2000.0, false, 0.95, 20i32)
+    let few = wind_dancer_stages(0.0, 2000.0, false, 0.95, 20i32, ENEMY_ATTACK_S)
+    let many = wind_dancer_stages(1e9, 2000.0, false, 0.95, 20i32, ENEMY_ATTACK_S)
     assert few == 0.0
     assert many > 2.5 && many < 3.0
-    assert wind_dancer_stages(5000.0, 2000.0, false, 0.95, 20i32) > wind_dancer_stages(5000.0, 2000.0, true, 0.95, 20i32)
+    assert wind_dancer_stages(5000.0, 2000.0, false, 0.95, 20i32, ENEMY_ATTACK_S) > wind_dancer_stages(5000.0, 2000.0, true, 0.95, 20i32, ENEMY_ATTACK_S)
     // Level 20: a Shroud every 10.1 s, and 4 s of 2% Evasion for each.
-    assert std.f64.abs(ghost_dance_es_per_s(5000.0, 0.5, 20i32, 1.0) - 100.0 * 4.0 / 10.1) < 1e-9
-    assert std.f64.abs(ghost_dance_es_per_s(5000.0, 0.5, 20i32, 1.5) - 150.0 * 4.0 / 10.1) < 1e-9
-    assert ghost_dance_es_per_s(0.0, 0.5, 20i32, 1.0) == 0.0
+    assert std.f64.abs(ghost_dance_es_per_s(5000.0, 0.5, 20i32, 1.0, ENEMY_ATTACK_S) - 100.0 * 4.0 / 10.1) < 1e-9
+    assert std.f64.abs(ghost_dance_es_per_s(5000.0, 0.5, 20i32, 1.5, ENEMY_ATTACK_S) - 150.0 * 4.0 / 10.1) < 1e-9
+    assert ghost_dance_es_per_s(0.0, 0.5, 20i32, 1.0, ENEMY_ATTACK_S) == 0.0
 
     let b = Burst { life_pool: 1000.0, es_pool: 1000.0, es_rate: 500.0, life_rate_while_es: 0.0, life_rate: 500.0, chaos_from_es: 0.0 }
     let hit = StandardAttack { phys: 0.0, fire: 0.0, chaos: 0.0, phys_taken: 1.0, fire_taken: 1.0, chaos_taken: 1.0, lands: 1.0 }
@@ -5912,10 +5912,14 @@ test "gains during a burst: Wind Dancer, Ghost Dance and Block" {
 
     // Recharge: nothing while hits come faster than the wait, more the more is evaded, never more
     // than the hit before took. 75% Evade lets every fourth attack through, 2.8 s apart.
-    assert recharge_per_hit(500.0, 4.0, 0.75, 0.0, 400.0) == 0.0
-    assert std.f64.abs(recharge_per_hit(500.0, 2.5, 0.75, 0.0, 400.0) - 150.0) < 1e-6
-    assert std.f64.abs(recharge_per_hit(500.0, 2.5, 0.9, 0.0, 400.0) - 400.0) < 1e-6
-    assert recharge_per_hit(500.0, 4.0, 0.75, 0.5, 400.0) > 50.0
+    assert recharge_per_hit(500.0, 4.0, 0.75, 0.0, 400.0, ENEMY_ATTACK_S) == 0.0
+    assert std.f64.abs(recharge_per_hit(500.0, 2.5, 0.75, 0.0, 400.0, ENEMY_ATTACK_S) - 150.0) < 1e-6
+    assert std.f64.abs(recharge_per_hit(500.0, 2.5, 0.9, 0.0, 400.0, ENEMY_ATTACK_S) - 400.0) < 1e-6
+    assert recharge_per_hit(500.0, 4.0, 0.75, 0.5, 400.0, ENEMY_ATTACK_S) > 50.0
+    // Enemies at half their pace leave twice the time to Recharge, to regenerate and between hits.
+    assert std.f64.abs(recharge_per_hit(500.0, 2.5, 0.5, 0.0, 400.0, 2.0 * ENEMY_ATTACK_S) - 150.0) < 1e-6
+    assert std.f64.abs(hit_recently(0.9, 2.0 * ENEMY_ATTACK_S) - 0.5 * hit_recently(0.9, ENEMY_ATTACK_S)) < 1e-9
+    assert b.hits_in_fight(none, GainRates { es_per_s: 50.0 / 0.7, every_s: 2.0 * ENEMY_ATTACK_S }, hit, 0.0) == b.hits_in_fight(none, GainRates { es_per_s: 100.0 / 0.7 }, hit, 0.0)
     let calm = b.hits_in_fight(none, GainRates { recharge_per_hit: 100.0 }, hit, 0.0)
     assert std.f64.abs(calm - es) < 1e-6
     let bled = b.hits_in_fight(AilmentsOnYou { bleed_chance: 1.0 }, GainRates { recharge_per_hit: 100.0 }, StandardAttack { phys: 1.0, ..hit }, 0.0)

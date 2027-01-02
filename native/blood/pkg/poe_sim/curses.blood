@@ -1,0 +1,171 @@
+// Curses on enemies: what each does at every gem level, how it is cast, and how many fit on a target.
+namespace sebbuild.poe_sim
+
+// https://poe2db.tw/us/Enfeeble, /us/Temporal_Chains (Level Effect, 1.0.1) and Despair.txt:51-275.
+// Mana, duration and the highest enemy level are the same for all three. Rows 3..40.
+priv const CURSE_COST: [f64; 38] = [
+    52.0, 57.0, 63.0, 69.0, 76.0, 82.0,
+    89.0, 96.0, 103.0, 110.0, 118.0, 126.0, 134.0, 142.0,
+    151.0, 160.0, 169.0, 178.0, 188.0, 198.0, 208.0, 219.0,
+    230.0, 241.0, 253.0, 265.0, 277.0, 289.0, 302.0, 316.0,
+    329.0, 344.0, 358.0, 373.0, 388.0, 404.0, 420.0, 437.0,
+]
+// Levels 3..17. From 18 on a Curse affects enemies of any level.
+priv const CURSE_LEVEL_CAP: [i32; 15] = [25i32, 29i32, 32i32, 36i32, 39i32, 43i32, 47i32,
+    52i32, 56i32, 61i32, 66i32, 72i32, 74i32, 76i32, 78i32]
+// Despair levels 9..40, per cent Chaos Resistance.
+priv const DESPAIR_CHAOS_RES: [f64; 32] = [
+    -41.0, -41.0, -42.0, -43.0, -44.0, -44.0, -45.0, -46.0,
+    -47.0, -47.0, -48.0, -49.0, -50.0, -50.0, -51.0, -52.0,
+    -53.0, -53.0, -54.0, -55.0, -56.0, -56.0, -57.0, -57.0,
+    -57.0, -58.0, -58.0, -59.0, -59.0, -59.0, -60.0, -60.0,
+]
+// Blasphemy.txt:92-115,144-235,258-264. Level 8..40.
+priv const BLASPHEMY_LESS_CURSE_PCT: [f64; 33] = [
+    47.0, 46.0, 46.0, 45.0, 45.0, 44.0, 44.0, 43.0,
+    43.0, 42.0, 42.0, 41.0, 41.0, 40.0, 40.0, 39.0,
+    39.0, 38.0, 38.0, 37.0, 37.0, 36.0, 36.0, 36.0,
+    35.0, 35.0, 35.0, 35.0, 34.0, 34.0, 34.0, 34.0,
+    33.0,
+]
+
+pub const SIMULATED_CURSES: [str; 3] = ["Despair", "Enfeeble", "Temporal Chains"]
+
+// The Curse skills the fight simulates, by lowest gem level. 0 for any other skill.
+fn curse_min_level(name: str) -> i32 {
+    match name { "enfeeble" => 3i32, "temporal chains" => 7i32, "despair" => 9i32, _ => 0i32 }
+}
+
+// 0 when enemies of any level are affected.
+fn curse_level_cap(level: i32) -> i32 {
+    if level < 3i32 || level >= 18i32 { 0i32 } else { CURSE_LEVEL_CAP[(level - 3i32).to_u64()] }
+}
+
+fn curse_base_duration(level: i32) -> f64 { 8.0 + 0.2 * ((level - 3i32) / 3i32).to_f64() }
+
+// Per cent less damage dealt by cursed enemies.
+fn enfeeble_pct(level: i32) -> f64 {
+    if level <= 29i32 { (21i32 + (level - 3i32) / 2i32).to_f64() } else { (34i32 + (level - 28i32) / 4i32).to_f64() }
+}
+
+// Per cent slower actions of cursed enemies.
+fn temporal_chains_pct(level: i32) -> f64 {
+    if level <= 30i32 { (39i32 + level).to_f64() } else { (69i32 + (level - 30i32) / 2i32).to_f64() }
+}
+
+// What the links of a Curse and the character change about it.
+struct CurseMods {
+    magnitude_inc: f64 = 0.0,
+    delay: f64 = 1.0,
+    duration: f64 = 1.0,
+    cost: f64 = 1.0,
+    cooldown_s: f64 = 0.0,
+    quality: f64 = 0.0,
+}
+
+// `none` when the host it is bound to is not active in this weapon set.
+fn resolve_curse(
+    state: sebbuild.poe_types.BuildState, sk: sebbuild.poe_types.EquippedSkill, name: str, level: i32, ws_bit: u8,
+    sb: sebbuild.poe_types.StatBlock, prism: std.Map<str, i32>, m: CurseMods, gemling_alt: bool, costs_life_es: bool,
+) -> Option<sebbuild.poe_sim_timeline.CurseEntry> {
+    let levels = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV) + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV)
+        + (if name == "despair" { sb.get(sebbuild.poe_types.STAT_CHAOS_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CHAOS_SPELL_GEM_LV) } else { 0.0 })
+    let lv = std.num.clamp(level + levels.to_i32(), curse_min_level(name), 40i32)
+    let c = sebbuild.poe_sim_timeline.CurseEntry.empty()
+    c.active = true
+    c.max_target_level = curse_level_cap(lv)
+    c.reflected = sk.supports.contains("Atziri's Allure")
+    c.cooldown_s = m.cooldown_s
+    // Every Curse gains 0.5% increased Magnitude per 1% quality.
+    let inc = sb.get(sebbuild.poe_types.STAT_CURSE_MAG_INC) / 100.0 + m.magnitude_inc + 0.005 * m.quality
+    let mult = 1.0
+    let parent = sebbuild.poe_types.norm_key(sk.triggered_by)
+    if parent.is_empty() {
+        for link in sk.supports.view_of() {
+            let key = sebbuild.poe_types.norm_key(link)
+            if key == "blasphemy" || key == "cast on critical" || key == "cast on elemental ailment" { parent = key.clone() }
+        }
+    }
+    if !parent.is_empty() {
+        let bound = false
+        for host in state.skills.view_of() {
+            if !host.enabled || (host.weapon_sets_mask & ws_bit) == 0u8 || sebbuild.poe_types.norm_key(host.name) != parent { continue }
+            if parent == "blasphemy" {
+                c.is_aura = true
+                let bl_lv = host.gem_lv + prism_bonus_for_skill(prism, host.name) + sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV).to_i32()
+                mult = 1.0 - BLASPHEMY_LESS_CURSE_PCT[(std.num.clamp(bl_lv, 8i32, 40i32) - 8i32).to_u64()] / 100.0
+                if gemling_alt { inc = inc + host.quality.to_f64() / 100.0 }
+                bound = true
+            } else if parent == "cast on critical" || parent == "cast on elemental ailment" {
+                c.is_triggered = true
+                c.trig_coea = parent == "cast on elemental ailment"
+                bound = true
+            }
+        }
+        if !bound { return .None }
+    }
+    let scale = std.f64.max(0.0, 1.0 + inc) * mult
+    if name == "despair" { c.chaos_res_delta = DESPAIR_CHAOS_RES[(lv - 9i32).to_u64()] * scale }
+    if name == "enfeeble" { c.less_damage = enfeeble_pct(lv) / 100.0 * scale }
+    if name == "temporal chains" { c.slow = temporal_chains_pct(lv) / 100.0 * scale }
+    c.dur_s = curse_base_duration(lv) * m.duration
+    let cast_inc = sb.get(sebbuild.poe_types.STAT_CAST_SPEED) + sb.get(sebbuild.poe_types.STAT_SKILL_SPEED) + sb.get(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC)
+    c.cast_s = if c.is_aura || c.is_triggered { 0.0 } else { 0.70 / std.f64.max(0.25, 1.0 + cast_inc / 100.0) }
+    c.delay_s = if c.is_aura { 0.0 } else { 1.5 * m.delay / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0) }
+    let eff = sb.get(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC) + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF)
+        + sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
+    c.mana_cost = if c.is_aura { 0.0 } else { CURSE_COST[(lv - 3i32).to_u64()] * m.cost / std.f64.max(0.1, 1.0 + eff / 100.0) }
+    if costs_life_es && !c.is_aura && !c.is_triggered { c.life_es_loss_pct = 3.0 }
+    .Some(c)
+}
+
+// Puts the Curses that affect this enemy into the fight, as strong as its rarity lets them be.
+priv fn configure_curses(
+    mut u: sebbuild.poe_sim_timeline.UtilitySkillState, curses: [sebbuild.poe_sim_timeline.CurseEntry],
+    enemy_level: i32, scenario: sebbuild.poe_sim_timeline.ScenarioKind,
+) {
+    let scale = sebbuild.poe_sim_timeline.debuff_scale(scenario)
+    for c in curses {
+        if (c.max_target_level > 0i32 && enemy_level > c.max_target_level) || u.curse_count >= 8i32 { continue }
+        let i = u.curse_count.to_u64()
+        let felt = c.clone()
+        felt.chaos_res_delta = c.chaos_res_delta * scale
+        felt.less_damage = std.f64.min(1.0, c.less_damage * scale)
+        felt.slow = std.f64.min(1.0, c.slow * scale)
+        u.curses[i] = felt
+        u.curse_count = u.curse_count + 1i32
+        u.enabled = true
+    }
+}
+
+// Keywords.txt:1562-1566: one Curse on a target at a time, more only with "additional Curse".
+fn check_curses(curses: [sebbuild.poe_sim_timeline.CurseEntry], sb: sebbuild.poe_types.StatBlock, enemy: i32, ws: u8, mut errors: Vec<str>) {
+    for c in curses {
+        if c.max_target_level > 0i32 && enemy > c.max_target_level {
+            errors.push("WS${ws} a Curse of this gem level only affects enemies up to level ${c.max_target_level}, below target level ${enemy}")
+        }
+    }
+    // Atziris_Allure.txt: its Curse ignores the limit, but you get it too. On you only Despair is simulated.
+    let counted = 0i32
+    for c in curses {
+        if !c.reflected { counted += 1i32 }
+        if c.reflected && (c.less_damage > 0.0 || c.slow > 0.0) {
+            errors.push("WS${ws} Atziri's Allure would put Enfeeble or Temporal Chains on you, which is not simulated")
+        }
+    }
+    let limit = 1i32 + sb.get(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT).to_i32()
+    if counted > limit {
+        errors.push("WS${ws} uses $counted Curses, but an enemy can only have ${limit} at a time")
+    }
+}
+
+// The replays of one weapon set are judged by the one that weakens enemies least.
+fn keep_weakest(mut kept: [sebbuild.poe_types.EnemyWeakness; 3], mut seen: u8, ws: u8, now: sebbuild.poe_types.EnemyWeakness) {
+    let i = (ws - 1u8).to_u64()
+    let bit = 1u8 << (ws - 1u8)
+    if (seen & bit) == 0u8 { kept[i] = now } else {
+        kept[i].cursed_damage = std.f64.max(kept[i].cursed_damage, now.cursed_damage)
+        kept[i].pace = std.f64.max(kept[i].pace, now.pace)
+    }
+    seen = seen | bit
+}

@@ -314,7 +314,10 @@ pub struct CurseEntry {
     pub cooldown_until: f64 = 0.0,
     pub cooldown_s: f64 = 0.0,
     pub chaos_res_delta: f64 = 0.0,
+    pub less_damage: f64 = 0.0,        // share of the damage cursed enemies no longer deal
+    pub slow: f64 = 0.0,               // share of the actions they no longer take
     pub max_target_level: i32 = 0i32,
+    pub reflected: bool = false,       // ignores the Curse limit and curses you too (Atziri's Allure)
     pub active: bool,
     pub is_aura: bool,
     pub is_triggered: bool,
@@ -1711,6 +1714,7 @@ pub struct TimelineState {
     pub life_before: f64 = -1.0,
     pub life_s: f64 = 0.0,
     pub settled_t: f64 = 0.0,
+    pub weakened: Weakened = Weakened {},
     pub pools_t: f64 = 0.0,
     // What a hit meets, in points, at the last moment settled and summed over time.
     pub pools_before: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: -1.0 },
@@ -2158,6 +2162,7 @@ pub struct TimelineReport {
     pub charm_cover: sebbuild.poe_types.CharmCover = sebbuild.poe_types.CharmCover {},
     pub charm_uses: [i32; 3] = [0i32; 3],
     pub fault: sebbuild.poe_types.PoolFault = .None,
+    pub weakness: sebbuild.poe_types.EnemyWeakness = sebbuild.poe_types.EnemyWeakness {},
     pub mana_report: sebbuild.combat_sim.LedgerReportC,
     pub life_report: sebbuild.combat_sim.LedgerReportC,
     pub self_life_report: sebbuild.combat_sim.LedgerReportC,

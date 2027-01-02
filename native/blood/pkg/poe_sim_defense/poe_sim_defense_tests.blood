@@ -519,6 +519,17 @@ test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
     assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, aa_ex) - ehp_sc) < 1e-6
     assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, rc_ex) - ehp_sc) < 1e-6
 
+    // The floor counts what a Curse takes from enemy damage, the fight also counts slower attacks.
+    // Armour stops more of a smaller hit, so 20% less damage is worth more than 25% EHP.
+    let weak = sebbuild.poe_types.EnemyWeakness { cursed_damage: 0.8, pace: 0.5 }
+    let slow = sebbuild.poe_types.EnemyWeakness { cursed_damage: 1.0, pace: 0.5 }
+    let floor: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras.default(), false)
+    assert std.f64.abs(estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras { weakness: weak }, false) / floor - 1.30) < 0.05
+    assert estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras { weakness: slow }, false) == floor
+    let half_pace = estimate_combat_ehp_for_ws_full(ws, 82i32, false, DefenseExtras { bare_pob: false, weakness: slow })
+    assert half_pace >= 1.8 * base_ehp
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, DefenseExtras { bare_pob: false, weakness: weak }) > half_pace
+
     // Reflect shock divides Layer B EHP by 1.30
     let rs_ex = DefenseExtras { bare_pob: false, reflect_shock_to_self: true }
     assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, rs_ex) - (base_ehp / 1.30)) < 1e-4

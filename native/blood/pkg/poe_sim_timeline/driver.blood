@@ -206,6 +206,7 @@ priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuil
     let dt = st.t - st.settled_t
     let (life, mana) = session.current_pools()
     settle_pools(mut st, cfg, session)
+    settle_weakened(mut st, cfg)
     let goal = cfg.replay.goal() * cfg.replay.size()
     let late = if goal > 0i32 { 3i32 * st.packs_killed >= 2i32 * goal } else { 3.0 * st.t >= 2.0 * cfg.dur_s }
     if late && st.es_pool_rem > st.late_es { st.late_es = st.es_pool_rem }
@@ -439,6 +440,7 @@ priv fn build_report(
         charm_uses: [st.charms.each[0].uses, st.charms.each[1].uses, st.charms.each[2].uses],
         low_pools: if st.low_pools.life >= 0.0 { st.low_pools.clone() } else { mean_pools },
         fault,
+        weakness: st.weakened.report(),
         mana_report: m_rep,
         life_report: l_rep,
         self_life_report: sl_rep,

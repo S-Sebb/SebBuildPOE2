@@ -47,6 +47,7 @@ pub struct GainRates {
     pub life_recoup_per_hit: f64 = 0.0,
     pub es_recoup_per_hit: f64 = 0.0,
     pub recoup_s: f64 = 8.0,
+    pub every_s: f64 = ENEMY_ATTACK_S,   // between two attacks
 }
 
 pub fn GainRates.any_life(g: GainRates) -> bool { g.life_per_hit > 0.0 || g.life_per_s > 0.0 || g.life_recoup_per_hit > 0.0 }
@@ -62,24 +63,24 @@ pub fn recoup_arrived(t: f64, recoup_s: f64) -> f64 {
 // (poe2wiki.net/wiki/Evasion), so the gaps are even and only a Block makes one longer. A gap never
 // gives back more than the hit before it took.
 @budget(max_heap_allocs: 0)
-pub fn recharge_per_hit(per_s: f64, delay_s: f64, evade: f64, block: f64, lost: f64) -> f64 {
+pub fn recharge_per_hit(per_s: f64, delay_s: f64, evade: f64, block: f64, lost: f64, every_s: f64) -> f64 {
     let b = std.f64.clamp(block, 0.0, 0.95)
     if per_s <= 0.0 || lost <= 0.0 { return 0.0 }
     let most = lost / (1.0 - b)
     let attacks = 1.0 / std.f64.max(0.05, 1.0 - evade)
     let whole = std.f64.floor(attacks)
-    let back = (1.0 - attacks + whole) * recharged(per_s, delay_s, whole, most) + (attacks - whole) * recharged(per_s, delay_s, whole + 1.0, most)
+    let back = (1.0 - attacks + whole) * recharged(per_s, delay_s, whole * every_s, most) + (attacks - whole) * recharged(per_s, delay_s, (whole + 1.0) * every_s, most)
     let share = b
     for k in 2u64..14u64 {
-        back += share * recharged(per_s, delay_s, attacks * k.to_f64(), most)
+        back += share * recharged(per_s, delay_s, attacks * k.to_f64() * every_s, most)
         share *= b
     }
     back * (1.0 - b) * (1.0 - b)
 }
 
 @budget(max_heap_allocs: 0)
-fn recharged(per_s: f64, delay_s: f64, attacks: f64, most: f64) -> f64 {
-    std.f64.min(most, per_s * std.f64.max(0.0, attacks * ENEMY_ATTACK_S - delay_s))
+fn recharged(per_s: f64, delay_s: f64, gap_s: f64, most: f64) -> f64 {
+    std.f64.min(most, per_s * std.f64.max(0.0, gap_s - delay_s))
 }
 
 // Share of attacks the character evades. `unlucky` is Glancing Blows, `cap` a limit such as 50%.
@@ -93,12 +94,12 @@ pub fn evade_share(evasion: f64, accuracy: f64, unlucky: bool, cap: f64) -> f64 
 // hit takes them all. The average over the attacks from one hit to the next, each of which adds its
 // chance to hit to the counter described at recharge_per_hit.
 @budget(max_heap_allocs: 0)
-pub fn wind_dancer_stages(evasion: f64, accuracy: f64, unlucky: bool, cap: f64, gem_lv: i32) -> f64 {
+pub fn wind_dancer_stages(evasion: f64, accuracy: f64, unlucky: bool, cap: f64, gem_lv: i32, every_s: f64) -> f64 {
     let every = std.f64.max(0.5, 1.52 - 0.02 * std.num.clamp(gem_lv, 1i32, 30i32).to_f64())
     let counter = 0.0
     let stages = 0.0
     for k in 1u64..41u64 {
-        let now = std.f64.min(3.0, std.f64.floor(k.to_f64() * ENEMY_ATTACK_S / every))
+        let now = std.f64.min(3.0, std.f64.floor(k.to_f64() * every_s / every))
         let hit = std.f64.max(0.05, 1.0 - evade_share(evasion * (1.0 + 0.1 * now), accuracy, unlucky, cap))
         if counter + hit >= 1.0 {
             let part = (1.0 - counter) / hit
@@ -113,18 +114,18 @@ pub fn wind_dancer_stages(evasion: f64, accuracy: f64, unlucky: bool, cap: f64, 
 // Ghost_Dance.txt:13-24: a Ghost Shroud every 11.7 to 10.1 s, lost to a hit, and 2% of Evasion as
 // Energy Shield per second for the 4 s after that loss.
 @budget(max_heap_allocs: 0)
-pub fn ghost_dance_es_per_s(evasion: f64, evade: f64, gem_lv: i32, cooldown_rate: f64) -> f64 {
+pub fn ghost_dance_es_per_s(evasion: f64, evade: f64, gem_lv: i32, cooldown_rate: f64, every_s: f64) -> f64 {
     let every = std.f64.max(1.0, (12.1 - 0.1 * std.num.clamp(gem_lv, 1i32, 40i32).to_f64()) / std.f64.max(0.25, cooldown_rate))
-    let lost_per_s = std.f64.min(1.0 / every, (1.0 - evade) / ENEMY_ATTACK_S)
+    let lost_per_s = std.f64.min(1.0 / every, (1.0 - evade) / every_s)
     0.02 * std.f64.max(0.0, evasion) * std.f64.min(1.0, RECENTLY_S * lost_per_s)
 }
 
 // Share of the time within 4 s of a Hit, which a Blocked one is too. Hits come at even gaps.
 @budget(max_heap_allocs: 0)
-pub fn hit_recently(evade: f64) -> f64 { std.f64.clamp(RECENTLY_S / ENEMY_ATTACK_S * (1.0 - evade), 0.0, 1.0) }
+pub fn hit_recently(evade: f64, every_s: f64) -> f64 { std.f64.clamp(RECENTLY_S / every_s * (1.0 - evade), 0.0, 1.0) }
 
 // Share of the time within 4 s of a Block.
 @budget(max_heap_allocs: 0)
-fn blocked_recently(block: f64, evade: f64) -> f64 {
-    1.0 - std.f64.exp(RECENTLY_S / ENEMY_ATTACK_S * std.f64.ln(std.f64.max(1e-12, 1.0 - std.f64.clamp(block * (1.0 - evade), 0.0, 1.0))))
+fn blocked_recently(block: f64, evade: f64, every_s: f64) -> f64 {
+    1.0 - std.f64.exp(RECENTLY_S / every_s * std.f64.ln(std.f64.max(1e-12, 1.0 - std.f64.clamp(block * (1.0 - evade), 0.0, 1.0))))
 }

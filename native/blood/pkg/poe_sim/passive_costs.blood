@@ -49,8 +49,8 @@ fn has_trigger(world: WorldContext, state: sebbuild.poe_types.BuildState, t: seb
         let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { return true }
         let s = world.gems.skills[id.to_u64()]
         if !s.skill_types.has(t.skill_type) || (t.kind != .Has && s.is_persistent) { continue }
-        // The timeline charges primary skills and Despair itself.
-        if t.kind == .Side && (is_primary(state, sk) || sebbuild.poe_types.norm_key(sk.name) == "despair") { continue }
+        // The timeline charges primary skills and the Curses it casts itself.
+        if t.kind == .Side && (is_primary(state, sk) || curse_min_level(sebbuild.poe_types.norm_key(sk.name)) > 0i32) { continue }
         return true
     }
     false

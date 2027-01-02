@@ -20,12 +20,12 @@ struct Press {
 
 // Bits, order and conditions follow poe_sim_timeline/utilities.blood
 // step_utility_casts_session. Intimidate is its only warcry entry besides
-// Infernal Cry, and Despair its only hand-cast curse.
+// Infernal Cry, and Despair, Enfeeble and Temporal Chains its hand-cast curses.
 fn press_rule(name: str) -> Option<PressRule> {
     match sebbuild.poe_types.norm_key(name) {
         "engage" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_ENGAGE, rank: 1i32, when: .Refill }),
         "rending dash" => .Some(PressRule { mask: 1u64 << 56u64, rank: 2i32, when: .Refill }),
-        "despair" => .Some(PressRule { mask: 255u64 << 48u64, rank: 3i32, when: .KeepUp }),
+        "despair" | "enfeeble" | "temporal chains" => .Some(PressRule { mask: 255u64 << 48u64, rank: 3i32, when: .KeepUp }),
         "assassin's mark" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_AMARK, rank: 4i32, when: .KeepUp }),
         "eclipse" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_ECLIPSE, rank: 5i32, when: .Glory }),
         "shroud" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SHROUD, rank: 6i32, when: .Travel }),

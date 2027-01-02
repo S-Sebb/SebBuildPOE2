@@ -33,18 +33,19 @@ pub struct TimeAffected {
     pub after: [f64; 41],
     pub share: f64,
     pub last: u64,                 // counted attack by attack up to here
+    pub every_s: f64,              // between two attacks
 }
 
 // `growth` is the chance each earlier attack that landed adds to the next one. `attacks` is how
 // many the caller asks about at most.
 @budget(max_heap_allocs: 0)
-pub fn time_affected(chance: f64, growth: f64, lands: f64, lasts_s: f64, attacks: f64) -> TimeAffected {
+pub fn time_affected(chance: f64, growth: f64, lands: f64, lasts_s: f64, attacks: f64, every_s: f64) -> TimeAffected {
     let last = std.f64.ceil(std.f64.clamp(attacks, 1.0, ATTACKS.to_f64())).to_u64()
-    let out = TimeAffected { after: [0.0; 41], share: 0.0, last }
+    let out = TimeAffected { after: [0.0; 41], share: 0.0, last, every_s }
     if chance <= 0.0 || lands <= 0.0 || lasts_s <= 0.0 { return out }
     // Sum of ln(chance to stay free of it) up to each attack.
     let free: [f64; 41] = [0.0; 41]
-    let window = lasts_s / ENEMY_ATTACK_S
+    let window = lasts_s / every_s
     for n in 1u64..last + 1u64 {
         let p = lands * std.f64.min(1.0, chance + growth * lands * (n - 1u64).to_f64())
         free[n] = free[n - 1u64] + std.f64.ln(std.f64.max(1e-12, 1.0 - p))
@@ -54,7 +55,7 @@ pub fn time_affected(chance: f64, growth: f64, lands: f64, lasts_s: f64, attacks
             free[k] + (from - k.to_f64()) * (free[k + 1u64] - free[k])
         }
         out.share = 1.0 - std.f64.exp(free[n] - before)
-        out.after[n] = out.after[n - 1u64] + ENEMY_ATTACK_S * out.share
+        out.after[n] = out.after[n - 1u64] + every_s * out.share
     }
     out
 }
@@ -62,7 +63,7 @@ pub fn time_affected(chance: f64, growth: f64, lands: f64, lasts_s: f64, attacks
 @budget(max_heap_allocs: 0)
 pub fn TimeAffected.seconds(t: TimeAffected, attacks: f64) -> f64 {
     if attacks <= 0.0 { return 0.0 }
-    if attacks >= t.last.to_f64() { return t.after[t.last] + (attacks - t.last.to_f64()) * ENEMY_ATTACK_S * t.share }
+    if attacks >= t.last.to_f64() { return t.after[t.last] + (attacks - t.last.to_f64()) * t.every_s * t.share }
     let k = std.f64.floor(attacks).to_u64()
     t.after[k] + (attacks - k.to_f64()) * (t.after[k + 1u64] - t.after[k])
 }
@@ -152,7 +153,7 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
     let bleeding = a.bleed_chance > 0.0 && d.bleed > 0.0
     let poisoned = a.poison_chance > 0.0 && d.poison > 0.0
     let lands = std.f64.max(0.05, 1.0 - evade)
-    let apart = ENEMY_ATTACK_S / lands
+    let apart = g.every_s / lands
     let has_es = b.es_pool > 0.0
     let es_back = if has_es { g.es_per_hit + g.es_per_s * apart } else { 0.0 }
     let recharge = if has_es { g.recharge_per_hit } else { 0.0 }
@@ -161,9 +162,9 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
     if !bleeding && !poisoned && ignites <= 0.0 && !gains { return free }
     // Gains can outrun the average attack, a fight's larger hits still kill.
     let most = if gains { 3.0 * free } else { free }
-    let t_bleed = time_affected(if bleeding { a.bleed_chance } else { 0.0 }, 0.0, hit.lands, a.bleed_s, most / lands)
-    let t_poison = time_affected(if poisoned { a.poison_chance } else { 0.0 }, 0.0, hit.lands, a.poison_s, most / lands)
-    let t_ignite = time_affected(ignites, ignites, hit.lands, a.ignite_s, most / lands)
+    let t_bleed = time_affected(if bleeding { a.bleed_chance } else { 0.0 }, 0.0, hit.lands, a.bleed_s, most / lands, g.every_s)
+    let t_poison = time_affected(if poisoned { a.poison_chance } else { 0.0 }, 0.0, hit.lands, a.poison_s, most / lands, g.every_s)
+    let t_ignite = time_affected(ignites, ignites, hit.lands, a.ignite_s, most / lands, g.every_s)
     // Every loss of Energy Shield or Life restarts the wait for Recharge, and an Ailment follows the hit.
     es_back += recharge * (1.0 - (if bleeding { a.bleed_chance } else { 0.0 })) * (1.0 - (if poisoned { a.poison_chance } else { 0.0 })) * (1.0 - t_ignite.share)
     let life_flat = g.life_per_hit + g.life_per_s * apart

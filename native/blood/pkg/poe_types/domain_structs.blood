@@ -729,8 +729,16 @@ pub struct HitPools {
     pub es: f64 = 1.0,
 }
 
+/// What is left of the attacks of the enemies around you, averaged over a fight. 1 = untouched.
+@derive(Eq, Copy)
+pub struct EnemyWeakness {
+    pub cursed_damage: f64 = 1.0, // damage after Curses, which PoB2 counts as well
+    pub pace: f64 = 1.0,          // attacks per second
+}
+
 @derive(Eq)
 pub struct TimelineReport {
+    pub weakness: EnemyWeakness = EnemyWeakness {},
     pub shade_pack_procs: i32 = 0i32,
     pub shade_pack_damage: f64 = 0.0,
     pub targets_killed: i32 = 0i32,

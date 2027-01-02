@@ -7396,6 +7396,37 @@ test "W31 Abundant Remnants keeps mature Purple Flames during Resonance delay an
     assert count_active_remnants(st, cfg, 74.0) == 0i32
 }
 
+test "A Curse weakens enemies only while it lasts, and the walk to the next pack does not count" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    let st = TimelineState.new(cfg.clone())
+    let c = CurseEntry.empty()
+    c.active = true
+    c.less_damage = 0.2
+    c.slow = 0.9
+    c.active_from = 2.0
+    c.active_until = 6.0
+    st.util.curses[0u64] = c
+    st.util.curse_count = 1i32
+    for t in [4.0f64, 10.0] { st.t = t; settle_weakened(mut st, cfg) }
+    // Four of ten seconds: 20% less damage, and never slower than a quarter of the normal pace.
+    // The step from 0 to 4 s is half covered, which the floor of the pace sees as 45%.
+    let w = st.weakened.report()
+    assert std.f64.abs(w.cursed_damage - (1.0 - 0.2 * 0.4)) < 1e-9
+    assert std.f64.abs(w.pace - (1.0 - (4.0 * 0.45 + 6.0 * 0.3) / 10.0)) < 1e-9
+
+    cfg.replay.layout = .Standard
+    let pack = TimelineState.new(cfg.clone())
+    pack.packs_killed = cfg.replay.size()
+    pack.pack_travel_s = 1.0
+    pack.t = 3.0
+    settle_weakened(mut pack, cfg)
+    let before = pack.weakened.enemy_s
+    pack.packs_killed += 1i32
+    pack.t = 4.0
+    settle_weakened(mut pack, cfg)
+    assert pack.weakened.enemy_s == before
+}
+
 test "W31 Despair spends mana and takes effect only after its cast and delay" {
     let cfg = make_base_cfg(.Boss, 15.0)
     cfg.init_utilities.enabled = true
