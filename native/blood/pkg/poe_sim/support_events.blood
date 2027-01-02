@@ -71,6 +71,29 @@ priv fn set_triggered_hits(
     }
 }
 
+// The attacks a weapon triggers (other.lua TriggeredImpalingBladeOnStunPlayer and
+// TriggeredFleshChunksOnKillPlayer), at the highest level the character can use.
+priv fn set_item_triggers(
+    mut g: sebbuild.poe_sim_timeline.StateGains, ws: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile, tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
+    char_lv: i32, radius_mult: f64, impale_mag: f64,
+) {
+    if !tpl.is_attack || tpl.deals_no_damage { return }
+    let blade = ws.stats.get(sebbuild.poe_types.STAT_BLADE_ON_HEAVY_STUN) > 0.0
+    let chunks = ws.stats.get(sebbuild.poe_types.STAT_FLESH_CHUNKS_ON_KILL) > 0.0
+    if !blade && !chunks { return }
+    // These affixes need level 65 items, so lower skill levels never matter.
+    let (level, blade_ad, chunk_ad): (i32, f64, f64) = if char_lv >= 90i32 { (20i32, 343.0, 62.0) } else if char_lv >= 84i32 { (19i32, 327.0, 59.0) }
+        else if char_lv >= 78i32 { (18i32, 311.0, 57.0) } else { (17i32, 296.0, 54.0) }
+    if blade {
+        let hb = support_attack_hit(ws, enemy, tpl, "Impaling Blade", level, blade_ad, false, true)
+        g.stun_blade = sebbuild.poe_sim_timeline.TriggeredHit { damage: hb.total_post_mit, reach_m: 4.0 * radius_mult,
+            impale: 0.30 * hb.pre_mit[0u64] * hb.crit_mult * impale_mag, hit_chance: hb.hit_chance }
+        g.stun_blade_cd_s = 5.0 / std.f64.max(0.25, 1.0 + tpl.cdr_inc_pct / 100.0)
+    }
+    if chunks { g.flesh_chunk = support_attack_hit(ws, enemy, tpl, "Flesh Chunks", level, chunk_ad, false, false).total_post_mit }
+}
+
 priv fn support_attack_hit(
     ws: sebbuild.poe_types.ResolvedWeaponSetStats,
     enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,

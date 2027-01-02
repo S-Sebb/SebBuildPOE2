@@ -1360,6 +1360,9 @@ pub struct StateGains {
     pub blade: TriggeredHit = TriggeredHit {},
     pub blade_cd_s: f64 = 0.0,
     pub blade_impales: i32 = 0i32,
+    pub stun_blade: TriggeredHit = TriggeredHit {}, // from a weapon, on each Heavy Stun
+    pub stun_blade_cd_s: f64 = 0.0,
+    pub flesh_chunk: f64 = 0.0, // damage of the chunk each kill drops
     pub phys_after_stun: f64 = 0.0,
     pub phys_after_stun_s: f64 = 0.0,
     pub more_with_charge: f64 = 0.0,
@@ -1640,6 +1643,13 @@ pub struct TimelineState {
     pub not_low_mana: bool = false,
     pub shocks: ShockLog = ShockLog {},
     pub next_blade_t: f64 = 0.0,
+    pub next_stun_blade_t: f64 = 0.0,
+    pub stuns_bladed: i32 = 0i32,
+    pub chunk_at: [f64; 10] = [0.0; 10],     // when chunks burst, oldest first
+    pub chunk_kill: [i32; 10] = [0i32; 10],  // the kill that dropped each
+    pub chunks_len: i32 = 0i32,
+    pub chunk_uses: f64 = 5.0,
+    pub chunk_uses_t: f64 = 0.0,
     pub freezes_left: f64 = 1.0,
     pub stun_gain_until: f64 = -1.0,
     // What the last use of several Strikes did to its target, without Clash. 0 for one hit.

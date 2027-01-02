@@ -438,3 +438,30 @@ fn burst_around(
         HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: true, can_trigger_hoa: true, no_dot: false })
     if st.packs_killed == before { st.pack_travel_s = travel }
 }
+
+// other.lua:27124-27230 TriggeredFleshChunksOnKillPlayer: a kill drops one chunk, which bursts
+// 1.5 m around 1.5 s later. Five uses, one back every 0.1 s. The chunk is taken to lie where the
+// enemy died, and never reaches the next pack.
+fn drop_flesh_chunk(mut st: TimelineState, cfg: TimelineConfig, t: f64, killed: i32) {
+    if cfg.gains.flesh_chunk <= 0.0 || st.chunks_len >= 10i32 { return }
+    let uses = std.f64.min(5.0, st.chunk_uses + std.f64.max(0.0, t - st.chunk_uses_t) / 0.1)
+    st.chunk_uses_t = std.f64.max(t, st.chunk_uses_t)
+    st.chunk_uses = uses
+    if uses < 1.0 - 1e-9 { return }
+    st.chunk_uses = uses - 1.0
+    st.chunk_at[st.chunks_len.to_u64()] = t + 1.5
+    st.chunk_kill[st.chunks_len.to_u64()] = killed
+    st.chunks_len += 1i32
+}
+
+fn burst_flesh_chunks(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, now: f64) {
+    while st.chunks_len > 0i32 && st.chunk_at[0u64] <= now {
+        let kill = st.chunk_kill[0u64]
+        st.chunks_len -= 1i32
+        for i in 0i32..st.chunks_len {
+            st.chunk_at[i.to_u64()] = st.chunk_at[(i + 1i32).to_u64()]
+            st.chunk_kill[i.to_u64()] = st.chunk_kill[(i + 1i32).to_u64()]
+        }
+        burst_around(mut st, cfg, mut session, now, SwingHit { damage: cfg.gains.flesh_chunk }, kill)
+    }
+}

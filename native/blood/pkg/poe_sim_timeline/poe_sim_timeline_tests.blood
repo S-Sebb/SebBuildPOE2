@@ -8496,3 +8496,51 @@ test "Corrupted Blood on an enemy costs it Life again with the next hits, up to 
     let _ = corrupted_blood_loss(mut st, cfg, 2.0 * life, true)
     assert st.target_corrupted_blood == 0.5 * life
 }
+
+test "A Flesh Chunk bursts 1.5 s after the kill and hits only who is left of that pack nearby" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.replay.layout = .Standard
+    cfg.monster_base_life = 1000.0
+    cfg.gains.flesh_chunk = 10.0
+    let st = TimelineState.new(cfg)
+    st.mob_hp = pack_life(cfg, 1i32)
+    st.packs_killed = 1i32
+    st.chunk_at[0u64] = 1.5
+    st.chunks_len = 1i32
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    burst_flesh_chunks(mut st, cfg, mut session, 1.0)
+    assert st.chunks_len == 1i32
+    burst_flesh_chunks(mut st, cfg, mut session, 1.5)
+    let hurt = (pack_life(cfg, 1i32) - st.mob_hp) + (for_sum(st.nearby_damage))
+    assert st.chunks_len == 0i32 && hurt >= 10.0
+    // The next pack is out of its reach.
+    st.packs_killed = cfg.replay.size()
+    st.mob_hp = pack_life(cfg, st.packs_killed)
+    st.nearby_damage = [0.0; 10]
+    st.chunk_at[0u64] = 2.0
+    st.chunk_kill[0u64] = 0i32
+    st.chunks_len = 1i32
+    burst_flesh_chunks(mut st, cfg, mut session, 2.0)
+    assert st.chunks_len == 0i32 && for_sum(st.nearby_damage) == 0.0 && st.mob_hp == pack_life(cfg, st.packs_killed)
+}
+
+test "Enemies killed beside the target drop Flesh Chunks too, five at once and then one per 0.1 s" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.replay.layout = .Standard
+    cfg.monster_base_life = 1000.0
+    cfg.gains.flesh_chunk = 10.0
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let _ = hurt_nearby(mut st, cfg, mut session, 1.0, 1e9, 0i32, 1i32)
+    assert st.chunks_len == 1i32 && st.chunk_at[0u64] == 2.5 && st.chunk_kill[0u64] == 1i32
+    for _ in 0i32..8i32 { drop_flesh_chunk(mut st, cfg, 1.0, 1i32) }
+    assert st.chunks_len == 5i32
+    drop_flesh_chunk(mut st, cfg, 1.1, 1i32)
+    assert st.chunks_len == 6i32
+}
+
+priv fn for_sum(v: [f64; 10]) -> f64 {
+    let total = 0.0
+    for i in 0u64..10u64 { total += v[i] }
+    total
+}

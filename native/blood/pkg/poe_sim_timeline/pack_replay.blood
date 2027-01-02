@@ -204,6 +204,7 @@ fn hurt_nearby(
     if st.nearby_damage[idx] < life { return (dealt, false) }
     recover_kill(cfg, mut session, t, target)
     st.note_kill(t, 0.0)
+    drop_flesh_chunk(mut st, cfg, t, target)
     st.util.gear.killed(t, false)
     let blast = if t < st.near[idx].grasp_until { st.near[idx].grasp } else { 0.0 }
     st.near[idx] = NearEnemy {}

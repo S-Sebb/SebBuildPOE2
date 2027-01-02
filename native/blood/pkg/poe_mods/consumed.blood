@@ -367,6 +367,7 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("melee_splash", sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH), glob("critical_hit_damaging_ailment_effect_+%", sebbuild.poe_types.STAT_CRIT_DAMAGING_AILMENT_MAG_INC),
         glob("surpassing_chance_%_to_extract_up_to_an_additional_impale_stack", sebbuild.poe_types.STAT_IMPALE_EXTRA_EXTRACT_CHANCE),
         glob("ambushing_strikes_inflict_corrupted_blood_%_damage_dealt", sebbuild.poe_types.STAT_AMBUSH_CORRUPTED_BLOOD),
+        glob("display_trigger_impaling_blade_on_heavy_stun", sebbuild.poe_types.STAT_BLADE_ON_HEAVY_STUN), glob("display_trigger_flesh_chunks_on_kill", sebbuild.poe_types.STAT_FLESH_CHUNKS_ON_KILL),
         glob("crits_have_culling_strike", sebbuild.poe_types.STAT_CRIT_STRIKES_CULL), glob("elemental_damage_reduction_%_from_evasion_rating", sebbuild.poe_types.STAT_EVASION_TO_ELE_DR),
         glob("elemental_damage_taken_%_recouped_as_life", sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT), glob("local_culling_strike", sebbuild.poe_types.STAT_CULLING_STRIKE), glob("kill_enemy_on_hit_if_under_10%_life", sebbuild.poe_types.STAT_CULLING_STRIKE),
         glob("base_gain_x_rage_on_hit", sebbuild.poe_types.STAT_RAGE_ON_HIT), glob("gain_x_rage_on_hit", sebbuild.poe_types.STAT_RAGE_ON_HIT),

@@ -89,3 +89,24 @@ test "G-FUN manual casts and stat buffs do not establish trigger credit" {
     assert shade_fun_mask(4i32, 8.0, 100.0) == (sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES
         | sebbuild.poe_sim_defense.FUN_AUTO_VOLATILE_SHADES | sebbuild.poe_sim_defense.FUN_OTHER_VOLATILE_SHADES)
 }
+
+test "Attacks that a weapon triggers use the skill level of the character and need their affix" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let (enemy, _, _) = build_clear_enemy_profile(mk_test_stage_w14b(95i32, false))
+        let ws = mk_test_ws_stats_w14b()
+        let eq = sebbuild.poe_types.EquippedSkill { name: "Cyclone" }
+        let (spec, sups, _) = resolve_skill_and_supports(world, eq, false)
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, spec, eq, sups.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default())
+        let none = sebbuild.poe_sim_timeline.StateGains {}
+        set_item_triggers(mut none, ws, enemy, tpl, 95i32, 1.0, 1.0)
+        assert none.stun_blade.damage == 0.0 && none.flesh_chunk == 0.0
+        ws.stats.set(sebbuild.poe_types.STAT_BLADE_ON_HEAVY_STUN, 1.0)
+        ws.stats.set(sebbuild.poe_types.STAT_FLESH_CHUNKS_ON_KILL, 1.0)
+        let (high, low) = (none, none)
+        set_item_triggers(mut high, ws, enemy, tpl, 95i32, 1.0, 1.0)
+        set_item_triggers(mut low, ws, enemy, tpl, 84i32, 1.0, 1.0)
+        assert low.stun_blade.damage > 0.0 && high.stun_blade.damage > low.stun_blade.damage
+        assert low.flesh_chunk > 0.0 && high.flesh_chunk > low.flesh_chunk && high.stun_blade.impale > 0.0
+    }
+}

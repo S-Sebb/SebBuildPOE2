@@ -710,6 +710,7 @@ pub fn simulate_timeline_with_ctx<C>(
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         settle_life(mut st, cfg, session)
         foes_walk(mut st, cfg)
+        if st.chunks_len > 0i32 { burst_flesh_chunks(mut st, cfg, mut session, st.t) }
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
         // Shroud.txt:21-28,47-59,83-92. Its dash crosses 4.5 m of the gap and the Ambush
@@ -1534,6 +1535,15 @@ pub fn simulate_timeline_with_ctx<C>(
                 nova_damage += g.blade.damage * frac
                 store_impales(mut st, g.blade.impale, g.blade_impales, g.blade.hit_chance)
                 if !is_boss { pierce_line(mut st, cfg, mut session, t, g.blade.damage * frac, g.blade.reach_m) }
+            }
+            if g.stun_blade.damage > 0.0 && st.heavy_stun_count > st.stuns_bladed {
+                st.stuns_bladed = st.heavy_stun_count
+                if t >= st.next_stun_blade_t - 1e-9 {
+                    st.next_stun_blade_t = t + g.stun_blade_cd_s
+                    nova_damage += g.stun_blade.damage * frac
+                    store_impales(mut st, g.stun_blade.impale, 1i32, g.stun_blade.hit_chance)
+                    if !is_boss { pierce_line(mut st, cfg, mut session, t, g.stun_blade.damage * frac, g.stun_blade.reach_m) }
+                }
             }
         }
         let cycle_dmg: f64 = if !is_boss {

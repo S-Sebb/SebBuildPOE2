@@ -775,6 +775,7 @@ fn apply_heralds_from_query(
     if !killed_now {
         return
     }
+    drop_flesh_chunk(mut st, cfg, st.t, st.packs_killed)
     st.packs_killed = st.packs_killed + 1i32
 
     // Killing-blow gates shared across Blood Loss leech, HoC, HoI, HoT reload, and HoA.
@@ -1207,6 +1208,7 @@ fn apply_heralds_from_query(
     st.enemy_heavy_stun_immune_until = -1.0
     st.enemy_stun_buildup = 0.0
     st.heavy_stun_count = 0i32
+    st.stuns_bladed = 0i32
     st.enemy_frozen_until = -1.0
     st.util.smark_target_until = -1.0
     st.util.smark_crit_acc = 0.0

@@ -4403,6 +4403,7 @@ priv fn build_infernal_cry_combust_hit(
 
 @derive(Eq)
 pub struct TimelineRunFlags {
+    pub char_lv: i32 = 90i32,
     pub corrupted_blood_immune: bool = false,
     pub replay: sebbuild.poe_sim_timeline.PackReplay = sebbuild.poe_sim_timeline.PackReplay {},
     pub has_tangmazu: bool = false,
@@ -4962,6 +4963,7 @@ priv fn scan_timeline_run_flags_for_ws(
         }
     }
     let rf = TimelineRunFlags {
+        char_lv: state.char_lv,
         is_campaign: stage.is_campaign(),
         corrupted_blood_immune: !bears_corrupted_blood(state),
         rage_on_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_HIT) + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT),
@@ -7856,6 +7858,8 @@ priv fn run_template_timeline_impl(
         set_triggered_hits(mut gains, ws_stats, enemy, tpl, eff_gem_lv, sup_meta.impaling_blade, sup_meta.triggers_implosion, is_boss,
             std.f64.sqrt(eff_aoe), std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0))
     }
+    set_item_triggers(mut gains, ws_stats, enemy, tpl, rflags.char_lv, std.f64.sqrt(eff_aoe),
+        std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0))
     let ctx = StepCtx {
         combo_slot: combo_slot,
         use_supports: main_links,
