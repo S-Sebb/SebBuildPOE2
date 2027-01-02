@@ -1720,6 +1720,9 @@ pub struct TimelineState {
     // Most Energy Shield and Mana held in the last third of the fight.
     pub late_es: f64 = 0.0,
     pub late_mana: f64 = 0.0,
+    // Mana times seconds, and seconds, in each third of a pack replay.
+    pub mana_thirds: [f64; 3] = [0.0; 3],
+    pub thirds_s: [f64; 3] = [0.0; 3],
     pub corrupted_blood_excess: f64 = 0.0, // excess Life recovery used so far
     pub boss_spawn_t: f64,
     pub boss_decay: f64,
@@ -2106,6 +2109,7 @@ pub struct TimelineReport {
     pub primary_hits: f64 = 0.0,
     pub scenario: ScenarioKind,
     pub mana_settles: bool = true,
+    pub mana_means: [f64; 3] = [0.0; 3],   // % of maximum Mana in each third of a pack replay
     pub dur_s: f64,
     pub steps_run: i32,
     pub packs_killed: i32,

@@ -8617,3 +8617,32 @@ test "Surrounded is judged where a dash lands, and passive Glory leaves Glory fr
     assert st.util.glory_wb == 4.0
     assert st.last_war_banner_glory_t < 7.0
 }
+
+// One enemy per hit, and Mana that changes by `per_pack` % of its maximum with each pack.
+priv fn mana_trend(per_pack: f64, low_mana_efficiency: f64) -> (TimelineReport, bool) {
+    let cfg = make_base_cfg(.Clear, PACK_TIME_LIMIT)
+    cfg.has_life_drain = false
+    cfg.replay.layout = .Standard
+    cfg.monster_base_life = 10.0
+    cfg.session_cfg.dur_s = cfg.dur_s
+    cfg.session_cfg.ail_cfg.t_end = cfg.dur_s
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.mana_cfg.pct_regen_per_s = 0.0
+    cfg.mana_cost_eff_low_mana_pct = low_mana_efficiency
+    let free = simulate_timeline_with_ctx(cfg, TestHitCtx { base_dmg: 1e6, atk_time_s: 0.5, mana_cost: 0.0, poison_chance: 0.0 }, hit_with_ctx)
+    let hits = free.primary_hits
+    cfg.session_cfg.mana_cfg.flat_regen_s = 10.0 * hits / free.dur_s
+    let ctx = TestHitCtx { base_dmg: 1e6, atk_time_s: 0.5, mana_cost: 10.0 - per_pack * 10.0 * 60.0 / hits, poison_chance: 0.0 }
+    let (lasts, _) = mana_lasts(cfg, ctx, hit_with_ctx)
+    (simulate_timeline_with_ctx(cfg, ctx, hit_with_ctx), lasts)
+}
+
+test "Mana that levels off low lasts, and a slow loss does not, even one that empties long after the replay" {
+    let cases: [(f64, f64, bool); 3] = [(-1.0, 100.0, true), (-0.25, 0.0, false), (-0.10, 0.0, false)]
+    for (per_pack, efficiency, lasting) in cases {
+        let (r, lasts) = mana_trend(per_pack, efficiency)
+        // 60 packs do not tell them apart: no failed cast, and never full again.
+        assert r.packs_killed == 600i32 && r.mana_report.oom_events == 0i32 && !r.mana_settles
+        assert lasts == lasting
+    }
+}

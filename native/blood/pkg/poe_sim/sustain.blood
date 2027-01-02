@@ -80,13 +80,13 @@ priv fn SustainCase.longer(c: SustainCase) -> SustainCase {
 }
 
 pub fn SustainCase.failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> str {
-    "Pack sustain failed on ${c.name} Lv${c.replay.level} (${c.reset_name}): ${tl.targets_killed} kills, ${tl.hits_per_s} primary hits/s, ${tl.engage_uses} Engage uses, ${tl.oom_events} OOM, ${tl.min_mana_pct}% minimum mana${if tl.mana_settles { "" } else { " and never full again" }}, life=${tl.life_ok && tl.self_drain_ok}, ES/ward=${tl.es_cost_ok && tl.ward_cost_ok}"
+    "Pack sustain failed on ${c.name} Lv${c.replay.level} (${c.reset_name}): ${tl.targets_killed} kills, ${tl.hits_per_s} primary hits/s, ${tl.engage_uses} Engage uses, ${tl.oom_events} OOM, ${tl.min_mana_pct}% minimum mana${if tl.mana_settles { "" } else { " and falling to empty on a longer map" }}, life=${tl.life_ok && tl.self_drain_ok}, ES/ward=${tl.es_cost_ok && tl.ward_cost_ok}"
 }
 
 // What a player would notice: casts without Mana, and how low Mana and Life get.
 priv fn SustainCase.campaign_failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> str {
     let life = if tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok { "" } else { ", Life does not recover" }
-    "${c.name}: ${tl.oom_events} casts without Mana, lowest Mana ${std.f64.floor(10.0 * tl.min_mana_pct) / 10.0}%${if tl.mana_settles { "" } else { " and never full again" }}, lowest Life ${std.f64.floor(10.0 * tl.min_life_pct) / 10.0}%$life"
+    "${c.name}: ${tl.oom_events} casts without Mana, lowest Mana ${std.f64.floor(10.0 * tl.min_mana_pct) / 10.0}%${if tl.mana_settles { "" } else { " and falling to empty on a longer map" }}, lowest Life ${std.f64.floor(10.0 * tl.min_life_pct) / 10.0}%$life"
 }
 
 // G-CLR-01. See cb585a6f^ invoker/sim.py:18948. Lower levels and alternate reset modes

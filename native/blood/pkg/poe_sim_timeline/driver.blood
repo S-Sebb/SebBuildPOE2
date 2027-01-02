@@ -162,9 +162,38 @@ fn settle_pools(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.co
 }
 
 // Mana that still comes back to full in the last third of a pack replay dipped and settled.
-// A steady loss no longer does, however much is left at the end (ASSUMPTIONS.md G-CLR-01).
+// Of 1,908 such replays none ran dry in 600 packs. Otherwise `mana_lasts` decides (G-CLR-01).
 fn mana_settles(st: TimelineState, cfg: TimelineConfig) -> bool {
     cfg.blood_magic || cfg.replay.goal() == 0i32 || st.late_mana >= 0.99 * cfg.max_mana
+}
+
+fn mana_means(st: TimelineState, cfg: TimelineConfig) -> [f64; 3] {
+    let out = [0.0; 3]
+    for i in 0u64..3u64 { out[i] = 100.0 * st.mana_thirds[i] / (std.f64.max(1e-9, st.thirds_s[i]) * std.f64.max(1.0, cfg.max_mana)) }
+    out
+}
+
+// A mean level that falls slower than this, in % of maximum Mana per 100 packs, holds: a full
+// pool would last 4,000 packs. Thirds of a steady replay differ by up to about 1.5 per 100.
+const MANA_FALL: f64 = 2.5
+
+// Whether Mana that did not come back to full lasts all the same. It can fall for 60 packs and
+// more before it levels off, which looks no different from a loss that empties it, so play on:
+// 240 packs, and 600 if it still falls there. Also returns the steps that took.
+pub fn mana_lasts<C>(
+    cfg: TimelineConfig, ctx: C, hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
+) -> (bool, i32) {
+    let steps = 0i32
+    for packs in [240i32, 600i32] {
+        let long = cfg.clone()
+        long.replay.packs = packs
+        long.replay.fail_fast = true
+        let r = simulate_timeline_with_ctx(long, ctx, hit_fn)
+        steps += r.steps_run
+        if r.mana_report.oom_events > 0i32 || r.packs_killed < packs * long.replay.size() { return (false, steps) }
+        if r.mana_settles || r.mana_means[1u64] - r.mana_means[2u64] <= MANA_FALL * packs.to_f64() / 300.0 { return (true, steps) }
+    }
+    (false, steps)
 }
 
 // Life recovered beyond the maximum removes Corrupted Blood (Keywords.txt:2420).
@@ -181,6 +210,11 @@ priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuil
     let late = if goal > 0i32 { 3i32 * st.packs_killed >= 2i32 * goal } else { 3.0 * st.t >= 2.0 * cfg.dur_s }
     if late && st.es_pool_rem > st.late_es { st.late_es = st.es_pool_rem }
     if late && mana > st.late_mana { st.late_mana = mana }
+    if goal > 0i32 {
+        let third = std.num.min(2i32, 3i32 * st.packs_killed / goal).to_u64()
+        st.mana_thirds[third] += mana * dt
+        st.thirds_s[third] += dt
+    }
     st.corrupted_blood_s += 0.5 * (before + st.corrupted_blood) * dt
     st.life_s += 0.5 * ((if st.life_before < 0.0 { life } else { st.life_before }) + life) * dt
     st.life_before = life
@@ -363,6 +397,7 @@ priv fn build_report(
         packs_killed: resolved,
         replay_marks: st.replay_marks,
         mana_settles: mana_settles(st, cfg),
+        mana_means: mana_means(st, cfg),
         total_dps: damage / dur_s,
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,
         dot_dps: bp_mult * tot_dot / dur_s,

@@ -7407,6 +7407,12 @@ priv fn run_timeline_cached(
     let key = fight_key(cfg, ctx)
     let rep = memo.fights.recall(key, cfg, ctx) ?? {
         let played = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(cfg, ctx, eval_step_with_ctx)
+        // Shorter replays than a full map only ask for failed casts.
+        if !played.mana_settles && cfg.replay.goal() >= 60i32 && played.packs_killed >= cfg.replay.goal() * cfg.replay.size() && played.mana_report.oom_events == 0i32 {
+            let (lasts, steps) = sebbuild.poe_sim_timeline.mana_lasts<StepCtx>(cfg, ctx, eval_step_with_ctx)
+            played.mana_settles = lasts
+            played.steps_run += steps
+        }
         memo.fights.keep(key, TimelineEntry { cfg: cfg.clone(), ctx: ctx.clone(), report: played.clone() })
         played
     }
@@ -7433,7 +7439,9 @@ priv fn holds_shroud(
     used: sebbuild.poe_sim_timeline.TimelineReport, held: sebbuild.poe_sim_timeline.TimelineReport, by_kills: bool, goal: i32,
 ) -> bool {
     // A replay that stops short of its last pack sustains nothing.
-    let (a, b) = (sustained(used) && used.packs_killed >= goal, sustained(held) && held.packs_killed >= goal)
+    // Fewer packs than a map has do not show whether Mana lasts.
+    let full = goal >= 600i32
+    let (a, b) = (sustained(used) && used.packs_killed >= goal && (!full || used.mana_settles), sustained(held) && held.packs_killed >= goal && (!full || held.mana_settles))
     if a != b { return b }
     if by_kills { return held.packs_killed.to_f64() * used.dur_s > used.packs_killed.to_f64() * held.dur_s }
     held.total_dps > used.total_dps
