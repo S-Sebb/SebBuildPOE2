@@ -808,6 +808,9 @@ pub struct DefenseSummary {
     pub net_cold_res_pct: f64 = 0.0,
     pub net_light_res_pct: f64 = 0.0,
     pub net_chaos_res_pct: f64 = 0.0,
+    // The TotalEHP PoB2 should show for the exported file: full Life, against its Pinnacle Boss at
+    // every stage. The EHP floor starts from what skill costs leave of Life and Mana instead.
+    pub pob_view_ehp: f64 = 0.0,
 }
 
 // Per-host modifiers, separate from the player's own defences and DPS.

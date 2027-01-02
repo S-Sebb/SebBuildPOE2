@@ -104,6 +104,7 @@ pub fn clone_defense_summary(d: sebbuild.poe_types.DefenseSummary) -> sebbuild.p
         net_cold_res_pct: d.net_cold_res_pct,
         net_light_res_pct: d.net_light_res_pct,
         net_chaos_res_pct: d.net_chaos_res_pct,
+        pob_view_ehp: d.pob_view_ehp,
     }
 }
 

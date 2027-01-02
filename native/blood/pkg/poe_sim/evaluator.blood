@@ -12924,6 +12924,9 @@ priv fn evaluate_hydrated_windows(
         r.spirit_reserved_ws1 = r.spirit_reserved_ws2
         r.spirit_reserved_ws2 = used
     }
+    // A set nobody fights with can give its place to the third one. These numbers are not its own then.
+    if to[1u64] == 3u8 { r.def_ws1.pob_view_ehp = 0.0 }
+    if to[2u64] == 3u8 { r.def_ws2.pob_view_ehp = 0.0 }
     r
 }
 
@@ -13490,6 +13493,8 @@ priv fn evaluate_ordered_windows(
     hurt_ws2.max_es = most_es(ws2_stats)
     let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws1, def_lv, false, ex1_bare)
     let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws2, def_lv, true, ex2_bare)
+    def_ws1.pob_view_ehp = if stage.is_campaign() { sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, 82i32, true, ex1_bare, false) } else { def_ws1.total_ehp }
+    def_ws2.pob_view_ehp = if stage.is_campaign() { sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, 82i32, true, ex2_bare, false) } else { def_ws2.total_ehp }
     // Stone of Lazhwar: 5% Block for each full 10% of Mana, and a fight spends that Mana.
     let least_mana = std.f64.clamp(std.f64.min(boss_tl.min_mana_pct, std.f64.min(clear_tl.min_mana_pct, exp_tl.min_mana_pct)), 0.0, 100.0)
     let mana_left_block = 5.0 * sebbuild.poe_types.floor_f64(least_mana / 10.0)

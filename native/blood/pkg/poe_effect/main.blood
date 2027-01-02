@@ -90,6 +90,7 @@ fn write_defence(mut w: Vec<Metric>, p: str, d: sebbuild.poe_types.DefenseSummar
     num(mut w, "${p}.chaos_ehp", d.chaos_ehp)
     num(mut w, "${p}.ehp", d.total_ehp)
     num(mut w, "${p}.pool", d.effective_pool)
+    num(mut w, "${p}.pob_view_ehp", d.pob_view_ehp)
 }
 
 fn write_sheet(mut w: Vec<Metric>, p: str, q: sebbuild.poe_sim.ProbedStats) {

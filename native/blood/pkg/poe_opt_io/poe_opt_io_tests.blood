@@ -562,6 +562,7 @@ test "w9-02 ws1_res and ws2_res roundtrip synthetic and committed fixtures" {
         def_ws1: d1,
         def_ws2: d2,
     }
+    sim.def_ws1.pob_view_ehp = 16000.5
     let sr = sebbuild.poe_types.UnifiedStageResult {
         stage_num: 9i32, stage_name: "Late", tier: .Late,
         state: st, sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
@@ -580,6 +581,7 @@ test "w9-02 ws1_res and ws2_res roundtrip synthetic and committed fixtures" {
     let loaded = load_results_raw(js)?
     let ld1 = loaded.results.stages[0u64].sim.def_ws1
     let ld2 = loaded.results.stages[0u64].sim.def_ws2
+    assert ld1.pob_view_ehp == 16000.5 && ld2.pob_view_ehp == 0.0
     assert std.f64.abs(ld1.net_fire_res_pct - 76.0) < 1e-6
     assert std.f64.abs(ld1.net_cold_res_pct - 75.5) < 1e-6
     assert std.f64.abs(ld1.net_light_res_pct - 77.0) < 1e-6

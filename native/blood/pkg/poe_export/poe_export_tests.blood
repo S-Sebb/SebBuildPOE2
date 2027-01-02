@@ -4024,6 +4024,24 @@ test "Play notes follow actual channels, drill estimates and gem level changes" 
     assert shadow_level_change(sr.state, next, false).is_empty()
 }
 
+test "PoB2's TotalEHP has to confirm ours for every stage and weapon set" {
+    let sr = make_stub_stage_result(10i32, "Chase", .Chase)
+    // Far above the floor of 20,000 and still wrong.
+    sr.sim.def_ws1.pob_view_ehp = 156775.0
+    sr.sim.def_ws2.pob_view_ehp = 66000.0
+    assert pob_ehp_mismatch(sr, 1i32, 72137.0) is .Some(why) && why.contains("72,137") && why.contains("156,775")
+    assert pob_ehp_mismatch(sr, 2i32, 66770.0) is .None
+    assert pob_ehp_mismatch(sr, 2i32, 62000.0) is .Some(_)
+    sr.state.jewels = [sebbuild.poe_types.JewelRecord { kind: .HeroicTragedy, name: "Heroic Tragedy", base_name: "Timeless Jewel", socket_nid: 41263i32 }]
+    assert pob_ehp_mismatch(sr, 2i32, 62000.0) is .None
+    assert pob_ehp_mismatch(sr, 1i32, 72137.0) is .Some(_)
+    // A set nobody fights with has no number of its own. Results without any cannot pass.
+    sr.sim.def_ws1.pob_view_ehp = 0.0
+    assert pob_ehp_mismatch(sr, 1i32, 72137.0) is .None
+    sr.sim.def_ws2.pob_view_ehp = 0.0
+    assert pob_ehp_mismatch(sr, 1i32, 72137.0) is .Some(_)
+}
+
 test "Endgame transitions identify unlock variants and actual defense losses" {
     let prev = make_stub_stage_result(6i32, "Act 6", .Campaign)
     let sr = make_stub_stage_result(7i32, "Early", .Early)

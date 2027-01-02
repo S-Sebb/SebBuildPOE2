@@ -1988,6 +1988,8 @@ fn parse_sim_summary(
     let def_ws2 = empty_defense(sim_ehp_ws2)
     parse_res_obj_into(c, "ws1_res", mut def_ws1)?
     parse_res_obj_into(c, "ws2_res", mut def_ws2)?
+    def_ws1.pob_view_ehp = opt_f64_or(c, "pob_view_ehp_ws1", 0.0)?
+    def_ws2.pob_view_ehp = opt_f64_or(c, "pob_view_ehp_ws2", 0.0)?
     let opt_ws1_cap: Option<f64> = c.opt_f64("spirit_ws1_cap")?
     let opt_ws1_used: Option<f64> = c.opt_f64("spirit_ws1_used")?
     let opt_ws2_cap: Option<f64> = c.opt_f64("spirit_ws2_cap")?
@@ -2142,6 +2144,12 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     }
     if s.phys_hit > 0.0 {
         write_json_kv_sep(mut out, "phys_max_hit", false); write_json_f64(mut out, s.phys_hit)
+    }
+    if s.def_ws1.pob_view_ehp > 0.0 {
+        write_json_kv_sep(mut out, "pob_view_ehp_ws1", false); write_json_f64(mut out, s.def_ws1.pob_view_ehp)
+    }
+    if s.def_ws2.pob_view_ehp > 0.0 {
+        write_json_kv_sep(mut out, "pob_view_ehp_ws2", false); write_json_f64(mut out, s.def_ws2.pob_view_ehp)
     }
     write_json_kv_sep(mut out, "boss_dps", false); write_json_f64(mut out, s.boss_dps)
     write_json_kv_sep(mut out, "clear_dps", false); write_json_f64(mut out, s.clear_dps)

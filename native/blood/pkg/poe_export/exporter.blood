@@ -6630,9 +6630,14 @@ fn build_pob2_xml_with_measured_ehp(
     let last_stage_spec = find_stage_spec_for_res(spec, last_sr)
     let last_asc_id = resolve_ascendancy_id(last_sr.state.ascendancy, spec)
     let (_, _, asc_name) = class_and_asc_ids(raw_tree, spec.class_name, last_asc_id)
-    let last_ehp: f64 = if last_sr.sim.sim_ehp_min > 0.0 { last_sr.sim.sim_ehp_min } else { last_sr.sim.effective_pool }
 
     let last_active_ws: u8 = if pob_stages[nstages - 1u64].use_second_weapon_set { 2u8 } else { 1u8 }
+    // What PoB2 shows for the set that opens: its own number, or else the one it should show.
+    let expected_ehp = if last_active_ws == 2u8 { last_sr.sim.def_ws2.pob_view_ehp } else { last_sr.sim.def_ws1.pob_view_ehp }
+    let last_ehp: f64 = match measured_ehp(measured, last_sr.stage_num) {
+        .Some((ws1, ws2)) => if last_active_ws == 2u8 { ws2 } else { ws1 },
+        .None => if expected_ehp > 0.0 { expected_ehp } else if last_sr.sim.sim_ehp_min > 0.0 { last_sr.sim.sim_ehp_min } else { last_sr.sim.effective_pool },
+    }
     let (last_life, last_es, last_mana, last_ci, last_bm) = estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
         spec, last_sr, last_stage_spec, raw_tree, last_active_ws, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
     )
@@ -6866,6 +6871,26 @@ pub fn check_pob_attr_requirements(
 
 // A failed requirement invalidates both EHP measurements for this stage,
 // even if the numerical floors pass and other stages are valid.
+// How far PoB2's TotalEHP may be from ours for the same file. The finished builds stay below 2.5%.
+const POB_EHP_TOLERANCE: f64 = 0.03
+// PoB2 0.28 does not know the passives Heroic Tragedy rewrites, and some of them are defences.
+const POB_EHP_TOLERANCE_REWRITTEN: f64 = 0.15
+
+// Why PoB2's TotalEHP does not confirm ours, if it does not. Both are for full Life against PoB2's
+// Pinnacle Boss, so neither depends on what the build's own skills cost.
+fn pob_ehp_mismatch(sr: sebbuild.poe_types.UnifiedStageResult, ws_num: i32, pob: f64) -> Option<str> {
+    let (own, other) = if ws_num == 1i32 { (sr.sim.def_ws1.pob_view_ehp, sr.sim.def_ws2.pob_view_ehp) } else { (sr.sim.def_ws2.pob_view_ehp, sr.sim.def_ws1.pob_view_ehp) }
+    if own <= 0.0 {
+        // Nobody fights with this set, and the simulator looked at the third one instead.
+        if other > 0.0 { return .None }
+        return .Some("the results hold no EHP to compare PoB2's TotalEHP with, simulate the build again")
+    }
+    let rewritten = for j in sr.state.jewels { if j.name == "Heroic Tragedy" { break true } } else { false }
+    let limit = if rewritten { POB_EHP_TOLERANCE_REWRITTEN } else { POB_EHP_TOLERANCE }
+    if std.f64.abs(pob / own - 1.0) <= limit { return .None }
+    .Some("PoB2 shows TotalEHP ${fmt_f64_commas(pob)}, we expect ${fmt_f64_commas(own)}")
+}
+
 fn validate_pob_stage_metrics(
     stage_num: i32,
     ws_num: i32,
@@ -7343,6 +7368,10 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
                         resolved_snum, ws_num, m, sr.state, gem_db, st_spec.require_ele_res_cap,
                         mut invalid_stages, mut errs,
                     )
+                    if pob_ehp_mismatch(sr, ws_num, m.total_ehp) is .Some(why) {
+                        let _ = invalid_stages.insert(resolved_snum)
+                        errs.push("WS${i32_to_str(ws_num)} Stage ${i32_to_str(resolved_snum)} ${m.tier}: ${why}")
+                    }
                 }
                 .None => {
                     invalid_stages.insert(resolved_snum)
