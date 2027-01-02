@@ -7,7 +7,7 @@ pub const STAT_BLOCK_CAP: u64 = 1000u64
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
 // Free: 0 462-465 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545
-// 549 553 561 565 567-568 642 644 649 656 713-714 738 750 752
+// 549 553 561 565 567-568 642 644 649 656 713-714 738
 
 pub const STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE: u16 = 1u16
 pub const STAT_ABYSSUS_LIFE_ON_KILL_PER_RAGE: u16 = 2u16
@@ -1719,12 +1719,12 @@ pub fn stat_name_from_id(id: u16) -> str {
         639u16 => "unmodifiable",
         640u16 => "vertex_equipment_no_attr_req",
         641u16 => "vertex_gems_no_attr_req",
-        1642u16 => "warcry_aoe_inc",
+        752u16 => "warcry_aoe_inc",
         643u16 => "warcry_cdr",
         1644u16 => "warcry_debilitate",
         646u16 => "warcry_extra_empower",
         647u16 => "warcry_gem_lv",
-        1649u16 => "warcry_power_inc",
+        750u16 => "warcry_power_inc",
         650u16 => "warcry_speed",
         651u16 => "way_of_the_stonefist_variant",
         652u16 => "widowhail_quiver_eff_pct",
@@ -2700,12 +2700,12 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "unmodifiable" => .Some(639u16),
         "vertex_equipment_no_attr_req" => .Some(640u16),
         "vertex_gems_no_attr_req" => .Some(641u16),
-        "warcry_aoe_inc" => .Some(1642u16),
+        "warcry_aoe_inc" => .Some(752u16),
         "warcry_cdr" => .Some(643u16),
         "warcry_debilitate" => .Some(1644u16),
         "warcry_extra_empower" => .Some(646u16),
         "warcry_gem_lv" => .Some(647u16),
-        "warcry_power_inc" => .Some(1649u16),
+        "warcry_power_inc" => .Some(750u16),
         "warcry_speed" => .Some(650u16),
         "way_of_the_stonefist_variant" => .Some(651u16),
         "widowhail_quiver_eff_pct" => .Some(652u16),
@@ -3487,12 +3487,12 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "unmodifiable" => .Some(639u16),
         "vertex_equipment_no_attr_req" => .Some(640u16),
         "vertex_gems_no_attr_req" => .Some(641u16),
-        "warcry_aoe_inc" => .Some(1642u16),
+        "warcry_aoe_inc" => .Some(752u16),
         "warcry_cdr" => .Some(643u16),
         "warcry_debilitate" => .Some(1644u16),
         "warcry_extra_empower" => .Some(646u16),
         "warcry_gem_lv" => .Some(647u16),
-        "warcry_power_inc" => .Some(1649u16),
+        "warcry_power_inc" => .Some(750u16),
         "warcry_speed" => .Some(650u16),
         "way_of_the_stonefist_variant" => .Some(651u16),
         "widowhail_quiver_eff_pct" => .Some(652u16),
