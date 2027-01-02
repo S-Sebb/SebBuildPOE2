@@ -8306,5 +8306,104 @@
     "Wyvern's Breath": 0.0626,
     "Zarokh's Gift": 2.5021,
     "Zone of Control": 8.5316
-  }
+  },
+  "verisium": {
+    "Adaptive Alloy": {
+      "price_div": 0.02617,
+      "id": "adaptive-alloy"
+    },
+    "Celestial Alloy": {
+      "price_div": 1.052,
+      "id": "celestial-alloy"
+    },
+    "Cyclonic Alloy": {
+      "price_div": 0.0159,
+      "id": "cyclonic-alloy"
+    },
+    "Exceptional Verisium": {
+      "price_div": 0.006151,
+      "id": "exceptional-verisium"
+    },
+    "Expansive Alloy": {
+      "price_div": 0.02077,
+      "id": "expansive-alloy"
+    },
+    "Liquid Verisium": {
+      "price_div": 0.04518,
+      "id": "liquid-verisium"
+    },
+    "Medved's Crest of the Circle": {
+      "price_div": 0.000792,
+      "id": "medveds-crest-of-the-circle"
+    },
+    "Mystic Alloy": {
+      "price_div": 0.0521,
+      "id": "mystic-alloy"
+    },
+    "Olroth's Crest of the Sun": {
+      "price_div": 0.1415,
+      "id": "olroths-crest-of-the-sun"
+    },
+    "Prismatic Alloy": {
+      "price_div": 0.06214,
+      "id": "prismatic-alloy"
+    },
+    "Protective Alloy": {
+      "price_div": 0.04689,
+      "id": "protective-alloy"
+    },
+    "Revered Starlit Ore": {
+      "price_div": 0.01808,
+      "id": "revered-starlit-ore"
+    },
+    "Runic Alloy": {
+      "price_div": 0.05953,
+      "id": "runic-alloy"
+    },
+    "Sovereign Alloy": {
+      "price_div": 0.2054,
+      "id": "sovereign-alloy"
+    },
+    "Swift Alloy": {
+      "price_div": 0.0199,
+      "id": "swift-alloy"
+    },
+    "The Runebinder's Alloy": {
+      "price_div": 0.3093,
+      "id": "the-runebinders-alloy"
+    },
+    "The Runefather's Alloy": {
+      "price_div": 0.18,
+      "id": "the-runefathers-alloy"
+    },
+    "Transcendent Alloy": {
+      "price_div": 0.3082,
+      "id": "transcendent-alloy"
+    },
+    "Uhtred's Crest of the Chalice": {
+      "price_div": 0.005995,
+      "id": "uhtreds-crest-of-the-chalice"
+    },
+    "Venerable Starlit Ore": {
+      "price_div": 0.0105,
+      "id": "venerable-starlit-ore"
+    },
+    "Veridical Starlit Ore": {
+      "price_div": 0.1012,
+      "id": "veridical-starlit-ore"
+    },
+    "Verisium": {
+      "price_div": 7.357e-05,
+      "id": "verisium"
+    },
+    "Vorana's Crest of the Scythe": {
+      "price_div": 0.002208,
+      "id": "voranas-crest-of-the-scythe"
+    },
+    "Warding Starlit Ore": {
+      "price_div": 0.142,
+      "id": "warding-starlit-ore"
+    }
+  },
+  "verisium_note": "poe.ninja/poe2/api/economy/exchange/current/overview?type=Verisium, read 2027-01-02 and taken back to snapshot_date with its 7-day price history"
 }

@@ -1,0 +1,2825 @@
+{
+ "source": "poe2db.tw/us/Runeforging, section Runeforging (without Unique Runeforging), read 2027-01-02",
+ "recipes": {
+  "Duality": {
+   "from": "Warding Starlit Ore",
+   "cost": {}
+  },
+  "Eventide Petals": {
+   "from": "Veridical Starlit Ore",
+   "cost": {}
+  },
+  "Eyes of the Runefather": {
+   "from": "Venerable Starlit Ore",
+   "cost": {}
+  },
+  "Runefather's Grasping Mail": {
+   "from": "Runemastered Grasping Mail",
+   "cost": {
+    "Exceptional Verisium": 20
+   }
+  },
+  "Runeforged Abyssal Cuirass": {
+   "from": "Abyssal Cuirass",
+   "cost": {
+    "Verisium": 400
+   }
+  },
+  "Runeforged Adherent Cuffs": {
+   "from": "Adherent Cuffs",
+   "cost": {
+    "Verisium": 350
+   }
+  },
+  "Runeforged Adherent's Raiment": {
+   "from": "Adherent's Raiment",
+   "cost": {
+    "Verisium": 300
+   }
+  },
+  "Runeforged Adorned Coat": {
+   "from": "Adorned Coat",
+   "cost": {
+    "Verisium": 400
+   }
+  },
+  "Runeforged Adorned Gloves": {
+   "from": "Adorned Gloves",
+   "cost": {
+    "Verisium": 165
+   }
+  },
+  "Runeforged Adorned Wraps": {
+   "from": "Adorned Wraps",
+   "cost": {
+    "Verisium": 160
+   }
+  },
+  "Runeforged Aegis Buckler": {
+   "from": "Aegis Buckler",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Aged Cuffs": {
+   "from": "Aged Cuffs",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Altar Robe": {
+   "from": "Altar Robe",
+   "cost": {
+    "Verisium": 145
+   }
+  },
+  "Runeforged Ancestor Tower Shield": {
+   "from": "Ancestor Tower Shield",
+   "cost": {
+    "Verisium": 195
+   }
+  },
+  "Runeforged Ancestral Mail": {
+   "from": "Ancestral Mail",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Ancestral Tiara": {
+   "from": "Ancestral Tiara",
+   "cost": {
+    "Verisium": 495
+   }
+  },
+  "Runeforged Anchorite Garb": {
+   "from": "Anchorite Garb",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Ancient Buckler": {
+   "from": "Ancient Buckler",
+   "cost": {
+    "Verisium": 415
+   }
+  },
+  "Runeforged Ancient Cuffs": {
+   "from": "Ancient Cuffs",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Ancient Mitts": {
+   "from": "Ancient Mitts",
+   "cost": {
+    "Verisium": 140
+   }
+  },
+  "Runeforged Antler Focus": {
+   "from": "Antler Focus",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Apostle Leggings": {
+   "from": "Apostle Leggings",
+   "cost": {
+    "Verisium": 315
+   }
+  },
+  "Runeforged Arcane Raiment": {
+   "from": "Arcane Raiment",
+   "cost": {
+    "Verisium": 360
+   }
+  },
+  "Runeforged Archon Crown": {
+   "from": "Archon Crown",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Array Buckler": {
+   "from": "Array Buckler",
+   "cost": {
+    "Verisium": 245
+   }
+  },
+  "Runeforged Arrayed Focus": {
+   "from": "Arrayed Focus",
+   "cost": {
+    "Verisium": 235
+   }
+  },
+  "Runeforged Ascetic Garb": {
+   "from": "Ascetic Garb",
+   "cost": {
+    "Verisium": 230
+   }
+  },
+  "Runeforged Assassin Garb": {
+   "from": "Assassin Garb",
+   "cost": {
+    "Verisium": 400
+   }
+  },
+  "Runeforged Attuned Focus": {
+   "from": "Radiant Focus",
+   "cost": {
+    "Verisium": 275
+   }
+  },
+  "Runeforged Aureate Targe": {
+   "from": "Aureate Targe",
+   "cost": {
+    "Verisium": 245
+   }
+  },
+  "Runeforged Austere Garb": {
+   "from": "Austere Garb",
+   "cost": {
+    "Verisium": 470
+   }
+  },
+  "Runeforged Avian Mask": {
+   "from": "Avian Mask",
+   "cost": {
+    "Verisium": 245
+   }
+  },
+  "Runeforged Avian Targe": {
+   "from": "Avian Targe",
+   "cost": {
+    "Verisium": 305
+   }
+  },
+  "Runeforged Barbed Bracers": {
+   "from": "Barbed Bracers",
+   "cost": {
+    "Verisium": 295
+   }
+  },
+  "Runeforged Baroque Gloves": {
+   "from": "Baroque Gloves",
+   "cost": {
+    "Verisium": 135
+   }
+  },
+  "Runeforged Baroque Targe": {
+   "from": "Baroque Targe",
+   "cost": {
+    "Verisium": 360
+   }
+  },
+  "Runeforged Barricade Tower Shield": {
+   "from": "Barricade Tower Shield",
+   "cost": {
+    "Verisium": 40
+   }
+  },
+  "Runeforged Bastion Sabatons": {
+   "from": "Bastion Sabatons",
+   "cost": {
+    "Verisium": 215
+   }
+  },
+  "Runeforged Beaded Circlet": {
+   "from": "Beaded Circlet",
+   "cost": {
+    "Verisium": 35
+   }
+  },
+  "Runeforged Belted Coat": {
+   "from": "Belted Coat",
+   "cost": {
+    "Verisium": 360
+   }
+  },
+  "Runeforged Blacksteel Crest Shield": {
+   "from": "Blacksteel Crest Shield",
+   "cost": {
+    "Verisium": 475
+   }
+  },
+  "Runeforged Blacksteel Gauntlets": {
+   "from": "Blacksteel Gauntlets",
+   "cost": {
+    "Verisium": 355
+   }
+  },
+  "Runeforged Blacksteel Sabatons": {
+   "from": "Blacksteel Sabatons",
+   "cost": {
+    "Verisium": 405
+   }
+  },
+  "Runeforged Blacksteel Tower Shield": {
+   "from": "Blacksteel Tower Shield",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Bladed Shoes": {
+   "from": "Bladed Shoes",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Bladeguard Buckler": {
+   "from": "Bladeguard Buckler",
+   "cost": {
+    "Verisium": 285
+   }
+  },
+  "Runeforged Blazon Crest Shield": {
+   "from": "Blazon Crest Shield",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Bold Sabatons": {
+   "from": "Bold Sabatons",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Bolstered Mitts": {
+   "from": "Bolstered Mitts",
+   "cost": {
+    "Verisium": 40
+   }
+  },
+  "Runeforged Bone Raiment": {
+   "from": "Bone Raiment",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Bound Bracers": {
+   "from": "Bound Bracers",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Bound Cuffs": {
+   "from": "Bound Cuffs",
+   "cost": {
+    "Verisium": 215
+   }
+  },
+  "Runeforged Bound Sandals": {
+   "from": "Bound Sandals",
+   "cost": {
+    "Verisium": 265
+   }
+  },
+  "Runeforged Braced Sabatons": {
+   "from": "Braced Sabatons",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Braced Tower Shield": {
+   "from": "Braced Tower Shield",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Brigand Mask": {
+   "from": "Brigand Mask",
+   "cost": {
+    "Verisium": 305
+   }
+  },
+  "Runeforged Brimmed Helm": {
+   "from": "Brimmed Helm",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Bronze Greaves": {
+   "from": "Bronze Greaves",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Buckled Wraps": {
+   "from": "Buckled Wraps",
+   "cost": {
+    "Verisium": 95
+   }
+  },
+  "Runeforged Bulwark Greaves": {
+   "from": "Bulwark Greaves",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Bulwark Tower Shield": {
+   "from": "Bulwark Tower Shield",
+   "cost": {
+    "Verisium": 230
+   }
+  },
+  "Runeforged Burnished Gauntlets": {
+   "from": "Burnished Gauntlets",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Cabalist Helm": {
+   "from": "Cabalist Helm",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Carved Greaves": {
+   "from": "Carved Greaves",
+   "cost": {
+    "Verisium": 215
+   }
+  },
+  "Runeforged Carved Targe": {
+   "from": "Carved Targe",
+   "cost": {
+    "Verisium": 200
+   }
+  },
+  "Runeforged Cavalry Boots": {
+   "from": "Cavalry Boots",
+   "cost": {
+    "Verisium": 335
+   }
+  },
+  "Runeforged Ceremonial Robe": {
+   "from": "Ceremonial Robe",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Chain Mail": {
+   "from": "Chain Mail",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Chain Tiara": {
+   "from": "Chain Tiara",
+   "cost": {
+    "Verisium": 55
+   }
+  },
+  "Runeforged Champion Cuirass": {
+   "from": "Champion Cuirass",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Champion Helm": {
+   "from": "Champion Helm",
+   "cost": {
+    "Verisium": 415
+   }
+  },
+  "Runeforged Charmed Shoes": {
+   "from": "Charmed Shoes",
+   "cost": {
+    "Verisium": 325
+   }
+  },
+  "Runeforged Chieftain Cuirass": {
+   "from": "Chieftain Cuirass",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Chiseled Targe": {
+   "from": "Chiseled Targe",
+   "cost": {
+    "Verisium": 95
+   }
+  },
+  "Runeforged Cinched Boots": {
+   "from": "Cinched Boots",
+   "cost": {
+    "Verisium": 270
+   }
+  },
+  "Runeforged Clandestine Jacket": {
+   "from": "Clandestine Jacket",
+   "cost": {
+    "Verisium": 240
+   }
+  },
+  "Runeforged Cleric Vestments": {
+   "from": "Cleric Vestments",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Cloaked Mail": {
+   "from": "Cloaked Mail",
+   "cost": {
+    "Verisium": 70
+   }
+  },
+  "Runeforged Closed Helm": {
+   "from": "Closed Helm",
+   "cost": {
+    "Verisium": 155
+   }
+  },
+  "Runeforged Colosseum Plate": {
+   "from": "Colosseum Plate",
+   "cost": {
+    "Verisium": 240
+   }
+  },
+  "Runeforged Commander Gauntlets": {
+   "from": "Commander Gauntlets",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Commander Greathelm": {
+   "from": "Commander Greathelm",
+   "cost": {
+    "Verisium": 150
+   }
+  },
+  "Runeforged Conjurer Mantle": {
+   "from": "Conjurer Mantle",
+   "cost": {
+    "Verisium": 475
+   }
+  },
+  "Runeforged Conqueror Plate": {
+   "from": "Conqueror Plate",
+   "cost": {
+    "Verisium": 360
+   }
+  },
+  "Runeforged Corsair Cap": {
+   "from": "Corsair Cap",
+   "cost": {
+    "Verisium": 150
+   }
+  },
+  "Runeforged Corsair Coat": {
+   "from": "Corsair Coat",
+   "cost": {
+    "Verisium": 470
+   }
+  },
+  "Runeforged Corsair Vest": {
+   "from": "Corsair Vest",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Corvus Mantle": {
+   "from": "Corvus Mantle",
+   "cost": {
+    "Verisium": 360
+   }
+  },
+  "Runeforged Covered Sabatons": {
+   "from": "Covered Sabatons",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Covert Hood": {
+   "from": "Covert Hood",
+   "cost": {
+    "Verisium": 250
+   }
+  },
+  "Runeforged Cowled Helm": {
+   "from": "Cowled Helm",
+   "cost": {
+    "Verisium": 60
+   }
+  },
+  "Runeforged Crescent Targe": {
+   "from": "Crescent Targe",
+   "cost": {
+    "Verisium": 60
+   }
+  },
+  "Runeforged Crucible Tower Shield": {
+   "from": "Crucible Tower Shield",
+   "cost": {
+    "Verisium": 155
+   }
+  },
+  "Runeforged Cryptic Crown": {
+   "from": "Cryptic Crown",
+   "cost": {
+    "Verisium": 465
+   }
+  },
+  "Runeforged Cryptic Helm": {
+   "from": "Cryptic Helm",
+   "cost": {
+    "Verisium": 365
+   }
+  },
+  "Runeforged Cryptic Leggings": {
+   "from": "Cryptic Leggings",
+   "cost": {
+    "Verisium": 405
+   }
+  },
+  "Runeforged Crystal Focus": {
+   "from": "Crystal Focus",
+   "cost": {
+    "Verisium": 60
+   }
+  },
+  "Runeforged Cultist Crown": {
+   "from": "Cultist Crown",
+   "cost": {
+    "Verisium": 35
+   }
+  },
+  "Runeforged Cultist Focus": {
+   "from": "Cultist Focus",
+   "cost": {
+    "Verisium": 265
+   }
+  },
+  "Runeforged Cultist Gauntlets": {
+   "from": "Cultist Gauntlets",
+   "cost": {
+    "Verisium": 295
+   }
+  },
+  "Runeforged Daggerfoot Shoes": {
+   "from": "Daggerfoot Shoes",
+   "cost": {
+    "Verisium": 435
+   }
+  },
+  "Runeforged Dastard Armour": {
+   "from": "Dastard Armour",
+   "cost": {
+    "Verisium": 390
+   }
+  },
+  "Runeforged Death Mail": {
+   "from": "Death Mail",
+   "cost": {
+    "Verisium": 485
+   }
+  },
+  "Runeforged Death Mantle": {
+   "from": "Death Mantle",
+   "cost": {
+    "Verisium": 465
+   }
+  },
+  "Runeforged Death Mask": {
+   "from": "Death Mask",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Decorated Helm": {
+   "from": "Decorated Helm",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Deerstalker Hood": {
+   "from": "Deerstalker Hood",
+   "cost": {
+    "Verisium": 260
+   }
+  },
+  "Runeforged Defiant Tower Shield": {
+   "from": "Defiant Tower Shield",
+   "cost": {
+    "Verisium": 245
+   }
+  },
+  "Runeforged Deified Crest Shield": {
+   "from": "Deified Crest Shield",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Dekharan Crest Shield": {
+   "from": "Dekharan Crest Shield",
+   "cost": {
+    "Verisium": 230
+   }
+  },
+  "Runeforged Desert Buckler": {
+   "from": "Desert Buckler",
+   "cost": {
+    "Verisium": 490
+   }
+  },
+  "Runeforged Desert Cap": {
+   "from": "Desert Cap",
+   "cost": {
+    "Verisium": 375
+   }
+  },
+  "Runeforged Destroyer Mitts": {
+   "from": "Destroyer Mitts",
+   "cost": {
+    "Verisium": 165
+   }
+  },
+  "Runeforged Detailed Mitts": {
+   "from": "Detailed Mitts",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Divine Crown": {
+   "from": "Divine Crown",
+   "cost": {
+    "Verisium": 415
+   }
+  },
+  "Runeforged Doubled Gauntlets": {
+   "from": "Doubled Gauntlets",
+   "cost": {
+    "Verisium": 55
+   }
+  },
+  "Runeforged Dragonscale Boots": {
+   "from": "Dragonscale Boots",
+   "cost": {
+    "Verisium": 375
+   }
+  },
+  "Runeforged Drakeskin Boots": {
+   "from": "Drakeskin Boots",
+   "cost": {
+    "Verisium": 415
+   }
+  },
+  "Runeforged Druidic Crown": {
+   "from": "Druidic Crown",
+   "cost": {
+    "Verisium": 295
+   }
+  },
+  "Runeforged Druidic Focus": {
+   "from": "Druidic Focus",
+   "cost": {
+    "Verisium": 335
+   }
+  },
+  "Runeforged Dunerunner Sandals": {
+   "from": "Dunerunner Sandals",
+   "cost": {
+    "Verisium": 210
+   }
+  },
+  "Runeforged Edged Buckler": {
+   "from": "Edged Buckler",
+   "cost": {
+    "Verisium": 125
+   }
+  },
+  "Runeforged Effigial Tower Shield": {
+   "from": "Effigial Tower Shield",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Elaborate Sandals": {
+   "from": "Elaborate Sandals",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Elegant Focus": {
+   "from": "Attuned Focus",
+   "cost": {
+    "Verisium": 230
+   }
+  },
+  "Runeforged Elegant Greathelm": {
+   "from": "Elegant Greathelm",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Elegant Greaves": {
+   "from": "Elegant Greaves",
+   "cost": {
+    "Verisium": 170
+   }
+  },
+  "Runeforged Elegant Plate": {
+   "from": "Elegant Plate",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Elegant Slippers": {
+   "from": "Elegant Slippers",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Elegant Wraps": {
+   "from": "Elegant Wraps",
+   "cost": {
+    "Verisium": 275
+   }
+  },
+  "Runeforged Elementalist Robe": {
+   "from": "Elementalist Robe",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Elite Greathelm": {
+   "from": "Elite Greathelm",
+   "cost": {
+    "Verisium": 90
+   }
+  },
+  "Runeforged Emblem Crest Shield": {
+   "from": "Emblem Crest Shield",
+   "cost": {
+    "Verisium": 40
+   }
+  },
+  "Runeforged Embossed Boots": {
+   "from": "Embossed Boots",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Embroidered Boots": {
+   "from": "Embroidered Boots",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Embroidered Gloves": {
+   "from": "Embroidered Gloves",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Empyreal Crest Shield": {
+   "from": "Empyreal Crest Shield",
+   "cost": {
+    "Verisium": 245
+   }
+  },
+  "Runeforged Engraved Bracers": {
+   "from": "Engraved Bracers",
+   "cost": {
+    "Verisium": 165
+   }
+  },
+  "Runeforged Engraved Focus": {
+   "from": "Engraved Focus",
+   "cost": {
+    "Verisium": 40
+   }
+  },
+  "Runeforged Enlightened Robe": {
+   "from": "Enlightened Robe",
+   "cost": {
+    "Verisium": 400
+   }
+  },
+  "Runeforged Explorer Armour": {
+   "from": "Explorer Armour",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Exquisite Vest": {
+   "from": "Exquisite Vest",
+   "cost": {
+    "Verisium": 320
+   }
+  },
+  "Runeforged Face Mask": {
+   "from": "Face Mask",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Faithful Leggings": {
+   "from": "Faithful Leggings",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Falconer's Jacket": {
+   "from": "Falconer's Jacket",
+   "cost": {
+    "Verisium": 475
+   }
+  },
+  "Runeforged Faridun Mask": {
+   "from": "Faridun Mask",
+   "cost": {
+    "Verisium": 380
+   }
+  },
+  "Runeforged Feathered Mitts": {
+   "from": "Feathered Mitts",
+   "cost": {
+    "Verisium": 170
+   }
+  },
+  "Runeforged Feathered Raiment": {
+   "from": "Feathered Raiment",
+   "cost": {
+    "Verisium": 480
+   }
+  },
+  "Runeforged Feathered Robe": {
+   "from": "Feathered Robe",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Feathered Sandals": {
+   "from": "Feathered Sandals",
+   "cost": {
+    "Verisium": 75
+   }
+  },
+  "Runeforged Feathered Targe": {
+   "from": "Feathered Targe",
+   "cost": {
+    "Verisium": 120
+   }
+  },
+  "Runeforged Feathered Tiara": {
+   "from": "Feathered Tiara",
+   "cost": {
+    "Verisium": 90
+   }
+  },
+  "Runeforged Felt Cap": {
+   "from": "Felt Cap",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Fierce Greathelm": {
+   "from": "Fierce Greathelm",
+   "cost": {
+    "Verisium": 195
+   }
+  },
+  "Runeforged Fine Bracers": {
+   "from": "Fine Bracers",
+   "cost": {
+    "Verisium": 95
+   }
+  },
+  "Runeforged Firm Bracers": {
+   "from": "Firm Bracers",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Flared Boots": {
+   "from": "Flared Boots",
+   "cost": {
+    "Verisium": 125
+   }
+  },
+  "Runeforged Flax Sandals": {
+   "from": "Flax Sandals",
+   "cost": {
+    "Verisium": 125
+   }
+  },
+  "Runeforged Flexile Sabatons": {
+   "from": "Flexile Sabatons",
+   "cost": {
+    "Verisium": 150
+   }
+  },
+  "Runeforged Flowing Raiment": {
+   "from": "Flowing Raiment",
+   "cost": {
+    "Verisium": 490
+   }
+  },
+  "Runeforged Fortress Sabatons": {
+   "from": "Fortress Sabatons",
+   "cost": {
+    "Verisium": 370
+   }
+  },
+  "Runeforged Fortress Tower Shield": {
+   "from": "Fortress Tower Shield",
+   "cost": {
+    "Verisium": 365
+   }
+  },
+  "Runeforged Frayed Shoes": {
+   "from": "Frayed Shoes",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Freebooter Cap": {
+   "from": "Freebooter Cap",
+   "cost": {
+    "Verisium": 470
+   }
+  },
+  "Runeforged Full Plate": {
+   "from": "Full Plate",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Fur Plate": {
+   "from": "Fur Plate",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Furtive Wraps": {
+   "from": "Furtive Wraps",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Gallant Helm": {
+   "from": "Gallant Helm",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Gauze Wraps": {
+   "from": "Gauze Wraps",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Gilded Vestments": {
+   "from": "Gilded Vestments",
+   "cost": {
+    "Verisium": 240
+   }
+  },
+  "Runeforged Gilt Leggings": {
+   "from": "Gilt Leggings",
+   "cost": {
+    "Verisium": 150
+   }
+  },
+  "Runeforged Gladiator Armour": {
+   "from": "Gladiator Armour",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Gladiatorial Helm": {
+   "from": "Gladiatorial Helm",
+   "cost": {
+    "Verisium": 470
+   }
+  },
+  "Runeforged Gleaming Cuffs": {
+   "from": "Gleaming Cuffs",
+   "cost": {
+    "Verisium": 295
+   }
+  },
+  "Runeforged Glorious Plate": {
+   "from": "Glorious Plate",
+   "cost": {
+    "Verisium": 320
+   }
+  },
+  "Runeforged Glowering Crest Shield": {
+   "from": "Glowering Crest Shield",
+   "cost": {
+    "Verisium": 285
+   }
+  },
+  "Runeforged Gold Circlet": {
+   "from": "Gold Circlet",
+   "cost": {
+    "Verisium": 125
+   }
+  },
+  "Runeforged Gold Gloves": {
+   "from": "Gold Gloves",
+   "cost": {
+    "Verisium": 165
+   }
+  },
+  "Runeforged Goldcast Cuffs": {
+   "from": "Goldcast Cuffs",
+   "cost": {
+    "Verisium": 55
+   }
+  },
+  "Runeforged Golden Mail": {
+   "from": "Golden Mail",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Golden Targe": {
+   "from": "Golden Targe",
+   "cost": {
+    "Verisium": 480
+   }
+  },
+  "Runeforged Goldworked Tower Shield": {
+   "from": "Goldworked Tower Shield",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Goliath Greathelm": {
+   "from": "Goliath Greathelm",
+   "cost": {
+    "Verisium": 250
+   }
+  },
+  "Runeforged Grand Bracers": {
+   "from": "Grand Bracers",
+   "cost": {
+    "Verisium": 275
+   }
+  },
+  "Runeforged Grand Targe": {
+   "from": "Grand Targe",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Grasping Mail": {
+   "from": "Grasping Mail",
+   "cost": {
+    "Exceptional Verisium": 5
+   }
+  },
+  "Runeforged Grim Gloves": {
+   "from": "Grim Gloves",
+   "cost": {
+    "Verisium": 225
+   }
+  },
+  "Runeforged Grinning Mask": {
+   "from": "Grinning Mask",
+   "cost": {
+    "Verisium": 480
+   }
+  },
+  "Runeforged Guarded Helm": {
+   "from": "Guarded Helm",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Guardian Greathelm": {
+   "from": "Guardian Greathelm",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Gutspike Buckler": {
+   "from": "Gutspike Buckler",
+   "cost": {
+    "Verisium": 380
+   }
+  },
+  "Runeforged Hallowed Crown": {
+   "from": "Hallowed Crown",
+   "cost": {
+    "Verisium": 205
+   }
+  },
+  "Runeforged Hallowed Focus": {
+   "from": "Hallowed Focus",
+   "cost": {
+    "Verisium": 290
+   }
+  },
+  "Runeforged Hardened Bracers": {
+   "from": "Hardened Bracers",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Hardleather Coat": {
+   "from": "Hardleather Coat",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Hardwood Targe": {
+   "from": "Hardwood Targe",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Hatungo Garb": {
+   "from": "Hatungo Garb",
+   "cost": {
+    "Verisium": 300
+   }
+  },
+  "Runeforged Havoc Raiment": {
+   "from": "Havoc Raiment",
+   "cost": {
+    "Verisium": 320
+   }
+  },
+  "Runeforged Hawker's Jacket": {
+   "from": "Hawker's Jacket",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Heartcarver Mantle": {
+   "from": "Heartcarver Mantle",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Heavy Crown": {
+   "from": "Heavy Crown",
+   "cost": {
+    "Verisium": 85
+   }
+  },
+  "Runeforged Heavy Plate": {
+   "from": "Heavy Plate",
+   "cost": {
+    "Verisium": 300
+   }
+  },
+  "Runeforged Heraldric Tower Shield": {
+   "from": "Heraldric Tower Shield",
+   "cost": {
+    "Verisium": 95
+   }
+  },
+  "Runeforged Hermit Garb": {
+   "from": "Hermit Garb",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Heroic Armour": {
+   "from": "Heroic Armour",
+   "cost": {
+    "Verisium": 320
+   }
+  },
+  "Runeforged Hewn Mask": {
+   "from": "Hewn Mask",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Hexer's Robe": {
+   "from": "Hexer's Robe",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Hooded Mask": {
+   "from": "Hooded Mask",
+   "cost": {
+    "Verisium": 35
+   }
+  },
+  "Runeforged Horned Crown": {
+   "from": "Horned Crown",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Hunter Hood": {
+   "from": "Hunter Hood",
+   "cost": {
+    "Verisium": 90
+   }
+  },
+  "Runeforged Hunting Shoes": {
+   "from": "Hunting Shoes",
+   "cost": {
+    "Verisium": 70
+   }
+  },
+  "Runeforged Imperial Greathelm": {
+   "from": "Imperial Greathelm",
+   "cost": {
+    "Verisium": 460
+   }
+  },
+  "Runeforged Imperial Robe": {
+   "from": "Imperial Robe",
+   "cost": {
+    "Verisium": 240
+   }
+  },
+  "Runeforged Inquisitor Crown": {
+   "from": "Inquisitor Crown",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Intricate Crest Shield": {
+   "from": "Intricate Crest Shield",
+   "cost": {
+    "Verisium": 335
+   }
+  },
+  "Runeforged Intricate Gloves": {
+   "from": "Intricate Gloves",
+   "cost": {
+    "Verisium": 60
+   }
+  },
+  "Runeforged Iron Buckler": {
+   "from": "Iron Buckler",
+   "cost": {
+    "Verisium": 40
+   }
+  },
+  "Runeforged Iron Crown": {
+   "from": "Iron Crown",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Iron Cuirass": {
+   "from": "Iron Cuirass",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Iron Greaves": {
+   "from": "Iron Greaves",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Ironclad Vestments": {
+   "from": "Ironclad Vestments",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Itinerant Jacket": {
+   "from": "Itinerant Jacket",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Jade Tiara": {
+   "from": "Jade Tiara",
+   "cost": {
+    "Verisium": 190
+   }
+  },
+  "Runeforged Jewelled Gloves": {
+   "from": "Jewelled Gloves",
+   "cost": {
+    "Verisium": 40
+   }
+  },
+  "Runeforged Jingling Buckler": {
+   "from": "Jingling Buckler",
+   "cost": {
+    "Verisium": 275
+   }
+  },
+  "Runeforged Jingling Crest Shield": {
+   "from": "Jingling Crest Shield",
+   "cost": {
+    "Verisium": 70
+   }
+  },
+  "Runeforged Juggernaut Plate": {
+   "from": "Juggernaut Plate",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Jungle Tiara": {
+   "from": "Jungle Tiara",
+   "cost": {
+    "Verisium": 250
+   }
+  },
+  "Runeforged Kalguuran Cuffs": {
+   "from": "Kalguuran Cuffs",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Kamasan Tiara": {
+   "from": "Kamasan Tiara",
+   "cost": {
+    "Verisium": 410
+   }
+  },
+  "Runeforged Keth Raiment": {
+   "from": "Keth Raiment",
+   "cost": {
+    "Verisium": 80
+   }
+  },
+  "Runeforged Knight Armour": {
+   "from": "Knight Armour",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Knightly Mitts": {
+   "from": "Knightly Mitts",
+   "cost": {
+    "Verisium": 215
+   }
+  },
+  "Runeforged Lace Hood": {
+   "from": "Lace Hood",
+   "cost": {
+    "Verisium": 35
+   }
+  },
+  "Runeforged Laced Boots": {
+   "from": "Laced Boots",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Lamellar Mail": {
+   "from": "Lamellar Mail",
+   "cost": {
+    "Verisium": 240
+   }
+  },
+  "Runeforged Laminate Buckler": {
+   "from": "Laminate Buckler",
+   "cost": {
+    "Verisium": 160
+   }
+  },
+  "Runeforged Lattice Sandals": {
+   "from": "Lattice Sandals",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Lavish Crown": {
+   "from": "Lavish Crown",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Layered Gauntlets": {
+   "from": "Layered Gauntlets",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Layered Vest": {
+   "from": "Layered Vest",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Leather Buckler": {
+   "from": "Leather Buckler",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Leather Vest": {
+   "from": "Leather Vest",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Leatherbound Hood": {
+   "from": "Leatherbound Hood",
+   "cost": {
+    "Verisium": 185
+   }
+  },
+  "Runeforged Leatherplate Boots": {
+   "from": "Leatherplate Boots",
+   "cost": {
+    "Verisium": 150
+   }
+  },
+  "Runeforged Leyline Focus": {
+   "from": "Leyline Focus",
+   "cost": {
+    "Verisium": 360
+   }
+  },
+  "Runeforged Linen Wraps": {
+   "from": "Linen Wraps",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Lizardscale Boots": {
+   "from": "Lizardscale Boots",
+   "cost": {
+    "Verisium": 70
+   }
+  },
+  "Runeforged Lizardscale Coat": {
+   "from": "Lizardscale Coat",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Luxurious Slippers": {
+   "from": "Luxurious Slippers",
+   "cost": {
+    "Verisium": 325
+   }
+  },
+  "Runeforged Magus Focus": {
+   "from": "Oracular Focus",
+   "cost": {
+    "Verisium": 285
+   }
+  },
+  "Runeforged Magus Tiara": {
+   "from": "Magus Tiara",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Mail Sabatons": {
+   "from": "Mail Sabatons",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Mail Vestments": {
+   "from": "Mail Vestments",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Mammoth Targe": {
+   "from": "Mammoth Targe",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Mantled Mail": {
+   "from": "Mantled Mail",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Marabout Garb": {
+   "from": "Marabout Garb",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Maraketh Cuirass": {
+   "from": "Maraketh Cuirass",
+   "cost": {
+    "Verisium": 50
+   }
+  },
+  "Runeforged Martyr Crown": {
+   "from": "Martyr Crown",
+   "cost": {
+    "Verisium": 65
+   }
+  },
+  "Runeforged Masked Greathelm": {
+   "from": "Masked Greathelm",
+   "cost": {
+    "Verisium": 380
+   }
+  },
+  "Runeforged Massive Mitts": {
+   "from": "Massive Mitts",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Monastic Garb": {
+   "from": "Monastic Garb",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Monument Greaves": {
+   "from": "Monument Greaves",
+   "cost": {
+    "Verisium": 150
+   }
+  },
+  "Runeforged Mosaic Targe": {
+   "from": "Mosaic Targe",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Moulded Mitts": {
+   "from": "Moulded Mitts",
+   "cost": {
+    "Verisium": 55
+   }
+  },
+  "Runeforged Mystic Raiment": {
+   "from": "Mystic Raiment",
+   "cost": {
+    "Verisium": 215
+   }
+  },
+  "Runeforged Noble Circlet": {
+   "from": "Noble Circlet",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Noble Greathelm": {
+   "from": "Noble Greathelm",
+   "cost": {
+    "Verisium": 245
+   }
+  },
+  "Runeforged Noble Sabatons": {
+   "from": "Noble Sabatons",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Noble Tower Shield": {
+   "from": "Noble Tower Shield",
+   "cost": {
+    "Verisium": 270
+   }
+  },
+  "Runeforged Occultist Mantle": {
+   "from": "Occultist Mantle",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Omen Crest Shield": {
+   "from": "Omen Crest Shield",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Opulent Gloves": {
+   "from": "Opulent Gloves",
+   "cost": {
+    "Verisium": 265
+   }
+  },
+  "Runeforged Ornate Buckler": {
+   "from": "Ornate Buckler",
+   "cost": {
+    "Verisium": 325
+   }
+  },
+  "Runeforged Ornate Cuffs": {
+   "from": "Ornate Cuffs",
+   "cost": {
+    "Verisium": 160
+   }
+  },
+  "Runeforged Ornate Gauntlets": {
+   "from": "Ornate Gauntlets",
+   "cost": {
+    "Verisium": 165
+   }
+  },
+  "Runeforged Ornate Greaves": {
+   "from": "Ornate Greaves",
+   "cost": {
+    "Verisium": 325
+   }
+  },
+  "Runeforged Ornate Mitts": {
+   "from": "Ornate Mitts",
+   "cost": {
+    "Verisium": 250
+   }
+  },
+  "Runeforged Ornate Plate": {
+   "from": "Ornate Plate",
+   "cost": {
+    "Verisium": 480
+   }
+  },
+  "Runeforged Overclad Armour": {
+   "from": "Overclad Armour",
+   "cost": {
+    "Verisium": 400
+   }
+  },
+  "Runeforged Padded Leggings": {
+   "from": "Padded Leggings",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Painted Tower Shield": {
+   "from": "Painted Tower Shield",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Paragon Greathelm": {
+   "from": "Paragon Greathelm",
+   "cost": {
+    "Verisium": 420
+   }
+  },
+  "Runeforged Pariah Mask": {
+   "from": "Pariah Mask",
+   "cost": {
+    "Verisium": 215
+   }
+  },
+  "Runeforged Pathfinder Coat": {
+   "from": "Pathfinder Coat",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Pauascale Gloves": {
+   "from": "Pauascale Gloves",
+   "cost": {
+    "Verisium": 95
+   }
+  },
+  "Runeforged Pearl Buckler": {
+   "from": "Pearl Buckler",
+   "cost": {
+    "Verisium": 195
+   }
+  },
+  "Runeforged Pelage Targe": {
+   "from": "Pelage Targe",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Pelt Leggings": {
+   "from": "Pelt Leggings",
+   "cost": {
+    "Verisium": 75
+   }
+  },
+  "Runeforged Pelt Mantle": {
+   "from": "Pelt Mantle",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Phalanx Tower Shield": {
+   "from": "Phalanx Tower Shield",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Pilgrim Vestments": {
+   "from": "Pilgrim Vestments",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Pious Leggings": {
+   "from": "Pious Leggings",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Plate Gauntlets": {
+   "from": "Plate Gauntlets",
+   "cost": {
+    "Verisium": 100
+   }
+  },
+  "Runeforged Plated Buckler": {
+   "from": "Plated Buckler",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Plated Vestments": {
+   "from": "Plated Vestments",
+   "cost": {
+    "Verisium": 300
+   }
+  },
+  "Runeforged Plumed Cap": {
+   "from": "Plumed Cap",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Plumed Focus": {
+   "from": "Plumed Focus",
+   "cost": {
+    "Verisium": 115
+   }
+  },
+  "Runeforged Polished Bracers": {
+   "from": "Polished Bracers",
+   "cost": {
+    "Verisium": 335
+   }
+  },
+  "Runeforged Polished Targe": {
+   "from": "Polished Targe",
+   "cost": {
+    "Verisium": 225
+   }
+  },
+  "Runeforged Quartered Crest Shield": {
+   "from": "Quartered Crest Shield",
+   "cost": {
+    "Verisium": 275
+   }
+  },
+  "Runeforged Quickslip Shoes": {
+   "from": "Quickslip Shoes",
+   "cost": {
+    "Verisium": 365
+   }
+  },
+  "Runeforged Quilted Vest": {
+   "from": "Quilted Vest",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Raider Plate": {
+   "from": "Raider Plate",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Rambler Jacket": {
+   "from": "Rambler Jacket",
+   "cost": {
+    "Verisium": 470
+   }
+  },
+  "Runeforged Rampart Tower Shield": {
+   "from": "Rampart Tower Shield",
+   "cost": {
+    "Verisium": 70
+   }
+  },
+  "Runeforged Rawhide Boots": {
+   "from": "Rawhide Boots",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Reckoner Jacket": {
+   "from": "Reckoner Jacket",
+   "cost": {
+    "Verisium": 320
+   }
+  },
+  "Runeforged Reefsteel Greaves": {
+   "from": "Reefsteel Greaves",
+   "cost": {
+    "Verisium": 135
+   }
+  },
+  "Runeforged Refined Bracers": {
+   "from": "Refined Bracers",
+   "cost": {
+    "Verisium": 145
+   }
+  },
+  "Runeforged Revered Vestments": {
+   "from": "Revered Vestments",
+   "cost": {
+    "Verisium": 320
+   }
+  },
+  "Runeforged Rhoahide Coat": {
+   "from": "Rhoahide Coat",
+   "cost": {
+    "Verisium": 50
+   }
+  },
+  "Runeforged Ridged Buckler": {
+   "from": "Ridged Buckler",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Righteous Cuffs": {
+   "from": "Righteous Cuffs",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Ringed Buckler": {
+   "from": "Ringed Buckler",
+   "cost": {
+    "Verisium": 95
+   }
+  },
+  "Runeforged Ringmail Gauntlets": {
+   "from": "Ringmail Gauntlets",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged River Raiment": {
+   "from": "River Raiment",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged Riveted Mitts": {
+   "from": "Riveted Mitts",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Rogue Armour": {
+   "from": "Rogue Armour",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Rope Cuffs": {
+   "from": "Rope Cuffs",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Rough Greaves": {
+   "from": "Rough Greaves",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Royal Tower Shield": {
+   "from": "Royal Tower Shield",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Runed Focus": {
+   "from": "Runed Focus",
+   "cost": {
+    "Verisium": 160
+   }
+  },
+  "Runeforged Runner Vest": {
+   "from": "Runner Vest",
+   "cost": {
+    "Verisium": 300
+   }
+  },
+  "Runeforged Rusted Cuirass": {
+   "from": "Rusted Cuirass",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Rusted Greathelm": {
+   "from": "Rusted Greathelm",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Sacramental Robe": {
+   "from": "Sacramental Robe",
+   "cost": {
+    "Verisium": 485
+   }
+  },
+  "Runeforged Sacred Focus": {
+   "from": "Sacred Focus",
+   "cost": {
+    "Verisium": 410
+   }
+  },
+  "Runeforged Sacrificial Mantle": {
+   "from": "Sacrificial Mantle",
+   "cost": {
+    "Verisium": 120
+   }
+  },
+  "Runeforged Sacrificial Regalia": {
+   "from": "Sacrificial Regalia",
+   "cost": {
+    "Exceptional Verisium": 20
+   }
+  },
+  "Runeforged Saintly Crown": {
+   "from": "Saintly Crown",
+   "cost": {
+    "Verisium": 380
+   }
+  },
+  "Runeforged Sandsworn Sandals": {
+   "from": "Sandsworn Sandals",
+   "cost": {
+    "Verisium": 390
+   }
+  },
+  "Runeforged Sandsworn Tiara": {
+   "from": "Sandsworn Tiara",
+   "cost": {
+    "Verisium": 215
+   }
+  },
+  "Runeforged Scale Mail": {
+   "from": "Scale Mail",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Scalper's Jacket": {
+   "from": "Scalper's Jacket",
+   "cost": {
+    "Verisium": 140
+   }
+  },
+  "Runeforged Scholar's Raiment": {
+   "from": "Scholar's Raiment",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Scoundrel Jacket": {
+   "from": "Scoundrel Jacket",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Scout's Vest": {
+   "from": "Scout's Vest",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Seastorm Mantle": {
+   "from": "Seastorm Mantle",
+   "cost": {
+    "Verisium": 470
+   }
+  },
+  "Runeforged Sectarian Crest Shield": {
+   "from": "Sectarian Crest Shield",
+   "cost": {
+    "Verisium": 95
+   }
+  },
+  "Runeforged Sectioned Bracers": {
+   "from": "Sectioned Bracers",
+   "cost": {
+    "Verisium": 40
+   }
+  },
+  "Runeforged Secured Leggings": {
+   "from": "Secured Leggings",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Secured Wraps": {
+   "from": "Secured Wraps",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Seer Crest Shield": {
+   "from": "Seer Crest Shield",
+   "cost": {
+    "Verisium": 190
+   }
+  },
+  "Runeforged Sekhema Sandals": {
+   "from": "Sekhema Sandals",
+   "cost": {
+    "Verisium": 430
+   }
+  },
+  "Runeforged Sekheman Crest Shield": {
+   "from": "Sekheman Crest Shield",
+   "cost": {
+    "Verisium": 355
+   }
+  },
+  "Runeforged Sentinel Greathelm": {
+   "from": "Sentinel Greathelm",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Serpentscale Boots": {
+   "from": "Serpentscale Boots",
+   "cost": {
+    "Verisium": 200
+   }
+  },
+  "Runeforged Serpentscale Coat": {
+   "from": "Serpentscale Coat",
+   "cost": {
+    "Verisium": 120
+   }
+  },
+  "Runeforged Shabby Hood": {
+   "from": "Shabby Hood",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Shaded Mask": {
+   "from": "Shaded Mask",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Shaman Mantle": {
+   "from": "Shaman Mantle",
+   "cost": {
+    "Verisium": 80
+   }
+  },
+  "Runeforged Shamanistic Leggings": {
+   "from": "Shamanistic Leggings",
+   "cost": {
+    "Verisium": 200
+   }
+  },
+  "Runeforged Shielded Helm": {
+   "from": "Shielded Helm",
+   "cost": {
+    "Verisium": 90
+   }
+  },
+  "Runeforged Shrouded Mail": {
+   "from": "Shrouded Mail",
+   "cost": {
+    "Verisium": 475
+   }
+  },
+  "Runeforged Shrouded Vest": {
+   "from": "Shrouded Vest",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Sigil Crest Shield": {
+   "from": "Sigil Crest Shield",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Signet Cuffs": {
+   "from": "Signet Cuffs",
+   "cost": {
+    "Verisium": 165
+   }
+  },
+  "Runeforged Silk Robe": {
+   "from": "Silk Robe",
+   "cost": {
+    "Verisium": 50
+   }
+  },
+  "Runeforged Silk Slippers": {
+   "from": "Silk Slippers",
+   "cost": {
+    "Verisium": 50
+   }
+  },
+  "Runeforged Sirenscale Gloves": {
+   "from": "Sirenscale Gloves",
+   "cost": {
+    "Verisium": 335
+   }
+  },
+  "Runeforged Skycrown Tiara": {
+   "from": "Skycrown Tiara",
+   "cost": {
+    "Verisium": 300
+   }
+  },
+  "Runeforged Sleek Jacket": {
+   "from": "Sleek Jacket",
+   "cost": {
+    "Verisium": 390
+   }
+  },
+  "Runeforged Slipstrike Vest": {
+   "from": "Slipstrike Vest",
+   "cost": {
+    "Verisium": 475
+   }
+  },
+  "Runeforged Smuggler Coat": {
+   "from": "Smuggler Coat",
+   "cost": {
+    "Verisium": 230
+   }
+  },
+  "Runeforged Soaring Mask": {
+   "from": "Soaring Mask",
+   "cost": {
+    "Verisium": 425
+   }
+  },
+  "Runeforged Soaring Targe": {
+   "from": "Soaring Targe",
+   "cost": {
+    "Verisium": 425
+   }
+  },
+  "Runeforged Soldier Cuirass": {
+   "from": "Soldier Cuirass",
+   "cost": {
+    "Verisium": 405
+   }
+  },
+  "Runeforged Soldier Greathelm": {
+   "from": "Soldier Greathelm",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Solid Mask": {
+   "from": "Solid Mask",
+   "cost": {
+    "Verisium": 160
+   }
+  },
+  "Runeforged Sombre Gloves": {
+   "from": "Sombre Gloves",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Sorcerous Tiara": {
+   "from": "Sorcerous Tiara",
+   "cost": {
+    "Verisium": 375
+   }
+  },
+  "Runeforged Spiked Bracers": {
+   "from": "Spiked Bracers",
+   "cost": {
+    "Verisium": 155
+   }
+  },
+  "Runeforged Spiked Buckler": {
+   "from": "Spiked Buckler",
+   "cost": {
+    "Verisium": 65
+   }
+  },
+  "Runeforged Spikeward Buckler": {
+   "from": "Spikeward Buckler",
+   "cost": {
+    "Verisium": 230
+   }
+  },
+  "Runeforged Spined Bracers": {
+   "from": "Spined Bracers",
+   "cost": {
+    "Verisium": 60
+   }
+  },
+  "Runeforged Spiral Wraps": {
+   "from": "Spiral Wraps",
+   "cost": {
+    "Verisium": 60
+   }
+  },
+  "Runeforged Spired Greathelm": {
+   "from": "Spired Greathelm",
+   "cost": {
+    "Verisium": 65
+   }
+  },
+  "Runeforged Spiritbone Crown": {
+   "from": "Spiritbone Crown",
+   "cost": {
+    "Verisium": 160
+   }
+  },
+  "Runeforged Splintered Tower Shield": {
+   "from": "Splintered Tower Shield",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Stacked Sabatons": {
+   "from": "Stacked Sabatons",
+   "cost": {
+    "Verisium": 70
+   }
+  },
+  "Runeforged Stalking Bracers": {
+   "from": "Stalking Bracers",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Steel Plate": {
+   "from": "Steel Plate",
+   "cost": {
+    "Verisium": 75
+   }
+  },
+  "Runeforged Steelmail Gauntlets": {
+   "from": "Steelmail Gauntlets",
+   "cost": {
+    "Verisium": 205
+   }
+  },
+  "Runeforged Steelpoint Shoes": {
+   "from": "Steelpoint Shoes",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Stitched Gloves": {
+   "from": "Stitched Gloves",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Stocky Mitts": {
+   "from": "Stocky Mitts",
+   "cost": {
+    "Verisium": 10
+   }
+  },
+  "Runeforged Stoic Crest Shield": {
+   "from": "Stoic Crest Shield",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Stone Cuirass": {
+   "from": "Stone Cuirass",
+   "cost": {
+    "Verisium": 330
+   }
+  },
+  "Runeforged Stone Greaves": {
+   "from": "Stone Greaves",
+   "cost": {
+    "Verisium": 70
+   }
+  },
+  "Runeforged Stone Targe": {
+   "from": "Stone Targe",
+   "cost": {
+    "Verisium": 265
+   }
+  },
+  "Runeforged Stone Tower Shield": {
+   "from": "Stone Tower Shield",
+   "cost": {
+    "Verisium": 110
+   }
+  },
+  "Runeforged Stratified Targe": {
+   "from": "Stratified Targe",
+   "cost": {
+    "Verisium": 170
+   }
+  },
+  "Runeforged Straw Sandals": {
+   "from": "Straw Sandals",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Strider Vest": {
+   "from": "Strider Vest",
+   "cost": {
+    "Verisium": 240
+   }
+  },
+  "Runeforged Studded Boots": {
+   "from": "Studded Boots",
+   "cost": {
+    "Verisium": 175
+   }
+  },
+  "Runeforged Studded Sandals": {
+   "from": "Studded Sandals",
+   "cost": {
+    "Verisium": 150
+   }
+  },
+  "Runeforged Studded Targe": {
+   "from": "Studded Targe",
+   "cost": {
+    "Verisium": 40
+   }
+  },
+  "Runeforged Studded Vest": {
+   "from": "Studded Vest",
+   "cost": {
+    "Verisium": 70
+   }
+  },
+  "Runeforged Suede Bracers": {
+   "from": "Suede Bracers",
+   "cost": {
+    "Verisium": 10
+   }
+  },
+  "Runeforged Swathed Cap": {
+   "from": "Swathed Cap",
+   "cost": {
+    "Verisium": 60
+   }
+  },
+  "Runeforged Swiftstalker Coat": {
+   "from": "Swiftstalker Coat",
+   "cost": {
+    "Verisium": 405
+   }
+  },
+  "Runeforged Tasalian Focus": {
+   "from": "Tasalian Focus",
+   "cost": {
+    "Verisium": 475
+   }
+  },
+  "Runeforged Tasalian Greaves": {
+   "from": "Tasalian Greaves",
+   "cost": {
+    "Verisium": 430
+   }
+  },
+  "Runeforged Tattered Robe": {
+   "from": "Tattered Robe",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Tawhoan Tower Shield": {
+   "from": "Tawhoan Tower Shield",
+   "cost": {
+    "Verisium": 465
+   }
+  },
+  "Runeforged Tempered Mitts": {
+   "from": "Tempered Mitts",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Thane Mail": {
+   "from": "Thane Mail",
+   "cost": {
+    "Verisium": 475
+   }
+  },
+  "Runeforged Threaded Shoes": {
+   "from": "Threaded Shoes",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Tideseer Mantle": {
+   "from": "Tideseer Mantle",
+   "cost": {
+    "Verisium": 230
+   }
+  },
+  "Runeforged Titan Mitts": {
+   "from": "Titan Mitts",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Tonal Focus": {
+   "from": "Tonal Focus",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Torn Gloves": {
+   "from": "Torn Gloves",
+   "cost": {
+    "Verisium": 10
+   }
+  },
+  "Runeforged Totemic Greaves": {
+   "from": "Totemic Greaves",
+   "cost": {
+    "Verisium": 180
+   }
+  },
+  "Runeforged Tournament Mail": {
+   "from": "Tournament Mail",
+   "cost": {
+    "Verisium": 360
+   }
+  },
+  "Runeforged Trailblazer Armour": {
+   "from": "Trailblazer Armour",
+   "cost": {
+    "Verisium": 300
+   }
+  },
+  "Runeforged Trapper Hood": {
+   "from": "Trapper Hood",
+   "cost": {
+    "Verisium": 410
+   }
+  },
+  "Runeforged Treerunner Shoes": {
+   "from": "Treerunner Shoes",
+   "cost": {
+    "Verisium": 205
+   }
+  },
+  "Runeforged Tribal Mask": {
+   "from": "Tribal Mask",
+   "cost": {
+    "Verisium": 90
+   }
+  },
+  "Runeforged Trimmed Greaves": {
+   "from": "Trimmed Greaves",
+   "cost": {
+    "Verisium": 50
+   }
+  },
+  "Runeforged Twig Circlet": {
+   "from": "Twig Circlet",
+   "cost": {
+    "Verisium": 15
+   }
+  },
+  "Runeforged Twig Focus": {
+   "from": "Twig Focus",
+   "cost": {
+    "Verisium": 20
+   }
+  },
+  "Runeforged Twilight Tiara": {
+   "from": "Twilight Tiara",
+   "cost": {
+    "Verisium": 250
+   }
+  },
+  "Runeforged Umbral Garb": {
+   "from": "Umbral Garb",
+   "cost": {
+    "Verisium": 360
+   }
+  },
+  "Runeforged Utility Wraps": {
+   "from": "Utility Wraps",
+   "cost": {
+    "Verisium": 165
+   }
+  },
+  "Runeforged Utzaal Cuirass": {
+   "from": "Utzaal Cuirass",
+   "cost": {
+    "Verisium": 460
+   }
+  },
+  "Runeforged Vaal Crest Shield": {
+   "from": "Vaal Crest Shield",
+   "cost": {
+    "Verisium": 420
+   }
+  },
+  "Runeforged Vaal Cuirass": {
+   "from": "Vaal Cuirass",
+   "cost": {
+    "Verisium": 130
+   }
+  },
+  "Runeforged Vaal Gloves": {
+   "from": "Vaal Gloves",
+   "cost": {
+    "Verisium": 305
+   }
+  },
+  "Runeforged Vaal Greaves": {
+   "from": "Vaal Greaves",
+   "cost": {
+    "Verisium": 365
+   }
+  },
+  "Runeforged Vaal Mitts": {
+   "from": "Vaal Mitts",
+   "cost": {
+    "Verisium": 290
+   }
+  },
+  "Runeforged Vaal Tower Shield": {
+   "from": "Vaal Tower Shield",
+   "cost": {
+    "Verisium": 435
+   }
+  },
+  "Runeforged Vaal Wraps": {
+   "from": "Vaal Wraps",
+   "cost": {
+    "Verisium": 310
+   }
+  },
+  "Runeforged Vagabond Armour": {
+   "from": "Vagabond Armour",
+   "cost": {
+    "Verisium": 45
+   }
+  },
+  "Runeforged Veiled Mask": {
+   "from": "Veiled Mask",
+   "cost": {
+    "Verisium": 65
+   }
+  },
+  "Runeforged Velour Shoes": {
+   "from": "Velour Shoes",
+   "cost": {
+    "Verisium": 150
+   }
+  },
+  "Runeforged Velvet Cap": {
+   "from": "Velvet Cap",
+   "cost": {
+    "Verisium": 220
+   }
+  },
+  "Runeforged Venerated Mantle": {
+   "from": "Venerated Mantle",
+   "cost": {
+    "Verisium": 280
+   }
+  },
+  "Runeforged Vermeil Circlet": {
+   "from": "Vermeil Circlet",
+   "cost": {
+    "Verisium": 155
+   }
+  },
+  "Runeforged Veteran Sabatons": {
+   "from": "Veteran Sabatons",
+   "cost": {
+    "Verisium": 265
+   }
+  },
+  "Runeforged Vile Robe": {
+   "from": "Vile Robe",
+   "cost": {
+    "Verisium": 390
+   }
+  },
+  "Runeforged Viper Cap": {
+   "from": "Viper Cap",
+   "cost": {
+    "Verisium": 115
+   }
+  },
+  "Runeforged Visored Helm": {
+   "from": "Visored Helm",
+   "cost": {
+    "Verisium": 35
+   }
+  },
+  "Runeforged Voodoo Focus": {
+   "from": "Voodoo Focus",
+   "cost": {
+    "Verisium": 95
+   }
+  },
+  "Runeforged Votive Raiment": {
+   "from": "Votive Raiment",
+   "cost": {
+    "Verisium": 105
+   }
+  },
+  "Runeforged Wanderer Shoes": {
+   "from": "Wanderer Shoes",
+   "cost": {
+    "Verisium": 255
+   }
+  },
+  "Runeforged War Wraps": {
+   "from": "War Wraps",
+   "cost": {
+    "Verisium": 210
+   }
+  },
+  "Runeforged Warded Helm": {
+   "from": "Warded Helm",
+   "cost": {
+    "Verisium": 295
+   }
+  },
+  "Runeforged Warlock Leggings": {
+   "from": "Warlock Leggings",
+   "cost": {
+    "Verisium": 385
+   }
+  },
+  "Runeforged Warlord Cuirass": {
+   "from": "Warlord Cuirass",
+   "cost": {
+    "Verisium": 465
+   }
+  },
+  "Runeforged Warmonger Greathelm": {
+   "from": "Warmonger Greathelm",
+   "cost": {
+    "Verisium": 315
+   }
+  },
+  "Runeforged Warrior Greathelm": {
+   "from": "Warrior Greathelm",
+   "cost": {
+    "Verisium": 100
+   }
+  },
+  "Runeforged Waxed Jacket": {
+   "from": "Waxed Jacket",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Wayfarer Jacket": {
+   "from": "Wayfarer Jacket",
+   "cost": {
+    "Verisium": 80
+   }
+  },
+  "Runeforged Wayward Crest Shield": {
+   "from": "Wayward Crest Shield",
+   "cost": {
+    "Verisium": 155
+   }
+  },
+  "Runeforged Weaver Leggings": {
+   "from": "Weaver Leggings",
+   "cost": {
+    "Verisium": 125
+   }
+  },
+  "Runeforged Whorl Focus": {
+   "from": "Whorl Focus",
+   "cost": {
+    "Verisium": 210
+   }
+  },
+  "Runeforged Wicker Tiara": {
+   "from": "Wicker Tiara",
+   "cost": {
+    "Verisium": 30
+   }
+  },
+  "Runeforged Wolfskin Mantle": {
+   "from": "Wolfskin Mantle",
+   "cost": {
+    "Verisium": 390
+   }
+  },
+  "Runeforged Wooden Buckler": {
+   "from": "Wooden Buckler",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Woven Cap": {
+   "from": "Woven Cap",
+   "cost": {
+    "Verisium": 290
+   }
+  },
+  "Runeforged Woven Focus": {
+   "from": "Woven Focus",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Wrapped Cap": {
+   "from": "Wrapped Cap",
+   "cost": {
+    "Verisium": 215
+   }
+  },
+  "Runeforged Wrapped Greathelm": {
+   "from": "Wrapped Greathelm",
+   "cost": {
+    "Verisium": 35
+   }
+  },
+  "Runeforged Wrapped Sandals": {
+   "from": "Wrapped Sandals",
+   "cost": {
+    "Verisium": 25
+   }
+  },
+  "Runeforged Wyrmscale Coat": {
+   "from": "Wyrmscale Coat",
+   "cost": {
+    "Verisium": 485
+   }
+  },
+  "Runeforged Zealot Gauntlets": {
+   "from": "Zealot Gauntlets",
+   "cost": {
+    "Verisium": 160
+   }
+  },
+  "Runeforged Zenith Vestments": {
+   "from": "Zenith Vestments",
+   "cost": {
+    "Verisium": 400
+   }
+  },
+  "Runemastered Grasping Mail": {
+   "from": "Runeforged Grasping Mail",
+   "cost": {
+    "Exceptional Verisium": 10
+   }
+  },
+  "Serle's Grit": {
+   "from": "Starlit Ore",
+   "cost": {}
+  },
+  "The Triskelion Reforged": {
+   "from": "Shattered Triskelion",
+   "cost": {}
+  },
+  "The Unleashed": {
+   "from": "Revered Starlit Ore",
+   "cost": {}
+  }
+ }
+}

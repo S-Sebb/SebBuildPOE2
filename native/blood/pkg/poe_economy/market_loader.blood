@@ -36,6 +36,7 @@ pub struct EconomyDb {
     pub bloodforged: Vec<BloodforgedOdds> = [],
     pub bloodvial_prices: Map<str, f64> = Map.new<str, f64>(),
     pub base_tags: Map<str, Vec<str>> = Map.new<str, Vec<str>>(),
+    pub runeforging: Map<str, f64> = Map.new<str, f64>(),  // cost in Divine by name of the finished base
     pub geom: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
 }
 
@@ -383,6 +384,11 @@ fn load_market_snapshot_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } 
     }
     if root.opt_field("uncut_gems")? is .Some(uncut) {
         read_price_map_into(uncut, mut db.currency_prices, false)?
+    }
+    // Alloys are used like Essences, so they are looked up with them.
+    if root.opt_field("verisium")? is .Some(vs) {
+        read_price_map_into(vs, mut db.currency_prices, false)?
+        read_price_map_into(vs, mut db.essence_prices, false)?
     }
     if root.opt_field("lineage_supports")? is .Some(ls) {
         read_price_map_into(ls, mut db.lineage_prices, true)?
@@ -768,15 +774,20 @@ fn load_special_mods_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fai
     }
 }
 
-// The snapshot has no price for an Alloy. crafted_mods_1.0.json has the exchange rates of poe2db
-// of 2027-01-02, later than the snapshot.
-fn load_crafted_prices_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+fn load_runeforging_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) { return }
     let raw = std.sys.Fs.read(path)?
-    let cur = std.json.Cursor.new(raw.view_of()).field("crafts")?
-    while cur.next_elem()? is .Some(c) {
-        let name = sebbuild.poe_types.norm_key(c.str_or("name", "")?)
-        if db.essence_prices.lookup(name) is .Some(_) { continue }
-        if cursor_opt_pos_f64(c, "price_div") is .Some(p) { db.essence_prices.insert(name, p) }
+    let cur = std.json.Cursor.new(raw.view_of()).field("recipes")?
+    while cur.next_field()? is .Some(f) {
+        let name = f.key_str()?
+        let total: f64 = 0.0
+        let known = true
+        let mats = f.value.field("cost")?
+        while mats.next_field()? is .Some(m) {
+            let n = m.value.as_f64()?
+            if db.currency_prices.lookup(sebbuild.poe_types.norm_key(m.key_str()?)) is .Some(p) { total += n * p } else { known = false }
+        }
+        if known { db.runeforging.insert(sebbuild.poe_types.norm_key(name), total) }
     }
 }
 
@@ -785,7 +796,7 @@ pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails 
     let db = EconomyDb.empty()
     let snap_path = std.path.join(poe2db_dir, "market_snapshot_1.0.json")
     load_market_snapshot_into(snap_path, mut db)?
-    load_crafted_prices_into(std.path.join(poe2db_dir, "crafted_mods_1.0.json"), mut db)?
+    load_runeforging_into(std.path.join(poe2db_dir, "runeforging_1.0.json"), mut db)?
     let supports_path = std.path.join(poe2db_dir, "supports_1.0.1.json")
     if std.sys.Fs.exists(supports_path)? {
         let bytes = std.bytes.of_str(std.sys.Fs.read_text(supports_path)?)
