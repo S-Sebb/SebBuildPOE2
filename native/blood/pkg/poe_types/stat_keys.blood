@@ -7,8 +7,7 @@ pub const STAT_BLOCK_CAP: u64 = 1000u64
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
 // Free: 0 454 460 462-465 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545
-// 549 553 561 565 567-568 642 644 649 656 713-714
-// 738 750 752
+// 549 553 561 565 567-568 642 644 649 656 713-714 738 750 752
 
 pub const STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE: u16 = 1u16
 pub const STAT_ABYSSUS_LIFE_ON_KILL_PER_RAGE: u16 = 2u16
@@ -1226,8 +1225,8 @@ pub fn stat_name_from_id(id: u16) -> str {
         114u16 => "charm_duration_inc",
         115u16 => "charm_slots",
         116u16 => "charm_slots_delta",
-        1117u16 => "chill_dur_inc",
-        1118u16 => "chill_mag_inc",
+        598u16 => "chill_dur_inc",
+        621u16 => "chill_mag_inc",
         119u16 => "cold_gem_lv",
         120u16 => "cold_pen",
         121u16 => "cold_pen_vs_frozen",
@@ -1866,7 +1865,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         113u16 => "tree_stat_killed_recently_ms",
         117u16 => "tree_stat_killed_bleeding_recently_dmg",
         1778u16 => "tree_stat_leech_only_life_recovery",
-        1779u16 => "tree_stat_less_chill_mag_pct",
+        632u16 => "tree_stat_less_chill_mag_pct",
         780u16 => "tree_stat_less_flask_life_rec_pct",
         781u16 => "tree_stat_less_life_leech_speed_pct",
         1782u16 => "tree_stat_less_shock_mag_pct",
@@ -2207,8 +2206,8 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "charm_duration_inc" => .Some(114u16),
         "charm_slots" => .Some(115u16),
         "charm_slots_delta" => .Some(116u16),
-        "chill_dur_inc" => .Some(1117u16),
-        "chill_mag_inc" => .Some(1118u16),
+        "chill_dur_inc" => .Some(598u16),
+        "chill_mag_inc" => .Some(621u16),
         "cold_gem_lv" => .Some(119u16),
         "cold_pen" => .Some(120u16),
         "cold_pen_vs_frozen" => .Some(121u16),
@@ -2993,8 +2992,8 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "charm_duration_inc" => .Some(114u16),
         "charm_slots" => .Some(115u16),
         "charm_slots_delta" => .Some(116u16),
-        "chill_dur_inc" => .Some(1117u16),
-        "chill_mag_inc" => .Some(1118u16),
+        "chill_dur_inc" => .Some(598u16),
+        "chill_mag_inc" => .Some(621u16),
         "cold_gem_lv" => .Some(119u16),
         "cold_pen" => .Some(120u16),
         "cold_pen_vs_frozen" => .Some(121u16),
@@ -3773,7 +3772,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "tree_stat_killed_recently_ms" => .Some(113u16),
         "tree_stat_killed_bleeding_recently_dmg" => .Some(117u16),
         "tree_stat_leech_only_life_recovery" => .Some(1778u16),
-        "tree_stat_less_chill_mag_pct" => .Some(1779u16),
+        "tree_stat_less_chill_mag_pct" => .Some(632u16),
         "tree_stat_less_flask_life_rec_pct" => .Some(780u16),
         "tree_stat_less_life_leech_speed_pct" => .Some(781u16),
         "tree_stat_less_shock_mag_pct" => .Some(1782u16),
