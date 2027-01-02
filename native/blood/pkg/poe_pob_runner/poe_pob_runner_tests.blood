@@ -746,6 +746,7 @@ test "An unknown gem names its own stage and still fails verification" {
     assert msg.contains("Act 4 Lv52") && msg.contains("'X' on Y")
     let script = lua_runner_script()
     assert script.contains("exportProblems(skillSetId, resolvedWs)")
+    assert script.contains("gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect)")
     assert script.contains("skill_curses_cannot_apply_to_targets_above_level")
     assert script.contains("physMaxHitNoIntimidate")
 }

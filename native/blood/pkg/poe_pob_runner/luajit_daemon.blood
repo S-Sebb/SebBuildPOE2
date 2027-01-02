@@ -173,7 +173,7 @@ pub fn lua_core_script() -> str {
     b.push_str("        for _, grp in ipairs(build.skillsTab.socketGroupList or {}) do\n")
     b.push_str("            if grp.enabled and grp[\"set\" .. resolvedWs] ~= false then\n")
     b.push_str("                for _, gem in ipairs(grp.gemList or {}) do\n")
-    b.push_str("                    local ge = gem.enabled and gem.gemData and gem.gemData.grantedEffect\n")
+    b.push_str("                    local ge = gem.enabled and (gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect))\n")
     b.push_str("                    local ss = ge and ge.statSets and ge.statSets[1]\n")
     b.push_str("                    if ss and ss.stats and ss.levels then\n")
     b.push_str("                        local capIdx = nil\n")
