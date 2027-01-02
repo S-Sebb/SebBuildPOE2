@@ -19,6 +19,11 @@ python3 pkg/poe_effect/hits.py --exe "$OUT/poe_effect" --work "$OUT/hits" --xml 
 python3 pkg/poe_effect/versus_pob.py --exe "$OUT/poe_effect" --work "$OUT/versus" --xml pack.xml results.json
 # 5. Data that is produced but never read.
 python3 pkg/poe_effect/unread.py "$OUT/unread"
+# 6. What top players use, and what the simulator makes of it. Needs the `sebbuild` CLI and a checkout
+# of the public corpus. The import takes 20 s, the check half an hour the first time.
+python3 -I pkg/poe_effect/public_builds.py import --cli "$OUT/sebbuild" --work "$OUT/public" corpus/
+python3 -I pkg/poe_effect/public_builds.py learn --work "$OUT/public"
+python3 -I pkg/poe_effect/public_builds.py check --work "$OUT/public" --cli "$OUT/sebbuild" --exe "$OUT/poe_effect" --ours results.json
 ```
 
 `--only` takes `supports`, `cards` (active and Spirit gems), `flasks` (and charms),
@@ -71,3 +76,19 @@ Both are leads. The 1.0 datamine decides (`AGENTS.md`).
 - PoB2: `pkg/poe_pobdiff` covers items, passives and Spirit gems, without DPS.
 
 `versus_pob.py` takes the parts of a build away one at a time, linked supports included, and compares what each does to one hit, and to one Poison, Bleeding, Ignite and Shock from it, with PoB2. How Ailments overlap during the fight is not compared. Known differences on PoB2's side are listed at the top of the file, each with its reason, and printed when they apply.
+
+## Public builds
+
+The corpus is the [PoB Redux build corpus](https://github.com/pobredux/corpus-public), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its files are untrusted and stay out of this
+repository. Snapshots of one character count once, and a character that shares only the ascendancy
+or only the weapon class counts for less.
+
+- `learn` writes `data/reference/public_choices.json`: how often each passive, support, unique,
+  augment and so on is used, and which are used together. It holds counts only, no characters. The
+  search takes its order and some extra candidates from it (`poe_optimizer/public_ideas.blood`). The
+  simulator alone decides whether one stays. Without the file the search does nothing extra.
+- `check` simulates the 30 closest characters of each build, takes them apart like the winner check,
+  and writes `findings.tsv`: popular lines we ignore, popular choices that are worth nothing or a
+  loss, and popular choices that are worth something but that none of our results uses. Popularity
+  is a lead, not a proof: a choice can be popular for reasons the simulator leaves out on purpose.
