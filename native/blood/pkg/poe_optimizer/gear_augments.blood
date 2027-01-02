@@ -1,5 +1,11 @@
 namespace sebbuild.poe_optimizer
 
+// Runes and Soul Cores can be replaced in a corrupted item too (poe2wiki.net/wiki/Corrupted,
+// Mechanics).
+priv fn takes_augments(it: sebbuild.poe_types.LiteralItem) -> bool {
+    !it.is_sanctified && sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) <= 0.0
+}
+
 // Probe each priced, modeled slot row once per distinct socket it can
 // displace. Identical sockets (e.g. six copies of one core) are equivalent.
 // The full slot pass handles pricing, simulations and incumbent retention.
@@ -8,7 +14,7 @@ priv fn priced_socket_alternatives(
     st: sebbuild.poe_types.BuildState, it: sebbuild.poe_types.LiteralItem,
     mut out: Vec<sebbuild.poe_types.LiteralItem>,
 ) {
-    if stage.stage_num < 2i32 || !sebbuild.poe_gear_synth.item_is_modifiable(it) { return }
+    if stage.stage_num < 2i32 || !takes_augments(it) { return }
     let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, it, false)
     if cap <= 0i32 || it.augments.len().to_i32() > cap { return }
     let sockets = Vec.new<u64>()
@@ -68,7 +74,7 @@ priv fn append_pinned_res_repairs(
     let price = sebbuild.poe_economy.estimate_socketable_cost_div(world.economy, key)
     if price.source != .Live || price.div <= 0.0 { return }
     for it in st.items.view_of() {
-        if !sebbuild.poe_gear_synth.item_is_modifiable(it) { continue }
+        if !takes_augments(it) { continue }
         let seen = Vec.new<str>()
         for i in 0u64..it.augments.len() {
             if seen.contains(it.augments[i]) { continue }

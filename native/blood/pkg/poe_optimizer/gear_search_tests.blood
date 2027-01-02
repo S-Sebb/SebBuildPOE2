@@ -127,7 +127,7 @@ test "gear frontier prices exact armour and shield effects and respects socket r
             let blocked = Vec.new<sebbuild.poe_types.LiteralItem>()
             priced_socket_alternatives(world, spec.stages[0u64], st, shield, mut blocked)
             let locked = shield.clone()
-            locked.corrupted = true
+            locked.is_sanctified = true
             priced_socket_alternatives(world, stage, st, locked, mut blocked)
             assert blocked.is_empty()
             found = true

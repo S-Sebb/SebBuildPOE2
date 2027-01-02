@@ -456,7 +456,7 @@ fn search_gear_frontier(
                         if item.augments.contains(key) { continue }
                         for shield in trial.items.view_of() {
                             if shield.slot != .Offhand1 && shield.slot != .Offhand2 && shield.slot != .Offhand3 { continue }
-                            if !sebbuild.poe_gear_synth.item_is_modifiable(shield) || shield.augments.contains(key) { continue }
+                            if !takes_augments(shield) || shield.augments.contains(key) { continue }
                             let (base, _) = parse_augment_name_and_slot_opt(key)
                             let .Some(id) = world.items.find_augment_for_key("${base} (armour)") else { continue }
                             let rune = world.items.augments[id.to_u64()].name

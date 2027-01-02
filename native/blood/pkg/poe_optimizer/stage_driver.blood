@@ -12802,7 +12802,7 @@ priv fn challenge_mobility_gear(
     let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Boots) else { return 0u64 }
     let rune = sebbuild.poe_opt_gear_assembly.RUNE_FC
     let variants = Vec.new<sebbuild.poe_types.LiteralItem>()
-    if !old.augments.contains(rune) && sebbuild.poe_gear_synth.item_is_modifiable(old) {
+    if !old.augments.contains(rune) && takes_augments(old) {
         for i in 0u64..old.augments.len() {
             if gear_rune_variant(world.items, stage, st, old, rune, i) is .Some(it) { variants.push(it) }
         }
@@ -12839,7 +12839,7 @@ priv fn challenge_mobility_gear(
             for displaced in old.augments {
                 if boots.augments.contains(displaced) { continue }
                 for it in direct.items {
-                    if it.slot == .Boots || !sebbuild.poe_gear_synth.item_is_modifiable(it) { continue }
+                    if it.slot == .Boots || !takes_augments(it) { continue }
                     for j in 0u64..it.augments.len() {
                         let .Some(alt) = gear_rune_variant(world.items, stage, direct, it, displaced, j) else { continue }
                         trials.push(sebbuild.poe_opt_repairs.with_item_replaced(direct, it.slot, alt))
