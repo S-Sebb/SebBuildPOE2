@@ -18,6 +18,7 @@ pub struct DefenseInputC {
     pub conv: [f64; 25]        // row-major src*5 + dst single-pass shift fractions
     pub chaos_inoculation: i32
     pub _pad: i32
+    pub ele_extra_armour: f64 = 0.0   // counts as Armour against Elemental damage only
 }
 
 @repr(C)
@@ -43,6 +44,12 @@ priv fn armour_applies_pct(inp: DefenseInputC, dt: u64) -> f64 {
     }
 }
 
+// CalcDefence.lua:2604-2629: a share of Evasion Rating counts next to the Armour that applies.
+priv fn armour_against(inp: DefenseInputC, dt: u64) -> f64 {
+    let own = (inp.armour * armour_applies_pct(inp, dt) / 100.0) * (1.0 + inp.armour_defence_inc)
+    if dt >= 1u64 && dt <= 3u64 { own + inp.ele_extra_armour } else { own }
+}
+
 priv fn mitigate_component_taken(inp: DefenseInputC, raw_hit: f64, dt: u64, enemy_pen_pct: f64) -> f64 {
     if std.f64.is_nan(raw_hit) {
         return raw_hit
@@ -58,7 +65,7 @@ priv fn mitigate_component_taken(inp: DefenseInputC, raw_hit: f64, dt: u64, enem
         return 0.0 / 0.0
     }
     let max_pct = inp.max_dr * 100.0
-    let eff_armour = (inp.armour * armour_applies_pct(inp, dt) / 100.0) * (1.0 + inp.armour_defence_inc)
+    let eff_armour = armour_against(inp, dt)
     if std.f64.is_nan(eff_armour) {
         return 0.0 / 0.0
     }
@@ -166,7 +173,7 @@ priv fn shifted_max_hit_src(inp: DefenseInputC, src: u64, enemy_pen_pct: f64) ->
     }
     if !has_shift {
         let pen_s = if src == 1u64 || src == 2u64 || src == 3u64 { enemy_pen_pct } else { 0.0 }
-        let eff_arm_s = (inp.armour * armour_applies_pct(inp, src) / 100.0) * (1.0 + inp.armour_defence_inc)
+        let eff_arm_s = armour_against(inp, src)
         if std.f64.is_nan(inp.res[src]) || std.f64.is_nan(pen_s) || std.f64.is_nan(eff_arm_s) {
             return 0.0 / 0.0
         }
@@ -176,7 +183,7 @@ priv fn shifted_max_hit_src(inp: DefenseInputC, src: u64, enemy_pen_pct: f64) ->
             let active = if d == src { retained > 0.0 } else { inp.conv[row_off + d] > 0.0 }
             if active && !(d == 4u64 && inp.chaos_inoculation != 0i32) {
                 let pen_d = if d == 1u64 || d == 2u64 || d == 3u64 { enemy_pen_pct } else { 0.0 }
-                let eff_arm_d = (inp.armour * armour_applies_pct(inp, d) / 100.0) * (1.0 + inp.armour_defence_inc)
+                let eff_arm_d = armour_against(inp, d)
                 if std.f64.is_nan(inp.res[d]) || std.f64.is_nan(pen_d) || std.f64.is_nan(eff_arm_d) {
                     return 0.0 / 0.0
                 }
@@ -271,6 +278,7 @@ pub struct Pob2EhpInputC {
     pub chaos_dmg_taken_inc_pct: f64
     pub enemies_extra_fire_pct: f64            // enemies gain this much Physical as extra Fire
     pub enemies_extra_chaos_pct: f64 = 0.0     // enemies gain this much of all damage as extra Chaos
+    pub ele_extra_armour: f64 = 0.0            // counts as Armour against Elemental damage only
     pub block_chance: f64                      // pre-lucky block fraction (0..1)
     pub block_dmg_taken_frac: f64              // fraction of blocked hit damage taken (0..1)
     pub deflect_chance: f64
@@ -431,7 +439,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     }
 
     let nf_to_f = std.f64.clamp(inp.non_fire_taken_as_fire_pct / 100.0, 0.0, 1.0)
-    let ele_arm = inp.armour * std.f64.max(0.0, inp.armour_applies_to_ele_pct) / 100.0
+    let ele_arm = inp.armour * std.f64.max(0.0, inp.armour_applies_to_ele_pct) / 100.0 + inp.ele_extra_armour
     let fire_arm = ele_arm + inp.armour * std.f64.max(0.0, inp.armour_to_fire_pct) / 100.0
     let cold_arm = ele_arm + inp.armour * std.f64.max(0.0, inp.armour_to_cold_pct) / 100.0
     let light_spec_arm = inp.armour * std.f64.max(0.0, inp.armour_to_light_pct) / 100.0

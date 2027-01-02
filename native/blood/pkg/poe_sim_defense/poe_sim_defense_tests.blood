@@ -2805,3 +2805,28 @@ test "Damage over time lowers the EHP of a fight, and every protection against i
     let bare = DefenseExtras { enemy_bleed_chance: 22.5, enemy_poison_chance: 37.0 }
     assert estimate_pob2_total_ehp_for_ws(ws, 82i32, false, bare, false) == estimate_pob2_total_ehp_for_ws(ws, 82i32, false, DefenseExtras {}, false)
 }
+
+test "A share of Evasion Rating reduces Elemental damage like Armour, also without any Armour" {
+    let ws = make_test_ws_stats(2000.0, 0.0, 500.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex = DefenseExtras { bare_pob: false }
+    let plain = estimate_pob2_total_ehp_for_ws(ws, 82i32, false, ex, true)
+    ws.stats.set(sebbuild.poe_types.STAT_EVASION_TO_ELE_DR, 15.0)
+    assert estimate_pob2_total_ehp_for_ws(ws, 82i32, false, ex, true) > plain
+    let base = base_ele_input()
+    let more = base
+    more.ele_extra_armour = 1500.0
+    let with_armour = base
+    with_armour.armour = 1500.0
+    with_armour.armour_applies_to_ele_pct = 100.0
+    let (a, b, c) = (sebbuild.combat_sim.compute_defense_max_hits(base), sebbuild.combat_sim.compute_defense_max_hits(more), sebbuild.combat_sim.compute_defense_max_hits(with_armour))
+    assert b.fire_max_hit == c.fire_max_hit && b.fire_max_hit > a.fire_max_hit
+    assert b.phys_max_hit == a.phys_max_hit && b.chaos_max_hit == a.chaos_max_hit
+}
+
+priv fn base_ele_input() -> sebbuild.combat_sim.DefenseInputC {
+    sebbuild.combat_sim.DefenseInputC {
+        effective_life: 2000.0, energy_shield: 0.0, armour: 0.0, armour_applies_to_ele_pct: 0.0, armour_defence_inc: 0.0,
+        max_dr: 0.9, res: [0.0, 0.75, 0.75, 0.75, 0.0], ele_pen_pct: 0.0, enemy_overwhelm: 0.0, avg_taken_mult: 1.0,
+        conv: [0.0; 25], chaos_inoculation: 0i32, _pad: 0i32,
+    }
+}

@@ -3658,6 +3658,13 @@ test "Culling Strike ends a boss at 5% Life" {
     cfg.gains.cull_threshold_inc = 0.2
     // No earlier Cull can have raised the threshold for the boss itself.
     assert std.f64.abs(culled_end(TimelineState.new(cfg), cfg) - 1.0 / 0.95) < 1e-9
+    // Only critical hits cull: worth as much as the chance of one.
+    cfg.gains.culls = false
+    cfg.crit_strikes_cull = true
+    let st = TimelineState.new(cfg)
+    assert culled_end(st, cfg) == 1.0
+    st.crit_cull_chance = 0.5
+    assert std.f64.abs(culled_end(st, cfg) - (1.0 + 0.5 * (1.0 / 0.95 - 1.0))) < 1e-9
 }
 
 test "Clash on ordinary enemies counts every hit they take, not only the first" {

@@ -1376,6 +1376,13 @@ pub fn simulate_timeline_with_ctx<C>(
         if (cfg.culling_strike || gem_culls) && !is_boss && !no_damage && st.mob_hp > 0.0 && in_culling_range(st, cfg) {
             st_dmg = std.f64.max(st_dmg, st.mob_hp * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
         }
+        // CritCanCull in PoB2's ModParser.lua:5657: a Strike skill culls with the hits that are critical.
+        if cfg.crit_strikes_cull && !no_damage {
+            st.crit_cull_chance = 1.0 - std.f64.pow(1.0 - std.f64.clamp(hit.crit_chance, 0.0, 1.0), eff_n_hits.to_f64())
+            if !is_boss && st.mob_hp > 0.0 && in_culling_range(st, cfg) {
+                st_dmg += st.crit_cull_chance * std.f64.max(0.0, st.mob_hp * std.f64.clamp(hit.hit_chance, 0.0, 1.0) - st_dmg)
+            }
+        }
 
         // Perforate.txt:50-96 and ASSUMPTIONS.md G-MECH-09. Keep the three-tick contact
         // estimate, but only final strikes drill. Clip contacts at the fight boundary.

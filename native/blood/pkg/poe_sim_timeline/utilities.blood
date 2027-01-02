@@ -3163,9 +3163,9 @@ fn cull_share(cfg: TimelineConfig, base: f64) -> f64 { base * (1.0 + cfg.gains.c
 // The end of a boss fight that Culling Strike saves. Uniques die at 5% Life, where no
 // earlier Cull can have raised the threshold.
 fn culled_end(st: TimelineState, cfg: TimelineConfig) -> f64 {
-    if !cfg.culling_strike && !cfg.gains.culls { 1.0 }
-    else if st.scenario.is_boss() { 1.0 / 0.95 }
-    else { 1.0 }
+    if !st.scenario.is_boss() { 1.0 }
+    else if cfg.culling_strike || cfg.gains.culls { 1.0 / 0.95 }
+    else { 1.0 + st.crit_cull_chance * (1.0 / 0.95 - 1.0) }
 }
 
 fn in_culling_range(st: TimelineState, cfg: TimelineConfig) -> bool {
