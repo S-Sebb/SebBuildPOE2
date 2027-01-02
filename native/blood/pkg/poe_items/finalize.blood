@@ -637,6 +637,9 @@ pub fn finalize_item_with(
         if p_cnt > max_p || s_cnt > max_s {
             fail item_err("${item.name}: illegal affix counts")
         }
+        let crafted = 0i32
+        for a in item.affixes { if a.is_essence { crafted += 1i32 } }
+        if crafted > room.crafted { fail item_err("${item.name}: more crafted modifiers than it can have") }
         if item.rarity == .Rare && base.item_class == "Jewels" && item.affixes.len() > 3u64 {
             fail item_err("${item.name}: rare jewel must have <= 3 mods")
         }

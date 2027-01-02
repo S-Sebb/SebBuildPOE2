@@ -5,6 +5,8 @@ namespace sebbuild.poe_types
 pub struct AffixRoom {
     pub prefixes: i32 = 3i32,
     pub suffixes: i32 = 3i32,
+    // Keywords.txt:6108
+    pub crafted: i32 = 1i32,
 }
 
 /// Bases that the Fragmented Mirror of The Fractured Lake gives. Their implicits change the
@@ -17,6 +19,8 @@ pub const ROOM_BASES: [(str, i32, i32); 8] = [
 /// "+1 Suffix Modifier allowed" (augments_1.0.json). It also raises the most modifiers an
 /// item can have (crafting_101_extras.json).
 pub const SUFFIX_RUNE: str = "Serle's Triumph"
+/// "Can have 1 additional Crafted Modifier" (augments_1.0.json).
+pub const CRAFT_RUNE: str = "Astrid's Creativity"
 
 /// True for a base in `ROOM_BASES`.
 pub fn changes_affix_room(base_name: str) -> bool {
@@ -29,7 +33,9 @@ pub fn affix_room(base_name: str, augments: [str]) -> AffixRoom {
     for (name, p, s) in ROOM_BASES {
         if name == base_name { room.prefixes += p; room.suffixes += s }
     }
+    // An item holds one of each (limit 1).
     for a in augments { if a == SUFFIX_RUNE { room.suffixes += 1i32; break } }
+    for a in augments { if a == CRAFT_RUNE { room.crafted += 1i32; break } }
     room
 }
 

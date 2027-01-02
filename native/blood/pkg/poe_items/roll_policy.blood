@@ -950,11 +950,3 @@ pub fn validate_forgemark_policy(
     }
     errors
 }
-
-pub fn effective_max_suffixes(has_serles_triumph: bool) -> i32 {
-    if has_serles_triumph { 4i32 } else { 3i32 }
-}
-
-pub fn effective_crafted_mod_cap(has_astrids_creativity: bool) -> i32 {
-    if has_astrids_creativity { 2i32 } else { 1i32 }
-}

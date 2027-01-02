@@ -18,6 +18,12 @@ priv fn crafted_upgrades(
     let plain = item.clone()
     plain.affixes = []
     for a in item.affixes { if !a.is_essence { plain.affixes.push(a.clone()) } }
+    // With its Rune the item keeps the crafted modifier it has and takes a second.
+    let starts: Vec<sebbuild.poe_types.LiteralItem> = [plain.clone()]
+    if plain.affixes.len() + 1u64 == item.affixes.len() {
+        if item.augments.contains(sebbuild.poe_types.CRAFT_RUNE) { starts.push(item.clone()) }
+        for it in with_rune(world, stage, item, sebbuild.poe_types.CRAFT_RUNE) { starts.push(it.clone()) }
+    }
     let cap = std.num.min(item.ilvl, stage.ilvl_cap)
     for e in world.items.special_mods.essences.view_of() {
         if e.tier_class != "Perfect" && e.tier_class != "Corrupted" && e.tier_class != "Alloy" { continue }
@@ -35,15 +41,19 @@ priv fn crafted_upgrades(
                 table: table.clone(), mod_name: e.name.clone(), is_prefix: r.is_prefix, level: sm.level, families: [r.group.clone()],
                 values: r.values.clone(), text: r.text.clone(), is_essence: true, tags: sm.tags.clone(), stats: r.stats.clone(),
             }
-            let more = plain.clone()
-            more.affixes.push(crafted.clone())
-            if rare_policy_errors(stage, weapon, more) == 0u64 { out.push(more); continue }
-            // No room, so it takes the place of an ordinary affix. Which one is for the simulation.
-            for i in 0u64..plain.affixes.len() {
-                if plain.affixes[i].is_desecrated || plain.affixes[i].tags.contains("fractured") { continue }
-                let trial = plain.clone()
-                trial.affixes[i] = crafted.clone()
-                if rare_policy_errors(stage, weapon, trial) == 0u64 { out.push(trial) }
+            for start in starts.view_of() {
+                let same = for a in start.affixes.view_of() { if a.mod_name == e.name { break true } } else { false }
+                if same { continue }
+                let more = start.clone()
+                more.affixes.push(crafted.clone())
+                if rare_policy_errors(stage, weapon, more) == 0u64 { out.push(more); continue }
+                // No room, so it takes the place of an ordinary affix. Which one is for the simulation.
+                for i in 0u64..start.affixes.len() {
+                    if start.affixes[i].is_desecrated || start.affixes[i].is_essence || start.affixes[i].tags.contains("fractured") { continue }
+                    let trial = start.clone()
+                    trial.affixes[i] = crafted.clone()
+                    if rare_policy_errors(stage, weapon, trial) == 0u64 { out.push(trial) }
+                }
             }
         }
     }
@@ -108,27 +118,54 @@ priv fn catalysed_like(
     out
 }
 
-// The same ring or amulet on a base with more room for Prefixes or for Suffixes. One affix
-// gives way and one fills the new place, because the base alone is always worse.
+// The same item with `rune` in place of each Rune it has, or in a free socket.
+priv fn with_rune(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, item: sebbuild.poe_types.LiteralItem, rune: str,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let .Some(id) = world.items.find_augment_for_key(rune) else { return out }
+    if item.augments.contains(rune) || !sebbuild.poe_opt_repairs.augment_legal_for_item(world.items, id, item, stage.char_lv) { return out }
+    let free = item.socket_count > item.augments.len().to_i32()
+    for i in 0u64..(if free { item.augments.len() + 1u64 } else { item.augments.len() }) {
+        // These Runes only matter with the modifier they make room for. Keep both.
+        if i < item.augments.len() && (i > 0u64 && item.augments[i] == item.augments[i - 1u64]
+            || item.augments[i] == sebbuild.poe_types.SUFFIX_RUNE || item.augments[i] == sebbuild.poe_types.CRAFT_RUNE) { continue }
+        let t = item.clone()
+        if i < t.augments.len() { t.augments[i] = rune.clone() } else { t.augments.push(rune.clone()) }
+        t.augment_ids = []
+        out.push(t)
+    }
+    out
+}
+
+// The same item with more room for Prefixes or for Suffixes: a ring or amulet on another
+// base, or anything with the Rune for a Suffix. One affix fills the new place, and another
+// gives way where that is needed, because the base or the Rune alone is always worse.
 priv fn other_room_items(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, item: sebbuild.poe_types.LiteralItem, class: str,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
-    if class != "Rings" && class != "Amulets" { return out }
+    let starts = with_rune(world, stage, item, sebbuild.poe_types.SUFFIX_RUNE)
     // Only the Genesis Tree gives its affixes, on bases of its own.
-    for a in item.affixes { if sebbuild.poe_types.is_birthed_affix(a) { return out } }
-    let now = sebbuild.poe_types.item_affix_room(item)
-    let rows = stage_affix_rows(world, stage, item)
-    for (name, more_p, more_s) in sebbuild.poe_types.ROOM_BASES {
+    let born = for a in item.affixes { if sebbuild.poe_types.is_birthed_affix(a) { break true } } else { false }
+    for (name, _, _) in sebbuild.poe_types.ROOM_BASES {
         let .Some(id) = world.items.base_by_name.lookup(name) else { continue }
-        if name == item.base_name || world.items.bases[id.to_u64()].item_class != class { continue }
-        let room = sebbuild.poe_types.affix_room(name, [])
+        if born || name == item.base_name || world.items.bases[id.to_u64()].item_class != class { continue }
+        let t = item.clone()
+        t.base_name = name.clone()
+        t.base_id = id
+        t.implicit_lines_override = []
+        starts.push(t)
+    }
+    if starts.is_empty() { return out }
+    let now = sebbuild.poe_types.item_affix_room(item)
+    let weapon = is_weapon_item_class(class)
+    let rows = stage_affix_rows(world, stage, item)
+    for start in starts.view_of() {
+        let room = sebbuild.poe_types.item_affix_room(start)
         for drop in 0u64..=item.affixes.len() {
             if drop < item.affixes.len() && (item.affixes[drop].is_desecrated || item.affixes[drop].tags.contains("fractured")) { continue }
-            let rest = item.clone()
-            rest.base_name = name.clone()
-            rest.base_id = id
-            rest.implicit_lines_override = []
+            let rest = start.clone()
             rest.affixes = []
             let taken = Vec.new<str>()
             for k in 0u64..item.affixes.len() {
@@ -146,7 +183,7 @@ priv fn other_room_items(
                 if done.contains(key) { continue }
                 let trial = rest.clone()
                 trial.affixes.push(row.clone())
-                if rare_policy_errors(stage, false, trial) > 0u64 { continue }
+                if rare_policy_errors(stage, weapon, trial) > 0u64 { continue }
                 let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
                 if fin.req_lv > stage.char_lv { continue }
                 done.push(key)

@@ -3,7 +3,6 @@ namespace sebbuild.poe_audit_core
 
 
 pub const MAX_SKILL_SLOTS: i32 = 9i32
-pub const MAX_RARE_AFFIXES: u64 = 6u64
 
 fn classify_sim_violation(msg: str) -> str {
     if msg.contains("Res ") && msg.contains("< 75%") {
@@ -595,14 +594,14 @@ fn audit_pillar_1_legality_inner(
                         "${it.slot.as_str()} (${it.name}) ilvl=${it.ilvl} exceeds $sname ilvl_cap=${sp.ilvl_cap}",
                     )
                 }
-                if it.rarity == .Rare && it.affixes.len() > MAX_RARE_AFFIXES {
+                if it.rarity == .Rare && it.affixes.len().to_i32() > sebbuild.poe_types.item_affix_room(it).total() {
                     push_finding(
                         mut findings,
                         1i32,
                         .Critical,
                         sname,
                         "ROLL_POLICY_RARE",
-                        "${it.slot.as_str()} (${it.name}) has ${it.affixes.len()} affixes (> 6 max)",
+                        "${it.slot.as_str()} (${it.name}) has ${it.affixes.len()} affixes (> ${sebbuild.poe_types.item_affix_room(it).total()} max)",
                     )
                 }
                 if it.rarity == .Rare {
@@ -712,14 +711,14 @@ fn audit_pillar_1_legality_inner(
         .None => {
             // Still enforce rare affix count even without StageSpec.
             for it in st.items {
-                if it.rarity == .Rare && it.affixes.len() > MAX_RARE_AFFIXES {
+                if it.rarity == .Rare && it.affixes.len().to_i32() > sebbuild.poe_types.item_affix_room(it).total() {
                     push_finding(
                         mut findings,
                         1i32,
                         .Critical,
                         sname,
                         "ROLL_POLICY_RARE",
-                        "${it.slot.as_str()} (${it.name}) has ${it.affixes.len()} affixes (> 6 max)",
+                        "${it.slot.as_str()} (${it.name}) has ${it.affixes.len()} affixes (> ${sebbuild.poe_types.item_affix_room(it).total()} max)",
                     )
                 }
             }
