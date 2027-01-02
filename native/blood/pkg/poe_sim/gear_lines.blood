@@ -16,12 +16,8 @@ priv fn gear_events(ws: sebbuild.poe_types.ResolvedWeaponSetStats, attack: bool)
 }
 
 // "#% increased Melee Strike Range with this weapon" scales the weapon's own range only.
-priv fn weapon_reach(base_m: f64, ws: sebbuild.poe_types.ResolvedWeaponSetStats) -> f64 {
-    base_m * (1.0 + ws.stats.get(sebbuild.poe_types.STAT_WEAPON_RANGE_PCT) / 100.0)
-}
-
-priv fn added_reach(ws: sebbuild.poe_types.ResolvedWeaponSetStats, dagger: bool, sword: bool, two_hand: bool) -> f64 {
-    ws.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M)
+priv fn added_reach(base_m: f64, ws: sebbuild.poe_types.ResolvedWeaponSetStats, dagger: bool, sword: bool, two_hand: bool) -> f64 {
+    base_m * ws.stats.get(sebbuild.poe_types.STAT_WEAPON_RANGE_PCT) / 100.0 + ws.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M)
         + (if dagger { ws.stats.get(sebbuild.poe_types.STAT_MELEE_RANGE_DAGGER_M) } else { 0.0 })
         + (if sword { ws.stats.get(sebbuild.poe_types.STAT_MELEE_RANGE_SWORD_M) } else { 0.0 })
         + (if two_hand { ws.stats.get(sebbuild.poe_types.STAT_MELEE_RANGE_TWO_HAND_M) } else { 0.0 })

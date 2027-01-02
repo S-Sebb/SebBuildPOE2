@@ -62,10 +62,11 @@ pub fn swing_of(skill: str) -> Swing {
 }
 
 /// Weapon Range of the equipped class, in metres (poe2db.tw/us/Daggers,
-/// One_Hand_Swords, Two_Hand_Swords and PoB2 0.28 Data/Bases).
+/// One_Hand_Swords, Two_Hand_Swords and PoB2 0.28 Data/Bases). `added_m` is what gear adds.
 pub fn PackReplay.set_swing(mut p: PackReplay, skill: str, weapon_m: f64, added_m: f64) {
     p.swing = swing_of(skill)
     p.weapon_m = std.f64.max(0.0, weapon_m + p.swing.range_m + added_m)
+    p.land_m = std.f64.min(p.weapon_m, weapon_m + p.swing.range_m)
     p.reach_m = p.weapon_m
     // Only a dash that needs an Ambush changes how the gap is paid.
     p.ambush_reach_m = if p.swing.ambush_dash_m > p.swing.dash_m { p.swing.ambush_dash_m } else { 0.0 }
@@ -147,7 +148,10 @@ fn approach(mut st: TimelineState, cfg: TimelineConfig, kills: i32, ambush: bool
     if d <= p.reach_m + 1e-9 { return }
     let dash = if ambush { std.f64.max(p.swing.dash_m, p.swing.ambush_dash_m) } else { p.swing.dash_m }
     st.dashed = dash > 0.0
-    let stop = if st.dashed || p.swing.zone_m > 0.0 { std.f64.clamp(p.weapon_m + p.swing.landing_m, 0.0, p.reach_m) } else { p.reach_m }
+    // A strike that moves from enemy to enemy gains nothing from landing further away: it only
+    // leaves the others outside its zone. So added reach never moves that place outwards.
+    let stop = if p.swing.zone_m > 0.0 { std.f64.clamp(p.land_m + p.swing.landing_m, 0.0, p.reach_m) }
+        else if st.dashed { std.f64.clamp(p.weapon_m + p.swing.landing_m, 0.0, p.reach_m) } else { p.reach_m }
     step_to_target(mut st, cfg, d - stop)
 }
 

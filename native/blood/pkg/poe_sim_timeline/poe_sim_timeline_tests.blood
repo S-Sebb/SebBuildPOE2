@@ -7910,7 +7910,7 @@ priv fn walk_s(base: TimelineConfig, kills: i32, x: f64, y: f64, ambush: bool) -
     st.packs_killed = kills
     st.stand_x = x
     st.stand_y = y
-    if kills > 0i32 { enter_pack(mut st, cfg, kills, cfg.replay.gap_m() + cfg.replay.weapon_m) }
+    if kills > 0i32 { enter_pack(mut st, cfg, kills, cfg.replay.gap_m() + cfg.replay.land_m) }
     travel_s(st, cfg, 0.0, 1.0, ambush)
 }
 
@@ -8026,6 +8026,18 @@ test "A swing hits the enemies in its reach and arc, a single-target strike only
     p.set_swing("eviscerate", 1.6, 0.0)
     p.set_area(2.0, true)
     assert p.reach_m == 1.6 && p.strike_zone_m(0i32) == 12.0
+}
+
+test "Added Strike Range never lengthens the way to the next pack or moves a zone strike outwards" {
+    for skill in ["eviscerate", "cyclone", "viper strike"] {
+        let near = make_base_cfg(.Clear, 30.0)
+        near.replay.layout = .Wide
+        near.replay.set_swing(skill, 1.6, 0.0)
+        let far = near.clone()
+        far.replay.set_swing(skill, 1.6, 0.8)
+        assert far.replay.land_m == near.replay.land_m
+        assert walk_s(far, 10i32, 0.0, 0.0, false) <= walk_s(near, 10i32, 0.0, 0.0, false)
+    }
 }
 
 test "Waiting enemies keep the damage of earlier swings, their poison and their Grasp" {
