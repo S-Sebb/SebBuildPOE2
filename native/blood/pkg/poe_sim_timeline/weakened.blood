@@ -1,5 +1,5 @@
 // What Curses and other debuffs take from the enemies that can attack the player.
-// ASSUMPTIONS.md G-MECH-26. One running average over time and over the living enemies of the
+// ASSUMPTIONS.md G-MECH-34. One running average over time and over the living enemies of the
 // pack; the walk from one pack to the next does not count, because nobody attacks there.
 namespace sebbuild.poe_sim_timeline
 
