@@ -23,6 +23,9 @@ struct FinalistPool {
     // Only failed probes stay outside the observed reference.
     probe_keys: Vec<str> = [],
     probe_scores: Vec<sebbuild.poe_types.SimResult> = [],
+    // O(1) indexes mirroring `keys` and `probe_keys` (multi-KB serialized states).
+    key_index: std.Map<str, u64> = std.Map.new<str, u64>(),
+    probe_index: std.Map<str, u64> = std.Map.new<str, u64>(),
     // Loadouts whose links were already searched for a playable one.
     rescued: Vec<str> = [],
     // Builds the final ranking left again right after a check had moved to them.
@@ -48,12 +51,8 @@ fn measure_or_reuse(
     st: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
 ) -> sebbuild.poe_types.SimResult {
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
-    for i in 0u64..pool.keys.len() {
-        if key == pool.keys[i] { return pool.measured[i].clone() }
-    }
-    for i in 0u64..pool.probe_keys.len() {
-        if key == pool.probe_keys[i] { return pool.probe_scores[i].clone() }
-    }
+    if pool.key_index.lookup(key) is .Some(i) { return pool.measured[i].clone() }
+    if pool.probe_index.lookup(key) is .Some(i) { return pool.probe_scores[i].clone() }
     // Never score under the relaxed admission gates or a short-probe floor.
     let stage = pool.scoring_stage
     let r = short.clone()
@@ -72,9 +71,10 @@ fn measure_batch(
 ) needs { std.tasks.Tasks } {
     let fresh = Vec.new<sebbuild.poe_types.BuildState>()
     let keys = Vec.new<str>()
+    let batch_seen = std.Set.new<str>()
     for st in bars {
         let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
-        if keys.contains(key) || pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
+        if pool.key_index.contains_str(key) || pool.probe_index.contains_str(key) || !batch_seen.insert(key.clone()) { continue }
         keys.push(key)
         fresh.push(st.clone())
     }
@@ -121,17 +121,21 @@ fn remember_measurement(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe
         && !respec_exceeded_with_csr(pool.prev, stage, st, bundle.csr)
         && pinned_res_gap(world, stage, st) is .None
         && pool.record(st, key, r) { return }
-    pool.probe_keys.push(key.clone())
-    pool.probe_scores.push(r.clone())
+    if !pool.probe_index.contains_str(key) {
+        pool.probe_index.insert(key.clone(), pool.probe_keys.len())
+        pool.probe_keys.push(key.clone())
+        pool.probe_scores.push(r.clone())
+    }
 }
 
 fn FinalistPool.record(mut pool: FinalistPool, st: sebbuild.poe_types.BuildState, key: str,
     r: sebbuild.poe_types.SimResult,
 ) -> bool {
-    if pool.keys.contains(key) { return false }
+    if pool.key_index.contains_str(key) { return false }
     let before = pool.benchmark.samples
     pool.benchmark.observe(r)
     if pool.benchmark.samples == before { return false }
+    pool.key_index.insert(key.clone(), pool.keys.len())
     pool.keys.push(key.clone())
     pool.states.push(st.clone())
     pool.measured.push(r.clone())
@@ -169,6 +173,7 @@ fn benchmark_finalists(
     damage_stage.damage_benchmark = .None
     let seen = std.Set.new<str>()
     let unique = Vec.new<sebbuild.poe_types.BuildState>()
+    let unique_keys = Vec.new<str>()
     let anchor = current.clone()
     if !finalist_tree_ok(bundle, stage, anchor) || respec_exceeded_with_csr(prev, stage, anchor, csr) {
         for candidate in candidates {
@@ -200,8 +205,8 @@ fn benchmark_finalists(
         if st.stage_num != stage.stage_num || st.build_id != spec.build_id
             || !stage_primary_skills_allowed_opt(st, stage) { continue }
         let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
-        if seen.contains(key) || pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
-        seen.insert(key)
+        if seen.contains(key) || pool.key_index.contains_str(key) || pool.probe_index.contains_str(key) { continue }
+        seen.insert(key.clone())
         if !stage_budget_ok(world.economy, st, stage)
             || respec_exceeded_with_csr(prev, stage, st, csr) { continue }
         if pinned_res_gap(world, stage, st) is .Some(gap) {
@@ -209,17 +214,21 @@ fn benchmark_finalists(
             append_pinned_res_repairs(world, stage, st, gap, mut repairs)
             for t in repairs {
                 let repaired_key = sebbuild.poe_opt_io.serialize_build_state_json(t)
-                if seen.contains(repaired_key) { continue }
-                seen.insert(repaired_key)
+                if seen.contains(repaired_key) || pool.key_index.contains_str(repaired_key) || pool.probe_index.contains_str(repaired_key) { continue }
+                seen.insert(repaired_key.clone())
                 unique.push(t.clone())
+                unique_keys.push(repaired_key)
             }
-        } else { unique.push(st.clone()) }
+        } else {
+            unique.push(st.clone())
+            unique_keys.push(key)
+        }
     }
     let missing = Vec.new<sebbuild.poe_types.BuildState>()
     let cached = Vec.new<Option<u64>>()
-    for st in unique.view_of() {
-        let hit = cache.index.lookup(sebbuild.poe_opt_io.serialize_build_state_json(st))
-        if hit is .None { missing.push(st.clone()) }
+    for i in 0u64..unique.len() {
+        let hit = cache.index.lookup(unique_keys[i])
+        if hit is .None { missing.push(unique[i].clone()) }
         cached.push(hit)
     }
     let fresh = eval_states_maybe_par(world, spec, stage, missing.view_of(), threads)
@@ -253,7 +262,7 @@ fn benchmark_finalists(
     for j in 0u64..shortlist.len() {
         let i = shortlist[j]
         if !stage_gates_met(unique[i], scores[j], damage_stage) { continue }
-        if pool.record(unique[i], sebbuild.poe_opt_io.serialize_build_state_json(unique[i]), scores[j]) {
+        if pool.record(unique[i], unique_keys[i], scores[j]) {
             eligible.push(i)
         }
     }
@@ -374,15 +383,13 @@ fn reselect_measured(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_ty
     if winner == pool.keys.len() { return false }
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
     if key == pool.keys[winner] { return false }
-    if pool.keys.contains(key) {
+    if pool.key_index.lookup(key) is .Some(i) {
         let current = measured_priority(stage, pool.benchmark, st, score)
         if current == rank && !best_legal_should_take_with_margin(world, spec, stage,
             pool.states[winner], pool.measured[winner], st, score, 1e-7) {
             if !pool.compare_mapping { return false }
             let priorities = measured_priorities(stage, pool)
-            for i in 0u64..pool.keys.len() {
-                if key == pool.keys[i] && !mapping_dominated(pool, priorities.view_of(), i) { return false }
-            }
+            if !mapping_dominated(pool, priorities.view_of(), i) { return false }
         }
     }
     st = pool.states[winner].clone()
