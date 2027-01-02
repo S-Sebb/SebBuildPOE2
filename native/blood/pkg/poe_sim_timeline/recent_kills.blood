@@ -64,7 +64,7 @@ fn live_replay(st: TimelineState, cfg: TimelineConfig, t: f64) -> PackReplay {
     let kills = st.recent_kills(t)
     if kills == 0i32 { return p }
     let base = std.f64.max(0.05, b.area_base)
-    p.radius_scale = p.radius_scale * std.f64.sqrt(1.0 + per_kill(b.area, b.area_each, b.area_cap, kills) / 100.0 / base)
+    p.scale_radii(p.radius_scale * std.f64.sqrt(1.0 + per_kill(b.area, b.area_each, b.area_cap, kills) / 100.0 / base))
     let herald = std.f64.sqrt(1.0 + b.area / 100.0 / base)
     p.hob_radius = p.hob_radius * herald
     p.hoi_radius = p.hoi_radius * herald

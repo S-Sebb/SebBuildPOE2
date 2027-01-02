@@ -26,8 +26,9 @@ pub struct PackReplay {
     pub level: i32 = 82i32,
     pub reset: ResetMode = .BreakOnUse,
     pub packs: i32 = 60i32,
-    pub weapon_m: f64 = 1.3,
-    pub strike_reach_m: f64 = 1.3,
+    pub weapon_m: f64 = 1.3,        // weapon and Strike Range
+    pub reach_m: f64 = 1.3,         // the same with Area of Effect, where that counts
+    pub reach_grows: bool = false,
     pub ambush_reach_m: f64 = 0.0,
     pub swing: Swing = Swing {},
     pub hob_radius: f64 = 1.5,
@@ -134,7 +135,7 @@ priv fn pack_travel(p: PackReplay, speed_pct: f64, kills: i32, x: f64, y: f64, a
     let k = (kills % p.size()).to_u64()
     if k == 0u64 { return gap_walk_s(p, speed_pct, dash_over_gap_m(p, ambush)) }
     let (u, v) = pack_position(p.layout, k)
-    let reach = std.f64.max(p.strike_reach_m, p.strike_zone_m(0i32))
+    let reach = std.f64.max(std.f64.max(p.reach_m, p.swing.dash_m), p.strike_zone_m(0i32))
     if ambush { reach = std.f64.max(reach, p.ambush_reach_m) }
     std.f64.max(0.0, distance(x, y, u, v) - reach) / (4.0 * speed)
 }

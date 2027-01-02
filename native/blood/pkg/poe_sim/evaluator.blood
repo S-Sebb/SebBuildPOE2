@@ -8102,7 +8102,7 @@ priv fn run_template_timeline_impl(
     }
     let replay = rflags.replay
     replay.set_swing(sk_low, rflags.weapon_range_m, ws_stats.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M))
-    replay.radius_scale = std.f64.sqrt(eff_aoe)
+    replay.set_area(std.f64.sqrt(eff_aoe), tpl.is_attack && tpl.is_melee && sk_spec.is_aoe && sk_spec.area_damage)
     // Herald_of_Ice.txt:125-146,342-348 and Herald_of_Chayula.txt:78-99,306-316.
     let hoi_area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + hoi_meta.inc_aoe) / 100.0) * hoi_meta.more_aoe
     replay.hoi_radius = (1.6 + 0.02 * rflags.hoi_quality) * std.f64.sqrt(std.f64.max(0.0, hoi_area))

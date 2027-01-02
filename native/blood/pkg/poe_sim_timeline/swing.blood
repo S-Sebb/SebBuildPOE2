@@ -66,9 +66,23 @@ pub fn swing_of(skill: str) -> Swing {
 pub fn PackReplay.set_swing(mut p: PackReplay, skill: str, weapon_m: f64, added_m: f64) {
     p.swing = swing_of(skill)
     p.weapon_m = std.f64.max(0.0, weapon_m + p.swing.range_m + added_m)
-    p.strike_reach_m = std.f64.max(p.weapon_m, p.swing.dash_m)
+    p.reach_m = p.weapon_m
     // Only a dash that needs an Ambush changes how the gap is paid.
     p.ambush_reach_m = if p.swing.ambush_dash_m > p.swing.dash_m { p.swing.ambush_dash_m } else { 0.0 }
+}
+
+/// The attack's Area of Effect as a multiplier of its radii. Assumption (ASSUMPTIONS.md
+/// G-CLR-08): a melee attack that deals area damage without a radius of its own also
+/// reaches that much further, or less far. Call after `set_swing`.
+pub fn PackReplay.set_area(mut p: PackReplay, radius_scale: f64, melee_area: bool) {
+    p.reach_grows = melee_area && p.swing.arc_deg > 0.0
+    p.scale_radii(radius_scale)
+}
+
+// PoB2 0.28 Modules/CalcOffence.lua:262-267 rounds a radius down to a whole percent.
+fn PackReplay.scale_radii(mut p: PackReplay, radius_scale: f64) {
+    p.radius_scale = radius_scale
+    if p.reach_grows { p.reach_m = p.weapon_m * std.f64.floor(100.0 * radius_scale + 1e-9) / 100.0 }
 }
 
 /// Distance an ordinary use of an attack covers by itself, in metres.
@@ -108,7 +122,7 @@ priv fn entry_side(pack: i32) -> (f64, f64) {
 // Stand where the character ends up facing target `kills`. A walk or step
 // stops at the edge of its range. A dash lands at the weapon's own range.
 fn approach(mut st: TimelineState, cfg: TimelineConfig, kills: i32, ambush: bool) {
-    let p = cfg.replay
+    let p = live_replay(st, cfg, st.t)
     let n = p.size()
     if n == 0i32 { return }
     let (u, v) = pack_position(p.layout, (kills % n).to_u64())
@@ -120,10 +134,10 @@ fn approach(mut st: TimelineState, cfg: TimelineConfig, kills: i32, ambush: bool
     }
     let d = distance(st.stand_x, st.stand_y, u, v)
     st.dashed = false
-    if d <= p.weapon_m + 1e-9 { return }
+    if d <= p.reach_m + 1e-9 { return }
     let dash = if ambush { std.f64.max(p.swing.dash_m, p.swing.ambush_dash_m) } else { p.swing.dash_m }
     st.dashed = dash > 0.0
-    let stop = if st.dashed || p.swing.zone_m > 0.0 { std.f64.max(0.0, p.weapon_m + p.swing.landing_m) } else { p.weapon_m }
+    let stop = if st.dashed || p.swing.zone_m > 0.0 { std.f64.clamp(p.weapon_m + p.swing.landing_m, 0.0, p.reach_m) } else { p.reach_m }
     st.stand_x = u + (st.stand_x - u) * stop / d
     st.stand_y = v + (st.stand_y - v) * stop / d
 }
@@ -134,7 +148,7 @@ fn swing_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64, ambush: bool)
     let (u, v) = pack_position(p.layout, aim)
     let (a, b) = pack_position(p.layout, other)
     let d = distance(x, y, a, b)
-    if d > p.weapon_m + 1e-9 { return false }
+    if d > p.reach_m + 1e-9 { return false }
     if arc >= 360.0 || d < 1e-9 { return true }
     let facing = distance(x, y, u, v)
     if facing < 1e-9 { return true }
@@ -160,7 +174,7 @@ fn path_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64, length: f64, h
 fn swing_through(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, hit: SwingHit,
 ) {
-    let p = cfg.replay
+    let p = live_replay(st, cfg, t)
     let n = p.size()
     if n == 0i32 || (hit.damage <= 0.0 && hit.dash_damage <= 0.0) { return }
     let aim = st.packs_killed % n
@@ -295,7 +309,7 @@ fn in_strike_zone(st: TimelineState, cfg: TimelineConfig, kills: i32) -> bool {
 // around you and moving forward"). Use the time of a hit to move towards the next enemy
 // out of reach, as far as everyone now in reach stays there.
 fn drift(mut st: TimelineState, cfg: TimelineConfig, metres: f64) {
-    let p = cfg.replay
+    let p = live_replay(st, cfg, st.t)
     let n = p.size()
     if n == 0i32 || st.entered != st.packs_killed / n { return }
     let aim = st.packs_killed % n
@@ -304,18 +318,18 @@ fn drift(mut st: TimelineState, cfg: TimelineConfig, metres: f64) {
     for j in (aim + 1i32)..n {
         let (a, b) = pack_position(p.layout, j.to_u64())
         if next < 0i32 && st.nearby_damage[j.to_u64()] < pack_life(cfg, pack + j)
-            && distance(st.stand_x, st.stand_y, a, b) > p.weapon_m + 1e-9 { next = j }
+            && distance(st.stand_x, st.stand_y, a, b) > p.reach_m + 1e-9 { next = j }
     }
     if next < 0i32 { return }
     let (u, v) = pack_position(p.layout, next.to_u64())
     let d = distance(st.stand_x, st.stand_y, u, v)
     let (dx, dy) = ((u - st.stand_x) / d, (v - st.stand_y) / d)
-    let go = std.f64.min(metres, d - p.weapon_m)
+    let go = std.f64.min(metres, d - p.reach_m)
     for j in aim..n {
         if j != aim && st.nearby_damage[j.to_u64()] >= pack_life(cfg, pack + j) { continue }
         let (a, b) = pack_position(p.layout, j.to_u64())
         let (x, y) = (st.stand_x - a, st.stand_y - b)
-        let inside = p.weapon_m * p.weapon_m - x * x - y * y
+        let inside = p.reach_m * p.reach_m - x * x - y * y
         if inside < -1e-6 {
             if j == aim { return }
             continue
