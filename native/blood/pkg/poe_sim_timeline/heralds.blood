@@ -1125,16 +1125,15 @@ fn apply_heralds_from_query(
 
     // Clear pack transition resets temporary single-pack ground/debuff state.
     let clear = match st.scenario { .Clear => true, _ => false }
-    if clear {
-        st.util.boosts.intimidated_until = -1.0
-        st.util.gear.intimidated_until = -1.0
-    }
     // What a Warcry or the ground does holds for the whole pack, and never for the next one.
     if (if n > 0i32 { next % n == 0i32 } else { clear }) {
         st.util.shocked_ground_until = -1.0
         st.util.intimidate_until = -1.0
         st.util.fate_link_until = -1.0
     }
+    // A hit Intimidates the enemies it strikes, and those keep their own time in `near`.
+    st.util.boosts.intimidated_until = -1.0
+    st.util.gear.intimidated_until = -1.0
     // Dread Longsword (`Two_Hand_Swords.txt:248-254`, `Keywords.txt:2730-2733`):
     // "Intimidate enemies in your Presence on kill" — 4.0s duration, 10% increased damage taken.
     if cfg.intimidate_on_kill {

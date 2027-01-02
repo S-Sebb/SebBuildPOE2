@@ -10,3 +10,19 @@ test "Surprise Attack blinds a boss with the hit that finds it at full Life" {
     // Blind from the first hit on, 4 of 10 seconds, at 20% less Accuracy.
     assert std.f64.abs(rep.weakness.accuracy - 0.92) < 0.011
 }
+
+test "An enemy Intimidated by a hit does not pass it on when it dies" {
+    let scenarios: [ScenarioKind; 2] = [.Clear, .ExpeditionClear]
+    for scenario in scenarios {
+        let cfg = make_base_cfg(scenario, 2.0)
+        cfg.pack_hp = 500.0
+        let st = TimelineState.new(cfg.clone())
+        st.util.gear.intimidated_until = 4.0
+        st.util.boosts.intimidated_until = 4.0
+        let sh = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+        step_herald_effects(mut st, cfg, sh, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: false, no_dot: true })
+        let _ = sebbuild.combat_sim.combat_session_drop(sh)
+        assert st.packs_killed == 1i32
+        assert st.util.gear.intimidated_until < 0.0 && st.util.boosts.intimidated_until < 0.0
+    }
+}
