@@ -1583,13 +1583,6 @@ pub fn run_unified_audit_only_ex(
     }
 }
 
-pub fn run_unified_audit_only(
-    repo_root: str,
-    uargs: UnifiedArgs,
-) -> CmdOutput needs { std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    run_unified_audit_only_ex(repo_root, uargs, false)
-}
-
 priv fn is_positive_finite(v: f64) -> bool {
     std.f64.is_finite(v) && v > 0.0
 }
@@ -2313,13 +2306,6 @@ priv fn run_unified_export_only_validated(
     }
 }
 
-pub fn run_unified_export_only(
-    repo_root: str,
-    uargs: UnifiedArgs,
-) -> CmdOutput needs { std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
-    run_unified_export_only_ex(repo_root, uargs, false)
-}
-
 priv fn clone_opt_str_u(opt: Option<str>) -> Option<str> {
     match opt {
         .Some(s) => .Some(s.clone()),
@@ -2917,11 +2903,4 @@ pub fn run_unified_optimize_ex(
         stdout: stdout_buf.to_str() ?? "",
         stderr: stderr_buf.to_str() ?? "",
     }
-}
-
-pub fn run_unified_optimize(
-    repo_root: str,
-    uargs: UnifiedArgs,
-) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks, std.sys.Stdio } {
-    run_unified_optimize_ex(repo_root, uargs, false)
 }

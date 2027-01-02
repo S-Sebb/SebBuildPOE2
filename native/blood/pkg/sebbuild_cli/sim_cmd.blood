@@ -365,10 +365,3 @@ pub fn run_sim_command_ex(
         stderr: stderr_buf.to_str() ?? "",
     }
 }
-
-pub fn run_sim_command(
-    repo_root: str,
-    sargs: SimArgs,
-) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    run_sim_command_ex(repo_root, sargs, false)
-}
