@@ -997,6 +997,20 @@ test "W16A-02 skill acquisition provenance, min obtainable level, and conditiona
     assert !skill_is_item_exclusive("Eviscerate")
     assert skill_granting_unique_name("Eviscerate") == ""
 
+    // All 16 base-item-granted skills (Sceptres/Staves/Wands) are obtainable & item-exclusive
+    // while keeping skill_granting_unique_name == "".
+    for name in [
+        "Purity of Fire", "Purity of Ice", "Purity of Lightning",
+        "Discipline", "Malice", "Feast of Flesh", "Decompose",
+        "Chaos Bolt", "Firebolt", "Power Siphon", "Bone Blast",
+        "Soulrend", "Mana Drain", "Freezing Shards", "Solar Orb", "Living Bomb",
+    ] {
+        assert skill_is_base_item_granted(name)
+        assert skill_is_item_exclusive(name)
+        assert skill_is_obtainable_in_poe2_1_0(db, name)
+        assert skill_granting_unique_name(name) == ""
+    }
+
     // Ascendancy-exclusive skills & granting node IDs (tree-1.0.0.json)
     assert skill_is_ascendancy_exclusive("Herald of Chayula")
     assert skill_granting_asc_node("Herald of Chayula") == 34817i32

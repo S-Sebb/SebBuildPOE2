@@ -71,13 +71,20 @@ test "W2B-G1: all ascendancy and item granted skills load with Priority-1 GGPK l
     assert skill_item_granted_level("Bursting Fen Toad") == 10i32
 
     // Base-granted / multi-source skills must NOT be falsely locked to one unique
-    // (Shrine Sceptres grant Purity of Fire/Ice/Lightning in Data/Bases/sceptre.lua:60-92).
-    assert skill_granting_unique_name("Purity of Fire") == ""
-    assert skill_granting_unique_name("Purity of Ice") == ""
-    assert skill_granting_unique_name("Purity of Lightning") == ""
-    assert skill_granting_unique_name("Discipline") == ""
-    assert skill_granting_unique_name("Malice") == ""
-    assert skill_granting_unique_name("Chaos Bolt") == ""
-    assert skill_granting_unique_name("Decompose") == ""
+    // (Shrine Sceptres grant Purity of Fire/Ice/Lightning in Data/Bases/sceptre.lua:60-92),
+    // yet MUST have positive PoE2 1.0 provenance via skill_is_base_item_granted / skill_is_item_exclusive.
+    for name in [
+        "Purity of Fire", "Purity of Ice", "Purity of Lightning",
+        "Discipline", "Malice", "Feast of Flesh", "Decompose",
+        "Chaos Bolt", "Firebolt", "Power Siphon", "Bone Blast",
+        "Soulrend", "Mana Drain", "Freezing Shards", "Solar Orb", "Living Bomb",
+    ] {
+        assert skill_is_base_item_granted(name)
+        assert skill_is_item_exclusive(name)
+        assert skill_is_obtainable_in_poe2_1_0(db, name)
+        assert skill_granting_unique_name(name) == ""
+    }
+    assert !skill_is_base_item_granted("Icestorm")
+    assert !skill_is_base_item_granted("Eviscerate")
     }
 }

@@ -467,6 +467,30 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
     out
 }
 
+/// Exact list of base-item-granted skills (Sceptres/Staves/Wands) loaded in `ggpk_granted_skills()`
+/// that are NOT exclusive to a single unique (so `skill_granting_unique_name` remains `""`).
+pub fn skill_is_base_item_granted(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "purity of fire"
+            | "purity of ice"
+            | "purity of lightning"
+            | "discipline"
+            | "malice"
+            | "feast of flesh"
+            | "decompose"
+            | "chaos bolt"
+            | "firebolt"
+            | "power siphon"
+            | "bone blast"
+            | "soulrend"
+            | "mana drain"
+            | "freezing shards"
+            | "solar orb"
+            | "living bomb" => true,
+        _ => false,
+    }
+}
+
 /// Exact extra unique-exclusive skill-to-unique mapping (only skills NOT granted by any base item).
 /// Purity of Fire/Ice/Lightning are granted by base Shrine Sceptres (Data/Bases/sceptre.lua:60-92).
 pub fn extra_unique_exclusive_granter(norm_skill: str) -> str {

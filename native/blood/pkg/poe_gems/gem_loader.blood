@@ -397,6 +397,9 @@ pub fn skill_is_item_exclusive(name: str) -> bool {
     if !skill_granting_unique_name(name).is_empty() {
         return true
     }
+    if skill_is_base_item_granted(name) {
+        return true
+    }
     match sebbuild.poe_types.norm_key(name) {
         // Offhand / default weapon skills (Two_Hand_Swords.txt:149,199,302,655; Daggers.txt:101)
         "parry" | "sword slash" | "dagger stab" => true,

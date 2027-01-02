@@ -2453,14 +2453,8 @@ pub fn simulate_timeline_with_ctx<C>(
         if total_ward_cost > 0.0 && cfg.max_ward < total_ward_cost - 1e-9 {
             st.ward_cost_failed = true
         }
-        let unscaled_ward_cost = hit.ward_cost
-            + (hit.mana_cost + hit.life_cost) * cfg.procs.ward_cost_pct_of_cost
-        if unscaled_ward_cost > 0.0 && cfg.procs.added_phys_pct_ward_cost > 0.0 && !no_damage && h_tot > 0.0 {
-            let bonus_phys = unscaled_ward_cost * cfg.procs.added_phys_pct_ward_cost / 100.0
-            h_pp = h_pp + bonus_phys
-            h_tot = h_tot + bonus_phys
-            st_dmg = st_dmg + bonus_phys * eff_n_hits.to_f64() * frac
-        }
+        // Note: `added_phys_pct_ward_cost` (Runic Infusion / Olroth's Hubris) is already
+        // folded pre-scaling into `hit_template` in `evaluator.blood` before commit.
         if hit.self_phys_mana_scale > 0.0 && mana_spent > 0.0 && !cfg.blood_magic {
             let sb_dmg: f64 = mana_spent * hit.self_phys_mana_scale
             if sb_dmg > 0.0 {

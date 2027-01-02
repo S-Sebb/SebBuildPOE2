@@ -9618,6 +9618,12 @@ priv fn fix3b_phys_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput
     HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
 }
 
+priv fn fix3b_ward_phys_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.ward_cost = 100.0
+    h
+}
+
 priv fn fix3b_big_kill_hit(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
     HitEvalOutput.simple_phys(0.5, 5000.0, 0.0)
 }
@@ -9868,7 +9874,7 @@ test "Fix3B-6 P1 regressions: Dark Torture, Blackflame, gained-damage mitigation
     let r_vm1 = simulate_timeline(cfg_vm1, fix3b_light_elec_hit)
     assert r_vm1.direct_dps >= r_vm0.direct_dps
 
-    // 7. Olroth's Hubris / Runic Infusion ward_cost_pct_of_max does NOT double-count post-mitigation.
+    // 7. Olroth's Hubris / Runic Infusion ward_cost_pct_of_max and hit.ward_cost do NOT double-count post-commit.
     let cfg_w0 = make_base_cfg(.Boss, 1.0)
     cfg_w0.max_ward = 1000.0
     let cfg_w1 = cfg_w0.clone()
@@ -9877,6 +9883,24 @@ test "Fix3B-6 P1 regressions: Dark Torture, Blackflame, gained-damage mitigation
     let rw0 = simulate_timeline(cfg_w0, fix3b_phys_hit)
     let rw1 = simulate_timeline(cfg_w1, fix3b_phys_hit)
     assert std.f64.abs(rw1.direct_dps - rw0.direct_dps) < 1e-6
+    assert rw1.ward_cost_ok
+
+    // Non-zero hit.ward_cost + added_phys_pct_ward_cost must not leak post-commit bonus_phys into h_pp/h_tot/st_dmg.
+    let cfg_w2_base = make_base_cfg(.Boss, 1.0)
+    cfg_w2_base.max_ward = 1000.0
+    let cfg_w2_inf = cfg_w2_base.clone()
+    cfg_w2_inf.procs.added_phys_pct_ward_cost = 25.0
+    let rw2_base = simulate_timeline(cfg_w2_base, fix3b_ward_phys_hit)
+    let rw2_inf = simulate_timeline(cfg_w2_inf, fix3b_ward_phys_hit)
+    assert rw2_inf.ward_cost_ok && rw2_inf.fault == .None
+    assert std.f64.abs(rw2_inf.direct_dps - rw2_base.direct_dps) < 1e-6
+    assert std.f64.abs(rw2_inf.dot_dps - rw2_base.dot_dps) < 1e-6
+
+    // Unaffordable Ward cost must still mark ward_cost_ok == false / PoolFault.WardUnpaid.
+    let cfg_w_fail = cfg_w2_inf.clone()
+    cfg_w_fail.max_ward = 50.0
+    let rw_fail = simulate_timeline(cfg_w_fail, fix3b_ward_phys_hit)
+    assert !rw_fail.ward_cost_ok && rw_fail.fault == .WardUnpaid
 
     // 8. Mórrigan's Insight reports guard uptime/value and Cold Thorns DPS.
     let cfg_m = make_base_cfg(.Boss, 2.0)
