@@ -319,6 +319,187 @@ priv fn is_necromantic_talisman_active(state: sebbuild.poe_types.BuildState, ws:
     has_allocated_node_for_ws(state, ws, sebbuild.poe_sim_stats.NODE_NECROMANTIC_TALISMAN)
 }
 
+// Zero-allocation ASCII case-insensitive equality against an already-normalized
+// lowercase single-spaced literal. Falls back to `norm_key` only if `s` contains
+// non-ASCII bytes or leading/double/control whitespace.
+fn eq_norm_ascii(s: str, lower_literal: str) -> bool {
+    let n = s.len()
+    let m = lower_literal.len()
+    if n == m {
+        let space = true
+        let ok = true
+        let i = 0u64
+        while i < n {
+            let b = s.byte(i)
+            if b == 32u8 {
+                if space || lower_literal.byte(i) != 32u8 { ok = false; break }
+                space = true
+            } else if b >= 33u8 && b <= 126u8 {
+                let lb = if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+                if lb != lower_literal.byte(i) { ok = false; break }
+                space = false
+            } else {
+                // Non-ASCII or control whitespace: fall back to canonical norm_key.
+                return sebbuild.poe_types.norm_key(s) == lower_literal
+            }
+            i = i + 1u64
+        }
+        if ok && !space { return true }
+        // Could still match after whitespace normalization only if leading/double space?
+        // Here n == m so trimming/collapsing would strictly shorten s; cannot equal lower_literal.
+        return false
+    }
+    // Check quickly if s is plain single-spaced ASCII; if so, lengths differ -> cannot match.
+    let space2 = true
+    let plain = true
+    let j = 0u64
+    while j < n {
+        let b = s.byte(j)
+        if b == 32u8 {
+            if space2 { plain = false; break }
+            space2 = true
+        } else if b >= 33u8 && b <= 126u8 {
+            space2 = false
+        } else {
+            plain = false
+            break
+        }
+        j = j + 1u64
+    }
+    if plain && !space2 { return false }
+    sebbuild.poe_types.norm_key(s) == lower_literal
+}
+
+priv fn is_granted_skill_name(sn: str) -> bool {
+    match sn {
+        "sorcery ward" | "meditate" | "virtuous barrier" | "void illusion"
+        | "time freeze" | "time snap" | "moment of vulnerability"
+        | "ezomyte standard" | "kalguuran standard" | "karui standard"
+        | "maraketh standard" | "vaal standard" | "unbound avatar"
+        | "elemental expression" | "blood boil" | "hollow focus"
+        | "hollow resonance" | "bloodstalker" | "conduit of the stormy seas"
+        | "forge of the molten one" | "tempest of the snowy peaks"
+        | "honourbound blade" | "summon squire" | "temper weapon"
+        | "supporting fire" | "purity of fire" | "purity of ice"
+        | "purity of lightning" | "discipline" | "malice"
+        | "life remnants" | "feast of flesh" | "lightning bolt"
+        | "flamewalker" | "fangs of agnar" | "curtain call"
+        | "idle hands" | "arctic cyclone" | "decompose"
+        | "thundergod's wrath" | "bursting fen toad" | "icestorm" => true,
+        _ => false,
+    }
+}
+
+priv struct UniqueScanBundle {
+    pub active_idxs: Vec<u64>,
+    pub nt_active: bool,
+    pub has_uniques: bool,
+    pub bespoke_ab: sebbuild.poe_uniques.BespokeAbEffects,
+    pub bespoke_cd: sebbuild.poe_uniques.BespokeCdState,
+    pub drawbacks: sebbuild.poe_uniques.DrawbackSummary,
+    pub has_ancestral_bond: bool,
+    pub max_endurance_charges: i32 = 3i32,
+}
+
+priv fn UniqueScanBundle.build(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    nt_active: bool,
+) -> UniqueScanBundle {
+    let active_idxs = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    let has_uniques = false
+    let has_any_weapon = false
+    for idx in active_idxs.view_of() {
+        if idx >= state.items.len() { continue }
+        let it = state.items[idx]
+        match it.slot {
+            .Weapon1 | .Offhand1 | .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => {
+                if !it.base_name.is_empty() { has_any_weapon = true }
+            },
+            _ => {},
+        }
+        if it.rarity == .Unique && !(nt_active && it.slot == .Amulet) {
+            has_uniques = true
+        }
+    }
+    if !has_uniques {
+        let ab = sebbuild.poe_uniques.BespokeAbEffects.default()
+        ab.has_any_weapon = has_any_weapon
+        return UniqueScanBundle {
+            active_idxs: active_idxs,
+            nt_active: nt_active,
+            has_uniques: false,
+            bespoke_ab: ab,
+            bespoke_cd: sebbuild.poe_uniques.BespokeCdState {},
+            drawbacks: sebbuild.poe_uniques.DrawbackSummary.default(),
+            has_ancestral_bond: false,
+        }
+    }
+    let unique_items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for idx in active_idxs.view_of() {
+        if idx >= state.items.len() { continue }
+        let it = state.items[idx]
+        if it.rarity == .Unique && !(nt_active && it.slot == .Amulet) {
+            unique_items.push(it.clone())
+        }
+    }
+    let bespoke_ab = sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(
+        state.items.view_of(),
+        active_idxs.view_of(),
+        nt_active,
+    )
+    let bespoke_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(
+        state.items.view_of(),
+        active_idxs.view_of(),
+        nt_active,
+    )
+    let drawbacks = sebbuild.poe_uniques.collect_drawback_summary(unique_items.view_of())
+    let has_ab = sebbuild.poe_uniques.has_gear_ancestral_bond(unique_items.view_of())
+    let max_end_ch = if drawbacks.nebuloch {
+        sebbuild.poe_uniques.gear_max_endurance_charges(active_items_for_ws_vec(state, ws).view_of())
+    } else {
+        3i32
+    }
+    UniqueScanBundle {
+        active_idxs: active_idxs,
+        nt_active: nt_active,
+        has_uniques: true,
+        bespoke_ab: bespoke_ab,
+        bespoke_cd: bespoke_cd,
+        drawbacks: drawbacks,
+        has_ancestral_bond: has_ab,
+        max_endurance_charges: max_end_ch,
+    }
+}
+
+priv fn UniqueScanBundle.bespoke_ab_for(
+    ub: UniqueScanBundle,
+    state: sebbuild.poe_types.BuildState,
+    ignore_amulet: bool,
+) -> sebbuild.poe_uniques.BespokeAbEffects {
+    if ignore_amulet == ub.nt_active {
+        return ub.bespoke_ab
+    }
+    if !ub.has_uniques {
+        return ub.bespoke_ab
+    }
+    sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(state.items.view_of(), ub.active_idxs.view_of(), ignore_amulet)
+}
+
+priv fn UniqueScanBundle.bespoke_cd_for(
+    ub: UniqueScanBundle,
+    state: sebbuild.poe_types.BuildState,
+    ignore_amulet: bool,
+) -> sebbuild.poe_uniques.BespokeCdState {
+    if ignore_amulet == ub.nt_active {
+        return ub.bespoke_cd
+    }
+    if !ub.has_uniques {
+        return ub.bespoke_cd
+    }
+    sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), ub.active_idxs.view_of(), ignore_amulet)
+}
+
 priv fn is_valid_amulet_anoint_node_in_raw(
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     raw_id: i32,
@@ -1194,21 +1375,27 @@ priv fn collect_jewel_eval_mode(
     // cannot leak Flesh Crucible, Prism of Belief, or global stats into WS2/WS3.
     let alloc_ids = collect_ws_node_raw_ids(state, ws)
     let alloc_mask = world.jewel_geom.raw_ids_to_mask(alloc_ids.view_of())
+    let all_conv_opts = Vec.new<Option<sebbuild.poe_jewels.Jewel>>()
     let all_converted = Vec.new<sebbuild.poe_jewels.Jewel>()
     for jr_v in state.jewels.view_of() {
-        match jewel_record_to_poe_jewel(jr_v) {
-            .Some(jw_v) => all_converted.push(jw_v),
+        let conv = jewel_record_to_poe_jewel(jr_v)
+        match conv {
+            .Some(jw_v) => all_converted.push(jw_v.clone()),
             .None => {},
         }
+        all_conv_opts.push(conv)
     }
     let (voices_unlocked, _) = world.jewel_geom.collect_voices_unlocked_sockets(
         alloc_mask,
         all_converted.view_of(),
     )
     let ws_jewel_records = Vec.new<sebbuild.poe_types.JewelRecord>()
-    for jr_f in state.jewels.view_of() {
+    let ws_jewel_orig_idx = Vec.new<u64>()
+    for ji in 0u64..state.jewels.len() {
+        let jr_f = state.jewels[ji]
         if is_jewel_socket_active_on_ws(jr_f.socket_nid, world.jewel_geom, alloc_mask, voices_unlocked) {
             ws_jewel_records.push(jr_f.clone())
+            ws_jewel_orig_idx.push(ji)
         }
     }
     let prism_bonuses = dedup_prism_skill_bonuses(ws_jewel_records.view_of())
@@ -1222,7 +1409,8 @@ priv fn collect_jewel_eval_mode(
     let poe_jewels = Vec.new<sebbuild.poe_jewels.Jewel>()
     let need_node_stats: bool = false
     let saw_valid_prism: bool = false
-    for jr in ws_jewel_records.view_of() {
+    for wji in 0u64..ws_jewel_records.len() {
+        let jr = ws_jewel_records[wji]
         if jr.kind == .PrismOfBelief {
             if saw_valid_prism {
                 continue
@@ -1234,13 +1422,13 @@ priv fn collect_jewel_eval_mode(
         // Convert ALL 16 JewelKind variants for `poe_jewels.aggregate_jewel_loadout_stats`.
         // NEVER push precompiled `jr.stats` or `flesh_crucible_stat_deltas(jr)` directly here:
         // `aggregate_jewel_loadout_stats` already applies Flesh Crucible penalties once.
-        match jewel_record_to_poe_jewel(jr) {
+        match all_conv_opts[ws_jewel_orig_idx[wji]] {
             .Some(jw) => {
                 match jw {
                     .Megalomaniac(_) | .TimeLost(_) => { need_node_stats = true },
                     _ => {},
                 }
-                poe_jewels.push(jw)
+                poe_jewels.push(jw.clone())
             },
             .None => {
                 // Malformed Pale Sovereign's Demand records must NOT credit stats or escape legality.
@@ -2386,15 +2574,20 @@ priv fn resolve_skill_and_supports_with_proj(
     is_boss: bool,
     proj_active: bool,
 ) -> (sebbuild.poe_types.SkillSpec, Vec<sebbuild.poe_types.SupportEffect>, SupportFoldMeta) {
-    let spec: sebbuild.poe_types.SkillSpec = match sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) {
-        .Some(sid) => world.gems.skills[sid.to_u64()].clone(),
-        .None => fallback_skill_spec(eq.name, false),
+    let sk_id_u = eq.skill_id.to_u64()
+    let spec: sebbuild.poe_types.SkillSpec = if sk_id_u < world.gems.skills.len() && world.gems.skills[sk_id_u].name == eq.name {
+        world.gems.skills[sk_id_u].clone()
+    } else {
+        match sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) {
+            .Some(sid) => world.gems.skills[sid.to_u64()].clone(),
+            .None => fallback_skill_spec(eq.name, false),
+        }
     }
     let sups = Vec.new<sebbuild.poe_types.SupportEffect>()
     let meta = SupportFoldMeta.empty()
     meta.sustained = has_skill_type_tag(world, spec, "Sustained")
     // Deadly Invocations (29288) applies only to spells invoked by an Invocation.
-    meta.is_invocation_triggered = spec.is_spell && sebbuild.poe_types.norm_key(eq.triggered_by).contains("invocation")
+    meta.is_invocation_triggered = spec.is_spell && !eq.triggered_by.is_empty() && sebbuild.poe_types.norm_key(eq.triggered_by).contains("invocation")
     let is_atk: bool = spec.is_attack
     let is_sp: bool = spec.is_spell && !spec.is_attack
     let is_proj: bool = spec.is_projectile && proj_active
@@ -2408,7 +2601,8 @@ priv fn resolve_skill_and_supports_with_proj(
         if !meta.strike { meta.attack_procs.ancestral_more = 0.30 }
         else if !skill_has_usage_condition(world, spec) { meta.attack_procs.ancestral_echoes = 1.0 }
     }
-    for sn in eq.supports.view_of() {
+    for si in 0u64..eq.supports.len() {
+        let sn = eq.supports[si]
         let sn_low = sebbuild.poe_types.norm_key(sn)
         fold_use_support(mut meta.use_supports, sn_low)
         // Maim.txt:53-66, Mobility.txt:42-46, supports_1.0.1.json:3806-3866
@@ -2448,7 +2642,15 @@ priv fn resolve_skill_and_supports_with_proj(
             // Priority-1 `supports_1.0.1.json`: `Life Leech III` adds `life_leech_from_source_not_removed_at_full_life`.
             meta.life_leech_persist_at_full_life = true
         }
-        match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
+        let sup_lookup: Option<u16> = if si < eq.support_ids.len()
+            && eq.support_ids[si].to_u64() < world.gems.supports.len()
+            && world.gems.supports[eq.support_ids[si].to_u64()].name == sn
+        {
+            .Some(eq.support_ids[si])
+        } else {
+            world.gems.support_by_norm.lookup(sn_low)
+        }
+        match sup_lookup {
             .Some(sup_id) => {
                 let se = world.gems.supports[sup_id.to_u64()].clone()
                 if spec.base_spirit > 0.0 && se.refuses_spirit_skills { continue }
@@ -3244,6 +3446,24 @@ priv fn build_template_opts(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     sup_meta: SupportFoldMeta,
 ) -> sebbuild.poe_sim_hit.TemplateBuildOptions {
+    let ub = UniqueScanBundle.build(state, ws, is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled)
+    build_template_opts_with_bundle(world, state, sk_spec, ws, is_boss, is_exp, tree_flags, ws_stats, sup_meta, ub, true, true)
+}
+
+priv fn build_template_opts_with_bundle(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    ws: u8,
+    is_boss: bool,
+    is_exp: bool,
+    tree_flags: TreeExtraFlags,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    sup_meta: SupportFoldMeta,
+    ub: UniqueScanBundle,
+    has_trinity: bool,
+    has_archmage: bool,
+) -> sebbuild.poe_sim_hit.TemplateBuildOptions {
     let opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
     let atk_ov_s: f64 = effective_attack_time_override_s(sk_spec)
     // `poe_sim_hit.build_skill_hit_template_with_opts` already applies `max_stages`/`more_per_stage`
@@ -3395,10 +3615,9 @@ priv fn build_template_opts(
     }
 
     let nt_active: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
-    let active_tpl_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
     let shield_ar_raw: f64 = 0.0
     let shield_ev_raw: f64 = 0.0
-    for item_idx in active_tpl_its.view_of() {
+    for item_idx in ub.active_idxs.view_of() {
         let it = state.items[item_idx]
         if nt_active && it.slot == .Amulet {
             continue
@@ -3442,11 +3661,7 @@ priv fn build_template_opts(
         }
     }
     // W2-U4 bespoke combat/defense uniques (`bespoke_cd.blood`).
-    let cd_state = sebbuild.poe_uniques.scan_bespoke_cd_items(
-        state.items.view_of(),
-        active_tpl_its.view_of(),
-        nt_active,
-    )
+    let cd_state = ub.bespoke_cd_for(state, nt_active)
     if cd_state.has(sebbuild.poe_uniques.BESPOKE_CD_PAINTERS_SERVANT)
         || cd_state.has(sebbuild.poe_uniques.BESPOKE_CD_VOLTAXIC_RIFT)
     {
@@ -3479,8 +3694,7 @@ priv fn build_template_opts(
     opts.skill_conv_phys_light = sc_l
     opts.skill_conv_phys_chaos = sc_ch
     // Wave 2A Shard W2-U3 bespoke combat uniques (`[0:250]`)
-    let nt_active_tpl: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
-    let bespoke_ab = sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(state.items.view_of(), active_tpl_its.view_of(), nt_active_tpl)
+    let bespoke_ab = ub.bespoke_ab_for(state, nt_active)
     let df_gft = sebbuild.poe_uniques.bespoke_doomfletch_extra_gft(bespoke_ab, sk_spec.is_attack)
     if df_gft > 0.0 {
         opts.has_extra_gft = true
@@ -3526,10 +3740,10 @@ priv fn build_template_opts(
     if hrim_aft > 0.0 {
         opts.attack_procs.aftershock_chance = opts.attack_procs.aftershock_chance + hrim_aft
     }
-    let (tr_m30, tr_q_spd) = resolve_trinity_for_opts(world, state, ws, ws_stats, opts.gemling_alt_quality)
+    let (tr_m30, tr_q_spd) = resolve_trinity_for_opts_guarded(world, state, ws, ws_stats, opts.gemling_alt_quality, has_trinity)
     opts.trinity_more_per_30 = tr_m30
     opts.trinity_q_speed_inc = tr_q_spd
-    opts.extra_flat_mana_cost = opts.extra_flat_mana_cost + resolve_archmage_mana_cost_for_opts(world, state, ws, ws_stats, sk_spec, opts.gemling_alt_quality)
+    opts.extra_flat_mana_cost = opts.extra_flat_mana_cost + resolve_archmage_mana_cost_for_opts_guarded(world, state, ws, ws_stats, sk_spec, opts.gemling_alt_quality, has_archmage)
     opts.is_shield_skill = has_skill_type_tag(world, sk_spec, "ShieldSkill")
     if opts.has_shield && (shield_ar_raw > 0.0 || shield_ev_raw > 0.0) {
         let shield_def_mult: f64 = std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT) / 100.0)
@@ -3589,9 +3803,18 @@ priv fn apply_bespoke_ab_to_ws_stats_ex(
     target_ignited: bool,
     mut ws_sk: sebbuild.poe_types.ResolvedWeaponSetStats,
 ) {
-    let idxs = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
-    let nt_active_ab: bool = is_necromantic_talisman_active(state, ws)
-    let fx = sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(state.items.view_of(), idxs.view_of(), nt_active_ab)
+    let ub = UniqueScanBundle.build(state, ws, is_necromantic_talisman_active(state, ws))
+    apply_bespoke_ab_to_ws_stats_with_bundle(state, sk_spec, target_ignited, ub, mut ws_sk)
+}
+
+priv fn apply_bespoke_ab_to_ws_stats_with_bundle(
+    state: sebbuild.poe_types.BuildState,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    target_ignited: bool,
+    ub: UniqueScanBundle,
+    mut ws_sk: sebbuild.poe_types.ResolvedWeaponSetStats,
+) {
+    let fx = ub.bespoke_ab
     let (br_min, br_max) = sebbuild.poe_uniques.bespoke_brutus_added_fire(fx, sk_spec.is_attack, ws_sk.str_val)
     if br_min > 0.0 || br_max > 0.0 {
         ws_sk.stats.add(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN, br_min)
@@ -3613,8 +3836,7 @@ priv fn apply_bespoke_ab_to_ws_stats_ex(
         ws_sk.stats.add(sebbuild.poe_types.STAT_POISON_CHANCE_PCT, apep_poi)
     }
     // BUG3B-U2-003: Ensure Essentia Sanguis clears per-skill Life Leech too (by_skill is cloned before drawback mutation).
-    let du_sk = sebbuild.poe_uniques.collect_drawback_summary(active_items_for_ws_vec(state, ws).view_of())
-    if du_sk.essentia_sanguis {
+    if ub.drawbacks.essentia_sanguis {
         ws_sk.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 0.0)
         ws_sk.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 0.0)
         ws_sk.stats.set(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, 0.0)
@@ -3632,6 +3854,20 @@ priv fn apply_bespoke_ab_to_ws_stats(
         || ws_sk.stats.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX) > 0.0
         || ws_sk.stats.get(sebbuild.poe_types.STAT_IGNITE_MAG_INC) > 0.0
     apply_bespoke_ab_to_ws_stats_ex(state, ws, sk_spec, can_ignite, mut ws_sk)
+}
+
+priv fn apply_bespoke_ab_to_ws_stats_bundle(
+    state: sebbuild.poe_types.BuildState,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    ub: UniqueScanBundle,
+    mut ws_sk: sebbuild.poe_types.ResolvedWeaponSetStats,
+) {
+    if !ub.has_uniques { return }
+    let can_ignite: bool = ws_sk.weapon_max[1u64] > 0.0
+        || ws_sk.stats.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX) > 0.0
+        || ws_sk.stats.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX) > 0.0
+        || ws_sk.stats.get(sebbuild.poe_types.STAT_IGNITE_MAG_INC) > 0.0
+    apply_bespoke_ab_to_ws_stats_with_bundle(state, sk_spec, can_ignite, ub, mut ws_sk)
 }
 
 priv fn has_black_scythe_training(state: sebbuild.poe_types.BuildState) -> bool {
@@ -5240,6 +5476,8 @@ pub struct TimelineRunFlags {
     pub has_vilenta: bool = false,
     pub has_arbiters_reach: bool = false,
     pub has_helbrym: bool = false,
+    pub has_meta_trigger: bool = false,
+    pub has_granted_skill: bool = false,
     pub has_ice_crystals: bool = false,
     pub has_ice_fragments: bool = false,
     pub has_hayoxi: bool = false,
@@ -5800,6 +6038,19 @@ priv fn scan_timeline_run_flags_for_ws(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     prism_bonuses: std.Map<str, i32>,
 ) -> TimelineRunFlags {
+    let ub = UniqueScanBundle.build(state, ws, is_necromantic_talisman_active(state, ws))
+    scan_timeline_run_flags_for_ws_with_bundle(world, state, stage, ws, ws_stats, prism_bonuses, ub)
+}
+
+priv fn scan_timeline_run_flags_for_ws_with_bundle(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    prism_bonuses: std.Map<str, i32>,
+    ub: UniqueScanBundle,
+) -> TimelineRunFlags {
     let ws_bit: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
     let max_fc_raw: i32 = 3i32 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES).to_i32()
     // Verified `tree-1.0.0.json` node `21537` ("Fervour"): +1 to Maximum Frenzy Charges.
@@ -5883,11 +6134,7 @@ priv fn scan_timeline_run_flags_for_ws(
         has_wither_away: has_allocated_node_for_ws(state, ws, 44373i32),
         has_blighted_blade: has_allocated_node_for_ws(state, ws, 4423i32),
         has_withering_disintegration: has_allocated_node_for_ws(state, ws, 59451i32),
-        bespoke_ab: sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(
-            state.items.view_of(),
-            sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws).view_of(),
-            is_necromantic_talisman_active(state, ws),
-        ),
+        bespoke_ab: ub.bespoke_ab.clone(),
         has_blood_price: has_bp,
         has_oros_sacrifice: has_oro,
         has_impale_source: has_imp_src,
@@ -5915,9 +6162,7 @@ priv fn scan_timeline_run_flags_for_ws(
         rage_delay_s: rage_loss_delay(state, ws),
         bleed_base_mult: bleed_base_mult(state, ws),
         // Decree of Acuity reverses Blind to +20% Evasion & Accuracy (applied in resolve_stats.blood).
-        self_blind_mult: if sebbuild.poe_uniques.collect_drawback_summary(
-            active_items_for_ws_vec(state, ws).view_of(),
-        ).decree_of_acuity { 1.0 } else { self_blind_mult(state, ws, ws_stats.stats) },
+        self_blind_mult: if ub.drawbacks.decree_of_acuity { 1.0 } else { self_blind_mult(state, ws, ws_stats.stats) },
         costly_type: event_horizon_type(world, state, ws),
         inc_dmg_vs_blinded_pct: (if has_allocated_node_for_ws(state, ws, 11836i32) { 15.0 } else { 0.0 })
             + (if has_allocated_node_for_ws(state, ws, 11871i32) { 15.0 } else { 0.0 })
@@ -5938,6 +6183,12 @@ priv fn scan_timeline_run_flags_for_ws(
         let sn = sebbuild.poe_types.norm_key(sk.name)
         let eng_ws = if sk.enabled && sn == "engage" { engage_set(state, sk, ws) } else { 0u8 }
         if !sk.enabled || ((sk.weapon_sets_mask & ws_bit) == 0u8 && eng_ws == 0u8) { continue }
+        if !rf.has_meta_trigger && (sk.weapon_sets_mask & ws_bit) != 0u8 && sebbuild.poe_sim_timeline.meta_trigger_kind_by_name(sn) is .Some(_) {
+            rf.has_meta_trigger = true
+        }
+        if !rf.has_granted_skill && (sk.weapon_sets_mask & ws_bit) != 0u8 && is_granted_skill_name(sn) {
+            rf.has_granted_skill = true
+        }
         let eff_lv: i32 = sk.gem_lv + prism_bonus_for_skill(prism_bonuses, sk.name)
         let sup_curse_inc: f64 = 0.0
         let sup_curse_delay: f64 = 1.0
@@ -6867,7 +7118,7 @@ priv fn scan_timeline_run_flags_for_ws(
                 duration: std.f64.max(0.1, 1.0 + (global_dur_inc + sb.get(sebbuild.poe_types.STAT_CURSE_DURATION_INC) + sup_inc_dur) / 100.0) * sup_more_dur,
                 cooldown_s: apply_flat_cd_s(sup_added_cooldown_s, temp_cdr_s, util_cdr_rate), max_uses: sup_cd_uses, quality: eff_q,
             }
-            if resolve_curse(world, state, sk, sn, eff_lv, ws_bit, ws_stats, prism_bonuses, mods, rf.gemling_alt_quality, rf.costly_type >= 0i32) is .Some(c) {
+            if resolve_curse_with_windscream(world, state, sk, sn, eff_lv, ws_bit, ws_stats, prism_bonuses, mods, rf.gemling_alt_quality, rf.costly_type >= 0i32, ub.bespoke_cd.has(sebbuild.poe_uniques.BESPOKE_CD_WINDSCREAM)) is .Some(c) {
                 rf.curses.push(c)
                 rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
                 if sk.supports.contains("Hayoxi's Fulmination") {
@@ -10215,7 +10466,10 @@ priv fn run_template_timeline_impl(
     }
 
     let trep = run_timeline_cached(tl_cfg, ctx, mut memo)
-    if tl_cfg.init_utilities.has_shroud {
+    if tl_cfg.init_utilities.has_shroud
+        && ((trep.activated_mask & sebbuild.poe_sim_timeline.ACT_SHROUD) != 0u64
+            || (trep.replay_marks & (sebbuild.poe_sim_timeline.MARK_AMBUSH_RESET | sebbuild.poe_sim_timeline.MARK_OTHER_RESET)) != 0u8)
+    {
         // Nobody has to press Shroud. Against a boss, or where the attack's own dash
         // already reaches the next pack, its use time can cost more than it gives.
         let held = tl_cfg.clone()
@@ -11583,8 +11837,17 @@ priv fn apply_drawback_uniques_to_ws_stats(
     mut ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     is_boss_ws: bool,
 ) {
-    let items = active_items_for_ws_vec(state, ws)
-    let du = sebbuild.poe_uniques.collect_drawback_summary(items.view_of())
+    let ub = UniqueScanBundle.build(state, ws, is_necromantic_talisman_active(state, ws))
+    apply_drawback_uniques_to_ws_stats_with_bundle(ub, mut ws_stats, is_boss_ws)
+}
+
+priv fn apply_drawback_uniques_to_ws_stats_with_bundle(
+    ub: UniqueScanBundle,
+    mut ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    is_boss_ws: bool,
+) {
+    if !ub.has_uniques { return }
+    let du = ub.drawbacks
     let ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let bm: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
         || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_BLOOD_MAGIC_FLAG) > 0.0
@@ -11609,7 +11872,7 @@ priv fn apply_drawback_uniques_to_ws_stats(
     }
     // Nebuloch: 100 Chaos DoT/s per Endurance Charge.
     if du.nebuloch {
-        let end_ch: i32 = sebbuild.poe_uniques.gear_max_endurance_charges(items.view_of())
+        let end_ch: i32 = ub.max_endurance_charges
         extra_degen_flat = extra_degen_flat + sebbuild.poe_uniques.nebuloch_chaos_dot_s(end_ch, chaos_res, ci)
     }
     if extra_degen_flat > 0.0 && max_life > 1.0 {
@@ -11668,6 +11931,20 @@ priv fn build_defense_extras_for_ws(
     rf: TimelineRunFlags,
     is_boss_ws: bool,
     bare_pob: bool,
+) -> sebbuild.poe_sim_defense.DefenseExtras {
+    let ub = UniqueScanBundle.build(state, ws, is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled)
+    build_defense_extras_for_ws_with_bundle(state, ws, ws_stats, tree_flags, rf, is_boss_ws, bare_pob, ub)
+}
+
+priv fn build_defense_extras_for_ws_with_bundle(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_flags: TreeExtraFlags,
+    rf: TimelineRunFlags,
+    is_boss_ws: bool,
+    bare_pob: bool,
+    ub: UniqueScanBundle,
 ) -> sebbuild.poe_sim_defense.DefenseExtras {
     let ex = sebbuild.poe_sim_defense.DefenseExtras.default()
     ex.bare_pob = bare_pob
@@ -11829,8 +12106,7 @@ priv fn build_defense_extras_for_ws(
         )
     }
     let has_mf_eq: bool = false
-    let active_def_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
-    let bespoke_def = sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(state.items.view_of(), active_def_its.view_of(), nt_active_def)
+    let bespoke_def = ub.bespoke_ab_for(state, nt_active_def)
     ex.defiance_of_destiny_pct = bespoke_def.defiance_of_destiny_pct
     ex.apep_ele_as_chaos_pct = bespoke_def.apep_ele_as_chaos_pct
     ex.daressos_defiance = bespoke_def.daressos_defiance
@@ -11841,7 +12117,7 @@ priv fn build_defense_extras_for_ws(
         ex.flat_phys_taken_red = bespoke_def.flat_phys_taken_red
     }
     ex.bristleboar_regen_per_rage = bespoke_def.bristleboar_regen_per_rage
-    for item_idx in active_def_its.view_of() {
+    for item_idx in ub.active_idxs.view_of() {
         let it = state.items[item_idx]
         if it.slot == .ManaFlask1 && !it.base_name.is_empty() {
             has_mf_eq = true
@@ -11891,7 +12167,7 @@ priv fn build_defense_extras_for_ws(
         }
     }
     // W2-U2 drawback-unique defense & combat wiring
-    let du_def = sebbuild.poe_uniques.collect_drawback_summary(active_items_for_ws_vec(state, ws).view_of())
+    let du_def = ub.drawbacks
     if du_def.ab_aeterno { ex.overencumbrance_on_dodge_roll = true }
     if du_def.shackles_of_the_wretched { ex.curses_reflected_to_self = true }
     if du_def.the_black_doubt && !du_def.decree_of_loyalty { ex.dot_bypasses_es = true }
@@ -11917,7 +12193,7 @@ priv fn build_defense_extras_for_ws(
         ex.guard_amount = std.f64.max(ex.guard_amount, fl_guard)
     }
     // W2-U4 bespoke defense uniques: Nightfall (Fire/Light taken as Cold) & Molten Tenet (Fire prevented recouped as Life).
-    let def_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), active_def_its.view_of(), nt_active_def)
+    let def_cd = ub.bespoke_cd_for(state, nt_active_def)
     if def_cd.has(sebbuild.poe_uniques.BESPOKE_CD_NIGHTFALL) {
         ex.fire_taken_as_cold_pct = ex.fire_taken_as_cold_pct + def_cd.fire_taken_as_cold_pct
         ex.light_taken_as_cold_pct = ex.light_taken_as_cold_pct + def_cd.light_taken_as_cold_pct
@@ -11964,6 +12240,22 @@ priv fn compute_build_spirit_with_prism(
     cr: sebbuild.poe_mechanics.CampaignRewards,
     prism_bonuses: std.Map<str, i32>,
 ) -> sebbuild.poe_sim_defense.SpiritLedger {
+    let ub = UniqueScanBundle.build(state, ws, is_necromantic_talisman_active(state, ws))
+    compute_build_spirit_with_prism_with_bundle(world, state, ws, ws_stats, tree_flags, tree_deltas, jewel_deltas, cr, prism_bonuses, ub)
+}
+
+priv fn compute_build_spirit_with_prism_with_bundle(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_flags: TreeExtraFlags,
+    tree_deltas: [sebbuild.poe_types.StatDelta],
+    jewel_deltas: [sebbuild.poe_types.StatDelta],
+    cr: sebbuild.poe_mechanics.CampaignRewards,
+    prism_bonuses: std.Map<str, i32>,
+    ub: UniqueScanBundle,
+) -> sebbuild.poe_sim_defense.SpiritLedger {
     let ws_bit: u8 = 1u8 << (ws - 1u8)
     // Pre-scan whether a meta trigger is active on this WS so explicit meta-bound curses bind properly.
     let meta_parent_name: str = ""
@@ -11980,9 +12272,7 @@ priv fn compute_build_spirit_with_prism(
 
     let totem_type_idx = world.gems.skill_types.lookup("Totem")
     let summons_totem_type_idx = world.gems.skill_types.lookup("SummonsTotem")
-    let active_ws_its = active_items_for_ws_vec(state, ws)
-    let has_ancestral_bond: bool = has_allocated_node_for_ws(state, ws, 45202i32)
-        || sebbuild.poe_uniques.has_gear_ancestral_bond(active_ws_its.view_of())
+    let has_ancestral_bond: bool = has_allocated_node_for_ws(state, ws, 45202i32) || ub.has_ancestral_bond
     let raw_totem_sp: f64 = std.f64.max(
         ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST),
         tree_flags.totem_spirit_res_cost,
@@ -12226,8 +12516,7 @@ priv fn compute_build_spirit_with_prism(
         state, ws, inputs.view_of(), 0.0, res_eff, tree_flags.less_spirit_res_eff,
     )
     // Matsya (`uniques_1.0.json`): Skills reserve 50% less Spirit.
-    let sp_active_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
-    let sp_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), sp_active_its.view_of(), false)
+    let sp_cd = ub.bespoke_cd_for(state, false)
     if sp_cd.has(sebbuild.poe_uniques.BESPOKE_CD_MATSYA) {
         let m_mult = sebbuild.poe_uniques.matsya_spirit_res_mult(true)
         for sp_i in 0u64..sp_entries.len() {
@@ -14210,6 +14499,46 @@ priv fn validate_with_jewel_bundles(
     je_o1: JewelEvalBundle, je_o2: JewelEvalBundle, je3: JewelEvalBundle,
     spec_tree_root: i32,
 ) -> Vec<str> {
+    let empty_td: [sebbuild.poe_types.StatDelta; 0] = []
+    validate_with_jewel_bundles_and_ws3(
+        world, state, ws1_stats, ws2_stats, tree_ws1, tree_ws2, flags_ws1, flags_ws2,
+        jewel_ws1, jewel_ws2, pre_ws1, pre_ws2, prism_bonuses, spirit_ws1, spirit_ws2,
+        boss_tl, clear_tl, exp_tl, stage, ehp_min, cost_bd, je_o1, je_o2, je3, spec_tree_root,
+        false, ws1_stats, empty_td, flags_ws1, empty_td, spirit_ws1,
+    )
+}
+
+priv fn validate_with_jewel_bundles_and_ws3(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws1_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ws2_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_ws1: [sebbuild.poe_types.StatDelta],
+    tree_ws2: [sebbuild.poe_types.StatDelta],
+    flags_ws1: TreeExtraFlags,
+    flags_ws2: TreeExtraFlags,
+    jewel_ws1: [sebbuild.poe_types.StatDelta],
+    jewel_ws2: [sebbuild.poe_types.StatDelta],
+    pre_ws1: [sebbuild.poe_types.StatDelta],
+    pre_ws2: [sebbuild.poe_types.StatDelta],
+    prism_bonuses: std.Map<str, i32>,
+    spirit_ws1: sebbuild.poe_sim_defense.SpiritLedger,
+    spirit_ws2: sebbuild.poe_sim_defense.SpiritLedger,
+    boss_tl: sebbuild.poe_types.TimelineReport,
+    clear_tl: sebbuild.poe_types.TimelineReport,
+    exp_tl: sebbuild.poe_types.TimelineReport,
+    stage: sebbuild.poe_types.StageSpec,
+    ehp_min: f64,
+    cost_bd: sebbuild.poe_economy.BuildCostBreakdown,
+    je_o1: JewelEvalBundle, je_o2: JewelEvalBundle, je3: JewelEvalBundle,
+    spec_tree_root: i32,
+    has_ws3_pre: bool,
+    ws3_stats_pre: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_ws3_pre: [sebbuild.poe_types.StatDelta],
+    flags_ws3_pre: TreeExtraFlags,
+    pre_ws3_pre: [sebbuild.poe_types.StatDelta],
+    spirit_ws3_pre: sebbuild.poe_sim_defense.SpiritLedger,
+) -> Vec<str> {
     let errors = Vec.new<str>()
     let gb_mask = sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(state, state.items.view_of())
     if sebbuild.poe_opt_gear_assembly.is_illegal_pair_items(world.catalog, state.items.view_of(), gb_mask) {
@@ -14893,6 +15222,12 @@ priv fn validate_with_jewel_bundles(
             (ws1_stats.clone(), tree_ws1.to_vec(), jewel_ws1.to_vec(), pre_ws1.to_vec(), flags_ws1.clone(), nodes1)
         } else if ws == 2u8 {
             (ws2_stats.clone(), tree_ws2.to_vec(), jewel_ws2.to_vec(), pre_ws2.to_vec(), flags_ws2.clone(), nodes2)
+        } else if has_ws3_pre {
+            spirit_ws3_leg = spirit_ws3_pre.clone()
+            has_spirit_ws3_leg = true
+            ws3_stats_leg = ws3_stats_pre.clone()
+            has_ws3_stats_leg = true
+            (ws3_stats_pre.clone(), tree_ws3_pre.to_vec(), je3.deltas.clone(), pre_ws3_pre.to_vec(), flags_ws3_pre.clone(), nodes3)
         } else {
             let eff_st3 = suppress_and_inject_keystones_for_ws(
                 world, state, 3u8,
@@ -15530,6 +15865,13 @@ priv fn apply_self_chill_risk_for_ws(
     mut ex: sebbuild.poe_sim_defense.DefenseExtras,
 ) {
     let du = sebbuild.poe_uniques.collect_drawback_summary(active_items_for_ws_vec(state, ws).view_of())
+    apply_self_chill_risk_from_drawbacks(du, mut ex)
+}
+
+priv fn apply_self_chill_risk_from_drawbacks(
+    du: sebbuild.poe_uniques.DrawbackSummary,
+    mut ex: sebbuild.poe_sim_defense.DefenseExtras,
+) {
     if (du.icefang_orbit && ex.enemy_poison_chance > 0.0) || (du.venopuncture && ex.enemy_bleed_chance > 0.0) {
         ex.self_chill_on_hit_risk = true
     }
@@ -15889,8 +16231,10 @@ priv fn evaluate_ordered_windows(
     ws2_stats_raw.by_skill = gate_differences(world, eff_class_name_ev, eff_state_ws2, 2u8, held_ws2)
 
     // 4a. Audit A #24: Scan enabled skills SEPARATELY for WS1 vs WS2, then gate Fortifying Blood (35855).
-    let tl_flags_ws1 = scan_timeline_run_flags_for_ws(world, eff_state_ws1, stage, 1u8, ws1_stats_raw, jewel_eval_ws1.prism_skill_bonuses)
-    let tl_flags_ws2 = scan_timeline_run_flags_for_ws(world, eff_state_ws2, stage, 2u8, ws2_stats_raw, jewel_eval_ws2.prism_skill_bonuses)
+    let ub_ws1 = UniqueScanBundle.build(eff_state_ws1, 1u8, is_necromantic_talisman_active(eff_state_ws1, 1u8))
+    let ub_ws2 = UniqueScanBundle.build(eff_state_ws2, 2u8, is_necromantic_talisman_active(eff_state_ws2, 2u8))
+    let tl_flags_ws1 = scan_timeline_run_flags_for_ws_with_bundle(world, eff_state_ws1, stage, 1u8, ws1_stats_raw, jewel_eval_ws1.prism_skill_bonuses, ub_ws1)
+    let tl_flags_ws2 = scan_timeline_run_flags_for_ws_with_bundle(world, eff_state_ws2, stage, 2u8, ws2_stats_raw, jewel_eval_ws2.prism_skill_bonuses, ub_ws2)
     let ws1_stats = resolve_ws_stats_with_leech_gate(
         world, eff_state_ws1, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(), flags_ws1,
         ws1_stats_raw, jewel_eval_ws1.prism_skill_bonuses, tl_flags_ws1, clear_enemy, false,
@@ -15906,13 +16250,13 @@ priv fn evaluate_ordered_windows(
     ws2_stats.by_skill = ws2_stats_raw.by_skill.clone()
     ws1_stats.accuracy = ws1_stats.accuracy * tl_flags_ws1.self_blind_mult
     ws2_stats.accuracy = ws2_stats.accuracy * tl_flags_ws2.self_blind_mult
-    apply_drawback_uniques_to_ws_stats(eff_state_ws1, 1u8, mut ws1_stats, false)
-    apply_drawback_uniques_to_ws_stats(eff_state_ws2, 2u8, mut ws2_stats, true)
+    apply_drawback_uniques_to_ws_stats_with_bundle(ub_ws1, mut ws1_stats, false)
+    apply_drawback_uniques_to_ws_stats_with_bundle(ub_ws2, mut ws2_stats, true)
 
     // 4b. Spirit ledger BEFORE defense/EHP & timelines so `Atziri's Communion` life reservation
     //     reduces unreserved Life for defense/EHP and sustain (Audit A #14).
-    let spirit_ws1 = compute_build_spirit_with_prism(world, eff_state_ws1, 1u8, ws1_stats, flags_ws1, tree_ws1.view_of(), jewel_ws1.view_of(), cr, jewel_eval_ws1.prism_skill_bonuses)
-    let spirit_ws2 = compute_build_spirit_with_prism(world, eff_state_ws2, 2u8, ws2_stats, flags_ws2, tree_ws2.view_of(), jewel_ws2.view_of(), cr, jewel_eval_ws2.prism_skill_bonuses)
+    let spirit_ws1 = compute_build_spirit_with_prism_with_bundle(world, eff_state_ws1, 1u8, ws1_stats, flags_ws1, tree_ws1.view_of(), jewel_ws1.view_of(), cr, jewel_eval_ws1.prism_skill_bonuses, ub_ws1)
+    let spirit_ws2 = compute_build_spirit_with_prism_with_bundle(world, eff_state_ws2, 2u8, ws2_stats, flags_ws2, tree_ws2.view_of(), jewel_ws2.view_of(), cr, jewel_eval_ws2.prism_skill_bonuses, ub_ws2)
     if spirit_ws1.life_reserved_pct > 0.0 {
         let cur_lr1: f64 = ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT)
         ws1_stats.stats.set(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT, cur_lr1 + spirit_ws1.life_reserved_pct)
@@ -15934,7 +16278,7 @@ priv fn evaluate_ordered_windows(
     let need_ws3_ev: bool = (has_ws3_unlock_ev && (!state.ws3_nodes.is_empty() || has_ws3_items(state) || has_ws3_skills(state)))
         || (match find_primary_skill(state, "boss", state.primary_boss_skill) { .Some(eb) => active_ws_for_skill(eb, 2u8) == 3u8, .None => false })
         || (match find_primary_skill(state, "clear", state.primary_clear_skill) { .Some(ec) => active_ws_for_skill(ec, 1u8) == 3u8, .None => false })
-    let jewel_eval_ws3 = if need_ws3_ev || state.asc_nodes.contains(50042i32) { collect_jewel_eval(world, state, 3u8) } else { jewel_eval_ws1.clone() }
+    let jewel_eval_ws3 = if need_ws3_ev { collect_jewel_eval(world, state, 3u8) } else { jewel_eval_ws1.clone() }
     let eff_state_ws3 = if need_ws3_ev {
         let eff_conn3 = strip_unreachable_ordinary_nodes_for_ws(world, eff_state_asc_conn, 3u8, spec.tree_root)
         suppress_and_inject_keystones_for_ws(
@@ -15946,8 +16290,18 @@ priv fn evaluate_ordered_windows(
     } else {
         eff_state_ws1.clone()
     }
+    let ub_ws3 = if need_ws3_ev {
+        UniqueScanBundle.build(eff_state_ws3, 3u8, is_necromantic_talisman_active(eff_state_ws3, 3u8))
+    } else {
+        ub_ws1.clone()
+    }
     let held_ws3 = if need_ws3_ev { held_on_ws(world, eff_state_ws3, 3u8) } else { held_ws1.clone() }
-    let (_, tree_ws3, flags_ws3) = if need_ws3_ev { aggregate_class_tree_held(world, eff_class_name_ev, eff_state_ws3, 3u8, held_ws3) } else { (sebbuild.poe_types.StatBlock.new(), Vec.new<sebbuild.poe_types.StatDelta>(), TreeExtraFlags.empty()) }
+    let (tree_ws3, flags_ws3) = if need_ws3_ev {
+        let (_, t3_ev, f3_ev) = aggregate_class_tree_held(world, eff_class_name_ev, eff_state_ws3, 3u8, held_ws3)
+        (t3_ev, f3_ev)
+    } else {
+        (Vec.new<sebbuild.poe_types.StatDelta>(), TreeExtraFlags.empty())
+    }
     let prims_ws3 = if need_ws3_ev { collect_timed_uniques(eff_state_ws3, 3u8) } else { prims_ws1.clone() }
     if need_ws3_ev {
         append_ws_dynamic_tree_deltas(world, eff_state_ws3, 3u8, jewel_eval_ws3.deltas.view_of(), prims_ws3.pre_deltas.view_of(), mut tree_ws3)
@@ -15964,7 +16318,7 @@ priv fn evaluate_ordered_windows(
     }
     if need_ws3_ev { ws3_stats_raw.by_skill = gate_differences(world, eff_class_name_ev, eff_state_ws3, 3u8, held_ws3) }
     let tl_flags_ws3 = if need_ws3_ev {
-        scan_timeline_run_flags_for_ws(world, eff_state_ws3, stage, 3u8, ws3_stats_raw, jewel_eval_ws3.prism_skill_bonuses)
+        scan_timeline_run_flags_for_ws_with_bundle(world, eff_state_ws3, stage, 3u8, ws3_stats_raw, jewel_eval_ws3.prism_skill_bonuses, ub_ws3)
     } else {
         tl_flags_ws1.clone()
     }
@@ -15980,10 +16334,10 @@ priv fn evaluate_ordered_windows(
     if need_ws3_ev {
         ws3_stats.by_skill = ws3_stats_raw.by_skill.clone()
         ws3_stats.accuracy = ws3_stats.accuracy * tl_flags_ws3.self_blind_mult
-        apply_drawback_uniques_to_ws_stats(eff_state_ws3, 3u8, mut ws3_stats, true)
+        apply_drawback_uniques_to_ws_stats_with_bundle(ub_ws3, mut ws3_stats, true)
     }
     let spirit_ws3 = if need_ws3_ev {
-        compute_build_spirit_with_prism(world, eff_state_ws3, 3u8, ws3_stats, flags_ws3, tree_ws3.view_of(), jewel_eval_ws3.deltas.view_of(), cr, jewel_eval_ws3.prism_skill_bonuses)
+        compute_build_spirit_with_prism_with_bundle(world, eff_state_ws3, 3u8, ws3_stats, flags_ws3, tree_ws3.view_of(), jewel_eval_ws3.deltas.view_of(), cr, jewel_eval_ws3.prism_skill_bonuses, ub_ws3)
     } else {
         spirit_ws1.clone()
     }
@@ -16091,7 +16445,8 @@ priv fn evaluate_ordered_windows(
                 b_spec_tpl.attack_speed_mult = 1.0 / (b_waps * b_atk_ov)
             }
             let b_eff_state = if b_ws == 1u8 { eff_state_ws1 } else if b_ws == 3u8 { eff_state_ws3 } else { eff_state_ws2 }
-            let b_opts = build_template_opts(world, b_eff_state, b_spec, b_ws, true, false, b_flags, b_stats, b_meta)
+            let b_ub = if b_ws == 1u8 { ub_ws1 } else if b_ws == 3u8 { ub_ws3 } else { ub_ws2 }
+            let b_opts = build_template_opts_with_bundle(world, b_eff_state, b_spec, b_ws, true, false, b_flags, b_stats, b_meta, b_ub, b_tl_flags_pre.spirit_buffs.has_trinity, b_tl_flags_pre.spirit_buffs.has_archmage)
             apply_innate_chains_for_lv(mut b_opts, b_spec, eq_b.gem_lv)
             b_opts.projectile_component_active = b_proj_active
             if b_jwl.flesh_crucible_less_dmg_mult != 1.0 && b_jwl.flesh_crucible_less_dmg_mult > 0.0 {
@@ -16107,7 +16462,7 @@ priv fn evaluate_ordered_windows(
                 }
             }
             let ws_b_sk = apply_support_meta_to_ws_stats(b_stats, b_spec_tpl.id, b_meta)
-            apply_bespoke_ab_to_ws_stats(b_eff_state, b_ws, b_spec, mut ws_b_sk)
+            apply_bespoke_ab_to_ws_stats_bundle(b_eff_state, b_spec, b_ub, mut ws_b_sk)
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec_tpl, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             b_ws_used = b_ws
             b_crit_est = std.f64.clamp((b_tpl.row_crit_pct / 100.0) * (1.0 + b_tpl.crit_chance_inc_sum / 100.0) * b_tpl.base_more_crit, 0.0, 1.0)
@@ -16164,9 +16519,13 @@ priv fn evaluate_ordered_windows(
                 boss_tl.dps = boss_tl.dps + dd_dps
                 boss_tl.total_damage = boss_tl.total_damage + dd_dps * boss_dur_s
             }
-            let b_meta_dps = compute_meta_trigger_bonus_dps_with_spend(
-                world, b_eff_state, b_ws, b_tl_flags, ws_b_sk, boss_tl, b_spec.is_melee || b_is_strike || b_is_slam, b_crit_est, boss_enemy, true, boss_tl.mana_spent_per_s,
-            )
+            let b_meta_dps = if b_tl_flags.has_meta_trigger {
+                compute_meta_trigger_bonus_dps_with_spend(
+                    world, b_eff_state, b_ws, b_tl_flags, ws_b_sk, boss_tl, b_spec.is_melee || b_is_strike || b_is_slam, b_crit_est, boss_enemy, true, boss_tl.mana_spent_per_s,
+                )
+            } else {
+                0.0
+            }
             if b_meta_dps > 0.0 {
                 boss_tl.dps = boss_tl.dps + b_meta_dps
                 boss_tl.total_damage = boss_tl.total_damage + b_meta_dps * boss_dur_s
@@ -16248,7 +16607,8 @@ priv fn evaluate_ordered_windows(
                 c_spec_tpl.attack_speed_mult = 1.0 / (c_waps * c_atk_ov)
             }
             let c_eff_state = if c_ws == 1u8 { eff_state_ws1 } else if c_ws == 3u8 { eff_state_ws3 } else { eff_state_ws2 }
-            let c_opts = build_template_opts(world, c_eff_state, c_spec, c_ws, false, false, c_flags, c_stats, c_meta)
+            let c_ub = if c_ws == 1u8 { ub_ws1 } else if c_ws == 3u8 { ub_ws3 } else { ub_ws2 }
+            let c_opts = build_template_opts_with_bundle(world, c_eff_state, c_spec, c_ws, false, false, c_flags, c_stats, c_meta, c_ub, c_tl_flags_pre.spirit_buffs.has_trinity, c_tl_flags_pre.spirit_buffs.has_archmage)
             apply_innate_chains_for_lv(mut c_opts, c_spec, eq_c.gem_lv)
             c_opts.projectile_component_active = c_proj_active
             if c_jwl.flesh_crucible_less_dmg_mult != 1.0 && c_jwl.flesh_crucible_less_dmg_mult > 0.0 {
@@ -16264,7 +16624,7 @@ priv fn evaluate_ordered_windows(
                 }
             }
             let ws_c_sk = apply_support_meta_to_ws_stats(c_stats, c_spec_tpl.id, c_meta)
-            apply_bespoke_ab_to_ws_stats(c_eff_state, c_ws, c_spec, mut ws_c_sk)
+            apply_bespoke_ab_to_ws_stats_bundle(c_eff_state, c_spec, c_ub, mut ws_c_sk)
             let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_c_sk, c_spec_tpl, eq_c, c_sups.view_of(), clear_enemy, c_opts)
             c_ws_used = c_ws
             c_crit_est = std.f64.clamp((c_tpl.row_crit_pct / 100.0) * (1.0 + c_tpl.crit_chance_inc_sum / 100.0) * c_tpl.base_more_crit, 0.0, 1.0)
@@ -16356,9 +16716,13 @@ priv fn evaluate_ordered_windows(
                 clear_tl.dps = clear_tl.dps + dd_c_dps
                 clear_tl.total_damage = clear_tl.total_damage + dd_c_dps * clear_dur_s
             }
-            let c_meta_dps = compute_meta_trigger_bonus_dps_with_spend(
-                world, c_eff_state, c_ws, c_tl_flags, ws_c_sk, clear_tl, c_spec.is_melee || c_is_strike || c_is_slam, c_crit_est, clear_enemy, false, clear_tl.mana_spent_per_s,
-            )
+            let c_meta_dps = if c_tl_flags.has_meta_trigger {
+                compute_meta_trigger_bonus_dps_with_spend(
+                    world, c_eff_state, c_ws, c_tl_flags, ws_c_sk, clear_tl, c_spec.is_melee || c_is_strike || c_is_slam, c_crit_est, clear_enemy, false, clear_tl.mana_spent_per_s,
+                )
+            } else {
+                0.0
+            }
             if c_meta_dps > 0.0 {
                 clear_tl.dps = clear_tl.dps + c_meta_dps
                 clear_tl.total_damage = clear_tl.total_damage + c_meta_dps * clear_dur_s
@@ -16406,7 +16770,7 @@ priv fn evaluate_ordered_windows(
                 }
             }
 
-            let e_opts = build_template_opts(world, c_eff_state, c_spec, c_ws, false, true, c_flags, c_stats, c_meta)
+            let e_opts = build_template_opts_with_bundle(world, c_eff_state, c_spec, c_ws, false, true, c_flags, c_stats, c_meta, c_ub, c_tl_flags_pre.spirit_buffs.has_trinity, c_tl_flags_pre.spirit_buffs.has_archmage)
             apply_innate_chains_for_lv(mut e_opts, c_spec, eq_c.gem_lv)
             e_opts.projectile_component_active = c_proj_active
             if c_jwl.flesh_crucible_less_dmg_mult != 1.0 && c_jwl.flesh_crucible_less_dmg_mult > 0.0 {
@@ -16483,10 +16847,10 @@ priv fn evaluate_ordered_windows(
     // 8. Defense summaries: Layer A (`bare_pob=true`, `include_combat_mods=false`) vs Layer B combat EHP.
     // `resolve_ws_stats` already applies the single 0.75x Protect me from Harm Evasion penalty,
     // and `defense_ehp.blood` (W19A-06) uses `ws_stats.evasion` directly without multiplying again.
-    let ex1_bare = build_defense_extras_for_ws(eff_state_ws1, 1u8, ws1_stats, flags_ws1, tl_flags_ws1, false, true)
-    let ex2_bare = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, tl_flags_ws2, true, true)
-    let ex1_cbt = build_defense_extras_for_ws(eff_state_ws1, 1u8, ws1_stats, flags_ws1, tl_flags_ws1, false, false)
-    let ex2_cbt = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, tl_flags_ws2, true, false)
+    let ex1_bare = build_defense_extras_for_ws_with_bundle(eff_state_ws1, 1u8, ws1_stats, flags_ws1, tl_flags_ws1, false, true, ub_ws1)
+    let ex2_bare = build_defense_extras_for_ws_with_bundle(eff_state_ws2, 2u8, ws2_stats, flags_ws2, tl_flags_ws2, true, true, ub_ws2)
+    let ex1_cbt = build_defense_extras_for_ws_with_bundle(eff_state_ws1, 1u8, ws1_stats, flags_ws1, tl_flags_ws1, false, false, ub_ws1)
+    let ex2_cbt = build_defense_extras_for_ws_with_bundle(eff_state_ws2, 2u8, ws2_stats, flags_ws2, tl_flags_ws2, true, false, ub_ws2)
     apply_ws_defense_lineage_gates(world, eff_state_ws1, 1u8, spirit_ws1, mut ex1_bare)
     apply_ws_defense_lineage_gates(world, eff_state_ws2, 2u8, spirit_ws2, mut ex2_bare)
     apply_ws_defense_lineage_gates(world, eff_state_ws1, 1u8, spirit_ws1, mut ex1_cbt)
@@ -16535,8 +16899,8 @@ priv fn evaluate_ordered_windows(
     ex1_cbt.enemy_poison_chance = map_poison
     ex2_cbt.enemy_poison_chance = map_poison
     // BUG3B-U2-001: Evaluate Icefang Orbit / Venopuncture self-chill risk AFTER enemy ailment chances are populated.
-    apply_self_chill_risk_for_ws(eff_state_ws1, 1u8, mut ex1_cbt)
-    apply_self_chill_risk_for_ws(eff_state_ws2, 2u8, mut ex2_cbt)
+    apply_self_chill_risk_from_drawbacks(ub_ws1.drawbacks, mut ex1_cbt)
+    apply_self_chill_risk_from_drawbacks(ub_ws2.drawbacks, mut ex2_cbt)
     // BUG3B-SHG-002: Propagate Demon Form Demonflame degen from timeline reports into combat DefenseExtras.
     if boss_demon_degen_s > 0.0 {
         if b_ws_used == 1u8 { ex1_cbt.life_degen_per_s = ex1_cbt.life_degen_per_s + boss_demon_degen_s }
@@ -16585,8 +16949,8 @@ priv fn evaluate_ordered_windows(
     if tl_flags_ws2.has_kalisa {
         ex2_cbt.kalisa_pacify_mit = sebbuild.poe_sim_timeline.kalisa_pacify_mitigation(tl_flags_ws2.kalisa_curse_dur_s, b_ws_used == 2u8)
     }
-    let gs_ws1 = collect_granted_skills_for_ws(eff_state_ws1, 1u8)
-    let gs_ws2 = collect_granted_skills_for_ws(eff_state_ws2, 2u8)
+    let gs_ws1 = if tl_flags_ws1.has_granted_skill { collect_granted_skills_for_ws(eff_state_ws1, 1u8) } else { GrantedSkillsState {} }
+    let gs_ws2 = if tl_flags_ws2.has_granted_skill { collect_granted_skills_for_ws(eff_state_ws2, 2u8) } else { GrantedSkillsState {} }
     // BUG3B-SHG-005: Apply always-on granted defenses to bare/largest_hit extras, and match real boss/clear weapon sets.
     apply_granted_skills_static_to_defense(gs_ws1, mut ex1_bare)
     apply_granted_skills_static_to_defense(gs_ws2, mut ex2_bare)
@@ -16666,7 +17030,11 @@ priv fn evaluate_ordered_windows(
     // moment of them. `def_ws1` and `def_ws2` keep the value for full pools, which PoB2 shows.
     let phys_hit: f64 = std.f64.min(def_ws1.phys_max_hit, def_ws2.phys_max_hit)
     for k in 0u64..fights.len() {
-        if k > 0u64 && fights[k] == fights[k - 1u64] { continue }
+        let dup_fight = false
+        for prev_k in 0u64..k {
+            if fights[k] == fights[prev_k] { dup_fight = true; break }
+        }
+        if dup_fight { continue }
         let (mean, low, cover) = fights[k]
         set_pools(mut hurt_ws1, ws1_stats, mean)
         set_pools(mut hurt_ws2, ws2_stats, mean)
@@ -16714,7 +17082,7 @@ priv fn evaluate_ordered_windows(
     if tl_flags_ws1.has_tangmazu { append_companions(world, state, 1u8, ws1_stats, ex1_cbt, mut companions) }
     if tl_flags_ws2.has_tangmazu { append_companions(world, state, 2u8, ws2_stats, ex2_cbt, mut companions) }
     if need_ws3_ev && tl_flags_ws3.has_tangmazu {
-        let ex3 = build_defense_extras_for_ws(eff_state_ws3, 3u8, ws3_stats, flags_ws3, tl_flags_ws3, true, false)
+        let ex3 = build_defense_extras_for_ws_with_bundle(eff_state_ws3, 3u8, ws3_stats, flags_ws3, tl_flags_ws3, true, false, ub_ws3)
         apply_ws_defense_lineage_gates(world, eff_state_ws3, 3u8, spirit_ws3, mut ex3)
         append_companions(world, state, 3u8, ws3_stats, ex3, mut companions)
     }
@@ -16738,7 +17106,7 @@ priv fn evaluate_ordered_windows(
     let cost_bd = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, state, stage.tier)
 
     // 10. Legality validation (Audit A #3, #10; Audit B #1, #4, #12).
-    let errors = validate_with_jewel_bundles(
+    let errors = validate_with_jewel_bundles_and_ws3(
         world, state, ws1_stats, ws2_stats,
         tree_ws1.view_of(), tree_ws2.view_of(),
         flags_ws1, flags_ws2,
@@ -16748,6 +17116,7 @@ priv fn evaluate_ordered_windows(
         spirit_ws1, spirit_ws2,
         boss_tl, clear_tl, exp_tl,
         stage, ehp_min, cost_bd, jewel_eval_ws1, jewel_eval_ws2, jewel_eval_ws3, spec.tree_root,
+        need_ws3_ev, ws3_stats, tree_ws3.view_of(), flags_ws3, prims_ws3.pre_deltas.view_of(), spirit_ws3,
     )
     for err in target_errors { errors.push(err.clone()) }
     for he in hydrate_errors {
@@ -16763,8 +17132,13 @@ priv fn evaluate_ordered_windows(
     }
     // Keep the short timeline diagnostics intact. Use the measured layout
     // scores for final ranking, fun, exported DPS and the observed floors.
-    let gs_boss = if b_ws_used == 1u8 { gs_ws1 } else if b_ws_used == 3u8 { collect_granted_skills_for_ws(eff_state_ws3, 3u8) } else { gs_ws2 }
-    let gs_clear = if c_ws_used == 2u8 { gs_ws2 } else if c_ws_used == 3u8 { collect_granted_skills_for_ws(eff_state_ws3, 3u8) } else { gs_ws1 }
+    let gs_ws3 = if (b_ws_used == 3u8 || c_ws_used == 3u8) && tl_flags_ws3.has_granted_skill {
+        collect_granted_skills_for_ws(eff_state_ws3, 3u8)
+    } else {
+        GrantedSkillsState {}
+    }
+    let gs_boss = if b_ws_used == 1u8 { gs_ws1 } else if b_ws_used == 3u8 { gs_ws3 } else { gs_ws2 }
+    let gs_clear = if c_ws_used == 2u8 { gs_ws2 } else if c_ws_used == 3u8 { gs_ws3 } else { gs_ws1 }
     let boss_dps_out: f64 = boss_tl.dps + granted_skills_bonus_dps_with_ele_share(gs_boss, boss_tl.dps, boss_tl.hits_per_s, b_crit_est, true, boss_max_hp, b_ele_share)
     let clear_score_raw = match measured { .Some(m) => m.clear, .None => clear_tl.dps }
     let clear_score: f64 = clear_score_raw + granted_skills_bonus_dps_with_ele_share(gs_clear, clear_score_raw, clear_tl.hits_per_s, c_crit_est, false, clear_mob_hp, c_ele_share)

@@ -524,7 +524,7 @@ priv fn resolve_trinity_for_opts(
     let best_q_spd: f64 = 0.0
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & mask) == 0u8 { continue }
-        if sebbuild.poe_types.norm_key(sk.name) != "trinity" { continue }
+        if !eq_norm_ascii(sk.name, "trinity") { continue }
         let eff_lv: i32 = match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
             .Some(sid) => sebbuild.poe_sim_hit.effective_gem_lv(ws_stats, world.gems.skills[sid.to_u64()], sk),
             .None => std.num.clamp(sk.gem_lv, 14i32, 40i32),
@@ -533,6 +533,18 @@ priv fn resolve_trinity_for_opts(
         best_q_spd = std.f64.max(best_q_spd, trinity_q_speed_inc(sk.quality.to_f64(), gemling_alt_q))
     }
     (best_more, best_q_spd)
+}
+
+priv fn resolve_trinity_for_opts_guarded(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    gemling_alt_q: bool,
+    has_trinity: bool,
+) -> (f64, f64) {
+    if !has_trinity { return (0.0, 0.0) }
+    resolve_trinity_for_opts(world, state, ws, ws_stats, gemling_alt_q)
 }
 
 // Compute effective Archmage added flat mana cost for a Non-Channelling Spell in `build_template_opts`.
@@ -549,7 +561,7 @@ priv fn resolve_archmage_mana_cost_for_opts(
     let best_cost: f64 = 0.0
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & mask) == 0u8 { continue }
-        if sebbuild.poe_types.norm_key(sk.name) != "archmage" { continue }
+        if !eq_norm_ascii(sk.name, "archmage") { continue }
         let eff_lv: i32 = match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
             .Some(sid) => sebbuild.poe_sim_hit.effective_gem_lv(ws_stats, world.gems.skills[sid.to_u64()], sk),
             .None => std.num.clamp(sk.gem_lv, 14i32, 40i32),
@@ -557,6 +569,19 @@ priv fn resolve_archmage_mana_cost_for_opts(
         best_cost = std.f64.max(best_cost, archmage_extra_mana_cost(eff_lv, ws_stats.max_mana, sk.quality.to_f64(), gemling_alt_q))
     }
     best_cost
+}
+
+priv fn resolve_archmage_mana_cost_for_opts_guarded(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    gemling_alt_q: bool,
+    has_archmage: bool,
+) -> f64 {
+    if !has_archmage { return 0.0 }
+    resolve_archmage_mana_cost_for_opts(world, state, ws, ws_stats, sk_spec, gemling_alt_q)
 }
 
 // Pre-resolution stat deltas granted by persistent Spirit buffs (Alchemist's Boon flask charges/s,
@@ -576,19 +601,23 @@ priv fn append_offensive_spirit_deltas(
     let sf_fury_per_hit: f64 = 0.0
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & mask) == 0u8 { continue }
-        let sn = sebbuild.poe_types.norm_key(sk.name)
+        let is_ab = eq_norm_ascii(sk.name, "alchemist's boon")
+        let is_mr = !is_ab && alt_q && eq_norm_ascii(sk.name, "mana remnants")
+        let is_sf = !is_ab && !is_mr && eq_norm_ascii(sk.name, "savage fury")
+        if !is_ab && !is_mr && !is_sf { continue }
         let eff_lv: i32 = std.num.clamp(sk.gem_lv, 1i32, 40i32)
         let eff_q: f64 = std.f64.clamp(sk.quality.to_f64(), 0.0, 30.0)
-        if sn == "alchemist's boon" {
+        if is_ab {
             let lv_use = std.num.max(4i32, eff_lv)
             ab_cps = std.f64.max(ab_cps, alchemists_boon_charges_per_s(lv_use, eff_q, alt_q))
-        } else if sn == "mana remnants" && alt_q {
+        } else if is_mr {
             mrem_alt_mr = std.f64.max(mrem_alt_mr, mana_remnants_alt_mana_regen_pct(eff_q, true))
-        } else if sn == "savage fury" {
+        } else if is_sf {
             has_sf = true
             sf_fury_per_hit = std.f64.max(sf_fury_per_hit, savage_fury_fury_per_hit(eff_q, alt_q))
         }
     }
+    if ab_cps == 0.0 && mrem_alt_mr == 0.0 && !has_sf { return }
     let sf_degen_pct_s: f64 = 0.0
     if has_sf {
         let talisman_aps: f64 = 0.0

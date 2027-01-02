@@ -168,9 +168,9 @@ priv fn socket_limits(
     let no_sockets = false
     let jewel_only = false
     for ln in it.implicit_lines_override.view_of() {
-        let low = sebbuild.poe_types.norm_key(ln)
-        if low == "bejewelled" { return (0i32, 0i32, 0i32) }
+        if eq_norm_ascii(ln, "bejewelled") { return (0i32, 0i32, 0i32) }
         if is_unique {
+            let low = sebbuild.poe_types.norm_key(ln)
             if has_no_sockets_text(low) {
                 no_sockets = true
             } else if !jewel_only && low.contains("has ") && low.contains("jewel socket") {

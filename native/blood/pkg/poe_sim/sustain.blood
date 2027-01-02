@@ -158,6 +158,16 @@ pub fn score_measured_layouts(
     r
 }
 
+priv fn score_measured_layouts_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState,
+    errors: [str], measured: LayoutScores, mut memo: TimelineMemo,
+) -> sebbuild.poe_types.SimResult {
+    let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured), mut memo)
+    enforce_final_skill_roles(stage, hydrated, mut r)
+    r
+}
+
 priv fn first_sustain_failure(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
@@ -165,12 +175,21 @@ priv fn first_sustain_failure(
 ) -> Option<str> {
     if stage.is_campaign() { return .None }
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    first_sustain_failure_hydrated(world, spec, stage, hydrated, errors.view_of(), mut measured, mut memo)
+}
+
+priv fn first_sustain_failure_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState,
+    errors: [str], mut measured: LayoutScores, mut memo: TimelineMemo,
+) -> Option<str> {
+    if stage.is_campaign() { return .None }
     let seen = 0u8
     for c in sustain_cases(stage) {
         if c.repeats(seen) { continue }
         let replay = c.replay
         replay.fail_fast = true
-        let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), replay, .None, mut memo)
+        let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, replay, .None, mut memo)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
         seen = marks_after(seen, tl)
         measured.observe(c, tl)
@@ -190,23 +209,46 @@ pub fn beats_finalist(
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
     objective: f64, mut memo: TimelineMemo,
 ) -> bool {
-    let r = evaluate_build_state(world, spec, stage, state)
-    enforce_final_skill_roles(stage, state, mut r)
-    if !r.legal { return false }
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    beats_finalist_hydrated(world, spec, stage, hydrated, errors.view_of(), objective, mut memo)
+}
+
+pub fn beats_finalist_with_gear(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    gear: PreparedGear, objective: f64, mut memo: TimelineMemo,
+) -> bool {
+    let (hydrated, errors) = hydrate_gear_trial(world, state, gear)
+    beats_finalist_hydrated(world, spec, stage, hydrated, errors.view_of(), objective, mut memo)
+}
+
+priv fn beats_finalist_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState,
+    errors: [str], objective: f64, mut memo: TimelineMemo,
+) -> bool {
+    let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, sebbuild.poe_sim_timeline.PackReplay {}, .None, mut memo)
+    enforce_final_skill_roles(stage, hydrated, mut r)
+    if !r.legal { return false }
     let measured = LayoutScores {}
     for c in sustain_cases(stage) {
         if !c.scored { continue }
         let replay = c.replay
         replay.fail_fast = true
-        let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), replay, .None, mut memo)
+        let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, replay, .None, mut memo)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
         if !c.passes(tl) || !stage.meets_ehp_floor(result.survival()) { return false }
         measured.observe(c, tl)
         measured.defend(c, result)
     }
-    if score_measured_layouts(world, spec, stage, state, measured).objective <= objective { return false }
-    enforce_final_sustain_cached(world, spec, stage, state, mut r, mut memo)
+    let own = TimelineMemo {}
+    let scored_r = if memo.repeated {
+        score_measured_layouts_hydrated(world, spec, stage, hydrated, errors, measured, mut memo)
+    } else {
+        score_measured_layouts_hydrated(world, spec, stage, hydrated, errors, measured, mut own)
+    }
+    if scored_r.objective <= objective { return false }
+    enforce_final_sustain_hydrated(world, spec, stage, hydrated, errors, mut r, mut memo)
     r.legal && r.objective > objective
 }
 
@@ -251,16 +293,40 @@ pub fn enforce_final_sustain_cached(
         sim.clear_dps = clear
         return
     }
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    enforce_final_sustain_hydrated(world, spec, stage, hydrated, errors.view_of(), mut sim, mut memo)
+}
+
+pub fn enforce_final_sustain_with_gear(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    gear: PreparedGear, mut sim: sebbuild.poe_types.SimResult, mut memo: TimelineMemo,
+) {
+    if !sim.legal { return }
+    if stage.is_campaign() {
+        enforce_final_sustain_cached(world, spec, stage, state, mut sim, mut memo)
+        return
+    }
+    let (hydrated, errors) = hydrate_gear_trial(world, state, gear)
+    enforce_final_sustain_hydrated(world, spec, stage, hydrated, errors.view_of(), mut sim, mut memo)
+}
+
+priv fn enforce_final_sustain_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState,
+    errors: [str], mut sim: sebbuild.poe_types.SimResult, mut memo: TimelineMemo,
+) {
+    if !sim.legal { return }
     let measured = LayoutScores {}
-    if first_sustain_failure(world, spec, stage, state, mut measured, mut memo) is .Some(reason) {
+    if first_sustain_failure_hydrated(world, spec, stage, hydrated, errors, mut measured, mut memo) is .Some(reason) {
         sim.legality_errors.push(reason)
         sim.legal = false
         sim.objective = 0.0
     } else {
         let own = TimelineMemo {}
-        sim = if memo.repeated { evaluate_with_layout_scores_cached(world, spec, stage, state, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured), mut memo) }
-            else { evaluate_with_layout_scores_cached(world, spec, stage, state, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured), mut own) }
-        enforce_final_skill_roles(stage, state, mut sim)
+        sim = if memo.repeated { evaluate_hydrated_cached(world, spec, stage, hydrated, errors, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured), mut memo) }
+            else { evaluate_hydrated_cached(world, spec, stage, hydrated, errors, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured), mut own) }
+        enforce_final_skill_roles(stage, hydrated, mut sim)
     }
 }
 
