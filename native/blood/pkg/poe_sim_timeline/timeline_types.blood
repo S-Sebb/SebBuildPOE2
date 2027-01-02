@@ -1797,6 +1797,7 @@ pub struct TimelineConfig {
     pub mace_cfg: MaceSlamConfig = MaceSlamConfig {},
     /// Wave 2B SP2: non-ailment spell DoT, corpse detonation, utility buff & trap configuration.
     pub spell_dot: SpellDotConfig = SpellDotConfig {},
+    pub totem_minion: TotemMinionConfig = TotemMinionConfig.empty(),
 }
 
 @derive(Copy, Eq)
@@ -1957,6 +1958,7 @@ pub struct TimelineState {
     pub total_herald_dmg: f64,
     pub total_non_ailment_dot_dmg: f64,
     pub total_poison_dmg: f64,
+    pub totem_minion: TotemMinionState = TotemMinionState.empty(),
 
     pub rage: f64,
     pub max_rage_reached: f64,
@@ -2433,4 +2435,9 @@ pub struct TimelineReport {
     pub self_curse_uptime: f64 = 0.0,
     pub full_armour_breaks: i32 = 0i32,
     pub darkness_consumed: f64 = 0.0,
+    pub totem_dps: f64 = 0.0,
+    pub minion_dps: f64 = 0.0,
+    pub demonflame_degen_s: f64 = 0.0,
+    pub demonflame_stacks_end: i32 = 0i32,
+    pub soul_offering_spell_inc_pct: f64 = 0.0,
 }

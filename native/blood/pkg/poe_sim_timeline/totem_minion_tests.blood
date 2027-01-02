@@ -1,0 +1,138 @@
+// Unit tests for Shapeshift/Demonflame, Totem, Offering, and Minion Army timeline mechanics.
+namespace sebbuild.poe_sim_timeline
+
+test "Demon Form ramps Demonflame stacks, scales spell damage, applies life degen, and reverts at 1 Life" {
+    let cfg = DemonFormConfig {
+        enabled: true,
+        gem_lv: 20i32,
+        cast_speed_pct: demon_form_cast_speed_pct(20i32),
+        life_loss_per_min_per_stack: demon_form_life_loss_per_min(20i32),
+        max_life: 500.0,
+        life_regen_per_s: 0.0,
+    }
+    assert cfg.cast_speed_pct == 25.0
+    assert cfg.life_loss_per_min_per_stack == 1112.0
+
+    let st = DemonFormState.empty()
+    // After 5 seconds: 5 stacks -> +15% more spell dmg, degen = 5 * 1112 / 60 ~= 92.67/s
+    for _ in 0i32..5i32 {
+        step_demon_form(cfg, mut st, 1.0)
+    }
+    assert st.active && !st.reverted
+    assert st.stacks == 5i32
+    assert std.f64.abs(st.spell_more_mult - 1.15) < 1e-6
+    assert std.f64.abs(st.life_degen_per_s - (5.0 * 1112.0 / 60.0)) < 1e-4
+
+    // Continue until Demonflame degen drains Life to 1 -> automatic revert to Human
+    for _ in 0i32..10i32 {
+        step_demon_form(cfg, mut st, 1.0)
+    }
+    assert st.reverted && !st.active
+    assert st.life_cur == 1.0
+    assert st.life_degen_per_s == 0.0
+    assert st.spell_more_mult == 1.0
+
+    // With huge regen, stacks cap at 10 (1.30x spell damage) without reverting
+    let sustain_cfg = cfg
+    sustain_cfg.life_regen_per_s = 1000.0
+    let st2 = DemonFormState.empty()
+    for _ in 0i32..15i32 {
+        step_demon_form(sustain_cfg, mut st2, 1.0)
+    }
+    assert st2.active && !st2.reverted
+    assert st2.stacks == 10i32
+    assert std.f64.abs(st2.spell_more_mult - 1.30) < 1e-6
+}
+
+test "Lunar Blessing extends duration by Rage and grants Cold gain to Wolf Pack" {
+    assert std.f64.abs(lunar_blessing_duration_s(0.0) - 5.0) < 1e-9
+    assert std.f64.abs(lunar_blessing_duration_s(30.0) - 11.0) < 1e-9
+    assert std.f64.abs(lunar_blessing_cold_gain_pct(1i32) - 40.0) < 1e-9
+    assert std.f64.abs(lunar_blessing_cold_gain_pct(20i32) - 59.0) < 1e-9
+
+    let wolves = MinionGroupConfig { kind: .WolfPack, minion_lv: 80i32, count: 6i32 }
+    let off = OfferingConfig.empty()
+    let base_dps = compute_minion_group_dps(wolves, off, LunarBlessingConfig {})
+    let blessed_dps = compute_minion_group_dps(wolves, off, LunarBlessingConfig { enabled: true, cold_gain_pct: 50.0 })
+    assert base_dps > 0.0
+    assert std.f64.abs(blessed_dps / base_dps - 1.50) < 1e-6
+}
+
+test "Totem placement respects limit, duration, Spell Totem charge bonuses, and accumulates DPS" {
+    assert totem_base_duration_s(.Shockwave) == 12.0
+    assert totem_base_duration_s(.DarkEffigy) == 8.0
+    assert totem_base_duration_s(.IzarosPrototype) == 10.0
+
+    let st_cfg = TotemConfig {
+        enabled: true,
+        kind: .SpellTotem,
+        limit: 2i32,
+        duration_s: 0.0,
+        place_time_s: 0.5,
+        attack_interval_s: 1.0,
+        hit_dmg: 100.0,
+        power_charges_consumed: 2i32,
+        endurance_charges_consumed: 1i32,
+    }
+    assert std.f64.abs(effective_totem_duration_s(st_cfg) - 9.6) < 1e-6
+    assert std.f64.abs(effective_totem_hit_dmg(st_cfg) - 140.0) < 1e-6
+
+    let st = TotemState.empty()
+    for _ in 0i32..10i32 {
+        step_totems(st_cfg, mut st, 0.5)
+    }
+    assert st.active_count == 2i32
+    assert st.total_hits > 0i32
+    assert st.total_dmg == st.total_hits.to_f64() * 140.0
+
+    // All 9 totem names map cleanly
+    let names: [str; 9] = [
+        "Ancestral Warrior Totem", "Shockwave Totem", "Artillery Ballista",
+        "Siege Ballista", "Dark Effigy", "Burning Effigy", "Mortar Cannon",
+        "Spell Totem", "Izaro's Prototype",
+    ]
+    for n in names {
+        assert totem_kind_from_name(n) != .None
+    }
+}
+
+test "Offerings and Minion Army engine scale accurately with GGPK tables" {
+    assert std.f64.abs(bone_offering_dmg_taken_final_pct(1i32) - (-15.0)) < 1e-6
+    assert std.f64.abs(bone_offering_dmg_taken_final_pct(20i32) - (-25.0)) < 1e-6
+    assert std.f64.abs(pain_offering_speed_pct(20i32) - 29.0) < 1e-6
+    assert std.f64.abs(pain_offering_dmg_pct(20i32) - 58.0) < 1e-6
+    assert std.f64.abs(soul_offering_spell_dmg_pct(20i32) - 77.0) < 1e-6
+
+    // Skeletal Warrior: first 2 free, then 20 Spirit each at lv20
+    assert minion_count_for_spirit(100.0, 20.0, 2i32, 0i32) == 7i32
+    assert minion_count_for_spirit(0.0, 20.0, 2i32, 0i32) == 2i32
+
+    // Pain Offering boosts minion DPS by both speed and damage
+    let skel = MinionGroupConfig { kind: .SkeletalWarrior, minion_lv: 90i32, count: 5i32 }
+    let base_dps = compute_minion_group_dps(skel, OfferingConfig.empty(), LunarBlessingConfig {})
+    let pain_dps = compute_minion_group_dps(skel, OfferingConfig { has_pain: true, pain_lv: 20i32 }, LunarBlessingConfig {})
+    assert base_dps > 0.0
+    assert std.f64.abs(pain_dps / base_dps - (1.58 * 1.29)) < 1e-6
+
+    // Manifest Weapon scales with STR and DEX
+    let mw_base = compute_minion_group_dps(MinionGroupConfig { kind: .ManifestWeapon, minion_lv: 80i32, count: 1i32 }, OfferingConfig.empty(), LunarBlessingConfig {})
+    let mw_stat = compute_minion_group_dps(MinionGroupConfig { kind: .ManifestWeapon, minion_lv: 80i32, count: 1i32, player_str: 100.0, player_dex: 150.0 }, OfferingConfig.empty(), LunarBlessingConfig {})
+    assert std.f64.abs(mw_stat / mw_base - (2.0 * 1.5)) < 1e-6
+
+    // Infernal Hound burn aura (20% max life/s)
+    let hound_dps = compute_minion_group_dps(MinionGroupConfig { kind: .InfernalHound, minion_lv: 80i32, count: 1i32 }, OfferingConfig.empty(), LunarBlessingConfig {})
+    assert hound_dps > monster_base_life(80i32) * 0.88 * 0.20
+
+    // Grim Feast stores 35% of minion max life
+    let bundle_cfg = TotemMinionConfig {
+        enabled: true,
+        minion: skel,
+        offering: OfferingConfig { has_soul: true, soul_lv: 20i32, has_bone: true, bone_lv: 20i32 },
+        has_grim_feast: true,
+    }
+    let bundle_st = TotemMinionState.empty()
+    step_totem_minion_dt(bundle_cfg, mut bundle_st, 1.0)
+    assert std.f64.abs(bundle_st.soul_offering_spell_inc_pct - 77.0) < 1e-6
+    assert std.f64.abs(bundle_st.bone_offering_dmg_taken_pct - (-25.0)) < 1e-6
+    assert std.f64.abs(bundle_st.grim_remnant_life_stored - monster_base_life(90i32) * 0.88 * 0.35) < 1e-2
+}

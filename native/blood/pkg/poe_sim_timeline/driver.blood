@@ -384,7 +384,12 @@ priv fn build_report(
 
     // Layout scores count only life actually removed, including the partial
     // final enemy. Never multiply a one-target replay by a coverage proxy.
-    let damage = bp_mult * (st.total_direct_dmg + tot_dot + tot_herald)
+    let extra_tm_dmg: f64 = if cfg.totem_minion.enabled {
+        st.totem_minion.totem.total_dmg + st.totem_minion.total_minion_dmg
+    } else {
+        0.0
+    }
+    let damage = bp_mult * (st.total_direct_dmg + tot_dot + tot_herald + extra_tm_dmg)
     let resolved = st.packs_killed
     if cfg.replay.size() > 0i32 {
         damage = life_removed(st, cfg)
@@ -477,6 +482,11 @@ priv fn build_report(
         self_curse_uptime: std.f64.min(1.0, st.self_curse_active_s / dur_s),
         full_armour_breaks: st.full_armour_breaks,
         darkness_consumed: st.darkness_consumed,
+        totem_dps: if cfg.totem_minion.enabled { bp_mult * st.totem_minion.totem.total_dmg / dur_s } else { 0.0 },
+        minion_dps: if cfg.totem_minion.enabled { bp_mult * st.totem_minion.total_minion_dmg / dur_s } else { 0.0 },
+        demonflame_degen_s: if cfg.totem_minion.enabled { st.totem_minion.demon_form.life_degen_per_s } else { 0.0 },
+        demonflame_stacks_end: if cfg.totem_minion.enabled { st.totem_minion.demon_form.stacks } else { 0i32 },
+        soul_offering_spell_inc_pct: if cfg.totem_minion.enabled { st.totem_minion.soul_offering_spell_inc_pct } else { 0.0 },
     }
 }
 
@@ -3219,6 +3229,9 @@ pub fn simulate_timeline_with_ctx<C>(
         } else { 0.0 }
         if cfg.ranged_ammo.passive_reload {
             st.ranged_ammo.tick_passive_reload(cfg.ranged_ammo, dt, cfg.reload_speed_inc_pct, cfg.reload_speed_more)
+        }
+        if cfg.totem_minion.enabled {
+            step_totem_minion_dt(cfg.totem_minion, mut st.totem_minion, dt)
         }
         st.t = t_next
         st.steps_run = st.steps_run + 1i32

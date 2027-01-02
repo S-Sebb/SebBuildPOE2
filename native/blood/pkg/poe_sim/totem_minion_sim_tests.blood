@@ -1,0 +1,44 @@
+// End-to-end integration tests for Shapeshift, Totem, Offering, and Minion skills in poe_sim.
+namespace sebbuild.poe_sim
+
+test "poe_sim loads all 54 Shapeshift, Totem, Offering, and Minion skills and builds TotemMinionConfig" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        assert world.gems.skills.len() == 185u64
+        let ws = mk_test_ws_stats_w14b()
+
+        // Demon Form wires Demonflame degen & cast speed
+        let df_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Demon Form") ?? 65535u16
+        assert df_id != 65535u16
+        let df_cfg = build_totem_minion_cfg_for_skill(world.gems.skills[df_id.to_u64()], "demon form", 20i32, ws, 0.0)
+        assert df_cfg.enabled && df_cfg.demon_form.enabled
+        assert df_cfg.demon_form.life_loss_per_min_per_stack == 1112.0
+
+        // Shockwave Totem wires placement & attack interval
+        let swt_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Shockwave Totem") ?? 65535u16
+        assert swt_id != 65535u16
+        let swt_cfg = build_totem_minion_cfg_for_skill(world.gems.skills[swt_id.to_u64()], "shockwave totem", 20i32, ws, 250.0)
+        assert swt_cfg.enabled && swt_cfg.totem.enabled
+        assert swt_cfg.totem.kind == .Shockwave
+        assert swt_cfg.totem.duration_s == 12.0
+        assert swt_cfg.totem.hit_dmg == 250.0
+
+        // Dark Effigy wires chaos spell totem
+        let de_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Dark Effigy") ?? 65535u16
+        assert de_id != 65535u16
+        let de_cfg = build_totem_minion_cfg_for_skill(world.gems.skills[de_id.to_u64()], "dark effigy", 20i32, ws, 180.0)
+        assert de_cfg.enabled && de_cfg.totem.kind == .DarkEffigy && de_cfg.totem.duration_s == 8.0
+
+        // Skeletal Warrior wires minion group
+        let sw_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Skeletal Warrior") ?? 65535u16
+        assert sw_id != 65535u16
+        let sw_cfg = build_totem_minion_cfg_for_skill(world.gems.skills[sw_id.to_u64()], "skeletal warrior", 20i32, ws, 0.0)
+        assert sw_cfg.enabled && sw_cfg.minion.kind == .SkeletalWarrior && sw_cfg.minion.count == 1i32
+
+        // Non-totem/non-minion skill stays disabled (zero overhead)
+        let fb_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Fireball") ?? 65535u16
+        assert fb_id != 65535u16
+        let fb_cfg = build_totem_minion_cfg_for_skill(world.gems.skills[fb_id.to_u64()], "fireball", 20i32, ws, 500.0)
+        assert !fb_cfg.enabled
+    }
+}

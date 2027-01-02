@@ -2031,6 +2031,7 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         out.push(ms.clone())
     }
     for sp in ggpk_chaos_phys_utility_spells_and_traps() { out.push(sp.clone()) }
+    for s in shapeshift_totem_minion_skills() { out.push(s.clone()) }
     out
 }
 

@@ -8852,6 +8852,69 @@ priv fn holds_shroud(
     held.total_dps > used.total_dps
 }
 
+priv fn build_totem_minion_cfg_for_skill(
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    sk_low: str,
+    eff_gem_lv: i32,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    base_hit_dmg: f64,
+) -> sebbuild.poe_sim_timeline.TotemMinionConfig {
+    let t_kind = sebbuild.poe_sim_timeline.totem_kind_from_name(sk_low)
+    let m_kind = sebbuild.poe_sim_timeline.minion_kind_from_name(sk_low)
+    let is_demon = sk_low == "demon form"
+    let is_lunar = sk_low == "lunar blessing"
+    if t_kind == .None && m_kind == .None && !is_demon && !is_lunar {
+        return sebbuild.poe_sim_timeline.TotemMinionConfig.empty()
+    }
+    let lv = std.num.clamp(eff_gem_lv, 1i32, 20i32)
+    let out = sebbuild.poe_sim_timeline.TotemMinionConfig.empty()
+    out.enabled = true
+    if is_demon {
+        out.demon_form = sebbuild.poe_sim_timeline.DemonFormConfig {
+            enabled: true,
+            gem_lv: lv,
+            cast_speed_pct: sebbuild.poe_sim_timeline.demon_form_cast_speed_pct(lv),
+            life_loss_per_min_per_stack: sebbuild.poe_sim_timeline.demon_form_life_loss_per_min(lv),
+            max_life: std.f64.max(1.0, ws_stats.max_life),
+            life_regen_per_s: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S)),
+        }
+    }
+    if is_lunar {
+        out.lunar = sebbuild.poe_sim_timeline.LunarBlessingConfig {
+            enabled: true,
+            cold_gain_pct: sebbuild.poe_sim_timeline.lunar_blessing_cold_gain_pct(lv),
+            rage_spent: 0.0,
+            cooldown_s: 22.0,
+        }
+    }
+    if t_kind != .None {
+        let atk_iv = if sk_spec.base_cast_time_s > 0.0 {
+            sk_spec.base_cast_time_s / std.f64.max(0.1, sk_spec.attack_speed_mult)
+        } else {
+            1.0
+        }
+        out.totem = sebbuild.poe_sim_timeline.TotemConfig {
+            enabled: true,
+            kind: t_kind,
+            limit: 1i32,
+            duration_s: sebbuild.poe_sim_timeline.totem_base_duration_s(t_kind),
+            place_time_s: std.f64.max(0.1, sk_spec.base_cast_time_s),
+            attack_interval_s: std.f64.max(0.1, atk_iv),
+            hit_dmg: std.f64.max(0.0, base_hit_dmg),
+        }
+    }
+    if m_kind != .None {
+        out.minion = sebbuild.poe_sim_timeline.MinionGroupConfig {
+            kind: m_kind,
+            minion_lv: lv,
+            count: 1i32,
+            player_str: ws_stats.str_val,
+            player_dex: ws_stats.dex_val,
+        }
+    }
+    out
+}
+
 priv fn run_template_timeline_impl(
     mut memo: TimelineMemo,
     scenario: sebbuild.poe_sim_timeline.ScenarioKind,
@@ -9970,6 +10033,7 @@ priv fn run_template_timeline_impl(
         // R26 Chayula 3 #2 (`tree-1.0.0.json` node 40480 Harmonic Generator): additive with shock_mag_inc on crits.
         shock_mag_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC) + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC),
         shock_mag_crit_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC),
+        totem_minion: build_totem_minion_cfg_for_skill(sk_spec, sk_low, eff_gem_lv, ws_stats, base_hb.total_post_mit),
     }
 
     let trep = run_timeline_cached(tl_cfg, ctx, mut memo)

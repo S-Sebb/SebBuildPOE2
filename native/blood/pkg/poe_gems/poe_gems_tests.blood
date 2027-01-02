@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (318 + 61 new W2B-SP2 = 379; Convalescence upgraded in-place to 40 levels)
-    assert db.skills.len() == 379u64
+    // Active / spirit / meta skills (379 + 54 shapeshift/totem/offering/minion = 433)
+    assert db.skills.len() == 433u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -2390,4 +2390,141 @@ test "W2B-SP2 loads all 62 Chaos, Phys, Utility spells and Traps with exact Lv 1
         assert approx_eq(db.skill_compat[nt_id.to_u64()].phys_to_chaos, 1.0, 1e-6)
         assert approx_eq((get_skill_level_row(db.skills[nt_id.to_u64()], 20i32) ?? db.skills[nt_id.to_u64()].levels[0]).attack_dmg_pct, 453.0, 1e-6)
     }
+}
+
+test "all 54 Shapeshift, Totem, Offering, and Minion skills load exact GGPK tables" {
+    provide { std.sys.SystemFs } {
+        let db = load_gem_db(find_poe2db_dir())?
+        let shapeshift_names: [str; 20] = [
+            "Maul", "Shred", "Rend", "Pounce", "Cross Slash", "Devour",
+            "Furious Slam", "Fury of the Mountain", "Lunar Assault", "Lunar Blessing",
+            "Molten Crash", "Rampage", "Wing Blast", "Flame Breath", "Oil Barrage",
+            "Rolling Magma", "Walking Calamity", "Arctic Howl", "Ferocious Roar",
+            "Demon Form",
+        ]
+        for name in shapeshift_names {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            assert is_shapeshift_skill(name)
+            assert skill_is_obtainable_in_poe2_1_0(db, name)
+            let sk = db.skills[sid.to_u64()]
+            assert sk.levels.len() == 20u64
+        }
+        assert shapeshift_form_of("Maul") == "bear"
+        assert shapeshift_form_of("Lunar Assault") == "wolf"
+        assert shapeshift_form_of("Flame Breath") == "wyvern"
+        assert shapeshift_form_of("Demon Form") == "demon"
+
+        // Spot-check exact GGPK values: Demon Form
+        let df_id = get_skill_by_name(db, "Demon Form") ?? 65535u16
+        let df = db.skills[df_id.to_u64()]
+        assert approx_eq(df.cooldown_s, 15.0, 1e-6)
+        assert approx_eq(df.levels[0u64].flat_min, 12.0, 1e-6)
+        assert approx_eq(df.levels[0u64].extra_val, 48.0, 1e-6)
+        assert approx_eq(df.levels[19u64].flat_min, 25.0, 1e-6)
+        assert approx_eq(df.levels[19u64].extra_val, 1112.0, 1e-6)
+
+        // Spot-check Maul weapon mask includes Talismans and lv1/lv20 baseMultiplier
+        let maul_id = get_skill_by_name(db, "Maul") ?? 65535u16
+        let maul = db.skills[maul_id.to_u64()]
+        assert (maul.weapon_class_mask & WC_TALISMANS) != 0u32
+        assert approx_eq(maul.levels[0u64].attack_dmg_pct, 80.0, 1e-6)
+        assert approx_eq(maul.levels[19u64].attack_dmg_pct, 290.0, 1e-6)
+
+        // Fury of the Mountain is channelled mana/sec
+        let fotm_id = get_skill_by_name(db, "Fury of the Mountain") ?? 65535u16
+        let fotm = db.skills[fotm_id.to_u64()]
+        assert fotm.is_cost_per_second
+        assert approx_eq(fotm.levels[0u64].mana_cost, 444.0 / 60.0, 1e-4)
+
+        // All 9 Totems
+        let totem_names: [str; 9] = [
+            "Ancestral Warrior Totem", "Shockwave Totem", "Artillery Ballista",
+            "Siege Ballista", "Dark Effigy", "Burning Effigy", "Mortar Cannon",
+            "Spell Totem", "Izaro's Prototype",
+        ]
+        for name in totem_names {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            assert is_totem_skill_name(name)
+            assert skill_is_obtainable_in_poe2_1_0(db, name)
+        }
+        let swt_id = get_skill_by_name(db, "Shockwave Totem") ?? 65535u16
+        let swt = db.skills[swt_id.to_u64()]
+        assert approx_eq(swt.attack_speed_mult, 0.5, 1e-6)
+        assert approx_eq(swt.levels[0u64].attack_dmg_pct, 25.0, 1e-6)
+        assert approx_eq(swt.levels[19u64].attack_dmg_pct, 66.0, 1e-6)
+        let de_id = get_skill_by_name(db, "Dark Effigy") ?? 65535u16
+        let de = db.skills[de_id.to_u64()]
+        assert de.flat_damage_type == 4u64
+        assert approx_eq(de.levels[19u64].flat_min, 69.0, 1e-6)
+        assert approx_eq(de.levels[19u64].flat_max, 128.0, 1e-6)
+
+        // All 3 Offerings
+        let offering_names: [str; 3] = ["Bone Offering", "Pain Offering", "Soul Offering"]
+        for name in offering_names {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            assert is_offering_skill(name)
+        }
+        let po_id = get_skill_by_name(db, "Pain Offering") ?? 65535u16
+        let po = db.skills[po_id.to_u64()]
+        assert approx_eq(po.levels[0u64].flat_min, 20.0, 1e-6)
+        assert approx_eq(po.levels[19u64].extra_val, 58.0, 1e-6)
+        let so_id = get_skill_by_name(db, "Soul Offering") ?? 65535u16
+        let so = db.skills[so_id.to_u64()]
+        assert approx_eq(so.levels[19u64].extra_val, 77.0, 1e-6)
+
+        // All 22 Core Minion & Companion skills
+        let minion_names: [str; 22] = [
+            "Skeletal Warrior", "Skeletal Sniper", "Skeletal Arsonist",
+            "Skeletal Frost Mage", "Skeletal Storm Mage", "Skeletal Reaver",
+            "Skeletal Cleric", "Skeletal Brute", "Raging Spirits", "Raise Zombie",
+            "Raise Husk", "Unearth", "Ravenous Swarm", "Wolf Pack",
+            "Werewolf Pack", "Summon Infernal Hound", "Rhoa Mount", "Grim Feast",
+            "Sacrifice", "Cast on Minion Death", "Tame Beast", "Manifest Weapon",
+        ]
+        for name in minion_names {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            assert is_minion_skill_name(name)
+        }
+        let sw_id = get_skill_by_name(db, "Skeletal Warrior") ?? 65535u16
+        let sw = db.skills[sw_id.to_u64()]
+        assert sw.is_persistent && sw.is_spirit
+        assert approx_eq(sw.levels[0u64].spirit_cost, 60.0, 1e-6)
+        assert approx_eq(sw.levels[19u64].spirit_cost, 20.0, 1e-6)
+        let gf_id = get_skill_by_name(db, "Grim Feast") ?? 65535u16
+        let gf = db.skills[gf_id.to_u64()]
+        assert approx_eq(gf.base_spirit, 30.0, 1e-6)
+        assert approx_eq(gf.levels[1u64].spirit_cost, 30.0, 1e-6)
+    }
+}
+
+test "pure shapeshift_totem_minion_skills verifies all 54 GGPK entries without Fs" {
+    let entries = shapeshift_totem_minion_skills()
+    assert entries.len() == 54u64
+    let seen = Set.new<str>()
+    let ss_n = 0u64
+    let tt_n = 0u64
+    let of_n = 0u64
+    let mn_n = 0u64
+    for e in entries.view_of() {
+        let nk = sebbuild.poe_types.norm_key(e.spec.name)
+        assert !seen.contains(nk)
+        seen.insert(nk)
+        assert e.spec.levels.len() == 20u64
+        if is_shapeshift_skill(e.spec.name) { ss_n = ss_n + 1u64 }
+        if is_totem_skill_name(e.spec.name) { tt_n = tt_n + 1u64 }
+        if is_offering_skill(e.spec.name) { of_n = of_n + 1u64 }
+        if is_minion_skill_name(e.spec.name) { mn_n = mn_n + 1u64 }
+    }
+    assert ss_n == 20u64
+    assert tt_n == 9u64
+    assert of_n == 3u64
+    assert mn_n == 22u64
+    assert shapeshift_form_of("Maul") == "bear"
+    assert shapeshift_form_of("Pounce") == "wolf"
+    assert shapeshift_form_of("Rend") == "wyvern"
+    assert shapeshift_form_of("Demon Form") == "demon"
 }

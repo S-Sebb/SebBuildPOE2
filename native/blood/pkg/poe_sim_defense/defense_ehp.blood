@@ -200,6 +200,8 @@ pub struct DefenseExtras {
     pub duskblight_ev_to_chaos_pct: f64 = 0.0,
     pub flat_phys_taken_red: f64 = 0.0,
     pub bristleboar_regen_per_rage: f64 = 0.0,
+    // Sustained life degen per second (e.g. Demon Form Demonflame stacks).
+    pub life_degen_per_s: f64 = 0.0,
 }
 
 pub fn DefenseExtras.default() -> DefenseExtras {
