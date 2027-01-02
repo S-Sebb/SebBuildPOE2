@@ -1,0 +1,36 @@
+// What a skill does with Frenzy Charges, read from its datamined skill types, so that no
+// search step or rule has to know a skill's name.
+namespace sebbuild.poe_gems
+
+pub fn skill_has_type(db: GemDB, sk: sebbuild.poe_types.SkillSpec, norm_type: str) -> bool {
+    match db.skill_types.lookup(norm_type) {
+        .Some(t) => sk.skill_types.has(t),
+        .None => false,
+    }
+}
+
+priv fn named_skill_has(db: GemDB, name: str, types: [str]) -> bool {
+    let .Some(id) = get_skill_by_name(db, name) else { return false }
+    for t in types { if !skill_has_type(db, db.skills[id.to_u64()], t) { return false } }
+    true
+}
+
+/// An attack that cannot be used without a Frenzy Charge (Eviscerate).
+pub fn needs_frenzy(db: GemDB, name: str) -> bool {
+    named_skill_has(db, name, ["attack", "requirescharges", "skillconsumesfrenzychargesonuse"])
+}
+
+/// A travel attack that grants charges, so it can open an ordinary pack (Rending Dash).
+pub fn opens_with_charges(db: GemDB, name: str) -> bool { named_skill_has(db, name, ["attack", "travel", "generatescharges"]) }
+
+/// An attack that trades an enemy's Parried Debuff for a charge (Engage).
+pub fn refills_from_parry(db: GemDB, name: str) -> bool { named_skill_has(db, name, ["attack", "skillconsumesparried", "generatescharges"]) }
+
+/// A travel skill that grants Stealth, so the next attack is an Ambush (Shroud).
+pub fn hides_while_travelling(db: GemDB, name: str) -> bool { named_skill_has(db, name, ["travel", "grantsstealth"]) }
+
+/// The skill on a bar that answers one of the questions above.
+pub fn find_role(db: GemDB, skills: [sebbuild.poe_types.EquippedSkill], is: fn(GemDB, str) -> bool) -> Option<u64> {
+    for i in 0u64..skills.len() { if skills[i].enabled && is(db, skills[i].name) { return .Some(i) } }
+    .None
+}

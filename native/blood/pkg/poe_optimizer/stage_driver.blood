@@ -423,6 +423,15 @@ fn stage_primary_skills_allowed_opt(
         && skill_allowed_and_not_banned_opt(st.primary_clear_skill, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
 }
 
+// A skill of the stage with a given part in the charge rotation, obtainable on this bar.
+priv fn eligible_role(
+    world: sebbuild.poe_sim.WorldContext, ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+    is: fn(sebbuild.poe_gems.GemDB, str) -> bool,
+) -> Option<u16> {
+    for id in ctx.eligible_skill_ids.view_of() { if is(world.gems, world.gems.skills[id.to_u64()].name) { return .Some(id) } }
+    .None
+}
+
 // Eviscerate.txt:49-52 precludes generating its own initial Frenzy.
 // Engage.txt:48-60,224-231 and Greentusk.txt:49-56 give a repeatable
 // single-target setup. Master_at_Arms.txt:52-54 unlocks the third set.
@@ -435,14 +444,16 @@ fn shared_eviscerate_seed(
     st: sebbuild.poe_types.BuildState,
     ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
 ) -> Option<sebbuild.poe_types.BuildState> {
-    if stage.allowed_boss_skills.len() != 1u64 || stage.allowed_boss_skills[0u64] != "Eviscerate"
-        || !skill_allowed_and_not_banned_opt("Eviscerate", stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
-        { return .None }
+    // Without the package no boss attack of the stage could be used at all.
+    if stage.allowed_boss_skills.is_empty() { return .None }
+    for name in stage.allowed_boss_skills.view_of() { if !sebbuild.poe_gems.needs_frenzy(world.gems, name) { return .None } }
+    let spender = stage.allowed_boss_skills[0u64]
+    if !skill_allowed_and_not_banned_opt(spender, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { return .None }
     charge_package(world, spec, stage, st, ctx)
 }
 
-// The Eviscerate, Engage and Rending Dash package on a third weapon set,
-// with the remaining sockets filled from the given bar.
+// An attack that needs charges, its opener and its refill on a third weapon set, with
+// the remaining sockets filled from the given bar.
 fn charge_package(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
@@ -453,11 +464,11 @@ fn charge_package(
         if entry.name == "Greentusk" { break true }
     } else { false }
     if !available { return .None }
-    let ev = sebbuild.poe_gems.get_skill_by_name(world.gems, "Eviscerate") ?? 65535u16
-    let en = sebbuild.poe_gems.get_skill_by_name(world.gems, "Engage") ?? 65535u16
-    let rd = sebbuild.poe_gems.get_skill_by_name(world.gems, "Rending Dash") ?? 65535u16
-    if !ctx.eligible_skill_ids.contains(ev) || !ctx.eligible_skill_ids.contains(en)
-        || !ctx.eligible_skill_ids.contains(rd) || ctx.skill_slots_max < 3i32 { return .None }
+    let .Some(ev) = eligible_role(world, ctx, sebbuild.poe_gems.needs_frenzy) else { return .None }
+    let .Some(en) = eligible_role(world, ctx, sebbuild.poe_gems.refills_from_parry) else { return .None }
+    let .Some(rd) = eligible_role(world, ctx, sebbuild.poe_gems.opens_with_charges) else { return .None }
+    if ctx.skill_slots_max < 3i32 { return .None }
+    let (spender, refill, opener) = (world.gems.skills[ev.to_u64()].name.clone(), world.gems.skills[en.to_u64()].name.clone(), world.gems.skills[rd.to_u64()].name.clone())
     let cand = st.clone()
     cand.items = []
     for it in st.items.view_of() {
@@ -489,21 +500,21 @@ fn charge_package(
     strike.is_strike_skill = true
     for base in sebbuild.poe_gems.skill_min_obtainable_level(engage)..(max_lv + 1i32) {
         if !sebbuild.poe_gems.skill_has_level_row(engage, base) { continue }
-        let gem = sebbuild.poe_types.EquippedSkill { name: "Engage", skill_id: en, gem_lv: base, role: "utility", weapon_sets_mask: 4u8 }
+        let gem = sebbuild.poe_types.EquippedSkill { name: refill.clone(), skill_id: en, gem_lv: base, role: "utility", weapon_sets_mask: 4u8 }
         let effective = sebbuild.poe_sim_hit.effective_gem_lv_with_supports(sets[2u64], engage, gem, [], strike)
         let gain = if effective >= 16i32 { 3i32 } else if effective >= 8i32 { 2i32 } else { 1i32 }
         if gain > best_gain { engage_lv = base; best_gain = gain }
         if gain == 3i32 { break }
     }
-    cand.primary_boss_skill = "Eviscerate"
-    cand.primary_clear_skill = "Eviscerate"
+    cand.primary_boss_skill = spender.clone()
+    cand.primary_clear_skill = spender.clone()
     cand.skills = [
-        sebbuild.poe_types.EquippedSkill { name: "Eviscerate", skill_id: ev, gem_lv: lv, role: "both", weapon_sets_mask: 3u8 },
-        sebbuild.poe_types.EquippedSkill { name: "Engage", skill_id: en, gem_lv: engage_lv, role: "utility", weapon_sets_mask: 4u8 },
-        sebbuild.poe_types.EquippedSkill { name: "Rending Dash", skill_id: rd, gem_lv: dash_lv, role: "travel", weapon_sets_mask: 3u8 },
+        sebbuild.poe_types.EquippedSkill { name: spender.clone(), skill_id: ev, gem_lv: lv, role: "both", weapon_sets_mask: 3u8 },
+        sebbuild.poe_types.EquippedSkill { name: refill.clone(), skill_id: en, gem_lv: engage_lv, role: "utility", weapon_sets_mask: 4u8 },
+        sebbuild.poe_types.EquippedSkill { name: opener.clone(), skill_id: rd, gem_lv: dash_lv, role: "travel", weapon_sets_mask: 3u8 },
     ]
     for eq in st.skills.view_of() {
-        if eq.name == "Rending Dash" || eq.name == "Eviscerate" || eq.name == "Engage" || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }
+        if eq.name == opener || eq.name == spender || eq.name == refill || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }
         if sebbuild.poe_types.uses_active_gem_slot(eq) && sebbuild.poe_opt_skills_spirit.skill_slots_used(cand.skills.view_of()) >= ctx.skill_slots_max { continue }
         cand.skills.push(eq.clone())
     }
@@ -553,7 +564,8 @@ fn compete_eviscerate_core(
         let core = seed.clone()
         core.skills = []
         for eq in seed.skills.view_of() {
-            if eq.name == "Eviscerate" || eq.name == "Engage" || (dash && eq.name == "Rending Dash")
+            if eq.name == seed.primary_boss_skill || sebbuild.poe_gems.refills_from_parry(world.gems, eq.name)
+                || (dash && sebbuild.poe_gems.opens_with_charges(world.gems, eq.name))
                 || eq.granted_by_asc { core.skills.push(eq.clone()) }
         }
         if separate {
@@ -12557,6 +12569,13 @@ pub fn optimize_stage_with_meta(
     optimize_stage_from_seed(world, asc_meta, spec, stage, prev_opt, opts, .None, mut alternatives)
 }
 
+// A skill the player presses between attacks, as opposed to a main attack or a reservation.
+priv fn is_pressed_helper(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    if eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill || !eq.triggered_by.is_empty() { return false }
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { return false }
+    sebbuild.poe_opt_skills_spirit.is_utility_candidate(world.gems, world.gems.skills[id.to_u64()])
+}
+
 // The clear weapon and skill must be challenged together. Keep the fitted
 // boss weapon, tree and links, freeing the item grant and its weapon set.
 fn shared_clear_challenger(
@@ -12564,19 +12583,20 @@ fn shared_clear_challenger(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     score: sebbuild.poe_types.SimResult,
 ) -> Option<sebbuild.poe_types.BuildState> {
-    if st.primary_clear_skill != "Infernal Step" || st.primary_boss_skill != "Eviscerate"
-        || !skill_allowed_and_not_banned_opt("Eviscerate", stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { return .None }
+    let granted = for sk in st.skills.view_of() { if sk.name == st.primary_clear_skill { break sk.granted_by_item } } else { false }
+    if !granted || st.primary_boss_skill == st.primary_clear_skill
+        || !skill_allowed_and_not_banned_opt(st.primary_boss_skill, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { return .None }
     let boss = sebbuild.poe_sim.primary_weapon_mask(st, true)
     if boss != 1u8 || sebbuild.poe_sim.primary_weapon_mask(st, false) != 2u8 { return .None }
     let trial = st.clone()
-    trial.primary_clear_skill = "Eviscerate"
+    trial.primary_clear_skill = st.primary_boss_skill.clone()
     trial.items = []
     for it in st.items.view_of() {
         if it.slot != .Weapon2 && it.slot != .Offhand2 { trial.items.push(it.clone()) }
     }
     trial.skills = []
     for sk in st.skills.view_of() {
-        if sk.name == "Infernal Step" || sk.name == "Rending Dash" { continue }
+        if sk.name == st.primary_clear_skill || sebbuild.poe_gems.opens_with_charges(world.gems, sk.name) { continue }
         if sk.weapon_sets_mask == 2u8 { continue }
         let eq = sk.clone()
         if eq.name == trial.primary_boss_skill {
@@ -12590,9 +12610,10 @@ fn shared_clear_challenger(
         }
         trial.skills.push(eq)
     }
-    let .Some(rd) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Rending Dash") else { return .None }
+    if !sebbuild.poe_gems.needs_frenzy(world.gems, trial.primary_clear_skill) { return .Some(trial) }
     let snap = build_eval_snapshot(world, spec, stage, trial, score)
     let ctx = build_skill_opt_ctx(world, spec, stage, trial, snap, false)
+    let .Some(rd) = eligible_role(world, ctx, sebbuild.poe_gems.opens_with_charges) else { return .None }
     let .Some(dash) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(trial, world.gems.skills[rd.to_u64()], stage, "travel", 3u8, ctx) else { return .None }
     trial.skills.push(dash)
     .Some(trial)
@@ -12609,17 +12630,17 @@ fn refine_shared_clear(
     let current = shared.clone()
     current.skills = []
     for sk in shared.skills.view_of() {
-        if sk.role == "utility" && sk.name != "Engage" && !sk.granted_by_item && !sk.granted_by_asc { continue }
+        if sk.role == "utility" && !sebbuild.poe_gems.refills_from_parry(world.gems, sk.name) && !sk.granted_by_item && !sk.granted_by_asc { continue }
         let eq = sk.clone()
-        if eq.name == "Eviscerate" || eq.name == "Rending Dash" { eq.weapon_sets_mask = 1u8 }
+        if eq.name == shared.primary_clear_skill || sebbuild.poe_gems.opens_with_charges(world.gems, eq.name) { eq.weapon_sets_mask = 1u8 }
         current.skills.push(eq)
     }
     let pricing = SupportPricing { costs: [], original: [], within_budget: false }
     let evals = 0u64
     for i in 0u64..current.skills.len() {
         let skill = current.skills[i]
-        let dash = skill.name == "Rending Dash"
-        if !dash && skill.name != "Eviscerate" { continue }
+        let dash = sebbuild.poe_gems.opens_with_charges(world.gems, skill.name)
+        if !dash && skill.name != shared.primary_clear_skill { continue }
         let .Some(host) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, skill) else { continue }
         let pool = Vec.new<u16>()
         for sup in world.gems.supports.view_of() {
@@ -12688,15 +12709,13 @@ fn challenge_dash_links(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     mut finalists: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 {
-    if st.primary_clear_skill != "Eviscerate" || st.primary_boss_skill != "Eviscerate" { return 0u64 }
+    if st.primary_clear_skill != st.primary_boss_skill || !sebbuild.poe_gems.needs_frenzy(world.gems, st.primary_clear_skill) { return 0u64 }
     let cand = st.clone()
     let standard = sebbuild.poe_sim.sustain_cases()[0u64].replay
-    let dash = for i in 0u64..cand.skills.len() {
-        if cand.skills[i].enabled && cand.skills[i].name == "Rending Dash" { break i }
-    } else { return 0u64 }
-    let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Rending Dash") else { return 0u64 }
+    let .Some(dash) = sebbuild.poe_gems.find_role(world.gems, cand.skills.view_of(), sebbuild.poe_gems.opens_with_charges) else { return 0u64 }
+    let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, cand.skills[dash].name) else { return 0u64 }
     for i in 0u64..cand.skills.len() {
-        if cand.skills[i].enabled && cand.skills[i].name == "Eviscerate" {
+        if cand.skills[i].enabled && cand.skills[i].name == cand.primary_clear_skill {
             if (cand.skills[i].weapon_sets_mask & 3u8) == 0u8 { cand.skills[i].weapon_sets_mask = 3u8 }
         }
     }
@@ -12854,7 +12873,7 @@ fn challenge_clear_groups(
             if best is .Some(_) { break }
         }
         if best is .Some(linked) {
-            // Keep ambush utility on the boss set when repeated setup
+            // Keep pressed helpers on the boss set when repeated setup
             // interrupts mapping. The original bindings still compete.
             let split = linked.clone()
             let changed = false
@@ -12862,7 +12881,7 @@ fn challenge_clear_groups(
             if boss != sebbuild.poe_sim.primary_weapon_mask(linked, false) {
                 for i in 0u64..split.skills.len() {
                     let aux = split.skills[i]
-                    if aux.enabled && (aux.name == "Shroud" || aux.name == "Eclipse")
+                    if aux.enabled && is_pressed_helper(world, linked, aux)
                         && (aux.weapon_sets_mask & boss) != 0u8 && aux.weapon_sets_mask != boss {
                         split.skills[i].weapon_sets_mask = boss
                         changed = true
@@ -13237,12 +13256,12 @@ priv fn rescue_pack_clear(
         let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, c.replay)
         evals += 1u64
         if r.clear_timeline.targets_killed < c.replay.size() {
-            if st.primary_clear_skill == "Eviscerate" { high = r.clear_timeline.dps }
+            if sebbuild.poe_gems.needs_frenzy(world.gems, st.primary_clear_skill) { high = r.clear_timeline.dps }
             break c.clone()
         }
     } else { return evals }
     let current = st.clone()
-    let shared = st.primary_clear_skill == "Eviscerate"
+    let shared = sebbuild.poe_gems.needs_frenzy(world.gems, st.primary_clear_skill)
     if shared {
         // A shielded incumbent can spend the whole budget on defences.
         // Free room for both groups without sacrificing the existing gates.
@@ -13282,12 +13301,13 @@ priv fn rescue_pack_clear(
         evals += 1u64
         if pass > 0u64 { break }
         // A charge spender has no opening hit until its generator kills.
-        for name in ["Rending Dash", st.primary_clear_skill.clone()] {
-            if name == "Rending Dash" && !shared { continue }
+        for opener in [true, false] {
+            if opener && !shared { continue }
             let index = for i in 0u64..current.skills.len() {
-                if current.skills[i].enabled && current.skills[i].name == name { break i }
+                let name = current.skills[i].name
+                if current.skills[i].enabled && (if opener { sebbuild.poe_gems.opens_with_charges(world.gems, name) } else { name == st.primary_clear_skill }) { break i }
             } else { continue }
-            let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { continue }
+            let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, current.skills[index].name) else { continue }
             let ids = Vec.new<u16>()
             let price = SupportPricing { costs: [], original: [], within_budget: false }
             for _slot in 1i32..stage.max_links {
@@ -13685,7 +13705,7 @@ fn challenge_final_loadout(
         if remaining_stage_s(world, t0, deadline_ms) <= 0.5 { break }
         // Recovery can change both the mapping spender and the affordable
         // boss opener. Only challenge an admitted, fully measured host.
-        if !stage.is_campaign() && out_st.primary_clear_skill == "Eviscerate"
+        if !stage.is_campaign() && sebbuild.poe_gems.needs_frenzy(world.gems, out_st.primary_clear_skill)
             && pool.keys.contains(key) && measured.clear_timeline.frenzy_wait_s > 0.0 {
             let extra = Vec.new<sebbuild.poe_types.BuildState>()
             // The refinement below reads these replays from the pool.
@@ -14650,10 +14670,10 @@ priv fn optimize_stage_from_seed(
     if shared_clear_challenger(world, spec, stage, cur_st, cur_res) is .Some(shared) {
         total_evals = total_evals + challenge_dash_links(world, spec, stage, shared, mut finalists)
         total_evals = total_evals + refine_shared_clear(world, spec, stage, shared, mut finalists)
-        if without_dash(shared) is .Some(bare) { finalists.push(bare) }
+        if without_dash(world, shared) is .Some(bare) { finalists.push(bare) }
     }
     total_evals = total_evals + challenge_dash_links(world, spec, stage, cur_st, mut finalists)
-    if without_dash(cur_st) is .Some(bare) { finalists.push(bare) }
+    if without_dash(world, cur_st) is .Some(bare) { finalists.push(bare) }
     total_evals = total_evals + challenge_clear_groups(world, spec, stage, cur_st, cur_res, prev_opt, mut finalists)
     total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, cfg.is_fast, opts.threads, mut finalists)
     total_evals += append_clear_link_repairs(world, spec, stage, cur_st, opts.threads, mut finalists)
@@ -14695,7 +14715,7 @@ priv fn optimize_stage_from_seed(
     }
     // The best measured gear may differ from the original utility host.
     // Cross its opener with the spender before starting short-window polish.
-    if cur_st.primary_clear_skill == "Eviscerate" && !stage.is_campaign()
+    if sebbuild.poe_gems.needs_frenzy(world.gems, cur_st.primary_clear_skill) && !stage.is_campaign()
         && sebbuild.poe_opt_io.serialize_build_state_json(cur_st) != utility_origin {
         let extra = Vec.new<sebbuild.poe_types.BuildState>()
         total_evals += refine_charge_rotation(world, spec, stage, cur_st, 0u64, mut extra, mut pool)

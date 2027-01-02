@@ -218,23 +218,24 @@ fn challenge_charge_boss(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     score: sebbuild.poe_types.SimResult, mut out: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 {
-    if stage.is_campaign() || st.primary_boss_skill == "Eviscerate"
-        || !skill_allowed_and_not_banned_opt("Eviscerate", stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of()) { return 0u64 }
+    if stage.is_campaign() || sebbuild.poe_gems.needs_frenzy(world.gems, st.primary_boss_skill) { return 0u64 }
     let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
     let .Some(seed) = charge_package(world, spec, stage, st, ctx) else { return 0u64 }
+    let spender = seed.primary_boss_skill
+    if !skill_allowed_and_not_banned_opt(spender, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of()) { return 0u64 }
     let core = seed.clone()
     core.skills = []
     for eq in seed.skills.view_of() {
-        if eq.name != "Eviscerate" && eq.name != "Engage" { continue }
+        if eq.name != spender && !sebbuild.poe_gems.refills_from_parry(world.gems, eq.name) { continue }
         let part = eq.clone()
-        if part.name == "Eviscerate" { part.role = "boss" }
+        if part.name == spender { part.role = "boss" }
         core.skills.push(part)
     }
     core.primary_clear_skill = st.primary_clear_skill.clone()
     let evals = 0u64
-    let .Some((fit, r)) = seat_boss_skills(world, spec, stage, st, ctx, core, mut evals) else { return evals }
-    for host in ["Eviscerate", "Engage"] {
-        evals += fit_package_links(world, spec, stage, host, host == "Eviscerate", false, mut fit, mut r)
+    let .Some((fit, r)) = seat_boss_skills(world, spec, stage, st, ctx, core.clone(), mut evals) else { return evals }
+    for part in core.skills.view_of() {
+        evals += fit_package_links(world, spec, stage, part.name, part.name == spender, false, mut fit, mut r)
     }
     let (paid, _, _, n) = repair_primary_mana(world, spec, stage, fit, r)
     evals += n

@@ -801,7 +801,7 @@ priv fn fund_defensive_refit(
             if !stage.meets_ehp_floor(r.sim_ehp_min) || r.move_speed_pct + 1e-6 < stage.min_boots_ms
                 || !state_meets_chaos_res_floor(trial, r, stage) || r.item_rarity_pct < stage.min_item_rarity - 0.5 { continue }
             if !mana_sustainable(r) {
-                evals += fit_engage_cost(world, spec, stage, trial, mut pool)
+                evals += fit_refill_cost(world, spec, stage, trial, mut pool)
                 let (fixed, f, changed, n) = repair_primary_mana(world, spec, stage, trial, r)
                 evals += n
                 if changed > 0i32 && f.legal { let _ = measure_or_reuse(world, spec, fixed, f, mut pool) }

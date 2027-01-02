@@ -12647,8 +12647,8 @@ priv fn validate_with_jewel_bundles(
         .Some(eq_b_chk) => {
             // Eviscerate.txt:49-63,253-257. Utility DPS and retained charges
             // cannot establish repeatability on a single boss without kills.
-            if sebbuild.poe_types.norm_key(eq_b_chk.name) == "eviscerate" && (!boss_tl.eviscerate_sustained || boss_tl.hits_per_s <= 0.0) {
-                errors.push("Boss primary skill Eviscerate requires sustained Frenzy Charge generation between uses")
+            if sebbuild.poe_gems.needs_frenzy(world.gems, eq_b_chk.name) && (!boss_tl.eviscerate_sustained || boss_tl.hits_per_s <= 0.0) {
+                errors.push("Boss primary skill ${eq_b_chk.name} requires sustained Frenzy Charge generation between uses")
             } else if boss_tl.hits_per_s <= 0.0 {
                 // A skill that never fires costs nothing, so no sustain check catches it.
                 errors.push("Boss primary skill ${eq_b_chk.name} is never used (0 primary hits)")
@@ -12665,10 +12665,10 @@ priv fn validate_with_jewel_bundles(
             if is_ineligible_primary_skill(world, eq_c) {
                 errors.push("Primary skill ${eq_c.name} cannot be used as a repeatable direct attack")
             }
-            if sebbuild.poe_types.norm_key(eq_c.name) == "eviscerate" {
+            if sebbuild.poe_gems.needs_frenzy(world.gems, eq_c.name) {
                 let c_ws = active_ws_for_skill(eq_c, 1u8)
                 if clear_tl.hits_per_s <= 0.0 {
-                    errors.push("Clear primary skill Eviscerate has no Frenzy Charge generator on WS${c_ws} (0 primary hits)")
+                    errors.push("Clear primary skill ${eq_c.name} has no Frenzy Charge generator on WS${c_ws} (0 primary hits)")
                 }
             } else if clear_tl.hits_per_s <= 0.0 {
                 // For example Meginord's Pride on the only attack of a weapon set: it

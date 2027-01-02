@@ -1950,3 +1950,18 @@ test "supports that trigger attacks or spend the target's state are offered" {
     }
     }
 }
+
+test "The parts of a charge rotation are found from skill types" {
+    provide { std.sys.SystemFs } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let found = ["", "", "", ""]
+    for sk in db.skills.view_of() {
+        if !skill_is_obtainable_in_poe2_1_0(db, sk.name) { continue }
+        if needs_frenzy(db, sk.name) { found[0u64] = "${found[0u64]}${sk.name};" }
+        if opens_with_charges(db, sk.name) { found[1u64] = "${found[1u64]}${sk.name};" }
+        if refills_from_parry(db, sk.name) { found[2u64] = "${found[2u64]}${sk.name};" }
+        if hides_while_travelling(db, sk.name) { found[3u64] = "${found[3u64]}${sk.name};" }
+    }
+    assert found == ["Eviscerate;", "Rending Dash;", "Engage;", "Shroud;"]
+    }
+}

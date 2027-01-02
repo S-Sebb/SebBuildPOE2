@@ -47,7 +47,7 @@ priv fn rotation_keep(
         for i in 0u64..st.skills.len() {
             let sk = st.skills[i].clone()
             if !sk.enabled || sk.granted_by_item || sk.granted_by_asc || sebbuild.poe_gems.skill_is_default_weapon_attack(sk.name) { continue }
-            if !sebbuild.poe_opt_skills_spirit.is_primary_role(sk.role) && sk.name != "Rending Dash" { continue }
+            if !sebbuild.poe_opt_skills_spirit.is_primary_role(sk.role) && !sebbuild.poe_gems.opens_with_charges(world.gems, sk.name) { continue }
             let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
             let floor = sebbuild.poe_gems.skill_min_obtainable_level(world.gems.skills[id.to_u64()])
             st.skills[i].quality = 0i32
@@ -153,8 +153,9 @@ priv fn rotation_bar(
     // Rending_Dash.txt:96-112,550-556 and Eviscerate.txt:49-52.
     // Generate on the actual mapping set. Keep a real boss refill on its
     // own weapon set where available, without charging a second primary slot.
-    if dash && clear.name == "Eviscerate" && !sebbuild.poe_opt_skills_spirit.has_skill_named(trial.skills.view_of(), "Rending Dash") {
-        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Rending Dash") else { return .None }
+    if dash && sebbuild.poe_gems.needs_frenzy(world.gems, clear.name)
+        && sebbuild.poe_gems.find_role(world.gems, trial.skills.view_of(), sebbuild.poe_gems.opens_with_charges) is .None {
+        let .Some(id) = eligible_role(world, ctx, sebbuild.poe_gems.opens_with_charges) else { return .None }
         let .Some(dash) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, world.gems.skills[id.to_u64()], stage, "travel", clear.weapon_sets_mask, ctx) else { return .None }
         if !lean {
             for old in st.skills.view_of() {
@@ -170,9 +171,9 @@ priv fn rotation_bar(
     }
     for old in st.skills.view_of() {
         if !old.enabled || old.name == st.primary_boss_skill || old.name == st.primary_clear_skill
-            || (!dash && old.name == "Rending Dash")
+            || (!dash && sebbuild.poe_gems.opens_with_charges(world.gems, old.name))
             || sebbuild.poe_opt_skills_spirit.has_skill_named(trial.skills.view_of(), old.name) { continue }
-        if lean && !old.granted_by_asc && !old.granted_by_item && old.name != "Engage"
+        if lean && !old.granted_by_asc && !old.granted_by_item && !sebbuild.poe_gems.refills_from_parry(world.gems, old.name)
             && (old.role == "utility" || old.role == "warcry" || old.role == "mark") { continue }
         if sebbuild.poe_types.uses_active_gem_slot(old)
             && sebbuild.poe_opt_skills_spirit.skill_slots_used(trial.skills.view_of()) >= ctx.skill_slots_max { continue }
@@ -182,15 +183,16 @@ priv fn rotation_bar(
     .Some(trial)
 }
 
-// Any skill on the bar that can supply Frenzy Charges instead of Rending Dash.
-priv fn has_other_charge_source(st: sebbuild.poe_types.BuildState) -> bool {
+// Any skill on the bar that can supply Frenzy Charges instead of the travel attack.
+priv fn has_other_charge_source(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> bool {
     for eq in st.skills.view_of() {
-        if eq.enabled && eq.name != "Rending Dash" && sebbuild.poe_opt_jewels.is_frenzy_generator_skill_name(eq.name) { return true }
+        if eq.enabled && !sebbuild.poe_gems.opens_with_charges(world.gems, eq.name)
+            && sebbuild.poe_opt_jewels.is_frenzy_generator_skill_name(eq.name) { return true }
     }
     false
 }
 
-// Eviscerate needs a source of Frenzy Charges. Where the bar has another one, try it without Rending Dash too.
+// An attack that spends Frenzy Charges needs a source. Where the bar has another one, try it without the travel attack too.
 priv fn rotation_bars(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState, ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
@@ -199,19 +201,19 @@ priv fn rotation_bars(
 ) -> Vec<sebbuild.poe_types.BuildState> {
     let out = Vec.new<sebbuild.poe_types.BuildState>()
     if rotation_bar(world, stage, st, ctx, boss, clear, donor, lean, true) is .Some(t) { out.push(t) }
-    if clear.name != "Eviscerate" || !has_other_charge_source(st) { return out }
+    if !sebbuild.poe_gems.needs_frenzy(world.gems, clear.name) || !has_other_charge_source(world, st) { return out }
     if rotation_bar(world, stage, st, ctx, boss, clear, donor, lean, false) is .Some(t) { out.push(t) }
     out
 }
 
-// The same bar without Rending Dash, where something else can supply Eviscerate.
-fn without_dash(st: sebbuild.poe_types.BuildState) -> Option<sebbuild.poe_types.BuildState> {
+// The same bar without the travel attack, where something else can supply the charges.
+fn without_dash(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> Option<sebbuild.poe_types.BuildState> {
     let skills = st.skills.view_of()
-    if st.primary_clear_skill != "Eviscerate" || !has_other_charge_source(st)
-        || !sebbuild.poe_opt_skills_spirit.has_skill_named(skills, "Rending Dash") { return .None }
+    if !sebbuild.poe_gems.needs_frenzy(world.gems, st.primary_clear_skill) || !has_other_charge_source(world, st)
+        || sebbuild.poe_gems.find_role(world.gems, skills, sebbuild.poe_gems.opens_with_charges) is .None { return .None }
     let out = st.clone()
     out.skills = []
-    for eq in skills { if eq.name != "Rending Dash" { out.skills.push(eq.clone()) } }
+    for eq in skills { if !sebbuild.poe_gems.opens_with_charges(world.gems, eq.name) { out.skills.push(eq.clone()) } }
     .Some(out)
 }
 
@@ -235,7 +237,7 @@ priv fn rotation_mapping_packages(
         if eq.name == root.primary_clear_skill || eq.name == root.primary_boss_skill || eq.granted_by_asc
             || eq.granted_by_item
             || eq.name == "Ghost Dance" || eq.name == "Time of Need" || eq.supports.contains("Vitality I") || eq.supports.contains("Vitality II")
-            || eq.name == "Engage" || eq.role == "travel" || !eq.triggered_by.is_empty() {
+            || sebbuild.poe_gems.refills_from_parry(world.gems, eq.name) || eq.role == "travel" || !eq.triggered_by.is_empty() {
             core.skills.push(eq.clone())
         } else if (eq.weapon_sets_mask & boss) != 0u8 && clear != boss && eq.role == "banner" {
             let aux = eq.clone()
@@ -434,7 +436,7 @@ fn search_rotations(
         evals = evals + rotation_keep(world, spec, stage, map, mut lane, mut paid)
         for i in 0u64..map.skills.len() {
             let eq = map.skills[i]
-            if !eq.enabled || (!sebbuild.poe_opt_skills_spirit.is_primary_role(eq.role) && eq.name != "Rending Dash") { continue }
+            if !eq.enabled || (!sebbuild.poe_opt_skills_spirit.is_primary_role(eq.role) && !sebbuild.poe_gems.opens_with_charges(world.gems, eq.name)) { continue }
             let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
             let ranked = sebbuild.poe_opt_skills_spirit.shortlist_supports(world.gems, id, ids.view_of(), [], stage,
                 eq.role == "boss", false, p.result.boss_oom_events > 0i32, 12i32, 2i32, true, ctx)
@@ -678,7 +680,7 @@ fn search_rotation_utilities(
             out.push(w.state.clone())
         }
     }
-    if st.primary_clear_skill == "Eviscerate" {
+    if sebbuild.poe_gems.needs_frenzy(world.gems, st.primary_clear_skill) {
         evals += refine_charge_rotation(world, spec, stage, st, first, mut out, mut pool)
     }
     evals
@@ -836,13 +838,11 @@ priv fn rescue_pack_links(
 // A charge link may improve mapping but exhaust boss mana. Reprice the
 // repeated boss opener alongside it before rejecting the whole rotation.
 // Efficiency_II.txt:51-56 and Heightened_Charges.txt:45-46,77-81.
-priv fn fit_engage_cost(
+priv fn fit_refill_cost(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut pool: FinalistPool,
 ) -> u64 {
-    let i = for k in 0u64..st.skills.len() {
-        if st.skills[k].enabled && st.skills[k].name == "Engage" { break k }
-    } else { return 0u64 }
+    let .Some(i) = sebbuild.poe_gems.find_role(world.gems, st.skills.view_of(), sebbuild.poe_gems.refills_from_parry) else { return 0u64 }
     let eq = st.skills[i]
     let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { return 0u64 }
     let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
@@ -880,7 +880,7 @@ fn charge_link_trials(
     let price = SupportPricing { costs: [], original: [], within_budget: false }
     for i in 0u64..start.skills.len() {
         let eq = start.skills[i]
-        let generator = eq.name == "Rending Dash"
+        let generator = sebbuild.poe_gems.opens_with_charges(world.gems, eq.name)
         if !eq.enabled || (!generator && eq.name != start.primary_clear_skill) { continue }
         let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
         let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
@@ -943,11 +943,11 @@ priv fn refine_charge_rotation(
                 let failed_payment = for k in 0u64..pool.probe_keys.len() {
                     if pool.probe_keys[k] == key { break pool.probe_scores[k].boss_oom_events > 0i32 }
                 } else { false }
-                if failed_payment { evals += fit_engage_cost(world, spec, stage, t, mut pool) }
+                if failed_payment { evals += fit_refill_cost(world, spec, stage, t, mut pool) }
             }
         }
         let (idx, _) = measured_rank(world, spec, stage, mut pool)
-        if idx == pool.keys.len() || pool.states[idx].primary_clear_skill != "Eviscerate" { break }
+        if idx == pool.keys.len() || !sebbuild.poe_gems.needs_frenzy(world.gems, pool.states[idx].primary_clear_skill) { break }
         if pool.keys[idx] == sebbuild.poe_opt_io.serialize_build_state_json(start) { break }
         best = pool.states[idx].clone()
         if pool.measured[idx].clear_timeline.frenzy_wait_s <= 0.0 { break }
@@ -1017,7 +1017,7 @@ priv fn with_travel_opener(
     ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext, root: sebbuild.poe_types.BuildState, mask: u8,
 ) -> Vec<sebbuild.poe_types.BuildState> {
     let out = Vec.new<sebbuild.poe_types.BuildState>()
-    let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Shroud") else { return out }
+    let .Some(sid) = eligible_role(world, ctx, sebbuild.poe_gems.hides_while_travelling) else { return out }
     let sh = world.gems.skills[sid.to_u64()]
     for i in 0u64..root.skills.len() {
         if !root.skills[i].enabled || root.skills[i].name != sh.name { continue }
@@ -1028,7 +1028,6 @@ priv fn with_travel_opener(
         }
         return out
     }
-    if !ctx.eligible_skill_ids.contains(sid) { return out }
     let .Some(aux) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(root, sh, stage,
         sebbuild.poe_opt_skills_spirit.role_for_utility(sh), mask, ctx) else { return out }
     aux.quality = 0i32
@@ -1267,13 +1266,12 @@ fn search_mapping_rotations(
     // accepts that set, and would reject every attack in the contest.
     boss.weapon_sets_mask = sebbuild.poe_sim.primary_weapon_mask(st, true)
     let jobs = Vec.new<(u8, u16, bool)>()
-    let eviscerate = sebbuild.poe_gems.get_skill_by_name(world.gems, "Eviscerate") ?? 65535u16
-    let other_source = has_other_charge_source(st)
+    let other_source = has_other_charge_source(world, st)
     for mask in [1u8, 2u8, 4u8] {
         if mask == 4u8 && !item_slot_present(st.items.view_of(), .Weapon3) { continue }
         for id in ctx.eligible_skill_ids.view_of() {
             jobs.push((mask, id, true))
-            if id == eviscerate && other_source { jobs.push((mask, id, false)) }
+            if other_source && sebbuild.poe_gems.needs_frenzy(world.gems, world.gems.skills[id.to_u64()].name) { jobs.push((mask, id, false)) }
         }
     }
     let fits = if threads > 1u64 {
