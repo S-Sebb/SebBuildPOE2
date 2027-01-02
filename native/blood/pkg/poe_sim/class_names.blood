@@ -1,0 +1,40 @@
+namespace sebbuild.poe_sim
+
+// The keys of every class and Ascendancy name, built once. Every evaluation
+// looks them up several times.
+struct AscName {
+    id: str,
+    name_key: str,
+    id_key: str,
+    // The passive the Ascendancy starts from, 0 without one.
+    start: i32,
+}
+
+struct ClassName {
+    key: str,
+    ascendancies: Vec<AscName>,
+}
+
+pub struct ClassNames {
+    classes: Vec<ClassName>,
+}
+
+fn AscName.is_called(a: AscName, key: str) -> bool { a.name_key == key || a.id_key == key }
+
+fn ClassNames.of(tree: sebbuild.poe_tree_data.RawTreeData) -> ClassNames {
+    let classes = Vec.new<ClassName>()
+    for cls in tree.classes.view_of() {
+        let ascendancies = Vec.new<AscName>()
+        for ad in cls.ascendancies.view_of() {
+            let start = for rn in tree.nodes.view_of() {
+                if rn.is_ascendancy_start && rn.ascendancy_id == ad.id { break rn.raw_id }
+            } else { 0i32 }
+            ascendancies.push(AscName {
+                id: ad.id.clone(), name_key: sebbuild.poe_types.norm_key(ad.name),
+                id_key: sebbuild.poe_types.norm_key(ad.id), start,
+            })
+        }
+        classes.push(ClassName { key: sebbuild.poe_types.norm_key(cls.name), ascendancies })
+    }
+    ClassNames { classes }
+}

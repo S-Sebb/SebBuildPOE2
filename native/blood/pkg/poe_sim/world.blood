@@ -22,6 +22,7 @@ pub struct WorldContext {
     pub costly_passives: sebbuild.poe_mods.CostlyPassives,
     pub monk_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     pub duelist_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    pub class_names: ClassNames,
     pub meters: WorkMeters,
 }
 
@@ -71,6 +72,7 @@ pub fn load_world_context(
         monk_bundle.csr.flags.view_of(),
     )
 
+    let class_names = ClassNames.of(raw_tree)
     WorldContext {
         repo_root: repo_root.clone(),
         poe2db_dir: poe2db_dir,
@@ -90,6 +92,7 @@ pub fn load_world_context(
         costly_passives: costly_passives,
         monk_bundle: monk_bundle,
         duelist_bundle: duelist_bundle,
+        class_names: class_names,
         meters: WorkMeters.new(),
     }
 }
