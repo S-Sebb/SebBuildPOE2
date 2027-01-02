@@ -788,7 +788,7 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
                 ess_cost = ess_cost + ec
                 if is_hi { has_high_ess = true }
             }
-            if !a.is_desecrated && !a.is_essence {
+            if !bought_modifier(a) {
                 n_aff = n_aff + 1i32
                 if a.affix_tier <= 2i32 {
                     n_t2 = n_t2 + 1i32
