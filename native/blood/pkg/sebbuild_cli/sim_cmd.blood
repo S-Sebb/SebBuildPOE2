@@ -48,6 +48,10 @@ priv fn write_costs(mut w: std.json.Writer, b: sebbuild.poe_economy.BuildCostBre
         push_f64_or_zero(mut w, key, div)
     }
     w.end_object()
+    w.key("unpriced")
+    w.begin_array()
+    for name in b.unpriced { w.str(name) }
+    w.end_array()
 }
 
 priv fn stage_matches_filter(
