@@ -929,7 +929,7 @@ test "missing gem currencies and runeforging ingredients fall back to category m
     assert approx_eq(bd.snapshot_div, 0.0, 0.001)
 
     // Missing Runeforging ingredient is NOT dropped and is priced at max_currency_div + recorded unpriced.
-    let tmp_path = "/media/ssd2/tony/scratch/SebBuildPOE2/test_runeforging_missing.json"
+    let tmp_path = "/tmp/sebbuild_test_runeforging_missing.json"
     provide { std.sys.SystemFs } {
         let json = "{\"recipes\":{\"Runeforged Complete\":{\"from\":\"Complete\",\"cost\":{\"Chaos Orb\":2}},\"Runeforged Missing\":{\"from\":\"Missing\",\"cost\":{\"Unknown Ore\":3}}}}"
         std.sys.Fs.write(tmp_path, std.bytes.of_str(json))?
