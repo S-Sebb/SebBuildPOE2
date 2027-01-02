@@ -13393,7 +13393,7 @@ priv fn evaluate_ordered_windows(
             )
             // G-FUN-06: measure both layouts for the ordinary clear window.
             // Keep the expensive 60-pack sustain cases out of candidate scoring.
-            if replay.layout == .Off && (c_meta.volatile_shades || c_tl_flags.shroud_volatile || (c_is_strike && c_meta.behead && spec.build_id != "maa_sword")) {
+            if replay.layout == .Off && (c_meta.volatile_shades || c_tl_flags.shroud_volatile || (c_is_strike && c_meta.behead)) {
                 let procs = 0i32
                 let damage = 0.0
                 let total = 0.0
