@@ -2819,160 +2819,6 @@ priv fn state_meets_ele_floor(
     true
 }
 
-priv fn ehp_continuity_ratio_for_stage(stage: sebbuild.poe_types.StageSpec) -> f64 {
-    if stage.is_campaign() {
-        0.98
-    } else if stage.tier == .Early || stage.tier == .Mid {
-        0.95
-    } else {
-        0.0
-    }
-}
-
-priv fn run_campaign_ehp_protection_step(
-    world: sebbuild.poe_sim.WorldContext,
-    spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec,
-    archetype: str,
-    weapon_style: str,
-    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    prev_ehp_val: f64,
-    target_ele: f64,
-    flux_pool: [sebbuild.poe_gear_synth.AffixCand],
-    in_st: sebbuild.poe_types.BuildState,
-    in_res: sebbuild.poe_types.SimResult,
-) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
-    let cur_st = clone_build_state(in_st)
-    let cur_res = clone_sim_result(in_res)
-    let changed = false
-    let evals = 0u64
-    let ehp_ratio = ehp_continuity_ratio_for_stage(stage)
-    let camp_ehp_floor: f64 = std.f64.max(stage.min_pob_ehp, prev_ehp_val * ehp_ratio)
-    if camp_ehp_floor <= 0.0 || cur_res.sim_ehp_min >= camp_ehp_floor {
-        return (cur_st, cur_res, false, 0u64)
-    }
-    let ele_floor_camp: f64 = if target_ele > 0.0 { target_ele } else { 0.0 }
-    let cur_ele_ok = state_meets_ele_floor(world, spec, stage, cur_st, ele_floor_camp)
-    match prev_opt {
-        .Some(prev) => {
-            let armour_and_offhand_slots: [sebbuild.poe_types.ItemSlot; 6] = [
-                .Body, .Helmet, .Gloves, .Boots, .Offhand1, .Offhand2,
-            ]
-            let rune_cfg_camp = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
-                archetype: archetype.clone(),
-                rune_profile: "balanced",
-                weapon_style: weapon_style.clone(),
-                ci_es_mode: is_ci_active(cur_st),
-                es_hybrid_mode: archetype == "ev_es" && !is_ci_active(cur_st),
-                fill_all_unique_sockets: false,
-            }
-            for sl in armour_and_offhand_slots {
-                if cur_res.sim_ehp_min >= camp_ehp_floor { break }
-                let prev_it_opt = sebbuild.poe_opt_repairs.get_item_clone(prev.state.items.view_of(), sl)
-                let .Some(prev_it) = prev_it_opt else { continue }
-                if prev_it.rarity != .Rare { continue }
-                if (sl == .Offhand1 || sl == .Offhand2) && !is_shield_item(world.catalog, prev_it) {
-                    continue
-                }
-                let cur_it_opt = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl)
-                match cur_it_opt {
-                    .Some(cur_it) => {
-                        if cur_it.base_name == prev_it.base_name && cur_it.name == prev_it.name {
-                            continue
-                        }
-                    },
-                    .None => (),
-                }
-                let raw_cand = sebbuild.poe_opt_repairs.with_item_replaced(
-                    cur_st, sl, sebbuild.poe_gear_synth.clone_literal_item(prev_it),
-                )
-                let try_list = Vec.new<sebbuild.poe_types.BuildState>()
-                try_list.push(raw_cand)
-                if prev_it.augments.is_empty() {
-                    let sync_cand = sebbuild.poe_opt_repairs.with_item_replaced(
-                        cur_st, sl, sebbuild.poe_gear_synth.clone_literal_item(prev_it),
-                    )
-                    sebbuild.poe_opt_gear_assembly.apply_stage_runes(
-                        mut sync_cand.items, world.items, world.catalog, world.economy, stage, rune_cfg_camp,
-                    )
-                    try_list.push(sync_cand)
-                }
-                for cand_ret in try_list.view_of() {
-                    if !stage_budget_ok(world.economy, cand_ret, stage) { continue }
-                    let r_ret = eval_state(world, spec, stage, cand_ret)
-                    evals = evals + 1u64
-                    let ok_leg = !cur_res.legal || r_ret.legal
-                    let ok_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_ret, r_ret, stage)
-                    let ok_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r_ret.fun_criteria_met >= stage.min_fun_criteria
-                    let ok_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r_ret.item_rarity_pct >= stage.min_item_rarity - 0.5
-                    let ok_ele = !cur_ele_ok || state_meets_ele_floor(world, spec, stage, cand_ret, ele_floor_camp)
-                    let ok_obj = if r_ret.sim_ehp_min >= camp_ehp_floor {
-                        r_ret.objective >= cur_res.objective - 0.10
-                    } else {
-                        r_ret.objective >= cur_res.objective - 0.04
-                    }
-                    if ok_leg && ok_ch && ok_fun && ok_iir && ok_ele && ok_obj && r_ret.sim_ehp_min > cur_res.sim_ehp_min + 1.0 {
-                        cur_st = restore_asc_choices(cur_st, cand_ret)
-                        cur_res = r_ret
-                        changed = true
-                        break
-                    }
-                }
-            }
-        },
-        .None => (),
-    }
-    if cur_res.sim_ehp_min < camp_ehp_floor {
-        let camp_stage = stage.clone()
-        camp_stage.min_pob_ehp = camp_ehp_floor
-        let ci_cp_ehp = is_ci_active(cur_st)
-        let r_cpehp = sebbuild.poe_opt_repairs.repair_ehp_floor(
-            world.items, world.economy, cur_st, cur_res, camp_stage, 0u32, flux_pool,
-            { s => eval_state(world, spec, stage, s) },
-            { sl, it, stat, tags => rebuild_rare_for_res(world.items, stage, ci_cp_ehp, sl, it, stat, tags) },
-            { sl, it, keep_iir => resynth_rare_for_ehp(world.items, stage, ci_cp_ehp, sl, it, keep_iir) },
-        )
-        evals = evals + r_cpehp.evals.to_u64()
-        let ok_cp_leg = !cur_res.legal || r_cpehp.sim.legal
-        let ok_cp_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r_cpehp.sim.sim_ehp_min)
-        let ok_cp_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(r_cpehp.state, r_cpehp.sim, stage)
-        let ok_cp_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r_cpehp.sim.fun_criteria_met >= stage.min_fun_criteria
-        let ok_cp_ele = !cur_ele_ok || state_meets_ele_floor(world, spec, stage, r_cpehp.state, ele_floor_camp)
-        let ok_cp_obj = if r_cpehp.sim.sim_ehp_min >= camp_ehp_floor {
-            r_cpehp.sim.objective >= cur_res.objective - 0.08
-        } else {
-            r_cpehp.sim.objective >= cur_res.objective - 0.02
-        }
-        if r_cpehp.changed && ok_cp_leg && ok_cp_ehp && ok_cp_ch && ok_cp_fun && ok_cp_ele && ok_cp_obj && r_cpehp.sim.sim_ehp_min > cur_res.sim_ehp_min + 1.0 {
-            cur_st = restore_asc_choices(cur_st, r_cpehp.state)
-            cur_res = r_cpehp.sim
-            changed = true
-        }
-        if cur_res.sim_ehp_min < camp_ehp_floor {
-            let (st_cpd, res_cpd, cpd_chg, cpd_ev) = run_defensive_ehp_upgrade_pass(
-                world, spec, camp_stage, cur_st, cur_res,
-            )
-            evals = evals + cpd_ev
-            let ok_cpd_leg = !cur_res.legal || res_cpd.legal
-            let ok_cpd_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(res_cpd.sim_ehp_min)
-            let ok_cpd_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(st_cpd, res_cpd, stage)
-            let ok_cpd_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || res_cpd.fun_criteria_met >= stage.min_fun_criteria
-            let ok_cpd_ele = !cur_ele_ok || state_meets_ele_floor(world, spec, stage, st_cpd, ele_floor_camp)
-            let ok_cpd_obj = if res_cpd.sim_ehp_min >= camp_ehp_floor {
-                res_cpd.objective >= cur_res.objective - 0.08
-            } else {
-                res_cpd.objective >= cur_res.objective - 0.02
-            }
-            if cpd_chg && ok_cpd_leg && ok_cpd_ehp && ok_cpd_ch && ok_cpd_fun && ok_cpd_ele && ok_cpd_obj && res_cpd.sim_ehp_min > cur_res.sim_ehp_min + 1.0 {
-                cur_st = restore_asc_choices(cur_st, st_cpd)
-                cur_res = res_cpd
-                changed = true
-            }
-        }
-    }
-    (cur_st, cur_res, changed, evals)
-}
-
 /// Prevent Act-to-Act and Act-6-to-Endgame per-element resistance and defensive EHP
 /// collapses (e.g. Cold 35->14, Fire/Light 74->50/59, Early Endgame 76/59/76 -> 36/23/-6)
 /// when interchangeable runes or previous-stage rare rings/belts/armour improve
@@ -3799,25 +3645,6 @@ fn run_final_repairs_phase(
         if fun_chg {
             cur_st = restore_asc_choices(cur_st, st_fun)
             cur_res = res_fun
-            passes_changed = passes_changed + 1i32
-        }
-    }
-
-    let prev_ehp_val: f64 = match prev_opt {
-        .Some(pr) => pr.sim.sim_ehp_min,
-        .None => 0.0,
-    }
-    // 5h-post-campaign. Campaign (0.98x) and Early/Mid endgame (0.95x) previous-stage
-    // EHP protection & rare armour + offhand shield/buckler retention.
-    if (stage.is_campaign() || stage.tier == .Early || stage.tier == .Mid) && stage.stage_num >= 2i32 && prev_ehp_val > 0.0 {
-        let (st_cp, res_cp, cp_chg, cp_ev) = run_campaign_ehp_protection_step(
-            world, spec, stage, archetype, weapon_style, prev_opt, prev_ehp_val, target_ele,
-            flux_pool.view_of(), cur_st, cur_res,
-        )
-        evals = evals + cp_ev
-        if cp_chg {
-            cur_st = st_cp
-            cur_res = res_cp
             passes_changed = passes_changed + 1i32
         }
     }
@@ -11557,10 +11384,6 @@ priv fn try_gear_subsets(
         && !skills_vec_eq(anchor.skills.view_of(), donor.skills.view_of())
     let ele = ele_res_continuity_target_floor(stage)
     let keep_ele = state_meets_ele_floor(world, spec, stage, anchor, ele)
-    let keep_ehp = match prev_opt {
-        .Some(prev) => std.f64.min(anchor_r.sim_ehp_min, prev.sim.sim_ehp_min * ehp_continuity_ratio_for_stage(stage)),
-        .None => 0.0,
-    }
     let ev = 0u64
     for mask in 1u64..(1u64 << swaps.len()) {
         if remaining_stage_s(world, t0, dl) <= 0.05 { break }
@@ -11602,7 +11425,7 @@ priv fn try_gear_subsets(
             if !warns.is_empty() || r.objective <= best_r.objective + 1e-7 || !stage_gates_met(cand, r, stage)
                 || !stage_budget_ok(world.economy, cand, stage)
                 || respec_exceeded_with_csr(prev_opt, stage, cand, bundle.csr)
-                || r.sim_ehp_min < keep_ehp || (keep_ele && !state_meets_ele_floor(world, spec, stage, cand, ele))
+                || (keep_ele && !state_meets_ele_floor(world, spec, stage, cand, ele))
                 || (stage.is_campaign() && (r.boss_dps < anchor_r.boss_dps || r.clear_dps < anchor_r.clear_dps))
                 || !is_strictly_better_for_stage_with_prev(cand, r, best, best_r, stage, prev_opt, 1e-7)
                 || !best_legal_should_take_with_margin(world, spec, stage, cand, r, best, best_r, 1e-7)

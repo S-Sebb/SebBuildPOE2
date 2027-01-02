@@ -4245,22 +4245,6 @@ test "W25B-04: WS3 equipped check, cert invalidation, and EHP continuity ratios"
     assert !d_ok
     assert !d_set
     assert !compute_is_provably_local_optimum(p_ok, s_ok, d_ok, s2_ok, false)
-
-    // EHP continuity thresholds: 0.98 campaign, 0.95 Early/Mid, 0.0 Late/Chase.
-    let spec_r = match sebbuild.poe_specs.get_build_spec("maa_sword") {
-        .Some(s) => s,
-        .None => { assert false; return },
-    }
-    let s6 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 6i32) { .Some(s) => s, .None => { assert false; return } }
-    let s7 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 7i32) { .Some(s) => s, .None => { assert false; return } }
-    let s8 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 8i32) { .Some(s) => s, .None => { assert false; return } }
-    let s9 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 9i32) { .Some(s) => s, .None => { assert false; return } }
-    let s10 = match sebbuild.poe_specs.find_stage_by_num(spec_r, 10i32) { .Some(s) => s, .None => { assert false; return } }
-    assert ehp_continuity_ratio_for_stage(s6) == 0.98
-    assert ehp_continuity_ratio_for_stage(s7) == 0.95
-    assert ehp_continuity_ratio_for_stage(s8) == 0.95
-    assert ehp_continuity_ratio_for_stage(s9) == 0.0
-    assert ehp_continuity_ratio_for_stage(s10) == 0.0
 }
 
 test "W25B-04: build_dead_arch_flags_for_state wires quiver, pin, poison, shield, fragment, and excludes Kaom's Blessing 3663" {

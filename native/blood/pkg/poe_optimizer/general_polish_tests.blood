@@ -50,7 +50,6 @@ test "general polish improves a leader, keeps its floors and then reports a comp
         let o = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, st, base, { _from, _at, _trial, _r, _next => true })
         assert o.improved && o.complete && o.score.legal && o.score.objective > base.objective
         assert o.score.boss_dps >= base.boss_dps && o.score.clear_dps >= base.clear_dps
-        assert o.score.sim_ehp_min >= polish_floor(stage, .Some(prev.clone()), base).ehp - 1e-6
         assert stage_budget_ok(world.economy, o.state, stage) && !respec_exceeded(.Some(prev.clone()), stage, o.state)
         let again = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, o.state, o.score, { _from, _at, _trial, _r, _next => true })
         assert again.complete && !again.improved

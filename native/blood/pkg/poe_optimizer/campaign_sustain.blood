@@ -175,9 +175,8 @@ fn make_campaign_last(
     if !score.legal { return (.None, 1u64) }
     let (gap, clear) = sebbuild.poe_sim.campaign_shortfall(world, spec, stage, st)
     if gap <= 0.0 { return (.None, 2u64) }
-    let floor = polish_floor(stage, prev, score)
-    // Without a predecessor the floor is the build's own EHP, and no suffix could go.
-    if prev is .None { floor.ehp = LAST_EHP * score.sim_ehp_min }
+    let floor = polish_floor(stage, score)
+    floor.ehp = LAST_EHP * score.sim_ehp_min
     // Compare the Clear a player gets, not the one that the short windows promise.
     floor.boss = LAST_KEEP * score.boss_dps
     floor.clear = 0.0

@@ -85,9 +85,10 @@ fn polish_stop_text(s: PolishStop) -> str {
 // Floors fixed by the build the pass starts from, so several small steps
 // cannot add up to a trade that no single step would be allowed to make.
 // These are the limits try_gear_subsets applies to whole equipment subsets.
+// EHP has none beyond the stage's own minimum: the objective prices the rest.
 @derive(Copy)
 priv struct PolishFloor {
-    ehp: f64,
+    ehp: f64 = 0.0,
     ele: f64,
     // Comfort counts at every stage, not just where the gate is enforced.
     fun: i32,
@@ -95,14 +96,8 @@ priv struct PolishFloor {
     clear: f64 = 0.0,
 }
 
-priv fn polish_floor(stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
-    r: sebbuild.poe_types.SimResult,
-) -> PolishFloor {
-    let ratio = ehp_continuity_ratio_for_stage(stage)
-    // The first stage has neither a floor nor a predecessor. Its own start
-    // stands in for both.
-    let before = match prev { .Some(p) => p.sim.sim_ehp_min, .None => r.sim_ehp_min }
-    let f = PolishFloor { ehp: std.f64.min(r.sim_ehp_min, before * ratio),
+priv fn polish_floor(stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.SimResult) -> PolishFloor {
+    let f = PolishFloor {
         ele: std.f64.min(min_ele_res_for_sim(r), ele_res_continuity_target_floor(stage)),
         fun: std.num.min(r.fun_criteria_met, sebbuild.poe_mechanics.MIN_FUN_CRITERIA_MET) }
     if stage.is_campaign() { f.boss = r.boss_dps; f.clear = r.clear_dps }
@@ -627,7 +622,7 @@ fn run_polish_rounds(
 ) -> PolishOutcome needs { std.sys.Clock, std.tasks.Tasks } {
     let full = full
     let out = PolishOutcome { state: in_st.clone(), score: in_res.clone() }
-    let floor = polish_floor(stage, prev, in_res)
+    let floor = polish_floor(stage, in_res)
     for round in 0i32..POLISH_MAX_ROUNDS {
         if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.stop = .TimeLimit; return out }
         out.rounds = round + 1i32
