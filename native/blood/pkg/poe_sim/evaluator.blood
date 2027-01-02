@@ -2821,6 +2821,8 @@ priv fn build_template_opts(
     opts.is_strike_skill = is_skill_strike(world, sk_spec)
     opts.is_slam_skill = is_skill_slam(world, sk_spec)
     opts.is_wind_skill = has_skill_type_tag(world, sk_spec, "wind")
+    opts.is_sword_skill = is_sword_skill(world, sk_spec)
+    opts.pen_floor = ws_stats.stats.get(sebbuild.poe_types.STAT_ELE_PEN_FLOOR_PCT) / 100.0
     opts.is_aura_skill = has_skill_type_tag(world, sk_spec, "aura")
     opts.is_physical_skill = has_skill_type_tag(world, sk_spec, "physical")
     opts.is_chaos_skill = has_skill_type_tag(world, sk_spec, "chaos")
@@ -4453,6 +4455,8 @@ pub struct TimelineRunFlags {
     pub has_jagged_edge: bool = false,
     pub jagged_edge_gem_lv: i32 = 20i32,
     pub has_impale_source: bool = false,
+    pub weapon_impales: [i32; 2] = [0i32; 2],
+    pub weapon_impales_frozen: [i32; 2] = [0i32; 2],
     pub has_oros_sacrifice: bool = false,
     pub has_barkskin: bool = false,
     pub has_echoing_strikes: bool = false,
@@ -4921,6 +4925,8 @@ priv fn scan_timeline_run_flags_for_ws(
     let has_soul_tether: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_SOUL_TETHER) > 0.0
     let has_oro: bool = false
     let has_imp_src: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES) > 0.0
+    let weapon_impales = [0i32; 2]
+    let weapon_impales_frozen = [0i32; 2]
     let has_sword_eq: bool = false
     let has_dagger_eq: bool = false
     let has_two_hand_eq: bool = false
@@ -4934,6 +4940,11 @@ priv fn scan_timeline_run_flags_for_ws(
             has_soul_tether = true
         }
         if is_weapon_slot(it.slot) {
+            let hand = if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 { 0u64 } else { 1u64 }
+            for d in it.global_stats.view_of() {
+                if d.id == sebbuild.poe_types.STAT_WEAPON_IMPALES { weapon_impales[hand] += d.val.to_i32() }
+                if d.id == sebbuild.poe_types.STAT_WEAPON_IMPALES_FROZEN { weapon_impales_frozen[hand] += d.val.to_i32() }
+            }
             if sebbuild.poe_types.norm_key(it.name) == "oro's sacrifice" {
                 has_oro = true
             }
@@ -4967,6 +4978,8 @@ priv fn scan_timeline_run_flags_for_ws(
         has_blood_price: has_bp,
         has_oros_sacrifice: has_oro,
         has_impale_source: has_imp_src,
+        weapon_impales: weapon_impales,
+        weapon_impales_frozen: weapon_impales_frozen,
         has_sword_equipped: has_sword_eq,
         weapon_range_m: if has_dagger_eq { 1.4 } else if has_two_hand_eq { 1.6 } else { 1.3 },
         has_dagger_equipped: has_dagger_eq,
@@ -6134,6 +6147,8 @@ priv fn eval_step_with_ctx(
         dyn_st.enemy_intimidated = true
         dyn_st.intimidate_effect = st.util.boosts.intimidate_effect
     }
+    if t < st.util.gear.intimidated_until - 1e-9 { dyn_st.enemy_intimidated = true }
+    dyn_st.bonus_inc_dmg_pct += sebbuild.poe_sim_timeline.presence_damage_pct(st, t)
     if sebbuild.poe_sim_timeline.target_is_parried(st, t) {
         dyn_st.parried_more = st.util.parried_more
         // A Parried enemy cannot Evade Attacks.
@@ -6192,7 +6207,7 @@ priv fn eval_step_with_ctx(
     if ctx.tpl.inc_dmg_recent_crit_8s_sum != 0.0 {
         dyn_st.crit_in_8s_prob = sebbuild.poe_sim_timeline.crit_in_8s_prob(st, t)
     }
-    let cw_stacks: i32 = sebbuild.poe_sim_timeline.active_crit_weakness_stacks(st, t)
+    let cw_stacks: i32 = std.num.max(sebbuild.poe_sim_timeline.active_crit_weakness_stacks(st, t), sebbuild.poe_sim_timeline.presence_weakness_stacks(st, t))
     if cw_stacks > 0i32 {
         dyn_st.crit_weakness_stacks = cw_stacks.to_f64()
         // Audit A #26: Assassin's Mark 25-44% increased Critical Weakness magnitude.
@@ -6223,7 +6238,9 @@ priv fn eval_step_with_ctx(
     let combo = if uses.culmination_pct > 0u8 { st.culmination[ctx.combo_slot].available(t) } else { 0i32 }
     // Keywords.txt:3841-3880. Resolve one extracting contact against the
     // current target. A preview may be discarded by the action's cost gates.
-    let extract_count = if st.impales_len > 0i32 && ctx.tpl.is_attack && !ctx.innate_impale && !uses.impales_on_hit && !uses.cannot_extract {
+    let gear_impales = st.util.gear.weapon_impales(dyn_st.enemy_frozen)
+    let can_impale = gear_impales > 0i32 || st.util.gear.crit_impales > 0i32
+    let extract_count = if !can_impale && st.impales_len > 0i32 && ctx.tpl.is_attack && !ctx.innate_impale && !uses.impales_on_hit && !uses.cannot_extract {
         std.num.min(st.impales_len, 1i32 + uses.extra_extract + st.extra_extract)
     } else { 0i32 }
     // Blade_of_Night.txt:49–100,486–492. Ambushing replaces the
@@ -6297,6 +6314,8 @@ priv fn eval_step_with_ctx(
         out.new_impales = (if uses.impales_on_hit { 1i32 } else { 0i32 }) + (if ctx.innate_impale { 1i32 } else { 0i32 })
         out.impale_mag = ctx.impale_magnitude
     }
+    if can_impale { out.impale_mag = ctx.impale_magnitude }
+    if can_impale { add_gear_impales(mut out, st.util.gear, gear_impales, hb, pre_p) }
     out.flags = ctx.hit_flags
     out.n_hits = n_hits
     out.seq_strikes = seq_strikes
@@ -6855,7 +6874,7 @@ priv fn build_herald_config_with_tpl_dmg(
             let eff_f: f64 = if (tpl.ele_ignore_mask & 1i32) != 0i32 {
                 0.0
             } else {
-                sebbuild.combat_sim.effective_penetration_res(raw_f, tpl.ele_pen[0u64])
+                sebbuild.combat_sim.penetrated_res(raw_f, tpl.ele_pen[0u64], tpl.pen_floor)
             }
             let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
             let fire_crit_m: f64 = if tpl.crit_ignores_ele_res && base_hb.crit_chance > 0.0 && raw_f > 0.0 {
@@ -6881,6 +6900,7 @@ priv fn build_herald_config_with_tpl_dmg(
         hc.hoc_chaos_res = enemy.res[4u64]
         hc.hoc_fire_res = enemy.res[1u64]
         hc.hoc_fire_pen = tpl.ele_pen[0u64]
+        hc.pen_floor = tpl.pen_floor
         hc.hoc_ignore_fire_res = (tpl.ele_ignore_mask & 1i32) != 0i32
         hc.hoc_crit_ignores_res = tpl.crit_ignores_ele_res
         // Priority-1 `Herald_of_Chayula.txt:22-24`: own 7.00% base Critical Hit Chance,
@@ -7042,7 +7062,7 @@ priv fn populate_hot_scaling_config(
     let light_eff_res: f64 = if (tpl.ele_ignore_mask & 4i32) != 0i32 {
         0.0
     } else {
-        sebbuild.combat_sim.effective_penetration_res(enemy.res[3u64], tpl.ele_pen[2u64])
+        sebbuild.combat_sim.penetrated_res(enemy.res[3u64], tpl.ele_pen[2u64], tpl.pen_floor)
     }
     let light_res_mult: f64 = std.f64.max(0.0, 1.0 - light_eff_res)
     let hot_num: f64 = std.f64.max(0.0, 1.0 + chaos_inc / 100.0) * chaos_res_mult
@@ -8079,6 +8099,8 @@ priv fn run_template_timeline_impl(
     configure_despair(mut util, rflags.despair, enemy.level, scenario)
     util.primary_attack = tpl.is_attack
     if tpl.is_attack { util.boosts = main_attack_boosts(sup_meta, ws_stats, rflags.ancestral_advantage) }
+    util.gear = gear_events(ws_stats, tpl.is_attack)
+    if tpl.is_attack { set_impales(mut util.gear, ws_stats, rflags, tpl.is_dual_wield) }
     if sk_low == "eviscerate" {
         util.primary_req_fc = 1i32
     }
@@ -8121,7 +8143,7 @@ priv fn run_template_timeline_impl(
         util.shroud_explosion_dmg = support_explosion_hit(ws_stats, enemy, tpl, rflags.shroud_gem_lv, false)
     }
     let replay = rflags.replay
-    replay.set_swing(sk_low, rflags.weapon_range_m, ws_stats.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M))
+    replay.set_swing(sk_low, weapon_reach(rflags.weapon_range_m, ws_stats), added_reach(ws_stats, rflags.has_dagger_equipped))
     replay.set_area(std.f64.sqrt(eff_aoe), tpl.is_attack && tpl.is_melee && sk_spec.is_aoe && sk_spec.area_damage)
     // Herald_of_Ice.txt:125-146,342-348 and Herald_of_Chayula.txt:78-99,306-316.
     let hoi_area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + hoi_meta.inc_aoe) / 100.0) * hoi_meta.more_aoe
@@ -8348,7 +8370,8 @@ priv fn run_template_timeline_impl(
         },
         counts_as_low_life: ws_stats.stats.get(sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE) > 0.0,
         strike_splash: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH) > 0.0 && is_strike_skill,
-        extra_extract_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_EXTRA_EXTRACT_CHANCE) / 100.0,
+        extra_extract_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_EXTRA_EXTRACT_CHANCE) / 100.0
+            + (if tpl.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_EXTRA_EXTRACT) } else { 0.0 }),
         warcry_rage_per_empower: ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_RAGE_PER_EMPOWER),
         crit_damaging_ailment_mag_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CRIT_DAMAGING_AILMENT_MAG_INC),
         culling_strike: tpl.is_attack && ws_stats.stats.get(sebbuild.poe_types.STAT_CULLING_STRIKE) > 0.0,
@@ -9049,7 +9072,7 @@ priv fn set_engage_area(
     let (_, _, meta) = resolve_skill_and_supports(world, eq, is_boss)
     let area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + meta.inc_aoe) / 100.0) * meta.more_aoe
     let p = sebbuild.poe_sim_timeline.PackReplay {}
-    p.set_swing("engage", range, ws_stats.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M))
+    p.set_swing("engage", weapon_reach(range, ws_stats), added_reach(ws_stats, false))
     p.set_area(std.f64.sqrt(std.f64.max(0.0, area)), true)
     rf.engage_reach_m = p.reach_m
     rf.engage_blast_m = rf.engage_blast_m * p.reach_m / std.f64.max(0.1, p.weapon_m)

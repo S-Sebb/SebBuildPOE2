@@ -201,6 +201,7 @@ fn choose_local(c: Catalog, move hits: Vec<u32>, class: ItemClass) -> Vec<u32> {
         let name = c.desc.stat_names[s.to_u64()]
         if name == "local_spirit_+%" { want = .Some(class == .Sceptre); continue }
         if name == "local_block_chance_+%" { want = .Some(class == .Shield || class == .Buckler); continue }
+        if name == "local_chance_to_intimidate_on_hit_%" { want = .Some((class.bit() & WEAPONS) != 0u32); continue }
         for r in c.desc.local_rules {
             if r.stat != s { continue }
             let weapon = (class.bit() & WEAPONS) != 0u32

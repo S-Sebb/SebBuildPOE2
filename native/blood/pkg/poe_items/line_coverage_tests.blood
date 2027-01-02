@@ -247,7 +247,6 @@ test "scoped, conditional and third-party lines never become unconditional playe
             "10% increased Spell Damage per 10 Spirit", "Enemies Frozen by you take 100% increased Damage",
             "Hits have 22% reduced Critical Hit Chance against you", "+1 to Level of all Grenade Skill Gems",
             "15% reduced Movement Speed Penalty from using Skills while moving", 
-            "Enemies in your Presence have -25% to Fire Resistance",
             "-1 to Spirit per 2 Levels", "20% increased Totem Damage", "50% increased Parry Damage",
         ] { assert rules.line(ln, .BodyArmour).is_empty() }
         // Conditions the simulator evaluates have their own stat.

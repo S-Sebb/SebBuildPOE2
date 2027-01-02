@@ -239,6 +239,7 @@ pub struct TemplateBuildOptions {
     pub is_lightning_skill: bool = false,
     pub is_strike_skill: bool = false,
     pub is_wind_skill: bool = false,
+    pub is_sword_skill: bool = false,
     pub is_slam_skill: bool = false,
     pub is_aura_skill: bool = false,
     pub is_corrupted_gem: bool = false,
@@ -1086,6 +1087,7 @@ pub fn effective_gem_lv_with_supports(
     if opts.is_slam_skill {
         bonus = bonus + sb.get(sebbuild.poe_types.STAT_SLAM_GEM_LV)
     }
+    if opts.is_sword_skill { bonus += sb.get(sebbuild.poe_types.STAT_SWORD_GEM_LV) }
     if opts.is_wind_skill {
         bonus = bonus + sb.get(sebbuild.poe_types.STAT_WIND_GEM_LV)
     }
@@ -1802,6 +1804,7 @@ pub fn build_skill_hit_template_with_opts(
         + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_15_STR) * str_steps_15
         + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_5_LOWEST_ATTR) * lowest_attr_5
         + (if opts.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS) } else { 0.0 })
+    if skill.is_attack && sb.get(sebbuild.poe_types.STAT_SPELL_DMG_TO_ATTACKS) > 0.0 { g_inc_pct += sb.get(sebbuild.poe_types.STAT_INC_SPELL) }
     // The distance this model fights at, as for Close Combat above.
     if skill.is_melee && cc_dist_m <= 2.0 { g_inc_pct += sb.get(sebbuild.poe_types.STAT_INC_MELEE_WITHIN_2M) }
     if skill.is_attack {
@@ -2128,6 +2131,7 @@ pub fn build_skill_hit_template_with_opts(
     // values (PoB2 ModParser.lua:4641-4645). It does not change chaos.
     let zero_ele_res_in_presence = in_presence && sb.get(sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG) > 0.0
     let enemy_res: [f64; 5] = if zero_ele_res_in_presence { [enemy.res[0u64], 0.0, 0.0, 0.0, enemy.res[4u64]] } else { enemy.res }
+    if in_presence && !zero_ele_res_in_presence { enemy_res[DT_FIRE] += sb.get(sebbuild.poe_types.STAT_ENEMY_FIRE_RES_PRESENCE) / 100.0 }
     let enemy_fire_res: f64 = enemy_res[DT_FIRE]
     let enemy_cold_res: f64 = enemy_res[DT_COLD]
     let enemy_light_res: f64 = enemy_res[DT_LIGHT]

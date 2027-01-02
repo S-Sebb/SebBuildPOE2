@@ -1,0 +1,19 @@
+namespace sebbuild.poe_items
+
+test "a line that names a negative value keeps its sign" {
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        for c in [
+            ("Your Hits can Penetrate Elemental Resistances down to a minimum of -50%", sebbuild.poe_types.STAT_ELE_PEN_FLOOR_PCT, -50.0f64),
+            ("Enemies in your Presence have -25% to Fire Resistance", sebbuild.poe_types.STAT_ENEMY_FIRE_RES_PRESENCE, -25.0f64),
+            ("50% reduced effect of Curses on you", sebbuild.poe_types.STAT_CURSE_EFFECT_ON_SELF, -50.0f64),
+            ("25% chance to Intimidate Enemies for 4 seconds on Hit", sebbuild.poe_types.STAT_INTIMIDATE_CHANCE, 25.0f64),
+            ("You gain Onslaught for 4 seconds on Kill", sebbuild.poe_types.STAT_KILL_ONSLAUGHT_S, 4.0f64),
+        ] {
+            let ops = rules.line(c.0, .BodyArmour)
+            assert ops.len() == 1u64
+            assert ops[0u64].stat_id == c.1
+            assert ops[0u64].val == c.2
+        }
+    }
+}

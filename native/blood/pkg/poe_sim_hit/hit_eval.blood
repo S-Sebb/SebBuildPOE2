@@ -1362,7 +1362,7 @@ pub fn eval_herald_of_chayula_explosion_detailed(
         } else if invert_fire {
             -raw_f
         } else {
-            sebbuild.combat_sim.effective_penetration_res(raw_f, tpl.ele_pen[0u64])
+            sebbuild.combat_sim.penetrated_res(raw_f, tpl.ele_pen[0u64], tpl.pen_floor)
         }
         let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
         let crit_ign_fire: bool = tpl.crit_ignores_ele_res || (((tpl.crit_ignore_ele_mask | tpl.crit_ignore_ele_res_mask) & 1i32) != 0i32)

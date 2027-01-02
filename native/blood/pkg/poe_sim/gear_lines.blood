@@ -1,0 +1,53 @@
+// Lines of uniques, augments and weapon affixes, from the resolved stats to the replay.
+namespace sebbuild.poe_sim
+
+priv fn gear_events(ws: sebbuild.poe_types.ResolvedWeaponSetStats, attack: bool) -> sebbuild.poe_sim_timeline.GearEvents {
+    let s = ws.stats
+    // Onslaught does not stack. Whoever always has it gains nothing from a kill.
+    let always = s.get(sebbuild.poe_types.STAT_HAS_ONSLAUGHT) > 0.0
+    let with_weapon: f64 = if attack { 1.0 } else { 0.0 }
+    sebbuild.poe_sim_timeline.GearEvents {
+        onslaught_s: if always { 0.0 } else { s.get(sebbuild.poe_types.STAT_KILL_ONSLAUGHT_S) },
+        onslaught_chance: if always { 0.0 } else { with_weapon * s.get(sebbuild.poe_types.STAT_WEAPON_KILL_ONSLAUGHT_CHANCE) / 100.0 },
+        intimidate_chance: (s.get(sebbuild.poe_types.STAT_INTIMIDATE_CHANCE) + with_weapon * s.get(sebbuild.poe_types.STAT_WEAPON_INTIMIDATE_CHANCE)) / 100.0,
+        weakness_s: s.get(sebbuild.poe_types.STAT_CRIT_WEAKNESS_PRESENCE_S),
+        damage_per_s: s.get(sebbuild.poe_types.STAT_PRESENCE_DMG_PER_S),
+    }
+}
+
+// "#% increased Melee Strike Range with this weapon" scales the weapon's own range only.
+priv fn weapon_reach(base_m: f64, ws: sebbuild.poe_types.ResolvedWeaponSetStats) -> f64 {
+    base_m * (1.0 + ws.stats.get(sebbuild.poe_types.STAT_WEAPON_RANGE_PCT) / 100.0)
+}
+
+priv fn added_reach(ws: sebbuild.poe_types.ResolvedWeaponSetStats, dagger: bool) -> f64 {
+    ws.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M) + (if dagger { ws.stats.get(sebbuild.poe_types.STAT_MELEE_RANGE_DAGGER_M) } else { 0.0 })
+}
+
+// A Sword Skill can only be used with Swords: One Hand is bit 2, Two Hand bit 3 (legal_filters.blood).
+priv fn is_sword_skill(world: WorldContext, sk: sebbuild.poe_types.SkillSpec) -> bool {
+    sk.weapon_class_mask != 0u32 && (sk.weapon_class_mask & ~12u32) == 0u32
+}
+
+priv fn set_impales(mut g: sebbuild.poe_sim_timeline.GearEvents, ws: sebbuild.poe_types.ResolvedWeaponSetStats, rf: TimelineRunFlags, two_weapons: bool) {
+    g.impales = rf.weapon_impales
+    g.frozen_impales = rf.weapon_impales_frozen
+    g.two_weapons = two_weapons
+    g.crit_impales = ws.stats.get(sebbuild.poe_types.STAT_CRIT_IMPALES).to_i32()
+    g.cold_impales = ws.stats.get(sebbuild.poe_types.STAT_COLD_IMPALES) > 0.0
+}
+
+// `hit.impale_mag` is the player's Impale Magnitude. Impales that only a Critical Hit inflicts
+// count with the critical share of the expected damage.
+priv fn add_gear_impales(
+    mut hit: sebbuild.poe_sim_timeline.HitEvalOutput, g: sebbuild.poe_sim_timeline.GearEvents, every_hit: i32,
+    hb: sebbuild.poe_types.HitBreakdown, pre_phys: f64,
+) {
+    if g.cold_impales && pre_phys > 0.0 { hit.impale_mag *= 1.0 + hb.pre_mit[2u64] / pre_phys }
+    if every_hit == 0i32 && hit.new_impales == 0i32 {
+        hit.impale_mag *= std.f64.clamp((hb.crit_mult - 1.0 + hb.crit_chance) / std.f64.max(1.0, hb.crit_mult), 0.0, 1.0)
+        hit.new_impales = g.crit_impales
+    } else {
+        hit.new_impales += every_hit
+    }
+}

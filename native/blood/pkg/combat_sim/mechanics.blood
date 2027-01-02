@@ -117,6 +117,11 @@ pub fn phys_after_armour(
         + crit_chance * crit * (1.0 - enemy_armour_reduction(enemy_armour, crit, fully_broken) - delta)
 }
 
+// Penetration stops at 0%, or at the floor an item names.
+pub fn penetrated_res(enemy_res: f64, pen: f64, floor: f64) -> f64 {
+    if enemy_res > floor { std.f64.max(enemy_res - std.f64.max(0.0, pen), floor) } else { enemy_res }
+}
+
 pub fn effective_penetration_res(enemy_res: f64, pen: f64) -> f64 {
     if std.f64.is_nan(enemy_res) || std.f64.is_nan(pen) {
         return enemy_res + pen

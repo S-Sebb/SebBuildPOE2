@@ -1,0 +1,66 @@
+// What an item's own lines do after a kill, after a hit, or to enemies in your Presence.
+// Onslaught: Keywords.txt:2501-2505. Intimidate: 2730-2733. Critical Weakness: 1979-1983.
+// ASSUMPTIONS.md G-MECH-19.
+namespace sebbuild.poe_sim_timeline
+
+@derive(Copy, Eq)
+pub struct GearEvents {
+    pub onslaught_s: f64 = 0.0,             // "You gain Onslaught for N seconds on Kill"
+    pub onslaught_chance: f64 = 0.0,        // on Killing Hits with the weapon, 4 seconds
+    pub intimidate_chance: f64 = 0.0,       // on Hit, 4 seconds
+    pub weakness_s: f64 = 0.0,              // Critical Weakness each second in your Presence
+    pub damage_per_s: f64 = 0.0,            // increased Hit damage for each second in your Presence
+    // Impales each hit inflicts with the main hand and the off hand, and against Frozen enemies.
+    pub impales: [i32; 2] = [0i32; 2],
+    pub frozen_impales: [i32; 2] = [0i32; 2],
+    pub two_weapons: bool = false,
+    pub crit_impales: i32 = 0i32,
+    pub cold_impales: bool = false,
+    pub uses: i32 = 0i32,
+    pub onslaught_acc: f64 = 0.0,
+    pub onslaught_until: f64 = -1.0,
+    pub intimidate_acc: f64 = 0.0,
+    pub intimidated_until: f64 = -1.0,
+}
+
+// A chance adds up until it is a whole event.
+fn GearEvents.killed(mut g: GearEvents, t: f64, by_hit: bool) {
+    if g.onslaught_s > 0.0 { g.onslaught_until = std.f64.max(g.onslaught_until, t + g.onslaught_s) }
+    if !by_hit || g.onslaught_chance <= 0.0 { return }
+    g.onslaught_acc += std.f64.min(1.0, g.onslaught_chance)
+    if g.onslaught_acc < 1.0 - 1e-9 { return }
+    g.onslaught_acc -= 1.0
+    g.onslaught_until = std.f64.max(g.onslaught_until, t + 4.0)
+}
+
+// Two weapons take turns. Keywords.txt:3841-3880.
+pub fn GearEvents.weapon_impales(g: GearEvents, frozen: bool) -> i32 {
+    let hand = if g.two_weapons && g.uses % 2i32 == 1i32 { 1u64 } else { 0u64 }
+    g.impales[hand] + (if frozen { g.frozen_impales[hand] } else { 0i32 })
+}
+
+fn GearEvents.hit(mut g: GearEvents, t: f64, hits: f64) {
+    g.uses += 1i32
+    if g.intimidate_chance <= 0.0 || hits <= 0.0 { return }
+    g.intimidate_acc = std.f64.min(1.0, g.intimidate_acc + hits * g.intimidate_chance)
+    if g.intimidate_acc < 1.0 - 1e-9 { return }
+    g.intimidate_acc = 0.0
+    g.intimidated_until = t + INTIMIDATE_S
+}
+
+fn TimelineState.has_onslaught(st: TimelineState, t: f64) -> bool {
+    t < std.f64.max(st.util.boosts.onslaught_until, st.util.gear.onslaught_until) - 1e-9
+}
+
+// Only a boss is known to stay in your Presence. Each stack outlasts the ten seconds it
+// takes to reach the limit of ten.
+pub fn presence_weakness_stacks(st: TimelineState, t: f64) -> i32 {
+    if st.util.gear.weakness_s <= 0.0 || !st.scenario.is_boss() { return 0i32 }
+    let held = std.f64.min(10.0, st.util.gear.weakness_s)
+    std.f64.floor(std.f64.clamp(t - st.boss_spawn_t, 0.0, held) + 1e-9).to_i32()
+}
+
+pub fn presence_damage_pct(st: TimelineState, t: f64) -> f64 {
+    if st.util.gear.damage_per_s <= 0.0 || !st.scenario.is_boss() { return 0.0 }
+    std.f64.min(200.0, st.util.gear.damage_per_s * std.f64.floor(std.f64.max(0.0, t - st.boss_spawn_t) + 1e-9))
+}

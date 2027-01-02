@@ -143,7 +143,7 @@ priv fn hoc_ele_mit_crit(
     let eff_r: f64 = if ignore_res {
         0.0
     } else {
-        sebbuild.combat_sim.effective_penetration_res(raw_r, pen)
+        sebbuild.combat_sim.penetrated_res(raw_r, pen, hc.pen_floor)
     }
     let base_m: f64 = std.f64.max(0.0, 1.0 - eff_r)
     if hc.hoc_crit_ignores_res && hc.hoc_crit_chance > 0.0 && raw_r > 0.0 {
@@ -817,6 +817,7 @@ fn apply_heralds_from_query(
     }
     st.note_kill(t_led, st.target_bleeds)
     st.util.boosts.killed(t_led)
+    st.util.gear.killed(t_led, direct_hit_killed)
     // Blade_of_Night.txt:48-55,128-159,486-492.
     if grasp_exp_dmg > 0.0 && cfg.replay.size() > 0i32 {
         let _ = pack_explosion(mut st, cfg, mut session, t_led, grasp_exp_dmg, 1.8 * live_replay(st, cfg, t_led).radius_scale)

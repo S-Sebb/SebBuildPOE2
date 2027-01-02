@@ -1545,6 +1545,17 @@ pub fn resolve_ws_stats_full(
     }
 
     gs.add(sebbuild.poe_types.STAT_LIFE_FLAT, gs.get(sebbuild.poe_types.STAT_LIFE_PER_LEVEL) * state.char_lv.to_f64())
+    // "Hits with this Weapon have # to # Added Cold Damage per Player Level". Each of two weapons strikes half of the time.
+    let level_cold: f64 = state.char_lv.to_f64() / std.num.max(1i32, weap_count).to_f64()
+    gs.add(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN, gs.get(sebbuild.poe_types.STAT_WEAPON_COLD_PER_LEVEL_MIN) * level_cold)
+    gs.add(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX, gs.get(sebbuild.poe_types.STAT_WEAPON_COLD_PER_LEVEL_MAX) * level_cold)
+    // A Curse you wear follows "reduced effect of Curses on you" and "Immune to Curses".
+    let self_despair: f64 = gs.get(sebbuild.poe_types.STAT_SELF_DESPAIR)
+    if self_despair > 0.0 {
+        let eff: f64 = ts.get(sebbuild.poe_types.STAT_CURSE_EFFECT_ON_SELF) + gs.get(sebbuild.poe_types.STAT_CURSE_EFFECT_ON_SELF)
+        let immune = ts.get(sebbuild.poe_types.STAT_IMMUNE_TO_CURSES) + gs.get(sebbuild.poe_types.STAT_IMMUNE_TO_CURSES) > 0.0
+        gs.add(sebbuild.poe_types.STAT_CHAOS_RES, self_despair * (1.0 - (if immune { 0.0 } else { std.f64.max(0.0, 1.0 + eff / 100.0) })))
+    }
     // Wave 21: corrupted item / socketed rune bonuses
     if corrupted_count > 0i32 {
         let cc_f: f64 = corrupted_count.to_f64()
@@ -2839,7 +2850,8 @@ pub fn resolve_ws_stats_full(
     // "with this Weapon": each weapon strikes half of the time when dual wielding.
     if is_dw {
         for k in [sebbuild.poe_types.STAT_WEAPON_LIFE_ON_HIT, sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT, sebbuild.poe_types.STAT_WEAPON_ELE_PEN,
-            sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE, sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, sebbuild.poe_types.STAT_WEAPON_ARMOUR_BREAK] {
+            sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE, sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, sebbuild.poe_types.STAT_WEAPON_ARMOUR_BREAK,
+            sebbuild.poe_types.STAT_WEAPON_KILL_ONSLAUGHT_CHANCE, sebbuild.poe_types.STAT_WEAPON_INTIMIDATE_CHANCE, sebbuild.poe_types.STAT_WEAPON_RANGE_PCT, sebbuild.poe_types.STAT_COLD_PEN_VS_FROZEN, sebbuild.poe_types.STAT_WEAPON_EXTRA_EXTRACT] {
             let v = gs.get(k)
             if v != 0.0 { gs.set(k, v / n_w) }
         }
@@ -2864,6 +2876,12 @@ pub fn resolve_ws_stats_full(
         + gs.get(sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL)
         + ts.get(sebbuild.poe_types.STAT_LIFE_ON_KILL)
         - lose_lok_pct
+    // "On-Kill Effects happen twice", losses included.
+    if gs.get(sebbuild.poe_types.STAT_ON_KILL_TWICE) > 0.0 {
+        life_on_kill_flat *= 2.0
+        life_on_kill_pct *= 2.0
+        for k in [sebbuild.poe_types.STAT_MANA_ON_KILL_PCT, sebbuild.poe_types.STAT_MANA_ON_KILL] { out_stats.set(k, 2.0 * out_stats.get(k)) }
+    }
     out_stats.set(sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT, life_on_kill_flat)
     out_stats.set(sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, life_on_kill_pct)
     out_stats.set(EX_LIFE_ON_KILL_FLAT_OUT, life_on_kill_flat)
