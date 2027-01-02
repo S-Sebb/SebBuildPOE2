@@ -424,26 +424,6 @@ pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
         build_granted_levels(0.0, 7.0, zeros, zeros, so_min, so_max, zeros),
     ))
 
-    // Living Bomb (act_int.lua:LivingBombPlayer)
-    let lb_mana: [f64; 20] = [
-        8.0, 9.0, 11.0, 13.0, 15.0, 17.0, 20.0, 23.0, 26.0, 29.0,
-        32.0, 36.0, 41.0, 46.0, 51.0, 57.0, 63.0, 70.0, 77.0, 85.0,
-    ]
-    let lb_min: [f64; 20] = [
-        10.0, 14.0, 21.0, 28.0, 37.0, 46.0, 57.0, 70.0, 85.0, 101.0,
-        120.0, 142.0, 166.0, 195.0, 227.0, 265.0, 308.0, 358.0, 415.0, 481.0,
-    ]
-    let lb_max: [f64; 20] = [
-        15.0, 22.0, 31.0, 42.0, 55.0, 70.0, 86.0, 105.0, 127.0, 152.0,
-        180.0, 212.0, 249.0, 292.0, 341.0, 397.0, 462.0, 536.0, 622.0, 721.0,
-    ]
-    out.push(make_granted_skill(
-        "Living Bomb", "Metadata/Items/Gems/SkillGemLivingBombPlayer", "Skill Gems",
-        0.0, 0.6, 0.0, 1.0, 1u64, false,
-        ["Spell", "Hit", "Area", "Duration", "Fire", "UsableWhileMoving"],
-        build_granted_levels(0.0, 7.0, lb_mana, zeros, lb_min, lb_max, zeros),
-    ))
-
     // Bursting Fen Toad (other.lua:ExplodingPoisonToadPlayer — Murkshaft Lv 10)
     let toad_pct: [f64; 20] = [
         225.0, 248.0, 272.0, 297.0, 320.0, 345.0, 369.0, 391.0, 410.0, 431.0,
@@ -485,8 +465,7 @@ pub fn skill_is_base_item_granted(name: str) -> bool {
             | "soulrend"
             | "mana drain"
             | "freezing shards"
-            | "solar orb"
-            | "living bomb" => true,
+            | "solar orb" => true,
         _ => false,
     }
 }

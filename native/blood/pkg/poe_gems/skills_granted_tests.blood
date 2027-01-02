@@ -77,13 +77,17 @@ test "W2B-G1: all ascendancy and item granted skills load with Priority-1 GGPK l
         "Purity of Fire", "Purity of Ice", "Purity of Lightning",
         "Discipline", "Malice", "Feast of Flesh", "Decompose",
         "Chaos Bolt", "Firebolt", "Power Siphon", "Bone Blast",
-        "Soulrend", "Mana Drain", "Freezing Shards", "Solar Orb", "Living Bomb",
+        "Soulrend", "Mana Drain", "Freezing Shards", "Solar Orb",
     ] {
         assert skill_is_base_item_granted(name)
         assert skill_is_item_exclusive(name)
         assert skill_is_obtainable_in_poe2_1_0(db, name)
         assert skill_granting_unique_name(name) == ""
     }
+    // Living Bomb is a normal Tier 3 Uncut Skill Gem (Data/Gems.lua:8874-8897), not base-item-granted.
+    assert skill_is_obtainable_in_poe2_1_0(db, "Living Bomb")
+    assert !skill_is_base_item_granted("Living Bomb")
+    assert !skill_is_item_exclusive("Living Bomb")
     assert !skill_is_base_item_granted("Icestorm")
     assert !skill_is_base_item_granted("Eviscerate")
     }
