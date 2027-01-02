@@ -1201,13 +1201,8 @@ pub fn resolve_ws_stats_full(
             if it.slot == .Body && it.name == "Hyrri's Ire" { double_ev_not_hit_recently = true }
             legacy_uflags = legacy_uflags | legacy_unique_bit(it.name)
             extra_uflags = extra_uflags | extra_unique_bit(it.name)
-            if it.name == "Greentusk" {
-                if is_offhand_slot(it.slot) {
-                    extra_uflags = extra_uflags | UF_EX_GREENTUSK_OH
-                } else if is_mainhand_slot(it.slot) {
-                    extra_uflags = extra_uflags | UF_EX_GREENTUSK_MH
-                }
-            }
+            if is_offhand_slot(it.slot) && sebbuild.poe_types.applies_parried(it) { extra_uflags = extra_uflags | UF_EX_GREENTUSK_OH }
+            if is_mainhand_slot(it.slot) && sebbuild.poe_types.keeps_parried(it) { extra_uflags = extra_uflags | UF_EX_GREENTUSK_MH }
         }
         match it.slot {
             .Ring1 => ring1_idx = i.to_i64(),
