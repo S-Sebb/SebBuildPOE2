@@ -1,4 +1,4 @@
-// What comes back to the character while the hits of a burst arrive. ASSUMPTIONS.md G-MECH-19.
+// What comes back to the character while the hits of a burst arrive. ASSUMPTIONS.md G-MECH-30.
 //
 // Averages of a long fight against the standard enemy, never the best moment of a buff.
 namespace sebbuild.combat_sim

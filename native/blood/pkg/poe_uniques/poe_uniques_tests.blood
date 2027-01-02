@@ -36,7 +36,7 @@ test "load all 501 uniques and 127 corrupted implicits" {
         assert db.corrupted_implicit_count == 127u32
         assert db.mageblood_legacies.len() == 14u64
         // A worn belt names each legacy once per copy; its own duplicate roll scales them all.
-        let worn = ["+20 to Strength", "Legacy of Basalt", "Legacy of Basalt", "Legacy of Granite", "Legacy of Basalt", "All Mage's Legacies have 30% increased effect per duplicate Mage's Legacy you have"]
+        let worn: Vec<str> = ["+20 to Strength", "Legacy of Basalt", "Legacy of Basalt", "Legacy of Granite", "Legacy of Basalt", "All Mage's Legacies have 30% increased effect per duplicate Mage's Legacy you have"]
         assert legacy_effect_lines(db, worn.view_of()) == ["240% increased Armour", "+3200 to Armour"]
         assert legacy_effect_lines(db, worn.view_of()[0u64..1u64]).is_empty()
 

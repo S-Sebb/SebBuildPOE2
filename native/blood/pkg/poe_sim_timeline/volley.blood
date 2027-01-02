@@ -9,7 +9,7 @@ namespace sebbuild.poe_sim_timeline
 // (Keywords.txt:818-827). Forks are not followed.
 //
 // No source gives a distance to throw from or the angle between projectiles of
-// an attack that normally throws one (ASSUMPTIONS.md G-MECH-22).
+// an attack that normally throws one (ASSUMPTIONS.md G-MECH-27).
 pub const THROW_FROM_M: f64 = 6.0
 // A fan whose knives may all hit one target is thrown from closer.
 pub const FAN_FROM_M: f64 = 3.0

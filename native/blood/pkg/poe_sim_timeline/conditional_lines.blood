@@ -2,7 +2,7 @@
 namespace sebbuild.poe_sim_timeline
 
 // Unravelling: Chaos Damage also adds to Freeze, Flammability or Shock, one at random,
-// "changing every 2 seconds" (Keywords.txt:5382-5392). The replay takes them in turn (G-MECH-22).
+// "changing every 2 seconds" (Keywords.txt:5382-5392). The replay takes them in turn (G-MECH-28).
 pub const UNRAVELLING: u8 = 128u8
 const UNRAVELLING_S: f64 = 2.0
 
@@ -185,7 +185,7 @@ priv fn count_within(layout: PackLayout, first: i32, dead: [bool; 10], x: f64, y
 }
 
 // The short Clear run that ranks candidates has no positions of its own. It borrows the
-// ordinary pack (G-MECH-23), so that the search can see these lines at all. The real packs
+// ordinary pack (G-MECH-29), so that the search can see these lines at all. The real packs
 // judge the finalists.
 priv fn near_in_template(cfg: TimelineConfig, kills: i32, target: i32, metres: f64) -> i32 {
     let layout: PackLayout = if cfg.scenario.is_expedition() { .Runic } else { .Standard }
