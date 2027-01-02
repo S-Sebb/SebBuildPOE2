@@ -32,15 +32,24 @@ pub fn sustain_cases() -> Vec<SustainCase> {
             }
         }
     }
+    cases.push(SustainCase { name: "expedition_wave_one_group", reset_name: "break_on_use", scored: false,
+        replay: sebbuild.poe_sim_timeline.PackReplay { layout: .Runic, one_group_per_use: true } })
     cases
 }
 
 // Each triplet varies only whether a kill may reset Shroud. A reset that the first replay
 // of the three never had cannot be missed in the others, which are then the same replay.
-// `seen` is the first one's `shroud_reset_mask`, including item-granted Shroud and
-// multi-charge recovery.
+// `seen` are the first one's `replay_marks`, including item-granted Shroud and
+// multi-charge recovery. The one-group wave likewise needs a use that reached a second group.
 pub fn SustainCase.repeats(c: SustainCase, seen: u8) -> bool {
-    (c.replay.reset == .NonAmbushOnly && (seen & 1u8) == 0u8) || (c.replay.reset == .Never && (seen & 2u8) == 0u8)
+    (c.replay.reset == .NonAmbushOnly && (seen & sebbuild.poe_sim_timeline.MARK_AMBUSH_RESET) == 0u8)
+        || (c.replay.reset == .Never && (seen & sebbuild.poe_sim_timeline.MARK_OTHER_RESET) == 0u8)
+        || (c.replay.one_group_per_use && (seen & sebbuild.poe_sim_timeline.MARK_SECOND_GROUP) == 0u8)
+}
+
+// Resets count for the triplet at hand, a second group for the rest of the list.
+pub fn marks_after(seen: u8, tl: sebbuild.poe_types.TimelineReport) -> u8 {
+    tl.replay_marks | (seen & sebbuild.poe_sim_timeline.MARK_SECOND_GROUP)
 }
 
 // G-CLR-06. Campaign stages have no measured pack layouts of their own. Borrow the
@@ -144,14 +153,14 @@ priv fn first_sustain_failure(
 ) -> Option<str> {
     if stage.is_campaign() { return .None }
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
-    let reset_mask = 0u8
+    let seen = 0u8
     for c in sustain_cases() {
-        if c.repeats(reset_mask) { continue }
+        if c.repeats(seen) { continue }
         let replay = c.replay
         replay.fail_fast = true
         let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), replay, .None, mut memo)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
-        reset_mask = tl.shroud_reset_mask
+        seen = marks_after(seen, tl)
         measured.observe(c, tl)
         if !c.passes(tl) { return .Some(c.failure(tl)) }
     }

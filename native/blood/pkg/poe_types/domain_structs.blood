@@ -624,7 +624,7 @@ pub struct TimelineReport {
     pub shade_pack_procs: i32 = 0i32,
     pub shade_pack_damage: f64 = 0.0,
     pub targets_killed: i32 = 0i32,
-    pub shroud_reset_mask: u8 = 0u8,
+    pub replay_marks: u8 = 0u8,
     pub ward_cost_ok: bool = true,
     pub engage_uses: i32 = 0i32,
     // Paid utility inputs per encounter, independent of weapon-set assignment.

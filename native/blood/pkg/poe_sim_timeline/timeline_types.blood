@@ -1693,7 +1693,7 @@ pub struct TimelineState {
     bleeding_kill_t: f64 = -100.0,
     bleeding_kill_p: f64 = 0.0,
     pub packs_killed: i32,
-    pub shroud_reset_mask: u8 = 0u8,
+    pub replay_marks: u8 = 0u8,
 
     pub shade_pack_procs: i32 = 0i32,
     pub shade_pack_damage: f64 = 0.0,
@@ -2059,7 +2059,7 @@ pub struct TimelineReport {
     pub dur_s: f64,
     pub steps_run: i32,
     pub packs_killed: i32,
-    pub shroud_reset_mask: u8 = 0u8,
+    pub replay_marks: u8 = 0u8,
     pub total_dps: f64,
     pub direct_dps: f64,
     pub dot_dps: f64,

@@ -839,17 +839,17 @@ fn apply_heralds_from_query(
     // Shroud resets CD on kill when on cooldown and not in Stealth (`Shroud.txt:39`).
     // R26 Code 2 #1 (`Shroud.txt:449-450`, 1.0.0C): Killing an enemy with Shroud itself must NOT reset its cooldown.
     if cfg.replay.reset != .Never && !step_flags.suppress_shroud_cd_reset && st.util.has_shroud && !st.util.ambush_pending {
-        let reset_bit = if step_flags.ambush_kill { 1u8 } else { 2u8 }
+        let reset_bit = if step_flags.ambush_kill { MARK_AMBUSH_RESET } else { MARK_OTHER_RESET }
         let sh_max_c: i32 = std.num.max(1i32, st.util.shroud_max_charges)
         if sh_max_c > 1i32 {
             if st.shroud_charges == 0i32 {
                 st.shroud_charges = 1i32
                 st.shroud_recharge_t = t + st.util.shroud_cd_s
-                st.shroud_reset_mask = st.shroud_reset_mask | reset_bit
+                st.replay_marks = st.replay_marks | reset_bit
                 st.util.next_shroud_t = t
             }
         } else if st.util.next_shroud_t > t {
-            st.shroud_reset_mask = st.shroud_reset_mask | reset_bit
+            st.replay_marks = st.replay_marks | reset_bit
             st.util.next_shroud_t = t
         }
     }

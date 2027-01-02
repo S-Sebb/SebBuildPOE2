@@ -8120,7 +8120,7 @@ test "G-MON-01 benchmark keeps Pinnacle separate and scales Expedition targets o
 
 test "Final pack gates reject partial and OOM replays and below-floor mana" {
     let cases = sustain_cases()
-    assert cases.len() == 30u64
+    assert cases.len() == 31u64
     let tl = to_types_timeline_report(100.0, 100.0, 1.0, 100.0, 1.0, 0i32, 50.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     tl.targets_killed = 599i32
     assert !cases[0u64].passes(tl)
@@ -8145,6 +8145,9 @@ test "Alternate Shroud resets replay only after the reset they take away" {
         assert cases[1u64].repeats(seen) == ((seen & 1u8) == 0u8)
         assert cases[2u64].repeats(seen) == ((seen & 2u8) == 0u8)
     }
+    // Only an attack that reached a second group needs the wave without one.
+    let alone = cases[30u64]
+    assert alone.replay.is_wave() && !alone.scored && alone.repeats(3u8) && !alone.repeats(4u8)
 }
 
 priv fn clear_over_time(dps: [f64]) -> f64 {

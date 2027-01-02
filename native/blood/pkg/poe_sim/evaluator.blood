@@ -8388,7 +8388,7 @@ priv fn run_template_timeline_impl(
     rep.excess_life_pct_s = 100.0 * trep.excess_life_s / std.f64.max(1.0, ws_stats.max_life)
     rep.corrupted_blood_pct = 100.0 * trep.corrupted_blood / std.f64.max(1.0, ws_stats.max_life)
     rep.activated_mask = trep.activated_mask
-    rep.shroud_reset_mask = trep.shroud_reset_mask
+    rep.replay_marks = trep.replay_marks
     rep.ward_cost_ok = trep.ward_cost_ok
     rep.engage_uses = trep.engage_uses
     rep.manual_seen = trep.manual_seen

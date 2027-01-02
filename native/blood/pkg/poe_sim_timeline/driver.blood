@@ -298,7 +298,7 @@ priv fn build_report(
         primary_hits: st.primary_hits,
         eviscerate_sustained: st.eviscerate_sustained,
         packs_killed: resolved,
-        shroud_reset_mask: st.shroud_reset_mask,
+        replay_marks: st.replay_marks,
         total_dps: damage / dur_s,
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,
         dot_dps: bp_mult * tot_dot / dur_s,
@@ -1232,6 +1232,7 @@ pub fn simulate_timeline_with_ctx<C>(
                         if pack_left == 0i32 {
                             if chained || !eviscerate_reaches_next(live_replay(st, cfg, t), cast_kills) { break }
                             chained = true
+                            st.replay_marks = st.replay_marks | MARK_SECOND_GROUP
                             pack_left = cfg.replay.size()
                         }
                         hp_rem = if cfg.replay.size() > 0i32 { pack_life(cfg, st.packs_killed + cast_kills) } else { next_enemy_hp }
