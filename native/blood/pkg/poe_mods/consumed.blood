@@ -217,6 +217,9 @@ fn character_rows() -> Vec<StatRow> {
         scaled("flask_charges_used_+%", sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED, -1.0), scaled("charm_charges_used_+%", sebbuild.poe_types.STAT_CHARM_CHARGES_USED_RED, -1.0),
         scaled("life_degeneration_%_per_minute_not_in_grace", sebbuild.poe_types.STAT_EX_SELF_LIFE_DEGEN_PCT_S, 1.0 / 60.0),
         scaled("maximum_life_%_lost_on_kill", sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, -1.0), glob("recover_%_maximum_life_on_kill", sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT),
+        // Into_the_Breach.txt carries the tag Remnant: its Flames are the Remnants simulated.
+        glob("remnant_pickup_range_+%", sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC), glob("remnant_effect_+%", sebbuild.poe_types.STAT_REMNANT_EFFECT_INC),
+        glob("chance_%_to_create_additional_remnant", sebbuild.poe_types.STAT_EXTRA_REMNANT_CHANCE), glob("remnant_recover_%_mana_on_pickup", sebbuild.poe_types.STAT_MANA_ON_REMNANT_PCT),
         glob("recover_%_maximum_mana_on_kill", sebbuild.poe_types.STAT_MANA_ON_KILL_PCT), glob("energy_shield_delay_-%", sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START),
         glob("base_damage_%_deflected", sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT), glob("base_deflection_rating_%_of_armour", sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT),
         glob("maximum_life_%_to_convert_to_maximum_energy_shield", sebbuild.poe_types.STAT_LIFE_TO_ES_CONV_PCT),

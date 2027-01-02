@@ -8169,6 +8169,7 @@ priv fn run_template_timeline_impl(
         life_on_kill_net: life_on_kill_amount(ws_stats),
         mana_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL),
         mana_on_kill_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL_PCT) / 100.0,
+        mana_on_remnant_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_REMNANT_PCT) / 100.0,
         mrem_per_globe: 0.0,
         has_mrem: false,
         blood_price_pct: eff_bp_pct,

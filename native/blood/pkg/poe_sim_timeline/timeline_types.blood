@@ -1439,6 +1439,7 @@ pub struct TimelineConfig {
     pub mana_on_kill: f64,
     /// Fractional maximum Mana recovered on kill (e.g. 0.02 = 2% from Siphon).
     pub mana_on_kill_pct: f64 = 0.0,
+    pub mana_on_remnant_pct: f64 = 0.0,
     pub mrem_per_globe: f64,
     pub has_mrem: bool,
     pub blood_price_pct: f64,
@@ -1617,6 +1618,7 @@ pub struct TimelineState {
     pub manual_seen: u64 = 0u64,
     pub manual_repeated: u64 = 0u64,
     pub eviscerate_uses: i32 = 0i32,
+    remnant_mana_acc: f64 = 0.0,
     pub frenzy_wait_s: f64 = 0.0,
     pub eviscerate_spent: bool = false,
     pub eviscerate_refilled: bool = false,

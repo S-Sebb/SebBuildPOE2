@@ -117,16 +117,7 @@ priv fn stage_special_upgrades(
         item, base.implicit_effects.view_of(), stage, table, des.view_of(), ess.view_of(), corr.view_of(),
         weapon, false, stage.budget_cap_div, 16u64,
     )
-    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
-    for trial in trials {
-        let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
-        if fin.req_lv > stage.char_lv || fin.ilvl > stage.ilvl_cap { continue }
-        let cost = sebbuild.poe_economy.estimate_rare_item_cost(world.economy, fin, stage.tier)
-        if sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier) is .Some(limit) && cost.div > limit + 1e-6 { continue }
-        fin.cost_div = cost.div
-        fin.price_source = cost.source
-        out.push(fin)
-    }
+    let out = priced_upgrades(world, stage, trials)
     // Keep every original candidate. Probe each ordinary corruption on
     // the base rare only, bounding the additional full-build simulations.
     let parents = out.len()
@@ -143,6 +134,53 @@ priv fn stage_special_upgrades(
 }
 
 // A mod whose lines credit nothing is not worth a trial.
+priv fn priced_upgrades(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, trials: Vec<sebbuild.poe_types.LiteralItem>,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for trial in trials {
+        let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
+        if fin.req_lv > stage.char_lv || fin.ilvl > stage.ilvl_cap { continue }
+        let cost = sebbuild.poe_economy.estimate_rare_item_cost(world.economy, fin, stage.tier)
+        if sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier) is .Some(limit) && cost.div > limit + 1e-6 { continue }
+        fin.cost_div = cost.div
+        fin.price_source = cost.source
+        out.push(fin)
+    }
+    out
+}
+
+// Desecrated affixes for Remnants, only for a build that collects them. The general list
+// keeps its two best entries by a fixed order, where these would never come up.
+priv fn remnant_upgrades(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, item: sebbuild.poe_types.LiteralItem,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    if stage.is_campaign() || item.rarity != .Rare || item.corrupted || item.is_sanctified || !sebbuild.poe_gear_synth.item_is_modifiable(item) { return [] }
+    let collects = for sk in st.skills.view_of() { if sk.enabled && sk.name == "Into the Breach" { break true } } else { false }
+    if !collects { return [] }
+    let .Some(id) = world.items.base_by_name.lookup_str(item.base_name) else { return [] }
+    if id.to_u64() >= world.items.base_spawn_tags.len() { return [] }
+    let base = world.items.bases[id.to_u64()]
+    let table = mod_table_name_for_base(base)
+    if table.is_empty() { return [] }
+    let tags = world.items.base_spawn_tags[id.to_u64()].view_of()
+    let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
+    let mods = Vec.new<sebbuild.poe_gear_synth.SpecialModEntry>()
+    for m in world.items.special_mods.desecrated_mods.view_of() {
+        if m.group_name != "RemnantEffect" && m.group_name != "RemnantPickupRadiusIncrease" && m.group_name != "ChanceForAdditionalRemnant" { continue }
+        if m.level > std.num.min(item.ilvl, stage.ilvl_cap) || !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) { continue }
+        let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, m.affix == "Prefix", 1.0)
+        entry.is_desecrated = true
+        mods.push(entry)
+    }
+    if mods.is_empty() { return [] }
+    priced_upgrades(world, stage, sebbuild.poe_gear_synth.synthesize_desecrated_upgrade(
+        item, base.implicit_effects.view_of(), stage, table, mods.view_of(),
+        sebbuild.poe_items.is_weapon_class(base.item_class), false, stage.budget_cap_div, mods.len(),
+    ))
+}
+
 priv fn does_something(world: sebbuild.poe_sim.WorldContext, class: sebbuild.poe_mods.ItemClass, m: sebbuild.poe_items.SpecialModEntry) -> bool {
     for l in m.lines { if world.items.rules.any_read(world.items.rules.line(l, class).view_of()) { return true } }
     false

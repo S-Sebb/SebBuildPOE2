@@ -528,6 +528,7 @@ priv fn advance_idle_step(
     }
     // R21 Code 2 #1: Process matured Red & Blue Flames during idle/wait/reposition intervals too.
     accrue_itb_flames_at(cfg, mut st, t)
+    recover_remnant_mana(cfg, mut st, mut session, t)
     let (idle_rn, idle_ramt, idle_bn, idle_bamt) = drain_matured_rb_flames(cfg, mut st)
     if idle_rn > 0i32 && idle_ramt > 0.0 {
         for _ in 0i32..idle_rn {
@@ -754,6 +755,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // Into the Breach / Lucid Dreaming Purple, Red & Blue Flames (+ Remnant Resonance delay queue)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
         accrue_itb_flames_at(cfg, mut st, t)
+        recover_remnant_mana(cfg, mut st, mut session, t)
         // Expire stale Sacrificial Flames and acquire current hit's flame BEFORE hit_fn
         // so evaluator.blood passes extra_fire_pct = 12 * flames BEFORE Pure Brutality & mitigation!
         let inf_pre_acquired: bool = false

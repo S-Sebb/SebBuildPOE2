@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 118 124 127-128
+// Free: 0 124 127-128
 // 135 140 142 149 151-153 156 169 172-174 181-185 187 192 197-198 205 226 236 242 276-277 279-280
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
@@ -362,6 +362,7 @@ pub const STAT_MANA_LEECH_SPEED_PCT: u16 = 448u16
 pub const STAT_MANA_ON_HIT: u16 = 449u16
 pub const STAT_MANA_ON_KILL: u16 = 450u16
 pub const STAT_MANA_ON_KILL_PCT: u16 = 451u16
+pub const STAT_MANA_ON_REMNANT_PCT: u16 = 118u16
 pub const STAT_MANA_PCT: u16 = 452u16
 pub const STAT_MANA_PCT_IF_BLUE_SUPPORTS: u16 = 453u16
 pub const STAT_MANA_RECOVERY_INC: u16 = 455u16
@@ -1433,6 +1434,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         448u16 => "mana_leech_speed_pct",
         449u16 => "mana_on_hit",
         450u16 => "mana_on_kill",
+        118u16 => "mana_on_remnant_pct",
         451u16 => "mana_on_kill_pct",
         452u16 => "mana_pct",
         453u16 => "mana_pct_if_blue_supports",
@@ -2411,6 +2413,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "mana_leech_speed_pct" => .Some(448u16),
         "mana_on_hit" => .Some(449u16),
         "mana_on_kill" => .Some(450u16),
+        "mana_on_remnant_pct" => .Some(118u16),
         "mana_on_kill_pct" => .Some(451u16),
         "mana_pct" => .Some(452u16),
         "mana_pct_if_blue_supports" => .Some(453u16),
@@ -3195,6 +3198,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "mana_leech_speed_pct" => .Some(448u16),
         "mana_on_hit" => .Some(449u16),
         "mana_on_kill" => .Some(450u16),
+        "mana_on_remnant_pct" => .Some(118u16),
         "mana_on_kill_pct" => .Some(451u16),
         "mana_pct" => .Some(452u16),
         "mana_pct_if_blue_supports" => .Some(453u16),

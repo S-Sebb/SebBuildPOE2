@@ -8130,6 +8130,23 @@ test "Flame pickup counts area, not radius, and a straight walk never beats the 
     assert all == 1.0 && extra == 0.0 && cap == 1.0
 }
 
+test "collecting a Remnant recovers Mana, once for each whole Flame" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 1.0
+    cfg.itb_pickup_frac = 0.5
+    cfg.max_mana = 1000.0
+    cfg.mana_on_remnant_pct = 0.03
+    cfg.session_cfg = make_base_session_cfg(20.0, 1000.0, 0.0, 2000.0, 0.0)
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    session.spend(0.0, 500.0, 0.0, false)
+    accrue_itb_flames_at(cfg, mut st, 5.0)
+    recover_remnant_mana(cfg, mut st, mut session, 5.0)
+    // 2.5 collected: two count now.
+    assert std.f64.abs(session.current_pools().1 - 560.0) < 1e-6 && std.f64.abs(st.remnant_mana_acc - 0.5) < 1e-9
+}
+
 test "a Warcry with Dreadroar spends all Rage, one more empowered Attack per 15" {
     let cfg = make_base_cfg(.Boss, 20.0)
     let st = TimelineState.new(cfg)

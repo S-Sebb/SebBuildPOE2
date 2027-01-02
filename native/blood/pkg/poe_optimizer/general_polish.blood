@@ -274,6 +274,7 @@ priv fn append_slot_moves(
         for r in rares.view_of() { if r.rarity == .Rare && (parent.rarity != .Rare || r.req_lv > parent.req_lv) { parent = r.clone() } }
     }
     for s in stage_special_upgrades(world, stage, parent) { menu.push(s.clone()) }
+    for s in remnant_upgrades(world, stage, st, parent) { menu.push(s.clone()) }
     for r in resistance_rares(world, stage, it.slot, score, rares.view_of()) { menu.push(r.clone()) }
     for r in rares { menu.push(r.clone()) }
     gear_add_uniques_and_runes(world, spec, stage, st, it.slot, world.uniques.entries.len().to_i32(), mut menu)

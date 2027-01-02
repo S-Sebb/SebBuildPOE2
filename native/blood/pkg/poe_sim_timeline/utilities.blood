@@ -475,10 +475,12 @@ pub fn record_mana_leech_instance(
 // Into_the_Breach.txt: a Flame "manifests within 8.5m of you" and fades after 25 seconds.
 const FLAME_RANGE_M: f64 = 8.5
 const FLAME_LIFE_S: f64 = 25.0
-// No game file, patch note or wiki page gives the base pickup radius, so 3 m is an
+// How near you must be to collect any Remnant. Flames of Chayula are Remnants
+// (Into_the_Breach.txt: tag Remnant), so they get no value of their own. ASSUMPTIONS.md
+// G-MECH-13. No game file, patch note or wiki page gives the base radius, so 3 m is an
 // estimate: pathofexile.com/forum/view-thread/3959903 reports 7-10 Flames kept in the
 // hideout with heavy investment, and picking up ones beyond the 5 m sight range.
-const FLAME_PICKUP_M: f64 = 3.0
+pub const REMNANT_PICKUP_M: f64 = 3.0
 
 // Flames appear evenly over the circle around you, so standing still collects the share
 // of its area your pickup radius covers, (r/R)^2. Walking in a straight line also sweeps
@@ -486,7 +488,7 @@ const FLAME_PICKUP_M: f64 = 3.0
 // Returns (standing share, share added per metre walked, most the strip can reach).
 pub fn flame_pickup(range_inc: f64) -> (f64, f64, f64) {
     let big = FLAME_RANGE_M
-    let r = FLAME_PICKUP_M * std.f64.max(0.0, 1.0 + range_inc)
+    let r = REMNANT_PICKUP_M * std.f64.max(0.0, 1.0 + range_inc)
     if r >= big { return (1.0, 0.0, 1.0) }
     let circle = std.f64.PI * big * big
     let still = r * r / (big * big)
@@ -532,6 +534,7 @@ pub fn accrue_itb_flames_at(cfg: TimelineConfig, mut st: TimelineState, t: f64) 
     if t > st.itb_purple_last_t {
         st.itb_purple_last_t = t
     }
+    if cfg.mana_on_remnant_pct > 0.0 { st.remnant_mana_acc += cfg.itb_spawn_rate_s * pickup * step_dt_itb }
     let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * pickup
     let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 { cfg.itb_purple_buff_dur_s } else { 8.0 }
     if cfg.remnant_delay_s > 0.0 {
@@ -612,6 +615,14 @@ pub fn accrue_itb_flames_at(cfg: TimelineConfig, mut st: TimelineState, t: f64) 
             }
         }
     }
+}
+
+// "Recover 3% of Maximum Mana when you collect a Remnant", for each whole Flame collected.
+fn recover_remnant_mana(cfg: TimelineConfig, mut st: TimelineState, mut session: sebbuild.combat_sim.CombatSession, t: f64) {
+    let whole = std.f64.floor(st.remnant_mana_acc + 1e-9)
+    if whole < 1.0 { return }
+    st.remnant_mana_acc = std.f64.max(0.0, st.remnant_mana_acc - whole)
+    if !cfg.blood_magic && !cfg.non_regen_mana_lock { session.ledger_hit(1i32, t, 0.0, 0.0, whole * cfg.mana_on_remnant_pct * cfg.max_mana, false, 0.0) }
 }
 
 /// R21 Code 2 #1: Drain complete accumulated Red & Blue Flame non-hit leech instances
