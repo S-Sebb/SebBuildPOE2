@@ -9,12 +9,6 @@ namespace sebbuild.poe_opt_tree_rules
 // ---------------------------------------------------------------------------
 
 pub const NODE_MANIFOLD_MASTER: i32 = 50042i32
-pub const NODE_THREADS_OF_CHAOS: i32 = 3781i32
-pub const NODE_CHAYULAS_GIFT: i32 = 59759i32
-pub const NODE_WAKING_DREAM: i32 = 50098i32 // Grants Skill: Into the Breach
-pub const NODE_LUCID_DREAMING: i32 = 52395i32
-pub const NODE_BLADE_OF_NIGHT_ASC: i32 = 34567i32 // Archon of Chayula in tree-1.0.0.json
-pub const NODE_KEEPER_OF_THE_FLAME: i32 = 18826i32 // Order of the Keepers (Grants Skill: Keeper of the Flame)
 
 // All 6 class starting passive node raw IDs from `data/reference/tree-1.0.0.json`
 // (`classStartIndex` is array-valued, e.g. `[2, 8]` for Ranger `50459`, `[3, 9]` for Duelist `50986`).
@@ -204,23 +198,6 @@ pub fn str_starts_with(hay: str, prefix: str) -> bool {
     }
     for i in 0u64..pn {
         if hay.byte(i) != prefix.byte(i) {
-            return false
-        }
-    }
-    true
-}
-
-pub fn str_eq_ascii_lower(a: str, b: str) -> bool {
-    let an = a.len()
-    if an != b.len() {
-        return false
-    }
-    for i in 0u64..an {
-        let ba = a.byte(i)
-        let bb = b.byte(i)
-        let la = if ba >= 65u8 && ba <= 90u8 { ba + 32u8 } else { ba }
-        let lb = if bb >= 65u8 && bb <= 90u8 { bb + 32u8 } else { bb }
-        if la != lb {
             return false
         }
     }
@@ -1403,11 +1380,6 @@ pub fn is_weapon_class_name(cls: str) -> bool {
     is_martial_weapon_class(cls) || str_contains(to_ascii_lower(cls), "wand") || str_contains(to_ascii_lower(cls), "staff") || str_contains(to_ascii_lower(cls), "sceptre")
 }
 
-pub fn is_shield_class_name(cls: str) -> bool {
-    let low = to_ascii_lower(cls)
-    str_contains(low, "shield") || str_contains(low, "buckler")
-}
-
 pub fn apply_weapon_classes_to_flags(
     mut flags: ArchetypeDeadFlags,
     weapon_classes: [str],
@@ -1480,117 +1452,6 @@ pub fn dead_archetype_node_ids_mask(
     out
 }
 
-/// Raw-ID vector variant of `dead_archetype_node_ids_mask`.
-pub fn dead_archetype_node_ids(
-    table: NodeKeywordTable,
-    flags: ArchetypeDeadFlags,
-) -> Vec<i32> {
-    let bs = dead_archetype_node_ids_mask(table, flags)
-    let idxs = sebbuild.poe_types.BitSet88.to_indices(bs)
-    let out = Vec.with_capacity<i32>(idxs.len())
-    for idx in idxs.view_of() {
-        out.push(table.raw_ids[idx.to_u64()])
-    }
-    out
-}
-
-// ---------------------------------------------------------------------------
-// 4. Locked-Passive Dead Diff Cache (`_new_dead_locked_passives`)
-// ---------------------------------------------------------------------------
-
-pub struct DeadLockedCache {
-    pub entries: std.Map<u64, sebbuild.poe_types.BitSet88>,
-}
-
-pub fn DeadLockedCache.new() -> DeadLockedCache {
-    DeadLockedCache { entries: std.Map.new<u64, sebbuild.poe_types.BitSet88>() }
-}
-
-pub fn dead_locked_sig_hash(flags: ArchetypeDeadFlags) -> u64 {
-    let d = flags.to_dead_bits()
-    let fp = if flags.has_frenzy_payoff { 1u64 << 62u64 } else { 0u64 }
-    let dw = if flags.has_dual_wield { 1u64 << 63u64 } else { 0u64 }
-    d | fp | dw
-}
-
-/// Return locked passives that become dead under `flags` relative to `base_dead_locked`.
-/// Cached by the exact 51-bit dead-keyword/frenzy-payoff/DW signature (packed in `u64`).
-pub fn new_dead_locked_passives(
-    table: NodeKeywordTable,
-    flags: ArchetypeDeadFlags,
-    locked_nodes: sebbuild.poe_types.BitSet88,
-    base_dead_locked: sebbuild.poe_types.BitSet88,
-    mut cache: DeadLockedCache,
-) -> sebbuild.poe_types.BitSet88 {
-    if sebbuild.poe_types.BitSet88.count(locked_nodes) == 0u64 {
-        return sebbuild.poe_types.BitSet88.empty()
-    }
-    let key = dead_locked_sig_hash(flags)
-    let dead_locked = match cache.entries.lookup(key) {
-        .Some(hit) => hit.clone(),
-        .None => {
-            let full = dead_archetype_node_ids_mask(table, flags)
-            let dl = sebbuild.poe_types.BitSet88.and_with(locked_nodes, full)
-            cache.entries.insert(key, dl.clone())
-            dl
-        }
-    }
-    sebbuild.poe_types.BitSet88.and_not(dead_locked, base_dead_locked)
-}
-
-// ---------------------------------------------------------------------------
-// 5. Minimum Respec Lower Bound (`_min_respec_to_clear_dead`)
-// ---------------------------------------------------------------------------
-
-/// Lower bound on respec points required to drop `new_dead` (plus disconnected shared dependents).
-pub fn min_respec_to_clear_dead(
-    prev_shared: sebbuild.poe_types.BitSet88,
-    prev_ws_union: sebbuild.poe_types.BitSet88,
-    new_dead: sebbuild.poe_types.BitSet88,
-    csr: sebbuild.poe_types.TreeGraphCSR,
-    root_idx: i32,
-) -> i32 {
-    let dead_cnt = sebbuild.poe_types.BitSet88.count(new_dead)
-    if dead_cnt == 0u64 {
-        return 0i32
-    }
-    if csr.n <= 0i32 || root_idx < 0i32 || root_idx >= csr.n {
-        return dead_cnt.to_i32()
-    }
-    let alive = sebbuild.poe_types.BitSet88.and_not(prev_shared, new_dead)
-    let root_u = root_idx.to_u64()
-    let cc = sebbuild.poe_types.BitSet88.empty()
-    if sebbuild.poe_types.BitSet88.has(alive, root_u) {
-        sebbuild.poe_types.BitSet88.set(mut cc, root_u)
-        let q = Vec.with_capacity<u64>(sebbuild.poe_types.BitSet88.count(alive))
-        q.push(root_u)
-        let head = 0u64
-        while head < q.len() {
-            let u = q[head]
-            head = head + 1u64
-            if u + 1u64 >= csr.adj_off.len() {
-                continue
-            }
-            let b = csr.adj_off[u].to_u64()
-            let e = csr.adj_off[u + 1u64].to_u64()
-            for ei in b..e {
-                let v_i = csr.adj_dst[ei]
-                if v_i < 0i32 || (v_i != root_idx && is_foreign_class_start_idx(csr, v_i)) {
-                    continue
-                }
-                let v = v_i.to_u64()
-                if sebbuild.poe_types.BitSet88.has(alive, v) && !sebbuild.poe_types.BitSet88.has(cc, v) {
-                    sebbuild.poe_types.BitSet88.set(mut cc, v)
-                    q.push(v)
-                }
-            }
-        }
-    }
-    let dropped_shared = sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_not(prev_shared, cc))
-    let dropped_ws = sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(prev_ws_union, new_dead))
-    (dropped_shared + dropped_ws).to_i32()
-}
-
 // ---------------------------------------------------------------------------
 // 6. Dead Ascendancy Notables (`dead_ascendancy_node_ids`)
 // ---------------------------------------------------------------------------
@@ -1604,94 +1465,4 @@ pub fn is_static_dead_asc_blob(low_blob: str) -> bool {
         || str_contains(low_blob, "tempests")
         || str_contains(low_blob, "select a warband")
         || str_contains(low_blob, "time with a warband")
-}
-
-@derive(Copy, Eq)
-pub struct AscDeadContext {
-    pub has_meta: bool,
-    pub has_glory: bool,
-    pub has_remnant: bool,
-    pub has_shield: bool,
-    pub has_freeze_consume: bool,
-    pub has_chaos_dmg: bool,
-}
-
-pub fn AscDeadContext.empty() -> AscDeadContext {
-    AscDeadContext {
-        has_meta: false,
-        has_glory: false,
-        has_remnant: false,
-        has_shield: false,
-        has_freeze_consume: false,
-        has_chaos_dmg: false,
-    }
-}
-
-/// Return allocated ascendancy notables whose prerequisite mechanic is absent.
-/// `only_unmodeled_skill_ids` lists raw node IDs whose granted skills are all unmodeled.
-pub fn dead_ascendancy_node_ids(
-    raw: sebbuild.poe_tree_data.RawTreeData,
-    asc_nodes: [i32],
-    ctx: AscDeadContext,
-    only_unmodeled_skill_ids: [i32],
-) -> Vec<i32> {
-    let has_keeper = contains_i32(asc_nodes, NODE_KEEPER_OF_THE_FLAME)
-    let has_chaos_asc = ctx.has_chaos_dmg
-        || contains_i32(asc_nodes, NODE_WAKING_DREAM)
-        || contains_i32(asc_nodes, NODE_BLADE_OF_NIGHT_ASC)
-    let dead = Vec.new<i32>()
-    for nid in asc_nodes {
-        if contains_i32(dead.view_of(), nid) {
-            continue
-        }
-        let ri_opt = raw.id_to_raw_idx.lookup(nid)
-        let ri = match ri_opt {
-            .Some(v) => v,
-            .None => continue,
-        }
-        let nd = raw.nodes[ri.to_u64()]
-        if !nd.is_notable {
-            continue
-        }
-        if str_starts_with(nd.name, "Weapon Mastery:") {
-            continue
-        }
-        if contains_i32(only_unmodeled_skill_ids, nid) {
-            dead.push(nid)
-            continue
-        }
-        if nid == NODE_THREADS_OF_CHAOS {
-            if !has_chaos_asc {
-                dead.push(nid)
-            }
-            continue
-        }
-        if nd.stats.len() == 0u64 {
-            continue
-        }
-        let buf = std.bytes.Bytes.new()
-        let first = true
-        for s in nd.stats.view_of() {
-            if !first {
-                buf.push_byte(32u8)
-            }
-            buf.push_str(s)
-            first = false
-        }
-        let blob = to_ascii_lower(buf.to_str() ?? "")
-        if blob.len() == 0u64 {
-            continue
-        }
-        let is_dead_asc = is_static_dead_asc_blob(blob)
-            || (str_contains(blob, "[meta] skills") && !ctx.has_meta)
-            || (str_contains(blob, "damage [block|blocked]") && !ctx.has_shield)
-            || (str_contains(blob, "require [glory]") && !ctx.has_glory)
-            || (str_contains(blob, "[remnant|remnants]") && !ctx.has_remnant)
-            || (str_contains(blob, "keeper of the flame") && !has_keeper)
-            || (str_contains(blob, "[freeze]") && str_contains(blob, "[consume|consumed]") && !ctx.has_freeze_consume)
-        if is_dead_asc {
-            dead.push(nid)
-        }
-    }
-    dead
 }

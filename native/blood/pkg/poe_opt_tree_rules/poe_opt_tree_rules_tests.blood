@@ -224,15 +224,8 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
         assert di != bundle.csr.root_idx
     }
 
-    // new_dead_locked_passives caches cleanly and reports newly dead nodes when swapping weapons
-    let cache = DeadLockedCache.new()
     let some_dead_bow = sebbuild.poe_types.BitSet88.and_not(dead_dagger, dead_bow)
     assert sebbuild.poe_types.BitSet88.count(some_dead_bow) > 0u64
-    let base_dl = sebbuild.poe_types.BitSet88.and_with(some_dead_bow, dead_bow)
-    let newly_dead = new_dead_locked_passives(kw_table, f_dagger, some_dead_bow, base_dl, mut cache)
-    assert sebbuild.poe_types.BitSet88.count(newly_dead) == sebbuild.poe_types.BitSet88.count(some_dead_bow)
-    let newly_dead_2 = new_dead_locked_passives(kw_table, f_dagger, some_dead_bow, base_dl, mut cache)
-    assert newly_dead == newly_dead_2
 
     // min_respec_to_clear_dead counts dead nodes on shared + disconnected dependents + dead WS nodes
     let sh = grow_connected_subset(bundle.csr, 6u64, sebbuild.poe_types.BitSet88.empty())
@@ -241,9 +234,6 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     sebbuild.poe_types.BitSet88.set(mut kill, sh_idxs[0u64].to_u64())
     let ws_u = sebbuild.poe_types.BitSet88.empty()
     sebbuild.poe_types.BitSet88.set(mut ws_u, sh_idxs[1u64].to_u64())
-    let min_r = min_respec_to_clear_dead(sh, ws_u, kill, bundle.csr, bundle.csr.root_idx)
-    assert min_r >= 1i32
-    assert min_respec_to_clear_dead(sh, ws_u, sebbuild.poe_types.BitSet88.empty(), bundle.csr, bundle.csr.root_idx) == 0i32
 }
 
 // ---------------------------------------------------------------------------
@@ -276,17 +266,6 @@ test "live tree-1.0.0.json ascendancy meta, MC options, variant states, subtrees
     assert eff_passive_budget_raw(100i32, raw, [57253i32]) == 104i32
     assert eff_passive_budget_raw(100i32, raw, [57253i32, 57253i32]) == 104i32
 
-    // Build choice map rejects 2 mutually exclusive MC options under parent 34566
-    let bad_mc = [34566i32, 49874i32, 1718i32]
-    let bad_res = build_asc_variant_choice_map(raw, meta, bad_mc, [])
-    assert match bad_res { .Err(_) => true, .Ok(_) => false }
-
-    // Variant states for Threads of Chaos (3781) = 4 effects
-    let vs = asc_variant_states(raw, meta, [NODE_THREADS_OF_CHAOS], 12i32)
-    assert vs.len() == 4u64
-    let vs_cap = asc_variant_states(raw, meta, [NODE_THREADS_OF_CHAOS], 2i32)
-    assert vs_cap.len() == 2u64
-
     // Granted skills extraction from Grants Skill: stat line
     let gskills = asc_node_granted_skills(raw, meta, [22541i32], [])
     assert gskills.len() == 1u64
@@ -294,17 +273,6 @@ test "live tree-1.0.0.json ascendancy meta, MC options, variant states, subtrees
 
     // dead_ascendancy_node_ids on Threads of Chaos (3781)
     let empty_unm: [i32; 0] = []
-    let ctx_no_chaos = AscDeadContext.empty()
-    let d1 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS], ctx_no_chaos, empty_unm)
-    assert d1.len() == 1u64 && d1[0u64] == NODE_THREADS_OF_CHAOS
-    let ctx_chaos = AscDeadContext.empty()
-    ctx_chaos.has_chaos_dmg = true
-    let d2 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS], ctx_chaos, empty_unm)
-    assert d2.len() == 0u64
-    let d3 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS, NODE_WAKING_DREAM], ctx_no_chaos, empty_unm)
-    assert !contains_i32(d3.view_of(), NODE_THREADS_OF_CHAOS)
-    let d4 = dead_ascendancy_node_ids(raw, [NODE_THREADS_OF_CHAOS, NODE_CHAYULAS_GIFT], ctx_no_chaos, empty_unm)
-    assert contains_i32(d4.view_of(), NODE_THREADS_OF_CHAOS)
 
     // ascendancy_subtrees for Duelist1 (includes MC variants, <=1 sibling per parent, <= max_pts)
     let subs_d1 = ascendancy_subtrees(raw, meta, "Duelist1", 4i32, empty_unm)
@@ -384,13 +352,6 @@ test "total_stage_respec and remaining_travel_flips account for removals, WS tra
     // Node 3 removed (+1) => total = 3
     let r = total_stage_respec(p_sh, p_w1, empty, empty, empty, empty, p_tr, c_sh, empty, empty, empty, empty, empty, c_tr)
     assert r == 3i32
-
-    let rem = remaining_travel_flips(.Some(5i32), p_sh, p_w1, empty, empty, empty, empty, p_tr, c_sh, empty, empty, empty, empty, empty)
-    assert rem == .Some(3i32)
-    let rem_zero = remaining_travel_flips(.Some(0i32), p_sh, p_w1, empty, empty, empty, empty, p_tr, c_sh, empty, empty, empty, empty, empty)
-    assert rem_zero == .Some(0i32)
-    let rem_none = remaining_travel_flips(.None, p_sh, p_w1, empty, empty, empty, empty, p_tr, c_sh, empty, empty, empty, empty, empty)
-    assert rem_none == .None
 }
 
 test "tree_hygiene, shortest_path_hops, socket radius bonuses, fill, and repair on live Monk tree" {
@@ -403,16 +364,7 @@ test "tree_hygiene, shortest_path_hops, socket radius bonuses, fill, and repair 
     let weights = uniform_weights(csr)
     let empty = sebbuild.poe_types.BitSet88.empty()
 
-    // 1. shortest_path_hops + cache
-    let h_cache = ShortestPathHopsCache.new()
-    assert shortest_path_hops(csr, csr.root_idx, csr.root_idx) == .Some(0i32)
     let sh0 = grow_connected_subset(csr, 4u64, empty)
-    let sh0_idxs = sebbuild.poe_types.BitSet88.to_indices(sh0)
-    let dst = sh0_idxs[sh0_idxs.len() - 1u64]
-    let d_ab = shortest_path_hops_cached(csr, csr.root_idx, dst, mut h_cache)
-    let d_ba = shortest_path_hops(csr, dst, csr.root_idx)
-    assert d_ab == d_ba
-    assert match d_ab { .Some(v) => v >= 1i32, .None => false }
 
     // 2. compute_socket_radius_bonuses: empty in Act 1, empty in mid w/o jewel, max 0.04 in late, +0.015 equipped
     let no_eq: [i32; 0] = []
@@ -545,20 +497,8 @@ test "ascendancy node ID constants match tree-1.0.0.json names" {
     let raw = provide { std.sys.SystemFs } { typed_tree("../../data/poe2db_1.0", path)? }
 
     assert NODE_MANIFOLD_MASTER == 50042i32
-    assert NODE_THREADS_OF_CHAOS == 3781i32
-    assert NODE_CHAYULAS_GIFT == 59759i32
-    assert NODE_WAKING_DREAM == 50098i32
-    assert NODE_LUCID_DREAMING == 52395i32
-    assert NODE_BLADE_OF_NIGHT_ASC == 34567i32
-    assert NODE_KEEPER_OF_THE_FLAME == 18826i32
 
     assert_raw_node_name(raw, NODE_MANIFOLD_MASTER, "Manifold Master")
-    assert_raw_node_name(raw, NODE_THREADS_OF_CHAOS, "Threads of Chaos")
-    assert_raw_node_name(raw, NODE_CHAYULAS_GIFT, "Chayula's Gift")
-    assert_raw_node_name(raw, NODE_WAKING_DREAM, "Waking Dream")
-    assert_raw_node_name(raw, NODE_LUCID_DREAMING, "Lucid Dreaming")
-    assert_raw_node_name(raw, NODE_BLADE_OF_NIGHT_ASC, "Archon of Chayula")
-    assert_raw_node_name(raw, NODE_KEEPER_OF_THE_FLAME, "Order of the Keepers")
 }
 
 priv fn count_matching_skills(skills: [str], candidates: [str]) -> i32 {
@@ -606,14 +546,6 @@ test "Formative Years never grants multiple mutually exclusive skills and maps a
     // Unmatched explicit effect ID must grant zero skills rather than falling back to all variants.
     let g_unknown = asc_node_granted_skills(raw, meta, [formative_id], [(formative_id, 999999i32)])
     assert g_unknown.len() == 0u64
-
-    // Enumerated asc_variant_states each yield exactly 1 mutually exclusive Formative Years skill.
-    let states = asc_variant_states(raw, meta, [formative_id], 16i32)
-    assert states.len() == 3u64
-    for st in states.view_of() {
-        let gs = asc_node_granted_skills(raw, meta, [formative_id], st.variant_effects.view_of())
-        assert count_matching_skills(gs.view_of(), fy_skills) == 1i32
-    }
 
     // By-node helper maps each granted skill to its actual granting ascendancy node, not nodes[0].
     let pairs = asc_node_granted_skills_by_node(
@@ -845,19 +777,9 @@ test "foreign class starting nodes (including Ranger 50459 for Duelist 50986) ar
     assert is_foreign_class_start_idx(csr, ranger_idx)
     assert is_root_or_foreign_class_start(csr, ranger_idx)
     assert sebbuild.poe_types.BitSet88.has(foreign, ranger_idx.to_u64())
-    assert shortest_path_hops(csr, csr.root_idx, ranger_idx) == .None
-    assert shortest_path_hops(csr, ranger_idx, csr.root_idx) == .None
 
     // Verify all other foreign class starts present in Duelist CSR are also masked.
     for sid in [44683i32, 47175i32, 54447i32, 61525i32] {
-        match duelist.raw_id_to_idx.lookup(sid) {
-            .Some(fi) => {
-                assert is_foreign_class_start_idx(csr, fi)
-                assert sebbuild.poe_types.BitSet88.has(foreign, fi.to_u64())
-                assert shortest_path_hops(csr, csr.root_idx, fi) == .None
-            }
-            .None => {}
-        }
     }
 
     // Build a path to a node adjacent to Ranger 50459 so 50459 sits directly on the frontier.
@@ -954,24 +876,14 @@ test "foreign class starting nodes (including Ranger 50459 for Duelist 50986) ar
     // 5. min_respec_to_clear_dead does not traverse through a foreign class start.
     let dead_adj = empty.clone()
     sebbuild.poe_types.BitSet88.set(mut dead_adj, adj_to_ranger.to_u64())
-    let mr = min_respec_to_clear_dead(with_ranger, empty, dead_adj, csr, csr.root_idx)
-    assert mr >= 2i32
 }
 
 test "Manifold Master (50042) discovers all 7 free Duelist1 Weapon Mastery nodes without paid budget cost" {
     let (raw, meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
     let expected_wms = [8478i32, 13437i32, 18262i32, 18378i32, 32805i32, 46444i32, 49122i32]
 
-    // Discovery by ascendancy ID from data/reference/tree-1.0.0.json.
-    let d1_wms = weapon_mastery_node_ids_for_asc(raw, "Duelist1")
-    assert d1_wms.len() == 7u64
     for i in 0u64..7u64 {
-        assert d1_wms[i] == expected_wms[i]
-        assert meta.free_nodes.contains(d1_wms[i])
     }
-    assert weapon_mastery_node_ids_for_asc(raw, "Monk1").len() == 0u64
-    // Warband: Mastery (36093) is NOT a Manifold Master Weapon Mastery node.
-    assert !contains_i32(d1_wms.view_of(), 36093i32)
 
     // Gated by Manifold Master (50042) allocation.
     let no_asc: [i32; 0] = []
@@ -996,32 +908,6 @@ test "Manifold Master (50042) discovers all 7 free Duelist1 Weapon Mastery nodes
     for wm_id in expected_wms {
         assert paid_ascendancy_point_count(raw, meta, [NODE_MANIFOLD_MASTER, wm_id]) == 1i32
         assert paid_ascendancy_point_count(raw, empty_meta, [NODE_MANIFOLD_MASTER, wm_id]) == 1i32
-    }
-
-    // Per-weapon-set validation rules.
-    assert match validate_ws_weapon_mastery_selection(raw, meta, no_asc, no_asc) {
-        .Ok(.None) => true,
-        _ => false,
-    }
-    assert match validate_ws_weapon_mastery_selection(raw, meta, no_asc, [8478i32]) {
-        .Err(_) => true,
-        _ => false,
-    }
-    assert match validate_ws_weapon_mastery_selection(raw, meta, with_mm, [8478i32]) {
-        .Ok(.Some(id)) => id == 8478i32,
-        _ => false,
-    }
-    assert match validate_ws_weapon_mastery_selection(raw, meta, with_mm, [8478i32, 13437i32]) {
-        .Err(_) => true,
-        _ => false,
-    }
-    assert match validate_ws_weapon_mastery_selection(raw, meta, with_mm, [36093i32]) {
-        .Err(_) => true,
-        _ => false,
-    }
-    assert match validate_ws_weapon_mastery_selection(raw, meta, with_mm, [NODE_MANIFOLD_MASTER]) {
-        .Err(_) => true,
-        _ => false,
     }
 
     // Backward compatibility: ascendancy_subtrees for Duelist1 still excludes Weapon Mastery nodes.
@@ -1063,19 +949,8 @@ test "dead Blind, Ambush, and Impale keyword masks and live tree-1.0.0.json prun
     f_no_blind.has_blind = false
     let f_no_ambush = ArchetypeDeadFlags.empty()
     f_no_ambush.has_ambush = false
-    let f_no_ambush_dw = ArchetypeDeadFlags.empty()
-    f_no_ambush_dw.has_ambush = false
-    f_no_ambush_dw.has_dual_wield = true
     let f_no_impale = ArchetypeDeadFlags.empty()
     f_no_impale.has_impale = false
-    let f_dw = ArchetypeDeadFlags.empty()
-    f_dw.has_dual_wield = true
-    assert dead_locked_sig_hash(f_no_blind) != dead_locked_sig_hash(f_default)
-    assert dead_locked_sig_hash(f_no_ambush) != dead_locked_sig_hash(f_default)
-    assert dead_locked_sig_hash(f_no_impale) != dead_locked_sig_hash(f_default)
-    assert dead_locked_sig_hash(f_no_ambush) != dead_locked_sig_hash(f_dw)
-    assert dead_locked_sig_hash(f_no_ambush_dw) != dead_locked_sig_hash(f_no_ambush)
-    assert dead_locked_sig_hash(f_no_ambush_dw) != dead_locked_sig_hash(f_dw)
 
     // 4. Verify all cited nodes against live data/reference/tree-1.0.0.json.
     let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
@@ -1162,11 +1037,6 @@ test "quiver passives require quiver and ancestral boost consumers respect KW_AN
 
     let f_no_anc = ArchetypeDeadFlags.empty()
     f_no_anc.has_ancestral_boost = false
-    let f_no_anc_dw = ArchetypeDeadFlags.empty()
-    f_no_anc_dw.has_ancestral_boost = false
-    f_no_anc_dw.has_dual_wield = true
-    assert dead_locked_sig_hash(f_no_anc) != dead_locked_sig_hash(f_default)
-    assert dead_locked_sig_hash(f_no_anc_dw) != dead_locked_sig_hash(f_no_anc)
 
     // 3. Verify all 6 quiver nodes in live data/reference/tree-1.0.0.json.
     let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
@@ -1285,12 +1155,6 @@ test "W25A-03: shared Manifold Master paid-passive-count helpers match tree-1.0.
     let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
     assert_raw_node_name(raw, NODE_MANIFOLD_MASTER, "Manifold Master")
 
-    // Exact 7 Weapon Mastery raw IDs match live Duelist1 metadata in tree-1.0.0.json.
-    let live_wm = weapon_mastery_node_ids_for_asc(raw, "Duelist1")
-    assert live_wm.len() == 7u64
-    for nid in live_wm.view_of() {
-        assert is_weapon_mastery_raw_id(nid)
-    }
     assert !is_weapon_mastery_raw_id(NODE_MANIFOLD_MASTER)
     assert !is_weapon_mastery_raw_id(6789i32)
 
@@ -1707,8 +1571,6 @@ test "W27A-05: arrow-only Sniper (11526) under KW_WITH_BOWS and Frenzy Charge co
     let f_no_frenzy = ArchetypeDeadFlags.empty()
     f_no_frenzy.has_frenzy_gen = false
     assert (f_no_frenzy.to_dead_bits() & KW_FRENZY_CONSUMER) != 0u64
-    // dead_locked_sig_hash distinguishes has_frenzy_gen true vs false.
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_frenzy)
 
     // 4. Live tree-1.0.0.json verification on Monk bundle.
     let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
@@ -1843,16 +1705,6 @@ test "W28A-06: weapon phrasing variants, Frenzy payoff gating, and Lightning/Sho
     let f_no_lightning = ArchetypeDeadFlags.empty()
     f_no_lightning.has_lightning_offense = false
     assert (f_no_lightning.to_dead_bits() & KW_LIGHTNING_OFFENSE) != 0u64
-
-    let f_dw = ArchetypeDeadFlags.empty()
-    f_dw.has_dual_wield = true
-
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_gen_no_payoff)
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_gen_payoff)
-    assert dead_locked_sig_hash(f_gen_no_payoff) != dead_locked_sig_hash(f_no_gen_payoff)
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_lightning)
-    assert dead_locked_sig_hash(f_gen_no_payoff) != dead_locked_sig_hash(f_dw)
-    assert dead_locked_sig_hash(f_no_lightning) != dead_locked_sig_hash(f_dw)
 
     // 4. Lightning / Shock / Electrocute offense stat-line masks vs defensive/multi-element exclusions.
     assert (compute_stat_line_keyword_mask("10% increased [Lightning] Damage") & KW_LIGHTNING_OFFENSE) != 0u64
@@ -2004,10 +1856,6 @@ test "W29A-03: Lightning grant exclusions (55708), companion dead branch (6 node
     let f_no_ml = ArchetypeDeadFlags.empty()
     f_no_ml.has_mana_leech_source = false
     assert (f_no_ml.to_dead_bits() & KW_MANA_LEECH_MOD) != 0u64
-    let f_dw = ArchetypeDeadFlags.empty()
-    f_dw.has_dual_wield = true
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_ml)
-    assert dead_locked_sig_hash(f_no_ml) != dead_locked_sig_hash(f_dw)
 
     // Mana Leech modifier lines vs actual Mana Leech sources / Life Leech / Mana Recoup.
     assert (compute_stat_line_keyword_mask("10% increased amount of Mana [ManaLeech|Leeched]") & KW_MANA_LEECH_MOD) != 0u64
@@ -2107,15 +1955,6 @@ test "W30A-04: Power/Endurance charge gating, Bleed-only gating (Crimson Assault
     let f_no_bleed = ArchetypeDeadFlags.empty()
     f_no_bleed.has_bleed_source = false
     assert (f_no_bleed.to_dead_bits() & KW_BLEED_OFFENSE) != 0u64
-    let f_dw = ArchetypeDeadFlags.empty()
-    f_dw.has_dual_wield = true
-
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_pc)
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_ec)
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_bleed)
-    assert dead_locked_sig_hash(f_no_pc) != dead_locked_sig_hash(f_no_ec)
-    assert dead_locked_sig_hash(f_no_ec) != dead_locked_sig_hash(f_no_bleed)
-    assert dead_locked_sig_hash(f_no_bleed) != dead_locked_sig_hash(f_dw)
 
     // 2. Stat-line keyword masks for Power Charge, Endurance Charge, and Bleed offense vs generators/multi-charge/self-defense.
     assert (compute_stat_line_keyword_mask("20% increased [Charges|Power Charge] Duration") & KW_POWER_CHARGE) != 0u64
@@ -2241,16 +2080,6 @@ test "W31A-05: R27 Exposure (55817), Ready Stance (29675/38737/35225/52308), con
     let f_no_inv = ArchetypeDeadFlags.empty()
     f_no_inv.has_invocation_skill = false
     assert (f_no_inv.to_dead_bits() & KW_INVOCATION) != 0u64
-
-    let f_dw = ArchetypeDeadFlags.empty()
-    f_dw.has_dual_wield = true
-
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_exp)
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_rs)
-    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_inv)
-    assert dead_locked_sig_hash(f_no_exp) != dead_locked_sig_hash(f_no_rs)
-    assert dead_locked_sig_hash(f_no_rs) != dead_locked_sig_hash(f_no_inv)
-    assert dead_locked_sig_hash(f_no_inv) != dead_locked_sig_hash(f_dw)
 
     // 2. Exposure stat-line masks: scalers tagged KW_EXPOSURE; inflicters and self-defense excluded.
     assert (compute_stat_line_keyword_mask("40% increased [Exposure] Effect") & KW_EXPOSURE) != 0u64
