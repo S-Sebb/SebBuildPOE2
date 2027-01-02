@@ -3985,6 +3985,9 @@ test "PoB2's TotalEHP has to confirm ours for every stage and weapon set" {
     sr.state.jewels = [sebbuild.poe_types.JewelRecord { kind: .HeroicTragedy, name: "Heroic Tragedy", base_name: "Timeless Jewel", socket_nid: 41263i32 }]
     assert pob_ehp_mismatch(sr, 2i32, 62000.0) is .None
     assert pob_ehp_mismatch(sr, 1i32, 72137.0) is .Some(_)
+    sr.state.jewels = [sebbuild.poe_types.JewelRecord { kind: .UndyingHate, name: "Undying Hate", base_name: "Timeless Jewel", socket_nid: 41263i32 }]
+    assert pob_ehp_mismatch(sr, 2i32, 62000.0) is .None
+    assert pob_ehp_mismatch(sr, 1i32, 72137.0) is .Some(_)
     // A set nobody fights with has no number of its own. Results without any cannot pass.
     sr.sim.def_ws1.pob_view_ehp = 0.0
     assert pob_ehp_mismatch(sr, 1i32, 72137.0) is .None
@@ -4014,7 +4017,65 @@ test "PoB2's largest Physical hit has to reach the minimum of the stage" {
     assert pob_reading(sr, 1i32, 22568.0, 2826.0, 4500.0).contains("2,826 (ours 2,225) of 4,500 needed, more than 5% apart")
     sr.sim.def_ws1.phys_max_hit = 2800.0
     assert !pob_reading(sr, 1i32, 22568.0, 2826.0, 4500.0).contains("apart")
+    let m_intim = sebbuild.poe_pob_runner.StageMetrics {
+        tier: "early", total_ehp: 8061.0, phys_max_hit: 3226.0, phys_max_hit_no_intimidate: 2903.0,
+        weapon_set: 1i32, level: 75i32, str_val: 0.0, dex_val: 0.0, int_val: 0.0,
+        req_str: 0.0, req_dex: 0.0, req_int: 0.0, fire_res: 75.0, cold_res: 75.0, light_res: 75.0,
+        chaos_res: 0.0, spirit: 100.0, spirit_reserved: 0.0, life: 1500.0, es: 0.0,
+    }
+    assert effective_pob_phys_hit(m_intim) == 2903.0
+    m_intim.phys_max_hit_no_intimidate = 0.0
+    assert effective_pob_phys_hit(m_intim) == 3226.0
 }
+
+test "Heroic Tragedy attribute delta satisfies PoB2 0.28 missing Intelligence warning strictly" { provide { std.sys.SystemFs, std.sys.SystemEnv } {
+    let repo_root = "../.."
+    let rpaths = sebbuild.poe_types.repo_paths(repo_root)
+    let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+    let (raw_tree, _) = sebbuild.poe_mods.load_passive_tree(sebbuild.poe_mods.Catalog.load(rpaths.poe2db_dir, gem_db)?, rpaths.tree_json)?
+    let geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file(rpaths.tree_json)?
+    let td = sebbuild.poe_jewels.TimelessData.from_file(std.path.join(rpaths.poe2db_dir, "timeless_passives_1.0.json"))?
+
+    let st = make_stub_stage_result(7i32, "Early", .Early).state
+    st.shared_nodes = [2843i32]
+    st.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .HeroicTragedy,
+        name: "Heroic Tragedy",
+        base_name: "Timeless Jewel",
+        socket_nid: 36044i32,
+        leader: "Vorana",
+        keystone_name: "Vorana",
+        seed: 1000i32,
+    }]
+    let (ds, dd, di) = timeless_attr_delta_for_ws(st, raw_tree, 1i32, .Some(geom), .Some(td))
+    assert ds == 0.0 && dd == 0.0 && di == 15.0
+
+    // Int 25 < 30 without Heroic Tragedy, 25 + 15 = 40 >= 30 with Scorched Earth.
+    let m = sebbuild.poe_pob_runner.StageMetrics {
+        tier: "early", total_ehp: 9983.0, phys_max_hit: 2624.0, weapon_set: 1i32, level: 75i32,
+        str_val: 118.0, dex_val: 83.0, int_val: 25.0,
+        req_str: 70.0, req_dex: 70.0, req_int: 30.0,
+        fire_res: 75.0, cold_res: 75.0, light_res: 75.0, chaos_res: 10.0,
+        spirit: 100.0, spirit_reserved: 90.0, life: 1665.0, es: 0.0,
+        warning_text: "You do not meet the Intelligence requirement of your total Intelligence support gems.",
+    }
+    let inv_ok = Set.new<i32>()
+    let errs_ok = Vec.new<str>()
+    validate_pob_stage_metrics_with_delta(7i32, 1i32, m, st, gem_db, ds, dd, di, true, mut inv_ok, mut errs_ok)
+    assert errs_ok.is_empty() && !inv_ok.contains(7i32)
+
+    // Real deficit even WITH +15 Int (25 + 15 = 40 < 41) still fails both warning and requirement!
+    m.req_int = 41.0
+    let inv_bad = Set.new<i32>()
+    let errs_bad = Vec.new<str>()
+    validate_pob_stage_metrics_with_delta(7i32, 1i32, m, st, gem_db, ds, dd, di, true, mut inv_bad, mut errs_bad)
+    assert errs_bad.len() == 2u64 && inv_bad.contains(7i32)
+
+    // Unrelated warning is never suppressed.
+    let all_ok = AttrReqCheck { str_ok: true, dex_ok: true, int_ok: true }
+    assert !is_timeless_explained_attr_warning("You are exceeding augment limit with: Fenumus' Rune of Agony", 0.0, 0.0, 15.0, all_ok)
+    assert !is_timeless_explained_attr_warning("You do not meet the Strength requirement of Ornate Ringmail", 0.0, 0.0, 15.0, all_ok)
+} }
 
 test "Endgame transitions identify unlock variants and actual defense losses" {
     let prev = make_stub_stage_result(6i32, "Act 6", .Campaign)

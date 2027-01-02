@@ -6749,7 +6749,7 @@ pub fn check_pob_attr_requirements(
 // even if the numerical floors pass and other stages are valid.
 // How far PoB2's TotalEHP may be from ours for the same file. The finished builds stay below 2.5%.
 const POB_EHP_TOLERANCE: f64 = 0.03
-// PoB2 0.28 does not know the passives Heroic Tragedy rewrites, and some of them are defences.
+// PoB2 0.28 does not know the passives Heroic Tragedy or Undying Hate rewrite, and some of them are defences.
 const POB_EHP_TOLERANCE_REWRITTEN: f64 = 0.15
 
 // Why PoB2's TotalEHP does not confirm ours, if it does not. Both are for full Life against PoB2's
@@ -6761,10 +6761,14 @@ fn pob_ehp_mismatch(sr: sebbuild.poe_types.UnifiedStageResult, ws_num: i32, pob:
         if other > 0.0 { return .None }
         return .Some("the results hold no EHP to compare PoB2's TotalEHP with, simulate the build again")
     }
-    let rewritten = for j in sr.state.jewels { if j.name == "Heroic Tragedy" { break true } } else { false }
+    let rewritten = for j in sr.state.jewels { if is_unmodeled_timeless_jewel(j.name) { break true } } else { false }
     let limit = if rewritten { POB_EHP_TOLERANCE_REWRITTEN } else { POB_EHP_TOLERANCE }
     if std.f64.abs(pob / own - 1.0) <= limit { return .None }
     .Some("PoB2 shows TotalEHP ${fmt_f64_commas(pob)}, we expect ${fmt_f64_commas(own)}")
+}
+
+fn effective_pob_phys_hit(m: sebbuild.poe_pob_runner.StageMetrics) -> f64 {
+    if m.phys_max_hit_no_intimidate > 0.0 { m.phys_max_hit_no_intimidate } else { m.phys_max_hit }
 }
 
 // The largest Physical hit PoB2 finds has to reach the minimum of the stage. Ours can be lower, see
@@ -6789,25 +6793,40 @@ fn pob_reading(sr: sebbuild.poe_types.UnifiedStageResult, ws_num: i32, pob_ehp: 
     "Stage ${i32_to_str(sr.stage_num)} ${sr.stage_name}, Set ${if ws_num == 1i32 { "I" } else { "II" }}: PoB2 EHP ${fmt_f64_commas(pob_ehp)}${ehp}, largest Physical hit ${fmt_f64_commas(pob_phys)}${phys} of ${fmt_f64_commas(min_phys)} needed${apart}"
 }
 
-fn validate_pob_stage_metrics(
+fn validate_pob_stage_metrics_with_delta(
     stage_num: i32,
     ws_num: i32,
     m: sebbuild.poe_pob_runner.StageMetrics,
     state: sebbuild.poe_types.BuildState,
     gem_db: sebbuild.poe_gems.GemDB,
+    ds: f64,
+    dd: f64,
+    di: f64,
     require_ele_res_cap: bool,
     mut invalid_stages: Set<i32>,
     mut errs: Vec<str>,
 ) {
     let before = errs.len()
+    let eff_s = m.str_val + ds
+    let eff_d = m.dex_val + dd
+    let eff_i = m.int_val + di
+    let (req_s, req_d, req_i) = effective_pob_attr_reqs(m.req_str, m.req_dex, m.req_int, state, gem_db)
+    let attr_ok = AttrReqCheck {
+        str_ok: eff_s >= req_s,
+        dex_ok: eff_d >= req_d,
+        int_ok: eff_i >= req_i,
+    }
     if !m.warning_text.is_empty() {
         for warning in m.warning_text.split("\n") {
+            if is_timeless_explained_attr_warning(warning, ds, dd, di, attr_ok) {
+                continue
+            }
             errs.push("WS${ws_num} Stage ${stage_num} ${m.tier}: PoB warning: ${warning}")
         }
     }
     if check_pob_attr_requirements(
         ws_num, m.tier,
-        m.str_val, m.dex_val, m.int_val,
+        eff_s, eff_d, eff_i,
         m.req_str, m.req_dex, m.req_int,
         state, gem_db,
     ) is .Some(aerr) {
@@ -6822,6 +6841,22 @@ fn validate_pob_stage_metrics(
         errs.push("WS${i32_to_str(ws_num)} ${m.tier}: Spirit over-reserved")
     }
     if errs.len() > before { let _ = invalid_stages.insert(stage_num) }
+}
+
+fn validate_pob_stage_metrics(
+    stage_num: i32,
+    ws_num: i32,
+    m: sebbuild.poe_pob_runner.StageMetrics,
+    state: sebbuild.poe_types.BuildState,
+    gem_db: sebbuild.poe_gems.GemDB,
+    require_ele_res_cap: bool,
+    mut invalid_stages: Set<i32>,
+    mut errs: Vec<str>,
+) {
+    validate_pob_stage_metrics_with_delta(
+        stage_num, ws_num, m, state, gem_db, 0.0, 0.0, 0.0, require_ele_res_cap,
+        mut invalid_stages, mut errs,
+    )
 }
 
 fn extract_stage_num_from_title(title: str) -> Option<i32> {
@@ -7067,13 +7102,15 @@ fn reconcile_paired_ws_ehp(
     }
 }
 
-pub fn verify_dual_weapon_set_pob_ehp_full(
+pub fn verify_dual_weapon_set_pob_ehp_full_with_timeless(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     gem_db: sebbuild.poe_gems.GemDB,
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     sup_gem_ids: Map<str, str>,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
 ) -> DualSetEhpResult needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
     let sorted_results = with_sorted_stages(results)
     let errs = Vec.new<str>()
@@ -7263,12 +7300,14 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
             match find_stage_result_for_plan(sorted_results, plan_stage) {
                 .Some(sr) => {
                     let st_spec = find_stage_spec_for_res(spec, sr)
-                    validate_pob_stage_metrics(
-                        resolved_snum, ws_num, m, sr.state, gem_db, st_spec.require_ele_res_cap,
+                    let (ds, dd, di) = timeless_attr_delta_for_ws(sr.state, raw_tree, ws_num, geom_opt, td_opt)
+                    validate_pob_stage_metrics_with_delta(
+                        resolved_snum, ws_num, m, sr.state, gem_db, ds, dd, di, st_spec.require_ele_res_cap,
                         mut invalid_stages, mut errs,
                     )
-                    if st_spec.tier != .Campaign { readings.push(pob_reading(sr, ws_num, m.total_ehp, m.phys_max_hit, st_spec.min_phys_hit)) }
-                    if pob_phys_hit_problem(st_spec, m.phys_max_hit) is .Some(why) {
+                    let pob_phys = effective_pob_phys_hit(m)
+                    if st_spec.tier != .Campaign { readings.push(pob_reading(sr, ws_num, m.total_ehp, pob_phys, st_spec.min_phys_hit)) }
+                    if pob_phys_hit_problem(st_spec, pob_phys) is .Some(why) {
                         let _ = invalid_stages.insert(resolved_snum)
                         errs.push("WS${i32_to_str(ws_num)} Stage ${i32_to_str(resolved_snum)} ${m.tier}: ${why}")
                     }
@@ -7305,6 +7344,19 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
         stage_statuses: paired.stage_statuses,
         readings: readings,
     }
+}
+
+pub fn verify_dual_weapon_set_pob_ehp_full(
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
+) -> DualSetEhpResult needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    verify_dual_weapon_set_pob_ehp_full_with_timeless(
+        spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .None, .None,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -7664,7 +7716,7 @@ pub fn export_unified_build(
     let pob_ehp_errors = Vec.new<str>()
     let pob_readings = Vec.new<str>()
     if verify_pob_ehp {
-        let ehp_res = verify_dual_weapon_set_pob_ehp_full(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids)
+        let ehp_res = verify_dual_weapon_set_pob_ehp_full_with_timeless(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, geom_opt, td_opt)
         pob_ehp_passed = ehp_res.passed
         pob_ehp_errors = ehp_res.errors
         pob_readings = ehp_res.readings

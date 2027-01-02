@@ -1,0 +1,250 @@
+// PoB2 0.28 compatibility helpers for PoE2 1.0 timeless jewel passive rewrites.
+//
+// PoB2 0.28 does not simulate PoE2 1.0 Heroic Tragedy or Undying Hate passive
+// rewrites (Data/TimelessJewelData/ only contains PoE1 Legion jewels). When
+// validating PoB2's attribute totals and warnings for a stage that sockets one
+// of these jewels, we compute the exact net attribute delta between the
+// rewritten PoE2 1.0 notables and the original passives PoB2 0.28 read instead,
+// using the same `poe_jewels` + `timeless_passives_1.0.json` engine as the sim.
+namespace sebbuild.poe_export
+
+pub fn is_unmodeled_timeless_jewel(name: str) -> bool {
+    name == "Heroic Tragedy" || name == "Undying Hate"
+}
+
+fn collect_ws_allocated_ids(state: sebbuild.poe_types.BuildState, ws_num: i32) -> Vec<i32> {
+    let seen = Set.new<i32>()
+    let out = Vec.new<i32>()
+    for nid in state.shared_nodes {
+        if !seen.contains(nid) {
+            seen.insert(nid)
+            out.push(nid)
+        }
+    }
+    let ws_nodes = if ws_num == 2i32 { state.ws2_nodes } else { state.ws1_nodes }
+    for nid in ws_nodes {
+        if !seen.contains(nid) {
+            seen.insert(nid)
+            out.push(nid)
+        }
+    }
+    out
+}
+
+fn subtract_original_node_attrs(
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    nid: i32,
+    mut ds: f64,
+    mut dd: f64,
+    mut di: f64,
+) {
+    let lines = match raw_tree.lines {
+        .Some(l) => l,
+        .None => return,
+    }
+    let ridx = match raw_tree.id_to_raw_idx.lookup(nid) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let ui = ridx.to_u64()
+    if ui >= raw_tree.nodes.len() {
+        return
+    }
+    let node = raw_tree.nodes[ui]
+    for stat_line in node.stats {
+        match lines.lookup_str(stat_line) {
+            .Some(pline) => {
+                if pline.gate != 0u8 { continue }
+                for ps in pline.stats {
+                    if ps.gate != 0u8 { continue }
+                    if ps.id == sebbuild.poe_types.STAT_STR {
+                        ds = ds - ps.val
+                    } else if ps.id == sebbuild.poe_types.STAT_DEX {
+                        dd = dd - ps.val
+                    } else if ps.id == sebbuild.poe_types.STAT_INT {
+                        di = di - ps.val
+                    } else if ps.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                        ds = ds - ps.val
+                        dd = dd - ps.val
+                        di = di - ps.val
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+}
+
+/// Net `(delta_str, delta_dex, delta_int)` that PoB2 0.28 misses because it does
+/// not evaluate PoE2 1.0 Heroic Tragedy / Undying Hate passive rewrites.
+///
+/// Adds flat attribute grants from rewritten notables (and subtracts flat
+/// attribute grants on the original passives PoB2 0.28 kept instead).
+/// Note: unscaled flat delta (exact when `% increased/% less Attributes` is 0;
+/// conservative when `% increased Attributes > 0`).
+pub fn timeless_attr_delta_for_ws(
+    state: sebbuild.poe_types.BuildState,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    ws_num: i32,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+) -> (f64, f64, f64) {
+    let geom = match geom_opt { .Some(g) => g, .None => return (0.0, 0.0, 0.0) }
+    let td = match td_opt { .Some(t) => t, .None => return (0.0, 0.0, 0.0) }
+    let has_timeless = for jr in state.jewels {
+        if jr.kind == .HeroicTragedy || jr.kind == .UndyingHate { break true }
+    } else {
+        false
+    }
+    if !has_timeless {
+        return (0.0, 0.0, 0.0)
+    }
+
+    let alloc_ids = collect_ws_allocated_ids(state, ws_num)
+    let alloc_mask = geom.raw_ids_to_mask(alloc_ids.view_of())
+    let empty_ids: [i32; 0] = []
+    let empty_mask = geom.raw_ids_to_mask(empty_ids)
+    let suppressed = Set.new<i32>()
+    let ds: f64 = 0.0
+    let dd: f64 = 0.0
+    let di: f64 = 0.0
+
+    for jr in state.jewels {
+        match jr.kind {
+            .HeroicTragedy => {
+                let leader_eff = if !jr.leader.is_empty() {
+                    jr.leader.clone()
+                } else if !jr.keystone_name.is_empty() {
+                    jr.keystone_name.clone()
+                } else {
+                    "Vorana"
+                }
+                let ev = sebbuild.poe_jewels.evaluate_heroic_tragedy(
+                    sebbuild.poe_jewels.HeroicTragedyJewel {
+                        leader: leader_eff,
+                        seed: jr.seed,
+                        socket_nid: jr.socket_nid,
+                        corrupt_implicit: .None,
+                    },
+                    alloc_mask,
+                    geom,
+                    td,
+                    state.ascendancy,
+                    empty_mask,
+                    false,
+                    empty_mask,
+                )
+                ds = ds + (ev.stats.lookup_str("str") ?? 0.0)
+                dd = dd + (ev.stats.lookup_str("dex") ?? 0.0)
+                di = di + (ev.stats.lookup_str("int") ?? 0.0)
+                for e in ev.replaced_notables.entries() {
+                    if !suppressed.contains(e.0) {
+                        suppressed.insert(e.0)
+                        subtract_original_node_attrs(raw_tree, e.0, mut ds, mut dd, mut di)
+                    }
+                }
+            },
+            .UndyingHate => {
+                let leader_eff = if !jr.leader.is_empty() {
+                    jr.leader.clone()
+                } else if !jr.keystone_name.is_empty() {
+                    jr.keystone_name.clone()
+                } else {
+                    "Amanamu"
+                }
+                let ev = sebbuild.poe_jewels.evaluate_undying_hate(
+                    sebbuild.poe_jewels.UndyingHateJewel {
+                        leader: leader_eff,
+                        seed: jr.seed,
+                        socket_nid: jr.socket_nid,
+                        override_names: jr.notables.clone(),
+                        corrupt_implicit: .None,
+                    },
+                    alloc_mask,
+                    geom,
+                    td,
+                    state.ascendancy,
+                    empty_mask,
+                    false,
+                    empty_mask,
+                )
+                ds = ds + (ev.stats.lookup_str("str") ?? 0.0)
+                dd = dd + (ev.stats.lookup_str("dex") ?? 0.0)
+                di = di + (ev.stats.lookup_str("int") ?? 0.0)
+                for nid in geom.mask_to_raw_ids(ev.small_mask) {
+                    if !suppressed.contains(nid) {
+                        suppressed.insert(nid)
+                        subtract_original_node_attrs(raw_tree, nid, mut ds, mut dd, mut di)
+                    }
+                }
+                for e in ev.replaced_notables.entries() {
+                    if !suppressed.contains(e.0) {
+                        suppressed.insert(e.0)
+                        subtract_original_node_attrs(raw_tree, e.0, mut ds, mut dd, mut di)
+                    }
+                }
+                for e in ev.override_placements.entries() {
+                    if !suppressed.contains(e.0) {
+                        suppressed.insert(e.0)
+                        subtract_original_node_attrs(raw_tree, e.0, mut ds, mut dd, mut di)
+                    }
+                }
+            },
+            _ => {},
+        }
+    }
+    (ds, dd, di)
+}
+
+@derive(Copy)
+pub struct AttrReqCheck {
+    pub str_ok: bool,
+    pub dex_ok: bool,
+    pub int_ok: bool,
+}
+
+/// Returns true only when a PoB2 0.28 attribute requirement warning
+/// (`Modules/BuildDisplayStats.lua:130,132,134`) is strictly accounted for by
+/// positive net attributes from an unmodeled PoE2 1.0 timeless jewel rewrite
+/// AND the adjusted attribute satisfies the requirement.
+pub fn is_timeless_explained_attr_warning(
+    warning: str,
+    delta_str: f64,
+    delta_dex: f64,
+    delta_int: f64,
+    ok: AttrReqCheck,
+) -> bool {
+    if warning.starts_with("You do not meet the Strength requirement of ") {
+        return delta_str > 0.0 && ok.str_ok
+    }
+    if warning.starts_with("You do not meet the Dexterity requirement of ") {
+        return delta_dex > 0.0 && ok.dex_ok
+    }
+    if warning.starts_with("You do not meet the Intelligence requirement of ") {
+        return delta_int > 0.0 && ok.int_ok
+    }
+    false
+}
+
+/// Effective `(req_str, req_dex, req_int)` honoring The Vertex Variant 0/1 waivers.
+pub fn effective_pob_attr_reqs(
+    pob_req_str: f64,
+    pob_req_dex: f64,
+    pob_req_int: f64,
+    state: sebbuild.poe_types.BuildState,
+    gem_db: sebbuild.poe_gems.GemDB,
+) -> (f64, f64, f64) {
+    let (vertex_gems, vertex_equip) = compute_vertex_waived_flags(state.items.view_of())
+    if vertex_gems && vertex_equip {
+        return (0.0, 0.0, 0.0)
+    }
+    if vertex_equip && !vertex_gems {
+        let (gs, gd, gi) = compute_equipped_gem_attr_reqs(state.skills.view_of(), gem_db)
+        return (gs.to_f64(), gd.to_f64(), gi.to_f64())
+    }
+    if vertex_gems && !vertex_equip {
+        let (es, ed, ei) = compute_equipped_item_attr_reqs(state.items.view_of())
+        return (es.to_f64(), ed.to_f64(), ei.to_f64())
+    }
+    (pob_req_str, pob_req_dex, pob_req_int)
+}
