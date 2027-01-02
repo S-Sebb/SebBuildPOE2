@@ -10,6 +10,46 @@ priv fn fs_exists_sim(path: str) -> bool needs { std.sys.Fs } {
     }
 }
 
+priv fn write_res(mut w: std.json.Writer, d: sebbuild.poe_types.DefenseSummary) {
+    w.key("res")
+    w.begin_object()
+    push_f64_or_zero(mut w, "fire", d.net_fire_res_pct)
+    push_f64_or_zero(mut w, "cold", d.net_cold_res_pct)
+    push_f64_or_zero(mut w, "light", d.net_light_res_pct)
+    push_f64_or_zero(mut w, "chaos", d.net_chaos_res_pct)
+    w.end_object()
+}
+
+// Seconds from one ordinary pack to the next, over the layouts Clear is scored on and with
+// their shares. 0 when a layout never ends because nothing dies.
+priv fn pack_seconds(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> f64 {
+    let cases = if stage.is_campaign() { sebbuild.poe_sim.campaign_cases(stage) } else { sebbuild.poe_sim.sustain_cases(stage) }
+    let (time, share): (f64, f64) = (0.0, 0.0)
+    for c in cases.view_of() {
+        let weight = c.replay.layout.share()
+        if !c.scored || c.replay.is_wave() || weight <= 0.0 { continue }
+        let tl = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, state, c.replay).clear_timeline
+        if tl.targets_killed <= 0i32 { return 0.0 }
+        time += weight * tl.duration_s * c.replay.size().to_f64() / tl.targets_killed.to_f64()
+        share += weight
+    }
+    if share > 0.0 { time / share } else { 0.0 }
+}
+
+priv fn write_costs(mut w: std.json.Writer, b: sebbuild.poe_economy.BuildCostBreakdown) {
+    w.key("costs_div")
+    w.begin_object()
+    for s in b.per_slot_div.view_of() { push_f64_or_zero(mut w, s.slot, s.div) }
+    for (key, div) in [("jewels", b.jewels_div), ("anoint", b.anoint_div), ("lineage_supports", b.lineage_div),
+        ("gems", b.gems_div + b.gem_quality_div + b.gem_sockets_div), ("equipment_upgrades", b.equipment_upgrades_div)] {
+        push_f64_or_zero(mut w, key, div)
+    }
+    w.end_object()
+}
+
 priv fn stage_matches_filter(
     sr: sebbuild.poe_types.UnifiedStageResult,
     tokens: [str],
@@ -301,6 +341,9 @@ pub fn run_sim_command_ex(
             push_f64_or_zero(mut w, "ele_max_hit", sim.def_ws1.ele_max_hit)
             push_f64_or_zero(mut w, "chaos_max_hit", sim.def_ws1.chaos_max_hit)
             w.end_object()
+            write_res(mut w, sim.def_ws1)
+            push_f64_or_zero(mut w, "pack_seconds", pack_seconds(world, spec, st_spec, sr.state))
+            write_costs(mut w, sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, sr.state, sr.tier))
             push_f64_or_zero(mut w, "boss_dps", sim.boss_dps)
             push_f64_or_zero(mut w, "clear_dps", sim.clear_dps)
             push_f64_or_zero(mut w, "exp_clear_dps", sim.exp_clear_dps)
