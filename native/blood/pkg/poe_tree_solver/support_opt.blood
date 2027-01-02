@@ -349,7 +349,19 @@ pub fn optimize_skill_supports_2swap_batch(
     eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
 ) -> Option<SupportSearchResult> {
     optimize_skill_supports_2swap_verified(catalog, initial_supports, candidate_pool, locked_ids,
-        used_lineage_elsewhere, cfg, eval_batch, { _ids => true })
+        used_lineage_elsewhere, cfg, eval_batch, { _ids, _next => true })
+}
+
+// The scored combinations that beat the current links. `accept` gets them with
+// its first question of a batch, so it can prepare its answers side by side.
+priv fn contenders(cache: SupportComboCache, batch: [Vec<u16>], beats: (i32, f64) -> bool) -> Vec<Vec<u16>> {
+    let out = Vec.new<Vec<u16>>()
+    for ids in batch {
+        let key = ids.clone()
+        sort_u16_asc(mut key)
+        if cache.lookup(key.view_of()) is .Some(.Ok(sc)) { if beats(ids.len().to_i32(), sc) { out.push(ids.clone()) } }
+    }
+    out
 }
 
 // Retain the complete one-swap ranking for pair generation even when a
@@ -362,7 +374,7 @@ pub fn optimize_skill_supports_2swap_verified(
     used_lineage_elsewhere: [u16],
     cfg: SkillSupportConfig,
     eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
-    accept: ([u16]) -> bool,
+    accept: ([u16], [Vec<u16>]) -> bool,
 ) -> Option<SupportSearchResult> {
     // Deduplicate pool preserving order.
     let pool = Vec.new<u16>()
@@ -457,6 +469,7 @@ pub fn optimize_skill_supports_2swap_verified(
         while offset < singles.len() {
             let stop = std.num.min(offset + 64u64, singles.len())
             if !cache_support_batch(mut cache, singles.view_of(), offset, stop, eval_batch) { return .None }
+            let asked = false
             for i in offset..stop {
                 let pi = pool_indices[i]
                 let nxt = singles[i]
@@ -468,12 +481,16 @@ pub fn optimize_skill_supports_2swap_verified(
                     pool_had_legal_1swap[pi] = 1u8
                     if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
-                        && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
-                        && accept(nxt.view_of())
-                    {
-                        best_1_ok = true
-                        best_1_sc = sc
-                        best_1_vec = nxt.clone()
+                        && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0)) {
+                        let next = if asked { [] } else {
+                            contenders(cache, singles.view_of()[offset..stop], { n, v => beats_support_score(n, v, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol) })
+                        }
+                        asked = true
+                        if accept(nxt.view_of(), next.view_of()) {
+                            best_1_ok = true
+                            best_1_sc = sc
+                            best_1_vec = nxt.clone()
+                        }
                     }
                 }
             }
@@ -495,7 +512,7 @@ pub fn optimize_skill_supports_2swap_verified(
                 if st is .Ok(sc) {
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
                         && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
-                        && accept(nxt.view_of())
+                        && accept(nxt.view_of(), [])
                     {
                         best_1_ok = true
                         best_1_sc = sc
@@ -637,18 +654,23 @@ pub fn optimize_skill_supports_2swap_verified(
         while start < pairs.len() {
             let end = std.num.min(start + 64u64, pairs.len())
             if !cache_support_batch(mut cache, pairs.view_of(), start, end, eval_batch) { return .None }
+            let asked = false
             for i in start..end {
                 let nxt = pairs[i]
                 let key = nxt.clone()
                 sort_u16_asc(mut key)
                 if cache.lookup(key.view_of()) is .Some(.Ok(sc)) {
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
-                        && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
-                        && accept(nxt.view_of())
-                    {
-                        best_2_ok = true
-                        best_2_sc = sc
-                        best_2_vec = nxt.clone()
+                        && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0)) {
+                        let next = if asked { [] } else {
+                            contenders(cache, pairs.view_of()[start..end], { n, v => beats_support_score(n, v, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol) })
+                        }
+                        asked = true
+                        if accept(nxt.view_of(), next.view_of()) {
+                            best_2_ok = true
+                            best_2_sc = sc
+                            best_2_vec = nxt.clone()
+                        }
                     }
                 }
             }

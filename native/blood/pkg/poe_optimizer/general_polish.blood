@@ -11,6 +11,9 @@ priv const POLISH_MAX_ROUNDS: i32 = 16i32
 priv const POLISH_MAX_REPLAYS: u64 = 64u64
 // Campaign replays are short, and most upgrades of a build that must last run dry.
 priv const POLISH_MAX_LASTING_REPLAYS: u64 = 1024u64
+// The final check must reach the end of the list to say that nothing is left.
+// A later round finds the earlier replays in the pool and pays nothing for them.
+priv const POLISH_CERTIFY_REPLAYS: u64 = 256u64
 // Share of the remaining stage time for each further starting package.
 priv const POLISH_START_SHARE: f64 = 0.08
 // After a step, moves that lost by more than this wait for the next full scan.
@@ -562,18 +565,49 @@ priv fn polish_pairs(
 // `accept` is the caller's final comparison on full replays. It sees the
 // current leader, because one pass can take several steps. Without `certify`
 // the pass stops before the last full scan and never reports completion.
+// The state after one step, if the quick score still calls it better than `st`.
+priv fn polish_step(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor,
+    moves: [PolishMove], step: (f64, u64, Option<u64>),
+) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> {
+    let .Some(trial) = apply_polish_move(world, spec, stage, st, moves[step.1]) else { return .None }
+    if step.2 is .Some(second) {
+        let .Some(both) = apply_polish_move(world, spec, stage, trial, moves[second]) else { return .None }
+        trial = both
+    }
+    if !stage_budget_ok(world.economy, trial, stage)
+        || respec_exceeded_with_csr(prev, stage, trial, world.tree_bundle_for_class(spec.class_name).csr) { return .None }
+    let r = eval_state(world, spec, stage, trial)
+    if !polish_keeps(stage, st, base, floor, trial, r)
+        || !is_strictly_better_for_stage(trial, r, st, base, stage, POLISH_MIN_GAIN) { return .None }
+    .Some((trial, r))
+}
+
 fn run_general_polish(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     t0: StageTimer, deadline_ms: u64, certify: bool,
     in_st: sebbuild.poe_types.BuildState, in_res: sebbuild.poe_types.SimResult,
-    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) -> bool,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, Vec<sebbuild.poe_types.BuildState>) -> bool,
 ) -> PolishOutcome needs { std.sys.Clock, std.tasks.Tasks } {
+    let lost = std.Map.new<str, f64>()
+    run_polish_rounds(world, spec, stage, prev, t0, deadline_ms, certify, true, mut lost, in_st, in_res, accept)
+}
+
+// `lost` holds what each change cost when it was last scored. A pass that is
+// not `full` at first only scores again what was close to an improvement.
+fn run_polish_rounds(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: StageTimer, deadline_ms: u64, certify: bool, full: bool, mut lost: std.Map<str, f64>,
+    in_st: sebbuild.poe_types.BuildState, in_res: sebbuild.poe_types.SimResult,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, Vec<sebbuild.poe_types.BuildState>) -> bool,
+) -> PolishOutcome needs { std.sys.Clock, std.tasks.Tasks } {
+    let full = full
     let out = PolishOutcome { state: in_st.clone(), score: in_res.clone() }
     let floor = polish_floor(stage, prev, in_res)
-    let csr = world.tree_bundle_for_class(spec.class_name).csr
-    let lost = std.Map.new<str, f64>()
-    let full = true
     for round in 0i32..POLISH_MAX_ROUNDS {
         if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.stop = .TimeLimit; return out }
         out.rounds = round + 1i32
@@ -640,27 +674,39 @@ fn run_general_polish(
         // Apply independent improvements from the same scan one after another,
         // each checked against the leader it would actually replace.
         let rejected = 0u64
+        // Rejections since the last accepted step, and how far `accept` has
+        // already been told what comes next.
+        let streak = 0u64
+        let told = 0u64
         let moved = false
         let stop = PolishStop.NothingSurvived
-        for (_, a, b) in steps.view_of() {
-            if rejected == (if stage.must_last { POLISH_MAX_LASTING_REPLAYS } else { POLISH_MAX_REPLAYS }) { stop = .ReplayLimit; break }
-            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { stop = .TimeLimit; break }
-            let .Some(trial) = apply_polish_move(world, spec, stage, out.state, moves[a]) else { continue }
-            if b is .Some(second) {
-                let .Some(both) = apply_polish_move(world, spec, stage, trial, moves[second]) else { continue }
-                trial = both
+        for at in 0u64..steps.len() {
+            if rejected == (if stage.must_last { POLISH_MAX_LASTING_REPLAYS } else if certify { POLISH_CERTIFY_REPLAYS } else { POLISH_MAX_REPLAYS }) {
+                stop = .ReplayLimit
+                break
             }
-            if !stage_budget_ok(world.economy, trial, stage) || respec_exceeded_with_csr(prev, stage, trial, csr) { continue }
-            let r = eval_state(world, spec, stage, trial)
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { stop = .TimeLimit; break }
+            let .Some((trial, r)) = polish_step(world, spec, stage, prev, out.state, out.score, floor, moves.view_of(), steps[at]) else { continue }
             out.evals += 1u64
-            if !polish_keeps(stage, out.state, out.score, floor, trial, r)
-                || !is_strictly_better_for_stage(trial, r, out.state, out.score, stage, POLISH_MIN_GAIN) { continue }
-            if accept(out.state, out.score, trial, r) {
+            // Once steps keep failing the full replay, the next ones will too.
+            // Hand them over together, so that they are replayed side by side.
+            let next = Vec.new<sebbuild.poe_types.BuildState>()
+            if streak >= 2u64 && at >= told {
+                told = std.num.min(at + std.num.min(streak * 2u64, 32u64), steps.len())
+                let later = [k for k in at..told]
+                let ready = meter_map<u64, Option<sebbuild.poe_types.BuildState>>(world, stage, later.view_of(), |k| {
+                    match polish_step(world, spec, stage, prev, out.state, out.score, floor, moves.view_of(), steps[k]) { .Some((t, _)) => .Some(t), .None => .None }
+                })
+                for t in ready { if t is .Some(t) { next.push(t.clone()) } }
+            }
+            if accept(out.state, out.score, trial, r, next) {
                 out.state = trial
                 out.score = r
                 out.improved = true
                 moved = true
-            } else { rejected += 1u64 }
+                streak = 0u64
+                told = 0u64
+            } else { rejected += 1u64; streak += 1u64 }
         }
         if !moved && !full && certify && stop == .NothingSurvived { full = true; continue }
         if !moved {
@@ -744,8 +790,10 @@ priv fn polish_leader(
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
     let o = run_general_polish(world, spec, stage, prev, t0, deadline_ms, false, st, score,
-        { from, base, trial, r => dead_passive_count(world, spec, bundle, kw, trial) <= dead_passive_count(world, spec, bundle, kw, from)
-            && measured_challenge(world, spec, stage, mut pool, from, base, trial, r) })
+        { from, base, trial, r, next =>
+            measure_batch(world, spec, next.view_of(), 2u64, mut pool)
+            dead_passive_count(world, spec, bundle, kw, trial) <= dead_passive_count(world, spec, bundle, kw, from)
+                && measured_challenge(world, spec, stage, mut pool, from, base, trial, r) })
     if o.improved { st = o.state; score = o.score }
     o.evals
 }

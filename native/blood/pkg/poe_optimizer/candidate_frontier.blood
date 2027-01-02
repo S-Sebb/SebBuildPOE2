@@ -25,6 +25,8 @@ struct FinalistPool {
     probe_scores: Vec<sebbuild.poe_types.SimResult> = [],
     // Loadouts whose links were already searched for a playable one.
     rescued: Vec<str> = [],
+    // Builds the final ranking left again right after a check had moved to them.
+    refused: Vec<str> = [],
     // Searches of this stage that stopped at their limit.
     limits_hit: Vec<str> = [],
 }

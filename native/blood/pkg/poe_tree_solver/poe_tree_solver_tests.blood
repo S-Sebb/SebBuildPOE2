@@ -822,7 +822,7 @@ test "support replay can reject every improving single and still verify a pair f
             }
             scores
         },
-        { ids =>
+        { ids, _next =>
             if (ids[0u64] == 3u16 && ids[1u64] == 4u16) || (ids[0u64] == 4u16 && ids[1u64] == 3u16) { return true }
             rejected += 1i32
             false

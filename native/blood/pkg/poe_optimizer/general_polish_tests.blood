@@ -46,18 +46,18 @@ test "general polish improves a leader, keeps its floors and then reports a comp
         let base = eval_state(world, spec, stage, st)
         assert base.legal
         let t0 = StageTimer.real()
-        let o = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, st, base, { _from, _at, _trial, _r => true })
+        let o = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, st, base, { _from, _at, _trial, _r, _next => true })
         assert o.improved && o.complete && o.score.legal && o.score.objective > base.objective
         assert o.score.boss_dps >= base.boss_dps && o.score.clear_dps >= base.clear_dps
         assert o.score.sim_ehp_min >= polish_floor(stage, .Some(prev.clone()), base).ehp - 1e-6
         assert stage_budget_ok(world.economy, o.state, stage) && !respec_exceeded(.Some(prev.clone()), stage, o.state)
-        let again = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, o.state, o.score, { _from, _at, _trial, _r => true })
+        let again = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, o.state, o.score, { _from, _at, _trial, _r, _next => true })
         assert again.complete && !again.improved
         // Rejected by the full comparison: unchanged, yet still exhausted.
-        let kept = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, st, base, { _from, _at, _trial, _r => false })
+        let kept = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, st, base, { _from, _at, _trial, _r, _next => false })
         assert !kept.improved && sebbuild.poe_opt_io.serialize_build_state_json(kept.state) == sebbuild.poe_opt_io.serialize_build_state_json(st)
         // Out of time is an incomplete scan with its reason.
-        let late = run_general_polish(world, spec, stage, .Some(prev), t0, 0u64, true, st, base, { _from, _at, _trial, _r => true })
+        let late = run_general_polish(world, spec, stage, .Some(prev), t0, 0u64, true, st, base, { _from, _at, _trial, _r, _next => true })
         assert !late.complete && !late.improved && late.stop == .TimeLimit
     }
 }

@@ -9227,8 +9227,21 @@ priv fn run_full_support_swap_sweep_cached(
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
     run_full_support_swap_sweep_cached_verified(
         world, spec, stage, t0, deadline_ms, max_passes, threads, in_st, in_res, mut memo,
-        { _trial, _score => true },
+        { _trial, _score, _ahead => true },
     )
+}
+
+// The trials that `accept` may be asked about. It gets them with its first
+// question of a batch, so that it can replay them side by side.
+priv fn promising_trials(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    trials: [sebbuild.poe_types.BuildState], scores: [sebbuild.poe_types.SimResult],
+    st: sebbuild.poe_types.BuildState, res: sebbuild.poe_types.SimResult, eps: f64,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    [trials[i].clone() for i in 0u64..trials.len()
+        if scores[i].legal && is_strictly_better_for_stage(trials[i], scores[i], st, res, stage, eps)
+            && support_trial_status(stage, st, res, trials[i], scores[i]).is_ok()
+            && stage_budget_ok(world.economy, trials[i], stage)]
 }
 
 priv fn run_full_support_swap_sweep_cached_verified(
@@ -9242,7 +9255,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
     mut memo: SupportTrialMemo,
-    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) -> bool,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, Vec<sebbuild.poe_types.BuildState>) -> bool,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
@@ -9395,6 +9408,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                             trials.push(cand_st_a)
                         }
                         let scores = score_support_trials(world, spec, stage, cur_st, sk_i, trials.view_of(), threads)
+                        let asked = false
                         for j in 0u64..scores.len() {
                             let cand_st_a = trials[j]
                             let next_sim = scores[j]
@@ -9414,7 +9428,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                             let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
                             if next_sim.legal && (!damage_qualified(stage, cur_res) || damage_qualified(stage, next_sim)) && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && support_add_improves(next_sim.objective, cur_res.objective)
                                 && is_strictly_better_for_stage(cand_st_a, next_sim, cur_st, best_res, stage, sup_imp_eps)
-                                && accept(cand_st_a, next_sim)
+                                && accept(cand_st_a, next_sim, (if asked { [] } else { asked = true; promising_trials(world, stage, trials.view_of(), scores.view_of(), cur_st, cur_res, sup_imp_eps) }))
                             {
                                 best_add_name = cand_st_a.skills[sk_i].supports[eq.supports.len()].clone()
                                 best_res = next_sim.clone()
@@ -9512,6 +9526,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                             trials.push(trial)
                         }
                         let scores = score_support_trials(world, spec, stage, cur_st, sk_i, trials.view_of(), threads)
+                        let asked = false
                         for j in start..stop {
                             let cand_sup = world.gems.supports[eligible[j]]
                             let next_sim = scores[j - start]
@@ -9547,7 +9562,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                                     && is_strictly_better_for_stage(cur_st, next_sim, cur_st, best_res, stage, sup_imp_eps),
                             }
                             if next_sim.legal && (!damage_qualified(stage, cur_res) || damage_qualified(stage, next_sim)) && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && swap_ok {
-                                if stage_budget_ok(world.economy, trial, stage) && accept(trial, next_sim) {
+                                if stage_budget_ok(world.economy, trial, stage) && accept(trial, next_sim, (if asked { [] } else { asked = true; promising_trials(world, stage, trials.view_of(), scores.view_of(), cur_st, cur_res, sup_imp_eps) })) {
                                     best_add_name = cand_sup.name.clone()
                                     best_add_id = cand_sup.id
                                     best_add_sup_opt = .Some(cand_sup.clone())
@@ -10200,6 +10215,10 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
                 let scores = score_support_trials(world, spec, stage, cur_st, sk_i, trials.view_of(), threads)
                 evals = evals + scores.len()
                 checked = checked + scores.len().to_i32()
+                if verify_links {
+                    let ahead = promising_trials(world, stage, trials.view_of(), scores.view_of(), cur_st, cur_res, support_cert_epsilon())
+                    measure_batch(world, spec, ahead.view_of(), threads, mut finalists)
+                }
                 for i in 0u64..scores.len() {
                     let cand = trials[i]
                     let r = scores[i]
@@ -10294,8 +10313,15 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
                 }
                 scores
             },
-            { ids =>
+            { ids, next =>
                 if !verify_links { return true }
+                // Most finds fail the full replay. One after another they took
+                // a quarter of a Chase stage.
+                let ahead = Vec.new<sebbuild.poe_types.BuildState>()
+                for other in next {
+                    if support_trial_state(world, stage, cur_st, sk_i, host_id, other.view_of(), pricing) is .Some(t) { ahead.push(t) }
+                }
+                measure_batch(world, spec, ahead.view_of(), threads, mut finalists)
                 let .Some(trial) = support_trial_state(world, stage, cur_st, sk_i, host_id, ids, pricing) else { return false }
                 verify_final_move(world, spec, stage, mut finalists, in_st, in_res, trial, eval_state(world, spec, stage, trial))
             },
@@ -11488,6 +11514,13 @@ pub fn phase7_cert_reserve_s(stage: sebbuild.poe_types.StageSpec) -> f64 {
     } else {
         12.0
     }
+}
+
+// The part of that reserve that only the last loop may spend. One clean pass
+// of every final check takes about a third of it. Without a share of their own
+// the checks never started on a stage whose search used the whole limit.
+fn final_checks_reserve_ms(stage: sebbuild.poe_types.StageSpec) -> u64 {
+    (phase7_cert_reserve_s(stage) * 500.0).to_u64()
 }
 
 /// Apply post-certification audit flag invalidation: if ANY post-Phase-7 mutation
@@ -13504,10 +13537,10 @@ priv fn verify_final_move(
     current: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
     trial: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
 ) -> bool {
+    if !pool.refused.is_empty() && pool.refused.contains(sebbuild.poe_opt_io.serialize_build_state_json(trial)) { return false }
     if !measured_challenge(world, spec, stage, mut pool, current, base, trial, short) { return false }
     // A move the final ranking would undo returns the loop to a state it
     // has already visited, which ends it without any certificate.
-    if !pool.compare_mapping && !stage.is_campaign() { return true }
     let candidate = trial.clone()
     let score = measure_or_reuse(world, spec, trial, short, mut pool)
     !reselect_measured(world, spec, pool.scoring_stage, mut pool, mut candidate, mut score)
@@ -13607,6 +13640,16 @@ priv fn challenge_campaign_levels(
     evals
 }
 
+// A sweep replays more builds while it runs, and they can overrule the pick it
+// ends with. Refuse that pick, so the same sweep can look again. Its replays are
+// already in the pool. Returns false if the sweep did not pick anything.
+priv fn refuse_overruled(st: sebbuild.poe_types.BuildState, pick: sebbuild.poe_types.BuildState, mut pool: FinalistPool) -> bool {
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(pick)
+    if key == sebbuild.poe_opt_io.serialize_build_state_json(st) || pool.refused.contains(key) { return false }
+    pool.refused.push(key)
+    true
+}
+
 // A full replay can prefer a different finalist after any local challenge.
 // Keep the short score separate and only carry checks across identical states.
 fn challenge_final_loadout(
@@ -13629,8 +13672,12 @@ fn challenge_final_loadout(
     let replace = reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured)
     if replace { checks = FinalChecks {} }
     let visited = std.Set.new<str>()
-    // Every better link restarts the round with blank certificates. Visited
-    // states and the stage time end this. The count is only a safety stop:
+    let lost = std.Map.new<str, f64>()
+    let again = false
+    let moved_to = ""
+    // Every better link restarts the round with blank certificates. The stage
+    // time ends this, or a round without a change, after one more try at the
+    // checks it left open. The count is only a safety stop:
     // at 16 rounds it ended Chase unpolished with time left.
     for _round in 0i32..256i32 {
         if stage.is_campaign() {
@@ -13643,7 +13690,14 @@ fn challenge_final_loadout(
         }
         if opts.fast || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) { break }
         let key = sebbuild.poe_opt_io.serialize_build_state_json(out_st)
-        if visited.contains(key) { break }
+        let retry = again
+        again = false
+        if visited.contains(key) && !retry {
+            // The ranking went back from `moved_to` to a build it had left. That
+            // move is no improvement, so check this build again without it.
+            if moved_to.is_empty() || moved_to == key || pool.refused.contains(moved_to) { break }
+            pool.refused.push(moved_to.clone())
+        }
         visited.insert(key.clone())
         // Even a certified short-window winner can have an open link
         // that wins on full layouts. Admit every sustainable alternative
@@ -13692,8 +13746,9 @@ fn challenge_final_loadout(
             + (if !checks.discrete_audit_ok { 1i32 } else { 0i32 })
             + (if two_swaps && !checks.support_2swap_audit_ok { 1i32 } else { 0i32 })
         if !checks.general_audit_ok {
-            let polish = run_general_polish(world, spec, stage, prev_opt, t0, deadline_ms, true, out_st, out_res,
-                { from, base, trial, r =>
+            let polish = run_polish_rounds(world, spec, stage, prev_opt, t0, deadline_ms, true, true, mut lost, out_st, out_res,
+                { from, base, trial, r, next =>
+                    measure_batch(world, spec, next.view_of(), threads, mut pool)
                     dead_passive_count(world, spec, bundle, kw_table, trial) <= dead_passive_count(world, spec, bundle, kw_table, from)
                         && verify_final_move(world, spec, stage, mut pool, from, base, trial, r) })
             total_evals += polish.evals
@@ -13707,7 +13762,12 @@ fn challenge_final_loadout(
             }
         }
         // 1. Passive 1-for-1 sweep (bounded share so remaining 3 sweeps are never starved).
-        if !changed && !checks.passive_audit_ok {
+        // It stops at the first better swap. Settle the whole tree here: a new
+        // round for each swap would repeat the scan above for a tiny gain.
+        let open_tree = !changed && !checks.passive_audit_ok
+        let swapped = false
+        for _swap in 0i32..64i32 {
+            if changed || checks.passive_audit_ok || (swapped && remaining_stage_s(world, t0, deadline_ms) <= 0.5) { break }
             let rv_pw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(world, t0), deadline_ms, rv_rem_sweeps)
             let dead_flags_rv = build_dead_arch_flags_for_state(world, spec, out_st)
             let dead_arch_rv = clear_timeless_radius_from_dead_mask(
@@ -13727,7 +13787,7 @@ fn challenge_final_loadout(
                 && post_canon_strictly_improves(rv_pw_st, rv_pw_res, out_st, out_res, stage, p7_imp_eps)
                 && verify_final_move(world, spec, stage, mut pool, out_st, out_res, rv_pw_st, rv_pw_res)
             if rv_pw_imp {
-                out_st = rv_pw_st
+                out_st = rv_pw_st.clone()
                 out_res = rv_pw_res
                 checks.improving_passives = 1i32
             } else if rv_pw_done {
@@ -13742,16 +13802,39 @@ fn challenge_final_loadout(
             checks.discrete_audit_ok = nd
             checks.support_2swap_audit_ok = ns2
             checks.discrete_settled = nset
-            changed = restart
-            rv_rem_sweeps = rv_rem_sweeps - 1i32
+            if !restart {
+                if checks.passive_audit_ok || !refuse_overruled(out_st, rv_pw_st, mut pool) { break }
+                continue
+            }
+            swapped = true
+            // A swap can open a gear change that just failed before. Try the
+            // near misses at once. A full scan for each swap costs too much, and
+            // once the whole tree has settled these changes no longer help.
+            let near = run_polish_rounds(world, spec, stage, prev_opt, t0, deadline_ms, false, false, mut lost, out_st, out_res,
+                { from, base, trial, r, next =>
+                    measure_batch(world, spec, next.view_of(), threads, mut pool)
+                    dead_passive_count(world, spec, bundle, kw_table, trial) <= dead_passive_count(world, spec, bundle, kw_table, from)
+                        && verify_final_move(world, spec, stage, mut pool, from, base, trial, r) })
+            total_evals += near.evals
+            checks.checked_discrete += near.checked
+            if near.improved {
+                out_st = near.state
+                out_res = near.score
+            }
         }
+        if open_tree { rv_rem_sweeps = rv_rem_sweeps - 1i32 }
+        changed = changed || swapped
         let support_memo = SupportTrialMemo { enabled: two_swaps, compare_axes: !stage.is_campaign() }
         // 2. Support 1-swap sweep.
-        if !changed && !checks.support_audit_ok && remaining_stage_s(world, t0, deadline_ms) > 0.5 {
+        let open_links = !changed && !checks.support_audit_ok
+        for _try in 0i32..4i32 {
+            if !open_links || remaining_stage_s(world, t0, deadline_ms) <= 0.5 { break }
             let rv_sw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(world, t0), deadline_ms, rv_rem_sweeps)
             let (rv_sw_st, rv_sw_res, rv_sw_done, rv_sw_ev, rv_sw_chk) = run_full_support_swap_sweep_cached_verified(
                 world, spec, stage, t0, rv_sw_dl_ms, 1i32, threads, out_st, out_res, mut support_memo,
-                { trial, score => verify_final_move(world, spec, stage, mut pool, out_st, out_res, trial, score) },
+                { trial, score, ahead =>
+                    measure_batch(world, spec, ahead.view_of(), threads, mut pool)
+                    verify_final_move(world, spec, stage, mut pool, out_st, out_res, trial, score) },
             )
             total_evals = total_evals + rv_sw_ev
             replay_support_axes(world, spec, support_memo, threads, mut pool)
@@ -13760,7 +13843,7 @@ fn challenge_final_loadout(
                 && !respec_exceeded_with_csr(prev_opt, stage, rv_sw_st, bundle.csr)
                 && verify_final_move(world, spec, stage, mut pool, out_st, out_res, rv_sw_st, rv_sw_res)
             if rv_sw_imp {
-                out_st = rv_sw_st
+                out_st = rv_sw_st.clone()
                 out_res = rv_sw_res
                 checks.improving_supports = 1i32
             } else if rv_sw_done {
@@ -13776,8 +13859,9 @@ fn challenge_final_loadout(
             checks.support_2swap_audit_ok = ns2
             checks.discrete_settled = nset
             changed = restart
-            rv_rem_sweeps = rv_rem_sweeps - 1i32
+            if changed || checks.support_audit_ok || !refuse_overruled(out_st, rv_sw_st, mut pool) { break }
         }
+        if open_links { rv_rem_sweeps = rv_rem_sweeps - 1i32 }
         // 3. Discrete sweep (ascendancy subtrees + primary skills + WS bindings).
         if !changed && !checks.discrete_audit_ok && remaining_stage_s(world, t0, deadline_ms) > 0.5 {
             let rv_dp_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(world, t0), deadline_ms, rv_rem_sweeps)
@@ -13812,7 +13896,9 @@ fn challenge_final_loadout(
             rv_rem_sweeps = rv_rem_sweeps - 1i32
         }
         // 4. Support 2-swap sweep.
-        if !changed && !checks.support_2swap_audit_ok && two_swaps && remaining_stage_s(world, t0, deadline_ms) > 0.5 {
+        let open_pairs = !changed && !checks.support_2swap_audit_ok && two_swaps
+        for _try in 0i32..4i32 {
+            if !open_pairs || remaining_stage_s(world, t0, deadline_ms) <= 0.5 { break }
             let (rv_s2_st, rv_s2_res, rv_s2_done, rv_s2_ev, rv_s2_chk) = run_full_support_2swap_sweep_ex_cached_verified(
                 world, spec, stage, t0, deadline_ms, false, threads, out_st, out_res, mut support_memo,
                 true, mut pool,
@@ -13823,7 +13909,7 @@ fn challenge_final_loadout(
                 && !respec_exceeded_with_csr(prev_opt, stage, rv_s2_st, bundle.csr)
                 && verify_final_move(world, spec, stage, mut pool, out_st, out_res, rv_s2_st, rv_s2_res)
             if rv_s2_imp {
-                out_st = rv_s2_st
+                out_st = rv_s2_st.clone()
                 out_res = rv_s2_res
             }
             let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
@@ -13836,15 +13922,27 @@ fn challenge_final_loadout(
             checks.support_2swap_audit_ok = ns2
             checks.discrete_settled = nset
             changed = restart
+            if changed || checks.support_2swap_audit_ok || !refuse_overruled(out_st, rv_s2_st, mut pool) { break }
         }
         stage.damage_benchmark = .None
         if changed {
             measured = measure_or_reuse(world, spec, out_st, out_res, mut pool)
+            moved_to = sebbuild.poe_opt_io.serialize_build_state_json(out_st)
         }
         replace = reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured)
-        if !changed && !replace { break }
-        if sebbuild.poe_opt_io.serialize_build_state_json(out_st) == key { break }
+        if !changed && !replace {
+            let clean = checks.passive_audit_ok && checks.support_audit_ok && checks.discrete_audit_ok && checks.general_audit_ok
+                && (!two_swaps || checks.support_2swap_audit_ok)
+            if clean || retry { break }
+            again = true
+            continue
+        }
         checks = FinalChecks {}
+        if sebbuild.poe_opt_io.serialize_build_state_json(out_st) == key {
+            if moved_to.is_empty() || moved_to == key || pool.refused.contains(moved_to) { break }
+            pool.refused.push(moved_to.clone())
+            again = true
+        }
     }
     total_evals
 }
@@ -13878,7 +13976,9 @@ priv fn optimize_stage_from_seed(
     let frontier = CandidateFrontier {}
     let t0 = StageTimer.start(world, stage)
     let cfg = opts.to_optimizer_config()
-    let deadline_ms = stage_deadline_ms(stage, cfg)
+    let stage_ms = stage_deadline_ms(stage, cfg)
+    let final_ms = if cfg.is_fast { 0u64 } else { std.num.min(final_checks_reserve_ms(stage), stage_ms / 2u64) }
+    let deadline_ms = stage_ms - final_ms
     let warnings = Vec.new<str>()
     let total_evals = 0u64
     let opt_discrete_evals = 0u64
@@ -14006,7 +14106,7 @@ priv fn optimize_stage_from_seed(
     let tree_cfg = if rebuild { sebbuild.poe_types.OptimizerConfig.full(cfg.max_workers) } else { cfg }
     tree_cfg.screen_swaps = cfg.screen_swaps
     let search_cfg = if rebuild { tree_cfg } else { cfg }
-    let cert_reserve_s = if cfg.is_fast { 0.0 } else { phase7_cert_reserve_s(stage) }
+    let cert_reserve_s = if cfg.is_fast { 0.0 } else { phase7_cert_reserve_s(stage) - final_ms.to_f64() / 1000.0 }
     // The deep link search dominates this stage. Run it once, then refit the
     // cheaper skill choices to the rebuilt tree and gear in one more round.
     let rounds = if rebuild { 2i32 } else { search_cfg.outer_rounds }
@@ -14662,7 +14762,7 @@ priv fn optimize_stage_from_seed(
     // than all the targeted rescues above, so it comes last.
     if cfg.is_fast && pool.keys.is_empty() && !stage.is_campaign() {
         let o = run_general_polish(world, spec, stage, prev_opt, StageTimer.counted(world, stage), FAST_POLISH_WORK_MS, false, cur_st, cur_res,
-            { _from, _base, _trial, _r => true })
+            { _from, _base, _trial, _r, _next => true })
         total_evals += o.evals
         if o.improved {
             cur_st = o.state
@@ -14748,7 +14848,9 @@ priv fn optimize_stage_from_seed(
     let improving_discrete = 0i32
     let zm_post_chg = false
     let post_changed = false
-    let p7_reverify_max = if cfg.is_fast { 0i32 } else { 2i32 }
+    // Outside the campaign the last loop repeats every sweep on full replays.
+    // Repeating them here on the short score as well only costs work.
+    let p7_reverify_max = if cfg.is_fast || !stage.is_campaign() { 0i32 } else { 2i32 }
     for _p7_outer in 0i32..(p7_reverify_max + 1i32) {
         if cfg.is_fast { break }
         if _p7_outer > 0i32 && (!zm_post_chg && !post_changed) { break }
@@ -15581,8 +15683,12 @@ priv fn optimize_stage_from_seed(
         checked_passive_1for1, checked_support_1swap, checked_support_2swap, checked_discrete,
     } }
     stage.damage_benchmark = short_floor
+    // The loop ends as soon as every check is clean. Only a build that still
+    // improves at the stage limit goes on, for at most the same work again:
+    // a late change of leader can need several more rounds.
+    let checks_ms = std.num.max(stage_ms, timer_elapsed_ms(world, t0) + final_ms) + stage_ms
     total_evals += challenge_final_loadout(world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
-        spec, stage, prev_opt, t0, deadline_ms, opts, p7_imp_eps, short, mut pool, mut out_st, mut out_res, mut checks)
+        spec, stage, prev_opt, t0, checks_ms, opts, p7_imp_eps, short, mut pool, mut out_st, mut out_res, mut checks)
     stage.damage_benchmark = .None
     if !opts.fast {
         let repair = StageTimer.start(world, stage)
@@ -15593,7 +15699,7 @@ priv fn optimize_stage_from_seed(
             // repair took, and at least half a stage for a second certification.
             out_res = measure_or_reuse(world, spec, out_st, fixed, mut pool)
             checks = FinalChecks {}
-            let limit = std.num.max(deadline_ms + timer_elapsed_ms(world, repair), timer_elapsed_ms(world, t0) + deadline_ms / 2u64)
+            let limit = std.num.max(stage_ms + timer_elapsed_ms(world, repair), timer_elapsed_ms(world, t0) + stage_ms / 2u64)
             let strict = stage.clone()
             strict.must_last = true
             total_evals += challenge_final_loadout(world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,

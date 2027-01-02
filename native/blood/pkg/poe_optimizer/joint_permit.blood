@@ -436,7 +436,7 @@ fn fit_permitted_pairs(
         let used = timer_elapsed_ms(world, clock.work.timer)
         let until = used + (limit - std.num.min(limit, used)) / (starts.len() - i)
         let o = run_general_polish(world, spec, stage, prev, clock.work.timer, until, false, starts[i].state, starts[i].score,
-            { from, _base, trial, _r => wears_permitted_pair(world, trial, main_weapon_set(trial)) && (sebbuild.poe_sim.final_sustain_ok(world, spec, stage, trial) || !sebbuild.poe_sim.final_sustain_ok(world, spec, stage, from)) })
+            { from, _base, trial, _r, _next => wears_permitted_pair(world, trial, main_weapon_set(trial)) && (sebbuild.poe_sim.final_sustain_ok(world, spec, stage, trial) || !sebbuild.poe_sim.final_sustain_ok(world, spec, stage, from)) })
         evals += o.evals
         if sebbuild.poe_sim.final_sustain_ok(world, spec, stage, o.state) { ends.push(PairTrial { state: o.state, score: o.score }) }
     }
