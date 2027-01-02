@@ -640,7 +640,7 @@ pub fn bloodforged_cost_div(db: EconomyDb, base_name: str, item_class: str, mod_
 
 // Return (total_rare_div, special_mod_surcharge_div).
 /// What a Dusk, Gloam, Penumbra or Tenebrous base adds to the price of a rare. No source
-/// gives a price (docs/ASSUMPTIONS.md, G-MECH-20).
+/// gives a price (docs/ASSUMPTIONS.md, G-MECH-22).
 pub const ROOM_BASE_DIV: f64 = 2.0
 
 pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.LiteralItem, tier: sebbuild.poe_types.StageTier) -> (f64, f64) {
