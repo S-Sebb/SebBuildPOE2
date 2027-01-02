@@ -1269,7 +1269,7 @@ pub fn fill_empty_item_sockets(
     let changed_any = false
     let evals = 0i32
     let min_fun = stage.min_fun_criteria
-    let slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
+    let item_cap_opt = stage.budget_cap_div
 
     let n_items = cur_st.items.len()
     for idx in 0u64..n_items {
@@ -1304,7 +1304,7 @@ pub fn fill_empty_item_sockets(
             if only_ru && !aug_kind_is_rune(ad) { continue }
             let unit_div = sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, ad.name).div
             if unit_div <= 0.0 { continue }
-            match slot_cap_opt {
+            match item_cap_opt {
                 .Some(scap) => {
                     if existing_item_cost + unit_div > scap + RES_EPS {
                         continue
@@ -1316,7 +1316,7 @@ pub fn fill_empty_item_sockets(
         }
         if legal_augs.len() == 0u64 { continue }
 
-        // Sort cheapest-first so greedy mixed fills always fit inside per_slot_cap.
+        // Sort cheapest-first so greedy mixed fills always fit inside the budget.
         let la_n = legal_augs.len()
         for i in 1u64..la_n {
             let key_c = legal_augs[i].0
@@ -1333,14 +1333,14 @@ pub fn fill_empty_item_sockets(
 
         let cand_fills = Vec.new<Vec<str>>()
         let top_singles = if la_n < 8u64 { la_n } else { 8u64 }
-        // Single-augment repeated fills (respecting Limit-1 and per-slot cap including existing prefix cost).
+        // Single-augment repeated fills (respecting Limit-1 and budget including existing prefix cost).
         for si in 0u64..top_singles {
             let (uc, an) = legal_augs[si]
             let .Some(aid) = item_db.find_augment_for_key(an) else { continue }
             let ad = item_db.augments[aid.to_u64()]
             if needed > 1u64 && ad.limit == 1i32 { continue }
             if aug_conflicts_limit(item_db, cur_st.items.view_of(), aid, it.slot, -1i32) { continue }
-            match slot_cap_opt {
+            match item_cap_opt {
                 .Some(scap) => {
                     if existing_item_cost + uc * needed.to_f64() > scap + RES_EPS {
                         continue
@@ -1389,7 +1389,7 @@ pub fn fill_empty_item_sockets(
                 }
                 if dup_in_mix { continue }
             }
-            match slot_cap_opt {
+            match item_cap_opt {
                 .Some(scap) => {
                     if spent + uc > scap + RES_EPS { continue }
                 }

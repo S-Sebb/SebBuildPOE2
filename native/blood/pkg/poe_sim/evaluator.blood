@@ -12652,7 +12652,6 @@ priv fn validate_with_jewel_bundles(
         let q = std.num.max(it.quality, it.catalyst_quality)
         if q > sebbuild.poe_types.MAX_ITEM_QUALITY { errors.push("${it.slot.as_str()} ${it.name} has ${q}% quality, more than the ${sebbuild.poe_types.MAX_ITEM_QUALITY}% allowed") }
     }
-    // Audit B #12: Enforce per-slot budget cap violations from `poe_economy` in addition to total build budget!
     let saw_total_cap_err: bool = false
     for v in cost_bd.violations.view_of() {
         errors.push(v.clone())
@@ -12741,7 +12740,6 @@ priv fn collect_legality_errors(
         anoint_div: 0.0,
         total_div: total_cost_div,
         budget_cap_div: stage.budget_cap_div,
-        per_slot_cap_div: .None,
         per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
         itemized_notes: Vec.new<str>(),
         violations: Vec.new<str>(),

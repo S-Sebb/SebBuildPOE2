@@ -128,7 +128,7 @@ priv fn priced_upgrades(
         let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
         if fin.req_lv > stage.char_lv || fin.ilvl > stage.ilvl_cap { continue }
         let cost = sebbuild.poe_economy.estimate_rare_item_cost(world.economy, fin, stage.tier)
-        if sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier) is .Some(limit) && cost.div > limit + 1e-6 { continue }
+        if stage.budget_cap_div is .Some(limit) && cost.div > limit + 1e-6 { continue }
         fin.cost_div = cost.div
         fin.price_source = cost.source
         out.push(fin)
@@ -266,7 +266,7 @@ priv fn sacrifice_outcomes(
                 let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
                 if fin.req_lv > stage.char_lv || fin.ilvl > stage.ilvl_cap { continue }
                 let cost = sebbuild.poe_economy.estimate_rare_item_cost(world.economy, fin, stage.tier)
-                if sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier) is .Some(limit) && cost.div > limit + 1e-6 { continue }
+                if stage.budget_cap_div is .Some(limit) && cost.div > limit + 1e-6 { continue }
                 fin.cost_div = cost.div
                 fin.price_source = cost.source
                 out.push(fin)

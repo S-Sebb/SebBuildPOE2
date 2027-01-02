@@ -2539,8 +2539,8 @@ pub fn build_unique_jewel_candidates(
         }
         let cm_alloc = collect_all_alloc_with_disc_set(state)
         let eb = sebbuild.poe_types.BitSet88.empty()
-        let single_cap: f64 = match sebbuild.poe_jewels.tier_jewel_budget(tier.as_str()) {
-            .Some(b) => b.max_single_div,
+        let single_cap: f64 = match tier.total_build_cap_div() {
+            .Some(b) => b,
             .None => 1e9,
         }
         let ring_names: [str; 8] = [

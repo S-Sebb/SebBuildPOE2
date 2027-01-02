@@ -9958,35 +9958,10 @@ fn build_stage_contexts_with_opts(
         }
         let missing_fc = !st.items.is_empty() && (!has_flask || !has_charm)
 
-        // Real economy whole-build & per-slot cost calculation
+        // Real economy whole-build cost calculation
         let whole_cost: f64 = sr.sim.total_cost_div
-        let per_slot_cap: f64 = 0.0
-        let max_item_cost: f64 = 0.0
-        match sebbuild.poe_economy.tier_per_slot_cap_div(sr.tier) {
-            .Some(sc) => per_slot_cap = sc,
-            .None => {},
-        }
-        if res.has_econ && !st.items.is_empty() {
-            let bcb = sebbuild.poe_economy.estimate_build_total_cost_div(res.econ_db, st, sr.tier)
-            if whole_cost <= 0.0 {
-                whole_cost = bcb.total_div
-            }
-            match bcb.per_slot_cap_div {
-                .Some(sc2) => per_slot_cap = sc2,
-                .None => {},
-            }
-            for sc_entry in bcb.per_slot_div {
-                if sc_entry.div > max_item_cost {
-                    max_item_cost = sc_entry.div
-                }
-            }
-        }
-        if max_item_cost <= 0.0 {
-            for it in st.items {
-                if it.cost_div > max_item_cost {
-                    max_item_cost = it.cost_div
-                }
-            }
+        if res.has_econ && !st.items.is_empty() && whole_cost <= 0.0 {
+            whole_cost = sebbuild.poe_economy.estimate_build_total_cost_div(res.econ_db, st, sr.tier).total_div
         }
 
         let wm = if i < ws_metrics_list.len() {
@@ -10092,8 +10067,6 @@ fn build_stage_contexts_with_opts(
             boots_ms_pct: boots_ms,
             equip_item_rarity_pct: equip_iir,
             whole_build_cost_div: whole_cost,
-            per_slot_cap_div: per_slot_cap,
-            max_item_cost_div: max_item_cost,
             has_must_be_both_ws_violation: must_both_viol,
             must_be_both_ws_skill: must_both_sk,
             support_meta: sup_meta,

@@ -364,11 +364,11 @@ test "roll_policy gates, clamping, Belts.Lush decimal step, exclusivity, and Uni
 
     // Variant policy checks
     let var_errs = validate_unique_variant_policy(
-        .Late, "Test Unique", .Some(5.0), "normal", true, false, 1i32, [0.5]
+        .Late, "Test Unique", "normal", [0.75]
     )
     assert var_errs.len() >= 1u64
     let var_ok = validate_unique_variant_policy(
-        .Late, "Test Unique", .Some(10.0), "normal", false, true, 1i32, [0.6]
+        .Late, "Test Unique", "normal", [0.6]
     )
     assert var_ok.len() == 0u64
 

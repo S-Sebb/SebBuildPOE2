@@ -96,7 +96,7 @@ jobs:
                   [$bid, .stage_num, (.legality_errors | map(select((removed or early or tired) | not)))] | select(.[2] != [])] | sort) == ([
               ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div"]],
               ["chayula_dagger", 8, ["total build cost 12.3761 Div exceeds mid budget cap 6.0 Div", "Weapon Set 1 holds Shields in the off hand, which this build does not use"]],
-              ["chayula_dagger", 9, ["Boss timeline has 329 OOM events", "Clear timeline has 31 OOM events", "Expedition timeline has 128 OOM events", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div", "Weapon Set 1 holds Shields in the off hand, which this build does not use"]],
+              ["chayula_dagger", 9, ["Boss timeline has 329 OOM events", "Clear timeline has 31 OOM events", "Expedition timeline has 128 OOM events", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div", "Weapon Set 1 holds Shields in the off hand, which this build does not use"]],
               ["chayula_dagger", 10, ["Veilpiercer builds Dark Whispers from Despair, and their cost is not simulated", "Boss timeline has 162 OOM events", "Clear timeline has 102 OOM events", "Expedition timeline has 114 OOM events", "Weapon Set 1 holds Bucklers in the off hand, which this build does not use"]],
               ["maa_sword", 1, ["Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)", "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"]],
               ["maa_sword", 2, ["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]],
@@ -104,7 +104,7 @@ jobs:
               ["maa_sword", 6, ["Boss timeline fails life/self-drain sustain: Life keeps falling, because costs, drains and damage to itself take more than comes back"]],
               ["maa_sword", 7, ["Boss timeline fails life/self-drain sustain: Life keeps falling, because costs, drains and damage to itself take more than comes back", "EHP below stage floor"]],
               ["maa_sword", 8, ["Boss timeline fails life/self-drain sustain: Life keeps falling, because costs, drains and damage to itself take more than comes back", "EHP below stage floor", "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"]],
-              ["maa_sword", 9, ["Boss timeline has 18 OOM events", "Expedition timeline has 15 OOM events", "EHP below stage floor", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 264.852 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
+              ["maa_sword", 9, ["Boss timeline has 18 OOM events", "Expedition timeline has 15 OOM events", "EHP below stage floor", "total build cost 264.852 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
               ["maa_sword", 10, ["Clear timeline has 150 OOM events", "Expedition timeline has 51 OOM events", "EHP below stage floor", "Primary boss skill Worldcutter is not allowed in stage 10"]]
             ] | sort)
             and (([.builds[] | .build_id as $bid | .stages[] |
@@ -123,18 +123,18 @@ jobs:
                 [.stage_name, "Current replay rejects this loadout: " + (.legality_errors | join("; "))]] | sort) as $illegal |
               ([$stages[] | select(.sustain_warnings) |
                 ["MEDIUM", .stage_name, "Mana or Life does not last without a flask. " + (.sustain_warnings | join("; "))]] | sort) as $tired |
-              (if $maa then [["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"],
+              (if $maa then [["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"],
                              ["Late","DISALLOWED_BOSS_SKILL"], ["Chase","DISALLOWED_BOSS_SKILL"]]
-               elif $first == 9 then [["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
+               elif $first == 9 then [["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
                else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
-                     ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
+                     ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
               (if $maa then [["Act 1",94],["Act 4",29],["Act 5",13],["Act 6",81],["Early",289],["Mid",240],["Chase",150]]
                elif $first == 9 then [["Late",31],["Chase",102]]
                else [["Act 1",13],["Act 2",35],["Act 4",38],["Act 5",38],["Act 6",84],["Early",22],["Mid",5],["Late",31],["Chase",102]] end) as $casts |
               (($casts | length) + (if $maa then 2 else 0 end)) as $p3_high |
               (if $maa then 94 else 76 end) as $respec |
               ([$stages[].legality_errors[] | select(endswith("support is unobtainable in PoE2 1.0.1"))] | length) as $removed |
-              ((if $maa then 8 elif $first == 9 then 3 else 5 end) + $removed) as $offline_critical |
+              ((if $maa then 7 elif $first == 9 then 2 else 4 end) + $removed) as $offline_critical |
               (.stages_audited == ($stages | length))
               and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
               and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high))

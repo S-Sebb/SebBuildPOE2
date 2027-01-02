@@ -33,7 +33,6 @@ pub struct BuildCostBreakdown {
     pub anoint_div: f64,
     pub total_div: f64,
     pub budget_cap_div: Option<f64>,
-    pub per_slot_cap_div: Option<f64>,
     pub per_slot_div: Vec<SlotCost>,
     pub itemized_notes: Vec<str>,
     pub violations: Vec<str>,
@@ -45,16 +44,6 @@ pub fn round4(x: f64) -> f64 {
         return 0.0
     }
     sebbuild.poe_types.lua_round_dec(x, 4i32)
-}
-
-pub fn tier_per_slot_cap_div(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    match tier {
-        .Campaign => .Some(0.25),
-        .Early => .Some(1.5),
-        .Mid => .Some(4.5),
-        .Late => .Some(20.0),
-        .Chase => .None,
-    }
 }
 
 pub fn tier_total_build_cap_div(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
@@ -1651,14 +1640,6 @@ pub fn estimate_build_total_cost_div(
     )
 
     let budget_cap_div = tier_total_build_cap_div(tier)
-    let per_slot_cap_div = tier_per_slot_cap_div(tier)
-    if per_slot_cap_div is .Some(sc) {
-        for entry in per_slot_div {
-            if entry.div > sc + 0.000001 {
-                violations.push("slot ${entry.slot} cost ${entry.div} Div exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} per-slot cap ${sc} Div")
-            }
-        }
-    }
     if budget_cap_div is .Some(bc) {
         if total_div > bc + 0.000001 {
             violations.push("total build cost ${total_div} Div exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} budget cap ${bc} Div")
@@ -1682,7 +1663,6 @@ pub fn estimate_build_total_cost_div(
         anoint_div: anoint_div,
         total_div: total_div,
         budget_cap_div: budget_cap_div,
-        per_slot_cap_div: per_slot_cap_div,
         per_slot_div: per_slot_div,
         itemized_notes: notes,
         violations: violations,

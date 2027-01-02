@@ -6,7 +6,7 @@ test "charge package supplies the boss on a finished mapping bar and keeps its c
         let world = sebbuild.poe_sim.load_world_context(root)?
         let spec = sebbuild.poe_specs.maa_sword_spec()
         let stage = spec.stages[7u64].clone()
-        // The committed pack predates the current whole and per-slot caps.
+        // The committed pack predates the current whole-build budget.
         stage.tier = .Chase
         stage.budget_cap_div = .None
         let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?

@@ -425,12 +425,12 @@ test "repair_item_rarity fixes W20 _has_andv stale flag in Phase 3" {
 test "fill_empty_item_sockets fixes W22 §4.6 by counting existing prefix socketable cost in spent" {
     let item_db = make_test_item_db()
     let econ_db = make_test_econ_db()
-    // Late tier per_slot_cap = 20.0 Div.
+    // The whole build may cost 20.0 Div.
     // Unique body base = 1.0 Div, existing prefix "Expensive Soul Core" = 12.0 Div (total = 13.0 Div).
-    // Remaining slot budget = 7.0 Div.
+    // Remaining budget = 7.0 Div.
     // Adding a second "Expensive Soul Core" (12.0 Div) would reach 25.0 Div > 20.0 Div -> MUST be rejected!
     // Adding "Cheap Soul Core" (0.5 Div) reaches 13.5 Div <= 20.0 Div -> MUST be accepted!
-    let stage = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(40.0))
+    let stage = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(20.0))
     let body = make_unique_item(.Body, "Atziri's Splendour", "Vile Robe", 2i32, ["Only Soul Cores"], [], 1.0)
     body.augments.push("Expensive Soul Core")
     let st = make_base_state([body])
@@ -793,7 +793,7 @@ test "run_mmkp_budget_repair_pass downgrades expensive items via MmkpResources8"
     let alts = [SlotCandEntry { slot: .Helmet, item: cheap_helm, score: 9.5, has_score: true, cost_div: 0.5 }]
 
     match run_mmkp_budget_repair_pass(
-        item_db, econ_db, st, sr0, stage, 10.0, .Some(4.5), bd0, alts, 0u32, 0u32,
+        item_db, econ_db, st, sr0, stage, 10.0, bd0, alts, 0u32, 0u32,
         |_s| { make_sim_res(true, 9.5, 10000.0, 0.0, []) },
     ) {
         .Some(out) => {
@@ -1048,18 +1048,18 @@ test "W13-06: clone_build_state preserves asc_choices" {
     assert(cloned.asc_choices[1u64].0 == 202i32 && cloned.asc_choices[1u64].1 == 3i32)
 }
 
-test "W13-06: whole_build_cost_within_budget rejects per-slot cap violation under total budget" {
+test "W13-06: whole_build_cost_within_budget lets one item take most of the budget" {
     let econ_db = make_test_econ_db()
-    // Late tier: per_slot_cap = 20.0 Div, total_cap = 40.0 Div.
-    let stage = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(40.0))
-    // Two Expensive Soul Cores (12.0 each) = 24.0 Div on Body alone (> 20.0 slot cap, < 40.0 total cap).
+    // Late may cost 25.0 Div in all.
+    let stage = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(25.0))
+    // Two Expensive Soul Cores (12.0 each) = 24.0 Div on Body alone.
     let body = make_rare_item(.Body, "Expensive Body", "Vile Robe", 2i32, [])
     body.augments = ["Expensive Soul Core", "Expensive Soul Core"]
     let st = make_base_state([body])
     let (ok, tot, bd) = whole_build_cost_within_budget(econ_db, st, stage)
-    assert(tot > 20.0 && tot < 40.0)
-    assert(!ok)
-    assert(bd.violations.len() > 0u64)
+    assert(tot > 20.0 && tot < 25.0)
+    assert(ok)
+    assert(bd.violations.len() == 0u64)
 }
 
 test "W13-06: flux_table_compatible_for_base rejects Body_Armours_str_dex for Ring" {

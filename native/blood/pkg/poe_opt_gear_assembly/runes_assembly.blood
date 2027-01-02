@@ -818,7 +818,7 @@ pub fn apply_stage_runes(
         order[j] = key_idx
     }
 
-    let slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(tier)
+    let item_cap_opt = tier.total_build_cap_div()
 
     for idx in order {
         let it = sebbuild.poe_gear_synth.clone_literal_item(items[idx])
@@ -934,7 +934,7 @@ pub fn apply_stage_runes(
                     let cand_name = compat_unlim_name[ui]
                     let unit_c: f64 = compat_unlim_cost[ui]
                     let total_soc: f64 = chosen_cost + unit_c * sc_needed.to_f64()
-                    let fits = match slot_cap_opt {
+                    let fits = match item_cap_opt {
                         .Some(sc_cap) => base_u_div + total_soc <= sc_cap + 1e-6,
                         .None => true,
                     }
@@ -975,7 +975,7 @@ pub fn apply_stage_runes(
                     let u_div: f64 = compat_lim_cost[li]
                     let lid = compat_lim_id[li]
                     if !can_fit_with_delta(tracker, delta_bits, delta_counts, ws_mask, lid, 1i32) { continue }
-                    let fits = match slot_cap_opt {
+                    let fits = match item_cap_opt {
                         .Some(sc_cap) => base_u_div + cur_cost_est + u_div <= sc_cap + 1e-6,
                         .None => true,
                     }
@@ -1001,7 +1001,7 @@ pub fn apply_stage_runes(
                     }
                     let cheap_sc = compat_unlim_name[best_ui]
                     for _k in 0i32..rem_sc {
-                        let fits = match slot_cap_opt {
+                        let fits = match item_cap_opt {
                             .Some(sc_cap) => base_u_div + cur_cost_est + best_uc <= sc_cap + 1e-6,
                             .None => true,
                         }
@@ -1026,7 +1026,7 @@ pub fn apply_stage_runes(
                 if !is_rare {
                     if !ad.can_socket_in_unique { continue }
                     let u_div: f64 = sebbuild.poe_economy.estimate_socketable_cost_div(econ, rune_name).div
-                    let fits = match slot_cap_opt {
+                    let fits = match item_cap_opt {
                         .Some(sc_cap) => base_u_div + cur_cost_est + u_div <= sc_cap + 1e-6,
                         .None => true,
                     }

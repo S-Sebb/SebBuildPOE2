@@ -5969,12 +5969,11 @@ test "MAA shared Eviscerate uses three paid slots with Engage on packs and bosse
                 assert sim.legality_errors[0u64].contains("Clear timeline has ")
                 assert sim.legality_errors[1u64].starts_with("Expedition timeline has ") && sim.exp_timeline.oom_events > 0i32
             } else {
-                assert sim.legality_errors.len() == 6u64
+                assert sim.legality_errors.len() == 5u64
                 assert sim.legality_errors[0u64].starts_with("Boss timeline has ") && sim.boss_oom_events > 0i32
                 assert sim.legality_errors[1u64].starts_with("Expedition timeline has ")
                 assert sim.legality_errors[2u64] == "EHP below stage floor"
-                assert sim.legality_errors[3u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
-                assert sim.legality_errors[4u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
+                assert sim.legality_errors[3u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
             }
             assert sim.legality_errors[sim.legality_errors.len() - 1u64].contains("Primary boss skill Worldcutter is not allowed")
             let snap = build_eval_snapshot(world, spec, stage, st, sim)
@@ -6018,9 +6017,8 @@ test "MAA shared Eviscerate uses three paid slots with Engage on packs and bosse
             }
             sebbuild.poe_sim.enforce_final_skill_roles(stage, seed, mut res)
             if i == 8u64 {
-                assert !res.legal && res.legality_errors.len() == 2u64
-                assert res.legality_errors[0u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
-                assert res.legality_errors[1u64] == "total build cost 260.6764 Div exceeds late budget cap 25.0 Div"
+                assert !res.legal && res.legality_errors.len() == 1u64
+                assert res.legality_errors[0u64] == "total build cost 260.6764 Div exceeds late budget cap 25.0 Div"
             } else { assert res.legal }
             assert res.boss_timeline.eviscerate_sustained && res.boss_oom_events == 0i32
             assert res.clear_timeline.engage_uses > 0i32 && res.clear_timeline.eviscerate_uses > 0i32
@@ -6030,15 +6028,14 @@ test "MAA shared Eviscerate uses three paid slots with Engage on packs and bosse
             )
             assert picked.primary_boss_skill == "Eviscerate" && score.boss_timeline.eviscerate_sustained
             if i == 8u64 {
-                assert !score.legal && score.legality_errors.len() == 2u64
-                assert score.legality_errors[0u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
+                assert !score.legal && score.legality_errors.len() == 1u64
                 // Skill optimization can change the paid bar. Reprice those skills on
                 // the fixed seed gear, independently of the returned simulation.
                 let priced = seed.clone()
                 priced.skills = picked.skills.clone()
                 let ledger = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, priced, stage.tier)
                 assert ledger.total_div > 25.0 && score.total_cost_div == ledger.total_div
-                assert score.legality_errors[1u64] == "total build cost ${ledger.total_div} Div exceeds late budget cap 25.0 Div"
+                assert score.legality_errors[0u64] == "total build cost ${ledger.total_div} Div exceeds late budget cap 25.0 Div"
             } else { assert score.legal }
             assert score.clear_timeline.engage_uses > 0i32 && score.clear_timeline.hits_per_s > 0.0
             st.asc_nodes = []

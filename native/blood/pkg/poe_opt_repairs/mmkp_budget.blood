@@ -407,7 +407,6 @@ pub fn run_mmkp_budget_repair_pass(
     cur_sim: sebbuild.poe_types.SimResult,
     stage: sebbuild.poe_types.StageSpec,
     cap_div: f64,
-    per_slot_cap: Option<f64>,
     bd: sebbuild.poe_economy.BuildCostBreakdown,
     alt_cands: [SlotCandEntry],
     exclude_mask: u32,
@@ -426,11 +425,7 @@ pub fn run_mmkp_budget_repair_pass(
         if is_slot_pinned(pinned_mask, it.slot) { continue }
         let sc = slot_cost_in_breakdown(bd, it.slot)
         if sc <= 0.25 { continue }
-        let over_slot = match per_slot_cap {
-            .Some(psc) => sc > psc + RES_EPS,
-            .None => false,
-        }
-        if is_slot_pinned(exclude_mask, it.slot) && !over_slot { continue }
+        if is_slot_pinned(exclude_mask, it.slot) && sc <= cap_div + RES_EPS { continue }
         exp_ranked.push((sc, it.slot))
     }
     if exp_ranked.len() == 0u64 { return .None }
@@ -488,10 +483,6 @@ pub fn run_mmkp_budget_repair_pass(
             if dup { continue }
             let c_cost = single_item_cost_div(econ_db, fin_e, stage.tier)
             if c_cost >= c_old - RES_EPS { continue }
-            match per_slot_cap {
-                .Some(psc) => { if c_cost > psc + RES_EPS { continue } }
-                .None => {}
-            }
             let dv: f64 = if e.has_score {
                 e.score - base_obj
             } else {
@@ -752,7 +743,6 @@ pub fn repair_whole_build_budget(
         .Some(c) => .Some(c),
         .None => sebbuild.poe_economy.tier_total_build_cap_div(stage.tier),
     }
-    let per_slot_cap = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     let cur_st = clone_build_state(state)
     let cur_sim = clone_sim_result(sim_res)
     let evals = 0i32
@@ -762,7 +752,7 @@ pub fn repair_whole_build_budget(
     match cap_opt {
         .Some(cap) => {
             match run_mmkp_budget_repair_pass(
-                item_db, econ_db, cur_st, cur_sim, stage, cap, per_slot_cap, bd0, alt_cands, exclude_mask, pinned_mask, eval_fn
+                item_db, econ_db, cur_st, cur_sim, stage, cap, bd0, alt_cands, exclude_mask, pinned_mask, eval_fn
             ) {
                 .Some(out) => return out,
                 .None => {}

@@ -860,19 +860,6 @@ pub fn whole_build_cost_within_budget(
         }
         .None => {}
     }
-    if stage.tier != .Chase {
-        match sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier) {
-            .Some(scap) => {
-                for sc in bd.per_slot_div {
-                    if sc.div > scap + RES_EPS {
-                        ok = false
-                        break
-                    }
-                }
-            }
-            .None => {}
-        }
-    }
     (ok, bd.total_div, bd)
 }
 

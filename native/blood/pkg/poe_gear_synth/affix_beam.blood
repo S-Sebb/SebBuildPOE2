@@ -81,21 +81,11 @@ pub fn stage_generic_rare_attr_budget(stage_num: i32, tier: sebbuild.poe_types.S
     }
 }
 
-pub fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    match tier {
-        .Campaign => .Some(0.25),
-        .Early => .Some(1.5),
-        .Mid => .Some(4.5),
-        .Late => .Some(20.0),
-        .Chase => .None,
-    }
-}
-
-pub fn effective_slot_budget_cap(
+pub fn item_budget_cap(
     tier: sebbuild.poe_types.StageTier,
     remaining_budget_div: Option<f64>,
 ) -> Option<f64> {
-    let tcap = tier_per_slot_div_cap(tier)
+    let tcap = tier.total_build_cap_div()
     match (tcap, remaining_budget_div) {
         (.None, .None) => .None,
         (.Some(t), .None) => .Some(t),

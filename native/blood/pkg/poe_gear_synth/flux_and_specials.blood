@@ -477,7 +477,7 @@ pub fn synthesize_desecrated_upgrade(
     if !desecrated_allowed_in_tier(stage.tier) {
         return out
     }
-    let eff_cap = effective_slot_budget_cap(stage.tier, remaining_budget_div)
+    let eff_cap = item_budget_cap(stage.tier, remaining_budget_div)
     let cands = Vec.new<SpecialModEntry>()
     for e in desecrated_mods {
         if !e.spawnable || !e.is_desecrated { continue }
@@ -536,7 +536,7 @@ pub fn synthesize_essence_upgrade(
     if item.rarity != .Rare || top_k == 0u64 || !item_is_modifiable(item) {
         return out
     }
-    let eff_cap = effective_slot_budget_cap(stage.tier, remaining_budget_div)
+    let eff_cap = item_budget_cap(stage.tier, remaining_budget_div)
     let cands = Vec.new<SpecialModEntry>()
     for e in essence_mods {
         if !e.spawnable || !e.is_essence { continue }
@@ -597,7 +597,7 @@ pub fn synthesize_corrupted_implicit_upgrade(
     if !validate_corruption_policy(stage.tier, is_flask_or_charm, item.is_sanctified) {
         return out
     }
-    let eff_cap = effective_slot_budget_cap(stage.tier, remaining_budget_div)
+    let eff_cap = item_budget_cap(stage.tier, remaining_budget_div)
     let cands = Vec.new<SpecialModEntry>()
     for e in corrupted_implicits {
         // Sacrifice requires an already-corrupted rare and removal of

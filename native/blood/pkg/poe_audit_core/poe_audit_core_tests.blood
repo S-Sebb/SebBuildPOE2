@@ -581,14 +581,10 @@ test "pillar 1 banned uniques, budget, jewels, affix families, lineage, exposure
     sr.state.items.push(sebbuild.poe_types.LiteralItem {
         slot: .Body, rarity: .Unique, name: "Loreweave", base_name: "Elegant Ringmail", ilvl: 82i32,
     })
-    sr.state.items.push(sebbuild.poe_types.LiteralItem {
-        slot: .Ring1, rarity: .Unique, name: "Astramentis", base_name: "Stellar Amulet", ilvl: 82i32, cost_div: 50.0,
-    })
-    // Banned & budget uniques
+    // Banned uniques
     let f_u = Vec.new<sebbuild.poe_types.AuditFinding>()
-    check_banned_and_budget_uniques(sr.state, "Late", .Late, [], [], mut f_u)
+    check_banned_uniques(sr.state, "Late", [], mut f_u)
     assert has_code(f_u.view_of(), "BANNED_UNIQUE_EQUIPPED")
-    assert has_code(f_u.view_of(), "UNIQUE_BUDGET_EXCEEDED")
 
     // Jewel loadout rules: unallocated socket, duplicate socket, Heroic+Undying mutual exclusion, >3 GrandSpectrum.
     sr.state.jewels = [

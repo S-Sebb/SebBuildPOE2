@@ -299,7 +299,7 @@ test "W20 fix: apply_stage_runes prices chosen augment cost accurately" {
 
     // Item has 2 innate sockets, but `it.augments` has 3 entries with the 3rd being the 999-div Azcapa!
     // When sliced to cap=2, `chosen` = [Cheapness, Cheapness] (cost 0.2 div) or [Cheapness] (cost 0.1 div).
-    // With the old bug (pricing `it.augments` instead of `chosen`), 999.0 > 20.0 (Late per-slot cap)
+    // With the old bug (pricing `it.augments` instead of `chosen`), 999.0 > 25.0 (Late budget)
     // would wrongly block adding the 2nd affordable Soul Core!
     let body = sebbuild.poe_types.LiteralItem {
         slot: .Body,
@@ -322,7 +322,7 @@ test "W20 fix: apply_stage_runes prices chosen augment cost accurately" {
     assert estimate_augments_cost_div(econ, cheap_list) < 1.0
     assert estimate_augments_cost_div(econ, stale_list) > 900.0
 
-    // Now test `apply_stage_runes` fills empty Soul Core sockets respecting per-slot cap (Late = 20.0 div).
+    // Now test `apply_stage_runes` fills empty Soul Core sockets within the budget.
     let uniq_body = sebbuild.poe_types.LiteralItem {
         slot: .Body,
         rarity: .Unique,

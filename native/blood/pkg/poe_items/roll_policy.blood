@@ -73,10 +73,6 @@ pub fn stage_min_item_rarity(tier: sebbuild.poe_types.StageTier) -> f64 {
     }
 }
 
-pub fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    sebbuild.poe_types.tier_per_slot_div_cap(tier)
-}
-
 pub fn tier_total_build_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
     tier.total_build_cap_div()
 }
@@ -723,69 +719,10 @@ pub fn unique_roll_cap_for_tier(tier: sebbuild.poe_types.StageTier, sensitivity:
 pub fn validate_unique_variant_policy(
     tier: sebbuild.poe_types.StageTier,
     name: str,
-    price_div: Option<f64>,
     sensitivity: str,
-    has_vaal_extra_socket: bool,
-    is_cultivated: bool,
-    combo_synergy_count: i32,
     roll_positions: [f64],
 ) -> Vec<str> {
     let errors = Vec.new<str>()
-    let price_valid = false
-    let price_f: f64 = 0.0
-    match price_div {
-        .Some(pv) => {
-            if !std.f64.is_finite(pv) || pv < 0.0 {
-                errors.push("${name}: invalid price_div (must be finite and non-negative)")
-            } else {
-                price_f = pv
-                price_valid = true
-            }
-        }
-        .None => {}
-    }
-
-    if has_vaal_extra_socket && tier != .Chase {
-        errors.push("${name}: Vaal +1 extra socket corruption is chase-only")
-    }
-
-    let reported_price_cap = false
-    if is_cultivated {
-        if tier == .Campaign || tier == .Early || tier == .Mid {
-            errors.push("${name}: Cultivated variant is disallowed in ${sebbuild.poe_types.StageTier.as_str(tier)}")
-        } else if tier == .Late {
-            match price_div {
-                .None => errors.push("${name}: unpriced Cultivated variant is disallowed in late (chase-only)"),
-                .Some(_) => {
-                    match tier_per_slot_div_cap(.Late) {
-                        .Some(lcap) => {
-                            if price_valid && price_f > lcap + ROLL_EPS {
-                                errors.push("${name}: Cultivated variant exceeds late per-slot cap")
-                                reported_price_cap = true
-                            }
-                        }
-                        .None => {}
-                    }
-                }
-            }
-        }
-    }
-
-    if combo_synergy_count >= 3i32 && tier != .Chase {
-        errors.push("${name}: high-synergy combo is chase-only")
-    }
-
-    if price_valid && !reported_price_cap {
-        match tier_per_slot_div_cap(tier) {
-            .Some(scap) => {
-                if price_f > scap + ROLL_EPS {
-                    errors.push("${name}: price exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} per-slot cap")
-                }
-            }
-            .None => {}
-        }
-    }
-
     if roll_positions.len() > 0u64 {
         let cap: f64 = unique_roll_cap_for_tier(tier, sensitivity)
         let valid_cnt = 0u64

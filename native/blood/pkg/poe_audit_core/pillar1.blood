@@ -645,16 +645,6 @@ fn audit_pillar_1_legality_inner(
                 },
                 .None => {},
             }
-            if ctx.per_slot_cap_div > 0.0 && ctx.max_item_cost_div > ctx.per_slot_cap_div + 1e-6 {
-                push_finding(
-                    mut findings,
-                    1i32,
-                    .Critical,
-                    sname,
-                    "PER_SLOT_BUDGET_EXCEEDED",
-                    "$sname item cost ${ctx.max_item_cost_div} div > per-slot cap ${ctx.per_slot_cap_div}",
-                )
-            }
             // Item rarity floor
             if sp.min_item_rarity > 0.0 && ctx.equip_item_rarity_pct + 1e-6 < sp.min_item_rarity {
                 push_finding(
@@ -967,16 +957,6 @@ pub fn check_offhand_and_twohand_rules(
     }
 }
 
-fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    match tier {
-        .Campaign => .Some(0.25),
-        .Early => .Some(1.5),
-        .Mid => .Some(4.5),
-        .Late => .Some(20.0),
-        .Chase => .None,
-    }
-}
-
 fn is_banned_unique_name(name: str, extra_banned: [str]) -> bool {
     if sebbuild.poe_types.is_banned_unique(name) { return true }
     let key = sebbuild.poe_types.norm_key(name)
@@ -988,130 +968,22 @@ fn is_banned_unique_name(name: str, extra_banned: [str]) -> bool {
     false
 }
 
-fn find_unique_price_entry(prices: [UniquePriceEntry], name: str) -> Option<UniquePriceEntry> {
-    let key = sebbuild.poe_types.norm_key(name)
-    for e in prices {
-        if sebbuild.poe_types.norm_key(e.name) == key {
-            return .Some(e.clone())
-        }
-    }
-    .None
-}
-
-pub fn check_banned_and_budget_uniques(
+pub fn check_banned_uniques(
     st: sebbuild.poe_types.BuildState,
     sname: str,
-    tier: sebbuild.poe_types.StageTier,
     banned_uniques: [str],
-    unique_prices: [UniquePriceEntry],
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
-    let slot_cap = tier_per_slot_div_cap(tier)
     for it in st.items {
-        if it.rarity != .Unique { continue }
-        if is_banned_unique_name(it.name, banned_uniques) {
-            push_finding(
-                mut findings,
-                1i32,
-                .Critical,
-                sname,
-                "BANNED_UNIQUE_EQUIPPED",
-                "${it.slot.as_str()}: ${it.name} is banned from optimizer selection",
-            )
-        }
-        let price_opt: Option<f64> = .None
-        let has_vaal_extra = false
-        let is_cult = ascii_lower_p1(it.notes).contains("cultivated")
-        match find_unique_price_entry(unique_prices, it.name) {
-            .Some(pe) => {
-                price_opt = .Some(pe.price_div)
-                if pe.has_vaal_extra_socket { has_vaal_extra = true }
-                if pe.is_cultivated { is_cult = true }
-            },
-            .None => {
-                if it.cost_div > 0.0 {
-                    price_opt = .Some(it.cost_div)
-                }
-            },
-        }
-        // Detect Vaal +1 extra socket corruption on innate-socket uniques.
-        let eff_sock = if it.augments.len().to_i32() > it.socket_count { it.augments.len().to_i32() } else { it.socket_count }
-        if it.corrupted {
-            let nl = ascii_lower_p1(it.notes)
-            if (nl.contains("vaal") && nl.contains("socket"))
-                || (it.name == "Morior Invictus" && eff_sock >= 5i32)
-                || (it.name == "Atziri's Splendour" && eff_sock >= 7i32)
-                || (it.name == "Darkness Enthroned" && eff_sock >= 3i32)
-            {
-                has_vaal_extra = true
-            }
-        }
-        if has_vaal_extra && tier != .Chase {
-            push_finding(
-                mut findings,
-                1i32,
-                .Critical,
-                sname,
-                "UNIQUE_BUDGET_EXCEEDED",
-                "${it.slot.as_str()}: ${it.name} Vaal +1 extra socket corruption is chase-only (disallowed in ${tier.as_str()})",
-            )
-        }
-        let reported_price = false
-        if is_cult {
-            if tier == .Campaign || tier == .Early || tier == .Mid {
-                push_finding(
-                    mut findings,
-                    1i32,
-                    .Critical,
-                    sname,
-                    "UNIQUE_BUDGET_EXCEEDED",
-                    "${it.slot.as_str()}: ${it.name} Cultivated variant is disallowed in ${tier.as_str()} (late/chase only)",
-                )
-            } else if tier == .Late {
-                match price_opt {
-                    .None => {
-                        push_finding(
-                            mut findings,
-                            1i32,
-                            .Critical,
-                            sname,
-                            "UNIQUE_BUDGET_EXCEEDED",
-                            "${it.slot.as_str()}: ${it.name} unpriced Cultivated variant is disallowed in late (chase-only)",
-                        )
-                    },
-                    .Some(pv) => {
-                        if pv > 20.0 + 1e-6 {
-                            push_finding(
-                                mut findings,
-                                1i32,
-                                .Critical,
-                                sname,
-                                "UNIQUE_BUDGET_EXCEEDED",
-                                "${it.slot.as_str()}: ${it.name} Cultivated variant price $pv div exceeds late per-slot cap 20 div",
-                            )
-                            reported_price = true
-                        }
-                    },
-                }
-            }
-        }
-        if !reported_price {
-            match (slot_cap, price_opt) {
-                (.Some(cap), .Some(pv)) => {
-                    if pv > cap + 1e-6 {
-                        push_finding(
-                            mut findings,
-                            1i32,
-                            .Critical,
-                            sname,
-                            "UNIQUE_BUDGET_EXCEEDED",
-                            "${it.slot.as_str()}: ${it.name} price $pv div exceeds ${tier.as_str()} per-slot cap $cap div",
-                        )
-                    }
-                },
-                _ => {},
-            }
-        }
+        if it.rarity != .Unique || !is_banned_unique_name(it.name, banned_uniques) { continue }
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "BANNED_UNIQUE_EQUIPPED",
+            "${it.slot.as_str()}: ${it.name} is banned from optimizer selection",
+        )
     }
 }
 

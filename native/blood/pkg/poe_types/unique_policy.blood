@@ -11,16 +11,6 @@ pub fn unique_roll_position_cap(tier: StageTier) -> f64 {
     }
 }
 
-pub fn tier_per_slot_div_cap(tier: StageTier) -> Option<f64> {
-    match tier {
-        .Campaign => .Some(0.25),
-        .Early => .Some(1.5),
-        .Mid => .Some(4.5),
-        .Late => .Some(20.0),
-        .Chase => .None,
-    }
-}
-
 pub fn unique_roll_cap_for_tier(tier: StageTier, sensitivity: str) -> f64 {
     let sens = norm_key(sensitivity)
     if sens == "high_roll_dependent" {

@@ -35,7 +35,7 @@ fn count_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) ->
 // Frozen artifacts predate whole-loadout pricing and the MAA boss policy.
 // Check exact stage/code pairs. Live replay is tested separately below.
 fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa: bool, late_only: bool) {
-    let expected = if late_only { 3i32 } else if maa { 8i32 } else { 5i32 }
+    let expected = if late_only { 2i32 } else if maa { 7i32 } else { 4i32 }
     // Supports the game has removed, one finding per skill wearing one.
     let removed = if late_only { 1i32 } else if maa { 3i32 } else { 15i32 }
     assert count_finding_code(report.findings.view_of(), "INVALID_SUPPORT_GROUP") == removed
@@ -61,10 +61,6 @@ fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa
             assert f.pillar == 3i32 && f.stage == "Late"
             let cost = if maa { 94i32 } else { 76i32 }
             assert f.message == "Transition Mid -> Late uses $cost respec points (limit 10)"
-        } else if f.code == "PER_SLOT_BUDGET_EXCEEDED" {
-            // Both frozen Late helmets socket Legacy of Erian's Cobble.
-            assert f.pillar == 1i32 && f.stage == "Late"
-            assert f.message == "Late item cost 196.0338 div > per-slot cap 20.0"
         } else if f.code == "WHOLE_BUILD_BUDGET_EXCEEDED" {
             assert f.pillar == 1i32
             assert f.stage == "Late" || (!late_only && (f.stage == "Mid" || (!maa && f.stage == "Early")))
@@ -458,7 +454,7 @@ test "W7-03 un-stubbed context checks fire on violations" {
         let st3 = make_synth_stage(3i32, "Act 3", .Campaign, "Invoker", [200i32], empty_items, empty_skills, 100.0).state
         assert check_campaign_asc_regression(st2, st3, sebbuild.poe_specs.find_stage_by_num(spec, 3i32))
 
-        // 5. PER_SLOT_BUDGET_EXCEEDED via synthetic high cost item on Early (per_slot_cap > 0)
+        // 5. An expensive item alone is no finding: only the whole build has a budget.
         let exp_item = sebbuild.poe_types.LiteralItem {
             slot: .Boots, rarity: .Rare, name: "Expensive Boots", base_name: "Drakeskin Boots", cost_div: 500.0,
         }
@@ -489,10 +485,8 @@ test "W7-03 un-stubbed context checks fire on violations" {
             has_econ: false,
         }
         let ctxs_bud = build_stage_contexts(spec, res_bud, [], res_no_econ, [], Map.new<i32, bool>(), Map.new<i32, i32>())
-        assert ctxs_bud[0u64].per_slot_cap_div > 0.0
-        assert ctxs_bud[0u64].max_item_cost_div == 500.0
         let rep_bud = sebbuild.poe_audit_core.audit_unified_results(res_bud, ctxs_bud.view_of(), [], [], .En)
-        assert has_finding_code(rep_bud.findings.view_of(), "PER_SLOT_BUDGET_EXCEEDED")
+        assert !has_finding_code(rep_bud.findings.view_of(), "PER_SLOT_BUDGET_EXCEEDED")
 
         // 6. INVALID_POB_LINK via validate_pob_links_map
         let bad_links = Map.new<str, str>()

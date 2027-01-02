@@ -101,8 +101,6 @@ pub struct StageAuditContext {
     pub boots_ms_pct: f64 = 0.0,
     pub equip_item_rarity_pct: f64 = 0.0,
     pub whole_build_cost_div: f64 = 0.0,
-    pub per_slot_cap_div: f64 = 0.0,
-    pub max_item_cost_div: f64 = 0.0,
     pub has_must_be_both_ws_violation: bool = false,
     pub must_be_both_ws_skill: str = "",
     pub support_meta: Vec<SupportAuditInfo> = [],
@@ -215,13 +213,6 @@ pub struct ExportStructureSnapshot {
 pub struct ItemClassEntry {
     pub base_name: str,
     pub item_class: str,
-}
-
-pub struct UniquePriceEntry {
-    pub name: str,
-    pub price_div: f64,
-    pub has_vaal_extra_socket: bool = false,
-    pub is_cultivated: bool = false,
 }
 
 pub struct ExposureConfigInput {

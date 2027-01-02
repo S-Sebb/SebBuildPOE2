@@ -52,12 +52,6 @@ pub struct TimeLostPoolSpec {
 }
 
 
-@derive(Copy)
-pub struct TierJewelBudget {
-    pub max_single_div: f64,
-    pub max_total_div: f64,
-}
-
 pub struct PaleSovereignAffinitySpec {
     pub name: str,
     pub tier: str,
@@ -883,17 +877,6 @@ pub fn time_lost_pool_spec(
     }
 }
 
-
-// Price-tier budget caps
-pub fn tier_jewel_budget(tier: str) -> Option<TierJewelBudget> {
-    match tier {
-        "chase" => .Some(TierJewelBudget { max_single_div: 400.0, max_total_div: 800.0 }),
-        "early" => .Some(TierJewelBudget { max_single_div: 2.0, max_total_div: 4.0 }),
-        "late" => .Some(TierJewelBudget { max_single_div: 75.0, max_total_div: 130.0 }),
-        "mid" => .Some(TierJewelBudget { max_single_div: 15.0, max_total_div: 25.0 }),
-        _ => .None,
-    }
-}
 
 pub fn is_default_ultra_meta_keystone(s: str) -> bool {
     match s {

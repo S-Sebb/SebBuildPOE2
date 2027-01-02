@@ -2113,7 +2113,6 @@ priv fn try_mana_flask_rescue(
 ) -> (u64, bool) {
     let evals = 0u64
     let changed = false
-    let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     // Laviangas_Spirits.txt:59-63. Only continuous recovery can pay
     // for the rotation. Ordinary flasks require manual use.
     let flasks = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
@@ -2122,8 +2121,6 @@ priv fn try_mana_flask_rescue(
     )
     for flask in flasks {
         if flask.name != "Lavianga's Spirits" { continue }
-        if per_slot_cap_opt is .Some(cap)
-            && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, flask, stage.tier) > cap + 1e-6 { continue }
         let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
             world.catalog, trial, [flask.clone()], .None, [], .Some(world.uniques),
         ) else { continue }
@@ -2259,7 +2256,6 @@ fn run_gear_and_unique_phase(
     let batch_items = Vec.new<sebbuild.poe_types.LiteralItem>()
 
     let ci_on = is_ci_active(cur_st)
-    let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     let expand = !cfg.is_fast && round_idx == 0i32
     let expand_ws2: Option<u16> = if expand { missing_boss_weapon_skill(world, cur_st) } else { .None }
     for sl in probe_slots {
@@ -2363,7 +2359,7 @@ fn run_gear_and_unique_phase(
             }
             for pit in probe.view_of() {
                 if sl == .Boots && sebbuild.poe_opt_repairs.item_global_stat(pit, sebbuild.poe_types.STAT_MOVE_SPEED) + 1e-6 < stage.min_boots_ms { continue }
-                if per_slot_cap_opt is .Some(psc)
+                if stage.budget_cap_div is .Some(psc)
                     && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, pit, stage.tier) > psc + 1e-6 {
                     continue
                 }

@@ -823,38 +823,6 @@ pub fn estimate_jewel_price_div(jw: Jewel, geom: PassiveTreeGeometry) -> f64 {
     sebbuild.poe_types.lua_round_dec(base + imp_add, 2i32)
 }
 
-pub fn is_jewel_legal_for_tier(
-    jw: Jewel,
-    tier: str,
-    geom: PassiveTreeGeometry,
-    td_opt: Option<TimelessData>,
-    affinities_opt: Option<std.Map<str, PaleSovereignAffinitySpec>>,
-    enforce_obtainability: bool,
-    market_evidence: std.Map<str, ExactRollMarketEvidence>,
-) -> bool {
-    let budget = match tier_jewel_budget(tier) { .Some(b) => b, .None => return false }
-    if validate_jewel_mechanics(jw, geom, td_opt, affinities_opt).len() > 0u64 { return false }
-    if enforce_obtainability && validate_jewel_obtainability(jw, geom, market_evidence, MIN_VERIFIED_JEWEL_LISTINGS).len() > 0u64 {
-        return false
-    }
-    let price = estimate_jewel_price_div(jw, geom)
-    match jewel_exact_roll_key(jw, geom) {
-        .Some(k) => {
-            match market_evidence.lookup_str(k) {
-                .Some(ev) => {
-                    match ev.price_div {
-                        .Some(px) => { price = px }
-                        .None => {}
-                    }
-                }
-                .None => {}
-            }
-        }
-        .None => {}
-    }
-    price <= budget.max_single_div
-}
-
 // ---------------------------------------------------------------------------
 // Unified Structural + Mechanics + Obtainability + Tier-Budget Validator
 // Single Voices pass (reused from `geom.collect_voices_unlocked_sockets`).
@@ -877,11 +845,6 @@ pub fn validate_jewel_loadout(
     market_evidence: std.Map<str, ExactRollMarketEvidence>,
 ) -> JewelLoadoutValidation {
     let errors = Vec.new<str>()
-    let budget_opt = tier_jewel_budget(tier)
-    if budget_opt is .None {
-        errors.push("Unknown endgame tier: ${tier}")
-    }
-
     // SINGLE Voices unlock pass (no duplicate Voices pass!).
     let voices_res = geom.collect_voices_unlocked_sockets(allocated_mask, jewels)
     let voices_unlocked = voices_res.0
@@ -965,26 +928,9 @@ pub fn validate_jewel_loadout(
         }
         prices.push(price)
         total_price = total_price + price
-        match budget_opt {
-            .Some(b) => {
-                if price > b.max_single_div {
-                    errors.push("${fam} exceeds ${tier} single-jewel price cap")
-                }
-            }
-            .None => {}
-        }
     }
 
     let rounded_total = sebbuild.poe_types.lua_round_dec(total_price, 2i32)
-    match budget_opt {
-        .Some(b) => {
-            if rounded_total > b.max_total_div {
-                errors.push("Total jewel loadout exceeds ${tier} total price cap")
-            }
-        }
-        .None => {}
-    }
-
     let disc_report: Option<DisconnectedAllocationReport> = if disc_mask.count() > 0u64 || unknown_disc_count > 0u64 {
         let rep = geom.validate_disconnected_allocations(
             allocated_mask, disc_mask, unknown_disc_count, jewels,

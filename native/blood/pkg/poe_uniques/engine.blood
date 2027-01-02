@@ -951,17 +951,9 @@ pub fn prescreen_priced_uniques(
     if top_k <= 0i32 { return [] }
     let slot_bit: u32 = 1u32 << slot.index().to_u32()
     let is_weapon_slot = (slot == .Weapon1 || slot == .Weapon2 || slot == .Weapon3)
-    let slot_cap = sebbuild.poe_types.tier_per_slot_div_cap(stage.tier)
-    let base_budget: Option<f64> = match remaining_budget_div {
+    let eff_budget: Option<f64> = match remaining_budget_div {
         .Some(rem) => .Some(rem),
         .None => stage.budget_cap_div,
-    }
-    let eff_budget: Option<f64> = match base_budget {
-        .Some(rem) => match slot_cap {
-            .Some(sc) => .Some(if rem < sc { rem } else { sc }),
-            .None => .Some(rem),
-        },
-        .None => slot_cap,
     }
 
     let w_dmg: f64 = weight_for(stat_weights, "dps") + weight_for(stat_weights, "inc_attack") + weight_for(stat_weights, "inc_generic_dmg") + weight_for(stat_weights, "inc_crit")

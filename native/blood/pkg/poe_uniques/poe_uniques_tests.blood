@@ -261,38 +261,38 @@ test "W4-07 Fix 2: descending-neg reduced/less, neg cooldown, and negative phras
     assert r_wb == "-10% lesser effect"
 }
 
-test "W4-07 Fix 3: prescreen enforces tier cap, unpriced rejection, campaign ilvl, and Pareto quotas" {
+test "W4-07 Fix 3: prescreen enforces the budget, unpriced rejection, campaign ilvl, and Pareto quotas" {
     provide { std.sys.Host } {
         let db = load_real_db()?
 
-        // 1. TIER_PER_SLOT_DIV_CAP enforced without explicit budget cap
-        let early = test_stage(.Early, 70i32, .None)
+        // 1. One item may cost as much as the whole build
+        let early = test_stage(.Early, 70i32, .Some(5.0))
         let body_early = prescreen_uniques_for_slot(db, .Body, early, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         for uid in body_early {
             let e = db.get_entry_view(uid) ?? continue
             if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
                 assert e.market_price_div > 0.0
-                assert e.market_price_div <= 1.500001
+                assert e.market_price_div <= 5.000001
             }
         }
 
-        let mid = test_stage(.Mid, 80i32, .None)
+        let mid = test_stage(.Mid, 80i32, .Some(6.0))
         let body_mid = prescreen_uniques_for_slot(db, .Body, mid, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         for uid in body_mid {
             let e = db.get_entry_view(uid) ?? continue
             if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
                 assert e.market_price_div > 0.0
-                assert e.market_price_div <= 4.500001
+                assert e.market_price_div <= 6.000001
             }
         }
 
-        let late = test_stage(.Late, 90i32, .None)
+        let late = test_stage(.Late, 90i32, .Some(25.0))
         let body_late = prescreen_uniques_for_slot(db, .Body, late, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         for uid in body_late {
             let e = db.get_entry_view(uid) ?? continue
             if (e.flags & UFLAG_FLAGSHIP_COMBO) == 0u32 {
                 assert e.market_price_div > 0.0
-                assert e.market_price_div <= 20.000001
+                assert e.market_price_div <= 25.000001
             }
         }
 

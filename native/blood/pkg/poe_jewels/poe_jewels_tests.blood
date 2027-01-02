@@ -310,13 +310,6 @@ test "all 16 jewel kinds evaluate and validate with single Voices pass, Historic
     ]
     assert count_affinity_items(items, "fire") == 1i32
 
-    // Unknown tier fails cleanly.
-    let bad_tier = validate_jewel_loadout(
-        [], "mythic", alloc, eb, 0u64, g, .Some(td.clone()), .Some(affs.clone()),
-        "", eb, false, eb, true, empty_evidence(),
-    )
-    assert !bad_tier.valid
-
     // Remaining jewel kinds validate cleanly.
     assert validate_jewel_mechanics(Jewel.FromNothing(FromNothingJewel { keystone_name: "Chaos Inoculation", socket_nid: 26725i32 }), g, .None, .None).len() == 0u64
     assert validate_jewel_mechanics(Jewel.FleshCrucible(FleshCrucibleJewel { keystone_name: "Blood Magic", penalty_type: "less_mana", penalty_pct: 15.0, socket_nid: 26725i32 }), g, .None, .None).len() == 0u64

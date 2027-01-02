@@ -590,7 +590,7 @@ fn build_gear_base_cfg(
     let w_ar = if mode_code == 1i32 { 0.8 } else if mode_code == 2i32 { 0.4 } else { 0.05 }
     let w_ev = if mode_code == 1i32 { 0.6 } else if mode_code == 2i32 { 0.3 } else { 0.04 }
     let w_es = if mode_code == 1i32 { (if ci_active { 16.0 } else { 8.0 }) } else if mode_code == 2i32 { (if ci_active { 8.0 } else { 4.0 }) } else { 0.5 }
-    let target_cap = match sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier) {
+    let target_cap = match stage.budget_cap_div {
         .Some(c) => c,
         .None => 1e9,
     }
@@ -939,7 +939,6 @@ pub fn build_flat_cd_body_candidates(
 ) -> Vec<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     let ci_on = is_ci_active(state)
-    let per_slot_cap = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     let entries = sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, .Body, spec, stage)
     for ue in entries.view_of() {
         let params = sebbuild.poe_opt_gear_assembly.AssembleParams {
@@ -973,7 +972,7 @@ pub fn build_flat_cd_body_candidates(
             let cd = sebbuild.poe_opt_basins.item_stat_val(it, sebbuild.poe_types.STAT_FLAT_CD_S)
             if cd <= -1.0 {
                 let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, it, stage.tier)
-                let ok_slot = match per_slot_cap {
+                let ok_slot = match stage.budget_cap_div {
                     .Some(psc) => cost <= psc + 1e-6,
                     .None => true,
                 }
@@ -1087,15 +1086,11 @@ pub fn build_flat_cd_body_candidates(
                 })
             }
             let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, it, stage.tier)
-            let ok_slot = match per_slot_cap {
-                .Some(psc) => cost <= psc + 1e-6,
-                .None => true,
-            }
             let ok_bud = match stage.budget_cap_div {
                 .Some(bc) => cost <= bc + 1e-6,
                 .None => true,
             }
-            if ok_slot && ok_bud && sebbuild.poe_opt_basins.item_stat_val(it, sebbuild.poe_types.STAT_FLAT_CD_S) <= -1.0 {
+            if ok_bud && sebbuild.poe_opt_basins.item_stat_val(it, sebbuild.poe_types.STAT_FLAT_CD_S) <= -1.0 {
                 out.push(it)
             }
         }
@@ -1150,7 +1145,6 @@ pub fn build_basin_unique_candidates(
 ) -> Vec<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
     let out = build_flat_cd_body_candidates(world, spec, stage, state)
     let ci_on = is_ci_active(state)
-    let per_slot_cap = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     let probes = sebbuild.poe_opt_basins.default_basin_probe_specs()
     let surr_probe_opt: Option<sebbuild.poe_opt_basins.BasinProbeSpec> = for p in probes.view_of() {
         if p.kind == .Surrounded { break .Some(p.clone()) }
@@ -1230,15 +1224,11 @@ pub fn build_basin_unique_candidates(
         }
         if sebbuild.poe_opt_basins.item_satisfies_basin_stat(it, surr_probe) {
             let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, it, stage.tier)
-            let ok_slot = match per_slot_cap {
-                .Some(psc) => cost <= psc + 1e-6,
-                .None => true,
-            }
             let ok_bud = match stage.budget_cap_div {
                 .Some(bc) => cost <= bc + 1e-6,
                 .None => true,
             }
-            if ok_slot && ok_bud {
+            if ok_bud {
                 out.push(it)
             }
         }
@@ -3073,7 +3063,6 @@ pub fn run_defensive_ehp_upgrade_pass(
     // re-capping elemental resistances as needed while preserving Boss/Clear DPS >= 50%.
     if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) && !stage.is_campaign() {
         let def_u_slots: [sebbuild.poe_types.ItemSlot; 2] = [.Body, .Helmet]
-        let per_slot_cap_u = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
         let init_boss_u = cur_res.boss_dps
         let init_clear_u = cur_res.clear_dps
         for usl in def_u_slots {
@@ -3092,7 +3081,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 let .Some(uid) = world.uniques.get_id(uentry.name) else { continue }
                 let .Some(ue) = world.uniques.get_entry_view(uid) else { continue }
                 if ci_on && sebbuild.poe_uniques.is_ci_fatal_base(ue.base_name) { continue }
-                let over_cap = match per_slot_cap_u {
+                let over_cap = match stage.budget_cap_div {
                     .Some(psc) => ue.market_price_div > psc + 1e-6,
                     .None => false,
                 }
@@ -3386,16 +3375,15 @@ pub fn build_budget_unique_alt_cands(
     let slots: [sebbuild.poe_types.ItemSlot; 8] = [
         .Amulet, .Belt, .Ring1, .Ring2, .Helmet, .Gloves, .Boots, .Body,
     ]
-    let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     for sl in slots {
         let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(state.items.view_of(), sl) else { continue }
         if cur_it.rarity != .Unique { continue }
         let u_cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, cur_it, stage.tier)
-        let exceeds_slot_cap = match per_slot_cap_opt {
+        let exceeds_budget = match stage.budget_cap_div {
             .Some(psc) => u_cost > psc + 1e-6,
             .None => false,
         }
-        if sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_it.name) && !exceeds_slot_cap {
+        if sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_it.name) && !exceeds_budget {
             continue
         }
         let keep_iir = stage.min_item_rarity > 0.0 && sebbuild.poe_opt_repairs.item_iir_pct(cur_it) > 0.0
