@@ -41,7 +41,6 @@
   "chilling_ice_freezing_area_base_radius",
   "consume_%_of_maximum_life_flask_charges_on_skill_use",
   "consume_%_of_maximum_mana_flask_charges_on_skill_use",
-  "curse_pacify_for_final_%_of_duration",
   "dangerous_resolve_explosion_cooldown_ms",
   "dangerous_resolve_stack_duration_ms",
   "daze_self_on_critical_hit_for_X_ms",
@@ -121,6 +120,9 @@
   "try_consuming_shock_or_electrocute_to_trigger_shocking_rift_in_radius_on_hit",
   "vicious_hex_explosion_delay_ms_maximum",
   "warcry_echo_delay_ms_from_support"
+]},
+{"state": "modelled", "reason": "Applied via native/blood/pkg/poe_sim_timeline/lineage_triggers.blood#kalisa_pacify_mitigation.", "via": "native/blood/pkg/poe_sim_timeline/lineage_triggers.blood#kalisa_pacify_mitigation", "stats": [
+  "curse_pacify_for_final_%_of_duration"
 ]},
 {"state": "modelled", "reason": "Applied.", "stats": [
   "active_skill_electrocute_duration_+%_final",

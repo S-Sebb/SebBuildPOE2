@@ -7017,9 +7017,8 @@
       "reason": "Not credited."
     },
     "attack hits inflict spectral fire for # seconds": {
-      "state": "modelled",
-      "scope": "attacks",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Fairgraves' Curse"
+      "state": "unsupported_drawback",
+      "reason": "Fairgraves' Curse Spectral Fire Ignite-withholding drawback is not wired in production (BUG3B-U2-005)."
     },
     "attack projectiles return if they pierced at least # times": {
       "state": "unsupported_benefit",
@@ -8010,9 +8009,8 @@
       "reason": "Not credited."
     },
     "consume all power charges every # seconds to cause mana flasks to gain # flask charges per power charge consumed": {
-      "state": "modelled",
-      "scope": "player mana flasks",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Vile Communion"
+      "state": "unsupported_drawback",
+      "reason": "Vile Communion periodic Power Charge consumption is not wired in production (BUG3B-U2-009)."
     },
     "consumes all charges when used to grant bloodwell for # seconds": {
       "state": "modelled",
@@ -11978,9 +11976,8 @@
       "reason": "Not credited."
     },
     "left ring slot: projectiles from spells cannot chain": {
-      "state": "modelled",
-      "scope": "spell projectiles",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Snakepit"
+      "state": "unsupported_drawback",
+      "reason": "Snakepit left-ring Chain prohibition is not wired in production (BUG3B-U2-004)."
     },
     "left ring slot: projectiles from spells fork": {
       "state": "unsupported_benefit",
@@ -12171,9 +12168,8 @@
       "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Essentia Sanguis"
     },
     "life leech recovers based on your chaos damage instead of physical damage": {
-      "state": "modelled",
-      "scope": "player",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Spire of Ire"
+      "state": "unsupported_drawback",
+      "reason": "Spire of Ire Physical-to-Chaos Life Leech swap is not wired in production (BUG3B-U2-007)."
     },
     "life leech recovers based on your cold damage as well as physical damage": {
       "state": "unsupported_benefit",
@@ -12433,9 +12429,8 @@
       "reason": "Not credited."
     },
     "lose all power charges on reaching maximum power charges": {
-      "state": "modelled",
-      "scope": "player",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Redflare Conduit"
+      "state": "unsupported_drawback",
+      "reason": "Redflare Conduit Power Charge reset on max is not wired in production (BUG3B-U2-010); self-Shock penalty remains modelled."
     },
     "lose all rage on reaching maximum rage": {
       "state": "modelled",
@@ -13183,9 +13178,8 @@
       ]
     },
     "parried enemies take more spell damage instead of more attack damage": {
-      "state": "modelled",
-      "scope": "parried enemies",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Nocturne"
+      "state": "unsupported_drawback",
+      "reason": "Nocturne Parried debuff swap is not wired in production (BUG3B-U2-006)."
     },
     "parrying applies # stacks of critical weakness": {
       "state": "unsupported_benefit",
@@ -13463,9 +13457,8 @@
       "reason": "Not credited."
     },
     "projectiles from spells cannot pierce": {
-      "state": "modelled",
-      "scope": "spell projectiles",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Snakepit"
+      "state": "unsupported_drawback",
+      "reason": "Snakepit spell Pierce prohibition is not wired in production (BUG3B-U2-004)."
     },
     "projectiles have #% chance for an additional projectile when forking": {
       "state": "unsupported_benefit",
@@ -13993,9 +13986,8 @@
       "reason": "Not credited."
     },
     "right ring slot: projectiles from spells cannot fork": {
-      "state": "modelled",
-      "scope": "spell projectiles",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Snakepit"
+      "state": "unsupported_drawback",
+      "reason": "Snakepit right-ring Fork prohibition is not wired in production (BUG3B-U2-004)."
     },
     "right ring slot: projectiles from spells chain # times": {
       "state": "unsupported_benefit",
