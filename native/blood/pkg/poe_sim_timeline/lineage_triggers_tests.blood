@@ -1,0 +1,154 @@
+namespace sebbuild.poe_sim_timeline
+
+test "W2-L2 Arbiter's Reach, Helbrym's Hide, Olroth's Conviction and Hubris" {
+    // Arbiter's Reach 1.0.0 rework: 10% max Life Guard for 6s every 6s (100% uptime).
+    assert arbiter_reach_guard(4000.0) == 400.0
+    assert arbiter_reach_guard(0.0) == 0.0
+
+    // Helbrym's Hide: 50% dmg taken -> Guard (2s/6s soak uptime, capped at 15% max Life), 3% -> Rage.
+    let (h_guard, h_rage) = helbrym_composure_effect(4000.0, 30.0, 0.25)
+    assert std.f64.abs(h_guard - 4000.0 * 0.25 * 0.50 * (2.0 / 6.0)) < 1e-6
+    assert h_guard <= 4000.0 * 0.15 + 1e-6
+    assert std.f64.abs(h_rage - 4000.0 * 0.25 * 0.03 * (2.0 / 6.0)) < 1e-6
+    let (h_guard_cap, _) = helbrym_composure_effect(2000.0, 30.0, 1.0)
+    assert std.f64.abs(h_guard_cap - 300.0) < 1e-6
+
+    // Olroth's Conviction: +500 flat Ward cost capped at available Ward pool.
+    assert olroth_conviction_ward_drain(1200.0, 500.0) == 500.0
+    assert olroth_conviction_ward_drain(300.0, 500.0) == 300.0
+    assert olroth_conviction_ward_drain(0.0, 500.0) == 0.0
+
+    // Olroth's Hubris: 20% max Ward cost, 15% added Phys + 15% added Cold, 50% sustained drain cap.
+    let (add_p, add_c, drain) = olroth_hubris_ward_effect(1000.0, 20.0, 15.0, 15.0)
+    assert std.f64.abs(add_p - 30.0) < 1e-6
+    assert std.f64.abs(add_c - 30.0) < 1e-6
+    assert std.f64.abs(drain - 400.0) < 1e-6
+    let (zp, zc, zd) = olroth_hubris_ward_effect(0.0, 20.0, 15.0, 15.0)
+    assert zp == 0.0 && zc == 0.0 && zd == 0.0
+}
+
+test "W2-L2 Reflected self-curse accumulation (Atziri's Allure)" {
+    let rc = ReflectedSelfCurse {}
+    let enf = CurseEntry.empty()
+    enf.active = true
+    enf.reflected = true
+    enf.less_damage = 0.29
+    let tc = CurseEntry.empty()
+    tc.active = true
+    tc.reflected = true
+    tc.slow = 0.59
+    let ew = CurseEntry.empty()
+    ew.active = true
+    ew.reflected = true
+    ew.ele_res_delta = -52.0
+    let desp = CurseEntry.empty()
+    desp.active = true
+    desp.reflected = true
+    desp.chaos_res_delta = -47.0
+    let vuln = CurseEntry.empty()
+    vuln.active = true
+    vuln.reflected = true
+    vuln.armour_reduction_flat = 19210.0
+    let unref = CurseEntry.empty()
+    unref.active = true
+    unref.reflected = false
+    unref.ele_res_delta = -99.0
+
+    rc.add_curse(enf)
+    rc.add_curse(tc)
+    rc.add_curse(ew)
+    rc.add_curse(desp)
+    rc.add_curse(vuln)
+    rc.add_curse(unref)
+
+    assert rc.active
+    assert std.f64.abs(rc.enfeeble_less_dmg - 0.29) < 1e-6
+    assert std.f64.abs(rc.temp_chains_slow - 0.59) < 1e-6
+    assert std.f64.abs(rc.ele_res_delta + 52.0) < 1e-6
+    assert std.f64.abs(rc.chaos_res_delta + 47.0) < 1e-6
+    assert std.f64.abs(rc.armour_reduction_flat - 19210.0) < 1e-6
+}
+
+test "W2-L2 Paquate Twisted Pact, Amanamu, Xibaqua, Kaom, Vruun" {
+    // Paquates_Pact.txt Lv 20: 2372 base CB, 2.00% more per 10 upfront life cost, 50% less vs Unique.
+    let tp_clear = paquate_twisted_pact_dmg(20i32, 500.0, false, 5.0)
+    let tp_boss = paquate_twisted_pact_dmg(20i32, 500.0, true, 1.0)
+    assert std.f64.abs(tp_clear - 2372.0 * 2.0 * 1.0 * 5.0 * 5.0) < 1e-3
+    assert std.f64.abs(tp_boss - 2372.0 * 2.0 * 0.5 * 1.0 * 5.0) < 1e-3
+
+    // Amanamu's Tithe: strictly 1.0 without cull or kill rate.
+    assert amanamu_abyssal_buff_mult(false, 0.35) == 1.0
+    assert amanamu_abyssal_buff_mult(true, 0.0) == 1.0
+    assert amanamu_abyssal_buff_mult(true, 0.35) > 1.08
+
+    // Xibaqua's Rending 1.0.0: 10% corpse max Life Fire; 0 in Boss or with 0 corpses.
+    assert xibaqua_corpse_detonation_dmg(10000.0, 3i32, 0.0, 1.0, true) == 0.0
+    assert xibaqua_corpse_detonation_dmg(10000.0, 0i32, 0.0, 1.0, false) == 0.0
+    assert std.f64.abs(xibaqua_corpse_detonation_dmg(10000.0, 5i32, 20.0, 1.0, false) - 2400.0) < 1e-6
+
+    // Kaom's Madness +3 fissures: honest coverage mult (boss < clear, combined w/ 0.8*0.8=0.64 penalty < 1.0 boss).
+    assert extra_fissure_hit_mult(0i32, false) == 1.0
+    let km_boss = extra_fissure_hit_mult(3i32, true)
+    let km_clear = extra_fissure_hit_mult(3i32, false)
+    assert std.f64.abs(km_boss - 1.45) < 1e-6
+    assert km_clear > km_boss
+    assert km_boss * 0.80 * 0.80 < 1.0
+
+    // Vruun's Aftermath: +3 empowered only with Ice Crystals or Ice Fragments.
+    assert vruun_aftermath_bonus_empowered(VruunIceSources {}) == 0i32
+    assert vruun_aftermath_bonus_empowered(VruunIceSources { crystals: true, fragments: false }) == 3i32
+    assert vruun_aftermath_bonus_empowered(VruunIceSources { crystals: false, fragments: true }) == 3i32
+    assert vruun_aftermath_detonation_dmg(20i32, VruunIceSources {}, false) == 0.0
+    assert vruun_aftermath_detonation_dmg(20i32, VruunIceSources { crystals: true, fragments: true }, false) > 0.0
+}
+
+test "W2-L2 Elemental Archon cycle, Tasalio Markov chain, Einhar, Tul, Guatelitzi, Curse triggers, Sione, Ratha, Arjun" {
+    // Elemental Archon: default 10s dur, 20s rec => 1/3 uptime.
+    let (up, ele_m, non_ele_keep) = elemental_archon_cycle(1.0, 1.0, 1.0)
+    assert std.f64.abs(up - 1.0 / 3.0) < 1e-6
+    assert std.f64.abs(ele_m - (1.0 + 0.25 / 3.0)) < 1e-6
+    assert std.f64.abs(non_ele_keep - 2.0 / 3.0) < 1e-6
+
+    // Tasalio's Rhythm 1.0.0: 3 stacks max, +15%/stack, strictly between 1.0 and 1.45.
+    let tas = tasalio_rhythm_expected_mult(0.75)
+    assert tas > 1.15 && tas < 1.45
+    assert tasalio_rhythm_expected_mult(0.95) > tasalio_rhythm_expected_mult(0.30)
+
+    // Einhar's Beastrite: 1.0 in solo boss, > 1.0 in clear window.
+    assert einhar_rare_mod_buff_mult(true, 20.0) == 1.0
+    assert einhar_rare_mod_buff_mult(false, 20.0) > 1.05
+
+    // Tul's Avalanche: 1.0 without block, > 1.0 with block.
+    assert tul_avalanche_expected_echo_mult(0.0, 2.0, 1.0) == 1.0
+    assert tul_avalanche_expected_echo_mult(50.0, 2.0, 1.0) > 1.4
+
+    // Guatelitzi's Ablation: 5%/s regen uptime, 25% life sac / interval.
+    let (g_reg, g_sac) = guatelitzi_ablation_rates(8.0, 10.0)
+    assert std.f64.abs(g_reg - 4.0) < 1e-6
+    assert std.f64.abs(g_sac - 2.5) < 1e-6
+
+    // Hayoxi's Fulmination: 0 DPS if fight <= 7s delay, > 0 DPS after 7s.
+    assert hayoxi_annihilation_dps(20i32, 7.0, true) == 0.0
+    assert hayoxi_annihilation_dps(20i32, 20.0, true) > 100.0
+
+    // Doedre's Undoing: Witchtoads deal positive Chaos DPS in boss and clear.
+    assert doedre_witchtoad_dps(20i32, true) > 0.0
+    assert doedre_witchtoad_dps(20i32, false) > doedre_witchtoad_dps(20i32, true)
+
+    // Trickster's Shard: positive bounded multiplier with -50% mimic dmg penalty.
+    assert tricksters_shard_mimic_mult(0.0, true) == 1.0
+    assert tricksters_shard_mimic_mult(2.0, false) > tricksters_shard_mimic_mult(2.0, true)
+
+    // Kalisa's Crescendo: 0 on boss immunity, bounded positive mitigation on non-boss.
+    assert kalisa_pacify_mitigation(8.0, true) == 0.0
+    assert std.f64.abs(kalisa_pacify_mitigation(8.0, false) - (2.4 / 16.0)) < 1e-6
+
+    // Arjun's Medal: 1.0 in solo boss, > 1.0 in clear with 25% load on kill.
+    assert arjun_medal_throughput_mult(25.0, true) == 1.0
+    assert std.f64.abs(arjun_medal_throughput_mult(25.0, false) - 1.09) < 1e-6
+
+    // Ratha's Assault & Sione's Temper exact Markov math.
+    assert ratha_assault_throughput_mult(3i32, false) > ratha_assault_throughput_mult(0i32, false)
+    assert sione_temper_expected_mult(false) > 1.24 && sione_temper_expected_mult(false) < 1.28
+    assert sione_temper_expected_mult(true) < sione_temper_expected_mult(false)
+}

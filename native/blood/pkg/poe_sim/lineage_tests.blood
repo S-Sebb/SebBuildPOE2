@@ -152,3 +152,79 @@ test "Vilenta on a trigger applies to its socketed Eye on the same weapon set on
         assert out.len() == 1u64 && out[0u64].skill_index == 1u64 && out[0u64].from_cast_speed_pct == 30.0
     }
 }
+
+test "W2-L2 Atziri's Allure allows Enfeeble and Temporal Chains with reflected self-curse penalties" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let sb = sebbuild.poe_types.StatBlock.new()
+        let enf = sebbuild.poe_sim_timeline.CurseEntry.empty()
+        enf.active = true
+        enf.reflected = true
+        enf.less_damage = 0.29
+        let tc = sebbuild.poe_sim_timeline.CurseEntry.empty()
+        tc.active = true
+        tc.reflected = true
+        tc.slow = 0.59
+        let errs = Vec.new<str>()
+        check_curses([enf.clone(), tc.clone()], sb, 1u8, mut errs)
+        assert errs.is_empty()
+        let rc = collect_reflected_self_curse([enf, tc])
+        assert rc.active && std.f64.abs(rc.enfeeble_less_dmg - 0.29) < 1e-6 && std.f64.abs(rc.temp_chains_slow - 0.59) < 1e-6
+
+        let allure_id = sebbuild.poe_gems.get_support_by_name(world.gems, "Atziri's Allure") ?? 65535u16
+        assert world.gems.supports[allure_id.to_u64()].sim_modeled
+    }
+}
+
+test "W2-L2 Newly modeled lineage supports are search-eligible while minion/totem ones stay gated" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let modeled = [
+            "Arbiter's Reach", "Helbrym's Hide", "Olroth's Conviction", "Olroth's Hubris",
+            "Atziri's Allure", "Paquate's Pact", "Amanamu's Tithe", "Xibaqua's Rending",
+            "Kaom's Madness", "Vruun's Aftermath", "Arbiter's Ignition", "Einhar's Beastrite",
+            "Tasalio's Rhythm", "Tul's Avalanche", "Doedre's Undoing", "Ixchel's Torment",
+            "Trickster's Shard", "Arjun's Medal", "Ratha's Assault", "Sione's Temper",
+        ]
+        for nm in modeled {
+            let sid = sebbuild.poe_gems.get_support_by_name(world.gems, nm) ?? 65535u16
+            assert sid != 65535u16
+            assert world.gems.supports[sid.to_u64()].sim_modeled
+        }
+        let gated = [
+            "Cirel's Cultivation", "Kulemak's Dominion", "Kurgal's Leash", "Romira's Requital",
+            "Tawhoa's Tending", "Tecrod's Revenge", "Varashta's Blessing", "Viridi's Lead", "Ahn's Citadel",
+        ]
+        for nm in gated {
+            let sid = sebbuild.poe_gems.get_support_by_name(world.gems, nm) ?? 65535u16
+            assert sid != 65535u16
+            assert !world.gems.supports[sid.to_u64()].sim_modeled
+        }
+    }
+}
+
+test "W2-L2 Defense extras apply Arbiter's Reach Guard, Ward drain, and reflected Vulnerability/EW" {
+    let ws = mk_test_ws_stats_w14b()
+    ws.max_life = 3000.0
+    ws.armour = 2000.0
+    ws.res = [0.0, 75.0, 75.0, 75.0, 40.0]
+    ws.max_res = [0.0, 75.0, 75.0, 75.0, 75.0]
+    ws.stats = sebbuild.poe_types.StatBlock.new()
+    ws.stats.set(sebbuild.poe_types.STAT_RUNIC_WARD_MAX, 1000.0)
+
+    let base_ex = sebbuild.poe_sim_defense.DefenseExtras { bare_pob: false }
+    let base_def = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws, 82i32, true, base_ex)
+
+    let guard_ex = sebbuild.poe_sim_defense.DefenseExtras { bare_pob: false, guard_amount: 300.0 }
+    let guard_def = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws, 82i32, true, guard_ex)
+    assert guard_def.phys_max_hit > base_def.phys_max_hit
+
+    let drain_ex = sebbuild.poe_sim_defense.DefenseExtras { bare_pob: false, ward_cost_drain: 500.0 }
+    let drain_def = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws, 82i32, true, drain_ex)
+    assert drain_def.phys_max_hit < base_def.phys_max_hit
+
+    let vuln_ex = sebbuild.poe_sim_defense.DefenseExtras { bare_pob: false, curses_reflected_to_self: true, reflected_ele_res_delta: -50.0, reflected_armour_red_flat: 1500.0 }
+    let vuln_def = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws, 82i32, true, vuln_ex)
+    assert vuln_def.ele_max_hit < base_def.ele_max_hit
+    assert vuln_def.phys_max_hit < base_def.phys_max_hit
+}

@@ -377,6 +377,9 @@ pub struct WarcryEntry {
     pub life_rec_pct_per_sec_cd: f64 = 0.0,
     pub paquate: bool = false,
     pub paquate_uses: [f64; 3] = [-100.0; 3],
+    pub paquate_gem_lv: i32 = 20i32,
+    pub vruun_aftermath: bool = false,
+    pub olroth_extra_empowers: i32 = 0i32,
 }
 
 pub fn WarcryEntry.empty() -> WarcryEntry {
@@ -564,6 +567,11 @@ pub struct UtilitySkillState {
     pub ic_run: CryRun = CryRun {},
     pub ic_paquate: bool = false,
     pub ic_paquate_uses: [f64; 3] = [-100.0; 3],
+    pub ic_paquate_gem_lv: i32 = 20i32,
+    pub ic_vruun_aftermath: bool = false,
+    pub ic_olroth_extra_empowers: i32 = 0i32,
+    pub has_ice_crystals: bool = false,
+    pub has_ice_fragments: bool = false,
     pub ic_combust_on_death_pct: f64 = 0.0,
     pub ic_combust_base_hit_dmg: f64 = 0.0,
     pub ic_corpse_power: f64 = 1.0,

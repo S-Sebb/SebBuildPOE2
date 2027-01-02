@@ -2219,11 +2219,22 @@ pub fn step_utility_casts_session(
         }
         let life = if st.util.ic_paquate { paquate_cost(mut st.util.ic_paquate_uses, t, cfg.max_life) } else { 0.0 }
         let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, life, true, false, .InfernalCry, st.util.wc_atziri_loss_pct)
+        if st.util.ic_paquate {
+            let tp_targets = if st.scenario.is_boss() { 1.0 } else { 5.0 }
+            st.total_non_ailment_dot_dmg += paquate_twisted_pact_dmg(st.util.ic_paquate_gem_lv, life, st.scenario.is_boss(), tp_targets)
+        }
+        if st.util.ic_vruun_aftermath {
+            let vsrc = VruunIceSources { crystals: st.util.has_ice_crystals, fragments: st.util.has_ice_fragments }
+            st.total_direct_dmg += vruun_aftermath_detonation_dmg(st.util.ic_paquate_gem_lv, vsrc, st.scenario.is_boss())
+        }
         record_manual_use(mut st, ACT_INFERNAL_CRY)
         st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
         record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
         let run = st.util.ic_run
-        st.util.empowered_left = st.util.ic_cry.shout(mut run, mut st, cfg, t, st.util.next_warcry_t)
+        let vsrc_e = VruunIceSources { crystals: st.util.has_ice_crystals, fragments: st.util.has_ice_fragments }
+        let ic_extra = st.util.ic_olroth_extra_empowers
+            + (if st.util.ic_vruun_aftermath { vruun_aftermath_bonus_empowered(vsrc_e) } else { 0i32 })
+        st.util.empowered_left = st.util.ic_cry.shout(mut run, mut st, cfg, t, st.util.next_warcry_t) + ic_extra
         st.util.ic_run = run
         let ic_cd = st.util.ic_cd_s / khatal_cdr_mult(st, cfg, st.t)
         st.util.next_warcry_t = st.t + ic_cd
@@ -2267,11 +2278,22 @@ pub fn step_utility_casts_session(
             + (if st.util.warcries[wu].paquate { paquate_cost(mut st.util.warcries[wu].paquate_uses, t, cfg.max_life) } else { 0.0 })
         let reset_ch: bool = !st.util.warcries[wu].does_not_break_stealth
         let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, use_s, mana, life_c, reset_ch, false, .Warcry, st.util.wc_atziri_loss_pct)
+        if st.util.warcries[wu].paquate {
+            let tp_targets = if st.scenario.is_boss() { 1.0 } else { 5.0 }
+            st.total_non_ailment_dot_dmg += paquate_twisted_pact_dmg(st.util.warcries[wu].paquate_gem_lv, life_c, st.scenario.is_boss(), tp_targets)
+        }
+        if st.util.warcries[wu].vruun_aftermath {
+            let vsrc = VruunIceSources { crystals: st.util.has_ice_crystals, fragments: st.util.has_ice_fragments }
+            st.total_direct_dmg += vruun_aftermath_detonation_dmg(st.util.warcries[wu].paquate_gem_lv, vsrc, st.scenario.is_boss())
+        }
         record_manual_use(mut st, 1u64 << (40u64 + wu))
         st.activated_mask = st.activated_mask | ACT_WARCRY
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
         let run = st.util.warcries[wu].run
-        let wc_emp: i32 = st.util.warcries[wu].cry.shout(mut run, mut st, cfg, t, st.util.warcries[wu].next_t)
+        let vsrc_e = VruunIceSources { crystals: st.util.has_ice_crystals, fragments: st.util.has_ice_fragments }
+        let wc_extra = st.util.warcries[wu].olroth_extra_empowers
+            + (if st.util.warcries[wu].vruun_aftermath { vruun_aftermath_bonus_empowered(vsrc_e) } else { 0i32 })
+        let wc_emp: i32 = st.util.warcries[wu].cry.shout(mut run, mut st, cfg, t, st.util.warcries[wu].next_t) + wc_extra
         st.util.warcries[wu].run = run
         on_support_warcry(mut st, cfg, mut session, t, st.util.warcries[wu].cry.radius_m)
         let wc_cd = st.util.warcries[wu].cd_s / khatal_cdr_mult(st, cfg, st.t)

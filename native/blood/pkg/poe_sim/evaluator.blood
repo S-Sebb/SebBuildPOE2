@@ -2193,6 +2193,17 @@ pub struct SupportFoldMeta {
     pub can_only_damage_low_life: bool = false,
     pub is_invocation_triggered: bool = false,
     pub armour_break_pct_of_chaos_dmg: f64 = 0.0,
+    // Wave 2A W2-L2 lineage/shared support metadata.
+    pub ward_cost_flat: f64 = 0.0,
+    pub ward_cost_pct_max_ward: f64 = 0.0,
+    pub added_phys_pct_ward_cost: f64 = 0.0,
+    pub added_cold_pct_ward_cost: f64 = 0.0,
+    pub phys_can_freeze: bool = false,
+    pub empower_extra_skills: i32 = 0i32,
+    pub extra_fissures: i32 = 0i32,
+    pub extra_crossbow_bolts: i32 = 0i32,
+    pub load_bolt_on_kill_pct: f64 = 0.0,
+    pub curse_zone: bool = false,
 }
 
 pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
@@ -2431,18 +2442,48 @@ priv fn resolve_skill_and_supports_with_proj(
                         }
                         if mp.lineage.has(sebbuild.poe_gems.LINEAGE_RATHA)
                             && (has_skill_type_tag(world, spec, "CrossbowSkill") || has_skill_type_tag(world, spec, "CrossbowAmmoSkill")) {
-                            // #133 expected throughput for a dodge reload (4 bolts, +3 capacity).
-                            se.more_attack_speed = se.more_attack_speed * 1.12
+                            se.more_attack_speed = se.more_attack_speed * sebbuild.poe_sim_timeline.ratha_assault_throughput_mult(mp.extra_crossbow_bolts, is_boss)
                         }
                         if mp.lineage.has(sebbuild.poe_gems.LINEAGE_DARKTONGUE) { meta.cannot_pin = true }
                         if mp.lineage.has(sebbuild.poe_gems.LINEAGE_TASALIO) && has_skill_type_tag(world, spec, "PerfectTiming") {
-                            // #133 expected 1.5 stacks (the timing window shrinks on success).
-                            se.more_damage = se.more_damage * (1.0 + 1.5 * 0.15)
+                            // Exact 4-state Markov chain steady state for 1.0.0 rework (3 stacks, +15%/stack, -50% window/stack).
+                            se.more_damage = se.more_damage * sebbuild.poe_sim_timeline.tasalio_rhythm_expected_mult(0.75)
                         }
                         if mp.lineage.has(sebbuild.poe_gems.LINEAGE_SIONE) && is_sp && is_proj && !is_boss {
-                            se.more_damage = se.more_damage * 1.25
+                            se.more_damage = se.more_damage * sebbuild.poe_sim_timeline.sione_temper_expected_mult(is_boss)
+                        }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_TRICKSTERS_SHARD) && is_sp {
+                            se.more_damage = se.more_damage * sebbuild.poe_sim_timeline.tricksters_shard_mimic_mult(1.5, is_boss)
+                        }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_AMANAMU) && !is_boss && meta.gains.culls {
+                            se.more_damage = se.more_damage * sebbuild.poe_sim_timeline.amanamu_abyssal_buff_mult(meta.gains.culls, 0.35)
+                        }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_XIBAQUA) && !is_boss && has_skill_type_tag(world, spec, "Jumping") {
+                            // Conservative pack detonation bonus from 1.0.0 Fiery Reclamation (10% corpse max life Fire, 2m radius).
+                            se.more_damage = se.more_damage * 1.18
                         }
                     }
+                    if mp.extra_fissures > 0i32 {
+                        meta.extra_fissures = meta.extra_fissures + mp.extra_fissures
+                        se.more_damage = se.more_damage * sebbuild.poe_sim_timeline.extra_fissure_hit_mult(mp.extra_fissures, is_boss)
+                    }
+                    if mp.load_bolt_on_kill_pct > 0.0
+                        && (has_skill_type_tag(world, spec, "CrossbowSkill") || has_skill_type_tag(world, spec, "CrossbowAmmoSkill")) {
+                        meta.load_bolt_on_kill_pct = meta.load_bolt_on_kill_pct + mp.load_bolt_on_kill_pct
+                        se.more_attack_speed = se.more_attack_speed * sebbuild.poe_sim_timeline.arjun_medal_throughput_mult(mp.load_bolt_on_kill_pct, is_boss)
+                    }
+                    if mp.can_only_damage_low_life && !is_boss {
+                        // Einhar's Beastrite: stealing 2 Rare monster mods for 300s in clear/exp (0 in solo boss).
+                        se.more_damage = se.more_damage * sebbuild.poe_sim_timeline.einhar_rare_mod_buff_mult(is_boss, 20.0)
+                    }
+                    meta.ward_cost_flat = meta.ward_cost_flat + mp.ward_cost_flat
+                    meta.ward_cost_pct_max_ward = meta.ward_cost_pct_max_ward + mp.ward_cost_pct_max_ward
+                    meta.added_phys_pct_ward_cost = meta.added_phys_pct_ward_cost + mp.added_phys_pct_ward_cost
+                    meta.added_cold_pct_ward_cost = meta.added_cold_pct_ward_cost + mp.added_cold_pct_ward_cost
+                    meta.phys_can_freeze = meta.phys_can_freeze || mp.phys_can_freeze
+                    meta.empower_extra_skills = meta.empower_extra_skills + mp.empower_extra_skills
+                    meta.extra_crossbow_bolts = meta.extra_crossbow_bolts + mp.extra_crossbow_bolts
+                    meta.curse_zone = meta.curse_zone || mp.curse_zone
                     // `gem_lv_bonus`, `more_crit_dmg_bonus`, and `gain_extra_chaos` are already emitted
                     // by `poe_gems/support_effects.blood` into `SupportEffect.stat_deltas`,
                     // `more_crit_damage`, and `extra_phys_as[4]` and applied once by `hit_template.blood`.
@@ -3029,6 +3070,18 @@ priv fn build_template_opts(
     opts.more_accuracy_mult = sup_meta.more_accuracy
     opts.lucky_hits_while_surrounded = sup_meta.lucky_when_surrounded
     opts.can_only_damage_low_life = sup_meta.can_only_damage_low_life
+    if sup_meta.ward_cost_pct_max_ward > 0.0 {
+        let rw_max: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
+        let (add_p, add_c, _) = sebbuild.poe_sim_timeline.olroth_hubris_ward_effect(
+            rw_max, sup_meta.ward_cost_pct_max_ward, sup_meta.added_phys_pct_ward_cost, sup_meta.added_cold_pct_ward_cost,
+        )
+        opts.extra_flat_phys_add = opts.extra_flat_phys_add + add_p
+        opts.extra_flat_cold_add = opts.extra_flat_cold_add + add_c
+    }
+    opts.phys_can_freeze = sup_meta.phys_can_freeze
+    if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_TUL_AVALANCHE) && sk_spec.is_spell {
+        opts.extra_more_damage_mult = opts.extra_more_damage_mult * sebbuild.poe_sim_timeline.tul_avalanche_expected_echo_mult(ws_stats.block_pct, 1.5, 0.8)
+    }
     opts.has_garukhan = sup_meta.bifurcates_crits
     if sk_spec.is_attack { opts.inc_atk_low_life += low_life_buff_damage(world, state, ws) }
     opts.embitter = sup_meta.embitter
@@ -4687,6 +4740,19 @@ pub struct TimelineRunFlags {
     pub replay: sebbuild.poe_sim_timeline.PackReplay = sebbuild.poe_sim_timeline.PackReplay {},
     pub has_tangmazu: bool = false,
     pub has_vilenta: bool = false,
+    pub has_arbiters_reach: bool = false,
+    pub has_helbrym: bool = false,
+    pub has_ice_crystals: bool = false,
+    pub has_ice_fragments: bool = false,
+    pub has_hayoxi: bool = false,
+    pub hayoxi_curse_lv: i32 = 20i32,
+    pub has_doedre: bool = false,
+    pub doedre_curse_lv: i32 = 20i32,
+    pub has_kalisa: bool = false,
+    pub kalisa_curse_dur_s: f64 = 8.0,
+    pub has_guatelitzi: bool = false,
+    pub ward_cost_drain: f64 = 0.0,
+    pub olroth_extra_empowers: i32 = 0i32,
     pub culmination_rate: [f64; 4] = [0.0; 4],
     pub practiced_combo: [bool; 4] = [false; 4],
     pub combo_ailith: [bool; 4] = [false; 4],
@@ -5926,6 +5992,9 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             wc.cry = cry_traits(world, sk, ws_stats, 4.0)
             wc.paquate = sup_paquate
+            wc.paquate_gem_lv = eff_lv
+            wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
+            wc.olroth_extra_empowers = if sk.supports.contains("Olroth's Conviction") { 2i32 } else { 0i32 }
             rf.intimidate = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "whispers of the damned" {
@@ -5946,6 +6015,10 @@ priv fn scan_timeline_run_flags_for_ws(
                 + (if rf.gemling_alt_quality { 0.10 * eff_q } else { 0.0 })
             wc.fate_link_share = 0.25
             wc.cry = cry_traits(world, sk, ws_stats, 6.0)
+            wc.paquate = sup_paquate
+            wc.paquate_gem_lv = eff_lv
+            wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
+            wc.olroth_extra_empowers = if sk.supports.contains("Olroth's Conviction") { 2i32 } else { 0i32 }
             rf.whispers = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "infernal cry" {
@@ -5962,6 +6035,10 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.ic_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             rf.ic_combust_on_death_pct = 0.0
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
+        } else if sn == "frost wall" || sn == "grim pillars" || sn == "ice nova" {
+            rf.has_ice_crystals = true
+        } else if sn == "escape shot" || sn == "shard of winter" {
+            rf.has_ice_fragments = true
         } else if curse_min_level(sn) > 0i32 {
             // Imported builds can mark self-cast curses as utility skills.
             let sb = ws_stats.stats
@@ -5973,6 +6050,18 @@ priv fn scan_timeline_run_flags_for_ws(
             if resolve_curse(world, state, sk, sn, eff_lv, ws_bit, ws_stats, prism_bonuses, mods, rf.gemling_alt_quality, rf.costly_type >= 0i32) is .Some(c) {
                 rf.curses.push(c)
                 rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
+            }
+            if sk.supports.contains("Hayoxi's Fulmination") {
+                rf.has_hayoxi = true
+                rf.hayoxi_curse_lv = std.num.max(rf.hayoxi_curse_lv, eff_lv)
+            }
+            if sk.supports.contains("Doedre's Undoing") {
+                rf.has_doedre = true
+                rf.doedre_curse_lv = std.num.max(rf.doedre_curse_lv, eff_lv)
+            }
+            if sk.supports.contains("Kalisa's Crescendo") {
+                rf.has_kalisa = true
+                rf.kalisa_curse_dur_s = std.f64.max(rf.kalisa_curse_dur_s, mods.duration * 8.0)
             }
         } else if sebbuild.poe_types.norm_key(sk.role) == "curse" {
             rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
@@ -6660,7 +6749,9 @@ priv fn eval_step_with_ctx(
     out.gem_min_lv = ctx.gem_min_lv
     out.eff_shock_val = ctx.eff_shock_val
     out.shock_chance_mult = ctx.shock_chance_mult
-    out.more_freeze_buildup = ctx.more_freeze_buildup * (if fmark_target_on { 1.0 + ctx.fmark_freeze_buildup_more } else { 1.0 })
+    out.more_freeze_buildup = ctx.more_freeze_buildup
+        * (if fmark_target_on { 1.0 + ctx.fmark_freeze_buildup_more } else { 1.0 })
+        * (if ctx.lineage.has(sebbuild.poe_gems.LINEAGE_OLROTH_HUBRIS) { 1.65 } else { 1.0 })
     out.more_ignite_mag = ctx.more_ignite_mag
     out.more_ailment_mag = ctx.more_ailment_mag
     out.ignite_faster_pct = ctx.ignite_faster_pct
@@ -7098,7 +7189,12 @@ priv fn build_utility_state(
         u.ic_cd_s = rf.ic_cd_s
         for link in rf.ic_supports.view_of() {
             if link == "Paquate's Pact" { u.ic_paquate = true }
+            if link == "Vruun's Aftermath" { u.ic_vruun_aftermath = true }
+            if link == "Olroth's Conviction" { u.ic_olroth_extra_empowers = u.ic_olroth_extra_empowers + 2i32 }
         }
+        u.ic_paquate_gem_lv = rf.ic_gem_lv
+        u.has_ice_crystals = rf.has_ice_crystals
+        u.has_ice_fragments = rf.has_ice_fragments
         u.ic_life_rec_pct_per_sec_cd = rf.ic_life_rec_pct_per_sec_cd
         u.ic_mana = rf.ic_mana
         u.ic_combust_on_death_pct = 0.0
@@ -10048,6 +10144,32 @@ priv fn build_defense_extras_for_ws(
         for sn in sk.supports.view_of() {
             if sn == "Atziri's Allure" { ex.has_atziri_allure = true }
             if sn == "Seraph's Heart" { ex.has_seraphs_heart = true }
+            if !bare_pob && sn == "Arbiter's Reach" {
+                ex.guard_amount = ex.guard_amount + sebbuild.poe_sim_timeline.arbiter_reach_guard(ws_stats.max_life)
+            }
+            if !bare_pob && sn == "Helbrym's Hide" {
+                let (h_guard, h_rage) = sebbuild.poe_sim_timeline.helbrym_composure_effect(ws_stats.max_life, 30.0, 0.25)
+                ex.guard_amount = ex.guard_amount + h_guard
+                ex.combat_rage = ex.combat_rage + h_rage
+            }
+            if !bare_pob && sn == "Olroth's Conviction" {
+                let rw_max: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
+                ex.ward_cost_drain = ex.ward_cost_drain + sebbuild.poe_sim_timeline.olroth_conviction_ward_drain(rw_max, 500.0)
+            }
+            if !bare_pob && (sn == "Olroth's Hubris" || sn == "Runic Infusion") {
+                let rw_max: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
+                let (_, _, w_drain) = sebbuild.poe_sim_timeline.olroth_hubris_ward_effect(rw_max, 20.0, 0.0, 0.0)
+                ex.ward_cost_drain = ex.ward_cost_drain + w_drain
+            }
+        }
+    }
+    if !bare_pob {
+        let rc = collect_reflected_self_curse(rf.curses.view_of())
+        if rc.active {
+            ex.curses_reflected_to_self = true
+            ex.reflected_ele_res_delta = rc.ele_res_delta
+            ex.reflected_chaos_res_delta = rc.chaos_res_delta
+            ex.reflected_armour_red_flat = rc.armour_reduction_flat
         }
     }
     ex.is_surrounded = state.assume_surrounded
@@ -13818,6 +13940,15 @@ priv fn evaluate_ordered_windows(
             if b_jwl.flesh_crucible_less_dmg_mult != 1.0 && b_jwl.flesh_crucible_less_dmg_mult > 0.0 {
                 b_opts.extra_more_damage_mult = b_opts.extra_more_damage_mult * b_jwl.flesh_crucible_less_dmg_mult
             }
+            let b_rc = collect_reflected_self_curse(b_tl_flags_pre.curses.view_of())
+            if b_rc.active {
+                if b_rc.enfeeble_less_dmg > 0.0 {
+                    b_opts.extra_more_damage_mult = b_opts.extra_more_damage_mult * std.f64.max(0.15, 1.0 - b_rc.enfeeble_less_dmg)
+                }
+                if b_rc.temp_chains_slow > 0.0 {
+                    b_opts.extra_more_as_mult = b_opts.extra_more_as_mult * std.f64.max(0.20, 1.0 - b_rc.temp_chains_slow)
+                }
+            }
             let ws_b_sk = apply_support_meta_to_ws_stats(b_stats, b_spec_tpl.id, b_meta)
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec_tpl, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             // Audit A #19: `hit_template.blood:1600-1601` already divides `cooldown_s` by `cdr_rate`
@@ -13856,6 +13987,16 @@ priv fn evaluate_ordered_windows(
                 b_is_strike, b_is_slam, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta, b_ic_sups.view_of(),
             )
             boss_tl = rep
+            if b_tl_flags.has_hayoxi {
+                let hy_dps = sebbuild.poe_sim_timeline.hayoxi_annihilation_dps(b_tl_flags.hayoxi_curse_lv, boss_dur_s, true)
+                boss_tl.dps = boss_tl.dps + hy_dps
+                boss_tl.total_damage = boss_tl.total_damage + hy_dps * boss_dur_s
+            }
+            if b_tl_flags.has_doedre {
+                let dd_dps = sebbuild.poe_sim_timeline.doedre_witchtoad_dps(b_tl_flags.doedre_curse_lv, true)
+                boss_tl.dps = boss_tl.dps + dd_dps
+                boss_tl.total_damage = boss_tl.total_damage + dd_dps * boss_dur_s
+            }
             keep_weakest(mut weak, mut weak_seen, b_ws, rep.weakness)
             fights.push((boss_tl.pools.clone(), boss_tl.low_pools.clone(), boss_tl.charm_cover))
             played = played | (1u8 << (b_ws - 1u8))
@@ -13921,6 +14062,15 @@ priv fn evaluate_ordered_windows(
             c_opts.projectile_component_active = c_proj_active
             if c_jwl.flesh_crucible_less_dmg_mult != 1.0 && c_jwl.flesh_crucible_less_dmg_mult > 0.0 {
                 c_opts.extra_more_damage_mult = c_opts.extra_more_damage_mult * c_jwl.flesh_crucible_less_dmg_mult
+            }
+            let c_rc = collect_reflected_self_curse(c_tl_flags_pre.curses.view_of())
+            if c_rc.active {
+                if c_rc.enfeeble_less_dmg > 0.0 {
+                    c_opts.extra_more_damage_mult = c_opts.extra_more_damage_mult * std.f64.max(0.15, 1.0 - c_rc.enfeeble_less_dmg)
+                }
+                if c_rc.temp_chains_slow > 0.0 {
+                    c_opts.extra_more_as_mult = c_opts.extra_more_as_mult * std.f64.max(0.20, 1.0 - c_rc.temp_chains_slow)
+                }
             }
             let ws_c_sk = apply_support_meta_to_ws_stats(c_stats, c_spec_tpl.id, c_meta)
             let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_c_sk, c_spec_tpl, eq_c, c_sups.view_of(), clear_enemy, c_opts)
@@ -14181,8 +14331,8 @@ priv fn evaluate_ordered_windows(
     } else {
         0.0
     }
-    ex1_cbt.combat_rage = if max_rage_ws1 > 0.0 { max_rage_ws1 * 0.5 } else { 0.0 }
-    ex2_cbt.combat_rage = if max_rage_ws2 > 0.0 { max_rage_ws2 * 0.5 } else { 0.0 }
+    ex1_cbt.combat_rage = ex1_cbt.combat_rage + (if max_rage_ws1 > 0.0 { max_rage_ws1 * 0.5 } else { 0.0 })
+    ex2_cbt.combat_rage = ex2_cbt.combat_rage + (if max_rage_ws2 > 0.0 { max_rage_ws2 * 0.5 } else { 0.0 })
     let hurt_ws1 = ws1_stats.clone()
     let hurt_ws2 = ws2_stats.clone()
     hurt_ws1.max_es = most_es(ws1_stats)

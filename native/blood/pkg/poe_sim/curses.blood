@@ -193,7 +193,11 @@ fn resolve_curse(
     c.cast_s = if c.is_aura || c.is_triggered { 0.0 } else { 0.70 / std.f64.max(0.25, 1.0 + cast_inc / 100.0) }
     // tree-1.0.0.json node 47759 (Whispers of Doom): Double Activation Delay of Curses (aura stays 0.0s).
     let wod_delay_mult = if !c.is_aura && (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_WHISPERS_OF_DOOM) != 0u64 { 2.0 } else { 1.0 }
-    c.delay_s = if c.is_aura { 0.0 } else { 1.5 * m.delay * wod_delay_mult / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0) }
+    c.delay_s = if c.is_aura || sk.supports.contains("Cursed Ground") || sk.supports.contains("Doedre's Undoing") || sk.supports.contains("Hayoxi's Fulmination") {
+        0.0
+    } else {
+        1.5 * m.delay * wod_delay_mult / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0)
+    }
     let eff = sb.get(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC) + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF)
         + sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
     c.mana_cost = if c.is_aura { 0.0 } else { CURSE_COST[(lv - 3i32).to_u64()] * m.cost / std.f64.max(0.1, 1.0 + eff / 100.0) }
@@ -222,15 +226,23 @@ priv fn configure_curses(
     }
 }
 
+// Collect reflected self-curse penalties from all Atziri's Allure-linked Curses on a weapon set.
+pub fn collect_reflected_self_curse(curses: [sebbuild.poe_sim_timeline.CurseEntry]) -> sebbuild.poe_sim_timeline.ReflectedSelfCurse {
+    let out = sebbuild.poe_sim_timeline.ReflectedSelfCurse {}
+    for c in curses {
+        out.add_curse(c)
+    }
+    out
+}
+
 // Keywords.txt:1562-1566: one Curse on a target at a time, more only with "additional Curse".
 fn check_curses(curses: [sebbuild.poe_sim_timeline.CurseEntry], sb: sebbuild.poe_types.StatBlock, ws: u8, mut errors: Vec<str>) {
-    // Atziris_Allure.txt: its Curse ignores the limit, but you get it too. On you only Despair is simulated.
+    // Atziris_Allure.txt (1.0.0): Curse ignores the limit, and reflected penalties on the player
+    // (Enfeeble, Temporal Chains, Despair, Elemental Weakness, Vulnerability) are simulated in
+    // defense_ehp.blood and evaluator.blood via ReflectedSelfCurse.
     let counted = 0i32
     for c in curses {
         if !c.reflected { counted += 1i32 }
-        if c.reflected && (c.less_damage > 0.0 || c.slow > 0.0) {
-            errors.push("WS${ws} Atziri's Allure would put Enfeeble or Temporal Chains on you, which is not simulated")
-        }
     }
     let limit = 1i32 + sb.get(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT).to_i32()
     if counted > limit {

@@ -147,6 +147,10 @@ pub struct DefenseExtras {
     pub charge_reg_end_more_def_pct: f64 = 0.0,
     pub has_atziri_allure: bool = false,
     pub curses_reflected_to_self: bool = false,
+    pub reflected_ele_res_delta: f64 = 0.0,
+    pub reflected_chaos_res_delta: f64 = 0.0,
+    pub reflected_armour_red_flat: f64 = 0.0,
+    pub ward_cost_drain: f64 = 0.0,
     pub reflect_shock_to_self: bool = false,
     pub has_abyssus: bool = false,
     pub max_rage: f64 = 0.0,
@@ -549,24 +553,27 @@ fn resolve_net_resistances(
     let has_raw: bool = raw_f != 0.0 || raw_c != 0.0 || raw_l != 0.0
     let ov_mask: u64 = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_RES_OVERRIDE_MASK).to_u64()
     let stat_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE_RES_PCT)
-    let curse_delta: f64 = if eff_self_cursed { -12.0 } else { 0.0 }
+    let has_explicit_reflected: bool = ex.reflected_ele_res_delta < 0.0 || ex.reflected_chaos_res_delta < 0.0
+    let fallback_delta: f64 = if eff_self_cursed && !has_explicit_reflected { -12.0 } else { 0.0 }
+    let ele_curse_delta: f64 = fallback_delta + (if eff_self_cursed { ex.reflected_ele_res_delta } else { 0.0 })
+    let chaos_curse_delta: f64 = fallback_delta + (if eff_self_cursed { ex.reflected_chaos_res_delta } else { 0.0 })
 
     let net_fire: f64 = resolve_single_ele_res(
         ws_stats.res[1u64], raw_f, has_raw, (ov_mask & 1u64) != 0u64,
-        curse_delta, ex.campaign_fire_res_pct + ex.act_ele_res_penalty_pct,
+        ele_curse_delta, ex.campaign_fire_res_pct + ex.act_ele_res_penalty_pct,
         stat_inc, ex.inc_ele_res_pct, max_res_f,
     )
     let net_cold: f64 = resolve_single_ele_res(
         ws_stats.res[2u64], raw_c, has_raw, (ov_mask & 2u64) != 0u64,
-        curse_delta, ex.campaign_cold_res_pct + ex.act_ele_res_penalty_pct,
+        ele_curse_delta, ex.campaign_cold_res_pct + ex.act_ele_res_penalty_pct,
         stat_inc, ex.inc_ele_res_pct, max_res_c,
     )
     let net_light: f64 = resolve_single_ele_res(
         ws_stats.res[3u64], raw_l, has_raw, (ov_mask & 4u64) != 0u64,
-        curse_delta, ex.campaign_light_res_pct + ex.act_ele_res_penalty_pct,
+        ele_curse_delta, ex.campaign_light_res_pct + ex.act_ele_res_penalty_pct,
         stat_inc, ex.inc_ele_res_pct, max_res_l,
     )
-    let net_chaos: f64 = std.f64.min(ws_stats.max_res[4u64], ws_stats.res[4u64] + curse_delta + ex.campaign_chaos_res_pct)
+    let net_chaos: f64 = std.f64.min(ws_stats.max_res[4u64], ws_stats.res[4u64] + chaos_curse_delta + ex.campaign_chaos_res_pct)
 
     if apply_seraph {
         let sf: f64 = seraph_eff_res(net_fire)
@@ -819,7 +826,7 @@ pub fn compute_defense_for_ws_with(
     let eff_armour: f64 = if bare {
         std.f64.max(0.0, ws_stats.armour - ws_stats.combat_leech_armour)
     } else {
-        std.f64.max(0.0, ws_stats.armour) * vengeful_fury_armour_mult(ws_stats, ex)
+        std.f64.max(0.0, ws_stats.armour * vengeful_fury_armour_mult(ws_stats, ex) - ex.reflected_armour_red_flat)
     }
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     // CalcDefence.lua:2604-2629: this share of Evasion Rating counts next to the Armour.
@@ -1043,11 +1050,11 @@ pub fn compute_defense_for_ws_with(
         cm_s = cm_s * first_hit_defl_m
     }
 
-    let eff_ward_combat: f64 = if ex.runic_ward_max > 0.0 {
+    let eff_ward_combat: f64 = std.f64.max(0.0, (if ex.runic_ward_max > 0.0 {
         ex.runic_ward_max
     } else {
         std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX))
-    }
+    }) - (if bare { 0.0 } else { ex.ward_cost_drain }))
 
     if !bare {
         let rw_guard: f64 = std.f64.max(0.0, eff_ward_combat + ex.guard_amount)
@@ -1368,7 +1375,7 @@ priv fn estimate_pob2_total_ehp_core(
     // PoB2 counts no stage of Wind Dancer unless the user enters one, so neither does the floor.
     let wind_dancer: f64 = if include_combat_mods { 1.0 + 0.10 * wind_dancer_stages_for(ws_stats, ex, base_ev, enemy_acc, ev_cap, enemy.every_s()) } else { 1.0 }
     let eff_ev: f64 = base_ev * wind_dancer
-    let eff_armour: f64 = std.f64.max(0.0, armour_ov) * (if include_combat_mods { armour_hit_mult(ws_stats, hit) } else { 1.0 })
+    let eff_armour: f64 = std.f64.max(0.0, armour_ov * (if include_combat_mods { armour_hit_mult(ws_stats, hit) } else { 1.0 }) - (if include_combat_mods { ex.reflected_armour_red_flat } else { 0.0 }))
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let evade_c_raw: f64 = if ex.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc) }
     let evade_c: f64 = apply_unlucky_evade(evade_c_raw, ex.unlucky_evade, ev_cap)
@@ -1637,11 +1644,11 @@ pub fn estimate_combat_ehp_for_ws_full(
     }
     let max_blk_cap_frac: f64 = if has_blk_buff { max_blk_pct / 100.0 } else { 0.75 }
 
-    let eff_rw: f64 = if ex.runic_ward_max > 0.0 {
+    let eff_rw: f64 = std.f64.max(0.0, (if ex.runic_ward_max > 0.0 {
         ex.runic_ward_max
     } else {
         ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
-    }
+    }) - ex.ward_cost_drain)
     let eff_guard: f64 = ex.guard_amount + add_guard
     let eff_abyssus: f64 = effective_abyssus_inc_taken_pct(ws_stats, ex)
 

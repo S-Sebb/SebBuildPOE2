@@ -275,6 +275,19 @@ pub struct SupportMechParams {
     pub extra_crossbow_bolts: i32 = 0i32,
     pub reload_speed_more_mult: f64 = 1.0,
     pub ammo_preserve_chance_pct: f64 = 0.0,
+    // Wave 2A W2-L2 generic support mechanic fields (shared across lineage & standard supports).
+    pub ward_cost_pct_max_ward: f64 = 0.0,
+    pub added_phys_pct_ward_cost: f64 = 0.0,
+    pub added_cold_pct_ward_cost: f64 = 0.0,
+    pub phys_can_freeze: bool = false,
+    pub empower_extra_skills: i32 = 0i32,
+    pub load_bolt_on_kill_pct: f64 = 0.0,
+    pub storm_move_speed_pct: f64 = 0.0,
+    pub curse_zone: bool = false,
+    pub randomise_dmg_mean_pct: f64 = 0.0,
+    pub randomise_aoe_mean_pct: f64 = 0.0,
+    pub randomise_proj_speed_mean_pct: f64 = 0.0,
+    pub randomise_cost_recover_mean_pct: f64 = 0.0,
 }
 
 pub fn SupportMechParams.has_flag(m: SupportMechParams, flag: u64) -> bool {
@@ -923,6 +936,32 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.ward_cost_pct_of_cost = val / 100.0
         } else if key == "base_ward_cost_+" {
             mech.ward_cost_flat = val
+        } else if key == "base_ward_cost_+_%_of_maximum_ward" {
+            mech.ward_cost_pct_max_ward = mech.ward_cost_pct_max_ward + val
+        } else if key == "added_physical_damage_%_ward_cost" {
+            mech.added_phys_pct_ward_cost = mech.added_phys_pct_ward_cost + val
+        } else if key == "added_cold_damage_%_ward_cost" {
+            mech.added_cold_pct_ward_cost = mech.added_cold_pct_ward_cost + val
+        } else if key == "support_empowers_x_additional_other_skills" {
+            mech.empower_extra_skills = mech.empower_extra_skills + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "base_number_of_additional_fissures" {
+            mech.extra_fissures = mech.extra_fissures + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "support_double_barrel_number_of_crossbow_bolts_+" {
+            mech.extra_crossbow_bolts = mech.extra_crossbow_bolts + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "chance_to_load_a_bolt_on_killing_an_enemy_%" {
+            mech.load_bolt_on_kill_pct = mech.load_bolt_on_kill_pct + val
+        } else if key == "support_storm_skill_limit_+" {
+            mech.extra_limit = mech.extra_limit + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "support_approaching_storms_movement_speed_+%_final" {
+            mech.storm_move_speed_pct = mech.storm_move_speed_pct + val
+        } else if key == "support_randomise_lower_damage_+%_final" || key == "support_randomise_higher_damage_+%_final" {
+            mech.randomise_dmg_mean_pct = mech.randomise_dmg_mean_pct + 0.5 * val
+        } else if key == "support_randomise_lower_aoe_+%_final" || key == "support_randomise_higher_aoe_+%_final" {
+            mech.randomise_aoe_mean_pct = mech.randomise_aoe_mean_pct + 0.5 * val
+        } else if key == "support_randomise_lower_projectile_speed_+%_final" || key == "support_randomise_higher_projectile_speed_+%_final" {
+            mech.randomise_proj_speed_mean_pct = mech.randomise_proj_speed_mean_pct + 0.5 * val
+        } else if key == "support_randomise_lower_recover_%_cost_on_use" || key == "support_randomise_higher_recover_%_cost_on_use" {
+            mech.randomise_cost_recover_mean_pct = mech.randomise_cost_recover_mean_pct + 0.5 * val
         } else if key == "added_cooldown_count_if_not_instant"
             || key == "base_added_cooldown_count"
         {
@@ -1185,6 +1224,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             // Einhar's Beastrite (supports_1.0.1.json:14089-14112):
             // "Supported Skills can only Damage Low Life Enemies".
             mech.can_only_damage_low_life = true
+        } else if g == "physical_damage_can_freeze" {
+            mech.phys_can_freeze = true
+        } else if g == "curse_apply_as_curse_zone" {
+            mech.curse_zone = true
         } else if g == "support_active_skill_consume_enemy_freeze_to_apply_chill" {
             mech.consumed_freeze_chills = true
         } else if g == "consume_enemy_fully_broken_armour_to_trigger_armour_implosion" {
@@ -1253,6 +1296,21 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         // PoE2 1.0.1 explicit-only support (empty constant_stats):
         // "10% Surpassing Chance to gain an Endurance Charge per Power of enemies Fully Armour Broken by Supported Skills".
         flags = flags | SMFLAG_BREAK_ENDURANCE
+    }
+
+    // Fold uniform-mean randomise pairs (Ixchel's Torment / Fluke).
+    if mech.randomise_dmg_mean_pct != 0.0 {
+        more_damage = mul_pct(more_damage, mech.randomise_dmg_mean_pct)
+    }
+    if mech.randomise_aoe_mean_pct != 0.0 {
+        more_aoe = mul_pct(more_aoe, mech.randomise_aoe_mean_pct)
+    }
+    if mech.randomise_proj_speed_mean_pct != 0.0 {
+        mech.more_proj_speed = mul_pct(mech.more_proj_speed, mech.randomise_proj_speed_mean_pct)
+    }
+    if mech.randomise_cost_recover_mean_pct > 0.0 {
+        let keep_frac: f64 = std.f64.clamp(1.0 - mech.randomise_cost_recover_mean_pct / 100.0, 0.0, 1.0)
+        cost_mult_pct = sebbuild.poe_types.lua_round(cost_mult_pct.to_f64() * keep_frac).to_u16()
     }
 
     mech.flags = flags

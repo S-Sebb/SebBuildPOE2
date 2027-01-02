@@ -64,9 +64,12 @@ priv fn apply_lineage_options(
         }
     }
     if lm.has(sebbuild.poe_gems.LINEAGE_ARBITER) && skill.is_spell && ignite && !attack {
-        opts.extra_more_ele_dmg_mult = opts.extra_more_ele_dmg_mult * 1.25
-        opts.no_phys_dmg = true
-        opts.no_chaos_dmg = true
+        // Keywords.txt:5148-5149,5244-5278: Elemental Archon lasts 10s with 20s recovery (1/3 base uptime),
+        // scaling with Archon duration, recovery speed, and effect modifiers from live_lines.
+        let al = live_lines(stats, false)
+        let (_, ele_m, non_ele_keep) = sebbuild.poe_sim_timeline.elemental_archon_cycle(al.archon_duration, al.archon_recovery, al.archon_effect)
+        opts.extra_more_ele_dmg_mult = opts.extra_more_ele_dmg_mult * ele_m
+        opts.non_ele_dmg_mult = opts.non_ele_dmg_mult * non_ele_keep
     }
     if lm.has(sebbuild.poe_gems.LINEAGE_DARKTONGUE) && pin {
         opts.has_bone_spire = true

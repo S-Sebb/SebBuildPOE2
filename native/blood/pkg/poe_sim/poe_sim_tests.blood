@@ -8513,11 +8513,13 @@ test "Enfeeble and Temporal Chains follow their gem level, the enemy's rarity an
         ws.stats.set(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT, 1.0)
         check_curses(both.view_of(), ws.stats, 2u8, mut errors)
         assert errors.len() == 1u64
-        // Atziri's Allure ignores the limit, but would put Enfeeble on you as well.
+        // Atziri's Allure ignores the curse limit and reflects Enfeeble onto the player (no longer rejected).
         ws.stats.set(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT, 0.0)
         both[0u64].reflected = true
         check_curses(both.view_of(), ws.stats, 2u8, mut errors)
-        assert errors.len() == 2u64 && errors[1u64].contains("Atziri's Allure")
+        assert errors.len() == 1u64
+        let rc_enf = collect_reflected_self_curse(both.view_of())
+        assert rc_enf.active && std.f64.abs(rc_enf.enfeeble_less_dmg - 0.28) < 1e-9
         let u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
         configure_curses(mut u, both.view_of(), 82i32, .Boss)
         assert u.curse_count == 2i32 && std.f64.abs(u.curses[0u64].less_damage - 0.14) < 1e-9

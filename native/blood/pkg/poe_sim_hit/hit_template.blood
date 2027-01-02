@@ -263,6 +263,11 @@ pub struct TemplateBuildOptions {
     // `more_non_*_mult` are ignored if the corresponding Attunement support is already in `supports`
     // (avoiding double-counting).
     pub open_wound_phys_taken_pct: f64 = 0.0,
+    // Wave 2A W2-L2 options (Olroth's Hubris / Runic Infusion / Arbiter's Ignition cycle).
+    pub extra_flat_phys_add: f64 = 0.0,
+    pub extra_flat_cold_add: f64 = 0.0,
+    pub phys_can_freeze: bool = false,
+    pub non_ele_dmg_mult: f64 = 1.0,
 }
 
 pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
@@ -1654,12 +1659,12 @@ pub fn build_skill_hit_template_with_opts(
     if skill.is_attack {
         let life_phys: f64 = std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_ADDED_PHYS_PCT_MAX_LIFE) / 100.0
         let mana_light: f64 = std.f64.max(0.0, ws_stats.max_mana) * sb.get(sebbuild.poe_types.STAT_ATK_LIGHT_MAX_PCT_MANA) / 100.0
-        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + life_phys + row.flat_min) * ad_scale
-        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + life_phys + row.flat_max) * ad_scale
+        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + life_phys + opts.extra_flat_phys_add + row.flat_min) * ad_scale
+        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + life_phys + opts.extra_flat_phys_add + row.flat_max) * ad_scale
         b_min[DT_FIRE] = (ws_stats.weapon_min[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN)) * ad_scale
         b_max[DT_FIRE] = (ws_stats.weapon_max[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX)) * ad_scale
-        b_min[DT_COLD] = (ws_stats.weapon_min[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN)) * ad_scale
-        b_max[DT_COLD] = (ws_stats.weapon_max[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX)) * ad_scale
+        b_min[DT_COLD] = (ws_stats.weapon_min[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN) + opts.extra_flat_cold_add) * ad_scale
+        b_max[DT_COLD] = (ws_stats.weapon_max[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX) + opts.extra_flat_cold_add) * ad_scale
         b_min[DT_LIGHT] = (ws_stats.weapon_min[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN)) * ad_scale
         b_max[DT_LIGHT] = (ws_stats.weapon_max[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX) + mana_light) * ad_scale
         b_min[DT_CHAOS] = (ws_stats.weapon_min[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MIN)) * ad_scale
@@ -1897,11 +1902,11 @@ pub fn build_skill_hit_template_with_opts(
     let eff_more_light: f64 = sup_more_light
 
     let base_more_by_type: [f64; 5] = [
-        sup_more_phys * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_phys * opts.non_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 }),
         sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_fire * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT) / 100.0) } else { 1.0 }),
         sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_cold * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT) / 100.0) } else { 1.0 }),
         sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_light * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_LIGHT_DMG_PCT) / 100.0) } else { 1.0 }),
-        sup_more_chaos * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_CHAOS_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_chaos * opts.non_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_CHAOS_DMG_PCT) / 100.0) } else { 1.0 }),
     ]
 
     // Speed & attack/cast time.
