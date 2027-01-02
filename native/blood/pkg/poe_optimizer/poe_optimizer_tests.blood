@@ -6531,3 +6531,152 @@ test "Blasphemy binding recognizes triggered_by and link supports, extra curse l
     assert extra_curse_limit_for_mask(snap, 2u8) == 0i32
     assert extra_curse_limit_for_mask(snap, 3u8) == 0i32
 }
+
+test "coupled weapon-set split seed separates Clear and Boss, frees Heralds, and shares non-Herald buffs" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let st = make_test_stage_result(8i32, "Mid", 100.0).state.clone()
+        st.build_id = spec.build_id.clone()
+        st.asc_nodes = [50098i32]
+        st.primary_clear_skill = "Blade of Night"
+        st.primary_boss_skill = "Shadow Assault"
+        st.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D1", base_name: "Crone Knife" },
+            sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "D2", base_name: "Honed Dagger" },
+        ]
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Blade of Night", role: "clear", enabled: true, gem_lv: 18i32, weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", role: "boss", enabled: true, gem_lv: 18i32, weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Thunder", role: "herald", enabled: true, gem_lv: 18i32, weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", role: "banner", enabled: true, gem_lv: 18i32, weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Into the Breach", role: "spirit", enabled: true, gem_lv: 18i32, weapon_sets_mask: 1u8 },
+        ]
+        // 1/1 detected as coupled.
+        assert primaries_share_active_set(st)
+        let .Some((seed, promoted)) = build_coupled_ws_split_seed_skills(world, st) else {
+            assert false
+            return
+        }
+        assert !primaries_share_active_set(seed)
+        assert seed.skills[0u64].weapon_sets_mask == 1u8
+        assert seed.skills[1u64].weapon_sets_mask == 2u8
+        assert seed.skills[2u64].weapon_sets_mask == 1u8
+        assert seed.skills[3u64].weapon_sets_mask == 3u8
+        assert seed.skills[4u64].weapon_sets_mask == 3u8
+        let saw_banner = false
+        let saw_spirit = false
+        for (_si, orig_m, is_ban) in promoted.view_of() {
+            assert orig_m == 1u8
+            if is_ban { saw_banner = true } else { saw_spirit = true }
+        }
+        assert saw_banner && saw_spirit
+
+        // 2/2 and 3/3 also detected as coupled; 3/3 frees Herald from Set II.
+        let st22 = st.clone()
+        st22.skills[0u64].weapon_sets_mask = 2u8
+        st22.skills[1u64].weapon_sets_mask = 2u8
+        assert primaries_share_active_set(st22)
+        let st33 = st.clone()
+        for i in 0u64..st33.skills.len() { st33.skills[i].weapon_sets_mask = 3u8 }
+        assert primaries_share_active_set(st33)
+        let .Some((seed33, _)) = build_coupled_ws_split_seed_skills(world, st33) else {
+            assert false
+            return
+        }
+        assert seed33.skills[0u64].weapon_sets_mask == 1u8
+        assert seed33.skills[1u64].weapon_sets_mask == 2u8
+        assert seed33.skills[2u64].weapon_sets_mask == 1u8
+        assert seed33.skills[3u64].weapon_sets_mask == 3u8
+        assert seed33.skills[4u64].weapon_sets_mask == 3u8
+
+        // Same primary skill is not a Clear/Boss split target.
+        let same_p = st.clone()
+        same_p.primary_clear_skill = "Shadow Assault"
+        assert !primaries_share_active_set(same_p)
+    }
+}
+
+priv fn eval_synthetic_ws_split(sh: [i32], w1: [i32], w2: [i32], split_skills: bool) -> f64 {
+    let c_has2 = is_node_in_slice(sh, 2i32) || (split_skills && is_node_in_slice(w1, 2i32))
+    let b_has3 = is_node_in_slice(sh, 3i32) || (split_skills && is_node_in_slice(w2, 3i32))
+    let c_has3 = is_node_in_slice(sh, 3i32) || (split_skills && is_node_in_slice(w1, 3i32))
+    let b_has2 = is_node_in_slice(sh, 2i32) || (split_skills && is_node_in_slice(w2, 2i32))
+    let clear_v = (if c_has2 { 0.25 } else { 0.0 }) + (if c_has3 { 0.01 } else { 0.0 })
+    let boss_v = (if b_has3 { 0.25 } else { 0.0 }) + (if b_has2 { 0.01 } else { 0.0 })
+    let swap_pen = if split_skills { 0.02 } else { 0.0 }
+    clear_v + boss_v - swap_pen
+}
+
+test "coupled weapon-set split escapes single-set local optimum on synthetic tree" {
+    let f_sm = sebbuild.poe_types.NODE_FLAG_SMALL
+    // Root 0 connected to shared trunk 1, which branches to clear-only node 2 (sid 0)
+    // and boss-only node 3 (sid 1). Budget = 2 (shared 1 + either 2 or 3, or split: shared 1 + ws1={2} + ws2={3}).
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: 4i32,
+        root_idx: 0i32,
+        adj_off: [0i32, 1i32, 4i32, 5i32, 6i32],
+        adj_dst: [1i32, 0i32, 2i32, 3i32, 1i32, 1i32],
+        raw_ids: [100i32, 101i32, 102i32, 103i32],
+        flags: [f_sm, f_sm, f_sm, f_sm],
+        xs: [0.0, 1.0, 2.0, 2.0],
+        ys: [0.0, 0.0, 1.0, -1.0],
+        unlock_node: [],
+        unlock_off: [0i32],
+        unlock_req: [],
+        stat_off: [0i32, 0i32, 0i32, 1i32, 2i32],
+        stat_ids: [0u16, 1u16],
+        stat_vals: [1.0, 1.0],
+        names: ["root", "trunk", "clear_node", "boss_node"],
+    }
+    let masks = sebbuild.poe_tree_solver.build_flag_masks(csr)
+    let r_clear = sebbuild.poe_tree_solver.StatJacobianRow { boss: 0.0, clear: 0.30, exp_clear: 0.20, pool: 0.0, ehp: 0.0, mana: 0.0 }
+    let r_boss = sebbuild.poe_tree_solver.StatJacobianRow { boss: 0.30, clear: 0.0, exp_clear: 0.0, pool: 0.0, ehp: 0.0, mana: 0.0 }
+    let jac = sebbuild.poe_tree_solver.StatJacobian {
+        rows: [r_clear, r_boss],
+        active_keys: [0u16, 1u16],
+        base_summary: sebbuild.poe_tree_solver.EvalMetrics {},
+        timeout_count: 0i32,
+    }
+    let (ws1_w, ws2_w) = compute_ws_split_node_weights(csr, masks, .Some(jac), [0.0, 0.1, 0.2, 0.2], .None)
+    let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
+    let ws_cfg = sebbuild.poe_tree_solver.WSSplitConfig {
+        screen: false,
+        total_budget: 2i32,
+        max_ws_points: 1i32,
+        allow_asymmetric: true,
+        max_rounds: 4i32,
+        tol: 1e-7,
+    }
+    // Single-set baseline: Clear and Boss both stuck on Set I (split_skills=false).
+    let cache_single = sebbuild.poe_tree_solver.SplitEvalCache.new()
+    let single_res = sebbuild.poe_tree_solver.solve_ws_split_exact(
+        csr, masks, [1i32, 3i32], [], [], [],
+        ws1_w.view_of(), ws2_w.view_of(), [], [],
+        ws_cfg, hasher, mut cache_single,
+        { sh, w1, w2 => .Ok(eval_synthetic_ws_split(sh, w1, w2, false)) },
+    )
+    let single_score = match single_res {
+        .Some(sr) => {
+            assert sr.ws1_nodes.is_empty() && sr.ws2_nodes.is_empty()
+            sr.score
+        },
+        .None => { assert false; return },
+    }
+    // Coupled split seed: Clear on Set I, Boss on Set II (split_skills=true) with fresh SplitEvalCache.
+    let cache_coupled = sebbuild.poe_tree_solver.SplitEvalCache.new()
+    let coupled_res = sebbuild.poe_tree_solver.solve_ws_split_exact(
+        csr, masks, [1i32, 3i32], [], [], [],
+        ws1_w.view_of(), ws2_w.view_of(), [], [],
+        ws_cfg, hasher, mut cache_coupled,
+        { sh, w1, w2 => .Ok(eval_synthetic_ws_split(sh, w1, w2, true)) },
+    )
+    match coupled_res {
+        .Some(cr) => {
+            assert cr.ws1_nodes.contains(2i32)
+            assert cr.ws2_nodes.contains(3i32)
+            assert cr.score > single_score + 0.1
+        },
+        .None => assert false,
+    }
+}

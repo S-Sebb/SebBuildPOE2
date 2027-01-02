@@ -753,3 +753,50 @@ test "a tree buys the EHP it lacks and no more" {
         assert spent == wanted
     }
 }
+
+test "seed_ws_split_from_dual_dp keeps branch budget and peel carries dangling attr chains" {
+    // 0(root) - 1(small trunk) - 2(attr) - 3(notable, clear)
+    //                          \ 4(attr) - 5(notable, boss)
+    //                          \ 6(small clear) - 7(notable, clear)
+    //                          \ 8(small boss)  - 9(notable, boss)
+    let fa = sebbuild.poe_types.NODE_FLAG_ATTR
+    let fs = sebbuild.poe_types.NODE_FLAG_SMALL
+    let fn_ = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let n = 10i32
+    let adj = make_empty_adj(n.to_u64())
+    push_edge_sym(mut adj, 0i32, 1i32)
+    push_edge_sym(mut adj, 1i32, 2i32)
+    push_edge_sym(mut adj, 2i32, 3i32)
+    push_edge_sym(mut adj, 1i32, 4i32)
+    push_edge_sym(mut adj, 4i32, 5i32)
+    push_edge_sym(mut adj, 1i32, 6i32)
+    push_edge_sym(mut adj, 6i32, 7i32)
+    push_edge_sym(mut adj, 1i32, 8i32)
+    push_edge_sym(mut adj, 8i32, 9i32)
+    let flags = [fs, fs, fa, fn_, fa, fn_, fs, fn_, fs, fn_]
+    let csr = make_csr(n, 0i32, adj.view_of(), flags, [], [], [])
+    let masks = build_flag_masks(csr)
+    let clear_w = [0.0f64, 5.0, 0.0, 10.0, 0.0, 0.0, 4.0, 9.0, 0.0, 0.0]
+    let boss_w =  [0.0f64, 5.0, 0.0, 0.0,  0.0, 10.0, 0.0, 0.0, 4.0, 9.0]
+
+    // With budget=5 and max_ws_points=2, the two DPs differ by > 2 nodes each; dual_dp must NOT collapse to sh=5, w1=0, w2=0.
+    let (d_sh, d_w1, d_w2) = seed_ws_split_from_dual_dp(
+        csr, masks, clear_w, boss_w, 5i32, 2i32, [], [], .PrizeMild,
+    )
+    assert d_sh.len().to_i32() <= 3i32
+    assert !d_w1.is_empty() && !d_w2.is_empty()
+    assert ws_split_tree_legal_csr(csr, masks, d_sh.view_of(), d_w1.view_of(), d_w2.view_of(), [0u8; 10], 2i32, 5i32, true)
+
+    // Starting from sh=[1,2,3,4,5], peeling notable 3 (high |cw-bw|) must carry attr 2 with it so sh stays attr-clean.
+    let cands = seed_ws_split_from_peel_and_dp(
+        csr, masks, [1i32, 2i32, 3i32, 4i32, 5i32], [], [],
+        clear_w, boss_w, 5i32, 4i32, [], [],
+    )
+    let saw_bundled = false
+    for c in cands.view_of() {
+        if c.ws1.contains(2i32) && c.ws1.contains(3i32) { saw_bundled = true }
+        if c.ws2.contains(4i32) && c.ws2.contains(5i32) { saw_bundled = true }
+        assert ws_split_tree_legal_csr(csr, masks, c.shared.view_of(), c.ws1.view_of(), c.ws2.view_of(), [0u8; 10], 4i32, 5i32, true)
+    }
+    assert saw_bundled
+}

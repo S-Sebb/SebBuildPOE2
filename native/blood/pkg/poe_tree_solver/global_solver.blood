@@ -1317,6 +1317,82 @@ priv fn solve_single_dual_dp(
     m
 }
 
+priv fn repair_ws_branch_hygiene(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    forb_mask: [u8],
+    sh_list: [i32],
+    branch_list: [i32],
+    opp_list: [i32],
+    branch_weights: [f64],
+    max_ws_points: i32,
+) -> Vec<i32> {
+    if branch_list.is_empty() {
+        return Vec.new<i32>()
+    }
+    let n = csr.n.to_u64()
+    let sb = sh_list.to_vec()
+    for x in branch_list { sb.push(x) }
+    if sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+        csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
+        masks.is_attr.view_of(), masks.is_important.view_of(),
+        sb.view_of(), csr.root_idx,
+    ) == 1i32 {
+        let out = branch_list.to_vec()
+        sort_i32_by_nid_key(mut out, masks.nid_key.view_of())
+        return out
+    }
+    let sh_set = Vec.filled<u8>(n, 0u8)
+    for x in sh_list { sh_set[x.to_u64()] = 1u8 }
+    let opp_set = Vec.filled<u8>(n, 0u8)
+    for x in opp_list { opp_set[x.to_u64()] = 1u8 }
+    let br_forb = Vec.new<i32>()
+    for i in 0u64..n {
+        let ii = i.to_i32()
+        if ii == csr.root_idx || sh_set[i] != 0u8 { continue }
+        if opp_set[i] != 0u8 || !is_ws_splittable_idx(ii, masks, forb_mask) {
+            br_forb.push(ii)
+        }
+    }
+    let rep_buf = Vec.filled<i32>(sb.len() + 1u64, 0i32)
+    let rep_len = sebbuild.tree_engine.repair_tree_hygiene(
+        csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(), masks.nid_key.view_of(),
+        masks.is_socket.view_of(), masks.is_attr.view_of(), masks.is_important.view_of(),
+        branch_weights, sb.view_of(), csr.root_idx, sb.len().to_i32(),
+        sh_list, br_forb.view_of(), -1i32, -1i32,
+        csr.unlock_node.view_of(), csr.unlock_off.view_of(), csr.unlock_req.view_of(),
+        mut rep_buf.items.slice_mut(0u64, rep_buf.len()),
+    )
+    let clean_b = Vec.new<i32>()
+    if rep_len > 0i32 {
+        let keep_ok = for ri in 0i32..rep_len {
+            let x = rep_buf[ri.to_u64()]
+            if x >= 0i32 && x < csr.n && x != csr.root_idx && sh_set[x.to_u64()] == 0u8 {
+                if opp_set[x.to_u64()] != 0u8 || !is_ws_splittable_idx(x, masks, forb_mask) {
+                    break false
+                }
+                clean_b.push(x)
+            }
+        } else {
+            true
+        }
+        if !keep_ok || clean_b.len().to_i32() > max_ws_points {
+            return Vec.new<i32>()
+        }
+        let sb2 = sh_list.to_vec()
+        for x in clean_b.view_of() { sb2.push(x) }
+        if sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+            csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
+            masks.is_attr.view_of(), masks.is_important.view_of(),
+            sb2.view_of(), csr.root_idx,
+        ) != 1i32 {
+            return Vec.new<i32>()
+        }
+    }
+    sort_i32_by_nid_key(mut clean_b, masks.nid_key.view_of())
+    clean_b
+}
+
 pub fn seed_ws_split_from_dual_dp(
     csr: sebbuild.poe_types.TreeGraphCSR,
     masks: TreeFlagMasks,
@@ -1382,8 +1458,11 @@ pub fn seed_ws_split_from_dual_dp(
         }
     }
 
-    // Promote high combined-value frontier nodes while diffs exceed max_ws_points.
-    while sh_cnt < total_budget && (d1_cnt > max_ws_points || d2_cnt > max_ws_points) {
+    // Promote high combined-value frontier nodes while diffs exceed max_ws_points,
+    // leaving room for up to `max_ws_points` branch nodes on each weapon set instead
+    // of collapsing the entire split into `shared`.
+    let max_sh_for_split = if total_budget > max_ws_points { total_budget - max_ws_points } else { 0i32 }
+    while sh_cnt < max_sh_for_split && (d1_cnt > max_ws_points || d2_cnt > max_ws_points) {
         let best_v: u64 = n
         let best_prio: i32 = -1i32
         let best_val: f64 = SOLVER_NEG_INF
@@ -1414,6 +1493,52 @@ pub fn seed_ws_split_from_dual_dp(
         if diff2_m[best_v] != 0u8 { diff2_m[best_v] = 0u8; d2_cnt = d2_cnt - 1i32 }
     }
 
+    // Ensure `sh_mask` is attribute-hygiene-clean BEFORE expanding `w1`/`w2` so a single
+    // redundant bridge attribute node does not discard both weapon-set branches.
+    let sh_pre = Vec.new<i32>()
+    for i in 0u64..n {
+        if i.to_i32() != csr.root_idx && sh_mask[i] != 0u8 { sh_pre.push(i.to_i32()) }
+    }
+    sort_i32_by_nid_key(mut sh_pre, masks.nid_key.view_of())
+    if sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+        csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
+        masks.is_attr.view_of(), masks.is_important.view_of(),
+        sh_pre.view_of(), csr.root_idx,
+    ) != 1i32 {
+        let comb_w = Vec.filled<f64>(n, 0.0)
+        for i in 0u64..n { comb_w[i] = 0.5 * (cw[i] + bw[i]) }
+        let rep_buf = Vec.filled<i32>(sh_pre.len() + 1u64, 0i32)
+        let rep_len = sebbuild.tree_engine.repair_tree_hygiene(
+            csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(), masks.nid_key.view_of(),
+            masks.is_socket.view_of(), masks.is_attr.view_of(), masks.is_important.view_of(),
+            comb_w.view_of(), sh_pre.view_of(), csr.root_idx, sh_pre.len().to_i32(),
+            req_clean.view_of(), forb_idx, -1i32, -1i32,
+            csr.unlock_node.view_of(), csr.unlock_off.view_of(), csr.unlock_req.view_of(),
+            mut rep_buf.items.slice_mut(0u64, rep_buf.len()),
+        )
+        if rep_len > 0i32 {
+            let new_sh = Vec.filled<u8>(n, 0u8)
+            new_sh[csr.root_idx.to_u64()] = 1u8
+            for ri in 0i32..rep_len {
+                let x = rep_buf[ri.to_u64()]
+                if x >= 0i32 && x < csr.n && x != csr.root_idx { new_sh[x.to_u64()] = 1u8 }
+            }
+            sh_cnt = 0i32
+            for i in 0u64..n {
+                if i.to_i32() == csr.root_idx { continue }
+                if sh_mask[i] != 0u8 && new_sh[i] == 0u8 {
+                    if t_clear[i] != 0u8 && diff1_m[i] == 0u8 { diff1_m[i] = 1u8; d1_cnt = d1_cnt + 1i32 }
+                    if t_boss[i] != 0u8 && diff2_m[i] == 0u8 { diff2_m[i] = 1u8; d2_cnt = d2_cnt + 1i32 }
+                } else if sh_mask[i] == 0u8 && new_sh[i] != 0u8 {
+                    if diff1_m[i] != 0u8 { diff1_m[i] = 0u8; d1_cnt = d1_cnt - 1i32 }
+                    if diff2_m[i] != 0u8 { diff2_m[i] = 0u8; d2_cnt = d2_cnt - 1i32 }
+                }
+                sh_mask[i] = new_sh[i]
+                if sh_mask[i] != 0u8 { sh_cnt = sh_cnt + 1i32 }
+            }
+        }
+    }
+
     let avail_ws = std.f64.min(max_ws_points.to_f64(), std.f64.max(0.0, (total_budget - sh_cnt).to_f64())).to_i32()
     // Expand ws1 from (diff1 \ diff2) maximizing cw - bw.
     let w1_list = Vec.new<i32>()
@@ -1433,6 +1558,26 @@ pub fn seed_ws_split_from_dual_dp(
                 if !csr_node_unlocks_satisfied(csr, v.to_i32(), cur1_m.view_of()) { continue }
                 let val = cw[v] - bw[v]
                 if val > best_val { best_val = val; best_v = v }
+            }
+        }
+        if best_v >= n { break }
+        cur1_m[best_v] = 1u8
+        w1_list.push(best_v.to_i32())
+    }
+    // If `diff1 \ diff2` was exhausted/disconnected, fill remaining slots by clear weight.
+    while w1_list.len().to_i32() < avail_ws {
+        let best_v: u64 = n
+        let best_val: f64 = 0.0
+        for i in 0u64..n {
+            if cur1_m[i] == 0u8 { continue }
+            let beg = csr.adj_off[i].to_u64()
+            let end = csr.adj_off[i + 1u64].to_u64()
+            for ei in beg..end {
+                let v = csr.adj_dst[ei].to_u64()
+                if cur1_m[v] != 0u8 { continue }
+                if !is_ws_splittable_idx(v.to_i32(), masks, forb_mask.view_of()) { continue }
+                if !csr_node_unlocks_satisfied(csr, v.to_i32(), cur1_m.view_of()) { continue }
+                if cw[v] > best_val { best_val = cw[v]; best_v = v }
             }
         }
         if best_v >= n { break }
@@ -1466,6 +1611,26 @@ pub fn seed_ws_split_from_dual_dp(
         cur2_m[best_v] = 1u8
         w2_list.push(best_v.to_i32())
     }
+    // If `diff2 \ diff1` was exhausted/disconnected, fill remaining slots by boss weight.
+    while w2_list.len().to_i32() < avail_ws {
+        let best_v: u64 = n
+        let best_val: f64 = 0.0
+        for i in 0u64..n {
+            if cur2_m[i] == 0u8 { continue }
+            let beg = csr.adj_off[i].to_u64()
+            let end = csr.adj_off[i + 1u64].to_u64()
+            for ei in beg..end {
+                let v = csr.adj_dst[ei].to_u64()
+                if cur2_m[v] != 0u8 || w1_m[v] != 0u8 { continue }
+                if !is_ws_splittable_idx(v.to_i32(), masks, forb_mask.view_of()) { continue }
+                if !csr_node_unlocks_satisfied(csr, v.to_i32(), cur2_m.view_of()) { continue }
+                if bw[v] > best_val { best_val = bw[v]; best_v = v }
+            }
+        }
+        if best_v >= n { break }
+        cur2_m[best_v] = 1u8
+        w2_list.push(best_v.to_i32())
+    }
 
     let sh_list = Vec.new<i32>()
     for i in 0u64..n {
@@ -1483,24 +1648,10 @@ pub fn seed_ws_split_from_dual_dp(
     ) != 1i32 {
         return (sh_list, empty.clone(), empty)
     }
-    let s1 = sh_list.clone()
-    for x in w1_list.view_of() { s1.push(x) }
-    if w1_list.len() > 0u64 && sebbuild.tree_engine.is_attr_hygiene_clean_csr(
-        csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
-        masks.is_attr.view_of(), masks.is_important.view_of(),
-        s1.view_of(), csr.root_idx,
-    ) != 1i32 {
-        w1_list = Vec.new<i32>()
-    }
-    let s2 = sh_list.clone()
-    for x in w2_list.view_of() { s2.push(x) }
-    if w2_list.len() > 0u64 && sebbuild.tree_engine.is_attr_hygiene_clean_csr(
-        csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
-        masks.is_attr.view_of(), masks.is_important.view_of(),
-        s2.view_of(), csr.root_idx,
-    ) != 1i32 {
-        w2_list = Vec.new<i32>()
-    }
+    // Repair attribute hygiene on `shared | ws1` and `shared | ws2` (pinning `shared` as required
+    // and forbidding non-splittables + the opposite branch) instead of discarding whole branches.
+    w1_list = repair_ws_branch_hygiene(csr, masks, forb_mask.view_of(), sh_list.view_of(), w1_list.view_of(), w2_list.view_of(), cw.view_of(), max_ws_points)
+    w2_list = repair_ws_branch_hygiene(csr, masks, forb_mask.view_of(), sh_list.view_of(), w2_list.view_of(), w1_list.view_of(), bw.view_of(), max_ws_points)
     (sh_list, w1_list, w2_list)
 }
 
@@ -1538,7 +1689,7 @@ pub fn seed_ws_split_from_peel_and_dp(
     for x in req_clean.view_of() { req_mask[x.to_u64()] = 1u8 }
     let forb_mask = build_forb_mask(n, csr.root_idx, req_clean.view_of(), forb_idx, masks.is_socket.view_of(), -1i32)
 
-    let depths = [1i32, 2i32, 4i32, 8i32, 12i32]
+    let depths = [1i32, 2i32, 4i32, 8i32, 12i32, 16i32, 24i32]
     let seen_h = Vec.new<u64>()
     let hasher = ZobristTreeHasher.for_graph(n, csr.raw_ids.view_of())
 
@@ -1547,8 +1698,14 @@ pub fn seed_ws_split_from_peel_and_dp(
         let sh = sh0.clone()
         let w1 = w10.clone()
         let w2 = w20.clone()
-        // Peel up to k splittable nodes from sh (preferring nodes high in clear-boss or boss-clear diff).
+        // Peel up to k splittable nodes (carrying any now-dangling travel-attribute chain
+        // from `sh` into the same branch so `sh`, `sh|w1`, and `sh|w2` all stay connected and clean).
         let peeled_cnt: i32 = 0i32
+        let skip_peel = Vec.filled<u8>(n, 0u8)
+        let w1_set = Vec.filled<u8>(n, 0u8)
+        for x in w1.view_of() { w1_set[x.to_u64()] = 1u8 }
+        let w2_set = Vec.filled<u8>(n, 0u8)
+        for x in w2.view_of() { w2_set[x.to_u64()] = 1u8 }
         while peeled_cnt < k && sh.len() > req_clean.len() {
             let non_art = csr_non_articulation_nodes(csr, sh.view_of(), masks.nid_key.view_of())
             let best_u: i32 = -1i32
@@ -1556,10 +1713,9 @@ pub fn seed_ws_split_from_peel_and_dp(
             let best_to_ws1 = true
             for u in non_art {
                 let uu = u.to_u64()
-                if req_mask[uu] != 0u8 || !is_ws_splittable_idx(u, masks, forb_mask.view_of()) { continue }
+                if skip_peel[uu] != 0u8 || req_mask[uu] != 0u8 || !is_ws_splittable_idx(u, masks, forb_mask.view_of()) { continue }
                 let cw: f64 = if uu < clear_weights.len() { clear_weights[uu] } else { 0.0 }
                 let bw: f64 = if uu < boss_weights.len() { boss_weights[uu] } else { 0.0 }
-                // Higher |cw - bw| is better to split; keep weaker-other-side node in its preferred branch.
                 let sc = std.f64.abs(cw - bw)
                 if sc > best_score {
                     best_score = sc
@@ -1568,18 +1724,75 @@ pub fn seed_ws_split_from_peel_and_dp(
                 }
             }
             if best_u < 0i32 { break }
-            let next_sh = Vec.with_capacity<i32>(sh.len())
-            for x in sh.view_of() { if x != best_u { next_sh.push(x) } }
-            sh = next_sh
-            if best_to_ws1 && w1.len().to_i32() < max_ws_points {
-                w1.push(best_u)
-            } else if w2.len().to_i32() < max_ws_points {
-                w2.push(best_u)
-            } else {
-                break
+            let target_len = if best_to_ws1 { w1.len().to_i32() } else { w2.len().to_i32() }
+            if target_len >= max_ws_points {
+                if (!best_to_ws1 && w1.len().to_i32() >= max_ws_points) || (best_to_ws1 && w2.len().to_i32() >= max_ws_points) {
+                    break
+                }
+                skip_peel[best_u.to_u64()] = 1u8
+                continue
             }
-            peeled_cnt = peeled_cnt + 1i32
+            let opp_set = if best_to_ws1 { w2_set.view_of() } else { w1_set.view_of() }
+            let temp_m = Vec.filled<u8>(n, 0u8)
+            temp_m[csr.root_idx.to_u64()] = 1u8
+            for x in sh.view_of() {
+                if x != best_u { temp_m[x.to_u64()] = 1u8 }
+            }
+            let bundle = Vec.new<i32>()
+            bundle.push(best_u)
+            let ok_bundle = true
+            // Carry any travel-attribute leaves in `sh` left dangling by peeling `best_u`.
+            let found_tail = true
+            while found_tail && ok_bundle {
+                found_tail = false
+                for x in sh.view_of() {
+                    let xu = x.to_u64()
+                    if temp_m[xu] == 0u8 || masks.is_attr[xu] == 0u8 || masks.is_important[xu] != 0u8 { continue }
+                    let deg = 0i32
+                    let adj_opp = false
+                    for ei in csr.adj_off[xu].to_u64()..csr.adj_off[xu + 1u64].to_u64() {
+                        let nb = csr.adj_dst[ei].to_u64()
+                        if nb < n {
+                            if temp_m[nb] != 0u8 { deg = deg + 1i32 }
+                            if opp_set[nb] != 0u8 { adj_opp = true }
+                        }
+                    }
+                    if deg <= 1i32 {
+                        if adj_opp || req_mask[xu] != 0u8 || !is_ws_splittable_idx(x, masks, forb_mask.view_of()) {
+                            ok_bundle = false
+                            break
+                        }
+                        temp_m[xu] = 0u8
+                        bundle.push(x)
+                        found_tail = true
+                    }
+                }
+            }
+            if !ok_bundle || target_len + bundle.len().to_i32() > max_ws_points {
+                skip_peel[best_u.to_u64()] = 1u8
+                continue
+            }
+            let next_sh = Vec.with_capacity<i32>(sh.len())
+            for x in sh.view_of() {
+                if temp_m[x.to_u64()] != 0u8 { next_sh.push(x) }
+            }
+            if sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+                csr.n, csr.adj_off.view_of(), csr.adj_dst.view_of(),
+                masks.is_attr.view_of(), masks.is_important.view_of(),
+                next_sh.view_of(), csr.root_idx,
+            ) != 1i32 {
+                skip_peel[best_u.to_u64()] = 1u8
+                continue
+            }
+            sh = next_sh
+            if best_to_ws1 {
+                for bx in bundle.view_of() { w1.push(bx); w1_set[bx.to_u64()] = 1u8 }
+            } else {
+                for bx in bundle.view_of() { w2.push(bx); w2_set[bx.to_u64()] = 1u8 }
+            }
+            peeled_cnt = peeled_cnt + bundle.len().to_i32()
         }
+        sort_i32_by_nid_key(mut sh, masks.nid_key.view_of())
 
         // Fill WS2 (or WS1) to balance up to `max(w1.len(), w2.len())` within budget using best diff frontier nodes.
         let target_ws = std.f64.min(
@@ -1640,8 +1853,8 @@ pub fn seed_ws_split_from_peel_and_dp(
         }
 
         sort_i32_by_nid_key(mut sh, masks.nid_key.view_of())
-        sort_i32_by_nid_key(mut w1, masks.nid_key.view_of())
-        sort_i32_by_nid_key(mut w2, masks.nid_key.view_of())
+        w1 = repair_ws_branch_hygiene(csr, masks, forb_mask.view_of(), sh.view_of(), w1.view_of(), w2.view_of(), clear_weights, max_ws_points)
+        w2 = repair_ws_branch_hygiene(csr, masks, forb_mask.view_of(), sh.view_of(), w2.view_of(), w1.view_of(), boss_weights, max_ws_points)
         if ws_split_tree_legal_csr(
             csr, masks, sh.view_of(), w1.view_of(), w2.view_of(),
             forb_mask.view_of(), max_ws_points, total_budget, true,

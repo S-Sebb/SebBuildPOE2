@@ -1213,6 +1213,197 @@ pub fn compute_ws_split_node_weights(
     (b1, b2)
 }
 
+priv fn find_primary_skill_idx(
+    st: sebbuild.poe_types.BuildState,
+    role: str,
+    name: str,
+) -> Option<u64> {
+    if name.is_empty() { return .None }
+    let nk = sebbuild.poe_types.norm_key(name)
+    let fallback: Option<u64> = .None
+    for i in 0u64..st.skills.len() {
+        let sk = st.skills[i]
+        if !sk.enabled { continue }
+        if sebbuild.poe_types.norm_key(sk.name) == nk {
+            if sebbuild.poe_types.norm_key(sk.role) == role {
+                return .Some(i)
+            }
+            if fallback is .None { fallback = .Some(i) }
+        }
+    }
+    fallback
+}
+
+/// True when distinct primary Clear and Boss skills share an active weapon set
+/// (both Set I, both Set II, both Set I|II, or one on Set I|II overlapping the other),
+/// trapping single-axis tree split and single-skill mask flips in a local optimum.
+pub fn primaries_share_active_set(st: sebbuild.poe_types.BuildState) -> bool {
+    if st.primary_clear_skill.is_empty()
+        || st.primary_boss_skill.is_empty()
+        || st.primary_clear_skill == st.primary_boss_skill {
+        return false
+    }
+    let .Some(c_idx) = find_primary_skill_idx(st, "clear", st.primary_clear_skill) else { return false }
+    let .Some(b_idx) = find_primary_skill_idx(st, "boss", st.primary_boss_skill) else { return false }
+    if c_idx == b_idx { return false }
+    let c_mask = st.skills[c_idx].weapon_sets_mask
+    let b_mask = st.skills[b_idx].weapon_sets_mask
+    if stage_has_ws3(st) && (((c_mask & 4u8) != 0u8) || ((b_mask & 4u8) != 0u8)) {
+        return false
+    }
+    let c_raw = if c_mask == 0u8 { 3u8 } else { c_mask & 3u8 }
+    let b_raw = if b_mask == 0u8 { 3u8 } else { b_mask & 3u8 }
+    if c_raw == 0u8 || b_raw == 0u8 { return false }
+    c_raw == b_raw || sebbuild.poe_sim.primary_weapon_mask(st, false) == sebbuild.poe_sim.primary_weapon_mask(st, true)
+}
+
+/// Build a coupled Clear=Set I / Boss=Set II starting state without hardcoding any skill names.
+/// Heralds stay/move to Set I (freeing Spirit on Set II); non-herald persistent/banner/utility/
+/// warcry/curse/mark skills bound only to the shared set are enabled on Set I|II (`3u8`) when
+/// provenance and weapon profiles allow it. Returns `(seed, promoted_persistent_orig_masks)` so
+/// the caller can revert any promoted Spirit reservation if either set overflows Spirit.
+pub fn build_coupled_ws_split_seed_skills(
+    world: sebbuild.poe_sim.WorldContext,
+    st: sebbuild.poe_types.BuildState,
+) -> Option<(sebbuild.poe_types.BuildState, Vec<(u64, u8, bool)>)> {
+    if !primaries_share_active_set(st) { return .None }
+    let .Some(c_idx) = find_primary_skill_idx(st, "clear", st.primary_clear_skill) else { return .None }
+    let .Some(b_idx) = find_primary_skill_idx(st, "boss", st.primary_boss_skill) else { return .None }
+    let eq_c = st.skills[c_idx]
+    let eq_b = st.skills[b_idx]
+    let .Some(c_sid) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq_c) else { return .None }
+    let .Some(b_sid) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq_b) else { return .None }
+    let sdef_c = world.gems.skills[c_sid.to_u64()]
+    let sdef_b = world.gems.skills[b_sid.to_u64()]
+    if sdef_c.must_be_both_weapon_sets || sdef_b.must_be_both_weapon_sets { return .None }
+
+    let (c_prov_ok, _cg1, _cg2, _clv, c_gm) = skill_provenance_ok_for_state(st, eq_c.name)
+    let (b_prov_ok, _bg1, _bg2, _blv, b_gm) = skill_provenance_ok_for_state(st, eq_b.name)
+    if !c_prov_ok || (c_gm & 1u8) == 0u8 || !b_prov_ok || (b_gm & 2u8) == 0u8 {
+        return .None
+    }
+    let prof1 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 1u8)
+    let prof2 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 2u8)
+    if !sebbuild.poe_catalog.skill_matches_weapon_profile(sdef_c, prof1)
+        || !sebbuild.poe_catalog.skill_matches_weapon_profile(sdef_b, prof2) {
+        return .None
+    }
+
+    let c_raw = if eq_c.weapon_sets_mask == 0u8 { 3u8 } else { eq_c.weapon_sets_mask & 3u8 }
+    let b_raw = if eq_b.weapon_sets_mask == 0u8 { 3u8 } else { eq_b.weapon_sets_mask & 3u8 }
+    let shared_mask = if c_raw == b_raw { c_raw } else { sebbuild.poe_sim.primary_weapon_mask(st, false) & 3u8 }
+    let has3 = stage_has_ws3(st)
+
+    let seed = clone_build_state(st)
+    seed.skills[c_idx].weapon_sets_mask = 1u8
+    seed.skills[b_idx].weapon_sets_mask = 2u8
+
+    // Track (skill_idx, orig_mask, is_banner) for promoted Spirit-reserving skills.
+    let promoted = Vec.new<(u64, u8, bool)>()
+    for i in 0u64..seed.skills.len() {
+        if i == c_idx || i == b_idx { continue }
+        let eq = seed.skills[i]
+        if !eq.enabled { continue }
+        if has3 && (eq.weapon_sets_mask & 4u8) != 0u8 { continue }
+        let old_m = if eq.weapon_sets_mask == 0u8 { 3u8 } else { eq.weapon_sets_mask & 3u8 }
+        let .Some(sid) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { continue }
+        if sid.to_u64() >= world.gems.skills.len() { continue }
+        let sdef = world.gems.skills[sid.to_u64()]
+        if sdef.must_be_both_weapon_sets { continue }
+        let (prov_ok, _gi, _ga, _gl, gm) = skill_provenance_ok_for_state(seed, eq.name)
+        if !prov_ok { continue }
+
+        let is_her = sdef.is_herald || sebbuild.poe_types.norm_key(eq.role) == "herald"
+        if is_her {
+            // Keep Heralds on Set I (clear) so Set II (boss) frees that Spirit.
+            if (old_m == shared_mask || old_m == 3u8) && old_m != 1u8
+                && (gm & 1u8) != 0u8
+                && sebbuild.poe_catalog.skill_matches_weapon_profile(sdef, prof1) {
+                seed.skills[i].weapon_sets_mask = 1u8
+            }
+            continue
+        }
+        if old_m != shared_mask || old_m == 3u8 { continue }
+        if !eq.triggered_by.is_empty() { continue }
+        let is_pers = sebbuild.poe_opt_skills_spirit.is_persistent_skill(sdef)
+            || sdef.is_banner || sdef.base_spirit > 0.0 || sdef.is_meta
+        let is_shared_buff_or_util = is_pers || sdef.is_warcry || sdef.is_curse || sdef.is_mark
+            || sebbuild.poe_opt_skills_spirit.is_utility_candidate(world.gems, sdef)
+        if is_shared_buff_or_util
+            && (gm & 3u8) == 3u8
+            && sebbuild.poe_catalog.skill_matches_weapon_profile(sdef, prof1)
+            && sebbuild.poe_catalog.skill_matches_weapon_profile(sdef, prof2) {
+            if is_pers {
+                promoted.push((i, eq.weapon_sets_mask, sdef.is_banner))
+            }
+            seed.skills[i].weapon_sets_mask = 3u8
+        }
+    }
+
+    // Keep triggered children aligned with their trigger parent when both were on the shared set.
+    for i in 0u64..seed.skills.len() {
+        let eq = seed.skills[i]
+        if !eq.enabled || eq.triggered_by.is_empty() { continue }
+        let old_m = if eq.weapon_sets_mask == 0u8 { 3u8 } else { eq.weapon_sets_mask & 3u8 }
+        if old_m != shared_mask { continue }
+        let pk = sebbuild.poe_types.norm_key(eq.triggered_by)
+        for j in 0u64..seed.skills.len() {
+            if seed.skills[j].enabled && sebbuild.poe_types.norm_key(seed.skills[j].name) == pk {
+                let pm = seed.skills[j].weapon_sets_mask & 3u8
+                if pm == 3u8 {
+                    let (prov_ok, _gi, _ga, _gl, gm) = skill_provenance_ok_for_state(seed, eq.name)
+                    if prov_ok && (gm & 3u8) == 3u8 {
+                        seed.skills[i].weapon_sets_mask = 3u8
+                    }
+                }
+                break
+            }
+        }
+    }
+    .Some((seed, promoted))
+}
+
+priv fn sim_over_spirit(rr: sebbuild.poe_types.SimResult) -> bool {
+    (rr.spirit_total_ws1 >= 0.0 && rr.spirit_reserved_ws1 > rr.spirit_total_ws1 + 1e-6)
+        || (rr.spirit_total_ws2 >= 0.0 && rr.spirit_reserved_ws2 > rr.spirit_total_ws2 + 1e-6)
+}
+
+priv fn build_coupled_ws_split_seed(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    gear: sebbuild.poe_sim.PreparedGear,
+    mut timeline_memo: sebbuild.poe_sim.TimelineMemo,
+) -> (Option<sebbuild.poe_types.BuildState>, u64) {
+    let .Some((seed, promoted)) = build_coupled_ws_split_seed_skills(world, st) else {
+        return (.None, 0u64)
+    }
+    let evals = 0u64
+    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, seed, gear, mut timeline_memo)
+    evals = evals + 1u64
+    // Revert non-banner promoted persistent skills first, then banners, if Spirit overflows either set.
+    if !promoted.is_empty() && sim_over_spirit(r) {
+        let kept_rev = Vec.filled<bool>(promoted.len(), false)
+        for pass in 0i32..2i32 {
+            let want_banner = pass == 1i32
+            for pi in 0u64..promoted.len() {
+                let idx = promoted.len() - 1u64 - pi
+                if kept_rev[idx] { continue }
+                let (si, orig_m, is_ban) = promoted[idx]
+                if is_ban != want_banner { continue }
+                seed.skills[si].weapon_sets_mask = orig_m
+                kept_rev[idx] = true
+                r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, seed, gear, mut timeline_memo)
+                evals = evals + 1u64
+                if !sim_over_spirit(r) { break }
+            }
+            if !sim_over_spirit(r) { break }
+        }
+    }
+    (.Some(seed), evals)
+}
+
 pub fn shortest_tree_distance_hops(
     csr: sebbuild.poe_types.TreeGraphCSR,
     start_idxs: [i32],
@@ -1773,60 +1964,160 @@ fn run_tree_phase_with_deadline_and_req(
                 max_rounds: 6i32,
                 tol: 1e-7,
             }
-            if !keep_chaos || mending { cache = sebbuild.poe_tree_solver.SplitEvalCache.new() }
-            let sh_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
-            let w1_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
-            let w2_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
-            let w3_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws3_nodes.view_of())
             let (ws1_node_weights, ws2_node_weights) = compute_ws_split_node_weights(
                 csr, masks, last_jac_opt, node_weights.view_of(), ehp_price,
             )
-            match sebbuild.poe_tree_solver.solve_ws_split_exact(
-                csr, masks, sh_w.view_of(), w1_w.view_of(), w2_w.view_of(), w3_w.view_of(),
-                ws1_node_weights.view_of(), ws2_node_weights.view_of(),
-                req_idx.view_of(), forb_idx.view_of(),
-                ws_cfg, hasher, mut cache,
-                { sh, w1, w2 =>
-                    if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
-                        return .Timeout
-                    }
-                    let cand = clone_build_state(cur_st)
-                    cand.shared_nodes = idxs_to_raw_ids(csr, sh)
-                    cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
-                    cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-                    if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
-                        .Illegal
-                    } else {
-                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                        if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
-                            .Ok(r.objective)
-                        } else {
-                            .Illegal
+            let coupled = primaries_share_active_set(cur_st)
+            let clear_ws_cur = sebbuild.poe_sim.primary_weapon_mask(cur_st, false)
+            let boss_ws_cur = sebbuild.poe_sim.primary_weapon_mask(cur_st, true)
+            let try_seed_opt: Option<sebbuild.poe_types.BuildState> = if coupled {
+                let (so, se) = build_coupled_ws_split_seed(world, spec, stage, cur_st, gear, mut timeline_memo)
+                evals = evals + se
+                so
+            } else {
+                .None
+            }
+            // Always keep the existing solve_ws_split_exact path when Clear and Boss are already
+            // separated (or when both are on 3u8 / coupled seed could not be constructed).
+            if !coupled || clear_ws_cur != boss_ws_cur || try_seed_opt is .None {
+                if !keep_chaos || mending { cache = sebbuild.poe_tree_solver.SplitEvalCache.new() }
+                let sh_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
+                let w1_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
+                let w2_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
+                let w3_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws3_nodes.view_of())
+                match sebbuild.poe_tree_solver.solve_ws_split_exact(
+                    csr, masks, sh_w.view_of(), w1_w.view_of(), w2_w.view_of(), w3_w.view_of(),
+                    ws1_node_weights.view_of(), ws2_node_weights.view_of(),
+                    req_idx.view_of(), forb_idx.view_of(),
+                    ws_cfg, hasher, mut cache,
+                    { sh, w1, w2 =>
+                        if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
+                            return .Timeout
                         }
+                        let cand = clone_build_state(cur_st)
+                        cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                        cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                        cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                        let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                        if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
+                            .Illegal
+                        } else {
+                            let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                            if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
+                                .Ok(r.objective)
+                            } else {
+                                .Illegal
+                            }
+                        }
+                    },
+                ) {
+                    .Some(wsres) => {
+                        evals = evals + wsres.evals.to_u64()
+                        let cand = clone_build_state(cur_st)
+                        cand.shared_nodes = idxs_to_raw_ids(csr, wsres.shared_nodes.view_of())
+                        cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
+                        cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
+                        let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                        evals = evals + 1u64
+                        if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                            && is_state_hygiene_valid(world, bundle, stage, cand_rec)
+                            && stage_budget_ok(world.economy, cand_rec, stage)
+                            && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand_rec, r, stage))
+                            && is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
+                        {
+                            cur_st = cand_rec
+                            cur_res = r
+                        }
+                    },
+                    .None => (),
+                }
+            }
+            // Coupled Clear=Set I / Boss=Set II split trial to escape the single-set local optimum.
+            let timed_out_coupled = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
+            if !timed_out_coupled {
+                if try_seed_opt is .Some(split_seed) {
+                    let coupled_cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
+                    let sh_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.shared_nodes.view_of())
+                    let w1_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws1_nodes.view_of())
+                    let w2_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws2_nodes.view_of())
+                    let w3_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws3_nodes.view_of())
+                    match sebbuild.poe_tree_solver.solve_ws_split_exact(
+                        csr, masks, sh_c.view_of(), w1_c.view_of(), w2_c.view_of(), w3_c.view_of(),
+                        ws1_node_weights.view_of(), ws2_node_weights.view_of(),
+                        req_idx.view_of(), forb_idx.view_of(),
+                        ws_cfg, hasher, mut coupled_cache,
+                        { sh, w1, w2 =>
+                            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
+                                return .Timeout
+                            }
+                            let cand = clone_build_state(split_seed)
+                            cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                            cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                            cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                            if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
+                                .Illegal
+                            } else {
+                                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                                if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
+                                    .Ok(r.objective)
+                                } else {
+                                    .Illegal
+                                }
+                            }
+                        },
+                    ) {
+                        .Some(wsres) => {
+                            evals = evals + wsres.evals.to_u64()
+                            let cand = clone_build_state(split_seed)
+                            cand.shared_nodes = idxs_to_raw_ids(csr, wsres.shared_nodes.view_of())
+                            cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
+                            cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
+                            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                            let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                            evals = evals + 1u64
+                            // If freeing Heralds from Set II opened meaningful Spirit headroom on Set II,
+                            // let Spirit search fill it before comparing against staying single-set.
+                            let has_sp_room_ws2 = r.legal && r.spirit_total_ws2 >= 1.0
+                                && r.spirit_total_ws2 - r.spirit_reserved_ws2 >= 15.0
+                            let has_sp_time = deadline_ns == 0u64 || clock_ns(world, stage) + 2000000000u64 < deadline_ns
+                            if has_sp_room_ws2 && has_sp_time {
+                                let sp_snap = build_eval_snapshot(world, spec, stage, cand_rec, r)
+                                let sp_ctx = build_spirit_opt_ctx(world, spec, stage, cand_rec, sp_snap, r, false)
+                                if !sp_ctx.pool_skill_ids.is_empty() {
+                                    let (st_sp, res_sp) = sebbuild.poe_opt_skills_spirit.optimize_spirit_and_persistent_supports(
+                                        clone_build_state(cand_rec), stage, world.gems, sp_ctx,
+                                        { s =>
+                                            evals = evals + 1u64
+                                            eval_state(world, spec, stage, s)
+                                        },
+                                    )
+                                    let sp_rec = restore_asc_choices(cand_rec, st_sp)
+                                    if !respec_exceeded_with_csr(prev_opt, stage, sp_rec, csr)
+                                        && is_state_hygiene_valid(world, bundle, stage, sp_rec)
+                                        && stage_budget_ok(world.economy, sp_rec, stage)
+                                        && (!stage_gates_met(cand_rec, r, stage) || stage_gates_met(sp_rec, res_sp, stage))
+                                        && is_strictly_better_for_stage(sp_rec, res_sp, cand_rec, r, stage, 1e-7)
+                                    {
+                                        cand_rec = sp_rec
+                                        r = res_sp
+                                    }
+                                }
+                            }
+                            if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                                && is_state_hygiene_valid(world, bundle, stage, cand_rec)
+                                && stage_budget_ok(world.economy, cand_rec, stage)
+                                && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand_rec, r, stage))
+                                && is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
+                            {
+                                cur_st = cand_rec
+                                cur_res = r
+                            }
+                        },
+                        .None => (),
                     }
-                },
-            ) {
-                .Some(wsres) => {
-                    evals = evals + wsres.evals.to_u64()
-                    let cand = clone_build_state(cur_st)
-                    cand.shared_nodes = idxs_to_raw_ids(csr, wsres.shared_nodes.view_of())
-                    cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
-                    cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
-                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-                    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                    evals = evals + 1u64
-                    if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
-                        && is_state_hygiene_valid(world, bundle, stage, cand_rec)
-                        && stage_budget_ok(world.economy, cand_rec, stage)
-                        && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand_rec, r, stage))
-                        && is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
-                    {
-                        cur_st = cand_rec
-                        cur_res = r
-                    }
-                },
-                .None => (),
+                }
             }
         }
     }
