@@ -4,6 +4,7 @@ Package {
     deps: [
         Dep { name: "sebbuild.poe_types" },
         Dep { name: "sebbuild.poe_jewels" },
+        Dep { name: "sebbuild.poe_validators" },
     ]
     caps: []
     test_caps: [.Fs]

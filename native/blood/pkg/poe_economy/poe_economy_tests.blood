@@ -713,3 +713,101 @@ test "Alloys have a price of the snapshot, and a base nobody can make is named" 
     it.affixes = [make_affix("Perfect Essence of Nothing Known", "+1 to Level of all Melee Skills", 1i32, 72i32, false, true)]
     assert unpriced_parts(db, it).len() == 1u64
 }
+
+test "corruption_result uses base implicits, unique innate_sockets, and max(socket_count, augments)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    // Corrupted 4-socket Runemastered Spiritbone Crown (filled OR unfilled) reports additional socket.
+    let crown_3 = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Crown", base_name: "Runemastered Spiritbone Crown",
+        corrupted: true, socket_count: 3i32,
+    }
+    assert corruption_result(db, crown_3, "Helmets").is_empty()
+    let crown_4_unfilled = crown_3.clone()
+    crown_4_unfilled.socket_count = 4i32
+    assert corruption_result(db, crown_4_unfilled, "Helmets") == ["additional socket"]
+
+    // Corrupted 2-socket Darkness Enthroned (innate=2) gets NO false additional socket surcharge.
+    let belt = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Darkness Enthroned", base_name: "Fine Belt",
+        corrupted: true, socket_count: 2i32, augments: ["A", "B"],
+    }
+    assert corruption_result(db, belt, "Belts").is_empty()
+
+    // Corrupted 4-socket Morior Invictus is not extra; 5-socket (even unfilled) is extra.
+    let morior_4 = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia",
+        corrupted: true, socket_count: 4i32,
+    }
+    assert corruption_result(db, morior_4, "Body Armours").is_empty()
+    let morior_5 = morior_4.clone()
+    morior_5.socket_count = 5i32
+    assert corruption_result(db, morior_5, "Body Armours") == ["additional socket"]
+
+    // Unfilled extra socket on ordinary Body Armour is priced.
+    let body_3 = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Body", base_name: "Ornate Ringmail",
+        corrupted: true, socket_count: 3i32,
+    }
+    assert corruption_result(db, body_3, "Body Armours") == ["additional socket"]
+}
+
+test "campaign rare pricing charges room bases, sacrifice floor, and extra-socket corruptions" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let dusk = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Dusk", base_name: "Dusk Ring",
+    }
+    assert approx_eq(estimate_rare_item_cost_div(db, dusk, .Campaign).0, ROOM_BASE_DIV, 0.0001)
+
+    let sac = sebbuild.poe_types.LiteralItem {
+        slot: .Boots, rarity: .Rare, name: "Sac", base_name: "Armoured Boots",
+        corrupted: true, sacrifice_cost_floor_div: 5.0,
+    }
+    assert estimate_rare_item_cost_div(db, sac, .Campaign).0 >= 5.0
+
+    let extra_sock = sebbuild.poe_types.LiteralItem {
+        slot: .Boots, rarity: .Rare, name: "Extra", base_name: "Armoured Boots",
+        corrupted: true, socket_count: 2i32,
+    }
+    assert estimate_rare_item_cost_div(db, extra_sock, .Campaign).0 > 0.0
+}
+
+test "every equipped item anoint is charged, and missing gem currencies or supports are reported unpriced" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let one_anoint = estimate_anoint_cost_div(db, "A Debt to Darkness", .Mid)
+    assert one_anoint.source == .Live && one_anoint.div > 0.0
+    let amulet = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Stellar Amulet",
+        anoint_name: "A Debt to Darkness",
+    }
+    let helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Helm", base_name: "Paragon Greathelm",
+        anoint_name: "A Debt to Darkness",
+        augments: ["Raven-Touched Shard"],
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "anoint", stage_num: 8i32, stage_name: "", char_lv: 80i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [amulet, helm], skills: [], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let cost = estimate_build_total_cost_div(db, st, .Mid)
+    assert approx_eq(cost.anoint_div, 2.0 * one_anoint.div, 0.001)
+
+    // Empty db missing Prism, Jeweller's Orb, and ordinary support price reports all three in unpriced.
+    let empty_db = EconomyDb.empty()
+    empty_db.support_tiers.insert("rapid attacks ii", 2u64)
+    let sk = sebbuild.poe_types.EquippedSkill {
+        name: "Blade of Night", gem_lv: 20i32, quality: 20i32,
+        supports: ["Rapid Attacks II", "Close Combat II", "Efficiency II"],
+    }
+    let st_miss = sebbuild.poe_types.BuildState {
+        build_id: "miss", stage_num: 10i32, stage_name: "", char_lv: 95i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [sk], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let mb = estimate_build_total_cost_div(empty_db, st_miss, .Chase)
+    assert mb.unpriced.contains("Gemcutter's Prism")
+    assert mb.unpriced.contains("Lesser Jeweller's Orb")
+    assert mb.unpriced.contains("Rapid Attacks II")
+}

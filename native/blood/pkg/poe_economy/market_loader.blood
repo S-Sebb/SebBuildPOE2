@@ -36,6 +36,8 @@ pub struct EconomyDb {
     pub bloodforged: Vec<BloodforgedOdds> = [],
     pub bloodvial_prices: Map<str, f64> = Map.new<str, f64>(),
     pub base_tags: Map<str, Vec<str>> = Map.new<str, Vec<str>>(),
+    pub base_implicit_lines: Map<str, Vec<str>> = Map.new<str, Vec<str>>(),
+    pub unique_innate_sockets: Map<str, i32> = Map.new<str, i32>(),
     pub runeforging: Map<str, f64> = Map.new<str, f64>(),  // cost in Divine by name of the finished base
     pub geom: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
 }
@@ -693,6 +695,7 @@ fn load_bases_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { st
                             if ic.len() > 0u64 {
                                 db.base_item_classes.insert(sebbuild.poe_types.norm_key(k_raw), ic)
                                 db.base_tags.insert(sebbuild.poe_types.norm_key(k_raw), read_strs(f.value, "tags")?)
+                                db.base_implicit_lines.insert(sebbuild.poe_types.norm_key(k_raw), read_strs(f.value, "implicit_lines")?)
                             }
                         },
                         .None => {},
@@ -721,6 +724,15 @@ fn load_uniques_table_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fa
             match cursor_opt_pos_f64(f.value, "market_price_div") {
                 .Some(p) => {
                     db.unique_prices_table.insert(sebbuild.poe_types.norm_key(k_raw), p)
+                },
+                .None => {},
+            }
+            match cursor_opt_pos_f64(f.value, "innate_sockets") {
+                .Some(n) => {
+                    let ni = n.to_i32()
+                    if ni > 0i32 {
+                        db.unique_innate_sockets.insert(sebbuild.poe_types.norm_key(k_raw), ni)
+                    }
                 },
                 .None => {},
             }
