@@ -3,8 +3,6 @@ namespace sebbuild.poe_types
 
 pub const MAX_NODES: u64 = 5632u64
 pub const BITSET_WORDS: u64 = 88u64
-pub const NUM_ITEM_SLOTS: u64 = 19u64
-pub const NUM_DMG_TYPES: u64 = 5u64
 
 // Node classification flags for dense CSR graphs.
 pub const NODE_FLAG_ATTR: u8 = 1u8
@@ -37,32 +35,6 @@ pub const KF_AVATAR_OF_FIRE: u64 = 1u64 << 5u64
 pub const KF_IRON_REFLEXES: u64 = 1u64 << 6u64
 pub const KF_GIANTS_BLOOD: u64 = 1u64 << 7u64
 pub const KF_VAAL_PACT: u64 = 1u64 << 8u64
-
-@derive(Copy, Eq, Show)
-pub enum DmgType {
-    Phys,
-    Fire,
-    Cold,
-    Light,
-    Chaos,
-}
-
-pub fn DmgType.index(d: DmgType) -> u64 {
-    match d {
-        .Phys => 0u64,
-        .Fire => 1u64,
-        .Cold => 2u64,
-        .Light => 3u64,
-        .Chaos => 4u64,
-    }
-}
-
-pub fn DmgType.is_elemental(d: DmgType) -> bool {
-    match d {
-        .Fire | .Cold | .Light => true,
-        .Phys | .Chaos => false,
-    }
-}
 
 @derive(Copy, Eq, Show)
 pub enum StageTier {
@@ -104,13 +76,6 @@ pub fn ExportLocale.as_str(l: ExportLocale) -> str {
     match l {
         .En => "en",
         .ZhTw => "zh_TW",
-    }
-}
-
-pub fn ExportLocale.as_manifest_lang(l: ExportLocale) -> str {
-    match l {
-        .En => "en",
-        .ZhTw => "zh-TW",
     }
 }
 
@@ -345,15 +310,6 @@ pub fn StatBlock.apply_deltas(mut s: StatBlock, deltas: [StatDelta], scale: f64)
         let idx = d.id.to_u64()
         if idx < s.vals.len() {
             s.vals[idx] = s.vals[idx] + d.val * scale
-        }
-    }
-}
-
-pub fn StatBlock.sub_deltas(mut s: StatBlock, deltas: [StatDelta], scale: f64) {
-    for d in deltas {
-        let idx = d.id.to_u64()
-        if idx < s.vals.len() {
-            s.vals[idx] = s.vals[idx] - d.val * scale
         }
     }
 }

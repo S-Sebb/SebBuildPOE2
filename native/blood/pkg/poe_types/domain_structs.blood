@@ -223,21 +223,6 @@ pub struct ValidatedAffix {
     pub stats: Vec<StatDelta> = [],
 }
 
-pub struct AugmentDef {
-    pub id: u16,
-    pub name: str,
-    pub slot_type: str,
-    pub text: str,
-    pub aug_type: str,
-    pub limit: i32,
-    pub limit_id: u16,
-    pub local_mod: bool,
-    pub level_req: i32,
-    pub can_socket_in_unique: bool,
-    pub effects: Vec<StatDelta>,
-    pub bonded_lines: Vec<str>,
-}
-
 pub struct BaseItemDef {
     pub id: u16,
     pub base_name: str,
@@ -563,16 +548,6 @@ pub struct JewelRecord {
 // ---------------------------------------------------------------------------
 // Passive Tree CSR
 // ---------------------------------------------------------------------------
-pub struct TreeNodeMeta {
-    pub raw_id: i32,
-    pub name: str,
-    pub flags: u8,
-    pub x: f64,
-    pub y: f64,
-    pub ascendancy_id: str,
-    pub stats_text: Vec<str>,
-    pub granted_passive_pts: i32,
-}
 
 pub struct TreeGraphCSR {
     pub n: i32,

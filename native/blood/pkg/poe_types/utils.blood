@@ -59,11 +59,6 @@ pub fn lua_round_dec(x: f64, dec: i32) -> f64 {
     floor_f64(x * scale + 0.5) / scale
 }
 
-pub fn lua_floor_dec(x: f64, dec: i32) -> f64 {
-    let scale = pow10_f64(dec)
-    floor_f64(x * scale + 0.0001) / scale
-}
-
 pub fn quality_stat_trunc(per_q: f64, quality: i32) -> i64 {
     trunc_f64(per_q * quality.to_f64()).to_i64()
 }
