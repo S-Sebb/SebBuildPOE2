@@ -1314,15 +1314,22 @@ priv fn collect_jewel_eval_mode(
         } else {
             false
         }
-        let amulet_anoint = ""
-        if !is_necromantic_talisman_active(state, ws) && !fc_grants_nt {
-            for it in state.items.view_of() {
-                if it.slot == .Amulet && !it.anoint_name.is_empty() {
-                    amulet_anoint = it.anoint_name.clone()
-                    break
+        let anoint_names = Vec.new<str>()
+        let nt_active = is_necromantic_talisman_active(state, ws) || fc_grants_nt
+        for it in state.items.view_of() {
+            let applies = (it.slot == .Amulet && !nt_active) || (it.slot == .Helmet && is_raven_touched(it))
+            if !applies { continue }
+            let nm = if !it.anoint_name.trim().is_empty() {
+                it.anoint_name.trim()
+            } else if it.anoint_node > 0i32 {
+                match world.jewel_geom.raw_to_idx.lookup(it.anoint_node) {
+                    .Some(idx) => if idx < world.jewel_geom.names.len() { world.jewel_geom.names[idx].trim() } else { "" },
+                    .None => "",
                 }
-            }
+            } else { "" }
+            if !nm.is_empty() { anoint_names.push(nm) }
         }
+        let amulet_anoint = std.text.join(anoint_names, "|")
         let empty_mask = sebbuild.poe_types.BitSet88.empty()
         let jev_det = sebbuild.poe_jewels.aggregate_jewel_loadout_detailed(
             poe_jewels.view_of(),
