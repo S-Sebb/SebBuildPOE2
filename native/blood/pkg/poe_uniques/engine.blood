@@ -1132,7 +1132,7 @@ pub fn synthesize_unique_variants(
     let roll_cap: f64 = unique_roll_cap_for_stage(stage, e.price_sensitivity)
     let count = std.num.max(1i32, e.cards.len().to_i32())
     for i in 0i32..count {
-        if out.len().to_i32() >= max_variants { break }
+        if i >= max_variants { break }
         let multi = !e.cards.is_empty()
         let idx = if multi { e.cards[i.to_u64()].index } else { 0i32 }
         let suffix = if multi { "v${idx}" } else { "std" }
@@ -1180,6 +1180,28 @@ pub fn synthesize_unique_variants(
             charm_slots: 0i32,
             is_corrupted: false,
         })
+        name_socketable_type(mut out)
     }
     out
+}
+
+// Atziri's Splendour rolls one of four types, each a line of its own
+// (stat_descriptions_1.0.tsv:180-189, uniques_1.0.json). The last variant becomes four.
+priv fn name_socketable_type(mut out: Vec<UniqueVariant>) {
+    let any = "[Random socketable equipment type]"
+    let last = out.len() - 1u64
+    let at = -1i32
+    for i in 0u64..out[last].item.unique_lines.len() {
+        if out[last].item.unique_lines[i].contains(any) { at = i.to_i32() }
+    }
+    if at < 0i32 { return }
+    let line = out[last].item.unique_lines[at.to_u64()].replace("a ${any}", any)
+    for kind in ["Gloves", "Boots", "a Shield"] {
+        let v = clone_variant(out[last])
+        v.item.unique_lines[at.to_u64()] = line.replace(any, kind)
+        v.variant_id = "${v.variant_id}_${kind}"
+        out.push(v)
+    }
+    out[last].item.unique_lines[at.to_u64()] = line.replace(any, "a Helmet")
+    out[last].variant_id = "${out[last].variant_id}_a Helmet"
 }
