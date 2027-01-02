@@ -1526,7 +1526,14 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
         }
     }
 
-    std.text.join(lines, "\n")
+    // PoB2 reads the limit only above the implicit count (Classes/Item.lua).
+    let limits = [ln.clone() for ln in lines if ln.starts_with("Limited to: ")]
+    let out = Vec.new<str>()
+    for ln in lines {
+        if ln.starts_with("Implicits: ") { for l in limits { out.push(l.clone()) } }
+        if !ln.starts_with("Limited to: ") { out.push(ln.clone()) }
+    }
+    std.text.join(out, "\n")
 }
 
 fn ring_size_zh(ring: str) -> str {
@@ -1741,9 +1748,9 @@ fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale,
     if s == "Radius: Large" { return "範圍：大" }
     if s == "Radius: Very Large" { return "範圍：極大" }
     if s == "Radius: Variable" { return "範圍：可變" }
-    if s == "Upgrades Radius to Medium" { return "將範圍升級為中" }
-    if s == "Upgrades Radius to Large" { return "將範圍升級為大" }
-    if s == "Upgrades Radius to Very Large" { return "將範圍升級為極大" }
+    if s == "Upgrades Radius to Medium" { return "升級範圍至中" }
+    if s == "Upgrades Radius to Large" { return "升級範圍至大" }
+    if s == "Upgrades Radius to Very Large" { return "將範圍升級至非常大" }
     if s == "Passives in Radius can be Allocated without being connected to your tree" {
         return "範圍內的天賦不需連線即可配置"
     }
@@ -1827,7 +1834,7 @@ fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale,
         let pfx = "Allocated via From Nothing (".len()
         if s.len() > pfx + 1u64 {
             let ks = s[pfx..(s.len() - 1u64)].trim()
-            return "透過無中生有（${dict.loc_keystone(ks, locale)}）配置"
+            return "透過${dict.loc_unique("From Nothing", locale)}（${dict.loc_keystone(ks, locale)}）配置"
         }
     }
     if s.starts_with("Allocated via Controlled Metamorphosis (") && s.ends_with(" Ring)") {
@@ -1835,12 +1842,12 @@ fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale,
         let sfx = " Ring)".len()
         if s.len() > pfx + sfx {
             let ring = s[pfx..(s.len() - sfx)].trim()
-            return "透過受控變形（${ring_size_zh(ring)}環）配置"
+            return "透過${dict.loc_unique("Controlled Metamorphosis", locale)}（${ring_size_zh(ring)}環）配置"
         }
     }
     if s.starts_with("Greater ") {
         let rest = s[8u64..s.len()].trim()
-        return "進階${translate_jewel_note_line(rest, locale, dict)}"
+        return "高階${translate_jewel_note_line(rest, locale, dict)}"
     }
     if s.starts_with("Grand ") {
         let rest = s[6u64..s.len()].trim()
@@ -1999,12 +2006,12 @@ pub fn item_slot_tooltip(
     if it.augments.len() > 0u64 {
         let al = Vec.new<str>()
         for a in it.augments {
-            al.push(if locale == .ZhTw { dict.loc_rune(a, locale) } else { a.clone() })
+            al.push(if locale == .ZhTw { dict.loc_rune(a, locale) } else { augment_display_name(a) })
         }
         if locale == .ZhTw {
-            parts.push("符文：${std.text.join(al, "、")}")
+            parts.push("鑲嵌：${std.text.join(al, "、")}")
         } else {
-            parts.push("Runes: ${std.text.join(al, ", ")}")
+            parts.push("Sockets: ${std.text.join(al, ", ")}")
         }
     }
     for t in trailing {

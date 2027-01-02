@@ -392,7 +392,7 @@ pub fn format_campaign_quest_guide_line(stage: i32, cc: sebbuild.poe_types.Campa
         if stage == 4i32 {
             let karui: str = match cc.karui_lesson {
                 .Kaom => "增加 30% 全域護甲、閃避和能量護盾",
-                .Rakiata => "+15% 護甲套用至元素傷、12% 閃避偏斜、護盾充能加快 12%",
+                .Rakiata => "+15% 護甲值套用至元素傷害、獲得等同 12% 閃避值的偏斜值、能量護盾開始充能加快 12%",
             }
             let res_t = Vec.new<str>()
             let attr_t = Vec.new<str>()

@@ -343,22 +343,23 @@ pub fn ZhTwDict.load_from_json(raw: str) -> ZhTwDict fails { std.Malformed } {
     dict
 }
 
-pub fn ZhTwDict.load(path: str) -> ZhTwDict needs { std.sys.Fs } {
-    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
-    if !exists {
-        return ZhTwDict.empty()
-    }
-    let text = try {
-        std.sys.Fs.read_text(path)?
-    } catch {
-        std.sys.IoError { .. } => return ZhTwDict.empty(),
-        std.Malformed { .. } => return ZhTwDict.empty(),
-    }
+priv fn read_zh_tw_file(path: str) -> ZhTwDict needs { std.sys.Fs } {
     try {
-        ZhTwDict.load_from_json(text)?
+        ZhTwDict.load_from_json(std.sys.Fs.read_text(path)?)?
     } catch {
+        std.sys.IoError { .. } => ZhTwDict.empty(),
         std.Malformed { .. } => ZhTwDict.empty(),
     }
+}
+
+// The dictionary, and next to it the game's own lines for what the dictionary lacks
+// (native/tools/gen_zh_tw_lines.py).
+pub fn ZhTwDict.load(path: str) -> ZhTwDict needs { std.sys.Fs } {
+    let dict = read_zh_tw_file(path)
+    let more = read_zh_tw_file(path.replace("zh_tw_dictionary_", "zh_tw_lines_"))
+    for (k, v) in more.mod_templates.entries() { if !dict.mod_templates.contains(k) { dict.mod_templates.insert(k.clone(), v.clone()) } }
+    for (k, v) in more.granted_skills.entries() { if !dict.granted_skills.contains(k) { dict.granted_skills.insert(k.clone(), v.clone()) } }
+    dict
 }
 
 // ---------------------------------------------------------------------------
@@ -734,6 +735,13 @@ fn common_mod_template_zh_tw(en_key: str) -> Option<str> {
         "#% increased damage with daggers" => .Some("增加{0}%匕首傷害"),
         "culling strike against unique enemies" => .Some("撲殺傳奇敵人"),
         "purifies on killing blow" => .Some("致命一擊時淨化"),
+        // The game's Chinese text drops or reorders a fixed number of these lines
+        // (stat descriptions of 1.0.1, see native/tools/gen_zh_tw_lines.py).
+        "gain #% to #% increased movement speed at random when hit, until hit again" => .Some("擊中時隨機獲得{0}%至{1}%的移動速度加成，直到再次擊中"),
+        "gain # runefather's boast per power of targets affected by runefather's challenge you kill" => .Some("擊殺受到符文之父的挑戰影響的目標時，每點強度獲得{0}層符文之父的自誇"),
+        "gain physical thorns damage equal to #% of maximum life" => .Some("獲得等同於最大生命{0}%的物理荊棘傷害"),
+        "requires no charge to use" => .Some("不需充能即可使用"),
+        "cannot be used more than once per second" => .Some("每秒最多使用一次"),
         "instant recovery" => .Some("立即回復"),
         "ready stance has #% less movement speed penalty" => .Some("就緒架勢的移動速度懲罰減少 {0}%"),
         "leech #% of physical attack damage as mana" => .Some("偷取 {0}% 物理攻擊傷害為魔力"),
@@ -804,6 +812,18 @@ pub fn ZhTwDict.loc_via_mod_templates(d: ZhTwDict, line: str) -> Option<str> {
     }
 
     let trimmed = line.trim()
+    if trimmed.contains("+ ") { return d.loc_via_mod_templates(trimmed.replace("+ ", "+")) }
+    if trimmed.starts_with("Grants Skill: ") {
+        let rest = trimmed["Grants Skill: ".len()..trimmed.len()].clone()
+        let level = ""
+        if rest.starts_with("Level ") {
+            rest = rest["Level ".len()..rest.len()].clone()
+            let at = try { rest.find(" ")? } catch { std.NotFound { .. } => 0u64 }
+            level = "等級 ${rest[0u64..at]} "
+            rest = rest[at..rest.len()].trim().clone()
+        }
+        if d.granted_skills.lookup(rest) is .Some(name) { return .Some("賦予技能: $level$name") }
+    }
     if trimmed.starts_with("Grants additional ") {
         let rest = trimmed["Grants additional ".len()..trimmed.len()].trim()
         if !rest.is_empty() {
