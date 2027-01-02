@@ -17,7 +17,7 @@ pub fn item_weapon_class(cat: sebbuild.poe_catalog.Catalog, it: sebbuild.poe_typ
     }
 }
 
-pub fn find_item_index(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<u64> {
+pub fn find_item_idx_by_slot(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<u64> {
     for i in 0u64..items.len() {
         if items[i].slot == slot {
             return .Some(i)
@@ -26,13 +26,15 @@ pub fn find_item_index(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.p
     .None
 }
 
+pub fn find_item_index(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<u64> {
+    find_item_idx_by_slot(items, slot)
+}
+
 pub fn get_item_by_slot(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<sebbuild.poe_types.LiteralItem> {
-    for i in 0u64..items.len() {
-        if items[i].slot == slot {
-            return .Some(sebbuild.poe_gear_synth.clone_literal_item(items[i]))
-        }
+    match find_item_idx_by_slot(items, slot) {
+        .Some(i) => .Some(sebbuild.poe_gear_synth.clone_literal_item(items[i])),
+        .None => .None,
     }
-    .None
 }
 
 fn slot_in(xs: [sebbuild.poe_types.ItemSlot], target: sebbuild.poe_types.ItemSlot) -> bool {
@@ -59,6 +61,83 @@ fn offhand_ws_num(slot: sebbuild.poe_types.ItemSlot) -> i32 {
     }
 }
 
+// Virtual item lookup over (base_items + slot_updates - popped_mask) with zero deep clones.
+// Returns (is_update, idx).
+fn find_eff_item(
+    base_items: [sebbuild.poe_types.LiteralItem],
+    slot_updates: [sebbuild.poe_types.LiteralItem],
+    popped_mask: u8,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> Option<(bool, u64)> {
+    let oh_ws = offhand_ws_num(slot)
+    if oh_ws > 0i32 && ((popped_mask >> (oh_ws - 1i32).to_u8()) & 1u8) != 0u8 {
+        return .None
+    }
+    // Later updates override earlier ones for the same slot.
+    let i = slot_updates.len()
+    while i > 0u64 {
+        i = i - 1u64
+        if slot_updates[i].slot == slot {
+            return .Some((true, i))
+        }
+    }
+    match find_item_idx_by_slot(base_items, slot) {
+        .Some(idx) => .Some((false, idx)),
+        .None => .None,
+    }
+}
+
+fn eff_item_name_is(
+    base_items: [sebbuild.poe_types.LiteralItem],
+    slot_updates: [sebbuild.poe_types.LiteralItem],
+    loc: (bool, u64),
+    target: str,
+) -> bool {
+    if loc.0 { slot_updates[loc.1].name == target } else { base_items[loc.1].name == target }
+}
+
+fn eff_items_same_name(
+    base_items: [sebbuild.poe_types.LiteralItem],
+    slot_updates: [sebbuild.poe_types.LiteralItem],
+    l1: (bool, u64),
+    l2: (bool, u64),
+) -> bool {
+    let n1 = if l1.0 { slot_updates[l1.1].name } else { base_items[l1.1].name }
+    let n2 = if l2.0 { slot_updates[l2.1].name } else { base_items[l2.1].name }
+    n1 == n2
+}
+
+fn eff_item_is_unique(
+    base_items: [sebbuild.poe_types.LiteralItem],
+    slot_updates: [sebbuild.poe_types.LiteralItem],
+    loc: (bool, u64),
+) -> bool {
+    if loc.0 { slot_updates[loc.1].rarity == .Unique } else { base_items[loc.1].rarity == .Unique }
+}
+
+fn eff_item_weapon_class(
+    cat: sebbuild.poe_catalog.Catalog,
+    base_items: [sebbuild.poe_types.LiteralItem],
+    slot_updates: [sebbuild.poe_types.LiteralItem],
+    loc: (bool, u64),
+) -> str {
+    if loc.0 { item_weapon_class(cat, slot_updates[loc.1]) } else { item_weapon_class(cat, base_items[loc.1]) }
+}
+
+fn item_lines_ban_body(lines: [str]) -> bool {
+    for ln in lines {
+        if std.text.contains(sebbuild.poe_types.norm_key(ln), "can't use body armour") { return true }
+    }
+    false
+}
+
+fn item_lines_ban_other_rings(lines: [str]) -> bool {
+    for ln in lines {
+        if std.text.contains(sebbuild.poe_types.norm_key(ln), "can't use other rings") { return true }
+    }
+    false
+}
+
 // ---------------------------------------------------------------------------
 // Unified Keystone Queries (Tree + FleshCrucible Jewel + Unique Keystones)
 // ---------------------------------------------------------------------------
@@ -73,10 +152,8 @@ pub fn compute_allow_gb_ws(
 // Kalandra's Touch & Coupled Pair Legality
 // ---------------------------------------------------------------------------
 pub fn violates_kalandra_ring_pair(items: [sebbuild.poe_types.LiteralItem]) -> bool {
-    let r1_opt = get_item_by_slot(items, .Ring1)
-    let r2_opt = get_item_by_slot(items, .Ring2)
-    if r1_opt is .Some(r1) && r2_opt is .Some(r2) {
-        return r1.name == "Kalandra's Touch" && r2.name == "Kalandra's Touch"
+    if find_item_idx_by_slot(items, .Ring1) is .Some(i1) && find_item_idx_by_slot(items, .Ring2) is .Some(i2) {
+        return items[i1].name == "Kalandra's Touch" && items[i2].name == "Kalandra's Touch"
     }
     false
 }
@@ -88,20 +165,35 @@ pub fn is_illegal_pair_items(
     items: [sebbuild.poe_types.LiteralItem],
     allow_gb_ws_mask: u8,
 ) -> bool {
-    if violates_kalandra_ring_pair(items) {
-        return true
-    }
-    let r1_opt = get_item_by_slot(items, .Ring1)
-    let r2_opt = get_item_by_slot(items, .Ring2)
-    let has_both_rings = r1_opt is .Some(_) && r2_opt is .Some(_)
-    if r1_opt is .Some(r1) && r2_opt is .Some(r2) {
-        if r1.rarity == .Unique && r2.rarity == .Unique && r1.name == r2.name {
+    is_illegal_pair_eff(cat, items, [], 0u8, allow_gb_ws_mask)
+}
+
+fn is_illegal_pair_eff(
+    cat: sebbuild.poe_catalog.Catalog,
+    base_items: [sebbuild.poe_types.LiteralItem],
+    slot_updates: [sebbuild.poe_types.LiteralItem],
+    popped_mask: u8,
+    allow_gb_ws_mask: u8,
+) -> bool {
+    let r1_loc = find_eff_item(base_items, slot_updates, popped_mask, .Ring1)
+    let r2_loc = find_eff_item(base_items, slot_updates, popped_mask, .Ring2)
+    let has_both_rings = r1_loc is .Some(_) && r2_loc is .Some(_)
+    if r1_loc is .Some(l1) && r2_loc is .Some(l2) {
+        if eff_item_name_is(base_items, slot_updates, l1, "Kalandra's Touch")
+            && eff_item_name_is(base_items, slot_updates, l2, "Kalandra's Touch") {
+            return true
+        }
+        if eff_item_is_unique(base_items, slot_updates, l1) && eff_item_is_unique(base_items, slot_updates, l2)
+            && eff_items_same_name(base_items, slot_updates, l1, l2) {
             return true
         }
     }
-    let has_body = get_item_by_slot(items, .Body) is .Some(_)
+    let has_body = find_eff_item(base_items, slot_updates, popped_mask, .Body) is .Some(_)
     let has_bringer = false
-    for it in items {
+    for it in base_items {
+        let oh_ws = offhand_ws_num(it.slot)
+        if oh_ws > 0i32 && ((popped_mask >> (oh_ws - 1i32).to_u8()) & 1u8) != 0u8 { continue }
+        if find_item_idx_by_slot(slot_updates, it.slot) is .Some(_) { continue }
         if it.name == "The Bringer of Rain" {
             has_bringer = true
             if has_body { return true }
@@ -109,29 +201,38 @@ pub fn is_illegal_pair_items(
         if it.name == "Thief's Torment" && has_both_rings {
             return true
         }
-        for ln in it.unique_lines {
-            let low = sebbuild.poe_types.norm_key(ln)
-            if has_body && std.text.contains(low, "can't use body armour") {
-                return true
-            }
-            if has_both_rings && std.text.contains(low, "can't use other rings") {
-                return true
-            }
+        if has_body && item_lines_ban_body(it.unique_lines.view_of()) { return true }
+        if has_both_rings && item_lines_ban_other_rings(it.unique_lines.view_of()) { return true }
+    }
+    for i in 0u64..slot_updates.len() {
+        let it = slot_updates[i]
+        // Only evaluate the final update per slot if a slot appears twice.
+        let overridden = false
+        for j in (i + 1u64)..slot_updates.len() {
+            if slot_updates[j].slot == it.slot { overridden = true; break }
         }
+        if overridden { continue }
+        let oh_ws = offhand_ws_num(it.slot)
+        if oh_ws > 0i32 && ((popped_mask >> (oh_ws - 1i32).to_u8()) & 1u8) != 0u8 { continue }
+        if it.name == "The Bringer of Rain" {
+            has_bringer = true
+            if has_body { return true }
+        }
+        if it.name == "Thief's Torment" && has_both_rings {
+            return true
+        }
+        if has_body && item_lines_ban_body(it.unique_lines.view_of()) { return true }
+        if has_both_rings && item_lines_ban_other_rings(it.unique_lines.view_of()) { return true }
     }
 
     for ws in 1i32..4i32 {
-        let oh_opt = get_item_by_slot(items, offhand_slot_for_ws(ws))
-        if oh_opt is .None { continue }
-        let oh_it = match oh_opt { .Some(v) => v, .None => continue }
-        let w_opt = get_item_by_slot(items, weapon_slot_for_ws(ws))
-        if w_opt is .None {
+        let .Some(oh_loc) = find_eff_item(base_items, slot_updates, popped_mask, offhand_slot_for_ws(ws)) else { continue }
+        let .Some(w_loc) = find_eff_item(base_items, slot_updates, popped_mask, weapon_slot_for_ws(ws)) else {
             return true
         }
-        let w_it = match w_opt { .Some(v) => v, .None => continue }
         let allow_gb = has_bringer || (((allow_gb_ws_mask >> (ws - 1i32).to_u8()) & 1u8) != 0u8)
-        let oh_cls = item_weapon_class(cat, oh_it)
-        let w_cls = item_weapon_class(cat, w_it)
+        let oh_cls = eff_item_weapon_class(cat, base_items, slot_updates, oh_loc)
+        let w_cls = eff_item_weapon_class(cat, base_items, slot_updates, w_loc)
         let oh_is_2h = sebbuild.poe_uniques.is_two_hand_weapon_class(oh_cls)
         let w_is_2h = sebbuild.poe_uniques.is_two_hand_weapon_class(w_cls)
         if oh_is_2h && !(allow_gb && is_gb_allowed_2h_class(oh_cls)) {
@@ -172,7 +273,8 @@ pub fn sync_amulet_anoint_for_swap(
         return out
     }
     if out.anoint_node <= 0i32 {
-        if get_item_by_slot(cur_items, .Amulet) is .Some(cur_am) {
+        if find_item_idx_by_slot(cur_items, .Amulet) is .Some(am_idx) {
+            let cur_am = cur_items[am_idx]
             if cur_am.anoint_node > 0i32 {
                 out.anoint_node = cur_am.anoint_node
                 if out.anoint_name.is_empty() {
@@ -202,22 +304,9 @@ fn items_equal_fp(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.Liter
 }
 
 fn upsert_item(mut items: Vec<sebbuild.poe_types.LiteralItem>, move it: sebbuild.poe_types.LiteralItem) {
-    match find_item_index(items.view_of(), it.slot) {
+    match find_item_idx_by_slot(items.view_of(), it.slot) {
         .Some(idx) => { items[idx] = it }
         .None => { items.push(it) }
-    }
-}
-
-fn remove_item_slot(mut items: Vec<sebbuild.poe_types.LiteralItem>, slot: sebbuild.poe_types.ItemSlot) {
-    match find_item_index(items.view_of(), slot) {
-        .Some(idx) => {
-            let kept = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(items.len() - 1u64)
-            for i in 0u64..items.len() {
-                if i != idx { kept.push(sebbuild.poe_gear_synth.clone_literal_item(items[i])) }
-            }
-            items = kept
-        }
-        .None => {}
     }
 }
 
@@ -235,12 +324,13 @@ pub fn apply_multi_slot_swap_with_uniques(
     if slot_updates.is_empty() {
         return .None
     }
-    // Reject any update that mutates a pinned slot.
+    let base_items = base_state.items.view_of()
+    // Reject any update that mutates a pinned slot (zero clones).
     for upd in slot_updates {
         if slot_in(pinned_slots, upd.slot) {
-            match get_item_by_slot(base_state.items.view_of(), upd.slot) {
-                .Some(cur) => {
-                    if !items_equal_fp(upd, cur) {
+            match find_item_idx_by_slot(base_items, upd.slot) {
+                .Some(idx) => {
+                    if !items_equal_fp(upd, base_items[idx]) {
                         return .None
                     }
                 }
@@ -251,12 +341,40 @@ pub fn apply_multi_slot_swap_with_uniques(
         }
     }
 
-    let new_items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(base_state.items.len() + slot_updates.len())
-    for it in base_state.items {
+    // Fast zero-clone pair check for ring/body/Bringer/Thief's Torment bans before touching items.
+    // Offhand popping cannot fix ring or body bans.
+    let r1_pre = find_eff_item(base_items, slot_updates, 0u8, .Ring1)
+    let r2_pre = find_eff_item(base_items, slot_updates, 0u8, .Ring2)
+    let has_both_rings = r1_pre is .Some(_) && r2_pre is .Some(_)
+    if r1_pre is .Some(l1) && r2_pre is .Some(l2) {
+        if eff_item_name_is(base_items, slot_updates, l1, "Kalandra's Touch")
+            && eff_item_name_is(base_items, slot_updates, l2, "Kalandra's Touch") { return .None }
+        if eff_item_is_unique(base_items, slot_updates, l1) && eff_item_is_unique(base_items, slot_updates, l2)
+            && eff_items_same_name(base_items, slot_updates, l1, l2) { return .None }
+    }
+    let has_body = find_eff_item(base_items, slot_updates, 0u8, .Body) is .Some(_)
+    for it in base_items {
+        if find_item_idx_by_slot(slot_updates, it.slot) is .Some(_) { continue }
+        if has_body && (it.name == "The Bringer of Rain" || item_lines_ban_body(it.unique_lines.view_of())) { return .None }
+        if has_both_rings && (it.name == "Thief's Torment" || item_lines_ban_other_rings(it.unique_lines.view_of())) { return .None }
+    }
+    for i in 0u64..slot_updates.len() {
+        let it = slot_updates[i]
+        let overridden = false
+        for j in (i + 1u64)..slot_updates.len() {
+            if slot_updates[j].slot == it.slot { overridden = true; break }
+        }
+        if overridden { continue }
+        if has_body && (it.name == "The Bringer of Rain" || item_lines_ban_body(it.unique_lines.view_of())) { return .None }
+        if has_both_rings && (it.name == "Thief's Torment" || item_lines_ban_other_rings(it.unique_lines.view_of())) { return .None }
+    }
+
+    let new_items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(base_items.len() + slot_updates.len())
+    for it in base_items {
         new_items.push(sebbuild.poe_gear_synth.clone_literal_item(it))
     }
     for upd in slot_updates {
-        let synced = sync_amulet_anoint_for_swap(base_state.items.view_of(), upd.slot, upd)
+        let synced = sync_amulet_anoint_for_swap(base_items, upd.slot, upd)
         synced.slot = upd.slot
         upsert_item(mut new_items, synced)
     }
@@ -278,33 +396,42 @@ pub fn apply_multi_slot_swap_with_uniques(
     }
 
     // Pop incompatible offhands if not directly updated or pinned; otherwise reject.
+    let popped_mask = 0u8
     for ws in 1i32..4i32 {
         let o_sl = offhand_slot_for_ws(ws)
-        let oh_opt = get_item_by_slot(new_items.view_of(), o_sl)
-        if oh_opt is .None { continue }
-        let oh_it = match oh_opt { .Some(v) => v, .None => continue }
-        let w_opt = get_item_by_slot(new_items.view_of(), weapon_slot_for_ws(ws))
+        let .Some(oh_idx) = find_item_idx_by_slot(new_items.view_of(), o_sl) else { continue }
+        let w_idx_opt = find_item_idx_by_slot(new_items.view_of(), weapon_slot_for_ws(ws))
         let allow_gb = ((allow_gb_ws >> (ws - 1i32).to_u8()) & 1u8) != 0u8
-        let oh_cls = item_weapon_class(cat, oh_it)
-        let bad_lone = w_opt is .None
-        let w_cls = match w_opt {
-            .Some(w_it) => item_weapon_class(cat, w_it),
+        let oh_cls = item_weapon_class(cat, new_items[oh_idx])
+        let bad_lone = w_idx_opt is .None
+        let w_cls = match w_idx_opt {
+            .Some(w_idx) => item_weapon_class(cat, new_items[w_idx]),
             .None => "",
         }
         let w_is_2h = sebbuild.poe_uniques.is_two_hand_weapon_class(w_cls)
         let bad_2h = w_is_2h && !((w_cls == "Bows" && oh_cls == "Quivers") || (allow_gb && is_gb_allowed_2h_class(w_cls)))
         let bad_quiver = oh_cls == "Quivers" && w_cls != "Bows"
         if bad_lone || bad_2h || bad_quiver {
-            let in_upd = find_item_index(slot_updates, o_sl) is .Some(_)
+            let in_upd = find_item_idx_by_slot(slot_updates, o_sl) is .Some(_)
             if in_upd || slot_in(pinned_slots, o_sl) {
                 return .None
             }
-            remove_item_slot(mut new_items, o_sl)
+            popped_mask = popped_mask | (1u8 << (ws - 1i32).to_u8())
         }
     }
 
-    if is_illegal_pair_items(cat, new_items.view_of(), allow_gb_ws) {
+    if is_illegal_pair_eff(cat, base_items, slot_updates, popped_mask, allow_gb_ws) {
         return .None
+    }
+
+    if popped_mask != 0u8 {
+        let kept = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(new_items.len())
+        for i in 0u64..new_items.len() {
+            let oh_ws = offhand_ws_num(new_items[i].slot)
+            if oh_ws > 0i32 && ((popped_mask >> (oh_ws - 1i32).to_u8()) & 1u8) != 0u8 { continue }
+            kept.push(sebbuild.poe_gear_synth.clone_literal_item(new_items[i]))
+        }
+        new_items = kept
     }
 
     if stage_attr_bud is .Some(bud) {

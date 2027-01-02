@@ -565,6 +565,58 @@ pub fn query_defence_augments(
     query_augments_by_stats(db, econ, ids, item_class, char_lv, f)
 }
 
+pub struct AugmentRankCache {
+    map: std.Map<str, Vec<RankedAugCand>>,
+}
+
+pub fn AugmentRankCache.new() -> AugmentRankCache {
+    AugmentRankCache { map: std.Map.new<str, Vec<RankedAugCand>>() }
+}
+
+priv fn augment_rank_cache_key(
+    bdef: sebbuild.poe_types.BaseItemDef,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: ApplyRunesConfig,
+    is_rare: bool,
+    is_corrupted: bool,
+    only_sc: bool,
+    add_mask: u16,
+) -> str {
+    let ar = if bdef.base_armour > 0.0 { 1i32 } else { 0i32 }
+    let ev = if bdef.base_evasion > 0.0 { 1i32 } else { 0i32 }
+    let es = if bdef.base_es > 0.0 { 1i32 } else { 0i32 }
+    let camp = if stage.is_campaign() { 1i32 } else { 0i32 }
+    let ci = if cfg.ci_es_mode { 1i32 } else { 0i32 }
+    let hyb = if cfg.es_hybrid_mode { 1i32 } else { 0i32 }
+    let rare_i = if is_rare { 1i32 } else { 0i32 }
+    let corr_i = if is_corrupted { 1i32 } else { 0i32 }
+    let sc_i = if only_sc { 1i32 } else { 0i32 }
+    "${bdef.item_class}|${ar}${ev}${es}|${slot.index()}|${stage.tier.as_str()}|${camp}|${stage.char_lv}|${sebbuild.poe_types.norm_key(cfg.rune_profile)}|${cfg.weapon_style}|${ci}${hyb}|${rare_i}${corr_i}${sc_i}|${add_mask}"
+}
+
+priv fn query_augment_candidates_ranked_cached(
+    db: sebbuild.poe_items.ItemDatabase,
+    econ: sebbuild.poe_economy.EconomyDb,
+    bdef: sebbuild.poe_types.BaseItemDef,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: ApplyRunesConfig,
+    is_rare: bool,
+    is_corrupted: bool,
+    only_sc: bool,
+    add_mask: u16,
+    mut cache: AugmentRankCache,
+) -> Vec<RankedAugCand> {
+    let key = augment_rank_cache_key(bdef, slot, stage, cfg, is_rare, is_corrupted, only_sc, add_mask)
+    if cache.map.get_view(key) is .Some(hit) {
+        return hit.to_owned()
+    }
+    let res = query_augment_candidates_ranked(db, econ, bdef, slot, stage, cfg, is_rare, is_corrupted, only_sc, add_mask)
+    cache.map.insert(key, res.clone())
+    res
+}
+
 priv fn query_augment_candidates_ranked(
     db: sebbuild.poe_items.ItemDatabase,
     econ: sebbuild.poe_economy.EconomyDb,
@@ -870,6 +922,21 @@ pub fn apply_stage_runes(
     stage: sebbuild.poe_types.StageSpec,
     cfg: ApplyRunesConfig,
 ) {
+    let cache = AugmentRankCache.new()
+    apply_stage_runes_cached(mut items, db, cat, econ, stage, cfg, mut cache)
+}
+
+/// Same as `apply_stage_runes`, reusing `cache` for ranked augment candidate
+/// lists across repeated single-item or batch calls at the same stage/economy.
+pub fn apply_stage_runes_cached(
+    mut items: Vec<sebbuild.poe_types.LiteralItem>,
+    db: sebbuild.poe_items.ItemDatabase,
+    cat: sebbuild.poe_catalog.Catalog,
+    econ: sebbuild.poe_economy.EconomyDb,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: ApplyRunesConfig,
+    mut cache: AugmentRankCache,
+) {
     // Campaign Act 1 (stage_num == 1) has no Artificer rune sockets.
     if stage.is_campaign() && stage.stage_num == 1i32 {
         return
@@ -974,7 +1041,7 @@ pub fn apply_stage_runes(
         let ws_mask = slot_ws_mask(it.slot)
         let exp_lines = if !is_rare { item_explicit_lines(it) } else { Vec.new<str>() }
         let add_mask = if !is_rare { sebbuild.poe_items.parse_additional_augment_slot_mask(exp_lines.view_of()) } else { 0u16 }
-        let desired = query_augment_candidates_ranked(db, econ, bdef, it.slot, stage, cfg, is_rare, it.corrupted, only_sc, add_mask)
+        let desired = query_augment_candidates_ranked_cached(db, econ, bdef, it.slot, stage, cfg, is_rare, it.corrupted, only_sc, add_mask, mut cache)
 
         let chosen = Vec.new<str>()
         if !is_rare {

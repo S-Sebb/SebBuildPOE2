@@ -1309,7 +1309,7 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
     let blocked = 0i32
     let unpriced = 0i32
     for slot in slots {
-        let items = legal_unique_items_for_stage(cat, db, udb, spec, stage, slot, false, false, 501i32)
+        let items = legal_unique_items_for_stage_with_legacy_belts(cat, db, udb, spec, stage, slot, false, false, 501i32)
         let counts = Vec.filled<i32>(udb.entries.len(), 0i32)
         for it in items {
             assert it.cost_div > 0.0 && it.slot == slot && !sebbuild.poe_types.is_banned_unique(it.name)
@@ -1387,6 +1387,15 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
     assert build_override_unique(cat, db, udb, spec, stage, .Offhand1, "Seske's Spoon") is .None
     stage.budget_cap_div = .Some(0.0)
     assert legal_unique_items_for_stage(cat, db, udb, spec, stage, .Ring2, false, false, 20i32).is_empty()
+    // Default `legal_unique_items_for_stage` collapses Mageblood's 1,470 legacy combos to 1 canonical variant.
+    stage.budget_cap_div = .None
+    spec.allowed_weapon_classes = []
+    let default_belts = legal_unique_items_for_stage(cat, db, udb, spec, stage, .Belt, false, false, 501i32)
+    let mb_default = 0i32
+    for it in default_belts {
+        if it.name == "Mageblood" { mb_default += 1i32 }
+    }
+    assert mb_default == 1i32
 }}
 
 test "query_res_augments includes all-ele-res augments and augment_slot_compatible checks add_mask for armour" { provide { std.sys.SystemFs } {

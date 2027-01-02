@@ -163,32 +163,46 @@ priv fn other_room_items(
     let now = sebbuild.poe_types.item_affix_room(item)
     let weapon = is_weapon_item_class(class)
     let rows = stage_affix_rows(world, stage, item)
+    let row_keys = Vec.with_capacity<str>(rows.len())
+    let row_fams = Vec.with_capacity<Vec<str>>(rows.len())
+    for row in rows.view_of() {
+        row_keys.push(sebbuild.poe_items.normalize_mod_stat_signature(row.text))
+        let fams = Vec.with_capacity<str>(row.families.len())
+        for f in row.families.view_of() {
+            fams.push(sebbuild.poe_items.canonicalize_mod_family(f))
+        }
+        row_fams.push(fams)
+    }
     for start in starts.view_of() {
         let room = sebbuild.poe_types.item_affix_room(start)
+        let gain_prefix = room.prefixes > now.prefixes
+        let gain_suffix = room.suffixes > now.suffixes
+        if !gain_prefix && !gain_suffix { continue }
         for drop in 0u64..=item.affixes.len() {
             if drop < item.affixes.len() && (item.affixes[drop].is_desecrated || item.affixes[drop].tags.contains("fractured")) { continue }
             let rest = start.clone()
             rest.affixes = []
-            let taken = Vec.new<str>()
+            let taken = std.Set.new<str>()
             for k in 0u64..item.affixes.len() {
                 if k == drop { continue }
                 rest.affixes.push(item.affixes[k].clone())
-                for f in item.affixes[k].families.view_of() { taken.push(sebbuild.poe_items.canonicalize_mod_family(f)) }
+                for f in item.affixes[k].families.view_of() { taken.insert(sebbuild.poe_items.canonicalize_mod_family(f)) }
             }
-            let done = Vec.new<str>()
-            for row in rows.view_of() {
+            let done = std.Set.new<str>()
+            for ri in 0u64..rows.len() {
+                let row = rows[ri]
                 // Only the side that gains room. The other needs no new base.
-                if (if row.is_prefix { room.prefixes <= now.prefixes } else { room.suffixes <= now.suffixes }) { continue }
-                let clash = for f in row.families.view_of() { if taken.contains(sebbuild.poe_items.canonicalize_mod_family(f)) { break true } } else { false }
-                if clash { continue }
-                let key = sebbuild.poe_items.normalize_mod_stat_signature(row.text)
+                if (if row.is_prefix { !gain_prefix } else { !gain_suffix }) { continue }
+                let key = row_keys[ri]
                 if done.contains(key) { continue }
+                let clash = for f in row_fams[ri].view_of() { if taken.contains(f) { break true } } else { false }
+                if clash { continue }
                 let trial = rest.clone()
                 trial.affixes.push(row.clone())
                 if rare_policy_errors(stage, weapon, trial) > 0u64 { continue }
                 let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
                 if fin.req_lv > stage.char_lv { continue }
-                done.push(key)
+                done.insert(key.clone())
                 out.push(fin)
             }
         }
