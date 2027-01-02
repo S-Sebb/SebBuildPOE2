@@ -34,7 +34,7 @@ The workspace (`native/blood/workspace.blood`) comprises **40 pure-Blood package
 
 - **Core Types & Engines:** `poe_types`, `tree_engine`, `combat_sim`, `timeless_engine`, `mmkp_engine`, `gear_engine`
 - **Data, Mechanics & Validation:** `poe_mechanics`, `poe_versions`, `poe_tree_data`, `poe_gems`, `poe_items`, `poe_economy`, `poe_jewels`, `poe_validators`, `poe_pob_runner`, `poe_specs`, `poe_uniques`, `poe_catalog`, `poe_gear_synth`, `poe_tree_solver`
-- **Simulation, Export, Audit & Bench:** `poe_sim_stats`, `poe_sim_hit`, `poe_sim_timeline`, `poe_sim_defense`, `poe_sim`, `poe_export_core`, `poe_export`, `poe_audit_core`, `poe_audit`, `poe_bench`
+- **Simulation, Export & Audit:** `poe_sim_stats`, `poe_sim_hit`, `poe_sim_timeline`, `poe_sim_defense`, `poe_sim`, `poe_export_core`, `poe_export`, `poe_audit_core`, `poe_audit`
 - **Unified Optimizer & CLI:** `poe_opt_io`, `poe_opt_tree_rules`, `poe_opt_travel_gems`, `poe_opt_gear_assembly`, `poe_opt_repairs`, `poe_opt_skills_spirit`, `poe_opt_jewels`, `poe_opt_basins`, `poe_optimizer`, `sebbuild_cli`
 
 ## Documentation

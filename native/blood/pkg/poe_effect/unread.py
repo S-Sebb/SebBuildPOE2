@@ -23,7 +23,7 @@ import sys
 from common import HERE
 
 PKG = os.path.dirname(HERE)
-SKIP = {"poe_effect", "poe_pobdiff", "poe_mods_shadow", "poe_bench"}
+SKIP = {"poe_effect", "poe_pobdiff", "poe_mods_shadow"}
 PARSERS = {
     "poe_tree_data",
     "poe_items",
