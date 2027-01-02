@@ -93,14 +93,19 @@ fn life_spread(number: i32) -> f64 {
     1.0 + LIFE_SPREAD * (2.0 * (u - std.f64.floor(u)) - 1.0)
 }
 
+// poe2db.tw/us/Monster, Monster Magic / Rare Stats: monster_life_+%_final_from_rarity 148 and
+// 700. Their modifiers are left out (G-CLR-01).
+const MAGIC_LIFE: f64 = 2.48
+const RARE_LIFE: f64 = 8.0
+
 // `kills` is the enemy's number in the whole replay, never its place in the pack.
 priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
     if cfg.replay.layout == .Off {
         return if cfg.clear_target_life > 0.0 { cfg.clear_target_life } else { cfg.pack_hp }
     }
     let power = pack_power(cfg, kills)
-    let mult = if power == 5.0 { 12.0 }
-        else if power == 2.0 { 2.5 }
+    let mult = if power == 5.0 { RARE_LIFE }
+        else if power == 2.0 { MAGIC_LIFE }
         else if cfg.replay.layout == .Runic { 2.0 } else { 1.0 }
     cfg.monster_base_life * mult * life_spread(kills)
 }
