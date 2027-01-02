@@ -543,12 +543,8 @@ test "compute_stage_objective_full includes all parity terms and min_fun_criteri
 
     let clean_ex = StageObjectiveExtras {
         has_combat_def: true,
-        pob_ehp_ws1: 5000.0,
-        pob_ehp_ws2: 5000.0,
         cbt_ehp_ws1: 5000.0,
         cbt_ehp_ws2: 5000.0,
-        max_life_ws1: 3000.0,
-        max_life_ws2: 3000.0,
         has_bare_res: true,
         bare_fire_res_ws1: 75.0,
         bare_cold_res_ws1: 75.0,
@@ -567,7 +563,6 @@ test "compute_stage_objective_full includes all parity terms and min_fun_criteri
     cbt_up.cbt_ehp_ws1 = 10000.0
     cbt_up.cbt_ehp_ws2 = 10000.0
     cbt_up.time_of_need_lps_ws1 = 200.0
-    cbt_up.max_es_ws1 = 2000.0
     cbt_up.time_of_need_lps_ws2 = 200.0
     let cbt_up_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, cbt_up)
     assert cbt_up_v > base_v + 0.12 * std.f64.ln(2.0)
@@ -2760,4 +2755,30 @@ test "every conditional defence counts in the EHP of a fight, and in the floor o
     always.stats.set(EX_EV_ON_HIT, 18000.0)
     let got = estimate_combat_ehp_for_ws_full(calm, 82i32, true, fight)
     assert got > fight0 && got < estimate_combat_ehp_for_ws_full(always, 82i32, true, fight)
+}
+
+priv fn ehp_score(stage: sebbuild.poe_types.StageSpec, hit: Option<f64>, rest: f64, fight1: f64, fight2: f64) -> f64 {
+    let short = !stage.meets_ehp_floor(rest)
+    compute_stage_objective_full(stage, 1e5, 1e5, 1e5, rest, 3000.0, 30.0, 0.0, 50.0, !short, StageObjectiveExtras {
+        weakest_hit: hit, has_combat_def: true, cbt_ehp_ws1: fight1, cbt_ehp_ws2: fight2,
+        time_of_need_lps_ws1: 200.0, violation_count: if short { 1i32 } else { 0i32 },
+    })
+}
+
+test "more EHP at rest or in a fight never lowers the score" {
+    let levels = [800.0f64, 2400.0, 4900.0, 5100.0, 5900.0, 6000.0, 6100.0, 8900.0, 9100.0, 14900.0, 15100.0, 18000.0, 19900.0, 20100.0, 24900.0, 25100.0, 60000.0]
+    for (num, tier, floor) in [(2i32, sebbuild.poe_types.StageTier.Campaign, 0.0f64), (6i32, .Campaign, 0.0), (7i32, .Early, 6000.0),
+        (7i32, .Early, 0.0), (8i32, .Mid, 9000.0), (9i32, .Late, 15000.0), (10i32, .Chase, 20000.0)] {
+        let stage = make_stage_at(num, tier, false, floor)
+        for hit in [Option<f64>.None, .Some(900.0), .Some(9000.0)] {
+            for i in 1u64..levels.len() {
+                let (less, more) = (levels[i - 1u64], levels[i])
+                for other in levels {
+                    assert ehp_score(stage, hit, more, other, other) >= ehp_score(stage, hit, less, other, other)
+                    assert ehp_score(stage, hit, other, more, other) > ehp_score(stage, hit, other, less, other)
+                    assert ehp_score(stage, hit, other, other, more) > ehp_score(stage, hit, other, other, less)
+                }
+            }
+        }
+    }
 }

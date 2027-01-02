@@ -54,16 +54,10 @@ pub struct StageObjectiveExtras {
     pub weakest_hit: Option<f64> = .None,
     // Layer B combat defense & recovery (for `combat_def_term`):
     pub has_combat_def: bool = false,
-    pub pob_ehp_ws1: f64 = 0.0,
-    pub pob_ehp_ws2: f64 = 0.0,
     pub cbt_ehp_ws1: f64 = 0.0,
     pub cbt_ehp_ws2: f64 = 0.0,
-    pub max_es_ws1: f64 = 0.0,
-    pub max_es_ws2: f64 = 0.0,
     pub time_of_need_lps_ws1: f64 = 0.0,
     pub time_of_need_lps_ws2: f64 = 0.0,
-    pub max_life_ws1: f64 = 0.0,
-    pub max_life_ws2: f64 = 0.0,
     pub ci_ws1: bool = false,
     pub ci_ws2: bool = false,
 
@@ -154,9 +148,20 @@ priv fn single_mana_mag_pen(mana_ok: bool, deficit: f64, pool_max: f64, min_pct:
     }
 }
 
-priv fn cbt_ehp_term(cbt_v: f64, pob_v: f64) -> f64 {
-    let r: f64 = std.f64.max(0.25, cbt_v / std.f64.max(1.0, pob_v))
-    (if r >= 1.0 { 0.12 } else { 0.65 }) * std.f64.ln(r)
+// What the acts measure EHP against. They ask for no minimum.
+priv const ACTS_EHP: f64 = 5000.0
+
+// The EHP an endgame stage asks for, or what its tier is measured against where it asks for none.
+priv fn asked_ehp(stage: sebbuild.poe_types.StageSpec) -> f64 {
+    if stage.min_pob_ehp > 0.0 { stage.min_pob_ehp } else if stage.tier == .Early { 4500.0 } else { 7500.0 }
+}
+
+// What a fight leaves of the EHP, against what the stage asks for. Never against the build's own
+// EHP, or every gain that helps less in a fight than outside one would lower the score. The acts
+// ask for no EHP, so there is no shortfall to punish.
+priv fn fight_ehp_term(stage: sebbuild.poe_types.StageSpec, fight: f64) -> f64 {
+    let r: f64 = std.f64.max(0.05, fight / (if stage.is_campaign() { ACTS_EHP } else { asked_ehp(stage) }))
+    (if r >= 1.0 || stage.is_campaign() { 0.12 } else { 0.65 }) * std.f64.ln(r)
 }
 
 /// Progressive worst-element resistance target floor by stage.
@@ -285,10 +290,10 @@ pub fn compute_stage_objective_full(
     let combat_def_term: f64 = if ex.has_combat_def {
         let rec_1: f64 = (if ex.ci_ws1 { 0.0 } else { 0.25 * ex.time_of_need_lps_ws1 })
         let rec_2: f64 = (if ex.ci_ws2 { 0.0 } else { 0.25 * ex.time_of_need_lps_ws2 })
-        let pool_1: f64 = std.f64.max(1.0, (if ex.ci_ws1 { 0.0 } else { ex.max_life_ws1 }) + ex.max_es_ws1)
-        let pool_2: f64 = std.f64.max(1.0, (if ex.ci_ws2 { 0.0 } else { ex.max_life_ws2 }) + ex.max_es_ws2)
-        0.5 * (cbt_ehp_term(ex.cbt_ehp_ws1, ex.pob_ehp_ws1) + 0.030 * std.f64.ln(1.0 + std.f64.max(0.0, rec_1) / std.f64.max(40.0, 0.03 * pool_1)))
-            + 0.5 * (cbt_ehp_term(ex.cbt_ehp_ws2, ex.pob_ehp_ws2) + 0.030 * std.f64.ln(1.0 + std.f64.max(0.0, rec_2) / std.f64.max(40.0, 0.03 * pool_2)))
+        // Against the hits of the stage, not the build's own pool: a larger pool is no worse.
+        let hits: f64 = std.f64.max(40.0, 0.03 * single_hit_reference(stage.is_campaign(), stage.char_lv))
+        0.5 * (fight_ehp_term(stage, ex.cbt_ehp_ws1) + 0.030 * std.f64.ln(1.0 + std.f64.max(0.0, rec_1) / hits))
+            + 0.5 * (fight_ehp_term(stage, ex.cbt_ehp_ws2) + 0.030 * std.f64.ln(1.0 + std.f64.max(0.0, rec_2) / hits))
     } else {
         0.0
     }
@@ -313,7 +318,7 @@ pub fn compute_stage_objective_full(
         let b: f64 = std.f64.max(1.0, boss_dps)
         let c: f64 = std.f64.max(1.0, clear_dps)
         let nudge: f64 = if stage.stage_num >= 2i32 {
-            let camp_cap: f64 = 5000.0
+            let camp_cap: f64 = ACTS_EHP
             let ehp_c: f64 = std.f64.max(200.0, ehp_min)
             if ehp_c <= camp_cap {
                 0.06 * std.f64.ln(ehp_c)
@@ -331,13 +336,7 @@ pub fn compute_stage_objective_full(
         return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + shaped_nudge + cbt_nudge - pen - worst_ele_res_pen - self_curse_comfort_pen - charm_loss_pen - swap_pen
     }
 
-    let ref_ehp: f64 = if stage.min_pob_ehp > 0.0 {
-        stage.min_pob_ehp
-    } else if stage.tier == .Early {
-        4500.0
-    } else {
-        7500.0
-    }
+    let ref_ehp: f64 = asked_ehp(stage)
     let hr: f64 = if stage.min_pob_ehp > 0.0 {
         ehp_min / ref_ehp
     } else {
