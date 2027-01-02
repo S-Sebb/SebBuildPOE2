@@ -291,8 +291,18 @@ fn swing_through(
 
 const REND_PATH_M: f64 = 9.0
 
-// Rending_Dash.txt:125-136. Normal and Magic monsters grant 1 Frenzy Charge, Rare 2.
-fn rend_charges(cfg: TimelineConfig, kills: i32) -> i32 { if cfg.replay.size() > 0i32 && pack_power(cfg, kills) == 5.0 { 2i32 } else { 1i32 } }
+// Rending_Dash.txt:125-136. Normal and Magic monsters grant 1 Frenzy Charge, Rare 2, Unique 3.
+fn rend_charges(cfg: TimelineConfig, kills: i32) -> i32 {
+    if cfg.scenario.is_boss() {
+        return 3i32
+    }
+    if cfg.replay.size() > 0i32 {
+        let p: f64 = pack_power(cfg, kills)
+        if p >= 20.0 { 3i32 } else if p == 5.0 { 2i32 } else { 1i32 }
+    } else {
+        1i32
+    }
+}
 
 // The place in the pack to dash at. Without Frenzy Charges the dash is for them, so a player
 // goes through the enemies it kills or culls and not at a healthy rare. The next target in

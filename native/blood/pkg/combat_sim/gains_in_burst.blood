@@ -94,12 +94,17 @@ pub fn evade_share(evasion: f64, accuracy: f64, unlucky: bool, cap: f64) -> f64 
     if unlucky { e * e } else { e }
 }
 
-// Wind_Dancer.txt:20-25: one stage of 10% more Evasion every 1.44 to 1.12 s, at most 3, and every
-// hit takes them all. The average over the attacks from one hit to the next, each of which adds its
-// chance to hit to the counter described at recharge_per_hit.
+// Wind_Dancer.txt:20-25 & act_dex.lua (WindDancerPlayer): one stage of 10% more Evasion
+// every 1.50s (Lv1) down to 0.92s (Lv30) at -0.02s/lv, then 0.91s (Lv31) down to 0.82s (Lv40) at -0.01s/lv.
 @budget(max_heap_allocs: 0)
 pub fn wind_dancer_stages(evasion: f64, accuracy: f64, unlucky: bool, cap: f64, gem_lv: i32, every_s: f64) -> f64 {
-    let every = std.f64.max(0.5, 1.52 - 0.02 * std.num.clamp(gem_lv, 1i32, 30i32).to_f64())
+    let lv = std.num.clamp(gem_lv, 1i32, 40i32)
+    let every_ms = if lv <= 30i32 {
+        (1520i32 - 20i32 * lv).to_f64()
+    } else {
+        (920i32 - 10i32 * (lv - 30i32)).to_f64()
+    }
+    let every = std.f64.max(0.5, every_ms / 1000.0)
     let counter = 0.0
     let stages = 0.0
     for k in 1u64..41u64 {

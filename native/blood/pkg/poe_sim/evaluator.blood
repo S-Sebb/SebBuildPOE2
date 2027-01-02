@@ -3806,15 +3806,51 @@ priv fn append_herald_damage(state: sebbuild.poe_types.BuildState, ws: u8, mut t
         (sebbuild.poe_types.STAT_INC_LIGHT_HERALD_OF_THUNDER, sebbuild.poe_types.STAT_INC_LIGHT, "herald of thunder"),
         (sebbuild.poe_types.STAT_INC_CHAOS_HERALD_OF_PLAGUE, sebbuild.poe_types.STAT_INC_CHAOS, "herald of plague"),
     ]
+    let ws_bit: u8 = 1u8 << (ws - 1u8)
     for r in rows {
         let inc: f64 = 0.0
         for d in tree_deltas { if d.id == r.0 { inc += d.val } }
         if inc == 0.0 { continue }
         for sk in state.skills.view_of() {
-            if sk.enabled && (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) != 0u8 && sebbuild.poe_types.norm_key(sk.name).starts_with(r.2) {
+            if sk.enabled && (sk.weapon_sets_mask & ws_bit) != 0u8 && sebbuild.poe_types.norm_key(sk.name).starts_with(r.2) {
                 add_nz_delta(mut tree_deltas, r.1, inc)
                 break
             }
+        }
+    }
+}
+
+// Gemling alt quality (node 14429): HoA/HoB/HoI/HoT buffs grant +1%/Q increased matching damage.
+priv fn append_herald_alt_quality_damage(world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8, mut tree_deltas: Vec<sebbuild.poe_types.StatDelta>) {
+    if !has_allocated_node_for_ws(state, ws, 14429i32) {
+        return
+    }
+    let ws_bit: u8 = 1u8 << (ws - 1u8)
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 { continue }
+        let sn = sebbuild.poe_types.norm_key(sk.name)
+        let stat_opt: Option<u16> = match sn {
+            "herald of ash" => .Some(sebbuild.poe_types.STAT_INC_FIRE),
+            "herald of blood" => .Some(sebbuild.poe_types.STAT_INC_PHYS),
+            "herald of ice" => .Some(sebbuild.poe_types.STAT_INC_COLD),
+            "herald of thunder" => .Some(sebbuild.poe_types.STAT_INC_LIGHT),
+            _ => .None,
+        }
+        let .Some(stat_id) = stat_opt else { continue }
+        let q_bonus: i32 = 0i32
+        for sup in sk.supports.view_of() {
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup) {
+                .Some(sup_id) => {
+                    if sup_id.to_u64() < world.gems.support_mech.len() {
+                        q_bonus = q_bonus + world.gems.support_mech[sup_id.to_u64()].gem_quality_bonus
+                    }
+                },
+                .None => {},
+            }
+        }
+        let eff_q: f64 = std.f64.max(0.0, (sk.quality + q_bonus).to_f64())
+        if eff_q > 0.0 {
+            add_nz_delta(mut tree_deltas, stat_id, eff_q)
         }
     }
 }
@@ -3843,6 +3879,7 @@ priv fn append_ws_dynamic_tree_deltas(
     append_persistent_support_deltas(world, state, ws, mut tree_deltas)
     append_offensive_spirit_deltas(world, state, ws, mut tree_deltas)
     append_herald_damage(state, ws, mut tree_deltas)
+    append_herald_alt_quality_damage(world, state, ws, mut tree_deltas)
     // 0. R23 Code 2 #1: Building Toxins (15986), Stacking Toxins (63759), and Weapon Mastery:
     //    Bombardment (18378) grant +1 to max Poisons (`tree-1.0.0.json`). Only emit if the
     //    compiled bundle node does not already carry STAT_MAX_POISONS (zero double-counting).
@@ -4495,24 +4532,26 @@ priv fn interp_skill_val(lv: i32, lo_lv: i32, hi_lv: i32, lo_val: f64, hi_val: f
     lo_val + (hi_val - lo_val) * frac
 }
 
-// Exact Priority-1 datamine tables from `data/poe2db_1.0/` (levels 4..30 / 1..30).
+// Exact Priority-1 datamine tables from PoB2 GGPK `Data/Skills/*.lua` (levels 4..40 / 1..40).
 priv fn herald_of_ice_ad_pct(lv: i32) -> f64 {
-    let tbl: [f64; 27] = [
+    let tbl: [f64; 37] = [
         93.0, 102.0, 110.0, 119.0, 127.0, 135.0, 144.0, 153.0, 163.0, 174.0,
         186.0, 199.0, 214.0, 229.0, 247.0, 265.0, 286.0, 308.0, 332.0, 357.0,
-        385.0, 415.0, 447.0, 481.0, 518.0, 559.0, 602.0,
+        385.0, 415.0, 447.0, 481.0, 518.0, 559.0, 602.0, 648.0, 698.0, 752.0,
+        810.0, 873.0, 941.0, 1013.0, 1092.0, 1176.0, 1267.0,
     ]
-    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 36i32)
     tbl[idx.to_u64()]
 }
 
 priv fn herald_of_thunder_ad_pct(lv: i32) -> f64 {
-    let tbl: [f64; 27] = [
+    let tbl: [f64; 37] = [
         40.0, 44.0, 47.0, 51.0, 55.0, 58.0, 62.0, 66.0, 70.0, 75.0,
         80.0, 85.0, 92.0, 98.0, 106.0, 114.0, 122.0, 132.0, 142.0, 153.0,
-        165.0, 178.0, 191.0, 206.0, 222.0, 239.0, 258.0,
+        165.0, 178.0, 191.0, 206.0, 222.0, 239.0, 258.0, 278.0, 299.0, 322.0,
+        347.0, 374.0, 403.0, 434.0, 468.0, 504.0, 543.0,
     ]
-    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 36i32)
     tbl[idx.to_u64()]
 }
 
@@ -4535,68 +4574,139 @@ priv fn shock_and_awe_bolt_ad_pct(lv: i32) -> f64 {
 }
 
 priv fn herald_of_blood_bleed_mag_inc(lv: i32) -> f64 {
-    let tbl: [f64; 27] = [
+    let tbl: [f64; 37] = [
         10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0,
         20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0,
-        30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0,
+        30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0,
+        40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0,
     ]
-    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 36i32)
     tbl[idx.to_u64()]
 }
 
 priv fn herald_of_blood_phys_min_max(lv: i32) -> (f64, f64) {
-    let mins: [f64; 27] = [
+    let mins: [f64; 37] = [
         14.0, 18.0, 22.0, 27.0, 31.0, 36.0, 41.0, 47.0, 53.0, 58.0,
         65.0, 71.0, 78.0, 85.0, 92.0, 99.0, 107.0, 114.0, 123.0, 131.0,
-        139.0, 148.0, 157.0, 167.0, 176.0, 186.0, 196.0,
+        139.0, 148.0, 157.0, 167.0, 176.0, 186.0, 196.0, 206.0, 217.0, 227.0,
+        238.0, 250.0, 261.0, 273.0, 285.0, 297.0, 309.0,
     ]
-    let maxs: [f64; 27] = [
+    let maxs: [f64; 37] = [
         21.0, 27.0, 33.0, 40.0, 47.0, 54.0, 62.0, 70.0, 79.0, 88.0,
         97.0, 107.0, 116.0, 127.0, 138.0, 149.0, 160.0, 172.0, 184.0, 196.0,
-        209.0, 222.0, 236.0, 250.0, 264.0, 279.0, 294.0,
+        209.0, 222.0, 236.0, 250.0, 264.0, 279.0, 294.0, 309.0, 325.0, 341.0,
+        357.0, 374.0, 391.0, 409.0, 427.0, 445.0, 464.0,
     ]
-    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 36i32)
     (mins[idx.to_u64()], maxs[idx.to_u64()])
 }
 
 priv fn herald_of_ash_overkill_pct(lv: i32) -> f64 {
-    let tbl: [f64; 27] = [
+    let tbl: [f64; 37] = [
         33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0,
         43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0, 50.0, 51.0, 52.0,
-        53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0,
+        53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 62.0,
+        63.0, 64.0, 65.0, 66.0, 67.0, 68.0, 69.0,
     ]
-    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 26i32)
+    let idx: i32 = std.num.clamp(lv - 4i32, 0i32, 36i32)
     tbl[idx.to_u64()]
 }
 
 priv fn herald_of_chayula_decay(lv: i32) -> f64 {
-    let tbl: [f64; 30] = [
+    let tbl: [f64; 40] = [
         4.0, 5.0, 7.0, 10.0, 12.0, 15.0, 18.0, 21.0, 25.0, 29.0,
         34.0, 39.0, 45.0, 51.0, 58.0, 66.0, 75.0, 85.0, 95.0, 108.0,
         121.0, 136.0, 153.0, 173.0, 194.0, 218.0, 244.0, 274.0, 308.0, 346.0,
+        389.0, 437.0, 491.0, 552.0, 621.0, 699.0, 787.0, 887.0, 1000.0, 1128.0,
     ]
-    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 29i32)
+    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 39i32)
     tbl[idx.to_u64()]
 }
 
 priv fn snipers_mark_crit_dmg_bonus_pct(lv: i32) -> f64 {
-    let tbl: [f64; 24] = [
+    let tbl: [f64; 34] = [
         38.0, 41.0, 44.0, 47.0, 50.0, 53.0, 56.0, 59.0, 62.0, 65.0,
         68.0, 71.0, 74.0, 77.0, 80.0, 83.0, 86.0, 89.0, 92.0, 95.0,
-        98.0, 101.0, 104.0, 107.0,
+        98.0, 101.0, 104.0, 107.0, 110.0, 113.0, 116.0, 119.0, 122.0, 125.0,
+        128.0, 131.0, 134.0, 137.0,
     ]
-    let idx: i32 = std.num.clamp(lv - 7i32, 0i32, 23i32)
+    let idx: i32 = std.num.clamp(lv - 7i32, 0i32, 33i32)
     tbl[idx.to_u64()]
 }
 
 priv fn assassins_mark_immob_buildup_inc(lv: i32) -> f64 {
-    let tbl: [f64; 30] = [
+    let tbl: [f64; 40] = [
         25.0, 26.0, 26.0, 27.0, 27.0, 28.0, 28.0, 29.0, 29.0, 30.0,
         30.0, 31.0, 31.0, 32.0, 32.0, 33.0, 33.0, 34.0, 34.0, 35.0,
         35.0, 36.0, 36.0, 37.0, 37.0, 38.0, 38.0, 39.0, 39.0, 40.0,
+        40.0, 41.0, 41.0, 42.0, 42.0, 43.0, 43.0, 44.0, 44.0, 45.0,
     ]
-    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 29i32)
+    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 39i32)
     tbl[idx.to_u64()]
+}
+
+priv fn freezing_mark_freeze_buildup_more(lv: i32) -> f64 {
+    let tbl: [f64; 34] = [
+        0.28, 0.29, 0.29, 0.30, 0.30, 0.31, 0.31, 0.32, 0.32, 0.33,
+        0.33, 0.34, 0.34, 0.35, 0.35, 0.36, 0.36, 0.37, 0.37, 0.38,
+        0.38, 0.39, 0.39, 0.40, 0.40, 0.41, 0.41, 0.42, 0.42, 0.43,
+        0.43, 0.44, 0.44, 0.45,
+    ]
+    let idx: i32 = std.num.clamp(lv - 7i32, 0i32, 33i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn barkskin_armour_frac(lv: i32, quality: f64, alt_quality: bool) -> f64 {
+    let base_pct: f64 = (42i32 + std.num.clamp(lv, 1i32, 40i32)).to_f64()
+    let q_pct: f64 = if alt_quality { 0.0 } else { 0.75 * std.f64.max(0.0, quality) }
+    (base_pct + q_pct) / 100.0
+}
+
+priv fn blades_of_the_blackguard_ad_pct(lv: i32) -> f64 {
+    let tbl: [f64; 40] = [
+        30.0, 33.0, 36.0, 40.0, 43.0, 46.0, 49.0, 52.0, 55.0, 57.0,
+        60.0, 63.0, 66.0, 70.0, 73.0, 77.0, 81.0, 85.0, 89.0, 94.0,
+        98.0, 103.0, 108.0, 114.0, 119.0, 125.0, 132.0, 138.0, 145.0, 152.0,
+        160.0, 168.0, 176.0, 185.0, 195.0, 204.0, 214.0, 225.0, 236.0, 248.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn worldcutter_blood_ground_dps(lv: i32) -> f64 {
+    // Exact `WorldcutterPlayer` statSet 2 (`base_physical_damage_to_deal_per_minute / 60.0`) Lv1..40.
+    let tbl: [f64; 40] = [
+        3.0167, 4.4167, 6.4333, 8.7667, 11.4667, 14.6000, 18.2167, 22.4167,
+        27.2833, 32.9167, 39.4667, 47.0667, 55.9167, 66.2333, 78.2500, 92.2833,
+        108.6833, 127.9000, 150.4167, 176.8667, 207.9500, 244.5667, 287.7500, 338.7833,
+        399.1500, 470.7167, 555.7000, 656.7667, 777.1833, 920.9167, 1092.8167, 1298.7333,
+        1545.9167, 1843.1667, 2201.3167, 2633.7167, 3156.7333, 3790.6833, 4560.6000, 5497.5833,
+    ]
+    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn worldcutter_sand_ad_pct(lv: i32) -> f64 {
+    // Exact `WorldcutterPlayer` statSet 3 `baseMultiplier * 100` Lv1..40.
+    let tbl: [f64; 40] = [
+        12.0, 13.0, 15.0, 16.0, 17.0, 18.0, 20.0, 21.0, 22.0, 23.0,
+        24.0, 25.0, 27.0, 28.0, 29.0, 31.0, 32.0, 34.0, 36.0, 37.0,
+        39.0, 41.0, 43.0, 45.0, 48.0, 50.0, 53.0, 55.0, 58.0, 61.0,
+        64.0, 67.0, 71.0, 74.0, 78.0, 82.0, 86.0, 90.0, 95.0, 99.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn worldcutter_stage_mult(quality: i32, alt_quality: bool) -> f64 {
+    // Worldcutter.txt:52-54,63,78: 3 stages max (2 additional), 150% more per additional stage;
+    // Gemling alt quality adds +2.5%/Q (truncated) per additional stage.
+    let q_bonus: f64 = if alt_quality && quality > 0i32 {
+        sebbuild.poe_types.quality_stat_trunc(2.5, quality).to_f64() / 100.0
+    } else {
+        0.0
+    }
+    1.0 + 2.0 * (1.50 + q_bonus)
 }
 
 /// What one Rage is worth without Berserk.
@@ -5115,7 +5225,7 @@ pub struct TimelineRunFlags {
     pub weapon_impales_frozen: [i32; 2] = [0i32; 2],
     pub has_oros_sacrifice: bool = false,
     pub has_barkskin: bool = false,
-    pub barkskin_gem_lv: i32 = 8i32,
+    pub barkskin_gem_lv: i32 = 20i32,
     pub barkskin_quality: f64 = 0.0,
     pub has_convalescence: bool = false,
     pub conv_gem_lv: i32 = 4i32,
@@ -6048,7 +6158,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.fmark_cd_s = 0.50 / util_cdr_rate
             rf.fmark_extra_acts = if sup_has_eternal_mark { 1i32 } else { 0i32 }
             rf.fmark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 7i32, 33.0, 79.0)
-            rf.fmark_freeze_buildup_more = interp_skill_val(eff_lv, 7i32, 20i32, 0.28, 0.35)
+            rf.fmark_freeze_buildup_more = freezing_mark_freeze_buildup_more(eff_lv)
             rf.mark_atziri_loss_pct = std.f64.max(rf.mark_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "assassin's mark" {
             // Audit A #26: `Assassins_Mark.txt:10-30` — Cost 15-66 Mana (Lv 1-20), 1.0s CD, 25-44% inc CW mag,
@@ -6059,7 +6169,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.amark_cd_s = 1.00 / util_cdr_rate
             rf.amark_extra_acts = if sup_has_eternal_mark { 1i32 } else { 0i32 }
             rf.amark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 15.0, 66.0)
-            rf.amark_cw_mag_mult = 1.0 + interp_skill_val(eff_lv, 1i32, 20i32, 25.0, 44.0) / 100.0
+            rf.amark_cw_mag_mult = 1.0 + (24.0 + std.num.clamp(eff_lv, 1i32, 40i32).to_f64()) / 100.0
             rf.amark_immob_buildup_inc = assassins_mark_immob_buildup_inc(eff_lv) + std.f64.min(20.0, eff_q)
             rf.mark_atziri_loss_pct = std.f64.max(rf.mark_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "sniper's mark" {
@@ -6081,7 +6191,12 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_cfrenzy = true
             rf.cfrenzy_gem_lv = eff_lv
             rf.cfrenzy_quality = eff_q
-            let base_cd: f64 = interp_skill_val(eff_lv, 8i32, 20i32, 7.3, 6.1)
+            let cf_lv: i32 = std.num.clamp(eff_lv, 8i32, 40i32)
+            let base_cd: f64 = if cf_lv <= 30i32 {
+                8.1 - 0.1 * cf_lv.to_f64()
+            } else {
+                5.1 - 0.05 * (cf_lv - 30i32).to_f64()
+            }
             let q_red: f64 = 0.05 * std.f64.min(20.0, eff_q)
             rf.cfrenzy_cd_s = std.f64.max(1.0, base_cd - q_red) / util_cdr_rate
             rf.cfrenzy_extra_charge_chance = std.f64.clamp(0.005 * eff_q, 0.0, 0.15)
@@ -6242,8 +6357,8 @@ priv fn scan_timeline_run_flags_for_ws(
             } else {
                 rf.sb_lv = lv
                 rf.sb_zerphi_req = sup_zerphi_glory_req
-                rf.sb_disk.lasts_s = 10.0 * dur * (1.0 + 0.015 * q)
-                rf.sb_disk.radius_m = 3.0 + 0.05 * q
+                rf.sb_disk.lasts_s = 10.0 * dur * (if rf.gemling_alt_quality { 1.0 } else { 1.0 + 0.015 * q })
+                rf.sb_disk.radius_m = 3.0 + (if rf.gemling_alt_quality { 0.05 * q } else { 0.0 })
                 rf.sb_cd_s = apply_flat_cd_s(sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
             }
         } else if sn == "shroud" {
@@ -6252,7 +6367,8 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_shroud = true
             rf.shroud_volatile = sk.supports.contains("Volatile Shades")
             rf.shroud_gem_lv = eff_lv
-            rf.shroud_cd_s = apply_flat_cd_s(9.0, temp_cdr_s, util_cdr_rate)
+            let shroud_q_cdr: f64 = if rf.gemling_alt_quality { 0.01 * eff_q } else { 0.0 }
+            rf.shroud_cd_s = apply_flat_cd_s(9.0, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + shroud_q_cdr) * sup_more_cdr))
             rf.shroud_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 12.0, 81.0)
             rf.shroud_atk_time_s = 1.0 / (std.f64.max(0.5, ws_stats.weapon_aps) * 0.80)
             rf.shroud_has_conceal = sup_has_conceal
@@ -6426,7 +6542,7 @@ priv fn scan_timeline_run_flags_for_ws(
             // The linked Shockwave is a triggered melee area attack.
             let wc = sebbuild.poe_sim_timeline.WarcryEntry.empty()
             wc.active = true
-            wc.use_s = cry_use_s(ws_stats, if rf.gemling_alt_quality { 0.0 } else { 2.0 * eff_q })
+            wc.use_s = cry_use_s(ws_stats, if rf.gemling_alt_quality { 2.0 * eff_q } else { 0.0 })
             wc.cd_s = apply_flat_cd_s(8.0, temp_cdr_s, cry_cdr_rate)
             wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
             wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
@@ -6540,7 +6656,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.ic_supports = sk.supports.clone()
             rf.ic_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
             rf.ic_cd_s = apply_flat_cd_s(8.0, temp_cdr_s, cry_cdr_rate)
-            rf.ic_extra_fire_frac = (interp_skill_val(eff_lv, 3i32, 20i32, 32.0, 49.0) + 0.5 * std.f64.min(20.0, eff_q)) / 100.0
+            rf.ic_extra_fire_frac = ((29i32 + std.num.clamp(eff_lv, 3i32, 40i32)).to_f64() + 0.5 * std.f64.min(20.0, eff_q)) / 100.0
             rf.ic_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             rf.ic_combust_on_death_pct = 0.0
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
@@ -6705,6 +6821,11 @@ priv fn scan_timeline_run_flags(
         rf1.cod_gem_lv = rf2.cod_gem_lv
     }
     rf1.has_cloak_of_darkness = rf1.has_cloak_of_darkness || rf2.has_cloak_of_darkness
+    if rf2.has_barkskin && (!rf1.has_barkskin || rf2.barkskin_gem_lv > rf1.barkskin_gem_lv || rf2.barkskin_quality > rf1.barkskin_quality) {
+        rf1.barkskin_gem_lv = rf2.barkskin_gem_lv
+        rf1.barkskin_quality = rf2.barkskin_quality
+    }
+    rf1.has_barkskin = rf1.has_barkskin || rf2.has_barkskin
     if rf2.has_scavenged_plating && (!rf1.has_scavenged_plating || rf2.sp_gem_lv > rf1.sp_gem_lv || rf2.sp_quality > rf1.sp_quality) {
         rf1.sp_gem_lv = rf2.sp_gem_lv
         rf1.sp_quality = rf2.sp_quality
@@ -7877,7 +7998,7 @@ priv fn build_herald_config_with_tpl_dmg(
         // Priority-1 Herald_of_Thunder.txt: base 2 bolts (Lv 4-10), 3 (Lv 11-20), 4 (Lv 21-30), 5 (Lv 31+);
         // quality adds +1 bolt per 10% quality (+0..+2 at 0..20% Q).
         let base_bolts: i32 = herald_of_thunder_base_bolts(rf.hot_gem_lv)
-        let qual_bolts: i32 = std.f64.floor(std.f64.max(0.0, rf.hot_quality) / 10.0).to_i32()
+        let qual_bolts: i32 = if rf.gemling_alt_quality { 0i32 } else { std.f64.floor(std.f64.max(0.0, rf.hot_quality) / 10.0).to_i32() }
         hc.hot_bolt_count = base_bolts + qual_bolts
         if has_ind_hot {
             hc.hot_light_dmg = hot_ind_light
@@ -7891,7 +8012,7 @@ priv fn build_herald_config_with_tpl_dmg(
     if rf.has_hoa {
         // Exact table from `Herald_of_Ash.txt` (Lv 4..30) + quality + support Ignite magnitude (e.g. Searing Flame I = 1.50).
         hc.hoa_overkill_pct = herald_of_ash_overkill_pct(rf.hoa_gem_lv)
-        hc.hoa_quality = rf.hoa_quality
+        hc.hoa_quality = if rf.gemling_alt_quality { 0.0 } else { rf.hoa_quality }
         hc.hoa_more_ignite_mag = if rf.hoa_more_ignite_mag > 0.0 { rf.hoa_more_ignite_mag } else { 1.0 }
     }
     hc.zero_ele_res_in_presence = tpl.zero_ele_res_in_presence
@@ -7909,7 +8030,7 @@ priv fn build_herald_config_with_tpl_dmg(
         } else {
             0.5 * (hob_min + hob_max)
         }
-        hc.hob_quality = rf.hob_quality
+        hc.hob_quality = if rf.gemling_alt_quality { 0.0 } else { rf.hob_quality }
         hc.hob_crit_avg = base_hb.crit_mult
         hc.hob_aof = tpl.avatar_of_fire
         hc.hob_no_ele_dmg = rf.char_no_ele_dmg || rf.hob_no_ele_dmg
@@ -8890,8 +9011,8 @@ priv fn run_template_timeline_impl(
     }
     let poison_ch: f64 = own_poison.chance
     let vs_poison_mag: f64 = if is_viper_strike {
-        // Gem and quality raise the same statistic, so the two add up.
-        2.20 + 0.025 * std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64())
+        // Gemling alt quality replaces normal +2.5%/Q poison magnitude with empowered Virulent Burst attacks.
+        2.20 + (if rflags.gemling_alt_quality { 0.0 } else { 0.025 * std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64()) })
     } else if is_vipers_bite {
         // Vipers_Bite.txt:77-78.
         1.0 + 0.01 * std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64())
@@ -9332,7 +9453,8 @@ priv fn run_template_timeline_impl(
     replay.set_area(std.f64.sqrt(eff_aoe * replay.tune.area), tpl.is_attack && tpl.is_melee && sk_spec.is_aoe && sk_spec.area_damage)
     // Herald_of_Ice.txt:125-146,342-348 and Herald_of_Chayula.txt:78-99,306-316.
     let hoi_area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + hoi_meta.inc_aoe) / 100.0) * hoi_meta.more_aoe
-    replay.hoi_radius = (1.6 + 0.02 * rflags.hoi_quality) * std.f64.sqrt(std.f64.max(0.0, hoi_area))
+    let hoi_q_r: f64 = if rflags.gemling_alt_quality { 0.0 } else { 0.02 * rflags.hoi_quality }
+    replay.hoi_radius = (1.6 + hoi_q_r) * std.f64.sqrt(std.f64.max(0.0, hoi_area))
     replay.hob_radius = rflags.hob_radius
     replay.hoc_radius = rflags.hoc_radius
     if scenario == .Clear {
@@ -9515,7 +9637,7 @@ priv fn run_template_timeline_impl(
         is_infernal_step: sk_low == "infernal step",
         infernal_step_self_fire_per_flame: if sk_low == "infernal step" { 400.0 } else { 0.0 },
         infernal_step_more_per_flame: if sk_low == "infernal step" {
-            0.15 + 0.002 * std.f64.clamp(eq_skill.quality.to_f64(), 0.0, 20.0)
+            0.15 + 0.002 * std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64())
         } else {
             0.15
         },
@@ -9755,6 +9877,14 @@ priv fn skill_quality_res_eff_per_q(name_low: str) -> f64 {
         "war banner" | "defiance banner" | "dread banner" | "cast on critical" | "cast on dodge"
             | "archmage" | "blasphemy" => 0.005,
         "ghost dance" => 0.01,
+        _ => 0.0,
+    }
+}
+
+priv fn skill_alt_quality_res_eff_per_q(name_low: str) -> f64 {
+    // GGPK act_int.lua (MetaCastOnElementalAilmentPlayer): altQualityStats +2%/Q reservation efficiency.
+    match name_low {
+        "cast on elemental ailment" => 0.02,
         _ => 0.0,
     }
 }
@@ -10708,12 +10838,16 @@ priv fn populate_utility_own_hits(
                 // with guaranteed Poison (200% more = 3.0x Magnitude applied in timeline).
                 let vb_lv: i32 = vs_eq.gem_lv + prism_bonus_for_skill(prism_bonuses, vs_eq.name)
                 let vb_ad: f64 = viper_strike_vb_ad_pct(vb_lv)
-                let vb_q_cnt: i32 = std.f64.floor(std.f64.clamp(vs_eq.quality.to_f64(), 0.0, 20.0) / 10.0).to_i32()
+                let (_, _, vs_sup_meta) = resolve_skill_and_supports(world, vs_eq, is_boss)
+                let vb_q_cnt: i32 = if rf.gemling_alt_quality {
+                    std.f64.floor(std.f64.max(0.0, (vs_eq.quality + vs_sup_meta.gem_quality_bonus).to_f64()) / 10.0).to_i32()
+                } else {
+                    0i32
+                }
                 let (vb_d, _, _, _, _, vb_pre_p, vb_pre_ch, _, vb_crit_mult, _) = build_independent_skill_hit_with_crit(
                     world, state, ws, enemy, is_boss, vs_eq, ws_stats, tree_flags, prism_bonuses,
                     vb_ad, 1.0, 0.0, false, true, 0.0,
                 )
-                let (_, _, vs_sup_meta) = resolve_skill_and_supports(world, vs_eq, is_boss)
                 rf.vs_burst_count = viper_strike_vb_count(vb_lv) + vb_q_cnt
                 rf.vs_burst_dmg = vb_d
                 let vs_no_poison = vs_sup_meta.cannot_poison || vs_sup_meta.no_chaos_dmg
@@ -10819,8 +10953,8 @@ priv fn populate_utility_own_hits(
     if rf.has_botb {
         match find_enabled_skill_on_ws(state, ws, "blades of the blackguard") {
             .Some(bg_eq) => {
-                // Priority-1 `Blades_of_the_Blackguard.txt:46-50`: Attack Damage 30-94% of base (Lv 1-20).
-                let bg_ad_pct = interp_skill_val(rf.botb_gem_lv, 1i32, 20i32, 30.0, 94.0)
+                // Exact GGPK `WeaponmasterTriggeredBladePillarPlayer`: 30% (Lv1), 94% (Lv20), 152% (Lv30), 248% (Lv40).
+                let bg_ad_pct = blades_of_the_blackguard_ad_pct(rf.botb_gem_lv)
                 let (d, _, _) = build_independent_skill_hit(
                     world, state, ws, enemy, is_boss, bg_eq, ws_stats, tree_flags, prism_bonuses,
                     bg_ad_pct, 1.0, false,
@@ -10840,13 +10974,18 @@ priv fn populate_utility_own_hits(
     }
     if sebbuild.poe_types.norm_key(primary_spec.name) == "worldcutter" {
         let wc_lv: i32 = if rf.wc_gem_lv > 0i32 { rf.wc_gem_lv } else { 20i32 }
+        let wc_q: i32 = match find_enabled_skill_on_ws(state, ws, "worldcutter") {
+            .Some(wc_eq) => wc_eq.quality + primary_sup_meta.gem_quality_bonus,
+            .None => 0i32,
+        }
         if rf.has_blood_stance {
-            // Priority-1 `Worldcutter.txt:62-70`: Blood-Enhanced Physical DoT 39.5-176.9 DPS (Lv 11-20).
-            let bg_base: f64 = interp_skill_val(wc_lv, 11i32, 20i32, 39.5, 176.9)
+            // Exact GGPK `WorldcutterPlayer` statSet 2 (Lv1-40) * stage mult (4.0x + Gemling alt-Q).
+            let bg_base: f64 = worldcutter_blood_ground_dps(wc_lv)
             let phys_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_PHYS)
                 + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
             let res_m: f64 = std.f64.max(0.0, 1.0 - enemy.res[0u64])
             rf.wc_blood_ground_dps = bg_base
+                * worldcutter_stage_mult(wc_q, rf.gemling_alt_quality)
                 * std.f64.max(0.1, 1.0 + phys_inc / 100.0)
                 * std.f64.max(0.1, primary_sup_meta.extra_more_dmg_mult)
                 * res_m
@@ -10854,8 +10993,9 @@ priv fn populate_utility_own_hits(
         if rf.has_sand_stance {
             match find_enabled_skill_on_ws(state, ws, "worldcutter") {
                 .Some(wc_eq) => {
-                    // Priority-1 `Worldcutter.txt:76-85`: Sand-Enhanced 24-37% attack damage (Lv 11-20).
-                    let ss_ad_pct: f64 = interp_skill_val(wc_lv, 11i32, 20i32, 24.0, 37.0)
+                    // Exact GGPK `WorldcutterPlayer` statSet 3 (Lv1-40). `build_independent_skill_hit`
+                    // preserves `max_stages=3` / `more_per_stage=1.5` so `hit_template.blood` applies the 4.0x stage mult.
+                    let ss_ad_pct: f64 = worldcutter_sand_ad_pct(wc_lv)
                     let (d, _, _) = build_independent_skill_hit(
                         world, state, ws, enemy, is_boss, wc_eq, ws_stats, tree_flags, prism_bonuses,
                         ss_ad_pct, 1.0, false,
@@ -11121,8 +11261,8 @@ priv fn build_defense_extras_for_ws(
         ex.has_charge_regulation_endurance = rf.has_charge_reg
         ex.charge_reg_end_more_def_pct = rf.spirit_buffs.charge_reg_end_more_def_pct
         if rf.has_barkskin && ws_stats.max_es > 0.0 && ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) > 0.0 {
-            let bs_pct: f64 = sebbuild.poe_sim_defense.barkskin_es_lost_pct(rf.barkskin_gem_lv, rf.barkskin_quality, rf.gemling_alt_quality)
-            ex.barkskin_es_lost_frac = bs_pct / 100.0
+            ex.barkskin_es_lost_frac = 0.50
+            ex.barkskin_armour_pct = barkskin_armour_frac(rf.barkskin_gem_lv, rf.barkskin_quality, rf.gemling_alt_quality)
             ex.barkskin_lv = rf.barkskin_gem_lv
             ex.barkskin_quality = rf.barkskin_quality
         }
@@ -11315,6 +11455,7 @@ priv fn compute_build_spirit(
     }
 
     let herald_res_eff: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_HERALD_RES_EFF)
+    let is_gemling_alt_q: bool = has_allocated_node_for_ws(state, ws, 14429i32)
     let inputs = Vec.new<sebbuild.poe_sim_defense.SpiritSkillResInput>()
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 {
@@ -11334,6 +11475,7 @@ priv fn compute_build_spirit(
         let res_mult: f64 = 1.0
         let has_atziri_comm: bool = false
         let q_res_eff: f64 = skill_quality_res_eff_per_q(sk_low)
+        let alt_q_res_eff: f64 = skill_alt_quality_res_eff_per_q(sk_low)
         let zero_base_pers: bool = skill_is_zero_base_spirit_persistent(sk_low)
         let sdef_opt: Option<sebbuild.poe_types.SkillSpec> = .None
         match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
@@ -11446,6 +11588,8 @@ priv fn compute_build_spirit(
                 + (if is_meta_skill { ws_stats.stats.get(sebbuild.poe_types.STAT_META_SKILL_RES_EFF) } else { 0.0 }),
             quality: sk.quality.to_f64(),
             quality_res_eff_per_q: q_res_eff,
+            alt_quality: is_gemling_alt_q,
+            alt_quality_res_eff_per_q: alt_q_res_eff,
             is_persistent: is_spirit_sk,
             is_persistent_buff: is_pers_buff,
             is_curse: is_curse,

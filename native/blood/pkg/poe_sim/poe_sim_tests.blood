@@ -9292,3 +9292,167 @@ test "Wave 2A S1 offensive and resource Spirit buffs live hit and delta wiring" 
         assert saw_ab && saw_mr
     }
 }
+
+test "Fix3A-1 skill tables Lv31-40, Barkskin, Worldcutter stage mult, and alt quality gating" {
+    // 1. Barkskin Lv1-40 + 0.75%/Q normal quality (0 under Gemling alt quality).
+    assert std.f64.abs(barkskin_armour_frac(1i32, 0.0, false) - 0.43) < 1e-9
+    assert std.f64.abs(barkskin_armour_frac(20i32, 0.0, false) - 0.62) < 1e-9
+    assert std.f64.abs(barkskin_armour_frac(40i32, 0.0, false) - 0.82) < 1e-9
+    assert std.f64.abs(barkskin_armour_frac(40i32, 20.0, false) - 0.97) < 1e-9
+    assert std.f64.abs(barkskin_armour_frac(40i32, 20.0, true) - 0.82) < 1e-9
+
+    // 2. All 5 Heralds Lv30/31/40 exact GGPK values.
+    assert std.f64.abs(herald_of_chayula_decay(30i32) - 346.0) < 1e-9
+    assert std.f64.abs(herald_of_chayula_decay(31i32) - 389.0) < 1e-9
+    assert std.f64.abs(herald_of_chayula_decay(40i32) - 1128.0) < 1e-9
+    assert std.f64.abs(herald_of_ice_ad_pct(30i32) - 602.0) < 1e-9
+    assert std.f64.abs(herald_of_ice_ad_pct(40i32) - 1267.0) < 1e-9
+    assert std.f64.abs(herald_of_thunder_ad_pct(30i32) - 258.0) < 1e-9
+    assert std.f64.abs(herald_of_thunder_ad_pct(40i32) - 543.0) < 1e-9
+    assert std.f64.abs(herald_of_blood_bleed_mag_inc(30i32) - 36.0) < 1e-9
+    assert std.f64.abs(herald_of_blood_bleed_mag_inc(40i32) - 46.0) < 1e-9
+    let (hb_min40, hb_max40) = herald_of_blood_phys_min_max(40i32)
+    assert std.f64.abs(hb_min40 - 309.0) < 1e-9 && std.f64.abs(hb_max40 - 464.0) < 1e-9
+    assert std.f64.abs(herald_of_ash_overkill_pct(30i32) - 59.0) < 1e-9
+    assert std.f64.abs(herald_of_ash_overkill_pct(40i32) - 69.0) < 1e-9
+
+    // 3. Blades of the Blackguard, Worldcutter tables & stage mult, Marks Lv31-40.
+    assert std.f64.abs(blades_of_the_blackguard_ad_pct(1i32) - 30.0) < 1e-9
+    assert std.f64.abs(blades_of_the_blackguard_ad_pct(13i32) - 66.0) < 1e-9
+    assert std.f64.abs(blades_of_the_blackguard_ad_pct(20i32) - 94.0) < 1e-9
+    assert std.f64.abs(blades_of_the_blackguard_ad_pct(30i32) - 152.0) < 1e-9
+    assert std.f64.abs(blades_of_the_blackguard_ad_pct(40i32) - 248.0) < 1e-9
+    assert std.f64.abs(worldcutter_blood_ground_dps(11i32) - 39.4667) < 1e-4
+    assert std.f64.abs(worldcutter_blood_ground_dps(20i32) - 176.8667) < 1e-4
+    assert std.f64.abs(worldcutter_blood_ground_dps(40i32) - 5497.5833) < 1e-4
+    assert std.f64.abs(worldcutter_sand_ad_pct(11i32) - 24.0) < 1e-9
+    assert std.f64.abs(worldcutter_sand_ad_pct(20i32) - 37.0) < 1e-9
+    assert std.f64.abs(worldcutter_sand_ad_pct(30i32) - 61.0) < 1e-9
+    assert std.f64.abs(worldcutter_sand_ad_pct(40i32) - 99.0) < 1e-9
+    assert std.f64.abs(worldcutter_stage_mult(20i32, false) - 4.0) < 1e-9
+    assert std.f64.abs(worldcutter_stage_mult(20i32, true) - 5.0) < 1e-9
+    assert std.f64.abs(snipers_mark_crit_dmg_bonus_pct(30i32) - 107.0) < 1e-9
+    assert std.f64.abs(snipers_mark_crit_dmg_bonus_pct(40i32) - 137.0) < 1e-9
+    assert std.f64.abs(assassins_mark_immob_buildup_inc(30i32) - 40.0) < 1e-9
+    assert std.f64.abs(assassins_mark_immob_buildup_inc(40i32) - 45.0) < 1e-9
+    // GGPK FreezingMarkPlayer Lv31 is 0.40 (NOT 0.41), Lv32 is 0.41, Lv40 is 0.45.
+    assert std.f64.abs(freezing_mark_freeze_buildup_more(20i32) - 0.35) < 1e-9
+    assert std.f64.abs(freezing_mark_freeze_buildup_more(30i32) - 0.40) < 1e-9
+    assert std.f64.abs(freezing_mark_freeze_buildup_more(31i32) - 0.40) < 1e-9
+    assert std.f64.abs(freezing_mark_freeze_buildup_more(32i32) - 0.41) < 1e-9
+    assert std.f64.abs(freezing_mark_freeze_buildup_more(40i32) - 0.45) < 1e-9
+    assert std.f64.abs(skill_alt_quality_res_eff_per_q("cast on elemental ailment") - 0.02) < 1e-9
+    assert std.f64.abs(skill_alt_quality_res_eff_per_q("ghost dance") - 0.0) < 1e-9
+
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let ws = mk_test_ws_stats_w14b()
+        let pb = std.Map.new<str, i32>()
+
+        // 4. Intimidate Gemling alt-Q direction + Shroud Gemling alt-Q CDR + Sandblast alt-Q replacement
+        //    + Infernal Cry Lv40 + Combat Frenzy Lv40 + Marks Lv40 + Barkskin Lv40+Q wiring.
+        let state = mk_test_state_w14b(95i32)
+        state.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, name: "Broadsword", base_name: "Broadsword", rarity: .Rare,
+        }]
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Intimidate", gem_lv: 20i32, quality: 20i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Shroud", gem_lv: 20i32, quality: 20i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Sandblast", gem_lv: 20i32, quality: 20i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Infernal Cry", gem_lv: 40i32, quality: 0i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Combat Frenzy", gem_lv: 40i32, quality: 0i32, role: "spirit", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Assassin's Mark", gem_lv: 40i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Freezing Mark", gem_lv: 40i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Barkskin", gem_lv: 40i32, quality: 20i32, role: "spirit", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Ash", gem_lv: 40i32, quality: 20i32, role: "herald", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Blood", gem_lv: 40i32, quality: 20i32, role: "herald", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Ice", gem_lv: 40i32, quality: 20i32, role: "herald", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Thunder", gem_lv: 40i32, quality: 20i32, role: "herald", weapon_sets_mask: 1u8 },
+        ]
+        let rf_norm = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert std.f64.abs(rf_norm.shroud_cd_s - 9.0) < 1e-9
+        assert std.f64.abs(rf_norm.sb_disk.lasts_s - 13.0) < 1e-9
+        assert std.f64.abs(rf_norm.sb_disk.radius_m - 3.0) < 1e-9
+        assert std.f64.abs(rf_norm.ic_extra_fire_frac - 0.69) < 1e-9
+        assert std.f64.abs(rf_norm.cfrenzy_cd_s - 4.6) < 1e-9
+        assert std.f64.abs(rf_norm.amark_cw_mag_mult - 1.64) < 1e-9
+        assert std.f64.abs(rf_norm.amark_immob_buildup_inc - 45.0) < 1e-9
+        assert std.f64.abs(rf_norm.fmark_freeze_buildup_more - 0.45) < 1e-9
+        assert rf_norm.barkskin_gem_lv == 40i32 && std.f64.abs(rf_norm.barkskin_quality - 20.0) < 1e-9
+
+        // Build defense extras passes exact Barkskin Lv40 Q20 (0.97) normal, (0.82) alt-Q.
+        let ws_bk = ws.clone()
+        ws_bk.max_es = 1000.0
+        ws_bk.stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 5000.0)
+        let ex_bk_norm = build_defense_extras_for_ws(state, 1u8, ws_bk, TreeExtraFlags.empty(), rf_norm, false, false)
+        assert std.f64.abs(ex_bk_norm.barkskin_armour_pct - 0.97) < 1e-9
+
+        // Herald damage deltas: off without node 14429, +20 each matching stat WITH node 14429.
+        let deltas_norm: Vec<sebbuild.poe_types.StatDelta> = []
+        append_herald_alt_quality_damage(world, state, 1u8, mut deltas_norm)
+        assert deltas_norm.is_empty()
+
+        state.shared_nodes = [14429i32]
+        let rf_alt = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert std.f64.abs(rf_alt.shroud_cd_s - 7.5) < 1e-9
+        assert std.f64.abs(rf_alt.sb_disk.lasts_s - 10.0) < 1e-9
+        assert std.f64.abs(rf_alt.sb_disk.radius_m - 4.0) < 1e-9
+        let use_norm = match rf_norm.intimidate { .Some(wc) => wc.use_s, .None => -1.0 }
+        let use_alt = match rf_alt.intimidate { .Some(wc) => wc.use_s, .None => -1.0 }
+        assert use_alt > 0.0 && use_norm > use_alt
+        let ex_bk_alt = build_defense_extras_for_ws(state, 1u8, ws_bk, TreeExtraFlags.empty(), rf_alt, false, false)
+        assert std.f64.abs(ex_bk_alt.barkskin_armour_pct - 0.82) < 1e-9
+
+        let deltas_alt: Vec<sebbuild.poe_types.StatDelta> = []
+        append_herald_alt_quality_damage(world, state, 1u8, mut deltas_alt)
+        let (has_f, has_p, has_c, has_l) = (false, false, false, false)
+        for d in deltas_alt {
+            if d.id == sebbuild.poe_types.STAT_INC_FIRE && std.f64.abs(d.val - 20.0) < 1e-9 { has_f = true }
+            if d.id == sebbuild.poe_types.STAT_INC_PHYS && std.f64.abs(d.val - 20.0) < 1e-9 { has_p = true }
+            if d.id == sebbuild.poe_types.STAT_INC_COLD && std.f64.abs(d.val - 20.0) < 1e-9 { has_c = true }
+            if d.id == sebbuild.poe_types.STAT_INC_LIGHT && std.f64.abs(d.val - 20.0) < 1e-9 { has_l = true }
+        }
+        assert has_f && has_p && has_c && has_l
+        // Herald normal quality suppressed in HeraldConfig under Gemling alt quality.
+        let en0 = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+        let zero_hb = sebbuild.poe_types.HitBreakdown {
+            pre_mit: [0.0; 5], post_mit: [0.0; 5], total_post_mit: 0.0,
+            crit_chance: 0.0, crit_mult: 1.0, hit_chance: 1.0,
+            attack_time_s: 1.0, mana_cost: 0.0, life_cost: 0.0, es_cost: 0.0,
+            cooldown_s: 0.0, is_cost_per_second: false, lucky_phys_applied: false,
+            ele_to_chaos_converted: false,
+        }
+        let tpl0 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws, fallback_skill_spec("Worldcutter", false),
+            sebbuild.poe_types.EquippedSkill { name: "Worldcutter", gem_lv: 20i32, role: "primary", weapon_sets_mask: 1u8 },
+            [], en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+        )
+        let hc_alt = build_herald_config(rf_alt, tpl0, zero_hb, en0, false, false, 0.0)
+        assert hc_alt.hoa_quality == 0.0
+        assert hc_alt.hob_quality == 0.0
+        assert hc_alt.hot_bolt_count == 5i32
+
+        // 5. Worldcutter Blood-Enhanced gets exact Lv40 * 4.0x stage mult (5.0x at Q20 Gemling alt-Q).
+        let state_wc = mk_test_state_w14b(95i32)
+        state_wc.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Worldcutter", gem_lv: 40i32, quality: 20i32, role: "primary", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Gladiator's Prowess", gem_lv: 20i32, role: "utility", weapon_sets_mask: 1u8 },
+        ]
+        let wc_spec = fallback_skill_spec("Worldcutter", false)
+        let rf_wc_in = scan_timeline_run_flags_for_ws(world, state_wc, stage, 1u8, ws, pb)
+        let rf_wc_out = populate_utility_own_hits(
+            world, state_wc, 1u8, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), true,
+            wc_spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), pb, rf_wc_in,
+        )
+        assert std.f64.abs(rf_wc_out.wc_blood_ground_dps - 5497.5833 * 4.0) < 1e-2
+
+        state_wc.shared_nodes = [14429i32]
+        let rf_wc_alt_in = scan_timeline_run_flags_for_ws(world, state_wc, stage, 1u8, ws, pb)
+        let rf_wc_alt_out = populate_utility_own_hits(
+            world, state_wc, 1u8, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), true,
+            wc_spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), pb, rf_wc_alt_in,
+        )
+        assert std.f64.abs(rf_wc_alt_out.wc_blood_ground_dps - 5497.5833 * 5.0) < 1e-2
+    }
+}

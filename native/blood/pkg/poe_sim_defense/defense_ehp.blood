@@ -148,6 +148,7 @@ pub struct DefenseExtras {
     pub barkskin_es_lost_frac: f64 = 0.0,
     pub barkskin_lv: i32 = 0i32,
     pub barkskin_quality: f64 = 0.0,
+    pub barkskin_armour_pct: f64 = 0.0,
     pub cloak_of_darkness_guard_per_darkness: f64 = 0.0,
     pub max_darkness: f64 = 0.0,
     pub has_cloak_of_darkness_skill: bool = false,
@@ -1787,7 +1788,9 @@ pub fn estimate_combat_ehp_for_ws_full(
             ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
         }
         if item_ar_cap > 0.0 {
-            add_ar = add_ar + std.f64.min(item_ar_cap, 0.25 * ws_stats.max_es * ex.barkskin_es_lost_frac)
+            // BarkskinPlayer (act_str.lua:1318): 43%..82% (Lv1..40) + 0.75%/Q normal quality.
+            let bk_pct: f64 = if ex.barkskin_armour_pct > 0.0 { ex.barkskin_armour_pct } else { 0.62 }
+            add_ar = add_ar + std.f64.min(item_ar_cap, bk_pct * ws_stats.max_es * ex.barkskin_es_lost_frac)
         }
     }
     if ex.has_charge_regulation_endurance {

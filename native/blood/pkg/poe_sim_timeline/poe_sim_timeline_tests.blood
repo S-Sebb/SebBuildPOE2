@@ -9396,3 +9396,17 @@ test "Wave 2A S1 Siphon Elements tracks elemental infusion spawns on ignite and 
     let rep = simulate_timeline(cfg, hit_poison_small)
     assert rep.siphon_infusions_exp > 0.0
 }
+
+test "Fix3A-1 Rending Dash rend_charges grants 1/2/3 Frenzy Charges for Normal-Magic/Rare/Unique" {
+    let cfg_boss = make_base_cfg(.Boss, 10.0)
+    assert rend_charges(cfg_boss, 0i32) == 3i32
+    // Clear without replay defaults to Normal/Magic (1 FC).
+    let cfg_clear = make_base_cfg(.Clear, 10.0)
+    assert rend_charges(cfg_clear, 0i32) == 1i32
+    // Standard replay: index 0 is Rare (5 -> 2), index 1 is Magic (2 -> 1), index 3 is Normal (1 -> 1).
+    let cfg_r = make_base_cfg(.Clear, 10.0)
+    cfg_r.replay.layout = .Standard
+    assert rend_charges(cfg_r, 0i32) == 2i32
+    assert rend_charges(cfg_r, 1i32) == 1i32
+    assert rend_charges(cfg_r, 3i32) == 1i32
+}

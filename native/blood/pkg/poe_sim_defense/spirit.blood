@@ -144,9 +144,13 @@ pub fn resolve_skill_reservation_entries(
         if sk.base_spirit <= 0.0 && sk.extra_spirit <= 0.0 && !sk.is_blasphemy {
             continue
         }
-        let q_res_eff: f64 = (sk.quality_res_eff_per_q + (if sk.alt_quality { sk.alt_quality_res_eff_per_q } else { 0.0 }))
-            * std.f64.max(0.0, sk.quality)
-            * 100.0
+        // Gemling alternate quality replaces normal quality reservation efficiency instead of stacking.
+        let q_eff_rate: f64 = if sk.alt_quality {
+            sk.alt_quality_res_eff_per_q
+        } else {
+            sk.quality_res_eff_per_q
+        }
+        let q_res_eff: f64 = q_eff_rate * std.f64.max(0.0, sk.quality) * 100.0
         let eff: f64 = base_eff_pct + sk.inc_eff + q_res_eff
         let base_res: f64 = sk.base_spirit
         if sk.is_blasphemy || sk.name == "Blasphemy" {

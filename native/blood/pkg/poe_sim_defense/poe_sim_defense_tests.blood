@@ -2792,3 +2792,41 @@ test "W2-U3 defense_ehp models Defiance of Destiny, Apep's Supremacy, Daresso's 
     }
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_br) > ehp_plain
 }
+
+test "Fix3A-1 Barkskin armour_pct scales Barkskin Armour and Spirit alt_quality replaces normal efficiency" {
+    let ws = make_test_ws_stats(2000.0, 4000.0, 0.0, 5000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws.stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 5000.0)
+    let base_ehp = estimate_combat_ehp_for_ws_full(ws, 82i32, true, DefenseExtras { bare_pob: false })
+    let ex_lv1 = DefenseExtras { bare_pob: false, barkskin_es_lost_frac: 0.50, barkskin_armour_pct: 0.43 }
+    let ex_lv20 = DefenseExtras { bare_pob: false, barkskin_es_lost_frac: 0.50, barkskin_armour_pct: 0.62 }
+    let ex_lv40 = DefenseExtras { bare_pob: false, barkskin_es_lost_frac: 0.50, barkskin_armour_pct: 0.82 }
+    // Expected bonus armour = 0.50 * 4000 * pct = 860 (Lv1), 1240 (Lv20), 1640 (Lv40).
+    let ws_lv20_exp = make_test_ws_stats(2000.0, 4000.0, 0.0, 6240.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ws_lv40_exp = make_test_ws_stats(2000.0, 4000.0, 0.0, 6640.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_lv1) > base_ehp
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_lv20) - estimate_combat_ehp_for_ws_full(ws_lv20_exp, 82i32, true, DefenseExtras { bare_pob: false })) < 1e-6
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_lv40) - estimate_combat_ehp_for_ws_full(ws_lv40_exp, 82i32, true, DefenseExtras { bare_pob: false })) < 1e-6
+
+    // Spirit reservation: Gemling alt quality replaces normal quality efficiency (never stacks).
+    let st = make_test_build_state(95i32, move [])
+    let inputs_norm = [
+        SpiritSkillResInput { name: "Cast on Elemental Ailment", base_spirit: 100.0, quality: 20.0, quality_res_eff_per_q: 0.0, alt_quality: false, alt_quality_res_eff_per_q: 0.02, is_persistent: true, weapon_sets_mask: 1u8 },
+        SpiritSkillResInput { name: "Ghost Dance", base_spirit: 30.0, quality: 20.0, quality_res_eff_per_q: 0.01, alt_quality: false, alt_quality_res_eff_per_q: 0.0, is_persistent: true, weapon_sets_mask: 1u8 },
+        SpiritSkillResInput { name: "Cast on Critical", base_spirit: 100.0, quality: 20.0, quality_res_eff_per_q: 0.005, alt_quality: false, alt_quality_res_eff_per_q: 0.0, is_persistent: true, weapon_sets_mask: 1u8 },
+    ]
+    let (e_norm, _, _, _) = resolve_skill_reservation_entries(st, 1u8, inputs_norm[0u64..inputs_norm.len()], 0.0, 0.0, 0.0)
+    assert std.f64.abs(e_norm[0u64].inc_eff - 0.0) < 1e-9
+    assert std.f64.abs(e_norm[1u64].inc_eff - 20.0) < 1e-9
+    assert std.f64.abs(e_norm[2u64].inc_eff - 10.0) < 1e-9
+
+    let inputs_alt = [
+        SpiritSkillResInput { name: "Cast on Elemental Ailment", base_spirit: 100.0, quality: 20.0, quality_res_eff_per_q: 0.005, alt_quality: true, alt_quality_res_eff_per_q: 0.02, is_persistent: true, weapon_sets_mask: 1u8 },
+        SpiritSkillResInput { name: "Ghost Dance", base_spirit: 30.0, quality: 20.0, quality_res_eff_per_q: 0.01, alt_quality: true, alt_quality_res_eff_per_q: 0.0, is_persistent: true, weapon_sets_mask: 1u8 },
+        SpiritSkillResInput { name: "Cast on Critical", base_spirit: 100.0, quality: 20.0, quality_res_eff_per_q: 0.005, alt_quality: true, alt_quality_res_eff_per_q: 0.0, is_persistent: true, weapon_sets_mask: 1u8 },
+    ]
+    let (e_alt, _, _, _) = resolve_skill_reservation_entries(st, 1u8, inputs_alt[0u64..inputs_alt.len()], 0.0, 0.0, 0.0)
+    // CoEA uses 2%/Q = 40% ONLY (not 50%); Ghost Dance and CoC drop to 0%.
+    assert std.f64.abs(e_alt[0u64].inc_eff - 40.0) < 1e-9
+    assert std.f64.abs(e_alt[1u64].inc_eff - 0.0) < 1e-9
+    assert std.f64.abs(e_alt[2u64].inc_eff - 0.0) < 1e-9
+}

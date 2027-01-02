@@ -3615,3 +3615,13 @@ test "estimate_pob2_total_ehp applies Abyssus per-Rage damage taken to Physical 
     layer_a.include_combat_mods = 0i32
     assert std.f64.abs(run_pob2_ehp_zero_alloc(layer_a) - ehp_base) < 1e-10
 }
+
+test "Fix3A-1 Wind Dancer Lv31-40 continues scaling down to 0.82s per stage" {
+    // At every_s = 0.85s, ev = 0 (always hit on k=1): Lv30 (0.92s) has 0 stages, Lv40 (0.82s) has 1 stage.
+    assert wind_dancer_stages(0.0, 2000.0, false, 0.95, 30i32, 0.85) == 0.0
+    assert wind_dancer_stages(0.0, 2000.0, false, 0.95, 31i32, 0.85) == 0.0
+    assert std.f64.abs(wind_dancer_stages(0.0, 2000.0, false, 0.95, 40i32, 0.85) - 1.0) < 1e-9
+    // Verify Lv31 (0.91s) < Lv30 (0.92s) boundary using every_s = 0.915s.
+    assert wind_dancer_stages(0.0, 2000.0, false, 0.95, 30i32, 0.915) == 0.0
+    assert std.f64.abs(wind_dancer_stages(0.0, 2000.0, false, 0.95, 31i32, 0.915) - 1.0) < 1e-9
+}

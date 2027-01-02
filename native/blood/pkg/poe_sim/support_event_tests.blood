@@ -137,7 +137,8 @@ test "Sand Disks gain from Vampiric, Sandstorm and Eroding Sands, and Sand of th
         assert plain.enabled && plain.dune_disk.damage > 0.0 && plain.dune_disk.damage_broken > plain.dune_disk.damage
         assert std.f64.abs(plain.dune_disk.lasts_s - 1.8) < 1e-9 && plain.dune_disk.leech == 0.0 && plain.dune_disk.armour_break == 0.0
         let blast = disk_user(world, state, stage, enemy, ws, "Sandblast", ["Eroding Sands"]).sb_disk
-        assert blast.armour_break > 700.0 && blast.armour_break <= 820.0 && blast.radius_m == 4.0
+        // Without Gemling alt quality (node 14429), Sandblast quality grants duration (+30%), not radius.
+        assert blast.armour_break > 700.0 && blast.armour_break <= 820.0 && blast.radius_m == 3.0
         let storm = disk_user(world, state, stage, enemy, ws, "Sandblast", ["Sandstorm"]).sb_disk
         assert storm.damage > blast.damage && storm.leechable == blast.leechable
         ws.stats.set(sebbuild.poe_types.STAT_VAMPIRIC_SAND_DISKS, 1.0)

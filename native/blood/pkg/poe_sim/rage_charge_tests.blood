@@ -86,7 +86,8 @@ test "Intimidate schedules a paid warcry and linked melee shockwave only on its 
     assert u.warcry_count == 1i32
     let wc = u.warcries[0u64]
     assert wc.active && wc.mana_cost == 76.0
-    assert std.f64.abs(wc.use_s - 0.8 / 1.4) < 1e-6
+    // Without Gemling alt quality (node 14429), Intimidate's +(0-40)% Warcry Speed does not apply.
+    assert std.f64.abs(wc.use_s - 0.8) < 1e-6
     assert wc.cd_s == 8.0 && wc.intimidate_dur_s == 8.0
     assert wc.intimidate_sw_max_t == 7i32 && wc.intimidate_sw_dmg > 0.0
     let primary = sebbuild.poe_types.EquippedSkill {
