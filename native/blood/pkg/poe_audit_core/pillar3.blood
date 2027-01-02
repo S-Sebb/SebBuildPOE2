@@ -285,7 +285,11 @@ pub fn audit_pillar_3_playfeel(
                     .Critical,
                     sname,
                     "PHYS_HIT_BELOW_FLOOR",
-                    "The largest Physical hit survived is ${sim.phys_hit.to_i64()}, $sname needs ${sp.min_phys_hit.to_i64()}",
+                    if sim.phys_hit > 0.0 {
+                        "The largest Physical hit survived is ${sim.phys_hit.to_i64()}, $sname needs ${sp.min_phys_hit.to_i64()}"
+                    } else {
+                        "The largest Physical hit survived was not recorded, $sname needs ${sp.min_phys_hit.to_i64()}"
+                    },
                 )
             }
             // 3.7 Monotonic respec & campaign ascendancy continuity
