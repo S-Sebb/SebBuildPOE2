@@ -1810,10 +1810,10 @@ pub fn simulate_timeline_with_ctx<C>(
         let life_spent: f64 = (hit.life_cost - hit.medved_cost) * m_mult + hit.medved_cost
         let extra_sl: f64 = 0.0
         if hit.es_cost > 0.0 {
-            if cfg.max_es < hit.es_cost - 1e-9 {
+            let es_step: f64 = hit.es_cost * m_mult
+            if cfg.max_es < hit.es_cost - 1e-9 || st.es_pool_rem < es_step - 1e-9 {
                 st.es_cost_failed = true
             }
-            let es_step: f64 = hit.es_cost * m_mult
             st.es_cost_total = st.es_cost_total + es_step
             st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - es_step)
         }

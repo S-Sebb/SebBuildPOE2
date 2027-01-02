@@ -8361,6 +8361,7 @@ test "Every way to pay and to protect gets the right verdict" {
         Payer { name: "Scarred Faith, little Armour", es: 1000.0, es_cap: 300.0, mean: 2300.0, low: 2300.0 },
         Payer { name: "Scarred Faith, more Armour than Energy Shield", es: 1000.0, es_cap: 5000.0, mean: 3000.0, low: 3000.0 },
         Payer { name: "Scarred Faith pays and comes back", es: 1000.0, es_cap: 300.0, es_cost: 50.0, es_regen: 110.0, mean: 2300.0, low: 2250.0 },
+        Payer { name: "Scarred Faith cannot pay more than its Armour", es: 1000.0, es_cap: 40.0, es_cost: 50.0, fault: .EsUnpaid },
         // Chaos Inoculation: Life is 1 and can pay nothing.
         Payer { name: "Chaos Inoculation pays Mana", ci: true, life: 1.0, es: 5000.0, mana_cost: 50.0, mana_regen: 100.0, mean: 5001.0, low: 5001.0 },
         Payer { name: "Chaos Inoculation pays Life", ci: true, life: 1.0, es: 5000.0, life_cost: 20.0, fault: .LifeOut },
