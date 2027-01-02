@@ -370,15 +370,21 @@ priv fn polish_moves(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult,
 ) -> Vec<PolishMove> {
     let out = Vec.new<PolishMove>()
-    for it in st.items.view_of() {
-        append_affix_moves(world, stage, it, mut out)
-        append_slot_moves(world, spec, stage, st, it, score, mut out)
-        let sockets = Vec.new<sebbuild.poe_types.LiteralItem>()
-        priced_socket_alternatives(world, stage, st, it, mut sockets)
-        for s in sockets { out.push(PolishMove { item: .Some(s.clone()) }) }
-    }
+    for it in st.items.view_of() { append_item_moves(world, spec, stage, st, it, score, mut out) }
     append_gem_moves(world, spec, stage, st, score, mut out)
     out
+}
+
+fn append_item_moves(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    it: sebbuild.poe_types.LiteralItem, score: sebbuild.poe_types.SimResult, mut out: Vec<PolishMove>,
+) {
+    append_affix_moves(world, stage, it, mut out)
+    append_slot_moves(world, spec, stage, st, it, score, mut out)
+    let sockets = Vec.new<sebbuild.poe_types.LiteralItem>()
+    priced_socket_alternatives(world, stage, st, it, mut sockets)
+    for s in sockets { out.push(PolishMove { item: .Some(s.clone()) }) }
 }
 
 priv fn apply_polish_move(

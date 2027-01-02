@@ -273,27 +273,67 @@ pub fn measure_mapping(
     let _ = measure_layouts(world, spec, stage, state, mut sim)
 }
 
-// How far a campaign build is from lasting (0 when every layout passes), and its
-// shown Clear. The distance only guides a search: a dry cast is worse than low Mana.
+// The most one layout adds to the distance below.
+priv const LAYOUT_GAP: f64 = 5.0
+
+priv fn layout_gap(tl: sebbuild.poe_types.TimelineReport) -> f64 {
+    let dry = tl.oom_events.to_f64()
+    let paid = std.f64.max(1.0, tl.hits_per_s * tl.duration_s)
+    0.05 + std.f64.max(0.0, 50.0 - tl.min_mana_pct) / 50.0 + (if dry > 0.0 { 1.0 + 2.0 * dry / (dry + paid) } else { 0.0 })
+        + (if !tl.life_ok || !tl.self_drain_ok { 0.1 + (100.0 - tl.min_life_pct) / 100.0 } else { 0.0 })
+}
+
+// How far a campaign build is from lasting (0 when every layout passes), and its shown
+// Clear, which is only complete for a build that lasts. The distance guides a search: a dry
+// cast is worse than low Mana, and a layout not reached counts in full.
 pub fn campaign_shortfall(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> (f64, f64) {
+    let (gap, clear) = campaign_start_gap(world, spec, stage, state)
+    (if gap > 0.0 { gap } else { campaign_long_gap(world, spec, stage, state) }, clear)
+}
+
+// The short replay is the beginning of the long one. Mana that fails there fails in both, so
+// most builds that do not last are told by 15 packs. Life can still recover, and needs the
+// long one: 0 here only means that nothing is lost yet.
+pub fn campaign_start_gap(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
 ) -> (f64, f64) {
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let memo = TimelineMemo {}
     let measured = LayoutScores {}
-    let gap = 0.0
-    for short in campaign_cases(stage.char_lv) {
-        measured.observe(short, evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), short.replay, .None, mut memo).clear_timeline)
+    let cases = campaign_cases(stage.char_lv)
+    let left = cases.len().to_f64()
+    for c in cases {
+        left -= 1.0
+        let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
+        measured.observe(c, tl)
+        if tl.oom_events > 0i32 || tl.min_mana_pct < 50.0 { return (layout_gap(tl) + LAYOUT_GAP * left, measured.clear) }
+    }
+    (0.0, measured.clear)
+}
+
+// Always below the gap of a build that fails the short replays.
+pub fn campaign_long_gap(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> f64 {
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let memo = TimelineMemo {}
+    let cases = campaign_cases(stage.char_lv)
+    let left = cases.len().to_f64()
+    for short in cases {
+        left -= 1.0
         let c = short.longer()
+        c.replay.fail_fast = true
         let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
         if c.passes(tl) { continue }
-        let dry = tl.oom_events.to_f64()
-        let paid = std.f64.max(1.0, tl.hits_per_s * tl.duration_s)
-        gap += 0.05 + std.f64.max(0.0, 50.0 - tl.min_mana_pct) / 50.0 + (if dry > 0.0 { 1.0 + 2.0 * dry / (dry + paid) } else { 0.0 })
-        if !tl.life_ok || !tl.self_drain_ok { gap += 0.1 + (100.0 - tl.min_life_pct) / 100.0 }
+        let done = tl.targets_killed.to_f64() / (c.replay.goal() * c.replay.size()).to_f64()
+        return 0.01 * (1.0 + left + 1.0 - done + (if tl.life_ok && tl.self_drain_ok { 0.0 } else { (100.0 - tl.min_life_pct) / 100.0 }))
     }
-    (gap, measured.clear)
+    0.0
 }
 
 priv fn campaign_failures(

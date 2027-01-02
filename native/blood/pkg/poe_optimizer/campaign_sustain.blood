@@ -40,13 +40,17 @@ priv fn pays_for_skills(next: sebbuild.poe_types.LiteralItem, old: sebbuild.poe_
         sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL])
 }
 
-// Every single change that can make the clear attack cheaper or pay more of it back.
+// Every single change that can make the clear attack cheaper or pay more of it back: on the
+// item at `part`, or after the last item on the gems.
 priv fn lasting_moves(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult, part: u64,
 ) -> Vec<sebbuild.poe_types.BuildState> {
     let out = Vec.new<sebbuild.poe_types.BuildState>()
-    for m in polish_moves(world, spec, stage, st, score) {
+    let moves = Vec.new<PolishMove>()
+    if part < st.items.len() { append_item_moves(world, spec, stage, st, st.items[part], score, mut moves) }
+    else { append_gem_moves(world, spec, stage, st, score, mut moves) }
+    for m in moves {
         // A weaker roll of the same line only competes on price, which the campaign has no use for.
         if m.stronger.is_some() || m.gem.is_some() || m.sets != 0u8 { continue }
         if m.item is .Some(next) {
@@ -55,6 +59,7 @@ priv fn lasting_moves(
         }
         if apply_polish_move(world, spec, stage, st, m) is .Some(t) { out.push(t) }
     }
+    if part < st.items.len() { return out }
     for i in 0u64..st.skills.len() {
         let eq = st.skills[i]
         if !eq.enabled { continue }
@@ -102,7 +107,7 @@ priv fn lasting_trial(
     sebbuild.poe_sim.enforce_final_skill_roles(stage, t, mut r)
     if !stage_gates_met(t, r, stage) || !polish_keeps(stage, from, base, floor, t, r)
         || dead_passive_count(world, spec, bundle, kw, t) > dead { return .None }
-    let (gap, clear) = sebbuild.poe_sim.campaign_shortfall(world, spec, stage, t)
+    let (gap, clear) = sebbuild.poe_sim.campaign_start_gap(world, spec, stage, t)
     .Some(LastTrial { state: t.clone(), gap, clear, score: lasting_score(r, clear), short: r })
 }
 
@@ -112,25 +117,50 @@ priv fn push_distinct(mut out: Vec<LastTrial>, t: LastTrial) {
     out.push(t.clone())
 }
 
-priv fn take_better(mut best: Option<LastTrial>, t: LastTrial) {
-    if best is .Some(b) { if t.score <= b.score + POLISH_MIN_GAIN { return } }
-    best = .Some(t.clone())
-}
+// Long replays run side by side, from the best score down.
+priv const LAST_BATCH: u64 = 8u64
 
-// Every single change to each of these builds that keeps the rules.
+// Every single change to each of these builds that keeps the rules. Takes the best that
+// lasts and returns those that do not.
 priv fn lasting_scan(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
-    prev: Option<sebbuild.poe_types.UnifiedStageResult>, floor: PolishFloor, dead: u64,
-    from: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, beam: [LastTrial], mut evals: u64,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, floor: PolishFloor, least_clear: f64, dead: u64,
+    from: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, beam: [LastTrial],
+    mut best: Option<LastTrial>, mut evals: u64,
 ) -> Vec<LastTrial> needs { std.tasks.Tasks } {
+    let parts = Vec.new<(u64, u64)>()
+    for b in 0u64..beam.len() { for k in 0u64..(beam[b].state.items.len() + 1u64) { parts.push((b, k)) } }
+    let made = meter_map<(u64, u64), Vec<sebbuild.poe_types.BuildState>>(world, stage, parts.view_of(), |p|
+        lasting_moves(world, spec, stage, beam[p.0].state, beam[p.0].short, p.1))
     let trials = Vec.new<sebbuild.poe_types.BuildState>()
-    for b in beam { for t in lasting_moves(world, spec, stage, b.state, b.short) { trials.push(t.clone()) } }
+    for some in made.view_of() { for t in some.view_of() { trials.push(t.clone()) } }
     evals += trials.len()
     let results = meter_map<sebbuild.poe_types.BuildState, Option<LastTrial>>(world, stage, trials.view_of(), |t|
         lasting_trial(world, spec, stage, bundle, kw, prev, floor, dead, from, base, t))
     let out = Vec.new<LastTrial>()
-    for o in results.view_of() { if o is .Some(t) { out.push(t.clone()) } }
+    let open = Vec.new<LastTrial>()
+    let bar = match best { .Some(b) => b.score + POLISH_MIN_GAIN, .None => -std.f64.INFINITY }
+    for o in results.view_of() {
+        let .Some(t) = o else { continue }
+        if t.gap > 0.0 { out.push(t.clone()) } else if t.clear >= least_clear && t.score > bar { open.push(t.clone()) }
+    }
+    open.sort_by({ (a: LastTrial, b: LastTrial) -> std.Ordering =>
+        if a.score > b.score { .Less } else if a.score < b.score { .Greater } else { .Equal }
+    })
+    // The first that passes is the best that does.
+    let at = 0u64
+    while at < open.len() {
+        let ids = [k for k in at..std.num.min(at + LAST_BATCH, open.len())]
+        let gaps = meter_map<u64, f64>(world, stage, ids.view_of(), |k| sebbuild.poe_sim.campaign_long_gap(world, spec, stage, open[k].state))
+        for k in 0u64..ids.len() {
+            let t = open[ids[k]].clone()
+            t.gap = gaps[k]
+            if t.gap <= 0.0 { best = .Some(t); return out }
+            out.push(t)
+        }
+        at += LAST_BATCH
+    }
     out
 }
 
@@ -163,8 +193,7 @@ fn make_campaign_last(
     let extra = 0i32
     for _ in 0i32..LAST_STEPS {
         if work.spent(world) { break }
-        let found = lasting_scan(world, spec, stage, bundle, kw, prev, floor, dead, st, score, beam.view_of(), mut evals)
-        for t in found.view_of() { if t.gap <= 0.0 && t.clear >= least_clear { take_better(mut best, t) } }
+        let found = lasting_scan(world, spec, stage, bundle, kw, prev, floor, least_clear, dead, st, score, beam.view_of(), mut best, mut evals)
         if best is .Some(_) {
             if extra == LAST_EXTRA { break }
             extra += 1i32
@@ -173,7 +202,7 @@ fn make_campaign_last(
         let next = Vec.new<LastTrial>()
         let prices: [f64; 2] = [0.05, 1.0]
         for price in prices {
-            let order = [i for i in 0u64..found.len() if found[i].gap > 0.0]
+            let order = [i for i in 0u64..found.len()]
             order.sort_by({ (a: u64, b: u64) -> std.Ordering =>
                 let (x, y) = (price * found[a].score - found[a].gap, price * found[b].score - found[b].gap)
                 if x > y { .Less } else if x < y { .Greater } else { .Equal }
@@ -191,8 +220,7 @@ fn make_campaign_last(
     for _ in 0i32..LAST_REFINEMENTS {
         let .Some(b) = best.clone() else { break }
         if work.spent(world) { break }
-        let found = lasting_scan(world, spec, stage, bundle, kw, prev, floor, dead, st, score, [b.clone()], mut evals)
-        for t in found.view_of() { if t.gap <= 0.0 && t.clear >= least_clear { take_better(mut best, t) } }
+        let _ = lasting_scan(world, spec, stage, bundle, kw, prev, floor, least_clear, dead, st, score, [b.clone()], mut best, mut evals)
         if best is .Some(now) { if now.score <= b.score { break } }
     }
     let .Some(b) = best else { return (.None, evals) }
