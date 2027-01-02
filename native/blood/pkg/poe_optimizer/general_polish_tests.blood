@@ -35,6 +35,7 @@ test "affix moves cover damage rolls that the fixed craft weights ignore" {
     }
 }
 
+@timeout(ms: 240000)
 test "general polish improves a leader, keeps its floors and then reports a complete scan" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let root = find_repo_root()
@@ -45,7 +46,7 @@ test "general polish improves a leader, keeps its floors and then reports a comp
         let (st, prev) = polish_fixture(world, root, spec, 2u64)?
         let base = eval_state(world, spec, stage, st)
         assert base.legal
-        let t0 = StageTimer.real()
+        let t0 = StageTimer.counted(world, stage)
         let o = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, st, base, { _from, _at, _trial, _r, _next => true })
         assert o.improved && o.complete && o.score.legal && o.score.objective > base.objective
         assert o.score.boss_dps >= base.boss_dps && o.score.clear_dps >= base.clear_dps

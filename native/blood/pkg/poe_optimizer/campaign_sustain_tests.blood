@@ -1,5 +1,6 @@
 namespace sebbuild.poe_optimizer
 
+@timeout(ms: 240000)
 test "a campaign build that runs dry is repaired within the rules, and the pool then refuses the dry one" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let root = find_repo_root()

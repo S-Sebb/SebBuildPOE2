@@ -24,9 +24,6 @@ fn StageTimer.counted(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_
     StageTimer { start_ns: world.meters.read(stage.meter), meter: stage.meter, counted: true }
 }
 
-/// The wall clock, for searches outside a full run.
-pub fn StageTimer.real() -> StageTimer { StageTimer { start_ns: std.perf.now_ns(), meter: 0u64, counted: false } }
-
 fn StageTimer.now_ns(t: StageTimer, world: sebbuild.poe_sim.WorldContext) -> u64 {
     if t.counted { world.meters.read(t.meter) } else { std.perf.now_ns() }
 }

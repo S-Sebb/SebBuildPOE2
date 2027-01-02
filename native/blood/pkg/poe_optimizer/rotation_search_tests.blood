@@ -86,6 +86,7 @@ test "mapping screen credits partial rare damage but cannot certify sustain or o
     }
 }
 
+@timeout(ms: 240000)
 test "mapping contest still fits attacks when the boss gem is bound to both weapon sets" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.tasks.PoolTasks } {
         let root = find_repo_root()

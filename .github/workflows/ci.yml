@@ -47,9 +47,7 @@ jobs:
           blood --db "$DB" check
           blood --db "$DB" lint
           # Each audit uses its own task pool. Run timing-sensitive tests serially.
-          BLOOD_JOBS=1 blood --db "$DB" test --release \
-            --timeout='sebbuild.poe_optimizer.full 10-stage fast optimize_build chayula_dagger=90' \
-            --timeout='sebbuild.poe_optimizer.full 10-stage fast optimize_build maa_sword=90'
+          BLOOD_JOBS=1 blood --db "$DB" test --release
           blood --db "$DB" build pkg/sebbuild_cli --release --emit exe --opt 3 --lto thin -o "$RUNNER_TEMP/sebbuild-cli"
 
       - name: Smoke test sebbuild CLI

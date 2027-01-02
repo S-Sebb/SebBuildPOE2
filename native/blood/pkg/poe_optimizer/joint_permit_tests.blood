@@ -59,7 +59,7 @@ test "Classes whose weapons no permission pairs spend nothing on it" {
         let out = Vec.new<sebbuild.poe_types.BuildState>()
         let n = challenge_permitted_pairs(world, bundle, sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name),
             sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx), -1i32, spec, stage, .None,
-            loaded.results.stages[9u64].state, [], "ev_es", "phys_crit", StageTimer.real(), 60000u64, mut out)
+            loaded.results.stages[9u64].state, [], "ev_es", "phys_crit", StageTimer.counted(world, stage), 60000u64, mut out)
         assert n == 0u64 && out.is_empty()
     }
 }
