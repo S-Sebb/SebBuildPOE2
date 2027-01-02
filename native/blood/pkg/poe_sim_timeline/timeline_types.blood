@@ -1684,6 +1684,13 @@ pub struct TimelineState {
     pub life_before: f64 = -1.0,
     pub life_s: f64 = 0.0,
     pub settled_t: f64 = 0.0,
+    // What a hit meets, in points, at the last moment settled and summed over time.
+    pub pools_before: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: -1.0 },
+    pub pools_s: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: 0.0, mana: 0.0, es: 0.0 },
+    // The second being summed, and the one in which the pools together held least.
+    pub second_s: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: 0.0, mana: 0.0, es: 0.0 },
+    pub second_len: f64 = 0.0,
+    pub low_pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: -1.0 },
     pub corrupted_blood_excess: f64 = 0.0, // excess Life recovery used so far
     pub boss_spawn_t: f64,
     pub boss_decay: f64,
@@ -2099,6 +2106,8 @@ pub struct TimelineReport {
     pub corrupted_blood: f64 = 0.0, // averages over the replay
     pub life: f64 = 0.0,
     pub excess_life_s: f64 = 0.0,
+    pub pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools {},
+    pub low_pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools {},
     pub mana_report: sebbuild.combat_sim.LedgerReportC,
     pub life_report: sebbuild.combat_sim.LedgerReportC,
     pub self_life_report: sebbuild.combat_sim.LedgerReportC,

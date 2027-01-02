@@ -8281,3 +8281,30 @@ test "Life differs between enemies and averages to the monster's" {
     for k in 0i32..60i32 { rares += life_spread(k * 10i32) }
     assert std.f64.abs(rares / 60.0 - 1.0) < 0.01
 }
+
+priv fn hit_costs_es(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let h = hit_100_05(st, t, amb)
+    h.es_cost = 50.0
+    h
+}
+
+test "A hit meets Life, Mana and Energy Shield as they were at the same moment" {
+    // Corrupted Blood can at most double the loss of the Life that is there.
+    assert damage_to_empty(1000.0, 200.0) == 800.0 && damage_to_empty(1000.0, 900.0) == 500.0
+    // Mana only counts up to its share of the damage.
+    assert mana_for_hits(1000.0, 800.0, 0.0) == 0.0
+    assert mana_for_hits(1000.0, 800.0, 1.0) == 800.0
+    assert mana_for_hits(1000.0, 800.0, 0.2) == 250.0 && mana_for_hits(1000.0, 100.0, 0.2) == 100.0
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.max_es = 1000.0
+    let idle = simulate_timeline(cfg, hit_100_05)
+    assert idle.pools.es == 1000.0 && idle.low_pools.es == 1000.0
+    // 50 every 0.5 s empties it after ten seconds: half on average, almost nothing at the end.
+    let paid = simulate_timeline(cfg, hit_costs_es)
+    assert std.f64.abs(paid.pools.es - 500.0) < 30.0
+    assert paid.low_pools.es < 80.0
+    // 100 per second puts back what the skill takes.
+    cfg.es_regen_s = 100.0
+    let kept = simulate_timeline(cfg, hit_costs_es)
+    assert kept.pools.es > 900.0 && kept.low_pools.es > 900.0
+}

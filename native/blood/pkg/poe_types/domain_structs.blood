@@ -634,6 +634,14 @@ pub struct PlagueSpread {
     pub expected_eligible_poisons: f64 = 0.0,
 }
 
+/// What a hit meets at the same moment, each as a share of its own maximum.
+@derive(Eq)
+pub struct HitPools {
+    pub life: f64 = 1.0, // of unreserved Life, after what Corrupted Blood doubles
+    pub mana: f64 = 1.0,
+    pub es: f64 = 1.0,
+}
+
 @derive(Eq)
 pub struct TimelineReport {
     pub shade_pack_procs: i32 = 0i32,
@@ -663,6 +671,8 @@ pub struct TimelineReport {
     pub min_life_pct: f64,
     pub life_pct: f64 = 100.0,          // average, of unreserved Life
     pub corrupted_blood_pct: f64 = 0.0, // average, of maximum Life
+    pub pools: HitPools = HitPools {},     // average over the replay
+    pub low_pools: HitPools = HitPools {}, // in its worst second
     pub excess_life_pct_s: f64 = 0.0,   // recovered beyond full, of maximum Life
     pub freeze_uptime: f64,
     pub shock_uptime: f64,
@@ -732,6 +742,10 @@ pub struct SimResult {
     pub sim_ehp_ws1: f64,
     pub sim_ehp_ws2: f64,
     pub sim_ehp_min: f64,
+    // EHP in the worst second of any replay.
+    pub low_ehp: f64 = 0.0,
+    // EHP of weapon sets 1 and 2 with the buffs of a fight. Only the objective uses it.
+    pub fight_ehp: [f64; 2] = [0.0; 2],
     pub move_speed_pct: f64,
     pub item_rarity_pct: f64,
     pub spirit_total: f64,

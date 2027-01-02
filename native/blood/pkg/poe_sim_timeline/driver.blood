@@ -106,15 +106,48 @@ priv fn step_soul_tether_es(
     }
 }
 
+// Keywords.txt:2409-2420: Life lost to damage is lost twice, as long as there is Corrupted
+// Blood to remove. So damage D takes D + min(D, blood) of the Life there is.
+pub fn damage_to_empty(life: f64, blood: f64) -> f64 { std.f64.max(0.5 * life, life - blood) }
+
+// Mana only takes its share of each hit, so what is beyond that share of Life never helps.
+pub fn mana_for_hits(life: f64, mana: f64, share: f64) -> f64 {
+    if share <= 0.0 { 0.0 } else if share >= 1.0 { mana } else { std.f64.min(mana, life * share / (1.0 - share)) }
+}
+
+// Sum the pools over time, all at the same moment, and remember the second in which they held least.
+priv fn settle_pools(mut st: TimelineState, cfg: TimelineConfig, now: sebbuild.poe_types.HitPools, dt: f64) {
+    let was = if st.pools_before.life < 0.0 { now.clone() } else { st.pools_before.clone() }
+    let life = 0.5 * (was.life + now.life) * dt
+    let mana = 0.5 * (was.mana + now.mana) * dt
+    let es = 0.5 * (was.es + now.es) * dt
+    st.pools_before = now.clone()
+    st.pools_s.life += life
+    st.pools_s.mana += mana
+    st.pools_s.es += es
+    st.second_s.life += life
+    st.second_s.mana += mana
+    st.second_s.es += es
+    st.second_len += dt
+    if st.second_len < 1.0 { return }
+    let per = 1.0 / st.second_len
+    let second = sebbuild.poe_types.HitPools { life: st.second_s.life * per, mana: st.second_s.mana * per, es: st.second_s.es * per }
+    let low = st.low_pools
+    if low.life < 0.0 || second.life + second.mana + second.es < low.life + low.mana + low.es { st.low_pools = second }
+    st.second_s = sebbuild.poe_types.HitPools { life: 0.0, mana: 0.0, es: 0.0 }
+    st.second_len = 0.0
+}
+
 // Life recovered beyond the maximum removes Corrupted Blood (Keywords.txt:2420).
 // Keep the average of it and of Life, which is what a hit taken at any moment meets.
-priv fn settle_life(mut st: TimelineState, session: sebbuild.combat_sim.CombatSession) {
+priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession) {
     let excess = session.excess_life()
     let before = st.corrupted_blood
     st.corrupted_blood = std.f64.max(0.0, before - (excess - st.corrupted_blood_excess))
     st.corrupted_blood_excess = excess
     let dt = st.t - st.settled_t
-    let (life, _) = session.current_pools()
+    let (life, mana) = session.current_pools()
+    settle_pools(mut st, cfg, sebbuild.poe_types.HitPools { life: damage_to_empty(life, st.corrupted_blood), mana: mana_for_hits(life, mana, cfg.damage_to_mana_frac), es: st.es_pool_rem }, dt)
     st.corrupted_blood_s += 0.5 * (before + st.corrupted_blood) * dt
     st.life_s += 0.5 * ((if st.life_before < 0.0 { life } else { st.life_before }) + life) * dt
     st.life_before = life
@@ -193,6 +226,10 @@ priv fn build_report(
         0.0
     }
     let tot_herald: f64 = st.total_herald_dmg + dw_net_dmg
+
+    let mean_pools = if st.settled_t > 0.0 {
+        sebbuild.poe_types.HitPools { life: st.pools_s.life / st.settled_t, mana: st.pools_s.mana / st.settled_t, es: st.pools_s.es / st.settled_t }
+    } else { st.pools_before.clone() }
 
     // Ledger sustainability checks
     let m_rep = fin.mana
@@ -335,6 +372,8 @@ priv fn build_report(
         corrupted_blood: st.corrupted_blood_s / dur_s,
         life: if st.settled_t > 0.0 { st.life_s / st.settled_t } else { cfg.session_cfg.life_cfg.start_pool },
         excess_life_s: st.corrupted_blood_excess / dur_s,
+        pools: mean_pools.clone(),
+        low_pools: if st.low_pools.life >= 0.0 { st.low_pools.clone() } else { mean_pools },
         mana_report: m_rep,
         life_report: l_rep,
         self_life_report: sl_rep,
@@ -569,13 +608,11 @@ priv fn advance_idle_step(
     if t < st.util.archon_until { st.archon_active_s = st.archon_active_s + idle_dt }
     add_banner_uptime(mut st, t, t_next)
     if t < st.util.fmark_buff_until { st.fmark_active_s = st.fmark_active_s + idle_dt }
-    if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 {
+    if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 || (cfg.es_regen_s > 0.0 && st.es_pool_rem < cfg.max_es) {
         let (idle_post_life, _) = session.current_pools()
         let l_max_idle: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
         let idle_life_def: f64 = std.f64.max(0.0, l_max_idle - idle_q_pre.life_cur)
         step_soul_tether_es(mut st, cfg, t, idle_dt, 0.0, idle_life_def, idle_post_life >= l_max_idle - 1e-9)
-    } else if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
-        st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
     }
     if st.util.has_shade_sys || st.shades_len > 0i32 {
         advance_darkness_and_shades(mut st, cfg, idle_dt)
@@ -643,7 +680,7 @@ pub fn simulate_timeline_with_ctx<C>(
 
     let kill_goal = cfg.replay.goal() * cfg.replay.size()
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
-        settle_life(mut st, session)
+        settle_life(mut st, cfg, session)
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
         // Shroud.txt:21-28,47-59,83-92. Its dash crosses 4.5 m of the gap and the Ambush
@@ -2610,7 +2647,7 @@ pub fn simulate_timeline_with_ctx<C>(
             let st_timed_life_def: f64 = std.f64.max(0.0, st_life_def_pre - st_inst_raw)
             let full = q_post.life_cur >= st_l_max - 1e-9
             step_soul_tether_es(mut st, cfg, t, dt, st_excess_inst_es, st_timed_life_def, full)
-        } else if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
+        } else if cfg.es_regen_s > 0.0 && st.es_pool_rem < cfg.max_es {
             st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * dt)
         }
 
@@ -2642,7 +2679,7 @@ pub fn simulate_timeline_with_ctx<C>(
         st.steps_run = st.steps_run + 1i32
     }
 
-    settle_life(mut st, session)
+    settle_life(mut st, cfg, session)
     let end_t = if cfg.replay.size() > 0i32 { st.t } else { cfg.dur_s }
     process_expired_wind_blades_session(mut st, cfg, mut session, end_t)
     // Fail-fast callers consume only paid HP depletion, primary actions and

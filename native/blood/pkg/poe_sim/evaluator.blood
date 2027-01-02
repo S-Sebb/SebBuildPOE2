@@ -5979,19 +5979,20 @@ priv fn bears_corrupted_blood(state: sebbuild.poe_types.BuildState) -> bool {
     true
 }
 
-// Keywords.txt:2409-2420: Life lost to damage is lost twice, as long as there is Corrupted
-// Blood to remove. So damage D takes D + min(D, blood) of the Life there is.
-fn damage_to_empty(life: f64, blood: f64) -> f64 { std.f64.max(0.5 * life, life - blood) }
-
-// Share of the unreserved Life that damage has to get through, in the worst of the replays.
-fn life_to_hit(reserved_pct: f64, replays: [sebbuild.poe_types.TimelineReport; 3]) -> f64 {
-    let least = 1.0
-    for tl in replays {
-        // Corrupted Blood is a share of maximum Life, reserved Life included.
-        let blood = tl.corrupted_blood_pct / std.f64.max(0.1, 100.0 - reserved_pct)
-        least = std.f64.min(least, damage_to_empty(tl.life_pct / 100.0, blood))
+priv fn pool_shares(points: sebbuild.poe_types.HitPools, life: f64, mana: f64, es: f64) -> sebbuild.poe_types.HitPools {
+    sebbuild.poe_types.HitPools {
+        life: std.f64.clamp(points.life / life, 0.0, 1.0),
+        mana: std.f64.clamp(points.mana / mana, 0.0, 1.0),
+        es: if es > 0.0 { std.f64.clamp(points.es / es, 0.0, 1.0) } else { 1.0 },
     }
-    std.f64.clamp(least, 0.0, 1.0)
+}
+
+// The character as a hit meets it: costs, drains and damage to oneself keep the pools
+// below their maximum even when leech keeps up (G-MECH-11).
+fn set_pools(mut hurt: sebbuild.poe_types.ResolvedWeaponSetStats, whole: sebbuild.poe_types.ResolvedWeaponSetStats, left: sebbuild.poe_types.HitPools) {
+    hurt.max_life = whole.max_life * left.life
+    hurt.max_mana = whole.max_mana * left.mana
+    hurt.max_es = whole.max_es * left.es
 }
 
 // Clash, supports_1.0.1.json: compares the shares of Life left before this hit.
@@ -8391,6 +8392,8 @@ priv fn run_template_timeline_impl(
     rep.life_pct = 100.0 * trep.life / l_max
     rep.excess_life_pct_s = 100.0 * trep.excess_life_s / std.f64.max(1.0, ws_stats.max_life)
     rep.corrupted_blood_pct = 100.0 * trep.corrupted_blood / std.f64.max(1.0, ws_stats.max_life)
+    rep.pools = pool_shares(trep.pools, l_max, m_max, ws_stats.max_es)
+    rep.low_pools = pool_shares(trep.low_pools, l_max, m_max, ws_stats.max_es)
     rep.activated_mask = trep.activated_mask
     rep.replay_marks = trep.replay_marks
     rep.ward_cost_ok = trep.ward_cost_ok
@@ -13461,8 +13464,8 @@ priv fn evaluate_hydrated_windows(
     let def_lv: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
     let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws1_stats, def_lv, false, ex1_bare)
     let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws2_stats, def_lv, true, ex2_bare)
-    let hurt_ws1 = ws1_stats
-    let hurt_ws2 = ws2_stats
+    let hurt_ws1 = ws1_stats.clone()
+    let hurt_ws2 = ws2_stats.clone()
     // Stone of Lazhwar: 5% Block for each full 10% of Mana, and a fight spends that Mana.
     let least_mana = std.f64.clamp(std.f64.min(boss_tl.min_mana_pct, std.f64.min(clear_tl.min_mana_pct, exp_tl.min_mana_pct)), 0.0, 100.0)
     let mana_left_block = 5.0 * sebbuild.poe_types.floor_f64(least_mana / 10.0)
@@ -13474,15 +13477,30 @@ priv fn evaluate_hydrated_windows(
         hurt_ws2.block_pct = std.f64.min(ws2_stats.block_pct, ws2_stats.block_uncapped - ws2_stats.mana_block + mana_left_block)
         hurt_ws2.combat_block = hurt_ws2.block_pct - (ws2_stats.block_pct - ws2_stats.combat_block)
     }
-    // Life costs, drains and damage to oneself keep the pool below its maximum even when
-    // leech keeps up. A hit meets the Life and the Corrupted Blood the replays had on average.
-    hurt_ws1.max_life = ws1_stats.max_life * life_to_hit(ex1_cbt.life_reserved_pct, [boss_tl.clone(), clear_tl.clone(), exp_tl.clone()])
-    hurt_ws2.max_life = ws2_stats.max_life * life_to_hit(ex2_cbt.life_reserved_pct, [boss_tl.clone(), clear_tl.clone(), exp_tl.clone()])
-    let ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false)
-    let ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false)
-    let cbt_ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws1, def_lv, false, ex1_cbt)
-    let cbt_ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws2, def_lv, true, ex2_cbt)
+    // Each replay is judged as a whole, with all its pools at the same moment. The worst one counts.
+    let fights = [boss_tl.pools.clone(), clear_tl.pools.clone(), exp_tl.pools.clone()]
+    let lows = [boss_tl.low_pools.clone(), clear_tl.low_pools.clone(), exp_tl.low_pools.clone()]
+    let ehp_ws1 = std.f64.INFINITY
+    let ehp_ws2 = std.f64.INFINITY
+    let cbt_ehp_ws1 = std.f64.INFINITY
+    let cbt_ehp_ws2 = std.f64.INFINITY
+    let low_ehp = std.f64.INFINITY
+    for k in 0u64..3u64 {
+        if k > 0u64 && fights[k] == fights[k - 1u64] && lows[k] == lows[k - 1u64] { continue }
+        set_pools(mut hurt_ws1, ws1_stats, fights[k])
+        set_pools(mut hurt_ws2, ws2_stats, fights[k])
+        ehp_ws1 = std.f64.min(ehp_ws1, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))
+        ehp_ws2 = std.f64.min(ehp_ws2, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false))
+        cbt_ehp_ws1 = std.f64.min(cbt_ehp_ws1, sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws1, def_lv, false, ex1_cbt))
+        cbt_ehp_ws2 = std.f64.min(cbt_ehp_ws2, sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws2, def_lv, true, ex2_cbt))
+        if lows[k] == fights[k] { continue }
+        set_pools(mut hurt_ws1, ws1_stats, lows[k])
+        set_pools(mut hurt_ws2, ws2_stats, lows[k])
+        low_ehp = std.f64.min(low_ehp, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))
+        low_ehp = std.f64.min(low_ehp, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false))
+    }
     let ehp_min: f64 = std.f64.min(ehp_ws1, ehp_ws2)
+    low_ehp = std.f64.min(low_ehp, ehp_min)
     let def_min = if ehp_ws1 <= ehp_ws2 { def_ws1 } else { def_ws2 }
 
     let projectile_speeds = Vec.new<sebbuild.poe_types.ProjectileSpeed>()
@@ -13708,6 +13726,8 @@ priv fn evaluate_hydrated_windows(
         sim_ehp_ws1: ehp_ws1,
         sim_ehp_ws2: ehp_ws2,
         sim_ehp_min: ehp_min,
+        fight_ehp: [cbt_ehp_ws1, cbt_ehp_ws2],
+        low_ehp,
         move_speed_pct: move_speed,
         item_rarity_pct: iir,
         spirit_total: std.f64.min(spirit_ws1.total_capacity.to_f64(), spirit_ws2.total_capacity.to_f64()),

@@ -8384,22 +8384,3 @@ test "an attack kept from the stage before or used for both roles is not learned
     assert new_main_attacks(["Viper Strike", "Dagger Stab"], st) == 1i32
 }
 
-priv fn replay_of(life: f64, blood: f64) -> sebbuild.poe_types.TimelineReport {
-    let r = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, 1.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    r.life_pct = life
-    r.corrupted_blood_pct = blood
-    r
-}
-
-test "A hit meets the Life and Corrupted Blood the replays had on average" {
-    let full = replay_of(100.0, 0.0)
-    assert life_to_hit(0.0, [full.clone(), full.clone(), full.clone()]) == 1.0
-    // At the cap Life lasts half as long, with 20% it loses that much.
-    assert life_to_hit(0.0, [full.clone(), replay_of(100.0, 50.0), full.clone()]) == 0.5
-    assert std.f64.abs(life_to_hit(0.0, [full.clone(), replay_of(100.0, 20.0), full.clone()]) - 0.8) < 1e-9
-    // Life paid as a cost is missing, and the blood can at most double the rest.
-    assert std.f64.abs(life_to_hit(0.0, [replay_of(70.0, 0.0), full.clone(), full.clone()]) - 0.7) < 1e-9
-    assert std.f64.abs(life_to_hit(0.0, [replay_of(70.0, 50.0), full.clone(), full.clone()]) - 0.35) < 1e-9
-    // With half the Life reserved, 20% of maximum Life is 40% of what is left.
-    assert std.f64.abs(life_to_hit(50.0, [replay_of(100.0, 20.0), full.clone(), full.clone()]) - 0.6) < 1e-9
-}
