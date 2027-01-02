@@ -1727,6 +1727,568 @@ fn run_tree_phase_with_deadline_and_req(
     let connected_budget = std.num.max(0i32, eff_bud - disc.count().to_i32())
     let max_sockets = if is_act1 { 0i32 } else { -1i32 }
 
+    let base_tree = clone_build_state(cur_st)
+    let split_banned = dead_arch.clone()
+    let has_split = !cur_st.ws1_nodes.is_empty() || !cur_st.ws2_nodes.is_empty() || !cur_st.ws3_nodes.is_empty()
+    let shared_budget = connected_budget
+    if has_split && cur_res.legal && is_state_hygiene_valid(world, bundle, stage, cur_st) {
+        let split = build_tree_split_state(bundle, cur_st)
+        let branches = sebbuild.poe_types.BitSet88.or_with(split.ws1,
+            sebbuild.poe_types.BitSet88.or_with(split.ws2, split.ws3))
+        split_banned = sebbuild.poe_types.BitSet88.or_with(split_banned, branches)
+        let paid = passive_spent_paid_count(world.raw_tree, cur_st).to_i32()
+        shared_budget = eff_bud - paid + cur_st.shared_nodes.len().to_i32()
+    } else {
+        base_tree.ws1_nodes = []
+        base_tree.ws2_nodes = []
+        base_tree.ws3_nodes = []
+    }
+    let shared_forb = split_banned.to_indices()
+    let init_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
+    let socket_bonuses = tree_socket_bonuses(world, bundle, stage, cur_st, split_banned)
+    let filler = socket_filler(world, spec, stage, cur_st, false, mut evals)
+
+    let solve_cfg = sebbuild.poe_tree_solver.GlobalSolveConfig {
+        budget: shared_budget,
+        max_sockets,
+        min_sockets: -1i32,
+        w_boss: sebbuild.poe_tree_solver.UNIFIED_BOSS_WEIGHT,
+        w_clear: sebbuild.poe_tree_solver.UNIFIED_CLEAR_WEIGHT,
+        w_exp_clear: sebbuild.poe_tree_solver.UNIFIED_EXPEDITION_CLEAR_WEIGHT,
+        max_iters: if cfg.is_fast { 1i32 } else { cfg.dp_iters },
+        ema_alpha: 0.5,
+        pareto_profile: if cfg.is_fast { .Fast } else { .Standard },
+        max_real_evals_per_iter: if cfg.is_fast { 2i32 } else { cfg.dp_max_real_evals },
+        socket_value_mult: match stage.tier {
+            .Chase => 3.0, .Late => 2.2, .Mid => 1.5, _ => 1.0,
+        },
+        enable_trust_region: true,
+        enable_path_relinking: !cfg.is_fast,
+        enable_lns: !cfg.is_fast,
+        lns_max_rounds: if cfg.is_fast { 0i32 } else { 2i32 },
+        relink_max_guides: if cfg.is_fast { 0i32 } else { 4i32 },
+        do_local_polish: true,
+        polish_max_rounds: if !cfg.is_fast { 12i32 } else if fast_refit { 1i32 } else { 2i32 },
+        seed: cfg.seed,
+        tol: 1e-7,
+        ehp: stage.ehp_curve(),
+    }
+
+    let node_weights = Vec.filled<f64>(csr.n.to_u64(), 1.0)
+    let last_jac_opt: Option<sebbuild.poe_tree_solver.StatJacobian> = .None
+    let ehp_price: Option<f64> = .None
+    let jac_base_res = clone_sim_result(cur_res)
+    let jac_state = clone_build_state(cur_st)
+    let jac_base_raw = Vec.new<i32>()
+    let carried_tc: Option<sebbuild.poe_tree_solver.TreeEvalCache> = .None
+    let repairing = !cur_res.legal && !stage.is_campaign()
+    match sebbuild.poe_tree_solver.solve_global_passive_tree_with_cache(
+        csr, masks, init_idxs.view_of(), req_idx.view_of(), shared_forb.view_of(),
+        socket_bonuses.view_of(), solve_cfg,
+        { idxs =>
+            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns { return .Timeout }
+            let cand = clone_build_state(base_tree)
+            cand.shared_nodes = idxs_to_raw_ids(csr, idxs)
+            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+            let lacks = required.any({ id => !cand_rec.shared_nodes.contains(id) })
+            if lacks || respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
+                .Illegal
+            } else {
+                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                if !stage_budget_ok(world.economy, cand_rec, stage) { .Illegal }
+                else if repairing { .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len())) }
+                else if r.legal { .Ok(r.objective) } else { .Illegal }
+            }
+        },
+        { base, sid, dv, is_baseline =>
+            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns { return .Timeout }
+            let base_raw = idxs_to_raw_ids(csr, base)
+            let same_base = !jac_base_raw.is_empty() && base_raw.len() == jac_base_raw.len()
+            if same_base {
+                for bi in 0u64..base_raw.len() {
+                    if base_raw[bi] != jac_base_raw[bi] { same_base = false; break }
+                }
+            }
+            if is_baseline {
+                if !same_base {
+                    let b_cand = clone_build_state(base_tree)
+                    b_cand.shared_nodes = base_raw
+                    jac_state = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, b_cand, filler)
+                    let bare = inject_stat_delta_on_state(jac_state, sebbuild.poe_types.STAT_LIFE_FLAT, 0.0)
+                    let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, bare, gear, mut jac_memo)
+                    evals = evals + 1u64
+                    jac_base_res = clone_sim_result(br)
+                    jac_base_raw = b_cand.shared_nodes.clone()
+                }
+                .Ok(eval_metrics_from_sim(jac_base_res))
+            } else {
+                match remap_jacobian_stat_id(sid) {
+                    .None => .Ok(eval_metrics_from_sim(jac_base_res)),
+                    .Some(mapped_sid) => {
+                        let injected = inject_stat_delta_on_state(jac_state, mapped_sid, dv)
+                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, injected, gear, mut jac_memo)
+                        evals = evals + 1u64
+                        if (jac_base_res.legal && !r.legal && !only_short_of_ehp(r))
+                            || (mana_sustainable(jac_base_res) && !mana_sustainable(r)) {
+                            .Illegal
+                        } else {
+                            .Ok(eval_metrics_from_sim(r))
+                        }
+                    },
+                }
+            }
+        },
+    ) {
+        .Some((gres, tc)) => {
+            carried_tc = .Some(tc)
+            evals = evals + gres.stats.real_evals.to_u64()
+            if gres.node_weights.len() == csr.n.to_u64() { node_weights = gres.node_weights }
+            last_jac_opt = .Some(gres.jacobian)
+            if stage.min_pob_ehp > 0.0 { ehp_price = .Some(gres.ehp_price) }
+            let cand = clone_build_state(base_tree)
+            cand.shared_nodes = idxs_to_raw_ids(csr, gres.nodes.view_of())
+            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+            let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+            evals = evals + 1u64
+            if is_state_hygiene_valid(world, bundle, stage, cand_rec)
+                && stage_budget_ok(world.economy, cand_rec, stage)
+                && (!mana_sustainable(cur_res) || mana_sustainable(r))
+                && !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand_rec, r, stage))
+                && is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
+            {
+                cur_st = cand_rec
+                cur_res = r
+            }
+        },
+        .None => (),
+    }
+
+    let keep_chaos = state_meets_chaos_res_floor(cur_st, cur_res, stage)
+    let mending = !cur_res.legal && !stage.is_campaign()
+    let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
+    let cache = init_split_eval_cache(
+        carried_tc, hasher,
+        !keep_chaos && mending == repairing && cur_st.ws1_nodes.is_empty() && cur_st.ws2_nodes.is_empty(),
+    )
+    let timed_out_tree = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
+    if !timed_out_tree && (cfg.enable_ws_split || !cfg.is_fast) {
+        let played_ws = played_ws_mask(cur_st)
+        let single_ws_only = played_ws == 1u8 || played_ws == 2u8 || played_ws == 4u8
+        let p_cfg = sebbuild.poe_tree_solver.StagePolishConfig {
+            screen: cfg.screen_swaps,
+            max_cycles: if cfg.is_fast { 1i32 } else { cfg.polish_max_cycles },
+            max_sockets,
+            min_sockets: -1i32,
+            enable_ws_split: cfg.enable_ws_split && !stage.is_campaign() && !single_ws_only,
+            tol: 1e-7,
+            max_swap_buf: if cfg.is_fast { 1024u64 } else { 8192u64 },
+        }
+        let pol_base = prepare_played_ws_base(prev_opt, stage, csr, cur_st)
+        let sh_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.shared_nodes.view_of())
+        let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws1_nodes.view_of())
+        let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws2_nodes.view_of())
+        let w3_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws3_nodes.view_of())
+        match sebbuild.poe_tree_solver.polish_stage_to_fixed_point(
+            csr, masks, sh_i.view_of(), w1_i.view_of(), w2_i.view_of(), w3_i.view_of(),
+            node_weights.view_of(), req_idx.view_of(), forb_idx.view_of(),
+            p_cfg, hasher, mut cache,
+            { sh, w1, w2 =>
+                if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns { return .Timeout }
+                if violates_played_ws(played_ws, w1, w2) {
+                    .Illegal
+                } else {
+                    let cand = clone_build_state(cur_st)
+                    cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                    cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                    cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                    if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { .Illegal }
+                    else {
+                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                        if keep_chaos && !state_meets_chaos_res_floor(cand_rec, r, stage) { .Illegal }
+                        else if mending { .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len())) }
+                        else if r.legal { .Ok(r.objective) } else { .Illegal }
+                    }
+                }
+            },
+        ) {
+            .Some(pres) => {
+                evals = evals + pres.evals.to_u64()
+                let cand = clone_build_state(cur_st)
+                cand.shared_nodes = idxs_to_raw_ids(csr, pres.shared_nodes.view_of())
+                cand.ws1_nodes = idxs_to_raw_ids(csr, pres.ws1_nodes.view_of())
+                cand.ws2_nodes = idxs_to_raw_ids(csr, pres.ws2_nodes.view_of())
+                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                evals = evals + 1u64
+                let cleaned_unplayed_p = has_unplayed_ws_nodes(cur_st) && !has_unplayed_ws_nodes(cand_rec)
+                if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                    && is_state_hygiene_valid(world, bundle, stage, cand_rec)
+                    && stage_budget_ok(world.economy, cand_rec, stage)
+                    && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand_rec, r, stage))
+                    && (is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
+                        || (cleaned_unplayed_p && r.legal && !is_strictly_better_for_stage(cur_st, cur_res, cand_rec, r, stage, 1e-7)))
+                {
+                    cur_st = cand_rec
+                    cur_res = r
+                }
+            },
+            .None => (),
+        }
+
+        let timed_out_ws = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
+        if !timed_out_ws && cfg.enable_ws_split && !cfg.is_fast && !stage.is_campaign() && ws_cap > 0i32 {
+            let ws_cfg = sebbuild.poe_tree_solver.WSSplitConfig {
+                screen: cfg.screen_swaps,
+                total_budget: connected_budget,
+                max_ws_points: ws_cap,
+                allow_asymmetric: true,
+                max_rounds: 6i32,
+                tol: 1e-7,
+            }
+            let (ws1_node_weights, ws2_node_weights) = compute_ws_split_node_weights(
+                csr, masks, last_jac_opt, node_weights.view_of(), ehp_price,
+            )
+            let coupled = primaries_share_active_set(cur_st)
+            let clear_ws_cur = sebbuild.poe_sim.primary_weapon_mask(cur_st, false)
+            let boss_ws_cur = sebbuild.poe_sim.primary_weapon_mask(cur_st, true)
+            let try_seed_opt: Option<sebbuild.poe_types.BuildState> = if coupled {
+                let (so, se) = build_coupled_ws_split_seed(world, spec, stage, cur_st, gear, mut timeline_memo)
+                evals = evals + se
+                so
+            } else { .None }
+            let cur_played_ws = played_ws_mask(cur_st)
+            let uncoupled_allows_split = cur_played_ws == 0u8 || (cur_played_ws & 3u8) == 3u8
+            if uncoupled_allows_split && (!coupled || clear_ws_cur != boss_ws_cur || try_seed_opt is .None) {
+                if !keep_chaos || mending { cache = sebbuild.poe_tree_solver.SplitEvalCache.new() }
+                let sh_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
+                let w1_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
+                let w2_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
+                let w3_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws3_nodes.view_of())
+                match sebbuild.poe_tree_solver.solve_ws_split_exact(
+                    csr, masks, sh_w.view_of(), w1_w.view_of(), w2_w.view_of(), w3_w.view_of(),
+                    ws1_node_weights.view_of(), ws2_node_weights.view_of(),
+                    req_idx.view_of(), forb_idx.view_of(),
+                    ws_cfg, hasher, mut cache,
+                    { sh, w1, w2 =>
+                        if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns { return .Timeout }
+                        if violates_played_ws(cur_played_ws, w1, w2) { .Illegal }
+                        else {
+                            let cand = clone_build_state(cur_st)
+                            cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                            cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                            cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                            if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { .Illegal }
+                            else {
+                                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                                if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) { .Ok(r.objective) } else { .Illegal }
+                            }
+                        }
+                    },
+                ) {
+                    .Some(wsres) => {
+                        evals = evals + wsres.evals.to_u64()
+                        let cand = clone_build_state(cur_st)
+                        cand.shared_nodes = idxs_to_raw_ids(csr, wsres.shared_nodes.view_of())
+                        cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
+                        cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
+                        let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                        evals = evals + 1u64
+                        if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                            && is_state_hygiene_valid(world, bundle, stage, cand_rec)
+                            && stage_budget_ok(world.economy, cand_rec, stage)
+                            && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand_rec, r, stage))
+                            && is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
+                        {
+                            cur_st = cand_rec
+                            cur_res = r
+                        }
+                    },
+                    .None => (),
+                }
+            }
+            let timed_out_coupled = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
+            if !timed_out_coupled {
+                if try_seed_opt is .Some(split_seed) {
+                    let coupled_cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
+                    let coupled_played_ws = played_ws_mask(split_seed)
+                    let sh_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.shared_nodes.view_of())
+                    let w1_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws1_nodes.view_of())
+                    let w2_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws2_nodes.view_of())
+                    let w3_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws3_nodes.view_of())
+                    match sebbuild.poe_tree_solver.solve_ws_split_exact(
+                        csr, masks, sh_c.view_of(), w1_c.view_of(), w2_c.view_of(), w3_c.view_of(),
+                        ws1_node_weights.view_of(), ws2_node_weights.view_of(),
+                        req_idx.view_of(), forb_idx.view_of(),
+                        ws_cfg, hasher, mut coupled_cache,
+                        { sh, w1, w2 =>
+                            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns { return .Timeout }
+                            if violates_played_ws(coupled_played_ws, w1, w2) { .Illegal }
+                            else {
+                                let cand = clone_build_state(split_seed)
+                                cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                                cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                                cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                                if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { .Illegal }
+                                else {
+                                    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                                    if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) { .Ok(r.objective) } else { .Illegal }
+                                }
+                            }
+                        },
+                    ) {
+                        .Some(wsres) => {
+                            evals = evals + wsres.evals.to_u64()
+                            let cand = clone_build_state(split_seed)
+                            cand.shared_nodes = idxs_to_raw_ids(csr, wsres.shared_nodes.view_of())
+                            cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
+                            cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
+                            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                            let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                            evals = evals + 1u64
+                            let has_sp_room_ws2 = r.legal && r.spirit_total_ws2 >= 1.0
+                                && r.spirit_total_ws2 - r.spirit_reserved_ws2 >= 15.0
+                            let has_sp_time = deadline_ns == 0u64 || clock_ns(world, stage) + 2000000000u64 < deadline_ns
+                            if has_sp_room_ws2 && has_sp_time {
+                                let (sp_c, sp_r, sp_ev) = try_fill_coupled_ws2_spirit(
+                                    world, bundle, csr, spec, stage, prev_opt, cand_rec, r,
+                                )
+                                evals = evals + sp_ev
+                                cand_rec = sp_c
+                                r = sp_r
+                            }
+                            if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                                && is_state_hygiene_valid(world, bundle, stage, cand_rec)
+                                && stage_budget_ok(world.economy, cand_rec, stage)
+                                && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand_rec, r, stage))
+                                && is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
+                            {
+                                cur_st = cand_rec
+                                cur_res = r
+                            }
+                        },
+                        .None => (),
+                    }
+                }
+            }
+        }
+    }
+
+    finish_tree_phase_hygiene(
+        world, bundle, csr, spec, stage, prev_opt, gear, filler,
+        eff_bud, ws_cap, node_weights.view_of(), dead_arch, extra_req_bs, ci_idx, ci_incompat, is_act1,
+        mut timeline_memo, cur_st, cur_res, evals,
+    )
+}
+
+priv fn finish_tree_phase_hygiene(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    gear: sebbuild.poe_sim.PreparedGear,
+    filler: Option<sebbuild.poe_types.JewelRecord>,
+    eff_bud: i32,
+    ws_cap: i32,
+    node_weights: [f64],
+    dead_arch: sebbuild.poe_types.BitSet88,
+    extra_req_bs: sebbuild.poe_types.BitSet88,
+    ci_idx: i32,
+    ci_incompat: sebbuild.poe_types.BitSet88,
+    is_act1: bool,
+    mut timeline_memo: sebbuild.poe_sim.TimelineMemo,
+    cur_st_in: sebbuild.poe_types.BuildState,
+    cur_res_in: sebbuild.poe_types.SimResult,
+    evals_in: u64,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let cur_st = clone_build_state(cur_st_in)
+    let cur_res = clone_sim_result(cur_res_in)
+    let evals = evals_in
+    let (hyg_st, stripped_unplayed) = strip_unplayed_ws_nodes(cur_st)
+    let use_stripped = stripped_unplayed && !respec_exceeded_with_csr(prev_opt, stage, hyg_st, csr)
+    let ts = if use_stripped { build_tree_split_state(bundle, hyg_st) } else { build_tree_split_state(bundle, cur_st) }
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let rep = sebbuild.poe_opt_tree_rules.repair_tree_hygiene_if_needed(
+        csr, ts, eff_bud, ws_cap, node_weights,
+        dead_arch, empty_bs, extra_req_bs, ci_idx, ci_incompat, is_act1, true, .None,
+    )
+    let fill = sebbuild.poe_opt_tree_rules.fill_unspent_passives(
+        csr, rep.state, eff_bud, node_weights,
+        dead_arch, empty_bs, ci_idx, ci_incompat, is_act1,
+    )
+    if use_stripped || rep.repaired || fill.changed {
+        let cand_raw = apply_tree_split_state(bundle, cur_st, fill.state)
+        let cand = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand_raw, filler)
+        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand, gear, mut timeline_memo)
+        evals = evals + 1u64
+        let cleaned_unplayed = use_stripped && !has_unplayed_ws_nodes(cand)
+        if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)
+            && stage_budget_ok(world.economy, cand, stage)
+            && is_state_hygiene_valid(world, bundle, stage, cand)
+            && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand, r, stage))
+            && (is_strictly_better_for_stage(cand, r, cur_st, cur_res, stage, -1e-6)
+                || (cleaned_unplayed && r.legal && !is_strictly_better_for_stage(cur_st, cur_res, cand, r, stage, 1e-7))
+                || !cur_res.legal)
+        {
+            cur_st = cand
+            cur_res = r
+        }
+    }
+    let (rec_st, rec_chg) = reconcile_travel_attrs(cur_st)
+    let (pj_st, pj_chg) = prune_orphaned_jewels(rec_st)
+    if rec_chg || pj_chg {
+        cur_st = pj_st
+        cur_res = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cur_st, gear, mut timeline_memo)
+        evals = evals + 1u64
+    }
+    (cur_st, cur_res, evals)
+}
+
+priv fn tree_batch_eval_par(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    gear: sebbuild.poe_sim.PreparedGear,
+    batch: [sebbuild.poe_types.BuildState],
+    threads: u64,
+) -> Vec<sebbuild.poe_types.SimResult> needs { std.tasks.Tasks } {
+    let n = batch.len()
+    if n == 0u64 { return [] }
+    if threads <= 1u64 || n <= 1u64 {
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(n)
+        for cand in batch {
+            out.push(sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand, gear, mut memo))
+        }
+        return out
+    }
+    // Keep chunks small enough to saturate all workers while sharing TimelineMemo per chunk.
+    let target_chunks = std.num.max(threads * 2u64, 1u64)
+    let step = std.num.max(1u64, (n + target_chunks - 1u64) / target_chunks)
+    let starts = Vec.new<u64>()
+    let off = 0u64
+    while off < n { starts.push(off); off = off + step }
+    let chunks = meter_map<u64, Vec<sebbuild.poe_types.SimResult>>(world, stage, starts.view_of(), |first| {
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let end = std.num.min(first + step, n)
+        let part = Vec.with_capacity<sebbuild.poe_types.SimResult>(end - first)
+        for idx in first..end {
+            part.push(sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, batch[idx], gear, mut memo))
+        }
+        part
+    })
+    let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(n)
+    for part in chunks {
+        for r in part { out.push(r.clone()) }
+    }
+    out
+}
+
+fn run_tree_phase_with_deadline_par(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    masks: sebbuild.poe_tree_solver.TreeFlagMasks,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    ci_incompat: sebbuild.poe_types.BitSet88,
+    ci_idx: i32,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    deadline_ns: u64,
+    threads: u64,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.tasks.Tasks } {
+    if threads <= 1u64 {
+        return run_tree_phase_with_deadline(
+            world, bundle, masks, kw_table, ci_incompat, ci_idx,
+            spec, stage, prev_opt, cfg, in_st, in_res, deadline_ns,
+        )
+    }
+    let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
+    let extra_req_raw: Option<i32> = .None
+    let fast_refit = false
+    let timeline_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    let jac_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let evals = 0u64
+
+    let csr = bundle.csr
+    let dead_flags = build_dead_arch_flags_for_state(world, spec, cur_st)
+    let foreign_starts = sebbuild.poe_opt_tree_rules.foreign_class_start_mask(csr)
+    let dead_arch = clear_timeless_radius_from_dead_mask(
+        world, bundle, cur_st,
+        sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags),
+            foreign_starts,
+        ),
+    )
+    let eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, cur_st.asc_nodes.view_of())
+    let ws_cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, cur_st.asc_nodes.view_of())
+    let is_act1 = stage.is_campaign() && stage.stage_num == 1i32
+
+    let req_idx = Vec.new<i32>()
+    match prev_opt {
+        .Some(prev) => {
+            if stage.max_respec_from_prev == .Some(0i32) {
+                req_idx = raw_ids_to_idxs(bundle.raw_id_to_idx, prev.state.shared_nodes.view_of())
+            }
+        },
+        .None => (),
+    }
+    let extra_req_bs = sebbuild.poe_types.BitSet88.empty()
+    let required = stage.required_keystones.clone()
+    if extra_req_raw is .Some(er_raw) && !required.contains(er_raw) { required.push(er_raw) }
+    for er_raw in required.view_of() {
+        match bundle.raw_id_to_idx.lookup(er_raw) {
+            .Some(er_idx) => {
+                if er_idx >= 0i32 && er_idx.to_u64() < csr.n.to_u64() {
+                    sebbuild.poe_types.BitSet88.clear(mut dead_arch, er_idx.to_u64())
+                    sebbuild.poe_types.BitSet88.set(mut extra_req_bs, er_idx.to_u64())
+                    let already_req = for ri in req_idx.view_of() {
+                        if ri == er_idx { break true }
+                    } else {
+                        false
+                    }
+                    if !already_req {
+                        req_idx.push(er_idx)
+                    }
+                }
+            },
+            .None => (),
+        }
+    }
+    // Disconnected allocations consume points and cannot also enter a connected route.
+    let disc = raw_ids_to_bitset(bundle.raw_id_to_idx, cur_st.disconnected_nodes.view_of())
+    // Do not strand disconnected allocations by selling their enabling jewel.
+    if !cur_st.disconnected_nodes.is_empty() {
+        for jw in cur_st.jewels.view_of() {
+            if jw.kind == .FromNothing || jw.kind == .ControlledMetamorphosis {
+                if bundle.raw_id_to_idx.lookup(jw.socket_nid) is .Some(idx) {
+                    if !is_node_in_slice(req_idx.view_of(), idx) { req_idx.push(idx) }
+                    extra_req_bs.set(idx.to_u64())
+                }
+            }
+        }
+    }
+    dead_arch = sebbuild.poe_types.BitSet88.or_with(dead_arch, disc)
+    if is_ci_active(cur_st) || required.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+        dead_arch = sebbuild.poe_types.BitSet88.or_with(dead_arch, ci_incompat)
+    }
+    for idx in req_idx.view_of() { dead_arch.clear(idx.to_u64()) }
+    let forb_idx = sebbuild.poe_types.BitSet88.to_indices(dead_arch)
+    let connected_budget = std.num.max(0i32, eff_bud - disc.count().to_i32())
+    let max_sockets = if is_act1 { 0i32 } else { -1i32 }
+
     // Reserve paid points and paths of an existing valid split in the
     // shared solver. The later split solver can still change either side.
     let base_tree = clone_build_state(cur_st)
@@ -1748,7 +2310,7 @@ fn run_tree_phase_with_deadline_and_req(
     let shared_forb = split_banned.to_indices()
     let init_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
     let socket_bonuses = tree_socket_bonuses(world, bundle, stage, cur_st, split_banned)
-    let filler = socket_filler(world, spec, stage, cur_st, false, mut evals)
+    let filler = socket_filler_par(world, spec, stage, cur_st, false, mut evals)
 
     let solve_cfg = sebbuild.poe_tree_solver.GlobalSolveConfig {
         budget: shared_budget,
@@ -1785,36 +2347,53 @@ fn run_tree_phase_with_deadline_and_req(
     // jewels, travel choices and weapon sets, even on the first iteration.
     let jac_state = clone_build_state(cur_st)
     let jac_base_raw = Vec.new<i32>()
+    let carried_tc: Option<sebbuild.poe_tree_solver.TreeEvalCache> = .None
     let repairing = !cur_res.legal && !stage.is_campaign()
-    match sebbuild.poe_tree_solver.solve_global_passive_tree(
+    match sebbuild.poe_tree_solver.solve_global_passive_tree_batch_with_cache(
         csr, masks, init_idxs.view_of(), req_idx.view_of(), shared_forb.view_of(),
         socket_bonuses.view_of(), solve_cfg,
-        { idxs =>
+        { idxs_batch =>
+            let out = Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(idxs_batch.len(), .Illegal)
             if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
-                return .Timeout
+                return Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(idxs_batch.len(), .Timeout)
             }
-            let cand = clone_build_state(base_tree)
-            cand.shared_nodes = idxs_to_raw_ids(csr, idxs)
-            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-            // The start can lack the required node. It must not win as the incumbent.
-            let lacks = required.any({ id => !cand_rec.shared_nodes.contains(id) })
-            if lacks || respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
-                || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
-                .Illegal
-            } else {
-                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                if !stage_budget_ok(world.economy, cand_rec, stage) {
-                    .Illegal
-                } else if repairing {
-                    .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len()))
-                } else if r.legal {
-                    .Ok(r.objective)
-                } else { .Illegal }
+            let cands = Vec.new<sebbuild.poe_types.BuildState>()
+            let cand_pos = Vec.new<u64>()
+            for bi in 0u64..idxs_batch.len() {
+                let cand = clone_build_state(base_tree)
+                cand.shared_nodes = idxs_to_raw_ids(csr, idxs_batch[bi].view_of())
+                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                // The start can lack the required node. It must not win as the incumbent.
+                let lacks = required.any({ id => !cand_rec.shared_nodes.contains(id) })
+                if lacks || respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                    || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
+                    continue
+                }
+                cands.push(cand_rec)
+                cand_pos.push(bi)
             }
+            if !cands.is_empty() {
+                let results = tree_batch_eval_par(world, spec, stage, gear, cands.view_of(), threads)
+                for ri in 0u64..results.len() {
+                    let cand_rec = cands[ri]
+                    let r = results[ri]
+                    if !stage_budget_ok(world.economy, cand_rec, stage) {
+                        out[cand_pos[ri]] = .Illegal
+                    } else if repairing {
+                        out[cand_pos[ri]] = .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len()))
+                    } else if r.legal {
+                        out[cand_pos[ri]] = .Ok(r.objective)
+                    } else {
+                        out[cand_pos[ri]] = .Illegal
+                    }
+                }
+            }
+            out
         },
-        { base, sid, dv, is_baseline =>
+        { base, probes =>
+            let out = Vec.filled<sebbuild.poe_tree_solver.MetricEvalStatus>(probes.len(), .Illegal)
             if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
-                return .Timeout
+                return Vec.filled<sebbuild.poe_tree_solver.MetricEvalStatus>(probes.len(), .Timeout)
             }
             let base_raw = idxs_to_raw_ids(csr, base)
             let same_base = !jac_base_raw.is_empty() && base_raw.len() == jac_base_raw.len()
@@ -1826,39 +2405,60 @@ fn run_tree_phase_with_deadline_and_req(
                     }
                 }
             }
-            if is_baseline {
-                if !same_base {
-                    let b_cand = clone_build_state(base_tree)
-                    b_cand.shared_nodes = base_raw
-                    jac_state = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, b_cand, filler)
-                    // Evaluate baseline through the same synthetic probe path.
-                    let bare = inject_stat_delta_on_state(jac_state, sebbuild.poe_types.STAT_LIFE_FLAT, 0.0)
-                    let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, bare, gear, mut jac_memo)
-                    evals = evals + 1u64
-                    jac_base_res = clone_sim_result(br)
-                    jac_base_raw = b_cand.shared_nodes.clone()
-                }
-                .Ok(eval_metrics_from_sim(jac_base_res))
-            } else {
-                match remap_jacobian_stat_id(sid) {
-                    .None => .Ok(eval_metrics_from_sim(jac_base_res)),
-                    .Some(mapped_sid) => {
-                        let injected = inject_stat_delta_on_state(jac_state, mapped_sid, dv)
-                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, injected, gear, mut jac_memo)
-                        evals = evals + 1u64
-                        // Less EHP has its own price. It is no rule that one stat alone can break.
-                        if (jac_base_res.legal && !r.legal && !only_short_of_ehp(r))
-                            || (mana_sustainable(jac_base_res) && !mana_sustainable(r)) {
-                            .Illegal
-                        } else {
-                            .Ok(eval_metrics_from_sim(r))
-                        }
-                    },
+            let need_base = false
+            for p in probes {
+                let (_, _, is_baseline) = p
+                if is_baseline { need_base = true; break }
+            }
+            if need_base && !same_base {
+                let b_cand = clone_build_state(base_tree)
+                b_cand.shared_nodes = base_raw
+                jac_state = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, b_cand, filler)
+                // Evaluate baseline through the same synthetic probe path.
+                let bare = inject_stat_delta_on_state(jac_state, sebbuild.poe_types.STAT_LIFE_FLAT, 0.0)
+                let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, bare, gear, mut jac_memo)
+                evals = evals + 1u64
+                jac_base_res = clone_sim_result(br)
+                jac_base_raw = b_cand.shared_nodes.clone()
+            }
+            let base_metrics = eval_metrics_from_sim(jac_base_res)
+            let cands = Vec.new<sebbuild.poe_types.BuildState>()
+            let cand_pos = Vec.new<u64>()
+            for pi in 0u64..probes.len() {
+                let (sid, dv, is_baseline) = probes[pi]
+                if is_baseline {
+                    out[pi] = .Ok(base_metrics)
+                } else {
+                    match remap_jacobian_stat_id(sid) {
+                        .None => { out[pi] = .Ok(base_metrics) },
+                        .Some(mapped_sid) => {
+                            cands.push(inject_stat_delta_on_state(jac_state, mapped_sid, dv))
+                            cand_pos.push(pi)
+                        },
+                    }
                 }
             }
+            if !cands.is_empty() {
+                let results = tree_batch_eval_par(world, spec, stage, gear, cands.view_of(), threads)
+                evals = evals + results.len()
+                let base_legal = jac_base_res.legal
+                let base_mana = mana_sustainable(jac_base_res)
+                for ri in 0u64..results.len() {
+                    let r = results[ri]
+                    // Less EHP has its own price. It is no rule that one stat alone can break.
+                    if (base_legal && !r.legal && !only_short_of_ehp(r))
+                        || (base_mana && !mana_sustainable(r)) {
+                        out[cand_pos[ri]] = .Illegal
+                    } else {
+                        out[cand_pos[ri]] = .Ok(eval_metrics_from_sim(r))
+                    }
+                }
+            }
+            out
         },
     ) {
-        .Some(gres) => {
+        .Some((gres, tc)) => {
+            carried_tc = .Some(tc)
             evals = evals + gres.stats.real_evals.to_u64()
             if gres.node_weights.len() == csr.n.to_u64() {
                 node_weights = gres.node_weights
@@ -1891,7 +2491,10 @@ fn run_tree_phase_with_deadline_and_req(
     // A build that still breaks a rule is polished towards it, like in the solver above.
     let mending = !cur_res.legal && !stage.is_campaign()
     let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
-    let cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
+    let cache = init_split_eval_cache(
+        carried_tc, hasher,
+        !keep_chaos && mending == repairing && cur_st.ws1_nodes.is_empty() && cur_st.ws2_nodes.is_empty(),
+    )
     // Local polish (with optional weapon-set split in full mode).
     let timed_out_tree = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
     if !timed_out_tree && (cfg.enable_ws_split || !cfg.is_fast) {
@@ -1911,32 +2514,12 @@ fn run_tree_phase_with_deadline_and_req(
         let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws1_nodes.view_of())
         let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws2_nodes.view_of())
         let w3_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws3_nodes.view_of())
-        match sebbuild.poe_tree_solver.polish_stage_to_fixed_point(
-            csr, masks, sh_i.view_of(), w1_i.view_of(), w2_i.view_of(), w3_i.view_of(),
+        match invoke_polish_batch(
+            world, bundle, csr, masks, spec, stage, prev_opt, gear, filler,
+            cur_st, played_ws, keep_chaos, mending, deadline_ns,
+            sh_i.view_of(), w1_i.view_of(), w2_i.view_of(), w3_i.view_of(),
             node_weights.view_of(), req_idx.view_of(), forb_idx.view_of(),
-            p_cfg, hasher, mut cache,
-            { sh, w1, w2 =>
-                if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
-                    return .Timeout
-                }
-                if violates_played_ws(played_ws, w1, w2) {
-                    .Illegal
-                } else {
-                    let cand = clone_build_state(cur_st)
-                    cand.shared_nodes = idxs_to_raw_ids(csr, sh)
-                    cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
-                    cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-                    if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
-                        .Illegal
-                    } else {
-                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                        if keep_chaos && !state_meets_chaos_res_floor(cand_rec, r, stage) { .Illegal }
-                        else if mending { .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len())) }
-                        else if r.legal { .Ok(r.objective) } else { .Illegal }
-                    }
-                }
-            },
+            p_cfg, hasher, mut cache, threads,
         ) {
             .Some(pres) => {
                 evals = evals + pres.evals.to_u64()
@@ -1996,35 +2579,13 @@ fn run_tree_phase_with_deadline_and_req(
                 let w1_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
                 let w2_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
                 let w3_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws3_nodes.view_of())
-                match sebbuild.poe_tree_solver.solve_ws_split_exact(
-                    csr, masks, sh_w.view_of(), w1_w.view_of(), w2_w.view_of(), w3_w.view_of(),
+                match invoke_ws_split_batch(
+                    world, csr, masks, spec, stage, prev_opt, gear, filler,
+                    cur_st, cur_played_ws, deadline_ns,
+                    sh_w.view_of(), w1_w.view_of(), w2_w.view_of(), w3_w.view_of(),
                     ws1_node_weights.view_of(), ws2_node_weights.view_of(),
                     req_idx.view_of(), forb_idx.view_of(),
-                    ws_cfg, hasher, mut cache,
-                    { sh, w1, w2 =>
-                        if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
-                            return .Timeout
-                        }
-                        if violates_played_ws(cur_played_ws, w1, w2) {
-                            .Illegal
-                        } else {
-                            let cand = clone_build_state(cur_st)
-                            cand.shared_nodes = idxs_to_raw_ids(csr, sh)
-                            cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
-                            cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-                            if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
-                                .Illegal
-                            } else {
-                                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                                if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
-                                    .Ok(r.objective)
-                                } else {
-                                    .Illegal
-                                }
-                            }
-                        }
-                    },
+                    ws_cfg, hasher, mut cache, threads,
                 ) {
                     .Some(wsres) => {
                         evals = evals + wsres.evals.to_u64()
@@ -2058,35 +2619,13 @@ fn run_tree_phase_with_deadline_and_req(
                     let w1_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws1_nodes.view_of())
                     let w2_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws2_nodes.view_of())
                     let w3_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws3_nodes.view_of())
-                    match sebbuild.poe_tree_solver.solve_ws_split_exact(
-                        csr, masks, sh_c.view_of(), w1_c.view_of(), w2_c.view_of(), w3_c.view_of(),
+                    match invoke_ws_split_batch(
+                        world, csr, masks, spec, stage, prev_opt, gear, filler,
+                        split_seed, coupled_played_ws, deadline_ns,
+                        sh_c.view_of(), w1_c.view_of(), w2_c.view_of(), w3_c.view_of(),
                         ws1_node_weights.view_of(), ws2_node_weights.view_of(),
                         req_idx.view_of(), forb_idx.view_of(),
-                        ws_cfg, hasher, mut coupled_cache,
-                        { sh, w1, w2 =>
-                            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
-                                return .Timeout
-                            }
-                            if violates_played_ws(coupled_played_ws, w1, w2) {
-                                .Illegal
-                            } else {
-                                let cand = clone_build_state(split_seed)
-                                cand.shared_nodes = idxs_to_raw_ids(csr, sh)
-                                cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
-                                cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-                                if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
-                                    .Illegal
-                                } else {
-                                    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                                    if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
-                                        .Ok(r.objective)
-                                    } else {
-                                        .Illegal
-                                    }
-                                }
-                            }
-                        },
+                        ws_cfg, hasher, mut coupled_cache, threads,
                     ) {
                         .Some(wsres) => {
                             evals = evals + wsres.evals.to_u64()
@@ -2206,6 +2745,155 @@ priv fn try_fill_coupled_ws2_spirit(
     } else {
         (clone_build_state(cand_rec), clone_sim_result(r), evals)
     }
+}
+
+priv fn invoke_polish_batch(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: sebbuild.poe_tree_solver.TreeFlagMasks,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    gear: sebbuild.poe_sim.PreparedGear,
+    filler: Option<sebbuild.poe_types.JewelRecord>,
+    cur_st: sebbuild.poe_types.BuildState,
+    played_ws: u8,
+    keep_chaos: bool,
+    mending: bool,
+    deadline_ns: u64,
+    sh_i: [i32],
+    w1_i: [i32],
+    w2_i: [i32],
+    w3_i: [i32],
+    node_weights: [f64],
+    req_idx: [i32],
+    forb_idx: [i32],
+    p_cfg: sebbuild.poe_tree_solver.StagePolishConfig,
+    hasher: sebbuild.poe_tree_solver.ZobristTreeHasher,
+    mut cache: sebbuild.poe_tree_solver.SplitEvalCache,
+    threads: u64,
+) -> Option<sebbuild.poe_tree_solver.StagePolishResult> needs { std.tasks.Tasks } {
+    let _ = bundle
+    sebbuild.poe_tree_solver.polish_stage_to_fixed_point_batch(
+        csr, masks, sh_i, w1_i, w2_i, w3_i,
+        node_weights, req_idx, forb_idx,
+        p_cfg, hasher, mut cache,
+        { split_batch =>
+            let out = Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(split_batch.len(), .Illegal)
+            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
+                return Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(split_batch.len(), .Timeout)
+            }
+            let cands = Vec.new<sebbuild.poe_types.BuildState>()
+            let cand_pos = Vec.new<u64>()
+            for bi in 0u64..split_batch.len() {
+                if violates_played_ws(played_ws, split_batch[bi].1.view_of(), split_batch[bi].2.view_of()) { continue }
+                let cand = clone_build_state(cur_st)
+                cand.shared_nodes = idxs_to_raw_ids(csr, split_batch[bi].0.view_of())
+                cand.ws1_nodes = idxs_to_raw_ids(csr, split_batch[bi].1.view_of())
+                cand.ws2_nodes = idxs_to_raw_ids(csr, split_batch[bi].2.view_of())
+                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { continue }
+                cands.push(cand_rec)
+                cand_pos.push(bi)
+            }
+            if !cands.is_empty() {
+                let results = tree_batch_eval_par(world, spec, stage, gear, cands.view_of(), threads)
+                for ri in 0u64..results.len() {
+                    let cand_rec = cands[ri]
+                    let r = results[ri]
+                    if keep_chaos && !state_meets_chaos_res_floor(cand_rec, r, stage) {
+                        out[cand_pos[ri]] = .Illegal
+                    } else if mending {
+                        out[cand_pos[ri]] = .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len()))
+                    } else if r.legal {
+                        out[cand_pos[ri]] = .Ok(r.objective)
+                    } else {
+                        out[cand_pos[ri]] = .Illegal
+                    }
+                }
+            }
+            out
+        },
+    )
+}
+
+priv fn invoke_ws_split_batch(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: sebbuild.poe_tree_solver.TreeFlagMasks,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    gear: sebbuild.poe_sim.PreparedGear,
+    filler: Option<sebbuild.poe_types.JewelRecord>,
+    base_st: sebbuild.poe_types.BuildState,
+    played_ws: u8,
+    deadline_ns: u64,
+    sh_w: [i32],
+    w1_w: [i32],
+    w2_w: [i32],
+    w3_w: [i32],
+    ws1_node_weights: [f64],
+    ws2_node_weights: [f64],
+    req_idx: [i32],
+    forb_idx: [i32],
+    ws_cfg: sebbuild.poe_tree_solver.WSSplitConfig,
+    hasher: sebbuild.poe_tree_solver.ZobristTreeHasher,
+    mut cache: sebbuild.poe_tree_solver.SplitEvalCache,
+    threads: u64,
+) -> Option<sebbuild.poe_tree_solver.WSSplitResult> needs { std.tasks.Tasks } {
+    sebbuild.poe_tree_solver.solve_ws_split_exact_batch(
+        csr, masks, sh_w, w1_w, w2_w, w3_w,
+        ws1_node_weights, ws2_node_weights,
+        req_idx, forb_idx,
+        ws_cfg, hasher, mut cache,
+        { split_batch =>
+            let out = Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(split_batch.len(), .Illegal)
+            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
+                return Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(split_batch.len(), .Timeout)
+            }
+            let cands = Vec.new<sebbuild.poe_types.BuildState>()
+            let cand_pos = Vec.new<u64>()
+            for bi in 0u64..split_batch.len() {
+                if violates_played_ws(played_ws, split_batch[bi].1.view_of(), split_batch[bi].2.view_of()) { continue }
+                let cand = clone_build_state(base_st)
+                cand.shared_nodes = idxs_to_raw_ids(csr, split_batch[bi].0.view_of())
+                cand.ws1_nodes = idxs_to_raw_ids(csr, split_batch[bi].1.view_of())
+                cand.ws2_nodes = idxs_to_raw_ids(csr, split_batch[bi].2.view_of())
+                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { continue }
+                cands.push(cand_rec)
+                cand_pos.push(bi)
+            }
+            if !cands.is_empty() {
+                let results = tree_batch_eval_par(world, spec, stage, gear, cands.view_of(), threads)
+                for ri in 0u64..results.len() {
+                    let cand_rec = cands[ri]
+                    let r = results[ri]
+                    if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
+                        out[cand_pos[ri]] = .Ok(r.objective)
+                    } else {
+                        out[cand_pos[ri]] = .Illegal
+                    }
+                }
+            }
+            out
+        },
+    )
+}
+
+priv fn init_split_eval_cache(
+    carried_tc: Option<sebbuild.poe_tree_solver.TreeEvalCache>,
+    hasher: sebbuild.poe_tree_solver.ZobristTreeHasher,
+    reuse: bool,
+) -> sebbuild.poe_tree_solver.SplitEvalCache {
+    if reuse {
+        if carried_tc is .Some(tc) {
+            return sebbuild.poe_tree_solver.SplitEvalCache.from_tree_cache(tc, hasher)
+        }
+    }
+    sebbuild.poe_tree_solver.SplitEvalCache.new()
 }
 
 priv fn violates_played_ws(played_ws: u8, w1: [i32], w2: [i32]) -> bool {
@@ -2890,9 +3578,10 @@ fn run_gear_and_unique_phase(
             ehp_bonus_weight: 0.0,
             slack_margin: 8.0,
         }
-        let sw = sebbuild.poe_opt_repairs.run_coupled_2slot_and_knapsack_sweep(
+        let sw_gear = sebbuild.poe_sim.prepare_gear(world, cur_st)
+        let sw = sebbuild.poe_opt_repairs.run_coupled_2slot_and_knapsack_sweep_batch(
             world.items, world.economy, cur_st, cur_res, stage, pools, sw_cfg, 0u32,
-            { s => eval_state(world, spec, stage, s) },
+            |batch| tree_batch_eval_par(world, spec, stage, sw_gear, batch.view_of(), threads),
         )
         evals = evals + sw.evals.to_u64()
         if sw.changed {
@@ -3005,6 +3694,65 @@ fn run_gear_and_unique_phase(
 // ---------------------------------------------------------------------------
 // Phase 4: Jewels & Amulet Anoint optimization
 // ---------------------------------------------------------------------------
+
+fn run_jewels_and_anoint_phase_par(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    threads: u64,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.tasks.Tasks } {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let evals = 0u64
+
+    if stage.is_campaign() && cfg.is_fast {
+        return (cur_st, cur_res, evals)
+    }
+
+    let jctx = build_jewel_opt_ctx_with_table(world, bundle, kw_table, spec, stage, cur_st, cfg)
+    let bd_pre = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, cur_st, stage.tier)
+    let non_jwl = bd_pre.total_div - bd_pre.jewels_div
+    jctx.base_non_jewel_cost_div = if non_jwl > 0.0 { non_jwl } else { 0.0 }
+    let j_gear = sebbuild.poe_sim.prepare_gear(world, cur_st)
+    let (st_j, res_j, jstats) = sebbuild.poe_opt_jewels.optimize_jewels_batch(
+        cur_st, jctx.clone(),
+        |batch| tree_batch_eval_par(world, spec, stage, j_gear, batch.view_of(), threads),
+    )
+    evals = evals + jstats.eval_count
+    let (st_jt, res_jt, _jt_chg, jt_ev) = trim_jewels_to_budget(world, spec, stage, restore_asc_choices(cur_st, st_j), res_j)
+    evals = evals + jt_ev
+    if !respec_exceeded_with_csr(prev, stage, st_jt, bundle.csr)
+        && is_strictly_better_for_stage(st_jt, res_jt, cur_st, cur_res, stage, 1e-7) {
+        cur_st = st_jt
+        cur_res = res_jt
+    }
+
+    if !stage.is_campaign() {
+        let bd_an = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, cur_st, stage.tier)
+        let non_an = bd_an.total_div - bd_an.anoint_div
+        jctx.base_non_anoint_cost_div = if non_an > 0.0 { non_an } else { 0.0 }
+        let a_gear = sebbuild.poe_sim.prepare_gear(world, cur_st)
+        let (st_a, res_a, a_evals) = sebbuild.poe_opt_jewels.optimize_anoint_batch(
+            cur_st, jctx,
+            |batch| tree_batch_eval_par(world, spec, stage, a_gear, batch.view_of(), threads),
+        )
+        evals = evals + a_evals
+        let st_ar = restore_asc_choices(cur_st, st_a)
+        if !respec_exceeded_with_csr(prev, stage, st_ar, bundle.csr)
+            && is_strictly_better_for_stage(st_ar, res_a, cur_st, cur_res, stage, 1e-7) {
+            cur_st = st_ar
+            cur_res = res_a
+        }
+    }
+
+    (cur_st, cur_res, evals)
+}
 
 fn run_jewels_and_anoint_phase(
     world: sebbuild.poe_sim.WorldContext,
@@ -14146,8 +14894,8 @@ priv fn optimize_stage_from_seed_shared(
             let p2_avail_s = std.f64.max(1.0, remaining_stage_s(world, t0, deadline_ms) - cert_reserve_s - p3_p5_reserve_s)
             clock_ns(world, stage) + (p2_avail_s * 1000000000.0).to_u64()
         }
-        let (s2, r2, e2) = run_tree_phase_with_deadline(
-            world, bundle, tree_masks, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, tree_cfg, cur_st, cur_res, p2_deadline_ns,
+        let (s2, r2, e2) = run_tree_phase_with_deadline_par(
+            world, bundle, tree_masks, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, tree_cfg, cur_st, cur_res, p2_deadline_ns, opts.threads,
         )
         frontier.retain(s2, r2)
         total_evals = total_evals + e2
@@ -14189,8 +14937,8 @@ priv fn optimize_stage_from_seed_shared(
         fit_jewels_late = cfg.is_fast && _r == rounds - 1i32 && !stage.meets_ehp_floor(cur_res.survival())
         if fit_jewels_late { continue }
         // Phase 4: Jewels & Amulet Anoint (guarded against dual Boss+Clear DPS regression vs prev_opt / severe gutting).
-        let (s4, r4, e4) = run_jewels_and_anoint_phase(
-            world, bundle, kw_table, spec, stage, prev_opt, cfg, cur_st, cur_res,
+        let (s4, r4, e4) = run_jewels_and_anoint_phase_par(
+            world, bundle, kw_table, spec, stage, prev_opt, cfg, cur_st, cur_res, opts.threads,
         )
         frontier.retain(s4, r4)
         total_evals = total_evals + e4
@@ -14227,7 +14975,7 @@ priv fn optimize_stage_from_seed_shared(
     cur_st = s5
     cur_res = r5
     if fit_jewels_late {
-        let (st, r, n) = run_jewels_and_anoint_phase(world, bundle, kw_table, spec, stage, prev_opt, cfg, cur_st, cur_res)
+        let (st, r, n) = run_jewels_and_anoint_phase_par(world, bundle, kw_table, spec, stage, prev_opt, cfg, cur_st, cur_res, opts.threads)
         frontier.retain(st, r)
         total_evals += n
         cur_st = st
@@ -15869,7 +16617,7 @@ priv fn polish_belt_variants(
             ele_to_chaos = true
         }
     }
-    let variants = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+    let variants = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage_with_legacy_belts(
         world.catalog, world.items, world.uniques, spec, stage, .Belt, is_ci_active(best), ele_to_chaos,
         world.uniques.entries.len().to_i32(),
     )
