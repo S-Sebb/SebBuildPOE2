@@ -131,26 +131,3 @@ pub fn apply_swap_delta(
         apply_node_delta(csr, add_idxs[i], 1.0, small_mult, anoint_idx, [], mut out)
     }
 }
-
-// Return the raw_ids of all travel nodes present in `alloc_idxs` (excluding duplicates).
-pub fn collect_travel_node_ids(
-    csr: sebbuild.poe_types.TreeGraphCSR,
-    alloc_idxs: [i32],
-) -> Vec<i32> {
-    let seen = sebbuild.poe_types.BitSet88.empty()
-    let out = Vec.new<i32>()
-    let n = alloc_idxs.len()
-    for i in 0u64..n {
-        let idx = alloc_idxs[i]
-        if idx >= 0i32 && idx < csr.n {
-            let ui = idx.to_u64()
-            if !seen.has(ui) {
-                seen.set(ui)
-                if (csr.flags[ui] & sebbuild.poe_types.NODE_FLAG_TRAVEL) != 0u8 {
-                    out.push(csr.raw_ids[ui])
-                }
-            }
-        }
-    }
-    out
-}
