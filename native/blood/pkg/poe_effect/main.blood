@@ -121,8 +121,7 @@ fn evaluate(world: sebbuild.poe_sim.WorldContext, c: Case) -> Outcome {
     let .Some(spec) = sebbuild.poe_specs.get_build_spec(c.build_id) else { return Outcome { errors: ["unknown build"] } }
     let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, c.stage) else { return Outcome { errors: ["unknown stage"] } }
     let (r, probed) = sebbuild.poe_sim.probe_build_state(world, spec, stage, c.state)
-    // The short search windows are another fight: Shroud, for one, is spent on
-    // cooldown there but saved for the way to the next pack when a stage is scored.
+    // The search fights only a sample of the packs that score a finished stage.
     if c.mapping { sebbuild.poe_sim.measure_mapping(world, spec, stage, c.state, mut r) }
     num(mut w, "boss_dps", r.boss_dps)
     num(mut w, "clear_dps", r.clear_dps)

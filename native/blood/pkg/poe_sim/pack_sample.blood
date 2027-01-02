@@ -1,0 +1,82 @@
+namespace sebbuild.poe_sim
+
+// How candidates are scored: the first packs of the same replays that score a finished
+// stage (`sustain_cases`, G-CLR-09), so that reach, walking, dashes and area count wherever
+// builds are compared. An attack that stays within its pack meets the three layouts in turn
+// in one fight. Eviscerate carries on into the next pack, which depends on all the packs
+// around it, so it fights each layout on its own, and its few uses only even out over more.
+@derive(Copy)
+struct PackSample {
+    warm: i32,
+    packs: i32,
+    warm_groups: i32,
+    groups: i32,
+}
+
+fn sample_of(stage: sebbuild.poe_types.StageSpec, leaves_pack: bool) -> PackSample {
+    if leaves_pack {
+        return match stage.tier {
+            .Campaign | .Early | .Mid => PackSample { warm: 2i32, packs: 3i32, warm_groups: 1i32, groups: 2i32 },
+            .Late => PackSample { warm: 2i32, packs: 5i32, warm_groups: 2i32, groups: 8i32 },
+            .Chase => PackSample { warm: 2i32, packs: 8i32, warm_groups: 2i32, groups: 8i32 },
+        }
+    }
+    match stage.tier {
+        .Campaign | .Early | .Mid => PackSample { warm: 1i32, packs: 6i32, warm_groups: 1i32, groups: 2i32 },
+        .Late => PackSample { warm: 1i32, packs: 6i32, warm_groups: 1i32, groups: 3i32 },
+        .Chase => PackSample { warm: 3i32, packs: 9i32, warm_groups: 2i32, groups: 6i32 },
+    }
+}
+
+// Fights to remember where the same build is evaluated again and again: the boss, each
+// layout and the wave, with and without Shroud, and a few builds back.
+pub const SHARED_FIGHTS: u64 = 40u64
+
+// A build too slow to finish is scored on the Life it removed until then.
+const SAMPLE_LIMIT_S: f64 = 90.0
+// One group of a wave has the Life of about seven packs. A minute of it is enough to compare.
+const WAVE_LIMIT_S: f64 = 60.0
+
+priv fn sample_case(layout: sebbuild.poe_sim_timeline.PackLayout, level: i32, warm: i32, packs: i32) -> SustainCase {
+    SustainCase { name: "", reset_name: "", replay: sebbuild.poe_sim_timeline.PackReplay { layout, level, packs, warm, sample: true } }
+}
+
+fn one_case(replay: sebbuild.poe_sim_timeline.PackReplay) -> Vec<SustainCase> {
+    let cases = Vec.new<SustainCase>()
+    cases.push(SustainCase { name: "", reset_name: "", replay })
+    cases
+}
+
+fn clear_sample(stage: sebbuild.poe_types.StageSpec, leaves_pack: bool) -> Vec<SustainCase> {
+    let n = sample_of(stage, leaves_pack)
+    let cases = Vec.new<SustainCase>()
+    if !leaves_pack {
+        let all = sample_case(.Standard, monster_level(stage), n.warm, n.packs)
+        all.replay.mixed = true
+        cases.push(all)
+        return cases
+    }
+    for layout in [sebbuild.poe_sim_timeline.PackLayout.Standard, .Spread, .Wide] { cases.push(sample_case(layout, monster_level(stage), n.warm, n.packs)) }
+    cases
+}
+
+fn wave_sample(stage: sebbuild.poe_types.StageSpec, leaves_pack: bool) -> SustainCase {
+    let n = sample_of(stage, leaves_pack)
+    sample_case(.Runic, monster_level(stage), n.warm_groups, n.groups)
+}
+
+// The clear timelines of one evaluation, as one. A candidate has to last on every layout.
+fn join_timeline(mut a: sebbuild.poe_types.TimelineReport, b: sebbuild.poe_types.TimelineReport) {
+    a.oom_events += b.oom_events
+    a.hits_per_s = std.f64.min(a.hits_per_s, b.hits_per_s)
+    a.min_mana_pct = std.f64.min(a.min_mana_pct, b.min_mana_pct)
+    a.min_life_pct = std.f64.min(a.min_life_pct, b.min_life_pct)
+    a.life_ok = a.life_ok && b.life_ok
+    a.self_drain_ok = a.self_drain_ok && b.self_drain_ok
+    a.es_cost_ok = a.es_cost_ok && b.es_cost_ok
+    a.ward_cost_ok = a.ward_cost_ok && b.ward_cost_ok
+    if a.fault == .None { a.fault = b.fault }
+    a.engage_uses += b.engage_uses
+    a.eviscerate_uses += b.eviscerate_uses
+    a.eviscerate_sustained = a.eviscerate_sustained || b.eviscerate_sustained
+}

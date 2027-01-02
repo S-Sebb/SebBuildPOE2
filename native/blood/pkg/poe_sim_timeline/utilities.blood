@@ -502,8 +502,7 @@ pub fn flame_pickup(range_inc: f64) -> (f64, f64, f64) {
 // The share collected by now: Flames still lit when the path so far reaches them count.
 fn flame_share(cfg: TimelineConfig, st: TimelineState, t: f64) -> f64 {
     if cfg.itb_pickup_per_m <= 0.0 || st.scenario.is_boss() || t <= 0.0 { return cfg.itb_pickup_frac }
-    // The short windows have no layout of their own. Count their kills as Standard packs,
-    // or as the wave's in Expedition.
+    // Without packs, count the kills as Standard packs, or as the wave's in Expedition.
     let packs = if cfg.replay.size() > 0i32 { cfg.replay }
         else { PackReplay { layout: if st.scenario.is_expedition() { .Runic } else { .Standard } } }
     let walked = if cfg.replay.size() > 0i32 { st.between_packs_m } else { (st.packs_killed / packs.size()).to_f64() * packs.gap_m() }

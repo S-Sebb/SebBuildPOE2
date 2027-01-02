@@ -19,7 +19,7 @@ pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport)
 // Of 328 saved stages, 2 failed only here and none only at level 75 or at 68 with another reset.
 const LOW_MAP_LEVEL: i32 = 68i32
 
-// G-CLR-01. Run on finalists only, never in candidate scoring. Every build meets the same
+// G-CLR-01. Candidates fight only the first of these packs (`sample_of`). Every build meets the same
 // packs: Clear cannot exceed the Life that is there, so other packs give other numbers.
 pub fn sustain_cases(stage: sebbuild.poe_types.StageSpec) -> Vec<SustainCase> {
     let own = monster_level(stage)
@@ -108,7 +108,7 @@ pub struct LayoutScores {
     pub manual_seen: u64 = 0u64,
     pub manual_repeated: u64 = 0u64,
     // Least EHP of weapon sets 1 and 2, and in the worst second, over the scored replays.
-    // Pools that pay for skills settle there, which the short windows never show (G-MECH-11).
+    // Pools that pay for skills settle there, which a sample may end too early to show (G-MECH-11).
     pub ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
     pub fight_ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
     pub low_ehp: f64 = std.f64.INFINITY,
@@ -138,12 +138,7 @@ pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.po
     m.peak_manual_utilities = std.num.max(m.peak_manual_utilities, sebbuild.poe_types.popcount_u64(tl.manual_repeated).to_i32())
     m.manual_seen = m.manual_seen | tl.manual_seen
     m.manual_repeated = m.manual_repeated | tl.manual_repeated
-    let weight: f64 = match c.replay.layout {
-        .Standard => 0.45,
-        .Spread => 0.25,
-        .Wide => 0.30,
-        .Runic | .Off => 0.0,
-    }
+    let weight = c.replay.layout.share()
     if weight <= 0.0 { return }
     m.clear_share = m.clear_share + weight
     // A layout in which nothing dies never ends.
@@ -267,9 +262,9 @@ pub fn enforce_final_sustain_cached(
 }
 
 // The damage to show for a finished stage, from the replays that score a legal endgame
-// stage. The short search windows stop before mana, charges and travel settle, so their
-// damage must never be shown as a result. Campaign stages keep their objective and
-// legality from those windows, and list the replays they do not sustain.
+// stage. The search's samples are too short to show whether Mana and Life last, so their
+// damage is not a result. Campaign stages keep their objective and legality from the
+// samples, and list the replays they do not sustain.
 pub fn show_measured_damage(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
@@ -278,7 +273,7 @@ pub fn show_measured_damage(
     if sim.legal && !stage.is_campaign() { return }
     let (searched, clear, wave) = (sim.clear_dps, sim.clear_timeline.clone(), sim.exp_timeline.clone())
     let measured = measure_layouts(world, spec, stage, state, mut sim)
-    // The reasons for the verdict are counted in the short windows.
+    // The reasons for the verdict are counted in the samples.
     sim.clear_timeline = clear
     sim.exp_timeline = wave
     if !stage.is_campaign() { return }
@@ -294,9 +289,9 @@ pub fn show_measured_damage(
     sim.clear_timeline.peak_manual_utilities = measured.peak_manual_utilities
 }
 
-// Replaces the Clear and Expedition results of the short search windows with those
-// of the replays that score a finished stage. The timelines are the first layout's
-// and the wave's. Campaign stages have no wave and keep their short one.
+// Replaces the Clear and Expedition results of the search's samples with those of the
+// replays that score a finished stage. The timelines are the first layout's and the
+// wave's. Campaign stages have no wave there and keep the sample's.
 pub fn measure_mapping(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
@@ -406,7 +401,7 @@ priv fn measure_layouts(
     measure_hydrated_layouts(world, spec, stage, hydrated, errors.view_of(), mut sim, mut memo, false)
 }
 
-// One change to a finished stage. `start_trial` fights the boss and the short windows,
+// One change to a finished stage. `start_trial` fights the boss and the samples,
 // `finish_trial` adds the replays. Together they give what `evaluate_build_state` and
 // `measure_mapping` give, and trials that share a memo do not repeat its recent fights.
 pub struct StageTrial {

@@ -88,7 +88,7 @@ fn blast_around_player(
     let aim = st.packs_killed % n
     let pack = st.packs_killed - aim
     for j in (aim + 1i32)..n {
-        let (x, y) = pack_position(cfg.replay.layout, j.to_u64())
+        let (x, y) = pack_position(cfg.replay.of_pack(pack / n).layout, j.to_u64())
         if distance(st.stand_x, st.stand_y, x, y) <= radius { let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j) }
     }
 }

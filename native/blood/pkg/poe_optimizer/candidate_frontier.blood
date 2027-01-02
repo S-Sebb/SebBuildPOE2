@@ -19,7 +19,7 @@ struct FinalistPool {
     margins: Vec<Option<i32>> = [],
     // Utility challenges can precede or follow the main serial shortlist.
     // Reuse only identical full combat inputs throughout this stage.
-    timelines: sebbuild.poe_sim.TimelineMemo = sebbuild.poe_sim.TimelineMemo { capacity: 128u64 },
+    timelines: sebbuild.poe_sim.TimelineMemo = sebbuild.poe_sim.TimelineMemo { capacity: 256u64 },
     // Only failed probes stay outside the observed reference.
     probe_keys: Vec<str> = [],
     probe_scores: Vec<sebbuild.poe_types.SimResult> = [],

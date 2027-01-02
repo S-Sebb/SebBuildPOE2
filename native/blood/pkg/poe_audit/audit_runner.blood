@@ -4519,7 +4519,7 @@ fn compute_unused_gem_links(
     }
 }
 
-// Candidates for one link that are legal in the short windows, the best of those first.
+// Candidates for one link that are legal in the samples, the best of those first.
 priv fn by_short_score(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, sp: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState, sk_idx: u64, cands: [str],

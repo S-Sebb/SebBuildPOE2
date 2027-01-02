@@ -43,7 +43,7 @@ test "rotation search retains the item grant and shared mapping alternative on t
     }
 }
 
-test "mapping screen credits partial rare damage but cannot certify sustain or outrank a faster more varied finalist" {
+test "the pack sample credits partial rare damage but cannot certify sustain or outrank a faster more varied finalist" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
@@ -52,10 +52,10 @@ test "mapping screen credits partial rare damage but cannot certify sustain or o
         let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
         let st = saved.results.stages[6u64].state
         let gear = sebbuild.poe_sim.prepare_gear(world, st)
-        let memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
-        let probe = sebbuild.poe_sim.screen_mapping_rotation(world, spec, stage, st, gear, mut memo)
-        assert probe.clear_timeline.duration_s <= 60.0 && probe.exp_timeline.duration_s <= 180.0
-        assert probe.clear_timeline.min_ordinary_packs == 0i32
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let probe = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, st, gear, mut memo)
+        // Each layout was fought, but far fewer packs than a finished stage needs.
+        assert probe.clear_timeline.min_ordinary_packs > 0i32 && probe.clear_timeline.min_ordinary_packs < 15i32
         let wave = probe.exp_timeline.clone()
         wave.targets_killed = 0i32
         wave.hits_per_s = 1.0

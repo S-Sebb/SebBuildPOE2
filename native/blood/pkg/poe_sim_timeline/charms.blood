@@ -114,7 +114,7 @@ fn TimelineState.charm_kill(mut st: TimelineState, cfg: TimelineConfig, mut sess
     }
 }
 
-// The short windows of the search have identical enemies. Count the pack they stand for.
+// A fight without packs has identical enemies. Count the pack they stand for.
 priv fn charm_power(cfg: TimelineConfig, kills: i32) -> f64 {
     if cfg.replay.layout != .Off { return pack_power(cfg, kills) }
     let i = kills % 10i32

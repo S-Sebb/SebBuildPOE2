@@ -171,7 +171,7 @@ fn enemies_within(st: TimelineState, cfg: TimelineConfig, metres: f64) -> i32 {
     let first = st.packs_killed % n
     let dead: [bool; 10] = [false; 10]
     for j in (first + 1i32)..n { dead[j.to_u64()] = st.nearby_damage[j.to_u64()] >= pack_life(cfg, st.packs_killed - first + j) }
-    count_within(cfg.replay.layout, first, dead, st.stand_x, st.stand_y, metres)
+    count_within(cfg.replay.of_pack(st.packs_killed / n).layout, first, dead, st.stand_x, st.stand_y, metres)
 }
 
 priv fn count_within(layout: PackLayout, first: i32, dead: [bool; 10], x: f64, y: f64, metres: f64) -> i32 {
@@ -184,9 +184,7 @@ priv fn count_within(layout: PackLayout, first: i32, dead: [bool; 10], x: f64, y
     count
 }
 
-// The short Clear run that ranks candidates has no positions of its own. It borrows the
-// ordinary pack (G-MECH-29), so that the search can see these lines at all. The real packs
-// judge the finalists.
+// A fight without packs has no positions of its own. It borrows the ordinary pack (G-MECH-29).
 priv fn near_in_template(cfg: TimelineConfig, kills: i32, target: i32, metres: f64) -> i32 {
     let layout: PackLayout = if cfg.scenario.is_expedition() { .Runic } else { .Standard }
     let (u, v) = pack_position(layout, target.to_u64())

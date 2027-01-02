@@ -38,7 +38,7 @@ fn mix(key: u64, x: f64) -> u64 {
 
 // Only narrows the search. Inputs left out here cost a comparison, never a wrong fight.
 fn fight_key(cfg: sebbuild.poe_sim_timeline.TimelineConfig, ctx: StepCtx) -> u64 {
-    let key = mix(mix(mix(ctx.tpl.skill_id.to_u64(), cfg.replay.level.to_f64()), cfg.replay.packs.to_f64()), ctx.hit_flags.to_f64())
+    let key = mix(mix(mix(ctx.tpl.skill_id.to_u64(), cfg.replay.level.to_f64()), cfg.replay.packs.to_f64()), ctx.hit_flags.to_f64() + 1e-3 * cfg.replay.gap_m())
     for i in 0u64..5u64 { key = mix(mix(key, ctx.tpl.b_min[i]), ctx.tpl.b_max[i]) }
     for x in [
         ctx.tpl.base_inc_dmg, ctx.tpl.base_global_more, ctx.tpl.base_inc_as, ctx.tpl.base_more_as, ctx.tpl.base_inc_crit_pct, ctx.tpl.base_inc_crit_dmg_pct, ctx.tpl.row_mana, ctx.tpl.base_cost_mult,

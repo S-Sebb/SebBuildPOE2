@@ -52,7 +52,7 @@ fn foes_at_rest(layout: PackLayout) -> Foes {
 }
 
 fn foes_of_pack(cfg: TimelineConfig, pack: i32, t: f64) -> Foes {
-    let f = foes_at_rest(cfg.replay.layout)
+    let f = foes_at_rest(cfg.replay.of_pack(pack).layout)
     f.t = t
     let n = cfg.replay.size()
     for k in 0i32..n { f.speed[k.to_u64()] = foe_speed(cfg, pack * n + k) }

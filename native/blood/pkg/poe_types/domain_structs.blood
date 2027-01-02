@@ -830,7 +830,7 @@ pub struct SimResult {
     pub legality_errors: Vec<str>,
     pub boss_dps: f64,
     pub clear_dps: f64,
-    // Clear of the short search windows, when `clear_dps` comes from replays the
+    // Clear of the search's sample, when `clear_dps` comes from replays the
     // search did not score. 0 when both are the same.
     pub clear_window_dps: f64 = 0.0,
     // Replays this stage does not sustain although that does not make it illegal.

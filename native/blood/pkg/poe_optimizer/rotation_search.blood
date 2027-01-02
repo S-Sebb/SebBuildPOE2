@@ -30,7 +30,7 @@ priv fn rotation_trials(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_t
     RotationTrials {
         scores: std.Map.new<str, sebbuild.poe_types.SimResult>(),
         gear: sebbuild.poe_sim.prepare_gear(world, st),
-        memo: sebbuild.poe_sim.TimelineMemo { capacity: 12u64 },
+        memo: sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS },
     }
 }
 
@@ -567,7 +567,7 @@ fn search_rotations(
 // The final gear/tree can open up an attribute, slot or reservation that
 // was unavailable during seeding. Compete each legal binding independently.
 // Keep the fun leader even when a short simulation already meets its floor:
-// an activation in the short window can disappear on measured packs.
+// an activation in the sample can be too rare over all packs.
 fn search_rotation_utilities(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
@@ -1059,7 +1059,7 @@ priv fn screen_bar(
     let key = sebbuild.poe_opt_io.serialize_build_state_json(t)
     if paid.seen.contains(key) { return }
     paid.seen.insert(key)
-    let r = sebbuild.poe_sim.screen_mapping_rotation(world, spec, stage, t, paid.gear, mut paid.memo)
+    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, t, paid.gear, mut paid.memo)
     if mapping_value(r, 2u64) <= 0.0 { return }
     for axis in 0u64..4u64 {
         if best.len() <= axis { best.push(RotationPick { state: t.clone(), result: r.clone(), deficit: 0i32 }) }
@@ -1136,7 +1136,7 @@ priv fn fit_mapping_skill(
     let out = Vec.new<sebbuild.poe_types.BuildState>()
     let paid = MappingTrials {
         seen: std.Set.new<str>(), gear: sebbuild.poe_sim.prepare_gear(world, st),
-        memo: sebbuild.poe_sim.TimelineMemo { capacity: 12u64 },
+        memo: sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS },
     }
     let ids = Vec.new<u16>()
     for sup in world.gems.supports.view_of() { ids.push(sup.id) }

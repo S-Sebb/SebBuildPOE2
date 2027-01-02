@@ -104,7 +104,7 @@ priv fn remove_idle_links(
         if !st.skills[i].enabled { continue }
         for s in st.skills[i].supports.view_of() { links.push((i, s.clone())) }
     }
-    // One link at a time, all at once. Most earn their place in the short windows already.
+    // One link at a time, all at once. Most earn their place in the samples already.
     let scoring = pool.scoring_stage.clone()
     let (now, was) = (st.clone(), score.clone())
     let idle = std.tasks.par_map_dynamic<(u64, str), bool>(links.view_of(), 1u64, |l| {

@@ -7264,13 +7264,13 @@ pub struct TimelineMemo {
     entries: Vec<TimelineEntry> = [],
     cursor: u64 = 0u64,
     steps: u64 = 0u64,   // simulated so far, for the work meter
-    // Keep the fights that do not depend on the pack replay, and count their steps again
+    // Keep the boss fight and the samples, not the long replays, and count their steps again
     // on every use. Work limits then stop a search where they would without the memory.
     repeated: bool = false,
     fights: FightMemory = FightMemory { lists: [] },
 }
 
-/// For the replays of one build, which all fight the same boss and the same short waves.
+/// For the replays of one build, which all fight the same boss and the same samples.
 fn TimelineMemo.for_replays() -> TimelineMemo { TimelineMemo { capacity: 16u64, repeated: true } }
 
 priv fn rage_effect(ctx: StepCtx) -> f64 {
@@ -7307,7 +7307,7 @@ priv fn run_timeline_cached(
     }
     // A remembered fight counts as work all the same, or the search would stop elsewhere.
     memo.steps += std.num.max(0i32, rep.steps_run).to_u64()
-    if memo.capacity > 0u64 && !(memo.repeated && cfg.replay.size() > 0i32) {
+    if memo.capacity > 0u64 && !(memo.repeated && cfg.replay.size() > 0i32 && !cfg.replay.sample) {
         let entry = TimelineEntry { cfg: cfg.clone(), ctx: ctx.clone(), report: rep.clone() }
         if memo.entries.len() < memo.capacity { memo.entries.push(entry) }
         else {
@@ -8244,7 +8244,9 @@ priv fn run_template_timeline_impl(
         let held = tl_cfg.clone()
         held.init_utilities.has_shroud = false
         let without = run_timeline_cached(held, ctx, mut memo)
-        if holds_shroud(trep, without, tl_cfg.replay.goal() > 0i32 && !tl_cfg.replay.is_wave(), tl_cfg.replay.goal() * tl_cfg.replay.size()) { trep = without }
+        // A sample may end before its last pack, and its damage per second counts as scored.
+        let goal = if tl_cfg.replay.sample { 0i32 } else { tl_cfg.replay.goal() }
+        if holds_shroud(trep, without, goal > 0i32 && !tl_cfg.replay.is_wave(), goal * tl_cfg.replay.size()) { trep = without }
     }
     let m_max: f64 = std.f64.max(1.0, sess_cfg.mana_cfg.pool_max)
     let l_max: f64 = std.f64.max(1.0, sess_cfg.life_cfg.pool_max)
@@ -12865,23 +12867,7 @@ fn evaluate_hydrated_cached(
 ) -> sebbuild.poe_types.SimResult {
     let before = memo.steps
     memo.fights = world.fights.clone()
-    let r = evaluate_hydrated_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo, false)
-    world.meters.evaluated(stage.meter, memo.steps - before)
-    r
-}
-
-// Nomination only. Retain the same enemies, travel, resource ledgers and
-// reset policy as the scored layouts. Include partial damage against a
-// slow first rare in the score. Finalists still require first_sustain_failure.
-pub fn screen_mapping_rotation(
-    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
-    trial: sebbuild.poe_types.BuildState, gear: PreparedGear, mut memo: TimelineMemo,
-) -> sebbuild.poe_types.SimResult {
-    let (state, errors) = hydrate_gear_trial(world, trial, gear)
-    let replay = sebbuild.poe_sim_timeline.PackReplay { layout: .Standard, level: monster_level(stage), fail_fast: true }
-    let before = memo.steps
-    memo.fights = world.fights.clone()
-    let r = evaluate_hydrated_windows(world, spec, stage, state, errors.view_of(), replay, .None, mut memo, true)
+    let r = evaluate_hydrated_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo)
     world.meters.evaluated(stage.meter, memo.steps - before)
     r
 }
@@ -12890,11 +12876,11 @@ priv fn evaluate_hydrated_windows(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
     replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
-    mut memo: TimelineMemo, screen_mapping: bool,
+    mut memo: TimelineMemo,
 ) -> sebbuild.poe_types.SimResult {
     let to = weapon_set_order(state)
     if to == [0u8, 1u8, 2u8, 3u8] {
-        return evaluate_ordered_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo, screen_mapping)
+        return evaluate_ordered_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo)
     }
     // The build's own numbers hold outside: EHP measured earlier comes in and goes out under them.
     // A third set has no numbers of its own.
@@ -12908,7 +12894,7 @@ priv fn evaluate_hydrated_windows(
             before = .Some(other)
         }
     }
-    let r = evaluate_ordered_windows(world, spec, stage, in_weapon_set_order(state, to), hydrate_errors, replay, before, mut memo, screen_mapping)
+    let r = evaluate_ordered_windows(world, spec, stage, in_weapon_set_order(state, to), hydrate_errors, replay, before, mut memo)
     if renumbered {
         r.fight_ehp = [r.fight_ehp[1u64], r.fight_ehp[0u64]]
         let first = r.def_ws1.clone()
@@ -12929,7 +12915,7 @@ priv fn evaluate_ordered_windows(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
     replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
-    mut memo: TimelineMemo, screen_mapping: bool,
+    mut memo: TimelineMemo,
 ) -> sebbuild.poe_types.SimResult {
     // 1. Jewel evaluation & campaign reward deltas (Audit A #38-#40).
     let jewel_eval_ws1 = collect_jewel_eval(world, state, 1u8)
@@ -12986,7 +12972,7 @@ priv fn evaluate_ordered_windows(
     //    with validated generic travel attrs, geometry-verified Timeless keystone masks,
     //    and per-WS Fortifying Blood eligible-leech gating (`EX_ELIGIBLE_LEECH_ACTIVE_FLAG`).
     let (boss_enemy, boss_max_hp) = build_boss_enemy_profile(stage)
-    let (clear_enemy, clear_mob_hp, clear_pack_hp) = if replay.size() > 0i32 { clear_enemy_at_level(replay.level) } else { build_clear_enemy_profile(stage) }
+    let (clear_enemy, clear_mob_hp, clear_pack_hp) = clear_enemy_at_level(if replay.size() > 0i32 { replay.level } else { monster_level(stage) })
     let (exp_enemy, exp_mob_hp, exp_pack_hp) = expedition_from_clear(clear_enemy, clear_mob_hp, clear_pack_hp)
 
     let has_ga_filter: bool = !world.generic_attr_nids.is_empty()
@@ -13112,8 +13098,10 @@ priv fn evaluate_ordered_windows(
         .Late | .Chase => 48.0,
     }
     let long_window: f64 = sebbuild.poe_sim_timeline.PACK_TIME_LIMIT
-    let clear_dur_s: f64 = if screen_mapping { 60.0 } else if replay.size() > 0i32 && !replay.is_wave() { long_window } else { 16.0 }
-    let exp_dur_s: f64 = if screen_mapping { 180.0 } else if replay.is_wave() { long_window } else { 24.0 }
+    let clear_dur_s: f64 = if replay.size() > 0i32 && !replay.is_wave() { long_window } else { SAMPLE_LIMIT_S }
+    let exp_dur_s: f64 = if replay.is_wave() { long_window } else { WAVE_LIMIT_S }
+    let sampled = LayoutScores {}
+    let fights = Vec.new<(sebbuild.poe_types.HitPools, sebbuild.poe_types.HitPools, sebbuild.poe_types.CharmCover)>()
     equip_charms(eff_state_ws1, stage, 1u8, false, ws1_stats, flags_ws1, mut tl_flags_ws1)
     equip_charms(eff_state_ws2, stage, 2u8, true, ws2_stats, flags_ws2, mut tl_flags_ws2)
     if need_ws3_ev { equip_charms(eff_state_ws3, stage, 3u8, false, ws3_stats, flags_ws3, mut tl_flags_ws3) }
@@ -13221,6 +13209,7 @@ priv fn evaluate_ordered_windows(
             )
             boss_tl = rep
             keep_weakest(mut weak, mut weak_seen, b_ws, rep.weakness)
+            fights.push((boss_tl.pools.clone(), boss_tl.low_pools.clone(), boss_tl.charm_cover))
             played = played | (1u8 << (b_ws - 1u8))
             act_mask = act_mask | m
             boss_sc_up = sc_b
@@ -13290,7 +13279,6 @@ priv fn evaluate_ordered_windows(
             if need_ws3_ev {
                 populate_engage_override(world, eff_state_ws3, c_ws, clear_enemy, false, ws3_stats, flags_ws3, jewel_eval_ws3.prism_skill_bonuses, mut c_tl_flags)
             }
-            if !replay.is_wave() { c_tl_flags.replay = replay }
             c_tl_flags.no_dot = c_flags.no_dot || c_tl_flags.has_withering_disintegration
             c_tl_flags.no_rage_effect = c_flags.no_rage_effect
             let (c_hoi_sups, c_hoi_meta) = if c_tl_flags.has_hoi {
@@ -13310,33 +13298,43 @@ priv fn evaluate_ordered_windows(
             }
             let c_is_strike: bool = is_skill_strike(world, c_spec)
             let c_is_slam: bool = is_skill_slam(world, c_spec)
-            let (rep_c, m_c, sc_c, db_c, drb_c, mr_c) = run_template_timeline_impl(mut memo,
-                .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, c_tl_flags,
-                state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
-                c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
-            )
-            // G-FUN-06: measure both layouts for the ordinary clear window.
-            // Keep the expensive 60-pack sustain cases out of candidate scoring.
-            if replay.layout == .Off && (c_meta.volatile_shades || c_tl_flags.shroud_volatile || (c_is_strike && c_meta.behead)) {
-                let procs = 0i32
-                let damage = 0.0
-                let total = 0.0
-                for layout in [sebbuild.poe_sim_timeline.PackLayout.Standard, .Spread] {
-                    let probe = c_tl_flags.clone()
-                    probe.replay.layout = layout
-                    let (sample, sample_mask, _, _, _, _) = run_template_timeline_impl(mut memo,
-                        .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, probe,
-                        state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
-                        c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
-                    )
-                    // Only the observed rare strike kill activates Behead (heralds.blood).
-                    act_mask = act_mask | (sample_mask & sebbuild.poe_sim_timeline.ACT_BEHEAD)
-                    procs = procs + sample.shade_pack_procs
-                    damage = damage + sample.shade_pack_damage
-                    total = total + sample.total_damage
+            // One given replay, or the sample that scores a candidate on every ordinary layout.
+            let cases = if replay.size() > 0i32 && !replay.is_wave() { one_case(replay) } else { clear_sample(stage, sebbuild.poe_sim_timeline.leaves_pack(c_spec.name)) }
+            let first = true
+            let rep_c = clear_tl.clone()
+            let m_c = 0u64
+            let sc_c: f64 = 0.0
+            let db_c: f64 = 0.0
+            let drb_c: f64 = 0.0
+            let mr_c: f64 = 0.0
+            let shade_procs = 0i32
+            let shade_damage: f64 = 0.0
+            let shade_total: f64 = 0.0
+            for c in cases.view_of() {
+                c_tl_flags.replay = c.replay
+                let (rep, mask, sc, db, drb, mr) = run_template_timeline_impl(mut memo,
+                    .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, c_tl_flags,
+                    state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
+                    c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
+                )
+                sampled.observe(c, rep)
+                fights.push((rep.pools.clone(), rep.low_pools.clone(), rep.charm_cover))
+                // G-FUN-06 counts explosions on the two denser layouts.
+                if c.replay.layout != .Wide {
+                    shade_procs += rep.shade_pack_procs
+                    shade_damage += rep.shade_pack_damage
+                    shade_total += rep.total_damage
                 }
-                shade_credit = shade_fun_mask(procs, damage, total)
+                if first { rep_c = rep } else { join_timeline(mut rep_c, rep) }
+                first = false
+                m_c = m_c | mask
+                sc_c = std.f64.max(sc_c, sc)
+                db_c = std.f64.max(db_c, db)
+                drb_c = std.f64.max(drb_c, drb)
+                mr_c = std.f64.max(mr_c, mr)
             }
+            if c_meta.volatile_shades || c_tl_flags.shroud_volatile { shade_credit = shade_fun_mask(shade_procs, shade_damage, shade_total) }
+            if cases.len() > 1u64 { rep_c.dps = sampled.clear }
             clear_tl = rep_c
             keep_weakest(mut weak, mut weak_seen, c_ws, rep_c.weakness)
             played = played | (1u8 << (c_ws - 1u8))
@@ -13375,10 +13373,7 @@ priv fn evaluate_ordered_windows(
             if need_ws3_ev {
                 populate_engage_override(world, eff_state_ws3, c_ws, exp_enemy, false, ws3_stats, flags_ws3, jewel_eval_ws3.prism_skill_bonuses, mut e_tl_flags)
             }
-            if screen_mapping {
-                e_tl_flags.replay = replay
-                e_tl_flags.replay.layout = .Runic
-            } else if replay.is_wave() { e_tl_flags.replay = replay }
+            e_tl_flags.replay = if replay.is_wave() { replay } else { wave_sample(stage, sebbuild.poe_sim_timeline.leaves_pack(c_spec.name)).replay }
             e_tl_flags.no_dot = c_flags.no_dot || e_tl_flags.has_withering_disintegration
             e_tl_flags.no_rage_effect = c_flags.no_rage_effect
             let e_ic_sups = if e_tl_flags.has_infernal_cry {
@@ -13393,6 +13388,8 @@ priv fn evaluate_ordered_windows(
             )
             exp_tl = rep_e
             keep_weakest(mut weak, mut weak_seen, c_ws, rep_e.weakness)
+            sampled.observe(wave_sample(stage, sebbuild.poe_sim_timeline.leaves_pack(c_spec.name)), exp_tl)
+            fights.push((exp_tl.pools.clone(), exp_tl.low_pools.clone(), exp_tl.charm_cover))
             act_mask = act_mask | m_e
             exp_sc_up = sc_e
             if c_ws == 1u8 {
@@ -13489,29 +13486,28 @@ priv fn evaluate_ordered_windows(
         hurt_ws2.combat_block = hurt_ws2.block_pct - (ws2_stats.block_pct - ws2_stats.combat_block)
     }
     // Each replay is judged as a whole, with all its pools at the same moment. The worst one counts.
-    let fights = [boss_tl.pools.clone(), clear_tl.pools.clone(), exp_tl.pools.clone()]
-    let lows = [boss_tl.low_pools.clone(), clear_tl.low_pools.clone(), exp_tl.low_pools.clone()]
-    let covers = [boss_tl.charm_cover, clear_tl.charm_cover, exp_tl.charm_cover]
+    if fights.is_empty() { fights.push((boss_tl.pools.clone(), boss_tl.low_pools.clone(), boss_tl.charm_cover)) }
     let ehp_ws1 = std.f64.INFINITY
     let ehp_ws2 = std.f64.INFINITY
     let cbt_ehp_ws1 = std.f64.INFINITY
     let cbt_ehp_ws2 = std.f64.INFINITY
     let low_ehp = std.f64.INFINITY
-    for k in 0u64..3u64 {
-        if k > 0u64 && fights[k] == fights[k - 1u64] && lows[k] == lows[k - 1u64] && covers[k] == covers[k - 1u64] { continue }
-        set_pools(mut hurt_ws1, ws1_stats, fights[k])
-        set_pools(mut hurt_ws2, ws2_stats, fights[k])
+    for k in 0u64..fights.len() {
+        if k > 0u64 && fights[k] == fights[k - 1u64] { continue }
+        let (mean, low, cover) = fights[k]
+        set_pools(mut hurt_ws1, ws1_stats, mean)
+        set_pools(mut hurt_ws2, ws2_stats, mean)
         ehp_ws1 = std.f64.min(ehp_ws1, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))
         ehp_ws2 = std.f64.min(ehp_ws2, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false))
-        ex1_cbt.life_at_rest = fights[k].life > 0.999
+        ex1_cbt.life_at_rest = mean.life > 0.999
         ex2_cbt.life_at_rest = ex1_cbt.life_at_rest
-        ex1_cbt.es_at_rest = fights[k].es > 0.999
+        ex1_cbt.es_at_rest = mean.es > 0.999
         ex2_cbt.es_at_rest = ex1_cbt.es_at_rest
-        cbt_ehp_ws1 = std.f64.min(cbt_ehp_ws1, sebbuild.poe_sim_defense.combat_ehp_with_charms(hurt_ws1, def_lv, false, ex1_cbt, covers[k]))
-        cbt_ehp_ws2 = std.f64.min(cbt_ehp_ws2, sebbuild.poe_sim_defense.combat_ehp_with_charms(hurt_ws2, def_lv, true, ex2_cbt, covers[k]))
-        if lows[k] == fights[k] { continue }
-        set_pools(mut hurt_ws1, ws1_stats, lows[k])
-        set_pools(mut hurt_ws2, ws2_stats, lows[k])
+        cbt_ehp_ws1 = std.f64.min(cbt_ehp_ws1, sebbuild.poe_sim_defense.combat_ehp_with_charms(hurt_ws1, def_lv, false, ex1_cbt, cover))
+        cbt_ehp_ws2 = std.f64.min(cbt_ehp_ws2, sebbuild.poe_sim_defense.combat_ehp_with_charms(hurt_ws2, def_lv, true, ex2_cbt, cover))
+        if low == mean { continue }
+        set_pools(mut hurt_ws1, ws1_stats, low)
+        set_pools(mut hurt_ws2, ws2_stats, low)
         low_ehp = std.f64.min(low_ehp, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))
         low_ehp = std.f64.min(low_ehp, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false))
     }
@@ -13618,9 +13614,10 @@ priv fn evaluate_ordered_windows(
     if stage.min_pob_ehp > 0.0 {
         fun_ex.ehp_ref_override = stage.min_pob_ehp
     }
-    // Short probes guide search only. Final credit requires witnessed
-    // events on the same layouts that established the measured score.
-    if measured is .Some(m) {
+    // Comfort, like damage, comes from the packs that gave the score: a candidate's own
+    // sample, or the long replays of a finished stage.
+    let counted = if measured is .None && replay.layout == .Off { Option.Some(sampled) } else { measured }
+    if counted is .Some(m) {
         clear_mask = m.clear_mask
         act_mask = boss_tl.activated_mask | clear_mask | m.wave_mask
         clear_tl.frenzy_wait_s = m.frenzy_wait_s

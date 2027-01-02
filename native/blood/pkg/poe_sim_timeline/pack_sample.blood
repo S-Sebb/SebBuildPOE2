@@ -1,0 +1,98 @@
+namespace sebbuild.poe_sim_timeline
+
+// The first packs of a long replay stand for all of it. Fast builds fight the very first
+// ones without charges or Rage, so `PackReplay.warm` leaves them out of the damage per
+// second. Counting starts after the use that ended the last of them.
+//
+// One fight can go through all ordinary layouts in turn (`PackReplay.mixed`). The way to a
+// pack then belongs to that pack, and each layout keeps its own Life and time. That only
+// stands for three separate replays if no use carries on into the next pack.
+@derive(Copy)
+pub struct SampleStart {
+    pub warmed: bool = false,
+    pub slow: bool = false,   // the first packs count, so that many fewer follow
+    pub t: f64 = 0.0,
+    pub damage: f64 = 0.0,
+    pub kills: i32 = 0i32,
+    pub life_by_layout: [f64; 3] = [0.0; 3],
+    pub time_by_layout: [f64; 3] = [0.0; 3],
+}
+
+// Charges and Rage are there within seconds. A build that needs longer for a pack than
+// this hardly gains from them, so its first packs count and it fights fewer.
+priv const SLOW_PACK_S: f64 = 15.0
+
+priv const TURNS: [PackLayout; 3] = [.Standard, .Spread, .Wide]
+
+// Share of a map's Life that stands in each ordinary layout (ASSUMPTIONS.md G-CLR-01).
+pub fn PackLayout.share(layout: PackLayout) -> f64 {
+    match layout {
+        .Standard => 0.45,
+        .Spread => 0.25,
+        .Wide => 0.30,
+        .Runic | .Off => 0.0,
+    }
+}
+
+/// Whether a use of this skill can carry on into the next pack.
+pub fn leaves_pack(skill: str) -> bool { swing_of(sebbuild.poe_types.norm_key(skill)).zone_grows }
+
+/// The replay as it is for this pack.
+fn PackReplay.of_pack(p: PackReplay, pack: i32) -> PackReplay {
+    let out = p
+    if p.mixed { out.layout = TURNS[(pack % 3i32).to_u64()] }
+    out
+}
+
+// A slow build needs many uses for every pack, so one of each layout says enough.
+fn PackReplay.slow_packs(p: PackReplay) -> i32 { if p.mixed { 3i32 } else if p.is_wave() { 1i32 } else { std.num.min(p.packs, 3i32) } }
+
+// Life removed so far, with the partial last enemies.
+fn life_removed(st: TimelineState, cfg: TimelineConfig) -> f64 {
+    let damage = std.f64.clamp(st.cur_target_max_life - st.mob_hp, 0.0, st.cur_target_max_life)
+    for k in 0i32..st.packs_killed { damage = damage + pack_life(cfg, k) }
+    for k in 0u64..cfg.replay.size().to_u64() { damage = damage + st.nearby_damage[k] }
+    damage
+}
+
+priv fn add_pack(mut st: TimelineState, pack: i32, cfg: TimelineConfig, damage: f64) {
+    let at = match cfg.replay.of_pack(pack).layout { .Spread => 1u64, .Wide => 2u64, .Standard | .Runic | .Off => 0u64 }
+    st.sample.life_by_layout[at] += damage - st.sample.damage
+    st.sample.time_by_layout[at] += st.t - st.sample.t
+}
+
+fn count_sample(mut st: TimelineState, cfg: TimelineConfig) {
+    let p = cfg.replay
+    let warming = !st.sample.warmed && p.warm > 0i32
+    if !warming && !p.mixed || st.packs_killed <= st.sample.kills { return }
+    if p.mixed && st.packs_killed % p.size() != 0i32 || !p.mixed && st.packs_killed < p.warm * p.size() { return }
+    let damage = life_removed(st, cfg)
+    if p.mixed { add_pack(mut st, st.sample.kills / p.size(), cfg, damage) }
+    if warming && st.packs_killed >= p.warm * p.size() {
+        st.sample.warmed = true
+        if st.t >= SLOW_PACK_S * p.warm.to_f64() {
+            st.sample.slow = true
+            if !p.mixed { return }
+        } else {
+            st.sample.life_by_layout = [0.0; 3]
+            st.sample.time_by_layout = [0.0; 3]
+        }
+    }
+    st.sample.t = st.t
+    st.sample.damage = damage
+    st.sample.kills = st.packs_killed
+}
+
+// Life removed per second of the counted packs, over a map with the layouts' shares.
+fn sample_dps(mut st: TimelineState, cfg: TimelineConfig, damage: f64, dur_s: f64) -> f64 {
+    if !cfg.replay.mixed { return (damage - st.sample.damage) / std.f64.max(1e-9, dur_s - st.sample.t) }
+    add_pack(mut st, st.sample.kills / cfg.replay.size(), cfg, damage)
+    let share = 0.0
+    let time = 0.0
+    for k in 0u64..3u64 {
+        if st.sample.life_by_layout[k] <= 0.0 { continue }
+        share += TURNS[k].share()
+        time += TURNS[k].share() * st.sample.time_by_layout[k] / st.sample.life_by_layout[k]
+    }
+    if time > 0.0 { share / time } else { 0.0 }
+}

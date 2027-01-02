@@ -1388,8 +1388,8 @@ fn run_tree_phase_with_deadline_and_req(
     extra_req_raw: Option<i32>,
     fast_refit: bool,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
-    let timeline_memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
-    let jac_memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
+    let timeline_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    let jac_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
     let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
@@ -10203,7 +10203,7 @@ priv fn fill_primary_supports_quick(
     }
     let max_sup_tier = stage.max_support_tier.to_u8()
     let gear = sebbuild.poe_sim.prepare_gear(world, cur_st)
-    let memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
     let base_res = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cur_st, gear, mut memo)
     evals = evals + 1u64
     // A replacement for a free default attack may need both mana relief
@@ -14440,7 +14440,7 @@ priv fn optimize_stage_from_seed(
             total_evals += mapping.len()
         }
     }
-    // P7 probes have short windows. Only compare their measured finalist
+    // P7 probes fight samples. Only compare their measured finalist
     // against the measured reference after the final replay.
     let search_floor = sebbuild.poe_types.DamageBenchmark {}
     if pool.qualified {

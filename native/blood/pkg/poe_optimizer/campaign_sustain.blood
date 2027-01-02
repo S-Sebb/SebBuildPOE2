@@ -1,4 +1,4 @@
-// The short windows that score a campaign stage end before Mana or a Life drain runs
+// The samples that score a campaign stage end before Mana or a Life drain runs
 // out, so the search can finish on a build that stops halfway through an area. Repair
 // such a build with the gear, runes, gem levels and links of its level. Flasks never count.
 namespace sebbuild.poe_optimizer
@@ -23,7 +23,7 @@ priv struct LastTrial {
     score: f64,
 }
 
-// The stage's objective with the Clear a player gets instead of the short window's.
+// The stage's objective with the Clear a player gets instead of the sample's.
 priv fn lasting_score(r: sebbuild.poe_types.SimResult, clear: f64) -> f64 {
     r.objective + sebbuild.poe_mechanics.UNIFIED_CLEAR_WEIGHT * (std.f64.ln(std.f64.max(1.0, clear)) - std.f64.ln(std.f64.max(1.0, r.clear_dps)))
 }
@@ -177,7 +177,7 @@ fn make_campaign_last(
     if gap <= 0.0 { return (.None, 2u64) }
     let floor = polish_floor(stage, score)
     floor.ehp = LAST_EHP * score.sim_ehp_min
-    // Compare the Clear a player gets, not the one that the short windows promise.
+    // Compare the Clear a player gets, not the one that the sample promises.
     floor.boss = LAST_KEEP * score.boss_dps
     floor.clear = 0.0
     let least_clear = LAST_KEEP * clear

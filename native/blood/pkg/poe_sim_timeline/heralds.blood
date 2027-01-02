@@ -1196,7 +1196,7 @@ fn apply_heralds_from_query(
     if cfg.replay.size() > 0i32 {
         st.walk_stop_m = 0.0
         // The next pack notices the character once this one is dead.
-        enter_pack(mut st, cfg, st.packs_killed, cfg.replay.gap_m() + cfg.replay.land_m)
+        enter_pack(mut st, cfg, st.packs_killed, cfg.replay.of_pack(st.packs_killed / cfg.replay.size()).gap_m() + cfg.replay.land_m)
         st.pack_travel_s = travel_s(st, cfg, t_death, 1.0, false)
         // Despair.txt:17-25,293-299 and Elemental_Weakness.txt:67-95,442-448.
         // A different pack is outside the previous cast. Preserve auras,

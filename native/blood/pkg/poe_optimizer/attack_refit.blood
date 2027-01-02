@@ -122,7 +122,7 @@ priv fn refit_mapping_speed(
         variants.push(moving.clone())
     }
     let gear = sebbuild.poe_sim.prepare_gear(world, st)
-    let memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
     let evals = 0u64
     for v in variants.view_of() {
         for k in 0u64..(anoints.len() + 1u64) {

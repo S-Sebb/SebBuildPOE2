@@ -4,8 +4,7 @@
 namespace sebbuild.poe_optimizer
 
 priv const SUPPORT_SCANS: i32 = 3i32
-// Full replays per scan, shared by the main skills still being fitted. Gains in the
-// short windows often do not survive them.
+// Full replays per scan, shared by the main skills still being fitted.
 priv const SUPPORT_REPLAYS: u64 = 8u64
 
 // Swap or add one support on each main skill.
@@ -33,7 +32,7 @@ priv fn main_support_trials(
     out
 }
 
-// The short windows do not see Mana run out over a whole map. Replay the best trials of
+// A sample does not see Mana run out over a whole map. Replay the best trials of
 // each main skill on their own, or those of the skill that cannot pay crowd out the other.
 fn refit_main_supports(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,

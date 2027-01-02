@@ -345,7 +345,7 @@ fn search_gear_frontier(
         fixed
     } else { seed.clone() }
     let gear = sebbuild.poe_sim.prepare_gear(world, st)
-    let memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
     let beam = Vec.new<GearBranch>()
     if repair {
         let evaluated = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, st, gear, mut memo)

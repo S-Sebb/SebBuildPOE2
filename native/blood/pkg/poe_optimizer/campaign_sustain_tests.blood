@@ -8,7 +8,7 @@ test "a campaign build that runs dry is repaired within the rules, and the pool 
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let stage = spec.stages[1u64]
         let (dry, prev) = polish_fixture(world, root, spec, 1u64)?
-        // The published Act 2 build runs dry even in the short windows. With cheaper links
+        // The published Act 2 build runs dry even in the samples. With cheaper links
         // and gems it passes those, and only the long replays still run dry.
         for i in 0u64..dry.skills.len() {
             let clear = dry.skills[i].name == dry.primary_clear_skill

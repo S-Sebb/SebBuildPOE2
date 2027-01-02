@@ -338,7 +338,10 @@ priv fn build_report(
     )
     let self_fire_drain: bool = cfg.is_infernal_step && cfg.infernal_step_self_fire_per_flame > 0.0
     let any_life_drain: bool = cfg.has_life_drain || self_fire_drain
-    let steady_life_ok: bool = !any_life_drain
+    // A few packs cannot tell the first dip to the working level from a steady loss. Samples
+    // fail only when a pool runs out. The boss and the long replays judge the trend.
+    let sample: bool = cfg.replay.sample
+    let steady_life_ok: bool = sample || !any_life_drain
         || sl_rep.total_spent <= 1e-9
         || sl_inflow >= 0.99 * sl_rep.total_spent
         || (sl_end_pct >= 95.0 && net_loss_pct_s <= 0.05)
@@ -346,7 +349,7 @@ priv fn build_report(
 
     // A pool that only falls empties in a long enough fight.
     let es_spent: f64 = st.es_cost_total + st.es_self_dmg_total
-    let es_steady: bool = es_spent <= 0.0
+    let es_steady: bool = sample || es_spent <= 0.0
         || cfg.es_regen_s * std.f64.max(1.0, dur_s) >= 0.99 * es_spent
         || (cfg.max_es > 0.0 && st.late_es >= 0.99 * reachable_es(cfg))
     let es_cost_ok: bool = !st.es_cost_failed && (st.es_cost_total <= 0.0 || es_steady)
@@ -375,11 +378,9 @@ priv fn build_report(
     let damage = bp_mult * (st.total_direct_dmg + tot_dot + tot_herald)
     let resolved = st.packs_killed
     if cfg.replay.size() > 0i32 {
-        damage = std.f64.clamp(st.cur_target_max_life - st.mob_hp, 0.0, st.cur_target_max_life)
-        for k in 0i32..st.packs_killed { damage = damage + pack_life(cfg, k) }
+        damage = life_removed(st, cfg)
         let pack = st.packs_killed - st.packs_killed % cfg.replay.size()
         for k in 0u64..cfg.replay.size().to_u64() {
-            damage = damage + st.nearby_damage[k]
             if st.nearby_damage[k] > 0.0 && st.nearby_damage[k] >= pack_life(cfg, pack + k.to_i32()) { resolved = resolved + 1i32 }
         }
     }
@@ -399,7 +400,7 @@ priv fn build_report(
         replay_marks: st.replay_marks,
         mana_settles: mana_settles(st, cfg),
         mana_means: mana_means(st, cfg),
-        total_dps: damage / dur_s,
+        total_dps: sample_dps(mut st, cfg, damage, dur_s),
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,
         dot_dps: bp_mult * tot_dot / dur_s,
         bleed_dps: bp_mult * st.total_bleed_dmg / dur_s,
@@ -752,6 +753,8 @@ pub fn simulate_timeline_with_ctx<C>(
     let kill_goal = cfg.replay.goal() * cfg.replay.size()
     if cfg.has_charms { st.start_charms(cfg) }
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
+        count_sample(mut st, cfg)
+        if st.sample.slow { kill_goal = cfg.replay.slow_packs() * cfg.replay.size() }
         settle_life(mut st, cfg, session)
         foes_walk(mut st, cfg)
         if st.chunks_len > 0i32 { burst_flesh_chunks(mut st, cfg, mut session, st.t) }
@@ -2835,9 +2838,9 @@ pub fn simulate_timeline_with_ctx<C>(
     st.tick_charms(cfg, mut session)
     let end_t = if cfg.replay.size() > 0i32 { st.t } else { cfg.dur_s }
     process_expired_wind_blades_session(mut st, cfg, mut session, end_t)
-    // Fail-fast callers consume only paid HP depletion, primary actions and
+    // Fail-fast callers and samples consume only paid HP depletion, primary actions and
     // sustain. Skip the quadratic retrospective uptime report, not live ticks.
-    let fin = if cfg.replay.fail_fast && kill_goal > 0i32 { session.finish_resources(end_t) } else { session.finish_timeline(end_t) }
+    let fin = if kill_goal > 0i32 && (cfg.replay.fail_fast || cfg.replay.sample) { session.finish_resources(end_t) } else { session.finish_timeline(end_t) }
     build_report(mut st, cfg, fin)
 }
 
