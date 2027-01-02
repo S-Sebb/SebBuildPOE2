@@ -2673,6 +2673,10 @@ test "High Alert evasion only applies under an explicit Full Life assumption" {
     assert combat_evasion(ws, DefenseExtras {}) == ws.evasion
     assert pob_evasion(ws, full) == ws.evasion + 2500.0
     assert combat_evasion(ws, full) == ws.evasion + 2500.0
+    // Chaos Inoculation is always on Full Life.
+    ws.keystone_flags = sebbuild.poe_types.KF_CI
+    assert pob_evasion(ws, DefenseExtras {}) == ws.evasion + 2500.0
+    assert combat_evasion(ws, DefenseExtras {}) == ws.evasion + 2500.0
 }
 
 test "Starkonja requires explicit Low Life for global evasion" {

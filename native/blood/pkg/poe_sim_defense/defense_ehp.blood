@@ -371,7 +371,8 @@ priv fn vengeful_fury_armour_mult(
 }
 
 priv fn life_conditional_evasion_pct(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
-    if ex.on_full_life { return ws.stats.get(sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT) }
+    // One Life is always full Life, as in PoB2 (CalcDefence.lua:135).
+    if ex.on_full_life || (ws.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64 { return ws.stats.get(sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT) }
     if ex.on_low_life { return ws.stats.get(sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT) }
     0.0
 }
