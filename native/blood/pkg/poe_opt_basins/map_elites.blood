@@ -367,7 +367,6 @@ pub fn NicheArchive.try_insert(
     if !sim.legal || !budget_ok {
         return false
     }
-    let fp = sebbuild.poe_opt_io.state_fingerprint(state)
     let k = NicheKey.to_key_str(niche)
     if map_get_u64(a.key_index, k) is .Some(idx) {
         let prev = a.entries[idx]
@@ -381,6 +380,7 @@ pub fn NicheArchive.try_insert(
         ) {
             return false
         }
+        let fp = sebbuild.poe_opt_io.state_fingerprint(state)
         a.entries[idx] = EliteEntry {
             niche: niche.clone(),
             state: state.clone(),
@@ -392,6 +392,7 @@ pub fn NicheArchive.try_insert(
         }
         return true
     }
+    let fp = sebbuild.poe_opt_io.state_fingerprint(state)
     let idx = a.entries.len()
     a.entries.push(EliteEntry {
         niche: niche.clone(),

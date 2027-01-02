@@ -1002,8 +1002,20 @@ pub fn run_basin_probe(
                 break true
             }
             let per_round_budget: f64 = std.f64.min(per_round_s, remaining_s)
+            let prev_st = cur_st.clone()
             cur_st = adapt_fn(cur_st, seed, rd, per_round_budget)
-            cur_res = eval_fn(cur_st)
+            let unchanged = if rd > 0i32 {
+                sebbuild.poe_opt_io.state_fingerprint(cur_st) == sebbuild.poe_opt_io.state_fingerprint(prev_st)
+                    && sebbuild.poe_opt_io.serialize_build_state_json(cur_st) == sebbuild.poe_opt_io.serialize_build_state_json(prev_st)
+            } else {
+                sebbuild.poe_opt_io.state_fingerprint(cur_st) == sebbuild.poe_opt_io.state_fingerprint(state)
+                    && sebbuild.poe_opt_io.serialize_build_state_json(cur_st) == sebbuild.poe_opt_io.serialize_build_state_json(state)
+            }
+            if !unchanged {
+                cur_res = eval_fn(cur_st)
+            } else if rd == 0i32 {
+                cur_res = baseline_res.clone()
+            }
             if rd + 1i32 < rounds && probe.early_exit_margin > 0.0 && baseline_res.legal {
                 if cur_res.legal && cur_res.objective < baseline_res.objective - probe.early_exit_margin {
                     early_exits = early_exits + 1i32

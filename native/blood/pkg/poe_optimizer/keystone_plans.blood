@@ -29,6 +29,13 @@ struct KeystonePlan {
 priv fn with_keystones(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, ids: [i32],
 ) -> Option<(sebbuild.poe_types.BuildState, Vec<i32>)> {
+    with_keystones_cached(bundle, st, ids, empty_route_table())
+}
+
+priv fn with_keystones_cached(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, ids: [i32],
+    routes: RouteTable,
+) -> Option<(sebbuild.poe_types.BuildState, Vec<i32>)> {
     let t = st.clone()
     let root = bundle.csr.raw_ids[bundle.csr.root_idx.to_u64()]
     let rooted = t.shared_nodes.contains(root)
@@ -41,7 +48,12 @@ priv fn with_keystones(
             let nodes = if id_set == 1u8 { t.ws1_nodes } else if id_set == 2u8 { t.ws2_nodes } else { t.ws3_nodes }
             if nodes.contains(id) { return .None }
         }
-        let .Some(path) = shortest_route(bundle, t, id, bundle.csr.n.to_u64()) else { return .None }
+        let route_opt = if added.is_empty() && routes.max_len > 0u64 {
+            route_table_path(routes, bundle, id)
+        } else {
+            shortest_route(bundle, t, id, bundle.csr.n.to_u64())
+        }
+        let .Some(path) = route_opt else { return .None }
         for raw in path.view_of() { t.shared_nodes.push(raw); added.push(raw) }
     }
     if !rooted {
@@ -84,6 +96,7 @@ priv fn points_to_move(
 priv struct ArmourSeed {
     armour: str,
     state: sebbuild.poe_types.BuildState,
+    routes: RouteTable,
 }
 
 priv fn measure_plan(
@@ -91,7 +104,7 @@ priv fn measure_plan(
     spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     prev: Option<sebbuild.poe_types.UnifiedStageResult>, seed: ArmourSeed, ids: [i32],
 ) -> Option<KeystonePlan> {
-    let .Some((raw, added)) = with_keystones(bundle, seed.state, ids) else { return .None }
+    let .Some((raw, added)) = with_keystones_cached(bundle, seed.state, ids, seed.routes) else { return .None }
     if added.is_empty() || added.len() > points_to_move(world, stage, seed.state) { return .None }
     let (with, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, raw)
     let lent = stage.clone()
@@ -108,24 +121,39 @@ priv fn measure_plan(
     })
 }
 
+priv struct SeedJob {
+    armour: str,
+    no_life: bool,
+}
+
 // New gear of every armour type on the carried tree and skills. Only Chaos Inoculation
 // changes what new gear is made of from the start: Life on it would be worth nothing.
-priv fn armour_seeds(
-    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
-    prev: Option<sebbuild.poe_types.UnifiedStageResult>, opts: OptimizeOptions, armour: [str], no_life: bool,
-) -> Vec<ArmourSeed> needs { std.sys.Fs, std.tasks.Tasks } {
+priv fn build_all_armour_seeds(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, opts: OptimizeOptions, armour: [str],
+) -> (Vec<ArmourSeed>, Vec<ArmourSeed>) needs { std.sys.Fs, std.tasks.Tasks } {
+    let jobs = Vec.new<SeedJob>()
+    for kind in armour { jobs.push(SeedJob { armour: kind.clone(), no_life: false }) }
+    for kind in armour { jobs.push(SeedJob { armour: kind.clone(), no_life: true }) }
     let own = opts.clone()
     own.start = .FreshGear
-    let planned = stage.clone()
-    if no_life { planned.required_keystones = [sebbuild.poe_types.KS_CHAOS_INOCULATION] }
-    let out = Vec.new<ArmourSeed>()
-    for kind in armour {
+    let cfg = own.to_optimizer_config()
+    let built = std.tasks.par_map<SeedJob, ArmourSeed>(jobs.view_of(), |job| {
+        let planned = stage.clone()
+        if job.no_life { planned.required_keystones = [sebbuild.poe_types.KS_CHAOS_INOCULATION] }
         let suited = spec.clone()
-        suited.default_armour_archetype = kind.clone()
-        let (state, _, _, _, _, _) = build_initial_seed_and_carry(world, suited, planned, prev, own.to_optimizer_config(), own)
-        out.push(ArmourSeed { armour: kind.clone(), state })
-    }
-    out
+        suited.default_armour_archetype = job.armour.clone()
+        let (state, _, _, _, _, _) = build_initial_seed_and_carry(world, suited, planned, prev, cfg, own)
+        let routes = build_route_table(bundle, state, bundle.csr.n.to_u64(), true)
+        ArmourSeed { armour: job.armour.clone(), state, routes }
+    })
+    let n = armour.len()
+    let with_life = Vec.new<ArmourSeed>()
+    let no_life = Vec.new<ArmourSeed>()
+    for i in 0u64..n { with_life.push(built[i].clone()) }
+    for i in n..built.len() { no_life.push(built[i].clone()) }
+    (with_life, no_life)
 }
 
 priv struct PlanJob {
@@ -140,8 +168,7 @@ fn measure_keystone_plans(
     prev: Option<sebbuild.poe_types.UnifiedStageResult>, opts: OptimizeOptions, armour: [str],
 ) -> Vec<KeystonePlan> needs { std.sys.Fs, std.tasks.Tasks } {
     let bundle = world.tree_bundle_for_class(spec.class_name)
-    let with_life = armour_seeds(world, spec, stage, prev, opts, armour, false)
-    let no_life = armour_seeds(world, spec, stage, prev, opts, armour, true)
+    let (with_life, no_life) = build_all_armour_seeds(world, bundle, spec, stage, prev, opts, armour)
     let jobs = Vec.new<PlanJob>()
     for i in 0u64..bundle.csr.n.to_u64() {
         let flags = bundle.csr.flags[i]

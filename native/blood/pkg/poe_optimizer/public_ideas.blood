@@ -131,14 +131,25 @@ priv fn idea_slots(host: str, st: sebbuild.poe_types.BuildState) -> Vec<sebbuild
 priv fn idea_items(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, ideas: [PublicIdea]) -> IdeaItems {
     let out = IdeaItems {}
+    let seen_names = Vec.new<Vec<str>>()
+    let ci_active = is_ci_active(st)
     for idea in ideas {
         for p in idea.parts.view_of() {
             if p.kind != .Unique { continue }
+            let .Some(uid) = world.uniques.get_id(p.name) else { continue }
+            let .Some(entry) = world.uniques.get_entry_view(uid) else { continue }
             for slot in idea_slots(p.host, st).view_of() {
-                if out.slots.contains(slot) { continue }
-                out.slots.push(slot)
-                out.items.push(sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(world.catalog, world.items, world.uniques,
-                    spec, stage, slot, is_ci_active(st), false, world.uniques.entries.len().to_i32()))
+                let si = for i in 0u64..out.slots.len() { if out.slots[i] == slot { break i } } else { out.slots.len() }
+                if si == out.slots.len() {
+                    out.slots.push(slot)
+                    out.items.push([])
+                    seen_names.push([])
+                }
+                if seen_names[si].contains(entry.name_en) { continue }
+                seen_names[si].push(entry.name_en.clone())
+                for it in legal_named_unique_items_for_slot(world, spec, stage, slot, ci_active, entry).view_of() {
+                    out.items[si].push(it.clone())
+                }
             }
         }
     }
@@ -151,9 +162,17 @@ priv struct IdeaTrial {
     bought: Vec<i32>,
 }
 
-priv fn with_passive(bundle: sebbuild.poe_tree_data.TreeGraphBundle, mut t: IdeaTrial, node: i32) -> bool {
+priv fn with_passive(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, mut t: IdeaTrial, node: i32,
+    use_routes: bool, routes: RouteTable,
+) -> bool {
     if is_node_in_state_any_slice(t.state, node) { return true }
-    let .Some(path) = shortest_route(bundle, t.state, node, 12u64) else { return false }
+    let route_opt = if t.bought.is_empty() && use_routes && routes.max_len > 0u64 {
+        route_table_path(routes, bundle, node)
+    } else {
+        shortest_route(bundle, t.state, node, 12u64)
+    }
+    let .Some(path) = route_opt else { return false }
     for n in path.view_of() { t.state.shared_nodes.push(n); t.bought.push(n) }
     true
 }
@@ -272,6 +291,15 @@ priv fn with_idea(
     stage: sebbuild.poe_types.StageSpec, ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
     menu: IdeaItems, st: sebbuild.poe_types.BuildState, idea: PublicIdea,
 ) -> Option<IdeaTrial> {
+    with_idea_cached(world, bundle, stage, ctx, menu, st, idea, empty_route_table())
+}
+
+priv fn with_idea_cached(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    stage: sebbuild.poe_types.StageSpec, ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+    menu: IdeaItems, st: sebbuild.poe_types.BuildState, idea: PublicIdea,
+    routes: RouteTable,
+) -> Option<IdeaTrial> {
     let t = IdeaTrial { state: st.clone(), bought: [] }
     let changed = false
     let hosts = Vec.new<str>()
@@ -280,9 +308,12 @@ priv fn with_idea(
         if p.kind != .Unique { continue }
         if with_unique(world, menu, t.state, p.host, p.name) is .Some(s) { t.state = s; changed = true }
     }
+    let item_changed = changed
     for p in idea.parts.view_of() {
         match p.kind {
-            .Passive => { if with_passive(bundle, mut t, p.node) { changed = true } },
+            .Passive => {
+                if with_passive(bundle, mut t, p.node, !item_changed, routes) { changed = true }
+            },
             .Anoint => { if with_anoint(bundle, mut t.state, p.node) { changed = true } },
             .Skill => { if with_skill(world, stage, ctx, mut t.state, p.name) { changed = true } },
             .Augment => { if with_augment(world, stage, t.state, p.host, p.name) is .Some(s) { t.state = s; changed = true } },
@@ -303,7 +334,8 @@ priv fn with_idea(
 }
 
 priv fn same_build(a: sebbuild.poe_types.BuildState, b: sebbuild.poe_types.BuildState) -> bool {
-    sebbuild.poe_opt_io.serialize_build_state_json(a) == sebbuild.poe_opt_io.serialize_build_state_json(b)
+    sebbuild.poe_opt_io.state_fingerprint(a) == sebbuild.poe_opt_io.state_fingerprint(b)
+        && sebbuild.poe_opt_io.serialize_build_state_json(a) == sebbuild.poe_opt_io.serialize_build_state_json(b)
 }
 
 // What giving back 1, 2, 3, ... passive points costs this build: the ends of its tree, the ones
@@ -382,34 +414,75 @@ fn challenge_public_ideas(
     let enough = if stage.min_pob_ehp > 0.0 { 1.1 * stage.min_pob_ehp } else { std.f64.INFINITY }
     let menu = idea_items(world, spec, stage, st, ideas)
     let failed = std.Set.new<u64>()
+    let cached = false
+    let trials = Vec.new<IdeaTrial>()
+    let from = Vec.new<u64>()
+    let trial_fps = Vec.new<u64>()
+    let order = Vec.new<(f64, u64)>()
     for _round in 0u64..IDEA_ROUNDS {
         if work.spent(world) { break }
-        let ctx = build_skill_opt_ctx(world, spec, stage, now.state, build_eval_snapshot(world, spec, stage, now.state, now.score), true)
-        let have = capped_worth(now.score, enough)
-        let trials = Vec.new<IdeaTrial>()
-        let from = Vec.new<u64>()
-        for i in 0u64..ideas.len() {
-            if failed.contains(i) { continue }
-            if with_idea(world, bundle, stage, ctx, menu, now.state, ideas[i]) is .Some(t) { trials.push(t); from.push(i) }
+        if !cached {
+            let ctx = build_skill_opt_ctx(world, spec, stage, now.state, build_eval_snapshot(world, spec, stage, now.state, now.score), true)
+            let routes = build_route_table(bundle, now.state, 12u64, false)
+            let have = capped_worth(now.score, enough)
+            trials = []
+            from = []
+            trial_fps = []
+            let unique_states = Vec.new<sebbuild.poe_types.BuildState>()
+            let unique_fps = Vec.new<u64>()
+            let trial_state_idx = Vec.new<u64>()
+            for i in 0u64..ideas.len() {
+                if failed.contains(i) { continue }
+                if with_idea_cached(world, bundle, stage, ctx, menu, now.state, ideas[i], routes) is .Some(t) {
+                    let fp = sebbuild.poe_opt_io.state_fingerprint(t.state)
+                    let u_idx = for u in 0u64..unique_states.len() {
+                        if unique_fps[u] == fp && sebbuild.poe_opt_io.serialize_build_state_json(unique_states[u]) == sebbuild.poe_opt_io.serialize_build_state_json(t.state) {
+                            break u
+                        }
+                    } else { unique_states.len() }
+                    if u_idx == unique_states.len() {
+                        unique_states.push(t.state.clone())
+                        unique_fps.push(fp)
+                    }
+                    trials.push(t)
+                    from.push(i)
+                    trial_fps.push(fp)
+                    trial_state_idx.push(u_idx)
+                }
+            }
+            if trials.is_empty() { break }
+            let unique_scores = meter_map<sebbuild.poe_types.BuildState, f64>(world, stage, unique_states.view_of(), |s| capped_worth(eval_state(world, spec, stage, s), enough))
+            evals += unique_scores.len()
+            let prices = point_prices(world, bundle, spec, stage, now.state, have, enough, mut evals)
+            order = []
+            for k in 0u64..trials.len() {
+                let gain = unique_scores[trial_state_idx[k]] - have - price_of(prices.view_of(), trials[k].bought.len())
+                if gain > 1e-3 { order.push((gain, k)) }
+            }
+            // Equal gains stay in the order of the file.
+            order.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
+                if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else if a.1 < b.1 { .Less } else { .Greater }
+            })
+            cached = true
         }
-        if trials.is_empty() { break }
-        let scores = meter_map<IdeaTrial, f64>(world, stage, trials.view_of(), |t| capped_worth(eval_state(world, spec, stage, t.state), enough))
-        evals += scores.len()
-        let prices = point_prices(world, bundle, spec, stage, now.state, have, enough, mut evals)
-        let order = Vec.new<(f64, u64)>()
-        for k in 0u64..trials.len() {
-            let gain = scores[k] - have - price_of(prices.view_of(), trials[k].bought.len())
-            if gain > 1e-3 { order.push((gain, k)) }
-        }
-        // Equal gains stay in the order of the file.
-        order.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
-            if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else if a.1 < b.1 { .Less } else { .Greater }
-        })
         let jobs = Vec.new<IdeaJob>()
+        let job_fps = Vec.new<u64>()
         let taken = Vec.new<u64>()
         for (gain, k) in order.view_of() {
             if jobs.len() >= IDEAS_FITTED { break }
-            jobs.push(IdeaJob { trial: trials[k].clone(), skills: idea_skills(ideas[from[k]]), gain })
+            if failed.contains(from[k]) { continue }
+            let skills = idea_skills(ideas[from[k]])
+            let fp = trial_fps[k]
+            let dup = for j in 0u64..jobs.len() {
+                if job_fps[j] == fp && jobs[j].skills.view_of() == skills.view_of()
+                    && jobs[j].trial.bought.view_of() == trials[k].bought.view_of()
+                    && sebbuild.poe_opt_io.serialize_build_state_json(jobs[j].trial.state) == sebbuild.poe_opt_io.serialize_build_state_json(trials[k].state) {
+                    break true
+                }
+            } else { false }
+            if dup { continue }
+            jobs.push(IdeaJob { trial: trials[k].clone(), skills, gain })
+            job_fps.push(fp)
             taken.push(from[k])
         }
         if jobs.is_empty() { break }
@@ -438,6 +511,7 @@ fn challenge_public_ideas(
         }
         let .Some(next) = best else { continue }
         now = next
+        cached = false
         out.push(now.state.clone())
     }
     evals

@@ -77,6 +77,188 @@ priv fn pairs_permitted(st: sebbuild.poe_types.BuildState, set: i32) -> bool {
     (sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(st, st.items.view_of()) & (if set == 2i32 { 2u8 } else { 1u8 })) != 0u8
 }
 
+// Empty sentinel RouteTable (max_len == 0) avoids Option<RouteTable> clones on read borrows.
+priv fn empty_route_table() -> RouteTable {
+    RouteTable { from: [], dist: [], max_len: 0u64 }
+}
+
+// Single-source BFS parent table from `st.shared_nodes`, depth-capped at `max_len`.
+// Matches `shortest_route` semantics identically while avoiding repeated BFS allocations.
+struct RouteTable {
+    from: Vec<i32>,
+    dist: Vec<u64>,
+    max_len: u64,
+}
+
+priv fn build_route_table(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, max_len: u64, seed_root: bool,
+) -> RouteTable {
+    let csr = bundle.csr
+    let n = csr.n.to_u64()
+    let from = Vec.filled<i32>(n, -2i32)
+    let dist = Vec.filled<u64>(n, max_len + 1u64)
+    let blocked = Vec.filled<u8>(n, 0u8)
+    for raw in st.shared_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { blocked[i.to_u64()] = 1u8 }
+    }
+    for raw in st.ws1_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { blocked[i.to_u64()] = 1u8 }
+    }
+    for raw in st.ws2_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { blocked[i.to_u64()] = 1u8 }
+    }
+    for raw in st.ws3_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { blocked[i.to_u64()] = 1u8 }
+    }
+    for idx in csr.unlock_node.view_of() {
+        if idx >= 0i32 && idx.to_u64() < n { blocked[idx.to_u64()] = 1u8 }
+    }
+    let queue = Vec.new<i32>()
+    if seed_root && csr.root_idx >= 0i32 && csr.root_idx.to_u64() < n {
+        let ri = csr.root_idx.to_u64()
+        if from[ri] == -2i32 { from[ri] = -1i32; dist[ri] = 0u64; queue.push(csr.root_idx) }
+    }
+    for raw in st.shared_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) {
+            let iu = i.to_u64()
+            if from[iu] == -2i32 { from[iu] = -1i32; dist[iu] = 0u64; queue.push(i) }
+        }
+    }
+    let head = 0u64
+    while head < queue.len() {
+        let at = queue[head]
+        head += 1u64
+        let au = at.to_u64()
+        let d = dist[au]
+        if d >= max_len { continue }
+        // Reached keystones may be goals, never transit nodes.
+        if from[au] >= 0i32 && (csr.flags[au] & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 { continue }
+        let nd = d + 1u64
+        for e in csr.adj_off[au].to_u64()..csr.adj_off[au + 1u64].to_u64() {
+            let next = csr.adj_dst[e]
+            let nu = next.to_u64()
+            let flags = csr.flags[nu]
+            if from[nu] != -2i32 || next == csr.root_idx
+                || (flags & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8
+                || blocked[nu] != 0u8 { continue }
+            from[nu] = at
+            dist[nu] = nd
+            queue.push(next)
+        }
+    }
+    RouteTable { from, dist, max_len }
+}
+
+priv fn route_table_path(
+    rt: RouteTable, bundle: sebbuild.poe_tree_data.TreeGraphBundle, goal: i32,
+) -> Option<Vec<i32>> {
+    let .Some(idx) = bundle.raw_id_to_idx.lookup(goal) else { return .None }
+    let iu = idx.to_u64()
+    if rt.from[iu] < 0i32 || rt.dist[iu] > rt.max_len { return .None }
+    let path = Vec.new<i32>()
+    let n = idx
+    while rt.from[n.to_u64()] >= 0i32 {
+        path.push(bundle.csr.raw_ids[n.to_u64()])
+        n = rt.from[n.to_u64()]
+    }
+    .Some(path)
+}
+
+// Synthesize legal variants for a single named unique entry in `slot`, applying the same
+// filters as `legal_unique_items_for_stage` without triggering Mageblood's 1,470-variant sweep.
+priv fn legal_named_unique_items_for_slot(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool, e: sebbuild.poe_uniques.UniqueEntry,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if !stage.allows_uniques() { return out }
+    let cat = world.catalog
+    let udb = world.uniques
+    let slot_bit: u32 = 1u32 << slot.index().to_u32()
+    if (e.slot_mask & slot_bit) == 0u32 { return out }
+    if (e.flags & sebbuild.poe_uniques.UFLAG_MODELED_SAFE) == 0u32 { return out }
+    if (e.flags & sebbuild.poe_uniques.UFLAG_BANNED) != 0u32 { return out }
+    if (e.flags & sebbuild.poe_uniques.UFLAG_IS_JEWEL) != 0u32 { return out }
+    if ci_active && (e.flags & sebbuild.poe_uniques.UFLAG_CI_FATAL) != 0u32 { return out }
+    if cat.banned_uniques.contains_str(e.name_en) { return out }
+    for line in e.explicit_lines.view_of() {
+        if sebbuild.poe_types.line_grants_banned_keystone(line) { return out }
+    }
+    if (slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3) && !spec.off_hand_allows(e.item_class) { return out }
+    if e.slot_str == "Weapon1" {
+        if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(e.item_class) { return out }
+        if slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3 {
+            if !spec.dual_wield_allowed || (e.flags & sebbuild.poe_uniques.UFLAG_NO_DUAL_WIELD) != 0u32 { return out }
+        }
+    }
+    if e.item_class == "Quivers" && !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains("Bows") { return out }
+    let is_weapon_slot = slot == .Weapon1 || slot == .Weapon2 || slot == .Weapon3
+    if is_weapon_slot && !spec.allowed_weapon_classes.is_empty() {
+        let mask = 0u32
+        for cls in spec.allowed_weapon_classes { mask = mask | sebbuild.poe_uniques.weapon_class_bit(cls) }
+        if mask != 0u32 && (e.weapon_class_mask & mask) == 0u32 { return out }
+    }
+    let has_card = if e.cards.is_empty() {
+        e.req_lv <= stage.char_lv && (!stage.is_campaign() || e.req_lv <= stage.ilvl_cap)
+    } else {
+        for card in e.cards.view_of() {
+            if e.name_en == "Caged Mammoth" && card.index == 1i32 { continue }
+            let rl = if card.req_lv > 0i32 { card.req_lv } else { e.req_lv }
+            if rl <= stage.char_lv && (!stage.is_campaign() || rl <= stage.ilvl_cap) { break true }
+        } else { false }
+    }
+    if !has_card { return out }
+    let price = sebbuild.poe_catalog.unique_price_div(cat, e.name_en, e.market_price_div)
+    if price <= 0.0 || !std.f64.is_finite(price) { return out }
+    if stage.budget_cap_div is .Some(cap) {
+        if price > cap + 0.000001 { return out }
+    }
+    let weights = Vec.new<sebbuild.poe_uniques.StatWeight>()
+    let variant_cap = std.num.max(3i32, e.cards.len().to_i32())
+    let variants = sebbuild.poe_uniques.synthesize_unique_variants(udb, e.name_en, slot, stage,
+        weights.view_of(), .None, variant_cap, ci_active)
+    for v in variants {
+        let raw = if !v.legacies.is_empty() {
+            let .Some(mb) = sebbuild.poe_opt_gear_assembly.build_unified_mageblood(udb, stage.tier, slot, v.legacies.view_of()) else { continue }
+            mb
+        } else { v.item.clone() }
+        if cat.ephemeral_bases.contains_str(raw.base_name) { continue }
+        let cost = if v.legacies.is_empty() { price } else { std.f64.max(price, v.price_div) }
+        if stage.budget_cap_div is .Some(cap) {
+            if cost > cap + 0.000001 { continue }
+        }
+        if !sebbuild.poe_items.validate_unique_variant_policy(stage.tier, e.name_en,
+            e.price_sensitivity, [v.roll_pos]).is_empty() { continue }
+        raw.cost_div = cost
+        raw.price_source = .Table
+        let req = raw.req_lv
+        let finalized: Option<sebbuild.poe_types.LiteralItem> = try {
+            .Some(sebbuild.poe_items.finalize_item(world.items, mut raw, req, false)?)
+        } catch {
+            sebbuild.poe_items.ItemError { .. } => .None,
+        }
+        if finalized is .Some(it) {
+            if it.req_lv > stage.char_lv || (stage.is_campaign() && it.req_lv > stage.ilvl_cap) { continue }
+            out.push(it)
+        }
+    }
+    out
+}
+
+priv fn unique_entry_may_permit_pair(e: sebbuild.poe_uniques.UniqueEntry) -> bool {
+    if (e.flags & sebbuild.poe_uniques.UFLAG_WIELD_2H_IN_1H) != 0u32 || e.name_en == "The Bringer of Rain" {
+        return true
+    }
+    for l in e.explicit_lines.view_of() {
+        if std.text.contains(sebbuild.poe_types.norm_key(l), "giant's blood") { return true }
+    }
+    for l in e.implicit_lines.view_of() {
+        if std.text.contains(sebbuild.poe_types.norm_key(l), "giant's blood") { return true }
+    }
+    false
+}
+
 // The fewest new passives that connect `goal` to the shared tree.
 priv fn shortest_route(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, goal: i32, max_len: u64,
@@ -123,6 +305,7 @@ priv fn with_pair_permission(
     if pairs_permitted(st, set) { return [st.clone()] }
     let out = Vec.new<sebbuild.poe_types.BuildState>()
     let names = Vec.new<str>()
+    let routes = build_route_table(bundle, st, 15u64, false)
     for i in 0u64..bundle.csr.n.to_u64() {
         let flags = bundle.csr.flags[i]
         if (flags & sebbuild.poe_types.NODE_FLAG_KEYSTONE) == 0u8 || (flags & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8 { continue }
@@ -130,7 +313,7 @@ priv fn with_pair_permission(
         let t = st.clone()
         t.shared_nodes.push(bundle.csr.raw_ids[i])
         if !pairs_permitted(t, set) { continue }
-        let .Some(path) = shortest_route(bundle, st, bundle.csr.raw_ids[i], 15u64) else { continue }
+        let .Some(path) = route_table_path(routes, bundle, bundle.csr.raw_ids[i]) else { continue }
         t.shared_nodes = st.shared_nodes.clone()
         for raw in path.view_of() { t.shared_nodes.push(raw) }
         out.push(t)
@@ -153,12 +336,18 @@ priv fn with_pair_permission(
         }
     }
     if seat is .Some(t) { out.push(t) }
+    let ci_active = is_ci_active(st)
+    let permitting = Vec.new<u64>()
+    for i in 0u64..world.uniques.entries.len() {
+        if unique_entry_may_permit_pair(world.uniques.entries[i]) { permitting.push(i) }
+    }
     for sl in [sebbuild.poe_types.ItemSlot.Helmet, .Body, .Gloves, .Boots, .Belt, .Amulet, .Ring1, .Ring2] {
-        for item in sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(world.catalog, world.items, world.uniques,
-            spec, stage, sl, is_ci_active(st), false, world.uniques.entries.len().to_i32()).view_of() {
-            let .Some(t) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
-                world.catalog, st, [item.clone()], .None, [], .Some(world.uniques)) else { continue }
-            if pairs_permitted(t, set) { out.push(t) }
+        for ei in permitting.view_of() {
+            for item in legal_named_unique_items_for_slot(world, spec, stage, sl, ci_active, world.uniques.entries[ei]).view_of() {
+                let .Some(t) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                    world.catalog, st, [item.clone()], .None, [], .Some(world.uniques)) else { continue }
+                if pairs_permitted(t, set) { out.push(t) }
+            }
         }
     }
     out
@@ -191,17 +380,34 @@ priv fn permitted_pairs(
         if sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(pair_class(world, w)) { mains.push(w.clone()) }
     }
     let out = Vec.new<sebbuild.poe_types.BuildState>()
+    let off_keys = Vec.new<str>()
+    let off_menus = Vec.new<Vec<sebbuild.poe_types.LiteralItem>>()
+    let shield_keys = Vec.new<str>()
+    let shield_menus = Vec.new<Vec<sebbuild.poe_types.LiteralItem>>()
     for m in mains.view_of() {
         let .Some(host) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
             world.catalog, st, [m.clone()], .None, [], .Some(world.uniques)) else { continue }
-        let wide = sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(pair_class(world, m))
+        let m_cls = pair_class(world, m)
+        let wide = sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(m_cls)
+        let gb_bit = (sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(host, host.items.view_of()) & (if set == 2i32 { 2u8 } else { 1u8 })) != 0u8
+        let cache_key = if gb_bit { "${m_cls}|1" } else { "${m_cls}|0" }
         if wide {
-            for o in permitted_shields(world, spec, stage, host, off).view_of() {
+            let s_idx = for i in 0u64..shield_keys.len() { if shield_keys[i] == cache_key { break i } } else { shield_keys.len() }
+            if s_idx == shield_keys.len() {
+                shield_keys.push(cache_key.clone())
+                shield_menus.push(permitted_shields(world, spec, stage, host, off))
+            }
+            for o in shield_menus[s_idx].view_of() {
                 if sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
                     world.catalog, host, [o.clone()], .None, [], .Some(world.uniques)) is .Some(pair) { out.push(pair) }
             }
         }
-        for o in gear_weapon_menu(world, spec, stage, host, off).view_of() {
+        let o_idx = for i in 0u64..off_keys.len() { if off_keys[i] == cache_key { break i } } else { off_keys.len() }
+        if o_idx == off_keys.len() {
+            off_keys.push(cache_key)
+            off_menus.push(gear_weapon_menu(world, spec, stage, host, off))
+        }
+        for o in off_menus[o_idx].view_of() {
             let cls = pair_class(world, o)
             if !sebbuild.poe_items.is_martial_weapon_class(cls)
                 || (!wide && !sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(cls)) { continue }
@@ -240,6 +446,7 @@ priv fn prunable_branches(
     st: sebbuild.poe_types.BuildState, keep: [i32], most: u64,
 ) -> Vec<sebbuild.poe_types.BuildState> {
     let out = Vec.new<sebbuild.poe_types.BuildState>()
+    let seen_fp = Vec.new<u64>()
     let csr = bundle.csr
     for tip in st.shared_nodes.view_of() {
         let t = st.clone()
@@ -253,7 +460,17 @@ priv fn prunable_branches(
             if !split_connected(bundle, stage, t) { break }
             if finalist_tree_ok(bundle, stage, t) {
                 let (clean, _) = reconcile_travel_attrs(t)
-                out.push(clean)
+                let fp = sebbuild.poe_opt_io.state_fingerprint(clean)
+                let dup = for k in 0u64..out.len() {
+                    if seen_fp[k] == fp && out[k].shared_nodes.view_of() == clean.shared_nodes.view_of()
+                        && sebbuild.poe_opt_io.serialize_build_state_json(out[k]) == sebbuild.poe_opt_io.serialize_build_state_json(clean) {
+                        break true
+                    }
+                } else { false }
+                if !dup {
+                    seen_fp.push(fp)
+                    out.push(clean)
+                }
             }
             let .Some(i) = bundle.raw_id_to_idx.lookup(cut) else { break }
             let behind = for e in csr.adj_off[i.to_u64()].to_u64()..csr.adj_off[i.to_u64() + 1u64].to_u64() {
