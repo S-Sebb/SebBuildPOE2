@@ -126,9 +126,11 @@ fn HitEvalOutput.low_life_factor(h: HitEvalOutput, low: bool) -> f64 { if low { 
 
 fn distance(x: f64, y: f64, u: f64, v: f64) -> f64 { std.f64.sqrt((x-u)*(x-u) + (y-v)*(y-v)) }
 
-// Packs are entered from each side in turn, so no template favours an arc.
+// Packs are entered from all around, each from another side (golden angle), so no template
+// favours an arc and no two packs need exactly the same swings.
 fn entry_side(pack: i32) -> (f64, f64) {
-    match pack % 4i32 { 0i32 => (0.0, -1.0), 1i32 => (1.0, 0.0), 2i32 => (0.0, 1.0), _ => (-1.0, 0.0) }
+    let angle = pack.to_f64() * 2.399963229728653
+    (std.f64.sin(angle), -std.f64.cos(angle))
 }
 
 // Stand before a pack not entered yet, `metres` from its first enemy.
