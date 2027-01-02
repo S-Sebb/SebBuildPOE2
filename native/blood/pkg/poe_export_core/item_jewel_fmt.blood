@@ -341,6 +341,11 @@ pub fn format_unified_pob_item_with_effs(
         qbuf.push_i64(item.quality.to_i64())
         lines.push(qbuf.to_str() ?? "Quality: 0")
     }
+    // PoB2 raises the lines with a fitting tag itself (Classes/Item.lua:15-31, 1018-1025, 1203).
+    if !item.catalyst.is_empty() {
+        lines.push("Catalyst: ${item.catalyst}")
+        lines.push("CatalystQuality: ${item.catalyst_quality}")
+    }
     let aug_len = item.augments.len().to_i32()
     let sock_count = if aug_len == 0i32 && is_bejewelled_item(item, base_implicits) {
         0i32

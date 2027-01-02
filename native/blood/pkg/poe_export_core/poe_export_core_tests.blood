@@ -85,6 +85,10 @@ test "format_unified_pob_item and augment scaling" {
     let txt_multi = format_unified_pob_item_with_effs(it, base_imps, aug_txts_multi, [1.5, 2.0], std.Map.new<str, Vec<str>>())
     assert txt_multi.contains("{enchant}{rune}30% increased Physical Damage")
     assert txt_multi.contains("{enchant}{rune}20% increased Attack Speed")
+
+    it.catalyst = "Flesh"
+    it.catalyst_quality = 20i32
+    assert format_unified_pob_item(it, base_imps, [], 1.0).contains("\nCatalyst: Flesh\nCatalystQuality: 20\n")
 }
 
 test "format_pob2_jewel covers all 16 jewel families" {
