@@ -8051,6 +8051,22 @@ test "Shroud replaces only interpack walks with paid casts and immediate Ambush"
     assert (skip.activated_mask & (ACT_SHROUD | ACT_AMBUSH_DASH)) == 0u64
 }
 
+test "Shroud never keeps Eviscerate from getting the Frenzy Charge it needs" {
+    let cfg = make_eviscerate_cfg(.Clear, 1800.0)
+    cfg.replay.layout = .Standard
+    cfg.replay.packs = 5i32
+    cfg.replay.swing = swing_of("eviscerate")
+    cfg.monster_base_life = 1.0
+    cfg.init_utilities.primary_req_fc = 1i32
+    cfg.init_utilities.engage_hit_chance = 1.0
+    cfg.init_utilities.engage_cd_s = 1.0
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_atk_time_s = 0.5
+    cfg.init_utilities.shroud_cd_s = 9.0
+    let rep = simulate_timeline(cfg, hit_eviscerate)
+    assert rep.packs_killed >= 50i32 && rep.dur_s < 60.0
+}
+
 test "Rage empties at the maximum only with Hateforge's line" {
     assert rage_after_gain(29.0, 30.0, true) == 29.0
     assert rage_after_gain(33.0, 30.0, true) == 0.0

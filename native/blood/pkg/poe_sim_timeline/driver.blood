@@ -640,7 +640,8 @@ pub fn simulate_timeline_with_ctx<C>(
         // that follows dashes on. Walk what is left, in Stealth, before the attack.
         let travel_shroud = st.util.enabled && st.util.has_shroud && reserve_shroud_for_travel(cfg)
         if travel_shroud && st.packs_killed > 0i32 && st.packs_killed % cfg.replay.size() == 0i32
-            && st.shrouded_pack != st.packs_killed && !st.util.ambush_pending && !st.util.eclipse_active {
+            && st.shrouded_pack != st.packs_killed && !st.util.ambush_pending && !st.util.eclipse_active
+            && !(cfg.eviscerate_charge_strikes && st.frenzy < 1i32) {
             st.shrouded_pack = st.packs_killed
             let (life, mana) = session.current_pools()
             let strike = hit_fn(ctx, st, st.t, true)
@@ -692,7 +693,8 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         // Keywords.txt:7298–7338. Break Stealth immediately with the
         // paid attack. No intervening utility casts or cooldown recovery.
-        let strike_now = travel_shroud && st.util.ambush_pending
+        // Without a Frenzy Charge Eviscerate cannot be that attack, so get one first.
+        let strike_now = travel_shroud && st.util.ambush_pending && !(cfg.eviscerate_charge_strikes && st.frenzy < 1i32)
         if !st.util.enabled || strike_now { update_timed_resources(mut st, cfg, session) }
         // 1. Check ready opener/utility casts first.
         if st.util.enabled && !strike_now && step_utility_casts_session(mut st, cfg, mut session) {

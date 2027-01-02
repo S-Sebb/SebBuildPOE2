@@ -7463,9 +7463,11 @@ priv fn sustained(r: sebbuild.poe_sim_timeline.TimelineReport) -> bool {
 // Whether the fight goes better with Shroud left unpressed. Packs cleared to a goal are
 // judged by speed, as `LayoutScores` scores them, other fights by damage.
 priv fn holds_shroud(
-    used: sebbuild.poe_sim_timeline.TimelineReport, held: sebbuild.poe_sim_timeline.TimelineReport, by_kills: bool,
+    used: sebbuild.poe_sim_timeline.TimelineReport, held: sebbuild.poe_sim_timeline.TimelineReport, by_kills: bool, goal: i32,
 ) -> bool {
-    if sustained(used) != sustained(held) { return sustained(held) }
+    // A replay that stops short of its last pack sustains nothing.
+    let (a, b) = (sustained(used) && used.packs_killed >= goal, sustained(held) && held.packs_killed >= goal)
+    if a != b { return b }
     if by_kills { return held.packs_killed.to_f64() * used.dur_s > used.packs_killed.to_f64() * held.dur_s }
     held.total_dps > used.total_dps
 }
@@ -8338,7 +8340,7 @@ priv fn run_template_timeline_impl(
         let held = tl_cfg.clone()
         held.init_utilities.has_shroud = false
         let without = run_timeline_cached(held, ctx, mut memo)
-        if holds_shroud(trep, without, tl_cfg.replay.goal() > 0i32 && !tl_cfg.replay.is_wave()) { trep = without }
+        if holds_shroud(trep, without, tl_cfg.replay.goal() > 0i32 && !tl_cfg.replay.is_wave(), tl_cfg.replay.goal() * tl_cfg.replay.size()) { trep = without }
     }
     let m_max: f64 = std.f64.max(1.0, sess_cfg.mana_cfg.pool_max)
     let l_max: f64 = std.f64.max(1.0, sess_cfg.life_cfg.pool_max)
