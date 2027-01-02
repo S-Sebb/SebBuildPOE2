@@ -73,6 +73,14 @@ pub fn DamageBenchmark.observe(mut b: DamageBenchmark, r: SimResult) {
     b.samples = b.samples + 1i32
 }
 
+// The best finished builds over all search starts of a stage, and whether one
+// of them alone reaches every balance floor they set together.
+@derive(Copy, Eq)
+pub struct StartsBenchmark {
+    pub best: DamageBenchmark,
+    pub one_build_meets_all: bool = false,
+}
+
 // The Clear that the search compared, which is what a benchmark holds.
 pub fn SimResult.searched_clear(r: SimResult) -> f64 {
     if r.clear_window_dps > 0.0 { r.clear_window_dps } else { r.clear_dps }
@@ -880,6 +888,7 @@ pub struct UnifiedAuditReport {
 
 pub struct UnifiedStageResult {
     pub damage_benchmark: Option<DamageBenchmark> = .None,
+    pub starts_benchmark: Option<StartsBenchmark> = .None,
     pub stage_num: i32,
     pub stage_name: str,
     pub tier: StageTier,

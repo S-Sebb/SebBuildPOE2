@@ -3227,6 +3227,22 @@ test "all three observed damage floors are inclusive and Expedition failed casts
     assert has_code(clean.view_of(), "FAILED_CASTS")
 }
 
+test "a build below the best of all search starts is shown with its numbers and never blocks" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.sim.boss_dps = 1000.0
+    sr.sim.clear_dps = 75.0
+    sr.sim.exp_clear_dps = 47.0
+    for met in [false, true] {
+        sr.starts_benchmark = .Some(sebbuild.poe_types.StartsBenchmark { one_build_meets_all: met,
+            best: sebbuild.poe_types.DamageBenchmark { boss: 1000.0, clear: 100.0, expedition: 100.0, samples: 5i32 } })
+        let found = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_2_optimality(sr, StageAuditContext {}, mut found)
+        let hit = for f in found.view_of() { if f.code == "BELOW_BEST_OF_ALL_STARTS" { break f.clone() } } else { assert false; return }
+        assert hit.severity == .Medium && hit.message.contains("47%") && !hit.message.contains("clear")
+        assert hit.message.contains("Another finished build") == met
+    }
+}
+
 test "A banned clear skill is rejected under any of its names and only as a clear skill" {
     let sr = make_clean_stage(9i32, "Late", .Late)
     let ctx = StageAuditContext {

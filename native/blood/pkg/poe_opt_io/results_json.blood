@@ -2495,6 +2495,18 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                 }),
                                 .None => .None,
                             }
+                            let starts: Option<sebbuild.poe_types.StartsBenchmark> = match s_cur.opt_field("all_starts_benchmark")? {
+                                .Some(b) => .Some(sebbuild.poe_types.StartsBenchmark {
+                                    best: sebbuild.poe_types.DamageBenchmark {
+                                        boss: opt_f64_or(b, "boss", 0.0)?,
+                                        clear: opt_f64_or(b, "clear", 0.0)?,
+                                        expedition: opt_f64_or(b, "expedition", 0.0)?,
+                                        samples: opt_i32_or(b, "samples", 0i32)?,
+                                    },
+                                    one_build_meets_all: opt_bool_or(b, "one_build_meets_all", false)?,
+                                }),
+                                .None => .None,
+                            }
                             let pas_complete = match oa_opt { .Some(oa) => oa.passive_audit_complete, .None => false }
                             let sup_complete = match oa_opt { .Some(oa) => oa.support_audit_complete, .None => false }
                             let disc_complete = match oa_opt { .Some(oa) => oa.discrete_audit_complete, .None => false }
@@ -2528,6 +2540,7 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                 elapsed_s: smeta.elapsed_s,
                                 respec_from_prev: smeta.respec_from_prev,
                                 damage_benchmark: benchmark,
+                                starts_benchmark: starts,
                                 passive_audit_complete: pas_complete,
                                 support_audit_complete: sup_complete,
                                 pob_ehp_ws1: pob_ws1,
@@ -2759,6 +2772,16 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
             write_json_kv_sep(mut out, "clear", false); write_json_f64(mut out, b.clear)
             write_json_kv_sep(mut out, "expedition", false); write_json_f64(mut out, b.expedition)
             write_json_kv_sep(mut out, "samples", false); write_json_i32(mut out, b.samples)
+            out.push_byte(125u8)
+        }
+        if sr.starts_benchmark is .Some(s) {
+            write_json_kv_sep(mut out, "all_starts_benchmark", false)
+            out.push_byte(123u8)
+            write_json_kv_sep(mut out, "boss", true); write_json_f64(mut out, s.best.boss)
+            write_json_kv_sep(mut out, "clear", false); write_json_f64(mut out, s.best.clear)
+            write_json_kv_sep(mut out, "expedition", false); write_json_f64(mut out, s.best.expedition)
+            write_json_kv_sep(mut out, "samples", false); write_json_i32(mut out, s.best.samples)
+            write_json_kv_sep(mut out, "one_build_meets_all", false); write_json_bool(mut out, s.one_build_meets_all)
             out.push_byte(125u8)
         }
         write_json_kv_sep(mut out, "search_metadata", false)

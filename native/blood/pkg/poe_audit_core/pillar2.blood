@@ -49,6 +49,19 @@ pub fn audit_pillar_2_optimality(
                 "Requires 75% per axis against observed legal alternatives (${b.samples} samples). Boss ${sr.sim.boss_dps}/${b.boss}, clear ${sr.sim.searched_clear()}/${b.clear}, Expedition ${sr.sim.exp_clear_dps}/${b.expedition}")
         }
     }
+    // The choice between search starts can only take a whole build, so this is shown and never blocks.
+    if sr.starts_benchmark is .Some(s) {
+        let floor = sebbuild.poe_types.DAMAGE_FLOOR_FRAC
+        let low = Vec.new<str>()
+        for (axis, value, best) in [("boss", sr.sim.boss_dps, s.best.boss), ("clear", sr.sim.clear_dps, s.best.clear), ("Expedition", sr.sim.exp_clear_dps, s.best.expedition)] {
+            if value < floor * best { low.push("$axis ${std.f64.round(value).to_i64()} is ${std.f64.floor(100.0 * value / best).to_i64()}% of ${std.f64.round(best).to_i64()}") }
+        }
+        if !low.is_empty() {
+            let whole = if s.one_build_meets_all { "Another finished build reaches 75% on all three." } else { "No single finished build reaches 75% on all three." }
+            push_finding(mut findings, 2i32, .Medium, sname, "BELOW_BEST_OF_ALL_STARTS",
+                "Below 75% of the best finished build over all ${s.best.samples} search starts: ${std.text.join(low, ", ")}. $whole")
+        }
+    }
     // 2.0 Unspent ascendancy points
     match ctx.stage_spec {
         .Some(sp) => {

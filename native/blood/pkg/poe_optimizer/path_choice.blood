@@ -10,15 +10,24 @@
 //    with its full replays. A probe that no start finished on sets no bar.
 namespace sebbuild.poe_optimizer
 
-// Best damage on each axis among the finished builds of a stage. One that
-// misses a limit or runs dry is no build to measure others against.
+// A build that misses a limit or runs dry is none to measure others against.
+priv fn sets_floors(r: PathRun) -> bool {
+    r.limits_met && r.outcome.stage_result.sim.legal && r.outcome.stage_result.sim.sustain_warnings.is_empty()
+}
+
+// Best damage on each axis among the finished builds of a stage.
 fn finished_reference(runs: [PathRun]) -> sebbuild.poe_types.DamageBenchmark {
     let reference = sebbuild.poe_types.DamageBenchmark {}
-    for r in runs {
-        let sim = r.outcome.stage_result.sim
-        if sim.legal && r.limits_met && sim.sustain_warnings.is_empty() { reference.observe(sim) }
-    }
+    for r in runs { if sets_floors(r) { reference.observe(r.outcome.stage_result.sim) } }
     reference
+}
+
+fn finished_starts(runs: [PathRun]) -> sebbuild.poe_types.StartsBenchmark {
+    let best = finished_reference(runs)
+    let met = for r in runs {
+        if sets_floors(r) && balance_shortfall(best, r.outcome.stage_result.sim) == 0.0 { break true }
+    } else { false }
+    sebbuild.poe_types.StartsBenchmark { best, one_build_meets_all: met }
 }
 
 // How far a build is below the balance floors, in log damage over the three
@@ -80,15 +89,17 @@ fn path_order(a: ProgressionPath, b: ProgressionPath) -> std.Ordering {
     if a.value > b.value { .Less } else if a.value < b.value { .Greater } else { .Equal }
 }
 
-priv fn with_stage(before: ProgressionPath, r: PathRun, reference: sebbuild.poe_types.DamageBenchmark) -> ProgressionPath {
+priv fn with_stage(before: ProgressionPath, r: PathRun, starts: sebbuild.poe_types.StartsBenchmark) -> ProgressionPath {
     let p = before.clone()
     let sim = r.outcome.stage_result.sim
-    p.outcomes.push(r.outcome.clone())
+    let outcome = r.outcome.clone()
+    outcome.stage_result.starts_benchmark = .Some(starts)
+    p.outcomes.push(outcome)
     p.alternatives = r.alternatives.clone()
     p.off_hand = r.off_hand
     p.illegal += if sim.legal { 0i32 } else { 1i32 }
     p.missed += if r.limits_met { 0i32 } else { 1i32 }
-    p.shortfall += balance_shortfall(reference, sim)
+    p.shortfall += balance_shortfall(starts.best, sim)
     p.value = p.value + sim.objective - REBUY_COST * rebought_passives(p.outcomes.view_of()).to_f64()
     p.keeps_clear = r.start == .KeepClear && sim.legal
     p
@@ -113,18 +124,18 @@ priv fn moved_run(
 fn extend_paths(
     csr: sebbuild.poe_types.TreeGraphCSR, stage: sebbuild.poe_types.StageSpec, paths: [ProgressionPath], runs: [PathRun],
 ) -> Vec<ProgressionPath> {
-    let reference = finished_reference(runs)
+    let starts = finished_starts(runs)
     let out = Vec.new<ProgressionPath>()
     for r in runs {
         let own = paths[r.path]
-        let best = with_stage(own, r, reference)
+        let best = with_stage(own, r, starts)
         if !own.outcomes.is_empty() {
             let from = own.outcomes[own.outcomes.len() - 1u64].stage_result.state
             for i in 0u64..paths.len() {
                 if i == r.path || paths[i].outcomes.is_empty() { continue }
                 let prev = paths[i].outcomes[paths[i].outcomes.len() - 1u64].stage_result
                 if !can_follow(csr, stage, prev, r.outcome.stage_result) { continue }
-                let moved = with_stage(paths[i], moved_run(csr, r, from, prev.state), reference)
+                let moved = with_stage(paths[i], moved_run(csr, r, from, prev.state), starts)
                 if path_order(moved, best) == .Less { best = moved }
             }
         }
