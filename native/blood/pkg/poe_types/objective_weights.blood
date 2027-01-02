@@ -1,0 +1,7 @@
+// How much each kind of damage counts, per unit of its logarithm. The stage objective and every
+// pass that prices a stat ahead of it must agree on this, or the search buys the wrong damage.
+namespace sebbuild.poe_types
+
+pub const UNIFIED_BOSS_WEIGHT: f64 = 0.35
+pub const UNIFIED_CLEAR_WEIGHT: f64 = 0.30
+pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = 0.35

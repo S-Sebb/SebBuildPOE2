@@ -2,9 +2,9 @@
 // Pure-Blood implementation of the 3-axis endgame scoring contract.
 namespace sebbuild.poe_mechanics
 
-pub const UNIFIED_BOSS_WEIGHT: f64 = 0.35
-pub const UNIFIED_CLEAR_WEIGHT: f64 = 0.30
-pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = 0.35
+pub const UNIFIED_BOSS_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_BOSS_WEIGHT
+pub const UNIFIED_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_CLEAR_WEIGHT
+pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_EXPEDITION_CLEAR_WEIGHT
 
 pub const ENDGAME_BOSS_LEVEL: i32 = 82i32
 pub const ENDGAME_BOSS_HP: f64 = 32000000.0

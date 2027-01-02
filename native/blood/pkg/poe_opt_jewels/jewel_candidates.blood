@@ -11,9 +11,9 @@ pub const BANNED_PLAYFEEL_KEYSTONE_UNWAVERING: i32 = 14540i32
 pub const CAMPAIGN_JEWEL_MAX_MODS: i32 = 1i32
 pub const EARLY_JEWEL_MAX_MODS: i32 = 2i32
 
-pub const UNIFIED_BOSS_WEIGHT: f64 = 0.55
-pub const UNIFIED_CLEAR_WEIGHT: f64 = 0.30
-pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = 0.15
+pub const UNIFIED_BOSS_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_BOSS_WEIGHT
+pub const UNIFIED_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_CLEAR_WEIGHT
+pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_EXPEDITION_CLEAR_WEIGHT
 
 pub fn time_lost_effect_cap(tier: sebbuild.poe_types.StageTier) -> f64 {
     match tier {

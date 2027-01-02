@@ -1,9 +1,9 @@
 // Final stage objective computation (35/30/35 unified objective).
 namespace sebbuild.poe_sim_defense
 
-pub const UNIFIED_BOSS_WEIGHT: f64 = 0.35
-pub const UNIFIED_CLEAR_WEIGHT: f64 = 0.30
-pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = 0.35
+pub const UNIFIED_BOSS_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_BOSS_WEIGHT
+pub const UNIFIED_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_CLEAR_WEIGHT
+pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_EXPEDITION_CLEAR_WEIGHT
 pub const MAX_DEFENSE_TIEBREAK_LOG: f64 = 0.010
 
 /// Smooth, strictly capped `[0, cap]` near-tie defense bonus above hard floors.
