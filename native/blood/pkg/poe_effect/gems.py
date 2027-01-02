@@ -287,8 +287,7 @@ def supports(lab, hosts):
         [(f"s{i}", edited(e), todo) for i, (e, todo) in enumerate(batches.values())],
         root,
     )
-    if not lab.keep:
-        shutil.rmtree(top)
+    shutil.rmtree(top)
 
     for g in gems:
         name = g["name"]

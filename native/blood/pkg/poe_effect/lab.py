@@ -31,7 +31,7 @@ class Lab:
 
     def __init__(self, runner, builds, root=REPO):
         self.run, self.root, self.work = runner, root, runner.work
-        # Altered data folders left by an interrupted or `--questions` run.
+        # Altered data folders left by an interrupted run.
         for e in os.listdir(self.work):
             if re.fullmatch(r"roots\d+|bare\d+|placebo", e):
                 shutil.rmtree(os.path.join(self.work, e))
@@ -60,8 +60,6 @@ class Lab:
                 )
         self.rows = []
         self.names = None  # only these supports, uniques and augments
-        self.origin = {}  # key: (case, data folder it was compared with)
-        self.keep = False  # keep altered data folders, for second_opinion.py
         self.words = {}
         self.altered = 0
         self.armed = collections.defaultdict(list)
@@ -82,8 +80,6 @@ class Lab:
         return read_json(self.root, DB, name)
 
     def eval(self, cases, root=None):
-        for c in self.defs + cases:
-            self.origin[c["key"]] = (c, root)
         return self.run.run(self.defs + cases, root)
 
     def eval_altered(self, jobs, root=None):
@@ -93,8 +89,7 @@ class Lab:
         top = os.path.join(self.work, f"roots{self.altered}")
         for i in range(0, len(jobs), ROOTS_AT_ONCE):
             part = jobs[i : i + ROOTS_AT_ONCE]
-            if not self.keep:
-                shutil.rmtree(top, ignore_errors=True)
+            shutil.rmtree(top, ignore_errors=True)
 
             def make(j):
                 files = j[1]() if callable(j[1]) else j[1]
@@ -104,8 +99,7 @@ class Lab:
                 paths = list(ex.map(make, part))
             cases = [{**c, "root": p} for p, j in zip(paths, part) for c in j[2]]
             out.update(self.eval(cases, root))
-        if not self.keep:
-            shutil.rmtree(top, ignore_errors=True)
+        shutil.rmtree(top, ignore_errors=True)
         return out
 
     def eval_bare(self, cases, files):
@@ -113,46 +107,7 @@ class Lab:
         self.altered += 1
         root = altered_root(self.work, f"bare{self.altered}", files, self.root)
         out = self.eval(cases, root)
-        if not self.keep:
-            shutil.rmtree(root)
-        return out
-
-    def state(self, key):
-        """(build, data folder, full state) of an evaluated case."""
-        c, root = self.origin[key]
-        if "state" in c:
-            return c["build_id"], root or self.root, c["state"]
-        build, _, st = self.state(c["base"])
-        p = c.get("patch", {})
-        st = {**st, **{k: v for k, v in p.items() if k != "items"}}
-        items = {**st["items"], **p.get("items", {})}
-        st["items"] = {k: v for k, v in items.items() if v}
-        return build, c.get("root") or root or self.root, st
-
-    def questions(self, results):
-        """For rules with these results: the same comparisons, as full states."""
-        out = []
-        for r in self.rows:
-            pairs = []
-            for key in r.get("keys", []) if r["result"] in results else []:
-                c, root = self.origin[key]
-                build, folder, st = self.state(key)
-                if "ref" in c:
-                    _, before, old = self.state(c["ref"])
-                else:
-                    before, old = root or self.root, st
-                pairs.append(
-                    {"build": build, "without": [before, old], "with": [folder, st]}
-                )
-            if pairs:
-                out.append(
-                    {
-                        "source": r["source"],
-                        "owner": r["owner"],
-                        "rule": r["rule"],
-                        "pairs": pairs,
-                    }
-                )
+        shutil.rmtree(root)
         return out
 
     def add(self, source, owner, rule, result, **more):
@@ -193,7 +148,6 @@ def judge(
         if d:
             moved.append((c, d))
     info = {"contexts": len(tests), "moved": len(moved), **more}
-    info["keys"] = [r["key"] for _, r in tests[:3]]
     stored = collections.Counter(
         k.split(":", 1)[1] for _, r in tests for k in r.get("stored", {})
     )

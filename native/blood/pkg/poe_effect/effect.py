@@ -141,10 +141,6 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--only", default=",".join(SOURCES))
-    ap.add_argument(
-        "--questions",
-        help="write flagged comparisons here for second_opinion.py, and keep the altered data folders",
-    )
     a = ap.parse_args()
     builds = []
     for b in a.builds:
@@ -156,26 +152,12 @@ def main():
     print(
         f"{time.time() - t:5.1f} s  contexts for {sum(map(bool, hosts.values()))} of {len(lab.skills)} skills"
     )
-    lab.keep = bool(a.questions)
     for name in a.only.split(","):
         SOURCES[name](lab, hosts)
         print(
             f"{time.time() - t:5.1f} s  {name}, {lab.run.evaluated} evaluations so far"
         )
     write(lab, a.work)
-    if a.questions:
-        with open(a.questions, "w") as f:
-            json.dump(
-                lab.questions(
-                    {
-                        "no_effect",
-                        "wrong_direction",
-                        "unexpected_metric",
-                        "out_of_scope",
-                    }
-                ),
-                f,
-            )
 
 
 if __name__ == "__main__":

@@ -67,13 +67,10 @@ in every stage and writes each one's share of boss, clear, Expedition and EHP to
   on a rule `effect.py` flagged. Pass every `effects.json` with its own `--rules`.
 - `note`: a drawback that cannot matter in this build, or a support that does nothing.
 
-## Second opinions
+## Second opinion
 
-Both are leads. The 1.0 datamine decides (`AGENTS.md`).
-
-- The original Python evaluator: add `--questions q.json` to `effect.py`, then run
-  `second_opinion.py`. A rule it applied and Blood does not was probably lost in the rewrite.
-- PoB2: `pkg/poe_pobdiff` covers items, passives and Spirit gems, without DPS.
+PoB2 is a lead, and the 1.0 datamine decides (`AGENTS.md`). `pkg/poe_pobdiff` covers items,
+passives and Spirit gems, without DPS.
 
 `versus_pob.py` takes the parts of a build away one at a time, linked supports included, and compares what each does to one hit, and to one Poison, Bleeding, Ignite and Shock from it, with PoB2. How Ailments overlap during the fight is not compared. Known differences on PoB2's side are listed at the top of the file, each with its reason, and printed when they apply.
 
