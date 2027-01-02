@@ -2770,7 +2770,7 @@ pub fn run_defensive_ehp_upgrade_pass(
     }
 
     // 4. If still below EHP floor on endgame stages, try hybrid defensive Body/Helm bases
-    // (AR+EV / AR+ES / EV+ES) and defensive Spirit auras (Wind Dancer / Ghost Dance / Defiance Banner)
+    // (AR+EV / AR+ES / EV+ES) and another Spirit buff
     // so 2H builds that cannot equip an offhand shield still clear the hard EHP floor cleanly.
     if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) && !stage.is_campaign() {
         let def_base_slots: [sebbuild.poe_types.ItemSlot; 2] = [.Body, .Helmet]
@@ -2857,50 +2857,30 @@ pub fn run_defensive_ehp_upgrade_pass(
         }
     }
 
-    // 5. If still below EHP floor on endgame stages, try enabling a defensive Spirit buff
-    // (Wind Dancer / Ghost Dance / Defiance Banner), swapping out a non-essential offensive
-    // Spirit skill if Spirit capacity is tight.
+    // 5. If still below EHP floor on endgame stages, try another Spirit buff, in the place
+    // of an equipped one if Spirit is tight. Every buff is judged alone first, whatever
+    // it would reserve, and only the four that add most EHP are fitted.
     if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) && !stage.is_campaign() {
-        let def_spirit_names: [str; 3] = ["Wind Dancer", "Ghost Dance", "Defiance Banner"]
-        let (av_s5, av_d5, av_i5) = min_ws_attrs_from_snap(build_eval_snapshot(world, spec, stage, cur_st, cur_res))
-        for dnm in def_spirit_names {
-            if stage.meets_ehp_floor(cur_res.survival()) { break }
-            let .Some(did) = sebbuild.poe_gems.get_skill_by_name(world.gems, dnm) else { continue }
-            let dsk = world.gems.skills[did.to_u64()]
-            let already_on = false
-            for eq in cur_st.skills.view_of() {
-                if eq.enabled && sebbuild.poe_types.norm_key(eq.name) == sebbuild.poe_types.norm_key(dnm) {
-                    already_on = true
-                    break
-                }
-            }
-            if already_on { continue }
-            let max_glv5 = if stage.allow_corrupt_gem_21 { 21i32 } else { 20i32 }
-            let best_lv = 0i32
-            for row in dsk.levels.view_of() {
-                if row.req_lv <= stage.char_lv
-                    && row.gem_lv <= max_glv5
-                    && row.req_str <= av_s5 - 1i32
-                    && row.req_dex <= av_d5 - 1i32
-                    && row.req_int <= av_i5 - 1i32
-                    && row.gem_lv > best_lv
-                {
-                    best_lv = row.gem_lv
-                }
-            }
-            if best_lv <= 0i32 { continue }
-            let def_eq = sebbuild.poe_types.EquippedSkill {
-                name: dsk.name.clone(),
-                gem_lv: best_lv,
-                quality: if stage.is_campaign() { 0i32 } else { 20i32 },
-                supports: [],
-                enabled: true,
-                weapon_sets_mask: 3u8,
-                role: if dsk.is_banner { "banner" } else { "spirit" },
-                granted_by_asc: false,
-                granted_by_item: false,
-            }
-            // Try adding directly first, then swapping out one non-essential offensive Spirit skill.
+        let snap5 = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+        let sp5 = build_spirit_opt_ctx(world, spec, stage, cur_st, snap5, cur_res, false)
+        let buffs = Vec.new<(f64, sebbuild.poe_types.EquippedSkill)>()
+        for id in sp5.pool_skill_ids.view_of() {
+            let sk = world.gems.skills[id.to_u64()]
+            if sk.is_triggered || sk.is_meta || sebbuild.poe_opt_skills_spirit.has_skill_named(cur_st.skills.view_of(), sk.name) { continue }
+            let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(cur_st, sk, stage, 3u8, sp5) else { continue }
+            let alone = clone_build_state(cur_st)
+            alone.skills.push(eq.clone())
+            let r = eval_state(world, spec, stage, alone)
+            evals = evals + 1u64
+            if r.survival() > cur_res.survival() + 1.0 { buffs.push((r.survival(), eq)) }
+        }
+        buffs.sort_by({ (a: (f64, sebbuild.poe_types.EquippedSkill), b: (f64, sebbuild.poe_types.EquippedSkill)) -> std.Ordering =>
+            if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { std.text.cmp(a.1.name, b.1.name) }
+        })
+        for bi in 0u64..buffs.len() {
+            if bi == 4u64 || stage.meets_ehp_floor(cur_res.survival()) { break }
+            let def_eq = buffs[bi].1.clone()
+            // Try adding directly first, then swapping out one Spirit skill.
             let best_sp_st = clone_build_state(cur_st)
             let best_sp_res = clone_sim_result(cur_res)
             let found_sp = false
@@ -2911,8 +2891,6 @@ pub fn run_defensive_ehp_upgrade_pass(
                     let deq = cur_st.skills[drop_idx_i.to_u64()]
                     if !deq.enabled || deq.granted_by_asc || deq.granted_by_item { continue }
                     if deq.role == "boss" || deq.role == "clear" || deq.role == "both" { continue }
-                    let dk = sebbuild.poe_types.norm_key(deq.name)
-                    if dk == "wind dancer" || dk == "ghost dance" || dk == "defiance banner" || dk == "dread banner" { continue }
                     let is_sp_cand = match sebbuild.poe_gems.get_skill_by_name(world.gems, deq.name) {
                         .Some(skid) => sebbuild.poe_opt_skills_spirit.is_persistent_skill(world.gems.skills[skid.to_u64()]),
                         .None => false,
@@ -3255,7 +3233,7 @@ priv fn accept_fun_trial(
 
 // Targeted Fun-criteria upgrade pass when `stage.min_fun_criteria > 0` and the build
 // still sits below the required criterion count. Tests enabling or adding every legal
-// helper (and `Vitality II` on a reservation when legal & Spirit permits), strictly
+// helper (and every persistent link on a reservation), strictly
 // preserving legality, EHP, Chaos Res, IIR, and budget floors.
 pub fn run_fun_criteria_upgrade_pass(
     world: sebbuild.poe_sim.WorldContext,
@@ -3295,21 +3273,8 @@ pub fn run_fun_criteria_upgrade_pass(
     let gem_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
     let qual = if stage.is_campaign() { 0i32 } else { 20i32 }
 
-    let vit_opt: Option<u16> = match sebbuild.poe_gems.get_support_by_name(world.gems, "Vitality II") {
-        .Some(sid) => {
-            let sdef = world.gems.supports[sid.to_u64()]
-            if sdef.obtainable_in_101
-                && sdef.req_level.to_i32() <= stage.char_lv
-                && (stage.max_support_tier <= 0i32 || sdef.tier.to_i32() <= stage.max_support_tier)
-                && (!sdef.is_lineage || stage.allow_lineage)
-            {
-                .Some(sid)
-            } else {
-                .None
-            }
-        },
-        .None => .None,
-    }
+    // Persistent links of the highest legal tier that a reservation can carry.
+    let holds = sebbuild.poe_gems.best_links(world.gems, stage, sebbuild.poe_gems.reserves_spirit)
 
     for _round in 0i32..2i32 {
         if cur_res.fun_criteria_met >= stage.min_fun_criteria {
@@ -3409,45 +3374,29 @@ pub fn run_fun_criteria_upgrade_pass(
                 best_found = true
             }
 
-            // On a reservation, also try attaching Vitality II when legal and Spirit permits.
+            // A reservation can also carry a persistent link that meets the criterion.
             if (sdef.is_banner || sebbuild.poe_opt_skills_spirit.is_persistent_skill(sdef)) && stage.max_links >= 2i32 {
-                match vit_opt {
-                    .Some(vit_id) => {
-                        let has_vit = for esn in trial.skills[target_idx].supports.view_of() {
-                            if sebbuild.poe_types.norm_key(esn) == "vitality ii" { break true }
-                        } else {
-                            false
-                        }
-                        if !has_vit {
-                            let sup_ids = Vec.new<u16>()
-                            let all_ok = true
-                            for esn in trial.skills[target_idx].supports.view_of() {
-                                match sebbuild.poe_gems.get_support_by_name(world.gems, esn) {
-                                    .Some(oid) => sup_ids.push(oid),
-                                    .None => { all_ok = false },
-                                }
-                            }
-                            sup_ids.push(vit_id)
-                            if all_ok && sebbuild.poe_gems.validate_support_group(world.gems, sdef.id, sup_ids.view_of()).ok {
-                                let trial_v = clone_build_state(trial)
-                                trial_v.skills[target_idx].supports.push("Vitality II")
-                                trial_v.skills[target_idx].support_ids = sup_ids
-                                let r_v = eval_state(world, spec, stage, trial_v)
-                                evals = evals + 1u64
-                                let ref_res_v = if best_found { best_res } else { cur_res }
-                                if accept_fun_trial(world, stage, cur_st, cur_res, trial_v, r_v)
-                                    && (r_v.fun_criteria_met > ref_res_v.fun_criteria_met
-                                        || (r_v.fun_criteria_met == ref_res_v.fun_criteria_met && r_v.objective > ref_res_v.objective + 1e-7)
-                                        || (!best_found && r_v.fun_criteria_met > cur_res.fun_criteria_met))
-                                {
-                                    best_st = clone_build_state(trial_v)
-                                    best_res = clone_sim_result(r_v)
-                                    best_found = true
-                                }
-                            }
-                        }
-                    },
-                    .None => (),
+                let base_ids = sync_skill_support_ids(world.gems, trial.skills[target_idx].supports.view_of())
+                if base_ids.len() != trial.skills[target_idx].supports.len() || base_ids.len().to_i32() >= stage.max_links - 1i32 { continue }
+                for link in holds.view_of() {
+                    if base_ids.contains(link) { continue }
+                    let sup_ids = base_ids.clone()
+                    sup_ids.push(link)
+                    if !sebbuild.poe_gems.validate_support_group(world.gems, sdef.id, sup_ids.view_of()).ok { continue }
+                    let linked = clone_build_state(trial)
+                    linked.skills[target_idx].supports.push(world.gems.supports[link.to_u64()].name.clone())
+                    linked.skills[target_idx].support_ids = sup_ids
+                    let r_v = eval_state(world, spec, stage, linked)
+                    evals = evals + 1u64
+                    let ref_res_v = if best_found { best_res } else { cur_res }
+                    if accept_fun_trial(world, stage, cur_st, cur_res, linked, r_v)
+                        && (r_v.fun_criteria_met > ref_res_v.fun_criteria_met
+                            || (best_found && r_v.fun_criteria_met == ref_res_v.fun_criteria_met && r_v.objective > ref_res_v.objective + 1e-7))
+                    {
+                        best_st = linked
+                        best_res = r_v
+                        best_found = true
+                    }
                 }
             }
         }
