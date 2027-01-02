@@ -1,6 +1,8 @@
 // What an item's own lines do after a kill, after a hit, or to enemies in your Presence.
 // Onslaught: Keywords.txt:2501-2505. Intimidate: 2730-2733. Critical Weakness: 1979-1983.
-// ASSUMPTIONS.md G-MECH-20.
+// Assumption: two weapons take turns swing by swing, an Impale that only a Critical Hit inflicts
+// counts with the critical share of the expected damage, and a random Charge is a Frenzy Charge one
+// time in three. Enemies cast no Curses, so lines against them are worth too little.
 namespace sebbuild.poe_sim_timeline
 
 // stat_descriptions_1.0.tsv:9374, a fixed distance.

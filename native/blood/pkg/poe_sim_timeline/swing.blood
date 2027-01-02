@@ -7,13 +7,14 @@ namespace sebbuild.poe_sim_timeline
 // damage at all (is_area_damage). poe2wiki.net/wiki/Strike: such a strike
 // hits every enemy within the swing, any other hits one target.
 //
-// The width of a swing is in none of these sources. The three arcs below
+// Assumption: the width of a swing is in none of these sources. The arcs below
 // are estimates from each gem's wording, and the only estimates here.
 const STAB_ARC_DEG: f64 = 60.0     // "stab", "strike with your dagger"
 const SLASH_ARC_DEG: f64 = 120.0   // "slash", "cleave"
 const SWATHE_ARC_DEG: f64 = 180.0  // "a wide swathe"
 const AROUND_ARC_DEG: f64 = 360.0  // "targets around you"
-// A Shade dashing through enemies hits those its path touches.
+// A Shade dashing through enemies hits those its path touches. Assumption: that path is 1 m wide, as
+// no source gives it. Area of Effect lengthens the stabs but never widens the path.
 const DASH_PATH_HALF_M: f64 = 0.5
 const GRASP_DURATION_S: f64 = 6.0
 
@@ -42,6 +43,8 @@ pub fn swing_of(skill: str) -> Swing {
         "blade of night" => Swing {
             range_m: 0.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SWATHE_ARC_DEG, ambush_dash_m: 7.8, landing_m: -0.4,
         },
+        // Not counted: the Shade of Shadow Extraction that Backstabs a target Engulfed in Darkness
+        // (Shadow_Extraction.txt:51-66). Something else has to Engulf it first.
         "shadow extraction" | "cyclone" => Swing { arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG },
         // Throws knives. Its spin carries the character forward on every use.
         "whirling blades" => Swing { dash_m: 6.0, ambush_dash_m: 6.0 },
@@ -73,9 +76,10 @@ pub fn PackReplay.set_swing(mut p: PackReplay, skill: str, weapon_m: f64, added_
     p.ambush_reach_m = if p.swing.ambush_dash_m > p.swing.dash_m { p.swing.ambush_dash_m } else { 0.0 }
 }
 
-/// The attack's Area of Effect as a multiplier of its radii. Assumption (ASSUMPTIONS.md
-/// G-CLR-08): a melee attack that deals area damage without a radius of its own also
-/// reaches that much further, or less far. Call after `set_swing`.
+/// The attack's Area of Effect as a multiplier of its radii. Assumption: a melee
+/// attack that deals area damage without a radius of its own also reaches that much further,
+/// or less far. No source says so, but Cyclone.txt calls its strike area damage and gives it more
+/// Area of Effect by quality, which would do nothing for the spin otherwise. Call after `set_swing`.
 pub fn PackReplay.set_area(mut p: PackReplay, radius_scale: f64, melee_area: bool) {
     p.reach_grows = melee_area && p.swing.arc_deg > 0.0
     p.scale_radii(radius_scale)

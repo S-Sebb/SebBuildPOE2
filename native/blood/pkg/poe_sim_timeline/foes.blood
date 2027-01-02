@@ -1,8 +1,12 @@
 // Where the enemies of a pack stand, and how they walk up to the character.
 //
-// ASSUMPTIONS.md G-CLR-01. Speed, reach and the share of ranged monsters come from the 611
+// Speed, reach and the share of ranged monsters come from the 611
 // monsters in PoB2 0.28 Data/Spectres.lua, which is generated from the game files. 10 units are
 // a metre, and the character's own `base_speed` of 37 is on the same scale.
+//
+// Not simulated: an enemy's Detection Range ending Stealth, hits of Shades and delayed explosions
+// ending it, the next pack walking before the current one is dead, and Slows, Freeze or Stun
+// holding an enemy back.
 namespace sebbuild.poe_sim_timeline
 
 // `baseMovementSpeed` of the 446 melee monsters in metres per second: the middle of each tenth.
@@ -13,10 +17,11 @@ const FOE_RANGED_SHARE: f64 = 0.27
 const FOE_REACH_M: f64 = 1.2
 // poe2db.tw/us/Monster, Monster Rare Stats: base_movement_velocity_+% 10.
 const RARE_FOE_SPEED: f64 = 1.10
-// From how far a monster notices a character outside Stealth. Nothing in the game data says.
+// Assumption: from how far a monster notices a character outside Stealth. Nothing in the game data says.
 // The owner (2027-01-02, from memory): a circle about as wide as the screen is high. Estimate
 // of half that height: 8.5 to 10 m are visible to each side of a 16:9 screen, 9/16 of that is
-// 4.8 to 5.6 m, and a tilted camera shows a little more (G-CLR-01).
+// 4.8 to 5.6 m, and a tilted camera shows a little more. With 4 m or 8 m
+// 12 saved stages change by at most 12% in Clear and 18% in Expedition, and hardly in their order.
 const FOE_NOTICE_M: f64 = 5.5
 
 @derive(Copy)
@@ -142,7 +147,8 @@ fn closing_s(d: f64, stop: f64, own: f64, foe: f64) -> f64 {
 
 // How near the next target must be before the attack starts. Across the gap between packs only
 // the weapon's range, a dash, a zone or a throw count. The gap ends at the range the weapon has on
-// its own, so added range shortens the walk.
+// its own, so added range shortens the walk. Assumption: Cyclone stops between packs and
+// walks, which is faster with nobody to hit.
 fn start_m(p: PackReplay, first: bool, ambush: bool) -> f64 {
     let zone = if first && !p.swing.zone_grows { 0.0 } else { p.strike_zone_m(0i32) }
     let m = std.f64.max(std.f64.max(if first { p.weapon_m } else { p.reach_m }, p.swing.dash_m), std.f64.max(zone, p.throw_m))

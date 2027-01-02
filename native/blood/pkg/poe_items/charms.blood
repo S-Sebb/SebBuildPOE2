@@ -1,5 +1,9 @@
 // Reads a Charm from its base and its lines. The one place that knows what a Charm line does:
-// the replays, the search and the guides all ask here. ASSUMPTIONS.md G-MECH-33.
+// the replays, the search and the guides all ask here.
+//
+// Not counted: Energy Shield Recharge on use, the Ignited Ground of Beira's Anguish, the Recoup of
+// The Forsaken Bangle, Arakaali's Gift, damage while a Charm is active, Charm effect, uses without
+// charges, Mana per use, and the random Charm of Legacy of Elevore.
 namespace sebbuild.poe_items
 
 // PoB2 0.28 Data/Bases/flask.lua:5-134 (generated from the game files), the same as

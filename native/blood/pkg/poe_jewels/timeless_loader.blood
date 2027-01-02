@@ -1,5 +1,9 @@
 // Pure-Blood Timeless Jewel loader & evaluator calling `sebbuild.timeless_engine` directly.
 // Loads `data/poe2db_1.0/timeless_passives_1.0.json` into flat pure-Blood arrays.
+//
+// Assumption: which notable a seed gives at which place comes only from PoB2 pull request #3194, which
+// no PoB2 release contains. The passives and their values match poe2db.tw/us/Heroic_Tragedy and
+// /us/Undying_Hate (2027-01-01). Compare the seed in game or on a trade site before buying.
 namespace sebbuild.poe_jewels
 
 pub struct TimelessNotableDef {

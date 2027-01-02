@@ -8093,7 +8093,7 @@ test "one Eviscerate link setup can sustain both MAA roles with WS3 Engage" {
     }
 }
 
-test "G-MON-01 benchmark keeps Pinnacle separate and scales Expedition targets once" {
+test "benchmark keeps Pinnacle separate and scales Expedition targets once" {
     let stage = mk_test_stage_w14b(95i32, true)
     let (boss, _) = build_boss_enemy_profile(stage)
     let (clear, life, target) = build_clear_enemy_profile(stage)

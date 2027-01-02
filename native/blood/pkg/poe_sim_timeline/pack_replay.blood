@@ -4,7 +4,7 @@ namespace sebbuild.poe_sim_timeline
 // Never award completion to a short replay, even with no recorded OOM.
 pub const PACK_TIME_LIMIT: f64 = 36000.0
 
-// Validation scenarios only. G-CLR-01 is a project benchmark, not monster data, and the
+// Assumption: the packs, their order and the gaps are our benchmark, not monster data, and the
 // same for every build. Preserve one character/session across all target deaths.
 @derive(Copy, Eq, Show)
 pub enum PackLayout {
@@ -27,7 +27,10 @@ pub struct PackReplay {
     pub warm: i32 = 0i32,
     // Every pack takes the next ordinary layout.
     pub mixed: bool = false,
-    // No use goes on into a second group. Nothing in the game data says how close groups stand.
+    // No use goes on into a second group. Assumption: nothing in the game data says how close groups
+    // stand or whether all are there at once. Any gap from 3.5 to 11 m gave nearly the same damage,
+    // but the strongest Sword builds ran out of Mana with one group per use. So that has to be
+    // survivable too.
     pub one_group_per_use: bool = false,
     pub weapon_m: f64 = 1.3,        // weapon and Strike Range
     pub land_m: f64 = 1.3,          // the weapon alone
@@ -116,7 +119,8 @@ fn life_spread(number: i32) -> f64 {
 }
 
 // poe2db.tw/us/Monster, Monster Magic / Rare Stats: monster_life_+%_final_from_rarity 148 and
-// 700. Their modifiers are left out (G-CLR-01).
+// 700. Assumption: their modifiers are left out. Of 122 only Increased Life and Extra Energy
+// Shield add to it, and no source says how often they occur.
 const MAGIC_LIFE: f64 = 2.48
 const RARE_LIFE: f64 = 8.0
 
@@ -137,7 +141,7 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
 pub const WALK_M_S: f64 = 3.7
 
 // Metres from a finished pack until the next one, where it stands, is in weapon range.
-// No source gives the spacing on real maps.
+// Assumption: no source gives the spacing on real maps.
 pub fn PackReplay.gap_m(p: PackReplay) -> f64 {
     match p.layout {
         .Off => 0.0,
@@ -148,7 +152,7 @@ pub fn PackReplay.gap_m(p: PackReplay) -> f64 {
     }
 }
 
-// Eviscerate.txt:49-60,253-257. The benchmark permits one adjacent pack.
+// Eviscerate.txt:49-60,253-257. Assumption: a use goes on into one neighbouring pack at most.
 fn eviscerate_reaches_next(p: PackReplay, kills: i32) -> bool {
     if p.layout == .Off || p.one_group_per_use { return false }
     let growth = 1.0 + 0.10 * std.num.min(kills, 10i32).to_f64()

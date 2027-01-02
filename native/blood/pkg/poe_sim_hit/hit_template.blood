@@ -10,6 +10,7 @@ pub const DT_COLD: u64 = 2u64
 pub const DT_LIGHT: u64 = 3u64
 pub const DT_CHAOS: u64 = 4u64
 
+// Keywords.txt:5660-5675: 50% less Critical Damage Bonus for each time it did not roll one.
 pub const INEVITABLE_CRIT_BONUS_PER_REROLL: f64 = -0.50
 pub const RAGE_BASE_MAX: i32 = 30i32
 pub const FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC: f64 = 0.25

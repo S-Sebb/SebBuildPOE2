@@ -1,6 +1,6 @@
 // Boosts of single uses of the main attack. Keywords.txt:1821-1833 (Ancestral), 7180-7188
 // (Vampiric), 7239-7257 (Boosted). Each source has its own interval, and the next use that
-// can take a ready Boost takes it. ASSUMPTIONS.md G-MECH-17.
+// can take a ready Boost takes it. Assumption: both Echoes hit what the Strike hit.
 namespace sebbuild.poe_sim_timeline
 
 const ADVANTAGE_COOLDOWN_S: f64 = 2.0

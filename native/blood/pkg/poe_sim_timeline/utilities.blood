@@ -149,8 +149,8 @@ pub fn compute_remnant_effect_mult(st: TimelineState, cfg: TimelineConfig, t: f6
 /// Return completed integer seconds accumulated for Stoicism I/II
 /// (`Stoicism_II.txt`: "gain 5% more Damage every second, up to 20%").
 // The bonus "resets if you Dodge Roll or use a Travel Skill" (live Stoicism_II page).
-// Walking keeps it. A player rolls on the way to each pack and once per
-// `dodge_interval_s` of standing in one (G-CLR-05), and boss fights have their own
+// Walking keeps it. Assumption: a player rolls on the way to each pack and once per
+// `dodge_interval_s` of standing in one, as no source says how often people do, and boss fights have their own
 // repositioning at the same interval.
 fn reset_stoicism(mut st: TimelineState) {
     st.stoicism_s = 0.0
@@ -481,10 +481,11 @@ pub fn record_mana_leech_instance(
 const FLAME_RANGE_M: f64 = 8.5
 const FLAME_LIFE_S: f64 = 25.0
 // How near you must be to collect any Remnant. Flames of Chayula are Remnants
-// (Into_the_Breach.txt: tag Remnant), so they get no value of their own. ASSUMPTIONS.md
-// G-MECH-13. No game file, patch note or wiki page gives the base radius, so 3 m is an
+// (Into_the_Breach.txt: tag Remnant), so they get no value of their own.
+// Assumption: no game file, patch note or wiki page gives the base radius, so 3 m is an
 // estimate: pathofexile.com/forum/view-thread/3959903 reports 7-10 Flames kept in the
 // hideout with heavy investment, and picking up ones beyond the 5 m sight range.
+// What is collected grows with its square, so lines that raise it depend strongly on this.
 pub const REMNANT_PICKUP_M: f64 = 3.0
 
 // Flames appear evenly over the circle around you, so standing still collects the share
@@ -995,7 +996,7 @@ priv fn gain_direct_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, ex
 priv fn explode_shade(mut st: TimelineState, damage: f64) {
     if damage <= 0.0 { return }
     st.total_direct_dmg = st.total_direct_dmg + damage
-    // G-FUN-06 excludes transit, dead targets, bosses and Expedition.
+    // For the comfort checks. Excludes transit, dead targets, bosses and Expedition.
     if st.scenario == .Clear && st.pack_travel_s <= 0.0 && st.mob_hp > 0.0 {
         st.shade_pack_procs = st.shade_pack_procs + 1i32
         st.shade_pack_damage = st.shade_pack_damage + damage
@@ -1606,8 +1607,8 @@ pub fn step_utility_casts_session(
                     engage.leech + (if vampiric { 0.30 } else { 0.0 }),
                 )
             }
-            // Hitting a Parried enemy explodes around it. ASSUMPTIONS.md G-MECH-10: the enemy
-            // itself is not counted among those hit.
+            // Hitting a Parried enemy explodes around it. Assumption: the enemy itself is
+            // not among those hit. "An explosion around them" does not say, and this is the cautious reading.
             if can_gen_fc && st.util.engage_hit_acc + std.f64.clamp(st.util.engage_hit_chance, 0.0, 1.0) >= 1.0 - 1e-9 {
                 // An Echo repeats the stab, not the explosion.
                 let once = if boosted { engage.damage[boost & 1u64] / engage.damage[boost] } else { 1.0 }
@@ -1657,7 +1658,9 @@ pub fn step_utility_casts_session(
                     let _ = gain_direct_frenzy(mut st, engage_charges(st.util), cfg.max_fc, st.util.base_extra_fc_pct + st.util.engage_extra_fc_pct)
                 }
             }
-            // GGPK Data/Misc.lua:340 base_weapon_swap_duration_ms = 0. ASSUMPTIONS.md G-CLR-04.
+            // GGPK Data/Misc.lua:340 base_weapon_swap_duration_ms = 0. Assumption: so the swap
+            // takes no time, although "increased Weapon Swap Speed" exists (Vaal_Orb.txt:1131). The game
+            // swaps by itself (Keywords.txt:4485).
             let eng_dt = std.f64.max(0.10, eff_eng_atk_s)
             st.util.next_engage_t = t + std.f64.max(eng_dt, st.util.engage_cd_s)
             return finish_utility_cast_session_ex(

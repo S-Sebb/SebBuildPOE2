@@ -1,4 +1,4 @@
-// What one equipped Charm does, and how much of a fight it covers. ASSUMPTIONS.md G-MECH-33.
+// What one equipped Charm does, and how much of a fight it covers.
 namespace sebbuild.poe_types
 
 // What uses a Charm up (implicit_lines in bases_1.0.json).

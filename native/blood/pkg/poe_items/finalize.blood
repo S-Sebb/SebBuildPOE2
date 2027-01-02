@@ -1111,6 +1111,7 @@ pub fn finalize_item_with(
     local_out.spirit = if loc.no_spirit { 0.0 } else { loc.spirit_flat }
 
     if base.item_class == "Mana Flasks" && (flags & FLAG_LAVIANGAS_SPIRITS) != 0u64 {
+        // Laviangas_Spirits.txt:59-63. Assumption: the middle roll if the item names none.
         let red_val: f64 = glob[sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT.to_u64()]
         let red_pct: f64 = if red_val != 0.0 { red_val } else { 75.0 }
         let mps: f64 = 185.0 * (1.0 - red_pct / 100.0) * q_mult / 2.0

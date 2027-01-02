@@ -768,7 +768,8 @@ fn load_special_mods_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fai
     }
 }
 
-// The snapshot has no price for an Alloy. crafted_mods_1.0.json has the exchange rates of poe2db.
+// The snapshot has no price for an Alloy. crafted_mods_1.0.json has the exchange rates of poe2db
+// of 2027-01-02, later than the snapshot.
 fn load_crafted_prices_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let raw = std.sys.Fs.read(path)?
     let cur = std.json.Cursor.new(raw.view_of()).field("crafts")?

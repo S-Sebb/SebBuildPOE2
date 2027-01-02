@@ -1,8 +1,13 @@
-// Damage over time that enemies leave on the character. ASSUMPTIONS.md G-MECH-18.
+// Damage over time that enemies leave on the character.
 //
 // The same standard enemy as the EHP attacks every 0.7 s. Each attack that lands has a chance to
 // inflict an Ailment that then takes Life until it ends. Bleeding and Poison go past Energy
 // Shield (Keywords.txt:148-160, 505-519), Ignite does not.
+//
+// Assumption: the character stands still, so Bleeding is not doubled. Not counted: Corrupted Blood
+// (monsters inflict 40% of damage as it, poe2db.tw/us/Monster_Modifiers, but how often is unknown),
+// flasks that end or prevent an Ailment, immunities that need a helmet type, an Archon or a shape,
+// and lines against a second Ailment or against Bleeding from deflected hits.
 namespace sebbuild.combat_sim
 
 pub const ENEMY_ATTACK_S: f64 = 0.7
@@ -160,7 +165,8 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
     let es_recoup = if has_es { g.es_recoup_per_hit } else { 0.0 }
     let gains = es_back + recharge + es_recoup > 0.0 || g.any_life()
     if !bleeding && !poisoned && ignites <= 0.0 && !gains { return free }
-    // Gains can outrun the average attack, a fight's larger hits still kill.
+    // Assumption: gains never make a build last more than three times as long. They can outrun the
+    // average attack, but a fight's larger hits still kill.
     let most = if gains { 3.0 * free } else { free }
     let t_bleed = time_affected(if bleeding { a.bleed_chance } else { 0.0 }, 0.0, hit.lands, a.bleed_s, most / lands, g.every_s)
     let t_poison = time_affected(if poisoned { a.poison_chance } else { 0.0 }, 0.0, hit.lands, a.poison_s, most / lands, g.every_s)

@@ -7,6 +7,7 @@ namespace sebbuild.poe_validators
 // 1. Skill Gem Slot Budget (9 base + Unset Rings + free ascendancy/item skills)
 // ---------------------------------------------------------------------------
 
+// PoB2 0.28 Modules/CalcSetup.lua:1026, and Data/Bases/ring.lua:97 for the Unset Ring.
 pub const BASE_SKILL_GEM_SLOTS: i32 = 9i32
 pub const ASCENDANCY_SKILL_MAX_LEVEL: i32 = 20i32
 pub const ASCENDANCY_SKILL_MAX_QUALITY: i32 = 0i32

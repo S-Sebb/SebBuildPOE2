@@ -148,7 +148,7 @@ fn independent_reference(
     benchmark
 }
 
-// G-FUN-01: compare complete same-stage alternatives before comfort selection.
+// Compare complete same-stage alternatives before comfort selection.
 // Re-evaluate retained loadouts under the current budget and predecessor. An
 // imported score or a different stage cannot become a damage reference.
 fn benchmark_finalists(

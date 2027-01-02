@@ -1,11 +1,13 @@
 // Charms of a replay. They use themselves, so nothing here is an input the player makes.
 //
 // A kill gives half the monster's Power in charges (Keywords.txt:2834-2844). Checkpoints fill
-// Charms, so every boss starts with full ones. Packs start half full, the middle of what a long
-// map run holds. A Charm cannot be used again while it runs, and of two with the same base only
-// one runs at a time (poe2wiki.net/wiki/Charm). ASSUMPTIONS.md G-MECH-33.
+// Charms, so every boss starts with full ones. Assumption: packs start half full, the
+// middle of what a long map run holds. A Charm cannot be used again while it runs, and of two with the same base only
+// one runs at a time (poe2wiki.net/wiki/Charm).
 namespace sebbuild.poe_sim_timeline
 
+// The search fills three. The official 1.0.0 patch notes raised the limit to six, although the
+// keyword text still says three.
 pub const MAX_CHARMS: u64 = 3u64
 
 @derive(Copy)

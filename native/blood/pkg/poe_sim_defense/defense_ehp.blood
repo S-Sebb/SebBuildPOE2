@@ -368,7 +368,7 @@ priv fn evasion_in_fight(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex
 // "Defend with X% of Armour" as extra Armour against hits: the best source counts, like PoB2's
 // ArmourDefense (CalcDefence.lua:1496). `es_share` is the Energy Shield's part of everything the
 // enemy has to take, `crits` the share of hits that are critical, `reduction` what Armour prevents
-// of a standard hit, `charm` the share of a fight a Charm doubles Armour. ASSUMPTIONS.md G-MECH-32.
+// of a standard hit, `charm` the share of a fight a Charm doubles Armour.
 priv fn defend_extra(s: sebbuild.poe_types.StatBlock, combat: bool, es_share: f64, crits: f64, reduction: f64, charm: f64) -> f64 {
     let always = if s.get(sebbuild.poe_types.STAT_DEFEND_DOUBLE_ARMOUR) > 0.0 { 1.0 } else { 0.0 }
     let not_low = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_DEFEND_NOT_LOW_ES_PCT) / 100.0 - 1.0)
@@ -1532,7 +1532,7 @@ pub fn wind_dancer_stages_for(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStat
     sebbuild.combat_sim.wind_dancer_stages(evasion, accuracy, ex.unlucky_evade, cap, ex.wind_dancer_lv, every_s)
 }
 
-// What the standard enemy's attacks give back. ASSUMPTIONS.md G-MECH-30.
+// What the standard enemy's attacks give back (`combat_sim/gains_in_burst.blood`).
 priv fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, wind_dancer: f64, evade: f64, boss: bool, combat: bool, every_s: f64) -> sebbuild.combat_sim.BurstGains {
     let s = ws_stats.stats
     let g = sebbuild.combat_sim.BurstGains {

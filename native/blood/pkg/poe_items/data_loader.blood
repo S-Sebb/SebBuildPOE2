@@ -853,7 +853,7 @@ pub fn load_item_database(poe2db_dir: str) -> ItemDatabase needs { std.sys.Fs } 
     load_item_database_with(poe2db_dir, gems)?
 }
 
-// The Genesis Tree (ASSUMPTIONS.md G-MECH-15). Altered Collarbones desecrate an item with an
+// The Genesis Tree. Altered Collarbones desecrate an item with an
 // otherworldly affix, which then is its one desecrated affix like any other.
 fn load_genesis_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
     let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read genesis_mods_1.0.json", path) }
@@ -909,6 +909,8 @@ pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -
     load_base_ward(mut db, std.path.join(poe2db_dir, "Runic_Ward.txt"))?
     load_augments_into(mut db, std.path.join(poe2db_dir, "augments_1.0.json"))?
     load_all_mod_tables_into(mut db, std.path.join(poe2db_dir, "mods_json"))?
+    // special_currencies_1.0.json beside it is read by nothing. It is the only copy of what Vaal
+    // cultivation, corruption and Orbs of Sacrifice can add. crafting_101_extras.json is for reading too.
     load_special_mods_into(mut db, std.path.join(poe2db_dir, "special_mods_1.0.json"))?
     load_genesis_mods_into(mut db, std.path.join(poe2db_dir, "genesis_mods_1.0.json"))?
     load_bloodforged_mods_into(mut db, std.path.join(poe2db_dir, "bloodforged_mods_1.0.json"))?

@@ -162,7 +162,7 @@ fn settle_pools(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.co
 }
 
 // Mana that still comes back to full in the last third of a pack replay dipped and settled.
-// Of 1,908 such replays none ran dry in 600 packs. Otherwise `mana_lasts` decides (G-CLR-01).
+// Of 1,908 such replays none ran dry in 600 packs. Otherwise `mana_lasts` decides.
 fn mana_settles(st: TimelineState, cfg: TimelineConfig) -> bool {
     cfg.blood_magic || cfg.replay.goal() == 0i32 || st.late_mana >= 0.99 * cfg.max_mana
 }
@@ -181,6 +181,9 @@ const MANA_FALL: f64 = 2.5
 // more before it levels off, which looks no different from a loss that empties it, so play on:
 // 240 packs, and 600, ten maps without a break, if it still falls there. A cast that fails
 // decides, not the trend, which a little more damage can tip. Also returns the steps that took.
+// Of 72 replays that did not come back, 54 levelled off and lasted 600 packs, often near 35%, where
+// Low Mana makes skills cheaper. This gets all 54 right and 14 of the 18 that ran dry. The other 4
+// fail 1 to 4 casts between 240 and 600 packs.
 pub fn mana_lasts<C>(
     cfg: TimelineConfig, ctx: C, hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
 ) -> (bool, i32) {
@@ -1418,7 +1421,8 @@ pub fn simulate_timeline_with_ctx<C>(
 
         let raw_step_dt: f64 = if consumed_fc > 0i32 {
             // PoB2 act_str.lua, Eviscerate preDamageFunc: an opening swing at normal speed
-            // that does not hit, then every Strike at 480% more Attack Speed.
+            // that does not hit, then every Strike at 480% more Attack Speed. Assumption: PoB2 only says
+            // it "seems to be" so, and no other source says anything. Without that swing it would be faster.
             let per_strike_dt: f64 = std.f64.max(0.05, eff_atk_time_s / 5.8)
             eff_atk_time_s + per_strike_dt * charge_strikes.to_f64()
         } else if cfg.is_infernal_step {
@@ -1470,8 +1474,9 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
-        // Perforate.txt:50-96 and ASSUMPTIONS.md G-MECH-09. Keep the three-tick contact
-        // estimate, but only final strikes drill. Clip contacts at the fight boundary.
+        // Perforate.txt:50-96. Assumption: the drill stays on a target for three hits of one weapon.
+        // The gem gives its interval and length, not that time, and PoB2 0.28 counts six because it
+        // "seems to last 0.8 sec". Only final strikes drill. Clip contacts at the fight boundary.
         let drill_ticks = 0i32
         if cfg.perforate_drill_hit_ratio > 0.0 || cfg.perforate_drill_ratio > 0.0 {
             st.perforate_idx = (st.perforate_idx + 1i32) % 3i32

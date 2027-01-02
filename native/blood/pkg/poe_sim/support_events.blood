@@ -50,6 +50,8 @@ priv const ARMOUR_IMPLOSION_AD: [f64; 40] = [
 
 // The attacks a support triggers on the main skill's hits. A tier 1 Impaling Blade does
 // not Impale, tier 3 does once and tier 5 three times and is 4.5 m long instead of 4.
+// Assumption: the blade is a line 1 m wide, because only its length is known, and a strike that does
+// not Impale leaves stored Impales alone.
 priv fn set_triggered_hits(
     mut g: sebbuild.poe_sim_timeline.StateGains, ws: sebbuild.poe_types.ResolvedWeaponSetStats,
     enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile, tpl: sebbuild.poe_sim_hit.SkillHitTemplate,

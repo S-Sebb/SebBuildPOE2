@@ -1,4 +1,4 @@
-// The Charms a weapon set fights with, and the Spirit one of them brought. ASSUMPTIONS.md G-MECH-33.
+// The Charms a weapon set fights with, and the Spirit one of them brought.
 namespace sebbuild.poe_sim
 
 // "Charms cannot be Used", on an item rather than in the tree, leaves them equipped but idle.

@@ -375,7 +375,7 @@ pub fn validate_rare_item_policy(
         errs.push("more birthed affixes than the Genesis Tree gives")
     }
     if sebbuild.poe_types.too_many_bloodforged(affixes) { errs.push("Maximum 1 Bloodmark per item") }
-    // BUILD_PRINCIPLES.md section 0: rare weapons carry only damage up to Mid.
+    // Rare weapons carry only damage up to Mid.
     if is_weapon && is_generic_only_tier(tier) {
         for a in affixes { if sebbuild.poe_types.is_bloodforged_affix(a) { errs.push("Bloodforged affix on a weapon before Late"); break } }
     }

@@ -1,6 +1,7 @@
 // Exact PoE2 1.0 mechanics constants and formulas for `sebbuild.combat_sim`.
 namespace sebbuild.combat_sim
 
+// Keywords.txt:416.
 pub const LEECH_HIT_DAMAGE_CAP: f64 = 40000.0
 pub const BLEED_BASE_DPS_FRAC: f64 = 0.3
 pub const BLEED_AGGRAVATED_MULT: f64 = 2.0

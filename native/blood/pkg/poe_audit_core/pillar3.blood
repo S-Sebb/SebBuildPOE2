@@ -283,7 +283,7 @@ pub fn audit_pillar_3_playfeel(
                         "Shroud has level ${sk.gem_lv}. More levels mostly add Mana cost, so look for a bug in the search or the simulator")
                 }
             }
-            // 3.6b The largest Physical hit, which EHP hides behind avoidance (G-DEF-07).
+            // 3.6b The largest Physical hit, which EHP hides behind avoidance.
             if sp.min_phys_hit > 0.0 && sim.phys_hit < sp.min_phys_hit {
                 push_finding(
                     mut findings,

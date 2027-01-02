@@ -19,7 +19,7 @@ pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport)
 // Of 328 saved stages, 2 failed only here and none only at level 75 or at 68 with another reset.
 const LOW_MAP_LEVEL: i32 = 68i32
 
-// G-CLR-01. Candidates fight only the first of these packs (`sample_of`). Every build meets the same
+// Candidates fight only the first of these packs (`sample_of`). Every build meets the same
 // packs: Clear cannot exceed the Life that is there, so other packs give other numbers.
 pub fn sustain_cases(stage: sebbuild.poe_types.StageSpec) -> Vec<SustainCase> {
     let own = monster_level(stage)
@@ -56,7 +56,7 @@ pub fn marks_after(seen: u8, tl: sebbuild.poe_types.TimelineReport) -> u8 {
     tl.replay_marks | (seen & sebbuild.poe_sim_timeline.MARK_SECOND_GROUP)
 }
 
-// G-CLR-06. Campaign stages have no measured pack layouts of their own. Borrow the
+// Assumption: the game data gives no pack sizes or spacing for campaign areas. Borrow the
 // ordinary endgame ones at the stage's level, with fewer packs for a shorter area.
 pub const CAMPAIGN_PACKS: i32 = 15i32
 
@@ -89,7 +89,7 @@ priv fn SustainCase.campaign_failure(c: SustainCase, tl: sebbuild.poe_types.Time
     "${c.name}: ${tl.oom_events} casts without Mana, lowest Mana ${std.f64.floor(10.0 * tl.min_mana_pct) / 10.0}%${if tl.mana_settles { "" } else { " and falling to empty on a longer map" }}, lowest Life ${std.f64.floor(10.0 * tl.min_life_pct) / 10.0}%$life"
 }
 
-// G-CLR-01. Lower levels and alternate reset modes
+// Lower levels and alternate reset modes
 // are sustain sensitivities only, never extra observations in the score.
 @derive(Copy)
 pub struct LayoutScores {
@@ -108,7 +108,7 @@ pub struct LayoutScores {
     pub manual_seen: u64 = 0u64,
     pub manual_repeated: u64 = 0u64,
     // Least EHP of weapon sets 1 and 2, and in the worst second, over the scored replays.
-    // Pools that pay for skills settle there, which a sample may end too early to show (G-MECH-11).
+    // Pools that pay for skills settle there, which a sample may end too early to show.
     pub ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
     pub fight_ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
     pub low_ehp: f64 = std.f64.INFINITY,

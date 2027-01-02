@@ -1,6 +1,7 @@
 // How often the standard enemy uses a Charm up, and what Charms then take off its damage.
 // The enemy is the one of the EHP: one attack every 0.7 s with all five damage types.
-// ASSUMPTIONS.md G-MECH-33.
+// Assumption: it hits only while the character fights, not while it walks, and evaded and blocked
+// attacks use up nothing.
 namespace sebbuild.poe_sim_defense
 
 // Attacks that land until one of them succeeds, when each that landed adds `growth` to the chance.
@@ -16,9 +17,10 @@ fn expected_attacks(chance: f64, growth: f64) -> f64 {
     sum
 }
 
-// Chance of a Light Stun per attack that lands, the same rule as G-MECH-01: Physical counts
+// Chance of a Light Stun per attack that lands, the rule of PoB2 CalcDefence.lua: Physical counts
 // twice, a Melee attack a third more, less than 15% is none, and Energy Shield that holds
-// the hit halves it.
+// the hit halves it. Assumption: it only uses up Charms and never interrupts a channel, which the
+// exported notes say. So the boss damage of a long channel such as Worldcutter is an upper end.
 priv fn light_stun_chance(
     ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, armour: f64, base: f64, chaos: f64,
 ) -> f64 {

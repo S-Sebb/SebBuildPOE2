@@ -8,6 +8,9 @@
 //    sum of the stage objectives.
 // 3. The balance floors compare finished builds of all starts of the stage, each
 //    with its full replays. A probe that no start finished on sets no bar.
+//
+// At Chase the best boss, Clear and Expedition numbers often come from different builds, so no
+// build may reach all three floors. The closest one is then taken.
 namespace sebbuild.poe_optimizer
 
 // A build that misses a limit or runs dry is none to measure others against.

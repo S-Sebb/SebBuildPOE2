@@ -6,10 +6,11 @@ namespace sebbuild.poe_sim_timeline
 // poe2wiki.net/wiki/Projectile: only one projectile of a use can hit the same
 // target unless the skill says otherwise, and the rest fly on. A chain goes to
 // the nearest target that no projectile of the use has hit yet, within 6 metres
-// (Keywords.txt:818-827). Forks are not followed.
+// (Keywords.txt:818-827). Not counted: Forks, Spectral Impales and the Gas Cloud of
+// Pestilent Volley, whose explosions come at once.
 //
-// No source gives a distance to throw from or the angle between projectiles of
-// an attack that normally throws one (ASSUMPTIONS.md G-MECH-27).
+// Assumption: no source gives a distance to throw from or the angle between projectiles of
+// an attack that normally throws one.
 pub const THROW_FROM_M: f64 = 6.0
 // A fan whose knives may all hit one target is thrown from closer.
 pub const FAN_FROM_M: f64 = 3.0

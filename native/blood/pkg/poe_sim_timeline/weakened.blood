@@ -1,6 +1,11 @@
 // What Curses and other debuffs take from the enemies that can attack the player.
-// ASSUMPTIONS.md G-MECH-34. One running average over time and over the living enemies of the
+// One running average over time and over the living enemies of the
 // pack; the walk from one pack to the next does not count, because nobody attacks there.
+//
+// Assumption: Electrocuted, Heavy Stunned and Pinned enemies resist the next one of its kind like
+// Frozen ones do in PoB2, and a weapon set that holds a Curse but is played in no replay gets the
+// weakness of the other set. Not counted: Maim and Hinder (movement only), Taunt, Light Stuns, and
+// that Blinded enemies have no Critical Damage (at most 1.8%).
 namespace sebbuild.poe_sim_timeline
 
 // Infernal_Cry.txt:55, Ancestral_Cry.txt:54.

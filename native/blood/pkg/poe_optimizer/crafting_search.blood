@@ -1,5 +1,9 @@
 // What currency can do to a finished rare. Each way gives items that the search simulates like
 // any other. Nothing here ranks a modifier.
+//
+// Not simulated or searched: the skills of Lament, Portent and Absent Amulets, the two random
+// Notables of Distorted and Twisted Amulets, Refined Catalysts on jewels, sanctifying with an Omen
+// of Sanctification, and the attack speed "while missing Runic Ward" of an Alloy.
 namespace sebbuild.poe_optimizer
 
 // The crafted modifiers no ordinary affix gives: Perfect and Corrupted Essences and Alloys

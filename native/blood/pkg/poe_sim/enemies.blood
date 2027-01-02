@@ -19,9 +19,10 @@ fn campaign_level(char_lv: i32) -> i32 { std.num.clamp(char_lv, 1i32, 68i32) }
 // Modules/Data.lua:310 and Modules/ConfigOptions.lua:2056.
 const BOSS_ATTACK: f64 = 1.5 * 4.0
 
-/// G-DEF-06. The EHP a build keeps even in the worst second of a fight: half of what its stage
+/// The EHP a build keeps even in the worst second of a fight: half of what its stage
 /// asks for (owner, 2027-01-02). The acts ask for none, so there it is what an ordinary boss of
 /// the act deals in that second.
+/// Assumption: the values of the acts.
 pub fn worst_second_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
     if !stage.is_campaign() { return 0.5 * stage.min_pob_ehp }
     let level = sebbuild.poe_mechanics.clamp_monster_level(monster_level(stage))

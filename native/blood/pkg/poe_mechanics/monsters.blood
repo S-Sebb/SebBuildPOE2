@@ -124,6 +124,8 @@ pub const UBER_EVASION_MEAN: f64 = 1.0 + 116.0 / 7.0 / 100.0
 pub const PINNACLE_BOSS_ELE_PEN_PCT: f64 = 3.0 // 15 / 5
 pub const UBER_BOSS_ELE_PEN_PCT: f64 = 8.0     // 40 / 5
 
+// Assumption: benchmarks for the tier 3 and the Uber Arbiter. poe2db.tw/us/Monster gives the Arbiter
+// 990% of a normal monster's Life, but not the bonuses of unique and endgame bosses.
 pub const SCENARIO_HP_ARBITER_T3: i64 = 5040000i64
 pub const SCENARIO_HP_UBER: i64 = 22600000i64
 

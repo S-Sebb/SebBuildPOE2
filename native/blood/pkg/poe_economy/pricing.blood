@@ -2,6 +2,9 @@
 // Pure-Blood implementation of PoE2 1.0 pricing rules with fixes:
 //   - ItemCost carries sebbuild.poe_types.PriceSource (Live/Table/Fallback/Unknown)
 //   - TimeLost jewel fallback respects sebbuild.poe_types.StageTier
+//
+// Assumption: rare items have no market price, so their cost is an estimate by affix tier. Real
+// prices early in a league can be higher.
 namespace sebbuild.poe_economy
 
 @derive(Copy, Eq, Show)
@@ -591,8 +594,8 @@ fn t1_mult_for(n_t1: i32) -> f64 {
 }
 
 // An otherworldly affix needs an Altered Collarbone on top of the work of any desecration
-// (market_snapshot_1.0.json, abyss). Birthed affixes have no market price. They cost what a
-// desecrated one of the same kind costs, as an unverified estimate.
+// (market_snapshot_1.0.json, abyss). Assumption: birthed affixes have no market price. They cost what a
+// desecrated one of the same kind costs, which is unverified.
 fn otherworldly_extra(db: EconomyDb, a: sebbuild.poe_types.ValidatedAffix) -> f64 {
     if a.mod_name.starts_with("GenesisTree") { db.abyss_prices.lookup("altered collarbone") ?? 1.0 } else { 0.0 }
 }
@@ -607,7 +610,7 @@ fn can_have(tags: [str], m: BloodforgedOdds) -> bool {
 
 /// What one Bloodforged affix costs on top of the item. The mark turns into any affix the vial
 /// can give this base, and an item takes only one, so one needs as many bases and vials as there
-/// are outcomes before finishing the item that got it. All outcomes count as equally likely,
+/// are outcomes before finishing the item that got it. Assumption: all outcomes are equally likely,
 /// because the game data only says which are possible. 0 if the base cannot have it.
 pub fn bloodforged_cost_div(db: EconomyDb, base_name: str, item_class: str, mod_name: str) -> f64 {
     let pre = sebbuild.poe_types.BLOODFORGED_PREFIX
@@ -628,8 +631,8 @@ pub fn bloodforged_cost_div(db: EconomyDb, base_name: str, item_class: str, mod_
 }
 
 // Return (total_rare_div, special_mod_surcharge_div).
-/// What a Dusk, Gloam, Penumbra or Tenebrous base adds to the price of a rare. No source
-/// gives a price (docs/ASSUMPTIONS.md, G-MECH-22).
+/// What a Dusk, Gloam, Penumbra or Tenebrous base adds to the price of a rare.
+/// Assumption: no source gives a price.
 pub const ROOM_BASE_DIV: f64 = 2.0
 
 pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.LiteralItem, tier: sebbuild.poe_types.StageTier) -> (f64, f64) {
@@ -1429,6 +1432,7 @@ fn equipment_upgrades(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> f64 
     let n = std.num.max(it.socket_count, it.augments.len().to_i32())
     let sockets = n.to_f64() * (db.currency_prices.lookup_str("artificer's orb") ?? 0.0)
     if !it.catalyst.is_empty() {
+        // Assumption: one Catalyst gives 1% quality, which makes this a ceiling.
         return sockets + it.catalyst_quality.to_f64() * (db.currency_prices.lookup("${sebbuild.poe_types.norm_key(it.catalyst)} catalyst") ?? 1.0)
     }
     let cls = item_class_for_item(db, it)

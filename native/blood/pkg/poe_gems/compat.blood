@@ -6,6 +6,12 @@
 //   - Fixed-point add_skill_types propagation
 //   - 448-bit family conflict bitset ([u64; 7], covers all 400 unique gemFamily IDs)
 //   - Duplicate support check within a group
+//
+// Not simulated: the blades of Blade Vortex, which orbit at 1.5 m and hit on their own (only its
+// Extracting hit counts, against any target), so its numbers are too low. These work with two
+// daggers but have no card in the data, so no build can take them: Cluster, Concussive,
+// Electrocution, Fire, Freezing, Null, Poison and Weaver's Trap, and the item skills Bonespear
+// Field, Guillotine, Hollow Form, Voltaic Barrier, Fragments of the Past and Maligaro's Extraction.
 namespace sebbuild.poe_gems
 
 pub const RPN_OR: u16 = 0xFF01u16

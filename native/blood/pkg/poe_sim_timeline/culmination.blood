@@ -67,6 +67,8 @@ priv fn spend_combo(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f6
 
 // Every hit meets the one boss, so a whole use counts Parried. In packs Engage Parries only the
 // enemy it stabs, and each hit on that one counts it in `pack_parried_more`.
+// Not counted: that a Parried enemy of a pack cannot Evade. Parry itself needs an enemy attack and
+// is not simulated.
 pub fn boss_is_parried(st: TimelineState, t: f64) -> bool { st.scenario.is_boss() && t < st.util.parried_until - 1e-9 }
 
 fn pack_parried_more(st: TimelineState, t: f64) -> f64 {

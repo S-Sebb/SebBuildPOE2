@@ -2,6 +2,9 @@
 // All visual, auto-trigger, and tactile other-fun sources are bitmask-gated on `activated_mask`.
 namespace sebbuild.poe_sim_defense
 
+// Assumption: the seven checks, their limits and the points are our judgement of what feels good,
+// not game data. Only what happens in the replay counts, never a buff that only changes numbers.
+
 // Bitmask flags for observable flashy visuals, automatic triggers, and tactile other-fun mechanics.
 // Bits 0..19: Visual sources (Criterion B)
 pub const FUN_VIS_HERALD: u64 = 1u64 << 0u64
@@ -267,6 +270,9 @@ pub fn evaluate_fun_detailed_with(
         + (if crit_g { 1i32 } else { 0i32 })
 
     // Mobility & Blink
+    // Assumption: a slow Blink costs 60 Spirit and the Dodge Roll without making the character more
+    // mobile. So it is worth less the longer its cooldown, and adds to another fast travel skill only
+    // while it is quick.
     let blink_pts: f64 = if blink_ready {
         12.0 * std.f64.min(1.0, std.f64.exp(0.70 * std.f64.ln(1.6 / std.f64.max(1.0, blink_cd))))
     } else {

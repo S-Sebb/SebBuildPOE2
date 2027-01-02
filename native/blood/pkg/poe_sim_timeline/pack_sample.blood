@@ -24,7 +24,7 @@ priv const SLOW_PACK_S: f64 = 15.0
 
 priv const TURNS: [PackLayout; 3] = [.Standard, .Spread, .Wide]
 
-// Share of a map's Life that stands in each ordinary layout (ASSUMPTIONS.md G-CLR-01).
+// Share of a map's Life that stands in each ordinary layout. Assumption: no source gives the mix.
 pub fn PackLayout.share(layout: PackLayout) -> f64 {
     match layout {
         .Standard => 0.45,

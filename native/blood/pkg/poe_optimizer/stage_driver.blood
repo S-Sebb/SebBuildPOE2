@@ -12751,7 +12751,7 @@ priv fn append_clear_link_repairs(
     evals
 }
 
-// G-FUN-05 uses the slower set's simulated movement speed. A fast rare
+// The travel speed check uses the slower set's simulated movement speed. A fast rare
 // base and a socket can reach the criterion together even though neither
 // change wins alone. Keep the original finalists for the damage comparison.
 // bases_1.0.json:40147-40174 and augments_1.0.json:5386-5403.

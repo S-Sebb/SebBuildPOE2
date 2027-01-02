@@ -1,6 +1,10 @@
 // Sand Disks that act on their own: the one Sandblast keeps around the character
 // (Sandblast.txt:120-150) and the one Sand of the Dunes leaves where it Heavy Stuns an enemy
-// (Sand_of_the_Dunes.txt:30-46). ASSUMPTIONS.md G-MECH-21.
+// (Sand_of_the_Dunes.txt:30-46).
+//
+// Assumption: Zerphi's Infamy adds its 50 Glory to the 100 of Sandblast, because both use the same
+// stat, and disk hits inflict no Ailments. Not counted: the Blood Pool an expiring Vampiric disk
+// leaves (537 Physical damage a second for 4 seconds at level 20, and Blood Ground).
 namespace sebbuild.poe_sim_timeline
 
 const DISK_TICK_S: f64 = 0.15

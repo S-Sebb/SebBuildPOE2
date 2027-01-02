@@ -1748,7 +1748,7 @@ pub fn build_boss_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuil
         poise_threshold: mp.poise_threshold.to_f64() * mp.poise_threshold_mult,
         ele_threshold: mp.ailment_threshold.to_f64(),
     }
-    // ASSUMPTIONS.md G-MON-01. Less Life than one hit deals would show a boss that is
+    // Less Life than one hit deals would show a boss that is
     // always at full Life: Clash without its penalty, and no last third for Execute.
     (prof, (if stage.tier == .Chase { sebbuild.poe_mechanics.SCENARIO_HP_UBER } else { sebbuild.poe_mechanics.SCENARIO_HP_ARBITER_T3 }).to_f64())
 }
@@ -1788,7 +1788,7 @@ priv fn expedition_from_clear(clr: sebbuild.poe_sim_hit.EnemyDefenseProfile, mob
         poise_threshold: clr.poise_threshold * 1.5,
         ele_threshold: clr.ele_threshold * 1.5,
     }
-    // G-FUN-01 scales both per-monster life and the actual rotation target.
+    // Scales both per-monster life and the actual rotation target.
     let exp_hp: f64 = mob_hp * WAVE_LIFE
     (prof, exp_hp, target_hp * WAVE_LIFE)
 }
@@ -5796,7 +5796,8 @@ priv fn most_es(s: sebbuild.poe_types.ResolvedWeaponSetStats) -> f64 {
 }
 
 // The character as a hit meets it: costs, drains and damage to oneself keep the pools
-// below their maximum even when leech keeps up (G-MECH-11).
+// below their maximum even when leech keeps up. PoB2 assumes full pools and no Corrupted Blood.
+// Assumption: the replay has no enemy damage, so this is the state at the start of a burst.
 fn set_pools(mut hurt: sebbuild.poe_types.ResolvedWeaponSetStats, whole: sebbuild.poe_types.ResolvedWeaponSetStats, left: sebbuild.poe_types.HitPools) {
     hurt.max_life = whole.max_life * left.life
     hurt.max_mana = whole.max_mana * left.mana
@@ -8976,7 +8977,7 @@ priv fn set_parried(mut rf: TimelineRunFlags, ws_stats: sebbuild.poe_types.Resol
 }
 
 // Engage.txt: +0.8 metres to Melee Strike Range, on top of the sword's own range. The stab and
-// the explosion both deal area damage, so Area of Effect scales them (ASSUMPTIONS.md G-CLR-08).
+// the explosion both deal area damage, so Area of Effect scales them (`PackReplay.set_area`).
 priv fn set_engage_area(
     mut rf: TimelineRunFlags, world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8,
     eq: sebbuild.poe_types.EquippedSkill, ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, is_boss: bool,
@@ -10333,14 +10334,16 @@ pub fn unspent_ascendancy(world: WorldContext, stage: sebbuild.poe_types.StageSp
     std.num.max(0i32, stage.asc_pts - spent)
 }
 
-// Audit A #41: Explicitly translate `poe_sim_timeline.ACT_*` bits into
-// `poe_sim_defense.FUN_*` category bits (never pass raw `ACT_*` mask into `fun_eval`).
+// Assumption: a trigger that does next to nothing is no fun. Comet never counts, because the
+// replay does not attribute its casts.
 priv fn shade_fun_mask(procs: i32, damage: f64, total: f64) -> u64 {
     if procs < 4i32 || !total.is_finite() || total <= 0.0 || !damage.is_finite() || damage < 0.08 * total { return 0u64 }
     sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES | sebbuild.poe_sim_defense.FUN_AUTO_VOLATILE_SHADES
         | sebbuild.poe_sim_defense.FUN_OTHER_VOLATILE_SHADES
 }
 
+// Explicitly translate `poe_sim_timeline.ACT_*` bits into `poe_sim_defense.FUN_*` category
+// bits (never pass raw `ACT_*` mask into `fun_eval`).
 priv fn translate_act_to_fun_mask(act_mask: u64) -> u64 {
     let fm: u64 = 0u64
     if (act_mask & sebbuild.poe_sim_timeline.ACT_BEHEAD) != 0u64 {
@@ -10390,7 +10393,7 @@ priv fn translate_act_to_fun_mask(act_mask: u64) -> u64 {
         || (act_mask & sebbuild.poe_sim_timeline.ACT_SHROUD) != 0u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_FLAG_HAS_FAST_TRAVEL
     }
-    // G-FUN-02: the stat-only banners and Archon grant no credit. A
+    // The stat-only banners and Archon grant no credit. A
     // generic warcry cast is not evidence of Ancestral Cry projectiles.
     if (act_mask & sebbuild.poe_sim_timeline.ACT_BATWING_BRUME) != 0u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_OTHER_MISC
@@ -13333,7 +13336,7 @@ priv fn evaluate_ordered_windows(
                 sampled.observe(c, rep)
                 fights.push((rep.pools.clone(), rep.low_pools.clone(), rep.charm_cover))
                 keep_weakest(mut weak, mut weak_seen, c_ws, rep.weakness)
-                // G-FUN-06 counts explosions on the two denser layouts.
+                // Volatile Shades count for comfort by their explosions on the two denser layouts.
                 if c.replay.layout != .Wide {
                     shade_procs += rep.shade_pack_procs
                     shade_damage += rep.shade_pack_damage
@@ -13609,7 +13612,7 @@ priv fn evaluate_ordered_windows(
     let move_speed: f64 = std.f64.min(ws1_stats.move_speed_pct, ws2_stats.move_speed_pct)
     let iir: f64 = std.f64.max(ws1_stats.item_rarity_pct, ws2_stats.item_rarity_pct)
     let fun_ex = sebbuild.poe_sim_defense.FunEvalExtras.default()
-    // G-FUN-03..05: do not assign an invented cooldown or 9m reach to
+    // Do not assign an invented cooldown or 9m reach to
     // every utility tagged Travel. Only Rending Dash proves both here.
     let travel_ws = match find_primary_skill(state, "clear", state.primary_clear_skill) {
         .Some(sk) => active_ws_for_skill(sk, 1u8),

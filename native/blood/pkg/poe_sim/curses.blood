@@ -74,6 +74,7 @@ fn resolve_curse(
     let c = sebbuild.poe_sim_timeline.CurseEntry.empty()
     c.active = true
     c.max_target_level = curse_level_cap(lv)
+    // Refused with a Curse that weakens enemies, because what it puts on you is not simulated.
     c.reflected = sk.supports.contains("Atziri's Allure")
     c.cooldown_s = m.cooldown_s
     // Every Curse gains 0.5% increased Magnitude per 1% quality.

@@ -37,7 +37,8 @@ pub fn campaign_act_ilvl_cap(act: i32) -> i32 {
     }
 }
 
-// Endgame stage level.
+// Assumption: levels a player reaches without playing for months. The passive points below are
+// level - 1 + 24 from quests (Quest_us.txt), without Expedition Boons.
 pub fn endgame_stage_level(name: str) -> i32 {
     match name {
         "Early" => 75i32,

@@ -113,7 +113,7 @@ pub struct StageSpec {
     pub budget_cap_div: Option<f64>,
     pub require_ele_res_cap: bool,
     pub min_pob_ehp: f64,
-    // The largest Physical hit both weapon sets must survive, 0 for no minimum (G-DEF-07).
+    // The largest Physical hit both weapon sets must survive, 0 for no minimum.
     pub min_phys_hit: f64 = 0.0,
     pub max_respec_from_prev: Option<i32>,
     pub target_pob_ehp: Option<f64> = .None,
@@ -150,8 +150,10 @@ pub fn StageSpec.meets_ehp_floor(s: StageSpec, total_ehp: f64) -> bool {
     if s.strict_ehp_floor { total_ehp > s.min_pob_ehp } else { total_ehp >= s.min_pob_ehp }
 }
 
-/// G-DEF-07. A Physical hit below the stage minimum, written as the EHP that misses its own
+/// A Physical hit below the stage minimum, written as the EHP that misses its own
 /// minimum by the same share. Searches that lift `survival` then lift whichever of the two is short.
+/// For comparison with the minimums, the medians of 664 saved public PoB2 files are 1,956, 2,866,
+/// 4,334 and 6,406 at level 65-79, 80-89, 90-94 and 95-100. Some characters are in there twice.
 pub fn StageSpec.hit_as_ehp(s: StageSpec, phys_hit: f64) -> f64 {
     if s.min_phys_hit <= 0.0 || phys_hit >= s.min_phys_hit { return std.f64.INFINITY }
     std.f64.max(1.0, s.min_pob_ehp * std.f64.max(0.0, phys_hit) / s.min_phys_hit)
@@ -161,8 +163,10 @@ pub fn StageSpec.hit_as_ehp(s: StageSpec, phys_hit: f64) -> f64 {
 /// stage only if both minimums are met.
 pub fn SimResult.survival(r: SimResult) -> f64 { std.f64.min(r.sim_ehp_min, r.hit_cap) }
 
-/// G-MECH-18. Chance in percent for an enemy attack that lands to inflict Bleeding and Poison, on a
+/// Chance in percent for an enemy attack that lands to inflict Bleeding and Poison, on a
 /// map with one modifier for each. https://poe2db.tw/us/Waystones, the middle of each group's range.
+/// Assumption: every endgame map has these two, because no source gives their frequency, and the
+/// waystones of Early, Mid, Late and Chase are of the low, middle, top and uber group.
 pub fn StageSpec.map_ailments(s: StageSpec) -> (f64, f64) {
     if s.is_campaign() { return (0.0, 0.0) }
     match s.stage_num {

@@ -3,8 +3,9 @@ namespace sebbuild.poe_sim_timeline
 // Viper's Bite (Vipers_Bite.txt:38-76). A stab turns the regular Poison on its target
 // into Necrotic Poison, which has no limit (Keywords.txt:546-554), and starts its
 // duration anew. If that is enough, a serpent bites twice, when it emerges and when its
-// jaws shut. Every bite inflicts Necrotic Poison of its own. ASSUMPTIONS.md G-MECH-23:
-// the bites come with the stab, and their area does not grow with kills.
+// jaws shut. Every bite inflicts Necrotic Poison of its own.
+// Assumption: the bites come with the stab, as no source gives their delay, and Poison beyond the
+// limit ends instead of turning. Not counted: 5% more area for each kill of the serpent.
 const BITES: f64 = 2.0
 const LURED_FROM: f64 = 0.10        // of the Ailment Threshold, as predicted damage
 const BITE_RADIUS_M: f64 = 1.8

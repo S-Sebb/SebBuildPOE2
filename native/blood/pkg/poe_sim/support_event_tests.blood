@@ -77,7 +77,7 @@ test "W31 supports Mobility affects moving clear and Maim rewards later hits" {
     }
 }
 
-test "G-FUN manual casts and stat buffs do not establish trigger credit" {
+test "manual casts and stat buffs do not establish trigger credit" {
     let stats = sebbuild.poe_sim_timeline.ACT_WAR_BANNER | sebbuild.poe_sim_timeline.ACT_DREAD_BANNER
         | sebbuild.poe_sim_timeline.ACT_DEFIANCE_BANNER | sebbuild.poe_sim_timeline.ACT_ARCHON
     assert translate_act_to_fun_mask(stats) == 0u64

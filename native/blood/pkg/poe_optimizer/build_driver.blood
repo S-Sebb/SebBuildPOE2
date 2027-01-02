@@ -377,6 +377,7 @@ fn filter_stages(
 
 // Independent progressions kept side by side.
 priv const PATH_WIDTH: u64 = 3u64
+// Assumption: a preference for fewer changes, small against any real gain.
 // In log damage for each passive refunded and bought again.
 priv const REBUY_COST: f64 = 0.004
 

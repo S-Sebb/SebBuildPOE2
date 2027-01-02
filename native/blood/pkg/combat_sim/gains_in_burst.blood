@@ -1,6 +1,9 @@
-// What comes back to the character while the hits of a burst arrive. ASSUMPTIONS.md G-MECH-30.
+// What comes back to the character while the hits of a burst arrive.
 //
 // Averages of a long fight against the standard enemy, never the best moment of a buff.
+// PoB2 leaves recovery over time out of its EHP, so these count in the EHP of a fight only.
+// Assumption: no Ghost Shrouds or Wind Dancer stages are stored at the start, and Bleeding, Poison
+// and Ignite interrupt Recharge too, as poe2wiki.net/wiki/Energy_shield says of any loss of Life.
 namespace sebbuild.combat_sim
 
 const RECENTLY_S: f64 = 4.0

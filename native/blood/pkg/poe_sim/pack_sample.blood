@@ -1,10 +1,14 @@
 namespace sebbuild.poe_sim
 
 // How candidates are scored: the first packs of the same replays that score a finished
-// stage (`sustain_cases`, G-CLR-09), so that reach, walking, dashes and area count wherever
+// stage (`sustain_cases`), so that reach, walking, dashes and area count wherever
 // builds are compared. An attack that stays within its pack meets the three layouts in turn
 // in one fight. Eviscerate carries on into the next pack, which depends on all the packs
 // around it, so it fights each layout on its own, and its few uses only even out over more.
+//
+// Assumption: the number of packs is a choice between accuracy and time. Against the full replays
+// of 32 finished endgame stages the Clear of the first packs is off by about 4%, at most 20%, and by
+// 54% for an illegal one that runs out of Mana.
 @derive(Copy)
 struct PackSample {
     warm: i32,

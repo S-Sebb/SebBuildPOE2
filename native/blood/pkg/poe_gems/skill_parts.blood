@@ -10,7 +10,8 @@ struct SkillParts {
     hits: f64 = 1.0,
     cannot_poison: bool = false,
     throw: sebbuild.poe_types.ThrowSpec = sebbuild.poe_types.ThrowSpec {},
-    // While Dual Wielding.
+    // While Dual Wielding. Assumption: a use that hits with both weapons takes their mean time, like
+    // one that alternates and like PoB2 0.28 (CalcOffence.lua:3439).
     dw_hits: f64 = 1.0,
     dw_speed: f64 = 1.0,
     dw_damage: f64 = 1.0,
