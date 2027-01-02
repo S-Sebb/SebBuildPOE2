@@ -112,7 +112,6 @@ fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
 fn is_non_derived_sentinel_stat(id: u16) -> bool {
     id == sebbuild.poe_types.STAT_BLOOD_PRICE_PCT ||
     id == sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT ||
-    id == sebbuild.poe_types.STAT_ELE_TO_CHAOS_100 ||
     id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES ||
     id == sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE ||
     id == sebbuild.poe_types.STAT_UNMODIFIABLE ||
