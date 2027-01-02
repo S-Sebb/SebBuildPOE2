@@ -1,0 +1,25 @@
+// End-to-end simulation checks for Elemental Active Spells in `poe_sim`.
+namespace sebbuild.poe_sim
+
+test "W2B-SP1 Fire, Cold, and Lightning spells load and resolve via poe_sim world context" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let spell_names = [
+            "Arc", "Spark", "Ball Lightning", "Orb of Storms", "Lightning Conduit",
+            "Fireball", "Flameblast", "Firestorm", "Ember Fusillade", "Solar Orb",
+            "Frostbolt", "Ice Nova", "Frost Bomb", "Comet", "Eye of Winter",
+            "Freezing Shards", "Frost Darts", "Icestorm", "Elemental Storm", "Tornado",
+        ]
+        for name in spell_names {
+            let sid = sebbuild.poe_gems.get_skill_by_name(world.gems, name) ?? 65535u16
+            assert sid != 65535u16
+            let spec = world.gems.skills[sid.to_u64()]
+            assert spec.is_spell
+            assert spec.levels.len() >= 28u64
+            let sd = sebbuild.poe_sim_timeline.spell_delivery_for(
+                sebbuild.poe_types.norm_key(name), 20i32, 0i32, sebbuild.poe_sim_timeline.SpellDeliveryFlags {}, 0.0, 0i32,
+            )
+            assert sd.active
+        }
+    }
+}

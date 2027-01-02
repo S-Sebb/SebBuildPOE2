@@ -2500,6 +2500,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     }
     let supp_skills = ggpk_supplemental_skills()
     append_ranged_skills(mut supp_skills)
+    for ps in ggpk_elemental_spells() { supp_skills.push(ps.clone()) }
     for ps in supp_skills {
         let nk = sebbuild.poe_types.norm_key(ps.spec.name)
         if !seen_skill_norm.contains(nk) {

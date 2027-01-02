@@ -9636,6 +9636,7 @@ priv fn run_template_timeline_impl(
         mace_cfg: mace_cfg,
         volley: volley,
         ranged_ammo: sebbuild.poe_sim_timeline.ranged_ammo_spec_for(sk_low, eff_gem_lv),
+        spell_delivery: sebbuild.poe_sim_timeline.spell_delivery_for(sk_low, eff_gem_lv, eq_skill.quality + sup_meta.gem_quality_bonus, sebbuild.poe_sim_timeline.SpellDeliveryFlags { gemling_alt_quality: rflags.gemling_alt_quality }, 0.0, 0i32),
         orbit: if sk_low == "blade vortex" {
             sebbuild.poe_sim_timeline.orbit_skill(eff_gem_lv, std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64()), rflags.gemling_alt_quality)
         } else { sebbuild.poe_sim_timeline.OrbitSkill {} },

@@ -1076,6 +1076,9 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             hit.attack_time_s
         }
+        if cfg.spell_delivery.active && cfg.spell_delivery.channel_time_mult > 1.0 {
+            eff_atk_time_s = eff_atk_time_s * cfg.spell_delivery.channel_time_mult
+        }
         let cooldown_floor: f64 = if cfg.primary_cooldown_s > 0.0 {
             let cd_period: f64 = cfg.primary_cooldown_s / std.num.max(1i32, cfg.primary_max_uses).to_f64()
             cd_period / khatal_cdr_mult(st, cfg, t)
@@ -1380,6 +1383,9 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             hit.attack_time_s
         }
+        if cfg.spell_delivery.active && cfg.spell_delivery.channel_time_mult > 1.0 {
+            eff_atk_time_s = eff_atk_time_s * cfg.spell_delivery.channel_time_mult
+        }
         let base_rage_gain = if is_melee && !no_damage && h_tot > 0.0 {
             rage_from_hit(st, cfg, hit.rage_on_hit) + (if cfg.primary_medved && !hit.medved_blocked && start_life > hit.life_cost { 0.20 * rage_cap(st, cfg) } else { 0.0 })
         } else { 0.0 }
@@ -1582,6 +1588,15 @@ pub fn simulate_timeline_with_ctx<C>(
             0.0
         } else {
             (h_tot + bf_fire_hit_bonus) * n_hits.to_f64() * dw_mult * frac
+        }
+        let spell_pack_mult: f64 = 0.0
+        if cfg.spell_delivery.active && !no_damage {
+            let sd = eval_spell_delivery(cfg.spell_delivery, mut st.spell_state, t, is_boss, eff_atk_time_s)
+            if sd.active {
+                let extra_r = sd.bonus_phys_ratio + sd.bonus_fire_ratio + sd.bonus_cold_ratio + sd.bonus_light_ratio + sd.bonus_chaos_ratio
+                st_dmg = st_dmg * sd.single_target_mult + h_tot * extra_r * frac
+                spell_pack_mult = sd.pack_mult
+            }
         }
         // Support gems cull Rare and Unique enemies only.
         let gem_culls = cfg.gains.culls && cfg.replay.size() > 0i32 && pack_power(cfg, st.packs_killed) == 5.0
@@ -1830,7 +1845,8 @@ pub fn simulate_timeline_with_ctx<C>(
             let cov_m: f64 = if is_seq_chain {
                 std.f64.max(0.15, hit.chain_splash_mult * area_cov * ms_cov * w_cov)
             } else {
-                std.f64.max(0.15, (if cfg.volley.thrown() { volley_pack_mult } else { hit.base_pack_mult }) * area_cov * proj_cov_m * ms_cov * w_cov)
+                let base_pm = if cfg.volley.thrown() { volley_pack_mult } else if spell_pack_mult > 0.0 { spell_pack_mult } else { hit.base_pack_mult }
+                std.f64.max(0.15, base_pm * area_cov * proj_cov_m * ms_cov * w_cov)
             }
             let cd: f64 = eff_st * cov_m
             if has_u32(fl, HIT_FLAG_HAS_EONYRS) && h_pl > 0.0 {

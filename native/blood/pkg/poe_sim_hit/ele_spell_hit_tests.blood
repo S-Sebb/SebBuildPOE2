@@ -1,0 +1,107 @@
+// Unit tests for Elemental Active Spell hit scaling in `poe_sim_hit`:
+// added flat spell damage (100% effectiveness in PoE2 1.0), cast speed,
+// spell crit chance & damage bonus, spell/elemental increased/more multipliers.
+namespace sebbuild.poe_sim_hit
+
+priv fn make_ele_spell_spec(name: str, flat_dt: u64, ct: f64, lo: f64, hi: f64, crit: f64, mana: f64) -> sebbuild.poe_types.SkillSpec {
+    sebbuild.poe_types.SkillSpec {
+        flat_damage_type: flat_dt,
+        id: 1u16,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: "",
+        gem_class: "Skill Gems",
+        is_attack: false,
+        is_spell: true,
+        is_melee: false,
+        is_projectile: true,
+        is_aoe: true,
+        is_spirit: false,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: ct,
+        cooldown_s: 0.0,
+        base_spirit: 0.0,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: [
+            sebbuild.poe_types.SkillLevelRow {
+                gem_lv: 20i32, req_lv: 90i32, req_str: 0i32, req_dex: 0i32, req_int: 157i32,
+                attack_dmg_pct: 0.0, flat_min: lo, flat_max: hi, mana_cost: mana, spirit_cost: 0.0,
+                crit_chance_pct: crit, extra_val: 0.0,
+            },
+        ],
+    }
+}
+
+test "W2B-SP1 spell hit scaling: added flat, cast speed, spell crit, elemental more" {
+    let sb_base = sebbuild.poe_types.StatBlock.new()
+    let ws_base = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 500.0, 0u64, sb_base)
+    let enemy = EnemyDefenseProfile.zero()
+    let eq = sebbuild.poe_types.EquippedSkill { name: "Arc", gem_lv: 20i32, quality: 0i32 }
+    let arc_spec = make_ele_spell_spec("Arc", 3u64, 1.1, 31.0, 585.0, 9.0, 81.0)
+    let opts = TemplateBuildOptions.default()
+    opts.is_lightning_skill = true
+    let tpl_base = build_skill_hit_template_with_opts(ws_base, arc_spec, eq, [], enemy, opts)
+    let dyn0 = HitDynState.default()
+    let out_base = evaluate_template_hit(tpl_base, dyn0)
+
+    // Base Arc L20 avg = (31 + 585) / 2 = 308 Lightning; base cast time 1.1s; base crit 9%
+    assert approx_eq(out_base.attack_time_s, 1.1, 0.001)
+    assert approx_eq(out_base.crit_chance, 0.09, 0.001)
+    // With 9% crit and 100% crit dmg bonus, expected crit multiplier = 1.09
+    assert approx_eq(out_base.post_mit[3u64], 308.0 * 1.09, 0.5)
+
+    // Now add flat lightning damage (50-150 -> +100 avg at 100% effectiveness), +50% cast speed,
+    // +100% spell crit chance, +50% spell crit dmg bonus, +25% more spell lightning dmg.
+    let sb_scaled = sebbuild.poe_types.StatBlock.new()
+    sb_scaled.set(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN, 50.0)
+    sb_scaled.set(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX, 150.0)
+    sb_scaled.set(sebbuild.poe_types.STAT_CAST_SPEED, 50.0)
+    sb_scaled.set(sebbuild.poe_types.STAT_SPELL_CRIT_CHANCE_INC, 100.0)
+    sb_scaled.set(sebbuild.poe_types.STAT_SPELL_CRIT_DMG_BONUS, 50.0)
+    sb_scaled.set(sebbuild.poe_types.STAT_MORE_SPELL_LIGHT_DMG_PCT, 25.0)
+    let ws_scaled = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 500.0, 0u64, sb_scaled)
+    let tpl_scaled = build_skill_hit_template_with_opts(ws_scaled, arc_spec, eq, [], enemy, opts)
+    let out_scaled = evaluate_template_hit(tpl_scaled, dyn0)
+
+    assert approx_eq(out_scaled.attack_time_s, 1.1 / 1.5, 0.001)
+    assert approx_eq(out_scaled.crit_chance, 0.18, 0.001)
+    // (308 + 100) * 1.25 * (1 + 0.18 * 1.50) = 510 * 1.27 = 647.7
+    assert approx_eq(out_scaled.post_mit[3u64], 408.0 * 1.25 * (1.0 + 0.18 * 1.5), 1.0)
+}
+
+test "W2B-SP1 Fireball and Comet scale on Fire and Cold channels respectively" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.set(sebbuild.poe_types.STAT_INC_SPELL, 100.0)
+    sb.set(sebbuild.poe_types.STAT_GLOB_FIRE_MIN, 10.0)
+    sb.set(sebbuild.poe_types.STAT_GLOB_FIRE_MAX, 30.0)
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 500.0, 0u64, sb)
+    let enemy = EnemyDefenseProfile.zero()
+    let dyn0 = HitDynState.default()
+
+    let fb_spec = make_ele_spell_spec("Fireball", 1u64, 1.2, 266.0, 399.0, 7.0, 104.0)
+    let fb_eq = sebbuild.poe_types.EquippedSkill { name: "Fireball", gem_lv: 20i32, quality: 0i32 }
+    let fb_opts = TemplateBuildOptions.default()
+    fb_opts.is_fire_skill = true
+    let fb_out = evaluate_template_hit(build_skill_hit_template_with_opts(ws, fb_spec, fb_eq, [], enemy, fb_opts), dyn0)
+    assert fb_out.post_mit[1u64] > 600.0 && fb_out.post_mit[2u64] == 0.0 && fb_out.post_mit[3u64] == 0.0
+
+    let cm_spec = make_ele_spell_spec("Comet", 2u64, 2.4, 787.0, 1181.0, 13.0, 173.0)
+    let cm_eq = sebbuild.poe_types.EquippedSkill { name: "Comet", gem_lv: 20i32, quality: 0i32 }
+    let cm_opts = TemplateBuildOptions.default()
+    cm_opts.is_cold_skill = true
+    let cm_out = evaluate_template_hit(build_skill_hit_template_with_opts(ws, cm_spec, cm_eq, [], enemy, cm_opts), dyn0)
+    assert cm_out.post_mit[2u64] > 1900.0 && cm_out.post_mit[3u64] == 0.0
+    // Global added Fire applies cleanly to Comet's Fire channel too
+    assert cm_out.post_mit[1u64] > 35.0
+}

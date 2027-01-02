@@ -1512,6 +1512,7 @@ pub struct TimelineConfig {
     pub ranged_ammo: RangedAmmoSpec = RangedAmmoSpec {},
     pub reload_speed_inc_pct: f64 = 0.0,
     pub reload_speed_more: f64 = 1.0,
+    pub spell_delivery: SpellDeliverySpec = SpellDeliverySpec {},
     pub orbit: OrbitSkill = OrbitSkill {},
     // Damage of one bite of Viper's Bite's serpent per damage of its stab. 0: no serpent.
     pub serpent_ratio: f64 = 0.0,
@@ -1835,6 +1836,7 @@ pub struct TimelineState {
     pub self_low_life: bool = false,
     pub not_low_mana: bool = false,
     pub shocks: ShockLog = ShockLog {},
+    pub spell_state: SpellDeliveryState = SpellDeliveryState {},
     pub next_blade_t: f64 = 0.0,
     pub next_stun_blade_t: f64 = 0.0,
     pub stuns_bladed: i32 = 0i32,

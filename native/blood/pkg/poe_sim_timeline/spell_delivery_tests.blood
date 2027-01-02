@@ -1,0 +1,92 @@
+// Unit tests for Elemental Active Spell delivery, Orb, Storm, Channel-stage,
+// Infusion, and Eye of Winter first-hit/spiral/ground simulation.
+namespace sebbuild.poe_sim_timeline
+
+fn close(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "W2B-SP1 Eye of Winter models first-hit 5x, spiral shards, and elemental ground gain" {
+    let st = SpellDeliveryState {}
+    // 0 elemental grounds: 1 first-hit (5.0x) + 4 spiral shards (1.0x each) = 9.0x
+    let s0 = spell_delivery_for("eye of winter", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o0 = eval_spell_delivery(s0, mut st, 0.0, true, 2.0)
+    assert o0.active
+    assert close(o0.single_target_mult, 9.0, 0.001)
+    assert o0.pack_mult >= 4.0
+
+    // 1 elemental ground: +50% gained -> 9.0 * 1.5 = 13.5x
+    let s1 = spell_delivery_for("eye of winter", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 1i32)
+    let o1 = eval_spell_delivery(s1, mut st, 0.0, true, 2.0)
+    assert close(o1.single_target_mult, 13.5, 0.001)
+
+    // 3 elemental grounds: +150% gained -> 9.0 * 2.5 = 22.5x
+    let s3 = spell_delivery_for("eye of winter", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 3i32)
+    let o3 = eval_spell_delivery(s3, mut st, 0.0, true, 2.0)
+    assert close(o3.single_target_mult, 22.5, 0.001)
+}
+
+test "W2B-SP1 Infusion loop: Orb of Storms generates, Arc consumes for 2x and +6 chains" {
+    let st = SpellDeliveryState {}
+    let oos = spell_delivery_for("orb of storms", 20i32, 20i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_oos = eval_spell_delivery(oos, mut st, 0.0, true, 0.8)
+    assert o_oos.generated_infusion
+    assert st.light_infusions == 1i32
+
+    let arc = spell_delivery_for("arc", 20i32, 20i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_arc_inf = eval_spell_delivery(arc, mut st, 1.0, false, 1.1)
+    assert o_arc_inf.consumed_infusion
+    assert close(o_arc_inf.single_target_mult, 2.0, 0.001)
+    assert st.light_infusions == 0i32
+
+    // Next Arc has no infusion -> 1.0x single target and lower pack coverage
+    let o_arc_dry = eval_spell_delivery(arc, mut st, 2.1, false, 1.1)
+    assert !o_arc_dry.consumed_infusion
+    assert close(o_arc_dry.single_target_mult, 1.0, 0.001)
+    assert o_arc_inf.pack_mult > o_arc_dry.pack_mult
+}
+
+test "W2B-SP1 Frost Bomb exposure, Lightning Conduit shock payoff, and staged channel mults" {
+    let st = SpellDeliveryState {}
+    let fbomb = spell_delivery_for("frost bomb", 20i32, 20i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_fb = eval_spell_delivery(fbomb, mut st, 0.0, true, 0.8)
+    assert o_fb.generated_infusion && st.cold_infusions == 1i32
+    assert close(o_fb.extra_exposure_pct, 30.0, 0.001)
+
+    let lc_no_shock = spell_delivery_for("lightning conduit", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let lc_shocked = spell_delivery_for("lightning conduit", 20i32, 0i32, SpellDeliveryFlags {}, 20.0, 0i32)
+    let o_no = eval_spell_delivery(lc_no_shock, mut st, 0.0, true, 2.4)
+    let o_yes = eval_spell_delivery(lc_shocked, mut st, 0.0, true, 2.4)
+    assert close(o_no.single_target_mult, 1.0, 0.001)
+    // 20% shock => 4 steps * 10% = 1.4x * (1 + 0.5*2 extra strikes) = 2.8x
+    assert close(o_yes.single_target_mult, 2.8, 0.001)
+
+    let fblast = spell_delivery_for("flameblast", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    assert close(fblast.channel_time_mult, 10.0, 0.001)
+    let volcano = spell_delivery_for("volcano", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    assert close(volcano.channel_time_mult, 4.0, 0.001)
+}
+
+test "W2B-SP1 dual-element, shotgun, and fusillade spells" {
+    let st = SpellDeliveryState {}
+    let cb = spell_delivery_for("coiling bolts", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_cb = eval_spell_delivery(cb, mut st, 0.0, true, 1.0)
+    assert close(o_cb.bonus_chaos_ratio, 1.0, 0.001)
+
+    let tsa = spell_delivery_for("the stars answer", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_tsa = eval_spell_delivery(tsa, mut st, 0.0, true, 2.0)
+    assert close(o_tsa.bonus_phys_ratio, 1.0, 0.001)
+
+    let fshards = spell_delivery_for("freezing shards", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_fs = eval_spell_delivery(fshards, mut st, 0.0, true, 1.2)
+    assert close(o_fs.single_target_mult, 5.0, 0.001)
+
+    let fdarts = spell_delivery_for("frost darts", 20i32, 0i32, SpellDeliveryFlags { enemy_chilled_or_frozen: true }, 0.0, 0i32)
+    let o_fd = eval_spell_delivery(fdarts, mut st, 0.0, true, 0.8)
+    assert o_fd.single_target_mult > 6.0
+
+    let ef = spell_delivery_for("ember fusillade", 20i32, 0i32, SpellDeliveryFlags {}, 0.0, 0i32)
+    let o_ef1 = eval_spell_delivery(ef, mut st, 0.0, true, 0.4)
+    let o_ef2 = eval_spell_delivery(ef, mut st, 0.4, true, 0.4)
+    assert o_ef2.single_target_mult > o_ef1.single_target_mult
+}
