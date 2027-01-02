@@ -4498,6 +4498,8 @@ pub struct TimelineRunFlags {
     pub engage_blocks_frenzy: bool = false,
     pub engage_dual_wield: bool = false,
     pub engage_reach_m: f64 = 2.1,
+    pub engage_off_packs: bool = false,
+    pub rd_off_packs: bool = false,
     pub engage_eff_gem_lv: i32 = 1i32,
     pub engage_mana_cost: f64 = 0.0,
     pub engage_impale: sebbuild.poe_sim_timeline.UtilityImpale = sebbuild.poe_sim_timeline.UtilityImpale {},
@@ -5580,6 +5582,7 @@ priv fn scan_timeline_run_flags_for_ws(
             }
             if !sk.triggered_by.is_empty() { continue }
             rf.has_engage_ws3 = true
+            rf.engage_off_packs = sk.off_packs
             rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.culmination_pct.to_f64() / 100.0
             rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.ailith
             rf.practiced_combo[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.practiced_combo
@@ -5615,6 +5618,7 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "rending dash" {
             // Priority-1 `Rending_Dash.txt:230-535`: exact datamined cooldown, mana, and AD% rows.
             rf.has_rending_dash = true
+            rf.rd_off_packs = sk.off_packs
             rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.culmination_pct.to_f64() / 100.0
             rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.ailith
             rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.vruun
@@ -8150,6 +8154,10 @@ priv fn run_template_timeline_impl(
     replay.hoi_radius = (1.6 + 0.02 * rflags.hoi_quality) * std.f64.sqrt(std.f64.max(0.0, hoi_area))
     replay.hob_radius = rflags.hob_radius
     replay.hoc_radius = rflags.hoc_radius
+    if scenario == .Clear {
+        if rflags.engage_off_packs { util.has_engage_ws3 = false }
+        if rflags.rd_off_packs { util.has_rd_sword = false }
+    }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         replay: replay,
         primary_combo_slot: combo_slot,

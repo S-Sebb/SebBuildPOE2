@@ -455,6 +455,8 @@ pub struct EquippedSkill {
     pub granted_by_asc: bool = false,
     pub triggered_by: str = "",
     pub distance_m: f64 = -1.0,
+    // Kept for waves and bosses: the player does not press it on ordinary packs.
+    pub off_packs: bool = false,
 }
 
 pub struct JewelRecord {

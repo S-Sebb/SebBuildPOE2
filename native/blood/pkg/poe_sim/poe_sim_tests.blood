@@ -8097,6 +8097,12 @@ test "one Eviscerate link setup can sustain both MAA roles with WS3 Engage" {
         assert sim.legal && sim.boss_timeline.eviscerate_sustained
         assert sim.boss_timeline.hits_per_s > 0.0 && sim.clear_timeline.hits_per_s > 0.0
         assert sim.clear_timeline.engage_uses > 0i32 && sim.clear_timeline.eviscerate_uses >= 2i32
+        // Left off ordinary packs, it still serves the boss. The choice survives saving.
+        let spare = replay.clone()
+        for i in 0u64..spare.skills.len() { if spare.skills[i].name == "Engage" { spare.skills[i].off_packs = true } }
+        let kept = sebbuild.poe_opt_io.parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(sebbuild.poe_opt_io.serialize_build_state_json(spare)).view_of()), st.build_id, st.class_name, st.char_lv)?
+        let fewer = evaluate_build_state(world, spec, stage, kept)
+        assert fewer.clear_timeline.engage_uses == 0i32 && fewer.boss_timeline.engage_uses == sim.boss_timeline.engage_uses
         for i in 0u64..st.skills.len() {
             if st.skills[i].name == "Engage" { st.skills[i].supports = ["Ferocity"] }
         }

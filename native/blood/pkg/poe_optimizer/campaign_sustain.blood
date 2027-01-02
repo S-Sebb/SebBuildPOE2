@@ -49,7 +49,7 @@ priv fn lasting_moves(
     else { append_gem_moves(world, spec, stage, st, score, mut moves) }
     for m in moves {
         // A weaker roll of the same line only competes on price, which the campaign has no use for.
-        if m.stronger.is_some() || m.gem.is_some() || m.sets != 0u8 { continue }
+        if m.stronger.is_some() || m.gem.is_some() || m.sets != 0u8 || m.flip_packs || !m.drop.is_empty() { continue }
         if m.item is .Some(next) {
             let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), next.slot) else { continue }
             if !pays_for_skills(next, old) { continue }
