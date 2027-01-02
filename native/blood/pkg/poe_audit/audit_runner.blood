@@ -9922,7 +9922,10 @@ fn audit_pillar_1_core_helpers(
     sebbuild.poe_audit_core.check_jewel_loadout_rules(st, sname, 0i32, mut findings)
     sebbuild.poe_audit_core.check_affix_family_collisions(st, sname, mut findings)
     sebbuild.poe_audit_core.check_unobtainable_lineage_supports(st, sname, empty_extra, mut findings)
-    sebbuild.poe_audit_core.check_boots_missing_ms(st, sname, boots_ms_pct, mut findings)
+    // Before Act 3 the owner asks for no Movement Speed on boots.
+    if sebbuild.poe_types.min_boots_speed(sr.stage_num) > 0.0 {
+        sebbuild.poe_audit_core.check_boots_missing_ms(st, sname, boots_ms_pct, mut findings)
+    }
 }
 
 fn canon_audit_slot_key(raw: str) -> str {
