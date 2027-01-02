@@ -279,9 +279,6 @@ pub struct LocalItemStats {
     pub spirit: f64 = 0.0,
 }
 
-// The owner's limit for all equipment, whatever could raise it (BUILD_PRINCIPLES §0). It holds
-// for a Catalyst's quality too, so lines like "+5% to Maximum Quality" do nothing.
-
 @derive(Eq)
 pub struct LiteralItem {
     pub slot: ItemSlot,

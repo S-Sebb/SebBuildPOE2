@@ -72,7 +72,8 @@ pub fn max_respec_into(stage_num: i32) -> Option<i32> {
 /// Boss, Clear and Expedition damage each reach this share of the best found for the stage.
 pub const DAMAGE_FLOOR_FRAC: f64 = 0.75
 
-/// Quality of every piece of equipment, Catalysts on rings and amulets included.
+/// Quality of every piece of equipment, Catalysts on rings and amulets included, whatever could
+/// raise it, so lines like "+5% to Maximum Quality" do nothing.
 pub const MAX_ITEM_QUALITY: i32 = 20i32
 
 /// Never used, from any source.

@@ -47,10 +47,6 @@ pub fn unique_roll_position_cap(tier: sebbuild.poe_types.StageTier) -> f64 {
     sebbuild.poe_types.unique_roll_position_cap(tier)
 }
 
-pub fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    sebbuild.poe_types.tier_per_slot_div_cap(tier)
-}
-
 pub fn is_generic_only_tier(tier: sebbuild.poe_types.StageTier) -> bool {
     match tier {
         .Campaign | .Early | .Mid => true,
