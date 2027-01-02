@@ -10656,7 +10656,9 @@ pub fn audit_unified_results_with_options(
                         )
                     }
                     let ref_obj = if jm.has_sim_objective { jm.sim_objective } else { sr.sim.objective }
-                    if !jm.has_cert_baseline_score || jm.cert_baseline_score <= 0.0 {
+                    // An illegal build scores below zero. The legality checks report it, and its
+                    // certificate is stale only if the two scores differ.
+                    if !jm.has_cert_baseline_score || (jm.cert_baseline_score <= 0.0 && sr.sim.legal) {
                         sebbuild.poe_audit_core.push_finding(
                             mut extra_findings, 2i32, .High, sr.stage_name, "STALE_OPTIMALITY_CERT",
                             "optimality_audit.baseline_score is missing or non-positive for stage '${sr.stage_name}'",
@@ -10664,7 +10666,7 @@ pub fn audit_unified_results_with_options(
                     } else {
                         let diff = std.f64.abs(jm.cert_baseline_score - ref_obj)
                         let tol = if ref_obj > 1.0 { ref_obj * 0.005 } else { 0.01 }
-                        if ref_obj <= 0.0 || diff > tol {
+                        if (ref_obj <= 0.0 && sr.sim.legal) || diff > tol {
                             sebbuild.poe_audit_core.push_finding(
                                 mut extra_findings, 2i32, .High, sr.stage_name, "STALE_OPTIMALITY_CERT",
                                 "optimality_audit.baseline_score ${jm.cert_baseline_score} differs materially from stage objective $ref_obj (diff=$diff)",
