@@ -27,6 +27,7 @@ pub struct PackReplay {
     pub land_m: f64 = 1.3,          // the weapon alone
     pub reach_m: f64 = 1.3,         // the same with Area of Effect, where that counts
     pub reach_grows: bool = false,
+    pub throw_m: f64 = 0.0,         // projectiles are thrown from this far
     pub ambush_reach_m: f64 = 0.0,
     pub swing: Swing = Swing {},
     pub hob_radius: f64 = 1.5,

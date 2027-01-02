@@ -1395,6 +1395,9 @@ pub fn ShockLog.within(s: ShockLog, t: f64, window: f64) -> f64 {
 pub struct TimelineConfig {
     pub gains: StateGains = StateGains {},
     pub replay: PackReplay = PackReplay {},
+    pub volley: Volley = Volley {},
+    // Damage of one bite of Viper's Bite's serpent per damage of its stab. 0: no serpent.
+    pub serpent_ratio: f64 = 0.0,
     pub primary_combo_slot: u64 = COMBO_MAIN,
     pub primary_supports: UseSupports = UseSupports {},
     pub primary_arakaali: bool = false,
@@ -1686,6 +1689,7 @@ pub struct TimelineState {
     pub mob_hp: f64,
     pub nearby_damage: [f64; 10] = [0.0; 10],
     near: [NearEnemy; 10] = [NearEnemy {}; 10],
+    volley_hits: [f64; 10] = [0.0; 10],
     foes: Foes = Foes {},
     // Where the character stands among them, and the pack it is in.
     stand_x: f64 = 0.0,

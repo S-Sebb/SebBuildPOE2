@@ -162,6 +162,7 @@ priv struct TimedDot {
     dps: f64
     prob: f64
     break_ratio: f64 = 0.0
+    necrotic: bool = false      // outside the limit on Poisons
 }
 
 @derive(Copy)
@@ -481,17 +482,18 @@ priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, wounds: [TimedDot], 
             lo_i = lo_i + 1u64
         }
         active.clear()
+        let necrotic = 0.0
         for j in lo_i..n_p {
             let it = p_s[j]
             if it.a > mid {
                 break
             }
             if mid < it.b && it.dps > 0.0 && it.prob > 0.0 {
-                active.push(DotProb { dps: it.dps, prob: it.prob })
+                if it.necrotic { necrotic += it.dps * it.prob } else { active.push(DotProb { dps: it.dps, prob: it.prob }) }
             }
         }
-        if active.len() > 0u64 {
-            total = total + expected_topk_dot_dps(mut active, k_cap) * wound_mult(wounds, mid) * (v - u)
+        if active.len() > 0u64 || necrotic > 0.0 {
+            total = total + (expected_topk_dot_dps(mut active, k_cap) + necrotic) * wound_mult(wounds, mid) * (v - u)
         }
     }
     total
@@ -542,13 +544,14 @@ priv fn active_poison_dps_at(insts: Vec<TimedDot>, t: f64, max_stacks: i32) -> f
     let cut = t + 1e-9
     let k_cap = std.num.max(1i32, max_stacks).to_u64()
     let active = Vec.with_capacity<DotProb>(16u64)
+    let necrotic = 0.0
     for i in 0u64..n {
         let it = insts[i]
         if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
-            active.push(DotProb { dps: it.dps, prob: it.prob })
+            if it.necrotic { necrotic += it.dps * it.prob } else { active.push(DotProb { dps: it.dps, prob: it.prob }) }
         }
     }
-    expected_topk_dot_dps(mut active, k_cap)
+    expected_topk_dot_dps(mut active, k_cap) + necrotic
 }
 
 priv fn make_combat_query(s: CombatSession, move aq: AilQueryC, t: f64, prev_frz: i32) -> CombatQueryC {
@@ -878,11 +881,65 @@ pub fn CombatSession.active_poison_stacks(s: CombatSession, t: f64, limit: i32) 
     let active = Vec.new<DotProb>()
     let cut = t + 1e-9
     for it in s.poison_instances.view_of() {
-        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 && !it.necrotic {
             active.push(DotProb { dps: 1.0, prob: it.prob })
         }
     }
     expected_topk_dot_dps(mut active, std.num.clamp(s.poison_max_stacks, 1i32, limit).to_u64())
+}
+
+// The regular Poisons that count right now, strongest first: no more than the limit.
+priv fn CombatSession.counting_poisons(s: CombatSession, t: f64) -> Vec<u64> {
+    let out = Vec.new<u64>()
+    let room = std.num.max(1i32, s.poison_max_stacks).to_f64()
+    while room > 1e-9 {
+        let best = s.poison_instances.len()
+        for i in 0u64..s.poison_instances.len() {
+            let it = s.poison_instances[i]
+            if it.necrotic || it.a > t + 1e-9 || it.b <= t + 1e-9 || it.dps <= 0.0 || it.prob <= 0.0 || out.contains(i) { continue }
+            if best == s.poison_instances.len() || it.dps > s.poison_instances[best].dps { best = i }
+        }
+        if best == s.poison_instances.len() { break }
+        room -= s.poison_instances[best].prob
+        out.push(best)
+    }
+    out
+}
+
+/// Expected stacks of regular Poison, their damage per second, and when the last ends.
+pub fn CombatSession.regular_poisons(s: CombatSession, t: f64) -> (f64, f64, f64) {
+    let (stacks, dps, until): (f64, f64, f64) = (0.0, 0.0, t)
+    for i in s.counting_poisons(t) {
+        let it = s.poison_instances[i]
+        stacks += it.prob
+        dps += it.dps * it.prob
+        until = std.f64.max(until, it.b)
+    }
+    (stacks, dps, until)
+}
+
+/// Turn the regular Poisons that count into Necrotic Poison with a fresh duration. The
+/// others end. Returns the damage the new ones are going to deal.
+pub fn CombatSession.turn_necrotic(mut s: CombatSession, t: f64) -> f64 {
+    let turned = Vec.new<TimedDot>()
+    let damage = 0.0
+    for i in s.counting_poisons(t) {
+        let it = s.poison_instances[i]
+        damage += it.dps * it.prob * (it.b - it.a)
+        turned.push(TimedDot { a: t, b: t + it.b - it.a, dps: it.dps, prob: it.prob, break_ratio: it.break_ratio, necrotic: true })
+    }
+    if turned.is_empty() { return 0.0 }
+    for i in 0u64..s.poison_instances.len() {
+        let it = s.poison_instances[i]
+        if !it.necrotic && it.a <= t + 1e-9 && it.b > t { s.poison_instances[i].b = t }
+    }
+    for it in turned { s.poison_instances.push(it) }
+    damage
+}
+
+/// `stacks` may be a fraction: an expected number.
+pub fn CombatSession.push_necrotic(mut s: CombatSession, a: f64, b: f64, dps: f64, stacks: f64) {
+    if dps > 0.0 && stacks > 0.0 { s.poison_instances.push(TimedDot { a, b, dps, prob: stacks, necrotic: true }) }
 }
 
 // These are the same ledger values returned by query(). Reading them does

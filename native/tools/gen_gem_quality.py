@@ -33,12 +33,68 @@ def stats(block, key):
     return [[s, float(v)] for s, v in found if not s.startswith("dummy_")]
 
 
+def by_level(text, stat):
+    """A stat's value at each gem level. One value if it never changes, none if absent."""
+    constant = re.search(rf'"{re.escape(stat)}", (-?[\d.]+) \}}', text)
+    if constant:
+        return [float(constant[1])]
+    names = re.search(r"\n\t\t\tstats = \{\n(.*?)\n\t\t\t\},", text, re.DOTALL)
+    names = re.findall(r'"([^"]+)"', names[1]) if names else []
+    if stat not in names:
+        return []
+    at = names.index(stat)
+    rows = re.findall(r"\n\t\t\t\t\[\d+\] = \{ ([^\n]*)", text)
+    rows = [re.split(r"statInterpolation|actorLevel", r)[0] for r in rows]
+    return [float(re.findall(r"-?[\d.]+", r)[at]) for r in rows]
+
+
+def projectiles(text, description):
+    """How an attack's projectiles leave, and what each may hit."""
+    out = {"count": by_level(text, "base_number_of_projectiles") or [1.0]}
+    chains = by_level(
+        text,
+        "number_of_additional_chains_to_add_after_hitting_the_first_poisoned_target",
+    )
+    if chains:
+        out["chains_if_poisoned"] = chains
+    for key, stat in (
+        ("spread", "total_projectile_spread_angle_override"),
+        (
+            "dual_wield_more",
+            "active_skill_projectile_count_+%_final_while_dual_wielding",
+        ),
+        ("per_darkness", "num_additional_projectiles_per_darkness_consumed"),
+    ):
+        value = by_level(text, stat)
+        if value:
+            out[key] = value[0]
+    # A blast around the target the projectile is lodged in, in tenths of a metre.
+    if "explode" in description:
+        out["blast"] = by_level(text, "active_skill_base_area_of_effect_radius")[0]
+        out["blast_if_poisoned"] = (
+            by_level(text, "pestilent_volley_explosion_radius_+_if_target_poisoned")
+            or [0.0]
+        )[0]
+    if "in a spiral around you" in description:
+        out["spread"] = 360.0
+    if '"projectiles_can_shotgun"' in text or "can hit the same target" in description:
+        out["same_target"] = True
+    if '"base_projectiles_cannot_chain"' in text:
+        out["cannot_chain"] = True
+    if "Spreads that target's" in description:
+        out["spreads_poison"] = True
+    return out
+
+
 def parts(block):
     """Each damaging part: does it deal Area Damage, and what changes while Dual Wielding."""
     out = []
+    description = (re.search(r'\n\tdescription = "([^"]*)"', block) or ["", ""])[1]
     for text in re.split(r"\n\t\t\[\d+\] = \{\n\t\t\tlabel = ", block)[1:]:
         has = lambda stat, text=text: f'"{stat}"' in text
-        amount = lambda stat, text=text: float((re.search(rf'"{re.escape(stat)}", (-?[\d.]+)', text) or [0, 0])[1])
+        amount = lambda stat, text=text: float(
+            (re.search(rf'"{re.escape(stat)}", (-?[\d.]+)', text) or [0, 0])[1]
+        )
         if has("base_deal_no_damage"):
             continue
         part = {
@@ -70,6 +126,14 @@ def parts(block):
         extra = amount("display_hits_X_additional_times_while_dual_wielding")
         if extra:
             part["dual_wield_extra_hits"] = int(extra)
+        # The stat text of the chains (cobra_lash.lua:35) ends in "Cannot otherwise inflict Poison".
+        if has("cannot_poison") or has(
+            "number_of_additional_chains_to_add_after_hitting_the_first_poisoned_target"
+        ):
+            part["cannot_poison"] = True
+        # Only daggers throw attacks that these builds can use.
+        if not out and '["Dagger"] = true' in block and has("base_is_projectile"):
+            part["volley"] = projectiles(text, description)
         out.append(part)
         # The final strike of a combo is a part of its own.
         if has("is_final_strike") and part.get("more_speed"):
@@ -78,6 +142,11 @@ def parts(block):
                 1,
                 round(1 / (1 + part["more_speed"] / 100), 4),
             ]
+    # "Hitting targets around you twice", "perform two slashing Strikes"
+    if out and re.search(
+        r"Hitting targets around you twice|perform two \w+ Strikes", description
+    ):
+        out[0]["base_hits"] = 2
     return out
 
 
@@ -108,22 +177,35 @@ def main():
     attacks["Perforate"][0].update(PERFORATE)
     with open(os.path.join(src, "..", "manifest.xml")) as f:
         version = re.search(r'Version number="([\d.]+)"', f.read())[1]
-    lines = ",\n".join(f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}" for k, v in sorted(gems.items()))
+    lines = ",\n".join(
+        f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}"
+        for k, v in sorted(gems.items())
+    )
     out = os.path.join(ROOT, "data", "poe2db_1.0", "gem_quality_1.0.json")
     with open(out, "w") as f:
-        f.write(f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"gems": {{\n{lines}\n}}\n}}\n')
+        f.write(
+            f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"gems": {{\n{lines}\n}}\n}}\n'
+        )
     lines = ",\n".join(
-        f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}" for k, v in sorted(attacks.items()) if v
+        f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}"
+        for k, v in sorted(attacks.items())
+        if v
     )
-    with open(os.path.join(ROOT, "data", "poe2db_1.0", "skill_parts_1.0.json"), "w") as f:
-        f.write(f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"skills": {{\n{lines}\n}}\n}}\n')
+    with open(
+        os.path.join(ROOT, "data", "poe2db_1.0", "skill_parts_1.0.json"), "w"
+    ) as f:
+        f.write(
+            f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"skills": {{\n{lines}\n}}\n}}\n'
+        )
     with open(os.path.join(src, "Data", "Gems.lua")) as f:
         text = f.read()
     # Keys and gameId lines. Both name the same gem, in an old and a new form.
     ids = set(re.findall(r'(?:\["|gameId = ")Metadata/Items/Gems?/(\w+)"', text))
     with open(os.path.join(ROOT, "data", "reference", "pob2_gems.json"), "w") as f:
         names = ",\n".join(f"  {json.dumps(i)}" for i in sorted(ids))
-        f.write(f'{{\n"source": "PathOfBuilding-PoE2 {version} Data/Gems.lua",\n"gems": [\n{names}\n]\n}}\n')
+        f.write(
+            f'{{\n"source": "PathOfBuilding-PoE2 {version} Data/Gems.lua",\n"gems": [\n{names}\n]\n}}\n'
+        )
     print(len(gems), "gems with quality,", len(ids), "gem ids")
 
 

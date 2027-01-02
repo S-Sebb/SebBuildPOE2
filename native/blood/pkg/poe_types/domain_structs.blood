@@ -347,6 +347,27 @@ pub struct SkillLevelRow {
     pub extra_val: f64,
 }
 
+// How the projectiles of an attack leave, and what each of them may hit
+// (skill_parts_1.0.json). Values by gem level hold one entry if they never change.
+@derive(Eq)
+pub struct ThrowSpec {
+    pub count: Vec<f64> = Vec.new<f64>(),
+    pub spread_deg: f64 = 0.0,
+    pub dw_more: f64 = 1.0,
+    pub per_darkness: f64 = 0.0,
+    pub same_target: bool = false,
+    pub chains_if_poisoned: Vec<f64> = Vec.new<f64>(),
+    pub cannot_chain: bool = false,
+    pub spreads_poison: bool = false,
+    pub blast_m: f64 = 0.0,
+    pub blast_if_poisoned_m: f64 = 0.0,
+}
+
+pub fn at_gem_level(values: Vec<f64>, gem_lv: i32) -> f64 {
+    if values.is_empty() { return 0.0 }
+    values[std.num.clamp(gem_lv - 1i32, 0i32, values.len().to_i32() - 1i32).to_u64()]
+}
+
 pub struct SkillSpec {
     // Index of the primary level-row flat range in the five hit damage channels.
     pub flat_damage_type: u64 = 0u64,
@@ -382,7 +403,11 @@ pub struct SkillSpec {
     pub skill_types: SkillTypeSet,
     pub weapon_class_mask: u32,
     pub levels: Vec<SkillLevelRow>,
+    // Hits of one use on the same target, with one weapon and while Dual Wielding.
+    pub hits_per_use: f64 = 1.0,
     pub dw_hits_per_swing: f64 = 1.0,
+    pub throw: ThrowSpec = ThrowSpec {},
+    pub cannot_poison: bool = false,
     pub dw_as_mult: f64 = 1.0,
     pub dw_dmg_mult: f64 = 1.0,
     // Hits per strike of a combo, as digits: 122 is one hit, then two and two.

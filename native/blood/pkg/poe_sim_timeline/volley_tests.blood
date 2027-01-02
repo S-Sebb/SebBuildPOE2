@@ -1,0 +1,50 @@
+namespace sebbuild.poe_sim_timeline
+
+fn sum(hits: [f64; 10]) -> f64 {
+    let out = 0.0
+    for h in hits { out += h }
+    out
+}
+
+test "Knives that leave together hit an enemy once each unless the skill lets several hit it" {
+    let p = Targets { foes: foes_at_rest(.Standard), x: 0.0, y: -3.0, aim: 0u64 }
+    let fan = Volley { count: 16.0, spread_deg: 60.0 }
+    for h in fan.trace(p, 16i32, 1.0) { assert h <= 1.0 }
+    let same = Volley { count: 16.0, spread_deg: 60.0, same_target: true }
+    assert sum(same.trace(p, 16i32, 1.0)) > sum(fan.trace(p, 16i32, 1.0))
+    // Alone it takes every knife that flies within 0.3 m: those at 0 and 4 degrees.
+    p.left = [0.0; 10]
+    p.left[0u64] = ENDLESS
+    assert same.trace(p, 16i32, 1.0)[0u64] == 3.0
+}
+
+test "A projectile chains only through enemies nothing has hit, and only if the first was poisoned when that is asked" {
+    let p = Targets { foes: foes_at_rest(.Standard), x: 0.0, y: -6.0, aim: 0u64 }
+    let v = Volley { count: 1.0, chains_if_poisoned: 4i32 }
+    assert sum(v.trace(p, 1i32, 1.0)) == 1.0
+    p.poisoned[0u64] = true
+    let hits = v.trace(p, 1i32, 1.0)
+    assert sum(hits) == 5.0
+    for h in hits { assert h <= 1.0 }
+}
+
+test "Knives fly past the dead" {
+    let p = Targets { foes: foes_at_rest(.Standard), x: 0.0, y: -3.0, aim: 1u64 }
+    p.left = [0.0; 10]
+    p.left[1u64] = 2.0
+    let v = Volley { count: 30.0, spread_deg: 10.0, same_target: true }
+    assert sum(v.trace(p, 30i32, 1.0)) == 2.0
+}
+
+test "Necrotic Poison keeps every stack, and only the poisons that counted turn into it" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    for dps in [10.0f64, 30.0, 20.0] { s.push_poison_with_prob(0.0, 4.0, dps, 1.0, 1i32) }
+    assert s.query(1.0).active_poison_dps == 30.0
+    assert std.f64.abs(s.turn_necrotic(1.0) - 120.0) < 1e-9
+    s.push_poison_with_prob(1.0, 5.0, 20.0, 1.0, 1i32)
+    assert s.query(1.5).active_poison_dps == 50.0
+    assert s.turn_necrotic(2.0) == 80.0
+    assert s.query(3.0).active_poison_dps == 50.0
+    assert s.turn_necrotic(3.0) == 0.0
+}

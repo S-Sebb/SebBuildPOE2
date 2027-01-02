@@ -37,6 +37,7 @@ pub fn swing_of(skill: str) -> Swing {
             range_m: 0.3, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG,
             dash_m: 6.8, ambush_dash_m: 6.8, dash_burst: true,
         },
+        "viper's bite" => Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 6.8, ambush_dash_m: 6.8 },
         "shadow assault" => Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, ambush_dash_m: 6.8 },
         "blade of night" => Swing {
             range_m: 0.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SWATHE_ARC_DEG, ambush_dash_m: 7.8, landing_m: -0.4,
@@ -67,7 +68,7 @@ pub fn PackReplay.set_swing(mut p: PackReplay, skill: str, weapon_m: f64, added_
     p.swing = swing_of(skill)
     p.weapon_m = std.f64.max(0.0, weapon_m + p.swing.range_m + added_m)
     p.land_m = std.f64.min(p.weapon_m, weapon_m + p.swing.range_m)
-    p.reach_m = p.weapon_m
+    p.reach_m = std.f64.max(p.weapon_m, p.throw_m)
     // Only a dash that needs an Ambush changes how the gap is paid.
     p.ambush_reach_m = if p.swing.ambush_dash_m > p.swing.dash_m { p.swing.ambush_dash_m } else { 0.0 }
 }
@@ -97,6 +98,10 @@ struct NearEnemy {
     poison_until: f64 = 0.0,
     poison_dps: f64 = 0.0,
     poison_stacks: f64 = 0.0,
+    // Necrotic Poison: damage per second of all stacks together.
+    necrotic_from: f64 = 0.0,
+    necrotic_until: f64 = 0.0,
+    necrotic_dps: f64 = 0.0,
     grasp: f64 = 0.0,
     grasp_until: f64 = 0.0,
 }
@@ -113,6 +118,8 @@ pub struct SwingHit {
     pub ambush: bool = false,
     pub low_life_more: f64 = 1.0,   // as in HitEvalOutput
     pub met_low_life: bool = false,
+    pub blast_m: f64 = 1.5,         // radius of Virulent Burst, or of the serpent's bite
+    pub thrown: bool = false,       // `volley_hits` says who is hit
 }
 
 fn HitEvalOutput.low_life_factor(h: HitEvalOutput, low: bool) -> f64 { if low { h.low_life_more } else { 1.0 } }
@@ -187,6 +194,7 @@ fn path_hits(f: Foes, x: f64, y: f64, aim: u64, other: u64, length: f64, half_wi
 fn swing_through(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, hit: SwingHit,
 ) {
+    if hit.thrown { return volley_through(mut st, cfg, mut session, t, hit) }
     let p = live_replay(st, cfg, t)
     let n = p.size()
     if n == 0i32 || (hit.damage <= 0.0 && hit.dash_damage <= 0.0) { return }
@@ -316,6 +324,14 @@ fn poison_nearby(
     settle_poison(mut st, cfg, mut session, t, st.packs_killed, target)
     let i = (target % cfg.replay.size()).to_u64()
     if st.nearby_damage[i] >= pack_life(cfg, target) { return }
+    if hit.poison_limit >= NO_LIMIT {
+        // The same damage in total, over the time of the newest.
+        let left = st.near[i].necrotic_dps * std.f64.max(0.0, st.near[i].necrotic_until - t)
+        st.near[i].necrotic_dps = hit.poison_dps * hit.poison_stacks + left / hit.poison_s
+        st.near[i].necrotic_from = t
+        st.near[i].necrotic_until = t + hit.poison_s
+        return
+    }
     let kept = if t < st.near[i].poison_until { st.near[i].poison_stacks } else { 0.0 }
     // The strongest poisons count, up to the limit on one target.
     let dps = if kept > 0.0 { std.f64.max(st.near[i].poison_dps, hit.poison_dps) } else { hit.poison_dps }
@@ -331,10 +347,12 @@ fn settle_poison(
 ) {
     let i = (target % cfg.replay.size()).to_u64()
     let e = st.near[i]
-    let s = std.f64.min(t, e.poison_until) - e.poison_from
-    if s <= 0.0 || e.poison_stacks <= 0.0 { return }
+    let regular = std.f64.max(0.0, std.f64.min(t, e.poison_until) - e.poison_from) * e.poison_dps * e.poison_stacks
+    let necrotic = std.f64.max(0.0, std.f64.min(t, e.necrotic_until) - e.necrotic_from) * e.necrotic_dps
+    if regular + necrotic <= 0.0 { return }
     st.near[i].poison_from = t
-    let _ = hurt_nearby(mut st, cfg, mut session, t, s * e.poison_dps * e.poison_stacks, first, target)
+    st.near[i].necrotic_from = t
+    let _ = hurt_nearby(mut st, cfg, mut session, t, regular + necrotic, first, target)
 }
 
 fn settle_pack(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, first: i32) {
@@ -344,6 +362,7 @@ fn settle_pack(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild
 
 // The next target keeps the poisons it already carries.
 fn carry_poison(mut session: sebbuild.combat_sim.CombatSession, e: NearEnemy, t: f64, limit: i32) {
+    if e.necrotic_until > t { session.push_necrotic(t, e.necrotic_until, e.necrotic_dps, 1.0) }
     if e.poison_stacks <= 0.0 || e.poison_until <= t { return }
     let left = e.poison_stacks
     while left > 1e-9 {
@@ -414,7 +433,7 @@ fn spin_towards(
 }
 
 // Viper_Strike.txt:83-87. Virulent Burst explodes 1.5 m around the target
-// the attack struck, whether or not the attack killed it.
+// (the serpent of Viper's Bite 1.8 m) the attack struck, whether or not the attack killed it.
 fn burst_around(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
     t: f64, burst: SwingHit, struck: i32,
@@ -423,7 +442,7 @@ fn burst_around(
     if n == 0i32 { return }
     let survived = st.packs_killed == struck
     let origin = struck % n
-    let radius = 1.5 * live_replay(st, cfg, t).radius_scale
+    let radius = burst.blast_m * live_replay(st, cfg, t).radius_scale
     let same = st.packs_killed / n == struck / n
     let hits_target = survived
     if same {

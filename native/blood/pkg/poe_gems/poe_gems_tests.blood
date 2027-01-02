@@ -47,8 +47,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (119 .txt + 11 GGPK supplemental = 130)
-    assert db.skills.len() == 130u64
+    // Active / spirit / meta skills (120 .txt + 11 GGPK supplemental = 131)
+    assert db.skills.len() == 131u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -311,9 +311,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 130 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 131 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 130u64
+    assert n_skills == 131u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -506,14 +506,14 @@ test "W4-02 active skill Lv 1..40 scaling and secondary damage" { provide { std.
     assert approx_eq((get_skill_level_row(wb, 20i32) ?? wb.levels[0]).attack_dmg_pct, 87.0, 0.001)
     assert approx_eq((get_skill_level_row(wb, 30i32) ?? wb.levels[0]).attack_dmg_pct, 131.0, 0.001)
 
-    // All 119 .txt skills plus the supplemental Eye of Winter reach Lv 40.
+    // All 120 .txt skills plus the supplemental Eye of Winter reach Lv 40.
     let lv40_count = 0u64
     for sk in db.skills {
         if sk.levels.len() > 0u64 && sk.levels[sk.levels.len() - 1u64].gem_lv == 40i32 {
             lv40_count = lv40_count + 1u64
         }
     }
-    assert lv40_count == 120u64
+    assert lv40_count == 121u64
 } }
 
 test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std.sys.Host } {
@@ -744,7 +744,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
             dw_count = dw_count + 1u64
         }
     }
-    assert restricted_count == 61u64
+    assert restricted_count == 62u64
     assert dw_count == 2u64
 } }
 
@@ -786,7 +786,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     // Bloodied Blade / Sand Scour: additional attack time + DW 2 hits
     let bb_sk = db.skills[(get_skill_by_name(db, "Bloodied Blade") ?? 65535u16).to_u64()]
     assert approx_eq(bb_sk.additional_attack_time_s, 0.5, 0.0001)
-    assert approx_eq(bb_sk.dw_hits_per_swing, 2.0, 0.0001)
+    assert approx_eq(bb_sk.dw_hits_per_swing, 3.0, 0.0001)
     let ss_sk = db.skills[(get_skill_by_name(db, "Sand Scour") ?? 65535u16).to_u64()]
     assert approx_eq(ss_sk.additional_attack_time_s, 0.25, 0.0001)
     assert approx_eq(ss_sk.dw_hits_per_swing, 2.0, 0.0001)
@@ -799,7 +799,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     assert approx_eq(foa.dw_as_mult, 1.0, 0.0001)
     assert foa.max_stages == 0i32
     let wb = db.skills[(get_skill_by_name(db, "Whirling Blades") ?? 65535u16).to_u64()]
-    assert approx_eq(wb.base_pack_mult, 3.0, 0.0001)
+    assert wb.throw.count[0u64] == 20.0 && wb.throw.dw_more == 1.35 && wb.throw.same_target
     assert approx_eq(wb.additional_attack_time_s, 0.6, 0.0001)
     let vs = db.skills[(get_skill_by_name(db, "Viper Strike") ?? 65535u16).to_u64()]
     assert approx_eq(vs.base_pack_mult, 1.15, 0.0001)
@@ -824,6 +824,12 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     assert approx_eq(bv.dw_as_mult, 1.3, 0.0001)
     let cl = db.skills[(get_skill_by_name(db, "Cobra Lash") ?? 65535u16).to_u64()]
     assert approx_eq(cl.dw_as_mult, 1.3, 0.0001)
+    assert cl.cannot_poison && sebbuild.poe_types.at_gem_level(cl.throw.chains_if_poisoned, 20i32) == 6.0
+    let se = db.skills[(get_skill_by_name(db, "Shadow Extraction") ?? 65535u16).to_u64()]
+    assert se.hits_per_use == 2.0 && se.dw_hits_per_swing == 3.0
+    let vb = db.skills[(get_skill_by_name(db, "Viper's Bite") ?? 65535u16).to_u64()]
+    let vb20 = get_skill_level_row(vb, 20i32) ?? vb.levels[0]
+    assert vb.dw_hits_per_swing == 2.0 && vb20.attack_dmg_pct == 312.0 && vb20.extra_val == 218.0
     let lc = db.skills[(get_skill_by_name(db, "Liberator's Chariot") ?? 65535u16).to_u64()]
     assert lc.is_cost_per_second
     assert lc.is_banner
@@ -841,7 +847,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
         assert sk.is_meta
     }
 
-    // Aggregate SkillSpec counts across all 130 skills
+    // Aggregate SkillSpec counts across all 131 skills
     let dw2_cnt = 0u64
     let banner_cnt = 0u64
     let meta_cnt = 0u64
@@ -853,7 +859,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
         if sk.is_cost_per_second { cps_cnt = cps_cnt + 1u64 }
     }
     // Not Sword Slash and the thrown weapons: only the parts they set off use both.
-    assert dw2_cnt == 13u64
+    assert dw2_cnt == 14u64
     assert banner_cnt == 4u64
     assert meta_cnt == 7u64
     assert cps_cnt == 4u64

@@ -130,11 +130,11 @@ fn closing_s(d: f64, stop: f64, own: f64, foe: f64) -> f64 {
 }
 
 // How near the next target must be before the attack starts. Across the gap between packs only
-// the weapon's range and a dash or zone count. The gap ends at the range the weapon has on its own,
-// so added range shortens the walk.
+// the weapon's range, a dash, a zone or a throw count. The gap ends at the range the weapon has on
+// its own, so added range shortens the walk.
 fn start_m(p: PackReplay, first: bool, ambush: bool) -> f64 {
     let zone = if first && !p.swing.zone_grows { 0.0 } else { p.strike_zone_m(0i32) }
-    let m = std.f64.max(std.f64.max(if first { p.weapon_m } else { p.reach_m }, p.swing.dash_m), zone)
+    let m = std.f64.max(std.f64.max(if first { p.weapon_m } else { p.reach_m }, p.swing.dash_m), std.f64.max(zone, p.throw_m))
     if ambush { std.f64.max(m, if first { p.swing.ambush_dash_m } else { p.ambush_reach_m }) } else { m }
 }
 

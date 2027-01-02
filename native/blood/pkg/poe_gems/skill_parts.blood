@@ -7,6 +7,9 @@ struct SkillParts {
     // An "AoE" tag alone does not say so: Eviscerate's Strikes and Herald of
     // Thunder's Bolts are not Area Damage.
     area_damage: bool = false,
+    hits: f64 = 1.0,
+    cannot_poison: bool = false,
+    throw: sebbuild.poe_types.ThrowSpec = sebbuild.poe_types.ThrowSpec {},
     // While Dual Wielding.
     dw_hits: f64 = 1.0,
     dw_speed: f64 = 1.0,
@@ -31,11 +34,39 @@ fn three_times(c: std.json.Cursor, key: str, other: [f64; 3]) -> [f64; 3] fails 
 
 fn more_of(c: std.json.Cursor, key: str) -> f64 fails { std.json.Bad } { 1.0 + (c.opt_f64(key)? ?? 0.0) / 100.0 }
 
+fn numbers(c: std.json.Cursor, key: str) -> Vec<f64> fails { std.json.Bad } {
+    let out = Vec.new<f64>()
+    if c.opt_field(key)? is .Some(list) {
+        let xs = list
+        while xs.next_elem()? is .Some(x) { out.push(x.as_f64()?) }
+    }
+    out
+}
+
+fn read_throw(c: std.json.Cursor) -> sebbuild.poe_types.ThrowSpec fails { std.json.Bad } {
+    let .Some(v) = c.opt_field("volley")? else { return sebbuild.poe_types.ThrowSpec {} }
+    sebbuild.poe_types.ThrowSpec {
+        count: numbers(v, "count")?,
+        spread_deg: v.opt_f64("spread")? ?? 0.0,
+        dw_more: more_of(v, "dual_wield_more")?,
+        per_darkness: v.opt_f64("per_darkness")? ?? 0.0,
+        same_target: v.bool_or("same_target", false)?,
+        chains_if_poisoned: numbers(v, "chains_if_poisoned")?,
+        cannot_chain: v.bool_or("cannot_chain", false)?,
+        spreads_poison: v.bool_or("spreads_poison", false)?,
+        blast_m: (v.opt_f64("blast")? ?? 0.0) / 10.0,
+        blast_if_poisoned_m: (v.opt_f64("blast_if_poisoned")? ?? 0.0) / 10.0,
+    }
+}
+
 fn read_skill_parts(mut parts: std.json.Cursor) -> Option<SkillParts> fails { std.json.Bad } {
     let .Some(main) = parts.next_elem()? else { return .None }
     let out = SkillParts {
         area_damage: main.bool_or("area_damage", false)?,
-        dw_hits: (if main.bool_or("both_weapons_hit", false)? { 2.0 } else { 1.0 }) + (main.opt_f64("dual_wield_extra_hits")? ?? 0.0),
+        cannot_poison: main.bool_or("cannot_poison", false)?,
+        throw: read_throw(main)?,
+        hits: main.opt_f64("base_hits")? ?? 1.0,
+        dw_hits: (main.opt_f64("base_hits")? ?? 1.0) * (if main.bool_or("both_weapons_hit", false)? { 2.0 } else { 1.0 }) + (main.opt_f64("dual_wield_extra_hits")? ?? 0.0),
         dw_speed: more_of(main, "dual_wield_speed")?,
         dw_damage: more_of(main, "dual_wield_damage")?,
         more_speed: more_of(main, "more_speed")?,

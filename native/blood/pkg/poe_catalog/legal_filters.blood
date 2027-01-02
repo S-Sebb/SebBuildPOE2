@@ -364,7 +364,7 @@ priv fn known_skill_weapon_mask(name: str) -> u32 {
         | "Cobra Lash" | "Dagger Stab" | "Duplicity"
         | "Ethereal Knives" | "Nightmare" | "Pestilent Volley"
         | "Shadow Assault" | "Shadow Extraction" | "Shroud"
-        | "Viper Strike" | "Whirling Blades" => WC_DAGGERS,
+        | "Viper Strike" | "Viper's Bite" | "Whirling Blades" => WC_DAGGERS,
 
         // One Hand Swords
         "Gladiator's Prowess" => WC_ONE_HAND_SWORDS,

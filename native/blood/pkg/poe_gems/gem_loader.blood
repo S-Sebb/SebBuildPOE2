@@ -971,7 +971,7 @@ fn extract_extra_val(skill_name: str, eff: [str], pct_vals: [f64], ad_val: f64) 
     } else if skill_name == "Nightmare" {
         // Nightmare.txt: Shade Whip is the final damage column, not the non-damaging cast.
         if pct_vals.len() >= 2u64 { return pct_vals[pct_vals.len() - 1u64] }
-    } else if skill_name == "Blade of Night" {
+    } else if skill_name == "Blade of Night" || skill_name == "Viper's Bite" {
         if pct_vals.len() > 0u64 { return pct_vals[pct_vals.len() - 1u64] }
     } else if skill_name == "Worldcutter" {
         if eff.len() > 3u64 {
@@ -2056,9 +2056,7 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     } else {
         1.0
     }
-    let base_pack_mult: f64 = if name == "Whirling Blades" {
-        3.0
-    } else if name == "Viper Strike" {
+    let base_pack_mult: f64 = if name == "Viper Strike" {
         1.15
     } else {
         0.0
@@ -2368,7 +2366,10 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
         skill_by_norm.insert(sebbuild.poe_types.norm_key(spec.name), id)
         if part_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) is .Some(p) {
             spec.area_damage = p.area_damage
+            spec.hits_per_use = p.hits
             spec.dw_hits_per_swing = p.dw_hits
+            spec.throw = p.throw.clone()
+            spec.cannot_poison = p.cannot_poison
             spec.dw_as_mult = p.dw_speed
             spec.dw_dmg_mult = p.dw_damage
             spec.dw_combo_hits = p.dw_steps

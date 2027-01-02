@@ -1001,6 +1001,13 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         if is_ambush && cfg.replay.ambush_reach_m > 0.0 { st.pack_travel_s = 0.0 }
         approach(mut st, cfg, st.packs_killed, is_ambush)
+        let volley_pack_mult = 1.0
+        if cfg.volley.thrown() && !no_damage {
+            let (on_target, on_pack) = throw_volley(mut st, cfg, mut session, t, hit.post_phys + hit.post_cold + hit.post_fire + hit.post_light + hit.post_chaos, is_ambush, is_boss)
+            hit.n_hits = on_target
+            volley_pack_mult = on_pack
+        }
+        let lured = if cfg.serpent_ratio > 0.0 && !no_damage { lure_serpent(st, cfg, mut session, t, hit.hit_chance) } else { 0.0 }
         // Commit only paid contacts. Never multiply a consumed stack
         // by the repeat count, coverage or escalating strike multiplier.
         let extracting = hit.extract_count > 0i32 && hit.hit_chance > 0.0 && is_attack && !no_damage && hit.new_impales == 0i32
@@ -1568,7 +1575,9 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         let cycle_dmg: f64 = if !is_boss {
             let proj_cov_m: f64 = 1.0
-            if is_proj {
+            if is_proj && cfg.volley.thrown() {
+                if hit.projectiles_fork { proj_cov_m = 1.25 }
+            } else if is_proj {
                 if hit.extra_projectiles > 0i32 {
                     proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.55, 0.12 * hit.extra_projectiles.to_f64()))
                 }
@@ -1621,7 +1630,7 @@ pub fn simulate_timeline_with_ctx<C>(
             let cov_m: f64 = if is_seq_chain {
                 std.f64.max(0.15, hit.chain_splash_mult * area_cov * ms_cov * w_cov)
             } else {
-                std.f64.max(0.15, hit.base_pack_mult * area_cov * proj_cov_m * ms_cov * w_cov)
+                std.f64.max(0.15, (if cfg.volley.thrown() { volley_pack_mult } else { hit.base_pack_mult }) * area_cov * proj_cov_m * ms_cov * w_cov)
             }
             let cd: f64 = eff_st * cov_m
             if has_u32(fl, HIT_FLAG_HAS_EONYRS) && h_pl > 0.0 {
@@ -1816,6 +1825,11 @@ pub fn simulate_timeline_with_ctx<C>(
         let poi_dur: f64 = 0.0
         let poi_dps_1: f64 = 0.0
         let poi_prob: f64 = 1.0
+        let bite_poison = AilmentSize { dps: 0.0, dur_s: 0.0 }
+        if lured > 0.0 && !no_dot && can_poison {
+            let p_tm: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
+            bite_poison = poison_size(hit, (h_pre_p + eff_pre_chaos) * hit.crit_mult, crit_ail_m, p_tm, st.rage, eff_dam_dur_m)
+        }
         if !no_dot && can_poison && hit.poison_chance > 0.0 {
             let p_ch: f64 = std.f64.clamp(hit.poison_chance, 0.0, 1.0)
                 * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
@@ -2125,6 +2139,12 @@ pub fn simulate_timeline_with_ctx<C>(
                 }
                 q_post = session.step_ail(vb_ail_in)
             }
+        }
+
+        if lured > 0.0 {
+            burst = bite(cfg, mut session, t, h_tot, dw_mult, bite_poison, lured)
+            st.total_direct_dmg += burst.damage * (if is_boss { 1.0 } else { std.f64.max(1.0, hit.aoe_cov * 1.5) })
+            q_post = session.query(t)
         }
 
         if drill_ticks > 0i32 && cfg.perforate_drill_ratio > 0.0 && !no_dot && h_pre_p > 0.0 && hit.hit_chance > 0.0 {
@@ -2486,6 +2506,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 ambush: is_ambush,
                 low_life_more: hit.low_life_more,
                 met_low_life: hit.met_low_life,
+                thrown: cfg.volley.thrown(),
             }
             if cfg.channel_walk > 0.0 {
                 drift(mut st, cfg, walk_m_s(st, cfg, st.t) * cfg.channel_walk * dt)

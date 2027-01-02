@@ -2103,6 +2103,24 @@ priv fn effective_chain_splash_mult(spec: sebbuild.poe_types.SkillSpec, is_seq_c
     }
 }
 
+priv fn volley_of(spec: sebbuild.poe_types.SkillSpec, dual: bool, gem_lv: i32, meta: SupportFoldMeta) -> sebbuild.poe_sim_timeline.Volley {
+    let s = spec.throw
+    if s.count.is_empty() { return sebbuild.poe_sim_timeline.Volley {} }
+    let more = if dual { s.dw_more } else { 1.0 }
+    sebbuild.poe_sim_timeline.Volley {
+        count: (sebbuild.poe_types.at_gem_level(s.count, gem_lv) + meta.extra_projectiles.to_f64()) * more,
+        per_darkness: s.per_darkness * more,
+        spread_deg: s.spread_deg,
+        same_target: s.same_target,
+        chains: if s.cannot_chain { 0i32 } else { meta.extra_chains },
+        chains_if_poisoned: if s.cannot_chain { 0i32 } else { sebbuild.poe_types.at_gem_level(s.chains_if_poisoned, gem_lv).to_i32() },
+        chained_more: meta.chained_more,
+        spreads_poison: s.spreads_poison,
+        blast_m: s.blast_m,
+        blast_if_poisoned_m: s.blast_if_poisoned_m,
+    }
+}
+
 priv fn effective_base_pack_mult(spec: sebbuild.poe_types.SkillSpec, is_boss: bool, is_aoe: bool) -> f64 {
     if is_boss {
         1.0
@@ -2673,7 +2691,7 @@ priv fn build_template_opts(
     opts.is_fire_skill = has_skill_type_tag(world, sk_spec, "fire")
     opts.is_cold_skill = has_skill_type_tag(world, sk_spec, "cold")
     opts.is_lightning_skill = has_skill_type_tag(world, sk_spec, "lightning")
-    opts.dw_hits_per_swing = if ws_stats.is_dual_wield { sk_spec.dw_hits_per_swing } else { 1.0 }
+    opts.dw_hits_per_swing = if ws_stats.is_dual_wield { sk_spec.dw_hits_per_swing } else { sk_spec.hits_per_use }
     opts.dw_as_mult = if atk_ov_s > 0.0 { 1.0 } else { sk_spec.dw_as_mult }
     opts.additional_attack_time_s = if atk_ov_s > 0.0 { 0.0 } else { sk_spec.additional_attack_time_s }
     opts.is_cost_per_second = effective_is_cost_per_second(sk_spec)
@@ -6172,6 +6190,12 @@ priv fn eval_step_with_ctx(
         sebbuild.poe_sim_hit.evaluate_template_hit(ctx.tpl, dyn_st)
     }
 
+    // Ethereal_Knives.txt:43-44. Knives thrown from Stealth do not Hit.
+    if ctx.spectral_when_hidden && is_ambush {
+        hb.post_mit = [0.0; 5]
+        hb.pre_mit = [0.0; 5]
+        hb.total_post_mit = 0.0
+    }
     // Shadow Assault combo/shades & Crescendo `double_final` are now computed natively
     // by `poe_sim_timeline/driver.blood` via `tl_cfg.sa_enabled` / `tl_cfg.sa_double_final`.
     let n_hits: i32 = if both_ambush { 2i32 } else { 1i32 }
@@ -7475,6 +7499,7 @@ priv fn run_template_timeline_impl(
     let is_boss: bool = scenario.is_boss()
     let sk_low = sebbuild.poe_types.norm_key(eq_skill.name)
     let is_viper_strike: bool = sk_low == "viper strike"
+    let is_vipers_bite: bool = sk_low == "viper's bite"
     let is_perforate: bool = sk_low == "perforate"
     let perf_eff_lv: i32 = if tpl.effective_gem_lv > 0i32 { tpl.effective_gem_lv } else { std.num.max(5i32, eq_skill.gem_lv) }
     let perf_drill_ratio: f64 = if is_perforate {
@@ -7581,7 +7606,7 @@ priv fn run_template_timeline_impl(
             sebbuild.poe_sim_timeline.HIT_FLAG_NO_DOT
         } else {
             (if no_ele_ail || sup_meta.cannot_ignite { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_IGNITE })
-                | (if sup_meta.cannot_poison || tpl.no_chaos_dmg || tpl.avatar_of_fire { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_POISON })
+                | (if sup_meta.cannot_poison || sk_spec.cannot_poison || tpl.no_chaos_dmg || tpl.avatar_of_fire { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_POISON })
         })
         | (if tpl.is_attack { sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK } else { sebbuild.poe_sim_timeline.HIT_FLAG_SPELL })
         | (if tpl.is_melee { sebbuild.poe_sim_timeline.HIT_FLAG_MELEE } else { 0u32 })
@@ -7634,7 +7659,7 @@ priv fn run_template_timeline_impl(
     // Audit A #21 & #22: Viper Strike intrinsic poison (100% chance, 120% + 2.5%*Q more magnitude,
     // +1 stack while DW), plus real enemy chaos res, poison duration, and stack limits.
     // Poison is Chaos damage, so a skill that deals none (Pure Brutality, Avatar of Fire) does not Poison.
-    let no_poison: bool = rflags.no_dot || sup_meta.cannot_poison || tpl.no_chaos_dmg || tpl.avatar_of_fire
+    let no_poison: bool = rflags.no_dot || sup_meta.cannot_poison || sk_spec.cannot_poison || tpl.no_chaos_dmg || tpl.avatar_of_fire
     let poison_ch: f64 = if no_poison {
         0.0
     } else if is_viper_strike {
@@ -7650,6 +7675,9 @@ priv fn run_template_timeline_impl(
     let vs_poison_mag: f64 = if is_viper_strike {
         // Gem and quality raise the same statistic, so the two add up.
         2.20 + 0.025 * std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64())
+    } else if is_vipers_bite {
+        // Vipers_Bite.txt:77-78.
+        1.0 + 0.01 * std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64())
     } else {
         1.0
     }
@@ -7710,7 +7738,7 @@ priv fn run_template_timeline_impl(
     let dw_hits_eff: f64 = if tpl.is_dual_wield && !has_shadow_assault {
         sk_spec.dw_hits_per_swing
     } else {
-        1.0
+        sk_spec.hits_per_use
     }
     let has_blade_of_night: bool = sk_low == "blade of night"
     let grasp_exp_mult: f64 = if has_blade_of_night && !is_boss {
@@ -8048,6 +8076,8 @@ priv fn run_template_timeline_impl(
         util.shroud_explosion_dmg = support_explosion_hit(ws_stats, enemy, tpl, rflags.shroud_gem_lv, false)
     }
     let replay = rflags.replay
+    let volley = volley_of(sk_spec, tpl.is_dual_wield, eff_gem_lv, sup_meta)
+    replay.throw_m = volley.throw_from_m()
     replay.set_swing(sk_low, rflags.weapon_range_m, added_reach(rflags.weapon_range_m, ws_stats, rflags.has_dagger_equipped, rflags.has_sword_equipped, rflags.weapon_range_m == 1.6))
     replay.set_area(std.f64.sqrt(eff_aoe), tpl.is_attack && tpl.is_melee && sk_spec.is_aoe && sk_spec.area_damage)
     // Herald_of_Ice.txt:125-146,342-348 and Herald_of_Chayula.txt:78-99,306-316.
@@ -8061,6 +8091,8 @@ priv fn run_template_timeline_impl(
     }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         replay: replay,
+        volley: volley,
+        serpent_ratio: if is_vipers_bite { tpl.row_extra_val / std.f64.max(1.0, tpl.ad_scale * 100.0) } else { 0.0 },
         primary_combo_slot: combo_slot,
         primary_behead: is_strike_skill && sup_meta.behead,
         primary_maim: tpl.is_attack && sup_meta.always_maim,

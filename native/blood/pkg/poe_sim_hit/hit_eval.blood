@@ -591,7 +591,7 @@ priv fn evaluate_hit_with_medved_stacks(
                         },
                         0.0,
                     ).effective_crit_chance
-                    let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(dyn_state.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, atk_time)) * (if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }))
+                    let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(dyn_state.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, atk_time)) * tpl.dw_hits_per_swing)
                     std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(p_c, 0.0, 1.0), hits_rec), 0.0, 1.0)
                 }
                 cdb = cdb + (tpl.crit_multi_no_recent_crit * no_rec_p / 100.0) * tpl.base_cdb_mult
@@ -614,7 +614,7 @@ priv fn evaluate_hit_with_medved_stacks(
 
     // Recent-crit 8s uptime for conditional inc_dmg_recent_crit_8s.
     let eff_crit_8s: f64 = std.f64.clamp(crit_exp.effective_crit_chance, 0.0, 1.0)
-    let hps_8s: f64 = if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }
+    let hps_8s: f64 = tpl.dw_hits_per_swing
     let hits_in_8s: f64 = std.f64.max(0.0, (8.0 / std.f64.max(0.05, atk_time)) * hps_8s)
     let crit_8s_uptime: f64 = if dyn_state.use_explicit_crit_history {
         std.f64.clamp(dyn_state.crit_in_8s_prob, 0.0, 1.0)
@@ -1079,7 +1079,7 @@ pub fn evaluate_step_hit(
     let eff_cm: f64 = base_hit.crit_mult
     let cm_ratio: f64 = 1.0
     if step_mods.rec_crit_factored && tpl.fixed_crit_dmg_bonus < 0.0 && tpl.crit_multi_no_recent_crit != 0.0 && base_hit.crit_chance > 0.0 {
-        let hps: f64 = if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }
+        let hps: f64 = tpl.dw_hits_per_swing
         let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(step_mods.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, base_hit.attack_time_s)) * hps)
         let no_rec_p: f64 = std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(base_hit.crit_chance, 0.0, 1.0), hits_rec), 0.0, 1.0)
         let delta_cdb: f64 = (tpl.crit_multi_no_recent_crit * no_rec_p / 100.0) * tpl.base_cdb_mult
