@@ -617,10 +617,13 @@ test "jacobian stat remap and injection helpers avoid rings/quiver and unmapped 
     assert cloned_st.assume_surrounded
 
     let inj = inject_stat_delta_on_state(empty_st, sebbuild.poe_types.STAT_LIFE_FLAT, 50.0)
-    assert inj.items.len() == 1u64
-    assert inj.items[0].global_stats.len() == 1u64
-    assert inj.items[0].global_stats[0].id == sebbuild.poe_types.STAT_LIFE_FLAT
-    assert inj.items[0].global_stats[0].val == 50.0
+    assert inj.items.is_empty()
+    assert inj.jewels.len() == 1u64
+    assert inj.jewels[0].name == "_jacobian_probe"
+    assert inj.jewels[0].socket_nid == 0i32
+    assert inj.jewels[0].stats.len() == 1u64
+    assert inj.jewels[0].stats[0].id == sebbuild.poe_types.STAT_LIFE_FLAT
+    assert inj.jewels[0].stats[0].val == 50.0
 }
 
 test "should_stamp_rare_stage_ilvl never masks stale Act 1/2 rares" {
@@ -672,12 +675,34 @@ test "real Jacobian perturbation produces non-zero EHP and DPS deltas on maa_swo
         // Any real build will do, so take the published one instead of searching.
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
         let base_st = published_state(world, loaded.results.stages[6u64].state)
+        let has_belt = for it in base_st.items.view_of() {
+            if it.slot == .Belt { break true }
+        } else {
+            false
+        }
+        assert has_belt
         let base_sim = eval_state(world, spec, early, base_st)
+        // BUG3B-S2-001: probing a legal build that already wears a Belt must stay legal
+        // and must not add phantom Armour or item cost.
+        let bare_st = inject_stat_delta_on_state(base_st, sebbuild.poe_types.STAT_LIFE_FLAT, 0.0)
+        let bare_sim = eval_state(world, spec, early, bare_st)
+        assert bare_sim.legal == base_sim.legal
+        for e in bare_sim.legality_errors.view_of() {
+            assert !e.contains("Two items in the Belt slot")
+        }
+        assert std.f64.abs(bare_sim.sim_ehp_min - base_sim.sim_ehp_min) < 1e-6
+        assert std.f64.abs(bare_sim.boss_dps - base_sim.boss_dps) < 1e-6
+        assert std.f64.abs(bare_sim.total_cost_div - base_sim.total_cost_div) < 1e-6
         let life_st = inject_stat_delta_on_state(base_st, sebbuild.poe_types.STAT_LIFE_FLAT, 100.0)
         let life_sim = eval_state(world, spec, early, life_st)
+        assert life_sim.legal == base_sim.legal
+        for e in life_sim.legality_errors.view_of() {
+            assert !e.contains("Two items in the Belt slot")
+        }
         assert life_sim.sim_ehp_min > base_sim.sim_ehp_min + 1.0
         let dmg_st = inject_stat_delta_on_state(base_st, sebbuild.poe_types.STAT_INC_ATTACK, 50.0)
         let dmg_sim = eval_state(world, spec, early, dmg_st)
+        assert dmg_sim.legal == base_sim.legal
         assert dmg_sim.boss_dps > base_sim.boss_dps + 1.0
     }
 }
@@ -6679,4 +6704,116 @@ test "coupled weapon-set split escapes single-set local optimum on synthetic tre
         },
         .None => assert false,
     }
+}
+
+test "BUG3B-S2-009: stratified ascendancy subtrees retain Archon and Herald of Chayula under small cap" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        let late = match sebbuild.poe_specs.find_stage_by_num(spec, 9i32) {
+            .Some(s) => s,
+            .None => { assert false; return },
+        }
+        // Full mode context must not clamp at 32 subtrees.
+        let full_ctx = build_asc_opt_ctx(world.raw_tree, spec, .None, false)
+        assert full_ctx.max_subtrees_fast >= 128i32
+
+        let (all_subs, _) = build_asc_subtrees_with_status(world.raw_tree, asc_meta, spec, late, 0u64)
+        let archon_in_all = for sub in all_subs.view_of() {
+            if sub.granted_skills.contains("Archon of Chayula") { break true }
+        } else { false }
+        let herald_in_all = for sub in all_subs.view_of() {
+            if sub.granted_skills.contains("Herald of Chayula") { break true }
+        } else { false }
+        assert archon_in_all
+        assert herald_in_all
+
+        // Even with a tight fast-mode cap (max_per_asc = 4), stratification keeps every
+        // distinct ascendancy-granted skill instead of dropping late enumerator entries.
+        let (fast_subs, _) = build_asc_subtrees_with_status(world.raw_tree, asc_meta, spec, late, 4u64)
+        assert fast_subs.len() == 4u64
+        let archon_in_fast = for sub in fast_subs.view_of() {
+            if sub.granted_skills.contains("Archon of Chayula") { break true }
+        } else { false }
+        let herald_in_fast = for sub in fast_subs.view_of() {
+            if sub.granted_skills.contains("Herald of Chayula") { break true }
+        } else { false }
+        assert archon_in_fast
+        assert herald_in_fast
+    }
+}
+
+priv fn mk_ws_test_state(
+    clear_m: u8,
+    boss_m: u8,
+    extra: [sebbuild.poe_types.EquippedSkill],
+    w1: [i32],
+    w2: [i32],
+) -> sebbuild.poe_types.BuildState {
+    let skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Clear Skill", role: "primary_clear", enabled: true, weapon_sets_mask: clear_m, supports: [],
+    })
+    skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Boss Skill", role: "primary_boss", enabled: true, weapon_sets_mask: boss_m, supports: [],
+    })
+    for ex in extra { skills.push(ex.clone()) }
+    sebbuild.poe_types.BuildState {
+        build_id: "test", stage_num: 7i32, stage_name: "Early",
+        char_lv: 70i32, class_name: "Duelist", ascendancy: "Master at Arms",
+        shared_nodes: [1i32], ws1_nodes: w1.to_vec(), ws2_nodes: w2.to_vec(), ws3_nodes: [],
+        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: skills, jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Boss Skill", primary_clear_skill: "Clear Skill", asc_choices: [],
+    }
+}
+
+test "BUG3B-S2-010: played_ws_mask detects and strips dead unplayed WS1/WS2 passive allocations" {
+    // 1. Both primaries on WS1 with dead ws2_nodes -> strip ws2_nodes, keep ws1_nodes.
+    let st_ws1 = mk_ws_test_state(1u8, 1u8, [], [10i32], [20i32, 21i32])
+    assert played_ws_mask(st_ws1) == 1u8
+    assert has_unplayed_ws_nodes(st_ws1)
+    let (s1, ch1) = strip_unplayed_ws_nodes(st_ws1)
+    assert ch1
+    assert s1.ws1_nodes.len() == 1u64
+    assert s1.ws2_nodes.is_empty()
+    assert !has_unplayed_ws_nodes(s1)
+
+    // 2. Shared 3u8 persistent buff does NOT make unplayed WS2 count as played.
+    let st_buff = mk_ws_test_state(
+        1u8, 1u8,
+        [sebbuild.poe_types.EquippedSkill { name: "Herald of Ash", role: "herald", enabled: true, weapon_sets_mask: 3u8, supports: [] }],
+        [], [30i32],
+    )
+    assert played_ws_mask(st_buff) == 1u8
+    assert has_unplayed_ws_nodes(st_buff)
+
+    // 3. Both primaries on WS2 with dead ws1_nodes -> strip ws1_nodes, keep ws2_nodes.
+    let st_ws2 = mk_ws_test_state(2u8, 2u8, [], [10i32], [20i32])
+    assert played_ws_mask(st_ws2) == 2u8
+    assert has_unplayed_ws_nodes(st_ws2)
+    let (s2, ch2) = strip_unplayed_ws_nodes(st_ws2)
+    assert ch2
+    assert s2.ws1_nodes.is_empty()
+    assert s2.ws2_nodes.len() == 1u64
+
+    // 4. Dedicated WS2 utility/curse swap keeps WS2 played.
+    let st_util = mk_ws_test_state(
+        1u8, 1u8,
+        [sebbuild.poe_types.EquippedSkill { name: "Temporal Chains", role: "utility", enabled: true, weapon_sets_mask: 2u8, supports: [] }],
+        [10i32], [20i32],
+    )
+    assert played_ws_mask(st_util) == 3u8
+    assert !has_unplayed_ws_nodes(st_util)
+
+    // 5. Split Clear=WS1 / Boss=WS2 keeps both sets played.
+    let st_split = mk_ws_test_state(1u8, 2u8, [], [10i32], [20i32])
+    assert played_ws_mask(st_split) == 3u8
+    assert !has_unplayed_ws_nodes(st_split)
 }

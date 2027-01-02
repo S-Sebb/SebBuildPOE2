@@ -1106,6 +1106,127 @@ pub fn collect_asc_start_nodes(raw: sebbuild.poe_tree_data.RawTreeData) -> Vec<i
     out
 }
 
+priv fn subtree_notable_ids(raw: sebbuild.poe_tree_data.RawTreeData, nodes: [i32]) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for nid in nodes {
+        match raw.id_to_raw_idx.lookup(nid) {
+            .Some(ri) => {
+                if ri >= 0i32 && ri.to_u64() < raw.nodes.len() && raw.nodes[ri.to_u64()].is_notable {
+                    out.push(nid)
+                }
+            },
+            .None => (),
+        }
+    }
+    out
+}
+
+priv fn order_asc_subtrees_stratified(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    cands: [sebbuild.poe_opt_skills_spirit.AscSubtree],
+    take: u64,
+) -> Vec<sebbuild.poe_opt_skills_spirit.AscSubtree> {
+    let n = cands.len()
+    let picked = Vec.with_capacity<bool>(n)
+    let notables = Vec.with_capacity<Vec<i32>>(n)
+    for i in 0u64..n {
+        picked.push(false)
+        notables.push(subtree_notable_ids(raw, cands[i].nodes.view_of()))
+    }
+    let out = Vec.with_capacity<sebbuild.poe_opt_skills_spirit.AscSubtree>(take)
+    let covered_skills = std.Set.new<str>()
+    let covered_notables = std.Set.new<i32>()
+
+    // Pass 1: greedy set-cover over distinct ascendancy-granted skills so multi-skill
+    // combos (e.g. Archon of Chayula + Herald of Chayula) and every distinct granted
+    // skill survive truncation regardless of enumerator order.
+    while out.len() < take {
+        let best_i = n
+        let best_new_sk = 0u64
+        let best_new_not = 0u64
+        let best_len = 0u64
+        for i in 0u64..n {
+            if picked[i] { continue }
+            let new_sk = 0u64
+            for g in cands[i].granted_skills.view_of() {
+                if !covered_skills.contains(g) {
+                    new_sk = new_sk + 1u64
+                }
+            }
+            if new_sk == 0u64 { continue }
+            let new_not = 0u64
+            for nid in notables[i].view_of() {
+                if !covered_notables.contains(nid) {
+                    new_not = new_not + 1u64
+                }
+            }
+            let clen = cands[i].nodes.len()
+            if best_i == n
+                || new_sk > best_new_sk
+                || (new_sk == best_new_sk && new_not > best_new_not)
+                || (new_sk == best_new_sk && new_not == best_new_not && clen > best_len)
+            {
+                best_i = i
+                best_new_sk = new_sk
+                best_new_not = new_not
+                best_len = clen
+            }
+        }
+        if best_i == n { break }
+        picked[best_i] = true
+        for g in cands[best_i].granted_skills.view_of() {
+            covered_skills.insert(g.clone())
+        }
+        for nid in notables[best_i].view_of() {
+            covered_notables.insert(nid)
+        }
+        out.push(cands[best_i].clone())
+    }
+
+    // Pass 2: greedy set-cover over distinct ascendancy notables so every major branch
+    // gets represented before filling remaining slots in enumerator order.
+    while out.len() < take {
+        let best_i = n
+        let best_new_not = 0u64
+        let best_len = 0u64
+        for i in 0u64..n {
+            if picked[i] { continue }
+            let new_not = 0u64
+            for nid in notables[i].view_of() {
+                if !covered_notables.contains(nid) {
+                    new_not = new_not + 1u64
+                }
+            }
+            if new_not == 0u64 { continue }
+            let clen = cands[i].nodes.len()
+            if best_i == n
+                || new_not > best_new_not
+                || (new_not == best_new_not && clen > best_len)
+            {
+                best_i = i
+                best_new_not = new_not
+                best_len = clen
+            }
+        }
+        if best_i == n { break }
+        picked[best_i] = true
+        for nid in notables[best_i].view_of() {
+            covered_notables.insert(nid)
+        }
+        out.push(cands[best_i].clone())
+    }
+
+    // Pass 3: fill remaining slots in original enumerator order.
+    for i in 0u64..n {
+        if out.len() >= take { break }
+        if !picked[i] {
+            picked[i] = true
+            out.push(cands[i].clone())
+        }
+    }
+    out
+}
+
 pub fn build_asc_subtrees_with_status(
     raw: sebbuild.poe_tree_data.RawTreeData,
     meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
@@ -1125,13 +1246,8 @@ pub fn build_asc_subtrees_with_status(
         if sub_trunc {
             was_truncated = true
         }
-        let take = if max_per_asc > 0u64 && subs.len() > max_per_asc {
-            was_truncated = true
-            max_per_asc
-        } else {
-            subs.len()
-        }
-        for i in 0u64..take {
+        let cands = Vec.with_capacity<sebbuild.poe_opt_skills_spirit.AscSubtree>(subs.len())
+        for i in 0u64..subs.len() {
             let nodes = subs[i].clone()
             let by_node = sebbuild.poe_opt_tree_rules.asc_node_granted_skills_by_node(
                 raw, meta, nodes.view_of(), [],
@@ -1150,12 +1266,21 @@ pub fn build_asc_subtrees_with_status(
                     granted.push(gname.clone())
                 }
             }
-            out.push(sebbuild.poe_opt_skills_spirit.AscSubtree {
+            cands.push(sebbuild.poe_opt_skills_spirit.AscSubtree {
                 ascendancy: asc_id.clone(),
                 nodes: nodes,
                 granted_skills: granted,
                 required_skill_by_node: req_by_node,
             })
+        }
+        let take = if max_per_asc > 0u64 && cands.len() > max_per_asc {
+            was_truncated = true
+            max_per_asc
+        } else {
+            cands.len()
+        }
+        for sub in order_asc_subtrees_stratified(raw, cands.view_of(), take) {
+            out.push(sub.clone())
         }
     }
     (out, was_truncated)
@@ -1188,7 +1313,7 @@ pub fn build_asc_opt_ctx(
         prev_ascendancy: p_asc,
         prev_asc_nodes: p_nodes,
         has_prev: has_p,
-        max_subtrees_fast: if is_fast { 6i32 } else { 32i32 },
+        max_subtrees_fast: if is_fast { 6i32 } else { 128i32 },
     }
 }
 
@@ -3739,6 +3864,43 @@ pub fn eval_metrics_from_sim(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_tr
     }
 }
 
+pub fn played_ws_mask(st: sebbuild.poe_types.BuildState) -> u8 {
+    let mask: u8 = sebbuild.poe_sim.primary_weapon_mask(st, false)
+        | sebbuild.poe_sim.primary_weapon_mask(st, true)
+    for eq in st.skills.view_of() {
+        if !eq.enabled { continue }
+        if eq.role == "spirit" || eq.role == "herald" || eq.role == "banner" || eq.role == "persistent" {
+            continue
+        }
+        let sm = eq.weapon_sets_mask & 7u8
+        if sm == 1u8 || sm == 2u8 || sm == 4u8 {
+            mask = mask | sm
+        }
+    }
+    mask
+}
+
+pub fn has_unplayed_ws_nodes(st: sebbuild.poe_types.BuildState) -> bool {
+    let m = played_ws_mask(st)
+    if m == 0u8 { return false }
+    ((m & 1u8) == 0u8 && !st.ws1_nodes.is_empty())
+        || ((m & 2u8) == 0u8 && !st.ws2_nodes.is_empty())
+}
+
+pub fn strip_unplayed_ws_nodes(st: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, bool) {
+    let m = played_ws_mask(st)
+    if m == 0u8 { return (clone_build_state(st), false) }
+    let drop_ws1 = (m & 1u8) == 0u8 && !st.ws1_nodes.is_empty()
+    let drop_ws2 = (m & 2u8) == 0u8 && !st.ws2_nodes.is_empty()
+    if !drop_ws1 && !drop_ws2 {
+        return (clone_build_state(st), false)
+    }
+    let out = clone_build_state(st)
+    if drop_ws1 { out.ws1_nodes = Vec.new<i32>() }
+    if drop_ws2 { out.ws2_nodes = Vec.new<i32>() }
+    (out, true)
+}
+
 pub fn inject_stat_delta_on_state(
     st: sebbuild.poe_types.BuildState,
     sid: u16,
@@ -3747,10 +3909,13 @@ pub fn inject_stat_delta_on_state(
     let cand = clone_build_state(st)
     let sd = sebbuild.poe_types.StatDelta { id: sid, val: dv }
     // `hydrate_state_for_eval` re-finalizes any item with affixes/unique_lines/augments,
-    // which wipes injected `global_stats` on real items. Append to an existing
-    // `_jacobian_probe` synthetic item (or push a fresh one) so perturbations survive.
-    let probe_idx: Option<u64> = for i in 0u64..cand.items.len() {
-        if cand.items[i].name == "_jacobian_probe" {
+    // which wipes injected `global_stats` on real items, and a synthetic `.Belt` item
+    // collides with an equipped Belt in `wearing_rules`. Append to a synthetic
+    // `_jacobian_probe` `JewelRecord` (`socket_nid <= 0`, empty `mod_keys`, non-empty
+    // `stats`), which `evaluator.blood` routes through its direct `StatDelta` fallback
+    // on every weapon set at 0 Div cost without colliding with any gear slot.
+    let probe_idx: Option<u64> = for i in 0u64..cand.jewels.len() {
+        if cand.jewels[i].name == "_jacobian_probe" {
             break .Some(i)
         }
     } else {
@@ -3758,17 +3923,17 @@ pub fn inject_stat_delta_on_state(
     }
     match probe_idx {
         .Some(idx) => {
-            let it = sebbuild.poe_gear_synth.clone_literal_item(cand.items[idx])
-            it.global_stats.push(sd)
-            cand.items[idx] = it
+            let jr = cand.jewels[idx].clone()
+            jr.stats.push(sd)
+            cand.jewels[idx] = jr
         },
         .None => {
-            cand.items.push(sebbuild.poe_types.LiteralItem {
-                slot: .Belt,
-                rarity: .Normal,
+            cand.jewels.push(sebbuild.poe_types.JewelRecord {
+                kind: .StandardRare,
+                socket_nid: 0i32,
                 name: "_jacobian_probe",
-                base_name: "Plate Belt",
-                global_stats: [sd],
+                base_name: "Ruby",
+                stats: [sd],
             })
         },
     }

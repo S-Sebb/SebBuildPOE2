@@ -712,7 +712,7 @@ fn run_skills_and_spirit_phase(
     let csr_sk = world.tree_bundle_for_class(spec.class_name).csr
     // 1a. Ascendancy subtree selection.
     if stage.asc_pts > 0i32 && !spec.allowed_ascendancies.is_empty() {
-        let max_per_asc = if is_fast { 4u64 } else { 24u64 }
+        let max_per_asc = if is_fast { 4u64 } else { 0u64 }
         let subtrees = build_asc_subtrees(world.raw_tree, asc_meta, spec, stage, max_per_asc)
         if !subtrees.is_empty() {
             let asc_ctx = build_asc_opt_ctx(world.raw_tree, spec, prev_opt, is_fast)
@@ -1831,7 +1831,7 @@ fn run_tree_phase_with_deadline_and_req(
                     let b_cand = clone_build_state(base_tree)
                     b_cand.shared_nodes = base_raw
                     jac_state = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, b_cand, filler)
-                    // With the probe belt on: its own Armour must not look like a gain of every stat.
+                    // Evaluate baseline through the same synthetic probe path.
                     let bare = inject_stat_delta_on_state(jac_state, sebbuild.poe_types.STAT_LIFE_FLAT, 0.0)
                     let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, bare, gear, mut jac_memo)
                     evals = evals + 1u64
@@ -1895,19 +1895,22 @@ fn run_tree_phase_with_deadline_and_req(
     // Local polish (with optional weapon-set split in full mode).
     let timed_out_tree = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
     if !timed_out_tree && (cfg.enable_ws_split || !cfg.is_fast) {
+        let played_ws = played_ws_mask(cur_st)
+        let single_ws_only = played_ws == 1u8 || played_ws == 2u8 || played_ws == 4u8
         let p_cfg = sebbuild.poe_tree_solver.StagePolishConfig {
             screen: cfg.screen_swaps,
             max_cycles: if cfg.is_fast { 1i32 } else { cfg.polish_max_cycles },
             max_sockets,
             min_sockets: -1i32,
-            enable_ws_split: cfg.enable_ws_split && !stage.is_campaign(),
+            enable_ws_split: cfg.enable_ws_split && !stage.is_campaign() && !single_ws_only,
             tol: 1e-7,
             max_swap_buf: if cfg.is_fast { 1024u64 } else { 8192u64 },
         }
-        let sh_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
-        let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
-        let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
-        let w3_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws3_nodes.view_of())
+        let pol_base = prepare_played_ws_base(prev_opt, stage, csr, cur_st)
+        let sh_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.shared_nodes.view_of())
+        let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws1_nodes.view_of())
+        let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws2_nodes.view_of())
+        let w3_i = raw_ids_to_idxs(bundle.raw_id_to_idx, pol_base.ws3_nodes.view_of())
         match sebbuild.poe_tree_solver.polish_stage_to_fixed_point(
             csr, masks, sh_i.view_of(), w1_i.view_of(), w2_i.view_of(), w3_i.view_of(),
             node_weights.view_of(), req_idx.view_of(), forb_idx.view_of(),
@@ -1916,18 +1919,22 @@ fn run_tree_phase_with_deadline_and_req(
                 if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
                     return .Timeout
                 }
-                let cand = clone_build_state(cur_st)
-                cand.shared_nodes = idxs_to_raw_ids(csr, sh)
-                cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
-                cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-                if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
+                if violates_played_ws(played_ws, w1, w2) {
                     .Illegal
                 } else {
-                    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                    if keep_chaos && !state_meets_chaos_res_floor(cand_rec, r, stage) { .Illegal }
-                    else if mending { .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len())) }
-                    else if r.legal { .Ok(r.objective) } else { .Illegal }
+                    let cand = clone_build_state(cur_st)
+                    cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                    cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                    cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                    if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
+                        .Illegal
+                    } else {
+                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                        if keep_chaos && !state_meets_chaos_res_floor(cand_rec, r, stage) { .Illegal }
+                        else if mending { .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len())) }
+                        else if r.legal { .Ok(r.objective) } else { .Illegal }
+                    }
                 }
             },
         ) {
@@ -1940,11 +1947,13 @@ fn run_tree_phase_with_deadline_and_req(
                 let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
                 let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                 evals = evals + 1u64
+                let cleaned_unplayed_p = has_unplayed_ws_nodes(cur_st) && !has_unplayed_ws_nodes(cand_rec)
                 if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                     && is_state_hygiene_valid(world, bundle, stage, cand_rec)
                     && stage_budget_ok(world.economy, cand_rec, stage)
                     && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand_rec, r, stage))
-                    && is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
+                    && (is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
+                        || (cleaned_unplayed_p && r.legal && !is_strictly_better_for_stage(cur_st, cur_res, cand_rec, r, stage, 1e-7)))
                 {
                     cur_st = cand_rec
                     cur_res = r
@@ -1978,8 +1987,10 @@ fn run_tree_phase_with_deadline_and_req(
                 .None
             }
             // Always keep the existing solve_ws_split_exact path when Clear and Boss are already
-            // separated (or when both are on 3u8 / coupled seed could not be constructed).
-            if !coupled || clear_ws_cur != boss_ws_cur || try_seed_opt is .None {
+            // separated on both played sets (or when both are on 3u8 / coupled seed could not be constructed).
+            let cur_played_ws = played_ws_mask(cur_st)
+            let uncoupled_allows_split = cur_played_ws == 0u8 || (cur_played_ws & 3u8) == 3u8
+            if uncoupled_allows_split && (!coupled || clear_ws_cur != boss_ws_cur || try_seed_opt is .None) {
                 if !keep_chaos || mending { cache = sebbuild.poe_tree_solver.SplitEvalCache.new() }
                 let sh_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
                 let w1_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
@@ -1994,19 +2005,23 @@ fn run_tree_phase_with_deadline_and_req(
                         if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
                             return .Timeout
                         }
-                        let cand = clone_build_state(cur_st)
-                        cand.shared_nodes = idxs_to_raw_ids(csr, sh)
-                        cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
-                        cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                        let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-                        if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
+                        if violates_played_ws(cur_played_ws, w1, w2) {
                             .Illegal
                         } else {
-                            let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                            if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
-                                .Ok(r.objective)
-                            } else {
+                            let cand = clone_build_state(cur_st)
+                            cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                            cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                            cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                            if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                                 .Illegal
+                            } else {
+                                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                                if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
+                                    .Ok(r.objective)
+                                } else {
+                                    .Illegal
+                                }
                             }
                         }
                     },
@@ -2038,6 +2053,7 @@ fn run_tree_phase_with_deadline_and_req(
             if !timed_out_coupled {
                 if try_seed_opt is .Some(split_seed) {
                     let coupled_cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
+                    let coupled_played_ws = played_ws_mask(split_seed)
                     let sh_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.shared_nodes.view_of())
                     let w1_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws1_nodes.view_of())
                     let w2_c = raw_ids_to_idxs(bundle.raw_id_to_idx, split_seed.ws2_nodes.view_of())
@@ -2051,19 +2067,23 @@ fn run_tree_phase_with_deadline_and_req(
                             if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
                                 return .Timeout
                             }
-                            let cand = clone_build_state(split_seed)
-                            cand.shared_nodes = idxs_to_raw_ids(csr, sh)
-                            cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
-                            cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
-                            if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
+                            if violates_played_ws(coupled_played_ws, w1, w2) {
                                 .Illegal
                             } else {
-                                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                                if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
-                                    .Ok(r.objective)
-                                } else {
+                                let cand = clone_build_state(split_seed)
+                                cand.shared_nodes = idxs_to_raw_ids(csr, sh)
+                                cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
+                                cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
+                                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
+                                if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                                     .Illegal
+                                } else {
+                                    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
+                                    if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
+                                        .Ok(r.objective)
+                                    } else {
+                                        .Illegal
+                                    }
                                 }
                             }
                         },
@@ -2083,27 +2103,12 @@ fn run_tree_phase_with_deadline_and_req(
                                 && r.spirit_total_ws2 - r.spirit_reserved_ws2 >= 15.0
                             let has_sp_time = deadline_ns == 0u64 || clock_ns(world, stage) + 2000000000u64 < deadline_ns
                             if has_sp_room_ws2 && has_sp_time {
-                                let sp_snap = build_eval_snapshot(world, spec, stage, cand_rec, r)
-                                let sp_ctx = build_spirit_opt_ctx(world, spec, stage, cand_rec, sp_snap, r, false)
-                                if !sp_ctx.pool_skill_ids.is_empty() {
-                                    let (st_sp, res_sp) = sebbuild.poe_opt_skills_spirit.optimize_spirit_and_persistent_supports(
-                                        clone_build_state(cand_rec), stage, world.gems, sp_ctx,
-                                        { s =>
-                                            evals = evals + 1u64
-                                            eval_state(world, spec, stage, s)
-                                        },
-                                    )
-                                    let sp_rec = restore_asc_choices(cand_rec, st_sp)
-                                    if !respec_exceeded_with_csr(prev_opt, stage, sp_rec, csr)
-                                        && is_state_hygiene_valid(world, bundle, stage, sp_rec)
-                                        && stage_budget_ok(world.economy, sp_rec, stage)
-                                        && (!stage_gates_met(cand_rec, r, stage) || stage_gates_met(sp_rec, res_sp, stage))
-                                        && is_strictly_better_for_stage(sp_rec, res_sp, cand_rec, r, stage, 1e-7)
-                                    {
-                                        cand_rec = sp_rec
-                                        r = res_sp
-                                    }
-                                }
+                                let (sp_c, sp_r, sp_ev) = try_fill_coupled_ws2_spirit(
+                                    world, bundle, csr, spec, stage, prev_opt, cand_rec, r,
+                                )
+                                evals = evals + sp_ev
+                                cand_rec = sp_c
+                                r = sp_r
                             }
                             if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                                 && is_state_hygiene_valid(world, bundle, stage, cand_rec)
@@ -2122,8 +2127,11 @@ fn run_tree_phase_with_deadline_and_req(
         }
     }
 
-    // Hygiene repair + fill unspent passives.
-    let ts = build_tree_split_state(bundle, cur_st)
+    // Hygiene repair (including stripping dead allocations on unplayed weapon sets)
+    // + fill unspent passives.
+    let (hyg_st, stripped_unplayed) = strip_unplayed_ws_nodes(cur_st)
+    let use_stripped = stripped_unplayed && !respec_exceeded_with_csr(prev_opt, stage, hyg_st, csr)
+    let ts = if use_stripped { build_tree_split_state(bundle, hyg_st) } else { build_tree_split_state(bundle, cur_st) }
     let empty_bs = sebbuild.poe_types.BitSet88.empty()
     let rep = sebbuild.poe_opt_tree_rules.repair_tree_hygiene_if_needed(
         csr, ts, eff_bud, ws_cap, node_weights.view_of(),
@@ -2133,16 +2141,19 @@ fn run_tree_phase_with_deadline_and_req(
         csr, rep.state, eff_bud, node_weights.view_of(),
         dead_arch, empty_bs, ci_idx, ci_incompat, is_act1,
     )
-    if rep.repaired || fill.changed {
+    if use_stripped || rep.repaired || fill.changed {
         let cand_raw = apply_tree_split_state(bundle, cur_st, fill.state)
         let cand = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand_raw, filler)
         let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand, gear, mut timeline_memo)
         evals = evals + 1u64
+        let cleaned_unplayed = use_stripped && !has_unplayed_ws_nodes(cand)
         if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)
             && stage_budget_ok(world.economy, cand, stage)
             && is_state_hygiene_valid(world, bundle, stage, cand)
             && (!stage_gates_met(cur_st, cur_res, stage) || stage_gates_met(cand, r, stage))
-            && (is_strictly_better_for_stage(cand, r, cur_st, cur_res, stage, -1e-6) || !cur_res.legal)
+            && (is_strictly_better_for_stage(cand, r, cur_st, cur_res, stage, -1e-6)
+                || (cleaned_unplayed && r.legal && !is_strictly_better_for_stage(cur_st, cur_res, cand, r, stage, 1e-7))
+                || !cur_res.legal)
         {
             cur_st = cand
             cur_res = r
@@ -2159,6 +2170,62 @@ fn run_tree_phase_with_deadline_and_req(
     }
 
     (cur_st, cur_res, evals)
+}
+
+priv fn try_fill_coupled_ws2_spirit(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cand_rec: sebbuild.poe_types.BuildState,
+    r: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let evals = 0u64
+    let sp_snap = build_eval_snapshot(world, spec, stage, cand_rec, r)
+    let sp_ctx = build_spirit_opt_ctx(world, spec, stage, cand_rec, sp_snap, r, false)
+    if sp_ctx.pool_skill_ids.is_empty() {
+        return (clone_build_state(cand_rec), clone_sim_result(r), 0u64)
+    }
+    let (st_sp, res_sp) = sebbuild.poe_opt_skills_spirit.optimize_spirit_and_persistent_supports(
+        clone_build_state(cand_rec), stage, world.gems, sp_ctx,
+        { s =>
+            evals = evals + 1u64
+            eval_state(world, spec, stage, s)
+        },
+    )
+    let sp_rec = restore_asc_choices(cand_rec, st_sp)
+    if !respec_exceeded_with_csr(prev_opt, stage, sp_rec, csr)
+        && is_state_hygiene_valid(world, bundle, stage, sp_rec)
+        && stage_budget_ok(world.economy, sp_rec, stage)
+        && (!stage_gates_met(cand_rec, r, stage) || stage_gates_met(sp_rec, res_sp, stage))
+        && is_strictly_better_for_stage(sp_rec, res_sp, cand_rec, r, stage, 1e-7)
+    {
+        (sp_rec, res_sp, evals)
+    } else {
+        (clone_build_state(cand_rec), clone_sim_result(r), evals)
+    }
+}
+
+priv fn violates_played_ws(played_ws: u8, w1: [i32], w2: [i32]) -> bool {
+    played_ws != 0u8
+        && (((played_ws & 1u8) == 0u8 && !w1.is_empty())
+            || ((played_ws & 2u8) == 0u8 && !w2.is_empty()))
+}
+
+priv fn prepare_played_ws_base(
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    stage: sebbuild.poe_types.StageSpec,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    cur_st: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
+    let (stripped, changed) = strip_unplayed_ws_nodes(cur_st)
+    if changed && !respec_exceeded_with_csr(prev_opt, stage, stripped, csr) {
+        stripped
+    } else {
+        clone_build_state(cur_st)
+    }
 }
 
 fn run_tree_phase_with_deadline(
