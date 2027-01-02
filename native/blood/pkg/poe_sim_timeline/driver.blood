@@ -820,7 +820,8 @@ pub fn simulate_timeline_with_ctx<C>(
         // Keywords.txt:7298–7338. Break Stealth immediately with the
         // paid attack. No intervening utility casts or cooldown recovery.
         // Without a Frenzy Charge Eviscerate cannot be that attack, so get one first.
-        let strike_now = travel_shroud && st.util.ambush_pending && !(cfg.eviscerate_charge_strikes && st.frenzy < 1i32)
+        // Batwing Brume may use the Ambush against a boss instead.
+        let strike_now = st.util.ambush_pending && (travel_shroud || !st.util.has_bw) && !(cfg.eviscerate_charge_strikes && st.frenzy < 1i32)
         if !st.util.enabled || strike_now { update_timed_resources(mut st, cfg, session) }
         // 1. Check ready opener/utility casts first.
         if st.util.enabled && !strike_now && step_utility_casts_session(mut st, cfg, mut session) {
@@ -1137,8 +1138,8 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Consume pending Ambush on primary damaging action & expend Darkness (2% more per Darkness).
-        if is_ambush && !st.util.eclipse_active && !no_damage {
-            st.util.ambush_pending = false
+        if is_ambush && !st.util.eclipse_active {
+            break_stealth(mut st)
             if st.util.has_shroud {
                 let expended_d: f64 = std.f64.max(0.0, st.darkness_cur)
                 st.darkness_cur = 0.0

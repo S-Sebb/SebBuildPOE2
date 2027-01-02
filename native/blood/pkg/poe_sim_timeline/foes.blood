@@ -60,7 +60,18 @@ fn foes_of_pack(cfg: TimelineConfig, pack: i32, t: f64) -> Foes {
 }
 
 // Keywords.txt:7288. Enemies are not aware of a character in Stealth, and lose track of it.
+// Only Shroud grants it here. The Ambush it waits with lasts exactly as long (`break_stealth`).
 priv fn unseen(st: TimelineState) -> bool { st.util.ambush_pending }
+
+/// Everyone loses the character and has to notice it again, from within the circle.
+fn enter_stealth(mut st: TimelineState, cfg: TimelineConfig) {
+    foes_walk(mut st, cfg)
+    st.foes.noticed = [false; 10]
+    st.util.ambush_pending = true
+}
+
+/// Keywords.txt:7298. Using a skill breaks it. Marks and some Warcries do not.
+fn break_stealth(mut st: TimelineState) { st.util.ambush_pending = false }
 
 // Everyone alive who has noticed the character walks towards where it stands at time `t`.
 // It came there from `(from_x, from_y)` at an even pace since the last call.

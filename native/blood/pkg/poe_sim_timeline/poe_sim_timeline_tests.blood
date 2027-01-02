@@ -7923,6 +7923,18 @@ priv fn walk_s(base: TimelineConfig, kills: i32, x: f64, y: f64, ambush: bool) -
     travel_s(st, cfg, 0.0, 1.0, ambush)
 }
 
+test "Any skill but a Mark or a quiet Warcry ends Stealth" {
+    let cfg = make_base_cfg(.Clear, 30.0)
+    cfg.replay.layout = .Standard
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    for (spender, loud, stays) in [(GlorySpender.Other, false, false), (.Dash, false, false), (.Mark, false, true), (.Warcry, true, false), (.Warcry, false, true)] {
+        let st = TimelineState.new(cfg)
+        enter_stealth(mut st, cfg)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, 0.1, 0.0, 0.0, loud, false, spender, 0.0)
+        assert st.util.ambush_pending == stays
+    }
+}
+
 test "Enemies walk to the character once near, and stop at their reach" {
     let cfg = make_base_cfg(.Clear, 30.0)
     cfg.replay.layout = .Standard
@@ -7946,12 +7958,21 @@ test "Enemies walk to the character once near, and stop at their reach" {
     st.t += 10.0
     foes_walk(mut st, cfg)
     assert std.f64.abs(distance(st.stand_x, st.stand_y, st.foes.x[0u64], st.foes.y[0u64]) - FOE_REACH_M) < 1e-9
-    // Nobody follows a character in Stealth.
-    st.stand_y -= 5.0
-    st.util.ambush_pending = true
+    // Stealth: whoever already came after the character loses it, and does not go on when it ends.
+    enter_stealth(mut st, cfg)
+    st.stand_y -= FOE_NOTICE_M
+    let far = distance(st.stand_x, st.stand_y, st.foes.x[0u64], st.foes.y[0u64])
+    for hidden in [true, false] {
+        if !hidden { break_stealth(mut st) }
+        st.t += 1.0
+        foes_walk(mut st, cfg)
+        assert distance(st.stand_x, st.stand_y, st.foes.x[0u64], st.foes.y[0u64]) == far
+    }
+    // Back inside the circle it is noticed again.
+    st.stand_y += 2.0
     st.t += 1.0
     foes_walk(mut st, cfg)
-    assert std.f64.abs(distance(st.stand_x, st.stand_y, st.foes.x[0u64], st.foes.y[0u64]) - FOE_REACH_M - 5.0) < 1e-9
+    assert std.f64.abs(distance(st.stand_x, st.stand_y, st.foes.x[0u64], st.foes.y[0u64]) - (far - 4.0)) < 1e-9
     // Over many packs the share that stands still and the mean speed are those of the game's monsters.
     let still: f64 = 0.0
     let sum: f64 = 0.0

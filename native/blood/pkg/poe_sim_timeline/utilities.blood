@@ -812,6 +812,7 @@ enum GlorySpender {
     Primary,
     Engage,
     Skewer,
+    Mark,
     Other,
 }
 
@@ -1157,6 +1158,7 @@ priv fn finish_utility_cast_session_ex(
     atziri_loss_pct: f64,
 ) -> bool {
     let t0: f64 = st.t
+    if spender != .Mark && !(spender == .Warcry && !reset_ch) { break_stealth(mut st) }
     let step: f64 = std.f64.min(dt, std.f64.max(0.0, cfg.dur_s - t0))
     if st.util.weakness_rem > 0.0 {
         let q_pre = session.query(t0)
@@ -1456,7 +1458,7 @@ priv fn try_shroud(mut st: TimelineState, cfg: TimelineConfig, mut session: sebb
                 }
             }
         }
-        st.util.ambush_pending = true
+        enter_stealth(mut st, cfg)
         if st.util.shroud_has_conceal {
             let cur_d: f64 = st.darkness_cur
             let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 10.0)
@@ -1859,7 +1861,7 @@ pub fn step_utility_casts_session(
                 st.util.next_amark_t = t + st.util.am_cd_s
             }
         } else if session.try_mana_cost(t, st.util.am_mana, false) {
-            let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.am_cast_s, st.util.am_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
+            let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.am_cast_s, st.util.am_mana, 0.0, false, false, .Mark, st.util.mark_atziri_loss_pct)
             record_manual_use(mut st, ACT_AMARK)
             st.activated_mask = st.activated_mask | ACT_AMARK
             st.util.active_mark = .AssassinsMark
@@ -1900,7 +1902,7 @@ pub fn step_utility_casts_session(
         && t >= std.f64.max(max_mark_until(st.util), st.util.fmark_buff_until)
         && session.try_mana_cost(t, st.util.fm_mana, false)
     {
-        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.fm_cast_s, st.util.fm_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.fm_cast_s, st.util.fm_mana, 0.0, false, false, .Mark, st.util.mark_atziri_loss_pct)
         record_manual_use(mut st, ACT_FMARK)
         st.activated_mask = st.activated_mask | ACT_FMARK
         record_recent_ele_skill(mut st, ELE_BIT_COLD, st.t)
@@ -1920,7 +1922,7 @@ pub fn step_utility_casts_session(
     if st.util.has_smark && t >= st.util.next_smark_t - 1e-9 && t >= max_mark_until(st.util)
         && session.try_mana_cost(t, st.util.sm_mana, false)
     {
-        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false, .Mark, st.util.mark_atziri_loss_pct)
         record_manual_use(mut st, ACT_SMARK)
         st.activated_mask = st.activated_mask | ACT_SMARK
         st.util.active_mark = .SnipersMark
@@ -2375,16 +2377,12 @@ pub fn step_utility_casts_session(
         if active_cnt < 2i32
             && session.try_mana_cost(t, st.util.bw_mana, false)
         {
-            let used_ambush: bool = (!st.util.eclipse_active) && st.util.ambush_pending
             let bw_dur: f64 = st.util.bw_dur_s * (if st.util.eclipse_active || st.util.ambush_pending { 1.5 } else { 1.0 })
             let bw_dt: f64 = std.f64.max(0.20, st.util.bw_atk_time_s)
             let _ = finish_utility_cast_session(mut st, cfg, mut session, bw_dt, st.util.bw_mana, st.util.bw_life_cost, false, false)
             // Batwing Brume is a Travel skill: resets Stoicism timer.
             st.stoicism_s = 0.0
             st.stoicism_t = 0.0
-            if used_ambush {
-                st.util.ambush_pending = false
-            }
             let was_empty: bool = st.util.bw_storm_len == 0i32
             st.util.bw_storms[st.util.bw_storm_len.to_u64()] = st.t + bw_dur
             st.util.bw_storm_len = st.util.bw_storm_len + 1i32
