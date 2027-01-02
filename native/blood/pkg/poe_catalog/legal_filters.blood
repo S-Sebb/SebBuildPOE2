@@ -262,21 +262,6 @@ pub fn equipped_ws_weapon_profile(
     (classes, prof.is_dual_wield)
 }
 
-priv fn dual_weapon_req_mask(req: str) -> u32 {
-    match req {
-        "Dual Swords" | "Dual Sword" => WC_ONE_HAND_SWORDS,
-        "Dual Daggers" | "Dual Dagger" => WC_DAGGERS,
-        "Dual Claws" | "Dual Claw" => WC_CLAWS,
-        "Dual Axes" | "Dual Axe" => WC_ONE_HAND_AXES,
-        "Dual Maces" | "Dual Mace" => WC_ONE_HAND_MACES,
-        "Dual Spears" | "Dual Spear" => WC_SPEARS,
-        "Dual Flails" | "Dual Flail" => WC_FLAILS,
-        "Dual Wands" | "Dual Wand" => WC_WANDS,
-        "Dual Sceptres" | "Dual Sceptre" => WC_SCEPTRES,
-        _ => 0u32,
-    }
-}
-
 priv fn is_single_weapon_class(mask: u32) -> bool {
     mask != 0u32 && (mask & (mask - 1u32)) == 0u32
 }
@@ -300,44 +285,6 @@ priv fn has_matched_dual_wield(
         return false
     }
     allow_multi_class_spec || is_single_weapon_class(allowed_mask)
-}
-
-pub fn weapon_reqs_compatible(
-    reqs: [str],
-    allowed: [str],
-    is_dual_wield: bool,
-    dual_wield_classes: [str],
-) -> bool {
-    if reqs.len() == 0u64 {
-        return true
-    }
-    let orig_allowed_mask = weapon_class_mask(allowed)
-    let matched_dw = has_matched_dual_wield(allowed, orig_allowed_mask, is_dual_wield, false)
-    let allowed_mask = orig_allowed_mask
-    if !matched_dw && dual_wield_classes.len() > 0u64 {
-        let dw_mask = weapon_class_mask(dual_wield_classes)
-        allowed_mask = allowed_mask & (dw_mask ^ std.u32.MAX)
-    }
-    for req in reqs {
-        if req == "Any Martial Weapon" && (allowed_mask & WC_MARTIAL_MASK) != 0u32 {
-            return true
-        }
-        if req == "Any Melee Martial Weapon" && (allowed_mask & WC_MELEE_MASK) != 0u32 {
-            return true
-        }
-        let dual_bit = dual_weapon_req_mask(req)
-        if dual_bit != 0u32 {
-            if matched_dw && (orig_allowed_mask & dual_bit) != 0u32 {
-                return true
-            }
-            continue
-        }
-        let bit = weapon_class_bit(req)
-        if bit != 0u32 && (allowed_mask & bit) != 0u32 {
-            return true
-        }
-    }
-    false
 }
 
 // Priority-1 PoE2 1.0+ weapon-class requirements for active skill gems.

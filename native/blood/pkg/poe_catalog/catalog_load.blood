@@ -2175,10 +2175,6 @@ pub fn get_base_by_id(cat: Catalog, id: u16) -> Option<sebbuild.poe_types.BaseIt
     }
 }
 
-pub fn get_base_id(cat: Catalog, base_name: str) -> Option<u16> {
-    cat.base_id_by_name.lookup_str(base_name)
-}
-
 pub fn base_count(cat: Catalog) -> u64 {
     cat.bases.len()
 }

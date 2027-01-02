@@ -8,20 +8,6 @@ pub fn is_amulet_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
     slot == .Amulet
 }
 
-pub fn normalize_slot(slot_str: str) -> Option<sebbuild.poe_types.ItemSlot> {
-    match slot_str {
-        "BodyArmour" | "BodyArmour1" | "Body" | "Body Armour" => .Some(.Body),
-        "Helm" | "Helm1" | "Helmet" => .Some(.Helmet),
-        "Gloves" | "Gloves1" => .Some(.Gloves),
-        "Boots" | "Boots1" => .Some(.Boots),
-        "Amulet" | "Amulet1" => .Some(.Amulet),
-        "Ring1" | "Ring 1" => .Some(.Ring1),
-        "Ring2" | "Ring 2" => .Some(.Ring2),
-        "Belt" | "Belt1" => .Some(.Belt),
-        _ => sebbuild.poe_types.ItemSlot.from_str(slot_str),
-    }
-}
-
 priv fn base_local_stats(bdef: sebbuild.poe_types.BaseItemDef, quality: i32) -> sebbuild.poe_types.LocalItemStats {
     let qm: f64 = 1.0 + quality.to_f64() / 100.0
     let is_weap = bdef.base_aps > 0.0
@@ -966,32 +952,4 @@ pub fn make_oros_sacrifice(
         it.local.crit_pct = b.base_crit
     }
     it
-}
-
-pub fn belt_charm_slots(cat: Catalog, belt: sebbuild.poe_types.LiteralItem) -> i32 {
-    let lines = Vec.new<str>()
-    for ln in belt.unique_lines {
-        lines.push(ln.clone())
-    }
-    if get_base_def(cat, belt.base_name) is .Some(b) {
-        for ln in b.implicit_lines {
-            lines.push(ln.clone())
-        }
-    }
-    for ln in lines {
-        let idx_opt: Option<u64> = try { Option.Some(std.text.find(ln, "Has ")?) } catch { std.NotFound => Option.None }
-        if idx_opt is .Some(idx) {
-            let sub = slice_str_f(ln, idx + 4u64, ln.len())
-            if std.text.contains(sub, "Charm Slot") {
-                let sp_opt: Option<u64> = try { Option.Some(std.text.find(sub, " ")?) } catch { std.NotFound => Option.None }
-                if sp_opt is .Some(sp) {
-                    let v_opt: Option<i64> = try { Option.Some(std.text.parse_i64(slice_str_f(sub, 0u64, sp))?) } catch { std.Malformed | std.Overflow => Option.None }
-                    if v_opt is .Some(v) {
-                        if v >= 1i64 { return v.to_i32() }
-                    }
-                }
-            }
-        }
-    }
-    1i32
 }

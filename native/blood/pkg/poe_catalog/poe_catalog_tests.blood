@@ -1157,28 +1157,6 @@ test "R22 Code 3 #1: mixed dual-wield rejected for matched-pair Dual skills whil
     let single_claw: [str; 1] = ["Claws"]
     assert skill_weapon_requirements_ok(dual_claw, single_claw, true)
 
-    // 4. Matched `Dual <Class>` requirements in `weapon_reqs_compatible`
-    let req_dual_swords: [str; 1] = ["Dual Swords"]
-    let req_dual_daggers: [str; 1] = ["Dual Daggers"]
-    let req_dual_claws: [str; 1] = ["Dual Claws"]
-    let no_dw_cls: [str; 0] = []
-    let sw_only: [str; 1] = ["One Hand Swords"]
-    let dag_only_cls: [str; 1] = ["Daggers"]
-    assert !weapon_reqs_compatible(req_dual_swords, mixed_sd_cls, true, no_dw_cls)
-    assert !weapon_reqs_compatible(req_dual_swords, cls_sd.view_of(), dw_sd, no_dw_cls)
-    assert !weapon_reqs_compatible(req_dual_daggers, mixed_sd_cls, true, no_dw_cls)
-    assert !weapon_reqs_compatible(req_dual_daggers, cls_ds.view_of(), dw_ds, no_dw_cls)
-    assert !weapon_reqs_compatible(req_dual_claws, mixed_cd_cls, true, no_dw_cls)
-    assert !weapon_reqs_compatible(req_dual_swords, sw_only, false, no_dw_cls)
-    assert weapon_reqs_compatible(req_dual_swords, sw_only, true, no_dw_cls)
-    assert weapon_reqs_compatible(req_dual_daggers, dag_only_cls, true, no_dw_cls)
-    assert weapon_reqs_compatible(req_dual_claws, single_claw, true, no_dw_cls)
-    // `dual_wield_classes` masking also rejects mixed DW for Cyclone-style reqs
-    let req_cyc: [str; 2] = ["One Hand Swords", "Two Hand Swords"]
-    let dw_cyc: [str; 1] = ["One Hand Swords"]
-    assert !weapon_reqs_compatible(req_cyc, mixed_sd_cls, true, dw_cyc)
-    assert weapon_reqs_compatible(req_cyc, sw_only, true, dw_cyc)
-
     // 5. Valid Dual 1H Swords (two distinct 1H Sword bases) -> ACCEPTED for Gladiator's Prowess & Cyclone, REJECTED for Duplicity
     let dual_swords: [sebbuild.poe_types.LiteralItem; 2] = [
         make_test_item(.Weapon1, "Molten Shortsword"),
