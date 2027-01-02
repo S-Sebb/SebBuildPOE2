@@ -674,6 +674,8 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         fire_taken: ehp_ele_res_mult(inp.net_fire_res_pct, 0.0) * ele_ti_m,
         chaos_taken: ch_m * chaos_ti_m,
         lands: (1.0 - ev_c) * (1.0 - (if bdt_frac > 0.0 { 0.0 } else { block_c })),
+        cold: in_by_type[2u64],
+        light: in_by_type[3u64],
     }, ev_c)
     // Counted as attacks of an enemy nothing slows, over the same time.
     let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c) / std.f64.max(0.05, enemy.pace)

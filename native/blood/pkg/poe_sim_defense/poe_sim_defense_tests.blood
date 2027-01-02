@@ -2932,3 +2932,91 @@ test "Fix3B-2 Mahuxotl +5% max Chaos res, Duskblight/flat phys max hits, Overamp
     assert sebbuild.poe_types.stat_id_from_name("reduced_shock_dur_pct") == .Some(sebbuild.poe_types.STAT_REDUCED_SHOCK_DUR_PCT)
     assert sebbuild.poe_types.resolve_gear_stat_id("mana_recoup_pct") == .Some(sebbuild.poe_types.STAT_RECOUP_MANA_PCT)
 }
+
+test "PR139-Fix1: reduced_shock_effect_pct, bare/LargestHit granted defenses, and mana_recoup_pct ID" {
+    // 1. Neon #2: ailments_on_you populates reduced_shock_effect_pct in both early and full return branches.
+    let ws_sh = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_sh.stats.set(sebbuild.poe_types.STAT_REDUCED_SHOCK_EFFECT_PCT, 40.0)
+    assert std.f64.abs(ailments_on_you(ws_sh, DefenseExtras {}).reduced_shock_effect_pct - 40.0) < 1e-9
+    assert std.f64.abs(ailments_on_you(ws_sh, DefenseExtras { enemy_bleed_chance: 10.0 }).reduced_shock_effect_pct - 40.0) < 1e-9
+
+    // 2. Neon #5: always-on granted defenses apply in bare compute_defense_for_ws_with (LargestHit + total_ehp),
+    // bare/combat estimate_pob2_total_ehp_for_ws, and without double-application in estimate_combat_ehp_for_ws_full.
+    let ws_g = make_test_ws_stats(2000.0, 1000.0, 500.0, 10000.0, 10000.0, 45.0, 45.0, 45.0, 0.0, 0u64)
+    ws_g.stats.set(sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S, 100.0)
+    let bare_base = DefenseExtras { bare_pob: true, is_boss_ws: true }
+    let d_base = compute_defense_for_ws_with(ws_g, 82i32, true, bare_base)
+    let e_bare_base = estimate_pob2_total_ehp_for_ws(ws_g, 82i32, true, bare_base, false)
+
+    // Granted elemental resistances (even when STAT_EX_RAW_*_RES are populated)
+    let ws_raw = ws_g.clone()
+    ws_raw.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 45.0)
+    ws_raw.stats.set(sebbuild.poe_types.STAT_EX_RAW_COLD_RES, 45.0)
+    ws_raw.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 45.0)
+    let ex_res = DefenseExtras {
+        bare_pob: true,
+        is_boss_ws: true,
+        granted_fire_res: 30.0,
+        granted_cold_res: 30.0,
+        granted_light_res: 30.0,
+    }
+    let d_res = compute_defense_for_ws_with(ws_raw, 82i32, true, ex_res)
+    assert std.f64.abs(d_res.net_fire_res_pct - 75.0) < 1e-9
+    assert std.f64.abs(d_res.net_cold_res_pct - 75.0) < 1e-9
+    assert std.f64.abs(d_res.net_light_res_pct - 75.0) < 1e-9
+    assert d_res.ele_max_hit > d_base.ele_max_hit
+    assert d_res.total_ehp > d_base.total_ehp
+
+    // Granted flat ES
+    let ex_es = DefenseExtras { bare_pob: true, is_boss_ws: true, granted_flat_es: 500.0 }
+    let d_es = compute_defense_for_ws_with(ws_g, 82i32, true, ex_es)
+    assert d_es.effective_pool > d_base.effective_pool
+    assert d_es.phys_max_hit > d_base.phys_max_hit
+    assert d_es.total_ehp > d_base.total_ehp
+
+    // Sorcery Ward (30% of AR+EV capped at 5000 -> 3000 effective guard/ward)
+    let ex_sw = DefenseExtras { bare_pob: true, is_boss_ws: true, sorcery_ward_pct_ar_ev: 30.0, sorcery_ward_cap: 5000.0 }
+    let d_sw = compute_defense_for_ws_with(ws_g, 82i32, true, ex_sw)
+    assert d_sw.effective_pool > d_base.effective_pool
+    assert d_sw.phys_max_hit > d_base.phys_max_hit
+    assert d_sw.ele_max_hit > d_base.ele_max_hit
+    assert d_sw.total_ehp > d_base.total_ehp
+    assert estimate_pob2_total_ehp_for_ws(ws_g, 82i32, true, ex_sw, false) > e_bare_base
+
+    // Virtuous Barrier motes (Red/Blue/Green)
+    let ex_vb = DefenseExtras {
+        bare_pob: true,
+        is_boss_ws: true,
+        virtuous_barrier_red_motes: 2.0,
+        virtuous_barrier_blue_motes: 2.0,
+        virtuous_barrier_green_motes: 2.0,
+    }
+    let d_vb = compute_defense_for_ws_with(ws_g, 82i32, true, ex_vb)
+    assert d_vb.effective_pool > d_base.effective_pool
+    assert d_vb.phys_max_hit > d_base.phys_max_hit
+    assert d_vb.total_ehp > d_base.total_ehp
+
+    // No double-application between estimate_pob2_total_ehp_for_ws(..., true) and estimate_combat_ehp_for_ws_full
+    let ex_all_cbt = DefenseExtras {
+        bare_pob: false,
+        is_boss_ws: true,
+        granted_fire_res: 30.0,
+        granted_cold_res: 30.0,
+        granted_light_res: 30.0,
+        granted_flat_es: 500.0,
+        sorcery_ward_pct_ar_ev: 30.0,
+        sorcery_ward_cap: 5000.0,
+        virtuous_barrier_red_motes: 2.0,
+        virtuous_barrier_blue_motes: 2.0,
+        virtuous_barrier_green_motes: 2.0,
+    }
+    let e_for_ws = estimate_pob2_total_ehp_for_ws(ws_g, 82i32, true, ex_all_cbt, true)
+    let e_full = estimate_combat_ehp_for_ws_full(ws_g, 82i32, true, ex_all_cbt)
+    assert std.f64.abs(e_for_ws - e_full) < 1e-6
+
+    // 3. Neon #7: stat_id_from_name("mana_recoup_pct") maps to STAT_RECOUP_MANA_PCT (491 < 1000),
+    // and orphaned 1454u16 is no longer mapped to "mana_recoup_pct".
+    assert sebbuild.poe_types.stat_id_from_name("mana_recoup_pct") == .Some(sebbuild.poe_types.STAT_RECOUP_MANA_PCT)
+    assert sebbuild.poe_types.STAT_RECOUP_MANA_PCT == 491u16
+    assert sebbuild.poe_types.stat_name_from_id(1454u16) != "mana_recoup_pct"
+}

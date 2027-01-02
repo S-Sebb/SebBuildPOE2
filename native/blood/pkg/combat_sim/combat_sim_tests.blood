@@ -3701,20 +3701,47 @@ test "Fix3B-2 Trinity floors per-30 Affinity steps" {
 
 test "Fix3B-2 AilmentsOnYou shock/chill/freeze fields and life_degen_per_s in hits_in_fight" {
     let b = Burst { life_pool: 2000.0, es_pool: 0.0, es_rate: 0.0, life_rate_while_es: 0.0, life_rate: 400.0, chaos_from_es: 0.0 }
-    let hit = StandardAttack { phys: 500.0, fire: 500.0, chaos: 200.0, phys_taken: 1.0, fire_taken: 0.25, chaos_taken: 1.0, lands: 1.0 }
     let base_a = AilmentsOnYou { ailment_threshold: 1000.0 }
-    let base_h = b.hits_in_fight(base_a, GainRates {}, hit, 0.0)
-    assert base_h < 5.0
-    assert b.hits_in_fight(AilmentsOnYou { cannot_be_shocked: true, ..base_a }, GainRates {}, hit, 0.0) > base_h
-    assert b.hits_in_fight(AilmentsOnYou { cannot_be_frozen: true, ..base_a }, GainRates {}, hit, 0.0) > base_h
-    assert b.hits_in_fight(AilmentsOnYou { cannot_be_chilled: true, ..base_a }, GainRates {}, hit, 0.0) > base_h
-    assert b.hits_in_fight(AilmentsOnYou { unaffected_by_slows: true, ..base_a }, GainRates {}, hit, 0.0) > base_h
-    assert b.hits_in_fight(AilmentsOnYou { shock_s: 1.0, ..base_a }, GainRates {}, hit, 0.0) > base_h
-    assert b.hits_in_fight(AilmentsOnYou { freeze_s: 0.5, ..base_a }, GainRates {}, hit, 0.0) > base_h
-    assert b.hits_in_fight(AilmentsOnYou { chill_s: 0.5, ..base_a }, GainRates {}, hit, 0.0) > base_h
+
+    // Fire-only hit (no Cold, no Lightning) must NOT trigger Shock, Chill, or Freeze.
+    let fire_only = StandardAttack { phys: 500.0, fire: 500.0, chaos: 200.0, phys_taken: 1.0, fire_taken: 0.25, chaos_taken: 1.0, lands: 1.0 }
+    let fire_h = b.hits_in_fight(base_a, GainRates {}, fire_only, 0.0)
+    assert std.f64.abs(fire_h - b.hits_in_fight(AilmentsOnYou { cannot_be_shocked: true, cannot_be_chilled: true, cannot_be_frozen: true, ..base_a }, GainRates {}, fire_only, 0.0)) < 1e-9
+
+    // Lightning hit triggers Shock (20% increased damage taken), scaled by reduced_shock_effect_pct.
+    let light_hit = StandardAttack { phys: 500.0, fire: 0.0, cold: 0.0, light: 2000.0, chaos: 200.0, phys_taken: 1.0, fire_taken: 0.25, chaos_taken: 1.0, lands: 1.0 }
+    let shock_h = b.hits_in_fight(base_a, GainRates {}, light_hit, 0.0)
+    let half_shock_h = b.hits_in_fight(AilmentsOnYou { reduced_shock_effect_pct: 50.0, ..base_a }, GainRates {}, light_hit, 0.0)
+    let no_shock_h = b.hits_in_fight(AilmentsOnYou { reduced_shock_effect_pct: 100.0, ..base_a }, GainRates {}, light_hit, 0.0)
+    assert shock_h < 5.0
+    assert half_shock_h > shock_h && half_shock_h < no_shock_h
+    assert std.f64.abs(no_shock_h - 5.0) < 1e-6
+    assert std.f64.abs(b.hits_in_fight(AilmentsOnYou { cannot_be_shocked: true, ..base_a }, GainRates {}, light_hit, 0.0) - 5.0) < 1e-6
+    assert b.hits_in_fight(AilmentsOnYou { shock_s: 1.0, ..base_a }, GainRates {}, light_hit, 0.0) > shock_h
+
+    // Cold hit triggers Chill/Freeze, which do NOT increase damage taken without active recovery.
+    let cold_hit = StandardAttack { phys: 500.0, fire: 0.0, cold: 1000.0, light: 0.0, chaos: 200.0, phys_taken: 1.0, fire_taken: 0.25, chaos_taken: 1.0, lands: 1.0 }
+    assert std.f64.abs(b.hits_in_fight(base_a, GainRates {}, cold_hit, 0.0) - 5.0) < 1e-6
+
+    // Cold hit WITH active hit-based recovery slows action speed (Chill) / pauses action (Freeze).
+    let active_g = GainRates { life_per_hit: 100.0 }
+    let cold_act_h = b.hits_in_fight(base_a, active_g, cold_hit, 0.0)
+    assert cold_act_h < b.hits_in_fight(AilmentsOnYou { cannot_be_chilled: true, cannot_be_frozen: true, ..base_a }, active_g, cold_hit, 0.0)
+    assert b.hits_in_fight(AilmentsOnYou { cannot_be_chilled: true, ..base_a }, active_g, cold_hit, 0.0) > cold_act_h
+    assert b.hits_in_fight(AilmentsOnYou { unaffected_by_slows: true, ..base_a }, active_g, cold_hit, 0.0) > cold_act_h
+    assert b.hits_in_fight(AilmentsOnYou { cannot_be_frozen: true, ..base_a }, active_g, cold_hit, 0.0) > cold_act_h
+    assert b.hits_in_fight(AilmentsOnYou { chill_s: 0.5, ..base_a }, active_g, cold_hit, 0.0) > cold_act_h
+    assert b.hits_in_fight(AilmentsOnYou { freeze_s: 0.5, ..base_a }, active_g, cold_hit, 0.0) > cold_act_h
+
+    // Shock algebra: dmg_m applies to incoming hit damage only (not degen_loss or ES/Life recovery),
+    // and handles mixed ES + Chaos floor boundaries accurately.
+    let b_mix = Burst { life_pool: 1000.0, es_pool: 250.0, es_rate: 100.0, life_rate_while_es: 0.0, life_rate: 100.0, chaos_from_es: 25.0 }
+    let shock_degen = b_mix.hits_in_fight(base_a, GainRates { life_degen_per_s: 70.0, es_per_hit: 10.0 }, light_hit, 0.0)
+    let calm_degen = b_mix.hits_in_fight(AilmentsOnYou { cannot_be_shocked: true, ..base_a }, GainRates { life_degen_per_s: 70.0, es_per_hit: 10.0 }, light_hit, 0.0)
+    assert shock_degen < calm_degen && shock_degen > 0.0
 
     // Life degen works even with zero other gains or ailments.
-    let calm_h = b.hits_in_fight(AilmentsOnYou {}, GainRates {}, hit, 0.0)
-    let degen_h = b.hits_in_fight(AilmentsOnYou {}, GainRates { life_degen_per_s: 200.0 }, hit, 0.0)
+    let calm_h = b.hits_in_fight(AilmentsOnYou {}, GainRates {}, fire_only, 0.0)
+    let degen_h = b.hits_in_fight(AilmentsOnYou {}, GainRates { life_degen_per_s: 200.0 }, fire_only, 0.0)
     assert degen_h < calm_h
 }

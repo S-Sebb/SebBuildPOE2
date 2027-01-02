@@ -34,6 +34,7 @@ pub struct AilmentsOnYou {
     pub cannot_be_frozen: bool = false,
     pub cannot_be_shocked: bool = false,
     pub unaffected_by_slows: bool = false,
+    pub reduced_shock_effect_pct: f64 = 0.0,
     pub bleed_taken: f64 = 1.0,    // Magnitude on the character
     pub ignite_taken: f64 = 1.0,
     pub taken: f64 = 1.0,          // all damage over time
@@ -144,6 +145,8 @@ pub struct StandardAttack {
     pub fire_taken: f64,
     pub chaos_taken: f64,
     pub lands: f64,                // share of attacks neither evaded nor fully blocked
+    pub cold: f64 = 0.0,
+    pub light: f64 = 0.0,
 }
 
 @budget(max_heap_allocs: 0)
@@ -163,30 +166,36 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
     let d = a.damage(hit)
     // Keywords.txt:362-368: 1% per 5% of the threshold dealt as Fire, added up by every hit for 8 s.
     let ignites = if a.ailment_threshold > 0.0 && d.ignite > 0.0 { hit.fire / (5.0 * a.ailment_threshold) } else { 0.0 }
-    // Keywords.txt:574-600: Shock is 20% increased damage taken (1% chance per 4% of threshold, 4s on players).
-    let shocks = if !a.cannot_be_shocked && a.ailment_threshold > 0.0 && a.shock_s > 0.0 && hit.fire > 0.0 {
-        std.f64.clamp(hit.fire / (4.0 * a.ailment_threshold), 0.0, 1.0)
+    // Keywords.txt:574-587: Shock is 20% increased damage taken (1% chance per 4% of threshold, 4s on players)
+    // inflicted by Lightning damage from Hits.
+    let shock_eff_m = std.f64.max(0.0, 1.0 - a.reduced_shock_effect_pct / 100.0)
+    let shocks = if !a.cannot_be_shocked && shock_eff_m > 0.0 && a.ailment_threshold > 0.0 && a.shock_s > 0.0 && hit.light > 0.0 {
+        std.f64.clamp(hit.light / (4.0 * a.ailment_threshold), 0.0, 1.0)
     } else { 0.0 }
-    // Keywords.txt:188-204: Chill below 30% is ignored (min 30%, max 50% slow, 2s on players).
-    let chills = if !a.cannot_be_chilled && !a.unaffected_by_slows && a.ailment_threshold > 0.0 && a.chill_s > 0.0 && hit.fire >= 0.30 * a.ailment_threshold {
+    // Keywords.txt:189-203: Chill slows Action Speed (min 30%, max 50%, 2s on players) from Cold Hits.
+    // Chill does NOT increase damage taken.
+    let chills: f64 = if !a.cannot_be_chilled && !a.unaffected_by_slows && a.ailment_threshold > 0.0 && a.chill_s > 0.0 && hit.cold >= 0.30 * a.ailment_threshold {
         1.0
     } else { 0.0 }
-    let chill_mag = if chills > 0.0 { std.f64.clamp(0.50 * hit.fire / a.ailment_threshold, 0.30, 0.50) } else { 0.0 }
-    // Keywords.txt:266: Freeze prevents movement/action (2s on players).
-    let freezes = if !a.cannot_be_frozen && a.ailment_threshold > 0.0 && a.freeze_s > 0.0 && hit.fire > 0.0 {
-        std.f64.clamp(hit.fire / (8.0 * a.ailment_threshold), 0.0, 1.0)
+    let chill_mag: f64 = if chills > 0.0 { std.f64.clamp(0.50 * hit.cold / a.ailment_threshold, 0.30, 0.50) } else { 0.0 }
+    // Keywords.txt:265-270: Freeze prevents movement/action (2s on players) from Cold Hits.
+    // Freeze does NOT increase damage taken.
+    let freezes: f64 = if !a.cannot_be_frozen && a.ailment_threshold > 0.0 && a.freeze_s > 0.0 && hit.cold > 0.0 {
+        std.f64.clamp(hit.cold / (8.0 * a.ailment_threshold), 0.0, 1.0)
     } else { 0.0 }
     let bleeding = a.bleed_chance > 0.0 && d.bleed > 0.0
     let poisoned = a.poison_chance > 0.0 && d.poison > 0.0
     let lands = std.f64.max(0.05, 1.0 - evade)
     let apart = g.every_s / lands
     let has_es = b.es_pool > 0.0
-    let es_back = if has_es { g.es_per_hit + g.es_per_s * apart } else { 0.0 }
+    let es_hit_gain = if has_es { g.es_per_hit } else { 0.0 }
+    let es_time_gain = if has_es { g.es_per_s * apart } else { 0.0 }
     let recharge = if has_es { g.recharge_per_hit } else { 0.0 }
     let es_recoup = if has_es { g.es_recoup_per_hit } else { 0.0 }
-    let has_pos_gains = es_back + recharge + es_recoup > 0.0 || g.life_per_hit > 0.0 || g.life_per_s > 0.0 || g.life_recoup_per_hit > 0.0
+    let has_active_gains = es_hit_gain > 0.0 || g.life_per_hit > 0.0
+    let has_pos_gains = es_hit_gain + es_time_gain + recharge + es_recoup > 0.0 || g.life_per_hit > 0.0 || g.life_per_s > 0.0 || g.life_recoup_per_hit > 0.0
     let has_degen = g.life_degen_per_s > 0.0
-    let has_non_dmg_ail = shocks > 0.0 || chills > 0.0 || freezes > 0.0
+    let has_non_dmg_ail = shocks > 0.0 || (has_active_gains && (chills > 0.0 || freezes > 0.0))
     if !bleeding && !poisoned && ignites <= 0.0 && !has_pos_gains && !has_degen && !has_non_dmg_ail { return free }
     // Assumption: gains never make a build last more than three times as long. They can outrun the
     // average attack, but a fight's larger hits still kill.
@@ -195,11 +204,11 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
     let t_poison = time_affected(if poisoned { a.poison_chance } else { 0.0 }, 0.0, hit.lands, a.poison_s, most / lands, g.every_s)
     let t_ignite = time_affected(ignites, ignites, hit.lands, a.ignite_s, most / lands, g.every_s)
     let t_shock = time_affected(shocks, 0.0, hit.lands, a.shock_s, most / lands, g.every_s)
-    let t_chill = time_affected(chills, 0.0, hit.lands, a.chill_s, most / lands, g.every_s)
-    let t_freeze = time_affected(freezes, 0.0, hit.lands, a.freeze_s, most / lands, g.every_s)
+    let t_chill = time_affected(if has_active_gains { chills } else { 0.0 }, 0.0, hit.lands, a.chill_s, most / lands, g.every_s)
+    let t_freeze = time_affected(if has_active_gains { freezes } else { 0.0 }, 0.0, hit.lands, a.freeze_s, most / lands, g.every_s)
     // Every loss of Energy Shield or Life restarts the wait for Recharge, and an Ailment follows the hit.
-    es_back += recharge * (1.0 - (if bleeding { a.bleed_chance } else { 0.0 })) * (1.0 - (if poisoned { a.poison_chance } else { 0.0 })) * (1.0 - t_ignite.share)
-    let life_flat = g.life_per_hit + g.life_per_s * apart
+    let es_passive = es_time_gain + recharge * (1.0 - (if bleeding { a.bleed_chance } else { 0.0 })) * (1.0 - (if poisoned { a.poison_chance } else { 0.0 })) * (1.0 - t_ignite.share)
+    let life_passive = g.life_per_s * apart
     let degen_per_hit = std.f64.max(0.0, g.life_degen_per_s) * apart
     let lo = 0.0
     let hi = most
@@ -207,19 +216,36 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
         let mid = 0.5 * (lo + hi)
         let n = mid / lands
         let shock_share = if shocks > 0.0 && n > 0.0 { t_shock.seconds(n) / (n * g.every_s) } else { 0.0 }
-        let chill_share = if chills > 0.0 && n > 0.0 { t_chill.seconds(n) / (n * g.every_s) } else { 0.0 }
-        let freeze_share = if freezes > 0.0 && n > 0.0 { t_freeze.seconds(n) / (n * g.every_s) } else { 0.0 }
-        let dmg_m = (1.0 + 0.20 * shock_share) * (1.0 + 0.10 * chill_mag * chill_share) * (1.0 + 0.10 * freeze_share)
+        let chill_share = if has_active_gains && chills > 0.0 && n > 0.0 { t_chill.seconds(n) / (n * g.every_s) } else { 0.0 }
+        let freeze_share = if has_active_gains && freezes > 0.0 && n > 0.0 { t_freeze.seconds(n) / (n * g.every_s) } else { 0.0 }
+        // Shock is the only non-damaging ailment here that increases damage taken.
+        let dmg_m = 1.0 + 0.20 * shock_eff_m * shock_share
+        // Chill slows action speed and Freeze prevents acting, scaling active hit-based recovery only.
+        let act_m = std.f64.clamp((1.0 - chill_mag * chill_share) * (1.0 - freeze_share), 0.0, 1.0)
+        // Apply dmg_m ONLY to incoming hit and ailment damage; never divide degen_loss, es_back, or life_back by dmg_m.
+        let b_hit = Burst {
+            life_pool: b.life_pool,
+            es_pool: b.es_pool,
+            es_rate: b.es_rate * dmg_m,
+            life_rate_while_es: b.life_rate_while_es * dmg_m,
+            life_rate: b.life_rate * dmg_m,
+            chaos_from_es: b.chaos_from_es * dmg_m,
+            guard_cap: b.guard_cap,
+            guard_takes: b.guard_takes * dmg_m,
+            guard_passes: b.guard_passes * dmg_m,
+        }
         let past = (d.bleed * t_bleed.seconds(n) + d.poison * t_poison.seconds(n)) * dmg_m
         let burn = d.ignite * t_ignite.seconds(n) * dmg_m
         let degen_loss = degen_per_hit * mid
+        let es_back = es_passive + es_hit_gain * act_m
         let es_lost = burn - (es_back + es_recoup * recoup_arrived(mid * apart, g.recoup_s)) * mid
         // Full Life gains nothing, so attacks that only meet Energy Shield give none back.
-        let shielded = if b.es_rate > 1e-9 && b.life_rate_while_es <= 1e-9 { std.f64.max(0.0, b.es_pool - es_lost) / (b.es_rate * dmg_m) } else { 0.0 }
+        let shielded = if b_hit.es_rate > 1e-9 && b_hit.life_rate_while_es <= 1e-9 { std.f64.max(0.0, b.es_pool - es_lost) / b_hit.es_rate } else { 0.0 }
         let open = std.f64.max(0.0, mid - shielded)
+        let life_flat = life_passive + g.life_per_hit * act_m
         let life_back = (life_flat + g.life_recoup_per_hit * recoup_arrived(open * apart, g.recoup_s)) * open
-        let left = if a.spends_es { b.hits(es_lost + past, degen_loss - life_back) } else { b.hits(es_lost, past + degen_loss - life_back) }
-        if left / dmg_m >= mid { lo = mid } else { hi = mid }
+        let left = if a.spends_es { b_hit.hits(es_lost + past, degen_loss - life_back) } else { b_hit.hits(es_lost, past + degen_loss - life_back) }
+        if left >= mid { lo = mid } else { hi = mid }
     }
     lo
 }
