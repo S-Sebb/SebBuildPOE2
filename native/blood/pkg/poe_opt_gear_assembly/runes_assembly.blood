@@ -4,7 +4,10 @@
 namespace sebbuild.poe_opt_gear_assembly
 
 // ---------------------------------------------------------------------------
-// Canonical PoE2 1.0+ Rune / Soul Core / Idol Name Constants
+// Deprecated compatibility rune name constants.
+// Unused inside `runes_assembly.blood`'s data-driven selection logic; kept
+// only for callers outside `poe_opt_gear_assembly` (`repair_callbacks.blood`,
+// `gear_augments.blood`, `stage_driver.blood`, `poe_optimizer_tests.blood`).
 // ---------------------------------------------------------------------------
 pub const RUNE_LRW: str = "Lesser Iron Rune (Weapon)"
 pub const RUNE_LGB: str = "Lesser Body Rune (Armour)"
@@ -39,77 +42,11 @@ pub const RUNE_SAQ: str = "Saqawal's Rune of the Sky"
 pub const RUNE_FEN: str = "Fenumus' Rune of Agony"
 pub const RUNE_GG: str = "Greater Glacial Rune (Weapon)"
 
+// Game-rule name: Raven-Touched Shard binds to the socket and cannot be added
+// to a corrupted item (matches `corruption_search.blood:binds_to_socket`).
+const AUG_RAVEN_TOUCHED_SHARD: str = "Raven-Touched Shard"
+
 pub const MAGIC_MB_PREFIX: str = "Mageblood ["
-
-// Slot order: (Weapon, Body, Helmet, Gloves, Boots).
-pub struct RunePreset {
-    pub weapon: Vec<str>,
-    pub body: Vec<str>,
-    pub helmet: Vec<str>,
-    pub gloves: Vec<str>,
-    pub boots: Vec<str>,
-}
-
-pub struct RunePresetEntry {
-    pub tier: sebbuild.poe_types.StageTier,
-    pub profile: str,
-    pub weapon: [str; 2],
-    pub body: [str; 2],
-    pub helmet: str,
-    pub gloves: str,
-    pub boots: str,
-}
-
-// Canonical rune presets (14 entries; empty string denotes unused second slot).
-pub const RUNE_PRESETS: [RunePresetEntry; 14] = [
-    RunePresetEntry { tier: .Early, profile: "balanced",    weapon: [RUNE_RW, RUNE_RW], body: [RUNE_RE, ""],      helmet: RUNE_RE, gloves: RUNE_RE, boots: RUNE_RE },
-    RunePresetEntry { tier: .Early, profile: "res_focus",   weapon: [RUNE_RW, RUNE_RW], body: [RUNE_GD, ""],      helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },
-    RunePresetEntry { tier: .Early, profile: "life_focus",  weapon: [RUNE_RW, RUNE_RW], body: [RUNE_GB, ""],      helmet: RUNE_GB, gloves: RUNE_GB, boots: RUNE_GB },
-    RunePresetEntry { tier: .Mid,   profile: "balanced",    weapon: [RUNE_RG, RUNE_RG], body: [RUNE_RE, RUNE_GB], helmet: RUNE_GB, gloves: RUNE_RE, boots: RUNE_GB },
-    RunePresetEntry { tier: .Mid,   profile: "res_focus",   weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GD, RUNE_GC], helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },
-    RunePresetEntry { tier: .Mid,   profile: "life_focus",  weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GB, RUNE_GB], helmet: RUNE_GB, gloves: RUNE_GB, boots: RUNE_GB },
-    RunePresetEntry { tier: .Late,  profile: "balanced",    weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GA, RUNE_GB], helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },
-    RunePresetEntry { tier: .Late,  profile: "life_focus",  weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GB, RUNE_GB], helmet: RUNE_GB, gloves: RUNE_GB, boots: RUNE_GS },
-    RunePresetEntry { tier: .Late,  profile: "chaos_focus", weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GA, RUNE_ST], helmet: RUNE_GD, gloves: RUNE_GC, boots: RUNE_GS },
-    RunePresetEntry { tier: .Late,  profile: "crit_focus",  weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GA, RUNE_GB], helmet: RUNE_GD, gloves: RUNE_IS, boots: RUNE_FC },
-    RunePresetEntry { tier: .Chase, profile: "balanced",    weapon: [RUNE_RP, RUNE_RP], body: [RUNE_RA, RUNE_PES], helmet: RUNE_RD, gloves: RUNE_IS, boots: RUNE_RS },
-    RunePresetEntry { tier: .Chase, profile: "life_focus",  weapon: [RUNE_RP, RUNE_RP], body: [RUNE_PB, RUNE_PB], helmet: RUNE_PB, gloves: RUNE_PB, boots: RUNE_RS },
-    RunePresetEntry { tier: .Chase, profile: "chaos_focus", weapon: [RUNE_RP, RUNE_RP], body: [RUNE_RA, RUNE_ST], helmet: RUNE_RD, gloves: RUNE_IS, boots: RUNE_RS },
-    RunePresetEntry { tier: .Chase, profile: "crit_focus",  weapon: [RUNE_RP, RUNE_RP], body: [RUNE_RA, RUNE_PES], helmet: RUNE_RD, gloves: RUNE_IS, boots: RUNE_FC },
-]
-
-fn preset_from_entry(e: RunePresetEntry) -> RunePreset {
-    let w = Vec.new<str>()
-    if e.weapon[0].len() > 0u64 { w.push(e.weapon[0].clone()) }
-    if e.weapon[1].len() > 0u64 { w.push(e.weapon[1].clone()) }
-    let b = Vec.new<str>()
-    if e.body[0].len() > 0u64 { b.push(e.body[0].clone()) }
-    if e.body[1].len() > 0u64 { b.push(e.body[1].clone()) }
-    let h = Vec.new<str>()
-    if e.helmet.len() > 0u64 { h.push(e.helmet.clone()) }
-    let g = Vec.new<str>()
-    if e.gloves.len() > 0u64 { g.push(e.gloves.clone()) }
-    let bo = Vec.new<str>()
-    if e.boots.len() > 0u64 { bo.push(e.boots.clone()) }
-    RunePreset { weapon: w, body: b, helmet: h, gloves: g, boots: bo }
-}
-
-pub fn lookup_rune_preset(tier: sebbuild.poe_types.StageTier, rune_profile: str) -> RunePreset {
-    let prof = sebbuild.poe_types.norm_key(rune_profile)
-    for i in 0u64..14u64 {
-        let e = RUNE_PRESETS[i]
-        if e.tier == tier && e.profile == prof {
-            return preset_from_entry(e)
-        }
-    }
-    for i in 0u64..14u64 {
-        let e = RUNE_PRESETS[i]
-        if e.tier == tier && e.profile == "balanced" {
-            return preset_from_entry(e)
-        }
-    }
-    RunePreset { weapon: [], body: [], helmet: [], gloves: [], boots: [] }
-}
 
 // ---------------------------------------------------------------------------
 // Augment Slot & Level Compatibility Helpers
@@ -264,6 +201,331 @@ pub fn is_limited_augment(db: sebbuild.poe_items.ItemDatabase, aug_name: str) ->
     }
 }
 
+// Data-driven augment scoring & ranking over `db.augments` (zero hardcoded rune/Soul Core names).
+priv fn augment_slot_key(db: sebbuild.poe_items.ItemDatabase, a: sebbuild.poe_items.AugmentSlotData) -> str {
+    if std.text.contains(a.name, "(") || a.slot_type.is_empty() {
+        return a.name.clone()
+    }
+    let st = sebbuild.poe_types.norm_key(a.slot_type)
+    let k = "${sebbuild.poe_types.norm_key(a.name)} (${st})"
+    if db.augment_by_key.lookup_str(k) is .Some(_) {
+        let label = if st == "body" || st == "body armour" { "Body Armour" }
+                    else if st == "tower shield" { "Tower Shield" }
+                    else if st == "crest shield" { "Crest Shield" }
+                    else if st == "one hand mace" { "One Hand Mace" }
+                    else if st == "one hand sword" { "One Hand Sword" }
+                    else if st == "one hand axe" { "One Hand Axe" }
+                    else if st == "two hand mace" { "Two Hand Mace" }
+                    else if st == "two hand sword" { "Two Hand Sword" }
+                    else if st == "two hand axe" { "Two Hand Axe" }
+                    else if st == "armour" { "Armour" }
+                    else if st == "weapon" { "Weapon" }
+                    else if st == "helmet" { "Helmet" }
+                    else if st == "gloves" { "Gloves" }
+                    else if st == "boots" { "Boots" }
+                    else if st == "focus" { "Focus" }
+                    else if st == "shield" { "Shield" }
+                    else if st == "buckler" { "Buckler" }
+                    else if st == "targe" { "Targe" }
+                    else if st == "caster" { "Caster" }
+                    else if st == "bow" { "Bow" }
+                    else if st == "crossbow" { "Crossbow" }
+                    else if st == "dagger" { "Dagger" }
+                    else if st == "claw" { "Claw" }
+                    else if st == "flail" { "Flail" }
+                    else if st == "sword" { "Sword" }
+                    else if st == "quarterstaff" { "Quarterstaff" }
+                    else if st == "spear" { "Spear" }
+                    else if st == "talisman" { "Talisman" }
+                    else if st == "wand" { "Wand" }
+                    else if st == "staff" { "Staff" }
+                    else if st == "sceptre" { "Sceptre" }
+                    else { a.slot_type.clone() }
+        return "${a.name} (${label})"
+    }
+    a.name.clone()
+}
+
+priv fn score_augment_stat_op(
+    op: sebbuild.poe_items.ModOp,
+    is_weapon: bool,
+    is_caster: bool,
+    has_ar: bool,
+    has_ev: bool,
+    has_es: bool,
+    slot: sebbuild.poe_types.ItemSlot,
+    prof: str,
+    tri_ele: bool,
+    ci_es_mode: bool,
+    es_hybrid: bool,
+) -> f64 {
+    let sid = op.stat_id
+    let v = op.val
+    if is_weapon {
+        if op.is_local {
+            if is_caster { return 0.0 }
+            if sid == sebbuild.poe_items.LOCAL_STAT_PHYS_PCT {
+                return v * (if tri_ele { 1.5 } else { 4.5 })
+            }
+            if sid == sebbuild.poe_items.LOCAL_STAT_PHYS_MIN || sid == sebbuild.poe_items.LOCAL_STAT_PHYS_MAX {
+                return v * (if tri_ele { 0.8 } else { 1.8 })
+            }
+            if sid == sebbuild.poe_items.LOCAL_STAT_FIRE_MIN || sid == sebbuild.poe_items.LOCAL_STAT_FIRE_MAX ||
+               sid == sebbuild.poe_items.LOCAL_STAT_COLD_MIN || sid == sebbuild.poe_items.LOCAL_STAT_COLD_MAX ||
+               sid == sebbuild.poe_items.LOCAL_STAT_LIGHT_MIN || sid == sebbuild.poe_items.LOCAL_STAT_LIGHT_MAX {
+                return v * (if tri_ele { 2.2 } else { 1.0 })
+            }
+            if sid == sebbuild.poe_items.LOCAL_STAT_CHAOS_MIN || sid == sebbuild.poe_items.LOCAL_STAT_CHAOS_MAX {
+                return v * 1.0
+            }
+            if sid == sebbuild.poe_items.LOCAL_STAT_ELE_PCT {
+                return v * (if tri_ele { 3.5 } else { 1.5 })
+            }
+            if sid == sebbuild.poe_items.LOCAL_STAT_APS_PCT {
+                return v * 4.5
+            }
+            if sid == sebbuild.poe_items.LOCAL_STAT_CRIT_FLAT {
+                return v * (if prof == "crit_focus" { 25.0 } else { 15.0 })
+            }
+            if sid == sebbuild.poe_items.LOCAL_STAT_CRIT_PCT {
+                return v * (if prof == "crit_focus" { 2.0 } else { 1.2 })
+            }
+            return 0.0
+        }
+        // Global weapon stats
+        if is_caster {
+            if sid == sebbuild.poe_types.STAT_INC_SPELL { return v * 1.5 }
+            if sid == sebbuild.poe_types.STAT_INC_ELE || sid == sebbuild.poe_types.STAT_INC_FIRE ||
+               sid == sebbuild.poe_types.STAT_INC_COLD || sid == sebbuild.poe_types.STAT_INC_LIGHT ||
+               sid == sebbuild.poe_types.STAT_INC_CHAOS || sid == sebbuild.poe_types.STAT_INC_GENERIC_DMG {
+                return v * 1.2
+            }
+            if sid == sebbuild.poe_types.STAT_EXTRA_FIRE || sid == sebbuild.poe_types.STAT_EXTRA_COLD ||
+               sid == sebbuild.poe_types.STAT_EXTRA_LIGHT || sid == sebbuild.poe_types.STAT_EXTRA_CHAOS ||
+               sid == sebbuild.poe_types.STAT_EXTRA_PHYS || sid == sebbuild.poe_types.STAT_EXTRA_FIRE_ALL ||
+               sid == sebbuild.poe_types.STAT_EXTRA_COLD_ALL || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL ||
+               sid == sebbuild.poe_types.STAT_EXTRA_ELE_FIRE || sid == sebbuild.poe_types.STAT_EXTRA_ELE_COLD ||
+               sid == sebbuild.poe_types.STAT_EXTRA_ELE_LIGHT || sid == sebbuild.poe_types.STAT_EXTRA_ELE_CHAOS {
+                return v * 3.0
+            }
+            if sid == sebbuild.poe_types.STAT_CAST_SPEED || sid == sebbuild.poe_types.STAT_SKILL_SPEED {
+                return v * 3.0
+            }
+            if sid == sebbuild.poe_types.STAT_CRIT_CHANCE_INC || sid == sebbuild.poe_types.STAT_CRIT_DMG_BONUS ||
+               sid == sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED || sid == sebbuild.poe_types.STAT_CRIT_MULTI {
+                return v * (if prof == "crit_focus" { 2.0 } else { 1.2 })
+            }
+            if sid == sebbuild.poe_types.STAT_SPIRIT || sid == sebbuild.poe_types.STAT_SPIRIT_PER_IDOL {
+                return v * 2.0
+            }
+            if sid == sebbuild.poe_types.STAT_ES_FLAT { return v * 0.4 }
+            if sid == sebbuild.poe_types.STAT_ES_PCT { return v * 1.5 }
+            if sid == sebbuild.poe_types.STAT_MANA_FLAT { return v * 0.3 }
+            if sid == sebbuild.poe_types.STAT_MANA_PCT || sid == sebbuild.poe_types.STAT_MANA_REGEN_PCT { return v * 0.6 }
+            if sid == sebbuild.poe_types.STAT_ALL_ATTR { return v * 1.0 }
+            if sid == sebbuild.poe_types.STAT_STR || sid == sebbuild.poe_types.STAT_DEX || sid == sebbuild.poe_types.STAT_INT {
+                return v * 0.5
+            }
+            if sid == sebbuild.poe_types.STAT_ALL_ELE_RES { return v * 1.5 }
+            if sid == sebbuild.poe_types.STAT_FIRE_RES || sid == sebbuild.poe_types.STAT_COLD_RES ||
+               sid == sebbuild.poe_types.STAT_LIGHT_RES || sid == sebbuild.poe_types.STAT_CHAOS_RES {
+                return v * 0.5
+            }
+            if sid == sebbuild.poe_types.STAT_MOVE_SPEED { return v * 2.0 }
+            return 0.0
+        }
+        if sid == sebbuild.poe_types.STAT_ATTACK_SPEED || sid == sebbuild.poe_types.STAT_SKILL_SPEED {
+            return v * 4.0
+        }
+        if sid == sebbuild.poe_types.STAT_CRIT_CHANCE_INC || sid == sebbuild.poe_types.STAT_CRIT_DMG_BONUS ||
+           sid == sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED || sid == sebbuild.poe_types.STAT_CRIT_MULTI {
+            return v * (if prof == "crit_focus" { 2.2 } else { 1.3 })
+        }
+        if sid == sebbuild.poe_types.STAT_EXTRA_FIRE || sid == sebbuild.poe_types.STAT_EXTRA_COLD ||
+           sid == sebbuild.poe_types.STAT_EXTRA_LIGHT || sid == sebbuild.poe_types.STAT_EXTRA_CHAOS ||
+           sid == sebbuild.poe_types.STAT_EXTRA_PHYS || sid == sebbuild.poe_types.STAT_EXTRA_FIRE_ALL ||
+           sid == sebbuild.poe_types.STAT_EXTRA_COLD_ALL || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL ||
+           sid == sebbuild.poe_types.STAT_EXTRA_ELE_FIRE || sid == sebbuild.poe_types.STAT_EXTRA_ELE_COLD ||
+           sid == sebbuild.poe_types.STAT_EXTRA_ELE_LIGHT || sid == sebbuild.poe_types.STAT_EXTRA_ELE_CHAOS ||
+           sid == sebbuild.poe_types.STAT_EXTRA_ELE_PHYS || sid == sebbuild.poe_types.STAT_EXTRA_PHYS_FIRE ||
+           sid == sebbuild.poe_types.STAT_EXTRA_PHYS_COLD || sid == sebbuild.poe_types.STAT_EXTRA_PHYS_LIGHT ||
+           sid == sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS || sid == sebbuild.poe_types.STAT_EXTRA_RANDOM_ELE_PER_RUNE {
+            return v * (if tri_ele { 5.0 } else { 2.5 })
+        }
+        if sid == sebbuild.poe_types.STAT_INC_ATTACK || sid == sebbuild.poe_types.STAT_INC_MELEE ||
+           sid == sebbuild.poe_types.STAT_INC_PHYS || sid == sebbuild.poe_types.STAT_INC_ELE ||
+           sid == sebbuild.poe_types.STAT_INC_ELE_ATTACK || sid == sebbuild.poe_types.STAT_INC_FIRE ||
+           sid == sebbuild.poe_types.STAT_INC_COLD || sid == sebbuild.poe_types.STAT_INC_LIGHT ||
+           sid == sebbuild.poe_types.STAT_INC_CHAOS || sid == sebbuild.poe_types.STAT_INC_GENERIC_DMG ||
+           sid == sebbuild.poe_types.STAT_INC_DAGGER || sid == sebbuild.poe_types.STAT_INC_SWORD ||
+           sid == sebbuild.poe_types.STAT_INC_BOW {
+            return v * 1.2
+        }
+        if sid == sebbuild.poe_types.STAT_SPIRIT || sid == sebbuild.poe_types.STAT_SPIRIT_PER_IDOL { return v * 1.0 }
+        if sid == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH || sid == sebbuild.poe_types.STAT_PHYS_MANA_LEECH { return v * 0.8 }
+        if sid == sebbuild.poe_types.STAT_ALL_ATTR { return v * 0.8 }
+        if sid == sebbuild.poe_types.STAT_STR || sid == sebbuild.poe_types.STAT_DEX || sid == sebbuild.poe_types.STAT_INT { return v * 0.4 }
+        if sid == sebbuild.poe_types.STAT_MOVE_SPEED { return v * 1.5 }
+        return 0.0
+    }
+
+    // Armour / Shield / Focus
+    let ci_or_es = ci_es_mode || es_hybrid
+    if op.is_local {
+        if sid == sebbuild.poe_items.LOCAL_STAT_AR_PCT { return if has_ar { v * 2.2 } else { 0.0 } }
+        if sid == sebbuild.poe_items.LOCAL_STAT_AR_FLAT { return if has_ar { v * 0.6 } else { 0.0 } }
+        if sid == sebbuild.poe_items.LOCAL_STAT_EV_PCT { return if has_ev { v * 2.2 } else { 0.0 } }
+        if sid == sebbuild.poe_items.LOCAL_STAT_EV_FLAT { return if has_ev { v * 0.6 } else { 0.0 } }
+        if sid == sebbuild.poe_items.LOCAL_STAT_ES_PCT { return if has_es { v * (if ci_or_es { 3.0 } else { 2.2 }) } else { 0.0 } }
+        if sid == sebbuild.poe_items.LOCAL_STAT_ES_FLAT { return if has_es { v * (if ci_or_es { 1.0 } else { 0.7 }) } else { 0.0 } }
+        if sid == sebbuild.poe_items.LOCAL_STAT_BLOCK_PCT { return v * 1.5 }
+        if sid == sebbuild.poe_items.LOCAL_STAT_SPIRIT_FLAT { return v * 2.5 }
+        return 0.0
+    }
+    if sid == sebbuild.poe_types.STAT_LIFE_FLAT {
+        return if ci_es_mode { 0.0 } else { v * (if prof == "life_focus" { 1.8 } else { 0.9 }) }
+    }
+    if sid == sebbuild.poe_types.STAT_LIFE_PCT {
+        return if ci_es_mode { 0.0 } else { v * (if prof == "life_focus" { 12.0 } else { 6.0 }) }
+    }
+    if sid == sebbuild.poe_types.STAT_ES_FLAT { return v * (if ci_or_es { 1.1 } else { 0.6 }) }
+    if sid == sebbuild.poe_types.STAT_ES_PCT { return v * (if ci_or_es { 6.0 } else { 2.5 }) }
+    if sid == sebbuild.poe_types.STAT_ARMOUR_PCT { return v * 1.5 }
+    if sid == sebbuild.poe_types.STAT_ARMOUR_FLAT { return v * 0.2 }
+    if sid == sebbuild.poe_types.STAT_EVASION_PCT { return v * 1.5 }
+    if sid == sebbuild.poe_types.STAT_EVASION_FLAT { return v * 0.2 }
+    if sid == sebbuild.poe_types.STAT_ALL_ELE_RES {
+        return v * (if prof == "res_focus" { 12.0 } else { 7.5 })
+    }
+    if sid == sebbuild.poe_types.STAT_FIRE_RES || sid == sebbuild.poe_types.STAT_COLD_RES || sid == sebbuild.poe_types.STAT_LIGHT_RES {
+        return v * (if prof == "res_focus" { 5.0 } else { 3.0 })
+    }
+    if sid == sebbuild.poe_types.STAT_CHAOS_RES {
+        return v * (if prof == "chaos_focus" { 8.0 } else { 3.5 })
+    }
+    if sid == sebbuild.poe_types.STAT_MAX_FIRE_RES || sid == sebbuild.poe_types.STAT_MAX_COLD_RES ||
+       sid == sebbuild.poe_types.STAT_MAX_LIGHT_RES || sid == sebbuild.poe_types.STAT_MAX_CHAOS_RES {
+        return v * 15.0
+    }
+    if sid == sebbuild.poe_types.STAT_MOVE_SPEED {
+        return v * (if slot == .Boots { 18.0 } else { 8.0 })
+    }
+    if sid == sebbuild.poe_types.STAT_ATTACK_SPEED || sid == sebbuild.poe_types.STAT_CAST_SPEED || sid == sebbuild.poe_types.STAT_SKILL_SPEED {
+        return v * (if prof == "crit_focus" || slot == .Gloves { 12.0 } else { 7.0 })
+    }
+    if sid == sebbuild.poe_types.STAT_CRIT_CHANCE_INC || sid == sebbuild.poe_types.STAT_CRIT_DMG_BONUS || sid == sebbuild.poe_types.STAT_CRIT_MULTI {
+        return v * (if prof == "crit_focus" { 2.0 } else { 1.0 })
+    }
+    if sid == sebbuild.poe_types.STAT_SPIRIT || sid == sebbuild.poe_types.STAT_SPIRIT_PER_IDOL { return v * 2.5 }
+    if sid == sebbuild.poe_types.STAT_ALL_ATTR { return v * 1.2 }
+    if sid == sebbuild.poe_types.STAT_STR || sid == sebbuild.poe_types.STAT_DEX || sid == sebbuild.poe_types.STAT_INT { return v * 0.6 }
+    if sid == sebbuild.poe_types.STAT_MANA_FLAT { return v * 0.25 }
+    if sid == sebbuild.poe_types.STAT_MANA_PCT { return v * 1.5 }
+    if sid == sebbuild.poe_types.STAT_LIFE_REGEN_FLAT { return if ci_es_mode { 0.0 } else { v * 0.5 } }
+    if sid == sebbuild.poe_types.STAT_LIFE_REGEN_PCT { return if ci_es_mode { 0.0 } else { v * 4.0 } }
+    0.0
+}
+
+priv fn score_augment_for_item(
+    a: sebbuild.poe_items.AugmentSlotData,
+    bdef: sebbuild.poe_types.BaseItemDef,
+    slot: sebbuild.poe_types.ItemSlot,
+    cfg: ApplyRunesConfig,
+    tri_ele: bool,
+) -> f64 {
+    let is_weapon = sebbuild.poe_items.is_weapon_class(bdef.item_class)
+    let is_caster = is_caster_weapon_ga(bdef.item_class)
+    let has_ar = bdef.base_armour > 0.0
+    let has_ev = bdef.base_evasion > 0.0
+    let has_es = bdef.base_es > 0.0
+    let prof = sebbuild.poe_types.norm_key(cfg.rune_profile)
+    let total: f64 = 0.0
+    for op in a.local_effects {
+        total = total + score_augment_stat_op(op, is_weapon, is_caster, has_ar, has_ev, has_es, slot, prof, tri_ele, cfg.ci_es_mode, cfg.es_hybrid_mode)
+    }
+    for op in a.global_effects {
+        total = total + score_augment_stat_op(op, is_weapon, is_caster, has_ar, has_ev, has_es, slot, prof, tri_ele, cfg.ci_es_mode, cfg.es_hybrid_mode)
+    }
+    total
+}
+
+priv fn is_soul_core_augment(a: sebbuild.poe_items.AugmentSlotData) -> bool {
+    a.aug_type == "SoulCore" || std.text.contains(sebbuild.poe_types.norm_key(a.name), "soul core")
+}
+
+priv struct RankedAugCand {
+    key: str,
+    score: f64,
+    usable_from: i32,
+    cost_div: f64,
+    is_limited: bool,
+    id: u16,
+}
+
+priv fn query_augment_candidates(
+    db: sebbuild.poe_items.ItemDatabase,
+    econ: sebbuild.poe_economy.EconomyDb,
+    bdef: sebbuild.poe_types.BaseItemDef,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: ApplyRunesConfig,
+    is_rare: bool,
+    is_corrupted: bool,
+    only_sc: bool,
+    add_mask: u16,
+) -> Vec<str> {
+    let is_campaign = stage.is_campaign()
+    let is_ele_wstyle = cfg.weapon_style == "tri_ele_crit" || cfg.weapon_style == "ele_as_crit"
+    let tri_ele = !is_campaign && (stage.tier == .Late || stage.tier == .Chase) && is_ele_wstyle
+    let stage_cap_opt = stage.tier.total_build_cap_div()
+    let ranked = Vec.new<RankedAugCand>()
+
+    for a in db.augments {
+        if a.unparsed_count != 0i32 || !a.unsupported_line.is_empty() { continue }
+        if a.usable_from() > stage.char_lv { continue }
+        if !augment_slot_compatible(a.slot_type, bdef.item_class, add_mask) { continue }
+        if only_sc && !is_soul_core_augment(a) { continue }
+        if !is_rare && !a.can_socket_in_unique { continue }
+        if is_corrupted && (!a.can_socket_in_unique || a.name == AUG_RAVEN_TOUCHED_SHARD) { continue }
+        let ic = sebbuild.poe_economy.estimate_socketable_cost_div(econ, a.name)
+        // Budget guard for rares: avoid blowing a large share of the stage cap on one socket.
+        // (`only_sc` and non-rare uniques run exact cumulative cap checks in `apply_stage_runes`.)
+        if is_rare && ic.source == .Live && stage_cap_opt is .Some(cap) {
+            if ic.div > cap * 0.15 + 1e-6 { continue }
+        }
+        let sc = score_augment_for_item(a, bdef, slot, cfg, tri_ele)
+        let is_lim = a.limit > 0i32 && a.limit < 99i32
+        ranked.push(RankedAugCand {
+            key: augment_slot_key(db, a),
+            score: sc,
+            usable_from: a.usable_from(),
+            cost_div: if ic.source == .Live { ic.div } else { 0.0 },
+            is_limited: is_lim,
+            id: a.id,
+        })
+    }
+
+    ranked.sort_by({ (a: RankedAugCand, b: RankedAugCand) -> std.Ordering =>
+        if a.score > b.score + 1e-9 { return .Less }
+        if b.score > a.score + 1e-9 { return .Greater }
+        if a.usable_from > b.usable_from { return .Less }
+        if a.usable_from < b.usable_from { return .Greater }
+        if a.cost_div < b.cost_div - 1e-9 { return .Less }
+        if a.cost_div > b.cost_div + 1e-9 { return .Greater }
+        if !a.is_limited && b.is_limited { return .Less }
+        if a.is_limited && !b.is_limited { return .Greater }
+        if a.id < b.id { .Less } else if a.id > b.id { .Greater } else { .Equal }
+    })
+
+    let out = Vec.with_capacity<str>(ranked.len())
+    for c in ranked {
+        if !out.contains(c.key) {
+            out.push(c.key.clone())
+        }
+    }
+    out
+}
+
 pub fn rune_fallback_candidates(
     db: sebbuild.poe_items.ItemDatabase,
     item_class: str,
@@ -274,197 +536,36 @@ pub fn rune_fallback_candidates(
     tri_ele: bool,
     has_armour: bool,
 ) -> Vec<str> {
-    let out = Vec.new<str>()
-    if item_class == "Wands" || item_class == "Sceptres" || item_class == "Staves" {
-        let prefixes = Vec.new<str>()
-        if char_lv < 15i32 {
-            prefixes.push("Lesser ")
-        } else if char_lv < 30i32 {
-            prefixes.push("")
-            prefixes.push("Lesser ")
-        } else if is_campaign || tier == .Early || tier == .Mid || tier == .Late {
-            prefixes.push("Greater ")
-            prefixes.push("")
-            prefixes.push("Lesser ")
-        } else {
-            prefixes.push("Perfect ")
-            prefixes.push("Greater ")
-            prefixes.push("")
-            prefixes.push("Lesser ")
-        }
-        let bases = Vec.new<str>()
-        let sfx = if item_class == "Sceptres" {
-            bases.push("Robust Rune")
-            bases.push("Adept Rune")
-            bases.push("Resolve Rune")
-            "(Caster)"
-        } else {
-            if tri_ele {
-                bases.push("Desert Rune")
-                bases.push("Glacial Rune")
-                bases.push("Storm Rune")
-                bases.push("Iron Rune")
-            } else {
-                bases.push("Iron Rune")
-                bases.push("Desert Rune")
-                bases.push("Glacial Rune")
-                bases.push("Storm Rune")
-            }
-            if item_class == "Wands" { "(Wand)" } else { "(Staff)" }
-        }
-        for pfx in prefixes {
-            for b in bases {
-                let cand = "${pfx}${b} ${sfx}"
-                if !is_limited_augment(db, cand) && rune_allowed_on(db, cand, item_class, char_lv, 0u16) && !out.contains(cand) {
-                    out.push(cand)
-                }
-            }
-        }
-        if out.is_empty() {
-            for a in db.augments {
-                if a.aug_type == "Rune" && a.limit <= 0i32 && a.usable_from() <= char_lv &&
-                   augment_slot_compatible(a.slot_type, item_class, 0u16) && !out.contains(a.name) {
-                    out.push(a.name.clone())
-                }
-            }
-        }
-        return out
+    let bdef = sebbuild.poe_types.BaseItemDef {
+        id: 0u16, base_name: "", item_class: item_class.clone(),
+        req_lv: 0i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        base_armour: if has_armour { 100.0 } else { 0.0 },
+        base_evasion: if !has_armour { 100.0 } else { 0.0 },
+        base_es: if ci_es_mode { 100.0 } else { 0.0 },
+        base_block: 0.0, base_ms_pen: 0.0,
+        phys_min: 0.0, phys_max: 0.0, fire_min: 0.0, fire_max: 0.0,
+        cold_min: 0.0, cold_max: 0.0, light_min: 0.0, light_max: 0.0,
+        chaos_min: 0.0, chaos_max: 0.0, base_crit: 0.0, base_aps: 0.0,
+        implicit_lines: [], implicit_effects: [],
     }
-
-    let is_weapon = sebbuild.poe_items.is_weapon_class(item_class)
-    if char_lv < 15i32 {
-        if is_weapon {
-            out.push(RUNE_LRW.clone())
-            out.push(RUNE_LRW.clone())
-            out.push(RUNE_LRW.clone())
-        } else {
-            out.push(RUNE_LGB.clone())
-            out.push(RUNE_LRE.clone())
-            out.push(RUNE_LRD.clone())
-            out.push(RUNE_LRC.clone())
-            out.push(RUNE_LRS.clone())
-        }
-        return out
+    let stage = sebbuild.poe_types.StageSpec {
+        stage_num: if is_campaign { 2i32 } else { 7i32 },
+        name: "", tier: tier, char_lv: char_lv,
+        passive_budget: 0i32, asc_pts: 0i32, ilvl_cap: char_lv,
+        max_support_tier: 5i32, allow_lineage: !is_campaign, max_links: 6i32,
+        budget_cap_div: tier.total_build_cap_div(),
+        require_ele_res_cap: !is_campaign, min_pob_ehp: 0.0, max_respec_from_prev: .None,
     }
-    if char_lv < 30i32 {
-        if is_weapon {
-            out.push(RUNE_RW.clone())
-            out.push(RUNE_RW.clone())
-            out.push(RUNE_LRW.clone())
-        } else {
-            out.push(RUNE_BR.clone())
-            out.push(RUNE_IRA.clone())
-            out.push(RUNE_DR.clone())
-            out.push(RUNE_CR.clone())
-            out.push(RUNE_SR.clone())
-            out.push(RUNE_LGB.clone())
-            out.push(RUNE_LRE.clone())
-        }
-        return out
+    let cfg = ApplyRunesConfig {
+        weapon_style: if tri_ele { "tri_ele_crit" } else { "phys_crit" },
+        ci_es_mode: ci_es_mode,
     }
-    if is_campaign && char_lv < 50i32 {
-        if is_weapon {
-            out.push(RUNE_RG.clone())
-            out.push(RUNE_RG.clone())
-            out.push(RUNE_RW.clone())
-            out.push(RUNE_GG.clone())
-        } else {
-            out.push(RUNE_GB.clone())
-            out.push(RUNE_RE.clone())
-            out.push(RUNE_GD.clone())
-            out.push(RUNE_GC.clone())
-            out.push(RUNE_GS.clone())
-            out.push(RUNE_BR.clone())
-            out.push(RUNE_IRA.clone())
-        }
-        return out
-    }
-    if is_campaign || tier == .Early || tier == .Mid {
-        if is_weapon {
-            out.push(RUNE_RG.clone())
-            out.push(RUNE_RG.clone())
-            out.push(RUNE_RW.clone())
-            out.push(RUNE_GG.clone())
-        } else {
-            out.push(RUNE_RE.clone())
-            out.push(RUNE_GB.clone())
-            out.push(RUNE_GD.clone())
-            out.push(RUNE_GC.clone())
-            out.push(RUNE_GS.clone())
-            out.push(RUNE_RE.clone())
-        }
-        return out
-    }
-    if !is_campaign && tier == .Late {
-        if is_weapon {
-            if tri_ele {
-                out.push(RUNE_SAQ.clone())
-                out.push(RUNE_FEN.clone())
-                out.push(RUNE_GG.clone())
-            }
-            out.push(RUNE_RG.clone())
-            out.push(RUNE_RW.clone())
-            out.push(RUNE_RP.clone())
-            out.push(RUNE_GG.clone())
-            return out
-        }
-        if ci_es_mode {
-            out.push(RUNE_RE.clone())
-            out.push(RUNE_GB.clone())
-            out.push(RUNE_GA.clone())
-            out.push(RUNE_PES.clone())
-            out.push(RUNE_RA.clone())
-            out.push(RUNE_PB.clone())
-            out.push(RUNE_GD.clone())
-            out.push(RUNE_GC.clone())
-            out.push(RUNE_GS.clone())
-            return out
-        }
-        if item_class == "Gloves" { out.push(RUNE_IS.clone()) }
-        if item_class == "Boots" { out.push(RUNE_FC.clone()) }
-        if has_armour { out.push(RUNE_GA.clone()) }
-        out.push(RUNE_RE.clone())
-        out.push(RUNE_GB.clone())
-        out.push(RUNE_GD.clone())
-        out.push(RUNE_GC.clone())
-        out.push(RUNE_GS.clone())
-        if !has_armour { out.push(RUNE_PES.clone()) }
-        out.push(RUNE_RA.clone())
-        out.push(RUNE_PB.clone())
-        return out
-    }
-    if is_weapon {
-        if tri_ele {
-            out.push(RUNE_SAQ.clone())
-            out.push(RUNE_FEN.clone())
-            out.push(RUNE_GG.clone())
-        }
-        out.push(RUNE_RP.clone())
-        out.push(RUNE_RG.clone())
-        out.push(RUNE_RW.clone())
-        return out
-    }
-    if ci_es_mode {
-        out.push(RUNE_PES.clone())
-        if has_armour { out.push(RUNE_RA.clone()) }
-        out.push(RUNE_RE.clone())
-        out.push(RUNE_PB.clone())
-        out.push(RUNE_GB.clone())
-        out.push(RUNE_RD.clone())
-        out.push(RUNE_RC.clone())
-        out.push(RUNE_RS.clone())
-        return out
-    }
-    if item_class == "Gloves" { out.push(RUNE_IS.clone()) }
-    if item_class == "Boots" { out.push(RUNE_FC.clone()) }
-    if has_armour { out.push(RUNE_RA.clone()) } else { out.push(RUNE_PES.clone()) }
-    out.push(RUNE_PB.clone())
-    out.push(RUNE_RE.clone())
-    out.push(RUNE_GB.clone())
-    out.push(RUNE_RD.clone())
-    out.push(RUNE_RC.clone())
-    out.push(RUNE_RS.clone())
-    out
+    let slot = if sebbuild.poe_items.is_weapon_class(item_class) { sebbuild.poe_types.ItemSlot.Weapon1 }
+               else if item_class == "Helmets" { sebbuild.poe_types.ItemSlot.Helmet }
+               else if item_class == "Gloves" { sebbuild.poe_types.ItemSlot.Gloves }
+               else if item_class == "Boots" { sebbuild.poe_types.ItemSlot.Boots }
+               else { sebbuild.poe_types.ItemSlot.Body }
+    query_augment_candidates(db, sebbuild.poe_economy.EconomyDb.empty(), bdef, slot, stage, cfg, true, false, false, 0u16)
 }
 
 // ---------------------------------------------------------------------------
@@ -630,102 +731,9 @@ pub struct ApplyRunesConfig {
     pub fill_all_unique_sockets: bool = false,
 }
 
-fn build_slot_desired_runes(
-    slot: sebbuild.poe_types.ItemSlot,
-    bdef: sebbuild.poe_types.BaseItemDef,
-    stage: sebbuild.poe_types.StageSpec,
-    preset: RunePreset,
-    cfg: ApplyRunesConfig,
-    only_sc: bool,
-    db: sebbuild.poe_items.ItemDatabase,
-) -> Vec<str> {
-    let desired = Vec.new<str>()
-    let is_campaign = stage.is_campaign()
-    let tier = stage.tier
-    let is_ele_wstyle = cfg.weapon_style == "tri_ele_crit" || cfg.weapon_style == "ele_as_crit"
-    let tri_ele = !is_campaign && (tier == .Late || tier == .Chase) && is_ele_wstyle
-
-    if only_sc {
-        let sc_pref: [str; 15] = [
-            "Soul Core of Citaqualotl (Armour)",
-            "Soul Core of Tacati (Armour)",
-            "Soul Core of Cholotl (Armour)",
-            "Soul Core of Atmohua (Armour)",
-            "Soul Core of Zantipi (Armour)",
-            "Soul Core of Topotante (Armour)",
-            "Soul Core of Opiloti (Armour)",
-            "Soul Core of Tzamoto (Armour)",
-            "Soul Core of Puhuarte (Armour)",
-            "Soul Core of Ticaba (Armour)",
-            "Soul Core of Xopec (Armour)",
-            "Soul Core of Opiloti (Helmet)",
-            "Soul Core of Tzamoto (Helmet)",
-            "Soul Core of Ticaba (Body Armour)",
-            "Soul Core of Tacati",
-        ]
-        for s in sc_pref {
-            if find_any_augment_id(db, s) is .Some(_) {
-                desired.push(s.clone())
-            }
-        }
-        for a in db.augments {
-            if a.aug_type == "SoulCore" || std.text.contains(sebbuild.poe_types.norm_key(a.name), "soul core") {
-                if !desired.contains(a.name) {
-                    desired.push(a.name.clone())
-                }
-            }
-        }
-        return desired
-    }
-
-    if sebbuild.poe_items.is_weapon_class(bdef.item_class) {
-        for r in preset.weapon { desired.push(r.clone()) }
-        let fbs = rune_fallback_candidates(db, bdef.item_class, tier, stage.char_lv, is_campaign, false, tri_ele, true)
-        for r in fbs { desired.push(r.clone()) }
-    } else {
-        let no_base_ar = bdef.base_armour == 0.0 && (bdef.base_evasion > 0.0 || bdef.base_es > 0.0)
-        let is_eves_body = slot == .Body && !is_campaign && (tier == .Late || tier == .Chase) &&
-                           (cfg.archetype == "ev_es" || cfg.archetype == "es" || no_base_ar)
-        let slot_pref = match slot {
-            .Body => preset.body.clone(),
-            .Helmet => preset.helmet.clone(),
-            .Gloves => preset.gloves.clone(),
-            .Boots => preset.boots.clone(),
-            _ => Vec.new<str>(),
-        }
-        if is_eves_body {
-            slot_pref = Vec.new<str>()
-            if cfg.rune_profile == "life_focus" && !(cfg.ci_es_mode || cfg.es_hybrid_mode) {
-                slot_pref.push(RUNE_PB.clone())
-                slot_pref.push(RUNE_PB.clone())
-            } else if cfg.rune_profile == "chaos_focus" && !cfg.ci_es_mode {
-                slot_pref.push(RUNE_PES.clone())
-                slot_pref.push(RUNE_ST.clone())
-            } else {
-                slot_pref.push(RUNE_PES.clone())
-                slot_pref.push(RUNE_PES.clone())
-            }
-        } else if no_base_ar {
-            let repl_r = if !is_campaign && (tier == .Late || tier == .Chase) { RUNE_PES } else { RUNE_RE }
-            for i in 0u64..slot_pref.len() {
-                if slot_pref[i] == RUNE_RA { slot_pref[i] = repl_r.clone() }
-            }
-        }
-        for r in slot_pref { desired.push(r.clone()) }
-        let fbs = rune_fallback_candidates(
-            db, bdef.item_class, tier, stage.char_lv, is_campaign,
-            cfg.ci_es_mode || cfg.es_hybrid_mode, false, !no_base_ar,
-        )
-        for r in fbs {
-            if no_base_ar && r == RUNE_RA { continue }
-            desired.push(r.clone())
-        }
-    }
-    desired
-}
-
 // Fill ordinary Artificer sockets (and eligible innate unique sockets) with level-legal,
-// non-duplicate Runes/Soul Cores.
+// non-duplicate Runes/Soul Cores queried directly from `db.augments` by slot compatibility,
+// legality, stage tier/level/budget, and stat relevance (no hardcoded rune/Soul Core names).
 // When filling remaining Soul Cores on `only_sc` uniques, price `chosen`
 // (the sliced/retained augment list actually kept) instead of stale `it.augments`!
 pub fn apply_stage_runes(
@@ -742,42 +750,6 @@ pub fn apply_stage_runes(
     }
     let tier = stage.tier
     let is_campaign = stage.is_campaign()
-    let is_ele_wstyle = cfg.weapon_style == "tri_ele_crit" || cfg.weapon_style == "ele_as_crit"
-
-    let preset = if is_campaign {
-        if stage.char_lv >= 45i32 {
-            RunePreset { weapon: [RUNE_RG, RUNE_RG], body: [RUNE_RE, RUNE_GB], helmet: [RUNE_GB], gloves: [RUNE_RE], boots: [RUNE_GB] }
-        } else if stage.char_lv >= 30i32 {
-            RunePreset { weapon: [RUNE_RG, RUNE_RG], body: [RUNE_GB, RUNE_RE], helmet: [RUNE_GB], gloves: [RUNE_RE], boots: [RUNE_GB] }
-        } else if stage.char_lv >= 15i32 {
-            RunePreset { weapon: [RUNE_RW, RUNE_RW], body: [RUNE_BR, RUNE_IRA], helmet: [RUNE_BR], gloves: [RUNE_IRA], boots: [RUNE_BR] }
-        } else {
-            RunePreset { weapon: [RUNE_LRW, RUNE_LRW], body: [RUNE_LGB, RUNE_LRE], helmet: [RUNE_LGB], gloves: [RUNE_LRE], boots: [RUNE_LGB] }
-        }
-    } else {
-        let p = lookup_rune_preset(tier, cfg.rune_profile)
-        if (tier == .Late || tier == .Chase) && is_ele_wstyle {
-            p.weapon = [RUNE_SAQ, RUNE_FEN, RUNE_GG]
-        } else if (tier == .Late || tier == .Chase) && cfg.rune_profile == "crit_focus" {
-            p.weapon = [RUNE_RP, RUNE_RP]
-        }
-        if cfg.ci_es_mode || cfg.es_hybrid_mode {
-            if tier == .Late || tier == .Chase {
-                let bp = Vec.new<str>()
-                if cfg.ci_es_mode || cfg.archetype == "ev_es" || cfg.archetype == "es" || cfg.archetype == "ev" {
-                    bp.push(RUNE_PES.clone())
-                    bp.push(RUNE_PES.clone())
-                } else {
-                    bp.push(RUNE_RA.clone())
-                    bp.push(RUNE_PES.clone())
-                }
-                p.body = bp
-                if cfg.ci_es_mode { p.helmet = [RUNE_PES] }
-                if tier == .Chase { p.gloves = [RUNE_IS] }
-            }
-        }
-        p
-    }
 
     // Reserve Limited-to-N augments already on non-Rare items first.
     let tracker = WsLimitTracker.new()
@@ -828,7 +800,8 @@ pub fn apply_stage_runes(
         let cap = if is_bj || caps.2 <= 0i32 {
             0i32
         } else if is_rare {
-            let base_cap = if it.corrupted { caps.1 } else { caps.0 }
+            // Vaal Orbs cannot add both a corrupted implicit and an extra socket.
+            let base_cap = if it.corrupted && it.corrupted_implicit_lines.is_empty() { caps.1 } else { caps.0 }
             let cur_len = it.augments.len().to_i32()
             if cur_len > base_cap { cur_len } else { base_cap }
         } else if innate_cap > 0i32 {
@@ -875,7 +848,7 @@ pub fn apply_stage_runes(
         let ws_mask = slot_ws_mask(it.slot)
         let exp_lines = if !is_rare { item_explicit_lines(it) } else { Vec.new<str>() }
         let add_mask = if !is_rare { sebbuild.poe_items.parse_additional_augment_slot_mask(exp_lines.view_of()) } else { 0u16 }
-        let desired = build_slot_desired_runes(it.slot, bdef, stage, preset, cfg, only_sc, db)
+        let desired = query_augment_candidates(db, econ, bdef, it.slot, stage, cfg, is_rare, it.corrupted, only_sc, add_mask)
 
         let chosen = Vec.new<str>()
         if !is_rare {
@@ -901,7 +874,9 @@ pub fn apply_stage_runes(
                 let .Some(aid) = find_augment_for_item(db, sc_name, bdef.item_class, add_mask) else { continue }
                 let ad = db.augments[aid.to_u64()]
                 if ad.usable_from() > stage.char_lv { continue }
+                if ad.unparsed_count != 0i32 || !ad.unsupported_line.is_empty() { continue }
                 if !is_rare && !ad.can_socket_in_unique { continue }
+                if it.corrupted && (!ad.can_socket_in_unique || ad.name == AUG_RAVEN_TOUCHED_SHARD) { continue }
                 let unit_div: f64 = sebbuild.poe_economy.estimate_socketable_cost_div(econ, sc_name).div
                 if ad.limit > 0i32 && ad.limit < 99i32 {
                     if can_fit_with_delta(tracker, delta_bits, delta_counts, ws_mask, ad.limit_id, ad.limit) {
@@ -1013,6 +988,8 @@ pub fn apply_stage_runes(
                 let .Some(aid) = find_augment_for_item(db, rune_name, bdef.item_class, add_mask) else { continue }
                 let ad = db.augments[aid.to_u64()]
                 if ad.usable_from() > stage.char_lv { continue }
+                if ad.unparsed_count != 0i32 || !ad.unsupported_line.is_empty() { continue }
+                if it.corrupted && (!ad.can_socket_in_unique || ad.name == AUG_RAVEN_TOUCHED_SHARD) { continue }
                 if !is_rare {
                     if !ad.can_socket_in_unique { continue }
                     let u_div: f64 = sebbuild.poe_economy.estimate_socketable_cost_div(econ, rune_name).div

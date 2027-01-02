@@ -181,23 +181,83 @@ priv fn make_synthetic_catalog() -> sebbuild.poe_catalog.Catalog {
 }
 
 // ---------------------------------------------------------------------------
-// Test 1: Rune presets & level-legal resistance runes
+// Test 1: Data-driven augment queries & corrupted socket/augment legality
 // ---------------------------------------------------------------------------
-test "rune presets and res rune level tiers" {
-    assert RUNE_PRESETS.len() == 14u64
-    let early = lookup_rune_preset(.Early, "balanced")
-    assert early.weapon.len() == 2u64
-    assert early.weapon[0u64] == RUNE_RW
-    assert early.body.len() == 1u64
-    assert early.body[0u64] == RUNE_RE
+test "data-driven augment queries and res rune level tiers" {
+    let db = make_synthetic_item_db()
+    let cat = make_synthetic_catalog()
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let body_def = cat.bases[0u64]
+    let weap_def = cat.bases[1u64]
 
-    let chase_crit = lookup_rune_preset(.Chase, "crit_focus")
-    assert chase_crit.weapon[0u64] == RUNE_RP
-    assert chase_crit.gloves[0u64] == RUNE_IS
-    assert chase_crit.boots[0u64] == RUNE_FC
+    let late = make_stage(9i32, "Late", .Late, 85i32, 82i32, .Some(25.0))
+    let w_cands = query_augment_candidates(db, econ, weap_def, .Weapon1, late, ApplyRunesConfig {}, true, false, false, 0u16)
+    assert !w_cands.is_empty()
+    for cn in w_cands.view_of() {
+        assert rune_allowed_on(db, cn, weap_def.item_class, late.char_lv, 0u16)
+    }
 
-    let fb = lookup_rune_preset(.Late, "unknown_profile")
-    assert fb.helmet[0u64] == RUNE_GD
+    let b_cands = query_augment_candidates(db, econ, body_def, .Body, late, ApplyRunesConfig {}, true, false, false, 0u16)
+    assert !b_cands.is_empty()
+    for cn in b_cands.view_of() {
+        assert rune_allowed_on(db, cn, body_def.item_class, late.char_lv, 0u16)
+    }
+
+    // Corrupted rare with Raven-Touched Shard & non-unique-socketable augments must exclude them.
+    let db_c = make_synthetic_item_db()
+    db_c.rules = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules }
+    db_c.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 6u16, name: "NoUnique Rune", slot_type: "armour", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 1i32,
+        can_socket_in_unique: false, lines: [], bonded_lines: [],
+        local_effects: [sebbuild.poe_items.ModOp.local(sebbuild.poe_items.LOCAL_STAT_ES_PCT, 50.0)],
+        global_effects: [], unparsed_count: 0i32,
+    })
+    db_c.augment_by_key.insert("nounique rune", 6u16)
+    db_c.augment_by_name.insert("nounique rune", 6u16)
+    db_c.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 7u16, name: "Raven-Touched Shard", slot_type: "armour", aug_type: "CongealedMist",
+        limit: 1i32, limit_id: 20u16, limit_id_name: "raven", local_mod: true, level_req: 1i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [],
+        local_effects: [sebbuild.poe_items.ModOp.local(sebbuild.poe_items.LOCAL_STAT_ES_PCT, 60.0)],
+        global_effects: [], unparsed_count: 0i32,
+    })
+    db_c.augment_by_key.insert("raven-touched shard", 7u16)
+    db_c.augment_by_name.insert("raven-touched shard", 7u16)
+
+    let uncorr = query_augment_candidates(db_c, econ, body_def, .Body, late, ApplyRunesConfig {}, true, false, false, 0u16)
+    assert uncorr.contains("NoUnique Rune")
+    assert uncorr.contains("Raven-Touched Shard")
+    let corr = query_augment_candidates(db_c, econ, body_def, .Body, late, ApplyRunesConfig {}, true, true, false, 0u16)
+    assert !corr.contains("NoUnique Rune")
+    assert !corr.contains("Raven-Touched Shard")
+
+    // Corrupted rare WITH a corrupted implicit does not gain an extra socket.
+    let items_imp = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items_imp.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Corrupted Implicit Chest", base_name: "Regalia",
+        ilvl: 82i32, socket_count: 0i32, augments: [], corrupted: true,
+        corrupted_implicit_lines: ["+10 to Maximum Life"],
+    })
+    let items_no_imp = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items_no_imp.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Corrupted Socket Chest", base_name: "Regalia",
+        ilvl: 82i32, socket_count: 0i32, augments: [], corrupted: true,
+        corrupted_implicit_lines: [],
+    })
+    let caps_opt = sebbuild.poe_validators.get_augment_socket_caps(body_def.item_class, "Body", 0i32, body_def.base_name, false)
+    if caps_opt is .Some(caps) {
+        apply_stage_runes(mut items_imp, db_c, cat, econ, late, ApplyRunesConfig {})
+        apply_stage_runes(mut items_no_imp, db_c, cat, econ, late, ApplyRunesConfig {})
+        assert items_imp[0u64].augments.len().to_i32() <= caps.0
+        assert items_no_imp[0u64].augments.len().to_i32() == caps.1
+        assert !items_imp[0u64].augments.contains("NoUnique Rune")
+        assert !items_imp[0u64].augments.contains("Raven-Touched Shard")
+        assert !items_no_imp[0u64].augments.contains("NoUnique Rune")
+        assert !items_no_imp[0u64].augments.contains("Raven-Touched Shard")
+    } else {
+        assert false
+    }
 
     assert res_rune_for_level("fire", 10i32) == RUNE_LRD
     assert res_rune_for_level("fire", 35i32) == RUNE_DR
@@ -409,7 +469,7 @@ test "W8-10 fix: Act 1 guard uses stage_num == 1, Mageblood validates legacies, 
     })
     apply_stage_runes(mut items_act2, db_low, cat, econ, act2_low, ApplyRunesConfig { archetype: "ev_es" })
     assert !items_act2[0u64].augments.is_empty()
-    assert items_act2[0u64].augments[0u64] == RUNE_LGB
+    assert rune_allowed_on(db_low, items_act2[0u64].augments[0u64], "Body Armours", act2_low.char_lv, 0u16)
 
     // 2. Mageblood legacy validation in build_unified_mageblood and build_override_unique.
     let chase = make_stage(6i32, "Chase", .Chase, 95i32, 82i32, .None)
