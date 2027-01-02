@@ -13319,6 +13319,7 @@ priv fn evaluate_ordered_windows(
                 )
                 sampled.observe(c, rep)
                 fights.push((rep.pools.clone(), rep.low_pools.clone(), rep.charm_cover))
+                keep_weakest(mut weak, mut weak_seen, c_ws, rep.weakness)
                 // G-FUN-06 counts explosions on the two denser layouts.
                 if c.replay.layout != .Wide {
                     shade_procs += rep.shade_pack_procs
@@ -13336,7 +13337,6 @@ priv fn evaluate_ordered_windows(
             if c_meta.volatile_shades || c_tl_flags.shroud_volatile { shade_credit = shade_fun_mask(shade_procs, shade_damage, shade_total) }
             if cases.len() > 1u64 { rep_c.dps = sampled.clear }
             clear_tl = rep_c
-            keep_weakest(mut weak, mut weak_seen, c_ws, rep_c.weakness)
             played = played | (1u8 << (c_ws - 1u8))
             clear_mask = m_c
             act_mask = act_mask | m_c
