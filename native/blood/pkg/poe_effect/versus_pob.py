@@ -328,7 +328,9 @@ def parts(state, pack, augments):
             yield f"{name}: Allocates {it['anoint_name']}", patch, where, new
         worn = it.get("augments") or []
         rows = text.split("\n")
-        made = [i for i, r in enumerate(rows) if r.startswith("{crafted}")]
+        made = [i for i, r in enumerate(rows) if r.startswith("{enchant}{rune}")]
+        names = [i for i, r in enumerate(rows) if r.startswith("Rune: ")]
+        head = next((i for i, r in enumerate(rows) if r.startswith("Implicits: ")), -1)
         sizes = []
         for a in worn:
             m = re.match(r"(.*) \((.*)\)$", a)
@@ -337,7 +339,11 @@ def parts(state, pack, augments):
         fits = len(made) == sum(sizes)
         for i, a in enumerate(worn):
             gone = set(made[sum(sizes[:i]) : sum(sizes[: i + 1])])
-            new = "\n".join(r for k, r in enumerate(rows) if k not in gone)
+            left = list(rows)
+            # PoB2 makes the effect from the name; the lines are only what it shows.
+            left[names[i]] = "Rune: None"
+            left[head] = f"Implicits: {int(rows[head].split()[1]) - len(gone)}"
+            new = "\n".join(r for k, r in enumerate(left) if k not in gone)
             patch = less(augments=worn[:i] + worn[i + 1 :]) if fits else None
             yield f"{name}: {a}", patch, where, new
     for sock, j in (state.get("jewels") or {}).items():

@@ -71,20 +71,20 @@ test "format_unified_pob_item and augment scaling" {
     let base_imps = ["+25 to Strength"]
     let aug_txts = ["20% increased Physical Damage"]
     let txt = format_unified_pob_item(it, base_imps, aug_txts, 1.5)
-    assert txt.starts_with("Rarity: UNIQUE\nMageblood\nHeavy Belt\nQuality: 20\nSockets: S\nItem Level: 85\n")
-    assert txt.contains("Implicits: 3\n+25 to Strength\nAllocates Devastation\n+10 to Strength")
+    assert txt.starts_with("Rarity: UNIQUE\nMageblood\nHeavy Belt\nQuality: 20\nSockets: S\nRune: Iron Rune\nItem Level: 85\n")
+    assert txt.contains("Implicits: 4\n{enchant}{rune}30% increased Physical Damage\n+25 to Strength\nAllocates Devastation\n+10 to Strength")
     assert txt.contains("{desecrated}+80 to maximum Life")
     assert txt.contains("+40% to Fire Resistance")
     assert !txt.contains("Mageblood Legacy")
     assert !txt.contains("Local Weapon Implicit Hidden")
-    assert txt.contains("{crafted}30% increased Physical Damage")
+    assert txt.contains("{enchant}{rune}30% increased Physical Damage")
     assert txt.ends_with("Sanctified\nCorrupted") || txt.ends_with("Corrupted\nSanctified")
 
     // Per-augment effectiveness multipliers
     let aug_txts_multi = ["20% increased Physical Damage", "10% increased Attack Speed"]
-    let txt_multi = format_unified_pob_item_with_effs(it, base_imps, aug_txts_multi, [1.5, 2.0])
-    assert txt_multi.contains("{crafted}30% increased Physical Damage")
-    assert txt_multi.contains("{crafted}20% increased Attack Speed")
+    let txt_multi = format_unified_pob_item_with_effs(it, base_imps, aug_txts_multi, [1.5, 2.0], std.Map.new<str, Vec<str>>())
+    assert txt_multi.contains("{enchant}{rune}30% increased Physical Damage")
+    assert txt_multi.contains("{enchant}{rune}20% increased Attack Speed")
 }
 
 test "format_pob2_jewel covers all 16 jewel families" {
@@ -1051,7 +1051,7 @@ test "W16A-10: format_unified_pob_item honors implicit_lines_override and socket
     let base_imps = ["+(20-30)% to Fire Resistance", "+25.5% to Fire Resistance"]
     let txt = format_unified_pob_item(it, base_imps, ["+10 to Strength"], 1.0)
     assert txt.contains("Sockets: S S\n")
-    assert txt.contains("Implicits: 1\n+27% to Fire Resistance\n")
+    assert txt.contains("Implicits: 2\n{enchant}{rune}+10 to Strength\n+27% to Fire Resistance")
     assert !txt.contains("+(20-30)% to Fire Resistance")
     assert !txt.contains("25.5")
 

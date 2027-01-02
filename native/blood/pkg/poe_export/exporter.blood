@@ -4565,15 +4565,6 @@ fn push_granted_keystone_flags(name: str, mut out: Vec<sebbuild.poe_types.StatDe
     }
 }
 
-fn push_unique_affinity_tag(mut tags: Vec<str>, tag: str) {
-    let nk = sebbuild.poe_types.norm_key(tag)
-    if nk.is_empty() { return }
-    for t in tags.view_of() {
-        if t == nk { return }
-    }
-    tags.push(nk)
-}
-
 fn is_item_active_for_ws_in_export(
     items: [sebbuild.poe_types.LiteralItem],
     slot: sebbuild.poe_types.ItemSlot,
@@ -4599,97 +4590,14 @@ fn is_item_active_for_ws_in_export(
     }
 }
 
-// Replicates poe_sim/evaluator.blood:745-826 so Pale Sovereign's Demand jewel evaluation
-// in exported <PlayerStat> pools receives identical active-WS equipped-item affinity tags.
-fn infer_affinity_tags_for_item_export(
-    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
-    it: sebbuild.poe_types.LiteralItem,
-) -> sebbuild.poe_jewels.AffinityItem {
-    let tags = Vec.new<str>()
-    let cls = match item_db_opt {
-        .Some(idb) => match idb.find_base(it.base_name) {
+fn affinity_item_export(idb: sebbuild.poe_items.ItemDatabase, it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_jewels.AffinityItem {
+    sebbuild.poe_jewels.AffinityItem {
+        slot: sebbuild.poe_types.ItemSlot.as_str(it.slot),
+        item_class: match idb.find_base(it.base_name) {
             .Some(bid) => idb.bases[bid.to_u64()].item_class.clone(),
             .None => "",
         },
-        .None => "",
-    }
-    let slot_s = sebbuild.poe_types.ItemSlot.as_str(it.slot)
-    for af in it.affixes.view_of() {
-        let tx = sebbuild.poe_types.norm_key(af.text)
-        if tx.contains("fire") { push_unique_affinity_tag(mut tags, "fire") }
-        if tx.contains("cold") || tx.contains("freeze") || tx.contains("chill") { push_unique_affinity_tag(mut tags, "cold") }
-        if tx.contains("lightning") || tx.contains("shock") { push_unique_affinity_tag(mut tags, "lightning") }
-        if tx.contains("chaos") || tx.contains("poison") { push_unique_affinity_tag(mut tags, "chaos") }
-        if tx.contains("physical") || tx.contains("bleed") { push_unique_affinity_tag(mut tags, "physical") }
-        if tx.contains("elemental") { push_unique_affinity_tag(mut tags, "elemental") }
-        if tx.contains("attack") { push_unique_affinity_tag(mut tags, "attack") }
-        if tx.contains("spell") { push_unique_affinity_tag(mut tags, "spell") }
-        if tx.contains("life") { push_unique_affinity_tag(mut tags, "life") }
-        if tx.contains("mana") { push_unique_affinity_tag(mut tags, "mana") }
-        if tx.contains("energy shield") { push_unique_affinity_tag(mut tags, "defences") }
-        if tx.contains("armour") { push_unique_affinity_tag(mut tags, "armour") }
-        if tx.contains("evasion") { push_unique_affinity_tag(mut tags, "evasion") }
-        if tx.contains("critical") { push_unique_affinity_tag(mut tags, "critical") }
-        if tx.contains("speed") { push_unique_affinity_tag(mut tags, "speed") }
-        if tx.contains("resistance") { push_unique_affinity_tag(mut tags, "resistance") }
-        if tx.contains("strength") || tx.contains("dexterity") || tx.contains("intelligence") || tx.contains("attributes") {
-            push_unique_affinity_tag(mut tags, "attribute")
-        }
-        if tx.contains("skill level") || tx.contains("level of all") { push_unique_affinity_tag(mut tags, "gem") }
-        if tx.contains("leech") { push_unique_affinity_tag(mut tags, "leech") }
-        if tx.contains("spirit") { push_unique_affinity_tag(mut tags, "spirit") }
-        if tx.contains("minion") { push_unique_affinity_tag(mut tags, "minion") }
-        if tx.contains("curse") { push_unique_affinity_tag(mut tags, "curse") }
-        if tx.contains("rarity") { push_unique_affinity_tag(mut tags, "rarity") }
-    }
-    for ul in it.unique_lines.view_of() {
-        let tx = sebbuild.poe_types.norm_key(ul)
-        if tx.contains("fire") { push_unique_affinity_tag(mut tags, "fire") }
-        if tx.contains("cold") || tx.contains("freeze") || tx.contains("chill") { push_unique_affinity_tag(mut tags, "cold") }
-        if tx.contains("lightning") || tx.contains("shock") { push_unique_affinity_tag(mut tags, "lightning") }
-        if tx.contains("chaos") || tx.contains("poison") { push_unique_affinity_tag(mut tags, "chaos") }
-        if tx.contains("physical") || tx.contains("bleed") { push_unique_affinity_tag(mut tags, "physical") }
-        if tx.contains("elemental") { push_unique_affinity_tag(mut tags, "elemental") }
-        if tx.contains("attack") { push_unique_affinity_tag(mut tags, "attack") }
-        if tx.contains("spell") { push_unique_affinity_tag(mut tags, "spell") }
-        if tx.contains("life") { push_unique_affinity_tag(mut tags, "life") }
-        if tx.contains("mana") { push_unique_affinity_tag(mut tags, "mana") }
-        if tx.contains("energy shield") { push_unique_affinity_tag(mut tags, "defences") }
-        if tx.contains("armour") { push_unique_affinity_tag(mut tags, "armour") }
-        if tx.contains("evasion") { push_unique_affinity_tag(mut tags, "evasion") }
-        if tx.contains("critical") { push_unique_affinity_tag(mut tags, "critical") }
-        if tx.contains("speed") { push_unique_affinity_tag(mut tags, "speed") }
-        if tx.contains("resistance") { push_unique_affinity_tag(mut tags, "resistance") }
-        if tx.contains("strength") || tx.contains("dexterity") || tx.contains("intelligence") || tx.contains("attributes") {
-            push_unique_affinity_tag(mut tags, "attribute")
-        }
-        if tx.contains("spirit") { push_unique_affinity_tag(mut tags, "spirit") }
-        if tx.contains("minion") { push_unique_affinity_tag(mut tags, "minion") }
-        if tx.contains("curse") { push_unique_affinity_tag(mut tags, "curse") }
-    }
-    for sd in it.global_stats.view_of() {
-        let sn = sebbuild.poe_types.stat_name_from_id(sd.id)
-        if sn.contains("fire") { push_unique_affinity_tag(mut tags, "fire") }
-        if sn.contains("cold") || sn.contains("freeze") { push_unique_affinity_tag(mut tags, "cold") }
-        if sn.contains("light") || sn.contains("shock") { push_unique_affinity_tag(mut tags, "lightning") }
-        if sn.contains("chaos") || sn.contains("poison") { push_unique_affinity_tag(mut tags, "chaos") }
-        if sn.contains("phys") || sn.contains("bleed") { push_unique_affinity_tag(mut tags, "physical") }
-        if sn.contains("ele") { push_unique_affinity_tag(mut tags, "elemental") }
-        if sn.contains("life") { push_unique_affinity_tag(mut tags, "life") }
-        if sn.contains("mana") { push_unique_affinity_tag(mut tags, "mana") }
-        if sn.contains("armour") { push_unique_affinity_tag(mut tags, "armour") }
-        if sn.contains("evasion") { push_unique_affinity_tag(mut tags, "evasion") }
-        if sn.contains("crit") { push_unique_affinity_tag(mut tags, "critical") }
-        if sn.contains("speed") { push_unique_affinity_tag(mut tags, "speed") }
-        if sn.contains("res") { push_unique_affinity_tag(mut tags, "resistance") }
-        if sn == "str" || sn == "dex" || sn == "int" || sn == "all_attr" { push_unique_affinity_tag(mut tags, "attribute") }
-        if sn.contains("spirit") { push_unique_affinity_tag(mut tags, "spirit") }
-        if sn.contains("leech") { push_unique_affinity_tag(mut tags, "leech") }
-    }
-    sebbuild.poe_jewels.AffinityItem {
-        slot: slot_s,
-        item_class: cls,
-        tags: tags,
+        tags: sebbuild.poe_items.item_affinity_tags(idb, it),
     }
 }
 
@@ -4832,13 +4740,13 @@ fn collect_ws_jewel_deltas_and_suppressed(
                     false
                 }
                 let aff_items = Vec.new<sebbuild.poe_jewels.AffinityItem>()
-                if has_psd {
-                    // Priority-1: Pale_Sovereigns_Demand.txt:387-392, uniques_1.0.json:30074, 31275-31278:
-                    // Count every equipped item across ALL weapon sets once per equipped item (including opposite-set weapons/offhands).
+                if has_psd { if item_db_opt is .Some(idb) {
+                    // The items of the Weapon Set in use, as in poe_sim/evaluator.blood.
                     for it in state_eff.items.view_of() {
-                        aff_items.push(infer_affinity_tags_for_item_export(item_db_opt, it))
+                        if !is_item_active_for_ws_in_export(state_eff.items.view_of(), it.slot, eff_ws) { continue }
+                        aff_items.push(affinity_item_export(idb, it))
                     }
-                }
+                } }
                 let aff_map = if has_psd {
                     pale_sovereign_affinities
                 } else {
@@ -6299,7 +6207,11 @@ fn build_pob_stage_spec_full_with_variants(
             let norm_it = normalize_item_affixes(it)
             let imps = lookup_base_implicits(norm_it, item_db_opt)
             let (augs, aug_effs) = lookup_augment_texts_and_effs(norm_it, item_db_opt)
-            let txt = sebbuild.poe_export_core.format_unified_pob_item_with_effs(norm_it, imps.view_of(), augs.view_of(), aug_effs.view_of())
+            let tags = match item_db_opt {
+                .Some(idb) => sebbuild.poe_items.item_modifier_tags(idb, norm_it),
+                .None => Map.new<str, Vec<str>>(),
+            }
+            let txt = sebbuild.poe_export_core.format_unified_pob_item_with_effs(norm_it, imps.view_of(), augs.view_of(), aug_effs.view_of(), tags)
             // CalcSetup.lua:1952-1964,2016-2040 auto-enables a missing
             // item grant. Preserve a separate socketed gem of the same name.
             let source = "Item:${pob_grant_source_name(it)}"

@@ -6352,10 +6352,21 @@ fn resolve_primary_boss_ws_mask(st: sebbuild.poe_types.BuildState) -> u8 {
     0u8
 }
 
+// A line from a socketed augment. Packs published before 2027 mark it {crafted}.
+fn is_xml_augment_line(line: str) -> bool {
+    line.starts_with(sebbuild.poe_export_core.RUNE_MARK) || line.starts_with("{crafted}")
+}
+
 fn normalize_xml_mod_line(raw_ln: str) -> str {
     let cur = raw_ln.trim()
     while true {
-        if cur.starts_with("{crafted}") {
+        if cur.starts_with(sebbuild.poe_export_core.RUNE_MARK) {
+            cur = cur[sebbuild.poe_export_core.RUNE_MARK.len()..cur.len()].trim()
+        } else if cur.starts_with("{tags:") {
+            let end = 6u64
+            while end < cur.len() && cur.byte(end) != 125u8 { end = end + 1u64 }
+            cur = if end < cur.len() { cur[(end + 1u64)..cur.len()].trim() } else { "" }
+        } else if cur.starts_with("{crafted}") {
             cur = cur[9u64..cur.len()].trim()
         } else if cur.starts_with("{desecrated}") {
             cur = cur[12u64..cur.len()].trim()
@@ -7370,6 +7381,7 @@ fn is_xml_item_header_or_meta_line(low: str) -> bool {
     low.starts_with("rarity:")
         || low.starts_with("quality:")
         || low.starts_with("sockets:")
+        || low.starts_with("rune:")
         || low.starts_with("item level:")
         || low.starts_with("implicits:")
         || low.starts_with("levelreq:")
@@ -7610,7 +7622,7 @@ fn check_xml_item_mods_parity_with_db(
     for raw_ln in item_txt.lines() {
         let trimmed = raw_ln.trim()
         if trimmed.is_empty() { continue }
-        if trimmed.starts_with("{crafted}") {
+        if is_xml_augment_line(trimmed) {
             crafted_count = crafted_count + 1u64
         }
         let low = sebbuild.poe_export_core.ascii_lower_str(trimmed)
@@ -7653,7 +7665,9 @@ fn check_xml_item_mods_parity_with_db(
         let clamped_end = if end_i > raw_lines.len() { raw_lines.len() } else { end_i }
         for i in start_i..clamped_end {
             let norm_i = normalize_xml_mod_line(raw_lines[i])
-            if !norm_i.is_empty() {
+            if !norm_i.is_empty() && is_xml_augment_line(raw_lines[i]) {
+                push_mod_multiset_entry(mut xml_body_counts, mut xml_body_disp, mut xml_body_order, norm_i, raw_lines[i])
+            } else if !norm_i.is_empty() {
                 push_mod_multiset_entry(mut xml_imp_counts, mut xml_imp_disp, mut xml_imp_order, norm_i, raw_lines[i])
             }
         }
@@ -7668,7 +7682,7 @@ fn check_xml_item_mods_parity_with_db(
         let ln = raw_lines[i]
         let low = sebbuild.poe_export_core.ascii_lower_str(ln)
         if is_xml_item_header_or_meta_line(low) { continue }
-        let is_crafted = ln.starts_with("{crafted}")
+        let is_crafted = is_xml_augment_line(ln)
         let norm = normalize_xml_mod_line(ln)
         if norm.is_empty() { continue }
         push_mod_multiset_entry(mut xml_body_counts, mut xml_body_disp, mut xml_body_order, norm, ln)

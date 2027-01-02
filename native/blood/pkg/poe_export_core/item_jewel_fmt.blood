@@ -223,6 +223,7 @@ pub fn signed_pob_resistance(line: str) -> str {
 fn emit_explicit_line(
     raw_ln: str,
     is_desecrated: bool,
+    mark: str,
     mut lines: Vec<str>,
     mut trailing: Vec<str>,
 ) {
@@ -250,7 +251,15 @@ fn emit_explicit_line(
     } else {
         processed
     }
-    lines.push(final_ln)
+    lines.push("$mark$final_ln")
+}
+
+// PoB2 reads the game's tags of a line from "{tags:life,mana}" before it (Classes/Item.lua:1054-1070).
+fn tag_mark(tags: std.Map<str, Vec<str>>, modifier: str) -> str {
+    match tags.lookup_str(modifier) {
+        .Some(t) => if t.is_empty() { "" } else { "{tags:${std.text.join(t, ",")}}" },
+        .None => "",
+    }
 }
 
 fn is_bejewelled_line(raw_ln: str) -> bool {
@@ -304,11 +313,23 @@ fn visible_item_implicits(item: sebbuild.poe_types.LiteralItem, base: [str]) -> 
     out
 }
 
+// How PoB2 marks a line that a socketed augment gives.
+pub const RUNE_MARK: str = "{enchant}{rune}"
+
+// "Iron Rune (weapon)" -> "Iron Rune": the part in brackets is ours, PoB2 knows the name only.
+pub fn augment_display_name(name: str) -> str {
+    let t = name.trim()
+    if !t.ends_with(")") { return t }
+    let at: Option<u64> = try { .Some(t.find(" (")?) } catch { std.NotFound { .. } => .None }
+    match at { .Some(i) => t[0u64..i].clone(), .None => t.clone() }
+}
+
 pub fn format_unified_pob_item_with_effs(
     item: sebbuild.poe_types.LiteralItem,
     base_implicits: [str],
     augment_texts: [str],
     augment_eff_mults: [f64],
+    tags: std.Map<str, Vec<str>>,
 ) -> str {
     let lines = Vec.new<str>()
     lines.push("Rarity: ${item.rarity.as_str()}")
@@ -336,6 +357,11 @@ pub fn format_unified_pob_item_with_effs(
             sbuf.push_byte(83u8) // 'S'
         }
         lines.push(sbuf.to_str() ?? "Sockets: S")
+        // PoB2 counts filled sockets and builds their effects from these names
+        // (Classes/Item.lua:1497-1530, 2354-2430; Modules/CalcSetup.lua:1595-1619).
+        for i in 0i32..sock_count {
+            lines.push(if i < aug_len { "Rune: ${augment_display_name(item.augments[i.to_u64()])}" } else { "Rune: None" })
+        }
     }
     let ibuf = std.bytes.Bytes.with_capacity(20u64)
     ibuf.push_str("Item Level: ")
@@ -362,29 +388,8 @@ pub fn format_unified_pob_item_with_effs(
         }
     }
 
-    let imp_hdr = std.bytes.Bytes.with_capacity(16u64)
-    imp_hdr.push_str("Implicits: ")
-    imp_hdr.push_u64(imps.len())
-    lines.push(imp_hdr.to_str() ?? "Implicits: 0")
-    for imp in imps {
-        lines.push(imp.clone())
-    }
-
-    let trailing = Vec.new<str>()
-    for affix in item.affixes {
-        let aff_lines = affix.text.lines()
-        // PoB2 0.28 ItemsTab.lua:3777: "Bloodmarked mods are always fractured".
-        let fractured = sebbuild.poe_types.is_bloodforged_affix(affix)
-        for ln in aff_lines {
-            emit_explicit_line(if fractured && !ln.trim().is_empty() { "{fractured}${ln.trim()}" } else { ln }, affix.is_desecrated, mut lines, mut trailing)
-        }
-    }
-    let derived = mageblood_derived_indices(item)
-    for i in 0u64..item.unique_lines.len() {
-        if derived.contains(i) { continue }
-        emit_explicit_line(signed_pob_resistance(item.unique_lines[i]), false, mut lines, mut trailing)
-    }
-
+    // In the place and with the marks PoB2 gives them itself (Classes/Item.lua:2150, 2318).
+    let runes = Vec.new<str>()
     let aug_n = augment_texts.len()
     for ai in 0u64..aug_n {
         let aug_txt = augment_texts[ai]
@@ -403,9 +408,36 @@ pub fn format_unified_pob_item_with_effs(
                 } else {
                     aug_clean
                 }
-                lines.push("{crafted}${scaled}")
+                runes.push("$RUNE_MARK$scaled")
             }
         }
+    }
+
+    let imp_hdr = std.bytes.Bytes.with_capacity(16u64)
+    imp_hdr.push_str("Implicits: ")
+    imp_hdr.push_u64(runes.len() + imps.len())
+    lines.push(imp_hdr.to_str() ?? "Implicits: 0")
+    for r in runes {
+        lines.push(r.clone())
+    }
+    for imp in imps {
+        lines.push("${tag_mark(tags, imp)}$imp")
+    }
+
+    let trailing = Vec.new<str>()
+    for affix in item.affixes {
+        let aff_lines = affix.text.lines()
+        // PoB2 0.28 ItemsTab.lua:3777: "Bloodmarked mods are always fractured".
+        let fractured = if sebbuild.poe_types.is_bloodforged_affix(affix) { "{fractured}" } else { "" }
+        let mark = "$fractured${tag_mark(tags, affix.text)}"
+        for ln in aff_lines {
+            emit_explicit_line(ln, affix.is_desecrated, mark, mut lines, mut trailing)
+        }
+    }
+    let derived = mageblood_derived_indices(item)
+    for i in 0u64..item.unique_lines.len() {
+        if derived.contains(i) { continue }
+        emit_explicit_line(signed_pob_resistance(item.unique_lines[i]), false, tag_mark(tags, item.unique_lines[i]), mut lines, mut trailing)
     }
 
     if item.corrupted {
@@ -430,7 +462,7 @@ pub fn format_unified_pob_item(
     for _ in 0u64..augment_texts.len() {
         effs.push(augment_eff_mult)
     }
-    format_unified_pob_item_with_effs(item, base_implicits, augment_texts, effs.view_of())
+    format_unified_pob_item_with_effs(item, base_implicits, augment_texts, effs.view_of(), std.Map.new<str, Vec<str>>())
 }
 
 pub fn format_unified_pob_item_simple(item: sebbuild.poe_types.LiteralItem) -> str {

@@ -427,10 +427,10 @@ test "per-augment eff_mult scales Runes, Soul Cores, and Idols independently" {
     // Test Idol gets full 120% aug = 2.2x -> +22 Armour
     assert effs[2] == 2.2
 
-    let formatted = sebbuild.poe_export_core.format_unified_pob_item_with_effs(it, [], augs.view_of(), effs.view_of())
-    assert formatted.contains("{crafted}+25 to Maximum Life")
-    assert formatted.contains("{crafted}+25 to Spirit")
-    assert formatted.contains("{crafted}+22 to Armour")
+    let formatted = sebbuild.poe_export_core.format_unified_pob_item_with_effs(it, [], augs.view_of(), effs.view_of(), Map.new<str, Vec<str>>())
+    assert formatted.contains("{enchant}{rune}+25 to Maximum Life")
+    assert formatted.contains("{enchant}{rune}+25 to Spirit")
+    assert formatted.contains("{enchant}{rune}+22 to Armour")
 }
 
 test "W8-14: compute_stage_min_ele_res_pct prefers populated DefenseSummary net res" {
@@ -599,8 +599,8 @@ test "W9-04: full XML verification path includes implicits and support gemIds" {
         let stripped_xml = build_unified_pob2_xml(ch_spec, ch_loaded.results, raw_tree, gem_db, .Some(1u8))
         assert !stripped_xml.contains("+12 to Strength\n")
         assert !stripped_xml.contains("Has 2 Charm Slot\n")
-        assert full_xml.contains("{crafted}")
-        assert !stripped_xml.contains("{crafted}")
+        assert full_xml.contains("{enchant}{rune}")
+        assert !stripped_xml.contains("{enchant}{rune}")
     }
 }
 
@@ -3498,7 +3498,7 @@ test "W25B-02: suffixed augments, Heart of the Well all_max_ele_res, res fallbac
         assert jc1 - bc1 == -10.0
         assert jl1 - bl1 == -10.0
 
-        // 4. R21 Code 4 #5: Pale Sovereign's Demand counts opposite-WS weapons/offhands once per item
+        // 4. R21 Code 4 #5: Pale Sovereign's Demand counts the items of the Weapon Set in use (PoB2 CalcSetup.lua:1328, 1816-1829)
         let psd2_sr = make_stub_stage_result(10i32, "Chase", .Chase)
         let psd2_spec = find_stage_spec_for_res(ch_spec, psd2_sr)
         psd2_sr.state.class_name = "Monk"
@@ -3529,9 +3529,7 @@ test "W25B-02: suffixed augments, Heart of the Well all_max_ele_res, res fallbac
         let (p2_ws1, _, _, _, _) = estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
             ch_spec, psd2_sr, psd2_spec, raw_tree, 1u8, .Some(geom.clone()), td_opt, item_db_opt, affs,
         )
-        // WS1 has zero Life items of its own, yet must still count WS2 Life Blade -> +60 Life (+63 w/ 5% campaign inc life)
-        assert (p2_ws1 - p2_base) >= 62.9
-        assert (p2_ws1 - p2_base) <= 63.1
+        assert p2_ws1 == p2_base
 
     }
 }

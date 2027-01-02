@@ -131,3 +131,32 @@ pub fn LineTags.of(t: LineTags, text: str, weapon: bool) -> Vec<str> {
 pub fn LineTags.of_affix(t: LineTags, affix: sebbuild.poe_types.ValidatedAffix, weapon: bool) -> Vec<str> {
     if affix.tags.is_empty() { t.of(affix.text, weapon) } else { affix.tags.clone() }
 }
+
+fn item_implicits(db: ItemDatabase, it: sebbuild.poe_types.LiteralItem) -> Vec<str> {
+    if !it.implicit_lines_override.is_empty() { return it.implicit_lines_override.clone() }
+    match db.find_base(it.base_name) { .Some(b) => db.bases[b.to_u64()].implicit_lines.clone(), .None => [] }
+}
+
+fn carried_by_weapon(db: ItemDatabase, it: sebbuild.poe_types.LiteralItem) -> bool {
+    match db.find_base(it.base_name) { .Some(b) => is_martial_weapon_class(db.bases[b.to_u64()].item_class), .None => false }
+}
+
+// Tags of each implicit, affix and unique line of an item, by its text. Augments, anoints and
+// Vaal Orb enchantments are left out, as in PoB2 (Modules/CalcSetup.lua:1816-1829).
+pub fn item_modifier_tags(db: ItemDatabase, it: sebbuild.poe_types.LiteralItem) -> std.Map<str, Vec<str>> {
+    let out = std.Map.new<str, Vec<str>>()
+    let weapon = carried_by_weapon(db, it)
+    for l in item_implicits(db, it) { out.insert(l.clone(), db.line_tags.of(l, weapon)) }
+    for l in it.unique_lines { out.insert(l.clone(), db.line_tags.of(l, weapon)) }
+    for a in it.affixes { out.insert(a.text.clone(), db.line_tags.of_affix(a, weapon)) }
+    out
+}
+
+// What an Affinity sees of an item: each tag once.
+pub fn item_affinity_tags(db: ItemDatabase, it: sebbuild.poe_types.LiteralItem) -> Vec<str> {
+    let out = Vec.new<str>()
+    for (_, tags) in item_modifier_tags(db, it).entries() {
+        for tag in tags { if !out.contains(tag) { out.push(tag.clone()) } }
+    }
+    out
+}
