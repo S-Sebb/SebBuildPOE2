@@ -88,7 +88,7 @@ jobs:
             ] | sort)
             and ([.builds[] | .build_id as $bid | .stages[] |
                   [$bid, .stage_num, (.legality_errors | map(select((removed or early) | not)))] | select(.[2] != [])] | sort) == ([
-              ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div"]],
+              ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div", "WS2 a Curse of this gem level only affects enemies up to level 61, below target level 82"]],
               ["chayula_dagger", 8, ["total build cost 12.3761 Div exceeds mid budget cap 6.0 Div", "Weapon Set 1 holds Shields in the off hand, which this build does not use"]],
               ["chayula_dagger", 9, ["Boss timeline has 329 OOM events", "Clear timeline has 32 OOM events", "Expedition timeline has 52 OOM events", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div", "Weapon Set 1 holds Shields in the off hand, which this build does not use"]],
               ["chayula_dagger", 10, ["Veilpiercer builds Dark Whispers from Despair, and their cost is not simulated", "Boss timeline has 161 OOM events", "Clear timeline has 50 OOM events", "Expedition timeline has 79 OOM events", "Weapon Set 1 holds Bucklers in the off hand, which this build does not use"]],
