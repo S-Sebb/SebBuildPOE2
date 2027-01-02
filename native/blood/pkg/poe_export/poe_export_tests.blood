@@ -1484,6 +1484,9 @@ test "W15B-02 CI UNLOCALIZED_ZH_TW: Break Armour and all jewel mod lines transla
 
         assert localize_zh_tw_stat_line("Break 12% increased Armour", zh_dict) == "破壞護甲值效果提高 12%"
         assert localize_zh_tw_tooltip("Break 12% increased Armour", zh_dict) == "破壞護甲值效果提高 12%"
+        // poe2db.tw/tw/One_Hand_Swords and poe2db.tw/tw/Chernobogs_Pillar.
+        assert localize_zh_tw_stat_line("113% increased Elemental Damage with Attacks", zh_dict) == "增加113%攻擊元素傷害"
+        assert localize_zh_tw_stat_line("Gain 1% of damage as Fire damage per 1% Chance to Block", zh_dict) == "每擁有1%格擋率，獲得等同於1%傷害的火焰傷害"
 
         let jewel_lines = [
             "Break 12% increased Armour",
