@@ -121,7 +121,7 @@ jobs:
                      ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
               (if $maa then [["Act 1",7],["Act 5",3],["Act 6",17],["Early",39],["Mid",25],["Chase",44]]
                elif $first == 9 then [["Late",32],["Chase",47]]
-               else [["Act 4",13],["Act 5",15],["Act 6",32],["Early",19],["Mid",8],["Late",32],["Chase",47]] end) as $casts |
+               else [["Act 4",13],["Act 5",15],["Act 6",32],["Early",17],["Mid",7],["Late",32],["Chase",47]] end) as $casts |
               (($casts | length) + (if $maa then 2 else 0 end)) as $p3_high |
               (if $maa then 94 else 76 end) as $respec |
               ([$stages[].legality_errors[] | select(endswith("support is unobtainable in PoE2 1.0.1"))] | length) as $removed |
