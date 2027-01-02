@@ -2235,7 +2235,7 @@ pub fn fill_persistent_spirit_supports(
 /// - Step B: 1-for-1, 1-for-2, and 2-for-1 Spirit swaps
 /// - Step B4 (**FIX W21**): per-WS Spirit split freeing exact effective Spirit (base +
 ///   attached persistent supports + `spirit_res_eff`) from shared skills
-/// - Step D: drop zero-gain persistent Spirit skills (keeping asc-granted & CI Ghost Dance)
+/// - Step D: drop zero-gain persistent Spirit skills (keeping asc-granted ones)
 /// - Step C (**FIX W21**): attach persistent Spirit supports using exact effective Spirit delta
 pub fn optimize_spirit_and_persistent_supports(
     state: sebbuild.poe_types.BuildState,
@@ -2715,7 +2715,6 @@ pub fn optimize_spirit_and_persistent_supports(
             if eq_sid_opt is .None { continue }
             let sp_eq = db.skills[eq_sid_opt.unwrap_or(0u16).to_u64()]
             if sp_eq.must_be_both_weapon_sets { continue }
-            if ctx.has_chaos_inoculation && eq.name == "Ghost Dance" { continue }
 
             // FIX W21: compute exact freed Spirit including attached persistent supports + res_eff!
             let freed_eff = skill_effective_spirit_cost(
@@ -2769,7 +2768,7 @@ pub fn optimize_spirit_and_persistent_supports(
         }
     }
 
-    // Step D: Drop any zero-gain persistent Spirit skill (keep asc-granted & CI Ghost Dance).
+    // Step D: Drop any zero-gain persistent Spirit skill (keep asc-granted ones).
     for _ in 0i32..12i32 {
         if cur.len() == 0u64 { break }
         let has_d: bool = false
@@ -2779,7 +2778,6 @@ pub fn optimize_spirit_and_persistent_supports(
         for i in 0u64..cur.len() {
             let eq = cur[i]
             if eq.granted_by_asc { continue }
-            if ctx.has_chaos_inoculation && eq.name == "Ghost Dance" { continue }
             let tri: Vec<sebbuild.poe_types.EquippedSkill> = []
             for k in 0u64..cur.len() {
                 if k != i { tri.push(clone_equipped_skill(cur[k])) }
