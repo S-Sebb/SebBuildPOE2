@@ -301,7 +301,7 @@ fn ascendancy_change(
     let sep = if zh { "、" } else { " and " }
     if !drop.is_empty() { parts.push("${if zh { "退掉" } else { "refund " }}${std.text.join(drop, sep)}") }
     if !take.is_empty() { parts.push("${if zh { "改點" } else { "take " }}${std.text.join(take, sep)}") }
-    if !edit.is_empty() { parts.push(if zh { "${std.text.join(edit, sep)}改選另一項（見天賦樹）" } else { "pick another option in ${std.text.join(edit, sep)} (see the tree)" }) }
+    if !edit.is_empty() { parts.push(if zh { "${std.text.join(edit, sep)}改選另一項" } else { "pick another option in ${std.text.join(edit, sep)}" }) }
     if parts.is_empty() {
         return if refunded || unnamed { if zh { "昇華天賦也有變動" } else { "Some Ascendancy points move too" } } else { "" }
     }

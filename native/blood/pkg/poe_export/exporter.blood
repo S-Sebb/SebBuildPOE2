@@ -1881,6 +1881,20 @@ fn state_derived_description_with_items(
     )
 }
 
+// Top-left build description guide template (owner-approved, keep layout stable;
+// only add information a player truly needs to act on, no gear prices, no long explanations):
+//   Setup rows (gold, omitted when empty):
+//     Quest reward (Acts 2-4) | Amulet anoint (endgame) | Free Weapon Mastery
+//     Respec (endgame, when passives/ascendancy change) | New (skills added/dropped, new item count) | Keep (mandatory sustain lines)
+//   Play rows:
+//     Clear: <rotation>
+//     Boss: <rotation>
+//     Flames: <chayula flame guidance, when helpful>
+//   Weapon set rows (when sets differ):
+//     Set I / Set II / Set III / Both sets: <assigned skills>
+//   Caution (orange, at most 2 actionable warnings):
+//     Keep Act 2 Spirit chest / Mana or Life dry warning / dangerous unique or support / low resistances
+// Panel holds 8 lines; overflow joins setup/set rows with " | " ("｜") while keeping Clear/Boss/Caution intact.
 fn state_derived_description_with_items_and_tree(
     spec: sebbuild.poe_types.BuildSpec,
     sr: sebbuild.poe_types.UnifiedStageResult,
@@ -1945,7 +1959,7 @@ fn state_derived_description_with_items_and_tree(
         if !respec.is_empty() { setup.push("${gold}${if is_zh { "{重置：}" } else { "{Respec:} " }}${respec}") }
     }
 
-    let news = news_row(prev, sr, facts.prices, locale, gem_db, zh_dict)
+    let news = news_row(prev, sr, locale, gem_db, zh_dict)
     if !news.is_empty() { setup.push("${gold}${if is_zh { "{本階段更新：}" } else { "{New:} " }}${news}") }
 
     let keep = keep_row(facts, locale, zh_dict)
@@ -5160,7 +5174,7 @@ fn build_stage_build_doc_full_with_variants_and_tree(
         }
     }
 
-    let marks = jewel_marks(prev, st, facts.prices, loc == .ZhTw)
+    let marks = jewel_marks(prev, st, loc == .ZhTw)
     for jw in st.jewels {
         let .Some(mark) = marks.lookup(jw.socket_nid) else { continue }
         let pid = node_str_ids.lookup(jw.socket_nid) ?? i32_to_str(jw.socket_nid)
@@ -5203,7 +5217,7 @@ fn build_stage_build_doc_full_with_variants_and_tree(
             id: sk_id,
             level_interval_lo: sk_req_lv,
             level_interval_hi: 100i32,
-            additional_text: "${spare_mark(stage_res, eq, loc == .ZhTw, gem_db)}${gem_mark(prev, eq, facts.prices, loc, gem_db, zh_dict)}${skill_tooltip(shown, loc, gem_db, zh_dict)}",
+            additional_text: "${spare_mark(stage_res, eq, loc == .ZhTw, gem_db)}${gem_mark(prev, eq, loc, gem_db, zh_dict)}${skill_tooltip(shown, loc, gem_db, zh_dict)}",
             support_skills: sup_entries,
         })
     }
@@ -5212,7 +5226,7 @@ fn build_stage_build_doc_full_with_variants_and_tree(
     let mirror_ws2 = state_uses_weapon_set_2_split(st)
     let has_bm = state_has_blood_magic(st, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
     let inv_slots = build_stage_inventory_slots_with_items_and_bm(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict, mirror_ws2, has_bm,
-        item_marks(prev, st, facts.prices, loc == .ZhTw).view_of(), facts.measured && !facts.dry_mana_boss && !facts.dry_mana_packs)
+        item_marks(prev, st, loc == .ZhTw).view_of(), facts.measured && !facts.dry_mana_boss && !facts.dry_mana_packs)
     // Karui Artefacts (49874): a Mana Flask also grants Guard for 4 seconds.
     if has_bm && st.asc_nodes.contains(49874i32) {
         for i in 0u64..inv_slots.len() {
@@ -7631,9 +7645,7 @@ pub fn export_unified_build(
         for i in 0u64..sorted_results.stages.len() {
             let sr = sorted_results.stages[i]
             if !has_recorded_presses(sr) { continue }
-            let prices = stage_prices(world.economy, sr.state, find_stage_spec_for_res(spec, sr).tier)
             facts[i] = measure_guide_facts(world, spec, sr, if i > 0u64 { .Some(sorted_results.stages[i - 1u64].clone()) } else { .None })
-            facts[i].prices = prices
             sorted_results.stages[i] = with_useful_presses(sr, facts[i])
         }
     }

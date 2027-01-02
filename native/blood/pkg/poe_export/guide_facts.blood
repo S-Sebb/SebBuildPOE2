@@ -29,7 +29,6 @@ struct GuideFacts {
     dry_mana_boss: bool = false,
     dry_mana_packs: bool = false,
     dry_life: bool = false,
-    prices: Option<StagePrices> = .None,
 }
 
 priv fn runs_dry(tl: sebbuild.poe_types.TimelineReport, mana: bool) -> u64 {
