@@ -1551,13 +1551,19 @@ pub fn step_utility_casts_session(
     {
         // Rending_Dash.txt:46-55,545,550-554.
         let landed = st.util.rd_hit_chance
+        // The walk to a new pack ended within reach of the main attack.
+        enter_pack(mut st, cfg, st.packs_killed, std.f64.max(cfg.replay.weapon_m, cfg.replay.strike_zone_m(0i32)))
         if st.util.rd_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
         st.util.rd_zerphi = 0.0
         if st.util.rd_meginord { st.meginord_glory = 0.0 }
         credit_meginord(mut st, cfg, t, landed, .Dash)
         let rd_base = eff_rd_dmg
         eff_rd_dmg = eff_rd_dmg * melee_utility_multiplier(mut st, cfg, COMBO_DASH, t, landed)
-        if rd_base > 0.0 {
+        let toward = rend_aim(st, cfg, eff_rd_dmg)
+        let at = if cfg.replay.size() > 0i32 { st.packs_killed % cfg.replay.size() } else { 0i32 }
+        let on_target = toward == at
+            || path_hits(cfg.replay, st.stand_x, st.stand_y, toward.to_u64(), at.to_u64(), REND_PATH_M, st.util.rd_half_width_m)
+        if rd_base > 0.0 && on_target {
             let imp = st.util.rd_impale
             let contacts = 1i32
             let chance = landed
@@ -1565,26 +1571,27 @@ pub fn step_utility_casts_session(
         }
         let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
         let culled: bool = in_culling_range(st, cfg)
-        let dealt: f64 = if culled {
+        let dealt: f64 = if !on_target { 0.0 } else if culled {
             std.f64.max(eff_rd_dmg, st.mob_hp)
         } else {
             eff_rd_dmg
         }
         st.total_direct_dmg = st.total_direct_dmg + dealt
         deplete_weakness(mut st, dealt)
-        let more_kills = rend_path(mut st, cfg, mut session, t, eff_rd_dmg)
-        let killed = dealt >= st.mob_hp
-        step_herald_effects_session(
-            mut st, cfg, mut session, dealt, eff_rd_dmg, 0.0, 0.0, 1i32, 0.0,
-            HeraldStepFlags {
-                can_gain_frenzy: !st.util.rd_blocks_frenzy,
-                can_inflict_decay: true, can_trigger_hoa: true, no_dot: false,
-                strike_esc_step: 0.0, strike_count: 0i32, hit_chance: landed, phys_hit_dmg: 0.0,
-            },
-        )
+        let more_kills = rend_path(mut st, cfg, mut session, t, eff_rd_dmg, toward)
+        let killed = on_target && dealt >= st.mob_hp
+        let charges = rend_charges(cfg, st.packs_killed)
+        if on_target {
+            step_herald_effects_session(
+                mut st, cfg, mut session, dealt, eff_rd_dmg, 0.0, 0.0, 1i32, 0.0,
+                HeraldStepFlags {
+                    can_gain_frenzy: !st.util.rd_blocks_frenzy,
+                    can_inflict_decay: true, can_trigger_hoa: true, no_dot: false,
+                    strike_esc_step: 0.0, strike_count: 0i32, hit_chance: landed, phys_hit_dmg: 0.0,
+                },
+            )
+        }
         if killed && !st.util.rd_blocks_frenzy {
-            // Rending_Dash.txt:125-136.
-            let charges = if cfg.replay.size() > 0i32 && pack_power(cfg, st.packs_killed) == 5.0 { 2i32 } else { 1i32 }
             let _ = gain_frenzy(mut st, charges, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         if more_kills > 0i32 && !st.util.rd_blocks_frenzy {

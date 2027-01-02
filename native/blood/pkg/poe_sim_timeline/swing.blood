@@ -119,6 +119,17 @@ priv fn entry_side(pack: i32) -> (f64, f64) {
     match pack % 4i32 { 0i32 => (0.0, -1.0), 1i32 => (1.0, 0.0), 2i32 => (0.0, 1.0), _ => (-1.0, 0.0) }
 }
 
+// Stand before a pack not entered yet, `metres` from its first enemy.
+fn enter_pack(mut st: TimelineState, cfg: TimelineConfig, kills: i32, metres: f64) {
+    let n = cfg.replay.size()
+    if n == 0i32 || kills % n != 0i32 || st.entered == kills / n { return }
+    let (u, v) = pack_position(cfg.replay.layout, 0u64)
+    let (a, b) = entry_side(kills / n)
+    st.entered = kills / n
+    st.stand_x = u + metres * a
+    st.stand_y = v + metres * b
+}
+
 // Stand where the character ends up facing target `kills`. A walk or step
 // stops at the edge of its range. A dash lands at the weapon's own range.
 fn approach(mut st: TimelineState, cfg: TimelineConfig, kills: i32, ambush: bool) {
@@ -126,12 +137,7 @@ fn approach(mut st: TimelineState, cfg: TimelineConfig, kills: i32, ambush: bool
     let n = p.size()
     if n == 0i32 { return }
     let (u, v) = pack_position(p.layout, (kills % n).to_u64())
-    if kills % n == 0i32 && st.entered != kills / n {
-        let (a, b) = entry_side(kills / n)
-        st.entered = kills / n
-        st.stand_x = u + 10.0 * a
-        st.stand_y = v + 10.0 * b
-    }
+    enter_pack(mut st, cfg, kills, 10.0)
     let d = distance(st.stand_x, st.stand_y, u, v)
     st.dashed = false
     if d <= p.reach_m + 1e-9 { return }
@@ -197,10 +203,50 @@ fn swing_through(
     }
 }
 
-// Rending Dash damages and culls everyone on its 9 m path, and each Killing Blow of its
-// own grants Frenzy Charges. Returns those of the enemies behind the target.
+const REND_PATH_M: f64 = 9.0
+
+// Rending_Dash.txt:125-136. Normal and Magic monsters grant 1 Frenzy Charge, Rare 2.
+fn rend_charges(cfg: TimelineConfig, kills: i32) -> i32 { if cfg.replay.size() > 0i32 && pack_power(cfg, kills) == 5.0 { 2i32 } else { 1i32 } }
+
+// The place in the pack to dash at. Without Frenzy Charges the dash is for them, so a player
+// goes through the enemies it kills or culls and not at a healthy rare. The next target in
+// order is the choice only if no other line gives more.
+fn rend_aim(st: TimelineState, cfg: TimelineConfig, damage: f64) -> i32 {
+    let p = cfg.replay
+    let n = p.size()
+    if n == 0i32 { return 0i32 }
+    let first = st.packs_killed % n
+    if st.util.rd_half_width_m <= 0.0 { return first }
+    let pack = st.packs_killed - first
+    let dies: [bool; 10] = [false; 10]
+    for j in first..n {
+        let life = pack_life(cfg, pack + j)
+        let left = if j == first { st.mob_hp } else { life - st.nearby_damage[j.to_u64()] }
+        dies[j.to_u64()] = left > 0.0 && (left <= damage || left <= rank_cull_share(pack_power(cfg, pack + j)) * life)
+    }
+    let best = first
+    let most = -1i32
+    for aim in first..n {
+        let (u, v) = pack_position(p.layout, aim.to_u64())
+        if aim != first && (!dies[aim.to_u64()] || distance(st.stand_x, st.stand_y, u, v) > REND_PATH_M) { continue }
+        let charges = 0i32
+        for j in first..n {
+            if dies[j.to_u64()] && (j == aim || path_hits(p, st.stand_x, st.stand_y, aim.to_u64(), j.to_u64(), REND_PATH_M, st.util.rd_half_width_m)) {
+                charges += rend_charges(cfg, pack + j)
+            }
+        }
+        if charges > most {
+            best = aim
+            most = charges
+        }
+    }
+    best
+}
+
+// Rending Dash damages and culls everyone on its 9 m path, and each Killing Blow of its own
+// grants Frenzy Charges. Returns those of everyone but the current target.
 fn rend_path(
-    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, damage: f64,
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, damage: f64, toward: i32,
 ) -> i32 {
     let n = cfg.replay.size()
     if n == 0i32 || damage <= 0.0 || st.util.rd_half_width_m <= 0.0 { return 0i32 }
@@ -210,10 +256,10 @@ fn rend_path(
     for j in (aim + 1i32)..n {
         let i = j.to_u64()
         let left = pack_life(cfg, pack + j) - st.nearby_damage[i]
-        if left <= 0.0 || !path_hits(cfg.replay, st.stand_x, st.stand_y, aim.to_u64(), i, 9.0, st.util.rd_half_width_m) { continue }
+        if left <= 0.0 || (j != toward && !path_hits(cfg.replay, st.stand_x, st.stand_y, toward.to_u64(), i, REND_PATH_M, st.util.rd_half_width_m)) { continue }
         let culled = left <= rank_cull_share(pack_power(cfg, pack + j)) * pack_life(cfg, pack + j)
         let (_, killed) = hurt_nearby(mut st, cfg, mut session, t, if culled { left } else { damage }, pack + aim, pack + j)
-        if killed { charges += if pack_power(cfg, pack + j) == 5.0 { 2i32 } else { 1i32 } }
+        if killed { charges += rend_charges(cfg, pack + j) }
     }
     charges
 }
