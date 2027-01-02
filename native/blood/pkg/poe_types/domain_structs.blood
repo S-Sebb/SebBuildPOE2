@@ -647,6 +647,7 @@ pub struct ResolvedWeaponSetStats {
     pub combat_block: f64 = 0.0, // part of block_pct that PoB2 does not count
     pub mana_block: f64 = 0.0, // part of block_uncapped that needs full Mana
     pub block_uncapped: f64 = 0.0,
+    pub block_mult: f64 = 1.0, // increases to Block, already in both
     pub block_pct: f64,
     pub deflect_pct: f64,
     pub res: [f64; 5],

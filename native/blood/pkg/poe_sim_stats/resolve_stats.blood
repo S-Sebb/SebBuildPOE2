@@ -2604,6 +2604,7 @@ pub fn resolve_ws_stats_full(
     // hard cap is 90% (consistent with `poe_sim_defense/defense_ehp.blood:1322`).
     let mana_block: f64 = 0.0
     let block_uncapped: f64 = 0.0
+    let block_mult: f64 = 1.0
     let (block_pct, pob_block): (f64, f64) = if prim_cannot_block {
         (0.0, 0.0)
     } else {
@@ -2660,9 +2661,11 @@ pub fn resolve_ws_stats_full(
             lazhwar_blk = 5.0 * (sust_frac * 10.0).to_i32().to_f64()
         }
         // PoB2 0.28.0 reads neither Stone of Lazhwar's Block nor Magma Barrier's.
-        mana_block = lazhwar_blk
-        block_uncapped = eff_shield_blk * std.f64.max(0.0, 1.0 + (inc_blk + opts.combat_inc_block) / 100.0) + flat_blk + lazhwar_blk
-        let pob_blk = eff_shield_blk * std.f64.max(0.0, 1.0 + inc_blk / 100.0) + flat_blk
+        block_mult = std.f64.max(0.0, 1.0 + (inc_blk + opts.combat_inc_block) / 100.0)
+        mana_block = lazhwar_blk * block_mult
+        // CalcDefence.lua:1062-1065: increases raise the shield's Block and all other Block alike.
+        block_uncapped = std.f64.floor((eff_shield_blk + flat_blk + lazhwar_blk) * block_mult + 0.5)
+        let pob_blk = std.f64.floor((eff_shield_blk + flat_blk) * std.f64.max(0.0, 1.0 + inc_blk / 100.0) + 0.5)
         (std.f64.clamp(block_uncapped, 0.0, max_blk), std.f64.clamp(pob_blk, 0.0, max_blk))
     }
 
@@ -3160,6 +3163,7 @@ pub fn resolve_ws_stats_full(
         combat_block: block_pct - pob_block,
         mana_block: mana_block,
         block_uncapped: block_uncapped,
+        block_mult: block_mult,
         deflect_pct: deflect_pct,
         res: res,
         max_res: max_res,

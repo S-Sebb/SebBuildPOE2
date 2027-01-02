@@ -2268,13 +2268,20 @@ test "W27B-02: Block passives (STAT_INC_BLOCK) and Renly's Training (23005) with
     )
     assert approx(o_src.block_pct, 26.0, 1e-9)
 
-    // Renly's Training (35%) replaces 20% shield base block before %inc block: 35 * 1.3 = 45.5%
+    // Renly's Training (35%) replaces 20% shield base block before %inc block: 35 * 1.3 = 45.5%, a whole 46%
     let td_renly: [sebbuild.poe_types.StatDelta; 2] = [
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RENLYS_TRAINING_BASE_BLOCK, val: 35.0 },
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 30.0 },
     ]
     let o_renly = resolve_ws_stats(st, 1u8, td_renly, [], [], [])
-    assert approx(o_renly.block_pct, 45.5, 1e-9)
+    assert approx(o_renly.block_pct, 46.0, 1e-9)
+
+    // +15% to Block chance (18262) with 10% increased Block chance, no shield: 16.5%, a whole 17%.
+    let o_flat = resolve_ws_stats(mk_state("Warrior", 10i32, 80i32, [], [], []), 1u8, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOCK_PCT, val: 15.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_BLOCK, val: 10.0 },
+    ], [], [], [])
+    assert approx(o_flat.block_pct, 17.0, 1e-9)
 
     // Renly's Training without a shield grants 0 block
     let st_nosh = mk_state("Warrior", 10i32, 80i32, [], [], [])
@@ -3236,8 +3243,8 @@ test "damage that grows with Block or with the shield's defences, and not withou
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_EXTRA_PER_BLOCK_PCT, val: 1.0 },
     ]
     let on = resolve_ws_stats(mk_state("Duelist", 10i32, 80i32, [], [], [shield]), 1u8, lines.view_of(), [], [], [])
-    assert approx(on.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG), 30.0, 1e-9)
-    assert approx(on.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE), 30.0, 1e-9)
+    assert approx(on.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG), 31.0, 1e-9) // 30.5% Block is a whole 31%
+    assert approx(on.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE), 31.0, 1e-9)
     assert approx(on.stats.get(sebbuild.poe_types.STAT_INC_ATTACK), 16.0, 1e-9) // 310 / 75 = 4 steps
     let off = resolve_ws_stats(mk_state("Duelist", 10i32, 80i32, [], [], []), 1u8, lines.view_of(), [], [], [])
     assert off.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG) == 0.0 && off.stats.get(sebbuild.poe_types.STAT_INC_ATTACK) == 0.0

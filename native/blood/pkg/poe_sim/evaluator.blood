@@ -13493,12 +13493,12 @@ priv fn evaluate_ordered_windows(
     // Stone of Lazhwar: 5% Block for each full 10% of Mana, and a fight spends that Mana.
     let least_mana = std.f64.clamp(std.f64.min(boss_tl.min_mana_pct, std.f64.min(clear_tl.min_mana_pct, exp_tl.min_mana_pct)), 0.0, 100.0)
     let mana_left_block = 5.0 * sebbuild.poe_types.floor_f64(least_mana / 10.0)
-    if ws1_stats.mana_block > mana_left_block {
-        hurt_ws1.block_pct = std.f64.min(ws1_stats.block_pct, ws1_stats.block_uncapped - ws1_stats.mana_block + mana_left_block)
+    if ws1_stats.mana_block > mana_left_block * ws1_stats.block_mult {
+        hurt_ws1.block_pct = std.f64.min(ws1_stats.block_pct, ws1_stats.block_uncapped - ws1_stats.mana_block + mana_left_block * ws1_stats.block_mult)
         hurt_ws1.combat_block = hurt_ws1.block_pct - (ws1_stats.block_pct - ws1_stats.combat_block)
     }
-    if ws2_stats.mana_block > mana_left_block {
-        hurt_ws2.block_pct = std.f64.min(ws2_stats.block_pct, ws2_stats.block_uncapped - ws2_stats.mana_block + mana_left_block)
+    if ws2_stats.mana_block > mana_left_block * ws2_stats.block_mult {
+        hurt_ws2.block_pct = std.f64.min(ws2_stats.block_pct, ws2_stats.block_uncapped - ws2_stats.mana_block + mana_left_block * ws2_stats.block_mult)
         hurt_ws2.combat_block = hurt_ws2.block_pct - (ws2_stats.block_pct - ws2_stats.combat_block)
     }
     // Each replay is judged as a whole, with all its pools at the same moment. The worst one counts.
