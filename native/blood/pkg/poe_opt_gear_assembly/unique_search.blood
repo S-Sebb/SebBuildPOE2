@@ -46,7 +46,7 @@ fn search_unique_items(
     requested: str,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
-    if top_k <= 0i32 { return out }
+    if top_k <= 0i32 || !stage.allows_uniques() { return out }
     let mask = 0u32
     for cls in spec.allowed_weapon_classes {
         mask = mask | sebbuild.poe_uniques.weapon_class_bit(cls)

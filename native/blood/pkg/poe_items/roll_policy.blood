@@ -5,8 +5,8 @@ pub const ROLL_EPS: f64 = 1e-9
 
 // Rare affix limits indexed by StageTier (Campaign=0, Early=1, Mid=2, Late=3, Chase=4).
 pub const RARE_MAX_T1: [i32; 5] = [0i32, 0i32, 0i32, 0i32, 2i32]
-pub const RARE_MAX_MODS: [i32; 5] = [3i32, 3i32, 3i32, 5i32, 6i32]
-pub const RARE_WEAPON_MAX_MODS: [i32; 5] = [2i32, 2i32, 3i32, 5i32, 6i32]
+pub const RARE_MAX_MODS: [i32; 5] = [sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS, 3i32, 3i32, 5i32, 6i32]
+pub const RARE_WEAPON_MAX_MODS: [i32; 5] = [sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS, 2i32, 3i32, 5i32, 6i32]
 // Within-tier numeric roll cap (Chase = -1.0 sentinel meaning uncapped).
 pub const RARE_ROLL_FRAC: [f64; 5] = [0.50, 0.55, 0.60, 0.70, -1.0]
 

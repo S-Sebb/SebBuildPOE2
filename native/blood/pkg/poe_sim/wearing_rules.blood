@@ -25,7 +25,21 @@ fn wearing_errors(
         if it.anoint_node > 0i32 && it.slot != .Amulet && !(it.slot == .Helmet && is_raven_touched(it)) {
             errors.push("${slot} ${it.name} has an anoint, which only an Amulet can have")
         }
+        if !stage.allows_uniques() && it.rarity == .Unique {
+            errors.push("${slot} ${it.name} is a Unique, which is not allowed before Act ${sebbuild.poe_types.FIRST_UNIQUE_STAGE}")
+        }
+        if stage.tier == .Campaign && it.rarity != .Unique
+            && it.affixes.len().to_i32() > sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS {
+            errors.push("${slot} ${it.name} has ${it.affixes.len()} chosen mods, more than the ${sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS} allowed on non-unique campaign items")
+        }
         count_limited(world, it, mut limits)
+    }
+    if !stage.allows_uniques() {
+        for jw in state.jewels.view_of() {
+            if sebbuild.poe_types.is_unique_jewel(jw.kind) {
+                errors.push("Jewel ${jw.name} is a Unique Jewel, which is not allowed before Act ${sebbuild.poe_types.FIRST_UNIQUE_STAGE}")
+            }
+        }
     }
     for l in limits.view_of() {
         let worn = std.num.max(l.sets[0], std.num.max(l.sets[1], l.sets[2]))

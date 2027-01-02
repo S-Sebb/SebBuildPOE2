@@ -55,6 +55,21 @@ pub fn StageTier.min_comfort_checks(t: StageTier) -> i32 {
     match t { .Late | .Chase => MIN_COMFORT_CHECKS, _ => 0i32 }
 }
 
+/// Uniques (items and jewels) are forbidden in Acts 1-3 and allowed from Act 4 onward.
+pub const FIRST_UNIQUE_STAGE: i32 = 4i32
+pub fn StageSpec.allows_uniques(s: StageSpec) -> bool {
+    s.tier != .Campaign || s.stage_num >= FIRST_UNIQUE_STAGE
+}
+
+/// Non-unique items in campaign (Acts 1-6: weapons, armours, jewellery, flasks, charms) may carry
+/// at most this many chosen explicit modifiers on a chooseable legal base.
+pub const CAMPAIGN_NON_UNIQUE_MAX_MODS: i32 = 1i32
+
+/// Whether a jewel kind is a unique jewel (anything other than standard rare/magic or Time-Lost).
+pub fn is_unique_jewel(kind: JewelKind) -> bool {
+    kind != .StandardRare && kind != .TimeLost
+}
+
 /// Movement Speed on boots from Act 3 on, by number of the stage.
 pub fn min_boots_speed(stage_num: i32) -> f64 {
     if stage_num < 3i32 { 0.0 } else if stage_num < 9i32 { 10.0 } else { 20.0 }

@@ -81,7 +81,7 @@ priv fn make_unique_shell(
 priv fn rare_max_mods(tier: sebbuild.poe_types.StageTier, is_weapon: bool) -> u64 {
     if is_weapon {
         match tier {
-            .Campaign => 2u64,
+            .Campaign => sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64(),
             .Early => 2u64,
             .Mid => 3u64,
             .Late => 5u64,
@@ -89,7 +89,7 @@ priv fn rare_max_mods(tier: sebbuild.poe_types.StageTier, is_weapon: bool) -> u6
         }
     } else {
         match tier {
-            .Campaign => 3u64,
+            .Campaign => sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64(),
             .Early => 3u64,
             .Mid => 3u64,
             .Late => 5u64,

@@ -23,7 +23,7 @@ pub fn stage_tier_code(tier: sebbuild.poe_types.StageTier) -> i32 {
 
 pub fn rare_max_mods(tier: sebbuild.poe_types.StageTier, is_weapon: bool) -> i32 {
     match tier {
-        .Campaign => if is_weapon { 2i32 } else { 3i32 },
+        .Campaign => sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS,
         .Early => if is_weapon { 2i32 } else { 3i32 },
         .Mid => 3i32,
         .Late => 5i32,

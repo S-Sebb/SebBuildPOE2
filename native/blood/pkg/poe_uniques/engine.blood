@@ -787,7 +787,7 @@ pub fn prescreen_priced_uniques(
 ) -> Vec<u16> {
     let ci_active = flags.ci_active
     let ele_to_chaos_active = flags.ele_to_chaos_active || weight_for(stat_weights, "ele_to_chaos_100") > 0.0
-    if top_k <= 0i32 { return [] }
+    if top_k <= 0i32 || !stage.allows_uniques() { return [] }
     let slot_bit: u32 = 1u32 << slot.index().to_u32()
     let is_weapon_slot = (slot == .Weapon1 || slot == .Weapon2 || slot == .Weapon3)
     let eff_budget: Option<f64> = match remaining_budget_div {

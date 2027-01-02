@@ -4652,11 +4652,25 @@ fn audit_pillar_1_extra_items(
         .Some(sp) => sp.require_full_runes,
         .None => sr.tier == .Late || sr.tier == .Chase,
     }
+    let allows_u = sr.tier != .Campaign || sr.stage_num >= sebbuild.poe_types.FIRST_UNIQUE_STAGE
     for it in st.items {
         if it.rarity == .Unique && sebbuild.poe_types.is_banned_unique(it.name) {
             sebbuild.poe_audit_core.push_finding(
                 mut findings, 1i32, .Critical, sname, "BANNED_UNIQUE_EQUIPPED",
                 "${it.slot.as_str()}: ${it.name} is banned from optimizer selection",
+            )
+        }
+        if it.rarity == .Unique && !allows_u {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Critical, sname, "CAMPAIGN_UNIQUE_DISALLOWED",
+                "${it.slot.as_str()}: ${it.name} is not allowed before Act ${sebbuild.poe_types.FIRST_UNIQUE_STAGE}",
+            )
+        }
+        if sr.tier == .Campaign && it.rarity != .Unique
+            && it.affixes.len().to_i32() > sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 1i32, .Critical, sname, "CAMPAIGN_MOD_CAP_EXCEEDED",
+                "${it.slot.as_str()}: ${it.name} has ${it.affixes.len()} chosen mods (max ${sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS} in campaign)",
             )
         }
         let has_raven_touched = for sd in it.global_stats {
@@ -4722,6 +4736,16 @@ fn audit_pillar_1_extra_items(
                     }
                 },
                 .None => {},
+            }
+        }
+    }
+    if !allows_u {
+        for jw in st.jewels {
+            if sebbuild.poe_types.is_unique_jewel(jw.kind) {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Critical, sname, "CAMPAIGN_UNIQUE_DISALLOWED",
+                    "Jewel ${jw.name} is a Unique Jewel, not allowed before Act ${sebbuild.poe_types.FIRST_UNIQUE_STAGE}",
+                )
             }
         }
     }

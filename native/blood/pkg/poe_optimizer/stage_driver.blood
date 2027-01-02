@@ -335,7 +335,7 @@ fn build_initial_seed_and_carry(
             cf_raw.char_lv = stage.char_lv
             for i in 0u64..cf_raw.items.len() {
                 let it = cf_raw.items[i]
-                let banned_u = it.rarity == .Unique && world.catalog.banned_uniques.contains_str(it.name)
+                let banned_u = it.rarity == .Unique && (world.catalog.banned_uniques.contains_str(it.name) || !stage.allows_uniques())
                 if banned_u {
                     for rep in base_st.items.view_of() {
                         if rep.slot == it.slot {
@@ -11092,7 +11092,7 @@ priv fn run_prev_stage_dps_recovery_check(
     cand_a.char_lv = stage.char_lv
     for i in 0u64..cand_a.items.len() {
         let it = cand_a.items[i]
-        if it.rarity == .Unique && world.catalog.banned_uniques.contains_str(it.name) {
+        if it.rarity == .Unique && (world.catalog.banned_uniques.contains_str(it.name) || !stage.allows_uniques()) {
             match sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), it.slot) {
                 .Some(rep) => { cand_a.items[i] = rep },
                 .None => (),
@@ -11114,7 +11114,7 @@ priv fn run_prev_stage_dps_recovery_check(
     for sl in off_slots {
         match sebbuild.poe_opt_repairs.get_item_clone(pr.state.items.view_of(), sl) {
             .Some(pit) => {
-                if !(pit.rarity == .Unique && world.catalog.banned_uniques.contains_str(pit.name)) {
+                if !(pit.rarity == .Unique && (world.catalog.banned_uniques.contains_str(pit.name) || !stage.allows_uniques())) {
                     cand_b = sebbuild.poe_opt_repairs.with_item_replaced(cand_b, sl, pit)
                 }
             },

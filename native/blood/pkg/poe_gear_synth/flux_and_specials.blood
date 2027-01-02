@@ -801,11 +801,12 @@ pub fn synthesize_optimal_flask_or_charm(
     let top_p = dedup_top_by_group(prefixes, 3u64)
     let top_s = dedup_top_by_group(suffixes, 3u64)
 
+    let allow_pair = rare_max_mods(stage.tier, false) >= 2i32
     let scored_items = Vec.new<sebbuild.poe_types.LiteralItem>()
     let scored_vals = Vec.new<f64>()
     for b in bases {
         if b.req_lv > stage.char_lv { continue }
-        if top_p.len() > 0u64 && top_s.len() > 0u64 {
+        if allow_pair && top_p.len() > 0u64 && top_s.len() > 0u64 {
             for p in top_p {
                 for s in top_s {
                     let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(2u64)
@@ -817,7 +818,7 @@ pub fn synthesize_optimal_flask_or_charm(
                     scored_vals.push(p.score + s.score + b.req_lv.to_f64() * 0.01)
                 }
             }
-        } else if top_p.len() > 0u64 {
+        } else if top_p.len() > 0u64 || top_s.len() > 0u64 {
             for p in top_p {
                 let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(1u64)
                 affs.push(special_to_validated(p, table_name))
@@ -826,14 +827,15 @@ pub fn synthesize_optimal_flask_or_charm(
                 scored_items.push(it)
                 scored_vals.push(p.score + b.req_lv.to_f64() * 0.01)
             }
-        } else if top_s.len() > 0u64 {
-            for s in top_s {
-                let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(1u64)
-                affs.push(special_to_validated(s, table_name))
-                if !validate_flask_charm_policy(is_charm, affs, quality) { continue }
-                let it = finalize_magic_flask_charm(slot, b, stage, quality, affs)
-                scored_items.push(it)
-                scored_vals.push(s.score + b.req_lv.to_f64() * 0.01)
+            if !allow_pair || top_p.len() == 0u64 {
+                for s in top_s {
+                    let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(1u64)
+                    affs.push(special_to_validated(s, table_name))
+                    if !validate_flask_charm_policy(is_charm, affs, quality) { continue }
+                    let it = finalize_magic_flask_charm(slot, b, stage, quality, affs)
+                    scored_items.push(it)
+                    scored_vals.push(s.score + b.req_lv.to_f64() * 0.01)
+                }
             }
         } else {
             let affs = Vec.new<sebbuild.poe_types.ValidatedAffix>()

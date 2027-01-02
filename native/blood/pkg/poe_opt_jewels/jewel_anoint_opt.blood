@@ -547,13 +547,17 @@ priv fn score_candidates_for_socket(
     }
 
     // 3. Unique jewel candidates (using shared `seed_cache` & live `base_st_s`!).
-    let u_batch = build_unique_jewel_candidates(
-        base_st_s, socket_nid, ctx.stage.tier, roll_q, used_fams, is_full,
-        ctx.geom, ctx.csr, ctx.raw_to_idx, ctx.root_raw,
-        ctx.td_opt, ctx.affinities_opt, mut seed_cache, node_weights,
-        ctx.eff_passive_budget, ctx.stage.max_respec_from_prev,
-        worth, ctx.dead_nodes, ctx.market_evidence,
-    )
+    let u_batch = if ctx.stage.allows_uniques() {
+        build_unique_jewel_candidates(
+            base_st_s, socket_nid, ctx.stage.tier, roll_q, used_fams, is_full,
+            ctx.geom, ctx.csr, ctx.raw_to_idx, ctx.root_raw,
+            ctx.td_opt, ctx.affinities_opt, mut seed_cache, node_weights,
+            ctx.eff_passive_budget, ctx.stage.max_respec_from_prev,
+            worth, ctx.dead_nodes, ctx.market_evidence,
+        )
+    } else {
+        UniqueJewelCandidateBatch { jewels: [], fn_plans: [] }
+    }
     let adorned = used_fams.contains("the_adorned") || for jewel in u_batch.jewels {
         if jewel.family() == "the_adorned" { break true }
     } else { false }

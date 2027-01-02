@@ -939,6 +939,7 @@ pub fn build_basin_unique_candidates(
     stage: sebbuild.poe_types.StageSpec,
     state: sebbuild.poe_types.BuildState,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
+    if !stage.allows_uniques() { return [] }
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     for probe in sebbuild.poe_opt_basins.default_basin_probe_specs() {
         let .Some(slot) = probe.target_slot else { continue }

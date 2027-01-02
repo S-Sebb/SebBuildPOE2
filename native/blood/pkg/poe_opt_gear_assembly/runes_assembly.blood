@@ -1324,7 +1324,7 @@ fn build_override_unique(
     slot: sebbuild.poe_types.ItemSlot,
     name: str,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
-    if name.is_empty() { return .None }
+    if name.is_empty() || !stage.allows_uniques() { return .None }
     if slot == .Belt && name.starts_with("Mageblood") {
         let legs = if name == "Mageblood" {
             Vec.new<str>()
@@ -1753,12 +1753,13 @@ fn make_stage_magic_flask(
     let affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
     let p_name = ""
     let s_name = ""
-    if pick_best_flask_special_mod(db, slot, true, max_ilvl, stage.char_lv, p_groups) is .Some(pi) {
+    let max_mods = sebbuild.poe_items.rare_max_mods(stage.tier, false)
+    if max_mods >= 1i32 && pick_best_flask_special_mod(db, slot, true, max_ilvl, stage.char_lv, p_groups) is .Some(pi) {
         let pm = db.special_mods.flask_mods[pi]
         p_name = pm.affix.clone()
         affixes.push(build_flask_validated_affix(db.rules, .Flask, pm, true, roll_frac))
     }
-    if pick_best_flask_special_mod(db, slot, false, max_ilvl, stage.char_lv, s_groups) is .Some(si) {
+    if affixes.len().to_i32() < max_mods && pick_best_flask_special_mod(db, slot, false, max_ilvl, stage.char_lv, s_groups) is .Some(si) {
         let sm = db.special_mods.flask_mods[si]
         s_name = sm.affix.clone()
         affixes.push(build_flask_validated_affix(db.rules, .Flask, sm, false, roll_frac))
@@ -2547,6 +2548,17 @@ priv fn magic_charms(
         best.push(top)
     }
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if sebbuild.poe_items.rare_max_mods(stage.tier, false) < 2i32 {
+        for p in best.view_of() {
+            if !p.is_prefix { continue }
+            for it in sebbuild.poe_gear_synth.synthesize_optimal_flask_or_charm(slot, stage, [base.clone()], [p.clone()], 1u64) { out.push(it.clone()) }
+        }
+        for s in best.view_of() {
+            if s.is_prefix { continue }
+            for it in sebbuild.poe_gear_synth.synthesize_optimal_flask_or_charm(slot, stage, [base.clone()], [s.clone()], 1u64) { out.push(it.clone()) }
+        }
+        return out
+    }
     for p in best.view_of() {
         if !p.is_prefix { continue }
         for s in best.view_of() {
