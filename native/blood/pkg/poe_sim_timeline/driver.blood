@@ -970,7 +970,6 @@ pub fn simulate_timeline_with_ctx<C>(
                     let per_s = has_u32(transit_hit.flags, HIT_FLAG_COST_PER_S) || transit_hit.is_cost_per_second
                     let due = if per_s { spin } else { spin / one }
                     if session.try_mana_cost(st.t, transit_hit.mana_cost * due, false) {
-                        st.total_mana_spent = st.total_mana_spent + session.effective_mana_cost(transit_hit.mana_cost * due)
                         let _ = finish_utility_cast_session(mut st, cfg, mut session, spin, transit_hit.mana_cost * due, transit_hit.life_cost * due, false, false)
                         st.continuous_channel_s += spin
                         spin_towards(mut st, cfg, mut session, speed * cfg.channel_walk * spin, spin / one)

@@ -15729,6 +15729,16 @@ priv fn compute_meta_trigger_bonus_dps_with_spend(
                 let m_aps = if m_tpl.base_attack_time_s > 0.0 { 1.0 / m_tpl.base_attack_time_s } else { 1.0 }
                 mirage_dps = mirage_dps + std.f64.max(0.0, m_hb.total_post_mit * m_aps)
                 linked_n = linked_n + 1i32
+            } else if mkind is .FeralInvocation {
+                let (f_spec, f_sups, _) = resolve_skill_and_supports_with_proj(world, sub, is_boss, false)
+                let f_tpl = sebbuild.poe_sim_hit.build_skill_hit_template(ws_stats, f_spec, sub, f_sups.view_of(), enemy)
+                let f_hb = sebbuild.poe_sim_hit.evaluate_template_hit(f_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+                let ct = std.f64.max(0.20, f_tpl.base_attack_time_s)
+                let mc = std.f64.max(0.0, f_hb.mana_cost)
+                tot_ct = tot_ct + ct
+                tot_hit = tot_hit + std.f64.max(0.0, f_hb.total_post_mit)
+                tot_cost = tot_cost + mc
+                linked_n = linked_n + 1i32
             } else {
                 let ct = std.f64.max(0.20, sspec.base_cast_time_s)
                 let mc = std.f64.max(0.0, row.mana_cost)
@@ -15757,7 +15767,7 @@ priv fn compute_meta_trigger_bonus_dps_with_spend(
             freezes_per_s: freezes_per_s,
             dodge_units_per_s: 0.0,
             es_dmg_taken_per_s: 0.0,
-            mana_spent_per_s: 0.0,
+            mana_spent_per_s: std.f64.max(0.0, primary_mana_spend_s),
             melee_kills_per_s: melee_kills_per_s,
             mirage_dodge_rate_s: 0.0,
             mirage_attack_dps: mirage_dps,
