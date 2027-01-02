@@ -398,6 +398,15 @@ test "cultivated The Adorned + corrupted Rare TimeLost + disconnected chaining +
     let mev2 = evaluate_megalomaniac(mega, alloc_pp, g, "Cooked", nstats)
     assert mev2.duplicate_nids.len() == 2u64
     assert mev2.newly_granted_nids.len() == 0u64
+    // Distinct anointable notables sharing a name (Devastation: 1155 vs 48006) stay distinct by numeric ID!
+    let mega_dev = MegalomaniacJewel { notables: ["1155", "48006"], socket_nid: 26725i32 }
+    let empty_alloc = sebbuild.poe_types.BitSet88.empty()
+    let mev_48006 = evaluate_megalomaniac(mega_dev, empty_alloc, g, "48006", nstats)
+    assert mev_48006.duplicate_nids == [48006i32]
+    assert mev_48006.newly_granted_nids == [1155i32]
+    let mev_both = evaluate_megalomaniac(mega_dev, empty_alloc, g, "1155|48006", nstats)
+    assert mev_both.duplicate_nids.len() == 2u64
+    assert mev_both.newly_granted_nids.len() == 0u64
 
     // Voices evaluation check (uses core sinister sockets)
     let v_ev = evaluate_voices(VoicesJewel { sinister_sockets: 3i32, socket_nid: 26725i32 }, g)

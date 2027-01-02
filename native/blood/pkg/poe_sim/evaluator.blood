@@ -1319,15 +1319,12 @@ priv fn collect_jewel_eval_mode(
         for it in state.items.view_of() {
             let applies = (it.slot == .Amulet && !nt_active) || (it.slot == .Helmet && is_raven_touched(it))
             if !applies { continue }
-            let nm = if !it.anoint_name.trim().is_empty() {
+            let tok = if it.anoint_node > 0i32 {
+                "${it.anoint_node}"
+            } else {
                 it.anoint_name.trim()
-            } else if it.anoint_node > 0i32 {
-                match world.jewel_geom.raw_to_idx.lookup(it.anoint_node) {
-                    .Some(idx) => if idx < world.jewel_geom.names.len() { world.jewel_geom.names[idx].trim() } else { "" },
-                    .None => "",
-                }
-            } else { "" }
-            if !nm.is_empty() { anoint_names.push(nm) }
+            }
+            if !tok.is_empty() { anoint_names.push(tok) }
         }
         let amulet_anoint = std.text.join(anoint_names, "|")
         let empty_mask = sebbuild.poe_types.BitSet88.empty()
