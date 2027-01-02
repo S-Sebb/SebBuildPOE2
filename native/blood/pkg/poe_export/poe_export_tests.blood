@@ -4591,3 +4591,33 @@ test "collect_ws_alloc_ids_and_anoint includes Raven-Touched helmet anoint only"
     assert set_plain.contains(21537i32) && !set_plain.contains(5332i32)
     assert ids_plain.len() == 1u64
 }
+
+test "canonicalize_state_anoint_names resolves ID-only amulet and Raven-Touched helmet anoints" {
+    provide { std.sys.Host } {
+        let paths = sebbuild.poe_types.repo_paths(find_repo_root()?)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(paths.tree_json)?
+        let am = sebbuild.poe_types.LiteralItem {
+            slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Jade Amulet",
+            anoint_node: 5332i32, anoint_name: "",
+        }
+        let rt_helm = sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, rarity: .Rare, name: "RT", base_name: "Paragon Greathelm",
+            socket_count: 1i32, augments: ["Raven-Touched Shard"],
+            anoint_node: 59208i32, anoint_name: "",
+        }
+        let plain_helm = sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, rarity: .Rare, name: "Plain", base_name: "Paragon Greathelm",
+            anoint_node: 21537i32, anoint_name: "",
+        }
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "id_only", stage_num: 9i32, stage_name: "late", char_lv: 90i32, class_name: "Monk", ascendancy: "",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [am, rt_helm, plain_helm], skills: [], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "",
+        }
+        let norm = canonicalize_state_anoint_names(st, raw_tree)
+        assert !norm.items[0u64].anoint_name.is_empty()
+        assert !norm.items[1u64].anoint_name.is_empty()
+        assert norm.items[2u64].anoint_name.is_empty()
+    }
+}
