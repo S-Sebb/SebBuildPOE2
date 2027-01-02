@@ -120,8 +120,9 @@ test "of runs that came to the same build only the first listed counts, whicheve
         world.meters.clear_held()
         assert distinct_runs(world, runs.view_of()).len() == 4u64
 
-        // Same build and constraints match even when KeepClear narrows clear skills;
-        // different off-hand, prior attacks, or respec baseline stay distinct.
+        // Post-hold steps (e.g. `challenge_shared_primary`, pool alternatives) still read
+        // clear-skill constraints, so starts with distinct allowed/banned clear skills,
+        // off-hand, prior attacks, required keystones, or respec baselines stay distinct.
         let base_stage = sebbuild.poe_specs.maa_sword_spec().stages[7u64]
         let st = path_run(0u64, 10.0, true, "sword").outcome.stage_result.state
         let p1 = make_test_stage_result(7i32, "Early", 9.0)
@@ -129,7 +130,10 @@ test "of runs that came to the same build only the first listed counts, whicheve
         p2.state.shared_nodes = [1i32, 2i32]
         let keep_stage = base_stage.clone()
         keep_stage.allowed_clear_skills = ["Whirling Slash"]
-        assert held_build_key(base_stage, .Some(p1.clone()), st) == held_build_key(keep_stage, .Some(p1.clone()), st)
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(keep_stage, .Some(p1.clone()), st)
+        let ban_stage = base_stage.clone()
+        ban_stage.banned_clear_skills = ["Whirling Slash"]
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(ban_stage, .Some(p1.clone()), st)
         assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(base_stage, .Some(p2.clone()), st)
         let other_hand = base_stage.clone()
         other_hand.off_hand = .NoWeapon

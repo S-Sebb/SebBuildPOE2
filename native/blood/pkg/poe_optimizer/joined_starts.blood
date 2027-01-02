@@ -14,6 +14,8 @@ fn held_build_key(
     let h = sebbuild.poe_opt_io.fnv1a_str(sebbuild.poe_opt_io.FNV_OFFSET_BASIS,
         sebbuild.poe_opt_io.serialize_build_state_json(st))
     h = sebbuild.poe_opt_io.fnv1a_strs(h, stage.previous_attacks.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_strs(h, stage.allowed_clear_skills.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_strs(h, stage.banned_clear_skills.view_of())
     h = sebbuild.poe_opt_io.fnv1a_str(h, "${stage.off_hand}")
     h = sebbuild.poe_opt_io.fnv1a_str(h, "${stage.required_keystones}")
     if stage.max_respec_from_prev is .Some(_) && prev_opt is .Some(prev) {
