@@ -917,28 +917,7 @@ fn find_item_in_slot(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe
 }
 
 fn ws_has_giants_blood(st: sebbuild.poe_types.BuildState, ws: i32) -> bool {
-    for it in st.items {
-        if it.name == "The Bringer of Rain" {
-            return true
-        }
-    }
-    for jw in st.jewels {
-        if jw.kind == .FleshCrucible && ascii_lower_p1(jw.keystone_name.trim()) == "giant's blood" {
-            return true
-        }
-    }
-    if i32_vec_contains(st.shared_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
-        || i32_vec_contains(st.disconnected_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
-    {
-        return true
-    }
-    if ws == 1i32 {
-        i32_vec_contains(st.ws1_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
-    } else if ws == 2i32 {
-        i32_vec_contains(st.ws2_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
-    } else {
-        i32_vec_contains(st.ws3_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
-    }
+    (sebbuild.poe_types.giants_blood_sets(st, st.items.view_of()) & (1u8 << (ws - 1i32).to_u8())) != 0u8
 }
 
 pub fn check_offhand_and_twohand_rules(

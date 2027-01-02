@@ -962,6 +962,13 @@ test "W8-08 fix3: per-WS Giant's Blood and unpinned 2H offhand stripping" {
     // Giant's Blood allocated ONLY in WS1.
     st.ws1_nodes.push(sebbuild.poe_types.KS_GIANTS_BLOOD)
     assert(state_has_giants_blood(st))
+    // https://poe2db.tw/us/Treefingers grants the keystone by a line of its own.
+    let gloves = make_rare_item(.Gloves, "Treefingers", "Riveted Mitts", 1i32, [])
+    gloves.rarity = .Unique
+    let plain = make_base_state([gloves.clone()])
+    assert(!state_has_giants_blood(plain))
+    gloves.unique_lines = ["Giant's Blood"]
+    assert(sebbuild.poe_types.giants_blood_sets(plain, [gloves]) == 7u8)
     assert(compute_allow_gb_ws_mask(st) == 1u8)
 
     // WS1: swapping Weapon1 to 2H Axe keeps Offhand1 (Shield) because WS1 has Giant's Blood.

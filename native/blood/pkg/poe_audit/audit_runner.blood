@@ -3665,7 +3665,7 @@ fn compute_single_ws_metrics(
     let body_ev: f64 = 0.0
     let helm_ar: f64 = 0.0
     let has_manifold_master = for an in st.asc_nodes { if an == 50042i32 { break true } } else { false }
-    let has_giants_blood = for nid in ws_nodes { if nid == 32349i32 { break true } } else { false }
+    let has_giants_blood = has_giants_blood_on_ws(st, ws.to_i32())
     for it in st.items {
         if !item_active_for_ws_with_mirror(it.slot, ws, has_explicit_w2, has_explicit_o2) { continue }
         flat_es = flat_es + it.local.es
@@ -4703,23 +4703,7 @@ fn compute_required_slots_count(st: sebbuild.poe_types.BuildState) -> i32 {
 // Direct Pillar 1 extra checks & Pillar 4 XML / pob_links parity checks
 // ---------------------------------------------------------------------------
 fn has_giants_blood_on_ws(st: sebbuild.poe_types.BuildState, ws: i32) -> bool {
-    for it in st.items {
-        if it.name == "The Bringer of Rain" { return true }
-    }
-    for jw in st.jewels {
-        if jw.kind == .FleshCrucible && sebbuild.poe_export_core.ascii_lower_str(jw.keystone_name) == "giant's blood" {
-            return true
-        }
-    }
-    if sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD) { return true }
-    if sebbuild.poe_audit_core.i32_vec_contains(st.disconnected_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD) { return true }
-    if ws == 1i32 {
-        sebbuild.poe_audit_core.i32_vec_contains(st.ws1_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
-    } else if ws == 2i32 {
-        sebbuild.poe_audit_core.i32_vec_contains(st.ws2_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
-    } else {
-        sebbuild.poe_audit_core.i32_vec_contains(st.ws3_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
-    }
+    (sebbuild.poe_types.giants_blood_sets(st, st.items.view_of()) & (1u8 << (ws - 1i32).to_u8())) != 0u8
 }
 
 fn find_item_in_slot(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<sebbuild.poe_types.LiteralItem> {

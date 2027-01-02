@@ -1084,33 +1084,7 @@ pub fn violates_kalandra_ring_pair(items: [sebbuild.poe_types.LiteralItem]) -> b
     kt_count >= 2i32
 }
 
-pub fn compute_allow_gb_ws_mask(st: sebbuild.poe_types.BuildState) -> u8 {
-    for j in st.jewels {
-        if j.kind == .FleshCrucible && str_eq_ci(j.keystone_name, "giant's blood") {
-            return 7u8
-        }
-    }
-    for it in st.items {
-        if str_eq_ci(it.name, "The Bringer of Rain") { return 7u8 }
-    }
-    for n in st.shared_nodes {
-        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { return 7u8 }
-    }
-    for n in st.disconnected_nodes {
-        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { return 7u8 }
-    }
-    let mask = 0u8
-    for n in st.ws1_nodes {
-        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { mask = mask | 1u8 }
-    }
-    for n in st.ws2_nodes {
-        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { mask = mask | 2u8 }
-    }
-    for n in st.ws3_nodes {
-        if n == sebbuild.poe_types.KS_GIANTS_BLOOD { mask = mask | 4u8 }
-    }
-    mask
-}
+pub fn compute_allow_gb_ws_mask(st: sebbuild.poe_types.BuildState) -> u8 { sebbuild.poe_types.giants_blood_sets(st, st.items.view_of()) }
 
 pub fn state_has_giants_blood(st: sebbuild.poe_types.BuildState) -> bool {
     compute_allow_gb_ws_mask(st) != 0u8
