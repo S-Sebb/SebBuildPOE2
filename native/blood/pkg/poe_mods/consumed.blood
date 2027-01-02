@@ -146,6 +146,7 @@ fn skill_rows() -> Vec<StatRow> {
         scaled("base_life_leech_from_physical_attack_damage_permyriad", sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 0.01),
         scaled("base_mana_leech_from_physical_attack_damage_permyriad", sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, 0.01),
         glob("base_life_gain_per_target", sebbuild.poe_types.STAT_ATTACK_LIFE_ON_HIT), glob("mana_gain_per_target", sebbuild.poe_types.STAT_ATTACK_MANA_ON_HIT),
+        glob("leech_%_is_instant", sebbuild.poe_types.STAT_INSTANT_LEECH_PCT),
         glob("base_attack_skill_cost_efficiency_+%", sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY),
         glob("base_mana_cost_efficiency_+%_of_curse_skills", sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC), glob("curse_cast_speed_+%", sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC),
         glob("reservation_efficiency_+%_of_herald_skills", sebbuild.poe_types.STAT_HERALD_RES_EFF), glob("reservation_efficiency_+%_of_meta_skills", sebbuild.poe_types.STAT_META_SKILL_RES_EFF),

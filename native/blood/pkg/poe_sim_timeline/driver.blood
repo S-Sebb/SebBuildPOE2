@@ -2023,7 +2023,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         let moh_f: f64 = if !cfg.blood_magic && !cfg.non_regen_mana_lock && hit.moh_flat_per_hit > 0.0 {
-            hit.moh_flat_per_hit * eff_n_hits.to_f64()
+            hit.moh_flat_per_hit * eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
         } else {
             0.0
         }
@@ -2565,6 +2565,12 @@ pub fn simulate_timeline_with_ctx<C>(
                 low_life_more: hit.low_life_more,
                 met_low_life: hit.met_low_life,
                 thrown: cfg.volley.thrown(),
+                gain: OnHitGain {
+                    life: loh_f, mana: moh_f, hits: eff_n_hits.to_f64(), leech_damage: leech_h_tot,
+                    life_leechable: ll_elig, mana_leechable: ml_elig,
+                    life_leech: if do_ll != 0i32 { hit.eff_ll_pct } else { 0.0 },
+                    mana_leech: if do_ml != 0i32 { hit.eff_ml_pct } else { 0.0 },
+                },
             }
             if cfg.channel_walk > 0.0 {
                 drift(mut st, cfg, walk_m_s(st, cfg, st.t) * cfg.channel_walk * dt)
@@ -2600,6 +2606,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     let one = sweep
                     one.damage = sweep.damage / strikes.to_f64()
                     one.poison_stacks = sweep.poison_stacks / strikes.to_f64()
+                    one.gain = sweep.gain.scaled(1.0 / strikes.to_f64())
                     step_herald_effects_session(
                         mut st, cfg, mut session, dmg, dmg, 0.0, 0.0, 1i32, 0.0,
                         HeraldStepFlags {

@@ -584,6 +584,7 @@ fn apply_heralds_from_query(
     // Subtract instantaneous direct hit damage FIRST so Killing Blow and Overkill
     // reflect remaining HP at the instant of the hit (before any future interval DoT).
     // Keywords.txt:5730-5737: an additional Hit to the enemies around the one struck.
+    if step_flags.splash_radius > 0.0 { gain_from_splash(st, cfg, mut session, t, step_flags.swing.gain, step_flags.splash_radius) }
     if step_flags.splash_radius > 0.0 { let _ = splash_from(mut st, cfg, mut session, t, single_target_dmg, step_flags.splash_radius, st.packs_killed, 0.0) }
     swing_through(mut st, cfg, mut session, t, step_flags.swing)
     let target_dmg = single_target_dmg * step_flags.target_more

@@ -1,0 +1,59 @@
+namespace sebbuild.poe_sim_timeline
+
+// Three enemies in reach of one swing, of which one is already dead. Kills pay as well.
+test "Gains per enemy hit and per kill count for every living enemy a swing hits, even after the use was paid" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.replay.layout = .Standard
+    cfg.replay.set_swing("cyclone", 2.0, 0.0)
+    cfg.monster_base_life = 100.0
+    cfg.life_on_kill_net = 0.0
+    let pools = make_base_session_cfg(10.0, 1000.0, 0.0, 1000.0, 0.0)
+    pools.mana_cfg.start_pool = 100.0
+    pools.life_cfg.start_pool = 100.0
+    pools.self_life_cfg = pools.life_cfg.clone()
+    cfg.session_cfg = pools
+
+    let st = TimelineState.new(cfg)
+    st.stand_x = 0.0
+    st.stand_y = 0.0
+    let p = live_replay(st, cfg, 0.0)
+    let reached: Vec<u64> = []
+    for j in 1u64..10u64 { if swing_hits(p, st.foes, 0.0, 0.0, 0u64, j, false) { reached.push(j) } }
+    assert reached.len() >= 3u64
+    st.nearby_damage[reached[0u64]] = 1e9
+    let living = (reached.len() - 1u64).to_f64()
+
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    // The pools already stand at the end of this use.
+    session.ledger_hit(3i32, 0.5, 0.0, 0.0, 0.001, false, 0.0)
+    let (life, mana) = session.current_pools()
+    let swing = SwingHit { damage: 1.0, gain: OnHitGain { life: 5.0, mana: 3.0, hits: 1.0, leech_damage: 1.0, life_leechable: 1.0, life_leech: 0.5 } }
+    swing_through(mut st, cfg, mut session, 0.0, swing)
+    let (life_after, mana_after) = session.current_pools()
+    assert std.f64.abs(life_after - life - 5.0 * living) < 1e-6
+    assert std.f64.abs(mana_after - mana - 3.0 * living) < 1e-6
+
+    cfg.mana_on_kill = 7.0
+    swing_through(mut st, cfg, mut session, 0.0, SwingHit { damage: 1e9 })
+    let (_, mana_killed) = session.current_pools()
+    assert std.f64.abs(mana_killed - mana_after - 7.0 * living) < 1e-6
+}
+
+test "Only the instant share of Leech adds up over enemies" {
+    let cfg = make_base_session_cfg(10.0, 1000.0, 0.0, 1000.0, 0.0)
+    cfg.life_cfg.start_pool = 100.0
+    cfg.life_cfg.instant_leech_frac = 0.25
+    cfg.self_life_cfg = cfg.life_cfg.clone()
+    let once = sebbuild.combat_sim.CombatSession.new(cfg.clone())
+    once.ledger_hit(2i32, 0.0, 1000.0, 1000.0, 0.0, true, 0.1)
+    let (at_once, _) = once.current_pools()
+    let pack = sebbuild.combat_sim.CombatSession.new(cfg.clone())
+    pack.ledger_hit(2i32, 0.0, 1000.0, 1000.0, 0.0, true, 0.1)
+    gain_from_enemy(mut pack, 0.0, OnHitGain { hits: 1.0, leech_damage: 1000.0, life_leechable: 1000.0, life_leech: 0.1 }, 4.0)
+    let (pack_at_once, _) = pack.current_pools()
+    assert at_once > 100.0 && std.f64.abs(pack_at_once - 100.0 - 5.0 * (at_once - 100.0)) < 1e-6
+    // What recovers over time is the same single instance.
+    once.ledger_hit(2i32, 5.0, 0.0, 0.0, 0.0, false, 0.0)
+    pack.ledger_hit(2i32, 5.0, 0.0, 0.0, 0.0, false, 0.0)
+    assert std.f64.abs((pack.current_pools().0 - pack_at_once) - (once.current_pools().0 - at_once)) < 1e-6
+}

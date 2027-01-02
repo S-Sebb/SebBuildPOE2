@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 1000u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 454 460 462-465 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545
+// Free: 0 462-465 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545
 // 549 553 561 565 567-568 642 644 649 656 713-714 738 750 752
 
 pub const STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE: u16 = 1u16
@@ -306,6 +306,7 @@ pub const STAT_INC_SWORD: u16 = 382u16
 pub const STAT_INEVITABLE_ATTACK_CRITS: u16 = 383u16
 pub const STAT_INGENUITY_RING_EFF_PCT: u16 = 385u16
 pub const STAT_INSTANT_LIFE_FLASK: u16 = 386u16
+pub const STAT_INSTANT_LEECH_PCT: u16 = 460u16
 pub const STAT_INT: u16 = 388u16
 pub const STAT_INT_REQ_FLAT: u16 = 389u16
 pub const STAT_INT_REQ_INC_PCT: u16 = 390u16
@@ -945,7 +946,7 @@ pub const STAT_ALLY_ALL_ELE_RES: u16 = 1020u16
 pub const STAT_AOE_IF_STUNNED_RECENTLY: u16 = 1021u16
 pub const STAT_AOE_WHILE_READIED: u16 = 1022u16
 pub const STAT_ARMOUR_IF_MELEE_HIT_RECENTLY: u16 = 1029u16
-pub const STAT_ATTACK_MANA_ON_HIT: u16 = 1055u16
+pub const STAT_ATTACK_MANA_ON_HIT: u16 = 454u16
 pub const STAT_AUGMENT_ALSO_BODY: u16 = 1060u16
 pub const STAT_AURA_MAGNITUDE_INC: u16 = 1063u16
 pub const STAT_AURA_RESERVATION_EFF_INC: u16 = 1064u16
@@ -1168,7 +1169,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         52u16 => "attack_extra_phys",
         53u16 => "attack_gem_lv",
         54u16 => "attack_life_on_hit",
-        1055u16 => "attack_mana_on_hit",
+        454u16 => "attack_mana_on_hit",
         56u16 => "attack_speed",
         57u16 => "attack_speed_while_leeching",
         58u16 => "attr_req_inc_pct",
@@ -1488,6 +1489,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         385u16 => "ingenuity_ring_eff_pct",
         386u16 => "instant_life_flask",
         1387u16 => "instant_max_rage_chance_pct",
+        460u16 => "instant_leech",
         388u16 => "int",
         389u16 => "int_req_flat",
         390u16 => "int_req_inc_pct",
@@ -2148,7 +2150,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "attack_extra_phys" => .Some(52u16),
         "attack_gem_lv" => .Some(53u16),
         "attack_life_on_hit" => .Some(54u16),
-        "attack_mana_on_hit" => .Some(1055u16),
+        "attack_mana_on_hit" => .Some(454u16),
         "attack_speed" => .Some(56u16),
         "attack_speed_while_leeching" => .Some(57u16),
         "attr_req_inc_pct" => .Some(58u16),
@@ -2468,6 +2470,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "ingenuity_ring_eff_pct" => .Some(385u16),
         "instant_life_flask" => .Some(386u16),
         "instant_max_rage_chance_pct" => .Some(1387u16),
+        "instant_leech" => .Some(460u16),
         "int" => .Some(388u16),
         "int_req_flat" => .Some(389u16),
         "int_req_inc_pct" => .Some(390u16),
@@ -2934,7 +2937,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "attack_extra_phys" => .Some(52u16),
         "attack_gem_lv" => .Some(53u16),
         "attack_life_on_hit" => .Some(54u16),
-        "attack_mana_on_hit" => .Some(1055u16),
+        "attack_mana_on_hit" => .Some(454u16),
         "attack_speed" => .Some(56u16),
         "attack_speed_while_leeching" => .Some(57u16),
         "attr_req_inc_pct" => .Some(58u16),
@@ -3254,6 +3257,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "ingenuity_ring_eff_pct" => .Some(385u16),
         "instant_life_flask" => .Some(386u16),
         "instant_max_rage_chance_pct" => .Some(1387u16),
+        "instant_leech" => .Some(460u16),
         "int" => .Some(388u16),
         "int_req_flat" => .Some(389u16),
         "int_req_inc_pct" => .Some(390u16),

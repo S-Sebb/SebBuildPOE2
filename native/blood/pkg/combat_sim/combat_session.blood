@@ -1110,6 +1110,7 @@ pub fn CombatSession.admit_non_hit_mana_leech(
     ledger_admit_non_hit_leech(mut s.mana, now_s, raw_amount, persist_at_full)
 }
 
+// A gain from a use already paid for counts now, never in the past, where it would be lost.
 pub fn CombatSession.ledger_hit(
     mut s: CombatSession,
     target_mask: i32,
@@ -1121,15 +1122,27 @@ pub fn CombatSession.ledger_hit(
     lp_ov: f64,
 ) {
     if (target_mask & 1i32) != 0i32 {
-        ledger_on_hit(mut s.mana, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+        ledger_on_hit(mut s.mana, std.f64.max(t, s.mana.now_t), total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
     }
     if (target_mask & 2i32) != 0i32 {
-        ledger_on_hit(mut s.life, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+        ledger_on_hit(mut s.life, std.f64.max(t, s.life.now_t), total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
         if !s.same_life {
-            ledger_on_hit(mut s.self_life, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+            ledger_on_hit(mut s.self_life, std.f64.max(t, s.self_life.now_t), total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
         }
     } else if (target_mask & 4i32) != 0i32 && !s.same_life {
-        ledger_on_hit(mut s.self_life, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+        ledger_on_hit(mut s.self_life, std.f64.max(t, s.self_life.now_t), total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+    }
+}
+
+// The instant share of `hits` more hits. The rest of their Leech is another instance of the
+// same strength, which adds nothing.
+pub fn CombatSession.instant_leech(
+    mut s: CombatSession, target_mask: i32, t: f64, total_hit: f64, eligible_hit: f64, share: f64, hits: f64,
+) {
+    if (target_mask & 1i32) != 0i32 { ledger_instant_leech(mut s.mana, t, total_hit, eligible_hit, share, hits) }
+    if (target_mask & 2i32) != 0i32 {
+        ledger_instant_leech(mut s.life, t, total_hit, eligible_hit, share, hits)
+        if !s.same_life { ledger_instant_leech(mut s.self_life, t, total_hit, eligible_hit, share, hits) }
     }
 }
 

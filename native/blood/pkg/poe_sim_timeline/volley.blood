@@ -210,6 +210,7 @@ fn volley_through(
         one.poison_stacks *= share
         poison_nearby(mut st, cfg, mut session, t, pack + j, one)
         st.near[i].hit_t = t
+        gain_from_enemy(mut session, t, hit.gain, share)
         let _ = hurt_nearby(mut st, cfg, mut session, t, hit.damage * share, pack + aim, pack + j)
     }
 }

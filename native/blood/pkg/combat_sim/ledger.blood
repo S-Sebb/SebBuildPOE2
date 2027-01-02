@@ -678,13 +678,8 @@ priv fn ledger_spend(mut st: LedgerState, t: f64, cost: f64) {
     if paid && c > 0.0 && st.flask.amount > 0.0 { use_ready_flask(mut st) }
 }
 
-priv fn ledger_admit_leech_instance(
-    mut st: LedgerState,
-    t: f64,
-    raw_leech: f64,
-    persist_at_full_life: bool,
-) {
-    let persist = persist_at_full_life || st.life_leech_persist_at_full_life
+// The share of a Leech that recovers at once.
+priv fn ledger_recover_instant_leech(mut st: LedgerState, raw_leech: f64) {
     let overflow_cap = if st.life_overflow_cap_mult > 1.0 { st.pool_max * st.life_overflow_cap_mult } else { st.pool_max }
     let overflow_enabled = overflow_cap > st.pool_max + 1e-6
     if raw_leech > 0.0 && st.instant_leech_frac > 0.0 {
@@ -733,6 +728,30 @@ priv fn ledger_admit_leech_instance(
             }
         }
     }
+}
+
+priv fn leech_of_hit(st: LedgerState, total_hit: f64, eligible_hit: f64, lp: f64) -> f64 {
+    if total_hit <= 0.0 || eligible_hit <= 0.0 || lp <= 0.0 { return 0.0 }
+    let share = std.f64.min(1.0, eligible_hit / total_hit)
+    std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share * lp * st.leech_amount_mult * st.leech_res_mod
+}
+
+priv fn ledger_instant_leech(mut st: LedgerState, t: f64, total_hit: f64, eligible_hit: f64, lp: f64, hits: f64) {
+    if st.instant_leech_frac <= 0.0 { return }
+    st.advance_to(std.f64.max(t, st.now_t))
+    ledger_recover_instant_leech(mut st, leech_of_hit(st, total_hit, eligible_hit, lp) * hits)
+}
+
+priv fn ledger_admit_leech_instance(
+    mut st: LedgerState,
+    t: f64,
+    raw_leech: f64,
+    persist_at_full_life: bool,
+) {
+    let persist = persist_at_full_life || st.life_leech_persist_at_full_life
+    let overflow_cap = if st.life_overflow_cap_mult > 1.0 { st.pool_max * st.life_overflow_cap_mult } else { st.pool_max }
+    let overflow_enabled = overflow_cap > st.pool_max + 1e-6
+    ledger_recover_instant_leech(mut st, raw_leech)
     let rem_amt = raw_leech * (1.0 - st.instant_leech_frac) * st.recovery_rate_mult
     let dur = 1.0 / std.f64.max(0.01, st.leech_rate_mult)
     let rem_rate = rem_amt / dur
@@ -783,13 +802,7 @@ priv fn ledger_on_hit_ex(
     }
     st.advance_to(t)
     let lp = if has_lp_ov { lp_ov } else { st.leech_pct }
-    let raw_leech = if total_hit <= 0.0 || eligible_hit <= 0.0 || lp <= 0.0 {
-        0.0
-    } else {
-        let share = std.f64.min(1.0, eligible_hit / total_hit)
-        let leechable = std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
-        leechable * lp * st.leech_amount_mult * st.leech_res_mod
-    }
+    let raw_leech = leech_of_hit(st, total_hit, eligible_hit, lp)
     if !st.vaal_pact && on_hit_flat > 0.0 && st.cur < st.pool_max - 1e-9 {
         let gain_oh = std.f64.min(st.pool_max - st.cur, on_hit_flat)
         st.cur = st.cur + gain_oh

@@ -1,0 +1,50 @@
+// What a character gains from each further enemy one use hits. The target's own share is part
+// of the sustain step. ASSUMPTIONS.md G-MECH-36.
+namespace sebbuild.poe_sim_timeline
+
+// Everything the hits of one use on ONE enemy give, chance to hit included.
+@derive(Copy, Eq)
+pub struct OnHitGain {
+    // "Gain # Life / Mana per Enemy Hit". PoB2 CalcOffence.lua:4906-4912.
+    pub life: f64 = 0.0,
+    pub mana: f64 = 0.0,
+    // Only one Leech per resource recovers at a time, the highest (Keywords.txt:412-422, 456-466),
+    // so the same hit on more enemies leeches nothing more. The instant share of each is its own.
+    pub hits: f64 = 0.0,
+    pub leech_damage: f64 = 0.0,
+    pub life_leechable: f64 = 0.0,
+    pub mana_leechable: f64 = 0.0,
+    pub life_leech: f64 = 0.0,
+    pub mana_leech: f64 = 0.0,
+}
+
+fn OnHitGain.scaled(g: OnHitGain, share: f64) -> OnHitGain {
+    let out = g
+    out.life *= share
+    out.mana *= share
+    out.hits *= share
+    out
+}
+
+// One more enemy takes `share` of the hits.
+fn gain_from_enemy(mut session: sebbuild.combat_sim.CombatSession, t: f64, g: OnHitGain, share: f64) {
+    if share <= 0.0 { return }
+    if g.mana > 0.0 { session.ledger_hit(1i32, t, 0.0, 0.0, g.mana * share, false, 0.0) }
+    if g.life > 0.0 { session.ledger_hit(2i32, t, 0.0, 0.0, g.life * share, false, 0.0) }
+    if g.hits <= 0.0 { return }
+    if g.mana_leech > 0.0 { session.instant_leech(1i32, t, g.leech_damage, g.mana_leechable, g.mana_leech, g.hits * share) }
+    if g.life_leech > 0.0 { session.instant_leech(2i32, t, g.leech_damage, g.life_leechable, g.life_leech, g.hits * share) }
+}
+
+// The extra hit of a splashing Strike on everyone near its target.
+fn gain_from_splash(st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, g: OnHitGain, radius: f64) {
+    let n = cfg.replay.size()
+    if n == 0i32 { return }
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    for j in (aim + 1i32)..n {
+        if st.nearby_damage[j.to_u64()] < pack_life(cfg, pack + j) && in_pack_radius(st.foes, aim.to_u64(), j.to_u64(), radius) {
+            gain_from_enemy(mut session, t, g, 1.0)
+        }
+    }
+}

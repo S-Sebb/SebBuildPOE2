@@ -124,6 +124,7 @@ pub struct SwingHit {
     pub met_low_life: bool = false,
     pub blast_m: f64 = 1.5,         // radius of Virulent Burst, or of the serpent's bite
     pub thrown: bool = false,       // `volley_hits` says who is hit
+    pub gain: OnHitGain = OnHitGain {},
 }
 
 fn HitEvalOutput.low_life_factor(h: HitEvalOutput, low: bool) -> f64 { if low { h.low_life_more } else { 1.0 } }
@@ -225,6 +226,7 @@ fn swing_through(
             st.near[i].chilled_until = st.enemy_chilled_until
             st.near[i].chill = st.enemy_chill
         }
+        gain_from_enemy(mut session, t, hit.gain, ((if in_arc { hit.damage } else { 0.0 }) + (if in_path { hit.dash_damage } else { 0.0 })) / (hit.damage + hit.dash_damage))
         // Execute looks at the Life of each enemy, not at that of the first.
         let life = pack_life(cfg, pack + j)
         let low = life - st.nearby_damage[i] <= 0.35 * life
@@ -441,6 +443,7 @@ fn spin_towards(
     let hit = st.last_spin
     hit.damage *= share
     hit.poison_stacks *= share
+    hit.gain = hit.gain.scaled(share)
     swing_through(mut st, cfg, mut session, st.t, hit)
 }
 
