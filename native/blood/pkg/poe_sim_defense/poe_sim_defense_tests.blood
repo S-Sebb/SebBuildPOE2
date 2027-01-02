@@ -530,6 +530,11 @@ test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
     assert half_pace >= 1.8 * base_ehp
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, DefenseExtras { bare_pob: false, weakness: weak }) > half_pace
 
+    // Blinded enemies miss more often, which PoB2 and so the floor do not count.
+    let blind = sebbuild.poe_types.EnemyWeakness { accuracy: 0.8 }
+    assert estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras { weakness: blind }, false) == floor
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, DefenseExtras { bare_pob: false, weakness: blind }) > base_ehp
+
     // Reflect shock divides Layer B EHP by 1.30
     let rs_ex = DefenseExtras { bare_pob: false, reflect_shock_to_self: true }
     assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, rs_ex) - (base_ehp / 1.30)) < 1e-4

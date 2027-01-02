@@ -156,6 +156,8 @@ pub struct SupportMechParams {
     pub bifurcates_crits: bool = false,
     pub more_with_charge: f64 = 0.0,
     pub culls_rare_unique: bool = false,
+    pub blinds_full_life: bool = false,
+    pub blind_effect_inc: f64 = 0.0,
     pub cull_threshold_inc: f64 = 0.0,
     pub overpowering_fury_extra_phys: f64 = 0.0,
     pub overpowering_fury_dur_s: f64 = 0.0,
@@ -1036,6 +1038,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.more_ignite_chance = val / 100.0
             mech.more_flammability_mag_mult = mul_pct(mech.more_flammability_mag_mult, val)
         // supports_1.0.1.json:12418-12475,15353-15412,24198-24259,36776-36834.
+        } else if key == "blind_effect_+%" {
+            mech.blind_effect_inc = val
         } else if key == "freeze_duration_+%" {
             mech.freeze_duration_inc = val / 100.0
         } else if key == "shock_duration_+%" {
@@ -1138,6 +1142,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.bifurcates_crits = true
         } else if g == "culling_strike_vs_rare_or_unique_enemy" {
             mech.culls_rare_unique = true
+        } else if g == "blind_on_hit_vs_enemies_on_full_life" {
+            mech.blinds_full_life = true
         } else if g == "cannot_pin" {
             flags = flags | SMFLAG_CANNOT_PIN
         } else if g == "cannot_inflict_blind" {

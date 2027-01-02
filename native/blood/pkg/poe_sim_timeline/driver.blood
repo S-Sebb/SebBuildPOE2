@@ -1760,7 +1760,11 @@ pub fn simulate_timeline_with_ctx<C>(
             credit_other_melee(mut st, cfg, cfg.primary_combo_slot, t, eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
         }
         if is_attack && !no_damage { st.util.boosts.hit(t, eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)) }
-        if !no_damage { st.util.gear.hit(t, eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)) }
+        if !no_damage {
+            let landed = eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+            st.util.gear.hit(t, landed)
+            st.blind_on_hit(t, landed, t < q_pre.ail.chill_until_t, std.f64.clamp(hit.poison_chance, 0.0, 1.0))
+        }
         // Record elemental skill usage for Rising Tempest
         if hit.ele_mask != 0u8 {
             record_recent_ele_skill(mut st, hit.ele_mask, t)

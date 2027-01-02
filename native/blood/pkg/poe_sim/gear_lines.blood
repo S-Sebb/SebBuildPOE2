@@ -16,6 +16,24 @@ priv fn gear_events(ws: sebbuild.poe_types.ResolvedWeaponSetStats, attack: bool)
     }
 }
 
+// Keywords.txt:182-187: 20% less Accuracy.
+priv fn blinder(ws: sebbuild.poe_types.ResolvedWeaponSetStats, sup: SupportFoldMeta, attack: bool) -> sebbuild.poe_sim_timeline.Blinder {
+    let s = ws.stats
+    let inc = s.get(sebbuild.poe_types.STAT_BLIND_EFFECT_INC) + sup.blind_effect_inc
+    let by_hits = !sup.cannot_blind
+    sebbuild.poe_sim_timeline.Blinder {
+        less_accuracy: std.f64.clamp(0.20 * (1.0 + inc / 100.0), 0.0, 1.0),
+        chance: if !by_hits { 0.0 } else {
+            (s.get(sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT) + (if attack { s.get(sebbuild.poe_types.STAT_WEAPON_BLIND_CHANCE) } else { 0.0 })) / 100.0
+        },
+        chilled: by_hits && s.get(sebbuild.poe_types.STAT_BLIND_CHILLED) > 0.0,
+        poisoning: by_hits && s.get(sebbuild.poe_types.STAT_BLIND_POISONED) > 0.0,
+        full_life: by_hits && sup.blinds_full_life,
+        presence: s.get(sebbuild.poe_types.STAT_BLIND_PRESENCE) > 0.0,
+        warcries: s.get(sebbuild.poe_types.STAT_WARCRIES_BLIND) > 0.0,
+    }
+}
+
 // "#% increased Melee Strike Range with this weapon" scales the weapon's own range only.
 priv fn added_reach(base_m: f64, ws: sebbuild.poe_types.ResolvedWeaponSetStats, dagger: bool, sword: bool, two_hand: bool) -> f64 {
     base_m * ws.stats.get(sebbuild.poe_types.STAT_WEAPON_RANGE_PCT) / 100.0 + ws.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M)

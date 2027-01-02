@@ -1217,11 +1217,13 @@ fn apply_heralds_from_query(
     st.mob_hp = next_pack_hp - st.nearby_damage[idx]
     st.nearby_damage[idx] = 0.0
     st.struck_next_t = -1.0
+    st.enemy_blinded_until = -1.0
     if idx == 0u64 {
         st.nearby_damage = [0.0; 10]
         st.near = [NearEnemy {}; 10]
     } else {
         carry_poison(mut session, st.near[idx], t_death, 0i32)
+        st.enemy_blinded_until = st.near[idx].blinded_until
         if st.near[idx].hit_t == t { st.struck_next_t = t_death }
         st.near[idx] = NearEnemy {}
     }
@@ -1231,7 +1233,6 @@ fn apply_heralds_from_query(
     st.mob_decay = 0.0
     st.open_wound_bleed_until = -1.0
     st.bleed_until = -1.0
-    st.enemy_blinded_until = -1.0
     st.previous_target_glory_t[0u64] = std.f64.max(st.previous_target_glory_t[0u64], st.last_saa_glory_t)
     st.last_saa_glory_t = -100.0
     st.previous_target_glory_t[1u64] = std.f64.max(st.previous_target_glory_t[1u64], st.last_war_banner_glory_t)

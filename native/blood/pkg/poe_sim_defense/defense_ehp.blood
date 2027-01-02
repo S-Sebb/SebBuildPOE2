@@ -197,6 +197,9 @@ fn approx_monster_accuracy(enemy_lv: i32, _boss: bool) -> f64 {
     MONSTER_ACCURACY_TABLE[(lv - 1i32).to_u64()].to_f64()
 }
 
+// The share of its Accuracy a Blinded enemy keeps. PoB2, and so the floor, never counts Blind by itself.
+priv fn accuracy_left(ex: DefenseExtras, fight: bool) -> f64 { if fight { ex.weakness.accuracy } else { 1.0 } }
+
 fn player_evade_chance(evasion: f64, enemy_accuracy: f64) -> f64 {
     let ev: f64 = std.f64.max(0.0, evasion)
     let acc: f64 = std.f64.max(0.0, enemy_accuracy)
@@ -1029,7 +1032,7 @@ pub fn compute_defense_for_ws_with(
     let chaos_ar_pct_eff: f64 = ar_to_chaos_pct * ar_scale
     let has_typed_ar: bool = ar_to_fire_pct > 0.0 || ar_to_cold_pct > 0.0 || ar_to_light_pct > 0.0 || ar_to_chaos_pct > 0.0
 
-    let enemy_acc: f64 = if ex.enemy_accuracy_override > 0.0 {
+    let enemy_acc: f64 = accuracy_left(ex, !bare) * if ex.enemy_accuracy_override > 0.0 {
         ex.enemy_accuracy_override
     } else {
         approx_monster_accuracy(enemy_lv, boss)
@@ -1480,15 +1483,19 @@ pub fn ailments_on_you(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
     if ex.enemy_bleed_chance <= 0.0 && ex.enemy_poison_chance <= 0.0 { return sebbuild.combat_sim.AilmentsOnYou {} }
     let s = ws_stats.stats
     let ci = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    // "Targets Blinded by you cannot inflict Damaging Ailments": the share of hits that still can.
+    let less = 0.20 * (1.0 + s.get(sebbuild.poe_types.STAT_BLIND_EFFECT_INC) / 100.0)
+    let able = if s.get(sebbuild.poe_types.STAT_BLINDED_NO_AILMENTS) <= 0.0 { 1.0 }
+        else { std.f64.clamp(1.0 - (1.0 - accuracy_left(ex, true)) / std.f64.max(1e-6, less), 0.0, 1.0) }
     let all_s = s.get(sebbuild.poe_types.STAT_REDUCED_AILMENT_DUR_PCT)
     let life = std.f64.max(ws_stats.max_life, s.get(sebbuild.poe_types.STAT_LIFE_FOR_THRESHOLD))
     let threshold = (0.5 * life + s.get(sebbuild.poe_types.STAT_AILMENT_THRESHOLD_FLAT)
             + ws_stats.max_es * s.get(sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD) / 100.0)
         * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_ELE_AILMENT_THRESHOLD_INC) / 100.0)
     sebbuild.combat_sim.AilmentsOnYou {
-        bleed_chance: (1.0 - ex.charms.no_bleeding) * (if ci { 0.0 } else { inflicted(s, ex.enemy_bleed_chance, sebbuild.poe_types.STAT_SELF_BLEED_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING) }),
-        poison_chance: (1.0 - ex.charms.no_poison) * inflicted(s, ex.enemy_poison_chance, sebbuild.poe_types.STAT_SELF_POISON_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_POISON),
-        ailment_threshold: if s.get(sebbuild.poe_types.STAT_CANNOT_BE_IGNITED) > 0.0 { 0.0 } else { std.f64.max(1.0, threshold) },
+        bleed_chance: able * (1.0 - ex.charms.no_bleeding) * (if ci { 0.0 } else { inflicted(s, ex.enemy_bleed_chance, sebbuild.poe_types.STAT_SELF_BLEED_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING) }),
+        poison_chance: able * (1.0 - ex.charms.no_poison) * inflicted(s, ex.enemy_poison_chance, sebbuild.poe_types.STAT_SELF_POISON_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_POISON),
+        ailment_threshold: if s.get(sebbuild.poe_types.STAT_CANNOT_BE_IGNITED) > 0.0 { 0.0 } else { std.f64.max(1.0, threshold) / std.f64.max(1e-6, able) },
         bleed_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT)),
         poison_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)),
         ignite_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT)),
@@ -1597,7 +1604,7 @@ priv fn estimate_pob2_total_ehp_core(
     let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_frac_eff)
 
     // `resolve_stats.blood` already applies the single 25% less Evasion penalty for Protect me from Harm (node 65173).
-    let enemy_acc: f64 = if ex.enemy_accuracy_override > 0.0 {
+    let enemy_acc: f64 = accuracy_left(ex, include_combat_mods) * if ex.enemy_accuracy_override > 0.0 {
         ex.enemy_accuracy_override
     } else {
         approx_monster_accuracy(enemy_lv, boss)

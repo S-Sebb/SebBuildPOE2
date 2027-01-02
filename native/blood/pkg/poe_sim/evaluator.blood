@@ -1982,6 +1982,8 @@ pub struct SupportFoldMeta {
     pub cannot_poison: bool = false,
     pub no_chaos_dmg: bool = false,
     pub cannot_blind: bool = false,
+    pub blinds_full_life: bool = false,
+    pub blind_effect_inc: f64 = 0.0,
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
     pub double_final: bool = false,
@@ -2419,6 +2421,8 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.gains.consumed_freeze_chills = meta.gains.consumed_freeze_chills || mp.consumed_freeze_chills
                     meta.triggers_implosion = meta.triggers_implosion || mp.triggers_implosion
                     meta.bifurcates_crits = meta.bifurcates_crits || (mp.bifurcates_crits && spec.is_attack)
+                    meta.blinds_full_life = meta.blinds_full_life || mp.blinds_full_life
+                    meta.blind_effect_inc += mp.blind_effect_inc
                     if mp.triggers_impaling_blade { meta.impaling_blade = world.gems.supports[sup_id.to_u64()].tier.to_i32() }
                     if spec.is_melee {
                         meta.more_vs_bleeding = meta.more_vs_bleeding + mp.more_vs_bleeding
@@ -5944,8 +5948,8 @@ priv fn eval_step_with_ctx(
         // A Parried enemy cannot Evade Attacks.
         dyn_st.cannot_be_evaded = true
     }
-    // R25 Chayula 3 #1: Blinded-enemy hit damage passives (`11836/11871/53471/32721`) when Shroud blinds the target.
-    if ctx.inc_dmg_vs_blinded_pct > 0.0 && t < st.enemy_blinded_until - 1e-9 {
+    // R25 Chayula 3 #1: Blinded-enemy hit damage passives (`11836/11871/53471/32721`) on a blinded target.
+    if ctx.inc_dmg_vs_blinded_pct > 0.0 && sebbuild.poe_sim_timeline.target_is_blinded(st, t) {
         dyn_st.bonus_inc_dmg_pct = dyn_st.bonus_inc_dmg_pct + ctx.inc_dmg_vs_blinded_pct
     }
     // supports_1.0.1.json:21707-21815 Ice Bite I/II grant 25%/30% of Damage as Extra Cold for 6s (9s vs Unique) after Freeze.
@@ -7931,6 +7935,7 @@ priv fn run_template_timeline_impl(
     util.primary_attack = tpl.is_attack
     if tpl.is_attack { util.boosts = main_attack_boosts(sup_meta, ws_stats, rflags.ancestral_advantage) }
     util.gear = gear_events(ws_stats, tpl.is_attack)
+    util.blind = blinder(ws_stats, sup_meta, tpl.is_attack)
     if tpl.is_attack { set_impales(mut util.gear, ws_stats, rflags, tpl.is_dual_wield) }
     util.glory_per_boosted_use = ws_stats.stats.get(sebbuild.poe_types.STAT_GLORY_PER_BOOSTED_USE)
     if sk_low == "eviscerate" {

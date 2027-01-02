@@ -7427,6 +7427,27 @@ test "A Curse weakens enemies only while it lasts, and the walk to the next pack
     assert pack.weakened.enemy_s == before
 }
 
+test "Blind lasts 4 seconds on the enemies it reaches and takes 20% of their Accuracy" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    let st = TimelineState.new(cfg.clone())
+    st.util.blind = Blinder { chance: 0.5 }
+    st.blind_on_hit(0.0, 1.0, false, 0.0)
+    assert !target_is_blinded(st, 0.0)
+    st.blind_on_hit(0.0, 1.0, false, 0.0)
+    assert target_is_blinded(st, 3.9) && !target_is_blinded(st, 4.0)
+    st.t = 10.0
+    settle_weakened(mut st, cfg)
+    assert std.f64.abs(st.weakened.report().accuracy - (1.0 - 0.2 * 0.4)) < 1e-9
+
+    // Shroud and Warcries blind who is close, not the whole pack.
+    cfg.replay.layout = .Standard
+    let pack = TimelineState.new(cfg.clone())
+    pack.blind_around(cfg, 0.0, 4.0)
+    pack.t = 4.0
+    settle_weakened(mut pack, cfg)
+    assert std.f64.abs(pack.weakened.report().accuracy - (1.0 - 0.2 / cfg.replay.size().to_f64())) < 1e-9
+}
+
 test "W31 Despair spends mana and takes effect only after its cast and delay" {
     let cfg = make_base_cfg(.Boss, 15.0)
     cfg.init_utilities.enabled = true

@@ -104,6 +104,7 @@ struct NearEnemy {
     necrotic_dps: f64 = 0.0,
     grasp: f64 = 0.0,
     grasp_until: f64 = 0.0,
+    blinded_until: f64 = -1.0,
 }
 
 @derive(Copy)
@@ -215,6 +216,7 @@ fn swing_through(
             poison_nearby(mut st, cfg, mut session, t, pack + j, hit)
         }
         st.near[i].hit_t = t
+        if st.util.blind.last_t == t || st.util.blind.full_life && st.nearby_damage[i] <= 0.0 { st.near[i].blinded_until = t + BLIND_S }
         // Execute looks at the Life of each enemy, not at that of the first.
         let life = pack_life(cfg, pack + j)
         let low = life - st.nearby_damage[i] <= 0.35 * life

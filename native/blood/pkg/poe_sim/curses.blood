@@ -161,6 +161,7 @@ fn keep_weakest(mut kept: [sebbuild.poe_types.EnemyWeakness; 3], mut seen: u8, w
     if (seen & bit) == 0u8 { kept[i] = now } else {
         kept[i].cursed_damage = std.f64.max(kept[i].cursed_damage, now.cursed_damage)
         kept[i].pace = std.f64.max(kept[i].pace, now.pace)
+        kept[i].accuracy = std.f64.max(kept[i].accuracy, now.accuracy)
     }
     seen = seen | bit
 }

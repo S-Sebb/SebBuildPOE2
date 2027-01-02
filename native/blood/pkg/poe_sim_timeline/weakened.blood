@@ -3,6 +3,9 @@
 // pack; the walk from one pack to the next does not count, because nobody attacks there.
 namespace sebbuild.poe_sim_timeline
 
+// Infernal_Cry.txt:55, Ancestral_Cry.txt:54.
+const WARCRY_REACH_M: f64 = 4.0
+
 // Keywords.txt:1562-1571 and 1040-1049: Curses and Slows have 15% less effect on Magic, 30% less
 // on Rare and 50% less on Unique monsters. Clear packs count as Magic, Expedition as Rare.
 pub fn debuff_scale(scenario: ScenarioKind) -> f64 {
@@ -12,12 +15,58 @@ pub fn debuff_scale(scenario: ScenarioKind) -> f64 {
 // Keywords.txt:1049: monsters cannot be slowed below 25% of their base speed.
 const LEAST_PACE: f64 = 0.25
 
-// Sums over enemy-seconds of what is missing from damage and pace.
+// Keywords.txt:182-187: 4 seconds unless the source says otherwise. Hits only meet the living.
+const BLIND_S: f64 = 4.0
+
+// What blinds enemies, and how much Accuracy that takes from them.
+@derive(Copy, Eq)
+pub struct Blinder {
+    pub less_accuracy: f64 = 0.20,      // with "increased Blind Effect"
+    pub chance: f64 = 0.0,              // on Hit
+    pub chilled: bool = false,          // "Blind Chilled enemies on Hit"
+    pub poisoning: bool = false,        // "Blind Targets when you Poison them"
+    pub full_life: bool = false,        // Surprise Attack
+    pub presence: bool = false,         // everyone near you, all the time
+    pub warcries: bool = false,
+    acc: f64 = 0.0,
+    last_t: f64 = -1.0,
+}
+
+// A chance adds up until it is a whole event. The neighbours the same swing strikes are blinded with the target.
+fn TimelineState.blind_on_hit(mut st: TimelineState, t: f64, hits: f64, chilled: bool, poison_chance: f64) {
+    let b = st.util.blind
+    let full = b.full_life && st.mob_hp >= st.cur_target_max_life - 1e-6 && (!st.scenario.is_boss() || st.total_direct_dmg <= 0.0)
+    let chance = if full || b.chilled && chilled { 1.0 } else { std.f64.max(b.chance, if b.poisoning { poison_chance } else { 0.0 }) }
+    if chance <= 0.0 || hits <= 0.0 { return }
+    st.util.blind.acc = std.f64.min(1.0, b.acc + hits * chance)
+    if st.util.blind.acc < 1.0 - 1e-9 { return }
+    st.util.blind.acc = 0.0
+    st.util.blind.last_t = t
+    st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, t + BLIND_S)
+}
+
+// Everyone within `radius` of the target, which a wave around the character reaches too.
+fn TimelineState.blind_around(mut st: TimelineState, cfg: TimelineConfig, radius: f64, until: f64) {
+    st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, until)
+    let n = cfg.replay.size()
+    if n == 0i32 { return }
+    let aim = (st.packs_killed % n).to_u64()
+    for j in (aim + 1u64)..n.to_u64() {
+        if in_pack_radius(st.foes, aim, j, radius) { st.near[j].blinded_until = std.f64.max(st.near[j].blinded_until, until) }
+    }
+}
+
+pub fn target_is_blinded(st: TimelineState, t: f64) -> bool {
+    st.util.blind.presence || t < st.enemy_blinded_until - 1e-9
+}
+
+// Sums over enemy-seconds of what is missing from damage, accuracy and pace.
 @derive(Copy)
 pub struct Weakened {
     pub enemy_s: f64 = 0.0,
     pub cursed_damage: f64 = 0.0,
     pub pace: f64 = 0.0,
+    pub accuracy: f64 = 0.0,
     pub since: f64 = 0.0,
     pub walking: bool = false,     // to the next pack, since the last settlement
 }
@@ -40,6 +89,18 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
     let enemies = if size > 0i32 { (size - st.packs_killed % size).to_f64() } else { 1.0 }
     let weight = enemies * (b - a)
     st.weakened.enemy_s += weight
+    let blind = if st.util.blind.presence { weight } else {
+        let s = covered(a, b, a, st.enemy_blinded_until)
+        if size > 0i32 {
+            let first = st.packs_killed % size
+            for j in (first + 1i32)..size {
+                let i = j.to_u64()
+                if st.near[i].blinded_until > a { s += covered(a, b, a, st.near[i].blinded_until) }
+            }
+        }
+        s * (b - a)
+    }
+    st.weakened.accuracy += blind * st.util.blind.less_accuracy
     if st.util.curse_count == 0i32 { return }
     let damage = 1.0
     let pace = 1.0
@@ -59,5 +120,6 @@ fn Weakened.report(w: Weakened) -> sebbuild.poe_types.EnemyWeakness {
     sebbuild.poe_types.EnemyWeakness {
         cursed_damage: 1.0 - w.cursed_damage / w.enemy_s,
         pace: 1.0 - w.pace / w.enemy_s,
+        accuracy: 1.0 - w.accuracy / w.enemy_s,
     }
 }

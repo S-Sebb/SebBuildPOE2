@@ -2865,7 +2865,7 @@ pub fn resolve_ws_stats_full(
     if is_dw {
         for k in [sebbuild.poe_types.STAT_WEAPON_LIFE_ON_HIT, sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT, sebbuild.poe_types.STAT_WEAPON_ELE_PEN,
             sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE, sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, sebbuild.poe_types.STAT_WEAPON_ARMOUR_BREAK,
-            sebbuild.poe_types.STAT_WEAPON_KILL_ONSLAUGHT_CHANCE, sebbuild.poe_types.STAT_WEAPON_INTIMIDATE_CHANCE, sebbuild.poe_types.STAT_WEAPON_RANGE_PCT, sebbuild.poe_types.STAT_COLD_PEN_VS_FROZEN, sebbuild.poe_types.STAT_WEAPON_EXTRA_EXTRACT] {
+            sebbuild.poe_types.STAT_WEAPON_KILL_ONSLAUGHT_CHANCE, sebbuild.poe_types.STAT_WEAPON_INTIMIDATE_CHANCE, sebbuild.poe_types.STAT_WEAPON_BLIND_CHANCE, sebbuild.poe_types.STAT_WEAPON_RANGE_PCT, sebbuild.poe_types.STAT_COLD_PEN_VS_FROZEN, sebbuild.poe_types.STAT_WEAPON_EXTRA_EXTRACT] {
             let v = gs.get(k)
             if v != 0.0 { gs.set(k, v / n_w) }
         }

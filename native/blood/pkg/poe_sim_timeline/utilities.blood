@@ -1416,7 +1416,8 @@ priv fn try_shroud(mut st: TimelineState, cfg: TimelineConfig, mut session: sebb
             } else {
                 4.0
             }
-            st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, st.t + sh_blind_dur)
+            // Shroud.txt:60-65: within 2.5 metres, Unique enemies within 8.
+            st.blind_around(cfg, 2.5, st.t + sh_blind_dur)
             if sh_dmg > 0.0 {
                 st.total_direct_dmg = st.total_direct_dmg + sh_dmg
                 deplete_weakness(mut st, sh_dmg)
@@ -2211,6 +2212,7 @@ pub fn step_utility_casts_session(
             st.util.warcries[wu].life_rec_pct_per_sec_cd,
             st.util.warcries[wu].cd_s,
         )
+        if st.util.blind.warcries { st.blind_around(cfg, WARCRY_REACH_M, st.t + BLIND_S) }
         if st.util.warcries[wu].intimidate_dur_s > 0.0 {
             st.activated_mask = st.activated_mask | ACT_INTIMIDATE
             st.util.intimidate_until = st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m
