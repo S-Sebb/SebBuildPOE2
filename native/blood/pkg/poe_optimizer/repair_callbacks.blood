@@ -1512,6 +1512,69 @@ fn rarity_anchors(items: [sebbuild.poe_types.LiteralItem]) -> Vec<sebbuild.poe_t
     picks
 }
 
+// Candidate screening with `PreparedGear` and a shared `TimelineMemo` (no `PoolTasks`
+// wiring here so existing callers without `needs { std.tasks.Tasks }` keep compiling).
+priv fn eval_trials_par_cached(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    base_st: sebbuild.poe_types.BuildState,
+    trials: [sebbuild.poe_types.BuildState],
+) -> Vec<sebbuild.poe_types.SimResult> {
+    let n = trials.len()
+    if n == 0u64 { return [] }
+    let gear = sebbuild.poe_sim.prepare_gear(world, base_st)
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(n)
+    for t in trials {
+        out.push(sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, t, gear, mut memo))
+    }
+    out
+}
+
+/// Parallel candidate screening helper for callers holding `std.tasks.Tasks`.
+pub fn eval_trials_with_tasks(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    base_st: sebbuild.poe_types.BuildState,
+    trials: [sebbuild.poe_types.BuildState],
+) -> Vec<sebbuild.poe_types.SimResult> needs { std.tasks.Tasks } {
+    let n = trials.len()
+    if n == 0u64 { return [] }
+    let gear = sebbuild.poe_sim.prepare_gear(world, base_st)
+    if n < 2u64 {
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(n)
+        for t in trials {
+            out.push(sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, t, gear, mut memo))
+        }
+        return out
+    }
+    let chunk: u64 = 4u64
+    let n_chunks = (n + chunk - 1u64) / chunk
+    let ranges = Vec.with_capacity<(u64, u64)>(n_chunks)
+    let s = 0u64
+    while s < n {
+        let e = std.num.min(s + chunk, n)
+        ranges.push((s, e))
+        s = e
+    }
+    let parts = std.tasks.par_map_dynamic<(u64, u64), Vec<sebbuild.poe_types.SimResult>>(ranges.view_of(), 1u64, |rng| {
+        let local_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(rng.1 - rng.0)
+        for i in rng.0..rng.1 {
+            out.push(sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, trials[i], gear, mut local_memo))
+        }
+        out
+    })
+    let flat = Vec.with_capacity<sebbuild.poe_types.SimResult>(n)
+    for p in parts {
+        for r in p { flat.push(r.clone()) }
+    }
+    flat
+}
+
 // Direct fallback IIR upgrade pass when `repair_item_rarity` still leaves
 // `item_rarity_pct` below `stage.min_item_rarity` (e.g. Late/Chase >= 100%).
 pub fn run_iir_fallback_upgrade_pass(
@@ -1552,13 +1615,19 @@ pub fn run_iir_fallback_upgrade_pass(
                 let best_found = false
                 let best_st = clone_build_state(cur_st)
                 let best_res = clone_sim_result(cur_res)
+                let slot_trials = Vec.new<sebbuild.poe_types.BuildState>()
                 for cand_it in cands.view_of() {
                     let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, sl, cand_it)
                     if sebbuild.poe_opt_repairs.violates_kalandra_ring_pair(trial.items.view_of()) { continue }
                     let (ok_b, _tb, _bdb) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
                     if !ok_b { continue }
-                    let r_c = eval_state(world, spec, stage, trial)
-                    evals = evals + 1u64
+                    slot_trials.push(trial)
+                }
+                let slot_results = eval_trials_par_cached(world, spec, stage, cur_st, slot_trials.view_of())
+                evals = evals + slot_trials.len()
+                for ti in 0u64..slot_trials.len() {
+                    let trial = slot_trials[ti].clone()
+                    let r_c = slot_results[ti].clone()
                     if r_c.item_rarity_pct <= cur_res.item_rarity_pct + 0.5 { continue }
                     // Never gut BOTH Boss and Clear DPS by >15% in rarity repair.
                     if is_dual_dps_regression(r_c, cur_res.boss_dps, cur_res.clear_dps, 0.85) {
@@ -1736,6 +1805,7 @@ pub fn run_iir_fallback_upgrade_pass(
             let rares = stage_rare_alternatives(world, spec, stage, in_st, ring, ci)
             for p in rarity_anchors(rares.view_of()) { partners.push(p.clone()) }
         }
+        let anchor_trials = Vec.new<sebbuild.poe_types.BuildState>()
         for sl in [sebbuild.poe_types.ItemSlot.Belt, .Ring1, .Ring2, .Amulet, .Helmet, .Gloves, .Boots] {
             let items = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
                 world.catalog, world.items, world.uniques, spec, stage, sl, ci, false, world.uniques.entries.len().to_i32(),
@@ -1752,16 +1822,21 @@ pub fn run_iir_fallback_upgrade_pass(
                         world.catalog, in_st, updates.view_of(), sebbuild.poe_opt_repairs.stage_attr_budget_opt(stage), [], .Some(world.uniques),
                     ) else { continue }
                     if !stage_budget_ok(world.economy, trial, stage) { continue }
-                    let r = eval_state(world, spec, stage, trial)
-                    evals = evals + 1u64
-                    sebbuild.poe_sim.enforce_final_skill_roles(stage, trial, mut r)
-                    if !stage_gates_met(trial, r, stage) || is_dual_dps_regression(r, in_res.boss_dps, in_res.clear_dps, 0.85) { continue }
-                    if !stage_gates_met(cur_st, cur_res, stage) || is_strictly_better_for_stage(trial, r, cur_st, cur_res, stage, 1e-7) {
-                        cur_st = trial
-                        cur_res = r
-                        changed = true
-                    }
+                    anchor_trials.push(trial)
                 }
+            }
+        }
+        let anchor_results = eval_trials_par_cached(world, spec, stage, in_st, anchor_trials.view_of())
+        evals = evals + anchor_trials.len()
+        for ai in 0u64..anchor_trials.len() {
+            let trial = anchor_trials[ai].clone()
+            let r = anchor_results[ai].clone()
+            sebbuild.poe_sim.enforce_final_skill_roles(stage, trial, mut r)
+            if !stage_gates_met(trial, r, stage) || is_dual_dps_regression(r, in_res.boss_dps, in_res.clear_dps, 0.85) { continue }
+            if !stage_gates_met(cur_st, cur_res, stage) || is_strictly_better_for_stage(trial, r, cur_st, cur_res, stage, 1e-7) {
+                cur_st = trial
+                cur_res = r
+                changed = true
             }
         }
     }
@@ -2684,18 +2759,28 @@ pub fn run_defensive_ehp_upgrade_pass(
         let init_clear_u = cur_res.clear_dps
         for usl in def_u_slots {
             if stage.meets_ehp_floor(cur_res.survival()) { break }
-            // Judge every unique of the slot once, then repair only the toughest few.
-            let tough = Vec.new<(f64, sebbuild.poe_types.LiteralItem)>()
+            // Judge every unique of the slot once in parallel, then repair only the toughest few
+            // reusing their already-evaluated SimResult (no duplicate re-eval!).
+            let u_items = Vec.new<sebbuild.poe_types.LiteralItem>()
+            let u_trials = Vec.new<sebbuild.poe_types.BuildState>()
             for it in sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
                 world.catalog, world.items, world.uniques, spec, stage, usl, ci_on, false, world.uniques.entries.len().to_i32(),
             ) {
                 let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, usl, it)
                 if !sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage).0 { continue }
-                let r = eval_state(world, spec, stage, trial)
-                evals = evals + 1u64
-                if r.survival() > cur_res.survival() { tough.push((r.survival(), it.clone())) }
+                u_items.push(it.clone())
+                u_trials.push(trial)
             }
-            tough.sort_by({ (a: (f64, sebbuild.poe_types.LiteralItem), b: (f64, sebbuild.poe_types.LiteralItem)) -> std.Ordering =>
+            let u_results = eval_trials_par_cached(world, spec, stage, cur_st, u_trials.view_of())
+            evals = evals + u_trials.len()
+            let tough = Vec.new<(f64, sebbuild.poe_types.LiteralItem, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>()
+            for ui in 0u64..u_trials.len() {
+                let r = u_results[ui]
+                if r.survival() > cur_res.survival() {
+                    tough.push((r.survival(), u_items[ui].clone(), u_trials[ui].clone(), r.clone()))
+                }
+            }
+            tough.sort_by({ (a: (f64, sebbuild.poe_types.LiteralItem, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult), b: (f64, sebbuild.poe_types.LiteralItem, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)) -> std.Ordering =>
                 if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { std.text.cmp(a.1.name, b.1.name) }
             })
             let best_u_st = clone_build_state(cur_st)
@@ -2703,12 +2788,8 @@ pub fn run_defensive_ehp_upgrade_pass(
             let found_u = false
             for ti in 0u64..tough.len() {
                 if ti == 4u64 { break }
-                let fin_u = tough[ti].1.clone()
-                let trial_u = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, usl, fin_u)
-                let (ok_bu, _tbu, _bdbu) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial_u, stage)
-                if !ok_bu { continue }
-                let r_u = eval_state(world, spec, stage, trial_u)
-                evals = evals + 1u64
+                let trial_u = tough[ti].2.clone()
+                let r_u = tough[ti].3.clone()
                 if stage.require_ele_res_cap {
                     let rcfg_u = sebbuild.poe_opt_repairs.ResRepairConfig {
                         base_target_res: 75.0,
@@ -2854,15 +2935,22 @@ pub fn run_defensive_ehp_upgrade_pass(
         let snap5 = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
         let sp5 = build_spirit_opt_ctx(world, spec, stage, cur_st, snap5, cur_res, false)
         let buffs = Vec.new<(f64, sebbuild.poe_types.EquippedSkill)>()
+        let buff_eqs = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        let buff_trials = Vec.new<sebbuild.poe_types.BuildState>()
         for id in sp5.pool_skill_ids.view_of() {
             let sk = world.gems.skills[id.to_u64()]
             if sk.is_triggered || sk.is_meta || sebbuild.poe_opt_skills_spirit.has_skill_named(cur_st.skills.view_of(), sk.name) { continue }
             let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(cur_st, sk, stage, 3u8, sp5) else { continue }
             let alone = clone_build_state(cur_st)
             alone.skills.push(eq.clone())
-            let r = eval_state(world, spec, stage, alone)
-            evals = evals + 1u64
-            if r.survival() > cur_res.survival() + 1.0 { buffs.push((r.survival(), eq)) }
+            buff_eqs.push(eq)
+            buff_trials.push(alone)
+        }
+        let buff_results = eval_trials_par_cached(world, spec, stage, cur_st, buff_trials.view_of())
+        evals = evals + buff_trials.len()
+        for bi_s in 0u64..buff_trials.len() {
+            let r = buff_results[bi_s]
+            if r.survival() > cur_res.survival() + 1.0 { buffs.push((r.survival(), buff_eqs[bi_s].clone())) }
         }
         buffs.sort_by({ (a: (f64, sebbuild.poe_types.EquippedSkill), b: (f64, sebbuild.poe_types.EquippedSkill)) -> std.Ordering =>
             if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { std.text.cmp(a.1.name, b.1.name) }

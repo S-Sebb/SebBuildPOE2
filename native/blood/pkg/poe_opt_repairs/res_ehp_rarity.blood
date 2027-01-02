@@ -1432,13 +1432,32 @@ fn campaign_choice_key(cc: sebbuild.poe_types.CampaignChoices) -> u64 {
     sebbuild.poe_opt_io.campaign_choices_fingerprint(cc)
 }
 
+fn cc_cache_hash(base_fp: u64, cc_k: u64, replan_tm: bool) -> u64 {
+    let h = sebbuild.poe_opt_io.FNV_OFFSET_BASIS
+    h = sebbuild.poe_opt_io.fnv1a_u64(h, base_fp)
+    h = sebbuild.poe_opt_io.fnv1a_u64(h, cc_k)
+    h = sebbuild.poe_opt_io.fnv1a_byte(h, if replan_tm { 1u8 } else { 0u8 })
+    sebbuild.poe_opt_io.mix64(h)
+}
+
 fn cache_lookup_cc(
+    cache_index: std.Map<u64, u64>,
     cache_keys: [(u64, u64, bool)],
     cache_vals: [(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)],
     base_fp: u64,
     cc_k: u64,
     replan_tm: bool,
 ) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> {
+    let h = cc_cache_hash(base_fp, cc_k, replan_tm)
+    match cache_index.lookup(h) {
+        .Some(idx) => {
+            let k = cache_keys[idx]
+            if k.0 == base_fp && k.1 == cc_k && k.2 == replan_tm {
+                return .Some((clone_build_state(cache_vals[idx].0), clone_sim_result(cache_vals[idx].1)))
+            }
+        }
+        .None => {}
+    }
     for i in 0u64..cache_keys.len() {
         let k = cache_keys[i]
         if k.0 == base_fp && k.1 == cc_k && k.2 == replan_tm {
@@ -1446,6 +1465,25 @@ fn cache_lookup_cc(
         }
     }
     .None
+}
+
+fn cache_insert_cc(
+    mut cache_index: std.Map<u64, u64>,
+    mut cache_keys: Vec<(u64, u64, bool)>,
+    mut cache_vals: Vec<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>,
+    base_fp: u64,
+    cc_k: u64,
+    replan_tm: bool,
+    st: sebbuild.poe_types.BuildState,
+    res: sebbuild.poe_types.SimResult,
+) {
+    let idx = cache_keys.len()
+    let h = cc_cache_hash(base_fp, cc_k, replan_tm)
+    if cache_index.lookup(h) is .None {
+        cache_index.insert(h, idx)
+    }
+    cache_keys.push((base_fp, cc_k, replan_tm))
+    cache_vals.push((clone_build_state(st), clone_sim_result(res)))
 }
 
 fn base_state_fp_without_cc(st: sebbuild.poe_types.BuildState) -> u64 {
@@ -1485,9 +1523,11 @@ pub fn optimize_campaign_choices(
     let evals = 0i32
 
     // FIX W22 §4.2: Key cache by (base_state_fp_without_cc, cc_fingerprint, replan_tm)
-    // and return fresh clones on every hit so changing `best_st` never yields stale results!
+    // using a hash-map index for O(1) lookups and fresh clones on every hit.
+    let cache_index = std.Map.new<u64, u64>()
     let cache_keys = Vec.new<(u64, u64, bool)>()
     let cache_vals = Vec.new<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>()
+    let cur_bfp = base_state_fp_without_cc(best_st)
 
     let has_act2 = match act_num { .None => true, .Some(a) => a >= 2i32 }
     let has_act3 = match act_num { .None => true, .Some(a) => a >= 3i32 }
@@ -1516,17 +1556,15 @@ pub fn optimize_campaign_choices(
                     goddess_of_justice: cc.goddess_of_justice,
                     karui_lesson: cc.karui_lesson,
                 }
-                let bfp = base_state_fp_without_cc(best_st)
                 let ck = campaign_choice_key(cand_cc)
-                let (c_st, c_res) = match cache_lookup_cc(cache_keys.view_of(), cache_vals.view_of(), bfp, ck, false) {
+                let (c_st, c_res) = match cache_lookup_cc(cache_index, cache_keys.view_of(), cache_vals.view_of(), cur_bfp, ck, false) {
                     .Some(hit) => hit,
                     .None => {
                         let c = clone_build_state(best_st)
                         c.campaign_choices = cand_cc
                         let r = eval_fn(c)
                         evals = evals + 1i32
-                        cache_keys.push((bfp, ck, false))
-                        cache_vals.push((clone_build_state(c), clone_sim_result(r)))
+                        cache_insert_cc(mut cache_index, mut cache_keys, mut cache_vals, cur_bfp, ck, false, c, r)
                         (c, r)
                     }
                 }
@@ -1553,17 +1591,15 @@ pub fn optimize_campaign_choices(
                     goddess_of_justice: cc.goddess_of_justice,
                     karui_lesson: cc.karui_lesson,
                 }
-                let bfp = base_state_fp_without_cc(best_st)
                 let ck = campaign_choice_key(cand_cc)
-                let (c_st, c_res) = match cache_lookup_cc(cache_keys.view_of(), cache_vals.view_of(), bfp, ck, false) {
+                let (c_st, c_res) = match cache_lookup_cc(cache_index, cache_keys.view_of(), cache_vals.view_of(), cur_bfp, ck, false) {
                     .Some(hit) => hit,
                     .None => {
                         let c = clone_build_state(best_st)
                         c.campaign_choices = cand_cc
                         let r = eval_fn(c)
                         evals = evals + 1i32
-                        cache_keys.push((bfp, ck, false))
-                        cache_vals.push((clone_build_state(c), clone_sim_result(r)))
+                        cache_insert_cc(mut cache_index, mut cache_keys, mut cache_vals, cur_bfp, ck, false, c, r)
                         (c, r)
                     }
                 }
@@ -1590,17 +1626,15 @@ pub fn optimize_campaign_choices(
                     goddess_of_justice: cc.goddess_of_justice,
                     karui_lesson: opt_v,
                 }
-                let bfp = base_state_fp_without_cc(best_st)
                 let ck = campaign_choice_key(cand_cc)
-                let (c_st, c_res) = match cache_lookup_cc(cache_keys.view_of(), cache_vals.view_of(), bfp, ck, false) {
+                let (c_st, c_res) = match cache_lookup_cc(cache_index, cache_keys.view_of(), cache_vals.view_of(), cur_bfp, ck, false) {
                     .Some(hit) => hit,
                     .None => {
                         let c = clone_build_state(best_st)
                         c.campaign_choices = cand_cc
                         let r = eval_fn(c)
                         evals = evals + 1i32
-                        cache_keys.push((bfp, ck, false))
-                        cache_vals.push((clone_build_state(c), clone_sim_result(r)))
+                        cache_insert_cc(mut cache_index, mut cache_keys, mut cache_vals, cur_bfp, ck, false, c, r)
                         (c, r)
                     }
                 }
@@ -1627,17 +1661,15 @@ pub fn optimize_campaign_choices(
                     goddess_of_justice: opt_v,
                     karui_lesson: cc.karui_lesson,
                 }
-                let bfp = base_state_fp_without_cc(best_st)
                 let ck = campaign_choice_key(cand_cc)
-                let (c_st, c_res) = match cache_lookup_cc(cache_keys.view_of(), cache_vals.view_of(), bfp, ck, false) {
+                let (c_st, c_res) = match cache_lookup_cc(cache_index, cache_keys.view_of(), cache_vals.view_of(), cur_bfp, ck, false) {
                     .Some(hit) => hit,
                     .None => {
                         let c = clone_build_state(best_st)
                         c.campaign_choices = cand_cc
                         let r = eval_fn(c)
                         evals = evals + 1i32
-                        cache_keys.push((bfp, ck, false))
-                        cache_vals.push((clone_build_state(c), clone_sim_result(r)))
+                        cache_insert_cc(mut cache_index, mut cache_keys, mut cache_vals, cur_bfp, ck, false, c, r)
                         (c, r)
                     }
                 }
@@ -1653,7 +1685,6 @@ pub fn optimize_campaign_choices(
         // 5) Joint 8-way tattoo search (Act 4+) with travel replanning and cache-safe key.
         if has_act4 && !lock_tattoos {
             let base_cc = best_st.campaign_choices
-            let bfp = base_state_fp_without_cc(best_st)
             let has_best_t = false
             let best_t_st = clone_build_state(best_st)
             let best_t_res = clone_sim_result(best_res)
@@ -1672,7 +1703,7 @@ pub fn optimize_campaign_choices(
                         }
                         if cand_cc == best_st.campaign_choices { continue }
                         let ck = campaign_choice_key(cand_cc)
-                        let (c_st, c_res) = match cache_lookup_cc(cache_keys.view_of(), cache_vals.view_of(), bfp, ck, true) {
+                        let (c_st, c_res) = match cache_lookup_cc(cache_index, cache_keys.view_of(), cache_vals.view_of(), cur_bfp, ck, true) {
                             .Some(hit) => hit,
                             .None => {
                                 let c = clone_build_state(best_st)
@@ -1680,8 +1711,7 @@ pub fn optimize_campaign_choices(
                                 let c_rep = replan_travel_fn(c)
                                 let r = eval_fn(c_rep)
                                 evals = evals + 1i32
-                                cache_keys.push((bfp, ck, true))
-                                cache_vals.push((clone_build_state(c_rep), clone_sim_result(r)))
+                                cache_insert_cc(mut cache_index, mut cache_keys, mut cache_vals, cur_bfp, ck, true, c_rep, r)
                                 (c_rep, r)
                             }
                         }
@@ -1701,6 +1731,7 @@ pub fn optimize_campaign_choices(
             if has_best_t && is_strictly_better_sim(best_t_res, best_res, SCORE_EPS, min_fun) {
                 best_st = best_t_st
                 best_res = best_t_res
+                cur_bfp = base_state_fp_without_cc(best_st)
                 changed = true
                 changed_any = true
             }

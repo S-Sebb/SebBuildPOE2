@@ -1638,6 +1638,159 @@ priv fn vec_to_csr_map_set_i32(xs: [i32]) -> std.Map<i32, bool> {
     out
 }
 
+priv struct SubgraphArtInfo {
+    connected: bool,
+    dead_end_count: i32,
+    raw_to_v: std.Map<i32, i32>,
+    adj: Vec<Vec<i32>>,
+    deg: Vec<i32>,
+    is_attr: Vec<u8>,
+    is_art: Vec<u8>,
+    disc: Vec<i32>,
+}
+
+priv fn analyze_subgraph_articulation(
+    node_set: std.Map<i32, bool>,
+    root_raw: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+) -> SubgraphArtInfo {
+    let raw_to_v = std.Map.new<i32, i32>()
+    let v_raws = Vec.with_capacity<i32>(node_set.len() + 1u64)
+    raw_to_v.insert(root_raw, 0i32)
+    v_raws.push(root_raw)
+    for e in node_set.entries() {
+        if e.0 != root_raw {
+            raw_to_v.insert(e.0, v_raws.len().to_i32())
+            v_raws.push(e.0)
+        }
+    }
+    let n = v_raws.len()
+    let adj = Vec.with_capacity<Vec<i32>>(n)
+    let deg = Vec.filled<i32>(n, 0i32)
+    let is_attr = Vec.filled<u8>(n, 0u8)
+    let dead_end_count = 0i32
+    for vi in 0u64..n {
+        let r = v_raws[vi]
+        let nbrs = Vec.new<i32>()
+        match raw_to_idx.lookup(r) {
+            .Some(idx) => {
+                if (csr.flags[idx.to_u64()] & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 {
+                    is_attr[vi] = 1u8
+                }
+                let start = csr.adj_off[idx.to_u64()].to_u64()
+                let stop = csr.adj_off[idx.to_u64() + 1u64].to_u64()
+                for p in start..stop {
+                    let nb_raw = csr.raw_ids[csr.adj_dst[p].to_u64()]
+                    match raw_to_v.lookup(nb_raw) {
+                        .Some(nv) => { nbrs.push(nv) }
+                        .None => {}
+                    }
+                }
+            }
+            .None => {}
+        }
+        let d = nbrs.len().to_i32()
+        deg[vi] = d
+        if vi != 0u64 && is_attr[vi] != 0u8 && d <= 1i32 {
+            dead_end_count = dead_end_count + 1i32
+        }
+        adj.push(nbrs)
+    }
+
+    let disc = Vec.filled<i32>(n, 0i32)
+    let low = Vec.filled<i32>(n, 0i32)
+    let parent = Vec.filled<i32>(n, -1i32)
+    let is_art = Vec.filled<u8>(n, 0u8)
+    let timer = 0i32
+    let reached = 0u64
+
+    // Iterative Tarjan DFS rooted at vertex 0 (root_raw).
+    let stk_v = Vec.with_capacity<u64>(n)
+    let stk_e = Vec.with_capacity<u64>(n)
+    if n > 0u64 {
+        timer = 1i32
+        disc[0u64] = 1i32
+        low[0u64] = 1i32
+        reached = 1u64
+        stk_v.push(0u64)
+        stk_e.push(0u64)
+    }
+    while !stk_v.is_empty() {
+        let top = stk_v.len() - 1u64
+        let v = stk_v[top]
+        let ei = stk_e[top]
+        if ei < adj[v].len() {
+            let u = adj[v][ei].to_u64()
+            stk_e[top] = ei + 1u64
+            if disc[u] == 0i32 {
+                parent[u] = v.to_i32()
+                timer = timer + 1i32
+                disc[u] = timer
+                low[u] = timer
+                reached = reached + 1u64
+                stk_v.push(u)
+                stk_e.push(0u64)
+            } else if u.to_i32() != parent[v] {
+                if disc[u] < low[v] { low[v] = disc[u] }
+            }
+        } else {
+            let _ = try { stk_v.pop()? } catch { std.NotFound { .. } => 0u64 }
+            let _ = try { stk_e.pop()? } catch { std.NotFound { .. } => 0u64 }
+            let p_i = parent[v]
+            if p_i >= 0i32 {
+                let p = p_i.to_u64()
+                if low[v] < low[p] { low[p] = low[v] }
+                if p != 0u64 && low[v] >= disc[p] {
+                    is_art[p] = 1u8
+                }
+            }
+        }
+    }
+
+    SubgraphArtInfo {
+        connected: reached == n,
+        dead_end_count: dead_end_count,
+        raw_to_v: raw_to_v,
+        adj: adj,
+        deg: deg,
+        is_attr: is_attr,
+        is_art: is_art,
+        disc: disc,
+    }
+}
+
+priv fn removal_dead_end_delta(info: SubgraphArtInfo, v: u64) -> i32 {
+    let h = info.dead_end_count
+    if v != 0u64 && info.is_attr[v] != 0u8 && info.deg[v] <= 1i32 {
+        h = h - 1i32
+    }
+    for nb_i in info.adj[v].view_of() {
+        let nb = nb_i.to_u64()
+        if nb != 0u64 && info.is_attr[nb] != 0u8 && info.deg[nb] == 2i32 {
+            h = h + 1i32
+        }
+    }
+    h
+}
+
+priv fn removal_keeps_connected(info: SubgraphArtInfo, v: u64, n_unreachable: u64) -> bool {
+    if info.connected {
+        info.is_art[v] == 0u8
+    } else {
+        n_unreachable == 1u64 && info.disc[v] == 0i32
+    }
+}
+
+priv fn count_unreachable_v(info: SubgraphArtInfo) -> u64 {
+    if info.connected { return 0u64 }
+    let cnt = 0u64
+    for d in info.disc.view_of() {
+        if d == 0i32 { cnt = cnt + 1u64 }
+    }
+    cnt
+}
+
 pub fn trim_weakest_connected_leaves(
     shared_nodes: [i32],
     ws1_nodes: [i32],
@@ -1660,15 +1813,30 @@ pub fn trim_weakest_connected_leaves(
     let req = vec_to_set_i32(required_nodes)
     req.insert(root_raw)
 
+    let has_w1 = w1.len() > 0u64
+    let has_w2 = w2.len() > 0u64
+    let has_w3 = w3.len() > 0u64
+
     let base_h1 = count_dead_end_attrs(union_map_sets_i32(cur_sh, w1), root_raw, csr, raw_to_idx)
     let base_h2 = count_dead_end_attrs(union_map_sets_i32(cur_sh, w2), root_raw, csr, raw_to_idx)
-    let base_h3 = if w3.len() > 0u64 { count_dead_end_attrs(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx) } else { 0i32 }
+    let base_h3 = if has_w3 { count_dead_end_attrs(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx) } else { 0i32 }
 
     for step in 0i32..need_trim {
         let rem = need_trim - step
-        let cur_h_tot = count_dead_end_attrs(union_map_sets_i32(cur_sh, w1), root_raw, csr, raw_to_idx)
-            + count_dead_end_attrs(union_map_sets_i32(cur_sh, w2), root_raw, csr, raw_to_idx)
-            + (if w3.len() > 0u64 { count_dead_end_attrs(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx) } else { 0i32 })
+        let art_sh = analyze_subgraph_articulation(cur_sh, root_raw, csr, raw_to_idx)
+        let unr_sh = count_unreachable_v(art_sh)
+        let art_1 = analyze_subgraph_articulation(union_map_sets_i32(cur_sh, w1), root_raw, csr, raw_to_idx)
+        let unr_1 = count_unreachable_v(art_1)
+        let art_2 = analyze_subgraph_articulation(union_map_sets_i32(cur_sh, w2), root_raw, csr, raw_to_idx)
+        let unr_2 = count_unreachable_v(art_2)
+        let art_3 = if has_w3 {
+            analyze_subgraph_articulation(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx)
+        } else {
+            SubgraphArtInfo { connected: true, dead_end_count: 0i32, raw_to_v: std.Map.new<i32, i32>(), adj: [], deg: [], is_attr: [], is_art: [], disc: [] }
+        }
+        let unr_3 = count_unreachable_v(art_3)
+
+        let cur_h_tot = art_1.dead_end_count + art_2.dead_end_count + (if has_w3 { art_3.dead_end_count } else { 0i32 })
 
         let cands = map_set_to_sorted_vec_i32(cur_sh)
         let has_best = false
@@ -1680,21 +1848,40 @@ pub fn trim_weakest_connected_leaves(
 
         for u in cands {
             if req.contains(u) { continue }
-            let cand_sh = std.Map.new<i32, bool>()
-            for e in cur_sh.entries() {
-                if e.0 != u { cand_sh.insert(e.0, true) }
-            }
-            if !is_connected_subset(map_set_to_set_i32(cand_sh), root_raw, csr, raw_to_idx) { continue }
-            let c1 = union_map_sets_i32(cand_sh, w1)
-            let c2 = union_map_sets_i32(cand_sh, w2)
-            let c3 = union_map_sets_i32(cand_sh, w3)
-            if w1.len() > 0u64 && !is_connected_subset(map_set_to_set_i32(c1), root_raw, csr, raw_to_idx) { continue }
-            if w2.len() > 0u64 && !is_connected_subset(map_set_to_set_i32(c2), root_raw, csr, raw_to_idx) { continue }
-            if w3.len() > 0u64 && !is_connected_subset(map_set_to_set_i32(c3), root_raw, csr, raw_to_idx) { continue }
+            let .Some(vs) = art_sh.raw_to_v.lookup(u) else { continue }
+            if !removal_keeps_connected(art_sh, vs.to_u64(), unr_sh) { continue }
 
-            let h1 = count_dead_end_attrs(c1, root_raw, csr, raw_to_idx)
-            let h2 = count_dead_end_attrs(c2, root_raw, csr, raw_to_idx)
-            let h3 = if w3.len() > 0u64 { count_dead_end_attrs(c3, root_raw, csr, raw_to_idx) } else { 0i32 }
+            let in_w1 = w1.lookup(u).is_some()
+            let h1 = if in_w1 {
+                if has_w1 && !art_1.connected { continue }
+                art_1.dead_end_count
+            } else {
+                let .Some(v1) = art_1.raw_to_v.lookup(u) else { continue }
+                if has_w1 && !removal_keeps_connected(art_1, v1.to_u64(), unr_1) { continue }
+                removal_dead_end_delta(art_1, v1.to_u64())
+            }
+
+            let in_w2 = w2.lookup(u).is_some()
+            let h2 = if in_w2 {
+                if has_w2 && !art_2.connected { continue }
+                art_2.dead_end_count
+            } else {
+                let .Some(v2) = art_2.raw_to_v.lookup(u) else { continue }
+                if has_w2 && !removal_keeps_connected(art_2, v2.to_u64(), unr_2) { continue }
+                removal_dead_end_delta(art_2, v2.to_u64())
+            }
+
+            let h3 = if has_w3 {
+                if w3.lookup(u).is_some() {
+                    if !art_3.connected { continue }
+                    art_3.dead_end_count
+                } else {
+                    let .Some(v3) = art_3.raw_to_v.lookup(u) else { continue }
+                    if !removal_keeps_connected(art_3, v3.to_u64(), unr_3) { continue }
+                    removal_dead_end_delta(art_3, v3.to_u64())
+                }
+            } else { 0i32 }
+
             let h_tot = h1 + h2 + h3
             if rem == 1i32 && (h1 > base_h1 || h2 > base_h2 || h3 > base_h3) {
                 continue
@@ -1745,7 +1932,7 @@ pub fn trim_weakest_connected_leaves(
 
     let fh1 = count_dead_end_attrs(union_map_sets_i32(cur_sh, w1), root_raw, csr, raw_to_idx)
     let fh2 = count_dead_end_attrs(union_map_sets_i32(cur_sh, w2), root_raw, csr, raw_to_idx)
-    let fh3 = if w3.len() > 0u64 { count_dead_end_attrs(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx) } else { 0i32 }
+    let fh3 = if has_w3 { count_dead_end_attrs(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx) } else { 0i32 }
     if fh1 > base_h1 || fh2 > base_h2 || fh3 > base_h3 {
         return .None
     }
@@ -1994,23 +2181,15 @@ priv fn log_delta(a: f64, b: f64) -> f64 {
     std.f64.ln(sa) - std.f64.ln(sb)
 }
 
-pub fn compute_live_jewel_node_weights(
-    state: sebbuild.poe_types.BuildState,
+priv fn collect_node_weight_targets(
     csr: sebbuild.poe_types.TreeGraphCSR,
     raw_to_idx: std.Map<i32, i32>,
-    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
     candidate_nids: [i32],
-    curve: Option<sebbuild.poe_types.EhpCurve>,
-) -> std.Map<i32, f64> {
-    let br = eval_fn(clone_build_state(state))
-    let scale = worth_scale(br, curve)
+) -> (u64, Vec<u8>, Vec<f64>) {
     let max_stat_id: u64 = 0u64
     for i in 0u64..csr.stat_ids.len() {
         let id_u = csr.stat_ids[i].to_u64()
         if id_u > max_stat_id { max_stat_id = id_u }
-    }
-    if csr.stat_ids.len() == 0u64 {
-        return node_weights_fallback(csr)
     }
     let tbl_len = max_stat_id + 1u64
     let present = Vec.filled<u8>(tbl_len, 0u8)
@@ -2041,23 +2220,13 @@ pub fn compute_live_jewel_node_weights(
             if av > max_mag[sid] { max_mag[sid] = av }
         }
     }
+    (tbl_len, present, max_mag)
+}
 
-    let jac = Vec.filled<f64>(tbl_len, 0.0)
-    let any_nonzero = false
-    for sid_u in 0u64..tbl_len {
-        if present[sid_u] == 0u8 { continue }
-        let delta: f64 = if max_mag[sid_u] > 1.0 { max_mag[sid_u] } else { 10.0 }
-        let combined = probe_stat_worth(state, br, scale, sid_u.to_u16(), delta, eval_fn)
-        if std.f64.abs(combined) > 1e-12 {
-            jac[sid_u] = combined
-            any_nonzero = true
-        }
-    }
-
+priv fn finalize_node_weights_from_jac(csr: sebbuild.poe_types.TreeGraphCSR, jac: [f64], any_nonzero: bool) -> std.Map<i32, f64> {
     if !any_nonzero {
         return node_weights_fallback(csr)
     }
-
     let out = std.Map.new<i32, f64>()
     for ni in 0u64..csr.n.to_u64() {
         let sb = csr.stat_off[ni].to_u64()
@@ -2072,6 +2241,164 @@ pub fn compute_live_jewel_node_weights(
         }
     }
     out
+}
+
+/// Shared-memo variant of `compute_live_jewel_node_weights` reusing baseline `br`
+/// and reading/populating `by_id` (`sid -> worth`).
+pub fn compute_live_jewel_node_weights_memo(
+    state: sebbuild.poe_types.BuildState,
+    br: sebbuild.poe_types.SimResult,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    mut by_id: std.Map<i32, f64>,
+    mut eval_count: u64,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> std.Map<i32, f64> {
+    if csr.stat_ids.len() == 0u64 {
+        return node_weights_fallback(csr)
+    }
+    let scale = worth_scale(br, curve)
+    let (tbl_len, present, max_mag) = collect_node_weight_targets(csr, raw_to_idx, candidate_nids)
+    let jac = Vec.filled<f64>(tbl_len, 0.0)
+    let any_nonzero = false
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        let sid_i = sid_u.to_i32()
+        let combined = match by_id.lookup(sid_i) {
+            .Some(w) => w,
+            .None => {
+                let delta: f64 = if max_mag[sid_u] > 1.0 { max_mag[sid_u] } else { 10.0 }
+                let w = probe_stat_worth(state, br, scale, sid_u.to_u16(), delta, eval_fn)
+                eval_count = eval_count + 1u64
+                by_id.insert(sid_i, w)
+                w
+            },
+        }
+        if std.f64.abs(combined) > 1e-12 {
+            jac[sid_u] = combined
+            any_nonzero = true
+        }
+    }
+    finalize_node_weights_from_jac(csr, jac.view_of(), any_nonzero)
+}
+
+/// Batched variant of `compute_live_jewel_node_weights_memo` evaluating all uncached
+/// probes in a single `batch_eval_fn` call.
+pub fn compute_live_jewel_node_weights_batch(
+    state: sebbuild.poe_types.BuildState,
+    br: sebbuild.poe_types.SimResult,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    mut by_id: std.Map<i32, f64>,
+    mut eval_count: u64,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
+    candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> std.Map<i32, f64> {
+    if csr.stat_ids.len() == 0u64 {
+        return node_weights_fallback(csr)
+    }
+    let scale = worth_scale(br, curve)
+    let (tbl_len, present, max_mag) = collect_node_weight_targets(csr, raw_to_idx, candidate_nids)
+    let pending = Vec.new<(u64, f64)>()
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        if by_id.lookup(sid_u.to_i32()) is .None {
+            let delta: f64 = if max_mag[sid_u] > 1.0 { max_mag[sid_u] } else { 10.0 }
+            pending.push((sid_u, delta))
+        }
+    }
+    if !pending.is_empty() {
+        let probes = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending.len())
+        for p in pending.view_of() {
+            probes.push(make_probe_state(state, p.0.to_u16(), p.1))
+        }
+        let results = batch_eval_fn(probes)
+        eval_count = eval_count + pending.len()
+        for i in 0u64..pending.len() {
+            let p = pending[i]
+            let w = worth_from_probe_result(br, results[i], scale, p.1)
+            by_id.insert(p.0.to_i32(), w)
+        }
+    }
+    let jac = Vec.filled<f64>(tbl_len, 0.0)
+    let any_nonzero = false
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        let combined = by_id.lookup(sid_u.to_i32()) ?? 0.0
+        if std.f64.abs(combined) > 1e-12 {
+            jac[sid_u] = combined
+            any_nonzero = true
+        }
+    }
+    finalize_node_weights_from_jac(csr, jac.view_of(), any_nonzero)
+}
+
+/// Parallel variant of `compute_live_jewel_node_weights_memo` using `std.tasks.par_map_dynamic`.
+pub fn compute_live_jewel_node_weights_par(
+    state: sebbuild.poe_types.BuildState,
+    br: sebbuild.poe_types.SimResult,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    mut by_id: std.Map<i32, f64>,
+    mut eval_count: u64,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+    candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> std.Map<i32, f64> needs { std.tasks.Tasks } {
+    if csr.stat_ids.len() == 0u64 {
+        return node_weights_fallback(csr)
+    }
+    let scale = worth_scale(br, curve)
+    let (tbl_len, present, max_mag) = collect_node_weight_targets(csr, raw_to_idx, candidate_nids)
+    let pending = Vec.new<(u64, f64)>()
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        if by_id.lookup(sid_u.to_i32()) is .None {
+            let delta: f64 = if max_mag[sid_u] > 1.0 { max_mag[sid_u] } else { 10.0 }
+            pending.push((sid_u, delta))
+        }
+    }
+    if !pending.is_empty() {
+        let probes = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending.len())
+        for p in pending.view_of() {
+            probes.push(make_probe_state(state, p.0.to_u16(), p.1))
+        }
+        let results = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(probes.view_of(), 4u64, eval_fn)
+        eval_count = eval_count + pending.len()
+        for i in 0u64..pending.len() {
+            let p = pending[i]
+            let w = worth_from_probe_result(br, results[i], scale, p.1)
+            by_id.insert(p.0.to_i32(), w)
+        }
+    }
+    let jac = Vec.filled<f64>(tbl_len, 0.0)
+    let any_nonzero = false
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        let combined = by_id.lookup(sid_u.to_i32()) ?? 0.0
+        if std.f64.abs(combined) > 1e-12 {
+            jac[sid_u] = combined
+            any_nonzero = true
+        }
+    }
+    finalize_node_weights_from_jac(csr, jac.view_of(), any_nonzero)
+}
+
+pub fn compute_live_jewel_node_weights(
+    state: sebbuild.poe_types.BuildState,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> std.Map<i32, f64> {
+    let br = eval_fn(clone_build_state(state))
+    let by_id = std.Map.new<i32, f64>()
+    let eval_count = 0u64
+    compute_live_jewel_node_weights_memo(state, br, csr, raw_to_idx, mut by_id, mut eval_count, eval_fn, candidate_nids, curve)
 }
 
 // ---------------------------------------------------------------------------

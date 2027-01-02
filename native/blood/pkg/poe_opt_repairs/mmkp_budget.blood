@@ -1097,7 +1097,10 @@ fn pair_job_fp(
     h
 }
 
-pub fn run_coupled_2slot_and_knapsack_sweep(
+/// Batched variant of `run_coupled_2slot_and_knapsack_sweep`: collects independent
+/// candidate evaluations in Phases C1, C2, C3 (unscored probes & MMKP solutions) and
+/// runs them through `batch_eval_fn` with exact deterministic folding.
+pub fn run_coupled_2slot_and_knapsack_sweep_batch(
     item_db: sebbuild.poe_items.ItemDatabase,
     econ_db: sebbuild.poe_economy.EconomyDb,
     state: sebbuild.poe_types.BuildState,
@@ -1106,7 +1109,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
     pools: KnapSweepPools,
     cfg: CoupledSweepConfig,
     pinned_mask: u32,
-    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
 ) -> RepairOutcome {
     let cur_st = clone_build_state(state)
     let cur_sim = clone_sim_result(sim_res)
@@ -1129,20 +1132,15 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
         let pool_b = ranked_pair_pool(pools.pareto.view_of(), sl_b, pair_cap)
         if pool_a.len() == 0u64 || pool_b.len() == 0u64 { continue }
 
-        let seen_p = Vec.new<u64>()
-        let best_found = false
-        let best_sc: f64 = cur_sc
-        let best_st = clone_build_state(cur_st)
-        let best_sim = clone_sim_result(cur_sim)
+        let seen_p = std.Set.new<u64>()
+        let cands_p = Vec.new<sebbuild.poe_types.BuildState>()
 
         for it_a in pool_a {
             let fp_a = sebbuild.poe_opt_io.item_fingerprint(it_a)
             for it_b in pool_b {
                 let fp_b = sebbuild.poe_opt_io.item_fingerprint(it_b)
                 let pk = pair_job_fp(sl_a, fp_a, sl_b, fp_b)
-                let dup = for sp in seen_p { if sp == pk { break true } } else { false }
-                if dup { continue }
-                seen_p.push(pk)
+                if !seen_p.insert(pk) { continue }
                 let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 2] = [
                     (sl_a, sebbuild.poe_gear_synth.clone_literal_item(it_a)),
                     (sl_b, sebbuild.poe_gear_synth.clone_literal_item(it_b)),
@@ -1151,23 +1149,33 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                 if loses_boots_floor(cur_st, cand, stage) { continue }
                 let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
                 if !ok_b { continue }
-                let r_c = eval_fn(cand)
-                evals = evals + 1i32
+                cands_p.push(cand)
+            }
+        }
+        if !cands_p.is_empty() {
+            let results_p = batch_eval_fn(cands_p.clone())
+            evals = evals + cands_p.len().to_i32()
+            let best_found = false
+            let best_sc: f64 = cur_sc
+            let best_st = clone_build_state(cur_st)
+            let best_sim = clone_sim_result(cur_sim)
+            for ci in 0u64..cands_p.len() {
+                let r_c = results_p[ci].clone()
                 if cur_sim.legal && !r_c.legal { continue }
                 let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
                 if sc_c > best_sc + SCORE_EPS {
                     best_found = true
                     best_sc = sc_c
-                    best_st = cand
+                    best_st = cands_p[ci].clone()
                     best_sim = r_c
                 }
             }
-        }
-        if best_found {
-            cur_st = best_st
-            cur_sim = best_sim
-            cur_sc = best_sc
-            changed = true
+            if best_found {
+                cur_st = best_st
+                cur_sim = best_sim.clone()
+                cur_sc = best_sc
+                changed = true
+            }
         }
     }
 
@@ -1176,7 +1184,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
         .Some(cap) => {
             if pools.over_budget_hi.len() > 0u64 && pools.cheap.len() > 0u64 {
                 let (_ok_now, cur_total, _bd_now) = whole_build_cost_within_budget(econ_db, cur_st, stage)
-                let seen_kj = Vec.new<u64>()
+                let seen_kj = std.Set.new<u64>()
                 let knap_jobs = Vec.new<sebbuild.poe_types.BuildState>()
                 let max_kj = if cfg.max_knap_jobs > 0u64 { cfg.max_knap_jobs } else { 128u64 }
 
@@ -1200,42 +1208,44 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                         if freed + RES_EPS < excess { continue }
                         let fp_lo = sebbuild.poe_opt_io.item_fingerprint(lo.item)
                         let pk = pair_job_fp(hi.slot, fp_hi, lo.slot, fp_lo)
-                        let dup = for sp in seen_kj { if sp == pk { break true } } else { false }
-                        if dup { continue }
+                        if seen_kj.contains(pk) { continue }
                         let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 2] = [
                             (hi.slot, sebbuild.poe_gear_synth.clone_literal_item(hi.item)),
                             (lo.slot, sebbuild.poe_gear_synth.clone_literal_item(lo.item)),
                         ]
                         let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) else { continue }
-                        seen_kj.push(pk)
+                        seen_kj.insert(pk)
+                        if loses_boots_floor(cur_st, cand, stage) { continue }
+                        let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
+                        if !ok_b { continue }
                         knap_jobs.push(cand)
                     }
                 }
 
-                let best_found = false
-                let best_sc: f64 = cur_sc
-                let best_st_k = clone_build_state(cur_st)
-                let best_sim_k = clone_sim_result(cur_sim)
-                for cand in knap_jobs {
-                    if loses_boots_floor(cur_st, cand, stage) { continue }
-                    let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
-                    if !ok_b { continue }
-                    let r_c = eval_fn(cand)
-                    evals = evals + 1i32
-                    if cur_sim.legal && !r_c.legal { continue }
-                    let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
-                    if sc_c > best_sc + SCORE_EPS {
-                        best_found = true
-                        best_sc = sc_c
-                        best_st_k = clone_build_state(cand)
-                        best_sim_k = clone_sim_result(r_c)
+                if !knap_jobs.is_empty() {
+                    let results_k = batch_eval_fn(knap_jobs.clone())
+                    evals = evals + knap_jobs.len().to_i32()
+                    let best_found = false
+                    let best_sc: f64 = cur_sc
+                    let best_st_k = clone_build_state(cur_st)
+                    let best_sim_k = clone_sim_result(cur_sim)
+                    for ci in 0u64..knap_jobs.len() {
+                        let r_c = results_k[ci].clone()
+                        if cur_sim.legal && !r_c.legal { continue }
+                        let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
+                        if sc_c > best_sc + SCORE_EPS {
+                            best_found = true
+                            best_sc = sc_c
+                            best_st_k = knap_jobs[ci].clone()
+                            best_sim_k = r_c
+                        }
                     }
-                }
-                if best_found {
-                    cur_st = clone_build_state(best_st_k)
-                    cur_sim = clone_sim_result(best_sim_k)
-                    cur_sc = best_sc
-                    changed = true
+                    if best_found {
+                        cur_st = best_st_k
+                        cur_sim = best_sim_k.clone()
+                        cur_sc = best_sc
+                        changed = true
+                    }
                 }
             }
         }
@@ -1244,7 +1254,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
 
     // Phase C3: Multi-slot MMKP coupled reallocation (supports Kalandra's Touch RingPair).
     // FIX W21:
-    //   1) Compute REAL score deltas for `cheap_pool` entries without precomputed score via `eval_fn`.
+    //   1) Compute REAL score deltas for `cheap_pool` entries without precomputed score via `batch_eval_fn`.
     //   2) Always include/merge `min_hamming=1` solutions so single-group and RingPair upgrades are never missed!
     let (_ok_m, cur_total_m, _bd_m) = whole_build_cost_within_budget(econ_db, cur_st, stage)
     let all_slots = Vec.new<sebbuild.poe_types.ItemSlot>()
@@ -1264,22 +1274,61 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
         }
     }
 
-    let slot_list_items = Vec.new<Vec<(sebbuild.poe_types.LiteralItem, f64, f64)>>()
-    let real_delta_cache_fp = Vec.new<(sebbuild.poe_types.ItemSlot, u64)>()
-    let real_delta_cache_val = Vec.new<f64>()
+    // Collect all uncached probes across `all_slots` first and evaluate in one batch.
+    let real_delta_cache = std.Map.new<u64, f64>()
+    let probe_keys = Vec.new<u64>()
+    let probe_states = Vec.new<sebbuild.poe_types.BuildState>()
+    let probe_queued = std.Set.new<u64>()
+    for sl in all_slots {
+        let inc_fp_opt: Option<u64> = match get_item_clone(cur_st.items.view_of(), sl) {
+            .Some(inc_it) => .Some(sebbuild.poe_opt_io.item_fingerprint(inc_it)),
+            .None => .None,
+        }
+        let seen_q = std.Set.new<u64>()
+        if inc_fp_opt is .Some(ifp) { seen_q.insert(ifp) }
+        for src_kind in [0i32, 1i32, 2i32] {
+            let src = if src_kind == 0i32 { pools.pareto.view_of() } else if src_kind == 1i32 { pools.over_budget_hi.view_of() } else { pools.cheap.view_of() }
+            for e in src {
+                if e.slot != sl || e.has_score { continue }
+                let fp = sebbuild.poe_opt_io.item_fingerprint(e.item)
+                if seen_q.contains(fp) { continue }
+                let ck = sebbuild.poe_opt_io.fnv1a_u64(sebbuild.poe_opt_io.fnv1a_u64(sebbuild.poe_opt_io.FNV_OFFSET_BASIS, sl.index()), fp)
+                if probe_queued.insert(ck) {
+                    let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, sebbuild.poe_gear_synth.clone_literal_item(e.item))]
+                    match apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) {
+                        .Some(probe) => {
+                            probe_keys.push(ck)
+                            probe_states.push(probe)
+                        }
+                        .None => {
+                            real_delta_cache.insert(ck, -1e6)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !probe_states.is_empty() {
+        let probe_results = batch_eval_fn(probe_states)
+        evals = evals + probe_keys.len().to_i32()
+        for pi in 0u64..probe_keys.len() {
+            real_delta_cache.insert(probe_keys[pi], free_search_score(probe_results[pi], stage, cfg.ehp_bonus_weight, 0.0) - cur_sc)
+        }
+    }
 
+    let slot_list_items = Vec.new<Vec<(sebbuild.poe_types.LiteralItem, f64, f64)>>()
     let r1_has_kt = false
     let r2_has_kt = false
 
     for sl in all_slots {
         let entries_sl = Vec.new<(sebbuild.poe_types.LiteralItem, f64, f64)>()
-        let seen_fp = Vec.new<u64>()
+        let seen_fp = std.Set.new<u64>()
         match get_item_clone(cur_st.items.view_of(), sl) {
             .Some(inc_it) => {
                 let inc_cost = single_item_cost_div(econ_db, inc_it, stage.tier)
                 if sl == .Ring1 && item_is_kalandra(inc_it) { r1_has_kt = true }
                 if sl == .Ring2 && item_is_kalandra(inc_it) { r2_has_kt = true }
-                seen_fp.push(sebbuild.poe_opt_io.item_fingerprint(inc_it))
+                seen_fp.insert(sebbuild.poe_opt_io.item_fingerprint(inc_it))
                 entries_sl.push((sebbuild.poe_gear_synth.clone_literal_item(inc_it), 0.0, inc_cost))
             }
             .None => {}
@@ -1297,41 +1346,18 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
             for e in src {
                 if e.slot != sl { continue }
                 let fp = sebbuild.poe_opt_io.item_fingerprint(e.item)
-                let dup = for sfp in seen_fp { if sfp == fp { break true } } else { false }
-                if dup { continue }
+                if seen_fp.contains(fp) { continue }
                 if sl == .Ring1 && item_is_kalandra(e.item) { r1_has_kt = true }
                 if sl == .Ring2 && item_is_kalandra(e.item) { r2_has_kt = true }
 
                 let dv: f64 = if e.has_score {
                     e.score - cur_sc
                 } else {
-                    // FIX W21: Compute real delta score via eval_fn (cached by (slot, fp)).
-                    let found_c = -1i32
-                    for ci in 0u64..real_delta_cache_fp.len() {
-                        if real_delta_cache_fp[ci].0 == sl && real_delta_cache_fp[ci].1 == fp {
-                            found_c = ci.to_i32()
-                            break
-                        }
-                    }
-                    if found_c >= 0i32 {
-                        real_delta_cache_val[found_c.to_u64()]
-                    } else {
-                        let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, sebbuild.poe_gear_synth.clone_literal_item(e.item))]
-                        let computed: f64 = match apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) {
-                            .Some(probe) => {
-                                let rp = eval_fn(probe)
-                                evals = evals + 1i32
-                                free_search_score(rp, stage, cfg.ehp_bonus_weight, 0.0) - cur_sc
-                            }
-                            .None => -1e6,
-                        }
-                        real_delta_cache_fp.push((sl, fp))
-                        real_delta_cache_val.push(computed)
-                        computed
-                    }
+                    let ck = sebbuild.poe_opt_io.fnv1a_u64(sebbuild.poe_opt_io.fnv1a_u64(sebbuild.poe_opt_io.FNV_OFFSET_BASIS, sl.index()), fp)
+                    real_delta_cache.lookup(ck) ?? -1e6
                 }
                 if dv > -1e5 {
-                    seen_fp.push(fp)
+                    seen_fp.insert(fp)
                     entries_sl.push((sebbuild.poe_gear_synth.clone_literal_item(e.item), dv, e.cost_div))
                 }
             }
@@ -1474,11 +1500,8 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                 dedup_merge_solutions(mut sols, sols_1.view_of())
             }
 
-            let best_found = false
-            let best_sc: f64 = cur_sc
-            let best_st = clone_build_state(cur_st)
-            let best_sim = clone_sim_result(cur_sim)
-            let seen_c3 = Vec.new<u64>()
+            let seen_c3 = std.Set.new<u64>()
+            let c3_cands = Vec.new<sebbuild.poe_types.BuildState>()
             let min_iir_c3: f64 = stage.min_item_rarity
             let cur_iir_ok_c3 = min_iir_c3 <= 0.0 || cur_sim.item_rarity_pct >= min_iir_c3 - RES_EPS
 
@@ -1505,32 +1528,58 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                         fp_c3 = sebbuild.poe_opt_io.fnv1a_u64(fp_c3, fpu)
                     }
                 }
-                let dup = for sf in seen_c3 { if sf == fp_c3 { break true } } else { false }
-                if dup { continue }
-                seen_c3.push(fp_c3)
+                if !seen_c3.insert(fp_c3) { continue }
                 let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, updates.view_of(), attr_bud, pinned_mask) else { continue }
                 if loses_boots_floor(cur_st, cand, stage) { continue }
                 let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
                 if !ok_b { continue }
-                let r_c = eval_fn(cand)
-                evals = evals + 1i32
-                if cur_sim.legal && !r_c.legal { continue }
-                if cur_iir_ok_c3 && min_iir_c3 > 0.0 && r_c.item_rarity_pct < min_iir_c3 - RES_EPS { continue }
-                let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
-                if sc_c > best_sc + SCORE_EPS {
-                    best_found = true
-                    best_sc = sc_c
-                    best_st = cand
-                    best_sim = r_c
-                }
+                c3_cands.push(cand)
             }
-            if best_found {
-                cur_st = best_st
-                cur_sim = best_sim
-                changed = true
+            if !c3_cands.is_empty() {
+                let c3_results = batch_eval_fn(c3_cands.clone())
+                evals = evals + c3_cands.len().to_i32()
+                let best_found = false
+                let best_sc: f64 = cur_sc
+                let best_st = clone_build_state(cur_st)
+                let best_sim = clone_sim_result(cur_sim)
+                for ci in 0u64..c3_cands.len() {
+                    let r_c = c3_results[ci].clone()
+                    if cur_sim.legal && !r_c.legal { continue }
+                    if cur_iir_ok_c3 && min_iir_c3 > 0.0 && r_c.item_rarity_pct < min_iir_c3 - RES_EPS { continue }
+                    let sc_c: f64 = free_search_score(r_c, stage, cfg.ehp_bonus_weight, 0.0)
+                    if sc_c > best_sc + SCORE_EPS {
+                        best_found = true
+                        best_sc = sc_c
+                        best_st = c3_cands[ci].clone()
+                        best_sim = r_c
+                    }
+                }
+                if best_found {
+                    cur_st = best_st
+                    cur_sim = best_sim.clone()
+                    changed = true
+                }
             }
         }
     }
 
     RepairOutcome { state: cur_st, sim: cur_sim, changed: changed, evals: evals }
+}
+
+pub fn run_coupled_2slot_and_knapsack_sweep(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    econ_db: sebbuild.poe_economy.EconomyDb,
+    state: sebbuild.poe_types.BuildState,
+    sim_res: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    pools: KnapSweepPools,
+    cfg: CoupledSweepConfig,
+    pinned_mask: u32,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+) -> RepairOutcome {
+    run_coupled_2slot_and_knapsack_sweep_batch(item_db, econ_db, state, sim_res, stage, pools, cfg, pinned_mask, |states| {
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(states.len())
+        for s in states { out.push(eval_fn(s)) }
+        out
+    })
 }

@@ -15,20 +15,10 @@ pub fn worth_scale(br: sebbuild.poe_types.SimResult, curve: Option<sebbuild.poe_
     }
 }
 
-/// The gain from one point of a stat, measured by adding `delta` of it.
-pub fn probe_stat_worth(
-    state: sebbuild.poe_types.BuildState, br: sebbuild.poe_types.SimResult, scale: WorthScale, sid: u16, delta: f64,
-    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+/// Compute the per-point worth score from a baseline result and a probe result.
+pub fn worth_from_probe_result(
+    br: sebbuild.poe_types.SimResult, rp: sebbuild.poe_types.SimResult, scale: WorthScale, delta: f64,
 ) -> f64 {
-    let probe = clone_build_state(state)
-    probe.jewels.push(sebbuild.poe_types.JewelRecord {
-        kind: .StandardRare,
-        socket_nid: -999i32,
-        name: "__probe__",
-        base_name: "Emerald",
-        stats: [sebbuild.poe_types.StatDelta { id: sid, val: delta }],
-    })
-    let rp = eval_fn(probe)
     if !rp.legal && br.legal { return 0.0 }
     let d_mana: f64 = 0.01 * ((rp.boss_timeline.min_mana_pct - br.boss_timeline.min_mana_pct) + (rp.clear_timeline.min_mana_pct - br.clear_timeline.min_mana_pct))
     (
@@ -39,6 +29,29 @@ pub fn probe_stat_worth(
         + scale.ehp * log_delta(rp.survival(), br.survival())
         + 0.30 * d_mana
     ) / delta
+}
+
+/// Build a state carrying a single temporary probe jewel for `sid` with magnitude `delta`.
+pub fn make_probe_state(state: sebbuild.poe_types.BuildState, sid: u16, delta: f64) -> sebbuild.poe_types.BuildState {
+    let probe = clone_build_state(state)
+    probe.jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: -999i32,
+        name: "__probe__",
+        base_name: "Emerald",
+        stats: [sebbuild.poe_types.StatDelta { id: sid, val: delta }],
+    })
+    probe
+}
+
+/// The gain from one point of a stat, measured by adding `delta` of it.
+pub fn probe_stat_worth(
+    state: sebbuild.poe_types.BuildState, br: sebbuild.poe_types.SimResult, scale: WorthScale, sid: u16, delta: f64,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+) -> f64 {
+    let probe = make_probe_state(state, sid, delta)
+    let rp = eval_fn(probe)
+    worth_from_probe_result(br, rp, scale, delta)
 }
 
 // Passives a Historic jewel can put on a notable, on top of what other jewels roll.
@@ -76,13 +89,13 @@ priv fn note_roll(mut out: std.Map<str, f64>, key: str, roll: f64) {
     if roll > (out.lookup_str(key) ?? 0.0) { out.insert(key.clone(), roll) }
 }
 
-/// The worth of one point of every stat a jewel can carry, by its jewel stat name.
-pub fn measure_stat_worth(
+/// The worth of one point of every stat a jewel can carry, reusing and populating a shared `sid -> worth` memo.
+pub fn measure_stat_worth_memo(
     state: sebbuild.poe_types.BuildState, br: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec,
-    mut evals: u64, eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    mut evals: u64, mut by_id: std.Map<i32, f64>,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> std.Map<str, f64> {
     let scale = worth_scale(br, stage.ehp_curve())
-    let by_id = std.Map.new<i32, f64>()
     let out = std.Map.new<str, f64>()
     for e in jewel_stat_rolls().entries() {
         let .Some(sid) = sebbuild.poe_jewels.resolve_jewel_stat_id(e.0) else { continue }
@@ -98,6 +111,92 @@ pub fn measure_stat_worth(
         out.insert(e.0.clone(), worth)
     }
     out
+}
+
+/// Batched variant of `measure_stat_worth_memo`: prepares all uncached probes up front
+/// and evaluates them via a single `batch_eval_fn` call (e.g., parallel with `PreparedGear`).
+pub fn measure_stat_worth_batch(
+    state: sebbuild.poe_types.BuildState, br: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec,
+    mut evals: u64, mut by_id: std.Map<i32, f64>,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
+) -> std.Map<str, f64> {
+    let scale = worth_scale(br, stage.ehp_curve())
+    let pending_keys = Vec.new<(str, i32, f64)>()
+    let pending_sids = Vec.new<(i32, f64)>()
+    let queued = std.Set.new<i32>()
+    for e in jewel_stat_rolls().entries() {
+        let .Some(sid) = sebbuild.poe_jewels.resolve_jewel_stat_id(e.0) else { continue }
+        let sid_i = sid.to_i32()
+        pending_keys.push((e.0.clone(), sid_i, e.1))
+        if by_id.lookup(sid_i) is .None && queued.insert(sid_i) {
+            pending_sids.push((sid_i, e.1))
+        }
+    }
+    if !pending_sids.is_empty() {
+        let probes = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending_sids.len())
+        for p in pending_sids.view_of() {
+            probes.push(make_probe_state(state, p.0.to_u16(), p.1))
+        }
+        let results = batch_eval_fn(probes)
+        evals += pending_sids.len()
+        for i in 0u64..pending_sids.len() {
+            let p = pending_sids[i]
+            let w = worth_from_probe_result(br, results[i], scale, p.1)
+            by_id.insert(p.0, w)
+        }
+    }
+    let out = std.Map.new<str, f64>()
+    for pk in pending_keys.view_of() {
+        out.insert(pk.0.clone(), by_id.lookup(pk.1) ?? 0.0)
+    }
+    out
+}
+
+/// Parallel variant of `measure_stat_worth_memo` using `std.tasks.par_map_dynamic`.
+pub fn measure_stat_worth_par(
+    state: sebbuild.poe_types.BuildState, br: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec,
+    mut evals: u64, mut by_id: std.Map<i32, f64>,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+) -> std.Map<str, f64> needs { std.tasks.Tasks } {
+    let scale = worth_scale(br, stage.ehp_curve())
+    let pending_keys = Vec.new<(str, i32, f64)>()
+    let pending_sids = Vec.new<(i32, f64)>()
+    let queued = std.Set.new<i32>()
+    for e in jewel_stat_rolls().entries() {
+        let .Some(sid) = sebbuild.poe_jewels.resolve_jewel_stat_id(e.0) else { continue }
+        let sid_i = sid.to_i32()
+        pending_keys.push((e.0.clone(), sid_i, e.1))
+        if by_id.lookup(sid_i) is .None && queued.insert(sid_i) {
+            pending_sids.push((sid_i, e.1))
+        }
+    }
+    if !pending_sids.is_empty() {
+        let probes = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending_sids.len())
+        for p in pending_sids.view_of() {
+            probes.push(make_probe_state(state, p.0.to_u16(), p.1))
+        }
+        let results = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(probes.view_of(), 4u64, eval_fn)
+        evals += pending_sids.len()
+        for i in 0u64..pending_sids.len() {
+            let p = pending_sids[i]
+            let w = worth_from_probe_result(br, results[i], scale, p.1)
+            by_id.insert(p.0, w)
+        }
+    }
+    let out = std.Map.new<str, f64>()
+    for pk in pending_keys.view_of() {
+        out.insert(pk.0.clone(), by_id.lookup(pk.1) ?? 0.0)
+    }
+    out
+}
+
+/// The worth of one point of every stat a jewel can carry, by its jewel stat name.
+pub fn measure_stat_worth(
+    state: sebbuild.poe_types.BuildState, br: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec,
+    mut evals: u64, eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+) -> std.Map<str, f64> {
+    let by_id = std.Map.new<i32, f64>()
+    measure_stat_worth_memo(state, br, stage, mut evals, mut by_id, eval_fn)
 }
 
 pub fn worth_of(worth: std.Map<str, f64>, stat_key: str, value: f64) -> f64 { (worth.lookup_str(stat_key) ?? 0.0) * value }

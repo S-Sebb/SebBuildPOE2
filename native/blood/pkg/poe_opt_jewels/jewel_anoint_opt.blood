@@ -488,7 +488,18 @@ priv fn solve_joint_jewel_assignment(
 // Per-Socket Candidate Evaluation Helper (uses shared `TimelessSeedCache`)
 // ---------------------------------------------------------------------------
 
-priv fn score_candidates_for_socket(
+priv struct PendingSocketCand {
+    jewel: sebbuild.poe_jewels.Jewel,
+    disc_nodes: Vec<i32>,
+    cost_div: f64,
+    gs_flag: i32,
+    res_df: f64,
+    res_dc: f64,
+    res_dl: f64,
+    state: sebbuild.poe_types.BuildState,
+}
+
+priv fn score_candidates_for_socket_batch(
     base_st_s: sebbuild.poe_types.BuildState,
     base_res_s: sebbuild.poe_types.SimResult,
     old_jewels: [sebbuild.poe_types.JewelRecord],
@@ -502,11 +513,11 @@ priv fn score_candidates_for_socket(
     worth: std.Map<str, f64>,
     mut seed_cache: TimelessSeedCache,
     mut eval_count: u64,
-    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
 ) -> Vec<ScoredSocketCand> {
     let base_val = eval_build_score(base_res_s, ctx.stage)
     let seen = std.Set.new<str>()
-    let out = Vec.new<ScoredSocketCand>()
+    let pending = Vec.new<PendingSocketCand>()
 
     // 1. Preserve any valid pre-existing jewel for this socket.
     for orec in old_jewels {
@@ -522,22 +533,15 @@ priv fn score_candidates_for_socket(
                 let kk = "${jewel_key(ojw)}|disc="
                 if seen.insert(kk) {
                     let tr = set_jewel_on_state(base_st_s, socket_nid, ojw, ctx.geom)
-                    let r = eval_fn(clone_build_state(tr))
-                    eval_count = eval_count + 1u64
-                    let tv = eval_build_score(r, ctx.stage)
                     let rd = jewel_res_delta(ojw)
-                    out.push(ScoredSocketCand {
+                    pending.push(PendingSocketCand {
                         jewel: ojw.clone(),
                         disc_nodes: Vec.new<i32>(),
-                        delta_val: tv - base_val,
-                        total_val: tv,
                         cost_div: estimate_single_jewel_cost(ojw, ctx),
-                        limit_mask: (0u64, 0u64),
                         gs_flag: if ojw.family() == "grand_spectrum" { 1i32 } else { 0i32 },
                         res_df: rd.0,
                         res_dc: rd.1,
                         res_dl: rd.2,
-                        sim_res: r,
                         state: tr,
                     })
                 }
@@ -567,22 +571,15 @@ priv fn score_candidates_for_socket(
         let kk = "${jewel_key(rjw)}|disc="
         if !seen.insert(kk) { continue }
         let tr = set_jewel_on_state(base_st_s, socket_nid, rjw, ctx.geom)
-        let r = eval_fn(clone_build_state(tr))
-        eval_count = eval_count + 1u64
-        let tv = eval_build_score(r, ctx.stage)
         let rd = jewel_res_delta(rjw)
-        out.push(ScoredSocketCand {
+        pending.push(PendingSocketCand {
             jewel: rjw.clone(),
             disc_nodes: Vec.new<i32>(),
-            delta_val: tv - base_val,
-            total_val: tv,
             cost_div: estimate_single_jewel_cost(rjw, ctx),
-            limit_mask: (0u64, 0u64),
             gs_flag: 0i32,
             res_df: rd.0,
             res_dc: rd.1,
             res_dl: rd.2,
-            sim_res: r,
             state: tr,
         })
     }
@@ -597,21 +594,14 @@ priv fn score_candidates_for_socket(
                     let kk = "${jewel_key(ujw)}|disc="
                     for dn in plan.disc_nodes { kk = "${kk}${dn}," }
                     if !seen.insert(kk) { continue }
-                    let r = eval_fn(clone_build_state(plan.state))
-                    eval_count = eval_count + 1u64
-                    let tv = eval_build_score(r, ctx.stage)
-                    out.push(ScoredSocketCand {
+                    pending.push(PendingSocketCand {
                         jewel: ujw.clone(),
                         disc_nodes: plan.disc_nodes.clone(),
-                        delta_val: tv - base_val,
-                        total_val: tv,
                         cost_div: estimate_single_jewel_cost(ujw, ctx),
-                        limit_mask: (0u64, 0u64),
                         gs_flag: 0i32,
                         res_df: 0.0,
                         res_dc: 0.0,
                         res_dl: 0.0,
-                        sim_res: r,
                         state: clone_build_state(plan.state),
                     })
                 }
@@ -625,22 +615,15 @@ priv fn score_candidates_for_socket(
                     let kk = "${jewel_key(ujw)}|disc="
                     for dn in plan.disc_nodes { kk = "${kk}${dn}," }
                     if !seen.insert(kk) { continue }
-                    let r = eval_fn(clone_build_state(plan.state))
-                    eval_count = eval_count + 1u64
-                    let tv = eval_build_score(r, ctx.stage)
                     let rd = jewel_res_delta(ujw)
-                    out.push(ScoredSocketCand {
+                    pending.push(PendingSocketCand {
                         jewel: ujw.clone(),
                         disc_nodes: plan.disc_nodes.clone(),
-                        delta_val: tv - base_val,
-                        total_val: tv,
                         cost_div: estimate_single_jewel_cost(ujw, ctx),
-                        limit_mask: (0u64, 0u64),
                         gs_flag: 0i32,
                         res_df: rd.0,
                         res_dc: rd.1,
                         res_dl: rd.2,
-                        sim_res: r,
                         state: clone_build_state(plan.state),
                     })
                 }
@@ -652,28 +635,48 @@ priv fn score_candidates_for_socket(
                 let kk = "${jewel_key(ujw)}|disc="
                 if !seen.insert(kk) { continue }
                 let tr = set_jewel_on_state(base_st_s, socket_nid, ujw, ctx.geom)
-                let r = eval_fn(clone_build_state(tr))
-                eval_count = eval_count + 1u64
-                let tv = eval_build_score(r, ctx.stage)
                 let rd = jewel_res_delta(ujw)
-                out.push(ScoredSocketCand {
+                pending.push(PendingSocketCand {
                     jewel: ujw.clone(),
                     disc_nodes: Vec.new<i32>(),
-                    delta_val: tv - base_val,
-                    total_val: tv,
                     cost_div: estimate_single_jewel_cost(ujw, ctx),
-                    limit_mask: (0u64, 0u64),
                     gs_flag: if ujw.family() == "grand_spectrum" { 1i32 } else { 0i32 },
                     res_df: rd.0,
                     res_dc: rd.1,
                     res_dl: rd.2,
-                    sim_res: r,
                     state: tr,
                 })
             }
         }
     }
 
+    let out = Vec.with_capacity<ScoredSocketCand>(pending.len())
+    if pending.is_empty() { return out }
+    let states = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending.len())
+    for p in pending.view_of() {
+        states.push(clone_build_state(p.state))
+    }
+    let results = batch_eval_fn(states)
+    eval_count = eval_count + pending.len()
+    for i in 0u64..pending.len() {
+        let p = pending[i]
+        let r = results[i]
+        let tv = eval_build_score(r, ctx.stage)
+        out.push(ScoredSocketCand {
+            jewel: p.jewel.clone(),
+            disc_nodes: p.disc_nodes.clone(),
+            delta_val: tv - base_val,
+            total_val: tv,
+            cost_div: p.cost_div,
+            limit_mask: (0u64, 0u64),
+            gs_flag: p.gs_flag,
+            res_df: p.res_df,
+            res_dc: p.res_dc,
+            res_dl: p.res_dl,
+            sim_res: r.clone(),
+            state: p.state.clone(),
+        })
+    }
     out
 }
 
@@ -734,10 +737,14 @@ priv fn make_placeholder_jewel(
 // `base_st_s` stats & reusing `TimelessSeedCache` across joint -> fallback!
 // ---------------------------------------------------------------------------
 
-pub fn optimize_jewels(
+/// Batched variant of `optimize_jewels`: shares a single `sid -> worth` Jacobian memo
+/// across `compute_live_jewel_node_weights` and `measure_stat_worth`, reuses baseline
+/// results when unchanged, reuses socket-0's scored candidates on sequential fallback,
+/// and evaluates candidate sets via `batch_eval_fn`.
+pub fn optimize_jewels_batch(
     state: sebbuild.poe_types.BuildState,
     ctx: JewelOptContext,
-    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, JewelOptStats) {
     let stats = JewelOptStats {}
     let alloc_arr = collect_all_alloc_raw_sorted_vec(state)
@@ -752,7 +759,7 @@ pub fn optimize_jewels(
     if raw_sockets.len() == 0u64 {
         let st0 = clone_build_state(state)
         st0.jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
-        let r0 = eval_fn(clone_build_state(st0))
+        let r0 = batch_eval_fn([clone_build_state(st0)])[0u64].clone()
         stats.eval_count = stats.eval_count + 1u64
         return (st0, r0, stats)
     }
@@ -780,8 +787,6 @@ pub fn optimize_jewels(
     let jewel_cost_cap = budget_cap_for_jewels(ctx)
 
     let orig_st = clone_build_state(state)
-    let orig_res = eval_fn(clone_build_state(orig_st))
-    stats.eval_count = stats.eval_count + 1u64
     let orig_j_cost: f64 = 0.0
     for r in orig_st.jewels {
         match jewel_record_to_jewel(r) {
@@ -793,25 +798,43 @@ pub fn optimize_jewels(
     let cur_st = clone_build_state(state)
     cur_st.jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
     cur_st.disconnected_nodes = Vec.new<i32>()
-    let cur_res = eval_fn(clone_build_state(cur_st))
-    stats.eval_count = stats.eval_count + 1u64
+    let same_base = orig_st.jewels.is_empty() && orig_st.disconnected_nodes.is_empty()
+    let (orig_res, cur_res) = if same_base {
+        let r0 = batch_eval_fn([clone_build_state(cur_st)])[0u64].clone()
+        stats.eval_count = stats.eval_count + 1u64
+        (r0.clone(), r0)
+    } else {
+        let base_rs = batch_eval_fn([clone_build_state(orig_st), clone_build_state(cur_st)])
+        stats.eval_count = stats.eval_count + 2u64
+        (base_rs[0u64].clone(), base_rs[1u64].clone())
+    }
 
-    // Precompute live node weights once.
+    // Shared `sid -> per_point_worth` Jacobian memo across node weights & stat worth!
+    let sid_memo = std.Map.new<i32, f64>()
+
+    // Precompute live node weights once, reusing `cur_res` (no 3rd baseline eval!).
     let live_weights = match ctx.node_weights {
         .Some(w) => w.clone(),
         .None => {
             if ctx.config.is_fast {
                 node_weights_fallback(ctx.csr)
             } else {
-                compute_live_jewel_node_weights(cur_st, ctx.csr, ctx.raw_to_idx, eval_fn, [], ctx.stage.ehp_curve())
+                let lw_evals = 0u64
+                compute_live_jewel_node_weights_batch(
+                    cur_st, cur_res, ctx.csr, ctx.raw_to_idx, mut sid_memo, mut lw_evals,
+                    batch_eval_fn, [], ctx.stage.ehp_curve(),
+                )
             }
         }
     }
 
-    let worth = measure_stat_worth(cur_st, cur_res, ctx.stage, mut stats.eval_count, eval_fn)
+    let worth = measure_stat_worth_batch(cur_st, cur_res, ctx.stage, mut stats.eval_count, mut sid_memo, batch_eval_fn)
 
     // Shared TimelessSeedCache across joint -> sequential fallback (W21 perf fix!).
     let seed_cache = TimelessSeedCache.new()
+    // Retain socket-0's scored candidates from the joint pass so sequential fallback
+    // does not re-evaluate identical candidates against the identical `cur_st`.
+    let sock0_scored: Option<Vec<ScoredSocketCand>> = .None
 
     let use_joint = if ctx.joint_assign < 0i32 {
         is_full && sockets.len() >= 2u64 && !ctx.stage.is_campaign()
@@ -825,13 +848,17 @@ pub fn optimize_jewels(
         let all_ok = true
         let gs_sap_socks = 0i32
 
-        for sid in sockets {
+        for s_pos in 0u64..sockets.len() {
+            let sid = sockets[s_pos]
             let empty_used = std.Set.new<str>()
-            let scored_s = score_candidates_for_socket(
+            let scored_s = score_candidates_for_socket_batch(
                 cur_st, cur_res, orig_st.jewels.view_of(), sid, empty_used,
                 mm, rq, is_full, ctx, live_weights, worth, mut seed_cache,
-                mut stats.eval_count, eval_fn,
+                mut stats.eval_count, batch_eval_fn,
             )
+            if s_pos == 0u64 {
+                sock0_scored = .Some(scored_s.clone())
+            }
             if scored_s.len() == 0u64 {
                 all_ok = false
                 break
@@ -1045,6 +1072,7 @@ pub fn optimize_jewels(
             let disc_jws = Vec.new<(i32, sebbuild.poe_jewels.Jewel, Vec<i32>)>()
             let all_jws = Vec.new<sebbuild.poe_jewels.Jewel>()
 
+            let joint_cands = Vec.new<sebbuild.poe_types.BuildState>()
             for sol in sols {
                 let cand_j = clone_build_state(cur_st)
                 cand_j.jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
@@ -1093,50 +1121,65 @@ pub fn optimize_jewels(
                 if !lv.valid { continue }
                 let tot_jc = estimate_loadout_jewel_cost(all_jws.view_of(), ctx)
                 if !budget_ok(tot_jc, jewel_cost_cap) { continue }
-
-                let r_j = eval_fn(clone_build_state(cand_j))
-                stats.eval_count = stats.eval_count + 1u64
-                if !has_best_j || is_result_strictly_better(r_j, best_j_res, 1e-6, min_fun) {
-                    has_best_j = true
-                    best_j_st = cand_j
-                    best_j_res = r_j
+                joint_cands.push(cand_j)
+            }
+            if !joint_cands.is_empty() {
+                let eval_inputs = Vec.with_capacity<sebbuild.poe_types.BuildState>(joint_cands.len())
+                for jc in joint_cands.view_of() {
+                    eval_inputs.push(clone_build_state(jc))
+                }
+                let joint_res = batch_eval_fn(eval_inputs)
+                stats.eval_count = stats.eval_count + joint_cands.len()
+                for ji in 0u64..joint_cands.len() {
+                    let r_j = joint_res[ji].clone()
+                    if !has_best_j || is_result_strictly_better(r_j, best_j_res, 1e-6, min_fun) {
+                        has_best_j = true
+                        best_j_st = joint_cands[ji].clone()
+                        best_j_res = r_j
+                    }
                 }
             }
 
             if has_best_j && ((!cur_res.legal && best_j_res.legal) || ((best_j_res.legal || !cur_res.legal) && is_result_strictly_better(best_j_res, cur_res, 1e-6, min_fun))) {
                 cur_st = best_j_st
-                cur_res = best_j_res
+                cur_res = best_j_res.clone()
                 stats.joint_solved = true
             }
         }
     }
 
-    // Sequential fallback keeping LIVE `base_st_s` (`cur_st`) stats and shared `seed_cache`!
+    // Sequential fallback keeping LIVE `base_st_s` (`cur_st`) stats, reusing socket-0's
+    // scored list from the joint pass, and sharing `seed_cache`!
     if !stats.joint_solved {
         stats.used_fallback = true
-        for sid in sockets {
-            let used_fam = std.Set.new<str>()
-            for rec in cur_st.jewels {
-                if rec.socket_nid == sid { continue }
-                match jewel_record_to_jewel(rec) {
-                    .Some(oj) => {
-                        let fam = oj.family()
-                        if oj.unique_limit() == 1i32 {
-                            used_fam.insert(fam.clone())
+        for s_pos in 0u64..sockets.len() {
+            let sid = sockets[s_pos]
+            let scored_sock = if s_pos == 0u64 && sock0_scored is .Some(cached0) {
+                cached0.clone()
+            } else {
+                let used_fam = std.Set.new<str>()
+                for rec in cur_st.jewels {
+                    if rec.socket_nid == sid { continue }
+                    match jewel_record_to_jewel(rec) {
+                        .Some(oj) => {
+                            let fam = oj.family()
+                            if oj.unique_limit() == 1i32 {
+                                used_fam.insert(fam.clone())
+                            }
+                            if fam == "heroic_tragedy" || fam == "undying_hate" {
+                                used_fam.insert("heroic_tragedy")
+                                used_fam.insert("undying_hate")
+                            }
                         }
-                        if fam == "heroic_tragedy" || fam == "undying_hate" {
-                            used_fam.insert("heroic_tragedy")
-                            used_fam.insert("undying_hate")
-                        }
+                        .None => {}
                     }
-                    .None => {}
                 }
+                score_candidates_for_socket_batch(
+                    cur_st, cur_res, orig_st.jewels.view_of(), sid, used_fam,
+                    mm, rq, is_full, ctx, live_weights, worth, mut seed_cache,
+                    mut stats.eval_count, batch_eval_fn,
+                )
             }
-            let scored_sock = score_candidates_for_socket(
-                cur_st, cur_res, orig_st.jewels.view_of(), sid, used_fam,
-                mm, rq, is_full, ctx, live_weights, worth, mut seed_cache,
-                mut stats.eval_count, eval_fn,
-            )
             if scored_sock.len() == 0u64 { continue }
 
             let has_existing = false
@@ -1219,7 +1262,7 @@ pub fn optimize_jewels(
             }
         }
         if added_ph {
-            cur_res = eval_fn(clone_build_state(cur_st))
+            cur_res = batch_eval_fn([clone_build_state(cur_st)])[0u64].clone()
             stats.eval_count = stats.eval_count + 1u64
         }
     }
@@ -1241,7 +1284,19 @@ pub fn optimize_jewels(
     if orig_res.legal && orig_bud_acc && (!cur_res.legal || is_result_strictly_better(orig_res, cur_res, 1e-6, min_fun)) {
         return (orig_st, orig_res, stats)
     }
-    (cur_st, cur_res, stats)
+    (cur_st, cur_res.clone(), stats)
+}
+
+pub fn optimize_jewels(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, JewelOptStats) {
+    optimize_jewels_batch(state, ctx, |states| {
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(states.len())
+        for s in states { out.push(eval_fn(s)) }
+        out
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -2514,12 +2569,14 @@ priv fn collect_anoints_for_mana(
     out
 }
 
-pub fn optimize_anoint(
+/// Batched variant of `optimize_anoint` evaluating all affordable anoint candidates
+/// in a single `batch_eval_fn` call with deterministic fold order.
+pub fn optimize_anoint_batch(
     state: sebbuild.poe_types.BuildState,
     ctx: JewelOptContext,
-    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
-    let base_res = eval_fn(clone_build_state(state))
+    let base_res = batch_eval_fn([clone_build_state(state)])[0u64].clone()
     let evals = 1u64
     if ctx.stage.is_campaign() {
         return (clone_build_state(state), base_res, evals)
@@ -2552,6 +2609,9 @@ pub fn optimize_anoint(
     let best_bud_ok = budget_ok(cur_anoint_cost, anoint_cap_opt)
     let best_bud_tot = cur_anoint_cost
 
+    // Collect every candidate that could possibly improve over the baseline budget state,
+    // evaluate in one batch, then fold deterministically in exact original order.
+    let pending_cands = Vec.new<(AnointCandidate, bool, sebbuild.poe_types.BuildState)>()
     for cand in cands {
         let ok_a = budget_ok(cand.cost_div, anoint_cap_opt)
         if best_bud_ok && !ok_a {
@@ -2561,8 +2621,28 @@ pub fn optimize_anoint(
             continue
         }
         let tr = set_amulet_anoint(state, am_idx, cand.raw_id, cand.name)
-        let r = eval_fn(clone_build_state(tr))
-        evals = evals + 1u64
+        pending_cands.push((cand.clone(), ok_a, tr))
+    }
+    if pending_cands.is_empty() {
+        return (best_st, best_res.clone(), evals)
+    }
+    let eval_states = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending_cands.len())
+    for pc in pending_cands.view_of() {
+        eval_states.push(clone_build_state(pc.2))
+    }
+    let eval_results = batch_eval_fn(eval_states)
+    evals = evals + pending_cands.len()
+
+    for i in 0u64..pending_cands.len() {
+        let cand = pending_cands[i].0
+        let ok_a = pending_cands[i].1
+        if best_bud_ok && !ok_a {
+            continue
+        }
+        if !best_bud_ok && cand.cost_div > best_bud_tot + 1e-6 {
+            continue
+        }
+        let r = eval_results[i].clone()
         let val_a = eval_build_score(r, ctx.stage)
         let cost_improved = (!best_bud_ok) && (r.legal || !best_res.legal) && (ok_a || cand.cost_div < best_bud_tot - 1e-6)
         if cost_improved
@@ -2573,12 +2653,102 @@ pub fn optimize_anoint(
                 && val_a > best_val + 1e-6)
         {
             best_val = val_a
-            best_st = tr
+            best_st = pending_cands[i].2.clone()
             best_res = r
             best_bud_ok = ok_a
             best_bud_tot = cand.cost_div
         }
     }
 
-    (best_st, best_res, evals)
+    (best_st, best_res.clone(), evals)
+}
+
+/// Parallel variant of `optimize_anoint` using `std.tasks.par_map_dynamic`.
+pub fn optimize_anoint_par(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.tasks.Tasks } {
+    let base_res = eval_fn(clone_build_state(state))
+    let evals = 1u64
+    if ctx.stage.is_campaign() {
+        return (clone_build_state(state), base_res, evals)
+    }
+    let am_idx = match find_amulet_index(state) {
+        .Some(i) => i,
+        .None => return (clone_build_state(state), base_res, evals),
+    }
+    for ln in state.items[am_idx].unique_lines {
+        if sebbuild.poe_tree_data.contains_sub(sebbuild.poe_tree_data.to_lower_ascii(ln), "cannot be anointed") {
+            return (clone_build_state(state), base_res, evals)
+        }
+    }
+    let cands = anoints_for_result(state, ctx, base_res)
+    let min_fun = ctx.stage.min_fun_criteria
+    let best_st = clone_build_state(state)
+    let best_res = base_res.clone()
+    let best_val = eval_build_score(base_res, ctx.stage)
+    let anoint_cap_opt: Option<f64> = match ctx.stage.budget_cap_div {
+        .Some(cap) => .Some(cap - ctx.base_non_anoint_cost_div),
+        .None => .None,
+    }
+    let cur_anoint_cost: f64 = if state.items[am_idx].anoint_name != "" {
+        sebbuild.poe_economy.estimate_anoint_cost_div(ctx.econ_db, state.items[am_idx].anoint_name, ctx.stage.tier).div
+    } else {
+        0.0
+    }
+    let best_bud_ok = budget_ok(cur_anoint_cost, anoint_cap_opt)
+    let best_bud_tot = cur_anoint_cost
+    let pending_cands = Vec.new<(AnointCandidate, bool, sebbuild.poe_types.BuildState)>()
+    for cand in cands {
+        let ok_a = budget_ok(cand.cost_div, anoint_cap_opt)
+        if best_bud_ok && !ok_a { continue }
+        if !best_bud_ok && cand.cost_div > best_bud_tot + 1e-6 { continue }
+        let tr = set_amulet_anoint(state, am_idx, cand.raw_id, cand.name)
+        pending_cands.push((cand.clone(), ok_a, tr))
+    }
+    if pending_cands.is_empty() {
+        return (best_st, best_res.clone(), evals)
+    }
+    let eval_states = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending_cands.len())
+    for pc in pending_cands.view_of() {
+        eval_states.push(clone_build_state(pc.2))
+    }
+    let eval_results = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(eval_states.view_of(), 4u64, eval_fn)
+    evals = evals + pending_cands.len()
+    for i in 0u64..pending_cands.len() {
+        let cand = pending_cands[i].0
+        let ok_a = pending_cands[i].1
+        if best_bud_ok && !ok_a { continue }
+        if !best_bud_ok && cand.cost_div > best_bud_tot + 1e-6 { continue }
+        let r = eval_results[i].clone()
+        let val_a = eval_build_score(r, ctx.stage)
+        let cost_improved = (!best_bud_ok) && (r.legal || !best_res.legal) && (ok_a || cand.cost_div < best_bud_tot - 1e-6)
+        if cost_improved
+            || is_result_strictly_better(r, best_res, 1e-5, min_fun)
+            || (r.legal == best_res.legal
+                && r.fun_criteria_met >= best_res.fun_criteria_met
+                && (r.legal || r.legality_errors.len() <= best_res.legality_errors.len())
+                && val_a > best_val + 1e-6)
+        {
+            best_val = val_a
+            best_st = pending_cands[i].2.clone()
+            best_res = r
+            best_bud_ok = ok_a
+            best_bud_tot = cand.cost_div
+        }
+    }
+    (best_st, best_res.clone(), evals)
+}
+
+pub fn optimize_anoint(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    optimize_anoint_batch(state, ctx, |states| {
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(states.len())
+        for s in states { out.push(eval_fn(s)) }
+        out
+    })
 }

@@ -42,19 +42,48 @@ priv fn lasting_moves(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult, part: u64,
 ) -> Vec<sebbuild.poe_types.BuildState> {
     let out = Vec.new<sebbuild.poe_types.BuildState>()
-    let moves = Vec.new<PolishMove>()
-    if part < st.items.len() { append_item_moves(world, spec, stage, st, st.items[part], score, mut moves) }
-    else { append_gem_moves(world, spec, stage, st, score, mut moves) }
-    for m in moves {
-        // A weaker roll of the same line only competes on price, which the campaign has no use for.
-        if m.stronger.is_some() || m.gem.is_some() || m.sets != 0u8 || m.flip_packs || m.flip_corrupt || !m.drop.is_empty() { continue }
-        if m.item is .Some(next) {
-            let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), next.slot) else { continue }
-            if !pays_for_skills(next, old) { continue }
+    if part < st.items.len() {
+        let moves = Vec.new<PolishMove>()
+        append_item_moves(world, spec, stage, st, st.items[part], score, mut moves, true, true)
+        let old = st.items[part]
+        for m in moves {
+            // A weaker roll of the same line only competes on price, which the campaign has no use for.
+            if m.stronger.is_some() || m.gem.is_some() || m.sets != 0u8 || m.flip_packs || m.flip_corrupt || !m.drop.is_empty() { continue }
+            if m.item is .Some(next) {
+                if !pays_for_skills(next, old) { continue }
+            }
+            if apply_polish_move(world, spec, stage, st, m) is .Some(t) { out.push(t) }
         }
-        if apply_polish_move(world, spec, stage, st, m) is .Some(t) { out.push(t) }
+        return out
     }
-    if part < st.items.len() { return out }
+    // Gem level moves only (matches previous filtering, skipping full utility/spirit gem menu generation).
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i]
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc
+            || sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let host = world.gems.skills[id.to_u64()]
+        let low = sebbuild.poe_gems.skill_min_obtainable_level(host)
+        let cap = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage(host, stage.char_lv, stage.allow_corrupt_gem_21)
+        let primary = eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill
+        for lv in low..(cap + 1i32) {
+            if lv == eq.gem_lv || !sebbuild.poe_gems.skill_has_level_row(host, lv) { continue }
+            if !primary && lv != low && lv != cap && lv != eq.gem_lv - 1i32 && lv != eq.gem_lv + 1i32 { continue }
+            let t = st.clone()
+            t.skills[i].gem_lv = lv
+            out.push(t)
+        }
+    }
+    // Pre-filter modeled obtainable supports for this stage once.
+    let compat_sups = Vec.new<str>()
+    for sup in world.gems.supports.view_of() {
+        if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+            || (sup.is_lineage && !stage.allow_lineage)
+            || (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier) {
+            continue
+        }
+        compat_sups.push(sup.name.clone())
+    }
     for i in 0u64..st.skills.len() {
         let eq = st.skills[i]
         if !eq.enabled { continue }
@@ -72,9 +101,9 @@ priv fn lasting_moves(
             less.supports = [eq.supports[k].clone() for k in 0u64..eq.supports.len() if k != drop]
             less.support_ids = sync_skill_support_ids(world.gems, less.supports.view_of())
             if less.support_ids.len() != less.supports.len() { continue }
-            for sup in world.gems.supports.view_of() {
+            for sup_name in compat_sups.view_of() {
                 let linked = less.clone()
-                rotation_fit_links(world, stage, st, mut linked, [sup.name.clone()])
+                rotation_fit_links(world, stage, st, mut linked, [sup_name.clone()])
                 if linked.supports.len() == less.supports.len() || linked.supports == eq.supports { continue }
                 let t = st.clone()
                 t.skills[i] = linked
@@ -116,8 +145,8 @@ priv fn lasting_trial(
 }
 
 priv fn push_distinct(mut out: Vec<LastTrial>, t: LastTrial) {
-    let key = sebbuild.poe_opt_io.serialize_build_state_json(t.state)
-    for o in out.view_of() { if sebbuild.poe_opt_io.serialize_build_state_json(o.state) == key { return } }
+    let key = sebbuild.poe_opt_io.state_fingerprint(t.state)
+    for o in out.view_of() { if sebbuild.poe_opt_io.state_fingerprint(o.state) == key { return } }
     out.push(t.clone())
 }
 
