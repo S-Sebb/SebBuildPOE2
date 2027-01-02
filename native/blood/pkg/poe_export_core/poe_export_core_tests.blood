@@ -2720,3 +2720,8 @@ test "item-granted skills outside our gem data use PoB's real gem id" {
     assert item_skill_gem_id("Bone Blast") == .Some("Metadata/Items/Gem/SkillGemBoneBlast")
     assert item_skill_gem_id("Not A Skill") is .None
 }
+
+test "a guide shows a positive Resistance of a unique with its sign" {
+    let ring = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Unique, name: "Ventor's Gamble", base_name: "Gold Ring", unique_lines: ["24% to Fire Resistance"] }
+    assert item_slot_tooltip(ring, [], .En, ZhTwDict.empty()).contains("+24% to Fire Resistance")
+}
