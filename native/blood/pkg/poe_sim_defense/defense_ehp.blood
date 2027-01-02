@@ -159,6 +159,7 @@ pub struct DefenseExtras {
     pub is_surrounded: bool = false,
     pub combat_rage: f64 = 0.0,
     pub base_assumed_rage: f64 = 0.0,
+    pub charms: sebbuild.poe_types.CharmCover = sebbuild.poe_types.CharmCover {},
 }
 
 pub fn DefenseExtras.default() -> DefenseExtras {
@@ -190,12 +191,12 @@ priv fn trunc_zero(x: f64) -> f64 {
     }
 }
 
-priv fn approx_monster_accuracy(enemy_lv: i32, _boss: bool) -> f64 {
+fn approx_monster_accuracy(enemy_lv: i32, _boss: bool) -> f64 {
     let lv: i32 = std.num.clamp(enemy_lv, 1i32, 100i32)
     MONSTER_ACCURACY_TABLE[(lv - 1i32).to_u64()].to_f64()
 }
 
-priv fn player_evade_chance(evasion: f64, enemy_accuracy: f64) -> f64 {
+fn player_evade_chance(evasion: f64, enemy_accuracy: f64) -> f64 {
     let ev: f64 = std.f64.max(0.0, evasion)
     let acc: f64 = std.f64.max(0.0, enemy_accuracy)
     let denom: f64 = ev + 4.0 * acc
@@ -220,7 +221,7 @@ priv fn deflect_chance_calc(deflection_rating: f64, enemy_accuracy: f64, cap: f6
     std.f64.clamp(100.0 - lua_round(not_defl), 0.0, cap * 100.0) / 100.0
 }
 
-priv fn apply_unlucky_evade(evade_c_raw: f64, unlucky: bool, ev_cap: f64) -> f64 {
+fn apply_unlucky_evade(evade_c_raw: f64, unlucky: bool, ev_cap: f64) -> f64 {
     if unlucky && evade_c_raw > 0.0 {
         let capped: f64 = std.f64.min(evade_c_raw, ev_cap)
         capped * capped
@@ -376,8 +377,8 @@ priv fn evasion_in_fight(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex
 // "Defend with X% of Armour" as extra Armour against hits: the best source counts, like PoB2's
 // ArmourDefense (CalcDefence.lua:1496). `es_share` is the Energy Shield's part of everything the
 // enemy has to take, `crits` the share of hits that are critical, `reduction` what Armour prevents
-// of a standard hit. ASSUMPTIONS.md G-MECH-32.
-priv fn defend_extra(s: sebbuild.poe_types.StatBlock, combat: bool, es_share: f64, crits: f64, reduction: f64) -> f64 {
+// of a standard hit, `charm` the share of a fight a Charm doubles Armour. ASSUMPTIONS.md G-MECH-32.
+priv fn defend_extra(s: sebbuild.poe_types.StatBlock, combat: bool, es_share: f64, crits: f64, reduction: f64, charm: f64) -> f64 {
     let always = if s.get(sebbuild.poe_types.STAT_DEFEND_DOUBLE_ARMOUR) > 0.0 { 1.0 } else { 0.0 }
     let not_low = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_DEFEND_NOT_LOW_ES_PCT) / 100.0 - 1.0)
     if !combat { return std.f64.max(always, not_low) }
@@ -385,7 +386,8 @@ priv fn defend_extra(s: sebbuild.poe_types.StatBlock, combat: bool, es_share: f6
     let some = std.f64.max(0.65 * es_share * not_low, es_share * std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_DEFEND_WITH_ES_PCT) / 100.0 - 1.0))
     let chance = std.f64.clamp(s.get(sebbuild.poe_types.STAT_DEFEND_DOUBLE_CHANCE) / 100.0, 0.0, 1.0) / (1.0 + reduction)
     let crit_x = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_DEFEND_VS_CRIT_PCT) / 100.0 - 1.0)
-    let best = std.f64.max(always, std.f64.max(some, chance))
+    let other = std.f64.max(always, std.f64.max(some, chance))
+    let best = other + charm / (1.0 + reduction) * std.f64.max(0.0, 1.0 - other)
     best + crits * std.f64.max(0.0, crit_x - best) / (1.0 + reduction * crit_x)
 }
 
@@ -446,7 +448,7 @@ pub fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExt
     std.f64.max(0.0, ws.evasion - ws.combat_leech_evasion + (hit + life_bonus - shield - ex.conditional_evasion_pct) * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT))
 }
 
-priv fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
+fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
     let inc = if ex.hit_enemy_recently { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
     inc = inc + life_conditional_evasion_pct(ws, ex)
     // Immaterial (19156) ends with the last Energy Shield, and the hits after that only meet Life.
@@ -540,7 +542,7 @@ priv fn resolve_single_ele_res(
 // `poe_sim_stats/resolve_stats.blood` already scales and clamps `ws_stats.res[1..3]` by `STAT_INC_ELE_RES_PCT`.
 // When `STAT_EX_RAW_{FIRE,COLD,LIGHT}_RES` are populated, recomputes cleanly from raw (preserving overcap).
 // Otherwise scales ONLY the extra Layer B deltas (`ex.inc_ele_res_pct`, self-curse, campaign/act offsets).
-priv fn resolve_net_resistances(
+fn resolve_net_resistances(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     ex: DefenseExtras,
     eff_self_cursed: bool,
@@ -1063,7 +1065,7 @@ pub fn compute_defense_for_ws_with(
         energy_shield: eff_es,
         armour: phys_armour,
         armour_applies_to_ele_pct: ele_ar_pct_eff,
-        armour_defence_inc: defend_extra(ws_stats.stats, !bare, eff_es / std.f64.max(1.0, eff_es + mom_life), 0.05 * (1.0 - evade_c), phys_armour / (phys_armour + 9650.0)),
+        armour_defence_inc: defend_extra(ws_stats.stats, !bare, eff_es / std.f64.max(1.0, eff_es + mom_life), 0.05 * (1.0 - evade_c), phys_armour / (phys_armour + 9650.0), ex.charms.double_armour),
         max_dr: 0.90,
         res: [0.0, net_fire / 100.0, net_cold / 100.0, net_light / 100.0, net_chaos / 100.0],
         ele_pen_pct: ex.ele_pen_pct,
@@ -1483,14 +1485,14 @@ pub fn ailments_on_you(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
             + ws_stats.max_es * s.get(sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD) / 100.0)
         * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_ELE_AILMENT_THRESHOLD_INC) / 100.0)
     sebbuild.combat_sim.AilmentsOnYou {
-        bleed_chance: if ci { 0.0 } else { inflicted(s, ex.enemy_bleed_chance, sebbuild.poe_types.STAT_SELF_BLEED_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING) },
-        poison_chance: inflicted(s, ex.enemy_poison_chance, sebbuild.poe_types.STAT_SELF_POISON_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_POISON),
+        bleed_chance: (1.0 - ex.charms.no_bleeding) * (if ci { 0.0 } else { inflicted(s, ex.enemy_bleed_chance, sebbuild.poe_types.STAT_SELF_BLEED_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING) }),
+        poison_chance: (1.0 - ex.charms.no_poison) * inflicted(s, ex.enemy_poison_chance, sebbuild.poe_types.STAT_SELF_POISON_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_POISON),
         ailment_threshold: if s.get(sebbuild.poe_types.STAT_CANNOT_BE_IGNITED) > 0.0 { 0.0 } else { std.f64.max(1.0, threshold) },
         bleed_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT)),
         poison_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)),
         ignite_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT)),
         bleed_taken: left(s.get(sebbuild.poe_types.STAT_REDUCED_BLEED_MAG_ON_YOU)),
-        ignite_taken: left(s.get(sebbuild.poe_types.STAT_TREE_STAT_IGNITE_ON_YOU_RED)),
+        ignite_taken: (1.0 - ex.charms.no_ignite) * left(s.get(sebbuild.poe_types.STAT_TREE_STAT_IGNITE_ON_YOU_RED)),
         taken: std.f64.max(0.0, 1.0 + ex.dot_taken_inc_pct_conditional / 100.0),
         spends_es: s.get(sebbuild.poe_types.STAT_DOT_SPENDS_ES) > 0.0,
     }
@@ -1615,13 +1617,14 @@ priv fn estimate_pob2_total_ehp_core(
     // Every attack of the standard enemy brings all three Elements.
     let hit_max_res = hit * ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_ELE_RES_IF_HIT_RECENTLY)
     let eff_self_cursed: bool = include_combat_mods && (ex.self_cursed || ex.has_atziri_allure || ex.curses_reflected_to_self)
-    let (net_fire, net_cold, net_light, net_chaos) = resolve_net_resistances(
+    let (net_fire, net_cold, net_light, net_chaos) = with_charm_res(resolve_net_resistances(
         ws_stats, ex, eff_self_cursed, include_combat_mods && ex.has_seraphs_heart, is_ci,
         std.f64.min(90.0, max_res_f_ov + hit_max_res), std.f64.min(90.0, max_res_c_ov + hit_max_res), std.f64.min(90.0, max_res_l_ov + hit_max_res),
-    )
+    ), ws_stats, ex, eff_self_cursed, include_combat_mods && ex.has_seraphs_heart, is_ci,
+        std.f64.min(90.0, max_res_f_ov + hit_max_res), std.f64.min(90.0, max_res_c_ov + hit_max_res), std.f64.min(90.0, max_res_l_ov + hit_max_res))
     // PoB2 0.28 Data/Misc.lua: 5% of hits are critical, once they are not evaded.
     let crits = 0.05 * (1.0 - evade_c)
-    let defended = 1.0 + defend_extra(ws_stats.stats, include_combat_mods, eff_es / std.f64.max(1.0, eff_es + mom_life), crits, phys_armour / (phys_armour + 9650.0))
+    let defended = 1.0 + defend_extra(ws_stats.stats, include_combat_mods, eff_es / std.f64.max(1.0, eff_es + mom_life), crits, phys_armour / (phys_armour + 9650.0), ex.charms.double_armour)
     let crit_deflect = if include_combat_mods { crits * 1.3 / (1.0 + 0.3 * crits) * ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_CRIT_PREVENT_PCT) } else { 0.0 }
 
     let r_frac: f64 = if is_ci { 0.0 } else { restraint_prevent_frac(ex.def_style_restraint_rage) }
@@ -1796,6 +1799,7 @@ pub fn estimate_combat_ehp_for_ws_full(
     let add_ar: f64 = 0.0
     let add_max_res: f64 = 0.0
     let add_guard: f64 = 0.0
+    add_max_res = add_max_res + ex.charms.max_ele_res
 
     if ex.has_defiance_banner {
         let db_up: f64 = if std.f64.is_finite(ex.defiance_banner_uptime) && ex.defiance_banner_uptime >= 0.0 {

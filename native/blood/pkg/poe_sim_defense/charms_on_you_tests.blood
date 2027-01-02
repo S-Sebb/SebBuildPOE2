@@ -1,0 +1,43 @@
+namespace sebbuild.poe_sim_defense
+
+priv fn gain(ws: sebbuild.poe_types.ResolvedWeaponSetStats, c: sebbuild.poe_types.CharmCover) -> f64 {
+    let map = DefenseExtras { bare_pob: false, enemy_bleed_chance: 22.5, enemy_poison_chance: 37.0 }
+    combat_ehp_with_charms(ws, 82i32, false, map, c) / estimate_combat_ehp_for_ws_full(ws, 82i32, false, map)
+}
+
+test "Charms raise the EHP of a fight by what they really add" {
+    let low = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 8000.0, 50.0, 75.0, 75.0, 0.0, 0u64)
+    let full = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 8000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let none = sebbuild.poe_types.CharmCover {}
+    let ruby = sebbuild.poe_types.CharmCover { res_share: [0.0, 0.5, 0.0, 0.0, 0.0], res: [0.0, 25.0, 0.0, 0.0, 0.0] }
+    assert gain(low, none) == 1.0
+    // A Resistance at its maximum gains nothing.
+    assert gain(low, ruby) > 1.01 && std.f64.abs(gain(full, ruby) - 1.0) < 1e-9
+    assert gain(low, sebbuild.poe_types.CharmCover { guard: 200.0 }) > 1.02
+    assert gain(low, sebbuild.poe_types.CharmCover { no_bleeding: 0.5 }) > 1.0
+    assert gain(low, sebbuild.poe_types.CharmCover { no_poison: 0.5 }) > 1.0
+    assert gain(low, sebbuild.poe_types.CharmCover { less_taken: 4.0 }) > 1.02
+    assert gain(low, sebbuild.poe_types.CharmCover { unlucky_lightning: 0.5 }) > 1.01
+    // More maximum Resistance needs Resistance beyond the old one.
+    let over = full.clone()
+    over.res = [0.0, 85.0, 85.0, 85.0, 0.0]
+    assert gain(over, sebbuild.poe_types.CharmCover { max_ele_res: 1.5 }) > 1.005 && gain(full, sebbuild.poe_types.CharmCover { max_ele_res: 1.5 }) == 1.0
+}
+
+test "The standard enemy uses Charms up at the pace its attacks land" {
+    let ws = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let map = DefenseExtras { bare_pob: false, enemy_bleed_chance: 22.5, enemy_poison_chance: 37.0 }
+    let hit = charm_every_s(.FireHit, ws, 82i32, false, map)
+    assert hit >= 0.7 && hit < 0.8
+    assert charm_every_s(.ChaosHit, ws, 82i32, false, map) == hit && charm_every_s(.Slowed, ws, 82i32, false, map) == hit
+    std.test.assert_eq("", std.f64.abs(charm_every_s(.Bleeding, ws, 82i32, false, map) / hit - 1.0 / 0.225) < 0.01, true)
+    assert charm_every_s(.Ignited, ws, 82i32, false, map) > hit && charm_every_s(.Unknown, ws, 82i32, false, map) == 0.0
+    let evades = ws.clone()
+    evades.evasion = 30000.0
+    assert charm_every_s(.FireHit, evades, 82i32, false, map) > 1.3 * hit
+    let ci = ws.clone()
+    ci.keystone_flags = ci.keystone_flags | sebbuild.poe_types.KF_CI
+    assert charm_every_s(.ChaosHit, ci, 82i32, false, map) == 0.0 && charm_every_s(.Bleeding, ci, 82i32, false, map) == 0.0
+    // No map, no Ailments.
+    assert charm_every_s(.Poisoned, ws, 30i32, false, DefenseExtras { bare_pob: false }) == 0.0
+}

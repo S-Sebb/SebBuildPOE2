@@ -314,6 +314,16 @@ pub fn run_sim_command_ex(
             push_f64_or_zero(mut w, "sim_ehp_ws1", sim.sim_ehp_ws1)
             push_f64_or_zero(mut w, "sim_ehp_ws2", sim.sim_ehp_ws2)
             push_f64_or_zero(mut w, "sim_ehp_min", sim.sim_ehp_min)
+            push_f64_or_zero(mut w, "fight_ehp_ws1", sim.fight_ehp[0])
+            push_f64_or_zero(mut w, "fight_ehp_ws2", sim.fight_ehp[1])
+            w.key("charm_uses")
+            w.begin_array()
+            for tl in [sim.boss_timeline.charm_uses, sim.clear_timeline.charm_uses, sim.exp_timeline.charm_uses] {
+                w.begin_array()
+                for n in tl { w.i64(n.to_i64()) }
+                w.end_array()
+            }
+            w.end_array()
             push_f64_or_zero(mut w, "ws1_total_ehp", sim.def_ws1.total_ehp)
             push_f64_or_zero(mut w, "ws2_total_ehp", sim.def_ws2.total_ehp)
             push_f64_or_zero(mut w, "move_speed_pct", sim.move_speed_pct)

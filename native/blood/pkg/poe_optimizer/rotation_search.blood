@@ -1243,7 +1243,8 @@ priv fn fit_mapping_skill(
     // replays with every leader, whether or not it already pays here.
     let opened = Vec.new<sebbuild.poe_types.BuildState>()
     let plain = mapping_value(lane[2u64].result, 2u64)
-    for pick in lane.clone().view_of() {
+    let leaders = lane.clone()
+    for pick in leaders.view_of() {
         for t in with_travel_opener(world, stage, ctx, pick.state, mask).view_of() {
             opened.push(t.clone())
             screen_bar(world, spec, stage, t, mut paid, mut lane)

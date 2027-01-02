@@ -41,15 +41,16 @@ priv fn per_kill(flat: f64, each: f64, cap: f64, kills: i32) -> f64 {
 
 fn kill_damage_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
     let b = cfg.on_kills
-    if b.damage == 0.0 && b.damage_bleeding == 0.0 || st.recent_kills(t) == 0i32 { return 0.0 }
-    b.damage + (if t - st.bleeding_kill_t < RECENTLY_S { b.damage_bleeding * st.bleeding_kill_p } else { 0.0 })
+    let spirit = if cfg.has_charms { st.spirit(cfg.charms, t).damage } else { 0.0 }
+    if b.damage == 0.0 && b.damage_bleeding == 0.0 || st.recent_kills(t) == 0i32 { return spirit }
+    spirit + b.damage + (if t - st.bleeding_kill_t < RECENTLY_S { b.damage_bleeding * st.bleeding_kill_p } else { 0.0 })
 }
 
 // The attack's speed now, over the speed without Rage III and without kills.
 fn live_speed_mult(st: TimelineState, cfg: TimelineConfig, t: f64, rage: f64, attack: bool, melee: bool) -> f64 {
     let b = cfg.on_kills
     let rage_iii = if attack && melee { rage_iii_speed_mult(cfg, rage) } else { 1.0 }
-    let onslaught: f64 = if st.has_onslaught(t) { 20.0 } else { 0.0 }
+    let onslaught: f64 = (if st.has_onslaught(t) { 20.0 } else { 0.0 }) + (if cfg.has_charms { st.spirit(cfg.charms, t).speed } else { 0.0 })
     if !attack || (b.speed == 0.0 && b.speed_each == 0.0 && onslaught == 0.0) { return rage_iii }
     // Both join the other increases.
     let base = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
@@ -77,5 +78,6 @@ fn live_replay(st: TimelineState, cfg: TimelineConfig, t: f64) -> PackReplay {
 
 fn walk_speed_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
     cfg.move_speed_pct + (if st.has_onslaught(t) { 10.0 } else { 0.0 }) + cfg.walk_per_frenzy * st.frenzy.to_f64()
+        + (if cfg.has_charms { st.spirit(cfg.charms, t).walk } else { 0.0 })
         + (if cfg.on_kills.walk == 0.0 || st.recent_kills(t) == 0i32 { 0.0 } else { cfg.on_kills.walk })
 }

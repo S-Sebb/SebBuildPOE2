@@ -208,6 +208,7 @@ fn hurt_nearby(
     st.note_kill(t, 0.0)
     drop_flesh_chunk(mut st, cfg, t, target)
     st.util.gear.killed(t, false)
+    st.charm_kill(cfg, mut session, target)
     let blast = if t < st.near[idx].grasp_until { st.near[idx].grasp } else { 0.0 }
     st.near[idx] = NearEnemy {}
     if blast > 0.0 {

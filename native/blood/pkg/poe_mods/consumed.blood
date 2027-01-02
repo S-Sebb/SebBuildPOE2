@@ -256,6 +256,7 @@ fn character_rows() -> Vec<StatRow> {
         glob("base_block_%_damage_taken", sebbuild.poe_types.STAT_BLOCK_DMG_TAKEN_PCT), glob("additional_block_%", sebbuild.poe_types.STAT_BLOCK_PCT),
         glob("flask_recovery_amount_%_to_recover_instantly", sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT),
         scaled("flask_charges_used_+%", sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED, -1.0), scaled("charm_charges_used_+%", sebbuild.poe_types.STAT_CHARM_CHARGES_USED_RED, -1.0),
+        scaled("generate_x_charges_for_charms_per_minute", sebbuild.poe_types.STAT_CHARM_CHARGES_PER_SECOND, 1.0 / 60.0),
         scaled("life_degeneration_%_per_minute_not_in_grace", sebbuild.poe_types.STAT_EX_SELF_LIFE_DEGEN_PCT_S, 1.0 / 60.0),
         scaled("maximum_life_%_lost_on_kill", sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, -1.0), glob("recover_%_maximum_life_on_kill", sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT),
         // Into_the_Breach.txt carries the tag Remnant: its Flames are the Remnants simulated.

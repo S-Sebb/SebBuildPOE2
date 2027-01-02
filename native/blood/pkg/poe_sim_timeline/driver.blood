@@ -435,6 +435,8 @@ priv fn build_report(
         life: if st.settled_t > 0.0 { st.life_s / st.settled_t } else { cfg.session_cfg.life_cfg.start_pool },
         excess_life_s: st.corrupted_blood_excess / dur_s,
         pools: mean_pools.clone(),
+        charm_cover: st.charms.cover(cfg.charms),
+        charm_uses: [st.charms.each[0].uses, st.charms.each[1].uses, st.charms.each[2].uses],
         low_pools: if st.low_pools.life >= 0.0 { st.low_pools.clone() } else { mean_pools },
         fault,
         mana_report: m_rep,
@@ -746,11 +748,13 @@ pub fn simulate_timeline_with_ctx<C>(
     let max_steps: i32 = if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }
 
     let kill_goal = cfg.replay.goal() * cfg.replay.size()
+    if cfg.has_charms { st.start_charms(cfg) }
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         settle_life(mut st, cfg, session)
         foes_walk(mut st, cfg)
         if st.chunks_len > 0i32 { burst_flesh_chunks(mut st, cfg, mut session, st.t) }
         tick_lines(mut st, cfg, mut session)
+        st.tick_charms(cfg, mut session)
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
         // Shroud.txt:21-28,47-59,83-92. Its dash crosses 4.5 m of the gap and the Ambush
@@ -2801,6 +2805,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.impales_len = 0i32
                 session.end_festering_wounds(t_next)
                 st.boss_spawn_t = t_next
+                if cfg.has_charms { st.start_charms(cfg) }
                 st.util.parried_until = -1.0
                 st.util.boosts.intimidated_until = -1.0
                 st.util.gear.intimidated_until = -1.0
@@ -2821,6 +2826,7 @@ pub fn simulate_timeline_with_ctx<C>(
     }
 
     settle_life(mut st, cfg, session)
+    st.tick_charms(cfg, mut session)
     let end_t = if cfg.replay.size() > 0i32 { st.t } else { cfg.dur_s }
     process_expired_wind_blades_session(mut st, cfg, mut session, end_t)
     // Fail-fast callers consume only paid HP depletion, primary actions and

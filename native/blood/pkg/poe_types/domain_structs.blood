@@ -761,6 +761,8 @@ pub struct TimelineReport {
     pub corrupted_blood_pct: f64 = 0.0, // average, of maximum Life
     pub pools: HitPools = HitPools {},     // average over the replay
     pub low_pools: HitPools = HitPools {}, // in its worst second
+    pub charm_cover: CharmCover = CharmCover {},
+    pub charm_uses: [i32; 3] = [0i32; 3],
     pub fault: PoolFault = .None,
     pub excess_life_pct_s: f64 = 0.0,   // recovered beyond full, of maximum Life
     pub freeze_uptime: f64,

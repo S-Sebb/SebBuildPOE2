@@ -1581,6 +1581,8 @@ pub struct TimelineConfig {
     pub on_kills: KillBonus = KillBonus {},
     pub lines: LiveLines = LiveLines {},
     pub walk_per_frenzy: f64 = 0.0,     // increased Movement Speed per Frenzy Charge held
+    pub has_charms: bool = false,
+    pub charms: [sebbuild.poe_types.Charm; 3] = [sebbuild.poe_types.Charm {}; 3],
     pub reads_target_ailments: bool = false,   // fills TimelineState.target_ailments
     pub counts_as_low_life: bool = false,
     pub lose_rage_at_max: bool = false,
@@ -1731,6 +1733,7 @@ pub struct TimelineState {
     kill_times: [f64; 10] = [-100.0; 10],
     moments: Moments = Moments {},
     kill_count: u64 = 0u64,
+    pub charms: CharmsState = CharmsState {},
     // Chance that the target bleeds, and that a kill of the past 4 seconds did.
     target_bleeds: f64 = 0.0,
     bleeding_kill_t: f64 = -100.0,
@@ -2152,6 +2155,8 @@ pub struct TimelineReport {
     pub excess_life_s: f64 = 0.0,
     pub pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools {},
     pub low_pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools {},
+    pub charm_cover: sebbuild.poe_types.CharmCover = sebbuild.poe_types.CharmCover {},
+    pub charm_uses: [i32; 3] = [0i32; 3],
     pub fault: sebbuild.poe_types.PoolFault = .None,
     pub mana_report: sebbuild.combat_sim.LedgerReportC,
     pub life_report: sebbuild.combat_sim.LedgerReportC,

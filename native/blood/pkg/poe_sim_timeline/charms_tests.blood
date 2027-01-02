@@ -1,0 +1,46 @@
+namespace sebbuild.poe_sim_timeline
+
+priv fn with_charms(scenario: ScenarioKind, dur: f64, charms: [sebbuild.poe_types.Charm; 3]) -> TimelineConfig {
+    let cfg = make_base_cfg(scenario, dur)
+    cfg.boss_max_hp = 1e12
+    cfg.has_charms = true
+    cfg.charms = charms
+    cfg
+}
+
+test "A Charm is used when something triggers it, and only while it has charges" {
+    let none = sebbuild.poe_types.Charm {}
+    let ruby = sebbuild.poe_types.Charm { base: 8u8, trigger: .FireHit, used: 20.0, max: 40.0, lasts_s: 4.0, every_s: 1.0, res: [0.0, 25.0, 0.0, 0.0, 0.0], guard: 100.0 }
+    // Full charges for two uses, one straight after the other: 8 of 20 seconds.
+    let rep = simulate_timeline(with_charms(.Boss, 20.0, [ruby, none, none]), hit_boss_basic)
+    std.test.assert_eq("uses ${rep.charm_uses[0]} cover ${rep.charm_cover.guard}", rep.charm_uses, [2i32, 0i32, 0i32])
+    std.test.assert_eq("${rep.charm_cover.res_share[1]}", std.f64.abs(rep.charm_cover.res_share[1] - 0.4) < 0.03, true)
+    assert rep.charm_cover.res[1] == 25.0 && std.f64.abs(rep.charm_cover.guard - 40.0) < 3.0
+    // A second one of the same base waits for the first: twice the uses, never two at once.
+    let two = simulate_timeline(with_charms(.Boss, 20.0, [ruby, ruby, none]), hit_boss_basic)
+    assert two.charm_uses[0] + two.charm_uses[1] == 4i32
+    std.test.assert_eq("${two.charm_cover.guard}", std.f64.abs(two.charm_cover.guard - 80.0) < 6.0, true)
+    // Charges over time.
+    let fed = ruby
+    fed.per_s = 2.0
+    assert simulate_timeline(with_charms(.Boss, 20.0, [fed, none, none]), hit_boss_basic).charm_uses[0] == 3i32
+    let idle = ruby
+    idle.every_s = 0.0
+    assert simulate_timeline(with_charms(.Boss, 20.0, [idle, none, none]), hit_boss_basic).charm_cover == sebbuild.poe_types.CharmCover {}
+}
+
+test "Kills give half their Power in charges, and a Rare kill uses a Golden Charm" {
+    let gold = sebbuild.poe_types.Charm { base: 12u8, trigger: .KillRare, used: 80.0, max: 80.0, gained: 2.0, kill_chance: 0.5, lasts_s: 15.0, spirit: sebbuild.poe_types.Spirit { speed: 10.0 } }
+    let cfg = with_charms(.Clear, 10.0, [gold, sebbuild.poe_types.Charm {}, sebbuild.poe_types.Charm {}])
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    st.start_charms(cfg)
+    assert st.charms.each[0].charges == 40.0
+    for k in 1i32..10i32 { st.charm_kill(cfg, mut session, k) }
+    // Two Magic and seven Normal monsters: (5.5 Power/2 + 9 * 0.5) * 2.
+    assert std.f64.abs(st.charms.each[0].charges - 60.0) < 1e-9 && st.spirit(cfg.charms, 0.0).speed == 0.0
+    st.charms.each[0].charges = 78.0
+    st.charm_kill(cfg, mut session, 10i32)
+    assert st.charms.each[0].uses == 1i32 && st.charms.each[0].charges == 0.0
+    assert st.spirit(cfg.charms, 1.0).speed == 10.0 && st.spirit(cfg.charms, 15.0).speed == 0.0
+}

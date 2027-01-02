@@ -1,0 +1,122 @@
+// Reads a Charm from its base and its lines. The one place that knows what a Charm line does:
+// the replays, the search and the guides all ask here. ASSUMPTIONS.md G-MECH-33.
+namespace sebbuild.poe_items
+
+// PoB2 0.28 Data/Bases/flask.lua:5-134 (generated from the game files), the same as
+// poe2db.tw/us/Charms: duration, charges per use, maximum charges.
+priv fn base_charm(base: str) -> Option<sebbuild.poe_types.Charm> {
+    let (id, trigger, lasts_s, used, max): (u8, sebbuild.poe_types.CharmTrigger, f64, f64, f64) = match base {
+        "Thawing Charm" => (1u8, .Unknown, 3.0, 40.0, 40.0),
+        "Staunching Charm" => (2u8, .Bleeding, 3.0, 30.0, 40.0),
+        "Antidote Charm" => (3u8, .Poisoned, 3.0, 20.0, 40.0),
+        "Dousing Charm" => (4u8, .Ignited, 3.0, 30.0, 40.0),
+        "Grounding Charm" => (5u8, .Shocked, 3.0, 30.0, 40.0),
+        "Stone Charm" => (6u8, .Stunned, 3.0, 20.0, 40.0),
+        "Silver Charm" => (7u8, .Slowed, 3.0, 20.0, 40.0),
+        "Ruby Charm" => (8u8, .FireHit, 4.0, 20.0, 40.0),
+        "Sapphire Charm" => (9u8, .ColdHit, 4.0, 20.0, 40.0),
+        "Topaz Charm" => (10u8, .LightningHit, 4.0, 20.0, 40.0),
+        "Amethyst Charm" => (11u8, .ChaosHit, 4.0, 30.0, 40.0),
+        "Golden Charm" => (12u8, .KillRare, 1.0, 80.0, 80.0),
+        "Cleansing Charm" => (13u8, .Unknown, 3.0, 20.0, 40.0),
+        _ => { return .None }
+    }
+    let c = sebbuild.poe_types.Charm { base: id, trigger, lasts_s, used, max }
+    match id {
+        8u8 => { c.res[1] = 25.0 }
+        9u8 => { c.res[2] = 25.0 }
+        10u8 => { c.res[3] = 25.0 }
+        11u8 => { c.res[4] = 18.0 }
+        _ => {}
+    }
+    .Some(c)
+}
+
+// Keywords.txt:4268-4384. Left out, because no replay or EHP can count them: Recharge and
+// Regeneration rate, Stun and Ailment thresholds, increased Armour and Evasion, Minions,
+// Ailment magnitude and breaking Armour by Hit Damage.
+priv fn spirit_of(name: str) -> Option<sebbuild.poe_types.Spirit> {
+    .Some(match name {
+        "owl" => sebbuild.poe_types.Spirit { damage: 30.0, extra: [0.0, 0.0, 0.20, 0.0, 0.0] },
+        "serpent" => sebbuild.poe_types.Spirit { damage: 30.0, extra: [0.0, 0.0, 0.0, 0.0, 0.20] },
+        "primate" => sebbuild.poe_types.Spirit { chaos_res: 23.0, max_chaos_res: 3.0 },
+        "bear" | "ox" => sebbuild.poe_types.Spirit { less_taken: 8.0 },
+        "boar" => sebbuild.poe_types.Spirit { extra: [0.20, 0.0, 0.0, 0.0, 0.0], less_taken: 8.0 },
+        "wolf" => sebbuild.poe_types.Spirit { speed: 10.0, walk: 5.0 },
+        "stag" => sebbuild.poe_types.Spirit { max_ele_res: 3.0, speed: 10.0, walk: 5.0, extra: [0.0, 0.0, 0.0, 0.20, 0.0] },
+        "cat" => sebbuild.poe_types.Spirit { crit: 30.0, speed: 10.0, walk: 5.0 },
+        _ => { return .None }
+    })
+}
+
+const SPIRITS: [str; 9] = ["bear", "boar", "cat", "owl", "ox", "primate", "serpent", "stag", "wolf"]
+
+// "A random Spirit": what one use brings on average.
+priv fn average_spirit() -> sebbuild.poe_types.Spirit {
+    let sum = sebbuild.poe_types.Spirit {}
+    for name in SPIRITS {
+        let .Some(s) = spirit_of(name) else { continue }
+        sum.damage += s.damage / 9.0
+        for k in 0u64..5u64 { sum.extra[k] += s.extra[k] / 9.0 }
+        sum.speed += s.speed / 9.0
+        sum.walk += s.walk / 9.0
+        sum.crit += s.crit / 9.0
+        sum.chaos_res += s.chaos_res / 9.0
+        sum.max_chaos_res += s.max_chaos_res / 9.0
+        sum.max_ele_res += s.max_ele_res / 9.0
+        sum.less_taken += s.less_taken / 9.0
+    }
+    sum
+}
+
+// False for a line that has no counted effect.
+fn add_charm_line(mut c: sebbuild.poe_types.Charm, line: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(clean_mod_html(line))
+    let nums = extract_numbers(low)
+    let n = if nums.len() > 0u64 { std.f64.abs(nums[0]) } else { 0.0 }
+    let sign = if low.contains("% reduced ") { -1.0 } else { 1.0 }
+    if low.ends_with("% increased charges gained") { c.gained *= 1.0 + n / 100.0 }
+    else if low.ends_with("% increased maximum charges") { c.max = sebbuild.poe_types.floor_f64(c.max * (1.0 + n / 100.0) + 1e-9) }
+    // PoB2 0.28 Classes/Item.lua:2896-2908 rounds the charges of a use down.
+    else if low.ends_with(" charges per use") { c.used = sebbuild.poe_types.floor_f64(c.used * (1.0 + sign * n / 100.0) + 1e-9) }
+    else if low.ends_with("chance to gain a charge when you kill an enemy") { c.kill_chance += n / 100.0 }
+    else if low.starts_with("gains ") && low.ends_with(" charges per second") { c.per_s += n }
+    else if low.ends_with("% increased duration") { c.lasts_s = c.lasts_s * (1.0 + n / 100.0) }
+    else if low.starts_with("recover ") && low.ends_with(" life when used") { c.life += n }
+    else if low.starts_with("recover ") && low.ends_with(" mana when used") { c.mana += n }
+    else if low.starts_with("also grants ") && low.ends_with(" guard") { c.guard += n }
+    else if low == "grants onslaught during effect" { c.onslaught = true }
+    else if low == "defend with 200% of armour during effect" { c.double_armour = true }
+    else if low == "lightning damage of enemies hitting you is unlucky during effect" { c.unlucky_lightning = true }
+    else if low == "grants a frenzy charge on use" { c.frenzy = true }
+    else if low == "grants a power charge on use" { c.power = true }
+    else if low == "grants up to your maximum rage on use" { c.full_rage = true }
+    // 4 seconds, from the datamine lines kept in uniques_1.0.json for Sanguis Heroum.
+    else if low == "creates consecrated ground on use" { c.consecrates_s = 4.0 }
+    else if low.starts_with("possessed by ") && low.ends_with(" seconds on use") {
+        let known: Option<sebbuild.poe_types.Spirit> = if low.contains("a random spirit for") { .Some(average_spirit()) } else {
+            for name in SPIRITS { if low.contains("spirit of the ${name} for") { break spirit_of(name) } } else { .None }
+        }
+        let .Some(s) = known else { return false }
+        c.lasts_s = n
+        c.spirit = s
+    }
+    else { return false }
+    true
+}
+
+// `duration`, `gained`, `used` and `per_s` come from the character: belt, passives, relics.
+pub fn charm_of(
+    item: sebbuild.poe_types.LiteralItem, duration_inc: f64, gained_inc: f64, used_red: f64, per_s: f64,
+) -> Option<sebbuild.poe_types.Charm> {
+    let .Some(found) = base_charm(item.base_name) else { return .None }
+    let c = found
+    for l in item.unique_lines { let _ = add_charm_line(mut c, l) }
+    for a in item.affixes { let _ = add_charm_line(mut c, a.text) }
+    for l in item.corrupted_implicit_lines { let _ = add_charm_line(mut c, l) }
+    c.lasts_s *= std.f64.max(0.0, 1.0 + duration_inc / 100.0)
+    c.gained *= std.f64.max(0.0, 1.0 + gained_inc / 100.0)
+    c.used = sebbuild.poe_types.floor_f64(c.used * std.f64.max(0.0, 1.0 - used_red / 100.0) + 1e-9)
+    c.per_s += per_s
+    .Some(c)
+}

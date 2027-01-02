@@ -53,7 +53,7 @@ fn GearEvents.hit(mut g: GearEvents, t: f64, hits: f64) {
 }
 
 fn TimelineState.has_onslaught(st: TimelineState, t: f64) -> bool {
-    t < std.f64.max(st.util.boosts.onslaught_until, st.util.gear.onslaught_until) - 1e-9
+    t < std.f64.max(std.f64.max(st.util.boosts.onslaught_until, st.util.gear.onslaught_until), st.charms.onslaught_until) - 1e-9
 }
 
 // Only a boss is known to stay in your Presence. Each stack outlasts the ten seconds it

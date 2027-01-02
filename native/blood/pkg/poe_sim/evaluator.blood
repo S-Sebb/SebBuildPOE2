@@ -4281,6 +4281,8 @@ priv fn build_infernal_cry_combust_hit(
 @derive(Eq)
 pub struct TimelineRunFlags {
     pub char_lv: i32 = 90i32,
+    pub has_charms: bool = false,
+    pub charms: [sebbuild.poe_types.Charm; 3] = [sebbuild.poe_types.Charm {}; 3],
     pub corrupted_blood_immune: bool = false,
     pub replay: sebbuild.poe_sim_timeline.PackReplay = sebbuild.poe_sim_timeline.PackReplay {},
     pub has_tangmazu: bool = false,
@@ -5736,6 +5738,8 @@ priv fn scan_timeline_run_flags(
 
 @derive(Eq)
 pub struct StepCtx {
+    pub has_charms: bool = false,
+    pub charms: [sebbuild.poe_types.Charm; 3] = [sebbuild.poe_types.Charm {}; 3],
     pub combo_slot: u64 = 0u64,
     pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub lineage: sebbuild.poe_gems.LineageMechanics = sebbuild.poe_gems.LineageMechanics {},
@@ -6129,6 +6133,7 @@ priv fn eval_step_with_ctx(
     set_live_lines(mut dyn_st, ctx, st, t)
     let uses = ctx.use_supports
     let g = ctx.gains
+    if ctx.has_charms { possess(ctx, st, t, mut dyn_st) }
     if g.fire_vs_ignited > 0.0 { dyn_st.extra_fire_gain += g.fire_vs_ignited * st.target_ailments[0u64] }
     if g.fire_after_crit > 0.0 && ctx.tpl.is_attack {
         dyn_st.extra_fire_gain += g.fire_after_crit * sebbuild.poe_sim_timeline.recent_crit_prob_window(st, t, 5.0)
@@ -7796,6 +7801,8 @@ priv fn run_template_timeline_impl(
     set_item_triggers(mut gains, ws_stats, enemy, tpl, rflags.char_lv, std.f64.sqrt(eff_aoe),
         std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0))
     let ctx = StepCtx {
+        has_charms: rflags.has_charms,
+        charms: rflags.charms,
         combo_slot: combo_slot,
         use_supports: main_links,
         lines: live_lines(ws_stats, sup_meta.lucky_when_surrounded),
@@ -8302,6 +8309,8 @@ priv fn run_template_timeline_impl(
         reads_target_ailments: sup_meta.gains.fire_vs_ignited > 0.0 || tpl.has_yoke_of_suffering || tpl.flat_vs_ailment != [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] || tpl.inc_vs_ailment != [0.0, 0.0, 0.0, 0.0],
         lines: live_lines(ws_stats, sup_meta.lucky_when_surrounded),
         walk_per_frenzy: ws_stats.stats.get(sebbuild.poe_types.STAT_MOVE_SPEED_PER_FRENZY),
+        has_charms: rflags.has_charms,
+        charms: rflags.charms,
         on_kills: sebbuild.poe_sim_timeline.KillBonus {
             damage: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_KILLED_RECENTLY_DMG),
             damage_bleeding: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_KILLED_BLEEDING_RECENTLY_DMG),
@@ -8384,6 +8393,8 @@ priv fn run_template_timeline_impl(
     rep.fault = trep.fault
     rep.pools = pool_shares(trep.pools, l_max, m_max, ws_stats.max_es)
     rep.low_pools = pool_shares(trep.low_pools, l_max, m_max, ws_stats.max_es)
+    rep.charm_cover = trep.charm_cover
+    rep.charm_uses = trep.charm_uses
     rep.activated_mask = trep.activated_mask
     rep.replay_marks = trep.replay_marks
     rep.mana_settles = trep.mana_settles
@@ -13218,6 +13229,9 @@ priv fn evaluate_ordered_windows(
     let long_window: f64 = sebbuild.poe_sim_timeline.PACK_TIME_LIMIT
     let clear_dur_s: f64 = if screen_mapping { 60.0 } else if replay.size() > 0i32 && !replay.is_wave() { long_window } else { 16.0 }
     let exp_dur_s: f64 = if screen_mapping { 180.0 } else if replay.is_wave() { long_window } else { 24.0 }
+    equip_charms(eff_state_ws1, stage, 1u8, false, ws1_stats, flags_ws1, mut tl_flags_ws1)
+    equip_charms(eff_state_ws2, stage, 2u8, true, ws2_stats, flags_ws2, mut tl_flags_ws2)
+    if need_ws3_ev { equip_charms(eff_state_ws3, stage, 3u8, false, ws3_stats, flags_ws3, mut tl_flags_ws3) }
     let boss_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, boss_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let clear_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, clear_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let exp_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, exp_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
@@ -13580,13 +13594,14 @@ priv fn evaluate_ordered_windows(
     // Each replay is judged as a whole, with all its pools at the same moment. The worst one counts.
     let fights = [boss_tl.pools.clone(), clear_tl.pools.clone(), exp_tl.pools.clone()]
     let lows = [boss_tl.low_pools.clone(), clear_tl.low_pools.clone(), exp_tl.low_pools.clone()]
+    let covers = [boss_tl.charm_cover, clear_tl.charm_cover, exp_tl.charm_cover]
     let ehp_ws1 = std.f64.INFINITY
     let ehp_ws2 = std.f64.INFINITY
     let cbt_ehp_ws1 = std.f64.INFINITY
     let cbt_ehp_ws2 = std.f64.INFINITY
     let low_ehp = std.f64.INFINITY
     for k in 0u64..3u64 {
-        if k > 0u64 && fights[k] == fights[k - 1u64] && lows[k] == lows[k - 1u64] { continue }
+        if k > 0u64 && fights[k] == fights[k - 1u64] && lows[k] == lows[k - 1u64] && covers[k] == covers[k - 1u64] { continue }
         set_pools(mut hurt_ws1, ws1_stats, fights[k])
         set_pools(mut hurt_ws2, ws2_stats, fights[k])
         ehp_ws1 = std.f64.min(ehp_ws1, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))
@@ -13595,8 +13610,8 @@ priv fn evaluate_ordered_windows(
         ex2_cbt.life_at_rest = ex1_cbt.life_at_rest
         ex1_cbt.es_at_rest = fights[k].es > 0.999
         ex2_cbt.es_at_rest = ex1_cbt.es_at_rest
-        cbt_ehp_ws1 = std.f64.min(cbt_ehp_ws1, sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws1, def_lv, false, ex1_cbt))
-        cbt_ehp_ws2 = std.f64.min(cbt_ehp_ws2, sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws2, def_lv, true, ex2_cbt))
+        cbt_ehp_ws1 = std.f64.min(cbt_ehp_ws1, sebbuild.poe_sim_defense.combat_ehp_with_charms(hurt_ws1, def_lv, false, ex1_cbt, covers[k]))
+        cbt_ehp_ws2 = std.f64.min(cbt_ehp_ws2, sebbuild.poe_sim_defense.combat_ehp_with_charms(hurt_ws2, def_lv, true, ex2_cbt, covers[k]))
         if lows[k] == fights[k] { continue }
         set_pools(mut hurt_ws1, ws1_stats, lows[k])
         set_pools(mut hurt_ws2, ws2_stats, lows[k])
