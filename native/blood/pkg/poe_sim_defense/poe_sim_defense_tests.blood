@@ -612,12 +612,12 @@ test "compute_stage_objective_full includes all parity terms and min_fun_criteri
     let exp_pen: f64 = 6.0 + 0.12 * std.f64.ln(11.0) + 0.12 * std.f64.ln(16.0) + 0.12 * std.f64.ln(21.0) + 0.30
     assert std.f64.abs((base_v - pen_v) - exp_pen) < 1e-12
 
-    // neg_res_pen (progressive worst-element floor at stage 8: target 75%, shortfall 85, neg -10) & chaos_res_pen
+    // No elemental resistance is required here, so only chaos_res_pen counts.
     let res_ex = clean_ex
     res_ex.bare_fire_res_ws1 = -10.0
     res_ex.bare_chaos_res_ws1 = 0.0
     let res_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, res_ex)
-    let exp_res_pen: f64 = (0.015 * 85.0 + 0.025 * 10.0 + 0.0025 * 85.0) + (0.003 * 20.0)
+    let exp_res_pen: f64 = 0.003 * 20.0
     assert std.f64.abs((base_v - res_v) - exp_res_pen) < 1e-12
 
     // min_fun_criteria gate shaping inside playfeel on Late: 3 met vs 5 required => -2*(0.04 + 0.45) = -0.98
@@ -1156,97 +1156,16 @@ priv fn make_stage_at(stage_num: i32, tier: sebbuild.poe_types.StageTier, req_re
     }
 }
 
-test "W16A-11 progressive elemental res floor penalizes Early -30 light res and Acts 4-6 negative res" {
-    let act1 = make_stage_at(1i32, .Campaign, false, 0.0)
-    let act2 = make_stage_at(2i32, .Campaign, false, 0.0)
-    let act3 = make_stage_at(3i32, .Campaign, false, 0.0)
-    let act4 = make_stage_at(4i32, .Campaign, false, 0.0)
-    let act5 = make_stage_at(5i32, .Campaign, false, 0.0)
-    let act6 = make_stage_at(6i32, .Campaign, false, 0.0)
-    let early = make_stage_at(7i32, .Early, false, 4000.0)
-    let mid = make_stage_at(8i32, .Mid, false, 8000.0)
-    let late = make_stage_at(9i32, .Late, true, 15000.0)
-    let chase = make_stage_at(10i32, .Chase, true, 20000.0)
-
-    assert std.f64.abs(stage_target_ele_res_floor(act1) - 0.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(act2) - 10.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(act3) - 20.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(act4) - 30.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(act5) - 40.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(act6) - 50.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(early) - 75.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(mid) - 75.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(late) - 75.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(chase) - 75.0) < 1e-12
-
-    // Early Endgame: -30% Lightning Res scores materially lower than 60%+ balanced resistances at equal DPS.
-    let ex_bal = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 60.0,
-        bare_cold_res_ws1: 60.0,
-        bare_light_res_ws1: 60.0,
-        bare_fire_res_ws2: 60.0,
-        bare_cold_res_ws2: 60.0,
-        bare_light_res_ws2: 60.0,
+test "elemental resistance costs score only where the stage requires 75%" {
+    let bare = StageObjectiveExtras { has_bare_res: true, bare_light_res_ws1: -30.0 }
+    let capped = StageObjectiveExtras { has_bare_res: true }
+    for (num, tier, required) in [(3i32, sebbuild.poe_types.StageTier.Campaign, false), (6i32, .Campaign, false), (7i32, .Early, false),
+        (8i32, .Mid, false), (9i32, .Late, true), (10i32, .Chase, true)] {
+        let stage = make_stage_at(num, tier, required, 0.0)
+        let low = compute_stage_objective_full(stage, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, bare)
+        let high = compute_stage_objective_full(stage, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, capped)
+        if required { assert high > low + 1.0 } else { assert high == low }
     }
-    let ex_hole = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 75.0,
-        bare_cold_res_ws1: 75.0,
-        bare_light_res_ws1: -30.0,
-        bare_fire_res_ws2: 75.0,
-        bare_cold_res_ws2: 75.0,
-        bare_light_res_ws2: 75.0,
-    }
-    let obj_bal: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_bal)
-    let obj_hole: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_hole)
-    // Balanced (60%) pays 0.045*15 + cap_gap=90*0.012 = 1.755; hole (-30%) pays 0.045*105 + 0.025*30 + 0.012*105 = 6.735 => diff = 4.98.
-    assert std.f64.abs((obj_bal - obj_hole) - 4.98) < 1e-12
-    assert obj_bal > obj_hole + 4.5
-
-    // Acts 4-6 steeply penalize negative resistances; Act 1 uses smooth 0% floor without steep spike.
-    let ex_neg = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 30.0,
-        bare_cold_res_ws1: 30.0,
-        bare_light_res_ws1: -30.0,
-        bare_fire_res_ws2: 30.0,
-        bare_cold_res_ws2: 30.0,
-        bare_light_res_ws2: 30.0,
-    }
-    let ex_zero = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 30.0,
-        bare_cold_res_ws1: 30.0,
-        bare_light_res_ws1: 0.0,
-        bare_fire_res_ws2: 30.0,
-        bare_cold_res_ws2: 30.0,
-        bare_light_res_ws2: 30.0,
-    }
-    let a1_neg: f64 = compute_stage_objective_full(act1, 500.0, 500.0, 500.0, 300.0, 200.0, 0.0, 0.0, 0.0, true, ex_neg)
-    let a1_zero: f64 = compute_stage_objective_full(act1, 500.0, 500.0, 500.0, 300.0, 200.0, 0.0, 0.0, 0.0, true, ex_zero)
-    assert std.f64.abs((a1_zero - a1_neg) - (0.015 * 30.0)) < 1e-12
-
-    let a4_neg: f64 = compute_stage_objective_full(act4, 5000.0, 5000.0, 5000.0, 1200.0, 800.0, 10.0, 0.0, 0.0, true, ex_neg)
-    let a4_zero: f64 = compute_stage_objective_full(act4, 5000.0, 5000.0, 5000.0, 1200.0, 800.0, 10.0, 0.0, 0.0, true, ex_zero)
-    assert std.f64.abs((a4_zero - a4_neg) - (0.015 * 30.0 + 0.025 * 30.0)) < 1e-12
-
-    // Monotonicity: penalty at -30% res strictly grows from Act 1 -> Act 6 -> Early -> Mid.
-    let a6_neg: f64 = compute_stage_objective_full(act6, 5000.0, 5000.0, 5000.0, 1200.0, 800.0, 10.0, 0.0, 0.0, true, ex_neg)
-    let a6_ok: f64 = compute_stage_objective_full(act6, 5000.0, 5000.0, 5000.0, 1200.0, 800.0, 10.0, 0.0, 0.0, true, ex_bal)
-    let a4_ok: f64 = compute_stage_objective_full(act4, 5000.0, 5000.0, 5000.0, 1200.0, 800.0, 10.0, 0.0, 0.0, true, ex_bal)
-    let mid_hole: f64 = compute_stage_objective_full(mid, 50000.0, 50000.0, 50000.0, 8000.0, 3000.0, 20.0, 0.0, 0.0, true, ex_hole)
-    let mid_cap: f64 = compute_stage_objective_full(mid, 50000.0, 50000.0, 50000.0, 8000.0, 3000.0, 20.0, 0.0, 0.0, true, StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 75.0,
-        bare_cold_res_ws1: 75.0,
-        bare_light_res_ws1: 75.0,
-        bare_fire_res_ws2: 75.0,
-        bare_cold_res_ws2: 75.0,
-        bare_light_res_ws2: 75.0,
-    })
-    assert (a6_ok - a6_neg) > (a4_ok - a4_neg)
-    assert (mid_cap - mid_hole) > (obj_bal - obj_hole)
 }
 
 test "W16A-11 Overabundance III self_curse_uptime reduces Layer B EHP and stage objective" {
@@ -1398,9 +1317,9 @@ test "W17A-07 Defiance Banner respects explicit defiance_banner_uptime and clamp
     assert std.f64.abs(ehp_over - ehp_one) < 1e-9
 }
 
-test "W17A-07 Early 75 res floor, phys_taken_as_ele_pct scaling, and cannot_use_charms penalty" {
+test "W17A-07 required 75 res, phys_taken_as_ele_pct scaling, and cannot_use_charms penalty" {
     let early = make_stage_at(7i32, .Early, false, 4000.0)
-    assert std.f64.abs(stage_target_ele_res_floor(early) - 75.0) < 1e-12
+    let late = make_stage_at(9i32, .Late, true, 4000.0)
     assert std.f64.abs(StageObjectiveExtras.default().phys_taken_as_ele_pct) < 1e-12
     assert !StageObjectiveExtras.default().cannot_use_charms
 
@@ -1425,8 +1344,8 @@ test "W17A-07 Early 75 res floor, phys_taken_as_ele_pct scaling, and cannot_use_
         bare_light_res_ws2: 75.0,
         phys_taken_as_ele_pct: 50.0,
     }
-    let obj_cap_0: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_cap_0)
-    let obj_cap_50: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_cap_50)
+    let obj_cap_0: f64 = compute_stage_objective_full(late, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_cap_0)
+    let obj_cap_50: f64 = compute_stage_objective_full(late, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_cap_50)
     assert std.f64.abs(obj_cap_0 - obj_cap_50) < 1e-12
 
     // Uncapped 38/36/41% (e.g. Cloak of Flame 50% phys taken as fire): shortfall penalty is exactly 1.5x larger.
@@ -1450,8 +1369,8 @@ test "W17A-07 Early 75 res floor, phys_taken_as_ele_pct scaling, and cannot_use_
         bare_light_res_ws2: 41.0,
         phys_taken_as_ele_pct: 50.0,
     }
-    let obj_low_0: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_low_0)
-    let obj_low_50: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_low_50)
+    let obj_low_0: f64 = compute_stage_objective_full(late, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_low_0)
+    let obj_low_50: f64 = compute_stage_objective_full(late, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_low_50)
     let pen_0: f64 = obj_cap_0 - obj_low_0
     let pen_50: f64 = obj_cap_50 - obj_low_50
     assert pen_0 > 0.0
@@ -1550,16 +1469,7 @@ test "W19A-06 Dread Banner respects measured dread_banner_uptime and clamping" {
     assert std.f64.abs(ehp_half - ehp_half_ref) < 1e-6
 }
 
-test "W19A-06 updated Act 4-6 res floors and Late/Chase fun_met < fun_req penalty ordering" {
-    let act4 = make_stage_at(4i32, .Campaign, false, 0.0)
-    let act5 = make_stage_at(5i32, .Campaign, false, 0.0)
-    let act6 = make_stage_at(6i32, .Campaign, false, 0.0)
-    let early = make_stage_at(7i32, .Early, false, 4000.0)
-    assert std.f64.abs(stage_target_ele_res_floor(act4) - 30.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(act5) - 40.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(act6) - 50.0) < 1e-12
-    assert std.f64.abs(stage_target_ele_res_floor(early) - 75.0) < 1e-12
-
+test "W19A-06 Late/Chase fun_met < fun_req penalty ordering" {
     let late = make_stage_at(9i32, .Late, true, 15000.0)
     late.min_fun_criteria = 5i32
     let chase = make_stage_at(10i32, .Chase, true, 20000.0)
@@ -1590,44 +1500,7 @@ test "W19A-06 updated Act 4-6 res floors and Late/Chase fun_met < fun_req penalt
     assert std.f64.abs((m5 - m3) - 0.32) < 1e-12
 }
 
-test "W20A-13 Early 75/75/75 beats 76/46/59 with +30% DPS and campaign EHP nudge is smoothly capped" {
-    let early = make_stage_at(7i32, .Early, false, 4000.0)
-    let ex_cap = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 75.0,
-        bare_cold_res_ws1: 75.0,
-        bare_light_res_ws1: 75.0,
-        bare_fire_res_ws2: 75.0,
-        bare_cold_res_ws2: 75.0,
-        bare_light_res_ws2: 75.0,
-    }
-    let ex_uncap = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 76.0,
-        bare_cold_res_ws1: 46.0,
-        bare_light_res_ws1: 59.0,
-        bare_fire_res_ws2: 76.0,
-        bare_cold_res_ws2: 46.0,
-        bare_light_res_ws2: 59.0,
-    }
-    let obj_cap: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_cap)
-    let obj_uncap_dps: f64 = compute_stage_objective_full(early, 65000.0, 65000.0, 65000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_uncap)
-    assert obj_cap > obj_uncap_dps
-
-    // Single 25-pt deficit on Early costs 1.425 (ws1) or 1.725 (both ws): 0.045*25 + 0.012*50 = 1.725.
-    let ex_25_both = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 75.0,
-        bare_cold_res_ws1: 50.0,
-        bare_light_res_ws1: 75.0,
-        bare_fire_res_ws2: 75.0,
-        bare_cold_res_ws2: 50.0,
-        bare_light_res_ws2: 75.0,
-    }
-    let obj_25: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, 4500.0, 2000.0, 20.0, 0.0, 0.0, true, ex_25_both)
-    let pen_25: f64 = obj_cap - obj_25
-    assert std.f64.abs(pen_25 - 1.725) < 1e-12
-
+test "W20A-13 campaign EHP nudge is smoothly capped" {
     // Campaign Acts 4/6: 0.06 EHP weight below 5000, smoothly capped above 5000.
     let act4 = make_stage_at(4i32, .Campaign, false, 0.0)
     let c_lo: f64 = compute_stage_objective_full(act4, 5000.0, 5000.0, 5000.0, 2000.0, 1000.0, 10.0, 0.0, 0.0, true, StageObjectiveExtras.default())
@@ -1660,107 +1533,6 @@ test "Recharge, regeneration and recoup count in the EHP of a fight, and never i
     assert none < base - 1.0
     let spends = DefenseExtras { bare_pob: false, es_recharge_delay_s: 2.0, es_at_rest: false }
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, spends) == none
-}
-
-test "W21A-10 Early and Mid res cap 55->75 beats +120 flat life runes and +15% DPS while Campaign stays smooth" {
-    let early = make_stage_at(7i32, .Early, false, 4000.0)
-    let mid = make_stage_at(8i32, .Mid, false, 8000.0)
-    let act5 = make_stage_at(5i32, .Campaign, false, 0.0)
-    let act6 = make_stage_at(6i32, .Campaign, false, 0.0)
-
-    let ex_cap = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 75.0,
-        bare_cold_res_ws1: 75.0,
-        bare_light_res_ws1: 75.0,
-        bare_fire_res_ws2: 75.0,
-        bare_cold_res_ws2: 75.0,
-        bare_light_res_ws2: 75.0,
-    }
-    let ex_55_ws1 = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 75.0,
-        bare_cold_res_ws1: 55.0,
-        bare_light_res_ws1: 75.0,
-        bare_fire_res_ws2: 75.0,
-        bare_cold_res_ws2: 75.0,
-        bare_light_res_ws2: 75.0,
-    }
-    let ex_55_all = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 55.0,
-        bare_cold_res_ws1: 55.0,
-        bare_light_res_ws1: 55.0,
-        bare_fire_res_ws2: 55.0,
-        bare_cold_res_ws2: 55.0,
-        bare_light_res_ws2: 55.0,
-    }
-
-    // Measure actual EHP gain from +120 flat life (3x Greater Body Rune) at baseline life 1800.
-    let ws_base_early = make_test_ws_stats(1800.0, 0.0, 400.0, 2000.0, 2000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
-    let ws_life_early = make_test_ws_stats(1920.0, 0.0, 400.0, 2000.0, 2000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
-    let ehp_base_e: f64 = compute_defense_for_ws(ws_base_early, 75i32, true).total_ehp
-    let ehp_life_e: f64 = compute_defense_for_ws(ws_life_early, 75i32, true).total_ehp
-    assert ehp_life_e > ehp_base_e
-
-    // Early: 55% -> 75% gains 1.14 (single element ws1) and 2.34 (all 3 elements both ws).
-    let e_cap: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, ehp_base_e, 1800.0, 20.0, 0.0, 0.0, true, ex_cap)
-    let e_55_ws1: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, ehp_base_e, 1800.0, 20.0, 0.0, 0.0, true, ex_55_ws1)
-    let e_55_all: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, ehp_base_e, 1800.0, 20.0, 0.0, 0.0, true, ex_55_all)
-    assert std.f64.abs((e_cap - e_55_ws1) - 1.14) < 1e-12
-    assert std.f64.abs((e_cap - e_55_all) - 2.34) < 1e-12
-    assert (e_cap - e_55_ws1) > 1.1
-
-    // Early: capping beats +120 flat life runes AND +15% DPS combined.
-    let e_55_life: f64 = compute_stage_objective_full(early, 50000.0, 50000.0, 50000.0, ehp_life_e, 1920.0, 20.0, 0.0, 0.0, true, ex_55_ws1)
-    let e_55_dps: f64 = compute_stage_objective_full(early, 57500.0, 57500.0, 57500.0, ehp_base_e, 1800.0, 20.0, 0.0, 0.0, true, ex_55_ws1)
-    let e_55_both: f64 = compute_stage_objective_full(early, 57500.0, 57500.0, 57500.0, ehp_life_e, 1920.0, 20.0, 0.0, 0.0, true, ex_55_ws1)
-    assert (e_cap - e_55_life) > 0.8
-    assert (e_cap - e_55_dps) > 0.8
-    assert (e_cap - e_55_both) > 0.8
-
-    // Mid: 55% -> 75% gains 1.40 (single element ws1) and 2.90 (all 3 elements both ws).
-    let ws_base_mid = make_test_ws_stats(2500.0, 0.0, 500.0, 4000.0, 4000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
-    let ws_life_mid = make_test_ws_stats(2620.0, 0.0, 500.0, 4000.0, 4000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
-    let ehp_base_m: f64 = compute_defense_for_ws(ws_base_mid, 82i32, true).total_ehp
-    let ehp_life_m: f64 = compute_defense_for_ws(ws_life_mid, 82i32, true).total_ehp
-    let m_cap: f64 = compute_stage_objective_full(mid, 100000.0, 100000.0, 100000.0, ehp_base_m, 2500.0, 20.0, 0.0, 0.0, true, ex_cap)
-    let m_55_ws1: f64 = compute_stage_objective_full(mid, 100000.0, 100000.0, 100000.0, ehp_base_m, 2500.0, 20.0, 0.0, 0.0, true, ex_55_ws1)
-    let m_55_all: f64 = compute_stage_objective_full(mid, 100000.0, 100000.0, 100000.0, ehp_base_m, 2500.0, 20.0, 0.0, 0.0, true, ex_55_all)
-    assert std.f64.abs((m_cap - m_55_ws1) - 1.40) < 1e-12
-    assert std.f64.abs((m_cap - m_55_all) - 2.90) < 1e-12
-    assert (m_cap - m_55_ws1) > 1.1
-
-    // Mid: capping beats +120 flat life runes AND +15% DPS combined.
-    let m_55_life: f64 = compute_stage_objective_full(mid, 100000.0, 100000.0, 100000.0, ehp_life_m, 2620.0, 20.0, 0.0, 0.0, true, ex_55_ws1)
-    let m_55_dps: f64 = compute_stage_objective_full(mid, 115000.0, 115000.0, 115000.0, ehp_base_m, 2500.0, 20.0, 0.0, 0.0, true, ex_55_ws1)
-    let m_55_both: f64 = compute_stage_objective_full(mid, 115000.0, 115000.0, 115000.0, ehp_life_m, 2620.0, 20.0, 0.0, 0.0, true, ex_55_ws1)
-    assert (m_cap - m_55_life) > 0.8
-    assert (m_cap - m_55_dps) > 0.8
-    assert (m_cap - m_55_both) > 0.8
-
-    // Mid small deficit (75/72/72% both ws) still strongly outweighs a +10% DPS suffix.
-    let ex_72_both = StageObjectiveExtras {
-        has_bare_res: true,
-        bare_fire_res_ws1: 75.0,
-        bare_cold_res_ws1: 72.0,
-        bare_light_res_ws1: 72.0,
-        bare_fire_res_ws2: 75.0,
-        bare_cold_res_ws2: 72.0,
-        bare_light_res_ws2: 72.0,
-    }
-    let m_72_dps: f64 = compute_stage_objective_full(mid, 110000.0, 110000.0, 110000.0, ehp_base_m, 2500.0, 20.0, 0.0, 0.0, true, ex_72_both)
-    assert m_cap > m_72_dps + 0.2
-
-    // Campaign Acts 5 & 6 stay smooth: 55% res pays zero penalty (floors 40%/50%), and EHP nudge remains balanced.
-    let a5_cap: f64 = compute_stage_objective_full(act5, 10000.0, 10000.0, 10000.0, 2500.0, 1200.0, 10.0, 0.0, 0.0, true, ex_cap)
-    let a5_55: f64 = compute_stage_objective_full(act5, 10000.0, 10000.0, 10000.0, 2500.0, 1200.0, 10.0, 0.0, 0.0, true, ex_55_all)
-    let a6_cap: f64 = compute_stage_objective_full(act6, 15000.0, 15000.0, 15000.0, 3200.0, 1500.0, 10.0, 0.0, 0.0, true, ex_cap)
-    let a6_55: f64 = compute_stage_objective_full(act6, 15000.0, 15000.0, 15000.0, 3200.0, 1500.0, 10.0, 0.0, 0.0, true, ex_55_all)
-    assert std.f64.abs(a5_cap - a5_55) < 1e-12
-    assert std.f64.abs(a6_cap - a6_55) < 1e-12
-    let a6_hi_ehp: f64 = compute_stage_objective_full(act6, 15000.0, 15000.0, 15000.0, 4800.0, 2000.0, 10.0, 0.0, 0.0, true, ex_55_all)
-    assert std.f64.abs((a6_hi_ehp - a6_55) - 0.06 * std.f64.ln(1.5)) < 1e-12
 }
 
 test "W26A-09 Fortified Flask (29875) requires recent use of an equipped Mana Flask" {

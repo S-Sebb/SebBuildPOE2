@@ -430,6 +430,10 @@ pub fn repair_late_resistances(
     let act_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
     let cur_st = clone_build_state(state)
     let cur_sim = clone_sim_result(sim_res)
+    // Where the stage does not require the cap, more resistance is only an offer: the state of
+    // the best score on the way stays.
+    let best_st = clone_build_state(state)
+    let best_sim = clone_sim_result(sim_res)
     let changed = false
     let evals = 0i32
     let rounds = if cfg.max_rounds > 0i32 { cfg.max_rounds } else { 1i32 }
@@ -531,7 +535,6 @@ pub fn repair_late_resistances(
                         cur_st = trial
                         cur_sim = eval_fn(cur_st)
                         evals = evals + 1i32
-                        changed = true
                         done = true
                         break
                     }
@@ -566,7 +569,6 @@ pub fn repair_late_resistances(
                     cur_st = trial
                     cur_sim = eval_fn(cur_st)
                     evals = evals + 1i32
-                    changed = true
                     done = true
                     break
                 }
@@ -625,7 +627,6 @@ pub fn repair_late_resistances(
                     cur_st = trial
                     cur_sim = eval_fn(cur_st)
                     evals = evals + 1i32
-                    changed = true
                     done = true
                     break
                 }
@@ -647,7 +648,6 @@ pub fn repair_late_resistances(
                     cur_st = trial
                     cur_sim = eval_fn(cur_st)
                     evals = evals + 1i32
-                    changed = true
                     done = true
                     break
                 }
@@ -655,11 +655,16 @@ pub fn repair_late_resistances(
         }
 
         if !done { break }
+        if stage.require_ele_res_cap || cur_sim.objective >= best_sim.objective {
+            best_st = clone_build_state(cur_st)
+            best_sim = clone_sim_result(cur_sim)
+            changed = true
+        }
     }
 
     RepairOutcome {
-        state: cur_st,
-        sim: cur_sim,
+        state: best_st,
+        sim: best_sim,
         changed: changed,
         evals: evals,
     }

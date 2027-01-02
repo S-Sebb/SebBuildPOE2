@@ -2683,20 +2683,6 @@ fn compute_ele_res_extra_target(ele_tgt: f64, nr_res: f64, sim_res: f64) -> f64 
     }
 }
 
-/// Target elemental resistance floor for the deficit guards.
-/// Campaign uses `stage_target_ele_res_floor` (0..50%); Early >= 60%, Mid >= 70%, Late/Chase >= 75%.
-pub fn ele_res_continuity_target_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
-    if stage.is_campaign() {
-        sebbuild.poe_sim_defense.stage_target_ele_res_floor(stage)
-    } else if stage.tier == .Early {
-        60.0
-    } else if stage.tier == .Mid {
-        70.0
-    } else {
-        75.0
-    }
-}
-
 priv fn min_ele_res_for_sim(res: sebbuild.poe_types.SimResult) -> f64 {
     let nf = std.f64.min(res.def_ws1.net_fire_res_pct, res.def_ws2.net_fire_res_pct)
     let nc = std.f64.min(res.def_ws1.net_cold_res_pct, res.def_ws2.net_cold_res_pct)
@@ -2704,11 +2690,11 @@ priv fn min_ele_res_for_sim(res: sebbuild.poe_types.SimResult) -> f64 {
     std.f64.min(nf, std.f64.min(nc, nl))
 }
 
+// Late and Chase need 75% of every element. Below them this only offers more, and the score decides.
 priv fn run_ele_res_deficit_repair_pass(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    target_ele: f64,
     flux_pool: [sebbuild.poe_gear_synth.AffixCand],
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
@@ -2717,13 +2703,7 @@ priv fn run_ele_res_deficit_repair_pass(
     let cur_res = clone_sim_result(in_res)
     let changed = false
     let evals = 0u64
-    let ele_tgt: f64 = if stage.stage_num == 7i32 {
-        75.0
-    } else if target_ele > 0.0 {
-        target_ele
-    } else {
-        75.0
-    }
+    let ele_tgt: f64 = 75.0
     let act_res_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
     for _res_try in 0i32..8i32 {
         let r_snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
@@ -2796,7 +2776,8 @@ priv fn run_ele_res_deficit_repair_pass(
                     let ok_leg = !cur_res.legal || r_cand.legal
                     let ok_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r_cand.fun_criteria_met >= stage.min_fun_criteria
                     let ok_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r_cand.survival())
-                    if ok_leg && ok_fun && ok_ehp && cand_min_r > cur_min_r + 1.0 {
+                    let gains = if stage.require_ele_res_cap { cand_min_r > cur_min_r + 1.0 } else { r_cand.objective > cur_res.objective + 1e-7 }
+                    if ok_leg && ok_fun && ok_ehp && gains {
                         cur_st = restore_asc_choices(cur_st, cand)
                         cur_res = r_cand
                         changed = true
@@ -3066,14 +3047,7 @@ fn run_final_repairs_phase(
     }
 
     // Build real resistance suffix pool for 1:1 Flux swaps & real rare-synth callbacks.
-    // Apply progressive elemental resistance targets matching `stage_target_ele_res_floor(stage)`
-    // (Acts 1-6: 0/10/20/25/30/40%, Early: 60%, Mid/Late/Chase: 75%).
-    let target_ele = sebbuild.poe_sim_defense.stage_target_ele_res_floor(stage)
-    let flux_pool = if stage.require_ele_res_cap || target_ele > 0.0 || stage.min_pob_ehp > 0.0 {
-        build_flux_res_suffix_pool(world.items, stage)
-    } else {
-        []
-    }
+    let flux_pool = build_flux_res_suffix_pool(world.items, stage)
 
     // 5a-pre. Budget repair before res/EHP so over-budget states (e.g. Mid > 10 div)
     // don't cause repair_late_resistances / repair_ehp_floor to reject every candidate.
@@ -3101,16 +3075,16 @@ fn run_final_repairs_phase(
         passes_changed = passes_changed + 1i32
     }
 
-    // 5b. Progressive elemental resistance repair (campaign Acts 2-6, Early, Mid, Late, Chase).
+    // 5b. Elemental resistance: required at Late and Chase, offered below.
     let res_cfg = sebbuild.poe_opt_repairs.ResRepairConfig {
-        base_target_res: if target_ele > 0.0 { target_ele } else { 75.0 },
+        base_target_res: 75.0,
         extra_fire: 0.0,
         extra_cold: 0.0,
         extra_light: 0.0,
         allow_uncapped: !stage.require_ele_res_cap,
         max_rounds: 8i32,
     }
-    if stage.require_ele_res_cap || target_ele > 0.0 {
+    if stage.require_ele_res_cap {
         let ci_cur = is_ci_active(cur_st)
         let r_res = sebbuild.poe_opt_repairs.repair_late_resistances(
             world.items, world.economy, cur_st, cur_res, stage, res_cfg, 0u32, flux_pool.view_of(),
@@ -3123,19 +3097,16 @@ fn run_final_repairs_phase(
             cur_res = r_res.sim
             passes_changed = passes_changed + 1i32
         }
-        // Re-check actual sim ws_stats deficits (catches Act 6, Early Endgame w/ Cloak of Flame,
-        // or unique/penalty mismatches) and push suffixes/runes/jewellery up to target_ele.
-        if !stage.is_campaign() || target_ele > 0.0 {
-            let (dr_st, dr_res, dr_chg, dr_ev) = run_ele_res_deficit_repair_pass(
-                world, spec, stage, target_ele, flux_pool.view_of(), cur_st, cur_res,
-            )
-            evals = evals + dr_ev
-            if dr_chg {
-                cur_st = dr_st
-                cur_res = dr_res
-                passes_changed = passes_changed + 1i32
-            }
-        }
+    }
+    // Re-check what the simulator resolves (Cloak of Flame, uniques and penalties the estimate misses).
+    let (dr_st, dr_res, dr_chg, dr_ev) = run_ele_res_deficit_repair_pass(
+        world, spec, stage, flux_pool.view_of(), cur_st, cur_res,
+    )
+    evals = evals + dr_ev
+    if dr_chg {
+        cur_st = dr_st
+        cur_res = dr_res
+        passes_changed = passes_changed + 1i32
     }
 
     // 5c. EHP floor repair.
@@ -3370,9 +3341,9 @@ fn run_final_repairs_phase(
         cur_res = res_jt_post
         passes_changed = passes_changed + 1i32
     }
-    if stage.require_ele_res_cap || target_ele > 0.0 {
+    {
         let (dr_st, dr_res, dr_chg, dr_ev) = run_ele_res_deficit_repair_pass(
-            world, spec, stage, target_ele, flux_pool.view_of(), cur_st, cur_res,
+            world, spec, stage, flux_pool.view_of(), cur_st, cur_res,
         )
         evals = evals + dr_ev
         if dr_chg {
@@ -3529,17 +3500,10 @@ fn run_final_repairs_phase(
         passes_changed = passes_changed + 1i32
     }
 
-    // 5h-res-guard. Ensure later EHP/IIR/fun/Chase repairs did not drop Act 4/6/Early/Mid/Late/Chase
-    // below stage_target_ele_res_floor(stage) (at least 60% Early, 70% Mid, 75% Late/Chase).
-    let guard_floor = ele_res_continuity_target_floor(stage)
-    if target_ele > 0.0 || guard_floor > 0.0 || stage.stage_num == 7i32 {
-        let guard_ele = if stage.stage_num == 7i32 {
-            75.0
-        } else {
-            std.f64.max(target_ele, guard_floor)
-        }
+    // 5h-res-guard. Later EHP/IIR/fun/Chase repairs must not break the cap Late and Chase require.
+    if stage.require_ele_res_cap {
         let (dr2_st, dr2_res, dr2_chg, dr2_ev) = run_ele_res_deficit_repair_pass(
-            world, spec, stage, guard_ele, flux_pool.view_of(), cur_st, cur_res,
+            world, spec, stage, flux_pool.view_of(), cur_st, cur_res,
         )
         evals = evals + dr2_ev
         let ok_dr2_ehp = stage.min_pob_ehp <= 0.0
@@ -3615,7 +3579,7 @@ fn run_final_repairs_phase(
         || !cur_res.exp_timeline.self_drain_ok
     {
         let (sd_st, sd_res, sd_chg, sd_ev) = run_self_drain_unique_repair_pass(
-            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, target_ele, flux_pool.view_of(), cur_st, cur_res,
+            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, flux_pool.view_of(), cur_st, cur_res,
         )
         evals = evals + sd_ev
         if sd_chg {
@@ -3637,7 +3601,6 @@ priv fn eval_self_drain_replacement_item(
     weapon_style: str,
     cfg: sebbuild.poe_types.OptimizerConfig,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    target_ele: f64,
     flux_pool: [sebbuild.poe_gear_synth.AffixCand],
     cur_st: sebbuild.poe_types.BuildState,
     it_i: u64,
@@ -3670,7 +3633,7 @@ priv fn eval_self_drain_replacement_item(
     let cand_fin = cand_tr
     if !r_fin.legal && !stage.is_campaign() {
         let res_cfg_sd = sebbuild.poe_opt_repairs.ResRepairConfig {
-            base_target_res: if target_ele > 0.0 { target_ele } else { 75.0 },
+            base_target_res: 75.0,
         }
         let rr_sd = sebbuild.poe_opt_repairs.repair_late_resistances(
             world.items, world.economy, cand_fin, r_fin, stage, res_cfg_sd, 0u32, flux_pool,
@@ -3695,7 +3658,6 @@ priv fn try_replace_self_drain_unique_slot(
     weapon_style: str,
     cfg: sebbuild.poe_types.OptimizerConfig,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    target_ele: f64,
     flux_pool: [sebbuild.poe_gear_synth.AffixCand],
     cur_st: sebbuild.poe_types.BuildState,
     it_i: u64,
@@ -3743,7 +3705,7 @@ priv fn try_replace_self_drain_unique_slot(
     let best_opt: Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> = .None
     for ci in 0u64..cands.len() {
         let (cst, cres, cev) = eval_self_drain_replacement_item(
-            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, target_ele, flux_pool,
+            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, flux_pool,
             cur_st, it_i, sebbuild.poe_gear_synth.clone_literal_item(cands[ci]),
         )
         evals = evals + cev
@@ -3781,7 +3743,6 @@ priv fn run_self_drain_unique_repair_pass(
     weapon_style: str,
     cfg: sebbuild.poe_types.OptimizerConfig,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    target_ele: f64,
     flux_pool: [sebbuild.poe_gear_synth.AffixCand],
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
@@ -3887,7 +3848,7 @@ priv fn run_self_drain_unique_repair_pass(
             continue
         }
         if try_replace_self_drain_unique_slot(
-            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, target_ele, flux_pool, in_st, it_i,
+            world, bundle, spec, stage, archetype, weapon_style, cfg, prev_opt, flux_pool, in_st, it_i,
         ) is .Some((cand_fin, r_fin, ev_i)) {
             evals = evals + ev_i
             let r_sd_ok = r_fin.boss_timeline.self_drain_ok
@@ -11234,8 +11195,8 @@ priv fn try_gear_subsets(
         && donor.ascendancy == anchor.ascendancy && donor.primary_boss_skill == anchor.primary_boss_skill
         && donor.primary_clear_skill == anchor.primary_clear_skill && !donor.skills.is_empty()
         && !skills_vec_eq(anchor.skills.view_of(), donor.skills.view_of())
-    let ele = ele_res_continuity_target_floor(stage)
-    let keep_ele = state_meets_ele_floor(world, spec, stage, anchor, ele)
+    let ele = 75.0
+    let keep_ele = stage.require_ele_res_cap && state_meets_ele_floor(world, spec, stage, anchor, ele)
     let ev = 0u64
     for mask in 1u64..(1u64 << swaps.len()) {
         if remaining_stage_s(world, t0, dl) <= 0.05 { break }
@@ -11772,7 +11733,6 @@ priv fn run_ehp_floor_recovery_pass(
     let changed = false
     let evals = 0u64
     let flux_pool = build_flux_res_suffix_pool(world.items, stage)
-    let target_ele = ele_res_continuity_target_floor(stage)
 
     // 1. Rare EHP floor repair.
     let ci_ehp = is_ci_active(cur_st)
@@ -11811,7 +11771,7 @@ priv fn run_ehp_floor_recovery_pass(
     // 3. Body armour base upgrade with travel-node replanning (skip expensive multi-slot deep searches in fast mode).
     if !cfg.is_fast && !stage.meets_ehp_floor(cur_res.survival()) {
         let res_cfg_rec = sebbuild.poe_opt_repairs.ResRepairConfig {
-            base_target_res: target_ele,
+            base_target_res: 75.0,
             extra_fire: 0.0,
             extra_cold: 0.0,
             extra_light: 0.0,
@@ -11882,9 +11842,9 @@ priv fn run_ehp_floor_recovery_pass(
     }
 
     // 6. Keep elemental resistances healthy after defensive swaps.
-    if changed && target_ele > 0.0 && min_ele_res_for_sim(cur_res) < target_ele - 0.5 {
+    if changed && min_ele_res_for_sim(cur_res) < 74.5 {
         let (dr_st, dr_res, dr_chg, dr_ev) = run_ele_res_deficit_repair_pass(
-            world, spec, stage, target_ele, flux_pool.view_of(), cur_st, cur_res,
+            world, spec, stage, flux_pool.view_of(), cur_st, cur_res,
         )
         evals = evals + dr_ev
         if dr_chg
@@ -13996,10 +13956,9 @@ priv fn optimize_stage_from_seed(
         total_evals += frontier.add(world, spec, stage, mb_st)
         let keep_iir_mb = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || mb.best_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
         let keep_ehp_mb = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(mb.best_sim.survival())
-        let ele_floor_mb = ele_res_continuity_target_floor(stage)
-        let keep_ele_mb = ele_floor_mb <= 0.0
-            || min_ele_res_for_sim(cur_res) < ele_floor_mb - 0.5
-            || min_ele_res_for_sim(mb.best_sim) >= ele_floor_mb - 0.5
+        let keep_ele_mb = !stage.require_ele_res_cap
+            || min_ele_res_for_sim(cur_res) < 74.5
+            || min_ele_res_for_sim(mb.best_sim) >= 74.5
         if mb.probes_improved > 0i32
             && mb.best_sim.legal
             && keep_iir_mb
@@ -15146,10 +15105,9 @@ priv fn optimize_stage_from_seed(
             || !out_res.clear_timeline.self_drain_ok
             || !out_res.exp_timeline.self_drain_ok)
     {
-        let target_ele_fin = sebbuild.poe_sim_defense.stage_target_ele_res_floor(stage)
         let flux_fin = build_flux_res_suffix_pool(world.items, stage)
         let (sd_st, sd_res, sd_chg, sd_ev) = run_self_drain_unique_repair_pass(
-            world, bundle, spec, stage, arch, wstyle, cfg, prev_opt, target_ele_fin, flux_fin.view_of(), out_st, out_res,
+            world, bundle, spec, stage, arch, wstyle, cfg, prev_opt, flux_fin.view_of(), out_st, out_res,
         )
         total_evals = total_evals + sd_ev
         if sd_chg && !respec_exceeded_with_csr(prev_opt, stage, sd_st, bundle.csr)

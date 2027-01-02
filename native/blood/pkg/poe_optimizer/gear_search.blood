@@ -955,7 +955,7 @@ priv fn challenge_early_chaos(
     // Repair the strongest such bar once before competing for a socket.
     if roots.len() > 1u64 {
         let r = eval_state(world, spec, stage, roots[1])
-        let (fit, _, changed, n) = run_ele_res_deficit_repair_pass(world, spec, stage, 75.0, [], roots[1], r)
+        let (fit, _, changed, n) = run_ele_res_deficit_repair_pass(world, spec, stage, [], roots[1], r)
         evals += n + 1u64
         if changed && stage_budget_ok(world.economy, fit, stage) {
             let _ = charge_layout_trial(world, spec, stage, fit, mut pool)

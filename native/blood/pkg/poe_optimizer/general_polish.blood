@@ -100,7 +100,7 @@ priv struct PolishFloor {
 
 priv fn polish_floor(stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.SimResult) -> PolishFloor {
     let f = PolishFloor {
-        ele: std.f64.min(min_ele_res_for_sim(r), ele_res_continuity_target_floor(stage)),
+        ele: if stage.require_ele_res_cap { std.f64.min(min_ele_res_for_sim(r), 75.0) } else { -1e9 },
         fun: std.num.min(r.fun_criteria_met, sebbuild.poe_mechanics.MIN_FUN_CRITERIA_MET) }
     if stage.is_campaign() { f.boss = r.boss_dps; f.clear = r.clear_dps }
     f

@@ -164,28 +164,6 @@ priv fn fight_ehp_term(stage: sebbuild.poe_types.StageSpec, fight: f64) -> f64 {
     (if r >= 1.0 || stage.is_campaign() { 0.12 } else { 0.65 }) * std.f64.ln(r)
 }
 
-/// Progressive worst-element resistance target floor by stage.
-/// Campaign Acts 1-6 ramp smoothly from 0% to 50%; Early/Mid/Late/Chase Endgame are 75%.
-pub fn stage_target_ele_res_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
-    if stage.is_campaign() {
-        if stage.stage_num <= 1i32 {
-            0.0
-        } else if stage.stage_num == 2i32 {
-            10.0
-        } else if stage.stage_num == 3i32 {
-            20.0
-        } else if stage.stage_num == 4i32 {
-            30.0
-        } else if stage.stage_num == 5i32 {
-            40.0
-        } else {
-            50.0
-        }
-    } else {
-        75.0
-    }
-}
-
 priv fn ele_res_penalty_mult(ex: StageObjectiveExtras) -> f64 {
     if std.f64.is_finite(ex.phys_taken_as_ele_pct) && ex.phys_taken_as_ele_pct > 0.0 {
         1.0 + ex.phys_taken_as_ele_pct / 100.0
@@ -194,38 +172,21 @@ priv fn ele_res_penalty_mult(ex: StageObjectiveExtras) -> f64 {
     }
 }
 
+// How far a build is from the elemental resistance its stage requires. Where a stage requires
+// none, resistances count through the EHP they give and through nothing else.
 priv fn worst_ele_res_penalty(stage: sebbuild.poe_types.StageSpec, ex: StageObjectiveExtras) -> f64 {
-    if !ex.has_bare_res {
-        return 0.0
-    }
+    if !stage.require_ele_res_cap || !ex.has_bare_res { return 0.0 }
     let min_ele: f64 = std.f64.min(
         std.f64.min(ex.bare_fire_res_ws1, std.f64.min(ex.bare_cold_res_ws1, ex.bare_light_res_ws1)),
         std.f64.min(ex.bare_fire_res_ws2, std.f64.min(ex.bare_cold_res_ws2, ex.bare_light_res_ws2)),
     )
-    let target_floor: f64 = stage_target_ele_res_floor(stage)
-    if min_ele < target_floor {
-        let shortfall: f64 = target_floor - min_ele
-        let per_pt: f64 = if stage.tier == .Early {
-            0.045
-        } else if stage.tier == .Mid {
-            0.055
-        } else {
-            0.015
-        }
-        let neg_steep: f64 = if (!stage.is_campaign() || stage.stage_num >= 4i32) && min_ele < 0.0 {
-            0.025 * (-min_ele)
-        } else {
-            0.0
-        }
-        (per_pt * shortfall + neg_steep) * ele_res_penalty_mult(ex)
-    } else {
-        0.0
-    }
+    if min_ele >= 75.0 { return 0.0 }
+    (0.015 * (75.0 - min_ele) + 0.025 * std.f64.max(0.0, -min_ele)) * ele_res_penalty_mult(ex)
 }
 
 /// Full stage objective computation,
 /// including `combat_def_term`, `mana_mag_pen`, `attr_deficit`, `res_deficit`, `spirit_over`,
-/// `zero_margin`, `neg_res_pen` (progressive worst-element floor), `chaos_res_pen`,
+/// `zero_margin`, `worst_ele_res_pen` (Late and Chase), `chaos_res_pen`,
 /// `self_curse_comfort_pen`, and `min_fun_criteria` gate shaping in `playfeel`.
 pub fn compute_stage_objective_full(
     stage: sebbuild.poe_types.StageSpec,
@@ -312,7 +273,6 @@ pub fn compute_stage_objective_full(
     let charm_loss_pen: f64 = if ex.cannot_use_charms { 0.08 } else { 0.0 }
     // Enough to settle equal builds, and little against any real gain.
     let swap_pen: f64 = (if ex.swaps_for_boss { 0.02 } else { 0.0 }) + NEW_ATTACK_COST * ex.new_attacks.to_f64()
-    let worst_ele_res_pen: f64 = worst_ele_res_penalty(stage, ex)
 
     if stage.is_campaign() {
         let b: f64 = std.f64.max(1.0, boss_dps)
@@ -333,7 +293,7 @@ pub fn compute_stage_objective_full(
             anchor + defense_shape(stage, ex, nudge - anchor, 0.06)
         } else { nudge }
         let cbt_nudge: f64 = if stage.stage_num >= 2i32 { 0.5 * combat_def_term } else { 0.0 }
-        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + shaped_nudge + cbt_nudge - pen - worst_ele_res_pen - self_curse_comfort_pen - charm_loss_pen - swap_pen
+        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + shaped_nudge + cbt_nudge - pen - self_curse_comfort_pen - charm_loss_pen - swap_pen
     }
 
     let ref_ehp: f64 = asked_ehp(stage)
@@ -349,24 +309,7 @@ pub fn compute_stage_objective_full(
     let tgt_ref: f64 = std.f64.max(500.0, tgt_raw)
     let eff_ehp: f64 = std.f64.max(500.0, ehp_min)
     let ehp_term: f64 = sebbuild.poe_types.ehp_aim_value(eff_ehp, tgt_ref)
-    let neg_res_pen: f64 = if !stage.require_ele_res_cap && ex.has_bare_res {
-        let cap_gap: f64 = std.f64.max(0.0, 75.0 - ex.bare_fire_res_ws1)
-            + std.f64.max(0.0, 75.0 - ex.bare_cold_res_ws1)
-            + std.f64.max(0.0, 75.0 - ex.bare_light_res_ws1)
-            + std.f64.max(0.0, 75.0 - ex.bare_fire_res_ws2)
-            + std.f64.max(0.0, 75.0 - ex.bare_cold_res_ws2)
-            + std.f64.max(0.0, 75.0 - ex.bare_light_res_ws2)
-        let cap_wt: f64 = if stage.tier == .Early {
-            0.012
-        } else if stage.tier == .Mid {
-            0.015
-        } else {
-            0.0025
-        }
-        worst_ele_res_pen + cap_wt * cap_gap * ele_res_penalty_mult(ex)
-    } else {
-        worst_ele_res_pen
-    }
+    let worst_ele_res_pen: f64 = worst_ele_res_penalty(stage, ex)
     let chaos_res_pen: f64 = if stage.min_chaos_res_pct > 0.0 && ex.has_bare_res && !(ex.ci_ws1 && ex.ci_ws2) {
         let min_ch: f64 = std.f64.min(ex.bare_chaos_res_ws1, ex.bare_chaos_res_ws2)
         if min_ch < stage.min_chaos_res_pct {
@@ -395,7 +338,7 @@ pub fn compute_stage_objective_full(
         + defense_shape(stage, ex, ehp_term, 0.16)
         + combat_def_term
         + playfeel
-        - neg_res_pen
+        - worst_ele_res_pen
         - chaos_res_pen
         - self_curse_comfort_pen
         - charm_loss_pen - swap_pen

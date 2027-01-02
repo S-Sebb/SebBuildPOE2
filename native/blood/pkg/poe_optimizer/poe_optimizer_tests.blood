@@ -4856,7 +4856,7 @@ test "W27C-02: multi-leaf stray attribute leaf elimination progresses incrementa
 
 }
 
-test "W27C-02: has_frenzy_gen detection and ele_res continuity floors" {
+test "W27C-02: has_frenzy_gen detection" {
     provide { std.sys.SystemFs } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
@@ -4905,16 +4905,6 @@ test "W27C-02: has_frenzy_gen detection and ele_res continuity floors" {
             unique_lines: ["20% chance to gain a Frenzy Charge on Critical Hit"],
         })
         assert state_has_frenzy_gen(st_gen_u)
-
-        // Cross-stage ele res continuity floors: Early >= 60%, Mid >= 70%, Late/Chase >= 75%.
-        let early = spec.stages[6u64]
-        let mid = spec.stages[7u64]
-        let late = spec.stages[8u64]
-        let chase = spec.stages[9u64]
-        assert ele_res_continuity_target_floor(early) >= 60.0
-        assert ele_res_continuity_target_floor(mid) >= 70.0
-        assert ele_res_continuity_target_floor(late) >= 75.0
-        assert ele_res_continuity_target_floor(chase) >= 75.0
     }
 }
 
