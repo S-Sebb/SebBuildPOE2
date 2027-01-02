@@ -425,8 +425,10 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
 
     let flat_pdr = std.f64.clamp(inp.flat_pdr_pct / 100.0, 0.0, 0.90)
     let pdr_cap = std.f64.clamp(inp.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
-    let all_ti = inp.all_dmg_taken_inc_pct + (if inc_cm && inp.abyssus_inc_taken_pct > 0.0 { inp.abyssus_inc_taken_pct } else { 0.0 })
-    let phys_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.phys_dmg_taken_inc_pct) / 100.0)
+    let all_ti = inp.all_dmg_taken_inc_pct
+    // poe2db.tw/us/Abyssus, uniques_1.0.json:7918: "Every Rage also grants 1% increased physical Damage Taken" (Physical only).
+    let phys_ab = if inc_cm && inp.abyssus_inc_taken_pct > 0.0 { inp.abyssus_inc_taken_pct } else { 0.0 }
+    let phys_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.phys_dmg_taken_inc_pct + phys_ab) / 100.0)
     let ele_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.ele_dmg_taken_inc_pct) / 100.0)
     let chaos_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.chaos_dmg_taken_inc_pct) / 100.0)
     let eff_vuln_m = if inc_cm && inp.self_vuln_cursed != 0i32 { 1.10 } else { 1.0 }

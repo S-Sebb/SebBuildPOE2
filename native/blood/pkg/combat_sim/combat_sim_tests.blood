@@ -3576,3 +3576,42 @@ test "Each Freeze adds 500% to the threshold of the next for 14 seconds, and the
     h.add(20.0)
     assert h.threshold(13.9) == 11.0 && h.threshold(14.0) == 6.0 && h.threshold(20.0) == 1.0
 }
+
+test "estimate_pob2_total_ehp applies Abyssus per-Rage damage taken to Physical only" {
+    let base = base_pob2_ehp_input()
+    base.has_brass_dome = 1i32
+    base.include_combat_mods = 1i32
+
+    let with_ab = base
+    with_ab.abyssus_inc_taken_pct = 20.0
+
+    let with_phys = base
+    with_phys.phys_dmg_taken_inc_pct = 20.0
+
+    let with_all = base
+    with_all.all_dmg_taken_inc_pct = 20.0
+
+    let ehp_base = run_pob2_ehp_zero_alloc(base)
+    let ehp_ab = run_pob2_ehp_zero_alloc(with_ab)
+    let ehp_phys = run_pob2_ehp_zero_alloc(with_phys)
+    let ehp_all = run_pob2_ehp_zero_alloc(with_all)
+
+    // Matches closed-form where only Physical (965.0) is scaled by 1.20x; Fire/Cold/Light (0.28x) and Chaos (386.0) stay 1.0x.
+    let exp_ab = (3000.0 / (965.0 * (1.20 + 3.0 * 0.28) + 386.0)) * 4246.0
+    assert std.f64.abs(ehp_ab - exp_ab) < 1e-10
+    assert std.f64.abs(ehp_ab - ehp_phys) < 1e-10
+    assert ehp_ab < ehp_base
+    assert ehp_ab > ehp_all
+
+    // Shift 100% of incoming Physical to Fire: Elemental & Chaos damage taken remain completely unchanged by Abyssus.
+    let shifted = base
+    shifted.conv[1u64] = 1.0 // Phys -> Fire
+    let shifted_ab = shifted
+    shifted_ab.abyssus_inc_taken_pct = 20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(shifted_ab) - run_pob2_ehp_zero_alloc(shifted)) < 1e-10
+
+    // Layer A still ignores Abyssus.
+    let layer_a = with_ab
+    layer_a.include_combat_mods = 0i32
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(layer_a) - ehp_base) < 1e-10
+}
