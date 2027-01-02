@@ -13,6 +13,7 @@ fn link_is_idle(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimRe
         || falls(was.fun_score, now.fun_score))
 }
 
+const IDLE_ROUNDS: i32 = 6i32
 const FAST_REFILL_TRIALS: u64 = 8u64
 const REFILL_GROUP: u64 = 8u64
 
@@ -139,18 +140,30 @@ fn drop_idle_links(
     kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, fast: bool, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.tasks.Tasks } {
-    let (freed, evals) = remove_idle_links(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
-    // The freed sockets may suit a support the sweeps never reached in time.
-    let full = Vec.new<u64>()
-    let refilled = false
-    for i in freed {
-        if full.contains(i) { continue }
-        let (filled, n) = refill_link(world, spec, stage, bundle, kw_table, i, fast, mut pool, mut st, mut score)
+    let evals = 0u64
+    let filled_any = false
+    // A refill can do the work of another link, whose socket is then free as well. So every
+    // removal is followed by a refill, until one of them finds nothing.
+    for _ in 0i32..IDLE_ROUNDS {
+        let (freed, n) = remove_idle_links(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
         evals += n
-        if filled { refilled = true } else { full.push(i) }
+        let open = Vec.new<u64>()
+        for i in freed { if !open.contains(i) { open.push(i) } }
+        // After a refill, a socket left empty before can pay as well. Campaign replays are
+        // cheap enough to ask.
+        if stage.is_campaign() && filled_any {
+            for i in 0u64..st.skills.len() {
+                if st.skills[i].enabled && st.skills[i].supports.len().to_i32() < stage.max_links - 1i32 && !open.contains(i) { open.push(i) }
+            }
+        }
+        let refilled = false
+        for i in open {
+            let (filled, k) = refill_link(world, spec, stage, bundle, kw_table, i, fast, mut pool, mut st, mut score)
+            evals += k
+            if filled { refilled = true }
+        }
+        if !refilled { break }
+        filled_any = true
     }
-    if !refilled { return evals }
-    // A later refill can do the work of an earlier one.
-    let (_, n) = remove_idle_links(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
-    evals + n
+    evals
 }
