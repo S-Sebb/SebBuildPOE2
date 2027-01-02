@@ -8209,6 +8209,28 @@ test "measured mapping inputs exclude alternate resets, lower levels and wave-on
     assert scores.manual_repeated == ((1u64 << 56u64) | 32u64) && scores.peak_manual_utilities == 1i32
 }
 
+test "Level lines for one kind of skill reach the skills of that kind" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let spec = make_build_spec(saved)
+        let stage = saved.stage_specs[3u64]
+        // Perforate against bosses, Cyclone against packs. Neither can pay for more levels,
+        // so look for a change, not for more damage.
+        let plain = saved.results.stages[3u64].state
+        let i = for k in 0u64..plain.items.len() { if plain.items[k].slot == .Weapon1 { break k } } else { plain.items.len() }
+        let base = evaluate_build_state(world, spec, stage, plain)
+        for (line, boss, clear) in [("+3 to Level of all Strike Skill Gems", true, true), ("+3 to Level of all Physical Skills", true, false),
+            ("+3 to Level of all Wind Skill Gems", false, true), ("+3 to Level of all Chaos Skills", false, false)] {
+            let st = plain.clone()
+            st.items[i].unique_lines.push(line.clone())
+            st.items[i].global_stats = []
+            let r = evaluate_build_state(world, spec, stage, st)
+            assert (r.boss_dps != base.boss_dps) == boss && (r.clear_dps != base.clear_dps) == clear
+        }
+    }
+}
+
 test "Link batches preserve equipment errors and match isolated evaluations in both execution modes" {
     provide { std.sys.Host } {
         let world = load_world_context("../..")?

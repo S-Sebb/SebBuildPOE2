@@ -2595,15 +2595,15 @@ test "W17A-05 Close Combat I and II realistic proximity falloff" {
     let bh_st1 = evaluate_template_hit(build_skill_hit_template(ws, sk_strike, eq, [cc1], EnemyDefenseProfile.zero()), HitDynState.default())
     assert approx_eq(bh_st1.pre_mit[DT_PHYS], 116.0, 1e-9)
 
-    // Default auto distance: wider non-strike AoE melee uses 2.0m (60% eff => 1.18x for CC2).
+    // Default auto distance: AoE melee uses 2.0m (60% eff => 1.18x for CC2).
     let bh_aoe = evaluate_template_hit(build_skill_hit_template(ws, sk_aoe, eq, [cc2.clone()], EnemyDefenseProfile.zero()), HitDynState.default())
     assert approx_eq(bh_aoe.pre_mit[DT_PHYS], 118.0, 1e-9)
 
-    // Explicit AoE strike flag uses strike distance 1.5m (80% eff => 1.24x).
+    // So do Strikes that hit an area, as in PoB2.
     let opts_st = TemplateBuildOptions.default()
     opts_st.is_strike_skill = true
     let bh_aoe_st = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_aoe, eq, [cc2.clone()], EnemyDefenseProfile.zero(), opts_st), HitDynState.default())
-    assert approx_eq(bh_aoe_st.pre_mit[DT_PHYS], 124.0, 1e-9)
+    assert approx_eq(bh_aoe_st.pre_mit[DT_PHYS], 118.0, 1e-9)
 
     // Explicit distances: <=1.0m clamps to 100%, >=3.5m clamps to 0%.
     let opts_pb = TemplateBuildOptions.default()

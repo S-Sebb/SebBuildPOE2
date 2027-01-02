@@ -237,6 +237,7 @@ pub struct TemplateBuildOptions {
     pub is_cold_skill: bool = false,
     pub is_lightning_skill: bool = false,
     pub is_strike_skill: bool = false,
+    pub is_wind_skill: bool = false,
     pub is_slam_skill: bool = false,
     pub is_aura_skill: bool = false,
     pub is_corrupted_gem: bool = false,
@@ -400,6 +401,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         is_cold_skill: false,
         is_lightning_skill: false,
         is_strike_skill: false,
+        is_wind_skill: false,
         is_slam_skill: false,
         is_aura_skill: false,
         is_corrupted_gem: false,
@@ -1085,6 +1087,9 @@ pub fn effective_gem_lv_with_supports(
     if opts.is_slam_skill {
         bonus = bonus + sb.get(sebbuild.poe_types.STAT_SLAM_GEM_LV)
     }
+    if opts.is_wind_skill {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_WIND_GEM_LV)
+    }
     if opts.is_aura_skill {
         bonus = bonus + sb.get(sebbuild.poe_types.STAT_AURA_GEM_LV)
     }
@@ -1464,7 +1469,7 @@ pub fn build_skill_hit_template_with_opts(
         opts.melee_engagement_dist_m
     } else if eq.distance_m >= 0.0 {
         eq.distance_m
-    } else if skill.is_aoe && !opts.is_strike_skill {
+    } else if skill.is_aoe {
         2.0
     } else {
         1.5

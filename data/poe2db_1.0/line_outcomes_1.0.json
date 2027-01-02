@@ -109,7 +109,7 @@
     "# to level of all totem skill gems": {"state": "unsupported_benefit", "stat_ids": ["totem_skill_gem_level_+"], "reason": "Not credited."},
     "# to level of all trap skills": {"state": "unsupported_benefit", "stat_ids": ["trap_skill_gem_level_+"], "reason": "Not credited."},
     "# to level of all warcry skill gems": {"state": "modelled", "stat_ids": ["warcry_skill_gem_level_+"], "via": "parser", "scope": "warcry skills"},
-    "# to level of all wind skill gems": {"state": "unsupported_benefit", "stat_ids": ["wind_skill_gem_level_+"], "reason": "Not credited."},
+    "# to level of all wind skill gems": {"state": "modelled", "via": "parser", "scope": "wind skills", "stat_ids": ["wind_skill_gem_level_+"]},
     "# to level of despair skills": {"state": "unsupported_benefit", "stat_ids": ["despair_gem_level_+"], "reason": "Not credited."},
     "# to level of elemental weakness skills": {"state": "unsupported_benefit", "stat_ids": ["elemental_weakness_gem_level_+"], "reason": "Not credited."},
     "# to level of enfeeble skills": {"state": "unsupported_benefit", "stat_ids": ["enfeeble_gem_level_+"], "reason": "Not credited."},

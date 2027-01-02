@@ -159,6 +159,7 @@ fn skill_rows() -> Vec<StatRow> {
         glob("attack_skill_gem_level_+", sebbuild.poe_types.STAT_ATTACK_GEM_LV), glob("spell_skill_gem_level_+", sebbuild.poe_types.STAT_SPELL_GEM_LV),
         glob("melee_skill_gem_level_+", sebbuild.poe_types.STAT_MELEE_GEM_LV), glob("projectile_skill_gem_level_+", sebbuild.poe_types.STAT_PROJECTILE_GEM_LV),
         glob("strike_skill_gem_level_+", sebbuild.poe_types.STAT_STRIKE_GEM_LV), glob("slam_skill_gem_level_+", sebbuild.poe_types.STAT_SLAM_GEM_LV),
+        glob("wind_skill_gem_level_+", sebbuild.poe_types.STAT_WIND_GEM_LV),
         glob("herald_skill_gem_level_+", sebbuild.poe_types.STAT_HERALD_GEM_LV), glob("warcry_skill_gem_level_+", sebbuild.poe_types.STAT_WARCRY_GEM_LV),
         glob("curse_skill_gem_level_+", sebbuild.poe_types.STAT_CURSE_GEM_LV), glob("mark_skill_gem_level_+", sebbuild.poe_types.STAT_MARK_GEM_LV),
         glob("minion_skill_gem_level_+", sebbuild.poe_types.STAT_MINION_GEM_LV), glob("corrupted_skill_gem_level_+", sebbuild.poe_types.STAT_CORRUPTED_GEM_LV),

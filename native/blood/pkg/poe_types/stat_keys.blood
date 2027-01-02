@@ -11,7 +11,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
 // 570-574 576-578 587-588 595 598 621 624 629 632 642 644 649 656 713-714 738 750 752 754-755 758
-// 761 767 778-779 782 785-787 789 792 798 800-804 820-821 823-826 910
+// 761 767 779 782 785-787 789 792 798 800-804 820-821 823-826 910
 
 pub const STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE: u16 = 1u16
 pub const STAT_ABYSSUS_LIFE_ON_KILL_PER_RAGE: u16 = 2u16
@@ -763,6 +763,7 @@ pub const STAT_NO_LIGHT_RES: u16 = 955u16
 pub const STAT_NO_CHAOS_RES: u16 = 956u16
 pub const STAT_CRIT_IGNORES_LIGHT_RES: u16 = 957u16
 pub const STAT_PHYS_DMG_LUCKY: u16 = 958u16
+pub const STAT_WIND_GEM_LV: u16 = 778u16
 pub const STAT_WARCRY_RAGE_PER_EMPOWER: u16 = 777u16
 pub const STAT_LIFE_REGEN_PER_10_INT: u16 = 776u16
 pub const STAT_LIFE_REGEN_PER_ES: u16 = 775u16
@@ -1912,6 +1913,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         956u16 => "no_chaos_res",
         957u16 => "crit_ignores_light_res",
         958u16 => "phys_dmg_lucky",
+        778u16 => "wind_gem_lv",
         777u16 => "warcry_rage_per_empower",
         776u16 => "life_regen_per_10_int",
         775u16 => "life_regen_per_es",
@@ -2693,6 +2695,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "no_chaos_res" => .Some(956u16),
         "crit_ignores_light_res" => .Some(957u16),
         "phys_dmg_lucky" => .Some(958u16),
+        "wind_gem_lv" => .Some(778u16),
         "warcry_rage_per_empower" => .Some(777u16),
         "life_regen_per_10_int" => .Some(776u16),
         "life_regen_per_es" => .Some(775u16),
@@ -3808,6 +3811,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "no_chaos_res" => .Some(956u16),
         "crit_ignores_light_res" => .Some(957u16),
         "phys_dmg_lucky" => .Some(958u16),
+        "wind_gem_lv" => .Some(778u16),
         "warcry_rage_per_empower" => .Some(777u16),
         "life_regen_per_10_int" => .Some(776u16),
         "life_regen_per_es" => .Some(775u16),

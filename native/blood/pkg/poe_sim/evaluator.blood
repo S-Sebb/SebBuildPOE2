@@ -2809,10 +2809,17 @@ priv fn build_template_opts(
     opts.is_invocation_triggered = sup_meta.is_invocation_triggered
     opts.is_boss_ctx = is_boss
     opts.is_expedition_ctx = is_exp
-    // R26 Chayula 3 #3: General Electric (27875) gates Attack/Cast Speed strictly on Lightning tag.
-    opts.is_lightning_skill = opts.is_lightning_skill
-        || has_skill_type_tag(world, sk_spec, "Lightning")
-        || has_skill_type_tag(world, sk_spec, "lightning")
+    // "+1 to Level of all Strike Skills" and its like need the skill's tags, as do General
+    // Electric (27875) for Lightning and area bonuses for Slams.
+    opts.is_strike_skill = is_skill_strike(world, sk_spec)
+    opts.is_slam_skill = is_skill_slam(world, sk_spec)
+    opts.is_wind_skill = has_skill_type_tag(world, sk_spec, "wind")
+    opts.is_aura_skill = has_skill_type_tag(world, sk_spec, "aura")
+    opts.is_physical_skill = has_skill_type_tag(world, sk_spec, "physical")
+    opts.is_chaos_skill = has_skill_type_tag(world, sk_spec, "chaos")
+    opts.is_fire_skill = has_skill_type_tag(world, sk_spec, "fire")
+    opts.is_cold_skill = has_skill_type_tag(world, sk_spec, "cold")
+    opts.is_lightning_skill = has_skill_type_tag(world, sk_spec, "lightning")
     opts.dw_hits_per_swing = if ws_stats.is_dual_wield { sk_spec.dw_hits_per_swing } else { 1.0 }
     opts.dw_as_mult = if atk_ov_s > 0.0 { 1.0 } else { sk_spec.dw_as_mult }
     opts.additional_attack_time_s = if atk_ov_s > 0.0 { 0.0 } else { sk_spec.additional_attack_time_s }
