@@ -171,19 +171,6 @@ priv fn lua_round(x: f64) -> f64 {
     std.f64.floor(x + 0.5)
 }
 
-priv fn round_half_even_pos(x: f64) -> f64 {
-    let f: f64 = std.f64.floor(x)
-    let rem: f64 = x - f
-    if rem > 0.5 {
-        f + 1.0
-    } else if rem < 0.5 {
-        f
-    } else {
-        let half: f64 = f * 0.5
-        if half == std.f64.floor(half) { f } else { f + 1.0 }
-    }
-}
-
 priv fn trunc_zero(x: f64) -> f64 {
     if x < 0.0 {
         -std.f64.floor(-x)

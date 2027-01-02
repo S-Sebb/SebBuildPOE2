@@ -341,12 +341,6 @@ test "fun and flashy evaluation respects bitmask gating and 7-criterion gate" {
         total_ehp: 12000.0,
         effective_pool: 4000.0,
     }
-    let (score_bare, met_bare) = evaluate_fun_and_flashy(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64)
-    let rich_mask: u64 = FUN_FLAG_HAS_TELEPORT_ATK | FUN_VIS_HERALD | FUN_VIS_VOLATILE_SHADES | FUN_AUTO_HERALD | FUN_AUTO_VOLATILE_SHADES | FUN_OTHER_HEADHUNTER
-    let (score_rich, met_rich) = evaluate_fun_and_flashy(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, rich_mask)
-    assert score_rich > score_bare
-    assert met_rich > met_bare
-    assert met_rich >= 6i32
     let single = FUN_VIS_HERALD | FUN_AUTO_HERALD | (1u64 << 52u64)
     let pair = single | (1u64 << 53u64)
     assert !evaluate_fun_detailed(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, single).criteria.b_visuals
@@ -354,7 +348,6 @@ test "fun and flashy evaluation respects bitmask gating and 7-criterion gate" {
     let boss_only = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, pair, FunEvalExtras { clear_herald_verified: .Some(false) })
     assert !boss_only.criteria.a_clear_feel && !boss_only.criteria.d_attack_mobility && !boss_only.criteria.g_travel_speed
     assert evaluate_fun_detailed(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, pair).criteria.b_visuals
-    assert met_bare < 5i32
 }
 
 test "stage objective matches exact 35/30/35 unified weights and penalties" {

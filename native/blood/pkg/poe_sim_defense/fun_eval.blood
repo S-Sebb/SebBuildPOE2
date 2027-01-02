@@ -5,22 +5,10 @@ namespace sebbuild.poe_sim_defense
 // Bitmask flags for observable flashy visuals, automatic triggers, and tactile other-fun mechanics.
 // Bits 0..19: Visual sources (Criterion B)
 pub const FUN_VIS_HERALD: u64 = 1u64 << 0u64
-pub const FUN_VIS_ELEMENTAL_EXPRESSION: u64 = 1u64 << 1u64
 pub const FUN_VIS_GRASP_OF_DARKNESS: u64 = 1u64 << 2u64
-pub const FUN_VIS_VOID_ILLUSION: u64 = 1u64 << 3u64
-pub const FUN_VIS_HOLLOW_RESONANCE: u64 = 1u64 << 4u64
-pub const FUN_VIS_HOLLOW_FORM: u64 = 1u64 << 5u64
 pub const FUN_VIS_VOLATILE_SHADES: u64 = 1u64 << 6u64
-pub const FUN_VIS_SHADE_SWARM: u64 = 1u64 << 7u64
-pub const FUN_VIS_BLADE_CONDUIT: u64 = 1u64 << 8u64
-pub const FUN_VIS_WORLDCUTTER: u64 = 1u64 << 9u64
 pub const FUN_VIS_SANDBLAST: u64 = 1u64 << 10u64
-pub const FUN_VIS_TRAMPLETOE: u64 = 1u64 << 11u64
-pub const FUN_VIS_CHOIR_BOLT: u64 = 1u64 << 12u64
 pub const FUN_VIS_ARMOUR_EXPLOSION: u64 = 1u64 << 13u64
-pub const FUN_VIS_IMPALING_BLADE: u64 = 1u64 << 14u64
-pub const FUN_VIS_ANCESTRAL_CRY: u64 = 1u64 << 15u64
-pub const FUN_VIS_BLOOD_WAVES: u64 = 1u64 << 16u64
 pub const FUN_VIS_SAND_DISKS: u64 = 1u64 << 17u64
 pub const FUN_VIS_STANDARD: u64 = 1u64 << 18u64
 pub const FUN_VIS_MELEE_FLASH: u64 = 1u64 << 19u64
@@ -28,35 +16,17 @@ pub const FUN_VIS_ALL_MASK: u64 = (1u64 << 20u64) - 1u64
 
 // Bits 20..35: Strictly automatic (non-manual) trigger sources (Criterion C)
 pub const FUN_AUTO_HERALD: u64 = 1u64 << 20u64
-pub const FUN_AUTO_ELEMENTAL_EXPRESSION: u64 = 1u64 << 21u64
 pub const FUN_AUTO_GRASP_OF_DARKNESS: u64 = 1u64 << 22u64
-pub const FUN_AUTO_VOID_ILLUSION: u64 = 1u64 << 23u64
-pub const FUN_AUTO_HOLLOW_RESONANCE: u64 = 1u64 << 24u64
 pub const FUN_AUTO_VOLATILE_SHADES: u64 = 1u64 << 25u64
-pub const FUN_AUTO_TRAMPLETOE: u64 = 1u64 << 26u64
-pub const FUN_AUTO_CHOIR_BOLT: u64 = 1u64 << 27u64
 pub const FUN_AUTO_ARMOUR_EXPLOSION: u64 = 1u64 << 28u64
-pub const FUN_AUTO_IMPALING_BLADE: u64 = 1u64 << 29u64
-pub const FUN_AUTO_ANCESTRAL_CRY: u64 = 1u64 << 30u64
-pub const FUN_AUTO_BLOOD_WAVES: u64 = 1u64 << 31u64
 pub const FUN_AUTO_SAND_DISKS: u64 = 1u64 << 32u64
-pub const FUN_AUTO_BLADE_CONDUIT: u64 = 1u64 << 33u64
 pub const FUN_AUTO_STANDARD: u64 = 1u64 << 34u64
 pub const FUN_AUTO_OTHER: u64 = 1u64 << 35u64
 pub const FUN_AUTO_ALL_MASK: u64 = ((1u64 << 16u64) - 1u64) << 20u64
 
-// Bits 36..47: Tactile other-fun mechanics (Criterion E)
-pub const FUN_OTHER_HEADHUNTER: u64 = 1u64 << 36u64
-pub const FUN_OTHER_TRAMPLETOE: u64 = 1u64 << 37u64
-pub const FUN_OTHER_CHOIR: u64 = 1u64 << 38u64
 pub const FUN_OTHER_VOLATILE_SHADES: u64 = 1u64 << 39u64
-pub const FUN_OTHER_SHADE_SWARM_6PLUS: u64 = 1u64 << 40u64
 pub const FUN_OTHER_EVISCERATE_FLICKER: u64 = 1u64 << 41u64
-pub const FUN_OTHER_RENDING_DASH: u64 = 1u64 << 42u64
-pub const FUN_OTHER_INFERNAL_STEP: u64 = 1u64 << 43u64
-pub const FUN_OTHER_HOLLOW_FORM: u64 = 1u64 << 44u64
 pub const FUN_OTHER_BEHEAD: u64 = 1u64 << 45u64
-pub const FUN_OTHER_VALAKO: u64 = 1u64 << 46u64
 pub const FUN_OTHER_MISC: u64 = 1u64 << 47u64
 pub const FUN_OTHER_ALL_MASK: u64 = ((1u64 << 12u64) - 1u64) << 36u64
 
@@ -410,19 +380,5 @@ pub fn evaluate_fun_and_flashy_with(
     ex: FunEvalExtras,
 ) -> (f64, i32) {
     let bd = evaluate_fun_detailed_with(state, boss_tl, clear_tl, exp_tl, def_min, move_speed_pct, activated_mask, ex)
-    (bd.total, bd.criteria_met)
-}
-
-/// Evaluate the 7-criterion fun & comfort gate and return `(fun_score, fun_criteria_met)`.
-pub fn evaluate_fun_and_flashy(
-    state: sebbuild.poe_types.BuildState,
-    boss_tl: sebbuild.poe_types.TimelineReport,
-    clear_tl: sebbuild.poe_types.TimelineReport,
-    exp_tl: sebbuild.poe_types.TimelineReport,
-    def_min: sebbuild.poe_types.DefenseSummary,
-    move_speed_pct: f64,
-    activated_mask: u64,
-) -> (f64, i32) {
-    let bd = evaluate_fun_detailed(state, boss_tl, clear_tl, exp_tl, def_min, move_speed_pct, activated_mask)
     (bd.total, bd.criteria_met)
 }
