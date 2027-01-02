@@ -8684,3 +8684,65 @@ test "Raven-Touched helmet anoint resolves independently and invalid or mismatch
         assert wearing_errors(world, stage, st_ph).len() == 1u64
     }
 }
+
+test "jagged edge scales shards past level 21, supports gemling duration quality, and impaling blade I does not impale" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(90i32, true)
+        let ws0 = mk_test_ws_stats_w14b()
+        let empty_pb = std.Map.new<str, i32>()
+
+        // Impaling Blade I has no Impale explicit in supports_1.0.1.json; II and III do.
+        for (sup_name, expect_impale) in [("Impaling Blade I", false), ("Impaling Blade II", true), ("Impaling Blade III", true)] {
+            let st_ib = mk_test_state_w14b(90i32)
+            st_ib.skills = [sebbuild.poe_types.EquippedSkill {
+                name: "Mace Strike",
+                gem_lv: 20i32,
+                quality: 0i32,
+                enabled: true,
+                weapon_sets_mask: 3u8,
+                role: "boss",
+                supports: [sup_name.clone()],
+            }]
+            let rf_ib = scan_timeline_run_flags_for_ws(world, st_ib, stage, 1u8, ws0, empty_pb)
+            assert rf_ib.has_impale_source == expect_impale
+        }
+
+        // Jagged Edge Lv40 + 20% standard quality: 41 base + 2 quality = 43 shards, 8.0s duration.
+        let st_std = mk_test_state_w14b(90i32)
+        st_std.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Mace Strike",
+                gem_lv: 20i32,
+                quality: 0i32,
+                enabled: true,
+                weapon_sets_mask: 3u8,
+                role: "boss",
+                supports: ["Impaling Blade II"],
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Jagged Edge",
+                gem_lv: 40i32,
+                quality: 20i32,
+                enabled: true,
+                weapon_sets_mask: 3u8,
+                role: "utility",
+                supports: [],
+            },
+        ]
+        let rf_std = scan_timeline_run_flags_for_ws(world, st_std, stage, 1u8, ws0, empty_pb)
+        assert rf_std.has_jagged_edge && rf_std.has_impale_source
+        let u_std = build_utility_state(rf_std, true, 100.0, 0.5, 1.0)
+        assert u_std.je_max_shards == 43i32
+        assert std.f64.abs(u_std.je_shard_dur_s - 8.0) < 1e-9
+
+        // Jagged Edge Lv40 + 20% Gemling alt quality (node 14429): 41 base + 0 shards, 8.0 + 4.0 = 12.0s.
+        let st_alt = st_std.clone()
+        st_alt.asc_nodes = [14429i32]
+        let rf_alt = scan_timeline_run_flags_for_ws(world, st_alt, stage, 1u8, ws0, empty_pb)
+        assert rf_alt.gemling_alt_quality
+        let u_alt = build_utility_state(rf_alt, true, 100.0, 0.5, 1.0)
+        assert u_alt.je_max_shards == 41i32
+        assert std.f64.abs(u_alt.je_shard_dur_s - 12.0) < 1e-9
+    }
+}

@@ -4727,6 +4727,7 @@ pub struct TimelineRunFlags {
     pub bota_leech_pct: f64 = 0.0,
     pub bota_extra_loss: f64 = 0.0,
     pub jagged_edge_extra: i32 = 0i32,
+    pub jagged_edge_extra_dur_s: f64 = 0.0,
     pub vs_burst_count: i32 = 0i32,
     pub vs_burst_dmg: f64 = 0.0,
     pub vs_burst_poison_dmg: f64 = 0.0,
@@ -5005,7 +5006,7 @@ priv fn scan_timeline_run_flags_for_ws(
             fold_use_support(mut use_supports, supk)
             if supk.contains("volatility") { rf.has_volatility = true }
             if supk == "blade eruption" { rf.has_buried_blade_source = true }
-            if supk == "impale" || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii" {
+            if supk == "impale" || supk == "impaling blade ii" || supk == "impaling blade iii" {
                 rf.has_impale_source = true
             }
             if supk == "dialla's desire" { sup_has_diallas = true }
@@ -5399,7 +5400,14 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "jagged edge" {
             rf.has_jagged_edge = true
             rf.jagged_edge_gem_lv = eff_lv
-            rf.jagged_edge_extra = std.f64.floor(world.gems.quality_of(sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) ?? 65535u16, .JaggedShards, eff_q) + 0.000001).to_i32()
+            // Jagged_Edge.txt:45-47: standard quality +(0-2) shards; Gemling alt quality +(0-4)s duration.
+            if rf.gemling_alt_quality {
+                rf.jagged_edge_extra = 0i32
+                rf.jagged_edge_extra_dur_s = 0.2 * std.f64.max(0.0, eff_q)
+            } else {
+                rf.jagged_edge_extra = std.f64.floor(world.gems.quality_of(sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) ?? 65535u16, .JaggedShards, eff_q) + 0.000001).to_i32()
+                rf.jagged_edge_extra_dur_s = 0.0
+            }
         } else if sn == "barkskin" {
             rf.has_barkskin = true
         } else if sn == "echoing strikes" {
@@ -5741,6 +5749,7 @@ priv fn scan_timeline_run_flags(
     if rf2.jagged_edge_gem_lv > rf1.jagged_edge_gem_lv || !rf1.has_jagged_edge {
         rf1.jagged_edge_gem_lv = rf2.jagged_edge_gem_lv
         rf1.jagged_edge_extra = rf2.jagged_edge_extra
+        rf1.jagged_edge_extra_dur_s = rf2.jagged_edge_extra_dur_s
     }
     if rf2.hot_gem_lv != 20i32 || rf2.hot_quality > rf1.hot_quality {
         rf1.hot_gem_lv = rf2.hot_gem_lv
@@ -6530,8 +6539,8 @@ priv fn build_utility_state(
         let je_lv: i32 = std.num.max(4i32, rf.jagged_edge_gem_lv)
         u.has_jagged_edge = true
         u.je_gem_lv = je_lv
-        u.je_max_shards = std.num.min(23i32, std.num.min(21i32, je_lv + 1i32) + rf.jagged_edge_extra)
-        u.je_shard_dur_s = 8.0
+        u.je_max_shards = std.num.min(sebbuild.poe_sim_timeline.MAX_JAGGED_SHARDS.to_i32(), std.num.min(41i32, je_lv + 1i32) + rf.jagged_edge_extra)
+        u.je_shard_dur_s = 8.0 + rf.jagged_edge_extra_dur_s
     }
     if rf.wc_blood_ground_dps > 0.0 {
         u.wc_blood_ground_dps = rf.wc_blood_ground_dps
