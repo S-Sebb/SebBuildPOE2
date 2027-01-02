@@ -385,6 +385,7 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("blind_effect_+%", sebbuild.poe_types.STAT_BLIND_EFFECT_INC), glob("enemies_in_presence_are_blinded", sebbuild.poe_types.STAT_BLIND_PRESENCE),
         glob("enemies_in_presence_are_blinded_by_the_wendigo", sebbuild.poe_types.STAT_BLIND_PRESENCE), glob("blind_chilled_enemies_on_hit_%", sebbuild.poe_types.STAT_BLIND_CHILLED),
         glob("blind_on_poison_inflicted", sebbuild.poe_types.STAT_BLIND_POISONED), glob("warcries_inflict_blind", sebbuild.poe_types.STAT_WARCRIES_BLIND),
+        glob("enemies_you_pin_are_pacified", sebbuild.poe_types.STAT_PINNED_CANNOT_ACT),
         glob("enemies_blinded_by_you_cannot_inflict_damaging_ailments", sebbuild.poe_types.STAT_BLINDED_NO_AILMENTS),
         glob("chance_to_intimidate_on_hit_%", sebbuild.poe_types.STAT_INTIMIDATE_CHANCE), glob("local_chance_to_intimidate_on_hit_%", sebbuild.poe_types.STAT_WEAPON_INTIMIDATE_CHANCE),
         glob("local_minimum_added_cold_damage_per_player_level", sebbuild.poe_types.STAT_WEAPON_COLD_PER_LEVEL_MIN), glob("local_maximum_added_cold_damage_per_player_level", sebbuild.poe_types.STAT_WEAPON_COLD_PER_LEVEL_MAX),

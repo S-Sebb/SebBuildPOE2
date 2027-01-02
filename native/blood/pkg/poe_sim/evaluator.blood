@@ -7936,6 +7936,7 @@ priv fn run_template_timeline_impl(
     if tpl.is_attack { util.boosts = main_attack_boosts(sup_meta, ws_stats, rflags.ancestral_advantage) }
     util.gear = gear_events(ws_stats, tpl.is_attack)
     util.blind = blinder(ws_stats, sup_meta, tpl.is_attack)
+    util.hampered = hampered(ws_stats)
     if tpl.is_attack { set_impales(mut util.gear, ws_stats, rflags, tpl.is_dual_wield) }
     util.glory_per_boosted_use = ws_stats.stats.get(sebbuild.poe_types.STAT_GLORY_PER_BOOSTED_USE)
     if sk_low == "eviscerate" {

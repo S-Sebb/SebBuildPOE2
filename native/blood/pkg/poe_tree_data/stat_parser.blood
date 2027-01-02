@@ -1831,6 +1831,10 @@ fn parse_clause(
         set_flag(mut out, sebbuild.poe_types.STAT_MARKED_ENEMIES_NO_CRIT, 1.0)
         return 0i32
     }
+    if contains_sub(sl, "pinned enemies cannot perform actions") {
+        set_flag(mut out, sebbuild.poe_types.STAT_PINNED_CANNOT_ACT, 1.0)
+        return 0i32
+    }
     if contains_sub(sl, "warcries debilitate enemies") {
         set_flag(mut out, sebbuild.poe_types.STAT_WARCRY_DEBILITATE, 1.0)
         return 0i32

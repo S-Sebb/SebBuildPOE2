@@ -34,6 +34,13 @@ priv fn blinder(ws: sebbuild.poe_types.ResolvedWeaponSetStats, sup: SupportFoldM
     }
 }
 
+priv fn hampered(ws: sebbuild.poe_types.ResolvedWeaponSetStats) -> sebbuild.poe_sim_timeline.Hampered {
+    let s = ws.stats
+    sebbuild.poe_sim_timeline.Hampered {
+        pin_stops: s.get(sebbuild.poe_types.STAT_PINNED_CANNOT_ACT) > 0.0,
+    }
+}
+
 // "#% increased Melee Strike Range with this weapon" scales the weapon's own range only.
 priv fn added_reach(base_m: f64, ws: sebbuild.poe_types.ResolvedWeaponSetStats, dagger: bool, sword: bool, two_hand: bool) -> f64 {
     base_m * ws.stats.get(sebbuild.poe_types.STAT_WEAPON_RANGE_PCT) / 100.0 + ws.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M)

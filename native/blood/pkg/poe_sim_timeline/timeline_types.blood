@@ -468,6 +468,7 @@ pub struct UtilitySkillState {
     pub boosts: Boosts = Boosts {},
     pub gear: GearEvents = GearEvents {},
     pub blind: Blinder = Blinder {},
+    pub hampered: Hampered = Hampered {},
     pub primary_req_fc: i32,
     pub primary_attack: bool = false,
     pub primary_mana_s: f64 = 0.0,        // what its latest use asks a second

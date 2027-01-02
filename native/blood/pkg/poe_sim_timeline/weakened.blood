@@ -76,6 +76,20 @@ fn covered(a: f64, b: f64, from: f64, until: f64) -> f64 {
     std.f64.max(0.0, std.f64.min(b, until) - std.f64.max(a, from)) / (b - a)
 }
 
+// What enemies suffer besides Curses and Blind, set by the build.
+@derive(Copy, Eq)
+pub struct Hampered {
+    pub pin_stops: bool = false,        // "Pinned enemies cannot perform actions"
+}
+
+// Keywords.txt: Frozen (263-266), Electrocuted and Heavy Stunned enemies cannot act. Pinned ones
+// only cannot move (778-786), unless a line says more. What builds up each of them, and how much a
+// boss resists, is already in these times.
+fn TimelineState.cannot_act_until(st: TimelineState) -> f64 {
+    let until = std.f64.max(std.f64.max(st.enemy_frozen_until, st.electrocute_until), st.enemy_heavy_stun_until)
+    if st.util.hampered.pin_stops { std.f64.max(until, st.pin_until) } else { until }
+}
+
 // Called at every step of the fight for the time since the last one.
 @budget(max_heap_allocs: 0)
 fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
@@ -86,33 +100,36 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
     st.weakened.since = b
     st.weakened.walking = size > 0i32 && st.packs_killed % size == 0i32 && st.pack_travel_s > 1e-9
     if walked { return }
-    let enemies = if size > 0i32 { (size - st.packs_killed % size).to_f64() } else { 1.0 }
-    let weight = enemies * (b - a)
-    st.weakened.enemy_s += weight
-    let blind = if st.util.blind.presence { weight } else {
-        let s = covered(a, b, a, st.enemy_blinded_until)
-        if size > 0i32 {
-            let first = st.packs_killed % size
-            for j in (first + 1i32)..size {
-                let i = j.to_u64()
-                if st.near[i].blinded_until > a { s += covered(a, b, a, st.near[i].blinded_until) }
-            }
-        }
-        s * (b - a)
-    }
-    st.weakened.accuracy += blind * st.util.blind.less_accuracy
-    if st.util.curse_count == 0i32 { return }
     let damage = 1.0
-    let pace = 1.0
+    let cursed_pace = 1.0
     for i in 0i32..st.util.curse_count {
         let c = st.util.curses[i.to_u64()]
         if !c.active || (c.less_damage <= 0.0 && c.slow <= 0.0) { continue }
         let on = if c.is_aura { 1.0 } else { covered(a, b, c.active_from, c.active_until) }
         damage = damage * (1.0 - on * c.less_damage)
-        pace = pace * (1.0 - on * c.slow)
+        cursed_pace = cursed_pace * (1.0 - on * c.slow)
     }
-    st.weakened.cursed_damage += weight * (1.0 - damage)
-    st.weakened.pace += weight * (1.0 - std.f64.max(LEAST_PACE, pace))
+    let slowed = std.f64.max(LEAST_PACE, cursed_pace)
+    // The target first, then everyone else who still lives.
+    let enemies: f64 = 1.0
+    let blind = covered(a, b, a, st.enemy_blinded_until)
+    let pace = (1.0 - covered(a, b, a, st.cannot_act_until())) * slowed
+    if size > 0i32 {
+        let first = st.packs_killed % size
+        for j in (first + 1i32)..size {
+            let i = j.to_u64()
+            if st.nearby_damage[i] > 0.0 && st.nearby_damage[i] >= pack_life(cfg, st.packs_killed - first + j) { continue }
+            enemies += 1.0
+            blind += covered(a, b, a, st.near[i].blinded_until)
+            pace += slowed
+        }
+    }
+    if st.util.blind.presence { blind = enemies }
+    let s = b - a
+    st.weakened.enemy_s += enemies * s
+    st.weakened.accuracy += blind * st.util.blind.less_accuracy * s
+    st.weakened.cursed_damage += enemies * (1.0 - damage) * s
+    st.weakened.pace += (enemies - pace) * s
 }
 
 fn Weakened.report(w: Weakened) -> sebbuild.poe_types.EnemyWeakness {

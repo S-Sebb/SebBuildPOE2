@@ -7448,6 +7448,29 @@ test "Blind lasts 4 seconds on the enemies it reaches and takes 20% of their Acc
     assert std.f64.abs(pack.weakened.report().accuracy - (1.0 - 0.2 / cfg.replay.size().to_f64())) < 1e-9
 }
 
+priv fn after_ten_s(mut st: TimelineState, cfg: TimelineConfig) -> sebbuild.poe_types.EnemyWeakness {
+    st.t = 10.0
+    settle_weakened(mut st, cfg)
+    st.weakened.report()
+}
+
+test "An enemy that cannot act attacks nobody, a Pinned one only when a line says so" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    // Overlapping times count once.
+    let st = TimelineState.new(cfg.clone())
+    st.enemy_frozen_until = 4.0
+    st.electrocute_until = 5.0
+    st.enemy_heavy_stun_until = 3.0
+    assert std.f64.abs(after_ten_s(mut st, cfg).pace - 0.5) < 1e-9
+    let pinned = TimelineState.new(cfg.clone())
+    pinned.pin_until = 3.0
+    assert after_ten_s(mut pinned, cfg).pace == 1.0
+    let held = TimelineState.new(cfg.clone())
+    held.pin_until = 3.0
+    held.util.hampered.pin_stops = true
+    assert std.f64.abs(after_ten_s(mut held, cfg).pace - 0.7) < 1e-9
+}
+
 test "W31 Despair spends mana and takes effect only after its cast and delay" {
     let cfg = make_base_cfg(.Boss, 15.0)
     cfg.init_utilities.enabled = true
