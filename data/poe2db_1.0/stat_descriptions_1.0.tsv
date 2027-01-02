@@ -5350,6 +5350,8 @@ V	#% reduced attack speed per overcapped block chance	0:-1:0	#|-1	0/1
 D	s	attack_speed_+%_per_10_dex
 V	#% increased attack speed per # dexterity	0:1:0 =10	1|#	0/1
 V	#% reduced attack speed per # dexterity	0:-1:0 =10	#|-1	0/1
+D	s	attack_speed_+%_per_25_dex
+V	#% increased attack speed per # dexterity	0:1:0 =25	#|#	0/1
 D	s	attack_speed_+%_while_not_on_low_mana
 V	#% increased attack speed while not on low mana	0:1:0	1|#	0/1
 V	#% reduced attack speed while not on low mana	0:-1:0	#|-1	0/1
@@ -5415,6 +5417,7 @@ D	s	base_armour_%_applies_to_fire_damage
 V	#% of armour also applies to fire damage	0:1:0	#|#	0/1
 D	s	base_armour_%_applies_to_lightning_damage
 V	#% of armour also applies to lightning damage	0:1:0	#|#	0/1
+D	s	base_armour_applies_to_chaos_damage
 D	s	base_armour_applies_to_lightning_damage
 V	#% of armour also applies to lightning damage	=100	#|#	0/1
 D	s	base_arrows_always_pierce
@@ -6478,6 +6481,9 @@ V	#% reduced damage if you've frozen an enemy recently	0:-1:0	#|-1	0/1
 D	s	damage_+%_if_you_have_shocked_recently
 V	#% increased damage if you have shocked an enemy recently	0:1:0	1|#	0/1
 V	#% reduced damage if you have shocked an enemy recently	0:-1:0	#|-1	0/1
+D	s	damage_+%_per_100_strength
+V	#% increased damage per # strength	0:1:0 =100	1|#	0/1
+V	#% reduced damage per # strength	0:-1:0 =100	#|-1	0/1
 D	s	damage_+%_per_15_dex
 V	#% increased damage per # dexterity	0:1:0 =15	1|#	0/1
 D	s	damage_+%_per_15_strength

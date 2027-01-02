@@ -389,6 +389,13 @@ def main():
             for x in s["constant_stats"] + s["quality_stats"]
             if isinstance(x, (str, list))
         )
+    # Lines we declare by their stat, whose item may not be in our lists yet.
+    shown = {s for d in stat + passive + gem if id(d) in keep for s in d["stats"]}
+    declared = json.load(open(f"{data}/poe2db_1.0/line_outcomes_1.0.json"))["lines"]
+    for line in declared.values():
+        if line["state"] == "modelled":
+            for s in line.get("stat_ids", []):
+                ids.update({s} - shown if isinstance(s, str) else set(s) - shown)
     for table in (gem, stat):  # the gem table overrides its parent
         for d in table:
             if ids & set(d["stats"]):
