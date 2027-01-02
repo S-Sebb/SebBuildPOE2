@@ -306,10 +306,54 @@ pub fn HeraldConfig.empty() -> HeraldConfig {
 // ---------------------------------------------------------------------------
 // Curse & Warcry entries (flat bounded arrays, zero heap allocation)
 // ---------------------------------------------------------------------------
+@derive(Copy, Eq)
+pub struct CooldownCharges {
+    pub max_uses: i32 = 1i32,
+    pub charges: i32 = -1i32,
+    pub recharge_t: f64 = 0.0,
+}
+
+pub fn CooldownCharges.ready(mut cc: CooldownCharges, t: f64, cd_s: f64, next_t: f64) -> bool {
+    let max_c: i32 = std.num.max(1i32, cc.max_uses)
+    if max_c <= 1i32 {
+        return t >= next_t - 1e-9
+    }
+    if cc.charges < 0i32 || cc.recharge_t <= 0.0 {
+        cc.charges = max_c
+        cc.recharge_t = 0.0
+    } else if cc.charges < max_c && t >= cc.recharge_t - 1e-9 {
+        let cd: f64 = std.f64.max(1e-6, cd_s)
+        while cc.charges < max_c && t >= cc.recharge_t - 1e-9 {
+            cc.charges = cc.charges + 1i32
+            cc.recharge_t = cc.recharge_t + cd
+        }
+        if cc.charges >= max_c {
+            cc.recharge_t = 0.0
+        }
+    }
+    cc.charges > 0i32
+}
+
+pub fn CooldownCharges.consume(mut cc: CooldownCharges, t: f64, cd_s: f64) -> f64 {
+    let max_c: i32 = std.num.max(1i32, cc.max_uses)
+    if max_c <= 1i32 {
+        return t + cd_s
+    }
+    if cc.charges < 0i32 {
+        cc.charges = max_c
+    }
+    cc.charges = std.num.max(0i32, cc.charges - 1i32)
+    if cc.recharge_t <= 0.0 {
+        cc.recharge_t = t + cd_s
+    }
+    if cc.charges > 0i32 { t } else { cc.recharge_t }
+}
+
 @derive(Eq)
 pub struct CurseEntry {
     pub cooldown_until: f64 = 0.0,
     pub cooldown_s: f64 = 0.0,
+    pub cd: CooldownCharges = CooldownCharges {},
     pub chaos_res_delta: f64 = 0.0,
     pub ele_res_delta: f64 = 0.0,
     pub armour_reduction_flat: f64 = 0.0,
@@ -386,6 +430,7 @@ pub struct WarcryEntry {
     pub fortifying_guard_more_mult: f64 = 1.0,
     pub fortifying_dur_s: f64 = 0.0,
     pub next_t: f64,
+    pub cd: CooldownCharges = CooldownCharges {},
     // R26 Code 2 #5: Second Wind III life recovery (% of max Life per second of cooldown).
     pub life_rec_pct_per_sec_cd: f64 = 0.0,
     pub paquate: bool = false,
@@ -467,6 +512,7 @@ pub struct UtilitySkillState {
     pub last_engage_zerphi_t: f64 = 0.0,
     pub engage_moved_m: f64 = 0.0,
     pub engage_cd_s: f64,
+    pub engage_cd: CooldownCharges = CooldownCharges {},
     pub engage_extra_fc_pct: f64,
     pub engage_waive_mana: bool,
     pub parried_s: f64,
@@ -496,6 +542,7 @@ pub struct UtilitySkillState {
     pub am_mana: f64,
     pub am_dur_s: f64,
     pub am_cd_s: f64,
+    pub am_cd: CooldownCharges = CooldownCharges {},
     pub am_marked_until: f64,
     pub am_cw_until: f64,
     pub am_immob_buildup_inc: f64 = 0.0,
@@ -509,6 +556,7 @@ pub struct UtilitySkillState {
     pub fm_mana: f64,
     pub fm_dur_s: f64,
     pub fm_cd_s: f64,
+    pub fm_cd: CooldownCharges = CooldownCharges {},
     pub fmark_target_until: f64,
     pub fmark_buff_until: f64,
     pub fmark_buff_dur_s: f64 = 10.0,
@@ -522,6 +570,7 @@ pub struct UtilitySkillState {
     pub sm_mana: f64,
     pub sm_dur_s: f64,
     pub sm_cd_s: f64,
+    pub sm_cd: CooldownCharges = CooldownCharges {},
     pub sm_extra_acts: i32,
     pub sm_extra_fc_pct: f64,
     pub smark_crit_dmg_bonus_pct: f64 = 0.0,
@@ -575,6 +624,7 @@ pub struct UtilitySkillState {
     pub ic_use_s: f64,
     pub ic_mana: f64,
     pub ic_cd_s: f64,
+    pub ic_cd: CooldownCharges = CooldownCharges {},
     pub ic_life_rec_pct_per_sec_cd: f64 = 0.0,
     pub ic_cry: CryTraits = CryTraits {},
     pub ic_run: CryRun = CryRun {},
@@ -611,6 +661,7 @@ pub struct UtilitySkillState {
     pub sg_waive_mana: bool,
     pub sg_dur_s: f64,
     pub sg_cd_s: f64,
+    pub sg_cd: CooldownCharges = CooldownCharges {},
     pub sg_ele_mask: u8,
     pub shocked_ground_until: f64,
     pub next_sg_t: f64,
@@ -623,6 +674,7 @@ pub struct UtilitySkillState {
     pub sw_keep_q: f64,
     pub sw_dur_mult: f64,
     pub sw_cd_s: f64,
+    pub sw_cd: CooldownCharges = CooldownCharges {},
     pub sw_wave_dmg: f64,
     pub sw_fc_stacks: i32,
     pub sw_until: f64,
@@ -643,6 +695,7 @@ pub struct UtilitySkillState {
     pub has_echo_strikes: bool,
     pub echo_mana: f64,
     pub echo_base_cd_s: f64,
+    pub echo_cd: CooldownCharges = CooldownCharges {},
     pub echo_cdr_inc: f64,
     pub echo_quality: f64,
     pub echo_afterimages: i32,
@@ -653,6 +706,7 @@ pub struct UtilitySkillState {
     pub saa_mana: f64,
     pub saa_dur_s: f64,
     pub saa_cd_s: f64,
+    pub saa_cd: CooldownCharges = CooldownCharges {},
     pub saa_gem_lv: i32 = 20i32,
     pub saa_glory_per_shock: f64,
     pub saa_bolt_dmg: f64,
@@ -666,6 +720,7 @@ pub struct UtilitySkillState {
     pub has_br: bool,
     pub br_life_cost: f64,
     pub br_cd_s: f64,
+    pub br_cd: CooldownCharges = CooldownCharges {},
     pub br_extra_fc_q: f64,
     pub br_recent_inc_pct: f64 = 0.0,
     pub br_recent_until: f64 = -1.0,
@@ -707,6 +762,7 @@ pub struct UtilitySkillState {
     pub skewer_mana: f64,
     pub skewer_life_cost: f64,
     pub skewer_cd_s: f64,
+    pub skewer_cd: CooldownCharges = CooldownCharges {},
     pub skewer_weakness_pct: f64,
     pub skewer_meg_req: f64,
     pub skewer_meg_glory: f64,
@@ -777,6 +833,7 @@ pub struct UtilitySkillState {
     pub sb_mana: f64,
     pub sb_life: f64 = 0.0,
     pub sb_cd_s: f64,
+    pub sb_cd: CooldownCharges = CooldownCharges {},
     pub sb_disk: SandDisk = SandDisk {},
     pub sb_zerphi_req: f64 = 0.0,   // Glory that Zerphi's Infamy adds to the 100
     pub last_sb_zerphi_t: f64 = 0.0,
@@ -878,6 +935,7 @@ pub struct UtilitySkillState {
     pub ctw_extra_fc_pct: f64,
     pub has_rd_sword: bool,
     pub rd_cd_s: f64,
+    pub rd_cd: CooldownCharges = CooldownCharges {},
     pub rd_extra_fc_pct: f64,
     pub next_rd_frenzy_t: f64,
     pub rd_zerphi: f64 = 0.0,
@@ -896,6 +954,7 @@ pub struct UtilitySkillState {
     pub rd_atziri_loss_pct: f64 = 0.0,
     pub has_cfrenzy: bool,
     pub cf_cd_s: f64,
+    pub cf_cd: CooldownCharges = CooldownCharges {},
     pub cf_extra_fc_pct: f64,
     pub cf_extra_charge_chance: f64 = 0.0,
     pub cf_extra_charge_pct: f64 = 0.0,
@@ -2036,6 +2095,7 @@ pub struct TimelineState {
     // Round-16 runtime state (defaulted for backward compatibility)
     pub enemy_heavy_stun_until: f64 = -1.0,
     pub enemy_frozen_until: f64 = -1.0,
+    pub enemy_last_frozen_at: f64 = -1.0,
     pub enemy_chilled_until: f64 = -1.0,
     pub enemy_chill: f64 = 0.0,
     pub chill_struck_t: f64 = -1.0,

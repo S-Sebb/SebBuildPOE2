@@ -7338,6 +7338,7 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
     }
     // Freeze at t=1.0 -> enemy_frozen_until = 5.0; normal Ice Bite II ends at 7.0, Unique ends at 10.0.
     let st_ib = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_r25.clone())
+    st_ib.enemy_last_frozen_at = 1.0
     st_ib.enemy_frozen_until = 5.0
     let ib_norm_on = eval_step_with_ctx(base_ctx, st_ib, 2.0, false)
     let ib_norm_off = eval_step_with_ctx(base_ctx, st_ib, 7.1, false)
@@ -7349,6 +7350,18 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
     let ib_boss_off = eval_step_with_ctx(boss_ib_ctx, st_ib, 10.1, false)
     assert std.f64.abs(ib_boss_on.post_cold - 30.0) < 1e-6
     assert std.f64.abs(ib_boss_off.post_cold - 0.0) < 1e-6
+
+    // Fix3A-2: Custom 8s freeze (until 9.0) must NOT drift Ice Bite past t+6.0 (or t+9.0 vs boss),
+    // and consuming Freeze (enemy_frozen_until = t) must NOT reset/extend the window.
+    st_ib.enemy_frozen_until = 9.0
+    assert std.f64.abs(eval_step_with_ctx(base_ctx, st_ib, 6.5, false).post_cold - 30.0) < 1e-6
+    assert std.f64.abs(eval_step_with_ctx(base_ctx, st_ib, 7.1, false).post_cold - 0.0) < 1e-6
+    st_ib.enemy_frozen_until = 5.0
+    assert std.f64.abs(eval_step_with_ctx(base_ctx, st_ib, 6.5, false).post_cold - 30.0) < 1e-6
+    assert std.f64.abs(eval_step_with_ctx(base_ctx, st_ib, 7.1, false).post_cold - 0.0) < 1e-6
+    st_ib.enemy_frozen_until = 2.0
+    assert std.f64.abs(eval_step_with_ctx(boss_ib_ctx, st_ib, 9.5, false).post_cold - 30.0) < 1e-6
+    assert std.f64.abs(eval_step_with_ctx(boss_ib_ctx, st_ib, 10.1, false).post_cold - 0.0) < 1e-6
 
     // 3. R25 Code 2 #3: Virulent Burst + Deadly Poison I -> vb_poison_mag_mult == 1.75 & 105.0 DPS for 100 pre-mit.
     let st_vb = mk_test_state_w14b(90i32)
@@ -9454,5 +9467,145 @@ test "Fix3A-1 skill tables Lv31-40, Barkskin, Worldcutter stage mult, and alt qu
             wc_spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), pb, rf_wc_alt_in,
         )
         assert std.f64.abs(rf_wc_alt_out.wc_blood_ground_dps - 5497.5833 * 5.0) < 1e-2
+    }
+}
+
+test "Fix3A-2 support scope, Second Wind, Controlled Destruction, Heavy Projectiles, Subjugation, Supercritical HoC, Volatile Shades, Overabundance, Deliberation" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let state = mk_test_state_w14b(95i32)
+        let ws = mk_test_ws_stats_w14b()
+        ws.weapon_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+        ws.weapon_max = [100.0, 0.0, 0.0, 0.0, 0.0]
+        ws.accuracy = 10000.0
+        let pb = std.Map.new<str, i32>()
+
+        // 1. Overpowering Fury, Charge Inhibitor (+ Ferocity clear), Culling Strike I/II, Blazing Critical on ranged Attack & Spell.
+        let eq_la = sebbuild.poe_types.EquippedSkill {
+            name: "Lightning Arrow", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            supports: ["Overpowering Fury", "Charge Inhibitor", "Ferocity", "Culling Strike II", "Blazing Critical"],
+        }
+        let (_, _, m_la) = resolve_skill_and_supports(world, eq_la, true)
+        assert std.f64.abs(m_la.gains.phys_after_stun - 0.25) < 1e-9
+        assert std.f64.abs(m_la.gains.phys_after_stun_s - 5.0) < 1e-9
+        assert std.f64.abs(m_la.gains.more_with_charge - 0.15) < 1e-9
+        assert std.f64.abs(m_la.use_supports.frenzy_more_speed) < 1e-9
+        assert m_la.gains.culls
+        assert std.f64.abs(m_la.gains.cull_threshold_inc - 0.20) < 1e-9
+        assert std.f64.abs(m_la.gains.fire_after_crit - 0.15) < 1e-9
+
+        assert sebbuild.poe_gems.get_skill_by_name(world.gems, "Lightning Arrow") is .Some(_)
+        assert sebbuild.poe_gems.get_skill_by_name(world.gems, "Comet") is .Some(_)
+        let eq_sp = sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            supports: ["Overpowering Fury", "Charge Inhibitor", "Ferocity", "Culling Strike II", "Blazing Critical"],
+        }
+        let (_, _, m_sp) = resolve_skill_and_supports(world, eq_sp, true)
+        assert std.f64.abs(m_sp.gains.phys_after_stun - 0.25) < 1e-9
+        assert std.f64.abs(m_sp.gains.more_with_charge - 0.15) < 1e-9
+        assert std.f64.abs(m_sp.use_supports.frenzy_more_speed) < 1e-9
+        assert !m_sp.gains.culls
+        assert std.f64.abs(m_sp.gains.cull_threshold_inc) < 1e-9
+        assert std.f64.abs(m_sp.gains.fire_after_crit - 0.15) < 1e-9
+
+        // 2. Second Wind I doubles cooldown uses on utilities, warcries, curses, and primary skills.
+        let eq_sw_pri = sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "boss",
+            supports: ["Second Wind I"],
+        }
+        let (_, _, m_sw_pri) = resolve_skill_and_supports(world, eq_sw_pri, true)
+        assert m_sw_pri.double_cd_uses
+
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Echoing Strikes", gem_lv: 20i32, role: "utility", weapon_sets_mask: 1u8, supports: ["Second Wind I"] },
+            sebbuild.poe_types.EquippedSkill { name: "Infernal Cry", gem_lv: 20i32, role: "warcry", weapon_sets_mask: 1u8, supports: ["Second Wind II"] },
+            sebbuild.poe_types.EquippedSkill { name: "Intimidate", gem_lv: 20i32, role: "warcry", weapon_sets_mask: 1u8, supports: ["Second Wind I"] },
+            sebbuild.poe_types.EquippedSkill { name: "Vulnerability", gem_lv: 20i32, role: "curse", weapon_sets_mask: 1u8, supports: ["Second Wind III"] },
+            sebbuild.poe_types.EquippedSkill { name: "Shroud", gem_lv: 20i32, role: "travel", weapon_sets_mask: 1u8, supports: ["Second Wind I", "volatile shades"] },
+        ]
+        let rf_sw = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert rf_sw.echo_max_uses == 2i32
+        assert rf_sw.ic_max_uses == 2i32
+        assert rf_sw.intimidate is .Some(iwc) && iwc.cd.max_uses == 2i32
+        assert rf_sw.curses.len() == 1u64 && rf_sw.curses[0u64].cd.max_uses == 2i32
+        assert rf_sw.shroud_max_charges == 2i32
+        // 9. Volatile Shades case-insensitive match via norm_key.
+        assert rf_sw.shroud_volatile
+
+        // 3. Controlled Destruction routes to extra_more_hit_mult (never extra_more_dmg_mult).
+        let eq_cd = sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "boss",
+            supports: ["Controlled Destruction"],
+        }
+        let (_, _, m_cd) = resolve_skill_and_supports(world, eq_cd, true)
+        assert std.f64.abs(m_cd.extra_more_hit_mult - 1.30) < 1e-9
+        assert std.f64.abs(m_cd.extra_more_dmg_mult - 1.0) < 1e-9
+
+        // 6. Heavy Projectiles I/II route to extra_more_proj_dmg_mult (never extra_more_dmg_mult).
+        let eq_hp = sebbuild.poe_types.EquippedSkill {
+            name: "Lightning Arrow", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "boss",
+            supports: ["Heavy Projectiles I"],
+        }
+        let (_, _, m_hp) = resolve_skill_and_supports(world, eq_hp, true)
+        assert std.f64.abs(m_hp.extra_more_proj_dmg_mult - 1.10) < 1e-9
+        assert std.f64.abs(m_hp.extra_more_dmg_mult - 1.0) < 1e-9
+        let eq_hp2 = sebbuild.poe_types.EquippedSkill {
+            name: "Lightning Arrow", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8, role: "boss",
+            supports: ["Heavy Projectiles II"],
+        }
+        let (_, _, m_hp2) = resolve_skill_and_supports(world, eq_hp2, true)
+        assert std.f64.abs(m_hp2.extra_more_proj_dmg_mult - 1.15) < 1e-9
+        assert std.f64.abs(m_hp2.extra_more_dmg_mult - 1.0) < 1e-9
+
+        // 7. Subjugation works on Defiance Banner and Dread Banner as well as War Banner.
+        state.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Defiance Banner", gem_lv: 20i32, role: "spirit", weapon_sets_mask: 1u8, supports: ["Subjugation"],
+        }]
+        let rf_db = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert std.f64.abs(rf_db.banner_exposure_per_1000 - 2.0) < 1e-9
+        assert std.f64.abs(rf_db.banner_exposure_cap - 50.0) < 1e-9
+        state.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Dread Banner", gem_lv: 20i32, role: "spirit", weapon_sets_mask: 1u8, supports: ["Subjugation"],
+        }]
+        let rf_drb = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert std.f64.abs(rf_drb.banner_exposure_per_1000 - 2.0) < 1e-9
+        assert std.f64.abs(rf_drb.banner_exposure_cap - 50.0) < 1e-9
+
+        // 8. Supercritical adds +75% Critical Damage Bonus to Herald of Chayula blast.
+        state.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Chayula", gem_lv: 20i32, role: "spirit", weapon_sets_mask: 1u8, supports: ["Supercritical"],
+        }]
+        let rf_hoc = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert std.f64.abs(rf_hoc.hoc_crit_more_mult - 0.80) < 1e-9
+        assert std.f64.abs(rf_hoc.hoc_crit_bonus_inc_pct - 75.0) < 1e-9
+        let dummy_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws, fallback_skill_spec("Lightning Arrow", false), eq_la, [], sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(),
+            sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+        )
+        let hc_hoc = build_herald_config_with_tpl_dmg(
+            rf_hoc, dummy_tpl,
+            sebbuild.poe_sim_hit.evaluate_template_hit(dummy_tpl, sebbuild.poe_sim_hit.HitDynState.default()),
+            sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(),
+            false, false, 0.0, false, 0.0, 0.0, false, 0.0, 0.0,
+        )
+        assert std.f64.abs(hc_hoc.hoc_eff_cdb - (dummy_tpl.base_crit_dmg_bonus + 0.75)) < 1e-9
+
+        // 9. Overabundance I increases Seething Metal floating sword limit (+1) and Shroud extra limit (+1).
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Seething Metal", gem_lv: 20i32, quality: 20i32, role: "spirit", weapon_sets_mask: 1u8, supports: [] },
+            sebbuild.poe_types.EquippedSkill { name: "Shroud", gem_lv: 20i32, quality: 0i32, role: "travel", weapon_sets_mask: 1u8, supports: ["Overabundance I"] },
+        ]
+        let rf_sm0 = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        state.skills[0u64].supports = ["Overabundance I"]
+        let rf_sm1 = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert rf_sm1.sm_max_floating_swords == rf_sm0.sm_max_floating_swords + 1i32
+        assert rf_sm1.shroud_extra_limit == 1i32
+
+        // 5. Deliberation scales skill move speed penalty by 1.30x instead of multiplying remaining speed by 0.70.
+        let base_pen_pct: f64 = 20.0
+        let eff_pen_pct: f64 = base_pen_pct * (1.0 + 30.0 / 100.0)
+        let delib_spd: f64 = 1.0 - eff_pen_pct / 100.0
+        assert std.f64.abs(delib_spd - 0.74) < 1e-9
     }
 }

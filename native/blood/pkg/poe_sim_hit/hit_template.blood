@@ -234,6 +234,7 @@ pub struct TemplateBuildOptions {
     pub quality_extra_chains: i32 = 0i32,
     // Wave 5 support & secondary-scaling parity options (defaulted for backward compatibility).
     pub extra_more_hit_mult: f64 = 1.0,
+    pub extra_more_proj_dmg_mult: f64 = 1.0,
     pub extra_more_as_mult: f64 = 1.0,
     pub extra_more_poison_mag: f64 = 1.0,
     pub extra_more_bleed_mag: f64 = 1.0,
@@ -412,6 +413,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         has_garukhan: false,
         has_medved: false,
         extra_more_hit_mult: 1.0,
+        extra_more_proj_dmg_mult: 1.0,
         extra_more_as_mult: 1.0,
         extra_more_poison_mag: 1.0,
         extra_more_bleed_mag: 1.0,
@@ -1463,14 +1465,19 @@ pub fn build_skill_hit_template_with_opts(
 
     // Fold support gem multipliers cleanly (invariant across timeline ticks).
     let extra_hit_m: f64 = std.f64.max(0.0, opts.extra_more_hit_mult)
+    let extra_proj_hit_m: f64 = if skill.is_projectile && opts.projectile_component_active {
+        std.f64.max(0.0, opts.extra_more_proj_dmg_mult)
+    } else {
+        1.0
+    }
     let extra_as_m: f64 = std.f64.max(0.0, opts.extra_more_as_mult)
     let extra_poison_m: f64 = if opts.no_dot { 0.0 } else { std.f64.max(0.0, opts.extra_more_poison_mag) }
     let extra_bleed_m: f64 = if opts.no_dot { 0.0 } else { std.f64.max(0.0, opts.extra_more_bleed_mag) }
     let extra_ignite_m: f64 = if opts.no_dot { 0.0 } else { std.f64.max(0.0, opts.extra_more_ignite_mag) }
 
     let cost_mult: f64 = 1.0
-    let sup_more_base_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m
-    let sup_more_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m
+    let sup_more_base_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m * extra_proj_hit_m
+    let sup_more_dmg: f64 = opts.extra_more_damage_mult * extra_hit_m * extra_proj_hit_m
     let sup_more_ele: f64 = 1.0
     let sup_more_fire: f64 = 1.0
     let sup_more_cold: f64 = 1.0

@@ -2028,6 +2028,8 @@ pub struct SupportFoldMeta {
     pub lineage: sebbuild.poe_gems.LineageMechanics = sebbuild.poe_gems.LineageMechanics {},
     pub gem_lv_bonus: i32 = 0i32,
     pub extra_more_dmg_mult: f64 = 1.0,
+    pub extra_more_hit_mult: f64 = 1.0,
+    pub extra_more_proj_dmg_mult: f64 = 1.0,
     pub extra_more_ele_dmg_mult: f64 = 1.0,
     pub extra_more_speed_mult: f64 = 1.0,
     pub extra_inc_dmg: f64 = 0.0,
@@ -2098,6 +2100,8 @@ pub struct SupportFoldMeta {
     pub slow_magnitude_inc: f64 = 0.0,
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
+    pub double_cd_uses: bool = false,
+    pub extra_cd_uses: i32 = 0i32,
     pub double_final: bool = false,
     pub quality_move_penalty: f64 = 0.0,
     pub invert_enemy_ele_res: bool = false,
@@ -2409,6 +2413,9 @@ priv fn resolve_skill_and_supports_with_proj(
         if sn_low == "behead i" || sn_low == "behead ii" { meta.behead = true }
         if sn_low == "armour explosion" && (is_atk || spec.is_warcry) { meta.armour_explosion = true }
         if sn_low == "volatile shades" { meta.volatile_shades = true }
+        if sn_low == "second wind i" || sn_low == "second wind ii" || sn_low == "second wind iii" {
+            meta.double_cd_uses = true
+        }
         // Priority-1 `supports_1.0.1.json`: Atalui's Bloodletting converts 100% mana cost to life
         // and grants 2% of damage as extra physical per 20 life cost, up to 40%.
         if sn_low == "silas' hunger" && is_atk && eq.triggered_by.is_empty() && is_skill_strike(world, spec) {
@@ -2551,10 +2558,16 @@ priv fn resolve_skill_and_supports_with_proj(
                     // by `poe_gems/support_effects.blood` into `SupportEffect.stat_deltas`,
                     // `more_crit_damage`, and `extra_phys_as[4]` and applied once by `hit_template.blood`.
                     if is_sp && mp.more_spell_dmg > 0.0 && mp.more_spell_dmg != 1.0 {
-                        meta.extra_more_dmg_mult = meta.extra_more_dmg_mult * mp.more_spell_dmg
+                        if mp.has_flag(sebbuild.poe_gems.SMFLAG_SPELL_HIT_ONLY) {
+                            if !has_skill_type_tag(world, spec, "DegenOnlySpellDamage") {
+                                meta.extra_more_hit_mult = meta.extra_more_hit_mult * mp.more_spell_dmg
+                            }
+                        } else {
+                            meta.extra_more_dmg_mult = meta.extra_more_dmg_mult * mp.more_spell_dmg
+                        }
                     }
                     if is_proj && mp.more_proj_dmg > 0.0 && mp.more_proj_dmg != 1.0 {
-                        meta.extra_more_dmg_mult = meta.extra_more_dmg_mult * mp.more_proj_dmg
+                        meta.extra_more_proj_dmg_mult = meta.extra_more_proj_dmg_mult * mp.more_proj_dmg
                     }
                     // Audit A #16: Route Elemental Armament more elemental attack dmg strictly to
                     // `extra_more_ele_dmg_mult` so Physical and Chaos damage are unaffected!
@@ -2603,6 +2616,9 @@ priv fn resolve_skill_and_supports_with_proj(
                     }
                     if mp.limit_mult > 0.0 && mp.limit_mult != 1.0 {
                         meta.limit_mult = meta.limit_mult * mp.limit_mult
+                    }
+                    if mp.extra_cooldown_uses > 0i32 {
+                        meta.extra_cd_uses = meta.extra_cd_uses + mp.extra_cooldown_uses
                     }
                     if mp.more_skill_speed > 0.0 && mp.more_skill_speed != 1.0 {
                         meta.extra_more_speed_mult = meta.extra_more_speed_mult * mp.more_skill_speed
@@ -2701,15 +2717,17 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.blind_effect_inc += mp.blind_effect_inc
                     meta.slow_magnitude_inc += mp.slow_magnitude_inc
                     if mp.triggers_impaling_blade { meta.impaling_blade = world.gems.supports[sup_id.to_u64()].tier.to_i32() }
+                    meta.gains.fire_after_crit += mp.gain_fire_after_crit
+                    meta.gains.more_with_charge += mp.more_with_charge
+                    if spec.is_attack {
+                        meta.gains.culls = meta.gains.culls || mp.culls_rare_unique
+                        meta.gains.cull_threshold_inc += mp.cull_threshold_inc
+                    }
+                    meta.gains.phys_after_stun += mp.overpowering_fury_extra_phys
+                    meta.gains.phys_after_stun_s = std.f64.max(meta.gains.phys_after_stun_s, mp.overpowering_fury_dur_s)
                     if spec.is_melee {
                         meta.more_vs_bleeding = meta.more_vs_bleeding + mp.more_vs_bleeding
                         meta.gains.fire_vs_ignited += mp.gain_fire_vs_ignited
-                        meta.gains.fire_after_crit += mp.gain_fire_after_crit
-                        meta.gains.more_with_charge += mp.more_with_charge
-                        meta.gains.culls = meta.gains.culls || mp.culls_rare_unique
-                        meta.gains.cull_threshold_inc += mp.cull_threshold_inc
-                        meta.gains.phys_after_stun += mp.overpowering_fury_extra_phys
-                        meta.gains.phys_after_stun_s = std.f64.max(meta.gains.phys_after_stun_s, mp.overpowering_fury_dur_s)
                         meta.clash_higher = meta.clash_higher + mp.clash_more_vs_higher
                         meta.clash_lower = meta.clash_lower + mp.clash_more_vs_lower
                         meta.finisher_more = meta.finisher_more * mp.combo_finisher_more
@@ -3307,6 +3325,8 @@ priv fn build_template_opts(
         opts.extra_mana_cost_mult = opts.extra_mana_cost_mult * 0.70
     }
     opts.extra_more_damage_mult = std.f64.max(0.01, sup_meta.extra_more_dmg_mult * stage_mult * dw_dmg_mult)
+    opts.extra_more_hit_mult = std.f64.max(0.01, opts.extra_more_hit_mult * sup_meta.extra_more_hit_mult)
+    opts.extra_more_proj_dmg_mult = std.f64.max(0.01, opts.extra_more_proj_dmg_mult * sup_meta.extra_more_proj_dmg_mult)
     opts.extra_more_ele_dmg_mult = std.f64.max(0.01, opts.extra_more_ele_dmg_mult * sup_meta.extra_more_ele_dmg_mult)
     opts.extra_more_attack_speed_mult = std.f64.max(0.10, sup_meta.extra_more_speed_mult * more_as_mult)
     // Audit A #9 & R22 MAA 3 #1: Karui Artefacts (`49874`: 15%) / Blood Price (`STAT_BLOOD_PRICE_PCT`, 1.0.0: 25-33%).
@@ -5592,6 +5612,24 @@ pub struct TimelineRunFlags {
     pub saa_cd_s: f64 = 0.0,
     pub saa_glory_per_shock: f64 = 5.0,
     pub saa_bolt_dmg: f64 = 0.0,
+    pub hoc_crit_bonus_inc_pct: f64 = 0.0,
+    pub shroud_extra_limit: i32 = 0i32,
+    pub shroud_limit_mult: f64 = 1.0,
+    pub br_max_uses: i32 = 1i32,
+    pub sb_max_uses: i32 = 1i32,
+    pub engage_max_uses: i32 = 1i32,
+    pub blink_max_uses: i32 = 1i32,
+    pub rd_max_uses: i32 = 1i32,
+    pub conduit_max_uses: i32 = 1i32,
+    pub fmark_max_uses: i32 = 1i32,
+    pub amark_max_uses: i32 = 1i32,
+    pub smark_max_uses: i32 = 1i32,
+    pub cfrenzy_max_uses: i32 = 1i32,
+    pub echo_max_uses: i32 = 1i32,
+    pub ic_max_uses: i32 = 1i32,
+    pub skewer_max_uses: i32 = 1i32,
+    pub sw_max_uses: i32 = 1i32,
+    pub saa_max_uses: i32 = 1i32,
     pub asc_choices: Vec<(i32, i32)> = [],
 }
 
@@ -5858,6 +5896,9 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_hoc_crit_more_mult: f64 = 1.0
         let sup_hoc_crit_flat_pct: f64 = 0.0
         let sup_hoc_crit_dmg_more_mult: f64 = 1.0
+        let sup_hoc_crit_bonus_inc_pct: f64 = 0.0
+        let sup_extra_limit: i32 = 0i32
+        let sup_limit_mult: f64 = 1.0
         let sup_blast = BlastSupports {}
         let sup_hoa_more_ignite_mag: f64 = 1.0
         let sup_hoa_inc_ignite_dur_pct: f64 = 0.0
@@ -5904,6 +5945,9 @@ priv fn scan_timeline_run_flags_for_ws(
                     }
                     if se.more_crit_damage > 0.0 && se.more_crit_damage != 1.0 {
                         sup_hoc_crit_dmg_more_mult = sup_hoc_crit_dmg_more_mult * se.more_crit_damage
+                    }
+                    if se.inc_crit_bonus_pct != 0.0 {
+                        sup_hoc_crit_bonus_inc_pct = sup_hoc_crit_bonus_inc_pct + se.inc_crit_bonus_pct
                     }
                     // Herald_of_Chayula.txt:99-125,301,306-316,1028-1039. Zerphi supports only
                     // Dreamer's Wrath, which deals no damage itself. The Herald owns both explosions.
@@ -5967,6 +6011,12 @@ priv fn scan_timeline_run_flags_for_ws(
                         }
                         if mp.extra_cooldown_uses > 0i32 {
                             sup_extra_cd_uses = sup_extra_cd_uses + mp.extra_cooldown_uses
+                        }
+                        if mp.extra_limit != 0i32 {
+                            sup_extra_limit = sup_extra_limit + mp.extra_limit
+                        }
+                        if mp.limit_mult > 0.0 && mp.limit_mult != 1.0 {
+                            sup_limit_mult = sup_limit_mult * mp.limit_mult
                         }
                         if mp.life_recovery_pct_per_sec_cd > 0.0 {
                             sup_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd + mp.life_recovery_pct_per_sec_cd
@@ -6055,6 +6105,7 @@ priv fn scan_timeline_run_flags_for_ws(
         let util_cdr_rate: f64 = std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr) * sup_more_cdr)
         let cry_cdr_rate = std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr
             + ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_CDR) / 100.0) * sup_more_cdr)
+        let sup_cd_uses: i32 = std.num.max(1i32, (if sup_double_cd_uses { 2i32 } else { 1i32 }) + sup_extra_cd_uses)
         if sn == "gladiator's prowess" {
             rf.has_ready_stance_source = true
             rf.has_blood_stance = true
@@ -6088,6 +6139,7 @@ priv fn scan_timeline_run_flags_for_ws(
             }
             rf.skewer_requires_move_m = sk_hr_m
             rf.skewer_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
+            rf.skewer_max_uses = sup_cd_uses
         } else if sn == "worldcutter" {
             rf.wc_gem_lv = eff_lv
         }
@@ -6140,24 +6192,29 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hoc_crit_more_mult = sup_hoc_crit_more_mult
             rf.hoc_crit_flat_pct = sup_hoc_crit_flat_pct
             rf.hoc_crit_dmg_more_mult = sup_hoc_crit_dmg_more_mult
+            rf.hoc_crit_bonus_inc_pct = sup_hoc_crit_bonus_inc_pct
             rf.hoc_blast = sup_blast
         } else if sn == "war banner" {
             rf.has_war_banner = true
             rf.wb_glory_req = 100.0 * sup_banner_glory_m
-            rf.banner_exposure_per_1000 = sup_banner_exposure
-            rf.banner_exposure_cap = sup_banner_exposure_cap
+            rf.banner_exposure_per_1000 = std.f64.max(rf.banner_exposure_per_1000, sup_banner_exposure)
+            rf.banner_exposure_cap = std.f64.max(rf.banner_exposure_cap, sup_banner_exposure_cap)
             rf.wb_refract_ar_ele = sup_banner_refract_ar_ele
             rf.wb_refract_ev_defl = sup_banner_refract_ev_defl
             rf.wb_dur_mult = util_dur_m
         } else if sn == "defiance banner" {
             rf.has_defiance_banner = true
             rf.db_glory_req = 100.0 * sup_banner_glory_m
+            rf.banner_exposure_per_1000 = std.f64.max(rf.banner_exposure_per_1000, sup_banner_exposure)
+            rf.banner_exposure_cap = std.f64.max(rf.banner_exposure_cap, sup_banner_exposure_cap)
             rf.db_refract_ar_ele = sup_banner_refract_ar_ele
             rf.db_refract_ev_defl = sup_banner_refract_ev_defl
             rf.db_dur_mult = util_dur_m
         } else if sn == "dread banner" {
             rf.has_dread_banner = true
             rf.drb_glory_req = 100.0 * sup_banner_glory_m
+            rf.banner_exposure_per_1000 = std.f64.max(rf.banner_exposure_per_1000, sup_banner_exposure)
+            rf.banner_exposure_cap = std.f64.max(rf.banner_exposure_cap, sup_banner_exposure_cap)
             rf.drb_refract_ar_ele = sup_banner_refract_ar_ele
             rf.drb_refract_ev_defl = sup_banner_refract_ev_defl
             rf.drb_dur_mult = util_dur_m
@@ -6168,6 +6225,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.fmark_cold_gain = (30.0 + 0.5 * eff_q) / 100.0
             rf.fmark_dur_mult = util_dur_m
             rf.fmark_cd_s = 0.50 / util_cdr_rate
+            rf.fmark_max_uses = sup_cd_uses
             rf.fmark_extra_acts = if sup_has_eternal_mark { 1i32 } else { 0i32 }
             rf.fmark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 7i32, 33.0, 79.0)
             rf.fmark_freeze_buildup_more = freezing_mark_freeze_buildup_more(eff_lv)
@@ -6179,6 +6237,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.amark_gem_lv = eff_lv
             rf.amark_dur_mult = util_dur_m
             rf.amark_cd_s = 1.00 / util_cdr_rate
+            rf.amark_max_uses = sup_cd_uses
             rf.amark_extra_acts = if sup_has_eternal_mark { 1i32 } else { 0i32 }
             rf.amark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 15.0, 66.0)
             rf.amark_cw_mag_mult = 1.0 + (24.0 + std.num.clamp(eff_lv, 1i32, 40i32).to_f64()) / 100.0
@@ -6193,6 +6252,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.smark_extra_acts = if sup_has_eternal_mark { 1i32 } else { 0i32 }
             rf.smark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 7i32, 33.0, 79.0)
             rf.smark_cd_s = 6.0 / util_cdr_rate
+            rf.smark_max_uses = sup_cd_uses
             rf.smark_crit_dmg_bonus_pct = snipers_mark_crit_dmg_bonus_pct(eff_lv) + 0.75 * eff_q
             rf.mark_extra_charge_pct = sup_extra_charge_pct
             rf.mark_random_charge_pct = sup_random_charge_pct
@@ -6211,6 +6271,7 @@ priv fn scan_timeline_run_flags_for_ws(
             }
             let q_red: f64 = 0.05 * std.f64.min(20.0, eff_q)
             rf.cfrenzy_cd_s = std.f64.max(1.0, base_cd - q_red) / util_cdr_rate
+            rf.cfrenzy_max_uses = sup_cd_uses
             rf.cfrenzy_extra_charge_chance = std.f64.clamp(0.005 * eff_q, 0.0, 0.15)
             rf.cf_extra_charge_pct = sup_extra_charge_pct
             rf.cf_random_charge_pct = sup_random_charge_pct
@@ -6267,7 +6328,11 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.sm_quality = eff_q
             let sm_base_max: f64 = interp_skill_val(eff_lv, 4i32, 20i32, 6.0, 9.0)
             let sm_q_max: f64 = std.f64.floor(std.f64.clamp(eff_q, 0.0, 20.0) / 10.0)
-            rf.sm_max_floating_swords = std.num.clamp(sebbuild.poe_types.lua_round(sm_base_max + sm_q_max).to_i32(), 1i32, 11i32)
+            rf.sm_max_floating_swords = std.num.clamp(
+                std.f64.floor((sebbuild.poe_types.lua_round(sm_base_max + sm_q_max).to_f64() + sup_extra_limit.to_f64()) * sup_limit_mult).to_i32(),
+                1i32,
+                24i32,
+            )
         } else if sn == "blade plunge" || sn == "earthrend" || sn == "rain of steel" || sn == "buried blade" {
             rf.has_buried_blade_source = true
         } else if sn == "ethereal knives" || sn == "whirling blades" || sn == "blade vortex"
@@ -6333,6 +6398,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.echo_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 9i32, 39.0, 78.0)
             rf.echo_base_cd_s = interp_skill_val(eff_lv, 9i32, 20i32, 11.20, 9.00)
             rf.echo_cdr_inc = (1.0 + global_cdr_inc + sup_inc_cdr) * sup_more_cdr - 1.0
+            rf.echo_max_uses = sup_cd_uses
         } else if sn == "blood rage" || sn == "eclipse"
             || (sn == "nightmare" && has_dagger_eq) || (sn == "sandblast" && has_sword_eq) || sn == "sand of the dunes" {
             let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
@@ -6350,6 +6416,7 @@ priv fn scan_timeline_run_flags_for_ws(
                 rf.br_life_cost = costs[std.num.clamp(lv - 7i32, 0i32, 33i32).to_u64()] * sup_cost_mult
                     * std.f64.max(0.0, 1.0 + life_inc / 100.0) / std.f64.max(0.1, 1.0 + life_eff / 100.0)
                 rf.br_cd_s = apply_flat_cd_s(10.0 - 0.1 * lv.to_f64() + sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+                rf.br_max_uses = sup_cd_uses
                 rf.br_quality = q
             } else if sn == "eclipse" {
                 rf.eclipse_lv = lv
@@ -6372,12 +6439,17 @@ priv fn scan_timeline_run_flags_for_ws(
                 rf.sb_disk.lasts_s = 10.0 * dur * (if rf.gemling_alt_quality { 1.0 } else { 1.0 + 0.015 * q })
                 rf.sb_disk.radius_m = 3.0 + (if rf.gemling_alt_quality { 0.05 * q } else { 0.0 })
                 rf.sb_cd_s = apply_flat_cd_s(sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+                rf.sb_max_uses = sup_cd_uses
             }
         } else if sn == "shroud" {
             // Priority-1 `Shroud.txt:20-35,72`: 9.0s CD, Cost 12-81 Mana (Lv 1-20), 80% base Attack Speed,
             // Conceal support grants Darkness on entering Stealth; Second Wind doubles cooldown uses (`Second_Wind_I.txt:75`).
             rf.has_shroud = true
-            rf.shroud_volatile = sk.supports.contains("Volatile Shades")
+            rf.shroud_volatile = for link in sk.supports.view_of() {
+                if sebbuild.poe_types.norm_key(link) == "volatile shades" { break true }
+            } else { false }
+            rf.shroud_extra_limit = sup_extra_limit
+            rf.shroud_limit_mult = sup_limit_mult
             rf.shroud_gem_lv = eff_lv
             let shroud_q_cdr: f64 = if rf.gemling_alt_quality { 0.01 * eff_q } else { 0.0 }
             rf.shroud_cd_s = apply_flat_cd_s(9.0, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + shroud_q_cdr) * sup_more_cdr))
@@ -6386,7 +6458,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.shroud_has_conceal = sup_has_conceal
             rf.shroud_atziri_loss_pct = std.f64.max(rf.shroud_atziri_loss_pct, sup_atziri_loss_pct)
             rf.shroud_blind_dur_s = 4.0
-            rf.shroud_max_charges = std.num.max(1i32, (if sup_double_cd_uses { 2i32 } else { 1i32 }) + sup_extra_cd_uses)
+            rf.shroud_max_charges = sup_cd_uses
             rf.shroud_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
         } else if sn == "engage" {
             // Priority-1 `Greentusk.txt:54-62` & `Engage.txt:44-60`:
@@ -6432,6 +6504,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.engage_cdr_inc = sup_inc_cdr
             rf.engage_cdr_more = sup_more_cdr
             rf.engage_cd_s = apply_flat_cd_s(sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+            rf.engage_max_uses = sup_cd_uses
             rf.engage_meginord = for link in sk.supports.view_of() {
                 if sebbuild.poe_types.norm_key(link) == "meginord's pride" { break true }
             } else { false }
@@ -6446,6 +6519,7 @@ priv fn scan_timeline_run_flags_for_ws(
             let base = (45i32 - clv / 2i32).to_f64() / 10.0
             let q = if rf.gemling_alt_quality { 0.0 } else { eff_q * 0.005 }
             rf.blink_cd_s = apply_flat_cd_s(base + sup_added_cooldown_s, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr))
+            rf.blink_max_uses = sup_cd_uses
             rf.blink_dist_m = 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1 + (if rf.gemling_alt_quality { 0.125 * eff_q } else { 0.0 })
             rf.blink_spirit = 60.0
         } else if sn == "sand blink" {
@@ -6504,6 +6578,7 @@ priv fn scan_timeline_run_flags_for_ws(
             // Rending_Dash.txt:156,164-172,550-556 and GGPK act_str.lua:26719-26724.
             let q = if rf.gemling_alt_quality { eff_q * 0.015 } else { 0.0 }
             rf.rd_cd_s = apply_flat_cd_s(rending_dash_cd_s(eff_lv) + sup_added_cooldown_s, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr))
+            rf.rd_max_uses = sup_cd_uses
             // supports_1.0.1.json:17065–66, Ferocity forbids charge generation.
             rf.rd_blocks_frenzy = use_supports.frenzy_more_speed > 0.0
             rf.rd_zerphi_req = sup_zerphi_glory_req
@@ -6522,6 +6597,7 @@ priv fn scan_timeline_run_flags_for_ws(
             // Hourglass.txt:49–60,99–103 adds a cooldown independent of the
             // per-charge buff duration (Slicing_Winds.txt:46–54,293–297).
             rf.sw_cd_s = apply_flat_cd_s(sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+            rf.sw_max_uses = sup_cd_uses
             rf.sw_keep_q = std.f64.clamp(0.005 * eff_q, 0.0, 0.20)
             rf.sw_dur_mult = std.f64.max(0.1, 1.0 + eff_q / 100.0) * util_dur_m
             let (sw_min, sw_max) = slicing_winds_added_phys_per_fc(eff_lv)
@@ -6538,6 +6614,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.conduit_dur_s = 4.0 * std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
             let q_cdr = if rf.gemling_alt_quality { 0.0 } else { eff_q / 100.0 }
             rf.conduit_cd_s = apply_flat_cd_s(6.0 + sup_added_cooldown_s, temp_cdr_s, std.f64.max(0.1, (1.0 + global_cdr_inc + sup_inc_cdr + q_cdr) * sup_more_cdr))
+            rf.conduit_max_uses = sup_cd_uses
         } else if sn == "shock and awe" && rf.has_sword_equipped {
             // Priority-1 `data/poe2db_1.0/Shock_and_Awe.txt:48-54,61-63,259-263`:
             // Requires One/Two Hand Swords, 50 Glory (5 + 0..0.1 from Q per Shock), 10s (+0..3s Q) duration.
@@ -6548,6 +6625,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.saa_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 13i32, 43.0, 65.0)
             rf.saa_dur_s = (10.0 + 0.15 * q_saa) * util_dur_m
             rf.saa_cd_s = apply_flat_cd_s(sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+            rf.saa_max_uses = sup_cd_uses
             rf.saa_glory_per_shock = 5.0 + 0.005 * q_saa
         } else if sn == "intimidate" {
             // Intimidate.txt:41–75,94–268,285–286. The warcry pays once.
@@ -6556,6 +6634,7 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.active = true
             wc.use_s = cry_use_s(ws_stats, if rf.gemling_alt_quality { 2.0 * eff_q } else { 0.0 })
             wc.cd_s = apply_flat_cd_s(8.0, temp_cdr_s, cry_cdr_rate)
+            wc.cd.max_uses = sup_cd_uses
             wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
             wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
             wc.requires_glory = sup_zerphi_glory_req
@@ -6582,6 +6661,7 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.does_not_break_stealth = true
             wc.use_s = cry_use_s(ws_stats, 0.0)
             wc.cd_s = 6.0 / cry_cdr_rate
+            wc.cd.max_uses = sup_cd_uses
             wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
             wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 5i32, 30.0, 85.0)
             wc.requires_glory = sup_zerphi_glory_req
@@ -6668,6 +6748,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.ic_supports = sk.supports.clone()
             rf.ic_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
             rf.ic_cd_s = apply_flat_cd_s(8.0, temp_cdr_s, cry_cdr_rate)
+            rf.ic_max_uses = sup_cd_uses
             rf.ic_extra_fire_frac = ((29i32 + std.num.clamp(eff_lv, 3i32, 40i32)).to_f64() + 0.5 * std.f64.min(20.0, eff_q)) / 100.0
             rf.ic_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             rf.ic_combust_on_death_pct = 0.0
@@ -6682,7 +6763,7 @@ priv fn scan_timeline_run_flags_for_ws(
             let mods = CurseMods {
                 magnitude_inc: sup_curse_inc, delay: sup_curse_delay, cost: sup_cost_mult,
                 duration: std.f64.max(0.1, 1.0 + (global_dur_inc + sb.get(sebbuild.poe_types.STAT_CURSE_DURATION_INC) + sup_inc_dur) / 100.0) * sup_more_dur,
-                cooldown_s: apply_flat_cd_s(sup_added_cooldown_s, temp_cdr_s, util_cdr_rate), quality: eff_q,
+                cooldown_s: apply_flat_cd_s(sup_added_cooldown_s, temp_cdr_s, util_cdr_rate), max_uses: sup_cd_uses, quality: eff_q,
             }
             if resolve_curse(world, state, sk, sn, eff_lv, ws_bit, ws_stats, prism_bonuses, mods, rf.gemling_alt_quality, rf.costly_type >= 0i32) is .Some(c) {
                 rf.curses.push(c)
@@ -6786,7 +6867,14 @@ priv fn scan_timeline_run_flags(
     rf1.inc_dmg_vs_blinded_pct = std.f64.max(rf1.inc_dmg_vs_blinded_pct, rf2.inc_dmg_vs_blinded_pct)
     rf1.costly_type = std.num.max(rf1.costly_type, rf2.costly_type)
     if !rf1.has_hob && rf2.has_hob { rf1.hob_blast = rf2.hob_blast }
-    if !rf1.has_hoc && rf2.has_hoc { rf1.hoc_blast = rf2.hoc_blast }
+    if !rf1.has_hoc && rf2.has_hoc {
+        rf1.hoc_blast = rf2.hoc_blast
+        rf1.hoc_crit_inc_pct = rf2.hoc_crit_inc_pct
+        rf1.hoc_crit_more_mult = rf2.hoc_crit_more_mult
+        rf1.hoc_crit_flat_pct = rf2.hoc_crit_flat_pct
+        rf1.hoc_crit_dmg_more_mult = rf2.hoc_crit_dmg_more_mult
+        rf1.hoc_crit_bonus_inc_pct = rf2.hoc_crit_bonus_inc_pct
+    }
     rf1.has_hob = rf1.has_hob || rf2.has_hob
     rf1.has_hoc = rf1.has_hoc || rf2.has_hoc
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
@@ -7266,10 +7354,9 @@ priv fn eval_step_with_ctx(
         dyn_st.bonus_inc_dmg_pct = dyn_st.bonus_inc_dmg_pct + ctx.inc_dmg_vs_blinded_pct
     }
     // supports_1.0.1.json:21707-21815 Ice Bite I/II grant 25%/30% of Damage as Extra Cold for 6s (9s vs Unique) after Freeze.
-    if ctx.has_ice_bite2 && st.enemy_frozen_until > 0.0 {
-        let ib_extra_s: f64 = if ctx.is_boss { 5.0 } else { 2.0 }
-        let frz_start_s: f64 = st.enemy_frozen_until - 4.0
-        if t >= frz_start_s - 1e-9 && t < st.enemy_frozen_until + ib_extra_s - 1e-9 {
+    if ctx.has_ice_bite2 && st.enemy_last_frozen_at >= 0.0 {
+        let ib_dur_s: f64 = if ctx.is_boss { 9.0 } else { 6.0 }
+        if t >= st.enemy_last_frozen_at - 1e-9 && t < st.enemy_last_frozen_at + ib_dur_s - 1e-9 {
             dyn_st.ice_bite_extra_cold = ctx.ice_bite_gain
         }
     }
@@ -7624,10 +7711,12 @@ priv fn build_utility_state(
         u.sg_atk_time_s = rf.conduit_time_s
         u.sg_dur_s = rf.conduit_dur_s
         u.sg_cd_s = rf.conduit_cd_s
+        u.sg_cd.max_uses = std.num.max(1i32, rf.conduit_max_uses)
     }
     u.has_br = rf.br_cd_s > 0.0
     u.br_life_cost = rf.br_life_cost
     u.br_cd_s = rf.br_cd_s
+    u.br_cd.max_uses = std.num.max(1i32, rf.br_max_uses)
     u.base_extra_fc_pct += rf.gear_extra_fc_pct
     u.br_extra_fc_q = if rf.gemling_alt_quality { 0.5 * rf.br_quality } else { 0.0 }
     u.br_recent_inc_pct = rf.br_quality
@@ -7654,6 +7743,7 @@ priv fn build_utility_state(
     u.sb_zerphi_req = rf.sb_zerphi_req
     u.dune_disk = rf.dune_disk
     u.sb_cd_s = rf.sb_cd_s
+    u.sb_cd.max_uses = std.num.max(1i32, rf.sb_max_uses)
     u.enabled = has_any || u.has_sg || u.has_br || u.has_eclipse || u.has_nm || u.has_sb || u.dune_disk.damage > 0.0
     u.has_charge_regulation = rf.has_charge_reg
     u.has_grim_bargain = rf.spirit_buffs.has_grim_bargain
@@ -7685,6 +7775,7 @@ priv fn build_utility_state(
         u.skewer_zerphi_glory_req = rf.skewer_zerphi_glory_req
         if rf.skewer_meginord { u.skewer_meg_req = 30.0 }
         u.skewer_cd_s = rf.skewer_cd_s
+        u.skewer_cd.max_uses = std.num.max(1i32, rf.skewer_max_uses)
         u.skewer_requires_move_m = rf.skewer_requires_move_m
         u.skewer_crit_chance = rf.skewer_crit_chance
         u.skewer_crit_mult = rf.skewer_crit_mult
@@ -7746,6 +7837,7 @@ priv fn build_utility_state(
         u.fm_dur_s = 8.0 * skill_dur_mult * rf.fmark_dur_mult
         u.fmark_dur_mult = rf.fmark_dur_mult
         u.fm_cd_s = rf.fmark_cd_s
+        u.fm_cd.max_uses = std.num.max(1i32, rf.fmark_max_uses)
         u.fm_extra_acts = rf.fmark_extra_acts
     } else if rf.has_amark {
         u.active_mark = .AssassinsMark
@@ -7754,6 +7846,7 @@ priv fn build_utility_state(
         u.am_mana = rf.amark_mana
         u.am_dur_s = 4.0 * skill_dur_mult * rf.amark_dur_mult
         u.am_cd_s = rf.amark_cd_s
+        u.am_cd.max_uses = std.num.max(1i32, rf.amark_max_uses)
         u.am_extra_acts = rf.amark_extra_acts
         u.am_immob_buildup_inc = rf.amark_immob_buildup_inc
     } else if rf.has_smark {
@@ -7762,6 +7855,7 @@ priv fn build_utility_state(
         u.sm_mana = rf.smark_mana
         u.sm_dur_s = 8.0 * skill_dur_mult * rf.smark_dur_mult
         u.sm_cd_s = rf.smark_cd_s
+        u.sm_cd.max_uses = std.num.max(1i32, rf.smark_max_uses)
         u.sm_extra_acts = rf.smark_extra_acts
         u.smark_crit_dmg_bonus_pct = rf.smark_crit_dmg_bonus_pct
         u.mark_extra_charge_pct = rf.mark_extra_charge_pct
@@ -7787,6 +7881,7 @@ priv fn build_utility_state(
         u.has_cfrenzy = true
         // Audit A #27: Gem-level cooldown & quality additional-charge chance from `Combat_Frenzy.txt:61-94`.
         u.cf_cd_s = rf.cfrenzy_cd_s
+        u.cf_cd.max_uses = std.num.max(1i32, rf.cfrenzy_max_uses)
         u.cf_extra_charge_chance = rf.cfrenzy_extra_charge_chance
         u.cf_extra_charge_pct = rf.cf_extra_charge_pct
         u.cf_random_charge_pct = rf.cf_random_charge_pct
@@ -7843,6 +7938,7 @@ priv fn build_utility_state(
         }
         u.engage_life_cost = rf.engage_own_life_cost
         u.engage_cd_s = rf.engage_cd_s
+        u.engage_cd.max_uses = std.num.max(1i32, rf.engage_max_uses)
         u.engage_meginord = rf.engage_meginord
         u.engage_zerphi_req = rf.engage_zerphi_req
         u.engage_move_req = rf.engage_move_req
@@ -7854,6 +7950,7 @@ priv fn build_utility_state(
     if rf.has_rending_dash {
         u.has_rd_sword = true
         u.rd_cd_s = rf.rd_cd_s
+        u.rd_cd.max_uses = std.num.max(1i32, rf.rd_max_uses)
         u.rd_extra_fc_pct = rf.rd_extra_fc_pct
         // Rending_Dash.txt:72-77,94-129,550-556. Only its own
         // attack can kill or cull for Frenzy, never a primary hit proxy.
@@ -7872,6 +7969,7 @@ priv fn build_utility_state(
         u.sw_supports = rf.sw_supports
         u.sw_mana = rf.sw_mana
         u.sw_cd_s = rf.sw_cd_s
+        u.sw_cd.max_uses = std.num.max(1i32, rf.sw_max_uses)
         u.sw_life_cost = rf.sw_life_cost
         u.sw_keep_q = rf.sw_keep_q
         u.sw_dur_mult = skill_dur_mult * (if rf.sw_dur_mult > 0.0 { rf.sw_dur_mult } else { 1.0 })
@@ -7890,6 +7988,7 @@ priv fn build_utility_state(
         u.echo_afterimages = 0i32
         u.echo_mana = rf.echo_mana
         u.echo_base_cd_s = rf.echo_base_cd_s
+        u.echo_cd.max_uses = std.num.max(1i32, rf.echo_max_uses)
         u.echo_cdr_inc = rf.echo_cdr_inc
         u.echo_quality = rf.echo_quality
     }
@@ -7955,6 +8054,7 @@ priv fn build_utility_state(
         if rf.no_rage_effect { u.ic_cry.rage_per_power = 0.0 }
         u.ic_use_s = rf.ic_use_s
         u.ic_cd_s = rf.ic_cd_s
+        u.ic_cd.max_uses = std.num.max(1i32, rf.ic_max_uses)
         for link in rf.ic_supports.view_of() {
             if link == "Paquate's Pact" { u.ic_paquate = true }
             if link == "Vruun's Aftermath" { u.ic_vruun_aftermath = true }
@@ -7975,6 +8075,7 @@ priv fn build_utility_state(
         u.saa_mana = rf.saa_mana
         u.saa_dur_s = if rf.saa_dur_s > 0.0 { rf.saa_dur_s } else { 10.0 }
         u.saa_cd_s = rf.saa_cd_s
+        u.saa_cd.max_uses = std.num.max(1i32, rf.saa_max_uses)
         u.saa_glory_per_shock = if rf.saa_glory_per_shock > 0.0 { rf.saa_glory_per_shock } else { 5.0 }
         u.saa_bolt_dmg = rf.saa_bolt_dmg
     }
@@ -8096,7 +8197,7 @@ priv fn build_herald_config_with_tpl_dmg(
         } else {
             std.f64.clamp((hoc_base_crit_pct * hoc_crit_inc_mult * rf.hoc_crit_more_mult) / 100.0, 0.0, 1.0)
         }
-        let hoc_cdb: f64 = std.f64.max(0.0, tpl.base_crit_dmg_bonus * rf.hoc_crit_dmg_more_mult)
+        let hoc_cdb: f64 = std.f64.max(0.0, (tpl.base_crit_dmg_bonus + rf.hoc_crit_bonus_inc_pct / 100.0) * rf.hoc_crit_dmg_more_mult)
         let hoc_allow_reroll: bool = !tpl.cannot_reroll_crit
         let (eff_hoc_cr, eff_hoc_crit_avg) = sebbuild.poe_sim_hit.compute_effective_crit_mult(
             hoc_crit_ch,
@@ -9573,7 +9674,11 @@ priv fn run_template_timeline_impl(
         yoke_dur_mult: 1.0,
         wc_blood_dps: 0.0,
         blood_ground_until: -1.0,
-        primary_shade_limit: if has_shadow_assault || rflags.shroud_volatile { sa_shade_limit } else { 0i32 },
+        primary_shade_limit: if has_shadow_assault {
+            sa_shade_limit
+        } else if rflags.shroud_volatile {
+            std.num.max(3i32, std.f64.floor((3.0 + shade_bonus + rflags.shroud_extra_limit.to_f64()) * rflags.shroud_limit_mult).to_i32())
+        } else { 0i32 },
         shade_exp_hit_dmg: if has_shadow_assault && sup_meta.volatile_shades {
             support_explosion_hit(ws_stats, enemy, tpl, eff_gem_lv, false)
         } else { 0.0 },
@@ -9591,8 +9696,9 @@ priv fn run_template_timeline_impl(
         strike_times: strike_times,
         channel_walk: if sk_spec.moves_while_using && sk_spec.move_speed_while_using < 0.0 {
             let green = if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN) > 0.0 { 0.60 } else { 1.0 }
-            std.f64.max(0.1, 1.0 + sk_spec.move_speed_while_using / 100.0 * mobility_penalty * green * std.f64.max(0.0, 1.0 + sup_meta.quality_move_penalty / 100.0))
-                * std.f64.max(0.1, 1.0 - sup_meta.ms_penalty_while_using_pct * mobility_penalty * green / 100.0)
+            let base_pen_pct: f64 = (-sk_spec.move_speed_while_using) * mobility_penalty * green * std.f64.max(0.0, 1.0 + sup_meta.quality_move_penalty / 100.0)
+            let eff_pen_pct: f64 = base_pen_pct * (1.0 + sup_meta.ms_penalty_while_using_pct / 100.0)
+            std.f64.max(0.1, 1.0 - eff_pen_pct / 100.0)
         } else { 0.0 },
         gains: gains,
         sa_enabled: has_shadow_assault,
@@ -9645,7 +9751,12 @@ priv fn run_template_timeline_impl(
         greatwolf_cb_frac: tpl.greatwolf_cb_frac,
         primary_eonyr: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_EONYR),
         eonyr_light_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_LIGHT],
-        primary_max_uses: if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_AMALGAM | sebbuild.poe_gems.LINEAGE_CONSTELLATION) { 3i32 } else { 1i32 },
+        primary_max_uses: std.num.max(
+            1i32,
+            (if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_AMALGAM | sebbuild.poe_gems.LINEAGE_CONSTELLATION) { 3i32 } else { 1i32 })
+                * (if sup_meta.double_cd_uses { 2i32 } else { 1i32 })
+                + sup_meta.extra_cd_uses,
+        ),
         enemy_fire_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_FIRE],
         has_withering_disintegration: rflags.has_withering_disintegration,
         ignite_deals_chaos: sebbuild.poe_uniques.bespoke_blackflame_active(rflags.bespoke_ab),
@@ -9673,11 +9784,16 @@ priv fn run_template_timeline_impl(
         infernal_step_max_flames: 3i32,
         remnant_delay_s: rflags.itb_rem_delay_s,
         remnant_inc_effect_pct: rflags.itb_rem_delayed_eff_pct,
-        primary_ms_penalty_while_using: mobility_penalty * (if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN) > 0.0 {
-            sup_meta.ms_penalty_while_using_pct * 0.60
+        primary_ms_penalty_while_using: if sup_meta.ms_penalty_while_using_pct > 0.0 && sk_spec.move_speed_while_using < 0.0 {
+            let green = if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN) > 0.0 { 0.60 } else { 1.0 }
+            let base_pen_pct: f64 = (-sk_spec.move_speed_while_using) * mobility_penalty * green * std.f64.max(0.0, 1.0 + sup_meta.quality_move_penalty / 100.0)
+            let eff_pen_pct: f64 = base_pen_pct * (1.0 + sup_meta.ms_penalty_while_using_pct / 100.0)
+            let base_spd: f64 = std.f64.max(0.1, 1.0 - base_pen_pct / 100.0)
+            let delib_spd: f64 = std.f64.max(0.1, 1.0 - eff_pen_pct / 100.0)
+            std.f64.clamp((1.0 - delib_spd / base_spd) * 100.0, 0.0, 90.0)
         } else {
-            sup_meta.ms_penalty_while_using_pct
-        }),
+            0.0
+        },
         gemling_alt_quality: rflags.gemling_alt_quality,
         clear_target_life: std.f64.max(100.0, pack_hp),
         boss_reposition_interval_s: if is_boss { 6.0 } else { 0.0 },

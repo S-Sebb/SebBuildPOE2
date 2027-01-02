@@ -104,6 +104,7 @@ struct CurseMods {
     duration: f64 = 1.0,
     cost: f64 = 1.0,
     cooldown_s: f64 = 0.0,
+    max_uses: i32 = 1i32,
     quality: f64 = 0.0,
 }
 
@@ -174,6 +175,7 @@ fn resolve_curse(
     // Refused with a Curse that weakens enemies, because what it puts on you is not simulated.
     c.reflected = sk.supports.contains("Atziri's Allure")
     c.cooldown_s = m.cooldown_s
+    c.cd.max_uses = std.num.max(1i32, m.max_uses)
     // Every Curse gains 0.5% increased Magnitude per 1% quality.
     let inc = sb.get(sebbuild.poe_types.STAT_CURSE_MAG_INC) / 100.0 + m.magnitude_inc + 0.005 * m.quality
     let mult = 1.0

@@ -9458,3 +9458,31 @@ test "Fix3A-3 Ngamahu's Fire consumes Endurance Charge and grants +25% AoE via A
     st.util.boosts.used_ancestral = false
     assert std.f64.abs(st.util.boosts.area() - 0.0) < 1e-9
 }
+
+test "Fix3A-2 CooldownCharges sequential recharge and note_freeze timestamp" {
+    let cc = CooldownCharges { max_uses: 2i32 }
+    assert cc.ready(0.0, 10.0, 0.0)
+    let n1 = cc.consume(0.0, 10.0)
+    assert std.f64.abs(n1 - 0.0) < 1e-9
+    assert cc.charges == 1i32
+    assert cc.ready(1.0, 10.0, n1)
+    let n2 = cc.consume(1.0, 10.0)
+    assert cc.charges == 0i32
+    assert std.f64.abs(n2 - 10.0) < 1e-9
+    assert !cc.ready(9.5, 10.0, n2)
+    assert cc.ready(10.0, 10.0, n2)
+    assert cc.charges == 1i32
+    assert cc.ready(20.0, 10.0, n2)
+    assert cc.charges == 2i32
+
+    let cfg = make_base_cfg(.Boss, 20.0)
+    let st = TimelineState.new(cfg.clone())
+    note_freeze(mut st, cfg, 1.0, 9.0)
+    assert std.f64.abs(st.enemy_last_frozen_at - 1.0) < 1e-9
+    // Subsequent tick while still frozen must NOT shift enemy_last_frozen_at.
+    note_freeze(mut st, cfg, 3.0, 9.0)
+    assert std.f64.abs(st.enemy_last_frozen_at - 1.0) < 1e-9
+    // Consuming freeze resets enemy_frozen_until without altering enemy_last_frozen_at.
+    st.enemy_frozen_until = 4.0
+    assert std.f64.abs(st.enemy_last_frozen_at - 1.0) < 1e-9
+}

@@ -4082,3 +4082,24 @@ test "Fix3A-4: Doryani's Prototype overrides enemy Lightning Resistance in Prese
     let hit = evaluate_template_hit(tpl, dyn_st)
     assert approx_eq(hit.post_mit[DT_LIGHT], 160.0, 1e-6)
 }
+
+test "Fix3A-2 extra_more_proj_dmg_mult applies strictly to active projectile hits" {
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sebbuild.poe_types.StatBlock.new())
+    let sk_proj = make_attack_skill(100.0, 0.0)
+    sk_proj.is_projectile = true
+    let opts = TemplateBuildOptions.default()
+    opts.extra_more_proj_dmg_mult = 1.15
+    opts.projectile_component_active = true
+    let h_on = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_proj, make_eq("Proj"), [], EnemyDefenseProfile.zero(), opts), HitDynState.default())
+    assert approx_eq(h_on.pre_mit[DT_PHYS], 115.0, 1e-9)
+
+    opts.projectile_component_active = false
+    let h_off = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_proj, make_eq("Proj"), [], EnemyDefenseProfile.zero(), opts), HitDynState.default())
+    assert approx_eq(h_off.pre_mit[DT_PHYS], 100.0, 1e-9)
+
+    let sk_nonproj = make_attack_skill(100.0, 0.0)
+    sk_nonproj.is_projectile = false
+    opts.projectile_component_active = true
+    let h_np = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_nonproj, make_eq("Melee"), [], EnemyDefenseProfile.zero(), opts), HitDynState.default())
+    assert approx_eq(h_np.pre_mit[DT_PHYS], 100.0, 1e-9)
+}

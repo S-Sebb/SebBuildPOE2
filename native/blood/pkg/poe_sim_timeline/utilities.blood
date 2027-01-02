@@ -284,6 +284,7 @@ fn note_freeze(mut st: TimelineState, cfg: TimelineConfig, t: f64, until: f64) {
 fn note_freeze_with_bhatair(mut st: TimelineState, cfg: TimelineConfig, t: f64, until: f64, has_bhatair: bool) {
     if until > std.f64.max(t, st.enemy_frozen_until) + 1e-9 {
         st.immobilised(t)
+        st.enemy_last_frozen_at = t
         st.freezes_left = if st.scenario.is_boss() { 3.0 } else if pack_power(cfg, st.packs_killed) == 5.0 { 2.0 } else { 1.0 }
         if has_bhatair {
             // Bhatair's Vengeance (supports_1.0.1.json): 15s buff, Rage snapshotted at Freeze time.
@@ -1627,13 +1628,13 @@ pub fn step_utility_casts_session(
         let p = live_replay(st, cfg, t)
         enter_pack(mut st, cfg, st.packs_killed, std.f64.max(p.reach_m, p.strike_zone_m(0i32)))
     }
-    let dash_ready = st.util.has_rd_sword && st.util.rd_own_hit_dmg > 0.0 && st.util.rd_hit_chance > 0.0 && t >= st.util.next_rd_frenzy_t - 1e-9
+    let dash_ready = st.util.has_rd_sword && st.util.rd_own_hit_dmg > 0.0 && st.util.rd_hit_chance > 0.0 && st.util.rd_cd.ready(t, st.util.rd_cd_s / khatal_cdr_mult(st, cfg, t), st.util.next_rd_frenzy_t)
         && st.util.rd_zerphi >= st.util.rd_zerphi_req - 1e-9
         && (!st.util.rd_meginord || st.meginord_glory >= 30.0 - 1e-9)
     if st.util.has_engage_ws3 {
         let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield && !st.util.engage_blocks_frenzy
         let can_apply_parry: bool = st.util.engage_parry_capable && st.util.engage_dual_wield
-        let eng_ready: bool = t >= st.util.next_engage_t - 1e-9
+        let eng_ready: bool = st.util.engage_cd.ready(t, st.util.engage_cd_s / khatal_cdr_mult(st, cfg, t), st.util.next_engage_t)
             && (!st.util.engage_meginord || st.meginord_glory >= 30.0 - 1e-9)
             && st.util.engage_zerphi >= st.util.engage_zerphi_req - 1e-9
             && st.util.engage_moved_m >= st.util.engage_move_req - 1e-9
@@ -1759,7 +1760,7 @@ pub fn step_utility_casts_session(
             // takes no time, although "increased Weapon Swap Speed" exists (Vaal_Orb.txt:1131). The game
             // swaps by itself (Keywords.txt:4485).
             let eng_dt = std.f64.max(0.10, eff_eng_atk_s)
-            st.util.next_engage_t = t + std.f64.max(eng_dt, st.util.engage_cd_s / khatal_cdr_mult(st, cfg, t))
+            st.util.next_engage_t = st.util.engage_cd.consume(t, std.f64.max(eng_dt, st.util.engage_cd_s / khatal_cdr_mult(st, cfg, t)))
             return finish_utility_cast_session_ex(
                 mut st,
                 cfg,
@@ -1837,7 +1838,7 @@ pub fn step_utility_casts_session(
             let _ = gain_frenzy(mut st, more_kills, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         record_manual_use(mut st, 1u64 << 56u64)
-        st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s / khatal_cdr_mult(st, cfg, t))
+        st.util.next_rd_frenzy_t = st.util.rd_cd.consume(t, std.f64.max(rd_dt, st.util.rd_cd_s / khatal_cdr_mult(st, cfg, t)))
         let _ = finish_utility_cast_session_ex(
             mut st,
             cfg,
@@ -1870,7 +1871,7 @@ pub fn step_utility_casts_session(
             st.util.curses[cu].pending_from = 1e9
             st.util.curses[cu].pending_until = -1.0
         }
-        if t < st.util.curses[cu].next_cast_t - 1e-9 {
+        if !st.util.curses[cu].cd.ready(t, st.util.curses[cu].cooldown_s, st.util.curses[cu].next_cast_t) {
             continue
         }
         if st.util.curses[cu].is_triggered {
@@ -1897,8 +1898,12 @@ pub fn step_utility_casts_session(
                 on_support_curse_cast(mut st, cfg, t, cu)
                 st.util.curses[cu].pending_from = 1e9
                 st.util.curses[cu].pending_until = -1.0
-                st.util.curses[cu].cooldown_until = t + st.util.curses[cu].cooldown_s
-                st.util.curses[cu].next_cast_t = t + std.f64.max(st.util.curses[cu].cooldown_s, std.f64.max(2.0, st.util.curses[cu].dur_s * 0.85))
+                st.util.curses[cu].cooldown_until = st.util.curses[cu].cd.consume(t, st.util.curses[cu].cooldown_s)
+                st.util.curses[cu].next_cast_t = if st.util.curses[cu].cd.max_uses > 1i32 {
+                    std.f64.max(st.util.curses[cu].cooldown_until, t + std.f64.max(2.0, st.util.curses[cu].dur_s * 0.85))
+                } else {
+                    t + std.f64.max(st.util.curses[cu].cooldown_s, std.f64.max(2.0, st.util.curses[cu].dur_s * 0.85))
+                }
             }
             continue
         }
@@ -1928,14 +1933,18 @@ pub fn step_utility_casts_session(
                 st.util.curses[cu].pending_from = 1e9
                 st.util.curses[cu].pending_until = -1.0
             }
-            st.util.curses[cu].cooldown_until = st.t + st.util.curses[cu].cooldown_s
-            st.util.curses[cu].next_cast_t = st.t + std.f64.max(st.util.curses[cu].cooldown_s, std.f64.max(1.0, dur - dly))
+            st.util.curses[cu].cooldown_until = st.util.curses[cu].cd.consume(st.t, st.util.curses[cu].cooldown_s)
+            st.util.curses[cu].next_cast_t = if st.util.curses[cu].cd.max_uses > 1i32 {
+                std.f64.max(st.util.curses[cu].cooldown_until, st.t + std.f64.max(1.0, dur - dly))
+            } else {
+                st.t + std.f64.max(st.util.curses[cu].cooldown_s, std.f64.max(1.0, dur - dly))
+            }
             return true
         }
     }
 
     // 3. Assassin's Mark (mutually exclusive with Freezing / Sniper's Mark).
-    if st.util.has_amark && t >= st.util.next_amark_t - 1e-9
+    if st.util.has_amark && st.util.am_cd.ready(t, st.util.am_cd_s, st.util.next_amark_t)
         && t >= std.f64.max(max_mark_until(st.util), st.util.am_cw_until - 1.0)
     {
         if st.util.am_is_triggered {
@@ -1963,7 +1972,7 @@ pub fn step_utility_casts_session(
                 st.util.smark_target_until = -1.0
                 st.util.smark_crit_acc = 0.0
                 st.util.smark_uses_left = 0i32
-                st.util.next_amark_t = t + st.util.am_cd_s
+                st.util.next_amark_t = st.util.am_cd.consume(t, st.util.am_cd_s)
             }
         } else if session.try_mana_cost(t, st.util.am_mana, false) {
             let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.am_cast_s, st.util.am_mana, 0.0, false, false, .Mark, st.util.mark_atziri_loss_pct)
@@ -1977,7 +1986,7 @@ pub fn step_utility_casts_session(
             st.util.smark_target_until = -1.0
             st.util.smark_crit_acc = 0.0
             st.util.smark_uses_left = 0i32
-            st.util.next_amark_t = st.t + st.util.am_cd_s
+            st.util.next_amark_t = st.util.am_cd.consume(st.t, st.util.am_cd_s)
             return true
         }
     }
@@ -2003,7 +2012,7 @@ pub fn step_utility_casts_session(
     if !reserve_shroud_for_travel(cfg) && try_shroud(mut st, cfg, mut session, false) { return true }
 
     // 6. Freezing Mark.
-    if st.util.has_fmark && t >= st.util.next_fmark_t - 1e-9
+    if st.util.has_fmark && st.util.fm_cd.ready(t, st.util.fm_cd_s, st.util.next_fmark_t)
         && t >= std.f64.max(max_mark_until(st.util), st.util.fmark_buff_until)
         && session.try_mana_cost(t, st.util.fm_mana, false)
     {
@@ -2014,7 +2023,7 @@ pub fn step_utility_casts_session(
         st.util.active_mark = .FreezingMark
         st.util.fmark_target_until = st.t + st.util.fm_dur_s
         st.util.fm_extra_acts_rem = st.util.fm_extra_acts
-        st.util.next_fmark_t = st.t + st.util.fm_cd_s
+        st.util.next_fmark_t = st.util.fm_cd.consume(st.t, st.util.fm_cd_s)
         st.util.am_marked_until = -1.0
         st.util.am_extra_acts_rem = 0i32
         st.util.smark_target_until = -1.0
@@ -2024,7 +2033,7 @@ pub fn step_utility_casts_session(
     }
 
     // 7. Sniper's Mark.
-    if st.util.has_smark && t >= st.util.next_smark_t - 1e-9 && t >= max_mark_until(st.util)
+    if st.util.has_smark && st.util.sm_cd.ready(t, st.util.sm_cd_s, st.util.next_smark_t) && t >= max_mark_until(st.util)
         && session.try_mana_cost(t, st.util.sm_mana, false)
     {
         let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false, .Mark, st.util.mark_atziri_loss_pct)
@@ -2033,7 +2042,7 @@ pub fn step_utility_casts_session(
         st.util.active_mark = .SnipersMark
         st.util.smark_target_until = st.t + st.util.sm_dur_s
         st.util.smark_crit_acc = 0.0
-        st.util.next_smark_t = st.t + st.util.sm_cd_s
+        st.util.next_smark_t = st.util.sm_cd.consume(st.t, st.util.sm_cd_s)
         st.util.am_marked_until = -1.0
         st.util.am_extra_acts_rem = 0i32
         st.util.fmark_target_until = -1.0
@@ -2075,7 +2084,7 @@ pub fn step_utility_casts_session(
     // Opening Weakness before Infernal Cry avoids wasting an empowerment charge on Skewer.
     // If `empowered_left > 0` is ever still active when Skewer lands, consume 1 charge.
     // Travel skill resets Stoicism & Dauntless stationary; applies Immune to Weakness until Heavy Stun.
-    if st.util.has_skewer && is_boss && t >= st.util.next_skewer_t - 1e-9
+    if st.util.has_skewer && is_boss && st.util.skewer_cd.ready(t, std.f64.max(1.0, st.util.skewer_cd_s), st.util.next_skewer_t)
         && st.util.weakness_rem <= 0.0 && !st.util.weakness_immune
     {
         let move_ok: bool = st.util.skewer_requires_move_m <= 0.0
@@ -2248,7 +2257,7 @@ pub fn step_utility_casts_session(
             st.util.weakness_rem = (wk_pct / 100.0) * dw_seg * current_target_max_hp(st, cfg)
             st.util.weakness_immune = true
             let sk_cd_used: f64 = std.f64.max(1.0, st.util.skewer_cd_s)
-            st.util.next_skewer_t = st.t + sk_cd_used
+            st.util.next_skewer_t = st.util.skewer_cd.consume(st.t, sk_cd_used)
             apply_second_wind_life_rec(mut st, cfg, mut session, st.util.skewer_life_rec_pct_per_sec_cd, sk_cd_used)
             // R24 MAA 3 #1: Submit Skewer's newly dealt direct damage to incremental Heavy Stun buildup.
             let sk_hs_gain: f64 = if cfg.stun_buildup_per_direct_dmg > 0.0 && sk_hit_tot > 0.0 {
@@ -2274,7 +2283,8 @@ pub fn step_utility_casts_session(
     // 9. Infernal Cry.
     step_echoes(mut st, cfg)
     if st.util.has_infernal_cry && !st.util.has_no_warcries && st.util.empowered_left <= 0i32
-        && st.util.ic_cry.ready(st.util.ic_run, st, cfg, st.util.next_warcry_t)
+        && st.util.ic_cd.ready(t, st.util.ic_cd_s / khatal_cdr_mult(st, cfg, t), st.util.next_warcry_t)
+        && (st.util.ic_cd.max_uses > 1i32 || st.util.ic_cry.ready(st.util.ic_run, st, cfg, st.util.next_warcry_t))
         && st.util.ic_zerphi >= st.util.ic_zerphi_req - 1e-9
         && session.try_mana_cost(t, st.util.ic_mana, false)
     {
@@ -2302,7 +2312,7 @@ pub fn step_utility_casts_session(
         st.util.empowered_left = st.util.ic_cry.shout(mut run, mut st, cfg, t, st.util.next_warcry_t) + ic_extra
         st.util.ic_run = run
         let ic_cd = st.util.ic_cd_s / khatal_cdr_mult(st, cfg, st.t)
-        st.util.next_warcry_t = st.t + ic_cd
+        st.util.next_warcry_t = st.util.ic_cd.consume(st.t, ic_cd)
         apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, ic_cd)
         st.util.ic_destabilised_until = st.t + 8.0
         if st.util.ic_cry.exposure_s > 0.0 {
@@ -2317,7 +2327,8 @@ pub fn step_utility_casts_session(
     for wi in 0i32..wc_n {
         let wu: u64 = wi.to_u64()
         if !st.util.warcries[wu].active || st.util.has_no_warcries
-            || !st.util.warcries[wu].cry.ready(st.util.warcries[wu].run, st, cfg, st.util.warcries[wu].next_t) {
+            || !st.util.warcries[wu].cd.ready(t, st.util.warcries[wu].cd_s / khatal_cdr_mult(st, cfg, t), st.util.warcries[wu].next_t)
+            || (st.util.warcries[wu].cd.max_uses <= 1i32 && !st.util.warcries[wu].cry.ready(st.util.warcries[wu].run, st, cfg, st.util.warcries[wu].next_t)) {
             continue
         }
         if st.util.warcries[wu].requires_glory > 0.0
@@ -2367,7 +2378,7 @@ pub fn step_utility_casts_session(
         st.util.warcries[wu].run = run
         on_support_warcry(mut st, cfg, mut session, t, st.util.warcries[wu].cry.radius_m)
         let wc_cd = st.util.warcries[wu].cd_s / khatal_cdr_mult(st, cfg, st.t)
-        st.util.warcries[wu].next_t = st.t + wc_cd
+        st.util.warcries[wu].next_t = st.util.warcries[wu].cd.consume(st.t, wc_cd)
         apply_second_wind_life_rec(
             mut st,
             cfg,
@@ -2424,7 +2435,7 @@ pub fn step_utility_casts_session(
     }
 
     // 10. Shocked Ground opener/refresh.
-    if st.util.has_sg && t >= st.util.next_sg_t - 1e-9 && t >= st.util.shocked_ground_until - 0.15
+    if st.util.has_sg && st.util.sg_cd.ready(t, st.util.sg_cd_s, st.util.next_sg_t) && t >= st.util.shocked_ground_until - 0.15
         && session.try_mana_cost(t, st.util.sg_mana, st.util.sg_waive_mana)
     {
         let sg_dmg: f64 = st.util.sg_hit_dmg * st.util.sg_hits_per_swing
@@ -2436,7 +2447,7 @@ pub fn step_utility_casts_session(
         st.activated_mask = st.activated_mask | ACT_SHOCKED_GROUND
         record_recent_ele_skill(mut st, st.util.sg_ele_mask, st.t)
         st.util.shocked_ground_until = st.t + st.util.sg_dur_s
-        st.util.next_sg_t = st.t + st.util.sg_cd_s
+        st.util.next_sg_t = st.util.sg_cd.consume(st.t, st.util.sg_cd_s)
         credit_shock_glory(mut st, st.t, 1.0)
         return true
     }
@@ -2444,7 +2455,7 @@ pub fn step_utility_casts_session(
     // 11. Slicing Winds (R21 Code 2 #2; Slicing_Winds.txt:46-54: reusing while active adds duration and damage/stacks).
     // Permit recasting early enough for the 0.75s cast to finish before `sw_until`.
     let sw_cast_t: f64 = 0.75
-    if st.util.has_sw && st.frenzy >= 1i32 && t >= st.util.sw_until - sw_cast_t - 0.35 && t >= st.util.next_sw_t - 1e-9
+    if st.util.has_sw && st.frenzy >= 1i32 && t >= st.util.sw_until - sw_cast_t - 0.35 && st.util.sw_cd.ready(t, st.util.sw_cd_s / khatal_cdr_mult(st, cfg, t), st.util.next_sw_t)
         && session.try_mana_cost(t, st.util.sw_mana, false)
     {
         let fc_u: i32 = st.frenzy
@@ -2465,7 +2476,7 @@ pub fn step_utility_casts_session(
         let sw_base_t: f64 = if still_active { st.util.sw_until } else { st.t }
         st.util.sw_until = sw_base_t + 6.0 * benefit * st.util.sw_dur_mult
         if st.util.sw_cd_s > 0.0 {
-            st.util.next_sw_t = st.t + st.util.sw_cd_s / khatal_cdr_mult(st, cfg, st.t)
+            st.util.next_sw_t = st.util.sw_cd.consume(st.t, st.util.sw_cd_s / khatal_cdr_mult(st, cfg, st.t))
         }
         record_manual_use(mut st, ACT_SLICING_WINDS)
         st.activated_mask = st.activated_mask | ACT_SLICING_WINDS
@@ -2474,7 +2485,7 @@ pub fn step_utility_casts_session(
 
     // 12. Echoing Strikes (W19 FIX: quality-scaled CDR via `echoing_strikes_effective_cd`).
     if st.util.has_echo_strikes && st.frenzy >= 1i32
-        && st.util.echo_afterimages == 0i32 && t >= st.util.next_echo_t - 1e-9
+        && st.util.echo_afterimages == 0i32 && st.util.echo_cd.ready(t, echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality) / khatal_cdr_mult(st, cfg, t), st.util.next_echo_t)
         && session.try_mana_cost(t, st.util.echo_mana, false)
     {
         let fc_u: i32 = st.frenzy
@@ -2487,7 +2498,7 @@ pub fn step_utility_casts_session(
             note_frenzy_spent(mut st, st.t)
         }
         let eff_cd: f64 = echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality) / khatal_cdr_mult(st, cfg, st.t)
-        st.util.next_echo_t = st.t + eff_cd
+        st.util.next_echo_t = st.util.echo_cd.consume(st.t, eff_cd)
         record_manual_use(mut st, ACT_ECHOING_STRIKES)
         st.activated_mask = st.activated_mask | ACT_ECHOING_STRIKES
         return true
@@ -2495,14 +2506,14 @@ pub fn step_utility_casts_session(
 
     // 13. Shock and Awe (requires 50 real Glory from Shocks).
     if st.util.has_saa && st.util.glory_saa >= 50.0 - 1e-9
-        && t >= st.util.saa_until && t >= st.util.next_saa_t - 1e-9
+        && t >= st.util.saa_until && st.util.saa_cd.ready(t, st.util.saa_cd_s, st.util.next_saa_t)
         && session.try_mana_cost(t, st.util.saa_mana, false)
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.75, st.util.saa_mana, 0.0, true, false)
         if !use_glory(mut st, cfg, 50.0) { st.util.glory_saa = 0.0 }
         st.util.saa_until = st.t + st.util.saa_dur_s
         if st.util.saa_cd_s > 0.0 {
-            st.util.next_saa_t = st.t + st.util.saa_cd_s
+            st.util.next_saa_t = st.util.saa_cd.consume(st.t, st.util.saa_cd_s)
         }
         record_manual_use(mut st, ACT_SHOCK_AND_AWE)
         st.activated_mask = st.activated_mask | ACT_SHOCK_AND_AWE
@@ -2510,7 +2521,7 @@ pub fn step_utility_casts_session(
     }
 
     // 14. Blood Rage (consumes Rage >= 20 -> Frenzy Charges).
-    if st.util.has_br && st.rage >= 20.0 && st.frenzy < cfg.max_fc && t >= st.util.br_cd_until - 1e-9 {
+    if st.util.has_br && st.rage >= 20.0 && st.frenzy < cfg.max_fc && st.util.br_cd.ready(t, st.util.br_cd_s / khatal_cdr_mult(st, cfg, t), st.util.br_cd_until) {
         let rage_u: f64 = st.rage
         st.rage = 0.0
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.50, 0.0, st.util.br_life_cost, true, false)
@@ -2520,7 +2531,7 @@ pub fn step_utility_casts_session(
         if fc_gain > 0i32 {
             let _ = gain_frenzy(mut st, fc_gain, cfg.max_fc, st.util.base_extra_fc_pct + st.util.br_extra_fc_q)
         }
-        st.util.br_cd_until = st.t + st.util.br_cd_s / khatal_cdr_mult(st, cfg, st.t)
+        st.util.br_cd_until = st.util.br_cd.consume(st.t, st.util.br_cd_s / khatal_cdr_mult(st, cfg, st.t))
         record_manual_use(mut st, ACT_BLOOD_RAGE)
         st.activated_mask = st.activated_mask | ACT_BLOOD_RAGE
         return true
@@ -2636,7 +2647,7 @@ pub fn step_utility_casts_session(
 
     // 20. Sandblast.
     if st.util.has_sb && st.util.glory_sb >= 100.0 + st.util.sb_zerphi_req - 1e-9
-        && t >= st.util.sb_disk.until && t >= st.util.next_sb_t - 1e-9
+        && t >= st.util.sb_disk.until && st.util.sb_cd.ready(t, st.util.sb_cd_s, st.util.next_sb_t)
         && session.try_mana_cost(t, st.util.sb_mana, false)
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sb_cast_s, st.util.sb_mana, st.util.sb_life, true, false)
@@ -2647,7 +2658,7 @@ pub fn step_utility_casts_session(
         let now = st.t
         st.util.sb_disk.start(now)
         if st.util.sb_cd_s > 0.0 {
-            st.util.next_sb_t = st.t + st.util.sb_cd_s
+            st.util.next_sb_t = st.util.sb_cd.consume(st.t, st.util.sb_cd_s)
         }
         return true
     }

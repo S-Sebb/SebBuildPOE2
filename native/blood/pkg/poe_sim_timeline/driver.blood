@@ -2671,13 +2671,14 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Combat Frenzy on new Freeze, Electrocute, or Pin immobilisation events
-        if can_gen_fc && st.util.has_cfrenzy && (frz_delta > 0i32 || elec_proc || pin_proc) && t - st.util.last_cf_t >= st.util.cf_cd_s - 1e-9 {
+        if can_gen_fc && st.util.has_cfrenzy && (frz_delta > 0i32 || elec_proc || pin_proc) && st.util.cf_cd.ready(t, st.util.cf_cd_s, st.util.last_cf_t + st.util.cf_cd_s) {
             let cf_extra: f64 = st.util.base_extra_fc_pct
                 + st.util.cf_extra_fc_pct
                 + st.util.cf_extra_charge_chance * 100.0
                 + st.util.cf_extra_charge_pct
                 + st.util.cf_random_charge_pct / 3.0
             let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, cf_extra)
+            let _ = st.util.cf_cd.consume(t, st.util.cf_cd_s)
             st.util.last_cf_t = t
         }
 
