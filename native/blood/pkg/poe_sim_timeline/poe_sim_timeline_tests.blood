@@ -8319,6 +8319,8 @@ struct Payer {
     es: f64 = 0.0, es_regen: f64 = 0.0, es_cap: f64 = -1.0,
     mana_cost: f64 = 0.0, life_cost: f64 = 0.0, es_cost: f64 = 0.0, ward_cost: f64 = 0.0,
     mana_share: f64 = 0.0, blood_magic: bool = false, ci: bool = false,
+    // Damage to yourself per point of Mana paid, and Corrupted Blood you inflict on yourself.
+    self_dmg: f64 = 0.0, blood: f64 = 0.0,
     dur: f64 = 60.0,
     mana_lasts: bool = true,
     fault: sebbuild.poe_types.PoolFault = .None,
@@ -8331,6 +8333,8 @@ priv fn use_of(p: Payer, _st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutp
     h.life_cost = p.life_cost
     h.es_cost = p.es_cost
     h.ward_cost = p.ward_cost
+    h.self_phys_mana_scale = p.self_dmg
+    h.self_cb_scale = p.blood
     h
 }
 
@@ -8366,6 +8370,16 @@ test "Every way to pay and to protect gets the right verdict" {
         Payer { name: "Chaos Inoculation pays Mana", ci: true, life: 1.0, es: 5000.0, mana_cost: 50.0, mana_regen: 100.0, mean: 5001.0, low: 5001.0 },
         Payer { name: "Chaos Inoculation pays Life", ci: true, life: 1.0, es: 5000.0, life_cost: 20.0, fault: .LifeOut },
         Payer { name: "Runic Ward pays", ward_cost: 20.0, fault: .WardUnpaid, mean: 2000.0, low: 2000.0 },
+        // Damage to yourself: 50 per use, from Life, or from Energy Shield under Chaos Inoculation.
+        Payer { name: "Self-damage that comes back", mana_cost: 50.0, mana_regen: 100.0, self_dmg: 1.0, life_regen: 100.0, mean: 2000.0, low: 1950.0 },
+        Payer { name: "Self-damage to death", mana_cost: 50.0, mana_regen: 100.0, self_dmg: 1.0, fault: .LifeOut },
+        Payer { name: "Chaos Inoculation, self-damage that comes back", ci: true, life: 1.0, es: 5000.0, es_regen: 110.0, mana_cost: 50.0, mana_regen: 100.0, self_dmg: 1.0, mean: 5001.0, low: 4951.0 },
+        Payer { name: "Chaos Inoculation, self-damage that only adds up", ci: true, life: 1.0, es: 10000.0, mana_cost: 50.0, mana_regen: 100.0, self_dmg: 1.0, fault: .EsFalls, mean: 7001.0, low: 4001.0 },
+        Payer { name: "Chaos Inoculation, one use hurts more than the Energy Shield holds", ci: true, life: 1.0, es: 40.0, es_regen: 110.0, mana_cost: 50.0, mana_regen: 100.0, self_dmg: 1.0, fault: .EsDrained },
+        // Corrupted Blood on yourself: up to half of Life is lost twice, unless recovery removes it.
+        Payer { name: "Corrupted Blood builds up", blood: 100.0, mean: 1040.0, low: 1000.0 },
+        Payer { name: "Corrupted Blood and recovery that removes it", blood: 100.0, life_regen: 300.0, mean: 1960.0, low: 1900.0 },
+        Payer { name: "Corrupted Blood doubles self-damage to death", blood: 100.0, mana_cost: 50.0, mana_regen: 100.0, self_dmg: 1.0, life_regen: 90.0, fault: .LifeOut },
         // Half of 4,000 Life is reserved: it neither pays nor protects.
         Payer { name: "Reserved Life", life: 2000.0, life_cost: 50.0, life_regen: 100.0, mean: 2000.0, low: 1950.0 },
     ]

@@ -39,6 +39,21 @@ test "a passive is refused only when the build has what its ignored drawback ref
     }
 }
 
+test "Keystones that change how Life, Mana and Energy Shield fall are refused by name" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        st.asc_nodes = [30904i32]
+        assert refused(world, st).starts_with("Harmony Within: unsupported drawback: ")
+        st.asc_nodes = [28431i32]
+        assert refused(world, st) == "Eternal Life: unsupported drawback: Your Life cannot change while you have Energy Shield"
+        // Chaos Inoculation is simulated.
+        st.asc_nodes = []
+        st.shared_nodes = [56349i32]
+        assert refused(world, st) == ""
+    }
+}
+
 test "Sand in the Eyes blinds the player only when the build inflicts Blind" {
     let st = mk_test_state_w14b(90i32)
     let stats = sebbuild.poe_types.StatBlock.new()

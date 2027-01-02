@@ -658,7 +658,7 @@ pub fn PoolFault.words(f: PoolFault) -> str {
         .LifeFalls => "Life keeps falling, because costs, drains and damage to itself take more than comes back",
         .EsUnpaid => "a cost is higher than the Energy Shield that is left",
         .EsFalls => "Energy Shield keeps falling, because costs and damage to itself take more than comes back",
-        .EsDrained => "a drain empties the Energy Shield",
+        .EsDrained => "a drain or damage to itself empties the Energy Shield",
         .WardUnpaid => "a skill costs Runic Ward, which fights do not track",
     }
 }
