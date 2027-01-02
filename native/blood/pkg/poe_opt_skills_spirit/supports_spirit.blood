@@ -560,36 +560,6 @@ pub fn shortlist_supports(
 // 3. Primary support greedy fill (`_fill_primary_supports`)
 // ---------------------------------------------------------------------------
 
-priv fn is_non_damaging_banner_name(skill_name: str) -> bool {
-    match sebbuild.poe_types.norm_key(skill_name) {
-        "war banner" | "defiance banner" | "dread banner" => true,
-        _ => false,
-    }
-}
-
-/// Exclude detrimental or ineffective supports on non-damaging temporary banners
-/// (`War Banner`, `Defiance Banner`, `Dread Banner`).
-/// Verified against Priority-1 datamines (`War_Banner.txt`, `Defiance_Banner.txt`,
-/// `Dread_Banner.txt`, `Concentrated_Area.txt`, `Uruks_Smelting.txt`, `supports_1.0.1.json`):
-/// - `Concentrated Area`: 50% less AoE for Area Damage bonus on a non-damaging banner.
-/// - `Compressed Duration` / `I` / `II`: 30%/35% less Skill Effect Duration for no gain.
-/// - `Deliberation`: 20% more Damage + 30% more Movement Speed penalty on a non-damaging banner.
-/// - `Uruk's Smelting`: 70% more Armour Break + phys taken on Full Armour Break on a banner with no Armour Break.
-pub fn is_support_excluded_for_banner(skill_name: str, support_name: str) -> bool {
-    if !is_non_damaging_banner_name(skill_name) {
-        return false
-    }
-    match sebbuild.poe_types.norm_key(support_name) {
-        "concentrated area"
-        | "compressed duration"
-        | "compressed duration i"
-        | "compressed duration ii"
-        | "deliberation"
-        | "uruk's smelting" => true,
-        _ => false,
-    }
-}
-
 /// True when `sk` has an active non-ailment DoT skill type (`DamageOverTime` or
 /// `DegenOnlySpellDamage`) in `db.skill_types` (Priority-1 datamines).
 /// Heralds (`Herald of Thunder`, `Herald of Ice`, `Herald of Ash`, `Herald of Blood`,
@@ -901,7 +871,7 @@ priv fn skill_deals_physical_hit_damage(
     sk: sebbuild.poe_types.SkillSpec,
 ) -> bool {
     if sebbuild.poe_types.norm_key(sk.name) == "herald of ash"
-        || is_non_damaging_banner_name(sk.name)
+        || (sk.is_banner && !sk.is_attack)
         || is_non_hitting_spirit_buff_name(sk.name)
     {
         return false
@@ -987,9 +957,6 @@ pub fn is_support_mechanically_valid_for_skill(
         || (host == "herald of thunder" && herald_requirement(supp_name) == 2u8) {
         return false
     }
-    if is_support_excluded_for_banner(skill_name, supp_name) {
-        return false
-    }
     if is_support_excluded_for_non_hitting_spirit_buff(skill_name, supp_name) {
         return false
     }
@@ -1024,12 +991,11 @@ priv fn skill_is_spell_for_db(
 }
 
 /// Shared host-skill support exclusion predicate covering:
-/// 1. Non-damaging banner exclusions (`is_support_excluded_for_banner`).
-/// 2. Non-hitting persistent Spirit buff exclusions (`is_support_excluded_for_non_hitting_spirit_buff`
+/// 1. Non-hitting persistent Spirit buff exclusions (`is_support_excluded_for_non_hitting_spirit_buff`
 ///    and `SupportMechParams.more_armour_break > 1.0`).
-/// 3. `Herald of Ash` exclusions (`Deep Cuts I/II`, `Deadly Poison I/II/III`, and Bleed/Poison-only
+/// 2. `Herald of Ash` exclusions (`Deep Cuts I/II`, `Deadly Poison I/II/III`, and Bleed/Poison-only
 ///    supports — `Herald_of_Ash.txt:51-59,213-217`).
-/// 4. Non-ailment-DoT-only supports (`SupportMechParams.requires_non_ailment_dot`,
+/// 3. Non-ailment-DoT-only supports (`SupportMechParams.requires_non_ailment_dot`,
 ///    including `Acute Affliction`, `Acrimony`, `Derange`, `Intense Agony`,
 ///    `Drain Ailments` — `supports_1.0.1.json`) on hit-only hosts such as
 ///    Heralds and attack hit skills that lack a qualifying non-ailment DoT component.
@@ -1688,7 +1654,6 @@ pub fn fill_primary_supports(
             for sid in shortlist.view_of() {
                 if contains_u16(eq_sids.view_of(), sid) { continue }
                 let sup = db.supports[sid.to_u64()]
-                if is_support_excluded_for_banner(eq.name, sup.name) { continue }
                 if is_support_excluded_for_skill_state(cur_st, db, i.to_i64(), sid) { continue }
                 if is_persistent_spirit_sup_id(sid, ctx) || sup.add_spirit > 0u16 { continue }
                 if sebbuild.poe_gems.has_family_conflict(used_fams, sup) { continue }
@@ -1867,7 +1832,6 @@ pub fn rebalance_lineage_supports(
                 let dst_host_opt = resolve_skill_id(db, dst_eq)
                 if dst_host_opt is .None { continue }
                 let dst_host_id = dst_host_opt.unwrap_or(0u16)
-                if is_support_excluded_for_banner(dst_eq.name, lin_sup.name) { continue }
                 if is_support_excluded_for_skill_state(cur_st, db, dst_i.to_i64(), lin_id) { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, dst_host_id, lin_id) { continue }
                 if lin_sup.req_level.to_i32() > stage.char_lv {
@@ -2189,7 +2153,6 @@ pub fn fill_persistent_spirit_supports(
                 if contains_u16(heq_sids.view_of(), ps_id) || used_ps.has(ps_id) { continue }
                 let sup = db.supports[ps_id.to_u64()]
                 if !sup.obtainable_in_101 { continue }
-                if is_support_excluded_for_banner(heq.name, sup.name) { continue }
                 if is_support_excluded_for_skill_state(best_st, db, idx.to_i64(), ps_id) { continue }
                 if (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier) || sup.req_level.to_i32() > stage.char_lv { continue }
                 if is_ci_dead_sup(ps_id, sup.name, ctx) { continue }
@@ -3093,7 +3056,6 @@ pub fn optimize_secondary_skill_supports(
             for sid in ls.view_of() {
                 if contains_u16(eq_sids.view_of(), sid) { continue }
                 let sup = db.supports[sid.to_u64()]
-                if is_support_excluded_for_banner(eq.name, sup.name) { continue }
                 if is_support_excluded_for_skill_state(cur_st, db, idx.to_i64(), sid) { continue }
                 if sebbuild.poe_gems.has_family_conflict(used_fams, sup) { continue }
                 if sup.is_lineage && used_lin.has(sid) { continue }
@@ -3141,7 +3103,6 @@ pub fn optimize_secondary_skill_supports(
                 for sid in ls.view_of() {
                     if sid == old_id || contains_u16(eq_sids.view_of(), sid) { continue }
                     let sup = db.supports[sid.to_u64()]
-                    if is_support_excluded_for_banner(eq.name, sup.name) { continue }
                     if is_support_excluded_for_skill_state(cur_st, db, idx.to_i64(), sid) { continue }
                     if sebbuild.poe_gems.has_family_conflict(rem_fams, sup) { continue }
                     if sup.is_lineage && (used_lin_other.has(sid) || used_lin_here.has(sid)) { continue }

@@ -3190,44 +3190,6 @@ test "W21B-04: build_dead_arch_flags_for_state computes dynamic Blind/Ambush/Imp
     }
 }
 
-test "W21B-04: is_support_allowed_for_skill_in_state rejects detrimental War Banner supports" {
-    provide { std.sys.SystemFs } {
-        let root = find_repo_root()
-        let world = sebbuild.poe_sim.load_world_context(root)?
-        let wb_id = match sebbuild.poe_gems.get_skill_by_name(world.gems, "War Banner") {
-            .Some(id) => id,
-            .None => 0u16,
-        }
-        let eq_wb = sebbuild.poe_types.EquippedSkill {
-            name: "War Banner", skill_id: wb_id, role: "banner",
-            gem_lv: 18i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
-            supports: [], support_ids: [],
-        }
-        let st = sebbuild.poe_types.BuildState {
-            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late",
-            char_lv: 92i32, class_name: "Duelist", ascendancy: "Master at Arms",
-            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
-            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
-            items: [], skills: [eq_wb.clone()], jewels: [],
-            campaign_choices: sebbuild.poe_types.CampaignChoices {},
-            primary_boss_skill: "", primary_clear_skill: "", asc_choices: [],
-        }
-        let bad_sups: [str; 4] = [
-            "Concentrated Area",
-            "Compressed Duration",
-            "Deliberation",
-            "Uruk's Smelting",
-        ]
-        for bs in bad_sups {
-            let sid = match sebbuild.poe_gems.get_support_by_name(world.gems, bs) {
-                .Some(id) => id,
-                .None => 0u16,
-            }
-            assert !is_support_allowed_for_skill_in_state(world.gems, st, eq_wb, sid, bs)
-        }
-    }
-}
-
 test "W21B-04: count_empty_rare_rune_sockets counts socketable Unique Cloak of Flame even at socket_count 0" {
     provide { std.sys.SystemFs } {
         let root = find_repo_root()
@@ -3323,14 +3285,6 @@ test "W21B-04: Phase 7 certifies passives, supports, and discrete sweeps cleanly
             (s2_st, s2_res, s2_done)
         }
         assert sw_cert
-        // War Banner must never receive excluded supports during Phase 7 support sweep.
-        for eq in sw_final_st.skills.view_of() {
-            if sebbuild.poe_types.norm_key(eq.name) == "war banner" {
-                for sn in eq.supports.view_of() {
-                    assert !sebbuild.poe_opt_skills_spirit.is_support_excluded_for_banner(eq.name, sn)
-                }
-            }
-        }
         let (_dp_st, _dp_res, _dp_done, _dp_ev, dp_chk, _dp_imp) = run_discrete_polish_sweep(
             world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, late, .None, t0, 75000u64, sw_final_st, sw_final_res,
         )

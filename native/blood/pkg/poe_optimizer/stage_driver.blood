@@ -8530,9 +8530,6 @@ priv fn is_support_allowed_for_skill_with_flags(
         }
         if !sebbuild.poe_opt_skills_spirit.state_has_life_spend_for_skill(st, db, index) { return false }
     }
-    if sebbuild.poe_opt_skills_spirit.is_support_excluded_for_banner(eq.name, sup_name) {
-        return false
-    }
     if !is_support_allowed_for_skill_role(st, eq, sup_name) {
         return false
     }

@@ -2211,151 +2211,6 @@ test "W21A-09: primary attack eligibility rejects Seething Metal and buff/trigge
     assert(out_st.primary_clear_skill == "Perforate")
 }
 
-test "W21A-09: Banner support exclusion rejects detrimental/ineffective supports and keeps useful ones" {
-    let banners: [str; 3] = ["War Banner", "Defiance Banner", "Dread Banner"]
-    let bad_sups: [str; 6] = [
-        "Concentrated Area",
-        "Compressed Duration",
-        "Compressed Duration I",
-        "Compressed Duration II",
-        "Deliberation",
-        "Uruk's Smelting",
-    ]
-    let good_sups: [str; 4] = [
-        "Prolonged Duration I",
-        "Magnified Area I",
-        "Precision I",
-        "Vitality I",
-    ]
-    for bn in banners {
-        for bs in bad_sups {
-            assert(is_support_excluded_for_banner(bn, bs))
-        }
-        for gs in good_sups {
-            assert(!is_support_excluded_for_banner(bn, gs))
-        }
-    }
-    // Non-banner attack and damaging mobile banner attack are unaffected.
-    for bs in bad_sups {
-        assert(!is_support_excluded_for_banner("Perforate", bs))
-        assert(!is_support_excluded_for_banner("Liberator's Chariot", bs))
-    }
-
-    // Wire-through check: shortlist_supports, optimize_secondary_skill_supports,
-    // fill_persistent_spirit_supports, and rebalance_lineage_supports never put bad supports on banners.
-    let sk_wb = mk_skill(0u16, "War Banner", false, false, true, true, false, false, 30.0, 0.0)
-    sk_wb.is_banner = true
-    let sk_perf = mk_skill(1u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
-    let sk_dread = mk_skill(2u16, "Dread Banner", false, false, true, true, false, false, 30.0, 0.0)
-    sk_dread.is_banner = true
-
-    let s_ca = mk_sup(0u16, "Concentrated Area", 1u8, false, true, 1u16, 1.30, 0.50, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
-    let s_cd1 = mk_sup(1u16, "Compressed Duration I", 1u8, false, true, 2u16, 1.0, 1.0, 0.70, 0u16, 100u16, 0u8, 0u8, 0u8)
-    let s_cd2 = mk_sup(2u16, "Compressed Duration II", 3u8, false, true, 2u16, 1.0, 1.0, 0.65, 0u16, 100u16, 0u8, 0u8, 0u8)
-    let s_del = mk_sup(3u16, "Deliberation", 3u8, false, true, 3u16, 1.20, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
-    let s_uruk = mk_sup(4u16, "Uruk's Smelting", 3u8, true, true, 4u16, 1.40, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
-    let s_pd = mk_sup(5u16, "Prolonged Duration I", 1u8, false, true, 5u16, 1.0, 1.0, 1.35, 0u16, 100u16, 0u8, 0u8, 0u8)
-    let s_ma = mk_sup(6u16, "Magnified Area I", 1u8, false, true, 6u16, 1.0, 1.35, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
-    let s_prec = mk_sup(7u16, "Precision I", 1u8, false, true, 7u16, 1.0, 1.0, 1.0, 10u16, 100u16, 0u8, 0u8, 0u8)
-
-    let sc = mk_skill_compat(mk_all_bits(8u64))
-    let mp = sebbuild.poe_gems.SupportMechParams {}
-    let cp = mk_sup_compat()
-    let db = mk_db(
-        [sk_wb, sk_perf, sk_dread],
-        [sc.clone(), sc.clone(), sc],
-        [s_ca, s_cd1, s_cd2, s_del, s_uruk, s_pd, s_ma, s_prec],
-        [mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp],
-        [cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp],
-    )
-    let stg = mk_stage(.Late, 4i32, true, 0i32)
-    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
-
-    // 1. shortlist_supports excludes bad supports on War Banner.
-    let sl = shortlist_supports(db, 0u16, [0u16, 1u16, 2u16, 3u16, 4u16, 5u16, 6u16], [], stg, true, false, false, 10i32, 4i32, false, ctx)
-    assert(!contains_u16(sl.view_of(), 0u16))
-    assert(!contains_u16(sl.view_of(), 1u16))
-    assert(!contains_u16(sl.view_of(), 2u16))
-    assert(!contains_u16(sl.view_of(), 3u16))
-    assert(!contains_u16(sl.view_of(), 4u16))
-    assert(contains_u16(sl.view_of(), 5u16))
-    assert(contains_u16(sl.view_of(), 6u16))
-
-    // 2. optimize_secondary_skill_supports fills War Banner with Prolonged Duration I & Magnified Area I, never bad ones.
-    let st_wb = mk_state([
-        mk_eq(0u16, "War Banner", "banner", 3u8, [], []),
-    ])
-    let (out_wb, _) = optimize_secondary_skill_supports(st_wb, stg, db, ctx, { s =>
-        let sups = s.skills[0].supports.view_of()
-        let obj: f64 = 100.0
-        for nm in sups {
-            if nm == "Concentrated Area" || nm == "Compressed Duration I" || nm == "Compressed Duration II"
-                || nm == "Deliberation" || nm == "Uruk's Smelting"
-            {
-                obj = obj + 500.0
-            } else if nm == "Prolonged Duration I" {
-                obj = obj + 10.0
-            } else if nm == "Magnified Area I" {
-                obj = obj + 8.0
-            }
-        }
-        mk_sim(true, 0i32, obj, 0i32)
-    })
-    assert(contains_str(out_wb.skills[0].supports.view_of(), "Prolonged Duration I"))
-    assert(contains_str(out_wb.skills[0].supports.view_of(), "Magnified Area I"))
-    assert(!contains_str(out_wb.skills[0].supports.view_of(), "Concentrated Area"))
-    assert(!contains_str(out_wb.skills[0].supports.view_of(), "Compressed Duration I"))
-    assert(!contains_str(out_wb.skills[0].supports.view_of(), "Compressed Duration II"))
-    assert(!contains_str(out_wb.skills[0].supports.view_of(), "Deliberation"))
-    assert(!contains_str(out_wb.skills[0].supports.view_of(), "Uruk's Smelting"))
-
-    // 2b. optimize_secondary_skill_supports Phase B swaps an existing bad support off a full War Banner.
-    let stg_2 = mk_stage(.Late, 2i32, false, 0i32)
-    let st_swap = mk_state([
-        mk_eq(0u16, "War Banner", "banner", 3u8, ["Concentrated Area"], [0u16]),
-    ])
-    let (out_sw, _) = optimize_secondary_skill_supports(st_swap, stg_2, db, ctx, { s =>
-        let obj: f64 = if contains_str(s.skills[0].supports.view_of(), "Prolonged Duration I") {
-            120.0
-        } else {
-            100.0
-        }
-        mk_sim(true, 0i32, obj, 0i32)
-    })
-    assert(contains_str(out_sw.skills[0].supports.view_of(), "Prolonged Duration I"))
-    assert(!contains_str(out_sw.skills[0].supports.view_of(), "Concentrated Area"))
-
-    // 3. rebalance_lineage_supports must NOT move Uruk's Smelting from Perforate onto Dread Banner.
-    let st_lin = mk_state([
-        mk_eq(1u16, "Perforate", "both", 3u8, ["Uruk's Smelting"], [4u16]),
-        mk_eq(2u16, "Dread Banner", "banner", 3u8, [], []),
-    ])
-    st_lin.primary_boss_skill = "Perforate"
-    st_lin.primary_clear_skill = "Perforate"
-    let (out_lin, _) = rebalance_lineage_supports(st_lin, stg, db, ctx, { s =>
-        let obj: f64 = if contains_str(s.skills[1].supports.view_of(), "Uruk's Smelting") { 999.0 } else { 100.0 }
-        mk_sim(true, 0i32, obj, 0i32)
-    })
-    assert(contains_str(out_lin.skills[0].supports.view_of(), "Uruk's Smelting"))
-    assert(!contains_str(out_lin.skills[1].supports.view_of(), "Uruk's Smelting"))
-
-    // 4. fill_persistent_spirit_supports allows Precision I on War Banner.
-    let sp_ctx = SpiritOptContext {
-        avs: 200i32,
-        avd: 200i32,
-        avi: 200i32,
-        spirit_total_ws1: 100i32,
-        spirit_total_ws2: 100i32,
-        persistent_sup_ids: [7u16],
-    }
-    let st_sp = mk_state([mk_eq(0u16, "War Banner", "banner", 3u8, [], [])])
-    let (out_sp, _) = fill_persistent_spirit_supports(st_sp, stg, db, sp_ctx, { s =>
-        let obj: f64 = if contains_str(s.skills[0].supports.view_of(), "Precision I") { 150.0 } else { 100.0 }
-        mk_sim(true, 0i32, obj, 0i32)
-    })
-    assert(contains_str(out_sp.skills[0].supports.view_of(), "Precision I"))
-}
-
 test "W22A-09: normalize_primary_skills_for_stage enforces banned and allowed skill lists" {
     let sk_sa = mk_skill(0u16, "Shadow Assault", true, false, false, false, false, false, 0.0, 0.0)
     let sk_ds = mk_skill(1u16, "Dagger Stab", true, false, true, false, false, false, 0.0, 0.0)
@@ -3679,10 +3534,10 @@ test "W30A-08: is_support_mechanically_valid_for_skill unifies Deep Cuts, Deadly
     assert(!is_support_mechanically_valid_for_skill("Essence Drain", "Intense Agony", false, false, false, true))
     assert(is_support_mechanically_valid_for_skill("Essence Drain", "Intense Agony", false, false, true, true))
 
-    // 5. Ghost Dance excludes Uruk's Smelting; War Banner excludes Concentrated Area.
+    // 5. Ghost Dance excludes Uruk's Smelting. No support is banned on a banner by name.
     assert(!is_support_mechanically_valid_for_skill("Ghost Dance", "Uruk's Smelting", false, false, false, false))
     assert(is_support_mechanically_valid_for_skill("Skewer", "Uruk's Smelting", false, false, false, false))
-    assert(!is_support_mechanically_valid_for_skill("War Banner", "Concentrated Area", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("War Banner", "Concentrated Area", false, false, false, false))
 
     // 6. optimize_secondary_skill_supports strips Derange from Skewer even with default SupportMechParams
     //    (both resolved id and unresolved support_id fallback).
