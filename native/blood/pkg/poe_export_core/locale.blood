@@ -408,6 +408,17 @@ pub fn ZhTwDict.loc_rune(d: ZhTwDict, name: str, locale: sebbuild.poe_types.Expo
     name.clone()
 }
 
+// Names from poe2db.tw/tw/Catalysts.
+pub fn loc_catalyst(name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return "${name} Catalyst" }
+    match name {
+        "Flesh" => "血肉催化劑", "Neural" => "神經催化劑", "Carapace" => "甲殼催化劑", "Uul-Netol's" => "烏爾尼多的催化劑",
+        "Xoph's" => "索伏的催化劑", "Tul's" => "托沃的催化劑", "Esh's" => "艾許的催化劑", "Chayula's" => "夏烏拉的催化劑",
+        "Reaver" => "掠奪催化劑", "Sibilant" => "嘶鳴催化劑", "Skittering" => "飛掠催化劑", "Adaptive" => "適性催化劑",
+        "Necrotic" => "死靈催化劑", _ => "${name} Catalyst",
+    }
+}
+
 pub fn ZhTwDict.loc_anoint(d: ZhTwDict, name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
     if locale != .ZhTw { return name.clone() }
     d.notables.lookup(name) ?? name.clone()

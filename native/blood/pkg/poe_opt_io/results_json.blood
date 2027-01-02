@@ -743,6 +743,10 @@ pub fn write_item_into(mut out: std.bytes.Bytes, it: sebbuild.poe_types.LiteralI
     write_json_kv_sep(mut out, "base_name", false); write_json_str(mut out, it.base_name)
     write_json_kv_sep(mut out, "ilvl", false); write_json_i32(mut out, it.ilvl)
     write_json_kv_sep(mut out, "quality", false); write_json_i32(mut out, it.quality)
+    if !it.catalyst.is_empty() {
+        write_json_kv_sep(mut out, "catalyst", false); write_json_str(mut out, it.catalyst)
+        write_json_kv_sep(mut out, "catalyst_quality", false); write_json_i32(mut out, it.catalyst_quality)
+    }
     write_json_kv_sep(mut out, "socket_count", false); write_json_i32(mut out, it.socket_count)
     write_json_kv_sep(mut out, "affixes", false)
     out.push_byte(91u8)
@@ -942,6 +946,8 @@ pub fn parse_item_json(slot_key: str, c: std.json.Cursor) -> sebbuild.poe_types.
         unique_id: -1i32,
         ilvl: opt_i32_or(c, "ilvl", 1i32)?,
         quality: opt_i32_or(c, "quality", 0i32)?,
+        catalyst: opt_str_or(c, "catalyst", "")?,
+        catalyst_quality: opt_i32_or(c, "catalyst_quality", 0i32)?,
         socket_count: opt_i32_or(c, "socket_count", 0i32)?,
         affixes: affixes,
         unique_lines: parse_opt_str_vec(c, "unique_lines")?,

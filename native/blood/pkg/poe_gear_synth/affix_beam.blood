@@ -1100,6 +1100,8 @@ pub fn clone_literal_item(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_ty
         unique_id: it.unique_id,
         ilvl: it.ilvl,
         quality: it.quality,
+        catalyst: it.catalyst.clone(),
+        catalyst_quality: it.catalyst_quality,
         socket_count: it.socket_count,
         affixes: affs,
         unique_lines: ulines,

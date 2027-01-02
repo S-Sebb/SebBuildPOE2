@@ -138,30 +138,6 @@ fn positive(s: str) -> str {
     s.replace("+-", "-")
 }
 
-// A catalyst's quality raises the lines that carry one of its tags. Classes/Item.lua:15-31.
-priv fn catalyst_tags(name: str) -> Vec<str> {
-    match name {
-        "Flesh" => ["life"], "Neural" => ["mana"], "Carapace" => ["defences", "armour", "evasion", "energy_shield"],
-        "Uul-Netol's" => ["physical"], "Xoph's" => ["fire"], "Tul's" => ["cold"], "Esh's" => ["lightning"], "Chayula's" => ["chaos"],
-        "Reaver" => ["attack"], "Sibilant" => ["caster"], "Skittering" => ["speed"], "Adaptive" => ["attribute"], "Necrotic" => ["minion"],
-        _ => [],
-    }
-}
-
-// Durations and counts of a line do not scale, only its first number and a range partner.
-priv fn scaled(line: str, mult: f64) -> str {
-    let i = 0u64
-    while i < line.len() && !is_digit(line.byte(i)) { i += 1u64 }
-    let j = number_end(line, i)
-    if j == i { return line.clone() }
-    let text = line[i..j]
-    let scale: f64 = if decimals(text) == 0u64 { 1.0 } else if decimals(text) == 1u64 { 10.0 } else { 100.0 }
-    let v = std.f64.floor(number(text) * mult * scale + 0.001) / scale
-    let rest = line[j..line.len()]
-    let tail = if rest.starts_with(" to ") && rest.len() > 4u64 && is_digit(rest.byte(4u64)) { " to ${scaled(rest[4u64..rest.len()].clone(), mult)}" } else { rest.clone() }
-    "${line[0u64..i]}${sebbuild.poe_export_core.fmt_num_compact(v)}$tail"
-}
-
 priv fn after(line: str, head: str) -> Option<str> { if line.starts_with(head) { .Some(line[head.len()..line.len()].trim().clone()) } else { .None } }
 
 priv fn rarity_of(s: str) -> sebbuild.poe_types.ItemRarity {
@@ -194,7 +170,7 @@ fn read_item_text(text: str, c: sebbuild.poe_mods.Catalog) -> Option<ItemText> {
             else if after(l, "Radius:") is .Some(v) { it.radius = v }
             else if after(l, "Sockets:") is .Some(v) { it.sockets = [1i32 for s in std.text.split(v, " ") if s == "S"].len().to_i32() }
             else if after(l, "Rune:") is .Some(v) { if v != "None" { it.runes.push(v) } }
-            else if after(l, "Catalyst:") is .Some(v) { catalyst = catalyst_tags(v) }
+            else if after(l, "Catalyst:") is .Some(v) { catalyst = sebbuild.poe_items.catalyst_tags(v) }
             else if after(l, "CatalystQuality:") is .Some(v) { catalyst_quality = whole(v).to_f64() }
             continue
         }
@@ -206,7 +182,7 @@ fn read_item_text(text: str, c: sebbuild.poe_mods.Catalog) -> Option<ItemText> {
         if l.contains("{rune}") { it.rune_lines.push(line); continue }
         let tags = tag_values(l, "tags")
         let boosted = !l.contains("{unscalable}") && for t in catalyst { if tags.contains(t) { break true } } else { false }
-        if boosted { line = scaled(line, 1.0 + catalyst_quality / 100.0) }
+        if boosted { line = sebbuild.poe_items.scaled_line(line, 1.0 + catalyst_quality / 100.0) }
         let bin = if l.contains("{enchant}") { 0u64 } else if implicit { 1u64 } else { 2u64 }
         // A sentence may run on to the next line, which then starts in lower case.
         if !line.is_empty() && line.byte(0u64) >= 97u8 && line.byte(0u64) <= 122u8 {

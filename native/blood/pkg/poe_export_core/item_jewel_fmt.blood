@@ -1944,6 +1944,10 @@ pub fn item_slot_tooltip(
         parts.push(loc)
     }
     for ln in lines_exp { parts.push(ln.clone()) }
+    if !it.catalyst.is_empty() {
+        let name = loc_catalyst(it.catalyst, locale)
+        parts.push(if locale == .ZhTw { "催化劑：${name}（品質 ${it.catalyst_quality}%）" } else { "Catalyst: ${name} (${it.catalyst_quality}% quality)" })
+    }
     if !it.anoint_name.is_empty() {
         if locale == .ZhTw {
             parts.push("塗油：${dict.loc_anoint(it.anoint_name, locale)}")

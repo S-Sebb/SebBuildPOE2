@@ -124,6 +124,10 @@ pub fn item_fingerprint(item: sebbuild.poe_types.LiteralItem) -> u64 {
     h = fnv1a_i32(h, item.unique_id)
     h = fnv1a_i32(h, item.ilvl)
     h = fnv1a_i32(h, item.quality)
+    if !item.catalyst.is_empty() {
+        h = fnv1a_str(h, item.catalyst)
+        h = fnv1a_i32(h, item.catalyst_quality)
+    }
     h = fnv1a_i32(h, item.socket_count)
     h = fnv1a_u64(h, item.affixes.len())
     for a in item.affixes {

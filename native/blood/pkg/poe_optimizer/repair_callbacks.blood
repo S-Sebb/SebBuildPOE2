@@ -129,6 +129,8 @@ fn finalize_item_preserving_ilvl(
 ) -> Option<sebbuild.poe_types.LiteralItem> {
     let saved_ilvl = it.ilvl
     let attempt = sebbuild.poe_gear_synth.clone_literal_item(it)
+    // A change can take away the modifier that allowed the last of the quality.
+    if !it.catalyst.is_empty() { attempt.catalyst_quality = std.num.min(it.catalyst_quality, sebbuild.poe_items.max_catalyst_quality(item_db, it)) }
     let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
         .Some(sebbuild.poe_items.finalize_item(item_db, mut attempt, 0i32, false)?)
     } catch {

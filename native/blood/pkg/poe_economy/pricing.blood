@@ -1475,10 +1475,13 @@ pub fn regular_support_price(db: EconomyDb, name: str) -> f64 {
 // Conservative shopping reserve for finishing an unqualified base. Currency
 // yield varies with ilvl, so one per point is a ceiling, not a game formula.
 // poe2db.tw/us/Artificers_Orb, Armourers_Scrap, Blacksmiths_Whetstone,
-// Glassblowers_Bauble. Count the socket once, separately from its augment.
+// Glassblowers_Bauble, Catalysts. Count the socket once, separately from its augment.
 fn equipment_upgrades(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> f64 {
     let n = std.num.max(it.socket_count, it.augments.len().to_i32())
     let sockets = n.to_f64() * (db.currency_prices.lookup_str("artificer's orb") ?? 0.0)
+    if !it.catalyst.is_empty() {
+        return sockets + it.catalyst_quality.to_f64() * (db.currency_prices.lookup("${sebbuild.poe_types.norm_key(it.catalyst)} catalyst") ?? 1.0)
+    }
     let cls = item_class_for_item(db, it)
     let key = if it.slot == .LifeFlask1 || it.slot == .ManaFlask1 {
         "glassblower's bauble"

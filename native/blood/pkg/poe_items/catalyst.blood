@@ -1,0 +1,107 @@
+// Quality from Catalysts. It raises the modifiers of one kind on a ring or amulet
+// (poe2db.tw/us/Catalysts) and replaces any other quality. A line's text stays as rolled.
+// Only the stats taken from it grow.
+namespace sebbuild.poe_items
+
+pub const CATALYSTS: [str; 13] = [
+    "Flesh", "Neural", "Carapace", "Uul-Netol's", "Xoph's", "Tul's", "Esh's", "Chayula's",
+    "Reaver", "Sibilant", "Skittering", "Adaptive", "Necrotic",
+]
+
+// The modifier tags a Catalyst raises. PoB2 0.28 Classes/Item.lua:15-31.
+pub fn catalyst_tags(name: str) -> Vec<str> {
+    match name {
+        "Flesh" => ["life"], "Neural" => ["mana"], "Carapace" => ["defences", "armour", "evasion", "energy_shield"],
+        "Uul-Netol's" => ["physical"], "Xoph's" => ["fire"], "Tul's" => ["cold"], "Esh's" => ["lightning"], "Chayula's" => ["chaos"],
+        "Reaver" => ["attack"], "Sibilant" => ["caster"], "Skittering" => ["speed"], "Adaptive" => ["attribute"], "Necrotic" => ["minion"],
+        _ => [],
+    }
+}
+
+// Rings, amulets and the bases that say so (bases_1.0.json, Grasping Mail).
+pub fn takes_catalyst(base: sebbuild.poe_types.BaseItemDef) -> bool {
+    base.item_class == "Rings" || base.item_class == "Amulets"
+        || for l in base.implicit_lines { if l.contains("Catalysts can be applied") { break true } } else { false }
+}
+
+// PoB2 0.28 Data/ModScalability.lua, isScalable = false, of the lines with a Catalyst's tag.
+priv fn can_scale(low: str) -> bool {
+    for part in ["modifier magnitudes", "trigger", "nearby ", "socketed ", "in radius also grant", "maximum resistances are", " based on "] {
+        if low.contains(part) { return false }
+    }
+    true
+}
+
+// The line with its first number raised, and the second of "Adds 5 to 9". Later numbers are
+// conditions. Values are truncated (poe2wiki.net/wiki/Quality), to the digits they show.
+// Leech is kept in hundredths.
+pub fn scaled_line(line: str, mult: f64) -> str {
+    let i = 0u64
+    while i < line.len() && !is_ascii_digit(line.byte(i)) { i += 1u64 }
+    let Option.Some((value, j)) = parse_number_at(line, i) else { return line.clone() }
+    let at = for k in i..j { if line.byte(k) == 46u8 { break j - k - 1u64 } } else { 0u64 }
+    let steps: f64 = if line.contains("eech") || at >= 2u64 { 100.0 } else if at == 1u64 { 10.0 } else { 1.0 }
+    let v = std.f64.floor(value * mult * steps + 0.001) / steps
+    let rest = line[j..line.len()]
+    let tail = if rest.starts_with(" to ") && rest.len() > 4u64 && is_ascii_digit(rest.byte(4u64)) { " to ${scaled_line(rest[4u64..rest.len()].clone(), mult)}" } else { rest.clone() }
+    "${line[0u64..i]}${format_mod_value(v)}$tail"
+}
+
+// What raises the lines of one item: its Catalyst, and a Sovereign Alloy's "increased
+// Explicit Resistance Modifier magnitudes". They add up (PoB2 Classes/Item.lua:1815).
+struct LineBoost {
+    tags: Vec<str> = [],
+    quality: f64 = 0.0,
+    resistance: f64 = 0.0,
+}
+
+fn LineBoost.read(item: sebbuild.poe_types.LiteralItem) -> LineBoost {
+    let b = LineBoost {}
+    if !item.catalyst.is_empty() { b.tags = catalyst_tags(item.catalyst); b.quality = item.catalyst_quality.to_f64() }
+    for a in item.affixes {
+        if !a.text.contains("increased Explicit Resistance Modifier magnitudes") { continue }
+        if parse_number_at(a.text, 0u64) is .Some((v, _)) { b.resistance += v }
+    }
+    b
+}
+
+fn LineBoost.idle(b: LineBoost) -> bool { b.quality <= 0.0 && b.resistance <= 0.0 }
+
+// `of` are the tags of the modifier the line belongs to.
+fn LineBoost.line(b: LineBoost, line: str, of: Vec<str>, explicit: bool) -> str {
+    let more = 0.0
+    if b.quality > 0.0 && (for t in b.tags { if of.contains(t) { break true } } else { false }) { more += b.quality }
+    if explicit && of.contains("resistance") { more += b.resistance }
+    if more <= 0.0 || !can_scale(sebbuild.poe_types.norm_key(line)) { return line.clone() }
+    scaled_line(line, 1.0 + more / 100.0)
+}
+
+// Whether a Catalyst of this name raises anything on the item.
+pub fn catalyst_helps(db: ItemDatabase, item: sebbuild.poe_types.LiteralItem, name: str) -> bool {
+    let trial = item.clone()
+    trial.catalyst = name.clone()
+    trial.catalyst_quality = 100i32
+    let b = LineBoost.read(trial)
+    for l in item.implicit_lines_override { if b.line(l, db.line_tags.of(l, false), false) != l { return true } }
+    for l in item.unique_lines { if b.line(l, db.line_tags.of(l, false), true) != l { return true } }
+    for a in item.affixes { if b.line(a.text, db.line_tags.of_affix(a, false), true) != a.text { return true } }
+    false
+}
+
+// Quality stops at 20%, more with "to Maximum Quality", and never passes 50%
+// (Version_1.0.0.txt:1511).
+pub fn max_item_quality(bonus: f64) -> i32 {
+    std.num.min(50i32, 20i32 + sebbuild.poe_types.lua_round(std.f64.max(0.0, bonus)).to_i32())
+}
+
+// The most quality a Catalyst can give this item.
+pub fn max_catalyst_quality(db: ItemDatabase, item: sebbuild.poe_types.LiteralItem) -> i32 {
+    let bonus = 0.0
+    let lines = item_all_explicit_lines(item)
+    for l in item.implicit_lines_override { lines.push(l.clone()) }
+    for l in lines {
+        if !l.contains("aximum Quality") { continue }
+        for op in db.rules.line(l, .Ring) { if op.stat_id == LOCAL_STAT_MAX_QUALITY_BONUS { bonus += op.val } }
+    }
+    max_item_quality(bonus)
+}

@@ -275,7 +275,9 @@ priv fn append_slot_moves(
     for r in resistance_rares(world, stage, it.slot, score, rares.view_of()) { menu.push(r.clone()) }
     for r in rares { menu.push(r.clone()) }
     gear_add_uniques_and_runes(world, spec, stage, st, it.slot, world.uniques.entries.len().to_i32(), mut menu)
-    for m in menu {
+    let offered = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for m in menu { for c in catalysed_like(world, stage, it, m) { offered.push(c.clone()) } }
+    for m in offered {
         if m.req_lv > stage.char_lv { continue }
         if !it.augments.is_empty() && m.augments != it.augments && m.augments.len() >= it.augments.len() {
             let kept = m.clone()
@@ -397,6 +399,7 @@ fn append_item_moves(
     it: sebbuild.poe_types.LiteralItem, score: sebbuild.poe_types.SimResult, mut out: Vec<PolishMove>,
 ) {
     append_affix_moves(world, stage, it, mut out)
+    append_catalyst_moves(world, stage, it, mut out)
     append_slot_moves(world, spec, stage, st, it, score, mut out)
     let sockets = Vec.new<sebbuild.poe_types.LiteralItem>()
     priced_socket_alternatives(world, stage, st, it, mut sockets)

@@ -49,3 +49,61 @@ priv fn crafted_upgrades(
     }
     out
 }
+
+// The same item with another Catalyst, or with none when `name` is empty.
+priv fn with_catalyst(
+    world: sebbuild.poe_sim.WorldContext, it: sebbuild.poe_types.LiteralItem, name: str, quality: i32,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let t = it.clone()
+    t.catalyst = name.clone()
+    t.catalyst_quality = quality
+    if it.slot == .Body && !name.is_empty() { t.quality = 0i32 }
+    finalize_item_preserving_ilvl(world.items, t)
+}
+
+priv fn catalyst_allowed(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem) -> bool {
+    if stage.is_campaign() || it.is_sanctified || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0 { return false }
+    let .Some(id) = world.items.find_base(it.base_name) else { return false }
+    sebbuild.poe_items.takes_catalyst(world.items.bases[id.to_u64()])
+}
+
+// Every Catalyst that raises something on this ring or amulet, in steps of 10% because a
+// dear one may pay off at half, and the item without any. A corrupted item with another
+// Catalyst is a different purchase, as with its affixes.
+priv fn append_catalyst_moves(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
+) {
+    if !catalyst_allowed(world, stage, it) { return }
+    let most = sebbuild.poe_items.max_catalyst_quality(world.items, it)
+    for name in sebbuild.poe_items.CATALYSTS {
+        if !sebbuild.poe_items.catalyst_helps(world.items, it, name) { continue }
+        let q = 0i32
+        while q < most {
+            q = std.num.min(q + 10i32, most)
+            if name == it.catalyst && q == it.catalyst_quality { continue }
+            if with_catalyst(world, it, name, q) is .Some(fin) { out.push(PolishMove { item: .Some(fin) }) }
+        }
+    }
+    if !it.catalyst.is_empty() {
+        if with_catalyst(world, it, "", 0i32) is .Some(fin) { out.push(PolishMove { item: .Some(fin) }) }
+    }
+}
+
+// Another item for the place of `it`, which has a Catalyst. Compared without one, the other
+// would lose what it gets in the next step.
+priv fn catalysed_like(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem, other: sebbuild.poe_types.LiteralItem,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out: Vec<sebbuild.poe_types.LiteralItem> = [other.clone()]
+    if it.catalyst.is_empty() || !catalyst_allowed(world, stage, other) { return out }
+    let most = sebbuild.poe_items.max_catalyst_quality(world.items, other)
+    let quality = if it.catalyst_quality >= sebbuild.poe_items.max_catalyst_quality(world.items, it) { most } else { std.num.min(it.catalyst_quality, most) }
+    let same = sebbuild.poe_items.catalyst_helps(world.items, other, it.catalyst)
+    for name in sebbuild.poe_items.CATALYSTS {
+        let fits = if same { name == it.catalyst } else { sebbuild.poe_items.catalyst_helps(world.items, other, name) }
+        if !fits { continue }
+        if name == other.catalyst && quality == other.catalyst_quality { continue }
+        if with_catalyst(world, other, name, quality) is .Some(fin) { out.push(fin) }
+    }
+    out
+}

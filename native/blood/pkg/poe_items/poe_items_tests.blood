@@ -61,7 +61,8 @@ test "data_loader loads real bases, augments, 61 mod tables, and special mods" {
     assert db.special_mods.desecrated_jewel_mods.len() == 146u64
     assert db.special_mods.corrupted_implicits.len() == 127u64
     assert db.special_mods.upgraded_corrupted_implicits.len() == 111u64
-    assert db.special_mods.essences.len() == 82u64
+    // 82, and the 13 Alloys and 3 essences of crafted_mods_1.0.json.
+    assert db.special_mods.essences.len() == 98u64
     assert db.special_mods.flask_mods.len() == 78u64
     assert db.special_mods.charm_mods.len() == 51u64
     assert db.special_mods.jewel_mods.len() == 398u64

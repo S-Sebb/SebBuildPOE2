@@ -295,6 +295,10 @@ pub struct LiteralItem {
     pub unique_id: i32 = -1i32,
     pub ilvl: i32 = 82i32,
     pub quality: i32 = 20i32,
+    // A Catalyst's name and the quality it gave ("Flesh", 20). Rings and amulets have no
+    // other quality, whatever `quality` says.
+    pub catalyst: str = "",
+    pub catalyst_quality: i32 = 0i32,
     pub socket_count: i32 = 0i32,
     pub affixes: Vec<ValidatedAffix> = [],
     pub unique_lines: Vec<str> = [],

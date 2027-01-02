@@ -378,6 +378,9 @@ fn load_market_snapshot_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } 
     if root.opt_field("currency")? is .Some(currency) {
         read_price_map_into(currency, mut db.currency_prices, false)?
     }
+    if root.opt_field("breach")? is .Some(breach) {
+        read_price_map_into(breach, mut db.currency_prices, false)?
+    }
     if root.opt_field("uncut_gems")? is .Some(uncut) {
         read_price_map_into(uncut, mut db.currency_prices, false)?
     }

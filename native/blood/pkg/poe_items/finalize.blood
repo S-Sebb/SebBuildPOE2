@@ -674,8 +674,11 @@ pub fn finalize_item_with(
     if item.implicit_lines_override.len() == 0u64 && base.implicit_lines.len() > 0u64 {
         item.implicit_lines_override = resolve_implicit_midpoint_lines(base.implicit_lines.view_of())
     }
+    let boost = LineBoost.read(item)
+    let boosted = !boost.idle()
     if item.implicit_lines_override.len() > 0u64 {
-        for ln in item.implicit_lines_override {
+        for raw_ln in item.implicit_lines_override {
+            let ln = if boosted { boost.line(raw_ln, db.line_tags.of(raw_ln, is_weapon), false) } else { raw_ln.clone() }
             // Caged_Mammoth.txt:209-223. resolve_stats computes these at
             // the current level. They are not additional fixed local rolls.
             if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" && ln.contains("per 2 player levels") { continue }
@@ -702,7 +705,9 @@ pub fn finalize_item_with(
         let is_mageblood = sebbuild.poe_types.norm_key(item.name) == "mageblood"
         let mb_mult: f64 = if is_mageblood { mageblood_effective_mult(item.unique_lines.view_of()) } else { 1.0 }
         for a in item.affixes {
-            for ln in split_mod_lines(a.text) {
+            let of: Vec<str> = if boosted { db.line_tags.of_affix(a, is_weapon) } else { [] }
+            for raw_ln in split_mod_lines(a.text) {
+                let ln = if boosted { boost.line(raw_ln, of, true) } else { raw_ln.clone() }
                 // special_mods_1.0.json FlaskIncreasedRecoveryAmount,
                 // FlaskIncreasedRecoverySpeed and charge modifiers. Bare
                 // "Recovery rate" on a flask is local to that flask.
@@ -723,7 +728,7 @@ pub fn finalize_item_with(
                 if is_mageblood && is_mageblood_effect_line(ln) {
                     continue
                 }
-                let eff_ln = if is_mageblood && std.f64.abs(mb_mult - 1.0) >= 1e-9 {
+                let eff_ln = if boosted { boost.line(ln, db.line_tags.of(ln, is_weapon), true) } else if is_mageblood && std.f64.abs(mb_mult - 1.0) >= 1e-9 {
                     scale_mageblood_line(ln, mb_mult)
                 } else {
                     ln.clone()
@@ -1011,6 +1016,15 @@ pub fn finalize_item_with(
     }
 
     // Quality validation
+    if !item.catalyst.is_empty() || item.catalyst_quality != 0i32 {
+        if !takes_catalyst(base) { fail item_err("${item.name}: no Catalyst can be applied to ${base.base_name}") }
+        if catalyst_tags(item.catalyst).is_empty() { fail item_err("${item.name}: unknown Catalyst '${item.catalyst}'") }
+        if is_armour && item.quality != 0i32 { fail item_err("${item.name}: a Catalyst replaces other quality") }
+        let most = max_item_quality(loc.max_quality_bonus)
+        if item.catalyst_quality < 1i32 || item.catalyst_quality > most {
+            fail item_err("${item.name}: Catalyst quality out of range [1, ${most}]")
+        }
+    }
     if is_charm_class(base.item_class) {
         if item.quality != 0i32 {
             fail item_err("${item.name}: Charm quality must be 0")
@@ -1020,7 +1034,7 @@ pub fn finalize_item_with(
             fail item_err("${item.name}: Flask quality must be in [0, 20]")
         }
     } else {
-        let max_q = 30i32 + sebbuild.poe_types.lua_round(clamp_non_neg(loc.max_quality_bonus)).to_i32()
+        let max_q = max_item_quality(loc.max_quality_bonus + 10.0)
         if item.quality < 0i32 || item.quality > max_q {
             fail item_err("${item.name}: quality out of range [0, ${max_q}]")
         }
