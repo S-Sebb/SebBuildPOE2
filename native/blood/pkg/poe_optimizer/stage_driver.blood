@@ -15066,7 +15066,8 @@ priv fn optimize_stage_from_seed(
         }
     }
     // A finishing touch of several seconds. Fast mode skips all of those.
-    if !opts.fast { total_evals += drop_idle_links(world, spec, stage, bundle, kw_table, false, mut pool, mut out_st, mut out_res) }
+    if !opts.fast { total_evals += drop_idle_links(world, spec, stage, bundle, kw_table, mut pool, mut out_st, mut out_res) }
+    else { total_evals += fill_open_links(world, spec, stage, bundle, kw_table, mut pool, mut out_st, mut out_res) }
     if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
         out_res.legal = false
         out_res.legality_errors.push("Stage respec limit exceeded after final repair")

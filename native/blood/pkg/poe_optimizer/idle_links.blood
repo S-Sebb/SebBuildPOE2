@@ -14,14 +14,13 @@ fn link_is_idle(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimRe
 }
 
 const IDLE_ROUNDS: i32 = 6i32
-const FAST_REFILL_TRIALS: u64 = 8u64
 const REFILL_GROUP: u64 = 8u64
 
 // The support that helps skill `i` most, if any does, by the full measurement.
 priv fn refill_link(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
-    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, i: u64, fast: bool, mut pool: FinalistPool,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, i: u64, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> (bool, u64) needs { std.tasks.Tasks } {
     let trials = Vec.new<sebbuild.poe_types.BuildState>()
@@ -47,7 +46,6 @@ priv fn refill_link(
     })
     // A link can leave the short score alone and still help the full one, so a finished
     // build tries them all. Trials that replay alike share the result.
-    if fast { order.truncate(FAST_REFILL_TRIALS) }
     let scoring = pool.scoring_stage.clone()
     let groups = [k for k in 0u64..order.len() if k % REFILL_GROUP == 0u64]
     let measured = std.tasks.par_map_dynamic<u64, Vec<sebbuild.poe_types.SimResult>>(groups.view_of(), 1u64, |first| {
@@ -169,7 +167,7 @@ priv fn lower_idle_levels(
 fn drop_idle_links(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
-    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, fast: bool, mut pool: FinalistPool,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.tasks.Tasks } {
     let evals = 0u64
@@ -190,7 +188,7 @@ fn drop_idle_links(
         }
         let refilled = false
         for i in open {
-            let (filled, k) = refill_link(world, spec, stage, bundle, kw_table, i, fast, mut pool, mut st, mut score)
+            let (filled, k) = refill_link(world, spec, stage, bundle, kw_table, i, mut pool, mut st, mut score)
             evals += k
             if filled { refilled = true }
         }
@@ -198,4 +196,26 @@ fn drop_idle_links(
         filled_any = true
     }
     evals + lower_idle_levels(world, spec, stage, mut pool, mut st, mut score)
+}
+
+// A quick stage skips the rounds that open and fill links again, so a link that was
+// empty when the build settled stayed empty. Fill those of the main skills and Heralds,
+// the links the audit looks at.
+fn fill_open_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.tasks.Tasks } {
+    let evals = 0u64
+    if !score.legal { return evals }
+    for i in 0u64..st.skills.len() {
+        while st.skills[i].enabled && st.skills[i].supports.len().to_i32() < stage.max_links - 1i32
+            && (st.skills[i].role == "herald" || st.skills[i].name == st.primary_clear_skill || st.skills[i].name == st.primary_boss_skill) {
+            let (filled, n) = refill_link(world, spec, stage, bundle, kw_table, i, mut pool, mut st, mut score)
+            evals += n
+            if !filled { break }
+        }
+    }
+    evals
 }
