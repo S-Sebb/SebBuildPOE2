@@ -6,7 +6,12 @@
 Removes every item, item line, augment, anoint, jewel, passive cluster, support and gem
 one at a time in every stage, and ranks the contributions to boss, clear and
 Expedition DPS and EHP. Writes WORK/contributions.tsv and WORK/flags.txt, and exits
-with status 2 when something must be looked at before the numbers are trusted.
+with status 2 when something must be looked at before the numbers are trusted. In flags.txt:
+  STOP    a drawback line that costs nothing or helps, or a passive that acts on a weapon set
+          without the weapon its text needs
+  check   one line, support or augment that gives over 25% of a result, or that rests on a rule
+          effect.py flagged
+  note    a drawback that cannot matter in this build, or a support that does nothing
 """
 
 import argparse

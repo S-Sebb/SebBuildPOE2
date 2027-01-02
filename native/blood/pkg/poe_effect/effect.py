@@ -4,7 +4,29 @@
   effect.py --exe POE_EFFECT --work DIR [--threads 12] [--only supports,...] RESULTS_JSON[:STAGE,...]...
 
 Adds or removes one rule at a time, evaluates, and writes one row per rule to
-WORK/effects.tsv plus WORK/summary.txt. See README.md for the method and results.
+WORK/effects.tsv plus WORK/summary.txt. One source takes 10 to 60 s. `--only` takes supports,
+cards (active and Spirit gems), flasks (and charms), uniques, affixes (also corrupted, desecrated,
+implicits, augments) and passives.
+
+The rule is the only difference between two evaluations: a line, gem, item or node is added to a
+state, or one statistic is deleted from a copy of the game data, which is then loaded again.
+Contexts come from the rule: every skill a support fits, weapon classes and skill kinds its text
+names, real links of saved builds. Supports and augments are compared with an inert placebo in the
+same socket, because one more link or Rune can matter by itself. Results:
+  effect             some result changed, in a plausible direction
+  no_effect          nothing changed in any suitable context
+  wrong_direction    a bonus only hurt, or a drawback only helped
+  out_of_scope       acts with a weapon the text excludes
+  unexpected_metric  changed only results the text does not mention
+  no_context         no suitable context found. Not a pass
+  by_name            code keyed by the gem's or item's name acts, so the line cannot be separated
+  fixed_in_code, not_read   a number on a gem card that changes nothing when altered. The first has
+                     the same number in code near the gem's name, which is a hint only
+  rejected, grants_skill    the evaluator refused the item, or the skill is tested as a gem
+`priority` 1 makes builds look stronger than they are, 2 is usable but gains nothing, 3 cannot be
+picked by the optimizer. `stored` names values that reached the resolved stats: with no_effect the
+rule was lost after the parser, without it before. Direction is judged from the wording alone, and a
+gem's Spirit cost is not an effect, so read the line before believing a flag.
 """
 
 import argparse

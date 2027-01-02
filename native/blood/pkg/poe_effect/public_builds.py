@@ -10,7 +10,12 @@
 CORPUS is a checkout of https://github.com/pobredux/corpus-public (CC BY 4.0). Only its newest
 Path of Exile 2 league is read. Which characters count for a build comes from the ascendancies
 and weapon classes in our finished results (--ours), so nothing here names a build or a choice.
-Popularity is a lead, never a proof: `learn` only orders what the search tries.
+findings.tsv lists popular lines we ignore, popular choices that are worth nothing or a loss, and
+popular choices that are worth something but that none of our results uses.
+Popularity is a lead, never a proof: `learn` only orders what the search tries, and the file holds
+counts only, no characters. The corpus files are untrusted and stay out of this repository. Snapshots
+of one character count once, and a character that shares only the ascendancy or only the weapon class
+counts for less. The import takes 20 s, the check half an hour the first time.
 """
 
 import argparse

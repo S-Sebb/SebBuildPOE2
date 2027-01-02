@@ -1,5 +1,16 @@
 // A PoB2 XML as one of our builds: what we could carry over, what we could not, and every
 // line of it that our simulator gives no effect. Nothing here knows a build by name.
+//
+// A file does not say which skill is for bosses, so every damage skill is tried on every set it may
+// use. Set numbers mean nothing in the game but something in our simulator, so those are tried too.
+// A Mageblood names its legacies without their effects, which come from uniques_1.0.json.
+//
+// The sheet is compared with the PlayerStat values of the file, which include whatever buffs its
+// author had on.
+//
+// Not carried over: Charms 4 to 6, a third ring, Limbs, Coins, a second corruption on a jewel, jewels
+// inside gloves or weapons, and skills that are not in our data. Written back, PoB2 misses the bonuses
+// of Pale Sovereign's Demand and of lines "per Socket filled", because we do not export their tags.
 namespace sebbuild.poe_import
 
 // A line, gem or passive the simulator gives no effect.

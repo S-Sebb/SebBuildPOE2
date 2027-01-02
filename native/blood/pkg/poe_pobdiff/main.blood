@@ -1,8 +1,15 @@
 // Developer tool: evaluate many one-change variants with our simulator and with
-// headless PoB2, writing both sides for `report.py`. See README.md.
+// headless PoB2, writing both sides for `report.py`.
+//   blood build pkg/poe_pobdiff --release --emit exe -o OUT
 //   poe_pobdiff REPO RESULTS_JSON STAGE OUT_DIR SHARD SHARDS [base | EARLIER_OUT_DIR]
 // With an earlier run of the same stage and shard count, PoB2 is skipped for every
 // variant whose exported build is byte for byte the same.
+//
+// Run the shards side by side, for example `seq 0 7 | xargs -P 8 -I{} poe_pobdiff REPO R 10 OUT {} 8`.
+// A stage is about 1,000 to 1,300 variants. Finished PoB2 batches are kept, so the same command
+// resumes. Use a new folder after changing code. Needs the PoB2 environment of the exports:
+// SEBBUILD_POB2_SRC (on a local disk, the NAS takes 40 s per process), SEBBUILD_LUAJIT,
+// LD_LIBRARY_PATH, LUA_CPATH and SEBBUILD_SCRATCH_DIR.
 namespace sebbuild.poe_pobdiff
 
 const BATCH: u64 = 20u64

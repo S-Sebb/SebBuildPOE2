@@ -4,7 +4,11 @@
   report.py RUN_DIR...        writes mismatches.tsv and summary.txt in each
 
 A variant is judged by its change from its reference, so a baseline offset is
-reported once. Favourable means our simulator is kinder than PoB2.
+reported once. Favourable means our simulator is kinder than PoB2. `pob_unparsed` lists lines PoB2
+did not understand, whose value is no evidence. PoB2 always uses a level 82 Pinnacle boss and ours
+the stage's level, so the EHP of the acts differs by definition. `Req*` shows PoB2's highest
+requirement over all gems and both weapon sets, ours per set, so legality.tsv compares better.
+Rotation DPS is left out on purpose.
 """
 
 import collections

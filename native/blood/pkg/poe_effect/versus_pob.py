@@ -106,7 +106,7 @@ ECHOES = (
     "Ancestral Boost). Our hit holds their share, so PoB2's gets the same."
 )
 MIXED = (
-    "Two different weapons: we hit with their mean, PoB2 with each in turn (docs/ASSUMPTIONS.md, G-MECH-14). Their "
+    "Two different weapons: we hit with their mean, PoB2 with each in turn (poe_gems/skill_parts.blood). Their "
     "lines, the Shock chance and what a part adds to Ailments are not compared on their own, the whole hit is."
 )
 NEVER_ENDS = "Life Leech effects are not removed when Unreserved Life is Filled"

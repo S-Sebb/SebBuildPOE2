@@ -1,6 +1,7 @@
 // Developer tool: evaluate build states with the public evaluator and report
 // which result metrics change. Knows nothing about rules: `effect.py` and
-// `winner.py` make the cases and judge the changes. See README.md.
+// `winner.py` make the cases and judge the changes.
+//   blood build pkg/poe_effect --release --emit exe -o OUT
 //   poe_effect DATA_ROOT CASES_JSONL OUT_JSONL
 //   poe_effect DATA_ROOT list OUT_JSONL          gems, bases and affixes as loaded
 //
