@@ -1043,8 +1043,14 @@ pub fn compute_defense_for_ws_with(
         cm_s = cm_s * first_hit_defl_m
     }
 
+    let eff_ward_combat: f64 = if ex.runic_ward_max > 0.0 {
+        ex.runic_ward_max
+    } else {
+        std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX))
+    }
+
     if !bare {
-        let rw_guard: f64 = std.f64.max(0.0, ex.runic_ward_max + ex.guard_amount)
+        let rw_guard: f64 = std.f64.max(0.0, eff_ward_combat + ex.guard_amount)
         if rw_guard > 0.0 && pool_val > 0.0 {
             let rw_s: f64 = (pool_val + rw_guard) / pool_val
             pool_val = pool_val + rw_guard
@@ -1081,7 +1087,7 @@ pub fn compute_defense_for_ws_with(
         life: cur_life,
         energy_shield: cur_es,
         guard: if bare { 0.0 } else { std.f64.max(0.0, ex.guard_amount) },
-        ward: if bare { ward } else if ex.runic_ward_max > 0.0 { ex.runic_ward_max } else { std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)) },
+        ward: if bare { ward } else { eff_ward_combat },
         bypass,
         ignore_light_res: ex.has_doryanis_prototype,
     }
