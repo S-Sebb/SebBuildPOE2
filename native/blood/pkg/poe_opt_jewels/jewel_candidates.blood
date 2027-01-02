@@ -2297,10 +2297,8 @@ pub fn build_unique_jewel_candidates(
         }
     }
 
-    let is_endgame_high = tier == .Late || tier == .Chase
-
-    // 5. The Adorned (Limit: 1, Late/Chase)
-    if is_endgame_high && !used_fams.contains("the_adorned") {
+    // 5. The Adorned (Limit: 1)
+    if !used_fams.contains("the_adorned") {
         let ad_val = roll_value_in_range(sebbuild.poe_jewels.THE_ADORNED_EFFECT_MIN, sebbuild.poe_jewels.THE_ADORNED_EFFECT_MAX, roll_q)
         let adj: sebbuild.poe_jewels.Jewel = .TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
             socket_nid: socket_nid,
@@ -2311,8 +2309,8 @@ pub fn build_unique_jewel_candidates(
         }
     }
 
-    // 6. Flesh Crucible (Limit: 1, Late/Chase)
-    if is_endgame_high && !used_fams.contains("flesh_crucible") {
+    // 6. Flesh Crucible (Limit: 1)
+    if !used_fams.contains("flesh_crucible") {
         let fc_alloc = collect_all_alloc_raw_set(state)
         let prior_ks: [str; 8] = [
             "Chaos Inoculation", "Blood Magic", "Mind Over Matter", "Resolute Technique",
@@ -2352,8 +2350,8 @@ pub fn build_unique_jewel_candidates(
         }
     }
 
-    // 7. Prism of Belief (Limit: 1, Late/Chase) — respects Solar Orb exclusion & tier level cap.
-    if is_endgame_high && !used_fams.contains("prism_of_belief") {
+    // 7. Prism of Belief (Limit: 1) — respects Solar Orb exclusion & tier level cap.
+    if !used_fams.contains("prism_of_belief") {
         let max_lv = prism_of_belief_max_level(tier)
         let rolled_lv = roll_value_in_range(sebbuild.poe_jewels.PRISM_LEVEL_MIN.to_f64(), sebbuild.poe_jewels.PRISM_LEVEL_MAX.to_f64(), roll_q).to_i32()
         let pob_lv = if rolled_lv > max_lv { max_lv } else if rolled_lv < sebbuild.poe_jewels.PRISM_LEVEL_MIN { sebbuild.poe_jewels.PRISM_LEVEL_MIN } else { rolled_lv }
@@ -2377,7 +2375,7 @@ pub fn build_unique_jewel_candidates(
 
     // 8. Historic Timeless Jewels (Heroic Tragedy & Undying Hate share Limit: 1 Historic group!)
     let historic_used = used_fams.contains("heroic_tragedy") || used_fams.contains("undying_hate")
-    if is_endgame_high && !historic_used {
+    if !historic_used {
         match td_opt {
             .Some(td) => {
                 let eb = sebbuild.poe_types.BitSet88.empty()
@@ -2424,7 +2422,7 @@ pub fn build_unique_jewel_candidates(
                 )
                 let uh_leaders: [str; 5] = ["Amanamu", "Kulemak", "Kurgal", "Tecrod", "Ulaman"]
                 let uh_n = if uh_hits.len() == 0u64 { 1u64 } else if uh_hits.len() < emit_seeds { uh_hits.len() } else { emit_seeds }
-                let allow_kingslayer = tier == .Chase && trib_est >= 100i32
+                let allow_kingslayer = trib_est >= 100i32
                 for li in 0u64..5u64 {
                     for si in 0u64..uh_n {
                         let seed_v = if uh_hits.len() > 0u64 { uh_hits[si].0 } else { 1000i32 }
@@ -2458,8 +2456,8 @@ pub fn build_unique_jewel_candidates(
         }
     }
 
-    // 9. Split Personality (Late/Chase)
-    if is_endgame_high && !used_fams.contains("split_personality") {
+    // 9. Split Personality
+    if !used_fams.contains("split_personality") {
         let sp_classes: [str; 6] = ["Warrior", "Ranger", "Sorceress", "Mercenary", "Templar", "Shadow"]
         for si in 0u64..6u64 {
             let spj: sebbuild.poe_jewels.Jewel = .SplitPersonality(sebbuild.poe_jewels.SplitPersonalityJewel {

@@ -1046,7 +1046,7 @@ test "W8-07: build_hotw_jewel rejects prefix, suffix, and cross-affix mod family
     assert dup_p.is_none()
 }
 
-test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribute >= 100" { provide { std.sys.SystemFs } {
+test "W8-07: UndyingHateJewel emits Kingslayer override at any endgame stage with tribute >= 100" { provide { std.sys.SystemFs } {
     let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
@@ -1094,21 +1094,17 @@ test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribu
     }
     assert saw_ks_chase_high
 
-    // Late + trib_est >= 100 must NOT emit Kingslayer.
+    // Late + trib_est >= 100 emits it too: the budget decides, not the stage.
     let b_late_high = build_unique_jewel_candidates(
         st_high, 26725i32, .Late, 0.75, used, true,
         g, bundle.csr, bundle.raw_id_to_idx, root_raw,
         .Some(td.clone()), .None, mut cache, weights, 200i32, .None,
         std.Map.new<str, f64>(), std.Set.new<i32>(), ev,
     )
-    for jw in b_late_high.jewels {
-        match jw {
-            .UndyingHate(uh) => {
-                assert uh.override_names.len() == 0u64
-            }
-            _ => {}
-        }
-    }
+    let saw_ks_late = for jw in b_late_high.jewels {
+        if jw is .UndyingHate(uh) { if uh.override_names.len() == 1u64 { break true } }
+    } else { false }
+    assert saw_ks_late
 
     // Chase + low tribute (< 100) must NOT emit Kingslayer.
     let b_chase_low = build_unique_jewel_candidates(

@@ -1293,9 +1293,6 @@ pub fn build_unified_mageblood(
     slot: sebbuild.poe_types.ItemSlot,
     legacies: [str],
 ) -> Option<sebbuild.poe_types.LiteralItem> {
-    if tier != .Chase && legacies.len() != 4u64 {
-        return .None
-    }
     let .Some(mb_id) = udb.get_id("Mageblood") else { return .None }
     let .Some(mb_e) = udb.get_entry_view(mb_id) else { return .None }
     let chosen_legs = if legacies.len() == 4u64 {
@@ -1881,7 +1878,7 @@ fn build_override_unique(
             }
             parsed
         }
-        if stage.tier != .Chase || cat.banned_uniques.contains_str("Mageblood") { return .None }
+        if cat.banned_uniques.contains_str("Mageblood") { return .None }
         let .Some(mb) = build_unified_mageblood(udb, stage.tier, slot, legs.view_of()) else { return .None }
         if mb.req_lv > stage.char_lv { return .None }
         mb.cost_div = std.f64.max(mb.cost_div, sebbuild.poe_catalog.unique_price_div(cat, mb.name, mb.cost_div))
