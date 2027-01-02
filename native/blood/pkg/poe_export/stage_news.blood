@@ -18,9 +18,7 @@ struct StagePrices {
     supports: Vec<Priced> = [],
 }
 
-// The budget leaves the campaign out, so it has no prices either.
 fn stage_prices(db: sebbuild.poe_economy.EconomyDb, st: sebbuild.poe_types.BuildState, tier: sebbuild.poe_types.StageTier) -> Option<StagePrices> {
-    if tier == .Campaign { return .None }
     let all = sebbuild.poe_economy.estimate_build_total_cost_div(db, st, tier)
     let out = StagePrices { total: all.total_div }
     out.items = [if i < all.per_slot_div.len() { all.per_slot_div[i].div } else { 0.0 } for i in 0u64..st.items.len()]
