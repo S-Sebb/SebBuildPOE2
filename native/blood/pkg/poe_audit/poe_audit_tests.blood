@@ -4235,6 +4235,11 @@ test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta
             rarity: .Rare,
             augments: ["Iron Rune (Weapon)"],
         }
+        // An off-hand dagger takes the weapon line of a rune, not the one of a shield.
+        let off_dagger = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Off Dagger", base_name: "Moon Dagger" }
+        let .Some(off_id) = resolve_audit_augment_id(idb, off_dagger, 0u64, "Iron Rune", "Weapon 2") else { assert false; return }
+        let .Some(main_id) = resolve_audit_augment_id(idb, off_dagger, 0u64, "Iron Rune (Weapon)", "Weapon 1") else { assert false; return }
+        assert off_id == main_id
         let ir_id = resolve_audit_augment_id(idb, dummy_it, 0u64, "Iron Rune (Weapon)", "Weapon 1")
         let lir_id = resolve_audit_augment_id(idb, dummy_it, 0u64, "Lesser Iron Rune (Weapon)", "Weapon 1")
         let ri_id = resolve_audit_augment_id(idb, dummy_it, 0u64, "Rabbit Idol (Body Armour)", "Body Armour")

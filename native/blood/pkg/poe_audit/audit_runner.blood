@@ -7263,6 +7263,10 @@ fn resolve_audit_augment_id(
         }
     }
     let prefs = pob_slot_preferred_augment_slots(pob_sl)
+    // A rune does something else in a weapon than in a shield, and the off hand holds either.
+    if idb.find_base(it.base_name) is .Some(bid) {
+        if is_martial_weapon_class(idb.bases[bid.to_u64()].item_class) { prefs = ["weapon"] }
+    }
     for pref in prefs {
         match idb.augment_by_name_slot.lookup_str("${base_norm}\t${pref}") {
             .Some(id) => return .Some(id),
