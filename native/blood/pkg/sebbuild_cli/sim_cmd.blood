@@ -186,6 +186,7 @@ pub fn run_sim_command_ex(
             w.field_i64("stage_num", sr.stage_num.to_i64())
             w.field_str("stage_name", sr.stage_name)
             w.field_str("tier", sebbuild.poe_types.StageTier.as_str(sr.tier))
+            if sargs.steady && !st_spec.is_campaign() { write_steadiness(mut w, world, spec, st_spec, sr.state) }
             if sargs.sustain {
                 w.field_i64("boss_engage_uses", sim.boss_timeline.engage_uses.to_i64())
                 w.field_i64("boss_eviscerate_uses", sim.boss_timeline.eviscerate_uses.to_i64())

@@ -33,6 +33,7 @@ pub struct UnifiedArgs {
 
 pub struct SimArgs {
     pub sustain: bool = false,
+    pub steady: bool = false,
     pub target: str,
     pub stage_tokens: Vec<str>,
     pub has_stages_flag: bool = false,
@@ -88,7 +89,7 @@ pub fn unified_help_text() -> str {
 }
 
 pub fn sim_help_text() -> str {
-    "usage: sebbuild sim [-h] [--sustain] [--stages STAGES | --stage N] [--out-dir DIR | --output-dir DIR]\n                    [--results-json FILE] [--json] [--repo-root PATH]\n                    {chayula_dagger,maa_sword,all}\n\nEvaluate committed *_unified_results.json stages via poe_sim and emit JSON metrics.\n"
+    "usage: sebbuild sim [-h] [--sustain] [--steady] [--stages STAGES | --stage N] [--out-dir DIR | --output-dir DIR]\n                    [--results-json FILE] [--json] [--repo-root PATH]\n                    {chayula_dagger,maa_sword,all}\n\nEvaluate committed *_unified_results.json stages via poe_sim and emit JSON metrics.\n"
 }
 
 pub fn is_valid_compare_skill(skill: str) -> bool {
@@ -549,6 +550,7 @@ priv fn parse_sim_args(args: [str], start: u64, init_repo_root: Option<str>) -> 
     let results_json: Option<str> = .None
     let as_json = false
     let sustain = false
+    let steady = false
 
     let i = start
     while i < args.len() {
@@ -582,6 +584,9 @@ priv fn parse_sim_args(args: [str], start: u64, init_repo_root: Option<str>) -> 
             let (v, next_i) = take_flag_value(args, i, "--results-json")?
             results_json = .Some(v.trim().clone())
             i = next_i
+        } else if a == "--steady" {
+            steady = true
+            i = i + 1u64
         } else if a == "--sustain" {
             sustain = true
             i = i + 1u64
@@ -614,6 +619,7 @@ priv fn parse_sim_args(args: [str], start: u64, init_repo_root: Option<str>) -> 
         command: .Sim {
             args: SimArgs {
                 sustain: sustain,
+                steady: steady,
                 target: target,
                 stage_tokens: stage_tokens,
                 has_stages_flag: has_stages_flag,

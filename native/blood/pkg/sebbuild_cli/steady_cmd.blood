@@ -1,0 +1,26 @@
+// `sebbuild sim --steady`: does a build that gets slightly better also score better?
+// Each scored pack layout runs again with a little more of one thing at a time.
+// `seconds` belong to the steps of `up`, starting without any change.
+namespace sebbuild.sebbuild_cli
+
+fn write_steadiness(
+    mut w: std.json.Writer, world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) {
+    w.key("steady")
+    w.begin_array()
+    for c in sebbuild.poe_sim.sustain_cases(stage) {
+        if !c.scored { continue }
+        for knob in sebbuild.poe_sim.STEADY_KNOBS {
+            w.begin_object()
+            w.field_str("layout", c.name)
+            w.field_str("more", knob)
+            w.key("seconds")
+            w.begin_array()
+            for s in sebbuild.poe_sim.steady_seconds(world, spec, stage, state, c, knob) { w.f64(s) }
+            w.end_array()
+            w.end_object()
+        }
+    }
+    w.end_array()
+}

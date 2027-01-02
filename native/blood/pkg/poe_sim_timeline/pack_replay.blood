@@ -41,6 +41,17 @@ pub struct PackReplay {
     pub hoc_radius: f64 = 2.0,
     pub radius_scale: f64 = 1.0,
     pub foe_speed: f64 = 1.0,       // 0 in tests that need every enemy to stay where it is
+    pub tune: Tune = Tune {},
+}
+
+/// Small changes to a build, to see whether its result follows them steadily (`sim --steady`).
+@derive(Copy, Eq)
+pub struct Tune {
+    pub damage: f64 = 1.0,
+    pub area: f64 = 1.0,
+    pub speed: f64 = 1.0,
+    pub reach_m: f64 = 0.0,
+    pub walk_pct: f64 = 0.0,
 }
 
 // What happened in a replay, so that a variant without it need not run.
