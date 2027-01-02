@@ -917,9 +917,9 @@ priv fn fit_refill_cost(
     if original.len() != eq.supports.len() { return 0u64 }
     let price = SupportPricing { costs: [], original: [], within_budget: false }
     let evals = 0u64
-    for name in ["Efficiency II", "Efficiency I"] {
-        let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+    for id in sebbuild.poe_opt_skills_spirit.mana_supports(world.gems, stage) {
         let sup = world.gems.supports[id.to_u64()]
+        let name = sup.name.clone()
         if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
             || sup.tier.to_i32() > stage.max_support_tier || original.contains(id)
             || !is_support_allowed_for_skill_in_state(world.gems, st, eq, id, name) { continue }
@@ -932,7 +932,6 @@ priv fn fit_refill_cost(
             evals += 1u64
             let _ = charge_layout_trial(world, spec, stage, t, mut pool)
         }
-        if evals > 0u64 { break }
     }
     evals
 }
@@ -1181,7 +1180,7 @@ priv fn fit_mapping_skill(
     for sid in ranked.view_of() { names.push(world.gems.supports[sid.to_u64()].name.clone()) }
     // supports_1.0.1.json:13998-14050,24553-24608. Try payment
     // changes before discarding a spender with unsustainable links.
-    for name in ["Efficiency II", "Lifetap"] {
+    for name in sebbuild.poe_opt_skills_spirit.mana_support_names(world.gems, stage) {
         if !names.contains(name) { names.push(name.clone()) }
     }
     let lane = Vec.new<RotationPick>()

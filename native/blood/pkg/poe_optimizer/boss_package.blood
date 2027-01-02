@@ -35,7 +35,7 @@ priv fn fit_package_links(
         for sid in sebbuild.poe_opt_skills_spirit.shortlist_supports(world.gems, id, ids.view_of(), [], stage,
             boss, false, true, 40i32, 2i32, true, ctx).view_of() { names.push(world.gems.supports[sid.to_u64()].name.clone()) }
     }
-    for name in ["Efficiency II", "Lifetap", "Mana Leech", "Life Leech III"] {
+    for name in sebbuild.poe_opt_skills_spirit.mana_support_names(world.gems, stage) {
         if !names.contains(name) { names.push(name.clone()) }
     }
     let evals = 0u64
@@ -288,7 +288,7 @@ fn challenge_charge_boss(
     // The mapping attack loses the boss links that paid for it. Full pack
     // replays decide which payment restores it.
     let at = for i in 0u64..paid.skills.len() { if paid.skills[i].name == paid.primary_clear_skill { break i } } else { return evals }
-    for name in ["Efficiency II", "Lifetap", "Mana Leech"] {
+    for name in sebbuild.poe_opt_skills_spirit.mana_support_names(world.gems, stage) {
         if paid.skills[at].supports.contains(name) { continue }
         for j in 0u64..(paid.skills[at].supports.len() + 1u64) {
             let eq = sebbuild.poe_opt_skills_spirit.eq_without_support(paid.skills[at], j)

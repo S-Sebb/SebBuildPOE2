@@ -2897,9 +2897,9 @@ pub fn optimize_active_skills(
     let payment_options = Vec.new<Vec<u16>>()
     if peak_id is .Some(host) {
         let payment = Vec.new<u16>()
-        for name in ["Efficiency I", "Efficiency II", "Lifetap", "Mana Leech"] {
-            if name == "Lifetap" && ctx.has_chaos_inoculation { continue }
-            if sebbuild.poe_gems.get_support_by_name(db, name) is .Some(id) { payment.push(id) }
+        for id in mana_supports(db, stage) {
+            if db.supports[id.to_u64()].costs_life && ctx.has_chaos_inoculation { continue }
+            payment.push(id)
         }
         let options = shortlist_supports(db, host, payment.view_of(), [], stage, false, false, true, payment.len().to_i32(), 0i32, false, ctx)
         for id in options.view_of() {
@@ -2907,14 +2907,15 @@ pub fn optimize_active_skills(
             if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi { continue }
             if sebbuild.poe_gems.validate_support_group(db, host, [id]).ok { payment_options.push([id]) }
         }
-        // Only combine individually eligible links. Both Efficiency tiers
-        // compete separately for the second socket alongside Mana Leech.
-        if max_sups >= 2i32 && sebbuild.poe_gems.get_support_by_name(db, "Mana Leech") is .Some(leech) {
-            if payment_options.contains([leech]) {
-                for name in ["Efficiency II", "Efficiency I"] {
-                    let .Some(id) = sebbuild.poe_gems.get_support_by_name(db, name) else { continue }
-                    if payment_options.contains([id]) && sebbuild.poe_gems.validate_support_group(db, host, [leech, id]).ok {
-                        payment_options.push([leech, id])
+        // A link that returns Mana and one that lowers the cost can share the sockets.
+        if max_sups >= 2i32 {
+            let single = Vec.new<u16>()
+            for o in payment_options.view_of() { single.push(o[0u64]) }
+            for back in single.view_of() {
+                if !returns_mana(db, back) { continue }
+                for less in single.view_of() {
+                    if less != back && lowers_mana_cost(db, less) && sebbuild.poe_gems.validate_support_group(db, host, [back, less]).ok {
+                        payment_options.push([back, less])
                     }
                 }
             }
