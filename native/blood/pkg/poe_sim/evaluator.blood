@@ -7028,6 +7028,16 @@ priv fn build_independent_herald_hit(
     opts.extra_more_damage_mult = std.f64.max(0.01, sup_meta.extra_more_dmg_mult)
     opts.extra_more_ele_dmg_mult = std.f64.max(0.01, sup_meta.extra_more_ele_dmg_mult)
     opts.invert_enemy_ele_res = sup_meta.invert_enemy_ele_res
+    opts.embitter = sup_meta.embitter
+    opts.pen_floor = primary_tpl.pen_floor
+    opts.sup_cannot_crit = primary_tpl.sup_cannot_crit || sup_meta.cannot_crit
+    opts.has_garukhan = sup_meta.bifurcates_crits
+    opts.phys_hits_lucky = primary_tpl.phys_hits_lucky
+    opts.resolute_technique = primary_tpl.resolute_technique
+    opts.crit_ignores_ele_res = primary_tpl.crit_ignores_ele_res
+    opts.crit_ignore_ele_mask = primary_tpl.crit_ignore_ele_mask
+    opts.crit_ignore_ele_res_mask = primary_tpl.crit_ignore_ele_res_mask
+    opts.ignore_ele_res_if_frozen = primary_tpl.ignore_ele_res_if_frozen
     // A Herald's own hit has no gem id here, so it uses the shared stats of the set.
     let h_ws = apply_support_meta_to_ws_stats(ws_stats, 65535u16, sup_meta)
     // Herald of Ice shatter & Herald of Thunder bolts cannot be evaded.
@@ -7132,9 +7142,16 @@ priv fn build_hot_purple_flame_chaos_per_stack_with_inc(
     opts.extra_more_damage_mult = std.f64.max(0.01, hot_meta.extra_more_dmg_mult)
     opts.extra_more_ele_dmg_mult = 1.0
     opts.invert_enemy_ele_res = false
+    opts.sup_cannot_crit = primary_tpl.sup_cannot_crit || hot_meta.cannot_crit
+    opts.has_garukhan = hot_meta.bifurcates_crits
+    opts.phys_hits_lucky = primary_tpl.phys_hits_lucky
+    opts.resolute_technique = primary_tpl.resolute_technique
     let h_ws = apply_support_meta_to_ws_stats(ws_stats, 65535u16, hot_meta)
     h_ws.accuracy = 1e9
     let h_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(h_ws, spec, eq, hot_sups, enemy, opts)
+    if h_tpl.no_chaos_dmg {
+        return (0.0, 0.0)
+    }
     h_tpl.is_herald = true
     h_tpl.base_hit_chance = 1.0
     h_tpl.core_inp.hit_chance = 1.0

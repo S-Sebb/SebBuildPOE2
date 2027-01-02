@@ -5963,6 +5963,16 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     let (_, hoi_base_tot) = build_independent_herald_hit(ws0, en_zero, ow2_tpl, true, 20i32, 0.0, empty_sups_arr, SupportFoldMeta.empty())
     let (_, hoi_aoe_tot) = build_independent_herald_hit(ws_aoe, en_zero, ow2_tpl, true, 20i32, 0.0, empty_sups_arr, SupportFoldMeta.empty())
     assert hoi_aoe_tot > hoi_base_tot * 1.99
+    // Embitter on Herald of Thunder redirects gained damage to Cold, and Pure Brutality blocks HoT Purple Flame Chaos.
+    let (hot_la_sups, hot_la_meta) = resolve_herald_supports(world, false, 20i32, 0.0, ["Lightning Attunement"])
+    let (hot_emb_sups, hot_emb_meta) = resolve_herald_supports(world, false, 20i32, 0.0, ["Lightning Attunement", "Embitter"])
+    let en_l75 = en_zero.clone()
+    en_l75.res[3u64] = 0.75
+    let (_, hot_la_tot) = build_independent_herald_hit(ws0, en_l75, ow2_tpl, false, 20i32, 0.0, hot_la_sups.view_of(), hot_la_meta)
+    let (_, hot_emb_tot) = build_independent_herald_hit(ws0, en_l75, ow2_tpl, false, 20i32, 0.0, hot_emb_sups.view_of(), hot_emb_meta)
+    assert hot_emb_tot > hot_la_tot * 1.05
+    let (hot_pb_sups, hot_pb_meta) = resolve_herald_supports(world, false, 20i32, 0.0, ["Pure Brutality"])
+    assert build_hot_purple_flame_chaos_per_stack(ws0, en_zero, ow2_tpl, 20i32, 0.0, hot_pb_sups.view_of(), hot_pb_meta, 0.07) == 0.0
 
     // 14. R22 MAA 3 #1: Blood Price STAT_BLOOD_PRICE_PCT read alongside STAT_ADDED_PHYS_PCT_OF_LIFE_COST.
     let ws_bp = ws0.clone()
