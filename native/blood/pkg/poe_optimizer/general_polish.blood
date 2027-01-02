@@ -406,9 +406,10 @@ priv fn swappable_gem(st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.
 priv fn polish_moves(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult,
+    try_corrupt: bool = true,
 ) -> Vec<PolishMove> {
     let out = Vec.new<PolishMove>()
-    for it in st.items.view_of() { append_item_moves(world, spec, stage, st, it, score, mut out) }
+    for it in st.items.view_of() { append_item_moves(world, spec, stage, st, it, score, mut out, try_corrupt) }
     append_gem_moves(world, spec, stage, st, score, mut out)
     out
 }
@@ -417,10 +418,11 @@ fn append_item_moves(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     it: sebbuild.poe_types.LiteralItem, score: sebbuild.poe_types.SimResult, mut out: Vec<PolishMove>,
+    try_corrupt: bool = true,
 ) {
     append_affix_moves(world, stage, it, mut out)
     append_catalyst_moves(world, stage, it, mut out)
-    append_corruption_moves(world, stage, st, it, mut out)
+    if try_corrupt { append_corruption_moves(world, stage, st, it, mut out) }
     append_slot_moves(world, spec, stage, st, it, score, mut out)
     let sockets = Vec.new<sebbuild.poe_types.LiteralItem>()
     priced_socket_alternatives(world, stage, st, it, mut sockets)
@@ -760,7 +762,7 @@ fn run_polish_rounds(
         let st = out.state.clone()
         let spent = spending(world, st, stage)
         let base = if spent.over() { unpriced(out.score) } else { out.score.clone() }
-        let moves = polish_moves(world, spec, stage, st, base)
+        let moves = polish_moves(world, spec, stage, st, base, deadline_ms > FAST_POLISH_WORK_MS)
         let gear = sebbuild.poe_sim.prepare_gear(world, st)
         let keys = Vec.with_capacity<str>(moves.len())
         for m in moves.view_of() { keys.push(polish_key(m)) }
@@ -788,7 +790,7 @@ fn run_polish_rounds(
             }
             tried += ids.len()
         }
-        if full && remaining_stage_s(world, t0, deadline_ms) > 0.25 {
+        if full && deadline_ms > FAST_POLISH_WORK_MS && remaining_stage_s(world, t0, deadline_ms) > 0.25 {
             tried += score_linked_gems(world, spec, stage, gear, t0, deadline_ms, st, base, floor, spent, mut moves, mut scores)
             if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.evals += tried; out.checked += tried.to_i32(); out.stop = .TimeLimit; return out }
         }

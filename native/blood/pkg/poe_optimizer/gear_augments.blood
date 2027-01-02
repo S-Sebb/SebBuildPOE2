@@ -12,20 +12,25 @@ priv fn takes_augments(it: sebbuild.poe_types.LiteralItem) -> bool {
 priv fn priced_socket_alternatives(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState, it: sebbuild.poe_types.LiteralItem,
-    mut out: Vec<sebbuild.poe_types.LiteralItem>,
+    mut out: Vec<sebbuild.poe_types.LiteralItem>, append_only: bool = false,
 ) {
     if stage.stage_num < 2i32 || !takes_augments(it) { return }
     // A corrupted item without an implicit got another socket instead.
     let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, it, it.corrupted && it.corrupted_implicit_lines.is_empty())
     if cap <= 0i32 || it.augments.len().to_i32() > cap { return }
     let sockets = Vec.new<u64>()
-    let seen = Vec.new<str>()
-    for i in 0u64..it.augments.len() {
-        if seen.contains(it.augments[i]) { continue }
-        seen.push(it.augments[i].clone())
-        sockets.push(i)
+    if append_only {
+        if it.augments.len().to_i32() < cap { sockets.push(it.augments.len()) }
+        else { return }
+    } else {
+        let seen = Vec.new<str>()
+        for i in 0u64..it.augments.len() {
+            if seen.contains(it.augments[i]) { continue }
+            seen.push(it.augments[i].clone())
+            sockets.push(i)
+        }
+        if it.augments.len().to_i32() < cap { sockets.push(it.augments.len()) }
     }
-    if it.augments.len().to_i32() < cap { sockets.push(it.augments.len()) }
     for ad in world.items.augments.view_of() {
         if ad.unparsed_count != 0i32 || (ad.global_effects.is_empty() && ad.local_effects.is_empty()) { continue }
         if it.corrupted && binds_to_socket(world, ad.id) { continue }

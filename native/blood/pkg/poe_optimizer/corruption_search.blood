@@ -122,7 +122,7 @@ priv fn append_extra_socket(
     more.corrupted_implicit_lines = []
     more.socket_count = corr
     let made = Vec.new<sebbuild.poe_types.LiteralItem>()
-    priced_socket_alternatives(world, stage, st, more, mut made)
+    priced_socket_alternatives(world, stage, st, more, mut made, true)
     for m in made.view_of() {
         if m.augments.len().to_i32() != corr || binds_to_socket(world, m.augment_ids[ord.to_u64()]) { continue }
         out.push(PolishMove { item: .Some(m.clone()) })
