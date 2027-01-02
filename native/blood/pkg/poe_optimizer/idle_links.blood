@@ -25,7 +25,7 @@ priv fn keeps_floors(pool: FinalistPool, was: sebbuild.poe_types.SimResult, now:
 priv fn refill_link(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
-    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, i: u64, mut pool: FinalistPool,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, i: u64, fast: bool, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> (bool, u64) needs { std.tasks.Tasks } {
     let trials = Vec.new<sebbuild.poe_types.BuildState>()
@@ -49,14 +49,16 @@ priv fn refill_link(
     order.sort_by({ (x: u64, y: u64) -> std.Ordering =>
         if quick[x].objective > quick[y].objective { .Less } else if quick[x].objective < quick[y].objective { .Greater } else { .Equal }
     })
-    // A link can leave the short score alone and still help the full one, so a finished
-    // build tries them all. Trials that replay alike share the result.
+    // A link can leave the short score alone and still help the full one, so a full run
+    // tries them all. In fast mode, replay only the top `REFILL_GROUP` short-scored
+    // candidates so filling empty sockets stays bounded well inside the stage budget.
     let scoring = pool.scoring_stage.clone()
-    let groups = [k for k in 0u64..order.len() if k % REFILL_GROUP == 0u64]
+    let replay_n = if fast { std.num.min(order.len(), REFILL_GROUP) } else { order.len() }
+    let groups = [k for k in 0u64..replay_n if k % REFILL_GROUP == 0u64]
     let measured = std.tasks.par_map_dynamic<u64, Vec<sebbuild.poe_types.SimResult>>(groups.view_of(), 1u64, |first| {
         let memo = sebbuild.poe_sim.TimelineMemo { capacity: 48u64 }
         let out = Vec.new<sebbuild.poe_types.SimResult>()
-        for k in first..std.num.min(first + REFILL_GROUP, order.len()) {
+        for k in first..std.num.min(first + REFILL_GROUP, replay_n) {
             let r = quick[order[k]].clone()
             r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, scoring, trials[order[k]])
             sebbuild.poe_sim.enforce_final_skill_roles(scoring, trials[order[k]], mut r)
@@ -67,14 +69,18 @@ priv fn refill_link(
     })
     let results = Vec.new<sebbuild.poe_types.SimResult>()
     for g in measured.view_of() { for r in g.view_of() { results.push(r.clone()) } }
-    let best = order.len()
+    let best = replay_n
+    let keep_mana = mana_sustainable(score)
     let dead = dead_passive_count(world, spec, bundle, kw_table, st)
-    for k in 0u64..order.len() {
+    for k in 0u64..replay_n {
+        let bar = if best < replay_n { results[best].objective } else { score.objective + 0.000001 }
+        if !results[k].legal || results[k].objective <= bar { continue }
+        if keep_mana && !mana_sustainable(results[k]) { continue }
+        if !keeps_floors(pool, score, results[k]) || has_stale_supports(world.gems, trials[order[k]]) { continue }
         if dead_passive_count(world, spec, bundle, kw_table, trials[order[k]]) > dead { continue }
-        let bar = if best < order.len() { results[best].objective } else { score.objective + 0.000001 }
-        if results[k].legal && results[k].objective > bar && keeps_floors(pool, score, results[k]) && !has_stale_supports(world.gems, trials[order[k]]) { best = k }
+        best = k
     }
-    if best == order.len() { return (false, trials.len()) }
+    if best == replay_n { return (false, trials.len()) }
     st = trials[order[best]].clone()
     score = measure_or_reuse(world, spec, st, quick[order[best]], mut pool)
     (true, trials.len() + 1u64)
@@ -193,7 +199,7 @@ fn drop_idle_links(
         }
         let refilled = false
         for i in open {
-            let (filled, k) = refill_link(world, spec, stage, bundle, kw_table, i, mut pool, mut st, mut score)
+            let (filled, k) = refill_link(world, spec, stage, bundle, kw_table, i, false, mut pool, mut st, mut score)
             evals += k
             if filled { refilled = true }
         }
@@ -217,7 +223,7 @@ fn fill_open_links(
     for i in 0u64..st.skills.len() {
         while st.skills[i].enabled && st.skills[i].supports.len().to_i32() < stage.max_links - 1i32
             && (st.skills[i].role == "herald" || st.skills[i].name == st.primary_clear_skill || st.skills[i].name == st.primary_boss_skill) {
-            let (filled, n) = refill_link(world, spec, stage, bundle, kw_table, i, mut pool, mut st, mut score)
+            let (filled, n) = refill_link(world, spec, stage, bundle, kw_table, i, true, mut pool, mut st, mut score)
             evals += n
             if !filled { break }
         }
@@ -260,14 +266,17 @@ fn fill_spare_spirit(
             if r.legal && r.objective > short { measure_finalist(world, spec, scoring, t, r) } else { r.legal = false; r }
         })
         evals += trials.len() + 1u64
+        let keep_mana = mana_sustainable(score)
         let dead = dead_passive_count(world, spec, bundle, kw_table, st)
         let best: Option<u64> = .None
         let bar = now + 0.000001
         for k in 0u64..trials.len() {
-            if measured[k].legal && measured[k].objective > bar && keeps_floors(pool, score, measured[k]) && dead_passive_count(world, spec, bundle, kw_table, trials[k]) <= dead {
-                best = .Some(k)
-                bar = measured[k].objective
-            }
+            if !measured[k].legal || measured[k].objective <= bar { continue }
+            if keep_mana && !mana_sustainable(measured[k]) { continue }
+            if !keeps_floors(pool, score, measured[k]) { continue }
+            if dead_passive_count(world, spec, bundle, kw_table, trials[k]) > dead { continue }
+            best = .Some(k)
+            bar = measured[k].objective
         }
         let .Some(k) = best else { break }
         st = trials[k].clone()

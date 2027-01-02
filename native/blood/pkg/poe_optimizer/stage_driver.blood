@@ -2752,6 +2752,20 @@ priv fn run_ele_res_deficit_repair_pass(
     let changed = false
     let evals = 0u64
     let ele_tgt: f64 = 75.0
+    if stage.require_ele_res_cap {
+        let has_zero_ele = for it in cur_st.items.view_of() {
+            if sebbuild.poe_opt_gear_assembly.item_disables_ele_res(it) { break true }
+        } else { false }
+        if has_zero_ele {
+            let (fit_st, fit_res, fit, n) = replace_unique_against_res(world, spec, stage, cur_st, cur_res)
+            evals = evals + n
+            if fit {
+                cur_st = fit_st
+                cur_res = fit_res
+                changed = true
+            }
+        }
+    }
     let act_res_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
     for _res_try in 0i32..8i32 {
         let r_snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
@@ -2875,14 +2889,15 @@ priv fn replace_unique_against_res(
     let ci = is_ci_active(st)
     for it in st.items.view_of() {
         if it.rarity != .Unique { continue }
+        let disables_ele = sebbuild.poe_opt_gear_assembly.item_disables_ele_res(it)
         let .Some(rare) = resynth_rare_for_ehp(world.items, stage, ci, it.slot, it, stage.min_item_rarity > 0.0) else { continue }
         let .Some(fin) = finalize_item_preserving_ilvl(world.items, rare) else { continue }
         let cand = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, fin)
         if !stage_budget_ok(world.economy, cand, stage) { continue }
         let r = eval_state(world, spec, stage, cand)
         evals = evals + 1u64
-        if r.legality_errors.len() > res.legality_errors.len() { continue }
-        if min_ele_res_for_sim(r) > min_ele_res_for_sim(best) + 1.0 {
+        if !disables_ele && r.legality_errors.len() > res.legality_errors.len() { continue }
+        if disables_ele || min_ele_res_for_sim(r) > min_ele_res_for_sim(best) + 1.0 {
             best_st = restore_asc_choices(st, cand)
             best = r
             found = true

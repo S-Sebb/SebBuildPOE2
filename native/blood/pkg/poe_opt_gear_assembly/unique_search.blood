@@ -33,6 +33,19 @@ pub fn legal_uniques_with_line(
     out
 }
 
+pub fn lines_disable_ele_res(lines: [str]) -> bool {
+    for ln in lines {
+        if sebbuild.poe_types.norm_key(ln).trim() == "you have no elemental resistances" {
+            return true
+        }
+    }
+    false
+}
+
+pub fn item_disables_ele_res(it: sebbuild.poe_types.LiteralItem) -> bool {
+    it.rarity == .Unique && lines_disable_ele_res(it.unique_lines.view_of())
+}
+
 fn search_unique_items(
     cat: sebbuild.poe_catalog.Catalog,
     db: sebbuild.poe_items.ItemDatabase,

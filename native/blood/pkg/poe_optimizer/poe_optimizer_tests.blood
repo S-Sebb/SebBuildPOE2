@@ -5970,6 +5970,15 @@ test "MAA shared Eviscerate uses three paid slots with Engage on packs and bosse
             // An older build, kept only for its skills. The size of hit it survives does not matter here.
             stage.min_phys_hit = 0.0
             let st = saved.results.stages[i].state.clone()
+            if i == 9u64 {
+                // Frozen Chase snapshot predates the single-Vaal-outcome rule (chest has both corrupted implicit and 3 augments).
+                for k in 0u64..st.items.len() {
+                    if st.items[k].slot == .Body {
+                        st.items[k].corrupted_implicit_lines = []
+                        st.items[k].global_stats = []
+                    }
+                }
+            }
             let sim = eval_state(world, spec, stage, st)
             sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut sim)
             assert !sim.legal
@@ -6065,6 +6074,13 @@ test "secondary replay recovers an unlinked Frenzy generator and keeps beneficia
         stage.min_phys_hit = 0.0
         let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
         let st = saved.results.stages[9u64].state.clone()
+        // Frozen Chase snapshot predates the single-Vaal-outcome rule (chest has both corrupted implicit and 3 augments).
+        for k in 0u64..st.items.len() {
+            if st.items[k].slot == .Body {
+                st.items[k].corrupted_implicit_lines = []
+                st.items[k].global_stats = []
+            }
+        }
         // supports_1.0.1.json:21315-21349,44745-44761. Both conditions
         // apply, so the generator cannot open with an empty Glory pool.
         st.primary_clear_skill = "Eviscerate"
