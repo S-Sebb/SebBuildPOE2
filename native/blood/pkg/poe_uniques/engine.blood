@@ -924,6 +924,7 @@ fn level_ok(req: i32, stage: sebbuild.poe_types.StageSpec) -> bool {
 }
 
 fn has_legal_card(e: UniqueEntry, stage: sebbuild.poe_types.StageSpec) -> bool {
+    for line in e.explicit_lines { if sebbuild.poe_types.line_grants_banned_keystone(line) { return false } }
     let tier_ok = tier_rank(e.min_tier) <= tier_rank(stage.tier)
     if e.cards.is_empty() { return tier_ok && level_ok(e.req_lv, stage) }
     for card in e.cards {

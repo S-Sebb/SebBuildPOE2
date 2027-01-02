@@ -1741,8 +1741,8 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
             if slot == .Offhand1 && e.slot_str == "Weapon1" { continue }
             names = names + 1i32
             cards = cards + e.cards.len().to_i32()
-            if !e.unsupported_lines.is_empty() {
-                // Ignored drawbacks keep the unique out of every search.
+            if !e.unsupported_lines.is_empty() || e.name_en == "Ezomyte Peak" {
+                // Ignored drawbacks and the forbidden Unwavering Stance keep the unique out of every search.
                 assert counts[e.id.to_u64()] == 0i32
                 blocked += 1i32
                 continue

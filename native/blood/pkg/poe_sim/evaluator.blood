@@ -11780,6 +11780,7 @@ priv fn validate_with_jewel_bundles(
         if it.rarity != .Unique && world.items.find_base(it.base_name) is .Some(id) && world.items.hidden_base(id) {
             errors.push("Hidden equipment base ${it.base_name} cannot be used as ordinary gear")
         }
+        if sebbuild.poe_types.item_grants_banned_keystone(it) { errors.push("${it.name} grants the forbidden Unwavering Stance") }
         // uniques_1.0.json lines whose drawback or legality rule we ignore.
         for sd in it.global_stats.view_of() {
             if sd.val <= 0.0 { continue }
@@ -12105,6 +12106,12 @@ priv fn validate_with_jewel_bundles(
     active_ws_list.push(2u8)
     if ws3_active {
         active_ws_list.push(3u8)
+    }
+    for jr in state.jewels.view_of() {
+        if sebbuild.poe_types.line_grants_banned_keystone(jr.keystone_name) { errors.push("${jr.name} grants the forbidden Unwavering Stance") }
+    }
+    for nodes in [state.shared_nodes.view_of(), state.ws1_nodes.view_of(), state.ws2_nodes.view_of(), state.ws3_nodes.view_of(), state.disconnected_nodes.view_of()] {
+        for nid in nodes { if nid == sebbuild.poe_types.BANNED_PASSIVE { errors.push("The tree takes the forbidden Unwavering Stance"); break } }
     }
     if !state.jewels.is_empty() || !state.disconnected_nodes.is_empty() {
         let poe_jwls = Vec.new<sebbuild.poe_jewels.Jewel>()
