@@ -13957,8 +13957,9 @@ priv fn evaluate_ordered_windows(
     let clear_set = primary_weapon_mask(state, false)
     obj_ex.swaps_for_boss = boss_set != 0u8 && clear_set != 0u8 && boss_set != clear_set
     obj_ex.new_attacks = new_main_attacks(stage.previous_attacks.view_of(), state)
-    obj_ex.cbt_ehp_ws1 = cbt_ehp_ws1
-    obj_ex.cbt_ehp_ws2 = cbt_ehp_ws2
+    // Do not reward combat EHP padded onto a weapon set that no fight ever switches to.
+    obj_ex.cbt_ehp_ws1 = if (played & 1u8) != 0u8 || (played & 2u8) == 0u8 { cbt_ehp_ws1 } else { cbt_ehp_ws2 }
+    obj_ex.cbt_ehp_ws2 = if (played & 2u8) != 0u8 || (played & 1u8) == 0u8 { cbt_ehp_ws2 } else { cbt_ehp_ws1 }
     obj_ex.ci_ws1 = (ws1_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     obj_ex.ci_ws2 = (ws2_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     obj_ex.blood_magic_both = ((ws1_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64)
