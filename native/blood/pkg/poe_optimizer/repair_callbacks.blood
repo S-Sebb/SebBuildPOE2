@@ -1435,23 +1435,13 @@ pub fn build_iir_rare_cands(
     }
     let max_lv = if stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
     let base_ids = Vec.new<u16>()
-    if slot == .Ring1 || slot == .Ring2 {
-        match item_db.find_base("Gold Ring") {
-            .Some(gid) => {
-                if item_db.bases[gid.to_u64()].req_lv <= max_lv {
-                    push_unique_base_id(mut base_ids, gid)
-                }
-            },
-            .None => (),
-        }
-    } else if slot == .Amulet {
-        match item_db.find_base("Gold Amulet") {
-            .Some(gid) => {
-                if item_db.bases[gid.to_u64()].req_lv <= max_lv {
-                    push_unique_base_id(mut base_ids, gid)
-                }
-            },
-            .None => (),
+    if slot == .Ring1 || slot == .Ring2 || slot == .Amulet {
+        for i in 0u64..item_db.bases.len() {
+            let base = item_db.bases[i]
+            if base.item_class != cls || base.req_lv > max_lv { continue }
+            for line in base.implicit_lines.view_of() {
+                if line.contains("Rarity of Items found") { push_unique_base_id(mut base_ids, i.to_u16()) }
+            }
         }
     } else {
         match best_ehp_armour_base_id(item_db, stage, slot, ci_active, cur_it.base_name) {
