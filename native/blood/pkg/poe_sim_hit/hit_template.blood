@@ -1963,14 +1963,21 @@ pub fn build_skill_hit_template_with_opts(
     let invert_ele_res: bool = opts.invert_enemy_ele_res || sup_invert_ele_res
 
     let global_more: f64 = sup_more_dmg
+    let sk_nk_ht: str = sebbuild.poe_types.norm_key(skill.name)
     if skill.max_stages > 1i32 && skill.more_per_stage > 0.0 {
         // Worldcutter.txt:63-65 & act_str.lua:28240 (poe_mechanics/skills.blood:224-230):
         // Standard quality grants (0-100)% increased Stun Threshold while using Skill.
         // Gemling alternate quality grants (0-50)% more Damage per additional Stage
         // (+2.5% per quality, truncated via quality_stat_trunc).
+        // Supercharged Slam (act_str.lua): quality grants +0.05 max stages per 1% Q (+1 at 20% Q).
+        let eff_max_stages: i32 = skill.max_stages + (if sk_nk_ht == "supercharged slam" && eq.quality > 0i32 {
+            eq.quality / 20i32
+        } else {
+            0i32
+        })
         let q_per_stage_pct: f64 = if opts.quality_more_per_stage > 0.0 {
             opts.quality_more_per_stage * 100.0
-        } else if opts.gemling_alt_quality && sebbuild.poe_types.norm_key(skill.name) == "worldcutter" {
+        } else if opts.gemling_alt_quality && sk_nk_ht == "worldcutter" {
             2.5
         } else {
             0.0
@@ -1981,7 +1988,7 @@ pub fn build_skill_hit_template_with_opts(
             0.0
         }
         let eff_more_per_stage: f64 = skill.more_per_stage + q_bonus
-        global_more = global_more * (1.0 + (skill.max_stages - 1i32).to_f64() * eff_more_per_stage)
+        global_more = global_more * (1.0 + (eff_max_stages - 1i32).to_f64() * eff_more_per_stage)
     }
     if skill.is_attack {
         let la_pct: f64 = sb.get(sebbuild.poe_types.STAT_LESS_ATTACK_DMG_PCT)
@@ -2000,8 +2007,13 @@ pub fn build_skill_hit_template_with_opts(
     let eff_more_cold: f64 = sup_more_cold
     let eff_more_light: f64 = sup_more_light
 
+    let boneshatter_q_phys: f64 = if sk_nk_ht == "boneshatter" && eq.quality > 0i32 {
+        1.0 + eq.quality.to_f64() / 100.0
+    } else {
+        1.0
+    }
     let base_more_by_type: [f64; 5] = [
-        sup_more_phys * opts.non_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 }),
+        sup_more_phys * opts.non_ele_dmg_mult * boneshatter_q_phys * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 }),
         sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_fire * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT) / 100.0) } else { 1.0 }),
         sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_cold * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT) / 100.0) } else { 1.0 }),
         sup_more_ele * opts.extra_more_ele_dmg_mult * eff_more_light * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_LIGHT_DMG_PCT) / 100.0) } else { 1.0 }),
@@ -2188,6 +2200,12 @@ pub fn build_skill_hit_template_with_opts(
         + opts.extra_inc_cdr_pct
     let cdr_rate: f64 = std.f64.max(0.25, (1.0 + base_cdr_inc_pct / 100.0) * raw_more_cdr)
     let cdr_inc_pct: f64 = (cdr_rate - 1.0) * 100.0
+    let forge_hammer_q_cdr: f64 = if sk_nk_ht == "forge hammer" && eq.quality > 0i32 {
+        0.5 * eq.quality.to_f64()
+    } else {
+        0.0
+    }
+    let eff_cdr_rate: f64 = cdr_rate + forge_hammer_q_cdr / 100.0
     let flat_cd_delta_s: f64 = -sb.get(sebbuild.poe_types.STAT_EX_TEMPORALIS_CDR_S)
     let base_cd_raw_s: f64 = skill.cooldown_s + opts.extra_added_cooldown_s
     let base_cd_s: f64 = if base_cd_raw_s > 0.0 {
@@ -2201,7 +2219,7 @@ pub fn build_skill_hit_template_with_opts(
         0.0
     }
     let eff_cd_s: f64 = if base_cd_s > 0.0 {
-        let scaled = base_cd_s / cdr_rate
+        let scaled = base_cd_s / eff_cdr_rate
         if flat_cd_delta_s < 0.0 { std.f64.max(0.10, scaled) } else { scaled }
     } else {
         0.0
@@ -2213,7 +2231,14 @@ pub fn build_skill_hit_template_with_opts(
         (1.0 + (sb.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_INC) + sup_armour_break_inc_pct) / 100.0) * raw_more_ab,
     )
     // Priority-1 `data/poe2db_1.0/Engage.txt:53,66`: Engage has innate 100% more Stun buildup.
-    let skill_stun_buildup_more: f64 = if sebbuild.poe_types.norm_key(skill.name) == "engage" { 2.0 } else { 1.0 }
+    // Rolling Slam First Slam (act_str.lua): active_skill_hit_damage_stun_multiplier_+%_final = 50.
+    let skill_stun_buildup_more: f64 = if sk_nk_ht == "engage" {
+        2.0
+    } else if sk_nk_ht == "rolling slam" {
+        1.5
+    } else {
+        1.0
+    }
     let stun_buildup_more_mult: f64 = skill_stun_buildup_more * sup_stun_buildup_more_mult
 
     // Penetration & ignore resistance flags.
@@ -2351,7 +2376,14 @@ pub fn build_skill_hit_template_with_opts(
     if opts.has_ngamahu && skill.is_spell {
         procs.ancestral_more = std.f64.max(procs.ancestral_more, 0.30)
     }
-    eff_echo_hit_mult = eff_echo_hit_mult + procs.aftershock_chance
+    let mace_q_aftershock: f64 = if eq.quality > 0i32 && sk_nk_ht == "volcanic fissure" {
+        0.60 * eq.quality.to_f64() / 100.0
+    } else if eq.quality > 0i32 && sk_nk_ht == "stampede" {
+        eq.quality.to_f64() / 100.0
+    } else {
+        0.0
+    }
+    eff_echo_hit_mult = eff_echo_hit_mult + procs.aftershock_chance + mace_q_aftershock
     if procs.chunks_on_slice > 0.0 && !opts.is_boss_ctx {
         // GGPK sup_dex.lua:6639-6658 TriggeredSupportDismemberPlayer.
         // Approximate using host level and #133's 35% clear overlap.

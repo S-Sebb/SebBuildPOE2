@@ -1790,6 +1790,7 @@ pub struct TimelineConfig {
     pub pb_storage_rate: f64 = 0.0,
     pub pb_max_stored: f64 = 0.0,
     pub siphon_infusion_chance: f64 = 0.0,
+    pub mace_cfg: MaceSlamConfig = MaceSlamConfig {},
 }
 
 @derive(Copy, Eq)
@@ -2165,6 +2166,7 @@ pub struct TimelineState {
     // Bhatair's Vengeance 15s buff triggered when the supported skill Freezes a target.
     pub bhatair_until: f64 = -1.0,
     pub bhatair_rage_snapshot: f64 = 0.0,
+    pub mace: MaceSlamState = MaceSlamState {},
 }
 
 // Darkness.txt:102–107 and https://poe2db.tw/us/Darkness. Gains take

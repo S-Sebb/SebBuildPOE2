@@ -724,6 +724,7 @@ priv fn advance_idle_step(
     let disk_from = st.total_direct_dmg
     step_sand_disks(mut st, cfg, mut session, t_next, t_next, is_boss)
     if cfg.orbit.hits > 0.0 { step_orbit(mut st, cfg, mut session, t_next, t_next, is_boss, false) }
+    if mace_is_enabled(cfg.mace_cfg) { step_mace_slams(mut st, cfg, mut session, t_next, t_next, is_boss) }
     let disk_damage = st.total_direct_dmg - disk_from
     deplete_weakness(mut st, disk_damage)
     process_expired_wind_blades_session(mut st, cfg, mut session, t_next)
@@ -1973,6 +1974,10 @@ pub fn simulate_timeline_with_ctx<C>(
         )
         step_sand_disks(mut st, cfg, mut session, t, t + dt, true)
         if cfg.orbit.hits > 0.0 { step_orbit(mut st, cfg, mut session, t, t + dt, true, true) }
+        if mace_is_enabled(cfg.mace_cfg) {
+            on_mace_swing(mut st, cfg, mut session, t, true)
+            step_mace_slams(mut st, cfg, mut session, t, t + dt, true)
+        }
 
         // Shocked ground uptime
         if sg_active {

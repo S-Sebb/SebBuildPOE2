@@ -1,0 +1,38 @@
+// Tests verifying Mace weapon-class legality (1H/2H/DW Maces vs Swords, and 2H-only slams).
+namespace sebbuild.poe_catalog
+
+priv fn mk_mace_skill_stub(name: str, mask: u32) -> sebbuild.poe_types.SkillSpec {
+    sebbuild.poe_types.SkillSpec {
+        id: 1u16, name: name.clone(), name_zh_tw: "", metadata_id: "", gem_class: "Skill Gems",
+        is_attack: true, is_spell: false, is_melee: true, is_projectile: false, is_aoe: true,
+        is_spirit: false, is_triggered: false, is_warcry: false, is_curse: false, is_mark: false,
+        is_herald: false, is_channelled: false, is_travel: false, requires_dual_wield: false,
+        must_be_both_weapon_sets: false, attack_speed_mult: 1.0, base_cast_time_s: 1.0,
+        cooldown_s: 0.0, base_spirit: 0.0, tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(), weapon_class_mask: mask,
+        levels: [],
+    }
+}
+
+test "Mace skill weapon-class legality accepts 1H/2H maces and enforces 2H-only slams" {
+    let any_mace = mk_mace_skill_stub("Boneshatter", WC_ONE_HAND_MACES | WC_TWO_HAND_MACES)
+    let two_h_only = mk_mace_skill_stub("Supercharged Slam", WC_TWO_HAND_MACES)
+    let starborn = mk_mace_skill_stub("Starborn Onslaught", WC_TWO_HAND_MACES)
+    let mace_strike_fallback = mk_mace_skill_stub("Mace Strike", 0u32)
+
+    assert skill_weapon_requirements_ok(any_mace, ["One Hand Maces"], false)
+    assert skill_weapon_requirements_ok(any_mace, ["Two Hand Maces"], false)
+    assert skill_weapon_requirements_ok(any_mace, ["One Hand Maces"], true)
+    assert !skill_weapon_requirements_ok(any_mace, ["One Hand Swords"], false)
+    assert !skill_weapon_requirements_ok(any_mace, ["Daggers"], false)
+
+    assert !skill_weapon_requirements_ok(two_h_only, ["One Hand Maces"], false)
+    assert skill_weapon_requirements_ok(two_h_only, ["Two Hand Maces"], false)
+    assert !skill_weapon_requirements_ok(starborn, ["One Hand Maces"], true)
+    assert skill_weapon_requirements_ok(starborn, ["Two Hand Maces"], false)
+
+    // Fallback table in known_skill_weapon_mask also handles Mace Strike cleanly.
+    assert skill_weapon_requirements_ok(mace_strike_fallback, ["One Hand Maces"], false)
+    assert skill_weapon_requirements_ok(mace_strike_fallback, ["Two Hand Maces"], false)
+    assert !skill_weapon_requirements_ok(mace_strike_fallback, ["One Hand Axes"], false)
+}

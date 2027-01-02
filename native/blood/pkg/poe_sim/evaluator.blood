@@ -9586,10 +9586,54 @@ priv fn run_template_timeline_impl(
         if rflags.engage_off_packs { util.has_engage_ws3 = false }
         if rflags.rd_off_packs { util.has_rd_sword = false }
     }
+    let mace_kind = sebbuild.poe_sim_timeline.mace_skill_kind(sk_low)
+    let mace_cfg = if mace_kind != .None {
+        let prim_ad = std.f64.max(1.0, tpl.ad_scale * 100.0)
+        let sec_ad = sebbuild.poe_gems.mace_secondary_attack_dmg_pct(sk_spec.name, eff_gem_lv)
+        let sec_dmg = if sec_ad > 0.0 { base_hb.total_post_mit * sec_ad / prim_ad } else { 0.0 }
+        let q_eff = std.num.max(0i32, eq_skill.quality + sup_meta.gem_quality_bonus)
+        sebbuild.poe_sim_timeline.MaceSlamConfig {
+            kind: mace_kind,
+            gem_lv: eff_gem_lv,
+            quality: q_eff,
+            is_unique_target: is_boss,
+            is_rare_or_unique: is_boss || scenario.is_expedition(),
+            aftershock_dmg: match mace_kind {
+                .Earthquake => sec_dmg,
+                .Stampede => base_hb.total_post_mit * 40.0 / prim_ad,
+                .SuperchargedSlam => base_hb.total_post_mit,
+                _ => 0.0,
+            },
+            shockwave_dmg: match mace_kind {
+                .Boneshatter | .Earthshatter | .MoltenForge | .Sunder => sec_dmg,
+                _ => 0.0,
+            },
+            second_slam_dmg: match mace_kind {
+                .RollingSlam | .PerfectStrike | .Stampede => sec_dmg,
+                _ => 0.0,
+            },
+            star_fall_dmg: if mace_kind == .StarbornOnslaught { sec_dmg } else { 0.0 },
+            anchor_drop_dmg: if mace_kind == .AnchorDrop { base_hb.total_post_mit } else { 0.0 },
+            anchor_drop_cd_s: 2.0,
+            max_patches: sebbuild.poe_gems.mace_earthquake_max_patches(eff_gem_lv).to_i32(),
+            max_fissures: if mace_kind == .ForgeHammer { 10i32 } else { 8i32 },
+            max_spikes: sebbuild.poe_gems.mace_earthshatter_max_spikes(eff_gem_lv).to_i32(),
+            supercharged_stages: 3i32,
+            star_fall_count: 20i32,
+            detonation_s: 4.0 * skill_dur_mult,
+            fissure_dur_s: (if mace_kind == .VolcanicFissure { 12.0 } else { 8.0 }) * skill_dur_mult,
+            anvil_dur_s: 10.0 * skill_dur_mult,
+            anvil_hit_limit: 6i32,
+            glory_required: 20.0,
+        }
+    } else {
+        sebbuild.poe_sim_timeline.MaceSlamConfig {}
+    }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         procs: merge_support_proc_cfg(sup_meta, rflags.extra_procs, enemy, eff_gem_lv),
         max_ec: std.num.max(0i32, 3i32 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_ENDURANCE_CHARGES).to_i32()),
         replay: replay,
+        mace_cfg: mace_cfg,
         volley: volley,
         orbit: if sk_low == "blade vortex" {
             sebbuild.poe_sim_timeline.orbit_skill(eff_gem_lv, std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64()), rflags.gemling_alt_quality)

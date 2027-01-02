@@ -32,6 +32,7 @@ pub struct Swing {
 }
 
 pub fn swing_of(skill: str) -> Swing {
+    if mace_swing_of(skill) is .Some(ms) { return ms }
     match skill {
         "dagger stab" => Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, ambush_dash_m: 6.8, landing_m: -0.2 },
         "viper strike" => Swing {

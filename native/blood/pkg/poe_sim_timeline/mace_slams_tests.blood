@@ -1,0 +1,128 @@
+// Unit tests for all Mace slam/aftershock/fissure/heavy-stun/stage/star-fall timeline mechanics.
+namespace sebbuild.poe_sim_timeline
+
+test "all 17 Mace skills have dedicated swing geometry" {
+    let names: [str; 17] = [
+        "mace strike", "boneshatter", "earthquake", "earthshatter", "rolling slam",
+        "armour breaker", "molten forge", "perfect strike", "leap slam",
+        "volcanic fissure", "forge hammer", "sunder", "stampede",
+        "supercharged slam", "hammer of the gods", "anchor drop", "starborn onslaught",
+    ]
+    for nm in names {
+        assert mace_swing_of(nm) is .Some(_)
+        let sw = swing_of(nm)
+        assert sw.range_m > 0.0 && sw.arc_deg > 0.0
+    }
+    assert swing_of("leap slam").dash_m == 6.0
+    assert swing_of("stampede").dash_m == 5.3
+    assert swing_of("perfect strike").range_m == 3.5
+}
+
+test "Earthquake caps Jagged Ground patches and detonates after 4s" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.mace_cfg = MaceSlamConfig {
+        kind: .Earthquake,
+        max_patches: 4i32,
+        quality: 0i32,
+        detonation_s: 4.0,
+        aftershock_dmg: 250.0,
+    }
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    for k in 0i32..6i32 {
+        on_mace_swing(mut st, cfg, mut session, k.to_f64() * 0.2, true)
+    }
+    // Max 4 active patches at Lv20 Q0.
+    assert st.mace.patch_len == 4i32
+    step_mace_slams(mut st, cfg, mut session, 1.0, 3.5, true)
+    assert st.mace.aftershocks_fired == 0i32
+    step_mace_slams(mut st, cfg, mut session, 3.5, 5.0, true)
+    assert st.mace.aftershocks_fired == 4i32
+    assert std.f64.abs(st.total_direct_dmg - 1000.0) < 1e-6
+}
+
+test "Boneshatter shockwave triggers on Heavy Stun with Unique bonus and Endurance Charges" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.mace_cfg = MaceSlamConfig {
+        kind: .Boneshatter,
+        is_unique_target: true,
+        is_rare_or_unique: true,
+        shockwave_dmg: 100.0,
+        anchor_drop_dmg: 500.0,
+        anchor_drop_cd_s: 2.0,
+    }
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    notify_heavy_stun_at(mut st, 1.0, 3.0)
+    step_mace_slams(mut st, cfg, mut session, 1.0, 1.1, true)
+    // Boneshatter: 100 * 1.5 (Unique) = 150 + 3 Endurance Charges; Tidebreaker Anchor Drop: 500.
+    assert st.mace.shockwaves_fired == 1i32
+    assert st.mace.endurance_granted == 3i32
+    assert st.mace.anchors_fired == 1i32
+    assert std.f64.abs(st.total_direct_dmg - 650.0) < 1e-6
+    // Second heavy stun within 2s CD fires Boneshatter shockwave again, but Anchor Drop is on CD.
+    notify_heavy_stun_at(mut st, 2.0, 3.0)
+    step_mace_slams(mut st, cfg, mut session, 2.0, 2.1, true)
+    assert st.mace.shockwaves_fired == 2i32
+    assert st.mace.anchors_fired == 1i32
+    assert std.f64.abs(st.total_direct_dmg - 800.0) < 1e-6
+}
+
+test "Supercharged Slam chains expanding aftershocks and Starborn Onslaught drops stars" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.mace_cfg = MaceSlamConfig {
+        kind: .SuperchargedSlam,
+        supercharged_stages: 3i32,
+        quality: 20i32, // -> 4 stages => 3 aftershocks
+        aftershock_dmg: 200.0,
+    }
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    on_mace_swing(mut st, cfg, mut session, 0.0, true)
+    assert st.mace.aftershock_len == 3i32
+    step_mace_slams(mut st, cfg, mut session, 0.0, 1.0, true)
+    assert st.mace.aftershocks_fired == 3i32
+    assert std.f64.abs(st.total_direct_dmg - 600.0) < 1e-6
+
+    let cfg2 = make_base_cfg(.Boss, 20.0)
+    cfg2.mace_cfg = MaceSlamConfig {
+        kind: .StarbornOnslaught,
+        star_fall_dmg: 50.0,
+        star_fall_count: 20i32,
+        quality: 20i32, // -> 24 stars
+        max_fissures: 8i32,
+    }
+    let st2 = TimelineState.new(cfg2)
+    on_mace_swing(mut st2, cfg2, mut session, 0.0, true)
+    assert st2.mace.fissures_created == 3i32
+    step_mace_slams(mut st2, cfg2, mut session, 0.0, 10.0, true)
+    assert st2.mace.stars_fired == 24i32
+    assert std.f64.abs(st2.total_direct_dmg - 1200.0) < 1e-6
+}
+
+test "Rolling Slam deals 1.5x second slam vs Heavy Stunned and Fissures cap cleanly" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.mace_cfg = MaceSlamConfig {
+        kind: .RollingSlam,
+        second_slam_dmg: 100.0,
+    }
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    on_mace_swing(mut st, cfg, mut session, 0.0, true)
+    assert std.f64.abs(st.total_direct_dmg - 100.0) < 1e-6
+    notify_heavy_stun_at(mut st, 1.0, 3.0)
+    on_mace_swing(mut st, cfg, mut session, 1.5, true)
+    assert std.f64.abs(st.total_direct_dmg - 250.0) < 1e-6
+
+    let cfg_vf = make_base_cfg(.Boss, 20.0)
+    cfg_vf.mace_cfg = MaceSlamConfig {
+        kind: .VolcanicFissure,
+        max_fissures: 8i32,
+        fissure_dur_s: 12.0,
+    }
+    let st_vf = TimelineState.new(cfg_vf)
+    for k in 0i32..6i32 {
+        on_mace_swing(mut st_vf, cfg_vf, mut session, k.to_f64() * 0.5, true)
+    }
+    assert st_vf.mace.fissure_len == 8i32
+}

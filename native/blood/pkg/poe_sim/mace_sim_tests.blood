@@ -1,0 +1,35 @@
+// End-to-end check proving Mace skills load from real GemDB and run through poe_sim hit + timeline.
+namespace sebbuild.poe_sim
+
+test "Mace skills evaluate cleanly through poe_sim_hit and poe_sim_timeline" { provide { std.sys.Host } {
+    let dir = sebbuild.poe_gems.find_poe2db_dir()
+    let db = sebbuild.poe_gems.load_gem_db(dir)?
+    let ws = mk_test_ws_stats_w14b()
+    ws.weapon_crit_pct = 5.0
+    ws.weapon_aps = 1.15
+    ws.weapon_min = [200.0, 0.0, 0.0, 0.0, 0.0]
+    ws.weapon_max = [300.0, 0.0, 0.0, 0.0, 0.0]
+
+    for nm in ["Mace Strike", "Boneshatter", "Earthquake", "Perfect Strike", "Supercharged Slam", "Volcanic Fissure", "Starborn Onslaught"] {
+        let sid = sebbuild.poe_gems.get_skill_by_name(db, nm) ?? 65535u16
+        assert sid != 65535u16
+        let sk = db.skills[sid.to_u64()]
+        let eq = sebbuild.poe_types.EquippedSkill {
+            name: nm.clone(), gem_lv: 20i32, quality: 20i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+        }
+        let opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        let (sc_f, sc_c, sc_l, sc_ch) = sebbuild.poe_gems.skill_inherent_phys_conv(db, nm)
+        opts.skill_conv_phys_fire = sc_f
+        opts.skill_conv_phys_cold = sc_c
+        opts.skill_conv_phys_light = sc_l
+        opts.skill_conv_phys_chaos = sc_ch
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws, sk, eq, [], sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), opts,
+        )
+        let hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+        assert hb.total_post_mit > 0.0
+        assert hb.attack_time_s > 0.0
+        assert sebbuild.poe_sim_timeline.mace_skill_kind(nm) != .None
+        assert sebbuild.poe_sim_timeline.swing_of(nm).range_m > 0.0
+    }
+} }

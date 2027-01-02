@@ -365,7 +365,7 @@ pub fn skill_granting_unique_name(skill_name: str) -> str {
         "flamewalker" => "Birth of Fury",
         // Two_Hand_Swords.txt:57-60 ("Shiversting Bastard Sword ... Grants Skill: Level 2 Arctic Cyclone")
         "arctic cyclone" => "Shiversting",
-        _ => "",
+        other => mace_granting_unique_name(other),
     }
 }
 
@@ -383,7 +383,7 @@ pub fn skill_item_granted_level(skill_name: str) -> i32 {
         "flamewalker" => 9i32,
         // Two_Hand_Swords.txt:60 ("Grants Skill: Level 2 Arctic Cyclone")
         "arctic cyclone" => 2i32,
-        _ => 0i32,
+        other => mace_item_granted_level(other),
     }
 }
 
@@ -2026,6 +2026,7 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         rtemp.spec.levels[i].mana_cost = rtemp_mpm[i] / 60.0
     }
     out.push(rtemp)
+    append_mace_skills(mut out)
     out
 }
 
@@ -2570,7 +2571,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             spec.strike_times = p.strike_times
             spec.dw_strike_times = p.dw_strike_times
         }
-        skill_quality.push(quality_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) ?? Vec.new<GemQuality>())
+        skill_quality.push(quality_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) ?? mace_skill_quality(spec.name))
         skills.push(spec)
         skill_compat.push(sc_meta)
     }

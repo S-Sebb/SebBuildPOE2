@@ -8154,12 +8154,12 @@ test "final skill roles reject unknown hosts, stale hints and stage violations w
         stage.banned_clear_skills = ["Shadow Assault"]
         let st = ch.results.stages[9u64].state.clone()
         let bad = st.clone()
-        bad.skills[1u64].name = "Stampede"
+        bad.skills[1u64].name = "Unknown Stampede"
         bad.skills[1u64].supports = []
-        bad.primary_clear_skill = "Stampede"
+        bad.primary_clear_skill = "Unknown Stampede"
         let res = evaluate_build_state(world, spec, stage, bad)
         assert !res.legal && res.clear_dps == 0.0 && res.exp_clear_dps == 0.0
-        assert has_err_substr(res.legality_errors.view_of(), "Unknown enabled skill Stampede")
+        assert has_err_substr(res.legality_errors.view_of(), "Unknown enabled skill Unknown Stampede")
         let util = st.clone()
         util.skills[util.skills.len() - 1u64].name = "Unknown utility"
         let ru = evaluate_build_state(world, spec, stage, util)

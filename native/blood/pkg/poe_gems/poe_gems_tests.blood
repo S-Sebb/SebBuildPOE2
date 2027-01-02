@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (120 .txt + 36 GGPK supplemental = 156)
-    assert db.skills.len() == 156u64
+    // Active / spirit / meta skills (156 + 17 Mace = 173)
+    assert db.skills.len() == 173u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -288,9 +288,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 156 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 173 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 156u64
+    assert n_skills == 173u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -483,14 +483,14 @@ test "W4-02 active skill Lv 1..40 scaling and secondary damage" { provide { std.
     assert approx_eq((get_skill_level_row(wb, 20i32) ?? wb.levels[0]).attack_dmg_pct, 87.0, 0.001)
     assert approx_eq((get_skill_level_row(wb, 30i32) ?? wb.levels[0]).attack_dmg_pct, 131.0, 0.001)
 
-    // All 120 .txt skills plus the supplemental Eye of Winter reach Lv 40.
+    // All 120 .txt skills plus Eye of Winter and 17 Mace skills reach Lv 40.
     let lv40_count = 0u64
     for sk in db.skills {
         if sk.levels.len() > 0u64 && sk.levels[sk.levels.len() - 1u64].gem_lv == 40i32 {
             lv40_count = lv40_count + 1u64
         }
     }
-    assert lv40_count == 121u64
+    assert lv40_count == 138u64
 } }
 
 test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std.sys.Host } {
@@ -693,7 +693,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
             dw_count = dw_count + 1u64
         }
     }
-    assert restricted_count == 65u64
+    assert restricted_count == 82u64
     assert dw_count == 2u64
 } }
 
@@ -812,10 +812,10 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
         if sk.is_cost_per_second { cps_cnt = cps_cnt + 1u64 }
     }
     // Not Sword Slash and the thrown weapons: only the parts they set off use both.
-    assert dw2_cnt == 14u64
+    assert dw2_cnt == 26u64
     assert banner_cnt == 4u64
     assert meta_cnt == 12u64
-    assert cps_cnt == 4u64
+    assert cps_cnt == 6u64
 
     // Wave 2A Shard W2-S2: verify all 13 newly loaded defensive Spirit & Meta gems
     let w2_specs: [(str, f64, f64, bool); 13] = [
