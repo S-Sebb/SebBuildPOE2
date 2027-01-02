@@ -4,23 +4,6 @@
 // Single-threaded, zero-global, and 100% fork-safe.
 namespace sebbuild.tree_engine
 
-priv fn active_with_swap(full: [u8], c_root: u64, drop_u: i64, add_v: i64, x: i32) -> bool {
-    if x < 0i32 {
-        return false
-    }
-    let xu = x.to_u64()
-    if xu == c_root {
-        return true
-    }
-    if x.to_i64() == add_v {
-        return true
-    }
-    if x.to_i64() == drop_u {
-        return false
-    }
-    full[xu] != 0u8
-}
-
 priv fn rule_ok(
     cui: u64,
     cu_tgt: [i32],
