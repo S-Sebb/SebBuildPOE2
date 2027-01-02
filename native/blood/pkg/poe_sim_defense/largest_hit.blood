@@ -18,6 +18,7 @@ struct LargestHit {
     energy_shield: f64,
     first: f64,          // Runic Ward and Guard, which absorb any type and no bypass avoids
     bypass: f64,         // share of the damage that skips Energy Shield
+    ignore_light_res: bool = false, // Doryani's Prototype (uniques_1.0.json:2195-2200)
 }
 
 // CalcDefence.lua:455-489 (mitigation, Armour's share not rounded) and 606-640 (pools: Chaos first,
@@ -30,7 +31,8 @@ priv fn LargestHit.survives(h: LargestHit, raw: f64) -> bool {
         if part <= 0.0 || (d == 4u64 && h.chaos_immune) { continue }
         let by_armour = if h.armour[d] > 0.0 { h.armour[d] / (h.armour[d] + ARMOUR_RATIO * part) } else { 0.0 }
         let dr = if d == 0u64 { std.f64.clamp(by_armour + h.flat_dr, 0.0, h.max_phys_dr) } else { std.f64.min(by_armour, 0.90) }
-        let taken = part * std.f64.max(0.0, 1.0 - h.res[d] / 100.0) * (1.0 - dr) * h.taken[d]
+        let res = if d == 3u64 && h.ignore_light_res { 0.0 } else { h.res[d] }
+        let taken = part * std.f64.max(0.0, 1.0 - res / 100.0) * (1.0 - dr) * h.taken[d]
         if d == 4u64 { chaos = taken } else { other += taken }
     }
     let on_es = 1.0 - h.bypass

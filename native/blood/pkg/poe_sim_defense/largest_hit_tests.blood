@@ -36,3 +36,37 @@ test "flat reduction, damage taken and bypass enter the largest hit before Armou
     let raging = extras_for_largest_hit(ws, DefenseExtras { rage_effect: 1.5 }, 30.0)
     assert std.f64.abs(compute_defense_for_ws_with(ws, 82i32, false, raging).phys_max_hit - 2000.0 / 1.45) < 0.01
 }
+
+test "Doryani's Prototype with Phys taken as Lightning uses exact LargestHit solver" {
+    let dp = DefenseExtras { has_doryanis_prototype: true }
+    // 50% Phys taken as Lightning with 20% flat additional PDR and no Armour:
+    // Lightning res (-200% vs +75%) must not affect damage taken; flat PDR still reduces the 50% Phys part.
+    // Taken per 1 raw Phys = 0.5 * (1 - 0.20) + 0.5 * 1.0 = 0.90 => max hit = 2000 / 0.90.
+    let stats_neg: [(u16, f64)] = [
+        (sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT, 50.0),
+        (sebbuild.poe_types.STAT_PHYS_DR_PCT, 20.0),
+    ]
+    let ws_neg = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, 0u64)
+    let ws_pos = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    for (id, v) in stats_neg {
+        ws_neg.stats.set(id, v)
+        ws_pos.stats.set(id, v)
+    }
+    let mh_neg = compute_defense_for_ws_with(ws_neg, 82i32, false, dp.clone()).phys_max_hit
+    let mh_pos = compute_defense_for_ws_with(ws_pos, 82i32, false, dp.clone()).phys_max_hit
+    assert std.f64.abs(mh_neg - 2000.0 / 0.90) < 0.05
+    assert std.f64.abs(mh_neg - mh_pos) < 1e-6
+
+    // Exact pool ordering with Chaos shift + ES bypass: 50% Light + 50% Chaos, 0% Chaos res,
+    // 1000 Life, 1000 ES, 20% bypass => ES absorbs Chaos first at 2x cost.
+    // 0.5 * 0.8 = 0.4*raw Chaos hits ES (costing 0.8*raw ES), 0.5 * 0.8 = 0.4*raw Light hits ES (min(0.4*raw, 1000 - 0.8*raw)).
+    // At raw = 1250: ES is fully consumed by Chaos (1000), Light (500) + bypass (250) = 750 < 1000.
+    // Above 1250: entire raw goes past ES into Life except 500 worth of Chaos? No:
+    // es_chaos = 500 => 0.4*raw >= 500 => raw >= 1250; then es_other = 0; life loss = (0.5*raw - 500) + 0.5*raw = raw - 500 = 1000 => raw = 1500.
+    let ws_pool = make_test_ws_stats(1000.0, 1000.0, 0.0, 0.0, 0.0, 75.0, 75.0, -100.0, 0.0, 0u64)
+    ws_pool.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT, 50.0)
+    ws_pool.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS, 50.0)
+    let dp_bp = DefenseExtras { has_doryanis_prototype: true, damage_bypasses_es_frac: 0.2 }
+    let mh_pool = compute_defense_for_ws_with(ws_pool, 82i32, false, dp_bp).phys_max_hit
+    assert std.f64.abs(mh_pool - 1500.0) < 0.05
+}
