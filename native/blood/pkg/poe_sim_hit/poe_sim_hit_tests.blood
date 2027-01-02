@@ -4137,3 +4137,64 @@ test "W2B-M2: shield_skill_flat_phys exact GGPK scaling folded into hit template
     let hit = evaluate_template_hit(tpl, HitDynState.default())
     assert approx_eq(hit.pre_mit[DT_PHYS], 80.0, 1e-9)
 }
+
+test "W2B-R1 Bow Crossbow Grenade and Ranged Spear hit templates match GGPK scaling" {
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.5, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sebbuild.poe_types.StatBlock.new())
+    let zero_e = EnemyDefenseProfile.zero()
+    let dyn = HitDynState.default()
+
+    // Ice Shot: 344% attack dmg, 0.90 AS mult, 80% phys -> cold.
+    let sk_ice = make_attack_skill(344.0, 40.0)
+    sk_ice.name = "Ice Shot"
+    sk_ice.attack_speed_mult = 0.90
+    sk_ice.is_projectile = true
+    let opts_ice = TemplateBuildOptions.default()
+    opts_ice.skill_conv_phys_cold = 0.80
+    let h_ice = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_ice, make_eq("Ice Shot"), [], zero_e, opts_ice), dyn)
+    assert approx_eq(h_ice.pre_mit[DT_PHYS], 68.8, 1e-6)
+    assert approx_eq(h_ice.pre_mit[DT_COLD], 275.2, 1e-6)
+    assert approx_eq(h_ice.attack_time_s, 1.0 / (1.5 * 0.90), 1e-6)
+
+    // Armour Piercing Rounds: 91% attack dmg, 4.25 AS mult.
+    let sk_ap = make_attack_skill(91.0, 7.0)
+    sk_ap.name = "Armour Piercing Rounds"
+    sk_ap.attack_speed_mult = 4.25
+    sk_ap.is_projectile = true
+    let h_ap = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_ap, make_eq("Armour Piercing Rounds"), [], zero_e, TemplateBuildOptions.default()), dyn)
+    assert approx_eq(h_ap.pre_mit[DT_PHYS], 91.0, 1e-6)
+    assert approx_eq(h_ap.attack_time_s, 1.0 / (1.5 * 4.25), 1e-6)
+
+    // Plasma Blast: 3389% attack dmg, +2.0s additional attack time.
+    let sk_pb = make_attack_skill(3389.0, 122.0)
+    sk_pb.name = "Plasma Blast"
+    sk_pb.additional_attack_time_s = 2.0
+    sk_pb.is_projectile = true
+    let opts_pb = TemplateBuildOptions.default()
+    opts_pb.skill_conv_phys_light = 0.80
+    let h_pb = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_pb, make_eq("Plasma Blast"), [], zero_e, opts_pb), dyn)
+    assert approx_eq(h_pb.pre_mit[DT_LIGHT], 3389.0 * 0.80, 1e-5)
+    assert approx_eq(h_pb.attack_time_s, 1.0 / 1.5 + 2.0, 1e-6)
+
+    // Explosive Grenade: 878% attack dmg, 80% phys -> fire.
+    let sk_eg = make_attack_skill(878.0, 68.0)
+    sk_eg.name = "Explosive Grenade"
+    sk_eg.attack_speed_mult = 0.75
+    sk_eg.is_projectile = true
+    sk_eg.is_aoe = true
+    let opts_eg = TemplateBuildOptions.default()
+    opts_eg.skill_conv_phys_fire = 0.80
+    let h_eg = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_eg, make_eq("Explosive Grenade"), [], zero_e, opts_eg), dyn)
+    assert approx_eq(h_eg.pre_mit[DT_PHYS], 878.0 * 0.20, 1e-5)
+    assert approx_eq(h_eg.pre_mit[DT_FIRE], 878.0 * 0.80, 1e-5)
+
+    // Lightning Spear: 343% attack dmg, 0.60 AS mult, 80% phys -> light.
+    let sk_ls = make_attack_skill(343.0, 46.0)
+    sk_ls.name = "Lightning Spear"
+    sk_ls.attack_speed_mult = 0.60
+    sk_ls.is_projectile = true
+    let opts_ls = TemplateBuildOptions.default()
+    opts_ls.skill_conv_phys_light = 0.80
+    let h_ls = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_ls, make_eq("Lightning Spear"), [], zero_e, opts_ls), dyn)
+    assert approx_eq(h_ls.pre_mit[DT_LIGHT], 343.0 * 0.80, 1e-5)
+    assert approx_eq(h_ls.attack_time_s, 1.0 / (1.5 * 0.60), 1e-6)
+}

@@ -1010,9 +1010,28 @@ pub fn simulate_timeline_with_ctx<C>(
             continue
         }
 
+        // Crossbow bolt-magazine reload & Grenade fuse detonation (ranged_ammo.blood).
+        if cfg.ranged_ammo.enabled() {
+            st.ranged_ammo.ensure_init(cfg.ranged_ammo)
+            let (_, det_dmg) = st.ranged_ammo.drain_matured_fuses(t)
+            if det_dmg > 0.0 {
+                st.total_direct_dmg = st.total_direct_dmg + det_dmg
+                if is_boss { st.boss_dmg_acc = st.boss_dmg_acc + det_dmg }
+            }
+        }
+
         let limited = use_limit_wait(st, cfg, t, hit.attack_time_s)
         if limited > 0.0 {
             advance_idle_step(mut st, cfg, mut session, hit, std.f64.min(limited, cfg.dur_s - t), cfg.moves_while_using)
+            continue
+        }
+
+        if st.ranged_ammo.needs_reload(cfg.ranged_ammo) {
+            let r_wait = st.ranged_ammo.reload_wait_s(cfg.ranged_ammo, cfg.reload_speed_inc_pct, cfg.reload_speed_more)
+            let r_dt = std.f64.min(std.f64.max(0.05, r_wait), cfg.dur_s - t)
+            st.ranged_ammo.tick_passive_reload(cfg.ranged_ammo, r_dt, cfg.reload_speed_inc_pct, cfg.reload_speed_more)
+            if r_dt >= r_wait - 1e-9 { st.ranged_ammo.complete_reload(cfg.ranged_ammo) }
+            advance_idle_step(mut st, cfg, mut session, hit, r_dt, true)
             continue
         }
 
@@ -1917,6 +1936,13 @@ pub fn simulate_timeline_with_ctx<C>(
         let wk_prev_herald: f64 = st.total_herald_dmg
         let wk_prev_bleed: f64 = st.total_bleed_dmg
         let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
+        if cfg.ranged_ammo.enabled() && !no_damage {
+            st.ranged_ammo.on_shot_fired(cfg.ranged_ammo)
+            if cfg.ranged_ammo.is_grenade() && cfg.ranged_ammo.grenade_fuse_s > 0.0 && cycle_dmg > 0.0 {
+                st.ranged_ammo.schedule_fuse(cfg.ranged_ammo, t, cycle_dmg)
+                cycle_dmg = 0.0
+            }
+        }
         st.total_direct_dmg = st.total_direct_dmg + cycle_dmg + nova_damage
         st.util.primary_damage_s = st_dmg / std.f64.max(0.05, dt)
         // Shadow_Assault.txt:16,357-361 and Blade_of_Night.txt:85-94,493-498.
@@ -3170,8 +3196,19 @@ pub fn simulate_timeline_with_ctx<C>(
         st.continuous_channel_s = if has_u32(fl, HIT_FLAG_CHANNEL_KEEP) && cd_gated_dt <= raw_step_dt + 1e-9 {
             st.continuous_channel_s + dt
         } else { 0.0 }
+        if cfg.ranged_ammo.passive_reload {
+            st.ranged_ammo.tick_passive_reload(cfg.ranged_ammo, dt, cfg.reload_speed_inc_pct, cfg.reload_speed_more)
+        }
         st.t = t_next
         st.steps_run = st.steps_run + 1i32
+    }
+
+    if st.ranged_ammo.has_pending_fuses() {
+        let (_, end_det) = st.ranged_ammo.drain_matured_fuses(cfg.dur_s)
+        if end_det > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + end_det
+            if cfg.scenario.is_boss() { st.boss_dmg_acc = st.boss_dmg_acc + end_det }
+        }
     }
 
     settle_life(mut st, cfg, session)

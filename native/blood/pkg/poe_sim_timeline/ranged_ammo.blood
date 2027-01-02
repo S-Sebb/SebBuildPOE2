@@ -1,0 +1,368 @@
+// Crossbow magazine/reload cadence, Grenade fuse detonation, and Bow/Ranged
+// projectile/rod/salvo simulation parameters (PoE2 1.0.1).
+//
+// Source: Priority 1 PoB2 0.28 GGPK tables (src/Data/Skills/act_str.lua,
+// act_dex.lua, other.lua) and Priority 2 reload formula in
+// Modules/CalcOffence.lua:388-395,3279.
+namespace sebbuild.poe_sim_timeline
+
+pub const MAX_PENDING_FUSES: u64 = 16u64
+
+const AP_BOLTS: [i32; 20] = [
+    12i32, 12i32, 13i32, 13i32, 14i32, 14i32, 15i32, 15i32, 16i32, 16i32,
+    17i32, 17i32, 18i32, 18i32, 19i32, 19i32, 20i32, 20i32, 21i32, 21i32,
+]
+
+const GALV_BOLTS: [i32; 20] = [
+    10i32, 10i32, 11i32, 11i32, 12i32, 12i32, 13i32, 13i32, 14i32, 14i32,
+    15i32, 15i32, 16i32, 16i32, 17i32, 17i32, 18i32, 18i32, 19i32, 19i32,
+]
+
+const HAIL_BOLTS: [i32; 20] = [
+    32i32, 32i32, 34i32, 34i32, 36i32, 36i32, 36i32, 38i32, 38i32, 40i32,
+    40i32, 42i32, 42i32, 44i32, 44i32, 46i32, 46i32, 48i32, 48i32, 50i32,
+]
+
+fn bolts_at_lv(table: [i32; 20], gem_lv: i32) -> i32 {
+    let idx = std.num.clamp(gem_lv - 1i32, 0i32, 19i32).to_u64()
+    table[idx]
+}
+
+@derive(Copy, Eq)
+pub struct RangedAmmoSpec {
+    // Crossbow magazine / reload fields (bolt_capacity == 0 for non-ammo skills).
+    pub bolt_capacity: i32 = 0i32,
+    pub base_reload_s: f64 = 0.0,
+    pub reload_speed_mult: f64 = 1.0,
+    pub passive_reload: bool = false,
+    // Grenade / delayed detonation fields (base_skill_detonation_time / 1000.0).
+    pub grenade_fuse_s: f64 = 0.0,
+    pub grenade_stored_uses: i32 = 0i32,
+    // Bow / Ranged rod & salvo metadata.
+    pub rod_chains: i32 = 0i32,
+    pub rod_duration_s: f64 = 0.0,
+    pub salvo_projectiles: i32 = 0i32,
+}
+
+pub fn RangedAmmoSpec.enabled(s: RangedAmmoSpec) -> bool {
+    s.bolt_capacity > 0i32 || s.grenade_fuse_s > 0.0 || s.rod_chains > 0i32 || s.salvo_projectiles > 0i32
+}
+
+pub fn RangedAmmoSpec.is_crossbow_ammo(s: RangedAmmoSpec) -> bool {
+    s.bolt_capacity > 0i32 && s.base_reload_s > 0.0
+}
+
+pub fn RangedAmmoSpec.is_grenade(s: RangedAmmoSpec) -> bool {
+    s.grenade_fuse_s > 0.0 && s.grenade_stored_uses > 0i32
+}
+
+// CalcOffence.lua:388-395: reloadTime = baseReloadTime / reloadTimeMulti.
+pub fn RangedAmmoSpec.eff_reload_time_s(
+    s: RangedAmmoSpec,
+    inc_reload_speed_pct: f64,
+    more_reload_speed: f64,
+) -> f64 {
+    if !s.is_crossbow_ammo() { return 0.0 }
+    let skill_m = if s.reload_speed_mult > 0.0 { s.reload_speed_mult } else { 1.0 }
+    let inc_m = std.f64.max(0.1, 1.0 + inc_reload_speed_pct / 100.0)
+    let more_m = std.f64.max(0.1, if more_reload_speed > 0.0 { more_reload_speed } else { 1.0 })
+    s.base_reload_s / (skill_m * inc_m * more_m)
+}
+
+// CalcOffence.lua:3279: effective sustained shots per second including reload.
+pub fn RangedAmmoSpec.effective_fire_rate(
+    s: RangedAmmoSpec,
+    atk_time_s: f64,
+    inc_reload_speed_pct: f64,
+    more_reload_speed: f64,
+) -> f64 {
+    let at = std.f64.max(0.01, atk_time_s)
+    if !s.is_crossbow_ammo() || s.passive_reload {
+        return 1.0 / at
+    }
+    let cap = s.bolt_capacity.to_f64()
+    let rld = s.eff_reload_time_s(inc_reload_speed_pct, more_reload_speed)
+    1.0 / ((cap * at + rld) / cap)
+}
+
+/// Canonical Priority-1 GGPK ranged ammo, grenade fuse, rod, and salvo specs.
+pub fn ranged_ammo_spec_for(norm_name: str, gem_lv: i32) -> RangedAmmoSpec {
+    match norm_name {
+        // Crossbow Ammunition skills (paired <X>AmmoPlayer castTime, bolt count, reload_speed_+%_final)
+        "armour piercing rounds" => RangedAmmoSpec {
+            bolt_capacity: bolts_at_lv(AP_BOLTS, gem_lv),
+            base_reload_s: 0.6,
+            reload_speed_mult: 1.0,
+        },
+        "explosive shot" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 1.5,
+            reload_speed_mult: 0.70,
+        },
+        "fragmentation rounds" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 0.8,
+            reload_speed_mult: 1.0,
+            salvo_projectiles: 10i32,
+        },
+        "galvanic rounds" => RangedAmmoSpec {
+            bolt_capacity: bolts_at_lv(GALV_BOLTS, gem_lv),
+            base_reload_s: 0.8,
+            reload_speed_mult: 0.80,
+        },
+        "glacial bolt" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 1.0,
+            reload_speed_mult: 1.0,
+        },
+        "graven stakes" => RangedAmmoSpec {
+            bolt_capacity: 5i32,
+            base_reload_s: 1.0,
+            reload_speed_mult: 1.0,
+            grenade_fuse_s: 2.0,
+        },
+        "hailstorm rounds" => RangedAmmoSpec {
+            bolt_capacity: bolts_at_lv(HAIL_BOLTS, gem_lv),
+            base_reload_s: 1.0,
+            reload_speed_mult: 2.50,
+            passive_reload: true,
+        },
+        "high velocity rounds" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 1.0,
+            reload_speed_mult: 1.0,
+        },
+        "ice shards" => RangedAmmoSpec {
+            bolt_capacity: 16i32,
+            base_reload_s: 0.6,
+            reload_speed_mult: 1.0,
+        },
+        "incendiary shot" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 0.8,
+            reload_speed_mult: 1.0,
+            salvo_projectiles: 10i32,
+        },
+        "permafrost bolts" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 0.8,
+            reload_speed_mult: 1.0,
+            salvo_projectiles: 10i32,
+        },
+        "plasma blast" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 1.0,
+            reload_speed_mult: 1.0,
+        },
+        "rapid shot" => RangedAmmoSpec {
+            bolt_capacity: 100i32,
+            base_reload_s: 1.2,
+            reload_speed_mult: 1.0,
+        },
+        "shockburst shards" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 0.6,
+            reload_speed_mult: 1.0,
+            salvo_projectiles: 8i32,
+        },
+        "siege cascade" => RangedAmmoSpec {
+            bolt_capacity: 1i32,
+            base_reload_s: 1.0,
+            reload_speed_mult: 0.70,
+        },
+        "stormblast bolts" => RangedAmmoSpec {
+            bolt_capacity: 5i32,
+            base_reload_s: 1.0,
+            reload_speed_mult: 1.0,
+            salvo_projectiles: 3i32,
+        },
+        // Crossbow Grenades (base_skill_detonation_time / 1000.0 & storedUses)
+        "cluster grenade" => RangedAmmoSpec {
+            grenade_fuse_s: 2.0,
+            grenade_stored_uses: 1i32,
+        },
+        "explosive grenade" => RangedAmmoSpec {
+            grenade_fuse_s: 3.0,
+            grenade_stored_uses: 3i32,
+        },
+        "flash grenade" => RangedAmmoSpec {
+            grenade_fuse_s: 0.85,
+            grenade_stored_uses: 1i32,
+        },
+        "gas grenade" => RangedAmmoSpec {
+            grenade_fuse_s: 2.0,
+            grenade_stored_uses: 3i32,
+        },
+        "grenade" => RangedAmmoSpec {
+            grenade_fuse_s: 1.5,
+            grenade_stored_uses: 3i32,
+        },
+        "oil grenade" => RangedAmmoSpec {
+            grenade_fuse_s: 1.6,
+            grenade_stored_uses: 3i32,
+        },
+        "sulphite grenade" => RangedAmmoSpec {
+            grenade_fuse_s: 2.5,
+            grenade_stored_uses: 3i32,
+        },
+        "voltaic grenade" => RangedAmmoSpec {
+            grenade_fuse_s: 2.5,
+            grenade_stored_uses: 3i32,
+        },
+        // Bow & Other Ranged rod / salvo / delayed detonation specs
+        "lightning rod" => RangedAmmoSpec {
+            rod_chains: 8i32,
+            rod_duration_s: 20.0,
+        },
+        "magnetic salvo" => RangedAmmoSpec {
+            salvo_projectiles: 8i32,
+        },
+        "rain of arrows" => RangedAmmoSpec {
+            salvo_projectiles: 30i32,
+        },
+        "spiral volley" => RangedAmmoSpec {
+            salvo_projectiles: 25i32,
+        },
+        "toxic growth" => RangedAmmoSpec {
+            grenade_fuse_s: 15.0,
+            salvo_projectiles: 4i32,
+        },
+        "explosive spear" => RangedAmmoSpec {
+            grenade_fuse_s: 2.5,
+        },
+        "storm lance" => RangedAmmoSpec {
+            salvo_projectiles: 1i32,
+        },
+        "dart traps" => RangedAmmoSpec {
+            salvo_projectiles: 4i32,
+        },
+        "flesh chunks" => RangedAmmoSpec {
+            grenade_fuse_s: 1.5,
+            salvo_projectiles: 1i32,
+        },
+        "ice fragments" => RangedAmmoSpec {
+            grenade_fuse_s: 2.5,
+            salvo_projectiles: 3i32,
+        },
+        "molten shower" => RangedAmmoSpec {
+            salvo_projectiles: 4i32,
+        },
+        _ => RangedAmmoSpec {},
+    }
+}
+
+pub struct RangedAmmoState {
+    pub initialized: bool = false,
+    pub bolts_left: i32 = 0i32,
+    pub reload_acc_s: f64 = 0.0,
+    pub reloads_done: i32 = 0i32,
+    pub shots_fired: i32 = 0i32,
+    pub fuse_at: [f64; 16] = [-1.0; 16],
+    pub fuse_dmg: [f64; 16] = [0.0; 16],
+    pub fuses_detonated: i32 = 0i32,
+    pub total_fuse_dmg: f64 = 0.0,
+}
+
+pub fn RangedAmmoState.ensure_init(mut a: RangedAmmoState, spec: RangedAmmoSpec) {
+    if a.initialized { return }
+    a.initialized = true
+    if spec.is_crossbow_ammo() {
+        a.bolts_left = spec.bolt_capacity
+    }
+}
+
+pub fn RangedAmmoState.needs_reload(a: RangedAmmoState, spec: RangedAmmoSpec) -> bool {
+    spec.is_crossbow_ammo() && a.initialized && a.bolts_left <= 0i32
+}
+
+pub fn RangedAmmoState.reload_wait_s(
+    a: RangedAmmoState,
+    spec: RangedAmmoSpec,
+    inc_reload_speed_pct: f64,
+    more_reload_speed: f64,
+) -> f64 {
+    if !a.needs_reload(spec) { return 0.0 }
+    spec.eff_reload_time_s(inc_reload_speed_pct, more_reload_speed)
+}
+
+pub fn RangedAmmoState.complete_reload(mut a: RangedAmmoState, spec: RangedAmmoSpec) {
+    if !spec.is_crossbow_ammo() { return }
+    a.bolts_left = spec.bolt_capacity
+    a.reload_acc_s = 0.0
+    a.reloads_done = a.reloads_done + 1i32
+}
+
+pub fn RangedAmmoState.tick_passive_reload(
+    mut a: RangedAmmoState,
+    spec: RangedAmmoSpec,
+    dt: f64,
+    inc_reload_speed_pct: f64,
+    more_reload_speed: f64,
+) {
+    if !spec.is_crossbow_ammo() || !spec.passive_reload || dt <= 0.0 { return }
+    if a.bolts_left >= spec.bolt_capacity {
+        a.reload_acc_s = 0.0
+        return
+    }
+    let per_bolt_s = spec.eff_reload_time_s(inc_reload_speed_pct, more_reload_speed)
+    if per_bolt_s <= 0.0 { return }
+    a.reload_acc_s = a.reload_acc_s + dt
+    while a.reload_acc_s >= per_bolt_s - 1e-9 && a.bolts_left < spec.bolt_capacity {
+        a.reload_acc_s = std.f64.max(0.0, a.reload_acc_s - per_bolt_s)
+        a.bolts_left = a.bolts_left + 1i32
+    }
+}
+
+pub fn RangedAmmoState.on_shot_fired(mut a: RangedAmmoState, spec: RangedAmmoSpec) {
+    a.shots_fired = a.shots_fired + 1i32
+    if spec.is_crossbow_ammo() && a.bolts_left > 0i32 {
+        a.bolts_left = a.bolts_left - 1i32
+    }
+}
+
+pub fn RangedAmmoState.schedule_fuse(mut a: RangedAmmoState, spec: RangedAmmoSpec, t: f64, dmg: f64) {
+    if spec.grenade_fuse_s <= 0.0 || dmg <= 0.0 { return }
+    let det_t = t + spec.grenade_fuse_s
+    for i in 0u64..MAX_PENDING_FUSES {
+        if a.fuse_at[i] < 0.0 {
+            a.fuse_at[i] = det_t
+            a.fuse_dmg[i] = dmg
+            return
+        }
+    }
+    // Overflow fallback: merge into earliest pending slot.
+    let best_i = 0u64
+    let best_t = a.fuse_at[0u64]
+    for i in 1u64..MAX_PENDING_FUSES {
+        if a.fuse_at[i] < best_t {
+            best_t = a.fuse_at[i]
+            best_i = i
+        }
+    }
+    a.fuse_dmg[best_i] = a.fuse_dmg[best_i] + dmg
+}
+
+pub fn RangedAmmoState.drain_matured_fuses(mut a: RangedAmmoState, t: f64) -> (i32, f64) {
+    let n = 0i32
+    let dmg = 0.0
+    for i in 0u64..MAX_PENDING_FUSES {
+        if a.fuse_at[i] >= 0.0 && a.fuse_at[i] <= t + 1e-9 {
+            n = n + 1i32
+            dmg = dmg + a.fuse_dmg[i]
+            a.fuse_at[i] = -1.0
+            a.fuse_dmg[i] = 0.0
+        }
+    }
+    if n > 0i32 {
+        a.fuses_detonated = a.fuses_detonated + n
+        a.total_fuse_dmg = a.total_fuse_dmg + dmg
+    }
+    (n, dmg)
+}
+
+pub fn RangedAmmoState.has_pending_fuses(a: RangedAmmoState) -> bool {
+    for i in 0u64..MAX_PENDING_FUSES {
+        if a.fuse_at[i] >= 0.0 { return true }
+    }
+    false
+}

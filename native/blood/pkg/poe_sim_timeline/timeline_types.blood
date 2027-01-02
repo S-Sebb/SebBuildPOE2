@@ -1509,6 +1509,9 @@ pub struct TimelineConfig {
     pub gains: StateGains = StateGains {},
     pub replay: PackReplay = PackReplay {},
     pub volley: Volley = Volley {},
+    pub ranged_ammo: RangedAmmoSpec = RangedAmmoSpec {},
+    pub reload_speed_inc_pct: f64 = 0.0,
+    pub reload_speed_more: f64 = 1.0,
     pub orbit: OrbitSkill = OrbitSkill {},
     // Damage of one bite of Viper's Bite's serpent per damage of its stab. 0: no serpent.
     pub serpent_ratio: f64 = 0.0,
@@ -1890,6 +1893,7 @@ pub struct TimelineState {
     pub nearby_damage: [f64; 10] = [0.0; 10],
     near: [NearEnemy; 10] = [NearEnemy {}; 10],
     volley_hits: [f64; 10] = [0.0; 10],
+    pub ranged_ammo: RangedAmmoState = RangedAmmoState {},
     foes: Foes = Foes {},
     // Where the character stands among them, and the pack it is in.
     stand_x: f64 = 0.0,

@@ -9621,3 +9621,28 @@ test "W2B-M2: active-block shield/staff skills are ineligible primary while Hand
     assert !is_ineligible_primary_skill_name("blood hunt")
     assert !is_ineligible_primary_skill_name("shield charge")
 }
+
+test "W2B-R1 poe_sim resolves Bow Crossbow Grenade and Spear skills with ranged ammo specs" {
+    provide { std.sys.Host } {
+        let gems = sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")?
+        let ap_id = sebbuild.poe_gems.get_skill_by_name(gems, "Armour Piercing Rounds") ?? 65535u16
+        assert ap_id != 65535u16
+        let ap_spec = gems.skills[ap_id.to_u64()]
+        assert ap_spec.is_attack && ap_spec.is_projectile
+        let ap_ammo = sebbuild.poe_sim_timeline.ranged_ammo_spec_for(sebbuild.poe_types.norm_key(ap_spec.name), 20i32)
+        assert ap_ammo.is_crossbow_ammo() && ap_ammo.bolt_capacity == 21i32
+
+        let eg_id = sebbuild.poe_gems.get_skill_by_name(gems, "Explosive Grenade") ?? 65535u16
+        assert eg_id != 65535u16
+        let eg_spec = gems.skills[eg_id.to_u64()]
+        let eg_ammo = sebbuild.poe_sim_timeline.ranged_ammo_spec_for(sebbuild.poe_types.norm_key(eg_spec.name), 20i32)
+        assert eg_ammo.is_grenade() && std.f64.abs(eg_ammo.grenade_fuse_s - 3.0) < 1e-9
+
+        let la_id = sebbuild.poe_gems.get_skill_by_name(gems, "Lightning Arrow") ?? 65535u16
+        assert la_id != 65535u16
+        let ls_id = sebbuild.poe_gems.get_skill_by_name(gems, "Lightning Spear") ?? 65535u16
+        assert ls_id != 65535u16
+        let lr_ammo = sebbuild.poe_sim_timeline.ranged_ammo_spec_for("lightning rod", 20i32)
+        assert lr_ammo.rod_chains == 8i32 && std.f64.abs(lr_ammo.rod_duration_s - 20.0) < 1e-9
+    }
+}

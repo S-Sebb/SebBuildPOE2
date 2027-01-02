@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (173 + 40 Martial = 213)
-    assert db.skills.len() == 213u64
+    // Active / spirit / meta skills (213 + 61 new ranged = 274; Trail of Caltrops deduplicated)
+    assert db.skills.len() == 274u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -288,9 +288,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 213 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 274 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 213u64
+    assert n_skills == 274u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -693,7 +693,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
             dw_count = dw_count + 1u64
         }
     }
-    assert restricted_count == 116u64
+    assert restricted_count == 173u64
     assert dw_count == 2u64
 } }
 
@@ -815,7 +815,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     assert dw2_cnt == 26u64
     assert banner_cnt == 4u64
     assert meta_cnt == 12u64
-    assert cps_cnt == 9u64
+    assert cps_cnt == 11u64
 
     // Wave 2A Shard W2-S2: verify all 13 newly loaded defensive Spirit & Meta gems
     let w2_specs: [(str, f64, f64, bool); 13] = [
@@ -2244,5 +2244,82 @@ test "W2B-M2: all 41 Quarterstaff, Spear, and Shield active melee skills loaded 
         let (cd_inc, mk_inc) = hand_of_chayula_meta_bonuses(20i32, 20i32)
         assert approx_eq(cd_inc, 120.0, 0.0001)
         assert approx_eq(mk_inc, 39.0, 0.0001)
+    }
+}
+
+test "W2B-R1 loads all 63 Bow Crossbow and Ranged Attack skills with GGPK stats" {
+    provide { std.sys.Host } {
+        let db = load_gem_db(find_poe2db_dir())?
+        let expected: [str; 63] = [
+            // Bows (23)
+            "Blazing Vortex", "Bow Shot", "Detonating Arrow", "Electrocuting Arrow",
+            "Escape Shot", "Freezing Salvo", "Gas Arrow", "Ice Shot",
+            "Lightning Arrow", "Lightning Rod", "Magnetic Salvo", "Perfect Squall",
+            "Phantasmal Arrow", "Poisonburst Arrow", "Rain of Arrows", "Shockchain Arrow",
+            "Snipe", "Spiral Volley", "Stormcaller Arrow", "Tornado Shot",
+            "Toxic Domain", "Toxic Growth", "Vine Arrow",
+            // Crossbows (27)
+            "Armour Piercing Rounds", "Cluster Grenade", "Crossbow Shot", "Explosive Grenade",
+            "Explosive Shot", "Flash Grenade", "Fragmentation Rounds", "Galvanic Rounds",
+            "Gas Grenade", "Glacial Bolt", "Graven Stakes", "Grenade",
+            "Hailstorm Rounds", "High Velocity Rounds", "Ice Shards", "Incendiary Shot",
+            "Kinetic Overload", "Oil Grenade", "Permafrost Bolts", "Plasma Blast",
+            "Rapid Shot", "Requiem", "Shockburst Shards", "Siege Cascade",
+            "Stormblast Bolts", "Sulphite Grenade", "Voltaic Grenade",
+            // Other Ranged Attacks (13, Elemental Expression owned by W2B-G1)
+            "Dart Traps", "Explosive Spear", "Flesh Chunks", "Glacial Lance",
+            "Ice Fragments", "Lightning Spear", "Molten Shower", "Spear Throw",
+            "Spear of Solaris", "Storm Lance", "Trail of Caltrops", "Twister",
+            "Whirlwind Lance",
+        ]
+        for nm in expected {
+            let sid = get_skill_by_name(db, nm) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.levels.len() >= 20u64
+        }
+
+        // Verify exact GGPK values on representative skills across all archetypes.
+        let bow = db.skills[(get_skill_by_name(db, "Ice Shot") ?? 65535u16).to_u64()]
+        assert bow.weapon_class_mask == (1u32 << 11u32)
+        assert approx_eq(bow.attack_speed_mult, 0.90, 0.0001)
+        assert approx_eq(bow.levels[19u64].attack_dmg_pct, 344.0, 0.01)
+        let (_, ic, _, _) = skill_inherent_phys_conv(db, "Ice Shot")
+        assert approx_eq(ic, 0.80, 0.0001)
+
+        let ap = db.skills[(get_skill_by_name(db, "Armour Piercing Rounds") ?? 65535u16).to_u64()]
+        assert ap.weapon_class_mask == (1u32 << 12u32)
+        assert approx_eq(ap.attack_speed_mult, 4.25, 0.0001)
+        assert approx_eq(ap.levels[0u64].extra_val, 12.0, 0.01)
+        assert approx_eq(ap.levels[19u64].extra_val, 21.0, 0.01)
+        assert approx_eq(ap.levels[19u64].attack_dmg_pct, 91.0, 0.01)
+
+        let eg = db.skills[(get_skill_by_name(db, "Explosive Grenade") ?? 65535u16).to_u64()]
+        assert eg.weapon_class_mask == (1u32 << 12u32)
+        assert approx_eq(eg.cooldown_s, 5.0, 0.0001)
+        assert approx_eq(eg.levels[19u64].attack_dmg_pct, 878.0, 0.01)
+        assert approx_eq(eg.levels[0u64].extra_val, 3.0, 0.0001)
+        let (eg_f, _, _, _) = skill_inherent_phys_conv(db, "Explosive Grenade")
+        assert approx_eq(eg_f, 0.80, 0.0001)
+
+        let pb = db.skills[(get_skill_by_name(db, "Plasma Blast") ?? 65535u16).to_u64()]
+        assert approx_eq(pb.additional_attack_time_s, 2.0, 0.0001)
+        assert approx_eq(pb.levels[19u64].attack_dmg_pct, 3389.0, 0.01)
+
+        let sn = db.skills[(get_skill_by_name(db, "Snipe") ?? 65535u16).to_u64()]
+        assert sn.is_cost_per_second
+        assert sn.is_channelled
+        assert approx_eq(sn.levels[19u64].mana_cost, 3557.0 / 60.0, 0.01)
+
+        let ls = db.skills[(get_skill_by_name(db, "Lightning Spear") ?? 65535u16).to_u64()]
+        assert ls.weapon_class_mask == (1u32 << 9u32)
+        assert approx_eq(ls.attack_speed_mult, 0.60, 0.0001)
+        assert approx_eq(ls.levels[19u64].attack_dmg_pct, 343.0, 0.01)
+        let (_, _, ls_l, _) = skill_inherent_phys_conv(db, "Lightning Spear")
+        assert approx_eq(ls_l, 0.80, 0.0001)
+
+        let toc = db.skills[(get_skill_by_name(db, "Trail of Caltrops") ?? 65535u16).to_u64()]
+        assert toc.is_persistent && toc.is_spirit
+        assert approx_eq(toc.base_spirit, 30.0, 0.0001)
     }
 }

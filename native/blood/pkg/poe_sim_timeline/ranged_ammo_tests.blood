@@ -1,0 +1,81 @@
+namespace sebbuild.poe_sim_timeline
+
+priv fn test_hit_xbow_100(_st: TimelineState, _t: f64, _is_amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+}
+
+priv fn test_hit_grenade_500(_st: TimelineState, _t: f64, _is_amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(1.0, 500.0, 0.0)
+}
+
+test "W2B-R1 crossbow reload time and effective fire rate match PoB2 CalcOffence" {
+    let ap = ranged_ammo_spec_for("armour piercing rounds", 20i32)
+    assert ap.bolt_capacity == 21i32
+    assert std.f64.abs(ap.eff_reload_time_s(0.0, 1.0) - 0.6) < 1e-9
+    // With +50% inc reload speed: 0.6 / 1.5 = 0.4s.
+    assert std.f64.abs(ap.eff_reload_time_s(50.0, 1.0) - 0.4) < 1e-9
+    // 21 shots at 0.2s + 0.6s reload = 4.8s -> 21/4.8 = 4.375 shots/s.
+    assert std.f64.abs(ap.effective_fire_rate(0.2, 0.0, 1.0) - (21.0 / 4.8)) < 1e-9
+
+    let es = ranged_ammo_spec_for("explosive shot", 20i32)
+    assert es.bolt_capacity == 1i32
+    // Explosive Shot: castTime 1.5s, reload_speed -30% final -> 1.5 / 0.7 = 2.142857s.
+    assert std.f64.abs(es.eff_reload_time_s(0.0, 1.0) - (1.5 / 0.7)) < 1e-6
+
+    let hail = ranged_ammo_spec_for("hailstorm rounds", 20i32)
+    assert hail.bolt_capacity == 50i32
+    assert hail.passive_reload
+    // Hailstorm Rounds: castTime 1.0s, reload_speed +150% final -> 0.4s per bolt.
+    assert std.f64.abs(hail.eff_reload_time_s(0.0, 1.0) - 0.4) < 1e-9
+
+    // Bow / Spear rod & salvo specs
+    let rod = ranged_ammo_spec_for("lightning rod", 20i32)
+    assert rod.rod_chains == 8i32
+    assert std.f64.abs(rod.rod_duration_s - 20.0) < 1e-9
+    assert ranged_ammo_spec_for("rain of arrows", 20i32).salvo_projectiles == 30i32
+    assert ranged_ammo_spec_for("magnetic salvo", 20i32).salvo_projectiles == 8i32
+    assert ranged_ammo_spec_for("spiral volley", 20i32).salvo_projectiles == 25i32
+}
+
+test "W2B-R1 crossbow magazine reload slows sustained timeline damage" {
+    let cfg_no_rld = make_base_cfg(.Boss, 10.0)
+    let rep_no_rld = simulate_timeline(cfg_no_rld, test_hit_xbow_100)
+
+    let cfg_es = make_base_cfg(.Boss, 10.0)
+    cfg_es.ranged_ammo = ranged_ammo_spec_for("explosive shot", 20i32)
+    let rep_es = simulate_timeline(cfg_es, test_hit_xbow_100)
+
+    // Explosive Shot reloads 2.1429s after every 0.5s shot (cycle 2.6429s -> 4 shots in 10s vs 20 without reload).
+    assert rep_es.direct_dps > 0.0
+    assert rep_es.direct_dps < rep_no_rld.direct_dps * 0.30
+    assert rep_es.primary_hits <= 4.5
+}
+
+test "W2B-R1 grenade fuse delays damage until detonation time expires" {
+    // Explosive Grenade fuse = 3.0s, cooldown = 5.0s.
+    let cfg_short = make_base_cfg(.Boss, 2.0)
+    cfg_short.ranged_ammo = ranged_ammo_spec_for("explosive grenade", 20i32)
+    cfg_short.primary_cooldown_s = 5.0
+    let rep_short = simulate_timeline(cfg_short, test_hit_grenade_500)
+    assert rep_short.direct_dps == 0.0
+
+    let cfg_long = make_base_cfg(.Boss, 5.0)
+    cfg_long.ranged_ammo = ranged_ammo_spec_for("explosive grenade", 20i32)
+    cfg_long.primary_cooldown_s = 5.0
+    let rep_long = simulate_timeline(cfg_long, test_hit_grenade_500)
+    assert rep_long.direct_dps > 80.0
+}
+
+test "W2B-R1 hailstorm rounds passive reload replenishes bolts over time" {
+    let spec = ranged_ammo_spec_for("hailstorm rounds", 20i32)
+    let st = RangedAmmoState {}
+    st.ensure_init(spec)
+    assert st.bolts_left == 50i32
+    st.on_shot_fired(spec)
+    st.on_shot_fired(spec)
+    st.on_shot_fired(spec)
+    assert st.bolts_left == 47i32
+    // 0.4s per bolt -> 1.2s restores 3 bolts.
+    st.tick_passive_reload(spec, 1.2, 0.0, 1.0)
+    assert st.bolts_left == 50i32
+}
