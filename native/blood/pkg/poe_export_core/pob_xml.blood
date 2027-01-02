@@ -122,23 +122,6 @@ fn find_player_stat(stats: [PobStatEntry], name: str) -> Option<str> {
     .None
 }
 
-pub fn format_pob_player_stats(life: f64, energy_shield: f64, mana: f64, total_ehp: f64) -> Vec<PobStatEntry> {
-    let out = Vec.new<PobStatEntry>()
-    if life > 0.0 {
-        out.push(PobStatEntry { name: "Life", value: fmt_rounded_stat(life) })
-    }
-    if energy_shield > 0.0 {
-        out.push(PobStatEntry { name: "EnergyShield", value: fmt_rounded_stat(energy_shield) })
-    }
-    if mana > 0.0 {
-        out.push(PobStatEntry { name: "Mana", value: fmt_rounded_stat(mana) })
-    }
-    if total_ehp > 0.0 {
-        out.push(PobStatEntry { name: "TotalEHP", value: fmt_rounded_stat(total_ehp) })
-    }
-    out
-}
-
 fn resolve_pob_player_stats(opts: PobXmlOptions) -> Vec<PobStatEntry> {
     let out = Vec.new<PobStatEntry>()
     let stats_view = opts.player_stats.view_of()
@@ -1237,9 +1220,4 @@ pub fn upload_poe_ninja(code: str) -> str needs { std.sys.Process } fails { std.
         .Ok(url) => url,
         .Err(_) => fail std.sys.IoError { kind: .Other { code: 1i32 }, path: "https://poe.ninja/poe2/pob/api/upload" },
     }
-}
-
-pub fn atomic_write_text(dest: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let raw = std.bytes.of_str(content)
-    std.sys.Fs.write_atomic(dest, raw.view_of())?
 }

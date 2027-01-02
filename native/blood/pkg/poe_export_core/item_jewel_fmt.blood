@@ -993,33 +993,6 @@ pub fn format_undying_hate_mod_line(key: str, val: f64) -> str {
     }
 }
 
-// Priority-1 datamine: live https://poe2db.tw/tw/Undying_Hate (不朽恨意褻瀆詞綴).
-pub fn format_undying_hate_mod_line_zh(key: str, val: f64) -> Option<str> {
-    let v = fmt_num_compact(val)
-    let k = sebbuild.poe_types.norm_key(key)
-    match k {
-        "attr_all_attributes" => .Some("被征服的能力值天賦也會賦予+${v}全部能力值"),
-        "attr_dexterity" => .Some("被征服的能力值天賦也會賦予+${v}敏捷"),
-        "attr_intelligence" => .Some("被征服的能力值天賦也會賦予+${v}智慧"),
-        "attr_strength" => .Some("被征服的能力值天賦也會賦予+${v}力量"),
-        "attr_tribute" => .Some("被征服的能力值天賦技能也會賦予+${v}貢禮"),
-        "small_armour" => .Some("被征服的小型天賦也會賦予增加${v}%護甲值"),
-        "small_attack_damage" => .Some("被征服的小型天賦也會賦予增加${v}%攻擊傷害"),
-        "small_chaos_damage" => .Some("被征服的小型天賦也會賦予增加${v}%混沌傷害"),
-        "small_ele_ailment_threshold" => .Some("被征服的小型天賦也會賦予增加${v}%元素異常狀態門檻"),
-        "small_elemental_damage" => .Some("被征服的小型天賦也會賦予增加${v}%元素傷害"),
-        "small_energy_shield" => .Some("被征服的小型天賦也會賦予增加${v}%能量護盾"),
-        "small_evasion" => .Some("被征服的小型天賦也會賦予增加${v}%閃避值"),
-        "small_life_regen_rate" => .Some("被征服的小型天賦也會賦予增加${v}%生命回復率"),
-        "small_mana_regen_rate" => .Some("被征服的小型天賦也會賦予增加${v}%魔力回復率"),
-        "small_minion_damage" => .Some("被征服的小型天賦也會賦予召喚物增加${v}%造成的傷害"),
-        "small_physical_damage" => .Some("被征服的小型天賦也會賦予增加${v}%物理傷害"),
-        "small_spell_damage" => .Some("被征服的小型天賦也會賦予增加${v}%法術傷害"),
-        "small_stun_threshold" => .Some("被征服的小型天賦也會賦予增加${v}%暈眩門檻"),
-        _ => .None,
-    }
-}
-
 // Priority-1 datamine: data/poe2db_1.0/mods_json/{Emerald,Ruby,Sapphire}.json,
 // Time-Lost_{Emerald,Ruby,Sapphire,Diamond}.json, Time-Lost_*_desecrated.json.
 // Mirrors poe_jewels/pools.blood:307-351 & eval.blood:58-89 without adding a package dep.
