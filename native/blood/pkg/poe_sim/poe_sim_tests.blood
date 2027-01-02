@@ -8377,8 +8377,7 @@ test "unplayed weapon set cannot grant banner or persistent buff uptime to comba
         }
         let base = evaluate_build_state(world, spec, stage, st)
         assert base.boss_dps > 0.0 && base.clear_dps > 0.0
-        // Ghost Dance and Wind Dancer also protect the idle set in the EHP floor, which judges each set by itself.
-        for name in ["Defiance Banner", "Dread Banner", "Charge Regulation"] {
+        for name in ["Defiance Banner", "Dread Banner", "Charge Regulation", "Ghost Dance", "Wind Dancer"] {
             let trial = st.clone()
             trial.skills.push(sebbuild.poe_types.EquippedSkill {
                 name: name.clone(), gem_lv: 20i32, quality: 0i32, supports: [],
@@ -8386,6 +8385,8 @@ test "unplayed weapon set cannot grant banner or persistent buff uptime to comba
             })
             let r = evaluate_build_state(world, spec, stage, trial)
             assert std.f64.abs(r.objective - base.objective) < 1e-9
+            // PoB2 counts neither Energy Shield that comes back over time nor stages of Wind Dancer.
+            assert std.f64.abs(r.sim_ehp_ws1 - base.sim_ehp_ws1) < 1e-6
         }
     }
 }

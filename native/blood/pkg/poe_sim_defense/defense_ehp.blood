@@ -1549,11 +1549,11 @@ priv fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
         life_per_block: s.get(sebbuild.poe_types.STAT_LIFE_ON_BLOCK) + ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_PCT_ON_BLOCK) / 100.0,
         mana_per_block: s.get(sebbuild.poe_types.STAT_MANA_ON_BLOCK),
         es_per_block: s.get(sebbuild.poe_types.STAT_ES_ON_BLOCK),
-        es_per_s_blocked: s.get(sebbuild.poe_types.STAT_EX_AEGIS_ES_REGEN_ON_BLOCK_S),
-        es_per_s: if ex.ghost_dance_lv > 0i32 { sebbuild.combat_sim.ghost_dance_es_per_s(ex.ghost_dance_evasion * wind_dancer, evade, ex.ghost_dance_lv, ex.ghost_dance_cooldown_rate, every_s) } else { 0.0 },
     }
     // PoB2's EHP has nothing that comes back over time, so the floor leaves the rest out.
     if !combat { return g }
+    g.es_per_s_blocked = s.get(sebbuild.poe_types.STAT_EX_AEGIS_ES_REGEN_ON_BLOCK_S)
+    g.es_per_s = if ex.ghost_dance_lv > 0i32 { sebbuild.combat_sim.ghost_dance_es_per_s(ex.ghost_dance_evasion * wind_dancer, evade, ex.ghost_dance_lv, ex.ghost_dance_cooldown_rate, every_s) } else { 0.0 }
     if ex.life_at_rest { g.life_per_s = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S)) }
     g.life_per_s += ex.blessing_life_s + ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY) / 100.0
         * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) / 100.0) * sebbuild.combat_sim.hit_recently(evade, every_s)
@@ -1635,7 +1635,8 @@ priv fn estimate_pob2_total_ehp_core(
         hit = share
     }
     let enemy = attackers(ws_stats, ex, include_combat_mods)
-    let wind_dancer: f64 = 1.0 + 0.10 * wind_dancer_stages_for(ws_stats, ex, base_ev, enemy_acc, ev_cap, enemy.every_s())
+    // PoB2 counts no stage of Wind Dancer unless the user enters one, so neither does the floor.
+    let wind_dancer: f64 = if include_combat_mods { 1.0 + 0.10 * wind_dancer_stages_for(ws_stats, ex, base_ev, enemy_acc, ev_cap, enemy.every_s()) } else { 1.0 }
     let eff_ev: f64 = base_ev * wind_dancer
     let eff_armour: f64 = std.f64.max(0.0, armour_ov) * (if include_combat_mods { armour_hit_mult(ws_stats, hit) } else { 1.0 })
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
