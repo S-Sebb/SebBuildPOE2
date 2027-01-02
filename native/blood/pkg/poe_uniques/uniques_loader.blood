@@ -42,7 +42,6 @@ pub const WCLASS_2H_MACE: u32 = 1u32 << 13u32
 pub const WCLASS_FLAIL: u32 = 1u32 << 14u32
 pub const WCLASS_CLAW: u32 = 1u32 << 15u32
 pub const WCLASS_TALISMAN: u32 = 1u32 << 16u32
-pub const WCLASS_ALL: u32 = 0x0001FFFFu32
 
 pub fn weapon_class_bit(item_class: str) -> u32 {
     match item_class {
@@ -71,14 +70,6 @@ pub fn is_two_hand_weapon_class(item_class: str) -> bool {
     match item_class {
         "Bows" | "Crossbows" | "Quarterstaves" | "Staves"
         | "Two Hand Swords" | "Two Hand Axes" | "Two Hand Maces" | "Talismans" => true,
-        _ => false,
-    }
-}
-
-pub fn is_one_hand_weapon_class(item_class: str) -> bool {
-    match item_class {
-        "Wands" | "Sceptres" | "Daggers" | "Spears"
-        | "One Hand Swords" | "One Hand Axes" | "One Hand Maces" | "Flails" | "Claws" => true,
         _ => false,
     }
 }
@@ -125,9 +116,6 @@ pub fn is_flagship_combo_unique(name: str) -> bool {
         _ => false,
     }
 }
-
-// Exact 12 non-caster zero-phys martial bases from data/poe2db_1.0/bases_1.0.json.
-pub const ZERO_PHYS_BASE_COUNT: u64 = 12u64
 
 pub fn is_zero_phys_base(base_name: str) -> bool {
     match base_name {
@@ -293,16 +281,6 @@ fn read_json_str(mut c: std.json.Cursor) -> str fails { std.json.Bad } {
         _ => {
             c.skip_value()?
             ""
-        }
-    }
-}
-
-fn read_json_bool(mut c: std.json.Cursor) -> bool fails { std.json.Bad } {
-    match c.kind()? {
-        .Bool => c.as_bool()?,
-        _ => {
-            c.skip_value()?
-            false
         }
     }
 }

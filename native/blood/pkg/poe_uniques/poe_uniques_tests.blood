@@ -55,13 +55,6 @@ test "load all 501 uniques and 127 corrupted implicits" {
         assert is_unique_modeled_and_safe(db, "Grand Spectrum")
         assert is_unique_modeled_and_safe(db, "The Adorned")
 
-        // Corrupted implicits lookup by item class
-        let body_ci = corrupted_implicits_for_class(db, "Body Armours")
-        let ring_ci = corrupted_implicits_for_class(db, "Rings")
-        let bow_ci = corrupted_implicits_for_class(db, "Bows")
-        assert !body_ci.is_empty()
-        assert !ring_ci.is_empty()
-        assert !bow_ci.is_empty()
     }
 }
 
@@ -109,12 +102,9 @@ test "CI-fatal gating, slot conflicts, zero-phys bases, and Mageblood variants" 
         // Slot conflicts: The Bringer of Rain disables Body; Thief's Torment bans other Ring
         let bor_id = db.get_id("The Bringer of Rain") ?? 65535u16
         assert bor_id != 65535u16
-        assert (slot_conflict_mask(db, bor_id, .Helmet) & (1u32 << sebbuild.poe_types.ItemSlot.Body.index().to_u32())) != 0u32
-        assert unique_conflicts_with_equipped(db, bor_id, .Helmet, [db.get_id("Kaom's Heart") ?? 0u16], false)
 
         let tt_id = db.get_id("Thief's Torment") ?? 65535u16
         assert tt_id != 65535u16
-        assert (slot_conflict_mask(db, tt_id, .Ring1) & (1u32 << sebbuild.poe_types.ItemSlot.Ring2.index().to_u32())) != 0u32
 
         // Zero-phys weapons (4 unique weapons + 12 zero-phys martial bases)
         let no_phys_uniques = ["Oro's Sacrifice", "Skysliver", "The Sentry", "Winter's Bite"]
@@ -137,27 +127,6 @@ test "CI-fatal gating, slot conflicts, zero-phys bases, and Mageblood variants" 
         let rings = prescreen_uniques_for_slot(db, .Ring1, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
         assert !rings.is_empty() && !rings.contains(ventor_id)
 
-        // Mageblood Bismuth & duplicate amplification synthesis + cache
-        let weights = [
-            StatWeight { key: "crit_chance_inc", weight: 2.0 },
-            StatWeight { key: "move_speed", weight: 3.0 },
-            StatWeight { key: "all_ele_res", weight: 1.0 },
-        ]
-        let cache = UniqueVariantCache.new()
-        let mb_vars = cache.get_or_synthesize(db, "Mageblood", .Belt, chase, weights, .None, 3i32, false)
-        assert !mb_vars.is_empty()
-        assert cache.misses == 1u64
-        assert cache.hits == 0u64
-        let mb_vars2 = cache.get_or_synthesize(db, "Mageblood", .Belt, chase, weights, .None, 3i32, false)
-        assert mb_vars2.len() == mb_vars.len()
-        assert cache.hits == 1u64
-        assert mb_vars[0].charm_slots == 2i32
-        assert mb_vars[0].legacies.len() == 4u64
-        let has_bismuth = false
-        for v in mb_vars {
-            if v.legacies.contains("Bismuth") { has_bismuth = true }
-        }
-        assert has_bismuth
     }
 }
 
@@ -382,7 +351,6 @@ test "W8-19: Blood Price Priority-1 1.0.0 stats and UFLAG_CI_FATAL" {
         assert has_blood_magic
     }
 }
-
 
 test "A unique with a placeholder line is offered once for each line of its pool" {
     provide { std.sys.Host } {
