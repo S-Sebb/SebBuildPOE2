@@ -45,10 +45,13 @@ pub struct JacobianScoreParams {
 // `eval_delta_fn(stat_id, delta_val)` evaluates the baseline + single stat perturbation.
 // Pass `stat_id = 65535u16, delta_val = 0.0` (or `is_base = true`)? Even cleaner:
 // `eval_delta_fn(stat_id: u16, delta: f64, is_baseline: bool) -> MetricEvalStatus`.
-pub fn compute_smooth_stat_jacobian(
+// Compute exact smooth dimensionless log-sensitivities in batches via `eval_delta_batch_fn`.
+// Allows callers to parallelize independent stat probes across threads while preserving
+// bit-identical deterministic reduction in `active_keys` order.
+pub fn compute_smooth_stat_jacobian_batch(
     csr: sebbuild.poe_types.TreeGraphCSR,
     reachable_mask: [u8],
-    eval_delta_fn: (u16, f64, bool) -> MetricEvalStatus,
+    eval_delta_batch_fn: ([(u16, f64, bool)]) -> Vec<MetricEvalStatus>,
     prev_jac_opt: Option<view StatJacobian>,
     ema_alpha: f64,
     probe_keys_filter: [u16],
@@ -117,7 +120,13 @@ pub fn compute_smooth_stat_jacobian(
     }
 
     // Evaluate baseline.
-    let base_m = match eval_delta_fn(0u16, 0.0, true) {
+    let base_req = Vec.new<(u16, f64, bool)>()
+    base_req.push((0u16, 0.0f64, true))
+    let base_res = eval_delta_batch_fn(base_req.view_of())
+    if base_res.len() != 1u64 {
+        return .None
+    }
+    let base_m = match base_res[0u64] {
         .Ok(m) => m,
         .Illegal => return .None,
         .Timeout => return .None,
@@ -138,64 +147,96 @@ pub fn compute_smooth_stat_jacobian(
     let rows = Vec.filled<StatJacobianRow>(table_len, StatJacobianRow.zero())
     let timeout_count: i32 = 0i32
 
+    // Batch all positive probes together so callers can evaluate them in parallel.
+    let ak_len = active_keys.len()
+    let pos_reqs = Vec.with_capacity<(u16, f64, bool)>(ak_len)
+    let pos_steps = Vec.with_capacity<f64>(ak_len)
     for k_u16 in active_keys.view_of() {
         let ku = k_u16.to_u64()
         let mm = max_mag[ku]
         let step: f64 = if mm > 1e-9 { std.f64.min(50.0, mm) } else { 1.0 }
-        let pos_res = eval_delta_fn(k_u16, step, false)
-        match pos_res {
-            .Timeout => {
-                // Never invent a fake illegal penalty on Timeout.
-                timeout_count = timeout_count + 1i32
-            },
-            .Illegal => {
-                let pen: f64 = -0.15 / step
-                let row = StatJacobianRow {
-                    boss: 0.0,
-                    clear: 0.0,
-                    exp_clear: 0.0,
-                    pool: 0.0,
-                    ehp: 0.0,
-                    mana: 0.0,
-                    has_illegal_pos_pen: true,
-                    illegal_pos_pen: pen,
-                    has_illegal_neg_pen: false,
-                    illegal_neg_pen: 0.0,
-                }
-                if has_neg[ku] != 0u8 {
-                    let neg_res = eval_delta_fn(k_u16, -step, false)
-                    match neg_res {
-                        .Illegal => {
-                            row.has_illegal_neg_pen = true
-                            row.illegal_neg_pen = pen
-                        },
-                        .Timeout => {
-                            timeout_count = timeout_count + 1i32
-                        },
-                        .Ok(_) => {},
+        pos_reqs.push((k_u16, step, false))
+        pos_steps.push(step)
+    }
+
+    let neg_reqs = Vec.new<(u16, f64, bool)>()
+    let neg_keys = Vec.new<u64>()
+    if ak_len > 0u64 {
+        let pos_results = eval_delta_batch_fn(pos_reqs.view_of())
+        if pos_results.len() != ak_len {
+            return .None
+        }
+        for ai in 0u64..ak_len {
+            let k_u16 = active_keys[ai]
+            let ku = k_u16.to_u64()
+            let step = pos_steps[ai]
+            let pos_res = pos_results[ai]
+            match pos_res {
+                .Timeout => {
+                    // Never invent a fake illegal penalty on Timeout.
+                    timeout_count = timeout_count + 1i32
+                },
+                .Illegal => {
+                    let pen: f64 = -0.15 / step
+                    rows[ku] = StatJacobianRow {
+                        boss: 0.0,
+                        clear: 0.0,
+                        exp_clear: 0.0,
+                        pool: 0.0,
+                        ehp: 0.0,
+                        mana: 0.0,
+                        has_illegal_pos_pen: true,
+                        illegal_pos_pen: pen,
+                        has_illegal_neg_pen: false,
+                        illegal_neg_pen: 0.0,
                     }
-                }
-                rows[ku] = row
-            },
-            .Ok(mp) => {
-                let p_boss: f64 = std.f64.max(1.0, mp.boss)
-                let p_clear: f64 = std.f64.max(1.0, mp.clear)
-                let p_exp: f64 = std.f64.max(1.0, mp.exp_clear)
-                let p_pool: f64 = std.f64.max(1.0, mp.pool)
-                let p_ehp: f64 = std.f64.max(1.0, mp.ehp)
-                rows[ku] = StatJacobianRow {
-                    boss: (std.f64.ln(p_boss) - ln_b_boss) / step,
-                    clear: (std.f64.ln(p_clear) - ln_b_clear) / step,
-                    exp_clear: (std.f64.ln(p_exp) - ln_b_exp) / step,
-                    pool: (std.f64.ln(p_pool) - ln_b_pool) / step,
-                    ehp: (std.f64.ln(p_ehp) - ln_b_ehp) / step,
-                    mana: (mp.mana - b_mana) / step,
-                    has_illegal_pos_pen: false,
-                    illegal_pos_pen: 0.0,
-                    has_illegal_neg_pen: false,
-                    illegal_neg_pen: 0.0,
-                }
-            },
+                    if has_neg[ku] != 0u8 {
+                        neg_reqs.push((k_u16, -step, false))
+                        neg_keys.push(ku)
+                    }
+                },
+                .Ok(mp) => {
+                    let p_boss: f64 = std.f64.max(1.0, mp.boss)
+                    let p_clear: f64 = std.f64.max(1.0, mp.clear)
+                    let p_exp: f64 = std.f64.max(1.0, mp.exp_clear)
+                    let p_pool: f64 = std.f64.max(1.0, mp.pool)
+                    let p_ehp: f64 = std.f64.max(1.0, mp.ehp)
+                    rows[ku] = StatJacobianRow {
+                        boss: (std.f64.ln(p_boss) - ln_b_boss) / step,
+                        clear: (std.f64.ln(p_clear) - ln_b_clear) / step,
+                        exp_clear: (std.f64.ln(p_exp) - ln_b_exp) / step,
+                        pool: (std.f64.ln(p_pool) - ln_b_pool) / step,
+                        ehp: (std.f64.ln(p_ehp) - ln_b_ehp) / step,
+                        mana: (mp.mana - b_mana) / step,
+                        has_illegal_pos_pen: false,
+                        illegal_pos_pen: 0.0,
+                        has_illegal_neg_pen: false,
+                        illegal_neg_pen: 0.0,
+                    }
+                },
+            }
+        }
+    }
+
+    if neg_reqs.len() > 0u64 {
+        let neg_results = eval_delta_batch_fn(neg_reqs.view_of())
+        if neg_results.len() != neg_reqs.len() {
+            return .None
+        }
+        for ni in 0u64..neg_reqs.len() {
+            let ku = neg_keys[ni]
+            match neg_results[ni] {
+                .Illegal => {
+                    let row = rows[ku]
+                    row.has_illegal_neg_pen = true
+                    row.illegal_neg_pen = row.illegal_pos_pen
+                    rows[ku] = row
+                },
+                .Timeout => {
+                    timeout_count = timeout_count + 1i32
+                },
+                .Ok(_) => {},
+            }
         }
     }
 
@@ -234,6 +275,30 @@ pub fn compute_smooth_stat_jacobian(
         mana: b_mana,
     }
     .Some(StatJacobian { rows, active_keys, base_summary, timeout_count })
+}
+
+pub fn compute_smooth_stat_jacobian(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    reachable_mask: [u8],
+    eval_delta_fn: (u16, f64, bool) -> MetricEvalStatus,
+    prev_jac_opt: Option<view StatJacobian>,
+    ema_alpha: f64,
+    probe_keys_filter: [u16],
+) -> Option<StatJacobian> {
+    compute_smooth_stat_jacobian_batch(
+        csr,
+        reachable_mask,
+        { reqs =>
+            let out = Vec.with_capacity<MetricEvalStatus>(reqs.len())
+            for r in reqs {
+                out.push(eval_delta_fn(r.0, r.1, r.2))
+            }
+            out
+        },
+        prev_jac_opt,
+        ema_alpha,
+        probe_keys_filter,
+    )
 }
 
 // Write flat node weights directly into `out_weights` (length >= csr.n) for `sebbuild.tree_engine`.

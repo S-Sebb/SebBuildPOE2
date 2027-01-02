@@ -80,11 +80,13 @@ priv fn max_u64_3(a: u64, b: u64, c: u64) -> u64 {
     if c > m { c } else { m }
 }
 
-priv fn hygiene_error_mask(
+priv fn hygiene_error_mask_with_masks(
     csr: sebbuild.poe_types.TreeGraphCSR,
     alloc: sebbuild.poe_types.BitSet88,
+    is_attr: [u8],
+    is_imp: [u8],
 ) -> sebbuild.poe_types.BitSet88 {
-    let rep = sebbuild.poe_validators.audit_attribute_node_hygiene(csr, alloc)
+    let rep = sebbuild.poe_validators.audit_attribute_node_hygiene_with_masks(csr, alloc, is_attr, is_imp)
     let out = sebbuild.poe_types.BitSet88.empty()
     for n in rep.dead_end_attrs.view_of() {
         if n >= 0i32 && n.to_u64() < sebbuild.poe_types.MAX_NODES {
@@ -104,12 +106,30 @@ priv fn hygiene_error_mask(
     out
 }
 
+priv fn hygiene_error_mask(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    let (is_attr, is_imp) = sebbuild.poe_validators.build_attr_imp_masks(csr)
+    hygiene_error_mask_with_masks(csr, alloc, is_attr.view_of(), is_imp.view_of())
+}
+
+priv fn hygiene_error_count_with_masks(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+    is_attr: [u8],
+    is_imp: [u8],
+) -> i32 {
+    let rep = sebbuild.poe_validators.audit_attribute_node_hygiene_with_masks(csr, alloc, is_attr, is_imp)
+    (rep.dead_end_attrs.len() + rep.redundant_attrs.len() + rep.zero_notable_sub_attrs.len()).to_i32()
+}
+
 priv fn hygiene_error_count(
     csr: sebbuild.poe_types.TreeGraphCSR,
     alloc: sebbuild.poe_types.BitSet88,
 ) -> i32 {
-    let rep = sebbuild.poe_validators.audit_attribute_node_hygiene(csr, alloc)
-    (rep.dead_end_attrs.len() + rep.redundant_attrs.len() + rep.zero_notable_sub_attrs.len()).to_i32()
+    let (is_attr, is_imp) = sebbuild.poe_validators.build_attr_imp_masks(csr)
+    hygiene_error_count_with_masks(csr, alloc, is_attr.view_of(), is_imp.view_of())
 }
 
 priv fn hygiene_error_count_with_ws(
@@ -1058,12 +1078,13 @@ pub fn repair_ws_split_hygiene(
 
     let want_sym = w1_c0 == w2_c0
     let allow_sock_sh = match max_sockets { .Some(ms) => ms > 0i32, .None => true }
+    let (is_attr_m, is_imp_m) = sebbuild.poe_validators.build_attr_imp_masks(csr)
 
     for _ in 0i32..16i32 {
-        let bad1 = hygiene_error_mask(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w1))
-        let bad2 = hygiene_error_mask(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w2))
+        let bad1 = hygiene_error_mask_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w1), is_attr_m.view_of(), is_imp_m.view_of())
+        let bad2 = hygiene_error_mask_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w2), is_attr_m.view_of(), is_imp_m.view_of())
         let bad3 = if check_ws3 {
-            hygiene_error_mask(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w3))
+            hygiene_error_mask_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w3), is_attr_m.view_of(), is_imp_m.view_of())
         } else {
             sebbuild.poe_types.BitSet88.empty()
         }
@@ -1179,6 +1200,7 @@ pub fn repair_ws_split_hygiene(
                         let wd: f64 = weight_at(weights, v) - wu
                         let (ok, new_err, rc_ok, rc) = eval_ws_repair_cand(
                             csr, cur_sh, c1, c2, cur_w3, req_s, eff_budget, ws_cap, want_sym, max_sockets, check_ws3, cur_err, respec_ctx,
+                            is_attr_m.view_of(), is_imp_m.view_of(),
                         )
                         if ok && ws_rank_better(new_err == 0i32, -new_err, rc_ok, -rc, wd, has_best, b_zero, b_neg_err, b_rc_ok, b_neg_rc, b_wd) {
                             has_best = true
@@ -1206,6 +1228,7 @@ pub fn repair_ws_split_hygiene(
                             let wd: f64 = wu - w_drop
                             let (ok, new_err, rc_ok, rc) = eval_ws_repair_cand(
                                 csr, sh_p, c1_s, c2_s, cur_w3, req_s, eff_budget, ws_cap, want_sym, max_sockets, check_ws3, cur_err, respec_ctx,
+                                is_attr_m.view_of(), is_imp_m.view_of(),
                             )
                             if ok && ws_rank_better(new_err == 0i32, -new_err, rc_ok, -rc, wd, has_best, b_zero, b_neg_err, b_rc_ok, b_neg_rc, b_wd) {
                                 has_best = true
@@ -1225,6 +1248,7 @@ pub fn repair_ws_split_hygiene(
                             let wd: f64 = weight_at(weights, a_sh) - w_drop
                             let (ok, new_err, rc_ok, rc) = eval_ws_repair_cand(
                                 csr, sh_a, c1_s, c2_s, cur_w3, req_s, eff_budget, ws_cap, want_sym, max_sockets, check_ws3, cur_err, respec_ctx,
+                                is_attr_m.view_of(), is_imp_m.view_of(),
                             )
                             if ok && ws_rank_better(new_err == 0i32, -new_err, rc_ok, -rc, wd, has_best, b_zero, b_neg_err, b_rc_ok, b_neg_rc, b_wd) {
                                 has_best = true
@@ -1312,6 +1336,7 @@ pub fn repair_ws_split_hygiene(
                 let wd: f64 = weight_at(weights, v) - wu
                 let (ok, new_err, rc_ok, rc) = eval_ws_repair_cand(
                     csr, cs_try, cur_w1, cur_w2, cur_w3, req_s, eff_budget, ws_cap, want_sym, max_sockets, check_ws3, cur_err, respec_ctx,
+                    is_attr_m.view_of(), is_imp_m.view_of(),
                 )
                 if ok && ws_rank_better(new_err == 0i32, -new_err, rc_ok, -rc, wd, has_best, b_zero, b_neg_err, b_rc_ok, b_neg_rc, b_wd) {
                     has_best = true
@@ -1351,6 +1376,8 @@ priv fn eval_ws_repair_cand(
     check_ws3: bool,
     cur_err: i32,
     respec_ctx: Option<WsSplitRespecContext>,
+    is_attr: [u8],
+    is_imp: [u8],
 ) -> (bool, i32, bool, i32) {
     if !sebbuild.poe_types.BitSet88.is_subset_of(req_s, cs) {
         return (false, 0i32, false, 0i32)
@@ -1390,9 +1417,9 @@ priv fn eval_ws_repair_cand(
     {
         return (false, 0i32, false, 0i32)
     }
-    let e1 = hygiene_error_count(csr, sebbuild.poe_types.BitSet88.or_with(cs, c1))
-    let e2 = hygiene_error_count(csr, sebbuild.poe_types.BitSet88.or_with(cs, c2))
-    let e3 = if check_ws3 { hygiene_error_count(csr, sebbuild.poe_types.BitSet88.or_with(cs, cur_w3)) } else { 0i32 }
+    let e1 = hygiene_error_count_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cs, c1), is_attr, is_imp)
+    let e2 = hygiene_error_count_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cs, c2), is_attr, is_imp)
+    let e3 = if check_ws3 { hygiene_error_count_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cs, cur_w3), is_attr, is_imp) } else { 0i32 }
     let new_err = e1 + e2 + e3
     if new_err >= cur_err {
         return (false, 0i32, false, 0i32)
@@ -1428,10 +1455,8 @@ priv fn eval_ws_repair_cand(
 // 6. Socket Radius Jewel Bonuses (`_compute_socket_radius_bonuses`)
 // ---------------------------------------------------------------------------
 
-/// Compute dimensionless per-socket radius-jewel value bonuses for tree solving.
-/// Max normalized base bonus is `+0.04`, plus `+0.015` when a radius jewel is already equipped
-/// in that socket. Returns empty in Act 1 or when `!is_late_or_chase` with no equipped radius jewel.
-pub fn compute_socket_radius_bonuses(
+/// Compute dimensionless per-socket radius-jewel value bonuses reusing a prebuilt `raw_id_to_idx` map.
+pub fn compute_socket_radius_bonuses_with_map(
     csr: sebbuild.poe_types.TreeGraphCSR,
     geom: sebbuild.poe_jewels.PassiveTreeGeometry,
     node_weights: [f64],
@@ -1440,6 +1465,7 @@ pub fn compute_socket_radius_bonuses(
     is_act1: bool,
     is_late_or_chase: bool,
     equipped_radius_socket_raw_ids: [i32],
+    raw_to_csr: std.Map<i32, i32>,
 ) -> Vec<(i32, f64)> {
     let out = Vec.new<(i32, f64)>()
     if is_act1 {
@@ -1450,10 +1476,6 @@ pub fn compute_socket_radius_bonuses(
     }
     let empty_mask = sebbuild.poe_types.BitSet88.empty()
     let n_u = csr.n.to_u64()
-    let raw_to_csr = std.Map.with_capacity<i32, i32>(n_u + 16u64)
-    for i in 0u64..n_u {
-        raw_to_csr.insert(csr.raw_ids[i], i.to_i32())
-    }
     let sock_raws = Vec.new<i32>()
     let sock_scores = Vec.new<f64>()
     let max_raw: f64 = 0.0
@@ -1521,6 +1543,40 @@ pub fn compute_socket_radius_bonuses(
         }
     }
     out
+}
+
+/// Compute dimensionless per-socket radius-jewel value bonuses for tree solving.
+/// Max normalized base bonus is `+0.04`, plus `+0.015` when a radius jewel is already equipped
+/// in that socket. Returns empty in Act 1 or when `!is_late_or_chase` with no equipped radius jewel.
+pub fn compute_socket_radius_bonuses(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    node_weights: [f64],
+    forbidden: sebbuild.poe_types.BitSet88,
+    asc_id: str,
+    is_act1: bool,
+    is_late_or_chase: bool,
+    equipped_radius_socket_raw_ids: [i32],
+) -> Vec<(i32, f64)> {
+    if is_act1 || (!is_late_or_chase && equipped_radius_socket_raw_ids.len() == 0u64) {
+        return Vec.new<(i32, f64)>()
+    }
+    let n_u = csr.n.to_u64()
+    let raw_to_csr = std.Map.with_capacity<i32, i32>(n_u + 16u64)
+    for i in 0u64..n_u {
+        raw_to_csr.insert(csr.raw_ids[i], i.to_i32())
+    }
+    compute_socket_radius_bonuses_with_map(
+        csr,
+        geom,
+        node_weights,
+        forbidden,
+        asc_id,
+        is_act1,
+        is_late_or_chase,
+        equipped_radius_socket_raw_ids,
+        raw_to_csr,
+    )
 }
 
 // ---------------------------------------------------------------------------

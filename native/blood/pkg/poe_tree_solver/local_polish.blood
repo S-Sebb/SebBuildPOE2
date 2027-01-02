@@ -211,6 +211,7 @@ priv fn greedy_connected_refill(
         }
     }
     let has_w = weights.len() >= n
+    let unlock_lookup = csr_build_unlock_lookup(csr)
     while cur.len() < target_size {
         let best_v: u64 = n
         let best_w: f64 = SOLVER_NEG_INF
@@ -230,7 +231,7 @@ priv fn greedy_connected_refill(
                 if max_sockets >= 0i32 && masks.is_socket[v] != 0u8 && cur_sc >= max_sockets {
                     continue
                 }
-                if !csr_node_unlocks_satisfied(csr, v.to_i32(), alloc_mask.view_of()) {
+                if !csr_node_unlocks_satisfied_fast(csr, unlock_lookup.view_of(), v.to_i32(), alloc_mask.view_of()) {
                     continue
                 }
                 let wv: f64 = if has_w { weights[v] } else { 0.0 }
@@ -463,7 +464,7 @@ priv fn generate_wheel_closing_candidates(
     out
 }
 
-pub fn exhaustive_local_polish(
+pub fn exhaustive_local_polish_batch(
     csr: sebbuild.poe_types.TreeGraphCSR,
     masks: TreeFlagMasks,
     initial_nodes: [i32],
@@ -474,7 +475,7 @@ pub fn exhaustive_local_polish(
     cfg: LocalPolishConfig,
     hasher: ZobristTreeHasher,
     mut cache: TreeEvalCache,
-    eval_fn: ([i32]) -> EvalStatus,
+    eval_batch_fn: ([Vec<i32>]) -> Vec<EvalStatus>,
 ) -> Option<LocalPolishResult> {
     let n = csr.n.to_u64()
     let cur_list = dedup_sort_no_root(initial_nodes, csr.n, csr.root_idx, masks.nid_key.view_of())
@@ -506,7 +507,9 @@ pub fn exhaustive_local_polish(
         .Some(st) => st,
         .None => {
             stats.evals = stats.evals + 1i32
-            let st = eval_fn(cur_list.view_of())
+            let req = [cur_list.clone()]
+            let res = eval_batch_fn(req)
+            let st: EvalStatus = if res.len() == 1u64 { res[0u64] } else { .Timeout }
             cache.store(cur_zh, cur_bs, st)
             st
         },
@@ -525,7 +528,8 @@ pub fn exhaustive_local_polish(
     let out_v = Vec.filled<i32>(cfg.max_swap_buf, -1i32)
     let has_ws3 = ws3_list.len() > 0u64
     let cur_mask = Vec.filled<u8>(n, 0u8)
-    let seen_b = Vec.new<sebbuild.poe_types.BitSet88>()
+    let seen_b = BitSetDedup.new()
+    let has_w = weights.len() >= n
 
     for _rnd in 0i32..cfg.max_rounds {
         stats.rounds = stats.rounds + 1i32
@@ -561,7 +565,6 @@ pub fn exhaustive_local_polish(
         // Sort pairs descending by estimated weight delta (v - u).
         let p_ord = Vec.with_capacity<u64>(pair_cnt)
         let p_delta = Vec.with_capacity<f64>(pair_cnt)
-        let has_w = weights.len() >= n
         for pi in 0u64..pair_cnt {
             p_ord.push(pi)
             let ui = out_u[pi].to_u64()
@@ -597,13 +600,19 @@ pub fn exhaustive_local_polish(
             }
         }
 
-        let best_1_found = false
-        let best_1_sc: f64 = cur_score
-        let best_1_nw: f64 = cur_nw
-        let best_1_u: i32 = -1i32
-        let best_1_v: i32 = -1i32
         let base_bs = bitset_from_indices(cur_list.view_of())
         let base_zh = hasher.hash_bitset(base_bs, 0u8)
+
+        // Pre-filter and batch-evaluate uncached 1-for-1 candidates in chunks of 64.
+        let filt_u = Vec.with_capacity<i32>(eval_cap)
+        let filt_v = Vec.with_capacity<i32>(eval_cap)
+        let filt_d = Vec.with_capacity<f64>(eval_cap)
+        let filt_bs = Vec.with_capacity<sebbuild.poe_types.BitSet88>(eval_cap)
+        let filt_zh = Vec.with_capacity<u64>(eval_cap)
+        let pending_vecs = Vec.new<Vec<i32>>()
+        let pending_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+        let pending_zh = Vec.new<u64>()
+        let pending_seen = BitSetDedup.new()
 
         for k in 0u64..eval_cap {
             let pi = p_ord[k]
@@ -616,28 +625,65 @@ pub fn exhaustive_local_polish(
             cand_bs.clear(u_drop.to_u64())
             cand_bs.set(v_add.to_u64())
             let cand_zh = hasher.xor_swap(base_zh, u_drop.to_u64(), v_add.to_u64(), 0u8)
-            let st = match cache.lookup(cand_zh, cand_bs) {
-                .Some(cached) => cached,
-                .None => {
-                    let trial = Vec.with_capacity<i32>(target_len)
-                    for x in cur_list.view_of() {
-                        if x != u_drop {
-                            trial.push(x)
-                        }
+            filt_u.push(u_drop)
+            filt_v.push(v_add)
+            filt_d.push(p_delta[pi])
+            filt_bs.push(bitset_copy(cand_bs))
+            filt_zh.push(cand_zh)
+            if cache.lookup(cand_zh, cand_bs) is .None && pending_seen.insert_if_new(cand_bs) {
+                let trial = Vec.with_capacity<i32>(target_len)
+                for x in cur_list.view_of() {
+                    if x != u_drop {
+                        trial.push(x)
                     }
-                    trial.push(v_add)
-                    sort_i32_by_nid_key(mut trial, masks.nid_key.view_of())
-                    stats.evals = stats.evals + 1i32
-                    let res = eval_fn(trial.view_of())
-                    cache.store(cand_zh, cand_bs, res)
-                    res
-                },
+                }
+                trial.push(v_add)
+                sort_i32_by_nid_key(mut trial, masks.nid_key.view_of())
+                pending_vecs.push(trial)
+                pending_bs.push(cand_bs)
+                pending_zh.push(cand_zh)
+                if pending_vecs.len() >= 64u64 {
+                    let res = eval_batch_fn(pending_vecs.view_of())
+                    let rlen = res.len()
+                    for bi in 0u64..pending_vecs.len() {
+                        let st: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                        cache.store(pending_zh[bi], pending_bs[bi], st)
+                        stats.evals = stats.evals + 1i32
+                    }
+                    pending_vecs.clear()
+                    pending_bs.clear()
+                    pending_zh.clear()
+                }
+            }
+        }
+        if pending_vecs.len() > 0u64 {
+            let res = eval_batch_fn(pending_vecs.view_of())
+            let rlen = res.len()
+            for bi in 0u64..pending_vecs.len() {
+                let st: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                cache.store(pending_zh[bi], pending_bs[bi], st)
+                stats.evals = stats.evals + 1i32
+            }
+            pending_vecs.clear()
+            pending_bs.clear()
+            pending_zh.clear()
+        }
+
+        let best_1_found = false
+        let best_1_sc: f64 = cur_score
+        let best_1_nw: f64 = cur_nw
+        let best_1_u: i32 = -1i32
+        let best_1_v: i32 = -1i32
+        for fi in 0u64..filt_u.len() {
+            let st = match cache.lookup(filt_zh[fi], filt_bs[fi]) {
+                .Some(cached) => cached,
+                .None => EvalStatus.Timeout,
             }
             match st {
                 .Timeout => { stats.timeouts = stats.timeouts + 1i32 },
                 .Illegal => {},
                 .Ok(sc) => {
-                    let cand_nw = cur_nw + p_delta[pi]
+                    let cand_nw = cur_nw + filt_d[fi]
                     let beats = sc > cur_score + cfg.tol
                         || (has_w && std.f64.abs(sc - cur_score) <= cfg.tol && cand_nw > cur_nw + 1e-9)
                     if beats {
@@ -648,8 +694,8 @@ pub fn exhaustive_local_polish(
                             best_1_found = true
                             best_1_sc = sc
                             best_1_nw = cand_nw
-                            best_1_u = u_drop
-                            best_1_v = v_add
+                            best_1_u = filt_u[fi]
+                            best_1_v = filt_v[fi]
                         }
                     }
                 },
@@ -687,8 +733,8 @@ pub fn exhaustive_local_polish(
             blocked_mask[i] = if forb_mask[i] != 0u8 || (has_ws3 && ws3_mask[i] != 0u8) { 1u8 } else { 0u8 }
         }
 
-        seen_b.clear()
-        seen_b.push(base_bs)
+        seen_b.reset()
+        let _ = seen_b.insert_if_new(base_bs)
         let cand_trees = Vec.new<Vec<i32>>()
         let cand_origins = Vec.new<u8>() // 0=branch, 1=wheel, 2=cycle
 
@@ -754,17 +800,12 @@ pub fn exhaustive_local_polish(
                 )
                 if rep_cnt == target_len.to_i32() {
                     let r_bs = bitset_from_indices(rep.view_of())
-                    let dup = for sb in seen_b.view_of() {
-                        if bitset_eq(sb, r_bs) { break true }
-                    } else {
-                        false
-                    }
-                    if !dup && validate_structural_candidate(
+                    if !seen_b.contains(r_bs) && validate_structural_candidate(
                         csr, masks, rep.view_of(), target_len, req_clean.view_of(),
                         forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
                         cfg.min_sockets, cfg.max_sockets,
                     ) {
-                        seen_b.push(r_bs)
+                        let _ = seen_b.insert_if_new(r_bs)
                         cand_trees.push(rep)
                         cand_origins.push(1u8)
                     }
@@ -773,17 +814,12 @@ pub fn exhaustive_local_polish(
                     csr, masks, core.view_of(), blk_w.view_of(), weights, target_len, cfg.max_sockets,
                 ) is .Some(gr) {
                     let g_bs = bitset_from_indices(gr.view_of())
-                    let dup = for sb in seen_b.view_of() {
-                        if bitset_eq(sb, g_bs) { break true }
-                    } else {
-                        false
-                    }
-                    if !dup && validate_structural_candidate(
+                    if !seen_b.contains(g_bs) && validate_structural_candidate(
                         csr, masks, gr.view_of(), target_len, req_clean.view_of(),
                         forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
                         cfg.min_sockets, cfg.max_sockets,
                     ) {
-                        seen_b.push(g_bs)
+                        let _ = seen_b.insert_if_new(g_bs)
                         cand_trees.push(gr)
                         cand_origins.push(1u8)
                     }
@@ -822,17 +858,12 @@ pub fn exhaustive_local_polish(
                     csr, masks, core.view_of(), blk_c.view_of(), weights, target_len, cfg.max_sockets,
                 ) is .Some(gr) {
                     let g_bs = bitset_from_indices(gr.view_of())
-                    let dup = for sb in seen_b.view_of() {
-                        if bitset_eq(sb, g_bs) { break true }
-                    } else {
-                        false
-                    }
-                    if !dup && validate_structural_candidate(
+                    if !seen_b.contains(g_bs) && validate_structural_candidate(
                         csr, masks, gr.view_of(), target_len, req_clean.view_of(),
                         forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
                         cfg.min_sockets, cfg.max_sockets,
                     ) {
-                        seen_b.push(g_bs)
+                        let _ = seen_b.insert_if_new(g_bs)
                         cand_trees.push(gr)
                         cand_origins.push(2u8)
                     }
@@ -868,17 +899,12 @@ pub fn exhaustive_local_polish(
                 break
             }
             let bs = bitset_from_indices(wc.view_of())
-            let dup = for sb in seen_b.view_of() {
-                if bitset_eq(sb, bs) { break true }
-            } else {
-                false
-            }
-            if !dup && validate_structural_candidate(
+            if !seen_b.contains(bs) && validate_structural_candidate(
                 csr, masks, wc.view_of(), target_len, req_clean.view_of(),
                 forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
                 cfg.min_sockets, cfg.max_sockets,
             ) {
-                seen_b.push(bs)
+                let _ = seen_b.insert_if_new(bs)
                 cand_trees.push(wc.clone())
                 cand_origins.push(1u8)
                 branch_added = branch_added + 1u64
@@ -923,21 +949,56 @@ pub fn exhaustive_local_polish(
                 for x in ac.view_of() { cand.push(x) }
                 sort_i32_by_nid_key(mut cand, masks.nid_key.view_of())
                 let bs = bitset_from_indices(cand.view_of())
-                let dup = for sb in seen_b.view_of() {
-                    if bitset_eq(sb, bs) { break true }
-                } else {
-                    false
-                }
-                if !dup && validate_structural_candidate(
+                if !seen_b.contains(bs) && validate_structural_candidate(
                     csr, masks, cand.view_of(), target_len, req_clean.view_of(),
                     forb_mask.view_of(), ws3_list.view_of(), ws3_mask.view_of(),
                     cfg.min_sockets, cfg.max_sockets,
                 ) {
-                    seen_b.push(bs)
+                    let _ = seen_b.insert_if_new(bs)
                     cand_trees.push(cand)
                     cand_origins.push(0u8)
                     branch_added = branch_added + 1u64
                 }
+            }
+        }
+
+        // Batch-evaluate uncached Phase B candidates in chunks of 64.
+        let pb_vecs = Vec.new<Vec<i32>>()
+        let pb_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+        let pb_zh = Vec.new<u64>()
+        let pb_seen = BitSetDedup.new()
+        let cand_bs_list = Vec.with_capacity<sebbuild.poe_types.BitSet88>(cand_trees.len())
+        let cand_zh_list = Vec.with_capacity<u64>(cand_trees.len())
+        for ci in 0u64..cand_trees.len() {
+            let cbs = bitset_from_indices(cand_trees[ci].view_of())
+            let czh = hasher.hash_bitset(cbs, 0u8)
+            cand_bs_list.push(bitset_copy(cbs))
+            cand_zh_list.push(czh)
+            if cache.lookup(czh, cbs) is .None && pb_seen.insert_if_new(cbs) {
+                pb_vecs.push(cand_trees[ci].clone())
+                pb_bs.push(cbs)
+                pb_zh.push(czh)
+                if pb_vecs.len() >= 64u64 {
+                    let res = eval_batch_fn(pb_vecs.view_of())
+                    let rlen = res.len()
+                    for bi in 0u64..pb_vecs.len() {
+                        let st: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                        cache.store(pb_zh[bi], pb_bs[bi], st)
+                        stats.evals = stats.evals + 1i32
+                    }
+                    pb_vecs.clear()
+                    pb_bs.clear()
+                    pb_zh.clear()
+                }
+            }
+        }
+        if pb_vecs.len() > 0u64 {
+            let res = eval_batch_fn(pb_vecs.view_of())
+            let rlen = res.len()
+            for bi in 0u64..pb_vecs.len() {
+                let st: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                cache.store(pb_zh[bi], pb_bs[bi], st)
+                stats.evals = stats.evals + 1i32
             }
         }
 
@@ -948,16 +1009,9 @@ pub fn exhaustive_local_polish(
 
         for ci in 0u64..cand_trees.len() {
             let cand = cand_trees[ci].view_of()
-            let cbs = bitset_from_indices(cand)
-            let czh = hasher.hash_bitset(cbs, 0u8)
-            let st = match cache.lookup(czh, cbs) {
+            let st = match cache.lookup(cand_zh_list[ci], cand_bs_list[ci]) {
                 .Some(cached) => cached,
-                .None => {
-                    stats.evals = stats.evals + 1i32
-                    let res = eval_fn(cand)
-                    cache.store(czh, cbs, res)
-                    res
-                },
+                .None => EvalStatus.Timeout,
             }
             match st {
                 .Timeout => { stats.timeouts = stats.timeouts + 1i32 },
@@ -999,6 +1053,40 @@ pub fn exhaustive_local_polish(
     }
 
     .Some(LocalPolishResult { nodes: cur_list, score: cur_score, stats })
+}
+
+pub fn exhaustive_local_polish(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    initial_nodes: [i32],
+    ws3_nodes: [i32],
+    weights: [f64],
+    req_idx: [i32],
+    forb_idx: [i32],
+    cfg: LocalPolishConfig,
+    hasher: ZobristTreeHasher,
+    mut cache: TreeEvalCache,
+    eval_fn: ([i32]) -> EvalStatus,
+) -> Option<LocalPolishResult> {
+    exhaustive_local_polish_batch(
+        csr,
+        masks,
+        initial_nodes,
+        ws3_nodes,
+        weights,
+        req_idx,
+        forb_idx,
+        cfg,
+        hasher,
+        mut cache,
+        { batch =>
+            let out = Vec.with_capacity<EvalStatus>(batch.len())
+            for item in batch {
+                out.push(eval_fn(item.view_of()))
+            }
+            out
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1128,7 +1216,84 @@ fn SwapScreen.rank(mut s: SwapScreen, current: f64) {
     if s.order.len() > SCREEN_MAX { s.order.truncate(SCREEN_MAX) }
 }
 
-pub fn polish_stage_to_fixed_point(
+priv fn sort_swap_indices_by_delta(
+    out_u: [i32],
+    out_v: [i32],
+    count: u64,
+    weights: [f64],
+    use_abs: bool,
+) -> Vec<u64> {
+    let ord = Vec.with_capacity<u64>(count)
+    let deltas = Vec.with_capacity<f64>(count)
+    let wl = weights.len()
+    for pi in 0u64..count {
+        ord.push(pi)
+        let ui = out_u[pi].to_u64()
+        let vi = out_v[pi].to_u64()
+        let wu: f64 = if ui < wl { weights[ui] } else { 0.0 }
+        let wv: f64 = if vi < wl { weights[vi] } else { 0.0 }
+        let d: f64 = wv - wu
+        deltas.push(if use_abs { std.f64.abs(d) } else { d })
+    }
+    let gap = count / 2u64
+    while gap > 0u64 {
+        for i in gap..count {
+            let oi = ord[i]
+            let od = deltas[oi]
+            let j = i
+            while j >= gap {
+                let pj = ord[j - gap]
+                let pd = deltas[pj]
+                if pd < od || (pd == od && pj > oi) {
+                    ord[j] = pj
+                    j = j - gap
+                } else {
+                    break
+                }
+            }
+            ord[j] = oi
+        }
+        gap = gap / 2u64
+    }
+    ord
+}
+
+priv fn sort_wc_cands_by_delta(
+    wc_cands: [Vec<i32>],
+    cur_sh_w: f64,
+    weights: [f64],
+) -> Vec<u64> {
+    let count = wc_cands.len()
+    let ord = Vec.with_capacity<u64>(count)
+    let deltas = Vec.with_capacity<f64>(count)
+    for wi in 0u64..count {
+        ord.push(wi)
+        deltas.push(sum_weights(wc_cands[wi].view_of(), weights) - cur_sh_w)
+    }
+    let gap = count / 2u64
+    while gap > 0u64 {
+        for i in gap..count {
+            let oi = ord[i]
+            let od = deltas[oi]
+            let j = i
+            while j >= gap {
+                let pj = ord[j - gap]
+                let pd = deltas[pj]
+                if pd < od || (pd == od && pj > oi) {
+                    ord[j] = pj
+                    j = j - gap
+                } else {
+                    break
+                }
+            }
+            ord[j] = oi
+        }
+        gap = gap / 2u64
+    }
+    ord
+}
+
+pub fn polish_stage_to_fixed_point_batch(
     csr: sebbuild.poe_types.TreeGraphCSR,
     masks: TreeFlagMasks,
     initial_shared: [i32],
@@ -1141,9 +1306,10 @@ pub fn polish_stage_to_fixed_point(
     cfg: StagePolishConfig,
     hasher: ZobristTreeHasher,
     mut cache: SplitEvalCache,
-    eval_split_fn: ([i32], [i32], [i32]) -> EvalStatus,
+    eval_split_batch_fn: ([(Vec<i32>, Vec<i32>, Vec<i32>)]) -> Vec<EvalStatus>,
 ) -> Option<StagePolishResult> {
     let n = csr.n.to_u64()
+    let has_w = weights.len() >= n
     let sh = dedup_sort_no_root(initial_shared, csr.n, csr.root_idx, masks.nid_key.view_of())
     let w1 = dedup_sort_no_root(initial_ws1, csr.n, csr.root_idx, masks.nid_key.view_of())
     let w2 = dedup_sort_no_root(initial_ws2, csr.n, csr.root_idx, masks.nid_key.view_of())
@@ -1177,7 +1343,9 @@ pub fn polish_stage_to_fixed_point(
         .Some(s) => s,
         .None => {
             evals = evals + 1i32
-            let s = eval_split_fn(sh.view_of(), w1.view_of(), w2.view_of())
+            let req = [(sh.clone(), w1.clone(), w2.clone())]
+            let res = eval_split_batch_fn(req)
+            let s: EvalStatus = if res.len() == 1u64 { res[0u64] } else { .Timeout }
             cache.store(base_zh, sh_bs, w1_bs, w2_bs, s)
             s
         },
@@ -1198,17 +1366,19 @@ pub fn polish_stage_to_fixed_point(
 
     let out_u = Vec.filled<i32>(cfg.max_swap_buf, -1i32)
     let out_v = Vec.filled<i32>(cfg.max_swap_buf, -1i32)
+    let empty_w_chk = w1.is_empty() && w2.is_empty()
 
     for _cyc in 0i32..cfg.max_cycles {
         cycles = cycles + 1i32
         let improved = false
+        let _ew = empty_w_chk
 
         let cur_sh_bs = bitset_from_indices(sh.view_of())
         let cur_w1_bs = bitset_from_indices(w1.view_of())
         let cur_w2_bs = bitset_from_indices(w2.view_of())
         let cur_zh = hasher.hash_split(cur_sh_bs, cur_w1_bs, cur_w2_bs)
 
-        // 1. Shared 1-for-1 swaps (passing forb_idx & ws3_nodes cleanly).
+        // 1. Shared 1-for-1 swaps (sorted descending by Jacobian delta when `!cfg.screen`).
         let n_sh = sebbuild.tree_engine.enumerate_legal_shared_ws_1for1_swaps(
             csr.n,
             csr.adj_off.view_of(),
@@ -1232,88 +1402,226 @@ pub fn polish_stage_to_fixed_point(
             mut out_u.items.slice_mut(0u64, cfg.max_swap_buf),
             mut out_v.items.slice_mut(0u64, cfg.max_swap_buf),
         )
-        let best_sh_ok = false
-        let best_sh_sc: f64 = cur_score
-        let best_sh_u: i32 = -1i32
-        let best_sh_v: i32 = -1i32
-        let gains = Vec.new<(f64, i32, i32)>()
         if n_sh > 0i32 {
-            let scan = SwapScreen.new(n, out_u.view_of(), out_v.view_of(), n_sh.to_u64(), cfg.screen)
-            while scan.next(cur_score) is .Some(pi) {
-                let u_d = out_u[pi]
-                let v_a = out_v[pi]
-                let c_bs = bitset_copy(cur_sh_bs)
-                c_bs.clear(u_d.to_u64())
-                c_bs.set(v_a.to_u64())
-                let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 0u8)
-                let st = match cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) {
-                    .Some(s) => s,
-                    .None => {
-                        let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
-                        evals = evals + 1i32
-                        let s = eval_split_fn(cand_sh.view_of(), w1.view_of(), w2.view_of())
-                        cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, s)
-                        s
-                    },
+            let pair_cnt = n_sh.to_u64()
+            if !cfg.screen {
+                // Sort descending by Jacobian delta (v - u) and accept improvements immediately per batch.
+                let p_ord = if has_w {
+                    sort_swap_indices_by_delta(out_u.view_of(), out_v.view_of(), pair_cnt, weights, false)
+                } else {
+                    let o = Vec.with_capacity<u64>(pair_cnt)
+                    for pi in 0u64..pair_cnt { o.push(pi) }
+                    o
                 }
-                match st {
-                    .Timeout => { timeouts = timeouts + 1i32 },
-                    .Illegal => {},
-                    .Ok(sc) => {
-                        scan.learn(pi, sc)
-                        if sc > cur_score + cfg.tol { gains.push((sc, u_d, v_a)) }
-                        if sc > best_sh_sc + cfg.tol {
-                            best_sh_ok = true
-                            best_sh_sc = sc
-                            best_sh_u = u_d
-                            best_sh_v = v_a
+                let sh_improved_any = false
+                let offset: u64 = 0u64
+                while offset < pair_cnt {
+                    let b_u = Vec.new<i32>()
+                    let b_v = Vec.new<i32>()
+                    let b_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+                    let b_zh = Vec.new<u64>()
+                    let pend_reqs = Vec.new<(Vec<i32>, Vec<i32>, Vec<i32>)>()
+                    let pend_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+                    let pend_zh = Vec.new<u64>()
+                    let pend_seen = BitSetDedup.new()
+                    while offset < pair_cnt && b_u.len() < 64u64 {
+                        let pi = p_ord[offset]
+                        offset = offset + 1u64
+                        let u_d = out_u[pi]
+                        let v_a = out_v[pi]
+                        if sh_improved_any {
+                            if !cur_sh_bs.has(u_d.to_u64()) || cur_sh_bs.has(v_a.to_u64()) { continue }
+                            let chk = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
+                            if !validate_structural_candidate(
+                                csr, masks, chk.view_of(), sh.len(), req_clean.view_of(), forb_mask.view_of(),
+                                w3.view_of(), w3_mask.view_of(), cfg.min_sockets, cfg.max_sockets,
+                            ) { continue }
                         }
-                    },
-                }
-            }
-        }
-        if best_sh_ok {
-            sh = replace_one_sorted(sh.view_of(), best_sh_u, best_sh_v, masks.nid_key.view_of())
-            cur_score = best_sh_sc
-            swaps_shared = swaps_shared + 1i32
-            improved = true
-            // A scan costs thousands of evaluations. Use the rest of it: try the
-            // other gains, best first, each against the tree it would change.
-            if w1.is_empty() && w2.is_empty() {
-                gains.sort_by({ (a: (f64, i32, i32), b: (f64, i32, i32)) -> std.Ordering =>
-                    if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
-                })
-                for (_, u_d, v_a) in gains {
-                    let sh_bs = bitset_from_indices(sh.view_of())
-                    if !sh_bs.has(u_d.to_u64()) || sh_bs.has(v_a.to_u64()) { continue }
-                    let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
-                    if !validate_structural_candidate(
-                        csr, masks, cand_sh.view_of(), sh.len(), req_clean.view_of(), forb_mask.view_of(),
-                        w3.view_of(), w3_mask.view_of(), cfg.min_sockets, cfg.max_sockets,
-                    ) { continue }
-                    let c_bs = bitset_from_indices(cand_sh.view_of())
-                    let c_zh = hasher.hash_split(c_bs, cur_w1_bs, cur_w2_bs)
-                    if cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) is .Some(_) { continue }
-                    evals = evals + 1i32
-                    let st = eval_split_fn(cand_sh.view_of(), w1.view_of(), w2.view_of())
-                    cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, st)
-                    if st is .Ok(sc) {
-                        if sc > cur_score + cfg.tol {
-                            sh = cand_sh
-                            cur_score = sc
-                            swaps_shared = swaps_shared + 1i32
+                        let c_bs = bitset_copy(cur_sh_bs)
+                        c_bs.clear(u_d.to_u64())
+                        c_bs.set(v_a.to_u64())
+                        let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 0u8)
+                        b_u.push(u_d)
+                        b_v.push(v_a)
+                        b_bs.push(bitset_copy(c_bs))
+                        b_zh.push(c_zh)
+                        if cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) is .None && pend_seen.insert_if_new(c_bs) {
+                            let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
+                            pend_reqs.push((cand_sh, w1.clone(), w2.clone()))
+                            pend_bs.push(c_bs)
+                            pend_zh.push(c_zh)
+                        }
+                    }
+                    if pend_reqs.len() > 0u64 {
+                        let res = eval_split_batch_fn(pend_reqs.view_of())
+                        let rlen = res.len()
+                        for bi in 0u64..pend_reqs.len() {
+                            let s: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                            cache.store(pend_zh[bi], pend_bs[bi], cur_w1_bs, cur_w2_bs, s)
+                            evals = evals + 1i32
+                        }
+                    }
+                    let best_sh_ok = false
+                    let best_sh_sc: f64 = cur_score
+                    let best_sh_u: i32 = -1i32
+                    let best_sh_v: i32 = -1i32
+                    let batch_gains = Vec.new<(f64, i32, i32)>()
+                    for bi in 0u64..b_u.len() {
+                        let u_d = b_u[bi]
+                        let v_a = b_v[bi]
+                        let st = match cache.lookup(b_zh[bi], b_bs[bi], cur_w1_bs, cur_w2_bs) {
+                            .Some(s) => s,
+                            .None => EvalStatus.Timeout,
+                        }
+                        match st {
+                            .Timeout => { timeouts = timeouts + 1i32 },
+                            .Illegal => {},
+                            .Ok(sc) => {
+                                if sc > cur_score + cfg.tol {
+                                    if w1.is_empty() && w2.is_empty() {
+                                        batch_gains.push((sc, u_d, v_a))
+                                    }
+                                    if sc > best_sh_sc + cfg.tol {
+                                        best_sh_ok = true
+                                        best_sh_sc = sc
+                                        best_sh_u = u_d
+                                        best_sh_v = v_a
+                                    }
+                                }
+                            },
+                        }
+                    }
+                    if best_sh_ok {
+                        sh = replace_one_sorted(sh.view_of(), best_sh_u, best_sh_v, masks.nid_key.view_of())
+                        cur_sh_bs = bitset_from_indices(sh.view_of())
+                        cur_zh = hasher.hash_split(cur_sh_bs, cur_w1_bs, cur_w2_bs)
+                        cur_score = best_sh_sc
+                        swaps_shared = swaps_shared + 1i32
+                        improved = true
+                        sh_improved_any = true
+                        // Apply any additional improving swaps from the same batch best-first.
+                        if w1.is_empty() && w2.is_empty() && batch_gains.len() > 1u64 {
+                            batch_gains.sort_by({ (a: (f64, i32, i32), b: (f64, i32, i32)) -> std.Ordering =>
+                                if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
+                            })
+                            for (_, u_d, v_a) in batch_gains {
+                                if u_d == best_sh_u && v_a == best_sh_v { continue }
+                                if !cur_sh_bs.has(u_d.to_u64()) || cur_sh_bs.has(v_a.to_u64()) { continue }
+                                let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
+                                if !validate_structural_candidate(
+                                    csr, masks, cand_sh.view_of(), sh.len(), req_clean.view_of(), forb_mask.view_of(),
+                                    w3.view_of(), w3_mask.view_of(), cfg.min_sockets, cfg.max_sockets,
+                                ) { continue }
+                                let c_bs = bitset_from_indices(cand_sh.view_of())
+                                let c_zh = hasher.hash_split(c_bs, cur_w1_bs, cur_w2_bs)
+                                let st = match cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) {
+                                    .Some(s) => s,
+                                    .None => {
+                                        evals = evals + 1i32
+                                        let req = [(cand_sh.clone(), w1.clone(), w2.clone())]
+                                        let res = eval_split_batch_fn(req)
+                                        let s: EvalStatus = if res.len() == 1u64 { res[0u64] } else { .Timeout }
+                                        cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, s)
+                                        s
+                                    },
+                                }
+                                if st is .Ok(sc) && sc > cur_score + cfg.tol {
+                                    sh = cand_sh
+                                    cur_sh_bs = c_bs
+                                    cur_zh = c_zh
+                                    cur_score = sc
+                                    swaps_shared = swaps_shared + 1i32
+                                }
+                            }
                         }
                     }
                 }
+                if sh_improved_any {
+                    continue
+                }
+            } else {
+                // Keep exact SwapScreen behavior when `cfg.screen == true`.
+                let best_sh_ok = false
+                let best_sh_sc: f64 = cur_score
+                let best_sh_u: i32 = -1i32
+                let best_sh_v: i32 = -1i32
+                let gains = Vec.new<(f64, i32, i32)>()
+                let scan = SwapScreen.new(n, out_u.view_of(), out_v.view_of(), pair_cnt, true)
+                while scan.next(cur_score) is .Some(pi) {
+                    let u_d = out_u[pi]
+                    let v_a = out_v[pi]
+                    let c_bs = bitset_copy(cur_sh_bs)
+                    c_bs.clear(u_d.to_u64())
+                    c_bs.set(v_a.to_u64())
+                    let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 0u8)
+                    let st = match cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) {
+                        .Some(s) => s,
+                        .None => {
+                            let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
+                            evals = evals + 1i32
+                            let req = [(cand_sh, w1.clone(), w2.clone())]
+                            let res = eval_split_batch_fn(req)
+                            let s: EvalStatus = if res.len() == 1u64 { res[0u64] } else { .Timeout }
+                            cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, s)
+                            s
+                        },
+                    }
+                    match st {
+                        .Timeout => { timeouts = timeouts + 1i32 },
+                        .Illegal => {},
+                        .Ok(sc) => {
+                            scan.learn(pi, sc)
+                            if sc > cur_score + cfg.tol { gains.push((sc, u_d, v_a)) }
+                            if sc > best_sh_sc + cfg.tol {
+                                best_sh_ok = true
+                                best_sh_sc = sc
+                                best_sh_u = u_d
+                                best_sh_v = v_a
+                            }
+                        },
+                    }
+                }
+                if best_sh_ok {
+                    sh = replace_one_sorted(sh.view_of(), best_sh_u, best_sh_v, masks.nid_key.view_of())
+                    cur_score = best_sh_sc
+                    swaps_shared = swaps_shared + 1i32
+                    improved = true
+                    if w1.is_empty() && w2.is_empty() {
+                        gains.sort_by({ (a: (f64, i32, i32), b: (f64, i32, i32)) -> std.Ordering =>
+                            if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
+                        })
+                        for (_, u_d, v_a) in gains {
+                            let sh_bs2 = bitset_from_indices(sh.view_of())
+                            if !sh_bs2.has(u_d.to_u64()) || sh_bs2.has(v_a.to_u64()) { continue }
+                            let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
+                            if !validate_structural_candidate(
+                                csr, masks, cand_sh.view_of(), sh.len(), req_clean.view_of(), forb_mask.view_of(),
+                                w3.view_of(), w3_mask.view_of(), cfg.min_sockets, cfg.max_sockets,
+                            ) { continue }
+                            let c_bs = bitset_from_indices(cand_sh.view_of())
+                            let c_zh = hasher.hash_split(c_bs, cur_w1_bs, cur_w2_bs)
+                            if cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) is .Some(_) { continue }
+                            evals = evals + 1i32
+                            let req = [(cand_sh.clone(), w1.clone(), w2.clone())]
+                            let res = eval_split_batch_fn(req)
+                            let st: EvalStatus = if res.len() == 1u64 { res[0u64] } else { .Timeout }
+                            cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, st)
+                            if st is .Ok(sc) && sc > cur_score + cfg.tol {
+                                sh = cand_sh
+                                cur_score = sc
+                                swaps_shared = swaps_shared + 1i32
+                            }
+                        }
+                    }
+                    continue
+                }
             }
-            continue
         }
 
-        // 2. Shared wheel-closing 2-for-2 swaps (explicitly respecting ws3_nodes — fixes W05!).
+        // 2. Shared wheel-closing 2-for-2 swaps (sorted descending by Jacobian delta!).
         let sh_mask = Vec.filled<u8>(n, 0u8)
         sh_mask[csr.root_idx.to_u64()] = 1u8
         for x in sh.view_of() { sh_mask[x.to_u64()] = 1u8 }
-        // Exclude WS1 and WS2 nodes from shared wheel-closing additions as well.
         let wc_forb_mask = Vec.filled<u8>(n, 0u8)
         for i in 0u64..n { wc_forb_mask[i] = forb_mask[i] }
         for x in w1.view_of() { wc_forb_mask[x.to_u64()] = 1u8 }
@@ -1333,39 +1641,73 @@ pub fn polish_stage_to_fixed_point(
             cfg.max_sockets,
             false,
         )
+        let cur_sh_w = sum_weights(sh.view_of(), weights)
+        let wc_ord = if has_w {
+            sort_wc_cands_by_delta(wc_cands.view_of(), cur_sh_w, weights)
+        } else {
+            let o = Vec.with_capacity<u64>(wc_cands.len())
+            for wi in 0u64..wc_cands.len() { o.push(wi) }
+            o
+        }
         let best_wc_ok = false
         let best_wc_sc: f64 = cur_score
         let best_wc_idx: u64 = 0u64
-        for wi in 0u64..wc_cands.len() {
-            let cand_sh = wc_cands[wi].view_of()
-            if !validate_structural_candidate(
-                csr, masks, cand_sh, sh.len(), req_clean.view_of(),
-                wc_forb_mask.view_of(), w3.view_of(), w3_mask.view_of(),
-                cfg.min_sockets, cfg.max_sockets,
-            ) {
-                continue
+        let wc_off: u64 = 0u64
+        while wc_off < wc_ord.len() && !best_wc_ok {
+            let b_wi = Vec.new<u64>()
+            let b_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+            let b_zh = Vec.new<u64>()
+            let pend_reqs = Vec.new<(Vec<i32>, Vec<i32>, Vec<i32>)>()
+            let pend_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+            let pend_zh = Vec.new<u64>()
+            let pend_seen = BitSetDedup.new()
+            while wc_off < wc_ord.len() && b_wi.len() < 64u64 {
+                let wi = wc_ord[wc_off]
+                wc_off = wc_off + 1u64
+                let cand_sh = wc_cands[wi].view_of()
+                if !validate_structural_candidate(
+                    csr, masks, cand_sh, sh.len(), req_clean.view_of(),
+                    wc_forb_mask.view_of(), w3.view_of(), w3_mask.view_of(),
+                    cfg.min_sockets, cfg.max_sockets,
+                ) {
+                    continue
+                }
+                let c_bs = bitset_from_indices(cand_sh)
+                let c_zh = hasher.hash_split(c_bs, cur_w1_bs, cur_w2_bs)
+                b_wi.push(wi)
+                b_bs.push(bitset_copy(c_bs))
+                b_zh.push(c_zh)
+                if cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) is .None && pend_seen.insert_if_new(c_bs) {
+                    pend_reqs.push((wc_cands[wi].clone(), w1.clone(), w2.clone()))
+                    pend_bs.push(c_bs)
+                    pend_zh.push(c_zh)
+                }
             }
-            let c_bs = bitset_from_indices(cand_sh)
-            let c_zh = hasher.hash_split(c_bs, cur_w1_bs, cur_w2_bs)
-            let st = match cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) {
-                .Some(s) => s,
-                .None => {
+            if pend_reqs.len() > 0u64 {
+                let res = eval_split_batch_fn(pend_reqs.view_of())
+                let rlen = res.len()
+                for bi in 0u64..pend_reqs.len() {
+                    let s: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                    cache.store(pend_zh[bi], pend_bs[bi], cur_w1_bs, cur_w2_bs, s)
                     evals = evals + 1i32
-                    let s = eval_split_fn(cand_sh, w1.view_of(), w2.view_of())
-                    cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, s)
-                    s
-                },
+                }
             }
-            match st {
-                .Timeout => { timeouts = timeouts + 1i32 },
-                .Illegal => {},
-                .Ok(sc) => {
-                    if sc > best_wc_sc + cfg.tol {
-                        best_wc_ok = true
-                        best_wc_sc = sc
-                        best_wc_idx = wi
-                    }
-                },
+            for bi in 0u64..b_wi.len() {
+                let st = match cache.lookup(b_zh[bi], b_bs[bi], cur_w1_bs, cur_w2_bs) {
+                    .Some(s) => s,
+                    .None => EvalStatus.Timeout,
+                }
+                match st {
+                    .Timeout => { timeouts = timeouts + 1i32 },
+                    .Illegal => {},
+                    .Ok(sc) => {
+                        if sc > best_wc_sc + cfg.tol {
+                            best_wc_ok = true
+                            best_wc_sc = sc
+                            best_wc_idx = b_wi[bi]
+                        }
+                    },
+                }
             }
         }
         if best_wc_ok {
@@ -1376,7 +1718,7 @@ pub fn polish_stage_to_fixed_point(
             continue
         }
 
-        // 3. WS1 & WS2 branch 1-for-1 swaps + cross swaps (passing forb_idx cleanly — fixes W05!).
+        // 3. WS1 & WS2 branch 1-for-1 swaps + cross swaps (sorted by Jacobian delta!).
         if cfg.enable_ws_split && (w1.len() > 0u64 || w2.len() > 0u64) {
             // WS1 branch swaps
             let n_w1 = sebbuild.tree_engine.enumerate_legal_ws_branch_1for1_swaps(
@@ -1406,35 +1748,71 @@ pub fn polish_stage_to_fixed_point(
             let best_w1_u: i32 = -1i32
             let best_w1_v: i32 = -1i32
             if n_w1 > 0i32 {
-                for pi in 0u64..n_w1.to_u64() {
-                    let u_d = out_u[pi]
-                    let v_a = out_v[pi]
-                    if !is_ws_splittable_idx(v_a, masks, forb_mask.view_of()) { continue }
-                    let c_bs = bitset_copy(cur_w1_bs)
-                    c_bs.clear(u_d.to_u64())
-                    c_bs.set(v_a.to_u64())
-                    let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 1u8)
-                    let st = match cache.lookup(c_zh, cur_sh_bs, c_bs, cur_w2_bs) {
-                        .Some(s) => s,
-                        .None => {
+                let w1_cnt = n_w1.to_u64()
+                let w1_ord = if has_w {
+                    sort_swap_indices_by_delta(out_u.view_of(), out_v.view_of(), w1_cnt, weights, false)
+                } else {
+                    let o = Vec.with_capacity<u64>(w1_cnt)
+                    for pi in 0u64..w1_cnt { o.push(pi) }
+                    o
+                }
+                let off1: u64 = 0u64
+                while off1 < w1_cnt && !best_w1_ok {
+                    let b_u = Vec.new<i32>()
+                    let b_v = Vec.new<i32>()
+                    let b_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+                    let b_zh = Vec.new<u64>()
+                    let pend_reqs = Vec.new<(Vec<i32>, Vec<i32>, Vec<i32>)>()
+                    let pend_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+                    let pend_zh = Vec.new<u64>()
+                    let pend_seen = BitSetDedup.new()
+                    while off1 < w1_cnt && b_u.len() < 64u64 {
+                        let pi = w1_ord[off1]
+                        off1 = off1 + 1u64
+                        let u_d = out_u[pi]
+                        let v_a = out_v[pi]
+                        if !is_ws_splittable_idx(v_a, masks, forb_mask.view_of()) { continue }
+                        let c_bs = bitset_copy(cur_w1_bs)
+                        c_bs.clear(u_d.to_u64())
+                        c_bs.set(v_a.to_u64())
+                        let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 1u8)
+                        b_u.push(u_d)
+                        b_v.push(v_a)
+                        b_bs.push(bitset_copy(c_bs))
+                        b_zh.push(c_zh)
+                        if cache.lookup(c_zh, cur_sh_bs, c_bs, cur_w2_bs) is .None && pend_seen.insert_if_new(c_bs) {
                             let cand_w1 = replace_one_sorted(w1.view_of(), u_d, v_a, masks.nid_key.view_of())
-                            evals = evals + 1i32
-                            let s = eval_split_fn(sh.view_of(), cand_w1.view_of(), w2.view_of())
-                            cache.store(c_zh, cur_sh_bs, c_bs, cur_w2_bs, s)
-                            s
-                        },
+                            pend_reqs.push((sh.clone(), cand_w1, w2.clone()))
+                            pend_bs.push(c_bs)
+                            pend_zh.push(c_zh)
+                        }
                     }
-                    match st {
-                        .Timeout => { timeouts = timeouts + 1i32 },
-                        .Illegal => {},
-                        .Ok(sc) => {
-                            if sc > best_w1_sc + cfg.tol {
-                                best_w1_ok = true
-                                best_w1_sc = sc
-                                best_w1_u = u_d
-                                best_w1_v = v_a
-                            }
-                        },
+                    if pend_reqs.len() > 0u64 {
+                        let res = eval_split_batch_fn(pend_reqs.view_of())
+                        let rlen = res.len()
+                        for bi in 0u64..pend_reqs.len() {
+                            let s: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                            cache.store(pend_zh[bi], cur_sh_bs, pend_bs[bi], cur_w2_bs, s)
+                            evals = evals + 1i32
+                        }
+                    }
+                    for bi in 0u64..b_u.len() {
+                        let st = match cache.lookup(b_zh[bi], cur_sh_bs, b_bs[bi], cur_w2_bs) {
+                            .Some(s) => s,
+                            .None => EvalStatus.Timeout,
+                        }
+                        match st {
+                            .Timeout => { timeouts = timeouts + 1i32 },
+                            .Illegal => {},
+                            .Ok(sc) => {
+                                if sc > best_w1_sc + cfg.tol {
+                                    best_w1_ok = true
+                                    best_w1_sc = sc
+                                    best_w1_u = b_u[bi]
+                                    best_w1_v = b_v[bi]
+                                }
+                            },
+                        }
                     }
                 }
             }
@@ -1474,35 +1852,71 @@ pub fn polish_stage_to_fixed_point(
             let best_w2_u: i32 = -1i32
             let best_w2_v: i32 = -1i32
             if n_w2 > 0i32 {
-                for pi in 0u64..n_w2.to_u64() {
-                    let u_d = out_u[pi]
-                    let v_a = out_v[pi]
-                    if !is_ws_splittable_idx(v_a, masks, forb_mask.view_of()) { continue }
-                    let c_bs = bitset_copy(cur_w2_bs)
-                    c_bs.clear(u_d.to_u64())
-                    c_bs.set(v_a.to_u64())
-                    let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 2u8)
-                    let st = match cache.lookup(c_zh, cur_sh_bs, cur_w1_bs, c_bs) {
-                        .Some(s) => s,
-                        .None => {
+                let w2_cnt = n_w2.to_u64()
+                let w2_ord = if has_w {
+                    sort_swap_indices_by_delta(out_u.view_of(), out_v.view_of(), w2_cnt, weights, false)
+                } else {
+                    let o = Vec.with_capacity<u64>(w2_cnt)
+                    for pi in 0u64..w2_cnt { o.push(pi) }
+                    o
+                }
+                let off2: u64 = 0u64
+                while off2 < w2_cnt && !best_w2_ok {
+                    let b_u = Vec.new<i32>()
+                    let b_v = Vec.new<i32>()
+                    let b_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+                    let b_zh = Vec.new<u64>()
+                    let pend_reqs = Vec.new<(Vec<i32>, Vec<i32>, Vec<i32>)>()
+                    let pend_bs = Vec.new<sebbuild.poe_types.BitSet88>()
+                    let pend_zh = Vec.new<u64>()
+                    let pend_seen = BitSetDedup.new()
+                    while off2 < w2_cnt && b_u.len() < 64u64 {
+                        let pi = w2_ord[off2]
+                        off2 = off2 + 1u64
+                        let u_d = out_u[pi]
+                        let v_a = out_v[pi]
+                        if !is_ws_splittable_idx(v_a, masks, forb_mask.view_of()) { continue }
+                        let c_bs = bitset_copy(cur_w2_bs)
+                        c_bs.clear(u_d.to_u64())
+                        c_bs.set(v_a.to_u64())
+                        let c_zh = hasher.xor_swap(cur_zh, u_d.to_u64(), v_a.to_u64(), 2u8)
+                        b_u.push(u_d)
+                        b_v.push(v_a)
+                        b_bs.push(bitset_copy(c_bs))
+                        b_zh.push(c_zh)
+                        if cache.lookup(c_zh, cur_sh_bs, cur_w1_bs, c_bs) is .None && pend_seen.insert_if_new(c_bs) {
                             let cand_w2 = replace_one_sorted(w2.view_of(), u_d, v_a, masks.nid_key.view_of())
-                            evals = evals + 1i32
-                            let s = eval_split_fn(sh.view_of(), w1.view_of(), cand_w2.view_of())
-                            cache.store(c_zh, cur_sh_bs, cur_w1_bs, c_bs, s)
-                            s
-                        },
+                            pend_reqs.push((sh.clone(), w1.clone(), cand_w2))
+                            pend_bs.push(c_bs)
+                            pend_zh.push(c_zh)
+                        }
                     }
-                    match st {
-                        .Timeout => { timeouts = timeouts + 1i32 },
-                        .Illegal => {},
-                        .Ok(sc) => {
-                            if sc > best_w2_sc + cfg.tol {
-                                best_w2_ok = true
-                                best_w2_sc = sc
-                                best_w2_u = u_d
-                                best_w2_v = v_a
-                            }
-                        },
+                    if pend_reqs.len() > 0u64 {
+                        let res = eval_split_batch_fn(pend_reqs.view_of())
+                        let rlen = res.len()
+                        for bi in 0u64..pend_reqs.len() {
+                            let s: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                            cache.store(pend_zh[bi], cur_sh_bs, cur_w1_bs, pend_bs[bi], s)
+                            evals = evals + 1i32
+                        }
+                    }
+                    for bi in 0u64..b_u.len() {
+                        let st = match cache.lookup(b_zh[bi], cur_sh_bs, cur_w1_bs, b_bs[bi]) {
+                            .Some(s) => s,
+                            .None => EvalStatus.Timeout,
+                        }
+                        match st {
+                            .Timeout => { timeouts = timeouts + 1i32 },
+                            .Illegal => {},
+                            .Ok(sc) => {
+                                if sc > best_w2_sc + cfg.tol {
+                                    best_w2_ok = true
+                                    best_w2_sc = sc
+                                    best_w2_u = b_u[bi]
+                                    best_w2_v = b_v[bi]
+                                }
+                            },
+                        }
                     }
                 }
             }
@@ -1514,7 +1928,7 @@ pub fn polish_stage_to_fixed_point(
                 continue
             }
 
-            // WS1 <-> WS2 cross swaps: pass `forb_clean` cleanly AND enforce splittable/forb/ws3 filter (fixes W05!).
+            // WS1 <-> WS2 cross swaps (sorted by |weights[v_w2] - weights[u_w1]| desc!).
             if w1.len() > 0u64 && w2.len() > 0u64 {
                 let n_x = sebbuild.tree_engine.enumerate_legal_ws_cross_swaps(
                     csr.n,
@@ -1542,52 +1956,90 @@ pub fn polish_stage_to_fixed_point(
                 let best_x_u: i32 = -1i32
                 let best_x_v: i32 = -1i32
                 if n_x > 0i32 {
-                    for pi in 0u64..n_x.to_u64() {
-                        let u_w1 = out_u[pi]
-                        let v_w2 = out_v[pi]
-                        // Explicitly enforce `forb_mask`, `ws3_mask`, and WS-splittable rules on BOTH endpoints!
-                        if !is_ws_splittable_idx(u_w1, masks, forb_mask.view_of())
-                            || !is_ws_splittable_idx(v_w2, masks, forb_mask.view_of())
-                        {
-                            continue
-                        }
-                        if has_ws3 && (w3_mask[u_w1.to_u64()] != 0u8 || w3_mask[v_w2.to_u64()] != 0u8) {
-                            continue
-                        }
-                        let nw1_bs = bitset_copy(cur_w1_bs)
-                        nw1_bs.clear(u_w1.to_u64())
-                        nw1_bs.set(v_w2.to_u64())
-                        let nw2_bs = bitset_copy(cur_w2_bs)
-                        nw2_bs.clear(v_w2.to_u64())
-                        nw2_bs.set(u_w1.to_u64())
-                        let x_zh = hasher.xor_swap(
-                            hasher.xor_swap(cur_zh, u_w1.to_u64(), v_w2.to_u64(), 1u8),
-                            v_w2.to_u64(),
-                            u_w1.to_u64(),
-                            2u8,
-                        )
-                        let st = match cache.lookup(x_zh, cur_sh_bs, nw1_bs, nw2_bs) {
-                            .Some(s) => s,
-                            .None => {
+                    let x_cnt = n_x.to_u64()
+                    let x_ord = if has_w {
+                        sort_swap_indices_by_delta(out_u.view_of(), out_v.view_of(), x_cnt, weights, true)
+                    } else {
+                        let o = Vec.with_capacity<u64>(x_cnt)
+                        for pi in 0u64..x_cnt { o.push(pi) }
+                        o
+                    }
+                    let offx: u64 = 0u64
+                    while offx < x_cnt && !best_x_ok {
+                        let b_u = Vec.new<i32>()
+                        let b_v = Vec.new<i32>()
+                        let b_w1 = Vec.new<sebbuild.poe_types.BitSet88>()
+                        let b_w2 = Vec.new<sebbuild.poe_types.BitSet88>()
+                        let b_zh = Vec.new<u64>()
+                        let pend_reqs = Vec.new<(Vec<i32>, Vec<i32>, Vec<i32>)>()
+                        let pend_w1 = Vec.new<sebbuild.poe_types.BitSet88>()
+                        let pend_w2 = Vec.new<sebbuild.poe_types.BitSet88>()
+                        let pend_zh = Vec.new<u64>()
+                        while offx < x_cnt && b_u.len() < 64u64 {
+                            let pi = x_ord[offx]
+                            offx = offx + 1u64
+                            let u_w1 = out_u[pi]
+                            let v_w2 = out_v[pi]
+                            if !is_ws_splittable_idx(u_w1, masks, forb_mask.view_of())
+                                || !is_ws_splittable_idx(v_w2, masks, forb_mask.view_of())
+                            {
+                                continue
+                            }
+                            if has_ws3 && (w3_mask[u_w1.to_u64()] != 0u8 || w3_mask[v_w2.to_u64()] != 0u8) {
+                                continue
+                            }
+                            let nw1_bs = bitset_copy(cur_w1_bs)
+                            nw1_bs.clear(u_w1.to_u64())
+                            nw1_bs.set(v_w2.to_u64())
+                            let nw2_bs = bitset_copy(cur_w2_bs)
+                            nw2_bs.clear(v_w2.to_u64())
+                            nw2_bs.set(u_w1.to_u64())
+                            let x_zh = hasher.xor_swap(
+                                hasher.xor_swap(cur_zh, u_w1.to_u64(), v_w2.to_u64(), 1u8),
+                                v_w2.to_u64(),
+                                u_w1.to_u64(),
+                                2u8,
+                            )
+                            b_u.push(u_w1)
+                            b_v.push(v_w2)
+                            b_w1.push(bitset_copy(nw1_bs))
+                            b_w2.push(bitset_copy(nw2_bs))
+                            b_zh.push(x_zh)
+                            if cache.lookup(x_zh, cur_sh_bs, nw1_bs, nw2_bs) is .None {
                                 let cand_w1 = replace_one_sorted(w1.view_of(), u_w1, v_w2, masks.nid_key.view_of())
                                 let cand_w2 = replace_one_sorted(w2.view_of(), v_w2, u_w1, masks.nid_key.view_of())
-                                evals = evals + 1i32
-                                let s = eval_split_fn(sh.view_of(), cand_w1.view_of(), cand_w2.view_of())
-                                cache.store(x_zh, cur_sh_bs, nw1_bs, nw2_bs, s)
-                                s
-                            },
+                                pend_reqs.push((sh.clone(), cand_w1, cand_w2))
+                                pend_w1.push(nw1_bs)
+                                pend_w2.push(nw2_bs)
+                                pend_zh.push(x_zh)
+                            }
                         }
-                        match st {
-                            .Timeout => { timeouts = timeouts + 1i32 },
-                            .Illegal => {},
-                            .Ok(sc) => {
-                                if sc > best_x_sc + cfg.tol {
-                                    best_x_ok = true
-                                    best_x_sc = sc
-                                    best_x_u = u_w1
-                                    best_x_v = v_w2
-                                }
-                            },
+                        if pend_reqs.len() > 0u64 {
+                            let res = eval_split_batch_fn(pend_reqs.view_of())
+                            let rlen = res.len()
+                            for bi in 0u64..pend_reqs.len() {
+                                let s: EvalStatus = if bi < rlen { res[bi] } else { .Timeout }
+                                cache.store(pend_zh[bi], cur_sh_bs, pend_w1[bi], pend_w2[bi], s)
+                                evals = evals + 1i32
+                            }
+                        }
+                        for bi in 0u64..b_u.len() {
+                            let st = match cache.lookup(b_zh[bi], cur_sh_bs, b_w1[bi], b_w2[bi]) {
+                                .Some(s) => s,
+                                .None => EvalStatus.Timeout,
+                            }
+                            match st {
+                                .Timeout => { timeouts = timeouts + 1i32 },
+                                .Illegal => {},
+                                .Ok(sc) => {
+                                    if sc > best_x_sc + cfg.tol {
+                                        best_x_ok = true
+                                        best_x_sc = sc
+                                        best_x_u = b_u[bi]
+                                        best_x_v = b_v[bi]
+                                    }
+                                },
+                            }
                         }
                     }
                 }
@@ -1623,4 +2075,42 @@ pub fn polish_stage_to_fixed_point(
         timeouts,
         converged,
     })
+}
+
+pub fn polish_stage_to_fixed_point(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    initial_shared: [i32],
+    initial_ws1: [i32],
+    initial_ws2: [i32],
+    ws3_nodes: [i32],
+    weights: [f64],
+    req_idx: [i32],
+    forb_idx: [i32],
+    cfg: StagePolishConfig,
+    hasher: ZobristTreeHasher,
+    mut cache: SplitEvalCache,
+    eval_split_fn: ([i32], [i32], [i32]) -> EvalStatus,
+) -> Option<StagePolishResult> {
+    polish_stage_to_fixed_point_batch(
+        csr,
+        masks,
+        initial_shared,
+        initial_ws1,
+        initial_ws2,
+        ws3_nodes,
+        weights,
+        req_idx,
+        forb_idx,
+        cfg,
+        hasher,
+        mut cache,
+        { batch =>
+            let out = Vec.with_capacity<EvalStatus>(batch.len())
+            for req in batch {
+                out.push(eval_split_fn(req.0.view_of(), req.1.view_of(), req.2.view_of()))
+            }
+            out
+        },
+    )
 }

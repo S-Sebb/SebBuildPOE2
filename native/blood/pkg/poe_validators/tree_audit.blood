@@ -15,7 +15,7 @@ pub struct AttributeHygieneReport {
     pub zero_notable_sub_attrs: Vec<i32>,
 }
 
-priv fn build_attr_imp_masks(csr: sebbuild.poe_types.TreeGraphCSR) -> (Vec<u8>, Vec<u8>) {
+pub fn build_attr_imp_masks(csr: sebbuild.poe_types.TreeGraphCSR) -> (Vec<u8>, Vec<u8>) {
     let n_u = csr.n.to_u64()
     let is_attr = Vec.filled<u8>(n_u, 0u8)
     let is_imp = Vec.filled<u8>(n_u, 0u8)
@@ -33,6 +33,30 @@ priv fn build_attr_imp_masks(csr: sebbuild.poe_types.TreeGraphCSR) -> (Vec<u8>, 
     (is_attr, is_imp)
 }
 
+/// Fast exact hygiene check wrapping `sebbuild.tree_engine.is_attr_hygiene_clean_csr`,
+/// reusing precomputed `(is_attr, is_imp)` masks.
+pub fn is_attribute_node_hygiene_clean_with_masks(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+    is_attr: [u8],
+    is_imp: [u8],
+) -> bool {
+    if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return true
+    }
+    let alloc_idx = sebbuild.poe_types.BitSet88.to_indices(alloc)
+    let rc = sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+        csr.n,
+        csr.adj_off.view_of(),
+        csr.adj_dst.view_of(),
+        is_attr,
+        is_imp,
+        alloc_idx.view_of(),
+        csr.root_idx,
+    )
+    rc == 1i32
+}
+
 /// Fast exact hygiene check wrapping `sebbuild.tree_engine.is_attr_hygiene_clean_csr`.
 pub fn is_attribute_node_hygiene_clean(
     csr: sebbuild.poe_types.TreeGraphCSR,
@@ -42,26 +66,15 @@ pub fn is_attribute_node_hygiene_clean(
         return true
     }
     let (is_attr, is_imp) = build_attr_imp_masks(csr)
-    let alloc_idx = sebbuild.poe_types.BitSet88.to_indices(alloc)
-    let rc = sebbuild.tree_engine.is_attr_hygiene_clean_csr(
-        csr.n,
-        csr.adj_off.view_of(),
-        csr.adj_dst.view_of(),
-        is_attr.view_of(),
-        is_imp.view_of(),
-        alloc_idx.view_of(),
-        csr.root_idx,
-    )
-    rc == 1i32
+    is_attribute_node_hygiene_clean_with_masks(csr, alloc, is_attr.view_of(), is_imp.view_of())
 }
 
-/// Full attribute-node hygiene report:
-/// 1. `dead_end_attrs`: Attribute leaves (`deg <= 1`) after iterative leaf peeling.
-/// 2. `redundant_attrs`: Attribute nodes removable without disconnecting any non-Attribute node.
-/// 3. `zero_notable_sub_attrs`: Attribute nodes whose disconnected subtree has 0 notables/keystones/sockets.
-pub fn audit_attribute_node_hygiene(
+/// Full attribute-node hygiene report reusing precomputed `(is_attr, is_imp)` masks.
+pub fn audit_attribute_node_hygiene_with_masks(
     csr: sebbuild.poe_types.TreeGraphCSR,
     alloc: sebbuild.poe_types.BitSet88,
+    is_attr: [u8],
+    is_imp: [u8],
 ) -> AttributeHygieneReport {
     let attr_nodes = Vec.new<i32>()
     let dead_end_attrs = Vec.new<i32>()
@@ -78,7 +91,6 @@ pub fn audit_attribute_node_hygiene(
         }
     }
 
-    let (is_attr, is_imp) = build_attr_imp_masks(csr)
     let root_u = csr.root_idx.to_u64()
     let alloc_no_root = alloc.clone()
     sebbuild.poe_types.BitSet88.clear(mut alloc_no_root, root_u)
@@ -105,8 +117,8 @@ pub fn audit_attribute_node_hygiene(
         csr.n,
         csr.adj_off.view_of(),
         csr.adj_dst.view_of(),
-        is_attr.view_of(),
-        is_imp.view_of(),
+        is_attr,
+        is_imp,
         alloc_idx.view_of(),
         csr.root_idx,
     )
@@ -235,6 +247,27 @@ pub fn audit_attribute_node_hygiene(
         redundant_attrs: redundant_attrs,
         zero_notable_sub_attrs: zero_notable_sub_attrs,
     }
+}
+
+/// Full attribute-node hygiene report:
+/// 1. `dead_end_attrs`: Attribute leaves (`deg <= 1`) after iterative leaf peeling.
+/// 2. `redundant_attrs`: Attribute nodes removable without disconnecting any non-Attribute node.
+/// 3. `zero_notable_sub_attrs`: Attribute nodes whose disconnected subtree has 0 notables/keystones/sockets.
+pub fn audit_attribute_node_hygiene(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+) -> AttributeHygieneReport {
+    if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return AttributeHygieneReport {
+            is_clean: true,
+            attr_nodes: Vec.new<i32>(),
+            dead_end_attrs: Vec.new<i32>(),
+            redundant_attrs: Vec.new<i32>(),
+            zero_notable_sub_attrs: Vec.new<i32>(),
+        }
+    }
+    let (is_attr, is_imp) = build_attr_imp_masks(csr)
+    audit_attribute_node_hygiene_with_masks(csr, alloc, is_attr.view_of(), is_imp.view_of())
 }
 
 // ---------------------------------------------------------------------------
