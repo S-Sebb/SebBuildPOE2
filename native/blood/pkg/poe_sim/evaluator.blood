@@ -3665,8 +3665,7 @@ priv fn make_session_config_ex(
         0.1,
         1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_DURATION_INC)
             + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_BLEED_DUR)
-            + sup_meta.bleed_dur_inc_pct + damaging_ailment_inc(ws_stats.stats).1
-            - ws_stats.stats.get(sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT)) / 100.0,
+            + sup_meta.bleed_dur_inc_pct + damaging_ailment_inc(ws_stats.stats).1) / 100.0,
     )
     let eff_bleed_faster: f64 = std.f64.max(
         0.1,
@@ -7387,7 +7386,6 @@ priv fn poison_base_duration_s(
     4.0 * std.f64.max(
         0.1,
         1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_DUR_INC)
-            - ws_stats.stats.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)
             + damaging_ailment_inc(ws_stats.stats).1
             + sup_inc_duration) / 100.0,
     )
