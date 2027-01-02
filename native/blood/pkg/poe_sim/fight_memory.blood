@@ -1,0 +1,77 @@
+namespace sebbuild.poe_sim
+
+// Fights already simulated for this world, shared by all threads. Most trials
+// of a search change something that one of their fights never sees, so four
+// in five simulated fights were repeats. A fight follows from its inputs
+// alone and all of them are compared, so remembering it changes no result.
+// A list another thread is using counts as empty.
+const FIGHT_LISTS: u64 = 256u64
+const FIGHTS_PER_LIST: u64 = 48u64
+
+struct Fight {
+    key: u64,
+    played: TimelineEntry,
+}
+
+struct FightList {
+    fights: Vec<Fight>,
+    oldest: u64,
+}
+
+// The handles of the lists. None for a simulation outside a world.
+pub struct FightMemory {
+    lists: Vec<u64>,
+}
+
+fn FightMemory.new() -> FightMemory {
+    let lists = Vec.with_capacity<u64>(FIGHT_LISTS)
+    for _ in 0u64..FIGHT_LISTS {
+        lists.push(std.hot.box_new_shared<FightList>(FightList { fights: [], oldest: 0u64 }))
+    }
+    FightMemory { lists }
+}
+
+fn mix(key: u64, x: f64) -> u64 {
+    let k = (key ^ std.f64.to_bits(x)).wrapping_mul(0x9E3779B97F4A7C15u64)
+    k ^ (k >> 29u64)
+}
+
+// Only narrows the search. Inputs left out here cost a comparison, never a wrong fight.
+fn fight_key(cfg: sebbuild.poe_sim_timeline.TimelineConfig, ctx: StepCtx) -> u64 {
+    let key = mix(mix(mix(ctx.tpl.skill_id.to_u64(), cfg.replay.level.to_f64()), cfg.replay.packs.to_f64()), ctx.hit_flags.to_f64())
+    for i in 0u64..5u64 { key = mix(mix(key, ctx.tpl.b_min[i]), ctx.tpl.b_max[i]) }
+    for x in [
+        ctx.tpl.base_inc_dmg, ctx.tpl.base_global_more, ctx.tpl.base_inc_as, ctx.tpl.base_more_as, ctx.tpl.base_inc_crit_pct, ctx.tpl.base_inc_crit_dmg_pct, ctx.tpl.row_mana, ctx.tpl.base_cost_mult,
+        ctx.tpl.ad_scale, ctx.tpl.extra_more_hit_mult, ctx.tpl.base_more_ailment_mag, ctx.aoe_cov, ctx.base_pack_mult, ctx.eff_ml_pct, ctx.moh_flat, ctx.poison_chance,
+        cfg.dur_s, cfg.max_life, cfg.max_mana, cfg.max_es, cfg.max_rage, cfg.es_regen_s, cfg.mana_on_kill, cfg.skill_dur_mult, cfg.move_speed_pct,
+        cfg.pack_hp, cfg.boss_max_hp, cfg.session_cfg.mana_cfg.pool_max, cfg.session_cfg.self_life_degen_s, cfg.init_utilities.engage_hit_dmg, cfg.init_utilities.engage_mana_cost, cfg.init_utilities.engage_hit_acc,
+        if cfg.init_utilities.has_shroud { 1.0 } else { 0.0 }, if ctx.is_boss { 1.0 } else { 0.0 }, if ctx.is_exp { 1.0 } else { 0.0 },
+        if cfg.replay.fail_fast { 1.0 } else { 0.0 }, cfg.heralds.hoi_total_dmg, cfg.heralds.hot_total_dmg, cfg.heralds.hob_crit_avg, cfg.heralds.hoc_hi,
+    ] { key = mix(key, x) }
+    key
+}
+
+fn FightMemory.recall(
+    m: FightMemory, key: u64, cfg: sebbuild.poe_sim_timeline.TimelineConfig, ctx: StepCtx,
+) -> Option<sebbuild.poe_sim_timeline.TimelineReport> {
+    if m.lists.is_empty() { return .None }
+    std.hot.try_with_box<FightList, Option<sebbuild.poe_sim_timeline.TimelineReport>>(m.lists[key % FIGHT_LISTS], |list| {
+        for f in list.fights.view_of() {
+            if f.key == key && f.played.ctx == ctx && f.played.cfg == cfg { return .Some(f.played.report.clone()) }
+        }
+        .None
+    }) ?? .None
+}
+
+fn FightMemory.keep(m: FightMemory, key: u64, played: TimelineEntry) {
+    if m.lists.is_empty() { return }
+    let _ = std.hot.try_with_box_mut<FightList, bool>(m.lists[key % FIGHT_LISTS], |mut list| {
+        let fight = Fight { key, played: played.clone() }
+        if list.fights.len() < FIGHTS_PER_LIST { list.fights.push(fight) }
+        else {
+            list.fights[list.oldest] = fight
+            list.oldest = (list.oldest + 1u64) % FIGHTS_PER_LIST
+        }
+        true
+    })
+}

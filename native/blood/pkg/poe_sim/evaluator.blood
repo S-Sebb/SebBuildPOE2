@@ -7487,6 +7487,7 @@ pub struct TimelineMemo {
     // Keep the fights that do not depend on the pack replay, and count their steps again
     // on every use. Work limits then stop a search where they would without the memory.
     repeated: bool = false,
+    fights: FightMemory = FightMemory { lists: [] },
 }
 
 /// For the replays of one build, which all fight the same boss and the same short waves.
@@ -7512,7 +7513,13 @@ priv fn run_timeline_cached(
             return e.report.clone()
         }
     }
-    let rep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(cfg, ctx, eval_step_with_ctx)
+    let key = fight_key(cfg, ctx)
+    let rep = memo.fights.recall(key, cfg, ctx) ?? {
+        let played = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(cfg, ctx, eval_step_with_ctx)
+        memo.fights.keep(key, TimelineEntry { cfg: cfg.clone(), ctx: ctx.clone(), report: played.clone() })
+        played
+    }
+    // A remembered fight counts as work all the same, or the search would stop elsewhere.
     memo.steps += std.num.max(0i32, rep.steps_run).to_u64()
     if memo.capacity > 0u64 && !(memo.repeated && cfg.replay.size() > 0i32) {
         let entry = TimelineEntry { cfg: cfg.clone(), ctx: ctx.clone(), report: rep.clone() }
@@ -13059,6 +13066,7 @@ fn evaluate_hydrated_cached(
     mut memo: TimelineMemo,
 ) -> sebbuild.poe_types.SimResult {
     let before = memo.steps
+    memo.fights = world.fights.clone()
     let r = evaluate_hydrated_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo, false)
     world.meters.evaluated(stage.meter, memo.steps - before)
     r
@@ -13074,6 +13082,7 @@ pub fn screen_mapping_rotation(
     let (state, errors) = hydrate_gear_trial(world, trial, gear)
     let replay = sebbuild.poe_sim_timeline.PackReplay { layout: .Standard, level: monster_level(stage), fail_fast: true }
     let before = memo.steps
+    memo.fights = world.fights.clone()
     let r = evaluate_hydrated_windows(world, spec, stage, state, errors.view_of(), replay, .None, mut memo, true)
     world.meters.evaluated(stage.meter, memo.steps - before)
     r

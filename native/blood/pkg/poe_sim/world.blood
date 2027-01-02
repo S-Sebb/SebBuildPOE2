@@ -23,6 +23,7 @@ pub struct WorldContext {
     pub monk_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     pub duelist_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     pub class_names: ClassNames,
+    pub fights: FightMemory,
     pub meters: WorkMeters,
 }
 
@@ -93,6 +94,7 @@ pub fn load_world_context(
         monk_bundle: monk_bundle,
         duelist_bundle: duelist_bundle,
         class_names: class_names,
+        fights: FightMemory.new(),
         meters: WorkMeters.new(),
     }
 }

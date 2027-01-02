@@ -8269,6 +8269,8 @@ test "Level lines for one kind of skill reach the skills of that kind" {
 test "Link batches preserve equipment errors and match isolated evaluations in both execution modes" {
     provide { std.sys.Host } {
         let world = load_world_context("../..")?
+        // Evaluate every time.
+        world.fights = FightMemory { lists: [] }
         let saved = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
         let spec = make_build_spec(saved)
         let stage = saved.stage_specs[9u64]
