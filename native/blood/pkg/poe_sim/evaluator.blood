@@ -3220,6 +3220,38 @@ priv fn build_template_opts(
             _ => {},
         }
     }
+    // W2-U4 bespoke combat/defense uniques (`bespoke_cd.blood`).
+    let cd_state = sebbuild.poe_uniques.scan_bespoke_cd_items(
+        state.items.view_of(),
+        active_tpl_its.view_of(),
+        nt_active,
+    )
+    if cd_state.has(sebbuild.poe_uniques.BESPOKE_CD_PAINTERS_SERVANT)
+        || cd_state.has(sebbuild.poe_uniques.BESPOKE_CD_VOLTAXIC_RIFT)
+    {
+        if sebbuild.poe_uniques.apply_bespoke_cd_conv(cd_state, mut opts.extra_global_conv) {
+            opts.has_extra_global_conv = true
+        }
+    }
+    if cd_state.has(sebbuild.poe_uniques.BESPOKE_CD_TANGLETONGUE) {
+        opts.has_garukhan = true
+    }
+    if cd_state.has(sebbuild.poe_uniques.BESPOKE_CD_TARYNS_SHIVER) {
+        opts.frozen_enemy_inc_dmg_taken_pct = opts.frozen_enemy_inc_dmg_taken_pct
+            + sebbuild.poe_uniques.taryns_shiver_frozen_dmg_taken_inc(true, true)
+    }
+    if cd_state.has(sebbuild.poe_uniques.BESPOKE_CD_THE_PANDEMONIUS) {
+        opts.invert_ele_res_vs_frozen = true
+    }
+    if cd_state.has(sebbuild.poe_uniques.BESPOKE_CD_RATHPITH_GLOBE) {
+        let (rp_crit, rp_dmg) = sebbuild.poe_uniques.rathpith_spell_bonuses(
+            ws_stats.max_life,
+            sk_spec.is_spell,
+            sk_spec.is_channelled,
+        )
+        opts.extra_inc_crit_pct = opts.extra_inc_crit_pct + rp_crit
+        opts.extra_inc_spell_dmg_pct = opts.extra_inc_spell_dmg_pct + rp_dmg
+    }
     let (sc_f, sc_c, sc_l, sc_ch) = sebbuild.poe_gems.skill_inherent_phys_conv(world.gems, sk_spec.name)
     opts.skill_conv_phys_fire = sc_f
     opts.skill_conv_phys_cold = sc_c
@@ -5989,6 +6021,9 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.intimidate_sw_max_t = 5i32 + (std.num.max(1i32, eff_lv) - 1i32) / 8i32
             wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             wc.cry = cry_traits(world, sk, ws_stats, 4.0)
+            let r_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+            let r_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its.view_of(), false)
+            wc.cry.power_mult = wc.cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
             wc.paquate = sup_paquate
             wc.paquate_gem_lv = eff_lv
             wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
@@ -6017,6 +6052,9 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.paquate_gem_lv = eff_lv
             wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
             wc.olroth_extra_empowers = if sk.supports.contains("Olroth's Conviction") { 2i32 } else { 0i32 }
+            let r_its_w = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+            let r_cd_w = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its_w.view_of(), false)
+            wc.cry.power_mult = wc.cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd_w.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
             rf.whispers = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "infernal cry" {
@@ -6024,6 +6062,9 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_infernal_cry = true
             rf.ic_zerphi_req = sup_zerphi_glory_req
             rf.ic_cry = cry_traits(world, sk, ws_stats, 4.0)
+            let r_its_i = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+            let r_cd_i = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its_i.view_of(), false)
+            rf.ic_cry.power_mult = rf.ic_cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd_i.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
             rf.ic_use_s = cry_use_s(ws_stats, 0.0)
             rf.ic_gem_lv = eff_lv
             rf.ic_supports = sk.supports.clone()
@@ -10454,6 +10495,17 @@ priv fn build_defense_extras_for_ws(
         let fl_guard = sebbuild.poe_uniques.decree_of_flight_guard(ws_stats.max_es, 0.50, du_def.flight_guard_missing_es_pct)
         ex.guard_amount = std.f64.max(ex.guard_amount, fl_guard)
     }
+    // W2-U4 bespoke defense uniques: Nightfall (Fire/Light taken as Cold) & Molten Tenet (Fire prevented recouped as Life).
+    let def_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), active_def_its.view_of(), nt_active_def)
+    if def_cd.has(sebbuild.poe_uniques.BESPOKE_CD_NIGHTFALL) {
+        ex.fire_taken_as_cold_pct = ex.fire_taken_as_cold_pct + def_cd.fire_taken_as_cold_pct
+        ex.light_taken_as_cold_pct = ex.light_taken_as_cold_pct + def_cd.light_taken_as_cold_pct
+    }
+    if def_cd.has(sebbuild.poe_uniques.BESPOKE_CD_MOLTEN_TENET)
+        && ws_stats.stats.get(sebbuild.poe_types.STAT_FIRE_PREVENTED_LIFE_RECOUP_PCT) <= 0.0
+    {
+        ex.fire_prevented_life_recoup_pct = ex.fire_prevented_life_recoup_pct + def_cd.fire_prevented_life_recoup_pct
+    }
     // Equipment alone never sets the recent-use flag for Fortified Flask.
     ex.has_mana_flask_equipped = has_mf_eq && !bm_def
     // R23 MAA 1 #4: Defensive Styles (57008) variants Abundance (14514), Bait and Switch (25284).
@@ -10712,6 +10764,15 @@ priv fn compute_build_spirit(
     let (sp_entries, sp_life_res_pct, sp_glob_eff, sp_less_eff) = sebbuild.poe_sim_defense.resolve_skill_reservation_entries(
         state, ws, inputs.view_of(), 0.0, res_eff, tree_flags.less_spirit_res_eff,
     )
+    // Matsya (`uniques_1.0.json`): Skills reserve 50% less Spirit.
+    let sp_active_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    let sp_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), sp_active_its.view_of(), false)
+    if sp_cd.has(sebbuild.poe_uniques.BESPOKE_CD_MATSYA) {
+        let m_mult = sebbuild.poe_uniques.matsya_spirit_res_mult(true)
+        for sp_i in 0u64..sp_entries.len() {
+            sp_entries[sp_i].more_res = sp_entries[sp_i].more_res * m_mult
+        }
+    }
     let eff_less_spirit_pct: f64 = tree_flags.less_spirit + ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LESS_SPIRIT_PCT)
     sebbuild.poe_sim_defense.compute_spirit_ledger_with_buff_mods(
         camp_sp,
@@ -12352,6 +12413,7 @@ priv fn attr_requirements_for_ws(
     let req_d: i32 = 0i32
     let req_i: i32 = 0i32
     if !vertex_equip {
+        let has_treefingers = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), active_its.view_of(), false).has(sebbuild.poe_uniques.BESPOKE_CD_TREEFINGERS)
         for item_idx in active_its.view_of() {
             let it = state.items[item_idx]
             let cls = match world.items.find_base(it.base_name) {
@@ -12359,7 +12421,8 @@ priv fn attr_requirements_for_ws(
                 .None => "",
             }
             let is_martial_weap: bool = is_weapon_slot(it.slot) && sebbuild.poe_items.is_martial_weapon_class(cls)
-            let rs: i32 = if is_martial_weap { sebbuild.poe_types.floor_f64(it.req_str.to_f64() * weap_mult).to_i32() } else { it.req_str }
+            let is_mh_ignored: bool = has_treefingers && sebbuild.poe_sim_stats.is_mainhand_slot(it.slot)
+            let rs: i32 = if is_mh_ignored { 0i32 } else if is_martial_weap { sebbuild.poe_types.floor_f64(it.req_str.to_f64() * weap_mult).to_i32() } else { it.req_str }
             let rd: i32 = if is_martial_weap { sebbuild.poe_types.floor_f64(it.req_dex.to_f64() * weap_mult).to_i32() } else { it.req_dex }
             let ri: i32 = if is_martial_weap { sebbuild.poe_types.floor_f64(it.req_int.to_f64() * weap_mult).to_i32() } else { it.req_int }
             if rs > req_s { req_s = rs }
@@ -13273,6 +13336,12 @@ priv fn validate_with_jewel_bundles(
         let eq_less_a: f64 = less_a
         // R23 Code 1 #6: Way of the Stonefist (39595) ignores Glove Attribute Requirements.
         let has_stonefist: bool = nodes.stonefist
+        let has_treefingers_req: bool = false
+        for it_tf in state.items.view_of() {
+            if it_tf.rarity == .Unique && it_tf.name == "Treefingers" && is_item_active_for_ws_in(state.items.view_of(), it_tf.slot, ws) {
+                has_treefingers_req = true
+            }
+        }
         for it in state.items.view_of() {
             if !is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) { continue }
             let cls = match world.items.find_base(it.base_name) {
@@ -13281,7 +13350,8 @@ priv fn validate_with_jewel_bundles(
             }
             let is_martial_weap: bool = is_weapon_slot(it.slot) && sebbuild.poe_items.is_martial_weapon_class(cls)
             let skip_attr_req: bool = vertex_equip || (has_stonefist && it.slot == .Gloves)
-            let req_s: i32 = if skip_attr_req {
+            let skip_str_req: bool = skip_attr_req || (has_treefingers_req && sebbuild.poe_sim_stats.is_mainhand_slot(it.slot))
+            let req_s: i32 = if skip_str_req {
                 0i32
             } else if is_martial_weap {
                 sebbuild.poe_types.floor_f64(it.req_str.to_f64() * weap_mult).to_i32()

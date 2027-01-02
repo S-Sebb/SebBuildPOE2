@@ -624,7 +624,7 @@ priv fn is_any_ws_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
     }
 }
 
-priv fn is_mainhand_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+pub fn is_mainhand_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
     match slot {
         .Weapon1 | .Weapon2 | .Weapon3 => true,
         _ => false,
@@ -827,6 +827,42 @@ priv fn item_delta_val(it: sebbuild.poe_types.LiteralItem, id: u16) -> f64 {
         }
     }
     acc
+}
+
+// Shavronne's Satchel (`uniques_1.0.json`): "Flasks gain (0.25—0.33) charges per Second".
+priv fn parse_shavronne_cps(it: sebbuild.poe_types.LiteralItem) -> f64 {
+    for ln in it.unique_lines.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if !low.contains("flasks gain") { continue }
+        let n = ln.len()
+        let i = 0u64
+        while i < n {
+            let b = ln.byte(i)
+            if b >= 48u8 && b <= 57u8 {
+                let p = i
+                while p < n && ((ln.byte(p) >= 48u8 && ln.byte(p) <= 57u8) || ln.byte(p) == 46u8) { p = p + 1u64 }
+                let v1: f64 = try { std.num.parse_f64(ln[i..p])? } catch { std.Malformed { .. } => 0.29 }
+                let q = p
+                while q < n && ln.byte(q) == 32u8 { q = q + 1u64 }
+                let dash = 0u64
+                if q < n && ln.byte(q) == 45u8 { dash = 1u64 }
+                else if q + 2u64 < n && ln.byte(q) == 0xE2u8 && ln.byte(q + 1u64) == 0x80u8 && (ln.byte(q + 2u64) == 0x93u8 || ln.byte(q + 2u64) == 0x94u8) { dash = 3u64 }
+                if dash > 0u64 {
+                    q = q + dash
+                    while q < n && ln.byte(q) == 32u8 { q = q + 1u64 }
+                    let s2 = q
+                    while q < n && ((ln.byte(q) >= 48u8 && ln.byte(q) <= 57u8) || ln.byte(q) == 46u8) { q = q + 1u64 }
+                    if q > s2 {
+                        let v2: f64 = try { std.num.parse_f64(ln[s2..q])? } catch { std.Malformed { .. } => v1 }
+                        return std.f64.max(0.0, 0.5 * (v1 + v2))
+                    }
+                }
+                return std.f64.max(0.0, v1)
+            }
+            i = i + 1u64
+        }
+    }
+    0.29
 }
 
 priv fn resolve_act_num(stage_num: i32, pre_block: sebbuild.poe_types.StatBlock) -> i32 {
@@ -1124,6 +1160,8 @@ pub fn resolve_ws_stats_full(
     let has_thiefs = false
     let thiefs_is_ring1 = false
     let has_bringer = false
+    let has_treefingers = false
+    let shavronne_flask_cps = 0.0
     for i in 0u64..n_items {
         let it = state.items[i]
         let is_act_slot = !is_any_ws_slot(it.slot) || is_slot_weapon_for_ws(it.slot, weapon_ws_sel)
@@ -1138,6 +1176,12 @@ pub fn resolve_ws_stats_full(
                 }
             } else if it.name == "The Bringer of Rain" {
                 has_bringer = true
+            } else if it.name == "Treefingers" {
+                has_treefingers = true
+            } else if it.name == "Shavronne's Satchel" {
+                if item_delta_val(it, sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND) <= 0.0 {
+                    shavronne_flask_cps = shavronne_flask_cps + parse_shavronne_cps(it)
+                }
             }
         }
     }
@@ -1356,7 +1400,10 @@ pub fn resolve_ws_stats_full(
             } else {
                 1.0
             }
-            weap_req_str = std.f64.max(weap_req_str, sebbuild.poe_types.floor_f64(it.req_str.to_f64() * mult * scale))
+            // Treefingers (`uniques_1.0.json`): Ignore Strength Requirements of main hand Weapon.
+            if !(has_treefingers && is_mainhand_slot(it.slot)) {
+                weap_req_str = std.f64.max(weap_req_str, sebbuild.poe_types.floor_f64(it.req_str.to_f64() * mult * scale))
+            }
             weap_req_dex = std.f64.max(weap_req_dex, sebbuild.poe_types.floor_f64(it.req_dex.to_f64() * mult * scale))
             weap_req_int = std.f64.max(weap_req_int, sebbuild.poe_types.floor_f64(it.req_int.to_f64() * mult * scale))
         } else {
@@ -1692,6 +1739,18 @@ pub fn resolve_ws_stats_full(
         let steps = (tot_int / 20i32).to_f64()
         gs.add(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN, steps)
         gs.add(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX, 10.0 * steps)
+    }
+    // Windscream (`uniques_1.0.json`): grants Whispers of Doom (+1 Curse limit; delay overridden to 0 in curses.blood).
+    if (extra_uflags & UF_EX_WINDSCREAM) != 0u64 {
+        kflags = kflags | KF_WHISPERS_OF_DOOM
+    }
+    // The Whispering Ice (`uniques_1.0.json`): 2% increased Spell Damage per 10 Intelligence.
+    if (extra_uflags & UF_EX_WHISPERING_ICE) != 0u64 && tot_int >= 10i32 {
+        gs.add(sebbuild.poe_types.STAT_INC_SPELL, 2.0 * (tot_int / 10i32).to_f64())
+    }
+    // Svalinn (`uniques_1.0.json`): Chance to Block Damage is Lucky.
+    if (extra_uflags & UF_EX_SVALINN) != 0u64 {
+        gs.set(EX_LUCKY_BLOCK_FLAG, 1.0)
     }
     if (legacy_uflags & UF_PILLAR_OF_THE_CAGED_GOD) != 0u64 {
         gs.add(sebbuild.poe_types.STAT_INC_ATTACK, 10.0 * (tot_str / 10i32).to_f64())
@@ -2590,6 +2649,7 @@ pub fn resolve_ws_stats_full(
     let glob_cps: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND) + gs.get(sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND)
         - mf_generic_cps_loc
         - lf_generic_cps_loc
+        + shavronne_flask_cps
 
     // Priority-1 `tree-1.0.0.json`:
     //   - Eternal Youth (33404 / stat 780): 50% less Life Recovery from Flasks (never double-applied).

@@ -192,12 +192,19 @@ fn resolve_curse(
     let cast_inc = sb.get(sebbuild.poe_types.STAT_CAST_SPEED) + sb.get(sebbuild.poe_types.STAT_SKILL_SPEED) + sb.get(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC)
     c.cast_s = if c.is_aura || c.is_triggered { 0.0 } else { 0.70 / std.f64.max(0.25, 1.0 + cast_inc / 100.0) }
     // tree-1.0.0.json node 47759 (Whispers of Doom): Double Activation Delay of Curses (aura stays 0.0s).
+    // Windscream (`uniques_1.0.json`): Curses have no Activation Delay (overrides Whispers of Doom).
+    let has_windscream = false
+    let ws_num: u8 = if (ws_bit & 2u8) != 0u8 && (ws_bit & 1u8) == 0u8 { 2u8 } else { 1u8 }
+    let active_ws_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws_num)
+    let ws_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), active_ws_its.view_of(), false)
+    has_windscream = ws_cd.has(sebbuild.poe_uniques.BESPOKE_CD_WINDSCREAM)
     let wod_delay_mult = if !c.is_aura && (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_WHISPERS_OF_DOOM) != 0u64 { 2.0 } else { 1.0 }
-    c.delay_s = if c.is_aura || sk.supports.contains("Cursed Ground") || sk.supports.contains("Doedre's Undoing") || sk.supports.contains("Hayoxi's Fulmination") {
+    let base_delay_s = if c.is_aura || sk.supports.contains("Cursed Ground") || sk.supports.contains("Doedre's Undoing") || sk.supports.contains("Hayoxi's Fulmination") {
         0.0
     } else {
         1.5 * m.delay * wod_delay_mult / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0)
     }
+    c.delay_s = sebbuild.poe_uniques.windscream_curse_delay_s(base_delay_s, has_windscream)
     let eff = sb.get(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC) + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF)
         + sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
     c.mana_cost = if c.is_aura { 0.0 } else { CURSE_COST[(lv - 3i32).to_u64()] * m.cost / std.f64.max(0.1, 1.0 + eff / 100.0) }

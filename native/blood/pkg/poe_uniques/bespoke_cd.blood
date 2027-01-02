@@ -1,0 +1,272 @@
+// Bespoke Combat & Defense Unique Mechanics for U3 + U4 (`[250:501]`:
+// `Mask of the Sanguimancer` through `Zerphi's Serape`).
+//
+// Every formula and roll range is verified against Priority-1 PoE2 1.0+ datamine:
+//   - `data/poe2db_1.0/uniques_1.0.json`
+//   - `data/poe2db_1.0/<Unique>.txt` (including Version history where present)
+//
+// Disjoint `UF_EX_*` bit budget in `sebbuild.poe_sim_stats/constants.blood`:
+//   - Existing un-wired bits reused: `UF_EX_WINDSCREAM` (32), `UF_EX_RATHPITH_GLOBE` (34)
+//   - New bits reserved for W2-U4: `55..63` (disjoint from W2-U2 `35..44` & W2-U3 `45..54`)
+namespace sebbuild.poe_uniques
+
+pub const BESPOKE_CD_MATSYA: u32 = 1u32 << 0u32
+pub const BESPOKE_CD_SVALINN: u32 = 1u32 << 1u32
+pub const BESPOKE_CD_WHISPERING_ICE: u32 = 1u32 << 2u32
+pub const BESPOKE_CD_PAINTERS_SERVANT: u32 = 1u32 << 3u32
+pub const BESPOKE_CD_VOLTAXIC_RIFT: u32 = 1u32 << 4u32
+pub const BESPOKE_CD_TANGLETONGUE: u32 = 1u32 << 5u32
+pub const BESPOKE_CD_TARYNS_SHIVER: u32 = 1u32 << 6u32
+pub const BESPOKE_CD_THE_PANDEMONIUS: u32 = 1u32 << 7u32
+pub const BESPOKE_CD_REDBLADE_BANNER: u32 = 1u32 << 8u32
+pub const BESPOKE_CD_WINDSCREAM: u32 = 1u32 << 9u32
+pub const BESPOKE_CD_RATHPITH_GLOBE: u32 = 1u32 << 10u32
+pub const BESPOKE_CD_NIGHTFALL: u32 = 1u32 << 11u32
+pub const BESPOKE_CD_MOLTEN_TENET: u32 = 1u32 << 12u32
+pub const BESPOKE_CD_SHAVRONNES_SATCHEL: u32 = 1u32 << 13u32
+pub const BESPOKE_CD_TREEFINGERS: u32 = 1u32 << 14u32
+
+/// Aggregated flags and rolled values for W2-U4 bespoke combat/defense uniques
+/// active on a given weapon set.
+@derive(Copy, Eq, Show)
+pub struct BespokeCdState {
+    pub mask: u32 = 0u32,
+    pub fire_taken_as_cold_pct: f64 = 0.0,
+    pub light_taken_as_cold_pct: f64 = 0.0,
+    pub fire_prevented_life_recoup_pct: f64 = 0.0,
+    pub flask_charges_per_sec: f64 = 0.0,
+}
+
+pub fn BespokeCdState.has(s: BespokeCdState, bit: u32) -> bool {
+    (s.mask & bit) != 0u32
+}
+
+/// Returns true if `name` is one of the U3+U4 bespoke combat/defense uniques
+/// implemented in `bespoke_cd.blood`.
+pub fn is_bespoke_cd_unique(name: str) -> bool {
+    match name {
+        "Matsya" | "Svalinn" | "The Whispering Ice" | "Painter's Servant"
+        | "Voltaxic Rift" | "Tangletongue" | "Taryn's Shiver" | "The Pandemonius"
+        | "Redblade Banner" | "Windscream" | "Rathpith Globe" | "Nightfall"
+        | "Molten Tenet" | "Shavronne's Satchel" | "Treefingers" => true,
+        _ => false,
+    }
+}
+
+/// Extracts the first numeric value (or midpoint of `(lo-hi)` / `(lo—hi)`) from a
+/// modifier line containing `needle` (case-insensitive substring match).
+fn extract_first_num_matching(lines: [str], needle: str, fallback: f64) -> f64 {
+    let want = sebbuild.poe_types.norm_key(needle)
+    for ln in lines {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if !low.contains(want) {
+            continue
+        }
+        let n = ln.len()
+        let i = 0u64
+        while i < n {
+            let b = ln.byte(i)
+            if is_ascii_digit(b) || (b == 45u8 && i + 1u64 < n && is_ascii_digit(ln.byte(i + 1u64))) {
+                let s1 = i
+                let p = i
+                if b == 45u8 { p = p + 1u64 }
+                while p < n && (is_ascii_digit(ln.byte(p)) || ln.byte(p) == 46u8) { p = p + 1u64 }
+                let v1: f64 = try { std.num.parse_f64(ln[s1..p])? } catch { std.Malformed { .. } => 0.0 }
+                // Check for a range dash (`-`, en-dash, em-dash) followed by a second number.
+                let q = p
+                while q < n && ln.byte(q) == 32u8 { q = q + 1u64 }
+                let dlen = is_dash_at(ln, q)
+                if dlen > 0u64 {
+                    q = q + dlen
+                    while q < n && ln.byte(q) == 32u8 { q = q + 1u64 }
+                    let s2 = q
+                    if q < n && ln.byte(q) == 45u8 { q = q + 1u64 }
+                    while q < n && (is_ascii_digit(ln.byte(q)) || ln.byte(q) == 46u8) { q = q + 1u64 }
+                    if q > s2 {
+                        let v2: f64 = try { std.num.parse_f64(ln[s2..q])? } catch { std.Malformed { .. } => v1 }
+                        return 0.5 * (v1 + v2)
+                    }
+                }
+                return v1
+            }
+            i = i + 1u64
+        }
+        return fallback
+    }
+    fallback
+}
+
+/// Priority-1 `uniques_1.0.json` Nightfall (Tower Shield):
+///   - `(10—20)% of Fire damage taken as Cold damage`
+///   - `(10—20)% of Lightning damage taken as Cold damage`
+pub fn extract_nightfall_shifts(it: sebbuild.poe_types.LiteralItem) -> (f64, f64) {
+    if it.rarity != .Unique || it.name != "Nightfall" {
+        return (0.0, 0.0)
+    }
+    let f2c = std.f64.clamp(
+        extract_first_num_matching(it.unique_lines.view_of(), "of fire damage taken as cold damage", 15.0),
+        0.0,
+        100.0,
+    )
+    let l2c = std.f64.clamp(
+        extract_first_num_matching(it.unique_lines.view_of(), "of lightning damage taken as cold damage", 15.0),
+        0.0,
+        100.0,
+    )
+    (f2c, l2c)
+}
+
+/// Priority-1 `uniques_1.0.json` Molten Tenet (Belt):
+///   - `10% of Fire Damage prevented Recouped as Life`
+pub fn extract_molten_tenet_fire_prevented_recoup_pct(it: sebbuild.poe_types.LiteralItem) -> f64 {
+    if it.rarity != .Unique || it.name != "Molten Tenet" {
+        return 0.0
+    }
+    std.f64.max(
+        0.0,
+        extract_first_num_matching(it.unique_lines.view_of(), "of fire damage prevented recouped as life", 10.0),
+    )
+}
+
+/// Priority-1 `uniques_1.0.json` Shavronne's Satchel (Belt):
+///   - `Flasks gain (0.25—0.33) charges per Second`
+pub fn extract_shavronne_flask_cps(it: sebbuild.poe_types.LiteralItem) -> f64 {
+    if it.rarity != .Unique || it.name != "Shavronne's Satchel" {
+        return 0.0
+    }
+    std.f64.max(
+        0.0,
+        extract_first_num_matching(it.unique_lines.view_of(), "flasks gain", 0.29),
+    )
+}
+
+/// Scans an active item slice and returns the aggregated `BespokeCdState`.
+/// Respects `ignore_amulet` (e.g., Necromantic Talisman / `tree_flags.amulet_disabled`).
+pub fn scan_bespoke_cd_items(
+    items: [sebbuild.poe_types.LiteralItem],
+    active_idxs: [u64],
+    ignore_amulet: bool,
+) -> BespokeCdState {
+    let st = BespokeCdState {}
+    for idx in active_idxs {
+        if idx >= items.len() { continue }
+        let it = items[idx]
+        if it.rarity != .Unique { continue }
+        if ignore_amulet && it.slot == .Amulet { continue }
+        match it.name {
+            "Matsya" => st.mask = st.mask | BESPOKE_CD_MATSYA,
+            "Svalinn" => st.mask = st.mask | BESPOKE_CD_SVALINN,
+            "The Whispering Ice" => st.mask = st.mask | BESPOKE_CD_WHISPERING_ICE,
+            "Painter's Servant" => st.mask = st.mask | BESPOKE_CD_PAINTERS_SERVANT,
+            "Voltaxic Rift" => st.mask = st.mask | BESPOKE_CD_VOLTAXIC_RIFT,
+            "Tangletongue" => st.mask = st.mask | BESPOKE_CD_TANGLETONGUE,
+            "Taryn's Shiver" => st.mask = st.mask | BESPOKE_CD_TARYNS_SHIVER,
+            "The Pandemonius" => st.mask = st.mask | BESPOKE_CD_THE_PANDEMONIUS,
+            "Redblade Banner" => st.mask = st.mask | BESPOKE_CD_REDBLADE_BANNER,
+            "Windscream" => st.mask = st.mask | BESPOKE_CD_WINDSCREAM,
+            "Rathpith Globe" => st.mask = st.mask | BESPOKE_CD_RATHPITH_GLOBE,
+            "Treefingers" => st.mask = st.mask | BESPOKE_CD_TREEFINGERS,
+            "Nightfall" => {
+                st.mask = st.mask | BESPOKE_CD_NIGHTFALL
+                let (f2c, l2c) = extract_nightfall_shifts(it)
+                st.fire_taken_as_cold_pct = st.fire_taken_as_cold_pct + f2c
+                st.light_taken_as_cold_pct = st.light_taken_as_cold_pct + l2c
+            },
+            "Molten Tenet" => {
+                st.mask = st.mask | BESPOKE_CD_MOLTEN_TENET
+                st.fire_prevented_life_recoup_pct = st.fire_prevented_life_recoup_pct
+                    + extract_molten_tenet_fire_prevented_recoup_pct(it)
+            },
+            "Shavronne's Satchel" => {
+                st.mask = st.mask | BESPOKE_CD_SHAVRONNES_SATCHEL
+                st.flask_charges_per_sec = st.flask_charges_per_sec
+                    + extract_shavronne_flask_cps(it)
+            },
+            _ => {},
+        }
+    }
+    st
+}
+
+/// Applies global outgoing damage conversion rows for `Painter's Servant`
+/// (33% of Elemental Damage Converted to Fire/Cold/Lightning each) and
+/// `Voltaxic Rift` (100% of Lightning Damage Converted to Chaos Damage).
+/// Damage type indices match `sebbuild.poe_sim_hit`: 0=Phys, 1=Fire, 2=Cold, 3=Light, 4=Chaos.
+/// Returns `true` if any entry in `conv` was modified.
+pub fn apply_bespoke_cd_conv(flags: BespokeCdState, mut conv: [f64; 25]) -> bool {
+    let changed = false
+    if flags.has(BESPOKE_CD_PAINTERS_SERVANT) {
+        // Priority-1 `uniques_1.0.json` Painter's Servant:
+        //   33% of Elemental Damage Converted to Fire Damage
+        //   33% of Elemental Damage Converted to Cold Damage
+        //   33% of Elemental Damage Converted to Lightning Damage
+        // Diagonal entries (src == dst) are ignored during normalization in `hit_template.blood`.
+        for src in [1u64, 2u64, 3u64] {
+            for dst in [1u64, 2u64, 3u64] {
+                if src != dst {
+                    conv[src * 5u64 + dst] = conv[src * 5u64 + dst] + 0.33
+                    changed = true
+                }
+            }
+        }
+    }
+    if flags.has(BESPOKE_CD_VOLTAXIC_RIFT) {
+        // Priority-1 `uniques_1.0.json` Voltaxic Rift:
+        //   100% of Lightning Damage Converted to Chaos Damage
+        conv[3u64 * 5u64 + 4u64] = conv[3u64 * 5u64 + 4u64] + 1.0
+        changed = true
+    }
+    changed
+}
+
+/// Priority-1 `uniques_1.0.json` Rathpith Globe (Focus):
+///   - `Non-Channelling Skills have 1% increased Spell Critical Hit Chance per 100 maximum Life`
+///   - `Non-Channelling Skills deal 7% increased Spell Damage per 100 maximum Life`
+/// Returns `(inc_spell_crit_pct, inc_spell_dmg_pct)`.
+pub fn rathpith_spell_bonuses(max_life: f64, is_spell: bool, is_channelled: bool) -> (f64, f64) {
+    if !is_spell || is_channelled || max_life < 100.0 {
+        return (0.0, 0.0)
+    }
+    let steps = sebbuild.poe_types.floor_f64(max_life / 100.0)
+    (steps * 1.0, steps * 7.0)
+}
+
+/// Priority-1 `uniques_1.0.json` The Whispering Ice (Staff):
+///   - `2% increased Spell Damage per 10 Intelligence`
+pub fn whispering_ice_spell_dmg_pct(tot_int: i32) -> f64 {
+    if tot_int < 10i32 {
+        return 0.0
+    }
+    2.0 * (tot_int / 10i32).to_f64()
+}
+
+/// Priority-1 `uniques_1.0.json` Matsya (Quarterstaff):
+///   - `Skills reserve 50% less Spirit`
+pub fn matsya_spirit_res_mult(has_matsya: bool) -> f64 {
+    if has_matsya { 0.5 } else { 1.0 }
+}
+
+/// Priority-1 `uniques_1.0.json` Redblade Banner (Tower Shield) & `Redblade_Banner.txt:115`:
+///   - `Enemies in your Presence have double Power`
+pub fn redblade_warcry_power_mult(has_redblade: bool) -> f64 {
+    if has_redblade { 2.0 } else { 1.0 }
+}
+
+/// Priority-1 `uniques_1.0.json` Windscream (Boots):
+///   - `Curses have no Activation Delay`
+/// Overrides even Whispers of Doom's 2x Activation Delay multiplier.
+pub fn windscream_curse_delay_s(base_delay_s: f64, has_windscream: bool) -> f64 {
+    if has_windscream { 0.0 } else { base_delay_s }
+}
+
+/// Priority-1 `uniques_1.0.json` Taryn's Shiver (Staff):
+///   - `Enemies Frozen by you take 100% increased Damage`
+pub fn taryns_shiver_frozen_dmg_taken_inc(has_taryn: bool, enemy_frozen: bool) -> f64 {
+    if has_taryn && enemy_frozen { 100.0 } else { 0.0 }
+}
+
+/// Priority-1 `uniques_1.0.json` The Pandemonius (Amulet):
+///   - `Hits treat Frozen Enemy Monster Elemental Resistance values as inverted`
+pub fn pandemonius_inverts_ele_res(has_pandemonius: bool, enemy_frozen: bool) -> bool {
+    has_pandemonius && enemy_frozen
+}

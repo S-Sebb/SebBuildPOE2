@@ -4136,7 +4136,14 @@
       "reason": "Not credited."
     },
     "#% increased spell damage per # intelligence": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim_stats/resolve_stats.blood#UF_EX_WHISPERING_ICE",
+      "scope": "spell",
+      "condition": "per 10 Intelligence",
+      "items": [
+        "The Whispering Ice"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         [
           "spell_damage_+%_per_10_int"
@@ -4144,8 +4151,7 @@
         [
           "spell_damage_+%_per_16_int"
         ]
-      ],
-      "reason": "Not credited."
+      ]
     },
     "#% increased spell damage per # maximum life": {
       "state": "unsupported_benefit",
@@ -4955,25 +4961,40 @@
       ]
     },
     "#% of elemental damage converted to cold damage": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#BESPOKE_CD_PAINTERS_SERVANT",
+      "scope": "player",
+      "items": [
+        "Painter's Servant"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "non_skill_base_elemental_damage_%_to_convert_to_cold"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "#% of elemental damage converted to fire damage": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#BESPOKE_CD_PAINTERS_SERVANT",
+      "scope": "player",
+      "items": [
+        "Painter's Servant"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "non_skill_base_elemental_damage_%_to_convert_to_fire"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "#% of elemental damage converted to lightning damage": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#BESPOKE_CD_PAINTERS_SERVANT",
+      "scope": "player",
+      "items": [
+        "Painter's Servant"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "non_skill_base_elemental_damage_%_to_convert_to_lightning"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "#% of elemental damage from hits taken as chaos damage": {
       "state": "unsupported_benefit",
@@ -5055,11 +5076,16 @@
       ]
     },
     "#% of fire damage taken as cold damage": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#extract_nightfall_shifts",
+      "scope": "player",
+      "items": [
+        "Nightfall"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "fire_hit_and_dot_damage_%_taken_as_cold"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "#% of fire damage taken recouped as life": {
       "state": "unsupported_benefit",
@@ -5085,11 +5111,16 @@
       "scope": "player"
     },
     "#% of lightning damage converted to chaos damage": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#BESPOKE_CD_VOLTAXIC_RIFT",
+      "scope": "player",
+      "items": [
+        "Voltaxic Rift"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "non_skill_base_lightning_damage_%_to_convert_to_chaos"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "#% of lightning damage converted to cold damage": {
       "state": "modelled",
@@ -5100,11 +5131,16 @@
       "scope": "player"
     },
     "#% of lightning damage taken as cold damage": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#extract_nightfall_shifts",
+      "scope": "player",
+      "items": [
+        "Nightfall"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "lightning_hit_and_dot_damage_%_taken_as_cold"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "#% of lightning damage taken recouped as life": {
       "state": "unsupported_benefit",
@@ -7239,11 +7275,16 @@
       "reason": "Not credited."
     },
     "bifurcates critical hits": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#BESPOKE_CD_TANGLETONGUE",
+      "scope": "attack",
+      "items": [
+        "Tangletongue"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "local_weapon_roll_crits_twice"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "bleeding enemies you kill with hits shatter": {
       "state": "unsupported_benefit",
@@ -7761,11 +7802,16 @@
       "reason": "Not credited."
     },
     "chance to block damage is lucky": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim_stats/resolve_stats.blood#UF_EX_SVALINN",
+      "scope": "player",
+      "items": [
+        "Svalinn"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "base_block_chance_luck"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "chance to deflect hits is lucky if stealth has broken recently": {
       "state": "unsupported_benefit",
@@ -8234,11 +8280,16 @@
       ]
     },
     "curses have no activation delay": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#windscream_curse_delay_s",
+      "scope": "curses",
+      "items": [
+        "Windscream"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "unique_no_curse_delay"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "curses you inflict are reflected back to you": {
       "state": "modelled",
@@ -8609,11 +8660,17 @@
       "reason": "Not credited."
     },
     "enemies frozen by you take #% increased damage": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#taryns_shiver_frozen_dmg_taken_inc",
+      "scope": "hit",
+      "condition": "enemy Frozen",
+      "items": [
+        "Taryn's Shiver"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "frozen_monsters_take_increased_damage"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "enemies have an accuracy penalty against you based on distance": {
       "state": "unsupported_benefit",
@@ -8729,11 +8786,16 @@
       ]
     },
     "enemies in your presence have double power": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#redblade_warcry_power_mult",
+      "scope": "warcry",
+      "items": [
+        "Redblade Banner"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "enemies_in_presence_have_double_monster_power"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "enemies in your presence have exposure": {
       "state": "unsupported_benefit",
@@ -11246,11 +11308,17 @@
       "reason": "Not credited."
     },
     "hits treat frozen enemy monster elemental resistance values as inverted": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#pandemonius_inverts_ele_res",
+      "scope": "hit",
+      "condition": "enemy Frozen",
+      "items": [
+        "The Pandemonius"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "treat_frozen_enemy_monster_resistances_as_inverted"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "hits which inflict wind blades on unique targets inflict # wind blades": {
       "state": "unsupported_benefit",
@@ -11471,11 +11539,16 @@
       "scope": "player"
     },
     "ignore strength requirements of main hand weapon": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim_stats/resolve_stats.blood#has_treefingers",
+      "scope": "main hand weapon",
+      "items": [
+        "Treefingers"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "ignore_strength_requirements_of_weapons_equipped_in_main_hand"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "immobilise enemies at #% buildup instead of #%": {
       "state": "unsupported_benefit",
@@ -12898,11 +12971,17 @@
       ]
     },
     "non-channelling skills deal #% increased spell damage per # maximum life": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#rathpith_spell_bonuses",
+      "scope": "spell",
+      "condition": "non-channelling, per 100 maximum Life",
+      "items": [
+        "Rathpith Globe"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "spell_damage_+%_per_100_max_life_with_non_channelling_skills"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "non-channelling skills deal #% increased spell damage per # maximum mana": {
       "state": "unsupported_benefit",
@@ -12912,11 +12991,17 @@
       "reason": "Not credited."
     },
     "non-channelling skills have #% increased spell critical hit chance per # maximum life": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#rathpith_spell_bonuses",
+      "scope": "spell",
+      "condition": "non-channelling, per 100 maximum Life",
+      "items": [
+        "Rathpith Globe"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "spell_critical_strike_chance_+%_per_100_max_life_with_non_channelling_skills"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "non-channelling skills have #% increased spell critical hit chance per # maximum mana": {
       "state": "unsupported_benefit",
@@ -14175,11 +14260,16 @@
       "reason": "Not credited."
     },
     "skills reserve #% less spirit": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_uniques/bespoke_cd.blood#matsya_spirit_res_mult",
+      "scope": "spirit",
+      "items": [
+        "Matsya"
+      ],
+      "otherwise": "unsupported_benefit",
       "stat_ids": [
         "unique_spirit_reservations_are_halved"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "skills used while readied have #% increased area of effect": {
       "state": "unsupported_benefit",
@@ -15212,8 +15302,9 @@
       "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#The Black Doubt"
     },
     "whispers of doom": {
-      "state": "unsupported_benefit",
-      "reason": "The extra Curse is not credited, and Windscream's own line removes the Activation Delay it would double.",
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim_stats/resolve_stats.blood#UF_EX_WINDSCREAM",
+      "scope": "player",
       "items": [
         "Windscream"
       ],

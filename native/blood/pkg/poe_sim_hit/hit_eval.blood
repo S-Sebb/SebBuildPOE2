@@ -696,9 +696,14 @@ priv fn evaluate_hit_with_medved_stacks(
     } else {
         0.0
     }
+    let frozen_taken_inc: f64 = if dyn_state.enemy_frozen && tpl.frozen_enemy_inc_dmg_taken_pct > 0.0 {
+        tpl.frozen_enemy_inc_dmg_taken_pct / 100.0
+    } else {
+        0.0
+    }
     let enemy_taken_mult: f64 = std.f64.max(
         0.0,
-        1.0 + tpl.enemy_dmg_taken_inc_pct / 100.0 + shock_inc + yoke_inc + intimidate_inc + cursed_inc,
+        1.0 + tpl.enemy_dmg_taken_inc_pct / 100.0 + shock_inc + yoke_inc + intimidate_inc + cursed_inc + frozen_taken_inc,
     )
 
     // Physical taken additions (armour break, open wound, Uruk's Smelting).
@@ -744,8 +749,10 @@ priv fn evaluate_hit_with_medved_stacks(
     } else {
         0.0
     }
+    // The Pandemonius (`uniques_1.0.json`): Hits treat Frozen Enemy Monster Elemental Resistance values as inverted.
     let invert_ele: bool = (tpl.invert_enemy_ele_res && (!tpl.rakiata_empowered_only || is_empowered))
         || (tpl.has_invert_emp && is_empowered)
+        || (tpl.invert_ele_res_vs_frozen && dyn_state.enemy_frozen)
 
     // Copy embedded `HitCoreInputC` template and patch only per-tick fields.
     let inp = tpl.core_inp

@@ -318,10 +318,10 @@ pub struct Pob2EhpInputC {
     pub enemy_hit_dmg_unlucky_chance_pct: f64 = 0.0
     pub crit_dmg_taken_red_pct: f64 = 0.0
     pub phys_prevented_life_recoup_pct: f64 = 0.0
+    pub fire_prevented_life_recoup_pct: f64 = 0.0
     pub deflected_recoup_life_pct: f64 = 0.0
     pub max_nightguard: f64 = 0.0
     pub flat_phys_taken_mod: f64 = 0.0
-    pub fire_prevented_life_recoup_pct: f64 = 0.0
     pub mana_recoup_pct: f64 = 0.0
 }
 
@@ -514,6 +514,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             t_phys = t_phys + taken_p
         } else if dt == 1u64 {
             let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            t_fire_prevented = t_fire_prevented + std.f64.max(0.0, amt * (1.0 - (1.0 - ar_f) * f_m))
             let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * unlk_other_eff
             t_fire_prevented = t_fire_prevented + std.f64.max(0.0, amt - taken_f)
             t_fire = t_fire + taken_f
@@ -587,7 +588,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             }
             // Made to Last (44952): % of Physical Damage prevented Recouped as Life.
             let phys_prev_recoup_amt = t_phys_prevented * (phys_prev_r / 100.0)
-            // Molten Tenet: % of Fire Damage prevented Recouped as Life.
+            // Molten Tenet (uniques_1.0.json): 10% of Fire Damage prevented Recouped as Life.
             let fire_prev_recoup_amt = t_fire_prevented * (fire_prev_r / 100.0)
             // Mending Deflection (9652): % of Damage taken from Deflected Hits Recouped as Life.
             let defl_c_r = std.f64.clamp(inp.deflect_chance, 0.0, 1.0)

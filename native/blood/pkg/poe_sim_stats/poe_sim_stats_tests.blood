@@ -3358,3 +3358,69 @@ test "Retreat scales only energy shield on the active Focus or body armour" {
         assert approx(from_body.max_es - plain.max_es, 60.0, 1e-6)
     }
 }
+
+test "W2-U4 UF_EX bits 55..63, Svalinn, Windscream, Whispering Ice, Treefingers, Shavronne's Satchel" {
+    // Disjoint bit budget 55..63 check.
+    assert UF_EX_MATSYA == (1u64 << 55u64)
+    assert UF_EX_SVALINN == (1u64 << 56u64)
+    assert UF_EX_WHISPERING_ICE == (1u64 << 57u64)
+    assert UF_EX_PAINTERS_SERVANT == (1u64 << 58u64)
+    assert UF_EX_VOLTAXIC_RIFT == (1u64 << 59u64)
+    assert UF_EX_TANGLETONGUE == (1u64 << 60u64)
+    assert UF_EX_TARYNS_SHIVER == (1u64 << 61u64)
+    assert UF_EX_THE_PANDEMONIUS == (1u64 << 62u64)
+    assert UF_EX_REDBLADE_BANNER == (1u64 << 63u64)
+    assert extra_unique_bit("Matsya") == UF_EX_MATSYA
+    assert extra_unique_bit("Redblade Banner") == UF_EX_REDBLADE_BANNER
+
+    // Svalinn sets EX_LUCKY_BLOCK_FLAG.
+    let sv = mk_item(.Offhand1, .Unique, "Svalinn", "Crucible Tower Shield")
+    let o_sv = resolve_ws_stats(mk_state("Warrior", 10i32, 82i32, [], [], [sv]), 1u8, [], [], [], [])
+    assert approx(o_sv.stats.get(EX_LUCKY_BLOCK_FLAG), 1.0, 1e-9)
+
+    // Windscream grants KF_WHISPERS_OF_DOOM and +1 EX_EXTRA_CURSE_LIMIT.
+    let ws_b = mk_item(.Boots, .Unique, "Windscream", "Feathered Sandals")
+    let o_ws = resolve_ws_stats(mk_state("Witch", 10i32, 82i32, [], [], [ws_b]), 1u8, [], [], [], [])
+    assert (o_ws.keystone_flags & KF_WHISPERS_OF_DOOM) != 0u64
+    assert approx(o_ws.stats.get(EX_EXTRA_CURSE_LIMIT), 1.0, 1e-9)
+
+    // The Whispering Ice grants 2% inc Spell Damage per 10 Int.
+    let wi = mk_item(.Weapon1, .Unique, "The Whispering Ice", "Permafrost Staff")
+    let base_st = mk_state("Witch", 10i32, 82i32, [], [], [])
+    let wi_st = mk_state("Witch", 10i32, 82i32, [], [], [wi])
+    let td_int: [sebbuild.poe_types.StatDelta; 1] = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INT, val: 200.0 }]
+    let o_base = resolve_ws_stats(base_st, 1u8, td_int, [], [], [])
+    let o_wi = resolve_ws_stats(wi_st, 1u8, td_int, [], [], [])
+    let want_spell = 2.0 * (o_wi.int_val.to_i32() / 10i32).to_f64()
+    assert approx(o_wi.stats.get(sebbuild.poe_types.STAT_INC_SPELL) - o_base.stats.get(sebbuild.poe_types.STAT_INC_SPELL), want_spell, 1e-6)
+
+    // Treefingers ignores Strength requirement of main-hand weapon only.
+    let mh = mk_item(.Weapon1, .Rare, "Big Mace", "Great Maul")
+    mh.req_str = 180i32
+    mh.local.phys_min = 10.0
+    mh.local.phys_max = 20.0
+    mh.local.aps = 1.2
+    let oh = mk_item(.Offhand1, .Rare, "Heavy Shield", "Tower Shield")
+    oh.req_str = 120i32
+    let oh_weap = mk_item(.Offhand1, .Rare, "Off Mace", "War Mace")
+    oh_weap.req_str = 120i32
+    oh_weap.local.phys_min = 10.0
+    oh_weap.local.phys_max = 20.0
+    oh_weap.local.aps = 1.2
+    let tf = mk_item(.Gloves, .Unique, "Treefingers", "Riveted Mitts")
+    let o_no_tf = resolve_ws_stats(mk_state("Warrior", 10i32, 82i32, [], [], [mh.clone()]), 1u8, [], [], [], [])
+    let o_tf = resolve_ws_stats(mk_state("Warrior", 10i32, 82i32, [], [], [mh.clone(), tf.clone()]), 1u8, [], [], [], [])
+    let o_tf_oh = resolve_ws_stats(mk_state("Warrior", 10i32, 82i32, [], [], [mh, oh_weap, tf]), 1u8, [], [], [], [])
+    assert approx(o_no_tf.stats.get(EX_WEAPON_REQ_STR), 180.0, 1e-9)
+    assert approx(o_tf.stats.get(EX_WEAPON_REQ_STR), 0.0, 1e-9)
+    assert approx(o_tf_oh.stats.get(EX_WEAPON_REQ_STR), 120.0, 1e-9)
+    assert oh.req_str == 120i32
+
+    // Shavronne's Satchel boosts passive flask charges per second (raises boss flask sustain rate).
+    let lf = mk_item(.LifeFlask1, .Magic, "Life Flask", "Ultimate Life Flask")
+    let shav = mk_item(.Belt, .Unique, "Shavronne's Satchel", "Linen Belt")
+    shav.unique_lines = ["Flasks gain 0.33 charges per Second"]
+    let o_lf_plain = resolve_ws_stats(mk_state("Warrior", 10i32, 82i32, [], [], [lf.clone()]), 1u8, [], [], [], [])
+    let o_lf_shav = resolve_ws_stats(mk_state("Warrior", 10i32, 82i32, [], [], [lf, shav]), 1u8, [], [], [], [])
+    assert approx(o_lf_shav.stats.get(sebbuild.poe_types.STAT_EX_LF_PASSIVE_S) - o_lf_plain.stats.get(sebbuild.poe_types.STAT_EX_LF_PASSIVE_S), 0.33, 1e-6)
+}

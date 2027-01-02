@@ -1001,6 +1001,11 @@ pub fn synthesize_unique_variants(
     out
 }
 
+// Dispatch hook for U3+U4 bespoke combat & defense unique metadata (`bespoke_cd.blood`).
+pub fn has_bespoke_cd_mechanic(name: str) -> bool {
+    is_bespoke_cd_unique(name)
+}
+
 // Atziri's Splendour rolls one of four types, each a line of its own
 // (stat_descriptions_1.0.tsv:180-189, uniques_1.0.json). Assumption: each costs the listed price, as
 // no source prices them apart, and so does every Spirit of Rite of Passage. The last variant becomes four.

@@ -362,3 +362,81 @@ test "A unique with a placeholder line is offered once for each line of its pool
         }
     }
 }
+
+test "W2-U4 bespoke combat and defense uniques math and rarity gating" {
+    // 1. Nightfall exact rolled & midpoint Fire/Lightning -> Cold shifts.
+    let nf = sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1, rarity: .Unique, name: "Nightfall", base_name: "Tower Shield",
+        unique_lines: ["(10—20)% of Fire damage taken as Cold damage", "18% of Lightning damage taken as Cold damage"],
+    }
+    let (nf_f, nf_l) = extract_nightfall_shifts(nf)
+    assert std.f64.abs(nf_f - 15.0) < 1e-9
+    assert std.f64.abs(nf_l - 18.0) < 1e-9
+
+    let nf_rare = nf.clone()
+    nf_rare.rarity = .Rare
+    let (rf, rl) = extract_nightfall_shifts(nf_rare)
+    assert rf == 0.0 && rl == 0.0
+
+    // 2. Molten Tenet Fire prevented recouped as Life.
+    let mt = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Molten Tenet", base_name: "Plate Belt",
+        unique_lines: ["10% of Fire Damage prevented Recouped as Life"],
+    }
+    assert std.f64.abs(extract_molten_tenet_fire_prevented_recoup_pct(mt) - 10.0) < 1e-9
+
+    // 3. Shavronne's Satchel Flasks gain charges per second.
+    let shav = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Shavronne's Satchel", base_name: "Linen Belt",
+        unique_lines: ["Flasks gain 0.33 charges per Second"],
+    }
+    assert std.f64.abs(extract_shavronne_flask_cps(shav) - 0.33) < 1e-9
+
+    // 4. Scan respects rarity and ignore_amulet for The Pandemonius.
+    let pand = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Unique, name: "The Pandemonius", base_name: "Lapis Amulet",
+    }
+    let ps = sebbuild.poe_types.LiteralItem {
+        slot: .Gloves, rarity: .Unique, name: "Painter's Servant", base_name: "Torn Gloves",
+    }
+    let vr = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Unique, name: "Voltaxic Rift", base_name: "Crude Bow",
+    }
+    let items: [sebbuild.poe_types.LiteralItem; 4] = [nf, pand, ps, vr]
+    let idxs: [u64; 4] = [0u64, 1u64, 2u64, 3u64]
+    let st_on = scan_bespoke_cd_items(items, idxs, false)
+    assert st_on.has(BESPOKE_CD_NIGHTFALL) && st_on.has(BESPOKE_CD_THE_PANDEMONIUS)
+    assert st_on.has(BESPOKE_CD_PAINTERS_SERVANT) && st_on.has(BESPOKE_CD_VOLTAXIC_RIFT)
+    let st_no_am = scan_bespoke_cd_items(items, idxs, true)
+    assert !st_no_am.has(BESPOKE_CD_THE_PANDEMONIUS)
+
+    // 5. Painter's Servant (33/33/33 Ele->F/C/L) & Voltaxic Rift (100% Light->Chaos).
+    let conv: [f64; 25] = [0.0; 25]
+    assert apply_bespoke_cd_conv(st_on, mut conv)
+    assert std.f64.abs(conv[1u64 * 5u64 + 2u64] - 0.33) < 1e-9
+    assert std.f64.abs(conv[1u64 * 5u64 + 3u64] - 0.33) < 1e-9
+    assert std.f64.abs(conv[3u64 * 5u64 + 4u64] - 1.0) < 1e-9
+    assert conv[1u64 * 5u64 + 1u64] == 0.0
+
+    // 6. Rathpith Globe: non-channelling spells only, floored per 100 max Life.
+    let (rp_c, rp_d) = rathpith_spell_bonuses(2499.0, true, false)
+    assert std.f64.abs(rp_c - 24.0) < 1e-9 && std.f64.abs(rp_d - 168.0) < 1e-9
+    let (rp_c2, rp_d2) = rathpith_spell_bonuses(2499.0, true, true)
+    assert rp_c2 == 0.0 && rp_d2 == 0.0
+    let (rp_c3, rp_d3) = rathpith_spell_bonuses(2499.0, false, false)
+    assert rp_c3 == 0.0 && rp_d3 == 0.0
+
+    // 7. Whispering Ice, Matsya, Redblade Banner, Windscream, Taryn's Shiver, Pandemonius.
+    assert std.f64.abs(whispering_ice_spell_dmg_pct(359i32) - 70.0) < 1e-9
+    assert std.f64.abs(matsya_spirit_res_mult(true) - 0.5) < 1e-9
+    assert std.f64.abs(matsya_spirit_res_mult(false) - 1.0) < 1e-9
+    assert std.f64.abs(redblade_warcry_power_mult(true) - 2.0) < 1e-9
+    assert std.f64.abs(windscream_curse_delay_s(3.0, true) - 0.0) < 1e-9
+    assert std.f64.abs(windscream_curse_delay_s(3.0, false) - 3.0) < 1e-9
+    assert std.f64.abs(taryns_shiver_frozen_dmg_taken_inc(true, true) - 100.0) < 1e-9
+    assert taryns_shiver_frozen_dmg_taken_inc(true, false) == 0.0
+    assert pandemonius_inverts_ele_res(true, true)
+    assert !pandemonius_inverts_ele_res(true, false)
+    assert has_bespoke_cd_mechanic("Matsya") && has_bespoke_cd_mechanic("Treefingers")
+    assert !has_bespoke_cd_mechanic("Ordinary Rare")
+}

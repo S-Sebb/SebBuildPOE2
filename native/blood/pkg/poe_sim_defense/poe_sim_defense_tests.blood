@@ -2613,3 +2613,21 @@ test "Ghost Dance reflects combat Evasion multipliers and respects NO_ES_REGEN" 
     let gd_gain_db = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_db_gd) - estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_db_no_gd)
     assert gd_gain_db > gd_gain_plain
 }
+
+test "W2-U4 Nightfall Fire/Light->Cold shift and Molten Tenet Fire prevented recoup" {
+    let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 75.0, 0.0, 0.0, 0u64)
+
+    let ex_plain = DefenseExtras { bare_pob: true }
+    let ex_nf = DefenseExtras { bare_pob: true, fire_taken_as_cold_pct: 20.0, light_taken_as_cold_pct: 20.0 }
+    let ehp_plain = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_plain, false)
+    let ehp_nf = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_nf, false)
+    assert ehp_nf > ehp_plain
+
+    // Molten Tenet: 10% of Fire damage prevented Recouped as Life raises combat EHP strictly when Fire res > 0.
+    let ws_fire = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex_mt_off = DefenseExtras { bare_pob: false }
+    let ex_mt_on = DefenseExtras { bare_pob: false, fire_prevented_life_recoup_pct: 10.0 }
+    let ehp_mt_off = estimate_combat_ehp_for_ws_full(ws_fire, 82i32, true, ex_mt_off)
+    let ehp_mt_on = estimate_combat_ehp_for_ws_full(ws_fire, 82i32, true, ex_mt_on)
+    assert ehp_mt_on > ehp_mt_off
+}

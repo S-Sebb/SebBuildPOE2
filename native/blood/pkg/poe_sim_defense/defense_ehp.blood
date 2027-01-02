@@ -77,6 +77,9 @@ pub struct DefenseExtras {
     pub has_doryanis_prototype: bool = false,
     pub has_xophs_blood: bool = false,
     pub non_fire_taken_as_fire_pct: f64 = 0.0,
+    pub fire_taken_as_cold_pct: f64 = 0.0,
+    pub light_taken_as_cold_pct: f64 = 0.0,
+    pub fire_prevented_life_recoup_pct: f64 = 0.0,
     pub conv: [f64; 25] = [
         0.0, 0.0, 0.0, 0.0, 0.0,
         0.0, 0.0, 0.0, 0.0, 0.0,
@@ -282,6 +285,13 @@ priv fn build_conv_matrix(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, e
         mat[11u64] = mat[11u64] + nf_frac
         mat[16u64] = mat[16u64] + nf_frac
         mat[21u64] = mat[21u64] + nf_frac
+    }
+    // Nightfall (`uniques_1.0.json`): (10-20)% of Fire/Lightning damage taken as Cold damage.
+    if ex.fire_taken_as_cold_pct > 0.0 {
+        mat[7u64] = mat[7u64] + std.f64.clamp(ex.fire_taken_as_cold_pct / 100.0, 0.0, 1.0)
+    }
+    if ex.light_taken_as_cold_pct > 0.0 {
+        mat[17u64] = mat[17u64] + std.f64.clamp(ex.light_taken_as_cold_pct / 100.0, 0.0, 1.0)
     }
     // Zero diagonal self-shifts.
     for i in 0u64..5u64 {
@@ -1550,12 +1560,15 @@ priv fn estimate_pob2_total_ehp_core(
             0.0,
             ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_PREVENTED_LIFE_RECOUP_PCT),
         ),
+        fire_prevented_life_recoup_pct: std.f64.max(
+            0.0,
+            ws_stats.stats.get(sebbuild.poe_types.STAT_FIRE_PREVENTED_LIFE_RECOUP_PCT) + ex.fire_prevented_life_recoup_pct,
+        ),
         deflected_recoup_life_pct: std.f64.max(
             0.0,
             ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECTED_RECOUP_LIFE),
         ),
         flat_phys_taken_mod: ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_ATTACK) + ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_HIT),
-        fire_prevented_life_recoup_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_FIRE_PREVENTED_LIFE_RECOUP_PCT)),
         mana_recoup_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_MANA_PCT)),
     }
     let avoid_pct: [f64; 5] = [

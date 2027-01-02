@@ -3629,3 +3629,35 @@ test "Abyssus counts Rage with its effect" {
     let hit = evaluate_template_hit(build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 0.0), make_eq("Rage"), [], EnemyDefenseProfile.zero(), opts), at)
     assert approx_eq(hit.pre_mit[DT_PHYS], 190.0 * 1.45, 1e-9)
 }
+
+test "W2-U4 Taryn's Shiver frozen dmg taken and The Pandemonius invert res on frozen" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([0.0, 0.0, 100.0, 0.0, 0.0], [0.0, 0.0, 100.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let enemy = EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.0, 0.50, 0.0, 0.0],
+        level: 82i32,
+        is_boss: true,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+    let sk = make_attack_skill(100.0, 0.0)
+
+    // Taryn's Shiver: +100% increased damage taken ONLY while Frozen.
+    let opts_t = TemplateBuildOptions.default()
+    opts_t.frozen_enemy_inc_dmg_taken_pct = 100.0
+    let tpl_t = build_skill_hit_template_with_opts(ws, sk, make_eq("Taryn"), [], enemy, opts_t)
+    let ds_dry = HitDynState.default()
+    let ds_frz = HitDynState.default()
+    ds_frz.enemy_frozen = true
+    assert approx_eq(evaluate_template_hit(tpl_t, ds_dry).post_mit[DT_COLD], 50.0, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_t, ds_frz).post_mit[DT_COLD], 100.0, 1e-9)
+
+    // The Pandemonius: inverts enemy ele res (+50% -> -50%, so 1.5x) ONLY while Frozen.
+    let opts_p = TemplateBuildOptions.default()
+    opts_p.invert_ele_res_vs_frozen = true
+    let tpl_p = build_skill_hit_template_with_opts(ws, sk, make_eq("Pand"), [], enemy, opts_p)
+    assert approx_eq(evaluate_template_hit(tpl_p, ds_dry).post_mit[DT_COLD], 50.0, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_p, ds_frz).post_mit[DT_COLD], 150.0, 1e-9)
+}

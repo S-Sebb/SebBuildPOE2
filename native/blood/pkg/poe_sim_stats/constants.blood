@@ -202,6 +202,16 @@ pub const UF_EX_AB_AETERNO: u64 = 1u64 << 41u64
 pub const UF_EX_ESSENTIA_SANGUIS: u64 = 1u64 << 42u64
 pub const UF_EX_SPIRE_OF_IRE: u64 = 1u64 << 43u64
 pub const UF_EX_NEBULOCH: u64 = 1u64 << 44u64
+// W2-U4 bespoke combat/defense unique flags (bits 55..63; disjoint from W2-U2 35..44 & W2-U3 45..54)
+pub const UF_EX_MATSYA: u64 = 1u64 << 55u64
+pub const UF_EX_SVALINN: u64 = 1u64 << 56u64
+pub const UF_EX_WHISPERING_ICE: u64 = 1u64 << 57u64
+pub const UF_EX_PAINTERS_SERVANT: u64 = 1u64 << 58u64
+pub const UF_EX_VOLTAXIC_RIFT: u64 = 1u64 << 59u64
+pub const UF_EX_TANGLETONGUE: u64 = 1u64 << 60u64
+pub const UF_EX_TARYNS_SHIVER: u64 = 1u64 << 61u64
+pub const UF_EX_THE_PANDEMONIUS: u64 = 1u64 << 62u64
+pub const UF_EX_REDBLADE_BANNER: u64 = 1u64 << 63u64
 
 pub fn legacy_unique_bit(name: str) -> u64 {
     match name {
@@ -288,6 +298,15 @@ pub fn extra_unique_bit(name: str) -> u64 {
         "Essentia Sanguis" => UF_EX_ESSENTIA_SANGUIS,
         "Spire of Ire" => UF_EX_SPIRE_OF_IRE,
         "Nebuloch" => UF_EX_NEBULOCH,
+        "Matsya" => UF_EX_MATSYA,
+        "Svalinn" => UF_EX_SVALINN,
+        "The Whispering Ice" => UF_EX_WHISPERING_ICE,
+        "Painter's Servant" => UF_EX_PAINTERS_SERVANT,
+        "Voltaxic Rift" => UF_EX_VOLTAXIC_RIFT,
+        "Tangletongue" => UF_EX_TANGLETONGUE,
+        "Taryn's Shiver" => UF_EX_TARYNS_SHIVER,
+        "The Pandemonius" => UF_EX_THE_PANDEMONIUS,
+        "Redblade Banner" => UF_EX_REDBLADE_BANNER,
         _ => 0u64,
     }
 }

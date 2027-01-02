@@ -206,6 +206,7 @@ pub struct TemplateBuildOptions {
     pub extra_more_attack_speed_mult: f64,
     pub more_accuracy_mult: f64 = 1.0,
     pub extra_more_ele_dmg_mult: f64 = 1.0,
+    pub extra_inc_spell_dmg_pct: f64 = 0.0,
     pub max_rage_override: i32,
     pub has_uruk: bool,
     pub has_bhatair: bool,
@@ -219,6 +220,8 @@ pub struct TemplateBuildOptions {
     pub extra_more_ignite_mag: f64 = 1.0,
     pub invert_enemy_ele_res: bool = false,
     pub rakiata_empowered_only: bool = false,
+    pub frozen_enemy_inc_dmg_taken_pct: f64 = 0.0,
+    pub invert_ele_res_vs_frozen: bool = false,
     pub use_finisher_extra_val: bool = false,
     // Optional skill gem-tag flags for +phys/+chaos/+ele/+strike/+slam/+aura/+corrupted gem level bonuses.
     pub is_physical_skill: bool = false,
@@ -378,6 +381,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         extra_more_damage_mult: 1.0,
         extra_more_attack_speed_mult: 1.0,
         extra_more_ele_dmg_mult: 1.0,
+        extra_inc_spell_dmg_pct: 0.0,
         max_rage_override: 0i32,
         has_uruk: false,
         has_bhatair: false,
@@ -390,6 +394,8 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         extra_more_ignite_mag: 1.0,
         invert_enemy_ele_res: false,
         rakiata_empowered_only: false,
+        frozen_enemy_inc_dmg_taken_pct: 0.0,
+        invert_ele_res_vs_frozen: false,
         use_finisher_extra_val: false,
         is_physical_skill: false,
         is_chaos_skill: false,
@@ -603,6 +609,8 @@ pub struct SkillHitTemplate {
     pub has_invert_emp: bool,
     pub invert_enemy_ele_res: bool,
     pub rakiata_empowered_only: bool = false,
+    pub frozen_enemy_inc_dmg_taken_pct: f64 = 0.0,
+    pub invert_ele_res_vs_frozen: bool = false,
     pub has_eshs_prowess: bool,
     pub has_molten_gold: bool,
     pub has_the_burden_of_shadows: bool,
@@ -1829,6 +1837,7 @@ pub fn build_skill_hit_template_with_opts(
     }
     if skill.is_spell {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SPELL)
+            + opts.extra_inc_spell_dmg_pct
             + sb.get(sebbuild.poe_types.STAT_SPELL_DMG_PER_2_STR) * std.f64.floor(std.f64.max(0.0, ws_stats.str_val) / 2.0)
         if skill.is_aoe && skill.area_damage {
             g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SPELL_AREA_DMG)
@@ -2473,6 +2482,8 @@ pub fn build_skill_hit_template_with_opts(
         has_invert_emp: opts.has_invert_emp,
         invert_enemy_ele_res: invert_ele_res,
         rakiata_empowered_only: sup_rakiata_empowered_only,
+        frozen_enemy_inc_dmg_taken_pct: opts.frozen_enemy_inc_dmg_taken_pct,
+        invert_ele_res_vs_frozen: opts.invert_ele_res_vs_frozen,
         has_eshs_prowess: opts.has_eshs_prowess,
         has_molten_gold: opts.has_molten_gold,
         has_the_burden_of_shadows: opts.has_the_burden_of_shadows,
