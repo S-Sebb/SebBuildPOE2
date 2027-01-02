@@ -1,0 +1,43 @@
+namespace sebbuild.poe_sim
+
+priv fn test_hand(phys: f64, bleed_pct: f64) -> sebbuild.poe_types.WeaponHand {
+    sebbuild.poe_types.WeaponHand { min: [phys, 0.0, 0.0, 0.0, 0.0], max: [phys, 0.0, 0.0, 0.0, 0.0], crit_pct: 5.0, bleed_pct }
+}
+
+test "A weapon's own chance makes Bleeding from the hits of that weapon" {
+    let ws = mk_test_ws_stats_w14b()
+    ws.is_dual_wield = true
+    ws.weapon_crit_pct = 5.0
+    ws.weapon_min = [200.0, 0.0, 0.0, 0.0, 0.0]
+    ws.weapon_max = [200.0, 0.0, 0.0, 0.0, 0.0]
+    ws.hands = [test_hand(300.0, 0.0), test_hand(100.0, 50.0)]
+    let strike = sebbuild.poe_types.SkillSpec {
+        id: 1u16, name: "Test Strike", name_zh_tw: "", metadata_id: "", gem_class: "Attack",
+        is_attack: true, is_spell: false, is_melee: true, is_projectile: false, is_aoe: false,
+        is_spirit: false, is_triggered: false, is_warcry: false, is_curse: false, is_mark: false,
+        is_herald: false, is_channelled: false, is_travel: false, requires_dual_wield: false,
+        must_be_both_weapon_sets: false, attack_speed_mult: 1.0, base_cast_time_s: 0.0,
+        cooldown_s: 0.0, base_spirit: 0.0, tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(), weapon_class_mask: 0u32,
+        levels: [sebbuild.poe_types.SkillLevelRow {
+            gem_lv: 20i32, req_lv: 1i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+            attack_dmg_pct: 100.0, flat_min: 0.0, flat_max: 0.0, mana_cost: 0.0,
+            spirit_cost: 0.0, crit_chance_pct: 0.0, extra_val: 0.0,
+        }],
+    }
+    let eq = sebbuild.poe_types.EquippedSkill { name: "Test Strike", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 3u8, role: "boss" }
+    let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws, strike, eq, [], sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+    )
+    // Half of the hits, each half the size of the mean hit.
+    let own = own_ailment(ws, tpl, 0.0, [0.0, 50.0], 1.0, false)
+    assert std.f64.abs(own.chance - 0.25) < 1e-9 && std.f64.abs(own.size - 0.5) < 1e-6
+    // A chance that both weapons have uses the mean hit.
+    let shared = own_ailment(ws, tpl, 50.0, [0.0, 0.0], 1.0, false)
+    assert std.f64.abs(shared.chance - 0.5) < 1e-9 && shared.size == 1.0
+    // The chance of a weapon never goes above 100%: (1 x 300 + 1 x 100) / 2 over 200.
+    let full = own_ailment(ws, tpl, 100.0, [0.0, 50.0], 1.0, false)
+    assert full.chance == 1.0 && full.size == 1.0
+    tpl.is_attack = false
+    assert own_ailment(ws, tpl, 0.0, [0.0, 50.0], 1.0, false).chance == 0.0
+}

@@ -1,0 +1,123 @@
+namespace sebbuild.poe_sim
+
+test "Rage and charge supports only affect linked uses with the required resources" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let ws = mk_test_ws_stats_w14b()
+    let stage = mk_test_stage_w14b(90i32, true)
+    let state = mk_test_state_w14b(90i32)
+    state.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Infernal Cry", gem_lv: 20i32, quality: 0i32, supports: ["Raging Cry"],
+        enabled: true, weapon_sets_mask: 1u8, role: "utility",
+    }]
+    let pb = std.Map.new<str, i32>()
+    let active = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+    let inactive = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+    assert build_utility_state(active, true, 100.0, 0.5, 1.0).ic_cry.rage_per_power == 0.8
+    assert !inactive.has_infernal_cry
+    state.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Echoing Strikes", gem_lv: 20i32, quality: 0i32, supports: ["Perpetual Charge"],
+            enabled: true, weapon_sets_mask: 1u8, role: "utility",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Slicing Winds", gem_lv: 20i32, quality: 0i32, supports: ["Heightened Charges"],
+            enabled: true, weapon_sets_mask: 1u8, role: "utility",
+        },
+    ]
+    let linked = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+    let util = build_utility_state(linked, true, 100.0, 0.5, 1.0)
+    assert util.echo_supports.keep_chance == 0.25
+    assert util.echo_supports.double_chance == 0.0
+    assert util.sw_supports.double_chance == 0.25
+    assert util.sw_supports.keep_chance == 0.0
+    let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    enemy.is_boss = true
+    enemy.poise_threshold = 100000.0
+    enemy.ele_threshold = 1000.0
+    for name in ["Rageforged I", "Rageforged II", "Ferocity"] {
+        let skill = sebbuild.poe_types.EquippedSkill {
+            name: "Viper Strike", gem_lv: 20i32, quality: 0i32, supports: [name.clone()],
+            enabled: true, weapon_sets_mask: 1u8, role: "boss",
+        }
+        let (spec, sups, meta) = resolve_skill_and_supports(world, skill, true)
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws, spec, skill, sups.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+        )
+        let plain = meta.clone()
+        plain.use_supports = sebbuild.poe_sim_timeline.UseSupports {}
+        let (base, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, plain, inactive)
+        let (dry, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, meta, inactive)
+        assert base.dps > 0.0
+        assert std.f64.abs(base.dps - dry.dps) < 1e-6
+        let source = if name == "Ferocity" {
+            TimelineRunFlags {
+                has_engage_ws3: true, engage_parry_capable: true, engage_keeps_parried: true,
+                engage_dual_wield: true, engage_eff_gem_lv: 18i32, engage_cd_s: 100.0,
+            }
+        } else { active }
+        let (without, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, plain, source)
+        let (with_link, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, meta, source)
+        assert with_link.dps > without.dps
+        if name == "Ferocity" { assert with_link.hits_per_s > without.hits_per_s }
+    }
+} }
+
+test "Intimidate schedules a paid warcry and linked melee shockwave only on its weapon set" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let ws = mk_test_ws_stats_w14b()
+    let stage = mk_test_stage_w14b(90i32, true)
+    let state = mk_test_state_w14b(90i32)
+    state.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Intimidate", gem_lv: 18i32, quality: 20i32, supports: [],
+        enabled: true, weapon_sets_mask: 2u8, role: "warcry",
+    }]
+    let pb = std.Map.new<str, i32>()
+    let inactive = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+    assert build_utility_state(inactive, true, 100.0, 0.5, 1.0).warcry_count == 0i32
+    let active = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+    let sid = sebbuild.poe_gems.get_skill_by_name(world.gems, "Intimidate") ?? 65535u16
+    let spec = world.gems.skills[sid.to_u64()]
+    let .Some(row) = sebbuild.poe_gems.get_skill_level_row(spec, 18i32) else { assert false; return }
+    assert row.mana_cost == 76.0
+    assert row.attack_dmg_pct == 127.0
+    let rf = populate_utility_own_hits(world, state, 2u8, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), true,
+        spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), pb, active)
+    let u = build_utility_state(rf, true, 100.0, 0.5, 1.0)
+    assert u.warcry_count == 1i32
+    let wc = u.warcries[0u64]
+    assert wc.active && wc.mana_cost == 76.0
+    // Without Gemling alt quality (node 14429), Intimidate's +(0-40)% Warcry Speed does not apply.
+    assert std.f64.abs(wc.use_s - 0.8) < 1e-6
+    assert wc.cd_s == 8.0 && wc.intimidate_dur_s == 8.0
+    assert wc.intimidate_sw_max_t == 7i32 && wc.intimidate_sw_dmg > 0.0
+    let primary = sebbuild.poe_types.EquippedSkill {
+        name: "Sword Slash", gem_lv: 18i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 2u8, role: "boss",
+    }
+    let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    enemy.is_boss = true
+    let (host, links, meta) = resolve_skill_and_supports(world, primary, true)
+    let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws, host, primary, links.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+    )
+    let (base, _) = run_template_timeline(.Boss, 5.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, primary, meta, inactive)
+    let (cast, mask) = run_template_timeline(.Boss, 5.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, primary, meta, rf)
+    assert (mask & sebbuild.poe_sim_timeline.ACT_INTIMIDATE) != 0u64
+    assert cast.min_mana_pct < base.min_mana_pct
+    assert cast.dps != base.dps
+    // Run 175, Chayula Chase WS2. A linked Intimidate with no source
+    // cannot open, pay mana, grant Rage, intimidate or trigger a shockwave.
+    state.skills[0u64].supports = ["Raging Cry", "Cooldown Recovery II", "Concentrated Area", "Swift Affliction I", "Zerphi's Infamy"]
+    let gated = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+    let blocked = populate_utility_own_hits(world, state, 2u8, enemy, true,
+        spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), pb, gated)
+    assert build_utility_state(blocked, true, 100.0, 0.5, 1.0).warcries[0u64].requires_glory == 50.0
+    let (idle, gated_mask) = run_template_timeline(.Boss, 5.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, primary, meta, blocked)
+    assert (gated_mask & (sebbuild.poe_sim_timeline.ACT_INTIMIDATE | sebbuild.poe_sim_timeline.ACT_ZERPHI)) == 0u64
+    assert idle.min_mana_pct == base.min_mana_pct && idle.dps == base.dps
+    state.skills[0u64].name = "Infernal Cry"
+    state.skills[0u64].supports = ["Zerphi's Infamy"]
+    let ic = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+    assert build_utility_state(ic, true, 100.0, 0.5, 1.0).ic_zerphi_req == 50.0
+
+} }

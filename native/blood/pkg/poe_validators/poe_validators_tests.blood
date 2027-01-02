@@ -1,0 +1,645 @@
+// Comprehensive unit tests for sebbuild.poe_validators.
+namespace sebbuild.poe_validators
+
+priv fn make_test_csr(
+    n: i32,
+    root_idx: i32,
+    adj_off: Vec<i32>,
+    adj_dst: Vec<i32>,
+    flags: Vec<u8>,
+    unlock_node: Vec<i32>,
+    unlock_off: Vec<i32>,
+    unlock_req: Vec<i32>,
+) -> sebbuild.poe_types.TreeGraphCSR {
+    sebbuild.poe_types.TreeGraphCSR {
+        n: n,
+        root_idx: root_idx,
+        adj_off: adj_off.clone(),
+        adj_dst: adj_dst.clone(),
+        raw_ids: Vec.filled<i32>(n.to_u64(), 0i32),
+        flags: flags.clone(),
+        xs: Vec.filled<f64>(n.to_u64(), 0.0),
+        ys: Vec.filled<f64>(n.to_u64(), 0.0),
+        unlock_node: unlock_node.clone(),
+        unlock_off: unlock_off.clone(),
+        unlock_req: unlock_req.clone(),
+        stat_off: Vec.filled<i32>((n + 1i32).to_u64(), 0i32),
+        stat_ids: Vec.new<u16>(),
+        stat_vals: Vec.new<f64>(),
+        names: Vec.new<str>(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. Circular self-equip & attribute requirements tests
+// ---------------------------------------------------------------------------
+
+test "attr_equip detects 2-item circular self-equip loop" {
+    let base = AttributeTriple.from_ints(20i32, 20i32, 20i32)
+    let gear = [
+        GearAttributeSpec { slot: "Ring1", name: "LoopA", req_str: 50i32, grant_str: 30i32, weapon_sets_mask: 3u8 },
+        GearAttributeSpec { slot: "Ring2", name: "LoopB", req_str: 50i32, grant_str: 30i32, weapon_sets_mask: 3u8 },
+    ]
+    let stuck = find_unequippable_item_indices(base, gear, 0.0, 0.0, 0.0)
+    assert stuck.len() == 2u64
+}
+
+test "attr_equip allows valid equip chain and mixed-sign DFS order" {
+    // Base 50 Str. Item A needs 50, grants +30. Item B needs 70, grants -10.
+    // Equip A first (50->80), then B (80->70): full gear has 70 Str >= 70, legal!
+    let base = AttributeTriple.from_ints(50i32, 10i32, 10i32)
+    let gear = [
+        GearAttributeSpec { slot: "Helmet", name: "MinusB", req_str: 70i32, grant_str: -10i32, weapon_sets_mask: 1u8 },
+        GearAttributeSpec { slot: "Belt", name: "PlusA", req_str: 50i32, grant_str: 30i32, weapon_sets_mask: 1u8 },
+    ]
+    let stuck = find_unequippable_item_indices(base, gear, 0.0, 0.0, 0.0)
+    assert stuck.len() == 0u64
+
+    let empty_ag: [ActiveGemRequirement; 0] = []
+    let empty_sg: [SupportGemRequirement; 0] = []
+    let errs = validate_attribute_requirements(base, gear, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0)
+    assert errs.len() == 0u64
+}
+
+test "attr_equip checks float scaling boundary and +5 cumulative support req" {
+    let raw = AttributeTriple.from_ints(100i32, 50i32, 10i32)
+    let scaled = scale_attrs(raw, 10.0, 0.0, 0.0)
+    assert scaled.strength == 110.0
+    assert scaled.dexterity == 50.0
+
+    let empty_g: [GearAttributeSpec; 0] = []
+    let empty_ag: [ActiveGemRequirement; 0] = []
+    let sups = [
+        SupportGemRequirement { name: "S1", color: "B", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "S2", color: "blue", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "S3", color: "int", weapon_sets_mask: 1u8 },
+    ]
+    // 3 blue supports -> requires 15 Int, base has 10 -> error!
+    let errs = validate_attribute_requirements(raw, empty_g, empty_ag, sups, [1u8], 0.0, 0.0, 0.0)
+    assert errs.len() == 1u64
+}
+
+test "attr_equip validates circular equip and negative grant edge cases" {
+    let empty_ag: [ActiveGemRequirement; 0] = []
+    let empty_sg: [SupportGemRequirement; 0] = []
+
+    // Case A: Negative grant drops full gear below a requirement even though step 1
+    // excludes negative grants from other items.
+    // Base 60 Str. Item A needs 60, grants -15 (full 45). Item B needs 55, grants 0.
+    // Step 1 passes both (B sees 60 >= 55; A sees 60 >= 60), step 2 finds order [A, B] fails
+    // because after A equips Str=45 < 55, and after B equips A drops Str=45 < 55.
+    let base_a = AttributeTriple.from_ints(60i32, 10i32, 10i32)
+    let gear_a = [
+        GearAttributeSpec { slot: "Ring1", name: "Penalty", req_str: 60i32, grant_str: -15i32, weapon_sets_mask: 1u8 },
+        GearAttributeSpec { slot: "Boots", name: "Heavy", req_str: 55i32, grant_str: 0i32, weapon_sets_mask: 1u8 },
+    ]
+    // Valid equip order exists (Boots first while Str=60, then Penalty drops Str to 45),
+    // so step 2 succeeds, and step 3 catches unmet requirements with full gear for both items
+    // (Penalty: 45 < 60, Heavy: 45 < 55).
+    let stuck_a = find_unequippable_item_indices(base_a, gear_a, 0.0, 0.0, 0.0)
+    assert stuck_a.len() == 0u64
+    let errs_a = validate_attribute_requirements(base_a, gear_a, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0)
+    assert errs_a.len() == 2u64
+
+    // Case B: Mutual negative-grant deadlock where NO equip order exists.
+    // Base 60 Str. Both items need 55 Str and grant -10 Str.
+    // Equipping either drops Str to 50 < 55, blocking the other.
+    let gear_b = [
+        GearAttributeSpec { slot: "Ring1", name: "DrainA", req_str: 55i32, grant_str: -10i32, weapon_sets_mask: 1u8 },
+        GearAttributeSpec { slot: "Ring2", name: "DrainB", req_str: 55i32, grant_str: -10i32, weapon_sets_mask: 1u8 },
+    ]
+    let stuck_b = find_unequippable_item_indices(base_a, gear_b, 0.0, 0.0, 0.0)
+    assert stuck_b.len() == 1u64
+    let errs_b = validate_attribute_requirements(base_a, gear_b, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0)
+    // Expect circular loop error + full gear unmet req errors for both items.
+    assert errs_b.len() == 3u64
+}
+
+test "R20 Code 1 #5: Adaptive Capability (53108) applies to gems only, not gear" {
+    let base = AttributeTriple.from_ints(180i32, 100i32, 10i32)
+    let empty_sg: [SupportGemRequirement; 0] = []
+    let la_gem = [
+        ActiveGemRequirement { name: "Lightning Arrow", level: 20i32, req_dex: 157i32, weapon_sets_mask: 1u8 },
+    ]
+    let dex_gear = [
+        GearAttributeSpec { slot: "Body Armour", name: "High Dex Chest", req_dex: 157i32, weapon_sets_mask: 1u8 },
+    ]
+    let empty_g: [GearAttributeSpec; 0] = []
+    let opts_adaptive = AttributeValidationOpts {
+        all_equip_gem_req_red_pct: 0.0,
+        adaptive_capability: true,
+    }
+    let opts_default = AttributeValidationOpts.default_opts()
+
+    // Without Adaptive Capability: 100 Dex < 157 Dex rejects Lightning Arrow.
+    let errs_no_ac = validate_attribute_requirements_with_opts(
+        base, empty_g, la_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_default,
+    )
+    assert errs_no_ac.len() == 1u64
+    assert std.text.contains(errs_no_ac[0], "Lightning Arrow")
+
+    // With Adaptive Capability: 180 Str satisfies 157 Dex Lightning Arrow (0 errors).
+    let errs_ac_gem = validate_attribute_requirements_with_opts(
+        base, empty_g, la_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_adaptive,
+    )
+    assert errs_ac_gem.len() == 0u64
+
+    // With Adaptive Capability: 157 Dex equipment is STILL rejected (100 Dex < 157 Dex).
+    let errs_ac_gear = validate_attribute_requirements_with_opts(
+        base, dex_gear, la_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_adaptive,
+    )
+    assert errs_ac_gear.len() == 1u64
+    assert std.text.contains(errs_ac_gear[0], "High Dex Chest")
+    assert std.text.contains(errs_ac_gear[0], "Dex 100 < 157")
+
+    // With Adaptive Capability: gem exceeding highest attribute (190 > 180) still fails clearly.
+    let too_high_gem = [
+        ActiveGemRequirement { name: "High Int Gem", level: 20i32, req_int: 190i32, weapon_sets_mask: 1u8 },
+    ]
+    let errs_ac_too_high = validate_attribute_requirements_with_opts(
+        base, empty_g, too_high_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_adaptive,
+    )
+    assert errs_ac_too_high.len() == 1u64
+    assert std.text.contains(errs_ac_too_high[0], "highest 180")
+
+    // With Adaptive Capability: cumulative support gem requirements (3 blue = 15 Int > 10 Int) are satisfied by 180 Str.
+    let blue_sups = [
+        SupportGemRequirement { name: "B1", color: "blue", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "B2", color: "blue", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "B3", color: "blue", weapon_sets_mask: 1u8 },
+    ]
+    let errs_sup_no_ac = validate_attribute_requirements_with_opts(
+        base, empty_g, la_gem, blue_sups, [1u8], 0.0, 0.0, 0.0, opts_default,
+    )
+    assert errs_sup_no_ac.len() == 2u64
+    let errs_sup_ac = validate_attribute_requirements_with_opts(
+        base, empty_g, la_gem, blue_sups, [1u8], 0.0, 0.0, 0.0, opts_adaptive,
+    )
+    assert errs_sup_ac.len() == 0u64
+}
+
+test "R20 Code 1 #6: 4% reduced Attribute Requirements (3084/18146/53762/35688/45278)" {
+    // Verify exact PoE2 floor rounding including IEEE-754 boundary (100 * (1 - 0.12) = 88).
+    assert apply_attr_req_reduction(25i32, 4.0) == 24i32
+    assert apply_attr_req_reduction(100i32, 12.0) == 88i32
+    assert apply_attr_req_reduction(10i32, 4.0) == 9i32
+    assert apply_attr_req_reduction(25i32, 120.0) == 0i32
+    // Additive stacking with weapon-specific reduction (4% + 20% = 24% -> 105 * 0.76 = 79.8 -> 79).
+    assert effective_attr_req_value(105i32, 4.0, 20.0, 1.0) == 79i32
+
+    let base = AttributeTriple.from_ints(24i32, 10i32, 10i32)
+    let helm = [
+        GearAttributeSpec { slot: "Helmet", name: "Wrapped Greathelm", req_str: 25i32, weapon_sets_mask: 1u8 },
+    ]
+    let empty_ag: [ActiveGemRequirement; 0] = []
+    let empty_sg: [SupportGemRequirement; 0] = []
+    let opts_red4 = AttributeValidationOpts {
+        all_equip_gem_req_red_pct: 4.0,
+        adaptive_capability: false,
+    }
+    let opts_default = AttributeValidationOpts.default_opts()
+
+    // Without 4% reduction: 24 Str < 25 Str rejects Wrapped Greathelm.
+    let errs_no_red = validate_attribute_requirements_with_opts(
+        base, helm, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_default,
+    )
+    assert errs_no_red.len() == 1u64
+    assert std.text.contains(errs_no_red[0], "Wrapped Greathelm")
+
+    // With 4% reduction: floor(25 * 0.96) = 24 Str satisfies Wrapped Greathelm.
+    let errs_red4 = validate_attribute_requirements_with_opts(
+        base, helm, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_red4,
+    )
+    assert errs_red4.len() == 0u64
+
+    // Active skill gem also receives the 4% reduction: floor(25 * 0.96) = 24 Str.
+    let str_gem = [
+        ActiveGemRequirement { name: "Test Slam", level: 5i32, req_str: 25i32, weapon_sets_mask: 1u8 },
+    ]
+    let errs_gem_no_red = validate_attribute_requirements_with_opts(
+        base, helm, str_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_default,
+    )
+    assert errs_gem_no_red.len() == 2u64
+    let errs_gem_red4 = validate_attribute_requirements_with_opts(
+        base, helm, str_gem, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_red4,
+    )
+    assert errs_gem_red4.len() == 0u64
+
+    // Equip-order loop helper honors the reduction too (30 * 0.96 = 28.8 -> 28; base 28 breaks loop).
+    let loop_base = AttributeTriple.from_ints(28i32, 10i32, 10i32)
+    let loop_gear = [
+        GearAttributeSpec { slot: "Ring1", name: "R1", req_str: 30i32, grant_str: 10i32, weapon_sets_mask: 1u8 },
+        GearAttributeSpec { slot: "Ring2", name: "R2", req_str: 30i32, grant_str: 10i32, weapon_sets_mask: 1u8 },
+    ]
+    assert find_unequippable_item_indices(loop_base, loop_gear, 0.0, 0.0, 0.0).len() == 2u64
+    assert find_unequippable_item_indices_with_opts(loop_base, loop_gear, 0.0, 0.0, 0.0, opts_red4).len() == 0u64
+
+    // Additive stacking on equipment in validate_attribute_requirements_with_opts:
+    // 105 * (1 - (4 + 20) / 100) = 79.8 -> 79 (vs sequential floor(floor(105 * 0.8) * 0.96) = 80).
+    let weap_base = AttributeTriple.from_ints(79i32, 10i32, 10i32)
+    let weap = [
+        GearAttributeSpec {
+            slot: "Weapon1",
+            name: "Martial Weapon",
+            req_str: 105i32,
+            weapon_sets_mask: 1u8,
+            specific_req_red_pct: 20.0,
+        },
+    ]
+    assert validate_attribute_requirements_with_opts(
+        weap_base, weap, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0, opts_red4,
+    ).len() == 0u64
+
+    // Cumulative support gem +5 requirements are NOT reduced by Skill Gem req reduction.
+    let int_base = AttributeTriple.from_ints(24i32, 10i32, 9i32)
+    let two_blue = [
+        SupportGemRequirement { name: "B1", color: "blue", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "B2", color: "blue", weapon_sets_mask: 1u8 },
+    ]
+    let errs_sup_red4 = validate_attribute_requirements_with_opts(
+        int_base, helm, empty_ag, two_blue, [1u8], 0.0, 0.0, 0.0, opts_red4,
+    )
+    assert errs_sup_red4.len() == 1u64
+    assert std.text.contains(errs_sup_red4[0], "Int 9 < 10")
+}
+
+// ---------------------------------------------------------------------------
+// 2. Skill slots, Lineage Limit-1, gemFamily, Spirit (LMTG), Limited augments
+// ---------------------------------------------------------------------------
+
+test "skill gem slot budget caps at 9 plus unset rings and skips granted skills" {
+    let skills = Vec.new<SkillSlotEntry>()
+    for i in 0i32..10i32 {
+        skills.push(SkillSlotEntry { name: "S", enabled: true, source: "", is_granted_free: false, weapon_sets_mask: 3u8 })
+    }
+    skills.push(SkillSlotEntry { name: "AscFree", enabled: true, source: "ascendancy", is_granted_free: true, weapon_sets_mask: 3u8 })
+    // 10 active vs 9 base -> error
+    let e1 = validate_skill_gem_slot_budget(skills.view_of(), 0i32, 0i32)
+    assert e1.len() == 1u64
+    // With 1 Unset Ring (cap=10) -> ok
+    let e2 = validate_skill_gem_slot_budget(skills.view_of(), 1i32, 0i32)
+    assert e2.len() == 0u64
+}
+
+test "gem legality enforces Lineage Limit-1 and gemFamily exclusion" {
+    let hosts = [
+        SkillHostSpec {
+            name: "Main",
+            level: 20i32,
+            quality: 20i32,
+            supports: [
+                SupportGemSpec { name: "Brutality II", is_lineage: false },
+                SupportGemSpec { name: "Brutality III", is_lineage: false },
+                SupportGemSpec { name: "Atalui's Bloodletting", is_lineage: true },
+            ],
+            enabled: true,
+        },
+        SkillHostSpec {
+            name: "Second",
+            level: 20i32,
+            quality: 20i32,
+            supports: [
+                SupportGemSpec { name: "Atalui's Bloodletting", is_lineage: true },
+            ],
+            enabled: true,
+        },
+    ]
+    let empty_lin: [str; 0] = []
+    let errs = validate_gem_and_support_legality(hosts, false, empty_lin, 5i32, 1i32)
+    // Expect: 1 gemFamily conflict (brutality) + 1 Lineage Limit-1 violation
+    assert errs.len() == 2u64
+}
+
+test "limited augments enforce shared groups and Bejewelled 0 socket cap" {
+    let caps_bej = get_augment_socket_caps("Two Hand Sword", "", 0i32, "Ornate Longsword", false)
+    match caps_bej {
+        .Some(c) => { assert c.0 == 0i32 && c.1 == 0i32 && c.2 == 0i32 }
+        .None => assert false,
+    }
+    let caps_body = get_augment_socket_caps("Body Armour", "", 0i32, "Vaal Cuirass", false)
+    match caps_body {
+        .Some(c) => { assert c.0 == 2i32 && c.1 == 3i32 && c.2 == 4i32 }
+        .None => assert false,
+    }
+    let reg = [
+        AugmentLimitEntry { name: "Ancient A", limit: 1i32, limit_group: "Ancient Augment" },
+        AugmentLimitEntry { name: "Ancient B", limit: 1i32, limit_group: "Ancient Augment" },
+    ]
+    let items = [
+        ItemAugmentSpec { slot: "Body", item_class: "Body Armour", augments: ["Ancient A"], weapon_sets_mask: 3u8 },
+        ItemAugmentSpec { slot: "Helmet", item_class: "Helmet", augments: ["Ancient B"], weapon_sets_mask: 3u8 },
+    ]
+    let errs = validate_limited_augments(items, [1u8], reg)
+    assert errs.len() == 1u64
+}
+
+// ---------------------------------------------------------------------------
+// 3. Stage progression & travel-attr lookahead tie-break fix (W09 Bug #3 & #4)
+// ---------------------------------------------------------------------------
+
+test "measure_stage_respec includes ascendancy removals in deduplicated respec_points" {
+    let empty_t: [(i32, sebbuild.poe_types.TravelAttr); 0] = []
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+
+    // Case 1: Disjoint regular removal (node 2) and ascendancy removal (node 50) -> 2 respec points.
+    let rep_disjoint = measure_stage_respec(
+        bitset_from_indices([1i32, 2i32]),
+        bitset_from_indices([1i32]),
+        empty_t,
+        empty_t,
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs, empty_bs,
+        bitset_from_indices([50i32, 51i32]),
+        bitset_from_indices([51i32]),
+    )
+    assert rep_disjoint.removed_count == 1i32
+    assert rep_disjoint.asc_removed_count == 1i32
+    assert rep_disjoint.respec_points == 2i32
+
+    // Case 2: Overlapping removal (node 50 in both removed_bs and asc_removed_bs) -> deduplicated to 1 respec point.
+    let rep_overlap = measure_stage_respec(
+        bitset_from_indices([1i32, 50i32]),
+        bitset_from_indices([1i32]),
+        empty_t,
+        empty_t,
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs, empty_bs,
+        bitset_from_indices([50i32, 51i32]),
+        bitset_from_indices([51i32]),
+    )
+    assert rep_overlap.removed_count == 1i32
+    assert rep_overlap.asc_removed_count == 1i32
+    assert rep_overlap.respec_points == 1i32
+
+}
+
+priv fn make_test_state(
+    stage_num: i32,
+    stage_name: str,
+    shared_nodes: Vec<i32>,
+    ws1_nodes: Vec<i32>,
+    ws2_nodes: Vec<i32>,
+    ws3_nodes: Vec<i32>,
+    asc_nodes: Vec<i32>,
+    disconnected_nodes: Vec<i32>,
+    travel_attrs: Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "respec_test",
+        stage_num: stage_num,
+        stage_name: stage_name.clone(),
+        char_lv: 70i32,
+        class_name: "Monk",
+        ascendancy: "",
+        shared_nodes: shared_nodes.clone(),
+        ws1_nodes: ws1_nodes.clone(),
+        ws2_nodes: ws2_nodes.clone(),
+        ws3_nodes: ws3_nodes.clone(),
+        asc_nodes: asc_nodes.clone(),
+        disconnected_nodes: disconnected_nodes.clone(),
+        travel_attrs: travel_attrs.clone(),
+        items: [],
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+}
+
+test "measure_stage_respec counts raw travel flip on node 10909 for Act 6 to Early" {
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    // 4 removed passives (indices 1, 2, 3, 4) + 1 travel flip on raw node 10909 (> MAX_NODES).
+    let rep_bs = measure_stage_respec(
+        bitset_from_indices([0i32, 1i32, 2i32, 3i32, 4i32, 5i32]),
+        bitset_from_indices([0i32, 5i32]),
+        [(10909i32, .Str)],
+        [(10909i32, .Dex)],
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs,
+    )
+    assert rep_bs.removed_count == 4i32
+    assert rep_bs.travel_flip_count == 1i32
+    assert rep_bs.respec_points == 5i32
+
+    let raw_map = std.Map.new<i32, i32>()
+    raw_map.insert(100i32, 0i32)
+    raw_map.insert(101i32, 1i32)
+    raw_map.insert(102i32, 2i32)
+    raw_map.insert(103i32, 3i32)
+    raw_map.insert(104i32, 4i32)
+    raw_map.insert(10909i32, 5i32)
+
+    let act6 = make_test_state(
+        6i32, "Act 6",
+        [100i32, 101i32, 102i32, 103i32, 104i32, 10909i32],
+        [], [], [], [], [],
+        [(10909i32, .Str)],
+    )
+    let early = make_test_state(
+        7i32, "Early",
+        [100i32, 10909i32],
+        [], [], [], [], [],
+        [(10909i32, .Dex)],
+    )
+    let rep_map = measure_stage_respec_with_map(act6, early, raw_map)
+    assert rep_map.removed_count == 4i32
+    assert rep_map.travel_flip_count == 1i32
+    assert rep_map.ws_transfer_count == 0i32
+    assert rep_map.asc_removed_count == 0i32
+    assert rep_map.respec_points == 5i32
+
+}
+
+test "measure_stage_respec counts 2 removals plus 3 raw travel flips for Early to Mid" {
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let rep_bs = measure_stage_respec(
+        bitset_from_indices([0i32, 1i32, 2i32, 3i32, 4i32, 5i32]),
+        bitset_from_indices([0i32, 3i32, 4i32, 5i32]),
+        [(10909i32, .Str), (14340i32, .Dex), (16489i32, .Int)],
+        [(10909i32, .Int), (14340i32, .Str), (16489i32, .Dex)],
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs, empty_bs,
+        empty_bs, empty_bs,
+    )
+    assert rep_bs.removed_count == 2i32
+    assert rep_bs.travel_flip_count == 3i32
+    assert rep_bs.respec_points == 5i32
+
+    let csr_base = make_test_csr(
+        6i32, 0i32,
+        [0i32, 5i32, 6i32, 7i32, 8i32, 9i32, 10i32],
+        [1i32, 2i32, 3i32, 4i32, 5i32, 0i32, 0i32, 0i32, 0i32, 0i32],
+        [0u8, 0u8, 0u8, sebbuild.poe_types.NODE_FLAG_TRAVEL, sebbuild.poe_types.NODE_FLAG_TRAVEL, sebbuild.poe_types.NODE_FLAG_TRAVEL],
+        [], [0i32], [],
+    )
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n: csr_base.n,
+        root_idx: csr_base.root_idx,
+        adj_off: csr_base.adj_off,
+        adj_dst: csr_base.adj_dst,
+        raw_ids: [100i32, 101i32, 102i32, 10909i32, 14340i32, 16489i32],
+        flags: csr_base.flags,
+        xs: csr_base.xs,
+        ys: csr_base.ys,
+        unlock_node: csr_base.unlock_node,
+        unlock_off: csr_base.unlock_off,
+        unlock_req: csr_base.unlock_req,
+        stat_off: csr_base.stat_off,
+        stat_ids: csr_base.stat_ids,
+        stat_vals: csr_base.stat_vals,
+        names: csr_base.names,
+    }
+    let early = make_test_state(
+        7i32, "Early",
+        [100i32, 101i32, 102i32, 10909i32, 14340i32, 16489i32],
+        [], [], [], [], [],
+        [(10909i32, .Str), (14340i32, .Dex), (16489i32, .Int)],
+    )
+    let mid = make_test_state(
+        8i32, "Mid",
+        [100i32, 10909i32, 14340i32, 16489i32],
+        [], [], [], [], [],
+        [(10909i32, .Int), (14340i32, .Str), (16489i32, .Dex)],
+    )
+    let rep_csr = measure_stage_respec_with_csr(early, mid, csr)
+    assert rep_csr.removed_count == 2i32
+    assert rep_csr.travel_flip_count == 3i32
+    assert rep_csr.respec_points == 5i32
+}
+
+test "measure_stage_respec deduplicates node that changes WS membership and flips travel attr" {
+    let raw_map = std.Map.new<i32, i32>()
+    raw_map.insert(100i32, 0i32)
+    raw_map.insert(10909i32, 5i32)
+    raw_map.insert(14340i32, 6i32)
+
+    // Node 10909 moves from shared -> ws1 AND flips Str -> Dex: must count ONCE, not twice.
+    // Node 14340 is removed (even with a stale next travel entry): must count once as removed, 0 flips.
+    let prev = make_test_state(
+        7i32, "Early",
+        [100i32, 10909i32, 14340i32],
+        [], [], [], [59759i32], [],
+        [(10909i32, .Str), (14340i32, .Dex)],
+    )
+    let next = make_test_state(
+        8i32, "Mid",
+        [100i32],
+        [10909i32], [], [], [], [],
+        [(10909i32, .Dex), (14340i32, .Int)],
+    )
+    let rep = measure_stage_respec_with_map(prev, next, raw_map)
+    assert rep.removed_count == 1i32
+    assert rep.asc_removed_count == 1i32
+    assert rep.ws_transfer_count == 1i32
+    assert rep.travel_flip_count == 1i32
+    // 1 (10909 deduplicated across WS + flip) + 1 (14340 removed) + 1 (59759 asc removed) = 3.
+    assert rep.respec_points == 3i32
+
+    // Pure single-node WS transfer + travel flip via validate_stage_progression (CSR-mapped):
+    // must report 1 respec point (NOT 2) when node 10909 (index 1) moves shared -> ws1 and flips Str -> Dex.
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let rep_bs = measure_stage_respec(
+        bitset_from_indices([0i32, 1i32]),
+        bitset_from_indices([0i32, 1i32]),
+        [(1i32, .Str)],
+        [(1i32, .Dex)],
+        empty_bs, empty_bs, empty_bs,
+        bitset_from_indices([1i32]), empty_bs, empty_bs,
+        empty_bs, empty_bs,
+    )
+    assert rep_bs.ws_transfer_count == 1i32
+    assert rep_bs.travel_flip_count == 1i32
+    assert rep_bs.respec_points == 1i32
+
+}
+
+test "travel planner lookahead uses consistent (-need, attr != default_attr) tie-break (W09 Bug #4)" {
+    // Tied need: Str=2, Dex=2, Int=2. With default_attr = Int, must pick Int (not hardcoded Str)!
+    assert pick_attr_by_need_and_default(2i32, 2i32, 2i32, .Int) == .Int
+    assert pick_attr_by_need_and_default(2i32, 2i32, 2i32, .Dex) == .Dex
+    assert pick_attr_by_need_and_default(3i32, 2i32, 2i32, .Int) == .Str
+
+    let s1 = StageTravelInput {
+        stage: "Act 1", tier: .Campaign,
+        travel_nodes: [10i32, 11i32],
+        req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        base_attrs: AttributeTriple.zero(),
+        fixed_attrs: AttributeTriple.zero(),
+    }
+    // Next stage needs 10 Str and 10 Int (equal need of 2 nodes each, slack = -3 < 0 -> CRITICAL branch!)
+    let s2 = StageTravelInput {
+        stage: "Act 2", tier: .Campaign,
+        travel_nodes: [10i32, 11i32],
+        req_str: 10i32, req_dex: 0i32, req_int: 10i32,
+        base_attrs: AttributeTriple.zero(),
+        fixed_attrs: AttributeTriple.zero(),
+    }
+    let res = plan_stage_travel_attributes([s1, s2], .Int)
+    // First node in Act 1 must pick Int due to consistent (-need, attr != default_attr) tie-break in critical branch!
+    assert res.stages[0].assignments[0].1 == .Int
+    assert res.stages[0].assignments[1].1 == .Str
+}
+
+// ---------------------------------------------------------------------------
+// 4. Tree hygiene audit (wrapping tree_engine.is_attr_hygiene_clean_csr)
+// ---------------------------------------------------------------------------
+
+test "tree_audit detects dead-end attribute leaf and passes clean chain" {
+    // 0(root) -- 1(attr) -- 2(notable)
+    // 0(root) -- 3(attr, dead-end)
+    let csr = make_test_csr(
+        4i32, 0i32,
+        [0i32, 2i32, 4i32, 5i32, 6i32],
+        [1i32, 3i32, 0i32, 2i32, 1i32, 0i32],
+        [0u8, sebbuild.poe_types.NODE_FLAG_ATTR, sebbuild.poe_types.NODE_FLAG_NOTABLE, sebbuild.poe_types.NODE_FLAG_ATTR],
+        [], [0i32], [],
+    )
+    let dirty = audit_attribute_node_hygiene(csr, bitset_from_indices([0i32, 1i32, 2i32, 3i32]))
+    assert !dirty.is_clean
+    assert dirty.dead_end_attrs.len() == 1u64
+    assert dirty.dead_end_attrs[0] == 3i32
+
+    let clean = audit_attribute_node_hygiene(csr, bitset_from_indices([0i32, 1i32, 2i32]))
+    assert clean.is_clean
+    assert is_attribute_node_hygiene_clean(csr, bitset_from_indices([0i32, 1i32, 2i32]))
+}
+
+test "measure_stage_respec excludes Manifold Master choices across ascendancy and weapon sets" {
+    // Actual Early -> Mid removals. Pinpoint moved from shared ascendancy to WS2.
+    let removed: Vec<i32> = [4846i32, 60735i32, 60829i32, 29941i32, 50040i32, 28268i32, 18882i32, 46092i32, 61308i32, 61104i32]
+    let a = make_test_state(7i32, "Early", removed, [], [], [], [50042i32, 49122i32], [28044i32, 34478i32], [])
+    let b = make_test_state(8i32, "Mid", [], [13437i32], [49122i32], [8478i32], [50042i32], [28044i32, 34478i32], [])
+    let raw = std.Map.new<i32, i32>()
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 10i32
+    assert audited_respec_points(a, b, raw, 10i32, 11i32) == 10i32
+    assert audited_respec_points(a, b, raw, 10i32, 999i32) == 999i32
+    let csr = make_test_csr(2i32, 0i32, [0i32, 1i32, 2i32], [1i32, 0i32], [0u8, 0u8], [], [0i32], [])
+    csr.raw_ids = [49122i32, 13437i32]
+    assert measure_stage_respec_with_csr(a, b, csr).respec_points == 10i32
+    assert measure_stage_respec_with_csr(b, a, csr).respec_points == 0i32
+    b.disconnected_nodes = []
+    assert measure_stage_respec_with_csr(a, b, csr).respec_points == 12i32
+    a.asc_nodes = [49122i32]
+    assert measure_stage_respec_with_csr(a, b, csr).respec_points == 13i32
+}
+
+test "every build charges retained travel and anoint changes only against the destination budget" {
+    for i in 2i32..11i32 { assert locks_retained_travel(i) == (i <= 6i32) }
+    assert stage_respec_limit("Act 6", "Early") == (.None, true)
+    assert stage_respec_limit("Early", "Mid") == (.Some(10i32), true)
+    assert stage_respec_limit("Mid", "Late") == (.Some(10i32), true)
+    assert stage_respec_limit("Late", "Chase") == (.None, true)
+    let raw = std.Map.new<i32, i32>()
+    let a = make_test_state(8i32, "Mid", [1i32,2i32,3i32,4i32,5i32,6i32,7i32,8i32,9i32,10i32], [], [], [], [], [], [(10i32, .Dex)])
+    let b = make_test_state(9i32, "Late", [10i32], [], [], [], [], [], [(10i32, .Int)])
+    b.items = [sebbuild.poe_types.LiteralItem { slot: .Amulet, rarity: .Rare, name: "Test", base_name: "Gold Amulet", anoint_node: 1i32 }]
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 10i32
+    a.items = b.items.clone()
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 10i32
+    b.items[0u64].anoint_node = 2i32
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 11i32
+    b.items = []
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 11i32
+}

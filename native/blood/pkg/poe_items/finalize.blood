@@ -1,0 +1,1328 @@
+// Item finalization & loadout aggregation for PoE2 1.0+ (fixes all W07 confirmed bugs).
+namespace sebbuild.poe_items
+
+// ---------------------------------------------------------------------------
+// Local stat accumulator (no Copy — clean mutable struct during finalize)
+// ---------------------------------------------------------------------------
+struct LocalAccum {
+    phys_min: f64 = 0.0,
+    phys_max: f64 = 0.0,
+    phys_pct: f64 = 0.0,
+    fire_min: f64 = 0.0,
+    fire_max: f64 = 0.0,
+    fire_pct: f64 = 0.0,
+    cold_min: f64 = 0.0,
+    cold_max: f64 = 0.0,
+    cold_pct: f64 = 0.0,
+    light_min: f64 = 0.0,
+    light_max: f64 = 0.0,
+    light_pct: f64 = 0.0,
+    chaos_min: f64 = 0.0,
+    chaos_max: f64 = 0.0,
+    ele_pct: f64 = 0.0,
+    aps_pct: f64 = 0.0,
+    crit_flat: f64 = 0.0,
+    crit_pct: f64 = 0.0,
+    ar_flat: f64 = 0.0,
+    ar_pct: f64 = 0.0,
+    ev_flat: f64 = 0.0,
+    ev_pct: f64 = 0.0,
+    es_flat: f64 = 0.0,
+    es_pct: f64 = 0.0,
+    block_pct: f64 = 0.0,
+    spirit_flat: f64 = 0.0,
+    no_spirit: bool = false,
+    no_phys_dmg: bool = false,
+    no_attr_req: bool = false,
+    to_str: f64 = 0.0,
+    to_dex: f64 = 0.0,
+    to_int: f64 = 0.0,
+    augment_socket_override: i32 = 0i32,
+    all_attrs_per_socket: f64 = 0.0,
+    all_ele_res_per_socket: f64 = 0.0,
+    life_per_socket: f64 = 0.0,
+    mana_per_socket: f64 = 0.0,
+    chaos_res_per_socket: f64 = 0.0,
+    global_def_pct_per_socket: f64 = 0.0,
+    life_regen_per_socket: f64 = 0.0,
+    reduced_crit_taken_per_socket: f64 = 0.0,
+    spirit_per_socket: f64 = 0.0,
+    stun_thresh_per_socket: f64 = 0.0,
+}
+
+fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
+    if stat_id == LOCAL_STAT_PHYS_MIN { a.phys_min = a.phys_min + v }
+    else if stat_id == LOCAL_STAT_PHYS_MAX { a.phys_max = a.phys_max + v }
+    else if stat_id == LOCAL_STAT_PHYS_PCT { a.phys_pct = a.phys_pct + v }
+    else if stat_id == LOCAL_STAT_FIRE_MIN { a.fire_min = a.fire_min + v }
+    else if stat_id == LOCAL_STAT_FIRE_MAX { a.fire_max = a.fire_max + v }
+    else if stat_id == LOCAL_STAT_FIRE_PCT { a.fire_pct = a.fire_pct + v }
+    else if stat_id == LOCAL_STAT_COLD_MIN { a.cold_min = a.cold_min + v }
+    else if stat_id == LOCAL_STAT_COLD_MAX { a.cold_max = a.cold_max + v }
+    else if stat_id == LOCAL_STAT_COLD_PCT { a.cold_pct = a.cold_pct + v }
+    else if stat_id == LOCAL_STAT_LIGHT_MIN { a.light_min = a.light_min + v }
+    else if stat_id == LOCAL_STAT_LIGHT_MAX { a.light_max = a.light_max + v }
+    else if stat_id == LOCAL_STAT_LIGHT_PCT { a.light_pct = a.light_pct + v }
+    else if stat_id == LOCAL_STAT_CHAOS_MIN { a.chaos_min = a.chaos_min + v }
+    else if stat_id == LOCAL_STAT_CHAOS_MAX { a.chaos_max = a.chaos_max + v }
+    else if stat_id == LOCAL_STAT_ELE_PCT { a.ele_pct = a.ele_pct + v }
+    else if stat_id == LOCAL_STAT_APS_PCT { a.aps_pct = a.aps_pct + v }
+    else if stat_id == LOCAL_STAT_CRIT_FLAT { a.crit_flat = a.crit_flat + v }
+    else if stat_id == LOCAL_STAT_CRIT_PCT { a.crit_pct = a.crit_pct + v }
+    else if stat_id == LOCAL_STAT_AR_FLAT { a.ar_flat = a.ar_flat + v }
+    else if stat_id == LOCAL_STAT_AR_PCT { a.ar_pct = a.ar_pct + v }
+    else if stat_id == LOCAL_STAT_EV_FLAT { a.ev_flat = a.ev_flat + v }
+    else if stat_id == LOCAL_STAT_EV_PCT { a.ev_pct = a.ev_pct + v }
+    else if stat_id == LOCAL_STAT_ES_FLAT { a.es_flat = a.es_flat + v }
+    else if stat_id == LOCAL_STAT_ES_PCT { a.es_pct = a.es_pct + v }
+    else if stat_id == LOCAL_STAT_BLOCK_PCT { a.block_pct = a.block_pct + v }
+    else if stat_id == LOCAL_STAT_SPIRIT_FLAT { a.spirit_flat = a.spirit_flat + v }
+    else if stat_id == LOCAL_STAT_NO_SPIRIT { if v > 0.0 { a.no_spirit = true } }
+    else if stat_id == LOCAL_STAT_NO_PHYS_DMG { if v > 0.0 { a.no_phys_dmg = true } }
+    else if stat_id == LOCAL_REQ_TO_STR { a.to_str = a.to_str + v }
+    else if stat_id == LOCAL_REQ_TO_DEX { a.to_dex = a.to_dex + v }
+    else if stat_id == LOCAL_REQ_TO_INT { a.to_int = a.to_int + v }
+    else if stat_id == LOCAL_STAT_NO_ATTR_REQ { if v > 0.0 { a.no_attr_req = true } }
+    else if stat_id == LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE {
+        let iv = v.to_i32()
+        if iv > a.augment_socket_override { a.augment_socket_override = iv }
+    }
+    else if stat_id == LOCAL_STAT_ALL_ATTRS_PER_SOCKET { a.all_attrs_per_socket = a.all_attrs_per_socket + v }
+    else if stat_id == LOCAL_STAT_ALL_ELE_RES_PER_SOCKET { a.all_ele_res_per_socket = a.all_ele_res_per_socket + v }
+    else if stat_id == LOCAL_STAT_LIFE_PER_SOCKET { a.life_per_socket = a.life_per_socket + v }
+    else if stat_id == LOCAL_STAT_MANA_PER_SOCKET { a.mana_per_socket = a.mana_per_socket + v }
+    else if stat_id == LOCAL_STAT_CHAOS_RES_PER_SOCKET { a.chaos_res_per_socket = a.chaos_res_per_socket + v }
+    else if stat_id == LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET { a.global_def_pct_per_socket = a.global_def_pct_per_socket + v }
+    else if stat_id == LOCAL_STAT_LIFE_REGEN_PER_SOCKET { a.life_regen_per_socket = a.life_regen_per_socket + v }
+    else if stat_id == LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET { a.reduced_crit_taken_per_socket = a.reduced_crit_taken_per_socket + v }
+    else if stat_id == LOCAL_STAT_SPIRIT_PER_SOCKET { a.spirit_per_socket = a.spirit_per_socket + v }
+    else if stat_id == LOCAL_STAT_STUN_THRESH_PER_SOCKET { a.stun_thresh_per_socket = a.stun_thresh_per_socket + v }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+// Keep only genuine non-derived unique synthetic stats that mod_parser cannot produce from
+// implicits, affixes, unique_lines, corrupted implicits, or augments.
+// Never preserve keystone flags (Blood Magic, Unwavering Stance, Iron Reflexes, etc.) here:
+// they are parsed freshly from the item's live lines and current augments so replacing or
+// removing an augment never leaves stale flags behind in global_stats.
+fn is_non_derived_sentinel_stat(id: u16) -> bool {
+    id == sebbuild.poe_types.STAT_BLOOD_PRICE_PCT ||
+    id == sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT ||
+    id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES ||
+    id == sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE ||
+    id == sebbuild.poe_types.STAT_UNMODIFIABLE ||
+    id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ ||
+    id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ
+}
+
+fn is_flask_intrinsic_stat(id: u16) -> bool {
+    id == sebbuild.poe_types.STAT_FLASK_DURATION_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_MANA_REC_RATE_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_LIFE_REC_RATE_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_MANA_REC_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT ||
+    id == sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT ||
+    id == sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT ||
+    id == sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED ||
+    id == sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC ||
+    id == sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND ||
+    id == sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S ||
+    id == sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S ||
+    id == sebbuild.poe_types.STAT_INSTANT_LIFE_FLASK
+}
+
+fn clamp_non_neg(x: f64) -> f64 {
+    if x < 0.0 { 0.0 } else { x }
+}
+
+fn pob_round_ep(val: f64) -> f64 {
+    if val > 0.0 { sebbuild.poe_types.floor_f64(val + 0.5) } else { 0.0 }
+}
+
+fn item_all_explicit_lines(item: sebbuild.poe_types.LiteralItem) -> Vec<str> {
+    let out = Vec.new<str>()
+    if item.rarity == .Normal {
+        return out
+    }
+    for a in item.affixes {
+        for sub in split_mod_lines(a.text) {
+            out.push(sub.clone())
+        }
+    }
+    for ln in item.unique_lines {
+        for sub in split_mod_lines(ln) {
+            out.push(sub.clone())
+        }
+    }
+    out
+}
+
+fn is_mageblood_effect_line(raw: str) -> bool {
+    let s = sebbuild.poe_types.norm_key(clean_mod_html(raw))
+    std.text.contains(s, "increased effect") &&
+        (std.text.contains(s, "mage's legac") || std.text.contains(s, "legacy flask"))
+}
+
+fn mageblood_legacy_base_value(s: str) -> Option<f64> {
+    // Priority-1 base values from data/poe2db_1.0/uniques_1.0.json:18236-18340.
+    if std.text.contains(s, "to chaos resistance") { return .Some(45.0) }
+    if std.text.contains(s, "to all elemental resistances") { return .Some(45.0) }
+    if std.text.contains(s, "increased critical hit chance") { return .Some(75.0) }
+    if std.text.contains(s, "increased rarity of items found") { return .Some(45.0) }
+    if std.text.contains(s, "to armour") { return .Some(2000.0) }
+    if std.text.contains(s, "increased armour") { return .Some(150.0) }
+    if std.text.contains(s, "to evasion rating") { return .Some(2000.0) }
+    if std.text.contains(s, "increased evasion rating") { return .Some(150.0) }
+    if std.text.contains(s, "increased movement speed") { return .Some(30.0) }
+    if std.text.contains(s, "increased skill speed") { return .Some(30.0) }
+    if std.text.contains(s, "increased damage") { return .Some(60.0) }
+    if std.text.contains(s, "to fire resistance") && std.text.contains(s, "maximum fire resistance") { return .Some(60.0) }
+    if std.text.contains(s, "to cold resistance") && std.text.contains(s, "maximum cold resistance") { return .Some(60.0) }
+    if std.text.contains(s, "to lightning resistance") && std.text.contains(s, "maximum lightning resistance") { return .Some(60.0) }
+    .None
+}
+
+fn is_metre_unit_after(line: str, pos: u64) -> bool {
+    let n = line.len()
+    let j = pos
+    while j < n && is_ascii_space(line.byte(j)) {
+        j = j + 1u64
+    }
+    let tail = sebbuild.poe_types.norm_key(str_slice_ascii(line, j, if j + 6u64 < n { j + 6u64 } else { n }))
+    std.text.starts_with(tail, "metre") || std.text.starts_with(tail, "meter")
+}
+
+pub fn scale_mageblood_line(line: str, mult: f64) -> str {
+    if std.f64.abs(mult - 1.0) < 1e-9 || line.len() == 0u64 || is_mageblood_effect_line(line) {
+        return line.clone()
+    }
+    let n = line.len()
+    let out = std.bytes.Bytes.with_capacity(n + 16u64)
+    let i = 0u64
+    while i < n {
+        let b = line.byte(i)
+        if is_ascii_digit(b) {
+            match parse_number_at(line, i) {
+                .Some((num, next_i)) => {
+                    if is_metre_unit_after(line, next_i) {
+                        for k in i..next_i {
+                            out.push_byte(line.byte(k))
+                        }
+                    } else {
+                        let scaled = sebbuild.poe_types.lua_round_dec(num * mult, 4i32)
+                        let txt = format_mod_value(scaled)
+                        for k in 0u64..txt.len() {
+                            out.push_byte(txt.byte(k))
+                        }
+                    }
+                    i = next_i
+                }
+                .None => {
+                    out.push_byte(b)
+                    i = i + 1u64
+                }
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? line.clone()
+}
+
+fn mageblood_legacy_key(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let prev_space = true
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if is_ascii_digit(b) || b == 46u8 || b == 43u8 || b == 45u8 || b == 37u8 {
+            continue
+        }
+        if is_ascii_space(b) {
+            if !prev_space {
+                out.push_byte(32u8)
+                prev_space = true
+            }
+        } else {
+            out.push_byte(b)
+            prev_space = false
+        }
+    }
+    (out.to_str() ?? s.clone()).trim().clone()
+}
+
+fn mageblood_effective_mult(unique_lines: [str]) -> f64 {
+    let eff_pct: f64 = 0.0
+    let has_effect_line = false
+    let per_duplicate = false
+    let n_legacy = 0i32
+    let already_scaled = false
+    let seen = std.Map.new<str, u8>()
+
+    for ln in unique_lines {
+        for sub in split_mod_lines(ln) {
+            let s = sebbuild.poe_types.norm_key(clean_mod_html(sub))
+            if is_mageblood_effect_line(sub) {
+                let nums = extract_numbers(s)
+                if nums.len() > 0u64 && nums[0] > 0.0 {
+                    eff_pct = nums[0]
+                    has_effect_line = true
+                    if std.text.contains(s, "per duplicate") {
+                        per_duplicate = true
+                    }
+                }
+            } else {
+                let nums = extract_numbers(s)
+                if nums.len() > 0u64 {
+                    let lk = mageblood_legacy_key(s)
+                    if !seen.contains_str(lk) {
+                        seen.insert(lk, 1u8)
+                        n_legacy = n_legacy + 1i32
+                    }
+                    match mageblood_legacy_base_value(s) {
+                        .Some(base_v) => {
+                            if std.f64.abs(nums[0] - base_v) > 1e-4 {
+                                already_scaled = true
+                            }
+                        }
+                        .None => {}
+                    }
+                }
+            }
+        }
+    }
+
+    if !has_effect_line || eff_pct <= 0.0 || already_scaled {
+        return 1.0
+    }
+    if per_duplicate {
+        let raw_dups = 4i32 - n_legacy
+        let n_dups = if raw_dups < 0i32 { 0i32 } else if raw_dups > 3i32 { 3i32 } else { raw_dups }
+        1.0 + n_dups.to_f64() * (eff_pct / 100.0)
+    } else {
+        1.0 + eff_pct / 100.0
+    }
+}
+
+// Sparse global stat accumulator matching `apply_stat_merge` + `collect_stat_deltas_from_dense`
+// semantics identically without allocating or scanning a 1,000-slot dense Vec per item.
+struct GlobAccum {
+    deltas: Vec<sebbuild.poe_types.StatDelta>,
+}
+
+fn GlobAccum.new() -> GlobAccum {
+    GlobAccum { deltas: Vec.with_capacity<sebbuild.poe_types.StatDelta>(16u64) }
+}
+
+fn GlobAccum.get(g: GlobAccum, id: u16) -> f64 {
+    for d in g.deltas.view_of() {
+        if d.id == id { return d.val }
+    }
+    0.0
+}
+
+fn GlobAccum.set(mut g: GlobAccum, id: u16, v: f64) {
+    if id.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP { return }
+    for i in 0u64..g.deltas.len() {
+        if g.deltas[i].id == id {
+            g.deltas[i] = sebbuild.poe_types.StatDelta { id, val: v }
+            return
+        }
+    }
+    g.deltas.push(sebbuild.poe_types.StatDelta { id, val: v })
+}
+
+fn GlobAccum.add(mut g: GlobAccum, id: u16, v: f64) {
+    if id.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP { return }
+    for i in 0u64..g.deltas.len() {
+        if g.deltas[i].id == id {
+            g.deltas[i] = sebbuild.poe_types.StatDelta { id, val: g.deltas[i].val + v }
+            return
+        }
+    }
+    g.deltas.push(sebbuild.poe_types.StatDelta { id, val: v })
+}
+
+fn GlobAccum.merge(mut g: GlobAccum, id: u16, v: f64, mode: StatMergeMode) {
+    if !std.f64.is_finite(v) { return }
+    if id.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP { return }
+    let idx: i64 = -1i64
+    let cur: f64 = 0.0
+    for i in 0u64..g.deltas.len() {
+        if g.deltas[i].id == id {
+            idx = i.to_i64()
+            cur = g.deltas[i].val
+            break
+        }
+    }
+    let next: f64 = match mode {
+        .Add => cur + v,
+        .Max => if v > cur { v } else { cur },
+        .Min => if cur == 0.0 || v < cur { v } else { cur },
+        .FlagOr => if v > 0.0 { 1.0 } else { cur },
+    }
+    if idx >= 0i64 {
+        g.deltas[idx.to_u64()] = sebbuild.poe_types.StatDelta { id, val: next }
+    } else if next != 0.0 {
+        g.deltas.push(sebbuild.poe_types.StatDelta { id, val: next })
+    }
+}
+
+fn GlobAccum.to_deltas(g: GlobAccum) -> Vec<sebbuild.poe_types.StatDelta> {
+    let out = Vec.with_capacity<sebbuild.poe_types.StatDelta>(g.deltas.len())
+    for d in g.deltas.view_of() {
+        if d.val != 0.0 && std.f64.is_finite(d.val) {
+            out.push(d)
+        }
+    }
+    // Insertion sort by ascending stat id (matches dense scan order).
+    let n = out.len()
+    for i in 1u64..n {
+        let cur = out[i]
+        let j = i
+        while j > 0u64 && out[j - 1u64].id > cur.id {
+            out[j] = out[j - 1u64]
+            j = j - 1u64
+        }
+        out[j] = cur
+    }
+    out
+}
+
+fn collect_stat_deltas_from_dense(vals: [f64]) -> Vec<sebbuild.poe_types.StatDelta> {
+    let out = Vec.new<sebbuild.poe_types.StatDelta>()
+    for i in 0u64..vals.len() {
+        let v: f64 = vals[i]
+        if v != 0.0 && std.f64.is_finite(v) {
+            out.push(sebbuild.poe_types.StatDelta { id: i.to_u16(), val: v })
+        }
+    }
+    out
+}
+
+fn augment_effect_multiplier(aug_type: str, aug_eff_inc: f64, rune_eff_inc: f64) -> f64 {
+    let pct: f64 = aug_eff_inc
+    if aug_type == "Rune" {
+        pct = pct + rune_eff_inc
+    }
+    clamp_non_neg(1.0 + pct / 100.0)
+}
+
+fn scale_aug_value(raw_v: f64, eff_mult: f64) -> f64 {
+    if eff_mult != 1.0 {
+        sebbuild.poe_types.floor_f64(raw_v * eff_mult + 1e-9)
+    } else {
+        raw_v
+    }
+}
+
+// Version_1.0.0.txt:1351. The resulting rune cannot go back into
+// another copy of its own donor unique.
+pub fn legacy_matches_donor(rune: str, item_name: str) -> bool {
+    rune.starts_with("Legacy of ") && sebbuild.poe_types.norm_key(rune[10u64..rune.len()]) == sebbuild.poe_types.norm_key(item_name)
+}
+
+fn is_unobtainable_augment(name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(name)
+    let stripped = if std.text.starts_with(low, "rune:") {
+        str_slice_ascii(low, 5u64, low.len()).trim()
+    } else {
+        low
+    }
+    // Strip trailing "(...)" suffix if present
+    let base_nm = try {
+        let p = std.text.rfind(stripped, "(")?
+        if std.text.ends_with(stripped, ")") && p > 0u64 {
+            str_slice_ascii(stripped, 0u64, p).trim()
+        } else {
+            stripped
+        }
+    } catch {
+        std.NotFound => stripped
+    }
+    let clean = base_nm.trim()
+    clean == "vision rune" ||
+    clean == "legacy of kingsguard" ||
+    clean == "legacy of kingsguard rune" ||
+    clean == "rune of the ancients"
+}
+
+fn detect_unique_flags_from_name(name: str) -> u64 {
+    let low = sebbuild.poe_types.norm_key(name)
+    let f = 0u64
+    if std.text.contains(low, "kalandra's touch") { f = f | FLAG_KALANDRAS_TOUCH }
+    if std.text.contains(low, "soul tether") { f = f | FLAG_SOUL_TETHER }
+    if std.text.contains(low, "lavianga's spirits") { f = f | FLAG_LAVIANGAS_SPIRITS }
+    if std.text.contains(low, "hinekora's sight") { f = f | FLAG_CANNOT_BE_BLINDED | FLAG_INEVITABLE_ATTACK_CRITS }
+    if std.text.contains(low, "blood price") { f = f | FLAG_BLOOD_MAGIC }
+    f
+}
+
+// ---------------------------------------------------------------------------
+// PoE2 1.0+ augment socket cap helpers
+// ---------------------------------------------------------------------------
+fn is_bejewelled_base_name(base_name: str) -> bool {
+    let bk = sebbuild.poe_types.norm_key(base_name)
+    bk == "twilight longsword" || bk == "montante" || bk == "ornate longsword" || bk == "primordial blade"
+}
+
+fn normalize_socket_item_class(item_class: str) -> str {
+    let key = sebbuild.poe_types.norm_key(item_class)
+    if key == "staves" { return "staff" }
+    if key == "quarterstaves" { return "quarterstaff" }
+    if key == "warstaves" { return "warstaff" }
+    if key == "foci" { return "focus" }
+    if key == "gloves" { return "glove" }
+    if key == "boots" { return "boot" }
+    if key.len() > 1u64 && std.text.ends_with(key, "s") {
+        let trimmed = str_slice_ascii(key, 0u64, key.len() - 1u64)
+        match trimmed {
+            "two hand sword" | "two hand axe" | "two hand mace" | "bow" | "crossbow" |
+            "staff" | "quarterstaff" | "warstaff" | "talisman" | "trap" | "fishing rod" |
+            "body armour" | "one hand sword" | "one hand axe" | "one hand mace" |
+            "claw" | "dagger" | "flail" | "sceptre" | "spear" | "wand" |
+            "helmet" | "shield" | "crest shield" | "targe" | "tower shield" | "buckler" |
+            "focus" | "amulet" | "ring" | "belt" | "quiver" | "charm" | "flask" |
+            "mana flask" | "life flask" | "jewel" | "transcendent limb" => { return trimmed }
+            _ => {}
+        }
+    }
+    key
+}
+
+fn lookup_base_socket_limit_local(item_class: str, slot: sebbuild.poe_types.ItemSlot) -> Option<i32> {
+    if item_class.len() > 0u64 {
+        let norm = normalize_socket_item_class(item_class)
+        let lim = match norm {
+            "two hand sword" | "two hand axe" | "two hand mace" | "bow" | "crossbow" |
+            "staff" | "quarterstaff" | "warstaff" | "talisman" | "trap" | "fishing rod" |
+            "body armour" => 4i32,
+            "one hand sword" | "one hand axe" | "one hand mace" | "claw" | "dagger" |
+            "flail" | "sceptre" | "spear" | "wand" | "helmet" | "gloves" | "glove" |
+            "boots" | "boot" | "shield" | "crest shield" | "targe" | "tower shield" |
+            "buckler" | "focus" => 3i32,
+            "amulet" | "ring" | "belt" | "quiver" | "charm" | "flask" | "mana flask" |
+            "life flask" | "jewel" | "prospero's coin" | "transcendent limb" => 0i32,
+            _ => -1i32,
+        }
+        if lim >= 0i32 {
+            return .Some(lim)
+        }
+    }
+    match slot {
+        .Body => .Some(4i32),
+        .Helmet | .Gloves | .Boots => .Some(3i32),
+        .Amulet | .Ring1 | .Ring2 | .Belt => .Some(0i32),
+        _ => .None,
+    }
+}
+
+fn explicit_sockets_from_lines(lines: [str], base_ord: i32) -> i32 {
+    let best = 0i32
+    for ln in lines {
+        let s = ln.trim()
+        let v = if s == "Has 1 Socket" { 1i32 }
+            else if s == "Has 2 Sockets" { 2i32 }
+            else if s == "Has 3 Sockets" { 3i32 }
+            else if s == "Has 4 Sockets" { 4i32 }
+            else if s == "Has 5 Sockets" { 5i32 }
+            else if s == "Has 6 Sockets" { 6i32 }
+            else if s == "+1 to maximum Sockets" && base_ord > 0i32 { base_ord + 1i32 }
+            else { 0i32 }
+        if v > best { best = v }
+    }
+    best
+}
+
+fn get_augment_socket_caps_local(
+    item_class: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    explicit_socket_override: i32,
+    base_name: str,
+    is_bejewelled: bool,
+) -> Option<(i32, i32, i32)> {
+    if is_bejewelled || is_bejewelled_base_name(base_name) {
+        return .Some((0i32, 0i32, 0i32))
+    }
+    if explicit_socket_override > 0i32 {
+        let ov = explicit_socket_override
+        let norm_cls = normalize_socket_item_class(item_class)
+        let grid_cap = match norm_cls {
+            "body armour" | "two hand sword" | "two hand axe" | "two hand mace" |
+            "bow" | "crossbow" | "staff" | "quarterstaff" | "warstaff" | "talisman" | "trap" => 6i32,
+            "helmet" | "gloves" | "glove" | "boots" | "boot" | "shield" |
+            "crest shield" | "targe" | "tower shield" | "buckler" | "focus" => 4i32,
+            "one hand sword" | "one hand axe" | "one hand mace" | "claw" | "dagger" |
+            "flail" | "sceptre" | "spear" | "wand" => 3i32,
+            _ => if ov > 1i32 { ov } else { 1i32 },
+        }
+        let max_g = if ov > grid_cap { ov } else { grid_cap }
+        let corrupted_ov = if ov < grid_cap {
+            if ov + 1i32 < max_g { ov + 1i32 } else { max_g }
+        } else {
+            ov
+        }
+        let hard_ov = if ov > corrupted_ov { ov } else { corrupted_ov }
+        return .Some((ov, corrupted_ov, hard_ov))
+    }
+    match lookup_base_socket_limit_local(item_class, slot) {
+        .None => .None,
+        .Some(hard_lim) => {
+            if hard_lim <= 0i32 {
+                .Some((0i32, 0i32, 0i32))
+            } else {
+                let ordinary = if hard_lim - 2i32 > 0i32 { hard_lim - 2i32 } else { 0i32 }
+                let corrupted_normal = if ordinary + 1i32 < hard_lim { ordinary + 1i32 } else { hard_lim }
+                .Some((ordinary, corrupted_normal, hard_lim))
+            }
+        }
+    }
+}
+
+// Check if an item's augment list matches a base item's slot class (including extra granted slot mask).
+fn augment_slot_compatible(aug_slot: str, item_class: str, add_mask: u16) -> bool {
+    let st = aug_slot
+    if st == "trap" {
+        return false
+    }
+    if is_armour_subslot(st) {
+        let has_add_armour = (add_mask & (ADD_SLOT_BODY | ADD_SLOT_HELMET | ADD_SLOT_GLOVES | ADD_SLOT_BOOTS | ADD_SLOT_SHIELD | ADD_SLOT_FOCUS)) != 0u16
+        if st == "armour" && (is_armour_class(item_class) || has_add_armour) { return true }
+        if (st == "body" || st == "body armour" || st == "body_armour") && (item_class == "Body Armours" || (add_mask & ADD_SLOT_BODY) != 0u16) { return true }
+        if st == "helmet" && (item_class == "Helmets" || (add_mask & ADD_SLOT_HELMET) != 0u16) { return true }
+        if st == "gloves" && (item_class == "Gloves" || (add_mask & ADD_SLOT_GLOVES) != 0u16) { return true }
+        if st == "boots" && (item_class == "Boots" || (add_mask & ADD_SLOT_BOOTS) != 0u16) { return true }
+        if st == "focus" && (item_class == "Foci" || (add_mask & ADD_SLOT_FOCUS) != 0u16) { return true }
+        if (st == "shield" || st == "tower shield" || st == "buckler" || st == "targe" || st == "crest shield") &&
+           (is_shield_class(item_class) || (add_mask & ADD_SLOT_SHIELD) != 0u16) {
+            return true
+        }
+        return false
+    }
+    if is_weapon_subslot(st) {
+        if st == "weapon" { return is_martial_weapon_class(item_class) || (add_mask & ADD_SLOT_WEAPON) != 0u16 }
+        if st == "caster" { return is_caster_weapon_class(item_class) }
+        if st == "bow" { return item_class == "Bows" }
+        if st == "crossbow" { return item_class == "Crossbows" }
+        if st == "dagger" { return item_class == "Daggers" }
+        if st == "claw" { return item_class == "Claws" }
+        if st == "flail" { return item_class == "Flails" }
+        if st == "one hand mace" { return item_class == "One Hand Maces" }
+        if st == "one hand sword" { return item_class == "One Hand Swords" }
+        if st == "one hand axe" { return item_class == "One Hand Axes" }
+        if st == "two hand mace" { return item_class == "Two Hand Maces" }
+        if st == "two hand sword" { return item_class == "Two Hand Swords" }
+        if st == "two hand axe" { return item_class == "Two Hand Axes" }
+        if st == "sword" { return item_class == "One Hand Swords" || item_class == "Two Hand Swords" }
+        if st == "quarterstaff" { return item_class == "Quarterstaves" }
+        if st == "spear" { return item_class == "Spears" }
+        if st == "talisman" { return item_class == "Talismans" }
+        if st == "wand" { return item_class == "Wands" }
+        if st == "staff" { return item_class == "Staves" }
+        if st == "sceptre" { return item_class == "Sceptres" }
+    }
+    false
+}
+
+fn find_compatible_augment_id(db: ItemDatabase, key: str, item_class: str, add_mask: u16) -> Option<u16> {
+    let norm = sebbuild.poe_types.norm_key(key)
+    match db.augment_by_key.lookup_str(norm) {
+        .Some(id) => {
+            if augment_slot_compatible(db.augments[id.to_u64()].slot_type, item_class, add_mask) {
+                return .Some(id)
+            }
+        }
+        .None => {}
+    }
+    // Check preferred exact slot name match if item_class maps cleanly
+    let pref = if item_class == "Body Armours" { "body" }
+               else if item_class == "Helmets" { "helmet" }
+               else if item_class == "Gloves" { "gloves" }
+               else if item_class == "Boots" { "boots" }
+               else if item_class == "Foci" { "focus" }
+               else if is_shield_class(item_class) { "shield" }
+               else if is_martial_weapon_class(item_class) { "weapon" }
+               else if is_caster_weapon_class(item_class) { "caster" }
+               else { "" }
+    if pref.len() > 0u64 {
+        match db.augment_by_name_slot.lookup_str("${norm}\t${pref}") {
+            .Some(id) => { return .Some(id) }
+            .None => {}
+        }
+    }
+    // Fallback to first registered slot for this augment name
+    match db.augment_by_name.lookup_str(norm) {
+        .Some(id) => {
+            if augment_slot_compatible(db.augments[id.to_u64()].slot_type, item_class, add_mask) {
+                return .Some(id)
+            }
+        }
+        .None => return .None, // No augment has this name.
+    }
+    // Full scan across slots matching name (rare, only multi-slot Soul Cores with unusual base class)
+    for i in 0u64..db.augments.len() {
+        let a = db.augments[i]
+        if sebbuild.poe_types.norm_key(a.name) == norm && augment_slot_compatible(a.slot_type, item_class, add_mask) {
+            return .Some(i.to_u16())
+        }
+    }
+    .None
+}
+
+fn is_jewel_socket_unique(item: sebbuild.poe_types.LiteralItem) -> bool {
+    let low_nm = sebbuild.poe_types.norm_key(item.name)
+    if low_nm.contains("tabula rasa") || low_nm.contains("safrin's resolve")
+        || low_nm.contains("eshtera's path") || low_nm.contains("zaida's longevity") {
+        return true
+    }
+    for ln in item.implicit_lines_override.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("has ") && low.contains("jewel socket") { return true }
+    }
+    for ln in item.unique_lines.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("has ") && low.contains("jewel socket") { return true }
+    }
+    false
+}
+
+fn lookup_unique_innate_sockets(db: ItemDatabase, item: sebbuild.poe_types.LiteralItem) -> i32 {
+    if item.rarity != .Unique || is_jewel_socket_unique(item) {
+        return 0i32
+    }
+    let low_nm = sebbuild.poe_types.norm_key(item.name)
+    match db.unique_innate_sockets.lookup_str(low_nm) {
+        .Some(n) => n,
+        .None => 0i32,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Public: finalize_item
+// Computes exact PoE2 1.0+ local weapon/armour/shield stats, quality,
+// req_lv from base/affixes/augments/uniques (never overwriting with char_lv),
+// two-pass order-independent augment & bonded scaling, and merges global
+// StatDeltas using explicit StatMergeMode.
+// ---------------------------------------------------------------------------
+pub fn finalize_item(
+    db: ItemDatabase,
+    mut item: sebbuild.poe_types.LiteralItem,
+    req_lv_override: i32,
+    can_use_bonded: bool,
+) -> sebbuild.poe_types.LiteralItem fails { ItemError } {
+    finalize_item_with(db, db.rules, mut item, req_lv_override, can_use_bonded)?
+}
+
+// `rules` is separate so a caller holding only a base can still read every line.
+pub fn finalize_item_with(
+    db: ItemDatabase,
+    rules: ItemRules,
+    mut item: sebbuild.poe_types.LiteralItem,
+    req_lv_override: i32,
+    can_use_bonded: bool,
+) -> sebbuild.poe_types.LiteralItem fails { ItemError } {
+    let _ = req_lv_override
+    // Without rules every line would be dropped in silence.
+    if rules.is_empty() && !(item_all_explicit_lines(item).is_empty() && item.corrupted_implicit_lines.is_empty()) {
+        fail item_err("No line rules loaded for ${item.base_name}")
+    }
+    let base_id = if item.base_id.to_u64() < db.bases.len() &&
+                     db.bases[item.base_id.to_u64()].base_name == item.base_name {
+        item.base_id
+    } else {
+        match db.find_base(item.base_name) {
+            .Some(id) => id,
+            .None => fail item_err("Unknown base item: ${item.base_name}"),
+        }
+    }
+    item.base_id = base_id
+    let base = db.bases[base_id.to_u64()]
+    let is_weapon = is_weapon_class(base.item_class)
+    let is_armour = is_armour_class(base.item_class)
+    let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
+    let computed_req_lv = base.req_lv
+
+    // 1. Validate rare/magic affix counts, table compatibility, family & signature exclusivity
+    if item.rarity == .Rare || item.rarity == .Magic {
+        let p_cnt = 0i32
+        let s_cnt = 0i32
+        let seen_fams = std.Map.new<str, u8>()
+        let seen_sigs = std.Map.new<str, u8>()
+        let max_lv = base.req_lv
+        for a in item.affixes {
+            if a.table.len() > 0u64 && !validate_mod_table_for_base(a.table, base) {
+                fail item_err("${item.name}: mod table '${a.table}' incompatible with base '${base.base_name}'")
+            }
+            if a.is_prefix { p_cnt = p_cnt + 1i32 } else { s_cnt = s_cnt + 1i32 }
+            if a.level > max_lv { max_lv = a.level }
+            if a.level > 0i32 {
+                // PoE2 item req_lv from affix level: floor(affix.level * 0.8)
+                let aff_req = (a.level * 4i32) / 5i32
+                if aff_req > computed_req_lv { computed_req_lv = aff_req }
+            }
+            for rf in a.families {
+                let cf = canonicalize_mod_family(rf)
+                if cf.len() > 0u64 {
+                    if seen_fams.contains_str(cf) {
+                        fail item_err("${item.name}: duplicate canonical ModFamily '${cf}'")
+                    }
+                    seen_fams.insert(cf, 1u8)
+                }
+            }
+            let sig = normalize_mod_stat_signature(a.text)
+            if sig.len() >= 8u64 {
+                let pfx = if a.is_prefix { "P" } else { "S" }
+                let sk = "${pfx}|${sig}"
+                if seen_sigs.contains_str(sk) {
+                    fail item_err("${item.name}: duplicate normalized affix mod '${sig}'")
+                }
+                seen_sigs.insert(sk, 1u8)
+            }
+        }
+        let room = sebbuild.poe_types.affix_room(base.base_name, item.augments.view_of())
+        let max_p = if item.rarity == .Magic { 1i32 } else if base.item_class == "Jewels" { 2i32 } else { room.prefixes }
+        let max_s = if item.rarity == .Magic { 1i32 } else if base.item_class == "Jewels" { 2i32 } else { room.suffixes }
+        if p_cnt > max_p || s_cnt > max_s {
+            fail item_err("${item.name}: illegal affix counts")
+        }
+        let crafted = 0i32
+        for a in item.affixes { if a.is_essence { crafted += 1i32 } }
+        if crafted > room.crafted { fail item_err("${item.name}: more crafted modifiers than it can have") }
+        if item.rarity == .Rare && base.item_class == "Jewels" && item.affixes.len() > 3u64 {
+            fail item_err("${item.name}: rare jewel must have <= 3 mods")
+        }
+        item.ilvl = max_lv
+    } else if item.rarity == .Unique && item.req_lv > computed_req_lv {
+        // Preserve unique-item level requirement when higher than the base's req_lv.
+        computed_req_lv = item.req_lv
+    }
+
+    item.req_lv = computed_req_lv
+    item.req_str = base.req_str
+    item.req_dex = base.req_dex
+    item.req_int = base.req_int
+
+    // Sparse global accumulator + local accumulator + flags
+    let glob = GlobAccum.new()
+    let loc = LocalAccum {}
+    let flags = detect_unique_flags_from_name(item.name)
+
+    // Keep only explicit unique-only non-derived sentinel stats that mod_parser cannot derive from lines,
+    // plus magic-flask intrinsic modifiers on flasks whose affixes are encoded in the item name (`affixes == []`).
+    // Never carry over removed resistances, attributes, rarity, life, ES, or damage stats.
+    let preserved_sentinels = Vec.new<sebbuild.poe_types.StatDelta>()
+    let is_unparsed_flask = (item.slot == .LifeFlask1 || item.slot == .ManaFlask1) && item.affixes.is_empty()
+    if item.rarity == .Unique || is_unparsed_flask {
+        for pd in item.global_stats {
+            let keep = (item.rarity == .Unique && is_non_derived_sentinel_stat(pd.id))
+                || (is_unparsed_flask && is_flask_intrinsic_stat(pd.id))
+            if keep && pd.val != 0.0 && std.f64.is_finite(pd.val) {
+                preserved_sentinels.push(pd)
+            }
+        }
+    }
+
+    // Implicits (override or base; persist integer-quantized midpoint lines when override is empty)
+    if item.implicit_lines_override.len() == 0u64 && base.implicit_lines.len() > 0u64 {
+        item.implicit_lines_override = resolve_implicit_midpoint_lines(base.implicit_lines.view_of())
+    }
+    let boost = LineBoost.read(item)
+    let boosted = !boost.idle()
+    if item.implicit_lines_override.len() > 0u64 {
+        for raw_ln in item.implicit_lines_override {
+            let ln = if boosted { boost.line(raw_ln, db.line_tags.of(raw_ln, is_weapon), false) } else { raw_ln.clone() }
+            // Caged_Mammoth.txt:209-223. resolve_stats computes these at
+            // the current level. They are not additional fixed local rolls.
+            if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" && ln.contains("per 2 player levels") { continue }
+            flags = flags | detect_item_flags_from_line(ln)
+            for op in rules.line(ln, class) {
+                if op.is_local { loc.apply(op.stat_id, op.val) } else { glob.merge(op.stat_id, op.val, op.mode) }
+            }
+        }
+    } else {
+        for d in base.implicit_effects {
+            glob.merge(d.id, d.val, stat_merge_mode(d.id))
+        }
+        for ln in base.implicit_lines {
+            flags = flags | detect_item_flags_from_line(ln)
+        }
+    }
+
+    // All explicit lines (affixes + unique_lines)
+    // Priority-1 (data/poe2db_1.0/Keywords.txt:1734-1737): Normal items cannot have
+    // explicit affixes or unique modifier lines; keep only implicits, augments, and
+    // corruption implicits.
+    let explicit_lines = item_all_explicit_lines(item)
+    if item.rarity != .Normal {
+        let is_mageblood = sebbuild.poe_types.eq_norm_key(item.name, "mageblood")
+        let mb_mult: f64 = if is_mageblood { mageblood_effective_mult(item.unique_lines.view_of()) } else { 1.0 }
+        for a in item.affixes {
+            let of: Vec<str> = if boosted { db.line_tags.of_affix(a, is_weapon) } else { [] }
+            for raw_ln in split_mod_lines(a.text) {
+                let ln = if boosted { boost.line(raw_ln, of, true) } else { raw_ln.clone() }
+                // special_mods_1.0.json FlaskIncreasedRecoveryAmount,
+                // FlaskIncreasedRecoverySpeed and charge modifiers. Bare
+                // "Recovery rate" on a flask is local to that flask.
+                if item.slot == .LifeFlask1 || item.slot == .ManaFlask1 {
+                    if flask_local_op(ln) is .Some((key, val)) {
+                        if key == sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT && val == 100.0 {
+                            glob.set(key, 100.0)
+                        } else {
+                            glob.add(key, val)
+                        }
+                        continue
+                    }
+                }
+                flags = flags | detect_item_flags_from_line(ln)
+                for op in rules.line(ln, class) {
+                    if op.is_local { loc.apply(op.stat_id, op.val) } else { glob.merge(op.stat_id, op.val, op.mode) }
+                }
+            }
+        }
+        let seen_mb_legacies = std.Map.new<str, u8>()
+        for raw_ln in item.unique_lines {
+            for ln in split_mod_lines(raw_ln) {
+                if is_mageblood {
+                    if is_mageblood_effect_line(ln) {
+                        continue
+                    }
+                    let lk = mageblood_legacy_key(sebbuild.poe_types.norm_key(clean_mod_html(ln)))
+                    if seen_mb_legacies.contains_str(lk) {
+                        continue
+                    }
+                    seen_mb_legacies.insert(lk, 1u8)
+                }
+                let eff_ln = if boosted { boost.line(ln, db.line_tags.of(ln, is_weapon), true) } else if is_mageblood && std.f64.abs(mb_mult - 1.0) >= 1e-9 {
+                    scale_mageblood_line(ln, mb_mult)
+                } else {
+                    ln.clone()
+                }
+                if item.slot == .LifeFlask1 || item.slot == .ManaFlask1 {
+                    if flask_local_op(eff_ln) is .Some((key, val)) {
+                        glob.add(key, val)
+                        continue
+                    }
+                }
+                flags = flags | detect_item_flags_from_line(eff_ln)
+                for op in rules.line(eff_ln, class) {
+                    if op.is_local { loc.apply(op.stat_id, op.val) } else { glob.merge(op.stat_id, op.val, op.mode) }
+                }
+            }
+        }
+    }
+
+    // Rebuild variant-only flags from the actual card, including after a
+    // swap/re-finalization. uniques_1.0.json:4105,4510,9895,16870,17302.
+    if item.rarity == .Unique {
+        // uniques_1.0.json:21041-21076. Hidden conversion applies only
+        // to the base damage of the Crone Knife, before local added damage.
+        if item.name == "Seske's Spoon" && item.base_name == "Crone Knife" {
+            glob.set(sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT, 25.0)
+        }
+        if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" {
+            glob.set(sebbuild.poe_types.STAT_WAY_OF_THE_STONEFIST_VARIANT, 1.0)
+            // "50% less Rage effect" (uniques_1.0.json:9962) has no stat description.
+            for line in item.unique_lines {
+                let nums = extract_numbers(line)
+                if line.contains("less Rage effect") && nums.len() == 1u64 { glob.set(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT, nums[0]) }
+            }
+            glob.set(sebbuild.poe_types.STAT_UNMODIFIABLE, 1.0)
+        }
+        for line in item.unique_lines {
+            if item.name == "Byrnabas" && line == "Cannot be Chilled" {
+                glob.set(sebbuild.poe_types.STAT_BYRNABAS_COLD_VARIANT, 1.0)
+            } else if item.name == "The Auspex" && line == "Raven-Touched" {
+                glob.set(sebbuild.poe_types.STAT_RAVEN_TOUCHED, 1.0)
+            } else if item.name == "The Fallen Formation" {
+                if line.contains("of the total Armour on your equipped") {
+                    glob.set(sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE, 1.0)
+                } else if line.contains("gain added Attack Damage equal") {
+                    glob.set(sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE, 2.0)
+                }
+            } else if item.name == "Grip of Kulemak" && line.contains("custom Desecrated Modifiers") {
+                let nums = extract_numbers(line)
+                if !nums.is_empty() { glob.set(sebbuild.poe_types.STAT_DESECRATED_CUSTOM_MOD_SLOTS, nums[0]) }
+            }
+        }
+    }
+
+    // Corrupted implicits
+    if item.corrupted {
+        for ln in item.corrupted_implicit_lines {
+            flags = flags | detect_item_flags_from_line(ln)
+            for op in rules.line(ln, class) {
+                if op.is_local { loc.apply(op.stat_id, op.val) } else { glob.merge(op.stat_id, op.val, op.mode) }
+            }
+        }
+    }
+
+    // Enforce hard / ordinary / Bejewelled augment socket caps.
+    // Only explicit "Has N Sockets" / "+1 to maximum Sockets" implicits and innate-socket uniques
+    // override ordinary caps — never arbitrary item.socket_count on ordinary bases.
+    let base_ord = match lookup_base_socket_limit_local(base.item_class, item.slot) {
+        .Some(h) => if h - 2i32 > 0i32 { h - 2i32 } else { 0i32 },
+        .None => 0i32,
+    }
+    let max_sock_override = loc.augment_socket_override
+    let exp_ov = explicit_sockets_from_lines(base.implicit_lines.view_of(), base_ord)
+    if exp_ov > max_sock_override { max_sock_override = exp_ov }
+    let exp_ov2 = explicit_sockets_from_lines(item.implicit_lines_override.view_of(), base_ord)
+    if exp_ov2 > max_sock_override { max_sock_override = exp_ov2 }
+    if item.rarity == .Unique {
+        let innate = lookup_unique_innate_sockets(db, item)
+        if innate > max_sock_override { max_sock_override = innate }
+    }
+    let is_bej = (flags & FLAG_BEJEWELLED) != 0u64 || is_bejewelled_base_name(base.base_name)
+    match get_augment_socket_caps_local(base.item_class, item.slot, max_sock_override, base.base_name, is_bej) {
+        .Some(caps) => {
+            let n_aug = item.augments.len().to_i32()
+            let extra_ok = item.corrupted && item.corrupted_implicit_lines.is_empty()
+            let max_allowed = if extra_ok { caps.1 } else { caps.0 }
+            if n_aug > caps.2 {
+                fail item_err("${item.name} (${base.item_class}): has ${n_aug} augments, exceeding socket cap ${caps.2}")
+            }
+            if n_aug > max_allowed {
+                let why = if !item.corrupted { "uncorrupted item" } else { "corrupted implicit prevents extra socket" }
+                fail item_err("${item.name} (${base.item_class}): has ${n_aug} augments, exceeding ordinary socket cap ${max_allowed} (${why})")
+            }
+        }
+        .None => {}
+    }
+
+    // Two-pass order-independent augment resolution
+    let add_slot_mask = parse_additional_augment_slot_mask(explicit_lines.view_of())
+    let only_sc = (flags & FLAG_ONLY_SOUL_CORES) != 0u64
+    let eff_can_bonded = can_use_bonded || (flags & FLAG_USE_BONDED_MODS) != 0u64
+    let resolved_ids = Vec.new<u16>()
+    let total_aug_eff: f64 = glob.get(sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT)
+    let total_rune_eff: f64 = glob.get(sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT)
+
+    // Pass 1: validate & resolve augments, sum effect bonuses
+    for i in 0u64..item.augments.len() {
+        let aug_key = item.augments[i]
+        if is_unobtainable_augment(aug_key) {
+            fail item_err("${item.name}: augment '${aug_key}' is unobtainable in PoE2 1.0+")
+        }
+        let aid = match find_compatible_augment_id(db, aug_key, base.item_class, add_slot_mask) {
+            .Some(found) => found,
+            .None => fail item_err("${item.name}: augment '${aug_key}' not compatible with ${base.item_class}"),
+        }
+        let ad = db.augments[aid.to_u64()]
+        if ad.level_req > item.req_lv {
+            item.req_lv = ad.level_req
+        }
+        if is_unobtainable_augment(ad.name) {
+            fail item_err("${item.name}: augment '${ad.name}' is unobtainable in PoE2 1.0+")
+        }
+        if !ad.unsupported_line.is_empty() {
+            fail item_err("${item.name}: augment '${ad.name}' has an unsupported drawback (${ad.unsupported_line})")
+        }
+        if only_sc && ad.aug_type != "SoulCore" && !std.text.contains(sebbuild.poe_types.norm_key(ad.name), "soul core") {
+            fail item_err("${item.name}: only Soul Cores may be socketed (got '${ad.name}')")
+        }
+        // Runeseeker's Call (uniques_1.0.json).
+        if (flags & FLAG_ONLY_RUNES) != 0u64 && ad.aug_type != "Rune" {
+            fail item_err("${item.name}: only Runes may be socketed (got '${ad.name}')")
+        }
+        if item.rarity == .Unique && legacy_matches_donor(ad.name, item.name) {
+            fail item_err("${item.name}: cannot socket its own Legacy rune")
+        }
+        if item.rarity == .Unique && !ad.can_socket_in_unique {
+            fail item_err("${item.name}: augment '${ad.name}' cannot be socketed in Unique items")
+        }
+        for op in ad.global_effects {
+            if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT {
+                total_aug_eff = total_aug_eff + op.val
+            } else if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT {
+                total_rune_eff = total_rune_eff + op.val
+            }
+        }
+        resolved_ids.push(aid)
+    }
+
+    // Pass 2: apply augment effects excluding each augment's own self-bonus
+    let any_bonded_applied = false
+    for aid in resolved_ids {
+        let ad = db.augments[aid.to_u64()]
+        // Many names do not say the type: "Legacy of Bramblejack" is a Rune, "Carved Majesty" an Idol.
+        if ad.aug_type == "Rune" { glob.add(sebbuild.poe_types.STAT_EX_SOCKETED_RUNE_COUNT, 1.0) }
+        if ad.aug_type == "Idol" { glob.add(sebbuild.poe_types.STAT_EX_SOCKETED_IDOL_COUNT, 1.0) }
+        // augments_1.0.json:11309-11321: Raven-Touched Shard grants the Raven-Touched keyword line.
+        if ad.name == "Raven-Touched Shard" { glob.set(sebbuild.poe_types.STAT_RAVEN_TOUCHED, 1.0) }
+        let self_aug_eff: f64 = 0.0
+        let self_rune_eff: f64 = 0.0
+        for op in ad.global_effects {
+            if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT { self_aug_eff = self_aug_eff + op.val }
+            else if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT { self_rune_eff = self_rune_eff + op.val }
+        }
+        let eff_mult: f64 = augment_effect_multiplier(
+            ad.aug_type,
+            total_aug_eff - self_aug_eff,
+            total_rune_eff - self_rune_eff,
+        )
+        for op in ad.local_effects {
+            loc.apply(op.stat_id, scale_aug_value(op.val, eff_mult))
+        }
+        for op in ad.global_effects {
+            glob.merge(op.stat_id, scale_aug_value(op.val, eff_mult), op.mode)
+        }
+        if eff_can_bonded && ad.bonded_lines.len() > 0u64 {
+            any_bonded_applied = true
+            for bl in ad.bonded_lines {
+                for bop in rules.line(bl, class) {
+                    let bv: f64 = if bop.mode == .Add { scale_aug_value(bop.val, eff_mult) } else { bop.val }
+                    if bop.is_local {
+                        loc.apply(bop.stat_id, bv)
+                    } else {
+                        glob.merge(bop.stat_id, bv, bop.mode)
+                    }
+                }
+            }
+        }
+    }
+    // Attribute requirements
+    if loc.no_attr_req || (flags & FLAG_NO_ATTR_REQS) != 0u64 || glob.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0 {
+        item.req_str = 0i32
+        item.req_dex = 0i32
+        item.req_int = 0i32
+    } else {
+        // PoB 0.26 Classes/Item.lua:3077-3086. Convert from the original
+        // three requirements simultaneously, then apply increases and floor.
+        let attr_req_inc = glob.get(sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT)
+        let str_req_flat = glob.get(sebbuild.poe_types.STAT_STR_REQ_FLAT)
+        let dex_req_flat = glob.get(sebbuild.poe_types.STAT_DEX_REQ_FLAT)
+        let int_req_flat = glob.get(sebbuild.poe_types.STAT_INT_REQ_FLAT)
+        let str_req_inc = glob.get(sebbuild.poe_types.STAT_STR_REQ_INC_PCT)
+        let dex_req_inc = glob.get(sebbuild.poe_types.STAT_DEX_REQ_INC_PCT)
+        let int_req_inc = glob.get(sebbuild.poe_types.STAT_INT_REQ_INC_PCT)
+        if loc.to_str + loc.to_dex + loc.to_int > 0.0 {
+            let total = (base.req_str + base.req_dex + base.req_int).to_f64()
+            let keep = 100.0 - loc.to_str - loc.to_dex - loc.to_int
+            item.req_str = converted_req(base.req_str, total, keep, loc.to_str, str_req_flat, attr_req_inc + str_req_inc)
+            item.req_dex = converted_req(base.req_dex, total, keep, loc.to_dex, dex_req_flat, attr_req_inc + dex_req_inc)
+            item.req_int = converted_req(base.req_int, total, keep, loc.to_int, int_req_flat, attr_req_inc + int_req_inc)
+        } else {
+            let req_mult: f64 = clamp_non_neg(1.0 + attr_req_inc / 100.0)
+            if str_req_flat != 0.0 {
+                let s_val = item.req_str + sebbuild.poe_types.lua_round(str_req_flat).to_i32()
+                item.req_str = if s_val > 0i32 { s_val } else { 0i32 }
+            }
+            if dex_req_flat != 0.0 {
+                let d_val = item.req_dex + sebbuild.poe_types.lua_round(dex_req_flat).to_i32()
+                item.req_dex = if d_val > 0i32 { d_val } else { 0i32 }
+            }
+            if int_req_flat != 0.0 {
+                let i_val = item.req_int + sebbuild.poe_types.lua_round(int_req_flat).to_i32()
+                item.req_int = if i_val > 0i32 { i_val } else { 0i32 }
+            }
+            if attr_req_inc != 0.0 {
+                item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * req_mult + 1e-9).to_i32()
+                item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * req_mult + 1e-9).to_i32()
+                item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * req_mult + 1e-9).to_i32()
+            }
+            if str_req_inc != 0.0 {
+                let str_mult: f64 = clamp_non_neg(1.0 + str_req_inc / 100.0)
+                item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * str_mult + 1e-9).to_i32()
+            }
+            if dex_req_inc != 0.0 {
+                let dex_mult: f64 = clamp_non_neg(1.0 + dex_req_inc / 100.0)
+                item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * dex_mult + 1e-9).to_i32()
+            }
+            if int_req_inc != 0.0 {
+                let int_mult: f64 = clamp_non_neg(1.0 + int_req_inc / 100.0)
+                item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * int_mult + 1e-9).to_i32()
+            }
+        }
+    }
+
+    item.augment_ids = resolved_ids
+    item.bonded_applied = any_bonded_applied
+    let n_aug_final = item.augments.len().to_i32()
+    if n_aug_final > item.socket_count {
+        item.socket_count = n_aug_final
+    }
+
+    // Per-socket scaling (all 11 PoE2 1.0+ targets)
+    let n_sock: f64 = item.augments.len().to_f64()
+    if n_sock > 0.0 {
+        let rarity_per_sock = glob.get(sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET)
+        if rarity_per_sock != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_ITEM_RARITY, rarity_per_sock * n_sock, .Add)
+        }
+        if loc.all_attrs_per_socket != 0.0 {
+            let bonus: f64 = loc.all_attrs_per_socket * n_sock
+            glob.merge(sebbuild.poe_types.STAT_STR, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_DEX, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_INT, bonus, .Add)
+        }
+        if loc.all_ele_res_per_socket != 0.0 {
+            let bonus: f64 = loc.all_ele_res_per_socket * n_sock
+            glob.merge(sebbuild.poe_types.STAT_FIRE_RES, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_COLD_RES, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_LIGHT_RES, bonus, .Add)
+        }
+        if loc.life_per_socket != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_LIFE_FLAT, loc.life_per_socket * n_sock, .Add)
+        }
+        if loc.mana_per_socket != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_MANA_FLAT, loc.mana_per_socket * n_sock, .Add)
+        }
+        if loc.chaos_res_per_socket != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_CHAOS_RES, loc.chaos_res_per_socket * n_sock, .Add)
+        }
+        if loc.global_def_pct_per_socket != 0.0 {
+            let bonus: f64 = loc.global_def_pct_per_socket * n_sock
+            glob.merge(sebbuild.poe_types.STAT_ARMOUR_PCT, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_EVASION_PCT, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_ES_PCT, bonus, .Add)
+        }
+        if loc.life_regen_per_socket != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, loc.life_regen_per_socket * n_sock, .Add)
+        }
+        if loc.reduced_crit_taken_per_socket != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, loc.reduced_crit_taken_per_socket * n_sock, .Add)
+        }
+        if loc.spirit_per_socket != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_SPIRIT, loc.spirit_per_socket * n_sock, .Add)
+        }
+        if loc.stun_thresh_per_socket != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT, loc.stun_thresh_per_socket * n_sock, .Add)
+        }
+    }
+
+    // Quality validation
+    if !item.catalyst.is_empty() || item.catalyst_quality != 0i32 {
+        if !takes_catalyst(base) { fail item_err("${item.name}: no Catalyst can be applied to ${base.base_name}") }
+        if catalyst_tags(item.catalyst).is_empty() { fail item_err("${item.name}: unknown Catalyst '${item.catalyst}'") }
+        if is_armour && item.quality != 0i32 { fail item_err("${item.name}: a Catalyst replaces other quality") }
+        if item.catalyst_quality < 1i32 || item.catalyst_quality > sebbuild.poe_types.MAX_ITEM_QUALITY {
+            fail item_err("${item.name}: Catalyst quality out of range [1, ${sebbuild.poe_types.MAX_ITEM_QUALITY}]")
+        }
+    }
+    if is_charm_class(base.item_class) {
+        if item.quality != 0i32 {
+            fail item_err("${item.name}: Charm quality must be 0")
+        }
+    } else if item.quality < 0i32 || item.quality > sebbuild.poe_types.MAX_ITEM_QUALITY {
+        fail item_err("${item.name}: quality out of range [0, ${sebbuild.poe_types.MAX_ITEM_QUALITY}]")
+    }
+    let eff_q: f64 = item.quality.to_f64()
+    let q_mult: f64 = clamp_non_neg(1.0 + eff_q / 100.0)
+
+    // Compute exact local weapon & armour stats (W07 FIX: clamp negative % multipliers to >= 0.0!)
+    let local_out = sebbuild.poe_types.LocalItemStats {}
+    if is_weapon {
+        let base_cold_frac: f64 = if base.cold_max <= 0.0 {
+            std.f64.clamp(glob.get(sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT) / 100.0, 0.0, 1.0)
+        } else {
+            0.0
+        }
+        let base_fire_frac: f64 = if base.fire_max <= 0.0 {
+            std.f64.clamp(glob.get(sebbuild.poe_types.STAT_BASE_DMG_TO_FIRE_PCT) / 100.0, 0.0, 1.0 - base_cold_frac)
+        } else {
+            0.0
+        }
+        let eff_pmin: f64 = base.phys_min * (1.0 - base_cold_frac - base_fire_frac)
+        let eff_pmax: f64 = base.phys_max * (1.0 - base_cold_frac - base_fire_frac)
+        let eff_cmin: f64 = base.cold_min + base.phys_min * base_cold_frac
+        let eff_cmax: f64 = base.cold_max + base.phys_max * base_cold_frac
+        let eff_fmin: f64 = base.fire_min + base.phys_min * base_fire_frac
+        let eff_fmax: f64 = base.fire_max + base.phys_max * base_fire_frac
+
+        // Quality applies STRICTLY to Physical weapon damage (NOT innate elemental/chaos).
+        let no_phys = loc.no_phys_dmg || (flags & FLAG_NO_PHYS_DMG) != 0u64
+        let phys_mult: f64 = clamp_non_neg(1.0 + loc.phys_pct / 100.0)
+        let pmin: f64 = if no_phys { 0.0 } else { (eff_pmin + loc.phys_min) * phys_mult * q_mult }
+        let pmax: f64 = if no_phys { 0.0 } else { (eff_pmax + loc.phys_max) * phys_mult * q_mult }
+
+        let c_mult: f64 = clamp_non_neg(1.0 + (loc.ele_pct + loc.cold_pct) / 100.0)
+        let f_mult: f64 = clamp_non_neg(1.0 + (loc.ele_pct + loc.fire_pct) / 100.0)
+        let l_mult: f64 = clamp_non_neg(1.0 + (loc.ele_pct + loc.light_pct) / 100.0)
+
+        local_out.phys_min = sebbuild.poe_types.lua_round_dec(clamp_non_neg(pmin), 1i32)
+        local_out.phys_max = sebbuild.poe_types.lua_round_dec(clamp_non_neg(pmax), 1i32)
+        local_out.cold_min = pob_round_ep(clamp_non_neg(eff_cmin + loc.cold_min) * c_mult)
+        local_out.cold_max = pob_round_ep(clamp_non_neg(eff_cmax + loc.cold_max) * c_mult)
+        local_out.fire_min = pob_round_ep(clamp_non_neg(eff_fmin + loc.fire_min) * f_mult)
+        local_out.fire_max = pob_round_ep(clamp_non_neg(eff_fmax + loc.fire_max) * f_mult)
+        local_out.light_min = pob_round_ep(clamp_non_neg(base.light_min + loc.light_min) * l_mult)
+        local_out.light_max = pob_round_ep(clamp_non_neg(base.light_max + loc.light_max) * l_mult)
+        local_out.chaos_min = pob_round_ep(clamp_non_neg(base.chaos_min + loc.chaos_min))
+        local_out.chaos_max = pob_round_ep(clamp_non_neg(base.chaos_max + loc.chaos_max))
+
+        let aps_mult: f64 = clamp_non_neg(1.0 + loc.aps_pct / 100.0)
+        let crit_mult: f64 = clamp_non_neg(1.0 + loc.crit_pct / 100.0)
+        local_out.aps = sebbuild.poe_types.lua_round_dec(base.base_aps * aps_mult, 3i32)
+        local_out.crit_pct = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_crit + loc.crit_flat) * crit_mult, 2i32)
+    }
+
+    if is_armour {
+        let ar_mult: f64 = clamp_non_neg(1.0 + loc.ar_pct / 100.0)
+        let ev_mult: f64 = clamp_non_neg(1.0 + loc.ev_pct / 100.0)
+        let es_mult: f64 = clamp_non_neg(1.0 + loc.es_pct / 100.0)
+        local_out.armour = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_armour + loc.ar_flat) * ar_mult * q_mult, 1i32)
+        local_out.evasion = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_evasion + loc.ev_flat) * ev_mult * q_mult, 1i32)
+        local_out.es = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_es + loc.es_flat) * es_mult * q_mult, 1i32)
+        // Runic_Ward.txt:3327 and PoB2 Classes/Item.lua:2844-2845.
+        if base_id.to_u64() < db.base_meta.len() {
+            let ward = db.base_meta[base_id.to_u64()].base_ward
+            if ward > 0.0 {
+                glob.add(sebbuild.poe_types.STAT_RUNIC_WARD_FLAT, sebbuild.poe_types.floor_f64(ward * q_mult + 0.5))
+            }
+        }
+        let blk: f64 = base.base_block
+        if is_shield_class(base.item_class) && loc.block_pct != 0.0 {
+            // PoB2 dev Classes/Item.lua:2851 floors local block before global modifiers.
+            blk = sebbuild.poe_types.floor_f64(base.base_block * clamp_non_neg(1.0 + loc.block_pct / 100.0))
+        }
+        local_out.block_pct = blk
+        local_out.ms_pen = base.base_ms_pen
+    }
+    // Keep global +N to Spirit (affixes, uniques, per-socket Spirit) strictly in
+    // global_stats[STAT_SPIRIT] so downstream consumers that sum both global_stats
+    // and local.spirit (resolve_stats.blood, poe_opt_repairs) never double-count.
+    local_out.spirit = if loc.no_spirit { 0.0 } else { loc.spirit_flat }
+
+    if base.item_class == "Mana Flasks" && (flags & FLAG_LAVIANGAS_SPIRITS) != 0u64 {
+        // Laviangas_Spirits.txt:59-63. Assumption: the middle roll if the item names none.
+        let red_val: f64 = glob.get(sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT)
+        let red_pct: f64 = if red_val != 0.0 { red_val } else { 75.0 }
+        let mps: f64 = 185.0 * (1.0 - red_pct / 100.0) * q_mult / 2.0
+        glob.merge(sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, sebbuild.poe_types.lua_round_dec(mps, 4i32), .Max)
+    }
+
+    // Emit canonical stat flag for Blood Magic whenever detected in flags
+    // (covers "Blood Magic" and "Remove all Mana. Spend Life instead" across all line sources).
+    if (flags & FLAG_BLOOD_MAGIC) != 0u64 {
+        glob.merge(sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, 1.0, .FlagOr)
+    }
+
+    // Restore only explicit unique-only non-derived sentinel stats that are not produced by mod parsing.
+    for pd in preserved_sentinels {
+        if pd.id.to_u64() < sebbuild.poe_types.STAT_BLOCK_CAP && glob.get(pd.id) == 0.0 {
+            glob.set(pd.id, pd.val)
+        }
+    }
+
+    local_out.is_focus = base.item_class == "Foci"
+    item.local = local_out
+    item.global_stats = glob.to_deltas()
+    item.clone()
+}
+
+// ---------------------------------------------------------------------------
+// Public: aggregate_loadout
+// Dense StatBlock aggregation with Weapon Set selection, Kalandra's Touch
+// reflection, Limited-to-1 augment limit_id enforcement, bonded preservation,
+// and lead_me_through_grace Spirit stripping.
+// ---------------------------------------------------------------------------
+
+fn converted_req(base: i32, total: f64, keep: f64, target: f64, flat: f64, inc: f64) -> i32 {
+    let shifted = (base.to_f64() * keep + total * target) / 100.0 + flat
+    sebbuild.poe_types.floor_f64(clamp_non_neg(shifted) * clamp_non_neg(1.0 + inc / 100.0) + 1e-9).to_i32()
+}

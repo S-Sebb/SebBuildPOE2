@@ -1,0 +1,648 @@
+// Elemental Active Spell delivery, Orb, Storm, Channel-stage, Infusion, and
+// Eye of Winter spiral/first-hit simulation module (PoE2 1.0.1 Priority 1 GGPK).
+//
+// All constants are sourced directly from:
+//   Data/Skills/{act_int,act_str,act_dex,other}.lua
+namespace sebbuild.poe_sim_timeline
+
+@derive(Copy, Eq, Show)
+pub enum SpellDeliveryKind {
+    None,
+    Direct,
+    ChainProj,
+    SprayProj,
+    OrbPulse,
+    StormRain,
+    ChannelStaged,
+    WallEffect,
+    EyeOfWinter,
+    Payoff,
+    DualHit,
+    Fusillade,
+    BuffEmpower,
+    TriggeredSpell,
+}
+
+@derive(Copy, Eq, Show)
+pub enum InfusionElem {
+    None,
+    Fire,
+    Cold,
+    Lightning,
+}
+
+/// Static delivery spec for a single Elemental Active Spell at a given gem level/quality.
+@derive(Eq)
+pub struct SpellDeliverySpec {
+    pub active: bool = false,
+    pub kind: SpellDeliveryKind = .None,
+    pub base_projectiles: i32 = 1i32,
+    pub base_chains: i32 = 0i32,
+    pub shotgun_same_target: bool = false,
+    pub duration_s: f64 = 0.0,
+    pub tick_interval_s: f64 = 0.0,
+    pub max_hits: i32 = 1i32,
+    pub max_instances: i32 = 1i32,
+    /// Staged channel multiplier on cast time (e.g. Flameblast 10 stages, Volcano 4 stages).
+    pub channel_time_mult: f64 = 1.0,
+    /// Staged channel payoff: number of scaling stacks and more-damage bonus per stack (GGPK).
+    pub stage_count: i32 = 0i32,
+    pub stage_more_per_stack: f64 = 0.0,
+    /// Per-ember more damage multiplier for Fusillade spells (Ember Fusillade: 0.05 + 0.001*q).
+    pub per_ember_more: f64 = 0.05,
+    pub consumes_infusion: InfusionElem = .None,
+    pub generates_infusion: InfusionElem = .None,
+    pub infusion_more_mult: f64 = 1.0,
+    pub infusion_extra_chains: i32 = 0i32,
+    pub infusion_extra_freq_mult: f64 = 1.0,
+    /// Extra flat damage ratios relative to the primary level-row average hit.
+    pub secondary_phys_ratio: f64 = 0.0,
+    pub secondary_fire_ratio: f64 = 0.0,
+    pub secondary_cold_ratio: f64 = 0.0,
+    pub secondary_light_ratio: f64 = 0.0,
+    pub secondary_chaos_ratio: f64 = 0.0,
+    /// Eye of Winter first-hit bonus (+400% more = 5.0x) and elemental ground gain (+50%/type).
+    pub first_hit_more_mult: f64 = 1.0,
+    pub per_ele_ground_gain: f64 = 0.0,
+    /// Payoff scaling (e.g. Lightning Conduit: +10% more per 5% shock taken, +1..2 extra strikes).
+    pub shock_more_per_5pct: f64 = 0.0,
+    pub extra_strikes_on_shock: i32 = 0i32,
+    /// Frost Bomb compounding elemental exposure (30% base, +2%/pulse up to 50% + 0.5%/q cap).
+    pub exposure_pct: f64 = 0.0,
+    pub exposure_compound_step_pct: f64 = 0.0,
+    pub exposure_cap_pct: f64 = 0.0,
+    /// Pre-configured context flags (default conservative steady-state values).
+    pub has_infusion: bool = false,
+    pub enemy_shock_pct: f64 = 0.0,
+    pub enemy_chilled_or_frozen: bool = false,
+    pub num_ele_grounds: i32 = 0i32,
+    pub pack_mult_override: f64 = 0.0,
+}
+
+/// Dynamic timeline state tracking Elemental Infusions, active Orbs/Storms, and stages.
+@derive(Copy, Eq)
+pub struct SpellDeliveryState {
+    pub fire_infusions: i32 = 0i32,
+    pub cold_infusions: i32 = 0i32,
+    pub light_infusions: i32 = 0i32,
+    pub active_until_s: f64 = 0.0,
+    pub total_casts: i32 = 0i32,
+    pub total_infusions_consumed: i32 = 0i32,
+    pub total_infusions_generated: i32 = 0i32,
+    pub ember_stacks: i32 = 0i32,
+    /// Accumulated Frost Bomb compounding elemental exposure across pulses.
+    pub frost_bomb_exposure_pct: f64 = 0.0,
+}
+
+/// Frost Bomb compounding elemental exposure cap (`act_int.lua:FrostBombPlayer`: 50% + 0.5%/q).
+pub fn frost_bomb_exposure_cap_pct(quality: i32) -> f64 {
+    50.0 + 0.5 * std.num.max(0i32, quality).to_f64()
+}
+
+@derive(Eq)
+pub struct SpellHitOutcome {
+    pub active: bool = false,
+    pub single_target_mult: f64 = 1.0,
+    pub pack_mult: f64 = 1.0,
+    pub effective_cast_mult: f64 = 1.0,
+    pub bonus_phys_ratio: f64 = 0.0,
+    pub bonus_fire_ratio: f64 = 0.0,
+    pub bonus_cold_ratio: f64 = 0.0,
+    pub bonus_light_ratio: f64 = 0.0,
+    pub bonus_chaos_ratio: f64 = 0.0,
+    pub extra_exposure_pct: f64 = 0.0,
+    pub consumed_infusion: bool = false,
+    pub generated_infusion: bool = false,
+}
+
+fn quality_trunc(per_q: f64, quality: i32) -> i32 {
+    if quality <= 0i32 { return 0i32 }
+    std.f64.floor(per_q * quality.to_f64() + 1e-9).to_i32()
+}
+
+fn arc_base_chains(gem_lv: i32) -> i32 {
+    if gem_lv <= 1i32 { 5i32 }
+    else if gem_lv >= 40i32 { 12i32 }
+    else if gem_lv >= 20i32 { 9i32 + (gem_lv - 20i32) * 3i32 / 20i32 }
+    else { 5i32 + (gem_lv - 1i32) * 4i32 / 19i32 }
+}
+
+fn spark_base_proj(gem_lv: i32) -> i32 {
+    if gem_lv <= 1i32 { 4i32 }
+    else if gem_lv >= 40i32 { 13i32 }
+    else if gem_lv >= 20i32 { 9i32 + (gem_lv - 20i32) * 4i32 / 20i32 }
+    else { 4i32 + (gem_lv - 1i32) * 5i32 / 19i32 }
+}
+
+fn orb_of_storms_chains(gem_lv: i32) -> i32 {
+    if gem_lv <= 1i32 { 3i32 }
+    else if gem_lv >= 40i32 { 9i32 }
+    else if gem_lv >= 20i32 { 5i32 + (gem_lv - 20i32) * 4i32 / 20i32 }
+    else { 3i32 + (gem_lv - 1i32) * 2i32 / 19i32 }
+}
+
+fn ember_max_proj(gem_lv: i32) -> i32 {
+    if gem_lv <= 1i32 { 6i32 }
+    else if gem_lv >= 40i32 { 16i32 }
+    else if gem_lv >= 20i32 { 10i32 + (gem_lv - 20i32) * 6i32 / 20i32 }
+    else { 6i32 + (gem_lv - 1i32) * 4i32 / 19i32 }
+}
+
+pub fn is_elemental_spell_key(sk_low: str) -> bool {
+    match sk_low {
+        "arc" | "spark" | "ball lightning" | "orb of storms" | "lightning conduit"
+        | "lightning warp" | "mana tempest" | "thunderstorm" | "coiling bolts"
+        | "valako's charge" | "lightning bolt"
+        | "fireball" | "firebolt" | "flame wall" | "flameblast" | "firestorm"
+        | "ember fusillade" | "incinerate" | "solar orb" | "living bomb" | "volcano"
+        | "geyser" | "frostflame" | "frostflame nova" | "candlemaker's incinerate"
+        | "blazing glare" | "holyflame link" | "bunkerbuster"
+        | "frostbolt" | "ice nova" | "frost bomb" | "frost wall" | "comet"
+        | "eye of winter" | "snap" | "freezing shards" | "frost darts" | "icestorm"
+        | "heart of ice" | "shard of winter" | "ice-tipped arrows" | "blessing of lunaris"
+        | "elemental storm" | "tornado" | "triskelion cascade" | "charged staff"
+        | "the stars answer" => true,
+        _ => false,
+    }
+}
+
+/// Context passed to `spell_delivery_for` (groups optional boolean flags).
+@derive(Copy, Eq)
+pub struct SpellDeliveryFlags {
+    pub gemling_alt_quality: bool = false,
+    pub has_infusion: bool = false,
+    pub enemy_chilled_or_frozen: bool = false,
+}
+
+/// Build the exact GGPK-sourced delivery spec for any of the 47 Elemental Active Spells.
+pub fn spell_delivery_for(
+    sk_low: str,
+    gem_lv: i32,
+    quality: i32,
+    flags: SpellDeliveryFlags,
+    enemy_shock_pct: f64,
+    num_ele_grounds: i32,
+) -> SpellDeliverySpec {
+    let gemling_alt_quality = flags.gemling_alt_quality
+    let has_infusion = flags.has_infusion
+    let enemy_chilled_or_frozen = flags.enemy_chilled_or_frozen
+    let q = std.num.max(0i32, quality)
+    let lv = std.num.clamp(gem_lv, 1i32, 40i32)
+    match sk_low {
+        // --- Lightning ---
+        "arc" => SpellDeliverySpec {
+            active: true, kind: .ChainProj,
+            base_chains: arc_base_chains(lv) + (if gemling_alt_quality { 0i32 } else { quality_trunc(0.1, q) }),
+            consumes_infusion: .Lightning, infusion_more_mult: 2.0, infusion_extra_chains: 6i32,
+            has_infusion: has_infusion,
+        },
+        "spark" => SpellDeliverySpec {
+            active: true, kind: .SprayProj,
+            base_projectiles: spark_base_proj(lv), duration_s: 2.0, tick_interval_s: 1.0, max_hits: 2i32,
+            consumes_infusion: .Cold, secondary_cold_ratio: 0.95,
+            has_infusion: has_infusion, pack_mult_override: 3.0,
+        },
+        "ball lightning" => SpellDeliverySpec {
+            active: true, kind: .OrbPulse,
+            duration_s: 1.4, tick_interval_s: 0.2, max_hits: 7i32,
+            consumes_infusion: .Fire, secondary_fire_ratio: 1.0,
+            has_infusion: has_infusion, pack_mult_override: 3.2,
+        },
+        "orb of storms" => SpellDeliverySpec {
+            active: true, kind: .OrbPulse,
+            base_chains: orb_of_storms_chains(lv) + quality_trunc(0.15, q),
+            duration_s: 12.0, tick_interval_s: 4.0, max_hits: 6i32, max_instances: 1i32,
+            generates_infusion: .Lightning, pack_mult_override: 2.8,
+        },
+        "lightning conduit" => SpellDeliverySpec {
+            active: true, kind: .Payoff,
+            shock_more_per_5pct: 0.10,
+            extra_strikes_on_shock: if lv >= 20i32 { 2i32 } else { 1i32 },
+            enemy_shock_pct: enemy_shock_pct,
+        },
+        "lightning warp" => SpellDeliverySpec {
+            active: true, kind: .TriggeredSpell,
+            duration_s: 6.0, generates_infusion: .Lightning, pack_mult_override: 2.4,
+        },
+        "mana tempest" => SpellDeliverySpec {
+            active: true, kind: .BuffEmpower,
+            duration_s: 2.0, pack_mult_override: 1.0,
+        },
+        "thunderstorm" => SpellDeliverySpec {
+            active: true, kind: .StormRain,
+            duration_s: 12.0, tick_interval_s: 0.35, max_hits: 10i32, max_instances: 1i32,
+            pack_mult_override: 3.0,
+        },
+        "coiling bolts" => SpellDeliverySpec {
+            active: true, kind: .DualHit,
+            base_projectiles: 2i32, base_chains: 2i32,
+            secondary_chaos_ratio: 1.0, pack_mult_override: 2.6,
+        },
+        "valako's charge" => SpellDeliverySpec {
+            active: true, kind: .TriggeredSpell,
+            base_chains: if lv >= 40i32 { 7i32 } else if lv >= 20i32 { 5i32 } else { 4i32 } + quality_trunc(0.1, q),
+            pack_mult_override: 2.8,
+        },
+        "lightning bolt" => SpellDeliverySpec {
+            active: true, kind: .Direct, pack_mult_override: 1.8,
+        },
+
+        // --- Fire ---
+        "fireball" => SpellDeliverySpec {
+            active: true, kind: .Direct,
+            consumes_infusion: .Fire, infusion_more_mult: 1.35,
+            has_infusion: has_infusion, pack_mult_override: 2.8,
+        },
+        "firebolt" => SpellDeliverySpec {
+            active: true, kind: .Direct, pack_mult_override: 2.0,
+        },
+        "flame wall" => SpellDeliverySpec {
+            active: true, kind: .WallEffect,
+            duration_s: 4.5 + (lv - 1i32).to_f64() * 0.1, max_instances: 3i32,
+            consumes_infusion: .Lightning, has_infusion: has_infusion,
+            pack_mult_override: 2.5,
+        },
+        "flameblast" => SpellDeliverySpec {
+            active: true, kind: .ChannelStaged,
+            // GGPK preDamageFunc sets channelTimeMultiplier = FlameblastStage (max 10);
+            // charged_blast_spell_damage_+%_final_per_stack = 75 -> 1 + 0.75 * 10 = 8.5x at max stages.
+            channel_time_mult: 10.0,
+            stage_count: 10i32,
+            stage_more_per_stack: 0.75,
+            pack_mult_override: 4.0,
+        },
+        "firestorm" => SpellDeliverySpec {
+            active: true, kind: .StormRain,
+            duration_s: 6.0, tick_interval_s: 0.20, max_hits: 8i32, max_instances: 1i32,
+            // GGPK act_int.lua FirestormPlayer: +100% bolt frequency and +100% more damage on Fire Infusion.
+            consumes_infusion: .Fire, infusion_extra_freq_mult: 2.0, infusion_more_mult: 2.0,
+            has_infusion: has_infusion, pack_mult_override: 3.5,
+        },
+        "ember fusillade" => SpellDeliverySpec {
+            active: true, kind: .Fusillade,
+            base_projectiles: ember_max_proj(lv), duration_s: 1.3, tick_interval_s: 0.1,
+            // GGPK act_int.lua EmberFusilladePlayer: +5% (+0.1%/q) more damage per ember fired.
+            per_ember_more: 0.05 + (if gemling_alt_quality { 0.0 } else { 0.001 * q.to_f64() }),
+            consumes_infusion: .Lightning, has_infusion: has_infusion,
+            pack_mult_override: 2.2,
+        },
+        "incinerate" => SpellDeliverySpec {
+            active: true, kind: .ChannelStaged,
+            duration_s: 0.6, tick_interval_s: 0.25,
+            consumes_infusion: .Fire, secondary_fire_ratio: 0.50,
+            has_infusion: has_infusion, pack_mult_override: 2.5,
+        },
+        "solar orb" => SpellDeliverySpec {
+            active: true, kind: .OrbPulse,
+            duration_s: 10.0, tick_interval_s: 1.4, max_hits: 7i32, max_instances: 1i32,
+            pack_mult_override: 2.8,
+        },
+        "living bomb" => SpellDeliverySpec {
+            active: true, kind: .Payoff,
+            duration_s: 15.0, max_instances: 1i32, generates_infusion: .Fire,
+            pack_mult_override: 3.0,
+        },
+        "volcano" => SpellDeliverySpec {
+            active: true, kind: .ChannelStaged,
+            duration_s: 8.0, tick_interval_s: 0.5, max_hits: 4i32,
+            // GGPK volcano_maximum_number_of_stages = 4, initial explosion +150% more per additional stage (3 -> 5.5x).
+            channel_time_mult: 4.0,
+            stage_count: 3i32,
+            stage_more_per_stack: 1.50,
+            pack_mult_override: 3.2,
+        },
+        "geyser" => SpellDeliverySpec {
+            active: true, kind: .TriggeredSpell,
+            duration_s: 6.0, tick_interval_s: 0.15, max_hits: 6i32, max_instances: 15i32,
+            pack_mult_override: 2.5,
+        },
+        "frostflame" => SpellDeliverySpec {
+            active: true, kind: .BuffEmpower, pack_mult_override: 1.8,
+        },
+        "frostflame nova" => SpellDeliverySpec {
+            active: true, kind: .Direct, pack_mult_override: 3.0,
+        },
+        "candlemaker's incinerate" => SpellDeliverySpec {
+            active: true, kind: .ChannelStaged,
+            duration_s: 0.6, tick_interval_s: 0.25,
+            // GGPK max 8 stages, +30% more per stage, 250ms per stage.
+            channel_time_mult: 2.0,
+            consumes_infusion: .Fire, has_infusion: has_infusion,
+            pack_mult_override: 2.6,
+        },
+        "blazing glare" => SpellDeliverySpec {
+            active: true, kind: .Direct, pack_mult_override: 2.6,
+        },
+        "holyflame link" => SpellDeliverySpec {
+            active: true, kind: .BuffEmpower, duration_s: 5.0, pack_mult_override: 1.0,
+        },
+        "bunkerbuster" => SpellDeliverySpec {
+            active: true, kind: .Direct, pack_mult_override: 2.8,
+        },
+
+        // --- Cold ---
+        "frostbolt" => SpellDeliverySpec {
+            active: true, kind: .Direct, pack_mult_override: 2.4,
+        },
+        "ice nova" => SpellDeliverySpec {
+            active: true, kind: .Direct,
+            consumes_infusion: .Cold, infusion_more_mult: 3.4,
+            has_infusion: has_infusion, pack_mult_override: 3.4,
+        },
+        "frost bomb" => SpellDeliverySpec {
+            active: true, kind: .OrbPulse,
+            duration_s: 4.0, tick_interval_s: 1.0, max_hits: 1i32, max_instances: 1i32,
+            generates_infusion: .Cold,
+            exposure_pct: 30.0,
+            exposure_compound_step_pct: 2.0,
+            exposure_cap_pct: frost_bomb_exposure_cap_pct(q),
+            pack_mult_override: 2.8,
+        },
+        "frost wall" => SpellDeliverySpec {
+            active: true, kind: .WallEffect,
+            duration_s: 8.0, consumes_infusion: .Lightning, secondary_light_ratio: 1.0,
+            has_infusion: has_infusion, pack_mult_override: 2.8,
+        },
+        "comet" => SpellDeliverySpec {
+            active: true, kind: .Payoff,
+            duration_s: 0.55, consumes_infusion: .Fire, secondary_fire_ratio: 1.0,
+            has_infusion: has_infusion, pack_mult_override: 3.2,
+        },
+        // Priority 1 GGPK act_int.lua EyeOfWinterPlayer:
+        //   base_number_of_projectiles = 20 spiral shards
+        //   eye_of_winter_first_hit_damage_+%_final = 400 (5.0x first hit!)
+        //   eye_of_winter_damage_%_to_gain_as_element_per_ground_effect_type = 50 (+0.50/type)
+        "eye of winter" => SpellDeliverySpec {
+            active: true, kind: .EyeOfWinter,
+            base_projectiles: 20i32,
+            first_hit_more_mult: 5.0,
+            per_ele_ground_gain: 0.50,
+            max_hits: 5i32, // 1 first-hit shard (5.0x) + 4 spiral shards (1.0x each)
+            num_ele_grounds: std.num.clamp(num_ele_grounds, 0i32, 3i32),
+            pack_mult_override: 5.0,
+        },
+        "snap" => SpellDeliverySpec {
+            active: true, kind: .Payoff,
+            generates_infusion: .Cold, pack_mult_override: 3.0,
+        },
+        "freezing shards" => SpellDeliverySpec {
+            active: true, kind: .SprayProj,
+            base_projectiles: 5i32 + quality_trunc(0.05, q),
+            shotgun_same_target: true, max_hits: 5i32,
+            pack_mult_override: 2.6,
+        },
+        "frost darts" => SpellDeliverySpec {
+            active: true, kind: .SprayProj,
+            base_projectiles: 3i32,
+            shotgun_same_target: true, max_hits: 3i32,
+            consumes_infusion: .Cold, has_infusion: has_infusion,
+            enemy_chilled_or_frozen: enemy_chilled_or_frozen,
+            pack_mult_override: 2.5,
+        },
+        "icestorm" => SpellDeliverySpec {
+            active: true, kind: .StormRain,
+            duration_s: 6.0, tick_interval_s: 0.15, max_hits: 8i32, max_instances: 3i32,
+            pack_mult_override: 3.5,
+        },
+        "heart of ice" => SpellDeliverySpec {
+            active: true, kind: .BuffEmpower, pack_mult_override: 2.5,
+        },
+        "shard of winter" => SpellDeliverySpec {
+            active: true, kind: .Fusillade,
+            base_projectiles: 5i32, duration_s: 1.3, tick_interval_s: 0.1,
+            consumes_infusion: .Cold, has_infusion: has_infusion,
+            pack_mult_override: 2.8,
+        },
+        "ice-tipped arrows" => SpellDeliverySpec {
+            active: true, kind: .BuffEmpower, duration_s: 20.0, max_hits: 4i32,
+            pack_mult_override: 1.0,
+        },
+        "blessing of lunaris" => SpellDeliverySpec {
+            active: true, kind: .BuffEmpower, duration_s: 10.0, tick_interval_s: 2.5,
+            pack_mult_override: 2.0,
+        },
+
+        // --- Multi-Elemental ---
+        "elemental storm" => SpellDeliverySpec {
+            active: true, kind: .StormRain,
+            duration_s: 5.0, tick_interval_s: 0.25, max_hits: 10i32, max_instances: 50i32,
+            pack_mult_override: 3.2,
+        },
+        "tornado" => SpellDeliverySpec {
+            active: true, kind: .StormRain,
+            duration_s: 8.0, tick_interval_s: 0.5, max_hits: 1i32, max_instances: 1i32,
+            pack_mult_override: 3.4,
+        },
+        "triskelion cascade" => SpellDeliverySpec {
+            active: true, kind: .BuffEmpower, duration_s: 4.0, pack_mult_override: 1.0,
+        },
+        "charged staff" => SpellDeliverySpec {
+            active: true, kind: .BuffEmpower, duration_s: 6.0, pack_mult_override: 1.0,
+        },
+        "the stars answer" => SpellDeliverySpec {
+            active: true, kind: .DualHit,
+            duration_s: 5.0, tick_interval_s: 0.30, max_hits: 4i32,
+            secondary_phys_ratio: 1.0, pack_mult_override: 4.0,
+        },
+        _ => SpellDeliverySpec {},
+    }
+}
+
+fn try_consume_infusion(spec: SpellDeliverySpec, mut st: SpellDeliveryState) -> bool {
+    if spec.consumes_infusion == .None { return false }
+    let available = match spec.consumes_infusion {
+        .Fire => st.fire_infusions > 0i32,
+        .Cold => st.cold_infusions > 0i32,
+        .Lightning => st.light_infusions > 0i32,
+        .None => false,
+    }
+    if available {
+        match spec.consumes_infusion {
+            .Fire => st.fire_infusions = st.fire_infusions - 1i32,
+            .Cold => st.cold_infusions = st.cold_infusions - 1i32,
+            .Lightning => st.light_infusions = st.light_infusions - 1i32,
+            .None => {},
+        }
+        st.total_infusions_consumed = st.total_infusions_consumed + 1i32
+        return true
+    }
+    if spec.has_infusion {
+        st.total_infusions_consumed = st.total_infusions_consumed + 1i32
+        return true
+    }
+    false
+}
+
+fn record_generated_infusion(spec: SpellDeliverySpec, mut st: SpellDeliveryState) -> bool {
+    if spec.generates_infusion == .None { return false }
+    match spec.generates_infusion {
+        .Fire => st.fire_infusions = std.num.min(3i32, st.fire_infusions + 1i32),
+        .Cold => st.cold_infusions = std.num.min(3i32, st.cold_infusions + 1i32),
+        .Lightning => st.light_infusions = std.num.min(3i32, st.light_infusions + 1i32),
+        .None => {},
+    }
+    st.total_infusions_generated = st.total_infusions_generated + 1i32
+    true
+}
+
+/// Evaluate one cast/tick of an Elemental Active Spell, updating Infusion and Orb/Storm state.
+pub fn eval_spell_delivery(
+    spec: SpellDeliverySpec,
+    mut st: SpellDeliveryState,
+    t: f64,
+    is_boss: bool,
+    cast_time_s: f64,
+) -> SpellHitOutcome {
+    if !spec.active { return SpellHitOutcome {} }
+    st.total_casts = st.total_casts + 1i32
+    let consumed = try_consume_infusion(spec, mut st)
+    let generated = record_generated_infusion(spec, mut st)
+
+    let single_mult = 1.0
+    let pack_mult = if spec.pack_mult_override > 0.0 { spec.pack_mult_override } else { 2.0 }
+    let cast_mult = std.f64.max(1.0, spec.channel_time_mult)
+    let b_phys = 0.0
+    let b_fire = 0.0
+    let b_cold = 0.0
+    let b_light = 0.0
+    let b_chaos = 0.0
+    let exposure = if spec.exposure_compound_step_pct > 0.0 && spec.exposure_cap_pct > spec.exposure_pct {
+        let next_exp = if st.frost_bomb_exposure_pct <= 0.0 {
+            spec.exposure_pct
+        } else {
+            std.f64.min(spec.exposure_cap_pct, st.frost_bomb_exposure_pct + spec.exposure_compound_step_pct)
+        }
+        st.frost_bomb_exposure_pct = next_exp
+        next_exp
+    } else {
+        spec.exposure_pct
+    }
+
+    match spec.kind {
+        .EyeOfWinter => {
+            // Exact PoE2 1.0.1 Eye of Winter:
+            //   1 first-hit shard at 5.0x (+400% more) + (max_hits - 1) spiral shards at 1.0x.
+            //   Ground effect interaction: +50% damage gained as element per ground type.
+            let extra_shards = std.num.max(0i32, spec.max_hits - 1i32).to_f64()
+            let ground_mult = 1.0 + spec.per_ele_ground_gain * spec.num_ele_grounds.to_f64()
+            single_mult = (spec.first_hit_more_mult + extra_shards) * ground_mult
+            // Clear pack catches the full 20-shard spiral spread around the Eye path.
+            pack_mult = std.f64.max(pack_mult, 4.0) * ground_mult
+        },
+        .ChainProj => {
+            let eff_chains = spec.base_chains + (if consumed { spec.infusion_extra_chains } else { 0i32 })
+            if consumed && spec.infusion_more_mult > 1.0 {
+                single_mult = single_mult * spec.infusion_more_mult
+            }
+            pack_mult = std.f64.min(6.0, 1.0 + 0.35 * eff_chains.to_f64())
+        },
+        .SprayProj => {
+            if spec.shotgun_same_target && spec.max_hits > 1i32 {
+                // Freezing Shards / Frost Darts: multiple projectiles hit the same target.
+                single_mult = spec.max_hits.to_f64()
+                if spec.enemy_chilled_or_frozen {
+                    // Frost Darts spawns Ice Chunks (~1.18x base proj dmg at L20) vs chilled/frozen.
+                    single_mult = single_mult * 2.18
+                }
+            } else if spec.max_hits > 1i32 {
+                single_mult = spec.max_hits.to_f64()
+            }
+            if consumed && spec.secondary_cold_ratio > 0.0 {
+                b_cold = spec.secondary_cold_ratio
+            }
+        },
+        .OrbPulse => {
+            if spec.duration_s > 0.0 && t >= st.active_until_s - 1e-9 {
+                st.active_until_s = t + spec.duration_s
+            }
+            let effective_pulses = if spec.max_hits > 1i32 { spec.max_hits.to_f64() } else { 1.0 }
+            single_mult = if is_boss && spec.tick_interval_s > 0.0 && spec.tick_interval_s <= 1.5 {
+                std.f64.min(effective_pulses, std.f64.max(1.0, cast_time_s / spec.tick_interval_s + 1.0))
+            } else {
+                1.0
+            }
+            if consumed && spec.secondary_fire_ratio > 0.0 {
+                b_fire = spec.secondary_fire_ratio
+            }
+        },
+        .StormRain => {
+            if spec.duration_s > 0.0 && t >= st.active_until_s - 1e-9 {
+                st.active_until_s = t + spec.duration_s
+            }
+            let freq_m = if consumed && spec.infusion_extra_freq_mult > 1.0 { spec.infusion_extra_freq_mult } else { 1.0 }
+            if spec.max_hits > 1i32 {
+                let per_cast = if spec.tick_interval_s > 0.0 {
+                    std.f64.min(spec.max_hits.to_f64(), std.f64.max(1.0, (spec.duration_s / spec.tick_interval_s) * 0.25 * freq_m))
+                } else { 1.0 }
+                single_mult = per_cast
+            }
+            if consumed && spec.infusion_more_mult > 1.0 {
+                single_mult = single_mult * spec.infusion_more_mult
+            }
+        },
+        .ChannelStaged => {
+            if spec.stage_count > 0i32 && spec.stage_more_per_stack > 0.0 {
+                single_mult = single_mult * (1.0 + spec.stage_count.to_f64() * spec.stage_more_per_stack)
+            }
+            if consumed && spec.secondary_fire_ratio > 0.0 {
+                b_fire = spec.secondary_fire_ratio
+            }
+        },
+        .WallEffect => {
+            if consumed && spec.secondary_light_ratio > 0.0 {
+                b_light = spec.secondary_light_ratio
+            }
+        },
+        .Payoff => {
+            if spec.shock_more_per_5pct > 0.0 && spec.enemy_shock_pct > 0.0 {
+                let shock_steps = spec.enemy_shock_pct / 5.0
+                single_mult = single_mult * (1.0 + spec.shock_more_per_5pct * shock_steps)
+                if spec.extra_strikes_on_shock > 0i32 {
+                    single_mult = single_mult * (1.0 + 0.5 * spec.extra_strikes_on_shock.to_f64())
+                }
+            }
+            if consumed && spec.secondary_fire_ratio > 0.0 {
+                b_fire = spec.secondary_fire_ratio
+            }
+        },
+        .DualHit => {
+            b_phys = spec.secondary_phys_ratio
+            b_chaos = spec.secondary_chaos_ratio
+            if spec.max_hits > 1i32 {
+                single_mult = spec.max_hits.to_f64()
+            }
+        },
+        .Fusillade => {
+            st.ember_stacks = std.num.min(spec.base_projectiles, st.ember_stacks + 1i32)
+            // Ember Fusillade: +5% (+0.1%/q) more damage per ember fired (GGPK constantStat + qualityStat).
+            let per_ember = if spec.per_ember_more > 0.0 { spec.per_ember_more } else { 0.05 }
+            single_mult = 1.0 + per_ember * st.ember_stacks.to_f64()
+        },
+        .Direct => {
+            if consumed && spec.infusion_more_mult > 1.0 {
+                single_mult = single_mult * spec.infusion_more_mult
+            }
+        },
+        .TriggeredSpell => {
+            if spec.max_hits > 1i32 {
+                single_mult = spec.max_hits.to_f64()
+            }
+        },
+        .BuffEmpower | .None => {},
+    }
+
+    SpellHitOutcome {
+        active: true,
+        single_target_mult: single_mult,
+        pack_mult: pack_mult,
+        effective_cast_mult: cast_mult,
+        bonus_phys_ratio: b_phys,
+        bonus_fire_ratio: b_fire,
+        bonus_cold_ratio: b_cold,
+        bonus_light_ratio: b_light,
+        bonus_chaos_ratio: b_chaos,
+        extra_exposure_pct: exposure,
+        consumed_infusion: consumed,
+        generated_infusion: generated,
+    }
+}

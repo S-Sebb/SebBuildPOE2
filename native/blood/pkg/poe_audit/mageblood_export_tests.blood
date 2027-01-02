@@ -1,0 +1,49 @@
+namespace sebbuild.poe_audit
+
+test "Mageblood native rolls replace only generated effects and parity rejects double grants" {
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Mageblood", base_name: "Utility Belt", ilvl: 82i32,
+        unique_lines: [
+            "Legacy of Bismuth", "Legacy of Bismuth", "Legacy of Gold", "Legacy of Jade",
+            "+63% to all Elemental Resistances", "63% increased Rarity of Items found", "+2800 to Evasion Rating",
+            "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
+            "+80 to maximum Life", "+2800 to Evasion Rating",
+        ],
+    }
+    let txt = sebbuild.poe_export_core.format_unified_pob_item(it, [], [], 1.0)
+    assert txt.contains("Legacy of Bismuth\nLegacy of Bismuth\nLegacy of Gold\nLegacy of Jade\nAll Mage's Legacies have 40%")
+    assert txt.contains("+80 to maximum Life\n+2800 to Evasion Rating")
+    assert !txt.contains("63%")
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_item_mods_parity("Chase", 10u64, "Belt", it, txt, mut findings)
+    assert findings.is_empty()
+    for bad in [
+        txt.replace("Legacy of Bismuth\nLegacy of Bismuth", "Legacy of Bismuth"),
+        txt.replace("+80 to maximum Life", ""),
+        txt.replace("+2800 to Evasion Rating", ""),
+        txt.replace("Legacy of Jade", "Legacy of Jade\n+2800 to Evasion Rating"),
+    ] {
+        let errors = Vec.new<sebbuild.poe_types.AuditFinding>()
+        check_xml_item_mods_parity("Chase", 10u64, "Belt", it, bad, mut errors)
+        assert !errors.is_empty()
+    }
+}
+
+test "Ventor resistance signs must survive export and XML audit" {
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Unique, name: "Ventor's Gamble", base_name: "Gold Ring", ilvl: 82i32,
+        unique_lines: [
+            "24% to Fire Resistance", "24% to Cold Resistance", "24% to Lightning Resistance",
+            "-12% to Fire Resistance", "0% to Cold Resistance", "+9% to Lightning Resistance",
+            "15% increased Rarity of Items found",
+        ],
+    }
+    let txt = sebbuild.poe_export_core.format_unified_pob_item(it, [], [], 1.0)
+    assert txt.contains("+24% to Fire Resistance\n+24% to Cold Resistance\n+24% to Lightning Resistance")
+    assert txt.contains("-12% to Fire Resistance\n0% to Cold Resistance\n+9% to Lightning Resistance\n15% increased Rarity of Items found")
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_item_mods_parity("Chase", 10u64, "Ring 1", it, txt, mut findings)
+    assert findings.is_empty()
+    check_xml_item_mods_parity("Chase", 10u64, "Ring 1", it, txt.replace("+24%", "24%"), mut findings)
+    assert !findings.is_empty()
+}

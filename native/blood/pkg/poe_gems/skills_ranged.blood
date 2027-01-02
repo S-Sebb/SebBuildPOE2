@@ -1,0 +1,784 @@
+// PoE2 1.0.1 Bow (22), Crossbow (27), and Other Ranged Attack (13) skills.
+// Lightning Arrow is already loaded from data/poe2db_1.0/Lightning_Arrow.txt;
+// Elemental Expression is owned by W2B-G1.
+// Source: Priority 1 PoB2 0.28 GGPK tables (src/Data/Skills/act_dex.lua,
+// act_str.lua, other.lua, and src/Data/Gems.lua).
+namespace sebbuild.poe_gems
+
+fn make_ranged_skill(
+    move name: str,
+    move meta_id: str,
+    gem_tier: i32,
+    weapon_mask: u32,
+    attack_speed_mult: f64,
+    base_cast_time_s: f64,
+    added_atk_time_s: f64,
+    cooldown_s: f64,
+    base_spirit: f64,
+    is_cost_per_second: bool,
+    ms: i32,
+    md: i32,
+    mi: i32,
+    phys_fire: f64,
+    phys_cold: f64,
+    phys_light: f64,
+    phys_chaos: f64,
+    move raw_types: Vec<str>,
+    dmg_pcts: [f64; 20],
+    mana_costs: [f64; 20],
+    extra_vals: [f64; 20],
+) -> ParsedSkillFile {
+    let is_attack = has_type_norm(raw_types.view_of(), "attack")
+    let is_spell = has_type_norm(raw_types.view_of(), "spell")
+    let is_melee = has_type_norm(raw_types.view_of(), "melee")
+    let is_proj = has_type_norm(raw_types.view_of(), "projectile")
+    let is_aoe = has_type_norm(raw_types.view_of(), "area")
+    let is_spirit = base_spirit > 0.0 || has_type_norm(raw_types.view_of(), "hasreservation")
+    let is_triggered = has_type_norm(raw_types.view_of(), "triggered")
+    let is_channelled = has_type_norm(raw_types.view_of(), "channel") || has_type_norm(raw_types.view_of(), "channelled")
+    let is_travel = has_type_norm(raw_types.view_of(), "travel") || has_type_norm(raw_types.view_of(), "movement")
+    let rows = Vec.with_capacity<sebbuild.poe_types.SkillLevelRow>(20u64)
+    for idx in 0u64..20u64 {
+        let lv = idx.to_i32() + 1i32
+        let rs = if ms == 1i32 { gem_single_attr(lv) } else if ms == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        let rd = if md == 1i32 { gem_single_attr(lv) } else if md == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        let ri = if mi == 1i32 { gem_single_attr(lv) } else if mi == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        rows.push(sebbuild.poe_types.SkillLevelRow {
+            gem_lv: lv,
+            req_lv: gem_req_lv(lv),
+            req_str: rs,
+            req_dex: rd,
+            req_int: ri,
+            attack_dmg_pct: dmg_pcts[idx],
+            flat_min: 0.0,
+            flat_max: 0.0,
+            mana_cost: mana_costs[idx],
+            spirit_cost: base_spirit,
+            crit_chance_pct: 0.0,
+            extra_val: extra_vals[idx],
+        })
+    }
+    let spec = sebbuild.poe_types.SkillSpec {
+        id: 0u16,
+        name: name,
+        name_zh_tw: "",
+        metadata_id: meta_id,
+        gem_class: if is_spirit { "Spirit Gems" } else { "Skill Gems" },
+        is_attack: is_attack,
+        is_spell: is_spell,
+        is_melee: is_melee,
+        is_projectile: is_proj,
+        is_aoe: is_aoe,
+        is_spirit: is_spirit,
+        is_persistent: has_type_norm(raw_types.view_of(), "persistent"),
+        is_triggered: is_triggered,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: is_channelled,
+        is_travel: is_travel,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: has_type_norm(raw_types.view_of(), "reserveinallsets"),
+        attack_speed_mult: attack_speed_mult,
+        base_cast_time_s: base_cast_time_s,
+        cooldown_s: cooldown_s,
+        base_spirit: base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: weapon_mask,
+        levels: rows,
+        additional_attack_time_s: added_atk_time_s,
+        is_cost_per_second: is_cost_per_second,
+        is_banner: false,
+        is_meta: false,
+        clear_delivery: if is_proj { "projectile" } else { "aoe" },
+    }
+    ParsedSkillFile {
+        spec: spec,
+        raw_skill_types: raw_types,
+        raw_supported_by: Vec.new<str>(),
+        is_uncut_gem: gem_tier > 0i32,
+        gem_tier: if gem_tier > 0i32 { gem_tier.to_u8() } else { 0u8 },
+        is_dnt_unused: false,
+        phys_to_fire: phys_fire,
+        phys_to_cold: phys_cold,
+        phys_to_light: phys_light,
+        phys_to_chaos: phys_chaos,
+    }
+}
+
+fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
+    // Bows: Blazing Vortex (BlazingVortexPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Blazing Vortex", "Metadata/Items/Gems/SkillGemBlazingVortex", 0i32, WC_BOWS,
+        1.2, 1.0, 0.0, 8.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "MirageArcherCanUse", "Area", "ProjectileSpeed", "ProjectileNumber", "Totemable", "Triggerable", "Rain", "Barrageable", "Physical", "DamageOverTime", "Duration", "Limit", "UsableWhileMoving", "ProjectileNoCollision", "CannotChain", "Bow", "ObjectDurability", "Wind", "Cooldown"],
+        [50.0, 55.0, 60.0, 66.0, 71.0, 77.0, 82.0, 87.0, 91.0, 96.0, 101.0, 106.0, 111.0, 116.0, 122.0, 128.0, 135.0, 141.0, 149.0, 156.0],
+        [13.0, 15.0, 17.0, 19.0, 22.0, 25.0, 28.0, 31.0, 34.0, 37.0, 41.0, 45.0, 50.0, 54.0, 59.0, 64.0, 70.0, 76.0, 82.0, 88.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Bow Shot (MeleeBowPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Bow Shot", "Metadata/Items/Gems/SkillGemPlayerDefaultBow", 0i32, WC_BOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "MirageArcherCanUse", "Projectile", "ProjectilesFromUser", "Barrageable", "UsableWhileMoving", "Bow"],
+        [100.0, 110.0, 121.0, 132.0, 142.0, 153.0, 164.0, 174.0, 182.0, 191.0, 201.0, 211.0, 222.0, 233.0, 244.0, 257.0, 269.0, 283.0, 297.0, 312.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Detonating Arrow (DetonatingArrowPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Detonating Arrow", "Metadata/Items/Gems/SkillGemDetonatingArrow", 9i32, WC_BOWS,
+        0.45, 1.0, 0.0, 0.0, 0.0, true,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Fire", "Channel", "Barrageable", "Area", "Bow", "GainsStages", "Detonator", "MirageArcherCanUse"],
+        [53.0, 58.0, 64.0, 70.0, 76.0, 82.0, 88.0, 94.0, 99.0, 105.0, 111.0, 117.0, 124.0, 132.0, 140.0, 149.0, 159.0, 169.0, 180.0, 192.0],
+        [5.45, 6.3, 7.2167, 8.2, 9.2667, 10.3833, 11.5833, 12.8833, 14.25, 15.7167, 17.2833, 18.9667, 20.7333, 22.6333, 24.65, 26.8, 29.1, 31.5167, 34.1, 36.85],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Electrocuting Arrow (ElectrocutingArrowPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Electrocuting Arrow", "Metadata/Items/Gems/SkillGemElectrocutingArrow", 5i32, WC_BOWS,
+        1.1, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.8, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "Lightning", "Duration", "CannotChain", "ProjectileNoCollision", "Bow", "GroundTargetedProjectile", "Area", "UsableWhileMoving", "Barrageable", "CanBecomeArrowRain", "MirageArcherCanUse"],
+        [80.0, 88.0, 97.0, 106.0, 114.0, 122.0, 131.0, 139.0, 146.0, 153.0, 161.0, 169.0, 177.0, 186.0, 196.0, 205.0, 216.0, 226.0, 238.0, 250.0],
+        [6.0, 7.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 17.0, 19.0, 21.0, 23.0, 25.0, 28.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Escape Shot (EscapeShotPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Escape Shot", "Metadata/Items/Gems/SkillGemEscapeShot", 1i32, WC_BOWS,
+        1.0, 1.0, 0.4, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.8, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Cold", "Area", "ProjectileSpeed", "ProjectileNumber", "ProjectilesNumberModifiersNotApplied", "Jumping", "ProjectileNoCollision", "Bow", "GroundTargetedProjectile", "CanCancelActions", "MirageArcherCanUse"],
+        [65.0, 72.0, 79.0, 87.0, 94.0, 102.0, 110.0, 118.0, 125.0, 133.0, 142.0, 152.0, 162.0, 173.0, 185.0, 199.0, 213.0, 229.0, 246.0, 265.0],
+        [11.0, 12.0, 14.0, 16.0, 18.0, 21.0, 23.0, 26.0, 28.0, 31.0, 35.0, 38.0, 42.0, 45.0, 49.0, 54.0, 58.0, 63.0, 69.0, 74.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Freezing Salvo (FreezingSalvoPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Freezing Salvo", "Metadata/Items/Gems/SkillGemFreezingSalvo", 3i32, WC_BOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.8, 0.0, 0.0,
+        ["Hit", "Area", "Cold", "Projectile", "ProjectilesFromUser", "Attack", "RangedAttack", "CannotChain", "ProjectileNoCollision", "Bow", "HasSeals", "GroundTargetedProjectile", "UsableWhileMoving", "MirageArcherCanUse", "Barrageable"],
+        [48.0, 53.0, 58.0, 63.0, 68.0, 73.0, 79.0, 83.0, 88.0, 92.0, 97.0, 101.0, 106.0, 112.0, 117.0, 123.0, 129.0, 136.0, 143.0, 150.0],
+        [15.0, 18.0, 20.0, 23.0, 26.0, 29.0, 33.0, 36.0, 40.0, 44.0, 49.0, 54.0, 59.0, 64.0, 70.0, 76.0, 83.0, 90.0, 97.0, 105.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Gas Arrow (GasArrowPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Gas Arrow", "Metadata/Items/Gems/SkillGemGasArrow", 7i32, WC_BOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Barrageable", "Duration", "UsableWhileMoving", "CanBecomeArrowRain", "Area", "Chaos", "Fire", "Bow", "GroundTargetedProjectile", "CreatesGroundEffect", "Limit", "MirageArcherCanUse", "CreatesGasCloud"],
+        [30.0, 33.0, 36.0, 40.0, 43.0, 46.0, 49.0, 52.0, 55.0, 57.0, 60.0, 63.0, 66.0, 70.0, 73.0, 77.0, 81.0, 85.0, 89.0, 94.0],
+        [9.0, 10.0, 12.0, 13.0, 15.0, 17.0, 19.0, 21.0, 24.0, 26.0, 29.0, 32.0, 35.0, 38.0, 41.0, 45.0, 49.0, 53.0, 57.0, 62.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Ice Shot (IceShotPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Ice Shot", "Metadata/Items/Gems/SkillGemIceShot", 5i32, WC_BOWS,
+        0.9, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.8, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Cold", "Triggerable", "MirageArcherCanUse", "Totemable", "UsableWhileMoving", "Barrageable", "Bow"],
+        [95.0, 105.0, 115.0, 126.0, 136.0, 147.0, 158.0, 168.0, 178.0, 188.0, 199.0, 210.0, 223.0, 237.0, 251.0, 267.0, 284.0, 303.0, 323.0, 344.0],
+        [6.0, 6.0, 7.0, 9.0, 10.0, 11.0, 12.0, 14.0, 15.0, 17.0, 19.0, 20.0, 22.0, 24.0, 27.0, 29.0, 31.0, 34.0, 37.0, 40.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Lightning Rod (LightningRodPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Lightning Rod", "Metadata/Items/Gems/SkillGemLightningRod", 1i32, WC_BOWS,
+        1.2, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 1.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Rain", "Area", "Barrageable", "ProjectileSpeed", "ProjectileNumber", "Duration", "UsableWhileMoving", "Lightning", "Sustained", "ProjectileNoCollision", "Bow", "GroundTargetedProjectile", "ObjectDurability", "MirageArcherCanUse"],
+        [26.0, 29.0, 31.0, 34.0, 37.0, 40.0, 43.0, 46.0, 49.0, 51.0, 54.0, 58.0, 61.0, 65.0, 69.0, 73.0, 78.0, 83.0, 88.0, 94.0],
+        [4.0, 5.0, 6.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 13.0, 14.0, 15.0, 17.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Magnetic Salvo (MagneticSalvoPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Magnetic Salvo", "Metadata/Items/Gems/SkillGemMagneticSalvo", 13i32, WC_BOWS,
+        0.5, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.8, 0.0,
+        ["Hit", "Area", "Projectile", "ProjectilesFromUser", "Attack", "RangedAttack", "Lightning", "ProjectileNoCollision", "Bow", "GroundTargetedProjectile", "MirageArcherCanUse"],
+        [50.0, 55.0, 60.0, 66.0, 71.0, 77.0, 82.0, 87.0, 91.0, 96.0, 101.0, 106.0, 111.0, 116.0, 122.0, 128.0, 135.0, 141.0, 149.0, 156.0],
+        [24.0, 27.0, 31.0, 36.0, 40.0, 45.0, 51.0, 56.0, 62.0, 69.0, 76.0, 83.0, 91.0, 99.0, 108.0, 117.0, 128.0, 138.0, 150.0, 162.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Perfect Squall (PerfectSquallPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Perfect Squall", "Metadata/Items/Gems/SkillGemPerfectSquall", 0i32, WC_BOWS,
+        0.6, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "Area", "Duration", "Wind", "Channel", "PerfectTiming", "Barrageable", "Projectile", "ProjectileSpeed", "Bow", "MirageArcherCanUse", "RangedAttack", "InteractsWithElementalGround", "CannotTerrainChain", "Sustained"],
+        [100.0, 110.0, 121.0, 132.0, 142.0, 153.0, 164.0, 174.0, 182.0, 191.0, 201.0, 211.0, 222.0, 233.0, 244.0, 257.0, 269.0, 283.0, 297.0, 312.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Phantasmal Arrow (PhantasmalArrowPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Phantasmal Arrow", "Metadata/Items/Gems/SkillGemPhantasmalArrowPlayer", 0i32, WC_BOWS,
+        0.7, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.2, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "Barrageable", "Duration", "UsableWhileMoving", "CanBecomeArrowRain", "Area", "Fire", "Bow"],
+        [20.0, 22.0, 24.0, 26.0, 28.0, 31.0, 33.0, 35.0, 36.0, 38.0, 40.0, 42.0, 44.0, 47.0, 49.0, 51.0, 54.0, 57.0, 59.0, 62.0],
+        [6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 29.0, 32.0, 35.0, 37.0, 40.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Poisonburst Arrow (PoisonBurstArrowPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Poisonburst Arrow", "Metadata/Items/Gems/SkillGemPoisonBurstArrow", 1i32, WC_BOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "Barrageable", "UsableWhileMoving", "CanBecomeArrowRain", "Area", "Chaos", "Duration", "Bow", "MirageArcherCanUse"],
+        [88.0, 97.0, 106.0, 116.0, 125.0, 135.0, 144.0, 153.0, 160.0, 169.0, 177.0, 186.0, 195.0, 205.0, 215.0, 226.0, 237.0, 249.0, 261.0, 274.0],
+        [5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 13.0, 14.0, 16.0, 18.0, 19.0, 21.0, 23.0, 25.0, 28.0, 30.0, 33.0, 35.0, 38.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Rain of Arrows (RainOfArrowsPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Rain of Arrows", "Metadata/Items/Gems/SkillGemRainOfArrows", 9i32, WC_BOWS,
+        0.8, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Rain", "Area", "ProjectileSpeed", "ProjectileNumber", "ConsumesCharges", "UsableWhileMoving", "SkillConsumesFrenzyChargesOnUse", "ProjectileNoCollision", "Sustained", "Bow", "GroundTargetedProjectile", "MirageArcherCanUse"],
+        [50.0, 55.0, 61.0, 66.0, 72.0, 77.0, 83.0, 88.0, 93.0, 99.0, 105.0, 111.0, 117.0, 125.0, 132.0, 141.0, 150.0, 159.0, 170.0, 181.0],
+        [15.0, 17.0, 20.0, 23.0, 26.0, 29.0, 32.0, 36.0, 40.0, 44.0, 48.0, 53.0, 58.0, 63.0, 69.0, 75.0, 81.0, 88.0, 95.0, 103.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Shockchain Arrow (ShockchainArrowPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Shockchain Arrow", "Metadata/Items/Gems/SkillGemShockchainArrow", 11i32, WC_BOWS,
+        0.7, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.8, 0.0,
+        ["Attack", "Hit", "RangedAttack", "MirageArcherCanUse", "Area", "Projectile", "ProjectilesFromUser", "Totemable", "Lightning", "Triggerable", "Barrageable", "UsableWhileMoving", "CanBecomeArrowRain", "Chains", "SkillConsumesShock", "Bow", "ObjectDurability", "Duration"],
+        [70.0, 77.0, 85.0, 92.0, 100.0, 107.0, 115.0, 122.0, 128.0, 134.0, 141.0, 148.0, 155.0, 163.0, 171.0, 180.0, 189.0, 198.0, 208.0, 218.0],
+        [10.0, 11.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 26.0, 29.0, 32.0, 35.0, 38.0, 42.0, 45.0, 49.0, 54.0, 58.0, 63.0, 68.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Snipe (SnipePlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Snipe", "Metadata/Items/Gems/SkillGemSnipe", 3i32, WC_BOWS,
+        0.45, 1.0, 0.0, 0.0, 0.0, true,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "MirageArcherCanUse", "Projectile", "ProjectilesFromUser", "Channel", "Barrageable", "Area", "PerfectTiming", "Bow", "Cold", "SkillConsumesFreeze"],
+        [100.0, 110.0, 121.0, 132.0, 142.0, 153.0, 164.0, 174.0, 182.0, 191.0, 201.0, 211.0, 222.0, 233.0, 244.0, 257.0, 269.0, 283.0, 297.0, 312.0],
+        [8.7667, 10.15, 11.6167, 13.2, 14.9, 16.7167, 18.65, 20.7167, 22.9333, 25.3, 27.8167, 30.5, 33.3667, 36.4167, 39.6667, 43.1167, 46.8, 50.7, 54.8667, 59.2833],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Spiral Volley (SpiralVolleyPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Spiral Volley", "Metadata/Items/Gems/SkillGemSpiralVolley", 13i32, WC_BOWS,
+        1.0, 1.0, 0.4, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "MirageArcherCanUse", "Projectile", "ProjectilesFromUser", "Totemable", "Triggerable", "SkillConsumesFrenzyChargesOnUse", "Sustained", "ConsumesCharges", "Bow"],
+        [66.0, 73.0, 80.0, 87.0, 94.0, 101.0, 108.0, 115.0, 120.0, 126.0, 133.0, 139.0, 146.0, 154.0, 161.0, 169.0, 178.0, 187.0, 196.0, 206.0],
+        [6.0, 7.0, 8.0, 10.0, 11.0, 13.0, 15.0, 17.0, 19.0, 22.0, 24.0, 27.0, 31.0, 34.0, 38.0, 42.0, 47.0, 52.0, 58.0, 64.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Stormcaller Arrow (StormcallerArrowPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Stormcaller Arrow", "Metadata/Items/Gems/SkillGemStormcallerArrow", 3i32, WC_BOWS,
+        0.9, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.8, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "Barrageable", "Duration", "UsableWhileMoving", "CanBecomeArrowRain", "Area", "Lightning", "Bow", "MirageArcherCanUse"],
+        [20.0, 22.0, 24.0, 26.0, 28.0, 31.0, 33.0, 35.0, 36.0, 38.0, 40.0, 42.0, 44.0, 47.0, 49.0, 51.0, 54.0, 57.0, 59.0, 62.0],
+        [7.0, 8.0, 9.0, 11.0, 12.0, 14.0, 15.0, 17.0, 19.0, 21.0, 23.0, 26.0, 28.0, 31.0, 33.0, 36.0, 39.0, 43.0, 46.0, 50.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Tornado Shot (TornadoShotPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Tornado Shot", "Metadata/Items/Gems/SkillGemTornadoShot", 11i32, WC_BOWS,
+        1.2, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "MirageArcherCanUse", "Area", "ProjectileSpeed", "ProjectileNumber", "Totemable", "Triggerable", "Rain", "Barrageable", "Physical", "DamageOverTime", "Duration", "Limit", "UsableWhileMoving", "ProjectileNoCollision", "CannotChain", "Bow", "ObjectDurability", "Wind"],
+        [50.0, 55.0, 60.0, 66.0, 71.0, 77.0, 82.0, 87.0, 91.0, 96.0, 101.0, 106.0, 111.0, 116.0, 122.0, 128.0, 135.0, 141.0, 149.0, 156.0],
+        [13.0, 15.0, 17.0, 19.0, 22.0, 25.0, 28.0, 31.0, 34.0, 37.0, 41.0, 45.0, 50.0, 54.0, 59.0, 64.0, 70.0, 76.0, 82.0, 88.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Toxic Domain (ToxicDomainPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Toxic Domain", "Metadata/Items/Gems/SkillGemToxicDomain", 13i32, WC_BOWS | WC_CROSSBOWS | WC_SPEARS,
+        1.0, 1.0, 0.0, 11.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Area", "Duration", "Chaos", "DetonatesAfterTime", "Buff", "Cooldown", "Attack", "Hit", "NoAttackOrCastTime", "Physical", "Plant"],
+        [100.0, 110.0, 121.0, 132.0, 142.0, 153.0, 164.0, 174.0, 182.0, 191.0, 201.0, 211.0, 222.0, 233.0, 244.0, 257.0, 269.0, 283.0, 297.0, 312.0],
+        [24.0, 27.0, 31.0, 34.0, 38.0, 41.0, 45.0, 49.0, 53.0, 57.0, 61.0, 66.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0, 101.0, 106.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Bows: Toxic Growth (ToxicGrowthPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Toxic Growth", "Metadata/Items/Gems/SkillGemToxicGrowth", 5i32, WC_BOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "Area", "Chaos", "Bow", "Limit", "DetonatesAfterTime", "Rain", "GroundTargetedProjectile", "Barrageable", "AttackInPlace", "Plant", "MirageArcherCanUse"],
+        [20.0, 22.0, 24.0, 26.0, 28.0, 31.0, 33.0, 35.0, 36.0, 38.0, 40.0, 42.0, 44.0, 47.0, 49.0, 51.0, 54.0, 57.0, 59.0, 62.0],
+        [9.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 25.0, 27.0, 30.0, 33.0, 36.0, 39.0, 43.0, 47.0, 51.0, 55.0, 60.0, 64.0],
+        [15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0],
+    ))
+    // Bows: Vine Arrow (VineArrowPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Vine Arrow", "Metadata/Items/Gems/SkillGemVineArrow", 3i32, WC_BOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Rain", "Area", "Barrageable", "ProjectileSpeed", "ProjectileNumber", "Duration", "UsableWhileMoving", "Chaos", "ProjectileNoCollision", "Bow", "DamageOverTime", "Limit", "ToggleSpawnedObjectTargetable_DefaultOff", "Plant", "MirageArcherCanUse"],
+        [70.0, 77.0, 85.0, 92.0, 100.0, 107.0, 115.0, 122.0, 128.0, 134.0, 141.0, 148.0, 155.0, 163.0, 171.0, 180.0, 189.0, 198.0, 208.0, 218.0],
+        [7.0, 8.0, 9.0, 10.0, 12.0, 13.0, 15.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 29.0, 32.0, 34.0, 37.0, 40.0, 44.0, 47.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Crossbows: Armour Piercing Rounds (ArmourPiercingBoltsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Armour Piercing Rounds", "Metadata/Items/Gems/SkillGemArmourPiercingRounds", 1i32, WC_CROSSBOWS,
+        4.25, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "CrossbowSkill", "Totemable", "UsableWhileMoving", "Physical", "MirageArcherCanUse"],
+        [25.0, 27.0, 30.0, 33.0, 36.0, 39.0, 42.0, 44.0, 47.0, 49.0, 52.0, 55.0, 59.0, 62.0, 66.0, 70.0, 75.0, 80.0, 85.0, 91.0],
+        [1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 6.0, 6.0, 7.0],
+        [12.0, 12.0, 13.0, 13.0, 14.0, 14.0, 15.0, 15.0, 16.0, 16.0, 17.0, 17.0, 18.0, 18.0, 19.0, 19.0, 20.0, 20.0, 21.0, 21.0],
+    ))
+    // Crossbows: Cluster Grenade (ClusterGrenadePlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Cluster Grenade", "Metadata/Items/Gems/SkillGemClusterGrenade", 13i32, WC_CROSSBOWS,
+        0.75, 1.0, 0.0, 10.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.2, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "Cooldown", "Grenade", "Fire", "UsableWhileMoving", "ProjectileNoCollision", "DetonatesAfterTime", "Projectile", "MirageArcherCanUse"],
+        [120.0, 132.0, 146.0, 160.0, 174.0, 189.0, 204.0, 218.0, 232.0, 246.0, 262.0, 280.0, 299.0, 319.0, 342.0, 367.0, 393.0, 423.0, 455.0, 490.0],
+        [14.0, 17.0, 19.0, 22.0, 25.0, 28.0, 31.0, 34.0, 38.0, 42.0, 46.0, 51.0, 56.0, 61.0, 66.0, 72.0, 78.0, 85.0, 92.0, 99.0],
+        [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+    ))
+    // Crossbows: Crossbow Shot (MeleeCrossbowPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Crossbow Shot", "Metadata/Items/Gems/SkillGemPlayerDefaultCrossbow", 0i32, WC_CROSSBOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "CrossbowSkill", "Totemable", "UsableWhileMoving"],
+        [100.0, 110.0, 121.0, 132.0, 143.0, 154.0, 166.0, 177.0, 187.0, 198.0, 209.0, 222.0, 235.0, 249.0, 265.0, 281.0, 299.0, 319.0, 340.0, 362.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Crossbows: Explosive Grenade (ExplosiveGrenadePlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Explosive Grenade", "Metadata/Items/Gems/SkillGemExplosiveGrenade", 1i32, WC_CROSSBOWS,
+        0.75, 1.0, 0.0, 5.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.8, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "Cooldown", "Grenade", "Fire", "UsableWhileMoving", "DetonatesAfterTime", "Projectile", "Detonator", "MirageArcherCanUse"],
+        [215.0, 237.0, 262.0, 287.0, 312.0, 338.0, 365.0, 391.0, 415.0, 441.0, 470.0, 501.0, 535.0, 572.0, 613.0, 657.0, 705.0, 757.0, 815.0, 878.0],
+        [10.0, 11.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 26.0, 29.0, 32.0, 35.0, 38.0, 41.0, 45.0, 49.0, 53.0, 58.0, 63.0, 68.0],
+        [3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0],
+    ))
+    // Crossbows: Explosive Shot (ExplosiveShotPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Explosive Shot", "Metadata/Items/Gems/SkillGemExplosiveShot", 7i32, WC_CROSSBOWS,
+        0.7, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.3, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Area", "CrossbowSkill", "Totemable", "Fire", "UsableWhileMoving", "Detonator", "MirageArcherCanUse"],
+        [130.0, 143.0, 157.0, 171.0, 185.0, 199.0, 213.0, 226.0, 237.0, 249.0, 261.0, 274.0, 288.0, 303.0, 318.0, 334.0, 350.0, 368.0, 386.0, 405.0],
+        [9.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 27.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0, 50.0, 54.0, 59.0, 64.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Flash Grenade (FlashGrenadePlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Flash Grenade", "Metadata/Items/Gems/SkillGemFlashGrenade", 3i32, WC_CROSSBOWS,
+        0.75, 1.0, 0.0, 5.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "Cooldown", "Grenade", "UsableWhileMoving", "DetonatesAfterTime", "Projectile", "MirageArcherCanUse"],
+        [100.0, 110.0, 122.0, 133.0, 145.0, 157.0, 170.0, 182.0, 193.0, 205.0, 219.0, 233.0, 249.0, 266.0, 285.0, 305.0, 328.0, 352.0, 379.0, 408.0],
+        [7.0, 9.0, 10.0, 11.0, 13.0, 15.0, 16.0, 18.0, 20.0, 22.0, 25.0, 27.0, 30.0, 32.0, 35.0, 38.0, 42.0, 45.0, 49.0, 53.0],
+        [0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85],
+    ))
+    // Crossbows: Fragmentation Rounds (FragmentationRoundsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Fragmentation Rounds", "Metadata/Items/Gems/SkillGemFragmentationRounds", 1i32, WC_CROSSBOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "CrossbowSkill", "Totemable", "UsableWhileMoving", "SkillConsumesFreeze", "Area", "MirageArcherCanUse", "Merging"],
+        [20.0, 22.0, 24.0, 26.0, 29.0, 31.0, 33.0, 35.0, 37.0, 40.0, 42.0, 44.0, 47.0, 50.0, 53.0, 56.0, 60.0, 64.0, 68.0, 72.0],
+        [6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 13.0, 14.0, 16.0, 18.0, 19.0, 21.0, 23.0, 26.0, 28.0, 30.0, 33.0, 36.0, 39.0, 42.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Galvanic Rounds (GalvanicRoundsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Galvanic Rounds", "Metadata/Items/Gems/SkillGemGalvanicRounds", 5i32, WC_CROSSBOWS,
+        4.0, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.7, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Area", "CrossbowSkill", "Totemable", "UsableWhileMoving", "Lightning", "MirageArcherCanUse"],
+        [30.0, 33.0, 36.0, 40.0, 43.0, 46.0, 50.0, 53.0, 56.0, 59.0, 63.0, 66.0, 70.0, 75.0, 79.0, 84.0, 90.0, 96.0, 102.0, 109.0],
+        [1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 6.0, 6.0, 7.0, 7.0],
+        [10.0, 10.0, 11.0, 11.0, 12.0, 12.0, 13.0, 13.0, 14.0, 14.0, 15.0, 15.0, 16.0, 16.0, 17.0, 17.0, 18.0, 18.0, 19.0, 19.0],
+    ))
+    // Crossbows: Gas Grenade (ToxicGrenadePlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Gas Grenade", "Metadata/Items/Gems/SkillGemToxicGrenade", 5i32, WC_CROSSBOWS,
+        0.75, 1.0, 0.0, 3.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "Cooldown", "Duration", "Grenade", "Chaos", "Fire", "UsableWhileMoving", "CreatesGroundEffect", "Limit", "Projectile", "DetonatesAfterTime", "MirageArcherCanUse", "CreatesGasCloud"],
+        [40.0, 44.0, 49.0, 53.0, 58.0, 63.0, 68.0, 73.0, 77.0, 82.0, 87.0, 93.0, 100.0, 106.0, 114.0, 122.0, 131.0, 141.0, 152.0, 163.0],
+        [12.0, 14.0, 16.0, 19.0, 21.0, 24.0, 27.0, 30.0, 33.0, 36.0, 40.0, 44.0, 48.0, 53.0, 57.0, 63.0, 68.0, 74.0, 80.0, 86.0],
+        [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0],
+    ))
+    // Crossbows: Glacial Bolt (GlacialBoltPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Glacial Bolt", "Metadata/Items/Gems/SkillGemGlacialBolt", 7i32, WC_CROSSBOWS,
+        1.0, 0.8, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.6, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Area", "CrossbowSkill", "Totemable", "Cold", "Wall", "UsableWhileMoving", "IceCrystal", "Duration", "MirageArcherCanUse"],
+        [40.0, 44.0, 48.0, 53.0, 57.0, 62.0, 66.0, 71.0, 75.0, 79.0, 84.0, 89.0, 94.0, 100.0, 106.0, 113.0, 120.0, 127.0, 136.0, 145.0],
+        [7.0, 8.0, 9.0, 11.0, 12.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 30.0, 33.0, 35.0, 39.0, 42.0, 45.0, 49.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Graven Stakes (GravenStakesPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Graven Stakes", "Metadata/Items/Gems/SkillGemGravenStakes", 0i32, WC_CROSSBOWS,
+        1.0, 0.8, 0.0, 0.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "CrossbowSkill", "Physical", "Area", "UsableWhileMoving", "DetonatesAfterTime"],
+        [20.0, 22.0, 24.0, 26.0, 28.0, 31.0, 33.0, 35.0, 36.0, 38.0, 40.0, 42.0, 44.0, 47.0, 49.0, 51.0, 54.0, 57.0, 59.0, 62.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0],
+    ))
+    // Crossbows: Grenade (MeleeGrenadeLauncherPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Grenade", "Metadata/Items/Gems/SkillGemPlayerDefaultGrenadeLauncher", 0i32, WC_CROSSBOWS,
+        1.0, 1.0, 0.0, 1.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "Cooldown", "Triggerable", "Grenade", "UsableWhileMoving", "DetonatesAfterTime", "Projectile", "Duration", "MirageArcherCanUse", "Physical"],
+        [65.0, 71.0, 79.0, 86.0, 93.0, 100.0, 108.0, 115.0, 121.0, 128.0, 136.0, 144.0, 153.0, 162.0, 172.0, 183.0, 195.0, 207.0, 221.0, 235.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5],
+    ))
+    // Crossbows: Hailstorm Rounds (HailstormRoundsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Hailstorm Rounds", "Metadata/Items/Gems/SkillGemHailstormRounds", 11i32, WC_CROSSBOWS,
+        0.55, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.8, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "CrossbowSkill", "Totemable", "Cold", "Sustained", "UsableWhileMoving", "ProjectileNoCollision", "Rain", "MirageArcherCanUse"],
+        [63.0, 69.0, 76.0, 83.0, 90.0, 97.0, 105.0, 111.0, 118.0, 125.0, 132.0, 140.0, 148.0, 157.0, 167.0, 177.0, 189.0, 201.0, 214.0, 228.0],
+        [24.0, 28.0, 32.0, 36.0, 41.0, 46.0, 51.0, 57.0, 63.0, 69.0, 76.0, 84.0, 92.0, 100.0, 109.0, 119.0, 129.0, 140.0, 151.0, 163.0],
+        [32.0, 32.0, 34.0, 34.0, 36.0, 36.0, 36.0, 38.0, 38.0, 40.0, 40.0, 42.0, 42.0, 44.0, 44.0, 46.0, 46.0, 48.0, 48.0, 50.0],
+    ))
+    // Crossbows: High Velocity Rounds (HighVelocityRoundsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "High Velocity Rounds", "Metadata/Items/Gems/SkillGemHighVelocityRounds", 3i32, WC_CROSSBOWS,
+        1.0, 0.8, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "CrossbowSkill", "Totemable", "Physical", "UsableWhileMoving", "ConsumesFullyBrokenArmour", "Duration", "MirageArcherCanUse"],
+        [160.0, 176.0, 194.0, 211.0, 227.0, 244.0, 260.0, 275.0, 288.0, 302.0, 316.0, 330.0, 345.0, 360.0, 376.0, 393.0, 410.0, 427.0, 445.0, 464.0],
+        [7.0, 9.0, 10.0, 12.0, 13.0, 15.0, 16.0, 18.0, 20.0, 23.0, 25.0, 27.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0, 49.0, 53.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Ice Shards (IceShardsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Ice Shards", "Metadata/Items/Gems/SkillGemIceShards", 5i32, WC_CROSSBOWS,
+        5.5, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.6, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Area", "CrossbowSkill", "Totemable", "UsableWhileMoving", "Cold", "Sustained", "Hazard", "CannotChain", "MirageArcherCanUse", "Duration"],
+        [8.0, 9.0, 10.0, 11.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 23.0, 24.0, 25.0, 27.0, 29.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 6.0],
+        [16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0],
+    ))
+    // Crossbows: Incendiary Shot (IncendiaryShotPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Incendiary Shot", "Metadata/Items/Gems/SkillGemIncendiaryShot", 3i32, WC_CROSSBOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.8, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Area", "CrossbowSkill", "Totemable", "Fire", "UsableWhileMoving", "MirageArcherCanUse", "Merging"],
+        [11.0, 12.0, 13.0, 15.0, 16.0, 17.0, 18.0, 19.0, 21.0, 22.0, 23.0, 24.0, 26.0, 27.0, 29.0, 31.0, 33.0, 35.0, 37.0, 40.0],
+        [5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 13.0, 14.0, 16.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 30.0, 32.0, 35.0, 38.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Kinetic Overload (KineticOverloadPlayer in other.lua: cost = { Mana = 0, ManaPerMinute = 0 })
+    out.push(make_ranged_skill(
+        "Kinetic Overload", "Metadata/Items/Gems/SkillGemKineticOverload", 0i32, WC_CROSSBOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, true,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Channel", "UsableWhileMoving", "Attack", "Hit", "Area", "Physical", "Melee", "NotUsedByDuplicants", "ActiveBlock", "DoesNotBreakStealth"],
+        [100.0, 110.0, 122.0, 133.0, 145.0, 157.0, 170.0, 182.0, 193.0, 205.0, 219.0, 233.0, 249.0, 266.0, 285.0, 305.0, 328.0, 352.0, 379.0, 408.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Crossbows: Oil Grenade (OilGrenadePlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Oil Grenade", "Metadata/Items/Gems/SkillGemOilGrenade", 9i32, WC_CROSSBOWS,
+        0.75, 1.0, 0.0, 4.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "Cooldown", "Duration", "Grenade", "Fire", "UsableWhileMoving", "CreatesGroundEffect", "DetonatesAfterTime", "Projectile", "MirageArcherCanUse"],
+        [100.0, 110.0, 122.0, 133.0, 145.0, 157.0, 170.0, 182.0, 193.0, 205.0, 219.0, 233.0, 249.0, 266.0, 285.0, 305.0, 328.0, 352.0, 379.0, 408.0],
+        [9.0, 10.0, 11.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 28.0, 31.0, 34.0, 37.0, 40.0, 44.0, 47.0, 51.0, 56.0, 60.0],
+        [1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6, 1.6],
+    ))
+    // Crossbows: Permafrost Bolts (PermafrostBoltsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Permafrost Bolts", "Metadata/Items/Gems/SkillGemPermafrostBolts", 1i32, WC_CROSSBOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.8, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Area", "CrossbowSkill", "Totemable", "Cold", "UsableWhileMoving", "MirageArcherCanUse", "Merging"],
+        [17.0, 19.0, 21.0, 22.0, 24.0, 26.0, 28.0, 29.0, 31.0, 32.0, 34.0, 35.0, 37.0, 38.0, 40.0, 42.0, 44.0, 45.0, 47.0, 49.0],
+        [6.0, 7.0, 8.0, 10.0, 11.0, 12.0, 14.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 30.0, 32.0, 35.0, 38.0, 41.0, 44.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Plasma Blast (PlasmaBlastPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Plasma Blast", "Metadata/Items/Gems/SkillGemPlasmaBlast", 13i32, WC_CROSSBOWS,
+        1.0, 1.0, 2.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.8, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "Area", "CrossbowSkill", "Totemable", "Channel", "Lightning", "UsableWhileMoving", "MirageArcherCanUse"],
+        [830.0, 915.0, 1011.0, 1108.0, 1204.0, 1304.0, 1408.0, 1508.0, 1602.0, 1704.0, 1815.0, 1936.0, 2067.0, 2210.0, 2365.0, 2535.0, 2721.0, 2924.0, 3146.0, 3389.0],
+        [18.0, 21.0, 24.0, 27.0, 30.0, 34.0, 38.0, 42.0, 47.0, 52.0, 57.0, 63.0, 69.0, 75.0, 82.0, 89.0, 96.0, 104.0, 113.0, 122.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Rapid Shot (RapidShotPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Rapid Shot", "Metadata/Items/Gems/SkillGemRapidShot", 5i32, WC_CROSSBOWS,
+        5.5, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.6, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "CrossbowSkill", "Totemable", "UsableWhileMoving", "Fire", "MirageArcherCanUse"],
+        [26.0, 29.0, 31.0, 34.0, 37.0, 40.0, 43.0, 46.0, 49.0, 51.0, 54.0, 58.0, 61.0, 65.0, 69.0, 73.0, 78.0, 83.0, 88.0, 94.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0],
+        [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0],
+    ))
+    // Crossbows: Requiem (CrossbowRequiemPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Requiem", "Metadata/Items/Gems/SkillGemCrossbowRequiem", 0i32, WC_CROSSBOWS,
+        4.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.6, 0.0, 0.0,
+        ["Hit", "Area", "Projectile", "Cold", "ProjectilesFromUser", "Attack", "RangedAttack", "CannotChain", "ProjectileNoCollision", "GroundTargetedProjectile", "CrossbowSkill", "AttackInPlace"],
+        [300.0, 330.0, 363.0, 396.0, 427.0, 459.0, 492.0, 521.0, 547.0, 574.0, 603.0, 633.0, 665.0, 698.0, 733.0, 770.0, 808.0, 849.0, 891.0, 936.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Shockburst Shards (ShockburstShardsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Shockburst Shards", "Metadata/Items/Gems/SkillGemShockburstShards", 9i32, WC_CROSSBOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.6, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectilesFromUser", "CrossbowSkill", "Totemable", "Lightning", "Chains", "UsableWhileMoving", "MirageArcherCanUse", "Merging"],
+        [15.0, 16.0, 18.0, 20.0, 21.0, 23.0, 25.0, 27.0, 28.0, 30.0, 31.0, 33.0, 35.0, 37.0, 40.0, 42.0, 45.0, 48.0, 51.0, 54.0],
+        [6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 15.0, 16.0, 18.0, 19.0, 21.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 35.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Siege Cascade (SiegeCascadePlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Siege Cascade", "Metadata/Items/Gems/SkillGemSiegeCascade", 13i32, WC_CROSSBOWS,
+        0.75, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "CrossbowSkill", "Totemable", "Sustained", "UsableWhileMoving", "ProjectileNoCollision", "ProjectilesNumberModifiersNotApplied", "MirageArcherCanUse", "Rain"],
+        [40.0, 44.0, 48.0, 53.0, 57.0, 62.0, 66.0, 71.0, 75.0, 79.0, 84.0, 89.0, 94.0, 100.0, 106.0, 113.0, 120.0, 127.0, 136.0, 145.0],
+        [12.0, 13.0, 16.0, 18.0, 20.0, 23.0, 25.0, 28.0, 31.0, 34.0, 38.0, 41.0, 45.0, 50.0, 54.0, 59.0, 64.0, 69.0, 75.0, 81.0],
+        [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+    ))
+    // Crossbows: Stormblast Bolts (StormblastBoltsPlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Stormblast Bolts", "Metadata/Items/Gems/SkillGemStormblastBolts", 11i32, WC_CROSSBOWS,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.6, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "CrossbowSkill", "Totemable", "Lightning", "UsableWhileMoving", "Duration", "Rain", "MirageArcherCanUse"],
+        [20.0, 22.0, 24.0, 26.0, 29.0, 31.0, 33.0, 35.0, 37.0, 40.0, 42.0, 44.0, 47.0, 50.0, 53.0, 56.0, 60.0, 64.0, 68.0, 72.0],
+        [7.0, 9.0, 10.0, 12.0, 13.0, 15.0, 16.0, 18.0, 20.0, 23.0, 25.0, 27.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0, 49.0, 53.0],
+        [5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0],
+    ))
+    // Crossbows: Sulphite Grenade (SulphiteGrenadePlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Sulphite Grenade", "Metadata/Items/Gems/SkillGemSulphiteGrenade", 0i32, WC_CROSSBOWS,
+        0.75, 1.0, 0.0, 4.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.8, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "Cooldown", "Triggerable", "Grenade", "Lightning", "UsableWhileMoving", "DetonatesAfterTime", "Projectile", "Duration", "MirageArcherCanUse"],
+        [100.0, 110.0, 122.0, 133.0, 145.0, 157.0, 170.0, 182.0, 193.0, 205.0, 219.0, 233.0, 249.0, 266.0, 285.0, 305.0, 328.0, 352.0, 379.0, 408.0],
+        [10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 23.0, 25.0, 28.0, 31.0, 34.0, 37.0, 41.0, 45.0, 49.0, 53.0, 58.0, 63.0, 68.0, 73.0],
+        [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5],
+    ))
+    // Crossbows: Voltaic Grenade (ShockGrenadePlayer in act_str.lua)
+    out.push(make_ranged_skill(
+        "Voltaic Grenade", "Metadata/Items/Gems/SkillGemShockGrenade", 7i32, WC_CROSSBOWS,
+        0.75, 1.0, 0.0, 4.0, 0.0, false,
+        2i32, 2i32, 0i32,
+        0.0, 0.0, 0.8, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "ProjectileNumber", "ProjectileSpeed", "Cooldown", "Triggerable", "Grenade", "Lightning", "UsableWhileMoving", "DetonatesAfterTime", "Projectile", "Duration", "MirageArcherCanUse"],
+        [80.0, 88.0, 97.0, 107.0, 116.0, 126.0, 136.0, 145.0, 154.0, 164.0, 175.0, 187.0, 199.0, 213.0, 228.0, 244.0, 262.0, 282.0, 303.0, 327.0],
+        [10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 23.0, 25.0, 28.0, 31.0, 34.0, 37.0, 41.0, 45.0, 49.0, 53.0, 58.0, 63.0, 68.0, 73.0],
+        [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5],
+    ))
+    // Other Ranged Attacks: Dart Traps (ReleaseDartsPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Dart Traps", "Metadata/Items/Gems/SkillGemAscendancyReleaseDarts", 0i32, 0u32,
+        1.0, 0.0, 0.0, 0.3, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "Projectile", "Triggerable", "Triggered", "InbuiltTrigger", "Cooldown", "AttackInPlace", "NoAttackOrCastTime"],
+        [40.0, 44.0, 48.0, 53.0, 57.0, 61.0, 65.0, 69.0, 72.0, 75.0, 79.0, 82.0, 86.0, 90.0, 94.0, 98.0, 102.0, 107.0, 111.0, 116.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Other Ranged Attacks: Explosive Spear (ExplosiveSpearPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Explosive Spear", "Metadata/Items/Gems/SkillGemExplosiveSpear", 1i32, WC_SPEARS,
+        0.8, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.6, 0.0, 0.0, 0.0,
+        ["Projectile", "ProjectilesFromUser", "Attack", "Hit", "Area", "UsableWhileMoving", "Spear", "Barrageable", "RangedAttack", "Fire", "UsableWhileMounted", "CreatesGroundEffect", "Duration", "Limit", "CannotChain", "ConsumesCharges", "SkillConsumesFrenzyChargesOnUse", "DetonatesAfterTime", "ProjectilesNumberModifiersNotApplied", "Detonator", "MirageArcherCanUse"],
+        [50.0, 55.0, 60.0, 66.0, 71.0, 77.0, 82.0, 87.0, 91.0, 96.0, 101.0, 106.0, 111.0, 116.0, 122.0, 128.0, 135.0, 141.0, 149.0, 156.0],
+        [5.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 13.0, 14.0, 16.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 29.0, 31.0, 34.0],
+        [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5],
+    ))
+    // Other Ranged Attacks: Flesh Chunks (TriggeredFleshChunksOnKillPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Flesh Chunks", "Metadata/Items/Gems/SkillGemTriggeredFleshChunksOnKill", 0i32, 0u32,
+        1.0, 0.0, 0.0, 0.1, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Triggered", "InbuiltTrigger", "Triggerable", "RangedAttack", "Hit", "Projectile", "Attack", "DetonatesAfterTime", "Area", "AttackInPlace", "Fragment", "Physical", "Cooldown"],
+        [20.0, 22.0, 24.0, 26.0, 28.0, 31.0, 33.0, 35.0, 36.0, 38.0, 40.0, 42.0, 44.0, 47.0, 49.0, 51.0, 54.0, 57.0, 59.0, 62.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5],
+    ))
+    // Other Ranged Attacks: Glacial Lance (GlacialLancePlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Glacial Lance", "Metadata/Items/Gems/SkillGemGlacialLance", 7i32, WC_SPEARS,
+        0.6, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.8, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Area", "Cold", "Projectile", "Spear", "ProjectileSpeed", "ProjectilesFromUser", "UsableWhileMoving", "Barrageable", "UsableWhileMounted", "Duration", "ConsumesCharges", "SkillConsumesFrenzyChargesOnUse", "ProjectilesNumberModifiersNotApplied", "MirageArcherCanUse"],
+        [130.0, 143.0, 157.0, 171.0, 185.0, 199.0, 213.0, 226.0, 237.0, 249.0, 261.0, 274.0, 288.0, 303.0, 318.0, 334.0, 350.0, 368.0, 386.0, 405.0],
+        [8.0, 9.0, 10.0, 12.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 28.0, 31.0, 33.0, 37.0, 40.0, 43.0, 47.0, 51.0, 55.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Other Ranged Attacks: Ice Fragments (IceFragmentsPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Ice Fragments", "Metadata/Items/Gems/SkillGemIceFragments", 0i32, 0u32,
+        1.0, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 1.0, 0.0, 0.0,
+        ["InbuiltTrigger", "Triggered", "Triggerable", "Hit", "Projectile", "ProjectileNoCollision", "DetonatesAfterTime", "Area", "Cold", "AttackInPlace", "Fragment", "IceFragment", "Attack", "RangedAttack"],
+        [45.0, 49.0, 54.0, 59.0, 64.0, 69.0, 74.0, 78.0, 82.0, 86.0, 90.0, 95.0, 100.0, 105.0, 110.0, 115.0, 121.0, 127.0, 134.0, 140.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5],
+    ))
+    // Other Ranged Attacks: Lightning Spear (LightningSpearPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Lightning Spear", "Metadata/Items/Gems/SkillGemLightningSpear", 3i32, WC_SPEARS,
+        0.6, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.8, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectileSpeed", "ProjectilesFromUser", "Lightning", "Area", "UsableWhileMoving", "Barrageable", "Spear", "UsableWhileMounted", "ConsumesCharges", "SkillConsumesFrenzyChargesOnUse", "MirageArcherCanUse"],
+        [110.0, 121.0, 133.0, 145.0, 157.0, 168.0, 180.0, 191.0, 201.0, 211.0, 221.0, 232.0, 244.0, 256.0, 269.0, 282.0, 296.0, 311.0, 327.0, 343.0],
+        [6.0, 7.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 17.0, 19.0, 21.0, 23.0, 25.0, 28.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Other Ranged Attacks: Molten Shower (TriggeredMoltenShowerPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Molten Shower", "Metadata/Items/Gems/SkillGemMoltenShower", 0i32, 0u32,
+        1.0, 1.0, 0.0, 0.25, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.8, 0.0, 0.0, 0.0,
+        ["Triggerable", "Triggered", "InbuiltTrigger", "Hit", "Area", "Fire", "Attack", "Projectile", "ProjectileNoCollision", "NoAttackOrCastTime", "AttackInPlace", "Cooldown", "Instant"],
+        [50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 80.0, 84.0, 88.0, 92.0, 95.0, 99.0, 103.0, 107.0, 111.0, 115.0, 119.0, 123.0, 128.0, 132.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Other Ranged Attacks: Spear Throw (SpearThrowPlayer in other.lua)
+    out.push(make_ranged_skill(
+        "Spear Throw", "Metadata/Items/Gems/SkillGemPlayerDefaultSpearThrow", 0i32, WC_SPEARS,
+        0.7, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 0i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "Projectile", "ProjectilesFromUser", "ProjectileSpeed", "RangedAttack", "UsableWhileMoving", "Barrageable", "Spear", "UsableWhileMounted", "ConsumesCharges", "SkillConsumesFrenzyChargesOnUse", "Area"],
+        [125.0, 138.0, 151.0, 165.0, 178.0, 191.0, 205.0, 217.0, 228.0, 239.0, 251.0, 264.0, 277.0, 291.0, 305.0, 321.0, 337.0, 354.0, 371.0, 390.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Other Ranged Attacks: Spear of Solaris (SpearOfSolarisPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Spear of Solaris", "Metadata/Items/Gems/SkillGemSpearOfSolaris", 13i32, WC_SPEARS,
+        1.0, 1.0, 1.4, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.75, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "Area", "Projectile", "Fire", "RangedAttack", "Spear", "Sustained", "ProjectilesNumberModifiersNotApplied", "CreatesGroundEffect", "GroundTargetedProjectile", "CannotChain", "Rain", "HasUsageCondition", "CanGainGlory"],
+        [150.0, 165.0, 183.0, 200.0, 218.0, 236.0, 255.0, 273.0, 290.0, 308.0, 328.0, 350.0, 374.0, 399.0, 427.0, 458.0, 492.0, 528.0, 568.0, 612.0],
+        [13.0, 15.0, 17.0, 20.0, 23.0, 25.0, 28.0, 31.0, 35.0, 39.0, 42.0, 47.0, 51.0, 56.0, 61.0, 66.0, 72.0, 78.0, 84.0, 91.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Other Ranged Attacks: Storm Lance (StormLancePlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Storm Lance", "Metadata/Items/Gems/SkillGemStormLance", 5i32, WC_SPEARS,
+        0.6, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.3, 0.0,
+        ["Projectile", "ProjectilesFromUser", "Lightning", "Hit", "Attack", "Area", "UsableWhileMoving", "Spear", "Barrageable", "RangedAttack", "UsableWhileMounted", "Sustained", "Limit", "Duration", "ConsumesCharges", "SkillConsumesFrenzyChargesOnUse", "CreatesGroundEffect", "MirageArcherCanUse"],
+        [60.0, 66.0, 73.0, 79.0, 85.0, 92.0, 98.0, 104.0, 109.0, 115.0, 121.0, 127.0, 133.0, 140.0, 147.0, 154.0, 162.0, 170.0, 178.0, 187.0],
+        [6.0, 7.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 17.0, 19.0, 21.0, 23.0, 25.0, 28.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Trail of Caltrops is owned by ggpk_supplemental_skills() in gem_loader.blood.
+    // Other Ranged Attacks: Twister (TwisterPlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Twister", "Metadata/Items/Gems/SkillGemTwister", 1i32, WC_SPEARS,
+        0.8, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "Area", "Duration", "Spear", "Projectile", "Barrageable", "UsableWhileMoving", "RangedAttack", "CannotTerrainChain", "Wind", "InteractsWithElementalGround", "MirageArcherCanUse"],
+        [65.0, 71.0, 78.0, 85.0, 92.0, 98.0, 104.0, 110.0, 114.0, 119.0, 124.0, 129.0, 134.0, 139.0, 144.0, 150.0, 155.0, 160.0, 166.0, 171.0],
+        [4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 15.0, 16.0, 18.0, 19.0, 21.0, 23.0, 25.0, 27.0, 30.0, 32.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+    // Other Ranged Attacks: Whirlwind Lance (WhirlwindLancePlayer in act_dex.lua)
+    out.push(make_ranged_skill(
+        "Whirlwind Lance", "Metadata/Items/Gems/SkillGemWhirlwindLance", 11i32, WC_SPEARS,
+        0.6, 1.0, 0.0, 0.0, 0.0, false,
+        0i32, 1i32, 0i32,
+        0.0, 0.0, 0.0, 0.0,
+        ["Attack", "Hit", "RangedAttack", "Projectile", "ProjectileSpeed", "ProjectilesFromUser", "Area", "UsableWhileMoving", "Limit", "Barrageable", "Spear", "UsableWhileMounted", "Duration", "ConsumesCharges", "SkillConsumesFrenzyChargesOnUse", "Wind", "InteractsWithElementalGround", "MirageArcherCanUse"],
+        [110.0, 121.0, 133.0, 145.0, 157.0, 168.0, 180.0, 191.0, 201.0, 211.0, 221.0, 232.0, 244.0, 256.0, 269.0, 282.0, 296.0, 311.0, 327.0, 343.0],
+        [6.0, 7.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 17.0, 19.0, 21.0, 23.0, 25.0, 28.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    ))
+}

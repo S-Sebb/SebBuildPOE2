@@ -1,0 +1,586 @@
+// Pure-Blood PoE2 1.0.1 Shapeshift/Demonflame, Totem, Offering & Minion Army simulation engine.
+// Priority 1 GGPK constants from PoB2 0.28 Data/Misc.lua, Data/Minions.lua, and Data/Skills/*.lua.
+namespace sebbuild.poe_sim_timeline
+
+pub const MAX_TOTEM_SLOTS: u64 = 10u64
+pub const DEMONFLAME_MAX_STACKS: i32 = 10i32
+pub const DEMONFLAME_SPELL_MORE_PCT_PER_STACK: f64 = 3.0
+
+// Exact PoB2 0.28 `src/Data/Misc.lua` (`data.monsterDamageTable`), levels 1..100.
+priv const MONSTER_DAMAGE_TABLE: [f64; 100] = [
+    9.16, 10.26, 11.39, 12.57, 13.78, 15.03, 16.32, 17.65, 19.02, 20.44,
+    21.90, 23.41, 24.97, 26.57, 28.23, 29.93, 31.69, 33.50, 35.37, 37.29,
+    39.27, 41.31, 43.41, 45.57, 47.80, 50.09, 52.45, 54.88, 57.37, 59.94,
+    62.59, 65.31, 68.10, 70.98, 73.94, 76.98, 80.11, 83.32, 86.63, 90.02,
+    93.51, 97.10, 100.79, 104.57, 108.46, 112.46, 116.57, 120.78, 125.12, 129.56,
+    134.13, 138.82, 143.64, 148.58, 153.66, 158.87, 164.21, 169.70, 175.34, 181.12,
+    187.05, 193.14, 199.38, 205.79, 212.36, 219.11, 226.03, 233.12, 240.40, 247.86,
+    255.52, 263.37, 271.42, 279.68, 288.14, 296.82, 305.72, 314.84, 324.19, 333.78,
+    343.60, 353.67, 364.00, 374.58, 385.42, 396.53, 407.92, 419.58, 431.54, 443.79,
+    456.34, 469.20, 482.38, 495.87, 509.70, 523.86, 538.37, 553.23, 568.46, 584.05,
+]
+
+// Exact PoB2 0.28 `src/Data/Misc.lua` (`data.monsterLifeTable`), levels 1..100.
+priv const MONSTER_LIFE_TABLE: [f64; 100] = [
+    15.00, 20.00, 24.00, 28.00, 33.00, 38.00, 45.00, 50.00, 58.00, 67.00,
+    78.00, 89.00, 103.00, 118.00, 134.00, 158.00, 178.00, 200.00, 224.00, 249.00,
+    276.00, 305.00, 335.00, 366.00, 400.00, 434.00, 472.00, 510.00, 551.00, 593.00,
+    637.00, 683.00, 731.00, 790.00, 853.00, 921.00, 995.00, 1074.00, 1160.00, 1253.00,
+    1353.00, 1462.00, 1578.00, 1705.00, 1841.00, 1967.00, 2101.00, 2244.00, 2395.00, 2556.00,
+    2726.00, 2909.00, 3102.00, 3307.00, 3525.00, 3756.00, 4002.00, 4264.00, 4540.00, 4834.00,
+    5147.00, 5478.00, 5829.00, 6203.00, 6555.00, 7079.00, 7646.00, 8257.00, 8918.00, 11148.00,
+    11984.00, 12882.00, 13849.00, 14887.00, 18609.00, 20005.00, 21505.00, 23118.00, 24852.00, 31065.00,
+    31997.00, 32956.00, 33945.00, 34963.00, 36012.00, 37093.00, 38206.00, 39352.00, 40532.00, 41748.00,
+    43001.00, 44291.00, 45619.00, 46988.00, 48398.00, 49850.00, 51345.00, 52885.00, 54472.00, 56106.00,
+]
+
+pub fn monster_base_damage(level: i32) -> f64 {
+    let idx = std.num.clamp(level - 1i32, 0i32, 99i32).to_u64()
+    MONSTER_DAMAGE_TABLE[idx]
+}
+
+pub fn monster_base_life(level: i32) -> f64 {
+    let idx = std.num.clamp(level - 1i32, 0i32, 99i32).to_u64()
+    MONSTER_LIFE_TABLE[idx]
+}
+
+// ---------------------------------------------------------------------------
+// 1. Shapeshift forms & Demon Form (Demonflame stacks + Life degen drawback)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq, Show)
+pub enum ShapeshiftForm {
+    Human,
+    Bear,
+    Wolf,
+    Wyvern,
+    Demon,
+}
+
+@derive(Copy, Eq)
+pub struct DemonFormConfig {
+    pub enabled: bool = false,
+    pub gem_lv: i32 = 1i32,
+    pub cast_speed_pct: f64 = 12.0,
+    pub life_loss_per_min_per_stack: f64 = 48.0,
+    pub spell_more_pct_per_stack: f64 = DEMONFLAME_SPELL_MORE_PCT_PER_STACK,
+    pub max_stacks: i32 = DEMONFLAME_MAX_STACKS,
+    pub max_life: f64 = 1000.0,
+    pub life_regen_per_s: f64 = 0.0,
+}
+
+pub fn DemonFormConfig.empty() -> DemonFormConfig {
+    DemonFormConfig {}
+}
+
+@derive(Copy, Eq)
+pub struct DemonFormState {
+    pub active: bool = false,
+    pub reverted: bool = false,
+    pub stacks: i32 = 0i32,
+    pub stack_timer_s: f64 = 0.0,
+    pub life_cur: f64 = 1000.0,
+    pub life_degen_per_s: f64 = 0.0,
+    pub spell_more_mult: f64 = 1.0,
+    pub active_s: f64 = 0.0,
+}
+
+pub fn DemonFormState.empty() -> DemonFormState {
+    DemonFormState {}
+}
+
+// Exact GGPK per-level Demon Form life loss per minute per stack (`other.lua:DemonFormPlayer`).
+priv const DEMON_FORM_LIFE_LOSS_TBL: [f64; 20] = [
+    48.0, 64.0, 72.0, 100.0, 128.0, 144.0, 160.0, 180.0, 210.0, 244.0,
+    308.0, 346.0, 394.0, 454.0, 518.0, 585.0, 780.0, 848.0, 980.0, 1112.0,
+]
+
+pub fn demon_form_life_loss_per_min(gem_lv: i32) -> f64 {
+    DEMON_FORM_LIFE_LOSS_TBL[std.num.clamp(gem_lv - 1i32, 0i32, 19i32).to_u64()]
+}
+
+// Exact GGPK per-level Demon Form cast speed % (`other.lua:DemonFormPlayer`).
+priv const DEMON_FORM_CAST_SPEED_TBL: [f64; 20] = [
+    12.0, 13.0, 13.0, 14.0, 15.0, 15.0, 16.0, 17.0, 17.0, 18.0,
+    19.0, 20.0, 20.0, 21.0, 22.0, 22.0, 23.0, 24.0, 24.0, 25.0,
+]
+
+pub fn demon_form_cast_speed_pct(gem_lv: i32) -> f64 {
+    DEMON_FORM_CAST_SPEED_TBL[std.num.clamp(gem_lv - 1i32, 0i32, 19i32).to_u64()]
+}
+
+pub fn step_demon_form(cfg: DemonFormConfig, mut st: DemonFormState, dt: f64) {
+    if !cfg.enabled || st.reverted || dt <= 0.0 {
+        st.life_degen_per_s = 0.0
+        st.spell_more_mult = 1.0
+        return
+    }
+    if !st.active {
+        st.active = true
+        st.life_cur = std.f64.max(1.0, cfg.max_life)
+    }
+    st.stack_timer_s = st.stack_timer_s + dt
+    while st.stack_timer_s >= 1.0 {
+        st.stack_timer_s = st.stack_timer_s - 1.0
+        if st.stacks < cfg.max_stacks {
+            st.stacks = st.stacks + 1i32
+        }
+    }
+    let degen = st.stacks.to_f64() * (cfg.life_loss_per_min_per_stack / 60.0)
+    st.life_degen_per_s = degen
+    let net_loss = (degen - cfg.life_regen_per_s) * dt
+    st.life_cur = std.f64.min(cfg.max_life, st.life_cur - net_loss)
+    if st.life_cur <= 1.0 {
+        st.life_cur = 1.0
+        st.active = false
+        st.reverted = true
+        st.life_degen_per_s = 0.0
+        st.spell_more_mult = 1.0
+        return
+    }
+    st.active_s = st.active_s + dt
+    st.spell_more_mult = 1.0 + (st.stacks.to_f64() * cfg.spell_more_pct_per_stack) / 100.0
+}
+
+// Lunar Blessing (`act_str.lua:WolfLunarBlessingPlayer`): 5.0s base + 0.2s per Rage spent, 22.0s CD.
+@derive(Copy, Eq)
+pub struct LunarBlessingConfig {
+    pub enabled: bool = false,
+    pub cold_gain_pct: f64 = 40.0,
+    pub rage_spent: f64 = 0.0,
+    pub cooldown_s: f64 = 22.0,
+}
+
+pub fn lunar_blessing_duration_s(rage_spent: f64) -> f64 {
+    5.0 + std.f64.max(0.0, rage_spent) * 0.2
+}
+
+pub fn lunar_blessing_cold_gain_pct(gem_lv: i32) -> f64 {
+    39.0 + std.num.clamp(gem_lv, 1i32, 20i32).to_f64()
+}
+
+// ---------------------------------------------------------------------------
+// 2. Totem placement, limit, duration & attack/cast simulation (all 9 totems)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq, Show)
+pub enum TotemSkillKind {
+    None,
+    AncestralWarrior,
+    Shockwave,
+    ArtilleryBallista,
+    SiegeBallista,
+    DarkEffigy,
+    BurningEffigy,
+    MortarCannon,
+    SpellTotem,
+    IzarosPrototype,
+}
+
+pub fn totem_base_duration_s(kind: TotemSkillKind) -> f64 {
+    match kind {
+        .AncestralWarrior | .DarkEffigy | .BurningEffigy | .SpellTotem => 8.0,
+        .Shockwave | .ArtilleryBallista | .SiegeBallista | .MortarCannon => 12.0,
+        .IzarosPrototype => 10.0,
+        .None => 0.0,
+    }
+}
+
+pub fn totem_kind_from_name(name: str) -> TotemSkillKind {
+    match sebbuild.poe_types.norm_key(name) {
+        "ancestral warrior totem" => .AncestralWarrior,
+        "shockwave totem" => .Shockwave,
+        "artillery ballista" => .ArtilleryBallista,
+        "siege ballista" => .SiegeBallista,
+        "dark effigy" => .DarkEffigy,
+        "burning effigy" => .BurningEffigy,
+        "mortar cannon" => .MortarCannon,
+        "spell totem" => .SpellTotem,
+        "izaro's prototype" => .IzarosPrototype,
+        _ => .None,
+    }
+}
+
+@derive(Copy, Eq)
+pub struct TotemConfig {
+    pub enabled: bool = false,
+    pub kind: TotemSkillKind = .None,
+    pub limit: i32 = 1i32,
+    pub duration_s: f64 = 12.0,
+    pub place_time_s: f64 = 0.6,
+    pub attack_interval_s: f64 = 1.0,
+    pub hit_dmg: f64 = 0.0,
+    pub power_charges_consumed: i32 = 0i32,
+    pub endurance_charges_consumed: i32 = 0i32,
+}
+
+pub fn TotemConfig.empty() -> TotemConfig {
+    TotemConfig {}
+}
+
+@derive(Copy, Eq)
+pub struct TotemSlot {
+    pub active: bool = false,
+    pub remaining_s: f64 = 0.0,
+    pub action_cd_s: f64 = 0.0,
+}
+
+@derive(Eq)
+pub struct TotemState {
+    pub slots: [TotemSlot; 10] = [TotemSlot {}; 10],
+    pub active_count: i32 = 0i32,
+    pub next_place_cd_s: f64 = 0.0,
+    pub next_replace_idx: u64 = 0u64,
+    pub total_dmg: f64 = 0.0,
+    pub total_hits: i32 = 0i32,
+    pub elapsed_s: f64 = 0.0,
+}
+
+pub fn TotemState.empty() -> TotemState {
+    TotemState {}
+}
+
+pub fn effective_totem_limit(cfg: TotemConfig) -> i32 {
+    match cfg.kind {
+        .AncestralWarrior => std.num.clamp(cfg.limit, 1i32, 10i32),
+        .None => 0i32,
+        _ => std.num.clamp(cfg.limit, 1i32, 10i32),
+    }
+}
+
+pub fn effective_totem_duration_s(cfg: TotemConfig) -> f64 {
+    let base = if cfg.duration_s > 0.0 { cfg.duration_s } else { totem_base_duration_s(cfg.kind) }
+    match cfg.kind {
+        // Spell Totem: +20% more totem duration per Endurance Charge consumed (`act_str.lua`).
+        .SpellTotem => base * (1.0 + 0.20 * cfg.endurance_charges_consumed.to_f64()),
+        _ => base,
+    }
+}
+
+pub fn effective_totem_hit_dmg(cfg: TotemConfig) -> f64 {
+    match cfg.kind {
+        // Spell Totem: +20% more damage per Power Charge consumed (`act_str.lua`).
+        .SpellTotem => cfg.hit_dmg * (1.0 + 0.20 * cfg.power_charges_consumed.to_f64()),
+        _ => cfg.hit_dmg,
+    }
+}
+
+pub fn step_totems(cfg: TotemConfig, mut st: TotemState, dt: f64) {
+    if !cfg.enabled || dt <= 0.0 { return }
+    let lim = effective_totem_limit(cfg)
+    if lim <= 0i32 { return }
+    let lim_u = lim.to_u64()
+    let dur = std.f64.max(0.1, effective_totem_duration_s(cfg))
+    let atk_iv = std.f64.max(0.05, cfg.attack_interval_s)
+    let hit_d = effective_totem_hit_dmg(cfg)
+
+    // Clear any stale slots beyond the current limit so `limit` is always strictly enforced.
+    for i in lim_u..MAX_TOTEM_SLOTS {
+        st.slots[i] = TotemSlot {}
+    }
+
+    // Auto-place up to limit respecting place_time_s.
+    st.next_place_cd_s = st.next_place_cd_s - dt
+    if st.next_place_cd_s <= 0.0 {
+        let empty_idx = lim_u
+        for i in 0u64..lim_u {
+            if !st.slots[i].active {
+                empty_idx = i
+                break
+            }
+        }
+        if empty_idx < lim_u {
+            st.slots[empty_idx] = TotemSlot { active: true, remaining_s: dur, action_cd_s: 0.0 }
+            st.next_place_cd_s = std.f64.max(0.1, cfg.place_time_s)
+        } else {
+            st.next_place_cd_s = 0.0
+        }
+    }
+
+    // Tick active totems for duration expiry and attacks/casts.
+    let active_n = 0i32
+    for i in 0u64..lim_u {
+        if !st.slots[i].active { continue }
+        let active_dt = std.f64.min(dt, st.slots[i].remaining_s)
+        st.slots[i].remaining_s = st.slots[i].remaining_s - dt
+        if st.slots[i].remaining_s <= 0.0 {
+            st.slots[i].active = false
+            st.slots[i].remaining_s = 0.0
+        } else {
+            active_n = active_n + 1i32
+        }
+        st.slots[i].action_cd_s = st.slots[i].action_cd_s - active_dt
+        while st.slots[i].action_cd_s <= 0.0 {
+            st.slots[i].action_cd_s = st.slots[i].action_cd_s + atk_iv
+            if hit_d > 0.0 {
+                st.total_dmg = st.total_dmg + hit_d
+                st.total_hits = st.total_hits + 1i32
+            }
+        }
+    }
+    st.active_count = active_n
+    st.elapsed_s = st.elapsed_s + dt
+}
+
+/// Pure autonomous totem DPS accumulated so far (`total_dmg / elapsed_s`).
+/// Callers simulating a primary Totem skill must replace `st.total_direct_dmg`
+/// with `st.totem_minion.totem.total_dmg` rather than summing both.
+pub fn totem_autonomous_dps(st: TotemState) -> f64 {
+    if st.elapsed_s > 0.0 {
+        st.total_dmg / st.elapsed_s
+    } else {
+        0.0
+    }
+}
+
+/// True when `cfg` models an autonomous primary Totem whose damage should replace
+/// `st.total_direct_dmg` instead of being summed on top of it.
+pub fn totem_is_primary_replacement(cfg: TotemMinionConfig) -> bool {
+    cfg.enabled && cfg.totem.enabled && cfg.totem.kind != .None
+}
+
+// ---------------------------------------------------------------------------
+// 3. Offerings (Bone / Pain / Soul — exact GGPK PoB2 0.28 curves)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq)
+pub struct OfferingConfig {
+    pub has_bone: bool = false,
+    pub bone_lv: i32 = 1i32,
+    pub has_pain: bool = false,
+    pub pain_lv: i32 = 1i32,
+    pub has_soul: bool = false,
+    pub soul_lv: i32 = 1i32,
+}
+
+pub fn OfferingConfig.empty() -> OfferingConfig {
+    OfferingConfig {}
+}
+
+// Bone Offering (`act_int.lua:BoneOfferingPlayer`): -15%..-25% final damage taken (8s).
+priv const BONE_OFFERING_TBL: [f64; 20] = [
+    -15.0, -16.0, -16.0, -17.0, -17.0, -18.0, -18.0, -19.0, -19.0, -20.0,
+    -20.0, -21.0, -21.0, -22.0, -22.0, -23.0, -23.0, -24.0, -24.0, -25.0,
+]
+
+pub fn bone_offering_dmg_taken_final_pct(gem_lv: i32) -> f64 {
+    BONE_OFFERING_TBL[std.num.clamp(gem_lv - 1i32, 0i32, 19i32).to_u64()]
+}
+
+// Pain Offering (`act_int.lua:PainOfferingPlayer`): +20..29% speed, +20..58% dmg (6s).
+priv const PAIN_OFFERING_SPEED_TBL: [f64; 20] = [
+    20.0, 20.0, 21.0, 21.0, 22.0, 22.0, 23.0, 23.0, 24.0, 24.0,
+    25.0, 25.0, 26.0, 26.0, 27.0, 27.0, 28.0, 28.0, 29.0, 29.0,
+]
+
+pub fn pain_offering_speed_pct(gem_lv: i32) -> f64 {
+    PAIN_OFFERING_SPEED_TBL[std.num.clamp(gem_lv - 1i32, 0i32, 19i32).to_u64()]
+}
+
+pub fn pain_offering_dmg_pct(gem_lv: i32) -> f64 {
+    18.0 + 2.0 * std.num.clamp(gem_lv, 1i32, 20i32).to_f64()
+}
+
+// Soul Offering (`act_int.lua:SoulOfferingPlayer`): +20..77% spell damage (6s).
+pub fn soul_offering_spell_dmg_pct(gem_lv: i32) -> f64 {
+    17.0 + 3.0 * std.num.clamp(gem_lv, 1i32, 20i32).to_f64()
+}
+
+// ---------------------------------------------------------------------------
+// 4. Minion & Companion army engine (exact GGPK `Data/Minions.lua` stats)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq, Show)
+pub enum MinionKind {
+    None,
+    SkeletalWarrior,
+    SkeletalSniper,
+    SkeletalArsonist,
+    SkeletalFrostMage,
+    SkeletalStormMage,
+    SkeletalReaver,
+    SkeletalCleric,
+    SkeletalBrute,
+    RagingSpirits,
+    RaiseZombie,
+    RaiseHusk,
+    Unearth,
+    RavenousSwarm,
+    WolfPack,
+    WerewolfPack,
+    InfernalHound,
+    RhoaMount,
+    ManifestWeapon,
+}
+
+pub fn minion_kind_from_name(name: str) -> MinionKind {
+    match sebbuild.poe_types.norm_key(name) {
+        "skeletal warrior" => .SkeletalWarrior,
+        "skeletal sniper" => .SkeletalSniper,
+        "skeletal arsonist" => .SkeletalArsonist,
+        "skeletal frost mage" => .SkeletalFrostMage,
+        "skeletal storm mage" => .SkeletalStormMage,
+        "skeletal reaver" => .SkeletalReaver,
+        "skeletal cleric" => .SkeletalCleric,
+        "skeletal brute" => .SkeletalBrute,
+        "raging spirits" => .RagingSpirits,
+        "raise zombie" => .RaiseZombie,
+        "raise husk" => .RaiseHusk,
+        "unearth" => .Unearth,
+        "ravenous swarm" => .RavenousSwarm,
+        "wolf pack" => .WolfPack,
+        "werewolf pack" => .WerewolfPack,
+        "summon infernal hound" => .InfernalHound,
+        "rhoa mount" => .RhoaMount,
+        "manifest weapon" => .ManifestWeapon,
+        _ => .None,
+    }
+}
+
+// Exact GGPK `(life_mult, dmg_mult, attack_time_s)` from PoB2 0.28 `Data/Minions.lua`.
+pub fn minion_base_stats(kind: MinionKind) -> (f64, f64, f64) {
+    match kind {
+        .SkeletalWarrior => (0.88, 0.70, 1.00),
+        .SkeletalSniper => (0.55, 1.15, 1.50),
+        .SkeletalArsonist => (0.55, 0.70, 1.00),
+        .SkeletalFrostMage => (0.53, 0.60, 1.00),
+        .SkeletalStormMage => (0.53, 0.65, 1.00),
+        .SkeletalReaver => (0.70, 0.46, 0.83),
+        .SkeletalCleric => (0.53, 0.65, 1.00),
+        .SkeletalBrute => (1.20, 2.40, 1.75),
+        .RagingSpirits => (0.25, 0.70, 1.00),
+        .RaiseZombie => (0.70, 0.75, 1.25),
+        .RaiseHusk => (0.70, 0.75, 1.25),
+        .Unearth => (0.35, 0.75, 1.06),
+        .RavenousSwarm => (0.70, 0.84, 0.70),
+        .WolfPack => (1.10, 0.70, 0.80),
+        .WerewolfPack => (1.10, 0.85, 0.80),
+        .InfernalHound => (0.88, 1.25, 0.75),
+        .RhoaMount => (2.00, 2.00, 1.23),
+        .ManifestWeapon => (1.50, 1.50, 1.00),
+        .None => (0.0, 0.0, 1.0),
+    }
+}
+
+pub fn minion_count_for_spirit(available_spirit: f64, unit_spirit: f64, free_count: i32, hard_limit: i32) -> i32 {
+    let base = if free_count > 0i32 { free_count } else { 0i32 }
+    let paid = if unit_spirit > 0.0 && available_spirit > 0.0 {
+        (available_spirit / unit_spirit).to_i32()
+    } else {
+        0i32
+    }
+    let total = base + paid
+    if hard_limit > 0i32 && total > hard_limit { hard_limit } else { total }
+}
+
+@derive(Copy, Eq)
+pub struct MinionGroupConfig {
+    pub kind: MinionKind = .None,
+    pub minion_lv: i32 = 1i32,
+    pub count: i32 = 0i32,
+    pub inc_dmg_pct: f64 = 0.0,
+    pub inc_speed_pct: f64 = 0.0,
+    pub more_dmg_mult: f64 = 1.0,
+    pub player_str: f64 = 0.0,
+    pub player_dex: f64 = 0.0,
+    pub is_empowered: bool = false,
+}
+
+pub fn MinionGroupConfig.empty() -> MinionGroupConfig {
+    MinionGroupConfig {}
+}
+
+pub fn compute_minion_group_dps(
+    grp: MinionGroupConfig,
+    offer: OfferingConfig,
+    lunar: LunarBlessingConfig,
+) -> f64 {
+    if grp.kind == .None || grp.count <= 0i32 { return 0.0 }
+    let (life_m, dmg_m, atk_t) = minion_base_stats(grp.kind)
+    let lv = std.num.clamp(grp.minion_lv, 1i32, 100i32)
+    let base_dmg = monster_base_damage(lv) * dmg_m
+    let base_life = monster_base_life(lv) * life_m
+
+    let inc_dmg = grp.inc_dmg_pct
+    let inc_spd = grp.inc_speed_pct
+    let more_m = std.f64.max(0.0, grp.more_dmg_mult)
+
+    // Manifest Weapon scales +1% dmg per STR and +1% AS per 3 DEX (`other.lua:ManifestWeaponPlayer`).
+    if grp.kind == .ManifestWeapon {
+        inc_dmg = inc_dmg + grp.player_str
+        inc_spd = inc_spd + grp.player_dex / 3.0
+    }
+    // Pain Offering buffs minion damage and attack/cast speed (`act_int.lua:PainOfferingPlayer`).
+    if offer.has_pain {
+        inc_dmg = inc_dmg + pain_offering_dmg_pct(offer.pain_lv)
+        inc_spd = inc_spd + pain_offering_speed_pct(offer.pain_lv)
+    }
+    // Lunar Blessing grants Wolves % all damage gained as Cold (`act_str.lua:WolfLunarBlessingPlayer`).
+    if lunar.enabled && (grp.kind == .WolfPack || grp.kind == .WerewolfPack) {
+        more_m = more_m * (1.0 + lunar.cold_gain_pct / 100.0)
+    }
+    // Raise Zombie empowered by Power Charge (`act_int.lua:RaiseZombiePlayer`).
+    if grp.kind == .RaiseZombie && grp.is_empowered {
+        more_m = more_m * (1.0 + (100.0 + (lv.to_f64() * 7.65)) / 100.0)
+    }
+
+    let aps = (1.0 / std.f64.max(0.05, atk_t)) * std.f64.max(0.1, 1.0 + inc_spd / 100.0)
+    let hit_dps = base_dmg * std.f64.max(0.0, 1.0 + inc_dmg / 100.0) * more_m * aps
+    // Infernal Hound also burns enemies in 2.5m for 20% of its max Life per second (`other.lua`).
+    let aura_dps = if grp.kind == .InfernalHound { base_life * 0.20 } else { 0.0 }
+    (hit_dps + aura_dps) * grp.count.to_f64()
+}
+
+// ---------------------------------------------------------------------------
+// 5. Combined Totem / Minion / Offering / Demon Form timeline bundle
+// ---------------------------------------------------------------------------
+@derive(Eq)
+pub struct TotemMinionConfig {
+    pub enabled: bool = false,
+    pub demon_form: DemonFormConfig = DemonFormConfig.empty(),
+    pub lunar: LunarBlessingConfig = LunarBlessingConfig {},
+    pub totem: TotemConfig = TotemConfig.empty(),
+    pub offering: OfferingConfig = OfferingConfig.empty(),
+    pub minion: MinionGroupConfig = MinionGroupConfig.empty(),
+    pub has_grim_feast: bool = false,
+    pub has_sacrifice: bool = false,
+    pub has_cast_on_minion_death: bool = false,
+}
+
+pub fn TotemMinionConfig.empty() -> TotemMinionConfig {
+    TotemMinionConfig {}
+}
+
+@derive(Eq)
+pub struct TotemMinionState {
+    pub demon_form: DemonFormState = DemonFormState.empty(),
+    pub totem: TotemState = TotemState.empty(),
+    pub total_minion_dmg: f64 = 0.0,
+    pub elapsed_s: f64 = 0.0,
+    pub soul_offering_spell_inc_pct: f64 = 0.0,
+    pub bone_offering_dmg_taken_pct: f64 = 0.0,
+    pub grim_remnant_life_stored: f64 = 0.0,
+}
+
+pub fn TotemMinionState.empty() -> TotemMinionState {
+    TotemMinionState {}
+}
+
+pub fn step_totem_minion_dt(cfg: TotemMinionConfig, mut st: TotemMinionState, dt: f64) {
+    if !cfg.enabled || dt <= 0.0 { return }
+    step_demon_form(cfg.demon_form, mut st.demon_form, dt)
+    step_totems(cfg.totem, mut st.totem, dt)
+    let m_dps = compute_minion_group_dps(cfg.minion, cfg.offering, cfg.lunar)
+    st.total_minion_dmg = st.total_minion_dmg + m_dps * dt
+    st.soul_offering_spell_inc_pct = if cfg.offering.has_soul {
+        soul_offering_spell_dmg_pct(cfg.offering.soul_lv)
+    } else {
+        0.0
+    }
+    st.bone_offering_dmg_taken_pct = if cfg.offering.has_bone {
+        bone_offering_dmg_taken_final_pct(cfg.offering.bone_lv)
+    } else {
+        0.0
+    }
+    if cfg.has_grim_feast && cfg.minion.count > 0i32 {
+        let (lm, _, _) = minion_base_stats(cfg.minion.kind)
+        st.grim_remnant_life_stored = monster_base_life(cfg.minion.minion_lv) * lm * 0.35
+    }
+    st.elapsed_s = st.elapsed_s + dt
+}

@@ -1,0 +1,139 @@
+namespace sebbuild.poe_optimizer
+
+test "Run 185 leech and elemental links are reconsidered after tree and gear swaps" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let st = make_test_stage_result(10i32, "Chase", 90.0).state
+        let hoc = sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Chayula", role: "herald", supports: ["Life Leech III"],
+        }
+        st.skills = [hoc.clone()]
+        st.asc_nodes = []
+        assert has_stale_supports(world.gems, st)
+        let ll = sebbuild.poe_gems.get_support_by_name(world.gems, "Life Leech III") ?? 65535u16
+        let phys = sebbuild.poe_gems.get_support_by_name(world.gems, "Brutality II") ?? 65535u16
+        assert !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, st, hoc, [ll])
+        assert sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, st, hoc, [ll, phys])
+        st.asc_nodes = [25781i32]
+        assert !has_stale_supports(world.gems, st)
+        st.skills[0u64].name = "Herald of Ash"
+        assert has_stale_supports(world.gems, st)
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Herald of Thunder", role: "herald",
+                supports: ["Elemental Armament II", "Elemental Focus", "Elemental Penetration", "Fire Attunement", "Concentrated Area"],
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "War Banner", role: "banner", supports: ["Subjugation", "Prolonged Duration I", "Efficiency II"],
+            },
+        ]
+        st.items = []
+        assert !has_stale_supports(world.gems, st)
+        st.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, name: "Original Sin", base_name: "Amethyst Ring", rarity: .Unique,
+        })
+        assert has_stale_supports(world.gems, st)
+        let (clean, changed) = strip_invalid_supports_for_state(world, st)
+        assert changed && !has_stale_supports(world.gems, clean)
+        assert clean.skills[0u64].supports.len() == 2u64
+        assert clean.skills[0u64].supports.contains("Fire Attunement")
+        assert clean.skills[0u64].supports.contains("Concentrated Area")
+        assert clean.skills[1u64].supports.len() == 1u64
+        assert clean.skills[1u64].supports.contains("Prolonged Duration I")
+        st.skills.push(sebbuild.poe_types.EquippedSkill { name: "Herald of Ash" })
+        assert sebbuild.poe_opt_skills_spirit.herald_support_allowed(world.gems, st, st.skills[1u64], "Subjugation")
+        st.items = []
+        assert !has_stale_supports(world.gems, st)
+    }
+}
+
+test "Run 190 Efficiency cannot reduce the cost of Dreamer's Wrath" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let st = make_test_stage_result(10i32, "Chase", 90.0).state
+        let hoc = sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Chayula", role: "herald", granted_by_asc: true,
+            supports: ["Deliberation", "Chaos Mastery", "Defy II", "Efficiency II"],
+        }
+        let attack = sebbuild.poe_types.EquippedSkill {
+            name: "Shadow Assault", role: "boss", supports: ["Efficiency II"],
+        }
+        st.skills = [hoc.clone(), attack.clone()]
+        for name in ["Efficiency I", "Efficiency II"] {
+            let id = sebbuild.poe_gems.get_support_by_name(world.gems, name) ?? 65535u16
+            assert !is_support_allowed_for_skill_in_state(world.gems, st, hoc, id, name)
+            assert !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, st, hoc, [id])
+            assert is_support_allowed_for_skill_in_state(world.gems, st, attack, id, name)
+        }
+        assert has_stale_supports(world.gems, st)
+        let (clean, changed) = strip_invalid_supports_for_state(world, st)
+        assert changed && !has_stale_supports(world.gems, clean)
+        assert clean.skills[0u64].supports.len() == 3u64
+        assert !clean.skills[0u64].supports.contains("Efficiency II")
+        assert clean.skills[1u64].supports.contains("Efficiency II")
+    }
+}
+
+test "a support is idle only when nothing falls without it" {
+    let with = make_test_stage_result(10i32, "Chase", 90.0).sim
+    with.legal = true
+    with.objective = 10.0
+    with.boss_dps = 1000.0
+    with.sim_ehp_ws2 = 5000.0
+    let without = with.clone()
+    assert link_is_idle(with, without)
+    // A higher EHP on the other set is a gain the score does not see.
+    without.sim_ehp_ws2 = 6000.0
+    assert link_is_idle(with, without)
+    without.sim_ehp_ws2 = 4000.0
+    assert !link_is_idle(with, without)
+    without.sim_ehp_ws2 = 5000.0
+    with.phys_hit = 4500.0
+    without.phys_hit = 4400.0
+    assert !link_is_idle(with, without)
+    without.phys_hit = 4500.0
+    without.objective = 10.1
+    assert link_is_idle(with, without)
+    without.objective = 9.9
+    without.boss_dps = 2000.0
+    assert !link_is_idle(with, without)
+    without.objective = 11.0
+    without.legal = false
+    assert !link_is_idle(with, without)
+}
+
+test "remove_idle_skills drops a level-capped curse while keeping travel and primary skills" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[2u64].clone()
+        stage.meter = 1u64
+        let out = optimize_stage(world, spec, stage, .None, OptimizeOptions.fast_opts())
+        let st = out.stage_result.state.clone()
+        // Act 3 monster level is above Lv3 Enfeeble's level cap (25), so Enfeeble has zero effect.
+        st.skills = [s.clone() for s in st.skills if s.name != "Enfeeble"]
+        st.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Enfeeble", gem_lv: 3i32, quality: 0i32, supports: [],
+            enabled: true, weapon_sets_mask: 3u8, role: "curse",
+        })
+        let has_travel = for s in st.skills.view_of() { if sebbuild.poe_types.norm_key(s.role) == "travel" { break true } } else { false }
+        if !has_travel {
+            st.skills.push(sebbuild.poe_types.EquippedSkill {
+                name: "Shroud", gem_lv: 1i32, quality: 0i32, supports: [],
+                enabled: true, weapon_sets_mask: 3u8, role: "travel",
+            })
+        }
+        let score = eval_state(world, spec, stage, st)
+        assert score.legal
+        let bundle = world.monk_bundle.clone()
+        let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
+        score = measure_or_reuse(world, spec, st, score, mut pool)
+        assert score.legal
+        let _ = remove_idle_skills(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
+        let still_enfeeble = for s in st.skills.view_of() { if s.name == "Enfeeble" { break true } } else { false }
+        let still_travel = for s in st.skills.view_of() { if sebbuild.poe_types.norm_key(s.role) == "travel" { break true } } else { false }
+        assert !still_enfeeble && still_travel && score.legal
+    }
+}

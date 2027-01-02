@@ -1,0 +1,457 @@
+// PoE2 1.0+ publishing roll realism policy.
+namespace sebbuild.poe_items
+
+pub const ROLL_EPS: f64 = 1e-9
+
+// Rare affix limits indexed by StageTier (Campaign=0, Early=1, Mid=2, Late=3, Chase=4).
+pub const RARE_MAX_T1: [i32; 5] = [0i32, 0i32, 0i32, 0i32, 2i32]
+pub const RARE_MAX_MODS: [i32; 5] = [sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS, 3i32, 3i32, 5i32, 6i32]
+pub const RARE_WEAPON_MAX_MODS: [i32; 5] = [sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS, 2i32, 3i32, 5i32, 6i32]
+// Within-tier numeric roll cap (Chase = -1.0 sentinel meaning uncapped).
+pub const RARE_ROLL_FRAC: [f64; 5] = [0.50, 0.55, 0.60, 0.70, -1.0]
+
+fn tier_idx(t: sebbuild.poe_types.StageTier) -> u64 {
+    match t {
+        .Campaign => 0u64,
+        .Early => 1u64,
+        .Mid => 2u64,
+        .Late => 3u64,
+        .Chase => 4u64,
+    }
+}
+
+pub fn rare_max_t1(tier: sebbuild.poe_types.StageTier) -> i32 {
+    RARE_MAX_T1[tier_idx(tier)]
+}
+
+pub fn rare_max_t2(tier: sebbuild.poe_types.StageTier) -> Option<i32> {
+    match tier {
+        .Campaign => .Some(0i32),
+        .Early => .Some(1i32),
+        .Mid => .Some(2i32),
+        .Late | .Chase => .None,
+    }
+}
+
+pub fn rare_max_mods(tier: sebbuild.poe_types.StageTier, is_weapon: bool) -> i32 {
+    let i = tier_idx(tier)
+    if is_weapon { RARE_WEAPON_MAX_MODS[i] } else { RARE_MAX_MODS[i] }
+}
+
+pub fn rare_roll_frac(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
+    let v: f64 = RARE_ROLL_FRAC[tier_idx(tier)]
+    if v < 0.0 { .None } else { .Some(v) }
+}
+
+pub fn unique_roll_position_cap(tier: sebbuild.poe_types.StageTier) -> f64 {
+    sebbuild.poe_types.unique_roll_position_cap(tier)
+}
+
+pub fn is_generic_only_tier(tier: sebbuild.poe_types.StageTier) -> bool {
+    match tier {
+        .Campaign | .Early | .Mid => true,
+        .Late | .Chase => false,
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub struct TierRarePolicy {
+    pub allow_non_weapon_ele_res: bool,
+    pub allow_chaos_res: bool,
+    pub require_ele_res_cap: bool,
+    pub generic_only: bool,
+}
+
+pub fn tier_rare_policy(tier: sebbuild.poe_types.StageTier) -> TierRarePolicy {
+    match tier {
+        .Campaign => TierRarePolicy {
+            allow_non_weapon_ele_res: false,
+            allow_chaos_res: false,
+            require_ele_res_cap: false,
+            generic_only: true,
+        },
+        .Early | .Mid => TierRarePolicy {
+            allow_non_weapon_ele_res: true,
+            allow_chaos_res: false,
+            require_ele_res_cap: false,
+            generic_only: true,
+        },
+        .Late | .Chase => TierRarePolicy {
+            allow_non_weapon_ele_res: true,
+            allow_chaos_res: true,
+            require_ele_res_cap: true,
+            generic_only: false,
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Decimal-precision roll step inference & clamping
+// ---------------------------------------------------------------------------
+fn decimal_places_of(v: f64) -> i32 {
+    if !std.f64.is_finite(v) {
+        return 0i32
+    }
+    if std.f64.abs(v - std.f64.round(v)) <= ROLL_EPS {
+        return 0i32
+    }
+    let scale: f64 = 1.0
+    for d in 1i32..7i32 {
+        scale = scale * 10.0
+        let scaled: f64 = v * scale
+        if std.f64.abs(scaled - std.f64.round(scaled)) <= 1e-6 {
+            return d
+        }
+    }
+    6i32
+}
+
+pub fn infer_roll_step(min_val: f64, max_val: f64, value: f64) -> f64 {
+    let d0 = decimal_places_of(min_val)
+    let d1 = decimal_places_of(max_val)
+    let d2 = decimal_places_of(value)
+    let max_d = d0
+    if d1 > max_d { max_d = d1 }
+    if d2 > max_d { max_d = d2 }
+    if max_d <= 0i32 {
+        1.0
+    } else {
+        1.0 / sebbuild.poe_types.pow10_f64(max_d)
+    }
+}
+
+// Quantize a roll within [lo, hi] at fraction `roll_cap` (integer floor when both bounds are integers, 2-decimal round otherwise).
+pub fn quantize_mod_roll(lo: f64, hi: f64, roll_cap: f64) -> f64 {
+    let is_int_range = std.f64.abs(lo - sebbuild.poe_types.lua_round(lo).to_f64()) <= ROLL_EPS
+        && std.f64.abs(hi - sebbuild.poe_types.lua_round(hi).to_f64()) <= ROLL_EPS
+    let raw_v: f64 = lo + (hi - lo) * roll_cap
+    if is_int_range {
+        sebbuild.poe_types.floor_f64(raw_v + ROLL_EPS)
+    } else {
+        sebbuild.poe_types.lua_round_dec(raw_v, 2i32)
+    }
+}
+
+// The middle roll an implicit line is shown and counted with.
+pub fn implicit_midpoint(line: str, lo: f64, hi: f64) -> f64 {
+    if std.text.contains(line, "Charm Slot") {
+        sebbuild.poe_types.whole_charm_slots((lo + hi) * 0.5).to_f64()
+    } else {
+        quantize_mod_roll(lo, hi, 0.5)
+    }
+}
+
+pub fn clamp_rare_affix_values(raw_html: str, values: [f64], tier: sebbuild.poe_types.StageTier) -> Vec<f64> {
+    let out = Vec.new<f64>()
+    let cap_opt = rare_roll_frac(tier)
+    match cap_opt {
+        .None => {
+            for v in values { out.push(v) }
+            return out
+        }
+        .Some(cap) => {
+            let ranges = parse_range_pairs(raw_html)
+            for idx in 0u64..values.len() {
+                let v: f64 = values[idx]
+                if !std.f64.is_finite(v) || idx >= ranges.len() {
+                    out.push(v)
+                    continue
+                }
+                let (r0, r1) = ranges[idx]
+                let lo: f64 = std.f64.min(r0, r1)
+                let hi: f64 = std.f64.max(r0, r1)
+                if std.f64.is_finite(lo) && std.f64.is_finite(hi) && hi > lo + ROLL_EPS {
+                    let step: f64 = infer_roll_step(lo, hi, v)
+                    let span: f64 = hi - lo
+                    let span_steps: f64 = span / step
+                    if std.f64.is_finite(span_steps) {
+                        if std.f64.round(span_steps).to_i64() + 1i64 > 2i64 {
+                            let max_raw: f64 = lo + span * cap
+                            let k_max: f64 = std.f64.floor((max_raw - lo) / step + ROLL_EPS)
+                            let k_clamped: f64 = if k_max < 0.0 { 0.0 } else { k_max }
+                            let dec = decimal_places_of(step)
+                            let max_allowed: f64 = sebbuild.poe_types.lua_round_dec(lo + k_clamped * step, if dec > 6i32 { dec } else { 6i32 })
+                            if v > max_allowed + ROLL_EPS {
+                                v = max_allowed
+                            }
+                        }
+                    } else {
+                        let lo_h: f64 = lo * 0.5
+                        let hi_h: f64 = hi * 0.5
+                        let max_allowed: f64 = (lo_h + (hi_h - lo_h) * cap) * 2.0
+                        if std.f64.is_finite(max_allowed) && v > max_allowed {
+                            v = max_allowed
+                        }
+                    }
+                }
+                out.push(v)
+            }
+            out
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Generic rare attribute budget & counting
+// ---------------------------------------------------------------------------
+pub fn stage_generic_rare_attr_budget(stage_num: i32, tier: sebbuild.poe_types.StageTier) -> Option<i32> {
+    match tier {
+        .Late | .Chase => .None,
+        .Campaign | .Early | .Mid => {
+            let b = match stage_num {
+                1i32 | 2i32 => 0i32,
+                3i32 => 15i32,
+                4i32 => 25i32,
+                5i32 => 35i32,
+                6i32 => 45i32,
+                7i32 => 55i32,
+                8i32 => 65i32,
+                _ => 0i32,
+            }
+            .Some(b)
+        }
+    }
+}
+
+pub fn count_rare_explicit_attr_points(lines: [str]) -> (i32, i32, i32, i32) {
+    let s_pts = 0i32
+    let d_pts = 0i32
+    let i_pts = 0i32
+    for raw_ln in lines {
+        let s = sebbuild.poe_types.norm_key(clean_mod_html(raw_ln))
+        if !std.text.contains(s, " to ") {
+            continue
+        }
+        let body = if std.text.starts_with(s, "+") { str_slice_ascii(s, 1u64, s.len()) } else { s }
+        match parse_number_at(body, 0u64) {
+            .Some((fv, nxt)) => {
+                let rest = str_slice_ascii(body, nxt, body.len()).trim()
+                if !std.text.starts_with(rest, "to ") {
+                    continue
+                }
+                let kind = str_slice_ascii(rest, 3u64, rest.len()).trim()
+                let iv = sebbuild.poe_types.lua_round(fv).to_i32()
+                if kind == "strength" {
+                    s_pts = s_pts + iv
+                } else if kind == "dexterity" {
+                    d_pts = d_pts + iv
+                } else if kind == "intelligence" {
+                    i_pts = i_pts + iv
+                } else if kind == "all attributes" {
+                    s_pts = s_pts + iv
+                    d_pts = d_pts + iv
+                    i_pts = i_pts + iv
+                } else if kind == "strength and dexterity" || kind == "dexterity and strength" {
+                    s_pts = s_pts + iv
+                    d_pts = d_pts + iv
+                } else if kind == "strength and intelligence" || kind == "intelligence and strength" {
+                    s_pts = s_pts + iv
+                    i_pts = i_pts + iv
+                } else if kind == "dexterity and intelligence" || kind == "intelligence and dexterity" {
+                    d_pts = d_pts + iv
+                    i_pts = i_pts + iv
+                }
+            }
+            .None => {}
+        }
+    }
+    (s_pts, d_pts, i_pts, s_pts + d_pts + i_pts)
+}
+
+// ---------------------------------------------------------------------------
+// Rare tier density & unified rare item policy validator
+// ---------------------------------------------------------------------------
+pub fn validate_rare_tier_density(affix_tiers: [i32], tier: sebbuild.poe_types.StageTier, item_name: str) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let n_t1 = 0i32
+    let n_t2 = 0i32
+    for tv in affix_tiers {
+        if tv < 1i32 {
+            errors.push("${item_name}: affix tier must be >= 1, got ${tv}")
+        } else if tv == 1i32 {
+            n_t1 = n_t1 + 1i32
+        } else if tv == 2i32 {
+            n_t2 = n_t2 + 1i32
+        }
+    }
+    let max_t1 = rare_max_t1(tier)
+    if n_t1 > max_t1 {
+        errors.push("${item_name}: ${n_t1} T1 affixes exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} max ${max_t1}")
+    }
+    match rare_max_t2(tier) {
+        .Some(max_t2) => {
+            if n_t2 > max_t2 {
+                errors.push("${item_name}: ${n_t2} T2 affixes exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} max ${max_t2}")
+            }
+        }
+        .None => {}
+    }
+    errors
+}
+
+fn is_pure_attr_line(s: str) -> bool {
+    let body = if std.text.starts_with(s, "+") { str_slice_ascii(s, 1u64, s.len()) } else { s }
+    match parse_number_at(body, 0u64) {
+        .Some((_, nxt)) => {
+            let rest = str_slice_ascii(body, nxt, body.len()).trim()
+            if !std.text.starts_with(rest, "to ") { return false }
+            let kind = str_slice_ascii(rest, 3u64, rest.len()).trim()
+            kind == "strength" || kind == "dexterity" || kind == "intelligence" || kind == "all attributes" ||
+            kind == "strength and dexterity" || kind == "dexterity and strength" ||
+            kind == "strength and intelligence" || kind == "intelligence and strength" ||
+            kind == "dexterity and intelligence" || kind == "intelligence and dexterity"
+        }
+        .None => false,
+    }
+}
+
+fn is_pure_ele_res_line(s: str) -> bool {
+    let body = if std.text.starts_with(s, "+") { str_slice_ascii(s, 1u64, s.len()) } else { s }
+    match parse_number_at(body, 0u64) {
+        .Some((_, nxt)) => {
+            let rest = str_slice_ascii(body, nxt, body.len()).trim()
+            if !std.text.starts_with(rest, "% to ") { return false }
+            let tail = str_slice_ascii(rest, 5u64, rest.len()).trim()
+            if !std.text.ends_with(tail, "resistance") && !std.text.ends_with(tail, "resistances") {
+                return false
+            }
+            !std.text.contains(tail, "chaos") && !std.text.contains(tail, "maximum") &&
+            (std.text.contains(tail, "fire") || std.text.contains(tail, "cold") ||
+             std.text.contains(tail, "lightning") || std.text.contains(tail, "all elemental"))
+        }
+        .None => false,
+    }
+}
+
+fn is_allowed_generic_weapon_line(s: str) -> bool {
+    match parse_number_at(s, 0u64) {
+        .Some((_, nxt)) => {
+            let rest = str_slice_ascii(s, nxt, s.len()).trim()
+            if rest == "% increased physical damage" {
+                return true
+            }
+        }
+        .None => {}
+    }
+    std.text.starts_with(s, "adds ") &&
+    (std.text.ends_with(s, " physical damage") || std.text.ends_with(s, " fire damage") ||
+     std.text.ends_with(s, " cold damage") || std.text.ends_with(s, " lightning damage"))
+}
+
+fn is_allowed_generic_non_weapon_line(s: str, is_boots: bool) -> bool {
+    let body = if std.text.starts_with(s, "+") { str_slice_ascii(s, 1u64, s.len()) } else { s }
+    match parse_number_at(body, 0u64) {
+        .Some((_, nxt)) => {
+            let rest = str_slice_ascii(body, nxt, body.len()).trim()
+            if rest == "to maximum life" || rest == "to maximum mana" || rest == "to maximum energy shield" ||
+               rest == "to armour" || rest == "to evasion" || rest == "to evasion rating" ||
+               rest == "life regeneration per second" {
+                return true
+            }
+            if is_boots && rest == "% increased movement speed" {
+                return true
+            }
+            if std.text.starts_with(rest, "% increased ") {
+                let tail = str_slice_ascii(rest, 12u64, rest.len()).trim()
+                if tail == "maximum life" || tail == "maximum mana" || tail == "maximum energy shield" ||
+                   tail == "armour" || tail == "evasion" || tail == "evasion rating" || tail == "energy shield" ||
+                   tail == "armour and evasion" || tail == "armour and energy shield" ||
+                   tail == "evasion and energy shield" || tail == "armour, evasion and energy shield" {
+                    return true
+                }
+            }
+        }
+        .None => {}
+    }
+    false
+}
+
+pub fn validate_rare_item_policy(
+    tier: sebbuild.poe_types.StageTier,
+    slot: sebbuild.poe_types.ItemSlot,
+    item_name: str,
+    explicit_lines: [str],
+    affix_tiers: [i32],
+    is_weapon: bool,
+    stage_num: i32,
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let n_mods = if affix_tiers.len() > 0u64 { affix_tiers.len().to_i32() } else { explicit_lines.len().to_i32() }
+    let max_mods = rare_max_mods(tier, is_weapon)
+    if n_mods > max_mods {
+        errors.push("${item_name}: ${n_mods} explicit mods exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} max ${max_mods}")
+    }
+    if tier != .Campaign && affix_tiers.len() > 0u64 {
+        for e in validate_rare_tier_density(affix_tiers, tier, item_name) {
+            errors.push(e.clone())
+        }
+    }
+    if is_generic_only_tier(tier) {
+        let pol = tier_rare_policy(tier)
+        let is_boots = slot == .Boots
+        let attrs_allowed = if is_weapon {
+            false
+        } else if stage_num >= 1i32 {
+            match stage_generic_rare_attr_budget(stage_num, tier) {
+                .Some(b) => b > 0i32,
+                .None => true,
+            }
+        } else {
+            true
+        }
+        for raw_ln in explicit_lines {
+            let s = sebbuild.poe_types.norm_key(clean_mod_html(raw_ln))
+            if s.len() == 0u64 { continue }
+            if attrs_allowed && is_pure_attr_line(s) { continue }
+            if !is_weapon && pol.allow_non_weapon_ele_res && is_pure_ele_res_line(s) { continue }
+            if is_weapon {
+                if !is_allowed_generic_weapon_line(s) {
+                    errors.push("${item_name}: non-generic weapon rare mod disallowed in ${sebbuild.poe_types.StageTier.as_str(tier)}: '${raw_ln}'")
+                }
+            } else if !is_allowed_generic_non_weapon_line(s, is_boots) {
+                errors.push("${item_name}: non-survival rare mod disallowed in ${sebbuild.poe_types.StageTier.as_str(tier)}: '${raw_ln}'")
+            }
+        }
+    }
+    errors
+}
+
+// ---------------------------------------------------------------------------
+// UniqueRoll (with is_two_value fix!) & Unique Validation
+// ---------------------------------------------------------------------------
+
+pub fn unique_roll_cap_for_tier(tier: sebbuild.poe_types.StageTier, sensitivity: str) -> f64 {
+    sebbuild.poe_types.unique_roll_cap_for_tier(tier, sensitivity)
+}
+
+pub fn validate_unique_variant_policy(
+    tier: sebbuild.poe_types.StageTier,
+    name: str,
+    sensitivity: str,
+    roll_positions: [f64],
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    if roll_positions.len() > 0u64 {
+        let cap: f64 = unique_roll_cap_for_tier(tier, sensitivity)
+        let valid_cnt = 0u64
+        let maxed_cnt = 0u64
+        for idx in 0u64..roll_positions.len() {
+            let p: f64 = roll_positions[idx]
+            if !std.f64.is_finite(p) || p < 0.0 {
+                errors.push("${name}: invalid roll position at index ${idx}")
+                continue
+            }
+            valid_cnt = valid_cnt + 1u64
+            if p >= 1.0 - ROLL_EPS {
+                maxed_cnt = maxed_cnt + 1u64
+            }
+            if p > cap + ROLL_EPS {
+                errors.push("${name}: roll[${idx}] exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} cap")
+            }
+        }
+        if valid_cnt >= 2u64 && valid_cnt == roll_positions.len() && maxed_cnt == valid_cnt {
+            errors.push("${name}: every variable roll is maxed; all-max multi-roll items are unrealistic")
+        }
+    }
+    errors
+}

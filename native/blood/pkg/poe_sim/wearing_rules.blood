@@ -1,0 +1,269 @@
+// What a character can wear and socket at once. The evaluator asks for every build, so the
+// search and the audit see the same answer.
+namespace sebbuild.poe_sim
+
+@derive(Copy)
+priv struct WornLimit { id: u16, max: i32, sets: [i32; 3] }
+
+/// Every rule here compares the finished build with the game's own tables.
+fn wearing_errors(
+    world: WorldContext, stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let limits = Vec.new<WornLimit>()
+    let filled: u32 = 0u32
+    for it in state.items.view_of() {
+        let slot = it.slot.as_str()
+        let bit: u32 = 1u32 << it.slot.index().to_u32()
+        if (filled & bit) != 0u32 { errors.push("Two items in the ${slot} slot") }
+        filled = filled | bit
+        let ord_sockets = -1i32
+        let used_sockets = std.num.max(it.socket_count, it.augments.len().to_i32())
+        if world.items.find_base(it.base_name) is .Some(id) {
+            let base = world.items.bases[id.to_u64()]
+            if !slot_holds(it.slot, base.item_class) { errors.push("${it.name} (${base.item_class}) does not fit the ${slot} slot") }
+            let (ord_s, most_sockets, jewel_only_sockets) = socket_limits(world, it, base)
+            ord_sockets = ord_s
+            if jewel_only_sockets > 0i32 {
+                if !it.augments.is_empty() {
+                    errors.push("${slot} ${it.name} has Jewel Sockets, not Augment Sockets")
+                } else if it.socket_count > jewel_only_sockets {
+                    errors.push("${slot} ${it.name} has ${it.socket_count} sockets, its card allows ${jewel_only_sockets}")
+                }
+            } else if !it.corrupted_implicit_lines.is_empty() && used_sockets > ord_sockets {
+                errors.push("${slot} ${it.name} has both a corrupted implicit and an extra Augment Socket (${used_sockets} > ${ord_sockets})")
+            } else if used_sockets > most_sockets {
+                errors.push("${slot} ${it.name} has ${used_sockets} Augment Sockets, its base allows ${most_sockets}")
+            }
+        }
+        let bound_count = 0i32
+        let has_raven_aug = false
+        let use_ids = it.augment_ids.len() == it.augments.len()
+        let sets: u8 = 0u8
+        let sets_loaded = false
+        for i in 0u64..it.augments.len() {
+            let .Some(aid) = resolve_augment_id(world, it, i, use_ids) else { continue }
+            let ad = world.items.augments[aid.to_u64()]
+            if it.rarity == .Unique && !ad.can_socket_in_unique {
+                errors.push("${slot} ${it.name} is Unique and cannot hold ${ad.name}")
+            }
+            let is_raven = ad.name == "Raven-Touched Shard"
+            if is_raven { has_raven_aug = true }
+            if !ad.can_socket_in_unique || is_raven {
+                bound_count += 1i32
+            }
+            if ad.limit > 0i32 {
+                if !sets_loaded {
+                    sets = sebbuild.poe_mods.slot_sets(it.slot)
+                    sets_loaded = true
+                }
+                record_limited(mut limits, ad.limit_id, ad.limit, sets)
+            }
+        }
+        // Socket-bound augments (e.g. Serle's Triumph, Astrid's Creativity, Raven-Touched Shard)
+        // can be socketed before applying a Vaal Orb and remain after corruption, so they may occupy
+        // ordinary pre-corruption sockets, but cannot fill a Vaal extra socket created by corruption.
+        if it.corrupted && ord_sockets >= 0i32 && used_sockets > ord_sockets && bound_count > ord_sockets {
+            errors.push("${slot} ${it.name} is corrupted and cannot socket ${bound_count} socket-bound augments into ${ord_sockets} pre-corruption sockets")
+        }
+        let has_anoint = it.anoint_node > 0i32 || !it.anoint_name.trim().is_empty()
+        if has_anoint && it.slot != .Amulet && !(it.slot == .Helmet && (has_raven_aug || is_raven_touched(it))) {
+            errors.push("${slot} ${it.name} has an anoint, which only an Amulet or Raven-Touched Helmet can have")
+        }
+        if !stage.allows_uniques() && it.rarity == .Unique {
+            errors.push("${slot} ${it.name} is a Unique, which is not allowed before Act ${sebbuild.poe_types.FIRST_UNIQUE_STAGE}")
+        }
+        if stage.tier == .Campaign && it.rarity != .Unique
+            && it.affixes.len().to_i32() > sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS {
+            errors.push("${slot} ${it.name} has ${it.affixes.len()} chosen mods, more than the ${sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS} allowed on non-unique campaign items")
+        }
+    }
+    if !stage.allows_uniques() {
+        for jw in state.jewels.view_of() {
+            if sebbuild.poe_types.is_unique_jewel(jw.kind) {
+                errors.push("Jewel ${jw.name} is a Unique Jewel, which is not allowed before Act ${sebbuild.poe_types.FIRST_UNIQUE_STAGE}")
+            }
+        }
+    }
+    for l in limits.view_of() {
+        let worn = std.num.max(l.sets[0], std.num.max(l.sets[1], l.sets[2]))
+        if worn > l.max {
+            let names = limited_augment_names(world, state, l.id)
+            errors.push("Limited to ${l.max}, but ${worn} are socketed at once: ${names}")
+        }
+    }
+    let top_level: i32 = if stage.allow_corrupt_gem_21 { 21i32 } else { 20i32 }
+    for sk in state.skills.view_of() {
+        // Granted skills have their own levels, checked where their source is.
+        if !sk.enabled || sk.granted_by_item || sk.granted_by_asc { continue }
+        if sk.gem_lv > top_level { errors.push("Skill ${sk.name} is a level ${sk.gem_lv} gem, more than the ${top_level} this stage allows") }
+        // Quality has no cap here: public characters wear gems of 23% to 40%, and the datamine
+        // names only the default of 20% (Keywords.txt:5724-5727).
+    }
+    errors
+}
+
+// Prefer O(1) augment_ids (0u16 is a valid index in world.items.augments) when lengths match.
+priv fn resolve_augment_id(world: WorldContext, it: sebbuild.poe_types.LiteralItem, idx: u64, use_ids: bool) -> Option<u16> {
+    if use_ids {
+        let aid = it.augment_ids[idx]
+        if aid.to_u64() < world.items.augments.len() {
+            return .Some(aid)
+        }
+    }
+    let key = it.augments[idx]
+    let found = world.items.find_augment_for_key(key)
+    if found is .None { found = world.items.find_augment_for_key(strip_paren_suffix(key)) }
+    found
+}
+
+// PoB2 0.28 CalcSetup.lua:1328,1599,1874-1897: Augments count by name, or by their shared group,
+// over the worn armour and the weapon set in use. The other weapon set does not count.
+priv fn record_limited(mut limits: Vec<WornLimit>, limit_id: u16, limit_max: i32, sets: u8) {
+    let at = limits.len()
+    for i in 0u64..limits.len() {
+        if limits[i].id == limit_id { at = i; break }
+    }
+    if at == limits.len() {
+        limits.push(WornLimit { id: limit_id, max: limit_max, sets: [0i32, 0i32, 0i32] })
+    }
+    for ws in 0u64..3u64 {
+        if ((sets >> ws.to_u8()) & 1u8) != 0u8 { limits[at].sets[ws] += 1i32 }
+    }
+}
+
+// Collect names only when a limit is exceeded so valid builds do zero string allocations here.
+priv fn limited_augment_names(world: WorldContext, state: sebbuild.poe_types.BuildState, limit_id: u16) -> str {
+    let names = ""
+    for it in state.items.view_of() {
+        let use_ids = it.augment_ids.len() == it.augments.len()
+        for i in 0u64..it.augments.len() {
+            let .Some(aid) = resolve_augment_id(world, it, i, use_ids) else { continue }
+            let ad = world.items.augments[aid.to_u64()]
+            if ad.limit > 0i32 && ad.limit_id == limit_id {
+                names = if names.is_empty() { ad.name.clone() } else { "${names}, ${ad.name}" }
+            }
+        }
+    }
+    names
+}
+
+// Compute (ordinary_cap, allowed_cap, jewel_only_sockets) using get_augment_socket_caps.
+// Respects Bejewelled (0), explicit "Has N Sockets" / "+1 to maximum Sockets" implicits,
+// unique innate_sockets, and Vaal extra socket ONLY when corrupted without a corrupted implicit.
+// Never falls back to raw GGPK base_meta.socket_limit or arbitrary item.socket_count.
+priv fn socket_limits(
+    world: WorldContext, it: sebbuild.poe_types.LiteralItem, base: sebbuild.poe_types.BaseItemDef,
+) -> (i32, i32, i32) {
+    if sebbuild.poe_validators.is_bejewelled_base(base.base_name, base.implicit_lines.view_of()) {
+        return (0i32, 0i32, 0i32)
+    }
+    if it.base_name != base.base_name {
+        let empty_imp: [str; 0] = []
+        if sebbuild.poe_validators.is_bejewelled_base(it.base_name, empty_imp) {
+            return (0i32, 0i32, 0i32)
+        }
+    }
+    let is_unique = it.rarity == .Unique
+    let no_sockets = false
+    let jewel_only = false
+    for ln in it.implicit_lines_override.view_of() {
+        if eq_norm_ascii(ln, "bejewelled") { return (0i32, 0i32, 0i32) }
+        if is_unique {
+            let low = sebbuild.poe_types.norm_key(ln)
+            if has_no_sockets_text(low) {
+                no_sockets = true
+            } else if !jewel_only && low.contains("has ") && low.contains("jewel socket") {
+                jewel_only = true
+            }
+        }
+    }
+    let innate = 0i32
+    if is_unique {
+        if no_sockets { return (0i32, 0i32, 0i32) }
+        for ln in it.unique_lines.view_of() {
+            let low = sebbuild.poe_types.norm_key(ln)
+            if has_no_sockets_text(low) { return (0i32, 0i32, 0i32) }
+            if !jewel_only && low.contains("has ") && low.contains("jewel socket") {
+                jewel_only = true
+            }
+        }
+        if !jewel_only {
+            let nl = sebbuild.poe_types.norm_key(it.name)
+            jewel_only = nl.contains("tabula rasa") || nl.contains("safrin's resolve") || nl.contains("eshtera's path") || nl.contains("zaida's longevity")
+        }
+        if world.uniques.get_id(it.name) is .Some(id) {
+            if world.uniques.get_entry_view(id) is .Some(card) {
+                innate = card.innate_sockets
+            }
+        }
+        if jewel_only {
+            return (0i32, 0i32, if innate > 0i32 { innate } else { 1i32 })
+        }
+    }
+    let base_caps_opt = sebbuild.poe_validators.get_augment_socket_caps(base.item_class, it.slot.as_str(), 0i32, base.base_name, false)
+    let base_ord = match base_caps_opt {
+        .Some(caps) => caps.0,
+        .None => 0i32,
+    }
+    let explicit_ov = explicit_sockets_implicit(base.implicit_lines.view_of(), base_ord)
+    let ov2 = explicit_sockets_implicit(it.implicit_lines_override.view_of(), base_ord)
+    if ov2 > explicit_ov { explicit_ov = ov2 }
+    if innate > explicit_ov { explicit_ov = innate }
+    let caps_opt = if explicit_ov > 0i32 {
+        sebbuild.poe_validators.get_augment_socket_caps(base.item_class, it.slot.as_str(), explicit_ov, base.base_name, false)
+    } else {
+        base_caps_opt
+    }
+    let .Some(caps) = caps_opt else { return (0i32, 0i32, 0i32) }
+    let extra_ok = it.corrupted && it.corrupted_implicit_lines.is_empty()
+    let allowed = if extra_ok { caps.1 } else { caps.0 }
+    (caps.0, allowed, 0i32)
+}
+
+priv fn has_no_sockets_text(low: str) -> bool {
+    low.contains("no sockets") || low.contains("cannot have sockets") || low.contains("can't have sockets")
+}
+
+priv fn explicit_sockets_implicit(lines: [str], base_ord: i32) -> i32 {
+    let best = 0i32
+    for ln in lines {
+        let s = ln.trim()
+        let v = if s == "Has 1 Socket" { 1i32 }
+            else if s == "Has 2 Sockets" { 2i32 }
+            else if s == "Has 3 Sockets" { 3i32 }
+            else if s == "Has 4 Sockets" { 4i32 }
+            else if s == "Has 5 Sockets" { 5i32 }
+            else if s == "Has 6 Sockets" { 6i32 }
+            else if s == "+1 to maximum Sockets" && base_ord > 0i32 { base_ord + 1i32 }
+            else { 0i32 }
+        if v > best { best = v }
+    }
+    best
+}
+
+pub fn is_raven_touched(it: sebbuild.poe_types.LiteralItem) -> bool {
+    for sd in it.global_stats.view_of() { if sd.id == sebbuild.poe_types.STAT_RAVEN_TOUCHED && sd.val > 0.0 { return true } }
+    // augments_1.0.json:11309-11321: Raven-Touched Shard grants Raven-Touched even before finalize runs.
+    for aug in it.augments.view_of() { if strip_paren_suffix(aug) == "Raven-Touched Shard" { return true } }
+    false
+}
+
+priv fn slot_holds(slot: sebbuild.poe_types.ItemSlot, class: str) -> bool {
+    match slot {
+        .Body => class == "Body Armours",
+        .Helmet => class == "Helmets",
+        .Gloves => class == "Gloves",
+        .Boots => class == "Boots",
+        .Amulet => class == "Amulets",
+        .Ring1 | .Ring2 => class == "Rings",
+        .Belt => class == "Belts",
+        .LifeFlask1 => class == "Life Flasks",
+        .ManaFlask1 => class == "Mana Flasks",
+        .Charm1 | .Charm2 | .Charm3 => class == "Charms",
+        .Weapon1 | .Weapon2 | .Weapon3 => is_weapon_class(class),
+        .Offhand1 | .Offhand2 | .Offhand3 => is_weapon_class(class) || class == "Shields" || class == "Bucklers" || class == "Foci" || class == "Quivers",
+    }
+}
+
+priv fn is_weapon_class(class: str) -> bool { sebbuild.poe_catalog.weapon_class_bit(class) != 0u32 }

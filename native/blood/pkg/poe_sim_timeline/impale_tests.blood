@@ -1,0 +1,108 @@
+namespace sebbuild.poe_sim_timeline
+
+test "Festering Wounds amplify existing poison for eight seconds with identical direct and cached rates" {
+    let s = sebbuild.combat_sim.CombatSession.new(make_base_session_cfg(15.0, 500.0, 0.0, 1000.0, 0.0))
+    s.push_poison_with_prob(0.0, 15.0, 100.0, 1.0, 1i32)
+    s.add_festering_wound(1.0, 1.0)
+    for _ in 0i32..21i32 { s.add_festering_wound(2.0, 1.0) }
+    let recent = [sebbuild.combat_sim.DotWindow {}; 2]
+    for t in [0.5f64, 1.0, 1.99, 2.0, 8.5, 9.5, 10.0, 10.1, 1.5] {
+        let expected = if t < 1.0 || t >= 10.0 { 100.0 } else if t < 2.0 { 102.0 } else { 140.0 }
+        assert std.f64.abs(s.query(t).active_poison_dps - expected) < 1e-8
+        assert std.f64.abs(s.dot_window(t, mut recent).poison - expected) < 1e-8
+    }
+    assert std.f64.abs(s.finish(15.0).total_poison_dmg - 1822.0) < 1e-8
+}
+
+priv fn impale_then_repeat(_st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.n_hits = 3i32
+    if t < 0.5 { h.new_impales = 1i32 } else { h.extract_count = 1i32 }
+    h
+}
+
+test "Three paid contacts consume three prior Impales once and cannot follow a dead target" {
+    let cfg = make_base_cfg(.Boss, 1.5)
+    let rep = simulate_timeline(cfg, impale_then_repeat)
+    assert rep.impales_inflicted == 3i32 && rep.impales_extracted == 3i32
+    assert std.f64.abs(rep.direct_dps * 1.5 - 990.0) < 1e-6
+    cfg.boss_max_hp = 250.0
+    assert simulate_timeline(cfg, impale_then_repeat).impales_extracted == 0i32
+}
+
+test "Skewer only stores or extracts Impales on paid hits" {
+    for cost in [40.0f64, 5000.0] {
+        for source in [true, false] {
+            let cfg = make_base_cfg(.Boss, 5.0)
+            cfg.init_utilities.enabled = true
+            cfg.init_utilities.has_skewer = true
+            cfg.init_utilities.skewer_own_hit_dmg = 100.0
+            cfg.init_utilities.skewer_own_mana_cost = cost
+            cfg.init_utilities.skewer_atk_time_s = 0.5
+            cfg.init_utilities.skewer_hit_chance = 1.0
+            cfg.init_utilities.skewer_impale = if source { UtilityImpale { stored: 30.0 } } else { UtilityImpale { limit: 2i32 } }
+            let st = TimelineState.new(cfg.clone())
+            store_impales(mut st, 10.0, 3i32, 1.0)
+            let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+            let cast = step_utility_casts_session(mut st, cfg, mut session)
+            assert cast == (cost == 40.0)
+            if !cast {
+                assert st.impales_len == 3i32 && st.total_direct_dmg == 0.0
+            } else if source {
+                assert st.impales_len == 4i32 && st.impales[0u64].stored_phys == 30.0
+                assert st.total_direct_dmg == 100.0
+            } else {
+                assert st.impales_len == 1i32 && st.total_direct_dmg == 120.0
+            }
+        }
+    }
+}
+
+test "Excision combines stored physical before armour and erupts individually only against poisoned targets" {
+    let cfg = make_base_cfg(.Clear, 15.0)
+    cfg.replay.layout = .Standard
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let p = sebbuild.poe_types.PhysicalContact { base: 100.0, armour: 500.0 }
+    store_impales(mut st, 50.0, 2i32, 1.0)
+    let result = extract_contact(mut st, cfg, mut s, 0.0, p, 1.0, 2i32, 1.0)
+    let expected = 200.0 * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(500.0, 200.0, false))
+        - 100.0 * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(500.0, 100.0, false))
+    assert std.f64.abs(result - expected) < 1e-9 && st.nearby_damage[1u64] == 0.0
+    s.push_poison_with_prob(0.0, 12.0, 100.0, 1.0, 1i32)
+    store_impales(mut st, 50.0, 3i32, 1.0)
+    let burst = extract_contact(mut st, cfg, mut s, 1.0, p, 1.0, 2i32, 1.0)
+    let extra = 20.0 * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(500.0, 10.0, false))
+    assert std.f64.abs(burst - expected - extra) < 1e-9
+    assert std.f64.abs(st.nearby_damage[1u64] - extra) < 1e-9 && st.nearby_damage[6u64] == 0.0
+    assert st.impales_len == 1i32 && s.query(1.0).active_poison_dps == 104.0
+    assert s.query(9.0).active_poison_dps == 100.0
+}
+
+priv fn extracting_strike(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let hit = hit_eviscerate(st, t, amb)
+    hit.extract_count = 1i32
+    hit
+}
+
+test "Dual-wield Engage supplies two distinct Eviscerate contacts without scaling the second extraction" {
+    let dur = 1.0 + 9.0 * 0.5 / 5.8
+    let cfg = make_eviscerate_cfg(.Boss, dur)
+    cfg.init_utilities.engage_hit_dmg = 100.0
+    cfg.init_utilities.engage_hit_chance = 1.0
+    cfg.init_utilities.engage_impale = UtilityImpale { stored: 30.0 }
+    let r = simulate_timeline(cfg, extracting_strike)
+    assert r.engage_uses == 1i32 && r.eviscerate_uses == 1i32
+    assert r.impales_inflicted == 2i32 && r.impales_extracted == 2i32
+    assert std.f64.abs(r.direct_dps * dur - 2320.0) < 1e-6
+
+    let clear = make_eviscerate_cfg(.Clear, 1.6)
+    clear.replay.layout = .Standard
+    clear.monster_base_life = 10.0
+    clear.init_utilities.engage_hit_dmg = 1.0
+    clear.init_utilities.engage_hit_chance = 1.0
+    clear.init_utilities.engage_impale = UtilityImpale { stored: 30.0 }
+    let chain = simulate_timeline(clear, extracting_strike)
+    assert chain.packs_killed > 1i32 && chain.impales_inflicted == 2i32
+    assert chain.impales_extracted == 1i32
+}

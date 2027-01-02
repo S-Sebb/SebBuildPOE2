@@ -1,0 +1,13 @@
+namespace sebbuild.poe_items
+
+test "the game's tags of a line, by words and not by guess" { provide { std.sys.SystemFs } {
+    let t = LineTags.load("../../data/poe2db_1.0/line_tags_1.0.json")?
+    assert t.of("+38% to Fire Resistance", false).contains("fire_resistance")
+    assert t.of("+(5\u{2014}8)% to [Resistances|Fire Resistance]", false).contains("fire")
+    // A weapon's own Critical Hit Chance concerns Attacks, a ring's does not.
+    assert t.of("43% increased Critical Hit Chance", true).contains("attack")
+    assert !t.of("43% increased Critical Hit Chance", false).contains("attack")
+    // Flat Life Regeneration is "life"; the words "presence" and "elemental" hide no tag.
+    assert t.of("17% increased Armour and Evasion\n+19 to Stun Threshold", false) == ["armour", "defences", "evasion"]
+    assert t.of("no such line 12", false).is_empty()
+} }

@@ -1,0 +1,3030 @@
+// Unit & real-fixture integration tests for sebbuild.poe_audit_core.
+namespace sebbuild.poe_audit_core
+
+fn base_timeline(dps: f64) -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps: dps, avg_hit: 500.0, hits_per_s: 2.0, total_damage: 10000.0, duration_s: 10.0,
+        oom_events: 0i32, min_mana_pct: 70.0, min_life_pct: 95.0,
+        freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+    }
+}
+
+fn base_defense(ehp: f64) -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 5000.0, fire_max_hit: 10000.0, cold_max_hit: 10000.0, light_max_hit: 10000.0,
+        ele_max_hit: 10000.0, chaos_max_hit: 5000.0, phys_ehp: ehp, ele_ehp: ehp,
+        chaos_ehp: ehp, total_ehp: ehp, effective_pool: ehp,
+    }
+}
+
+fn make_clean_stage(stage_num: i32, name: str, tier: sebbuild.poe_types.StageTier) -> sebbuild.poe_types.UnifiedStageResult {
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "clean_build",
+        stage_num: stage_num,
+        stage_name: name.clone(),
+        char_lv: 90i32,
+        class_name: "Monk",
+        ascendancy: "Acolyte of Chayula",
+        shared_nodes: [1i32, 2i32, 3i32],
+        ws1_nodes: [4i32],
+        ws2_nodes: [5i32],
+        ws3_nodes: [],
+        asc_nodes: [10i32, 11i32],
+        disconnected_nodes: [],
+        travel_attrs: [(1i32, .Int)],
+        items: [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Fast Dagger", base_name: "Simple Dagger", ilvl: 82i32 },
+            sebbuild.poe_types.LiteralItem { slot: .Boots, rarity: .Rare, name: "Fast Boots", base_name: "Laced Boots", ilvl: 82i32 },
+        ],
+        skills: [
+            sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", gem_lv: 20i32, supports: ["Crescendo I"], weapon_sets_mask: 2u8, role: "boss" },
+            sebbuild.poe_types.EquippedSkill { name: "Flicker Strike", gem_lv: 20i32, supports: ["Ancestral Call"], weapon_sets_mask: 1u8, role: "clear" },
+        ],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Shadow Assault",
+        primary_clear_skill: "Flicker Strike",
+    }
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 1500000.0, clear_dps: 800000.0, exp_clear_dps: 600000.0, objective: 12.5,
+        effective_pool: 45000.0, sim_ehp_ws1: 45000.0, sim_ehp_ws2: 45000.0, sim_ehp_min: 45000.0,
+        move_speed_pct: 35.0, item_rarity_pct: 120.0, spirit_total: 100.0, spirit_reserved: 90.0,
+        total_cost_div: 25.0, fun_score: 90.0, fun_criteria_met: 4i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: base_timeline(1500000.0),
+        clear_timeline: base_timeline(800000.0),
+        exp_timeline: base_timeline(600000.0),
+        def_ws1: base_defense(45000.0),
+        def_ws2: base_defense(45000.0),
+    }
+    sebbuild.poe_types.UnifiedStageResult {
+        stage_num: stage_num, stage_name: name.clone(), tier: tier,
+        state: st, sim: sim, elapsed_s: 12.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 45000.0, pob_ehp_ws2: 45000.0,
+    }
+}
+
+fn has_code(findings: [sebbuild.poe_types.AuditFinding], code: str) -> bool {
+    for f in findings {
+        if f.code == code { return true }
+    }
+    false
+}
+
+test "pillar 1 detects lineage limit-1, family conflict, ci no es, res cap, skill slots" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.skills[0u64].supports = ["Atalui's Bloodletting", "Vorana's Siege"]
+    sr.state.skills[1u64].supports = ["Atalui's Bloodletting"]
+    // Exceed 9 enabled skills
+    for i in 0i32..8i32 {
+        sr.state.skills.push(sebbuild.poe_types.EquippedSkill { name: "Extra$i", enabled: true, weapon_sets_mask: 3u8 })
+    }
+    let ctx = StageAuditContext {
+        stage_spec: .Some(sebbuild.poe_types.StageSpec {
+            stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+            passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 3i32,
+            allow_lineage: true, max_links: 6i32, budget_cap_div: .Some(20.0),
+            require_ele_res_cap: true, min_pob_ehp: 50000.0, max_respec_from_prev: .None,
+        }),
+        support_meta: [
+            SupportAuditInfo { name: "Atalui's Bloodletting", is_lineage: true, gem_family: "bleed_fam" },
+            SupportAuditInfo { name: "Vorana's Siege", is_lineage: true, gem_family: "bleed_fam" },
+        ],
+        has_ci_ws1: true,
+        max_es_ws1: 0.0,
+        ws1_fire_res: 60.0,
+        whole_build_cost_div: 35.0,
+    }
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, ctx, mut findings)
+    assert has_code(findings.view_of(), "DUPLICATE_LIMIT1_LINEAGE")
+    assert has_code(findings.view_of(), "LINEAGE_FAMILY_CONFLICT")
+    assert has_code(findings.view_of(), "SKILL_SLOTS_EXCEEDED")
+    assert has_code(findings.view_of(), "CI_NO_ES")
+    assert has_code(findings.view_of(), "ELE_RES_BELOW_75")
+    assert has_code(findings.view_of(), "WHOLE_BUILD_BUDGET_EXCEEDED")
+}
+
+test "pillar 2 W23 Bug #3 must_be_both_weapon_sets blocks single-WS 30-spirit candidate" {
+    let blink = SpiritCandidate {
+        name: "Blink",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: true,
+        is_herald: false,
+        objective_gain: 0.5,
+        legal: true,
+    }
+    // Only WS1 has 30 unreserved Spirit -> Blink MUST NOT be suggested!
+    let (fits_single, mask_single) = can_fit_spirit_candidate(blink, 30.0, 0.0)
+    assert !fits_single
+    assert mask_single == 0u8
+
+    // Both WS1 and WS2 have 30 unreserved Spirit -> Blink CAN be suggested on WS[1,2]!
+    let (fits_both, mask_both) = can_fit_spirit_candidate(blink, 30.0, 30.0)
+    assert fits_both
+    assert mask_both == 3u8
+
+    // Full audit_pillar_2_optimality check: no UNSPENT_SPIRIT_CAPACITY when only WS1 has 30!
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    let ctx = StageAuditContext {
+        effective_passive_budget: 4i32,
+        spirit_ws1_unreserved: 30.0,
+        spirit_ws2_unreserved: 0.0,
+        spirit_candidates: [blink],
+    }
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, ctx, mut findings)
+    assert !has_code(findings.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+    // With a normal (non-must_be_both_weapon_sets) candidate, WS1=30 DOES fire UNSPENT_SPIRIT_CAPACITY.
+    let normal_aura = SpiritCandidate {
+        name: "Ghost Dance",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.25,
+        legal: true,
+    }
+    let ctx2 = StageAuditContext {
+        effective_passive_budget: 4i32,
+        spirit_ws1_unreserved: 30.0,
+        spirit_ws2_unreserved: 0.0,
+        spirit_candidates: [normal_aura],
+    }
+    let findings2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, ctx2, mut findings2)
+    assert has_code(findings2.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+}
+
+test "pillar 3 playfeel checks ehp floor, oom, ms, chaos res, respec cap" {
+    let prev = make_clean_stage(9i32, "Late", .Late)
+    let cur = make_clean_stage(10i32, "Chase", .Chase)
+    cur.sim.boss_oom_events = 2i32
+    cur.sim.move_speed_pct = 10.0
+    cur.pob_ehp_ws1 = 20000.0
+    cur.pob_ehp_ws2 = 18000.0
+    cur.respec_from_prev = 25i32
+    let ctx = StageAuditContext {
+        stage_spec: .Some(sebbuild.poe_types.StageSpec {
+            stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+            passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 3i32,
+            allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+            require_ele_res_cap: true, min_pob_ehp: 50000.0, max_respec_from_prev: .Some(10i32),
+            min_chaos_res_pct: 40.0,
+        }),
+        ws1_chaos_res: 15.0,
+        ws2_chaos_res: 15.0,
+        clear_active_buttons: 6i32,
+    }
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx, .Some(prev.clone()), mut findings)
+    assert has_code(findings.view_of(), "FAILED_CASTS")
+    assert has_code(findings.view_of(), "PIANO_CLEAR_BAR")
+    assert has_code(findings.view_of(), "LOW_MOVE_SPEED")
+    assert has_code(findings.view_of(), "LOW_CHAOS_RES")
+    assert has_code(findings.view_of(), "POB_EHP_BELOW_FLOOR")
+    assert has_code(findings.view_of(), "RESPEC_CAP_EXCEEDED")
+    ctx.respec_points_from_prev = 0i32
+    let recalculated = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx, .Some(prev), mut recalculated)
+    assert !has_code(recalculated.view_of(), "RESPEC_CAP_EXCEEDED")
+}
+
+test "pillar 4 W23 Bug #5 explicit locale param drives zh_TW leak check" {
+    let sr = make_clean_stage(1i32, "Act 1", .Campaign)
+    let doc = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "{打王：}使用 Shadow Assault 搭配 Increased Critical Damage",
+        link: "https://maxroll.gg/poe2/planner/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: ["Worldcutter"],
+    }
+    // Under explicit En locale, English words MUST NOT trigger UNLOCALIZED_ZH_TW.
+    let f_en = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc, .En, mut f_en)
+    assert !has_code(f_en.view_of(), "UNLOCALIZED_ZH_TW")
+
+    // Under explicit ZhTw locale, leaked English words MUST trigger UNLOCALIZED_ZH_TW.
+    let f_zh = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc, .ZhTw, mut f_zh)
+    assert has_code(f_zh.view_of(), "UNLOCALIZED_ZH_TW")
+}
+
+test "pillar 4 detects stale prose skill, unbalanced braces, xml mismatch and formats json report" {
+    let sr = make_clean_stage(1i32, "Act 1", .Campaign)
+    let doc = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "{Boss: use Worldcutter",
+        link: "",
+        passive_ids: [1i32, 2i32],
+        skill_names: ["Shadow Assault"],
+        item_names: ["Simple Dagger"],
+        tooltip_blobs: [],
+        known_unequipped_skills: ["Worldcutter"],
+    }
+    let xml = Pillar4XmlStage {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        passive_ids: [1i32],
+        skill_names: ["Shadow Assault"],
+        skill_ws_masks: [1u8], // mismatch: expected 2u8
+        item_count: 1i32,
+        xml_valid: true,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "demo",
+        display_name: "Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr],
+    }
+    let report = audit_unified_results(res, [], [doc], [xml], .En)
+    assert !report.passed
+    assert report.critical_count > 0i32
+    assert has_code(report.findings.view_of(), "UNBALANCED_BRACES")
+    assert has_code(report.findings.view_of(), "STALE_PROSE_SKILL")
+    assert has_code(report.findings.view_of(), "BUILD_PASSIVES_MISMATCH")
+    assert has_code(report.findings.view_of(), "BUILD_SKILLS_MISMATCH")
+    assert has_code(report.findings.view_of(), "BUILD_ITEMS_MISMATCH")
+    assert has_code(report.findings.view_of(), "XML_WEAPON_SET_MISMATCH")
+}
+
+// Lightweight helper to audit real committed unified_wave2_v2 JSON fixtures
+// while keeping poe_audit_core strictly dependent ONLY on sebbuild.poe_types.
+fn load_fixture_summary(path: str) -> (sebbuild.poe_types.UnifiedBuildResults, sebbuild.poe_types.ExportLocale) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let text = std.sys.Fs.read_text(path)?
+    let raw = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(raw.view_of())
+    let build_id = root.opt_str("build_id")? ?? ""
+    let class_name = root.opt_str("class_name")? ?? ""
+    let loc_s = root.opt_str("locale")? ?? "en"
+    let loc = if loc_s == "zh_TW" { sebbuild.poe_types.ExportLocale.ZhTw } else { sebbuild.poe_types.ExportLocale.En }
+    let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    match root.opt_field("stages")? {
+        .Some(sm) => {
+            if sm.kind()? == .Object {
+                let iter = sm
+                while true {
+                    match iter.next_field()? {
+                        .Some(fld) => {
+                            let s_cur = fld.value
+                            let snum = (s_cur.opt_i64("stage_num")? ?? 1i64).to_i32()
+                            let sname = s_cur.opt_str("stage_name")? ?? ""
+                            let sim_c = s_cur.field("sim_summary")?
+                            let boss_dps: f64 = sim_c.opt_f64("boss_dps")? ?? 0.0
+                            let clear_dps: f64 = sim_c.opt_f64("clear_dps")? ?? 0.0
+                            let exp_dps: f64 = sim_c.opt_f64("expedition_dps")? ?? 0.0
+                            let legal = sim_c.opt_bool("legal")? ?? true
+                            let obj: f64 = sim_c.opt_f64("objective")? ?? 0.0
+                            let ehp: f64 = sim_c.opt_f64("pob_ehp_est")? ?? 0.0
+                            let sp_cap: f64 = sim_c.opt_f64("spirit_ws1_cap")? ?? 0.0
+                            let sp_used: f64 = sim_c.opt_f64("spirit_ws1_used")? ?? 0.0
+                            let pob1: f64 = s_cur.opt_f64("pob_ehp_ws1")? ?? ehp
+                            let pob2: f64 = s_cur.opt_f64("pob_ehp_ws2")? ?? ehp
+                            let skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+                            match s_cur.opt_field("state")? {
+                                .Some(st_c) => {
+                                    match st_c.opt_field("skills")? {
+                                        .Some(sk_a) => {
+                                            if sk_a.kind()? == .Array {
+                                                let sk_it = sk_a
+                                                while true {
+                                                    match sk_it.next_elem()? {
+                                                        .Some(el) => {
+                                                            skills.push(sebbuild.poe_types.EquippedSkill {
+                                                                name: el.opt_str("name")? ?? "",
+                                                                enabled: el.opt_bool("enabled")? ?? true,
+                                                                granted_by_asc: el.opt_bool("is_ascendancy_granted")? ?? false,
+                                                            })
+                                                        },
+                                                        .None => break,
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        .None => {},
+                                    }
+                                },
+                                .None => {},
+                            }
+                            let st = sebbuild.poe_types.BuildState {
+                                build_id: build_id.clone(), stage_num: snum, stage_name: sname.clone(),
+                                char_lv: 90i32, class_name: class_name.clone(), ascendancy: "",
+                                shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+                                asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+                                items: [], skills: skills, jewels: [],
+                                campaign_choices: sebbuild.poe_types.CampaignChoices {},
+                                primary_boss_skill: "", primary_clear_skill: "",
+                            }
+                            let sim = sebbuild.poe_types.SimResult {
+                                legal: legal, legality_errors: [],
+                                boss_dps: boss_dps, clear_dps: clear_dps, exp_clear_dps: exp_dps, objective: obj,
+                                effective_pool: ehp, sim_ehp_ws1: ehp, sim_ehp_ws2: ehp, sim_ehp_min: ehp,
+                                move_speed_pct: 25.0, item_rarity_pct: 0.0,
+                                spirit_total: sp_cap, spirit_reserved: sp_used, total_cost_div: 0.0,
+                                fun_score: 0.0, fun_criteria_met: 0i32,
+                                boss_oom_events: 0i32, clear_oom_events: 0i32,
+                                boss_timeline: base_timeline(boss_dps),
+                                clear_timeline: base_timeline(clear_dps),
+                                exp_timeline: base_timeline(exp_dps),
+                                def_ws1: base_defense(pob1),
+                                def_ws2: base_defense(pob2),
+                            }
+                            stages.push(sebbuild.poe_types.UnifiedStageResult {
+                                stage_num: snum, stage_name: sname, tier: .Campaign,
+                                state: st, sim: sim, elapsed_s: 0.0, respec_from_prev: 0i32,
+                                passive_audit_complete: true, pob_ehp_ws1: pob1, pob_ehp_ws2: pob2,
+                            })
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+    (sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: build_id,
+        display_name: "",
+        class_name: class_name,
+        tree_root: 0i32,
+        config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: stages,
+    }, loc)
+}
+
+test "audit real committed chayula_dagger and maa_sword fixtures" {
+    provide { std.sys.Host } {
+        let (ch_res, ch_loc) = load_fixture_summary("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        assert ch_res.stages.len() == 10u64
+        let ch_rep = audit_unified_results(ch_res, [], [], [], ch_loc)
+        assert ch_rep.passed
+        assert ch_rep.critical_count == 0i32
+
+        let (ma_res, ma_loc) = load_fixture_summary("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        assert ma_res.stages.len() == 10u64
+        let ma_rep = audit_unified_results(ma_res, [], [], [], ma_loc)
+        assert ma_rep.passed
+        assert ma_rep.critical_count == 0i32
+    }
+}
+
+test "pillar 4 short English leak detection and whitelist" {
+    let leaks = find_english_leaks_zh_tw("傷害 for 目標, +50 dmg, the end! <span class=\"ignored\">body</span> PoE2 PoB2 WS1 1a foo_the")
+    assert str_vec_contains(leaks.view_of(), "for")
+    assert str_vec_contains(leaks.view_of(), "dmg")
+    assert str_vec_contains(leaks.view_of(), "the")
+    assert str_vec_contains(leaks.view_of(), "end")
+    assert str_vec_contains(leaks.view_of(), "body")
+    assert !str_vec_contains(leaks.view_of(), "span")
+    assert !str_vec_contains(leaks.view_of(), "class")
+    assert !str_vec_contains(leaks.view_of(), "ignored")
+    assert !str_vec_contains(leaks.view_of(), "PoE")
+    assert !str_vec_contains(leaks.view_of(), "PoB")
+    assert !str_vec_contains(leaks.view_of(), "a")
+
+    // Long English words from prompt are also detected.
+    let long_leaks = find_english_leaks_zh_tw("with from into that this when while your gain more less")
+    assert str_vec_contains(long_leaks.view_of(), "with")
+    assert str_vec_contains(long_leaks.view_of(), "from")
+    assert str_vec_contains(long_leaks.view_of(), "into")
+    assert str_vec_contains(long_leaks.view_of(), "that")
+    assert str_vec_contains(long_leaks.view_of(), "this")
+    assert str_vec_contains(long_leaks.view_of(), "when")
+    assert str_vec_contains(long_leaks.view_of(), "while")
+    assert str_vec_contains(long_leaks.view_of(), "your")
+
+    // Clean zh_TW text with only allowed tokens and markup tags has 0 leaks.
+    let clean = find_english_leaks_zh_tw("使用 PoB2 與 PoE2 匯出連結 http://ninja <b>ok</b>")
+    assert clean.is_empty()
+}
+
+test "pillar 4 XML parity, build tooltips, and export structure helpers" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia", ilvl: 82i32,
+    })
+
+    // Build item tooltips: localized name passes, mismatched tooltip fails.
+    let doc_slots: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "基底：簡易匕首", loc_name: "簡易匕首" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "Wrong tooltip blob", loc_name: "綁帶長靴" },
+        BuildDocSlotTooltip { slot_key: "BodyArmour1", tooltip: "傳奇：Morior Invictus" },
+    ]
+    let f_tt = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Chase", sr.state.items.view_of(), doc_slots.view_of(), mut f_tt)
+    assert has_code(f_tt.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH")
+    assert f_tt.len() == 1u64
+
+    // Export structure: missing export dir emits only EXPORT_DIR_MISSING.
+    let f_exp1 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_export_structure(ExportStructureSnapshot { export_dir_exists: false }, mut f_exp1)
+    assert has_code(f_exp1.view_of(), "EXPORT_DIR_MISSING")
+    assert f_exp1.len() == 1u64
+
+    // Export structure: missing stages dir, pob dir.
+    let f_exp2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_export_structure(ExportStructureSnapshot {
+        export_dir_exists: true,
+        stages_dir_exists: false,
+        pob_dir_exists: false,
+        has_pob_xml: false,
+    }, mut f_exp2)
+    assert has_code(f_exp2.view_of(), "MISSING_STAGES_DIR")
+    assert has_code(f_exp2.view_of(), "MISSING_POB_DIR")
+
+    // Export structure: missing build file, missing pob xml, itemset/skillset count mismatch.
+    let f_exp3 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_export_structure(ExportStructureSnapshot {
+        export_dir_exists: true,
+        stages_dir_exists: true,
+        missing_build_files: [("Act 1", "stages/01_act1.build")],
+        pob_dir_exists: true,
+        has_pob_xml: false,
+    }, mut f_exp3)
+    assert has_code(f_exp3.view_of(), "MISSING_BUILD_FILE")
+    assert has_code(f_exp3.view_of(), "MISSING_POB_XML")
+
+    let f_exp4 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_export_structure(ExportStructureSnapshot {
+        export_dir_exists: true,
+        stages_dir_exists: true,
+        pob_dir_exists: true,
+        has_pob_xml: true,
+        expected_stage_count: 10i32,
+        xml_itemset_count: 8i32,
+        xml_skillset_count: 9i32,
+    }, mut f_exp4)
+    assert has_code(f_exp4.view_of(), "XML_ITEMSET_COUNT_MISMATCH")
+    assert has_code(f_exp4.view_of(), "XML_SKILLSET_COUNT_MISMATCH")
+}
+
+test "pillar 1 banned uniques, budget, jewels, affix families, lineage, exposure, sockets, boots ms, anoint leak" {
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Loreweave", base_name: "Elegant Ringmail", ilvl: 82i32,
+    })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Unique, name: "Astramentis", base_name: "Stellar Amulet", ilvl: 82i32, cost_div: 50.0,
+    })
+
+    // Jewel loadout rules: unallocated socket, duplicate socket, Heroic+Undying mutual exclusion, >3 GrandSpectrum.
+    sr.state.jewels = [
+        sebbuild.poe_types.JewelRecord { kind: .HeroicTragedy, socket_nid: 1i32, name: "Heroic", base_name: "Timeless Jewel" },
+        sebbuild.poe_types.JewelRecord { kind: .UndyingHate, socket_nid: 1i32, name: "Undying", base_name: "Timeless Jewel" },
+        sebbuild.poe_types.JewelRecord { kind: .GrandSpectrum, socket_nid: 999i32, name: "GS1", base_name: "Ruby" },
+        sebbuild.poe_types.JewelRecord { kind: .GrandSpectrum, socket_nid: 2i32, name: "GS2", base_name: "Emerald" },
+        sebbuild.poe_types.JewelRecord { kind: .GrandSpectrum, socket_nid: 3i32, name: "GS3", base_name: "Sapphire" },
+        sebbuild.poe_types.JewelRecord { kind: .GrandSpectrum, socket_nid: 4i32, name: "GS4", base_name: "Ruby" },
+    ]
+    let f_j = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_jewel_loadout_rules(sr.state, "Late", 4i32, mut f_j)
+    assert has_code(f_j.view_of(), "JEWEL_LOADOUT_ILLEGAL")
+    assert f_j.len() >= 4u64
+
+    // Affix family collision
+    sr.state.items[0u64].affixes = [
+        sebbuild.poe_types.ValidatedAffix { table: "w", mod_name: "NaturalIAS", is_prefix: false, level: 50i32, families: ["AttackSpeed"], values: [20.0], text: "20% increased Attack Speed" },
+        sebbuild.poe_types.ValidatedAffix { table: "e", mod_name: "EssenceIAS", is_prefix: false, level: 50i32, families: ["attackspeed"], values: [15.0], text: "15% increased Attack Speed" },
+    ]
+    let f_af = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_affix_family_collisions(sr.state, "Late", mut f_af)
+    assert has_code(f_af.view_of(), "AFFIX_FAMILY_COLLISION")
+
+    // Unobtainable lineage support
+    sr.state.skills[0u64].supports.push("Brutus' Brain")
+    let f_lin = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_unobtainable_lineage_supports(sr.state, "Late", [], mut f_lin)
+    assert has_code(f_lin.view_of(), "UNOBTAINABLE_LINEAGE")
+
+    // Empty rune sockets
+    sr.state.items[0u64].socket_count = 2i32
+    sr.state.items[0u64].augments = []
+
+    // Boots missing MS
+    let f_ms = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_boots_missing_ms(sr.state, "Late", 0.0, mut f_ms)
+    assert has_code(f_ms.view_of(), "BOOTS_MISSING_MS")
+
+    // Boots with STAT_MOVE_SPEED delta pass
+    sr.state.items[1u64].global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MOVE_SPEED, val: 30.0 }]
+    let f_ms_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_boots_missing_ms(sr.state, "Late", 0.0, mut f_ms_ok)
+    assert f_ms_ok.is_empty()
+
+    // Non-amulet anoint leak (Weapon1 fails, Raven-Touched Helmet exempt, Amulet allowed)
+    sr.state.items[0u64].anoint_node = 12345i32
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Raven Helm", base_name: "Greathelm",
+        anoint_node: 555i32, notes: "raven-touched",
+    })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Jade Amulet", anoint_node: 999i32,
+    })
+}
+
+test "pillar 1 unset ring adds +1 skill slot cap" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    // Start with 2 enabled skills, add 8 more -> 10 enabled skills total
+    for i in 0i32..8i32 {
+        sr.state.skills.push(sebbuild.poe_types.EquippedSkill { name: "Extra$i", enabled: true, weapon_sets_mask: 3u8 })
+    }
+    let ctx = StageAuditContext {}
+
+    let innate = sr.clone()
+    innate.state.skills[9u64].name = "Dagger Stab"
+    let f_innate = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(innate, ctx, mut f_innate)
+    assert !has_code(f_innate.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Without Unset Ring: 10 > 9 -> SKILL_SLOTS_EXCEEDED
+    let f_no_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, ctx, mut f_no_ring)
+    assert has_code(f_no_ring.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // With 1 Unset Ring: 10 <= 10 -> no SKILL_SLOTS_EXCEEDED
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Slot Ring", base_name: "Unset Ring", ilvl: 82i32,
+    })
+    let f_one_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, ctx, mut f_one_ring)
+    assert !has_code(f_one_ring.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Adding an 11th enabled skill with 1 Unset Ring: 11 > 10 -> SKILL_SLOTS_EXCEEDED
+    sr.state.skills.push(sebbuild.poe_types.EquippedSkill { name: "ExtraOverflow", enabled: true, weapon_sets_mask: 3u8 })
+    let f_overflow = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, ctx, mut f_overflow)
+    assert has_code(f_overflow.view_of(), "SKILL_SLOTS_EXCEEDED")
+}
+
+test "pillar 2 flags UNSPENT_ASC_POINTS when spent_asc_pts is 0 and asc_pts > 0" {
+    let sr = make_clean_stage(4i32, "Act 4", .Campaign)
+    let ctx_unspent = StageAuditContext {
+        stage_spec: .Some(sebbuild.poe_types.StageSpec {
+            stage_num: 4i32, name: "Act 4", tier: .Campaign, char_lv: 45i32,
+            passive_budget: 4i32, asc_pts: 2i32, ilvl_cap: 50i32, max_support_tier: 2i32,
+            allow_lineage: false, max_links: 4i32, budget_cap_div: .None,
+            require_ele_res_cap: false, min_pob_ehp: 0.0, max_respec_from_prev: .None,
+        }),
+        spent_asc_pts: 0i32,
+        effective_passive_budget: 4i32,
+    }
+    let f_unspent = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, ctx_unspent, mut f_unspent)
+    assert has_code(f_unspent.view_of(), "UNSPENT_ASC_POINTS")
+
+    // When stage asc_pts == 0, do not emit UNSPENT_ASC_POINTS
+    let ctx_zero = StageAuditContext {
+        stage_spec: .Some(sebbuild.poe_types.StageSpec {
+            stage_num: 1i32, name: "Act 1", tier: .Campaign, char_lv: 16i32,
+            passive_budget: 4i32, asc_pts: 0i32, ilvl_cap: 20i32, max_support_tier: 1i32,
+            allow_lineage: false, max_links: 3i32, budget_cap_div: .None,
+            require_ele_res_cap: false, min_pob_ehp: 0.0, max_respec_from_prev: .None,
+        }),
+        spent_asc_pts: 0i32,
+        effective_passive_budget: 4i32,
+    }
+    let f_zero = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, ctx_zero, mut f_zero)
+    assert !has_code(f_zero.view_of(), "UNSPENT_ASC_POINTS")
+}
+
+test "pillar 4 allow_empty_pob_link distinguishes pre-upload empty link from malformed url" {
+    let sr = make_clean_stage(1i32, "Act 1", .Campaign)
+    let doc_default = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "{Boss:} Shadow Assault",
+        link: "",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+    }
+    let f_default = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_default, .En, mut f_default)
+    assert has_code(f_default.view_of(), "MISSING_POB_LINK")
+    assert !has_code(f_default.view_of(), "INVALID_POB_LINK")
+
+    let doc_allow_empty = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "{Boss:} Shadow Assault",
+        link: "   ",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        allow_empty_pob_link: true,
+    }
+    let f_allow_empty = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_allow_empty, .En, mut f_allow_empty)
+    assert !has_code(f_allow_empty.view_of(), "MISSING_POB_LINK")
+    assert !has_code(f_allow_empty.view_of(), "INVALID_POB_LINK")
+
+    let doc_malformed = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "{Boss:} Shadow Assault",
+        link: "not-a-valid-url",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        allow_empty_pob_link: true,
+    }
+    let f_malformed = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_malformed, .En, mut f_malformed)
+    assert has_code(f_malformed.view_of(), "INVALID_POB_LINK")
+    assert !has_code(f_malformed.view_of(), "MISSING_POB_LINK")
+}
+
+fn stage_with_choices(
+    stage_num: i32,
+    name: str,
+    tier: sebbuild.poe_types.StageTier,
+    cc: sebbuild.poe_types.CampaignChoices,
+) -> sebbuild.poe_types.UnifiedStageResult {
+    let sr = make_clean_stage(stage_num, name, tier)
+    sr.state.campaign_choices = cc
+    sr
+}
+
+fn has_drift_for_field(findings: [sebbuild.poe_types.AuditFinding], field: str) -> bool {
+    for f in findings {
+        if f.code == "PERMANENT_CAMPAIGN_CHOICE_DRIFT" && f.message.contains(field) {
+            return true
+        }
+    }
+    false
+}
+
+test "pillar 1 campaign choice drift ignores pre-unlock placeholders and swappable shrines" {
+    let act1_2_default = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .StunThreshold,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let act3_locked = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let act4_locked = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Attr,
+        tattoo_tasalio: .Attr,
+        tattoo_ngamahu: .Attr,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Rakiata,
+    }
+    let endgame_swapped = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .PresenceAoe,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Attr,
+        tattoo_tasalio: .Attr,
+        tattoo_ngamahu: .Attr,
+        goddess_of_justice: .FlaskMana,
+        karui_lesson: .Rakiata,
+    }
+    let stages: Vec<sebbuild.poe_types.UnifiedStageResult> = [
+        stage_with_choices(1i32, "Act 1", .Campaign, act1_2_default),
+        stage_with_choices(2i32, "Act 2", .Campaign, act1_2_default),
+        stage_with_choices(3i32, "Act 3", .Campaign, act3_locked),
+        stage_with_choices(4i32, "Act 4", .Campaign, act4_locked),
+        stage_with_choices(9i32, "Late", .Late, endgame_swapped),
+        stage_with_choices(10i32, "Chase", .Chase, endgame_swapped),
+    ]
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_pack_invariants(stages.view_of(), mut findings)
+    assert !has_code(findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+}
+
+test "pillar 1 campaign choice drift flags mutations after Act 3 and Act 4 lock" {
+    let base = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+
+    // Mutating venom_draught between Act 3 and Act 5 triggers drift.
+    let vd_mut = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .EleAilmentThreshold,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let s_vd: Vec<sebbuild.poe_types.UnifiedStageResult> = [
+        stage_with_choices(3i32, "Act 3", .Campaign, base),
+        stage_with_choices(5i32, "Act 5", .Campaign, vd_mut),
+    ]
+    let f_vd = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_pack_invariants(s_vd.view_of(), mut f_vd)
+    assert has_code(f_vd.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+    assert has_drift_for_field(f_vd.view_of(), "venom_draught")
+
+    // Mutating tattoo_hinekora between Act 4 and Late triggers drift.
+    let hi_mut = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Attr,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let s_hi: Vec<sebbuild.poe_types.UnifiedStageResult> = [
+        stage_with_choices(4i32, "Act 4", .Campaign, base),
+        stage_with_choices(9i32, "Late", .Late, hi_mut),
+    ]
+    let f_hi = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_pack_invariants(s_hi.view_of(), mut f_hi)
+    assert has_code(f_hi.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+    assert has_drift_for_field(f_hi.view_of(), "tattoo_hinekora")
+
+    // Mutating tattoo_tasalio, tattoo_ngamahu, and karui_lesson between Act 4 and Late triggers drift.
+    let a4_mut = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Attr,
+        tattoo_ngamahu: .Attr,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Rakiata,
+    }
+    let s_a4: Vec<sebbuild.poe_types.UnifiedStageResult> = [
+        stage_with_choices(4i32, "Act 4", .Campaign, base),
+        stage_with_choices(9i32, "Late", .Late, a4_mut),
+    ]
+    let f_a4 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_pack_invariants(s_a4.view_of(), mut f_a4)
+    assert has_drift_for_field(f_a4.view_of(), "tattoo_tasalio")
+    assert has_drift_for_field(f_a4.view_of(), "tattoo_ngamahu")
+    assert has_drift_for_field(f_a4.view_of(), "karui_lesson")
+}
+
+test "pillar 2 can_fit_spirit_candidate enforces allowed_ws_mask" {
+    let ws2_only = SpiritCandidate {
+        name: "War Banner",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.05,
+        legal: true,
+        allowed_ws_mask: 2u8,
+    }
+    let (ok2, mask2) = can_fit_spirit_candidate(ws2_only, 60.0, 60.0)
+    assert ok2
+    assert mask2 == 2u8
+
+    let (ok2_low, _) = can_fit_spirit_candidate(ws2_only, 60.0, 10.0)
+    assert !ok2_low
+
+    let ws1_only = SpiritCandidate {
+        name: "Herald of Ash",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: true,
+        objective_gain: 0.05,
+        legal: true,
+        allowed_ws_mask: 1u8,
+    }
+    let (ok1, mask1) = can_fit_spirit_candidate(ws1_only, 60.0, 60.0)
+    assert ok1
+    assert mask1 == 1u8
+
+    let non_improving = SpiritCandidate {
+        name: "Zero Gain Aura",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.0,
+        legal: true,
+        allowed_ws_mask: 3u8,
+    }
+    let (ok0, _) = can_fit_spirit_candidate(non_improving, 60.0, 60.0)
+    assert !ok0
+}
+
+test "round-4 pillar 1 checks per-WS spirit independently and catches zero-cap over-reservation" {
+    // WS1 = 160/120 (legal), WS2 = 100/0 (legal), aggregate min/max = 100/120 -> MUST NOT fail!
+    let sr_ok = make_clean_stage(9i32, "Late", .Late)
+    sr_ok.sim.spirit_total = 100.0
+    sr_ok.sim.spirit_reserved = 120.0
+    sr_ok.sim.spirit_total_ws1 = 160.0
+    sr_ok.sim.spirit_reserved_ws1 = 120.0
+    sr_ok.sim.spirit_total_ws2 = 100.0
+    sr_ok.sim.spirit_reserved_ws2 = 0.0
+    sr_ok.sim.has_ws_spirit = true
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_ok, StageAuditContext {}, mut f_ok)
+    assert !has_code(f_ok.view_of(), "SPIRIT_OVERRESERVED")
+
+    // WS1 = 100/60, WS2 = 0/30 -> MUST catch WS2 zero-capacity over-reservation!
+    let sr_ws2_bad = make_clean_stage(9i32, "Late", .Late)
+    sr_ws2_bad.sim.spirit_total = 0.0
+    sr_ws2_bad.sim.spirit_reserved = 60.0
+    sr_ws2_bad.sim.spirit_total_ws1 = 100.0
+    sr_ws2_bad.sim.spirit_reserved_ws1 = 60.0
+    sr_ws2_bad.sim.spirit_total_ws2 = 0.0
+    sr_ws2_bad.sim.spirit_reserved_ws2 = 30.0
+    sr_ws2_bad.sim.has_ws_spirit = true
+    let f_ws2_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_ws2_bad, StageAuditContext {}, mut f_ws2_bad)
+    assert has_code(f_ws2_bad.view_of(), "SPIRIT_OVERRESERVED")
+
+    // Legacy aggregate 0 cap / 30 reserved -> MUST catch zero-capacity over-reservation!
+    let sr_agg_bad = make_clean_stage(9i32, "Late", .Late)
+    sr_agg_bad.sim.spirit_total = 0.0
+    sr_agg_bad.sim.spirit_reserved = 30.0
+    sr_agg_bad.sim.has_ws_spirit = false
+    let f_agg_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_agg_bad, StageAuditContext {}, mut f_agg_bad)
+    assert has_code(f_agg_bad.view_of(), "SPIRIT_OVERRESERVED")
+}
+
+test "round-4 pillar 2 honors Unset Ring extra skill slot for UNSPENT_SPIRIT_CAPACITY" {
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    sr.state.skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for k in 0i32..9i32 {
+        sr.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Skill_${k}",
+            enabled: true,
+        })
+    }
+    let ctx = StageAuditContext {}
+    ctx.spirit_ws1_unreserved = 60.0
+    ctx.spirit_ws2_unreserved = 60.0
+    ctx.spirit_candidates = [SpiritCandidate {
+        name: "War Banner",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.08,
+        legal: true,
+        allowed_ws_mask: 3u8,
+    }]
+
+    // Without Unset Ring: 9/9 slots full -> no UNSPENT_SPIRIT_CAPACITY.
+    let f_no_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, ctx, mut f_no_ring)
+    assert !has_code(f_no_ring.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+    let innate = sr.clone()
+    innate.state.skills[8u64].name = "Dagger Stab"
+    let f_innate = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(innate, ctx, mut f_innate)
+    assert has_code(f_innate.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+    // With 1 Unset Ring: 9/10 slots -> MUST emit UNSPENT_SPIRIT_CAPACITY.
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Rare,
+        name: "Test Unset Ring",
+        base_name: "Unset Ring",
+    })
+    let f_with_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, ctx, mut f_with_ring)
+    assert has_code(f_with_ring.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+}
+
+test "w12-12 pillar 3 live pob ehp fails closed without masking failing ws" {
+    let sp = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+        passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 3i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 50000.0, max_respec_from_prev: .None,
+    }
+
+    // (a1) WS1=1.0 (failing!) and WS2=0.0 with strong sim_ehp_min MUST NOT mask WS1 failure.
+    let sr_partial_fail = make_clean_stage(10i32, "Chase", .Chase)
+    sr_partial_fail.sim.sim_ehp_min = 90000.0
+    sr_partial_fail.pob_ehp_ws1 = 1.0
+    sr_partial_fail.pob_ehp_ws2 = 0.0
+    let f_pf = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_partial_fail, StageAuditContext { stage_spec: .Some(sp.clone()) }, .None, mut f_pf)
+    assert has_code(f_pf.view_of(), "POB_EHP_BELOW_FLOOR")
+    assert has_code(f_pf.view_of(), "POB_EHP_PARTIAL_MISSING")
+
+    // (a2) WS1=80000.0 (passing) and WS2=0.0 MUST still flag missing WS2.
+    let sr_partial_ok = make_clean_stage(10i32, "Chase", .Chase)
+    sr_partial_ok.sim.sim_ehp_min = 90000.0
+    sr_partial_ok.pob_ehp_ws1 = 80000.0
+    sr_partial_ok.pob_ehp_ws2 = 0.0
+    let f_po = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_partial_ok, StageAuditContext { stage_spec: .Some(sp.clone()) }, .None, mut f_po)
+    assert !has_code(f_po.view_of(), "POB_EHP_BELOW_FLOOR")
+    assert has_code(f_po.view_of(), "POB_EHP_PARTIAL_MISSING")
+
+    // (a3) pob_ehp_status == "failed" with 0/0 MUST fail even when allow_unverified_pob_ehp=true.
+    let sr_failed = make_clean_stage(10i32, "Chase", .Chase)
+    sr_failed.sim.sim_ehp_min = 90000.0
+    sr_failed.pob_ehp_ws1 = 0.0
+    sr_failed.pob_ehp_ws2 = 0.0
+    sr_failed.pob_ehp_status = "failed"
+    let f_failed = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_failed, StageAuditContext { stage_spec: .Some(sp.clone()), allow_unverified_pob_ehp: true }, .None, mut f_failed)
+    assert has_code(f_failed.view_of(), "POB_EHP_UNVERIFIED")
+
+    // (a4) Both 0/0 with allow_unverified_pob_ehp=false MUST emit POB_EHP_UNVERIFIED.
+    let sr_unver = make_clean_stage(10i32, "Chase", .Chase)
+    sr_unver.sim.sim_ehp_min = 90000.0
+    sr_unver.pob_ehp_ws1 = 0.0
+    sr_unver.pob_ehp_ws2 = 0.0
+    sr_unver.pob_ehp_status = ""
+    let f_unver = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_unver, StageAuditContext { stage_spec: .Some(sp.clone()), allow_unverified_pob_ehp: false }, .None, mut f_unver)
+    assert has_code(f_unver.view_of(), "POB_EHP_UNVERIFIED")
+
+    // (a5) Both 0/0 with status="skipped" falls back to sim_ehp_min cleanly.
+    let sr_skip = make_clean_stage(10i32, "Chase", .Chase)
+    sr_skip.sim.sim_ehp_min = 90000.0
+    sr_skip.pob_ehp_ws1 = 0.0
+    sr_skip.pob_ehp_ws2 = 0.0
+    sr_skip.pob_ehp_status = "skipped"
+    let f_skip = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(sr_skip, StageAuditContext { stage_spec: .Some(sp), allow_unverified_pob_ehp: false }, .None, mut f_skip)
+    assert !has_code(f_skip.view_of(), "POB_EHP_UNVERIFIED")
+    assert !has_code(f_skip.view_of(), "POB_EHP_BELOW_FLOOR")
+}
+
+test "w12-12 pillar 3 mixed-CI enforces chaos res floor on non-CI weapon set" {
+    let sp = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+        passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 3i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 0.0, max_respec_from_prev: .None,
+        min_chaos_res_pct: 40.0,
+    }
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+
+    // WS1 has CI, WS2 does not and has low chaos res -> MUST flag LOW_CHAOS_RES.
+    let f_ws2_low = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(
+        sr,
+        StageAuditContext {
+            stage_spec: .Some(sp.clone()),
+            has_ci_ws1: true,
+            has_ci_ws2: false,
+            ws1_chaos_res: 0.0,
+            ws2_chaos_res: 10.0,
+        },
+        .None,
+        mut f_ws2_low,
+    )
+    assert has_code(f_ws2_low.view_of(), "LOW_CHAOS_RES")
+
+    // WS1 does not have CI and has low chaos res, WS2 has CI -> MUST flag LOW_CHAOS_RES.
+    let f_ws1_low = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(
+        sr,
+        StageAuditContext {
+            stage_spec: .Some(sp.clone()),
+            has_ci_ws1: false,
+            has_ci_ws2: true,
+            ws1_chaos_res: 15.0,
+            ws2_chaos_res: 0.0,
+        },
+        .None,
+        mut f_ws1_low,
+    )
+    assert has_code(f_ws1_low.view_of(), "LOW_CHAOS_RES")
+
+    // WS1 has CI, WS2 meets chaos res floor -> MUST pass.
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(
+        sr,
+        StageAuditContext {
+            stage_spec: .Some(sp),
+            has_ci_ws1: true,
+            has_ci_ws2: false,
+            ws1_chaos_res: 0.0,
+            ws2_chaos_res: 45.0,
+        },
+        .None,
+        mut f_ok,
+    )
+    assert !has_code(f_ok.view_of(), "LOW_CHAOS_RES")
+}
+
+test "w12-12 audit_passed_for_pre_upload waives only MISSING_POB_LINK" {
+    let f_missing = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(mut f_missing, 4i32, .High, "Act 1", "MISSING_POB_LINK", ".build link is missing")
+    let rep_missing = build_audit_report(f_missing)
+    assert !rep_missing.passed
+    assert audit_passed_for_pre_upload(rep_missing)
+
+    let f_invalid = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(mut f_invalid, 4i32, .High, "Act 1", "INVALID_POB_LINK", ".build link is malformed or non-URL")
+    let rep_invalid = build_audit_report(f_invalid)
+    assert !rep_invalid.passed
+    assert !audit_passed_for_pre_upload(rep_invalid)
+
+    let f_both = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(mut f_both, 4i32, .High, "Act 1", "MISSING_POB_LINK", ".build link is missing")
+    push_finding(mut f_both, 4i32, .High, "Act 2", "INVALID_POB_LINK", ".build link does not match")
+    let rep_both = build_audit_report(f_both)
+    assert !audit_passed_for_pre_upload(rep_both)
+
+    let rep_empty_fail = sebbuild.poe_types.UnifiedAuditReport {
+        passed: false,
+        findings: [],
+        critical_count: 0i32,
+        high_count: 0i32,
+        medium_count: 0i32,
+        low_count: 0i32,
+        info_count: 0i32,
+    }
+    assert !audit_passed_for_pre_upload(rep_empty_fail)
+}
+
+test "w12-12 pillar 4 xml matches duplicate skill names occurrence-aware across weapon sets" {
+    let sr = make_clean_stage(5i32, "Act 5", .Campaign)
+    sr.state.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Spark", gem_lv: 14i32, supports: [], weapon_sets_mask: 1u8, role: "clear" },
+        sebbuild.poe_types.EquippedSkill { name: "Spark", gem_lv: 14i32, supports: [], weapon_sets_mask: 2u8, role: "boss" },
+    ]
+
+    // Reversed XML order still matches both distinct entries cleanly.
+    let xml_rev = Pillar4XmlStage {
+        stage_num: 5i32,
+        stage_name: "Act 5",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Spark", "Spark"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_rev = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_rev], mut f_rev)
+    assert !has_code(f_rev.view_of(), "XML_SKILLS_MISMATCH")
+    assert !has_code(f_rev.view_of(), "XML_WEAPON_SET_MISMATCH")
+
+    // Only one XML occurrence for two equipped copies MUST report XML_SKILLS_MISMATCH.
+    let xml_one = Pillar4XmlStage {
+        stage_num: 5i32,
+        stage_name: "Act 5",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Spark"],
+        skill_ws_masks: [1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_one = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_one], mut f_one)
+    assert has_code(f_one.view_of(), "XML_SKILLS_MISMATCH")
+
+    // Two XML occurrences both on WS1 MUST report XML_WEAPON_SET_MISMATCH for the WS2 copy.
+    let xml_dup_ws1 = Pillar4XmlStage {
+        stage_num: 5i32,
+        stage_name: "Act 5",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Spark", "Spark"],
+        skill_ws_masks: [1u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_dup_ws1], mut f_dup)
+    assert !has_code(f_dup.view_of(), "XML_SKILLS_MISMATCH")
+    assert has_code(f_dup.view_of(), "XML_WEAPON_SET_MISMATCH")
+}
+
+fn check_pob_link_status(link: str, expect_invalid: bool) {
+    let sr = make_clean_stage(1i32, "Act 1", .Campaign)
+    let doc = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "{Boss:} Shadow Assault",
+        link: link.clone(),
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+    }
+    let f = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc, .En, mut f)
+    assert has_code(f.view_of(), "INVALID_POB_LINK") == expect_invalid
+    assert !has_code(f.view_of(), "MISSING_POB_LINK")
+}
+
+test "w14-11 pillar 4 rejects bare or malformed http url authorities" {
+    check_pob_link_status("https://", true)
+    check_pob_link_status("http://", true)
+    check_pob_link_status("https:///path", true)
+    check_pob_link_status("https://poe.ninja /bad", true)
+    check_pob_link_status("https://poe.ninja/poe2/pob/360af", false)
+}
+
+fn has_critical_code(findings: [sebbuild.poe_types.AuditFinding], code: str) -> bool {
+    for f in findings {
+        if f.code == code {
+            match f.severity {
+                .Critical => return true,
+                _ => {},
+            }
+        }
+    }
+    false
+}
+
+test "w15a-06 filtered single-stage audit preserves prev_stage for pillar 3" {
+    let stage7 = make_clean_stage(7i32, "Mid", .Mid)
+    let stage8 = make_clean_stage(8i32, "Late", .Late)
+    stage8.respec_from_prev = 999i32
+
+    let sp = sebbuild.poe_types.StageSpec {
+        stage_num: 8i32, name: "Late", tier: .Late, char_lv: 85i32,
+        passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 80i32, max_support_tier: 3i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 0.0, max_respec_from_prev: .Some(10i32),
+    }
+
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "filtered_demo",
+        display_name: "Filtered Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [stage8],
+    }
+
+    let ctx_with_prev = StageAuditContext {
+        stage_spec: .Some(sp.clone()),
+        has_campaign_asc_regression: true,
+        prev_stage: .Some(stage7),
+    }
+    let rep_with_prev = audit_unified_results(res.clone(), [ctx_with_prev], [], [], .En)
+    assert !rep_with_prev.passed
+    assert has_critical_code(rep_with_prev.findings.view_of(), "RESPEC_CAP_EXCEEDED")
+    assert has_critical_code(rep_with_prev.findings.view_of(), "CAMPAIGN_ASC_REGRESSION")
+
+    // Verify message cites the predecessor stage name from ctx.prev_stage.
+    let saw_prev_name = false
+    for f in rep_with_prev.findings {
+        if f.code == "RESPEC_CAP_EXCEEDED" && f.message.contains("Mid -> Late") {
+            saw_prev_name = true
+        }
+    }
+    assert saw_prev_name
+
+    // Without ctx.prev_stage on a 1-stage audit, Pillar 3 has no predecessor to compare against.
+    let ctx_no_prev = StageAuditContext {
+        stage_spec: .Some(sp),
+        has_campaign_asc_regression: true,
+    }
+    let rep_no_prev = audit_unified_results(res, [ctx_no_prev], [], [], .En)
+    assert !has_code(rep_no_prev.findings.view_of(), "RESPEC_CAP_EXCEEDED")
+    assert !has_code(rep_no_prev.findings.view_of(), "CAMPAIGN_ASC_REGRESSION")
+}
+
+test "w17a-16 filtered single-stage audit catches campaign choice drift via earlier_stages and prev_stage" {
+    let base_cc = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+    let drifted_cc = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .PresenceAoe,
+        venom_draught: .EleAilmentThreshold,
+        tattoo_hinekora: .Attr,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskMana,
+        karui_lesson: .Rakiata,
+    }
+    let stage3 = stage_with_choices(3i32, "Act 3", .Campaign, base_cc)
+    let stage4 = stage_with_choices(4i32, "Act 4", .Campaign, base_cc)
+    let stage7 = stage_with_choices(7i32, "Mid", .Mid, base_cc)
+    let stage8_drifted = stage_with_choices(8i32, "Late", .Late, drifted_cc)
+    let stage8_clean = stage_with_choices(8i32, "Late", .Late, base_cc)
+
+    let res_drifted = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "w17a_16_demo",
+        display_name: "W17A-16 Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [stage8_drifted.clone()],
+    }
+
+    // 1. Single-stage audit with earlier_stages catches Act 3 and Act 4 drift.
+    let ctx_earlier = StageAuditContext {
+        earlier_stages: [stage3.clone(), stage4.clone()],
+    }
+    let rep_earlier = audit_unified_results(res_drifted, [ctx_earlier.clone()], [], [], .En)
+    assert !rep_earlier.passed
+    assert has_critical_code(rep_earlier.findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+    assert has_drift_for_field(rep_earlier.findings.view_of(), "venom_draught")
+    assert has_drift_for_field(rep_earlier.findings.view_of(), "karui_lesson")
+    assert has_drift_for_field(rep_earlier.findings.view_of(), "tattoo_hinekora")
+
+    // 2. Direct audit_pillar_1_legality call with earlier_stages also catches drift.
+    let f_direct = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(stage8_drifted, ctx_earlier, mut f_direct)
+    assert has_drift_for_field(f_direct.view_of(), "venom_draught")
+    assert has_drift_for_field(f_direct.view_of(), "karui_lesson")
+
+    // 3. Single-stage audit with only prev_stage (as wired by poe_audit) catches drift.
+    let ctx_prev = StageAuditContext {
+        prev_stage: .Some(stage7.clone()),
+    }
+    let rep_prev = audit_unified_results(res_drifted, [ctx_prev], [], [], .En)
+    assert !rep_prev.passed
+    assert has_drift_for_field(rep_prev.findings.view_of(), "venom_draught")
+    assert has_drift_for_field(rep_prev.findings.view_of(), "karui_lesson")
+    assert has_drift_for_field(rep_prev.findings.view_of(), "tattoo_hinekora")
+
+    // 4. Clean single-stage audit with matching choices produces zero drift findings.
+    let res_clean = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "w17a_16_demo",
+        display_name: "W17A-16 Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [stage8_clean],
+    }
+    let rep_clean = audit_unified_results(res_clean, [StageAuditContext { earlier_stages: [stage3.clone(), stage4.clone()] }], [], [], .En)
+    assert !has_code(rep_clean.findings.view_of(), "PERMANENT_CAMPAIGN_CHOICE_DRIFT")
+
+    // 5. Multi-stage audit with overlapping prev_stage does not emit duplicate drift findings.
+    let res_multi = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "w17a_16_demo",
+        display_name: "W17A-16 Demo",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [stage7.clone(), stage8_drifted],
+    }
+    let rep_multi = audit_unified_results(
+        res_multi,
+        [StageAuditContext {}, StageAuditContext { prev_stage: .Some(stage7) }],
+        [],
+        [],
+        .En,
+    )
+    let vd_count = 0i32
+    for f in rep_multi.findings {
+        if f.code == "PERMANENT_CAMPAIGN_CHOICE_DRIFT" && f.message.contains("venom_draught") {
+            vd_count = vd_count + 1i32
+        }
+    }
+    assert vd_count == 1i32
+}
+
+test "w17a-16 pillar 1 rejects unverified granted_by_item and counts it against skill slot cap" {
+    // Start with 9 normal enabled skills (fills cap of 9).
+    let sr_unver = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_unver.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    // 10th skill falsely claims granted_by_item=true with no granting item equipped.
+    sr_unver.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Spoofed Skill",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_item: true,
+    })
+    let f_unver = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_unver, StageAuditContext {}, mut f_unver)
+    assert has_critical_code(f_unver.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert has_code(f_unver.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Mismatched Grants Skill line must also fail verification and count toward slots.
+    let sr_mismatch = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_mismatch.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_mismatch.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2,
+        rarity: .Unique,
+        name: "Some Unique",
+        base_name: "Bastard Sword",
+        unique_lines: ["Grants Skill: Level 10 Other Skill"],
+    })
+    sr_mismatch.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Spoofed Skill",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_item: true,
+    })
+    let f_mismatch = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_mismatch, StageAuditContext {}, mut f_mismatch)
+    assert has_critical_code(f_mismatch.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert has_code(f_mismatch.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Verified via unique_lines ("Grants Skill: Level 13 Infernal Step"): exempt & no finding.
+    let sr_line_ok = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_line_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_line_ok.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2,
+        rarity: .Unique,
+        name: "Custom Blade",
+        base_name: "Twilight Longsword",
+        unique_lines: ["Grants Skill: Level 13 Infernal Step"],
+    })
+    sr_line_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Infernal Step",
+        enabled: true,
+        weapon_sets_mask: 2u8,
+        granted_by_item: true,
+    })
+    let f_line_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_line_ok, StageAuditContext {}, mut f_line_ok)
+    assert !has_code(f_line_ok.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert !has_code(f_line_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Verified via known granting unique name ("Agnar" -> "Fangs of Agnar"): exempt & no finding.
+    let sr_name_ok = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_name_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_name_ok.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2,
+        rarity: .Unique,
+        name: "Agnar",
+        base_name: "Vampiric Longsword",
+    })
+    sr_name_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Fangs of Agnar",
+        enabled: true,
+        weapon_sets_mask: 2u8,
+        granted_by_item: true,
+    })
+    let f_name_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_name_ok, StageAuditContext {}, mut f_name_ok)
+    assert !has_code(f_name_ok.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert !has_code(f_name_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // Verified via implicit_lines_override ("Grants Skill: Parry"): exempt & no finding.
+    let sr_imp_ok = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_imp_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_imp_ok.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1,
+        rarity: .Rare,
+        name: "Steel Buckler",
+        base_name: "Leather Buckler",
+        implicit_lines_override: ["Grants Skill: Parry"],
+    })
+    sr_imp_ok.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Parry",
+        enabled: true,
+        weapon_sets_mask: 1u8,
+        granted_by_item: true,
+    })
+    let f_imp_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_imp_ok, StageAuditContext {}, mut f_imp_ok)
+    assert !has_code(f_imp_ok.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert !has_code(f_imp_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
+}
+
+test "w19a-12 unverified granted_by_asc and granted_by_item count against skill slot cap" {
+    // 1. Default StageAuditContext stays backward-compatible when caller does not flag unverified_ascendancy_grant.
+    let sr_overflow = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_overflow.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_overflow.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_asc: true,
+    })
+    let f_default = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_overflow, StageAuditContext {}, mut f_default)
+    assert !has_code(f_default.view_of(), "UNVERIFIED_ASCENDANCY_GRANT")
+    assert !has_code(f_default.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 2. With unverified_ascendancy_grant=true, ordinary skill 'Shadow Assault' counts toward slot cap (10 > 9)
+    //    and emits CRITICAL UNVERIFIED_ASCENDANCY_GRANT.
+    let f_unv = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(
+        sr_overflow,
+        StageAuditContext { unverified_ascendancy_grant: true },
+        mut f_unv,
+    )
+    assert has_critical_code(f_unv.view_of(), "UNVERIFIED_ASCENDANCY_GRANT")
+    assert has_code(f_unv.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 3. Duplicate suppression: if caller already emitted MISSING_GRANTING_ASCENDANCY for 'Shadow Assault',
+    //    do not emit a duplicate UNVERIFIED_ASCENDANCY_GRANT, while still enforcing the slot cap.
+    let f_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    push_finding(
+        mut f_dup,
+        1i32,
+        .Critical,
+        "Chase",
+        "MISSING_GRANTING_ASCENDANCY",
+        "Ascendancy skill 'Shadow Assault' requires ascendancy node 0 (with matching variant choice)",
+    )
+    audit_pillar_1_legality(
+        sr_overflow,
+        StageAuditContext { unverified_ascendancy_grant: true },
+        mut f_dup,
+    )
+    assert !has_code(f_dup.view_of(), "UNVERIFIED_ASCENDANCY_GRANT")
+    assert has_code(f_dup.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 4. Per-skill list precision: genuine ascendancy skill stays exempt while bogus skill counts (case-insensitive).
+    let sr_mixed = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..6i32 {
+        sr_mixed.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_mixed.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Herald of Chayula",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_asc: true,
+    })
+    sr_mixed.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_asc: true,
+    })
+    let f_mixed_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(
+        sr_mixed,
+        StageAuditContext { unverified_ascendancy_skills: ["shadow assault"] },
+        mut f_mixed_ok,
+    )
+    let unv_asc_count = 0i32
+    let flagged_herald = false
+    for f in f_mixed_ok {
+        if f.code == "UNVERIFIED_ASCENDANCY_GRANT" {
+            unv_asc_count = unv_asc_count + 1i32
+            if f.message.contains("Herald of Chayula") {
+                flagged_herald = true
+            }
+        }
+    }
+    assert unv_asc_count == 1i32
+    assert !flagged_herald
+    // 8 normal + 1 bogus = 9 (fits cap); 1 genuine ascendancy skill stays free.
+    assert !has_code(f_mixed_ok.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    sr_mixed.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Normal_Extra",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+    })
+    let f_mixed_over = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(
+        sr_mixed,
+        StageAuditContext { unverified_ascendancy_skills: ["shadow assault"] },
+        mut f_mixed_over,
+    )
+    assert has_critical_code(f_mixed_over.view_of(), "UNVERIFIED_ASCENDANCY_GRANT")
+    assert has_code(f_mixed_over.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 5. Symmetric unverified_item_skills overrides name/line match (e.g. caller detected active WS mismatch).
+    let sr_item_ws = make_clean_stage(10i32, "Chase", .Chase)
+    for i in 0i32..7i32 {
+        sr_item_ws.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_item_ws.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Agnar",
+        base_name: "Vampiric Longsword",
+    })
+    sr_item_ws.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Fangs of Agnar",
+        enabled: true,
+        weapon_sets_mask: 2u8,
+        granted_by_item: true,
+    })
+    let f_item_ws = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(
+        sr_item_ws,
+        StageAuditContext { unverified_item_skills: ["fangs of agnar"] },
+        mut f_item_ws,
+    )
+    assert has_critical_code(f_item_ws.view_of(), "UNVERIFIED_ITEM_GRANT")
+    assert has_code(f_item_ws.view_of(), "SKILL_SLOTS_EXCEEDED")
+
+    // 6. Pillar 2 parity: spoofed granted_by_asc skill fills the 9th slot when unverified_ascendancy_grant=true.
+    let sr_p2 = make_clean_stage(9i32, "Late", .Late)
+    for i in 0i32..6i32 {
+        sr_p2.state.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Normal_$i",
+            enabled: true,
+            weapon_sets_mask: 3u8,
+        })
+    }
+    sr_p2.state.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault",
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        granted_by_asc: true,
+    })
+    let normal_aura = SpiritCandidate {
+        name: "Ghost Dance",
+        reservation_spirit: 30.0,
+        must_be_both_weapon_sets: false,
+        is_herald: false,
+        objective_gain: 0.25,
+        legal: true,
+    }
+    let f_p2_default = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr_p2,
+        StageAuditContext {
+            effective_passive_budget: 4i32,
+            spirit_ws1_unreserved: 30.0,
+            spirit_ws2_unreserved: 0.0,
+            spirit_candidates: [normal_aura.clone()],
+        },
+        mut f_p2_default,
+    )
+    assert has_code(f_p2_default.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+    let f_p2_unv = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr_p2,
+        StageAuditContext {
+            effective_passive_budget: 4i32,
+            spirit_ws1_unreserved: 30.0,
+            spirit_ws2_unreserved: 0.0,
+            spirit_candidates: [normal_aura],
+            unverified_ascendancy_grant: true,
+        },
+        mut f_p2_unv,
+    )
+    assert !has_code(f_p2_unv.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+}
+
+test "w20a-12 manifold master deducts 1 free weapon mastery per ws from paid counts" {
+    // 1) With Manifold Master (50042): ws1 has 2 paid + 1 free mastery (13437), ws2 has 2 paid + 1 free mastery (32805).
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.asc_nodes = [50042i32]
+    sr.state.shared_nodes = [1i32, 2i32]
+    sr.state.ws1_nodes = [4i32, 5i32, 13437i32]
+    sr.state.ws2_nodes = [6i32, 7i32, 32805i32]
+    sr.state.ws3_nodes = [8i32, 9i32, 46444i32]
+
+    // Paid WS count is 2 == ws_point_cap (2), so NO WS_CAP_EXCEEDED and NO UNSPENT_PASSIVE_POINTS (budget 4 = 2 shared + 2 paid).
+    let f_exact = Vec.new<sebbuild.poe_types.AuditFinding>()
+    let ctx_exact = StageAuditContext { ws_point_cap: 2i32, effective_passive_budget: 4i32 }
+    audit_pillar_1_legality(sr, ctx_exact, mut f_exact)
+    audit_pillar_2_optimality(sr, ctx_exact, mut f_exact)
+    assert !has_code(f_exact.view_of(), "WS_CAP_EXCEEDED")
+    assert !has_code(f_exact.view_of(), "UNSPENT_PASSIVE_POINTS")
+
+    // 2) 1 under paid cap + 1 free mastery (paid = 1, shared = 2 => total = 3 < budget 4) MUST catch UNSPENT_PASSIVE_POINTS.
+    let sr_under = sr.clone()
+    sr_under.state.ws1_nodes = [4i32, 13437i32]
+    let f_under = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr_under, StageAuditContext { ws_point_cap: 2i32, effective_passive_budget: 4i32 }, mut f_under)
+    assert has_code(f_under.view_of(), "UNSPENT_PASSIVE_POINTS")
+
+    // 3) Duplicate or second mastery in the same WS only deducts 1 free mastery per WS.
+    let sr_two_wm = sr.clone()
+    sr_two_wm.state.ws1_nodes = [4i32, 5i32, 13437i32, 13437i32]
+    let f_two_wm = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_two_wm, StageAuditContext { ws_point_cap: 2i32 }, mut f_two_wm)
+    assert has_code(f_two_wm.view_of(), "WS_CAP_EXCEEDED")
+
+    // 4) Without Manifold Master (50042), Weapon Mastery node counts as paid.
+    let sr_no_mm = sr.clone()
+    sr_no_mm.state.asc_nodes = [10i32]
+    let f_no_mm = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr_no_mm, StageAuditContext { ws_point_cap: 2i32 }, mut f_no_mm)
+    assert has_code(f_no_mm.view_of(), "WS_CAP_EXCEEDED")
+
+    // 5) Explicit paid_ws*_count override on StageAuditContext takes precedence.
+    let f_ovr = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, StageAuditContext { ws_point_cap: 2i32, paid_ws1_count: 3i32 }, mut f_ovr)
+    assert has_code(f_ovr.view_of(), "WS_CAP_EXCEEDED")
+}
+
+test "w20a-12 pillar 4 xml item count ignores explicit swap and ws3 slots" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "Swap Staff", base_name: "Iron Staff", ilvl: 82i32 })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Offhand2, rarity: .Rare, name: "Swap Shield", base_name: "Tower Shield", ilvl: 82i32 })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "WS3 Mace", base_name: "Heavy Mace", ilvl: 82i32 })
+    sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Offhand3, rarity: .Rare, name: "WS3 Focus", base_name: "Crystal Focus", ilvl: 82i32 })
+
+    // Only 2 non-Swap XML-representable items exist (Weapon1 + Boots); xml item_count = 2 must pass.
+    let xml_ok = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok], mut f_ok)
+    assert !has_code(f_ok.view_of(), "XML_ITEMS_MISSING")
+
+    // Missing a primary non-Swap item (item_count = 1 < 2) MUST still report XML_ITEMS_MISSING.
+    let xml_miss = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 1i32,
+        xml_valid: true,
+    }
+    let f_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_miss], mut f_miss)
+    assert has_code(f_miss.view_of(), "XML_ITEMS_MISSING")
+}
+
+fn has_code_and_substr(findings: [sebbuild.poe_types.AuditFinding], code: str, needle: str) -> bool {
+    for f in findings {
+        if f.code == code && f.message.contains(needle) { return true }
+    }
+    false
+}
+
+test "w21a-07 pillar 4 catches swapped ws1 and ws2 xml passives independently" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.ws1_nodes = [401i32, 402i32]
+    sr.state.ws2_nodes = [501i32, 502i32]
+    sr.state.ws3_nodes = [601i32]
+
+    // Swapping WS1 and WS2 while keeping the union in passive_ids MUST fail Pillar 4.
+    let xml_swap = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32, 401i32, 402i32, 501i32, 502i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_ws_split: true,
+        ws1_nodes: [501i32, 502i32],
+        ws2_nodes: [401i32, 402i32],
+    }
+    let f_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_swap], mut f_swap)
+    assert !has_code(f_swap.view_of(), "XML_PASSIVES_MISMATCH")
+    assert has_code_and_substr(f_swap.view_of(), "XML_WS_PASSIVES_MISMATCH", "WeaponSet1")
+    assert has_code_and_substr(f_swap.view_of(), "XML_WS_PASSIVES_MISMATCH", "WeaponSet2")
+    assert has_code_and_substr(f_swap.view_of(), "XML_WS_EXTRA_PASSIVE", "WeaponSet1")
+    assert has_code_and_substr(f_swap.view_of(), "XML_WS_EXTRA_PASSIVE", "WeaponSet2")
+
+    // Exact WS1/WS2 split passes cleanly even with ws3_nodes absent from XML.
+    let xml_ok = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32, 401i32, 402i32, 501i32, 502i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_ws_split: true,
+        ws1_nodes: [401i32, 402i32],
+        ws2_nodes: [501i32, 502i32],
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok], mut f_ok)
+    assert f_ok.is_empty()
+
+    // Populated ws3_nodes in XML is validated against st.ws3_nodes.
+    let xml_ws3_bad = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32, 401i32, 402i32, 501i32, 502i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_ws_split: true,
+        ws1_nodes: [401i32, 402i32],
+        ws2_nodes: [501i32, 502i32],
+        ws3_nodes: [999i32],
+    }
+    let f_ws3 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ws3_bad], mut f_ws3)
+    assert has_code_and_substr(f_ws3.view_of(), "XML_WS_PASSIVES_MISMATCH", "WeaponSet3")
+    assert has_code_and_substr(f_ws3.view_of(), "XML_WS_EXTRA_PASSIVE", "WeaponSet3")
+
+    // Backward compatibility: has_ws_split = false ignores empty per-WS XML arrays.
+    let xml_legacy = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32, 401i32, 402i32, 501i32, 502i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_leg = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_legacy], mut f_leg)
+    assert f_leg.is_empty()
+}
+
+test "w21a-07 pillar 4 requires exported asc_nodes and disconnected_nodes with mastery exclusions" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.asc_nodes = [10i32, 34817i32, 26196i32, 46444i32]
+    sr.state.disconnected_nodes = [7777i32]
+
+    // Omitting ascendancy node 34817 (Herald of the Dreamer) MUST be caught.
+    let xml_miss_asc = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_miss_asc = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_miss_asc], mut f_miss_asc)
+    assert has_code_and_substr(f_miss_asc.view_of(), "XML_PASSIVES_MISMATCH", "34817")
+
+    // Omitting disconnected node 7777 MUST be caught.
+    let xml_miss_disc = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 34817i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_miss_disc = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_miss_disc], mut f_miss_disc)
+    assert has_code_and_substr(f_miss_disc.view_of(), "XML_PASSIVES_MISMATCH", "7777")
+
+    // Without Manifold Master, stripped masteries 26196 and 46444 may be absent from XML.
+    let xml_ok_stripped = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_stripped = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok_stripped], mut f_stripped)
+    assert f_stripped.is_empty()
+
+    // With Manifold Master (50042), free Weapon Mastery 46444 is required (passive_ids OR WS nodes).
+    sr.state.asc_nodes = [50042i32, 34817i32, 26196i32, 46444i32]
+    let xml_mm_missing = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_mm_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_mm_missing], mut f_mm_miss)
+    assert has_code_and_substr(f_mm_miss.view_of(), "XML_PASSIVES_MISMATCH", "46444")
+
+    // When 46444 is exported via WS nodes instead of duplicated in passive_ids, pass cleanly.
+    let xml_mm_ws = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        ws1_nodes: [46444i32],
+    }
+    let f_mm_ws = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_mm_ws], mut f_mm_ws)
+    assert f_mm_ws.is_empty()
+}
+
+test "w21a-07 pillar 4 validates travel_attrs and asc_choices overrides against xml" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.shared_nodes = [11604i32, 11605i32, 11606i32, 11607i32]
+    sr.state.ws1_nodes = [401i32]
+    sr.state.ws2_nodes = [501i32]
+    sr.state.asc_nodes = [50042i32, 34817i32]
+    sr.state.disconnected_nodes = [7777i32]
+    sr.state.travel_attrs = [
+        (11604i32, .Int),
+        (11605i32, .Str),
+        (11606i32, .Dex),
+        (11607i32, .Dmg),
+    ]
+    sr.state.asc_choices = [(34817i32, 12345i32)]
+
+    // Valid committed-style fixture covering WS split, asc/disconnected nodes, and all overrides.
+    let xml_valid_full = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_ws_split: true,
+        ws1_nodes: [401i32],
+        ws2_nodes: [501i32],
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32],
+        dex_override_nodes: [11606i32],
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [
+            (11604i32, 57022i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 12345i32),
+        ],
+    }
+    let f_valid = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_valid_full], mut f_valid)
+    assert f_valid.is_empty()
+
+    // Changing travel node 11604 from int -> dex in AttributeOverride MUST be caught.
+    let xml_bad_attr_bucket = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32],
+        dex_override_nodes: [11604i32, 11606i32],
+        int_override_nodes: [],
+        mastery_node_effects: [
+            (11604i32, 14927i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 12345i32),
+        ],
+    }
+    let f_attr = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_attr_bucket], mut f_attr)
+    assert has_code_and_substr(f_attr.view_of(), "XML_ATTR_CHOICE_MISMATCH", "11604")
+
+    // Wrong masteryEffects ID for 11604 even when AttributeOverride bucket matches MUST be caught.
+    let xml_bad_me_attr = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32],
+        dex_override_nodes: [11606i32],
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [
+            (11604i32, 14927i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 12345i32),
+        ],
+    }
+    let f_me = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_me_attr], mut f_me)
+    assert has_code_and_substr(f_me.view_of(), "XML_ATTR_CHOICE_MISMATCH", "11604")
+
+    // Wrong asc_choice effect ID for 34817 MUST be caught.
+    let xml_bad_asc_choice = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32],
+        dex_override_nodes: [11606i32],
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [
+            (11604i32, 57022i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 99999i32),
+        ],
+    }
+    let f_asc_c = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_asc_choice], mut f_asc_c)
+    assert has_code_and_substr(f_asc_c.view_of(), "XML_ASC_CHOICE_MISMATCH", "34817")
+
+    // .Dmg placed in str_override_nodes MUST be caught.
+    let xml_bad_dmg = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        str_override_nodes: [11605i32, 11607i32],
+        dex_override_nodes: [11606i32],
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [
+            (11604i32, 57022i32),
+            (11605i32, 26297i32),
+            (11606i32, 14927i32),
+            (11607i32, 46793i32),
+            (34817i32, 12345i32),
+        ],
+    }
+    let f_dmg = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_dmg], mut f_dmg)
+    assert has_code_and_substr(f_dmg.view_of(), "XML_ATTR_CHOICE_MISMATCH", "11607")
+
+    // Backward compatibility: has_choice_overrides = false skips override checks.
+    let xml_no_ovr = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 11605i32, 11606i32, 11607i32, 401i32, 501i32, 50042i32, 34817i32, 7777i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_no_ovr = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_no_ovr], mut f_no_ovr)
+    assert f_no_ovr.is_empty()
+}
+
+test "w22a-10 pillar 4 enforces VariantOverride and non-skippable asc_choices parity" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.shared_nodes = [11604i32]
+    sr.state.ws1_nodes = []
+    sr.state.ws2_nodes = []
+    sr.state.asc_nodes = [30726i32]
+    sr.state.travel_attrs = [(11604i32, .Int)]
+    sr.state.asc_choices = [(30726i32, 19496i32)]
+
+    // R18 Code 5 #1 mutation: empty mastery_node_effects + wrong VariantOverride MUST be caught.
+    let xml_bad_vo_empty_me = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [(30726i32, 49529i32)],
+    }
+    let f_bad_vo = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_vo_empty_me], mut f_bad_vo)
+    assert f_bad_vo.len() == 1u64
+    assert has_code_and_substr(f_bad_vo.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+
+    // Empty both mastery_node_effects and variant_override_effects MUST be caught.
+    let xml_empty_both = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [],
+    }
+    let f_empty_both = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_empty_both], mut f_empty_both)
+    assert f_empty_both.len() == 1u64
+    assert has_code_and_substr(f_empty_both.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+
+    // Matching VariantOverride with empty mastery_node_effects MUST pass.
+    let xml_ok_vo_only = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [(30726i32, 19496i32)],
+    }
+    let f_ok_vo = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok_vo_only], mut f_ok_vo)
+    assert f_ok_vo.is_empty()
+
+    // Wrong VariantOverride even when mastery_node_effects matches MUST be caught.
+    let xml_conflict_vo = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [(11604i32, 57022i32), (30726i32, 19496i32)],
+        variant_override_effects: [(30726i32, 49529i32)],
+    }
+    let f_conflict_vo = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_conflict_vo], mut f_conflict_vo)
+    assert f_conflict_vo.len() == 1u64
+    assert has_code_and_substr(f_conflict_vo.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+
+    // Wrong mastery_node_effects even when VariantOverride matches MUST be caught.
+    let xml_conflict_me = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [(11604i32, 57022i32), (30726i32, 49529i32)],
+        variant_override_effects: [(30726i32, 19496i32)],
+    }
+    let f_conflict_me = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_conflict_me], mut f_conflict_me)
+    assert f_conflict_me.len() == 1u64
+    assert has_code_and_substr(f_conflict_me.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+
+    // Both matching MUST pass.
+    let xml_ok_both = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [(11604i32, 57022i32), (30726i32, 19496i32)],
+        variant_override_effects: [(30726i32, 19496i32)],
+    }
+    let f_ok_both = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_ok_both], mut f_ok_both)
+    assert f_ok_both.is_empty()
+
+    // travel_attrs bucket mismatch is still caught when mastery_node_effects is empty.
+    let xml_bad_attr_empty_me = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        dex_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [(30726i32, 19496i32)],
+    }
+    let f_bad_attr = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xml_bad_attr_empty_me], mut f_bad_attr)
+    assert f_bad_attr.len() == 1u64
+    assert has_code_and_substr(f_bad_attr.view_of(), "XML_ATTR_CHOICE_MISMATCH", "11604")
+
+    // Duplicate VariantOverride with a conflicting effect ID MUST be caught.
+    let xml_dup_vo = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [11604i32, 30726i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_choice_overrides: true,
+        int_override_nodes: [11604i32],
+        mastery_node_effects: [],
+        variant_override_effects: [(30726i32, 19496i32), (30726i32, 49529i32)],
+    }
+    let f_dup_vo = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xml_dup_vo], mut f_dup_vo)
+    assert f_dup_vo.len() == 1u64
+    assert has_code_and_substr(f_dup_vo.view_of(), "XML_ASC_CHOICE_MISMATCH", "30726")
+}
+
+test "w24a-12 coalesce disjoint multi-slot default-attack xml skills" {
+    let sr = make_clean_stage(2i32, "Act2", .Early)
+    sr.state.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 5i32, supports: ["Martial Tempo"], weapon_sets_mask: 3u8, role: "filler" },
+        sebbuild.poe_types.EquippedSkill { name: "Flicker Strike", gem_lv: 5i32, supports: [], weapon_sets_mask: 1u8, role: "clear" },
+    ]
+
+    let xs_ok = Pillar4XmlStage {
+        stage_num: 2i32,
+        stage_name: "Act2",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Dagger Stab", "Dagger Stab", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8, 1u8],
+        skill_supports: [["Martial Tempo"], ["Martial Tempo"], []],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_xs_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xs_ok], mut f_xs_ok)
+    assert f_xs_ok.is_empty()
+
+    // 2) Same coalescing works when skill_supports is omitted (empty) in Pillar4XmlStage.
+    let xs_no_sups = Pillar4XmlStage {
+        stage_num: 2i32,
+        stage_name: "Act2",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Dagger Stab", "Dagger Stab", "Flicker Strike"],
+        skill_ws_masks: [1u8, 2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_no_sups = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xs_no_sups], mut f_no_sups)
+    assert f_no_sups.is_empty()
+
+}
+
+test "w24a-12 guide weapon_set passive parity on Pillar4BuildDoc" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.ws3_nodes = [6i32]
+
+    // Legacy doc (has_ws_passive_split = false) ignores empty split arrays.
+    let doc_legacy = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Clean guide",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+    }
+    let f_leg = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_legacy, .En, mut f_leg)
+    assert f_leg.is_empty()
+
+    // Exact split (asc_nodes in shared_passive_ids, ws3 omitted when doc.ws3_passive_ids empty) passes.
+    let doc_ok = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Clean guide",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [4i32],
+        ws2_passive_ids: [5i32],
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ok, .En, mut f_ok)
+    assert f_ok.is_empty()
+
+    // WS1 node 4 written as weapon_set = 2 MUST emit Critical BUILD_WS_PASSIVE_MISMATCH.
+    let doc_ws_swap = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Swapped WS",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [],
+        ws2_passive_ids: [4i32, 5i32],
+    }
+    let f_swap = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ws_swap, .En, mut f_swap)
+    assert has_code_and_substr(f_swap.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 4")
+    assert f_swap[0].severity == .Critical
+
+    // Shared node 1 written as ws1 and WS1 node 4 duplicated in ws1+ws2 MUST both fail.
+    let doc_dup_and_shared = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Bad split",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [1i32, 4i32],
+        ws2_passive_ids: [4i32, 5i32],
+    }
+    let f_ds = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_dup_and_shared, .En, mut f_ds)
+    assert has_code_and_substr(f_ds.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 1")
+    assert has_code_and_substr(f_ds.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "ws1+ws2")
+
+    // WS3 node 6 wrongly placed in ws1_passive_ids MUST fail even when doc.ws3_passive_ids is empty.
+    let doc_ws3_bad = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Bad WS3",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [4i32, 6i32],
+        ws2_passive_ids: [5i32],
+    }
+    let f_ws3 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ws3_bad, .En, mut f_ws3)
+    assert has_code_and_substr(f_ws3.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 6")
+
+    // Populated doc.ws3_passive_ids checks missing WS3 nodes too; exact WS3 passes.
+    let doc_ws3_miss = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Missing WS3",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [4i32],
+        ws2_passive_ids: [5i32],
+        ws3_passive_ids: [99i32],
+    }
+    let f_ws3m = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ws3_miss, .En, mut f_ws3m)
+    assert has_code_and_substr(f_ws3m.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 99")
+    assert has_code_and_substr(f_ws3m.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 6")
+
+    // Missing WS2 node from split lists MUST emit BUILD_WS_PASSIVE_MISMATCH.
+    let doc_miss_ws2 = Pillar4BuildDoc {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        description: "Missing WS2",
+        link: "https://pobb.in/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+        has_ws_passive_split: true,
+        shared_passive_ids: [1i32, 2i32, 3i32, 10i32, 11i32],
+        ws1_passive_ids: [4i32],
+        ws2_passive_ids: [],
+    }
+    let f_mw2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_miss_ws2, .En, mut f_mw2)
+    assert has_code_and_substr(f_mw2.view_of(), "BUILD_WS_PASSIVE_MISMATCH", "node 5")
+}
+
+test "w24a-12 xml class and ascendancy identity validation" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    let ctx = StageAuditContext {
+        expected_class_id: 10i32,
+        expected_ascend_class_id: 2i32,
+        expected_ascendancy_internal_id: "Monk2",
+    }
+
+    // Legacy XML stage (has_class_identity = false) is skipped.
+    let xs_legacy = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_leg = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_legacy], mut f_leg)
+    assert f_leg.is_empty()
+
+    // Exact match passes cleanly through audit_unified_results.
+    let xs_ok = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: true,
+        class_id: 10i32,
+        ascend_class_id: 2i32,
+        ascendancy_internal_id: "Monk2",
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "clean_build",
+        display_name: "Clean",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr.clone()],
+    }
+    let rep_ok = audit_unified_results(res.clone(), [ctx.clone()], [], [xs_ok], .En)
+    assert !has_code(rep_ok.findings.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
+
+    // Default (unpopulated) expected fields skip validation even when has_class_identity = true.
+    let xs_bad = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: true,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        ascendancy_internal_id: "WrongAsc",
+    }
+    let rep_unpop = audit_unified_results(res.clone(), [StageAuditContext {}], [], [xs_bad.clone()], .En)
+    assert !has_code(rep_unpop.findings.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
+
+    // Mismatched class_id, ascend_class_id, and ascendancy_internal_id emit Critical XML_CLASS_IDENTITY_MISMATCH.
+    let f_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_bad], mut f_bad)
+    assert has_code_and_substr(f_bad.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classId")
+    assert has_code_and_substr(f_bad.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendClassId")
+    assert has_code_and_substr(f_bad.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendancyInternalId")
+    assert f_bad.len() == 3u64
+    assert f_bad[0].severity == .Critical
+
+    // Empty XML ascendancy_internal_id fails when expected is non-empty.
+    let xs_empty_asc = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: true,
+        class_id: 10i32,
+        ascend_class_id: 2i32,
+        ascendancy_internal_id: "",
+    }
+    let f_ea = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_class_identity("Chase", xs_empty_asc, 10i32, 2i32, "Monk2", mut f_ea)
+    assert f_ea.len() == 1u64
+    assert has_code_and_substr(f_ea.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendancyInternalId")
+
+    // Invalid XML skips class identity check.
+    let xs_invalid = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [],
+        skill_names: [],
+        skill_ws_masks: [],
+        item_count: 0i32,
+        xml_valid: false,
+        has_class_identity: true,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        ascendancy_internal_id: "WrongAsc",
+    }
+    let f_inv = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_xml_class_identity("Chase", xs_invalid, 10i32, 2i32, "Monk2", mut f_inv)
+    assert f_inv.is_empty()
+}
+
+test "w25a-10 pillar2 full-mode discrete and support 2-swap certificate checks" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+
+    // 1. Default has_full_cert_meta = false preserves legacy callers even with incomplete/improving flags.
+    let f_legacy = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            discrete_audit_complete: false,
+            support_2swap_required: true,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 2i32,
+        },
+        mut f_legacy,
+    )
+    assert !has_code(f_legacy.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert !has_code(f_legacy.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert !has_code(f_legacy.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
+
+    // 2. Fast mode skips the full-cert checks even when has_full_cert_meta = true.
+    let f_fast = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            is_fast_mode: true,
+            support_audit_complete: false,
+            has_full_cert_meta: true,
+            discrete_audit_complete: false,
+            support_2swap_required: true,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 1i32,
+        },
+        mut f_fast,
+    )
+    assert !has_code(f_fast.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
+    assert has_code(f_fast.view_of(), "FAST_MODE_CHECKS_SKIPPED")
+    assert !has_code(f_fast.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert !has_code(f_fast.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert !has_code(f_fast.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
+
+    // 3. Full mode with has_full_cert_meta = true passes when complete and zero improving swaps.
+    let f_clean = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            has_full_cert_meta: true,
+            discrete_audit_complete: true,
+            support_2swap_required: true,
+            support_2swap_audit_complete: true,
+            improving_discrete_swaps: 0i32,
+        },
+        mut f_clean,
+    )
+    assert !has_code(f_clean.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert !has_code(f_clean.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert !has_code(f_clean.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
+
+    // 4. Incomplete support 2-swap is allowed when support_2swap_required = false.
+    let f_not_req = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            has_full_cert_meta: true,
+            discrete_audit_complete: true,
+            support_2swap_required: false,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 0i32,
+            search_limits_hit: "refit",
+        },
+        mut f_not_req,
+    )
+    assert !has_code(f_not_req.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert has_code(f_not_req.view_of(), "SEARCH_LIMIT_HIT")
+    assert !has_code(f_clean.view_of(), "SEARCH_LIMIT_HIT")
+
+    // 5. Full mode with has_full_cert_meta = true catches all three defects at High severity.
+    let f_fail = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            has_full_cert_meta: true,
+            discrete_audit_complete: false,
+            support_2swap_required: true,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 3i32,
+        },
+        mut f_fail,
+    )
+    assert has_code(f_fail.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert has_code(f_fail.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert has_code_and_substr(f_fail.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE", "3")
+    for f in f_fail {
+        if f.code == "INCOMPLETE_DISCRETE_AUDIT"
+            || f.code == "INCOMPLETE_SUPPORT_2SWAP_AUDIT"
+            || f.code == "SUBOPTIMAL_DISCRETE_CHOICE"
+        {
+            assert f.severity == .High
+        }
+    }
+
+    // 6. Missing optimality audit emits MISSING_OPTIMALITY_AUDIT rather than individual sub-findings.
+    let f_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(
+        sr,
+        StageAuditContext {
+            has_optimality_audit: false,
+            has_full_cert_meta: true,
+            discrete_audit_complete: false,
+            support_2swap_required: true,
+            support_2swap_audit_complete: false,
+            improving_discrete_swaps: 1i32,
+        },
+        mut f_miss,
+    )
+    assert has_code(f_miss.view_of(), "MISSING_OPTIMALITY_AUDIT")
+    assert !has_code(f_miss.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
+    assert !has_code(f_miss.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert !has_code(f_miss.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
+}
+
+test "w25a-10 enforce xml class identity and validate class_internal_id" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    let ctx = StageAuditContext {
+        expected_class_id: 10i32,
+        expected_class_internal_id: "10",
+        expected_ascend_class_id: 2i32,
+        expected_ascendancy_internal_id: "Monk2",
+    }
+
+    // 1. Deleted class attributes with enforce_class_identity = true MUST fail Critical XML_CLASS_IDENTITY_MISMATCH.
+    let xs_stripped = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: false,
+        enforce_class_identity: true,
+    }
+    let f_strip = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_stripped], mut f_strip)
+    assert f_strip.len() == 4u64
+    assert has_code_and_substr(f_strip.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classId")
+    assert has_code_and_substr(f_strip.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classInternalId")
+    assert has_code_and_substr(f_strip.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendClassId")
+    assert has_code_and_substr(f_strip.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "ascendancyInternalId")
+    for f in f_strip {
+        assert f.severity == .Critical
+    }
+
+    // 2. Exact match including class_internal_id passes cleanly.
+    let xs_ok = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+        has_class_identity: true,
+        enforce_class_identity: true,
+        class_id: 10i32,
+        class_internal_id: "10",
+        ascend_class_id: 2i32,
+        ascendancy_internal_id: "Monk2",
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_ok.clone()], mut f_ok)
+    assert !has_code(f_ok.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
+
+    // 3. Mismatched class_internal_id emits Critical XML_CLASS_IDENTITY_MISMATCH even when class_id matches.
+    let xs_bad_int = xs_ok.clone()
+    xs_bad_int.class_internal_id = "3"
+    let f_bi = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_bad_int], mut f_bi)
+    assert f_bi.len() == 1u64
+    assert has_code_and_substr(f_bi.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classInternalId")
+    assert f_bi[0].severity == .Critical
+
+    // 4. Missing class_internal_id fails when enforce_class_identity = true.
+    let xs_empty_int = xs_ok.clone()
+    xs_empty_int.class_internal_id = ""
+    let f_ei = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_empty_int.clone()], mut f_ei)
+    assert f_ei.len() == 1u64
+    assert has_code_and_substr(f_ei.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classInternalId")
+
+    // 5. Missing class_internal_id does NOT fail when enforce_class_identity = false (legacy caller compatibility).
+    let xs_empty_int_leg = xs_empty_int.clone()
+    xs_empty_int_leg.enforce_class_identity = false
+    let f_eil = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_empty_int_leg], mut f_eil)
+    assert f_eil.is_empty()
+
+    // 6. Mismatched class_internal_id fails even when enforce_class_identity = false and has_class_identity = true.
+    let xs_bad_int_leg = xs_ok.clone()
+    xs_bad_int_leg.enforce_class_identity = false
+    xs_bad_int_leg.class_internal_id = "3"
+    let f_bil = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx.clone()], [xs_bad_int_leg], mut f_bil)
+    assert f_bil.len() == 1u64
+    assert has_code_and_substr(f_bil.view_of(), "XML_CLASS_IDENTITY_MISMATCH", "classInternalId")
+
+    // 7. Synthetic unit-test struct with neither has_class_identity nor enforce_class_identity is skipped.
+    let xs_synth = Pillar4XmlStage {
+        stage_num: 10i32,
+        stage_name: "Chase",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        skill_ws_masks: [2u8, 1u8],
+        item_count: 2i32,
+        xml_valid: true,
+    }
+    let f_syn = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr.clone()], [ctx], [xs_synth], mut f_syn)
+    assert f_syn.is_empty()
+
+    // 8. Unpopulated expected class identity skips validation even when enforce_class_identity = true.
+    let f_unpop = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml_with_contexts([sr], [StageAuditContext {}], [xs_empty_int], mut f_unpop)
+    assert !has_code(f_unpop.view_of(), "XML_CLASS_IDENTITY_MISMATCH")
+}
+
+test "W26A-11 Pillar 4 multiset item parity and missing slot detection" {
+    let sr = make_clean_stage(1i32, "Act 1", .Campaign)
+    sr.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1, rarity: .Rare, name: "Fast Dagger Two", base_name: "Simple Dagger", ilvl: 10i32,
+    })
+
+    // 1. Duplicate-base weapon missing 1 of 2 (Simple Dagger x2 expected, x1 present) -> Critical BUILD_ITEMS_MISMATCH.
+    let doc_miss_dup = Pillar4BuildDoc {
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        description: "Act 1 dual dagger setup",
+        link: "https://maxroll.gg/poe2/planner/example",
+        passive_ids: [1i32, 2i32, 3i32, 4i32, 5i32, 10i32, 11i32],
+        skill_names: ["Shadow Assault", "Flicker Strike"],
+        item_names: ["Simple Dagger", "Laced Boots"],
+        tooltip_blobs: [],
+        known_unequipped_skills: [],
+    }
+    let f_miss_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_miss_dup, .En, mut f_miss_dup)
+    assert has_code_and_substr(f_miss_dup.view_of(), "BUILD_ITEMS_MISMATCH", "expected 2, found 1")
+    assert f_miss_dup.len() == 1u64
+    assert f_miss_dup[0].severity == .Critical
+
+    // 2. Extra duplicate-base copy (x2 expected, x3 present) -> Critical BUILD_EXTRA_ITEM.
+    let doc_extra_dup = doc_miss_dup.clone()
+    doc_extra_dup.item_names = ["Simple Dagger", "Simple Dagger", "Simple Dagger", "Laced Boots"]
+    let f_extra_dup = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_extra_dup, .En, mut f_extra_dup)
+    assert has_code_and_substr(f_extra_dup.view_of(), "BUILD_EXTRA_ITEM", "expected 2, found 3")
+    assert f_extra_dup.len() == 1u64
+    assert f_extra_dup[0].severity == .Critical
+
+    // 3. Both duplicate-base weapons present -> 0 Pillar 4 doc findings.
+    let doc_ok = doc_miss_dup.clone()
+    doc_ok.item_names = ["Simple Dagger", "Simple Dagger", "Laced Boots"]
+    let f_doc_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_doc(sr, doc_ok, .En, mut f_doc_ok)
+    assert f_doc_ok.is_empty()
+
+    // 4. Slot-level tooltip parity: missing second weapon (.build Weapon1 slot_x=1 removed) -> Critical BUILD_ITEM_TOOLTIP_MISMATCH.
+    let slots_miss_oh: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 10)" },
+    ]
+    let f_tt_miss_oh = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_miss_oh.view_of(), mut f_tt_miss_oh)
+    assert has_code_and_substr(f_tt_miss_oh.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH", "Offhand1")
+    assert f_tt_miss_oh.len() == 1u64
+    assert f_tt_miss_oh[0].severity == .Critical
+
+    // 5. Missing expected slot in guide (Boots omitted) -> Critical BUILD_ITEM_TOOLTIP_MISMATCH.
+    let slots_miss_boots: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Offhand1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+    ]
+    let f_tt_miss_boots = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_miss_boots.view_of(), mut f_tt_miss_boots)
+    assert has_code_and_substr(f_tt_miss_boots.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH", "Boots")
+    assert f_tt_miss_boots.len() == 1u64
+    assert f_tt_miss_boots[0].severity == .Critical
+
+    // 6. Both duplicate-base weapons present (explicit Offhand1 OR .build Weapon2 alias) -> 0 findings.
+    let slots_ok_explicit: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Offhand1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 10)" },
+    ]
+    let f_tt_ok1 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_ok_explicit.view_of(), mut f_tt_ok1)
+    assert f_tt_ok1.is_empty()
+
+    let slots_ok_alias: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Weapon2", tooltip: "<green>{Base:} Simple Dagger (iLvl 10)" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 10)" },
+    ]
+    let f_tt_ok2 = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_ok_alias.view_of(), mut f_tt_ok2)
+    assert f_tt_ok2.is_empty()
+
+    // 6b. zh_TW .build dual-wield alias (Offhand1 -> Weapon2 with empty loc_name and localized header) passes;
+    // garbage tooltip on aliased Weapon2 still fails Critical BUILD_ITEM_TOOLTIP_MISMATCH.
+    let slots_zh_alias_ok: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{基底：}簡易匕首（物品等級 10）", loc_name: "簡易匕首" },
+        BuildDocSlotTooltip { slot_key: "Weapon2", tooltip: "<green>{基底：}簡易匕首（物品等級 10）", loc_name: "" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{基底：}綁帶長靴（物品等級 10）", loc_name: "綁帶長靴" },
+    ]
+    let f_tt_zh_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_zh_alias_ok.view_of(), mut f_tt_zh_ok)
+    assert f_tt_zh_ok.is_empty()
+
+    let slots_zh_alias_bad: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip { slot_key: "Weapon1", tooltip: "<green>{基底：}簡易匕首（物品等級 10）", loc_name: "簡易匕首" },
+        BuildDocSlotTooltip { slot_key: "Weapon2", tooltip: "Wrong garbage tooltip", loc_name: "" },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{基底：}綁帶長靴（物品等級 10）", loc_name: "綁帶長靴" },
+    ]
+    let f_tt_zh_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Act 1", sr.state.items.view_of(), slots_zh_alias_bad.view_of(), mut f_tt_zh_bad)
+    assert has_code_and_substr(f_tt_zh_bad.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH", "Offhand1")
+    assert f_tt_zh_bad.len() == 1u64
+
+    // 7. Embedded Set III weapons (Weapon3/Offhand3 inside Weapon1 tooltip) pass when both markers exist,
+    // and fail Critical when Offhand3 marker is dropped.
+    let sr_ws3 = make_clean_stage(10i32, "Chase", .Chase)
+    sr_ws3.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword", ilvl: 82i32,
+    })
+    sr_ws3.state.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Offhand3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword", ilvl: 82i32,
+    })
+    let slots_ws3_ok: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip {
+            slot_key: "Weapon1",
+            tooltip: "<green>{Base:} Simple Dagger (iLvl 82)\n<rgb(255, 220, 110)>{Weapon Set III (Main Hand):}\n<orange>{Unique:} Greentusk\n<rgb(255, 220, 110)>{Weapon Set III (Off Hand):}\n<orange>{Unique:} Greentusk",
+        },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 82)" },
+    ]
+    let f_ws3_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Chase", sr_ws3.state.items.view_of(), slots_ws3_ok.view_of(), mut f_ws3_ok)
+    assert f_ws3_ok.is_empty()
+
+    let slots_ws3_miss_oh: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip {
+            slot_key: "Weapon1",
+            tooltip: "<green>{Base:} Simple Dagger (iLvl 82)\n<rgb(255, 220, 110)>{Weapon Set III (Main Hand):}\n<orange>{Unique:} Greentusk",
+        },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{Base:} Laced Boots (iLvl 82)" },
+    ]
+    let f_ws3_miss = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Chase", sr_ws3.state.items.view_of(), slots_ws3_miss_oh.view_of(), mut f_ws3_miss)
+    assert has_code_and_substr(f_ws3_miss.view_of(), "BUILD_ITEM_TOOLTIP_MISMATCH", "Offhand3")
+    assert f_ws3_miss.len() == 1u64
+
+    // 7b. zh_TW embedded Set III markers (matching MAA Chase .build).
+    let slots_ws3_zh_ok: Vec<BuildDocSlotTooltip> = [
+        BuildDocSlotTooltip {
+            slot_key: "Weapon1",
+            tooltip: "<green>{基底：}簡易匕首（物品等級 82）\n<rgb(255, 220, 110)>{套裝 III（主手）：}\n<orange>{傳奇：}綠獠牙\n<rgb(255, 220, 110)>{套裝 III（副手）：}\n<orange>{傳奇：}綠獠牙",
+            loc_name: "簡易匕首",
+        },
+        BuildDocSlotTooltip { slot_key: "Boots", tooltip: "<green>{基底：}綁帶長靴（物品等級 82）", loc_name: "綁帶長靴" },
+    ]
+    let f_ws3_zh_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    check_build_item_tooltips("Chase", sr_ws3.state.items.view_of(), slots_ws3_zh_ok.view_of(), mut f_ws3_zh_ok)
+    assert f_ws3_zh_ok.is_empty()
+
+}
+
+test "W26A-11 Pillar 3 DUAL_DPS_REGRESSION detection" {
+    let cur = make_clean_stage(5i32, "Act 5", .Campaign)
+    cur.sim.boss_dps = 900.0
+    cur.sim.clear_dps = 450.0
+
+    // 1. Dual regression on BOTH boss and clear (> 1% drop) -> High DUAL_DPS_REGRESSION.
+    let ctx_dual = StageAuditContext {
+        has_prev_dps: true,
+        prev_boss_dps: 1000.0,
+        prev_clear_dps: 500.0,
+    }
+    let f_dual = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_dual, .None, mut f_dual)
+    assert has_code(f_dual.view_of(), "DUAL_DPS_REGRESSION")
+    assert f_dual.len() == 1u64
+    assert f_dual[0].pillar == 3i32
+    assert f_dual[0].severity == .High
+
+    // 2. Single-axis trade-off (Boss up, Clear down) -> 0 DUAL_DPS_REGRESSION.
+    let ctx_boss_up = StageAuditContext {
+        has_prev_dps: true,
+        prev_boss_dps: 800.0,
+        prev_clear_dps: 600.0,
+    }
+    let f_boss_up = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_boss_up, .None, mut f_boss_up)
+    assert !has_code(f_boss_up.view_of(), "DUAL_DPS_REGRESSION")
+
+    // 3. Single-axis trade-off (Clear up, Boss down) -> 0 DUAL_DPS_REGRESSION.
+    let ctx_clear_up = StageAuditContext {
+        has_prev_dps: true,
+        prev_boss_dps: 1200.0,
+        prev_clear_dps: 400.0,
+    }
+    let f_clear_up = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_clear_up, .None, mut f_clear_up)
+    assert !has_code(f_clear_up.view_of(), "DUAL_DPS_REGRESSION")
+
+    // 4. Within 1% tolerance (0.995x) -> 0 DUAL_DPS_REGRESSION.
+    let ctx_within_tol = StageAuditContext {
+        has_prev_dps: true,
+        prev_boss_dps: 905.0,
+        prev_clear_dps: 452.0,
+    }
+    let f_tol = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_within_tol, .None, mut f_tol)
+    assert !has_code(f_tol.view_of(), "DUAL_DPS_REGRESSION")
+
+    // 5. Disabled by default (has_prev_dps: false) -> 0 DUAL_DPS_REGRESSION even with lower DPS.
+    let ctx_off = StageAuditContext {
+        has_prev_dps: false,
+        prev_boss_dps: 2000.0,
+        prev_clear_dps: 2000.0,
+    }
+    let f_off = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx_off, .None, mut f_off)
+    assert !has_code(f_off.view_of(), "DUAL_DPS_REGRESSION")
+}
+
+test "all three observed damage floors are inclusive and Expedition failed casts are audited" {
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    sr.damage_benchmark = .Some(sebbuild.poe_types.DamageBenchmark {
+        boss: 100.0, clear: 200.0, expedition: 300.0, samples: 3i32,
+    })
+    sr.sim.boss_dps = 75.0
+    sr.sim.clear_dps = 150.0
+    sr.sim.exp_clear_dps = 225.0
+    let clean = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, StageAuditContext {}, mut clean)
+    assert !has_code(clean.view_of(), "DAMAGE_AXIS_FLOOR")
+    // Without another build there is nothing to compare with, which is no failure but is said.
+    let alone = sr.clone()
+    alone.damage_benchmark = .Some(sebbuild.poe_types.DamageBenchmark {})
+    let said = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(alone, StageAuditContext {}, mut said)
+    assert !has_code(said.view_of(), "DAMAGE_AXIS_FLOOR") && has_code(said.view_of(), "DAMAGE_AXIS_NOT_COMPARED")
+    for axis in 0i32..3i32 {
+        let bad = sr.clone()
+        if axis == 0i32 { bad.sim.boss_dps = 74.999999 }
+        if axis == 1i32 { bad.sim.clear_dps = 149.999999 }
+        if axis == 2i32 { bad.sim.exp_clear_dps = 224.999999 }
+        let issues = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_2_optimality(bad, StageAuditContext {}, mut issues)
+        assert has_code(issues.view_of(), "DAMAGE_AXIS_FLOOR")
+    }
+    sr.sim.exp_timeline.oom_events = 1i32
+    audit_pillar_3_playfeel(sr, StageAuditContext {}, .None, mut clean)
+    assert has_code(clean.view_of(), "FAILED_CASTS")
+}
+
+test "a build below the best of all search starts is shown with its numbers and never blocks" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.sim.boss_dps = 1000.0
+    sr.sim.clear_dps = 75.0
+    sr.sim.exp_clear_dps = 47.0
+    for met in [false, true] {
+        sr.starts_benchmark = .Some(sebbuild.poe_types.StartsBenchmark { one_build_meets_all: met,
+            best: sebbuild.poe_types.DamageBenchmark { boss: 1000.0, clear: 100.0, expedition: 100.0, samples: 5i32 } })
+        let found = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_2_optimality(sr, StageAuditContext {}, mut found)
+        let hit = for f in found.view_of() { if f.code == "BELOW_BEST_OF_ALL_STARTS" { break f.clone() } } else { assert false; return }
+        assert hit.severity == .Medium && hit.message.contains("47%") && !hit.message.contains("clear")
+        assert hit.message.contains("Another finished build") == met
+    }
+}
+
+test "A banned clear skill is rejected under any of its names and only as a clear skill" {
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    let ctx = StageAuditContext {
+        stage_spec: .Some(sebbuild.poe_types.StageSpec {
+            stage_num: 9i32, name: "Late", tier: .Late, char_lv: 95i32,
+            passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 5i32,
+            allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+            require_ele_res_cap: false, min_pob_ehp: 0.0, max_respec_from_prev: .None,
+            banned_clear_skills: ["Dagger Stab"],
+        }),
+    }
+    sr.state.primary_boss_skill = "Dagger Stab"
+    let ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, ctx, mut ok)
+    assert !has_code(ok.view_of(), "DISALLOWED_BOSS_SKILL") && !has_code(ok.view_of(), "DISALLOWED_CLEAR_SKILL")
+    sr.state.primary_clear_skill = "PlayerDefaultDaggerDagger"
+    let bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, ctx, mut bad)
+    assert has_critical_code(bad.view_of(), "DISALLOWED_CLEAR_SKILL")
+}
+
+test "triggered_by child skills fold inside their host Skill group for XML parity" {
+    let sr = make_clean_stage(10i32, "Chase", .Chase)
+    sr.state.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Blasphemy", supports: ["Ritualistic Curse"], gem_lv: 20i32, quality: 0i32,
+            weapon_sets_mask: 3u8, role: "spirit", enabled: true,
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Temporal Chains", supports: ["Heightened Curse"], gem_lv: 20i32, quality: 0i32,
+            weapon_sets_mask: 3u8, role: "curse", enabled: true, triggered_by: "Blasphemy",
+        },
+    ]
+    let xs_ok = Pillar4XmlStage {
+        stage_num: 10i32, stage_name: "Chase", passive_ids: [],
+        skill_names: ["Blasphemy"], skill_ws_masks: [3u8],
+        skill_supports: [["Ritualistic Curse", "Temporal Chains", "Heightened Curse"]],
+        item_count: sr.state.items.len().to_i32(), xml_valid: true,
+    }
+    let f_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xs_ok], mut f_ok)
+    assert !has_code(f_ok.view_of(), "XML_SKILLS_MISMATCH")
+    assert !has_code(f_ok.view_of(), "XML_SUPPORTS_MISMATCH")
+
+    // A triggered child placed in a separate XML group instead of inside its host MUST still fail.
+    let xs_split = Pillar4XmlStage {
+        stage_num: 10i32, stage_name: "Chase", passive_ids: [],
+        skill_names: ["Blasphemy", "Temporal Chains"], skill_ws_masks: [3u8, 3u8],
+        skill_supports: [["Ritualistic Curse"], ["Heightened Curse"]],
+        item_count: sr.state.items.len().to_i32(), xml_valid: true,
+    }
+    let f_split = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr.clone()], [xs_split], mut f_split)
+    assert has_code(f_split.view_of(), "XML_SUPPORTS_MISMATCH")
+
+    // An extra wrong curse socketed inside Blasphemy MUST still fail.
+    let xs_extra = Pillar4XmlStage {
+        stage_num: 10i32, stage_name: "Chase", passive_ids: [],
+        skill_names: ["Blasphemy"], skill_ws_masks: [3u8],
+        skill_supports: [["Ritualistic Curse", "Temporal Chains", "Heightened Curse", "Despair"]],
+        item_count: sr.state.items.len().to_i32(), xml_valid: true,
+    }
+    let f_extra = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_4_xml([sr], [xs_extra], mut f_extra)
+    assert has_code(f_extra.view_of(), "XML_SUPPORTS_MISMATCH")
+}

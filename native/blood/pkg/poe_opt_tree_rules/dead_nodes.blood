@@ -1,0 +1,1468 @@
+// Priority-1 weapon-set caps, CI-incompatible passives, precomputed per-node keyword bitmasks
+// for dead archetype pruning, dead ascendancy notable detection, locked-passive diff caching,
+// and exact minimum-respec lower bound.
+// Zero `std.Unsafe`, zero globals, pure Blood.
+namespace sebbuild.poe_opt_tree_rules
+
+// ---------------------------------------------------------------------------
+// 1. Canonical Ascendancy Node IDs & Weapon Set Point Caps
+// ---------------------------------------------------------------------------
+
+pub const NODE_MANIFOLD_MASTER: i32 = 50042i32
+
+// All 6 class starting passive node raw IDs from `data/reference/tree-1.0.0.json`
+// (`classStartIndex` is array-valued, e.g. `[2, 8]` for Ranger `50459`, `[3, 9]` for Duelist `50986`).
+pub const CLASS_START_RAW_IDS: [i32; 6] = [
+    44683i32, // SIX (Monk / Shadow)
+    47175i32, // MARAUDER (Warrior / Marauder)
+    50459i32, // RANGER (Ranger / Huntress)
+    50986i32, // DUELIST (Duelist / Mercenary)
+    54447i32, // WITCH (Witch / Sorceress)
+    61525i32, // TEMPLAR (Druid / Templar)
+]
+
+// Priority-1 PoE2 1.0+ campaign Weapon Set specialisation book caps (Acts 1..6) and endgame cap.
+pub const CAMPAIGN_WS_BOOK_CAPS: [i32; 6] = [4i32, 8i32, 12i32, 16i32, 20i32, 24i32]
+pub const ENDGAME_WS_BOOK_CAP: i32 = 24i32
+pub const MANIFOLD_MASTER_WS_BONUS: i32 = 6i32
+
+// Exact 23 Chaos Inoculation incompatible passive node IDs.
+pub const CI_INCOMPATIBLE_NODES: [i32; 23] = [
+    // ES bypass / 0 ES / Blood Magic
+    27491i32, // Heavy Buffer (5% bypasses ES)
+    33570i32, // Soulless Form (10% bypasses ES)
+    51749i32, // Blood Magic (no mana; mana costs converted to life)
+    57513i32, // Eldritch Battery (converts all ES to mana)
+    // Self-life loss on Chaos skill (fatal 1-Life drain on CI)
+    52191i32, // Event Horizon (Lose 3% max Life & ES on Chaos skill)
+    // Skill / Spell Mana Costs converted to Life Costs (fatal skill life_cost > 1 on CI)
+    54297i32,
+    24993i32,
+    43721i32,
+    9554i32,
+    49258i32,
+    25678i32, // Life Costs and Chaos Damage (3%)
+    9908i32,  // Price of Freedom (18%)
+    53131i32, // Tukohama's Brew (50% after Life Flask)
+    39083i32, // Blood Rush (6%)
+    63470i32,
+    50302i32,
+    16090i32,
+    43324i32,
+    57596i32, // Life Costs (6%-8%)
+    51618i32, // Life Costs and Regeneration (6%)
+    48530i32,
+    4623i32,
+    48524i32, // Spell Mana Cost converted to Life Cost (8%-25%)
+]
+
+pub fn contains_i32(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    false
+}
+
+pub fn is_ci_incompatible_raw_id(raw_id: i32) -> bool {
+    contains_i32(CI_INCOMPATIBLE_NODES, raw_id)
+}
+
+/// True iff `raw_id` is one of the 6 class starting passive nodes in `tree-1.0.0.json`.
+pub fn is_class_start_raw_id(raw_id: i32) -> bool {
+    contains_i32(CLASS_START_RAW_IDS, raw_id)
+}
+
+/// True iff `nd` is a class starting node (either `class_start_index >= 0` or raw ID in `CLASS_START_RAW_IDS`).
+pub fn is_class_start_raw_node(nd: sebbuild.poe_tree_data.RawTreeNode) -> bool {
+    nd.class_start_index >= 0i32 || is_class_start_raw_id(nd.raw_id)
+}
+
+/// True iff CSR node `idx` is a foreign class starting node (`idx != csr.root_idx`
+/// and raw ID is a class starting node).
+pub fn is_foreign_class_start_idx(csr: sebbuild.poe_types.TreeGraphCSR, idx: i32) -> bool {
+    if idx < 0i32 || idx == csr.root_idx {
+        return false
+    }
+    let u = idx.to_u64()
+    if u >= csr.raw_ids.len() {
+        return false
+    }
+    is_class_start_raw_id(csr.raw_ids[u])
+}
+
+/// True iff CSR node `idx` is invalid, the active class root, or any foreign class starting node.
+pub fn is_root_or_foreign_class_start(csr: sebbuild.poe_types.TreeGraphCSR, idx: i32) -> bool {
+    idx < 0i32 || idx == csr.root_idx || is_foreign_class_start_idx(csr, idx)
+}
+
+/// CSR-indexed `BitSet88` of all foreign class starting nodes (`idx != csr.root_idx`).
+pub fn foreign_class_start_mask(csr: sebbuild.poe_types.TreeGraphCSR) -> sebbuild.poe_types.BitSet88 {
+    let out = sebbuild.poe_types.BitSet88.empty()
+    let n_u = csr.n.to_u64()
+    let lim = if n_u < csr.raw_ids.len() { n_u } else { csr.raw_ids.len() }
+    for i in 0u64..lim {
+        let idx = i.to_i32()
+        if idx != csr.root_idx && is_class_start_raw_id(csr.raw_ids[i]) && i < sebbuild.poe_types.MAX_NODES {
+            sebbuild.poe_types.BitSet88.set(mut out, i)
+        }
+    }
+    out
+}
+
+pub fn ci_incompatible_mask(raw_id_to_idx: std.Map<i32, i32>) -> sebbuild.poe_types.BitSet88 {
+    let out = sebbuild.poe_types.BitSet88.empty()
+    for nid in CI_INCOMPATIBLE_NODES {
+        match raw_id_to_idx.lookup(nid) {
+            .Some(idx) => {
+                if idx >= 0i32 && idx.to_u64() < sebbuild.poe_types.MAX_NODES {
+                    sebbuild.poe_types.BitSet88.set(mut out, idx.to_u64())
+                }
+            }
+            .None => {}
+        }
+    }
+    out
+}
+
+/// Priority-1 PoE2 1.0 Weapon Set specialisation point cap for `act_num` (None = endgame 24)
+/// plus +6 when `Manifold Master` (`50042`) is allocated.
+pub fn ws_point_cap_for_act(act_num: Option<i32>, asc_nodes: [i32]) -> i32 {
+    let base: i32 = match act_num {
+        .Some(act) => {
+            if act >= 1i32 && act <= 6i32 {
+                CAMPAIGN_WS_BOOK_CAPS[(act - 1i32).to_u64()]
+            } else {
+                ENDGAME_WS_BOOK_CAP
+            }
+        }
+        .None => ENDGAME_WS_BOOK_CAP,
+    }
+    let bonus: i32 = if contains_i32(asc_nodes, NODE_MANIFOLD_MASTER) {
+        MANIFOLD_MASTER_WS_BONUS
+    } else {
+        0i32
+    }
+    base + bonus
+}
+
+/// Derive campaign act number (1..6) for a `StageSpec` when `is_campaign()` is true.
+/// Stages 1..6 map to Acts 1..6; non-campaign stages return `None` (endgame cap 24).
+pub fn ws_point_cap_for_stage(stage: sebbuild.poe_types.StageSpec, asc_nodes: [i32]) -> i32 {
+    let act: Option<i32> = if stage.is_campaign() && stage.stage_num >= 1i32 && stage.stage_num <= 6i32 {
+        .Some(stage.stage_num)
+    } else {
+        .None
+    }
+    ws_point_cap_for_act(act, asc_nodes)
+}
+
+// ---------------------------------------------------------------------------
+// 2. Shared Byte-Level String Helpers (pure Blood, zero regex)
+// ---------------------------------------------------------------------------
+
+pub fn str_contains(hay: str, needle: str) -> bool {
+    let hn = hay.len()
+    let nn = needle.len()
+    if nn == 0u64 {
+        return true
+    }
+    if nn > hn {
+        return false
+    }
+    let first = needle.byte(0u64)
+    let limit = hn - nn + 1u64
+    for i in 0u64..limit {
+        if hay.byte(i) == first {
+            let matched = for j in 1u64..nn {
+                if hay.byte(i + j) != needle.byte(j) {
+                    break false
+                }
+            } else {
+                true
+            }
+            if matched {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn str_starts_with(hay: str, prefix: str) -> bool {
+    let hn = hay.len()
+    let pn = prefix.len()
+    if pn > hn {
+        return false
+    }
+    for i in 0u64..pn {
+        if hay.byte(i) != prefix.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+pub fn to_ascii_lower(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+pub fn str_is_blank(s: str) -> bool {
+    let n = s.len()
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b != 32u8 && b != 9u8 && b != 10u8 && b != 13u8 {
+            return false
+        }
+    }
+    true
+}
+
+/// Exact equivalent of `re.sub(r"\[(?:[^|\]]*\|)?([^\]]+)\]", r"\1", line).lower().replace("-", " ")`.
+pub fn normalize_stat_line_for_keywords(line: str) -> str {
+    let n = line.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let b = line.byte(i)
+        if b == 91u8 { // '['
+            let close = n
+            let pipe = n
+            let j = i + 1u64
+            while j < n {
+                let c = line.byte(j)
+                if c == 124u8 && pipe == n { // '|'
+                    pipe = j
+                } else if c == 93u8 { // ']'
+                    close = j
+                    break
+                }
+                j = j + 1u64
+            }
+            if close < n {
+                let start_inner = if pipe < close { pipe + 1u64 } else { i + 1u64 }
+                for k in start_inner..close {
+                    let ch = line.byte(k)
+                    if ch >= 65u8 && ch <= 90u8 {
+                        out.push_byte(ch + 32u8)
+                    } else if ch == 45u8 { // '-'
+                        out.push_byte(32u8)
+                    } else {
+                        out.push_byte(ch)
+                    }
+                }
+                i = close + 1u64
+            } else {
+                out.push_byte(b)
+                i = i + 1u64
+            }
+        } else if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+            i = i + 1u64
+        } else if b == 45u8 { // '-'
+            out.push_byte(32u8)
+            i = i + 1u64
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? to_ascii_lower(line)
+}
+
+pub fn strip_html_tags(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let in_tag = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 60u8 { // '<'
+            in_tag = true
+        } else if b == 62u8 { // '>'
+            in_tag = false
+        } else if !in_tag {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+pub fn slice_str_bytes(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let a = if start < n { start } else { n }
+    let b = if end < n { end } else { n }
+    if b <= a {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(b - a)
+    for i in a..b {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
+    let marker = "Grants Skill:"
+    let hn = line.len()
+    let mn = marker.len()
+    if mn > hn {
+        return .None
+    }
+    let found = hn
+    let limit = hn - mn + 1u64
+    for i in 0u64..limit {
+        let ok = for j in 0u64..mn {
+            if line.byte(i + j) != marker.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if ok {
+            found = i + mn
+            break
+        }
+    }
+    if found >= hn {
+        return .None
+    }
+    let tail = slice_str_bytes(line, found, hn)
+    let trimmed = tail.trim()
+    let cleaned = strip_html_tags(trimmed)
+    // Extract text inside `{...}` if present.
+    let cn = cleaned.len()
+    let lb = cn
+    let rb = cn
+    for i in 0u64..cn {
+        let b = cleaned.byte(i)
+        if b == 123u8 && lb == cn { // '{'
+            lb = i
+        } else if b == 125u8 && lb < cn { // '}'
+            rb = i
+            break
+        }
+    }
+    let raw_nm = if lb < rb && rb < cn {
+        slice_str_bytes(cleaned, lb + 1u64, rb)
+    } else {
+        cleaned
+    }
+    let nm = raw_nm.trim()
+    if nm.len() == 0u64 { .None } else { .Some(nm.clone()) }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
+// ---------------------------------------------------------------------------
+
+// 49 distinct keyword bits packed in one `u64` per stat line (bits 0..48; bits 49..61 free; bit 62 = frenzy payoff sig; bit 63 = DW sig).
+pub const KW_PARRY: u64 = 1u64 << 0u64
+pub const KW_WARCRY: u64 = 1u64 << 1u64
+pub const KW_DUAL_WIELD: u64 = 1u64 << 2u64
+pub const KW_ONE_HANDED: u64 = 1u64 << 3u64
+pub const KW_TWO_HANDED: u64 = 1u64 << 4u64
+pub const KW_MINION_PLAIN: u64 = 1u64 << 5u64
+pub const KW_MINION_DMG_ONLY: u64 = 1u64 << 6u64
+pub const KW_MINION_AS_ONLY: u64 = 1u64 << 7u64
+pub const KW_MINION_DMG_AND_AS: u64 = 1u64 << 8u64
+pub const KW_TOTEM: u64 = 1u64 << 9u64
+pub const KW_TRAP_MINE: u64 = 1u64 << 10u64
+pub const KW_GRENADE: u64 = 1u64 << 11u64
+pub const KW_CROSSBOW: u64 = 1u64 << 12u64
+pub const KW_PROJECTILE: u64 = 1u64 << 13u64
+pub const KW_WITH_BOWS: u64 = 1u64 << 14u64
+pub const KW_WITH_MACES: u64 = 1u64 << 15u64
+pub const KW_WITH_AXES: u64 = 1u64 << 16u64
+pub const KW_WITH_SPEARS: u64 = 1u64 << 17u64
+pub const KW_WITH_QUARTERSTAVES: u64 = 1u64 << 18u64
+pub const KW_WITH_CLAWS: u64 = 1u64 << 19u64
+pub const KW_WITH_FLAILS: u64 = 1u64 << 20u64
+pub const KW_WITH_WANDS: u64 = 1u64 << 21u64
+pub const KW_WITH_DAGGERS: u64 = 1u64 << 22u64
+pub const KW_WITH_SWORDS: u64 = 1u64 << 23u64
+pub const KW_MACE_SLAM: u64 = 1u64 << 24u64
+pub const KW_SPELL_DAMAGE: u64 = 1u64 << 25u64
+pub const KW_SHAPESHIFT: u64 = 1u64 << 26u64
+pub const KW_CAST_SPEED_ONLY: u64 = 1u64 << 27u64
+pub const KW_UNARMED: u64 = 1u64 << 28u64
+pub const KW_SPELL_ONLY: u64 = 1u64 << 29u64
+pub const KW_GIANTS_BLOOD: u64 = 1u64 << 30u64
+pub const KW_BLIND_OFFENSIVE: u64 = 1u64 << 31u64
+pub const KW_AMBUSH: u64 = 1u64 << 32u64
+pub const KW_IMPALE: u64 = 1u64 << 33u64
+pub const KW_ANCESTRAL_BOOST: u64 = 1u64 << 34u64
+pub const KW_QUIVER: u64 = 1u64 << 35u64
+pub const KW_PIN: u64 = 1u64 << 36u64
+pub const KW_POISON: u64 = 1u64 << 37u64
+pub const KW_FRAGMENT: u64 = 1u64 << 38u64
+pub const KW_SHIELD: u64 = 1u64 << 39u64
+pub const KW_FRENZY_CONSUMER: u64 = 1u64 << 40u64
+pub const KW_LIGHTNING_OFFENSE: u64 = 1u64 << 41u64
+pub const KW_MANA_LEECH_MOD: u64 = 1u64 << 42u64
+pub const KW_POWER_CHARGE: u64 = 1u64 << 43u64
+pub const KW_ENDURANCE_CHARGE: u64 = 1u64 << 44u64
+pub const KW_BLEED_OFFENSE: u64 = 1u64 << 45u64
+pub const KW_EXPOSURE: u64 = 1u64 << 46u64
+pub const KW_READY_STANCE: u64 = 1u64 << 47u64
+pub const KW_INVOCATION: u64 = 1u64 << 48u64
+
+priv fn is_ascii_word_byte(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
+}
+
+priv fn str_contains_word_prefix(hay: str, prefix: str) -> bool {
+    let hn = hay.len()
+    let pn = prefix.len()
+    if pn == 0u64 || pn > hn {
+        return false
+    }
+    let first = prefix.byte(0u64)
+    let limit = hn - pn + 1u64
+    for i in 0u64..limit {
+        if hay.byte(i) == first && (i == 0u64 || !is_ascii_word_byte(hay.byte(i - 1u64))) {
+            let matched = for j in 1u64..pn {
+                if hay.byte(i + j) != prefix.byte(j) {
+                    break false
+                }
+            } else {
+                true
+            }
+            if matched {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn str_contains_phrase(hay: str, phrase: str) -> bool {
+    let hn = hay.len()
+    let pn = phrase.len()
+    if pn == 0u64 || pn > hn {
+        return false
+    }
+    let first = phrase.byte(0u64)
+    let limit = hn - pn + 1u64
+    for i in 0u64..limit {
+        let left_ok = i == 0u64 || !is_ascii_word_byte(hay.byte(i - 1u64))
+        let end = i + pn
+        let right_ok = end == hn || !is_ascii_word_byte(hay.byte(end))
+        if hay.byte(i) == first && left_ok && right_ok {
+            let matched = for j in 1u64..pn {
+                if hay.byte(i + j) != phrase.byte(j) {
+                    break false
+                }
+            } else {
+                true
+            }
+            if matched {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_blind_self_protection(low: str) -> bool {
+    str_contains(low, "cannot be blinded")
+        || str_contains(low, "cannot be inflicted on you")
+        || str_contains(low, "immune to")
+        || str_contains(low, "gain immunity to")
+        || str_contains(low, "unaffected by")
+        || str_contains_phrase(low, "on you")
+        || str_contains_phrase(low, "against you")
+}
+
+priv fn is_poison_self_or_grant(low: str) -> bool {
+    str_contains(low, "chance to poison")
+        || str_contains(low, "immune to poison")
+        || str_contains(low, "poison resistance")
+        || str_contains(low, "remove poison")
+        || str_contains(low, "unaffected by")
+        || str_contains_phrase(low, "on you")
+        || str_contains_phrase(low, "against you")
+}
+
+priv fn is_pin_consumer_line(low: str) -> bool {
+    if str_contains(low, "can pin")
+        || str_contains(low, "builds pin")
+        || str_contains(low, "build pin")
+        || str_contains(low, "pin enemies")
+    {
+        return false
+    }
+    str_contains(low, "pin buildup")
+        || str_contains(low, "pin duration")
+        || str_contains(low, "pinned enemies")
+        || str_contains(low, "pinned enemy")
+        || str_contains(low, "pinned by you")
+        || str_contains(low, "pinned an enemy")
+        || str_contains(low, "enemy you've pinned")
+        || str_contains(low, "unpinned")
+}
+
+priv fn is_frenzy_consumer_line(low: str) -> bool {
+    if !str_contains(low, "frenzy charge") {
+        return false
+    }
+    if str_contains(low, "endurance, frenzy and power charge")
+        || str_contains(low, "instead of")
+        || str_contains(low, "grants a frenzy charge")
+        || str_contains(low, "grants frenzy charge")
+        || str_contains(low, "chance to gain a frenzy charge")
+        || str_contains(low, "chance to gain frenzy charge")
+    {
+        return false
+    }
+    str_contains(low, "frenzy charge duration")
+        || str_contains(low, "maximum frenzy charge")
+        || str_contains(low, "when you gain a frenzy charge")
+        || str_contains(low, "if you would gain frenzy charge")
+        || str_contains(low, "if you would gain a frenzy charge")
+        || str_contains(low, "spent a frenzy charge")
+        || str_contains(low, "consumed a frenzy charge")
+        || str_contains(low, "consuming frenzy charge")
+        || str_contains(low, "while you have a frenzy charge")
+        || str_contains(low, "while you have frenzy charge")
+        || str_contains(low, "per frenzy charge")
+}
+
+priv fn is_conditional_lightning_ailment_line(low: str) -> bool {
+    str_contains(low, "against electrocuted")
+        || str_contains(low, "against shocked")
+        || str_contains(low, "on shocked ground")
+        || str_contains(low, "if you've shocked")
+        || str_contains(low, "if you have shocked")
+        || str_contains(low, "if you've electrocuted")
+        || str_contains(low, "if you have electrocuted")
+}
+
+priv fn is_lightning_offense_line(low: str) -> bool {
+    if str_contains(low, "armour also applies to")
+        || str_contains(low, "damage taken as")
+        || str_contains(low, "taken as lightning")
+        || str_contains(low, "immune to")
+        || str_contains(low, "gain immunity to")
+        || str_contains(low, "cannot be")
+        || str_contains(low, "unaffected by")
+        || str_contains(low, "remove shock")
+        || str_contains(low, "ailment threshold")
+        || str_contains(low, "while shocked")
+        || str_contains(low, "shock on you")
+        || str_contains(low, "shock inflicted on you")
+        || str_contains(low, "duration on you")
+        || str_contains_phrase(low, "on you")
+        || str_contains_phrase(low, "against you")
+    {
+        return false
+    }
+    if str_contains(low, "lightning resistance") && !str_contains(low, "penetrates") {
+        return false
+    }
+    if str_contains(low, "maximum lightning resistance") {
+        return false
+    }
+    if str_contains(low, "ignite, shock and chill")
+        || str_contains(low, "fire, cold and lightning")
+        || str_contains(low, "cold and lightning")
+        || str_contains(low, "instead of fire")
+        || str_contains(low, "instead of cold")
+        || str_contains(low, "instead of lightning")
+    {
+        return false
+    }
+    if (str_contains(low, "as extra lightning")
+        || str_contains(low, "converted to lightning")
+        || (str_contains(low, "adds ") && str_contains(low, "lightning damage")))
+        && !is_conditional_lightning_ailment_line(low)
+    {
+        return false
+    }
+    str_contains(low, "lightning damage")
+        || str_contains(low, "lightning skills")
+        || str_contains(low, "lightning skill")
+        || str_contains(low, "lightning infusion")
+        || (str_contains(low, "penetrates") && str_contains(low, "lightning resistance"))
+        || str_contains_word_prefix(low, "shock")
+        || str_contains_word_prefix(low, "electrocut")
+}
+
+priv fn is_mana_leech_mod_line(low: str) -> bool {
+    if !str_contains(low, "mana") || !str_contains(low, "leech") {
+        return false
+    }
+    if str_contains(low, "leeched as mana")
+        || str_contains(low, "damage as mana")
+        || str_contains(low, "cannot leech")
+    {
+        return false
+    }
+    str_contains(low, "increased amount of mana leeched")
+        || str_contains(low, "increased mana leeched")
+        || str_contains(low, "more amount of mana leeched")
+        || str_contains(low, "more mana leeched")
+        || str_contains(low, "mana leech recovery")
+        || str_contains(low, "mana leech effects")
+        || str_contains(low, "instant mana leech")
+        || str_contains(low, "of mana leech is instant")
+        || (str_contains(low, "leech mana") && (str_contains(low, "faster") || str_contains(low, "slower") || str_contains(low, "quickly")))
+}
+
+priv fn is_power_charge_consumer_line(low: str) -> bool {
+    if !str_contains(low, "power charge") {
+        return false
+    }
+    if str_contains(low, "endurance, frenzy and power charge")
+        || str_contains(low, "instead of")
+        || str_contains(low, "grants a power charge")
+        || str_contains(low, "grants power charge")
+        || str_contains(low, "chance to gain a power charge")
+        || str_contains(low, "chance to gain power charge")
+        || str_contains(low, "gain a power charge when")
+        || str_contains(low, "gain a power charge on")
+        || str_contains(low, "gain power charges when")
+        || str_contains(low, "gain power charges on")
+    {
+        return false
+    }
+    str_contains(low, "power charge duration")
+        || str_contains(low, "maximum power charge")
+        || str_contains(low, "when you gain a power charge")
+        || str_contains(low, "when you gain power charge")
+        || str_contains(low, "if you would gain power charge")
+        || str_contains(low, "if you would gain a power charge")
+        || str_contains(low, "gained a power charge")
+        || str_contains(low, "spent a power charge")
+        || str_contains(low, "consume a power charge")
+        || str_contains(low, "consume power charge")
+        || str_contains(low, "consume all your power charge")
+        || str_contains(low, "consumed a power charge")
+        || str_contains(low, "consuming power charge")
+        || str_contains(low, "consuming an additional power charge")
+        || str_contains(low, "power charge consumed")
+        || str_contains(low, "while you have a power charge")
+        || str_contains(low, "while you have power charge")
+        || str_contains(low, "per power charge")
+        || str_contains(low, "each power charge")
+}
+
+priv fn is_endurance_charge_consumer_line(low: str) -> bool {
+    if !str_contains(low, "endurance charge") {
+        return false
+    }
+    if str_contains(low, "endurance, frenzy and power charge")
+        || str_contains(low, "instead of")
+        || str_contains(low, "grants an endurance charge")
+        || str_contains(low, "grants endurance charge")
+        || str_contains(low, "chance to gain an endurance charge")
+        || str_contains(low, "chance to gain endurance charge")
+        || str_contains(low, "gain an endurance charge when")
+        || str_contains(low, "gain an endurance charge on")
+        || str_contains(low, "gain endurance charges when")
+        || str_contains(low, "gain endurance charges on")
+    {
+        return false
+    }
+    str_contains(low, "endurance charge duration")
+        || str_contains(low, "maximum endurance charge")
+        || str_contains(low, "when you gain an endurance charge")
+        || str_contains(low, "when you gain endurance charge")
+        || str_contains(low, "if you would gain endurance charge")
+        || str_contains(low, "if you would gain an endurance charge")
+        || str_contains(low, "gained an endurance charge")
+        || str_contains(low, "spent an endurance charge")
+        || str_contains(low, "consume an endurance charge")
+        || str_contains(low, "consume endurance charge")
+        || str_contains(low, "consume all your endurance charge")
+        || str_contains(low, "consumed an endurance charge")
+        || str_contains(low, "consuming endurance charge")
+        || str_contains(low, "endurance charge consumed")
+        || str_contains(low, "while you have an endurance charge")
+        || str_contains(low, "while you have endurance charge")
+        || str_contains(low, "per endurance charge")
+        || str_contains(low, "each endurance charge")
+}
+
+priv fn is_bleed_offense_line(low: str) -> bool {
+    if !str_contains(low, "bleed") {
+        return false
+    }
+    if str_contains(low, "chance to inflict bleed")
+        || str_contains(low, "chance to bleed")
+        || str_contains(low, "inflict bleeding on hit")
+        || str_contains(low, "hits inflict bleeding")
+        || str_contains(low, "attacks inflict bleeding")
+        || str_contains(low, "while bleeding")
+        || str_contains(low, "immune to")
+        || str_contains(low, "unaffected by")
+        || str_contains(low, "cannot inflict")
+        || str_contains(low, "remove bleeding")
+        || str_contains(low, "magnitude of bleeding on you")
+        || str_contains_phrase(low, "on you")
+        || str_contains_phrase(low, "against you")
+    {
+        return false
+    }
+    str_contains(low, "bleeding duration")
+        || str_contains(low, "bleed duration")
+        || str_contains(low, "duration of bleed")
+        || str_contains(low, "bleeding you inflict")
+        || str_contains(low, "bleed you inflict")
+        || str_contains(low, "magnitude of bleeding")
+        || str_contains(low, "bleeding magnitude")
+        || str_contains(low, "bleed magnitude")
+        || str_contains(low, "damage with bleeding")
+        || str_contains(low, "against bleeding")
+        || str_contains(low, "bleeding enemy")
+        || str_contains(low, "bleeding enemies")
+        || str_contains(low, "consumed bleeding")
+        || str_contains(low, "aggravate")
+}
+
+priv fn is_exposure_consumer_line(low: str) -> bool {
+    if !str_contains(low, "exposure") {
+        return false
+    }
+    if str_contains(low, "immune to")
+        || str_contains(low, "gain immunity to")
+        || str_contains(low, "unaffected by")
+        || str_contains(low, "inflict fire exposure")
+        || str_contains(low, "inflict cold exposure")
+        || str_contains(low, "inflict lightning exposure")
+        || str_contains(low, "inflict exposure")
+        || str_contains(low, "have exposure")
+        || str_contains_phrase(low, "on you")
+        || str_contains_phrase(low, "against you")
+    {
+        return false
+    }
+    str_contains(low, "exposure effect")
+        || str_contains(low, "effect of exposure")
+        || str_contains(low, "exposure duration")
+        || str_contains(low, "duration of exposure")
+        || str_contains(low, "exposure you inflict")
+        || str_contains(low, "magnitude of exposure")
+        || str_contains(low, "exposure magnitude")
+        || str_contains(low, "enemies with exposure")
+        || str_contains(low, "enemy with exposure")
+}
+
+priv fn is_ready_stance_line(low: str) -> bool {
+    if !(str_contains(low, "ready stance") || str_contains_phrase(low, "readied")) {
+        return false
+    }
+    if str_contains(low, "enter ready stance")
+        || str_contains(low, "enter a ready stance")
+        || str_contains(low, "gain ready stance")
+    {
+        return false
+    }
+    true
+}
+
+priv fn is_invocation_line(low: str) -> bool {
+    str_contains(low, "invocation spell")
+        || str_contains(low, "invocation skill")
+        || str_contains(low, "invocated spell")
+        || str_contains(low, "invocated skill")
+        || str_contains(low, "invoked spell")
+        || str_contains(low, "invoked skill")
+        || str_contains(low, "invocation")
+}
+
+/// Precompute the exact 49-bit keyword mask for one stat line (packed in `u64`).
+pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
+    let low = normalize_stat_line_for_keywords(line)
+    let m = 0u64
+    if str_contains(low, "parry") || str_contains(low, "parried") || str_contains(low, "buckler") {
+        m = m | KW_PARRY
+    }
+    if str_contains(low, "warcry") || str_contains(low, "warcries") || str_contains(low, "exerted") {
+        m = m | KW_WARCRY
+    }
+    if str_contains(low, "dual wield") || str_contains(low, "off hand") {
+        m = m | KW_DUAL_WIELD
+    }
+    if str_contains(low, "one handed") {
+        m = m | KW_ONE_HANDED
+    }
+    if str_contains(low, "two handed") {
+        m = m | KW_TWO_HANDED
+    }
+    if str_contains(low, "minion") {
+        let is_dmg_live = str_contains(low, "damage") && !str_contains(low, "presence")
+        let is_as_live = str_contains(low, "attack speed")
+        if is_dmg_live && is_as_live {
+            m = m | KW_MINION_DMG_AND_AS
+        } else if is_dmg_live {
+            m = m | KW_MINION_DMG_ONLY
+        } else if is_as_live {
+            m = m | KW_MINION_AS_ONLY
+        } else {
+            m = m | KW_MINION_PLAIN
+        }
+    }
+    if str_contains(low, "companion") {
+        m = m | KW_MINION_PLAIN
+    }
+    if str_contains(low, "totem") {
+        m = m | KW_TOTEM
+    }
+    if (str_contains(low, "trap") || str_contains(low, "mine") || str_contains_word_prefix(low, "hazard"))
+        && !str_contains(low, "determine")
+    {
+        m = m | KW_TRAP_MINE
+    }
+    if str_contains(low, "grenade") {
+        m = m | KW_GRENADE
+    }
+    if str_contains(low, "crossbow") || str_contains(low, "bolt") || str_contains(low, "ammunition") {
+        m = m | KW_CROSSBOW
+    }
+    if str_contains(low, "projectile") || str_contains_word_prefix(low, "pierc") {
+        m = m | KW_PROJECTILE
+    }
+    if str_contains(low, "with bows")
+        || str_contains(low, "wielding a bow")
+        || str_contains_phrase(low, "with a bow")
+        || str_contains_phrase(low, "bow skills")
+        || str_contains_phrase(low, "bow attacks")
+        || str_contains_phrase(low, "arrow")
+        || str_contains_phrase(low, "arrows")
+    {
+        m = m | KW_WITH_BOWS
+    }
+    if str_contains(low, "quiver") {
+        m = m | KW_QUIVER
+    }
+    if str_contains(low, "with maces")
+        || str_contains(low, "with a mace")
+        || str_contains(low, "while wielding a mace")
+        || str_contains(low, "melee mace hit")
+        || str_contains(low, "mace skills")
+        || str_contains(low, "mace attacks")
+    {
+        m = m | KW_WITH_MACES
+    }
+    if str_contains(low, "with axes")
+        || str_contains(low, "with an axe")
+        || str_contains(low, "while wielding an axe")
+        || str_contains(low, "melee axe hit")
+        || str_contains(low, "axe skills")
+        || str_contains(low, "axe attacks")
+    {
+        m = m | KW_WITH_AXES
+    }
+    if str_contains(low, "with spears")
+        || str_contains(low, "with a spear")
+        || str_contains(low, "while wielding a spear")
+        || str_contains(low, "melee spear hit")
+        || str_contains(low, "spear skills")
+        || str_contains(low, "spear attacks")
+    {
+        m = m | KW_WITH_SPEARS
+    }
+    if str_contains(low, "with quarterstaves")
+        || str_contains(low, "with a quarterstaff")
+        || str_contains(low, "while wielding a quarterstaff")
+        || str_contains(low, "quarterstaff skills")
+        || str_contains(low, "quarterstaff attacks")
+    {
+        m = m | KW_WITH_QUARTERSTAVES
+    }
+    if str_contains(low, "with claws")
+        || str_contains(low, "with a claw")
+        || str_contains(low, "while wielding a claw")
+        || str_contains(low, "melee claw hit")
+        || str_contains(low, "claw skills")
+        || str_contains(low, "claw attacks")
+    {
+        m = m | KW_WITH_CLAWS
+    }
+    if str_contains(low, "with flails")
+        || str_contains(low, "with a flail")
+        || str_contains(low, "while wielding a flail")
+        || str_contains(low, "melee flail hit")
+        || str_contains(low, "flail skills")
+        || str_contains(low, "flail attacks")
+    {
+        m = m | KW_WITH_FLAILS
+    }
+    if str_contains(low, "with wands")
+        || str_contains(low, "with a wand")
+        || str_contains(low, "while wielding a wand")
+        || str_contains(low, "wand skills")
+        || str_contains(low, "wand attacks")
+    {
+        m = m | KW_WITH_WANDS
+    }
+    if str_contains(low, "with daggers")
+        || str_contains(low, "with a dagger")
+        || str_contains(low, "while wielding a dagger")
+        || str_contains(low, "melee dagger hit")
+        || str_contains(low, "dagger skills")
+        || str_contains(low, "dagger attacks")
+    {
+        m = m | KW_WITH_DAGGERS
+    }
+    if str_contains(low, "with swords")
+        || str_contains(low, "with a sword")
+        || str_contains(low, "while wielding a sword")
+        || str_contains(low, "melee sword hit")
+        || str_contains(low, "sword skills")
+        || str_contains(low, "sword attacks")
+    {
+        m = m | KW_WITH_SWORDS
+    }
+    if str_contains(low, "mace slam") {
+        m = m | KW_MACE_SLAM
+    }
+    if str_contains(low, "spell damage") {
+        m = m | KW_SPELL_DAMAGE
+    }
+    if str_contains(low, "shapeshift")
+        || str_contains(low, "bear form")
+        || str_contains(low, "wolf form")
+        || str_contains(low, "wyvern form")
+    {
+        m = m | KW_SHAPESHIFT
+    }
+    if str_contains(low, "cast speed") && !str_contains(low, "attack") {
+        m = m | KW_CAST_SPEED_ONLY
+    }
+    if str_contains(low, "while unarmed")
+        || str_contains(low, "with empty hand slots")
+        || str_contains(low, "both of your hand slots are empty")
+        || str_contains(low, "empty hand slot")
+        || str_contains(low, "unarmed attack")
+    {
+        m = m | KW_UNARMED
+    }
+    if str_contains(low, "fire spells")
+        || str_contains(low, "storm and plant spells")
+        || str_contains(low, "invocation skill")
+        || str_contains(low, "invocation spell")
+        || str_contains(low, "invoked spell")
+        || str_contains(low, "invocated spell")
+        || str_contains(low, "invocated skill")
+    {
+        m = m | KW_SPELL_ONLY
+    }
+    if str_contains(low, "two handed axes, maces and swords in one hand") {
+        m = m | KW_GIANTS_BLOOD
+    }
+    if !is_blind_self_protection(low) && str_contains_word_prefix(low, "blind") {
+        m = m | KW_BLIND_OFFENSIVE
+    }
+    if str_contains_word_prefix(low, "ambush") {
+        m = m | KW_AMBUSH
+    }
+    if str_contains_word_prefix(low, "impale") || str_contains(low, "buried blade") {
+        m = m | KW_IMPALE
+    }
+    if str_contains(low, "ancestrally boosted") && !str_contains(low, "is ancestrally boosted") {
+        m = m | KW_ANCESTRAL_BOOST
+    }
+    if is_pin_consumer_line(low) {
+        m = m | KW_PIN
+    }
+    if !is_poison_self_or_grant(low)
+        && (str_contains(low, "poison duration")
+            || str_contains(low, "duration of poison")
+            || str_contains(low, "magnitude of poison")
+            || str_contains(low, "damage with poison")
+            || str_contains(low, "additional poison")
+            || str_contains(low, "against poisoned")
+            || str_contains(low, "killing a poisoned")
+            || str_contains(low, "poisons you inflict")
+            || str_contains(low, "poison you inflict")
+            || str_contains(low, "poison you have inflicted")
+            || str_contains(low, "of your poisons")
+            || str_contains(low, "necrotic poison")
+            || str_contains(low, "inflict non necrotic poison"))
+    {
+        m = m | KW_POISON
+    }
+    if str_contains(low, "fragment skill") || str_contains(low, "fragments have") {
+        m = m | KW_FRAGMENT
+    }
+    if str_contains(low, "block chance")
+        || str_contains(low, "chance to block")
+        || str_contains(low, "maximum block")
+        || str_contains(low, "block recovery")
+        || str_contains(low, "when you block")
+        || str_contains_phrase(low, "blocked")
+        || str_contains(low, "while blocking")
+        || str_contains(low, "blocking skill")
+        || str_contains(low, "with a shield")
+        || str_contains(low, "while holding a shield")
+        || str_contains(low, "from equipped shield")
+        || str_contains(low, "on equipped shield")
+        || str_contains(low, "with shield skills")
+        || str_contains(low, "raise shield")
+    {
+        m = m | KW_SHIELD
+    }
+    if is_frenzy_consumer_line(low) {
+        m = m | KW_FRENZY_CONSUMER
+    }
+    if is_lightning_offense_line(low) {
+        m = m | KW_LIGHTNING_OFFENSE
+    }
+    if is_mana_leech_mod_line(low) {
+        m = m | KW_MANA_LEECH_MOD
+    }
+    if is_power_charge_consumer_line(low) {
+        m = m | KW_POWER_CHARGE
+    }
+    if is_endurance_charge_consumer_line(low) {
+        m = m | KW_ENDURANCE_CHARGE
+    }
+    if is_bleed_offense_line(low) {
+        m = m | KW_BLEED_OFFENSE
+    }
+    if is_exposure_consumer_line(low) {
+        m = m | KW_EXPOSURE
+    }
+    if is_ready_stance_line(low) {
+        m = m | KW_READY_STANCE
+    }
+    if is_invocation_line(low) {
+        m = m | KW_INVOCATION
+    }
+    m
+}
+
+/// CSR-packed per-node precomputed keyword bitmask table indexed by `TreeGraphCSR` node index.
+pub struct NodeKeywordTable {
+    pub n: i32,
+    pub raw_ids: Vec<i32>,
+    pub eligible: Vec<u8>,
+    pub line_off: Vec<i32>,
+    pub line_mask: Vec<u64>,
+}
+
+/// Build the precomputed keyword table for a `TreeGraphBundle` from `RawTreeData`.
+/// Respects class `override_pairs` (matching `sim._cached_tree_graph(...).eff_nodes`).
+pub fn build_node_keyword_table(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    class_name: str,
+) -> NodeKeywordTable {
+    let n_u = bundle.csr.n.to_u64()
+    let raw_ids = bundle.csr.raw_ids.clone()
+    let eligible = Vec.filled<u8>(n_u, 0u8)
+    let line_off = Vec.with_capacity<i32>(n_u + 1u64)
+    let line_mask = Vec.with_capacity<u64>(n_u * 2u64)
+    line_off.push(0i32)
+
+    let ov_kind = std.Map.new<i32, bool>()
+    let ov_target = std.Map.new<i32, i32>()
+    match sebbuild.poe_tree_data.find_class_idx(raw, class_name) {
+        .Some(ci) => {
+            let cls = raw.classes[ci.to_u64()]
+            for pair in cls.override_pairs.view_of() {
+                match raw.override_to_idx.lookup(pair.to_id) {
+                    .Some(oi) => {
+                        ov_kind.insert(pair.from_id, true)
+                        ov_target.insert(pair.from_id, oi)
+                    }
+                    .None => {
+                        match raw.id_to_raw_idx.lookup(pair.to_id) {
+                            .Some(ri) => {
+                                ov_kind.insert(pair.from_id, false)
+                                ov_target.insert(pair.from_id, ri)
+                            }
+                            .None => {}
+                        }
+                    }
+                }
+            }
+        }
+        .None => {}
+    }
+
+    for i in 0u64..n_u {
+        let nid = raw_ids[i]
+        let skip = false
+        let stat_count = 0u64
+        let is_skill_ov = ov_kind.lookup(nid)
+        match is_skill_ov {
+            .Some(true) => {
+                let ti = (ov_target.lookup(nid) ?? 0i32).to_u64()
+                let sn = raw.skill_overrides[ti]
+                if is_class_start_raw_id(nid) || sn.is_generic_attribute || sn.is_jewel_socket {
+                    skip = true
+                } else {
+                    for s in sn.stats.view_of() {
+                        if !str_is_blank(s) {
+                            line_mask.push(compute_stat_line_keyword_mask(s))
+                            stat_count = stat_count + 1u64
+                        }
+                    }
+                }
+            }
+            .Some(false) => {
+                let ti = (ov_target.lookup(nid) ?? 0i32).to_u64()
+                let nd = raw.nodes[ti]
+                if nd.ascendancy_id.len() > 0u64
+                    || is_class_start_raw_id(nid)
+                    || is_class_start_raw_node(nd)
+                    || nd.is_generic_attribute
+                    || nd.is_jewel_socket
+                {
+                    skip = true
+                } else {
+                    for s in nd.stats.view_of() {
+                        if !str_is_blank(s) {
+                            line_mask.push(compute_stat_line_keyword_mask(s))
+                            stat_count = stat_count + 1u64
+                        }
+                    }
+                }
+            }
+            .None => {
+                match raw.id_to_raw_idx.lookup(nid) {
+                    .Some(ri) => {
+                        let nd = raw.nodes[ri.to_u64()]
+                        if nd.ascendancy_id.len() > 0u64
+                            || is_class_start_raw_node(nd)
+                            || nd.is_generic_attribute
+                            || nd.is_jewel_socket
+                        {
+                            skip = true
+                        } else {
+                            for s in nd.stats.view_of() {
+                                if !str_is_blank(s) {
+                                    line_mask.push(compute_stat_line_keyword_mask(s))
+                                    stat_count = stat_count + 1u64
+                                }
+                            }
+                        }
+                    }
+                    .None => {
+                        skip = true
+                    }
+                }
+            }
+        }
+        if !skip && stat_count > 0u64 {
+            eligible[i] = 1u8
+        }
+        line_off.push(line_mask.len().to_i32())
+    }
+
+    NodeKeywordTable {
+        n: bundle.csr.n,
+        raw_ids,
+        eligible,
+        line_off,
+        line_mask,
+    }
+}
+
+/// Complete live skill/weapon/unique flags consumed by `dead_archetype_node_ids`.
+@derive(Copy, Eq)
+pub struct ArchetypeDeadFlags {
+    pub has_parry: bool,
+    pub has_warcry: bool,
+    pub has_dual_wield: bool,
+    pub has_one_handed: bool,
+    pub has_two_handed: bool,
+    pub has_minion: bool,
+    pub minion_dmg_to_player: bool,
+    pub minion_as_to_player: bool,
+    pub has_totem: bool,
+    pub has_trap_mine: bool,
+    pub has_grenade: bool,
+    pub has_crossbow: bool,
+    pub has_projectile: bool,
+    pub has_bow: bool,
+    pub has_mace: bool,
+    pub has_axe: bool,
+    pub has_spear: bool,
+    pub has_quarterstaff: bool,
+    pub has_claw: bool,
+    pub has_flail: bool,
+    pub has_wand: bool,
+    pub has_dagger: bool,
+    pub has_sword: bool,
+    pub has_spell: bool,
+    pub spell_to_atk: bool,
+    pub has_shapeshift: bool,
+    pub has_blind: bool = true,
+    pub has_ambush: bool = true,
+    pub has_impale: bool = true,
+    pub has_ancestral_boost: bool = true,
+    pub has_quiver: bool = false,
+    pub has_pin: bool = true,
+    pub has_poison: bool = true,
+    pub has_fragment: bool = true,
+    pub has_shield: bool = true,
+    pub has_frenzy_gen: bool = true,
+    pub has_frenzy_payoff: bool = true,
+    pub has_lightning_offense: bool = true,
+    pub has_mana_leech_source: bool = true,
+    pub has_power_charge: bool = true,
+    pub has_endurance_charge: bool = true,
+    pub has_bleed_source: bool = true,
+    pub has_exposure_source: bool = true,
+    pub has_ready_stance_gen: bool = true,
+    pub has_invocation_skill: bool = true,
+}
+
+pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
+    ArchetypeDeadFlags {
+        has_parry: false,
+        has_warcry: false,
+        has_dual_wield: false,
+        has_one_handed: false,
+        has_two_handed: false,
+        has_minion: false,
+        minion_dmg_to_player: false,
+        minion_as_to_player: false,
+        has_totem: false,
+        has_trap_mine: false,
+        has_grenade: false,
+        has_crossbow: false,
+        has_projectile: false,
+        has_bow: false,
+        has_mace: false,
+        has_axe: false,
+        has_spear: false,
+        has_quarterstaff: false,
+        has_claw: false,
+        has_flail: false,
+        has_wand: false,
+        has_dagger: false,
+        has_sword: false,
+        has_spell: false,
+        spell_to_atk: false,
+        has_shapeshift: false,
+        has_blind: true,
+        has_ambush: true,
+        has_impale: true,
+        has_ancestral_boost: true,
+        has_quiver: false,
+        has_pin: true,
+        has_poison: true,
+        has_fragment: true,
+        has_shield: true,
+        has_frenzy_gen: true,
+        has_frenzy_payoff: true,
+        has_lightning_offense: true,
+        has_mana_leech_source: true,
+        has_power_charge: true,
+        has_endurance_charge: true,
+        has_bleed_source: true,
+        has_exposure_source: true,
+        has_ready_stance_gen: true,
+        has_invocation_skill: true,
+    }
+}
+
+/// Compile live flags into the exact `dead_bits: u64` mask.
+/// A stat line is dead iff `(line_mask & dead_bits) != 0u64`.
+pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u64 {
+    let d = 0u64
+    if !f.has_parry { d = d | KW_PARRY }
+    if !f.has_warcry { d = d | KW_WARCRY }
+    if !f.has_dual_wield { d = d | KW_DUAL_WIELD }
+    if !f.has_one_handed { d = d | KW_ONE_HANDED }
+    if !f.has_two_handed { d = d | KW_TWO_HANDED }
+    if !f.has_minion {
+        d = d | KW_MINION_PLAIN
+        if !f.minion_dmg_to_player {
+            d = d | KW_MINION_DMG_ONLY
+        }
+        if !f.minion_as_to_player {
+            d = d | KW_MINION_AS_ONLY
+        }
+        if !f.minion_dmg_to_player && !f.minion_as_to_player {
+            d = d | KW_MINION_DMG_AND_AS
+        }
+    }
+    if !f.has_totem { d = d | KW_TOTEM }
+    if !f.has_trap_mine { d = d | KW_TRAP_MINE }
+    if !f.has_grenade { d = d | KW_GRENADE }
+    if !f.has_crossbow { d = d | KW_CROSSBOW }
+    if !(f.has_projectile || f.has_bow || f.has_crossbow) { d = d | KW_PROJECTILE }
+    if !f.has_bow { d = d | KW_WITH_BOWS }
+    if !f.has_mace {
+        d = d | KW_WITH_MACES | KW_MACE_SLAM
+    }
+    if !f.has_axe { d = d | KW_WITH_AXES }
+    if !f.has_spear { d = d | KW_WITH_SPEARS }
+    if !f.has_quarterstaff { d = d | KW_WITH_QUARTERSTAVES }
+    if !f.has_claw { d = d | KW_WITH_CLAWS }
+    if !f.has_flail { d = d | KW_WITH_FLAILS }
+    if !f.has_wand { d = d | KW_WITH_WANDS }
+    if !f.has_dagger { d = d | KW_WITH_DAGGERS }
+    if !f.has_sword { d = d | KW_WITH_SWORDS }
+    if !f.has_spell && !f.spell_to_atk { d = d | KW_SPELL_DAMAGE }
+    if !f.has_shapeshift { d = d | KW_SHAPESHIFT }
+    if !f.has_spell { d = d | KW_CAST_SPEED_ONLY | KW_SPELL_ONLY }
+    let is_armed = f.has_one_handed
+        || f.has_two_handed
+        || f.has_bow
+        || f.has_crossbow
+        || f.has_mace
+        || f.has_axe
+        || f.has_spear
+        || f.has_quarterstaff
+        || f.has_claw
+        || f.has_flail
+        || f.has_wand
+        || f.has_dagger
+        || f.has_sword
+    if is_armed { d = d | KW_UNARMED }
+    if !f.has_two_handed || !(f.has_axe || f.has_mace || f.has_sword) {
+        d = d | KW_GIANTS_BLOOD
+    }
+    if !f.has_blind { d = d | KW_BLIND_OFFENSIVE }
+    if !f.has_ambush { d = d | KW_AMBUSH }
+    if !f.has_impale { d = d | KW_IMPALE }
+    if !f.has_ancestral_boost { d = d | KW_ANCESTRAL_BOOST }
+    if !f.has_quiver { d = d | KW_QUIVER }
+    if !f.has_pin { d = d | KW_PIN }
+    if !f.has_poison { d = d | KW_POISON }
+    if !f.has_fragment { d = d | KW_FRAGMENT }
+    if !f.has_shield { d = d | KW_SHIELD }
+    if !(f.has_frenzy_gen && f.has_frenzy_payoff) { d = d | KW_FRENZY_CONSUMER }
+    if !f.has_lightning_offense { d = d | KW_LIGHTNING_OFFENSE }
+    if !f.has_mana_leech_source { d = d | KW_MANA_LEECH_MOD }
+    if !f.has_power_charge { d = d | KW_POWER_CHARGE }
+    if !f.has_endurance_charge { d = d | KW_ENDURANCE_CHARGE }
+    if !f.has_bleed_source { d = d | KW_BLEED_OFFENSE }
+    if !f.has_exposure_source { d = d | KW_EXPOSURE }
+    if !f.has_ready_stance_gen { d = d | KW_READY_STANCE }
+    if !f.has_invocation_skill { d = d | KW_INVOCATION }
+    d
+}
+
+/// Populate weapon flags on `ArchetypeDeadFlags` from a list of PoE2 item classes.
+pub fn is_two_hand_weapon_class(cls: str) -> bool {
+    let low = to_ascii_lower(cls)
+    str_contains(low, "two hand")
+        || str_contains(low, "bow")
+        || str_contains(low, "quartersta")
+        || str_contains(low, "staff")
+        || str_contains(low, "warstaff")
+        || str_contains(low, "staves")
+}
+
+pub fn is_martial_weapon_class(cls: str) -> bool {
+    let low = to_ascii_lower(cls)
+    str_contains(low, "bow")
+        || str_contains(low, "mace")
+        || str_contains(low, "axe")
+        || str_contains(low, "spear")
+        || str_contains(low, "quartersta")
+        || str_contains(low, "warstaff")
+        || str_contains(low, "claw")
+        || str_contains(low, "flail")
+        || str_contains(low, "dagger")
+        || str_contains(low, "sword")
+}
+
+pub fn is_weapon_class_name(cls: str) -> bool {
+    is_martial_weapon_class(cls) || str_contains(to_ascii_lower(cls), "wand") || str_contains(to_ascii_lower(cls), "staff") || str_contains(to_ascii_lower(cls), "sceptre")
+}
+
+pub fn apply_weapon_classes_to_flags(
+    mut flags: ArchetypeDeadFlags,
+    weapon_classes: [str],
+    spec_dual_wield_allowed: bool,
+    from_equipped_items: bool,
+    equipped_dw_pair: bool,
+) {
+    let has_2h = false
+    let has_1h = false
+    for wc in weapon_classes {
+        let low = to_ascii_lower(wc)
+        if str_contains(low, "crossbow") {
+            flags.has_crossbow = true
+        } else if str_contains(low, "bow") {
+            flags.has_bow = true
+        }
+        if str_contains(low, "mace") { flags.has_mace = true }
+        if str_contains(low, "axe") { flags.has_axe = true }
+        if str_contains(low, "spear") { flags.has_spear = true }
+        if str_contains(low, "quartersta") || str_contains(low, "warstaff") { flags.has_quarterstaff = true }
+        if str_contains(low, "claw") { flags.has_claw = true }
+        if str_contains(low, "flail") { flags.has_flail = true }
+        if str_contains(low, "wand") { flags.has_wand = true }
+        if str_contains(low, "dagger") { flags.has_dagger = true }
+        if str_contains(low, "sword") { flags.has_sword = true }
+        if is_two_hand_weapon_class(wc) {
+            has_2h = true
+        } else if is_weapon_class_name(wc) {
+            has_1h = true
+        }
+    }
+    flags.has_two_handed = has_2h
+    flags.has_one_handed = has_1h
+    if from_equipped_items {
+        flags.has_dual_wield = equipped_dw_pair
+    } else {
+        flags.has_dual_wield = spec_dual_wield_allowed && !has_2h
+    }
+}
+
+/// Fast O(lines) bitmask computation returning CSR-indexed `BitSet88` of 100% dead regular passive nodes.
+pub fn dead_archetype_node_ids_mask(
+    table: NodeKeywordTable,
+    flags: ArchetypeDeadFlags,
+) -> sebbuild.poe_types.BitSet88 {
+    let dead_bits = flags.to_dead_bits()
+    let out = sebbuild.poe_types.BitSet88.empty()
+    let n_u = table.n.to_u64()
+    for i in 0u64..n_u {
+        if table.raw_ids[i] == sebbuild.poe_types.BANNED_PASSIVE && i < sebbuild.poe_types.MAX_NODES { sebbuild.poe_types.BitSet88.set(mut out, i) }
+        if table.eligible[i] == 0u8 {
+            continue
+        }
+        let b = table.line_off[i].to_u64()
+        let e = table.line_off[i + 1u64].to_u64()
+        if b >= e {
+            continue
+        }
+        let all_dead = for k in b..e {
+            if (table.line_mask[k] & dead_bits) == 0u64 {
+                break false
+            }
+        } else {
+            true
+        }
+        if all_dead && i < sebbuild.poe_types.MAX_NODES {
+            sebbuild.poe_types.BitSet88.set(mut out, i)
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 6. Dead Ascendancy Notables (`dead_ascendancy_node_ids`)
+// ---------------------------------------------------------------------------
+
+pub fn is_static_dead_asc_blob(low_blob: str) -> bool {
+    str_contains(low_blob, "thrown weapon")
+        || str_contains(low_blob, "redblade-forged")
+        || str_contains(low_blob, "molten eruptions")
+        || str_contains(low_blob, "brinerot arc")
+        || str_contains(low_blob, "conduit of the stormy seas")
+        || str_contains(low_blob, "tempests")
+        || str_contains(low_blob, "select a warband")
+        || str_contains(low_blob, "time with a warband")
+}

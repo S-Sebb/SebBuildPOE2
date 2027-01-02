@@ -1,0 +1,278 @@
+// Core types and helpers for the 4-pillar PoE2 1.0+ pre-deploy auditor.
+namespace sebbuild.poe_audit_core
+
+pub fn is_fail_severity(sev: sebbuild.poe_types.AuditSeverity) -> bool {
+    match sev {
+        .Critical | .High => true,
+        .Medium | .Low | .Info => false,
+    }
+}
+
+pub fn make_finding(
+    pillar: i32,
+    severity: sebbuild.poe_types.AuditSeverity,
+    stage: str,
+    code: str,
+    message: str,
+) -> sebbuild.poe_types.AuditFinding {
+    sebbuild.poe_types.AuditFinding {
+        pillar: pillar,
+        stage: stage.clone(),
+        severity: severity,
+        code: code.clone(),
+        message: message.clone(),
+    }
+}
+
+pub fn push_finding(
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+    pillar: i32,
+    severity: sebbuild.poe_types.AuditSeverity,
+    stage: str,
+    code: str,
+    message: str,
+) {
+    findings.push(make_finding(pillar, severity, stage, code, message))
+}
+
+// Metadata for a single support gem referenced in Pillar 1 / Pillar 2 checks.
+pub struct SupportAuditInfo {
+    pub name: str,
+    pub is_lineage: bool = false,
+    pub gem_family: str = "",
+    pub is_persistent_spirit: bool = false,
+    pub spirit_cost: f64 = 0.0,
+}
+
+// Metadata for a candidate 30-Spirit skill tested by Pillar 2 unspent-Spirit checks.
+// must_be_both_weapon_sets prevents bogus single-WS recommendations.
+pub struct SpiritCandidate {
+    pub name: str,
+    pub reservation_spirit: f64,
+    pub must_be_both_weapon_sets: bool = false,
+    pub is_herald: bool = false,
+    pub objective_gain: f64 = 0.0,
+    pub legal: bool = true,
+    pub allowed_ws_mask: u8 = 3u8,
+}
+
+// Optional per-stage context supplied alongside UnifiedStageResult.
+pub struct StageAuditContext {
+    pub stage_spec: Option<sebbuild.poe_types.StageSpec> = .None,
+    pub is_fast_mode: bool = false,
+    pub support_audit_complete: bool = true,
+    pub improving_passive_swaps: i32 = 0i32,
+    pub improving_support_swaps: i32 = 0i32,
+    pub has_optimality_audit: bool = true,
+    pub dead_attr_leaves: i32 = 0i32,
+    pub dead_archetype_passives: i32 = 0i32,
+    pub unused_gem_links: Vec<str> = Vec.new<str>(),
+    pub ws_point_cap: i32 = 0i32,
+    pub paid_ws1_count: i32 = -1i32,
+    pub paid_ws2_count: i32 = -1i32,
+    pub paid_ws3_count: i32 = -1i32,
+    pub spent_asc_pts: i32 = 0i32,
+    pub effective_passive_budget: i32 = 0i32,
+    pub spirit_ws1_unreserved: f64 = 0.0,
+    pub spirit_ws2_unreserved: f64 = 0.0,
+    pub spirit_candidates: Vec<SpiritCandidate> = [],
+    pub has_ci_ws1: bool = false,
+    pub has_ci_ws2: bool = false,
+    pub max_es_ws1: f64 = 0.0,
+    pub max_es_ws2: f64 = 0.0,
+    pub has_boss_es_recovery: bool = true,
+    pub has_boss_life_recovery: bool = true,
+    pub self_drain_ok: bool = true,
+    pub ws1_fire_res: f64 = 75.0,
+    pub ws1_cold_res: f64 = 75.0,
+    pub ws1_light_res: f64 = 75.0,
+    pub ws2_fire_res: f64 = 75.0,
+    pub ws2_cold_res: f64 = 75.0,
+    pub ws2_light_res: f64 = 75.0,
+    pub ws1_chaos_res: f64 = 0.0,
+    pub ws2_chaos_res: f64 = 0.0,
+    pub attr_margin_min: i32 = 12i32,
+    pub boss_mana_ok: bool = true,
+    pub boss_life_ok: bool = true,
+    pub clear_mana_ok: bool = true,
+    pub clear_life_ok: bool = true,
+    pub clear_active_buttons: i32 = 1i32,
+    pub boots_ms_pct: f64 = 0.0,
+    pub equip_item_rarity_pct: f64 = 0.0,
+    pub whole_build_cost_div: f64 = 0.0,
+    pub has_must_be_both_ws_violation: bool = false,
+    pub must_be_both_ws_skill: str = "",
+    pub support_meta: Vec<SupportAuditInfo> = [],
+    pub forbidden_travel_flips: i32 = 0i32,
+    pub respec_points_from_prev: i32 = -1i32,
+    pub has_campaign_asc_regression: bool = false,
+    pub missing_flasks_or_charms: bool = false,
+    pub required_slots_count: i32 = 0i32,
+    pub exp_clear_dps_floor: f64 = 0.0,
+    pub allow_unverified_pob_ehp: bool = true,
+    pub unverified_ascendancy_grant: bool = false,
+    pub unverified_ascendancy_skills: Vec<str> = [],
+    pub unverified_item_grant: bool = false,
+    pub unverified_item_skills: Vec<str> = [],
+    pub prev_stage: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
+    pub earlier_stages: Vec<sebbuild.poe_types.UnifiedStageResult> = [],
+    pub expected_class_id: i32 = -1i32,
+    pub expected_class_internal_id: str = "",
+    pub expected_ascend_class_id: i32 = -1i32,
+    pub expected_ascendancy_internal_id: str = "",
+    pub has_full_cert_meta: bool = false,
+    pub discrete_audit_complete: bool = true,
+    pub support_2swap_audit_complete: bool = true,
+    pub support_2swap_required: bool = false,
+    pub improving_discrete_swaps: i32 = 0i32,
+    pub search_limits_hit: str = "",
+    pub has_prev_dps: bool = false,
+    pub prev_boss_dps: f64 = 0.0,
+    pub prev_clear_dps: f64 = 0.0,
+}
+
+// Pillar 4 exported `.build` JSON document snapshot for cross-checking against BuildState.
+pub struct Pillar4BuildDoc {
+    pub stage_num: i32,
+    pub stage_name: str,
+    pub description: str,
+    pub link: str,
+    pub passive_ids: Vec<i32>,
+    pub skill_names: Vec<str>,
+    pub skill_metadata_ids: Vec<str> = [],
+    pub item_names: Vec<str>,
+    pub tooltip_blobs: Vec<str>,
+    pub known_unequipped_skills: Vec<str>,
+    pub allow_empty_pob_link: bool = false,
+    pub has_ws_passive_split: bool = false,
+    pub shared_passive_ids: Vec<i32> = [],
+    pub ws1_passive_ids: Vec<i32> = [],
+    pub ws2_passive_ids: Vec<i32> = [],
+    pub ws3_passive_ids: Vec<i32> = [],
+}
+
+// Pillar 4 PoB2 XML snapshot for cross-checking against BuildState.
+pub struct Pillar4XmlStage {
+    pub stage_num: i32,
+    pub stage_name: str,
+    pub passive_ids: Vec<i32>,
+    pub skill_names: Vec<str>,
+    pub skill_ws_masks: Vec<u8>,
+    pub item_count: i32,
+    pub xml_valid: bool = true,
+    pub skill_supports: Vec<Vec<str>> = [],
+    pub has_ws_split: bool = false,
+    pub ws1_nodes: Vec<i32> = [],
+    pub ws2_nodes: Vec<i32> = [],
+    pub ws3_nodes: Vec<i32> = [],
+    pub has_choice_overrides: bool = false,
+    pub str_override_nodes: Vec<i32> = [],
+    pub dex_override_nodes: Vec<i32> = [],
+    pub int_override_nodes: Vec<i32> = [],
+    pub mastery_node_effects: Vec<(i32, i32)> = [],
+    pub variant_override_effects: Vec<(i32, i32)> = [],
+    pub has_class_identity: bool = false,
+    pub enforce_class_identity: bool = false,
+    pub class_id: i32 = -1i32,
+    pub class_internal_id: str = "",
+    pub ascend_class_id: i32 = -1i32,
+    pub ascendancy_internal_id: str = "",
+}
+
+pub struct XmlSkillEntry {
+    pub name: str,
+    pub supports: Vec<str>,
+    pub ws_mask: u8,
+}
+
+pub struct BuildDocSlotTooltip {
+    pub slot_key: str,
+    pub tooltip: str,
+    pub loc_name: str = "",
+}
+
+pub struct ExportStructureSnapshot {
+    pub export_dir_exists: bool = true,
+    pub stages_dir_exists: bool = true,
+    pub missing_build_files: Vec<(str, str)> = [],
+    pub pob_dir_exists: bool = true,
+    pub has_pob_xml: bool = true,
+    pub expected_stage_count: i32 = 0i32,
+    pub xml_itemset_count: i32 = 0i32,
+    pub xml_skillset_count: i32 = 0i32,
+}
+
+pub fn str_vec_contains(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+pub fn i32_vec_contains(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+pub fn norm_str_vec_contains(xs: [str], target: str) -> bool {
+    let tk = sebbuild.poe_types.norm_key(target)
+    for x in xs {
+        if sebbuild.poe_types.norm_key(x) == tk { return true }
+    }
+    false
+}
+
+pub fn is_skill_grant_unverified(
+    flag_all: bool,
+    listed_skills: [str],
+    skill_name: str,
+) -> bool {
+    if !listed_skills.is_empty() {
+        norm_str_vec_contains(listed_skills, skill_name)
+    } else {
+        flag_all
+    }
+}
+
+pub const NODE_MANIFOLD_MASTER_AUDIT: i32 = 50042i32
+
+// Free Weapon Mastery child nodes unlocked by Manifold Master (50042).
+// Matches poe_sim/evaluator.blood and data/poe2db_1.0/Master_at_Arms.txt:49-54.
+pub fn is_manifold_master_weapon_mastery_id(nid: i32) -> bool {
+    sebbuild.poe_types.is_manifold_master_weapon_mastery_id(nid)
+}
+
+pub fn count_free_ws_weapon_masteries(
+    st: sebbuild.poe_types.BuildState,
+    ws_nodes: [i32],
+) -> i32 {
+    let has_mm = i32_vec_contains(st.asc_nodes.view_of(), NODE_MANIFOLD_MASTER_AUDIT)
+        || i32_vec_contains(st.shared_nodes.view_of(), NODE_MANIFOLD_MASTER_AUDIT)
+    if !has_mm {
+        return 0i32
+    }
+    let found = 0i32
+    let seen = Set.new<i32>()
+    for nid in ws_nodes {
+        if !seen.insert(nid) { continue }
+        if is_manifold_master_weapon_mastery_id(nid) {
+            found = found + 1i32
+        }
+    }
+    if found > 1i32 { 1i32 } else { found }
+}
+
+pub fn paid_ws_node_count(
+    st: sebbuild.poe_types.BuildState,
+    ws_nodes: [i32],
+    override_paid: i32,
+) -> i32 {
+    if override_paid >= 0i32 {
+        return override_paid
+    }
+    let raw = ws_nodes.len().to_i32()
+    let free = count_free_ws_weapon_masteries(st, ws_nodes)
+    if raw > free { raw - free } else { 0i32 }
+}

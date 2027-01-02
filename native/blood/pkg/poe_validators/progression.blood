@@ -1,0 +1,849 @@
+// Passive stage progression validator, respec policy enforcement, weapon-set split validator,
+// and travel-attribute planner.
+// Zero `std.Unsafe`, zero globals, pure Blood.
+namespace sebbuild.poe_validators
+
+// ---------------------------------------------------------------------------
+// 1. Stage budgets & canonical respec policy
+// ---------------------------------------------------------------------------
+
+// Campaign travel is locked. Later flips spend the same budget as passive changes.
+pub fn locks_retained_travel(destination: i32) -> bool { destination > 1i32 && destination <= 6i32 }
+
+/// PoE2 1.0 endgame passive budgets (0 Expedition Boons, 24 campaign quest passives + bonus_asc_passives).
+pub fn stage_passive_budget(tier: sebbuild.poe_types.StageTier, bonus_asc_passives: i32) -> i32 {
+    let base = match tier {
+        .Early => 98i32,
+        .Mid => 108i32,
+        .Late => 118i32,
+        .Chase => 121i32,
+        .Campaign => 0i32,
+    }
+    base + bonus_asc_passives
+}
+
+pub fn canon_transition_key(prev_stage: str, next_stage: str) -> str {
+    let b = sb_new()
+    sb_s(mut b, sebbuild.poe_types.norm_key(prev_stage))
+    sb_s(mut b, " -> ")
+    sb_s(mut b, sebbuild.poe_types.norm_key(next_stage))
+    sb_finish(b)
+}
+
+/// Returns `(limit_opt, is_known)`. `limit_opt == .None` when `is_known == true` means unlimited.
+pub fn stage_respec_limit(prev_stage: str, next_stage: str) -> (Option<i32>, bool) {
+    let key = canon_transition_key(prev_stage, next_stage)
+    let into: i32 = match key {
+        "act 1 -> act 2" => 2i32,
+        "act 2 -> act 3" => 3i32,
+        "act 3 -> act 4" => 4i32,
+        "act 4 -> act 5" => 5i32,
+        "act 5 -> act 6" => 6i32,
+        "act 6 -> early" => 7i32,
+        "early -> mid" => 8i32,
+        "mid -> late" => 9i32,
+        "late -> chase" => 10i32,
+        _ => return (.None, false),
+    }
+    (sebbuild.poe_types.max_respec_into(into), true)
+}
+
+@derive(Copy, Eq)
+pub struct RespecReport {
+    pub removed_count: i32,
+    pub travel_flip_count: i32,
+    pub respec_points: i32,
+    pub asc_removed_count: i32,
+    pub ws_transfer_count: i32,
+}
+
+priv fn lookup_travel_attr(tmap: [(i32, sebbuild.poe_types.TravelAttr)], nid: i32) -> Option<sebbuild.poe_types.TravelAttr> {
+    for pair in tmap {
+        if pair.0 == nid {
+            return .Some(pair.1)
+        }
+    }
+    .None
+}
+
+priv fn build_raw_id_to_idx(csr: sebbuild.poe_types.TreeGraphCSR) -> std.Map<i32, i32> {
+    let m = std.Map.with_capacity<i32, i32>(csr.raw_ids.len() + 16u64)
+    for i in 0u64..csr.raw_ids.len() {
+        let rid = csr.raw_ids[i]
+        if rid > 0i32 {
+            m.insert(rid, i.to_i32())
+        }
+    }
+    m
+}
+
+/// Map a raw passive node ID into canonical `i32` space without colliding mapped CSR indices
+/// (`>= 0`) with unmapped raw IDs such as ascendancy nodes (`< 0`).
+priv fn canon_node_id(raw_id: i32, raw_id_to_idx: std.Map<i32, i32>) -> i32 {
+    match raw_id_to_idx.lookup(raw_id) {
+        .Some(idx) => {
+            if idx >= 0i32 { idx } else { -(raw_id + 1i32) }
+        }
+        .None => -(raw_id + 1i32),
+    }
+}
+
+priv fn insert_canon_set(
+    nids: [i32], free_masteries: bool,
+    raw_id_to_idx: std.Map<i32, i32>,
+    mut target: std.Set<i32>,
+    mut alloc_set: std.Set<i32>,
+    mut alloc_list: Vec<i32>,
+) {
+    for nid in nids {
+        if nid < 0i32 || (free_masteries && sebbuild.poe_types.is_manifold_master_weapon_mastery_id(nid)) { continue }
+        let cid = canon_node_id(nid, raw_id_to_idx)
+        target.insert(cid)
+        if alloc_set.insert(cid) {
+            alloc_list.push(cid)
+        }
+    }
+}
+
+priv fn insert_canon_unique(
+    nids: [i32], free_masteries: bool,
+    raw_id_to_idx: std.Map<i32, i32>,
+    mut set_out: std.Set<i32>,
+    mut list_out: Vec<i32>,
+) {
+    for nid in nids {
+        if nid < 0i32 || (free_masteries && sebbuild.poe_types.is_manifold_master_weapon_mastery_id(nid)) { continue }
+        let cid = canon_node_id(nid, raw_id_to_idx)
+        if set_out.insert(cid) {
+            list_out.push(cid)
+        }
+    }
+}
+
+/// Measure respec cost between two `BuildState` snapshots by mapping every node ID
+/// (`shared_nodes`, `ws1_nodes`, `ws2_nodes`, `ws3_nodes`, `disconnected_nodes`,
+/// `asc_nodes`, and `travel_attrs`) into one canonical `i32` ID space via `raw_id_to_idx`.
+/// Unmapped raw IDs (e.g. ascendancy nodes) are preserved in a disjoint negative range
+/// so no node ID is ever dropped or collides with a compact CSR index.
+pub fn measure_stage_respec_with_map(
+    prev_state: sebbuild.poe_types.BuildState,
+    next_state: sebbuild.poe_types.BuildState,
+    raw_id_to_idx: std.Map<i32, i32>,
+) -> RespecReport {
+    // Master_at_Arms.txt:49-55,459-463 and tree-1.0.0.json node 50042.
+    // A shared free choice lives in asc_nodes, individual choices in WS
+    // slices. Filter before mapping to CSR indices, independently per stage.
+    let prev_free = prev_state.asc_nodes.contains(50042i32) || prev_state.shared_nodes.contains(50042i32)
+    let next_free = next_state.asc_nodes.contains(50042i32) || next_state.shared_nodes.contains(50042i32)
+    // Acts 1-6 allow no respec at all. Taking back a free choice is still
+    // something the player has to undo, so it counts there.
+    let campaign = next_state.stage_num >= 1i32 && next_state.stage_num <= 6i32
+    paid_respec(prev_state, next_state, raw_id_to_idx, prev_free && !campaign, next_free && !campaign)
+}
+
+// Preserve the audit's conservative treatment of inflated metadata, except
+// for the identifiable legacy count that billed free mastery selections.
+pub fn audited_respec_points(
+    prev_state: sebbuild.poe_types.BuildState, next_state: sebbuild.poe_types.BuildState,
+    raw_id_to_idx: std.Map<i32, i32>, paid: i32, saved: i32,
+) -> i32 {
+    if saved <= paid { return paid }
+    let legacy = paid_respec(prev_state, next_state, raw_id_to_idx, false, false)
+    if legacy.respec_points == saved { paid } else { saved }
+}
+
+priv fn amulet_anoint(st: sebbuild.poe_types.BuildState) -> i32 {
+    for item in st.items.view_of() {
+        if item.slot == .Amulet { return item.anoint_node }
+    }
+    0i32
+}
+
+// A refund of the anoint is independent of the tree node with the same ID.
+priv fn anoint_cost(before: i32, after: i32) -> i32 {
+    if before > 0i32 && before != after { 1i32 } else { 0i32 }
+}
+
+priv fn paid_respec(
+    prev_state: sebbuild.poe_types.BuildState, next_state: sebbuild.poe_types.BuildState,
+    raw_id_to_idx: std.Map<i32, i32>, prev_free: bool, next_free: bool,
+) -> RespecReport {
+    let prev_alloc_list = Vec.new<i32>()
+    let prev_alloc = std.Set.new<i32>()
+    let prev_ws1 = std.Set.new<i32>()
+    let prev_ws2 = std.Set.new<i32>()
+    let prev_ws3 = std.Set.new<i32>()
+    let prev_disc = std.Set.new<i32>()
+    insert_canon_unique(prev_state.shared_nodes.view_of(), false, raw_id_to_idx, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws1_nodes.view_of(), prev_free, raw_id_to_idx, mut prev_ws1, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws2_nodes.view_of(), prev_free, raw_id_to_idx, mut prev_ws2, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws3_nodes.view_of(), prev_free, raw_id_to_idx, mut prev_ws3, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.disconnected_nodes.view_of(), false, raw_id_to_idx, mut prev_disc, mut prev_alloc, mut prev_alloc_list)
+
+    let next_alloc_list = Vec.new<i32>()
+    let next_alloc = std.Set.new<i32>()
+    let next_ws1 = std.Set.new<i32>()
+    let next_ws2 = std.Set.new<i32>()
+    let next_ws3 = std.Set.new<i32>()
+    let next_disc = std.Set.new<i32>()
+    insert_canon_unique(next_state.shared_nodes.view_of(), false, raw_id_to_idx, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws1_nodes.view_of(), next_free, raw_id_to_idx, mut next_ws1, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws2_nodes.view_of(), next_free, raw_id_to_idx, mut next_ws2, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws3_nodes.view_of(), next_free, raw_id_to_idx, mut next_ws3, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.disconnected_nodes.view_of(), false, raw_id_to_idx, mut next_disc, mut next_alloc, mut next_alloc_list)
+
+    let prev_asc_list = Vec.new<i32>()
+    let prev_asc = std.Set.new<i32>()
+    let next_asc_list = Vec.new<i32>()
+    let next_asc = std.Set.new<i32>()
+    insert_canon_unique(prev_state.asc_nodes.view_of(), prev_free, raw_id_to_idx, mut prev_asc, mut prev_asc_list)
+    insert_canon_unique(next_state.asc_nodes.view_of(), next_free, raw_id_to_idx, mut next_asc, mut next_asc_list)
+
+    let removed_set = std.Set.new<i32>()
+    let retained_set = std.Set.new<i32>()
+    let ws_transfer_set = std.Set.new<i32>()
+    let asc_removed_set = std.Set.new<i32>()
+    let travel_flip_set = std.Set.new<i32>()
+    let combined = std.Set.new<i32>()
+
+    for cid in prev_alloc_list {
+        if !next_alloc.contains(cid) {
+            removed_set.insert(cid)
+            combined.insert(cid)
+        } else {
+            retained_set.insert(cid)
+            let p_mask: u8 = (if prev_ws1.contains(cid) { 1u8 } else { 0u8 })
+                | (if prev_ws2.contains(cid) { 2u8 } else { 0u8 })
+                | (if prev_ws3.contains(cid) { 4u8 } else { 0u8 })
+                | (if prev_disc.contains(cid) { 8u8 } else { 0u8 })
+            let n_mask: u8 = (if next_ws1.contains(cid) { 1u8 } else { 0u8 })
+                | (if next_ws2.contains(cid) { 2u8 } else { 0u8 })
+                | (if next_ws3.contains(cid) { 4u8 } else { 0u8 })
+                | (if next_disc.contains(cid) { 8u8 } else { 0u8 })
+            if p_mask != n_mask {
+                ws_transfer_set.insert(cid)
+                combined.insert(cid)
+            }
+        }
+    }
+
+    for cid in prev_asc_list {
+        if !next_asc.contains(cid) {
+            asc_removed_set.insert(cid)
+            combined.insert(cid)
+        }
+    }
+
+    let prev_tmap = std.Map.with_capacity<i32, sebbuild.poe_types.TravelAttr>(prev_state.travel_attrs.len() + 4u64)
+    for pair in prev_state.travel_attrs.view_of() {
+        if pair.0 < 0i32 { continue }
+        let cid = canon_node_id(pair.0, raw_id_to_idx)
+        if !prev_tmap.contains(cid) {
+            prev_tmap.insert(cid, pair.1)
+        }
+    }
+    for pair in next_state.travel_attrs.view_of() {
+        if pair.0 < 0i32 { continue }
+        let cid = canon_node_id(pair.0, raw_id_to_idx)
+        if !retained_set.contains(cid) { continue }
+        match prev_tmap.lookup(cid) {
+            .Some(prev_a) => {
+                if prev_a != pair.1 {
+                    travel_flip_set.insert(cid)
+                    combined.insert(cid)
+                }
+            }
+            .None => {}
+        }
+    }
+
+    RespecReport {
+        removed_count: removed_set.len().to_i32(),
+        travel_flip_count: travel_flip_set.len().to_i32(),
+        respec_points: combined.len().to_i32() + anoint_cost(amulet_anoint(prev_state), amulet_anoint(next_state)),
+        asc_removed_count: asc_removed_set.len().to_i32(),
+        ws_transfer_count: ws_transfer_set.len().to_i32(),
+    }
+}
+
+/// Measure respec cost between two `BuildState` snapshots using a `TreeGraphCSR`
+/// to map raw passive node IDs into compact CSR index space.
+pub fn measure_stage_respec_with_csr(
+    prev_state: sebbuild.poe_types.BuildState,
+    next_state: sebbuild.poe_types.BuildState,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+) -> RespecReport {
+    let raw_id_to_idx = build_raw_id_to_idx(csr)
+    measure_stage_respec_with_map(prev_state, next_state, raw_id_to_idx)
+}
+
+/// Measure respec cost between two stage snapshots using `BitSet88` (node removals + travel flips + WS transfers).
+/// Travel node IDs `>= MAX_NODES` (raw PoE2 passive IDs outside compact `BitSet88` range) are tracked
+/// in a `std.Set<i32>` so travel flips are never silently dropped when callers pass raw travel IDs.
+pub fn measure_stage_respec(
+    prev_alloc: sebbuild.poe_types.BitSet88,
+    next_alloc: sebbuild.poe_types.BitSet88,
+    prev_travel: [(i32, sebbuild.poe_types.TravelAttr)],
+    next_travel: [(i32, sebbuild.poe_types.TravelAttr)],
+    prev_ws1: sebbuild.poe_types.BitSet88,
+    prev_ws2: sebbuild.poe_types.BitSet88,
+    prev_ws3: sebbuild.poe_types.BitSet88,
+    next_ws1: sebbuild.poe_types.BitSet88,
+    next_ws2: sebbuild.poe_types.BitSet88,
+    next_ws3: sebbuild.poe_types.BitSet88,
+    prev_asc: sebbuild.poe_types.BitSet88,
+    next_asc: sebbuild.poe_types.BitSet88,
+) -> RespecReport {
+    let removed_bs = sebbuild.poe_types.BitSet88.and_not(prev_alloc, next_alloc)
+    let retained_bs = sebbuild.poe_types.BitSet88.and_with(prev_alloc, next_alloc)
+    let asc_removed_bs = sebbuild.poe_types.BitSet88.and_not(prev_asc, next_asc)
+
+    // Any retained node that changes weapon-set membership counts as 1 change (unless already removed).
+    let prev_shared = sebbuild.poe_types.BitSet88.and_not(
+        sebbuild.poe_types.BitSet88.and_not(retained_bs, prev_ws1),
+        sebbuild.poe_types.BitSet88.or_with(prev_ws2, prev_ws3),
+    )
+    let next_shared = sebbuild.poe_types.BitSet88.and_not(
+        sebbuild.poe_types.BitSet88.and_not(retained_bs, next_ws1),
+        sebbuild.poe_types.BitSet88.or_with(next_ws2, next_ws3),
+    )
+    let changed_ws = sebbuild.poe_types.BitSet88.empty()
+    let diff_s = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.and_not(prev_shared, next_shared),
+        sebbuild.poe_types.BitSet88.and_not(next_shared, prev_shared),
+    )
+    let diff_1 = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.and_with(retained_bs, prev_ws1), next_ws1),
+        sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.and_with(retained_bs, next_ws1), prev_ws1),
+    )
+    let diff_2 = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.and_with(retained_bs, prev_ws2), next_ws2),
+        sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.and_with(retained_bs, next_ws2), prev_ws2),
+    )
+    let diff_3 = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.and_with(retained_bs, prev_ws3), next_ws3),
+        sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.and_with(retained_bs, next_ws3), prev_ws3),
+    )
+    changed_ws = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(diff_s, diff_1),
+        sebbuild.poe_types.BitSet88.or_with(diff_2, diff_3),
+    )
+
+    let combined = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(removed_bs, changed_ws),
+        asc_removed_bs,
+    )
+    let in_range_flips = std.Set.new<i32>()
+    let raw_flips = std.Set.new<i32>()
+    for pair in next_travel {
+        let nid = pair.0
+        if nid < 0i32 { continue }
+        let idx = nid.to_u64()
+        if idx < sebbuild.poe_types.MAX_NODES {
+            if !sebbuild.poe_types.BitSet88.has(retained_bs, idx) { continue }
+            match lookup_travel_attr(prev_travel, nid) {
+                .Some(prev_a) => {
+                    if prev_a != pair.1 {
+                        in_range_flips.insert(nid)
+                        if !sebbuild.poe_types.BitSet88.has(combined, idx) {
+                            sebbuild.poe_types.BitSet88.set(mut combined, idx)
+                        }
+                    }
+                }
+                .None => {}
+            }
+        } else {
+            // Raw PoE2 passive node ID outside BitSet88 range: track in Set<i32>
+            // so travel flips are counted instead of silently dropped.
+            match lookup_travel_attr(prev_travel, nid) {
+                .Some(prev_a) => {
+                    if prev_a != pair.1 {
+                        raw_flips.insert(nid)
+                    }
+                }
+                .None => {}
+            }
+        }
+    }
+
+    let removed_cnt = sebbuild.poe_types.BitSet88.count(removed_bs).to_i32()
+    let ws_cnt = sebbuild.poe_types.BitSet88.count(changed_ws).to_i32()
+    let asc_rem = sebbuild.poe_types.BitSet88.count(asc_removed_bs).to_i32()
+    let flips = in_range_flips.len().to_i32() + raw_flips.len().to_i32()
+    let respec_cnt = sebbuild.poe_types.BitSet88.count(combined).to_i32() + raw_flips.len().to_i32()
+    RespecReport {
+        removed_count: removed_cnt,
+        travel_flip_count: flips,
+        respec_points: respec_cnt,
+        asc_removed_count: asc_rem,
+        ws_transfer_count: ws_cnt,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. CSR Connectivity & Unlock-Constraint Helpers (BitSet88)
+// ---------------------------------------------------------------------------
+
+pub fn bitset_from_indices(indices: [i32]) -> sebbuild.poe_types.BitSet88 {
+    let bs = sebbuild.poe_types.BitSet88.empty()
+    for i in indices {
+        if i >= 0i32 && i.to_u64() < sebbuild.poe_types.MAX_NODES {
+            sebbuild.poe_types.BitSet88.set(mut bs, i.to_u64())
+        }
+    }
+    bs
+}
+
+/// Returns `true` iff every node in `alloc` (minus `disconnected`) is reachable from `root_idx` in `csr`.
+pub fn is_connected_csr(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+    root_idx: i32,
+) -> bool {
+    if csr.n <= 0i32 || root_idx < 0i32 || root_idx >= csr.n {
+        return false
+    }
+    let root_u = root_idx.to_u64()
+    let target = alloc.clone()
+    sebbuild.poe_types.BitSet88.set(mut target, root_u)
+    let total_target = sebbuild.poe_types.BitSet88.count(target)
+    if total_target <= 1u64 {
+        return true
+    }
+
+    let vis = sebbuild.poe_types.BitSet88.empty()
+    sebbuild.poe_types.BitSet88.set(mut vis, root_u)
+    let q = Vec.with_capacity<u64>(total_target)
+    q.push(root_u)
+    let head = 0u64
+    let reached = 1u64
+
+    while head < q.len() {
+        let u = q[head]
+        head = head + 1u64
+        if u + 1u64 >= csr.adj_off.len() { continue }
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            if ei >= csr.adj_dst.len() { break }
+            let v_i = csr.adj_dst[ei]
+            if v_i < 0i32 { continue }
+            let v = v_i.to_u64()
+            if sebbuild.poe_types.BitSet88.has(target, v) && !sebbuild.poe_types.BitSet88.has(vis, v) {
+                sebbuild.poe_types.BitSet88.set(mut vis, v)
+                q.push(v)
+                reached = reached + 1u64
+            }
+        }
+    }
+    reached == total_target
+}
+
+// ---------------------------------------------------------------------------
+// 3. Stage Progression & Weapon-Set Split Validation
+// ---------------------------------------------------------------------------
+
+/// Validate disjointness, point caps, and 100% connectivity of `shared` and active weapon sets.
+pub fn validate_weapon_set_split(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    shared: sebbuild.poe_types.BitSet88,
+    ws1: sebbuild.poe_types.BitSet88,
+    ws2: sebbuild.poe_types.BitSet88,
+    ws3: sebbuild.poe_types.BitSet88,
+    max_ws_points: i32,
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let root_bs = sebbuild.poe_types.BitSet88.empty()
+    if csr.root_idx >= 0i32 && csr.root_idx < csr.n {
+        sebbuild.poe_types.BitSet88.set(mut root_bs, csr.root_idx.to_u64())
+    }
+    let sh = sebbuild.poe_types.BitSet88.and_not(shared, root_bs)
+    let w1 = sebbuild.poe_types.BitSet88.and_not(ws1, root_bs)
+    let w2 = sebbuild.poe_types.BitSet88.and_not(ws2, root_bs)
+    let w3 = sebbuild.poe_types.BitSet88.and_not(ws3, root_bs)
+
+    if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(w1, w2)) > 0u64 {
+        errors.push("Weapon Set 1 and Weapon Set 2 overlap")
+    }
+    if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(sh, w1)) > 0u64 {
+        errors.push("Shared nodes and Weapon Set 1 overlap")
+    }
+    if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(sh, w2)) > 0u64 {
+        errors.push("Shared nodes and Weapon Set 2 overlap")
+    }
+    let has_w3 = sebbuild.poe_types.BitSet88.count(w3) > 0u64
+    if has_w3 {
+        if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(w1, w3)) > 0u64 {
+            errors.push("Weapon Set 1 and Weapon Set 3 overlap")
+        }
+        if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(w2, w3)) > 0u64 {
+            errors.push("Weapon Set 2 and Weapon Set 3 overlap")
+        }
+        if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(sh, w3)) > 0u64 {
+            errors.push("Shared nodes and Weapon Set 3 overlap")
+        }
+    }
+
+    if max_ws_points >= 0i32 {
+        if sebbuild.poe_types.BitSet88.count(w1).to_i32() > max_ws_points {
+            errors.push("Weapon Set 1 exceeds max_ws_points")
+        }
+        if sebbuild.poe_types.BitSet88.count(w2).to_i32() > max_ws_points {
+            errors.push("Weapon Set 2 exceeds max_ws_points")
+        }
+        if has_w3 && sebbuild.poe_types.BitSet88.count(w3).to_i32() > max_ws_points {
+            errors.push("Weapon Set 3 exceeds max_ws_points")
+        }
+    }
+
+    if !is_connected_csr(csr, sh, csr.root_idx) {
+        errors.push("Shared passive backbone is disconnected from start node")
+    }
+    if !is_connected_csr(csr, sebbuild.poe_types.BitSet88.or_with(sh, w1), csr.root_idx) {
+        errors.push("Weapon Set 1 passive tree (shared + WS1) is disconnected from start node")
+    }
+    if !is_connected_csr(csr, sebbuild.poe_types.BitSet88.or_with(sh, w2), csr.root_idx) {
+        errors.push("Weapon Set 2 passive tree (shared + WS2) is disconnected from start node")
+    }
+    if has_w3 && !is_connected_csr(csr, sebbuild.poe_types.BitSet88.or_with(sh, w3), csr.root_idx) {
+        errors.push("Weapon Set 3 passive tree (shared + WS3) is disconnected from start node")
+    }
+    errors
+}
+
+// ---------------------------------------------------------------------------
+// 4. Joint Travel-Attribute Planner
+// ---------------------------------------------------------------------------
+
+/// Input for one stage in `plan_stage_travel_attributes`.
+/// `fixed_attrs` is strictly PURE NON-GEAR fixed attributes (never mixes gear grants).
+pub struct StageTravelInput {
+    pub stage: str,
+    pub tier: sebbuild.poe_types.StageTier,
+    pub travel_nodes: Vec<i32>,
+    pub req_str: i32,
+    pub req_dex: i32,
+    pub req_int: i32,
+    pub base_attrs: AttributeTriple,
+    pub fixed_attrs: AttributeTriple,
+    pub mult_str: f64 = 1.0,
+    pub mult_dex: f64 = 1.0,
+    pub mult_int: f64 = 1.0,
+    pub respec_limit_override: i32 = -1i32,
+}
+
+pub struct StageTravelOutput {
+    pub stage: str,
+    pub assignments: Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+    pub final_str: i32,
+    pub final_dex: i32,
+    pub final_int: i32,
+}
+
+pub struct TravelPlanResult {
+    pub stages: Vec<StageTravelOutput>,
+    pub errors: Vec<str>,
+}
+
+/// Consistent `(-need, attr != default_attr)` tie-breaking across Str/Dex/Int.
+/// Used identically for BOTH `critical` and `earliest_need` branches in lookahead.
+pub fn pick_attr_by_need_and_default(
+    ns: i32,
+    nd: i32,
+    ni: i32,
+    default_attr: sebbuild.poe_types.TravelAttr,
+) -> sebbuild.poe_types.TravelAttr {
+    let best_attr: sebbuild.poe_types.TravelAttr = .Str
+    let best_need = ns
+    let best_is_def = default_attr == .Str
+
+    let d_is_def = default_attr == .Dex
+    if nd > best_need || (nd == best_need && d_is_def && !best_is_def) {
+        best_attr = .Dex
+        best_need = nd
+        best_is_def = d_is_def
+    }
+    let i_is_def = default_attr == .Int
+    if ni > best_need || (ni == best_need && i_is_def && !best_is_def) {
+        best_attr = .Int
+    }
+    best_attr
+}
+
+priv fn attr_in_list(nids: [i32], target: i32) -> bool {
+    for x in nids {
+        if x == target { return true }
+    }
+    false
+}
+
+priv fn eval_pool_from_raw(raw: AttributeTriple, ms: f64, md: f64, mi: f64) -> (i32, i32, i32) {
+    let s = sebbuild.poe_types.floor_f64(raw.strength * ms + 1e-9).to_i32()
+    let d = sebbuild.poe_types.floor_f64(raw.dexterity * md + 1e-9).to_i32()
+    let i = sebbuild.poe_types.floor_f64(raw.intelligence * mi + 1e-9).to_i32()
+    (s, d, i)
+}
+
+priv fn add_travel_step(raw: AttributeTriple, ch: sebbuild.poe_types.TravelAttr, sign: f64) -> AttributeTriple {
+    let delta: f64 = 5.0 * sign
+    match ch {
+        .Str => AttributeTriple { strength: raw.strength + delta, dexterity: raw.dexterity, intelligence: raw.intelligence },
+        .Dex => AttributeTriple { strength: raw.strength, dexterity: raw.dexterity + delta, intelligence: raw.intelligence },
+        .Int => AttributeTriple { strength: raw.strength, dexterity: raw.dexterity, intelligence: raw.intelligence + delta },
+        .Dmg => raw,
+    }
+}
+
+priv fn future_lookahead_choice(
+    stages: [StageTravelInput],
+    idx_cur: u64,
+    cur_tnid: i32,
+    cur_assignments: [(i32, sebbuild.poe_types.TravelAttr)],
+    default_attr: sebbuild.poe_types.TravelAttr,
+) -> sebbuild.poe_types.TravelAttr {
+    let has_crit = false
+    let crit_slack = 0i32
+    let crit_j = 0u64
+    let crit_ns = 0i32
+    let crit_nd = 0i32
+    let crit_ni = 0i32
+
+    let has_earliest = false
+    let ear_ns = 0i32
+    let ear_nd = 0i32
+    let ear_ni = 0i32
+
+    let n = stages.len()
+    for j in (idx_cur + 1u64)..n {
+        let prev_s = stages[j - 1u64]
+        let sj = stages[j]
+        let (lim_opt, known) = stage_respec_limit(prev_s.stage, sj.stage)
+        if !known { break }
+        match lim_opt {
+            .None => break,
+            .Some(_) => {}
+        }
+        if !attr_in_list(sj.travel_nodes.view_of(), cur_tnid) { continue }
+
+        let raw_j = AttributeTriple.add(sj.base_attrs, sj.fixed_attrs)
+        let rem_after = 0i32
+        for tn in sj.travel_nodes.view_of() {
+            match lookup_travel_attr(cur_assignments, tn) {
+                .Some(ch) => { raw_j = add_travel_step(raw_j, ch, 1.0) }
+                .None => {
+                    if tn != cur_tnid {
+                        rem_after = rem_after + 1i32
+                    }
+                }
+            }
+        }
+        let (cs, cd, ci) = eval_pool_from_raw(raw_j, sj.mult_str, sj.mult_dex, sj.mult_int)
+        let sh_s = if sj.req_str > cs { sj.req_str - cs } else { 0i32 }
+        let sh_d = if sj.req_dex > cd { sj.req_dex - cd } else { 0i32 }
+        let sh_i = if sj.req_int > ci { sj.req_int - ci } else { 0i32 }
+        if sh_s + sh_d + sh_i <= 0i32 { continue }
+
+        let step_s: f64 = 5.0 * sj.mult_str
+        let step_d: f64 = 5.0 * sj.mult_dex
+        let step_i: f64 = 5.0 * sj.mult_int
+        let ns = if sh_s > 0i32 { sebbuild.poe_types.floor_f64((sh_s.to_f64() + step_s - 1e-9) / step_s).to_i32() } else { 0i32 }
+        let nd = if sh_d > 0i32 { sebbuild.poe_types.floor_f64((sh_d.to_f64() + step_d - 1e-9) / step_d).to_i32() } else { 0i32 }
+        let ni = if sh_i > 0i32 { sebbuild.poe_types.floor_f64((sh_i.to_f64() + step_i - 1e-9) / step_i).to_i32() } else { 0i32 }
+        if ns + nd + ni <= 0i32 { continue }
+
+        if !has_earliest {
+            has_earliest = true
+            ear_ns = ns
+            ear_nd = nd
+            ear_ni = ni
+        }
+        let slack = rem_after - (ns + nd + ni)
+        if slack < 0i32 {
+            if !has_crit || slack < crit_slack || (slack == crit_slack && j < crit_j) {
+                has_crit = true
+                crit_slack = slack
+                crit_j = j
+                crit_ns = ns
+                crit_nd = nd
+                crit_ni = ni
+            }
+        }
+    }
+
+    // Consistent (-need, attr != default_attr) tie-breaking in BOTH branches.
+    if has_crit {
+        return pick_attr_by_need_and_default(crit_ns, crit_nd, crit_ni, default_attr)
+    }
+    if has_earliest {
+        return pick_attr_by_need_and_default(ear_ns, ear_nd, ear_ni, default_attr)
+    }
+    default_attr
+}
+
+/// Plan travel Str/Dex/Int assignments across ordered stages while respecting respec caps.
+/// Takes PURE non-gear `fixed_attrs` per stage and uses consistent
+/// `(-need, attr != default_attr)` lookahead tie-breaking.
+pub fn plan_stage_travel_attributes(
+    stages: [StageTravelInput],
+    default_attr: sebbuild.poe_types.TravelAttr,
+) -> TravelPlanResult {
+    let out_stages = Vec.new<StageTravelOutput>()
+    let errors = Vec.new<str>()
+    let prev_map = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+
+    let n = stages.len()
+    for idx_s in 0u64..n {
+        let s = stages[idx_s]
+        let cur_map = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+        let raw = AttributeTriple.add(s.base_attrs, s.fixed_attrs)
+
+        let is_unlimited = idx_s == 0u64
+        let respec_cap = -1i32
+        if idx_s > 0u64 {
+            let (lim_opt, known) = stage_respec_limit(stages[idx_s - 1u64].stage, s.stage)
+            if known {
+                match lim_opt {
+                    .None => { is_unlimited = true }
+                    .Some(l) => {
+                        respec_cap = if s.respec_limit_override >= 0i32 && s.respec_limit_override < l {
+                            s.respec_limit_override
+                        } else {
+                            l
+                        }
+                    }
+                }
+            }
+        }
+
+        if is_unlimited {
+            for nid in s.travel_nodes.view_of() {
+                let (cs, cd, ci) = eval_pool_from_raw(raw, s.mult_str, s.mult_dex, s.mult_int)
+                let sh_s = s.req_str - cs
+                let sh_d = s.req_dex - cd
+                let sh_i = s.req_int - ci
+                let chosen: sebbuild.poe_types.TravelAttr = if sh_s > 0i32 || sh_d > 0i32 || sh_i > 0i32 {
+                    pick_attr_by_need_and_default(sh_s, sh_d, sh_i, default_attr)
+                } else {
+                    future_lookahead_choice(stages, idx_s, nid, cur_map.view_of(), default_attr)
+                }
+                cur_map.push((nid, chosen))
+                raw = add_travel_step(raw, chosen, 1.0)
+            }
+        } else {
+            let new_nodes = Vec.new<i32>()
+            for nid in s.travel_nodes.view_of() {
+                match lookup_travel_attr(prev_map.view_of(), nid) {
+                    .Some(ch) => {
+                        cur_map.push((nid, ch))
+                        raw = add_travel_step(raw, ch, 1.0)
+                    }
+                    .None => {
+                        new_nodes.push(nid)
+                    }
+                }
+            }
+            for nid in new_nodes.view_of() {
+                let (cs, cd, ci) = eval_pool_from_raw(raw, s.mult_str, s.mult_dex, s.mult_int)
+                let sh_s = s.req_str - cs
+                let sh_d = s.req_dex - cd
+                let sh_i = s.req_int - ci
+                let chosen: sebbuild.poe_types.TravelAttr = if sh_s > 0i32 || sh_d > 0i32 || sh_i > 0i32 {
+                    pick_attr_by_need_and_default(sh_s, sh_d, sh_i, default_attr)
+                } else {
+                    future_lookahead_choice(stages, idx_s, nid, cur_map.view_of(), default_attr)
+                }
+                cur_map.push((nid, chosen))
+                raw = add_travel_step(raw, chosen, 1.0)
+            }
+
+            // Flip retained nodes up to `respec_cap` if shortfalls remain.
+            let flips_used = 0i32
+            while respec_cap >= 0i32 && flips_used < respec_cap {
+                let (cs, cd, ci) = eval_pool_from_raw(raw, s.mult_str, s.mult_dex, s.mult_int)
+                let sh_s = s.req_str - cs
+                let sh_d = s.req_dex - cd
+                let sh_i = s.req_int - ci
+                if sh_s <= 0i32 && sh_d <= 0i32 && sh_i <= 0i32 {
+                    break
+                }
+                let need_attr = pick_attr_by_need_and_default(sh_s, sh_d, sh_i, default_attr)
+                let flipped = for mi in 0u64..cur_map.len() {
+                    let (nid, old_a) = cur_map[mi]
+                    if old_a == need_attr { continue }
+                    match lookup_travel_attr(prev_map.view_of(), nid) {
+                        .Some(pa) => {
+                            if pa != old_a { continue }
+                        }
+                        .None => continue,
+                    }
+                    let trial = add_travel_step(add_travel_step(raw, old_a, -1.0), need_attr, 1.0)
+                    let (ts, td, ti) = eval_pool_from_raw(trial, s.mult_str, s.mult_dex, s.mult_int)
+                    let old_ok = match old_a {
+                        .Str => ts >= s.req_str,
+                        .Dex => td >= s.req_dex,
+                        .Int => ti >= s.req_int,
+                        .Dmg => true,
+                    }
+                    if old_ok {
+                        cur_map[mi] = (nid, need_attr)
+                        raw = trial
+                        flips_used = flips_used + 1i32
+                        break true
+                    }
+                } else {
+                    false
+                }
+                if !flipped { break }
+            }
+        }
+
+        let (fs, fd, fi) = eval_pool_from_raw(raw, s.mult_str, s.mult_dex, s.mult_int)
+        if fs < s.req_str {
+            let b = sb_new()
+            sb_s(mut b, s.stage)
+            sb_s(mut b, ": travel plan shortfall on Str (")
+            sb_i32(mut b, fs)
+            sb_s(mut b, " < required ")
+            sb_i32(mut b, s.req_str)
+            sb_s(mut b, ")")
+            errors.push(sb_finish(b))
+        }
+        if fd < s.req_dex {
+            let b = sb_new()
+            sb_s(mut b, s.stage)
+            sb_s(mut b, ": travel plan shortfall on Dex (")
+            sb_i32(mut b, fd)
+            sb_s(mut b, " < required ")
+            sb_i32(mut b, s.req_dex)
+            sb_s(mut b, ")")
+            errors.push(sb_finish(b))
+        }
+        if fi < s.req_int {
+            let b = sb_new()
+            sb_s(mut b, s.stage)
+            sb_s(mut b, ": travel plan shortfall on Int (")
+            sb_i32(mut b, fi)
+            sb_s(mut b, " < required ")
+            sb_i32(mut b, s.req_int)
+            sb_s(mut b, ")")
+            errors.push(sb_finish(b))
+        }
+
+        prev_map = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+        for pair in cur_map.view_of() {
+            prev_map.push(pair)
+        }
+        out_stages.push(StageTravelOutput {
+            stage: s.stage.clone(),
+            assignments: cur_map,
+            final_str: fs,
+            final_dex: fd,
+            final_int: fi,
+        })
+    }
+
+    TravelPlanResult {
+        stages: out_stages,
+        errors: errors,
+    }
+}

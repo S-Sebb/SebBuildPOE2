@@ -1,4 +1,4 @@
-// Exact native Blood port of `exact_tree_solver._walk_trajectory` + `_is_legal_tree`.
+// Walks from one legal tree to another and keeps the best legal tree on the way.
 // Operates on a compacted CSR subgraph over `src U dst U {root}` while reusing
 // `validate_csr_graph`, `validate_unlock_csr`, `compact_unlocks_for_nodes`,
 // `compute_ap`, `rule_ok`, and `hygiene_clean` in `sebbuild.tree_engine`.
@@ -262,14 +262,13 @@ priv fn pr_emit_tree(
     }
 }
 
-/// Walk a legal path-relinking trajectory from `src_idx` to `dst_idx`, mirroring
-/// `exact_tree_solver._walk_trajectory` and `_is_legal_tree`.
+/// Walk a legal path-relinking trajectory from `src_idx` to `dst_idx`.
 ///
 /// Phase 1 chooses the best legal 1-for-1 swap `(u in drop_cands, v in add_cands)`
 /// maximizing `weights[v] - weights[u]` with `1e-12` tolerance and lexicographic
 /// tie-breaking on `(nid_key[u], nid_key[v])`.
 /// Phase 2 falls back to legal 2-for-2 bridge moves using the exact pair generation
-/// order from `exact_tree_solver.py:3039-3086`.
+/// order for deterministic tie-breaking.
 ///
 /// `min_sockets < 0` and `max_sockets < 0` disable those respective bounds.
 /// Intermediate trees (`cur != src && cur != dst`), sorted by `nid_key`, are written
@@ -564,12 +563,12 @@ pub fn path_relink_walk_csr(
             if c_in_dst[ci] != 0u8 && c_cur[ci] == 0u8 {
                 let b = c_adj_off[ci]
                 let e = c_adj_off[ci + 1u64]
-                let touches = false
-                for ei in b..e {
+                let touches = for ei in b..e {
                     if c_full[c_adj_dst[ei]] != 0u8 {
-                        touches = true
-                        break
+                        break true
                     }
+                } else {
+                    false
                 }
                 if touches {
                     add_cands.push(ci)
@@ -714,7 +713,7 @@ pub fn path_relink_walk_csr(
             continue
         }
 
-        // Phase 2: fallback legal 2-for-2 bridge move (exact pair order of exact_tree_solver.py:3039-3086).
+        // Phase 2: fallback legal 2-for-2 bridge move (canonical pair generation order).
         add_pa.clear()
         add_pb.clear()
         let add_lim10 = if add_cands.len() < 10u64 { add_cands.len() } else { 10u64 }

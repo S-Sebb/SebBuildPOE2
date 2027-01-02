@@ -1,0 +1,451 @@
+// Core IDs, enums, fixed-size bitsets, and dense StatBlock for SebBuildPOE2.
+namespace sebbuild.poe_types
+
+pub const MAX_NODES: u64 = 5632u64
+pub const BITSET_WORDS: u64 = 88u64
+
+// Node classification flags for dense CSR graphs.
+pub const NODE_FLAG_ATTR: u8 = 1u8
+pub const NODE_FLAG_NOTABLE: u8 = 2u8
+pub const NODE_FLAG_KEYSTONE: u8 = 4u8
+pub const NODE_FLAG_SOCKET: u8 = 8u8
+pub const NODE_FLAG_SMALL: u8 = 16u8
+pub const NODE_FLAG_TRAVEL: u8 = 32u8
+pub const NODE_FLAG_IMPORTANT: u8 = 64u8
+pub const NODE_FLAG_ASCENDANCY: u8 = 128u8
+
+// Canonical PoE2 1.0+ keystone node IDs.
+pub const KS_CHAOS_INOCULATION: i32 = 56349i32
+pub const KS_BLOOD_MAGIC: i32 = 51749i32
+pub const KS_MIND_OVER_MATTER: i32 = 45918i32
+pub const KS_ELDRITCH_BATTERY: i32 = 57513i32
+pub const KS_RESOLUTE_TECHNIQUE: i32 = 44017i32
+pub const KS_AVATAR_OF_FIRE: i32 = 18684i32
+pub const KS_IRON_REFLEXES: i32 = 28492i32
+pub const KS_GIANTS_BLOOD: i32 = 32349i32
+pub const KS_VAAL_PACT: i32 = 33369i32
+
+// Canonical keystone active bitmask flags.
+pub const KF_CI: u64 = 1u64 << 0u64
+pub const KF_BLOOD_MAGIC: u64 = 1u64 << 1u64
+pub const KF_MOM: u64 = 1u64 << 2u64
+pub const KF_ELDRITCH_BATTERY: u64 = 1u64 << 3u64
+pub const KF_RESOLUTE_TECHNIQUE: u64 = 1u64 << 4u64
+pub const KF_AVATAR_OF_FIRE: u64 = 1u64 << 5u64
+pub const KF_IRON_REFLEXES: u64 = 1u64 << 6u64
+pub const KF_GIANTS_BLOOD: u64 = 1u64 << 7u64
+pub const KF_VAAL_PACT: u64 = 1u64 << 8u64
+
+@derive(Copy, Eq, Show)
+pub enum StageTier {
+    Campaign,
+    Early,
+    Mid,
+    Late,
+    Chase,
+}
+
+pub fn StageTier.as_str(t: StageTier) -> str {
+    match t {
+        .Campaign => "campaign",
+        .Early => "early",
+        .Mid => "mid",
+        .Late => "late",
+        .Chase => "chase",
+    }
+}
+
+pub fn StageTier.from_str(s: str) -> Option<StageTier> {
+    match s {
+        "campaign" => .Some(.Campaign),
+        "early" => .Some(.Early),
+        "mid" => .Some(.Mid),
+        "late" => .Some(.Late),
+        "chase" => .Some(.Chase),
+        _ => .None,
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ExportLocale {
+    En,
+    ZhTw,
+}
+
+pub fn ExportLocale.as_str(l: ExportLocale) -> str {
+    match l {
+        .En => "en",
+        .ZhTw => "zh_TW",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum TravelAttr {
+    Str,
+    Dex,
+    Int,
+    Dmg,
+}
+
+pub fn TravelAttr.as_str(a: TravelAttr) -> str {
+    match a {
+        .Str => "str",
+        .Dex => "dex",
+        .Int => "int",
+        .Dmg => "dmg",
+    }
+}
+
+pub fn TravelAttr.effect_id(a: TravelAttr) -> i64 {
+    match a {
+        .Str => 26297i64,
+        .Dex => 14927i64,
+        .Int => 57022i64,
+        .Dmg => 46793i64,
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ItemSlot {
+    Weapon1,
+    Offhand1,
+    Weapon2,
+    Offhand2,
+    Weapon3,
+    Offhand3,
+    Body,
+    Helmet,
+    Gloves,
+    Boots,
+    Amulet,
+    Ring1,
+    Ring2,
+    Belt,
+    LifeFlask1,
+    ManaFlask1,
+    Charm1,
+    Charm2,
+    Charm3,
+}
+
+pub fn ItemSlot.index(s: ItemSlot) -> u64 {
+    match s {
+        .Weapon1 => 0u64,
+        .Offhand1 => 1u64,
+        .Weapon2 => 2u64,
+        .Offhand2 => 3u64,
+        .Weapon3 => 4u64,
+        .Offhand3 => 5u64,
+        .Body => 6u64,
+        .Helmet => 7u64,
+        .Gloves => 8u64,
+        .Boots => 9u64,
+        .Amulet => 10u64,
+        .Ring1 => 11u64,
+        .Ring2 => 12u64,
+        .Belt => 13u64,
+        .LifeFlask1 => 14u64,
+        .ManaFlask1 => 15u64,
+        .Charm1 => 16u64,
+        .Charm2 => 17u64,
+        .Charm3 => 18u64,
+    }
+}
+
+pub fn ItemSlot.as_str(s: ItemSlot) -> str {
+    match s {
+        .Weapon1 => "Weapon1",
+        .Offhand1 => "Offhand1",
+        .Weapon2 => "Weapon2",
+        .Offhand2 => "Offhand2",
+        .Weapon3 => "Weapon3",
+        .Offhand3 => "Offhand3",
+        .Body => "Body",
+        .Helmet => "Helmet",
+        .Gloves => "Gloves",
+        .Boots => "Boots",
+        .Amulet => "Amulet",
+        .Ring1 => "Ring1",
+        .Ring2 => "Ring2",
+        .Belt => "Belt",
+        .LifeFlask1 => "LifeFlask1",
+        .ManaFlask1 => "ManaFlask1",
+        .Charm1 => "Charm1",
+        .Charm2 => "Charm2",
+        .Charm3 => "Charm3",
+    }
+}
+
+pub fn ItemSlot.from_str(s: str) -> Option<ItemSlot> {
+    match s {
+        "Weapon1" => .Some(.Weapon1),
+        "Offhand1" => .Some(.Offhand1),
+        "Weapon2" => .Some(.Weapon2),
+        "Offhand2" => .Some(.Offhand2),
+        "Weapon3" => .Some(.Weapon3),
+        "Offhand3" => .Some(.Offhand3),
+        "Body" | "Body Armour" => .Some(.Body),
+        "Helmet" => .Some(.Helmet),
+        "Gloves" => .Some(.Gloves),
+        "Boots" => .Some(.Boots),
+        "Amulet" => .Some(.Amulet),
+        "Ring1" | "Ring 1" => .Some(.Ring1),
+        "Ring2" | "Ring 2" => .Some(.Ring2),
+        "Belt" => .Some(.Belt),
+        "LifeFlask1" | "Flask 1" => .Some(.LifeFlask1),
+        "ManaFlask1" | "Flask 2" => .Some(.ManaFlask1),
+        "Charm1" | "Charm 1" => .Some(.Charm1),
+        "Charm2" | "Charm 2" => .Some(.Charm2),
+        "Charm3" | "Charm 3" => .Some(.Charm3),
+        _ => .None,
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ItemRarity {
+    Normal,
+    Magic,
+    Rare,
+    Unique,
+}
+
+pub fn ItemRarity.as_str(r: ItemRarity) -> str {
+    match r {
+        .Normal => "NORMAL",
+        .Magic => "MAGIC",
+        .Rare => "RARE",
+        .Unique => "UNIQUE",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum JewelKind {
+    FromNothing,
+    ControlledMetamorphosis,
+    PrismOfBelief,
+    FleshCrucible,
+    Megalomaniac,
+    AgainstTheDarkness,
+    HeartOfTheWell,
+    GrandSpectrum,
+    TheAdorned,
+    HeroicTragedy,
+    UndyingHate,
+    Voices,
+    SplitPersonality,
+    PaleSovereignsDemand,
+    TimeLost,
+    StandardRare,
+}
+
+@derive(Copy, Eq, Show)
+pub enum AuditSeverity {
+    Critical,
+    High,
+    Medium,
+    Low,
+    Info,
+}
+
+pub fn AuditSeverity.as_str(s: AuditSeverity) -> str {
+    match s {
+        .Critical => "CRITICAL",
+        .High => "HIGH",
+        .Medium => "MEDIUM",
+        .Low => "LOW",
+        .Info => "INFO",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum PriceSource {
+    Live,
+    Table,
+    Fallback,
+    Unknown,
+}
+
+@derive(Copy, Eq)
+pub struct StatDelta {
+    pub id: u16,
+    pub val: f64,
+}
+
+pub struct StatBlock {
+    pub vals: Vec<f64>,
+}
+
+pub fn StatBlock.new() -> StatBlock {
+    StatBlock { vals: Vec.filled<f64>(STAT_BLOCK_CAP, 0.0) }
+}
+
+pub fn StatBlock.clear(mut s: StatBlock) {
+    let n = s.vals.len()
+    for i in 0u64..n {
+        s.vals[i] = 0.0
+    }
+}
+
+pub fn StatBlock.get(s: StatBlock, id: u16) -> f64 {
+    let idx = id.to_u64()
+    if idx < s.vals.len() { s.vals[idx] } else { 0.0 }
+}
+
+pub fn StatBlock.set(mut s: StatBlock, id: u16, v: f64) {
+    let idx = id.to_u64()
+    if idx < s.vals.len() {
+        s.vals[idx] = v
+    }
+}
+
+pub fn StatBlock.add(mut s: StatBlock, id: u16, v: f64) {
+    let idx = id.to_u64()
+    if idx < s.vals.len() {
+        s.vals[idx] = s.vals[idx] + v
+    }
+}
+
+pub fn StatBlock.apply_deltas(mut s: StatBlock, deltas: [StatDelta], scale: f64) {
+    for d in deltas {
+        let idx = d.id.to_u64()
+        if idx < s.vals.len() {
+            s.vals[idx] = s.vals[idx] + d.val * scale
+        }
+    }
+}
+
+@derive(Eq)
+pub struct BitSet88 {
+    pub words: [u64; 88],
+}
+
+pub fn BitSet88.empty() -> BitSet88 {
+    BitSet88 { words: [0u64; 88] }
+}
+
+pub fn BitSet88.set(mut b: BitSet88, idx: u64) {
+    if idx < MAX_NODES {
+        let w = idx >> 6u64
+        let bit = idx & 63u64
+        b.words[w] = b.words[w] | (1u64 << bit)
+    }
+}
+
+pub fn BitSet88.clear(mut b: BitSet88, idx: u64) {
+    if idx < MAX_NODES {
+        let w = idx >> 6u64
+        let bit = idx & 63u64
+        b.words[w] = b.words[w] & ((1u64 << bit) ^ std.u64.MAX)
+    }
+}
+
+pub fn BitSet88.has(b: BitSet88, idx: u64) -> bool {
+    if idx >= MAX_NODES { return false }
+    let w = idx >> 6u64
+    let bit = idx & 63u64
+    ((b.words[w] >> bit) & 1u64) != 0u64
+}
+
+pub fn popcount_u64(x: u64) -> u64 {
+    let v = x
+    let c = 0u64
+    while v != 0u64 {
+        v = v & (v - 1u64)
+        c = c + 1u64
+    }
+    c
+}
+
+pub fn BitSet88.count(b: BitSet88) -> u64 {
+    let total = 0u64
+    for i in 0u64..BITSET_WORDS {
+        let w = b.words[i]
+        if w != 0u64 {
+            total = total + popcount_u64(w)
+        }
+    }
+    total
+}
+
+pub fn BitSet88.and_with(a: BitSet88, b: BitSet88) -> BitSet88 {
+    let out = BitSet88.empty()
+    for i in 0u64..BITSET_WORDS {
+        out.words[i] = a.words[i] & b.words[i]
+    }
+    out
+}
+
+pub fn BitSet88.or_with(a: BitSet88, b: BitSet88) -> BitSet88 {
+    let out = BitSet88.empty()
+    for i in 0u64..BITSET_WORDS {
+        out.words[i] = a.words[i] | b.words[i]
+    }
+    out
+}
+
+pub fn BitSet88.and_not(a: BitSet88, b: BitSet88) -> BitSet88 {
+    let out = BitSet88.empty()
+    for i in 0u64..BITSET_WORDS {
+        out.words[i] = a.words[i] & (b.words[i] ^ std.u64.MAX)
+    }
+    out
+}
+
+pub fn BitSet88.is_subset_of(a: BitSet88, b: BitSet88) -> bool {
+    for i in 0u64..BITSET_WORDS {
+        if (a.words[i] & (b.words[i] ^ std.u64.MAX)) != 0u64 {
+            return false
+        }
+    }
+    true
+}
+
+pub fn BitSet88.to_indices(b: BitSet88) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for w in 0u64..BITSET_WORDS {
+        let word = b.words[w]
+        if word != 0u64 {
+            let base = (w << 6u64).to_i32()
+            for bit in 0u64..64u64 {
+                if ((word >> bit) & 1u64) != 0u64 {
+                    out.push(base + bit.to_i32())
+                }
+            }
+        }
+    }
+    out
+}
+
+@derive(Copy, Eq)
+pub struct SkillTypeSet {
+    pub words: [u64; 4],
+}
+
+pub fn SkillTypeSet.empty() -> SkillTypeSet {
+    SkillTypeSet { words: [0u64; 4] }
+}
+
+pub fn SkillTypeSet.set(mut s: SkillTypeSet, idx: u8) {
+    let u = idx.to_u64()
+    let w = u >> 6u64
+    let bit = u & 63u64
+    s.words[w] = s.words[w] | (1u64 << bit)
+}
+
+pub fn SkillTypeSet.has(s: SkillTypeSet, idx: u8) -> bool {
+    let u = idx.to_u64()
+    let w = u >> 6u64
+    let bit = u & 63u64
+    ((s.words[w] >> bit) & 1u64) != 0u64
+}
+
+pub fn SkillTypeSet.or_with(a: SkillTypeSet, b: SkillTypeSet) -> SkillTypeSet {
+    SkillTypeSet {
+        words: [
+            a.words[0] | b.words[0],
+            a.words[1] | b.words[1],
+            a.words[2] | b.words[2],
+            a.words[3] | b.words[3],
+        ]
+    }
+}

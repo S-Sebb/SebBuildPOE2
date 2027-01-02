@@ -1,0 +1,17 @@
+// What a player sees in PoB2 and could take for a mistake in the file.
+namespace sebbuild.poe_export
+
+// PoB2 shows lines in red that it has no calculation for, such as the trigger of any Charm.
+fn pob_unread_note(results: sebbuild.poe_types.UnifiedBuildResults) -> str {
+    let third = Vec.new<str>()
+    let passives = false
+    for sr in results.stages {
+        if own_set_three_passives(sr.state) > 0u64 { passives = true }
+        for eq in sr.state.skills {
+            if eq.enabled && (eq.weapon_sets_mask & 7u8) == 4u8 { push_unique_str(mut third, eq.name.clone()) }
+        }
+    }
+    let red = "Item lines in red are not mistakes: PoB2 cannot calculate them, for example what triggers a Charm."
+    if third.is_empty() { return red }
+    "$red PoB2 has two weapon sets, so weapon set III (${std.text.join(third, ", ")}) ${if passives { "and its passives are" } else { "is" }} only written in these notes."
+}

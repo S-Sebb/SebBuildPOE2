@@ -1,0 +1,317 @@
+// Passive tree hygiene, dead-leaf audit, zero-value audit, WS split audit, and stage transition audit.
+// Wraps `sebbuild.tree_engine.is_attr_hygiene_clean_csr` and `sebbuild.poe_types` CSR/BitSet88 types.
+// Zero `std.Unsafe`, zero globals, pure Blood.
+namespace sebbuild.poe_validators
+
+// ---------------------------------------------------------------------------
+// 1. Attribute Node Hygiene Audit (wrapping `tree_engine.is_attr_hygiene_clean_csr`)
+// ---------------------------------------------------------------------------
+
+pub struct AttributeHygieneReport {
+    pub is_clean: bool,
+    pub attr_nodes: Vec<i32>,
+    pub dead_end_attrs: Vec<i32>,
+    pub redundant_attrs: Vec<i32>,
+    pub zero_notable_sub_attrs: Vec<i32>,
+}
+
+pub fn build_attr_imp_masks(csr: sebbuild.poe_types.TreeGraphCSR) -> (Vec<u8>, Vec<u8>) {
+    let n_u = csr.n.to_u64()
+    let is_attr = Vec.filled<u8>(n_u, 0u8)
+    let is_imp = Vec.filled<u8>(n_u, 0u8)
+    let fl_len = csr.flags.len()
+    for i in 0u64..n_u {
+        if i >= fl_len { break }
+        let f = csr.flags[i]
+        if (f & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 {
+            is_attr[i] = 1u8
+        }
+        if (f & (sebbuild.poe_types.NODE_FLAG_NOTABLE | sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_SOCKET | sebbuild.poe_types.NODE_FLAG_IMPORTANT)) != 0u8 {
+            is_imp[i] = 1u8
+        }
+    }
+    (is_attr, is_imp)
+}
+
+/// Fast exact hygiene check wrapping `sebbuild.tree_engine.is_attr_hygiene_clean_csr`,
+/// reusing precomputed `(is_attr, is_imp)` masks.
+pub fn is_attribute_node_hygiene_clean_with_masks(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+    is_attr: [u8],
+    is_imp: [u8],
+) -> bool {
+    if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return true
+    }
+    let alloc_idx = sebbuild.poe_types.BitSet88.to_indices(alloc)
+    let rc = sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+        csr.n,
+        csr.adj_off.view_of(),
+        csr.adj_dst.view_of(),
+        is_attr,
+        is_imp,
+        alloc_idx.view_of(),
+        csr.root_idx,
+    )
+    rc == 1i32
+}
+
+/// Fast exact hygiene check wrapping `sebbuild.tree_engine.is_attr_hygiene_clean_csr`.
+pub fn is_attribute_node_hygiene_clean(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+) -> bool {
+    if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return true
+    }
+    let (is_attr, is_imp) = build_attr_imp_masks(csr)
+    is_attribute_node_hygiene_clean_with_masks(csr, alloc, is_attr.view_of(), is_imp.view_of())
+}
+
+/// Full attribute-node hygiene report reusing precomputed `(is_attr, is_imp)` masks.
+pub fn audit_attribute_node_hygiene_with_masks(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+    is_attr: [u8],
+    is_imp: [u8],
+) -> AttributeHygieneReport {
+    let attr_nodes = Vec.new<i32>()
+    let dead_end_attrs = Vec.new<i32>()
+    let redundant_attrs = Vec.new<i32>()
+    let zero_notable_sub_attrs = Vec.new<i32>()
+
+    if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return AttributeHygieneReport {
+            is_clean: true,
+            attr_nodes: attr_nodes,
+            dead_end_attrs: dead_end_attrs,
+            redundant_attrs: redundant_attrs,
+            zero_notable_sub_attrs: zero_notable_sub_attrs,
+        }
+    }
+
+    let root_u = csr.root_idx.to_u64()
+    let alloc_no_root = alloc.clone()
+    sebbuild.poe_types.BitSet88.clear(mut alloc_no_root, root_u)
+    let alloc_idx = sebbuild.poe_types.BitSet88.to_indices(alloc_no_root)
+
+    for xi in alloc_idx.view_of() {
+        let u = xi.to_u64()
+        if u < is_attr.len() && is_attr[u] != 0u8 {
+            attr_nodes.push(xi)
+        }
+    }
+    if attr_nodes.len() == 0u64 {
+        return AttributeHygieneReport {
+            is_clean: true,
+            attr_nodes: attr_nodes,
+            dead_end_attrs: dead_end_attrs,
+            redundant_attrs: redundant_attrs,
+            zero_notable_sub_attrs: zero_notable_sub_attrs,
+        }
+    }
+
+    // Fast path via Blood `tree_engine.is_attr_hygiene_clean_csr`.
+    let rc = sebbuild.tree_engine.is_attr_hygiene_clean_csr(
+        csr.n,
+        csr.adj_off.view_of(),
+        csr.adj_dst.view_of(),
+        is_attr,
+        is_imp,
+        alloc_idx.view_of(),
+        csr.root_idx,
+    )
+    if rc == 1i32 {
+        return AttributeHygieneReport {
+            is_clean: true,
+            attr_nodes: attr_nodes,
+            dead_end_attrs: dead_end_attrs,
+            redundant_attrs: redundant_attrs,
+            zero_notable_sub_attrs: zero_notable_sub_attrs,
+        }
+    }
+
+    // Detailed classification of failing attribute nodes.
+    let s_bs = alloc_no_root.clone()
+    sebbuild.poe_types.BitSet88.set(mut s_bs, root_u)
+    let n_u = csr.n.to_u64()
+    let deg = Vec.filled<i32>(n_u, 0i32)
+    let alive = s_bs.clone()
+
+    let s_idx = sebbuild.poe_types.BitSet88.to_indices(s_bs)
+    for ui in s_idx.view_of() {
+        let u = ui.to_u64()
+        if u + 1u64 >= csr.adj_off.len() { continue }
+        let d = 0i32
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            if ei >= csr.adj_dst.len() { break }
+            let vi = csr.adj_dst[ei]
+            if vi >= 0i32 && sebbuild.poe_types.BitSet88.has(s_bs, vi.to_u64()) {
+                d = d + 1i32
+            }
+        }
+        deg[u] = d
+    }
+
+    // 1. Iterative leaf peeling on Attribute nodes.
+    let dead_bs = sebbuild.poe_types.BitSet88.empty()
+    let q = Vec.new<u64>()
+    for ai in attr_nodes.view_of() {
+        let u = ai.to_u64()
+        if deg[u] <= 1i32 {
+            q.push(u)
+        }
+    }
+    let head = 0u64
+    while head < q.len() {
+        let u = q[head]
+        head = head + 1u64
+        if !sebbuild.poe_types.BitSet88.has(alive, u) || deg[u] > 1i32 {
+            continue
+        }
+        sebbuild.poe_types.BitSet88.clear(mut alive, u)
+        sebbuild.poe_types.BitSet88.set(mut dead_bs, u)
+        dead_end_attrs.push(u.to_i32())
+        if u + 1u64 >= csr.adj_off.len() { continue }
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            if ei >= csr.adj_dst.len() { break }
+            let vi = csr.adj_dst[ei]
+            if vi < 0i32 { continue }
+            let v = vi.to_u64()
+            if sebbuild.poe_types.BitSet88.has(alive, v) {
+                deg[v] = deg[v] - 1i32
+                if is_attr[v] != 0u8 && deg[v] <= 1i32 {
+                    q.push(v)
+                }
+            }
+        }
+    }
+
+    // 2. For remaining attribute nodes, BFS from root without `a` to classify redundant vs zero-notable-sub.
+    for ai in attr_nodes.view_of() {
+        let a_u = ai.to_u64()
+        if sebbuild.poe_types.BitSet88.has(dead_bs, a_u) { continue }
+        let vis = sebbuild.poe_types.BitSet88.empty()
+        sebbuild.poe_types.BitSet88.set(mut vis, root_u)
+        let bq = Vec.new<u64>()
+        bq.push(root_u)
+        let bh = 0u64
+        while bh < bq.len() {
+            let u = bq[bh]
+            bh = bh + 1u64
+            if u + 1u64 >= csr.adj_off.len() { continue }
+            let b = csr.adj_off[u].to_u64()
+            let e = csr.adj_off[u + 1u64].to_u64()
+            for ei in b..e {
+                if ei >= csr.adj_dst.len() { break }
+                let vi = csr.adj_dst[ei]
+                if vi < 0i32 { continue }
+                let v = vi.to_u64()
+                if v != a_u && sebbuild.poe_types.BitSet88.has(s_bs, v) && !sebbuild.poe_types.BitSet88.has(vis, v) {
+                    sebbuild.poe_types.BitSet88.set(mut vis, v)
+                    bq.push(v)
+                }
+            }
+        }
+        let disc = sebbuild.poe_types.BitSet88.and_not(alloc_no_root, vis)
+        sebbuild.poe_types.BitSet88.clear(mut disc, a_u)
+        let disc_idx = sebbuild.poe_types.BitSet88.to_indices(disc)
+        let has_non_attr = false
+        let has_imp = false
+        for di in disc_idx.view_of() {
+            let du = di.to_u64()
+            if du < is_attr.len() && is_attr[du] == 0u8 {
+                has_non_attr = true
+            }
+            if du < is_imp.len() && is_imp[du] != 0u8 {
+                has_imp = true
+            }
+        }
+        if !has_non_attr {
+            redundant_attrs.push(ai)
+        } else if !has_imp {
+            zero_notable_sub_attrs.push(ai)
+        }
+    }
+
+    let clean = dead_end_attrs.len() == 0u64 && redundant_attrs.len() == 0u64 && zero_notable_sub_attrs.len() == 0u64
+    AttributeHygieneReport {
+        is_clean: clean,
+        attr_nodes: attr_nodes,
+        dead_end_attrs: dead_end_attrs,
+        redundant_attrs: redundant_attrs,
+        zero_notable_sub_attrs: zero_notable_sub_attrs,
+    }
+}
+
+/// Full attribute-node hygiene report:
+/// 1. `dead_end_attrs`: Attribute leaves (`deg <= 1`) after iterative leaf peeling.
+/// 2. `redundant_attrs`: Attribute nodes removable without disconnecting any non-Attribute node.
+/// 3. `zero_notable_sub_attrs`: Attribute nodes whose disconnected subtree has 0 notables/keystones/sockets.
+pub fn audit_attribute_node_hygiene(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+) -> AttributeHygieneReport {
+    if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return AttributeHygieneReport {
+            is_clean: true,
+            attr_nodes: Vec.new<i32>(),
+            dead_end_attrs: Vec.new<i32>(),
+            redundant_attrs: Vec.new<i32>(),
+            zero_notable_sub_attrs: Vec.new<i32>(),
+        }
+    }
+    let (is_attr, is_imp) = build_attr_imp_masks(csr)
+    audit_attribute_node_hygiene_with_masks(csr, alloc, is_attr.view_of(), is_imp.view_of())
+}
+
+// ---------------------------------------------------------------------------
+// 2. Dead Leaves Audit
+// ---------------------------------------------------------------------------
+
+/// Return allocated non-root leaf nodes (`induced degree <= 1`) that are attribute nodes
+/// (or any leaf if `attr_only == false`).
+pub fn audit_dead_leaves(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+    attr_only: bool,
+) -> Vec<i32> {
+    let leaves = Vec.new<i32>()
+    if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return leaves
+    }
+    let root_u = csr.root_idx.to_u64()
+    let s_bs = alloc.clone()
+    sebbuild.poe_types.BitSet88.set(mut s_bs, root_u)
+    let alloc_no_root = alloc.clone()
+    sebbuild.poe_types.BitSet88.clear(mut alloc_no_root, root_u)
+    let indices = sebbuild.poe_types.BitSet88.to_indices(alloc_no_root)
+
+    for xi in indices.view_of() {
+        let u = xi.to_u64()
+        if attr_only && (u >= csr.flags.len() || (csr.flags[u] & sebbuild.poe_types.NODE_FLAG_ATTR) == 0u8) {
+            continue
+        }
+        if u + 1u64 >= csr.adj_off.len() { continue }
+        let d = 0i32
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            if ei >= csr.adj_dst.len() { break }
+            let vi = csr.adj_dst[ei]
+            if vi >= 0i32 && sebbuild.poe_types.BitSet88.has(s_bs, vi.to_u64()) {
+                d = d + 1i32
+                if d >= 2i32 { break }
+            }
+        }
+        if d <= 1i32 {
+            leaves.push(xi)
+        }
+    }
+    leaves
+}

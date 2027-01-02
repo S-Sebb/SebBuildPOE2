@@ -1,0 +1,477 @@
+// Comprehensive tests for sebbuild.poe_uniques against real data/poe2db_1.0/ dumps.
+namespace sebbuild.poe_uniques
+
+fn test_stage(tier: sebbuild.poe_types.StageTier, char_lv: i32, budget: Option<f64>) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: 1i32,
+        name: tier.as_str(),
+        tier: tier,
+        char_lv: char_lv,
+        passive_budget: 100i32,
+        asc_pts: 8i32,
+        ilvl_cap: 82i32,
+        max_support_tier: 3i32,
+        allow_lineage: true,
+        max_links: 6i32,
+        budget_cap_div: budget,
+        require_ele_res_cap: true,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+    }
+}
+
+fn load_real_db() -> UniqueDb
+    needs { std.sys.Fs }
+    fails { sebbuild.poe_items.ItemError, std.sys.IoError, std.Malformed, std.json.Bad }
+{
+    load_unique_db("../../data/poe2db_1.0")?
+}
+
+test "load all 501 uniques and 127 corrupted implicits" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        assert db.entries.len() == 501u64
+        assert db.equipment_count == 487u32
+        assert db.jewel_count == 14u32
+        assert db.corrupted_implicit_count == 127u32
+        assert db.mageblood_legacies.len() == 14u64
+        // A worn belt names each legacy once per copy; its own duplicate roll scales them all.
+        let worn: Vec<str> = ["+20 to Strength", "Legacy of Basalt", "Legacy of Basalt", "Legacy of Granite", "Legacy of Basalt", "All Mage's Legacies have 30% increased effect per duplicate Mage's Legacy you have"]
+        assert legacy_effect_lines(db, worn.view_of()) == ["240% increased Armour", "+3200 to Armour"]
+        assert legacy_effect_lines(db, worn.view_of()[0u64..1u64]).is_empty()
+
+        // A unique is usable exactly when none of its drawbacks is ignored.
+        // Anything unclassified or unknown fails closed.
+        for i in 0u64..db.entries.len() {
+            let e = db.entries[i]
+            let who = if is_unique_modeled_and_safe_id(db, e.id) == e.unsupported_lines.is_empty() { "" } else { e.name_en }
+            assert who == ""
+            for l in e.unsupported_lines { assert (if l.starts_with("unclassified: ") { l } else { "" }) == "" }
+        }
+        assert is_unique_modeled_and_safe(db, "Kaom's Heart")
+        assert is_unique_modeled_and_safe(db, "Killjoy")
+        // Indigon, Demon Stitcher, and Fireflower fail closed until timeline-driven rates replace fixed baselines.
+        assert !is_unique_modeled_and_safe(db, "Indigon")
+        assert !is_unique_modeled_and_safe(db, "Demon Stitcher")
+        assert !is_unique_modeled_and_safe(db, "Fireflower")
+        assert !is_unique_modeled_and_safe(db, "Definitely Not A Real Unique")
+        assert is_unique_modeled_and_safe(db, "Grand Spectrum")
+        assert is_unique_modeled_and_safe(db, "The Adorned")
+
+    }
+}
+
+test "uniques the simulator handles by name, and timed effects" {
+    {
+        let legacy_names = [
+            "Abyssus", "Atziri's Disdain", "Atziri's Splendour", "Blood Price",
+            "Cloak of Defiance", "Cloak of Flame", "Constricting Command", "Darkness Enthroned",
+            "Ghostwrithe", "Hand of Wisdom and Action", "Headhunter", "Hinekora's Sight",
+            "Ingenuity", "Kalandra's Touch", "Kaom's Heart", "Lightning Coil",
+            "Loreweave", "Mageblood", "Maligaro's Virtuosity", "Ming's Heart",
+            "Morior Invictus", "Original Sin", "Oro's Sacrifice", "Pillar of the Caged God",
+            "Ryslatha's Coil", "Skin of the Loyal", "Soul Tether", "Temporalis",
+            "The Brass Dome", "The Everlasting Gaze", "Ventor's Gamble", "Widowhail",
+            "Xoph's Blood", "Yoke of Suffering",
+        ]
+        for nm in legacy_names {
+            assert is_legacy_sim_handled(nm)
+        }
+        assert !is_legacy_sim_handled("Doryani's Prototype")
+
+        // A timed effect counts while mapping. Only Thrillsteel's Onslaught is constant.
+        assert timed_effects("Midnight Braid", true).len() == 2u64 && timed_effects("Midnight Braid", false).is_empty()
+        assert timed_effects("Thrillsteel", false).len() == 2u64
+        for nm in legacy_names { assert timed_effects(nm, true).is_empty() }
+    }
+}
+
+test "CI-fatal gating, slot conflicts, zero-phys bases, and Mageblood variants" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let chase = test_stage(.Chase, 95i32, .None)
+
+        // CI-fatal Scarlet Pendant (Reins of the Lord)
+        let reigns_id = db.get_id("Reins of the Lord") ?? 65535u16
+        assert reigns_id != 65535u16
+        assert is_ci_fatal_base("Scarlet Pendant")
+        assert is_ci_fatal_unique(db, reigns_id)
+        let amulets_ci = prescreen_uniques_for_slot(db, .Amulet, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: true, ele_to_chaos_active: false }, .None)
+        let amulets_life = prescreen_uniques_for_slot(db, .Amulet, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        assert !amulets_ci.contains(reigns_id)
+        // W2-U2 models Reins of the Lord's self-inflicted Corrupted Blood penalty on non-CI builds.
+        assert amulets_life.contains(reigns_id)
+
+        // Slot conflicts: The Bringer of Rain disables Body; Thief's Torment bans other Ring
+        let bor_id = db.get_id("The Bringer of Rain") ?? 65535u16
+        assert bor_id != 65535u16
+
+        let tt_id = db.get_id("Thief's Torment") ?? 65535u16
+        assert tt_id != 65535u16
+
+        // Zero-phys weapons (4 unique weapons + 12 zero-phys martial bases)
+        let no_phys_uniques = ["Oro's Sacrifice", "Skysliver", "The Sentry", "Winter's Bite"]
+        for nm in no_phys_uniques {
+            let uid = db.get_id(nm) ?? 65535u16
+            assert uid != 65535u16
+            assert is_no_phys_dmg_unique(db, uid)
+        }
+        assert is_zero_phys_base("Ember Greataxe")
+        assert is_zero_phys_base("Icicle Flail")
+        assert is_zero_phys_base("Runemastered Vampiric Longsword")
+
+        // Banned unique (Loreweave) excluded from prescreen
+        let lore_id = db.get_id("Loreweave") ?? 65535u16
+        assert lore_id != 65535u16
+        let bodies = prescreen_uniques_for_slot(db, .Body, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        assert !bodies.contains(lore_id)
+        let ventor_id = db.get_id("Ventor's Gamble") ?? 65535u16
+        assert ventor_id != 65535u16
+        let rings = prescreen_uniques_for_slot(db, .Ring1, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        assert !rings.is_empty() && !rings.contains(ventor_id)
+
+    }
+}
+
+test "roll range resolution" {
+    // Forward buff interpolates lo -> hi
+    let (r_fwd, v_fwd) = resolve_roll_ranges("+(50—100) to maximum Life", 0.5)
+    assert r_fwd == "+75 to maximum Life"
+    assert v_fwd.len() == 1u64
+    assert v_fwd[0] == 75.0
+
+    // Inverted downside interpolates hi -> lo
+    let (r_inv, v_inv) = resolve_roll_ranges("(10—20)% increased Damage taken", 1.0)
+    assert r_inv == "10% increased Damage taken"
+    assert v_inv[0] == 10.0
+
+    // Forward reduced (less/reduced damage taken) interpolates lo -> hi
+    let (r_red, _v_red) = resolve_roll_ranges("(10—20)% reduced Damage taken", 1.0)
+    assert r_red == "20% reduced Damage taken"
+}
+
+test "W4-07 Fix 1: UFLAG_CI_FATAL only flags genuinely CI-fatal uniques" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let chase = test_stage(.Chase, 95i32, .None)
+
+        // Partial/conditional bypass or partial mana-to-life MUST NOT be flagged CI-fatal
+        let safe_for_ci = [
+            "Atziri's Disdain",
+            "Atziri's Splendour",
+            "Tangletongue",
+            "The Unleashed",
+            "Prized Pain",
+            "Sanguine Diviner",
+        ]
+        for nm in safe_for_ci {
+            let uid = db.get_id(nm) ?? 65535u16
+            assert uid != 65535u16
+            assert !is_ci_fatal_unique(db, uid)
+        }
+
+        // Genuinely CI-fatal uniques MUST remain flagged
+        let fatal_for_ci = [
+            "Reins of the Lord",
+            "The Burden of Shadows",
+            "The Black Doubt",
+            "The Covenant",
+            "Blood Price",
+        ]
+        for nm in fatal_for_ci {
+            let uid = db.get_id(nm) ?? 65535u16
+            assert uid != 65535u16
+            assert is_ci_fatal_unique(db, uid)
+        }
+
+        // Prescreen with ci_active=true keeps Atziri's Disdain & Atziri's Splendour, excludes The Black Doubt & The Covenant
+        let helms_ci = prescreen_uniques_for_slot(db, .Helmet, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: true, ele_to_chaos_active: false }, .None)
+        let bodies_ci = prescreen_uniques_for_slot(db, .Body, chase, 0u32, [], 100i32, PrescreenFlags { ci_active: true, ele_to_chaos_active: false }, .None)
+        assert helms_ci.contains(db.get_id("Atziri's Disdain") ?? 65535u16)
+        assert bodies_ci.contains(db.get_id("Atziri's Splendour") ?? 65535u16)
+        // W2-U2 models The Unleashed's conditional ES bypass; it is not UFLAG_CI_FATAL (line 160).
+        assert bodies_ci.contains(db.get_id("The Unleashed") ?? 65535u16)
+        assert !bodies_ci.contains(db.get_id("The Black Doubt") ?? 65535u16)
+        assert !bodies_ci.contains(db.get_id("The Covenant") ?? 65535u16)
+    }
+}
+
+test "W4-07 Fix 2: descending-neg reduced/less, neg cooldown, and negative phrase normalization" {
+    // Descending-to-negative reduced range
+    assert is_inverted_downside_line("(60—-60)% reduced Skill Effect Duration")
+    let (r_red_hi, v_red_hi) = resolve_roll_ranges("(60—-60)% reduced Skill Effect Duration", 1.0)
+    assert r_red_hi == "60% increased Skill Effect Duration"
+    assert v_red_hi.len() == 1u64
+    assert v_red_hi[0] == -60.0
+    let (r_red_lo, v_red_lo) = resolve_roll_ranges("(60—-60)% reduced Skill Effect Duration", 0.0)
+    assert r_red_lo == "60% reduced Skill Effect Duration"
+    assert v_red_lo[0] == 60.0
+
+    // Descending-to-negative less range
+    assert is_inverted_downside_line("(20—-20)% less Damage")
+    let (r_less_hi, v_less_hi) = resolve_roll_ranges("(20—-20)% less Damage", 1.0)
+    assert r_less_hi == "20% more Damage"
+    assert v_less_hi[0] == -20.0
+
+    // Negative seconds to Cooldown (Temporalis)
+    assert is_inverted_downside_line("Skills have (-2—-1) seconds to Cooldown")
+    let (r_cd_hi, v_cd_hi) = resolve_roll_ranges("Skills have (-2—-1) seconds to Cooldown", 1.0)
+    assert r_cd_hi == "Skills have -2 seconds to Cooldown"
+    assert v_cd_hi[0] == -2.0
+    let (r_cd_lo, v_cd_lo) = resolve_roll_ranges("Skills have (-2—-1) seconds to Cooldown", 0.0)
+    assert r_cd_lo == "Skills have -1 seconds to Cooldown"
+    assert v_cd_lo[0] == -1.0
+
+    // Forward reduced still takes precedence (Ingenuity charm charges used)
+    assert !is_inverted_downside_line("(10—-10)% reduced Charm Charges used")
+
+    // Direct negative normalization & word boundary check
+    let (r_norm1, _v1) = resolve_roll_ranges("-12.5% reduced Mana Cost", 0.5)
+    assert r_norm1 == "12.5% increased Mana Cost"
+    let (r_norm2, _v2) = resolve_roll_ranges("-15% less Damage", 0.5)
+    assert r_norm2 == "15% more Damage"
+    let (r_wb, _v3) = resolve_roll_ranges("-10% lesser effect", 0.5)
+    assert r_wb == "-10% lesser effect"
+}
+
+test "W4-07 Fix 3: prescreen enforces the budget, unpriced rejection, campaign ilvl, and Pareto quotas" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+
+        // 1. One item may cost as much as the whole build
+        let early = test_stage(.Early, 70i32, .Some(5.0))
+        let body_early = prescreen_uniques_for_slot(db, .Body, early, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        for uid in body_early {
+            let e = db.get_entry_view(uid) ?? continue
+            assert e.market_price_div > 0.0
+            assert e.market_price_div <= 5.000001
+        }
+
+        let mid = test_stage(.Mid, 80i32, .Some(6.0))
+        let body_mid = prescreen_uniques_for_slot(db, .Body, mid, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        for uid in body_mid {
+            let e = db.get_entry_view(uid) ?? continue
+            assert e.market_price_div > 0.0
+            assert e.market_price_div <= 6.000001
+        }
+
+        let late = test_stage(.Late, 90i32, .Some(25.0))
+        let body_late = prescreen_uniques_for_slot(db, .Body, late, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        for uid in body_late {
+            let e = db.get_entry_view(uid) ?? continue
+            assert e.market_price_div > 0.0
+            assert e.market_price_div <= 25.000001
+        }
+
+        // 2. Unpriced uniques rejected even at Chase with no budget cap
+        let chase = test_stage(.Chase, 95i32, .None)
+        let boots_chase = prescreen_uniques_for_slot(db, .Boots, chase, 0u32, [], 200i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        let thunderstep_id = db.get_id("Thunderstep") ?? 65535u16
+        assert thunderstep_id != 65535u16
+        assert !boots_chase.contains(thunderstep_id)
+
+        // 3. Campaign req_lv <= ilvl_cap
+        let camp = sebbuild.poe_types.StageSpec {
+            stage_num: 1i32,
+            name: "campaign",
+            tier: .Campaign,
+            char_lv: 60i32,
+            passive_budget: 30i32,
+            asc_pts: 2i32,
+            ilvl_cap: 20i32,
+            max_support_tier: 1i32,
+            allow_lineage: false,
+            max_links: 4i32,
+            budget_cap_div: .None,
+            require_ele_res_cap: false,
+            min_pob_ehp: 0.0,
+            max_respec_from_prev: .None,
+        }
+        let body_camp = prescreen_uniques_for_slot(db, .Body, camp, 0u32, [], 100i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        for uid in body_camp {
+            let e = db.get_entry_view(uid) ?? continue
+            assert e.req_lv <= 20i32
+            assert e.market_price_div <= 1.500001
+        }
+
+        // 4. Pareto quotas reserve primitive-modeled & rarity/defensive slots
+        let w = [
+            StatWeight { key: "dps", weight: 1.0 },
+            StatWeight { key: "item_rarity", weight: 0.5 },
+        ]
+        let ring_top = prescreen_uniques_for_slot(db, .Ring1, chase, 0u32, w, 6i32, PrescreenFlags { ci_active: false, ele_to_chaos_active: false }, .None)
+        assert ring_top.len() == 6u64
+        let prim_cnt = 0i32
+        let has_rar = false
+        for uid in ring_top {
+            let e = db.get_entry_view(uid) ?? continue
+            if (e.flags & UFLAG_SPECIAL_LINES) != 0u32 { prim_cnt = prim_cnt + 1i32 }
+            if e.relevance_hint_rarity > 0.0 { has_rar = true }
+        }
+        assert prim_cnt >= 2i32
+        assert has_rar
+    }
+}
+
+test "W8-19: Blood Price Priority-1 1.0.0 stats and UFLAG_CI_FATAL" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let uid = db.get_id("Blood Price") ?? 65535u16
+        assert uid != 65535u16
+        let .Some(e) = db.entries.get_view(uid.to_u64()) else { assert false; return }
+        assert e.base_name == "Fierce Greathelm"
+        assert e.req_lv == 51i32
+        assert (e.flags & UFLAG_CI_FATAL) != 0u32
+        assert is_ci_fatal_unique(db, uid)
+        assert (e.flags & UFLAG_LEGACY_BESPOKE) != 0u32
+        assert is_legacy_sim_handled("Blood Price")
+
+        let has_armour = false
+        let has_life = false
+        let has_life_cost_phys = false
+        let has_reserved = false
+        let has_blood_magic = false
+        for ln in e.explicit_lines {
+            if ln == "(80—100)% increased Armour" { has_armour = true }
+            if ln == "+(180—220) to maximum Life" { has_life = true }
+            if ln == "Attacks gain added Physical damage equal to (25—33)% of their Life Cost" {
+                has_life_cost_phys = true
+            }
+            if ln == "Enemies in your Presence have at least 10% of Life Reserved" { has_reserved = true }
+            if ln == "Blood Magic" { has_blood_magic = true }
+        }
+        assert has_armour
+        assert has_life
+        assert has_life_cost_phys
+        assert has_reserved
+        assert has_blood_magic
+    }
+}
+
+test "A unique with a placeholder line is offered once for each line of its pool" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        for (name, want) in [("Rite of Passage", "Possessed by Spirit Of The Owl"), ("Cursecarver", "Despair Skills")] {
+            let .Some(e) = db.get_entry_view(db.get_id(name) ?? 65535u16) else { assert false; return }
+            let found = false
+            for card in e.cards {
+                for l in card.explicits {
+                    assert !l.contains("[")
+                    if l.contains(want) { found = true }
+                }
+            }
+            assert found
+        }
+    }
+}
+
+test "W2-U4 bespoke combat and defense uniques math and rarity gating" {
+    // 1. Nightfall exact rolled & midpoint Fire/Lightning -> Cold shifts.
+    let nf = sebbuild.poe_types.LiteralItem {
+        slot: .Offhand1, rarity: .Unique, name: "Nightfall", base_name: "Tower Shield",
+        unique_lines: ["(10—20)% of Fire damage taken as Cold damage", "18% of Lightning damage taken as Cold damage"],
+    }
+    let (nf_f, nf_l) = extract_nightfall_shifts(nf)
+    assert std.f64.abs(nf_f - 15.0) < 1e-9
+    assert std.f64.abs(nf_l - 18.0) < 1e-9
+
+    let nf_rare = nf.clone()
+    nf_rare.rarity = .Rare
+    let (rf, rl) = extract_nightfall_shifts(nf_rare)
+    assert rf == 0.0 && rl == 0.0
+
+    // 2. Molten Tenet Fire prevented recouped as Life.
+    let mt = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Molten Tenet", base_name: "Plate Belt",
+        unique_lines: ["10% of Fire Damage prevented Recouped as Life"],
+    }
+    assert std.f64.abs(extract_molten_tenet_fire_prevented_recoup_pct(mt) - 10.0) < 1e-9
+
+    // 3. Shavronne's Satchel Flasks gain charges per second (unique_lines & implicit_lines_override).
+    let shav = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Shavronne's Satchel", base_name: "Linen Belt",
+        unique_lines: ["Flasks gain 0.33 charges per Second"],
+    }
+    assert std.f64.abs(extract_shavronne_flask_cps(shav) - 0.33) < 1e-9
+    let shav_imp = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Shavronne's Satchel", base_name: "Fine Belt",
+        implicit_lines_override: ["Has 2 Charm Slots", "Flasks gain 0.31 charges per Second"],
+    }
+    assert std.f64.abs(extract_shavronne_flask_cps(shav_imp) - 0.31) < 1e-9
+    let shav_imp_range = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Shavronne's Satchel", base_name: "Fine Belt",
+        implicit_lines_override: ["Flasks gain (0.25—0.33) charges per Second"],
+    }
+    assert std.f64.abs(extract_shavronne_flask_cps(shav_imp_range) - 0.29) < 1e-9
+
+    // 4. Scan respects rarity and ignore_amulet for The Pandemonius.
+    let pand = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Unique, name: "The Pandemonius", base_name: "Lapis Amulet",
+    }
+    let ps = sebbuild.poe_types.LiteralItem {
+        slot: .Gloves, rarity: .Unique, name: "Painter's Servant", base_name: "Torn Gloves",
+    }
+    let vr = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Unique, name: "Voltaxic Rift", base_name: "Crude Bow",
+    }
+    let items: [sebbuild.poe_types.LiteralItem; 4] = [nf, pand, ps, vr]
+    let idxs: [u64; 4] = [0u64, 1u64, 2u64, 3u64]
+    let st_on = scan_bespoke_cd_items(items, idxs, false)
+    assert st_on.has(BESPOKE_CD_NIGHTFALL) && st_on.has(BESPOKE_CD_THE_PANDEMONIUS)
+    assert st_on.has(BESPOKE_CD_PAINTERS_SERVANT) && st_on.has(BESPOKE_CD_VOLTAXIC_RIFT)
+    let st_no_am = scan_bespoke_cd_items(items, idxs, true)
+    assert !st_no_am.has(BESPOKE_CD_THE_PANDEMONIUS)
+
+    // 5. Painter's Servant (33/33/33 Ele->F/C/L incl. diagonal) & Voltaxic Rift (100% Light->Chaos).
+    let conv: [f64; 25] = [0.0; 25]
+    assert apply_bespoke_cd_conv(st_on, mut conv)
+    assert std.f64.abs(conv[1u64 * 5u64 + 1u64] - 0.33) < 1e-9
+    assert std.f64.abs(conv[1u64 * 5u64 + 2u64] - 0.33) < 1e-9
+    assert std.f64.abs(conv[1u64 * 5u64 + 3u64] - 0.33) < 1e-9
+    assert std.f64.abs(conv[3u64 * 5u64 + 3u64] - 0.33) < 1e-9
+    assert std.f64.abs(conv[3u64 * 5u64 + 4u64] - 1.0) < 1e-9
+
+    // 6. Rathpith Globe: non-channelling spells only, floored per 100 max Life.
+    let (rp_c, rp_d) = rathpith_spell_bonuses(2499.0, true, false)
+    assert std.f64.abs(rp_c - 24.0) < 1e-9 && std.f64.abs(rp_d - 168.0) < 1e-9
+    let (rp_c2, rp_d2) = rathpith_spell_bonuses(2499.0, true, true)
+    assert rp_c2 == 0.0 && rp_d2 == 0.0
+    let (rp_c3, rp_d3) = rathpith_spell_bonuses(2499.0, false, false)
+    assert rp_c3 == 0.0 && rp_d3 == 0.0
+
+    // 7. Whispering Ice, Matsya, Redblade Banner, Windscream, Taryn's Shiver, Pandemonius.
+    assert std.f64.abs(whispering_ice_spell_dmg_pct(359i32) - 70.0) < 1e-9
+    assert std.f64.abs(matsya_spirit_res_mult(true) - 0.5) < 1e-9
+    assert std.f64.abs(matsya_spirit_res_mult(false) - 1.0) < 1e-9
+    assert std.f64.abs(redblade_warcry_power_mult(true) - 2.0) < 1e-9
+    assert std.f64.abs(windscream_curse_delay_s(3.0, true) - 0.0) < 1e-9
+    assert std.f64.abs(windscream_curse_delay_s(3.0, false) - 3.0) < 1e-9
+    assert std.f64.abs(taryns_shiver_frozen_dmg_taken_inc(true, true) - 100.0) < 1e-9
+    assert taryns_shiver_frozen_dmg_taken_inc(true, false) == 0.0
+    assert pandemonius_inverts_ele_res(true, true)
+    assert !pandemonius_inverts_ele_res(true, false)
+    assert has_bespoke_cd_mechanic("Matsya") && has_bespoke_cd_mechanic("Treefingers")
+    assert !has_bespoke_cd_mechanic("Ordinary Rare")
+
+    // Fast-exit on non-unique slice.
+    let rare_only: [sebbuild.poe_types.LiteralItem; 1] = [nf_rare]
+    let rare_idx: [u64; 1] = [0u64]
+    assert scan_bespoke_cd_items(rare_only, rare_idx, false).mask == 0u32
+}
+
+test "OPT02 synthesize_unique_variants_opts toggles Mageblood 1470-variant expansion" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let chase = test_stage(.Chase, 95i32, .None)
+
+        let single = synthesize_unique_variants_opts(db, "Mageblood", .Belt, chase, [], .None, 2147483647i32, false, false)
+        assert single.len() == 1u64
+        assert single[0u64].item.name == "Mageblood"
+
+        let full = synthesize_unique_variants_opts(db, "Mageblood", .Belt, chase, [], .None, 2147483647i32, false, true)
+        assert full.len() == 1470u64
+
+        let compat = synthesize_mageblood_variants(db, .Belt, chase, [], 2147483647i32, .None, false)
+        assert compat.len() == 1470u64
+    }
+}

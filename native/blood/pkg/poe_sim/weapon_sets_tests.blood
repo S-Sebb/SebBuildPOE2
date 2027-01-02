@@ -1,0 +1,41 @@
+namespace sebbuild.poe_sim
+
+test "The number of a weapon set changes nothing" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        // The Sword swaps to a third set for Engage. The Dagger has two sets, one of them empty.
+        for (file, orders) in [
+            ("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json",
+                [[0u8, 1u8, 3u8, 2u8], [0u8, 2u8, 1u8, 3u8], [0u8, 2u8, 3u8, 1u8], [0u8, 3u8, 1u8, 2u8], [0u8, 3u8, 2u8, 1u8]].to_vec()),
+            ("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json", [[0u8, 2u8, 1u8, 3u8]].to_vec()),
+        ] {
+            let saved = sebbuild.poe_opt_io.load_results_file_raw(file)?
+            let spec = make_build_spec(saved)
+            let st = saved.results.stages[9u64].state
+            let was = evaluate_build_state(world, spec, saved.stage_specs[9u64], st)
+            assert was.clear_dps > 0.0 && was.boss_dps > 0.0
+            for to in orders {
+                let now = evaluate_build_state(world, spec, saved.stage_specs[9u64], in_weapon_set_order(st, to))
+                assert now.objective == was.objective && now.boss_dps == was.boss_dps && now.clear_dps == was.clear_dps
+                assert now.exp_clear_dps == was.exp_clear_dps && now.sim_ehp_min == was.sim_ehp_min
+                assert now.legality_errors == was.legality_errors
+            }
+        }
+    }
+}
+
+test "EHP measured in the pack replays stays with its weapon set under any number" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let spec = make_build_spec(saved)
+        let stage = saved.stage_specs[9u64]
+        let st = saved.results.stages[9u64].state
+        let weak = LayoutScores { ehp: [500.0, 700.0], fight_ehp: [50.0, 70.0] }
+        for to in [[0u8, 1u8, 2u8, 3u8], [0u8, 2u8, 1u8, 3u8]] {
+            let r = score_measured_layouts(world, spec, stage, in_weapon_set_order(st, to), weak)
+            assert r.sim_ehp_ws1 == 500.0 && r.sim_ehp_ws2 == 700.0
+            assert r.fight_ehp == [50.0, 70.0]
+        }
+    }
+}

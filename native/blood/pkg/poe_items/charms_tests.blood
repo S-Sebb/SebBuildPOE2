@@ -1,0 +1,20 @@
+namespace sebbuild.poe_items
+
+test "Charm lines change the Charm they are on, and the character's lines every Charm" {
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Charm1, rarity: .Unique, name: "", base_name: "Sapphire Charm",
+        unique_lines: ["15% reduced Charges per use", "Grants a Power Charge on use", "Also grants 450 Guard", "20% increased Duration"],
+    }
+    let .Some(c) = charm_of(it, 50.0, 30.0, 0.0, 0.5) else { assert false; return }
+    assert c.used == 17.0 && c.max == 40.0 && c.power && c.guard == 450.0 && c.res[2] == 25.0 && c.trigger == .ColdHit
+    assert std.f64.abs(c.lasts_s - 7.2) < 1e-9 && std.f64.abs(c.gained - 1.3) < 1e-9 && c.per_s == 0.5
+    let gold = it.clone()
+    gold.base_name = "Golden Charm"
+    gold.unique_lines = ["Possessed by Spirit Of The Owl for 15 seconds on use"]
+    let .Some(owl) = charm_of(gold, 0.0, 0.0, 0.0, 0.0) else { assert false; return }
+    assert owl.lasts_s == 15.0 && owl.spirit.damage == 30.0 && owl.spirit.extra[2] == 0.20
+    // A line whose Spirit is not known yet is worth nothing.
+    assert !add_charm_line(mut owl, "Possessed by Spirit Of The [Azmeri Spirit] for 15 seconds on use")
+    it.base_name = "Ultimate Life Flask"
+    assert charm_of(it, 0.0, 0.0, 0.0, 0.0) is .None
+}

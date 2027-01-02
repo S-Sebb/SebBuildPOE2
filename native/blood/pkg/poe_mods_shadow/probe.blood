@@ -1,0 +1,138 @@
+// Credits one line both ways and measures what each does to a real hit.
+// "Today" is the live parser plus the live hit template. "Typed" is the modifier,
+// judged by `applies`, added to the same template. Neutral state: no charges,
+// nothing recent, standing still, full of nothing; the enemy is a unique boss.
+namespace sebbuild.poe_mods_shadow
+
+pub struct Case {
+    pub name: str,
+    pub skill: sebbuild.poe_types.SkillSpec,
+    pub weapon: sebbuild.poe_mods.ItemClass,
+    pub dual: bool,
+    pub open: Vec<bool>,
+    pub judged: sebbuild.poe_mods.Judged,
+    pub opts: sebbuild.poe_sim_hit.TemplateBuildOptions,
+    pub base: f64,
+}
+
+// Stats that reach the character whatever the skill. Compared as numbers.
+pub const PLAIN: [u16; 48] = [
+    sebbuild.poe_types.STAT_LIFE_FLAT, sebbuild.poe_types.STAT_LIFE_PCT, sebbuild.poe_types.STAT_MANA_FLAT, sebbuild.poe_types.STAT_MANA_PCT,
+    sebbuild.poe_types.STAT_ES_FLAT, sebbuild.poe_types.STAT_ES_PCT, sebbuild.poe_types.STAT_ARMOUR_FLAT, sebbuild.poe_types.STAT_ARMOUR_PCT,
+    sebbuild.poe_types.STAT_EVASION_FLAT, sebbuild.poe_types.STAT_EVASION_PCT, sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES,
+    sebbuild.poe_types.STAT_LIGHT_RES, sebbuild.poe_types.STAT_CHAOS_RES, sebbuild.poe_types.STAT_MAX_FIRE_RES, sebbuild.poe_types.STAT_MAX_COLD_RES,
+    sebbuild.poe_types.STAT_MAX_LIGHT_RES, sebbuild.poe_types.STAT_MAX_CHAOS_RES, sebbuild.poe_types.STAT_STR, sebbuild.poe_types.STAT_DEX,
+    sebbuild.poe_types.STAT_INT, sebbuild.poe_types.STAT_SPIRIT, sebbuild.poe_types.STAT_SPIRIT_PCT, sebbuild.poe_types.STAT_MOVE_SPEED,
+    sebbuild.poe_types.STAT_MANA_REGEN_PCT, sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, sebbuild.poe_types.STAT_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE,
+    sebbuild.poe_types.STAT_ITEM_RARITY, sebbuild.poe_types.STAT_MOM_PCT, sebbuild.poe_types.STAT_PHYS_DR_PCT, sebbuild.poe_types.STAT_INC_AOE,
+    sebbuild.poe_types.STAT_SPIRIT_RES_EFF, sebbuild.poe_types.STAT_STUN_THRESHOLD_INC, sebbuild.poe_types.STAT_POISON_MAG_INC, sebbuild.poe_types.STAT_INC_BLEED_MAG,
+    sebbuild.poe_types.STAT_IGNITE_MAG_INC, sebbuild.poe_types.STAT_SHOCK_MAG_INC, sebbuild.poe_types.STAT_AILMENT_MAG_INC, sebbuild.poe_types.STAT_IMPALE_MAG_INC,
+    sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, sebbuild.poe_types.STAT_PHYS_MANA_LEECH, sebbuild.poe_types.STAT_CRIT_DMG_TAKEN_RED_PCT, sebbuild.poe_types.STAT_MAX_RAGE,
+    sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES, sebbuild.poe_types.STAT_MAX_POWER_CHARGES, sebbuild.poe_types.STAT_INC_BLOCK, sebbuild.poe_types.STAT_CDR_INC,
+]
+
+fn base_stats() -> sebbuild.poe_types.StatBlock {
+    let s = sebbuild.poe_types.StatBlock.new()
+    s.add(sebbuild.poe_types.STAT_INC_GENERIC_DMG, 100.0)
+    s
+}
+
+fn damage_per_second(c: Case, stats: sebbuild.poe_types.StatBlock) -> f64 {
+    let none: Vec<sebbuild.poe_types.SupportEffect> = []
+    hit_rate(c, stats, none.view_of(), 1.0, 1.0)
+}
+
+pub fn damage_with(c: Case, stats: sebbuild.poe_types.StatBlock, sup: sebbuild.poe_types.SupportEffect) -> f64 {
+    let one: Vec<sebbuild.poe_types.SupportEffect> = [sup.clone()]
+    hit_rate(c, stats, one.view_of(), 1.0, 1.0)
+}
+
+fn hit_rate(c: Case, stats: sebbuild.poe_types.StatBlock, sups: [sebbuild.poe_types.SupportEffect], more: f64, more_speed: f64) -> f64 {
+    // Before mitigation: armour blocks a larger share of a smaller hit.
+    let opts = c.opts.clone()
+    opts.extra_more_damage_mult = more
+    opts.extra_more_attack_speed_mult = more_speed
+    let ws = sebbuild.poe_types.ResolvedWeaponSetStats {
+        weapon_set: 1u8, str_val: 100.0, dex_val: 100.0, int_val: 100.0, max_life: 2000.0, max_mana: 1000.0, max_es: 500.0,
+        armour: 1000.0, evasion: 1000.0, block_pct: 0.0, deflect_pct: 0.0, res: [0.0, 0.75, 0.75, 0.75, 0.0], max_res: [0.0, 0.75, 0.75, 0.75, 0.75],
+        spirit_total: 100.0, spirit_reserved: 0.0, move_speed_pct: 0.0, item_rarity_pct: 0.0, accuracy: 2000.0, keystone_flags: 0u64,
+        is_dual_wield: c.dual, weapon_aps: 1.5, weapon_crit_pct: 8.0, weapon_min: [100.0, 20.0, 20.0, 20.0, 20.0], weapon_max: [200.0, 40.0, 40.0, 40.0, 40.0],
+        stats: stats.clone(),
+    }
+    let eq = sebbuild.poe_types.EquippedSkill { name: c.skill.name.clone(), skill_id: c.skill.id, gem_lv: 15i32, quality: 0i32 }
+    let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, c.skill, eq, sups, sebbuild.poe_sim_hit.EnemyDefenseProfile.default_boss(82i32), opts)
+    let h = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    if h.attack_time_s <= 0.0 { return h.total_post_mit }
+    h.total_post_mit / h.attack_time_s
+}
+
+fn has_type(k: Corpus, s: sebbuild.poe_types.SkillSpec, name: str) -> bool {
+    if k.gems.skill_types.lookup(name) is .Some(t) { s.skill_types.has(t) } else { false }
+}
+
+pub fn make_cases(k: Corpus) -> Vec<Case> {
+    let want: Vec<(str, sebbuild.poe_mods.ItemClass, bool)> = [
+        ("Eviscerate", .TwoHandSword, false), ("Cyclone", .TwoHandSword, false), ("Shadow Assault", .Dagger, true),
+        ("Viper Strike", .Dagger, false), ("Dagger Stab", .Dagger, false), ("Comet", .Dagger, false),
+        ("Lightning Arrow", .Bow, false), ("Eviscerate", .OneHandSword, true),
+    ]
+    let on = sebbuild.poe_mods.Cond.EnemyRareOrUnique.bit() | sebbuild.poe_mods.Cond.EnemyUnique.bit()
+        | sebbuild.poe_mods.Cond.Stationary.bit() | sebbuild.poe_mods.Cond.EnemyInPresence.bit()
+    let out: Vec<Case> = []
+    for w in want {
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(k.gems, w.0) else { continue }
+        let s = k.gems.skills[id.to_u64()].clone()
+        let bit = w.1.bit()
+        let lit = on | (if w.2 { sebbuild.poe_mods.Cond.DualWielding.bit() } else { 0u64 }) | (if s.is_channelled { sebbuild.poe_mods.Cond.Channelling.bit() } else { 0u64 })
+        // A hit may or may not be critical, so that condition stays open.
+        let open = sebbuild.poe_mods.Cond.OnCriticalHit.bit()
+        let ctx = sebbuild.poe_mods.Context.of_skill(s, if s.is_attack { bit } else { 0u32 }, bit, lit, (lit | open) ^ std.u64.MAX)
+        ctx.counts = [1.0, 100.0, 100.0, 100.0, 82.0, 0.0, 0.0, 0.0, 0.0, 2000.0, 1000.0, 100.0, 0.0, 0.0]
+        let o = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        o.has_sword = (bit & 12u32) != 0u32
+        o.has_2h = (bit & (sebbuild.poe_mods.TWO_HAND_MELEE | sebbuild.poe_mods.RANGED)) != 0u32
+        o.has_two_hand_melee = (bit & sebbuild.poe_mods.TWO_HAND_MELEE) != 0u32
+        o.has_dagger = w.1 == .Dagger
+        o.has_bow = w.1 == .Bow
+        o.is_strike_skill = has_type(k, s, "Strike")
+        o.is_slam_skill = has_type(k, s, "Slam")
+        o.is_physical_skill = has_type(k, s, "Physical")
+        o.is_fire_skill = has_type(k, s, "Fire")
+        o.is_cold_skill = has_type(k, s, "Cold")
+        o.is_lightning_skill = has_type(k, s, "Lightning")
+        o.is_chaos_skill = has_type(k, s, "Chaos")
+        let held = sebbuild.poe_mods.Held { weapons: if w.2 { [w.1, w.1] } else { [w.1] }, offhand: 0u32, skills: s.skill_types, any: s.skill_types }
+        let c = Case { name: "${s.name}/${w.1}", skill: s, weapon: w.1, dual: w.2, open: k.gates.open(held), judged: k.catalog.judge(ctx), opts: o, base: 1.0 }
+        c.base = damage_per_second(c, base_stats())
+        out.push(c)
+    }
+    out
+}
+
+pub struct Credit {
+    pub dps: f64,              // ratio to the bare hit
+    pub plain: Vec<f64>,       // PLAIN stats granted
+}
+
+pub fn credit_today(c: Case, ops: [sebbuild.poe_types.StatDelta]) -> Credit {
+    let s = base_stats()
+    for d in ops { s.add(d.id, d.val) }
+    Credit { dps: damage_per_second(c, s) / c.base, plain: [sum_of(ops, p) for p in PLAIN] }
+}
+
+fn sum_of(ops: [sebbuild.poe_types.StatDelta], id: u16) -> f64 {
+    let v: f64 = 0.0
+    for d in ops { if d.id == id { v = v + d.val } }
+    v
+}
+
+pub fn credit_typed(c: Case, cat: sebbuild.poe_mods.Catalog, mods: [sebbuild.poe_mods.Modifier]) -> Credit {
+    let r = sebbuild.poe_mods.Resolved.new()
+    r.add(cat, c.judged, mods, 1u8)
+    let s = base_stats()
+    for i in 0u64..s.vals.len() { s.vals[i] = s.vals[i] + r.stats.vals[i] }
+    let none: Vec<sebbuild.poe_types.SupportEffect> = []
+    let more = r.more_of(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+    let speed = r.more_of(if c.skill.is_attack { sebbuild.poe_types.STAT_ATTACK_SPEED } else { sebbuild.poe_types.STAT_CAST_SPEED }) * r.more_of(sebbuild.poe_types.STAT_SKILL_SPEED)
+    Credit { dps: hit_rate(c, s, none.view_of(), more, speed) / c.base, plain: [r.stats.get(p) for p in PLAIN] }
+}

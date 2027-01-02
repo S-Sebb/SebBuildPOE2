@@ -1,0 +1,21 @@
+namespace sebbuild.poe_types
+
+/// The only custom modifier an exported PoB2 file may hold; see poe_export_core/pob_xml.blood.
+pub const POB_OFF_HAND_RULE: str = "You can wield Two-Handed Axes, Maces and Swords in one hand"
+
+priv fn grants_giants_blood(it: LiteralItem) -> bool {
+    if it.rarity != .Unique { return false }
+    if it.name == "The Bringer of Rain" { return true }
+    for line in it.unique_lines { if std.text.contains(norm_key(line), "giant's blood") { return true } }
+    false
+}
+
+/// The weapon sets (bit 0 for the first) where Giant's Blood lets a two-handed weapon be held
+/// in one hand and triples what it asks for: from the tree, a Flesh Crucible or a unique item.
+pub fn giants_blood_sets(st: BuildState, items: [LiteralItem]) -> u8 {
+    for it in items { if grants_giants_blood(it) { return 7u8 } }
+    for j in st.jewels { if j.kind == .FleshCrucible && norm_key(j.keystone_name) == "giant's blood" { return 7u8 } }
+    if st.shared_nodes.contains(KS_GIANTS_BLOOD) || st.disconnected_nodes.contains(KS_GIANTS_BLOOD) { return 7u8 }
+    (if st.ws1_nodes.contains(KS_GIANTS_BLOOD) { 1u8 } else { 0u8 }) | (if st.ws2_nodes.contains(KS_GIANTS_BLOOD) { 2u8 } else { 0u8 })
+        | (if st.ws3_nodes.contains(KS_GIANTS_BLOOD) { 4u8 } else { 0u8 })
+}

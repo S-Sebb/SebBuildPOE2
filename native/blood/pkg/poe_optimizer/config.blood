@@ -1,0 +1,4290 @@
+// Configuration, outcomes, shared state/eval helpers, and context builders for the
+// unified 10-stage PoE2 1.0+ Blood optimizer driver (`sebbuild.poe_optimizer`).
+// Zero `std.Unsafe`, zero `let mut`, zero `as` casts, zero block comments.
+namespace sebbuild.poe_optimizer
+
+pub struct OptimizeOptions {
+    pub fast: bool = false,
+    pub seed_from_results: bool = false,
+    pub skip_pob_ehp: bool = false,
+    pub no_upload: bool = true,
+    pub stage_filter: Option<i32> = .None,
+    pub progress_verbose: bool = false,
+    pub stream_stage_summary: bool = false,
+    pub threads: u64 = 1u64,
+    pub out_dir: Option<str> = .None,
+    pub stage_filters: Vec<i32> = Vec.new(),
+    pub results_json_override: str = "",
+    // Where a stage starts from. Every start keeps the predecessor's respec
+    // limits and passes the same gates.
+    start: StageStart = .Best,
+    // What top players combine. Empty without the data file.
+    ideas: Vec<PublicIdea> = [],
+}
+
+@derive(Copy, Eq, Show)
+pub enum StageStart {
+    // The strongest of the carried and freshly assembled candidates.
+    Best,
+    // The carried tree and skills with newly assembled stage gear.
+    FreshGear,
+    // Nothing carried. Only for stages without a respec limit.
+    Rebuild,
+    // As Best, but only the carried clear attack is allowed.
+    KeepClear,
+    // New gear with the other kind of off-hand: a weapon instead of a shield,
+    // or the reverse. Passives follow it, so one swap later cannot catch up.
+    OtherHand,
+}
+
+pub fn OptimizeOptions.fast_opts() -> OptimizeOptions {
+    OptimizeOptions {
+        fast: true,
+        seed_from_results: false,
+        skip_pob_ehp: true,
+        no_upload: true,
+        stage_filter: .None,
+        progress_verbose: false,
+        threads: 1u64,
+        out_dir: .None,
+        stage_filters: Vec.new<i32>(),
+        results_json_override: "",
+    }
+}
+
+pub fn OptimizeOptions.full_opts(threads: u64) -> OptimizeOptions {
+    OptimizeOptions {
+        fast: false,
+        seed_from_results: false,
+        skip_pob_ehp: false,
+        no_upload: true,
+        stage_filter: .None,
+        progress_verbose: true,
+        threads: if threads > 0u64 { threads } else { 4u64 },
+        out_dir: .None,
+        stage_filters: Vec.new<i32>(),
+        results_json_override: "",
+    }
+}
+
+pub fn OptimizeOptions.to_optimizer_config(opts: OptimizeOptions) -> sebbuild.poe_types.OptimizerConfig {
+    if opts.fast {
+        sebbuild.poe_types.OptimizerConfig.fast()
+    } else {
+        let w = if opts.threads > 0u64 { opts.threads.to_i32() } else { 1i32 }
+        sebbuild.poe_types.OptimizerConfig.full(w)
+    }
+}
+
+pub struct StageOptOutcome {
+    pub stage_result: sebbuild.poe_types.UnifiedStageResult,
+    pub archetype: str,
+    pub elapsed_ms: u64,
+    // Time on the work meter, the one the stage's limits count.
+    pub counted_ms: u64 = 0u64,
+    pub evals: u64,
+    pub carried_forward: bool,
+    pub basin_probes_run: i32,
+    pub basin_probes_improved: i32,
+    pub repair_passes_changed: i32,
+    pub warnings: Vec<str>,
+}
+
+pub struct BuildOptOutcome {
+    pub build_id: str,
+    pub results: sebbuild.poe_types.UnifiedBuildResults,
+    pub stage_outcomes: Vec<StageOptOutcome>,
+    pub results_json_path: str,
+    pub export_dir: str,
+    pub export_summary: Option<sebbuild.poe_export.ExportSummary>,
+    pub audit_report: Option<sebbuild.poe_types.UnifiedAuditReport>,
+    pub pob_ehp_passed: bool,
+    pub total_elapsed_ms: u64,
+}
+
+// ---------------------------------------------------------------------------
+// Core state & simulation helpers
+// ---------------------------------------------------------------------------
+
+pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    st.clone()
+}
+
+pub fn restore_asc_choices(
+    orig: sebbuild.poe_types.BuildState,
+    next: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
+    if !next.asc_choices.is_empty() || orig.asc_choices.is_empty() {
+        return clone_build_state(next)
+    }
+    if next.asc_nodes.len() != orig.asc_nodes.len() {
+        return clone_build_state(next)
+    }
+    for i in 0u64..orig.asc_nodes.len() {
+        if orig.asc_nodes[i] != next.asc_nodes[i] {
+            return clone_build_state(next)
+        }
+    }
+    let out = clone_build_state(next)
+    out.asc_choices = orig.asc_choices.clone()
+    out
+}
+
+pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {
+    let out = sebbuild.poe_opt_repairs.clone_sim_result(r)
+    out.spirit_total_ws1 = r.spirit_total_ws1
+    out.spirit_reserved_ws1 = r.spirit_reserved_ws1
+    out.spirit_total_ws2 = r.spirit_total_ws2
+    out.spirit_reserved_ws2 = r.spirit_reserved_ws2
+    out.has_ws_spirit = r.has_ws_spirit
+    out.def_ws1.net_fire_res_pct = r.def_ws1.net_fire_res_pct
+    out.def_ws1.net_cold_res_pct = r.def_ws1.net_cold_res_pct
+    out.def_ws1.net_light_res_pct = r.def_ws1.net_light_res_pct
+    out.def_ws1.net_chaos_res_pct = r.def_ws1.net_chaos_res_pct
+    out.def_ws2.net_fire_res_pct = r.def_ws2.net_fire_res_pct
+    out.def_ws2.net_cold_res_pct = r.def_ws2.net_cold_res_pct
+    out.def_ws2.net_light_res_pct = r.def_ws2.net_light_res_pct
+    out.def_ws2.net_chaos_res_pct = r.def_ws2.net_chaos_res_pct
+    out
+}
+
+pub fn min_net_chaos_res_pct(r: sebbuild.poe_types.SimResult) -> f64 {
+    std.f64.min(r.def_ws1.net_chaos_res_pct, r.def_ws2.net_chaos_res_pct)
+}
+
+pub fn state_meets_chaos_res_floor(
+    st: sebbuild.poe_types.BuildState,
+    r: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    if stage.min_chaos_res_pct <= 0.0 || is_ci_active(st) {
+        return true
+    }
+    min_net_chaos_res_pct(r) >= stage.min_chaos_res_pct - 1e-4
+}
+
+// Pillar 3 rejects failed casts even before the stage requires boss recovery.
+priv fn mana_sustainable(r: sebbuild.poe_types.SimResult) -> bool {
+    r.boss_oom_events == 0i32 && r.clear_oom_events == 0i32
+        && r.boss_timeline.oom_events == 0i32 && r.clear_timeline.oom_events == 0i32 && r.exp_timeline.oom_events == 0i32
+}
+
+fn damage_qualified(stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.SimResult) -> bool {
+    match stage.damage_benchmark {
+        .Some(b) => b.accepts(r),
+        .None => true,
+    }
+}
+
+fn stage_non_mana_gates_met(
+    st: sebbuild.poe_types.BuildState,
+    r: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    if !r.legal || !damage_qualified(stage, r) || !sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { return false }
+    // A build that still has Ascendancy points to spend is not finished.
+    if r.unspent_asc > 0i32 { return false }
+    if stage.min_fun_criteria > 0i32 && r.fun_criteria_met < stage.min_fun_criteria {
+        return false
+    }
+    if !state_meets_chaos_res_floor(st, r, stage) {
+        return false
+    }
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(r.survival()) {
+        return false
+    }
+    if stage.min_item_rarity > 0.0 && r.item_rarity_pct < stage.min_item_rarity - 0.5 {
+        return false
+    }
+    true
+}
+
+pub fn stage_gates_met(
+    st: sebbuild.poe_types.BuildState,
+    r: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    mana_sustainable(r) && stage_non_mana_gates_met(st, r, stage)
+}
+
+pub fn stage_budget_ok(
+    econ: sebbuild.poe_economy.EconomyDb,
+    st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    let (ok, _, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(econ, st, stage)
+    ok
+}
+
+pub fn stage_deadline_ms(
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+) -> u64 {
+    if cfg.is_fast {
+        4000u64
+    } else {
+        let base_s = if cfg.stage_time_budget_s > 0.0 { cfg.stage_time_budget_s } else { 85.0 }
+        let eff_s = if stage.stage_budget_floor_s > base_s { stage.stage_budget_floor_s } else { base_s }
+        (eff_s * 1000.0).to_u64()
+    }
+}
+
+// Later repairs fund mana, recovery, resistances, attributes and EHP. None of
+// them adds a missing charge generator, so a build whose main attack cannot
+// repeat is further from legal than one that merely breaks more of the rest.
+priv fn primary_runs(r: sebbuild.poe_types.SimResult) -> bool {
+    for e in r.legality_errors.view_of() {
+        if e.starts_with("Boss primary skill ") || e.starts_with("Clear primary skill ") || e.starts_with("Primary skill ") { return false }
+        // Nor does any of them change the kind of weapon, which an exchange of one item can spoil.
+        if e.ends_with(" incompatible with equipped weapon classes") { return false }
+    }
+    true
+}
+
+// Too little EHP can show as up to three errors: the minimum, the largest Physical hit and the
+// worst second of a fight.
+fn only_survival_missing(r: sebbuild.poe_types.SimResult) -> bool {
+    !r.legal && sebbuild.poe_opt_repairs.count_non_matching_viols(r, "ehp") == 0i32
+}
+
+// An illegal build has no objective. Its damage still tells a search which of two equally
+// flawed builds is nearer to working, such as a main attack that waits less for its charges.
+fn search_progress(r: sebbuild.poe_types.SimResult) -> f64 {
+    if r.legal { r.objective } else { polish_damage(r) }
+}
+
+// Shared ordering for incomplete and complete candidates. A hard deficit
+// precedes comfort or objective. Missing gates remain searchable and the
+// authoritative ledger is checked separately at each stage boundary.
+priv fn feasibility_order(
+    cand: sebbuild.poe_types.SimResult, best: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec, c_chaos: f64, b_chaos: f64,
+) -> Option<bool> {
+    if cand.legal != best.legal { return .Some(cand.legal) }
+    if !cand.legal && primary_runs(cand) != primary_runs(best) { return .Some(primary_runs(cand)) }
+    if !cand.legal && cand.legality_errors.len() != best.legality_errors.len() {
+        return .Some(cand.legality_errors.len() < best.legality_errors.len())
+    }
+    if mana_sustainable(cand) != mana_sustainable(best) { return .Some(mana_sustainable(cand)) }
+    if stage.budget_cap_div is .Some(cap) {
+        let c = std.f64.max(0.0, cand.total_cost_div - cap)
+        let b = std.f64.max(0.0, best.total_cost_div - cap)
+        if std.f64.abs(c - b) > 1e-6 { return .Some(c < b) }
+    }
+    if stage.require_ele_res_cap {
+        let c = std.f64.min(75.0, min_ele_res_for_sim(cand))
+        let b = std.f64.min(75.0, min_ele_res_for_sim(best))
+        if std.f64.abs(c - b) > 1e-4 { return .Some(c > b) }
+    }
+    if damage_qualified(stage, cand) != damage_qualified(stage, best) { return .Some(damage_qualified(stage, cand)) }
+    if stage.min_chaos_res_pct > 0.0 {
+        let c = std.f64.min(stage.min_chaos_res_pct, c_chaos)
+        let b = std.f64.min(stage.min_chaos_res_pct, b_chaos)
+        if std.f64.abs(c-b) > 1e-4 { return .Some(c > b) }
+    }
+    if stage.min_item_rarity > 0.0 {
+        let c = std.f64.min(stage.min_item_rarity - 0.5, cand.item_rarity_pct)
+        let b = std.f64.min(stage.min_item_rarity - 0.5, best.item_rarity_pct)
+        if std.f64.abs(c-b) > 1e-4 { return .Some(c > b) }
+    }
+    if stage.min_pob_ehp > 0.0 {
+        let c = stage.meets_ehp_floor(cand.survival())
+        let b = stage.meets_ehp_floor(best.survival())
+        if c != b { return .Some(c) }
+        if !c && std.f64.abs(cand.survival() - best.survival()) > 1e-4 { return .Some(cand.survival() > best.survival()) }
+    }
+    let cm = std.num.min(stage.min_fun_criteria, cand.fun_criteria_met)
+    let bm = std.num.min(stage.min_fun_criteria, best.fun_criteria_met)
+    if cm != bm { return .Some(cm > bm) }
+    .None
+}
+
+pub fn is_strictly_better_opt(
+    cand: sebbuild.poe_types.SimResult,
+    best: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    tol: f64,
+) -> bool {
+    if feasibility_order(cand, best, stage, min_net_chaos_res_pct(cand), min_net_chaos_res_pct(best)) is .Some(take) { return take }
+    search_progress(cand) > search_progress(best) + tol
+}
+
+pub fn is_strictly_better_for_stage(
+    cand_st: sebbuild.poe_types.BuildState,
+    cand: sebbuild.poe_types.SimResult,
+    best_st: sebbuild.poe_types.BuildState,
+    best: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+    tol: f64,
+) -> bool {
+    if state_feasibility_order(cand_st, cand, best_st, best, stage) is .Some(take) { return take }
+    search_progress(cand) > search_progress(best) + tol
+}
+
+priv fn state_feasibility_order(
+    cand_st: sebbuild.poe_types.BuildState, cand: sebbuild.poe_types.SimResult,
+    best_st: sebbuild.poe_types.BuildState, best: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> Option<bool> {
+    // The simulator scores any main skill. A stage that names the ones it allows is only
+    // met by those, so an item or passive that makes them unusable is never an improvement.
+    let allowed = stage_primary_skills_allowed_opt(cand_st, stage)
+    if allowed != stage_primary_skills_allowed_opt(best_st, stage) { return .Some(allowed) }
+    if cand.legal && best.legal && stage.min_boots_ms > 0.0 {
+        let meets = sebbuild.poe_opt_repairs.boots_meet_floor(cand_st, stage)
+        if meets != sebbuild.poe_opt_repairs.boots_meet_floor(best_st, stage) {
+            // Fixing one floor must not trade away a different satisfied floor.
+            if !meets { return .Some(false) }
+            if stage.min_item_rarity > 0.0 && best.item_rarity_pct >= stage.min_item_rarity - 0.5
+                && cand.item_rarity_pct < stage.min_item_rarity - 0.5 { return .Some(false) }
+            if stage.meets_ehp_floor(best.survival()) && !stage.meets_ehp_floor(cand.survival()) { return .Some(false) }
+            if state_meets_chaos_res_floor(best_st, best, stage) && !state_meets_chaos_res_floor(cand_st, cand, stage) { return .Some(false) }
+            return .Some(cand.fun_criteria_met >= std.num.min(best.fun_criteria_met, stage.min_fun_criteria) && mana_sustainable(cand) && (!damage_qualified(stage, best) || damage_qualified(stage, cand)))
+        }
+    }
+    let c = if is_ci_active(cand_st) { stage.min_chaos_res_pct } else { min_net_chaos_res_pct(cand) }
+    let b = if is_ci_active(best_st) { stage.min_chaos_res_pct } else { min_net_chaos_res_pct(best) }
+    feasibility_order(cand, best, stage, c, b)
+
+}
+
+/// True when BOTH Boss DPS AND Clear DPS drop below `ref * ratio` simultaneously.
+pub fn is_dual_dps_regression(
+    cand: sebbuild.poe_types.SimResult,
+    ref_boss: f64,
+    ref_clear: f64,
+    ratio: f64,
+) -> bool {
+    ref_boss > 0.0
+        && ref_clear > 0.0
+        && cand.boss_dps < ref_boss * ratio
+        && cand.clear_dps < ref_clear * ratio
+}
+
+pub fn reconcile_travel_attrs(st: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, bool) {
+    if st.travel_attrs.is_empty() {
+        return (clone_build_state(st), false)
+    }
+    let kept = Vec.with_capacity<(i32, sebbuild.poe_types.TravelAttr)>(st.travel_attrs.len())
+    let pruned = false
+    for pair in st.travel_attrs.view_of() {
+        let nid = pair.0
+        let alloc = is_node_in_slice(st.shared_nodes.view_of(), nid)
+            || is_node_in_slice(st.ws1_nodes.view_of(), nid)
+            || is_node_in_slice(st.ws2_nodes.view_of(), nid)
+            || is_node_in_slice(st.ws3_nodes.view_of(), nid)
+            || is_node_in_slice(st.disconnected_nodes.view_of(), nid)
+        if alloc {
+            kept.push((nid, pair.1))
+        } else {
+            pruned = true
+        }
+    }
+    if pruned {
+        let out = clone_build_state(st)
+        out.travel_attrs = kept
+        (out, true)
+    } else {
+        (clone_build_state(st), false)
+    }
+}
+
+pub fn travel_attrs_missing_any(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    st: sebbuild.poe_types.BuildState,
+) -> bool {
+    let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(
+        csr, st, stage_has_ws3(st),
+    )
+    for tn in tnodes.view_of() {
+        let found = for pair in st.travel_attrs.view_of() {
+            if pair.0 == tn.nid { break true }
+        } else {
+            false
+        }
+        if !found {
+            return true
+        }
+    }
+    false
+}
+
+/// Compute exact minimum attribute margin (`min(avail - req)`) across all active
+/// weapon sets and all attributes that have a positive requirement (> 0).
+/// Returns `999999i32` when no attribute requirement is active.
+pub fn compute_min_attr_margin_from_ws(
+    gem_db: sebbuild.poe_gems.GemDB,
+    state: sebbuild.poe_types.BuildState,
+    ws_stats: [sebbuild.poe_types.ResolvedWeaponSetStats],
+) -> i32 {
+    if ws_stats.len() == 0u64 {
+        return 999999i32
+    }
+    let has3 = stage_has_ws3(state)
+    let eq_reqs = sebbuild.poe_opt_travel_gems.calc_eq_reqs_at_level(state.items.view_of(), has3, state.char_lv)
+    let min_margin = 999999i32
+    for w in ws_stats {
+        let wc = w.clone()
+        let ws_s = sebbuild.poe_types.floor_f64(wc.str_val + 1e-9).to_i32()
+        let ws_d = sebbuild.poe_types.floor_f64(wc.dex_val + 1e-9).to_i32()
+        let ws_i = sebbuild.poe_types.floor_f64(wc.int_val + 1e-9).to_i32()
+        let single_ws = [wc]
+        let (wrs, wrd, wri) = sebbuild.poe_opt_travel_gems.calc_required_attrs(
+            gem_db, state, single_ws, eq_reqs.view_of(),
+        )
+        if wrs > 0i32 && (ws_s - wrs) < min_margin { min_margin = ws_s - wrs }
+        if wrd > 0i32 && (ws_d - wrd) < min_margin { min_margin = ws_d - wrd }
+        if wri > 0i32 && (ws_i - wri) < min_margin { min_margin = ws_i - wri }
+    }
+    min_margin
+}
+
+/// Resolve weapon-set stats for all active weapon sets (WS1, WS2, and WS3 when active).
+pub fn resolve_active_ws_stats_for_state(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_types.ResolvedWeaponSetStats> {
+    let hydrated = sebbuild.poe_sim.hydrate_state_for_eval(world, state)
+    resolve_hydrated_ws_stats(world, spec, stage, hydrated)
+}
+
+fn resolve_hydrated_ws_stats(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    hydrated: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_types.ResolvedWeaponSetStats> {
+    let has3 = stage_has_ws3(hydrated)
+    let cls = if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name }
+    let (camp_deltas, _) = sebbuild.poe_sim.collect_campaign_deltas(hydrated, stage)
+    let n_ws: u8 = if has3 { 3u8 } else { 2u8 }
+    let out = Vec.with_capacity<sebbuild.poe_types.ResolvedWeaponSetStats>(n_ws.to_u64())
+    for ws_u in 1u8..(n_ws + 1u8) {
+        let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_class_tree_stats(world, cls, hydrated, ws_u)
+        let jewel_ws = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, ws_u)
+        let prims_ws = sebbuild.poe_sim.collect_timed_uniques(hydrated, ws_u)
+        out.push(sebbuild.poe_sim_stats.resolve_ws_stats(
+            hydrated, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        ))
+    }
+    out
+}
+
+pub fn min_attr_margin_for_state(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+) -> i32 {
+    let ws_stats = resolve_active_ws_stats_for_state(world, spec, stage, state)
+    compute_min_attr_margin_from_ws(world.gems, state, ws_stats.view_of())
+}
+
+/// Same as `reconcile_travel_attrs_for_world`, but respects `prev_opt`'s
+/// `max_respec_from_prev` budget before accepting flips on already-assigned travel nodes.
+/// Missing travel nodes are still populated so `travel_attrs` covers every allocated node.
+pub fn restore_prev_travel_attrs_for_state(
+    prev_state: sebbuild.poe_types.BuildState,
+    cand: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    if prev_state.travel_attrs.is_empty() || cand.travel_attrs.is_empty() {
+        return (clone_build_state(cand), false)
+    }
+    let out = clone_build_state(cand)
+    let changed = false
+    for i in 0u64..out.travel_attrs.len() {
+        let (nid, cur_attr) = out.travel_attrs[i]
+        for pair in prev_state.travel_attrs.view_of() {
+            if pair.0 == nid {
+                if pair.1 != cur_attr {
+                    out.travel_attrs[i] = (nid, pair.1)
+                    changed = true
+                }
+                break
+            }
+        }
+    }
+    (out, changed)
+}
+
+pub fn reconcile_travel_attrs_for_world_with_prev(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    reconcile_travel_prepared(world, csr, spec, stage, prev_opt, st, gear)
+}
+
+fn reconcile_travel_prepared(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+    gear: sebbuild.poe_sim.PreparedGear,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    let (pruned, pruned_chg) = reconcile_travel_attrs(st)
+    let has3 = stage_has_ws3(pruned)
+    let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(
+        csr, pruned, has3,
+    )
+    if tnodes.is_empty() {
+        return (pruned, pruned_chg)
+    }
+    let seeded = clone_build_state(pruned)
+    let seeded_chg = pruned_chg
+    let locked = sebbuild.poe_validators.locks_retained_travel(stage.stage_num)
+    if locked && prev_opt is .Some(prev) {
+        if sebbuild.poe_opt_travel_gems.seed_retained_travel(prev.state, tnodes.view_of(), mut seeded) {
+            seeded_chg = true
+        }
+    }
+    let has_respec_limit = !locked && (match (prev_opt, stage.max_respec_from_prev) {
+        (.Some(prev), .Some(_)) => {
+            for tn in tnodes.view_of() {
+                let in_cur = for pair in seeded.travel_attrs.view_of() {
+                    if pair.0 == tn.nid { break true }
+                } else {
+                    false
+                }
+                if !in_cur {
+                    for pair in prev.state.travel_attrs.view_of() {
+                        if pair.0 == tn.nid {
+                            seeded.travel_attrs.push((tn.nid, pair.1))
+                            seeded_chg = true
+                            break
+                        }
+                    }
+                }
+            }
+            true
+        },
+        _ => false,
+    })
+    let missing_any = for tn in tnodes.view_of() {
+        let found = for pair in seeded.travel_attrs.view_of() {
+            if pair.0 == tn.nid { break true }
+        } else {
+            false
+        }
+        if !found { break true }
+    } else {
+        false
+    }
+    let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, seeded, gear)
+    let ws_stats = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
+    let cur_min_margin = compute_min_attr_margin_from_ws(world.gems, seeded, ws_stats.view_of())
+    let need_margin_repair = cur_min_margin <= 0i32
+    if !missing_any && !need_margin_repair && (!has_respec_limit || !respec_exceeded_with_csr(prev_opt, stage, seeded, csr)) {
+        return (seeded, seeded_chg)
+    }
+    if locked && prev_opt is .Some(prev) {
+        let (planned, _) = reconcile_travel_with_lock(world, csr, spec, stage, seeded, gear, sebbuild.poe_opt_travel_gems.allocated_travel_attrs(prev.state).view_of(), .Some(0i32))
+        return (planned, planned.travel_attrs != st.travel_attrs)
+    }
+    let (rec_st, rec_chg) = reconcile_travel_with_lock(world, csr, spec, stage, seeded, gear, [], .None)
+    if has_respec_limit && respec_exceeded_with_csr(prev_opt, stage, rec_st, csr) {
+        match prev_opt {
+            .Some(prev) => {
+                // Retry against the predecessor with only the points left
+                // after refunds, set transfers and any change of anoint.
+                let budget = sebbuild.poe_opt_travel_gems.remaining_travel_flips(
+                    .Some(prev.state.clone()), seeded, stage.max_respec_from_prev,
+                )
+                if budget is .Some(n) && n > 0i32 {
+                    let attrs = sebbuild.poe_opt_travel_gems.allocated_travel_attrs(prev.state)
+                    let (limited, _) = reconcile_travel_with_lock(world, csr, spec, stage, seeded, gear, attrs.view_of(), budget)
+                    if !respec_exceeded_with_csr(prev_opt, stage, limited, csr) {
+                        return (limited, limited.travel_attrs != st.travel_attrs)
+                    }
+                }
+                let (restored, rest_chg) = restore_prev_travel_attrs_for_state(prev.state, rec_st)
+                if rest_chg && !respec_exceeded_with_csr(prev_opt, stage, restored, csr) {
+                    // The respec limit may undo every proposed flip. Only a
+                    // net change to the original map invalidates its audits.
+                    let changed = restored.travel_attrs != st.travel_attrs
+                    return (restored, changed)
+                }
+            },
+            .None => (),
+        }
+        if !respec_exceeded_with_csr(prev_opt, stage, seeded, csr) {
+            return (seeded, seeded_chg)
+        }
+        return (pruned, pruned_chg)
+    }
+    if rec_chg {
+        (rec_st, true)
+    } else {
+        (seeded, seeded_chg)
+    }
+}
+
+pub fn reconcile_travel_attrs_for_world(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    reconcile_travel_with_lock(world, csr, spec, stage, st, sebbuild.poe_sim.prepare_gear(world, st), [], .None)
+}
+
+priv fn reconcile_travel_with_lock(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    gear: sebbuild.poe_sim.PreparedGear,
+    prior_attrs: [(i32, sebbuild.poe_types.TravelAttr)],
+    flip_budget: Option<i32>,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    let (pruned, pruned_chg) = reconcile_travel_attrs(st)
+    let has3 = stage_has_ws3(pruned)
+    let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(
+        csr, pruned, has3,
+    )
+    if tnodes.is_empty() {
+        return (pruned, pruned_chg)
+    }
+    let missing_any = for tn in tnodes.view_of() {
+        let found = for pair in pruned.travel_attrs.view_of() {
+            if pair.0 == tn.nid { break true }
+        } else {
+            false
+        }
+        if !found { break true }
+    } else {
+        false
+    }
+    let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, pruned, gear)
+    let ws_stats = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
+    let cur_min_margin = compute_min_attr_margin_from_ws(world.gems, pruned, ws_stats.view_of())
+    let need_margin_repair = cur_min_margin <= 0i32
+    if !missing_any && !need_margin_repair {
+        return (pruned, pruned_chg)
+    }
+    let affs = hydrated_ws_attr_affines(world, spec, stage, hydrated)
+    let buf = sebbuild.poe_opt_travel_gems.attr_margin_buffer(stage)
+    let tm_in = sebbuild.poe_opt_travel_gems.TravelPlanInput {
+        stage: stage.clone(),
+        allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+        travel_nodes: tnodes.clone(),
+        ws_affines: affs,
+        skills: pruned.skills.clone(),
+        prev_travel_map: if flip_budget is .None { pruned.travel_attrs.clone() } else { prior_attrs.to_vec() },
+        lock_prev_travel: flip_budget == .Some(0i32),
+        max_travel_flips: flip_budget,
+        attr_safety_margin: if buf > 1i32 { buf } else { 1i32 },
+        use_progression_planner: true,
+        has_ws3: has3,
+    }
+    let planned = sebbuild.poe_opt_travel_gems.plan_travel_map_compute(world.gems, tm_in)
+    let filled = Vec.with_capacity<(i32, sebbuild.poe_types.TravelAttr)>(tnodes.len())
+    for tn in tnodes.view_of() {
+        let from_plan: Option<sebbuild.poe_types.TravelAttr> = for pair in planned.view_of() {
+            if pair.0 == tn.nid { break .Some(pair.1) }
+        } else {
+            .None
+        }
+        match from_plan {
+            .Some(attr) => filled.push((tn.nid, attr)),
+            .None => {
+                let from_prev: Option<sebbuild.poe_types.TravelAttr> = for pair in pruned.travel_attrs.view_of() {
+                    if pair.0 == tn.nid { break .Some(pair.1) }
+                } else {
+                    .None
+                }
+                match from_prev {
+                    .Some(attr) => filled.push((tn.nid, attr)),
+                    .None => filled.push((tn.nid, .Str)),
+                }
+            },
+        }
+    }
+    let map_changed = filled.len() != pruned.travel_attrs.len()
+    if !map_changed {
+        for i in 0u64..filled.len() {
+            if filled[i].0 != pruned.travel_attrs[i].0 || filled[i].1 != pruned.travel_attrs[i].1 {
+                map_changed = true
+                break
+            }
+        }
+    }
+    if !missing_any && !map_changed {
+        return (pruned, pruned_chg)
+    }
+    let out = clone_build_state(pruned)
+    out.travel_attrs = filled
+    if !missing_any {
+        let (updated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, out, gear)
+        let new_ws = resolve_hydrated_ws_stats(world, spec, stage, updated)
+        let new_margin = compute_min_attr_margin_from_ws(world.gems, out, new_ws.view_of())
+        if new_margin <= cur_min_margin {
+            return (pruned, pruned_chg)
+        }
+    }
+    (out, true)
+}
+
+pub fn derive_armour_archetype(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    st: sebbuild.poe_types.BuildState,
+    fallback: str,
+) -> str {
+    for it in st.items.view_of() {
+        if it.slot == .Body {
+            match item_db.find_base(it.base_name) {
+                .Some(bid) => {
+                    let bdef = item_db.bases[bid.to_u64()]
+                    let dtag = sebbuild.poe_items.armour_defence_tag(bdef)
+                    if !dtag.is_empty() {
+                        return dtag
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    fallback.clone()
+}
+
+// tree-1.0.0.json:50042 grants a third passive tree even before its first
+// allocation or weapon. Keep gear and skill availability checks separate.
+pub fn has_third_passive_tree(st: sebbuild.poe_types.BuildState) -> bool {
+    st.asc_nodes.contains(sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) || stage_has_ws3(st)
+}
+
+pub fn stage_has_ws3(st: sebbuild.poe_types.BuildState) -> bool {
+    if st.ws3_nodes.len() > 0u64 {
+        return true
+    }
+    for it in st.items.view_of() {
+        if it.slot == .Weapon3 || it.slot == .Offhand3 {
+            return true
+        }
+    }
+    false
+}
+
+pub fn has_equipped_weapon3(st: sebbuild.poe_types.BuildState) -> bool {
+    for it in st.items.view_of() {
+        if it.slot == .Weapon3 && (!it.base_name.is_empty() || !it.name.is_empty()) {
+            return true
+        }
+    }
+    false
+}
+
+fn is_quiver_item(cat: sebbuild.poe_catalog.Catalog, it: sebbuild.poe_types.LiteralItem) -> bool {
+    let low_base = sebbuild.poe_opt_tree_rules.to_ascii_lower(it.base_name)
+    if sebbuild.poe_opt_tree_rules.str_contains(low_base, "quiver") {
+        return true
+    }
+    match sebbuild.poe_catalog.get_base_def(cat, it.base_name) {
+        .Some(bd) => sebbuild.poe_opt_tree_rules.str_contains(
+            sebbuild.poe_opt_tree_rules.to_ascii_lower(bd.item_class),
+            "quiver",
+        ),
+        .None => false,
+    }
+}
+
+fn is_shield_item(cat: sebbuild.poe_catalog.Catalog, it: sebbuild.poe_types.LiteralItem) -> bool {
+    let low_base = sebbuild.poe_opt_tree_rules.to_ascii_lower(it.base_name)
+    if sebbuild.poe_opt_tree_rules.str_contains(low_base, "shield")
+        || sebbuild.poe_opt_tree_rules.str_contains(low_base, "buckler")
+        || sebbuild.poe_opt_tree_rules.str_contains(low_base, "targe")
+    {
+        return true
+    }
+    match sebbuild.poe_catalog.get_base_def(cat, it.base_name) {
+        .Some(bd) => {
+            let cls_low = sebbuild.poe_opt_tree_rules.to_ascii_lower(bd.item_class)
+            sebbuild.poe_opt_tree_rules.str_contains(cls_low, "shield")
+                || sebbuild.poe_opt_tree_rules.str_contains(cls_low, "buckler")
+        },
+        .None => false,
+    }
+}
+
+pub fn is_ci_active(st: sebbuild.poe_types.BuildState) -> bool {
+    for n in st.shared_nodes.view_of() {
+        if n == sebbuild.poe_types.KS_CHAOS_INOCULATION { return true }
+    }
+    for n in st.ws1_nodes.view_of() {
+        if n == sebbuild.poe_types.KS_CHAOS_INOCULATION { return true }
+    }
+    false
+}
+
+/// Detect Blood Magic via keystone `51749` (shared/ws/asc) or Blood Price / Blood Magic uniques.
+pub fn state_has_blood_magic(st: sebbuild.poe_types.BuildState) -> bool {
+    if is_node_in_slice(st.shared_nodes.view_of(), 51749i32)
+        || is_node_in_slice(st.ws1_nodes.view_of(), 51749i32)
+        || is_node_in_slice(st.ws2_nodes.view_of(), 51749i32)
+        || is_node_in_slice(st.ws3_nodes.view_of(), 51749i32)
+        || is_node_in_slice(st.asc_nodes.view_of(), 51749i32)
+    {
+        return true
+    }
+    for it in st.items.view_of() {
+        let nk = sebbuild.poe_types.norm_key(it.name)
+        if nk == "blood price" {
+            return true
+        }
+        for ul in it.unique_lines.view_of() {
+            let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
+            if sebbuild.poe_opt_tree_rules.str_contains(ulow, "blood magic")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "spend life instead of mana")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn is_node_in_slice(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+pub fn total_stage_respec_with_csr(
+    prev_st: sebbuild.poe_types.BuildState,
+    cur_st: sebbuild.poe_types.BuildState,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+) -> i32 {
+    sebbuild.poe_validators.measure_stage_respec_with_csr(prev_st, cur_st, csr).respec_points
+}
+
+pub fn respec_exceeded_with_csr(
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    stage: sebbuild.poe_types.StageSpec,
+    cand_st: sebbuild.poe_types.BuildState,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+) -> bool {
+    match prev_opt {
+        .None => false,
+        .Some(prev) => {
+            let locked = sebbuild.poe_validators.locks_retained_travel(stage.stage_num)
+            if !locked && stage.max_respec_from_prev is .None { return false }
+            let report = sebbuild.poe_validators.measure_stage_respec_with_csr(prev.state, cand_st, csr)
+            if locked && report.travel_flip_count > 0i32 { return true }
+            match stage.max_respec_from_prev {
+                .None => false,
+                .Some(lim) => report.respec_points > lim,
+            }
+        },
+    }
+}
+
+pub fn total_stage_respec_raw(
+    prev_st: sebbuild.poe_types.BuildState,
+    cur_st: sebbuild.poe_types.BuildState,
+) -> i32 {
+    let empty_map = std.Map.new<i32, i32>()
+    sebbuild.poe_validators.measure_stage_respec_with_map(prev_st, cur_st, empty_map).respec_points
+}
+
+pub fn respec_exceeded(
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    stage: sebbuild.poe_types.StageSpec,
+    cand_st: sebbuild.poe_types.BuildState,
+) -> bool {
+    match prev_opt {
+        .None => false,
+        .Some(prev) => {
+            let locked = sebbuild.poe_validators.locks_retained_travel(stage.stage_num)
+            if !locked && stage.max_respec_from_prev is .None { return false }
+            let report = sebbuild.poe_validators.measure_stage_respec_with_map(prev.state, cand_st, std.Map.new<i32, i32>())
+            if locked && report.travel_flip_count > 0i32 { return true }
+            match stage.max_respec_from_prev {
+                .None => false,
+                .Some(lim) => report.respec_points > lim,
+            }
+        },
+    }
+}
+
+pub fn build_eval_snapshot(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+    res: sebbuild.poe_types.SimResult,
+) -> sebbuild.poe_opt_travel_gems.EvalSnapshot {
+    let hydrated = sebbuild.poe_sim.hydrate_state_for_eval(world, state)
+    let bundle = world.tree_bundle_for_class(
+        if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name },
+    )
+    let (_, tree_ws1, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 1u8, sebbuild.poe_sim.open_passive_gates(world, hydrated, 1u8).view_of())
+    let (_, tree_ws2, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 2u8, sebbuild.poe_sim.open_passive_gates(world, hydrated, 2u8).view_of())
+    let jewel_ws1 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 1u8)
+    let jewel_ws2 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 2u8)
+    let (camp_deltas, _) = sebbuild.poe_sim.collect_campaign_deltas(hydrated, stage)
+    let prims_ws1 = sebbuild.poe_sim.collect_timed_uniques(hydrated, 1u8)
+    let prims_ws2 = sebbuild.poe_sim.collect_timed_uniques(hydrated, 2u8)
+    let ws1 = sebbuild.poe_sim_stats.resolve_ws_stats(
+        hydrated, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(),
+    )
+    let ws2 = sebbuild.poe_sim_stats.resolve_ws_stats(
+        hydrated, 2u8, tree_ws2.view_of(), jewel_ws2.view_of(), camp_deltas.view_of(), prims_ws2.pre_deltas.view_of(),
+    )
+    let has3 = stage_has_ws3(hydrated)
+    let ws_stats = Vec.with_capacity<sebbuild.poe_types.ResolvedWeaponSetStats>(if has3 { 3u64 } else { 2u64 })
+    ws_stats.push(ws1)
+    ws_stats.push(ws2)
+    if has3 {
+        let (_, tree_ws3, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 3u8, sebbuild.poe_sim.open_passive_gates(world, hydrated, 3u8).view_of())
+        let jewel_ws3 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 3u8)
+        let prims_ws3 = sebbuild.poe_sim.collect_timed_uniques(hydrated, 3u8)
+        let ws3 = sebbuild.poe_sim_stats.resolve_ws_stats(
+            hydrated, 3u8, tree_ws3.view_of(), jewel_ws3.view_of(), camp_deltas.view_of(), prims_ws3.pre_deltas.view_of(),
+        )
+        ws_stats.push(ws3)
+    }
+
+    let has_attr = false
+    let has_mana = false
+    for e in res.legality_errors.view_of() {
+        let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(e)
+        if sebbuild.poe_opt_tree_rules.str_contains(low, "attr")
+            || sebbuild.poe_opt_tree_rules.str_contains(low, "strength")
+            || sebbuild.poe_opt_tree_rules.str_contains(low, "dexterity")
+            || sebbuild.poe_opt_tree_rules.str_contains(low, "intelligence")
+        {
+            has_attr = true
+        }
+        if sebbuild.poe_opt_tree_rules.str_contains(low, "mana") {
+            has_mana = true
+        }
+    }
+
+    sebbuild.poe_opt_travel_gems.EvalSnapshot {
+        legal: res.legal,
+        objective: res.objective,
+        fun_met: res.fun_criteria_met,
+        has_attr_violation: has_attr,
+        has_mana_violation: has_mana,
+        violation_count: res.legality_errors.len().to_i32(),
+        ws_stats: ws_stats,
+    }
+}
+
+pub fn min_ws_attrs_from_snap(
+    snap: sebbuild.poe_opt_travel_gems.EvalSnapshot,
+) -> (i32, i32, i32) {
+    sebbuild.poe_opt_travel_gems.min_ws_attrs(snap.ws_stats.view_of())
+}
+
+// ---------------------------------------------------------------------------
+// Tree SplitState conversions (raw IDs <-> CSR BitSet88)
+// ---------------------------------------------------------------------------
+
+pub fn raw_ids_to_bitset(
+    raw_to_idx: std.Map<i32, i32>,
+    raw_ids: [i32],
+) -> sebbuild.poe_types.BitSet88 {
+    let bs = sebbuild.poe_types.BitSet88.empty()
+    for nid in raw_ids {
+        match raw_to_idx.lookup(nid) {
+            .Some(idx) => {
+                if idx >= 0i32 && idx.to_u64() < sebbuild.poe_types.MAX_NODES {
+                    sebbuild.poe_types.BitSet88.set(mut bs, idx.to_u64())
+                }
+            },
+            .None => (),
+        }
+    }
+    bs
+}
+
+pub fn bitset_to_raw_ids(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    bs: sebbuild.poe_types.BitSet88,
+) -> Vec<i32> {
+    let idxs = sebbuild.poe_types.BitSet88.to_indices(bs)
+    let out = Vec.with_capacity<i32>(idxs.len())
+    for idx in idxs.view_of() {
+        if idx >= 0i32 && idx.to_u64() < csr.raw_ids.len() {
+            out.push(csr.raw_ids[idx.to_u64()])
+        }
+    }
+    out
+}
+
+pub fn raw_ids_to_idxs(
+    raw_to_idx: std.Map<i32, i32>,
+    raw_ids: [i32],
+) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(raw_ids.len())
+    for nid in raw_ids {
+        match raw_to_idx.lookup(nid) {
+            .Some(idx) => {
+                if idx >= 0i32 { out.push(idx) }
+            },
+            .None => (),
+        }
+    }
+    out
+}
+
+pub fn idxs_to_raw_ids(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    idxs: [i32],
+) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(idxs.len())
+    for idx in idxs {
+        if idx >= 0i32 && idx.to_u64() < csr.raw_ids.len() {
+            out.push(csr.raw_ids[idx.to_u64()])
+        }
+    }
+    out
+}
+
+pub fn build_tree_split_state(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    st: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_opt_tree_rules.TreeSplitState {
+    sebbuild.poe_opt_tree_rules.TreeSplitState {
+        shared: raw_ids_to_bitset(bundle.raw_id_to_idx, st.shared_nodes.view_of()),
+        ws1: raw_ids_to_bitset(bundle.raw_id_to_idx, st.ws1_nodes.view_of()),
+        ws2: raw_ids_to_bitset(bundle.raw_id_to_idx, st.ws2_nodes.view_of()),
+        ws3: raw_ids_to_bitset(bundle.raw_id_to_idx, st.ws3_nodes.view_of()),
+        disconnected: raw_ids_to_bitset(bundle.raw_id_to_idx, st.disconnected_nodes.view_of()),
+        has_ws3: has_third_passive_tree(st),
+    }
+}
+
+pub fn apply_tree_split_state(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    st: sebbuild.poe_types.BuildState,
+    ts: sebbuild.poe_opt_tree_rules.TreeSplitState,
+) -> sebbuild.poe_types.BuildState {
+    let out = clone_build_state(st)
+    out.shared_nodes = bitset_to_raw_ids(bundle.csr, ts.shared)
+    out.ws1_nodes = bitset_to_raw_ids(bundle.csr, ts.ws1)
+    out.ws2_nodes = bitset_to_raw_ids(bundle.csr, ts.ws2)
+    out.ws3_nodes = bitset_to_raw_ids(bundle.csr, ts.ws3)
+    out.disconnected_nodes = bitset_to_raw_ids(bundle.csr, ts.disconnected)
+    out
+}
+
+pub fn is_state_hygiene_valid(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> bool {
+    let ts = build_tree_split_state(bundle, st)
+    let eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, st.asc_nodes.view_of())
+    let ws_cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, st.asc_nodes.view_of())
+    sebbuild.poe_opt_tree_rules.is_tree_split_hygiene_valid(bundle.csr, ts, eff_bud, ws_cap)
+}
+
+// ---------------------------------------------------------------------------
+// Context builders for sub-package optimizers
+// ---------------------------------------------------------------------------
+
+pub fn collect_asc_start_nodes(raw: sebbuild.poe_tree_data.RawTreeData) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for nd in raw.nodes.view_of() {
+        if nd.is_ascendancy_start {
+            out.push(nd.raw_id)
+        }
+    }
+    out
+}
+
+priv fn subtree_notable_ids(raw: sebbuild.poe_tree_data.RawTreeData, nodes: [i32]) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for nid in nodes {
+        match raw.id_to_raw_idx.lookup(nid) {
+            .Some(ri) => {
+                if ri >= 0i32 && ri.to_u64() < raw.nodes.len() && raw.nodes[ri.to_u64()].is_notable {
+                    out.push(nid)
+                }
+            },
+            .None => (),
+        }
+    }
+    out
+}
+
+priv fn order_asc_subtrees_stratified(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    cands: [sebbuild.poe_opt_skills_spirit.AscSubtree],
+    take: u64,
+) -> Vec<sebbuild.poe_opt_skills_spirit.AscSubtree> {
+    let n = cands.len()
+    let picked = Vec.with_capacity<bool>(n)
+    let notables = Vec.with_capacity<Vec<i32>>(n)
+    for i in 0u64..n {
+        picked.push(false)
+        notables.push(subtree_notable_ids(raw, cands[i].nodes.view_of()))
+    }
+    let out = Vec.with_capacity<sebbuild.poe_opt_skills_spirit.AscSubtree>(take)
+    let covered_skills = std.Set.new<str>()
+    let covered_notables = std.Set.new<i32>()
+
+    // Pass 1: greedy set-cover over distinct ascendancy-granted skills so multi-skill
+    // combos (e.g. Archon of Chayula + Herald of Chayula) and every distinct granted
+    // skill survive truncation regardless of enumerator order.
+    while out.len() < take {
+        let best_i = n
+        let best_new_sk = 0u64
+        let best_new_not = 0u64
+        let best_len = 0u64
+        for i in 0u64..n {
+            if picked[i] { continue }
+            let new_sk = 0u64
+            for g in cands[i].granted_skills.view_of() {
+                if !covered_skills.contains(g) {
+                    new_sk = new_sk + 1u64
+                }
+            }
+            if new_sk == 0u64 { continue }
+            let new_not = 0u64
+            for nid in notables[i].view_of() {
+                if !covered_notables.contains(nid) {
+                    new_not = new_not + 1u64
+                }
+            }
+            let clen = cands[i].nodes.len()
+            if best_i == n
+                || new_sk > best_new_sk
+                || (new_sk == best_new_sk && new_not > best_new_not)
+                || (new_sk == best_new_sk && new_not == best_new_not && clen > best_len)
+            {
+                best_i = i
+                best_new_sk = new_sk
+                best_new_not = new_not
+                best_len = clen
+            }
+        }
+        if best_i == n { break }
+        picked[best_i] = true
+        for g in cands[best_i].granted_skills.view_of() {
+            covered_skills.insert(g.clone())
+        }
+        for nid in notables[best_i].view_of() {
+            covered_notables.insert(nid)
+        }
+        out.push(cands[best_i].clone())
+    }
+
+    // Pass 2: greedy set-cover over distinct ascendancy notables so every major branch
+    // gets represented before filling remaining slots in enumerator order.
+    while out.len() < take {
+        let best_i = n
+        let best_new_not = 0u64
+        let best_len = 0u64
+        for i in 0u64..n {
+            if picked[i] { continue }
+            let new_not = 0u64
+            for nid in notables[i].view_of() {
+                if !covered_notables.contains(nid) {
+                    new_not = new_not + 1u64
+                }
+            }
+            if new_not == 0u64 { continue }
+            let clen = cands[i].nodes.len()
+            if best_i == n
+                || new_not > best_new_not
+                || (new_not == best_new_not && clen > best_len)
+            {
+                best_i = i
+                best_new_not = new_not
+                best_len = clen
+            }
+        }
+        if best_i == n { break }
+        picked[best_i] = true
+        for nid in notables[best_i].view_of() {
+            covered_notables.insert(nid)
+        }
+        out.push(cands[best_i].clone())
+    }
+
+    // Pass 3: fill remaining slots in original enumerator order.
+    for i in 0u64..n {
+        if out.len() >= take { break }
+        if !picked[i] {
+            picked[i] = true
+            out.push(cands[i].clone())
+        }
+    }
+    out
+}
+
+pub fn build_asc_subtrees_with_status(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    max_per_asc: u64,
+) -> (Vec<sebbuild.poe_opt_skills_spirit.AscSubtree>, bool) {
+    let out = Vec.new<sebbuild.poe_opt_skills_spirit.AscSubtree>()
+    let was_truncated = false
+    if stage.asc_pts <= 0i32 {
+        return (out, false)
+    }
+    for asc_id in spec.allowed_ascendancies.view_of() {
+        let (subs, sub_trunc) = sebbuild.poe_opt_tree_rules.ascendancy_subtrees_with_status(
+            raw, meta, asc_id, stage.asc_pts, [],
+        )
+        if sub_trunc {
+            was_truncated = true
+        }
+        let cands = Vec.with_capacity<sebbuild.poe_opt_skills_spirit.AscSubtree>(subs.len())
+        for i in 0u64..subs.len() {
+            let nodes = subs[i].clone()
+            let by_node = sebbuild.poe_opt_tree_rules.asc_node_granted_skills_by_node(
+                raw, meta, nodes.view_of(), [],
+            )
+            let granted = Vec.new<str>()
+            let req_by_node = Vec.new<(i32, str)>()
+            for pair in by_node.view_of() {
+                let (gnid, gname) = pair
+                req_by_node.push((gnid, gname.clone()))
+                let dup = for existing in granted.view_of() {
+                    if existing == gname { break true }
+                } else {
+                    false
+                }
+                if !dup {
+                    granted.push(gname.clone())
+                }
+            }
+            cands.push(sebbuild.poe_opt_skills_spirit.AscSubtree {
+                ascendancy: asc_id.clone(),
+                nodes: nodes,
+                granted_skills: granted,
+                required_skill_by_node: req_by_node,
+            })
+        }
+        let take = if max_per_asc > 0u64 && cands.len() > max_per_asc {
+            was_truncated = true
+            max_per_asc
+        } else {
+            cands.len()
+        }
+        for sub in order_asc_subtrees_stratified(raw, cands.view_of(), take) {
+            out.push(sub.clone())
+        }
+    }
+    (out, was_truncated)
+}
+
+pub fn build_asc_subtrees(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    max_per_asc: u64,
+) -> Vec<sebbuild.poe_opt_skills_spirit.AscSubtree> {
+    let (out, _) = build_asc_subtrees_with_status(raw, meta, spec, stage, max_per_asc)
+    out
+}
+
+pub fn build_asc_opt_ctx(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    spec: sebbuild.poe_types.BuildSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    is_fast: bool,
+) -> sebbuild.poe_opt_skills_spirit.AscOptContext {
+    let (has_p, p_asc, p_nodes) = match prev_opt {
+        .Some(pr) => (true, pr.state.ascendancy.clone(), pr.state.asc_nodes.clone()),
+        .None => (false, "", Vec.new<i32>()),
+    }
+    sebbuild.poe_opt_skills_spirit.AscOptContext {
+        allowed_ascendancies: spec.allowed_ascendancies.clone(),
+        start_node_ids: collect_asc_start_nodes(raw),
+        prev_ascendancy: p_asc,
+        prev_asc_nodes: p_nodes,
+        has_prev: has_p,
+        max_subtrees_fast: if is_fast { 6i32 } else { 128i32 },
+    }
+}
+
+pub fn build_skill_opt_ctx(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+    snap: sebbuild.poe_opt_travel_gems.EvalSnapshot,
+    is_fast: bool,
+) -> sebbuild.poe_opt_skills_spirit.SkillOptContext {
+    let (avs, avd, avi) = min_ws_attrs_from_snap(snap)
+    let legal_sks = sebbuild.poe_catalog.legal_skills_for_spec(
+        world.catalog, spec, stage, state.ascendancy, world.gems.skills.view_of(),
+    )
+    let elig_ids = Vec.with_capacity<u16>(legal_sks.len())
+    let util_ids = Vec.new<u16>()
+    let util_masks = Vec.with_capacity<u8>(world.gems.skills.len())
+    for _ in 0u64..world.gems.skills.len() { util_masks.push(0u8) }
+    let p1 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, state.items.view_of(), 1u8)
+    let p2 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, state.items.view_of(), 2u8)
+    let p3 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, state.items.view_of(), 3u8)
+    for sk in legal_sks.view_of() {
+        if !sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, sk.name) {
+            continue
+        }
+        let (allowed, _, _, _, grant_mask) = skill_provenance_ok_for_state(state, sk.name)
+        if !allowed || sk.is_triggered { continue }
+        elig_ids.push(sk.id)
+        if sebbuild.poe_opt_skills_spirit.is_utility_candidate(world.gems, sk) {
+            let mask = (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p1) { 1u8 } else { 0u8 })
+                | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p2) { 2u8 } else { 0u8 })
+                | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p3) { 4u8 } else { 0u8 })
+            util_masks[sk.id.to_u64()] = mask & grant_mask
+            util_ids.push(sk.id)
+        }
+    }
+    let ws1_is_dw = p1.is_dual_wield
+    let wmask = if !p1.weapon_classes.is_empty() {
+        sebbuild.poe_catalog.weapon_class_mask(p1.weapon_classes.view_of())
+    } else {
+        sebbuild.poe_catalog.weapon_class_mask(spec.allowed_weapon_classes.view_of())
+    }
+    let has_oh1 = false
+    let has_oh3 = false
+    let unset_rings = 0i32
+    for it in state.items.view_of() {
+        if it.slot == .Offhand1 { has_oh1 = true }
+        if it.slot == .Offhand3 { has_oh3 = true }
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_rings = unset_rings + 1i32
+        }
+    }
+    let bud = match stage.budget_cap_div {
+        .Some(c) => c,
+        .None => match sebbuild.poe_economy.tier_total_build_cap_div(stage.tier) {
+            .Some(tc) => tc,
+            .None => 1e9,
+        },
+    }
+    let lineage_prices = Vec.new<(u16, f64)>()
+    if stage.allow_lineage && bud < 1e8 {
+        for sup in world.gems.supports.view_of() {
+            if sup.is_lineage {
+                let price = sebbuild.poe_economy.estimate_lineage_support_cost_div(world.economy, sup.name, stage.tier)
+                lineage_prices.push((sup.id, if price.div > 0.0 { price.div } else { 1e9 }))
+            }
+        }
+    }
+    let req_by_asc = collect_skill_only_asc_required_skills(world.raw_tree)
+    let asc_granted = Vec.with_capacity<(str, str)>(req_by_asc.len())
+    for pair in req_by_asc.view_of() {
+        asc_granted.push((pair.1.clone(), ""))
+    }
+    let persistent_sups = collect_persistent_spirit_sup_ids(world.gems)
+    sebbuild.poe_opt_skills_spirit.SkillOptContext {
+        avs: if avs > 0i32 { avs } else { 100i32 },
+        avd: if avd > 0i32 { avd } else { 100i32 },
+        avi: if avi > 0i32 { avi } else { 100i32 },
+        skill_slots_max: 9i32 + unset_rings,
+        is_fast: is_fast,
+        has_chaos_inoculation: is_ci_active(state),
+        has_frenzy_generator: false,
+        has_intrinsic_frenzy: false,
+        frenzy_gen_skills: [],
+        dual_wield_allowed: spec.dual_wield_allowed,
+        has_offhand1: has_oh1,
+        has_offhand3: has_oh3,
+        ws1_weapon_mask: wmask,
+        ws1_is_dw: ws1_is_dw,
+        restrict_skill_pool: true,
+        eligible_skill_ids: elig_ids,
+        utility_skill_ids: util_ids,
+        utility_ws_masks: util_masks,
+        locked_skills: [],
+        asc_granted_by_skill: asc_granted,
+        required_skill_by_node: req_by_asc,
+        duration_skill_ids: [],
+        shock_ground_skill_ids: [],
+        cdr_utility_skill_ids: [],
+        persistent_spirit_sup_ids: persistent_sups,
+        ci_dead_sup_ids: [],
+        max_budget_div: bud,
+        lineage_price_by_id: lineage_prices,
+    }
+}
+
+priv fn collect_persistent_spirit_sup_ids(db: sebbuild.poe_gems.GemDB) -> Vec<u16> {
+    let out = Vec.new<u16>()
+    for si in 0u64..db.supports.len() {
+        let sup = db.supports[si]
+        if sup.add_spirit > 0u16 || (sup.reservation_mult_pct > 0u16 && sup.reservation_mult_pct != 100u16) {
+            out.push(sup.id)
+        }
+    }
+    out
+}
+
+pub fn build_spirit_opt_ctx(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+    snap: sebbuild.poe_opt_travel_gems.EvalSnapshot,
+    res: sebbuild.poe_types.SimResult,
+    is_fast: bool,
+) -> sebbuild.poe_opt_skills_spirit.SpiritOptContext {
+    let sk_ctx = build_skill_opt_ctx(world, spec, stage, state, snap, is_fast)
+    let spirit_pool = Vec.new<u16>()
+    for sid in sk_ctx.eligible_skill_ids.view_of() {
+        if sid.to_u64() < world.gems.skills.len() {
+            let sk = world.gems.skills[sid.to_u64()]
+            if sebbuild.poe_opt_skills_spirit.is_persistent_skill(sk) {
+                spirit_pool.push(sid)
+            }
+        }
+    }
+    let (sp_ws1, sp_ws2): (i32, i32) = if res.has_ws_spirit {
+        let w1 = if res.spirit_total_ws1 >= 0.0 { res.spirit_total_ws1.to_i32() } else { 0i32 }
+        let w2 = if res.spirit_total_ws2 >= 0.0 { res.spirit_total_ws2.to_i32() } else { 0i32 }
+        (w1, w2)
+    } else {
+        let sp_tot = if res.spirit_total >= 1.0 { res.spirit_total.to_i32() } else { 100i32 }
+        (sp_tot, sp_tot)
+    }
+    sebbuild.poe_opt_skills_spirit.SpiritOptContext {
+        avs: sk_ctx.avs,
+        avd: sk_ctx.avd,
+        avi: sk_ctx.avi,
+        skill_slots_max: sk_ctx.skill_slots_max,
+        is_fast: is_fast,
+        has_chaos_inoculation: sk_ctx.has_chaos_inoculation,
+        spirit_total_ws1: sp_ws1,
+        spirit_total_ws2: sp_ws2,
+        base_res_eff_pct: 0.0,
+        global_inc_res_eff_pct: 0.0,
+        less_spirit_res_eff_pct: 0.0,
+        pool_skill_ids: spirit_pool,
+        persistent_sup_ids: sk_ctx.persistent_spirit_sup_ids.clone(),
+        ci_dead_sup_ids: [],
+        required_skill_by_node: sk_ctx.required_skill_by_node.clone(),
+        max_budget_div: sk_ctx.max_budget_div,
+        lineage_price_by_id: sk_ctx.lineage_price_by_id.clone(),
+        boss_ws2_priority_names: [],
+    }
+}
+
+pub fn resolve_obtainable_skill_level(
+    sk: sebbuild.poe_types.SkillSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    requested_lv: i32,
+    avs: i32,
+    avd: i32,
+    avi: i32,
+) -> i32 {
+    if sebbuild.poe_types.skill_is_default_weapon_attack(sk.name) && !sk.levels.is_empty() {
+        return sebbuild.poe_gems.skill_auto_granted_level(sk, stage.char_lv)
+    }
+    let desired_lv = requested_lv
+    if sk.levels.is_empty() {
+        return if desired_lv > 0i32 { desired_lv } else { 0i32 }
+    }
+    let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+    if desired_lv < min_lv {
+        return 0i32
+    }
+    let best_lv = 0i32
+    for row in sk.levels.view_of() {
+        if row.gem_lv < min_lv || row.gem_lv > desired_lv { continue }
+        if row.req_lv > stage.char_lv { continue }
+        if avs >= 0i32 && row.req_str > avs { continue }
+        if avd >= 0i32 && row.req_dex > avd { continue }
+        if avi >= 0i32 && row.req_int > avi { continue }
+        if row.gem_lv > best_lv {
+            best_lv = row.gem_lv
+        }
+    }
+    best_lv
+}
+
+priv fn skill_granting_unique_ws_info(
+    st: sebbuild.poe_types.BuildState,
+    skill_name: str,
+    granting_unique: str,
+) -> (u8, i32) {
+    let target_k = sebbuild.poe_types.norm_key(granting_unique)
+    let fixed_lv = sebbuild.poe_gems.skill_item_granted_level(skill_name)
+    let has3 = stage_has_ws3(st)
+    let all_ws_mask: u8 = if has3 { 7u8 } else { 3u8 }
+    let max_ws_bits: u8 = if has3 { 3u8 } else { 2u8 }
+    let mask: u8 = 0u8
+    let best_lv: i32 = 0i32
+    for ws_bit_i in 0u8..max_ws_bits {
+        let wb: u8 = 1u8 << ws_bit_i
+        let g_lv = sebbuild.poe_opt_skills_spirit.find_item_grant_for_skill(st, skill_name, wb)
+        if g_lv > 0i32 {
+            mask = mask | wb
+            if g_lv > best_lv { best_lv = g_lv }
+        }
+    }
+    for it in st.items.view_of() {
+        let nm_match = it.rarity == .Unique && sebbuild.poe_types.norm_key(it.name) == target_k
+        let base_match = sebbuild.poe_types.norm_key(it.base_name) == target_k
+        if !nm_match && !base_match { continue }
+        let smask: u8 = match it.slot {
+            .Weapon1 | .Offhand1 => 1u8,
+            .Weapon2 | .Offhand2 => 2u8,
+            .Weapon3 | .Offhand3 => if has3 { 4u8 } else { 0u8 },
+            _ => all_ws_mask,
+        }
+        mask = mask | smask
+        if fixed_lv > best_lv { best_lv = fixed_lv }
+    }
+    if best_lv <= 0i32 && fixed_lv > 0i32 {
+        best_lv = fixed_lv
+    }
+    (mask, best_lv)
+}
+
+priv fn asc_variant_choice_ok_for_skill(
+    asc_choices: [(i32, i32)],
+    asc_nid: i32,
+    skill_name: str,
+) -> bool {
+    if asc_nid != 30726i32 {
+        return true
+    }
+    let req_choice = match sebbuild.poe_types.norm_key(skill_name) {
+        "blades of the blackguard" => 19496i32,
+        "blood of the arena" => 49529i32,
+        "sand of the dunes" => 52303i32,
+        _ => return true,
+    }
+    for ch in asc_choices {
+        if ch.0 == 30726i32 {
+            return ch.1 == req_choice
+        }
+    }
+    false
+}
+
+pub fn filter_skills_provenance_and_levels(
+    world: sebbuild.poe_sim.WorldContext,
+    _spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    let out = clone_build_state(st)
+    let kept = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(out.skills.len())
+    let changed = false
+    let boss_k = sebbuild.poe_types.norm_key(out.primary_boss_skill)
+    let clear_k = sebbuild.poe_types.norm_key(out.primary_clear_skill)
+    let boss_kept = false
+    let clear_kept = false
+
+    let all_ws_mask: u8 = if stage_has_ws3(out) { 7u8 } else { 3u8 }
+    for eq in out.skills.view_of() {
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        let orig_mask: u8 = if eq.weapon_sets_mask == 0u8 { all_ws_mask } else { eq.weapon_sets_mask }
+        let g_uniq = sebbuild.poe_gems.skill_granting_unique_name(eq.name)
+        if !g_uniq.is_empty() {
+            let (g_mask, g_lv) = skill_granting_unique_ws_info(out, eq.name, g_uniq)
+            let eff_mask: u8 = orig_mask & g_mask
+            if g_mask == 0u8 || eff_mask == 0u8 {
+                changed = true
+                continue
+            }
+            let upd = eq.clone()
+            let target_lv = if g_lv > 0i32 { g_lv } else { upd.gem_lv }
+            if !upd.granted_by_item || upd.granted_by_asc || upd.quality != 0i32 || upd.gem_lv != target_lv || upd.weapon_sets_mask != eff_mask {
+                changed = true
+            }
+            upd.granted_by_item = true
+            upd.granted_by_asc = false
+            upd.quality = 0i32
+            upd.gem_lv = target_lv
+            upd.weapon_sets_mask = eff_mask
+            if upd.enabled {
+                if sk_k == boss_k { boss_kept = true }
+                if sk_k == clear_k { clear_kept = true }
+            }
+            kept.push(upd)
+            continue
+        }
+
+        if sebbuild.poe_gems.skill_is_ascendancy_exclusive(eq.name) {
+            let asc_nid = sebbuild.poe_gems.skill_granting_asc_node(eq.name)
+            let asc_ok = asc_nid != 0i32
+                && is_node_in_slice(out.asc_nodes.view_of(), asc_nid)
+                && asc_variant_choice_ok_for_skill(out.asc_choices.view_of(), asc_nid, eq.name)
+            if !asc_ok {
+                changed = true
+                continue
+            }
+            let upd = eq.clone()
+            let target_lv = if upd.gem_lv > 20i32 { 20i32 } else { upd.gem_lv }
+            match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+                .Some(sid) => {
+                    if sid.to_u64() < world.gems.skills.len() {
+                        let sdef = world.gems.skills[sid.to_u64()]
+                        if !sdef.levels.is_empty() {
+                            let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(sdef, stage.char_lv)
+                            target_lv = if auto_lv > 20i32 { 20i32 } else { auto_lv }
+                            if target_lv <= 0i32 {
+                                changed = true
+                                continue
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+            if !upd.granted_by_asc || upd.granted_by_item || upd.quality != 0i32 || upd.gem_lv != target_lv {
+                changed = true
+            }
+            upd.granted_by_asc = true
+            upd.granted_by_item = false
+            upd.quality = 0i32
+            upd.gem_lv = target_lv
+            if upd.enabled {
+                if sk_k == boss_k { boss_kept = true }
+                if sk_k == clear_k { clear_kept = true }
+            }
+            kept.push(upd)
+            continue
+        }
+
+        if sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) {
+            let upd = eq.clone()
+            let target_lv = if upd.gem_lv > 20i32 { 20i32 } else { upd.gem_lv }
+            match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+                .Some(sid) => {
+                    if sid.to_u64() < world.gems.skills.len() {
+                        let sdef = world.gems.skills[sid.to_u64()]
+                        if !sdef.levels.is_empty() {
+                            let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(sdef, stage.char_lv)
+                            target_lv = if auto_lv > 20i32 { 20i32 } else { auto_lv }
+                        }
+                    }
+                },
+                .None => (),
+            }
+            if upd.gem_lv != target_lv || upd.quality != 0i32 {
+                changed = true
+            }
+            upd.gem_lv = target_lv
+            upd.quality = 0i32
+            if upd.enabled {
+                if sk_k == boss_k { boss_kept = true }
+                if sk_k == clear_k { clear_kept = true }
+            }
+            kept.push(upd)
+            continue
+        }
+
+        let upd = eq.clone()
+        let drop_sk = false
+        match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+            .Some(sid) => {
+                if sid.to_u64() < world.gems.skills.len() {
+                    let sdef = world.gems.skills[sid.to_u64()]
+                    if !sdef.levels.is_empty() {
+                        let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sdef)
+                        if upd.gem_lv < min_lv || !sebbuild.poe_gems.skill_has_level_row(sdef, upd.gem_lv) {
+                            let desired = if upd.gem_lv < min_lv { min_lv } else { upd.gem_lv }
+                            let rep = resolve_obtainable_skill_level(sdef, stage, desired, -1i32, -1i32, -1i32)
+                            if rep <= 0i32 || (upd.gem_lv < min_lv && stage.char_lv < min_lv) {
+                                drop_sk = true
+                            } else {
+                                upd.gem_lv = rep
+                                changed = true
+                            }
+                        }
+                    }
+                }
+            },
+            .None => (),
+        }
+        if drop_sk {
+            changed = true
+            continue
+        }
+        if upd.enabled {
+            if sk_k == boss_k { boss_kept = true }
+            if sk_k == clear_k { clear_kept = true }
+        }
+        kept.push(upd)
+    }
+
+    if !boss_k.is_empty() && !boss_kept {
+        out.primary_boss_skill = ""
+        changed = true
+    }
+    if !clear_k.is_empty() && !clear_kept {
+        out.primary_clear_skill = ""
+        changed = true
+    }
+    // Persist the same enabled role fallback used by the simulator. A missing
+    // primary name otherwise survives scoring but fails the exported audit.
+    for sk in kept.view_of() {
+        if !sk.enabled { continue }
+        if out.primary_boss_skill.is_empty() && (sk.role == "boss" || sk.role == "primary_boss")
+            && skill_allowed_and_not_banned_opt(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of()) {
+            out.primary_boss_skill = sk.name.clone()
+            changed = true
+        }
+        if out.primary_clear_skill.is_empty() && (sk.role == "clear" || sk.role == "primary_clear")
+            && skill_allowed_and_not_banned_opt(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) {
+            out.primary_clear_skill = sk.name.clone()
+            changed = true
+        }
+    }
+    if changed {
+        out.skills = kept
+    }
+    (out, changed)
+}
+
+pub fn skill_provenance_ok_for_state(
+    st: sebbuild.poe_types.BuildState,
+    skill_name: str,
+) -> (bool, bool, bool, i32, u8) {
+    let all_ws_mask: u8 = if stage_has_ws3(st) { 7u8 } else { 3u8 }
+    let g_uniq = sebbuild.poe_gems.skill_granting_unique_name(skill_name)
+    if !g_uniq.is_empty() {
+        let (gm, glv) = skill_granting_unique_ws_info(st, skill_name, g_uniq)
+        return (gm != 0u8, true, false, glv, gm)
+    }
+    if sebbuild.poe_gems.skill_is_ascendancy_exclusive(skill_name) {
+        let asc_nid = sebbuild.poe_gems.skill_granting_asc_node(skill_name)
+        let ok = asc_nid != 0i32
+            && is_node_in_slice(st.asc_nodes.view_of(), asc_nid)
+            && asc_variant_choice_ok_for_skill(st.asc_choices.view_of(), asc_nid, skill_name)
+        return (ok, false, true, 0i32, all_ws_mask)
+    }
+    (true, false, false, 0i32, all_ws_mask)
+}
+
+priv fn find_compatible_weapon_skill(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    ascendancy: str,
+    ws1_cls: [str],
+    ws1_dw: bool,
+    ws2_cls: [str],
+    ws2_dw: bool,
+    ws3_cls: [str],
+    ws3_dw: bool,
+    has3: bool,
+    allowed: [str],
+    banned: [str],
+) -> Option<sebbuild.poe_types.SkillSpec> {
+    let legal = sebbuild.poe_catalog.legal_skills_for_spec(
+        world.catalog, spec, stage, ascendancy, world.gems.skills.view_of(),
+    )
+    let target_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
+    for sk in legal.view_of() {
+        if !sk.is_attack && !sk.is_spell { continue }
+        if !skill_allowed_and_not_banned_opt(sk.name, allowed, banned) { continue }
+        if !sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, sk.name) { continue }
+        let (prov_ok, g_item, _g_asc, _glv, g_mask) = skill_provenance_ok_for_state(st, sk.name)
+        if !prov_ok { continue }
+        let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
+        let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
+        let ok3 = has3 && (g_mask & 4u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws3_cls, ws3_dw)
+        if !ok1 && !ok2 && !ok3 { continue }
+        if !g_item && !sk.levels.is_empty() {
+            let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+            let desired = if target_lv < min_lv { min_lv } else { target_lv }
+            if resolve_obtainable_skill_level(sk, stage, desired, -1i32, -1i32, -1i32) <= 0i32 {
+                continue
+            }
+        }
+        return .Some(sk.clone())
+    }
+    .None
+}
+
+priv fn add_or_enable_compat_skill(
+    mut kept_skills: Vec<sebbuild.poe_types.EquippedSkill>,
+    st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+    ws1_cls: [str],
+    ws1_dw: bool,
+    ws2_cls: [str],
+    ws2_dw: bool,
+    ws3_cls: [str],
+    ws3_dw: bool,
+    has3: bool,
+    sk: sebbuild.poe_types.SkillSpec,
+    role: str,
+) -> bool {
+    let (prov_ok, g_item, g_asc, g_lv, g_mask) = skill_provenance_ok_for_state(st, sk.name)
+    if !prov_ok {
+        return false
+    }
+    let ok1 = (g_mask & 1u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws1_cls, ws1_dw)
+    let ok2 = (g_mask & 2u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws2_cls, ws2_dw)
+    let ok3 = has3 && (g_mask & 4u8) != 0u8 && sebbuild.poe_catalog.skill_weapon_requirements_ok(sk, ws3_cls, ws3_dw)
+    let mask: u8 = (if ok1 { 1u8 } else { 0u8 })
+        | (if ok2 { 2u8 } else { 0u8 })
+        | (if ok3 { 4u8 } else { 0u8 })
+    if mask == 0u8 {
+        return false
+    }
+    let target_lv = if g_item && g_lv > 0i32 {
+        g_lv
+    } else {
+        let base_lv = if stage.char_lv >= 65i32 { 20i32 } else if stage.char_lv >= 45i32 { 15i32 } else if stage.char_lv >= 20i32 { 7i32 } else { 1i32 }
+        let desired = if !sk.levels.is_empty() {
+            let min_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+            if base_lv < min_lv { min_lv } else { base_lv }
+        } else {
+            base_lv
+        }
+        let capped = if g_asc && desired > 20i32 { 20i32 } else { desired }
+        let rep = resolve_obtainable_skill_level(sk, stage, capped, -1i32, -1i32, -1i32)
+        if rep <= 0i32 {
+            return false
+        }
+        rep
+    }
+    let qual = if g_item || g_asc || stage.is_campaign() { 0i32 } else { 20i32 }
+    let sk_k = sebbuild.poe_types.norm_key(sk.name)
+    for ki in 0u64..kept_skills.len() {
+        if sebbuild.poe_types.norm_key(kept_skills[ki].name) == sk_k {
+            kept_skills[ki].enabled = true
+            kept_skills[ki].weapon_sets_mask = mask
+            kept_skills[ki].granted_by_item = g_item
+            kept_skills[ki].granted_by_asc = g_asc
+            kept_skills[ki].gem_lv = target_lv
+            kept_skills[ki].quality = qual
+            return true
+        }
+    }
+    kept_skills.push(sebbuild.poe_types.EquippedSkill {
+        name: sk.name.clone(),
+        skill_id: sk.id,
+        role: role.clone(),
+        gem_lv: target_lv,
+        quality: qual,
+        enabled: true,
+        weapon_sets_mask: mask,
+        supports: [],
+        granted_by_item: g_item,
+        granted_by_asc: g_asc,
+    })
+    true
+}
+
+pub fn revalidate_skills_for_equipped_weapons(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> (sebbuild.poe_types.BuildState, bool) {
+    let (prov_st, prov_chg) = filter_skills_provenance_and_levels(world, spec, stage, st)
+    let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, prov_st.items.view_of(), 1u8,
+    )
+    let (ws2_cls, ws2_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, prov_st.items.view_of(), 2u8,
+    )
+    let has3 = stage_has_ws3(prov_st)
+    let (ws3_cls, ws3_dw) = if has3 {
+        sebbuild.poe_catalog.equipped_ws_weapon_profile(
+            world.catalog, prov_st.items.view_of(), 3u8,
+        )
+    } else {
+        (Vec.new<str>(), false)
+    }
+    if ws1_cls.is_empty() && ws2_cls.is_empty() && ws3_cls.is_empty() {
+        return (prov_st, prov_chg)
+    }
+    let out = clone_build_state(prov_st)
+    let changed = prov_chg
+    let boss_ok = false
+    let clear_ok = false
+    let kept_skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(out.skills.len())
+    let boss_k = sebbuild.poe_types.norm_key(out.primary_boss_skill)
+    let clear_k = sebbuild.poe_types.norm_key(out.primary_clear_skill)
+
+    for eq in out.skills.view_of() {
+        if !eq.enabled {
+            kept_skills.push(eq.clone())
+            continue
+        }
+        let sk_opt = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq)
+        let (ok1, ok2, ok3) = match sk_opt {
+            .Some(sid) => {
+                if sid.to_u64() < world.gems.skills.len() {
+                    let sdef = world.gems.skills[sid.to_u64()]
+                    let c1 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws1_cls.view_of(), ws1_dw)
+                    let c2 = sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws2_cls.view_of(), ws2_dw)
+                    let c3 = if has3 && !ws3_cls.is_empty() {
+                        sebbuild.poe_catalog.skill_weapon_requirements_ok(sdef, ws3_cls.view_of(), ws3_dw)
+                    } else {
+                        c1 || c2
+                    }
+                    (c1, c2, c3)
+                } else {
+                    (true, true, true)
+                }
+            },
+            .None => (true, true, true),
+        }
+        let orig_mask = if eq.weapon_sets_mask == 0u8 {
+            if has3 { 7u8 } else { 3u8 }
+        } else {
+            eq.weapon_sets_mask
+        }
+        let new_mask = (if ok1 && (orig_mask & 1u8) != 0u8 { 1u8 } else { 0u8 })
+            | (if ok2 && (orig_mask & 2u8) != 0u8 { 2u8 } else { 0u8 })
+            | (if ok3 && (orig_mask & 4u8) != 0u8 { 4u8 } else { 0u8 })
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        if new_mask == 0u8 {
+            changed = true
+            let dis = eq.clone()
+            dis.enabled = false
+            kept_skills.push(dis)
+        } else {
+            let upd = eq.clone()
+            if new_mask != orig_mask {
+                upd.weapon_sets_mask = new_mask
+                changed = true
+            }
+            if sk_k == boss_k { boss_ok = true }
+            if sk_k == clear_k { clear_ok = true }
+            kept_skills.push(upd)
+        }
+    }
+
+    if !changed {
+        return (out, false)
+    }
+
+    // With no skill the stage allows for these weapons, the old bar stays and the simulator
+    // rejects the weapons.
+    if !boss_ok {
+        let .Some(rs) = find_compatible_weapon_skill(
+            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3,
+            stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of(),
+        ) else { return (st.clone(), false) }
+        if !add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, rs, "primary_boss") { return (st.clone(), false) }
+        out.primary_boss_skill = rs.name.clone()
+        if !clear_ok && skill_allowed_and_not_banned_opt(rs.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) {
+            clear_ok = true
+            out.primary_clear_skill = rs.name.clone()
+        }
+    }
+    if !clear_ok {
+        let .Some(rs) = find_compatible_weapon_skill(
+            world, spec, stage, out, out.ascendancy, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3,
+            stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of(),
+        ) else { return (st.clone(), false) }
+        if !add_or_enable_compat_skill(mut kept_skills, out, stage, ws1_cls.view_of(), ws1_dw, ws2_cls.view_of(), ws2_dw, ws3_cls.view_of(), ws3_dw, has3, rs, "primary_clear") { return (st.clone(), false) }
+        out.primary_clear_skill = rs.name.clone()
+    }
+
+    out.skills = kept_skills
+    (out, true)
+}
+
+priv fn is_blind_self_protection_line(low: str) -> bool {
+    sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be blinded")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be inflicted on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain immunity to")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "unaffected by")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "against you")
+}
+
+priv fn line_inflicts_blind(low: str) -> bool {
+    if is_blind_self_protection_line(low) {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "blind enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds targets")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blind targets")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blind chilled enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blind nearby")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds nearby")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to blind")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blind on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "hits blind")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict blind")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflicts blind")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "blinds unique")
+}
+
+priv fn line_grants_stealth_or_ambush(low: str) -> bool {
+    sebbuild.poe_opt_tree_rules.str_contains(low, "enter stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "enters stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "put you into stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "puts you into stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain stealth")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grants stealth")
+}
+
+priv fn line_inflicts_impale(low: str) -> bool {
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be impaled")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to impale")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "chance to impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impale on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impales on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "hits impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "attacks impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impales enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impale enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflicts impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "empowered attacks] [impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "empowered attacks impale")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "impale] on")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "buried blade")
+}
+
+priv fn is_ancestral_boost_support_key(supk: str) -> bool {
+    supk == "ahuana's aid"
+        || supk == "ancestral advantage"
+        || supk == "ancestral aid"
+        || supk == "ancestral call i"
+        || supk == "ancestral call ii"
+        || supk == "ancestral crescendo"
+        || supk == "ancestral inferno"
+        || supk == "fist of war i"
+        || supk == "fist of war ii"
+        || supk == "fist of war iii"
+        || supk == "ngamahu's fire"
+}
+
+priv fn is_ancestral_boost_unique_key(uk: str) -> bool {
+    uk == "riptide"
+        || uk == "ashcaller"
+        || uk == "ako's answer"
+        || uk == "surge of the tide"
+}
+
+priv fn line_grants_ancestral_boost(low: str) -> bool {
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be ancestrally boosted") {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "is ancestrally boosted")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "are ancestrally boosted")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "become ancestrally boosted")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "becomes ancestrally boosted")
+}
+
+priv fn line_grants_pin(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be pinned")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to pin")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "can pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "builds pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "build pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "pin enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "pins enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict pin")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "pin on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "is pinning")
+}
+
+priv fn line_grants_poison(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be poisoned")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "poison resistance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "remove poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "against you")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "chance to poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "always poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflicts poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "poison on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "poisons on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "attacks poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "hits poison")
+}
+
+priv fn line_grants_numeric_charge(low: str, suffix: str) -> bool {
+    // Matches "gain/gains/grant/grants <N> <suffix>" for positive decimal integer <N>
+    // (e.g. "gain 1 frenzy charge", "gain 2 frenzy charges", "gain 1 endurance charge").
+    let prefixes: [str; 4] = ["gain ", "gains ", "grant ", "grants "]
+    let hn = low.len()
+    let sn = suffix.len()
+    for p in prefixes {
+        let pn = p.len()
+        let pos: u64 = 0u64
+        while sebbuild.poe_tree_data.find_sub(low, p, pos) is .Some(idx) {
+            if idx > 0u64 {
+                let prev = low.byte(idx - 1u64)
+                if prev >= 97u8 && prev <= 122u8 {
+                    pos = idx + 1u64
+                    continue
+                }
+            }
+            let num_start = idx + pn
+            let j = num_start
+            let saw_nonzero = false
+            while j < hn {
+                let b = low.byte(j)
+                if b >= 48u8 && b <= 57u8 {
+                    if b > 48u8 {
+                        saw_nonzero = true
+                    }
+                    j = j + 1u64
+                } else {
+                    break
+                }
+            }
+            if j > num_start && saw_nonzero && j + sn <= hn {
+                let ok = true
+                let k: u64 = 0u64
+                while k < sn {
+                    if low.byte(j + k) != suffix.byte(k) {
+                        ok = false
+                        break
+                    }
+                    k = k + 1u64
+                }
+                if ok {
+                    return true
+                }
+            }
+            pos = idx + 1u64
+        }
+    }
+    false
+}
+
+priv fn line_has_zero_charge_prefix(low: str, phrase: str) -> bool {
+    let pos: u64 = 0u64
+    while sebbuild.poe_tree_data.find_sub(low, phrase, pos) is .Some(idx) {
+        if idx >= 2u64 && low.byte(idx - 1u64) == 32u8 && low.byte(idx - 2u64) == 48u8 {
+            if idx == 2u64 || low.byte(idx - 3u64) < 48u8 || low.byte(idx - 3u64) > 57u8 {
+                return true
+            }
+        }
+        pos = idx + 1u64
+    }
+    false
+}
+
+priv fn line_grants_frenzy_charge(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if !sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge") {
+        return false
+    }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot gain frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "maximum frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge duration")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "additional frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain a frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "if you would gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "spent a frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "consumed a frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "consuming frenzy")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "while you have")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "per frenzy charge")
+        || line_has_zero_charge_prefix(low, "frenzy charge")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "gain a frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gains a frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grants a frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grants frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to gain a frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to gain frenzy charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge on kill")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge on critical")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge when you")
+        || line_grants_numeric_charge(low, " frenzy charge")
+}
+
+priv fn extract_granted_skill_name_from_line(ln: str) -> str {
+    let trimmed = ln.trim()
+    let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(trimmed)
+    if !std.text.starts_with(low, "grants skill:") {
+        return ""
+    }
+    let rest = trimmed[13u64..trimmed.len()].trim()
+    if rest.is_empty() {
+        return ""
+    }
+    // Strip `<underline>{...}` wrapper when present in tree JSON.
+    let brace_pos = -1i32
+    for i in 0u64..rest.len() {
+        if rest.byte(i) == 123u8 {
+            brace_pos = i.to_i32()
+            break
+        }
+    }
+    if brace_pos >= 0i32 {
+        let start_u = (brace_pos + 1i32).to_u64()
+        let end_u = rest.len()
+        for j in start_u..rest.len() {
+            if rest.byte(j) == 125u8 {
+                end_u = j
+                break
+            }
+        }
+        if end_u > start_u {
+            return rest[start_u..end_u].trim()
+        }
+    }
+    rest
+}
+
+/// Build `(asc_node_id, required_granted_skill_name)` pairs for every ascendancy notable
+/// whose stat lines ONLY grant a skill (no other passive stats).
+/// Such notables (e.g., `Order of the Keepers 18826` -> `Keeper of the Flame`) are dead
+/// unless their granted skill is actually enabled in `state.skills`.
+pub fn collect_skill_only_asc_required_skills(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+) -> Vec<(i32, str)> {
+    let out = Vec.new<(i32, str)>()
+    for nd in raw.nodes.view_of() {
+        if nd.ascendancy_id.is_empty() || nd.is_ascendancy_start {
+            continue
+        }
+        let non_empty_stats = 0i32
+        let all_grants_skill = true
+        let parsed_skill = ""
+        for sline in nd.stats.view_of() {
+            let t = sline.trim()
+            if t.is_empty() { continue }
+            non_empty_stats = non_empty_stats + 1i32
+            let gname = extract_granted_skill_name_from_line(t)
+            if gname.is_empty() {
+                all_grants_skill = false
+                break
+            }
+            if parsed_skill.is_empty() {
+                parsed_skill = gname
+            }
+        }
+        if non_empty_stats <= 0i32 || !all_grants_skill {
+            continue
+        }
+        let req_name = if !nd.granted_skill_name.trim().is_empty() {
+            nd.granted_skill_name.trim()
+        } else {
+            parsed_skill
+        }
+        if !req_name.is_empty() {
+            out.push((nd.raw_id, req_name))
+        }
+    }
+    out
+}
+
+/// Returns true if any allocated ascendancy node in `asc_nodes` is a skill-only notable
+/// whose required granted skill is NOT enabled in `skills`.
+pub fn asc_nodes_missing_required_skill(
+    asc_nodes: [i32],
+    skills: [sebbuild.poe_types.EquippedSkill],
+    req_by_node: [(i32, str)],
+) -> bool {
+    for pair in req_by_node {
+        let (req_nid, req_skill) = pair
+        let has_node = for nid in asc_nodes {
+            if nid == req_nid { break true }
+        } else {
+            false
+        }
+        if !has_node { continue }
+        let target = sebbuild.poe_types.norm_key(req_skill)
+        let has_skill = for eq in skills {
+            if eq.enabled && sebbuild.poe_types.norm_key(eq.name) == target {
+                break true
+            }
+        } else {
+            false
+        }
+        if !has_skill {
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_last_word_opt(s: str, word: str) -> bool {
+    if s == word { return true }
+    if s.len() <= word.len() { return false }
+    std.text.ends_with(s, " ${word}")
+}
+
+priv fn base_grants_parry_implicit_opt(base_name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(base_name)
+    if low.is_empty() { return false }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "buckler")
+        || has_last_word_opt(low, "targe")
+        || low == "venerable defender"
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "parrying dagger")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "balanced longsword")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "flourished longsword")
+    {
+        return true
+    }
+    if std.text.ends_with(low, "golden blade")
+        || std.text.ends_with(low, "temporal blade")
+    {
+        return false
+    }
+    has_last_word_opt(low, "broadsword")
+        || std.text.ends_with(low, "charred shortsword")
+        || std.text.ends_with(low, "commander sword")
+        || has_last_word_opt(low, "cutlass")
+        || std.text.ends_with(low, "dark blade")
+        || has_last_word_opt(low, "falchion")
+        || std.text.ends_with(low, "gothic sword")
+        || std.text.ends_with(low, "imperial sword")
+        || std.text.ends_with(low, "kalguuran shortsword")
+        || has_last_word_opt(low, "kopis")
+        || std.text.ends_with(low, "mortuary sword")
+        || std.text.ends_with(low, "runic shortsword")
+        || has_last_word_opt(low, "sabre")
+        || std.text.ends_with(low, "sanctuary sword")
+        || has_last_word_opt(low, "scimitar")
+        || has_last_word_opt(low, "shortsword")
+        || std.text.ends_with(low, "sickle sword")
+        || std.text.ends_with(low, "slaughter blade")
+        || std.text.ends_with(low, "treasured blade")
+        || std.text.ends_with(low, "vampiric sword")
+        || has_last_word_opt(low, "machete")
+        || has_last_word_opt(low, "messer")
+}
+
+priv fn skill_has_support_key(supports: [str], target_k: str) -> bool {
+    for sn in supports {
+        if sebbuild.poe_types.norm_key(sn) == target_k {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_node_anywhere_opt(state: sebbuild.poe_types.BuildState, nid: i32) -> bool {
+    for x in state.shared_nodes.view_of() { if x == nid { return true } }
+    for x in state.ws1_nodes.view_of() { if x == nid { return true } }
+    for x in state.ws2_nodes.view_of() { if x == nid { return true } }
+    for x in state.ws3_nodes.view_of() { if x == nid { return true } }
+    for x in state.disconnected_nodes.view_of() { if x == nid { return true } }
+    for x in state.asc_nodes.view_of() { if x == nid { return true } }
+    false
+}
+
+priv fn state_has_resonance_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    // Priority-1 tree-1.0.0.json node 25520 (Resonance):
+    // Endurance -> Frenzy, Frenzy -> Power, Power -> Endurance.
+    if state_has_node_anywhere_opt(state, 25520i32) {
+        return true
+    }
+    for jw in state.jewels.view_of() {
+        if jw.kind == .FleshCrucible && jw.keystone_name == "Resonance" {
+            return true
+        }
+    }
+    for it in state.items.view_of() {
+        if it.anoint_node == 25520i32 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_parry_source_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        // Frenzied Riposte 1.0.0: "Supported Skills cannot apply Parried".
+        if (sk_k == "parry" || sk_k == "arcane parry")
+            && !skill_has_support_key(eq.supports.view_of(), "frenzied riposte")
+        {
+            return true
+        }
+    }
+    for it in state.items.view_of() {
+        let is_wpn_or_oh = it.slot == .Weapon1
+            || it.slot == .Weapon2
+            || it.slot == .Weapon3
+            || it.slot == .Offhand1
+            || it.slot == .Offhand2
+            || it.slot == .Offhand3
+        if is_wpn_or_oh {
+            if base_grants_parry_implicit_opt(it.base_name) {
+                return true
+            }
+            for imp in it.implicit_lines_override.view_of() {
+                let ilow = sebbuild.poe_opt_tree_rules.to_ascii_lower(imp)
+                if sebbuild.poe_opt_tree_rules.str_contains(ilow, "grants skill: parry")
+                    || sebbuild.poe_opt_tree_rules.str_contains(ilow, "applies parried")
+                    || sebbuild.poe_opt_tree_rules.str_contains(ilow, "inflict parried")
+                {
+                    return true
+                }
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
+            if sebbuild.poe_opt_tree_rules.str_contains(ulow, "grants skill: parry")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "applies parried")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "inflict parried")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn slice_ascii_str_opt(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let hi = if end < n { end } else { n }
+    if start >= hi {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(hi - start)
+    let i = start
+    while i < hi {
+        out.push_byte(s.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? ""
+}
+
+priv fn parse_augment_name_and_slot_opt(aug_raw: str) -> (str, str) {
+    let norm = sebbuild.poe_types.norm_key(aug_raw)
+    let n = norm.len()
+    if n >= 3u64 && norm.byte(n - 1u64) == 41u8 {
+        let lp = n - 1u64
+        while lp > 0u64 {
+            let idx = lp - 1u64
+            if norm.byte(idx) == 40u8 {
+                let base = slice_ascii_str_opt(norm, 0u64, idx).trim()
+                let suffix = slice_ascii_str_opt(norm, idx + 1u64, n - 1u64).trim()
+                return (base, suffix)
+            }
+            lp = idx
+        }
+    }
+    (norm, "")
+}
+
+priv fn line_grants_endurance_charge(line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "if you would gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "additional endurance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "consumed an endurance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "spent an endurance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "maximum endurance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "per endurance charge")
+        || line_has_zero_charge_prefix(low, "endurance charge")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "grants an endurance charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grant an endurance charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain an endurance charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain endurance charges")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gains an endurance charge")
+        || line_grants_numeric_charge(low, " endurance charge")
+}
+
+priv fn line_grants_power_charge(line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "if you would gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "additional power")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "consumed a power")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "spent a power")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "maximum power")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "per power charge")
+        || line_has_zero_charge_prefix(low, "power charge")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "grants a power charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grant a power charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain a power charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain power charges")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gains a power charge")
+        || line_grants_numeric_charge(low, " power charge")
+}
+
+priv fn augment_grants_charge_kind_opt(
+    aug_raw: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    kind: str,
+) -> bool {
+    if kind == "endurance" {
+        if line_grants_endurance_charge(aug_raw) {
+            return true
+        }
+        let parsed = parse_augment_name_and_slot_opt(aug_raw)
+        let base_name = parsed.0
+        let slot_suffix = parsed.1
+        // Priority-1 data/poe2db_1.0/augments_1.0.json:9450-9464 (Emergent Protection):
+        // Helmet-only variant grants 1 Endurance Charge on reaching Low Life (every 2s).
+        // Gloves (Banners regen) and Boots (Guard after Sprinting) do NOT grant charges.
+        if base_name == "emergent protection" && slot == .Helmet {
+            return slot_suffix == "" || slot_suffix == "helmet" || slot_suffix == "helmets"
+        }
+        return false
+    }
+    if kind == "frenzy" {
+        return line_grants_frenzy_charge(aug_raw)
+    }
+    if kind == "power" {
+        return line_grants_power_charge(aug_raw)
+    }
+    false
+}
+
+priv fn state_has_raw_frenzy_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    let has_parry = state_has_parry_source_opt(state)
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        // Priority-1 data/poe2db_1.0/supports_1.0.1.json:17069-17073 (Ferocity):
+        // "Supported Skills cannot generate Frenzy Charges" (skill_cannot_generate_frenzy_charges).
+        if skill_has_support_key(eq.supports.view_of(), "ferocity") {
+            continue
+        }
+        if sebbuild.poe_mechanics.gives_frenzy(eq.name) {
+            return true
+        }
+        if has_parry && skill_has_support_key(eq.supports.view_of(), "frenzied riposte") {
+            return true
+        }
+        if skill_has_support_key(eq.supports.view_of(), "frenzied slicing") {
+            return true
+        }
+    }
+    for (p, c) in state.asc_choices.view_of() {
+        if p == 57008i32 && c == 25284i32 {
+            return true
+        }
+    }
+    for it in state.items.view_of() {
+        for ul in it.unique_lines.view_of() {
+            if line_grants_frenzy_charge(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_frenzy_charge(imp) {
+                return true
+            }
+        }
+        for cimp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_frenzy_charge(cimp) {
+                return true
+            }
+        }
+        for aug in it.augments.view_of() {
+            if augment_grants_charge_kind_opt(aug, it.slot, "frenzy") {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_endurance_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    // Priority-1 tree-1.0.0.json node 63451 (Cranial Impact).
+    if state_has_node_anywhere_opt(state, 63451i32) {
+        return true
+    }
+    for it in state.items.view_of() {
+        if it.anoint_node == 63451i32 {
+            return true
+        }
+    }
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        if sebbuild.poe_mechanics.gives_endurance(eq.name) {
+            return true
+        }
+        for sup in eq.supports.view_of() {
+            if sebbuild.poe_mechanics.support_gives_endurance(sup) {
+                return true
+            }
+        }
+    }
+    for it in state.items.view_of() {
+        for ul in it.unique_lines.view_of() {
+            if line_grants_endurance_charge(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_endurance_charge(imp) {
+                return true
+            }
+        }
+        for cimp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_endurance_charge(cimp) {
+                return true
+            }
+        }
+        for aug in it.augments.view_of() {
+            if augment_grants_charge_kind_opt(aug, it.slot, "endurance") {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_power_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    // tree-1.0.0.json: Infusion of Power and Prospero's Due generate charges.
+    // 38532/39102 and similar nodes only amplify an existing generator.
+    if state_has_node_anywhere_opt(state, 59387i32) || state_has_node_anywhere_opt(state, 14559i32) {
+        return true
+    }
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        // GGPK Data/Skills/act_int.lua and act_str.lua, Support_Gems.txt:1960,2900,4301.
+        let generates = match sebbuild.poe_types.norm_key(eq.name) {
+            "devour" | "wing blast" | "killing palm" | "lingering illusion"
+            | "power siphon" | "profane ritual" | "siphoning strike" => true,
+            _ => false,
+        }
+        for support in eq.supports.view_of() {
+            let key = sebbuild.poe_types.norm_key(support)
+            if key == "potential" { generates = false; break }
+            if key == "ailith's chimes" || key == "guatelitzi's ablation" { generates = true }
+        }
+        if generates { return true }
+    }
+    for it in state.items.view_of() {
+        if it.anoint_node == 59387i32 || it.anoint_node == 14559i32 { return true }
+        for ul in it.unique_lines.view_of() {
+            if line_grants_power_charge(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_power_charge(imp) {
+                return true
+            }
+        }
+        for cimp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_power_charge(cimp) {
+                return true
+            }
+        }
+        for aug in it.augments.view_of() {
+            if augment_grants_charge_kind_opt(aug, it.slot, "power") {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn state_has_frenzy_gen(state: sebbuild.poe_types.BuildState) -> bool {
+    if state_has_resonance_opt(state) {
+        state_has_raw_endurance_gen_opt(state)
+    } else {
+        state_has_raw_frenzy_gen_opt(state)
+    }
+}
+
+pub fn state_has_power_charge_gen(state: sebbuild.poe_types.BuildState) -> bool {
+    if state_has_resonance_opt(state) {
+        state_has_raw_frenzy_gen_opt(state)
+    } else {
+        state_has_raw_power_gen_opt(state)
+    }
+}
+
+pub fn state_has_endurance_charge_gen(state: sebbuild.poe_types.BuildState) -> bool {
+    if state_has_resonance_opt(state) {
+        state_has_raw_power_gen_opt(state)
+    } else {
+        state_has_raw_endurance_gen_opt(state)
+    }
+}
+
+pub fn state_has_frenzy_payoff(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        if sebbuild.poe_mechanics.profits_from_frenzy(eq.name) {
+            return true
+        }
+        for sup in eq.supports.view_of() {
+            if sebbuild.poe_mechanics.support_profits_from_frenzy(sup) {
+                return true
+            }
+        }
+    }
+    for nid in state.shared_nodes.view_of() {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
+    }
+    for nid in state.disconnected_nodes.view_of() {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) { return true }
+    }
+    for it in state.items.view_of() {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(it.anoint_node) {
+            return true
+        }
+        for ul in it.unique_lines.view_of() {
+            let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
+            if !sebbuild.poe_opt_tree_rules.str_contains(ulow, "frenzy charge") {
+                continue
+            }
+            if sebbuild.poe_opt_tree_rules.str_contains(ulow, "per frenzy charge")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "consumed a frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "consume a frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "consume all frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "spent a frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "spend a frenzy")
+                || sebbuild.poe_opt_tree_rules.str_contains(ulow, "while you have a frenzy")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_lightning_offense_stat_id(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_EXTRA_LIGHT
+        || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL
+        || sid == sebbuild.poe_types.STAT_EXTRA_PHYS_LIGHT
+        || sid == sebbuild.poe_types.STAT_EXTRA_ELE_LIGHT
+        || sid == sebbuild.poe_types.STAT_ATTACK_EXTRA_LIGHT
+        || sid == sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN
+        || sid == sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX
+        || sid == sebbuild.poe_types.STAT_GLOB_LIGHT_MIN
+        || sid == sebbuild.poe_types.STAT_GLOB_LIGHT_MAX
+        || sid == sebbuild.poe_types.STAT_EX_GLOBAL_LIGHT_MIN
+        || sid == sebbuild.poe_types.STAT_EX_GLOBAL_LIGHT_MAX
+        || sid == sebbuild.poe_types.STAT_GAIN_FIRE_AS_LIGHTNING
+        || sid == sebbuild.poe_types.STAT_GAIN_COLD_AS_LIGHTNING
+        || sid == sebbuild.poe_types.STAT_GAIN_ELE_AS_LIGHTNING
+        || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_CONSUMED_FRENZY
+}
+
+priv fn line_grants_lightning_offense(line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(line)
+    // tree-1.0.0.json 7275/50687 require a pre-existing ailment.
+    for condition in ["against electrocuted", "against shocked", "on shocked ground",
+        "if you've shocked", "if you have shocked", "if you've electrocuted", "if you have electrocuted"] {
+        if sebbuild.poe_opt_tree_rules.str_contains(low, condition) { return false }
+    }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "taken as lightning")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "lightning resistance")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "shock on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be shocked")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to shock")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be electrocuted")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to electrocut")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "to lightning damage")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "extra lightning damage")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "converted to lightning")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "damage as lightning")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to shock")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "electrocutes enemies")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "shocks enemies")
+}
+
+priv fn node_grants_lightning_offense(world: sebbuild.poe_sim.WorldContext, nid: i32) -> bool {
+    if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+        if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+            let rn = world.raw_tree.nodes[ridx.to_u64()]
+            for sline in rn.stats.view_of() {
+                if line_grants_lightning_offense(sline) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+pub fn state_has_lightning_offense(
+    world: sebbuild.poe_sim.WorldContext,
+    state: sebbuild.poe_types.BuildState,
+) -> bool {
+    let light_type_opt = world.gems.skill_types.by_norm.lookup("lightning")
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let (_, _, phys_to_light, _) = sebbuild.poe_gems.skill_inherent_phys_conv(world.gems, eq.name)
+        if phys_to_light > 0.0 {
+            return true
+        }
+        match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+            .Some(sid) => {
+                if sid.to_u64() < world.gems.skills.len() {
+                    let sdef = world.gems.skills[sid.to_u64()]
+                    match light_type_opt {
+                        .Some(lt_idx) => {
+                            if sdef.skill_types.has(lt_idx) {
+                                return true
+                            }
+                        },
+                        .None => (),
+                    }
+                    let nlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(sdef.name)
+                    if sebbuild.poe_opt_tree_rules.str_contains(nlow, "shock")
+                        || sebbuild.poe_opt_tree_rules.str_contains(nlow, "electrocute")
+                        || sebbuild.poe_opt_tree_rules.str_contains(nlow, "lightning")
+                        || nlow == "tempest flurry"
+                        || nlow == "storm wave"
+                        || nlow == "charged staff"
+                        || nlow == "voltaic mark"
+                        || nlow == "conductivity"
+                        || nlow == "arc"
+                        || nlow == "spark"
+                    {
+                        return true
+                    }
+                }
+            },
+            .None => (),
+        }
+        for sup_name in eq.supports.view_of() {
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
+                .Some(sup_id) => {
+                    let su = sup_id.to_u64()
+                    // Electrocute and Shock magnitude consume Lightning damage.
+                    if su < world.gems.support_mech.len() && world.gems.support_mech[su].gain_all_as_light_pct > 0.0 {
+                        return true
+                    }
+                    if su < world.gems.supports.len() {
+                        let se = world.gems.supports[su]
+                        for sd in se.stat_deltas.view_of() {
+                            if is_lightning_offense_stat_id(sd.id) && sd.val > 0.0 {
+                                return true
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    for it in state.items.view_of() {
+        if it.local.light_min > 0.0 || it.local.light_max > 0.0 {
+            return true
+        }
+        for gd in it.global_stats.view_of() {
+            if is_lightning_offense_stat_id(gd.id) && gd.val > 0.0 {
+                return true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            if line_grants_lightning_offense(ul) {
+                return true
+            }
+        }
+        if it.anoint_node > 0i32 && node_grants_lightning_offense(world, it.anoint_node) {
+            return true
+        }
+    }
+    for nid in state.shared_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.disconnected_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.asc_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    // Priority-1 Threads of Chaos (node 3781) Shock/Lightning choice (53592).
+    for (p, c) in state.asc_choices.view_of() {
+        if p == 3781i32 && c == 53592i32 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_pin_skill_key(sk_k: str) -> bool {
+    sk_k == "pinning"
+        || std.text.starts_with(sk_k, "pinning ")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, " pinning ")
+        || std.text.ends_with(sk_k, " pinning")
+        || sk_k == "pin"
+        || std.text.starts_with(sk_k, "pin ")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, " pin ")
+        || std.text.ends_with(sk_k, " pin")
+}
+
+priv fn is_pin_support_key(supk: str) -> bool {
+    supk == "pin" || supk == "pin i" || supk == "pin ii" || supk == "pin iii"
+}
+
+priv fn is_poison_skill_key(sk_k: str) -> bool {
+    sebbuild.poe_opt_tree_rules.str_contains(sk_k, "poison")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "envenom")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "toxic")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "gas arrow")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "gas grenade")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "plague bearer")
+        || sebbuild.poe_opt_tree_rules.str_contains(sk_k, "herald of plague")
+}
+
+priv fn is_poison_support_key(supk: str) -> bool {
+    supk == "poison"
+        || supk == "poison i"
+        || supk == "poison ii"
+        || supk == "poison iii"
+        || supk == "envenom"
+        || supk == "comorbidity"
+}
+
+priv fn is_fragment_skill_key(sk_k: str) -> bool {
+    // Priority-1: data/poe2db_1.0/Scattered_Fragments.txt Supported Gem list.
+    sk_k == "escape shot"
+        || sk_k == "ice-tipped arrows"
+        || sk_k == "shard of winter"
+        || sk_k == "shred"
+        || sk_k == "fragments of the past"
+        || sk_k == "bloodmoon crystals"
+        || sk_k == "freezing trap"
+        || sk_k == "ice fragments"
+}
+
+// Crown_of_Eyes.txt:47, uniques_1.0.json:24651 (Chober Chaber), 26790.
+priv fn apply_capability_line(raw: str, mut flags: sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags) {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw)
+    if std.text.contains(low, "spell damage also apply to attacks") { flags.spell_to_atk = true }
+    if std.text.contains(low, "minion damage also affect you")
+        || std.text.contains(low, "minion damage also apply to you") { flags.minion_dmg_to_player = true }
+    if std.text.contains(low, "inflict exposure on hit")
+        || std.text.contains(low, "inflict elemental exposure")
+        || std.text.contains(low, "enemies in your presence have exposure") {
+        flags.has_exposure_source = true
+    }
+}
+
+priv fn update_passive_granter_flags(
+    world: sebbuild.poe_sim.WorldContext,
+    nid: i32,
+    mut flags: sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags,
+) {
+    // Priority-1 attack Ancestral Boost passive granters (tree JSON):
+    // 3762 (Ancestral Empowerment), 4331 (Guided Hand).
+    // Kaom's Blessing (3663) boosts Fire Spells ONLY and is intentionally excluded.
+    if nid == 3762i32 || nid == 4331i32 {
+        flags.has_ancestral_boost = true
+    }
+    if nid == 7782i32 || nid == 54838i32 {
+        flags.has_pin = true
+    }
+    if nid == 6088i32 {
+        flags.has_poison = true
+    }
+    if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+        if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+            let rn = world.raw_tree.nodes[ridx.to_u64()]
+            for sline in rn.stats.view_of() {
+                apply_capability_line(sline, mut flags)
+                if line_grants_pin(sline) { flags.has_pin = true }
+                if line_grants_poison(sline) { flags.has_poison = true }
+            }
+        }
+    }
+}
+
+priv fn is_mana_leech_source_stat_id(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_PHYS_MANA_LEECH
+        || sid == sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH
+}
+
+priv fn line_grants_mana_leech_source(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if !sebbuild.poe_opt_tree_rules.str_contains(low, "mana")
+        || !sebbuild.poe_opt_tree_rules.str_contains(low, "leech")
+    {
+        return false
+    }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot leech")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be leeched")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "enemies cannot")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "from you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "against you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "recoup")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "increased amount of mana leeched")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "increased mana leeched")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "mana leech recovery rate")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "mana leech effects are not removed")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "instant mana leech")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "of mana leech is instant")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "leeched as mana")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "damage as mana")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "as mana")
+}
+
+priv fn node_grants_mana_leech_source(world: sebbuild.poe_sim.WorldContext, nid: i32) -> bool {
+    if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+        if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+            let rn = world.raw_tree.nodes[ridx.to_u64()]
+            for sline in rn.stats.view_of() {
+                let maybe_ml = sebbuild.poe_opt_tree_rules.str_contains(sline, "Mana")
+                    || sebbuild.poe_opt_tree_rules.str_contains(sline, "mana")
+                if !maybe_ml { continue }
+                let maybe_l = sebbuild.poe_opt_tree_rules.str_contains(sline, "Leech")
+                    || sebbuild.poe_opt_tree_rules.str_contains(sline, "leech")
+                if !maybe_l { continue }
+                if line_grants_mana_leech_source(sline) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn into_the_breach_spawns_blue_flames(state: sebbuild.poe_types.BuildState) -> bool {
+    // Priority-1 tree-1.0.0.json node 52395 (Lucid Dreaming):
+    // 26283 -> Blue only, 664 -> Purple only, 56331 -> Red only.
+    if !state_has_node_anywhere_opt(state, 52395i32) {
+        return true
+    }
+    for (p, c) in state.asc_choices.view_of() {
+        if p == 52395i32 {
+            return c == 26283i32
+        }
+    }
+    // Without explicit variant choice, evaluator defaults Lucid Dreaming to Purple.
+    false
+}
+
+pub fn state_has_mana_leech_source(
+    world: sebbuild.poe_sim.WorldContext,
+    state: sebbuild.poe_types.BuildState,
+) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        if sk_k == "into the breach" && into_the_breach_spawns_blue_flames(state) {
+            return true
+        }
+        for sup_name in eq.supports.view_of() {
+            let supk = sebbuild.poe_types.norm_key(sup_name)
+            if std.text.starts_with(supk, "mana leech") {
+                return true
+            }
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
+                .Some(sup_id) => {
+                    let su = sup_id.to_u64()
+                    if su < world.gems.support_mech.len() && world.gems.support_mech[su].phys_mana_leech_pct > 0.0 {
+                        return true
+                    }
+                    if su < world.gems.supports.len() {
+                        for sd in world.gems.supports[su].stat_deltas.view_of() {
+                            if is_mana_leech_source_stat_id(sd.id) && sd.val > 0.0 {
+                                return true
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    for it in state.items.view_of() {
+        for gd in it.global_stats.view_of() {
+            if is_mana_leech_source_stat_id(gd.id) && gd.val > 0.0 {
+                return true
+            }
+        }
+        for aff in it.affixes.view_of() {
+            for sd in aff.stats.view_of() {
+                if is_mana_leech_source_stat_id(sd.id) && sd.val > 0.0 {
+                    return true
+                }
+            }
+            if line_grants_mana_leech_source(aff.text) {
+                return true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            if line_grants_mana_leech_source(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_mana_leech_source(imp) {
+                return true
+            }
+        }
+        for imp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_mana_leech_source(imp) {
+                return true
+            }
+        }
+        if it.anoint_node > 0i32 && node_grants_mana_leech_source(world, it.anoint_node) {
+            return true
+        }
+    }
+    for jw in state.jewels.view_of() {
+        for sd in jw.stats.view_of() {
+            if is_mana_leech_source_stat_id(sd.id) && sd.val > 0.0 {
+                return true
+            }
+        }
+        for mk in jw.mod_keys.view_of() {
+            let mlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(mk)
+            if sebbuild.poe_opt_tree_rules.str_contains(mlow, "leeched_as_mana")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "phys_mana_leech")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "phys_atk_mana_leech")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "ele_mana_leech")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "spell_mana_leech")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "chaos_mana_leech")
+            {
+                return true
+            }
+        }
+    }
+    for nid in state.shared_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    for nid in state.asc_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    false
+}
+
+priv fn line_grants_bleed_source(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if !sebbuild.poe_opt_tree_rules.str_contains(low, "bleed") {
+        return false
+    }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot inflict bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot cause bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be inflicted with bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "while bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "magnitude of bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "bleeding duration")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "aggravate")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "chance to inflict bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to cause bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflicts bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "hits bleed")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "attacks bleed")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "bleeding on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "bleed on hit")
+}
+
+priv fn node_grants_bleed_source(world: sebbuild.poe_sim.WorldContext, nid: i32) -> bool {
+    if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+        if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+            let rn = world.raw_tree.nodes[ridx.to_u64()]
+            for sline in rn.stats.view_of() {
+                if line_grants_bleed_source(sline) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn is_bleed_chance_support_key_opt(supk: str) -> bool {
+    supk == "lacerate"
+        || supk == "bleed"
+        || supk == "bleed i"
+        || supk == "bleed ii"
+        || supk == "bleed iii"
+        || supk == "bleeding"
+        || supk == "bleeding i"
+        || supk == "bleeding ii"
+        || supk == "bleeding iii"
+}
+
+pub fn state_has_blood_stance_source(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        if sk_k == "gladiator's prowess" || sk_k == "bloodied blade" {
+            return true
+        }
+    }
+    false
+}
+
+pub fn state_has_bleed_source(
+    world: sebbuild.poe_sim.WorldContext,
+    state: sebbuild.poe_types.BuildState,
+) -> bool {
+    let has_blood_stance = state_has_blood_stance_source(state)
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        // Priority-1 Herald_of_Ash.txt:51-59,213-217: overkill Ignite only, never inflicts Bleeding.
+        if sk_k == "herald of ash" { continue }
+        // Priority-1 Perforate.txt, Bloodied_Blade.txt, Gladiators_Prowess.txt.
+        // Cyclone.txt: Blood-Enhanced wave inflicts Bleeding ONLY from Blood Stance / Blood Ground.
+        // Worldcutter.txt: Blood-Enhanced creates Blood Ground (non-ailment DoT), NOT Bleeding.
+        // Blood_of_the_Arena.txt:45-48,273-276: Physical Hits cause Blood Loss, NOT Bleeding.
+        if sk_k == "perforate" || sk_k == "bloodied blade" || sk_k == "gladiator's prowess" {
+            return true
+        }
+        if sk_k == "cyclone" && has_blood_stance {
+            return true
+        }
+        for sup_name in eq.supports.view_of() {
+            let supk = sebbuild.poe_types.norm_key(sup_name)
+            if is_bleed_chance_support_key_opt(supk) {
+                return true
+            }
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
+                .Some(sup_id) => {
+                    let su = sup_id.to_u64()
+                    if su < world.gems.support_mech.len() && world.gems.support_mech[su].bleed_chance_pct > 0.0 {
+                        return true
+                    }
+                    if su < world.gems.supports.len() {
+                        for sd in world.gems.supports[su].stat_deltas.view_of() {
+                            if (sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                                || sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                                && sd.val > 0.0
+                            {
+                                return true
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    for it in state.items.view_of() {
+        for gd in it.global_stats.view_of() {
+            if (gd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                || gd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                && gd.val > 0.0
+            {
+                return true
+            }
+        }
+        for aff in it.affixes.view_of() {
+            for sd in aff.stats.view_of() {
+                if (sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                    || sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                    && sd.val > 0.0
+                {
+                    return true
+                }
+            }
+            if line_grants_bleed_source(aff.text) {
+                return true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            if line_grants_bleed_source(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_bleed_source(imp) {
+                return true
+            }
+        }
+        for cimp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_bleed_source(cimp) {
+                return true
+            }
+        }
+        if it.anoint_node > 0i32 && node_grants_bleed_source(world, it.anoint_node) {
+            return true
+        }
+    }
+    for jw in state.jewels.view_of() {
+        for sd in jw.stats.view_of() {
+            if (sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                || sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                && sd.val > 0.0
+            {
+                return true
+            }
+        }
+    }
+    for nid in state.shared_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    for nid in state.asc_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    false
+}
+
+priv fn resolve_asc_id_opt(world: sebbuild.poe_sim.WorldContext, asc_name: str) -> str {
+    let target = sebbuild.poe_types.norm_key(asc_name)
+    if target.is_empty() {
+        return ""
+    }
+    for cls in world.raw_tree.classes.view_of() {
+        for ad in cls.ascendancies.view_of() {
+            if sebbuild.poe_types.norm_key(ad.name) == target || sebbuild.poe_types.norm_key(ad.id) == target {
+                return ad.id.clone()
+            }
+        }
+    }
+    ""
+}
+
+pub fn clear_timeless_radius_from_dead_mask(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    state: sebbuild.poe_types.BuildState,
+    dead_mask: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    let has_tl = for jw in state.jewels.view_of() {
+        if jw.kind == .UndyingHate || jw.kind == .HeroicTragedy {
+            break true
+        }
+    } else {
+        false
+    }
+    if !has_tl {
+        return dead_mask.clone()
+    }
+    let out = dead_mask.clone()
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let asc_id = resolve_asc_id_opt(world, state.ascendancy)
+    for jw in state.jewels.view_of() {
+        if jw.kind != .UndyingHate && jw.kind != .HeroicTragedy {
+            continue
+        }
+        let rad = world.jewel_geom.conquered_very_large_mask(
+            jw.socket_nid, asc_id, empty_bs, false, empty_bs,
+        )
+        // Heroic Tragedy replaces Notables only. Small passives keep their lines.
+        let changed = if jw.kind == .HeroicTragedy { rad.and_with(world.jewel_geom.all_notable_mask) } else { rad }
+        let rad_idxs = sebbuild.poe_types.BitSet88.to_indices(changed)
+        for gidx in rad_idxs.view_of() {
+            let gu = gidx.to_u64()
+            if gu < world.jewel_geom.idx_to_raw.len() {
+                let raw_id = world.jewel_geom.idx_to_raw[gu]
+                match bundle.raw_id_to_idx.lookup(raw_id) {
+                    .Some(bidx) => {
+                        if bidx >= 0i32 && bidx.to_u64() < sebbuild.poe_types.MAX_NODES {
+                            sebbuild.poe_types.BitSet88.clear(mut out, bidx.to_u64())
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn build_dead_arch_flags_for_state(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    state: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags {
+    let flags = sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags.empty()
+    flags.has_blind = false
+    flags.has_ambush = false
+    flags.has_impale = false
+    flags.has_ancestral_boost = false
+    flags.has_quiver = false
+    flags.has_pin = false
+    flags.has_poison = false
+    flags.has_fragment = false
+    flags.has_shield = false
+    flags.has_trap_mine = false
+    flags.has_grenade = false
+    flags.has_frenzy_gen = state_has_frenzy_gen(state)
+    flags.has_frenzy_payoff = state_has_frenzy_payoff(state)
+    flags.has_lightning_offense = state_has_lightning_offense(world, state)
+    flags.has_mana_leech_source = state_has_mana_leech_source(world, state)
+    flags.has_power_charge = state_has_power_charge_gen(state)
+    flags.has_endurance_charge = state_has_endurance_charge_gen(state)
+    flags.has_bleed_source = state_has_bleed_source(world, state)
+    flags.has_ready_stance_gen = state_has_ready_stance_source(state)
+    flags.has_exposure_source = false
+    flags.has_invocation_skill = false
+    let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, state.items.view_of(), 1u8,
+    )
+    let (ws2_cls, ws2_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
+        world.catalog, state.items.view_of(), 2u8,
+    )
+    let has3_df = stage_has_ws3(state)
+    let (ws3_cls_df, ws3_dw_df) = if has3_df {
+        sebbuild.poe_catalog.equipped_ws_weapon_profile(
+            world.catalog, state.items.view_of(), 3u8,
+        )
+    } else {
+        (Vec.new<str>(), false)
+    }
+    let eq_classes = Vec.new<str>()
+    for c in ws1_cls.view_of() { eq_classes.push(c.clone()) }
+    for c in ws2_cls.view_of() {
+        let dup = for e in eq_classes.view_of() {
+            if e == c { break true }
+        } else {
+            false
+        }
+        if !dup { eq_classes.push(c.clone()) }
+    }
+    for c in ws3_cls_df.view_of() {
+        let dup = for e in eq_classes.view_of() {
+            if e == c { break true }
+        } else {
+            false
+        }
+        if !dup { eq_classes.push(c.clone()) }
+    }
+    if !eq_classes.is_empty() {
+        sebbuild.poe_opt_tree_rules.apply_weapon_classes_to_flags(
+            mut flags, eq_classes.view_of(), spec.dual_wield_allowed, true, ws1_dw || ws2_dw || ws3_dw_df,
+        )
+    } else {
+        let classes = spec.allowed_weapon_classes.clone()
+        sebbuild.poe_opt_tree_rules.apply_weapon_classes_to_flags(
+            mut flags, classes.view_of(), spec.dual_wield_allowed, false, false,
+        )
+    }
+    // Derive skill-type & Blind/Ambush/Impale/Pin/Poison/Fragment/Ancestral Boost source flags from enabled skills and supports.
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let eq_k = sebbuild.poe_types.norm_key(eq.name)
+        // GGPK Data/Skills/act_int.lua, act_dex.lua and act_str.lua (1.0).
+        if eq_k == "barrier invocation" || eq_k == "elemental invocation"
+            || eq_k == "feral invocation" || eq_k == "reaper's invocation" {
+            flags.has_invocation_skill = true
+            flags.has_spell = true
+        }
+        if eq_k == "frost bomb" || eq_k == "primal strikes" || eq_k == "candlemaker's incinerate"
+            || (eq_k == "molten blast" && eq.quality > 0i32) {
+            flags.has_exposure_source = true
+        }
+        if eq_k == "shroud" {
+            flags.has_blind = true
+            flags.has_ambush = true
+        } else if eq_k == "sand scour" {
+            flags.has_blind = true
+        } else if eq_k == "duplicity" || eq_k == "eclipse" {
+            // Eclipse.txt:48-53. Attacks count as being used from Stealth.
+            flags.has_ambush = true
+        }
+        if eq_k == "blade plunge" || eq_k == "earthrend" || eq_k == "rain of steel" || eq_k == "buried blade"
+            || eq_k == "ethereal knives" || eq_k == "whirling blades" || eq_k == "blade vortex"
+            || eq_k == "maligaro's extraction" || eq_k == "cluster trap" || eq_k == "freezing trap"
+            || eq_k == "electrocution trap" || eq_k == "batwing brume"
+        {
+            flags.has_impale = true
+        }
+        if eq_k == "ancestral cry" {
+            flags.has_ancestral_boost = true
+        }
+        if is_pin_skill_key(eq_k) {
+            flags.has_pin = true
+        }
+        if is_poison_skill_key(eq_k) {
+            flags.has_poison = true
+        }
+        if is_fragment_skill_key(eq_k) {
+            flags.has_fragment = true
+        }
+        if (sebbuild.poe_opt_tree_rules.str_contains(eq_k, "trap")
+            || sebbuild.poe_opt_tree_rules.str_contains(eq_k, "mine")
+            || sebbuild.poe_opt_tree_rules.str_contains(eq_k, "hazard"))
+            && !sebbuild.poe_opt_tree_rules.str_contains(eq_k, "determine")
+        {
+            flags.has_trap_mine = true
+        }
+        if sebbuild.poe_opt_tree_rules.str_contains(eq_k, "grenade") {
+            flags.has_grenade = true
+        }
+        let exposure_blockers = 0u64
+        let exposure_types = 0u64
+        for sup_name in eq.supports.view_of() {
+            let supk = sebbuild.poe_types.norm_key(sup_name)
+            // Support_Gems.txt:969,1898,2582. Effect-only supports do not qualify.
+            let exposure_needs = match supk {
+                "fire exposure" => sebbuild.poe_gems.SMFLAG_CANNOT_IGNITE,
+                "lightning exposure" if eq_k != "herald of thunder" => sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK,
+                "cold exposure" if eq_k != "herald of ice" => sebbuild.poe_gems.SMFLAG_CANNOT_FREEZE,
+                _ => 0u64,
+            }
+            exposure_types = exposure_types | exposure_needs
+            if is_ancestral_boost_support_key(supk) {
+                flags.has_ancestral_boost = true
+            }
+            if is_pin_support_key(supk) {
+                flags.has_pin = true
+            }
+            if is_poison_support_key(supk) {
+                flags.has_poison = true
+            }
+            if supk == "blade eruption" || supk == "impale"
+                || supk == "impaling blade ii" || supk == "impaling blade iii"
+                || supk == "crystalline shards"
+            {
+                flags.has_impale = true
+            }
+            if supk == "blind" || supk == "blind i" || supk == "blind ii"
+                || supk == "surprise attack"
+            {
+                flags.has_blind = true
+            }
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
+                .Some(sup_id) => {
+                    let su = sup_id.to_u64()
+                    if su < world.gems.supports.len() {
+                        let se = world.gems.supports[su]
+                        for sd in se.stat_deltas.view_of() {
+                            if sd.id == sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT && sd.val > 0.0 {
+                                flags.has_blind = true
+                            }
+                            if sd.id == sebbuild.poe_types.STAT_POISON_CHANCE_PCT && sd.val > 0.0 {
+                                flags.has_poison = true
+                            }
+                        }
+                    }
+                    if su < world.gems.support_mech.len() {
+                        let sm = world.gems.support_mech[su]
+                        exposure_blockers = exposure_blockers | sm.flags
+                        if sm.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN) {
+                            flags.has_pin = true
+                        }
+                        if sm.poison_chance_pct > 0.0 {
+                            flags.has_poison = true
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
+        if (exposure_types & exposure_blockers) != exposure_types
+            && (exposure_blockers & sebbuild.poe_gems.SMFLAG_CANNOT_ELE_AILMENTS) == 0u64 {
+            flags.has_exposure_source = true
+        }
+        match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
+            .Some(sid) => {
+                if sid.to_u64() < world.gems.skills.len() {
+                    let sdef = world.gems.skills[sid.to_u64()]
+                    if sdef.is_warcry { flags.has_warcry = true }
+                    if sdef.is_spell { flags.has_spell = true }
+                    // Priority-1 Charged_Slash.txt: Chaining Projectiles only fire from Ready Stance.
+                    if sdef.is_projectile && (eq_k != "charged slash" || flags.has_ready_stance_gen) {
+                        flags.has_projectile = true
+                    }
+                    let nlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(sdef.name)
+                    if sebbuild.poe_opt_tree_rules.str_contains(nlow, "parry") { flags.has_parry = true }
+                    if sebbuild.poe_opt_tree_rules.str_contains(nlow, "totem") { flags.has_totem = true }
+                    if sebbuild.poe_opt_tree_rules.str_contains(nlow, "minion") { flags.has_minion = true }
+                }
+            },
+            .None => (),
+        }
+    }
+    // Derive Quiver/Shield/Blind/Ambush/Impale/Pin/Poison/Ancestral Boost sources from equipped items.
+    // Self-protection like Hinekora's Sight ("Cannot be Blinded") does NOT set has_blind.
+    for it in state.items.view_of() {
+        // augments_1.0.json:5205-5219. The armour variant is not a source.
+        if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3
+            || ((it.slot == .Offhand1 || it.slot == .Offhand2 || it.slot == .Offhand3)
+                && !is_shield_item(world.catalog, it) && !is_quiver_item(world.catalog, it)) {
+            for aug in it.augments.view_of() {
+                let (name, suffix) = parse_augment_name_and_slot_opt(aug)
+                if name == "greater rune of nobility" && (suffix == "" || suffix == "weapon") {
+                    flags.has_exposure_source = true
+                }
+            }
+        }
+        if it.anoint_node > 0i32 { update_passive_granter_flags(world, it.anoint_node, mut flags) }
+        for line in it.implicit_lines_override.view_of() { apply_capability_line(line, mut flags) }
+        for line in it.corrupted_implicit_lines.view_of() { apply_capability_line(line, mut flags) }
+        if it.slot == .Offhand1 || it.slot == .Offhand2 || it.slot == .Offhand3 {
+            if is_quiver_item(world.catalog, it) {
+                flags.has_quiver = true
+            }
+            if is_shield_item(world.catalog, it) {
+                flags.has_shield = true
+            }
+        }
+        if is_ancestral_boost_unique_key(sebbuild.poe_types.norm_key(it.name)) {
+            flags.has_ancestral_boost = true
+        }
+        for gd in it.global_stats.view_of() {
+            if gd.id == sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT && gd.val > 0.0 {
+                flags.has_blind = true
+            }
+            if (gd.id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES || gd.id == sebbuild.poe_types.STAT_WEAPON_IMPALES) && gd.val > 0.0 {
+                flags.has_impale = true
+            }
+            if gd.id == sebbuild.poe_types.STAT_POISON_CHANCE_PCT && gd.val > 0.0 {
+                flags.has_poison = true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            apply_capability_line(ul, mut flags)
+            let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
+            if line_inflicts_blind(ulow) { flags.has_blind = true }
+            if line_grants_stealth_or_ambush(ulow) { flags.has_ambush = true }
+            if line_inflicts_impale(ulow) { flags.has_impale = true }
+            if line_grants_ancestral_boost(ulow) { flags.has_ancestral_boost = true }
+            if line_grants_pin(ul) { flags.has_pin = true }
+            if line_grants_poison(ul) { flags.has_poison = true }
+        }
+    }
+    // Derive attack Ancestral Boost (3762, 4331; excludes spell-only Kaom's Blessing 3663),
+    // Pin (e.g. 7782, 54838), and Poison (e.g. 6088) granters from allocated passive nodes.
+    for nid in state.shared_nodes.view_of() {
+        update_passive_granter_flags(world, nid, mut flags)
+    }
+    for nid in state.ws1_nodes.view_of() {
+        update_passive_granter_flags(world, nid, mut flags)
+    }
+    for nid in state.ws2_nodes.view_of() {
+        update_passive_granter_flags(world, nid, mut flags)
+    }
+    for nid in state.ws3_nodes.view_of() {
+        update_passive_granter_flags(world, nid, mut flags)
+    }
+    for nid in state.disconnected_nodes.view_of() {
+        update_passive_granter_flags(world, nid, mut flags)
+    }
+    // Derive Blind/Ambush/Impale/Pin/Poison/attack Ancestral Boost sources from allocated ascendancy nodes.
+    for nid in state.asc_nodes.view_of() {
+        update_passive_granter_flags(world, nid, mut flags)
+        if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+            if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+                let rn = world.raw_tree.nodes[ridx.to_u64()]
+                for sline in rn.stats.view_of() {
+                    let slow = sebbuild.poe_opt_tree_rules.to_ascii_lower(sline)
+                    if line_inflicts_blind(slow) { flags.has_blind = true }
+                    if line_grants_stealth_or_ambush(slow) { flags.has_ambush = true }
+                    if line_inflicts_impale(slow) { flags.has_impale = true }
+                    if line_grants_ancestral_boost(slow)
+                        && !sebbuild.poe_opt_tree_rules.str_contains(slow, "[spell]")
+                        && !sebbuild.poe_opt_tree_rules.str_contains(slow, "fire spell")
+                    {
+                        flags.has_ancestral_boost = true
+                    }
+                }
+            }
+        }
+    }
+    flags
+}
+
+pub fn build_jewel_opt_ctx_with_table(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+) -> sebbuild.poe_opt_jewels.JewelOptContext {
+    let eff_bud = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, state.asc_nodes.view_of())
+    let dead_set = std.Set.new<i32>()
+    let dead_flags = build_dead_arch_flags_for_state(world, spec, state)
+    let dead_mask = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags)
+    let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_mask)
+    for di in dead_idxs.view_of() {
+        if di >= 0i32 && di.to_u64() < bundle.csr.raw_ids.len() {
+            dead_set.insert(bundle.csr.raw_ids[di.to_u64()])
+        }
+    }
+    sebbuild.poe_opt_jewels.JewelOptContext {
+        stage: stage.clone(),
+        config: cfg,
+        geom: world.jewel_geom.clone(),
+        csr: bundle.csr.clone(),
+        raw_to_idx: bundle.raw_id_to_idx.clone(),
+        root_raw: spec.tree_root,
+        econ_db: world.economy.clone(),
+        td_opt: .Some(world.timeless.clone()),
+        affinities_opt: .None,
+        market_evidence: std.Map.new<str, sebbuild.poe_jewels.ExactRollMarketEvidence>(),
+        eff_passive_budget: eff_bud,
+        dead_nodes: dead_set,
+        has_mana_leech_source: dead_flags.has_mana_leech_source,
+        node_weights: .None,
+        joint_assign: if cfg.is_fast { 0i32 } else { -1i32 },
+        base_non_jewel_cost_div: 0.0,
+        base_non_anoint_cost_div: 0.0,
+    }
+}
+
+pub fn build_jewel_opt_ctx(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+) -> sebbuild.poe_opt_jewels.JewelOptContext {
+    let kw_table = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+    build_jewel_opt_ctx_with_table(world, bundle, kw_table, spec, stage, state, cfg)
+}
+
+// Fixed build-generation log metric layout:
+// clear=<clear_dps> | boss=<boss_dps> | exp_clear=<exp_clear_dps> | ehp=<sim_ehp_min> | max_phys_hit=<phys_hit>
+pub fn format_stage_metrics(res: sebbuild.poe_types.SimResult) -> str {
+    let clear = if res.clear_dps.is_finite() { std.f64.round(res.clear_dps).to_i64() } else { 0i64 }
+    let boss = if res.boss_dps.is_finite() { std.f64.round(res.boss_dps).to_i64() } else { 0i64 }
+    let exp_clear = if res.exp_clear_dps.is_finite() { std.f64.round(res.exp_clear_dps).to_i64() } else { 0i64 }
+    let ehp = if res.sim_ehp_min.is_finite() { std.f64.round(res.sim_ehp_min).to_i64() } else { 0i64 }
+    let max_phys_hit = if res.phys_hit.is_finite() { std.f64.round(res.phys_hit).to_i64() } else { 0i64 }
+    "clear=${clear} | boss=${boss} | exp_clear=${exp_clear} | ehp=${ehp} | max_phys_hit=${max_phys_hit}"
+}
+
+pub fn format_stage_progress(
+    build_id: str,
+    stage_idx: u64,
+    total_stages: u64,
+    stage: sebbuild.poe_types.StageSpec,
+    res: sebbuild.poe_types.SimResult,
+    elapsed_ms: u64,
+) -> str {
+    let el_s = elapsed_ms.to_f64() / 1000.0
+    "[${build_id}] Stage ${stage_idx}/${total_stages} (${stage.name}): ${el_s}s | ${format_stage_metrics(res)} | legal=${res.legal}"
+}
+
+// ---------------------------------------------------------------------------
+// Jacobian perturbation & travel/attribute/rare-suffix helpers
+// ---------------------------------------------------------------------------
+
+pub fn remap_jacobian_stat_id(sid: u16) -> Option<u16> {
+    if sid < 659u16 {
+        return .Some(sid)
+    }
+    if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_MANA_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_MAX_MANA_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_ES_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_ES_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_ARMOUR_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_ARMOUR_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_EVASION_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_EVASION_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_MANA_RECOVERY_RATE_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_MANA_RECOVERY_RATE_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_LESS_ATTR_PCT {
+        .Some(sebbuild.poe_sim_stats.EX_LESS_ATTR_PCT)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_BLOOD_MAGIC {
+        .Some(sebbuild.poe_sim_stats.EX_BLOOD_MAGIC_FLAG)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_VAAL_PACT {
+        .Some(sebbuild.poe_sim_stats.EX_VAAL_PACT_FLAG)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_SLOWER_ES_RECHARGE_START {
+        .Some(sebbuild.poe_sim_stats.EX_SLOWER_ES_RECHARGE_START)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_INC_HIT_BOSS {
+        .Some(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS)
+    } else if sid == sebbuild.poe_tree_data.TREE_STAT_CM_BOSS {
+        .Some(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS)
+    } else if sid == sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH {
+        .Some(sid)
+    } else {
+        .None
+    }
+}
+
+pub fn eval_metrics_from_sim(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_tree_solver.EvalMetrics {
+    sebbuild.poe_tree_solver.EvalMetrics {
+        boss: if r.boss_dps > 1.0 { r.boss_dps } else { 1.0 },
+        clear: if r.clear_dps > 1.0 { r.clear_dps } else { 1.0 },
+        exp_clear: if r.exp_clear_dps > 1.0 { r.exp_clear_dps } else { 1.0 },
+        pool: if r.effective_pool > 1.0 { r.effective_pool } else { 1.0 },
+        ehp: if r.survival() > 1.0 { r.survival() } else { 1.0 },
+        // Half of each scenario's remaining Mana share, so that the tree solver sees Mana.
+        mana: 0.005 * (r.boss_timeline.min_mana_pct + r.clear_timeline.min_mana_pct
+            + r.exp_timeline.min_mana_pct),
+    }
+}
+
+pub fn played_ws_mask(st: sebbuild.poe_types.BuildState) -> u8 {
+    let mask: u8 = sebbuild.poe_sim.primary_weapon_mask(st, false)
+        | sebbuild.poe_sim.primary_weapon_mask(st, true)
+    for eq in st.skills.view_of() {
+        if !eq.enabled { continue }
+        if eq.role == "spirit" || eq.role == "herald" || eq.role == "banner" || eq.role == "persistent" {
+            continue
+        }
+        let sm = eq.weapon_sets_mask & 7u8
+        if sm == 1u8 || sm == 2u8 || sm == 4u8 {
+            mask = mask | sm
+        }
+    }
+    mask
+}
+
+pub fn has_unplayed_ws_nodes(st: sebbuild.poe_types.BuildState) -> bool {
+    let m = played_ws_mask(st)
+    if m == 0u8 { return false }
+    ((m & 1u8) == 0u8 && !st.ws1_nodes.is_empty())
+        || ((m & 2u8) == 0u8 && !st.ws2_nodes.is_empty())
+}
+
+pub fn strip_unplayed_ws_nodes(st: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, bool) {
+    let m = played_ws_mask(st)
+    if m == 0u8 { return (clone_build_state(st), false) }
+    let drop_ws1 = (m & 1u8) == 0u8 && !st.ws1_nodes.is_empty()
+    let drop_ws2 = (m & 2u8) == 0u8 && !st.ws2_nodes.is_empty()
+    if !drop_ws1 && !drop_ws2 {
+        return (clone_build_state(st), false)
+    }
+    let out = clone_build_state(st)
+    if drop_ws1 { out.ws1_nodes = Vec.new<i32>() }
+    if drop_ws2 { out.ws2_nodes = Vec.new<i32>() }
+    (out, true)
+}
+
+pub fn inject_stat_delta_on_state(
+    st: sebbuild.poe_types.BuildState,
+    sid: u16,
+    dv: f64,
+) -> sebbuild.poe_types.BuildState {
+    let cand = clone_build_state(st)
+    let sd = sebbuild.poe_types.StatDelta { id: sid, val: dv }
+    // `hydrate_state_for_eval` re-finalizes any item with affixes/unique_lines/augments,
+    // which wipes injected `global_stats` on real items, and a synthetic `.Belt` item
+    // collides with an equipped Belt in `wearing_rules`. Append to a synthetic
+    // `_jacobian_probe` `JewelRecord` (`socket_nid <= 0`, empty `mod_keys`, non-empty
+    // `stats`), which `evaluator.blood` routes through its direct `StatDelta` fallback
+    // on every weapon set at 0 Div cost without colliding with any gear slot.
+    let probe_idx: Option<u64> = for i in 0u64..cand.jewels.len() {
+        if cand.jewels[i].name == "_jacobian_probe" {
+            break .Some(i)
+        }
+    } else {
+        .None
+    }
+    match probe_idx {
+        .Some(idx) => {
+            let jr = cand.jewels[idx].clone()
+            jr.stats.push(sd)
+            cand.jewels[idx] = jr
+        },
+        .None => {
+            cand.jewels.push(sebbuild.poe_types.JewelRecord {
+                kind: .StandardRare,
+                socket_nid: 0i32,
+                name: "_jacobian_probe",
+                base_name: "Ruby",
+                stats: [sd],
+            })
+        },
+    }
+    cand
+}
+
+fn push_probe_travel_nodes(
+    mut nodes: Vec<i32>,
+    mut out: Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+    attr: sebbuild.poe_types.TravelAttr,
+    count: i32,
+) {
+    for i in 0i32..count {
+        let probe_nid = -100000i32 - i
+        nodes.push(probe_nid)
+        out.push((probe_nid, attr))
+    }
+}
+
+priv fn ends_with_word_opt(low: str, word: str) -> bool {
+    low == word || std.text.ends_with(low, " ${word}")
+}
+
+priv fn is_non_martial_weapon_base_opt(base_name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(base_name)
+    ends_with_word_opt(low, "wand")
+        || ends_with_word_opt(low, "staff")
+        || ends_with_word_opt(low, "sceptre")
+        || ends_with_word_opt(low, "runic fork")
+        || ends_with_word_opt(low, "rotwood oar")
+        || ends_with_word_opt(low, "shield")
+        || ends_with_word_opt(low, "buckler")
+        || ends_with_word_opt(low, "targe")
+        || ends_with_word_opt(low, "focus")
+        || ends_with_word_opt(low, "quiver")
+        || ends_with_word_opt(low, "glacial fortress")
+        || ends_with_word_opt(low, "venerable defender")
+}
+
+pub fn skills_vec_eq(
+    a: [sebbuild.poe_types.EquippedSkill],
+    b: [sebbuild.poe_types.EquippedSkill],
+) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0u64..a.len() {
+        let sa = a[i]
+        let sb = b[i]
+        if sa.enabled != sb.enabled
+            || sa.gem_lv != sb.gem_lv
+            || sa.quality != sb.quality
+            || sa.weapon_sets_mask != sb.weapon_sets_mask
+            || sa.granted_by_asc != sb.granted_by_asc
+            || sa.granted_by_item != sb.granted_by_item
+            || sebbuild.poe_types.norm_key(sa.name) != sebbuild.poe_types.norm_key(sb.name)
+            || sa.supports.len() != sb.supports.len()
+        {
+            return false
+        }
+        for j in 0u64..sa.supports.len() {
+            if sebbuild.poe_types.norm_key(sa.supports[j]) != sebbuild.poe_types.norm_key(sb.supports[j]) {
+                return false
+            }
+        }
+    }
+    true
+}
+
+pub fn is_martial_weapon_class_and_base(item_class: str, base_name: str) -> bool {
+    let is_w_cls = sebbuild.poe_opt_basins.is_one_hand_weapon_class(item_class)
+        || sebbuild.poe_items.is_two_hand_weapon_class(item_class)
+    is_w_cls && !is_non_martial_weapon_base_opt(base_name)
+}
+
+pub fn is_martial_weapon_item_opt(it: sebbuild.poe_types.LiteralItem) -> bool {
+    let is_w = match it.slot {
+        .Weapon1 | .Offhand1 | .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => true,
+        _ => false,
+    }
+    is_w && it.local.block_pct <= 0.0 && !is_non_martial_weapon_base_opt(it.base_name)
+}
+
+pub fn effective_item_attr_reqs(
+    req_str: i32,
+    req_dex: i32,
+    req_int: i32,
+    is_mw: bool,
+    weap_mult: f64,
+) -> (i32, i32, i32) {
+    if is_mw {
+        (
+            sebbuild.poe_types.floor_f64(req_str.to_f64() * weap_mult).to_i32(),
+            sebbuild.poe_types.floor_f64(req_dex.to_f64() * weap_mult).to_i32(),
+            sebbuild.poe_types.floor_f64(req_int.to_f64() * weap_mult).to_i32(),
+        )
+    } else {
+        (req_str, req_dex, req_int)
+    }
+}
+
+priv fn has_node_for_ws_opt(state: sebbuild.poe_types.BuildState, ws: u8, target_id: i32) -> bool {
+    if is_node_in_slice(state.shared_nodes.view_of(), target_id)
+        || is_node_in_slice(state.disconnected_nodes.view_of(), target_id)
+        || is_node_in_slice(state.asc_nodes.view_of(), target_id)
+    {
+        return true
+    }
+    if ws == 1u8 {
+        is_node_in_slice(state.ws1_nodes.view_of(), target_id)
+    } else if ws == 2u8 {
+        is_node_in_slice(state.ws2_nodes.view_of(), target_id)
+    } else {
+        is_node_in_slice(state.ws3_nodes.view_of(), target_id)
+    }
+}
+
+/// Effective martial-weapon attribute requirement multiplier for `ws`:
+/// Giant's Blood (node 32349): 3.0x; Manifold Master (node 50042): 0.80x
+/// (verified in Priority-1 `data/reference/tree-1.0.0.json`).
+pub fn effective_martial_weap_req_mult_for_ws(
+    state: sebbuild.poe_types.BuildState,
+    wst: sebbuild.poe_types.ResolvedWeaponSetStats,
+    wn: u8,
+) -> f64 {
+    let gb = (wst.keystone_flags & sebbuild.poe_types.KF_GIANTS_BLOOD) != 0u64
+        || wst.stats.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) > 0.0
+        || has_node_for_ws_opt(state, wn, sebbuild.poe_types.KS_GIANTS_BLOOD)
+    let has_mm = has_node_for_ws_opt(state, wn, 50042i32)
+    (if gb { 3.0 } else { 1.0 }) * (if has_mm { 0.80 } else { 1.0 })
+}
+
+pub fn compute_ws_eq_reqs_with_mult(
+    items: [sebbuild.poe_types.LiteralItem],
+    wn: u8,
+    has_ws2_weap: bool,
+    weap_mult: f64,
+) -> (i32, i32, i32) {
+    compute_ws_eq_reqs_at_level(items, wn, has_ws2_weap, weap_mult, 1i32)
+}
+
+pub fn compute_ws_eq_reqs_at_level(
+    items: [sebbuild.poe_types.LiteralItem],
+    wn: u8,
+    has_ws2_weap: bool,
+    weap_mult: f64,
+    char_lv: i32,
+) -> (i32, i32, i32) {
+    let es = 0i32
+    let ed = 0i32
+    let ei = 0i32
+    for it in items {
+        let eff_wn: u8 = if wn == 2u8 && !has_ws2_weap { 1u8 } else { wn }
+        let active = match it.slot {
+            .Weapon1 | .Offhand1 => eff_wn == 1u8,
+            .Weapon2 | .Offhand2 => eff_wn == 2u8,
+            .Weapon3 | .Offhand3 => eff_wn == 3u8,
+            _ => true,
+        }
+        if !active { continue }
+        let is_mw = is_martial_weapon_item_opt(it)
+        let (req_s, req_d, req_i) = effective_item_attr_reqs(it.req_str, it.req_dex, it.req_int, is_mw, weap_mult)
+        let (own_s, own_d, own_i) = sebbuild.poe_opt_travel_gems.item_self_attr_grants(it, char_lv)
+        if req_s > 0i32 && req_s + own_s > es { es = req_s + own_s }
+        if req_d > 0i32 && req_d + own_d > ed { ed = req_d + own_d }
+        if req_i > 0i32 && req_i + own_i > ei { ei = req_i + own_i }
+    }
+    (es, ed, ei)
+}
+
+// Compute exact per-WS affine attribute models directly from `resolve_ws_stats`
+// by probing travel_attrs=[] (fixed base) and +20 travel nodes per axis (exact multiplier).
+pub fn compute_ws_attr_affines_from_state(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_opt_travel_gems.WsAttrAffine> {
+    let hydrated = sebbuild.poe_sim.hydrate_state_for_eval(world, state)
+    hydrated_ws_attr_affines(world, spec, stage, hydrated)
+}
+
+priv fn hydrated_ws_attr_affines(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    hydrated: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_opt_travel_gems.WsAttrAffine> {
+    let has3 = stage_has_ws3(hydrated)
+    let has_ws2_weap = for it in hydrated.items.view_of() {
+        if it.slot == .Weapon2 || it.slot == .Offhand2 { break true }
+    } else {
+        false
+    }
+    let (gems_waived, equip_waived) = sebbuild.poe_export.compute_vertex_waived_flags(hydrated.items.view_of())
+    let cls = if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name }
+    let (camp_deltas, _) = sebbuild.poe_sim.collect_campaign_deltas(hydrated, stage)
+    let n_ws: u8 = if has3 { 3u8 } else { 2u8 }
+    let out = Vec.with_capacity<sebbuild.poe_opt_travel_gems.WsAttrAffine>(n_ws.to_u64())
+
+    for ws_u in 1u8..(n_ws + 1u8) {
+        let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_class_tree_stats(world, cls, hydrated, ws_u)
+        let jewel_ws = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, ws_u)
+        let prims_ws = sebbuild.poe_sim.collect_timed_uniques(hydrated, ws_u)
+
+        let st0 = clone_build_state(hydrated)
+        st0.travel_attrs = []
+        let w0 = sebbuild.poe_sim_stats.resolve_ws_stats(
+            st0, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        )
+
+        let probe_n = 20i32
+        let probe_add_f = (probe_n * 5i32).to_f64()
+
+        let st_s = clone_build_state(hydrated)
+        let tm_s = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+        push_probe_travel_nodes(mut st_s.shared_nodes, mut tm_s, .Str, probe_n)
+        st_s.travel_attrs = tm_s
+        let ws_s = sebbuild.poe_sim_stats.resolve_ws_stats(
+            st_s, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        )
+
+        let st_d = clone_build_state(hydrated)
+        let tm_d = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+        push_probe_travel_nodes(mut st_d.shared_nodes, mut tm_d, .Dex, probe_n)
+        st_d.travel_attrs = tm_d
+        let ws_d = sebbuild.poe_sim_stats.resolve_ws_stats(
+            st_d, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        )
+
+        let st_i = clone_build_state(hydrated)
+        let tm_i = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+        push_probe_travel_nodes(mut st_i.shared_nodes, mut tm_i, .Int, probe_n)
+        st_i.travel_attrs = tm_i
+        let ws_i = sebbuild.poe_sim_stats.resolve_ws_stats(
+            st_i, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
+        )
+
+        let ms_raw = (ws_s.str_val - w0.str_val) / probe_add_f
+        let md_raw = (ws_d.dex_val - w0.dex_val) / probe_add_f
+        let mi_raw = (ws_i.int_val - w0.int_val) / probe_add_f
+        let mult_s = if ms_raw > 0.01 { ms_raw } else { 1.0 }
+        let mult_d = if md_raw > 0.01 { md_raw } else { 1.0 }
+        let mult_i = if mi_raw > 0.01 { mi_raw } else { 1.0 }
+
+        let weap_mult = effective_martial_weap_req_mult_for_ws(hydrated, w0, ws_u)
+        let (es, ed, ei) = compute_ws_eq_reqs_at_level(
+            hydrated.items.view_of(), ws_u, has_ws2_weap, weap_mult, hydrated.char_lv,
+        )
+        out.push(sebbuild.poe_opt_travel_gems.WsAttrAffine {
+            ws: ws_u,
+            raw_fixed_str: w0.str_val / mult_s,
+            raw_fixed_dex: w0.dex_val / mult_d,
+            raw_fixed_int: w0.int_val / mult_i,
+            mult_str: mult_s,
+            mult_dex: mult_d,
+            mult_int: mult_i,
+            delta_str: 0i32,
+            delta_dex: 0i32,
+            delta_int: 0i32,
+            eq_req_str: es,
+            eq_req_dex: ed,
+            eq_req_int: ei,
+            vertex_equipment_no_attr_req: equip_waived,
+            vertex_gems_no_attr_req: gems_waived,
+        })
+    }
+    out
+}
+
+pub fn replan_travel_for_state(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_st_opt: Option<sebbuild.poe_types.BuildState>,
+    st: sebbuild.poe_types.BuildState,
+) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_opt_travel_gems.EvalSnapshot)> {
+    let has3 = stage_has_ws3(st)
+    let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(csr, st, has3)
+    if tnodes.is_empty() {
+        return .None
+    }
+    let affs = compute_ws_attr_affines_from_state(world, spec, stage, st)
+    let buf = sebbuild.poe_opt_travel_gems.attr_margin_buffer(stage)
+    let rem_flips = sebbuild.poe_opt_travel_gems.remaining_travel_flips(
+        prev_st_opt, st, stage.max_respec_from_prev,
+    )
+    let lock_prev = match (prev_st_opt.clone(), stage.max_respec_from_prev) {
+        (.Some(_), .Some(c)) => c == 0i32,
+        _ => false,
+    }
+    let eff_lock = sebbuild.poe_validators.locks_retained_travel(stage.stage_num) || lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
+    let prev_tm = match prev_st_opt {
+        .Some(p) => if eff_lock { sebbuild.poe_opt_travel_gems.allocated_travel_attrs(p) } else { p.travel_attrs.clone() },
+        .None => Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+    }
+    let tm_in = sebbuild.poe_opt_travel_gems.TravelPlanInput {
+        stage: stage.clone(),
+        allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+        travel_nodes: tnodes,
+        ws_affines: affs,
+        skills: st.skills.clone(),
+        prev_travel_map: prev_tm,
+        lock_prev_travel: eff_lock,
+        max_travel_flips: rem_flips,
+        attr_safety_margin: if buf > cfg.attr_safety_margin { buf } else { cfg.attr_safety_margin },
+        use_progression_planner: rem_flips is .None,
+        has_ws3: has3,
+    }
+    let new_tm = sebbuild.poe_opt_travel_gems.plan_travel_map_compute(world.gems, tm_in)
+    let cand = clone_build_state(st)
+    cand.travel_attrs = new_tm
+    let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, cand)
+    let snap = build_eval_snapshot(world, spec, stage, cand, r)
+    .Some((cand, snap))
+}
+
+pub fn build_rare_attr_suffix_state_with_db(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    cur_attrs: (i32, i32, i32),
+    req_attrs: (i32, i32, i32),
+) -> Option<sebbuild.poe_types.BuildState> {
+    let empty_pin: [sebbuild.poe_types.ItemSlot; 0] = []
+    sebbuild.poe_opt_travel_gems.allocate_rare_attr_suffixes(
+        st,
+        stage,
+        req_attrs,
+        cur_attrs,
+        true,
+        empty_pin,
+        { req =>
+            if sebbuild.poe_gear_synth.item_is_modifiable(req.base_item) {
+                sebbuild.poe_opt_travel_gems.apply_attr_suffix_from_db(req, item_db)
+            } else { .None }
+        },
+    )
+}

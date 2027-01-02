@@ -1,0 +1,1223 @@
+// Streaming PoB2 XML builder (zero DOM overhead), share-code helpers, poe.ninja uploader, and atomic file write.
+namespace sebbuild.poe_export_core
+
+// ---------------------------------------------------------------------------
+// Input specs for streaming PoB2 XML generation
+// ---------------------------------------------------------------------------
+
+pub struct PobGemSpec {
+    pub name: str,
+    pub gem_id: str,
+    pub level: i32 = 1i32,
+    pub quality: i32 = 0i32,
+    pub enabled: bool = true,
+}
+
+pub struct PobSkillSpec {
+    pub name: str,
+    pub gem_id: str = "",
+    pub level: i32 = 20i32,
+    pub quality: i32 = 20i32,
+    pub supports: Vec<PobGemSpec> = [],
+    pub enabled: bool = true,
+    pub label: str = "",
+    pub weapon_sets_mask: u8 = 3u8, // bit0=WS1, bit1=WS2, bit2=WS3
+    pub is_primary_eligible: bool = false,
+    pub rank_role: i32 = 1i32, // 0 = preferred role, 1 = other
+    pub rank_dps: f64 = 0.0,
+    pub is_attack: bool = true,
+    pub source: str = "",
+    pub slot: str = "",
+    pub triggered_by: str = "",
+    pub corrupted: bool = false,
+}
+
+pub struct PobItemEntry {
+    pub slot_name: str,
+    pub text: str,
+}
+
+@derive(Copy)
+pub struct PobMasteryEffect {
+    pub node_id: i32,
+    pub effect_id: i32,
+    pub is_variant: bool = false,
+    pub is_generic_attr: bool = false,
+}
+
+pub struct PobStageSpec {
+    pub title: str,
+    pub char_level: i32,
+    pub class_id: i32,
+    pub ascend_class_id: i32,
+    pub ascend_internal_id: str = "",
+    pub nodes: Vec<i32> = [],
+    pub ws1_nodes: Vec<i32> = [],
+    pub ws2_nodes: Vec<i32> = [],
+    pub ws3_nodes: Vec<i32> = [],
+    pub asc_nodes: Vec<i32> = [],
+    pub class_start_nodes: Vec<i32> = [],
+    pub travel_map: Vec<(i32, sebbuild.poe_types.TravelAttr)> = [],
+    pub extra_mastery_effects: Vec<PobMasteryEffect> = [],
+    pub variant_overrides: Vec<(i32, i32)> = [],
+    pub skills: Vec<PobSkillSpec> = [],
+    pub unused_grants: Vec<PobSkillSpec> = [],
+    pub items: Vec<PobItemEntry> = [],
+    pub jewels: Vec<sebbuild.poe_types.JewelRecord> = [],
+    pub use_second_weapon_set: bool = false,
+    pub point_budget: i32 = -1i32, // < 0 means no budget enforcement
+    pub force_ws: i32 = 0i32,     // 0 = none, 1 = force WS1, 2 = force WS2
+    pub campaign_choices: Option<sebbuild.poe_types.CampaignChoices> = .None,
+    pub stage_num: i32 = 10i32,
+    pub is_campaign: bool = false,
+    pub resistance_penalty: i32 = -60i32,
+    pub campaign_act_cap: i32 = 6i32,
+    pub stage_ilvl_cap: i32 = 80i32,
+}
+
+pub struct PobStatEntry {
+    pub name: str,
+    pub value: str,
+}
+
+pub struct PobXmlOptions {
+    pub class_name: str,
+    pub ascend_class_name: str,
+    pub player_stats: Vec<PobStatEntry> = [],
+    pub notes: str = "",
+    pub active_stage_index: i32 = 0i32, // 0 => last stage
+    pub resistance_penalty: i32 = -60i32,
+    pub num_weapon_sets: i32 = 2i32,
+    pub life: f64 = 0.0,
+    pub energy_shield: f64 = 0.0,
+    pub mana: f64 = 0.0,
+    pub total_ehp: f64 = 0.0,
+    // A stage holds a two-handed weapon in its off-hand.
+    pub two_handed_off_hand: bool = false,
+}
+
+// PoB2 0.28 checks an off-hand against the passives of the stage shown before
+// (Classes/ItemsTab.lua:2871-2888) and takes a two-handed one out for good when that stage
+// lacks Giant's Blood. With this line in every stage it stays. It changes no number: PoB2
+// reads the flag only to allow the weapon (Modules/CalcSetup.lua:1211, 1301).
+fn push_off_hand_rule(mut out: std.bytes.Bytes, opts: PobXmlOptions) {
+    if !opts.two_handed_off_hand { return () }
+    out.push_str("      <CustomModifierBlock title=\"Keeps both weapons when you change stage\" enabled=\"true\">")
+    out.push_str(sebbuild.poe_types.POB_OFF_HAND_RULE)
+    out.push_str("</CustomModifierBlock>\n")
+}
+
+fn fmt_rounded_stat(val: f64) -> str {
+    let out = std.bytes.Bytes.with_capacity(24u64)
+    out.push_i64(sebbuild.poe_types.lua_round(val))
+    out.to_str() ?? "0"
+}
+
+fn find_player_stat(stats: [PobStatEntry], name: str) -> Option<str> {
+    for ps in stats {
+        if ps.name == name {
+            return .Some(ps.value.clone())
+        }
+    }
+    .None
+}
+
+fn resolve_pob_player_stats(opts: PobXmlOptions) -> Vec<PobStatEntry> {
+    let out = Vec.new<PobStatEntry>()
+    let stats_view = opts.player_stats.view_of()
+
+    if find_player_stat(stats_view, "Life") is .Some(v) {
+        out.push(PobStatEntry { name: "Life", value: v })
+    } else if opts.life > 0.0 {
+        out.push(PobStatEntry { name: "Life", value: fmt_rounded_stat(opts.life) })
+    }
+
+    if find_player_stat(stats_view, "EnergyShield") is .Some(v) {
+        out.push(PobStatEntry { name: "EnergyShield", value: v })
+    } else if opts.energy_shield > 0.0 {
+        out.push(PobStatEntry { name: "EnergyShield", value: fmt_rounded_stat(opts.energy_shield) })
+    }
+
+    if find_player_stat(stats_view, "Mana") is .Some(v) {
+        out.push(PobStatEntry { name: "Mana", value: v })
+    } else if opts.mana > 0.0 {
+        out.push(PobStatEntry { name: "Mana", value: fmt_rounded_stat(opts.mana) })
+    }
+
+    if find_player_stat(stats_view, "TotalEHP") is .Some(v) {
+        out.push(PobStatEntry { name: "TotalEHP", value: v })
+    } else if opts.total_ehp > 0.0 {
+        out.push(PobStatEntry { name: "TotalEHP", value: fmt_rounded_stat(opts.total_ehp) })
+    }
+
+    for ps in opts.player_stats {
+        if ps.name != "Life" && ps.name != "EnergyShield" && ps.name != "Mana" && ps.name != "TotalEHP" {
+            out.push(ps.clone())
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Internal ID helpers & quest reward node sets
+// ---------------------------------------------------------------------------
+
+pub fn pob2_class_internal_id(class_name: str, fallback: i32) -> i32 {
+    match class_name {
+        "Witch" => 1i32,
+        "Ranger" => 2i32,
+        "Duelist" => 3i32,
+        "Shadow" => 4i32,
+        "Warrior" => 6i32,
+        "Sorceress" => 7i32,
+        "Huntress" => 8i32,
+        "Mercenary" => 9i32,
+        "Monk" => 10i32,
+        "Druid" => 11i32,
+        _ => fallback,
+    }
+}
+
+pub fn pob2_ascendancy_internal_id(class_name: str, ascend_class_name: str, ascend_class_id: i32, explicit: str) -> str {
+    if !explicit.is_empty() { return explicit.clone() }
+    if ascend_class_id <= 0i32 { return "" }
+    match ascend_class_name {
+        "Master at Arms" => "Duelist1",
+        "Knight" => "Duelist2",
+        "Martial Artist" => "Monk1",
+        "Invoker" => "Monk2",
+        "Acolyte of Chayula" => "Monk3",
+        "Deadeye" => "Ranger1",
+        "Pathfinder" => "Ranger3",
+        "Titan" => "Warrior1",
+        "Warbringer" => "Warrior2",
+        "Tactician" => "Mercenary1",
+        "Amazon" => "Huntress1",
+        _ => {
+            let buf = std.bytes.Bytes.with_capacity(32u64)
+            buf.push_str(class_name)
+            buf.push_i64(ascend_class_id.to_i64())
+            buf.to_str() ?? ""
+        }
+    }
+}
+
+fn is_quest_reward_node(nid: i32) -> bool {
+    nid == 14354i32 || nid == 17386i32 || nid == 34570i32 || nid == 49308i32 ||
+    nid == 46213i32 || nid == 49123i32 || nid == 9654i32 || nid == 48343i32 ||
+    nid == 55625i32 || nid == 22820i32 || nid == 52660i32 || nid == 7855i32 ||
+    nid == 30762i32 || nid == 61559i32 || nid == 61963i32 || nid == 64768i32
+}
+
+fn travel_attr_from_effect_id(eff_id: i32) -> Option<sebbuild.poe_types.TravelAttr> {
+    match eff_id {
+        26297i32 => .Some(.Str),
+        14927i32 => .Some(.Dex),
+        57022i32 => .Some(.Int),
+        46793i32 => .Some(.Dmg),
+        _ => .None,
+    }
+}
+
+fn travel_other_dn(attr: sebbuild.poe_types.TravelAttr) -> Option<str> {
+    match attr {
+        .Dmg => .Some("Damage"),
+        _ => .None,
+    }
+}
+
+fn sort_unique_i32(xs: [i32]) -> Vec<i32> {
+    let seen = Set.new<i32>()
+    let out = Vec.new<i32>()
+    for v in xs {
+        if seen.insert(v) {
+            out.push(v)
+        }
+    }
+    out.sort()
+    out
+}
+
+fn push_csv_i32(mut out: std.bytes.Bytes, xs: [i32]) {
+    let n = xs.len()
+    for i in 0u64..n {
+        if i > 0u64 { out.push_byte(44u8) }
+        out.push_i64(xs[i].to_i64())
+    }
+}
+
+fn push_attr(mut out: std.bytes.Bytes, name: str, val: str) {
+    out.push_byte(32u8)
+    out.push_str(name)
+    out.push_str("=\"")
+    out.push_str(sebbuild.poe_types.xml_escape(val))
+    out.push_byte(34u8)
+}
+
+fn push_attr_i64(mut out: std.bytes.Bytes, name: str, val: i64) {
+    out.push_byte(32u8)
+    out.push_str(name)
+    out.push_str("=\"")
+    out.push_i64(val)
+    out.push_byte(34u8)
+}
+
+fn push_attr_bool(mut out: std.bytes.Bytes, name: str, val: bool) {
+    out.push_byte(32u8)
+    out.push_str(name)
+    if val {
+        out.push_str("=\"true\"")
+    } else {
+        out.push_str("=\"false\"")
+    }
+}
+
+fn act_from_res_penalty(pen: i32) -> Option<i32> {
+    match pen {
+        0i32 => .Some(1i32),
+        -10i32 => .Some(2i32),
+        -20i32 => .Some(3i32),
+        -30i32 => .Some(4i32),
+        -40i32 => .Some(5i32),
+        -50i32 => .Some(6i32),
+        _ => .None,
+    }
+}
+
+fn resolve_stage_config_params(st: PobStageSpec, fallback_res_pen: i32) -> (i32, i32) {
+    let has_explicit_res = st.resistance_penalty != -60i32
+    let has_explicit_act_cap = st.campaign_act_cap < 6i32
+    let has_campaign_stage_num = st.stage_num >= 1i32 && st.stage_num <= 6i32
+    let act_cap = if has_explicit_act_cap {
+        if st.campaign_act_cap < 0i32 { 0i32 } else { st.campaign_act_cap }
+    } else if st.is_campaign && has_campaign_stage_num {
+        st.stage_num
+    } else if has_explicit_res {
+        act_from_res_penalty(st.resistance_penalty) ?? 6i32
+    } else if has_campaign_stage_num {
+        st.stage_num
+    } else {
+        6i32
+    }
+    let res_pen = if has_explicit_res {
+        st.resistance_penalty
+    } else if st.is_campaign {
+        let eff_act = if has_explicit_act_cap {
+            act_cap
+        } else if has_campaign_stage_num {
+            st.stage_num
+        } else {
+            6i32
+        }
+        sebbuild.poe_mechanics.act_ele_res_penalty_pct(.Some(eff_act))
+    } else if has_campaign_stage_num {
+        sebbuild.poe_mechanics.act_ele_res_penalty_pct(.Some(st.stage_num))
+    } else {
+        fallback_res_pen
+    }
+    (res_pen, act_cap)
+}
+
+fn quest_input_min_act(input_name: str) -> i32 {
+    if input_name.starts_with("questAct 2") {
+        2i32
+    } else if input_name.starts_with("questAct 3") {
+        3i32
+    } else if input_name.starts_with("questAct 4") {
+        4i32
+    } else if input_name.starts_with("questAct 5") {
+        5i32
+    } else if input_name.starts_with("questAct 6") {
+        6i32
+    } else {
+        1i32
+    }
+}
+
+// Only PoB2 0.26 and older read these quest inputs. Newer versions ignore them
+// and use the quest nodes and VariantOverrides in each <Spec>.
+// PoB 0.26 ConfigOptions.lua:68-82 enables every fixed reward by default.
+// Use Data/QuestRewards.lua:81-107,126,155,254,280 for the literal PoB keys,
+// including its legacy Interlude labels for Act 5 (Quest_us.txt:2385-99).
+fn push_future_quest_disables(mut out: std.bytes.Bytes, act: i32) {
+    if act < 2i32 {
+        out.push_str("      <Input name=\"questAct 2Spires of DesharSisters of Garukhan Shrine\" boolean=\"false\" />\n")
+    }
+    if act < 3i32 {
+        out.push_str("      <Input name=\"questAct 3Azak BogIgnagduk\" boolean=\"false\" />\n")
+        out.push_str("      <Input name=\"questAct 3Jiquani&apos;s MachinariumBlackjaw\" boolean=\"false\" />\n")
+    }
+    if act < 4i32 {
+        out.push_str("      <Input name=\"questAct 4Eye of HinekoraSilent Hall\" boolean=\"false\" />\n")
+    }
+    if act < 5i32 {
+        out.push_str("      <Input name=\"questInterlude 2Khari CrossingMolten Shrine\" boolean=\"false\" />\n")
+        out.push_str("      <Input name=\"questInterlude 3Kriar VillageLythara\" boolean=\"false\" />\n")
+    }
+}
+
+fn push_campaign_choice_inputs_for_act(
+    mut out: std.bytes.Bytes,
+    cc: sebbuild.poe_types.CampaignChoices,
+    act_cap: i32,
+) {
+    let inputs = sebbuild.poe_mechanics.format_campaign_choices_pob2_inputs(cc)
+    for i in 0u64..7u64 {
+        let (k, v) = inputs[i]
+        if quest_input_min_act(k) <= act_cap {
+            out.push_str("      <Input name=\"")
+            out.push_str(sebbuild.poe_types.xml_escape(k))
+            out.push_str("\" string=\"")
+            // Preserve literal \n\t inside quest strings (PoB2 xml.lua requirement).
+            out.push_str(sebbuild.poe_types.xml_escape(v))
+            out.push_str("\" />\n")
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Filter WS {1,2} BEFORE ranking primary active skill!
+// ---------------------------------------------------------------------------
+
+pub fn select_ordered_pob_skills(skills: [PobSkillSpec], force_ws: i32) -> Vec<PobSkillSpec> {
+    order_pob_skills(skills, force_ws, false)
+}
+
+fn order_pob_skills(skills: [PobSkillSpec], force_ws: i32, use_second: bool) -> Vec<PobSkillSpec> {
+    let filtered = Vec.new<PobSkillSpec>()
+    for sk in skills {
+        if !sk.enabled { continue }
+        // Filter out WS3-only skills (mask must overlap WS {1, 2} => bits 0 or 1).
+        let ws12 = sk.weapon_sets_mask & 3u8
+        if ws12 == 0u8 { continue }
+        filtered.push(sk.clone())
+    }
+    let fn_len = filtered.len()
+    if fn_len == 0u64 { return filtered }
+
+    let best_idx: Option<u64> = .None
+    for i in 0u64..fn_len {
+        let sk = filtered[i].clone()
+        if !sk.is_primary_eligible { continue }
+        if force_ws == 1i32 && (sk.weapon_sets_mask & 1u8) == 0u8 { continue }
+        if force_ws == 2i32 && (sk.weapon_sets_mask & 2u8) == 0u8 { continue }
+        match best_idx {
+            .None => { best_idx = .Some(i) }
+            .Some(bi) => {
+                let best = filtered[bi].clone()
+                // CalcSetup.lua:1081-1082 and SkillsTab.lua:1440-1450 select
+                // the weapon set from group 1. Break split default-attack ties
+                // with the active ItemSet without forcing shared gems to one set.
+                let prefer_swap = use_second && sk.name == best.name && sk.source == "Default Attack"
+                    && best.source == sk.source && (sk.weapon_sets_mask & 2u8) != 0u8
+                    && (best.weapon_sets_mask & 2u8) == 0u8
+                let better = prefer_swap ||
+                    (sk.rank_role < best.rank_role) ||
+                    (sk.rank_role == best.rank_role && sk.rank_dps > best.rank_dps) ||
+                    (sk.rank_role == best.rank_role && sk.rank_dps == best.rank_dps && sk.is_attack && !best.is_attack) ||
+                    (sk.rank_role == best.rank_role && sk.rank_dps == best.rank_dps && sk.is_attack == best.is_attack && sk.supports.len() > best.supports.len()) ||
+                    (sk.rank_role == best.rank_role && sk.rank_dps == best.rank_dps && sk.is_attack == best.is_attack && sk.supports.len() == best.supports.len() && sk.name < best.name)
+                if better {
+                    best_idx = .Some(i)
+                }
+            }
+        }
+    }
+
+    // PoB derives env.weaponSet from group 1 (CalcSetup.lua:1110-1111,
+    // SkillsTab.lua:1445-1455). When all attacks are on the other set,
+    // lead the EHP probe with an existing compatible group. A triggered
+    // child gets absorbed into its host and cannot anchor the probe.
+    if best_idx is .None && (force_ws == 1i32 || force_ws == 2i32) {
+        for i in 0u64..fn_len {
+            if (filtered[i].weapon_sets_mask & force_ws.to_u8()) == 0u8 { continue }
+            if find_meta_host_index(filtered.view_of(), i) is .Some(_) { continue }
+            best_idx = .Some(i)
+            break
+        }
+    }
+    match best_idx {
+        .None => filtered,
+        .Some(bi) => {
+            let out = Vec.new<PobSkillSpec>()
+            out.push(filtered[bi].clone())
+            for i in 0u64..fn_len {
+                if i != bi {
+                    out.push(filtered[i].clone())
+                }
+            }
+            out
+        }
+    }
+}
+
+fn find_meta_host_index(ordered: [PobSkillSpec], child_idx: u64) -> Option<u64> {
+    let child = ordered[child_idx].clone()
+    let trig_key = sebbuild.poe_types.norm_key(child.triggered_by)
+    if trig_key.is_empty() || !child.enabled {
+        return .None
+    }
+    let child_ws = child.weapon_sets_mask & 3u8
+    let n = ordered.len()
+    for hi in 0u64..n {
+        if hi == child_idx { continue }
+        let host = ordered[hi].clone()
+        if !host.enabled { continue }
+        // Prevent chained/cyclic absorption.
+        if !sebbuild.poe_types.norm_key(host.triggered_by).is_empty() { continue }
+        if sebbuild.poe_types.norm_key(host.name) != trig_key { continue }
+        let host_ws = host.weapon_sets_mask & 3u8
+        if (host_ws & child_ws) == 0u8 { continue }
+        return .Some(hi)
+    }
+    .None
+}
+
+fn gem_dedup_key(name: str, gem_id: str) -> str {
+    let id_k = sebbuild.poe_types.norm_key(gem_id)
+    if !id_k.is_empty() { id_k } else { sebbuild.poe_types.norm_key(name) }
+}
+
+// ---------------------------------------------------------------------------
+// Move (ws1_reg & ws2_reg) into shared_reg before effective_pts
+// ---------------------------------------------------------------------------
+
+pub fn compute_effective_passive_pts(
+    all_nodes: [i32],
+    ws1_nodes: [i32],
+    ws2_nodes: [i32],
+    ws3_nodes: [i32],
+    asc_nodes: [i32],
+    class_start_nodes: [i32],
+) -> i32 {
+    let asc_set = Set.new<i32>()
+    for a in asc_nodes { let _ = asc_set.insert(a) }
+    let start_set = Set.new<i32>()
+    for s in class_start_nodes { let _ = start_set.insert(s) }
+
+    let reg_set = Set.new<i32>()
+    for nid in all_nodes {
+        if !asc_set.contains(nid) && !start_set.contains(nid) && !is_quest_reward_node(nid) {
+            let _ = reg_set.insert(nid)
+        }
+    }
+    let ws1_reg = Set.new<i32>()
+    for nid in ws1_nodes {
+        if reg_set.contains(nid) { let _ = ws1_reg.insert(nid) }
+    }
+    let ws2_reg = Set.new<i32>()
+    for nid in ws2_nodes {
+        if reg_set.contains(nid) { let _ = ws2_reg.insert(nid) }
+    }
+
+    // Build.lua:1025-34 charges the largest weapon set once. Overlapping
+    // allocations are shared and must not also count as split points.
+    let ws3_reg = Set.new<i32>()
+    for nid in ws3_nodes {
+        if reg_set.contains(nid) { let _ = ws3_reg.insert(nid) }
+    }
+    let shared_count = 0i32
+    let ws1_only_count = 0i32
+    let ws2_only_count = 0i32
+    let ws3_only_count = 0i32
+    let reg_items = reg_set.items_view()
+    for i in 0u64..reg_items.len() {
+        let nid = reg_items[i]
+        let in1 = ws1_reg.contains(nid)
+        let in2 = ws2_reg.contains(nid)
+        let in3 = ws3_reg.contains(nid)
+        if in1 && !in2 && !in3 {
+            ws1_only_count = ws1_only_count + 1i32
+        } else if in2 && !in1 && !in3 {
+            ws2_only_count = ws2_only_count + 1i32
+        } else if in3 && !in1 && !in2 {
+            ws3_only_count = ws3_only_count + 1i32
+        } else {
+            shared_count = shared_count + 1i32
+        }
+    }
+    let max_ws = if ws1_only_count > ws2_only_count { ws1_only_count } else { ws2_only_count }
+    shared_count + if ws3_only_count > max_ws { ws3_only_count } else { max_ws }
+}
+
+// ---------------------------------------------------------------------------
+// Streaming PoB2 XML builder (exact 2-space indent, zero DOM overhead)
+// ---------------------------------------------------------------------------
+
+fn has_numeric_item_id_segment(rest: str) -> bool {
+    let colon_opt: Option<u64> = try { .Some(rest.find(":")?) } catch { std.NotFound { .. } => .None }
+    match colon_opt {
+        .None => false,
+        .Some(cidx) => {
+            if cidx == 0u64 { return false }
+            for i in 0u64..cidx {
+                if !is_ascii_digit(rest.byte(i)) {
+                    return false
+                }
+            }
+            true
+        }
+    }
+}
+
+fn resolve_pob_skill_source(source: str, item_id_opt: Option<i32>) -> str {
+    if !source.starts_with("Item:") {
+        return source.clone()
+    }
+    let rest = source[5u64..source.len()]
+    if rest.is_empty() || has_numeric_item_id_segment(rest) {
+        return source.clone()
+    }
+    match item_id_opt {
+        .Some(iid) => {
+            let sbuf = std.bytes.Bytes.with_capacity(source.len() + 16u64)
+            sbuf.push_str("Item:")
+            sbuf.push_i64(iid.to_i64())
+            sbuf.push_byte(58u8)
+            sbuf.push_str(rest)
+            sbuf.to_str() ?? source.clone()
+        }
+        .None => source.clone(),
+    }
+}
+
+pub fn build_pob2_xml_with_weapon_sets(
+    stages: [PobStageSpec],
+    opts: PobXmlOptions,
+) -> Result<str, str> {
+    let scount = stages.len()
+    if scount == 0u64 {
+        return .Err("At least one PobStageSpec is required")
+    }
+    let active_idx = if opts.active_stage_index > 0i32 { opts.active_stage_index } else { scount.to_i32() }
+    if active_idx < 1i32 || active_idx > scount.to_i32() {
+        return .Err("active_stage_index out of range")
+    }
+    let active_stage = stages[(active_idx - 1i32).to_u64()].clone()
+    let num_ws = if opts.num_weapon_sets >= 1i32 { opts.num_weapon_sets } else { 2i32 }
+
+    let out = std.bytes.Bytes.with_capacity(8192u64)
+    out.push_str("<PathOfBuilding2>\n")
+
+    // <Build>
+    out.push_str("  <Build")
+    push_attr_i64(mut out, "level", active_stage.char_level.to_i64())
+    push_attr(mut out, "targetVersion", "0_1")
+    push_attr(mut out, "className", opts.class_name)
+    push_attr(mut out, "ascendClassName", opts.ascend_class_name)
+    push_attr(mut out, "mainSocketGroup", "1")
+    push_attr(mut out, "viewMode", "TREE")
+    let eff_stats = resolve_pob_player_stats(opts)
+    if eff_stats.len() == 0u64 {
+        out.push_str(" />\n")
+    } else {
+        out.push_str(">\n")
+        for ps in eff_stats {
+            out.push_str("    <PlayerStat")
+            push_attr(mut out, "stat", ps.name)
+            push_attr(mut out, "value", ps.value)
+            out.push_str(" />\n")
+        }
+        out.push_str("  </Build>\n")
+    }
+
+    // Build <Items> first so assigned XML item IDs resolve Item:<itemId>:<name>
+    // skill sources in <Skills>, then emit <Items> in its standard position after <Skills>.
+    let socket_maps = Vec.new<Vec<(i32, i32)>>()
+    let slot_item_maps = Vec.new<Map<str, i32>>()
+    let items_buf = std.bytes.Bytes.with_capacity(4096u64)
+    items_buf.push_str("  <Items")
+    push_attr_i64(mut items_buf, "activeItemSet", active_idx.to_i64())
+    push_attr_bool(mut items_buf, "useSecondWeaponSet", active_stage.use_second_weapon_set)
+    items_buf.push_str(">\n")
+    let item_id = 1i32
+    let itemset_buf = std.bytes.Bytes.with_capacity(2048u64)
+
+    for sidx in 0u64..scount {
+        let st = stages[sidx].clone()
+        itemset_buf.push_str("    <ItemSet")
+        push_attr_i64(mut itemset_buf, "id", (sidx + 1u64).to_i64())
+        push_attr(mut itemset_buf, "title", st.title)
+        push_attr_bool(mut itemset_buf, "useSecondWeaponSet", st.use_second_weapon_set)
+        itemset_buf.push_str(">\n")
+
+        let slot_map = Map.new<str, i32>()
+        for it in st.items {
+            items_buf.push_str("    <Item")
+            push_attr_i64(mut items_buf, "id", item_id.to_i64())
+            items_buf.push_str(">\n")
+            items_buf.push_str(sebbuild.poe_types.xml_escape(it.text.trim()))
+            items_buf.push_str("\n</Item>\n")
+
+            itemset_buf.push_str("      <Slot")
+            push_attr(mut itemset_buf, "name", it.slot_name)
+            push_attr_i64(mut itemset_buf, "itemId", item_id.to_i64())
+            itemset_buf.push_str(" />\n")
+            slot_map.insert(it.slot_name.clone(), item_id)
+            item_id = item_id + 1i32
+        }
+
+        let smap = Vec.new<(i32, i32)>()
+        for jw in st.jewels {
+            let jtext = format_pob2_jewel_with_ilvl(jw, st.stage_ilvl_cap)
+            items_buf.push_str("    <Item")
+            push_attr_i64(mut items_buf, "id", item_id.to_i64())
+            items_buf.push_str(">\n")
+            items_buf.push_str(sebbuild.poe_types.xml_escape(jtext.trim()))
+            items_buf.push_str("\n</Item>\n")
+
+            let jslot = std.bytes.Bytes.with_capacity(20u64)
+            jslot.push_str("Jewel ")
+            jslot.push_i64(jw.socket_nid.to_i64())
+            let jslot_str = jslot.to_str() ?? "Jewel 0"
+            itemset_buf.push_str("      <Slot")
+            push_attr(mut itemset_buf, "name", jslot_str)
+            push_attr_i64(mut itemset_buf, "itemId", item_id.to_i64())
+            itemset_buf.push_str(" />\n")
+            slot_map.insert(jslot_str, item_id)
+            smap.push((jw.socket_nid, item_id))
+            item_id = item_id + 1i32
+        }
+        slot_item_maps.push(slot_map)
+        socket_maps.push(smap)
+        itemset_buf.push_str("    </ItemSet>\n")
+    }
+    items_buf.push_bytes(itemset_buf.view_of())
+    items_buf.push_str("  </Items>\n")
+
+    // <Skills>
+    out.push_str("  <Skills")
+    push_attr_i64(mut out, "activeSkillSet", active_idx.to_i64())
+    out.push_str(">\n")
+    for sidx in 0u64..scount {
+        let st = stages[sidx].clone()
+        let stage_slot_map = slot_item_maps[sidx].clone()
+        let ordered = order_pob_skills(st.skills.view_of(), st.force_ws, st.use_second_weapon_set)
+        // Append only explicit inactive item grants after primary selection.
+        for grant in st.unused_grants { ordered.push(grant.clone()) }
+        let ord_len = ordered.len()
+        // Resolve triggered skills (e.g. Despair with triggered_by="Blasphemy") into their
+        // matching enabled Meta gem's <Skill> group within the same SkillSet & weapon set.
+        let parent_of = Vec.new<Option<u64>>()
+        let absorbed = Set.new<u64>()
+        let has_children = Set.new<u64>()
+        for sk_i in 0u64..ord_len {
+            let p_opt = find_meta_host_index(ordered.view_of(), sk_i)
+            parent_of.push(p_opt)
+            if p_opt is .Some(hi) {
+                let _ = absorbed.insert(sk_i)
+                let _ = has_children.insert(hi)
+            }
+        }
+        out.push_str("    <SkillSet")
+        push_attr_i64(mut out, "id", (sidx + 1u64).to_i64())
+        push_attr(mut out, "title", st.title)
+        out.push_str(">\n")
+        for sk_i in 0u64..ord_len {
+            if absorbed.contains(sk_i) { continue }
+            let sk = ordered[sk_i].clone()
+            let orig_mask = sk.weapon_sets_mask & 3u8
+            let eff_mask = if st.force_ws == 1i32 && sk_i == 0u64 && sk.is_primary_eligible && (orig_mask & 1u8) != 0u8 {
+                1u8
+            } else if st.force_ws == 2i32 && sk_i == 0u64 && sk.is_primary_eligible && (orig_mask & 2u8) != 0u8 {
+                2u8
+            } else {
+                orig_mask
+            }
+            out.push_str("      <Skill")
+            push_attr_bool(mut out, "enabled", sk.enabled)
+            push_attr(mut out, "mainActiveSkill", "1")
+            push_attr(mut out, "label", if sk.label.is_empty() { sk.name } else { sk.label })
+            if !sk.source.is_empty() {
+                let resolved_src = if !sk.slot.is_empty() {
+                    resolve_pob_skill_source(sk.source, stage_slot_map.lookup(sk.slot))
+                } else {
+                    sk.source.clone()
+                }
+                push_attr(mut out, "source", resolved_src)
+            }
+            if !sk.slot.is_empty() {
+                push_attr(mut out, "slot", sk.slot)
+            }
+            // Strict lowercase set1="true|false" set2="true|false"
+            for wi in 1i32..(num_ws + 1i32) {
+                let is_set = (eff_mask & (1u8 << (wi - 1i32).to_u8())) != 0u8
+                let sname = std.bytes.Bytes.with_capacity(8u64)
+                sname.push_str("set")
+                sname.push_i64(wi.to_i64())
+                push_attr_bool(mut out, sname.to_str() ?? "set1", is_set)
+            }
+            out.push_str(">\n")
+            out.push_str("        <Gem")
+            push_attr(mut out, "nameSpec", sk.name)
+            push_attr(mut out, "gemId", sk.gem_id)
+            push_attr_i64(mut out, "level", sk.level.to_i64())
+            push_attr_i64(mut out, "quality", sk.quality.to_i64())
+            push_attr_bool(mut out, "enabled", sk.enabled)
+            if sk.corrupted { push_attr_bool(mut out, "corrupted", true) }
+            out.push_str(" />\n")
+            if has_children.contains(sk_i) {
+                let emitted_gems = Set.new<str>()
+                let _ = emitted_gems.insert(gem_dedup_key(sk.name, sk.gem_id))
+                for sup in sk.supports {
+                    let norm_id = normalize_support_gem_id(sup.gem_id)
+                    let gkey = gem_dedup_key(sup.name, norm_id)
+                    if emitted_gems.insert(gkey) {
+                        out.push_str("        <Gem")
+                        push_attr(mut out, "nameSpec", sup.name)
+                        push_attr(mut out, "gemId", norm_id)
+                        push_attr_i64(mut out, "level", 1i64)
+                        push_attr_i64(mut out, "quality", 0i64)
+                        push_attr_bool(mut out, "enabled", sup.enabled && sk.enabled)
+                        out.push_str(" />\n")
+                    }
+                }
+                for ci in 0u64..ord_len {
+                    let is_child = match parent_of[ci] {
+                        .Some(hi) => hi == sk_i,
+                        .None => false,
+                    }
+                    if !is_child { continue }
+                    let child = ordered[ci].clone()
+                    let ckey = gem_dedup_key(child.name, child.gem_id)
+                    if emitted_gems.insert(ckey) {
+                        out.push_str("        <Gem")
+                        push_attr(mut out, "nameSpec", child.name)
+                        push_attr(mut out, "gemId", child.gem_id)
+                        push_attr_i64(mut out, "level", child.level.to_i64())
+                        push_attr_i64(mut out, "quality", child.quality.to_i64())
+                        push_attr_bool(mut out, "enabled", child.enabled && sk.enabled)
+                        out.push_str(" />\n")
+                    }
+                    for csup in child.supports {
+                        let norm_cid = normalize_support_gem_id(csup.gem_id)
+                        let cskey = gem_dedup_key(csup.name, norm_cid)
+                        if emitted_gems.insert(cskey) {
+                            out.push_str("        <Gem")
+                            push_attr(mut out, "nameSpec", csup.name)
+                            push_attr(mut out, "gemId", norm_cid)
+                            push_attr_i64(mut out, "level", 1i64)
+                            push_attr_i64(mut out, "quality", 0i64)
+                            push_attr_bool(mut out, "enabled", csup.enabled && child.enabled && sk.enabled)
+                            out.push_str(" />\n")
+                        }
+                    }
+                }
+            } else {
+                for sup in sk.supports {
+                    out.push_str("        <Gem")
+                    push_attr(mut out, "nameSpec", sup.name)
+                    push_attr(mut out, "gemId", normalize_support_gem_id(sup.gem_id))
+                    push_attr_i64(mut out, "level", 1i64)
+                    push_attr_i64(mut out, "quality", 0i64)
+                    push_attr_bool(mut out, "enabled", sup.enabled && sk.enabled)
+                    out.push_str(" />\n")
+                }
+            }
+            out.push_str("      </Skill>\n")
+        }
+        out.push_str("    </SkillSet>\n")
+    }
+    out.push_str("  </Skills>\n")
+
+    // <Items>
+    out.push_bytes(items_buf.view_of())
+
+    // <Tree>
+    out.push_str("  <Tree")
+    push_attr_i64(mut out, "activeSpec", active_idx.to_i64())
+    out.push_str(">\n")
+    for sidx in 0u64..scount {
+        let st = stages[sidx].clone()
+        let combined = Vec.new<i32>()
+        for n in st.nodes { combined.push(n) }
+        for n in st.ws1_nodes { combined.push(n) }
+        for n in st.ws2_nodes { combined.push(n) }
+        for n in st.ws3_nodes { combined.push(n) }
+        let all_nodes = sort_unique_i32(combined.view_of())
+        let all_nodes_set = Set.new<i32>()
+        for n in all_nodes { let _ = all_nodes_set.insert(n) }
+
+        if st.point_budget >= 0i32 {
+            let eff_pts = compute_effective_passive_pts(
+                all_nodes.view_of(),
+                st.ws1_nodes.view_of(),
+                st.ws2_nodes.view_of(),
+                st.ws3_nodes.view_of(),
+                st.asc_nodes.view_of(),
+                st.class_start_nodes.view_of(),
+            )
+            if eff_pts > st.point_budget {
+                let eb = std.bytes.Bytes.with_capacity(96u64)
+                eb.push_str("Spec '")
+                eb.push_str(st.title)
+                eb.push_str("' allocates ")
+                eb.push_i64(eff_pts.to_i64())
+                eb.push_str(" regular passive points, exceeding point_budget=")
+                eb.push_i64(st.point_budget.to_i64())
+                return .Err(eb.to_str() ?? "point_budget exceeded")
+            }
+        }
+
+        let me_seen = Set.new<(i32, i32)>()
+        let me_pairs = Vec.new<(i32, i32)>()
+        let attr_ov = Map.new<i32, sebbuild.poe_types.TravelAttr>()
+        let var_ov = Map.new<i32, i32>()
+
+        // travel_map
+        for (tnid, tc) in st.travel_map {
+            if all_nodes_set.contains(tnid) {
+                let key = (tnid, tc.effect_id().to_i32())
+                if me_seen.insert(key) { me_pairs.push(key) }
+                attr_ov.insert(tnid, tc)
+            }
+        }
+
+        // extra_mastery_effects — Guard `anid in all_nodes_set` in ALL branches!
+        for eme in st.extra_mastery_effects {
+            if all_nodes_set.contains(eme.node_id) {
+                let key = (eme.node_id, eme.effect_id)
+                if me_seen.insert(key) { me_pairs.push(key) }
+                if eme.is_variant {
+                    var_ov.insert(eme.node_id, eme.effect_id)
+                } else if eme.is_generic_attr {
+                    if travel_attr_from_effect_id(eme.effect_id) is .Some(tc) {
+                        attr_ov.insert(eme.node_id, tc)
+                    }
+                }
+            }
+        }
+
+        // variant_overrides
+        for (vnid, veff) in st.variant_overrides {
+            if all_nodes_set.contains(vnid) {
+                let key = (vnid, veff)
+                if me_seen.insert(key) { me_pairs.push(key) }
+                var_ov.insert(vnid, veff)
+            }
+        }
+
+        let str_nodes = Vec.new<i32>()
+        let dex_nodes = Vec.new<i32>()
+        let int_nodes = Vec.new<i32>()
+        let other_attrs = Vec.new<(i32, str)>()
+        let attr_keys = Vec.new<i32>()
+        let akv = attr_ov.keys_view()
+        for i in 0u64..akv.len() { attr_keys.push(akv[i]) }
+        attr_keys.sort()
+        for tnid in attr_keys {
+            if attr_ov.lookup(tnid) is .Some(tc) {
+                match tc {
+                    .Str => str_nodes.push(tnid),
+                    .Dex => dex_nodes.push(tnid),
+                    .Int => int_nodes.push(tnid),
+                    .Dmg => {
+                        if travel_other_dn(tc) is .Some(dn) {
+                            other_attrs.push((tnid, dn))
+                        }
+                    }
+                }
+            }
+        }
+
+        let var_keys = Vec.new<i32>()
+        let vkv = var_ov.keys_view()
+        for i in 0u64..vkv.len() { var_keys.push(vkv[i]) }
+        var_keys.sort()
+
+        let cls_int = pob2_class_internal_id(opts.class_name, st.class_id)
+        let asc_int = pob2_ascendancy_internal_id(
+            opts.class_name,
+            opts.ascend_class_name,
+            st.ascend_class_id,
+            st.ascend_internal_id,
+        )
+
+        out.push_str("    <Spec")
+        push_attr(mut out, "title", st.title)
+        push_attr(mut out, "treeVersion", "1_0")
+        push_attr_i64(mut out, "classId", st.class_id.to_i64())
+        push_attr_i64(mut out, "classInternalId", cls_int.to_i64())
+        push_attr_i64(mut out, "ascendClassId", st.ascend_class_id.to_i64())
+        push_attr(mut out, "ascendancyInternalId", asc_int)
+        out.push_str(" nodes=\"")
+        push_csv_i32(mut out, all_nodes.view_of())
+        out.push_byte(34u8)
+        if me_pairs.len() > 0u64 {
+            out.push_str(" masteryEffects=\"")
+            for mi in 0u64..me_pairs.len() {
+                if mi > 0u64 { out.push_byte(44u8) }
+                let (mn, me) = me_pairs[mi]
+                out.push_byte(123u8)
+                out.push_i64(mn.to_i64())
+                out.push_byte(44u8)
+                out.push_i64(me.to_i64())
+                out.push_byte(125u8)
+            }
+            out.push_byte(34u8)
+        }
+        out.push_str(">\n")
+
+        // <Sockets>
+        let smap = socket_maps[sidx].clone()
+        if smap.len() == 0u64 {
+            out.push_str("      <Sockets />\n")
+        } else {
+            out.push_str("      <Sockets>\n")
+            for (nid, iid) in smap {
+                out.push_str("        <Socket")
+                push_attr_i64(mut out, "nodeId", nid.to_i64())
+                push_attr_i64(mut out, "itemId", iid.to_i64())
+                out.push_str(" />\n")
+            }
+            out.push_str("      </Sockets>\n")
+        }
+
+        // PassiveSpec.lua:152-161 reads each WeaponSetN independently.
+        if st.ws1_nodes.len() > 0u64 {
+            let ws1_s = sort_unique_i32(st.ws1_nodes.view_of())
+            out.push_str("      <WeaponSet1 nodes=\"")
+            push_csv_i32(mut out, ws1_s.view_of())
+            out.push_str("\" />\n")
+        }
+        if st.ws2_nodes.len() > 0u64 {
+            let ws2_s = sort_unique_i32(st.ws2_nodes.view_of())
+            out.push_str("      <WeaponSet2 nodes=\"")
+            push_csv_i32(mut out, ws2_s.view_of())
+            out.push_str("\" />\n")
+        }
+
+        if st.ws3_nodes.len() > 0u64 {
+            let ws3_s = sort_unique_i32(st.ws3_nodes.view_of())
+            out.push_str("      <WeaponSet3 nodes=\"")
+            push_csv_i32(mut out, ws3_s.view_of())
+            out.push_str("\" />\n")
+        }
+
+        // <Overrides>
+        out.push_str("      <Overrides>\n")
+        for vnid in var_keys {
+            if var_ov.lookup(vnid) is .Some(veff) {
+                out.push_str("        <VariantOverride")
+                push_attr_i64(mut out, "nodeId", vnid.to_i64())
+                push_attr_i64(mut out, "effectId", veff.to_i64())
+                out.push_str(" />\n")
+            }
+        }
+        out.push_str("        <AttributeOverride strNodes=\"")
+        push_csv_i32(mut out, str_nodes.view_of())
+        out.push_str("\" dexNodes=\"")
+        push_csv_i32(mut out, dex_nodes.view_of())
+        out.push_str("\" intNodes=\"")
+        push_csv_i32(mut out, int_nodes.view_of())
+        if other_attrs.len() == 0u64 {
+            out.push_str("\" />\n")
+        } else {
+            out.push_str("\">\n")
+            for (oid, odn) in other_attrs {
+                out.push_str("          <other")
+                push_attr_i64(mut out, "id", oid.to_i64())
+                push_attr(mut out, "dn", odn)
+                out.push_str(" />\n")
+            }
+            out.push_str("        </AttributeOverride>\n")
+        }
+        out.push_str("      </Overrides>\n")
+        out.push_str("    </Spec>\n")
+    }
+    out.push_str("  </Tree>\n")
+
+    // <Notes>
+    if !opts.notes.is_empty() {
+        out.push_str("  <Notes>")
+        out.push_str(sebbuild.poe_types.xml_escape(opts.notes))
+        out.push_str("</Notes>\n")
+    }
+
+    // <Config>
+    // PoB2 XML binds loadouts by matching title across <Spec>/<ItemSet>/<SkillSet>/<ConfigSet>
+    // and disallows a top-level <Loadouts> section; xml_validate requires 1 or stage_count sets.
+    let any_cc = false
+    let first_cc = sebbuild.poe_types.CampaignChoices {}
+    let first_rp = opts.resistance_penalty
+    let first_ac = 6i32
+    let has_distinct_cfg = false
+    for sidx in 0u64..scount {
+        let st = stages[sidx].clone()
+        let (rp, ac) = resolve_stage_config_params(st, opts.resistance_penalty)
+        if sidx == 0u64 {
+            first_rp = rp
+            first_ac = ac
+        } else if rp != first_rp || ac != first_ac {
+            has_distinct_cfg = true
+        }
+        if st.campaign_choices is .Some(cc) {
+            if !any_cc {
+                any_cc = true
+                first_cc = cc
+            } else if cc != first_cc {
+                has_distinct_cfg = true
+            }
+        }
+    }
+    if has_distinct_cfg {
+        out.push_str("  <Config")
+        push_attr_i64(mut out, "activeConfigSet", active_idx.to_i64())
+        out.push_str(">\n")
+        for sidx in 0u64..scount {
+            let st = stages[sidx].clone()
+            let (rp, ac) = resolve_stage_config_params(st, opts.resistance_penalty)
+            out.push_str("    <ConfigSet")
+            push_attr_i64(mut out, "id", (sidx + 1u64).to_i64())
+            push_attr(mut out, "title", st.title)
+            out.push_str(">\n")
+            out.push_str("      <Input name=\"resistancePenalty\" number=\"")
+            out.push_i64(rp.to_i64())
+            out.push_str("\" />\n")
+            push_future_quest_disables(mut out, ac)
+            if st.campaign_choices is .Some(cc) {
+                push_campaign_choice_inputs_for_act(mut out, cc, ac)
+            } else if any_cc {
+                push_campaign_choice_inputs_for_act(mut out, first_cc, ac)
+            }
+            push_off_hand_rule(mut out, opts)
+            out.push_str("    </ConfigSet>\n")
+        }
+        out.push_str("  </Config>\n")
+    } else {
+        let cfg_title = if scount == 1u64 && !stages[0].title.trim().is_empty() {
+            stages[0].title.clone()
+        } else {
+            "Default"
+        }
+        out.push_str("  <Config activeConfigSet=\"1\">\n")
+        out.push_str("    <ConfigSet id=\"1\"")
+        push_attr(mut out, "title", cfg_title)
+        out.push_str(">\n")
+        out.push_str("      <Input name=\"resistancePenalty\" number=\"")
+        out.push_i64(first_rp.to_i64())
+        out.push_str("\" />\n")
+        push_future_quest_disables(mut out, first_ac)
+        if any_cc {
+            push_campaign_choice_inputs_for_act(mut out, first_cc, first_ac)
+        }
+        push_off_hand_rule(mut out, opts)
+        out.push_str("    </ConfigSet>\n")
+        out.push_str("  </Config>\n")
+    }
+    out.push_str("</PathOfBuilding2>")
+
+    .Ok(out.to_str() ?? "")
+}
+
+// ---------------------------------------------------------------------------
+// Share-code helpers (always emit trailing '\n')
+// ---------------------------------------------------------------------------
+
+pub fn encode_pob_file(xml_str: str) -> str {
+    "${sebbuild.poe_types.pob_code_encode(xml_str)}\n"
+}
+
+pub fn decode_pob_file(text: str) -> str fails { std.Malformed } {
+    sebbuild.poe_types.pob_code_decode(text.trim())?
+}
+
+// ---------------------------------------------------------------------------
+// poe.ninja uploader via curl (std.sys.Process) + atomic temp-file writer
+// ---------------------------------------------------------------------------
+
+fn is_url_disallowed_byte(b: u8) -> bool {
+    b <= 32u8 || b == 127u8 || b == 34u8 || b == 39u8 || b == 60u8 || b == 62u8 || b == 92u8
+}
+
+fn is_valid_poe_ninja_slug(s: str) -> bool {
+    if s.is_empty() { return false }
+    let n = s.len()
+    for i in 0u64..n {
+        let b = s.byte(i)
+        let ok = (b >= 48u8 && b <= 57u8) ||
+            (b >= 65u8 && b <= 90u8) ||
+            (b >= 97u8 && b <= 122u8) ||
+            b == 45u8 || b == 95u8
+        if !ok { return false }
+    }
+    true
+}
+
+fn is_valid_poe_ninja_url(url: str) -> bool {
+    let prefix = "https://poe.ninja/"
+    if !url.starts_with(prefix) { return false }
+    let n = url.len()
+    if n <= prefix.len() { return false }
+    for i in 0u64..n {
+        if is_url_disallowed_byte(url.byte(i)) { return false }
+    }
+    true
+}
+
+fn extract_poe_ninja_url(body: str) -> Result<str, str> {
+    let trimmed = body.trim()
+    if trimmed.is_empty() {
+        return .Err("empty response from poe.ninja")
+    }
+    let candidate = if trimmed.starts_with("{") {
+        // Parse minimal JSON {"id": "..."} / {"url": "..."} / {"code": "..."}
+        let s = JsonScanner.new(trimmed)
+        let parsed_res: Result<str, str> = try {
+            let m = parse_str_map(mut s)?
+            if m.lookup("id") is .Some(id) { .Ok(id) }
+            else if m.lookup("url") is .Some(u) { .Ok(u) }
+            else if m.lookup("code") is .Some(c) { .Ok(c) }
+            else { .Err("JSON response missing id/url/code field") }
+        } catch {
+            std.Malformed { .. } => .Err("malformed JSON response from poe.ninja"),
+        }
+        match parsed_res {
+            .Ok(val) => val.trim(),
+            .Err(msg) => return .Err(msg),
+        }
+    } else if trimmed.starts_with("<") {
+        return .Err("unexpected HTML response from poe.ninja")
+    } else {
+        trimmed.replace("\"", "").trim()
+    }
+    if candidate.is_empty() {
+        return .Err("empty poe.ninja upload id or url")
+    }
+    if candidate.starts_with("http://") || candidate.starts_with("https://") {
+        if is_valid_poe_ninja_url(candidate) {
+            .Ok(candidate)
+        } else {
+            .Err("invalid poe.ninja url: ${candidate}")
+        }
+    } else if is_valid_poe_ninja_slug(candidate) {
+        .Ok("https://poe.ninja/poe2/pob/${candidate}")
+    } else {
+        .Err("malformed poe.ninja response: ${candidate}")
+    }
+}
+
+pub fn upload_poe_ninja(code: str) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("curl")
+    cmd.args.push("-sSf")
+    cmd.args.push("--connect-timeout")
+    cmd.args.push("10")
+    cmd.args.push("--max-time")
+    cmd.args.push("30")
+    cmd.args.push("-X")
+    cmd.args.push("POST")
+    cmd.args.push("https://poe.ninja/poe2/pob/api/upload")
+    cmd.args.push("-H")
+    cmd.args.push("User-Agent: Mozilla/5.0")
+    cmd.args.push("-H")
+    cmd.args.push("Origin: https://poe.ninja")
+    cmd.args.push("-H")
+    cmd.args.push("Referer: https://poe.ninja/poe2/pob")
+    cmd.args.push("--data-urlencode")
+    cmd.args.push("code=${code}")
+    let output = std.sys.Process.run(cmd)?
+    match extract_poe_ninja_url(output.stdout) {
+        .Ok(url) => url,
+        .Err(_) => fail std.sys.IoError { kind: .Other { code: 1i32 }, path: "https://poe.ninja/poe2/pob/api/upload" },
+    }
+}

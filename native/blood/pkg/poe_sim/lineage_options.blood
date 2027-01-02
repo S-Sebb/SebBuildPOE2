@@ -1,0 +1,146 @@
+namespace sebbuild.poe_sim
+
+// Match the #133 simulator's same-set source checks and expected uptimes.
+// Datamine rows and rework history are indexed in poe_gems/lineage_effects.
+priv fn effective_skill_cooldown_s(
+    world: WorldContext,
+    sk: sebbuild.poe_types.EquippedSkill,
+    spec: sebbuild.poe_types.SkillSpec,
+) -> f64 {
+    let cd = spec.cooldown_s
+    for sn in sk.supports.view_of() {
+        if sebbuild.poe_gems.get_support_by_name(world.gems, sn) is .Some(sid) {
+            let mp = world.gems.support_mech[sid.to_u64()]
+            if mp.cooldown_s > 0.0 {
+                cd = cd + mp.cooldown_s
+            }
+        }
+    }
+    cd
+}
+
+priv fn apply_lineage_options(
+    mut opts: sebbuild.poe_sim_hit.TemplateBuildOptions,
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    skill: sebbuild.poe_types.SkillSpec,
+    ws: u8,
+    stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    lm: sebbuild.poe_gems.LineageMechanics,
+    boss: bool,
+    cannot_ignite_self: bool,
+) {
+    opts.has_bhatair = lm.has(sebbuild.poe_gems.LINEAGE_BHATAIR)
+    opts.has_medved = lm.has(sebbuild.poe_gems.LINEAGE_MEDVED)
+    opts.has_styrns_ferocity = lm.has(sebbuild.poe_gems.LINEAGE_FEROCITY)
+    opts.has_seviras_devotion = lm.has(sebbuild.poe_gems.LINEAGE_SEVIRA)
+    opts.has_lundaras_gale = lm.has(sebbuild.poe_gems.LINEAGE_LUNDARA)
+    opts.is_storm = has_skill_type_tag(world, skill, "Storm")
+    opts.has_uruk = lm.has(sebbuild.poe_gems.LINEAGE_URUK)
+    opts.has_eshs_prowess = lm.has(sebbuild.poe_gems.LINEAGE_ESH_PROWESS)
+    opts.rigwald = lm.has(sebbuild.poe_gems.LINEAGE_RIGWALD)
+    if lm.has(sebbuild.poe_gems.LINEAGE_ESH) { opts.extra_gft[23u64] = opts.extra_gft[23u64] + 0.40 }
+    if lm.has(sebbuild.poe_gems.LINEAGE_TUL) { opts.extra_gft[22u64] = opts.extra_gft[22u64] + 0.40 }
+    if lm.has(sebbuild.poe_gems.LINEAGE_XOPH) { opts.extra_gft[21u64] = opts.extra_gft[21u64] + 0.40 }
+    if lm.has(sebbuild.poe_gems.LINEAGE_ESH | sebbuild.poe_gems.LINEAGE_TUL | sebbuild.poe_gems.LINEAGE_XOPH) {
+        opts.has_extra_gft = true
+    }
+    let endurance = stats.stats.get(sebbuild.poe_types.STAT_EXTRA_ENDURANCE_CHARGE_CHANCE_PCT) > 0.0
+    // Arbiter's Ignition (supports_1.0.1.json): gate ignite trigger on the SUPPORTED skill itself.
+    let skill_can_ignite = !cannot_ignite_self
+        && !opts.no_ele_dmg
+        && (has_skill_type_tag(world, skill, "Fire")
+            || opts.skill_conv_phys_fire > 0.0
+            || stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE) > 0.0
+            || stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE_ALL) > 0.0
+            || opts.extra_gft[21u64] > 0.0)
+    let attack = false
+    let mountain = false
+    let greatwolf_linked = false
+    let pin = false
+    let cooldowns = Vec.new<str>()
+    let need_sources = lm.has(sebbuild.poe_gems.LINEAGE_ARBITER | sebbuild.poe_gems.LINEAGE_DARKTONGUE | sebbuild.poe_gems.LINEAGE_CONSTELLATION)
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+        let sk_is_end_gen = sk.name == "Enduring Cry" || sk.name == "Magma Barrier" || sk.name == "Resonating Shield"
+        if sk_is_end_gen { endurance = true }
+        let can_pin = false
+        let cannot_pin = false
+        let has_mountain_sup = false
+        let has_greatwolf_sup = false
+        for sn in sk.supports.view_of() {
+            if sn == "Her Declaration" { opts.has_her_declaration = true }
+            if sn == "Styrn's Mountain" { has_mountain_sup = true }
+            if sn == "Greatwolf's Bane" { has_greatwolf_sup = true }
+            if need_sources {
+                if sebbuild.poe_gems.get_support_by_name(world.gems, sn) is .Some(id) {
+                    let mp = world.gems.support_mech[id.to_u64()]
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN) { can_pin = true }
+                    if mp.lineage.has(sebbuild.poe_gems.LINEAGE_DARKTONGUE) { cannot_pin = true }
+                }
+            }
+        }
+        if can_pin && !cannot_pin { pin = true }
+        let sk_spec_opt = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name)
+        if sk_spec_opt is .Some(id) {
+            let spec = world.gems.skills[id.to_u64()]
+            // Styrn's Mountain (supports_1.0.1.json): require ActiveBlock on the carrying skill.
+            if has_mountain_sup && has_skill_type_tag(world, spec, "ActiveBlock") {
+                mountain = true
+            }
+            // Greatwolf's Bane (supports_1.0.1.json): credit Bloodmoon Beams when linked to the Endurance Charge generator.
+            if has_greatwolf_sup && (sk_is_end_gen || has_skill_type_tag(world, spec, "GeneratesCharges")) {
+                greatwolf_linked = true
+            }
+            if !need_sources { continue }
+            if spec.is_attack && !spec.is_spirit && !spec.is_triggered && !spec.is_herald { attack = true }
+            // Uhtred's Constellation (supports_1.0.1.json): no cap; exclude Triggered/Instant/Meta; include support-granted cooldowns.
+            let eff_cd = effective_skill_cooldown_s(world, sk, spec)
+            if eff_cd > 0.0
+                && !spec.is_triggered
+                && !spec.is_meta
+                && !has_skill_type_tag(world, spec, "Instant")
+            {
+                let seen = false
+                for name in cooldowns.view_of() { if name == sk.name { seen = true } }
+                if !seen { cooldowns.push(sk.name.clone()) }
+            }
+        } else if has_greatwolf_sup && sk_is_end_gen {
+            greatwolf_linked = true
+        }
+    }
+    if lm.has(sebbuild.poe_gems.LINEAGE_ARBITER) && skill.is_spell && skill_can_ignite && !attack {
+        // Keywords.txt:5148-5149,5244-5278: Elemental Archon lasts 10s with 20s recovery (1/3 base uptime),
+        // scaling with Archon duration, recovery speed, and effect modifiers from live_lines.
+        let al = live_lines(stats, false)
+        let (_, ele_m, non_ele_keep) = sebbuild.poe_sim_timeline.elemental_archon_cycle(al.archon_duration, al.archon_recovery, al.archon_effect)
+        opts.extra_more_ele_dmg_mult = opts.extra_more_ele_dmg_mult * ele_m
+        opts.non_ele_dmg_mult = opts.non_ele_dmg_mult * non_ele_keep
+        opts.arbiter_archon_active = true
+    }
+    if lm.has(sebbuild.poe_gems.LINEAGE_DARKTONGUE) && pin {
+        opts.has_bone_spire = true
+        opts.bone_spire_crit_chance = 0.15
+        opts.bone_spire_crit_dmg_bonus = 1.0
+    }
+    opts.greatwolf = greatwolf_linked && endurance
+    // Ngamahu's Fire (supports_1.0.1.json + Keywords.txt:1834): consumes an Endurance Charge
+    // in the timeline to Ancestrally Boost (+30% more dmg, +25% inc AoE). Never apply unconditionally here.
+    opts.has_ngamahu = lm.has(sebbuild.poe_gems.LINEAGE_NGAMAHU) && skill.is_spell && has_skill_type_tag(world, skill, "Fire") && endurance
+    if mountain && skill.is_melee && opts.has_shield && !has_skill_type_tag(world, skill, "ActiveBlock") {
+        opts.extra_more_damage_mult = opts.extra_more_damage_mult * (1.0 + 0.20 * std.f64.clamp(stats.block_pct / 100.0, 0.0, 1.0))
+    }
+    let eff_skill_cd_s = skill.cooldown_s + opts.extra_added_cooldown_s
+    if eff_skill_cd_s > 0.0 && lm.has(sebbuild.poe_gems.LINEAGE_CONSTELLATION) {
+        opts.extra_more_damage_mult = opts.extra_more_damage_mult * (1.0 + 0.08 * cooldowns.len().to_f64())
+    }
+    if eff_skill_cd_s > 0.0 && lm.has(sebbuild.poe_gems.LINEAGE_RITE) {
+        for it in state.items.view_of() {
+            if it.base_name.is_empty() { continue }
+            if it.slot == .LifeFlask1 {
+                opts.extra_more_damage_mult = opts.extra_more_damage_mult * (if boss { 1.13 } else { 1.20 })
+            }
+            if it.slot == .ManaFlask1 { opts.rite_mana_eff = 20.0 }
+        }
+    }
+}

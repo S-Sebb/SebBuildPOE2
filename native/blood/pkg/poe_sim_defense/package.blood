@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_sim_defense"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.combat_sim" }
+    ]
+}

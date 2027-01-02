@@ -1,6 +1,6 @@
 // Exact O(N * B) rooted tree-knapsack dynamic programming engine.
-// Matches `src/sebbuild_poe2/core/_exact_tree_dp.cpp` and `exact_tree_solver.py` bit-for-bit.
-// Single-threaded and zero-global so Python `multiprocessing.fork()` is 100% safe.
+// Pure-Blood implementation of the rooted tree-knapsack dynamic program.
+// Single-threaded and zero-global for safe parallel execution.
 namespace sebbuild.tree_engine
 
 priv const NEG_INF: f64 = -1e300
@@ -13,7 +13,7 @@ priv struct CsrTree {
     child_ids: Vec<u64>
 }
 
-priv struct DpWorkspace {
+pub struct DpWorkspace {
     // Flattened per-node DP storage: `dp_off[u]..dp_off[u]+dp_len[u]`.
     // Reused across batch problems with zero inner-loop frees.
     dp_data: Vec<Vec<f64>>
@@ -28,7 +28,7 @@ priv struct DpWorkspace {
     stack_rem: Vec<u64>
 }
 
-priv fn DpWorkspace.new() -> DpWorkspace {
+pub fn DpWorkspace.new() -> DpWorkspace {
     DpWorkspace {
         dp_data: Vec.new<Vec<f64>>(),
         sub_sz: Vec.new<u64>(),
@@ -313,6 +313,34 @@ priv fn solve_single_on_csr(
     (written.to_i32(), root_best)
 }
 
+/// Solve a single exact rooted tree-knapsack problem reusing a caller-owned `DpWorkspace`.
+/// Returns `(rc, count, best_val)` with `rc == 0` on success, `-1` on invalid/infeasible input.
+pub fn solve_tree_knapsack_with_ws(
+    n: i32,
+    order: [i32],
+    parent_idx: [i32],
+    weight: [f64],
+    req: [u8],
+    has_req: bool,
+    budget: i32,
+    mut ws: DpWorkspace,
+    mut out_nodes: [i32],
+) -> (i32, i32, f64) {
+    if n <= 0i32 || budget <= 0i32 {
+        return (-1i32, 0i32, NEG_INF)
+    }
+    let .Some(tree) = build_csr_from_parent(n.to_u64(), order, parent_idx) else {
+        return (-1i32, 0i32, NEG_INF)
+    }
+    let (cnt, best) = solve_single_on_csr(
+        tree, order, weight, req, has_req, budget.to_u64(), mut ws, mut out_nodes, 0u64,
+    )
+    if cnt <= 0i32 {
+        return (-1i32, 0i32, NEG_INF)
+    }
+    (0i32, cnt, best)
+}
+
 /// Solve a single exact rooted tree-knapsack problem.
 /// Returns `0` on success (and writes `out_count`/`out_best_val`), `-1` on invalid/infeasible input.
 pub fn solve_tree_knapsack_exact(
@@ -325,20 +353,10 @@ pub fn solve_tree_knapsack_exact(
     budget: i32,
     mut out_nodes: [i32],
 ) -> (i32, i32, f64) {
-    if n <= 0i32 || budget <= 0i32 {
-        return (-1i32, 0i32, NEG_INF)
-    }
-    let .Some(tree) = build_csr_from_parent(n.to_u64(), order, parent_idx) else {
-        return (-1i32, 0i32, NEG_INF)
-    }
     let ws = DpWorkspace.new()
-    let (cnt, best) = solve_single_on_csr(
-        tree, order, weight, req, has_req, budget.to_u64(), mut ws, mut out_nodes, 0u64,
+    solve_tree_knapsack_with_ws(
+        n, order, parent_idx, weight, req, has_req, budget, mut ws, mut out_nodes,
     )
-    if cnt <= 0i32 {
-        return (-1i32, 0i32, NEG_INF)
-    }
-    (0i32, cnt, best)
 }
 
 /// Solve `num_problems` exact rooted tree-knapsack problems on the same spanning tree,

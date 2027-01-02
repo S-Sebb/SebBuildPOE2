@@ -1,0 +1,14 @@
+// Base character stats, passive budgets, and stage respec rules.
+// Implements PoE2 1.0 base character stats, passive budgets, and stage respec rules.
+namespace sebbuild.poe_mechanics
+
+pub const CAMPAIGN_QUEST_PASSIVES: i32 = 24i32
+
+fn contains_str(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    false
+}

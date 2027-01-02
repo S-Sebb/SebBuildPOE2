@@ -1,0 +1,140 @@
+// What our simulator makes of an imported build.
+namespace sebbuild.poe_import
+
+pub struct Assessment {
+    pub build_id: str,          // whose stages and rules were used
+    pub stage_num: i32,
+    pub state: sebbuild.poe_types.BuildState,
+    pub sim: sebbuild.poe_types.SimResult,
+    pub sheet: Vec<sebbuild.poe_sim.ProbedStats>,   // weapon sets 1 and 2
+    pub active_set: i32,        // our number for the set the file's stats belong to
+}
+
+// Our build of the same class, or else one that uses the same kind of weapon.
+priv fn closest_spec(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildSpec {
+    let specs = Vec.new<sebbuild.poe_types.BuildSpec>()
+    for id in sebbuild.poe_specs.all_build_spec_ids() { if sebbuild.poe_specs.get_build_spec(id) is .Some(s) { specs.push(s) } }
+    for s in specs { if s.class_name == st.class_name { return s.clone() } }
+    for s in specs {
+        for it in st.items { if s.allowed_weapon_classes.contains(world.items.bases[it.base_id.to_u64()].item_class) { return s.clone() } }
+    }
+    specs[0u64].clone()
+}
+
+priv fn with_mains(st: sebbuild.poe_types.BuildState, boss: (u64, u8), clear: (u64, u8)) -> sebbuild.poe_types.BuildState {
+    let out = st.clone()
+    for i in 0u64..out.skills.len() {
+        if out.skills[i].role == "boss" || out.skills[i].role == "clear" || out.skills[i].role == "both" { out.skills[i].role = "utility" }
+    }
+    out.skills[boss.0].weapon_sets_mask = boss.1
+    out.skills[clear.0].weapon_sets_mask = if boss.0 == clear.0 { boss.1 | clear.1 } else { clear.1 }
+    out.skills[clear.0].role = "clear"
+    out.skills[boss.0].role = if boss.0 == clear.0 { "both" } else { "boss" }
+    out.primary_boss_skill = out.skills[boss.0].name.clone()
+    out.primary_clear_skill = out.skills[clear.0].name.clone()
+    out
+}
+
+// The same character with its weapon sets numbered differently: set k becomes `to[k]`.
+fn renumbered(st: sebbuild.poe_types.BuildState, to: [u64; 3]) -> sebbuild.poe_types.BuildState {
+    let out = st.clone()
+    let hands: [[sebbuild.poe_types.ItemSlot; 2]; 3] = [[.Weapon1, .Offhand1], [.Weapon2, .Offhand2], [.Weapon3, .Offhand3]]
+    let nodes = [st.ws1_nodes.clone(), st.ws2_nodes.clone(), st.ws3_nodes.clone()]
+    for k in 0u64..3u64 {
+        for i in 0u64..st.items.len() {
+            for h in 0u64..2u64 { if st.items[i].slot == hands[k][h] { out.items[i].slot = hands[to[k]][h] } }
+        }
+        if to[k] == 0u64 { out.ws1_nodes = nodes[k].clone() } else if to[k] == 1u64 { out.ws2_nodes = nodes[k].clone() } else { out.ws3_nodes = nodes[k].clone() }
+    }
+    for i in 0u64..st.skills.len() {
+        let mask = 0u8
+        for k in 0u64..3u64 { if (st.skills[i].weapon_sets_mask & (1u8 << k.to_u8())) != 0u8 { mask = mask | (1u8 << to[k].to_u8()) } }
+        out.skills[i].weapon_sets_mask = mask
+    }
+    out
+}
+
+const FINALISTS: u64 = 5u64
+
+priv fn both_damage(r: sebbuild.poe_types.SimResult) -> f64 { std.f64.ln(1.0 + r.boss_dps) + std.f64.ln(1.0 + r.clear_dps) }
+
+priv fn holds(st: sebbuild.poe_types.BuildState, set: u8) -> bool {
+    for it in st.items { if sebbuild.poe_mods.slot_sets(it.slot) == set { return true } }
+    false
+}
+
+// A file does not say which skill is for bosses and which for packs, and its selected group
+// is often a helper. So every skill that deals damage is tried, on each of its weapon sets,
+// and the strongest is kept for each role. The number of a weapon set means nothing in the
+// game, but our simulator reads some of them in a fixed role, so every numbering is tried too.
+pub fn assess(world: sebbuild.poe_sim.WorldContext, b: ImportedBuild) -> Assessment {
+    let spec = closest_spec(world, b.state)
+    let start = sebbuild.poe_specs.class_start_node(b.class_name) ?? spec.tree_root
+    spec.class_name = b.class_name.clone()
+    spec.tree_root = start
+    spec.allowed_ascendancies = [b.state.ascendancy.clone()]
+    let stage = spec.stages[0u64].clone()
+    for s in spec.stages { if s.char_lv <= b.level { stage = s.clone() } }
+    stage.char_lv = b.level
+    let file = b.state.clone()
+    file.build_id = spec.build_id.clone()
+    file.stage_num = stage.stage_num
+    file.stage_name = stage.name.clone()
+
+    let orders: [[u64; 3]; 6] = [[0, 1, 2], [1, 0, 2], [0, 2, 1], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+    let third = holds(file, 4u8)
+    // (short score, build, numbering)
+    let tried = Vec.new<(f64, sebbuild.poe_types.BuildState, [u64; 3])>()
+    for order in orders {
+        if !third && order[2u64] != 2u64 { continue }
+        if !third && order[0u64] != 0u64 && !holds(file, 2u8) { continue }
+        let st = renumbered(file, order)
+        let gear = sebbuild.poe_sim.prepare_gear(world, st)
+        let top: [(u64, u8, f64); 2] = [(0u64, 0u8, 0.0), (0u64, 0u8, 0.0)]
+        for i in 0u64..st.skills.len() {
+            let eq = st.skills[i]
+            let sk = world.gems.skills[eq.skill_id.to_u64()]
+            if !(sk.is_attack || sk.is_spell) || eq.role == "spirit" || eq.role == "herald" || eq.role == "banner" || eq.role == "curse" || eq.role == "mark" { continue }
+            for set in [1u8, 2u8, 4u8] {
+                if (set & eq.weapon_sets_mask) == 0u8 { continue }
+                let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, with_mains(st, (i, set), (i, set)), gear)
+                if r.boss_dps > top[0u64].2 { top[0u64] = (i, set, r.boss_dps) }
+                if r.clear_dps > top[1u64].2 { top[1u64] = (i, set, r.clear_dps) }
+            }
+        }
+        if top[0u64].1 == 0u8 && top[1u64].1 == 0u8 { continue }
+        if top[0u64].1 == 0u8 { top[0u64] = top[1u64] }
+        if top[1u64].1 == 0u8 { top[1u64] = top[0u64] }
+        // Two different skills can get in each other's way, so each is also tried for both.
+        let (boss, clear) = ((top[0u64].0, top[0u64].1), (top[1u64].0, top[1u64].1))
+        for pair in [(boss, clear), (boss, boss), (clear, clear)] {
+            let chosen = with_mains(st, pair.0, pair.1)
+            let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, chosen, gear)
+            tried.push((both_damage(r), chosen, order))
+        }
+    }
+    // The short fights only choose what is worth the long replays.
+    tried.sort_by({ (x, y) -> std.Ordering => if x.0 > y.0 { .Less } else if x.0 < y.0 { .Greater } else { .Equal } })
+    let best: Option<(f64, u64)> = .None
+    let replayed = 0u64
+    for i in 0u64..tried.len() {
+        // Most numberings make no difference, and the same fight needs no second replay.
+        if i > 0u64 && tried[i].0 == tried[i - 1u64].0 && tried[i].1.primary_boss_skill == tried[i - 1u64].1.primary_boss_skill
+            && tried[i].1.primary_clear_skill == tried[i - 1u64].1.primary_clear_skill { continue }
+        if replayed == FINALISTS { break }
+        replayed += 1u64
+        let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, tried[i].1)
+        sebbuild.poe_sim.measure_mapping(world, spec, stage, tried[i].1, mut r)
+        let better = match best { .Some(x) => both_damage(r) > x.0, .None => true }
+        if better { best = .Some((both_damage(r), i)) }
+    }
+    // Without a skill we can simulate, its gear and defences still say something.
+    if best is .None { tried = [(0.0, file, [0, 1, 2])] }
+    let at_best = match best { .Some(x) => x.1, .None => 0u64 }
+    let st = tried[at_best].1.clone()
+    let order = tried[at_best].2
+    let (sim, sheet) = sebbuild.poe_sim.probe_build_state(world, spec, stage, st)
+    sebbuild.poe_sim.measure_mapping(world, spec, stage, st, mut sim)
+    let at = std.num.clamp(b.active_set, 1i32, 3i32).to_u64() - 1u64
+    Assessment { build_id: spec.build_id.clone(), stage_num: stage.stage_num, state: st, sim: sim, sheet: sheet, active_set: order[at].to_i32() + 1i32 }
+}

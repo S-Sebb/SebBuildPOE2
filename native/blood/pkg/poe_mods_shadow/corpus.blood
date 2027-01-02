@@ -1,0 +1,102 @@
+// Every stat line in our datamine, with who grants it.
+namespace sebbuild.poe_mods_shadow
+
+pub struct Line {
+    pub kind: str,      // base, unique, affix, special, augment, passive
+    pub owner: str,
+    pub class: sebbuild.poe_mods.ItemClass,
+    pub text: str,      // one displayed line, rolls at their midpoint
+    pub node: i32 = -1i32,
+}
+
+pub struct Corpus {
+    pub items: sebbuild.poe_items.ItemDatabase,
+    pub gems: sebbuild.poe_gems.GemDB,
+    pub tree: sebbuild.poe_tree_data.RawTreeData,
+    pub catalog: sebbuild.poe_mods.Catalog,
+    pub gates: sebbuild.poe_mods.Gates,
+    pub lines: Vec<Line>,
+}
+
+fn add(mut out: Vec<Line>, kind: str, owner: str, class: sebbuild.poe_mods.ItemClass, raw: str) {
+    for part in sebbuild.poe_items.split_mod_lines(sebbuild.poe_items.normalize_mod_line_breaks(raw)) {
+        let text = sebbuild.poe_items.resolve_implicit_midpoint_line(sebbuild.poe_items.clean_mod_html(part))
+        if text.trim().len() > 0u64 { out.push(Line { kind: kind.clone(), owner: owner.clone(), class: class, text: text }) }
+    }
+}
+
+// Mod tables are named after the class, e.g. "Body_Armours_str_dex".
+fn table_class(name: str) -> sebbuild.poe_mods.ItemClass {
+    match sebbuild.poe_items.mod_table_compat(name) {
+        .Some(c) => sebbuild.poe_mods.ItemClass.from_name(c.0),
+        .None => .Other,
+    }
+}
+
+// Augments and special mods name a slot or a spawn tag instead of a class.
+fn slot_class(slot: str) -> sebbuild.poe_mods.ItemClass {
+    match sebbuild.poe_types.norm_key(slot) {
+        "body" | "body armour" | "armour" => .BodyArmour,
+        "helmet" => .Helmet, "gloves" => .Gloves, "boots" => .Boots,
+        "shield" | "targe" | "crest shield" | "tower shield" => .Shield,
+        "buckler" => .Buckler, "focus" => .Focus, "quiver" => .Quiver, "amulet" => .Amulet, "ring" => .Ring, "belt" => .Belt,
+        "sword" | "two hand sword" => .TwoHandSword, "one hand sword" => .OneHandSword, "weapon" | "dagger" => .Dagger,
+        "bow" => .Bow, "crossbow" => .Crossbow, "warstaff" | "quarterstaff" => .Quarterstaff, "spear" => .Spear, "claw" => .Claw,
+        "flail" => .Flail, "mace" | "two hand mace" => .TwoHandMace, "one hand mace" => .OneHandMace, "axe" | "two hand axe" => .TwoHandAxe,
+        "one hand axe" => .OneHandAxe, "wand" | "caster" => .Wand, "staff" => .Staff, "sceptre" => .Sceptre, "talisman" => .Talisman,
+        "jewel" => .Jewel, "flask" => .Flask, "charm" => .Charm,
+        _ => .Other,
+    }
+}
+
+pub fn Corpus.load(root: str) -> Corpus needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_items.ItemError } {
+    let dir = std.path.join(root, "data/poe2db_1.0")
+    let items = sebbuild.poe_items.load_item_database(dir)?
+    let gems = sebbuild.poe_gems.load_gem_db(dir)?
+    let tree = sebbuild.poe_tree_data.load_raw_tree(std.path.join(root, "data/reference/tree-1.0.0.json"))?
+    let uniques = sebbuild.poe_uniques.load_unique_db(dir)?
+    let catalog = sebbuild.poe_mods.Catalog.load(dir, gems)?
+    let gates = sebbuild.poe_mods.read_passives(catalog, mut tree)
+    let out: Vec<Line> = []
+    for b in items.bases {
+        for l in b.implicit_lines { add(mut out, "base", b.base_name, sebbuild.poe_mods.ItemClass.from_name(b.item_class), l) }
+    }
+    for u in uniques.entries {
+        let c = sebbuild.poe_mods.ItemClass.from_name(u.item_class)
+        for l in u.implicit_lines { add(mut out, "unique", u.name_en, c, l) }
+        for l in u.explicit_lines { add(mut out, "unique", u.name_en, c, l) }
+    }
+    for t in items.mod_tables {
+        for r in t.rows { add(mut out, "affix", "${t.name}/${r.mod_name}", table_class(t.name), r.raw_html) }
+    }
+    let sp = items.special_mods
+    for m in sp.desecrated_mods { for l in m.lines { add(mut out, "special", m.id, slot_class(m.tag), l) } }
+    for m in sp.birthed_mods { for l in m.lines { add(mut out, "special", m.id, slot_class(m.tag), l) } }
+    for m in sp.bloodforged_mods { for l in m.lines { add(mut out, "special", m.id, .Other, l) } }
+    for m in sp.desecrated_jewel_mods { for l in m.lines { add(mut out, "special", m.id, .Jewel, l) } }
+    for m in sp.corrupted_implicits { for l in m.lines { add(mut out, "special", m.id, slot_class(m.tag), l) } }
+    for m in sp.upgraded_corrupted_implicits { for l in m.lines { add(mut out, "special", m.id, slot_class(m.tag), l) } }
+    for m in sp.flask_mods { for l in m.lines { add(mut out, "special", m.id, .Flask, l) } }
+    for m in sp.charm_mods { for l in m.lines { add(mut out, "special", m.id, .Charm, l) } }
+    for m in sp.jewel_mods { for l in m.lines { add(mut out, "special", m.id, .Jewel, l) } }
+    for e in sp.essences { for m in e.slot_mods { for l in m.lines { add(mut out, "special", e.name, slot_class(m.slot), l) } } }
+    for a in items.augments {
+        for l in a.lines { add(mut out, "augment", a.name, slot_class(a.slot_type), l) }
+        for l in a.bonded_lines { add(mut out, "augment", a.name, slot_class(a.slot_type), l) }
+    }
+    for n in tree.nodes {
+        for raw in n.stats {
+            for l in sebbuild.poe_tree_data.split_stat_clauses(raw) {
+                out.push(Line { kind: "passive", owner: "${n.raw_id} ${n.name}", class: .Other, text: l.clone(), node: n.raw_id })
+            }
+        }
+    }
+    for n in tree.skill_overrides {
+        for raw in n.stats {
+            for l in sebbuild.poe_tree_data.split_stat_clauses(raw) {
+                out.push(Line { kind: "passive", owner: "${n.raw_id} ${n.name}", class: .Other, text: l.clone(), node: n.raw_id })
+            }
+        }
+    }
+    Corpus { items: move items, gems: move gems, tree: move tree, catalog: move catalog, gates: move gates, lines: move out }
+}

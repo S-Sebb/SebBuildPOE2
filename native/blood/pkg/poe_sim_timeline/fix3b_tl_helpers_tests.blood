@@ -1,0 +1,234 @@
+// Regression tests for Wave 3B Shard Fix3B-5 fixes across volley, support_procs,
+// warcry/utilities (Exposing Cry), mace_slams, and ranged_ammo.
+namespace sebbuild.poe_sim_timeline
+
+priv fn fix3b5_approx(a: f64, b: f64, eps: f64) -> bool {
+    std.f64.abs(a - b) <= eps
+}
+
+priv fn fix3b5_sum(hits: [f64; 10]) -> f64 {
+    let out = 0.0
+    for h in hits { out += h }
+    out
+}
+
+test "BUG3B-U1-005 Volley interpolates fractional surpassing pierce, chain, and projectile count" {
+    let foes = Foes {
+        x: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        y: [0.0, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0, 13.5],
+    }
+    let p = Targets { foes: foes, x: 0.0, y: -6.0, aim: 0u64 }
+
+    // 25% surpassing pierce (The Lethal Draw): expected hits = [1.0, 0.25, 0, ...], total = 1.25.
+    let v_p25 = Volley { count: 1.0, pierce_chance: 0.25 }
+    let h_p25 = v_p25.trace(p, 1i32, 1.0)
+    assert fix3b5_approx(h_p25[0u64], 1.0, 1e-9)
+    assert fix3b5_approx(h_p25[1u64], 0.25, 1e-9)
+    assert fix3b5_approx(fix3b5_sum(h_p25), 1.25, 1e-9)
+
+    // 125% surpassing pierce: 1 guaranteed + 25% extra -> [1.0, 1.0, 0.25, ...], total = 2.25.
+    let v_p125 = Volley { count: 1.0, pierce_chance: 1.25 }
+    let h_p125 = v_p125.trace(p, 1i32, 1.0)
+    assert fix3b5_approx(h_p125[0u64], 1.0, 1e-9)
+    assert fix3b5_approx(h_p125[1u64], 1.0, 1e-9)
+    assert fix3b5_approx(h_p125[2u64], 0.25, 1e-9)
+    assert fix3b5_approx(fix3b5_sum(h_p125), 2.25, 1e-9)
+
+    // 35% fractional surpassing chain (Ironbound): [1.0, 0.35, 0, ...], total = 1.35.
+    let v_c35 = Volley { count: 1.0, chains_frac: 0.35 }
+    let h_c35 = v_c35.trace(p, 1i32, 1.0)
+    assert fix3b5_approx(h_c35[0u64], 1.0, 1e-9)
+    assert fix3b5_approx(h_c35[1u64], 0.35, 1e-9)
+    assert fix3b5_approx(fix3b5_sum(h_c35), 1.35, 1e-9)
+
+    // 50% fractional surpassing projectile (Death's Harp): interpolates 1 and 2 projectiles.
+    // Use spread_deg = 4.0 at 3.0m (sin(4 deg)*3.0 = 0.209m <= MONSTER_RADIUS_M 0.3m) so both hit target 0.
+    let p_close = Targets { foes: foes, x: 0.0, y: -3.0, aim: 0u64 }
+    let v_n15 = Volley { count: 1.5, spread_deg: 4.0, same_target: true }
+    let h_n15 = v_n15.trace_expected_n(p_close, v_n15.amount_f(0.0), 1.0)
+    assert fix3b5_approx(h_n15[0u64], 1.5, 1e-9)
+}
+
+test "BUG3B-R2-002 Corrupting Cry applies PoE2 Corrupted Blood pool capped at 50% max HP" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.boss_max_hp = 5000.0
+    cfg.monster_power = 5.0
+    cfg.procs.corrupting_cry = true
+    cfg.procs.warcry_gem_lv = 20i32
+    let st = TimelineState.new(cfg)
+    let sess = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    on_support_warcry(mut st, cfg, mut sess, 1.0, 4.0)
+    // lv 20: 1458 * 5 * 0.5 = 3645 inflicted; capped at 50% of 5000 = 2500.
+    assert fix3b5_approx(st.procs.corrupting_cry_cb, 3645.0, 0.5)
+    assert fix3b5_approx(st.target_corrupted_blood, 2500.0, 0.5)
+
+    let cfg2 = make_base_cfg(.Boss, 10.0)
+    cfg2.boss_max_hp = 20000.0
+    cfg2.monster_power = 5.0
+    cfg2.procs.corrupting_cry = true
+    cfg2.procs.warcry_gem_lv = 20i32
+    let st2 = TimelineState.new(cfg2)
+    on_support_warcry(mut st2, cfg2, mut sess, 1.0, 4.0)
+    assert fix3b5_approx(st2.target_corrupted_blood, 3645.0, 0.5)
+}
+
+test "BUG3B-R2-009 Tear scales delayed Bounty flask charges on bleeding kills" {
+    let cfg = make_base_cfg(.Clear, 20.0)
+    cfg.max_life = 1000.0
+    cfg.max_mana = 500.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.mana_cfg.pool_max = 500.0
+    cfg.session_cfg.life_cfg.flask = sebbuild.combat_sim.RecoveryFlask {
+        amount: 200.0, duration: 3.0, capacity: 100.0, cost: 100.0, gain_mult: 1.0,
+        check_interval: 0.0, persist: false,
+    }
+    cfg.session_cfg.mana_cfg.flask = sebbuild.combat_sim.RecoveryFlask {
+        amount: 150.0, duration: 3.0, capacity: 100.0, cost: 100.0, gain_mult: 1.0,
+        check_interval: 0.0, persist: false,
+    }
+    cfg.procs.tear_double_kill_pct = 50.0
+    cfg.procs.bounty_charges_delayed = 10.0
+    let st = TimelineState.new(cfg)
+    let sess = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+
+    // Non-bleeding kill: 10 delayed charges.
+    st.target_bleeds = 0.0
+    on_support_kill(mut st, cfg, mut sess, 1.0, 0i32, false)
+    assert fix3b5_approx(st.procs.bounty_amt[0u64], 10.0, 1e-9)
+
+    // Bleeding kill with 50% Tear: 15 delayed charges.
+    st.target_bleeds = 1.0
+    on_support_kill(mut st, cfg, mut sess, 1.5, 1i32, false)
+    assert fix3b5_approx(st.procs.bounty_amt[1u64], 15.0, 1e-9)
+
+    // Drain both after +4s -> 10 + 15 = 25 flat charges credited.
+    sess.life.charges = 0.0
+    step_support_procs_dt(mut st, cfg, mut sess, 6.0, 0.1, 0.0, 0.0)
+    assert st.procs.bounty_len == 0i32
+    assert fix3b5_approx(sess.life.charges, 25.0, 1e-9)
+}
+
+test "BUG3B-R1-006 Exposing Cry scales Infernal Cry duration and triggers generic warcry readiness" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.skill_dur_mult = 1.4
+    let st = TimelineState.new(cfg)
+    st.util.enabled = true
+    st.util.has_infernal_cry = true
+    st.util.ic_use_s = 0.2
+    st.util.ic_cd_s = 5.0
+    st.util.ic_mana = 0.0
+    st.util.ic_cry.exposure_s = 5.0
+    st.util.ic_cry.exposure_effect_inc = 0.30
+    st.t = 0.0
+    let sess = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg, mut sess)
+    assert fix3b5_approx(st.enemy_exposure_until, 7.0, 1e-9)
+
+    // Generic warcry with only Exposing Cry casts when Exposure is missing/expiring, skips while fresh.
+    let cfg_g = make_base_cfg(.Boss, 20.0)
+    let st_g = TimelineState.new(cfg_g)
+    st_g.util.enabled = true
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.cd_s = 4.0
+    wc.dur_m = 1.5
+    wc.use_s = 0.2
+    wc.cry.exposure_s = 5.0
+    st_g.util.warcries[0u64] = wc
+    st_g.util.warcry_count = 1i32
+    st_g.t = 1.0
+    st_g.enemy_exposure_until = 10.0
+    assert !step_utility_casts_session(mut st_g, cfg_g, mut sess)
+    st_g.enemy_exposure_until = 1.2
+    assert step_utility_casts_session(mut st_g, cfg_g, mut sess)
+    assert fix3b5_approx(st_g.enemy_exposure_until, 1.0 + 7.5, 1e-9)
+}
+
+test "BUG3B-M-005 Earthshatter spike detonation on warcry and Forge Hammer fissure damage" {
+    let cfg_es = make_base_cfg(.Boss, 20.0)
+    cfg_es.mace_cfg = MaceSlamConfig {
+        kind: .Earthshatter,
+        max_spikes: 3i32,
+        max_fissures: 8i32,
+        quality: 0i32,
+        shockwave_dmg: 200.0,
+    }
+    let st_es = TimelineState.new(cfg_es)
+    let sess = sebbuild.combat_sim.CombatSession.new(cfg_es.session_cfg)
+    for k in 0i32..5i32 {
+        on_mace_swing(mut st_es, cfg_es, mut sess, k.to_f64() * 0.5, true)
+    }
+    // FIFO cap at 3 active spikes, no damage until warcry shatters them.
+    assert st_es.mace.spike_len == 3i32
+    assert st_es.mace.shockwaves_fired == 0i32
+    let shattered = on_mace_warcry(mut st_es, cfg_es, mut sess, 2.5, true)
+    assert shattered == 3i32
+    assert st_es.mace.spike_len == 0i32
+    assert st_es.mace.shockwaves_fired == 3i32
+    assert fix3b5_approx(st_es.total_direct_dmg, 600.0, 1e-6)
+
+    // Forge Hammer creates 5 fissures per swing up to max_fissures = 10, dealing -40% aftershock mult.
+    let cfg_fh = make_base_cfg(.Boss, 20.0)
+    cfg_fh.mace_cfg = MaceSlamConfig {
+        kind: .ForgeHammer,
+        max_fissures: 10i32,
+        shockwave_dmg: 100.0,
+    }
+    let st_fh = TimelineState.new(cfg_fh)
+    on_mace_swing(mut st_fh, cfg_fh, mut sess, 0.0, true)
+    assert st_fh.mace.fissure_len == 5i32
+    assert st_fh.mace.shockwaves_fired == 5i32
+    assert fix3b5_approx(st_fh.total_direct_dmg, 300.0, 1e-6)
+    on_mace_swing(mut st_fh, cfg_fh, mut sess, 1.0, true)
+    assert st_fh.mace.fissure_len == 10i32
+    assert st_fh.mace.shockwaves_fired == 10i32
+    assert fix3b5_approx(st_fh.total_direct_dmg, 600.0, 1e-6)
+    // Third swing hits cap: no extra fissure damage.
+    on_mace_swing(mut st_fh, cfg_fh, mut sess, 2.0, true)
+    assert st_fh.mace.fissure_len == 10i32
+    assert st_fh.mace.shockwaves_fired == 10i32
+    assert fix3b5_approx(st_fh.total_direct_dmg, 600.0, 1e-6)
+}
+
+test "BUG3B-RG-006 Gas Grenade storedUses scales with gem level" {
+    assert ranged_ammo_spec_for("gas grenade", 1i32).grenade_stored_uses == 3i32
+    assert ranged_ammo_spec_for("gas grenade", 9i32).grenade_stored_uses == 3i32
+    assert ranged_ammo_spec_for("gas grenade", 10i32).grenade_stored_uses == 4i32
+    assert ranged_ammo_spec_for("gas grenade", 14i32).grenade_stored_uses == 4i32
+    assert ranged_ammo_spec_for("gas grenade", 15i32).grenade_stored_uses == 5i32
+    assert ranged_ammo_spec_for("gas grenade", 19i32).grenade_stored_uses == 5i32
+    assert ranged_ammo_spec_for("gas grenade", 20i32).grenade_stored_uses == 6i32
+    assert ranged_ammo_spec_for("gas grenade", 24i32).grenade_stored_uses == 6i32
+    assert ranged_ammo_spec_for("gas grenade", 25i32).grenade_stored_uses == 7i32
+    assert ranged_ammo_spec_for("gas grenade", 30i32).grenade_stored_uses == 8i32
+    assert ranged_ammo_spec_for("gas grenade", 35i32).grenade_stored_uses == 9i32
+    assert ranged_ammo_spec_for("gas grenade", 40i32).grenade_stored_uses == 9i32
+}
+
+test "BUG3B-RG-008 schedule_fuse overflow merges into latest pending slot" {
+    let spec = RangedAmmoSpec { grenade_fuse_s: 2.0, grenade_stored_uses: 3i32 }
+    let a = RangedAmmoState {}
+    for k in 0i32..16i32 {
+        a.schedule_fuse(spec, k.to_f64() * 0.1, 100.0)
+    }
+    // 17th fuse at t=1.6 (would detonate at 3.6) must merge into slot 15 (t=3.5), not slot 0 (t=2.0).
+    a.schedule_fuse(spec, 1.6, 50.0)
+    let (_, d_early) = a.drain_matured_fuses(2.0)
+    assert fix3b5_approx(d_early, 100.0, 1e-9)
+    let (_, d_mid) = a.drain_matured_fuses(3.4)
+    assert fix3b5_approx(d_mid, 1400.0, 1e-9)
+    let (_, d_late) = a.drain_matured_fuses(3.5)
+    assert fix3b5_approx(d_late, 150.0, 1e-9)
+}
+
+test "BUG3B-RG-004 has_fuse detects non-grenade delayed skills" {
+    let delayed: [str; 5] = ["graven stakes", "toxic growth", "explosive spear", "flesh chunks", "ice fragments"]
+    for nm in delayed {
+        let sp = ranged_ammo_spec_for(nm, 20i32)
+        assert sp.has_fuse()
+        assert !sp.is_grenade()
+    }
+    assert ranged_ammo_spec_for("explosive grenade", 20i32).has_fuse()
+    assert !ranged_ammo_spec_for("armour piercing rounds", 20i32).has_fuse()
+    assert !ranged_ammo_spec_for("lightning rod", 20i32).has_fuse()
+}

@@ -1,0 +1,1144 @@
+// Fast streaming std.json.Cursor loaders for data/poe2db_1.0/*.json.
+namespace sebbuild.poe_items
+
+fn json_err(ctx: str, e: std.json.Bad) -> ItemError {
+    ItemError { msg: "${ctx}: ${e.format()}" }
+}
+
+fn io_err(ctx: str, path: str) -> ItemError {
+    ItemError { msg: "${ctx} failed for ${path}" }
+}
+
+fn read_str_vec(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    match c.kind()? {
+        .Array => {
+            let cur = c
+            while true {
+                match cur.next_elem()? {
+                    .Some(elem) => {
+                        match elem.kind()? {
+                            .Str => out.push(elem.as_str()?),
+                            _ => {}
+                        }
+                    }
+                    .None => { break }
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+fn read_mod_str_vec(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let raw = read_str_vec(c)?
+    let out = Vec.new<str>()
+    for ln in raw {
+        out.push(normalize_mod_line_breaks(ln))
+    }
+    out
+}
+
+fn read_f64_or_str(c: std.json.Cursor, fallback: f64) -> f64 fails { std.json.Bad } {
+    match c.kind()? {
+        .Number => c.as_f64()?,
+        .Str => {
+            let s = c.as_str()?.trim()
+            try { std.num.parse_f64(s)? } catch { std.Malformed => fallback }
+        }
+        _ => fallback,
+    }
+}
+
+fn read_i32_or_str(c: std.json.Cursor, fallback: i32) -> i32 fails { std.json.Bad } {
+    match c.kind()? {
+        .Number => c.as_i64()?.to_i32(),
+        .Str => {
+            let s = c.as_str()?.trim()
+            try { std.text.parse_i64(s)?.to_i32() } catch { std.Malformed | std.Overflow => fallback }
+        }
+        _ => fallback,
+    }
+}
+
+fn compute_base_tags_mask(tags: [str]) -> u64 {
+    let m = 0u64
+    for t in tags {
+        match t {
+            "weapon" => { m = m | TAG_DMG }
+            "attack" => { m = m | TAG_ATTACK }
+            "armour" | "str_armour" => { m = m | TAG_DEFENCE | TAG_ARMOUR }
+            "dex_armour" => { m = m | TAG_DEFENCE | TAG_EVASION }
+            "int_armour" => { m = m | TAG_DEFENCE | TAG_ES }
+            "shield" => { m = m | TAG_DEFENCE | TAG_BLOCK }
+            "ring" | "amulet" | "belt" => { m = m | TAG_ATTR | TAG_RES }
+            "flask" => { m = m | TAG_FLASK }
+            "charm" => { m = m | TAG_CHARM }
+            _ => {}
+        }
+    }
+    m
+}
+
+// Resolve parenthesized numeric roll ranges in a single implicit line to their quantized midpoint (0.5).
+pub fn resolve_implicit_midpoint_line(raw_ln: str) -> str {
+    let ln = normalize_mod_line_breaks(raw_ln)
+    let pairs = parse_range_pairs(ln)
+    if pairs.len() == 0u64 {
+        ln
+    } else {
+        let vals = Vec.new<f64>()
+        for pr in pairs {
+            let (lo, hi) = pr
+            vals.push(implicit_midpoint(ln, lo, hi))
+        }
+        render_affix_text(ln, vals.view_of())
+    }
+}
+
+// Resolve all implicit lines to their integer-quantized midpoint text (decimal bounds rounded to 2 places).
+pub fn resolve_implicit_midpoint_lines(lines: [str]) -> Vec<str> {
+    let out = Vec.new<str>()
+    for raw_ln in lines {
+        out.push(resolve_implicit_midpoint_line(raw_ln))
+    }
+    out
+}
+
+// Override stale req_lv values from data/poe2db_1.0/bases_1.0.json using Priority-1 PoE2 1.0+ datamines.
+pub fn canonical_base_req_lv(base_name: str, parsed_req_lv: i32) -> i32 {
+    match base_name {
+        // Amulets (live poe2db.tw/us/Amulets, Priority 1; local Amulets.txt absent)
+        "Stellar Amulet" => 25i32,               // bases_1.0.json: 24; poe2db.tw/us/Stellar_Amulet (Requires: Level 25)
+        "Pearlescent Amulet" => 8i32,            // bases_1.0.json: 30; poe2db.tw/us/Pearlescent_Amulet (Requires: Level 8)
+        "Veridical Chain" => 52i32,              // bases_1.0.json: 18; poe2db.tw/us/Veridical_Chain (Requires: Level 52)
+        "Runemastered Veridical Chain" => 65i32, // bases_1.0.json: 18; poe2db.tw/us/Runemastered_Veridical_Chain (Requires: Level 65)
+        // Belts (data/poe2db_1.0/Belts.txt base section L927+, verified vs live poe2db.tw/us/Belts)
+        "Plate Belt" => 25i32,                   // bases_1.0.json: 24; data/poe2db_1.0/Belts.txt:997-999
+        "Runemastered Heavy Belt" => 65i32,      // bases_1.0.json: 50; data/poe2db_1.0/Belts.txt:1070-1072
+        "Utility Belt" => 54i32,                 // bases_1.0.json: 55; data/poe2db_1.0/Belts.txt:1150-1152
+        "Fine Belt" => 61i32,                    // bases_1.0.json: 62; data/poe2db_1.0/Belts.txt:1163-1165
+        "Loaded Belt" => 60i32,                  // bases_1.0.json: 65; data/poe2db_1.0/Belts.txt:1178-1180
+        "Stalking Belt" => 50i32,                // bases_1.0.json: 40; data/poe2db_1.0/Belts.txt:1197-1199
+        // Rings (data/poe2db_1.0/Rings.txt base section L1469+, verified vs live poe2db.tw/us/Rings)
+        "Abyssal Signet" => 40i32,               // bases_1.0.json: 0; data/poe2db_1.0/Rings.txt:1563-1565
+        "Two-Stone Ring" => 35i32,               // bases_1.0.json: 0; data/poe2db_1.0/Rings.txt:1570-1572
+        // Body Armours (data/poe2db_1.0/Body_Armours.txt base section L2432+, verified vs live poe2db.tw)
+        "Fur Plate" => 4i32,                     // bases_1.0.json: 0; data/poe2db_1.0/Body_Armours.txt:2463-2470
+        "Quilted Vest" => 4i32,                  // bases_1.0.json: 0; data/poe2db_1.0/Body_Armours.txt:2632-2639
+        "Runeforged Quilted Vest" => 4i32,       // bases_1.0.json: 0; data/poe2db_1.0/Body_Armours.txt:5016-5026
+        // Helmets (data/poe2db_1.0/Helmets.txt base section L1746+, verified vs live poe2db.tw)
+        "Golden Visage" => 12i32,                // bases_1.0.json: 0; data/poe2db_1.0/Helmets.txt:1755-1757
+        // Gloves (data/poe2db_1.0/Gloves.txt base section L1453+, verified vs live poe2db.tw)
+        "Golden Bracers" => 12i32,               // bases_1.0.json: 0; data/poe2db_1.0/Gloves.txt:1454-1456
+        "Gauze Wraps" => 4i32,                   // bases_1.0.json: 0; data/poe2db_1.0/Gloves.txt:1810-1818
+        "Runeforged Gauze Wraps" => 4i32,        // bases_1.0.json: 0; data/poe2db_1.0/Gloves.txt:2858-2869
+        _ => parsed_req_lv,
+    }
+}
+
+// bases_1.0.json truncates mixed weapon physical ranges and drops the elemental
+// component. Priority 1: https://poe2db.tw/us/<base_name_with_underscores>,
+// including the hidden added Lightning on the three Quarterstaves. See also
+// Daggers.txt:22-28,146-152. Use the displayed split once, before local scaling.
+priv fn overlay_innate_weapon_damage(mut base: sebbuild.poe_types.BaseItemDef) {
+    if base.cold_max > 0.0 || base.fire_max > 0.0 || base.light_max > 0.0 { return }
+    let (pmin, pmax, emin, emax, element) = match base.base_name {
+        "Arcing Quarterstaff" => (13.0f64, 53.0f64, 1.0f64, 75.0f64, "Lightning"),
+        "Ashbark Talisman" => (51.8f64, 107.1f64, 22.2f64, 45.9f64, "Fire"),
+        "Blackfire Crossbow" => (11.7f64, 66.95f64, 6.3f64, 36.05f64, "Fire"),
+        "Bolting Quarterstaff" => (23.0f64, 93.0f64, 1.0f64, 100.0f64, "Lightning"),
+        "Calescent Hammer" => (23.0f64, 38.5f64, 23.0f64, 38.5f64, "Fire"),
+        "Charged Dirk" => (9.1f64, 49.7f64, 3.9f64, 21.3f64, "Lightning"),
+        "Charred Shortsword" => (15.4f64, 28.7f64, 6.6f64, 12.3f64, "Fire"),
+        "Cinderbark Talisman" => (12.6f64, 25.9f64, 5.4f64, 11.1f64, "Fire"),
+        "Crackling Quarterstaff" => (6.0f64, 23.0f64, 1.0f64, 35.0f64, "Lightning"),
+        "Crone Knife" => (4.5f64, 9.75f64, 1.5f64, 3.25f64, "Cold"),
+        "Hexed Blade" => (20.25f64, 42.0f64, 6.75f64, 14.0f64, "Cold"),
+        "Infernal Crossbow" => (18.85f64, 106.6f64, 10.15f64, 57.4f64, "Fire"),
+        "Molten Hammer" => (37.0f64, 61.5f64, 37.0f64, 61.5f64, "Fire"),
+        "Molten Shortsword" => (43.4f64, 79.8f64, 18.6f64, 34.2f64, "Fire"),
+        "Runeforged Barbed Spear" => (26.52f64, 49.3f64, 51.48f64, 95.7f64, "Fire"),
+        "Runeforged Makeshift Crossbow" => (37.95f64, 70.4f64, 31.05f64, 57.6f64, "Cold"),
+        "Runeforged Slim Mace" => (51.5f64, 77.5f64, 51.5f64, 77.5f64, "Cold"),
+        "Runeforged Studded Greatclub" => (20.25f64, 53.5f64, 60.75f64, 160.5f64, "Lightning"),
+        "Runeforged Sturdy Crossbow" => (4.5f64, 40.65f64, 25.5f64, 230.35f64, "Lightning"),
+        "Runemastered Studded Greatclub" => (13.5f64, 120.75f64, 40.5f64, 362.25f64, "Lightning"),
+        "Smithing Hammer" => (5.5f64, 9.0f64, 5.5f64, 9.0f64, "Fire"),
+        "Storm Dagger" => (10.5f64, 60.2f64, 4.5f64, 25.8f64, "Lightning"),
+        "Striking Spear" => (13.5f64, 53.0f64, 13.5f64, 53.0f64, "Lightning"),
+        "Temple Spear" => (17.0f64, 67.5f64, 17.0f64, 67.5f64, "Lightning"),
+        "Thunder Talisman" => (27.3f64, 155.4f64, 11.7f64, 66.6f64, "Lightning"),
+        "Voltfang Talisman" => (17.5f64, 99.4f64, 7.5f64, 42.6f64, "Lightning"),
+        _ => return,
+    }
+    base.phys_min = pmin
+    base.phys_max = pmax
+    if element == "Cold" {
+        base.cold_min = emin
+        base.cold_max = emax
+    } else if element == "Fire" {
+        base.fire_min = emin
+        base.fire_max = emax
+    } else {
+        base.light_min = emin
+        base.light_max = emax
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. bases_1.0.json (1,823 bases + Golden Hoop fallback when absent)
+// ---------------------------------------------------------------------------
+pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        _ => fail io_err("read bases_1.0.json", path)
+    }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        let bases_cur = root.field("bases")?
+        while true {
+            match bases_cur.next_field()? {
+                .Some(f) => {
+                    let obj = f.value
+                    let name = obj.str_or("name", "")?
+                    if name.len() == 0u64 {
+                        name = f.key_str()?
+                    }
+                    let item_class = obj.str_or("item_class", "")?
+                    let req_lv = canonical_base_req_lv(name, obj.i64_or("req_lv", 0i64)?.to_i32())
+                    let req_str = obj.i64_or("req_str", 0i64)?.to_i32()
+                    let req_dex = obj.i64_or("req_dex", 0i64)?.to_i32()
+                    let req_int = obj.i64_or("req_int", 0i64)?.to_i32()
+                    let base_ar: f64 = obj.f64_or("base_armour", 0.0)?
+                    let base_ev: f64 = obj.f64_or("base_evasion", 0.0)?
+                    let base_es: f64 = obj.f64_or("base_es", 0.0)?
+                    let base_blk: f64 = obj.f64_or("base_block", 0.0)?
+                    let base_ms_pen: f64 = obj.f64_or("base_ms_pen", 0.0)?
+                    let phys_min: f64 = obj.f64_or("phys_min", 0.0)?
+                    let phys_max: f64 = obj.f64_or("phys_max", 0.0)?
+                    let fire_min: f64 = obj.f64_or("fire_min", 0.0)?
+                    let fire_max: f64 = obj.f64_or("fire_max", 0.0)?
+                    let cold_min: f64 = obj.f64_or("cold_min", 0.0)?
+                    let cold_max: f64 = obj.f64_or("cold_max", 0.0)?
+                    let light_min: f64 = obj.f64_or("lightning_min", 0.0)?
+                    let light_max: f64 = obj.f64_or("lightning_max", 0.0)?
+                    let chaos_min: f64 = obj.f64_or("chaos_min", 0.0)?
+                    let chaos_max: f64 = obj.f64_or("chaos_max", 0.0)?
+                    let base_crit: f64 = obj.f64_or("base_crit", 0.0)?
+                    let base_aps: f64 = obj.f64_or("base_aps", 0.0)?
+                    let socket_limit = obj.i64_or("socket_limit", 0i64)?.to_i32()
+
+                    let implicit_lines = match obj.opt_field("implicit_lines")? {
+                        .Some(arr) => read_mod_str_vec(arr)?,
+                        .None => Vec.new<str>(),
+                    }
+                    let tags = match obj.opt_field("tags")? {
+                        .Some(arr) => read_str_vec(arr)?,
+                        .None => Vec.new<str>(),
+                    }
+
+                    let resolved_imps = resolve_implicit_midpoint_lines(implicit_lines.view_of())
+                    let imp_eff = Vec.new<sebbuild.poe_types.StatDelta>()
+                    for ln in resolved_imps {
+                        let ops = db.rules.line(ln, sebbuild.poe_mods.ItemClass.from_name(item_class))
+                        for op in ops {
+                            if !op.is_local {
+                                imp_eff.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
+                            }
+                        }
+                    }
+
+                    let id = db.bases.len().to_u16()
+                    db.base_by_name.insert(name.clone(), id)
+                    db.base_by_norm.insert(sebbuild.poe_types.norm_key(name), id)
+                    db.base_meta.push(BaseMeta {
+                        socket_limit: socket_limit,
+                        tags_mask: compute_base_tags_mask(tags.view_of()),
+                    })
+                    db.base_spawn_tags.push(tags)
+                    let base = sebbuild.poe_types.BaseItemDef {
+                        id: id,
+                        base_name: name,
+                        item_class: item_class,
+                        req_lv: req_lv,
+                        req_str: req_str,
+                        req_dex: req_dex,
+                        req_int: req_int,
+                        base_armour: base_ar,
+                        base_evasion: base_ev,
+                        base_es: base_es,
+                        base_block: base_blk,
+                        base_ms_pen: base_ms_pen,
+                        phys_min: phys_min,
+                        phys_max: phys_max,
+                        fire_min: fire_min,
+                        fire_max: fire_max,
+                        cold_min: cold_min,
+                        cold_max: cold_max,
+                        light_min: light_min,
+                        light_max: light_max,
+                        chaos_min: chaos_min,
+                        chaos_max: chaos_max,
+                        base_crit: base_crit,
+                        base_aps: base_aps,
+                        implicit_lines: implicit_lines,
+                        implicit_effects: imp_eff,
+                    }
+                    overlay_innate_weapon_damage(mut base)
+                    db.bases.push(base)
+                }
+                .None => { break }
+            }
+        }
+        // Fallback for Golden Hoop (data/poe2db_1.0/Rings.txt:1470-1477) when absent from bases_1.0.json.
+        if !db.base_by_norm.contains_str("golden hoop") {
+            let gh_name = "Golden Hoop"
+            let gh_class = "Rings"
+            let gh_imps: Vec<str> = [resolve_implicit_midpoint_line("+(8-12) to all Attributes")]
+            let gh_eff = Vec.new<sebbuild.poe_types.StatDelta>()
+            for ln in gh_imps {
+                for op in db.rules.line(ln, .Ring) {
+                    if !op.is_local {
+                        gh_eff.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
+                    }
+                }
+            }
+            let gh_id = db.bases.len().to_u16()
+            db.base_by_name.insert(gh_name.clone(), gh_id)
+            db.base_by_norm.insert(sebbuild.poe_types.norm_key(gh_name), gh_id)
+            db.base_meta.push(BaseMeta {
+                socket_limit: 0i32,
+                tags_mask: TAG_ATTR | TAG_RES,
+            })
+            db.base_spawn_tags.push([])
+            db.bases.push(sebbuild.poe_types.BaseItemDef {
+                id: gh_id,
+                base_name: gh_name,
+                item_class: gh_class,
+                req_lv: 12i32,
+                req_str: 0i32,
+                req_dex: 0i32,
+                req_int: 0i32,
+                base_armour: 0.0,
+                base_evasion: 0.0,
+                base_es: 0.0,
+                base_block: 0.0,
+                base_ms_pen: 0.0,
+                phys_min: 0.0,
+                phys_max: 0.0,
+                fire_min: 0.0,
+                fire_max: 0.0,
+                cold_min: 0.0,
+                cold_max: 0.0,
+                light_min: 0.0,
+                light_max: 0.0,
+                chaos_min: 0.0,
+                chaos_max: 0.0,
+                base_crit: 0.0,
+                base_aps: 0.0,
+                implicit_lines: gh_imps,
+                implicit_effects: gh_eff,
+            })
+        }
+    } catch {
+        e => fail json_err("bases_1.0.json", e)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. augments_1.0.json (runes, soul cores, idols, ancient augments + limit IDs)
+// ---------------------------------------------------------------------------
+fn normalize_augment_slot(slot_raw: str) -> str {
+    let low = sebbuild.poe_types.norm_key(slot_raw)
+    if low == "body armour" { "body" }
+    else if low == "martial weapon" { "weapon" }
+    else { low }
+}
+
+pub fn load_augments_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        _ => fail io_err("read augments_1.0.json", path)
+    }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        let augs_cur = root.field("augments")?
+        while true {
+            match augs_cur.next_field()? {
+                .Some(f) => {
+                    let obj = f.value
+                    let name = obj.str_or("name", "")?
+                    if name.len() == 0u64 {
+                        name = f.key_str()?
+                    }
+                    db.unique_augment_count = db.unique_augment_count + 1u64
+                    let name_norm = sebbuild.poe_types.norm_key(name)
+                    let first_slot = true
+                    let drop_level = obj.i64_or("drop_level", 0i64)?.to_i32()
+                    match obj.opt_field("slots")? {
+                        .Some(slots_raw) => {
+                            let slots_cur = slots_raw
+                            while true {
+                                match slots_cur.next_field()? {
+                                    .Some(sf) => {
+                                        let slot_type = normalize_augment_slot(sf.key_str()?)
+                                        let sd = sf.value
+                                        let aug_type = sd.str_or("type", "")?
+                                        let limit = sd.i64_or("limit", 0i64)?.to_i32()
+                                        let limit_str = match sd.opt_field("limit_id")? {
+                                            .Some(lv) => match lv.kind()? {
+                                                .Str => lv.as_str()?,
+                                                _ => "",
+                                            },
+                                            .None => "",
+                                        }
+                                        // A limit without a group counts the Augment's own name.
+                                        let limit_id = db.intern_limit_id(if limit > 0i32 && limit_str.is_empty() { name_norm } else { limit_str })
+                                        let local_mod = sd.bool_or("local_mod", false)?
+                                        let level_req = sd.i64_or("level_req", 0i64)?.to_i32()
+                                        let can_unique = sd.bool_or("can_socket_in_unique", true)?
+                                        let lines = match sd.opt_field("lines")? {
+                                            .Some(arr) => read_mod_str_vec(arr)?,
+                                            .None => Vec.new<str>(),
+                                        }
+                                        let bonded_lines = match sd.opt_field("bonded_lines")? {
+                                            .Some(arr) => read_mod_str_vec(arr)?,
+                                            .None => Vec.new<str>(),
+                                        }
+                                        let class = class_of_subslot(slot_type)
+                                        let local_eff = Vec.new<ModOp>()
+                                        let global_eff = Vec.new<ModOp>()
+                                        let unparsed = 0i32
+                                        for ln in lines {
+                                            let ops = db.rules.line(ln, class)
+                                            if ops.len() == 0u64 && ln.trim().len() > 0u64 {
+                                                unparsed = unparsed + 1i32
+                                            }
+                                            for op in ops {
+                                                if op.is_local {
+                                                    local_eff.push(op)
+                                                } else {
+                                                    global_eff.push(op)
+                                                }
+                                            }
+                                        }
+                                        let id = db.augments.len().to_u16()
+                                        let slot_key = "${name_norm} (${slot_type})"
+                                        db.augment_by_key.insert(slot_key.clone(), id)
+                                        db.augment_by_name_slot.insert("${name_norm}\t${slot_type}", id)
+                                        if first_slot {
+                                            db.augment_by_name.insert(name_norm.clone(), id)
+                                            first_slot = false
+                                        }
+                                        db.augments.push(AugmentSlotData {
+                                            id: id,
+                                            name: name.clone(),
+                                            slot_type: slot_type,
+                                            aug_type: aug_type,
+                                            limit: limit,
+                                            limit_id: limit_id,
+                                            limit_id_name: limit_str,
+                                            local_mod: local_mod,
+                                            level_req: level_req,
+                                            can_socket_in_unique: can_unique,
+                                            lines: lines,
+                                            bonded_lines: bonded_lines,
+                                            local_effects: local_eff,
+                                            global_effects: global_eff,
+                                            unparsed_count: unparsed,
+                                            drop_level: drop_level,
+                                        })
+                                    }
+                                    .None => { break }
+                                }
+                            }
+                        }
+                        .None => {}
+                    }
+                }
+                .None => { break }
+            }
+        }
+    } catch {
+        e => fail json_err("augments_1.0.json", e)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. mods_json/*.json (61 tables, ~8,500 affix rows with affix_tier, canonical families, tag_mask)
+// ---------------------------------------------------------------------------
+fn make_fam_group_key(is_prefix: bool, fam_ids: [u16]) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(if is_prefix { 80u8 } else { 83u8 })
+    for fid in fam_ids {
+        b.push_byte(44u8)
+        b.push_str("${fid.to_u64()}")
+    }
+    b.to_str() ?? ""
+}
+
+pub fn load_mod_table_into(mut db: ItemDatabase, table_name: str, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        _ => fail io_err("read mod table", path)
+    }
+    let table_id = db.mod_tables.len().to_u16()
+    let rows = Vec.new<AffixRow>()
+    let by_name = std.Map.new<str, u32>()
+    let fam_levels = std.Map.new<str, Vec<i32>>()
+    let row_group_keys = Vec.new<str>()
+
+    try {
+        let cur = std.json.Cursor.new(raw.view_of())
+        while true {
+            match cur.next_elem()? {
+                .Some(obj) => {
+                    let gen_str = match obj.opt_field("ModGenerationTypeID")? {
+                        .Some(gv) => match gv.kind()? {
+                            .Str => gv.as_str()?,
+                            .Number => "${gv.as_i64()?}",
+                            _ => "",
+                        },
+                        .None => "",
+                    }
+                    if gen_str != "1" && gen_str != "2" {
+                        continue
+                    }
+                    let is_prefix = gen_str == "1"
+                    let mod_name = obj.str_or("Name", "")?
+                    let lv = match obj.opt_field("Level")? {
+                        .Some(lv_c) => read_i32_or_str(lv_c, 0i32)?,
+                        .None => 0i32,
+                    }
+                    let dc: f64 = match obj.opt_field("DropChance")? {
+                        .Some(dc_c) => read_f64_or_str(dc_c, 0.0)?,
+                        .None => 0.0,
+                    }
+                    let raw_html = normalize_mod_line_breaks(obj.str_or("str", "")?)
+                    let clean_tpl = clean_mod_html(raw_html)
+                    let raw_fams = match obj.opt_field("ModFamilyList")? {
+                        .Some(arr) => read_str_vec(arr)?,
+                        .None => Vec.new<str>(),
+                    }
+                    let fam_ids = Vec.new<u16>()
+                    let fam_names = Vec.new<str>()
+                    for rf in raw_fams {
+                        let cf = canonicalize_mod_family(rf)
+                        if cf.len() > 0u64 {
+                            let fid = db.intern_family(rf)
+                            let dup = false
+                            for existing in fam_ids {
+                                if existing == fid { dup = true }
+                            }
+                            if !dup {
+                                fam_ids.push(fid)
+                                fam_names.push(cf)
+                            }
+                        }
+                    }
+                    let gkey = make_fam_group_key(is_prefix, fam_ids.view_of())
+                    match fam_levels.get_view_str(gkey) {
+                        .Some(lv_vec) => {
+                            let present = false
+                            for x in lv_vec {
+                                if x == lv { present = true }
+                            }
+                            if !present {
+                                let new_v = Vec.new<i32>()
+                                for x in lv_vec { new_v.push(x) }
+                                new_v.push(lv)
+                                fam_levels.insert(gkey.clone(), new_v)
+                            }
+                        }
+                        .None => {
+                            let new_v = Vec.new<i32>()
+                            new_v.push(lv)
+                            fam_levels.insert(gkey.clone(), new_v)
+                        }
+                    }
+                    let pairs = parse_range_pairs(raw_html)
+                    let r_lo = Vec.new<f64>()
+                    let r_hi = Vec.new<f64>()
+                    for pr in pairs {
+                        let (lo, hi) = pr
+                        r_lo.push(lo)
+                        r_hi.push(hi)
+                    }
+                    let row_idx = rows.len().to_u32()
+                    if !by_name.contains_str(mod_name) {
+                        by_name.insert(mod_name.clone(), row_idx)
+                    }
+                    row_group_keys.push(gkey)
+                    rows.push(AffixRow {
+                        table_id: table_id,
+                        mod_name: mod_name,
+                        is_prefix: is_prefix,
+                        level: lv,
+                        affix_tier: 1i32,
+                        drop_chance: dc,
+                        raw_html: raw_html,
+                        clean_template: clean_tpl.clone(),
+                        family_ids: fam_ids,
+                        family_names: fam_names,
+                        tag_mask: classify_tag_mask(clean_tpl),
+                        range_lo: r_lo,
+                        range_hi: r_hi,
+                    })
+                }
+                .None => { break }
+            }
+        }
+    } catch {
+        e => fail json_err("mods_json/${table_name}.json", e)
+    }
+
+    // Compute exact affix_tier (1 = highest Level in (gen, family))
+    for idx in 0u64..rows.len() {
+        let lv = rows[idx].level
+        let gk = row_group_keys[idx]
+        match fam_levels.get_view_str(gk) {
+            .Some(lv_vec) => {
+                let higher = 0i32
+                for other_lv in lv_vec {
+                    if other_lv > lv {
+                        higher = higher + 1i32
+                    }
+                }
+                rows[idx].affix_tier = higher + 1i32
+            }
+            .None => {}
+        }
+    }
+
+    db.total_affix_rows = db.total_affix_rows + rows.len()
+    db.mod_table_by_name.insert(table_name.clone(), table_id)
+    db.mod_tables.push(ModTable {
+        id: table_id,
+        name: table_name.clone(),
+        rows: rows,
+        by_name: by_name,
+    })
+}
+
+pub fn load_all_mod_tables_into(mut db: ItemDatabase, mods_dir: str) needs { std.sys.Fs } fails { ItemError } {
+    let entries = try {
+        std.sys.Fs.list(mods_dir)?
+    } catch {
+        _ => fail io_err("list mods_json", mods_dir)
+    }
+    let names = Vec.new<str>()
+    for ent in entries {
+        if std.text.ends_with(ent.name, ".json") {
+            names.push(ent.name.clone())
+        }
+    }
+    std.sort.sort_by_key(mut names, |s| s.clone())
+    for fname in names {
+        let stem = str_slice_ascii(fname, 0u64, fname.len() - 5u64)
+        let full = std.path.join(mods_dir, fname)
+        load_mod_table_into(mut db, stem, full)?
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. special_mods_1.0.json (all 8 sections)
+// ---------------------------------------------------------------------------
+fn read_special_mod_list(mut db: ItemDatabase, arr: std.json.Cursor) -> Vec<SpecialModEntry> fails { std.json.Bad } {
+    let out = Vec.new<SpecialModEntry>()
+    let cur = arr
+    while true {
+        match cur.next_elem()? {
+            .Some(obj) => {
+                let id = obj.str_or("id", "")?
+                let name = obj.str_or("name", "")?
+                let affix = obj.str_or("affix", "")?
+                let level = obj.i64_or("level", 0i64)?.to_i32()
+                let group_name = obj.str_or("group", "")?
+                let fam_id = db.intern_family(group_name)
+                let tag = obj.str_or("tag", "")?
+                let category = obj.str_or("category", "")?
+                let mod_type = obj.str_or("type", "")?
+                let spawnable = obj.bool_or("spawnable", true)?
+                let lines = match obj.opt_field("lines")? {
+                    .Some(la) => read_mod_str_vec(la)?,
+                    .None => Vec.new<str>(),
+                }
+                let tmask = 0u64
+                for ln in lines {
+                    tmask = tmask | classify_tag_mask(ln)
+                }
+                // Preserve ordered GGPK weight pairs. A matching zero
+                // excludes the base even when a later default is positive.
+                let weights = Vec.new<(str, i32)>()
+                if obj.opt_field("weight_key")? is .Some(keys) {
+                    if obj.opt_field("weight_val")? is .Some(vals) {
+                        let vc = vals
+                        for key in read_str_vec(keys)? {
+                            let .Some(v) = vc.next_elem()? else { break }
+                            weights.push((key.clone(), v.as_i64()?.to_i32()))
+                        }
+                    }
+                }
+                out.push(SpecialModEntry {
+                    spawn_weights: weights,
+                    id: id,
+                    name: name,
+                    affix: affix,
+                    level: level,
+                    group_name: group_name,
+                    family_id: fam_id,
+                    tag: tag,
+                    category: category,
+                    mod_type: mod_type,
+                    lines: lines,
+                    tag_mask: tmask,
+                    spawnable: spawnable,
+                    tier: obj.i64_or("tier", 1i64)?.to_i32(),
+                    vials: match obj.opt_field("vials")? { .Some(v) => read_str_vec(v)?, .None => [] },
+                })
+            }
+            .None => { break }
+        }
+    }
+    out
+}
+
+fn read_essence_list(mut db: ItemDatabase, arr: std.json.Cursor) -> Vec<EssenceDef> fails { std.json.Bad } {
+    let out = Vec.new<EssenceDef>()
+    let cur = arr
+    while true {
+        match cur.next_elem()? {
+            .Some(obj) => {
+                let id = obj.str_or("id", "")?
+                let name = obj.str_or("name", "")?
+                let etype = obj.str_or("essence_type", "")?
+                let tclass = obj.str_or("tier_class", "")?
+                let tlv = obj.i64_or("tier_level", 0i64)?.to_i32()
+                let slot_mods = Vec.new<EssenceSlotMod>()
+                match obj.opt_field("slot_mods")? {
+                    .Some(sm_arr) => {
+                        let scur = sm_arr
+                        while true {
+                            match scur.next_elem()? {
+                                .Some(sm) => {
+                                    let grp = sm.str_or("group", "")?
+                                    let fid = db.intern_family(grp)
+                                    let lines = match sm.opt_field("lines")? {
+                                        .Some(la) => read_mod_str_vec(la)?,
+                                        .None => Vec.new<str>(),
+                                    }
+                                    slot_mods.push(EssenceSlotMod {
+                                        slot: sm.str_or("slot", "")?,
+                                        mod_id: sm.str_or("mod_id", "")?,
+                                        affix: sm.str_or("affix", "")?,
+                                        group_name: grp,
+                                        family_id: fid,
+                                        lines: lines,
+                                        resolved: sm.bool_or("resolved", false)?,
+                                        level: sm.i64_or("level", 0i64)?.to_i32(),
+                                        tags: match sm.opt_field("tags")? { .Some(t) => read_str_vec(t)?, .None => [] },
+                                    })
+                                }
+                                .None => { break }
+                            }
+                        }
+                    }
+                    .None => {}
+                }
+                out.push(EssenceDef {
+                    id: id,
+                    name: name,
+                    essence_type: etype,
+                    tier_class: tclass,
+                    tier_level: tlv,
+                    slot_mods: slot_mods,
+                })
+            }
+            .None => { break }
+        }
+    }
+    out
+}
+
+pub fn load_special_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        _ => fail io_err("read special_mods_1.0.json", path)
+    }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        match root.opt_field("desecrated_mods")? {
+            .Some(c) => { db.special_mods.desecrated_mods = read_special_mod_list(mut db, c)? }
+            .None => {}
+        }
+        match root.opt_field("desecrated_jewel_mods")? {
+            .Some(c) => { db.special_mods.desecrated_jewel_mods = read_special_mod_list(mut db, c)? }
+            .None => {}
+        }
+        match root.opt_field("corrupted_implicits")? {
+            .Some(c) => { db.special_mods.corrupted_implicits = read_special_mod_list(mut db, c)? }
+            .None => {}
+        }
+        match root.opt_field("upgraded_corrupted_implicits")? {
+            .Some(c) => { db.special_mods.upgraded_corrupted_implicits = read_special_mod_list(mut db, c)? }
+            .None => {}
+        }
+        match root.opt_field("essences")? {
+            .Some(c) => { db.special_mods.essences = read_essence_list(mut db, c)? }
+            .None => {}
+        }
+        match root.opt_field("flask_mods")? {
+            .Some(c) => { db.special_mods.flask_mods = read_special_mod_list(mut db, c)? }
+            .None => {}
+        }
+        match root.opt_field("charm_mods")? {
+            .Some(c) => { db.special_mods.charm_mods = read_special_mod_list(mut db, c)? }
+            .None => {}
+        }
+        match root.opt_field("jewel_mods")? {
+            .Some(c) => { db.special_mods.jewel_mods = read_special_mod_list(mut db, c)? }
+            .None => {}
+        }
+    } catch {
+        e => fail json_err("special_mods_1.0.json", e)
+    }
+}
+
+// bases_1.0.json omits Ward. Match the PoE2DB armour cards by exact
+// name and base defences because several variants share a display name.
+priv fn load_base_ward(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let cards = try { std.sys.Fs.read_text(path)? } catch { _ => fail io_err("read Runic_Ward.txt", path) }
+    let current: Option<u16> = .None
+    let ar: f64 = 0.0
+    let ev: f64 = 0.0
+    let es: f64 = 0.0
+    for line in cards.lines() {
+        if line.starts_with("Requires:") { current = .None }
+        if line.starts_with("Runeforged ") || line.starts_with("Runemastered ") || line.starts_with("Runefather's ") {
+            current = .None
+            ar = 0.0
+            ev = 0.0
+            es = 0.0
+            for marker in [" Armour :", " Evasion Rating :", " Energy Shield :", " Block chance:", " Runic Ward :"] {
+                let pos = try { line.find(marker)? } catch { std.NotFound { .. } => continue }
+                current = db.base_by_name.lookup_str(line[0u64..pos])
+                break
+            }
+        }
+        let id = match current { .Some(i) => i.to_u64(), .None => continue }
+        let colon = try { line.find(" : ")? } catch { std.NotFound { .. } => continue }
+        let value = match parse_number_at(line, colon + 3u64) { .Some(v) => v.0, .None => continue }
+        let label = line[0u64..colon]
+        if label.ends_with("Armour") { ar = value }
+        if label.ends_with("Evasion Rating") { ev = value }
+        if label.ends_with("Energy Shield") { es = value }
+        if label.ends_with("Runic Ward") {
+            let base = db.bases[id]
+            if base.base_armour == ar && base.base_evasion == ev && base.base_es == es {
+                db.base_meta[id].base_ward = value
+            }
+            current = .None
+        }
+    }
+}
+
+// One-shot loader for entire PoE2 1.0+ item database directory (data/poe2db_1.0).
+pub fn load_item_database(poe2db_dir: str) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
+    let gems = try { sebbuild.poe_gems.load_gem_db(poe2db_dir)? } catch { _ => fail io_err("read gems", poe2db_dir) }
+    load_item_database_with(poe2db_dir, gems)?
+}
+
+// The Genesis Tree. Altered Collarbones desecrate an item with an
+// otherworldly affix, which then is its one desecrated affix like any other.
+fn load_genesis_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read genesis_mods_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        for m in read_special_mod_list(mut db, root.field("otherworldly_mods")?)? { db.special_mods.desecrated_mods.push(m.clone()) }
+        db.special_mods.birthed_mods = read_special_mod_list(mut db, root.field("birthed_mods")?)?
+    } catch {
+        e => fail json_err("genesis_mods_1.0.json", e)
+    }
+}
+
+fn load_bloodforged_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read bloodforged_mods_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        db.special_mods.bloodforged_mods = read_special_mod_list(mut db, root.field("bloodforged_mods")?)?
+    } catch {
+        e => fail json_err("bloodforged_mods_1.0.json", e)
+    }
+}
+
+// Alloys and the essences that special_mods_1.0.json lacks. All of them leave an item's one
+// crafted modifier (poe2db.tw/us/Crafted_Modifier). The file also has the level of each
+// modifier an essence gives.
+fn load_crafted_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read crafted_mods_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        let levels = std.Map.new<str, (i32, Vec<str>)>()
+        let mods = root.field("essence_mods")?
+        while mods.next_field()? is .Some(f) {
+            levels.insert(f.key_str()?, (f.value.i64_or("level", 0i64)?.to_i32(), read_str_vec(f.value.field("tags")?)?))
+        }
+        for e in 0u64..db.special_mods.essences.len() {
+            for m in 0u64..db.special_mods.essences[e].slot_mods.len() {
+                let .Some(known) = levels.lookup(db.special_mods.essences[e].slot_mods[m].mod_id) else { continue }
+                db.special_mods.essences[e].slot_mods[m].level = known.0
+                db.special_mods.essences[e].slot_mods[m].tags = known.1.clone()
+            }
+        }
+        for e in read_essence_list(mut db, root.field("crafts")?)? { db.special_mods.essences.push(e.clone()) }
+    } catch {
+        e => fail json_err("crafted_mods_1.0.json", e)
+    }
+}
+
+fn load_unique_innate_sockets_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+    if !exists {
+        return
+    }
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read uniques_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        if root.opt_field("uniques")? is .Some(uq) {
+            let cur = uq
+            while cur.next_field()? is .Some(f) {
+                let k_raw = f.key_str()?
+                let obj = f.value
+                let inn = obj.i64_or("innate_sockets", 0i64)?.to_i32()
+                if inn <= 0i32 { continue }
+                let jewel_only = false
+                if obj.opt_field("implicit_lines")? is .Some(arr) {
+                    for ln in read_str_vec(arr)? {
+                        let low = sebbuild.poe_types.norm_key(ln)
+                        if low.contains("has ") && low.contains("jewel socket") { jewel_only = true; break }
+                    }
+                }
+                if !jewel_only {
+                    if obj.opt_field("explicit_lines")? is .Some(arr) {
+                        for ln in read_str_vec(arr)? {
+                            let low = sebbuild.poe_types.norm_key(ln)
+                            if low.contains("has ") && low.contains("jewel socket") { jewel_only = true; break }
+                        }
+                    }
+                }
+                if !jewel_only {
+                    db.unique_innate_sockets.insert(sebbuild.poe_types.norm_key(k_raw), inn)
+                }
+            }
+        }
+    } catch {
+        e => fail json_err("uniques_1.0.json", e)
+    }
+}
+
+// `gems` supplies the skill types, so scopes here match the loaded skills.
+pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
+    let db = ItemDatabase.empty()
+    db.rules = ItemRules.load(poe2db_dir, gems)?
+    load_bases_into(mut db, std.path.join(poe2db_dir, "bases_1.0.json"))?
+    load_base_ward(mut db, std.path.join(poe2db_dir, "Runic_Ward.txt"))?
+    load_augments_into(mut db, std.path.join(poe2db_dir, "augments_1.0.json"))?
+    load_unique_innate_sockets_into(mut db, std.path.join(poe2db_dir, "uniques_1.0.json"))?
+    load_all_mod_tables_into(mut db, std.path.join(poe2db_dir, "mods_json"))?
+    // special_currencies_1.0.json beside it is read by nothing. It is the only copy of what Vaal
+    // cultivation, corruption and Orbs of Sacrifice can add. crafting_101_extras.json is for reading too.
+    load_special_mods_into(mut db, std.path.join(poe2db_dir, "special_mods_1.0.json"))?
+    load_genesis_mods_into(mut db, std.path.join(poe2db_dir, "genesis_mods_1.0.json"))?
+    load_bloodforged_mods_into(mut db, std.path.join(poe2db_dir, "bloodforged_mods_1.0.json"))?
+    load_crafted_mods_into(mut db, std.path.join(poe2db_dir, "crafted_mods_1.0.json"))?
+    db.line_tags = LineTags.load(std.path.join(poe2db_dir, "line_tags_1.0.json"))?
+    block_unsupported_lines(mut db)
+    db
+}
+
+fn first_blocking(c: ItemRules, lines: [str]) -> str {
+    let bad = c.blocking_lines(lines, "")
+    if bad.is_empty() { "" } else { bad[0].clone() }
+}
+
+// Remove runes, special mods and bases whose drawback would be ignored.
+fn block_unsupported_lines(mut db: ItemDatabase) {
+    for i in 0u64..db.augments.len() {
+        let bad = first_blocking(db.rules, db.augments[i].lines.view_of())
+        if !bad.is_empty() { db.augments[i].unsupported_line = bad }
+    }
+    for i in 0u64..db.special_mods.desecrated_mods.len() {
+        if !first_blocking(db.rules, db.special_mods.desecrated_mods[i].lines.view_of()).is_empty() { db.special_mods.desecrated_mods[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.birthed_mods.len() {
+        if !first_blocking(db.rules, db.special_mods.birthed_mods[i].lines.view_of()).is_empty() { db.special_mods.birthed_mods[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.bloodforged_mods.len() {
+        if !first_blocking(db.rules, db.special_mods.bloodforged_mods[i].lines.view_of()).is_empty() { db.special_mods.bloodforged_mods[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.corrupted_implicits.len() {
+        if !first_blocking(db.rules, db.special_mods.corrupted_implicits[i].lines.view_of()).is_empty() { db.special_mods.corrupted_implicits[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.upgraded_corrupted_implicits.len() {
+        if !first_blocking(db.rules, db.special_mods.upgraded_corrupted_implicits[i].lines.view_of()).is_empty() { db.special_mods.upgraded_corrupted_implicits[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.flask_mods.len() {
+        if !first_blocking(db.rules, db.special_mods.flask_mods[i].lines.view_of()).is_empty() { db.special_mods.flask_mods[i].spawnable = false }
+    }
+    for i in 0u64..db.bases.len() {
+        if i < db.base_spawn_tags.len() && !first_blocking(db.rules, db.bases[i].implicit_lines.view_of()).is_empty() {
+            db.base_spawn_tags[i].push("hidden")
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Table-to-base compatibility & affix construction
+// ---------------------------------------------------------------------------
+pub fn armour_defence_tag(base: sebbuild.poe_types.BaseItemDef) -> str {
+    let has_ar = base.base_armour > 0.0
+    let has_ev = base.base_evasion > 0.0
+    let has_es = base.base_es > 0.0
+    if has_ar && has_ev { "str_dex" }
+    else if has_ar && has_es { "str_int" }
+    else if has_ev && has_es { "dex_int" }
+    else if has_ar { "str" }
+    else if has_ev { "dex" }
+    else if has_es { "int" }
+    else { "" }
+}
+
+pub fn mod_table_compat(table: str) -> Option<(str, str)> {
+    match table {
+        "Two_Hand_Swords" => .Some(("Two Hand Swords", "")),
+        "One_Hand_Swords" => .Some(("One Hand Swords", "")),
+        "Daggers" => .Some(("Daggers", "")),
+        "Bows" => .Some(("Bows", "")),
+        "Quarterstaves" => .Some(("Quarterstaves", "")),
+        "Two_Hand_Maces" => .Some(("Two Hand Maces", "")),
+        "One_Hand_Maces" => .Some(("One Hand Maces", "")),
+        "Two_Hand_Axes" => .Some(("Two Hand Axes", "")),
+        "One_Hand_Axes" => .Some(("One Hand Axes", "")),
+        "Spears" => .Some(("Spears", "")),
+        "Crossbows" => .Some(("Crossbows", "")),
+        "Claws" => .Some(("Claws", "")),
+        "Flails" => .Some(("Flails", "")),
+        "Wands" => .Some(("Wands", "")),
+        "Staves" => .Some(("Staves", "")),
+        "Sceptres" => .Some(("Sceptres", "")),
+        "Talismans" => .Some(("Talismans", "")),
+        "Quivers" => .Some(("Quivers", "")),
+        "Shields_str" => .Some(("Shields", "str")),
+        "Shields_str_dex" => .Some(("Shields", "str_dex")),
+        "Shields_str_int" => .Some(("Shields", "str_int")),
+        "Bucklers_dex" => .Some(("Bucklers", "")),
+        "Foci_int" => .Some(("Foci", "")),
+        "Rings" => .Some(("Rings", "")),
+        "Amulets" => .Some(("Amulets", "")),
+        "Belts" => .Some(("Belts", "")),
+        "Body_Armours_str" => .Some(("Body Armours", "str")),
+        "Body_Armours_dex" => .Some(("Body Armours", "dex")),
+        "Body_Armours_int" => .Some(("Body Armours", "int")),
+        "Body_Armours_str_dex" => .Some(("Body Armours", "str_dex")),
+        "Body_Armours_str_int" => .Some(("Body Armours", "str_int")),
+        "Body_Armours_dex_int" => .Some(("Body Armours", "dex_int")),
+        "Helmets_str" => .Some(("Helmets", "str")),
+        "Helmets_dex" => .Some(("Helmets", "dex")),
+        "Helmets_int" => .Some(("Helmets", "int")),
+        "Helmets_str_dex" => .Some(("Helmets", "str_dex")),
+        "Helmets_str_int" => .Some(("Helmets", "str_int")),
+        "Helmets_dex_int" => .Some(("Helmets", "dex_int")),
+        "Gloves_str" => .Some(("Gloves", "str")),
+        "Gloves_dex" => .Some(("Gloves", "dex")),
+        "Gloves_int" => .Some(("Gloves", "int")),
+        "Gloves_str_dex" => .Some(("Gloves", "str_dex")),
+        "Gloves_str_int" => .Some(("Gloves", "str_int")),
+        "Gloves_dex_int" => .Some(("Gloves", "dex_int")),
+        "Boots_str" => .Some(("Boots", "str")),
+        "Boots_dex" => .Some(("Boots", "dex")),
+        "Boots_int" => .Some(("Boots", "int")),
+        "Boots_str_dex" => .Some(("Boots", "str_dex")),
+        "Boots_str_int" => .Some(("Boots", "str_int")),
+        "Boots_dex_int" => .Some(("Boots", "dex_int")),
+        "Ruby" | "Time-Lost_Ruby" | "Time-Lost_Ruby_desecrated" => .Some(("Jewels", "Ruby")),
+        "Sapphire" | "Time-Lost_Sapphire" | "Time-Lost_Sapphire_desecrated" => .Some(("Jewels", "Sapphire")),
+        "Emerald" | "Time-Lost_Emerald" | "Time-Lost_Emerald_desecrated" => .Some(("Jewels", "Emerald")),
+        "Diamond" | "Time-Lost_Diamond" | "Time-Lost_Diamond_desecrated" => .Some(("Jewels", "Diamond")),
+        _ => .None,
+    }
+}
+
+pub fn validate_mod_table_for_base(table: str, base: sebbuild.poe_types.BaseItemDef) -> bool {
+    match mod_table_compat(table) {
+        .Some((req_cls, opt_tag)) => {
+            if base.item_class != req_cls {
+                return false
+            }
+            if opt_tag.len() == 0u64 {
+                return true
+            }
+            if req_cls == "Jewels" {
+                std.text.contains(base.base_name, opt_tag)
+            } else {
+                let dtag = armour_defence_tag(base)
+                dtag.len() == 0u64 || dtag == opt_tag
+            }
+        }
+        .None => false,
+    }
+}
+
+// Resolve a rare affix by table + mod_name, validating value ranges and rendering exact decimal text.
+pub fn resolve_affix(
+    db: ItemDatabase,
+    table_name: str,
+    mod_name: str,
+    values: [f64],
+) -> sebbuild.poe_types.ValidatedAffix fails { ItemError } {
+    let tid = match db.mod_table_by_name.lookup_str(table_name) {
+        .Some(id) => id,
+        .None => fail item_err("Unknown mod table: ${table_name}"),
+    }
+    let tbl = db.mod_tables[tid.to_u64()]
+    let ridx = match tbl.by_name.lookup_str(mod_name) {
+        .Some(r) => r,
+        .None => fail item_err("Mod '${mod_name}' not found in ${table_name}"),
+    }
+    let row = tbl.rows[ridx.to_u64()]
+    let rendered = render_affix_text(row.raw_html, values)
+    let class: sebbuild.poe_mods.ItemClass = match mod_table_compat(table_name) {
+        .Some((cls, _)) => sebbuild.poe_mods.ItemClass.from_name(cls),
+        .None => .Other,
+    }
+    let ops = db.rules.line(rendered, class)
+    let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+    for op in ops {
+        if !op.is_local {
+            stats.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
+        }
+    }
+    let vals_out = Vec.new<f64>()
+    for v in values { vals_out.push(v) }
+    let fams_out = Vec.new<str>()
+    for fnm in row.family_names { fams_out.push(fnm.clone()) }
+    sebbuild.poe_types.ValidatedAffix {
+        table: table_name.clone(),
+        mod_name: mod_name.clone(),
+        is_prefix: row.is_prefix,
+        level: row.level,
+        families: fams_out,
+        values: vals_out,
+        text: rendered,
+        affix_tier: row.affix_tier,
+        is_desecrated: std.text.contains(table_name, "desecrated"),
+        is_essence: false,
+        tags: [],
+        stats: stats,
+    }
+}

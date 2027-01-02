@@ -1,0 +1,544 @@
+namespace sebbuild.poe_sim
+
+pub struct SustainCase {
+    pub name: str,
+    pub reset_name: str,
+    pub replay: sebbuild.poe_sim_timeline.PackReplay,
+    // Counts in the shown and scored damage. The others only test sustain.
+    pub scored: bool = true,
+}
+
+pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> bool {
+    let p = c.replay
+    tl.targets_killed >= p.goal() * p.size()
+        && tl.hits_per_s > 0.0 && tl.oom_events == 0i32
+        && tl.mana_settles
+        && tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok
+}
+
+// Of 328 saved stages, 2 failed only here and none only at level 75 or at 68 with another reset.
+const LOW_MAP_LEVEL: i32 = 68i32
+
+// Candidates fight only the first of these packs (`sample_of`). Every build meets the same
+// packs: Clear cannot exceed the Life that is there, so other packs give other numbers.
+pub fn sustain_cases(stage: sebbuild.poe_types.StageSpec) -> Vec<SustainCase> {
+    let own = monster_level(stage)
+    let cases = Vec.new<SustainCase>()
+    for (name, layout) in [("standard", sebbuild.poe_sim_timeline.PackLayout.Standard),
+        ("spread", .Spread), ("wide_scattered", .Wide), ("expedition_wave", .Runic)] {
+        for (reset_name, reset) in [("break_on_use", sebbuild.poe_sim_timeline.ResetMode.BreakOnUse),
+            ("non_ambush_only", .NonAmbushOnly), ("never", .Never)] {
+            cases.push(SustainCase { name: name.clone(), reset_name: reset_name.clone(), scored: reset == .BreakOnUse,
+                replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: own, reset: reset } })
+        }
+        if layout != .Runic {
+            cases.push(SustainCase { name: name.clone(), reset_name: "break_on_use", scored: false,
+                replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: LOW_MAP_LEVEL } })
+        }
+    }
+    cases.push(SustainCase { name: "expedition_wave_one_group", reset_name: "break_on_use", scored: false,
+        replay: sebbuild.poe_sim_timeline.PackReplay { layout: .Runic, level: own, one_group_per_use: true } })
+    cases
+}
+
+// Each triplet varies only whether a kill may reset Shroud. A reset that the first replay
+// of the three never had cannot be missed in the others, which are then the same replay.
+// `seen` are the first one's `replay_marks`, including item-granted Shroud and
+// multi-charge recovery. The one-group wave likewise needs a use that reached a second group.
+pub fn SustainCase.repeats(c: SustainCase, seen: u8) -> bool {
+    (c.replay.reset == .NonAmbushOnly && (seen & sebbuild.poe_sim_timeline.MARK_AMBUSH_RESET) == 0u8)
+        || (c.replay.reset == .Never && (seen & sebbuild.poe_sim_timeline.MARK_OTHER_RESET) == 0u8)
+        || (c.replay.one_group_per_use && (seen & sebbuild.poe_sim_timeline.MARK_SECOND_GROUP) == 0u8)
+}
+
+// Resets count for the triplet at hand, a second group for the rest of the list.
+pub fn marks_after(seen: u8, tl: sebbuild.poe_types.TimelineReport) -> u8 {
+    tl.replay_marks | (seen & sebbuild.poe_sim_timeline.MARK_SECOND_GROUP)
+}
+
+// Assumption: the game data gives no pack sizes or spacing for campaign areas. Borrow the
+// ordinary endgame ones at the stage's level, with fewer packs for a shorter area.
+pub const CAMPAIGN_PACKS: i32 = 15i32
+
+pub fn campaign_cases(stage: sebbuild.poe_types.StageSpec) -> Vec<SustainCase> {
+    let cases = Vec.new<SustainCase>()
+    for c in sustain_cases(stage) {
+        if !c.scored || c.replay.is_wave() { continue }
+        let at_level = c.clone()
+        at_level.replay.packs = CAMPAIGN_PACKS
+        cases.push(at_level)
+    }
+    cases
+}
+
+// A short replay cannot tell a dip that settles from a steady loss, and ends before a
+// slow loss shows. Judge Mana and Life of a campaign stage on four times the length.
+priv fn SustainCase.longer(c: SustainCase) -> SustainCase {
+    let out = c.clone()
+    out.replay.packs = 4i32 * c.replay.packs
+    out
+}
+
+pub fn SustainCase.failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> str {
+    "Pack sustain failed on ${c.name} Lv${c.replay.level} (${c.reset_name}): ${tl.targets_killed} kills, ${tl.hits_per_s} primary hits/s, ${tl.engage_uses} Engage uses, ${tl.oom_events} OOM, ${tl.min_mana_pct}% minimum mana${if tl.mana_settles { "" } else { " and falling to empty on a longer map" }}, life=${tl.life_ok && tl.self_drain_ok}, ES/ward=${tl.es_cost_ok && tl.ward_cost_ok}"
+}
+
+// What a player would notice: casts without Mana, and how low Mana and Life get.
+priv fn SustainCase.campaign_failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> str {
+    let life = if tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok { "" } else { ", Life does not recover" }
+    "${c.name}: ${tl.oom_events} casts without Mana, lowest Mana ${std.f64.floor(10.0 * tl.min_mana_pct) / 10.0}%${if tl.mana_settles { "" } else { " and falling to empty on a longer map" }}, lowest Life ${std.f64.floor(10.0 * tl.min_life_pct) / 10.0}%$life"
+}
+
+// Lower levels and alternate reset modes
+// are sustain sensitivities only, never extra observations in the score.
+@derive(Copy)
+pub struct LayoutScores {
+    pub min_ordinary_packs: i32 = 0i32,
+    pub ordinary_duration_s: f64 = 0.0,
+    pub frenzy_wait_s: f64 = 0.0,
+    // Life removed per second over a map with these shares of its life.
+    // Averaging DPS instead would let one fast layout hide a slow one.
+    pub clear: f64 = 0.0,
+    pub clear_share: f64 = 0.0,
+    pub clear_time: f64 = 0.0,
+    pub wave: f64 = 0.0,
+    pub clear_mask: u64 = 0u64,
+    pub peak_manual_utilities: i32 = 0i32,
+    pub wave_mask: u64 = 0u64,
+    pub manual_seen: u64 = 0u64,
+    pub manual_repeated: u64 = 0u64,
+    // Least EHP of weapon sets 1 and 2, and in the worst second, over the scored replays.
+    // Pools that pay for skills settle there, which a sample may end too early to show.
+    pub ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
+    pub fight_ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
+    pub low_ehp: f64 = std.f64.INFINITY,
+    pub phys_hit: f64 = std.f64.INFINITY,
+}
+
+pub fn LayoutScores.defend(mut m: LayoutScores, c: SustainCase, r: sebbuild.poe_types.SimResult) {
+    if !c.scored { return }
+    m.ehp = [std.f64.min(m.ehp[0u64], r.sim_ehp_ws1), std.f64.min(m.ehp[1u64], r.sim_ehp_ws2)]
+    m.phys_hit = std.f64.min(m.phys_hit, r.phys_hit)
+    m.fight_ehp = [std.f64.min(m.fight_ehp[0u64], r.fight_ehp[0u64]), std.f64.min(m.fight_ehp[1u64], r.fight_ehp[1u64])]
+    m.low_ehp = std.f64.min(m.low_ehp, r.low_ehp)
+}
+
+pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.poe_types.TimelineReport) {
+    if !c.scored { return }
+    if c.replay.is_wave() {
+        m.wave = tl.dps
+        m.wave_mask = tl.activated_mask
+        return
+    }
+    // Keep all inputs for guides. Separate encounters do not require
+    // pressing their combined set of buttons in one rotation.
+    m.clear_mask = m.clear_mask | tl.activated_mask
+    let packs = tl.targets_killed / c.replay.size()
+    m.min_ordinary_packs = if m.ordinary_duration_s == 0.0 { packs } else { std.num.min(m.min_ordinary_packs, packs) }
+    m.ordinary_duration_s += tl.duration_s
+    m.frenzy_wait_s += tl.frenzy_wait_s
+    m.peak_manual_utilities = std.num.max(m.peak_manual_utilities, sebbuild.poe_types.popcount_u64(tl.manual_repeated).to_i32())
+    m.manual_seen = m.manual_seen | tl.manual_seen
+    m.manual_repeated = m.manual_repeated | tl.manual_repeated
+    let weight = c.replay.layout.share()
+    if weight <= 0.0 { return }
+    m.clear_share = m.clear_share + weight
+    // A layout in which nothing dies never ends.
+    m.clear_time = m.clear_time + (if tl.dps > 0.0 { weight / tl.dps } else { std.f64.INFINITY })
+    m.clear = m.clear_share / m.clear_time
+}
+
+pub fn score_measured_layouts(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    measured: LayoutScores,
+) -> sebbuild.poe_types.SimResult {
+    let r = evaluate_with_layout_scores(world, spec, stage, state, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured))
+    enforce_final_skill_roles(stage, state, mut r)
+    r
+}
+
+priv fn score_measured_layouts_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState,
+    errors: [str], measured: LayoutScores, mut memo: TimelineMemo,
+) -> sebbuild.poe_types.SimResult {
+    let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured), mut memo)
+    enforce_final_skill_roles(stage, hydrated, mut r)
+    r
+}
+
+priv fn first_sustain_failure(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut measured: LayoutScores, mut memo: TimelineMemo,
+) -> Option<str> {
+    if stage.is_campaign() { return .None }
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    first_sustain_failure_hydrated(world, spec, stage, hydrated, errors.view_of(), mut measured, mut memo)
+}
+
+priv fn first_sustain_failure_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState,
+    errors: [str], mut measured: LayoutScores, mut memo: TimelineMemo,
+) -> Option<str> {
+    if stage.is_campaign() { return .None }
+    let seen = 0u8
+    for c in sustain_cases(stage) {
+        if c.repeats(seen) { continue }
+        let replay = c.replay
+        replay.fail_fast = true
+        let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, replay, .None, mut memo)
+        let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+        seen = marks_after(seen, tl)
+        measured.observe(c, tl)
+        if !c.passes(tl) { return .Some(c.failure(tl)) }
+        measured.defend(c, result)
+        if c.scored && !stage.meets_ehp_floor(result.survival()) {
+            return .Some("EHP below stage floor in the ${c.name} pack replay: ${result.sim_ehp_min.to_i64()}, because costs, drains or damage to itself keep what protects it low")
+        }
+    }
+    .None
+}
+
+/// Is this variant of a finalist legal over every replay, with a higher objective? Only the
+/// scored layouts decide the objective, so a variant that loses on them needs no others.
+pub fn beats_finalist(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    objective: f64, mut memo: TimelineMemo,
+) -> bool {
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    beats_finalist_hydrated(world, spec, stage, hydrated, errors.view_of(), objective, mut memo)
+}
+
+pub fn beats_finalist_with_gear(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    gear: PreparedGear, objective: f64, mut memo: TimelineMemo,
+) -> bool {
+    let (hydrated, errors) = hydrate_gear_trial(world, state, gear)
+    beats_finalist_hydrated(world, spec, stage, hydrated, errors.view_of(), objective, mut memo)
+}
+
+priv fn beats_finalist_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState,
+    errors: [str], objective: f64, mut memo: TimelineMemo,
+) -> bool {
+    let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, sebbuild.poe_sim_timeline.PackReplay {}, .None, mut memo)
+    enforce_final_skill_roles(stage, hydrated, mut r)
+    if !r.legal { return false }
+    let measured = LayoutScores {}
+    for c in sustain_cases(stage) {
+        if !c.scored { continue }
+        let replay = c.replay
+        replay.fail_fast = true
+        let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, replay, .None, mut memo)
+        let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+        if !c.passes(tl) || !stage.meets_ehp_floor(result.survival()) { return false }
+        measured.observe(c, tl)
+        measured.defend(c, result)
+    }
+    let own = TimelineMemo {}
+    let scored_r = if memo.repeated {
+        score_measured_layouts_hydrated(world, spec, stage, hydrated, errors, measured, mut memo)
+    } else {
+        score_measured_layouts_hydrated(world, spec, stage, hydrated, errors, measured, mut own)
+    }
+    if scored_r.objective <= objective { return false }
+    enforce_final_sustain_hydrated(world, spec, stage, hydrated, errors, mut r, mut memo)
+    r.legal && r.objective > objective
+}
+
+pub fn final_sustain_ok(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> bool {
+    let measured = LayoutScores {}
+    let memo = TimelineMemo.for_replays()
+    first_sustain_failure(world, spec, stage, state, mut measured, mut memo) is .None
+}
+
+pub fn enforce_final_sustain(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) {
+    let memo = TimelineMemo.for_replays()
+    enforce_final_sustain_cached(world, spec, stage, state, mut sim, mut memo)
+}
+
+pub fn enforce_final_sustain_cached(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+    mut memo: TimelineMemo,
+) {
+    if !sim.legal { return }
+    if stage.is_campaign() {
+        if !stage.must_last { return }
+        // The fights are already there, so a build that fails one needs no replay.
+        let (gap, clear): (f64, f64) = if campaign_window_gap(sim) > 0.0 { (1.0, 0.0) } else { campaign_shortfall(world, spec, stage, state) }
+        if gap > 0.0 {
+            sim.legality_errors.push("Mana or Life does not last through the campaign boss fight and pack replays")
+            sim.legal = false
+            sim.objective = 0.0
+            return
+        }
+        // Only the Clear term of the objective changes.
+        sim.objective += sebbuild.poe_mechanics.UNIFIED_CLEAR_WEIGHT
+            * (std.f64.ln(std.f64.max(1.0, clear)) - std.f64.ln(std.f64.max(1.0, sim.clear_dps)))
+        sim.clear_dps = clear
+        return
+    }
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    enforce_final_sustain_hydrated(world, spec, stage, hydrated, errors.view_of(), mut sim, mut memo)
+}
+
+pub fn enforce_final_sustain_with_gear(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    gear: PreparedGear, mut sim: sebbuild.poe_types.SimResult, mut memo: TimelineMemo,
+) {
+    if !sim.legal { return }
+    if stage.is_campaign() {
+        enforce_final_sustain_cached(world, spec, stage, state, mut sim, mut memo)
+        return
+    }
+    let (hydrated, errors) = hydrate_gear_trial(world, state, gear)
+    enforce_final_sustain_hydrated(world, spec, stage, hydrated, errors.view_of(), mut sim, mut memo)
+}
+
+priv fn enforce_final_sustain_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState,
+    errors: [str], mut sim: sebbuild.poe_types.SimResult, mut memo: TimelineMemo,
+) {
+    if !sim.legal { return }
+    let measured = LayoutScores {}
+    if first_sustain_failure_hydrated(world, spec, stage, hydrated, errors, mut measured, mut memo) is .Some(reason) {
+        sim.legality_errors.push(reason)
+        sim.legal = false
+        sim.objective = 0.0
+    } else {
+        let own = TimelineMemo {}
+        sim = if memo.repeated { evaluate_hydrated_cached(world, spec, stage, hydrated, errors, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured), mut memo) }
+            else { evaluate_hydrated_cached(world, spec, stage, hydrated, errors, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured), mut own) }
+        enforce_final_skill_roles(stage, hydrated, mut sim)
+    }
+}
+
+// The damage to show for a finished stage, from the replays that score a legal endgame
+// stage. The search's samples are too short to show whether Mana and Life last, so their
+// damage is not a result. Campaign stages keep their objective from the samples. One whose
+// Mana or Life runs out in a replay or against the boss is not legal.
+pub fn show_measured_damage(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) {
+    if sim.legal && !stage.is_campaign() { return }
+    let (searched, clear, wave) = (sim.clear_dps, sim.clear_timeline.clone(), sim.exp_timeline.clone())
+    let measured = measure_layouts(world, spec, stage, state, mut sim)
+    // The reasons for the verdict are counted in the samples.
+    sim.clear_timeline = clear
+    sim.exp_timeline = wave
+    if !stage.is_campaign() { return }
+    sim.clear_window_dps = searched
+    sim.sustain_warnings = campaign_failures(world, spec, stage, state)
+    if sim.boss_oom_events > 0i32 { sim.sustain_warnings.push("boss: ${sim.boss_oom_events} casts without Mana") }
+    if sim.clear_oom_events > 0i32 && sim.sustain_warnings.is_empty() { sim.sustain_warnings.push("short clear: ${sim.clear_oom_events} casts without Mana") }
+    if !sim.sustain_warnings.is_empty() {
+        sim.legality_errors.push("Mana or Life runs out without a flask. ${std.text.join(sim.sustain_warnings, "; ")}")
+        sim.legal = false
+        sim.objective = 0.0
+    }
+    // As for a scored endgame stage, see `evaluate_hydrated_windows`.
+    sim.clear_timeline.frenzy_wait_s = measured.frenzy_wait_s
+    sim.clear_timeline.min_ordinary_packs = measured.min_ordinary_packs
+    sim.clear_timeline.ordinary_duration_s = measured.ordinary_duration_s
+    sim.clear_timeline.activated_mask = measured.clear_mask
+    sim.clear_timeline.manual_seen = measured.manual_seen
+    sim.clear_timeline.manual_repeated = measured.manual_repeated
+    sim.clear_timeline.peak_manual_utilities = measured.peak_manual_utilities
+}
+
+// Replaces the Clear and Expedition results of the search's samples with those of the
+// replays that score a finished stage. The timelines are the first layout's and the
+// wave's. Campaign stages have no wave there and keep the sample's.
+pub fn measure_mapping(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) {
+    let _ = measure_layouts(world, spec, stage, state, mut sim)
+}
+
+// The most one layout adds to the distance below.
+priv const LAYOUT_GAP: f64 = 5.0
+
+priv fn layout_gap(tl: sebbuild.poe_types.TimelineReport) -> f64 {
+    let dry = tl.oom_events.to_f64()
+    let paid = std.f64.max(1.0, tl.hits_per_s * tl.duration_s)
+    0.05 + (100.0 - tl.min_mana_pct) / 100.0 + (if dry > 0.0 { 1.0 + 2.0 * dry / (dry + paid) } else { 0.0 })
+        + (if !tl.life_ok || !tl.self_drain_ok { 0.1 + (100.0 - tl.min_life_pct) / 100.0 } else { 0.0 })
+}
+
+// How far a loadout is from passing one of the endgame replays, 0 when it does. Guides
+// the search for a playable build, so every step towards one has to show.
+pub fn SustainCase.gap(c: SustainCase, stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.SimResult) -> f64 {
+    let tl = if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
+    let tough = !c.scored || stage.meets_ehp_floor(r.survival())
+    if tough && c.passes(tl) { return 0.0 }
+    let goal = (c.replay.goal() * c.replay.size()).to_f64()
+    layout_gap(tl) + std.f64.max(0.0, 1.0 - tl.targets_killed.to_f64() / goal)
+        + (if tough { 0.0 } else { 0.05 + 1.0 - r.survival() / stage.min_pob_ehp })
+        + (if tl.mana_settles { 0.0 } else { 0.1 }) + (if tl.es_cost_ok && tl.ward_cost_ok { 0.0 } else { 0.5 })
+}
+
+// The same for the boss, short Clear and Expedition windows, 0 when no cast fails there.
+pub fn campaign_window_gap(r: sebbuild.poe_types.SimResult) -> f64 {
+    (if r.boss_oom_events > 0i32 { layout_gap(r.boss_timeline) } else { 0.0 })
+        + (if r.clear_oom_events > 0i32 { layout_gap(r.clear_timeline) } else { 0.0 })
+        + (if r.exp_timeline.oom_events > 0i32 { layout_gap(r.exp_timeline) } else { 0.0 })
+}
+
+// How far a campaign build is from lasting (0 when every layout passes), and its shown
+// Clear, which is only complete for a build that lasts. The distance guides a search: a dry
+// cast is worse than low Mana, and a layout not reached counts in full.
+pub fn campaign_shortfall(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> (f64, f64) {
+    let (gap, clear) = campaign_start_gap(world, spec, stage, state)
+    (if gap > 0.0 { gap } else { campaign_long_gap(world, spec, stage, state) }, clear)
+}
+
+// The short replay is the beginning of the long one. Mana that fails there fails in both, so
+// most builds that do not last are told by 15 packs. Life can still recover, and needs the
+// long one: 0 here only means that nothing is lost yet.
+pub fn campaign_start_gap(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> (f64, f64) {
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let memo = TimelineMemo.for_replays()
+    let measured = LayoutScores {}
+    let cases = campaign_cases(stage)
+    let left = cases.len().to_f64()
+    for c in cases {
+        left -= 1.0
+        let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
+        measured.observe(c, tl)
+        if tl.oom_events > 0i32 { return (layout_gap(tl) + LAYOUT_GAP * left, measured.clear) }
+    }
+    (0.0, measured.clear)
+}
+
+// Always below the gap of a build that fails the short replays.
+pub fn campaign_long_gap(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> f64 {
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let memo = TimelineMemo.for_replays()
+    let cases = campaign_cases(stage)
+    let left = cases.len().to_f64()
+    for short in cases {
+        left -= 1.0
+        let c = short.longer()
+        c.replay.fail_fast = true
+        let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
+        if c.passes(tl) { continue }
+        let done = tl.targets_killed.to_f64() / (c.replay.goal() * c.replay.size()).to_f64()
+        return 0.01 * (1.0 + left + 1.0 - done + (if tl.life_ok && tl.self_drain_ok { 0.0 } else { (100.0 - tl.min_life_pct) / 100.0 })
+            + (if tl.oom_events == 0i32 && tl.mana_settles { 0.0 } else { (100.0 - tl.min_mana_pct) / 100.0 }))
+    }
+    0.0
+}
+
+priv fn campaign_failures(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> Vec<str> {
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let memo = TimelineMemo.for_replays()
+    let out = Vec.new<str>()
+    for short in campaign_cases(stage) {
+        let c = short.longer()
+        let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
+        if !c.passes(tl) { out.push(c.campaign_failure(tl)) }
+    }
+    out
+}
+
+priv fn measure_layouts(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) -> LayoutScores {
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let memo = TimelineMemo { capacity: 48u64 }
+    measure_hydrated_layouts(world, spec, stage, hydrated, errors.view_of(), mut sim, mut memo, false)
+}
+
+// One change to a finished stage. `start_trial` fights the boss and the samples,
+// `finish_trial` adds the replays. Together they give what `evaluate_build_state` and
+// `measure_mapping` give, and trials that share a memo do not repeat its recent fights.
+pub struct StageTrial {
+    state: sebbuild.poe_types.BuildState,
+    errors: Vec<str>,
+    pub sim: sebbuild.poe_types.SimResult,
+}
+
+pub fn start_trial(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, trial: sebbuild.poe_types.BuildState,
+    gear: PreparedGear, mut memo: TimelineMemo,
+) -> StageTrial {
+    let (state, errors) = hydrate_gear_trial(world, trial, gear)
+    let sim = evaluate_hydrated_cached(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None, mut memo)
+    StageTrial { state, errors, sim }
+}
+
+// `timelines_only` skips the layouts that count only towards Clear damage, which is then partial.
+pub fn finish_trial(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut trial: StageTrial, mut memo: TimelineMemo, timelines_only: bool,
+) {
+    let _ = measure_hydrated_layouts(world, spec, stage, trial.state, trial.errors.view_of(), mut trial.sim, mut memo, timelines_only)
+}
+
+priv fn measure_hydrated_layouts(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState, errors: [str],
+    mut sim: sebbuild.poe_types.SimResult, mut memo: TimelineMemo, timelines_only: bool,
+) -> LayoutScores {
+    let measured = LayoutScores {}
+    let first = true
+    let cases = if stage.is_campaign() { campaign_cases(stage) } else { sustain_cases(stage) }
+    for c in cases {
+        if !c.scored || (timelines_only && !first && !c.replay.is_wave()) { continue }
+        let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, c.replay, .None, mut memo)
+        let tl = if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
+        measured.observe(c, tl)
+        measured.defend(c, r)
+        if c.replay.is_wave() { sim.exp_timeline = tl.clone() }
+        else {
+            if first { sim.clear_timeline = tl.clone() }
+            first = false
+        }
+    }
+    sim.sim_ehp_ws1 = std.f64.min(sim.sim_ehp_ws1, measured.ehp[0u64])
+    sim.sim_ehp_ws2 = std.f64.min(sim.sim_ehp_ws2, measured.ehp[1u64])
+    sim.sim_ehp_min = std.f64.min(sim.sim_ehp_ws1, sim.sim_ehp_ws2)
+    sim.phys_hit = std.f64.min(sim.phys_hit, measured.phys_hit)
+    sim.hit_cap = stage.hit_as_ehp(sim.phys_hit)
+    sim.fight_ehp = [std.f64.min(sim.fight_ehp[0u64], measured.fight_ehp[0u64]), std.f64.min(sim.fight_ehp[1u64], measured.fight_ehp[1u64])]
+    sim.low_ehp = std.f64.min(sim.low_ehp, measured.low_ehp)
+    sim.clear_dps = measured.clear
+    if !stage.is_campaign() { sim.exp_clear_dps = measured.wave }
+    measured
+}

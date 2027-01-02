@@ -1,0 +1,1145 @@
+// Pure-Blood rare affix beam selector, roll policy checks, and budget pruner
+// directly over `sebbuild.gear_engine` and `sebbuild.poe_types`.
+//
+// Fixes carried over cleanly into pure Blood:
+// - `AffixCand` and `prune_rare_to_budget` always carry exact `StatDelta` ops
+//   per affix (no fallback loss during downgrade, drop, or item finalization).
+// - Bug #3: `prune_rare_to_budget` gates strictly on `item_is_modifiable` before mutating.
+namespace sebbuild.poe_gear_synth
+
+// ---------------------------------------------------------------------------
+// Policy & Tier Helpers
+// ---------------------------------------------------------------------------
+
+pub fn stage_tier_code(tier: sebbuild.poe_types.StageTier) -> i32 {
+    match tier {
+        .Campaign => sebbuild.gear_engine.TIER_EARLY,
+        .Early => sebbuild.gear_engine.TIER_EARLY,
+        .Mid => sebbuild.gear_engine.TIER_MID,
+        .Late => sebbuild.gear_engine.TIER_LATE,
+        .Chase => sebbuild.gear_engine.TIER_CHASE,
+    }
+}
+
+pub fn rare_max_mods(tier: sebbuild.poe_types.StageTier, is_weapon: bool) -> i32 {
+    match tier {
+        .Campaign => sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS,
+        .Early => if is_weapon { 2i32 } else { 3i32 },
+        .Mid => 3i32,
+        .Late => 5i32,
+        .Chase => 6i32,
+    }
+}
+
+pub fn rare_max_t1(tier: sebbuild.poe_types.StageTier) -> i32 {
+    match tier {
+        .Campaign => 0i32,
+        .Early => 0i32,
+        .Mid => 0i32,
+        .Late => 0i32,
+        .Chase => 2i32,
+    }
+}
+
+// Returns -1 when unlimited.
+pub fn rare_max_t2(tier: sebbuild.poe_types.StageTier) -> i32 {
+    match tier {
+        .Campaign => 0i32,
+        .Early => 1i32,
+        .Mid => 2i32,
+        .Late => -1i32,
+        .Chase => -1i32,
+    }
+}
+
+pub fn is_generic_only_tier(tier: sebbuild.poe_types.StageTier) -> bool {
+    match tier {
+        .Campaign | .Early | .Mid => true,
+        .Late | .Chase => false,
+    }
+}
+
+// Returns -1 when unlimited.
+pub fn stage_generic_rare_attr_budget(stage_num: i32, tier: sebbuild.poe_types.StageTier) -> i32 {
+    if !is_generic_only_tier(tier) {
+        return -1i32
+    }
+    if stage_num <= 2i32 {
+        0i32
+    } else if stage_num == 3i32 {
+        15i32
+    } else if stage_num == 4i32 {
+        25i32
+    } else if stage_num == 5i32 {
+        35i32
+    } else if stage_num == 6i32 {
+        45i32
+    } else if stage_num == 7i32 {
+        55i32
+    } else {
+        65i32
+    }
+}
+
+pub fn item_budget_cap(
+    tier: sebbuild.poe_types.StageTier,
+    remaining_budget_div: Option<f64>,
+) -> Option<f64> {
+    let tcap = tier.total_build_cap_div()
+    match (tcap, remaining_budget_div) {
+        (.None, .None) => .None,
+        (.Some(t), .None) => .Some(t),
+        (.None, .Some(r)) => .Some(r),
+        (.Some(t), .Some(r)) => .Some(if r < t { r } else { t }),
+    }
+}
+
+// Bug #3 guard: true only when an item is neither corrupted (incl. implicits),
+// sanctified, nor marked unmodifiable via `STAT_UNMODIFIABLE`.
+pub fn item_is_modifiable(item: sebbuild.poe_types.LiteralItem) -> bool {
+    if item.corrupted || item.is_sanctified {
+        return false
+    }
+    if item.corrupted_implicit_lines.len() > 0u64 {
+        return false
+    }
+    for sd in item.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_UNMODIFIABLE && sd.val > 0.0 {
+            return false
+        }
+    }
+    true
+}
+
+// ---------------------------------------------------------------------------
+// Affix Candidate Carrying Exact StatDelta Ops
+// ---------------------------------------------------------------------------
+
+pub struct AffixCand {
+    pub table: str,
+    pub mod_name: str,
+    pub text: str,
+    pub is_prefix: bool,
+    pub level: i32,
+    pub affix_tier: i32,
+    pub families: Vec<str>,
+    pub fam_mask_lo: u64,
+    pub fam_mask_hi: u64,
+    pub values: Vec<f64>,
+    pub tags: Vec<str>,
+    pub stats: Vec<sebbuild.poe_types.StatDelta>,
+    pub attr_cost: i32,
+    pub is_desecrated: bool,
+    pub is_essence: bool,
+    pub is_high_ess: bool,
+    pub bucket_code: i32,
+    pub is_local_dps: bool,
+    pub flags: i32,
+    pub is_boots_ms: bool,
+    pub score: f64,
+    pub des_cost: f64,
+    pub ess_cost: f64,
+    pub entry: sebbuild.gear_engine.GearAffixEntryC,
+}
+
+pub fn clone_affix_cand(a: AffixCand) -> AffixCand {
+    let fams = Vec.with_capacity<str>(a.families.len())
+    for f in a.families { fams.push(f.clone()) }
+    let vals = Vec.with_capacity<f64>(a.values.len())
+    for v in a.values { vals.push(v) }
+    let tgs = Vec.with_capacity<str>(a.tags.len())
+    for t in a.tags { tgs.push(t.clone()) }
+    let sts = Vec.with_capacity<sebbuild.poe_types.StatDelta>(a.stats.len())
+    for sd in a.stats { sts.push(sd) }
+    AffixCand {
+        table: a.table.clone(),
+        mod_name: a.mod_name.clone(),
+        text: a.text.clone(),
+        is_prefix: a.is_prefix,
+        level: a.level,
+        affix_tier: a.affix_tier,
+        families: fams,
+        fam_mask_lo: a.fam_mask_lo,
+        fam_mask_hi: a.fam_mask_hi,
+        values: vals,
+        tags: tgs,
+        stats: sts,
+        attr_cost: a.attr_cost,
+        is_desecrated: a.is_desecrated,
+        is_essence: a.is_essence,
+        is_high_ess: a.is_high_ess,
+        bucket_code: a.bucket_code,
+        is_local_dps: a.is_local_dps,
+        flags: a.flags,
+        is_boots_ms: a.is_boots_ms,
+        score: a.score,
+        des_cost: a.des_cost,
+        ess_cost: a.ess_cost,
+        entry: a.entry.clone(),
+    }
+}
+
+pub fn affix_cand_to_validated(a: AffixCand) -> sebbuild.poe_types.ValidatedAffix {
+    let fams = Vec.with_capacity<str>(a.families.len())
+    for f in a.families { fams.push(f.clone()) }
+    let vals = Vec.with_capacity<f64>(a.values.len())
+    for v in a.values { vals.push(v) }
+    let tgs = Vec.with_capacity<str>(a.tags.len())
+    for t in a.tags { tgs.push(t.clone()) }
+    let sts = Vec.with_capacity<sebbuild.poe_types.StatDelta>(a.stats.len())
+    for sd in a.stats { sts.push(sd) }
+    sebbuild.poe_types.ValidatedAffix {
+        table: a.table.clone(),
+        mod_name: a.mod_name.clone(),
+        is_prefix: a.is_prefix,
+        level: a.level,
+        families: fams,
+        values: vals,
+        text: a.text.clone(),
+        affix_tier: a.affix_tier,
+        is_desecrated: a.is_desecrated,
+        is_essence: a.is_essence,
+        tags: tgs,
+        stats: sts,
+    }
+}
+
+// Recompute exact global StatDelta list from base implicits + affixes (preserving unmodifiable/meta keys).
+pub fn aggregate_item_global_stats(
+    base_implicits: [sebbuild.poe_types.StatDelta],
+    affixes: [sebbuild.poe_types.ValidatedAffix],
+    extra_deltas: [sebbuild.poe_types.StatDelta],
+) -> Vec<sebbuild.poe_types.StatDelta> {
+    let ids = Vec.new<u16>()
+    let vals = Vec.new<f64>()
+    for sd in base_implicits {
+        add_stat_delta_accum(mut ids, mut vals, sd.id, sd.val)
+    }
+    for aff in affixes {
+        for sd in aff.stats {
+            add_stat_delta_accum(mut ids, mut vals, sd.id, sd.val)
+        }
+    }
+    for sd in extra_deltas {
+        add_stat_delta_accum(mut ids, mut vals, sd.id, sd.val)
+    }
+    let out = Vec.with_capacity<sebbuild.poe_types.StatDelta>(ids.len())
+    for i in 0u64..ids.len() {
+        out.push(sebbuild.poe_types.StatDelta { id: ids[i], val: vals[i] })
+    }
+    out
+}
+
+priv fn add_stat_delta_accum(mut ids: Vec<u16>, mut vals: Vec<f64>, id: u16, val: f64) {
+    for i in 0u64..ids.len() {
+        if ids[i] == id {
+            vals[i] = vals[i] + val
+            return
+        }
+    }
+    ids.push(id)
+    vals.push(val)
+}
+
+// ---------------------------------------------------------------------------
+// Packed Dedup Key: (fam_lo, fam_hi, counts_packed) — zero frozenset churn
+// ---------------------------------------------------------------------------
+
+@derive(Copy, Eq)
+pub struct AffixDedupKey {
+    pub fam_lo: u64,
+    pub fam_hi: u64,
+    pub counts_packed: u64,
+}
+
+// Packs (n_p, n_s, n_t1, n_t2, attr_used) into a single u64:
+//   bits  0.. 7: n_p (0..255)
+//   bits  8..15: n_s (0..255)
+//   bits 16..23: n_t1 (0..255)
+//   bits 24..31: n_t2 (0..255)
+//   bits 32..63: attr_used (u32)
+pub fn pack_affix_dedup_key(
+    fam_lo: u64,
+    fam_hi: u64,
+    n_p: i32,
+    n_s: i32,
+    n_t1: i32,
+    n_t2: i32,
+    attr_used: i32,
+) -> AffixDedupKey {
+    let p_u = (if n_p < 0i32 { 0i32 } else { n_p }).to_u64() & 0xFFu64
+    let s_u = (if n_s < 0i32 { 0i32 } else { n_s }).to_u64() & 0xFFu64
+    let t1_u = (if n_t1 < 0i32 { 0i32 } else { n_t1 }).to_u64() & 0xFFu64
+    let t2_u = (if n_t2 < 0i32 { 0i32 } else { n_t2 }).to_u64() & 0xFFu64
+    let a_u = (if attr_used < 0i32 { 0i32 } else { attr_used }).to_u64() & 0xFFFFFFFFu64
+    let packed = p_u | (s_u << 8u64) | (t1_u << 16u64) | (t2_u << 24u64) | (a_u << 32u64)
+    AffixDedupKey {
+        fam_lo: fam_lo,
+        fam_hi: fam_hi,
+        counts_packed: packed,
+    }
+}
+
+pub fn dedup_key_eq(a: AffixDedupKey, b: AffixDedupKey) -> bool {
+    a.fam_lo == b.fam_lo && a.fam_hi == b.fam_hi && a.counts_packed == b.counts_packed
+}
+
+// ---------------------------------------------------------------------------
+// Policy Validation
+// ---------------------------------------------------------------------------
+
+// Returns true when affix families are mutually exclusive across all affixes.
+pub fn check_affix_family_exclusivity(affixes: [sebbuild.poe_types.ValidatedAffix]) -> bool {
+    let n = affixes.len()
+    for i in 0u64..n {
+        for j in (i + 1u64)..n {
+            for fi in affixes[i].families {
+                let nfi = sebbuild.poe_types.norm_key(fi)
+                for fj in affixes[j].families {
+                    if nfi == sebbuild.poe_types.norm_key(fj) {
+                        return false
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+/// The most modifiers a rare of this tier may have. Chase has only the game's own limit.
+pub fn max_mods_in(tier: sebbuild.poe_types.StageTier, is_weapon: bool, room: sebbuild.poe_types.AffixRoom) -> i32 {
+    if tier == .Chase { room.total() } else { rare_max_mods(tier, is_weapon) }
+}
+
+// Validate a rare item against tier mod counts, P/S caps, T1/T2 density, attr budget,
+// family exclusivity, and desecrated policy. Empty Vec means 100% legal.
+pub fn validate_rare_item_policy(
+    tier: sebbuild.poe_types.StageTier,
+    stage_num: i32,
+    is_weapon: bool,
+    is_jewel: bool,
+    affixes: [sebbuild.poe_types.ValidatedAffix],
+    allow_generic_attrs: bool,
+    room: sebbuild.poe_types.AffixRoom,
+) -> Vec<str> {
+    let errs = Vec.new<str>()
+    let max_p = if is_jewel { 2i32 } else { room.prefixes }
+    let max_s = if is_jewel { 2i32 } else { room.suffixes }
+    let max_mods = if is_jewel { 4i32 } else { max_mods_in(tier, is_weapon, room) }
+    let max_t1 = if is_jewel { max_mods } else { rare_max_t1(tier) }
+    let max_t2 = if is_jewel { -1i32 } else { rare_max_t2(tier) }
+
+    let n_p = 0i32
+    let n_s = 0i32
+    let n_t1 = 0i32
+    let n_t2 = 0i32
+    let n_des = 0i32
+    let n_crafted = 0i32
+    let attr_pts = 0i32
+
+    for aff in affixes {
+        if aff.is_prefix {
+            n_p = n_p + 1i32
+        } else {
+            n_s = n_s + 1i32
+        }
+        if aff.is_desecrated {
+            n_des = n_des + 1i32
+        }
+        let is_special = aff.is_desecrated || aff.is_essence || sebbuild.poe_types.is_bloodforged_affix(aff)
+        if aff.is_essence { n_crafted += 1i32 }
+        if !is_special {
+            if aff.affix_tier == 1i32 {
+                n_t1 = n_t1 + 1i32
+            } else if aff.affix_tier == 2i32 {
+                n_t2 = n_t2 + 1i32
+            }
+        }
+        if !is_weapon && is_generic_only_tier(tier) {
+            for sd in aff.stats {
+                if sd.id == sebbuild.poe_types.STAT_STR
+                    || sd.id == sebbuild.poe_types.STAT_DEX
+                    || sd.id == sebbuild.poe_types.STAT_INT
+                {
+                    if sd.val > 0.0 {
+                        attr_pts = attr_pts + sd.val.to_i32()
+                    }
+                } else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR && sd.val > 0.0 {
+                    attr_pts = attr_pts + (sd.val * 3.0).to_i32()
+                }
+            }
+        }
+    }
+
+    if sebbuild.poe_types.too_many_birthed(affixes) || (is_generic_only_tier(tier) && for a in affixes { if sebbuild.poe_types.is_birthed_affix(a) { break true } } else { false }) {
+        errs.push("more birthed affixes than the Genesis Tree gives")
+    }
+    if sebbuild.poe_types.too_many_bloodforged(affixes) { errs.push("Maximum 1 Bloodmark per item") }
+    // Rare weapons carry only damage up to Mid.
+    if is_weapon && is_generic_only_tier(tier) {
+        for a in affixes { if sebbuild.poe_types.is_bloodforged_affix(a) { errs.push("Bloodforged affix on a weapon before Late"); break } }
+    }
+    if n_p > max_p { errs.push("exceeds max_prefixes") }
+    if n_s > max_s { errs.push("exceeds max_suffixes") }
+    if n_crafted > room.crafted { errs.push("more than the crafted modifiers it can have") }
+    if n_p + n_s > max_mods { errs.push("exceeds max_mods for tier") }
+    if n_t1 > max_t1 { errs.push("exceeds max_t1 for tier") }
+    if max_t2 >= 0i32 && n_t2 > max_t2 { errs.push("exceeds max_t2 for tier") }
+    if n_des > 0i32 && !desecrated_allowed_in_tier(tier) {
+        errs.push("desecrated affix forbidden in tier")
+    }
+    if n_des > 1i32 {
+        errs.push("at most one desecrated affix allowed")
+    }
+    if !check_affix_family_exclusivity(affixes) {
+        errs.push("duplicate affix family")
+    }
+    if !is_weapon && is_generic_only_tier(tier) {
+        if !allow_generic_attrs && attr_pts > 0i32 {
+            errs.push("generic attribute suffixes disallowed")
+        } else {
+            let cap = stage_generic_rare_attr_budget(stage_num, tier)
+            if cap >= 0i32 && attr_pts > cap {
+                errs.push("exceeds stage generic rare attr budget")
+            }
+        }
+    }
+    errs
+}
+
+pub fn desecrated_allowed_in_tier(tier: sebbuild.poe_types.StageTier) -> bool {
+    match tier {
+        .Campaign => false,
+        .Early | .Mid | .Late | .Chase => true,
+    }
+}
+
+pub fn validate_desecrated_affix_policy(
+    tier: sebbuild.poe_types.StageTier,
+    affixes: [sebbuild.poe_types.ValidatedAffix],
+) -> Vec<str> {
+    let errs = Vec.new<str>()
+    let n_des = 0i32
+    for aff in affixes {
+        if aff.is_desecrated { n_des = n_des + 1i32 }
+    }
+    if n_des > 0i32 && !desecrated_allowed_in_tier(tier) {
+        errs.push("desecrated affix forbidden in campaign tier")
+    }
+    if n_des > 1i32 {
+        errs.push("more than one desecrated affix on item")
+    }
+    errs
+}
+
+// ---------------------------------------------------------------------------
+// Cost Estimator
+// ---------------------------------------------------------------------------
+
+priv fn synergy_mult_local(n_syn: i32) -> f64 {
+    if n_syn <= 1i32 { 1.0 }
+    else if n_syn == 2i32 { 1.25 }
+    else if n_syn == 3i32 { 1.75 }
+    else if n_syn == 4i32 { 2.75 }
+    else if n_syn == 5i32 { 4.6 }
+    else { 7.5 }
+}
+
+priv fn t1_mult_local(n_t1: i32) -> f64 {
+    if n_t1 <= 0i32 { 1.0 }
+    else if n_t1 == 1i32 { 1.85 }
+    else if n_t1 == 2i32 { 3.4 }
+    else { 6.0 }
+}
+
+pub fn estimate_rare_cands_cost_div(
+    tier: sebbuild.poe_types.StageTier,
+    is_weapon: bool,
+    is_amulet: bool,
+    is_boots: bool,
+    pres_overhead: f64,
+    chosen: [AffixCand],
+) -> f64 {
+    let tc = stage_tier_code(tier)
+    let des_cost: f64 = 0.0
+    let ess_cost: f64 = 0.0
+    let has_high_ess = false
+    let total_syn = 0i32
+    let base_natural: f64 = 0.0
+
+    if tc == sebbuild.gear_engine.TIER_EARLY || tc == sebbuild.gear_engine.TIER_MID {
+        let n_aff = 0i32
+        let n_t2 = 0i32
+        for a in chosen {
+            if a.bucket_code == sebbuild.gear_engine.BUCKET_PREMIUM
+                || a.bucket_code == sebbuild.gear_engine.BUCKET_CORE
+            {
+                total_syn = total_syn + 1i32
+            }
+            if a.is_desecrated { des_cost = des_cost + a.des_cost }
+            if a.is_essence {
+                ess_cost = ess_cost + a.ess_cost
+                if a.is_high_ess { has_high_ess = true }
+            }
+            if !a.is_desecrated && !a.is_essence {
+                n_aff = n_aff + 1i32
+                if a.affix_tier <= 2i32 { n_t2 = n_t2 + 1i32 }
+            }
+        }
+        if tc == sebbuild.gear_engine.TIER_EARLY {
+            base_natural = 0.02 + 0.015 * n_aff.to_f64() + 0.025 * n_t2.to_f64()
+        } else {
+            base_natural = 0.04 + 0.025 * n_aff.to_f64() + 0.04 * n_t2.to_f64()
+        }
+        if ess_cost > 0.0 && has_high_ess && total_syn >= 4i32 {
+            ess_cost = ess_cost + pres_overhead
+        }
+    } else {
+        let base_pts: f64 = 0.0
+        let n_t1 = 0i32
+        let local_dps = 0i32
+        let n_core = 0i32
+        let has_amu_skills = false
+        let has_amu_partner = false
+        let has_boots_ms = false
+        let has_boots_life_es = false
+        let has_boots_rarity = false
+        for a in chosen {
+            if a.bucket_code == sebbuild.gear_engine.BUCKET_PREMIUM
+                || a.bucket_code == sebbuild.gear_engine.BUCKET_CORE
+            {
+                total_syn = total_syn + 1i32
+            }
+            if a.bucket_code == sebbuild.gear_engine.BUCKET_CORE {
+                n_core = n_core + 1i32
+            }
+            if a.is_desecrated { des_cost = des_cost + a.des_cost }
+            if a.is_essence {
+                ess_cost = ess_cost + a.ess_cost
+                if a.is_high_ess { has_high_ess = true }
+            }
+            let p = if a.entry.pts < 0.0 {
+                sebbuild.gear_engine.default_affix_pts(a.bucket_code, a.affix_tier)
+            } else {
+                a.entry.pts
+            }
+            // As in poe_economy: an Essence or a desecration is paid for, not a lucky top roll.
+            if !a.is_essence && !a.is_desecrated {
+                base_pts = base_pts + p
+                if a.affix_tier <= 1i32 { n_t1 = n_t1 + 1i32 }
+            }
+            if a.is_local_dps { local_dps = local_dps + 1i32 }
+            if is_amulet {
+                if (a.flags & sebbuild.gear_engine.FLAG_AMU_SKILLS) != 0i32 { has_amu_skills = true }
+                if (a.flags & sebbuild.gear_engine.FLAG_AMU_PARTNER) != 0i32 { has_amu_partner = true }
+            }
+            if is_boots {
+                if (a.flags & sebbuild.gear_engine.FLAG_BOOTS_MS) != 0i32 { has_boots_ms = true }
+                if (a.flags & sebbuild.gear_engine.FLAG_BOOTS_LIFE_ES) != 0i32 { has_boots_life_es = true }
+                if (a.flags & sebbuild.gear_engine.FLAG_BOOTS_RARITY) != 0i32 { has_boots_rarity = true }
+            }
+        }
+        if ess_cost > 0.0 && has_high_ess && total_syn >= 4i32 {
+            ess_cost = ess_cost + pres_overhead
+        }
+        let arch_m: f64 = 1.0
+        if is_weapon {
+            if local_dps >= 4i32 { arch_m = 1.85 }
+            else if local_dps >= 3i32 { arch_m = 1.35 }
+        } else if is_amulet && has_amu_skills && has_amu_partner {
+            arch_m = 1.5
+        } else if is_boots && has_boots_ms && has_boots_life_es && (has_boots_rarity || n_core >= 2i32) {
+            arch_m = 1.35
+        }
+        let raw_nat = 0.18 * base_pts * synergy_mult_local(total_syn) * arch_m * t1_mult_local(n_t1)
+        base_natural = if raw_nat < 0.15 { 0.15 } else { raw_nat }
+    }
+    base_natural + des_cost + ess_cost
+}
+
+pub fn estimate_corrupted_cost_div(base_cost: f64, is_extra_socket: bool, is_upgraded: bool) -> f64 {
+    let mult: f64 = if is_extra_socket { 1.85 } else { 1.45 }
+    let add: f64 = if is_extra_socket { 2.0 } else { 1.0 }
+    let by_m = base_cost * mult
+    let by_a = base_cost + add
+    let tot = if by_m >= by_a { by_m } else { by_a }
+    if is_upgraded {
+        let up_m = tot * 1.5
+        let up_a = base_cost + 5.0
+        if up_m >= up_a { up_m } else { up_a }
+    } else {
+        tot
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bucket-Champion Preservation & Beam Affix Selection
+// ---------------------------------------------------------------------------
+
+// Sort indices descending by `cands[idx].score`.
+priv fn sort_cand_indices_desc(mut idxs: Vec<u64>, cands: [AffixCand]) {
+    let n = idxs.len()
+    for i in 1u64..n {
+        let key = idxs[i]
+        let key_sc = cands[key].score
+        let j = i
+        while j > 0u64 && cands[idxs[j - 1u64]].score < key_sc {
+            idxs[j] = idxs[j - 1u64]
+            j = j - 1u64
+        }
+        idxs[j] = key
+    }
+}
+
+// Keep top `base_limit` candidates on one side (prefix or suffix) plus the single
+// best-scoring champion for every distinct `StatDelta.id` bucket seen beyond `base_limit`.
+// Guarantees rare res/attr/MS/rarity/synergy affixes are never truncated before beam search.
+pub fn augment_pool_with_bucket_champions(
+    side_cands: [AffixCand],
+    base_limit: u64,
+) -> Vec<AffixCand> {
+    eligible_bucket_champions(side_cands, base_limit, -1i32)
+}
+
+priv fn eligible_bucket_champions(
+    side_cands: [AffixCand],
+    base_limit: u64,
+    max_level: i32,
+) -> Vec<AffixCand> {
+    let n = side_cands.len()
+    let order = Vec.with_capacity<u64>(n)
+    for i in 0u64..n {
+        if max_level < 0i32 || side_cands[i].level <= max_level { order.push(i) }
+    }
+    sort_cand_indices_desc(mut order, side_cands)
+
+    let out = Vec.new<AffixCand>()
+    let kept = Vec.filled<u8>(n, 0u8)
+    let lim = std.num.min(base_limit, order.len())
+    for pos in 0u64..lim {
+        let idx = order[pos]
+        kept[idx] = 1u8
+        out.push(clone_affix_cand(side_cands[idx]))
+    }
+
+    // Track best champion index per StatDelta.id (ids live in 0..STAT_BLOCK_CAP).
+    let champ_idx = Vec.filled<i32>(sebbuild.poe_types.STAT_BLOCK_CAP, -1i32)
+    let champ_sc = Vec.filled<f64>(sebbuild.poe_types.STAT_BLOCK_CAP, -1e300)
+    let flag_champ_idx = Vec.filled<i32>(6i32.to_u64(), -1i32)
+    let flag_champ_sc = Vec.filled<f64>(6i32.to_u64(), -1e300)
+
+    for pos in lim..order.len() {
+        let idx = order[pos]
+        let a = side_cands[idx]
+        for sd in a.stats {
+            if sd.val <= 0.0 { continue }
+            let sid = sd.id.to_u64()
+            if sid < champ_idx.len() && a.score > champ_sc[sid] {
+                champ_idx[sid] = idx.to_i32()
+                champ_sc[sid] = a.score
+            }
+        }
+        // Also preserve Boots MS / Rarity / Amulet skill champions even if carried via flags.
+        if a.is_boots_ms || (a.flags & sebbuild.gear_engine.FLAG_BOOTS_MS) != 0i32 {
+            if a.score > flag_champ_sc[0] {
+                flag_champ_idx[0] = idx.to_i32()
+                flag_champ_sc[0] = a.score
+            }
+        }
+        if (a.flags & sebbuild.gear_engine.FLAG_BOOTS_RARITY) != 0i32 {
+            if a.score > flag_champ_sc[1] {
+                flag_champ_idx[1] = idx.to_i32()
+                flag_champ_sc[1] = a.score
+            }
+        }
+        if (a.flags & sebbuild.gear_engine.FLAG_AMU_SKILLS) != 0i32 {
+            if a.score > flag_champ_sc[2] {
+                flag_champ_idx[2] = idx.to_i32()
+                flag_champ_sc[2] = a.score
+            }
+        }
+    }
+
+    for ci in champ_idx {
+        if ci >= 0i32 {
+            let ui = ci.to_u64()
+            if kept[ui] == 0u8 {
+                kept[ui] = 1u8
+                out.push(clone_affix_cand(side_cands[ui]))
+            }
+        }
+    }
+    for ci in flag_champ_idx {
+        if ci >= 0i32 {
+            let ui = ci.to_u64()
+            if kept[ui] == 0u8 {
+                kept[ui] = 1u8
+                out.push(clone_affix_cand(side_cands[ui]))
+            }
+        }
+    }
+    out
+}
+
+@derive(Copy)
+pub struct BeamSelectConfig {
+    pub max_affix_level: i32 = -1i32,
+    pub max_prefixes: i32 = 3i32,
+    pub max_suffixes: i32 = 3i32,
+    pub max_mods: i32 = 6i32,
+    pub max_t1: i32 = 2i32,
+    pub max_t2: i32 = -1i32,       // -1 = unlimited
+    pub max_attr_pts: i32 = -1i32, // -1 = unlimited
+    pub beam_width: u64 = 64u64,
+    pub base_limit: u64 = 24u64,
+    pub is_boots: bool = false,
+    pub min_boots_ms: f64 = 0.0,
+    pub boots_ms_bonus: f64 = 0.0, // Floor bonus applied to Boots MS candidates during selection
+}
+
+priv struct BeamNode {
+    score: f64,
+    n_p: i32,
+    n_s: i32,
+    n_t1: i32,
+    n_t2: i32,
+    attr_used: i32,
+    has_ms: bool,
+    fam_lo: u64,
+    fam_hi: u64,
+    chosen: Vec<i32>,
+}
+
+priv fn clone_beam_node(b: BeamNode) -> BeamNode {
+    let ch = Vec.with_capacity<i32>(b.chosen.len())
+    for x in b.chosen { ch.push(x) }
+    BeamNode {
+        score: b.score,
+        n_p: b.n_p,
+        n_s: b.n_s,
+        n_t1: b.n_t1,
+        n_t2: b.n_t2,
+        attr_used: b.attr_used,
+        has_ms: b.has_ms,
+        fam_lo: b.fam_lo,
+        fam_hi: b.fam_hi,
+        chosen: ch,
+    }
+}
+
+priv fn sort_beam_desc(mut nodes: Vec<BeamNode>) {
+    let n = nodes.len()
+    for i in 1u64..n {
+        let cur = clone_beam_node(nodes[i])
+        let j = i
+        while j > 0u64 && nodes[j - 1u64].score < cur.score {
+            nodes[j] = clone_beam_node(nodes[j - 1u64])
+            j = j - 1u64
+        }
+        nodes[j] = cur
+    }
+}
+
+priv fn cand_is_boots_ms(a: AffixCand) -> bool {
+    if a.is_boots_ms || (a.flags & sebbuild.gear_engine.FLAG_BOOTS_MS) != 0i32 {
+        return true
+    }
+    for sd in a.stats {
+        if sd.id == sebbuild.poe_types.STAT_MOVE_SPEED && sd.val > 0.0 {
+            return true
+        }
+    }
+    false
+}
+
+// Beam-exact selection of disjoint-family P/S affixes calling `sebbuild.gear_engine.score_affix_combo_batch`
+// directly, deduplicating on `(fam_lo, fam_hi, counts_packed)` (zero frozenset churn).
+// Enforces `max_prefixes`, `max_suffixes`, `max_mods`, `max_t1`, `max_t2`, `max_attr_pts`,
+// Boots MS floor, and bucket-champion preservation.
+pub fn beam_select_affixes(
+    gear_cfg: sebbuild.gear_engine.GearBaseCfgC,
+    prefixes: [AffixCand],
+    suffixes: [AffixCand],
+    cfg: BeamSelectConfig,
+) -> Vec<AffixCand> {
+    let pool_p = eligible_bucket_champions(prefixes, cfg.base_limit, cfg.max_affix_level)
+    let pool_s = eligible_bucket_champions(suffixes, cfg.base_limit, cfg.max_affix_level)
+
+    let cands = Vec.with_capacity<AffixCand>(pool_p.len() + pool_s.len())
+    for a in pool_p { cands.push(clone_affix_cand(a)) }
+    for a in pool_s { cands.push(clone_affix_cand(a)) }
+    if cands.len() == 0u64 {
+        return Vec.new<AffixCand>()
+    }
+
+    // Order combined candidates by descending score so best combos seed the beam first.
+    let order = Vec.with_capacity<u64>(cands.len())
+    for i in 0u64..cands.len() { order.push(i) }
+    sort_cand_indices_desc(mut order, cands)
+
+    let ordered_cands = Vec.with_capacity<AffixCand>(cands.len())
+    let entry_pool = Vec.with_capacity<sebbuild.gear_engine.GearAffixEntryC>(cands.len())
+    let any_ms_cand = false
+    for idx in order {
+        let a = clone_affix_cand(cands[idx])
+        if cand_is_boots_ms(a) { any_ms_cand = true }
+        entry_pool.push(a.entry.clone())
+        ordered_cands.push(a)
+    }
+
+    let use_nonlinear = gear_cfg.is_weapon != 0i32 || gear_cfg.is_armour != 0i32
+    let enforce_ms = cfg.is_boots && cfg.min_boots_ms > 0.0 && any_ms_cand
+
+    let init_node = BeamNode {
+        score: 0.0,
+        n_p: 0i32,
+        n_s: 0i32,
+        n_t1: 0i32,
+        n_t2: 0i32,
+        attr_used: 0i32,
+        has_ms: false,
+        fam_lo: 0u64,
+        fam_hi: 0u64,
+        chosen: Vec.new<i32>(),
+    }
+    let beam = Vec.new<BeamNode>()
+    beam.push(clone_beam_node(init_node))
+    let best = clone_beam_node(init_node)
+    let has_ms_best = false
+    let best_ms = clone_beam_node(init_node)
+
+    let combo_off = Vec.new<i32>()
+    let combo_idx = Vec.new<i32>()
+    let pending = Vec.new<BeamNode>()
+    let out_scores = Vec.new<f64>()
+    let merged = Vec.new<BeamNode>()
+    let merged_keys = Vec.new<AffixDedupKey>()
+
+    for ci in 0u64..ordered_cands.len() {
+        let aff = ordered_cands[ci]
+        let is_p = aff.is_prefix
+        let is_t1 = if aff.affix_tier == 1i32 { 1i32 } else { 0i32 }
+        let is_t2 = if aff.affix_tier == 2i32 { 1i32 } else { 0i32 }
+        let is_ms = cand_is_boots_ms(aff)
+
+        pending.clear()
+        combo_off.clear()
+        combo_idx.clear()
+        combo_off.push(0i32)
+
+        for bi in 0u64..beam.len() {
+            let b = beam[bi]
+            if b.n_p + b.n_s >= cfg.max_mods { continue }
+            if is_p && b.n_p >= cfg.max_prefixes { continue }
+            if !is_p && b.n_s >= cfg.max_suffixes { continue }
+            if cfg.max_t1 >= 0i32 && b.n_t1 + is_t1 > cfg.max_t1 { continue }
+            if cfg.max_t2 >= 0i32 && b.n_t2 + is_t2 > cfg.max_t2 { continue }
+            if cfg.max_attr_pts >= 0i32 && b.attr_used + aff.attr_cost > cfg.max_attr_pts { continue }
+            if ((b.fam_lo & aff.fam_mask_lo) != 0u64) || ((b.fam_hi & aff.fam_mask_hi) != 0u64) {
+                continue
+            }
+
+            let new_chosen = Vec.with_capacity<i32>(b.chosen.len() + 1u64)
+            for k in b.chosen {
+                new_chosen.push(k)
+                combo_idx.push(k)
+            }
+            new_chosen.push(ci.to_i32())
+            combo_idx.push(ci.to_i32())
+            combo_off.push(combo_idx.len().to_i32())
+
+            let ms_bonus: f64 = if enforce_ms && is_ms && !b.has_ms { cfg.boots_ms_bonus } else { 0.0 }
+            pending.push(BeamNode {
+                score: b.score + aff.score + ms_bonus,
+                n_p: b.n_p + (if is_p { 1i32 } else { 0i32 }),
+                n_s: b.n_s + (if is_p { 0i32 } else { 1i32 }),
+                n_t1: b.n_t1 + is_t1,
+                n_t2: b.n_t2 + is_t2,
+                attr_used: b.attr_used + aff.attr_cost,
+                has_ms: b.has_ms || is_ms,
+                fam_lo: b.fam_lo | aff.fam_mask_lo,
+                fam_hi: b.fam_hi | aff.fam_mask_hi,
+                chosen: new_chosen,
+            })
+        }
+
+        if pending.len() == 0u64 { continue }
+
+        // Directly call `sebbuild.gear_engine.score_affix_combo_batch` for nonlinear weapon/armour scoring.
+        if use_nonlinear {
+            out_scores.clear()
+            if out_scores.len() < pending.len() {
+                out_scores.reserve(pending.len() - out_scores.len())
+            }
+            for _pi in 0u64..pending.len() {
+                out_scores.push(0.0)
+            }
+            let rc = sebbuild.gear_engine.score_affix_combo_batch(
+                gear_cfg,
+                entry_pool,
+                combo_off,
+                combo_idx,
+                pending.len().to_i32(),
+                mut out_scores,
+            )
+            if rc == pending.len().to_i32() {
+                for pi in 0u64..pending.len() {
+                    let ms_bonus: f64 = if enforce_ms && pending[pi].has_ms { cfg.boots_ms_bonus } else { 0.0 }
+                    pending[pi].score = out_scores[pi] + ms_bonus
+                }
+            }
+        }
+
+        // Merge beam + pending and deduplicate using packed `(fam_lo, fam_hi, counts_packed)`.
+        merged.clear()
+        merged_keys.clear()
+        for b in beam {
+            let dk = pack_affix_dedup_key(b.fam_lo, b.fam_hi, b.n_p, b.n_s, b.n_t1, b.n_t2, b.attr_used)
+            insert_dedup_beam(mut merged, mut merged_keys, dk, clone_beam_node(b))
+        }
+        for p in pending {
+            if p.score > best.score {
+                best = clone_beam_node(p)
+            }
+            if enforce_ms && p.has_ms && (!has_ms_best || p.score > best_ms.score) {
+                has_ms_best = true
+                best_ms = clone_beam_node(p)
+            }
+            let dk = pack_affix_dedup_key(p.fam_lo, p.fam_hi, p.n_p, p.n_s, p.n_t1, p.n_t2, p.attr_used)
+            insert_dedup_beam(mut merged, mut merged_keys, dk, clone_beam_node(p))
+        }
+
+        sort_beam_desc(mut merged)
+        let keep = if cfg.beam_width < merged.len() { cfg.beam_width } else { merged.len() }
+        merged.truncate(keep)
+        let next_beam = merged
+        merged = beam
+        beam = next_beam
+    }
+
+    let winner = if enforce_ms && has_ms_best { best_ms } else { best }
+    let out = Vec.with_capacity<AffixCand>(winner.chosen.len())
+    for idx in winner.chosen {
+        out.push(clone_affix_cand(ordered_cands[idx.to_u64()]))
+    }
+    out
+}
+
+priv fn insert_dedup_beam(
+    mut merged: Vec<BeamNode>,
+    mut keys: Vec<AffixDedupKey>,
+    dk: AffixDedupKey,
+    cand: BeamNode,
+) {
+    for i in 0u64..keys.len() {
+        if dedup_key_eq(keys[i], dk) {
+            if cand.score > merged[i].score {
+                merged[i] = clone_beam_node(cand)
+            }
+            return
+        }
+    }
+    keys.push(dk)
+    merged.push(clone_beam_node(cand))
+}
+
+// ---------------------------------------------------------------------------
+// Synthesize Optimal Rare (builds finalized LiteralItem with exact StatDelta ops)
+// ---------------------------------------------------------------------------
+
+pub fn synthesize_optimal_rare(
+    slot: sebbuild.poe_types.ItemSlot,
+    base_def: sebbuild.poe_types.BaseItemDef,
+    stage: sebbuild.poe_types.StageSpec,
+    gear_cfg: sebbuild.gear_engine.GearBaseCfgC,
+    prefixes: [AffixCand],
+    suffixes: [AffixCand],
+    quality: i32,
+    is_weapon: bool,
+    is_jewel: bool,
+    boots_ms_bonus: f64,
+    beam_width: u64,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    if base_def.req_lv > stage.char_lv || base_def.req_lv > stage.ilvl_cap { return .None }
+    let tier = stage.tier
+    let room = sebbuild.poe_types.affix_room(base_def.base_name, [])
+    let max_p = if is_jewel { 2i32 } else { room.prefixes }
+    let max_s = if is_jewel { 2i32 } else { room.suffixes }
+    let max_mods = if is_jewel { 4i32 } else { max_mods_in(tier, is_weapon, room) }
+    let max_t1 = if is_jewel { max_mods } else { rare_max_t1(tier) }
+    let max_t2 = if is_jewel { -1i32 } else { rare_max_t2(tier) }
+    let attr_cap = if is_weapon { -1i32 } else { stage_generic_rare_attr_budget(stage.stage_num, tier) }
+    let bcfg = BeamSelectConfig {
+        // Invert the item finalizer's floor(level * 4 / 5) requirement
+        // before truncation, so a wearable lower tier can still win.
+        max_affix_level: std.num.min(stage.ilvl_cap, (stage.char_lv * 5i32 + 4i32) / 4i32),
+        max_prefixes: max_p,
+        max_suffixes: max_s,
+        max_mods: max_mods,
+        max_t1: max_t1,
+        max_t2: max_t2,
+        max_attr_pts: attr_cap,
+        beam_width: beam_width,
+        base_limit: 24u64,
+        is_boots: slot == .Boots,
+        min_boots_ms: stage.min_boots_ms,
+        boots_ms_bonus: boots_ms_bonus,
+    }
+    let chosen = beam_select_affixes(gear_cfg, prefixes, suffixes, bcfg)
+    let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(chosen.len())
+    let max_lv = base_def.req_lv
+    for a in chosen {
+        let va = affix_cand_to_validated(a)
+        if va.level > max_lv { max_lv = va.level }
+        affs.push(va)
+    }
+    let eff_ilvl = max_lv
+    let allow_attrs = !is_weapon && (attr_cap != 0i32)
+    let errs = validate_rare_item_policy(tier, stage.stage_num, is_weapon, is_jewel, affs, allow_attrs, room)
+    if errs.len() > 0u64 {
+        return .None
+    }
+    let no_extra = Vec.new<sebbuild.poe_types.StatDelta>()
+    let glob = aggregate_item_global_stats(base_def.implicit_effects, affs, no_extra)
+    let cost_div = estimate_rare_cands_cost_div(
+        tier,
+        is_weapon,
+        slot == .Amulet,
+        slot == .Boots,
+        0.35,
+        chosen,
+    )
+    .Some(sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Rare,
+        name: "Synthesized ${base_def.base_name}",
+        base_name: base_def.base_name.clone(),
+        base_id: base_def.id,
+        unique_id: -1i32,
+        ilvl: eff_ilvl,
+        quality: quality,
+        socket_count: 0i32,
+        affixes: affs,
+        unique_lines: Vec.new<str>(),
+        augments: Vec.new<str>(),
+        augment_ids: Vec.new<u16>(),
+        local: sebbuild.poe_types.LocalItemStats {},
+        global_stats: glob,
+        req_lv: std.num.max(base_def.req_lv, (max_lv * 4i32) / 5i32),
+        req_str: base_def.req_str,
+        req_dex: base_def.req_dex,
+        req_int: base_def.req_int,
+        anoint_node: 0i32,
+        anoint_name: "",
+        implicit_lines_override: Vec.new<str>(),
+        notes: "",
+        corrupted: false,
+        corrupted_implicit_lines: Vec.new<str>(),
+        is_sanctified: false,
+        bonded_applied: false,
+        fingerprint: 0u64,
+        cost_div: cost_div,
+        price_source: .Unknown,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Budget Pruner — calls `sebbuild.gear_engine.prune_rare_to_budget_greedy`
+// FIX Bug #3: gates on `item_is_modifiable` before pruning!
+// Carries exact `StatDelta` ops for EVERY affix (no fallback loss)!
+// ---------------------------------------------------------------------------
+
+// Clone a LiteralItem keeping every mutable container distinct.
+pub fn clone_literal_item(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_types.LiteralItem {
+    let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(it.affixes.len())
+    for a in it.affixes {
+        let fams = Vec.with_capacity<str>(a.families.len())
+        for f in a.families { fams.push(f.clone()) }
+        let vals = Vec.with_capacity<f64>(a.values.len())
+        for v in a.values { vals.push(v) }
+        let tgs = Vec.with_capacity<str>(a.tags.len())
+        for t in a.tags { tgs.push(t.clone()) }
+        let sts = Vec.with_capacity<sebbuild.poe_types.StatDelta>(a.stats.len())
+        for sd in a.stats { sts.push(sd) }
+        affs.push(sebbuild.poe_types.ValidatedAffix {
+            table: a.table.clone(),
+            mod_name: a.mod_name.clone(),
+            is_prefix: a.is_prefix,
+            level: a.level,
+            families: fams,
+            values: vals,
+            text: a.text.clone(),
+            affix_tier: a.affix_tier,
+            is_desecrated: a.is_desecrated,
+            is_essence: a.is_essence,
+            tags: tgs,
+            stats: sts,
+        })
+    }
+    let ulines = Vec.with_capacity<str>(it.unique_lines.len())
+    for s in it.unique_lines { ulines.push(s.clone()) }
+    let augs = Vec.with_capacity<str>(it.augments.len())
+    for s in it.augments { augs.push(s.clone()) }
+    let aug_ids = Vec.with_capacity<u16>(it.augment_ids.len())
+    for id in it.augment_ids { aug_ids.push(id) }
+    let gstats = Vec.with_capacity<sebbuild.poe_types.StatDelta>(it.global_stats.len())
+    for sd in it.global_stats { gstats.push(sd) }
+    let ilines = Vec.with_capacity<str>(it.implicit_lines_override.len())
+    for s in it.implicit_lines_override { ilines.push(s.clone()) }
+    let clines = Vec.with_capacity<str>(it.corrupted_implicit_lines.len())
+    for s in it.corrupted_implicit_lines { clines.push(s.clone()) }
+    sebbuild.poe_types.LiteralItem {
+        slot: it.slot,
+        rarity: it.rarity,
+        name: it.name.clone(),
+        base_name: it.base_name.clone(),
+        base_id: it.base_id,
+        unique_id: it.unique_id,
+        ilvl: it.ilvl,
+        quality: it.quality,
+        catalyst: it.catalyst.clone(),
+        catalyst_quality: it.catalyst_quality,
+        socket_count: it.socket_count,
+        affixes: affs,
+        unique_lines: ulines,
+        augments: augs,
+        augment_ids: aug_ids,
+        local: sebbuild.poe_types.LocalItemStats {
+            phys_min: it.local.phys_min,
+            phys_max: it.local.phys_max,
+            fire_min: it.local.fire_min,
+            fire_max: it.local.fire_max,
+            cold_min: it.local.cold_min,
+            cold_max: it.local.cold_max,
+            light_min: it.local.light_min,
+            light_max: it.local.light_max,
+            chaos_min: it.local.chaos_min,
+            chaos_max: it.local.chaos_max,
+            aps: it.local.aps,
+            crit_pct: it.local.crit_pct,
+            armour: it.local.armour,
+            evasion: it.local.evasion,
+            es: it.local.es,
+            block_pct: it.local.block_pct,
+            ms_pen: it.local.ms_pen,
+            spirit: it.local.spirit,
+        },
+        global_stats: gstats,
+        req_lv: it.req_lv,
+        req_str: it.req_str,
+        req_dex: it.req_dex,
+        req_int: it.req_int,
+        anoint_node: it.anoint_node,
+        anoint_name: it.anoint_name.clone(),
+        implicit_lines_override: ilines,
+        notes: it.notes.clone(),
+        sacrifice_cost_floor_div: it.sacrifice_cost_floor_div,
+        corrupted: it.corrupted,
+        corrupted_implicit_lines: clines,
+        is_sanctified: it.is_sanctified,
+        bonded_applied: it.bonded_applied,
+        fingerprint: it.fingerprint,
+        cost_div: it.cost_div,
+        price_source: it.price_source,
+    }
+}

@@ -1,0 +1,29 @@
+namespace sebbuild.poe_items
+
+priv fn worn(db: ItemDatabase, base: str, lines: [str], catalyst: str, quality: i32) -> Option<sebbuild.poe_types.LiteralItem> {
+    let it = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Rare, name: base.clone(), base_name: base.clone(), catalyst: catalyst.clone(), catalyst_quality: quality }
+    for raw in lines { let l = raw.clone(); it.affixes.push(sebbuild.poe_types.ValidatedAffix { table: "", mod_name: l.clone(), is_prefix: false, level: 1i32, families: [l.clone()], values: [], text: l }) }
+    try { .Some(finalize_item(db, mut it, 0i32, false)?) } catch { ItemError { .. } => .None }
+}
+
+priv fn stat(it: sebbuild.poe_types.LiteralItem, id: u16) -> f64 {
+    for d in it.global_stats { if d.id == id { return d.val } }
+    0.0
+}
+
+test "a catalyst raises its own kind of modifier and truncates" {
+    provide { std.sys.SystemFs } {
+        let db = load_item_database(TEST_POE2DB_DIR)?
+        let lines: [str; 2] = ["+33% to Fire Resistance", "+51 to maximum Life"]
+        let it = worn(db, "Iron Ring", lines, "Xoph's", 20i32).get()?
+        assert stat(it, sebbuild.poe_types.STAT_FIRE_RES) == 39.0 && stat(it, sebbuild.poe_types.STAT_LIFE_FLAT) == 51.0
+        assert it.affixes[0u64].text == lines[0u64]
+        // A Breach Ring's "to Maximum Quality" raises nothing.
+        assert worn(db, "Breach Ring", lines, "Flesh", 20i32) is .Some(_)
+        assert worn(db, "Breach Ring", lines, "Flesh", 21i32) is .None
+        assert worn(db, "Heavy Belt", lines, "Flesh", 20i32) is .None
+        // A Sovereign Alloy's resistance magnitudes add to the Catalyst's.
+        let both: [str; 2] = ["+30% to Fire Resistance", "25% increased Explicit Resistance Modifier magnitudes"]
+        assert stat(worn(db, "Iron Ring", both, "Xoph's", 20i32).get()?, sebbuild.poe_types.STAT_FIRE_RES) == 43.0
+    }
+}

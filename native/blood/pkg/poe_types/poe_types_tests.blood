@@ -1,0 +1,530 @@
+// Unit tests for sebbuild.poe_types.
+namespace sebbuild.poe_types
+
+test "bitset88 basic ops" {
+    let a = BitSet88.empty()
+    a.set(0u64)
+    a.set(63u64)
+    a.set(64u64)
+    a.set(5630u64)
+    assert a.has(0u64)
+    assert a.has(63u64)
+    assert a.has(64u64)
+    assert a.has(5630u64)
+    assert !a.has(1u64)
+    assert a.count() == 4u64
+    let idxs = a.to_indices()
+    assert idxs.len() == 4u64
+    assert idxs[0] == 0i32
+    assert idxs[3] == 5630i32
+    a.clear(63u64)
+    assert a.count() == 3u64
+}
+
+test "stat_block and stat_keys lookup" {
+    let s = StatBlock.new()
+    let id_opt = stat_id_from_name("all_ele_res")
+    assert id_opt is .Some(_)
+    let id = id_opt ?? 0u16
+    s.add(id, 42.5)
+    assert s.get(id) == 42.5
+    assert stat_name_from_id(id) == "all_ele_res"
+    let alias_id = resolve_gear_stat_id("all_ele_res") ?? 65535u16
+    assert alias_id == id
+}
+
+test "lua_round and norm_key and xml_escape" {
+    assert lua_round(2.5) == 3i64
+    assert lua_round(-2.5) == -2i64
+    assert lua_round_dec(1.235, 2i32) == 1.24
+    assert quality_stat_trunc(0.25, 20i32) == 5i64
+    assert norm_key("  Ailith’s Chimes ") == "ailith's chimes"
+    assert norm_key("  ‘Heroic   \t\n  Tragedy’  ") == "'heroic tragedy'"
+    for name in ["cyclone", "Blade of Night", "Blade  of Night", " cyclone", "cyclone ", "a\tB", "+5% (x)", "", " "] {
+        assert norm_key(name) == std.text.ascii_lower_str(name).trim().replace("  ", " ").replace("\t", " ")
+        assert eq_norm_key(name, norm_key(name))
+    }
+    assert eq_norm_key("  Ailith’s Chimes ", "ailith's chimes")
+    assert eq_norm_key("  ‘Heroic   \t\n  Tragedy’  ", "'heroic tragedy'")
+    assert eq_norm_key("Heavy Swing", "heavy swing")
+    assert !eq_norm_key("Heavy Swing", "heavy swings")
+    assert !eq_norm_key("Heavy Swings", "heavy swing")
+    assert eq_norm_key("café", "cafe")
+    assert eq_norm_key("  Zarokh’s   Refrain\t", "zarokh's refrain")
+    assert xml_escape("<a & \"b\">") == "&lt;a &amp; &quot;b&quot;&gt;"
+}
+
+test "jewel leader and support effect defaults" {
+    let j = JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 1i32,
+        name: "Test",
+        base_name: "Diamond",
+    }
+    assert j.leader == ""
+    let s = SupportEffect {
+        id: 1u16,
+        name: "Test",
+        name_zh_tw: "",
+        metadata_id: "",
+        tier: 1u8,
+        req_level: 1u8,
+        cost_mult_pct: 100u16,
+        reservation_mult_pct: 100u16,
+        add_spirit: 0u16,
+        req_str: 0u8,
+        req_dex: 0u8,
+        req_int: 0u8,
+        is_lineage: false,
+        obtainable_in_101: true,
+        sim_modeled: false,
+        family_ids: [0u16, 0u16],
+        family_count: 0u8,
+        more_damage: 1.0,
+        more_hit_damage: 1.0,
+        more_ailment_damage: 1.0,
+        more_attack_speed: 1.0,
+        more_cast_speed: 1.0,
+        more_crit_chance: 1.0,
+        more_crit_damage: 1.0,
+        more_aoe: 1.0,
+        more_duration: 1.0,
+        inc_damage: 0.0,
+        inc_attack_speed: 0.0,
+        inc_aoe: 0.0,
+        flat_crit_chance: 0.0,
+        extra_phys_as: [0.0, 0.0, 0.0, 0.0, 0.0],
+        stat_deltas: [],
+    }
+    assert s.more_area_dmg == 1.0
+    assert s.more_melee_dmg == 1.0
+    assert s.more_poison_mag == 1.0
+    assert s.more_bleed_mag == 1.0
+    assert s.more_ignite_mag == 1.0
+    assert s.more_ele_dmg == 1.0
+    assert s.more_phys_dmg == 1.0
+    assert s.more_chaos_dmg == 1.0
+    assert s.close_combat_max_more == 0.0
+    assert s.hit_and_run_more_speed == 0.0
+    assert s.crescendo_non_final_inc_as == 0.0
+}
+
+test "pob_code_encode and decode roundtrip" {
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2><Build level=\"98\"/></PathOfBuilding2>\n"
+    let code = pob_code_encode(xml)
+    assert code.len() > 10u64
+    let decoded = pob_code_decode(code)?
+    assert decoded == xml
+}
+
+test "sha256_hex empty" {
+    let empty = Vec.new<u8>()
+    let h = sha256_hex(empty.view_of())
+    assert h == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}
+
+test "w26a stat_keys armour_to_deflect and rage_on_ignite roundtrip" {
+    assert (STAT_ARMOUR_TO_DEFLECT.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_RAGE_ON_IGNITE.to_u64()) < STAT_BLOCK_CAP
+    assert STAT_ARMOUR_TO_DEFLECT == 855u16
+    assert STAT_RAGE_ON_IGNITE == 856u16
+
+    assert stat_name_from_id(STAT_ARMOUR_TO_DEFLECT) == "armour_to_deflect"
+    assert stat_id_from_name("armour_to_deflect") == .Some(855u16)
+    assert resolve_gear_stat_id("armour_to_deflect") == .Some(855u16)
+
+    assert stat_name_from_id(STAT_RAGE_ON_IGNITE) == "rage_on_ignite"
+    assert stat_id_from_name("rage_on_ignite") == .Some(856u16)
+    assert resolve_gear_stat_id("rage_on_ignite") == .Some(856u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_ARMOUR_TO_DEFLECT, 20.0)
+    s.add(STAT_RAGE_ON_IGNITE, 1.0)
+    assert s.get(STAT_ARMOUR_TO_DEFLECT) == 20.0
+    assert s.get(STAT_RAGE_ON_IGNITE) == 1.0
+}
+
+test "w27a stat_keys 857..866 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+
+    assert STAT_RENLYS_TRAINING_BASE_BLOCK == 857u16
+    assert STAT_STALKING_PANTHER_FLAG == 858u16
+    assert STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE == 859u16
+    assert STAT_MANA_LOSS_PCT_PER_SEC == 860u16
+    assert STAT_COAL_STOKER_FIRE_TO_CL_PCT == 861u16
+    assert STAT_FORGED_IN_FLAME_FLAG == 862u16
+    assert STAT_ES_RECHARGE_DELAY_FLAT_DELTA == 863u16
+    assert STAT_DEF_STYLE_OVERLEECH_FLAG == 864u16
+    assert STAT_DEF_STYLE_DEFLECT_RECENT_FLAG == 865u16
+    assert STAT_DEF_STYLE_RESTRAINT_FLAG == 866u16
+
+    assert (STAT_RENLYS_TRAINING_BASE_BLOCK.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_STALKING_PANTHER_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MANA_LOSS_PCT_PER_SEC.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_COAL_STOKER_FIRE_TO_CL_PCT.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_FORGED_IN_FLAME_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_ES_RECHARGE_DELAY_FLAT_DELTA.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_DEF_STYLE_OVERLEECH_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_DEF_STYLE_DEFLECT_RECENT_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_DEF_STYLE_RESTRAINT_FLAG.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_RENLYS_TRAINING_BASE_BLOCK) == "renlys_training_base_block"
+    assert stat_id_from_name("renlys_training_base_block") == .Some(857u16)
+    assert resolve_gear_stat_id("renlys_training_base_block") == .Some(857u16)
+
+    assert stat_name_from_id(STAT_STALKING_PANTHER_FLAG) == "stalking_panther_flag"
+    assert stat_id_from_name("stalking_panther_flag") == .Some(858u16)
+    assert resolve_gear_stat_id("stalking_panther_flag") == .Some(858u16)
+
+    assert stat_name_from_id(STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE) == "soulless_form_mana_regen_pct_life"
+    assert stat_id_from_name("soulless_form_mana_regen_pct_life") == .Some(859u16)
+    assert resolve_gear_stat_id("soulless_form_mana_regen_pct_life") == .Some(859u16)
+
+    assert stat_name_from_id(STAT_MANA_LOSS_PCT_PER_SEC) == "mana_loss_pct_per_sec"
+    assert stat_id_from_name("mana_loss_pct_per_sec") == .Some(860u16)
+    assert resolve_gear_stat_id("mana_loss_pct_per_sec") == .Some(860u16)
+
+    assert stat_name_from_id(STAT_COAL_STOKER_FIRE_TO_CL_PCT) == "coal_stoker_fire_to_cl_pct"
+    assert stat_id_from_name("coal_stoker_fire_to_cl_pct") == .Some(861u16)
+    assert resolve_gear_stat_id("coal_stoker_fire_to_cl_pct") == .Some(861u16)
+
+    assert stat_name_from_id(STAT_FORGED_IN_FLAME_FLAG) == "forged_in_flame_flag"
+    assert stat_id_from_name("forged_in_flame_flag") == .Some(862u16)
+    assert resolve_gear_stat_id("forged_in_flame_flag") == .Some(862u16)
+
+    assert stat_name_from_id(STAT_ES_RECHARGE_DELAY_FLAT_DELTA) == "es_recharge_delay_flat_delta"
+    assert stat_id_from_name("es_recharge_delay_flat_delta") == .Some(863u16)
+    assert resolve_gear_stat_id("es_recharge_delay_flat_delta") == .Some(863u16)
+
+    assert stat_name_from_id(STAT_DEF_STYLE_OVERLEECH_FLAG) == "def_style_overleech_flag"
+    assert stat_id_from_name("def_style_overleech_flag") == .Some(864u16)
+    assert resolve_gear_stat_id("def_style_overleech_flag") == .Some(864u16)
+
+    assert stat_name_from_id(STAT_DEF_STYLE_DEFLECT_RECENT_FLAG) == "def_style_deflect_recent_flag"
+    assert stat_id_from_name("def_style_deflect_recent_flag") == .Some(865u16)
+    assert resolve_gear_stat_id("def_style_deflect_recent_flag") == .Some(865u16)
+
+    assert stat_name_from_id(STAT_DEF_STYLE_RESTRAINT_FLAG) == "def_style_restraint_flag"
+    assert stat_id_from_name("def_style_restraint_flag") == .Some(866u16)
+    assert resolve_gear_stat_id("def_style_restraint_flag") == .Some(866u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_RENLYS_TRAINING_BASE_BLOCK, 40.0)
+    s.add(STAT_STALKING_PANTHER_FLAG, 1.0)
+    s.add(STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE, 10.0)
+    s.add(STAT_MANA_LOSS_PCT_PER_SEC, 5.0)
+    s.add(STAT_COAL_STOKER_FIRE_TO_CL_PCT, 50.0)
+    s.add(STAT_FORGED_IN_FLAME_FLAG, 1.0)
+    s.add(STAT_ES_RECHARGE_DELAY_FLAT_DELTA, 0.5)
+    s.add(STAT_DEF_STYLE_OVERLEECH_FLAG, 1.0)
+    s.add(STAT_DEF_STYLE_DEFLECT_RECENT_FLAG, 1.0)
+    s.add(STAT_DEF_STYLE_RESTRAINT_FLAG, 1.0)
+    assert s.get(STAT_RENLYS_TRAINING_BASE_BLOCK) == 40.0
+    assert s.get(STAT_STALKING_PANTHER_FLAG) == 1.0
+    assert s.get(STAT_SOULLESS_FORM_MANA_REGEN_PCT_LIFE) == 10.0
+    assert s.get(STAT_MANA_LOSS_PCT_PER_SEC) == 5.0
+    assert s.get(STAT_COAL_STOKER_FIRE_TO_CL_PCT) == 50.0
+    assert s.get(STAT_FORGED_IN_FLAME_FLAG) == 1.0
+    assert s.get(STAT_ES_RECHARGE_DELAY_FLAT_DELTA) == 0.5
+    assert s.get(STAT_DEF_STYLE_OVERLEECH_FLAG) == 1.0
+    assert s.get(STAT_DEF_STYLE_DEFLECT_RECENT_FLAG) == 1.0
+    assert s.get(STAT_DEF_STYLE_RESTRAINT_FLAG) == 1.0
+}
+
+test "w28a stat_keys 867..869 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+
+    assert STAT_BLOCK_WHILE_SURROUNDED == 867u16
+    assert STAT_STUN_BUILDUP_CLOSE_2M == 868u16
+    assert STAT_MAX_FIRE_RES_IF_IGNITED == 869u16
+
+    assert (STAT_BLOCK_WHILE_SURROUNDED.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_STUN_BUILDUP_CLOSE_2M.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MAX_FIRE_RES_IF_IGNITED.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_BLOCK_WHILE_SURROUNDED) == "block_while_surrounded"
+    assert stat_id_from_name("block_while_surrounded") == .Some(867u16)
+    assert resolve_gear_stat_id("block_while_surrounded") == .Some(867u16)
+
+    assert stat_name_from_id(STAT_STUN_BUILDUP_CLOSE_2M) == "stun_buildup_close_2m"
+    assert stat_id_from_name("stun_buildup_close_2m") == .Some(868u16)
+    assert resolve_gear_stat_id("stun_buildup_close_2m") == .Some(868u16)
+
+    assert stat_name_from_id(STAT_MAX_FIRE_RES_IF_IGNITED) == "max_fire_res_if_ignited"
+    assert stat_id_from_name("max_fire_res_if_ignited") == .Some(869u16)
+    assert resolve_gear_stat_id("max_fire_res_if_ignited") == .Some(869u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_BLOCK_WHILE_SURROUNDED, 15.0)
+    s.add(STAT_STUN_BUILDUP_CLOSE_2M, 25.0)
+    s.add(STAT_MAX_FIRE_RES_IF_IGNITED, 3.0)
+    assert s.get(STAT_BLOCK_WHILE_SURROUNDED) == 15.0
+    assert s.get(STAT_STUN_BUILDUP_CLOSE_2M) == 25.0
+    assert s.get(STAT_MAX_FIRE_RES_IF_IGNITED) == 3.0
+}
+
+test "w29a stat_keys 870..878 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+
+    assert STAT_BEIDAT_MANA_PER_LIFE_DENOM == 870u16
+    assert STAT_BEIDAT_ES_PER_LIFE_DENOM == 871u16
+    assert STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM == 872u16
+    assert STAT_BEIDAT_LIFE_RESERVED_PCT == 873u16
+    assert STAT_SPIRIT_PER_EMPTY_CHARM_SLOT == 874u16
+    assert STAT_CADIGANS_FORGE_FLAG == 875u16
+    assert STAT_RUINIC_HELM_AR_TO_ES_DENOM == 876u16
+    assert STAT_LIFE_REGEN_PCT_WHILE_STATIONARY == 877u16
+    assert STAT_INTIMIDATE_ON_KILL_FLAG == 878u16
+
+    assert (STAT_BEIDAT_MANA_PER_LIFE_DENOM.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_BEIDAT_ES_PER_LIFE_DENOM.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_BEIDAT_LIFE_RESERVED_PCT.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_SPIRIT_PER_EMPTY_CHARM_SLOT.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_CADIGANS_FORGE_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_RUINIC_HELM_AR_TO_ES_DENOM.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_LIFE_REGEN_PCT_WHILE_STATIONARY.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_INTIMIDATE_ON_KILL_FLAG.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_BEIDAT_MANA_PER_LIFE_DENOM) == "beidat_mana_per_life_denom"
+    assert stat_id_from_name("beidat_mana_per_life_denom") == .Some(870u16)
+    assert resolve_gear_stat_id("beidat_mana_per_life_denom") == .Some(870u16)
+
+    assert stat_name_from_id(STAT_BEIDAT_ES_PER_LIFE_DENOM) == "beidat_es_per_life_denom"
+    assert stat_id_from_name("beidat_es_per_life_denom") == .Some(871u16)
+    assert resolve_gear_stat_id("beidat_es_per_life_denom") == .Some(871u16)
+
+    assert stat_name_from_id(STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM) == "beidat_spirit_per_life_denom"
+    assert stat_id_from_name("beidat_spirit_per_life_denom") == .Some(872u16)
+    assert resolve_gear_stat_id("beidat_spirit_per_life_denom") == .Some(872u16)
+
+    assert stat_name_from_id(STAT_BEIDAT_LIFE_RESERVED_PCT) == "beidat_life_reserved_pct"
+    assert stat_id_from_name("beidat_life_reserved_pct") == .Some(873u16)
+    assert resolve_gear_stat_id("beidat_life_reserved_pct") == .Some(873u16)
+
+    assert stat_name_from_id(STAT_SPIRIT_PER_EMPTY_CHARM_SLOT) == "spirit_per_empty_charm_slot"
+    assert stat_id_from_name("spirit_per_empty_charm_slot") == .Some(874u16)
+    assert resolve_gear_stat_id("spirit_per_empty_charm_slot") == .Some(874u16)
+
+    assert stat_name_from_id(STAT_CADIGANS_FORGE_FLAG) == "cadigans_forge_flag"
+    assert stat_id_from_name("cadigans_forge_flag") == .Some(875u16)
+    assert resolve_gear_stat_id("cadigans_forge_flag") == .Some(875u16)
+
+    assert stat_name_from_id(STAT_RUINIC_HELM_AR_TO_ES_DENOM) == "ruinic_helm_ar_to_es_denom"
+    assert stat_id_from_name("ruinic_helm_ar_to_es_denom") == .Some(876u16)
+    assert resolve_gear_stat_id("ruinic_helm_ar_to_es_denom") == .Some(876u16)
+
+    assert stat_name_from_id(STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) == "life_regen_pct_while_stationary"
+    assert stat_id_from_name("life_regen_pct_while_stationary") == .Some(877u16)
+    assert resolve_gear_stat_id("life_regen_pct_while_stationary") == .Some(877u16)
+
+    assert stat_name_from_id(STAT_INTIMIDATE_ON_KILL_FLAG) == "intimidate_on_kill_flag"
+    assert stat_id_from_name("intimidate_on_kill_flag") == .Some(878u16)
+    assert resolve_gear_stat_id("intimidate_on_kill_flag") == .Some(878u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_BEIDAT_MANA_PER_LIFE_DENOM, 6.0)
+    s.add(STAT_BEIDAT_ES_PER_LIFE_DENOM, 8.0)
+    s.add(STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM, 25.0)
+    s.add(STAT_BEIDAT_LIFE_RESERVED_PCT, 25.0)
+    s.add(STAT_SPIRIT_PER_EMPTY_CHARM_SLOT, 15.0)
+    s.add(STAT_CADIGANS_FORGE_FLAG, 1.0)
+    s.add(STAT_RUINIC_HELM_AR_TO_ES_DENOM, 5.0)
+    s.add(STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, 2.0)
+    s.add(STAT_INTIMIDATE_ON_KILL_FLAG, 1.0)
+    assert s.get(STAT_BEIDAT_MANA_PER_LIFE_DENOM) == 6.0
+    assert s.get(STAT_BEIDAT_ES_PER_LIFE_DENOM) == 8.0
+    assert s.get(STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM) == 25.0
+    assert s.get(STAT_BEIDAT_LIFE_RESERVED_PCT) == 25.0
+    assert s.get(STAT_SPIRIT_PER_EMPTY_CHARM_SLOT) == 15.0
+    assert s.get(STAT_CADIGANS_FORGE_FLAG) == 1.0
+    assert s.get(STAT_RUINIC_HELM_AR_TO_ES_DENOM) == 5.0
+    assert s.get(STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) == 2.0
+    assert s.get(STAT_INTIMIDATE_ON_KILL_FLAG) == 1.0
+}
+
+test "w30a stat_keys 880..885 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+
+    assert STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE == 880u16
+    assert STAT_SHOCK_MAG_CRIT_INC == 881u16
+    assert STAT_LIGHTNING_SKILL_SPEED_INC == 882u16
+    assert STAT_MANA_FLASK_CHARGES_USED_RED == 883u16
+    assert STAT_LIFE_FLASK_CHARGES_USED_RED == 884u16
+    assert STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS == 885u16
+
+    assert (STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_SHOCK_MAG_CRIT_INC.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_LIGHTNING_SKILL_SPEED_INC.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MANA_FLASK_CHARGES_USED_RED.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_LIFE_FLASK_CHARGES_USED_RED.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE) == "wildwood_life_rec_per_5pct_missing_life"
+    assert stat_id_from_name("wildwood_life_rec_per_5pct_missing_life") == .Some(880u16)
+    assert resolve_gear_stat_id("wildwood_life_rec_per_5pct_missing_life") == .Some(880u16)
+
+    assert stat_name_from_id(STAT_SHOCK_MAG_CRIT_INC) == "shock_mag_crit_inc"
+    assert stat_id_from_name("shock_mag_crit_inc") == .Some(881u16)
+    assert resolve_gear_stat_id("shock_mag_crit_inc") == .Some(881u16)
+
+    assert stat_name_from_id(STAT_LIGHTNING_SKILL_SPEED_INC) == "lightning_skill_speed_inc"
+    assert stat_id_from_name("lightning_skill_speed_inc") == .Some(882u16)
+    assert resolve_gear_stat_id("lightning_skill_speed_inc") == .Some(882u16)
+
+    assert stat_name_from_id(STAT_MANA_FLASK_CHARGES_USED_RED) == "mana_flask_charges_used_red"
+    assert stat_id_from_name("mana_flask_charges_used_red") == .Some(883u16)
+    assert resolve_gear_stat_id("mana_flask_charges_used_red") == .Some(883u16)
+
+    assert stat_name_from_id(STAT_LIFE_FLASK_CHARGES_USED_RED) == "life_flask_charges_used_red"
+    assert stat_id_from_name("life_flask_charges_used_red") == .Some(884u16)
+    assert resolve_gear_stat_id("life_flask_charges_used_red") == .Some(884u16)
+
+    assert stat_name_from_id(STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) == "item_armour_from_armour_items"
+    assert stat_id_from_name("item_armour_from_armour_items") == .Some(885u16)
+    assert resolve_gear_stat_id("item_armour_from_armour_items") == .Some(885u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE, 10.0)
+    s.add(STAT_SHOCK_MAG_CRIT_INC, 40.0)
+    s.add(STAT_LIGHTNING_SKILL_SPEED_INC, 5.0)
+    s.add(STAT_MANA_FLASK_CHARGES_USED_RED, 15.0)
+    s.add(STAT_LIFE_FLASK_CHARGES_USED_RED, 12.0)
+    s.add(STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 2500.0)
+    assert s.get(STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE) == 10.0
+    assert s.get(STAT_SHOCK_MAG_CRIT_INC) == 40.0
+    assert s.get(STAT_LIGHTNING_SKILL_SPEED_INC) == 5.0
+    assert s.get(STAT_MANA_FLASK_CHARGES_USED_RED) == 15.0
+    assert s.get(STAT_LIFE_FLASK_CHARGES_USED_RED) == 12.0
+    assert s.get(STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) == 2500.0
+}
+
+test "w31a stat_keys 886..896 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+    assert STAT_BLOCK_CAP == 1000u64
+
+    assert STAT_META_SKILL_RES_EFF == 886u16
+    assert STAT_RES_EFF_PER_IDOL == 887u16
+    assert STAT_NO_ES_REGEN_FLAG == 888u16
+    assert STAT_EMBRACE_THE_NIGHT_FLAG == 889u16
+    assert STAT_EV_IF_ES_RECHARGE_RECENTLY == 890u16
+    assert STAT_EV_WHILE_HAS_ES == 891u16
+    assert STAT_ATK_SPEED_IF_HIT_RECENTLY == 892u16
+    assert STAT_EV_USED_LIFE_FLASK_8S == 893u16
+    assert STAT_MANA_COST_EFF_LOW_MANA == 894u16
+    assert STAT_MANA_REGEN_PCT_NOT_LOW_MANA == 895u16
+    assert STAT_INVOCATION_CRIT_MULTI == 896u16
+
+    assert (STAT_META_SKILL_RES_EFF.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_RES_EFF_PER_IDOL.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_NO_ES_REGEN_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_EMBRACE_THE_NIGHT_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_EV_IF_ES_RECHARGE_RECENTLY.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_EV_WHILE_HAS_ES.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_ATK_SPEED_IF_HIT_RECENTLY.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_EV_USED_LIFE_FLASK_8S.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MANA_COST_EFF_LOW_MANA.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MANA_REGEN_PCT_NOT_LOW_MANA.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_INVOCATION_CRIT_MULTI.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_META_SKILL_RES_EFF) == "meta_skill_res_eff"
+    assert stat_id_from_name("meta_skill_res_eff") == .Some(886u16)
+    assert resolve_gear_stat_id("meta_skill_res_eff") == .Some(886u16)
+
+    assert stat_name_from_id(STAT_RES_EFF_PER_IDOL) == "res_eff_per_idol"
+    assert stat_id_from_name("res_eff_per_idol") == .Some(887u16)
+    assert resolve_gear_stat_id("res_eff_per_idol") == .Some(887u16)
+
+    assert stat_name_from_id(STAT_NO_ES_REGEN_FLAG) == "no_es_regen_flag"
+    assert stat_id_from_name("no_es_regen_flag") == .Some(888u16)
+    assert resolve_gear_stat_id("no_es_regen_flag") == .Some(888u16)
+
+    assert stat_name_from_id(STAT_EMBRACE_THE_NIGHT_FLAG) == "embrace_the_night_flag"
+    assert stat_id_from_name("embrace_the_night_flag") == .Some(889u16)
+    assert resolve_gear_stat_id("embrace_the_night_flag") == .Some(889u16)
+
+    assert stat_name_from_id(STAT_EV_IF_ES_RECHARGE_RECENTLY) == "ev_if_es_recharge_recently"
+    assert stat_id_from_name("ev_if_es_recharge_recently") == .Some(890u16)
+    assert resolve_gear_stat_id("ev_if_es_recharge_recently") == .Some(890u16)
+
+    assert stat_name_from_id(STAT_EV_WHILE_HAS_ES) == "ev_while_has_es"
+    assert stat_id_from_name("ev_while_has_es") == .Some(891u16)
+    assert resolve_gear_stat_id("ev_while_has_es") == .Some(891u16)
+
+    assert stat_name_from_id(STAT_ATK_SPEED_IF_HIT_RECENTLY) == "atk_speed_if_hit_recently"
+    assert stat_id_from_name("atk_speed_if_hit_recently") == .Some(892u16)
+    assert resolve_gear_stat_id("atk_speed_if_hit_recently") == .Some(892u16)
+
+    assert stat_name_from_id(STAT_EV_USED_LIFE_FLASK_8S) == "ev_used_life_flask_8s"
+    assert stat_id_from_name("ev_used_life_flask_8s") == .Some(893u16)
+    assert resolve_gear_stat_id("ev_used_life_flask_8s") == .Some(893u16)
+
+    assert stat_name_from_id(STAT_MANA_COST_EFF_LOW_MANA) == "mana_cost_eff_low_mana"
+    assert stat_id_from_name("mana_cost_eff_low_mana") == .Some(894u16)
+    assert resolve_gear_stat_id("mana_cost_eff_low_mana") == .Some(894u16)
+
+    assert stat_name_from_id(STAT_MANA_REGEN_PCT_NOT_LOW_MANA) == "mana_regen_pct_not_low_mana"
+    assert stat_id_from_name("mana_regen_pct_not_low_mana") == .Some(895u16)
+    assert resolve_gear_stat_id("mana_regen_pct_not_low_mana") == .Some(895u16)
+
+    assert stat_name_from_id(STAT_INVOCATION_CRIT_MULTI) == "invocation_crit_multi"
+    assert stat_id_from_name("invocation_crit_multi") == .Some(896u16)
+    assert resolve_gear_stat_id("invocation_crit_multi") == .Some(896u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_META_SKILL_RES_EFF, 10.0)
+    s.add(STAT_RES_EFF_PER_IDOL, 4.0)
+    s.add(STAT_NO_ES_REGEN_FLAG, 1.0)
+    s.add(STAT_EMBRACE_THE_NIGHT_FLAG, 1.0)
+    s.add(STAT_EV_IF_ES_RECHARGE_RECENTLY, 30.0)
+    s.add(STAT_EV_WHILE_HAS_ES, 25.0)
+    s.add(STAT_ATK_SPEED_IF_HIT_RECENTLY, 12.0)
+    s.add(STAT_EV_USED_LIFE_FLASK_8S, 40.0)
+    s.add(STAT_MANA_COST_EFF_LOW_MANA, 15.0)
+    s.add(STAT_MANA_REGEN_PCT_NOT_LOW_MANA, 20.0)
+    s.set(STAT_INVOCATION_CRIT_MULTI, 18.0)
+    s.add(STAT_INVOCATION_CRIT_MULTI, 7.0)
+    assert s.get(STAT_META_SKILL_RES_EFF) == 10.0
+    assert s.get(STAT_RES_EFF_PER_IDOL) == 4.0
+    assert s.get(STAT_NO_ES_REGEN_FLAG) == 1.0
+    assert s.get(STAT_EMBRACE_THE_NIGHT_FLAG) == 1.0
+    assert s.get(STAT_EV_IF_ES_RECHARGE_RECENTLY) == 30.0
+    assert s.get(STAT_EV_WHILE_HAS_ES) == 25.0
+    assert s.get(STAT_ATK_SPEED_IF_HIT_RECENTLY) == 12.0
+    assert s.get(STAT_EV_USED_LIFE_FLASK_8S) == 40.0
+    assert s.get(STAT_MANA_COST_EFF_LOW_MANA) == 15.0
+    assert s.get(STAT_MANA_REGEN_PCT_NOT_LOW_MANA) == 20.0
+    assert s.get(896u16) == 25.0
+}
+
+test "Parry weapons are known by their lines, in one sentence or three" {
+    let one = LiteralItem { slot: .Offhand3, rarity: .Unique, name: "A", base_name: "B",
+        unique_lines: ["Engage applies Parried on Hit while in Off-hand Hits do not remove the Parried Debuff while in your Main Hand"] }
+    assert applies_parried(one) && keeps_parried(one)
+    one.unique_lines = ["Engage applies Parried on Hit while in Off-hand"]
+    assert applies_parried(one) && !keeps_parried(one)
+}
+
+// Workers take free ids in parallel branches, and a merge keeps both lines without a conflict.
+test "no two stats share an id" {
+    provide { std.sys.SystemFs } {
+        let path = ""
+        for up in ["pkg/", "", "../", "../../pkg/", "native/blood/pkg/"] {
+            let here = "${up}poe_types/stat_keys.blood"
+            if path == "" && std.sys.Fs.exists(here)? { path = here }
+        }
+        let owner = std.Map.new<str, str>()
+        let wrong = Vec.new<str>()
+        for line in std.sys.Fs.read_text(path)?.lines() {
+            if !line.starts_with("pub const STAT_") || !line.contains(": u16 = ") { continue }
+            let p = line.split(": u16 = ")
+            let name = p[0u64].clone()
+            let id = p[1u64].split("u16")[0u64].clone()
+            let first = owner.get(id) ?? ""
+            if first == "" { owner.insert(id, name) } else { wrong.push("${id}: ${first} and ${name}") }
+        }
+        assert owner.len() > 600u64
+        std.test.assert_eq(std.text.join(wrong, "\n"), wrong.len(), 0u64)
+    }
+}

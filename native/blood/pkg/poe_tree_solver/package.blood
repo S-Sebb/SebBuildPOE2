@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_tree_solver"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.tree_engine" }
+    ]
+}

@@ -1,0 +1,32 @@
+namespace sebbuild.poe_sim_timeline
+
+test "only kills of the past 4 seconds count, each of them, and none against a boss" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.move_speed_pct = 20.0
+    cfg.rage_iii_base_inc_as_pct = 50.0
+    cfg.on_kills = KillBonus {
+        damage: 25.0, damage_bleeding: 30.0, speed: 8.0, speed_each: 2.0, speed_cap: 20.0,
+        area: 15.0, area_each: 3.0, area_cap: 30.0, area_base: 1.2, walk: 4.0,
+    }
+    let st = TimelineState.new(cfg)
+    assert st.recent_kills(0.0) == 0i32 && kill_damage_pct(st, cfg, 0.0) == 0.0 && walk_speed_pct(st, cfg, 0.0) == 20.0
+    assert live_speed_mult(st, cfg, 0.0, 0.0, true, true) == 1.0 && live_replay(st, cfg, 0.0) == cfg.replay
+    st.note_kill(1.0, 0.0)
+    st.note_kill(2.0, 0.5)
+    assert st.recent_kills(0.5) == 0i32 && st.recent_kills(3.0) == 2i32 && st.recent_kills(5.0) == 1i32 && st.recent_kills(6.0) == 0i32
+    // Half a chance that the second one bled.
+    assert kill_damage_pct(st, cfg, 3.0) == 40.0 && kill_damage_pct(st, cfg, 6.0) == 0.0
+    assert std.f64.abs(live_speed_mult(st, cfg, 3.0, 0.0, true, true) - 1.62 / 1.5) < 1e-9
+    assert live_speed_mult(st, cfg, 3.0, 0.0, false, false) == 1.0
+    let p = live_replay(st, cfg, 3.0)
+    assert std.f64.abs(p.radius_scale - std.f64.sqrt(1.41 / 1.2)) < 1e-9 && std.f64.abs(p.hob_radius - 1.5 * std.f64.sqrt(1.35 / 1.2)) < 1e-9
+    assert walk_speed_pct(st, cfg, 3.0) == 24.0
+    cfg.walk_per_frenzy = 5.0
+    st.frenzy = 3i32
+    assert walk_speed_pct(st, cfg, 3.0) == 39.0
+    for _ in 0i32..30i32 { st.note_kill(7.0, 0.0) }
+    assert st.recent_kills(7.0) == 10i32
+    assert std.f64.abs(live_speed_mult(st, cfg, 7.0, 0.0, true, true) - 1.78 / 1.5) < 1e-9
+    st.scenario = .Boss
+    assert st.recent_kills(7.0) == 0i32
+}

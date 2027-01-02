@@ -1,0 +1,5 @@
+// Shared PoB2 TotalEHP export-gate floors & gameplay-bound XML SHA-256 hashing.
+// Implements PoB2 TotalEHP export-gate floor checks and XML hashing in pure Blood.
+namespace sebbuild.poe_mechanics
+
+pub fn pob_ehp_floor(tier: sebbuild.poe_types.StageTier) -> f64 { tier.min_ehp() }

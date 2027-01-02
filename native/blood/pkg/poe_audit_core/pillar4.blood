@@ -1,0 +1,1580 @@
+// Pillar 4 — Export & Localization Integrity.
+// Explicit `locale: ExportLocale` parameter — never sniff title/author text!
+namespace sebbuild.poe_audit_core
+
+pub fn has_balanced_braces(s: str) -> bool {
+    let depth = 0i32
+    let n = s.len()
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 123u8 { // '{'
+            depth = depth + 1i32
+        } else if b == 125u8 { // '}'
+            depth = depth - 1i32
+            if depth < 0i32 { return false }
+        }
+    }
+    depth == 0i32
+}
+
+fn is_ascii_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+fn is_ascii_alnum_or_underscore(b: u8) -> bool {
+    is_ascii_alpha(b) || (b >= 48u8 && b <= 57u8) || b == 95u8
+}
+
+fn ascii_lower_str(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? ""
+}
+
+fn is_allowed_en_token(tok: str) -> bool {
+    tok == "PoB2" || tok == "PoE2" || tok == "http" || tok == "https" || tok == "ninja" || tok == "github"
+}
+
+// Short English function/combat words flagged as unlocalized leaks (case-insensitive).
+fn is_short_eng_leak_word(low: str) -> bool {
+    match low {
+        "a" | "an" | "of" | "to" | "in" | "on" | "at" | "by" | "for" | "the"
+        | "and" | "or" | "is" | "be" | "as" | "if" | "per" | "you" | "has" | "are"
+        | "can" | "all" | "any" | "not" | "its" | "was" | "who" | "may" | "use"
+        | "hit" | "dmg" | "low" | "up" | "no" | "one" | "but" | "get" | "off"
+        | "new" | "max" | "min" | "add" | "end" | "out" | "non" | "own" | "due"
+        | "via" | "yet" | "too" | "two" | "six" | "ten" => true,
+        _ => false,
+    }
+}
+
+fn push_unique_leak(mut out: Vec<str>, w: str) {
+    if !w.is_empty() && !str_vec_contains(out.view_of(), w) && out.len() < 8u64 {
+        out.push(w.clone())
+    }
+}
+
+// Strips <...> markup tags and returns up to 8 unlocalized ASCII words:
+//   - any ASCII alpha word of length >= 4 not in `_ALLOWED_EN_TOKENS`
+//   - any short English leak word (1..3 chars) bounded by non-`[A-Za-z0-9_]`
+pub fn find_english_leaks_zh_tw(text: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let n = text.len()
+    let i = 0u64
+    let in_tag = false
+    let word = std.bytes.Bytes.with_capacity(32u64)
+    let word_start = 0u64
+    while i < n {
+        let b = text.byte(i)
+        if b == 60u8 { // '<'
+            if word.len() > 0u64 {
+                let w = word.to_str() ?? ""
+                if word.len() >= 4u64 {
+                    if !is_allowed_en_token(w) {
+                        push_unique_leak(mut out, w)
+                    }
+                } else {
+                    let prev_ok = word_start == 0u64 || !is_ascii_alnum_or_underscore(text.byte(word_start - 1u64))
+                    if prev_ok && is_short_eng_leak_word(ascii_lower_str(w)) {
+                        push_unique_leak(mut out, w)
+                    }
+                }
+                if out.len() >= 8u64 { return out }
+                word.clear()
+            }
+            in_tag = true
+        } else if b == 62u8 { // '>'
+            in_tag = false
+        } else if !in_tag {
+            if is_ascii_alpha(b) {
+                if word.len() == 0u64 {
+                    word_start = i
+                }
+                word.push_byte(b)
+            } else {
+                if word.len() > 0u64 {
+                    let w = word.to_str() ?? ""
+                    if word.len() >= 4u64 {
+                        if !is_allowed_en_token(w) {
+                            push_unique_leak(mut out, w)
+                        }
+                    } else {
+                        let prev_ok = word_start == 0u64 || !is_ascii_alnum_or_underscore(text.byte(word_start - 1u64))
+                        let next_ok = !is_ascii_alnum_or_underscore(b)
+                        if prev_ok && next_ok && is_short_eng_leak_word(ascii_lower_str(w)) {
+                            push_unique_leak(mut out, w)
+                        }
+                    }
+                    if out.len() >= 8u64 { return out }
+                    word.clear()
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    if word.len() > 0u64 {
+        let w = word.to_str() ?? ""
+        if word.len() >= 4u64 {
+            if !is_allowed_en_token(w) {
+                push_unique_leak(mut out, w)
+            }
+        } else {
+            let prev_ok = word_start == 0u64 || !is_ascii_alnum_or_underscore(text.byte(word_start - 1u64))
+            if prev_ok && is_short_eng_leak_word(ascii_lower_str(w)) {
+                push_unique_leak(mut out, w)
+            }
+        }
+    }
+    out
+}
+
+fn count_non_empty_lines(s: str) -> i32 {
+    let count = 0i32
+    let lines = s.lines()
+    for ln in lines {
+        if !ln.trim().is_empty() {
+            count = count + 1i32
+        }
+    }
+    count
+}
+
+fn is_valid_host_byte(b: u8) -> bool {
+    is_ascii_alnum_or_underscore(b) || b == 45u8 || b == 46u8 || b == 58u8
+}
+
+fn is_valid_http_url(u: str) -> bool {
+    let prefix_len = if u.starts_with("https://") {
+        8u64
+    } else if u.starts_with("http://") {
+        7u64
+    } else {
+        return false
+    }
+    let n = u.len()
+    if n <= prefix_len { return false }
+
+    // Reject any ASCII whitespace or control characters anywhere in the URL.
+    for i in prefix_len..n {
+        let b = u.byte(i)
+        if b <= 32u8 || b == 127u8 { return false }
+    }
+
+    // Parse authority up to '/', '?', or '#'.
+    let host_len = 0u64
+    let has_dot = false
+    let prev_dot = true
+    let has_alnum = false
+    for i in prefix_len..n {
+        let b = u.byte(i)
+        if b == 47u8 || b == 63u8 || b == 35u8 { // '/', '?', '#'
+            break
+        }
+        if !is_valid_host_byte(b) { return false }
+        if b == 46u8 { // '.'
+            if prev_dot { return false }
+            has_dot = true
+            prev_dot = true
+        } else {
+            prev_dot = false
+            if is_ascii_alpha(b) || (b >= 48u8 && b <= 57u8) {
+                has_alnum = true
+            }
+        }
+        host_len = host_len + 1u64
+    }
+    if host_len == 0u64 || !has_dot || !has_alnum || prev_dot { return false }
+    true
+}
+
+// Two parts of a guide may name skills that are not worn: "New" says which ones to take off,
+// and item names there and after "once you own" can hold a skill's name (Trinity, 三相戒指).
+fn skill_prose(text: str) -> str {
+    let rows = Vec.new<str>()
+    for row in text.lines() {
+        let keep = row.clone()
+        for head in ["{New:}", "{本階段更新：}", "once you own: ", "備齊這些再換："] {
+            let at = try { keep.find(head)? } catch { std.NotFound { .. } => continue }
+            keep = keep[0u64..at].clone()
+        }
+        rows.push(keep)
+    }
+    std.text.join(rows, "\n")
+}
+
+pub fn audit_pillar_4_doc(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    doc: Pillar4BuildDoc,
+    locale: sebbuild.poe_types.ExportLocale,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let st = sr.state
+    let sname = sr.stage_name
+
+    // 4.1 Balanced braces & description line cap <= 8 & URL link
+    if !has_balanced_braces(doc.description) {
+        push_finding(mut findings, 4i32, .Critical, sname, "UNBALANCED_BRACES", ".build description has unbalanced {} braces")
+    }
+    let n_lines = count_non_empty_lines(doc.description)
+    if n_lines > 8i32 {
+        push_finding(
+            mut findings,
+            4i32,
+            .High,
+            sname,
+            "DESCRIPTION_TOO_LONG",
+            ".build description has $n_lines lines (max 8)",
+        )
+    }
+    let trimmed_link = doc.link.trim()
+    if trimmed_link.is_empty() {
+        if !doc.allow_empty_pob_link {
+            push_finding(mut findings, 4i32, .High, sname, "MISSING_POB_LINK", ".build link is missing")
+        }
+    } else if !is_valid_http_url(trimmed_link) {
+        push_finding(mut findings, 4i32, .High, sname, "INVALID_POB_LINK", ".build link is malformed or non-URL")
+    }
+
+    // 4.2 Stale skill prose check
+    let equipped_names = Vec.new<str>()
+    for sk in st.skills {
+        if sk.enabled { equipped_names.push(sk.name.clone()) }
+    }
+    let prose = skill_prose(doc.description)
+    for stale_sk in doc.known_unequipped_skills {
+        if !str_vec_contains(equipped_names.view_of(), stale_sk) && prose.contains(stale_sk) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "STALE_PROSE_SKILL",
+                ".build prose mentions skill '$stale_sk' which is NOT equipped on skill bar",
+            )
+        }
+    }
+
+    // 4.3 Skills cross-check: BuildState vs .build doc
+    for eq_name in equipped_names {
+        if !str_vec_contains(doc.skill_names.view_of(), eq_name) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_SKILLS_MISMATCH",
+                ".build skills array is missing equipped skill '$eq_name'",
+            )
+        }
+    }
+    for ds in doc.skill_names {
+        if !str_vec_contains(equipped_names.view_of(), ds) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_EXTRA_SKILL",
+                ".build skills array contains extra unequipped skill '$ds'",
+            )
+        }
+    }
+
+    // 4.4 Items cross-check: BuildState vs .build doc (multiset parity so duplicate bases/uniques match count)
+    let expected_items = Vec.new<str>()
+    for it in st.items {
+        let key = if it.rarity == .Unique { it.name.clone() } else { it.base_name.clone() }
+        expected_items.push(key)
+    }
+    let (missing_items, extra_items) = support_multiset_diff(expected_items.view_of(), doc.item_names.view_of())
+    for exp_nm in missing_items {
+        let ce = count_str_occurrences(expected_items.view_of(), exp_nm)
+        let cg = count_str_occurrences(doc.item_names.view_of(), exp_nm)
+        let msg = if ce > 1i32 || cg > 0i32 {
+            ".build inventory is missing expected item '$exp_nm' (expected $ce, found $cg)"
+        } else {
+            ".build inventory is missing expected item '$exp_nm'"
+        }
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "BUILD_ITEMS_MISMATCH",
+            msg,
+        )
+    }
+    for din in extra_items {
+        let ce = count_str_occurrences(expected_items.view_of(), din)
+        let cg = count_str_occurrences(doc.item_names.view_of(), din)
+        let msg = if ce > 0i32 || cg > 1i32 {
+            ".build inventory contains unexpected/extra item '$din' (expected $ce, found $cg)"
+        } else {
+            ".build inventory contains unexpected/extra item '$din'"
+        }
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "BUILD_EXTRA_ITEM",
+            msg,
+        )
+    }
+
+    // 4.5 Passives cross-check: BuildState vs .build doc
+    let expected_nids = Vec.new<i32>()
+    for n in st.shared_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    for n in st.ws1_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    for n in st.ws2_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    for n in st.disconnected_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    for n in st.asc_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    let missing_p = 0i32
+    for nid in expected_nids {
+        if !i32_vec_contains(doc.passive_ids.view_of(), nid) {
+            missing_p = missing_p + 1i32
+        }
+    }
+    if missing_p > 0i32 {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "BUILD_PASSIVES_MISMATCH",
+            ".build passives missing $missing_p allocated passive/mastery node(s)",
+        )
+    }
+    let extra_p = 0i32
+    for pid in doc.passive_ids {
+        if !i32_vec_contains(expected_nids.view_of(), pid) && !i32_vec_contains(st.ws3_nodes.view_of(), pid) {
+            extra_p = extra_p + 1i32
+        }
+    }
+    if extra_p > 0i32 {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "BUILD_EXTRA_PASSIVE",
+            ".build passives contains $extra_p extra unallocated passive(s)",
+        )
+    }
+    if doc.has_ws_passive_split {
+        check_build_doc_ws_passive_split(st, sname, doc, mut findings)
+    }
+
+    // 4.6 zh_TW localization leak check — Driven by explicit `locale` param!
+    if locale == .ZhTw {
+        let leaks = find_english_leaks_zh_tw(doc.description)
+        if leaks.len() < 8u64 {
+            for blob in doc.tooltip_blobs {
+                let more = find_english_leaks_zh_tw(blob)
+                for w in more {
+                    if !str_vec_contains(leaks.view_of(), w) {
+                        leaks.push(w.clone())
+                        if leaks.len() >= 8u64 { break }
+                    }
+                }
+                if leaks.len() >= 8u64 { break }
+            }
+        }
+        if !leaks.is_empty() {
+            let joined = std.text.join(leaks, ", ")
+            push_finding(
+                mut findings,
+                4i32,
+                .High,
+                sname,
+                "UNLOCALIZED_ZH_TW",
+                "zh_TW .build text contains unlocalized English word(s): [$joined]",
+            )
+        }
+    }
+}
+
+fn format_i32_sample(xs: [i32]) -> str {
+    let sample = Vec.new<str>()
+    let lim = if xs.len() < 5u64 { xs.len() } else { 5u64 }
+    for i in 0u64..lim {
+        sample.push("${xs[i]}")
+    }
+    std.text.join(sample, ", ")
+}
+
+// Mirrors poe_export/exporter.blood:is_mastery_node_id / should_strip_mastery_node.
+fn is_audit_mastery_node_id(nid: i32) -> bool {
+    match nid {
+        46444i32 | 13437i32 | 32805i32 | 26196i32 | 33319i32 | 40316i32 | 51065i32 | 55417i32 => true,
+        _ => false,
+    }
+}
+
+fn has_manifold_master_in_state(st: sebbuild.poe_types.BuildState) -> bool {
+    i32_vec_contains(st.asc_nodes.view_of(), NODE_MANIFOLD_MASTER_AUDIT)
+        || i32_vec_contains(st.shared_nodes.view_of(), NODE_MANIFOLD_MASTER_AUDIT)
+}
+
+fn should_exclude_asc_mastery_node(nid: i32, has_mm: bool) -> bool {
+    if has_mm && is_manifold_master_weapon_mastery_id(nid) {
+        return false
+    }
+    is_audit_mastery_node_id(nid)
+}
+
+fn is_node_allocated_in_state(st: sebbuild.poe_types.BuildState, nid: i32) -> bool {
+    i32_vec_contains(st.shared_nodes.view_of(), nid)
+        || i32_vec_contains(st.ws1_nodes.view_of(), nid)
+        || i32_vec_contains(st.ws2_nodes.view_of(), nid)
+        || i32_vec_contains(st.ws3_nodes.view_of(), nid)
+        || i32_vec_contains(st.asc_nodes.view_of(), nid)
+        || i32_vec_contains(st.disconnected_nodes.view_of(), nid)
+}
+
+fn check_xml_ws_passive_set(
+    sname: str,
+    ws_label: str,
+    exp_nodes: [i32],
+    got_nodes: [i32],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let missing = Vec.new<i32>()
+    let seen_m = Set.new<i32>()
+    for nid in exp_nodes {
+        if !i32_vec_contains(got_nodes, nid) && seen_m.insert(nid) {
+            missing.push(nid)
+        }
+    }
+    if !missing.is_empty() {
+        let s_joined = format_i32_sample(missing.view_of())
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_WS_PASSIVES_MISMATCH",
+            "PoB2 XML $ws_label missing ${missing.len()} passive node(s): [$s_joined]",
+        )
+    }
+    let extra = Vec.new<i32>()
+    let seen_e = Set.new<i32>()
+    for nid in got_nodes {
+        if !i32_vec_contains(exp_nodes, nid) && seen_e.insert(nid) {
+            extra.push(nid)
+        }
+    }
+    if !extra.is_empty() {
+        let s_joined = format_i32_sample(extra.view_of())
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_WS_EXTRA_PASSIVE",
+            "PoB2 XML $ws_label contains ${extra.len()} unexpected passive node(s): [$s_joined]",
+        )
+    }
+}
+
+priv fn format_xml_attr_buckets(in_str: bool, in_dex: bool, in_int: bool) -> str {
+    let parts = Vec.new<str>()
+    if in_str { parts.push("str") }
+    if in_dex { parts.push("dex") }
+    if in_int { parts.push("int") }
+    if parts.is_empty() {
+        "none"
+    } else {
+        std.text.join(parts, "+")
+    }
+}
+
+fn check_xml_choice_overrides(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    xs: Pillar4XmlStage,
+    has_mm: bool,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let has_me = !xs.mastery_node_effects.is_empty()
+
+    // Fold travel_attrs keeping last entry per node ID (matches pob_xml.blood:720).
+    let attr_map = Map.new<i32, sebbuild.poe_types.TravelAttr>()
+    let attr_order = Vec.new<i32>()
+    let seen_attr_nids = Set.new<i32>()
+    for (nid, attr) in st.travel_attrs {
+        if seen_attr_nids.insert(nid) {
+            attr_order.push(nid)
+        }
+        attr_map.insert(nid, attr)
+    }
+
+    for nid in attr_order {
+        if !is_node_allocated_in_state(st, nid) { continue }
+        let attr_opt = attr_map.lookup(nid)
+        let attr = match attr_opt {
+            .Some(a) => a,
+            .None => continue,
+        }
+        let in_str = i32_vec_contains(xs.str_override_nodes.view_of(), nid)
+        let in_dex = i32_vec_contains(xs.dex_override_nodes.view_of(), nid)
+        let in_int = i32_vec_contains(xs.int_override_nodes.view_of(), nid)
+        let bucket_ok = match attr {
+            .Str => in_str && !in_dex && !in_int,
+            .Dex => in_dex && !in_str && !in_int,
+            .Int => in_int && !in_str && !in_dex,
+            .Dmg => !in_str && !in_dex && !in_int,
+        }
+        let exp_eff = attr.effect_id().to_i32()
+        let me_ok = true
+        let other_effs = Vec.new<i32>()
+        if has_me {
+            let found_exp = false
+            for (mn, me) in xs.mastery_node_effects {
+                if mn != nid { continue }
+                if me == exp_eff {
+                    found_exp = true
+                } else if !i32_vec_contains(other_effs.view_of(), me) {
+                    other_effs.push(me)
+                }
+            }
+            me_ok = found_exp && other_effs.is_empty()
+        }
+        if !bucket_ok || !me_ok {
+            let exp_name = attr.as_str()
+            let got_buckets = format_xml_attr_buckets(in_str, in_dex, in_int)
+            if !me_ok {
+                let eff_sample = if other_effs.is_empty() { "missing" } else { format_i32_sample(other_effs.view_of()) }
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "XML_ATTR_CHOICE_MISMATCH",
+                    "PoB2 XML attribute override mismatch on node $nid: expected $exp_name (effect $exp_eff), AttributeOverride=[$got_buckets], masteryEffects=[$eff_sample]",
+                )
+            } else {
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "XML_ATTR_CHOICE_MISMATCH",
+                    "PoB2 XML attribute override mismatch on node $nid: expected $exp_name, AttributeOverride=[$got_buckets]",
+                )
+            }
+        }
+    }
+
+    let seen_asc = Set.new<(i32, i32)>()
+    for (cnid, ceff) in st.asc_choices {
+        if ceff <= 0i32 { continue }
+        if !seen_asc.insert((cnid, ceff)) { continue }
+        if should_exclude_asc_mastery_node(cnid, has_mm) { continue }
+        if !is_node_allocated_in_state(st, cnid) { continue }
+        let found_me_exact = false
+        let other_me_effs = Vec.new<i32>()
+        for (mn, me) in xs.mastery_node_effects {
+            if mn != cnid { continue }
+            if me == ceff {
+                found_me_exact = true
+            } else if !i32_vec_contains(other_me_effs.view_of(), me) {
+                other_me_effs.push(me)
+            }
+        }
+        let found_vo_exact = false
+        let other_vo_effs = Vec.new<i32>()
+        for (vn, ve) in xs.variant_override_effects {
+            if vn != cnid { continue }
+            if ve == ceff {
+                found_vo_exact = true
+            } else if !i32_vec_contains(other_vo_effs.view_of(), ve) {
+                other_vo_effs.push(ve)
+            }
+        }
+        let choice_ok = (found_me_exact || found_vo_exact) && other_me_effs.is_empty() && other_vo_effs.is_empty()
+        if !choice_ok {
+            let me_sample = if other_me_effs.is_empty() {
+                if found_me_exact { "$ceff" } else { "missing" }
+            } else {
+                format_i32_sample(other_me_effs.view_of())
+            }
+            let vo_sample = if other_vo_effs.is_empty() {
+                if found_vo_exact { "$ceff" } else { "missing" }
+            } else {
+                format_i32_sample(other_vo_effs.view_of())
+            }
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "XML_ASC_CHOICE_MISMATCH",
+                "PoB2 XML ascendancy/variant choice mismatch on node $cnid: expected effect $ceff, masteryEffects=[$me_sample], VariantOverride=[$vo_sample]",
+            )
+        }
+    }
+}
+
+priv fn format_doc_ws_buckets(in_shared: bool, in_ws1: bool, in_ws2: bool, in_ws3: bool) -> str {
+    let parts = Vec.new<str>()
+    if in_shared { parts.push("shared") }
+    if in_ws1 { parts.push("ws1") }
+    if in_ws2 { parts.push("ws2") }
+    if in_ws3 { parts.push("ws3") }
+    if parts.is_empty() {
+        "missing"
+    } else {
+        std.text.join(parts, "+")
+    }
+}
+
+fn check_build_doc_ws_passive_split(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    doc: Pillar4BuildDoc,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let shared_set = Set.new<i32>()
+    let ws1_set = Set.new<i32>()
+    let ws2_set = Set.new<i32>()
+    let ws3_set = Set.new<i32>()
+    let assigned = Set.new<i32>()
+    // Precedence matches exporter.blood:4459-4475:
+    // shared_nodes -> asc_nodes -> disconnected_nodes -> ws1_nodes -> ws2_nodes -> ws3_nodes.
+    for n in st.shared_nodes {
+        if assigned.insert(n) { shared_set.insert(n) }
+    }
+    for n in st.asc_nodes {
+        if assigned.insert(n) { shared_set.insert(n) }
+    }
+    for n in st.disconnected_nodes {
+        if assigned.insert(n) { shared_set.insert(n) }
+    }
+    for n in st.ws1_nodes {
+        if assigned.insert(n) { ws1_set.insert(n) }
+    }
+    for n in st.ws2_nodes {
+        if assigned.insert(n) { ws2_set.insert(n) }
+    }
+    for n in st.ws3_nodes {
+        if assigned.insert(n) { ws3_set.insert(n) }
+    }
+
+    let doc_shared = Set.new<i32>()
+    let doc_ws1 = Set.new<i32>()
+    let doc_ws2 = Set.new<i32>()
+    let doc_ws3 = Set.new<i32>()
+    let doc_all = Vec.new<i32>()
+    let seen_doc = Set.new<i32>()
+    for n in doc.shared_passive_ids {
+        doc_shared.insert(n)
+        if seen_doc.insert(n) { doc_all.push(n) }
+    }
+    for n in doc.ws1_passive_ids {
+        doc_ws1.insert(n)
+        if seen_doc.insert(n) { doc_all.push(n) }
+    }
+    for n in doc.ws2_passive_ids {
+        doc_ws2.insert(n)
+        if seen_doc.insert(n) { doc_all.push(n) }
+    }
+    for n in doc.ws3_passive_ids {
+        doc_ws3.insert(n)
+        if seen_doc.insert(n) { doc_all.push(n) }
+    }
+
+    let reported = Set.new<i32>()
+    for nid in doc_all {
+        let in_s = doc_shared.contains(nid)
+        let in_1 = doc_ws1.contains(nid)
+        let in_2 = doc_ws2.contains(nid)
+        let in_3 = doc_ws3.contains(nid)
+        let exp_s = shared_set.contains(nid)
+        let exp_1 = ws1_set.contains(nid)
+        let exp_2 = ws2_set.contains(nid)
+        let exp_3 = ws3_set.contains(nid)
+        if in_s != exp_s || in_1 != exp_1 || in_2 != exp_2 || in_3 != exp_3 {
+            reported.insert(nid)
+            let exp_label = if exp_s {
+                "shared"
+            } else if exp_1 {
+                "ws1"
+            } else if exp_2 {
+                "ws2"
+            } else if exp_3 {
+                "ws3"
+            } else {
+                "unallocated"
+            }
+            let got_label = format_doc_ws_buckets(in_s, in_1, in_2, in_3)
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_WS_PASSIVE_MISMATCH",
+                ".build passive node $nid weapon_set mismatch: expected $exp_label, got $got_label",
+            )
+        }
+    }
+
+    for nid in st.shared_nodes {
+        if !seen_doc.contains(nid) && reported.insert(nid) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_WS_PASSIVE_MISMATCH",
+                ".build passive node $nid weapon_set mismatch: expected shared, got missing",
+            )
+        }
+    }
+    for nid in st.ws1_nodes {
+        if !seen_doc.contains(nid) && reported.insert(nid) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_WS_PASSIVE_MISMATCH",
+                ".build passive node $nid weapon_set mismatch: expected ws1, got missing",
+            )
+        }
+    }
+    for nid in st.ws2_nodes {
+        if !seen_doc.contains(nid) && reported.insert(nid) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_WS_PASSIVE_MISMATCH",
+                ".build passive node $nid weapon_set mismatch: expected ws2, got missing",
+            )
+        }
+    }
+    if !doc.ws3_passive_ids.is_empty() {
+        for nid in st.ws3_nodes {
+            if !seen_doc.contains(nid) && reported.insert(nid) {
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "BUILD_WS_PASSIVE_MISMATCH",
+                    ".build passive node $nid weapon_set mismatch: expected ws3, got missing",
+                )
+            }
+        }
+    }
+}
+
+pub fn check_xml_class_identity_with_internal(
+    sname: str,
+    xs: Pillar4XmlStage,
+    expected_class_id: i32,
+    expected_class_internal_id: str,
+    expected_ascend_class_id: i32,
+    expected_ascendancy_internal_id: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if !xs.xml_valid || (!xs.has_class_identity && !xs.enforce_class_identity) { return }
+    let has_expected_class = expected_class_id >= 0i32 || !expected_class_internal_id.is_empty()
+    let has_expected_asc = expected_ascend_class_id >= 0i32 || !expected_ascendancy_internal_id.is_empty()
+    if !has_expected_class && !has_expected_asc { return }
+    if expected_class_id >= 0i32 && xs.class_id != expected_class_id {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML classId ${xs.class_id} != expected $expected_class_id",
+        )
+    }
+    if expected_ascend_class_id >= 0i32 && xs.ascend_class_id != expected_ascend_class_id {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML ascendClassId ${xs.ascend_class_id} != expected $expected_ascend_class_id",
+        )
+    }
+    if !expected_ascendancy_internal_id.is_empty() && xs.ascendancy_internal_id != expected_ascendancy_internal_id {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML ascendancyInternalId '${xs.ascendancy_internal_id}' != expected '$expected_ascendancy_internal_id'",
+        )
+    }
+    if !expected_class_internal_id.is_empty() && !xs.class_internal_id.is_empty() && xs.class_internal_id != expected_class_internal_id {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML classInternalId '${xs.class_internal_id}' != expected '$expected_class_internal_id'",
+        )
+    } else if !expected_class_internal_id.is_empty() && xs.enforce_class_identity && xs.class_internal_id.is_empty() {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "XML_CLASS_IDENTITY_MISMATCH",
+            "PoB2 XML classInternalId '${xs.class_internal_id}' != expected '$expected_class_internal_id'",
+        )
+    }
+}
+
+pub fn check_xml_class_identity(
+    sname: str,
+    xs: Pillar4XmlStage,
+    expected_class_id: i32,
+    expected_ascend_class_id: i32,
+    expected_ascendancy_internal_id: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    check_xml_class_identity_with_internal(
+        sname,
+        xs,
+        expected_class_id,
+        "",
+        expected_ascend_class_id,
+        expected_ascendancy_internal_id,
+        mut findings,
+    )
+}
+
+pub fn audit_pillar_4_xml_with_contexts(
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    stage_contexts: [StageAuditContext],
+    xml_stages: [Pillar4XmlStage],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    audit_pillar_4_xml(stages, xml_stages, mut findings)
+    let lim = if stages.len() < xml_stages.len() { stages.len() } else { xml_stages.len() }
+    for i in 0u64..lim {
+        if i >= stage_contexts.len() { break }
+        let ctx = stage_contexts[i]
+        check_xml_class_identity_with_internal(
+            stages[i].stage_name,
+            xml_stages[i],
+            ctx.expected_class_id,
+            ctx.expected_class_internal_id,
+            ctx.expected_ascend_class_id,
+            ctx.expected_ascendancy_internal_id,
+            mut findings,
+        )
+    }
+}
+
+pub fn audit_pillar_4_xml(
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    xml_stages: [Pillar4XmlStage],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if xml_stages.is_empty() { return }
+    if xml_stages.len() != stages.len() {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            "Pack",
+            "XML_SPEC_COUNT_MISMATCH",
+            "PoB2 XML has ${xml_stages.len()} stage specs, expected ${stages.len()}",
+        )
+    }
+    let lim = if stages.len() < xml_stages.len() { stages.len() } else { xml_stages.len() }
+    for i in 0u64..lim {
+        let sr = stages[i]
+        let st = sr.state
+        let xs = xml_stages[i]
+        let sname = sr.stage_name
+        if !xs.xml_valid {
+            push_finding(mut findings, 4i32, .Critical, sname, "INVALID_POB_XML", "PoB2 XML validation failed for $sname")
+            continue
+        }
+        let expected_item_count = 0i32
+        for it in st.items {
+            match it.slot {
+                .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => {},
+                _ => expected_item_count = expected_item_count + 1i32,
+            }
+        }
+        if xs.item_count < expected_item_count {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "XML_ITEMS_MISSING",
+                "PoB2 XML has ${xs.item_count} equipped items, expected $expected_item_count",
+            )
+        }
+        // Passives (shared, ws1, ws2, non-excluded asc_nodes, disconnected_nodes)
+        let has_mm = has_manifold_master_in_state(st)
+        let missing_nids = Vec.new<i32>()
+        let seen_miss = Set.new<i32>()
+        for n in st.shared_nodes {
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
+        }
+        for n in st.ws1_nodes {
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
+        }
+        for n in st.ws2_nodes {
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
+        }
+        for n in st.asc_nodes {
+            if should_exclude_asc_mastery_node(n, has_mm) { continue }
+            let in_xml_nodes = i32_vec_contains(xs.passive_ids.view_of(), n)
+            let is_free_mm = has_mm && is_manifold_master_weapon_mastery_id(n)
+            let in_xml_ws = is_free_mm && (
+                i32_vec_contains(xs.ws1_nodes.view_of(), n)
+                || i32_vec_contains(xs.ws2_nodes.view_of(), n)
+                || i32_vec_contains(xs.ws3_nodes.view_of(), n)
+            )
+            if !in_xml_nodes && !in_xml_ws && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
+        }
+        for n in st.disconnected_nodes {
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) && seen_miss.insert(n) {
+                missing_nids.push(n)
+            }
+        }
+        if !missing_nids.is_empty() {
+            let s_joined = format_i32_sample(missing_nids.view_of())
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "XML_PASSIVES_MISMATCH",
+                "PoB2 XML missing ${missing_nids.len()} passive/mastery node(s): [$s_joined]",
+            )
+        }
+        if xs.has_ws_split {
+            check_xml_ws_passive_set(sname, "WeaponSet1", st.ws1_nodes.view_of(), xs.ws1_nodes.view_of(), mut findings)
+            check_xml_ws_passive_set(sname, "WeaponSet2", st.ws2_nodes.view_of(), xs.ws2_nodes.view_of(), mut findings)
+            if !xs.ws3_nodes.is_empty() {
+                check_xml_ws_passive_set(sname, "WeaponSet3", st.ws3_nodes.view_of(), xs.ws3_nodes.view_of(), mut findings)
+            }
+        }
+        if xs.has_choice_overrides {
+            check_xml_choice_overrides(st, sname, xs, has_mm, mut findings)
+        }
+        // Skills, weapon-set masks & supports (4-tier occurrence-aware matching so duplicate names match cleanly)
+        let has_xml_supports = xs.skill_supports.len() == xs.skill_names.len() && !xs.skill_names.is_empty()
+        let raw_exp = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        for sk in st.skills {
+            if !sk.enabled { continue }
+            if (sk.weapon_sets_mask & 3u8) == 0u8 { continue }
+            raw_exp.push(sk.clone())
+        }
+        let (exp_skills, _exp_children) = fold_triggered_skills_for_xml(raw_exp.view_of())
+        let xml_skill_entries = Vec.with_capacity<XmlSkillEntry>(xs.skill_names.len())
+        let xml_has_mask = Vec.with_capacity<bool>(xs.skill_names.len())
+        for j in 0u64..xs.skill_names.len() {
+            let has_m = j < xs.skill_ws_masks.len()
+            let ws_m = if has_m { xs.skill_ws_masks[j] } else { 0u8 }
+            let sups_j: Vec<str> = if has_xml_supports { xs.skill_supports[j].clone() } else { [] }
+            xml_skill_entries.push(XmlSkillEntry {
+                name: xs.skill_names[j].clone(),
+                supports: sups_j,
+                ws_mask: ws_m,
+            })
+            xml_has_mask.push(has_m)
+        }
+        let (eff_xml_skills, eff_has_mask) = coalesce_disjoint_xml_skills(
+            exp_skills.view_of(),
+            xml_skill_entries.view_of(),
+            xml_has_mask.view_of(),
+            has_xml_supports,
+        )
+        let (matched_indices, _used_xml) = match_xml_skill_indices(
+            exp_skills.view_of(),
+            eff_xml_skills.view_of(),
+            has_xml_supports,
+        )
+        for ei in 0u64..exp_skills.len() {
+            let sk = exp_skills[ei]
+            let exp_mask = sk.weapon_sets_mask & 3u8
+            let found_idx = matched_indices[ei]
+            if found_idx < 0i32 {
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "XML_SKILLS_MISMATCH",
+                    "PoB2 XML missing equipped skill '${sk.name}'",
+                )
+            } else {
+                let matched_u = found_idx.to_u64()
+                if has_xml_supports && !supports_multiset_eq(sk.supports.view_of(), eff_xml_skills[matched_u].supports.view_of()) {
+                    let (miss_s, extra_s) = support_multiset_diff(sk.supports.view_of(), eff_xml_skills[matched_u].supports.view_of())
+                    if !miss_s.is_empty() || !extra_s.is_empty() {
+                        let mj = std.text.join(miss_s, ", ")
+                        let ej = std.text.join(extra_s, ", ")
+                        push_finding(
+                            mut findings,
+                            4i32,
+                            .Critical,
+                            sname,
+                            "XML_SUPPORTS_MISMATCH",
+                            "PoB2 XML skill '${sk.name}' support mismatch: missing=[$mj], extra=[$ej]",
+                        )
+                    }
+                }
+                if eff_has_mask[matched_u] {
+                    let got_mask = eff_xml_skills[matched_u].ws_mask & 3u8
+                    if got_mask != exp_mask {
+                        push_finding(
+                            mut findings,
+                            4i32,
+                            .Critical,
+                            sname,
+                            "XML_WEAPON_SET_MISMATCH",
+                            "PoB2 XML skill '${sk.name}' set mask $got_mask != expected $exp_mask",
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Additive Pillar 4 XML & .build parity helpers
+// ---------------------------------------------------------------------------
+
+fn canonical_pob_slot_key(raw: str) -> str {
+    let t = raw.trim()
+    match t {
+        "Weapon 1" | "Weapon1" => "Weapon1",
+        "Weapon 2" | "Offhand1" => "Offhand1",
+        "Weapon 1 Swap" | "Weapon2" => "Weapon2",
+        "Weapon 2 Swap" | "Offhand2" => "Offhand2",
+        "Weapon 3" | "Weapon3" => "Weapon3",
+        "Weapon 3 Swap" | "Offhand3" => "Offhand3",
+        "Body Armour" | "BodyArmour1" | "Body" => "Body",
+        "Helmet" | "Helm1" => "Helmet",
+        "Gloves" | "Gloves1" => "Gloves",
+        "Boots" | "Boots1" => "Boots",
+        "Amulet" | "Amulet1" => "Amulet",
+        "Ring 1" | "Ring1" => "Ring1",
+        "Ring 2" | "Ring2" => "Ring2",
+        "Belt" | "Belt1" => "Belt",
+        "Flask 1" | "LifeFlask1" => "LifeFlask1",
+        "Flask 2" | "ManaFlask1" => "ManaFlask1",
+        "Charm 1" | "Charm1" => "Charm1",
+        "Charm 2" | "Charm2" => "Charm2",
+        "Charm 3" | "Charm3" => "Charm3",
+        _ => t.clone(),
+    }
+}
+
+fn count_str_occurrences(xs: [str], target: str) -> i32 {
+    let c = 0i32
+    for x in xs {
+        if x == target { c = c + 1i32 }
+    }
+    c
+}
+
+fn supports_multiset_eq(a: [str], b: [str]) -> bool {
+    if a.len() != b.len() { return false }
+    for x in a {
+        if count_str_occurrences(a, x) != count_str_occurrences(b, x) {
+            return false
+        }
+    }
+    true
+}
+
+fn support_multiset_diff(exp: [str], got: [str]) -> (Vec<str>, Vec<str>) {
+    let missing = Vec.new<str>()
+    let extra = Vec.new<str>()
+    let seen_e = Vec.new<str>()
+    for x in exp {
+        if str_vec_contains(seen_e.view_of(), x) { continue }
+        seen_e.push(x.clone())
+        let ce = count_str_occurrences(exp, x)
+        let cg = count_str_occurrences(got, x)
+        if ce > cg {
+            for _k in 0i32..(ce - cg) {
+                missing.push(x.clone())
+            }
+        }
+    }
+    let seen_g = Vec.new<str>()
+    for y in got {
+        if str_vec_contains(seen_g.view_of(), y) { continue }
+        seen_g.push(y.clone())
+        let ce = count_str_occurrences(exp, y)
+        let cg = count_str_occurrences(got, y)
+        if cg > ce {
+            for _k in 0i32..(cg - ce) {
+                extra.push(y.clone())
+            }
+        }
+    }
+    (missing, extra)
+}
+
+// Mirrors poe_export_core/pob_xml.blood:find_meta_host_index: an enabled skill
+// with non-empty `triggered_by` folds inside its enabled, non-triggered host
+// `<Skill>` group when their weapon-set masks overlap.
+pub fn find_triggered_host_index(
+    skills: [sebbuild.poe_types.EquippedSkill],
+    child_idx: u64,
+) -> Option<u64> {
+    let child = skills[child_idx]
+    let trig_key = sebbuild.poe_types.norm_key(child.triggered_by)
+    if trig_key.is_empty() || !child.enabled {
+        return .None
+    }
+    let child_ws = child.weapon_sets_mask & 3u8
+    for hi in 0u64..skills.len() {
+        if hi == child_idx { continue }
+        let host = skills[hi]
+        if !host.enabled { continue }
+        // Prevent chained/cyclic absorption.
+        if !sebbuild.poe_types.norm_key(host.triggered_by).is_empty() { continue }
+        if sebbuild.poe_types.norm_key(host.name) != trig_key { continue }
+        let host_ws = host.weapon_sets_mask & 3u8
+        if (host_ws & child_ws) == 0u8 { continue }
+        return .Some(hi)
+    }
+    .None
+}
+
+// Folds `triggered_by` child skills (e.g. a Curse inside Blasphemy or a spell
+// inside Cast on Critical) into their host skill's expected `<Gem>` list so
+// XML-vs-state parity matches PoB2's socketed `<Skill>` grouping without
+// loosening mismatch detection for unlinked or wrong skills/supports.
+pub fn fold_triggered_skills_for_xml(
+    raw_exp: [sebbuild.poe_types.EquippedSkill],
+) -> (Vec<sebbuild.poe_types.EquippedSkill>, Vec<Vec<sebbuild.poe_types.EquippedSkill>>) {
+    let parent_of = Vec.with_capacity<Option<u64>>(raw_exp.len())
+    for i in 0u64..raw_exp.len() {
+        parent_of.push(find_triggered_host_index(raw_exp, i))
+    }
+    let folded = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    let children_per_host = Vec.new<Vec<sebbuild.poe_types.EquippedSkill>>()
+    for hi in 0u64..raw_exp.len() {
+        if parent_of[hi] is .Some(_) { continue }
+        let host = raw_exp[hi].clone()
+        let children = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        let has_children = for ci in 0u64..raw_exp.len() {
+            match parent_of[ci] {
+                .Some(p) => if p == hi { break true },
+                .None => {},
+            }
+        } else { false }
+        if has_children {
+            let seen = Set.new<str>()
+            let _ = seen.insert(sebbuild.poe_types.norm_key(host.name))
+            for s in host.supports.view_of() {
+                let _ = seen.insert(sebbuild.poe_types.norm_key(s))
+            }
+            for ci in 0u64..raw_exp.len() {
+                let is_child = match parent_of[ci] {
+                    .Some(p) => p == hi,
+                    .None => false,
+                }
+                if !is_child { continue }
+                let child = raw_exp[ci].clone()
+                if seen.insert(sebbuild.poe_types.norm_key(child.name)) {
+                    host.supports.push(child.name.clone())
+                }
+                children.push(child.clone())
+                for csup in child.supports.view_of() {
+                    if seen.insert(sebbuild.poe_types.norm_key(csup)) {
+                        host.supports.push(csup.clone())
+                    }
+                }
+            }
+        }
+        folded.push(host)
+        children_per_host.push(children)
+    }
+    (folded, children_per_host)
+}
+
+fn match_xml_skill_indices(
+    exp_skills: [sebbuild.poe_types.EquippedSkill],
+    xml_skills: [XmlSkillEntry],
+    check_supports: bool,
+) -> (Vec<i32>, Vec<bool>) {
+    let matched = Vec.filled<i32>(exp_skills.len(), -1i32)
+    let used = Vec.filled<bool>(xml_skills.len(), false)
+    // Pass 0: name + ws_mask + supports
+    // Pass 1: name + ws_mask
+    // Pass 2: name + supports
+    // Pass 3: name only
+    for pass in 0i32..4i32 {
+        if !check_supports && (pass == 0i32 || pass == 2i32) {
+            continue
+        }
+        for ei in 0u64..exp_skills.len() {
+            if matched[ei] >= 0i32 { continue }
+            let sk = exp_skills[ei]
+            let exp_mask = sk.weapon_sets_mask & 3u8
+            let exp_sups = sk.supports.view_of()
+            for j in 0u64..xml_skills.len() {
+                if used[j] { continue }
+                let xs = xml_skills[j]
+                if xs.name != sk.name { continue }
+                let mask_ok = (xs.ws_mask & 3u8) == exp_mask
+                let sups_ok = check_supports && supports_multiset_eq(exp_sups, xs.supports.view_of())
+                let tier_ok = match pass {
+                    0i32 => mask_ok && sups_ok,
+                    1i32 => mask_ok,
+                    2i32 => sups_ok,
+                    _ => true,
+                }
+                if tier_ok {
+                    matched[ei] = j.to_i32()
+                    used[j] = true
+                    break
+                }
+            }
+        }
+    }
+    (matched, used)
+}
+
+fn coalesce_disjoint_xml_skills(
+    exp_skills: [sebbuild.poe_types.EquippedSkill],
+    xml_skills: [XmlSkillEntry],
+    has_masks: [bool],
+    check_supports: bool,
+) -> (Vec<XmlSkillEntry>, Vec<bool>) {
+    let n_exp = exp_skills.len()
+    let n_xml = xml_skills.len()
+    let exp_done = Vec.filled<bool>(n_exp, false)
+    let xml_used = Vec.filled<bool>(n_xml, false)
+
+    // Step 1: Reserve exact 1-to-1 matches so coalescing never steals an entry
+    // that already matches a separate expected skill copy.
+    for ei in 0u64..n_exp {
+        let sk = exp_skills[ei]
+        let exp_mask = sk.weapon_sets_mask & 3u8
+        let exp_sups = sk.supports.view_of()
+        for j in 0u64..n_xml {
+            if xml_used[j] || !has_masks[j] { continue }
+            let xs = xml_skills[j]
+            if xs.name != sk.name { continue }
+            if (xs.ws_mask & 3u8) != exp_mask { continue }
+            if check_supports && !supports_multiset_eq(exp_sups, xs.supports.view_of()) { continue }
+            exp_done[ei] = true
+            xml_used[j] = true
+            break
+        }
+    }
+
+    // Step 2: Coalesce disjoint per-slot occurrences (e.g. weapon-granted default attacks
+    // exported as set_mask=1 and set_mask=2 for an expected set_mask=3 skill).
+    let consumed = Vec.filled<bool>(n_xml, false)
+    let merged_entries = Vec.new<XmlSkillEntry>()
+    let merged_has_mask = Vec.new<bool>()
+    for pass in 0i32..2i32 {
+        if !check_supports && pass == 1i32 { continue }
+        for ei in 0u64..n_exp {
+            if exp_done[ei] { continue }
+            let sk = exp_skills[ei]
+            let exp_mask = sk.weapon_sets_mask & 3u8
+            if exp_mask != 3u8 { continue }
+            let exp_sups = sk.supports.view_of()
+            let found_j1 = -1i32
+            let found_j2 = -1i32
+            for j1 in 0u64..n_xml {
+                if xml_used[j1] || consumed[j1] || !has_masks[j1] { continue }
+                let x1 = xml_skills[j1]
+                if x1.name != sk.name { continue }
+                let m1 = x1.ws_mask & 3u8
+                if m1 == 0u8 || (m1 & exp_mask) != m1 || m1 == exp_mask { continue }
+                if check_supports && pass == 0i32 && !supports_multiset_eq(exp_sups, x1.supports.view_of()) {
+                    continue
+                }
+                for j2 in (j1 + 1u64)..n_xml {
+                    if xml_used[j2] || consumed[j2] || !has_masks[j2] { continue }
+                    let x2 = xml_skills[j2]
+                    if x2.name != sk.name { continue }
+                    let m2 = x2.ws_mask & 3u8
+                    if m2 == 0u8 || (m1 & m2) != 0u8 || (m1 | m2) != exp_mask { continue }
+                    if check_supports && !supports_multiset_eq(x1.supports.view_of(), x2.supports.view_of()) {
+                        continue
+                    }
+                    found_j1 = j1.to_i32()
+                    found_j2 = j2.to_i32()
+                    break
+                }
+                if found_j1 >= 0i32 { break }
+            }
+            if found_j1 >= 0i32 && found_j2 >= 0i32 {
+                let u1 = found_j1.to_u64()
+                let u2 = found_j2.to_u64()
+                consumed[u1] = true
+                consumed[u2] = true
+                exp_done[ei] = true
+                let combined_mask = (xml_skills[u1].ws_mask & 3u8) | (xml_skills[u2].ws_mask & 3u8)
+                merged_entries.push(XmlSkillEntry {
+                    name: xml_skills[u1].name.clone(),
+                    supports: xml_skills[u1].supports.clone(),
+                    ws_mask: combined_mask,
+                })
+                merged_has_mask.push(true)
+            }
+        }
+    }
+
+    let out_entries = Vec.with_capacity<XmlSkillEntry>(n_xml)
+    let out_has_mask = Vec.with_capacity<bool>(n_xml)
+    for j in 0u64..n_xml {
+        if consumed[j] { continue }
+        out_entries.push(xml_skills[j].clone())
+        out_has_mask.push(has_masks[j])
+    }
+    for k in 0u64..merged_entries.len() {
+        out_entries.push(merged_entries[k].clone())
+        out_has_mask.push(merged_has_mask[k])
+    }
+    (out_entries, out_has_mask)
+}
+
+// PoB / .build inventory_slots have no slot ID for Weapon3/Offhand3, so poe_export embeds them
+// inside Weapon1's tooltip under explicit Set III Main Hand / Off Hand markers.
+priv fn embedded_ws3_section_status(tooltip: str, is_main_hand: bool, exp_tok: str) -> i32 {
+    // Returns: 0 = marker missing, 1 = marker present and valid, -1 = EN marker present but item mismatch.
+    let en_marker = if is_main_hand { "{Weapon Set III (Main Hand):}" } else { "{Weapon Set III (Off Hand):}" }
+    let zh_marker = if is_main_hand { "{套裝 III（主手）：}" } else { "{套裝 III（副手）：}" }
+    let in_en = false
+    let in_zh = false
+    let saw_marker = false
+    let saw_en_match = false
+    let saw_zh_body = false
+    for ln in tooltip.lines() {
+        let t = ln.trim()
+        if t.contains(en_marker) {
+            in_en = true
+            in_zh = false
+            saw_marker = true
+            if exp_tok.is_empty() || t.contains(exp_tok) {
+                saw_en_match = true
+            }
+            continue
+        }
+        if t.contains(zh_marker) {
+            in_zh = true
+            in_en = false
+            saw_marker = true
+            continue
+        }
+        if (in_en || in_zh) && (t.contains("{Weapon Set III") || t.contains("{套裝 III")) {
+            in_en = false
+            in_zh = false
+            continue
+        }
+        if in_en && (exp_tok.is_empty() || t.contains(exp_tok)) {
+            saw_en_match = true
+        }
+        if in_zh && !t.is_empty() {
+            saw_zh_body = true
+        }
+    }
+    if !saw_marker {
+        0i32
+    } else if saw_en_match || saw_zh_body {
+        1i32
+    } else {
+        -1i32
+    }
+}
+
+pub fn check_build_item_tooltips(
+    sname: str,
+    items: [sebbuild.poe_types.LiteralItem],
+    doc_slots: [BuildDocSlotTooltip],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let has_weapon2_item = for it in items {
+        if it.slot == .Weapon2 { break true }
+    } else {
+        false
+    }
+    let used = Vec.filled<bool>(doc_slots.len(), false)
+    let matched_idx = Vec.filled<i32>(items.len(), -1i32)
+    let used_alias = Vec.filled<bool>(items.len(), false)
+
+    // Pass 1: exact canonical slot matches (1-to-1).
+    for ei in 0u64..items.len() {
+        let exp_key = items[ei].slot.as_str()
+        for i in 0u64..doc_slots.len() {
+            if used[i] { continue }
+            if canonical_pob_slot_key(doc_slots[i].slot_key) == exp_key {
+                matched_idx[ei] = i.to_i32()
+                used[i] = true
+                break
+            }
+        }
+    }
+
+    // Pass 2: .build exports dual-wield offhand as inventory_id="Weapon1", slot_x=1,
+    // which canonical_build_slot_key maps to "Weapon2" when no .Weapon2 swap item exists.
+    if !has_weapon2_item {
+        for ei in 0u64..items.len() {
+            if matched_idx[ei] >= 0i32 { continue }
+            if items[ei].slot != .Offhand1 { continue }
+            for i in 0u64..doc_slots.len() {
+                if used[i] { continue }
+                if canonical_pob_slot_key(doc_slots[i].slot_key) == "Weapon2" {
+                    matched_idx[ei] = i.to_i32()
+                    used[i] = true
+                    used_alias[ei] = true
+                    break
+                }
+            }
+        }
+    }
+
+    for ei in 0u64..items.len() {
+        let it = items[ei]
+        let exp_key = it.slot.as_str()
+        let exp_tok = if it.rarity == .Unique { it.name } else { it.base_name }
+        let found_idx = matched_idx[ei]
+        if found_idx < 0i32 {
+            // Set III weapons have no standalone .build inventory_id and are embedded in Weapon1.
+            if exp_key == "Weapon3" || exp_key == "Offhand3" {
+                let is_mh = exp_key == "Weapon3"
+                let ws3_status = 0i32
+                for i in 0u64..doc_slots.len() {
+                    if canonical_pob_slot_key(doc_slots[i].slot_key) == "Weapon1" {
+                        let st = embedded_ws3_section_status(doc_slots[i].tooltip, is_mh, exp_tok)
+                        if st != 0i32 {
+                            ws3_status = st
+                            break
+                        }
+                    }
+                }
+                if ws3_status == 1i32 {
+                    continue
+                }
+                if ws3_status < 0i32 {
+                    push_finding(
+                        mut findings,
+                        4i32,
+                        .Critical,
+                        sname,
+                        "BUILD_ITEM_TOOLTIP_MISMATCH",
+                        ".build inventory slot '$exp_key' tooltip does not reference expected item '$exp_tok'",
+                    )
+                    continue
+                }
+            }
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_ITEM_TOOLTIP_MISMATCH",
+                ".build inventory is missing expected slot '$exp_key' ('$exp_tok')",
+            )
+            continue
+        }
+        let ds = doc_slots[found_idx.to_u64()]
+        let ok_en = !exp_tok.is_empty() && ds.tooltip.contains(exp_tok)
+        let ok_loc = !ds.loc_name.is_empty() && ds.tooltip.contains(ds.loc_name)
+        // When Offhand1 matched an aliased "Weapon2" slot, audit_runner leaves loc_name empty
+        // on zh_TW packs because st.items uses Offhand1 instead of Weapon2; doc.item_names
+        // multiset parity still verifies the exact localized item base/unique name count.
+        let ok_zh_alias = used_alias[ei]
+            && ds.loc_name.is_empty()
+            && (ds.tooltip.contains("{基底：}") || ds.tooltip.contains("{傳奇：}"))
+        if !ok_en && !ok_loc && !ok_zh_alias {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_ITEM_TOOLTIP_MISMATCH",
+                ".build inventory slot '$exp_key' tooltip does not reference expected item '$exp_tok'",
+            )
+        }
+    }
+}
+
+pub fn check_export_structure(
+    snap: ExportStructureSnapshot,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if !snap.export_dir_exists {
+        push_finding(mut findings, 4i32, .Critical, "Pack", "EXPORT_DIR_MISSING", "Export directory does not exist")
+        return
+    }
+    if !snap.stages_dir_exists {
+        push_finding(mut findings, 4i32, .Critical, "Pack", "MISSING_STAGES_DIR", "Missing exported stages directory")
+    } else {
+        for mb in snap.missing_build_files {
+            let (st_name, f_path) = mb
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                st_name,
+                "MISSING_BUILD_FILE",
+                "Expected exported .build file not found: $f_path",
+            )
+        }
+    }
+    if !snap.pob_dir_exists {
+        push_finding(mut findings, 4i32, .Critical, "Pack", "MISSING_POB_DIR", "Missing PoB2 directory")
+    } else if !snap.has_pob_xml {
+        push_finding(mut findings, 4i32, .Critical, "Pack", "MISSING_POB_XML", "No PoB2 .xml found in pob2 directory")
+    }
+    if snap.has_pob_xml && snap.expected_stage_count > 0i32 {
+        if snap.xml_itemset_count != snap.expected_stage_count {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                "Pack",
+                "XML_ITEMSET_COUNT_MISMATCH",
+                "PoB2 XML has ${snap.xml_itemset_count} <ItemSet> elements, expected ${snap.expected_stage_count}",
+            )
+        }
+        if snap.xml_skillset_count != snap.expected_stage_count {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                "Pack",
+                "XML_SKILLSET_COUNT_MISMATCH",
+                "PoB2 XML has ${snap.xml_skillset_count} <SkillSet> elements, expected ${snap.expected_stage_count}",
+            )
+        }
+    }
+}

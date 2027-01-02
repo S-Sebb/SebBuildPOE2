@@ -1,0 +1,93 @@
+namespace sebbuild.poe_sim_timeline
+
+test "Culmination counts landed hits from other melee attacks and resets independently" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.primary_supports.culmination_pct = 4u8
+    let st = TimelineState.new(cfg)
+    st.util.culmination_rate[COMBO_SKEWER] = 0.03
+    credit_other_melee(mut st, cfg, COMBO_MAIN, 0.0, 3.0)
+    assert st.culmination[COMBO_MAIN].available(0.0) == 0i32
+    assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 1.0, 0.5) == 1.09
+    assert st.culmination[COMBO_SKEWER].available(1.0) == 0i32
+    assert st.culmination[COMBO_MAIN].available(1.0) == 0i32
+    credit_other_melee(mut st, cfg, COMBO_DASH, 2.0, 0.5)
+    assert st.culmination[COMBO_MAIN].available(2.0) == 1i32
+    credit_other_melee(mut st, cfg, COMBO_DASH, 3.0, 0.0)
+    assert st.culmination[COMBO_MAIN].available(8.01) == 0i32
+    credit_other_melee(mut st, cfg, COMBO_DASH, 9.0, 15.0)
+    assert st.culmination[COMBO_MAIN].available(9.0) == 10i32
+    st.util.engage_swaps_weapon = true
+    let _ = melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 10.0, 2.0)
+    assert st.culmination[COMBO_MAIN].available(10.0) == 0i32
+}
+
+test "Rising Tempest counts the current skill once and expires old elements" {
+    let st = TimelineState.new(make_base_cfg(.Boss, 20.0))
+    assert rising_tempest_multiplier(st, 0.0, 0u8) == 1.0
+    record_recent_ele_skill(mut st, ELE_BIT_FIRE | ELE_BIT_COLD, 1.0)
+    assert rising_tempest_multiplier(st, 9.0, ELE_BIT_COLD) == 1.24
+    assert std.f64.abs(rising_tempest_multiplier(st, 9.0, ELE_BIT_LIGHT) - 1.36) < 1e-9
+    assert rising_tempest_multiplier(st, 9.01, ELE_BIT_LIGHT) == 1.12
+}
+
+test "Ailith grants one Power per linked Combo expenditure, refreshes and drains" {
+    let cfg = make_base_cfg(.Boss, 50.0)
+    cfg.primary_vruun = true
+    cfg.init_utilities.has_charge_regulation = true
+    cfg.max_pc = 2i32
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let st = TimelineState.new(cfg)
+    credit_other_melee(mut st, cfg, COMBO_MAIN, 0.0, 5.0)
+    assert spend_combo(mut st, cfg, COMBO_MAIN, 1.0, true) == 0i32
+    assert st.power_charges == 0i32
+    credit_other_melee(mut st, cfg, COMBO_DASH, 1.0, 5.0)
+    assert spend_combo(mut st, cfg, COMBO_MAIN, 2.0, true) == 5i32
+    assert st.power_charges == 1i32 && st.power_until == 17.0
+    st.util.combo_ailith[COMBO_SKEWER] = true
+    st.util.culmination_rate[COMBO_SKEWER] = 0.04
+    for i in 3i32..5i32 {
+        credit_other_melee(mut st, cfg, COMBO_MAIN, i.to_f64(), 2.0)
+        let _ = melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, i.to_f64(), 1.0)
+    }
+    assert st.power_charges == 2i32 && st.power_until == 19.0
+    st.t = 10.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.power_charges == 1i32
+    st.t = 19.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.power_charges == 0i32
+}
+
+test "Practiced Combo credits only landed strikes from a different linked source" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.primary_supports.culmination_pct = 4u8
+    cfg.primary_supports.practiced_combo = true
+    let st = TimelineState.new(cfg)
+    st.util.culmination_rate[COMBO_SKEWER] = 0.03
+    st.util.practiced_combo[COMBO_ENGAGE] = true
+    credit_other_melee(mut st, cfg, COMBO_MAIN, 0.0, 2.0)
+    assert st.culmination[COMBO_MAIN].available(0.0) == 0i32
+    assert st.culmination[COMBO_SKEWER].available(0.0) == 3i32
+    let _ = melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 1.0, 2.0)
+    assert st.culmination[COMBO_MAIN].available(1.0) == 2i32
+    let _ = melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 2.0, 0.0)
+    assert st.culmination[COMBO_MAIN].available(2.0) == 2i32
+    let _ = melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 3.0, 2.0)
+    assert st.culmination[COMBO_MAIN].available(3.0) == 5i32
+}
+
+test "a Parried boss takes more from helper attacks until it recovers" {
+    let cfg = make_base_cfg(.Boss, 15.0)
+    let st = TimelineState.new(cfg.clone())
+    assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 1.0, 0.0) == 1.0
+    st.util.parried_until = 3.0
+    st.util.parried_more = 0.6
+    assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 1.0, 0.0) == 1.6
+    // Engage ends the debuff itself unless Greentusk is in the main hand.
+    assert melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 1.0, 0.0) == 1.0
+    st.util.engage_keeps_parried = true
+    assert melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 1.0, 0.0) == 1.6
+    assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 3.0, 0.0) == 1.0
+    st.scenario = .Clear
+    assert !boss_is_parried(st, 1.0)
+}

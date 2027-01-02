@@ -1,0 +1,68 @@
+// What one equipped Charm does, and how much of a fight it covers.
+namespace sebbuild.poe_types
+
+// What uses a Charm up (implicit_lines in bases_1.0.json).
+@derive(Copy, Eq, Show)
+pub enum CharmTrigger {
+    // `Unknown` stands for Freeze and Curses: no source says how fast enemies build either
+    // up on a player, so such a Charm is never used in a fight here.
+    Unknown, KillRare, FireHit, ColdHit, LightningHit, ChaosHit, Stunned, Bleeding, Poisoned, Ignited, Shocked, Slowed,
+}
+
+// While possessed by an Azmeri Spirit (Keywords.txt:4268-4384).
+@derive(Copy, Eq)
+pub struct Spirit {
+    pub damage: f64 = 0.0,              // increased
+    pub extra: [f64; 5] = [0.0; 5],     // of Damage as Extra, as fractions
+    pub speed: f64 = 0.0,
+    pub walk: f64 = 0.0,
+    pub crit: f64 = 0.0,
+    pub chaos_res: f64 = 0.0,
+    pub max_chaos_res: f64 = 0.0,
+    pub max_ele_res: f64 = 0.0,
+    pub less_taken: f64 = 0.0,
+}
+
+@derive(Copy, Eq)
+pub struct Charm {
+    pub base: u8 = 0u8,                 // two Charms of one base take turns
+    pub trigger: CharmTrigger = .Unknown,
+    pub used: f64 = 1e9,                // charges per use
+    pub max: f64 = 0.0,
+    pub gained: f64 = 1.0,
+    pub per_s: f64 = 0.0,
+    pub kill_chance: f64 = 0.0,
+    pub lasts_s: f64 = 0.0,
+    // Seconds of fighting between two chances to be used, 0 for never. The evaluation fills it in.
+    pub every_s: f64 = 0.0,
+    // While it lasts.
+    pub res: [f64; 5] = [0.0; 5],
+    pub guard: f64 = 0.0,
+    pub onslaught: bool = false,
+    pub double_armour: bool = false,
+    pub unlucky_lightning: bool = false,
+    pub spirit: Spirit = Spirit {},
+    // Once per use.
+    pub life: f64 = 0.0,
+    pub mana: f64 = 0.0,
+    pub frenzy: bool = false,
+    pub power: bool = false,
+    pub full_rage: bool = false,
+    pub consecrates_s: f64 = 0.0,
+}
+
+// Protection averaged over the time a replay spends fighting.
+@derive(Copy, Eq)
+pub struct CharmCover {
+    pub res_share: [f64; 5] = [0.0; 5], // of the time a Ruby, Sapphire, Topaz or Amethyst Charm runs
+    pub res: [f64; 5] = [0.0; 5],       // what it then adds
+    pub max_ele_res: f64 = 0.0,
+    pub max_chaos_res: f64 = 0.0,
+    pub guard: f64 = 0.0,
+    pub double_armour: f64 = 0.0,
+    pub unlucky_lightning: f64 = 0.0,
+    pub less_taken: f64 = 0.0,
+    pub no_bleeding: f64 = 0.0,
+    pub no_poison: f64 = 0.0,
+    pub no_ignite: f64 = 0.0,
+}

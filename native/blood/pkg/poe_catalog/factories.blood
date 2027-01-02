@@ -1,0 +1,959 @@
+// Stage-legal rare and named unique item factories for `sebbuild.poe_catalog`.
+// Normalize `slot == .Amulet` (and `"Amulet"` / `"Amulet1"`) for anoints.
+// `Valako's Roar` `Topaz Charm` uses `req_lv == 5` matching `bases_1.0.json`.
+// Verified `Blood Price` exact lines against `data/poe2db_1.0/Blood_Price.txt` GGPK block.
+namespace sebbuild.poe_catalog
+
+pub fn is_amulet_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    slot == .Amulet
+}
+
+priv fn base_local_stats(bdef: sebbuild.poe_types.BaseItemDef, quality: i32) -> sebbuild.poe_types.LocalItemStats {
+    let qm: f64 = 1.0 + quality.to_f64() / 100.0
+    let is_weap = bdef.base_aps > 0.0
+    let is_arm = bdef.base_armour > 0.0 || bdef.base_evasion > 0.0 || bdef.base_es > 0.0 || bdef.base_block > 0.0
+    let loc = sebbuild.poe_types.LocalItemStats {}
+    if is_weap {
+        loc.phys_min = sebbuild.poe_types.lua_round_dec(bdef.phys_min * qm, 1i32)
+        loc.phys_max = sebbuild.poe_types.lua_round_dec(bdef.phys_max * qm, 1i32)
+        loc.fire_min = bdef.fire_min
+        loc.fire_max = bdef.fire_max
+        loc.cold_min = bdef.cold_min
+        loc.cold_max = bdef.cold_max
+        loc.light_min = bdef.light_min
+        loc.light_max = bdef.light_max
+        loc.chaos_min = bdef.chaos_min
+        loc.chaos_max = bdef.chaos_max
+        loc.aps = bdef.base_aps
+        loc.crit_pct = bdef.base_crit
+    }
+    if is_arm {
+        loc.armour = sebbuild.poe_types.lua_round_dec(bdef.base_armour * qm, 1i32)
+        loc.evasion = sebbuild.poe_types.lua_round_dec(bdef.base_evasion * qm, 1i32)
+        loc.es = sebbuild.poe_types.lua_round_dec(bdef.base_es * qm, 1i32)
+        loc.block_pct = bdef.base_block
+        loc.ms_pen = bdef.base_ms_pen
+    }
+    loc
+}
+
+priv fn make_unique_shell(
+    cat: Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+    name: str,
+    base_name: str,
+    ilvl: i32,
+    req_lv: i32,
+    quality: i32,
+    notes: str,
+) -> sebbuild.poe_types.LiteralItem {
+    let bdef_opt = get_base_def(cat, base_name)
+    let base_id = if bdef_opt is .Some(b) { b.id } else { 0u16 }
+    let req_s = if bdef_opt is .Some(b) { b.req_str } else { 0i32 }
+    let req_d = if bdef_opt is .Some(b) { b.req_dex } else { 0i32 }
+    let req_i = if bdef_opt is .Some(b) { b.req_int } else { 0i32 }
+    let loc = if bdef_opt is .Some(b) { base_local_stats(b, quality) } else { sebbuild.poe_types.LocalItemStats {} }
+    let gstats = if bdef_opt is .Some(b) { b.implicit_effects.clone() } else { [] }
+    let price = unique_price_div(cat, name, 0.0)
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Unique,
+        name: name.clone(),
+        base_name: base_name.clone(),
+        base_id: base_id,
+        ilvl: ilvl,
+        quality: quality,
+        local: loc,
+        global_stats: gstats,
+        req_lv: req_lv,
+        req_str: req_s,
+        req_dex: req_d,
+        req_int: req_i,
+        notes: notes.clone(),
+        cost_div: price,
+        price_source: if price > 0.0 { .Live } else { .Unknown },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Roll-policy constants for stage-legal rare synthesis
+// ---------------------------------------------------------------------------
+priv fn rare_max_mods(tier: sebbuild.poe_types.StageTier, is_weapon: bool) -> u64 {
+    if is_weapon {
+        match tier {
+            .Campaign => sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64(),
+            .Early => 2u64,
+            .Mid => 3u64,
+            .Late => 5u64,
+            .Chase => 6u64,
+        }
+    } else {
+        match tier {
+            .Campaign => sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS.to_u64(),
+            .Early => 3u64,
+            .Mid => 3u64,
+            .Late => 5u64,
+            .Chase => 6u64,
+        }
+    }
+}
+
+priv fn rare_max_t1(tier: sebbuild.poe_types.StageTier) -> u64 {
+    match tier {
+        .Campaign => 0u64,
+        .Early => 0u64,
+        .Mid => 0u64,
+        .Late => 0u64,
+        .Chase => 2u64,
+    }
+}
+
+priv fn rare_roll_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
+    match tier {
+        .Campaign => .Some(0.50),
+        .Early => .Some(0.55),
+        .Mid => .Some(0.60),
+        .Late => .Some(0.70),
+        .Chase => .None,
+    }
+}
+
+priv fn is_br_tag(s: str, lt: u64, gt: u64) -> bool {
+    let i = lt + 1u64
+    while i < gt && (s.byte(i) == 32u8 || s.byte(i) == 9u8) {
+        i = i + 1u64
+    }
+    if i + 2u64 > gt {
+        return false
+    }
+    let b0 = s.byte(i)
+    let b1 = s.byte(i + 1u64)
+    let is_b = b0 == 98u8 || b0 == 66u8
+    let is_r = b1 == 114u8 || b1 == 82u8
+    if !is_b || !is_r {
+        return false
+    }
+    let j = i + 2u64
+    while j < gt && (s.byte(j) == 32u8 || s.byte(j) == 9u8) {
+        j = j + 1u64
+    }
+    if j < gt && s.byte(j) == 47u8 {
+        j = j + 1u64
+    }
+    while j < gt && (s.byte(j) == 32u8 || s.byte(j) == 9u8) {
+        j = j + 1u64
+    }
+    j == gt
+}
+
+priv fn strip_html_tags(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let pending_space = false
+    let pending_nl = false
+    let i = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if b == 60u8 {
+            let gt = i + 1u64
+            while gt < n && s.byte(gt) != 62u8 {
+                gt = gt + 1u64
+            }
+            if gt < n && is_br_tag(s, i, gt) {
+                pending_nl = true
+                pending_space = false
+            }
+            i = if gt < n { gt + 1u64 } else { n }
+        } else if b == 13u8 {
+            i = i + 1u64
+        } else if b == 10u8 {
+            pending_nl = true
+            pending_space = false
+            i = i + 1u64
+        } else if b == 32u8 || b == 9u8 {
+            pending_space = true
+            i = i + 1u64
+        } else {
+            if out.len() > 0u64 {
+                if pending_nl {
+                    out.push_byte(10u8)
+                } else if pending_space {
+                    out.push_byte(32u8)
+                }
+            }
+            pending_nl = false
+            pending_space = false
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn parse_clean_mod_ranges(clean: str) -> Vec<(f64, f64)> {
+    let out = Vec.new<(f64, f64)>()
+    let n = clean.len()
+    let i = 0u64
+    while i < n {
+        if clean.byte(i) == 40u8 {
+            let j = i + 1u64
+            let lo_s = j
+            while j < n && ((clean.byte(j) >= 48u8 && clean.byte(j) <= 57u8) || clean.byte(j) == 46u8) {
+                j = j + 1u64
+            }
+            let lo_e = j
+            let dash_ok = false
+            if j < n && clean.byte(j) == 45u8 {
+                dash_ok = true
+                j = j + 1u64
+            } else if j + 2u64 < n && clean.byte(j) == 0xE2u8 && clean.byte(j + 1u64) == 0x80u8
+                && (clean.byte(j + 2u64) == 0x93u8 || clean.byte(j + 2u64) == 0x94u8)
+            {
+                dash_ok = true
+                j = j + 3u64
+            }
+            if dash_ok && lo_e > lo_s {
+                let hi_s = j
+                while j < n && ((clean.byte(j) >= 48u8 && clean.byte(j) <= 57u8) || clean.byte(j) == 46u8) {
+                    j = j + 1u64
+                }
+                let hi_e = j
+                if hi_e > hi_s && j < n && clean.byte(j) == 41u8 {
+                    let lo_str = slice_str_f(clean, lo_s, lo_e)
+                    let hi_str = slice_str_f(clean, hi_s, hi_e)
+                    match (parse_f64_f(lo_str), parse_f64_f(hi_str)) {
+                        (.Some(lo), .Some(hi)) => {
+                            out.push((lo, hi))
+                            i = j + 1u64
+                            continue
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    out
+}
+
+priv fn slice_str_f(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let lo = if start < n { start } else { n }
+    let hi = if end < n { end } else { n }
+    if hi <= lo { return "" }
+    let out = std.bytes.Bytes.with_capacity(hi - lo)
+    for i in lo..hi {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+priv fn parse_f64_f(s: str) -> Option<f64> {
+    let n = s.len()
+    if n == 0u64 { return .None }
+    let ip: f64 = 0.0
+    let fp: f64 = 0.0
+    let scale: f64 = 1.0
+    let dot = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_f64()
+            if !dot { ip = ip * 10.0 + d }
+            else { scale = scale * 0.1; fp = fp + d * scale }
+        } else if b == 46u8 && !dot {
+            dot = true
+        } else {
+            return .None
+        }
+    }
+    .Some(ip + fp)
+}
+
+priv fn fmt_affix_val(v: f64) -> str {
+    let r = sebbuild.poe_types.lua_round(v)
+    if std.f64.abs(v - r.to_f64()) <= 1e-9 {
+        return fmt_i64(r)
+    }
+    let scaled = sebbuild.poe_types.lua_round(v * 10.0)
+    let neg = scaled < 0i64
+    let mag = if neg { 0i64 - scaled } else { scaled }
+    let ip = mag / 10i64
+    let fp = mag % 10i64
+    let out = std.bytes.Bytes.with_capacity(16u64)
+    if neg { out.push_byte(45u8) }
+    out.push_str(fmt_i64(ip))
+    out.push_byte(46u8)
+    out.push_byte((48i64 + fp).to_u8())
+    out.to_str() ?? fmt_i64(r)
+}
+
+priv fn substitute_ranges_with_vals(clean: str, vals: [f64]) -> str {
+    let out = std.bytes.Bytes.with_capacity(clean.len())
+    let n = clean.len()
+    let i = 0u64
+    let vi = 0u64
+    while i < n {
+        if clean.byte(i) == 40u8 && vi < vals.len() {
+            let j = i + 1u64
+            while j < n && clean.byte(j) != 41u8 {
+                j = j + 1u64
+            }
+            if j < n {
+                out.push_str(fmt_affix_val(vals[vi]))
+                vi = vi + 1u64
+                i = j + 1u64
+                continue
+            }
+        }
+        out.push_byte(clean.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? clean.clone()
+}
+
+priv struct RawModRow {
+    name: str,
+    level: i32,
+    is_prefix: bool,
+    families: Vec<str>,
+    affix_tier: i32,
+    clean_text: str,
+}
+
+priv fn make_raw_fam_group_key(is_prefix: bool, families: [str]) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(if is_prefix { 80u8 } else { 83u8 })
+    for fam in families {
+        b.push_byte(44u8)
+        b.push_str(fam)
+    }
+    b.to_str() ?? ""
+}
+
+priv fn load_mod_rows(cat: Catalog, table_name: str) -> Vec<RawModRow> needs { std.sys.Fs } {
+    let out = Vec.new<RawModRow>()
+    let p = std.path.join(std.path.join(cat.poe2db_dir, "mods_json"), std.text.concat(table_name, ".json"))
+    let raw_opt: Option<Vec<u8>> = try { Option.Some(std.sys.Fs.read(p)?) } catch { std.sys.IoError => Option.None }
+    let .Some(raw_bytes) = raw_opt else { return out }
+    let fam_levels = std.Map.new<str, Vec<i32>>()
+    let row_group_keys = Vec.new<str>()
+    let _ok = try {
+        let cur = std.json.Cursor.new(raw_bytes.view_of())
+        while cur.next_elem()? is .Some(el) {
+            let gen_s_opt: Option<str> = try { el.opt_str("ModGenerationTypeID")? } catch { std.json.Bad => Option.None }
+            let gen_s = gen_s_opt ?? ""
+            if gen_s != "1" && gen_s != "2" {
+                continue
+            }
+            let is_pref = gen_s == "1"
+            let name_opt: Option<str> = try { el.opt_str("Name")? } catch { std.json.Bad => Option.None }
+            let name = name_opt ?? ""
+            let lv_s_opt: Option<str> = try { el.opt_str("Level")? } catch { std.json.Bad => Option.None }
+            let lv_s = lv_s_opt ?? "1"
+            let lv_opt: Option<i64> = try { Option.Some(std.text.parse_i64(lv_s)?) } catch { std.Malformed | std.Overflow => Option.None }
+            let lv = (lv_opt ?? 1i64).to_i32()
+            let raw_html_opt: Option<str> = try { el.opt_str("str")? } catch { std.json.Bad => Option.None }
+            let raw_html = raw_html_opt ?? ""
+            let clean = strip_html_tags(raw_html)
+            let fams = Vec.new<str>()
+            let fam_cur_opt: Option<std.json.Cursor> = try { el.get_field("ModFamilyList")? } catch { std.json.Bad => Option.None }
+            if fam_cur_opt is .Some(fcur_imm) {
+                let fcur = fcur_imm
+                while fcur.next_elem()? is .Some(fe) {
+                    let fe_opt: Option<str> = try { Option.Some(fe.as_str()?) } catch { std.json.Bad => Option.None }
+                    let cf = sebbuild.poe_items.canonicalize_mod_family(fe_opt ?? "")
+                    if cf.len() > 0u64 {
+                        let dup = false
+                        for existing in fams {
+                            if existing == cf { dup = true }
+                        }
+                        if !dup {
+                            fams.push(cf)
+                        }
+                    }
+                }
+            }
+            if name.len() > 0u64 && clean.len() > 0u64 {
+                let gkey = make_raw_fam_group_key(is_pref, fams.view_of())
+                match fam_levels.get_view_str(gkey) {
+                    .Some(lv_vec) => {
+                        let present = false
+                        for x in lv_vec {
+                            if x == lv { present = true }
+                        }
+                        if !present {
+                            let new_v = Vec.new<i32>()
+                            for x in lv_vec { new_v.push(x) }
+                            new_v.push(lv)
+                            fam_levels.insert(gkey.clone(), new_v)
+                        }
+                    }
+                    .None => {
+                        let new_v = Vec.new<i32>()
+                        new_v.push(lv)
+                        fam_levels.insert(gkey.clone(), new_v)
+                    }
+                }
+                row_group_keys.push(gkey)
+                out.push(RawModRow {
+                    name: name,
+                    level: lv,
+                    is_prefix: is_pref,
+                    families: move fams,
+                    affix_tier: 1i32,
+                    clean_text: clean,
+                })
+            }
+        }
+        true
+    } catch {
+        std.json.Bad => false
+    }
+    // Compute exact affix_tier (1 = highest distinct Level in (gen, canonical families)).
+    for idx in 0u64..out.len() {
+        let lv = out[idx].level
+        let gk = row_group_keys[idx]
+        match fam_levels.get_view_str(gk) {
+            .Some(lv_vec) => {
+                let higher = 0i32
+                for other_lv in lv_vec {
+                    if other_lv > lv {
+                        higher = higher + 1i32
+                    }
+                }
+                out[idx].affix_tier = higher + 1i32
+            }
+            .None => {}
+        }
+    }
+    out
+}
+
+priv fn mod_matches_tag(clean: str, tag: str) -> bool {
+    match tag {
+        "life" => std.text.ends_with(clean, "to maximum Life") && !std.text.contains(clean, "%"),
+        "mana" => std.text.ends_with(clean, "to maximum Mana") && !std.text.contains(clean, "%"),
+        "spirit" => std.text.ends_with(clean, "to Spirit"),
+        "ms" => std.text.ends_with(clean, "% increased Movement Speed"),
+        "inc_phys" => std.text.ends_with(clean, "% increased Physical Damage") && !std.text.contains(clean, "Accuracy"),
+        "flat_phys" => std.text.starts_with(clean, "Adds ") && std.text.ends_with(clean, "Physical Damage"),
+        "flat_ele" => std.text.starts_with(clean, "Adds ")
+            && (std.text.ends_with(clean, "Fire Damage")
+                || std.text.ends_with(clean, "Cold Damage")
+                || std.text.ends_with(clean, "Lightning Damage")),
+        "def_inc" => std.text.contains(clean, "% increased ")
+            && (std.text.contains(clean, "Armour")
+                || std.text.contains(clean, "Evasion")
+                || std.text.contains(clean, "Energy Shield"))
+            && !std.text.contains(clean, "maximum Life")
+            && !std.text.contains(clean, "maximum Mana"),
+        "def_flat" => std.text.starts_with(clean, "+(")
+            && (std.text.ends_with(clean, "to Armour")
+                || std.text.ends_with(clean, "to Evasion Rating")
+                || std.text.ends_with(clean, "to maximum Energy Shield")),
+        "fire_res" => std.text.ends_with(clean, "% to Fire Resistance"),
+        "cold_res" => std.text.ends_with(clean, "% to Cold Resistance"),
+        "light_res" => std.text.ends_with(clean, "% to Lightning Resistance"),
+        "chaos_res" => std.text.ends_with(clean, "% to Chaos Resistance"),
+        "all_ele_res" => std.text.ends_with(clean, "% to all Elemental Resistances"),
+        "str" => std.text.ends_with(clean, "to Strength"),
+        "dex" => std.text.ends_with(clean, "to Dexterity"),
+        "int" => std.text.ends_with(clean, "to Intelligence"),
+        "all_attr" => std.text.ends_with(clean, "to all Attributes"),
+        "melee_skills" => std.text.ends_with(clean, "to Level of all Melee Skills"),
+        "projectile_skills" => clean.ends_with("to Level of all Projectile Skills"),
+        "bow_damage" => clean.ends_with("% increased Damage with Bow Skills"),
+        "attack_flat" => clean.starts_with("Adds ") && clean.ends_with("to Attacks"),
+        "spell_skills" => clean.ends_with("to Level of all Spell Skills"),
+        "minion_skills" => clean.ends_with("to Level of all Minion Skills"),
+        "spell_damage" => clean.ends_with("% more Spell Damage"),
+        "cast_speed" => clean.ends_with("% increased Cast Speed"),
+        "mana_regen" => clean.ends_with("% increased Mana Regeneration Rate"),
+        "attack_speed" => std.text.ends_with(clean, "% increased Attack Speed"),
+        "crit_chance" => std.text.ends_with(clean, "Critical Hit Chance"),
+        "crit_dmg" => std.text.ends_with(clean, "Critical Damage Bonus"),
+        _ => false,
+    }
+}
+
+priv fn pick_best_affix(
+    rows: [RawModRow],
+    table_name: str,
+    tag: str,
+    max_ilvl: i32,
+    roll_cap: f64,
+    allow_prefix: bool,
+    allow_suffix: bool,
+    allow_t1: bool,
+    used_fams: std.Set<str>,
+) -> Option<(sebbuild.poe_types.ValidatedAffix, bool)> {
+    let best_idx: Option<u64> = .None
+    let best_lv = -1i32
+    for i in 0u64..rows.len() {
+        let r = rows[i]
+        if r.level > max_ilvl { continue }
+        if r.is_prefix && !allow_prefix { continue }
+        if !r.is_prefix && !allow_suffix { continue }
+        let fam_used = false
+        for fm in r.families {
+            if used_fams.contains_str(fm) {
+                fam_used = true
+            }
+        }
+        if fam_used { continue }
+        if !mod_matches_tag(r.clean_text, tag) { continue }
+        let is_t1 = r.affix_tier == 1i32
+        if is_t1 && !allow_t1 { continue }
+        if r.level > best_lv {
+            best_lv = r.level
+            best_idx = .Some(i)
+        }
+    }
+    let .Some(bi) = best_idx else { return .None }
+    let r = rows[bi]
+    let ranges = parse_clean_mod_ranges(r.clean_text)
+    let vals = Vec.new<f64>()
+    for (lo, hi) in ranges {
+        let is_int_range = std.f64.abs(lo - sebbuild.poe_types.lua_round(lo).to_f64()) <= 1e-9
+            && std.f64.abs(hi - sebbuild.poe_types.lua_round(hi).to_f64()) <= 1e-9
+        let raw_v: f64 = lo + (hi - lo) * roll_cap
+        if is_int_range {
+            vals.push(sebbuild.poe_types.floor_f64(raw_v + 1e-9))
+        } else {
+            vals.push(sebbuild.poe_types.lua_round_dec(raw_v, 2i32))
+        }
+    }
+    let txt = substitute_ranges_with_vals(r.clean_text, vals.view_of())
+    let fams = Vec.new<str>()
+    for fm in r.families {
+        fams.push(fm.clone())
+    }
+    let atier = r.affix_tier
+    let aff = sebbuild.poe_types.ValidatedAffix {
+        table: table_name.clone(),
+        mod_name: r.name.clone(),
+        is_prefix: r.is_prefix,
+        level: r.level,
+        families: move fams,
+        values: move vals,
+        text: txt,
+        affix_tier: atier,
+    }
+    .Some((move aff, atier == 1i32))
+}
+
+priv fn single_base_item_db(bdef: sebbuild.poe_types.BaseItemDef) -> sebbuild.poe_items.ItemDatabase {
+    let db = sebbuild.poe_items.ItemDatabase.empty()
+    let b = bdef.clone()
+    b.id = 0u16
+    db.base_by_name.insert(b.base_name.clone(), 0u16)
+    db.base_by_norm.insert(sebbuild.poe_types.norm_key(b.base_name), 0u16)
+    db.bases.push(move b)
+    db
+}
+
+// Build a stage-legal rare item from Priority-1 `mods_json/` tables.
+// Normalizes `slot == .Amulet` so anoints are always preserved.
+pub fn build_stage_rare_item(
+    cat: Catalog,
+    rules: sebbuild.poe_items.ItemRules,
+    slot: sebbuild.poe_types.ItemSlot,
+    base_name: str,
+    stage: sebbuild.poe_types.StageSpec,
+    archetype: str,
+    item_name: str,
+    anoint_node: i32,
+    anoint_name: str,
+    suffix_tags: [str],
+) -> Option<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
+    let .Some(bdef) = get_base_def(cat, base_name) else {
+        return .None
+    }
+    let cls = bdef.item_class
+    let slot_ok = match slot {
+        .Weapon1 | .Weapon2 | .Weapon3 => sebbuild.poe_items.is_weapon_class(cls),
+        .Offhand1 | .Offhand2 | .Offhand3 => sebbuild.poe_items.is_shield_class(cls)
+            || cls == "Foci" || cls == "Quivers" || sebbuild.poe_items.is_weapon_class(cls),
+        _ => cls == slot_to_item_class(slot.as_str()),
+    }
+    if !slot_ok { return .None }
+    let _ = archetype
+    if bdef.req_lv > stage.ilvl_cap || bdef.req_lv > stage.char_lv
+        || cat.unsupported_bases.contains_str(base_name) || cat.ephemeral_bases.contains_str(base_name)
+        || !has_mod_table(cat.mod_tables, bdef) {
+        return .None
+    }
+    let is_weap = sebbuild.poe_items.is_weapon_class(bdef.item_class)
+    let tbl = rare_mod_table(bdef)
+    let rows = load_mod_rows(cat, tbl)
+    let max_mods = rare_max_mods(stage.tier, is_weap)
+    let max_t1 = rare_max_t1(stage.tier)
+    let roll_cap = rare_roll_cap(stage.tier) ?? 0.75
+    let is_endgame = match stage.tier {
+        .Late | .Chase => true,
+        _ => false,
+    }
+
+    let wanted = Vec.new<str>()
+    if bdef.item_class == "Quivers" {
+        for tag in ["projectile_skills", "attack_flat", "attack_speed", "bow_damage"] { wanted.push(tag.clone()) }
+    } else if is_weap && bdef.base_aps <= 0.0 {
+        for tag in ["spell_skills", "minion_skills", "spell_damage", "cast_speed", "mana", "mana_regen"] {
+            wanted.push(tag.clone())
+        }
+    } else if is_weap {
+        if bdef.phys_max <= 0.0 {
+            wanted.push("flat_ele")
+            wanted.push("attack_speed")
+            wanted.push("crit_chance")
+            wanted.push("flat_phys")
+            wanted.push("crit_dmg")
+        } else if is_endgame {
+            wanted.push("melee_skills")
+            wanted.push("inc_phys")
+            wanted.push("crit_chance")
+            wanted.push("flat_phys")
+            wanted.push("attack_speed")
+            wanted.push("crit_dmg")
+        } else {
+            wanted.push("inc_phys")
+            wanted.push("flat_phys")
+            wanted.push("flat_ele")
+        }
+    } else {
+        if slot == .Boots {
+            wanted.push("ms")
+        }
+        if slot == .Amulet && is_endgame {
+            wanted.push("melee_skills")
+            wanted.push("spirit")
+            wanted.push("life")
+            wanted.push("crit_chance")
+        } else {
+            wanted.push("life")
+            wanted.push("def_inc")
+            wanted.push("def_flat")
+        }
+        for st in suffix_tags {
+            wanted.push(st.clone())
+        }
+        wanted.push("fire_res")
+        wanted.push("cold_res")
+        wanted.push("light_res")
+        wanted.push("chaos_res")
+    }
+
+    let affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    let used_fams = std.Set.new<str>()
+    let p_cnt = 0u64
+    let s_cnt = 0u64
+    let t1_cnt = 0u64
+    for tag in wanted {
+        if affixes.len() >= max_mods {
+            break
+        }
+        let allow_t1 = stage.tier == .Campaign || t1_cnt < max_t1
+        let picked = pick_best_affix(
+            rows.view_of(),
+            tbl,
+            tag,
+            std.num.min(stage.ilvl_cap, (stage.char_lv * 5i32 + 4i32) / 4i32),
+            roll_cap,
+            p_cnt < 3u64,
+            s_cnt < 3u64,
+            allow_t1,
+            used_fams,
+        )
+        if picked is .Some((aff, is_t1)) {
+            for fm in aff.families {
+                used_fams.insert(fm.clone())
+            }
+            if aff.is_prefix { p_cnt = p_cnt + 1u64 } else { s_cnt = s_cnt + 1u64 }
+            if is_t1 { t1_cnt = t1_cnt + 1u64 }
+            affixes.push(move aff)
+        }
+    }
+
+    let final_name = if item_name.len() > 0u64 {
+        item_name.clone()
+    } else {
+        std.text.concat(stage.name, std.text.concat(" ", base_name))
+    }
+    let quality = if stage.is_campaign() { 0i32 } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
+    // Check normalized `slot == .Amulet` (NOT fragile `"Amulet1"` string!).
+    let eff_anoint_node = if is_amulet_slot(slot) { anoint_node } else { 0i32 }
+    let eff_anoint_name = if is_amulet_slot(slot) { anoint_name.clone() } else { "" }
+
+    let item = sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Rare,
+        name: final_name,
+        base_name: base_name.clone(),
+        base_id: bdef.id,
+        ilvl: stage.ilvl_cap,
+        quality: quality,
+        affixes: move affixes,
+        local: base_local_stats(bdef, quality),
+        global_stats: bdef.implicit_effects.clone(),
+        req_lv: bdef.req_lv,
+        req_str: bdef.req_str,
+        req_dex: bdef.req_dex,
+        req_int: bdef.req_int,
+        anoint_node: eff_anoint_node,
+        anoint_name: eff_anoint_name,
+    }
+    let orig_ilvl = item.ilvl
+    let orig_base_id = item.base_id
+    let db = single_base_item_db(bdef)
+    let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
+        let fin = sebbuild.poe_items.finalize_item_with(db, rules, mut item, 0i32, false)?
+        .Some(move fin)
+    } catch {
+        sebbuild.poe_items.ItemError => .None
+    }
+    let .Some(finalized) = fin_opt else {
+        return .None
+    }
+    if finalized.req_lv > stage.char_lv { return .None }
+    finalized.ilvl = orig_ilvl
+    finalized.base_id = orig_base_id
+    .Some(move finalized)
+}
+
+pub fn make_unset_ring_rare(
+    cat: Catalog,
+    rules: sebbuild.poe_items.ItemRules,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> Option<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
+    let nm = std.text.concat(stage.name, " Unset Ring")
+    let empty_tags: [str; 0] = []
+    build_stage_rare_item(cat, rules, slot, "Unset Ring", stage, "ev_es", nm, 0i32, "", empty_tags)
+}
+
+// ---------------------------------------------------------------------------
+// Named Priority-1 unique factories
+// ---------------------------------------------------------------------------
+pub fn make_original_sin(
+    cat: Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+    chaos_res: i32,
+) -> sebbuild.poe_types.LiteralItem {
+    let it = make_unique_shell(
+        cat,
+        slot,
+        "Original Sin",
+        "Amethyst Ring",
+        82i32,
+        20i32,
+        20i32,
+        "Priority-1 Original_Sin.txt (1.0.0): 100% Ele->Chaos conversion + 0 enemy Chaos Res in Presence",
+    )
+    it.unique_lines.push(std.text.concat("+", std.text.concat(fmt_i64(chaos_res.to_i64()), "% to Chaos Resistance")))
+    it.unique_lines.push("100% of Elemental Damage Converted to Chaos Damage")
+    it.unique_lines.push("Chaos Resistance of Enemies in your Presence is 0")
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: chaos_res.to_f64() })
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ELE_TO_CHAOS_100, val: 1.0 })
+    it
+}
+
+pub fn make_cradle_of_blood(
+    cat: Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> sebbuild.poe_types.LiteralItem {
+    let it = make_unique_shell(
+        cat,
+        slot,
+        "Cradle of Blood",
+        "Anemic Flask",
+        82i32,
+        60i32,
+        20i32,
+        "Priority-1 Cradle_of_Blood.txt",
+    )
+    it.unique_lines.push("No Mana Recovery")
+    it.unique_lines.push("300% increased maximum Charges")
+    it
+}
+
+pub fn make_belmunds_bane(
+    cat: Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> sebbuild.poe_types.LiteralItem {
+    let it = make_unique_shell(
+        cat,
+        slot,
+        "Belmund's Bane",
+        "Winged Dagger",
+        82i32,
+        61i32,
+        20i32,
+        "Priority-1 Belmunds_Bane.txt",
+    )
+    it.unique_lines.push("260% increased Physical Damage")
+    it.unique_lines.push("+6.51% to Critical Hit Chance")
+    it.unique_lines.push("Hits with this Weapon Impale 5 times")
+    it.unique_lines.push("Extracting Impales causes you to recover 1% of Extracted damage as life over 4 seconds")
+    it.unique_lines.push("Targets you have Extracted Impale from cannot ever recover life")
+    it.implicit_lines_override.push("Grants Skill: Level 14 Batwing Brume")
+    it.implicit_lines_override.push("Projectile Attacks Chain an additional time")
+    if get_base_def(cat, "Winged Dagger") is .Some(b) {
+        let qm: f64 = 1.0 + it.quality.to_f64() / 100.0
+        let phys_mult: f64 = 1.0 + 260.0 / 100.0
+        it.local.phys_min = sebbuild.poe_types.lua_round_dec(b.phys_min * phys_mult * qm, 1i32)
+        it.local.phys_max = sebbuild.poe_types.lua_round_dec(b.phys_max * phys_mult * qm, 1i32)
+        it.local.aps = b.base_aps
+        it.local.crit_pct = sebbuild.poe_types.lua_round_dec(b.base_crit + 6.51, 2i32)
+    }
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_WEAPON_IMPALES, val: 5.0 })
+    it
+}
+
+pub fn make_greentusk(
+    cat: Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> sebbuild.poe_types.LiteralItem {
+    let it = make_unique_shell(
+        cat,
+        slot,
+        "Greentusk",
+        "Sanctuary Sword",
+        82i32,
+        10i32,
+        20i32,
+        "Priority-1 Greentusk.txt:49-56",
+    )
+    it.unique_lines.push("Adds 10 to 17 Physical Damage")
+    it.unique_lines.push("12% increased Attack Speed")
+    it.unique_lines.push("+15 to Dexterity")
+    it.unique_lines.push("Engage applies Parried on Hit while in Off-hand")
+    it.unique_lines.push("Hits do not remove the Parried Debuff while in your Main Hand")
+    it.unique_lines.push("All Hits count as Consuming the Parried Debuff while in your Main Hand")
+    it.implicit_lines_override.push("Grants Skill: Parry")
+    it.implicit_lines_override.push("Parried Debuff lasts for an additional +1 second")
+    if get_base_def(cat, "Sanctuary Sword") is .Some(b) {
+        let qm: f64 = 1.0 + it.quality.to_f64() / 100.0
+        it.local.phys_min = sebbuild.poe_types.lua_round_dec((b.phys_min + 10.0) * qm, 1i32)
+        it.local.phys_max = sebbuild.poe_types.lua_round_dec((b.phys_max + 17.0) * qm, 1i32)
+        it.local.aps = sebbuild.poe_types.lua_round_dec(b.base_aps * (1.0 + 12.0 / 100.0), 3i32)
+        it.local.crit_pct = b.base_crit
+    }
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 15.0 })
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE, val: 1.0 })
+    it
+}
+
+// Topaz Charm req_lv == 5 matching `bases_1.0.json`
+pub fn make_valakos_roar(
+    cat: Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> sebbuild.poe_types.LiteralItem {
+    let it = make_unique_shell(
+        cat,
+        slot,
+        "Valako's Roar",
+        "Topaz Charm",
+        82i32,
+        5i32,
+        0i32,
+        "Priority-1 poe2db.tw/us/Valakos_Roar (Topaz Charm req_lv=5)",
+    )
+    it.unique_lines.push("Grants a Frenzy Charge on use")
+    it
+}
+
+// Verified against `data/poe2db_1.0/Blood_Price.txt:287-295` (1.0.0 Version History rework):
+//   (80—100)% increased Armour
+//   +(180—220) to maximum Life
+//   Attacks gain added Physical damage equal to (25—33)% of their Life Cost
+//   Enemies in your Presence have at least 10% of Life Reserved
+//   Blood Magic
+pub fn make_blood_price(
+    cat: Catalog,
+    tier: sebbuild.poe_types.StageTier,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> sebbuild.poe_types.LiteralItem {
+    let (ar_roll, life_roll, bp_pct) = match tier {
+        .Campaign | .Early => (90i32, 195i32, 27i32),
+        .Mid | .Late => (92i32, 204i32, 29i32),
+        .Chase => (96i32, 210i32, 31i32),
+    }
+    let it = make_unique_shell(
+        cat,
+        slot,
+        "Blood Price",
+        "Fierce Greathelm",
+        82i32,
+        51i32,
+        20i32,
+        "Priority-1 Blood_Price.txt (1.0.0: Fierce Greathelm Req Lv 51, 73 Str)",
+    )
+    it.unique_lines.push(std.text.concat(fmt_i64(ar_roll.to_i64()), "% increased Armour"))
+    it.unique_lines.push(std.text.concat("+", std.text.concat(fmt_i64(life_roll.to_i64()), " to maximum Life")))
+    it.unique_lines.push(
+        std.text.concat(
+            "Attacks gain added Physical damage equal to ",
+            std.text.concat(fmt_i64(bp_pct.to_i64()), "% of their Life Cost"),
+        )
+    )
+    it.unique_lines.push("Enemies in your Presence have at least 10% of Life Reserved")
+    it.unique_lines.push("Blood Magic")
+    if get_base_def(cat, "Fierce Greathelm") is .Some(b) {
+        let qm: f64 = 1.0 + it.quality.to_f64() / 100.0
+        let ar_mult: f64 = 1.0 + ar_roll.to_f64() / 100.0
+        it.local.armour = sebbuild.poe_types.lua_round_dec(b.base_armour * ar_mult * qm, 1i32)
+    }
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: life_roll.to_f64() })
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOOD_PRICE_PCT, val: bp_pct.to_f64() })
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT, val: 10.0 })
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, val: 1.0 })
+    it
+}
+
+pub fn make_oros_sacrifice(
+    cat: Catalog,
+    tier: sebbuild.poe_types.StageTier,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> sebbuild.poe_types.LiteralItem {
+    let (f_min, f_max, ias, ilvl) = match tier {
+        .Campaign | .Early | .Mid => (242i32, 352i32, 16i32, 75i32),
+        .Late => (250i32, 368i32, 18i32, 75i32),
+        .Chase => (260i32, 392i32, 20i32, 82i32),
+    }
+    let it = make_unique_shell(
+        cat,
+        slot,
+        "Oro's Sacrifice",
+        "Twilight Longsword",
+        ilvl,
+        54i32,
+        20i32,
+        "Priority-1 Oros_Sacrifice.txt; Bejewelled (0 augments).",
+    )
+    it.unique_lines.push("Grants Skill: Level 13 Infernal Step")
+    it.unique_lines.push("No Physical Damage")
+    it.unique_lines.push(
+        std.text.concat(
+            "Adds ",
+            std.text.concat(
+                fmt_i64(f_min.to_i64()),
+                std.text.concat(" to ", std.text.concat(fmt_i64(f_max.to_i64()), " Fire Damage")),
+            ),
+        )
+    )
+    it.unique_lines.push("Hits with this Weapon always Ignite targets that are on Full Life")
+    it.unique_lines.push("Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame")
+    it.unique_lines.push("Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame")
+    it.unique_lines.push(std.text.concat(fmt_i64(ias.to_i64()), "% increased Attack Speed"))
+    it.local.phys_min = 0.0
+    it.local.phys_max = 0.0
+    it.local.fire_min = f_min.to_f64()
+    it.local.fire_max = f_max.to_f64()
+    if get_base_def(cat, "Twilight Longsword") is .Some(b) {
+        it.local.aps = sebbuild.poe_types.lua_round_dec(b.base_aps * (1.0 + ias.to_f64() / 100.0), 3i32)
+        it.local.crit_pct = b.base_crit
+    }
+    it
+}

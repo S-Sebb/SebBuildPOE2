@@ -1,0 +1,423 @@
+// Curses on enemies: what each does at every gem level, how it is cast, and how many fit on a target.
+namespace sebbuild.poe_sim
+
+// https://poe2db.tw/us/Enfeeble, /us/Temporal_Chains (Level Effect, 1.0.1), Despair.txt:51-275,
+// Vulnerability.txt / act_int.lua:23374-23510, Elemental_Weakness.txt / act_int.lua:6164-6300,
+// and PoB2 0.28 DominatePlayer / CurseOfRepulsionPlayer.
+// Mana, duration and the highest enemy level are the same across standard curses. Rows 1..40.
+priv const CURSE_COST_LOW: [f64; 2] = [41.0, 46.0]
+priv const CURSE_COST: [f64; 38] = [
+    52.0, 57.0, 63.0, 69.0, 76.0, 82.0,
+    89.0, 96.0, 103.0, 110.0, 118.0, 126.0, 134.0, 142.0,
+    151.0, 160.0, 169.0, 178.0, 188.0, 198.0, 208.0, 219.0,
+    230.0, 241.0, 253.0, 265.0, 277.0, 289.0, 302.0, 316.0,
+    329.0, 344.0, 358.0, 373.0, 388.0, 404.0, 420.0, 437.0,
+]
+// Levels 3..17. From 18 on a Curse affects enemies of any level.
+priv const CURSE_LEVEL_CAP: [i32; 15] = [25i32, 29i32, 32i32, 36i32, 39i32, 43i32, 47i32,
+    52i32, 56i32, 61i32, 66i32, 72i32, 74i32, 76i32, 78i32]
+// Despair levels 9..40, per cent Chaos Resistance.
+priv const DESPAIR_CHAOS_RES: [f64; 32] = [
+    -41.0, -41.0, -42.0, -43.0, -44.0, -44.0, -45.0, -46.0,
+    -47.0, -47.0, -48.0, -49.0, -50.0, -50.0, -51.0, -52.0,
+    -53.0, -53.0, -54.0, -55.0, -56.0, -56.0, -57.0, -57.0,
+    -57.0, -58.0, -58.0, -59.0, -59.0, -59.0, -60.0, -60.0,
+]
+// Elemental_Weakness.txt Level Effect & act_int.lua:6255-6289 (ElementalWeaknessPlayer). Levels 7..40.
+priv const ELEMENTAL_WEAKNESS_RES: [f64; 34] = [
+    -46.0, -47.0, -48.0, -49.0, -50.0, -51.0, -52.0, -53.0,
+    -54.0, -55.0, -56.0, -57.0, -58.0, -59.0, -60.0, -61.0,
+    -62.0, -63.0, -64.0, -65.0, -66.0, -67.0, -68.0, -69.0,
+    -69.0, -70.0, -70.0, -71.0, -71.0, -72.0, -72.0, -73.0,
+    -73.0, -74.0,
+]
+// Vulnerability.txt Level Effect & act_int.lua:23466-23500 (VulnerabilityPlayer). Levels 7..40.
+priv const VULNERABILITY_ARMOUR_RED: [f64; 34] = [
+    382.0, 536.0, 788.0, 1136.0, 1602.0, 2236.0, 3280.0, 4752.0,
+    6818.0, 9146.0, 10882.0, 12930.0, 16228.0, 19210.0, 20318.0, 21482.0,
+    22712.0, 24010.0, 25378.0, 26820.0, 28342.0, 29946.0, 31638.0, 33420.0,
+    35298.0, 37278.0, 39366.0, 41562.0, 43880.0, 46322.0, 48896.0, 51606.0,
+    54302.0, 57100.0,
+]
+// Blasphemy.txt:92-115,144-235,258-264 & SupportBlasphemyPlayer (act_int.lua:1145-1178). Level 8..40.
+priv const BLASPHEMY_LESS_CURSE_PCT: [f64; 33] = [
+    47.0, 46.0, 46.0, 45.0, 45.0, 44.0, 44.0, 43.0,
+    43.0, 42.0, 42.0, 41.0, 41.0, 40.0, 40.0, 39.0,
+    39.0, 38.0, 38.0, 37.0, 37.0, 36.0, 36.0, 36.0,
+    35.0, 35.0, 35.0, 35.0, 34.0, 34.0, 34.0, 34.0,
+    33.0,
+]
+
+// DominatePlayer (PoB2 0.28 Data/Skills/other.lua): Chaos Resistance delta at gem levels 1..40.
+priv const DOMINATE_CHAOS_RES: [f64; 40] = [
+    -35.0, -35.0, -36.0, -37.0, -38.0, -38.0, -39.0, -40.0, -41.0, -41.0,
+    -42.0, -43.0, -44.0, -44.0, -45.0, -46.0, -47.0, -47.0, -48.0, -49.0,
+    -50.0, -50.0, -51.0, -52.0, -53.0, -53.0, -54.0, -55.0, -56.0, -56.0,
+    -57.0, -57.0, -57.0, -58.0, -58.0, -59.0, -59.0, -59.0, -60.0, -60.0,
+]
+
+// CurseOfRepulsionPlayer (PoB2 0.28 Data/Skills/other.lua): Runic Ward cost at gem levels 1..40.
+priv const REPULSION_WARD_COST: [f64; 40] = [
+    6.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 13.0, 14.0, 15.0,
+    16.0, 18.0, 19.0, 21.0, 23.0, 24.0, 26.0, 28.0, 30.0, 32.0,
+    34.0, 36.0, 39.0, 41.0, 44.0, 47.0, 49.0, 52.0, 56.0, 59.0,
+    62.0, 66.0, 69.0, 73.0, 77.0, 81.0, 86.0, 90.0, 95.0, 100.0,
+]
+
+// CurseOfRepulsionPlayer constantStats (PoB2 0.28 Data/Skills/other.lua):
+// curse_repulsion_applies_X_fragility = 20, repulsion_curse_when_detonated_prevent_curse_for_X_ms = 1000.
+pub const REPULSION_FRAGILITY: i32 = 20i32
+pub const REPULSION_LOCKOUT_S: f64 = 1.0
+
+// DominatePlayer is `fromTree = true` (AscendancyWitch2Notable9, "Dominion of Blood", node 65518).
+pub const DOMINATE_ASC_NOTABLE_NODE_ID: i32 = 65518i32
+
+/// Exact Runic Ward cost of Repulsion at gem level `level` (PoB2 0.28, clamped 1..40).
+pub fn repulsion_ward_cost(level: i32) -> f64 {
+    REPULSION_WARD_COST[(std.num.clamp(level, 1i32, 40i32) - 1i32).to_u64()]
+}
+
+/// Effective Runic Ward cost after generic/spell cost efficiency and support cost multiplier.
+pub fn repulsion_effective_ward_cost(level: i32, sb: sebbuild.poe_types.StatBlock, cost_mult: f64) -> f64 {
+    let eff = sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
+    repulsion_ward_cost(level) * cost_mult / std.f64.max(0.1, 1.0 + eff / 100.0)
+}
+
+/// Delay overrides for `resolve_repulsion_spec` (avoids multiple positional bool flags).
+@derive(Copy)
+pub struct CurseDelayFlags {
+    pub has_windscream: bool = false,
+    pub no_delay_support: bool = false,
+}
+
+/// Structured mechanics for Repulsion (`CurseOfRepulsionPlayer`) since `CurseEntry` does not yet carry Ward/Fragility fields.
+@derive(Copy)
+pub struct RepulsionSpec {
+    pub ward_cost: f64,
+    pub fragility: i32,
+    pub lockout_s: f64,
+    pub max_target_level: i32,
+    pub duration_s: f64,
+    pub cast_s: f64,
+    pub delay_s: f64,
+    pub can_pay_ward: bool,
+}
+
+/// Resolve Repulsion's Ward cost, Fragility, detonation re-curse lockout, and affordability check.
+pub fn resolve_repulsion_spec(
+    level: i32,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    m: CurseMods,
+    delay_flags: CurseDelayFlags,
+) -> RepulsionSpec {
+    let sb = ws_stats.stats
+    let levels = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV)
+        + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV)
+        + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV)
+    let lv = std.num.clamp(level + levels.to_i32(), 1i32, 40i32)
+    let ward_cost = repulsion_effective_ward_cost(lv, sb, m.cost)
+    let max_ward = sb.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
+    let cast_inc = sb.get(sebbuild.poe_types.STAT_CAST_SPEED) + sb.get(sebbuild.poe_types.STAT_SKILL_SPEED) + sb.get(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC)
+    let cast_s = 0.50 / std.f64.max(0.25, 1.0 + cast_inc / 100.0)
+    let wod_delay_mult = if (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_WHISPERS_OF_DOOM) != 0u64 { 2.0 } else { 1.0 }
+    let base_delay_s = if delay_flags.no_delay_support {
+        0.0
+    } else {
+        1.5 * m.delay * wod_delay_mult / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0)
+    }
+    let delay_s = sebbuild.poe_uniques.windscream_curse_delay_s(base_delay_s, delay_flags.has_windscream)
+    RepulsionSpec {
+        ward_cost: ward_cost,
+        fragility: REPULSION_FRAGILITY,
+        lockout_s: REPULSION_LOCKOUT_S,
+        max_target_level: curse_level_cap(lv),
+        duration_s: curse_base_duration(lv) * m.duration,
+        cast_s: cast_s,
+        delay_s: delay_s,
+        can_pay_ward: max_ward >= ward_cost - 1e-9,
+    }
+}
+
+/// True when `AscendancyWitch2Notable9` ("Dominion of Blood", node 65518) is allocated on `ws`.
+pub fn has_dominate_notable(state: sebbuild.poe_types.BuildState, ws: u8) -> bool {
+    has_allocated_node_for_ws(state, ws, DOMINATE_ASC_NOTABLE_NODE_ID)
+}
+
+/// Whether `name` may be converted into a persistent aura by Blasphemy.
+/// - Dominate is `fromTree = true` (`AscendancyWitch2Notable9`) and requires that notable.
+/// - Repulsion spends Runic Ward and detonates on hit with a 1000ms re-curse lockout, so Blasphemy cannot bypass it.
+pub fn curse_blasphemy_allowed(state: sebbuild.poe_types.BuildState, ws: u8, name: str) -> bool {
+    if name == "dominate" { return has_dominate_notable(state, ws) }
+    if name == "repulsion" { return false }
+    true
+}
+
+pub const SIMULATED_CURSES: [str; 7] = [
+    "Despair", "Dominate", "Elemental Weakness", "Enfeeble", "Repulsion", "Temporal Chains", "Vulnerability",
+]
+
+// The Curse skills the fight simulates, by lowest gem level. 0 for any other skill.
+fn curse_min_level(name: str) -> i32 {
+    match name {
+        "dominate" | "repulsion" => 1i32,
+        "enfeeble" => 3i32,
+        "elemental weakness" | "temporal chains" | "vulnerability" => 7i32,
+        "despair" => 9i32,
+        _ => 0i32,
+    }
+}
+
+// 0 when enemies of any level are affected.
+fn curse_level_cap(level: i32) -> i32 {
+    if level == 1i32 { 20i32 }
+    else if level == 2i32 { 23i32 }
+    else if level < 3i32 || level >= 18i32 { 0i32 }
+    else { CURSE_LEVEL_CAP[(level - 3i32).to_u64()] }
+}
+
+fn curse_mana_cost(level: i32) -> f64 {
+    if level <= 1i32 { CURSE_COST_LOW[0u64] }
+    else if level == 2i32 { CURSE_COST_LOW[1u64] }
+    else { CURSE_COST[(std.num.clamp(level, 3i32, 40i32) - 3i32).to_u64()] }
+}
+
+fn curse_base_duration(level: i32) -> f64 {
+    if level < 6i32 { 8.0 } else { 8.0 + 0.2 * ((level - 3i32) / 3i32).to_f64() }
+}
+
+// Per cent less damage dealt by cursed enemies.
+fn enfeeble_pct(level: i32) -> f64 {
+    if level <= 29i32 { (21i32 + (level - 3i32) / 2i32).to_f64() } else { (34i32 + (level - 28i32) / 4i32).to_f64() }
+}
+
+// Per cent slower actions of cursed enemies.
+fn temporal_chains_pct(level: i32) -> f64 {
+    if level <= 30i32 { (39i32 + level).to_f64() } else { (69i32 + (level - 30i32) / 2i32).to_f64() }
+}
+
+// What the links of a Curse and the character change about it.
+struct CurseMods {
+    magnitude_inc: f64 = 0.0,
+    delay: f64 = 1.0,
+    duration: f64 = 1.0,
+    cost: f64 = 1.0,
+    cooldown_s: f64 = 0.0,
+    max_uses: i32 = 1i32,
+    quality: f64 = 0.0,
+}
+
+// Fold Blasphemy host supports (`Heightened Curse`, `Uhtred's`, `Dialla's Desire`, etc.)
+// without double-counting any support already listed on the socketed child curse.
+priv fn fold_blasphemy_host_supports(
+    world: WorldContext,
+    host: sebbuild.poe_types.EquippedSkill,
+    child_supports: [str],
+) -> (f64, i32, i32) {
+    let inc_mag: f64 = 0.0
+    let lv_bonus: i32 = 0i32
+    let q_bonus: i32 = 0i32
+    let n_host = host.supports.len()
+    for hsup in host.supports.view_of() {
+        let hkey = sebbuild.poe_types.norm_key(hsup)
+        let on_child = for csup in child_supports {
+            if sebbuild.poe_types.norm_key(csup) == hkey { break true }
+        } else { false }
+        let matched_lv = false
+        let matched_q = false
+        if sebbuild.poe_gems.get_support_by_name(world.gems, hsup) is .Some(sup_id) {
+            if sup_id.to_u64() < world.gems.support_mech.len() {
+                let mp = world.gems.support_mech[sup_id.to_u64()]
+                if !on_child {
+                    inc_mag = inc_mag + mp.inc_curse_effect
+                }
+                lv_bonus = lv_bonus + mp.lineage.level_bonus(n_host)
+                if mp.gem_lv_bonus != 0i32 {
+                    lv_bonus = lv_bonus + mp.gem_lv_bonus
+                    matched_lv = true
+                }
+                if mp.gem_quality_bonus != 0i32 {
+                    q_bonus = q_bonus + mp.gem_quality_bonus
+                    matched_q = true
+                }
+            }
+        }
+        if hkey == "dialla's desire" {
+            // Diallas_Desire.txt: +1 level and +5% quality (0.5.0+ Meta Gem fix).
+            if !matched_lv { lv_bonus = lv_bonus + 1i32 }
+            if !matched_q { q_bonus = q_bonus + 5i32 }
+        }
+    }
+    (inc_mag, lv_bonus, q_bonus)
+}
+
+// `none` when the host it is bound to is not active in this weapon set.
+fn resolve_curse(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState, sk: sebbuild.poe_types.EquippedSkill, name: str, level: i32, ws_bit: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, prism: std.Map<str, i32>, m: CurseMods, gemling_alt: bool, costs_life_es: bool,
+) -> Option<sebbuild.poe_sim_timeline.CurseEntry> {
+    let ws_num: u8 = if (ws_bit & 4u8) != 0u8 && (ws_bit & 3u8) == 0u8 { 3u8 }
+        else if (ws_bit & 2u8) != 0u8 && (ws_bit & 1u8) == 0u8 { 2u8 }
+        else { 1u8 }
+    let active_ws_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws_num)
+    let ws_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), active_ws_its.view_of(), false)
+    resolve_curse_with_windscream(
+        world, state, sk, name, level, ws_bit, ws_stats, prism, m, gemling_alt, costs_life_es,
+        ws_cd.has(sebbuild.poe_uniques.BESPOKE_CD_WINDSCREAM),
+    )
+}
+
+// Fast-path accepting pre-scanned Windscream flag from UniqueScanBundle.
+fn resolve_curse_with_windscream(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState, sk: sebbuild.poe_types.EquippedSkill, name: str, level: i32, ws_bit: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, prism: std.Map<str, i32>, m: CurseMods, gemling_alt: bool, costs_life_es: bool,
+    has_windscream: bool,
+) -> Option<sebbuild.poe_sim_timeline.CurseEntry> {
+    let sb = ws_stats.stats
+    let levels = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV) + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV)
+        + (if name == "despair" { sb.get(sebbuild.poe_types.STAT_CHAOS_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CHAOS_SPELL_GEM_LV) } else { 0.0 })
+        + (if name == "vulnerability" { sb.get(sebbuild.poe_types.STAT_PHYSICAL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_PHYSICAL_SPELL_GEM_LV) } else { 0.0 })
+        + (if name == "elemental weakness" {
+            sb.get(sebbuild.poe_types.STAT_FIRE_GEM_LV) + sb.get(sebbuild.poe_types.STAT_FIRE_SPELL_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_COLD_GEM_LV) + sb.get(sebbuild.poe_types.STAT_COLD_SPELL_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_LIGHTNING_GEM_LV) + sb.get(sebbuild.poe_types.STAT_LIGHTNING_SPELL_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_ELEMENTAL_GEM_LV)
+        } else { 0.0 })
+    let lv = std.num.clamp(level + levels.to_i32(), curse_min_level(name), 40i32)
+    let c = sebbuild.poe_sim_timeline.CurseEntry.empty()
+    let ws_num: u8 = if (ws_bit & 4u8) != 0u8 && (ws_bit & 3u8) == 0u8 { 3u8 }
+        else if (ws_bit & 2u8) != 0u8 && (ws_bit & 1u8) == 0u8 { 2u8 }
+        else { 1u8 }
+    c.active = true
+    c.max_target_level = curse_level_cap(lv)
+    // Refused with a Curse that weakens enemies, because what it puts on you is not simulated.
+    c.reflected = sk.supports.contains("Atziri's Allure")
+    // Repulsion enforces a 1000ms re-curse lockout after detonation (CurseOfRepulsionPlayer).
+    c.cooldown_s = if name == "repulsion" { std.f64.max(m.cooldown_s, REPULSION_LOCKOUT_S) } else { m.cooldown_s }
+    c.cd.max_uses = std.num.max(1i32, m.max_uses)
+    // Every Curse gains 0.5% increased Magnitude per 1% quality.
+    let inc = sb.get(sebbuild.poe_types.STAT_CURSE_MAG_INC) / 100.0 + m.magnitude_inc + 0.005 * m.quality
+    let mult = 1.0
+    let parent = sebbuild.poe_types.norm_key(sk.triggered_by)
+    if parent.is_empty() {
+        for link in sk.supports.view_of() {
+            let key = sebbuild.poe_types.norm_key(link)
+            if key == "blasphemy" || key == "cast on critical" || key == "cast on elemental ailment" { parent = key.clone() }
+        }
+    }
+    if !parent.is_empty() {
+        let bound = false
+        for host in state.skills.view_of() {
+            if !host.enabled || (host.weapon_sets_mask & ws_bit) == 0u8 || sebbuild.poe_types.norm_key(host.name) != parent { continue }
+            if parent == "blasphemy" {
+                if !curse_blasphemy_allowed(state, ws_num, name) { return .None }
+                c.is_aura = true
+                let (host_inc_mag, host_lv_bonus, host_q_bonus) = fold_blasphemy_host_supports(world, host, sk.supports.view_of())
+                inc = inc + host_inc_mag
+                let bl_lv = host.gem_lv + prism_bonus_for_skill(prism, host.name) + sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV).to_i32() + host_lv_bonus
+                mult = 1.0 - BLASPHEMY_LESS_CURSE_PCT[(std.num.clamp(bl_lv, 8i32, 40i32) - 8i32).to_u64()] / 100.0
+                if gemling_alt { inc = inc + (host.quality + host_q_bonus).to_f64() / 100.0 }
+                bound = true
+            } else if parent == "cast on critical" || parent == "cast on elemental ailment" {
+                c.is_triggered = true
+                c.trig_coea = parent == "cast on elemental ailment"
+                bound = true
+            }
+        }
+        if !bound { return .None }
+    }
+    let scale = std.f64.max(0.0, 1.0 + inc) * mult
+    if name == "despair" { c.chaos_res_delta = DESPAIR_CHAOS_RES[(lv - 9i32).to_u64()] * scale }
+    if name == "dominate" { c.chaos_res_delta = DOMINATE_CHAOS_RES[(std.num.clamp(lv, 1i32, 40i32) - 1i32).to_u64()] * scale }
+    if name == "elemental weakness" { c.ele_res_delta = ELEMENTAL_WEAKNESS_RES[(lv - 7i32).to_u64()] * scale }
+    if name == "vulnerability" { c.armour_reduction_flat = VULNERABILITY_ARMOUR_RED[(lv - 7i32).to_u64()] * scale }
+    if name == "enfeeble" { c.less_damage = enfeeble_pct(lv) / 100.0 * scale }
+    if name == "temporal chains" { c.slow = temporal_chains_pct(lv) / 100.0 * scale }
+    c.dur_s = curse_base_duration(lv) * m.duration
+    let cast_inc = sb.get(sebbuild.poe_types.STAT_CAST_SPEED) + sb.get(sebbuild.poe_types.STAT_SKILL_SPEED) + sb.get(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC)
+    let base_cast = if name == "repulsion" { 0.50 } else { 0.70 }
+    c.cast_s = if c.is_aura || c.is_triggered { 0.0 } else { base_cast / std.f64.max(0.25, 1.0 + cast_inc / 100.0) }
+    // tree-1.0.0.json node 47759 (Whispers of Doom): Double Activation Delay of Curses (aura stays 0.0s).
+    // Windscream (`uniques_1.0.json`): Curses have no Activation Delay (overrides Whispers of Doom).
+    let wod_delay_mult = if !c.is_aura && (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_WHISPERS_OF_DOOM) != 0u64 { 2.0 } else { 1.0 }
+    let no_delay_support = sk.supports.contains("Cursed Ground") || sk.supports.contains("Doedre's Undoing") || sk.supports.contains("Hayoxi's Fulmination")
+    let base_delay_s = if c.is_aura || no_delay_support {
+        0.0
+    } else {
+        1.5 * m.delay * wod_delay_mult / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0)
+    }
+    c.delay_s = sebbuild.poe_uniques.windscream_curse_delay_s(base_delay_s, has_windscream)
+    if name == "repulsion" {
+        let rep_spec = resolve_repulsion_spec(level, ws_stats, m, CurseDelayFlags {
+            has_windscream: has_windscream,
+            no_delay_support: no_delay_support,
+        })
+        if !rep_spec.can_pay_ward { return .None }
+    }
+    let eff = sb.get(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC) + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF)
+        + sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
+    // Repulsion spends Runic Ward (`repulsion_effective_ward_cost(lv, sb, m.cost)`), not Mana; gated above via `resolve_repulsion_spec.can_pay_ward`.
+    c.mana_cost = if c.is_aura || name == "repulsion" { 0.0 } else { curse_mana_cost(lv) * m.cost / std.f64.max(0.1, 1.0 + eff / 100.0) }
+    if costs_life_es && !c.is_aura && !c.is_triggered { c.life_es_loss_pct = 3.0 }
+    .Some(c)
+}
+
+// Puts the Curses that affect this enemy into the fight, as strong as its rarity lets them be.
+priv fn configure_curses(
+    mut u: sebbuild.poe_sim_timeline.UtilitySkillState, curses: [sebbuild.poe_sim_timeline.CurseEntry],
+    enemy_level: i32, scenario: sebbuild.poe_sim_timeline.ScenarioKind,
+) {
+    let scale = sebbuild.poe_sim_timeline.debuff_scale(scenario)
+    for c in curses {
+        if (c.max_target_level > 0i32 && enemy_level > c.max_target_level) || u.curse_count >= 8i32 { continue }
+        let i = u.curse_count.to_u64()
+        let felt = c.clone()
+        felt.chaos_res_delta = c.chaos_res_delta * scale
+        felt.ele_res_delta = c.ele_res_delta * scale
+        felt.armour_reduction_flat = c.armour_reduction_flat * scale
+        felt.less_damage = std.f64.min(1.0, c.less_damage * scale)
+        felt.slow = std.f64.min(1.0, c.slow * scale)
+        u.curses[i] = felt
+        u.curse_count = u.curse_count + 1i32
+        u.enabled = true
+    }
+}
+
+// Collect reflected self-curse penalties from all Atziri's Allure-linked Curses on a weapon set.
+pub fn collect_reflected_self_curse(curses: [sebbuild.poe_sim_timeline.CurseEntry]) -> sebbuild.poe_sim_timeline.ReflectedSelfCurse {
+    let out = sebbuild.poe_sim_timeline.ReflectedSelfCurse {}
+    for c in curses {
+        out.add_curse(c)
+    }
+    out
+}
+
+// Keywords.txt:1562-1566: one Curse on a target at a time, more only with "additional Curse".
+fn check_curses(curses: [sebbuild.poe_sim_timeline.CurseEntry], sb: sebbuild.poe_types.StatBlock, ws: u8, mut errors: Vec<str>) {
+    // Atziris_Allure.txt (1.0.0): Curse ignores the limit, and reflected penalties on the player
+    // (Enfeeble, Temporal Chains, Despair, Elemental Weakness, Vulnerability) are simulated in
+    // defense_ehp.blood and evaluator.blood via ReflectedSelfCurse.
+    let counted = 0i32
+    for c in curses {
+        if !c.reflected { counted += 1i32 }
+    }
+    let limit = 1i32 + sb.get(sebbuild.poe_sim_stats.EX_EXTRA_CURSE_LIMIT).to_i32()
+    if counted > limit {
+        errors.push("WS${ws} uses $counted Curses, but an enemy can only have ${limit} at a time")
+    }
+}
+
+// The replays of one weapon set are judged by the one that weakens enemies least.
+fn keep_weakest(mut kept: [sebbuild.poe_types.EnemyWeakness; 3], mut seen: u8, ws: u8, now: sebbuild.poe_types.EnemyWeakness) {
+    let i = (ws - 1u8).to_u64()
+    let bit = 1u8 << (ws - 1u8)
+    if (seen & bit) == 0u8 { kept[i] = now } else {
+        kept[i].cursed_damage = std.f64.max(kept[i].cursed_damage, now.cursed_damage)
+        kept[i].pace = std.f64.max(kept[i].pace, now.pace)
+        kept[i].accuracy = std.f64.max(kept[i].accuracy, now.accuracy)
+        kept[i].blinded = std.f64.min(kept[i].blinded, now.blinded)
+        kept[i].intimidated = std.f64.min(kept[i].intimidated, now.intimidated)
+    }
+    seen = seen | bit
+}

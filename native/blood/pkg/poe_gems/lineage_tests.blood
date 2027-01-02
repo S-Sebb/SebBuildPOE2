@@ -1,0 +1,112 @@
+namespace sebbuild.poe_gems
+
+test "a support is offered only with an applied benefit and no missing drawback" { provide { std.sys.Host } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let outcomes = SupportOutcomes.load(find_poe2db_dir())?
+    assert outcomes.state("no_such_stat") == "unsupported_drawback"
+    assert !outcomes.judge(["attack_speed_+%", "no_such_stat"]).0
+    for i in 0u64..db.supports.len() {
+        let missing = db.support_missing[i]
+        for why in missing { assert !why.ends_with("not declared") || !db.supports[i].obtainable_in_101 }
+        assert !db.supports[i].sim_modeled || missing.is_empty()
+    }
+    // Applied benefits and limits; Extraction (life sacrifice wired) & Hayoxi's Fulmination (curse zone wired).
+    let want: [(str, bool); 4] = [("Controlled Destruction", true), ("Heavy Swing", true), ("Extraction", true), ("Hayoxi's Fulmination", true)]
+    for (name, offered) in want {
+        assert db.supports[(get_support_by_name(db, name) ?? 65535u16).to_u64()].sim_modeled == offered
+    }
+    let blade = get_skill_by_name(db, "Blade of Night") ?? 65535u16
+    assert db.quality_of(blade, .ExtraChaos, 20.0) == 20.0
+} }
+
+fn gem_file_name(id: str) -> str {
+    let name = ""
+    for part in id.split("/") { name = part.clone() }
+    name
+}
+
+test "every offered gem has a source and exists in PoB2" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+    let raw = std.sys.Fs.read(std.path.join(dir, "../reference/pob2_gems.json"))?
+    let pob = Set.new<str>()
+    for id in read_str_array(std.json.Cursor.new(raw.view_of()), "gems")? { pob.insert(id.clone()) }
+    for s in db.supports {
+        if !s.obtainable_in_101 || !s.sim_modeled { continue }
+        assert pob.contains(gem_file_name(s.metadata_id))
+    }
+    for s in db.skills {
+        if skill_is_obtainable_in_poe2_1_0(db, s.name) { assert pob.contains(gem_file_name(s.metadata_id)) }
+    }
+    for name in ["Overabundance III", "Untouchable", "Dauntless"] {
+        assert !db.supports[(get_support_by_name(db, name) ?? 65535u16).to_u64()].obtainable_in_101
+    }
+} }
+
+test "Lineage gems keep their own mechanics" { provide { std.sys.Host } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let id = get_support_by_name(db, "Uhtred's Exodus") ?? 65535u16
+    let lm = db.support_mech[id.to_u64()].lineage
+    assert lm.level_bonus(1u64) == 3i32
+    assert lm.level_bonus(2u64) == 0i32
+    let am = get_support_by_name(db, "Breachlord's Amalgam") ?? 65535u16
+    assert db.support_mech[am.to_u64()].cooldown_s == 6.0
+} }
+
+fn mech_of(db: GemDB, name: str) -> SupportMechParams {
+    db.support_mech[(get_support_by_name(db, name) ?? 65535u16).to_u64()]
+}
+
+test "Wave 2A W2-L1 Lineage supports are modeled, search-eligible, and use bits 39..49 only" { provide { std.sys.Host } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let targets: [str; 17] = [
+        "Lundara's Gale", "Uruk's Smelting", "Vorana's Siege", "Styrn's Ferocity",
+        "Meginord's Pride", "Esh's Prowess", "Hyrri's Draw", "Breachlord's Amalgam",
+        "Zarokh's Refrain", "Her Declaration", "Mórrigan's Insight", "Innocence's Ambition",
+        "Sevira's Malice", "Solerai's Spite", "Greatwolf's Bane", "Eonyr's Thunder",
+        "Khatal's Rejuvenation",
+    ]
+    for name in targets {
+        let id = get_support_by_name(db, name) ?? 65535u16
+        assert id != 65535u16
+        let sup = db.supports[id.to_u64()]
+        assert sup.sim_modeled
+        assert db.support_missing[id.to_u64()].is_empty()
+        // Bits 52..63 are reserved for sibling shard W2-L2 and must remain clear.
+        assert (db.support_mech[id.to_u64()].lineage.flags & (0xFFF0000000000000u64)) == 0u64
+    }
+    assert mech_of(db, "Lundara's Gale").lineage.has(LINEAGE_LUNDARA)
+    assert mech_of(db, "Uruk's Smelting").lineage.has(LINEAGE_URUK)
+    assert mech_of(db, "Vorana's Siege").lineage.has(LINEAGE_VORANA)
+    assert std.f64.abs(mech_of(db, "Vorana's Siege").more_hit_vs_isolated - 0.25) < 1e-9
+    assert std.f64.abs(mech_of(db, "Styrn's Ferocity").crushed_armour_break_pct - 0.10) < 1e-9
+    assert mech_of(db, "Meginord's Pride").has_flag(SMFLAG_SUNDERED_ARMOUR)
+    assert mech_of(db, "Esh's Prowess").lineage.has(LINEAGE_ESH_PROWESS)
+    assert mech_of(db, "Hyrri's Draw").lineage.has(LINEAGE_HYRRI)
+    assert std.f64.abs(mech_of(db, "Hyrri's Draw").more_proj_speed - 0.80) < 1e-9
+    assert mech_of(db, "Breachlord's Amalgam").has_flag(SMFLAG_RETURNING_ALWAYS_PIERCE)
+    assert mech_of(db, "Zarokh's Refrain").lineage.has(LINEAGE_ZAROKH)
+    assert std.f64.abs(mech_of(db, "Zarokh's Refrain").echoed_aoe_inc - 0.40) < 1e-9
+    assert mech_of(db, "Mórrigan's Insight").lineage.has(LINEAGE_MORRIGAN)
+    assert std.f64.abs(mech_of(db, "Mórrigan's Insight").more_consuming_freeze - 0.50) < 1e-9
+    assert mech_of(db, "Innocence's Ambition").lineage.has(LINEAGE_INNOCENCE)
+    assert mech_of(db, "Innocence's Ambition").has_flag(SMFLAG_FLAMEPIERCE)
+    assert mech_of(db, "Innocence's Ambition").flamepierce_min_fire == 20.0
+    assert mech_of(db, "Innocence's Ambition").flamepierce_max_fire == 30.0
+    assert mech_of(db, "Sevira's Malice").lineage.has(LINEAGE_SEVIRA_MALICE)
+    assert std.f64.abs(mech_of(db, "Sevira's Malice").consume_freeze_cb_pct - 0.60) < 1e-9
+    assert mech_of(db, "Solerai's Spite").lineage.has(LINEAGE_SOLERAI_SPITE)
+    assert mech_of(db, "Eonyr's Thunder").lineage.has(LINEAGE_EONYR)
+    // Verify all 11 new W2-L1 bits (39..49) are distinct.
+    let new_bits: [u64; 11] = [
+        LINEAGE_LUNDARA, LINEAGE_URUK, LINEAGE_VORANA, LINEAGE_ESH_PROWESS,
+        LINEAGE_HYRRI, LINEAGE_ZAROKH, LINEAGE_MORRIGAN, LINEAGE_INNOCENCE,
+        LINEAGE_SEVIRA_MALICE, LINEAGE_SOLERAI_SPITE, LINEAGE_EONYR,
+    ]
+    let seen: u64 = 0u64
+    for b in new_bits {
+        assert b != 0u64 && (seen & b) == 0u64
+        assert (b & 0x000FFFFFFFFFFFFFu64) == b
+        seen = seen | b
+    }
+} }

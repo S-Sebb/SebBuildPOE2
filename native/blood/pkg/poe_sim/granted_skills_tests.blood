@@ -1,0 +1,211 @@
+namespace sebbuild.poe_sim
+
+fn gs_mk_skill(name: str, lv: i32, ws_mask: u8, enabled: bool) -> sebbuild.poe_types.EquippedSkill {
+    sebbuild.poe_types.EquippedSkill {
+        name: name.clone(),
+        role: "utility",
+        gem_lv: lv,
+        quality: 0i32,
+        supports: [],
+        enabled: enabled,
+        weapon_sets_mask: ws_mask,
+    }
+}
+
+test "W2B-G1: granted skill Priority-1 scaling formulas match GGPK 1.0.0" {
+    assert purity_res_pct(1i32) == 22.0
+    assert purity_res_pct(20i32) == 41.0
+    assert discipline_flat_es(1i32) == 18.0
+    assert discipline_flat_es(20i32) == 328.0
+    assert life_remnants_per_globe(1i32) == 11.0
+    assert life_remnants_per_globe(20i32) == 410.0
+    assert feast_of_flesh_per_corpse(1i32) == 21.0
+    assert feast_of_flesh_per_corpse(20i32) == 211.0
+    assert malice_crit_weakness_interval_ms(1i32) == 700.0
+    assert malice_crit_weakness_interval_ms(20i32) == 510.0
+
+    // Unbound Avatar 1.0.0: 50% more Ele dmg, 8.0s (Lv 1) .. 9.9s (Lv 20)
+    assert std.f64.abs(unbound_avatar_duration_s(1i32) - 8.0) < 0.001
+    assert std.f64.abs(unbound_avatar_duration_s(20i32) - 9.9) < 0.001
+    assert unbound_avatar_ele_more_mult(20i32) > 1.18 && unbound_avatar_ele_more_mult(20i32) < 1.25
+
+    // Sorcery Ward 1.0.0: 30% of (AR+EV), capped at 5,000
+    assert std.f64.abs(sorcery_ward_max_pool(1000.0, 2000.0) - 900.0) < 0.001
+    assert std.f64.abs(sorcery_ward_max_pool(20000.0, 20000.0) - 5000.0) < 0.001
+    assert std.f64.abs(sorcery_ward_recharge_delay_s(1i32) - 8.0) < 0.001
+    assert std.f64.abs(sorcery_ward_recharge_delay_s(20i32) - 6.1) < 0.001
+
+    // Time Freeze: 3s stop-time, CD 65..55.5s
+    assert std.f64.abs(time_freeze_cooldown_s(1i32) - 65.0) < 0.001
+    assert std.f64.abs(time_freeze_cooldown_s(20i32) - 55.5) < 0.001
+    assert time_freeze_uptime(20i32) > 0.05 && time_freeze_uptime(20i32) < 0.06
+
+    // Blood Boil 1.0.0: 10..20% Corrupted Blood per minute
+    assert blood_boil_dps_frac_per_s(20i32) > blood_boil_dps_frac_per_s(1i32)
+}
+
+test "W2B-G1: collect_granted_skills_for_ws respects enabled and weapon set mask" {
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "gs-test",
+        stage_num: 10i32,
+        stage_name: "endgame",
+        char_lv: 90i32,
+        class_name: "Monk",
+        ascendancy: "Invoker",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: [
+            gs_mk_skill("Unbound Avatar", 20i32, 3u8, true),
+            gs_mk_skill("Sorcery Ward", 20i32, 2u8, true),
+            gs_mk_skill("Elemental Expression", 20i32, 1u8, false),
+            gs_mk_skill("Purity of Fire", 15i32, 3u8, true),
+            gs_mk_skill("Discipline", 18i32, 1u8, true),
+            gs_mk_skill("Malice", 16i32, 3u8, true),
+            gs_mk_skill("Flamewalker", 9i32, 3u8, true),
+            gs_mk_skill("Lightning Bolt", 13i32, 2u8, true),
+            gs_mk_skill("Bursting Fen Toad", 10i32, 1u8, true),
+        ],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    let g1 = collect_granted_skills_for_ws(st, 1u8)
+    let g2 = collect_granted_skills_for_ws(st, 2u8)
+
+    assert g1.has_unbound_avatar && g2.has_unbound_avatar
+    assert !g1.has_sorcery_ward && g2.has_sorcery_ward
+    assert !g1.has_elemental_expression && !g2.has_elemental_expression
+    assert g1.has_purity_fire && g1.purity_fire_lv == 15i32
+    assert g1.has_discipline && !g2.has_discipline
+    assert g1.has_malice && g2.has_malice
+    assert g1.has_flamewalker && g2.has_flamewalker
+    assert !g1.has_lightning_bolt && g2.has_lightning_bolt
+    assert g1.has_bursting_fen_toad && !g2.has_bursting_fen_toad
+
+    let ex = sebbuild.poe_sim_defense.DefenseExtras {}
+    apply_granted_skills_to_defense(g2, true, mut ex)
+    assert ex.sorcery_ward_pct_ar_ev == 30.0 && ex.sorcery_ward_cap == 5000.0
+    assert ex.granted_fire_res == purity_res_pct(15i32)
+
+    let bonus_zero = granted_skills_bonus_dps(GrantedSkillsState {}, 10000.0, 3.0, 0.5, true, 500000.0)
+    assert bonus_zero == 0.0
+    let bonus_g2 = granted_skills_bonus_dps_with_ele_share(g2, 10000.0, 3.0, 0.5, true, 500000.0, 1.0)
+    assert bonus_g2 > 1500.0
+    let bonus_g1_clear = granted_skills_bonus_dps_with_ele_share(g1, 10000.0, 3.0, 0.5, false, 10000.0, 1.0)
+    assert bonus_g1_clear > 1500.0
+}
+
+test "BUG3B-SHG-008: Unbound Avatar scales strictly by elemental damage share" {
+    let gs = GrantedSkillsState { has_unbound_avatar: true, unbound_avatar_lv: 20i32 }
+    let full_bonus = 10000.0 * (unbound_avatar_ele_more_mult(20i32) - 1.0)
+
+    // 0% elemental (pure Phys/Chaos): zero bonus, and conservative wrapper defaults to 0.0.
+    assert granted_skills_bonus_dps_with_ele_share(gs, 10000.0, 3.0, 0.5, true, 500000.0, 0.0) == 0.0
+    assert granted_skills_bonus_dps(gs, 10000.0, 3.0, 0.5, true, 500000.0) == 0.0
+    // 50% elemental: exactly half the Unbound Avatar bonus.
+    let half = granted_skills_bonus_dps_with_ele_share(gs, 10000.0, 3.0, 0.5, true, 500000.0, 0.5)
+    assert std.f64.abs(half - full_bonus * 0.5) < 1e-9
+    // 100% elemental (and out-of-range clamp > 1.0): full Unbound Avatar bonus only.
+    let full = granted_skills_bonus_dps_with_ele_share(gs, 10000.0, 3.0, 0.5, true, 500000.0, 1.0)
+    assert std.f64.abs(full - full_bonus) < 1e-9
+    let clamped_hi = granted_skills_bonus_dps_with_ele_share(gs, 10000.0, 3.0, 0.5, true, 500000.0, 2.5)
+    assert std.f64.abs(clamped_hi - full_bonus) < 1e-9
+    assert granted_skills_bonus_dps_with_ele_share(gs, 10000.0, 3.0, 0.5, true, 500000.0, -0.5) == 0.0
+}
+
+test "BUG3B-S2-004/006/014: Dominate Lv40, Repulsion Ward/Fragility/lockout, and Blasphemy gating" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ws = mk_test_ws_stats_w14b()
+        let pb = std.Map.new<str, i32>()
+
+        // BUG3B-S2-004: Repulsion Ward cost Lv 1..40, Fragility 20, 1.0s re-curse lockout.
+        assert std.f64.abs(repulsion_ward_cost(1i32) - 6.0) < 1e-9
+        assert std.f64.abs(repulsion_ward_cost(20i32) - 32.0) < 1e-9
+        assert std.f64.abs(repulsion_ward_cost(21i32) - 34.0) < 1e-9
+        assert std.f64.abs(repulsion_ward_cost(25i32) - 44.0) < 1e-9
+        assert std.f64.abs(repulsion_ward_cost(30i32) - 59.0) < 1e-9
+        assert std.f64.abs(repulsion_ward_cost(35i32) - 77.0) < 1e-9
+        assert std.f64.abs(repulsion_ward_cost(40i32) - 100.0) < 1e-9
+        assert REPULSION_FRAGILITY == 20i32
+        assert std.f64.abs(REPULSION_LOCKOUT_S - 1.0) < 1e-9
+
+        let spec_no_ward = resolve_repulsion_spec(20i32, ws, CurseMods {}, CurseDelayFlags {})
+        assert std.f64.abs(spec_no_ward.ward_cost - 32.0) < 1e-9
+        assert spec_no_ward.fragility == 20i32
+        assert std.f64.abs(spec_no_ward.lockout_s - 1.0) < 1e-9
+        assert !spec_no_ward.can_pay_ward
+
+        let ws_ward = mk_test_ws_stats_w14b()
+        ws_ward.stats.set(sebbuild.poe_types.STAT_RUNIC_WARD_MAX, 32.0)
+        let spec_ok = resolve_repulsion_spec(20i32, ws_ward, CurseMods {}, CurseDelayFlags {})
+        assert spec_ok.can_pay_ward
+
+        // Self-cast Repulsion requires sufficient Runic Ward, keeps 0 mana cost, and enforces 1.0s lockout on CurseEntry.cooldown_s.
+        let state = mk_test_state_w14b(95i32)
+        let rep_sk = sebbuild.poe_types.EquippedSkill {
+            name: "Repulsion", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8,
+        }
+        assert resolve_curse(world, state, rep_sk, "repulsion", 20i32, 1u8, ws, pb, CurseMods {}, false, false) is .None
+        let ws_short_ward = mk_test_ws_stats_w14b()
+        ws_short_ward.stats.set(sebbuild.poe_types.STAT_RUNIC_WARD_MAX, 31.0)
+        assert resolve_curse(world, state, rep_sk, "repulsion", 20i32, 1u8, ws_short_ward, pb, CurseMods {}, false, false) is .None
+        let ws_lv25_short = mk_test_ws_stats_w14b()
+        ws_lv25_short.stats.set(sebbuild.poe_types.STAT_RUNIC_WARD_MAX, 32.0)
+        ws_lv25_short.stats.set(sebbuild.poe_types.STAT_ALL_GEM_LV, 5.0)
+        assert resolve_curse(world, state, rep_sk, "repulsion", 20i32, 1u8, ws_lv25_short, pb, CurseMods {}, false, false) is .None
+        let .Some(rep_entry) = resolve_curse(world, state, rep_sk, "repulsion", 20i32, 1u8, ws_ward, pb, CurseMods {}, false, false) else {
+            assert false
+            return ()
+        }
+        assert std.f64.abs(rep_entry.mana_cost) < 1e-9
+        assert std.f64.abs(rep_entry.cooldown_s - 1.0) < 1e-9
+
+        // BUG3B-S2-006: Dominate Chaos Res extends accurately through Lv 40.
+        let dom_sk = sebbuild.poe_types.EquippedSkill {
+            name: "Dominate", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8,
+        }
+        let ws_lv40 = mk_test_ws_stats_w14b()
+        ws_lv40.stats.set(sebbuild.poe_types.STAT_ALL_GEM_LV, 20.0)
+        let .Some(dom_20) = resolve_curse(world, state, dom_sk, "dominate", 20i32, 1u8, ws, pb, CurseMods {}, false, false) else {
+            assert false
+            return ()
+        }
+        let .Some(dom_40) = resolve_curse(world, state, dom_sk, "dominate", 20i32, 1u8, ws_lv40, pb, CurseMods {}, false, false) else {
+            assert false
+            return ()
+        }
+        assert std.f64.abs(dom_20.chaos_res_delta + 49.0) < 1e-9
+        assert std.f64.abs(dom_40.chaos_res_delta + 60.0) < 1e-9
+
+        // BUG3B-S2-014: Blasphemy rejects Dominate without AscendancyWitch2Notable9 (65518) and always rejects Repulsion.
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Blasphemy", gem_lv: 18i32, quality: 0i32, role: "spirit", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Dominate", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8, triggered_by: "Blasphemy" },
+            sebbuild.poe_types.EquippedSkill { name: "Repulsion", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8, triggered_by: "Blasphemy" },
+        ]
+        assert !curse_blasphemy_allowed(state, 1u8, "dominate")
+        assert !curse_blasphemy_allowed(state, 1u8, "repulsion")
+        assert curse_blasphemy_allowed(state, 1u8, "despair")
+        assert resolve_curse(world, state, state.skills[1u64], "dominate", 20i32, 1u8, ws, pb, CurseMods {}, false, false) is .None
+        assert resolve_curse(world, state, state.skills[2u64], "repulsion", 20i32, 1u8, ws_ward, pb, CurseMods {}, false, false) is .None
+
+        // With AscendancyWitch2Notable9 (65518) allocated, Dominate works with Blasphemy, while Repulsion stays gated.
+        state.asc_nodes = [DOMINATE_ASC_NOTABLE_NODE_ID]
+        assert curse_blasphemy_allowed(state, 1u8, "dominate")
+        assert !curse_blasphemy_allowed(state, 1u8, "repulsion")
+        let .Some(dom_bl) = resolve_curse(world, state, state.skills[1u64], "dominate", 20i32, 1u8, ws, pb, CurseMods {}, false, false) else {
+            assert false
+            return ()
+        }
+        assert dom_bl.is_aura && std.f64.abs(dom_bl.chaos_res_delta + 49.0 * 0.58) < 1e-9
+        assert resolve_curse(world, state, state.skills[2u64], "repulsion", 20i32, 1u8, ws_ward, pb, CurseMods {}, false, false) is .None
+    }
+}

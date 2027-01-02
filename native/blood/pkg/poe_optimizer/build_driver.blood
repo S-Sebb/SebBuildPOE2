@@ -1,0 +1,995 @@
+// Full 10-stage build optimizer driver for `sebbuild.poe_optimizer`.
+// Zero `std.Unsafe`, zero `let mut`, zero `as` casts, zero block comments.
+namespace sebbuild.poe_optimizer
+
+fn resolve_out_dir(repo_root: str, spec: sebbuild.poe_types.BuildSpec, opts: OptimizeOptions) -> str {
+    match opts.out_dir {
+        .Some(d) => {
+            if !d.is_empty() { d.clone() } else { std.path.join(repo_root, spec.build_dir) }
+        },
+        .None => std.path.join(repo_root, spec.build_dir),
+    }
+}
+
+priv fn validate_warm_start_results(
+    loaded: sebbuild.poe_types.UnifiedBuildResults,
+    spec: sebbuild.poe_types.BuildSpec,
+) -> Vec<sebbuild.poe_types.UnifiedStageResult> {
+    if loaded.build_id.is_empty() || loaded.build_id != spec.build_id {
+        return []
+    }
+    if !loaded.class_name.is_empty() && !spec.class_name.is_empty() && loaded.class_name != spec.class_name {
+        return []
+    }
+    let out = Vec.with_capacity<sebbuild.poe_types.UnifiedStageResult>(loaded.stages.len())
+    for sr in loaded.stages.view_of() {
+        if !sr.state.build_id.is_empty() && sr.state.build_id != spec.build_id {
+            continue
+        }
+        if !sr.state.class_name.is_empty() && !spec.class_name.is_empty() && sr.state.class_name != spec.class_name {
+            continue
+        }
+        out.push(sr.clone())
+    }
+    out
+}
+
+fn load_warm_start_stages(
+    repo_root: str,
+    spec: sebbuild.poe_types.BuildSpec,
+) -> Vec<sebbuild.poe_types.UnifiedStageResult> needs { std.sys.Fs } {
+    let default_dir = std.path.join(repo_root, spec.build_dir)
+    let json_path = std.path.join(default_dir, "${spec.build_id}_unified_results.json")
+    try {
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw(json_path)?
+        validate_warm_start_results(loaded.results, spec)
+    } catch {
+        std.sys.IoError { .. } => [],
+        std.Malformed { .. } => [],
+        std.json.Bad { .. } => [],
+    }
+}
+
+fn find_warm_stage(
+    warm: [sebbuild.poe_types.UnifiedStageResult],
+    stage_num: i32,
+) -> Option<sebbuild.poe_types.UnifiedStageResult> {
+    for sr in warm {
+        if sr.stage_num == stage_num {
+            return .Some(sr.clone())
+        }
+    }
+    .None
+}
+
+fn show_progress_enabled() -> bool needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("SEBBUILD_PROGRESS") {
+        .Some(v) => {
+            let k = sebbuild.poe_types.norm_key(v)
+            k == "1" || k == "true" || k == "yes"
+        },
+        .None => false,
+    }
+}
+
+fn emit_progress_stderr(msg: str) needs { std.sys.Stdio } {
+    let written = try {
+        let _ = std.sys.Stdio.write_err_bytes(std.bytes.of_str("${msg}\n"))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    let _ = written
+}
+
+fn resolve_results_json_path(export_dir: str, build_id: str, override_path: str) -> str {
+    let trimmed = override_path.trim()
+    if !trimmed.is_empty() {
+        trimmed.clone()
+    } else {
+        std.path.join(export_dir, "${build_id}_unified_results.json")
+    }
+}
+
+fn prefix_override_path(override_path: str, build_id: str) -> str {
+    let trimmed = override_path.trim()
+    if trimmed.is_empty() {
+        return ""
+    }
+    let flavor = std.path.host_flavor()
+    let fname = try {
+        std.path.file_name_in(flavor, trimmed)?
+    } catch {
+        std.NotFound { .. } => trimmed.clone(),
+    }
+    match std.path.parent_view_in(flavor, trimmed) {
+        .Some(dir_v) => std.path.join_in(flavor, dir_v.to_owned(), "${build_id}_${fname}"),
+        .None => "${build_id}_${fname}",
+    }
+}
+
+priv fn should_upload_after_audit(audit_passed: bool, pob_ehp_passed: bool, no_upload: bool) -> bool {
+    audit_passed && pob_ehp_passed && !no_upload
+}
+
+// Pre-upload Catch-22 fix: fresh `--out-dir` runs write empty `link: ""` into
+// `.build` files before poe.ninja upload, causing `INVALID_POB_LINK` High findings.
+// Allow upload when `!no_upload && pob_ehp_passed` and either the audit passed or
+// every blocking (Critical/High) finding is strictly `INVALID_POB_LINK`.
+priv fn can_upload_before_link(
+    audit_report: sebbuild.poe_types.UnifiedAuditReport,
+    pob_ehp_passed: bool,
+    no_upload: bool,
+) -> bool {
+    if no_upload || !pob_ehp_passed {
+        return false
+    }
+    if audit_report.passed {
+        return true
+    }
+    for f in audit_report.findings.view_of() {
+        let is_blocking = f.severity == .Critical || f.severity == .High
+        if is_blocking && f.code != "INVALID_POB_LINK" {
+            return false
+        }
+    }
+    true
+}
+
+priv fn resolve_predecessor_stage(
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    warm_stages: [sebbuild.poe_types.UnifiedStageResult],
+    stage_num: i32,
+    seed_from_results: bool,
+) -> Option<sebbuild.poe_types.UnifiedStageResult> {
+    match prev_opt {
+        .Some(pr) => {
+            if pr.stage_num == stage_num - 1i32 {
+                return .Some(pr.clone())
+            }
+        },
+        .None => (),
+    }
+    if seed_from_results && stage_num > 1i32 {
+        find_warm_stage(warm_stages, stage_num - 1i32)
+    } else {
+        .None
+    }
+}
+
+priv fn format_pob_ehp_report_status(skip_pob_ehp: bool, pob_ehp_passed: bool) -> str {
+    if skip_pob_ehp {
+        "SKIPPED"
+    } else if pob_ehp_passed {
+        "PASS"
+    } else {
+        "FAIL"
+    }
+}
+
+priv fn apply_export_pob_ehp_by_stage_num(
+    mut results: sebbuild.poe_types.UnifiedBuildResults,
+    es: sebbuild.poe_export.ExportSummary,
+    skip_pob_ehp: bool,
+) -> bool {
+    let updated = false
+    for i in 0u64..results.stages.len() {
+        let snum = results.stages[i].stage_num
+        let has_prior_live = results.stages[i].pob_ehp_status == "verified"
+            && std.f64.is_finite(results.stages[i].pob_ehp_ws1)
+            && std.f64.is_finite(results.stages[i].pob_ehp_ws2)
+            && results.stages[i].pob_ehp_ws1 > 0.0
+            && results.stages[i].pob_ehp_ws2 > 0.0
+        if skip_pob_ehp || es.pob_ehp_status == "skipped" {
+            if !has_prior_live {
+                if results.stages[i].pob_ehp_ws1 != 0.0 {
+                    results.stages[i].pob_ehp_ws1 = 0.0
+                    updated = true
+                }
+                if results.stages[i].pob_ehp_ws2 != 0.0 {
+                    results.stages[i].pob_ehp_ws2 = 0.0
+                    updated = true
+                }
+                if results.stages[i].pob_ehp_status != "skipped" {
+                    results.stages[i].pob_ehp_status = "skipped"
+                    updated = true
+                }
+            }
+            continue
+        }
+        let matched = false
+        for j in 0u64..es.stage_nums.len() {
+            if es.stage_nums[j] == snum {
+                matched = true
+                let w1 = if j < es.pob_ehp_ws1.len() { es.pob_ehp_ws1[j] } else { 0.0 }
+                let w2 = if j < es.pob_ehp_ws2.len() { es.pob_ehp_ws2[j] } else { 0.0 }
+                let is_ver = if !es.stage_statuses.is_empty() {
+                    j < es.stage_statuses.len() && es.stage_statuses[j] == "verified"
+                } else {
+                    es.pob_ehp_status == "verified"
+                }
+                let is_skip = if !es.stage_statuses.is_empty() {
+                    j < es.stage_statuses.len() && es.stage_statuses[j] == "skipped"
+                } else {
+                    es.pob_ehp_status == "skipped"
+                }
+                let both_pos = std.f64.is_finite(w1) && std.f64.is_finite(w2) && w1 > 0.0 && w2 > 0.0
+                if is_ver && both_pos {
+                    if results.stages[i].pob_ehp_ws1 != w1
+                        || results.stages[i].pob_ehp_ws2 != w2
+                        || results.stages[i].pob_ehp_status != "verified"
+                    {
+                        results.stages[i].pob_ehp_ws1 = w1
+                        results.stages[i].pob_ehp_ws2 = w2
+                        results.stages[i].pob_ehp_status = "verified"
+                        updated = true
+                    }
+                } else if is_skip {
+                    if !has_prior_live {
+                        if results.stages[i].pob_ehp_ws1 != 0.0
+                            || results.stages[i].pob_ehp_ws2 != 0.0
+                            || results.stages[i].pob_ehp_status != "skipped"
+                        {
+                            results.stages[i].pob_ehp_ws1 = 0.0
+                            results.stages[i].pob_ehp_ws2 = 0.0
+                            results.stages[i].pob_ehp_status = "skipped"
+                            updated = true
+                        }
+                    }
+                } else {
+                    // Failed or partial (missing/zero WS1 or WS2): invalidate both to 0.0 and mark "failed".
+                    if results.stages[i].pob_ehp_ws1 != 0.0
+                        || results.stages[i].pob_ehp_ws2 != 0.0
+                        || results.stages[i].pob_ehp_status != "failed"
+                    {
+                        results.stages[i].pob_ehp_ws1 = 0.0
+                        results.stages[i].pob_ehp_ws2 = 0.0
+                        results.stages[i].pob_ehp_status = "failed"
+                        updated = true
+                    }
+                }
+                break
+            }
+        }
+        if !matched && !has_prior_live {
+            // Never stamp "verified" onto unmeasured stages (e.g. campaign stages).
+            if results.stages[i].pob_ehp_status == "verified" {
+                results.stages[i].pob_ehp_ws1 = 0.0
+                results.stages[i].pob_ehp_ws2 = 0.0
+                results.stages[i].pob_ehp_status = "skipped"
+                updated = true
+            } else if results.stages[i].pob_ehp_status.is_empty() {
+                results.stages[i].pob_ehp_status = "skipped"
+                updated = true
+            }
+        }
+    }
+    updated
+}
+
+priv fn write_results_json_atomic(
+    json_path: str,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    spec: sebbuild.poe_types.BuildSpec,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let json_text = sebbuild.poe_opt_io.serialize_results_json_with_spec(results, spec)
+    let raw = std.bytes.of_str(json_text)
+    let flavor = std.path.host_flavor()
+    let fname = try {
+        std.path.file_name_in(flavor, json_path)?
+    } catch {
+        std.NotFound { .. } => "results.json",
+    }
+    let parent_opt = std.path.parent_view_in(flavor, json_path)
+    let (pid, seed0) = std.sys.Fs.temp_seed(fname)
+
+    let chosen_tmp = ""
+    let created = for attempt in 0u64..16u64 {
+        let tok = seed0 + attempt
+        let tmp_name = ".${fname}.${pid}.${tok}.tmp"
+        let tmp_path = match parent_opt {
+            .Some(pv) => {
+                let pd = pv.to_owned()
+                if pd.is_empty() { tmp_name } else { std.path.join_in(flavor, pd, tmp_name) }
+            },
+            .None => tmp_name,
+        }
+        let open_res: std.Result<std.os.Fd, str> = try {
+            let fd = std.sys.Fs.open(tmp_path, .CreateNew)?
+            .Ok(fd)
+        } catch {
+            std.sys.IoError { .. } => .Err("open failed"),
+        }
+        match open_res {
+            .Ok(fd) => {
+                let write_res: std.Result<(), str> = try {
+                    std.sys.Fs.write_all(fd, raw.view_of())?
+                    std.sys.Fs.sync(fd, .Ordered)?
+                    .Ok(())
+                } catch {
+                    std.sys.IoError { path, .. } => .Err("write failed for ${tmp_path}: ${path}"),
+                }
+                let close_res: std.Result<(), str> = try {
+                    std.sys.Fs.close(move fd)?
+                    .Ok(())
+                } catch {
+                    std.sys.IoError { path, .. } => .Err("close failed for ${tmp_path}: ${path}"),
+                }
+                match write_res {
+                    .Err(msg) => {
+                        let _ = try { std.sys.Fs.remove(tmp_path)?; true } catch { std.sys.IoError { .. } => false }
+                        return .Err(msg)
+                    },
+                    .Ok(_) => (),
+                }
+                match close_res {
+                    .Err(msg) => {
+                        let _ = try { std.sys.Fs.remove(tmp_path)?; true } catch { std.sys.IoError { .. } => false }
+                        return .Err(msg)
+                    },
+                    .Ok(_) => (),
+                }
+                chosen_tmp = tmp_path
+                break true
+            },
+            .Err(_) => continue,
+        }
+    } else {
+        false
+    }
+    if !created {
+        return .Err("failed to create exclusive temp file for ${json_path}")
+    }
+    try {
+        std.sys.Fs.rename(chosen_tmp, json_path)?
+        .Ok(())
+    } catch {
+        std.sys.IoError { path, .. } => {
+            let _ = try { std.sys.Fs.remove(chosen_tmp)?; true } catch { std.sys.IoError { .. } => false }
+            .Err("rename failed for ${json_path}: ${path}")
+        },
+    }
+}
+
+fn filter_stages(
+    spec: sebbuild.poe_types.BuildSpec,
+    stage_filter: Option<i32>,
+    stage_filters: [i32],
+) -> Vec<sebbuild.poe_types.StageSpec> {
+    let has_single = stage_filter is .Some(_)
+    let has_multi = !stage_filters.is_empty()
+    if !has_single && !has_multi {
+        return spec.stages.clone()
+    }
+    let out = Vec.new<sebbuild.poe_types.StageSpec>()
+    for st in spec.stages.view_of() {
+        let match_single = match stage_filter {
+            .Some(want) => st.stage_num == want,
+            .None => false,
+        }
+        let match_multi = has_multi && is_node_in_slice(stage_filters, st.stage_num)
+        if match_single || match_multi {
+            out.push(st.clone())
+        }
+    }
+    out
+}
+
+// Independent progressions kept side by side.
+priv const PATH_WIDTH: u64 = 3u64
+// Assumption: a preference for fewer changes, small against any real gain.
+// In log damage for each passive refunded and bought again.
+priv const REBUY_COST: f64 = 0.004
+
+// One complete run of consecutive stages. Respec limits and carried gear
+// only ever refer to the stage before it on the same path.
+struct ProgressionPath {
+    outcomes: Vec<StageOptOutcome> = [],
+    alternatives: Vec<sebbuild.poe_types.BuildState> = [],
+    // Sum of the measured objectives, in log damage.
+    value: f64 = 0.0,
+    // Stages that are illegal, and stages that miss a limit.
+    illegal: i32 = 0i32,
+    missed: i32 = 0i32,
+    // Sum of the distances below the balance floors, in log damage.
+    shortfall: f64 = 0.0,
+    // Stays with its clear attack while the other paths may change theirs.
+    keeps_clear: bool = false,
+    // Whether the last stage's off hand holds a weapon, if it holds anything.
+    off_hand: Option<bool> = .None,
+}
+
+struct PathRun {
+    path: u64,
+    start: StageStart,
+    armour: str = "",
+    keystones: Vec<i32> = [],
+    outcome: StageOptOutcome,
+    alternatives: Vec<sebbuild.poe_types.BuildState>,
+    off_hand: Option<bool> = .None,
+    limits_met: bool = true,
+    meter: u64 = 0u64,
+    stopped_early: bool = false,
+}
+
+struct PreparedSeed {
+    key: str,
+    seed: sebbuild.poe_types.BuildState,
+    seed_res: sebbuild.poe_types.SimResult,
+    arch: str,
+    wstyle: str,
+    carried: bool,
+    evals: u64,
+}
+
+// The best build of one stage can lead into a much weaker next one: its gear
+// is inherited, and a respec limit keeps its tree. Try every stage from
+// several starts, keep different whole paths, and choose between them only
+// when all stages are known. No saved result enters this.
+fn optimize_progression(
+    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec, stages: [sebbuild.poe_types.StageSpec],
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions, show_prog: bool,
+) -> Vec<StageOptOutcome> needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let paths: Vec<ProgressionPath> = [ProgressionPath {}]
+    let emit_stage_line = show_prog || opts.stream_stage_summary
+    let base_bundle = world.tree_bundle_for_class(spec.class_name)
+    let base_masks = sebbuild.poe_tree_solver.build_flag_masks(base_bundle.csr)
+    let base_kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, base_bundle, spec.class_name)
+    let base_ci_incompat = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(base_bundle.raw_id_to_idx)
+    let base_ci_idx = match base_bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+        .Some(i) => i,
+        .None => -1i32,
+    }
+    for idx in 0u64..stages.len() {
+        let t_stage = std.time.Timer.start()
+        let stage = stages[idx]
+        let prev_evaled = Vec.with_capacity<Option<sebbuild.poe_types.UnifiedStageResult>>(paths.len())
+        for p in paths.view_of() {
+            let raw_prev: Option<sebbuild.poe_types.UnifiedStageResult> = if p.outcomes.is_empty() { .None }
+                else { .Some(p.outcomes[p.outcomes.len() - 1u64].stage_result.clone()) }
+            let from = resolve_predecessor_stage(raw_prev, warm, stage.stage_num, opts.seed_from_results)
+            prev_evaled.push(eval_prev_opt_short(world, spec, from))
+        }
+        let jobs = [StageJob { path, start } for (path, start) in path_jobs(stage, paths.view_of(), opts.fast).view_of()
+            // With one kind of off hand there is no other to try.
+            if start != .OtherHand || !spec.always_dual_wields()]
+        if !opts.fast && may_change_armour(stage) {
+            let scout_prev: Option<sebbuild.poe_types.UnifiedStageResult> = if prev_evaled.is_empty() { .None } else { prev_evaled[0u64].clone() }
+            for job in scout_keystones(world, asc_meta, spec, stage, paths[0u64], warm, opts, show_prog,
+                base_bundle, base_masks, base_kw, base_ci_incompat, base_ci_idx, scout_prev).view_of() {
+                jobs.push(job.clone())
+            }
+        }
+        world.meters.clear_held()
+        let shared = StageShared {
+            bundle: base_bundle.clone(),
+            tree_masks: base_masks.clone(),
+            kw_table: base_kw.clone(),
+            ci_incompat: base_ci_incompat.clone(),
+            ci_idx: base_ci_idx,
+            early_held: Vec.zeroed_atomic_u64(jobs.len() + 2u64),
+            mid_held: Vec.zeroed_atomic_u64(jobs.len() + 2u64),
+        }
+        let runs = if jobs.len() > 1u64 {
+            let all = Vec.new<u64>()
+            for i in 0u64..jobs.len() { all.push(i) }
+            let preps = if opts.fast { Vec.new<PreparedSeed>() } else {
+                std.tasks.par_map<u64, PreparedSeed>(all.view_of(), |i| {
+                    prepare_start_seed(world, spec, stage, paths[jobs[i].path], jobs[i], prev_evaled[jobs[i].path], warm, opts)
+                })
+            }
+            let runs = Vec.new<u64>()
+            let started = std.Set.new<str>()
+            for i in all.view_of() {
+                if !preps.is_empty() {
+                    if started.contains(preps[i].key) { continue }
+                    started.insert(preps[i].key.clone())
+                }
+                runs.push(i)
+            }
+            std.tasks.par_map<u64, PathRun>(runs.view_of(), |i| {
+                let pre_seed: Option<PreparedSeed> = if preps.is_empty() { .None } else { .Some(preps[i].clone()) }
+                run_path_stage(world, asc_meta, spec, stage, paths[jobs[i].path], jobs[i], i + 1u64, warm, opts,
+                    shared, prev_evaled[jobs[i].path], pre_seed)
+            })
+        } else {
+            let one = Vec.new<PathRun>()
+            one.push(run_path_stage(world, asc_meta, spec, stage, paths[0u64], jobs[0u64], 1u64, warm, opts,
+                shared, prev_evaled[0u64], .None))
+            one
+        }
+        let multi = runs.len() > 1u64
+        if show_prog && multi {
+            for r in runs.view_of() {
+                let label = format_run_label(world, r.start, r.armour, r.keystones.view_of())
+                if r.stopped_early || world.meters.held_before(r.meter)
+                    || early_held_before(shared.early_held.view_of(), r.meter)
+                    || early_held_before(shared.mid_held.view_of(), r.meter) {
+                    emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${label}: came to the build of an earlier start, dropped work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
+                    continue
+                }
+                let m = r.outcome.stage_result.sim
+                emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${label}: obj=${m.objective} | ${format_stage_metrics(m)} | legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
+            }
+        }
+        runs = distinct_runs_with_early(world, shared, runs.view_of())
+        paths = keep_paths(extend_paths(base_bundle.csr, stage, paths.view_of(), runs.view_of()))
+        let stage_wall_ms = std.time.Timer.elapsed_ms(t_stage)
+        if emit_stage_line && !paths.is_empty() && !paths[0u64].outcomes.is_empty() {
+            let o = paths[0u64].outcomes[paths[0u64].outcomes.len() - 1u64]
+            emit_progress_stderr(format_stage_progress(spec.build_id, idx + 1u64, stages.len(), stage, o.stage_result.sim, stage_wall_ms))
+        }
+        if show_prog && multi {
+            for p in paths.view_of() {
+                emit_progress_stderr("[${spec.build_id}]   ${stage.name} kept: sum=${p.value} illegal=${p.illegal} missed=${p.missed} below_floors=${p.shortfall}")
+            }
+        }
+    }
+    let best = paths[0u64]
+    best.outcomes.clone()
+}
+
+struct StageJob {
+    path: u64,
+    start: StageStart,
+    // The armour type new gear starts from. Empty for the build's default.
+    armour: str = "",
+    // Keystones this start is built around.
+    keystones: Vec<i32> = [],
+}
+
+priv fn StageJob.suited(job: StageJob, spec: sebbuild.poe_types.BuildSpec) -> sebbuild.poe_types.BuildSpec {
+    let out = spec.clone()
+    if !job.armour.is_empty() { out.default_armour_archetype = job.armour.clone() }
+    out
+}
+
+priv fn format_run_label(
+    world: sebbuild.poe_sim.WorldContext, start: StageStart, armour: str, keystones: [i32],
+) -> str {
+    if keystones.is_empty() {
+        if armour.is_empty() { "${start}" } else { "${start} ${armour}" }
+    } else {
+        "${start} ${armour} ${plan_name(world, keystones)}"
+    }
+}
+
+// Another kind of armour needs another tree. An act gains too few passives and
+// pays too dearly for refunds, and a respec limit keeps the tree.
+fn may_change_armour(stage: sebbuild.poe_types.StageSpec) -> bool {
+    !stage.is_campaign() && stage.max_respec_from_prev is .None
+}
+
+// Fast-scout each measured keystone plan on its best armour type, then promote
+// up to `PLANS_KEPT` legal plans into full searches alongside the normal starts.
+priv fn scout_keystones(
+    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec, path: ProgressionPath,
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions, show_prog: bool,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    tree_masks: sebbuild.poe_tree_solver.TreeFlagMasks,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    ci_incompat: sebbuild.poe_types.BitSet88,
+    ci_idx: i32,
+    pre_prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+) -> Vec<StageJob> needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let quick = opts.clone()
+    quick.fast = true
+    // Outer `par_map` fills all threads; keep inner scouts single-threaded to avoid
+    // nested pool oversubscription and `SHARED_BY` distortion.
+    quick.threads = 1u64
+    let jobs = plan_jobs(world, spec, stage, path, warm, quick)
+    if jobs.is_empty() { return [] }
+    world.meters.clear_held()
+    let scout_shared = StageShared {
+        bundle: bundle.clone(),
+        tree_masks: tree_masks.clone(),
+        kw_table: kw_table.clone(),
+        ci_incompat: ci_incompat.clone(),
+        ci_idx,
+        early_held: Vec.zeroed_atomic_u64(jobs.len() + 2u64),
+        mid_held: Vec.zeroed_atomic_u64(jobs.len() + 2u64),
+    }
+    let all = Vec.new<u64>()
+    for i in 0u64..jobs.len() { all.push(i) }
+    let runs = std.tasks.par_map<u64, PathRun>(all.view_of(), |i| {
+        run_path_stage(world, asc_meta, spec, stage, path, jobs[i], i + 1u64, warm, quick,
+            scout_shared, pre_prev, .None)
+    })
+    let order = Vec.new<(f64, u64)>()
+    for i in 0u64..runs.len() {
+        if runs[i].stopped_early
+            || early_held_before(scout_shared.early_held.view_of(), runs[i].meter)
+            || early_held_before(scout_shared.mid_held.view_of(), runs[i].meter) { continue }
+        let r = runs[i].outcome.stage_result.sim
+        if show_prog {
+            let name = plan_name(world, jobs[i].keystones.view_of())
+            emit_progress_stderr("[${spec.build_id}]   ${stage.name} scout ${jobs[i].armour} ${name}: obj=${r.objective} | ${format_stage_metrics(r)} | legal=${r.legal} work=${runs[i].outcome.counted_ms / 1000u64}s")
+        }
+        order.push((if r.legal { r.objective } else { r.objective - 1000.0 }, i))
+    }
+    order.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
+        if a.0 > b.0 { .Less }
+        else if a.0 < b.0 { .Greater }
+        else if a.1 < b.1 { .Less }
+        else if a.1 > b.1 { .Greater }
+        else { .Equal }
+    })
+    let kept = Vec.new<StageJob>()
+    for (_, i) in order.view_of() {
+        if kept.len() >= PLANS_KEPT { break }
+        if runs[i].outcome.stage_result.sim.legal { kept.push(jobs[i].clone()) }
+    }
+    kept
+}
+
+// Two starts that assemble the same first build search the same way to the
+// same result. Run only one of them, and reuse the assembled seed so each
+// surviving start runs `build_initial_seed_and_carry` only once.
+priv fn prepare_start_seed(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    path: ProgressionPath, job: StageJob, pre_prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
+) -> PreparedSeed needs { std.sys.Fs, std.tasks.Tasks } {
+    let start = job.start
+    let (staged, from, own) = staged_start(stage, path, start, warm, opts)
+    let eff_from = if pre_prev is .Some(_) { pre_prev } else { from }
+    staged.required_keystones = job.keystones.clone()
+    let suited = job.suited(spec)
+    let (seed, seed_res, arch, wstyle, carried, evals) = build_initial_seed_and_carry(world, suited, staged, eff_from, own.to_optimizer_config(), own)
+    let keep = if start == .KeepClear { staged.allowed_clear_skills[0u64].clone() } else { "${staged.off_hand}" }
+    let before = if eff_from is .Some(f) { sebbuild.poe_opt_io.serialize_build_state_json(f.state) } else { "" }
+    let key = "${sebbuild.poe_opt_io.serialize_build_state_json(seed)}|${staged.required_keystones}|$arch|$wstyle|$carried|$keep|$before"
+    PreparedSeed { key, seed, seed_res, arch, wstyle, carried, evals }
+}
+
+priv fn staged_start(
+    stage: sebbuild.poe_types.StageSpec, path: ProgressionPath, start: StageStart,
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
+) -> (sebbuild.poe_types.StageSpec, Option<sebbuild.poe_types.UnifiedStageResult>, OptimizeOptions) {
+    let prev: Option<sebbuild.poe_types.UnifiedStageResult> = if path.outcomes.is_empty() { .None }
+        else { .Some(path.outcomes[path.outcomes.len() - 1u64].stage_result.clone()) }
+    let from = resolve_predecessor_stage(prev, warm, stage.stage_num, opts.seed_from_results)
+    let own = opts.clone()
+    own.start = start
+    let staged = stage.clone()
+    if from is .Some(before) {
+        staged.previous_attacks = [before.state.primary_boss_skill.clone(), before.state.primary_clear_skill.clone()]
+        if start == .OtherHand { staged.off_hand = if path.off_hand ?? false { .NoWeapon } else { .Weapon } }
+        if start == .KeepClear { staged.allowed_clear_skills = [before.state.primary_clear_skill.clone()] }
+    }
+    (staged, from, own)
+}
+
+priv fn run_path_stage(
+    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    path: ProgressionPath, job: StageJob, meter: u64,
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
+    shared: StageShared,
+    pre_prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    pre_seed: Option<PreparedSeed>,
+) -> PathRun needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let start = job.start
+    let (staged, from, own) = staged_start(stage, path, start, warm, opts)
+    staged.required_keystones = job.keystones.clone()
+    let suited = job.suited(spec)
+    // Fast stages count work too. On the clock, a busy machine cut their
+    // search short, found another build and then paid to rescue it.
+    staged.meter = meter
+    let clock = std.time.Timer.start()
+    let alternatives = path.alternatives.clone()
+    let (outcome, stopped_early) = optimize_stage_from_seed_shared(world, asc_meta, suited, staged, from, own,
+        find_warm_stage(warm, stage.stage_num), mut alternatives, shared, pre_prev, pre_seed)
+    let counted = outcome.elapsed_ms
+    outcome.elapsed_ms = std.time.Timer.elapsed_ms(clock)
+    outcome.stage_result.elapsed_s = outcome.elapsed_ms.to_f64() / 1000.0
+    outcome.counted_ms = counted
+    let off_hand = sebbuild.poe_sim.off_hand_weapon(world, outcome.stage_result.state)
+    let limits_met = stage_limits_met(world, stage, outcome.stage_result)
+    PathRun { path: job.path, start, armour: job.armour.clone(), keystones: job.keystones.clone(), outcome, alternatives, off_hand, limits_met, meter, stopped_early }
+}
+
+// Paths are sorted best first, and all go on. The best one is also tried with
+// new gear and, where no respec limit applies, from nothing carried at all.
+// From the first endgame stage one path stays with its clear attack. Gear
+// settles around whichever attack leads early, so an attack the character
+// already knows would otherwise never be fitted with gear of its own.
+// More than five runs at once only slow each other down.
+fn path_jobs(stage: sebbuild.poe_types.StageSpec, paths: [ProgressionPath], fast: bool) -> Vec<(u64, StageStart)> {
+    let jobs = Vec.new<(u64, StageStart)>()
+    if fast || stage.stage_num <= 1i32 || paths.is_empty() {
+        for i in 0u64..paths.len() { jobs.push((i, StageStart.Best)) }
+        // The first stage carries nothing, so all its starts are the same.
+        return jobs
+    }
+    // Once the keeper leads, it has won, and a new one starts from it.
+    let keeper = if stage.is_campaign() { paths.len() } else {
+        for i in 1u64..paths.len() { if paths[i].keeps_clear && can_keep_clear(stage, paths[i]) { break i } }
+        else { if can_keep_clear(stage, paths[0u64]) { 0u64 } else { paths.len() } }
+    }
+    for i in 0u64..paths.len() {
+        if i == keeper && i > 0u64 { jobs.push((i, StageStart.KeepClear)) }
+        else if keeper == 0u64 && i == PATH_WIDTH - 1u64 { continue }
+        else { jobs.push((i, StageStart.Best)) }
+    }
+    if keeper == 0u64 { jobs.push((0u64, StageStart.KeepClear)) }
+    jobs.push((0u64, StageStart.FreshGear))
+    if stage.max_respec_from_prev is .None { jobs.push((0u64, StageStart.Rebuild)) }
+    else if paths.len() > 1u64 { jobs.push((1u64, StageStart.FreshGear)) }
+    // An act replaces its gear. A shield fitted early must not decide that
+    // every later act keeps one, when two weapons need other passives too.
+    if stage.is_campaign() && paths[0u64].off_hand is .Some(_) { jobs.push((0u64, StageStart.OtherHand)) }
+    jobs
+}
+
+priv fn can_keep_clear(stage: sebbuild.poe_types.StageSpec, path: ProgressionPath) -> bool {
+    // With one permitted attack every path keeps it.
+    if path.outcomes.is_empty() || stage.allowed_clear_skills.len() == 1u64 { return false }
+    let skill = path.outcomes[path.outcomes.len() - 1u64].stage_result.state.primary_clear_skill
+    !skill.is_empty() && sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(skill,
+        stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+}
+
+// Passives of the last stage that an earlier one had and the stage between
+// had given up. The player pays to refund them and then buys them again.
+priv fn rebought_passives(outcomes: [StageOptOutcome]) -> u64 {
+    if outcomes.len() < 3u64 { return 0u64 }
+    let last = outcomes[outcomes.len() - 1u64].stage_result.state
+    let before = outcomes[outcomes.len() - 2u64].stage_result.state
+    let count = 0u64
+    for id in last.shared_nodes.view_of() {
+        if before.shared_nodes.contains(id) { continue }
+        let had = for i in 0u64..(outcomes.len() - 2u64) {
+            if outcomes[i].stage_result.state.shared_nodes.contains(id) { break true }
+        } else { false }
+        if had { count += 1u64 }
+    }
+    count
+}
+
+// Keep the best path, then the best ones with different equipment. Near
+// copies of the leader would only repeat its next stage.
+fn keep_paths(move all: Vec<ProgressionPath>) -> Vec<ProgressionPath> {
+    all.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering => path_order(a, b) })
+    let out = Vec.new<ProgressionPath>()
+    let families = std.Set.new<str>()
+    let states = std.Set.new<str>()
+    // The best path always goes on. Then hold a place for the one that stays
+    // with its clear attack, whatever gear it shares with the best.
+    let keeper = for i in 0u64..all.len() { if all[i].keeps_clear { break i } } else { all.len() }
+    for i in [0u64, keeper] {
+        if i >= all.len() { continue }
+        let st = all[i].outcomes[all[i].outcomes.len() - 1u64].stage_result.state
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        if states.contains(key) { continue }
+        states.insert(key)
+        families.insert(progression_family(st))
+        out.push(all[i].clone())
+    }
+    for distinct in [true, false] {
+        for p in all.view_of() {
+            if out.len() >= PATH_WIDTH { break }
+            let st = p.outcomes[p.outcomes.len() - 1u64].stage_result.state
+            let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+            let family = progression_family(st)
+            if states.contains(key) || (distinct && families.contains(family)) { continue }
+            states.insert(key)
+            families.insert(family)
+            out.push(p.clone())
+        }
+    }
+    // The second pass can add a better path behind a more different one.
+    out.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering => path_order(a, b) })
+    out
+}
+
+pub fn optimize_build(
+    repo_root: str,
+    build_id: str,
+    opts: OptimizeOptions,
+) -> std.Result<BuildOptOutcome, str> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let t_build = std.time.Timer.start()
+    let spec = match sebbuild.poe_specs.get_build_spec(build_id) {
+        .Some(s) => s,
+        .None => return .Err("unknown build_id: ${build_id}"),
+    }
+
+    let world = try {
+        sebbuild.poe_sim.load_world_context(repo_root)?
+    } catch {
+        std.sys.IoError { path, .. } => return .Err("load_world_context IoError: ${path}"),
+        std.Malformed { .. } => return .Err("load_world_context Malformed"),
+        std.json.Bad { .. } => return .Err("load_world_context JsonBad"),
+        sebbuild.poe_items.ItemError { .. } => return .Err("load_world_context ItemError"),
+    }
+
+    let asc_meta = try {
+        sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+    } catch {
+        std.sys.IoError { .. } => sebbuild.poe_opt_tree_rules.AscTreeMeta.empty(),
+        std.json.Bad { .. } => sebbuild.poe_opt_tree_rules.AscTreeMeta.empty(),
+    }
+
+    let warm_stages = if opts.seed_from_results {
+        load_warm_start_stages(repo_root, spec)
+    } else {
+        []
+    }
+
+    let selected = filter_stages(spec, opts.stage_filter, opts.stage_filters.view_of())
+    if selected.is_empty() {
+        return .Err("no matching stages selected for build_id=${build_id}")
+    }
+
+    let show_prog = show_progress_enabled()
+    let stage_results = Vec.with_capacity<sebbuild.poe_types.UnifiedStageResult>(selected.len())
+    let stage_outcomes = Vec.with_capacity<StageOptOutcome>(selected.len())
+    let learned = opts.clone()
+    learned.ideas = load_public_ideas(repo_root, spec)?
+    let chosen = optimize_progression(world, asc_meta, spec, selected.view_of(), warm_stages.view_of(), learned, show_prog)
+    for outcome in chosen.view_of() {
+        stage_results.push(outcome.stage_result.clone())
+        stage_outcomes.push(outcome.clone())
+    }
+
+    let cfg = opts.to_optimizer_config()
+    let results = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: spec.build_id.clone(),
+        display_name: spec.display_name.clone(),
+        class_name: spec.class_name.clone(),
+        tree_root: spec.tree_root,
+        config: cfg,
+        stages: stage_results,
+    }
+
+    let export_dir = resolve_out_dir(repo_root, spec, opts)
+    try {
+        std.sys.Fs.make_dir_all(export_dir)?
+    } catch {
+        std.sys.IoError { path, .. } => return .Err("make_dir_all failed for ${export_dir}: ${path}"),
+    }
+
+    let json_path = resolve_results_json_path(export_dir, spec.build_id, opts.results_json_override)
+    match std.path.parent_view_in(std.path.host_flavor(), json_path) {
+        .Some(parent_v) => {
+            let parent_dir = parent_v.to_owned()
+            if !parent_dir.is_empty() {
+                try {
+                    std.sys.Fs.make_dir_all(parent_dir)?
+                } catch {
+                    std.sys.IoError { path, .. } => return .Err("make_dir_all failed for ${parent_dir}: ${path}"),
+                }
+            }
+        },
+        .None => (),
+    }
+    match write_results_json_atomic(json_path, results, spec) {
+        .Ok(_) => (),
+        .Err(err_msg) => return .Err(err_msg),
+    }
+
+    if show_prog {
+        let ehp_note = if opts.skip_pob_ehp { "offline" } else { "offline + live PoB2 dual-set EHP verification" }
+        emit_progress_stderr("[${build_id}] Exporting builds (${ehp_note})...")
+    }
+
+    // Always export OFFLINE first (upload=false) and run 4-pillar audit BEFORE any poe.ninja upload.
+    let export_summary_opt: Option<sebbuild.poe_export.ExportSummary> = .None
+    let pob_ehp_passed = false
+    let exp_res: std.Result<sebbuild.poe_export.ExportSummary, str> = try {
+        let es = sebbuild.poe_export.export_unified_build(
+            repo_root, spec, results, export_dir, false, !opts.skip_pob_ehp,
+        )?
+        .Ok(es)
+    } catch {
+        std.sys.IoError { path, .. } => .Err("export IoError: ${path}"),
+        std.Malformed { .. } => .Err("export Malformed"),
+        std.json.Bad { .. } => .Err("export JsonBad"),
+    }
+    match exp_res {
+        .Ok(es) => {
+            pob_ehp_passed = if opts.skip_pob_ehp { true } else { es.pob_ehp_passed }
+            if show_prog {
+                let ehp_rpt = format_pob_ehp_report_status(opts.skip_pob_ehp, es.pob_ehp_passed)
+                emit_progress_stderr("[${build_id}] pob_ehp: ${ehp_rpt}")
+            }
+            // Persist live PoB2 verified dual-set EHP keyed by `stage_num` (never positional index).
+            if apply_export_pob_ehp_by_stage_num(mut results, es, opts.skip_pob_ehp) {
+                match write_results_json_atomic(json_path, results, spec) {
+                    .Ok(_) => (),
+                    .Err(err_msg) => return .Err(err_msg),
+                }
+            }
+            export_summary_opt = .Some(es)
+        },
+        .Err(err_msg) => {
+            return .Err(err_msg)
+        },
+    }
+
+    if show_prog {
+        emit_progress_stderr("[${build_id}] Running 4-pillar audit...")
+    }
+    let audit_res = sebbuild.poe_audit.load_audit_resources(repo_root)
+    let pre_audit_opts = sebbuild.poe_audit.AuditOptions {
+        results_json_path: json_path.clone(),
+        stage_filter: 0i32,
+        allow_empty_pob_link: true,
+        allow_unverified_pob_ehp: opts.skip_pob_ehp,
+    }
+    let audit_report = sebbuild.poe_audit.audit_unified_results_with_options(
+        audit_res, spec, results, export_dir, pre_audit_opts,
+    )
+
+    // Upload to poe.ninja and rewrite pob_links.json + .build links when PoB EHP passed
+    // and the pre-upload audit gate (`audit_passed_for_upload`) passes.
+    if !opts.no_upload && pob_ehp_passed && sebbuild.poe_audit.audit_passed_for_upload(audit_report) {
+        if show_prog {
+            emit_progress_stderr("[${build_id}] Audit passed — uploading build to poe.ninja...")
+        }
+        let up_res: std.Result<sebbuild.poe_export.ExportSummary, str> = try {
+            let ues = sebbuild.poe_export.export_unified_build(
+                repo_root, spec, results, export_dir, true, false,
+            )?
+            .Ok(ues)
+        } catch {
+            std.sys.IoError { path, .. } => .Err("upload export IoError: ${path}"),
+            std.Malformed { .. } => .Err("upload export Malformed"),
+            std.json.Bad { .. } => .Err("upload export JsonBad"),
+        }
+        match up_res {
+            .Ok(ues) => {
+                let merged = match export_summary_opt {
+                    .Some(prev_es) => sebbuild.poe_export.ExportSummary {
+                        output_dir: ues.output_dir,
+                        build_files: ues.build_files,
+                        pob_xml_path: ues.pob_xml_path,
+                        pob_code_path: ues.pob_code_path,
+                        pob_link: ues.pob_link,
+                        pob_ehp_passed: prev_es.pob_ehp_passed,
+                        pob_ehp_ws1: prev_es.pob_ehp_ws1,
+                        pob_ehp_ws2: prev_es.pob_ehp_ws2,
+                        stage_nums: prev_es.stage_nums,
+                        stage_statuses: prev_es.stage_statuses,
+                        pob_ehp_status: prev_es.pob_ehp_status,
+                    },
+                    .None => ues,
+                }
+                export_summary_opt = .Some(merged)
+                // Re-run full 4-pillar audit after upload so `INVALID_POB_LINK` is verified cleared.
+                if show_prog {
+                    emit_progress_stderr("[${build_id}] Re-running 4-pillar audit after upload...")
+                }
+                let post_audit_opts = sebbuild.poe_audit.AuditOptions {
+                    results_json_path: json_path.clone(),
+                    stage_filter: 0i32,
+                    allow_empty_pob_link: false,
+                    allow_unverified_pob_ehp: opts.skip_pob_ehp,
+                }
+                audit_report = sebbuild.poe_audit.audit_unified_results_with_options(
+                    audit_res, spec, results, export_dir, post_audit_opts,
+                )
+            },
+            .Err(err_msg) => {
+                return .Err(err_msg)
+            },
+        }
+    }
+
+    let total_ms = std.time.Timer.elapsed_ms(t_build)
+
+    .Ok(BuildOptOutcome {
+        build_id: spec.build_id.clone(),
+        results: results,
+        stage_outcomes: stage_outcomes,
+        results_json_path: json_path,
+        export_dir: export_dir,
+        export_summary: export_summary_opt,
+        audit_report: .Some(audit_report),
+        pob_ehp_passed: pob_ehp_passed,
+        total_elapsed_ms: total_ms,
+    })
+}

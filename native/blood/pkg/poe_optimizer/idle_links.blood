@@ -1,0 +1,370 @@
+namespace sebbuild.poe_optimizer
+
+priv fn falls(was: f64, now: f64) -> bool { now < was - 0.000001 * std.f64.abs(was) }
+
+// Is the build without one support or helper skill as good in everything a player would notice?
+fn link_is_idle(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimResult) -> bool {
+    if (was.legal && !now.legal) || falls(was.objective, now.objective) { return false }
+    // A better score may trade one number for another. An equal one must lose nothing.
+    falls(now.objective, was.objective) || !(falls(was.boss_dps, now.boss_dps)
+        || falls(was.clear_dps, now.clear_dps) || falls(was.exp_clear_dps, now.exp_clear_dps)
+        || falls(was.sim_ehp_ws1, now.sim_ehp_ws1) || falls(was.sim_ehp_ws2, now.sim_ehp_ws2)
+        || falls(was.phys_hit, now.phys_hit)
+        || falls(was.move_speed_pct, now.move_speed_pct) || falls(was.item_rarity_pct, now.item_rarity_pct)
+        || falls(was.fun_score, now.fun_score))
+}
+
+const IDLE_ROUNDS: i32 = 6i32
+const REFILL_GROUP: u64 = 8u64
+
+// A last addition may not push a build below a 75% damage floor it met.
+priv fn keeps_floors(pool: FinalistPool, was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimResult) -> bool {
+    !pool.benchmark.accepts(was) || pool.benchmark.accepts(now)
+}
+
+// The support that helps skill `i` most, if any does, by the full measurement.
+priv fn refill_link(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, i: u64, fast: bool, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> (bool, u64) needs { std.tasks.Tasks } {
+    let trials = Vec.new<sebbuild.poe_types.BuildState>()
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, st.skills[i].name) else { return (false, 0u64) }
+    let eq = st.skills[i].clone()
+    eq.skill_id = id
+    eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+    if eq.support_ids.len() != eq.supports.len() { return (false, 0u64) }
+    for sup in world.gems.supports.view_of() {
+        if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+            || (sup.is_lineage && !stage.allow_lineage)
+            || (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier)
+            || eq.support_ids.contains(sup.id)
+            || !sebbuild.poe_gems.is_support_compatible(world.gems, id, sup.id) { continue }
+        let linked = eq.clone()
+        rotation_fit_links(world, stage, st, mut linked, [sup.name.clone()])
+        if linked.supports.len() == eq.supports.len() { continue }
+        let trial = clone_build_state(st)
+        trial.skills[i] = linked
+        if stage_budget_ok(world.economy, trial, stage) { trials.push(trial) }
+    }
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    let quick = meter_map_gear_cached(world, spec, stage, trials.view_of(), gear, 4u64)
+    let order = [k for k in 0u64..trials.len() if quick[k].legal]
+    order.sort_by({ (x: u64, y: u64) -> std.Ordering =>
+        if quick[x].objective > quick[y].objective { .Less } else if quick[x].objective < quick[y].objective { .Greater } else { .Equal }
+    })
+    // A link can leave the short score alone and still help the full one, so a full run
+    // tries them all. In fast mode, replay only the top `REFILL_GROUP` short-scored
+    // candidates so filling empty sockets stays bounded well inside the stage budget.
+    let scoring = pool.scoring_stage.clone()
+    let replay_n = if fast { std.num.min(order.len(), REFILL_GROUP) } else { order.len() }
+    let groups = [k for k in 0u64..replay_n if k % REFILL_GROUP == 0u64]
+    let measured = meter_map<u64, Vec<sebbuild.poe_types.SimResult>>(world, stage, groups.view_of(), |first| {
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: 48u64 }
+        let out = Vec.new<sebbuild.poe_types.SimResult>()
+        for k in first..std.num.min(first + REFILL_GROUP, replay_n) {
+            let r = quick[order[k]].clone()
+            r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, scoring, trials[order[k]])
+            sebbuild.poe_sim.enforce_final_skill_roles(scoring, trials[order[k]], mut r)
+            sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, scoring, trials[order[k]], mut r, mut memo)
+            out.push(r)
+        }
+        out
+    })
+    let results = Vec.new<sebbuild.poe_types.SimResult>()
+    for g in measured.view_of() { for r in g.view_of() { results.push(r.clone()) } }
+    let best = replay_n
+    let keep_mana = mana_sustainable(score)
+    let dead = dead_passive_count(world, spec, bundle, kw_table, st)
+    for k in 0u64..replay_n {
+        let bar = if best < replay_n { results[best].objective } else { score.objective + 0.000001 }
+        if !results[k].legal || results[k].objective <= bar { continue }
+        if keep_mana && !mana_sustainable(results[k]) { continue }
+        if !keeps_floors(pool, score, results[k]) || has_stale_supports(world.gems, trials[order[k]]) { continue }
+        if dead_passive_count(world, spec, bundle, kw_table, trials[order[k]]) > dead { continue }
+        best = k
+    }
+    if best == replay_n { return (false, trials.len()) }
+    st = trials[order[best]].clone()
+    score = measure_or_reuse(world, spec, st, quick[order[best]], mut pool)
+    (true, trials.len() + 1u64)
+}
+
+priv fn clearly_worse(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimResult) -> bool {
+    now.boss_dps < 0.98 * was.boss_dps
+        || (now.clear_dps < 0.95 * was.clear_dps && now.exp_clear_dps < 0.95 * was.exp_clear_dps)
+}
+
+priv fn without_link(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState, i: u64, name: str) -> sebbuild.poe_types.BuildState {
+    let out = clone_build_state(st)
+    out.skills[i].supports = [s.clone() for s in st.skills[i].supports if s != name]
+    out.skills[i].support_ids = sync_skill_support_ids(world.gems, out.skills[i].supports.view_of())
+    out
+}
+
+priv fn remove_idle_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> (Vec<u64>, u64) needs { std.tasks.Tasks } {
+    let evals = 0u64
+    let freed = Vec.new<u64>()
+    if !score.legal { return (freed, evals) }
+    let short = eval_state(world, spec, stage, st)
+    let links = Vec.new<(u64, str)>()
+    for i in 0u64..st.skills.len() {
+        if !st.skills[i].enabled { continue }
+        for s in st.skills[i].supports.view_of() { links.push((i, s.clone())) }
+    }
+    // One link at a time, all at once. Most earn their place in the samples already.
+    let scoring = pool.scoring_stage.clone()
+    let (now, was) = (st.clone(), score.clone())
+    let gear = sebbuild.poe_sim.prepare_gear(world, now)
+    let idle = meter_map<(u64, str), bool>(world, stage, links.view_of(), |l| {
+        let trial = without_link(world, now, l.0, l.1)
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, trial, gear, mut memo)
+        r.legal && !clearly_worse(short, r) && link_is_idle(was, measure_finalist(world, spec, scoring, trial, r))
+    })
+    evals += links.len()
+    for k in 0u64..links.len() {
+        if !idle[k] { continue }
+        // Losing the links before it may have made this one matter.
+        let trial = without_link(world, st, links[k].0, links[k].1)
+        let r = eval_state(world, spec, stage, trial)
+        evals += 1u64
+        // Nor may a passive lose the only skill it serves.
+        if !r.legal || dead_passive_count(world, spec, bundle, kw_table, trial) > dead_passive_count(world, spec, bundle, kw_table, st) { continue }
+        let full = measure_or_reuse(world, spec, trial, r, mut pool)
+        if link_is_idle(score, full) {
+            st = trial
+            score = full
+            freed.push(links[k].0)
+        }
+    }
+    (freed, evals)
+}
+
+// A helper gem starts at the highest level the character can use. A level that gains nothing
+// only costs Mana, attributes and currency, so such a gem goes back to its first level.
+// Buffs are left alone: they can help between the fights that are simulated.
+priv fn lower_idle_levels(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let evals = 0u64
+    if !score.legal { return evals }
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i]
+        if !swappable_gem(st, eq) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let host = world.gems.skills[id.to_u64()]
+        let low = sebbuild.poe_gems.skill_min_obtainable_level(host)
+        if eq.gem_lv <= low || sebbuild.poe_opt_skills_spirit.is_persistent_skill(host) { continue }
+        let trial = clone_build_state(st)
+        trial.skills[i].gem_lv = low
+        let r = eval_state(world, spec, stage, trial)
+        evals += 1u64
+        if !r.legal { continue }
+        let full = measure_or_reuse(world, spec, trial, r, mut pool)
+        if link_is_idle(score, full) {
+            st = trial
+            score = full
+        }
+    }
+    evals
+}
+
+priv fn without_skill(st: sebbuild.poe_types.BuildState, name: str) -> sebbuild.poe_types.BuildState {
+    let out = clone_build_state(st)
+    out.skills = [s.clone() for s in st.skills if s.name != name]
+    out
+}
+
+priv fn is_triggered_host(st: sebbuild.poe_types.BuildState, name: str) -> bool {
+    for s in st.skills.view_of() {
+        if s.enabled && s.triggered_by == name { return true }
+    }
+    false
+}
+
+// Drop dead non-primary, non-travel, non-granted skills (for example a level-capped curse carried
+// past its monster level cap, or a utility/aura gem that contributes nothing in any fight).
+fn remove_idle_skills(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.tasks.Tasks } {
+    let evals = 0u64
+    if !score.legal { return evals }
+    let names = Vec.new<str>()
+    let hosts = Vec.new<str>()
+    for eq in st.skills.view_of() {
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc { continue }
+        if eq.name == st.primary_clear_skill || eq.name == st.primary_boss_skill { continue }
+        if sebbuild.poe_types.norm_key(eq.role) == "travel" { continue }
+        if is_triggered_host(st, eq.name) { hosts.push(eq.name.clone()) }
+        else { names.push(eq.name.clone()) }
+    }
+    for h in hosts.view_of() { names.push(h.clone()) }
+    if names.is_empty() { return evals }
+    let short = eval_state(world, spec, stage, st)
+    let scoring = pool.scoring_stage.clone()
+    let keep_mana = mana_sustainable(score)
+    let (now, was) = (st.clone(), score.clone())
+    let gear = sebbuild.poe_sim.prepare_gear(world, now)
+    let idle = meter_map<str, bool>(world, stage, names.view_of(), |nm| {
+        if is_triggered_host(now, nm) { return true }
+        let trial = without_skill(now, nm)
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, trial, gear, mut memo)
+        if !r.legal || clearly_worse(short, r) { return false }
+        let full = measure_finalist(world, spec, scoring, trial, r)
+        (!keep_mana || mana_sustainable(full)) && link_is_idle(was, full)
+    })
+    evals += names.len()
+    for k in 0u64..names.len() {
+        if !idle[k] || is_triggered_host(st, names[k]) { continue }
+        let trial = without_skill(st, names[k])
+        let r = eval_state(world, spec, stage, trial)
+        evals += 1u64
+        if !r.legal || dead_passive_count(world, spec, bundle, kw_table, trial) > dead_passive_count(world, spec, bundle, kw_table, st) { continue }
+        let full = measure_or_reuse(world, spec, trial, r, mut pool)
+        if (!keep_mana || mana_sustainable(full)) && keeps_floors(pool, score, full) && link_is_idle(score, full) {
+            st = trial
+            score = full
+        }
+    }
+    evals
+}
+
+// The sweeps fill sockets and only leave a support for a better one. What is left can
+// be a gem that does nothing on this host in this rotation (Subjugation on the banner
+// of a physical build, damage supports on a Shroud kept for travel), or one that costs
+// more than it returns. An empty socket says so honestly, and costs less.
+fn drop_idle_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.tasks.Tasks } {
+    let evals = 0u64
+    let filled_any = false
+    // A refill can do the work of another link, whose socket is then free as well. So every
+    // removal is followed by a refill, until one of them finds nothing.
+    for _ in 0i32..IDLE_ROUNDS {
+        let (freed, n) = remove_idle_links(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
+        evals += n
+        let open = Vec.new<u64>()
+        for i in freed { if !open.contains(i) { open.push(i) } }
+        // After a refill, a socket left empty before can pay as well. Campaign replays are
+        // cheap enough to ask.
+        if stage.is_campaign() && filled_any {
+            for i in 0u64..st.skills.len() {
+                if st.skills[i].enabled && st.skills[i].supports.len().to_i32() < stage.max_links - 1i32 && !open.contains(i) { open.push(i) }
+            }
+        }
+        let refilled = false
+        for i in open {
+            let (filled, k) = refill_link(world, spec, stage, bundle, kw_table, i, false, mut pool, mut st, mut score)
+            evals += k
+            if filled { refilled = true }
+        }
+        if !refilled { break }
+        filled_any = true
+    }
+    evals += lower_idle_levels(world, spec, stage, mut pool, mut st, mut score)
+    evals + remove_idle_skills(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
+}
+
+// A quick stage skips the rounds that open and fill links again, so a link that was
+// empty when the build settled stayed empty. Fill those of the main skills and Heralds,
+// the links the audit looks at.
+fn fill_open_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.tasks.Tasks } {
+    let evals = 0u64
+    if !score.legal { return evals }
+    for i in 0u64..st.skills.len() {
+        while st.skills[i].enabled && st.skills[i].supports.len().to_i32() < stage.max_links - 1i32
+            && (st.skills[i].role == "herald" || st.skills[i].name == st.primary_clear_skill || st.skills[i].name == st.primary_boss_skill) {
+            let (filled, n) = refill_link(world, spec, stage, bundle, kw_table, i, true, mut pool, mut st, mut score)
+            evals += n
+            if !filled { break }
+        }
+    }
+    evals
+}
+
+// Buffs one weapon set or both can still pay for. The last rounds of a complete stage try
+// these among many other changes, a quick stage only here.
+fn fill_spare_spirit(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.tasks.Tasks } {
+    let evals = 0u64
+    while score.legal {
+        let snap = build_eval_snapshot(world, spec, stage, st, score)
+        let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+        if sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max { break }
+        let sp = build_spirit_opt_ctx(world, spec, stage, st, snap, score, false)
+        let trials = Vec.new<sebbuild.poe_types.BuildState>()
+        for id in sp.pool_skill_ids.view_of() {
+            let sk = world.gems.skills[id.to_u64()]
+            if sk.is_triggered || sk.is_meta || sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), sk.name) { continue }
+            for mask in 1u8..4u8 {
+                if sk.must_be_both_weapon_sets && mask != 3u8 { continue }
+                let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(st, sk, stage, mask, sp) else { continue }
+                let trial = clone_build_state(st)
+                trial.skills.push(eq)
+                if stage_budget_ok(world.economy, trial, stage) { trials.push(trial) }
+            }
+        }
+        let scoring = pool.scoring_stage.clone()
+        let now = score.objective
+        let gear = sebbuild.poe_sim.prepare_gear(world, st)
+        let base_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        // The full measurement decides. It only runs for a buff that helps in the samples.
+        let short = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, st, gear, mut base_memo).objective
+        let measured = meter_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(world, stage, trials.view_of(), |t| {
+            let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+            let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, t, gear, mut memo)
+            if r.legal && r.objective > short { measure_finalist(world, spec, scoring, t, r) } else { r.legal = false; r }
+        })
+        evals += trials.len() + 1u64
+        let keep_mana = mana_sustainable(score)
+        let dead = dead_passive_count(world, spec, bundle, kw_table, st)
+        let best: Option<u64> = .None
+        let bar = now + 0.000001
+        for k in 0u64..trials.len() {
+            if !measured[k].legal || measured[k].objective <= bar { continue }
+            if keep_mana && !mana_sustainable(measured[k]) { continue }
+            if !keeps_floors(pool, score, measured[k]) { continue }
+            if dead_passive_count(world, spec, bundle, kw_table, trials[k]) > dead { continue }
+            best = .Some(k)
+            bar = measured[k].objective
+        }
+        let .Some(k) = best else { break }
+        st = trials[k].clone()
+        // Reuse the full measurement already computed above instead of re-evaluating the winner.
+        let win_key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        if pool.key_index.lookup(win_key) is .Some(i) {
+            score = pool.measured[i].clone()
+        } else if pool.probe_index.lookup(win_key) is .Some(i) {
+            score = pool.probe_scores[i].clone()
+        } else {
+            remember_measurement(world, spec, st, win_key, measured[k], mut pool)
+            score = measured[k].clone()
+        }
+    }
+    evals
+}

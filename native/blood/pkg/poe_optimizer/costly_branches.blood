@@ -1,0 +1,201 @@
+// A passive can carry a drawback that only some skills pay, for example "Lose 3% of maximum
+// Life and Energy Shield when you use a Chaos Skill". A build whose main attack does not pay
+// takes it for free, and then every attack that would pay fails as soon as it is tried in
+// its place. Try those attacks on a tree without the passive, with its points spent again.
+namespace sebbuild.poe_optimizer
+
+// Refilling more points than this would be a new tree and not a repair.
+priv const MAX_LOST: u64 = 12u64
+
+priv fn keep_allocated(mut nodes: Vec<i32>, bundle: sebbuild.poe_tree_data.TreeGraphBundle, reached: [u8]) {
+    let kept = Vec.new<i32>()
+    for id in nodes.view_of() {
+        let .Some(i) = bundle.raw_id_to_idx.lookup(id) else { kept.push(id); continue }
+        if reached[i.to_u64()] != 0u8 { kept.push(id) }
+    }
+    nodes = kept
+}
+
+priv fn reached_from_start(bundle: sebbuild.poe_tree_data.TreeGraphBundle, shared: [i32], own: [i32]) -> Vec<u8> {
+    let present = Vec.filled<u8>(bundle.csr.n.to_u64(), 0u8)
+    present[bundle.csr.root_idx.to_u64()] = 1u8
+    for list in [shared, own] {
+        for id in list { if bundle.raw_id_to_idx.lookup(id) is .Some(i) { present[i.to_u64()] = 1u8 } }
+    }
+    sebbuild.poe_tree_solver.csr_connected_component_mask(bundle.csr, present.view_of()).0
+}
+
+// Take `gone` off the tree, with everything only they connect and the travel that led to them.
+fn without_branches(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, gone: [i32],
+) -> Option<sebbuild.poe_types.BuildState> {
+    let out = st.clone()
+    let drop = Vec.new<i32>()
+    for id in gone { drop.push(id) }
+    while !drop.is_empty() {
+        out.shared_nodes.retain(|id| !drop.contains(id))
+        out.ws1_nodes.retain(|id| !drop.contains(id))
+        out.ws2_nodes.retain(|id| !drop.contains(id))
+        out.ws3_nodes.retain(|id| !drop.contains(id))
+        let shared = reached_from_start(bundle, out.shared_nodes.view_of(), [])
+        let one = reached_from_start(bundle, out.shared_nodes.view_of(), out.ws1_nodes.view_of())
+        let two = reached_from_start(bundle, out.shared_nodes.view_of(), out.ws2_nodes.view_of())
+        let three = reached_from_start(bundle, out.shared_nodes.view_of(), out.ws3_nodes.view_of())
+        keep_allocated(mut out.shared_nodes, bundle, shared.view_of())
+        keep_allocated(mut out.ws1_nodes, bundle, one.view_of())
+        keep_allocated(mut out.ws2_nodes, bundle, two.view_of())
+        keep_allocated(mut out.ws3_nodes, bundle, three.view_of())
+        if passive_spent_count(out) + MAX_LOST < passive_spent_count(st) { return .None }
+        drop.clear()
+        for i in stray_attr_indices(bundle.csr, bundle.raw_id_to_idx, out) { drop.push(csr_raw_id_safe(bundle.csr, i)) }
+    }
+    .Some(out)
+}
+
+priv const PATHS_TRIED: u64 = 8u64
+
+// Every path of at most `points` free passives from the tree that ends on something other
+// than an attribute passive, as (attribute passives on it, path).
+// Memoized by (node, len) -> best attribute count seen so depth-12 DFS cannot blow up exponentially.
+priv fn walk_paths(
+    csr: sebbuild.poe_types.TreeGraphCSR, blocked: [u8], is_travel: [u8],
+    path: Vec<i32>, attrs: i32, points: u64, stride: u64,
+    mut best_at: Vec<i8>, mut out: Vec<(i32, Vec<i32>)>,
+) {
+    let last = path[path.len() - 1u64].to_u64()
+    for e in csr.adj_off[last].to_u64()..csr.adj_off[last + 1u64].to_u64() {
+        let next = csr.adj_dst[e]
+        let nu = next.to_u64()
+        if blocked[nu] != 0u8 || path.contains(next) { continue }
+        let travel = is_travel[nu] != 0u8
+        let n = attrs + (if travel { 1i32 } else { 0i32 })
+        let next_len = path.len() + 1u64
+        let slot = nu * stride + next_len
+        if n <= best_at[slot].to_i32() { continue }
+        best_at[slot] = n.to_i8()
+        let longer = path.clone()
+        longer.push(next)
+        if !travel && n > 0i32 { out.push((n, longer.clone())) }
+        if longer.len() <= points { walk_paths(csr, blocked, is_travel, longer, n, points, stride, mut best_at, mut out) }
+    }
+}
+
+// The branch may have carried attributes that items and gems need. Spend its points on
+// another path with attribute passives: the best legal one of those with the most of them.
+priv fn with_attribute_path(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>, bare: sebbuild.poe_types.BuildState,
+    gone: [i32], points: u64, mut evals: u64,
+) -> sebbuild.poe_types.BuildState {
+    let csr = bundle.csr
+    let n_nodes = csr.n.to_u64()
+    let taken = reached_from_start(bundle, bare.shared_nodes.view_of(), [])
+    for list in [bare.ws1_nodes.view_of(), bare.ws2_nodes.view_of(), bare.ws3_nodes.view_of()] {
+        for id in list { if bundle.raw_id_to_idx.lookup(id) is .Some(i) { taken[i.to_u64()] = 1u8 } }
+    }
+    let blocked = Vec.filled<u8>(n_nodes, 0u8)
+    let is_travel = Vec.filled<u8>(n_nodes, 0u8)
+    for ni in 0u64..n_nodes {
+        let idx = ni.to_i32()
+        let id = csr_raw_id_safe(csr, idx)
+        if id < 0i32 || taken[ni] != 0u8
+            || (for g in gone { if g == id { break true } } else { false })
+            || sebbuild.poe_opt_tree_rules.is_foreign_class_start_idx(csr, idx) {
+            blocked[ni] = 1u8
+        } else if raw_node_grants_attr(world.raw_tree, id, false, false, false) {
+            is_travel[ni] = 1u8
+        }
+    }
+    let stride = points + 2u64
+    let best_at = Vec.filled<i8>(n_nodes * stride, -1i8)
+    let paths = Vec.new<(i32, Vec<i32>)>()
+    for id in bare.shared_nodes.view_of() {
+        let .Some(i) = bundle.raw_id_to_idx.lookup(id) else { continue }
+        walk_paths(csr, blocked.view_of(), is_travel.view_of(), [i], 0i32, points, stride, mut best_at, mut paths)
+    }
+    let best: Option<sebbuild.poe_types.BuildState> = .None
+    let top = -1e30
+    for want in 0i32..points.to_i32() {
+        let tried = 0u64
+        for p in paths.view_of() {
+            if p.0 != points.to_i32() - 1i32 - want { continue }
+            if tried >= PATHS_TRIED { break }
+            let t = bare.clone()
+            for k in 1u64..p.1.len() { t.shared_nodes.push(csr_raw_id_safe(csr, p.1[k])) }
+            let (full, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev, t)
+            let ws = resolve_active_ws_stats_for_state(world, spec, stage, full)
+            if compute_min_attr_margin_from_ws(world.gems, full, ws.view_of()) < 0i32 { continue }
+            tried += 1u64
+            evals += 1u64
+            let r = eval_state(world, spec, stage, full)
+            if r.legal && r.objective > top {
+                top = r.objective
+                best = .Some(full)
+            }
+        }
+        if best is .Some(b) { return b.clone() }
+    }
+    bare.clone()
+}
+
+/// Trees for the attacks that pay for one of the build's passives: the passives and the
+/// repaired build without them.
+struct SparedTree {
+    passives: Vec<i32>,
+    state: sebbuild.poe_types.BuildState,
+}
+
+fn spared_trees(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState, skills: [u16], mut evals: u64,
+) -> Vec<SparedTree> {
+    let out = Vec.new<SparedTree>()
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+    let kw_opt: Option<sebbuild.poe_opt_tree_rules.NodeKeywordTable> = .None
+    let ci_opt: Option<sebbuild.poe_types.BitSet88> = .None
+    let ci_idx = bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) ?? -1i32
+    for id in skills {
+        let against = sebbuild.poe_sim.passives_against_skill(world, st, world.gems.skills[id.to_u64()])
+        if against.is_empty() || spared_for(out.view_of(), against.view_of()) is .Some(_) { continue }
+        let .Some(bare) = without_branches(bundle, st, against.view_of()) else { continue }
+        let ws = resolve_active_ws_stats_for_state(world, spec, stage, bare)
+        if compute_min_attr_margin_from_ws(world.gems, bare, ws.view_of()) < 0i32 {
+            bare = with_attribute_path(world, bundle, spec, stage, prev, bare, against.view_of(),
+                passive_spent_count(st) - passive_spent_count(bare), mut evals)
+        }
+        let kw = match kw_opt {
+            .Some(k) => k,
+            .None => {
+                let k = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+                kw_opt = .Some(k.clone())
+                k
+            },
+        }
+        let ci = match ci_opt {
+            .Some(c) => c,
+            .None => {
+                let c = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+                ci_opt = .Some(c.clone())
+                c
+            },
+        }
+        let (full, _, _, n) = run_final_passive_refill(world, bundle, kw, ci, ci_idx, spec, stage, prev, true, bare,
+            eval_state(world, spec, stage, bare))
+        evals += n + 1u64
+        // The refill may have bought the same passive back.
+        let back = for a in against { if full.shared_nodes.contains(a) { break true } } else { false }
+        out.push(SparedTree { passives: against, state: if back { bare } else { full } })
+    }
+    out
+}
+
+fn spared_for(trees: [SparedTree], passives: [i32]) -> Option<sebbuild.poe_types.BuildState> {
+    for t in trees { if t.passives.view_of() == passives { return .Some(t.state.clone()) } }
+    .None
+}
+
+/// The tree on which to try a skill: the build's own unless one of its passives counts against it.
+fn spared_host(world: sebbuild.poe_sim.WorldContext, trees: [SparedTree], st: sebbuild.poe_types.BuildState, skill: u16) -> sebbuild.poe_types.BuildState {
+    if trees.is_empty() { return st.clone() }
+    spared_for(trees, sebbuild.poe_sim.passives_against_skill(world, st, world.gems.skills[skill.to_u64()]).view_of()) ?? st.clone()
+}

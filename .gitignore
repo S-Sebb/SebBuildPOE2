@@ -1,14 +1,13 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-dist/
-build/
-.venv/
-venv/
-.pytest_cache/
-.ruff_cache/
+# Blood build & cache artifacts
+native/blood/target/
+native/blood/.blood/
+native/blood/build/
+target/
+*.o
+*.a
+*.so
+*.ll
+*.bc
 
 # Local scratch & archives
 scratch/
@@ -16,3 +15,4 @@ scratch/
 *.tar.gz
 *.zip
 .DS_Store
+__pycache__/

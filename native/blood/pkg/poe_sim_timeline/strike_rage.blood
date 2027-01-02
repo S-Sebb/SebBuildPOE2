@@ -1,0 +1,52 @@
+namespace sebbuild.poe_sim_timeline
+
+// Keywords.txt:2581-2586,5774-5777 and Eviscerate.txt:248. The entire
+// non-Sustained use shares one crit roll. Keep both outcomes until the last
+// strike, because only the critical branch loses Rage to Prototype Seventeen.
+@derive(Copy)
+struct StrikeRage {
+    pub normal: f64,
+    pub critical: f64,
+    pub crit_probability: f64,
+    pub crit_damage_share: f64,
+    pub effect: f64,
+    pub initial_more: f64,
+    pub last_gain: f64,
+    pub peak: f64,
+}
+
+priv fn rage_more(rage: f64, effect: f64) -> f64 {
+    // Keywords.txt:555-561, CalcPerform.lua:1004.
+    1.0 + 0.01 * std.f64.floor(std.f64.max(0.0, rage * effect))
+}
+
+priv fn start_strike_rage(rage: f64, last_gain: f64, hit: HitEvalOutput, prototype: bool) -> StrikeRage {
+    let p = if prototype { std.f64.clamp(hit.crit_chance, 0.0, 1.0) } else { 0.0 }
+    // crit_mult already includes the expectation over both branches.
+    let share = if p > 0.0 { 1.0 - (1.0 - p) / std.f64.max(1.0, hit.crit_mult) } else { 0.0 }
+    StrikeRage {
+        normal: rage, critical: rage, crit_probability: p, crit_damage_share: share,
+        effect: hit.rage_effect_mult, initial_more: rage_more(rage, hit.rage_effect_mult),
+        last_gain: last_gain, peak: rage,
+    }
+}
+
+priv fn expected_rage(s: StrikeRage) -> f64 {
+    s.normal * (1.0 - s.crit_probability) + s.critical * s.crit_probability
+}
+
+priv fn relative_rage_damage(s: StrikeRage) -> f64 {
+    ((1.0 - s.crit_damage_share) * rage_more(s.normal, s.effect)
+        + s.crit_damage_share * rage_more(s.critical, s.effect)) / s.initial_more
+}
+
+priv fn land_strike(mut s: StrikeRage, t: f64, landed: f64, gain: f64, cap: f64, lose_at_max: bool) {
+    // supports_1.0.1.json:31515-31533,26659-26686. Same-hit order is
+    // unspecified. Resolve the crit removal before the hit's Rage grant.
+    let grant = if t - s.last_gain >= 0.5 - 1e-9 { gain } else { 0.0 }
+    if grant > 0.0 && landed > 0.0 { s.last_gain = t }
+    let miss = 1.0 - landed
+    s.normal = miss * s.normal + landed * rage_after_gain(s.normal + grant, cap, lose_at_max)
+    s.critical = miss * s.critical + landed * rage_after_gain(grant, cap, lose_at_max)
+    s.peak = std.f64.max(s.peak, expected_rage(s))
+}

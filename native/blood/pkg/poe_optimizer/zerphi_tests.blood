@@ -1,0 +1,22 @@
+namespace sebbuild.poe_optimizer
+
+test "Run 175 Intimidate cannot inherit or swap in Zerphi without an external Life source" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let st = make_test_stage_result(10i32, "Chase", 90.0).state
+        let id = sebbuild.poe_gems.get_support_by_name(world.gems, "Zerphi's Infamy") ?? 65535u16
+        let cry = sebbuild.poe_types.EquippedSkill {
+            name: "Intimidate", role: "warcry", gem_lv: 19i32, quality: 15i32, enabled: true, weapon_sets_mask: 2u8,
+            supports: ["Raging Cry", "Cooldown Recovery II", "Concentrated Area", "Swift Affliction I", "Zerphi's Infamy"],
+        }
+        st.skills = [cry.clone(), sebbuild.poe_types.EquippedSkill {
+            name: "Shadow Assault", role: "boss", gem_lv: 19i32, enabled: true, weapon_sets_mask: 2u8,
+        }]
+        assert !is_support_allowed_for_skill_in_state(world.gems, st, cry, id, "Zerphi's Infamy")
+        let (clean, changed) = strip_invalid_supports_for_state(world, st)
+        assert changed && !clean.skills[0u64].supports.contains("Zerphi's Infamy")
+        assert clean.skills[0u64].supports.contains("Raging Cry")
+        st.skills[1u64].supports = ["Lifetap"]
+        assert is_support_allowed_for_skill_in_state(world.gems, st, cry, id, "Zerphi's Infamy")
+    }
+}

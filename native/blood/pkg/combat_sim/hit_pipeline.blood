@@ -1,9 +1,10 @@
 // Pure zero-alloc 5-type PoE2 1.0 hit damage & mitigation pipeline.
-// Mirrors `src/sebbuild_poe2/unified/sim.py:_evaluate_template_hit` (lines 6100-6500) to <= 1e-12.
+// Evaluates a single 5-type template hit through conversion, crit, pen, and mitigation in pure Blood.
 // Damage-type order: 0=physical, 1=fire, 2=cold, 3=lightning, 4=chaos.
 namespace sebbuild.combat_sim
 
 @repr(C)
+@derive(Eq)
 pub struct HitCoreInputC {
     pub b_min: [f64; 5]
     pub b_max: [f64; 5]
@@ -16,6 +17,7 @@ pub struct HitCoreInputC {
     pub g_inc_tot: f64
     pub global_more: f64
     pub max_m_phys: f64
+    pub min_m_phys: f64 = 1.0
     pub atk_time: f64
     pub inc_spd: f64
     pub trinity_more_per_30: f64
@@ -65,6 +67,7 @@ pub struct HitCoreOutputC {
     pub post: [f64; 5]
     pub atk_time_out: f64
     pub phys_lucky_out: i32
+    pub pre_mit_phys_post_crit: f64 = 0.0
 }
 
 priv fn clamp_min0(x: f64) -> f64 {
@@ -168,7 +171,7 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
         let inc = if std.f64.is_nan(inc_raw) { inc_raw } else { std.f64.max(0.0, inc_raw) }
         let more_raw = inp.global_more * inp.more_t[dt_i]
         let more = if std.f64.is_nan(more_raw) { more_raw } else { std.f64.max(0.0, more_raw) }
-        let f_lo = s_lo * inc * more
+        let f_lo = s_lo * inc * more * (if dt_i == 0u64 { std.f64.max(0.0, inp.min_m_phys) } else { 1.0 })
         let f_hi = s_hi * inc * more * (if dt_i == 0u64 { max_m_p } else { 1.0 })
         out_min[dt_i] = f_lo
         out_max[dt_i] = f_hi
@@ -190,7 +193,7 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
                 + std.f64.min(1.0, e1 / std.f64.max(1e-6, 0.25 * e0))
                 + std.f64.min(1.0, e2 / std.f64.max(1e-6, 0.20 * e0))
             )
-            let tr_more = 1.0 + inp.trinity_more_per_30 * (tr_bal / 30.0)
+            let tr_more = 1.0 + inp.trinity_more_per_30 * std.f64.floor(tr_bal / 30.0)
             for ti in 1u64..4u64 {
                 out_min[ti] = out_min[ti] * tr_more
                 out_max[ti] = out_max[ti] * tr_more
@@ -282,8 +285,6 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
     let inv_ele = inp.invert_ele_res != 0i32
     let crit_ign = inp.crit_ignores_ele_res != 0i32
     let ext_imp = if inp.avatar_of_fire != 0i32 { 0.0 } else { clamp_min0(inp.extracted_impale_phys) }
-    let pre_p_imp = pre[0u64] * inp.crit_dmg_mult + ext_imp
-    let phys_dr = enemy_armour_reduction(inp.eff_mon_armour, pre_p_imp, br_armour) + inp.pdr_delta
     let phys_taken_mult = clamp_min0(inp.enemy_taken_mult + inp.phys_t_inc)
 
     let fm = ele_crit_mult(
@@ -306,15 +307,15 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
     let cold_tm = clamp_min0(inp.enemy_taken_mult + inp.ele_taken_add[1u64])
     let light_tm = clamp_min0(inp.enemy_taken_mult + inp.ele_taken_add[2u64])
 
-    let pp = pre_p_imp * (1.0 - phys_dr) * inp.hit_chance * phys_taken_mult
+    // Molten Gold deals half of the hit as Fire.
+    let phys_hit = if inp.molten_gold != 0i32 { 0.50 * pre[0u64] } else { pre[0u64] }
+    let pp = phys_after_armour(phys_hit, ext_imp, inp.eff_crit_chance, inp.crit_dmg_mult, inp.eff_mon_armour, br_armour, inp.pdr_delta)
+        * inp.hit_chance * phys_taken_mult
     let pf = pre[1u64] * fm * inp.hit_chance * fire_tm
     let pc = pre[2u64] * cm * inp.hit_chance * cold_tm
     let pl = pre[3u64] * lm * inp.hit_chance * light_tm
 
     if inp.molten_gold != 0i32 {
-        let mg_rem_p_imp = 0.50 * pre[0u64] * inp.crit_dmg_mult + ext_imp
-        let mg_pdr = enemy_armour_reduction(inp.eff_mon_armour, mg_rem_p_imp, br_armour) + inp.pdr_delta
-        pp = mg_rem_p_imp * (1.0 - mg_pdr) * inp.hit_chance * phys_taken_mult
         pc = 0.50 * pc
         pl = 0.50 * pl
         pf = pf + 0.50 * (pre[0u64] + pre[2u64] + pre[3u64]) * fm * inp.hit_chance * fire_tm
@@ -322,6 +323,11 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
 
     let ch_tm = clamp_min0(inp.enemy_taken_mult + (inp.wither_hit_mult - 1.0))
     let pch = pre[4u64] * clamp_min0(1.0 - inp.chaos_res_eff) * inp.crit_dmg_mult * inp.hit_chance * ch_tm
+    let pre_mit_phys_post_crit = if inp.molten_gold != 0i32 {
+        0.50 * pre[0u64] * inp.crit_dmg_mult
+    } else {
+        pre[0u64] * inp.crit_dmg_mult
+    }
     if inp.eff_echo_mult != 1.0 {
         let em = inp.eff_echo_mult
         pp = pp * em
@@ -336,5 +342,6 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
         post: [pp, pf, pc, pl, pch],
         atk_time_out,
         phys_lucky_out,
+        pre_mit_phys_post_crit,
     }
 }

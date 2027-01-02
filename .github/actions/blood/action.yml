@@ -1,0 +1,29 @@
+name: Set up Blood
+description: Installs clang, lld and the Blood version in BLOOD_VERSION.
+
+runs:
+  using: composite
+  steps:
+    - name: Install clang and lld
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld
+      shell: bash
+
+    - name: Cache Blood toolchain
+      id: cache-blood
+      uses: actions/cache@v4
+      with:
+        path: ~/.blood
+        key: blood-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}
+
+    - name: Install Blood ${{ env.BLOOD_VERSION }}
+      if: steps.cache-blood.outputs.cache-hit != 'true'
+      run: curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${{ env.BLOOD_VERSION }}" --root "$HOME/.blood"
+      shell: bash
+
+    - name: Add Blood to PATH
+      run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      shell: bash
+
+    - name: Verify Blood version
+      run: blood --version | grep -F "${{ env.BLOOD_VERSION }}"
+      shell: bash

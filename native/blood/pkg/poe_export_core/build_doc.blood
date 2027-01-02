@@ -1,0 +1,869 @@
+// Solved Exile .build JSON assembly, balanced brace checking, inventory slots, and structural Draft 2020-12 validator.
+namespace sebbuild.poe_export_core
+
+// ---------------------------------------------------------------------------
+// Data structs for .build document assembly
+// ---------------------------------------------------------------------------
+
+pub struct BuildPassiveEntry {
+    pub id: str,
+    pub level_interval_lo: i32 = 1i32,
+    pub level_interval_hi: i32 = 100i32,
+    pub weapon_set: i32 = 0i32, // 0 = shared, 1 = WS1, 2 = WS2
+    pub unique_name: str = "",
+    pub additional_text: str = "",
+}
+
+pub struct BuildSupportSkillEntry {
+    pub id: str,
+    pub level_interval_lo: i32 = 1i32,
+    pub level_interval_hi: i32 = 100i32,
+    pub additional_text: str = "",
+}
+
+pub struct BuildSkillEntry {
+    pub id: str,
+    pub level_interval_lo: i32 = 1i32,
+    pub level_interval_hi: i32 = 100i32,
+    pub additional_text: str = "",
+    pub support_skills: Vec<BuildSupportSkillEntry> = [],
+}
+
+pub struct BuildInventorySlot {
+    pub inventory_id: str,
+    pub slot_x: i32 = 0i32,
+    pub slot_y: i32 = 0i32,
+    pub level_interval_lo: i32 = 1i32,
+    pub level_interval_hi: i32 = 100i32,
+    pub unique_name: str = "",
+    pub additional_text: str = "",
+}
+
+pub struct BuildStageDoc {
+    pub name: str,
+    pub author: str = "",
+    pub link: str = "",
+    pub description: str = "",
+    pub ascendancy: str = "",
+    pub passives: Vec<BuildPassiveEntry> = [],
+    pub skills: Vec<BuildSkillEntry> = [],
+    pub inventory_slots: Vec<BuildInventorySlot> = [],
+    pub locale: sebbuild.poe_types.ExportLocale = .En,
+    pub stage_num: i32 = 0i32,
+    pub is_campaign: bool = false,
+    pub min_ele_res_pct: f64 = 75.0,
+}
+
+pub fn ele_res_caution_text(
+    is_campaign: bool,
+    min_ele_res_pct: f64,
+    locale: sebbuild.poe_types.ExportLocale,
+) -> Option<str> {
+    if !is_campaign && min_ele_res_pct < 75.0 - 0.000001 {
+        return .Some(if locale == .ZhTw {
+            "元素抗性未達 75% 上限（優先透過裝備或符文補齊）"
+        } else {
+            "Elemental Resistances below 75% cap (cap via gear or runes)"
+        })
+    }
+    .None
+}
+
+fn count_caution_items(body: str, sep: str) -> u64 {
+    if body.trim().is_empty() { return 0u64 }
+    let parts = body.split(sep)
+    let cnt = 0u64
+    for p in parts {
+        if !p.trim().is_empty() {
+            cnt = cnt + 1u64
+        }
+    }
+    cnt
+}
+
+pub fn append_caution_to_description(
+    description: str,
+    caution_msg: str,
+    locale: sebbuild.poe_types.ExportLocale,
+) -> str {
+    if caution_msg.is_empty() || description.contains(caution_msg) {
+        return description.clone()
+    }
+    let prefix = if locale == .ZhTw { "<orange>{注意：}" } else { "<orange>{Caution:} " }
+    let sep = if locale == .ZhTw { "；" } else { "; " }
+    if description.is_empty() {
+        return "${prefix}${caution_msg}"
+    }
+    if !description.contains(prefix) {
+        return "${description}\n${prefix}${caution_msg}"
+    }
+    let out_lines = Vec.new<str>()
+    let appended = false
+    for ln in description.lines() {
+        if !appended && ln.starts_with(prefix) {
+            let body = ln[prefix.len()..ln.len()]
+            if count_caution_items(body, sep) < 3u64 {
+                out_lines.push("${ln}${sep}${caution_msg}")
+            } else {
+                out_lines.push(ln.clone())
+            }
+            appended = true
+        } else {
+            out_lines.push(ln.clone())
+        }
+    }
+    std.text.join(out_lines, "\n")
+}
+
+pub fn effective_build_description(doc: BuildStageDoc) -> str {
+    match ele_res_caution_text(doc.is_campaign, doc.min_ele_res_pct, doc.locale) {
+        .Some(msg) => append_caution_to_description(doc.description, msg, doc.locale),
+        .None => doc.description.clone(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Balanced markup brace check ({})
+// ---------------------------------------------------------------------------
+
+pub fn check_balanced_braces(text: str, label: str) -> Option<str> {
+    let depth = 0i64
+    let open_cnt = 0i64
+    let close_cnt = 0i64
+    let n = text.len()
+    for i in 0u64..n {
+        let b = text.byte(i)
+        if b == 123u8 {
+            depth = depth + 1i64
+            open_cnt = open_cnt + 1i64
+        } else if b == 125u8 {
+            depth = depth - 1i64
+            close_cnt = close_cnt + 1i64
+            if depth < 0i64 {
+                let msg = std.bytes.Bytes.with_capacity(64u64)
+                msg.push_str("Unbalanced closing '}' at index ")
+                msg.push_u64(i)
+                msg.push_str(" in ")
+                msg.push_str(label)
+                return .Some(msg.to_str() ?? "Unbalanced closing '}'")
+            }
+        }
+    }
+    if depth != 0i64 {
+        let msg = std.bytes.Bytes.with_capacity(64u64)
+        msg.push_str("Unbalanced '{}' braces in ")
+        msg.push_str(label)
+        msg.push_str(": ")
+        msg.push_i64(open_cnt)
+        msg.push_str(" '{' vs ")
+        msg.push_i64(close_cnt)
+        msg.push_str(" '}'")
+        return .Some(msg.to_str() ?? "Unbalanced '{}' braces")
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------
+// UTF-8 unescaped JSON string writer
+// ---------------------------------------------------------------------------
+
+pub fn push_json_str(mut out: std.bytes.Bytes, s: str) {
+    out.push_byte(34u8) // '"'
+    let n = s.len()
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 34u8 { out.push_str("\\\"") }
+        else if b == 92u8 { out.push_str("\\\\") }
+        else if b == 8u8 { out.push_str("\\b") }
+        else if b == 12u8 { out.push_str("\\f") }
+        else if b == 10u8 { out.push_str("\\n") }
+        else if b == 13u8 { out.push_str("\\r") }
+        else if b == 9u8 { out.push_str("\\t") }
+        else if b < 0x20u8 {
+            out.push_str("\\u00")
+            let hi = (b >> 4u8) & 0x0Fu8
+            let lo = b & 0x0Fu8
+            out.push_byte(if hi < 10u8 { 48u8 + hi } else { 87u8 + hi })
+            out.push_byte(if lo < 10u8 { 48u8 + lo } else { 87u8 + lo })
+        } else {
+            // Preserve UTF-8 bytes verbatim (unescaped ensure_ascii=False).
+            out.push_byte(b)
+        }
+    }
+    out.push_byte(34u8) // '"'
+}
+
+fn push_level_interval(mut out: std.bytes.Bytes, lo: i32, hi: i32, key_indent: str) {
+    out.push_str(key_indent)
+    out.push_str("\"level_interval\": [\n")
+    out.push_str(key_indent)
+    out.push_str("  ")
+    out.push_i64(lo.to_i64())
+    out.push_str(",\n")
+    out.push_str(key_indent)
+    out.push_str("  ")
+    out.push_i64(hi.to_i64())
+    out.push_str("\n")
+    out.push_str(key_indent)
+    out.push_byte(93u8)
+}
+
+// ---------------------------------------------------------------------------
+// Inventory slots mapping (all 17 slots + WS3 tooltips + baseline flasks/charm)
+// ---------------------------------------------------------------------------
+
+pub fn slot_to_inventory_id(slot: sebbuild.poe_types.ItemSlot) -> Option<(str, i32, i32)> {
+    match slot {
+        .Weapon1 => .Some(("Weapon1", 0i32, 0i32)),
+        .Offhand1 => .Some(("Weapon1", 1i32, 0i32)),
+        .Weapon2 => .Some(("Weapon2", 0i32, 0i32)),
+        .Offhand2 => .Some(("Weapon2", 1i32, 0i32)),
+        .Weapon3 | .Offhand3 => .None,
+        .Body => .Some(("BodyArmour1", 0i32, 0i32)),
+        .Helmet => .Some(("Helm1", 0i32, 0i32)),
+        .Gloves => .Some(("Gloves1", 0i32, 0i32)),
+        .Boots => .Some(("Boots1", 0i32, 0i32)),
+        .Amulet => .Some(("Amulet1", 0i32, 0i32)),
+        .Ring1 => .Some(("Ring1", 0i32, 0i32)),
+        .Ring2 => .Some(("Ring2", 0i32, 0i32)),
+        .Belt => .Some(("Belt1", 0i32, 0i32)),
+        .LifeFlask1 => .Some(("Flask1", 0i32, 0i32)),
+        .ManaFlask1 => .Some(("Flask1", 1i32, 0i32)),
+        .Charm1 => .Some(("Charm1", 0i32, 0i32)),
+        .Charm2 => .Some(("Charm1", 1i32, 0i32)),
+        .Charm3 => .Some(("Charm1", 2i32, 0i32)),
+    }
+}
+
+pub fn make_inventory_slot(
+    inventory_id: str,
+    additional_text: str,
+    slot_x: i32,
+    slot_y: i32,
+    lo: i32,
+    hi: i32,
+    unique_name: str,
+) -> BuildInventorySlot {
+    BuildInventorySlot {
+        inventory_id: inventory_id.clone(),
+        slot_x: slot_x,
+        slot_y: slot_y,
+        level_interval_lo: lo,
+        level_interval_hi: hi,
+        unique_name: unique_name.clone(),
+        additional_text: additional_text.clone(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Canonical .build JSON assembly
+// Exact field order: name, [author], [link], [description], [ascendancy],
+// passives, skills, inventory_slots.
+// ---------------------------------------------------------------------------
+
+pub fn check_doc_braces(doc: BuildStageDoc) -> Vec<str> {
+    let errs = Vec.new<str>()
+    let eff_desc = effective_build_description(doc)
+    if !eff_desc.is_empty() {
+        if check_balanced_braces(eff_desc, "${doc.name}.description") is .Some(e) {
+            errs.push(e)
+        }
+    }
+    let pn = doc.passives.len()
+    for i in 0u64..pn {
+        if !doc.passives[i].additional_text.is_empty() {
+            let lbl = std.bytes.Bytes.with_capacity(32u64)
+            lbl.push_str(doc.name)
+            lbl.push_str(".passives[")
+            lbl.push_u64(i)
+            lbl.push_byte(93u8)
+            if check_balanced_braces(doc.passives[i].additional_text, lbl.to_str() ?? "passive") is .Some(e) {
+                errs.push(e)
+            }
+        }
+    }
+    let sn = doc.skills.len()
+    for i in 0u64..sn {
+        if !doc.skills[i].additional_text.is_empty() {
+            let lbl = std.bytes.Bytes.with_capacity(32u64)
+            lbl.push_str(doc.name)
+            lbl.push_str(".skills[")
+            lbl.push_u64(i)
+            lbl.push_byte(93u8)
+            if check_balanced_braces(doc.skills[i].additional_text, lbl.to_str() ?? "skill") is .Some(e) {
+                errs.push(e)
+            }
+        }
+        let sup_n = doc.skills[i].support_skills.len()
+        for j in 0u64..sup_n {
+            if !doc.skills[i].support_skills[j].additional_text.is_empty() {
+                let lbl = std.bytes.Bytes.with_capacity(48u64)
+                lbl.push_str(doc.name)
+                lbl.push_str(".skills[")
+                lbl.push_u64(i)
+                lbl.push_str("].support_skills[")
+                lbl.push_u64(j)
+                lbl.push_byte(93u8)
+                if check_balanced_braces(doc.skills[i].support_skills[j].additional_text, lbl.to_str() ?? "support") is .Some(e) {
+                    errs.push(e)
+                }
+            }
+        }
+    }
+    let in_n = doc.inventory_slots.len()
+    for i in 0u64..in_n {
+        if !doc.inventory_slots[i].additional_text.is_empty() {
+            let lbl = std.bytes.Bytes.with_capacity(32u64)
+            lbl.push_str(doc.name)
+            lbl.push_str(".inventory_slots[")
+            lbl.push_u64(i)
+            lbl.push_byte(93u8)
+            if check_balanced_braces(doc.inventory_slots[i].additional_text, lbl.to_str() ?? "slot") is .Some(e) {
+                errs.push(e)
+            }
+        }
+    }
+    errs
+}
+
+pub fn serialize_build_stage_doc_json(doc: BuildStageDoc) -> str {
+    let out = std.bytes.Bytes.with_capacity(4096u64)
+    out.push_str("{\n  \"name\": ")
+    push_json_str(mut out, doc.name)
+    if !doc.author.is_empty() {
+        out.push_str(",\n  \"author\": ")
+        push_json_str(mut out, doc.author)
+    }
+    if !doc.link.is_empty() {
+        out.push_str(",\n  \"link\": ")
+        push_json_str(mut out, doc.link)
+    }
+    let eff_desc = effective_build_description(doc)
+    if !eff_desc.is_empty() {
+        out.push_str(",\n  \"description\": ")
+        push_json_str(mut out, eff_desc)
+    }
+    if !doc.ascendancy.is_empty() {
+        out.push_str(",\n  \"ascendancy\": ")
+        push_json_str(mut out, doc.ascendancy)
+    }
+
+    // passives
+    let pn = doc.passives.len()
+    if pn == 0u64 {
+        out.push_str(",\n  \"passives\": []")
+    } else {
+        out.push_str(",\n  \"passives\": [\n")
+        for i in 0u64..pn {
+            if i > 0u64 { out.push_str(",\n") }
+            let p = doc.passives[i].clone()
+            out.push_str("    {\n      \"id\": ")
+            push_json_str(mut out, p.id)
+            out.push_str(",\n")
+            push_level_interval(mut out, p.level_interval_lo, p.level_interval_hi, "      ")
+            if p.weapon_set == 1i32 || p.weapon_set == 2i32 {
+                out.push_str(",\n      \"weapon_set\": ")
+                out.push_i64(p.weapon_set.to_i64())
+            }
+            if !p.unique_name.is_empty() {
+                out.push_str(",\n      \"unique_name\": ")
+                push_json_str(mut out, p.unique_name)
+            }
+            if !p.additional_text.is_empty() {
+                out.push_str(",\n      \"additional_text\": ")
+                push_json_str(mut out, p.additional_text)
+            }
+            out.push_str("\n    }")
+        }
+        out.push_str("\n  ]")
+    }
+
+    // skills
+    let sn = doc.skills.len()
+    if sn == 0u64 {
+        out.push_str(",\n  \"skills\": []")
+    } else {
+        out.push_str(",\n  \"skills\": [\n")
+        for i in 0u64..sn {
+            if i > 0u64 { out.push_str(",\n") }
+            let sk = doc.skills[i].clone()
+            out.push_str("    {\n      \"id\": ")
+            push_json_str(mut out, sk.id)
+            out.push_str(",\n")
+            push_level_interval(mut out, sk.level_interval_lo, sk.level_interval_hi, "      ")
+            if !sk.additional_text.is_empty() {
+                out.push_str(",\n      \"additional_text\": ")
+                push_json_str(mut out, sk.additional_text)
+            }
+            let sup_n = sk.support_skills.len()
+            if sup_n > 0u64 {
+                out.push_str(",\n      \"support_skills\": [\n")
+                for j in 0u64..sup_n {
+                    if j > 0u64 { out.push_str(",\n") }
+                    let sup = sk.support_skills[j].clone()
+                    out.push_str("        {\n          \"id\": ")
+                    push_json_str(mut out, sup.id)
+                    out.push_str(",\n")
+                    push_level_interval(mut out, sup.level_interval_lo, sup.level_interval_hi, "          ")
+                    if !sup.additional_text.is_empty() {
+                        out.push_str(",\n          \"additional_text\": ")
+                        push_json_str(mut out, sup.additional_text)
+                    }
+                    out.push_str("\n        }")
+                }
+                out.push_str("\n      ]")
+            }
+            out.push_str("\n    }")
+        }
+        out.push_str("\n  ]")
+    }
+
+    // inventory_slots
+    let in_n = doc.inventory_slots.len()
+    if in_n == 0u64 {
+        out.push_str(",\n  \"inventory_slots\": []")
+    } else {
+        out.push_str(",\n  \"inventory_slots\": [\n")
+        for i in 0u64..in_n {
+            if i > 0u64 { out.push_str(",\n") }
+            let sl = doc.inventory_slots[i].clone()
+            out.push_str("    {\n      \"inventory_id\": ")
+            push_json_str(mut out, sl.inventory_id)
+            out.push_str(",\n      \"slot_x\": ")
+            out.push_i64(sl.slot_x.to_i64())
+            out.push_str(",\n      \"slot_y\": ")
+            out.push_i64(sl.slot_y.to_i64())
+            out.push_str(",\n")
+            push_level_interval(mut out, sl.level_interval_lo, sl.level_interval_hi, "      ")
+            out.push_str(",\n      \"additional_text\": ")
+            push_json_str(mut out, sl.additional_text)
+            if !sl.unique_name.is_empty() {
+                out.push_str(",\n      \"unique_name\": ")
+                push_json_str(mut out, sl.unique_name)
+            }
+            out.push_str("\n    }")
+        }
+        out.push_str("\n  ]")
+    }
+    out.push_str("\n}\n")
+    out.to_str() ?? "{}\n"
+}
+
+pub fn assemble_build_stage_doc_json(doc: BuildStageDoc) -> Result<str, Vec<str>> {
+    let errs = check_doc_braces(doc)
+    let json_text = serialize_build_stage_doc_json(doc)
+    let schema_errs = validate_build_doc_json(json_text)
+    for se in schema_errs {
+        errs.push(se.clone())
+    }
+    if errs.len() > 0u64 {
+        .Err(errs)
+    } else {
+        .Ok(json_text)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Structural Draft 2020-12 validator for .build documents (no runtime jsonschema!)
+// ---------------------------------------------------------------------------
+
+fn is_valid_inventory_id(id: str) -> bool {
+    id == "Weapon1" || id == "Weapon2" ||
+    id == "BodyArmour1" || id == "Helm1" ||
+    id == "Gloves1" || id == "Boots1" ||
+    id == "Amulet1" || id == "Ring1" || id == "Ring2" ||
+    id == "Belt1" || id == "Flask1" || id == "Charm1"
+}
+
+fn parse_i64_token(mut s: JsonScanner) -> Option<i64> {
+    s.skip_ws()
+    let n = s.src.len()
+    let start = s.pos
+    if s.pos < n && s.src.byte(s.pos) == 45u8 { s.pos = s.pos + 1u64 }
+    let ds = s.pos
+    while s.pos < n && is_ascii_digit(s.src.byte(s.pos)) { s.pos = s.pos + 1u64 }
+    if s.pos == ds { return .None }
+    if s.pos < n && (s.src.byte(s.pos) == 46u8 || s.src.byte(s.pos) == 101u8 || s.src.byte(s.pos) == 69u8) {
+        return .None
+    }
+    let tok = s.src[start..s.pos]
+    try { .Some(std.num.parse_i64(tok)?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
+}
+
+fn validate_level_interval(mut s: JsonScanner, path: str, mut errs: Vec<str>) fails { std.Malformed } {
+    s.skip_ws()
+    let n = s.src.len()
+    if s.pos >= n || s.src.byte(s.pos) != 91u8 {
+        errs.push("${path}: level_interval must be [lo, hi] array")
+        s.skip_value()?
+        return ()
+    }
+    s.pos = s.pos + 1u64
+    let lo_opt = parse_i64_token(mut s)
+    s.skip_ws()
+    if s.pos >= n || s.src.byte(s.pos) != 44u8 {
+        errs.push("${path}: level_interval must have 2 integers")
+        return ()
+    }
+    s.pos = s.pos + 1u64
+    let hi_opt = parse_i64_token(mut s)
+    s.skip_ws()
+    if s.pos >= n || s.src.byte(s.pos) != 93u8 {
+        errs.push("${path}: level_interval must have exactly 2 integers")
+        return ()
+    }
+    s.pos = s.pos + 1u64
+    match (lo_opt, hi_opt) {
+        (.Some(lo), .Some(hi)) => {
+            if lo < 1i64 || lo > 100i64 || hi < 1i64 || hi > 100i64 || lo > hi {
+                errs.push("${path}: level_interval values must satisfy 1 <= lo <= hi <= 100")
+            }
+        }
+        _ => { errs.push("${path}: level_interval entries must be integers") }
+    }
+}
+
+fn validate_passive_obj(mut s: JsonScanner, path: str, mut errs: Vec<str>) fails { std.Malformed } {
+    s.skip_ws()
+    let n = s.src.len()
+    if s.pos >= n || s.src.byte(s.pos) != 123u8 {
+        errs.push("${path}: passive entry must be an object")
+        s.skip_value()?
+        return ()
+    }
+    s.pos = s.pos + 1u64
+    let has_id = false
+    let has_iv = false
+    s.skip_ws()
+    if s.pos < n && s.src.byte(s.pos) == 125u8 {
+        s.pos = s.pos + 1u64
+        errs.push("${path}: missing required 'id' and 'level_interval'")
+        return ()
+    }
+    while true {
+        let k = s.parse_string()?
+        s.skip_ws()
+        if s.pos >= n || s.src.byte(s.pos) != 58u8 { fail std.Malformed { at: s.pos } }
+        s.pos = s.pos + 1u64
+        if k == "id" {
+            let v = s.parse_string()?
+            if v.is_empty() { errs.push("${path}.id: must be non-empty string") }
+            has_id = true
+        } else if k == "level_interval" {
+            validate_level_interval(mut s, path, mut errs)?
+            has_iv = true
+        } else if k == "weapon_set" {
+            match parse_i64_token(mut s) {
+                .Some(ws) => {
+                    if ws != 1i64 && ws != 2i64 {
+                        errs.push("${path}.weapon_set: must be 1 or 2")
+                    }
+                }
+                .None => {
+                    errs.push("${path}.weapon_set: must be integer 1 or 2")
+                    s.skip_value()?
+                }
+            }
+        } else if k == "unique_name" || k == "additional_text" {
+            let _ = s.parse_string()?
+        } else {
+            errs.push("${path}: unexpected property '${k}'")
+            s.skip_value()?
+        }
+        s.skip_ws()
+        if s.pos >= n { fail std.Malformed { at: s.pos } }
+        let sep = s.src.byte(s.pos)
+        s.pos = s.pos + 1u64
+        if sep == 125u8 { break }
+        if sep != 44u8 { fail std.Malformed { at: s.pos } }
+    }
+    if !has_id { errs.push("${path}: missing required property 'id'") }
+    if !has_iv { errs.push("${path}: missing required property 'level_interval'") }
+}
+
+fn validate_skill_obj(mut s: JsonScanner, path: str, allow_supports: bool, mut errs: Vec<str>) fails { std.Malformed } {
+    s.skip_ws()
+    let n = s.src.len()
+    if s.pos >= n || s.src.byte(s.pos) != 123u8 {
+        errs.push("${path}: skill entry must be an object")
+        s.skip_value()?
+        return ()
+    }
+    s.pos = s.pos + 1u64
+    let has_id = false
+    let has_iv = false
+    s.skip_ws()
+    if s.pos < n && s.src.byte(s.pos) == 125u8 {
+        s.pos = s.pos + 1u64
+        errs.push("${path}: missing required 'id' and 'level_interval'")
+        return ()
+    }
+    while true {
+        let k = s.parse_string()?
+        s.skip_ws()
+        if s.pos >= n || s.src.byte(s.pos) != 58u8 { fail std.Malformed { at: s.pos } }
+        s.pos = s.pos + 1u64
+        if k == "id" {
+            let v = s.parse_string()?
+            if v.is_empty() { errs.push("${path}.id: must be non-empty string") }
+            has_id = true
+        } else if k == "level_interval" {
+            validate_level_interval(mut s, path, mut errs)?
+            has_iv = true
+        } else if k == "additional_text" {
+            let _ = s.parse_string()?
+        } else if k == "support_skills" && allow_supports {
+            s.skip_ws()
+            if s.pos >= n || s.src.byte(s.pos) != 91u8 {
+                errs.push("${path}.support_skills: must be an array")
+                s.skip_value()?
+            } else {
+                s.pos = s.pos + 1u64
+                s.skip_ws()
+                if s.pos < n && s.src.byte(s.pos) == 93u8 {
+                    s.pos = s.pos + 1u64
+                } else {
+                    let sidx = 0u64
+                    while true {
+                        let sb = std.bytes.Bytes.with_capacity(48u64)
+                        sb.push_str(path)
+                        sb.push_str(".support_skills[")
+                        sb.push_u64(sidx)
+                        sb.push_byte(93u8)
+                        validate_skill_obj(mut s, sb.to_str() ?? path, false, mut errs)?
+                        sidx = sidx + 1u64
+                        s.skip_ws()
+                        if s.pos >= n { fail std.Malformed { at: s.pos } }
+                        let sep = s.src.byte(s.pos)
+                        s.pos = s.pos + 1u64
+                        if sep == 93u8 { break }
+                        if sep != 44u8 { fail std.Malformed { at: s.pos } }
+                    }
+                }
+            }
+        } else {
+            errs.push("${path}: unexpected property '${k}'")
+            s.skip_value()?
+        }
+        s.skip_ws()
+        if s.pos >= n { fail std.Malformed { at: s.pos } }
+        let sep = s.src.byte(s.pos)
+        s.pos = s.pos + 1u64
+        if sep == 125u8 { break }
+        if sep != 44u8 { fail std.Malformed { at: s.pos } }
+    }
+    if !has_id { errs.push("${path}: missing required property 'id'") }
+    if !has_iv { errs.push("${path}: missing required property 'level_interval'") }
+}
+
+fn validate_inv_slot_obj(mut s: JsonScanner, path: str, mut errs: Vec<str>) fails { std.Malformed } {
+    s.skip_ws()
+    let n = s.src.len()
+    if s.pos >= n || s.src.byte(s.pos) != 123u8 {
+        errs.push("${path}: inventory slot entry must be an object")
+        s.skip_value()?
+        return ()
+    }
+    s.pos = s.pos + 1u64
+    let has_inv = false
+    let has_sx = false
+    let has_sy = false
+    let has_iv = false
+    s.skip_ws()
+    if s.pos < n && s.src.byte(s.pos) == 125u8 {
+        s.pos = s.pos + 1u64
+        errs.push("${path}: missing required inventory slot fields")
+        return ()
+    }
+    while true {
+        let k = s.parse_string()?
+        s.skip_ws()
+        if s.pos >= n || s.src.byte(s.pos) != 58u8 { fail std.Malformed { at: s.pos } }
+        s.pos = s.pos + 1u64
+        if k == "inventory_id" {
+            let v = s.parse_string()?
+            if !is_valid_inventory_id(v) {
+                errs.push("${path}.inventory_id: invalid value '${v}'")
+            }
+            has_inv = true
+        } else if k == "slot_x" {
+            match parse_i64_token(mut s) {
+                .Some(x) => { if x < 0i64 { errs.push("${path}.slot_x: must be >= 0") } }
+                .None => { errs.push("${path}.slot_x: must be integer"); s.skip_value()? }
+            }
+            has_sx = true
+        } else if k == "slot_y" {
+            match parse_i64_token(mut s) {
+                .Some(y) => { if y < 0i64 { errs.push("${path}.slot_y: must be >= 0") } }
+                .None => { errs.push("${path}.slot_y: must be integer"); s.skip_value()? }
+            }
+            has_sy = true
+        } else if k == "level_interval" {
+            validate_level_interval(mut s, path, mut errs)?
+            has_iv = true
+        } else if k == "additional_text" || k == "unique_name" {
+            let _ = s.parse_string()?
+        } else {
+            errs.push("${path}: unexpected property '${k}'")
+            s.skip_value()?
+        }
+        s.skip_ws()
+        if s.pos >= n { fail std.Malformed { at: s.pos } }
+        let sep = s.src.byte(s.pos)
+        s.pos = s.pos + 1u64
+        if sep == 125u8 { break }
+        if sep != 44u8 { fail std.Malformed { at: s.pos } }
+    }
+    if !has_inv { errs.push("${path}: missing required property 'inventory_id'") }
+    if !has_sx { errs.push("${path}: missing required property 'slot_x'") }
+    if !has_sy { errs.push("${path}: missing required property 'slot_y'") }
+    if !has_iv { errs.push("${path}: missing required property 'level_interval'") }
+}
+
+pub fn validate_build_doc_json(json_text: str) -> Vec<str> {
+    let errs = Vec.new<str>()
+    let s = JsonScanner.new(json_text)
+    let res = try {
+        s.skip_ws()
+        let n = s.src.len()
+        if s.pos >= n || s.src.byte(s.pos) != 123u8 {
+            errs.push("$: root must be a JSON object")
+            return errs
+        }
+        s.pos = s.pos + 1u64
+        let has_name = false
+        let has_passives = false
+        let has_skills = false
+        let has_inv = false
+        s.skip_ws()
+        if s.pos < n && s.src.byte(s.pos) == 125u8 {
+            errs.push("$: missing required properties name, passives, skills, inventory_slots")
+            return errs
+        }
+        while true {
+            let k = s.parse_string()?
+            s.skip_ws()
+            if s.pos >= n || s.src.byte(s.pos) != 58u8 { fail std.Malformed { at: s.pos } }
+            s.pos = s.pos + 1u64
+            if k == "name" {
+                let v = s.parse_string()?
+                if v.is_empty() { errs.push("$.name: must be non-empty string") }
+                has_name = true
+            } else if k == "author" || k == "link" || k == "description" || k == "ascendancy" {
+                let _ = s.parse_string()?
+            } else if k == "passives" {
+                s.skip_ws()
+                if s.pos >= n || s.src.byte(s.pos) != 91u8 {
+                    errs.push("$.passives: must be an array")
+                    s.skip_value()?
+                } else {
+                    s.pos = s.pos + 1u64
+                    s.skip_ws()
+                    if s.pos < n && s.src.byte(s.pos) == 93u8 {
+                        s.pos = s.pos + 1u64
+                    } else {
+                        let idx = 0u64
+                        while true {
+                            let pb = std.bytes.Bytes.with_capacity(24u64)
+                            pb.push_str("$.passives[")
+                            pb.push_u64(idx)
+                            pb.push_byte(93u8)
+                            validate_passive_obj(mut s, pb.to_str() ?? "$.passives", mut errs)?
+                            idx = idx + 1u64
+                            s.skip_ws()
+                            if s.pos >= n { fail std.Malformed { at: s.pos } }
+                            let sep = s.src.byte(s.pos)
+                            s.pos = s.pos + 1u64
+                            if sep == 93u8 { break }
+                            if sep != 44u8 { fail std.Malformed { at: s.pos } }
+                        }
+                    }
+                }
+                has_passives = true
+            } else if k == "skills" {
+                s.skip_ws()
+                if s.pos >= n || s.src.byte(s.pos) != 91u8 {
+                    errs.push("$.skills: must be an array")
+                    s.skip_value()?
+                } else {
+                    s.pos = s.pos + 1u64
+                    s.skip_ws()
+                    if s.pos < n && s.src.byte(s.pos) == 93u8 {
+                        s.pos = s.pos + 1u64
+                    } else {
+                        let idx = 0u64
+                        while true {
+                            let sb = std.bytes.Bytes.with_capacity(24u64)
+                            sb.push_str("$.skills[")
+                            sb.push_u64(idx)
+                            sb.push_byte(93u8)
+                            validate_skill_obj(mut s, sb.to_str() ?? "$.skills", true, mut errs)?
+                            idx = idx + 1u64
+                            s.skip_ws()
+                            if s.pos >= n { fail std.Malformed { at: s.pos } }
+                            let sep = s.src.byte(s.pos)
+                            s.pos = s.pos + 1u64
+                            if sep == 93u8 { break }
+                            if sep != 44u8 { fail std.Malformed { at: s.pos } }
+                        }
+                    }
+                }
+                has_skills = true
+            } else if k == "inventory_slots" {
+                s.skip_ws()
+                if s.pos >= n || s.src.byte(s.pos) != 91u8 {
+                    errs.push("$.inventory_slots: must be an array")
+                    s.skip_value()?
+                } else {
+                    s.pos = s.pos + 1u64
+                    s.skip_ws()
+                    if s.pos < n && s.src.byte(s.pos) == 93u8 {
+                        s.pos = s.pos + 1u64
+                    } else {
+                        let idx = 0u64
+                        while true {
+                            let ib = std.bytes.Bytes.with_capacity(32u64)
+                            ib.push_str("$.inventory_slots[")
+                            ib.push_u64(idx)
+                            ib.push_byte(93u8)
+                            validate_inv_slot_obj(mut s, ib.to_str() ?? "$.inventory_slots", mut errs)?
+                            idx = idx + 1u64
+                            s.skip_ws()
+                            if s.pos >= n { fail std.Malformed { at: s.pos } }
+                            let sep = s.src.byte(s.pos)
+                            s.pos = s.pos + 1u64
+                            if sep == 93u8 { break }
+                            if sep != 44u8 { fail std.Malformed { at: s.pos } }
+                        }
+                    }
+                }
+                has_inv = true
+            } else {
+                errs.push("$: unexpected property '${k}'")
+                s.skip_value()?
+            }
+            s.skip_ws()
+            if s.pos >= n { fail std.Malformed { at: s.pos } }
+            let sep = s.src.byte(s.pos)
+            s.pos = s.pos + 1u64
+            if sep == 125u8 { break }
+            if sep != 44u8 { fail std.Malformed { at: s.pos } }
+        }
+        if !has_name { errs.push("$: missing required property 'name'") }
+        if !has_passives { errs.push("$: missing required property 'passives'") }
+        if !has_skills { errs.push("$: missing required property 'skills'") }
+        if !has_inv { errs.push("$: missing required property 'inventory_slots'") }
+        s.skip_ws()
+        if s.pos != n {
+            errs.push("$: trailing content after JSON object")
+        }
+        true
+    } catch {
+        std.Malformed { .. } => {
+            errs.push("$: malformed JSON syntax")
+            false
+        }
+    }
+    let _ = res
+    errs
+}

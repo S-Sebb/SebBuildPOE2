@@ -1,0 +1,317 @@
+// Standalone native Blood CLI executable entrypoint for SebBuildPOE2.
+namespace sebbuild.sebbuild_cli
+
+priv fn fs_exists_q(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn auto_detect_repo_root() -> str needs { std.sys.Fs, std.sys.Env } {
+    match std.sys.Env.var_non_empty("SEBBUILD_REPO_ROOT") {
+        .Some(v) => {
+            if fs_exists_q(std.path.join(v, "VERSION")) {
+                return v
+            }
+        },
+        .None => {},
+    }
+    let candidates = [".", "..", "../..", "../../..", "../../../.."]
+    for i in 0u64..candidates.len() {
+        let root = candidates[i]
+        let vpath = std.path.join(root, "VERSION")
+        if fs_exists_q(vpath) {
+            return root.clone()
+        }
+    }
+    "."
+}
+
+priv fn resolve_root(override_opt: Option<str>) -> str needs { std.sys.Fs, std.sys.Env } {
+    match override_opt {
+        .Some(r) => r.clone(),
+        .None => auto_detect_repo_root(),
+    }
+}
+
+priv fn run_print_version(root: str) -> CmdOutput needs { std.sys.Fs } {
+    let ver = try {
+        sebbuild.poe_versions.get_project_version(root)?
+    } catch {
+        std.sys.IoError { path: p, .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: failed to read VERSION at ${p}\n",
+            }
+        },
+        std.Malformed { .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: invalid SemVer in VERSION file\n",
+            }
+        },
+    }
+    CmdOutput {
+        exit_code: 0u8,
+        stdout: "sebbuild ${ver}\n",
+        stderr: "",
+    }
+}
+
+priv fn run_version_cmd(root: str, vargs: VersionArgs) -> CmdOutput needs { std.sys.Fs } {
+    let ver = try {
+        sebbuild.poe_versions.get_project_version(root)?
+    } catch {
+        std.sys.IoError { path: p, .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: failed to read VERSION at ${p}\n",
+            }
+        },
+        std.Malformed { .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: invalid SemVer in VERSION file\n",
+            }
+        },
+    }
+    let manifests = try {
+        sebbuild.poe_versions.list_build_manifests(root)?
+    } catch {
+        std.sys.IoError { path: p, .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: failed to read build manifests under ${p}\n",
+            }
+        },
+        std.Malformed { .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: malformed build manifest\n",
+            }
+        },
+        std.json.Bad { .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: invalid JSON in build manifest\n",
+            }
+        },
+    }
+    let text = if vargs.as_json {
+        sebbuild.poe_versions.format_versions_json(ver, manifests.view_of())
+    } else {
+        sebbuild.poe_versions.format_versions_text(ver, manifests.view_of())
+    }
+    CmdOutput {
+        exit_code: 0u8,
+        stdout: text,
+        stderr: "",
+    }
+}
+
+priv fn push_indent(mut out: std.bytes.Bytes, depth: u64) {
+    for _ in 0u64..depth {
+        out.push_str("  ")
+    }
+}
+
+priv fn is_json_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+// Pure string/escape-aware JSON compactor (single-line valid JSON).
+pub fn compact_json(raw: str) -> str {
+    let trimmed = raw.trim()
+    let out = std.bytes.Bytes.with_capacity(trimmed.len())
+    let in_str = false
+    let escape = false
+    for i in 0u64..trimmed.len() {
+        let b = trimmed.byte(i)
+        if in_str {
+            out.push_byte(b)
+            if escape {
+                escape = false
+            } else if b == 92u8 {
+                escape = true
+            } else if b == 34u8 {
+                in_str = false
+            }
+        } else if is_json_ws(b) {
+            continue
+        } else {
+            out.push_byte(b)
+            if b == 34u8 {
+                in_str = true
+            }
+        }
+    }
+    out.to_str() ?? trimmed.clone()
+}
+
+// Pure string/escape-aware 2-space JSON pretty printer.
+pub fn pretty_print_json(raw: str) -> str {
+    let trimmed = raw.trim()
+    let out = std.bytes.Bytes.with_capacity(trimmed.len() * 2u64 + 16u64)
+    let in_str = false
+    let escape = false
+    let depth = 0u64
+    let n = trimmed.len()
+    let i = 0u64
+    while i < n {
+        let b = trimmed.byte(i)
+        if in_str {
+            out.push_byte(b)
+            if escape {
+                escape = false
+            } else if b == 92u8 {
+                escape = true
+            } else if b == 34u8 {
+                in_str = false
+            }
+            i = i + 1u64
+        } else if is_json_ws(b) {
+            i = i + 1u64
+        } else if b == 34u8 {
+            in_str = true
+            out.push_byte(b)
+            i = i + 1u64
+        } else if b == 123u8 || b == 91u8 {
+            let close_b = if b == 123u8 { 125u8 } else { 93u8 }
+            let j = i + 1u64
+            while j < n && is_json_ws(trimmed.byte(j)) {
+                j = j + 1u64
+            }
+            if j < n && trimmed.byte(j) == close_b {
+                out.push_byte(b)
+                out.push_byte(close_b)
+                i = j + 1u64
+            } else {
+                out.push_byte(b)
+                out.push_byte(10u8)
+                depth = depth + 1u64
+                push_indent(mut out, depth)
+                i = i + 1u64
+            }
+        } else if b == 125u8 || b == 93u8 {
+            out.push_byte(10u8)
+            if depth > 0u64 {
+                depth = depth - 1u64
+            }
+            push_indent(mut out, depth)
+            out.push_byte(b)
+            i = i + 1u64
+        } else if b == 44u8 {
+            out.push_byte(44u8)
+            out.push_byte(10u8)
+            push_indent(mut out, depth)
+            i = i + 1u64
+        } else if b == 58u8 {
+            out.push_str(": ")
+            i = i + 1u64
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? trimmed.clone()
+}
+
+// Formats `poe_pob_runner.compare` output:
+// - `--json`: compact single-line valid JSON
+// - default: 2-space indented JSON
+pub fn format_compare_output(raw_json: str, as_json: bool) -> str {
+    let body = if as_json {
+        compact_json(raw_json)
+    } else {
+        pretty_print_json(raw_json)
+    }
+    "${body}\n"
+}
+
+priv fn run_compare_cmd(root: str, cargs: CompareArgs) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let res = try {
+        sebbuild.poe_pob_runner.compare_with_repo_root(root, cargs.skill, cargs.tier, cargs.xml_paths)?
+    } catch {
+        sebbuild.poe_pob_runner.PobError { message: m, .. } => {
+            return CmdOutput {
+                exit_code: 1u8,
+                stdout: "",
+                stderr: "Error: ${m}\n",
+            }
+        },
+    }
+    CmdOutput {
+        exit_code: 0u8,
+        stdout: format_compare_output(res, cargs.as_json),
+        stderr: "",
+    }
+}
+
+pub fn dispatch_cli_streaming(args: [str], stream_progress: bool) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks, std.sys.Stdio } {
+    let parsed = try {
+        parse_cli(args)?
+    } catch {
+        CliParseError { message: m } => {
+            return CmdOutput {
+                exit_code: 2u8,
+                stdout: "",
+                stderr: "sebbuild: error: ${m}\n",
+            }
+        },
+    }
+    let root = resolve_root(parsed.repo_root)
+    match parsed.command {
+        .Help => CmdOutput {
+            exit_code: 0u8,
+            stdout: help_text_for_args(args),
+            stderr: "",
+        },
+        .PrintVersion => run_print_version(root),
+        .Version { args: vargs } => run_version_cmd(root, vargs),
+        .Compare { args: cargs } => run_compare_cmd(root, cargs),
+        .Unified { args: uargs } => run_unified_optimize_ex(root, uargs, stream_progress),
+        .Sim { args: sargs } => run_sim_command_ex(root, sargs, stream_progress),
+        .Import { args: iargs } => run_import_command(root, iargs),
+    }
+}
+
+priv fn write_stdout(s: str) needs { std.sys.Stdio } {
+    if s.is_empty() { return }
+    let b = std.bytes.of_str(s)
+    let _ = try {
+        std.sys.Stdio.write_out(b.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn write_stderr_live(s: str) needs { std.sys.Stdio } {
+    if s.is_empty() { return }
+    let b = std.bytes.of_str(s)
+    let _ = try {
+        std.sys.Stdio.write_err_bytes(b.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        let out = dispatch_cli_streaming(args.view_of(), true)
+        write_stdout(out.stdout)
+        write_stderr_live(out.stderr)
+        out.exit_code
+    }
+}

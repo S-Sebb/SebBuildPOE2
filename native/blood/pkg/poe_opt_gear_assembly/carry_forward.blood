@@ -1,0 +1,13 @@
+// Carry-forward stage transition builder (trigger travel-map replan
+// when a slot upgrade reduces attribute grants!), plus scoring/comparison helpers
+// `is_strictly_better`, `free_search_score`, and `soft_target_ehp_bonus`.
+namespace sebbuild.poe_opt_gear_assembly
+
+// ---------------------------------------------------------------------------
+// Carry-Forward Stage Transition Builder
+// ---------------------------------------------------------------------------
+
+fn is_dw_equipped(cat: sebbuild.poe_catalog.Catalog, items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    let (_, is_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, items, 1u8)
+    is_dw
+}

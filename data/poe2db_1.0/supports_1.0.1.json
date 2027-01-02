@@ -875,7 +875,7 @@
         "BoostedStrike"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -1707,7 +1707,7 @@
         "BoostedStrike"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -2846,7 +2846,7 @@
         "ArmsLength"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -3288,7 +3288,7 @@
         "AutoReload"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -4907,7 +4907,7 @@
         "Bloodlust"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -8059,7 +8059,7 @@
         "Bounty"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -9128,7 +9128,7 @@
         "Commandment"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -9691,6 +9691,7 @@
       "is_lineage": false,
       "obtainable_in_101": true,
       "tier": null,
+      "source": "Runeshape Combinations (0.5.0 patch notes: crafted from remnants)",
       "req_level": null,
       "support_req_str": 0,
       "support_req_dex": 0,
@@ -11616,7 +11617,7 @@
         "Dauntless"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -17021,7 +17022,7 @@
         "Ferocity"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -17539,6 +17540,7 @@
       "is_lineage": false,
       "obtainable_in_101": true,
       "tier": null,
+      "source": "Runeshape Combinations (0.5.0 patch notes: crafted from remnants)",
       "req_level": null,
       "support_req_str": 0,
       "support_req_dex": 0,
@@ -17844,7 +17846,7 @@
         "FlamePillar"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -18699,7 +18701,7 @@
         "FrenzyOnDismember"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -20397,6 +20399,7 @@
       "is_lineage": false,
       "obtainable_in_101": true,
       "tier": null,
+      "source": "Runeshape Combinations (0.5.0 patch notes: crafted from remnants)",
       "req_level": null,
       "support_req_str": 0,
       "support_req_dex": 0,
@@ -24155,7 +24158,7 @@
         "LastingGround"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -24272,7 +24275,7 @@
         "Bounty"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -25026,7 +25029,7 @@
         "Lockdown"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -25556,7 +25559,7 @@
         "Magnetism"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -25793,7 +25796,7 @@
         "Malady"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -25925,7 +25928,7 @@
         "Bounty"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -27606,7 +27609,7 @@
         "MurderousIntent"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -28704,7 +28707,7 @@
         "Overabundance"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -33436,7 +33439,7 @@
         "RelentlessRage"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -34362,7 +34365,7 @@
         "Reverberate"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -34962,6 +34965,7 @@
       "is_lineage": false,
       "obtainable_in_101": true,
       "tier": null,
+      "source": "Runeshape Combinations (0.5.0 patch notes: crafted from remnants)",
       "req_level": null,
       "support_req_str": 0,
       "support_req_dex": 0,
@@ -35043,6 +35047,7 @@
       "is_lineage": false,
       "obtainable_in_101": true,
       "tier": null,
+      "source": "Runeshape Combinations (0.5.0 patch notes: crafted from remnants)",
       "req_level": null,
       "support_req_str": 0,
       "support_req_dex": 0,
@@ -35111,6 +35116,7 @@
       "is_lineage": false,
       "obtainable_in_101": true,
       "tier": null,
+      "source": "Runeshape Combinations (0.5.0 patch notes: crafted from remnants)",
       "req_level": null,
       "support_req_str": 0,
       "support_req_dex": 0,
@@ -35178,7 +35184,7 @@
         "RustedSpikes"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -35235,7 +35241,7 @@
         "Ruthless"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -35779,6 +35785,7 @@
       "is_lineage": false,
       "obtainable_in_101": true,
       "tier": null,
+      "source": "Runeshape Combinations (0.5.0 patch notes: crafted from remnants)",
       "req_level": null,
       "support_req_str": 0,
       "support_req_dex": 0,
@@ -37913,7 +37920,7 @@
         "Spar"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -39102,7 +39109,7 @@
         "Stormchain"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -41642,7 +41649,7 @@
         "Undermine"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 5,
@@ -41704,7 +41711,7 @@
         "UnerringPower"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -41935,7 +41942,7 @@
         "Untouchable"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,
@@ -44005,7 +44012,7 @@
         "WindWave"
       ],
       "is_lineage": false,
-      "obtainable_in_101": true,
+      "obtainable_in_101": false,
       "tier": null,
       "req_level": null,
       "support_req_str": 0,

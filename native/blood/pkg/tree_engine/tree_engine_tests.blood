@@ -139,3 +139,22 @@ test "repair_tree_hygiene returns -1 without trapping on invalid CSR and slice l
         empty_i, [0i32], empty_i, mut out_nodes,
     ) == -1i32
 }
+
+test "solve_tree_knapsack_with_ws reuses workspace across distinct calls" {
+    let order = [0i32, 1i32, 2i32, 3i32]
+    let parent_idx = [-1i32, 0i32, 1i32, 0i32]
+    let req = [0u8, 0u8, 0u8, 0u8]
+    let out_nodes = [0i32; 3]
+    let ws = DpWorkspace.new()
+    let (rc1, cnt1, best1) = solve_tree_knapsack_with_ws(
+        4i32, order, parent_idx, [0.0f64, 2.0, 5.0, 1.0], req, false, 3i32, mut ws, mut out_nodes,
+    )
+    assert rc1 == 0i32 && cnt1 == 3i32
+    assert std.f64.abs(best1 - 7.0) < 1e-12
+
+    let (rc2, cnt2, best2) = solve_tree_knapsack_with_ws(
+        4i32, order, parent_idx, [0.0f64, 1.0, 1.0, 20.0], req, false, 2i32, mut ws, mut out_nodes,
+    )
+    assert rc2 == 0i32 && cnt2 == 2i32
+    assert std.f64.abs(best2 - 20.0) < 1e-12
+}

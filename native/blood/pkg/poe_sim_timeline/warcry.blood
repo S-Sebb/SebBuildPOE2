@@ -1,0 +1,343 @@
+// What every Warcry shares: whose Power it counts, how many Attacks it Empowers, its Echoes,
+// and what ends with a pack.
+// Infernal_Cry.txt:46-65, Intimidate.txt:41-63, Whispers_of_the_Damned.txt:60-112.
+// Assumption: in packs it is used on reaching a pack, never for less than half of its Power.
+// Assumption: Echoes add their Empowered Attacks to those left, and passives that Empower more
+// count for the use only. Chaos damage over time does not pass through the link of Whispers.
+// Not counted: an Endurance Charge instead of the cooldown, Corrupting Cry, "minimum of 10 Power",
+// "chance to Empower 3 additional Attacks". Not simulated: Seismic Cry and Ancestral Cry.
+namespace sebbuild.poe_sim_timeline
+
+// "warcry minimum benefit if monster power present" on all of them.
+const POWER_PER_EMPOWER: f64 = 10.0
+const MOST_POWER: f64 = 50.0
+// supports_1.0.1.json, Echoing Cry: two Echoes 1.3 seconds apart, each counting half the Power.
+// "50% less Area of Effect", and "100% more area of effect per time they have Echoed".
+const ECHOES: i32 = 2i32
+const ECHO_GAP_S: f64 = 1.3
+const ECHO_POWER: f64 = 0.5
+const ECHO_AREA: f64 = 0.5
+const ECHO_WALK_M: f64 = 10.0
+// At most half the Chaos damage is lost: "10% less life loss per linked target, up to 50%".
+const LINK_LESS_PER_TARGET: f64 = 0.10
+const LINK_LESS_MOST: f64 = 0.50
+
+// How the character's passives and the gem's supports change one Warcry.
+@derive(Copy, Eq)
+pub struct CryTraits {
+    pub radius_m: f64 = 4.0,
+    pub power_mult: f64 = 1.0,
+    pub extra_empowered: i32 = 0i32,
+    pub echoes: bool = false,
+    pub bypass_rage: f64 = 0.0,     // Enraged Warcry: this much Rage instead of the cooldown
+    pub can_bypass_endurance: bool = false, // SkillConsumesEnduranceChargesOnUse
+    pub min_power: f64 = 0.0,       // Roaring Cries: minimum of 10 Power
+    pub chance_extra_3: f64 = 0.0,  // Inherited Strength: chance to Empower 3 additional Attacks
+    pub keep_chance: f64 = 0.0,     // Tireless: an Empowered Attack does not count
+    pub rage_per_power: f64 = 0.0,  // Raging Cry
+    pub exposure_s: f64 = 0.0,      // Exposing Cry: Exposure on Hit duration
+    pub exposure_effect_inc: f64 = 0.0, // Potent Exposure: increased Exposure effect
+    pub dur_m: f64 = 1.0,           // Skill duration multiplier (for Infernal Cry exposure)
+}
+
+@derive(Copy, Eq)
+pub struct CryRun {
+    pub echoes_left: i32 = 0i32,
+    pub echo_t: f64 = 0.0,
+    pub used_at_m: f64 = -1000.0,   // metres walked by then
+    pub kept: f64 = 0.0,
+    pub extra_3_acc: f64 = 0.0,
+}
+
+pub fn CryTraits.add_support(mut c: CryTraits, name: str) {
+    match name {
+        "echoing cry" => { c.echoes = true },
+        "enraged warcry i" => { c.bypass_rage = 20.0 },
+        "enraged warcry ii" => { c.bypass_rage = 15.0 },
+        "tireless" => { c.keep_chance = 0.25 },
+        "raging cry" => { c.rage_per_power = 4.0 / 5.0 },
+        "exposing cry" => { c.exposure_s = 5.0 },
+        "potent exposure" => { c.exposure_effect_inc = c.exposure_effect_inc + 0.30 },
+        _ => {},
+    }
+}
+
+// Power of a whole group of ten. The short windows have no single enemies to count.
+fn group_power(p: PackReplay) -> f64 {
+    match p.layout { .Runic => 22.0, _ => 16.0 }
+}
+
+// Power of everyone alive within `radius_m` of the character.
+fn power_in_range(st: TimelineState, cfg: TimelineConfig, radius_m: f64) -> f64 {
+    let n = cfg.replay.size()
+    if n == 0i32 {
+        if st.scenario.is_boss() || cfg.monster_power <= 0.0 { return cfg.monster_power }
+        return group_power(PackReplay { layout: if st.scenario.is_expedition() { .Runic } else { .Standard } })
+    }
+    if st.entered != st.packs_killed / n { return 0.0 }
+    let first = st.packs_killed % n
+    let pack = st.packs_killed - first
+    let sum = 0.0
+    for j in first..n {
+        let i = j.to_u64()
+        if j != first && st.nearby_damage[i] >= pack_life(cfg, pack + j) { continue }
+        if distance(st.stand_x, st.stand_y, st.foes.x[i], st.foes.y[i]) <= radius_m + 1e-9 { sum += pack_power(cfg, pack + j) }
+    }
+    sum
+}
+
+fn empowered_by(power: f64) -> i32 {
+    if power <= 0.0 { return 0i32 }
+    std.num.max(1i32, std.f64.floor(std.f64.min(MOST_POWER, power) / POWER_PER_EMPOWER + 1e-9).to_i32())
+}
+
+// The radius of shout `echo` (0 for the initial use, then 1 and 2 for Echoing Cry echoes).
+fn CryTraits.echo_radius(c: CryTraits, echo: i32) -> f64 {
+    let area = if c.echoes { ECHO_AREA * (1.0 + echo.to_f64()) } else { 1.0 }
+    c.radius_m * std.f64.sqrt(area)
+}
+
+// The Power one shout counts. `echo` is 0 for the use itself, then 1 and 2.
+fn CryTraits.counts(c: CryTraits, st: TimelineState, cfg: TimelineConfig, echo: i32) -> f64 {
+    let raw = power_in_range(st, cfg, c.echo_radius(echo)) * c.power_mult * (if c.echoes { ECHO_POWER } else { 1.0 })
+    if c.min_power > 0.0 { std.f64.max(c.min_power, raw) } else { raw }
+}
+
+// Capture or expand the Whispers of the Damned linked-enemy set at `link_t` within `radius_m`.
+fn apply_fate_link(mut st: TimelineState, cfg: TimelineConfig, w: WarcryEntry, link_t: f64, radius_m: f64, merge: bool) {
+    if w.fate_link_dur_s <= 0.0 { return }
+    let n = cfg.replay.size()
+    let pack = if n > 0i32 { st.packs_killed - (st.packs_killed % n) } else { -1i32 }
+    let mask = link_mask_in_range(st, cfg, radius_m)
+    let until = link_t + w.fate_link_dur_s * w.dur_m
+    if merge {
+        if mask == 0u32 { return }
+        st.activated_mask = st.activated_mask | ACT_FATE_LINK
+        st.util.fate_link_until = std.f64.max(st.util.fate_link_until, until)
+        st.util.fate_link_share = w.fate_link_share
+        if st.util.fate_link_pack == pack && link_t < st.util.fate_link_until {
+            st.util.fate_link_mask = st.util.fate_link_mask | mask
+        } else {
+            st.util.fate_link_pack = pack
+            st.util.fate_link_mask = mask
+        }
+    } else {
+        st.activated_mask = st.activated_mask | ACT_FATE_LINK
+        st.util.fate_link_until = until
+        st.util.fate_link_share = w.fate_link_share
+        st.util.fate_link_pack = pack
+        st.util.fate_link_mask = mask
+    }
+}
+
+// A player shouts at a pack, not at what is left of one.
+fn CryTraits.ready(c: CryTraits, run: CryRun, st: TimelineState, cfg: TimelineConfig, next_t: f64) -> bool {
+    let on_cd = st.t < next_t - 1e-9
+    let can_rage = c.bypass_rage > 0.0 && st.rage >= c.bypass_rage - 1e-9
+    let can_end = c.can_bypass_endurance && st.endurance_charges > 0i32
+    if on_cd && !can_rage && !can_end { return false }
+    if run.echoes_left > 0i32 || c.echoes && st.walked_m - run.used_at_m < ECHO_WALK_M - 1e-9 { return false }
+    cfg.replay.size() == 0i32 || power_in_range(st, cfg, c.radius_m) >= 0.5 * group_power(cfg.replay) || c.min_power >= 10.0
+}
+
+// The use itself. Returns how many Attacks it Empowers.
+fn CryTraits.shout(c: CryTraits, mut run: CryRun, mut st: TimelineState, cfg: TimelineConfig, began: f64, next_t: f64) -> i32 {
+    if began < next_t - 1e-9 {
+        if c.bypass_rage > 0.0 && st.rage >= c.bypass_rage - 1e-9 {
+            st.rage = std.f64.max(0.0, st.rage - c.bypass_rage)
+        } else if c.can_bypass_endurance && st.endurance_charges > 0i32 {
+            st.endurance_charges = st.endurance_charges - 1i32
+        }
+    }
+    let power = c.counts(st, cfg, 0i32)
+    grant_rage(mut st, cfg, power * c.rage_per_power)
+    run.used_at_m = st.walked_m
+    if c.echoes {
+        run.echoes_left = ECHOES
+        run.echo_t = st.t + ECHO_GAP_S
+    }
+    let bonus_3 = 0i32
+    if c.chance_extra_3 > 0.0 {
+        run.extra_3_acc += c.chance_extra_3
+        if run.extra_3_acc >= 1.0 - 1e-9 {
+            run.extra_3_acc -= 1.0
+            bonus_3 = 3i32
+        }
+    }
+    empowered_by(power) + c.extra_empowered + bonus_3 + spend_rage_on_warcry(mut st, cfg)
+}
+
+// Echoes that are due. They cost no time. Passives that Empower more count for the use only.
+fn CryTraits.echo(c: CryTraits, mut run: CryRun, mut st: TimelineState, cfg: TimelineConfig) -> i32 {
+    let more = 0i32
+    while run.echoes_left > 0i32 && st.t >= run.echo_t - 1e-9 {
+        let power = c.counts(st, cfg, ECHOES + 1i32 - run.echoes_left)
+        grant_rage(mut st, cfg, power * c.rage_per_power)
+        more += empowered_by(power)
+        run.echoes_left -= 1i32
+        run.echo_t += ECHO_GAP_S
+    }
+    more
+}
+
+priv fn grant_rage(mut st: TimelineState, cfg: TimelineConfig, rage: f64) {
+    if rage <= 0.0 { return }
+    gain_rage(mut st, cfg, rage)
+    st.last_rage_t = st.t
+    st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+}
+
+// How many Empowered Attacks are left after one of them.
+fn CryTraits.after_attack(c: CryTraits, mut run: CryRun, left: i32) -> i32 {
+    if left <= 0i32 { return left }
+    run.kept += c.keep_chance
+    if run.kept < 1.0 - 1e-9 { return left - 1i32 }
+    run.kept -= 1.0
+    left
+}
+
+fn step_echoes(mut st: TimelineState, cfg: TimelineConfig) {
+    if st.util.ic_run.echoes_left > 0i32 {
+        let run = st.util.ic_run
+        let more = st.util.ic_cry.echo(mut run, mut st, cfg)
+        st.util.ic_run = run
+        st.util.empowered_left += more
+    }
+    for i in 0u64..st.util.warcry_count.to_u64() {
+        let w = st.util.warcries[i]
+        let run = w.run
+        if run.echoes_left <= 0i32 { continue }
+        let more = 0i32
+        while run.echoes_left > 0i32 && st.t >= run.echo_t - 1e-9 {
+            let echo_idx = ECHOES + 1i32 - run.echoes_left
+            let echo_t = run.echo_t
+            let power = w.cry.counts(st, cfg, echo_idx)
+            grant_rage(mut st, cfg, power * w.cry.rage_per_power)
+            more += empowered_by(power)
+            if w.fate_link_dur_s > 0.0 {
+                apply_fate_link(mut st, cfg, w, echo_t, w.cry.echo_radius(echo_idx), true)
+            }
+            run.echoes_left -= 1i32
+            run.echo_t += ECHO_GAP_S
+        }
+        st.util.warcries[i].run = run
+        add_empowered(mut st, i, more)
+    }
+}
+
+// What the Attacks that Warcry `i` Empowers get.
+fn add_empowered(mut st: TimelineState, i: u64, more: i32) {
+    if more <= 0i32 { return }
+    let w = st.util.warcries[i]
+    if w.intimidate_dur_s > 0.0 { st.util.intimidate_sw_left += more }
+    if w.empower_extra_chaos > 0.0 {
+        st.util.wc_chaos_empowered_left += more
+        st.util.wc_chaos_extra = w.empower_extra_chaos
+    }
+}
+
+// An Attack uses up one Empowered Attack of each Warcry that Empowers it.
+fn spend_empowered(mut st: TimelineState, is_melee: bool) {
+    if is_melee && st.util.empowered_left > 0i32 {
+        let run = st.util.ic_run
+        st.util.empowered_left = st.util.ic_cry.after_attack(mut run, st.util.empowered_left)
+        st.util.ic_run = run
+    }
+    if st.util.wc_chaos_empowered_left <= 0i32 { return }
+    for i in 0u64..st.util.warcry_count.to_u64() {
+        if st.util.warcries[i].empower_extra_chaos <= 0.0 { continue }
+        let run = st.util.warcries[i].run
+        st.util.wc_chaos_empowered_left = st.util.warcries[i].cry.after_attack(mut run, st.util.wc_chaos_empowered_left)
+        st.util.warcries[i].run = run
+        return
+    }
+}
+
+// Consumes one Empowered Attack of Intimidate, applying Tireless (after_attack) when present.
+fn spend_intimidate_empowered(mut st: TimelineState) {
+    if st.util.intimidate_sw_left <= 0i32 { return }
+    for i in 0u64..st.util.warcry_count.to_u64() {
+        if st.util.warcries[i].intimidate_dur_s <= 0.0 { continue }
+        let run = st.util.warcries[i].run
+        st.util.intimidate_sw_left = st.util.warcries[i].cry.after_attack(mut run, st.util.intimidate_sw_left)
+        st.util.warcries[i].run = run
+        return
+    }
+    st.util.intimidate_sw_left = st.util.intimidate_sw_left - 1i32
+}
+
+// Bitmask of alive enemies in the current pack within `radius_m` of the character.
+fn link_mask_in_range(st: TimelineState, cfg: TimelineConfig, radius_m: f64) -> u32 {
+    let n = cfg.replay.size()
+    if n == 0i32 || st.entered != st.packs_killed / n { return 0u32 }
+    let first = st.packs_killed % n
+    let pack = st.packs_killed - first
+    let mask = 0u32
+    for j in first..n {
+        let i = j.to_u64()
+        if j != first && st.nearby_damage[i] >= pack_life(cfg, pack + j) { continue }
+        if distance(st.stand_x, st.stand_y, st.foes.x[i], st.foes.y[i]) <= radius_m + 1e-9 {
+            mask = mask | (1u32 << j.to_u32())
+        }
+    }
+    mask
+}
+
+// Whispers_of_the_Damned.txt:62-75. Chaos damage one linked enemy takes makes each of the
+// others lose Life. `taken[j]` is what the hit has just dealt to enemy `j` of the pack.
+fn share_fate(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, taken: [f64; 10],
+) {
+    let n = cfg.replay.size()
+    if n == 0i32 || t >= st.util.fate_link_until || st.util.fate_link_mask == 0u32 { return }
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    if st.util.fate_link_pack != pack { return }
+    let mask = st.util.fate_link_mask
+    let total = 0.0
+    let linked = 0i32
+    for j in aim..n {
+        if (mask & (1u32 << j.to_u32())) == 0u32 { continue }
+        total += taken[j.to_u64()]
+        if j == aim || taken[j.to_u64()] > 0.0 || st.nearby_damage[j.to_u64()] < pack_life(cfg, pack + j) { linked += 1i32 }
+    }
+    if total <= 0.0 || linked < 2i32 { return }
+    let share = st.util.fate_link_share * (1.0 - std.f64.min(LINK_LESS_MOST, LINK_LESS_PER_TARGET * linked.to_f64()))
+    for j in aim..n {
+        if (mask & (1u32 << j.to_u32())) == 0u32 { continue }
+        if j != aim && st.nearby_damage[j.to_u64()] >= pack_life(cfg, pack + j) { continue }
+        let loss = share * (total - taken[j.to_u64()])
+        if loss <= 0.0 { continue }
+        // The hit itself settles whether the target dies.
+        if j == aim { st.mob_hp = std.f64.max(std.f64.min(st.mob_hp, 1.0), st.mob_hp - loss) }
+        else { let _ = hurt_nearby(mut st, cfg, mut session, t, loss, pack + aim, pack + j) }
+    }
+}
+
+// Whispers_of_the_Damned.txt:62-75: Chaos DoT (Poison / Necrotic Poison) dealt to the current
+// target also causes every other linked target in the pack to Lose Life.
+fn share_fate_dot(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, chaos_dot_dmg: f64,
+) {
+    let n = cfg.replay.size()
+    if n == 0i32 || chaos_dot_dmg <= 0.0 || t >= st.util.fate_link_until || st.util.fate_link_mask == 0u32 { return }
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    if st.util.fate_link_pack != pack { return }
+    let mask = st.util.fate_link_mask
+    if (mask & (1u32 << aim.to_u32())) == 0u32 { return }
+    let linked = 0i32
+    for j in aim..n {
+        if (mask & (1u32 << j.to_u32())) == 0u32 { continue }
+        if j == aim || st.nearby_damage[j.to_u64()] < pack_life(cfg, pack + j) { linked += 1i32 }
+    }
+    if linked < 2i32 { return }
+    let share = st.util.fate_link_share * (1.0 - std.f64.min(LINK_LESS_MOST, LINK_LESS_PER_TARGET * linked.to_f64()))
+    let loss = share * chaos_dot_dmg
+    if loss <= 0.0 { return }
+    for j in (aim + 1i32)..n {
+        if (mask & (1u32 << j.to_u32())) == 0u32 { continue }
+        if st.nearby_damage[j.to_u64()] >= pack_life(cfg, pack + j) { continue }
+        let _ = hurt_nearby(mut st, cfg, mut session, t, loss, pack + aim, pack + j)
+    }
+}

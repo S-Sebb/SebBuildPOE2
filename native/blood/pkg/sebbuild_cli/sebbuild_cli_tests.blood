@@ -1,0 +1,2900 @@
+// Unit and live integration tests for sebbuild.sebbuild_cli.
+namespace sebbuild.sebbuild_cli
+
+fn dispatch_cli(args: [str]) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.tasks.Tasks, std.sys.Stdio } {
+    dispatch_cli_streaming(args, false)
+}
+
+fn make_args(items: [str]) -> Vec<str> {
+    let v = Vec.new<str>()
+    for i in 0u64..items.len() {
+        v.push(items[i].clone())
+    }
+    v
+}
+
+test "parse_cli handles -V, -h, version --json, and global --repo-root" {
+    let p_ver = parse_cli(make_args(["-V"]).view_of())?
+    assert p_ver.command is .PrintVersion
+
+    let p_ver_long = parse_cli(make_args(["--version"]).view_of())?
+    assert p_ver_long.command is .PrintVersion
+
+    let p_help = parse_cli(make_args(["-h"]).view_of())?
+    assert p_help.command is .Help
+
+    let p_vjson = parse_cli(make_args(["--repo-root", "/tmp/r", "version", "--json"]).view_of())?
+    assert p_vjson.repo_root == .Some("/tmp/r")
+    match p_vjson.command {
+        .Version { args: va } => assert va.as_json,
+        _ => assert false,
+    }
+
+    let p_vjson_after = parse_cli(make_args(["version", "--json", "--repo-root=/tmp/r2"]).view_of())?
+    assert p_vjson_after.repo_root == .Some("/tmp/r2")
+    match p_vjson_after.command {
+        .Version { args: va } => assert va.as_json,
+        _ => assert false,
+    }
+}
+
+test "parse_cli handles unified flags, aliases, and --fast safety guard" {
+    let p_aud = parse_cli(make_args(["unified", "chayula_dagger", "--audit-only", "--json"]).view_of())?
+    match p_aud.command {
+        .Unified { args: ua } => {
+            assert ua.target == "chayula_dagger"
+            assert ua.audit_only
+            assert ua.as_json
+            assert !ua.fast
+        },
+        _ => assert false,
+    }
+
+    let p_fast_ok = parse_cli(make_args([
+        "unified", "maa_sword", "--fast", "--no-upload", "--out-dir", "/tmp/out",
+        "--stage", "9", "--workers", "4", "--skip-pob-ehp", "--seed-from-results",
+    ]).view_of())?
+    match p_fast_ok.command {
+        .Unified { args: ua } => {
+            assert ua.target == "maa_sword"
+            assert ua.fast
+            assert ua.no_upload
+            assert ua.out_dir == .Some("/tmp/out")
+            assert ua.workers == .Some(4i32)
+            assert ua.skip_pob_ehp
+            assert ua.seed_from_results
+            assert ua.stage_tokens.len() == 1u64 && ua.stage_tokens[0] == "9"
+        },
+        _ => assert false,
+    }
+
+    // --fast without --out-dir must fail even when --force-overwrite-builds is passed
+    let fast_no_out = try {
+        let _ = parse_cli(make_args(["unified", "chayula_dagger", "--fast", "--no-upload"]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !fast_no_out
+
+    // --fast with empty --out-dir must also fail
+    let fast_empty_out = try {
+        let _ = parse_cli(make_args(["unified", "chayula_dagger", "--fast", "--no-upload", "--out-dir", "   "]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !fast_empty_out
+
+    // --fast without --no-upload must fail even with --out-dir
+    let fast_upload = try {
+        let _ = parse_cli(make_args(["unified", "chayula_dagger", "--fast", "--out-dir", "/tmp/out"]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !fast_upload
+
+    // --fast with --force-overwrite-builds and no --out-dir is STILL refused (CLI safety contract)
+    let fast_force_no_out = try {
+        let _ = parse_cli(make_args([
+            "unified", "chayula_dagger", "--fast", "--no-upload", "--force-overwrite-builds",
+        ]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !fast_force_no_out
+
+    // --fast with --audit-only does not require --out-dir
+    let p_fast_audit = parse_cli(make_args([
+        "unified", "chayula_dagger", "--fast", "--audit-only",
+    ]).view_of())?
+    match p_fast_audit.command {
+        .Unified { args: ua } => {
+            assert ua.fast
+            assert ua.audit_only
+        },
+        _ => assert false,
+    }
+}
+
+test "parse_cli handles compare (positional & flag forms) and sim" {
+    let p_cmp1 = parse_cli(make_args(["compare", "Cyclone", "late", "a.xml", "b.xml"]).view_of())?
+    match p_cmp1.command {
+        .Compare { args: ca } => {
+            assert ca.skill == "Cyclone"
+            assert ca.tier == "late"
+            assert ca.xml_paths.len() == 2u64
+        },
+        _ => assert false,
+    }
+
+    let p_cmp2 = parse_cli(make_args(["compare", "Worldcutter", "--stage", "10", "--refs", "r1.xml", "r2.xml", "--json"]).view_of())?
+    match p_cmp2.command {
+        .Compare { args: ca } => {
+            assert ca.skill == "Worldcutter"
+            assert ca.tier == "chase"
+            assert ca.as_json
+            assert ca.xml_paths.len() == 2u64
+        },
+        _ => assert false,
+    }
+
+    let p_sim = parse_cli(make_args(["sim", "chayula_dagger", "--stage", "9", "--json"]).view_of())?
+    match p_sim.command {
+        .Sim { args: sa } => {
+            assert sa.target == "chayula_dagger"
+            assert sa.as_json
+            assert sa.stage_tokens.len() == 1u64
+        },
+        _ => assert false,
+    }
+}
+
+test "dispatch_cli returns exit code 2 on invalid args and --fast safety guard" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let r_empty = dispatch_cli(make_args([]).view_of())
+        assert r_empty.exit_code == 2u8
+
+        let r_bad_cmd = dispatch_cli(make_args(["bogus"]).view_of())
+        assert r_bad_cmd.exit_code == 2u8
+
+        let r_bad_target = dispatch_cli(make_args(["unified", "nope", "--audit-only"]).view_of())
+        assert r_bad_target.exit_code == 2u8
+
+        let r_bad_workers = dispatch_cli(make_args(["unified", "chayula_dagger", "--workers", "0"]).view_of())
+        assert r_bad_workers.exit_code == 2u8
+
+        let r_fast_guard = dispatch_cli(make_args(["unified", "chayula_dagger", "--fast", "--no-upload"]).view_of())
+        assert r_fast_guard.exit_code == 2u8
+        assert r_fast_guard.stderr.contains("--fast requires")
+        assert !r_fast_guard.stderr.contains("error: Error:")
+
+        let r_fast_force_guard = dispatch_cli(make_args([
+            "unified", "chayula_dagger", "--fast", "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_fast_force_guard.exit_code == 2u8
+        assert r_fast_force_guard.stderr.contains("--fast requires")
+        assert !r_fast_force_guard.stderr.contains("error: Error:")
+
+        let r_fast_upload = dispatch_cli(make_args(["unified", "chayula_dagger", "--fast", "--out-dir", "/tmp/x"]).view_of())
+        assert r_fast_upload.exit_code == 2u8
+        assert r_fast_upload.stderr.contains("--no-upload")
+        assert !r_fast_upload.stderr.contains("error: Error:")
+
+        let r_missing_json = dispatch_cli(make_args([
+            "unified", "chayula_dagger", "--audit-only", "--results-json", "/tmp/definitely_missing_sebbuild_results.json",
+        ]).view_of())
+        assert r_missing_json.exit_code == 2u8
+    }
+}
+
+test "dispatch_cli live -V, version --json, and unified --audit-only" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        let r_v = dispatch_cli(make_args(["--repo-root", root.clone(), "-V"]).view_of())
+        assert r_v.exit_code == 0u8
+        assert r_v.stdout == "sebbuild 0.1.0\n"
+
+        let r_vj = dispatch_cli(make_args(["--repo-root", root.clone(), "version", "--json"]).view_of())
+        assert r_vj.exit_code == 0u8
+        assert r_vj.stdout.contains("\"project_version\": \"0.1.0\"")
+        assert r_vj.stdout.contains("\"id\": \"chayula_dagger_en\"")
+        assert r_vj.stdout.contains("\"id\": \"maa_sword_zh_tw\"")
+
+        let r_aud = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "chayula_dagger", "--audit-only"]).view_of())
+        assert r_aud.stdout.contains("\"build_id\": \"chayula_dagger\"")
+        assert r_aud.stdout.contains("\"stages_audited\": 10")
+        assert r_aud.stdout.contains("\"pillar_counts\"")
+        assert r_aud.exit_code == 0u8 || r_aud.exit_code == 1u8
+
+        let r_aud_j = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "maa_sword", "--audit-only", "--json"]).view_of())
+        assert r_aud_j.stdout.contains("\"build_id\":\"maa_sword\"")
+        assert r_aud_j.stdout.contains("\"stages_audited\":10")
+        assert r_aud_j.stdout.contains("\"passed\":")
+        assert r_aud_j.stdout.contains("\"severity_counts\":{\"CRITICAL\":")
+        assert r_aud_j.stdout.contains("\"pillar_counts\":{\"1\":")
+        assert r_aud_j.stdout.contains("\"findings\":[")
+        assert r_aud_j.exit_code == 0u8 || r_aud_j.exit_code == 1u8
+
+        // Multi-stage --stages filtering on --audit-only
+        let r_aud_multi = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "chayula_dagger", "--audit-only", "--stages", "9,1", "--json"]).view_of())
+        assert r_aud_multi.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        assert r_aud_multi.stdout.contains("\"stages_audited\":2")
+        assert r_aud_multi.stdout.contains("\"severity_counts\":{")
+        assert r_aud_multi.stdout.contains("\"findings\":[")
+        assert r_aud_multi.exit_code == 0u8 || r_aud_multi.exit_code == 1u8
+
+        // `all --audit-only --json` emits a single JSON array document
+        let r_aud_all = dispatch_cli(make_args(["--repo-root", root.clone(), "unified", "all", "--audit-only", "--json"]).view_of())
+        assert r_aud_all.stdout.starts_with("[{")
+        assert r_aud_all.stdout.ends_with("}]\n")
+        assert r_aud_all.exit_code == 0u8 || r_aud_all.exit_code == 1u8
+    }
+}
+
+test "help_text_for_args only matches the first non-flag token" {
+    assert help_text_for_args(make_args(["-h"]).view_of()) == top_level_help_text()
+    assert help_text_for_args(make_args(["--help", "sim"]).view_of()) == top_level_help_text()
+    assert help_text_for_args(make_args(["--repo-root", "sim", "--help"]).view_of()) == top_level_help_text()
+    assert help_text_for_args(make_args(["--repo-root=version", "-h"]).view_of()) == top_level_help_text()
+    assert help_text_for_args(make_args(["unknown", "sim", "-h"]).view_of()) == top_level_help_text()
+
+    assert help_text_for_args(make_args(["version", "--help"]).view_of()) == version_help_text()
+    assert help_text_for_args(make_args(["--repo-root", "/tmp/r", "compare", "--help"]).view_of()) == compare_help_text()
+    assert help_text_for_args(make_args(["--repo-root=/tmp/r", "unified", "--results-json", "sim", "-h"]).view_of()) == unified_help_text()
+    assert help_text_for_args(make_args(["sim", "--help"]).view_of()) == sim_help_text()
+}
+
+test "compare arg edge cases and compare --json formatting" {
+    // Trailing tier after --refs when --stage is omitted
+    let p_refs_tier = parse_cli(make_args(["compare", "Cyclone", "--refs", "a.xml", "late"]).view_of())?
+    match p_refs_tier.command {
+        .Compare { args: ca } => {
+            assert ca.skill == "Cyclone"
+            assert ca.tier == "late"
+            assert ca.xml_paths.len() == 1u64 && ca.xml_paths[0] == "a.xml"
+        },
+        _ => assert false,
+    }
+
+    // Matching positional tier + --stage consumes tier instead of treating it as an XML path
+    let p_stage_tier = parse_cli(make_args(["compare", "Cyclone", "late", "--stage", "9", "a.xml"]).view_of())?
+    match p_stage_tier.command {
+        .Compare { args: ca } => {
+            assert ca.tier == "late"
+            assert ca.xml_paths.len() == 1u64 && ca.xml_paths[0] == "a.xml"
+        },
+        _ => assert false,
+    }
+
+    // Conflicting positional tier + --stage must fail
+    let conflict_ok = try {
+        let _ = parse_cli(make_args(["compare", "Cyclone", "late", "--stage", "10", "a.xml"]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !conflict_ok
+
+    // Dangling --refs with zero paths must fail
+    let dangling_refs = try {
+        let _ = parse_cli(make_args(["compare", "Cyclone", "late", "a.xml", "--refs"]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !dangling_refs
+
+    // Empty --refs= must fail
+    let empty_refs_eq = try {
+        let _ = parse_cli(make_args(["compare", "Cyclone", "late", "--refs="]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !empty_refs_eq
+
+    // compare --json emits compact JSON; default emits 2-space pretty JSON
+    let raw = "{\"skill\":\"Cyclone\",\"tier\":\"late\",\"empty\":{},\"arr\":[],\"msg\":\"a: b, {c}\"}"
+    let compact = format_compare_output(raw, true)
+    assert compact == "${raw}\n"
+    let pretty = format_compare_output(raw, false)
+    assert pretty.contains("{\n  \"skill\": \"Cyclone\",\n")
+    assert pretty.contains("  \"empty\": {},\n")
+    assert pretty.contains("  \"arr\": [],\n")
+    assert pretty.contains("  \"msg\": \"a: b, {c}\"\n}")
+    assert pretty.ends_with("\n")
+}
+
+test "resolve_stage_numbers supports multi-stage CSV, dedup, sorting, and errors" {
+    let empty_res = resolve_stage_numbers("chayula_dagger", make_args([]).view_of())
+    match empty_res {
+        .Ok(nums) => assert nums.is_empty(),
+        .Err(_) => assert false,
+    }
+
+    let multi_res = resolve_stage_numbers("chayula_dagger", make_args(["10", "9", "1", "9", "act2"]).view_of())
+    match multi_res {
+        .Ok(nums) => {
+            assert nums.len() == 4u64
+            assert nums[0] == 1i32
+            assert nums[1] == 2i32
+            assert nums[2] == 9i32
+            assert nums[3] == 10i32
+        },
+        .Err(_) => assert false,
+    }
+
+    let bad_num = resolve_stage_numbers("chayula_dagger", make_args(["11"]).view_of())
+    assert bad_num is .Err(_)
+
+    let bad_name = resolve_stage_numbers("chayula_dagger", make_args(["not_a_stage"]).view_of())
+    assert bad_name is .Err(_)
+}
+
+test "consistent JSON schema helpers for audit and optimize outcomes" {
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 1i32,
+        severity: .High,
+        stage: "late",
+        code: "TEST_HIGH",
+        message: "example \"msg\"",
+    })
+    let report = sebbuild.poe_types.UnifiedAuditReport {
+        passed: false,
+        findings: findings,
+        critical_count: 0i32,
+        high_count: 1i32,
+        medium_count: 0i32,
+        low_count: 0i32,
+        info_count: 0i32,
+    }
+    let j = format_audit_report_json_consistent("chayula_dagger", 3i32, report)
+    assert j.contains("\"build_id\":\"chayula_dagger\"")
+    assert j.contains("\"stages_audited\":3")
+    assert j.contains("\"passed\":false")
+    assert j.contains("\"severity_counts\":{\"CRITICAL\":0,\"HIGH\":1,\"MEDIUM\":0,\"LOW\":0,\"INFO\":0}")
+    assert j.contains("\"pillar_counts\":{\"1\":1,\"2\":0,\"3\":0,\"4\":0}")
+    assert j.contains("\"findings\":[{\"pillar\":1,\"severity\":\"HIGH\",\"stage\":\"late\",\"code\":\"TEST_HIGH\",\"message\":\"example \\\"msg\\\"\"}]")
+
+    let dummy_res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: Vec.new<sebbuild.poe_types.UnifiedStageResult>(),
+    }
+    let outcome = sebbuild.poe_optimizer.BuildOptOutcome {
+        build_id: "chayula_dagger",
+        results: dummy_res,
+        stage_outcomes: Vec.new<sebbuild.poe_optimizer.StageOptOutcome>(),
+        results_json_path: "/tmp/custom_res.json",
+        export_dir: "/tmp/out",
+        export_summary: .None,
+        audit_report: .Some(report),
+        pob_ehp_passed: true,
+        total_elapsed_ms: 42u64,
+    }
+    let oj = format_opt_outcome_json(outcome)
+    assert oj.contains("\"build_id\":\"chayula_dagger\"")
+    assert oj.contains("\"stages_audited\":0")
+    assert oj.contains("\"passed\":false")
+    assert oj.contains("\"results_json_path\":\"/tmp/custom_res.json\"")
+    assert oj.contains("\"severity_counts\":{\"CRITICAL\":0,\"HIGH\":1,\"MEDIUM\":0,\"LOW\":0,\"INFO\":0}")
+    assert oj.contains("\"pillar_counts\":{\"1\":1,\"2\":0,\"3\":0,\"4\":0}")
+    assert oj.contains("\"findings\":[{\"pillar\":1,\"severity\":\"HIGH\"")
+
+    // resolve_target_results_path preserves single path and prefixes multi-target filename
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    assert resolve_target_results_path(spec, "/tmp/out", .Some("/tmp/r/out.json"), false) == "/tmp/r/out.json"
+    assert resolve_target_results_path(spec, "/tmp/out", .Some("/tmp/r/out.json"), true) == "/tmp/r/chayula_dagger_out.json"
+}
+
+test "build_optimize_options wires stage_filters and results_json_override" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+    // Single stage + custom results_json -> stage_filter set, stage_filters empty, exact override
+    let p_single = parse_cli(make_args([
+        "unified", "chayula_dagger", "--fast", "--no-upload", "--skip-pob-ehp",
+        "--out-dir", "/tmp/out", "--stage", "9", "--results-json", "/tmp/r/out.json",
+    ]).view_of())?
+    match p_single.command {
+        .Unified { args: ua } => {
+            let opts = build_optimize_options(.Some(spec.clone()), ua, [9i32], 1u64, false, false, .Some("/tmp/out"))
+            assert opts.stage_filter == .Some(9i32)
+            assert opts.stage_filters.is_empty()
+            assert opts.results_json_override == "/tmp/r/out.json"
+            assert opts.no_upload
+            assert opts.fast
+            assert opts.skip_pob_ehp
+        },
+        _ => assert false,
+    }
+
+    // Multi-stage + multi-target + custom results_json -> stage_filters populated, prefixed override
+    let p_multi = parse_cli(make_args([
+        "unified", "all", "--fast", "--no-upload",
+        "--out-dir", "/tmp/out", "--stages", "9,1", "--results-json", "/tmp/r/out.json",
+    ]).view_of())?
+    match p_multi.command {
+        .Unified { args: ua } => {
+            let nums = resolve_stage_numbers(ua.target, ua.stage_tokens.view_of())
+            match nums {
+                .Ok(sn) => {
+                    let opts = build_optimize_options(.Some(spec.clone()), ua, sn.view_of(), 2u64, true, true, .Some("/tmp/out/chayula_dagger"))
+                    assert opts.stage_filter is .None
+                    assert opts.stage_filters.len() == 2u64
+                    assert opts.stage_filters[0] == 1i32
+                    assert opts.stage_filters[1] == 9i32
+                    assert opts.results_json_override == "/tmp/r/chayula_dagger_out.json"
+                    assert opts.no_upload
+                    assert opts.progress_verbose
+                    assert opts.threads == 2u64
+                },
+                .Err(_) => assert false,
+            }
+        },
+        _ => assert false,
+    }
+
+    // No stages + no results_json -> both empty
+    let p_all = parse_cli(make_args([
+        "unified", "chayula_dagger", "--fast", "--no-upload", "--out-dir", "/tmp/out",
+    ]).view_of())?
+    match p_all.command {
+        .Unified { args: ua } => {
+            let opts = build_optimize_options(.Some(spec.clone()), ua, [], 1u64, false, false, .Some("/tmp/out"))
+            assert opts.stage_filter is .None
+            assert opts.stage_filters.is_empty()
+            assert opts.results_json_override == ""
+        },
+        _ => assert false,
+    }
+}
+
+fn make_audit_report(
+    passed: bool,
+    findings: Vec<sebbuild.poe_types.AuditFinding>,
+    critical_count: i32,
+    high_count: i32,
+) -> sebbuild.poe_types.UnifiedAuditReport {
+    sebbuild.poe_types.UnifiedAuditReport {
+        passed: passed,
+        findings: findings.clone(),
+        critical_count: critical_count,
+        high_count: high_count,
+        medium_count: 0i32,
+        low_count: 0i32,
+        info_count: 0i32,
+    }
+}
+
+test "export-only and unified upload gating enforces pob_ehp_passed and MISSING_POB_LINK pre-audit" {
+    // 1. Clean passing report
+    let clean = make_audit_report(true, Vec.new<sebbuild.poe_types.AuditFinding>(), 0i32, 0i32)
+    assert sebbuild.poe_audit_core.audit_passed_for_pre_upload(clean)
+
+    // 2. Only MISSING_POB_LINK HIGH finding -> allowed for pre-upload audit
+    let missing_only_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    missing_only_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 4i32,
+        severity: .High,
+        stage: "Act 1",
+        code: "MISSING_POB_LINK",
+        message: ".build link is missing",
+    })
+    let missing_only = make_audit_report(false, missing_only_findings, 0i32, 1i32)
+    assert sebbuild.poe_audit_core.audit_passed_for_pre_upload(missing_only)
+
+    // 3. INVALID_POB_LINK (even with empty-link wording) -> MUST be rejected
+    let invalid_link_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    invalid_link_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 4i32,
+        severity: .High,
+        stage: "Pack",
+        code: "INVALID_POB_LINK",
+        message: ".build link is missing or non-URL",
+    })
+    let invalid_link = make_audit_report(false, invalid_link_findings, 0i32, 1i32)
+    assert !sebbuild.poe_audit_core.audit_passed_for_pre_upload(invalid_link)
+
+    // 4. Non-link HIGH finding -> blocked before upload
+    let non_link_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    non_link_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 1i32,
+        severity: .High,
+        stage: "late",
+        code: "ILLEGAL_ITEM",
+        message: "bad item",
+    })
+    let non_link = make_audit_report(false, non_link_findings, 0i32, 1i32)
+    assert !sebbuild.poe_audit_core.audit_passed_for_pre_upload(non_link)
+
+    // 5. Mismatched high_count with empty findings and passed=false -> blocked
+    let mismatch = make_audit_report(false, Vec.new<sebbuild.poe_types.AuditFinding>(), 0i32, 1i32)
+    assert !sebbuild.poe_audit_core.audit_passed_for_pre_upload(mismatch)
+
+    // 6. Mixed MISSING_POB_LINK + CRITICAL non-link -> blocked
+    let mixed_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    mixed_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 4i32,
+        severity: .High,
+        stage: "Act 1",
+        code: "MISSING_POB_LINK",
+        message: ".build link is missing",
+    })
+    mixed_findings.push(sebbuild.poe_types.AuditFinding {
+        pillar: 2i32,
+        severity: .Critical,
+        stage: "late",
+        code: "BROKEN_GEM_LINK",
+        message: "critical failure",
+    })
+    let mixed = make_audit_report(false, mixed_findings, 1i32, 1i32)
+    assert !sebbuild.poe_audit_core.audit_passed_for_pre_upload(mixed)
+
+    // 7. When upload is enabled (no_upload == false), pob_ehp_passed == false fails gate
+    let ehp_fail = check_pob_ehp_ok(false, false, false)
+    assert !ehp_fail
+    assert !should_allow_upload_pre_audit(false, false, ehp_fail, clean)
+    assert !should_allow_upload_pre_audit(false, false, ehp_fail, missing_only)
+
+    // 8. Audit C #3: --skip-pob-ehp MUST fail the upload gate whenever upload is enabled
+    assert !check_pob_ehp_ok(true, false, false)
+    assert !check_pob_ehp_ok(true, true, false)
+    assert !should_allow_upload_pre_audit(false, true, true, clean)
+    assert !should_allow_upload_pre_audit(false, true, true, missing_only)
+
+    // 9. When offline (no_upload == true), --skip-pob-ehp satisfies local ehp_ok, never upload
+    assert check_pob_ehp_ok(true, false, true)
+    assert !should_allow_upload_pre_audit(true, true, true, missing_only)
+
+    // 10. When !skip_pob_ehp and pob_ehp_passed == true, upload allowed for clean or MISSING_POB_LINK only
+    let ehp_pass = check_pob_ehp_ok(false, true, false)
+    assert ehp_pass
+    assert should_allow_upload_pre_audit(false, false, ehp_pass, clean)
+    assert should_allow_upload_pre_audit(false, false, ehp_pass, missing_only)
+    assert !should_allow_upload_pre_audit(false, false, ehp_pass, invalid_link)
+    assert !should_allow_upload_pre_audit(false, false, ehp_pass, non_link)
+    assert !should_allow_upload_pre_audit(true, false, ehp_pass, clean)
+
+    // 11. CLI rejects --skip-pob-ehp without --no-upload
+    let skip_upload_parse = try {
+        let _ = parse_cli(make_args([
+            "unified", "maa_sword", "--export-only", "--skip-pob-ehp",
+        ]).view_of())?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !skip_upload_parse
+
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let r_skip_up = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword", "--export-only", "--skip-pob-ehp",
+        ]).view_of())
+        assert r_skip_up.exit_code == 2u8
+        assert r_skip_up.stderr.contains("--skip-pob-ehp")
+
+        // Direct call bypassing parse_cli is also rejected with exit code 2
+        let direct_args = UnifiedArgs {
+            target: "maa_sword",
+            stage_tokens: [],
+            skip_pob_ehp: true,
+            no_upload: false,
+            export_only: true,
+        }
+        let r_direct = run_unified_export_only_ex(root, direct_args, false)
+        assert r_direct.exit_code == 2u8
+        assert r_direct.stderr.contains("--skip-pob-ehp")
+    }
+}
+
+test "sim command validation and all_legal JSON field" {
+    assert !compute_sim_build_all_legal(0u64, false)
+    assert !compute_sim_build_all_legal(0u64, true)
+    assert !compute_sim_build_all_legal(2u64, true)
+    assert compute_sim_build_all_legal(1u64, false)
+    assert compute_sim_build_all_legal(10u64, false)
+
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        // Non-matching --stages filter yields 0 stages -> non-zero exit (1) + valid JSON with all_legal:false
+        let r_zero = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "sim", "chayula_dagger", "--stages", "no_such_stage", "--json",
+        ]).view_of())
+        assert r_zero.exit_code == 1u8
+        assert r_zero.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        assert r_zero.stdout.contains("\"stages\":[]")
+        assert r_zero.stdout.contains("\"all_legal\":false")
+        assert r_zero.stderr.contains("0 stages")
+
+        // Missing results JSON -> non-zero exit (2) and empty stdout
+        let r_missing = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "sim", "chayula_dagger",
+            "--results-json", "/tmp/definitely_missing_sebbuild_sim.json",
+        ]).view_of())
+        assert r_missing.exit_code == 2u8
+        assert r_missing.stdout == ""
+
+        // Real single-stage sim emits all_legal matching stage legality
+        let r_ok = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "sim", "chayula_dagger", "--stage", "9", "--json",
+        ]).view_of())
+        assert r_ok.exit_code == 0u8
+        assert r_ok.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        if r_ok.stdout.contains("\"legal\":false") {
+            assert r_ok.stdout.contains("\"all_legal\":false")
+        } else {
+            assert r_ok.stdout.contains("\"all_legal\":true")
+        }
+    }
+}
+
+test "fast mode rejects protected builds/ paths including traversal and symlinks" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        // 1. Direct relative path into builds/
+        let r_direct = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword",
+            "--fast", "--no-upload", "--out-dir", "builds/maa_sword_zh_tw",
+        ]).view_of())
+        assert r_direct.exit_code == 2u8
+        assert r_direct.stderr.contains("protected builds/")
+
+        // 2. Dot-dot traversal into builds/
+        let r_trav = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "chayula_dagger",
+            "--fast", "--no-upload", "--out-dir", "builds/../builds/chayula_dagger_en",
+        ]).view_of())
+        assert r_trav.exit_code == 2u8
+        assert r_trav.stderr.contains("protected builds/")
+
+        // 3. Safe --out-dir with --results-json pointing into builds/
+        let r_res = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword",
+            "--fast", "--no-upload", "--out-dir", "/tmp/safe_out",
+            "--results-json", "builds/maa_sword_zh_tw/custom.json",
+        ]).view_of())
+        assert r_res.exit_code == 2u8
+        assert r_res.stderr.contains("protected builds/")
+        assert r_res.stderr.contains("--results-json")
+
+        // 4. Symlink pointing into <repo_root>/builds (plus non-existent leaf and `..` after symlink)
+        let root_abs = try {
+            std.sys.Fs.resolve(root)?
+        } catch {
+            std.sys.IoError { .. } => root.clone(),
+        }
+        let tmp_dir = "/tmp/sebbuild_w11_06_symlink_test"
+        let _ = try {
+            std.sys.Fs.remove_tree(tmp_dir)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        let made = try {
+            std.sys.Fs.make_dir_all(tmp_dir)?
+            let target = std.path.join(root_abs, "builds")
+            std.sys.Fs.symlink(target, "${tmp_dir}/link_to_builds")?
+            let sub_target = std.path.join(target, "maa_sword_zh_tw")
+            std.sys.Fs.symlink(sub_target, "${tmp_dir}/link_to_sub")?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        if made {
+            let r_sym_out = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "maa_sword",
+                "--fast", "--no-upload", "--out-dir", "${tmp_dir}/link_to_builds/new_leaf",
+            ]).view_of())
+            let r_sym_dotdot = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "chayula_dagger",
+                "--fast", "--no-upload", "--out-dir", "${tmp_dir}/link_to_sub/../chayula_dagger_en",
+            ]).view_of())
+            let r_sym_res = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "maa_sword",
+                "--fast", "--no-upload", "--out-dir", "/tmp/sebbuild-fast-safe-dir",
+                "--results-json", "${tmp_dir}/link_to_builds/custom.json",
+            ]).view_of())
+            let _ = try {
+                std.sys.Fs.remove_tree(tmp_dir)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+            assert r_sym_out.exit_code == 2u8
+            assert r_sym_out.stderr.contains("protected builds/")
+            assert r_sym_dotdot.exit_code == 2u8
+            assert r_sym_dotdot.stderr.contains("protected builds/")
+            assert r_sym_res.exit_code == 2u8
+            assert r_sym_res.stderr.contains("protected builds/")
+        }
+
+        // 5. Prefix lookalike outside builds/ (e.g. builds_safe) and safe /tmp path are ACCEPTED
+        let p_safe = parse_cli(make_args([
+            "unified", "maa_sword", "--fast", "--no-upload",
+            "--out-dir", "/tmp/sebbuild-fast-safe-dir",
+        ]).view_of())?
+        match p_safe.command {
+            .Unified { args: ua } => {
+                let ok = validate_fast_output_paths(root, ["maa_sword"], ua)
+                assert ok is .Ok(())
+            },
+            _ => assert false,
+        }
+
+        let p_lookalike = parse_cli(make_args([
+            "unified", "maa_sword", "--fast", "--no-upload",
+            "--out-dir", "builds_safe/maa_sword_zh_tw",
+        ]).view_of())?
+        match p_lookalike.command {
+            .Unified { args: ua } => {
+                let ok = validate_fast_output_paths(root, ["maa_sword"], ua)
+                assert ok is .Ok(())
+            },
+            _ => assert false,
+        }
+
+        // 6. --fast --export-only MUST NOT bypass the protected builds/ guard
+        let r_fast_exp = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword",
+            "--fast", "--export-only", "--no-upload", "--skip-pob-ehp",
+            "--out-dir", "builds/maa_sword_zh_tw",
+        ]).view_of())
+        assert r_fast_exp.exit_code == 2u8
+        assert r_fast_exp.stderr.contains("protected builds/")
+
+        // 7. Symlinked stages/ or pob2/ descendant inside an otherwise safe --out-dir MUST be rejected
+        let desc_root = std.path.join(std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp", "sebbuild_r3_desc_symlink_test")
+        let _ = try {
+            std.sys.Fs.remove_tree(desc_root)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        let made_desc = try {
+            std.sys.Fs.make_dir_all(desc_root)?
+            let target_stages = std.path.join(root_abs, "builds/maa_sword_zh_tw/stages")
+            std.sys.Fs.symlink(target_stages, "${desc_root}/stages")?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        if made_desc {
+            let r_desc = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "maa_sword",
+                "--fast", "--export-only", "--no-upload", "--skip-pob-ehp",
+                "--out-dir", desc_root.clone(),
+            ]).view_of())
+            let _ = try {
+                std.sys.Fs.remove_tree(desc_root)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+            assert r_desc.exit_code == 2u8
+            assert r_desc.stderr.contains("protected builds/")
+        }
+
+        // 8. Pre-existing .tmp symlink inside an otherwise safe --out-dir MUST be rejected
+        let tmp_sym_root = std.path.join(std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp", "sebbuild_r4_tmp_symlink_test")
+        let _ = try {
+            std.sys.Fs.remove_tree(tmp_sym_root)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        let made_tmp_sym = try {
+            std.sys.Fs.make_dir_all(tmp_sym_root)?
+            let target_manifest = std.path.join(root_abs, "builds/maa_sword_zh_tw/manifest.json")
+            std.sys.Fs.symlink(target_manifest, "${tmp_sym_root}/manifest.json.tmp")?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        if made_tmp_sym {
+            let r_tmp_sym = dispatch_cli(make_args([
+                "--repo-root", root.clone(), "unified", "maa_sword",
+                "--fast", "--export-only", "--no-upload", "--skip-pob-ehp",
+                "--out-dir", tmp_sym_root.clone(),
+            ]).view_of())
+            let _ = try {
+                std.sys.Fs.remove_tree(tmp_sym_root)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+            assert r_tmp_sym.exit_code == 2u8
+            assert r_tmp_sym.stderr.contains("protected builds/")
+        }
+
+        // 9. Whitespace-padded --results-json / --out-dir targeting builds/ MUST be rejected
+        let r_ws_res = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword",
+            "--fast", "--no-upload", "--out-dir", "/tmp/sebbuild-fast-safe-dir",
+            "--results-json", " builds/maa_sword_zh_tw/maa_sword_unified_results.json ",
+        ]).view_of())
+        assert r_ws_res.exit_code == 2u8
+        assert r_ws_res.stderr.contains("protected builds/")
+
+        // 10. Whitespace-only --results-json MUST fail in parse_cli (never silently fall back to .None),
+        // while direct callers constructing UnifiedArgs with whitespace-only results_json still keep
+        // results_json_override empty in build_optimize_options.
+        let blank_res_ok = try {
+            let _ = parse_cli(make_args([
+                "unified", "maa_sword", "--fast", "--no-upload",
+                "--out-dir", "/tmp/sebbuild-fast-safe-dir",
+                "--results-json", "   ",
+            ]).view_of())?
+            true
+        } catch {
+            CliParseError { .. } => false,
+        }
+        assert !blank_res_ok
+        let spec_m = sebbuild.poe_specs.maa_sword_spec()
+        let ua_raw = UnifiedArgs {
+            target: "maa_sword",
+            stage_tokens: [],
+            out_dir: .Some("/tmp/sebbuild-fast-safe-dir"),
+            results_json: .Some("   "),
+            fast: true,
+            no_upload: true,
+        }
+        let opts_raw = build_optimize_options(.Some(spec_m), ua_raw, [], 1u64, false, false, .Some("/tmp/sebbuild-fast-safe-dir"))
+        assert opts_raw.results_json_override.is_empty()
+    }
+}
+
+fn make_empty_timeline() -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps: 0.0,
+        avg_hit: 0.0,
+        hits_per_s: 0.0,
+        total_damage: 0.0,
+        duration_s: 0.0,
+        oom_events: 0i32,
+        min_mana_pct: 100.0,
+        min_life_pct: 100.0,
+        freeze_uptime: 0.0,
+        shock_uptime: 0.0,
+        ignite_uptime: 0.0,
+        bleed_uptime: 0.0,
+        blind_uptime: 0.0,
+    }
+}
+
+fn make_empty_defense() -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 0.0,
+        fire_max_hit: 0.0,
+        cold_max_hit: 0.0,
+        light_max_hit: 0.0,
+        ele_max_hit: 0.0,
+        chaos_max_hit: 0.0,
+        phys_ehp: 0.0,
+        ele_ehp: 0.0,
+        chaos_ehp: 0.0,
+        total_ehp: 0.0,
+        effective_pool: 0.0,
+    }
+}
+
+fn make_empty_sim_result() -> sebbuild.poe_types.SimResult {
+    sebbuild.poe_types.SimResult {
+        legal: true,
+        legality_errors: [],
+        boss_dps: 0.0,
+        clear_dps: 0.0,
+        exp_clear_dps: 0.0,
+        objective: 0.0,
+        effective_pool: 0.0,
+        sim_ehp_ws1: 0.0,
+        sim_ehp_ws2: 0.0,
+        sim_ehp_min: 0.0,
+        move_speed_pct: 0.0,
+        item_rarity_pct: 0.0,
+        spirit_total: 0.0,
+        spirit_reserved: 0.0,
+        total_cost_div: 0.0,
+        fun_score: 0.0,
+        fun_criteria_met: 0i32,
+        boss_oom_events: 0i32,
+        clear_oom_events: 0i32,
+        boss_timeline: make_empty_timeline(),
+        clear_timeline: make_empty_timeline(),
+        exp_timeline: make_empty_timeline(),
+        def_ws1: make_empty_defense(),
+        def_ws2: make_empty_defense(),
+    }
+}
+
+fn make_minimal_stage(stage_num: i32, stage_name: str, class_name: str) -> sebbuild.poe_types.UnifiedStageResult {
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "maa_sword",
+        stage_num: stage_num,
+        stage_name: stage_name.clone(),
+        char_lv: 90i32,
+        class_name: class_name.clone(),
+        ascendancy: "",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    sebbuild.poe_types.UnifiedStageResult {
+        stage_num: stage_num,
+        stage_name: stage_name.clone(),
+        tier: .Late,
+        state: st,
+        sim: make_empty_sim_result(),
+        elapsed_s: 0.0,
+        respec_from_prev: 0i32,
+        passive_audit_complete: false,
+    }
+}
+
+test "W13-05 sim maa_sword rejects Chayula Dagger results-json snapshot mismatch" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let ch_json = std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json")
+        let r_mismatch = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "sim", "maa_sword",
+            "--results-json", ch_json.clone(),
+        ]).view_of())
+        assert r_mismatch.exit_code == 2u8
+        assert r_mismatch.stdout == ""
+        assert r_mismatch.stderr.contains("build_id")
+        assert r_mismatch.stderr.contains("chayula_dagger")
+        assert r_mismatch.stderr.contains("maa_sword")
+
+        // Audit-only must also reject mismatched snapshots before auditing
+        let r_aud_mismatch = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "maa_sword",
+            "--audit-only",
+            "--results-json", ch_json,
+        ]).view_of())
+        assert r_aud_mismatch.exit_code == 2u8
+        assert r_aud_mismatch.stdout == ""
+        assert r_aud_mismatch.stderr.contains("build_id")
+    }
+
+    // Unit checks on validate_results_identity edge cases
+    let spec = sebbuild.poe_specs.maa_sword_spec()
+    let valid_stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    valid_stages.push(make_minimal_stage(1i32, "Act 1", "Duelist"))
+    let valid_res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+        build_id: "MAA_SWORD",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: spec.tree_root,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: valid_stages,
+    }
+    assert validate_results_identity(valid_res, spec, "ok.json") is .Ok(())
+
+    let bad_schema = valid_res.clone()
+    bad_schema.schema_version = ""
+    assert validate_results_identity(bad_schema, spec, "empty_schema.json") is .Err(_)
+
+    let old_schema = valid_res.clone()
+    old_schema.schema_version = "unified_v1"
+    assert validate_results_identity(old_schema, spec, "old_schema.json") is .Err(_)
+
+    let bad_cls = valid_res.clone()
+    bad_cls.class_name = "Monk"
+    assert validate_results_identity(bad_cls, spec, "bad_cls.json") is .Err(_)
+
+    let bad_root = valid_res.clone()
+    bad_root.tree_root = 44683i32
+    assert validate_results_identity(bad_root, spec, "bad_root.json") is .Err(_)
+
+    let bad_stage_num_vec = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    bad_stage_num_vec.push(make_minimal_stage(99i32, "Ghost", "Duelist"))
+    let bad_stage_num = valid_res.clone()
+    bad_stage_num.stages = bad_stage_num_vec
+    assert validate_results_identity(bad_stage_num, spec, "bad_snum.json") is .Err(_)
+
+    let bad_stage_cls_vec = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    bad_stage_cls_vec.push(make_minimal_stage(1i32, "Act 1", "Monk"))
+    let bad_stage_cls = valid_res.clone()
+    bad_stage_cls.stages = bad_stage_cls_vec
+    assert validate_results_identity(bad_stage_cls, spec, "bad_scls.json") is .Err(_)
+}
+
+test "W13-05 fast mode rejects SEBBUILD_SCRATCH_DIR pointing inside builds/" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let ua = UnifiedArgs {
+            target: "maa_sword",
+            stage_tokens: [],
+            out_dir: .Some("/tmp/sebbuild-fast-safe-dir"),
+            fast: true,
+            no_upload: true,
+        }
+        let r_rel = validate_fast_output_paths_with_scratch(root, ["maa_sword"], ua, .Some("builds/scratch"))
+        match r_rel {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+        let r_dotdot = validate_fast_output_paths_with_scratch(root, ["maa_sword"], ua, .Some("builds/../builds/maa_sword_zh_tw"))
+        assert r_dotdot is .Err(_)
+        let r_safe = validate_fast_output_paths_with_scratch(root, ["maa_sword"], ua, .Some("/tmp/sebbuild-safe-scratch"))
+        assert r_safe is .Ok(())
+        let r_lookalike = validate_fast_output_paths_with_scratch(root, ["maa_sword"], ua, .Some("builds_safe/scratch"))
+        assert r_lookalike is .Ok(())
+    }
+}
+
+test "W13-05 partial stage export-only refuses committed builds/ without outside out-dir" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        // No --out-dir (defaults to builds/maa_sword_zh_tw)
+        let r_default = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "maa_sword", "--stage", "10", "--export-only", "--no-upload", "--skip-pob-ehp",
+        ]).view_of())
+        assert r_default.exit_code == 2u8
+        assert r_default.stderr.contains("partial --export-only")
+        assert r_default.stderr.contains("builds/")
+
+        // Even with --force-overwrite-builds and explicit builds/maa_sword_zh_tw
+        let r_force = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "maa_sword", "--stage", "10", "--export-only",
+            "--no-upload", "--skip-pob-ehp", "--force-overwrite-builds",
+            "--out-dir", "builds/maa_sword_zh_tw",
+        ]).view_of())
+        assert r_force.exit_code == 2u8
+        assert r_force.stderr.contains("partial --export-only")
+        assert r_force.stderr.contains("protected builds/")
+
+        // Separate --out-dir outside builds/ passes the partial export guard
+        let ua_ok = UnifiedArgs {
+            target: "maa_sword",
+            stage_tokens: ["10"],
+            has_stages_flag: true,
+            out_dir: .Some("/tmp/sebbuild-partial-safe-out"),
+            no_upload: true,
+            skip_pob_ehp: true,
+            export_only: true,
+        }
+        assert validate_partial_export_output_paths(root, ["maa_sword"], ua_ok) is .Ok(())
+    }
+}
+
+test "W13-05 apply_keyed_ehp_updates keys strictly by stage_num" {
+    let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    stages.push(make_minimal_stage(1i32, "Act 1", "Duelist"))
+    stages.push(make_minimal_stage(10i32, "Chase", "Duelist"))
+    let results = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: 50986i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: stages,
+    }
+    // Empty stage_nums MUST never fall back to positional indexing
+    let exp_empty = sebbuild.poe_export.ExportSummary {
+        output_dir: "/tmp/out",
+        build_files: [],
+        pob_xml_path: "",
+        pob_code_path: "",
+        pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [99999.0],
+        pob_ehp_ws2: [88888.0],
+        stage_nums: [],
+        pob_ehp_status: "verified",
+    }
+    assert !apply_keyed_ehp_updates(mut results, exp_empty)
+    assert results.stages[0].pob_ehp_ws1 == 0.0
+    assert results.stages[1].pob_ehp_ws1 == 0.0
+
+    // Out-of-order stage_nums updates stage 10 only (NOT index 0 = stage 1)
+    let exp_keyed = sebbuild.poe_export.ExportSummary {
+        output_dir: "/tmp/out",
+        build_files: [],
+        pob_xml_path: "",
+        pob_code_path: "",
+        pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [54321.0],
+        pob_ehp_ws2: [43210.0],
+        stage_nums: [10i32],
+        pob_ehp_status: "verified",
+    }
+    assert apply_keyed_ehp_updates(mut results, exp_keyed)
+    assert results.stages[0].pob_ehp_ws1 == 0.0
+    assert results.stages[0].pob_ehp_status == ""
+    assert std.f64.abs(results.stages[1].pob_ehp_ws1 - 54321.0) < 0.01
+    assert std.f64.abs(results.stages[1].pob_ehp_ws2 - 43210.0) < 0.01
+    assert results.stages[1].pob_ehp_status == "verified"
+}
+
+test "W14B-05 partial optimization rejects builds/ paths even without --fast" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+
+        // 1. Default out-dir (no --out-dir, no --fast)
+        let r_default = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--stage", "10", "--no-upload",
+        ]).view_of())
+        assert r_default.exit_code == 2u8
+        assert r_default.stderr.contains("partial --stage/--stages")
+        assert r_default.stderr.contains("builds/")
+
+        // 2. --force-overwrite-builds cannot bypass the guard
+        let r_force = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--stages", "9,10", "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_force.exit_code == 2u8
+        assert r_force.stderr.contains("partial --stage/--stages")
+        assert r_force.stderr.contains("protected builds/")
+
+        // 3. Safe --out-dir with --results-json pointing inside builds/ (including traversal)
+        let r_res = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--stage", "10", "--no-upload",
+            "--out-dir", "/tmp/sebbuild-w14b05-safe-out",
+            "--results-json", "builds/../builds/chayula_dagger_en/chayula_dagger_unified_results.json",
+        ]).view_of())
+        assert r_res.exit_code == 2u8
+        assert r_res.stderr.contains("--results-json")
+        assert r_res.stderr.contains("protected builds/")
+
+        // 4. Both --out-dir and --results-json outside builds/ pass validation
+        let ua_ok = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: ["10"],
+            has_stages_flag: true,
+            out_dir: .Some("/tmp/sebbuild-w14b05-safe-out"),
+            results_json: .Some("/tmp/sebbuild-w14b05-safe-out/results.json"),
+            no_upload: true,
+        }
+        assert validate_partial_optimize_output_paths(root, ["chayula_dagger"], ua_ok) is .Ok(())
+    }
+}
+
+test "W14B-05 audit options wire stage_filters and exported_stage_nums without truncating pack" {
+    let single_opts = build_audit_options_for_selection("r.json", [10i32], [10i32], true, true)
+    assert single_opts.stage_filter == 10i32
+    assert single_opts.stage_filters.is_empty()
+    assert single_opts.exported_stage_nums.len() == 1u64
+    assert single_opts.exported_stage_nums[0] == 10i32
+    assert single_opts.allow_empty_pob_link
+    assert single_opts.allow_unverified_pob_ehp
+
+    let multi_opts = build_audit_options_for_selection("r.json", [9i32, 10i32], [], true, false)
+    assert multi_opts.stage_filter == 0i32
+    assert multi_opts.stage_filters.len() == 2u64
+    assert multi_opts.stage_filters[0] == 9i32
+    assert multi_opts.stage_filters[1] == 10i32
+    assert multi_opts.exported_stage_nums.is_empty()
+
+    let multi_exp_opts = build_audit_options_for_selection("r.json", [9i32, 10i32], [9i32, 10i32], true, true)
+    assert multi_exp_opts.stage_filters.len() == 2u64
+    assert multi_exp_opts.exported_stage_nums.len() == 2u64
+    assert multi_exp_opts.exported_stage_nums[0] == 9i32
+    assert multi_exp_opts.exported_stage_nums[1] == 10i32
+
+    // Live multi-stage --audit-only preserves full 10-stage pack alignment (no manifest mismatch)
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let r_aud = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--audit-only", "--stages", "9,10", "--json",
+        ]).view_of())
+        assert r_aud.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        assert r_aud.stdout.contains("\"stages_audited\":2")
+        assert !r_aud.stdout.contains("MANIFEST_STAGE_COUNT_MISMATCH")
+    }
+}
+
+test "W14B-05 apply_keyed_ehp_updates invalidates partial pairs and protects campaign stages" {
+    let camp = make_minimal_stage(1i32, "Act 1", "Duelist")
+    camp.tier = .Campaign
+    let s9 = make_minimal_stage(9i32, "Late", "Duelist")
+    s9.pob_ehp_ws1 = 19000.0
+    s9.pob_ehp_ws2 = 18000.0
+    s9.pob_ehp_status = "verified"
+    let s10 = make_minimal_stage(10i32, "Chase", "Duelist")
+    s10.pob_ehp_ws1 = 22000.0
+    s10.pob_ehp_ws2 = 21000.0
+    s10.pob_ehp_status = "verified"
+    let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    stages.push(camp)
+    stages.push(s9)
+    stages.push(s10)
+    let results = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: 50986i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: stages,
+    }
+
+    // 1. Per-stage statuses: stage 1 skipped (untouched), stage 9 verified with valid pair,
+    //    stage 10 missing WS2 (must invalidate to 0.0, 0.0, "failed", never keep stale WS2!)
+    let exp_partial = sebbuild.poe_export.ExportSummary {
+        output_dir: "/tmp/out",
+        build_files: [],
+        pob_xml_path: "",
+        pob_code_path: "",
+        pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [0.0, 20000.0, 25000.0],
+        pob_ehp_ws2: [0.0, 19500.0],
+        stage_nums: [1i32, 9i32, 10i32],
+        stage_statuses: ["skipped", "verified", "verified"],
+        pob_ehp_status: "verified",
+    }
+    assert apply_keyed_ehp_updates(mut results, exp_partial)
+    assert results.stages[0].pob_ehp_ws1 == 0.0
+    assert results.stages[0].pob_ehp_ws2 == 0.0
+    assert results.stages[0].pob_ehp_status == ""
+    assert std.f64.abs(results.stages[1].pob_ehp_ws1 - 20000.0) < 0.01
+    assert std.f64.abs(results.stages[1].pob_ehp_ws2 - 19500.0) < 0.01
+    assert results.stages[1].pob_ehp_status == "verified"
+    assert results.stages[2].pob_ehp_ws1 == 0.0
+    assert results.stages[2].pob_ehp_ws2 == 0.0
+    assert results.stages[2].pob_ehp_status == "failed"
+
+    // 2. Pack-level fallback MUST NOT mark campaign stage "verified" and MUST reject zero/NaN
+    let exp_nan_and_camp = sebbuild.poe_export.ExportSummary {
+        output_dir: "/tmp/out",
+        build_files: [],
+        pob_xml_path: "",
+        pob_code_path: "",
+        pob_link: "",
+        pob_ehp_passed: true,
+        pob_ehp_ws1: [5000.0, 20000.0],
+        pob_ehp_ws2: [5000.0, 0.0 / 0.0],
+        stage_nums: [1i32, 9i32],
+        stage_statuses: [],
+        pob_ehp_status: "verified",
+    }
+    assert apply_keyed_ehp_updates(mut results, exp_nan_and_camp)
+    assert results.stages[0].pob_ehp_ws1 == 0.0
+    assert results.stages[0].pob_ehp_status == ""
+    assert results.stages[1].pob_ehp_ws1 == 0.0
+    assert results.stages[1].pob_ehp_ws2 == 0.0
+    assert results.stages[1].pob_ehp_status == "failed"
+}
+
+test "W14B-05 write_results_json_atomic_cli preserves LoadedResults envelope and cleans up temp files" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let dir = std.path.join(base_tmp, "sebbuild_w14b05_atomic_test")
+        let _ = try {
+            std.sys.Fs.remove_tree(dir)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        std.sys.Fs.make_dir_all(dir)?
+        defer {
+            let _ = try {
+                std.sys.Fs.remove_tree(dir)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+        }
+
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let s9 = make_minimal_stage(9i32, "Late", "Duelist")
+        s9.pob_ehp_ws1 = 18500.0
+        s9.pob_ehp_ws2 = 17500.0
+        s9.pob_ehp_status = "verified"
+        let s10 = make_minimal_stage(10i32, "Chase", "Duelist")
+        s10.pob_ehp_ws1 = 24000.0
+        s10.pob_ehp_ws2 = 23000.0
+        s10.pob_ehp_status = "verified"
+        let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        stages.push(s9)
+        stages.push(s10)
+        let results = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: stages,
+        }
+        let ex9 = sebbuild.poe_opt_io.StageExtraMeta {
+            optimality_audit: .None,
+            search_metadata: sebbuild.poe_opt_io.StageSearchMeta {
+                mode: "full",
+                seed: 42i64,
+                elapsed_s: 1.5,
+                selected_armour_archetype: "ev_es",
+                ws_point_cap: 24i32,
+                respec_from_prev: 0i32,
+            },
+            pob2_version: "1.0.9-test-keep",
+            violations: [],
+            flashy_score: 7.5,
+            flashy_effects: ["nova_burst"],
+            pob_ehp_verified: .Some(sebbuild.poe_opt_io.StagePobEhpVerified {
+                ws1: 18500.0,
+                ws2: 17500.0,
+                min: 17500.0,
+                passed: true,
+            }),
+        }
+        let ex10 = sebbuild.poe_opt_io.StageExtraMeta {
+            optimality_audit: .None,
+            search_metadata: sebbuild.poe_opt_io.StageSearchMeta {
+                mode: "full",
+                seed: 99i64,
+                elapsed_s: 2.5,
+                selected_armour_archetype: "ev_es",
+                ws_point_cap: 24i32,
+                respec_from_prev: 3i32,
+            },
+            pob2_version: "1.0.9-test-chase",
+            violations: [],
+            flashy_score: 9.0,
+            flashy_effects: ["blood_explode"],
+            pob_ehp_verified: .Some(sebbuild.poe_opt_io.StagePobEhpVerified {
+                ws1: 24000.0,
+                ws2: 23000.0,
+                min: 23000.0,
+                passed: true,
+            }),
+        }
+        let extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        extras.push(ex9)
+        extras.push(ex10)
+        let loaded = sebbuild.poe_opt_io.LoadedResults {
+            results: results,
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "zh_tw",
+            export_locale: "zh_tw",
+            results_path: "orig.json",
+            export_dir: "orig_dir",
+            build_dir: spec.build_dir.clone(),
+            config_mode: "full",
+            stage_specs: spec.stages.clone(),
+            stage_extras: extras,
+            pob_ehp_verification: .Some(sebbuild.poe_opt_io.PobEhpVerificationMeta {
+                gameplay_sha256: "deadbeef1234",
+                pob2_version: "1.0.9-envelope",
+                ehp_unlucky_worst_of: 2i32,
+                enemy_profile: "pinnacle",
+                late_min_inclusive: 15000.0,
+                chase_min_strict: 20000.0,
+                late_ehp: 17500.0,
+                chase_ehp: 23000.0,
+                has_thresholds: true,
+                has_unrounded_total_ehp: true,
+            }),
+        }
+
+        // Invalidate stage 10 via apply_keyed_ehp_updates_loaded; stage 9 stays intact!
+        let exp_fail_10 = sebbuild.poe_export.ExportSummary {
+            output_dir: dir.clone(),
+            build_files: [],
+            pob_xml_path: "",
+            pob_code_path: "",
+            pob_link: "",
+            pob_ehp_passed: false,
+            pob_ehp_ws1: [25000.0],
+            pob_ehp_ws2: [0.0],
+            stage_nums: [10i32],
+            stage_statuses: ["failed"],
+            pob_ehp_status: "failed",
+        }
+        assert apply_keyed_ehp_updates_loaded(mut loaded, exp_fail_10)
+        assert loaded.stage_extras[0].pob_ehp_verified is .Some(_)
+        assert loaded.stage_extras[1].pob_ehp_verified is .None
+
+        let dest = std.path.join(dir, "results.json")
+        assert write_results_json_atomic_cli(dest, loaded) is .Ok(())
+        let entries = std.sys.Fs.list(dir)?
+        assert entries.len() == 1u64
+        assert entries[0].name == "results.json"
+
+        let text = std.sys.Fs.read_text(dest)?
+        assert text.contains("deadbeef1234")
+        assert text.contains("1.0.9-envelope")
+        assert text.contains("1.0.9-test-keep")
+        assert text.contains("1.0.9-test-chase")
+        assert text.contains("nova_burst")
+        assert text.contains("blood_explode")
+        let rt = sebbuild.poe_opt_io.load_results_file_raw(dest)?
+        assert rt.results.stages.len() == 2u64
+        assert rt.results.stages[0].pob_ehp_status == "verified"
+        assert rt.results.stages[1].pob_ehp_status == "failed"
+        assert rt.results.stages[1].pob_ehp_ws1 == 0.0
+        assert rt.results.stages[1].pob_ehp_ws2 == 0.0
+        assert rt.stage_extras[0].pob_ehp_verified is .Some(_)
+        assert rt.stage_extras[1].pob_ehp_verified is .None
+
+        // Missing parent directory fails cleanly and propagates error
+        let bad_dest = std.path.join(dir, "no_such_dir/results.json")
+        assert write_results_json_atomic_cli(bad_dest, loaded) is .Err(_)
+    }
+}
+
+test "W14B-05 format_opt_outcome_text reports SKIPPED, PASS, and FAIL" {
+    let dummy_res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2",
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [],
+    }
+    let out_pass = sebbuild.poe_optimizer.BuildOptOutcome {
+        build_id: "chayula_dagger",
+        results: dummy_res.clone(),
+        stage_outcomes: [],
+        results_json_path: "r.json",
+        export_dir: "out",
+        export_summary: .None,
+        audit_report: .None,
+        pob_ehp_passed: true,
+        total_elapsed_ms: 10u64,
+    }
+    let out_fail = out_pass.clone()
+    out_fail.pob_ehp_passed = false
+
+    assert format_opt_outcome_text(out_pass, true).contains("  pob_ehp: SKIPPED\n")
+    assert format_opt_outcome_text(out_fail, true).contains("  pob_ehp: SKIPPED\n")
+    assert format_opt_outcome_text(out_pass, false).contains("  pob_ehp: PASS\n")
+    assert format_opt_outcome_text(out_fail, false).contains("  pob_ehp: FAIL\n")
+}
+
+test "W15B-05 missing requested stages return exit code 2 before audit or export" {
+    let stage10 = make_minimal_stage(10i32, "Chase", "Monk")
+    let only_s10 = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    only_s10.push(stage10)
+    let partial_res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: only_s10,
+    }
+    let missing = find_missing_requested_stages(partial_res, [9i32, 10i32, 9i32])
+    assert missing.len() == 1u64
+    assert missing[0] == 9i32
+    assert find_missing_requested_stages(partial_res, [10i32]).is_empty()
+
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w15b05_missing_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = tmp.path()
+        let res_path = std.path.join(dir, "partial_only_10.json")
+        let out_dir = std.path.join(dir, "export_out")
+        let loaded = sebbuild.poe_opt_io.LoadedResults {
+            results: partial_res.clone(),
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: res_path.clone(),
+            export_dir: out_dir.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "fast",
+            stage_specs: spec.stages.clone(),
+            stage_extras: Vec.new<sebbuild.poe_opt_io.StageExtraMeta>(),
+            pob_ehp_verification: .None,
+        }
+        assert write_results_json_atomic_cli(res_path, loaded) is .Ok(())
+
+        // 1. --audit-only --stages 9,10 rejects missing stage 9 with exit code 2
+        let r_aud = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--stages", "9,10",
+            "--no-upload", "--skip-pob-ehp",
+            "--out-dir", out_dir.clone(),
+            "--results-json", res_path.clone(),
+        ]).view_of())
+        assert r_aud.exit_code == 2u8
+        assert r_aud.stdout == ""
+        assert r_aud.stderr.contains("missing")
+        assert r_aud.stderr.contains("9")
+
+        // 2. --export-only --stages 9,10 rejects missing stage 9 with exit code 2 before writing any files
+        let r_exp = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only", "--stages", "9,10",
+            "--no-upload", "--skip-pob-ehp",
+            "--out-dir", out_dir.clone(),
+            "--results-json", res_path.clone(),
+        ]).view_of())
+        assert r_exp.exit_code == 2u8
+        assert r_exp.stdout == ""
+        assert r_exp.stderr.contains("missing")
+        assert r_exp.stderr.contains("9")
+        assert !std.sys.Fs.exists(std.path.join(out_dir, "manifest.json"))?
+        assert !std.sys.Fs.exists(std.path.join(out_dir, "stages"))?
+
+        // 3. sim --stages 9,10 rejects missing stage 9 with exit code 2
+        let r_sim = dispatch_cli(make_args([
+            "--repo-root", root,
+            "sim", "chayula_dagger", "--stages", "9,10",
+            "--results-json", res_path,
+        ]).view_of())
+        assert r_sim.exit_code == 2u8
+        assert r_sim.stdout == ""
+        assert r_sim.stderr.contains("missing")
+        assert r_sim.stderr.contains("9")
+    }
+}
+
+test "W15B-05 non-fast partial optimize and export reject SEBBUILD_SCRATCH_DIR inside or symlinked into builds/" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let root_abs = std.sys.Fs.resolve(root)?
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w15b05_scratch_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = tmp.path()
+        let safe_out = std.path.join(dir, "safe_out")
+        let safe_res = std.path.join(safe_out, "results.json")
+        let safe_scratch = std.path.join(dir, "safe_scratch")
+        let builds_link = std.path.join(dir, "link_to_builds")
+        std.sys.Fs.symlink(std.path.join(root_abs, "builds/chayula_dagger_en"), builds_link)?
+
+        let ua_opt = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: ["10"],
+            has_stages_flag: true,
+            out_dir: .Some(safe_out.clone()),
+            results_json: .Some(safe_res),
+            fast: false,
+            no_upload: true,
+        }
+        let ua_exp = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: ["9", "10"],
+            has_stages_flag: true,
+            out_dir: .Some(safe_out),
+            fast: false,
+            no_upload: true,
+            skip_pob_ehp: true,
+            export_only: true,
+        }
+
+        // Direct path inside builds/
+        match validate_partial_optimize_output_paths_with_scratch(root, ["chayula_dagger"], ua_opt, .Some("builds/scratch_opt")) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+        match validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some("builds/scratch_exp")) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+
+        // Symlinked path resolving into builds/
+        let link_sub = std.path.join(builds_link, "sub")
+        match validate_partial_optimize_output_paths_with_scratch(root, ["chayula_dagger"], ua_opt, .Some(link_sub.clone())) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+        match validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some(link_sub)) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+
+        // Safe outside path and lookalike prefix pass
+        assert validate_partial_optimize_output_paths_with_scratch(root, ["chayula_dagger"], ua_opt, .Some(safe_scratch.clone())) is .Ok(())
+        assert validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some(safe_scratch)) is .Ok(())
+        assert validate_partial_optimize_output_paths_with_scratch(root, ["chayula_dagger"], ua_opt, .Some("builds_safe/scratch")) is .Ok(())
+        assert validate_partial_export_output_paths_with_scratch(root, ["chayula_dagger"], ua_exp, .Some("builds_safe/scratch")) is .Ok(())
+    }
+}
+
+test "W17B-05 partial multi-target export rejects symlinked per-target pob2 dir into builds/" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let root_abs = std.sys.Fs.resolve(root)?
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w17b05_multi_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let target_dir = std.path.join(base_dir, spec.build_id)
+        std.sys.Fs.make_dir_all(target_dir)?
+        let linked_pob2 = std.path.join(target_dir, "pob2")
+        std.sys.Fs.symlink(std.path.join(root_abs, "builds/chayula_dagger_en/pob2"), linked_pob2)?
+
+        // Direct guard helper rejects <base>/<build_id>/pob2 -> builds/...
+        let res_in_target = std.path.join(target_dir, spec.pob_stem)
+        match validate_resolved_partial_output_dir(root, target_dir, res_in_target) {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("--out-dir/pob2")
+                assert msg.contains("protected builds/")
+            },
+        }
+
+        // End-to-end `unified all --export-only` with an already-partial snapshot and no --stages
+        // validates `<base>/<build_id>` rather than `<base>`.
+        let s10 = make_minimal_stage(10i32, "Chase", spec.class_name)
+        let partial_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: spec.build_id.clone(),
+            display_name: spec.display_name.clone(),
+            class_name: spec.class_name.clone(),
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [s10],
+        }
+        let loaded = sebbuild.poe_opt_io.LoadedResults {
+            results: partial_res,
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: res_in_target.clone(),
+            export_dir: target_dir.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "fast",
+            stage_specs: spec.stages.clone(),
+            stage_extras: Vec.new<sebbuild.poe_opt_io.StageExtraMeta>(),
+            pob_ehp_verification: .None,
+        }
+        assert write_results_json_atomic_cli(res_in_target, loaded) is .Ok(())
+
+        let ua_all = UnifiedArgs {
+            target: "all",
+            stage_tokens: [],
+            out_dir: .Some(base_dir.clone()),
+            fast: false,
+            no_upload: true,
+            skip_pob_ehp: true,
+            export_only: true,
+        }
+        let r_multi = run_unified_export_only_ex(root, ua_all, false)
+        assert r_multi.exit_code == 2u8
+        assert r_multi.stderr.contains("--out-dir/pob2")
+        assert r_multi.stderr.contains("protected builds/")
+    }
+}
+
+test "W17B-05 default HOME-derived scratch path rejects symlinks into protected dirs and repo root" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let root_abs = std.sys.Fs.resolve(root)?
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w17b05_home_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let fake_home = tmp.path()
+        let scratch_parent = std.path.join(fake_home, "scratch/SebBuildPOE2")
+        std.sys.Fs.make_dir_all(scratch_parent)?
+        let default_scratch = std.path.join(scratch_parent, "pob-ehp")
+        let safe_out = std.path.join(fake_home, "safe_out")
+
+        let env_map = std.sys.EnvMap.from([("HOME", fake_home.clone())])?
+        let ua_fast = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(safe_out.clone()),
+            fast: true,
+            no_upload: true,
+            skip_pob_ehp: true,
+        }
+
+        // Symlink default HOME scratch into builds/
+        std.sys.Fs.symlink(std.path.join(root_abs, "builds/chayula_dagger_en"), default_scratch)?
+        let r_builds = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        match r_builds {
+            .Ok(()) => assert false,
+            .Err(msg) => {
+                assert msg.contains("SEBBUILD_SCRATCH_DIR")
+                assert msg.contains("protected builds/")
+            },
+        }
+        let r_fast_builds = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_fast_output_paths(root, ["chayula_dagger"], ua_fast)
+        }
+        match r_fast_builds {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+
+        // Symlink default HOME scratch into data/
+        std.sys.Fs.remove(default_scratch)?
+        std.sys.Fs.symlink(std.path.join(root_abs, "data"), default_scratch)?
+        let r_data = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        match r_data {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected data/"),
+        }
+
+        // Symlink default HOME scratch into docs/
+        std.sys.Fs.remove(default_scratch)?
+        std.sys.Fs.symlink(std.path.join(root_abs, "docs"), default_scratch)?
+        let r_docs = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        match r_docs {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected docs/"),
+        }
+
+        // Symlink default HOME scratch to repo root itself
+        std.sys.Fs.remove(default_scratch)?
+        std.sys.Fs.symlink(root_abs, default_scratch)?
+        let r_root = provide { std.sys.Env.Fixed(env_map.clone()) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        match r_root {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected repo root"),
+        }
+
+        // Real directory outside protected dirs passes
+        std.sys.Fs.remove(default_scratch)?
+        std.sys.Fs.make_dir_all(default_scratch)?
+        let r_ok = provide { std.sys.Env.Fixed(env_map) } {
+            validate_effective_scratch_dir_outside_builds(root, "partial --export-only")
+        }
+        assert r_ok is .Ok(())
+    }
+}
+
+test "W17B-05 standalone audit reports stages_audited=2 for 2-stage partial manifest over 10-stage snapshot" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let full_res_path = std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json")
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w17b05_manifest_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let part_dir = tmp.path()
+        let manifest_path = std.path.join(part_dir, "manifest.json")
+
+        // Valid 2-stage partial manifest over the full 10-stage snapshot without --stages
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+        )?
+        let r_partial = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only",
+            "--out-dir", part_dir.clone(),
+            "--results-json", full_res_path.clone(),
+            "--json",
+        ]).view_of())
+        assert r_partial.stdout.contains("\"build_id\":\"chayula_dagger\"")
+        assert r_partial.stdout.contains("\"stages_audited\":2")
+
+        // Explicit --stages 9 overrides manifest count with requested stage count (1)
+        let r_single = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--stages", "9",
+            "--out-dir", part_dir.clone(),
+            "--results-json", full_res_path.clone(),
+            "--json",
+        ]).view_of())
+        assert r_single.stdout.contains("\"stages_audited\":1")
+
+        // Non-partial manifest continues reporting all 10 stages
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":false}"),
+        )?
+        let r_non_partial = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--audit-only",
+            "--out-dir", part_dir,
+            "--results-json", full_res_path,
+            "--json",
+        ]).view_of())
+        assert r_non_partial.stdout.contains("\"stages_audited\":10")
+    }
+}
+
+fn assert_parse_fails(items: [str]) {
+    let parsed_ok = try {
+        let _ = parse_cli(items)?
+        true
+    } catch {
+        CliParseError { .. } => false,
+    }
+    assert !parsed_ok
+}
+
+test "W18B-05 value flags reject missing, empty, whitespace, and option-shaped args" {
+    // 1. --out-dir --no-upload must fail instead of swallowing --no-upload
+    assert_parse_fails(make_args(["unified", "maa_sword", "--out-dir", "--no-upload"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--output-dir", "--no-upload"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--results-json", "--no-upload"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--repo-root", "--no-upload"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--stages", "--no-upload"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--stage", "--no-upload"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--workers", "--no-upload"]).view_of())
+    // 2. Empty / whitespace / --flag= values must fail instead of falling back to .None
+    assert_parse_fails(make_args(["unified", "maa_sword", "--out-dir", ""]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--out-dir", "   "]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--out-dir="]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--output-dir", ""]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--output-dir="]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--results-json", ""]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--results-json", "   "]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--results-json="]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--repo-root", ""]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--repo-root="]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--stages", ""]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--stages="]).view_of())
+    // 3. Missing value at EOF and option-shaped --flag=--opt
+    assert_parse_fails(make_args(["unified", "maa_sword", "--out-dir"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--results-json"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--out-dir=--no-upload"]).view_of())
+    assert_parse_fails(make_args(["unified", "maa_sword", "--results-json=--no-upload"]).view_of())
+    // 4. sim, version, and compare subcommands
+    assert_parse_fails(make_args(["sim", "maa_sword", "--out-dir", "--json"]).view_of())
+    assert_parse_fails(make_args(["sim", "maa_sword", "--out-dir="]).view_of())
+    assert_parse_fails(make_args(["sim", "maa_sword", "--out-dir", ""]).view_of())
+    assert_parse_fails(make_args(["sim", "maa_sword", "--results-json", "--json"]).view_of())
+    assert_parse_fails(make_args(["sim", "maa_sword", "--results-json="]).view_of())
+    assert_parse_fails(make_args(["sim", "maa_sword", "--results-json", "   "]).view_of())
+    assert_parse_fails(make_args(["version", "--repo-root", ""]).view_of())
+    assert_parse_fails(make_args(["version", "--repo-root="]).view_of())
+    assert_parse_fails(make_args(["version", "--repo-root", "--json"]).view_of())
+    assert_parse_fails(make_args(["compare", "Cyclone", "late", "--refs=--json"]).view_of())
+    assert_parse_fails(make_args(["compare", "Cyclone", "late", "--refs", "   "]).view_of())
+
+    // Valid values containing hyphens after a leading non-hyphen char still parse
+    let p_ok = parse_cli(make_args([
+        "unified", "maa_sword", "--out-dir", "./-ok-dir", "--results-json", "./-ok.json",
+    ]).view_of())?
+    match p_ok.command {
+        .Unified { args: ua } => {
+            assert ua.out_dir == .Some("./-ok-dir")
+            assert ua.results_json == .Some("./-ok.json")
+        },
+        _ => assert false,
+    }
+}
+
+test "W18B-05 --export-only enforces fast-mode restrictions on loaded snapshot config.is_fast" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w18b05_fast_snap_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let safe_out = std.path.join(base_dir, "safe_out")
+        std.sys.Fs.make_dir_all(safe_out)?
+        let fast_json = std.path.join(base_dir, "fast_snapshot.json")
+
+        let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        for si in 0u64..spec.stages.len() {
+            let st = spec.stages[si]
+            stages.push(make_minimal_stage(st.stage_num, st.name, spec.class_name))
+        }
+        let fast_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: spec.build_id.clone(),
+            display_name: spec.display_name.clone(),
+            class_name: spec.class_name.clone(),
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: stages,
+        }
+        let loaded = sebbuild.poe_opt_io.LoadedResults {
+            results: fast_res,
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: fast_json.clone(),
+            export_dir: safe_out.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "fast",
+            stage_specs: spec.stages.clone(),
+            stage_extras: Vec.new<sebbuild.poe_opt_io.StageExtraMeta>(),
+            pob_ehp_verification: .None,
+        }
+        assert write_results_json_atomic_cli(fast_json, loaded) is .Ok(())
+
+        // 1. Missing --no-upload with safe --out-dir must be refused (upload guard)
+        let r_upload = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", fast_json.clone(),
+            "--out-dir", safe_out.clone(),
+        ]).view_of())
+        assert r_upload.exit_code == 2u8
+        assert r_upload.stderr.contains("--no-upload")
+
+        // 2. Missing --out-dir (even with --no-upload and --force-overwrite-builds) must be refused
+        let r_no_out = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", fast_json.clone(),
+            "--no-upload", "--skip-pob-ehp", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_no_out.exit_code == 2u8
+        assert r_no_out.stderr.contains("--out-dir")
+
+        // 3. --out-dir pointing inside protected builds/ must be refused
+        let r_in_builds = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", fast_json,
+            "--out-dir", "builds/chayula_dagger_en",
+            "--no-upload", "--skip-pob-ehp", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_in_builds.exit_code == 2u8
+        assert r_in_builds.stderr.contains("protected builds/")
+    }
+}
+
+test "W18B-05 path guard rejects symlink inside builds/ or data/ pointing outside" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w18b05_sym_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.path.join(tmp.path(), "repo")
+        let outside_dir = std.path.join(tmp.path(), "outside")
+        std.sys.Fs.make_dir_all(std.path.join(root, "builds/foo"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "data"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "docs"))?
+        std.sys.Fs.make_dir_all(outside_dir)?
+
+        let outside_file = std.path.join(outside_dir, "target.xml")
+        std.sys.Fs.write(outside_file, std.bytes.of_str("<PathOfBuilding2/>"))?
+        let outside_sub = std.path.join(outside_dir, "sub")
+        std.sys.Fs.make_dir_all(outside_sub)?
+
+        // Symlink inside builds/ pointing to an existing file outside builds/
+        let link_in_builds = std.path.join(root, "builds/foo/bar.xml")
+        std.sys.Fs.symlink(outside_file, link_in_builds)?
+
+        // Symlink inside builds/ pointing to a non-existent file outside builds/ (dangling)
+        let dangling_in_builds = std.path.join(root, "builds/foo/dangling.xml")
+        std.sys.Fs.symlink(std.path.join(outside_dir, "missing.xml"), dangling_in_builds)?
+
+        // Symlink dir inside builds/ pointing outside builds/ (tested with trailing slash too)
+        let link_dir_in_builds = std.path.join(root, "builds/foo/link_dir")
+        std.sys.Fs.symlink(outside_sub, link_dir_in_builds)?
+
+        // Symlink inside data/ pointing outside data/ (scratch guard)
+        let link_in_data = std.path.join(root, "data/scratch_link")
+        std.sys.Fs.symlink(outside_sub, link_in_data)?
+
+        // Legitimate symlink outside builds/ pointing outside builds/
+        let safe_link = std.path.join(outside_dir, "safe_link.xml")
+        std.sys.Fs.symlink(outside_file, safe_link)?
+
+        let guard = match make_protected_builds_guard(root, "--fast") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+        assert check_path_outside_builds(guard, "--results-json", link_in_builds) is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", "builds/foo/bar.xml") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", dangling_in_builds) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", link_dir_in_builds) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", "${link_dir_in_builds}/") is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", link_in_data) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", link_in_builds) is .Err(_)
+
+        // Legitimate outside symlink and outside directory pass
+        assert check_path_outside_builds(guard, "--results-json", safe_link) is .Ok(())
+        assert check_path_outside_builds(guard, "--out-dir", outside_sub) is .Ok(())
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", outside_sub) is .Ok(())
+    }
+}
+
+fn make_stage_extra(mode: str, oa_fast_mode: Option<bool>, stage_name: str) -> sebbuild.poe_opt_io.StageExtraMeta {
+    let oa_opt: Option<sebbuild.poe_opt_io.StageOptimalityMeta> = match oa_fast_mode {
+        .Some(fm) => .Some(sebbuild.poe_opt_io.StageOptimalityMeta {
+            stage_name: stage_name.clone(),
+            baseline_score: 1.0,
+            checked_passive_1for1: 0i32,
+            checked_support_1swap: 0i32,
+            checked_support_2swap: 0i32,
+            checked_discrete: 0i32,
+            passive_audit_complete: false,
+            support_audit_complete: false,
+            discrete_audit_complete: false,
+            support_2swap_audit_complete: false,
+            locked_node_count: 0i32,
+            ws3_node_count: 0i32,
+            is_provably_local_optimum: false,
+            fast_mode: fm,
+        }),
+        .None => .None,
+    }
+    sebbuild.poe_opt_io.StageExtraMeta {
+        optimality_audit: oa_opt,
+        search_metadata: sebbuild.poe_opt_io.StageSearchMeta {
+            mode: mode.clone(),
+            seed: 20261226i64,
+            elapsed_s: 0.1,
+            selected_armour_archetype: "ev_es",
+            ws_point_cap: 120i32,
+            respec_from_prev: 0i32,
+        },
+        pob2_version: "",
+        violations: Vec.new<str>(),
+        flashy_score: 0.0,
+        flashy_effects: Vec.new<str>(),
+        pob_ehp_verified: .None,
+    }
+}
+
+test "W19B-05 loaded_snapshot_is_fast inspects per-stage optimality_audit.fast_mode and search_metadata.mode" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w19b05_fast_stage_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let safe_out = std.path.join(base_dir, "safe_out")
+        std.sys.Fs.make_dir_all(safe_out)?
+
+        let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        let full_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        let oa_fast_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        let meta_fast_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        for si in 0u64..spec.stages.len() {
+            let st = spec.stages[si]
+            stages.push(make_minimal_stage(st.stage_num, st.name, spec.class_name))
+            full_extras.push(make_stage_extra("full", .Some(false), st.name))
+            let oa_fm = if si == 0u64 { true } else { false }
+            oa_fast_extras.push(make_stage_extra("full", .Some(oa_fm), st.name))
+            let md_mode = if si + 1u64 == spec.stages.len() { " FAST " } else { "full" }
+            meta_fast_extras.push(make_stage_extra(md_mode, .None, st.name))
+        }
+        let full_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: spec.build_id.clone(),
+            display_name: spec.display_name.clone(),
+            class_name: spec.class_name.clone(),
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+            stages: stages,
+        }
+        let loaded_full = sebbuild.poe_opt_io.LoadedResults {
+            results: full_res.clone(),
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: "",
+            export_dir: safe_out.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "full",
+            stage_specs: spec.stages.clone(),
+            stage_extras: full_extras,
+            pob_ehp_verification: .None,
+        }
+        assert !loaded_snapshot_is_fast(loaded_full)
+
+        // 1. Full top-level config, but stage 0 has optimality_audit.fast_mode = true
+        let loaded_oa_fast = loaded_full.clone()
+        loaded_oa_fast.stage_extras = oa_fast_extras
+        assert loaded_snapshot_is_fast(loaded_oa_fast)
+        let oa_json = std.path.join(base_dir, "oa_fast.json")
+        assert write_results_json_atomic_cli(oa_json, loaded_oa_fast) is .Ok(())
+        let oa_reloaded = sebbuild.poe_opt_io.load_results_file_raw(oa_json)?
+        assert loaded_snapshot_is_fast(oa_reloaded)
+
+        let r_oa_upload = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", oa_json.clone(),
+            "--out-dir", safe_out.clone(),
+        ]).view_of())
+        assert r_oa_upload.exit_code == 2u8
+        assert r_oa_upload.stderr.contains("--no-upload")
+
+        let r_oa_builds = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", oa_json,
+            "--out-dir", "builds/chayula_dagger_en",
+            "--no-upload", "--skip-pob-ehp", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_oa_builds.exit_code == 2u8
+        assert r_oa_builds.stderr.contains("protected builds/")
+
+        // 2. Full top-level config, but last stage has search_metadata.mode = " FAST "
+        let loaded_meta_fast = loaded_full.clone()
+        loaded_meta_fast.stage_extras = meta_fast_extras
+        assert loaded_snapshot_is_fast(loaded_meta_fast)
+
+        // 3. Deserialized snapshot with completely absent top-level `config_summary` and a fast stage
+        let missing_cfg_json = std.path.join(base_dir, "missing_cfg_fast.json")
+        let full_meta_fast_text = sebbuild.poe_opt_io.serialize_results_json(loaded_meta_fast)
+        assert full_meta_fast_text.contains("\"config_summary\"")
+        let raw_missing_cfg = std.text.replace(full_meta_fast_text, "\"config_summary\"", "\"removed_config_summary\"")
+        std.sys.Fs.write(missing_cfg_json, std.bytes.of_str(raw_missing_cfg))?
+        let missing_reloaded = sebbuild.poe_opt_io.load_results_file_raw(missing_cfg_json)?
+        assert !missing_reloaded.results.config.is_fast
+        assert loaded_snapshot_is_fast(missing_reloaded)
+
+        let r_mc_upload = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", missing_cfg_json.clone(),
+            "--out-dir", safe_out,
+        ]).view_of())
+        assert r_mc_upload.exit_code == 2u8
+        assert r_mc_upload.stderr.contains("--no-upload")
+
+        let r_mc_builds = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--export-only",
+            "--results-json", missing_cfg_json,
+            "--out-dir", "builds/chayula_dagger_en",
+            "--no-upload", "--skip-pob-ehp", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_mc_builds.exit_code == 2u8
+        assert r_mc_builds.stderr.contains("protected builds/")
+    }
+}
+
+test "W19B-05 output, descendant, and writable results guards protect data/ and docs/ even with --force-overwrite-builds" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w19b05_protect_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.path.join(tmp.path(), "repo")
+        let outside = std.path.join(tmp.path(), "outside")
+        std.sys.Fs.make_dir_all(std.path.join(root, "builds/chayula_dagger_en"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "data"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "docs"))?
+        std.sys.Fs.make_dir_all(outside)?
+
+        let out_file = std.path.join(outside, "target.json")
+        std.sys.Fs.write(out_file, std.bytes.of_str("{}"))?
+        let out_sub = std.path.join(outside, "sub")
+        std.sys.Fs.make_dir_all(out_sub)?
+
+        // Symlinks residing INSIDE data/ and docs/ pointing outside (canonical-parent + leaf check)
+        let link_in_data = std.path.join(root, "data/out_link")
+        std.sys.Fs.symlink(out_sub, link_in_data)?
+        let file_link_in_docs = std.path.join(root, "docs/results_link.json")
+        std.sys.Fs.symlink(out_file, file_link_in_docs)?
+        let dangling_in_docs = std.path.join(root, "docs/dangling_link.json")
+        std.sys.Fs.symlink(std.path.join(outside, "missing.json"), dangling_in_docs)?
+
+        // Symlinks residing OUTSIDE pointing INTO data/ and docs/
+        let to_data_dir = std.path.join(outside, "to_data")
+        std.sys.Fs.symlink(std.path.join(root, "data"), to_data_dir)?
+        let to_docs_dir = std.path.join(outside, "to_docs")
+        std.sys.Fs.symlink(std.path.join(root, "docs"), to_docs_dir)?
+
+        let guard = match make_protected_builds_guard(root, "test") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+
+        // Direct checks reject data/, docs/, trailing slashes, symlinks inside, and symlinks targeting them
+        assert check_path_outside_builds(guard, "--out-dir", "data") is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", "data/") is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", "docs/sub") is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", link_in_data) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", "${link_in_data}/") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", file_link_in_docs) is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", dangling_in_docs) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", to_data_dir) is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", std.path.join(to_docs_dir, "guide.json")) is .Err(_)
+
+        assert check_path_outside_data_docs(guard, "--out-dir", "data/sub") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", "docs") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", link_in_data) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", file_link_in_docs) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", dangling_in_docs) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", to_data_dir) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", std.path.join(to_docs_dir, "guide.json")) is .Err(_)
+
+        // Lookalike prefixes and normal non-fast builds/ pass data/docs guard
+        assert check_path_outside_data_docs(guard, "--out-dir", "data_safe/out") is .Ok(())
+        assert check_path_outside_data_docs(guard, "--out-dir", "docs_safe/out") is .Ok(())
+        assert check_path_outside_data_docs(guard, "--out-dir", "builds/chayula_dagger_en") is .Ok(())
+        assert check_path_outside_builds(guard, "--out-dir", "data_safe/out") is .Ok(())
+        assert check_path_outside_builds(guard, "--out-dir", "docs_safe/out") is .Ok(())
+
+        // Descendant symlinks inside an otherwise safe --out-dir pointing into data/ or docs/
+        let desc_out_data = std.path.join(outside, "desc_data")
+        std.sys.Fs.make_dir_all(desc_out_data)?
+        std.sys.Fs.symlink(std.path.join(root, "data"), std.path.join(desc_out_data, "stages"))?
+        let ua_desc_data = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(desc_out_data),
+            force_overwrite_builds: true,
+        }
+        match validate_output_paths_outside_data_docs(root, ["chayula_dagger"], ua_desc_data, true, "unified optimize") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected data/"),
+        }
+
+        let desc_out_docs = std.path.join(outside, "desc_docs")
+        std.sys.Fs.make_dir_all(std.path.join(desc_out_docs, "pob2"))?
+        std.sys.Fs.symlink(
+            std.path.join(root, "docs/pob_links.json"),
+            std.path.join(desc_out_docs, "pob2/pob_links.json"),
+        )?
+        let ua_desc_docs = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(desc_out_docs),
+            force_overwrite_builds: true,
+        }
+        match validate_output_paths_outside_data_docs(root, ["chayula_dagger"], ua_desc_docs, true, "unified optimize") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected docs/"),
+        }
+
+        // End-to-end full-mode optimize refuses --out-dir data/... and --results-json docs/... even with --force-overwrite-builds
+        let real_root = auto_detect_repo_root()
+        let r_opt_data = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", "data/should_fail",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_opt_data.exit_code == 2u8
+        assert r_opt_data.stderr.contains("protected data/")
+
+        let r_opt_docs_res = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", out_sub.clone(),
+            "--results-json", "docs/should_fail.json",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_opt_docs_res.exit_code == 2u8
+        assert r_opt_docs_res.stderr.contains("protected docs/")
+
+        // End-to-end full-mode --export-only (writable --results-json, no --skip-pob-ehp) refuses data/ and docs/
+        let r_exp_data = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger", "--export-only",
+            "--out-dir", "data/should_fail",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_exp_data.exit_code == 2u8
+        assert r_exp_data.stderr.contains("protected data/")
+
+        let r_exp_docs_res = dispatch_cli(make_args([
+            "--repo-root", real_root,
+            "unified", "chayula_dagger", "--export-only",
+            "--out-dir", out_sub,
+            "--results-json", "docs/should_fail.json",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_exp_docs_res.exit_code == 2u8
+        assert r_exp_docs_res.stderr.contains("protected docs/")
+    }
+}
+
+test "W24A-13 path guard protects root-level VERSION, LICENSE, and AGENTS.md across direct, relative, traversal, and symlink paths" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w24a13_root_files_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.path.join(tmp.path(), "repo")
+        let outside = std.path.join(tmp.path(), "outside")
+        std.sys.Fs.make_dir_all(std.path.join(root, "sub"))?
+        std.sys.Fs.make_dir_all(outside)?
+
+        let version_file = std.path.join(root, "VERSION")
+        let license_file = std.path.join(root, "LICENSE")
+        let agents_file = std.path.join(root, "AGENTS.md")
+        std.sys.Fs.write(version_file, std.bytes.of_str("0.1.0\n"))?
+        std.sys.Fs.write(license_file, std.bytes.of_str("MIT\n"))?
+        std.sys.Fs.write(agents_file, std.bytes.of_str("# Agents\n"))?
+
+        let out_sub = std.path.join(outside, "safe_out")
+        std.sys.Fs.make_dir_all(out_sub)?
+
+        let link_to_version = std.path.join(outside, "link_to_version")
+        std.sys.Fs.symlink(version_file, link_to_version)?
+        let link_to_license = std.path.join(outside, "link_to_license")
+        std.sys.Fs.symlink(license_file, link_to_license)?
+        let link_to_agents = std.path.join(outside, "link_to_agents")
+        std.sys.Fs.symlink(agents_file, link_to_agents)?
+
+        let guard = match make_protected_builds_guard(root, "test") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+
+        // Direct, relative, traversal, and symlink targets rejected by all guard modes
+        match check_path_outside_data_docs(guard, "--results-json", "VERSION") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected VERSION"),
+        }
+        match check_path_outside_data_docs(guard, "--results-json", "LICENSE") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected LICENSE"),
+        }
+        match check_path_outside_data_docs(guard, "--results-json", "AGENTS.md") {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+        assert check_path_outside_data_docs(guard, "--results-json", "./VERSION") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", "sub/../AGENTS.md") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", "nonexistent/../LICENSE") is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", link_to_version) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", link_to_license) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", link_to_agents) is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", "VERSION") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", "./VERSION") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", "sub/../AGENTS.md") is .Err(_)
+        assert check_path_outside_builds(guard, "--results-json", link_to_version) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", link_to_version) is .Err(_)
+
+        // Lookalike filenames outside protected root files remain allowed
+        assert check_path_outside_data_docs(guard, "--results-json", "VERSION.bak") is .Ok(())
+        assert check_path_outside_data_docs(guard, "--results-json", "LICENSE_copy") is .Ok(())
+        assert check_path_outside_data_docs(guard, "--results-json", "AGENTS.md.tmp") is .Ok(())
+
+        // Symlink inside repo root at VERSION pointing to an outside file is still rejected (lex check)
+        let lex_tmp = std.r#test.TempDir.with_prefix("sebbuild_w24a13_lex_sym_")?
+        defer std.r#test.TempDir.close_quiet(move lex_tmp)
+        let lex_root = std.path.join(lex_tmp.path(), "repo")
+        let lex_outside = std.path.join(lex_tmp.path(), "outside.json")
+        std.sys.Fs.make_dir_all(lex_root)?
+        std.sys.Fs.write(lex_outside, std.bytes.of_str("{}"))?
+        std.sys.Fs.symlink(lex_outside, std.path.join(lex_root, "VERSION"))?
+        let lex_guard = match make_protected_builds_guard(lex_root, "test") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+        assert check_path_outside_data_docs(lex_guard, "--results-json", "VERSION") is .Err(_)
+        assert check_path_outside_data_docs(lex_guard, "--results-json", lex_outside) is .Err(_)
+
+        // End-to-end CLI checks against the real repo root (even with --force-overwrite-builds)
+        let real_root = auto_detect_repo_root()
+        let real_root_abs = try {
+            std.sys.Fs.resolve(real_root)?
+        } catch {
+            std.sys.IoError { .. } => real_root.clone(),
+        }
+        let real_version_sym = std.path.join(outside, "real_version_link")
+        std.sys.Fs.symlink(std.path.join(real_root_abs, "VERSION"), real_version_sym)?
+
+        let r_ver = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", out_sub.clone(),
+            "--results-json", "VERSION",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_ver.exit_code == 2u8
+        assert r_ver.stderr.contains("protected VERSION")
+
+        let r_lic = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", out_sub.clone(),
+            "--results-json", "LICENSE",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_lic.exit_code == 2u8
+        assert r_lic.stderr.contains("protected LICENSE")
+
+        let r_agents = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", out_sub.clone(),
+            "--results-json", "AGENTS.md",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_agents.exit_code == 2u8
+        assert r_agents.stderr.contains("protected AGENTS.md")
+
+        let r_dot_ver = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--fast", "--no-upload",
+            "--out-dir", "./VERSION",
+        ]).view_of())
+        assert r_dot_ver.exit_code == 2u8
+        assert r_dot_ver.stderr.contains("protected VERSION")
+
+        let r_trav_agents = dispatch_cli(make_args([
+            "--repo-root", real_root.clone(),
+            "unified", "chayula_dagger",
+            "--out-dir", "sub/../AGENTS.md",
+            "--no-upload", "--force-overwrite-builds",
+        ]).view_of())
+        assert r_trav_agents.exit_code == 2u8
+        assert r_trav_agents.stderr.contains("protected AGENTS.md")
+
+        let r_sym_ver = dispatch_cli(make_args([
+            "--repo-root", real_root,
+            "unified", "chayula_dagger",
+            "--fast", "--no-upload",
+            "--out-dir", out_sub,
+            "--results-json", real_version_sym,
+        ]).view_of())
+        assert r_sym_ver.exit_code == 2u8
+        assert r_sym_ver.stderr.contains("protected VERSION")
+    }
+}
+
+test "W25A-11 standalone --audit-only exposes effective fast_mode provenance" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
+            .Some(s) => s,
+            .None => {
+                assert false
+                return ()
+            },
+        }
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w25a11_audit_fast_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let out_dir = std.path.join(base_dir, "out")
+        std.sys.Fs.make_dir_all(out_dir)?
+
+        let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+        let full_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        let oa_fast_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        let meta_fast_extras = Vec.new<sebbuild.poe_opt_io.StageExtraMeta>()
+        for si in 0u64..spec.stages.len() {
+            let st = spec.stages[si]
+            stages.push(make_minimal_stage(st.stage_num, st.name, spec.class_name))
+            full_extras.push(make_stage_extra("full", .Some(false), st.name))
+            let oa_fm = si == 0u64
+            oa_fast_extras.push(make_stage_extra("full", .Some(oa_fm), st.name))
+            let md_mode = if si + 1u64 == spec.stages.len() { "fast" } else { "full" }
+            meta_fast_extras.push(make_stage_extra(md_mode, .Some(false), st.name))
+        }
+        let full_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: sebbuild.poe_opt_io.UNIFIED_SCHEMA_VERSION,
+            build_id: spec.build_id.clone(),
+            display_name: spec.display_name.clone(),
+            class_name: spec.class_name.clone(),
+            tree_root: spec.tree_root,
+            config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+            stages: stages.clone(),
+        }
+        let loaded_full = sebbuild.poe_opt_io.LoadedResults {
+            results: full_res,
+            allowed_ascendancies: spec.allowed_ascendancies.clone(),
+            allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+            dual_wield_allowed: spec.dual_wield_allowed,
+            default_armour_archetypes: ["ev_es"],
+            locale: "en",
+            export_locale: "en",
+            results_path: "",
+            export_dir: out_dir.clone(),
+            build_dir: spec.build_dir.clone(),
+            config_mode: "full",
+            stage_specs: spec.stages.clone(),
+            stage_extras: full_extras,
+            pob_ehp_verification: .None,
+        }
+
+        // 1. Full-mode snapshot reports fast_mode=false and emits no provenance warning
+        let full_json = std.path.join(base_dir, "full_res.json")
+        assert write_results_json_atomic_cli(full_json, loaded_full) is .Ok(())
+        let r_full_j = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--json",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", full_json.clone(),
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_full_j.stdout.contains("\"fast_mode\":false")
+        assert !r_full_j.stdout.contains("\"fast_mode\":true")
+        assert !r_full_j.stderr.contains("[FAST MODE SNAPSHOT]")
+
+        let r_full_txt = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", full_json,
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_full_txt.stdout.contains("\"fast_mode\": false")
+        assert !r_full_txt.stderr.contains("[FAST MODE SNAPSHOT]")
+
+        // 2. Top-level mode="fast" snapshot reports fast_mode=true and prints notice
+        let loaded_top_fast = loaded_full.clone()
+        loaded_top_fast.results.config = sebbuild.poe_types.OptimizerConfig.fast()
+        loaded_top_fast.config_mode = "fast"
+        let top_fast_json = std.path.join(base_dir, "top_fast_res.json")
+        assert write_results_json_atomic_cli(top_fast_json, loaded_top_fast) is .Ok(())
+        let r_top_j = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--json",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", top_fast_json.clone(),
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_top_j.stdout.contains("\"fast_mode\":true")
+        assert r_top_j.stdout.contains("\"passed\":")
+        assert r_top_j.stdout.contains("\"findings\":[")
+
+        let r_top_txt = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", top_fast_json,
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_top_txt.stdout.contains("\"fast_mode\": true")
+        assert r_top_txt.stderr.contains("[FAST MODE SNAPSHOT]")
+
+        // 3. Full top-level config with single-stage optimality_audit.fast_mode=true
+        let loaded_oa_fast = loaded_full.clone()
+        loaded_oa_fast.stage_extras = oa_fast_extras
+        let oa_fast_json = std.path.join(base_dir, "oa_fast_res.json")
+        assert write_results_json_atomic_cli(oa_fast_json, loaded_oa_fast) is .Ok(())
+        let oa_reloaded = sebbuild.poe_opt_io.load_results_file_raw(oa_fast_json)?
+        assert !oa_reloaded.results.config.is_fast
+        assert oa_reloaded.config_mode == "full"
+
+        let r_oa_j = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--json",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", oa_fast_json.clone(),
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_oa_j.stdout.contains("\"fast_mode\":true")
+
+        let r_oa_txt = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", oa_fast_json,
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_oa_txt.stdout.contains("\"fast_mode\": true")
+        assert r_oa_txt.stderr.contains("[FAST MODE SNAPSHOT]")
+
+        // 4. Full top-level config with single-stage search_metadata.mode="fast"
+        let loaded_meta_fast = loaded_full.clone()
+        loaded_meta_fast.stage_extras = meta_fast_extras
+        let meta_fast_json = std.path.join(base_dir, "meta_fast_res.json")
+        assert write_results_json_atomic_cli(meta_fast_json, loaded_meta_fast) is .Ok(())
+        let meta_reloaded = sebbuild.poe_opt_io.load_results_file_raw(meta_fast_json)?
+        assert !meta_reloaded.results.config.is_fast
+        assert meta_reloaded.config_mode == "full"
+
+        let r_meta_j = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--audit-only", "--json",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", meta_fast_json.clone(),
+            "--out-dir", out_dir.clone(),
+        ]).view_of())
+        assert r_meta_j.stdout.contains("\"fast_mode\":true")
+
+        let r_meta_txt = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--audit-only",
+            "--no-upload", "--skip-pob-ehp",
+            "--results-json", meta_fast_json,
+            "--out-dir", out_dir,
+        ]).view_of())
+        assert r_meta_txt.stdout.contains("\"fast_mode\": true")
+        assert r_meta_txt.stderr.contains("[FAST MODE SNAPSHOT]")
+    }
+}
+
+test "W27A-09 path guard checks both lexically-normalized and symlink-resolved paths" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w27a09_lex_sym_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let root = std.path.join(tmp.path(), "repo")
+        let outside = std.path.join(tmp.path(), "outside")
+        std.sys.Fs.make_dir_all(std.path.join(root, "builds"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "data"))?
+        std.sys.Fs.make_dir_all(std.path.join(root, "docs"))?
+        std.sys.Fs.make_dir_all(outside)?
+        std.sys.Fs.write(std.path.join(root, "AGENTS.md"), std.bytes.of_str("# Agents\n"))?
+        std.sys.Fs.write(std.path.join(root, "LICENSE"), std.bytes.of_str("MIT\n"))?
+        std.sys.Fs.write(std.path.join(root, "VERSION"), std.bytes.of_str("0.1.0\n"))?
+
+        // Symlink inside repo pointing outside: `repo/link/../builds/probe`
+        // resolves canonically to `tmp/builds/probe` but collapses lexically to `repo/builds/probe`.
+        let link = std.path.join(root, "link")
+        std.sys.Fs.symlink(outside, link)?
+
+        // Symlink outside pointing to repo, plus symlink inside repo pointing to builds/
+        let to_repo = std.path.join(outside, "to_repo")
+        std.sys.Fs.symlink(root, to_repo)?
+        let builds_alias = std.path.join(root, "builds_alias")
+        std.sys.Fs.symlink(std.path.join(root, "builds"), builds_alias)?
+        let to_builds = std.path.join(outside, "to_builds")
+        std.sys.Fs.symlink(std.path.join(root, "builds"), to_builds)?
+
+        let guard = match make_protected_builds_guard(root, "test") {
+            .Ok(g) => g,
+            .Err(_) => {
+                assert false
+                return ()
+            },
+        }
+
+        let lex_builds = "${link}/../builds/probe"
+        let lex_builds_rel = "link/../builds/probe"
+        let lex_builds_slash = "${link}/../builds/"
+        let lex_agents = "${link}/../AGENTS.md"
+        let lex_agents_rel = "link/../AGENTS.md"
+        let lex_data = "${link}/../data/probe"
+        let lex_docs = "${link}/../docs/probe"
+        let lex_license = "${link}/../LICENSE"
+        let lex_version = "${link}/../VERSION"
+        let lex_root = "${link}/.."
+        let lex_via_repo_alias = "${to_repo}/link/../builds/probe"
+        let lex_via_builds_alias = "${link}/../builds_alias/probe"
+        let sym_trav_agents = "${to_builds}/../AGENTS.md"
+        let safe_lex = "${link}/../safe_out"
+
+        match check_path_outside_builds(guard, "--out-dir", lex_builds) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+        assert check_path_outside_builds(guard, "--out-dir", lex_builds_rel) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", lex_builds_slash) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", lex_builds) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", lex_builds_rel) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", lex_root) is .Err(_)
+
+        match check_path_outside_builds(guard, "--results-json", lex_agents) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+        match check_path_outside_data_docs(guard, "--results-json", lex_agents) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+        assert check_path_outside_builds(guard, "--results-json", lex_agents_rel) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", lex_agents_rel) is .Err(_)
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", lex_agents) is .Err(_)
+
+        assert check_path_outside_data_docs(guard, "--out-dir", lex_data) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--out-dir", lex_docs) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", lex_license) is .Err(_)
+        assert check_path_outside_data_docs(guard, "--results-json", lex_version) is .Err(_)
+
+        // Canonicalization of the lexically-collapsed path catches repo/builds aliases
+        assert check_path_outside_builds(guard, "--out-dir", lex_via_repo_alias) is .Err(_)
+        assert check_path_outside_builds(guard, "--out-dir", lex_via_builds_alias) is .Err(_)
+
+        // Symlink-resolved canonical check still rejects symlink traversal into protected paths
+        match check_path_outside_data_docs(guard, "--results-json", sym_trav_agents) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+
+        // Safe traversal outside all protected paths remains allowed
+        assert check_path_outside_builds(guard, "--out-dir", safe_lex) is .Ok(())
+        assert check_scratch_path_outside_protected(guard, "SEBBUILD_SCRATCH_DIR", safe_lex) is .Ok(())
+
+        // Public guard entrypoints reject SEBBUILD_SCRATCH_DIR, --out-dir, and --results-json
+        let safe_out = std.path.join(outside, "safe_out")
+        std.sys.Fs.make_dir_all(safe_out)?
+        let ua_safe = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(safe_out.clone()),
+        }
+        match validate_fast_output_paths_with_scratch(root, ["chayula_dagger"], ua_safe, .Some(lex_builds.clone())) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+        let ua_out = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(lex_builds.clone()),
+        }
+        match validate_fast_output_paths_with_scratch(root, ["chayula_dagger"], ua_out, .Some(safe_out.clone())) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+        let ua_res = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(safe_out.clone()),
+            results_json: .Some(lex_builds),
+        }
+        match validate_fast_output_paths_with_scratch(root, ["chayula_dagger"], ua_res, .Some(safe_out.clone())) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected builds/"),
+        }
+        let ua_agents = UnifiedArgs {
+            target: "chayula_dagger",
+            stage_tokens: [],
+            out_dir: .Some(safe_out.clone()),
+            results_json: .Some(lex_agents),
+        }
+        match validate_fast_output_paths_with_scratch(root, ["chayula_dagger"], ua_agents, .Some(safe_out)) {
+            .Ok(()) => assert false,
+            .Err(msg) => assert msg.contains("protected AGENTS.md"),
+        }
+    }
+}
+
+test "R27 Code 5 #1 --export-only refuses --results-json colliding with export outputs" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let src_results = std.path.join(
+            std.path.join(root, "builds"),
+            std.path.join("chayula_dagger_en", "chayula_dagger_unified_results.json"),
+        )
+        let original = std.sys.Fs.read_text(src_results)?
+
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w31a09_export_collide_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let out_dir = std.path.join(base_dir, "out")
+        let sub_dir = std.path.join(out_dir, "sub")
+        let ext_dir = std.path.join(base_dir, "ext")
+        std.sys.Fs.make_dir_all(sub_dir)?
+        std.sys.Fs.make_dir_all(ext_dir)?
+
+        let manifest_input = std.path.join(out_dir, "manifest.json")
+        std.sys.Fs.write(manifest_input, std.bytes.of_str(original))?
+
+        // Exact R27 Code 5 #1 repro: --results-json "$D/manifest.json" with --out-dir "$D"
+        let r_direct = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only", "--stage", "9",
+            "--no-upload", "--skip-pob-ehp",
+            "--out-dir", out_dir.clone(),
+            "--results-json", manifest_input.clone(),
+        ]).view_of())
+        assert r_direct.exit_code == 2u8
+        assert r_direct.stderr.contains("--results-json")
+        assert r_direct.stderr.contains("manifest.json")
+        assert std.sys.Fs.read_text(manifest_input)? == original
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "stages"))?)
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "pob2"))?)
+
+        // Symlink alias pointing to "$D/manifest.json"
+        let alias_to_manifest = std.path.join(base_dir, "alias_results.json")
+        std.sys.Fs.symlink(manifest_input, alias_to_manifest)?
+        let r_symlink = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--export-only", "--stage", "9",
+            "--no-upload", "--skip-pob-ehp",
+            "--out-dir", out_dir.clone(),
+            "--results-json", alias_to_manifest.clone(),
+        ]).view_of())
+        assert r_symlink.exit_code == 2u8
+        assert r_symlink.stderr.contains("manifest.json")
+        assert std.sys.Fs.read_text(manifest_input)? == original
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "stages"))?)
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "pob2"))?)
+
+        // Symlinked out_dir pointing to "$D", plus `..` traversal and symlinked `..` traversal
+        let out_link = std.path.join(base_dir, "out_link")
+        std.sys.Fs.symlink(out_dir, out_link)?
+        let ext_link_in_out = std.path.join(out_dir, "ext_link")
+        std.sys.Fs.symlink(ext_dir, ext_link_in_out)?
+
+        assert validate_results_json_not_overwritten_by_export(manifest_input, out_link) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export("${sub_dir}/../manifest.json", out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export("${ext_link_in_out}/../manifest.json", out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export(std.path.join(out_dir, "audit_report.json"), out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export(std.path.join(out_dir, "pob_ehp_report.json"), out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export(std.path.join(std.path.join(out_dir, "stages"), "foo.json"), out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export(std.path.join(std.path.join(out_dir, "pob2"), "pob_links.json"), out_dir) is .Err(_)
+
+        // Symlinked `<out_dir>/stages` pointing to `ext_dir` catches files inside `ext_dir`
+        let stages_link = std.path.join(out_dir, "stages")
+        std.sys.Fs.symlink(ext_dir, stages_link)?
+        assert validate_results_json_not_overwritten_by_export(std.path.join(ext_dir, "results.json"), out_dir) is .Err(_)
+
+        // Normal layout and non-colliding sibling names remain allowed
+        assert validate_results_json_not_overwritten_by_export(std.path.join(out_dir, "chayula_dagger_unified_results.json"), out_dir) is .Ok(())
+        assert validate_results_json_not_overwritten_by_export(std.path.join(out_dir, "stages_backup.json"), out_dir) is .Ok(())
+        assert validate_results_json_not_overwritten_by_export(std.path.join(std.path.join(out_dir, "pob2_backup"), "results.json"), out_dir) is .Ok(())
+    }
+}
+
+test "import takes files and an optional folder" {
+    match parse_cli(make_args(["import", "a.xml", "--out-dir", "back", "b.xml", "--json"]).view_of())?.command {
+        .Import { args } => { assert args.paths == ["a.xml", "b.xml"] && args.out_dir == .Some("back") && args.as_json },
+        _ => { assert false },
+    }
+    match parse_cli(make_args(["import", "--no-sim", "a.xml"]).view_of())?.command {
+        .Import { args } => { assert args.no_sim && args.paths == ["a.xml"] },
+        _ => { assert false },
+    }
+    assert_parse_fails(make_args(["import", "--json"]).view_of())
+}

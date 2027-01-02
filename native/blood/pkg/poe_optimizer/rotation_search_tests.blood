@@ -1,0 +1,164 @@
+namespace sebbuild.poe_optimizer
+
+test "rotation search retains the item grant and shared mapping alternative on the same weapons" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64]
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = saved.results.stages[9u64].state
+        let snap = build_eval_snapshot(world, spec, stage, st, eval_state(world, spec, stage, st))
+        let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, true)
+        let .Some(seed) = shared_eviscerate_seed(world, spec, stage, st, ctx) else { assert false; return }
+        let pair = granted_clear_cores(world, spec, stage, seed)[0u64].clone()
+        let bars = Vec.new<sebbuild.poe_types.BuildState>()
+        let n = search_rotations(world, spec, stage, pair, eval_state(world, spec, stage, pair), .None, true, mut bars)
+        assert n > 0u64
+        let seen = std.Set.new<str>()
+        let shared = false
+        let split = false
+        for t in bars.view_of() {
+            let key = sebbuild.poe_opt_io.serialize_build_state_json(t)
+            assert !seen.contains(key)
+            seen.insert(key)
+            assert t.primary_boss_skill == "Eviscerate"
+            let clear = sebbuild.poe_sim.primary_weapon_mask(t, false)
+            if t.primary_clear_skill == "Infernal Step" {
+                assert clear == 2u8
+                for eq in t.skills.view_of() {
+                    if eq.name == "Infernal Step" { assert eq.granted_by_item && eq.gem_lv == 13i32; split = true }
+                }
+            } else {
+                assert t.primary_clear_skill == "Eviscerate"
+                let count = 0i32
+                for eq in t.skills.view_of() {
+                    if eq.name == "Eviscerate" { count += 1i32 }
+                    if eq.name == "Rending Dash" && (eq.weapon_sets_mask & clear) != 0u8 { shared = true }
+                }
+                assert count == 1i32
+            }
+        }
+        assert shared && split
+    }
+}
+
+test "the pack sample credits partial rare damage but cannot certify sustain or outrank a faster more varied finalist" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[6u64]
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = saved.results.stages[6u64].state
+        let gear = sebbuild.poe_sim.prepare_gear(world, st)
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let probe = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, st, gear, mut memo)
+        // Each layout was fought, but far fewer packs than a finished stage needs.
+        assert probe.clear_timeline.min_ordinary_packs > 0i32 && probe.clear_timeline.min_ordinary_packs < 15i32
+        let wave = probe.exp_timeline.clone()
+        wave.targets_killed = 0i32
+        wave.hits_per_s = 1.0
+        wave.oom_events = 0i32
+        wave.min_mana_pct = 1.0
+        wave.life_ok = true
+        wave.self_drain_ok = true
+        wave.es_cost_ok = true
+        wave.ward_cost_ok = true
+        wave.dps = 5000.0
+        assert mapping_progress(wave) == 5000.0
+        assert !sebbuild.poe_sim.sustain_cases(stage)[12u64].passes(wave)
+        wave.oom_events = 1i32
+        assert mapping_progress(wave) == 0.0
+
+        // A faster build that is more comfortable than asked does not drop a stronger one,
+        // the same build without a useless link does.
+        let varied = probe.clone()
+        varied.clear_timeline.min_ordinary_packs = 60i32
+        varied.clear_timeline.ordinary_duration_s = 2400.0
+        varied.fun_criteria_met = 7i32
+        let stronger = varied.clone()
+        stronger.clear_timeline.ordinary_duration_s = 2500.0
+        stronger.fun_criteria_met = 5i32
+        let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {},
+            keys: [], measured: [varied, stronger], compare_mapping: true }
+        assert !mapping_dominated(pool, [2i32, 2i32], 1u64) && !mapping_dominated(pool, [2i32, 2i32], 0u64)
+        pool.active_refits.push((1u64, 0u64))
+        assert mapping_dominated(pool, [2i32, 2i32], 1u64) && !mapping_dominated(pool, [1i32, 2i32], 1u64)
+    }
+}
+
+@timeout(ms: 240000)
+test "mapping contest still fits attacks when the boss gem is bound to both weapon sets" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        spec.off_hand_classes = []
+        let stage = spec.stages[7u64].clone()
+        // The committed pack predates the current whole-build budget.
+        stage.tier = .Chase
+        stage.budget_cap_div = .None
+        // One attack covers the binding and the task order.
+        stage.allowed_clear_skills = ["Blade of Night"]
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = saved.results.stages[7u64].state
+        for i in 0u64..st.skills.len() {
+            if st.skills[i].name == st.primary_boss_skill { st.skills[i].weapon_sets_mask = 3u8 }
+            // The pack also wears supports the game has since removed.
+            let kept = Vec.new<str>()
+            for name in st.skills[i].supports.view_of() {
+                let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+                if world.gems.supports[id.to_u64()].obtainable_in_101 { kept.push(name.clone()) }
+            }
+            st.skills[i].support_ids = sync_skill_support_ids(world.gems, kept.view_of())
+            st.skills[i].supports = kept
+        }
+        let score = eval_state(world, spec, stage, st)
+        let serial = Vec.new<sebbuild.poe_types.BuildState>()
+        let parallel = Vec.new<sebbuild.poe_types.BuildState>()
+        let n = search_mapping_rotations(world, spec, stage, st, score, .None, [], 1u64, mut serial)
+        assert n > 0u64 && !serial.is_empty()
+        assert search_mapping_rotations(world, spec, stage, st, score, .None, [], 4u64, mut parallel) == n
+        assert parallel.len() == serial.len()
+        for i in 0u64..serial.len() {
+            assert sebbuild.poe_opt_io.serialize_build_state_json(serial[i]) == sebbuild.poe_opt_io.serialize_build_state_json(parallel[i])
+            assert serial[i].primary_clear_skill == "Blade of Night"
+        }
+        // Shroud reaches the full replays with the attack it opens for, on the same set.
+        let opened = false
+        for s in serial.view_of() {
+            let set = sebbuild.poe_sim.primary_weapon_mask(s, false)
+            for sk in s.skills.view_of() {
+                if sk.name == "Shroud" && sk.enabled && (sk.weapon_sets_mask & set) != 0u8 { opened = true }
+            }
+        }
+        assert opened
+    }
+}
+
+test "A stage's main clear skill does not narrow its helpers" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let st = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?.results.stages[7u64].state
+        let stage = spec.stages[7u64]
+        let offered = Vec.new<Vec<str>>()
+        for main in ["Cyclone", "Eviscerate"] {
+            let limited = stage.clone()
+            limited.allowed_clear_skills = [main.clone()]
+            let r = eval_state(world, spec, limited, st)
+            let snap = build_eval_snapshot(world, spec, limited, st, r)
+            let names = Vec.new<str>()
+            for id in build_skill_opt_ctx(world, spec, limited, st, snap, false).utility_skill_ids.view_of() { names.push(world.gems.skills[id.to_u64()].name.clone()) }
+            for id in build_spirit_opt_ctx(world, spec, limited, st, snap, r, false).pool_skill_ids.view_of() { names.push(world.gems.skills[id.to_u64()].name.clone()) }
+            offered.push(names)
+        }
+        assert offered[0u64] == offered[1u64]
+        // What ladder builds wear around these attacks.
+        for name in ["Engage", "Infernal Cry", "Sandblast", "Slicing Winds", "War Banner", "Scavenged Plating", "Herald of Blood", "Herald of Ash"] {
+            assert offered[0u64].contains(name)
+        }
+    }
+}

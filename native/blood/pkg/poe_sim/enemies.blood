@@ -1,0 +1,39 @@
+// The enemies every build is measured on. Values the owner decided are marked with the date.
+namespace sebbuild.poe_sim
+
+/// Level of the monsters in Clear and Expedition (owner, 2027-01-02). Tier 15 maps are 79,
+/// Tier 16 are 80, and an irradiated and corrupted one is 82. A campaign area has the character's level.
+pub fn monster_level(stage: sebbuild.poe_types.StageSpec) -> i32 {
+    match stage.tier {
+        .Campaign => campaign_level(stage.char_lv),
+        .Early => 74i32,
+        .Mid => 79i32,
+        .Late => 80i32,
+        .Chase => 82i32,
+    }
+}
+
+fn campaign_level(char_lv: i32) -> i32 { std.num.clamp(char_lv, 1i32, 68i32) }
+
+// Damage of all types in one attack of an ordinary boss, in monster damage: PoB2 0.28
+// Modules/Data.lua:310 and Modules/ConfigOptions.lua:2056.
+const BOSS_ATTACK: f64 = 1.5 * 4.0
+
+/// The EHP a build keeps even in the worst second of a fight: half of what its stage
+/// asks for (owner, 2027-01-02). The acts ask for none, so there it is what an ordinary boss of
+/// the act deals in that second.
+/// Assumption: the values of the acts.
+pub fn worst_second_floor(stage: sebbuild.poe_types.StageSpec) -> f64 {
+    if !stage.is_campaign() { return 0.5 * stage.min_pob_ehp }
+    let level = sebbuild.poe_mechanics.clamp_monster_level(monster_level(stage))
+    sebbuild.poe_mechanics.MONSTER_DAMAGE_TABLE[level] * BOSS_ATTACK / sebbuild.combat_sim.ENEMY_ATTACK_S
+}
+
+// Expedition monsters against those of Clear (owner, 2027-01-02).
+const WAVE_LIFE: f64 = 4.0
+const WAVE_ARMOUR: f64 = 1.75
+const WAVE_RES: [f64; 5] = [0.0, 0.75, 0.75, 0.75, 0.50]
+
+// Every boss, those of the campaign included. No Chaos Resistance, as in PoB2 0.28
+// Modules/ConfigOptions.lua:2047 (owner, 2027-01-02).
+const BOSS_RES: [f64; 5] = [0.0, 0.50, 0.50, 0.50, 0.0]

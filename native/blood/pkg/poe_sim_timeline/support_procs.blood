@@ -1,0 +1,626 @@
+// Modular timeline handlers for Wave 2A Shard W2-R3 regular support gems:
+// Charges, Glory, Rage, Darkness, Cull, Kill-Buff, Flask, Runic Ward,
+// Explosions, Warcry/Curse/Mark triggers, and Projectile/Ammo geometry.
+//
+// Every numeric table is extracted directly from PoB2 0.28 GGPK Data/Skills/*.lua
+// (sup_str.lua / sup_dex.lua / sup_int.lua) and matches data/poe2db_1.0/supports_1.0.1.json.
+namespace sebbuild.poe_sim_timeline
+
+// TriggeredBattershoutExplosionPlayer (sup_str.lua): average of [min, max] Physical damage, lv 1..40.
+priv const BATTERSHOUT_BASE_AVG: [f64; 40] = [
+    4.0, 6.5, 10.5, 15.0, 20.0, 26.0, 32.5, 40.0, 48.5, 58.0,
+    69.0, 81.5, 95.5, 111.5, 130.0, 151.0, 175.0, 201.5, 233.0, 268.5,
+    309.5, 356.5, 410.0, 472.0, 543.0, 625.0, 719.5, 828.5, 955.0, 1101.0,
+    1270.5, 1467.5, 1696.0, 1961.5, 2271.5, 2633.5, 3056.5, 3551.0, 4131.0, 4811.5,
+]
+
+// TriggeredCorruptingCryPlayer (sup_str.lua): Corrupted Blood amount inflicted, lv 1..40.
+priv const CORRUPTING_CRY_CB: [f64; 40] = [
+    13.0, 24.0, 41.0, 60.0, 82.0, 108.0, 138.0, 173.0, 213.0, 259.0,
+    314.0, 377.0, 450.0, 536.0, 636.0, 752.0, 889.0, 1049.0, 1237.0, 1458.0,
+    1717.0, 2023.0, 2385.0, 2811.0, 3317.0, 3916.0, 4628.0, 5475.0, 6485.0, 7691.0,
+    9134.0, 10863.0, 12940.0, 15438.0, 18448.0, 22084.0, 26483.0, 31816.0, 38296.0, 46183.0,
+]
+
+// TriggeredDecayingHexPlayer (sup_int.lua): base_decay_to_inflict_per_minute / 60, lv 1..40.
+priv const DECAYING_HEX_DPS: [f64; 40] = [
+    4.1, 5.97, 8.63, 11.68, 15.17, 19.15, 23.72, 28.92, 34.85, 41.67,
+    49.43, 58.35, 68.57, 80.28, 93.72, 109.18, 126.95, 147.42, 171.02, 198.27,
+    229.73, 266.15, 308.33, 357.27, 414.1, 480.18, 557.17, 646.93, 751.77, 874.37,
+    1017.97, 1186.42, 1384.32, 1617.17, 1891.55, 2215.38, 2598.22, 3051.52, 3589.13, 4227.78,
+]
+
+// TriggeredWastingHexPlayer (sup_int.lua): (5000 + base_chaos_damage_to_deal_per_minute) / 60, lv 1..40.
+priv const WASTING_HEX_DPS: [f64; 40] = [
+    89.27, 91.97, 95.83, 100.25, 105.28, 111.07, 117.65, 125.18, 133.78, 143.63,
+    154.9, 167.78, 182.57, 199.52, 218.98, 241.35, 267.08, 296.72, 330.87, 370.28,
+    415.85, 468.55, 529.62, 600.43, 682.68, 778.35, 889.75, 1019.67, 1171.4, 1348.87,
+    1556.72, 1800.53, 2086.95, 2423.97, 2821.1, 3289.82, 3843.92, 4500.02, 5278.13, 6202.5,
+]
+
+const MAX_DELAYED_BOUNTY: u64 = 16u64
+const MAX_HONED_STACKS: u64 = 8u64
+
+@derive(Eq)
+pub struct SupportProcConfig {
+    // Charges / Glory / Rage / Darkness
+    pub break_endurance: bool = false,          // Break Endurance (10% surpassing EC per Power on Full Armour Break)
+    pub glory_on_kill: f64 = 0.0,               // Glorious Carnage
+    pub darkness_to_rage_pct: f64 = 0.0,        // Inner Rage
+    pub dark_torture_cost: f64 = 0.0,           // Dark Torture
+    pub dark_torture_less_eff_pct: f64 = 0.0,   // Dark Torture (-30%)
+    // Cull & Kill buffs
+    pub life_on_cull_pct: f64 = 0.0,            // Life Drain (over 4s)
+    pub thrill_kill_extra_light_pct: f64 = 0.0, // Thrill of the Kill I/II
+    pub thrill_kill_dur_s: f64 = 0.0,
+    pub thrill_kill_shock_inc_pct: f64 = 0.0,   // Thrill of the Kill II
+    pub honed_edge_phys_pct: f64 = 0.0,         // Sharpened Blades
+    pub honed_edge_dur_s: f64 = 0.0,
+    pub honed_edge_max_stacks: i32 = 0i32,
+    pub primary_slices: bool = false,           // Skill has KillingBlowsSliceEnemies
+    pub tear_double_kill_pct: f64 = 0.0,        // Tear
+    // Flask & Remnant & Runic Ward
+    pub ambrosia_consume_pct: f64 = 0.0,        // Ambrosia I/II
+    pub ambrosia_light_per_charge_pct: f64 = 0.0,
+    pub bounty_charges_on_kill: f64 = 0.0,      // Bounty immediate
+    pub bounty_charges_delayed: f64 = 0.0,      // Bounty after 4s
+    pub ward_cost_pct_of_cost: f64 = 0.0,       // Runic Extraction / Scouring Flame
+    pub ward_cost_pct_of_max: f64 = 0.0,        // Runic Infusion
+    pub added_phys_pct_ward_cost: f64 = 0.0,    // Runic Infusion
+    pub verisium_remnant_on_kill_pct: f64 = 0.0,// Runic Extraction
+    pub fist_kalguur_ward_pct_of_cost: f64 = 0.0,// Fist Of Kalguur
+    pub fist_kalguur_extra_phys_pct: f64 = 0.0, // Fist Of Kalguur
+    // Movement Voltaic Charge
+    pub volt_gain_per_m: f64 = 0.0,             // Volt
+    pub volt_max_charge: f64 = 0.0,
+    pub volt_light_per_10_pct: f64 = 0.0,
+    pub volt_chains_per_40: i32 = 0i32,
+    // Explosions / Poison burst
+    pub impact_shockwave: bool = false,         // Impact Shockwave (1.5m non-stunning aftershock on Heavy Stun)
+    pub bone_shrapnel: bool = false,            // Bone Shrapnel (2.0m phys 25% max life on killing Pinned enemy)
+    pub bursting_plague_store_pct: f64 = 0.0,   // Bursting Plague
+    pub bursting_plague_cap_pct: f64 = 0.0,
+    // Warcry / Curse / Mark support triggers
+    pub battershout: bool = false,              // Battershout
+    pub corrupting_cry: bool = false,           // Corrupting Cry I/II
+    pub warcry_gem_lv: i32 = 1i32,
+    pub abide_hex_more_dur_pct: f64 = 0.0,      // Abiding Hex
+    pub decaying_hex: bool = false,             // Decaying Hex
+    pub wasting_hex: bool = false,              // Wasting Hex
+    pub curse_gem_lv: i32 = 1i32,
+    pub curse_chaos_res: f64 = 0.0,
+    pub charged_mark: bool = false,             // Charged Mark (6s Shocked Ground on Mark activate)
+}
+
+@derive(Eq)
+pub struct SupportProcState {
+    // Life Drain 4s rolling recovery queue
+    pub life_drain_rate: f64 = 0.0,
+    pub life_drain_until: f64 = -1.0,
+    // Thrill of the Kill buff
+    pub thrill_kill_until: f64 = -1.0,
+    // Sharpened Blades Honed Edge stacks (expiry timestamps)
+    pub honed_exp: [f64; 8] = [-1.0; 8],
+    pub honed_len: i32 = 0i32,
+    // Bounty delayed +4s charge timestamps and per-entry scaled amounts
+    pub bounty_due: [f64; 16] = [-1.0; 16],
+    pub bounty_amt: [f64; 16] = [0.0; 16],
+    pub bounty_len: i32 = 0i32,
+    // Verisium remnant surpassing accumulator
+    pub verisium_acc: f64 = 0.0,
+    // Volt charge pool (0..volt_max_charge)
+    pub volt_charge: f64 = 0.0,
+    pub volt_consumed_light_pct: f64 = 0.0,
+    pub volt_consumed_chains: i32 = 0i32,
+    // Ambrosia extra lightning on latest use
+    pub ambrosia_light_pct: f64 = 0.0,
+    // Fist Of Kalguur Runic Boost extra phys on latest use
+    pub fist_kalguur_phys_pct: f64 = 0.0,
+    // Bursting Plague stored damage & cooldown
+    pub plague_stored: f64 = 0.0,
+    pub plague_cd_until: f64 = -1.0,
+    // Decaying Hex / Wasting Hex active DoT timers
+    pub decaying_hex_until: f64 = -1.0,
+    pub wasting_hex_until: f64 = -1.0,
+    // Corrupted Cry accumulated CB on current target (for inspection/tests)
+    pub corrupting_cry_cb: f64 = 0.0,
+    // Counters for tests / diagnostics
+    pub glory_granted_total: f64 = 0.0,
+    pub impact_shockwave_procs: i32 = 0i32,
+    pub bone_shrapnel_procs: i32 = 0i32,
+    pub battershout_procs: i32 = 0i32,
+    pub bursting_plague_procs: i32 = 0i32,
+    pub abiding_hex_procs: i32 = 0i32,
+    pub charged_mark_procs: i32 = 0i32,
+    pub life_drain_healed: f64 = 0.0,
+    pub endurance_gained: i32 = 0i32,
+}
+
+pub fn SupportProcState.empty() -> SupportProcState {
+    SupportProcState {}
+}
+
+priv fn lv_idx_40(lv: i32) -> u64 {
+    (std.num.clamp(lv, 1i32, 40i32) - 1i32).to_u64()
+}
+
+pub fn battershout_base_avg_dmg(gem_lv: i32) -> f64 {
+    BATTERSHOUT_BASE_AVG[lv_idx_40(gem_lv)]
+}
+
+pub fn corrupting_cry_cb_amount(gem_lv: i32) -> f64 {
+    CORRUPTING_CRY_CB[lv_idx_40(gem_lv)]
+}
+
+pub fn decaying_hex_dps(gem_lv: i32) -> f64 {
+    DECAYING_HEX_DPS[lv_idx_40(gem_lv)]
+}
+
+pub fn wasting_hex_dps(gem_lv: i32) -> f64 {
+    WASTING_HEX_DPS[lv_idx_40(gem_lv)]
+}
+
+/// Break Endurance (1.0.0 rework, explicit-only in supports_1.0.1.json):
+/// 10% Surpassing Chance to gain an Endurance Charge per Power of enemies Fully Armour Broken.
+pub fn on_support_full_armour_break(mut st: TimelineState, cfg: TimelineConfig, t: f64) {
+    if !cfg.procs.break_endurance || cfg.max_ec <= 0i32 { return }
+    let power = std.f64.max(1.0, pack_power(cfg, st.packs_killed))
+    st.endurance_frac = st.endurance_frac + 0.10 * power
+    let gain = std.f64.floor(st.endurance_frac + 1e-9).to_i32()
+    if gain > 0i32 {
+        st.endurance_frac = std.f64.max(0.0, st.endurance_frac - gain.to_f64())
+        st.endurance_charges = std.num.min(cfg.max_ec, st.endurance_charges + gain)
+        st.endurance_until = t + 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0)
+        st.procs.endurance_gained = st.procs.endurance_gained + gain
+    }
+}
+
+/// Inner Rage (supports_1.0.1.json): Supported Skills grant Rage equal to X% of Darkness consumed.
+pub fn on_support_darkness_consumed(mut st: TimelineState, cfg: TimelineConfig, expended_d: f64) {
+    if cfg.procs.darkness_to_rage_pct <= 0.0 || expended_d <= 0.0 { return }
+    gain_rage(mut st, cfg, expended_d * cfg.procs.darkness_to_rage_pct / 100.0)
+}
+
+/// Life Drain + Thrill of the Kill I/II on Culling an enemy.
+pub fn on_support_cull(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    t: f64,
+    target_shocked_or_elec: bool,
+) {
+    if cfg.procs.life_on_cull_pct > 0.0 && !cfg.chaos_inoculation && cfg.max_life > 0.0 {
+        // Recover X% of maximum Life over 4 seconds.
+        let total = cfg.max_life * cfg.procs.life_on_cull_pct / 100.0
+        st.procs.life_drain_rate = total / 4.0
+        st.procs.life_drain_until = t + 4.0
+    }
+    if cfg.procs.thrill_kill_extra_light_pct > 0.0 && target_shocked_or_elec {
+        let dur = if cfg.procs.thrill_kill_dur_s > 0.0 { cfg.procs.thrill_kill_dur_s } else { 8.0 }
+        st.procs.thrill_kill_until = std.f64.max(st.procs.thrill_kill_until, t + dur)
+    }
+}
+
+priv fn count_honed_stacks(st: TimelineState, t: f64) -> i32 {
+    let c = 0i32
+    for i in 0i32..st.procs.honed_len {
+        if st.procs.honed_exp[i.to_u64()] > t + 1e-9 { c = c + 1i32 }
+    }
+    c
+}
+
+priv fn push_honed_stack(mut st: TimelineState, t: f64, dur_s: f64, max_stacks: i32) {
+    let cap = std.num.clamp(max_stacks, 1i32, MAX_HONED_STACKS.to_i32())
+    let exp_t = t + (if dur_s > 0.0 { dur_s } else { 8.0 })
+    // Prune expired first
+    let w = 0i32
+    for i in 0i32..st.procs.honed_len {
+        let e = st.procs.honed_exp[i.to_u64()]
+        if e > t + 1e-9 {
+            st.procs.honed_exp[w.to_u64()] = e
+            w = w + 1i32
+        }
+    }
+    st.procs.honed_len = w
+    if st.procs.honed_len >= cap {
+        for i in 1i32..cap {
+            st.procs.honed_exp[(i - 1i32).to_u64()] = st.procs.honed_exp[i.to_u64()]
+        }
+        st.procs.honed_exp[(cap - 1i32).to_u64()] = exp_t
+    } else {
+        st.procs.honed_exp[st.procs.honed_len.to_u64()] = exp_t
+        st.procs.honed_len = st.procs.honed_len + 1i32
+    }
+}
+
+/// Glorious Carnage: add Glory to every active Glory-requiring skill.
+priv fn credit_glorious_carnage(mut st: TimelineState, amount: f64) {
+    if amount <= 0.0 { return }
+    st.procs.glory_granted_total = st.procs.glory_granted_total + amount
+    if st.util.has_wb {
+        st.util.glory_wb = std.f64.min(std.f64.max(100.0, st.util.wb_glory_req), st.util.glory_wb + amount)
+    }
+    if st.util.has_db {
+        st.util.glory_db = std.f64.min(std.f64.max(100.0, st.util.db_glory_req), st.util.glory_db + amount)
+    }
+    if st.util.has_drb {
+        st.util.glory_drb = std.f64.min(std.f64.max(100.0, st.util.drb_glory_req), st.util.glory_drb + amount)
+    }
+    if st.util.has_eclipse {
+        st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + amount)
+    }
+    if st.util.has_saa {
+        st.util.glory_saa = std.f64.min(100.0, st.util.glory_saa + amount)
+    }
+    if st.util.has_nm {
+        st.util.glory_nm = std.f64.min(100.0, st.util.glory_nm + amount)
+    }
+    if st.util.has_sb {
+        st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + amount)
+    }
+    if st.util.has_archon {
+        st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + amount)
+    }
+    for wu in 0u64..st.util.warcry_count.to_u64() {
+        if st.util.warcries[wu].requires_glory > 0.0 {
+            st.util.warcries[wu].glory_cur = std.f64.min(
+                st.util.warcries[wu].requires_glory,
+                st.util.warcries[wu].glory_cur + amount,
+            )
+        }
+    }
+}
+
+/// On-kill support procs: Glorious Carnage, Sharpened Blades, Tear, Bounty, Runic Extraction,
+/// Bursting Plague, and Bone Shrapnel (against Pinned targets).
+pub fn on_support_kill(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    killed_idx: i32,
+    is_pinned: bool,
+) {
+    if st.scenario.is_boss() { return }
+    let tear_mult: f64 = if cfg.procs.tear_double_kill_pct > 0.0 && st.target_bleeds > 0.0 {
+        1.0 + (cfg.procs.tear_double_kill_pct / 100.0) * std.f64.clamp(st.target_bleeds, 0.0, 1.0)
+    } else {
+        1.0
+    }
+    if cfg.procs.glory_on_kill > 0.0 {
+        credit_glorious_carnage(mut st, cfg.procs.glory_on_kill * tear_mult)
+    }
+    if cfg.procs.honed_edge_phys_pct > 0.0 && cfg.procs.primary_slices {
+        push_honed_stack(mut st, t, cfg.procs.honed_edge_dur_s, cfg.procs.honed_edge_max_stacks)
+    }
+    if cfg.procs.bounty_charges_on_kill > 0.0 {
+        session.credit_flask_flat_charges(t, cfg.procs.bounty_charges_on_kill * tear_mult)
+    }
+    if cfg.procs.bounty_charges_delayed > 0.0 && st.procs.bounty_len < MAX_DELAYED_BOUNTY.to_i32() {
+        let idx = st.procs.bounty_len.to_u64()
+        st.procs.bounty_due[idx] = t + 4.0
+        st.procs.bounty_amt[idx] = cfg.procs.bounty_charges_delayed * tear_mult
+        st.procs.bounty_len = st.procs.bounty_len + 1i32
+    }
+    if cfg.procs.verisium_remnant_on_kill_pct > 0.0 {
+        st.procs.verisium_acc = st.procs.verisium_acc + (cfg.procs.verisium_remnant_on_kill_pct / 100.0) * tear_mult
+        if st.procs.verisium_acc >= 1.0 - 1e-9 {
+            st.procs.verisium_acc = st.procs.verisium_acc - 1.0
+            record_remnant_collected(mut st, t)
+        }
+    }
+    // Bursting Plague (Bursting_Plague.txt): 0.10s CD, 1.8m * sqrt(1 + stored/cap), +5% crit (avg 1.05x).
+    if cfg.procs.bursting_plague_store_pct > 0.0 && st.procs.plague_stored > 0.0 && t >= st.procs.plague_cd_until - 1e-9 {
+        let cap = std.f64.max(1.0, st.cur_target_max_life * cfg.procs.bursting_plague_cap_pct / 100.0)
+        let frac = std.f64.clamp(st.procs.plague_stored / cap, 0.0, 1.0)
+        let burst_dmg = st.procs.plague_stored * 1.05
+        let burst_r = 1.8 * std.f64.sqrt(1.0 + frac) * live_replay(st, cfg, t).radius_scale
+        st.procs.plague_stored = 0.0
+        st.procs.plague_cd_until = t + 0.10
+        st.procs.bursting_plague_procs = st.procs.bursting_plague_procs + 1i32
+        if cfg.replay.size() > 0i32 {
+            let dealt = splash_from(mut st, cfg, mut session, t, burst_dmg, burst_r, killed_idx, 0.0)
+            st.total_direct_dmg = st.total_direct_dmg + dealt
+        } else {
+            st.total_direct_dmg = st.total_direct_dmg + burst_dmg
+        }
+    }
+    // Bone Shrapnel (sup_int.lua TriggeredBoneShrapnelPlayer): 25% of slain Pinned enemy max life, 13% crit, 2.0m.
+    if cfg.procs.bone_shrapnel && is_pinned {
+        let base_dmg = 0.25 * pack_life(cfg, killed_idx) * 1.13
+        let radius = 2.0 * live_replay(st, cfg, t).radius_scale
+        st.procs.bone_shrapnel_procs = st.procs.bone_shrapnel_procs + 1i32
+        if cfg.replay.size() > 0i32 {
+            let dealt = splash_from(mut st, cfg, mut session, t, base_dmg, radius, killed_idx, 0.0)
+            st.total_direct_dmg = st.total_direct_dmg + dealt
+        } else {
+            st.total_direct_dmg = st.total_direct_dmg + base_dmg
+        }
+    }
+}
+
+priv fn has_any_support_proc_dt(st: SupportProcState, cfg: SupportProcConfig) -> bool {
+    st.life_drain_rate > 0.0
+        || st.bounty_len > 0i32
+        || cfg.bursting_plague_store_pct > 0.0
+        || cfg.decaying_hex
+        || cfg.wasting_hex
+        || cfg.volt_gain_per_m > 0.0
+}
+
+/// Per-step tick for rolling support procs: Life Drain 4s recovery, Bounty +4s delayed charges,
+/// Bursting Plague poison accumulation, Volt travel charge gain, and Hex DoT ticks.
+pub fn step_support_procs_dt(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    dt: f64,
+    dist_moved_m: f64,
+    active_poison_dps: f64,
+) {
+    if !has_any_support_proc_dt(st.procs, cfg.procs) { return }
+    if dt > 0.0 {
+        // Life Drain recovery over 4s
+        if st.procs.life_drain_rate > 0.0 && t < st.procs.life_drain_until - 1e-9 {
+            let eff_dt = std.f64.min(dt, st.procs.life_drain_until - t)
+            if eff_dt > 0.0 {
+                let heal = st.procs.life_drain_rate * eff_dt
+                session.ledger_hit(2i32, t, 0.0, 0.0, heal, false, 0.0)
+                st.procs.life_drain_healed = st.procs.life_drain_healed + heal
+            }
+        }
+        // Bursting Plague accumulation from active Poison DPS
+        if cfg.procs.bursting_plague_store_pct > 0.0 && active_poison_dps > 0.0 && st.cur_target_max_life > 0.0 {
+            let cap = st.cur_target_max_life * cfg.procs.bursting_plague_cap_pct / 100.0
+            let add = active_poison_dps * (cfg.procs.bursting_plague_store_pct / 100.0) * dt
+            st.procs.plague_stored = std.f64.min(cap, st.procs.plague_stored + add)
+        }
+        // Decaying Hex (Profane Decay) DoT
+        if cfg.procs.decaying_hex && t < st.procs.decaying_hex_until - 1e-9 {
+            let eff_dt = std.f64.min(dt, st.procs.decaying_hex_until - t)
+            if eff_dt > 0.0 {
+                let res_m = std.f64.max(0.0, 1.0 - cfg.procs.curse_chaos_res / 100.0)
+                st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + decaying_hex_dps(cfg.procs.curse_gem_lv) * res_m * eff_dt
+            }
+        }
+        // Wasting Hex (Wasting Torment) Chaos DoT
+        if cfg.procs.wasting_hex && t < st.procs.wasting_hex_until - 1e-9 {
+            let eff_dt = std.f64.min(dt, st.procs.wasting_hex_until - t)
+            if eff_dt > 0.0 {
+                let res_m = std.f64.max(0.0, 1.0 - cfg.procs.curse_chaos_res / 100.0)
+                st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + wasting_hex_dps(cfg.procs.curse_gem_lv) * res_m * eff_dt
+            }
+        }
+    }
+    // Bounty delayed +4s flask charges
+    if st.procs.bounty_len > 0i32 && cfg.procs.bounty_charges_delayed > 0.0 {
+        let w = 0i32
+        for i in 0i32..st.procs.bounty_len {
+            let iu = i.to_u64()
+            let due = st.procs.bounty_due[iu]
+            let amt = if st.procs.bounty_amt[iu] > 0.0 { st.procs.bounty_amt[iu] } else { cfg.procs.bounty_charges_delayed }
+            if due <= t + 1e-9 {
+                session.credit_flask_flat_charges(t, amt)
+            } else {
+                let wu = w.to_u64()
+                st.procs.bounty_due[wu] = due
+                st.procs.bounty_amt[wu] = amt
+                w = w + 1i32
+            }
+        }
+        st.procs.bounty_len = w
+    }
+    // Volt travel charge gain
+    if cfg.procs.volt_gain_per_m > 0.0 && dist_moved_m > 0.0 {
+        let max_v = if cfg.procs.volt_max_charge > 0.0 { cfg.procs.volt_max_charge } else { 40.0 }
+        st.procs.volt_charge = std.f64.min(max_v, st.procs.volt_charge + dist_moved_m * cfg.procs.volt_gain_per_m)
+    }
+}
+
+/// Apply per-use resource procs: Volt consume, Ambrosia mana-flask consume,
+/// Dark Torture Darkness spend (returns forced_ambush), Fist Of Kalguur ward boost.
+pub fn apply_support_use_procs(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    mana_cost: f64,
+    life_cost: f64,
+    already_ambush: bool,
+) -> (bool, f64) {
+    // 1. Volt: consume all Voltaic Charge on use
+    if cfg.procs.volt_max_charge > 0.0 || cfg.procs.volt_light_per_10_pct > 0.0 {
+        let ch = st.procs.volt_charge
+        st.procs.volt_charge = 0.0
+        st.procs.volt_consumed_light_pct = (ch / 10.0) * cfg.procs.volt_light_per_10_pct
+        st.procs.volt_consumed_chains = if cfg.procs.volt_chains_per_40 > 0i32 {
+            std.f64.floor(ch / 40.0 + 1e-9).to_i32() * cfg.procs.volt_chains_per_40
+        } else {
+            0i32
+        }
+    } else {
+        st.procs.volt_consumed_light_pct = 0.0
+        st.procs.volt_consumed_chains = 0i32
+    }
+    // 2. Ambrosia I/II: consume % of max mana flask charges for extra Lightning damage
+    if cfg.procs.ambrosia_consume_pct > 0.0 && cfg.procs.ambrosia_light_per_charge_pct > 0.0 {
+        let consumed = session.consume_mana_flask_pct(t, cfg.procs.ambrosia_consume_pct)
+        st.procs.ambrosia_light_pct = consumed * cfg.procs.ambrosia_light_per_charge_pct
+    } else {
+        st.procs.ambrosia_light_pct = 0.0
+    }
+    // 3. Dark Torture: spend 30 Darkness if possible to count as Attacking from Stealth (30% less Darkness effect)
+    let forced_ambush = false
+    let dark_eff_mult = 1.0
+    if cfg.procs.dark_torture_cost > 0.0 && !already_ambush && st.darkness_cur >= cfg.procs.dark_torture_cost - 1e-9 {
+        st.darkness_cur = std.f64.max(0.0, st.darkness_cur - cfg.procs.dark_torture_cost)
+        st.darkness_consumed = st.darkness_consumed + cfg.procs.dark_torture_cost
+        on_support_darkness_consumed(mut st, cfg, cfg.procs.dark_torture_cost)
+        forced_ambush = true
+        dark_eff_mult = std.f64.max(0.0, 1.0 + cfg.procs.dark_torture_less_eff_pct / 100.0)
+    }
+    // 4. Fist Of Kalguur: spend Runic Ward = X% of life+mana cost if possible for Runic Boost
+    if cfg.procs.fist_kalguur_ward_pct_of_cost > 0.0 && cfg.procs.fist_kalguur_extra_phys_pct > 0.0 {
+        let need_ward = (mana_cost + life_cost) * cfg.procs.fist_kalguur_ward_pct_of_cost / 100.0
+        if need_ward > 0.0 && cfg.max_ward >= need_ward - 1e-9 {
+            st.procs.fist_kalguur_phys_pct = cfg.procs.fist_kalguur_extra_phys_pct
+        } else {
+            st.procs.fist_kalguur_phys_pct = 0.0
+        }
+    } else {
+        st.procs.fist_kalguur_phys_pct = 0.0
+    }
+    (forced_ambush, dark_eff_mult)
+}
+
+/// Live extra Lightning damage % granted by Thrill of the Kill, Ambrosia, and Volt.
+pub fn support_live_extra_light_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    let thrill = if cfg.procs.thrill_kill_extra_light_pct > 0.0 && t < st.procs.thrill_kill_until - 1e-9 {
+        cfg.procs.thrill_kill_extra_light_pct
+    } else {
+        0.0
+    }
+    thrill + st.procs.ambrosia_light_pct + st.procs.volt_consumed_light_pct
+}
+
+/// Live extra Physical damage % granted by Sharpened Blades (Honed Edge) and Fist Of Kalguur.
+pub fn support_live_extra_phys_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    let honed = if cfg.procs.honed_edge_phys_pct > 0.0 {
+        count_honed_stacks(st, t).to_f64() * cfg.procs.honed_edge_phys_pct
+    } else {
+        0.0
+    }
+    honed + st.procs.fist_kalguur_phys_pct
+}
+
+/// Live increased Shock chance % granted by Thrill of the Kill II.
+pub fn support_live_shock_inc_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    if cfg.procs.thrill_kill_shock_inc_pct > 0.0 && t < st.procs.thrill_kill_until - 1e-9 {
+        cfg.procs.thrill_kill_shock_inc_pct
+    } else {
+        0.0
+    }
+}
+
+/// Impact Shockwave: non-stunning Aftershock within 1.5m when Heavy Stunning an enemy.
+pub fn on_support_heavy_stun(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    st_dmg: f64,
+) {
+    if !cfg.procs.impact_shockwave || st_dmg <= 0.0 { return }
+    st.procs.impact_shockwave_procs = st.procs.impact_shockwave_procs + 1i32
+    if cfg.replay.size() > 0i32 && !st.scenario.is_boss() {
+        let r = 1.5 * live_replay(st, cfg, t).radius_scale
+        let dealt = splash_from(mut st, cfg, mut session, t, st_dmg, r, st.packs_killed, 0.0)
+        st.total_direct_dmg = st.total_direct_dmg + dealt
+    }
+}
+
+/// Battershout + Corrupting Cry I/II when a Warcry triggers.
+pub fn on_support_warcry(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    radius_m: f64,
+) {
+    if cfg.procs.battershout && t < st.armour_broken_until - 1e-9 {
+        // Consume Fully Broken Armour to trigger Battershout (40% broken armour + base phys, +5% crit, 50% more vs Unique).
+        st.armour_broken_until = t
+        let base = battershout_base_avg_dmg(cfg.procs.warcry_gem_lv)
+        let broken_part = 0.40 * std.f64.max(0.0, cfg.monster_armour)
+        let boss_m = if st.scenario.is_boss() { 1.5 } else { 1.0 }
+        let dmg = (base + broken_part) * 1.05 * boss_m
+        st.procs.battershout_procs = st.procs.battershout_procs + 1i32
+        if cfg.replay.size() > 0i32 && !st.scenario.is_boss() {
+            let dealt = splash_from(mut st, cfg, mut session, t, dmg, 2.0 * live_replay(st, cfg, t).radius_scale, st.packs_killed, 0.0)
+            st.total_direct_dmg = st.total_direct_dmg + dealt
+        } else {
+            st.total_direct_dmg = st.total_direct_dmg + dmg
+        }
+    }
+    if cfg.procs.corrupting_cry {
+        // Priority 1: data/poe2db_1.0/Keywords.txt:2409-2420 & Corrupted_Blood.txt:46-52.
+        // PoE2 1.0 Corrupted Blood is a Life-Loss doubling debuff pool (capped at 50% target
+        // max Life), NOT a PoE1 Physical DoT. PoB2 0.28 sup_str.lua TriggeredCorruptingCryPlayer:
+        // amount * monster Power, 50% less on Uniques.
+        let pwr = std.f64.max(1.0, power_in_range(st, cfg, radius_m))
+        let unique_m = if st.scenario.is_boss() { 0.5 } else { 1.0 }
+        let cb_add = corrupting_cry_cb_amount(cfg.procs.warcry_gem_lv) * pwr * unique_m
+        st.procs.corrupting_cry_cb = st.procs.corrupting_cry_cb + cb_add
+        apply_target_corrupted_blood(mut st, cfg, cb_add)
+    }
+}
+
+/// Abiding Hex + Decaying Hex + Wasting Hex when a Curse is cast.
+pub fn on_support_curse_cast(mut st: TimelineState, cfg: TimelineConfig, t: f64, curse_idx: u64) {
+    if cfg.procs.abide_hex_more_dur_pct > 0.0 && st.power_charges > 0i32 {
+        st.power_charges = st.power_charges - 1i32
+        let dur_mult = 1.0 + cfg.procs.abide_hex_more_dur_pct / 100.0
+        st.util.curses[curse_idx].active_until = st.util.curses[curse_idx].active_from + st.util.curses[curse_idx].dur_s * dur_mult
+        st.procs.abiding_hex_procs = st.procs.abiding_hex_procs + 1i32
+    }
+    if cfg.procs.decaying_hex {
+        st.procs.decaying_hex_until = std.f64.max(st.procs.decaying_hex_until, t + 8.0)
+    }
+    if cfg.procs.wasting_hex {
+        st.procs.wasting_hex_until = std.f64.max(st.procs.wasting_hex_until, t + 8.0)
+    }
+}
+
+/// Charged Mark: creating Shocked Ground for 6s when a supported Mark activates.
+pub fn on_support_mark_activate(mut st: TimelineState, cfg: TimelineConfig, t: f64) {
+    if !cfg.procs.charged_mark { return }
+    st.util.shocked_ground_until = std.f64.max(st.util.shocked_ground_until, t + 6.0)
+    st.procs.charged_mark_procs = st.procs.charged_mark_procs + 1i32
+}
+
+/// Combined projectile geometry clear coverage multiplier for Fork, Pierce I/II/III,
+/// Nova Projectiles / Burst Nova, Ricochet I/II (terrain chain), and Wildshards I/II.
+pub fn proj_geometry_clear_mult(hit: HitEvalOutput) -> f64 {
+    let m = 1.0
+    if hit.projectiles_fork {
+        m = m * (1.0 + 0.25 * std.f64.max(0.0, hit.fork_dmg_mult))
+    }
+    if hit.always_pierce {
+        // Pierce III: pierces all targets, less damage per target pierced.
+        let eff = std.f64.max(0.0, hit.pierce_per_target_dmg_mult)
+        m = m * (1.0 + 0.45 * eff)
+    } else if hit.pierce_chance_pct > 0.0 {
+        let p = std.f64.clamp(hit.pierce_chance_pct / 100.0, 0.0, 1.0)
+        let eff = std.f64.max(0.0, hit.pierce_after_dmg_mult)
+        m = m * (1.0 + 0.28 * p * eff)
+    }
+    if hit.projectiles_nova {
+        m = m * 1.18
+    }
+    if hit.terrain_chain_chance_pct > 0.0 {
+        let p = std.f64.clamp(hit.terrain_chain_chance_pct / 100.0, 0.0, 1.0)
+        m = m * (1.0 + 0.12 * p)
+    }
+    if hit.wildshards_nova_chance_pct > 0.0 {
+        let p = std.f64.clamp(hit.wildshards_nova_chance_pct / 100.0, 0.0, 1.0)
+        m = m * (1.0 + 0.55 * p)
+    }
+    m
+}
+
+/// Crossbow reload-cycle throughput factor for Double Barrel I/II/III, Streamlined Rounds,
+/// and Ammo Conservation I/II. Assumes base 1-bolt reload cycle (clip 1 + reload 1.0s equivalent)
+/// scaled conservatively by extra bolts, reload speed, and ammo preservation.
+pub fn crossbow_ammo_cycle_mult(extra_bolts: i32, reload_more_mult: f64, ammo_preserve_pct: f64) -> f64 {
+    if extra_bolts <= 0i32 && reload_more_mult == 1.0 && ammo_preserve_pct <= 0.0 {
+        return 1.0
+    }
+    let preserve = std.f64.clamp(ammo_preserve_pct / 100.0, 0.0, 0.90)
+    let eff_clip = (1.0 + std.num.max(0i32, extra_bolts).to_f64()) / (1.0 - preserve)
+    let base_fire_share = 0.65
+    let base_reload_share = 0.35
+    let rel_speed = std.f64.max(0.25, reload_more_mult)
+    let base_cycle = base_fire_share + base_reload_share
+    let new_cycle = base_fire_share + (base_reload_share / eff_clip) / rel_speed
+    std.f64.max(0.25, base_cycle / new_cycle)
+}

@@ -1,0 +1,53 @@
+// Thorns retaliation hit damage, DPS, and life leech recovery.
+// Keywords.txt:1955-1968: Thorns damage is Hit Damage (not Attack or Spell) that
+// inherently Retaliates against Melee Attack Hits taken.
+namespace sebbuild.poe_sim_defense
+
+pub fn thorns_average_hit(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats) -> f64 {
+    let s = ws_stats.stats
+    let phys = 0.5 * (s.get(sebbuild.poe_types.STAT_THORNS_PHYS_MIN) + s.get(sebbuild.poe_types.STAT_THORNS_PHYS_MAX))
+    let fire = 0.5 * (s.get(sebbuild.poe_types.STAT_THORNS_FIRE_MIN) + s.get(sebbuild.poe_types.STAT_THORNS_FIRE_MAX))
+    let cold = 0.5 * (s.get(sebbuild.poe_types.STAT_THORNS_COLD_MIN) + s.get(sebbuild.poe_types.STAT_THORNS_COLD_MAX))
+    let base = std.f64.max(0.0, phys) + std.f64.max(0.0, fire) + std.f64.max(0.0, cold)
+    if base <= 0.0 { return 0.0 }
+    let inc = std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_THORNS_INC_DMG) / 100.0)
+    // PoE2 base critical damage bonus is 100% (2x hit on crit).
+    let crit_c = std.f64.clamp(s.get(sebbuild.poe_types.STAT_THORNS_CRIT_CHANCE) / 100.0, 0.0, 1.0)
+    base * inc * (1.0 + crit_c)
+}
+
+/// Retaliation DPS against the standard enemy attacking every ENEMY_ATTACK_S.
+/// Returns 0.0 when no Thorns base damage is present.
+pub fn thorns_retaliation_dps(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, evade_chance: f64, player_aps: f64) -> f64 {
+    let hit = thorns_average_hit(ws_stats)
+    if hit <= 0.0 { return 0.0 }
+    let s = ws_stats.stats
+    let lands = std.f64.clamp(1.0 - evade_chance, 0.0, 1.0)
+    let all_hits = s.get(sebbuild.poe_types.STAT_THORNS_ALL_HITS) > 0.0
+    // Without Crown of the Pale King ("retaliate against all hits"), roughly 60% of hits are melee.
+    let hit_share = if all_hits { 1.0 } else { 0.60 }
+    let retaliate_dps = hit * (lands * hit_share / sebbuild.combat_sim.ENEMY_ATTACK_S)
+    let melee_proc = std.f64.clamp(s.get(sebbuild.poe_types.STAT_THORNS_MELEE_HIT_CHANCE) / 100.0, 0.0, 1.0)
+    let proc_dps = if melee_proc > 0.0 && player_aps > 0.0 { hit * melee_proc * player_aps } else { 0.0 }
+    retaliate_dps + proc_dps
+}
+
+/// Life recovery per second from Thorns life leech (Belly of the Beast), including melee-hit procs
+/// (Prized Pain, Loreweave) at `player_aps`, capped by default PoE2 leech rate.
+pub fn thorns_life_leech_per_s_with(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    evade_chance: f64,
+    player_aps: f64,
+) -> f64 {
+    let leech_pct = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_THORNS_LIFE_LEECH))
+    if leech_pct <= 0.0 { return 0.0 }
+    let dps = thorns_retaliation_dps(ws_stats, evade_chance, std.f64.max(0.0, player_aps))
+    if dps <= 0.0 { return 0.0 }
+    let raw = dps * (leech_pct / 100.0)
+    std.f64.min(raw, 0.20 * std.f64.max(0.0, ws_stats.max_life))
+}
+
+/// Life recovery per second from Thorns life leech (Belly of the Beast), capped by default PoE2 leech rate.
+pub fn thorns_life_leech_per_s(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, evade_chance: f64) -> f64 {
+    thorns_life_leech_per_s_with(ws_stats, evade_chance, 0.0)
+}

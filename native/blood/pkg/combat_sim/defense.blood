@@ -1,9 +1,7 @@
 // Zero-allocation PoE2 1.0 shifted hit mitigation & max-hit bisection engine.
-// Mirrors `core/mechanics.py:{mitigate_hit, _route_single_source_hit, mitigate_shifted_hit, shifted_max_hit}`
-// and `core/sustain_combat.py:compute_defense_summary` to <= 1e-9.
+// Pure-Blood hit mitigation, single-source routing, shifted-hit mitigation, max-hit bisection,
+// and `compute_defense_summary` snapshot evaluation.
 namespace sebbuild.combat_sim
-
-priv const ARMOUR_RATIO: f64 = 10.0
 
 @repr(C)
 pub struct DefenseInputC {
@@ -20,6 +18,8 @@ pub struct DefenseInputC {
     pub conv: [f64; 25]        // row-major src*5 + dst single-pass shift fractions
     pub chaos_inoculation: i32
     pub _pad: i32
+    pub ele_extra_armour: f64 = 0.0   // counts as Armour against Elemental damage only
+    pub chaos_extra_armour: f64 = 0.0 // counts as Armour against Chaos damage only (Duskblight)
 }
 
 @repr(C)
@@ -45,6 +45,18 @@ priv fn armour_applies_pct(inp: DefenseInputC, dt: u64) -> f64 {
     }
 }
 
+// CalcDefence.lua:2604-2629: a share of Evasion Rating counts next to the Armour that applies.
+priv fn armour_against(inp: DefenseInputC, dt: u64) -> f64 {
+    let own = (inp.armour * armour_applies_pct(inp, dt) / 100.0) * (1.0 + inp.armour_defence_inc)
+    if dt >= 1u64 && dt <= 3u64 {
+        own + inp.ele_extra_armour
+    } else if dt == 4u64 {
+        own + inp.chaos_extra_armour
+    } else {
+        own
+    }
+}
+
 priv fn mitigate_component_taken(inp: DefenseInputC, raw_hit: f64, dt: u64, enemy_pen_pct: f64) -> f64 {
     if std.f64.is_nan(raw_hit) {
         return raw_hit
@@ -60,7 +72,7 @@ priv fn mitigate_component_taken(inp: DefenseInputC, raw_hit: f64, dt: u64, enem
         return 0.0 / 0.0
     }
     let max_pct = inp.max_dr * 100.0
-    let eff_armour = (inp.armour * armour_applies_pct(inp, dt) / 100.0) * (1.0 + inp.armour_defence_inc)
+    let eff_armour = armour_against(inp, dt)
     if std.f64.is_nan(eff_armour) {
         return 0.0 / 0.0
     }
@@ -168,7 +180,7 @@ priv fn shifted_max_hit_src(inp: DefenseInputC, src: u64, enemy_pen_pct: f64) ->
     }
     if !has_shift {
         let pen_s = if src == 1u64 || src == 2u64 || src == 3u64 { enemy_pen_pct } else { 0.0 }
-        let eff_arm_s = (inp.armour * armour_applies_pct(inp, src) / 100.0) * (1.0 + inp.armour_defence_inc)
+        let eff_arm_s = armour_against(inp, src)
         if std.f64.is_nan(inp.res[src]) || std.f64.is_nan(pen_s) || std.f64.is_nan(eff_arm_s) {
             return 0.0 / 0.0
         }
@@ -178,7 +190,7 @@ priv fn shifted_max_hit_src(inp: DefenseInputC, src: u64, enemy_pen_pct: f64) ->
             let active = if d == src { retained > 0.0 } else { inp.conv[row_off + d] > 0.0 }
             if active && !(d == 4u64 && inp.chaos_inoculation != 0i32) {
                 let pen_d = if d == 1u64 || d == 2u64 || d == 3u64 { enemy_pen_pct } else { 0.0 }
-                let eff_arm_d = (inp.armour * armour_applies_pct(inp, d) / 100.0) * (1.0 + inp.armour_defence_inc)
+                let eff_arm_d = armour_against(inp, d)
                 if std.f64.is_nan(inp.res[d]) || std.f64.is_nan(pen_d) || std.f64.is_nan(eff_arm_d) {
                     return 0.0 / 0.0
                 }
@@ -208,6 +220,18 @@ priv fn shifted_max_hit_src(inp: DefenseInputC, src: u64, enemy_pen_pct: f64) ->
     lo
 }
 
+priv fn safe_div_ehp(mh: f64, avg_m: f64) -> f64 {
+    if std.f64.is_nan(mh) || std.f64.is_nan(avg_m) {
+        0.0 / 0.0
+    } else if avg_m <= 0.0 {
+        1.0 / 0.0
+    } else if std.f64.is_infinite(mh) {
+        mh
+    } else {
+        mh / avg_m
+    }
+}
+
 /// Compute all 5 shifted max hits and EHPs with zero heap allocations.
 pub fn compute_defense_max_hits(inp: DefenseInputC) -> DefenseOutputC {
     let phys_mh = shifted_max_hit_src(inp, 0u64, inp.ele_pen_pct)
@@ -221,11 +245,6 @@ pub fn compute_defense_max_hits(inp: DefenseInputC) -> DefenseOutputC {
         std.f64.min(fire_mh, std.f64.min(cold_mh, light_mh))
     }
     let avg_m = inp.avg_taken_mult
-    let chaos_ehp = if std.f64.is_infinite(chaos_mh) {
-        1.0 / 0.0
-    } else {
-        chaos_mh / avg_m
-    }
     DefenseOutputC {
         phys_max_hit: phys_mh,
         fire_max_hit: fire_mh,
@@ -233,17 +252,15 @@ pub fn compute_defense_max_hits(inp: DefenseInputC) -> DefenseOutputC {
         light_max_hit: light_mh,
         ele_max_hit: ele_mh,
         chaos_max_hit: chaos_mh,
-        phys_ehp: phys_mh / avg_m,
-        ele_ehp: ele_mh / avg_m,
-        chaos_ehp,
+        phys_ehp: safe_div_ehp(phys_mh, avg_m),
+        ele_ehp: safe_div_ehp(ele_mh, avg_m),
+        chaos_ehp: safe_div_ehp(chaos_mh, avg_m),
     }
 }
 
 pub const EHP_UNLUCKY_PHYS: i32 = 1i32
 pub const EHP_UNLUCKY_LIGHT: i32 = 2i32
 pub const EHP_UNLUCKY_ALL_LL: i32 = 4i32
-
-priv const BASE_DEFLECT_DR: f64 = 0.40
 
 @repr(C)
 pub struct Pob2EhpInputC {
@@ -266,8 +283,10 @@ pub struct Pob2EhpInputC {
     pub phys_dmg_taken_inc_pct: f64
     pub ele_dmg_taken_inc_pct: f64
     pub chaos_dmg_taken_inc_pct: f64
-    pub self_bleed_on_hit_chance: f64
-    pub enemies_extra_fire_pct: f64            // Molten Tenet
+    pub enemies_extra_fire_pct: f64            // enemies gain this much Physical as extra Fire
+    pub enemies_extra_chaos_pct: f64 = 0.0     // enemies gain this much of all damage as extra Chaos
+    pub ele_extra_armour: f64 = 0.0            // counts as Armour against Elemental damage only
+    pub chaos_extra_armour: f64 = 0.0          // counts as Armour against Chaos damage only (Duskblight)
     pub block_chance: f64                      // pre-lucky block fraction (0..1)
     pub block_dmg_taken_frac: f64              // fraction of blocked hit damage taken (0..1)
     pub deflect_chance: f64
@@ -299,6 +318,19 @@ pub struct Pob2EhpInputC {
     pub has_sacrifice_of_flesh: i32
     pub lead_the_crusade_boss: i32
     pub _pad_ehp: i32
+    pub armour_to_cold_pct: f64 = 0.0
+    pub armour_to_light_pct: f64 = 0.0
+    pub armour_to_chaos_pct: f64 = 0.0
+    pub phys_life_recoup_pct: f64 = 0.0
+    pub ele_life_recoup_pct: f64 = 0.0
+    pub enemy_hit_dmg_unlucky_chance_pct: f64 = 0.0
+    pub crit_dmg_taken_red_pct: f64 = 0.0
+    pub phys_prevented_life_recoup_pct: f64 = 0.0
+    pub fire_prevented_life_recoup_pct: f64 = 0.0
+    pub deflected_recoup_life_pct: f64 = 0.0
+    pub max_nightguard: f64 = 0.0
+    pub flat_phys_taken_mod: f64 = 0.0
+    pub mana_recoup_pct: f64 = 0.0
 }
 
 priv fn round_half_even_pos(x: f64) -> f64 {
@@ -314,7 +346,7 @@ priv fn round_half_even_pos(x: f64) -> f64 {
     }
 }
 
-priv fn compute_mom_pool_pure(life: f64, avail_mana: f64, mom_frac: f64) -> f64 {
+pub fn compute_mom_pool_pure(life: f64, avail_mana: f64, mom_frac: f64) -> f64 {
     let lf = std.f64.max(0.0, life)
     let mn = std.f64.max(0.0, avail_mana)
     let f = std.f64.clamp(mom_frac, 0.0, 1.0)
@@ -333,53 +365,123 @@ priv fn ehp_ele_res_mult(res_pct: f64, ele_pen: f64) -> f64 {
     std.f64.max(0.0, 1.0 - eff_r / 100.0)
 }
 
-/// Pure zero-allocation PoB2 v0.26.0 two-layer TotalEHP estimator.
-/// Mirrors `src/sebbuild_poe2/unified/sim.py:_estimate_pob2_total_ehp` to <= 1e-10.
+// CalcDefence.lua:57-69,2643-2652 rounds armour reduction to percent
+// before adding flat reduction. Offensive hit evaluation uses its own path.
+priv fn pob_armour_reduction(armour: f64, hit: f64, cap: f64, combat: bool) -> f64 {
+    // Sustained combat averages variable armour buffs between breakpoints.
+    if combat { return armour_reduction_signed(armour, hit, cap) }
+    if armour <= 0.0 { return 0.0 }
+    std.f64.min(cap, std.f64.floor(armour_reduction_signed(armour, hit, 1.0) * 100.0 + 0.5) / 100.0)
+}
+
+// Damage of one attack of the standard enemy: each of Physical, Fire, Cold and Lightning, then Chaos.
+pub fn standard_hit(level: i32, map_or_boss: bool) -> (f64, f64) {
+    let base = if map_or_boss { 965.0 } else { std.f64.max(50.0, 12.0 * level.to_f64()) }
+    (base, round_half_even_pos(base / 2.5))
+}
+
+/// Pure-Blood implementation of the two-layer PoB2 TotalEHP estimator.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
+    estimate_pob2_total_ehp_with_avoidance(inp, [0.0; 5], EnemyAttacks {}, AilmentsOnYou {}, BurstGains {})
+}
+
+// What debuffs leave of the standard enemy's attacks.
+@derive(Copy)
+pub struct EnemyAttacks {
+    pub damage: f64 = 1.0,
+    pub pace: f64 = 1.0,
+}
+
+pub fn EnemyAttacks.every_s(e: EnemyAttacks) -> f64 { ENEMY_ATTACK_S / std.f64.max(0.05, e.pace) }
+
+// Keep the C input layout stable. Damage type order matches the conversion matrix.
+@budget(max_heap_allocs: 0)
+pub fn estimate_pob2_total_ehp_with_avoidance(
+    inp: Pob2EhpInputC, avoid_pct: [f64; 5], enemy: EnemyAttacks, ailments: AilmentsOnYou, gains: BurstGains,
+) -> f64 {
     let is_camp = inp.is_campaign != 0i32
     let inc_cm = inp.include_combat_mods != 0i32
     let is_ci = inp.chaos_inoculation != 0i32
-    let base_d = if !is_camp { 965.0 } else { std.f64.max(50.0, 12.0 * inp.level.to_f64()) }
-    let d_chaos = round_half_even_pos(base_d / 2.5)
+    let (base_d, d_chaos) = standard_hit(inp.level, !is_camp)
     let total_in = 4.0 * base_d + d_chaos
     let ele_pen = if is_camp { 0.0 } else { 3.0 }
     let ev_cap = if inp.ev_cap_pct > 0.0 { inp.ev_cap_pct } else { 95.0 }
     let ev_c = std.f64.clamp(inp.evade_chance, 0.0, ev_cap / 100.0)
-    let crit_eff = if inp.has_brass_dome != 0i32 { 1.0 } else { 1.0 + 0.05 * (1.0 - ev_c) * 0.70 }
+    let crit_red = if inp.crit_dmg_taken_red_pct > 0.0 {
+        std.f64.clamp(inp.crit_dmg_taken_red_pct / 100.0, 0.0, 1.0)
+    } else {
+        0.0
+    }
+    let crit_eff = if inp.has_brass_dome != 0i32 {
+        1.0
+    } else {
+        // PoB2 dev Data/Misc.lua:387-394 monsterConstants (70% belongs
+        // to player minions), ConfigOptions.lua:2308-2309, CalcDefence.lua:2332-2338.
+        1.0 + 0.05 * (1.0 - ev_c) * 0.30 * (1.0 - crit_red)
+    }
 
     let nf_to_f = std.f64.clamp(inp.non_fire_taken_as_fire_pct / 100.0, 0.0, 1.0)
-    let ele_arm = inp.armour * std.f64.max(0.0, inp.armour_applies_to_ele_pct) / 100.0
+    let ele_arm = inp.armour * std.f64.max(0.0, inp.armour_applies_to_ele_pct) / 100.0 + inp.ele_extra_armour
     let fire_arm = ele_arm + inp.armour * std.f64.max(0.0, inp.armour_to_fire_pct) / 100.0
+    let cold_arm = ele_arm + inp.armour * std.f64.max(0.0, inp.armour_to_cold_pct) / 100.0
+    let light_spec_arm = inp.armour * std.f64.max(0.0, inp.armour_to_light_pct) / 100.0
+    let chaos_arm = inp.armour * std.f64.max(0.0, inp.armour_to_chaos_pct) / 100.0 + inp.chaos_extra_armour
     let doryani_on = inp.has_doryanis_prototype != 0i32
     let f_m = ehp_ele_res_mult(inp.net_fire_res_pct, ele_pen)
     let c_m = ehp_ele_res_mult(inp.net_cold_res_pct, ele_pen)
     let l_m = if doryani_on { 1.0 } else { ehp_ele_res_mult(inp.net_light_res_pct, ele_pen) }
     let ch_m = if is_ci { 0.0 } else { std.f64.max(0.0, 1.0 - inp.net_chaos_res_pct / 100.0) }
-    let t_light_arm = if doryani_on { inp.armour + ele_arm } else { ele_arm }
+    let t_light_arm = ele_arm + light_spec_arm
 
     let flat_pdr = std.f64.clamp(inp.flat_pdr_pct / 100.0, 0.0, 0.90)
     let pdr_cap = std.f64.clamp(inp.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
-    let all_ti = inp.all_dmg_taken_inc_pct + (if inc_cm && inp.abyssus_inc_taken_pct > 0.0 { inp.abyssus_inc_taken_pct } else { 0.0 })
-    let phys_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.phys_dmg_taken_inc_pct) / 100.0)
+    let all_ti = inp.all_dmg_taken_inc_pct
+    // poe2db.tw/us/Abyssus, uniques_1.0.json:7918: "Every Rage also grants 1% increased physical Damage Taken" (Physical only).
+    let phys_ab = if inc_cm && inp.abyssus_inc_taken_pct > 0.0 { inp.abyssus_inc_taken_pct } else { 0.0 }
+    let phys_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.phys_dmg_taken_inc_pct + phys_ab) / 100.0)
     let ele_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.ele_dmg_taken_inc_pct) / 100.0)
     let chaos_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.chaos_dmg_taken_inc_pct) / 100.0)
     let eff_vuln_m = if inc_cm && inp.self_vuln_cursed != 0i32 { 1.10 } else { 1.0 }
-    let self_bleed_m = if inc_cm { 1.0 + (inp.self_bleed_on_hit_chance / 100.0) * 0.15 } else { 1.0 }
-    let molten_tenet_fire_m = 1.0 + inp.enemies_extra_fire_pct / 100.0
-    let unlk_phys_m = if inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_PHYS) != 0i32) { (2.0 * 0.8 + 1.2) / 3.0 } else { 1.0 }
-    let unlk_light_m = if inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_LIGHT) != 0i32) { (2.0 * 0.2 + 1.8) / 3.0 } else { 1.0 }
-    let unlk_all_m = if inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_ALL_LL) != 0i32) { 0.97 } else { 1.0 }
+    let unlk_std_f = (2.0 * 0.8 + 1.2) / 3.0
+    let unlk_light_f = (2.0 * 0.2 + 1.8) / 3.0
+    let p_unlk = if inc_cm && inp.enemy_hit_dmg_unlucky_chance_pct > 0.0 {
+        std.f64.clamp(inp.enemy_hit_dmg_unlucky_chance_pct / 100.0, 0.0, 1.0)
+    } else {
+        0.0
+    }
+    let unlk_phys_on = inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_PHYS) != 0i32)
+    let unlk_light_on = inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_LIGHT) != 0i32)
+    let unlk_ll_on = inc_cm && ((inp.unlucky_scopes_mask & EHP_UNLUCKY_ALL_LL) != 0i32)
+    let unlk_ll_res = if unlk_ll_on { (1.0 - p_unlk) * 0.03 } else { 0.0 }
+    // Avoid double-counting enemy_hit_dmg_unlucky_chance_pct with unlucky_scopes_mask.
+    let unlk_other_eff = 1.0 - p_unlk * (1.0 - unlk_std_f) - unlk_ll_res
+    let unlk_phys_eff = if unlk_phys_on { unlk_std_f } else { unlk_other_eff }
+    let unlk_light_eff = if unlk_light_on {
+        unlk_light_f
+    } else {
+        1.0 - p_unlk * (1.0 - unlk_light_f) - unlk_ll_res
+    }
 
+    // PoB2 CalcDefence.lua:2400-2416. Reduced enemy damage precedes armour.
+    let hit_mult = crit_eff * enemy.damage
     let in_by_type: [f64; 5] = [
-        base_d * crit_eff,
-        base_d * crit_eff,
-        base_d * crit_eff,
-        base_d * crit_eff,
-        d_chaos * crit_eff,
+        base_d * hit_mult,
+        base_d * hit_mult * (1.0 + inp.enemies_extra_fire_pct / 100.0),
+        base_d * hit_mult,
+        base_d * hit_mult,
+        (d_chaos + (4.0 * base_d + d_chaos) * inp.enemies_extra_chaos_pct / 100.0) * hit_mult,
     ]
-    let non_ch_raw = 0.0
+    let t_phys = 0.0
+    let t_phys_prevented = 0.0
+    let t_fire_prevented = 0.0
+    let t_fire = 0.0
+    let t_cold = 0.0
+    let t_light = 0.0
     let t_chaos = 0.0
+    // PoB2 dev CalcDefence.lua:2379-2400,2516-2561. Armour acts on the
+    // combined hit of each destination type after all damage shifts.
+    let shifted: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
     for st in 0u64..5u64 {
         let amt_in = in_by_type[st]
         if amt_in <= 0.0 {
@@ -403,29 +505,49 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
             if frac <= 0.0 {
                 continue
             }
-            let amt = amt_in * frac
-            if amt <= 0.0 {
-                continue
-            }
-            if dt == 0u64 {
-                let ar_p = enemy_armour_reduction(inp.effective_armour_for_phys, amt, false)
-                let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
-                non_ch_raw = non_ch_raw + amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_m * unlk_all_m
-            } else if dt == 1u64 {
-                let ar_f = enemy_armour_reduction(fire_arm, amt, false)
-                non_ch_raw = non_ch_raw + amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_all_m
-            } else if dt == 2u64 {
-                let ar_c = enemy_armour_reduction(ele_arm, amt, false)
-                non_ch_raw = non_ch_raw + amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_all_m
-            } else if dt == 3u64 {
-                let ar_l = enemy_armour_reduction(t_light_arm, amt, false)
-                non_ch_raw = non_ch_raw + amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_m * unlk_all_m
-            } else {
-                t_chaos = t_chaos + amt * ch_m * chaos_ti_m * unlk_all_m
-            }
+            shifted[dt] = shifted[dt] + amt_in * frac
+        }
+    }
+    for dt in 0u64..5u64 {
+        let amt = shifted[dt]
+        if amt <= 0.0 {
+            continue
+        }
+        if dt == 0u64 {
+            let ar_p = pob_armour_reduction(inp.effective_armour_for_phys, std.f64.max(0.0, amt), pdr_cap, inc_cm)
+            let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
+            // Physical damage prevented by Armour/PDR (Made to Last, tree node 44952).
+            t_phys_prevented = t_phys_prevented + std.f64.max(0.0, amt * (1.0 - p_mit))
+            let taken_p = std.f64.max(0.0, amt * p_mit * phys_ti_m * eff_vuln_m * unlk_phys_eff + inp.flat_phys_taken_mod)
+            t_phys = t_phys + taken_p
+        } else if dt == 1u64 {
+            let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * unlk_other_eff
+            t_fire_prevented = t_fire_prevented + std.f64.max(0.0, amt - taken_f)
+            t_fire = t_fire + taken_f
+        } else if dt == 2u64 {
+            let ar_c = pob_armour_reduction(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            let taken_c = amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_other_eff
+            t_cold = t_cold + taken_c
+        } else if dt == 3u64 {
+            let ar_l = pob_armour_reduction(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            let taken_l = amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_eff
+            t_light = t_light + taken_l
+        } else {
+            let ar_ch = pob_armour_reduction(chaos_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            t_chaos = t_chaos + amt * (1.0 - ar_ch) * ch_m * chaos_ti_m * unlk_other_eff
         }
     }
 
+    // CalcDefence.lua:3398-3411, Modules/Data.lua AvoidChanceCap. Apply
+    // independently after conversion and mitigation, before spending ES.
+    t_phys = t_phys * (1.0 - std.f64.clamp(avoid_pct[0u64], 0.0, 75.0) / 100.0)
+    t_fire = t_fire * (1.0 - std.f64.clamp(avoid_pct[1u64], 0.0, 75.0) / 100.0)
+    t_cold = t_cold * (1.0 - std.f64.clamp(avoid_pct[2u64], 0.0, 75.0) / 100.0)
+    t_light = t_light * (1.0 - std.f64.clamp(avoid_pct[3u64], 0.0, 75.0) / 100.0)
+    t_chaos = t_chaos * (1.0 - std.f64.clamp(avoid_pct[4u64], 0.0, 75.0) / 100.0)
+    let t_ele = t_fire + t_cold + t_light
+    let non_ch_raw = t_phys + t_ele
     let block_c = if inp.cannot_block != 0i32 { 0.0 } else { inp.block_chance }
     if inp.lucky_block != 0i32 && block_c > 0.0 {
         let nb = 1.0 - block_c
@@ -442,24 +564,59 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     let ch_hit = t_chaos * mit
 
     let es_pool = std.f64.max(0.0, inp.energy_shield)
-    if inc_cm && inp.es_recharge_delay_s > 4.0 && es_pool > 0.0 {
-        es_pool = es_pool * std.f64.max(0.75, 1.0 - 0.025 * (inp.es_recharge_delay_s - 4.0))
-    }
-    let life_pool = if inc_cm || is_ci {
-        if is_ci { 1.0 } else { std.f64.max(1.0, inp.mom_effective_life) }
+    let ci_life = if is_ci { 1.0 } else { inp.effective_life }
+    let life_pool = if inc_cm {
+        std.f64.max(1.0, inp.mom_effective_life)
     } else {
-        std.f64.max(1.0, compute_mom_pool_pure(inp.effective_life, inp.max_mana, inp.uncond_mom_frac))
+        std.f64.max(1.0, compute_mom_pool_pure(ci_life, inp.max_mana, inp.uncond_mom_frac))
     }
     if inp.has_sacrifice_of_flesh != 0i32 && !is_ci {
         life_pool = life_pool / std.f64.max(1e-6, 1.0 - inp.hit_life_loss_prevented_frac)
     }
+    // PoB2 CalcDefence.lua:687-705,2118-2122: Ward absorbs damage
+    // before the final point of life, without benefiting from MoM.
+    life_pool = life_pool + std.f64.max(0.0, inp.runic_ward_max)
+    let life_recoup = 0.0
+    let also_es = 0.0
     if inc_cm {
-        if inp.runic_ward_max > 0.0 || inp.guard_amount > 0.0 {
-            life_pool = life_pool + std.f64.max(0.0, inp.runic_ward_max + inp.guard_amount)
+        life_pool = life_pool + std.f64.max(0.0, inp.guard_amount)
+        let total_taken = non_ch_raw + t_chaos
+        let base_r = std.f64.max(0.0, inp.life_recoup_pct)
+        let phys_prev_r = std.f64.max(0.0, inp.phys_prevented_life_recoup_pct)
+        let fire_prev_r = std.f64.max(0.0, inp.fire_prevented_life_recoup_pct)
+        let defl_r = std.f64.max(0.0, inp.deflected_recoup_life_pct)
+        let eff_recoup_pct = if phys_prev_r > 0.0 || fire_prev_r > 0.0 || defl_r > 0.0 {
+            let std_recoup_amt = if total_taken > 1e-9 && (inp.phys_life_recoup_pct > 0.0 || inp.ele_life_recoup_pct > 0.0) {
+                let phys_r = base_r + std.f64.max(0.0, inp.phys_life_recoup_pct)
+                let ele_r = base_r + std.f64.max(0.0, inp.ele_life_recoup_pct)
+                ((t_phys * phys_r + t_ele * ele_r + t_chaos * base_r) / 100.0) * mit
+            } else {
+                (total_taken * base_r / 100.0) * mit
+            }
+            // Made to Last (44952): % of Physical Damage prevented Recouped as Life.
+            let phys_prev_recoup_amt = t_phys_prevented * (phys_prev_r / 100.0)
+            // Molten Tenet (uniques_1.0.json): 10% of Fire Damage prevented Recouped as Life.
+            let fire_prev_recoup_amt = t_fire_prevented * (fire_prev_r / 100.0)
+            // Mending Deflection (9652): % of Damage taken from Deflected Hits Recouped as Life.
+            let defl_c_r = std.f64.clamp(inp.deflect_chance, 0.0, 1.0)
+            let block_mit_r = 1.0 - block_c * (1.0 - bdt_frac)
+            let defl_taken_amt = total_taken * block_mit_r * defl_c_r * (1.0 - defl_eff)
+            let defl_recoup_amt = defl_taken_amt * (defl_r / 100.0)
+            let total_taken_post_mit = total_taken * mit
+            if total_taken_post_mit > 1e-9 {
+                100.0 * (std_recoup_amt + phys_prev_recoup_amt + fire_prev_recoup_amt + defl_recoup_amt) / total_taken_post_mit
+            } else {
+                0.0
+            }
+        } else if total_taken > 1e-9 && (inp.phys_life_recoup_pct > 0.0 || inp.ele_life_recoup_pct > 0.0) {
+            let phys_r = base_r + std.f64.max(0.0, inp.phys_life_recoup_pct)
+            let ele_r = base_r + std.f64.max(0.0, inp.ele_life_recoup_pct)
+            (t_phys * phys_r + t_ele * ele_r + t_chaos * base_r) / total_taken
+        } else {
+            base_r
         }
-        if inp.recoup_speed_inc > 0.0 && inp.life_recoup_pct > 0.0 && !is_ci {
-            life_pool = life_pool * (1.0 + std.f64.min(0.15, (inp.life_recoup_pct / 100.0) * (inp.recoup_speed_inc / 100.0) * 0.25))
-        }
+        if !is_ci { life_recoup = std.f64.max(0.0, eff_recoup_pct) / 100.0 }
+        if gains.life_recoup_also_es { also_es = std.f64.max(0.0, eff_recoup_pct) / 100.0 }
         if inp.chaos_dmg_pct_current_mana_on_flask_end > 0.0 && !is_ci {
             let mm_ehp_dmg = inp.max_mana * (inp.chaos_dmg_pct_current_mana_on_flask_end / 100.0) * ch_m
             life_pool = std.f64.max(1.0, life_pool - mm_ehp_dmg)
@@ -471,18 +628,57 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     let ch_life_mult = if is_ci { 0.0 } else { 1.0 }
     let es_rate = (non_ch + ch_es_mult * ch_hit) * (1.0 - bypass)
     let life_rate_while_es = (non_ch + ch_life_mult * ch_hit) * bypass
-    let hits_to_die = if es_pool > 0.0 && es_rate > 1e-9 {
-        let t_es = es_pool / es_rate
-        if life_rate_while_es > 1e-9 && (life_pool / life_rate_while_es) <= t_es {
-            life_pool / life_rate_while_es
-        } else {
-            let rem_life = std.f64.max(0.0, life_pool - t_es * life_rate_while_es)
-            t_es + rem_life / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
-        }
-    } else {
-        life_pool / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
+    let burst = Burst {
+        life_pool, es_pool, es_rate, life_rate_while_es,
+        life_rate: non_ch + ch_life_mult * ch_hit,
+        chaos_from_es: ch_hit * (1.0 - bypass),
     }
-    let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c)
+    if inp.max_nightguard > 0.0 {
+        let ng_cap = inp.max_nightguard
+        let overenc_m = if inc_cm && inp.overencumbrance_on_dodge_roll != 0i32 { 1.08 } else { 1.0 }
+        let mit_ov = mit * overenc_m
+        let ch_loss_m = if es_pool > 0.0 && !is_ci { 2.0 * (1.0 - bypass) + bypass } else { ch_life_mult }
+        let losses: [f64; 5] = [t_phys * mit_ov, t_fire * mit_ov, t_cold * mit_ov, t_light * mit_ov, ch_hit * ch_loss_m]
+        burst.guard_cap = ng_cap
+        for k in 0u64..5u64 {
+            if losses[k] <= ng_cap { burst.guard_takes += losses[k] } else { burst.guard_passes += losses[k] }
+        }
+    }
+    let rates = GainRates { every_s: enemy.every_s(), recoup_s: 8.0 / std.f64.max(0.25, 1.0 + inp.recoup_speed_inc / 100.0) }
+    if gains.any() || life_recoup > 0.0 || also_es > 0.0 || (inc_cm && inp.mana_recoup_pct > 0.0) {
+        // With part of the damage taken from Mana, Life that comes back counts for more, and Mana
+        // only when it is the pool that runs out.
+        let plain = if inc_cm { inp.mom_effective_life } else { compute_mom_pool_pure(ci_life, inp.max_mana, inp.uncond_mom_frac) }
+        let mana_short = inp.uncond_mom_frac > 0.0 && plain >= ci_life + inp.max_mana - 1.0
+        let worth = if is_ci { 0.0 } else if mana_short { 1.0 } else { plain / std.f64.max(1.0, ci_life) }
+        let mana_rec_per_hit = if inc_cm && mana_short { std.f64.max(0.0, inp.mana_recoup_pct) / 100.0 * (non_ch + ch_life_mult * ch_hit) } else { 0.0 }
+        let blocked_mana_rec = if inc_cm && mana_short { std.f64.max(0.0, gains.blocked_recoup_mana_pct) / 100.0 * (non_ch_raw + t_chaos) * (1.0 - bdt_frac) } else { 0.0 }
+        rates.life_per_hit = block_c * (gains.life_per_block * worth
+            + (if mana_short { gains.mana_per_block } else { 0.0 })
+            + (if inp.runic_ward_max > 0.0 { gains.ward_per_block } else { 0.0 }))
+        rates.life_per_s = gains.life_per_s * worth
+        rates.life_degen_per_s = if is_ci { 0.0 } else { std.f64.max(0.0, gains.life_degen_per_s) * worth }
+        rates.life_recoup_per_hit = life_recoup * (non_ch + ch_life_mult * ch_hit) * worth + mana_rec_per_hit + block_c * blocked_mana_rec
+        rates.es_per_hit = block_c * gains.es_per_block
+        rates.es_per_s = gains.es_per_s + (if gains.es_per_s_blocked > 0.0 { gains.es_per_s_blocked * blocked_recently(block_c, ev_c, rates.every_s) } else { 0.0 })
+        rates.es_recoup_per_hit = (gains.ele_recoup_es * t_ele + gains.phys_recoup_es * t_phys + gains.chaos_recoup_es * t_chaos) * mit
+            + gains.phys_prevented_es * t_phys_prevented * (1.0 - block_c)
+            + also_es * (non_ch + ch_life_mult * ch_hit)
+        rates.recharge_per_hit = recharge_per_hit(gains.recharge_per_s, gains.recharge_delay_s, ev_c, if bdt_frac > 0.0 { 0.0 } else { block_c }, es_rate, rates.every_s)
+    }
+    // The floor leaves damage over time out, like PoB2.
+    let hits_to_die = burst.hits_in_fight(if inc_cm { ailments } else { AilmentsOnYou {} }, rates, StandardAttack {
+        phys: in_by_type[0u64], fire: in_by_type[1u64], chaos: in_by_type[4u64],
+        phys_taken: std.f64.max(0.0, 1.0 - flat_pdr) * phys_ti_m * eff_vuln_m,
+        // Penetration is a matter of hits only.
+        fire_taken: ehp_ele_res_mult(inp.net_fire_res_pct, 0.0) * ele_ti_m,
+        chaos_taken: ch_m * chaos_ti_m,
+        lands: (1.0 - ev_c) * (1.0 - (if bdt_frac > 0.0 { 0.0 } else { block_c })),
+        cold: in_by_type[2u64],
+        light: in_by_type[3u64],
+    }, ev_c)
+    // Counted as attacks of an enemy nothing slows, over the same time.
+    let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c) / std.f64.max(0.05, enemy.pace)
     if inp.lead_the_crusade_boss != 0i32 {
         ehp * (1.0 / 0.85)
     } else {

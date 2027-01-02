@@ -1,0 +1,120 @@
+// How often the standard enemy uses a Charm up, and what Charms then take off its damage.
+// The enemy is the one of the EHP: one attack every 0.7 s with all five damage types.
+// Assumption: it hits only while the character fights, not while it walks, and evaded and blocked
+// attacks use up nothing.
+namespace sebbuild.poe_sim_defense
+
+// Attacks that land until one of them succeeds, when each that landed adds `growth` to the chance.
+fn expected_attacks(chance: f64, growth: f64) -> f64 {
+    if chance <= 0.0 { return 0.0 }
+    let still: f64 = 1.0
+    let sum: f64 = 0.0
+    for n in 0i32..400i32 {
+        if still < 1e-6 { break }
+        sum += still
+        still *= 1.0 - std.f64.min(1.0, chance + growth * n.to_f64())
+    }
+    sum
+}
+
+// Chance of a Light Stun per attack that lands, the rule of PoB2 CalcDefence.lua: Physical counts
+// twice, a Melee attack a third more, less than 15% is none, and Energy Shield that holds
+// the hit halves it. Assumption: it only uses up Charms and never interrupts a channel, which the
+// exported notes say. So the boss damage of a long channel such as Worldcutter is an upper end.
+priv fn light_stun_chance(
+    ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, armour: f64, base: f64, chaos: f64,
+) -> f64 {
+    let s = ws.stats
+    if s.get(sebbuild.poe_types.STAT_CANNOT_BE_LIGHT_STUNNED) > 0.0 { return 0.0 }
+    let (fire, cold, light, chaos_res) = resolve_net_resistances(ws, ex, false, false, false, ws.max_res[1], ws.max_res[2], ws.max_res[3], ws.max_res[4])
+    let taken = std.f64.max(0.0, 1.0 + (ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct) / 100.0)
+    let phys = base * (1.0 - sebbuild.combat_sim.armour_reduction_signed(armour, base, 0.90)) * taken
+    let other = (base * (3.0 - (fire + cold + light) / 100.0)
+        + (if (ws.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64 { 0.0 } else { chaos * (1.0 - chaos_res / 100.0) })) * taken
+    let life = std.f64.max(ws.max_life, s.get(sebbuild.poe_types.STAT_LIFE_FOR_THRESHOLD))
+    let threshold = (life + s.get(sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT) + ws.max_es * s.get(sebbuild.poe_types.STAT_ES_TO_STUN_THRESHOLD) / 100.0)
+        * std.f64.max(0.01, 1.0 + s.get(sebbuild.poe_types.STAT_STUN_THRESHOLD_INC) / 100.0)
+        * std.f64.max(0.0, ex.more_stun_thresh_mult)
+    let p = std.f64.min(1.0, (2.0 * phys + other) * 1.33 / std.f64.max(1.0, threshold))
+    if p < 0.15 { 0.0 } else if ws.max_es > phys + other { 0.5 * p } else { p }
+}
+
+// Seconds of fighting between two chances to use this Charm, 0 for never.
+pub fn charm_every_s(
+    trigger: sebbuild.poe_types.CharmTrigger, ws: sebbuild.poe_types.ResolvedWeaponSetStats, enemy_lv: i32, boss: bool, ex: DefenseExtras,
+) -> f64 {
+    let (base, chaos) = sebbuild.combat_sim.standard_hit(enemy_lv, boss || enemy_lv >= 65i32)
+    let evade = if ex.cannot_evade { 0.0 } else {
+        apply_unlucky_evade(
+            player_evade_chance(combat_evasion(ws, ex) * ex.self_blinded_ev_mult, approx_monster_accuracy(enemy_lv, boss)),
+            ex.unlucky_evade, std.f64.clamp(ex.max_evade_chance_cap_pct / 100.0, 0.0, 0.95),
+        )
+    }
+    let block = if ex.cannot_block || ex.block_dmg_taken_pct > 0.0 { 0.0 } else { std.f64.clamp(ws.block_pct / 100.0, 0.0, 0.90) }
+    let lands = (1.0 - evade) * (1.0 - block)
+    if lands <= 0.0 { return 0.0 }
+    let ail = ailments_on_you(ws, ex)
+    // Dealt damage against the threshold, before mitigation as in PoB2 0.28 CalcOffence.lua:5525-5537.
+    let of_threshold = if ail.ailment_threshold > 0.0 { base / ail.ailment_threshold } else { 0.0 }
+    let attacks: f64 = match trigger {
+        .FireHit | .ColdHit | .LightningHit => 1.0,
+        .ChaosHit => if (ws.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64 { 0.0 } else { 1.0 },
+        .Stunned => expected_attacks(light_stun_chance(ws, ex, ws.armour, base, chaos), 0.0),
+        .Bleeding => expected_attacks(ail.bleed_chance, 0.0),
+        .Poisoned => expected_attacks(ail.poison_chance, 0.0),
+        // Keywords.txt:362-368: 1% for every 5% of the threshold, added up by every hit.
+        .Ignited => expected_attacks(of_threshold / 5.0, of_threshold / 5.0),
+        // Keywords.txt:574-600: 1% for every 4% of the threshold.
+        .Shocked => if ws.stats.get(sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED) > 0.0 { 0.0 } else { expected_attacks(of_threshold / 4.0, 0.0) },
+        // Keywords.txt:188-204: a Chill below 30% is ignored.
+        .Slowed => if ws.stats.get(sebbuild.poe_types.STAT_CANNOT_BE_CHILLED) > 0.0 || ws.stats.get(sebbuild.poe_types.STAT_UNAFFECTED_BY_SLOWS) > 0.0 { 0.0 } else if of_threshold >= 0.30 { 1.0 } else { 0.0 },
+        .Unknown | .KillRare => 0.0,
+    }
+    sebbuild.combat_sim.ENEMY_ATTACK_S * attacks / lands
+}
+
+// Resistances with the average of what Charms add. Capped at both times, so that a resistance
+// already at its maximum gains nothing.
+fn with_charm_res(
+    net: (f64, f64, f64, f64), ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras,
+    cursed: bool, seraph: bool, ci: bool, max_f: f64, max_c: f64, max_l: f64, max_ch: f64,
+) -> (f64, f64, f64, f64) {
+    let c = ex.charms
+    if c.res_share == [0.0; 5] { return net }
+    let more = ex.clone()
+    more.campaign_fire_res_pct += c.res[1]
+    more.campaign_cold_res_pct += c.res[2]
+    more.campaign_light_res_pct += c.res[3]
+    more.campaign_chaos_res_pct += c.res[4]
+    let (f, d, l, h) = resolve_net_resistances(ws, more, cursed, seraph, ci, max_f, max_c, max_l, max_ch)
+    (net.0 + c.res_share[1] * (f - net.0), net.1 + c.res_share[2] * (d - net.1),
+        net.2 + c.res_share[3] * (l - net.2), net.3 + c.res_share[4] * (h - net.3))
+}
+
+// EHP of a fight with the Charms that ran in it.
+pub fn combat_ehp_with_charms(
+    ws: sebbuild.poe_types.ResolvedWeaponSetStats, enemy_lv: i32, boss: bool, ex: DefenseExtras, cover: sebbuild.poe_types.CharmCover,
+) -> f64 {
+    let none = sebbuild.poe_types.CharmCover {}
+    if cover == none { return estimate_combat_ehp_for_ws_full(ws, enemy_lv, boss, ex) }
+    let on = ex.clone()
+    on.charms = cover
+    on.dmg_taken_red_pct += cover.less_taken
+    // At most 200% of maximum Life (Keywords.txt:3252-3260).
+    on.guard_amount += std.f64.min(cover.guard, 2.0 * ws.max_life)
+    if cover.max_chaos_res != 0.0 {
+        let hurt = ws.clone()
+        hurt.max_res[4] += cover.max_chaos_res
+        let plain = estimate_combat_ehp_for_ws_full(hurt, enemy_lv, boss, on)
+        if cover.unlucky_lightning <= 0.0 { return plain }
+        on.unlucky_scopes_mask = on.unlucky_scopes_mask | sebbuild.combat_sim.EHP_UNLUCKY_LIGHT
+        let unlucky = estimate_combat_ehp_for_ws_full(hurt, enemy_lv, boss, on)
+        return 1.0 / ((1.0 - cover.unlucky_lightning) / std.f64.max(1.0, plain) + cover.unlucky_lightning / std.f64.max(1.0, unlucky))
+    }
+    let plain = estimate_combat_ehp_for_ws_full(ws, enemy_lv, boss, on)
+    if cover.unlucky_lightning <= 0.0 { return plain }
+    on.unlucky_scopes_mask = on.unlucky_scopes_mask | sebbuild.combat_sim.EHP_UNLUCKY_LIGHT
+    let unlucky = estimate_combat_ehp_for_ws_full(ws, enemy_lv, boss, on)
+    // Averages the damage taken, not the EHP.
+    1.0 / ((1.0 - cover.unlucky_lightning) / std.f64.max(1.0, plain) + cover.unlucky_lightning / std.f64.max(1.0, unlucky))
+}

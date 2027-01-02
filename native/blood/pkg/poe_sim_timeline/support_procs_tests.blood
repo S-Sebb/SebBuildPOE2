@@ -1,0 +1,244 @@
+// Unit tests verifying Priority-1 datamine behavior for Wave 2A Shard W2-R3
+// support mechanics in `support_procs.blood`.
+namespace sebbuild.poe_sim_timeline
+
+priv fn w2r3_approx(a: f64, b: f64, eps: f64) -> bool {
+    std.f64.abs(a - b) <= eps
+}
+
+priv fn w2r3_make_flask_session(life_cap: f64, mana_cap: f64) -> sebbuild.combat_sim.CombatSession {
+    let cfg = make_base_cfg(.Clear, 20.0)
+    cfg.max_life = 1000.0
+    cfg.max_mana = 500.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.mana_cfg.pool_max = 500.0
+    cfg.session_cfg.life_cfg.flask = sebbuild.combat_sim.RecoveryFlask {
+        amount: 200.0, duration: 3.0, capacity: life_cap, cost: 10.0, gain_mult: 1.0,
+        check_interval: 0.0, persist: false,
+    }
+    cfg.session_cfg.mana_cfg.flask = sebbuild.combat_sim.RecoveryFlask {
+        amount: 150.0, duration: 3.0, capacity: mana_cap, cost: 10.0, gain_mult: 1.0,
+        check_interval: 0.0, persist: false,
+    }
+    sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+}
+
+test "W2-R3 Break Endurance, Glorious Carnage, Inner Rage, and Dark Torture" {
+    // Break Endurance: 10% surpassing EC per monster Power (Boss = 5 -> 0.50/break -> 2 breaks = 1 EC).
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_power = 5.0
+    cfg.max_ec = 3i32
+    cfg.procs.break_endurance = true
+    let st = TimelineState.new(cfg)
+    on_support_full_armour_break(mut st, cfg, 1.0)
+    assert st.endurance_charges == 0i32
+    assert w2r3_approx(st.endurance_frac, 0.50, 1e-9)
+    on_support_full_armour_break(mut st, cfg, 2.0)
+    assert st.endurance_charges == 1i32
+    assert st.procs.endurance_gained == 1i32
+
+    // Glorious Carnage: +1 Glory on kill (non-boss) to active Glory skills.
+    let cfg_g = make_base_cfg(.Clear, 10.0)
+    cfg_g.procs.glory_on_kill = 1.0
+    let st_g = TimelineState.new(cfg_g)
+    st_g.util.has_wb = true
+    st_g.util.wb_glory_req = 100.0
+    let sess_g = sebbuild.combat_sim.CombatSession.new(cfg_g.session_cfg)
+    on_support_kill(mut st_g, cfg_g, mut sess_g, 1.0, 0i32, false)
+    assert w2r3_approx(st_g.util.glory_wb, 1.0, 1e-9)
+    assert w2r3_approx(st_g.procs.glory_granted_total, 1.0, 1e-9)
+
+    // Inner Rage + Dark Torture: spend 30 Darkness -> forced Ambush, 70% Darkness effect, +30 Rage.
+    let cfg_d = make_base_cfg(.Boss, 10.0)
+    cfg_d.max_darkness = 100.0
+    cfg_d.initial_darkness = 60.0
+    cfg_d.max_rage = 50.0
+    cfg_d.procs.darkness_to_rage_pct = 100.0
+    cfg_d.procs.dark_torture_cost = 30.0
+    cfg_d.procs.dark_torture_less_eff_pct = -30.0
+    let st_d = TimelineState.new(cfg_d)
+    let sess_d = sebbuild.combat_sim.CombatSession.new(cfg_d.session_cfg)
+    let (forced, eff_mult) = apply_support_use_procs(mut st_d, cfg_d, mut sess_d, 1.0, 10.0, 0.0, false)
+    assert forced
+    assert w2r3_approx(eff_mult, 0.70, 1e-9)
+    assert w2r3_approx(st_d.darkness_cur, 30.0, 1e-9)
+    assert w2r3_approx(st_d.darkness_consumed, 30.0, 1e-9)
+    assert w2r3_approx(st_d.rage, 30.0, 1e-9)
+}
+
+test "W2-R3 Life Drain, Thrill of the Kill II, Sharpened Blades, and Tear" {
+    let cfg = make_base_cfg(.Clear, 20.0)
+    cfg.max_life = 1000.0
+    cfg.procs.life_on_cull_pct = 12.0
+    cfg.procs.thrill_kill_extra_light_pct = 25.0
+    cfg.procs.thrill_kill_dur_s = 8.0
+    cfg.procs.thrill_kill_shock_inc_pct = 40.0
+    cfg.procs.honed_edge_phys_pct = 10.0
+    cfg.procs.honed_edge_dur_s = 8.0
+    cfg.procs.honed_edge_max_stacks = 3i32
+    cfg.procs.primary_slices = true
+    cfg.procs.tear_double_kill_pct = 50.0
+    cfg.procs.glory_on_kill = 1.0
+    let st = TimelineState.new(cfg)
+    st.util.has_wb = true
+    st.util.wb_glory_req = 100.0
+    let sess = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+
+    // Cull a Shocked enemy -> Life Drain 120 over 4s (30/s) + Thrill of the Kill II buff.
+    on_support_cull(mut st, cfg, 1.0, true)
+    assert w2r3_approx(support_live_extra_light_pct(st, cfg, 2.0), 25.0, 1e-9)
+    assert w2r3_approx(support_live_shock_inc_pct(st, cfg, 2.0), 40.0, 1e-9)
+    assert w2r3_approx(support_live_extra_light_pct(st, cfg, 9.5), 0.0, 1e-9)
+    step_support_procs_dt(mut st, cfg, mut sess, 1.0, 2.0, 0.0, 0.0)
+    assert w2r3_approx(st.procs.life_drain_healed, 60.0, 1e-9)
+    step_support_procs_dt(mut st, cfg, mut sess, 3.0, 5.0, 0.0, 0.0)
+    assert w2r3_approx(st.procs.life_drain_healed, 120.0, 1e-9)
+
+    // Sharpened Blades: max 3 stacks of +10% extra phys.
+    st.target_bleeds = 1.0
+    for k in 0i32..4i32 {
+        on_support_kill(mut st, cfg, mut sess, 2.0 + k.to_f64() * 0.5, k, false)
+    }
+    assert w2r3_approx(support_live_extra_phys_pct(st, cfg, 4.0), 30.0, 1e-9)
+    // Tear (50% double on bleeding kill) scaled 4 kills of 1 Glory -> 6.0 total Glory.
+    assert w2r3_approx(st.procs.glory_granted_total, 6.0, 1e-9)
+}
+
+test "W2-R3 Ambrosia I/II, Bounty, Fist Of Kalguur, Runic Extraction, and Volt" {
+    let cfg = make_base_cfg(.Clear, 20.0)
+    cfg.max_ward = 200.0
+    cfg.procs.ambrosia_consume_pct = 14.0
+    cfg.procs.ambrosia_light_per_charge_pct = 2.0
+    cfg.procs.bounty_charges_on_kill = 5.0
+    cfg.procs.bounty_charges_delayed = 10.0
+    cfg.procs.fist_kalguur_ward_pct_of_cost = 150.0
+    cfg.procs.fist_kalguur_extra_phys_pct = 20.0
+    cfg.procs.verisium_remnant_on_kill_pct = 35.0
+    cfg.procs.volt_gain_per_m = 4.0
+    cfg.procs.volt_max_charge = 40.0
+    cfg.procs.volt_light_per_10_pct = 10.0
+    cfg.procs.volt_chains_per_40 = 1i32
+    let st = TimelineState.new(cfg)
+    let sess = w2r3_make_flask_session(60.0, 50.0)
+
+    // Move 10m -> 40 Voltaic Charge (cap).
+    step_support_procs_dt(mut st, cfg, mut sess, 0.0, 1.0, 10.0, 0.0)
+    assert w2r3_approx(st.procs.volt_charge, 40.0, 1e-9)
+
+    // Use skill (mana_cost=50 -> Fist Of Kalguur needs 75 ward <= 200 -> +20% extra phys).
+    // Ambrosia I consumes floor(50 * 0.14) = 7 mana flask charges -> +14% extra lightning.
+    // Volt consumes 40 charge -> +40% extra lightning + 1 chain.
+    let _ = apply_support_use_procs(mut st, cfg, mut sess, 1.0, 50.0, 0.0, false)
+    assert w2r3_approx(st.procs.ambrosia_light_pct, 14.0, 1e-9)
+    assert w2r3_approx(st.procs.volt_consumed_light_pct, 40.0, 1e-9)
+    assert st.procs.volt_consumed_chains == 1i32
+    assert w2r3_approx(support_live_extra_light_pct(st, cfg, 1.0), 54.0, 1e-9)
+    assert w2r3_approx(support_live_extra_phys_pct(st, cfg, 1.0), 20.0, 1e-9)
+
+    // Bounty + Verisium remnant on 3 kills (3 * 0.35 = 1.05 -> 1 remnant collected).
+    on_support_kill(mut st, cfg, mut sess, 1.0, 0i32, false)
+    on_support_kill(mut st, cfg, mut sess, 1.1, 1i32, false)
+    on_support_kill(mut st, cfg, mut sess, 1.2, 2i32, false)
+    assert st.remnant_collected_len == 1i32
+    assert st.procs.bounty_len == 3i32
+    step_support_procs_dt(mut st, cfg, mut sess, 5.3, 0.1, 0.0, 0.0)
+    assert st.procs.bounty_len == 0i32
+}
+
+test "W2-R3 Battershout, Corrupting Cry, Bursting Plague, Bone Shrapnel, Impact Shockwave" {
+    // Battershout + Corrupting Cry at lv 20 against Boss (50% more Battershout, 50% less CB).
+    let cfg_b = make_base_cfg(.Boss, 10.0)
+    cfg_b.monster_armour = 1000.0
+    cfg_b.monster_power = 5.0
+    cfg_b.procs.battershout = true
+    cfg_b.procs.corrupting_cry = true
+    cfg_b.procs.warcry_gem_lv = 20i32
+    let st_b = TimelineState.new(cfg_b)
+    st_b.armour_broken_until = 5.0
+    let sess_b = sebbuild.combat_sim.CombatSession.new(cfg_b.session_cfg)
+    on_support_warcry(mut st_b, cfg_b, mut sess_b, 1.0, 4.0)
+    // (268.5 + 0.40 * 1000) * 1.05 * 1.5 = 668.5 * 1.575 = 1052.8875
+    assert w2r3_approx(st_b.total_direct_dmg, 1052.8875, 0.05)
+    assert st_b.armour_broken_until == 1.0
+    assert st_b.procs.battershout_procs == 1i32
+    // Corrupting Cry lv 20: 1458 * 5 * 0.5 = 3645
+    assert w2r3_approx(st_b.procs.corrupting_cry_cb, 3645.0, 0.5)
+
+    // Bursting Plague + Bone Shrapnel + Impact Shockwave in Clear.
+    let cfg_c = make_base_cfg(.Clear, 10.0)
+    cfg_c.clear_target_life = 1000.0
+    cfg_c.procs.bursting_plague_store_pct = 100.0
+    cfg_c.procs.bursting_plague_cap_pct = 20.0
+    cfg_c.procs.bone_shrapnel = true
+    cfg_c.procs.impact_shockwave = true
+    let st_c = TimelineState.new(cfg_c)
+    st_c.cur_target_max_life = 1000.0
+    let sess_c = sebbuild.combat_sim.CombatSession.new(cfg_c.session_cfg)
+    // 250 poison DPS * 1.0s = 250 -> capped at 20% of 1000 = 200.
+    step_support_procs_dt(mut st_c, cfg_c, mut sess_c, 0.0, 1.0, 0.0, 250.0)
+    assert w2r3_approx(st_c.procs.plague_stored, 200.0, 1e-9)
+    on_support_kill(mut st_c, cfg_c, mut sess_c, 1.0, 0i32, true)
+    assert st_c.procs.bursting_plague_procs == 1i32
+    assert st_c.procs.bone_shrapnel_procs == 1i32
+    // Bursting Plague: 200 * 1.05 = 210; Bone Shrapnel: 0.25 * 1000 * 1.13 = 282.5 -> 492.5.
+    assert w2r3_approx(st_c.total_direct_dmg, 492.5, 0.5)
+    on_support_heavy_stun(mut st_c, cfg_c, mut sess_c, 1.5, 100.0)
+    assert st_c.procs.impact_shockwave_procs == 1i32
+}
+
+test "W2-R3 Abiding Hex, Decaying Hex, Wasting Hex, and Charged Mark" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.procs.abide_hex_more_dur_pct = 80.0
+    cfg.procs.decaying_hex = true
+    cfg.procs.wasting_hex = true
+    cfg.procs.curse_gem_lv = 20i32
+    cfg.procs.curse_chaos_res = 0.0
+    cfg.procs.charged_mark = true
+    let st = TimelineState.new(cfg)
+    st.power_charges = 1i32
+    st.util.curses[0u64].active_from = 1.0
+    st.util.curses[0u64].dur_s = 8.0
+    st.util.curses[0u64].active_until = 9.0
+    on_support_curse_cast(mut st, cfg, 1.0, 0u64)
+    assert st.power_charges == 0i32
+    assert st.procs.abiding_hex_procs == 1i32
+    assert w2r3_approx(st.util.curses[0u64].active_until, 15.4, 1e-9)
+
+    let sess = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_support_procs_dt(mut st, cfg, mut sess, 1.0, 8.0, 0.0, 0.0)
+    // lv 20: (198.27 + 370.28) * 8.0 = 4548.4
+    assert w2r3_approx(st.total_non_ailment_dot_dmg, 4548.4, 0.5)
+
+    on_support_mark_activate(mut st, cfg, 2.0)
+    assert w2r3_approx(st.util.shocked_ground_until, 8.0, 1e-9)
+    assert st.procs.charged_mark_procs == 1i32
+}
+
+test "W2-R3 Projectile geometry and crossbow ammo cycle multipliers" {
+    let h_base = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    assert w2r3_approx(proj_geometry_clear_mult(h_base), 1.0, 1e-9)
+
+    let h_fork = h_base
+    h_fork.projectiles_fork = true
+    h_fork.fork_dmg_mult = 0.70
+    assert w2r3_approx(proj_geometry_clear_mult(h_fork), 1.175, 1e-9)
+
+    let h_p1 = h_base
+    h_p1.pierce_chance_pct = 100.0
+    h_p1.pierce_after_dmg_mult = 0.80
+    assert w2r3_approx(proj_geometry_clear_mult(h_p1), 1.224, 1e-9)
+
+    let h_p3 = h_base
+    h_p3.always_pierce = true
+    h_p3.pierce_per_target_dmg_mult = 0.80
+    assert w2r3_approx(proj_geometry_clear_mult(h_p3), 1.36, 1e-9)
+
+    let h_ws = h_base
+    h_ws.wildshards_nova_chance_pct = 25.0
+    assert w2r3_approx(proj_geometry_clear_mult(h_ws), 1.1375, 1e-9)
+
+    assert w2r3_approx(crossbow_ammo_cycle_mult(0i32, 1.0, 0.0), 1.0, 1e-9)
+    assert crossbow_ammo_cycle_mult(1i32, 0.70, 0.0) > 1.0
+    assert crossbow_ammo_cycle_mult(1i32, 1.0, 0.0) > crossbow_ammo_cycle_mult(1i32, 0.70, 0.0)
+    assert crossbow_ammo_cycle_mult(0i32, 1.0, 25.0) > 1.0
+}

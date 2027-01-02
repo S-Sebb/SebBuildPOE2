@@ -1,0 +1,259 @@
+// A keystone that changes what a build is made of is a loss until gear, gems and tree have
+// followed it, so no step that changes one thing at a time reaches it. A plan is a start of
+// the search that already has the keystone: everything is priced with it from the first
+// step, and the finished build then competes with all others.
+//
+// Which keystones are worth a start is measured, never listed. Every keystone of the tree is
+// connected by its shortest route on new gear of every armour type, with the passives of the
+// route lent, and evaluated with and without its effect.
+namespace sebbuild.poe_optimizer
+
+// A log-worth difference below this is rounding, not an effect.
+priv const PLAN_EFFECT: f64 = 0.0005
+// Plans that get a full search after the short one.
+const PLANS_KEPT: u64 = 2u64
+
+// One measured start: these keystones on new gear of this armour type.
+struct KeystonePlan {
+    keystones: Vec<i32>,
+    armour: str,
+    // `pair_worth` with the keystones, and what they changed on this gear.
+    worth: f64,
+    gain: f64,
+    // In log EHP. Only keystones that change it are combined with each other.
+    ehp_gain: f64,
+    route: u64,
+}
+
+// The tree with these keystones connected. The passives on the way are still to be paid for.
+priv fn with_keystones(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, ids: [i32],
+) -> Option<(sebbuild.poe_types.BuildState, Vec<i32>)> {
+    with_keystones_cached(bundle, st, ids, empty_route_table())
+}
+
+priv fn with_keystones_cached(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, ids: [i32],
+    routes: RouteTable,
+) -> Option<(sebbuild.poe_types.BuildState, Vec<i32>)> {
+    let t = st.clone()
+    let root = bundle.csr.raw_ids[bundle.csr.root_idx.to_u64()]
+    let rooted = t.shared_nodes.contains(root)
+    if !rooted { t.shared_nodes.push(root) }
+    let added = Vec.new<i32>()
+    for id in ids {
+        if t.shared_nodes.contains(id) { continue }
+        // A weapon set that has it would be a second copy.
+        for id_set in [1u8, 2u8, 3u8] {
+            let nodes = if id_set == 1u8 { t.ws1_nodes } else if id_set == 2u8 { t.ws2_nodes } else { t.ws3_nodes }
+            if nodes.contains(id) { return .None }
+        }
+        let route_opt = if added.is_empty() && routes.max_len > 0u64 {
+            route_table_path(routes, bundle, id)
+        } else {
+            shortest_route(bundle, t, id, bundle.csr.n.to_u64())
+        }
+        let .Some(path) = route_opt else { return .None }
+        for raw in path.view_of() { t.shared_nodes.push(raw); added.push(raw) }
+    }
+    if !rooted {
+        let rest = Vec.new<i32>()
+        for n in t.shared_nodes.view_of() { if n != root { rest.push(n) } }
+        t.shared_nodes = rest
+    }
+    if is_node_in_slice(ids, sebbuild.poe_types.KS_CHAOS_INOCULATION) { t = sebbuild.poe_opt_basins.clear_ci_incompatible_anoint(t) }
+    .Some((t, added))
+}
+
+/// The start with its keystones connected and paid for with the passives worth least to it.
+/// Nothing when the respec limit or the points of the stage cannot pay for the way.
+fn fit_planned_keystones(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState, mut evals: u64,
+) -> Option<sebbuild.poe_types.BuildState> {
+    let .Some((t, added)) = with_keystones(bundle, st, stage.required_keystones.view_of()) else { return .None }
+    let keep = added.clone()
+    for id in stage.required_keystones.view_of() { if !keep.contains(id) { keep.push(id) } }
+    let (fit, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, t)
+    if !pay_for_route(world, bundle, spec, stage, prev, keep.view_of(), std.f64.INFINITY, mut fit, mut evals) { return .None }
+    let (clean, _) = prune_orphaned_jewels(fit)
+    .Some(clean)
+}
+
+// The most passives a start may add: what is unspent, and what may be refunded.
+priv fn points_to_move(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+) -> u64 {
+    let budget = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, st.asc_nodes.view_of())
+    let open = std.num.max(0i32, budget - passive_spent_paid_count(world.raw_tree, st).to_i32())
+    match stage.max_respec_from_prev {
+        .Some(limit) => (open + limit).to_u64(),
+        .None => budget.to_u64(),
+    }
+}
+
+priv struct ArmourSeed {
+    armour: str,
+    state: sebbuild.poe_types.BuildState,
+    routes: RouteTable,
+}
+
+priv fn measure_plan(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, seed: ArmourSeed, ids: [i32],
+) -> Option<KeystonePlan> {
+    let .Some((raw, added)) = with_keystones_cached(bundle, seed.state, ids, seed.routes) else { return .None }
+    if added.is_empty() || added.len() > points_to_move(world, stage, seed.state) { return .None }
+    let (with, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, raw)
+    let lent = stage.clone()
+    lent.passive_budget += added.len().to_i32()
+    let without = with.clone()
+    without.shared_nodes = []
+    for n in with.shared_nodes.view_of() { if !is_node_in_slice(ids, n) { without.shared_nodes.push(n) } }
+    let a = eval_state(world, spec, lent, without)
+    let b = eval_state(world, spec, lent, with)
+    let worth = pair_worth(b)
+    .Some(KeystonePlan {
+        keystones: ids.to_vec(), armour: seed.armour.clone(), worth, gain: worth - pair_worth(a),
+        ehp_gain: std.f64.ln(1.0 + b.sim_ehp_min) - std.f64.ln(1.0 + a.sim_ehp_min), route: added.len(),
+    })
+}
+
+priv struct SeedJob {
+    armour: str,
+    no_life: bool,
+}
+
+// New gear of every armour type on the carried tree and skills. Only Chaos Inoculation
+// changes what new gear is made of from the start: Life on it would be worth nothing.
+priv fn build_all_armour_seeds(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, opts: OptimizeOptions, armour: [str],
+) -> (Vec<ArmourSeed>, Vec<ArmourSeed>) needs { std.sys.Fs, std.tasks.Tasks } {
+    let jobs = Vec.new<SeedJob>()
+    for kind in armour { jobs.push(SeedJob { armour: kind.clone(), no_life: false }) }
+    for kind in armour { jobs.push(SeedJob { armour: kind.clone(), no_life: true }) }
+    let own = opts.clone()
+    own.start = .FreshGear
+    let cfg = own.to_optimizer_config()
+    let built = std.tasks.par_map<SeedJob, ArmourSeed>(jobs.view_of(), |job| {
+        let planned = stage.clone()
+        if job.no_life { planned.required_keystones = [sebbuild.poe_types.KS_CHAOS_INOCULATION] }
+        let suited = spec.clone()
+        suited.default_armour_archetype = job.armour.clone()
+        let (state, _, _, _, _, _) = build_initial_seed_and_carry(world, suited, planned, prev, cfg, own)
+        let routes = build_route_table(bundle, state, bundle.csr.n.to_u64(), true)
+        ArmourSeed { armour: job.armour.clone(), state, routes }
+    })
+    let n = armour.len()
+    let with_life = Vec.new<ArmourSeed>()
+    let no_life = Vec.new<ArmourSeed>()
+    for i in 0u64..n { with_life.push(built[i].clone()) }
+    for i in n..built.len() { no_life.push(built[i].clone()) }
+    (with_life, no_life)
+}
+
+priv struct PlanJob {
+    keystones: Vec<i32>,
+    at: u64,
+}
+
+/// Every keystone that changes the build, and every pair that protects more than its two
+/// halves together, on each armour type. The best first.
+fn measure_keystone_plans(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, opts: OptimizeOptions, armour: [str],
+) -> Vec<KeystonePlan> needs { std.sys.Fs, std.tasks.Tasks } {
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+    let (with_life, no_life) = build_all_armour_seeds(world, bundle, spec, stage, prev, opts, armour)
+    let jobs = Vec.new<PlanJob>()
+    for i in 0u64..bundle.csr.n.to_u64() {
+        let flags = bundle.csr.flags[i]
+        if (flags & sebbuild.poe_types.NODE_FLAG_KEYSTONE) == 0u8 || (flags & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8 { continue }
+        let raw_id = bundle.csr.raw_ids[i]
+        if raw_id == sebbuild.poe_types.BANNED_PASSIVE { continue }
+        for at in 0u64..armour.len() { jobs.push(PlanJob { keystones: [raw_id], at }) }
+    }
+    let singles = measure_plan_jobs(world, bundle, spec, stage, prev, jobs.view_of(), with_life.view_of(), no_life.view_of())
+    let out = Vec.new<KeystonePlan>()
+    for p in singles.view_of() { if std.f64.abs(p.gain) > PLAN_EFFECT { out.push(p.clone()) } }
+    let pairs = Vec.new<PlanJob>()
+    let halves = Vec.new<(u64, u64)>()
+    for i in 0u64..singles.len() {
+        for j in (i + 1u64)..singles.len() {
+            let a = singles[i]
+            let b = singles[j]
+            if a.armour != b.armour || std.f64.abs(a.ehp_gain) <= PLAN_EFFECT || std.f64.abs(b.ehp_gain) <= PLAN_EFFECT { continue }
+            for at in 0u64..armour.len() { if armour[at] == a.armour { pairs.push(PlanJob { keystones: [a.keystones[0u64], b.keystones[0u64]], at }) } }
+            halves.push((i, j))
+        }
+    }
+    for p in measure_plan_jobs(world, bundle, spec, stage, prev, pairs.view_of(), with_life.view_of(), no_life.view_of()).view_of() {
+        let more = for (i, j) in halves.view_of() {
+            let a = singles[i]
+            let b = singles[j]
+            if a.armour == p.armour && a.keystones[0u64] == p.keystones[0u64] && b.keystones[0u64] == p.keystones[1u64] {
+                break p.ehp_gain > a.ehp_gain + b.ehp_gain + PLAN_EFFECT && p.worth > std.f64.max(a.worth, b.worth)
+            }
+        } else { false }
+        if more { out.push(p.clone()) }
+    }
+    out.sort_by({ (a: KeystonePlan, b: KeystonePlan) -> std.Ordering =>
+        if a.worth > b.worth { return .Less }
+        if a.worth < b.worth { return .Greater }
+        if a.keystones.len() != b.keystones.len() {
+            return if a.keystones.len() < b.keystones.len() { .Less } else { .Greater }
+        }
+        for k in 0u64..a.keystones.len() {
+            if a.keystones[k] != b.keystones[k] {
+                return if a.keystones[k] < b.keystones[k] { .Less } else { .Greater }
+            }
+        }
+        if a.armour < b.armour { .Less } else if a.armour > b.armour { .Greater } else { .Equal }
+    })
+    out
+}
+
+priv fn measure_plan_jobs(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, jobs: [PlanJob], with_life: [ArmourSeed], no_life: [ArmourSeed],
+) -> Vec<KeystonePlan> needs { std.tasks.Tasks } {
+    let done = meter_map<PlanJob, Option<KeystonePlan>>(world, stage, jobs, |job| {
+        let seed = if job.keystones.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION) { no_life[job.at] } else { with_life[job.at] }
+        measure_plan(world, bundle, spec, stage, prev, seed, job.keystones.view_of())
+    })
+    let out = Vec.new<KeystonePlan>()
+    for p in done.view_of() { if p is .Some(plan) { out.push(plan.clone()) } }
+    out
+}
+
+fn plan_name(world: sebbuild.poe_sim.WorldContext, ids: [i32]) -> str {
+    let names = Vec.new<str>()
+    for id in ids {
+        if world.raw_tree.id_to_raw_idx.lookup(id) is .Some(i) { names.push(world.raw_tree.nodes[i.to_u64()].name.clone()) }
+    }
+    std.text.join(names, " + ")
+}
+
+// The armour types a start can be given.
+pub const ARMOUR_TYPES: [str; 6] = ["ar", "ev", "es", "ar_ev", "ar_es", "ev_es"]
+
+/// For the stages where `may_change_armour`: one short search for each plan, on the armour type that suits it best. What a plan is worth
+/// on gear and a tree that do not know it yet says little about the finished build, so none is
+/// dropped before. All of them together take about as long as one full search.
+fn plan_jobs(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    path: ProgressionPath, warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
+) -> Vec<StageJob> needs { std.sys.Fs, std.tasks.Tasks } {
+    let (staged, from, own) = staged_start(stage, path, .FreshGear, warm, opts)
+    let jobs = Vec.new<StageJob>()
+    for plan in measure_keystone_plans(world, spec, staged, from, own, ARMOUR_TYPES).view_of() {
+        if jobs.any({ j => j.keystones == plan.keystones }) { continue }
+        jobs.push(StageJob { path: 0u64, start: .Rebuild, armour: plan.armour.clone(), keystones: plan.keystones.clone() })
+    }
+    jobs
+}

@@ -1,0 +1,16 @@
+Package {
+    name: "sebbuild.poe_effect"
+    version: "0.1.0"
+    entry: "sebbuild.poe_effect.main"
+    caps: [.Fs, .Env, .Process, .Stdio, .Scheduler]
+    deps: [
+        Dep { name: "sebbuild.poe_sim_hit" }, Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_sim_timeline" }, Dep { name: "sebbuild.combat_sim" }
+        Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_uniques", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_specs" }
+        Dep { name: "sebbuild.poe_sim", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_opt_io" }
+    ]
+}

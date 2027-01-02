@@ -1,0 +1,82 @@
+namespace sebbuild.poe_sim_timeline
+
+test "each Boost waits its own interval and is used up by the next use that can take it" {
+    let b = Boosts { strike: true, vampiric_support_s: 6.0, vampiric_strikes_s: 6.0, advantage: true, area_pct: 16.0, intimidate_chance: 0.5, onslaught_s: 8.0 }
+    assert b.vampiric(0.0) && !b.ancestral(0.0)
+    b.take(0.0)
+    assert b.used_vampiric && !b.vampiric(5.9) && b.vampiric(6.0)
+    assert b.area() == 16.0
+    // Half a chance to Intimidate per hit: the second hit does.
+    b.hit(0.0, 1.0)
+    assert b.intimidated_until < 0.0
+    b.hit(0.0, 1.0)
+    assert b.intimidated_until == 4.0
+    b.killed(0.5)
+    assert b.onslaught_until == 8.5
+    // Engage is a Strike too, and takes the one from the passive but not the gem's.
+    b.take_strike(6.0)
+    assert b.vampiric(6.0)
+    b.take(6.0)
+    assert !b.vampiric(11.9)
+    // Ancestral Advantage: one use within 8 seconds, at most once every 2 seconds.
+    b.parried_consumed(7.0)
+    assert b.ancestral(14.9) && !b.ancestral(15.0)
+    b.take(7.5)
+    assert b.used_ancestral && !b.used_vampiric && !b.ancestral(7.6)
+    b.parried_consumed(8.0)
+    assert !b.ancestral(8.1)
+    b.parried_consumed(9.0)
+    assert b.ancestral(9.1)
+    b.take(9.1)
+    b.take(9.5)
+    assert !b.used() && b.area() == 0.0
+}
+
+test "a Boost for Strikes leaves other attacks alone" {
+    let slam = Boosts { slam: true, vampiric_strikes_s: 6.0, ancestral_strikes_s: 6.0, advantage: true }
+    assert !slam.vampiric(0.0) && !slam.ancestral(0.0)
+    slam.parried_consumed(0.0)
+    assert slam.ancestral(0.0)
+    slam.take(0.0)
+    assert slam.area() == 25.0
+}
+
+test "Engage takes the Boosts of its own supports and the shared ones, each on its own interval" {
+    let b = Boosts { strike: true, vampiric_strikes_s: 6.0 }
+    let e = BoostedEngage { ancestral_s: 4.0 }
+    assert e.take(mut b, 0.0) == 3u64
+    assert e.take(mut b, 2.0) == 0u64
+    assert e.take(mut b, 4.0) == 2u64
+    // The main attack took the shared one first.
+    b.take(6.0)
+    assert b.used_vampiric && e.take(mut b, 7.0) == 0u64
+    assert e.take(mut b, 12.0) == 3u64
+}
+
+test "For Honour gives Glory to every skill that is not active" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    let st = TimelineState.new(cfg)
+    st.util.has_sb = true
+    st.util.has_wb = true
+    gain_glory(mut st, cfg, 1.0)
+    st.util.sb_disk = SandDisk { damage: 1.0, lasts_s: 10.0, until: 10.0 }
+    gain_glory(mut st, cfg, 1.0)
+    assert st.util.glory_sb == 1.0 && st.util.glory_wb == 2.0
+}
+
+test "in packs Parried counts for the stabbed enemy only, and is worth a stab only in a long fight" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    let st = TimelineState.new(cfg)
+    st.util.parried_until = 2.0
+    st.util.parried_target = st.packs_killed
+    assert pack_parried_more(st, 1.0) == 1.5 && pack_parried_more(st, 2.0) == 1.0 && !boss_is_parried(st, 1.0)
+    st.packs_killed += 1i32
+    assert pack_parried_more(st, 1.0) == 1.0
+    st.util.engage_own_atk_time_s = 0.5
+    st.util.engage_reach_m = 100.0
+    st.mob_hp = 1000.0
+    st.util.primary_damage_s = 1000.0    // one second of fighting, a third of it saved
+    assert !parried_saves_time(st, cfg)
+    st.util.primary_damage_s = 250.0     // four seconds: one is saved
+    assert parried_saves_time(st, cfg)
+}

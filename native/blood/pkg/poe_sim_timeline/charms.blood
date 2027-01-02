@@ -1,0 +1,170 @@
+// Charms of a replay. They use themselves, so nothing here is an input the player makes.
+//
+// A kill gives half the monster's Power in charges (Keywords.txt:2834-2844). Checkpoints fill
+// Charms, so every boss starts with full ones. Assumption: packs start half full, the
+// middle of what a long map run holds. A Charm cannot be used again while it runs, and of two with the same base only
+// one runs at a time (poe2wiki.net/wiki/Charm).
+namespace sebbuild.poe_sim_timeline
+
+// The search fills three. The official 1.0.0 patch notes raised the limit to six, although the
+// keyword text still says three.
+pub const MAX_CHARMS: u64 = 3u64
+
+@derive(Copy)
+pub struct CharmState {
+    pub charges: f64 = 0.0,
+    pub until: f64 = -1.0,
+    pub last_event: f64 = 0.0,
+    pub uses: i32 = 0i32,
+    pub fight_s: f64 = 0.0,     // spent running, without the walks between enemies
+}
+
+@derive(Copy)
+pub struct CharmsState {
+    pub each: [CharmState; 3] = [CharmState {}; 3],
+    pub t: f64 = 0.0,
+    pub fight_s: f64 = 0.0,
+    pub walking: bool = false,
+    pub guard_s: f64 = 0.0,     // Guard times seconds. Only the largest one counts (Keywords.txt:3252-3260).
+    pub onslaught_until: f64 = -1.0,
+    pub consecrated_until: f64 = -1.0,
+}
+
+fn TimelineState.start_charms(mut st: TimelineState, cfg: TimelineConfig) {
+    for k in 0u64..MAX_CHARMS {
+        st.charms.each[k].charges = cfg.charms[k].max * (if st.scenario.is_boss() { 1.0 } else { 0.5 })
+        st.charms.each[k].until = -1.0
+    }
+}
+
+fn add_charges(mut s: CharmState, c: sebbuild.poe_types.Charm, n: f64) { s.charges = std.f64.min(c.max, s.charges + n) }
+
+// What a use brings at once. Everything else is asked for while it runs.
+priv fn use_charm(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, k: u64) {
+    let c = cfg.charms[k]
+    let t = st.t
+    st.charms.each[k].charges -= c.used
+    st.charms.each[k].until = t + c.lasts_s
+    st.charms.each[k].uses += 1i32
+    if c.life > 0.0 { session.ledger_hit(2i32, t, 0.0, 0.0, c.life, false, 0.0) }
+    if c.mana > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock { session.ledger_hit(1i32, t, 0.0, 0.0, c.mana, false, 0.0) }
+    if c.frenzy { let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct) }
+    if c.power && cfg.max_pc > 0i32 {
+        st.power_charges = std.num.min(cfg.max_pc, st.power_charges + 1i32)
+        st.power_until = t + std.f64.max(0.0, 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0))
+    }
+    if c.full_rage { gain_rage(mut st, cfg, cfg.max_rage) }
+    if c.onslaught { st.charms.onslaught_until = t + c.lasts_s }
+    if c.consecrates_s > 0.0 { st.charms.consecrated_until = t + c.consecrates_s }
+}
+
+priv fn can_use(st: TimelineState, cfg: TimelineConfig, k: u64) -> bool {
+    let c = cfg.charms[k]
+    if c.max <= 0.0 || st.charms.each[k].charges < c.used - 1e-9 { return false }
+    for j in 0u64..MAX_CHARMS {
+        if cfg.charms[j].max > 0.0 && cfg.charms[j].base == c.base && st.t < st.charms.each[j].until - 1e-9 { return false }
+    }
+    true
+}
+
+// Settles the time since the last step, then lets what the standard enemy did use Charms up.
+fn TimelineState.tick_charms(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession) {
+    if !cfg.has_charms { return }
+    let from = st.charms.t
+    let dt = st.t - from
+    let fighting = !st.charms.walking
+    st.charms.t = st.t
+    st.charms.walking = st.pack_travel_s > 1e-9
+    if dt > 0.0 {
+        let guard = 0.0
+        for k in 0u64..MAX_CHARMS {
+            let c = cfg.charms[k]
+            if c.max <= 0.0 { continue }
+            let ran = std.f64.clamp(st.charms.each[k].until - from, 0.0, dt)
+            add_charges(mut st.charms.each[k], c, c.per_s * c.gained * dt)
+            if !fighting { continue }
+            st.charms.each[k].fight_s += ran
+            guard = std.f64.max(guard, c.guard * ran)
+        }
+        // Keywords.txt:208-213: 5% of maximum Life each second.
+        let holy = std.f64.clamp(st.charms.consecrated_until - from, 0.0, dt)
+        if holy > 0.0 && !cfg.blood_magic && !cfg.chaos_inoculation { session.ledger_hit(2i32, st.t, 0.0, 0.0, 0.05 * cfg.max_life * holy, false, 0.0) }
+        if fighting {
+            st.charms.fight_s += dt
+            st.charms.guard_s += guard
+        }
+    }
+    for k in 0u64..MAX_CHARMS {
+        let every = cfg.charms[k].every_s
+        if every <= 0.0 { continue }
+        let events = std.f64.floor(st.charms.fight_s / every + 1e-9)
+        if events <= st.charms.each[k].last_event { continue }
+        if can_use(st, cfg, k) { use_charm(mut st, cfg, mut session, k) }
+        st.charms.each[k].last_event = events
+    }
+}
+
+// The kill with this number, counted from 0, gives its charges. A Rare one also uses Golden Charms.
+fn TimelineState.charm_kill(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, kills: i32) {
+    if !cfg.has_charms || st.scenario.is_boss() { return }
+    let power = charm_power(cfg, kills)
+    for k in 0u64..MAX_CHARMS {
+        let c = cfg.charms[k]
+        if c.max <= 0.0 { continue }
+        add_charges(mut st.charms.each[k], c, (power / 2.0 + c.kill_chance) * c.gained)
+        if c.trigger == .KillRare && power >= 5.0 && can_use(st, cfg, k) { use_charm(mut st, cfg, mut session, k) }
+    }
+}
+
+// A fight without packs has identical enemies. Count the pack they stand for.
+priv fn charm_power(cfg: TimelineConfig, kills: i32) -> f64 {
+    if cfg.replay.layout != .Off { return pack_power(cfg, kills) }
+    let i = kills % 10i32
+    if cfg.scenario.is_expedition() { return if i < 2i32 { 5.0 } else if i < 6i32 { 2.0 } else { 1.0 } }
+    if i == 0i32 { 5.0 } else if i < 3i32 { 2.0 } else { 1.0 }
+}
+
+// One Spirit at a time, the one that came last.
+pub fn TimelineState.spirit(st: TimelineState, cfg_charms: [sebbuild.poe_types.Charm; 3], t: f64) -> sebbuild.poe_types.Spirit {
+    let best = -1.0
+    let out = sebbuild.poe_types.Spirit {}
+    for k in 0u64..MAX_CHARMS {
+        let c = cfg_charms[k]
+        if c.trigger != .KillRare || t >= st.charms.each[k].until - 1e-9 || st.charms.each[k].until <= best { continue }
+        best = st.charms.each[k].until
+        out = c.spirit
+    }
+    out
+}
+
+fn CharmsState.cover(s: CharmsState, charms: [sebbuild.poe_types.Charm; 3]) -> sebbuild.poe_types.CharmCover {
+    let out = sebbuild.poe_types.CharmCover {}
+    if s.fight_s <= 0.0 { return out }
+    out.guard = s.guard_s / s.fight_s
+    for k in 0u64..MAX_CHARMS {
+        let c = charms[k]
+        if c.max <= 0.0 { continue }
+        let share = std.f64.min(1.0, s.each[k].fight_s / s.fight_s)
+        if share <= 0.0 { continue }
+        for d in 1u64..5u64 {
+            let add = c.res[d] + (if d == 4u64 { c.spirit.chaos_res } else { 0.0 })
+            if add <= 0.0 { continue }
+            // Two sources at different times: keep the total of time times amount.
+            let both = std.f64.min(1.0, out.res_share[d] + share)
+            out.res[d] = (out.res[d] * out.res_share[d] + add * share) / both
+            out.res_share[d] = both
+        }
+        out.max_ele_res += share * c.spirit.max_ele_res
+        out.max_chaos_res += share * c.spirit.max_chaos_res
+        out.less_taken += share * c.spirit.less_taken
+        if c.double_armour { out.double_armour = std.f64.min(1.0, out.double_armour + share) }
+        if c.unlucky_lightning { out.unlucky_lightning = std.f64.min(1.0, out.unlucky_lightning + share) }
+        match c.trigger {
+            .Bleeding => { out.no_bleeding = std.f64.min(1.0, out.no_bleeding + share) }
+            .Poisoned => { out.no_poison = std.f64.min(1.0, out.no_poison + share) }
+            .Ignited => { out.no_ignite = std.f64.min(1.0, out.no_ignite + share) }
+            _ => {}
+        }
+    }
+    out
+}

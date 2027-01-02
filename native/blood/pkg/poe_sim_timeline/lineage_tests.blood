@@ -1,0 +1,131 @@
+namespace sebbuild.poe_sim_timeline
+
+test "Lineage Meginord cannot self-start and needs attack hits for Glory" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.primary_meginord = true
+    assert simulate_timeline(cfg, hit_1000_05).direct_dps == 0.0
+    let st = TimelineState.new(cfg)
+    credit_meginord(mut st, cfg, 0.0, 1.0, .Engage)
+    credit_meginord(mut st, cfg, 0.2, 1.0, .Skewer)
+    assert st.meginord_glory == 10.0
+    credit_meginord(mut st, cfg, 0.5, 1.0, .Engage)
+    assert st.meginord_glory == 20.0
+    credit_meginord(mut st, cfg, 1.0, 1.0, .Skewer)
+    assert st.meginord_glory == 30.0
+}
+
+test "Lineage Medved generates Rage on melee hits and Paquate counts prior uses" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    cfg.primary_medved = true
+    assert simulate_timeline(cfg, hit_herald_attack_ok).max_rage_reached == 30.0
+    assert simulate_timeline(cfg, hit_spell_ok).max_rage_reached == 0.0
+    let uses: [f64; 3] = [-100.0; 3]
+    assert paquate_cost(mut uses, 0.0, 1000.0) == 0.0
+    assert paquate_cost(mut uses, 1.0, 1000.0) == 100.0
+    assert paquate_cost(mut uses, 2.0, 1000.0) == 200.0
+    assert paquate_cost(mut uses, 3.0, 1000.0) == 300.0
+    assert paquate_cost(mut uses, 4.0, 1000.0) == 300.0
+    assert paquate_cost(mut uses, 8.0, 1000.0) == 0.0
+}
+
+test "Meginord Engage cannot open Eviscerate or restore its own Glory" {
+    let cfg = make_eviscerate_cfg(.Boss, 5.0)
+    cfg.init_utilities.engage_meginord = true
+    cfg.init_utilities.engage_hit_dmg = 100.0
+    let blocked = simulate_timeline(cfg, hit_eviscerate)
+    assert blocked.engage_uses == 0i32 && blocked.eviscerate_uses == 0i32
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.meginord_glory = 30.0
+    assert step_utility_casts_session(mut st, cfg, mut session)
+    assert st.meginord_glory == 0.0 && st.total_direct_dmg == 120.0
+}
+
+test "W2-L1 Uruk full break stacks, Sundered Armour lockout, and Nature's Exchange Guard table" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_armour = 100.0
+    cfg.primary_uruk = true
+    let st = TimelineState.new(cfg)
+    for k in 0i32..5i32 {
+        let t = k.to_f64() * 20.0
+        st.armour_broken_until = -1.0
+        apply_armour_break(mut st, cfg, 100.0, t)
+    }
+    assert st.full_armour_breaks == 5i32
+    assert st.uruk_breaks == 4i32
+
+    // Sundered Armour blocks further armour break while active.
+    let st_s = TimelineState.new(cfg)
+    st_s.sundered_armour_until = 10.0
+    apply_armour_break(mut st_s, cfg, 500.0, 5.0)
+    assert st_s.armour_break_acc == 0.0 && st_s.full_armour_breaks == 0i32
+
+    // Exact Nature's Exchange Guard lookup from Morrigans_Insight.txt.
+    assert natures_exchange_guard(1i32) == 16.0
+    assert natures_exchange_guard(20i32) == 531.0
+    assert natures_exchange_guard(40i32) == 9275.0
+}
+
+test "W2-L1 Corrupted Blood cap, Sevira's Malice, Solerai's Spite, Greatwolf CB, Eonyr's Thunder, and Her Declaration pack spawn" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    let st = TimelineState.new(cfg)
+    st.cur_target_max_life = 1000.0
+    apply_target_corrupted_blood(mut st, cfg, 300.0)
+    assert st.target_corrupted_blood == 300.0
+    apply_target_corrupted_blood(mut st, cfg, 500.0)
+    // Capped at 50% of target max Life (500.0).
+    assert st.target_corrupted_blood == 500.0
+
+    // Eonyr's Thunder explodes on Electrocuted corpse death only and resets Uruk / Sundered state.
+    let ecfg = make_base_cfg(.Clear, 5.0)
+    ecfg.primary_eonyr = true
+    ecfg.eonyr_light_res = 0.0
+    ecfg.pack_hp = 1000.0
+    let est = TimelineState.new(ecfg)
+    let esess = sebbuild.combat_sim.CombatSession.new(ecfg.session_cfg)
+    est.cur_target_max_life = 1000.0
+    est.mob_hp = 500.0
+    est.step_enemy_taken_mult = 1.0
+    est.electrocute_until = 5.0
+    est.uruk_breaks = 3i32
+    est.sundered_armour_until = 12.0
+    est.t = 1.0
+    est.packs_killed = 0i32
+    let hf = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: false, no_dot: false }
+    step_herald_effects_session(mut est, ecfg, mut esess, 1000.0, 1000.0, 0.0, 0.0, 1i32, 0.0, hf)
+    assert est.eonyr_explosions == 1i32
+    assert std.f64.abs(est.total_direct_dmg - 150.0) < 1e-6
+    assert est.uruk_breaks == 0i32
+    assert est.sundered_armour_until < 0.0
+    assert est.pack_spawn_t == 1.0
+
+    // Non-Electrocuted kill does NOT trigger Eonyr's Thunder.
+    est.electrocute_until = -1.0
+    est.mob_hp = 500.0
+    step_herald_effects_session(mut est, ecfg, mut esess, 1000.0, 1000.0, 0.0, 0.0, 1i32, 0.0, hf)
+    assert est.eonyr_explosions == 1i32
+}
+
+test "W2-L1 Meginord Sundered Armour, Styrn 10% AB, Sevira freeze->CB, Solerai orbs, Morrigan ward in timeline" {
+    let cfg = make_base_cfg(.Boss, 6.0)
+    cfg.monster_armour = 100.0
+    cfg.primary_ferocity = true
+    cfg.primary_ferocity_ab_pct = 0.10
+    cfg.primary_sundered_on_hit = true
+    cfg.primary_uruk = true
+    cfg.primary_morrigan = true
+    cfg.morrigan_gem_lv = 20i32
+    cfg.primary_greatwolf_cb = true
+    cfg.greatwolf_cb_frac = 0.15
+    cfg.primary_sevira_malice = true
+    cfg.sevira_malice_cb_pct = 0.60
+    cfg.primary_solerai_spite = true
+    cfg.boss_max_hp = 1000000.0
+    let rep = simulate_timeline(cfg, |_st: TimelineState, t: f64, _amb: bool| -> HitEvalOutput {
+        let out = HitEvalOutput.simple_phys(1.0, 500.0, 0.0)
+        out.consumed_freezes = if t < 0.1 { 1.0 } else { 0.0 }
+        out
+    })
+    assert rep.full_armour_breaks >= 1i32
+    assert rep.direct_dps > 0.0
+}

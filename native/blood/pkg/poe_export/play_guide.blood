@@ -1,0 +1,449 @@
+// Clear and Boss lines, built only from the inputs the replays recorded
+// (TimelineReport.manual_seen / manual_repeated), in the simulator's own order.
+namespace sebbuild.poe_export
+
+@derive(Copy, Eq)
+enum PressWhen { Refill, KeepUp, WhenReady, Opening, Glory, Travel, Rage }
+
+@derive(Copy)
+struct PressRule {
+    mask: u64,
+    rank: i32,
+    when: PressWhen,
+}
+
+struct Press {
+    skill: sebbuild.poe_types.EquippedSkill,
+    when: PressWhen,
+    repeated: bool,
+}
+
+// Bits, order and conditions follow poe_sim_timeline/utilities.blood
+// step_utility_casts_session. Despair, Enfeeble and Temporal Chains are its
+// hand-cast curses.
+fn press_rule(name: str) -> Option<PressRule> {
+    match sebbuild.poe_types.norm_key(name) {
+        "engage" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_ENGAGE, rank: 1i32, when: .Refill }),
+        "rending dash" => .Some(PressRule { mask: 1u64 << 56u64, rank: 2i32, when: .Refill }),
+        "despair" | "enfeeble" | "temporal chains" => .Some(PressRule { mask: 255u64 << 48u64, rank: 3i32, when: .KeepUp }),
+        "assassin's mark" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_AMARK, rank: 4i32, when: .KeepUp }),
+        "eclipse" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_ECLIPSE, rank: 5i32, when: .Glory }),
+        "shroud" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SHROUD, rank: 6i32, when: .Travel }),
+        "freezing mark" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_FMARK, rank: 7i32, when: .KeepUp }),
+        "sniper's mark" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SMARK, rank: 8i32, when: .KeepUp }),
+        "skewer" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SKEWER, rank: 9i32, when: .Opening }),
+        "infernal cry" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_INFERNAL_CRY, rank: 10i32, when: .WhenReady }),
+        "intimidate" => .Some(PressRule { mask: 1u64 << 40u64, rank: 11i32, when: .WhenReady }),
+        "whispers of the damned" => .Some(PressRule { mask: 1u64 << 41u64, rank: 24i32, when: .WhenReady }),
+        "blade conduit" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SHOCKED_GROUND, rank: 12i32, when: .KeepUp }),
+        "slicing winds" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SLICING_WINDS, rank: 13i32, when: .KeepUp }),
+        "echoing strikes" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_ECHOING_STRIKES, rank: 14i32, when: .WhenReady }),
+        "shock and awe" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SHOCK_AND_AWE, rank: 15i32, when: .Glory }),
+        "blood rage" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_BLOOD_RAGE, rank: 16i32, when: .Rage }),
+        "nightmare" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_NIGHTMARE, rank: 17i32, when: .Glory }),
+        "batwing brume" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_BATWING_BRUME, rank: 18i32, when: .WhenReady }),
+        "archon of chayula" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_ARCHON, rank: 19i32, when: .Glory }),
+        "war banner" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_WAR_BANNER, rank: 20i32, when: .Glory }),
+        "defiance banner" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_DEFIANCE_BANNER, rank: 21i32, when: .Glory }),
+        "dread banner" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_DREAD_BANNER, rank: 22i32, when: .Glory }),
+        "sandblast" => .Some(PressRule { mask: sebbuild.poe_sim_timeline.ACT_SANDBLAST, rank: 23i32, when: .Glory }),
+        _ => .None,
+    }
+}
+
+const LAST_PRESS_RANK: i32 = 24i32
+
+fn recorded_presses(st: sebbuild.poe_types.BuildState, tl: sebbuild.poe_types.TimelineReport) -> Vec<Press> {
+    let out = Vec.new<Press>()
+    for rank in 1i32..(LAST_PRESS_RANK + 1i32) {
+        for eq in st.skills {
+            if !eq.enabled || !eq.triggered_by.trim().is_empty() { continue }
+            let .Some(rule) = press_rule(eq.name) else { continue }
+            if rule.rank != rank || (tl.manual_seen & rule.mask) == 0u64 { continue }
+            // Zerphi's Infamy and Meginord's Pride put any skill behind Glory.
+            let gated = skill_has_support_norm(eq, "zerphi's infamy") || skill_has_support_norm(eq, "meginord's pride")
+            out.push(Press {
+                skill: eq.clone(),
+                when: if gated { PressWhen.Glory } else { rule.when },
+                repeated: (tl.manual_repeated & rule.mask) != 0u64,
+            })
+            break
+        }
+    }
+    out
+}
+
+fn has_recorded_presses(sr: sebbuild.poe_types.UnifiedStageResult) -> bool {
+    (sr.sim.boss_timeline.manual_seen | sr.sim.clear_timeline.manual_seen) != 0u64
+}
+
+fn primary_name(st: sebbuild.poe_types.BuildState, boss: bool) -> str {
+    let clear_eq = resolve_primary_skill_for_role(st.skills.view_of(), st.primary_clear_skill, "clear")
+    let boss_eq = resolve_primary_skill_for_role(st.skills.view_of(), st.primary_boss_skill, "boss")
+    let (own, other) = if boss { (boss_eq, clear_eq) } else { (clear_eq, boss_eq) }
+    if own is .Some(eq) { return eq.name.clone() }
+    if other is .Some(eq) { return eq.name.clone() }
+    ""
+}
+
+// Same gear and passives on both sets, and nothing that has to be split between
+// them. Every skill can then simply be assigned to both.
+fn sets_are_same(st: sebbuild.poe_types.BuildState) -> bool {
+    for it in st.items { if it.slot == .Weapon2 || it.slot == .Offhand2 { return false } }
+    if st.ws1_nodes.len() != st.ws2_nodes.len() { return false }
+    for nid in st.ws1_nodes { if !st.ws2_nodes.contains(nid) { return false } }
+    let only = 0u8
+    for eq in st.skills { if eq.enabled && (eq.weapon_sets_mask & 3u8) != 3u8 { only = only | (eq.weapon_sets_mask & 3u8) } }
+    only != 3u8
+}
+
+// The set the simulator fights on. A primary on both sets is shown on that one.
+fn guide_mask(st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill) -> u8 {
+    let m = eq.weapon_sets_mask
+    if sets_are_same(st) && (m & 3u8) != 0u8 { return m | 3u8 }
+    if (m & 3u8) != 3u8 { return m }
+    let clear = primary_name(st, false)
+    let boss = primary_name(st, true)
+    if clear == boss || (eq.name != clear && eq.name != boss) { return m }
+    let enabled = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for other in st.skills { if other.enabled { enabled.push(other.clone()) } }
+    resolve_role_ws_mask(3u8, eq.name == boss, enabled.view_of()) | (m & 4u8)
+}
+
+fn play_row(
+    sr: sebbuild.poe_types.UnifiedStageResult, boss: bool, locale: sebbuild.poe_types.ExportLocale,
+    gem_db: sebbuild.poe_gems.GemDB, zh_dict: sebbuild.poe_export_core.ZhTwDict,
+) -> str {
+    let zh = locale == .ZhTw
+    let st = sr.state
+    let presses = recorded_presses(st, if boss { sr.sim.boss_timeline } else { sr.sim.clear_timeline })
+    let main_en = primary_name(st, boss)
+    let main = if main_en.is_empty() { if zh { "主攻" } else { "Primary" } } else { loc_skill_name(main_en, locale, gem_db, zh_dict) }
+    let steps = Vec.new<str>()
+    let tail = Vec.new<str>()
+    let glory = Vec.new<str>()
+    let darkness_note = ""
+    let dash = ""
+    for p in presses { if p.when == .Refill && p.skill.name == "Rending Dash" { dash = loc_skill_name(p.skill.name, locale, gem_db, zh_dict) } }
+    for p in presses {
+        if p.skill.name == main_en { continue }
+        let nm = loc_skill_name(p.skill.name, locale, gem_db, zh_dict)
+        match p.when {
+            .Refill => {
+                // utilities.blood takes whichever brings a charge sooner, and Engage where
+                // Dash would kill nobody.
+                if p.skill.name == "Rending Dash" {
+                    steps.push(if zh { "用${nm}衝過怪群，擊殺會給狂怒球" } else { "${nm} through the pack, kills give Frenzy Charges" })
+                } else if boss || dash.is_empty() {
+                    steps.push(nm.clone())
+                    tail.push(if zh { "狂怒球用完就再用${nm}" } else { "${nm} again when you have no Frenzy Charges" })
+                } else {
+                    tail.push(if zh { "${dash}冷卻中或殺不死怪時，用${nm}補狂怒球" } else { "${nm} for Frenzy Charges while ${dash} is on cooldown or kills nothing" })
+                }
+            }
+            .KeepUp => steps.push(if !p.repeated { nm } else if zh { "${nm}（效果結束就補）" } else { "${nm} (again when it ends)" }),
+            .WhenReady => steps.push(if !p.repeated { nm } else if zh { "${nm}（冷卻好就用）" } else { "${nm} (whenever ready)" }),
+            .Opening => steps.push(if p.repeated { if zh { "${nm}（破綻結束後再用）" } else { "${nm} (again when Weakness ends)" } }
+                else if zh { "${nm}一次" } else { "${nm} once" }),
+            .Glory => {
+                // Eclipse.txt: gaining Darkness fills its Glory, attacks do not.
+                // Blade_of_Night.txt:127-151: its Remnants grant 3 Darkness each, and
+                // heralds.blood counts them as picked up.
+                if p.skill.name == "Eclipse" {
+                    let blade = for eq in st.skills { if eq.enabled && eq.name == "Blade of Night" { break true } } else { false }
+                    let from = if !blade { "" } else if zh { "：撿起${loc_skill_name("Blade of Night", locale, gem_db, zh_dict)}留下的痕跡" } else { ": pick up the Remnants Blade of Night leaves" }
+                    darkness_note = if zh { "${nm}靠黑暗集滿榮耀${from}，滿了就用" } else { "${nm} fills its Glory from Darkness${from}. Use it when full" }
+                    continue
+                }
+                let banner = p.skill.name.ends_with("Banner")
+                glory.push(if zh { if banner { "插${nm}" } else { "用${nm}" } } else if banner { "place ${nm}" } else { "use ${nm}" })
+            }
+            .Travel => if boss { tail.push(if zh { "${nm}冷卻好就用" } else { "${nm} whenever ready" }) },
+            .Rage => tail.push(if zh { "滿 20 盛怒用${nm}補狂怒球" } else { "${nm} at 20 Rage for more Frenzy Charges" }),
+        }
+    }
+    steps.push(main.clone())
+    if !glory.is_empty() {
+        tail.push(if zh { "榮耀集滿就${std.text.join(glory, "、")}" } else { "At full Glory, ${std.text.join(glory, " and ")}" })
+    }
+    if !darkness_note.is_empty() {
+        tail.push(darkness_note)
+    }
+    if resolve_primary_skill_for_role(st.skills.view_of(), main_en, if boss { "boss" } else { "clear" }) is .Some(eq) {
+        // Worldcutter.txt:50-55. The simulator always releases at stage 3.
+        if eq.name == "Worldcutter" { tail.push(if zh { "引導到第 3 階段再放開" } else { "Release at stage 3" }) }
+    }
+    if boss {
+        // Herald_of_Chayula.txt:100-113. heralds.blood detonates Decay on the boss.
+        let set = 3u8
+        for eq in st.skills { if eq.enabled && eq.name == main_en { set = guide_mask(st, eq) } }
+        for eq in st.skills {
+            if !eq.enabled || eq.name != "Herald of Chayula" || (eq.weapon_sets_mask & set & 3u8) == 0u8 { continue }
+            tail.push(if zh { "衰敗已滿時用幻夢者之怒" } else { "Use Dreamer's Wrath at full Decay" })
+            break
+        }
+    }
+    let row = std.text.join(steps, if zh { " → " } else { " -> " })
+    if tail.is_empty() { row } else { "${row}${if zh { "。" } else { ". " }}${std.text.join(tail, if zh { "。" } else { ". " })}" }
+}
+
+// Into_the_Breach.txt:45-55. The simulator assumes the flames are collected.
+// Lucid Dreaming (52395) can turn every flame one colour.
+fn flames_row(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
+    let active = false
+    for eq in st.skills { if eq.enabled && eq.name == "Into the Breach" { active = true } }
+    if !active { return "" }
+    let colour = 0i32
+    if st.asc_nodes.contains(52395i32) {
+        for (nid, effect) in st.asc_choices { if nid == 52395i32 { colour = effect } }
+    }
+    let gives = match colour {
+        664i32 => if zh { "傷害" } else { "damage" },
+        26283i32 => if zh { "魔力" } else { "Mana" },
+        56331i32 => if zh { "生命" } else { "Life" },
+        _ => if zh { "傷害、生命和魔力" } else { "damage, Life and Mana" },
+    }
+    if zh { "走過身邊的火焰，可獲得${gives}" } else { "Walk over the flames around you: they give ${gives}" }
+}
+
+priv fn is_weak_press(eq: sebbuild.poe_types.EquippedSkill, facts: GuideFacts) -> bool {
+    if press_rule(eq.name) is .Some(rule) {
+        return ((facts.weak_boss | facts.weak_clear) & rule.mask) != 0u64
+    }
+    false
+}
+
+// A hand-used skill that no replay pressed. Say so next to its name.
+fn unpressed_note(
+    sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill,
+    zh: bool, gem_db: sebbuild.poe_gems.GemDB, facts: GuideFacts = GuideFacts {},
+) -> str {
+    if !has_recorded_presses(sr) || eq.name == primary_name(sr.state, true) || eq.name == primary_name(sr.state, false) { return "" }
+    if press_rule(eq.name) is .Some(rule) {
+        if ((sr.sim.boss_timeline.manual_seen | sr.sim.clear_timeline.manual_seen) & rule.mask) != 0u64 { return "" }
+    } else if is_persistent_buff_skill_eq(eq, gem_db) { return "" }
+    if is_triggered_only_skill_eq(eq, gem_db) { return "" }
+    if is_weak_press(eq, facts) { return if zh { "（可不用）" } else { " (optional)" } }
+    if sebbuild.poe_types.norm_key(eq.role) == "travel" { return if zh { "（僅供移動）" } else { " (movement only)" } }
+    if zh { "（可不用）" } else { " (optional)" }
+}
+
+// Official names from https://poe2db.tw/tw/Acolyte_of_Chayula and /tw/Master_at_Arms.
+fn loc_asc_notable(name: str, zh: bool) -> str {
+    if !zh { return name.clone() }
+    match name {
+        "Order of the Keepers" => "看守者教團",
+        "Threads of Chaos" => "混沌絲線",
+        "Sap of Nightmares" => "惡夢樹液",
+        "Chayula's Gift" => "夏烏拉之禮",
+        "Waking Dream" => "夢醒",
+        "Shared Teachings" => "共享教誨",
+        "Grasp of the Void" => "虛空之握",
+        "Herald of the Dreamer" => "幻夢者之捷",
+        "Lucid Dreaming" => "清晰夢境",
+        "Manifold Master" => "多重大師",
+        "Formative Years" => "成長歲月",
+        "Lessons in War" => "戰爭教訓",
+        "Traditions of Combat" => "戰鬥傳統",
+        "Defensive Styles" => "防禦架勢",
+        "Forged in Pain" => "鑄於苦痛",
+        "Vaal Artefacts" => "瓦爾神器",
+        "Karui Artefacts" => "卡魯神器",
+        "Maraketh Artefacts" => "馬拉克斯神器",
+        _ => "",
+    }
+}
+
+fn raw_node(raw_tree: sebbuild.poe_tree_data.RawTreeData, nid: i32) -> Option<sebbuild.poe_tree_data.RawTreeNode> {
+    let .Some(at) = raw_tree.id_to_raw_idx.lookup(nid) else { return .None }
+    .Some(raw_tree.nodes[at.to_u64()].clone())
+}
+
+// Refunds are part of the respec count. Plain gains come from new points.
+fn ascendancy_change(
+    prev: sebbuild.poe_types.BuildState, st: sebbuild.poe_types.BuildState,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData, zh: bool,
+) -> str {
+    let drop = Vec.new<str>()
+    let take = Vec.new<str>()
+    let edit = Vec.new<str>()
+    let refunded = false
+    let unnamed = false
+    for nid in prev.asc_nodes {
+        if st.asc_nodes.contains(nid) || is_free_weapon_mastery_node_id(nid) { continue }
+        refunded = true
+        if raw_node(raw_tree, nid) is .Some(node) {
+            if node.is_notable || node.name.ends_with(" Artefacts") {
+                let nm = loc_asc_notable(node.name, zh)
+                if nm.is_empty() { unnamed = true } else { drop.push(nm) }
+            }
+        }
+    }
+    if refunded {
+        for nid in st.asc_nodes {
+            if prev.asc_nodes.contains(nid) || is_free_weapon_mastery_node_id(nid) { continue }
+            if raw_node(raw_tree, nid) is .Some(node) {
+                if node.is_notable || node.name.ends_with(" Artefacts") {
+                    let nm = loc_asc_notable(node.name, zh)
+                    if nm.is_empty() { unnamed = true } else { take.push(nm) }
+                }
+            }
+        }
+    }
+    for (nid, now) in st.asc_choices {
+        if !st.asc_nodes.contains(nid) || !prev.asc_nodes.contains(nid) { continue }
+        for (old_nid, old) in prev.asc_choices {
+            if old_nid != nid || old == now { continue }
+            if raw_node(raw_tree, nid) is .Some(node) {
+                let nm = loc_asc_notable(node.name, zh)
+                if nm.is_empty() { unnamed = true } else { edit.push(nm) }
+            }
+        }
+    }
+    let parts = Vec.new<str>()
+    let sep = if zh { "、" } else { " and " }
+    if !drop.is_empty() { parts.push("${if zh { "退掉" } else { "refund " }}${std.text.join(drop, sep)}") }
+    if !take.is_empty() { parts.push("${if zh { "改點" } else { "take " }}${std.text.join(take, sep)}") }
+    if !edit.is_empty() { parts.push(if zh { "${std.text.join(edit, sep)}改選另一項" } else { "pick another option in ${std.text.join(edit, sep)}" }) }
+    if parts.is_empty() {
+        return if refunded || unnamed { if zh { "昇華天賦也有變動" } else { "Some Ascendancy points move too" } } else { "" }
+    }
+    if zh { "昇華：${std.text.join(parts, "，")}" } else { "Ascendancy: ${std.text.join(parts, ", ")}" }
+}
+
+// https://poe2db.tw/us/From_Nothing and https://poe2db.tw/us/Voices: only these
+// jewels unlock passives, so only they must be socketed first.
+fn respec_row(
+    sr: sebbuild.poe_types.UnifiedStageResult, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData, locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict,
+) -> str {
+    let zh = locale == .ZhTw
+    if sr.respec_from_prev <= 0i32 { return "" }
+    let parts = Vec.new<str>()
+    let split = Vec.new<str>()
+    if prev is .Some(old) {
+        let count = sebbuild.poe_validators.measure_stage_respec_with_map(old.state, sr.state, Map.new<i32, i32>())
+        if count.travel_flip_count > 0i32 { split.push(if zh { "${count.travel_flip_count} 個改選屬性" } else { if count.travel_flip_count == 1i32 { "1 attribute switch" } else { "${count.travel_flip_count} attribute switches" } }) }
+        if count.asc_removed_count > 0i32 { split.push(if zh { "${count.asc_removed_count} 點昇華" } else { if count.asc_removed_count == 1i32 { "1 Ascendancy refund" } else { "${count.asc_removed_count} Ascendancy refunds" } }) }
+    }
+    let detail = if split.is_empty() { "" } else if zh { "（含 ${std.text.join(split, "、")}）" } else { " (incl. ${std.text.join(split, " and ")})" }
+    parts.push(if zh { "${sr.respec_from_prev} 項天賦變更${detail}" } else { "${sr.respec_from_prev} passive changes${detail}" })
+    if prev is .Some(old) {
+        let asc = ascendancy_change(old.state, sr.state, raw_tree, zh)
+        if !asc.is_empty() { parts.push(asc) }
+    }
+    let first = Vec.new<str>()
+    for jw in sr.state.jewels {
+        if jw.kind == .FromNothing {
+            push_unique_str(mut first, "${dict.loc_unique("From Nothing", locale)} (${dict.loc_keystone(jw.keystone_name, locale)})")
+        } else if jw.kind == .Voices { push_unique_str(mut first, dict.loc_unique("Voices", locale)) }
+    }
+    if !first.is_empty() {
+        let names = std.text.join(first, if zh { "、" } else { " and " })
+        parts.push(if zh { "先裝上珠寶：${names}" } else { "Socket this jewel first: ${names}" })
+    }
+    std.text.join(parts, if zh { "。" } else { ". " })
+}
+
+fn res_names(zh: bool) -> [str; 4] {
+    if zh { ["火焰", "冰冷", "閃電", "混沌"] } else { ["Fire", "Cold", "Lightning", "Chaos"] }
+}
+
+// A big fall counts: the campaign alone takes 10% Elemental Resistance per act,
+// so those need a larger one than Chaos.
+fn res_dropped(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult, chaos_goal: f64 = 0.0) -> bool {
+    if prev.stage_num + 1i32 != sr.stage_num { return false }
+    for ws in 0u64..2u64 {
+        let a = if ws == 0u64 { prev.sim.def_ws1 } else { prev.sim.def_ws2 }
+        let b = if ws == 0u64 { sr.sim.def_ws1 } else { sr.sim.def_ws2 }
+        let old = [a.net_fire_res_pct, a.net_cold_res_pct, a.net_light_res_pct, a.net_chaos_res_pct]
+        let now = [b.net_fire_res_pct, b.net_cold_res_pct, b.net_light_res_pct, b.net_chaos_res_pct]
+        for k in 0u64..3u64 { if now[k] < 75.0 && old[k] - now[k] >= 20.0 { return true } }
+        if chaos_goal > 0.0 && now[3] < chaos_goal && old[3] - now[3] >= 15.0 { return true }
+    }
+    false
+}
+
+// Names every Resistance short of the stage's target, or none. Sitting at a lowered maximum is
+// not a shortage: Elemental goal is min(max_cap, 75%); Chaos goal comes from owner_limits (0%/30%/50%).
+fn res_caution(
+    stage_num: i32, pairs: [((f64, f64, f64), (f64, f64, f64))], chaos: f64, chaos_goal: f64, dropped: bool, zh: bool,
+) -> str {
+    let names = res_names(zh)
+    let short = Vec.new<str>()
+    for k in 0u64..3u64 {
+        let worst = 1000.0
+        let goal = 75.0
+        for (net, cap) in pairs {
+            let have = [net.0, net.1, net.2][k]
+            let want = std.f64.min([cap.0, cap.1, cap.2][k], 75.0)
+            if have < want - 0.5 && have < worst { worst = have; goal = want }
+        }
+        if worst < 1000.0 { short.push("${names[k]} ${fmt_f64_commas(worst)}/${fmt_f64_commas(goal)}%") }
+    }
+    if chaos_goal > 0.0 && chaos < chaos_goal - 0.5 {
+        short.push("${names[3]} ${fmt_f64_commas(chaos)}/${fmt_f64_commas(chaos_goal)}%")
+    }
+    if !dropped && stage_num < 6i32 { return "" }
+    if short.is_empty() { return "" }
+    let list = std.text.join(short, if zh { "、" } else { ", " })
+    if stage_num == 6i32 { return if zh { "進地圖前補滿抗性：${list}" } else { "Fill your Resistances before maps: ${list}" } }
+    if zh { "抗性未滿：${list}" } else { "Resistances still short: ${list}" }
+}
+
+// Gems the fights never use: on a set nobody fights with, or not worth pressing.
+fn is_spare(
+    sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill,
+    gem_db: sebbuild.poe_gems.GemDB, facts: GuideFacts = GuideFacts {},
+) -> bool {
+    let fights = fighting_sets(sr.state) | 4u8
+    (fights & 3u8) != 0u8 && (guide_mask(sr.state, eq) & fights) == 0u8 || !unpressed_note(sr, eq, false, gem_db, facts).is_empty()
+}
+
+fn spare_mark(
+    sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill,
+    zh: bool, gem_db: sebbuild.poe_gems.GemDB, facts: GuideFacts = GuideFacts {},
+) -> str {
+    let fights = fighting_sets(sr.state) | 4u8
+    let unused_set = (fights & 3u8) != 0u8 && (guide_mask(sr.state, eq) & fights) == 0u8
+    if !unused_set && unpressed_note(sr, eq, false, gem_db, facts).is_empty() { return "" }
+    if !unused_set && is_weak_press(eq, facts) {
+        return if zh { "<orange>{可不裝：}加成較小\n" } else { "<orange>{Optional:} minor bonus\n" }
+    }
+    if sebbuild.poe_types.norm_key(eq.role) == "travel" { return if zh { "<orange>{可不裝：}僅供移動\n" } else { "<orange>{Optional:} for movement only\n" } }
+    if zh { "<orange>{可不裝：}這階段的戰鬥用不到\n" } else { "<orange>{Optional:} no fight of this stage uses it\n" }
+}
+
+// A multiple-choice Ascendancy node with no recorded option counts for nothing
+// in the numbers. Show the option the next stages pick, so it never changes.
+fn with_planned_choices(
+    stages: [sebbuild.poe_types.UnifiedStageResult], at: u64, tree_variants: Map<i32, TreeChoiceNodeInfo>,
+) -> sebbuild.poe_types.UnifiedStageResult {
+    let sr = stages[at].clone()
+    let known = Set.new<i32>()
+    for (nid, _) in sr.state.asc_choices { let _ = known.insert(nid) }
+    for nid in stages[at].state.asc_nodes {
+        if known.contains(nid) { continue }
+        let .Some(info) = tree_variants.lookup(nid) else { continue }
+        if info.variants.is_empty() { continue }
+        for later in (at + 1u64)..stages.len() {
+            let found = false
+            for (n, effect) in stages[later].state.asc_choices {
+                if n == nid { sr.state.asc_choices.push((nid, effect)); found = true; break }
+            }
+            if found { break }
+        }
+    }
+    sr
+}
+
+// Weapon sets that either main skill fights on. A set outside it is never active
+// in the numbers, so its skills need a hint.
+fn fighting_sets(st: sebbuild.poe_types.BuildState) -> u8 {
+    let sets = 0u8
+    for boss in [false, true] {
+        let main = primary_name(st, boss)
+        for eq in st.skills { if eq.enabled && eq.name == main { sets = sets | (guide_mask(st, eq) & 3u8) } }
+    }
+    sets
+}

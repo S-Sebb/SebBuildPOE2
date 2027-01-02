@@ -1,0 +1,879 @@
+// Market data loader for sebbuild.poe_economy (pure Blood v0.0.28).
+// Loads PoE2 1.0 market_snapshot_1.0.json, special_variant_market_2026-12-16.json,
+// uniques_1.0.json, lineage_supports_1.0.json, bases_1.0.json, special_mods_1.0.json,
+// and optionally ../reference/tree-1.0.0.json once into an immutable EconomyDb.
+namespace sebbuild.poe_economy
+
+pub struct CorruptedImplicitEntry {
+    pub weight_keys: Vec<str>,
+    pub weight_vals: Vec<f64>,
+    pub norm_lines: Vec<str>,
+}
+
+pub struct EconomyDb {
+    pub snapshot_date: str,
+    pub has_live_delirium: bool,
+    pub has_live_essences: bool,
+    pub lineage_prices: Map<str, f64>,
+    pub lineage_tier_flags: Map<str, i32>,
+    pub socketable_prices: Map<str, f64>,
+    pub support_tiers: Map<str, u64>,
+    pub currency_prices: Map<str, f64>,
+    pub essence_prices: Map<str, f64>,
+    pub essence_medians: Map<str, f64>,
+    pub omen_prices: Map<str, f64>,
+    pub expedition_prices: Map<str, f64>,
+    pub abyss_prices: Map<str, f64>,
+    pub unique_prices_live: Map<str, f64>,
+    pub unique_prices_table: Map<str, f64>,
+    pub special_variant_prices: Map<str, f64>,
+    pub unique_jewel_prices: Map<str, f64>,
+    pub anoint_prices: Map<str, f64>,
+    pub base_item_classes: Map<str, str>,
+    pub desecrated_core_div: f64,
+    pub desecrated_premium_div: f64,
+    pub corrupted_implicits: Vec<CorruptedImplicitEntry>,
+    pub bloodforged: Vec<BloodforgedOdds> = [],
+    pub bloodvial_prices: Map<str, f64> = Map.new<str, f64>(),
+    pub base_tags: Map<str, Vec<str>> = Map.new<str, Vec<str>>(),
+    pub base_implicit_lines: Map<str, Vec<str>> = Map.new<str, Vec<str>>(),
+    pub unique_innate_sockets: Map<str, i32> = Map.new<str, i32>(),
+    pub runeforging: Map<str, f64> = Map.new<str, f64>(),  // cost in Divine by name of the finished base
+    pub runeforging_unpriced: Set<str> = Set.new<str>(),  // runeforging recipes with missing ingredient prices
+    pub max_essence_div: f64 = 0.0,
+    pub max_unique_live_div: f64 = 0.0,
+    pub max_socketable_div: f64 = 0.0,
+    pub max_lineage_div: f64 = 0.0,
+    pub max_anoint_div: f64 = 0.0,
+    pub max_unique_jewel_div: f64 = 0.0,
+    pub max_currency_div: f64 = 0.0,
+    pub max_runeforging_div: f64 = 0.0,
+    pub geom: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+}
+
+/// One Bloodforged affix: its vials, and the ordered item tags of which the first match decides.
+pub struct BloodforgedOdds {
+    pub id: str,
+    pub vials: Vec<str>,
+    pub weights: Vec<(str, f64)>,
+}
+
+pub fn EconomyDb.empty() -> EconomyDb {
+    EconomyDb {
+        snapshot_date: "",
+        has_live_delirium: false,
+        has_live_essences: false,
+        lineage_prices: Map.new<str, f64>(),
+        lineage_tier_flags: Map.new<str, i32>(),
+        socketable_prices: Map.new<str, f64>(),
+        support_tiers: Map.new<str, u64>(),
+        currency_prices: Map.new<str, f64>(),
+        essence_prices: Map.new<str, f64>(),
+        essence_medians: Map.new<str, f64>(),
+        omen_prices: Map.new<str, f64>(),
+        expedition_prices: Map.new<str, f64>(),
+        abyss_prices: Map.new<str, f64>(),
+        unique_prices_live: Map.new<str, f64>(),
+        unique_prices_table: Map.new<str, f64>(),
+        special_variant_prices: Map.new<str, f64>(),
+        unique_jewel_prices: Map.new<str, f64>(),
+        anoint_prices: Map.new<str, f64>(),
+        base_item_classes: Map.new<str, str>(),
+        desecrated_core_div: 1.5,
+        desecrated_premium_div: 3.5,
+        corrupted_implicits: Vec.new<CorruptedImplicitEntry>(),
+        geom: .None,
+    }
+}
+
+pub fn is_valid_pos_price(p: f64) -> bool {
+    std.f64.is_finite(p) && p > 0.0
+}
+
+fn is_ascii_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+fn is_ascii_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+// Collapse ASCII whitespace runs to a single space and trim ends.
+pub fn collapse_ws(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let in_ws = true
+    let i = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if is_ascii_ws(b) {
+            if !in_ws {
+                out.push_byte(32u8)
+                in_ws = true
+            }
+        } else {
+            out.push_byte(b)
+            in_ws = false
+        }
+        i = i + 1u64
+    }
+    let res = out.to_str() ?? s.clone()
+    res.trim()
+}
+
+// Strip trailing " (slot)" suffix and normalize with poe_types.norm_key.
+pub fn normalize_augment_name(name: str) -> str {
+    let t = name.trim()
+    let n = t.len()
+    if n > 0u64 && t.byte(n - 1u64) == 41u8 {
+        let i = n - 1u64
+        let found = false
+        while i > 0u64 {
+            let j = i - 1u64
+            if t.byte(j) == 40u8 {
+                let prefix = t[0u64..j]
+                return sebbuild.poe_types.norm_key(prefix)
+            }
+            if t.byte(j) == 41u8 {
+                break
+            }
+            i = j
+        }
+        if !found {
+            return sebbuild.poe_types.norm_key(t)
+        }
+    }
+    sebbuild.poe_types.norm_key(t)
+}
+
+// Strip trailing " support" alias if present.
+pub fn strip_support_suffix(k: str) -> str {
+    if k.ends_with(" support") {
+        let end = k.len() - 8u64
+        k[0u64..end].trim()
+    } else {
+        k.clone()
+    }
+}
+
+// Try to parse a "(num - num)" range starting at index `i`.
+// Returns index past ')' if matched, else 0u64.
+fn match_paren_range(s: str, i: u64) -> u64 {
+    let n = s.len()
+    if i >= n || s.byte(i) != 40u8 {
+        return 0u64
+    }
+    let p = i + 1u64
+    while p < n && is_ascii_ws(s.byte(p)) { p = p + 1u64 }
+    let d1 = p
+    while p < n && is_ascii_digit(s.byte(p)) { p = p + 1u64 }
+    if p == d1 { return 0u64 }
+    if p < n && s.byte(p) == 46u8 {
+        let f1 = p + 1u64
+        let q = f1
+        while q < n && is_ascii_digit(s.byte(q)) { q = q + 1u64 }
+        if q == f1 { return 0u64 }
+        p = q
+    }
+    while p < n && is_ascii_ws(s.byte(p)) { p = p + 1u64 }
+    // ASCII '-' or UTF-8 en-dash (E2 80 93) / em-dash (E2 80 94)
+    if p < n && s.byte(p) == 45u8 {
+        p = p + 1u64
+    } else {
+        return 0u64
+    }
+    while p < n && is_ascii_ws(s.byte(p)) { p = p + 1u64 }
+    let d2 = p
+    while p < n && is_ascii_digit(s.byte(p)) { p = p + 1u64 }
+    if p == d2 { return 0u64 }
+    if p < n && s.byte(p) == 46u8 {
+        let f2 = p + 1u64
+        let q = f2
+        while q < n && is_ascii_digit(s.byte(q)) { q = q + 1u64 }
+        if q == f2 { return 0u64 }
+        p = q
+    }
+    while p < n && is_ascii_ws(s.byte(p)) { p = p + 1u64 }
+    if p < n && s.byte(p) == 41u8 {
+        return p + 1u64
+    }
+    0u64
+}
+
+// Match [+-]?\d+(?:\.\d+)? starting at index `i`.
+fn match_number(s: str, i: u64) -> u64 {
+    let n = s.len()
+    let p = i
+    if p < n && (s.byte(p) == 43u8 || s.byte(p) == 45u8) {
+        p = p + 1u64
+    }
+    let d = p
+    while p < n && is_ascii_digit(s.byte(p)) {
+        p = p + 1u64
+    }
+    if p == d {
+        return 0u64
+    }
+    if p < n && s.byte(p) == 46u8 {
+        let f = p + 1u64
+        let q = f
+        while q < n && is_ascii_digit(s.byte(q)) {
+            q = q + 1u64
+        }
+        if q > f {
+            p = q
+        }
+    }
+    p
+}
+
+// Normalize a mod line for corrupted implicit matching:
+// strips <...> HTML tags, replaces em/en-dashes with '-', replaces numeric ranges/values with '#',
+// removes '+', lowercases, and collapses whitespace.
+pub fn normalize_mod_line(line: str) -> str {
+    let n = line.len()
+    // Pass 1: strip HTML tags and normalize em/en dashes to '-'
+    let step1 = std.bytes.Bytes.with_capacity(n)
+    let in_tag = false
+    let i = 0u64
+    while i < n {
+        let b = line.byte(i)
+        if in_tag {
+            if b == 62u8 { in_tag = false }
+            i = i + 1u64
+        } else if b == 60u8 {
+            in_tag = true
+            i = i + 1u64
+        } else if b == 0xE2u8 && i + 2u64 < n && line.byte(i + 1u64) == 0x80u8 &&
+                  (line.byte(i + 2u64) == 0x93u8 || line.byte(i + 2u64) == 0x94u8) {
+            step1.push_byte(45u8)
+            i = i + 3u64
+        } else {
+            step1.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    let s1 = step1.to_str() ?? line.clone()
+    // Pass 2: replace "(a-b)" and numbers with '#', strip '+', lowercase
+    let m = s1.len()
+    let step2 = std.bytes.Bytes.with_capacity(m)
+    let j = 0u64
+    while j < m {
+        let b = s1.byte(j)
+        if b == 40u8 {
+            let end_r = match_paren_range(s1, j)
+            if end_r > 0u64 {
+                step2.push_byte(35u8)
+                j = end_r
+            } else {
+                step2.push_byte(b)
+                j = j + 1u64
+            }
+        } else if is_ascii_digit(b) || ((b == 43u8 || b == 45u8) && j + 1u64 < m && is_ascii_digit(s1.byte(j + 1u64))) {
+            let end_n = match_number(s1, j)
+            if end_n > 0u64 {
+                step2.push_byte(35u8)
+                j = end_n
+            } else {
+                if b != 43u8 { step2.push_byte(b) }
+                j = j + 1u64
+            }
+        } else if b == 43u8 {
+            j = j + 1u64
+        } else if b >= 65u8 && b <= 90u8 {
+            step2.push_byte(b + 32u8)
+            j = j + 1u64
+        } else {
+            step2.push_byte(b)
+            j = j + 1u64
+        }
+    }
+    let s2 = step2.to_str() ?? s1
+    collapse_ws(s2)
+}
+
+fn is_special_corrupt_essence(fk: str) -> bool {
+    fk == "bloodbound essence" ||
+    fk == "essence of delirium" ||
+    fk == "essence of horror" ||
+    fk == "essence of hysteria" ||
+    fk == "essence of insanity" ||
+    fk == "essence of the abyss"
+}
+
+fn compare_f64(a: f64, b: f64) -> Ordering {
+    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}
+
+fn median_f64(mut vals: Vec<f64>) -> f64 {
+    let n = vals.len()
+    if n == 0u64 { return 0.0 }
+    vals.sort_by(compare_f64)
+    let mid = n / 2u64
+    if (n % 2u64) == 1u64 {
+        vals[mid]
+    } else {
+        (vals[mid - 1u64] + vals[mid]) * 0.5
+    }
+}
+
+fn clamp_f64(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+fn cursor_opt_pos_f64(c: std.json.Cursor, key: str) -> Option<f64> {
+    let v_opt: Option<f64> = try { c.opt_f64(key)? } catch { std.json.Bad { .. } => .None }
+    match v_opt {
+        .Some(p) => if is_valid_pos_price(p) { .Some(p) } else { .None },
+        .None => .None,
+    }
+}
+
+fn read_price_map_into(
+    cat_cur: std.json.Cursor,
+    mut out: Map<str, f64>,
+    add_support_alias: bool,
+) fails { std.json.Bad } {
+    let cur = cat_cur
+    while cur.next_field()? is .Some(f) {
+        let k_raw = f.key_str()?
+        let p_opt = cursor_opt_pos_f64(f.value, "price_div")
+        match p_opt {
+            .Some(p) => {
+                let fk = sebbuild.poe_types.norm_key(k_raw)
+                out.insert(fk.clone(), p)
+                if add_support_alias {
+                    let stripped = strip_support_suffix(fk)
+                    if stripped.len() > 0u64 && stripped != fk {
+                        out.insert(stripped, p)
+                    }
+                }
+            },
+            .None => {},
+        }
+    }
+}
+
+fn read_direct_float_map_into(
+    cat_cur: std.json.Cursor,
+    mut out: Map<str, f64>,
+) fails { std.json.Bad } {
+    let cur = cat_cur
+    while cur.next_field()? is .Some(f) {
+        let k_raw = f.key_str()?
+        let p_opt: Option<f64> = try { .Some(f.value.as_f64()?) } catch { std.json.Bad { .. } => .None }
+        match p_opt {
+            .Some(p) => {
+                if is_valid_pos_price(p) {
+                    out.insert(sebbuild.poe_types.norm_key(k_raw), p)
+                }
+            },
+            .None => {},
+        }
+    }
+}
+
+fn load_market_snapshot_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+
+    let sd_opt = root.opt_str("snapshot_date")?
+    match sd_opt {
+        .Some(sd) => { db.snapshot_date = sd },
+        .None => {},
+    }
+
+    if root.opt_field("currency")? is .Some(currency) {
+        read_price_map_into(currency, mut db.currency_prices, false)?
+    }
+    if root.opt_field("breach")? is .Some(breach) {
+        read_price_map_into(breach, mut db.currency_prices, false)?
+    }
+    if root.opt_field("uncut_gems")? is .Some(uncut) {
+        read_price_map_into(uncut, mut db.currency_prices, false)?
+    }
+    // Alloys are used like Essences, so they are looked up with them.
+    if root.opt_field("verisium")? is .Some(vs) {
+        read_price_map_into(vs, mut db.currency_prices, false)?
+        read_price_map_into(vs, mut db.essence_prices, false)?
+    }
+    if root.opt_field("lineage_supports")? is .Some(ls) {
+        read_price_map_into(ls, mut db.lineage_prices, true)?
+    }
+
+    if root.opt_field("runes")? is .Some(rn) {
+        read_price_map_into(rn, mut db.socketable_prices, false)?
+    }
+    if root.opt_field("soul_cores")? is .Some(sc) {
+        read_price_map_into(sc, mut db.socketable_prices, false)?
+    }
+    if root.opt_field("idols")? is .Some(id) {
+        read_price_map_into(id, mut db.socketable_prices, false)?
+    }
+    if root.opt_field("abyss")? is .Some(ab) {
+        read_price_map_into(ab, mut db.socketable_prices, false)?
+        read_price_map_into(ab, mut db.abyss_prices, false)?
+    }
+
+    if root.opt_field("essences")? is .Some(es) {
+        let lesser = Vec.new<f64>()
+        let regular = Vec.new<f64>()
+        let greater = Vec.new<f64>()
+        let perfect = Vec.new<f64>()
+        let corrupt = Vec.new<f64>()
+        let cur = es
+        while cur.next_field()? is .Some(f) {
+            let k_raw = f.key_str()?
+            match cursor_opt_pos_f64(f.value, "price_div") {
+                .Some(p) => {
+                    let fk = sebbuild.poe_types.norm_key(k_raw)
+                    db.essence_prices.insert(fk.clone(), p)
+                    if fk.starts_with("lesser ") {
+                        lesser.push(p)
+                    } else if fk.starts_with("greater ") {
+                        greater.push(p)
+                    } else if fk.starts_with("perfect ") {
+                        perfect.push(p)
+                    } else if is_special_corrupt_essence(fk) || fk.contains("corrupt") {
+                        corrupt.push(p)
+                    } else if fk.starts_with("essence of ") {
+                        regular.push(p)
+                    }
+                },
+                .None => {},
+            }
+        }
+        if lesser.len() > 0u64 { db.essence_medians.insert("lesser", median_f64(mut lesser)) }
+        if regular.len() > 0u64 { db.essence_medians.insert("regular", median_f64(mut regular)) }
+        if greater.len() > 0u64 { db.essence_medians.insert("greater", median_f64(mut greater)) }
+        if perfect.len() > 0u64 { db.essence_medians.insert("perfect", median_f64(mut perfect)) }
+        if corrupt.len() > 0u64 { db.essence_medians.insert("corrupt", median_f64(mut corrupt)) }
+        db.has_live_essences = db.essence_medians.len() > 0u64
+    }
+
+    if root.opt_field("omens")? is .Some(om) {
+        read_price_map_into(om, mut db.omen_prices, false)?
+    }
+    if root.opt_field("expedition")? is .Some(ex) {
+        read_price_map_into(ex, mut db.expedition_prices, false)?
+    }
+    if root.opt_field("uniques")? is .Some(uq) {
+        read_price_map_into(uq, mut db.unique_prices_live, false)?
+    }
+    if root.opt_field("unique_jewels")? is .Some(uj) {
+        read_price_map_into(uj, mut db.unique_jewel_prices, false)?
+    }
+    if root.opt_field("anoint_recipes_div")? is .Some(an) {
+        read_direct_float_map_into(an, mut db.anoint_prices)?
+    }
+    if root.opt_field("delirium")? is .Some(dl) {
+        let cur = dl
+        if cur.next_field()? is .Some(_) {
+            db.has_live_delirium = true
+        }
+    }
+
+    // Derive desecrated anchors from live Abyss bones + Omen of Abyssal Echoes.
+    if db.abyss_prices.len() > 0u64 {
+        let preserved = Vec.new<f64>()
+        if db.abyss_prices.lookup("preserved jawbone") is .Some(p) { preserved.push(p) }
+        if db.abyss_prices.lookup("preserved collarbone") is .Some(p) { preserved.push(p) }
+        if db.abyss_prices.lookup("preserved rib") is .Some(p) { preserved.push(p) }
+
+        let ancient = Vec.new<f64>()
+        if db.abyss_prices.lookup("ancient jawbone") is .Some(p) { ancient.push(p) }
+        if db.abyss_prices.lookup("ancient collarbone") is .Some(p) { ancient.push(p) }
+        if db.abyss_prices.lookup("ancient rib") is .Some(p) { ancient.push(p) }
+
+        if preserved.len() > 0u64 || ancient.len() > 0u64 {
+            let p_med: f64 = if preserved.len() > 0u64 { median_f64(mut preserved) } else { 0.05 }
+            let a_med: f64 = if ancient.len() > 0u64 { median_f64(mut ancient) } else { 2.0 }
+            let omen_echoes: f64 = db.omen_prices.lookup("omen of abyssal echoes") ?? 2.0
+            db.desecrated_core_div = clamp_f64(p_med + 0.5 * a_med, 1.0, 2.5)
+            db.desecrated_premium_div = clamp_f64(a_med + omen_echoes, 3.5, 6.5)
+        }
+    }
+}
+
+fn is_flagship_lineage(fk: str) -> bool {
+    fk == "rakiata's flow" ||
+    fk == "atalui's bloodletting" ||
+    fk == "dialla's desire" ||
+    fk == "uhtred's augury" ||
+    fk == "uhtred's exodus" ||
+    fk == "uhtred's omen" ||
+    fk == "uhtred's constellation" ||
+    fk == "uhtred's rite" ||
+    fk == "zarokh's refrain" ||
+    fk == "zarokh's revolt" ||
+    fk == "atziri's allure" ||
+    fk == "atziri's impatience" ||
+    fk == "atziri's communion" ||
+    fk == "arbiter's ignition" ||
+    fk == "vilenta's propulsion"
+}
+
+fn is_boss_drop_source(drop_src_low: str) -> bool {
+    drop_src_low.contains("xesht") ||
+    drop_src_low.contains("olroth") ||
+    drop_src_low.contains("king in the mists") ||
+    drop_src_low.contains("simulacrum") ||
+    drop_src_low.contains("atziri") ||
+    drop_src_low.contains("arbiter") ||
+    drop_src_low.contains("zarokh") ||
+    drop_src_low.contains("breach")
+}
+
+fn load_special_variant_market_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+
+    if root.opt_field("base_uniques")? is .Some(bu) {
+        match bu.kind()? {
+            .Object => {
+                let cur = bu
+                while cur.next_field()? is .Some(f) {
+                    let k_raw = f.key_str()?
+                    let v = f.value
+                    let p_opt: Option<f64> = match v.kind()? {
+                        .Object => cursor_opt_pos_f64(v, "price_div"),
+                        .Number => {
+                            let pn: Option<f64> = try { .Some(v.as_f64()?) } catch { std.json.Bad { .. } => .None }
+                            match pn {
+                                .Some(p) => if is_valid_pos_price(p) { .Some(p) } else { .None },
+                                .None => .None,
+                            }
+                        },
+                        _ => { let _ = v.raw()?; .None },
+                    }
+                    match p_opt {
+                        .Some(p) => { db.unique_prices_table.insert(sebbuild.poe_types.norm_key(k_raw), p) },
+                        .None => {},
+                    }
+                }
+            },
+            .Array => {
+                let cur = bu
+                while cur.next_elem()? is .Some(elem) {
+                    if elem.kind()? == .Object {
+                        let name_opt = elem.opt_str("name")?
+                        let p_opt = cursor_opt_pos_f64(elem, "price_div")
+                        match (name_opt, p_opt) {
+                            (.Some(nm), .Some(p)) => {
+                                if nm.len() > 0u64 {
+                                    db.unique_prices_table.insert(sebbuild.poe_types.norm_key(nm), p)
+                                }
+                            },
+                            _ => {},
+                        }
+                    } else {
+                        let _ = elem.raw()?
+                    }
+                }
+            },
+            _ => { let _ = bu.raw()? },
+        }
+    }
+
+    if root.opt_field("variants")? is .Some(vr) {
+        if vr.kind()? == .Object {
+            read_price_map_into(vr, mut db.special_variant_prices, false)?
+        } else {
+            let _ = vr.raw()?
+        }
+    }
+}
+
+fn load_lineage_entry(key_raw: str, obj: std.json.Cursor, mut db: EconomyDb) fails { std.json.Bad } {
+    let name_en_opt = obj.opt_str("name_en")?
+    let drop_src_opt = obj.opt_str("drop_source")?
+    let folded_key = sebbuild.poe_types.norm_key(key_raw)
+    let folded_en = match name_en_opt {
+        .Some(ne) => sebbuild.poe_types.norm_key(ne),
+        .None => "",
+    }
+    let drop_low = match drop_src_opt {
+        .Some(ds) => sebbuild.poe_types.norm_key(ds),
+        .None => "",
+    }
+    let flag: i32 = if is_flagship_lineage(folded_key) || (folded_en.len() > 0u64 && is_flagship_lineage(folded_en)) {
+        2i32
+    } else if is_boss_drop_source(drop_low) {
+        1i32
+    } else {
+        0i32
+    }
+    if folded_key.len() > 0u64 {
+        db.lineage_tier_flags.insert(folded_key, flag)
+    }
+    if folded_en.len() > 0u64 {
+        db.lineage_tier_flags.insert(folded_en.clone(), flag)
+        let stripped = strip_support_suffix(folded_en)
+        if stripped.len() > 0u64 && stripped != folded_en {
+            db.lineage_tier_flags.insert(stripped, flag)
+        }
+    }
+}
+
+fn load_lineage_supports_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.opt_field("lineage_supports")? is .Some(lss) {
+        match lss.kind()? {
+            .Object => {
+                let cur = lss
+                while cur.next_field()? is .Some(f) {
+                    let k_raw = f.key_str()?
+                    if f.value.kind()? == .Object {
+                        load_lineage_entry(k_raw, f.value, mut db)?
+                    } else {
+                        let _ = f.value.raw()?
+                    }
+                }
+            },
+            .Array => {
+                let cur = lss
+                while cur.next_elem()? is .Some(elem) {
+                    if elem.kind()? == .Object {
+                        let k_raw = elem.opt_str("name_en")? ?? ""
+                        load_lineage_entry(k_raw, elem, mut db)?
+                    } else {
+                        let _ = elem.raw()?
+                    }
+                }
+            },
+            _ => { let _ = lss.raw()? },
+        }
+    }
+}
+
+fn read_strs(obj: std.json.Cursor, key: str) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    if obj.opt_field(key)? is .Some(arr) {
+        let cur = arr
+        while cur.next_elem()? is .Some(e) { out.push(e.as_str()?) }
+    }
+    out
+}
+
+fn load_bloodforged_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) { return }
+    let bytes = std.bytes.of_str(std.sys.Fs.read_text(path)?)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let prices = root.field("vial_prices_div")?
+    while prices.next_field()? is .Some(f) { db.bloodvial_prices.insert(f.key_str()?, f.value.as_f64()?) }
+    let mods = root.field("bloodforged_mods")?
+    while mods.next_elem()? is .Some(m) {
+        let odds = BloodforgedOdds { id: m.str_or("id", "")?, vials: read_strs(m, "vials")?, weights: [] }
+        let vals = m.field("weight_val")?
+        for k in read_strs(m, "weight_key")? {
+            let .Some(v) = vals.next_elem()? else { break }
+            odds.weights.push((k.clone(), v.as_f64()?))
+        }
+        db.bloodforged.push(odds)
+    }
+}
+
+fn load_bases_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.opt_field("bases")? is .Some(bs) {
+        if bs.kind()? == .Object {
+            let cur = bs
+            while cur.next_field()? is .Some(f) {
+                let k_raw = f.key_str()?
+                if f.value.kind()? == .Object {
+                    match f.value.opt_str("item_class")? {
+                        .Some(ic) => {
+                            if ic.len() > 0u64 {
+                                db.base_item_classes.insert(sebbuild.poe_types.norm_key(k_raw), ic)
+                                db.base_tags.insert(sebbuild.poe_types.norm_key(k_raw), read_strs(f.value, "tags")?)
+                                db.base_implicit_lines.insert(sebbuild.poe_types.norm_key(k_raw), read_strs(f.value, "implicit_lines")?)
+                            }
+                        },
+                        .None => {},
+                    }
+                } else {
+                    let _ = f.value.raw()?
+                }
+            }
+        } else {
+            let _ = bs.raw()?
+        }
+    }
+}
+
+fn load_uniques_table_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.opt_field("uniques")? is .Some(uq) {
+        let cur = uq
+        while cur.next_field()? is .Some(f) {
+            let k_raw = f.key_str()?
+            match cursor_opt_pos_f64(f.value, "market_price_div") {
+                .Some(p) => {
+                    db.unique_prices_table.insert(sebbuild.poe_types.norm_key(k_raw), p)
+                },
+                .None => {},
+            }
+            match cursor_opt_pos_f64(f.value, "innate_sockets") {
+                .Some(n) => {
+                    let ni = n.to_i32()
+                    if ni > 0i32 {
+                        db.unique_innate_sockets.insert(sebbuild.poe_types.norm_key(k_raw), ni)
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+}
+
+fn load_special_mods_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) {
+        return
+    }
+    let text = std.sys.Fs.read_text(path)?
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.opt_field("corrupted_implicits")? is .Some(arr) {
+        let cur = arr
+        while cur.next_elem()? is .Some(elem) {
+            let wkeys = Vec.new<str>()
+            if elem.opt_field("weight_key")? is .Some(wk_arr) {
+                let wkc = wk_arr
+                while wkc.next_elem()? is .Some(we) {
+                    let s = we.as_str()?
+                    wkeys.push(sebbuild.poe_types.norm_key(s))
+                }
+            }
+            let wvals = Vec.new<f64>()
+            if elem.opt_field("weight_val")? is .Some(wv_arr) {
+                let wvc = wv_arr
+                while wvc.next_elem()? is .Some(ve) {
+                    let v: f64 = try { ve.as_f64()? } catch { std.json.Bad { .. } => 0.0 }
+                    wvals.push(v)
+                }
+            }
+            let nlines = Vec.new<str>()
+            if elem.opt_field("lines")? is .Some(ln_arr) {
+                let lnc = ln_arr
+                while lnc.next_elem()? is .Some(le) {
+                    let s = le.as_str()?
+                    let nl = normalize_mod_line(s)
+                    if nl.len() > 0u64 {
+                        nlines.push(nl)
+                    }
+                }
+            }
+            db.corrupted_implicits.push(CorruptedImplicitEntry {
+                weight_keys: wkeys,
+                weight_vals: wvals,
+                norm_lines: nlines,
+            })
+        }
+    }
+}
+
+fn load_runeforging_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) { return }
+    let raw = std.sys.Fs.read(path)?
+    let cur = std.json.Cursor.new(raw.view_of()).field("recipes")?
+    let max_cur = cached_dearest(db.max_currency_div, db.currency_prices)
+    let max_complete: f64 = 0.0
+    while cur.next_field()? is .Some(f) {
+        let name = f.key_str()?
+        let key = sebbuild.poe_types.norm_key(name)
+        let total: f64 = 0.0
+        let known = true
+        let mats = f.value.field("cost")?
+        while mats.next_field()? is .Some(m) {
+            let n = m.value.as_f64()?
+            let mat_key = sebbuild.poe_types.norm_key(m.key_str()?)
+            if db.currency_prices.lookup(mat_key) is .Some(p) {
+                total += n * p
+            } else {
+                known = false
+                total += n * max_cur
+            }
+        }
+        if known {
+            db.runeforging.insert(key, total)
+            if total > max_complete { max_complete = total }
+        } else {
+            db.runeforging.insert(key.clone(), total)
+            db.runeforging_unpriced.insert(key)
+        }
+    }
+    db.max_runeforging_div = if max_complete > 0.0 { max_complete } else { dearest(db.runeforging) }
+}
+
+// Load all PoE2 1.0 market data from `poe2db_dir` once into an immutable EconomyDb.
+pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let db = EconomyDb.empty()
+    let snap_path = std.path.join(poe2db_dir, "market_snapshot_1.0.json")
+    load_market_snapshot_into(snap_path, mut db)?
+    db.max_currency_div = dearest(db.currency_prices)
+    load_runeforging_into(std.path.join(poe2db_dir, "runeforging_1.0.json"), mut db)?
+    let supports_path = std.path.join(poe2db_dir, "supports_1.0.1.json")
+    if std.sys.Fs.exists(supports_path)? {
+        let bytes = std.bytes.of_str(std.sys.Fs.read_text(supports_path)?)
+        let root = std.json.Cursor.new(bytes.view_of())
+        if root.opt_field("supports")? is .Some(entries) {
+            let cur = entries
+            while cur.next_elem()? is .Some(row) {
+                if row.bool_or("is_lineage", false)? { continue }
+                if row.opt_u64("tier")? is .Some(tier) {
+                    db.support_tiers.insert(sebbuild.poe_types.norm_key(row.str_or("name", "")?), tier)
+                }
+            }
+        }
+    }
+    // Load special_variant_market_2026-12-16.json BEFORE uniques_1.0.json so variant prices take precedence.
+    let sv_path = std.path.join(poe2db_dir, "special_variant_market_2026-12-16.json")
+    load_special_variant_market_into(sv_path, mut db)?
+    let uniq_path = std.path.join(poe2db_dir, "uniques_1.0.json")
+    load_uniques_table_into(uniq_path, mut db)?
+    let lin_path = std.path.join(poe2db_dir, "lineage_supports_1.0.json")
+    load_lineage_supports_into(lin_path, mut db)?
+    let bases_path = std.path.join(poe2db_dir, "bases_1.0.json")
+    load_bases_into(bases_path, mut db)?
+    let spec_path = std.path.join(poe2db_dir, "special_mods_1.0.json")
+    load_special_mods_into(spec_path, mut db)?
+    load_bloodforged_into(std.path.join(poe2db_dir, "bloodforged_mods_1.0.json"), mut db)?
+    let tree_path = std.path.join(poe2db_dir, "../reference/tree-1.0.0.json")
+    if std.sys.Fs.exists(tree_path)? {
+        db.geom = .Some(sebbuild.poe_jewels.PassiveTreeGeometry.from_file(tree_path)?)
+    }
+    db.max_essence_div = dearest(db.essence_prices)
+    db.max_unique_live_div = dearest(db.unique_prices_live)
+    db.max_socketable_div = dearest(db.socketable_prices)
+    db.max_lineage_div = dearest(db.lineage_prices)
+    db.max_anoint_div = dearest(db.anoint_prices)
+    db.max_unique_jewel_div = dearest(db.unique_jewel_prices)
+    db.max_currency_div = dearest(db.currency_prices)
+    if db.max_runeforging_div == 0.0 {
+        db.max_runeforging_div = dearest(db.runeforging)
+    }
+    db
+}

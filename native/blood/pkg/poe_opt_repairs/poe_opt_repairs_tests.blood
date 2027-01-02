@@ -1,0 +1,1967 @@
+// Comprehensive unit tests for sebbuild.poe_opt_repairs.
+// Covers:
+//   1. repair_late_resistances (augment swap, Flux 1:1 swap, rare rebuild, pinned slot guard)
+//   2. repair_ehp_floor (rare EHP re-synth + data-driven defensive socketables from ItemDatabase)
+//   3. repair_item_rarity (W20 fix: `_has_andv` refreshed on every accepted replacement in Phase 3)
+//   4. ensure_stage_item_rarity (raises IIR up to min_item_rarity within budget)
+//   5. fill_empty_item_sockets (W22 §4.6 fix: includes existing `prefix` socketable cost in `spent`)
+//   6. sweep_mageblood_legacies (Chase-only sweep selects strictly better combo)
+//   7. optimize_campaign_choices (W22 §4.2 fix: cache keyed by state_fp so coordinate moves never see stale states)
+//   8. build_mmkp_resource_caps (named MmkpResources8, Kalandra reflection, Ingenuity multiplier)
+//   9. run_mmkp_budget_repair_pass & repair_whole_build_budget (MMKP + greedy downgrade fallback)
+//  10. run_coupled_2slot_and_knapsack_sweep (W21 fixes: knap_jobs dedup/cap, real delta scores, min_hamming=1 for RingPair)
+namespace sebbuild.poe_opt_repairs
+
+// ---------------------------------------------------------------------------
+// Test Fixture Builders
+// ---------------------------------------------------------------------------
+
+fn make_empty_timeline() -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps: 0.0,
+        avg_hit: 0.0,
+        hits_per_s: 0.0,
+        total_damage: 0.0,
+        duration_s: 10.0,
+        oom_events: 0i32,
+        min_mana_pct: 100.0,
+        min_life_pct: 100.0,
+        freeze_uptime: 0.0,
+        shock_uptime: 0.0,
+        ignite_uptime: 0.0,
+        bleed_uptime: 0.0,
+        blind_uptime: 0.0,
+    }
+}
+
+fn make_empty_def() -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 1000.0,
+        fire_max_hit: 1000.0,
+        cold_max_hit: 1000.0,
+        light_max_hit: 1000.0,
+        ele_max_hit: 1000.0,
+        chaos_max_hit: 1000.0,
+        phys_ehp: 5000.0,
+        ele_ehp: 5000.0,
+        chaos_ehp: 5000.0,
+        total_ehp: 5000.0,
+        effective_pool: 2500.0,
+    }
+}
+
+fn make_sim_res(legal: bool, obj: f64, ehp: f64, iir: f64, errors: Vec<str>) -> sebbuild.poe_types.SimResult {
+    sebbuild.poe_types.SimResult {
+        legal: legal,
+        legality_errors: clone_strs(errors.view_of()),
+        boss_dps: obj * 1000.0,
+        clear_dps: obj * 800.0,
+        exp_clear_dps: obj * 800.0,
+        objective: obj,
+        effective_pool: ehp * 0.4,
+        sim_ehp_ws1: ehp,
+        sim_ehp_ws2: ehp,
+        sim_ehp_min: ehp,
+        move_speed_pct: 30.0,
+        item_rarity_pct: iir,
+        spirit_total: 100.0,
+        spirit_reserved: 60.0,
+        total_cost_div: 1.0,
+        fun_score: 1.0,
+        fun_criteria_met: 3i32,
+        boss_oom_events: 0i32,
+        clear_oom_events: 0i32,
+        boss_timeline: make_empty_timeline(),
+        clear_timeline: make_empty_timeline(),
+        exp_timeline: make_empty_timeline(),
+        def_ws1: make_empty_def(),
+        def_ws2: make_empty_def(),
+    }
+}
+
+fn make_stage(tier: sebbuild.poe_types.StageTier, stage_num: i32, req_res: bool, min_ehp: f64, min_iir: f64, bud: Option<f64>) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: stage_num,
+        name: "test_stage",
+        tier: tier,
+        char_lv: 90i32,
+        passive_budget: 110i32,
+        asc_pts: 8i32,
+        ilvl_cap: 82i32,
+        max_support_tier: 5i32,
+        allow_lineage: true,
+        max_links: 6i32,
+        budget_cap_div: bud,
+        require_ele_res_cap: req_res,
+        min_pob_ehp: min_ehp,
+        max_respec_from_prev: .None,
+        min_item_rarity: min_iir,
+    }
+}
+
+fn make_rare_item(
+    slot: sebbuild.poe_types.ItemSlot,
+    name: str,
+    base_name: str,
+    socket_count: i32,
+    stats: Vec<sebbuild.poe_types.StatDelta>,
+) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Rare,
+        name: name.clone(),
+        base_name: base_name.clone(),
+        ilvl: 82i32,
+        quality: 20i32,
+        socket_count: socket_count,
+        global_stats: clone_stat_deltas(stats.view_of()),
+        cost_div: 0.5,
+    }
+}
+
+fn make_unique_item(
+    slot: sebbuild.poe_types.ItemSlot,
+    name: str,
+    base_name: str,
+    socket_count: i32,
+    lines: Vec<str>,
+    stats: Vec<sebbuild.poe_types.StatDelta>,
+    price_div: f64,
+) -> sebbuild.poe_types.LiteralItem {
+    let gs = clone_stat_deltas(stats.view_of())
+    gs.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_UNIQUE_PRICE_DIV, val: price_div })
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Unique,
+        name: name.clone(),
+        base_name: base_name.clone(),
+        ilvl: 82i32,
+        quality: 20i32,
+        socket_count: socket_count,
+        unique_lines: clone_strs(lines.view_of()),
+        global_stats: gs,
+        cost_div: price_div,
+        price_source: .Table,
+    }
+}
+
+fn make_base_state(items: Vec<sebbuild.poe_types.LiteralItem>) -> sebbuild.poe_types.BuildState {
+    let out_items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(items.len())
+    for it in items { out_items.push(sebbuild.poe_gear_synth.clone_literal_item(it)) }
+    sebbuild.poe_types.BuildState {
+        build_id: "test_build",
+        stage_num: 10i32,
+        stage_name: "late_test",
+        char_lv: 90i32,
+        class_name: "Monk",
+        ascendancy: "Invoker",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: out_items,
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Ice Strike",
+        primary_clear_skill: "Tempest Flurry",
+    }
+}
+
+fn add_test_base(mut db: sebbuild.poe_items.ItemDatabase, base_name: str, item_class: str, sock_lim: i32) {
+    let id = db.bases.len().to_u16()
+    db.bases.push(sebbuild.poe_types.BaseItemDef {
+        id: id,
+        base_name: base_name.clone(),
+        item_class: item_class.clone(),
+        req_lv: 60i32,
+        req_str: 0i32,
+        req_dex: 0i32,
+        req_int: 0i32,
+        base_armour: 100.0,
+        base_evasion: 100.0,
+        base_es: 50.0,
+        base_block: 0.0,
+        base_ms_pen: 0.0,
+        phys_min: 0.0,
+        phys_max: 0.0,
+        fire_min: 0.0,
+        fire_max: 0.0,
+        cold_min: 0.0,
+        cold_max: 0.0,
+        light_min: 0.0,
+        light_max: 0.0,
+        chaos_min: 0.0,
+        chaos_max: 0.0,
+        base_crit: 0.0,
+        base_aps: 0.0,
+        implicit_lines: [],
+        implicit_effects: [],
+    })
+    db.base_meta.push(sebbuild.poe_items.BaseMeta { socket_limit: sock_lim, tags_mask: 0u64 })
+    db.base_by_name.insert(base_name.clone(), id)
+    db.base_by_norm.insert(sebbuild.poe_types.norm_key(base_name), id)
+}
+
+fn clone_mod_ops(xs: [sebbuild.poe_items.ModOp]) -> Vec<sebbuild.poe_items.ModOp> {
+    let out = Vec.with_capacity<sebbuild.poe_items.ModOp>(xs.len())
+    for op in xs { out.push(op) }
+    out
+}
+
+fn add_test_aug(
+    mut db: sebbuild.poe_items.ItemDatabase,
+    name: str,
+    slot_type: str,
+    aug_type: str,
+    limit: i32,
+    limit_id: u16,
+    limit_id_name: str,
+    lv_req: i32,
+    effects: Vec<sebbuild.poe_items.ModOp>,
+) {
+    let id = db.augments.len().to_u16()
+    db.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: id,
+        name: name.clone(),
+        slot_type: slot_type.clone(),
+        aug_type: aug_type.clone(),
+        limit: limit,
+        limit_id: limit_id,
+        limit_id_name: limit_id_name.clone(),
+        local_mod: false,
+        level_req: lv_req,
+        can_socket_in_unique: true,
+        lines: [],
+        bonded_lines: [],
+        local_effects: [],
+        global_effects: clone_mod_ops(effects.view_of()),
+        unparsed_count: 0i32,
+    })
+    let nk = sebbuild.poe_types.norm_key(name)
+    db.augment_by_key.insert(nk.clone(), id)
+    db.augment_by_name.insert(nk, id)
+}
+
+fn make_test_item_db() -> sebbuild.poe_items.ItemDatabase {
+    let db = sebbuild.poe_items.ItemDatabase.empty()
+    add_test_base(mut db, "Vile Robe", "Body Armours", 2i32)
+    add_test_base(mut db, "Ancestral Tiara", "Helmets", 1i32)
+    add_test_base(mut db, "Gold Ring", "Rings", 0i32)
+    add_test_base(mut db, "Ruby Ring", "Rings", 0i32)
+    add_test_base(mut db, "Heavy Belt", "Belts", 0i32)
+    add_test_base(mut db, "Solar Amulet", "Amulets", 0i32)
+    add_test_base(mut db, "Siren Gloves", "Gloves", 1i32)
+    add_test_base(mut db, "Silk Boots", "Boots", 1i32)
+
+    add_test_aug(mut db, "Desert Rune (Armour)", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_FIRE_RES, 18.0)])
+    add_test_aug(mut db, "Glacial Rune (Armour)", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_COLD_RES, 18.0)])
+    add_test_aug(mut db, "Storm Rune (Armour)", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIGHT_RES, 18.0)])
+    add_test_aug(mut db, "Perfect Body Rune (Armour)", "armour", "rune", 0i32, 0u16, "", 50i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 40.0)])
+    add_test_aug(mut db, "Cheap Soul Core", "body_armour", "soulcore", 0i32, 0u16, "", 10i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 10.0)])
+    add_test_aug(mut db, "Expensive Soul Core", "body_armour", "soulcore", 0i32, 0u16, "", 10i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ES_FLAT, 80.0)])
+    add_test_aug(mut db, "Rabbit Idol (Body Armour)", "body_armour", "idol", 1i32, 7u16, "rabbit_idol", 10i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ITEM_RARITY, 25.0)])
+    db
+}
+
+fn make_test_econ_db() -> sebbuild.poe_economy.EconomyDb {
+    let db = sebbuild.poe_economy.EconomyDb.empty()
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Expensive Soul Core"), 12.0)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Cheap Soul Core"), 0.5)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Desert Rune"), 0.05)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Glacial Rune"), 0.05)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Storm Rune"), 0.05)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Perfect Body Rune"), 0.1)
+    db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rabbit Idol"), 0.5)
+    db
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+test "repair_late_resistances fills empty sockets and swaps augments to cap ele res" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 0.0, 0.0, .Some(50.0))
+
+    // Start with fire=40 (raw 70 + 10 campaign - 40 penalty = 40), cold=80, light=80.
+    // Act penalty for None (endgame) is -60, campaign res is +10/+10/+10 (+5/+5/+5 tattoos) = +15 each -> -45 offset.
+    // Give +110 fire, +130 cold, +130 light so net = (65, 85, 85). Need +10 fire!
+    let helm = make_rare_item(.Helmet, "Test Helm", "Ancestral Tiara", 1i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 110.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+    ])
+    let body = make_rare_item(.Body, "Test Body", "Vile Robe", 2i32, [])
+    let st = make_base_state([helm, body])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Fire resistance below cap"])
+
+    let pinned_helm = slot_bit(.Helmet)
+    let out = repair_late_resistances(
+        item_db, econ_db, st, sr0, stage, ResRepairConfig.default(), pinned_helm, [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 1u64)
+            assert(b_after.augments[0u64] == "Desert Rune (Armour)")
+        }
+        .None => assert(false),
+    }
+}
+
+test "repair_ehp_floor uses data-driven defensive socketables from ItemDatabase" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 12000.0, 0.0, .Some(50.0))
+
+    let body = make_rare_item(.Body, "EHP Body", "Vile Robe", 2i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+    ])
+    body.augments.push("Cheap Soul Core")
+    let st = make_base_state([body])
+    let sr0 = make_sim_res(false, 10.0, 9000.0, 0.0, ["Estimated PoB EHP below floor"])
+
+    let out = repair_ehp_floor(
+        item_db, econ_db, st, sr0, stage, 0u32, [],
+        |s| {
+            let ehp: f64 = 9000.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Perfect Body Rune (Armour)") { ehp = ehp + 4000.0 }
+                    if str_eq_ci(a, "Expensive Soul Core") { ehp = ehp + 5000.0 }
+                }
+            }
+            let ok = ehp >= 12000.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Estimated PoB EHP below floor") }
+            make_sim_res(ok, 10.0, ehp, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+        |_sl, _it, _ki| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    assert(out.sim.sim_ehp_min >= 12000.0)
+}
+
+test "repair_ehp_floor replaces any unique that keeps the build below its EHP" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 12000.0, 0.0, .Some(50.0))
+    let belt = make_unique_item(.Belt, "Mageblood", "Utility Belt", 0i32, [], [], 1.0)
+    let st = make_base_state([belt])
+    let sr0 = make_sim_res(false, 10.0, 9000.0, 0.0, ["Estimated PoB EHP below floor"])
+
+    let out = repair_ehp_floor(
+        item_db, econ_db, st, sr0, stage, 0u32, [],
+        |s| {
+            let ok = false
+            for it in s.items { if it.rarity == .Rare { ok = true } }
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Estimated PoB EHP below floor") }
+            make_sim_res(ok, 10.0, if ok { 13000.0 } else { 9000.0 }, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+        |_sl, _it, _ki| { .Some(make_rare_item(.Belt, "EHP Belt", "Utility Belt", 0i32, [])) },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+}
+
+test "repair_item_rarity fixes W20 _has_andv stale flag in Phase 3" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    // min_item_rarity = 60. Start at IIR = 30 WITH Andvarius on Ring1.
+    let stage = make_stage(.Late, 10i32, false, 0.0, 60.0, .Some(50.0))
+    let andv = make_unique_item(.Ring1, "Andvarius", "Gold Ring", 0i32, [], [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ELE_RES, val: -20.0 },
+    ], 1.0)
+    let r2 = make_rare_item(.Ring2, "Plain Ring", "Ruby Ring", 0i32, [])
+    let st = make_base_state([andv, r2])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 30.0, ["Item Rarity 30% < 60%"])
+
+    // Plan 1: replaces Andvarius with a Rare Gold Ring giving 65% IIR and obj=12.0.
+    // Plan 2: leaves Ring1 as plain Rare (IIR=65%, obj=99.0) — MUST NOT be accepted
+    //         via the `elif has_andv` branch because Plan 1 already removed Andvarius!
+    let out = repair_item_rarity(
+        item_db, econ_db, st, sr0, stage, 0u32, ResRepairConfig.default(), [],
+        |s| {
+            let iir: f64 = 0.0
+            let obj: f64 = 10.0
+            for it in s.items {
+                iir = iir + item_iir_pct(it)
+                if str_eq_ci(it.name, "Plan2 Bait") { obj = 99.0 }
+                if str_eq_ci(it.name, "Plan1 Good") { obj = 12.0 }
+            }
+            let ok = iir >= 60.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Item Rarity below floor") }
+            make_sim_res(ok, obj, 10000.0, iir, errs)
+        },
+        |_sl, _it| { [] },
+        |_sl, _it, _stat, _augs| { .None },
+        |_s| {
+            let p1_r1 = make_rare_item(.Ring1, "Plan1 Good", "Gold Ring", 0i32, [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 65.0 },
+            ])
+            let p2_r1 = make_rare_item(.Ring1, "Plan2 Bait", "Gold Ring", 0i32, [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 65.0 },
+            ])
+            let r2_c = make_rare_item(.Ring2, "Plain Ring", "Ruby Ring", 0i32, [])
+            let r2_c2 = make_rare_item(.Ring2, "Plain Ring", "Ruby Ring", 0i32, [])
+            [make_base_state([p1_r1, r2_c]), make_base_state([p2_r1, r2_c2])]
+        },
+    )
+    assert(out.changed)
+    assert(!state_has_res_penalty_iir_ring(out.state))
+    match get_item_clone(out.state.items.view_of(), .Ring1) {
+        .Some(r1_after) => {
+            assert(r1_after.name == "Plan1 Good")
+        }
+        .None => assert(false),
+    }
+    assert(out.sim.item_rarity_pct >= 60.0)
+}
+
+test "fill_empty_item_sockets fixes W22 §4.6 by counting existing prefix socketable cost in spent" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    // The whole build may cost 20.0 Div.
+    // Unique body base = 1.0 Div, existing prefix "Expensive Soul Core" = 12.0 Div (total = 13.0 Div).
+    // Remaining budget = 7.0 Div.
+    // Adding a second "Expensive Soul Core" (12.0 Div) would reach 25.0 Div > 20.0 Div -> MUST be rejected!
+    // Adding "Cheap Soul Core" (0.5 Div) reaches 13.5 Div <= 20.0 Div -> MUST be accepted!
+    let stage = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(20.0))
+    let body = make_unique_item(.Body, "Atziri's Splendour", "Vile Robe", 2i32, ["Only Soul Cores"], [], 1.0)
+    body.augments.push("Expensive Soul Core")
+    let st = make_base_state([body])
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
+
+    let out = fill_empty_item_sockets(
+        item_db, econ_db, st, sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Expensive Soul Core") { bonus = bonus + 5.0 }
+                    if str_eq_ci(a, "Cheap Soul Core") { bonus = bonus + 0.5 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 0.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out.changed)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augments[0u64] == "Expensive Soul Core")
+            assert(b_after.augments[1u64] == "Cheap Soul Core")
+        }
+        .None => assert(false),
+    }
+}
+
+test "optimize_campaign_choices fixes W22 §4.2 stale cache across coordinate descent rounds" {
+    let st = make_base_state([])
+    let sr0 = make_sim_res(true, 1.0, 10000.0, 0.0, [])
+
+    // Interaction bonus: Rakiata + PresenceAoe gives +10.0 (highest),
+    // while Kaom + PresenceAoe gives +2.0 and Rakiata + CharmCharges gives +3.0.
+    // After round 1 flips clan_relic to PresenceAoe and karui_lesson to Rakiata,
+    // verify the final state keeps BOTH choices consistently with NO stale cache overwrite.
+    let out = optimize_campaign_choices(
+        st, sr0, .None, false, false, false, 0i32,
+        |s| {
+            let cc = s.campaign_choices
+            let sc: f64 = 1.0
+            if cc.clan_relic == .PresenceAoe { sc = sc + 2.0 }
+            if cc.karui_lesson == .Rakiata { sc = sc + 3.0 }
+            if cc.clan_relic == .PresenceAoe && cc.karui_lesson == .Rakiata { sc = sc + 5.0 }
+            if cc.tattoo_ngamahu == .Attr && cc.tattoo_tasalio == .Attr && cc.tattoo_hinekora == .Attr { sc = sc + 4.0 }
+            if cc.venom_draught == .ManaRegen { sc = sc + 1.5 }
+            make_sim_res(true, sc, 10000.0, 0.0, [])
+        },
+        |s| { clone_build_state(s) },
+    )
+    assert(out.changed)
+    assert(out.state.campaign_choices.clan_relic == .PresenceAoe)
+    assert(out.state.campaign_choices.karui_lesson == .Rakiata)
+    assert(out.state.campaign_choices.venom_draught == .ManaRegen)
+    assert(out.state.campaign_choices.tattoo_ngamahu == .Attr)
+    assert(out.state.campaign_choices.tattoo_tasalio == .Attr)
+    assert(out.state.campaign_choices.tattoo_hinekora == .Attr)
+    assert(out.sim.objective >= 16.4)
+}
+
+test "build_mmkp_resource_caps handles named MmkpResources8, Kalandra, and Ingenuity" {
+    let stage = make_stage(.Late, 10i32, true, 0.0, 0.0, .Some(40.0))
+    let r1 = make_rare_item(.Ring1, "Res Ring", "Ruby Ring", 0i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 40.0 },
+    ])
+    let kt = make_unique_item(.Ring2, "Kalandra's Touch", "Ruby Ring", 0i32, [], [], 5.0)
+    let belt = make_unique_item(.Belt, "Ingenuity", "Heavy Belt", 0i32, [], [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT, val: 50.0 },
+    ], 10.0)
+    let st = make_base_state([r1, kt, belt])
+    let stats = MmkpCurrentStats {
+        cur_fire_res: 95.0,
+        cur_cold_res: 80.0,
+        cur_light_res: 80.0,
+        cur_chaos_res: 0.0,
+        cur_str: 100.0,
+        cur_dex: 100.0,
+        cur_int: 100.0,
+        req_str: 80.0,
+        req_dex: 80.0,
+        req_int: 80.0,
+        spirit_unreserved: 20.0,
+        inc_ele_res_pct: 0.0,
+        ingenuity_ring_eff_pct: 50.0,
+    }
+    let active: [sebbuild.poe_types.ItemSlot; 2] = [.Ring1, .Ring2]
+    let res = build_mmkp_resource_caps(st, stats, active, stage, 0.0)
+    // Both rings reflect r1 (40 fire each) * 1.5 (Ingenuity 50%) = 120 fire removed.
+    // Surplus above 75 = 95 - 75 = 20. cap_fire = 20 - 120 = -100.0.
+    assert(res.caps.fire_res > -100.1 && res.caps.fire_res < -99.9)
+    assert(res.caps_vec.len() >= 8u64)
+}
+
+test "repair_whole_build_budget repairs over-budget build via MMKP and greedy fallback" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Mid, 8i32, false, 0.0, 0.0, .Some(10.0))
+
+    let exp_helm = make_unique_item(.Helmet, "Expensive Helm", "Ancestral Tiara", 1i32, [], [], 18.0)
+    let cheap_helm = make_rare_item(.Helmet, "Budget Helm", "Ancestral Tiara", 1i32, [])
+    let body = make_rare_item(.Body, "Exp Body", "Vile Robe", 2i32, [])
+    body.augments.push("Expensive Soul Core")
+
+    let st = make_base_state([exp_helm, body])
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
+    let alts = [SlotCandEntry { slot: .Helmet, item: cheap_helm, score: 9.2, has_score: true, cost_div: 0.5 }]
+
+    let out = repair_whole_build_budget(
+        item_db, econ_db, st, sr0, stage, alts, 0u32, 0u32,
+        |s| {
+            let sc: f64 = 9.0
+            for it in s.items {
+                if str_eq_ci(it.name, "Budget Helm") { sc = 9.2 }
+            }
+            make_sim_res(true, sc, 10000.0, 0.0, [])
+        },
+    )
+    assert(out.changed)
+    let (ok_after, tot_after, _bd) = whole_build_cost_within_budget(econ_db, out.state, stage)
+    assert(tot_after < 18.0)
+    assert(ok_after || tot_after <= 10.0 + RES_EPS)
+}
+
+test "coupled shortlist preserves damage and recovery despite weak standalone score" {
+    let entries = Vec.new<SlotCandEntry>()
+    for idx in 0i32..5i32 {
+        let item = make_rare_item(.Weapon1, "weapon ${idx}", "Dagger", 1i32, [])
+        entries.push(SlotCandEntry { slot: .Weapon1, item, score: 10.0 - idx.to_f64(), boss_dps: 1.0 + idx.to_f64(), has_score: true, cost_div: 1.0 })
+        let ring = make_rare_item(.Ring1, "ring ${idx}", "Gold Ring", 0i32, [])
+        if idx == 4i32 {
+            ring.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, val: 7.0 })
+        }
+        entries.push(SlotCandEntry { slot: .Ring1, item: ring, score: 10.0 - idx.to_f64(), has_score: true, cost_div: 1.0 })
+    }
+    let unique = make_unique_item(.Weapon1, "unique", "Dagger", 0i32, [], [], 1.0)
+    entries.push(SlotCandEntry { slot: .Weapon1, item: unique, score: 0.0, has_score: true, cost_div: 1.0 })
+    let weapons = ranked_pair_pool(entries.view_of(), .Weapon1, 3u64)
+    assert weapons.len() == 3u64
+    assert weapons[0u64].name == "weapon 0"
+    assert weapons[1u64].name == "weapon 4"
+    assert weapons[2u64].name == "unique"
+    let rings = ranked_pair_pool(entries.view_of(), .Ring1, 3u64)
+    assert rings.len() == 3u64 && rings[2u64].name == "ring 4"
+}
+
+test "run_coupled_2slot_and_knapsack_sweep enforces W21 dedup, real delta scores, and min_hamming=1 RingPair" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(40.0))
+
+    let r1_inc = make_rare_item(.Ring1, "Inc R1", "Ruby Ring", 0i32, [])
+    let r2_kt = make_unique_item(.Ring2, "Kalandra's Touch", "Ruby Ring", 0i32, [], [], 5.0)
+    let helm_inc = make_rare_item(.Helmet, "Inc Helm", "Ancestral Tiara", 1i32, [])
+    let st = make_base_state([r1_inc, r2_kt, helm_inc])
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
+
+    // Ring1 upgrade (single-group RingPair improvement with Kalandra's Touch doubling value!)
+    let r1_good = make_rare_item(.Ring1, "Good R1", "Gold Ring", 0i32, [])
+    let helm_cheap = make_rare_item(.Helmet, "Cheap Helm", "Ancestral Tiara", 1i32, [])
+
+    // Put duplicate over_budget_hi entries to test dedup & cap, plus an unscored cheap_pool entry
+    // to verify real delta score evaluation runs via `eval_fn`.
+    let pools = KnapSweepPools {
+        pareto: [
+            SlotCandEntry { slot: .Ring1, item: sebbuild.poe_gear_synth.clone_literal_item(r1_good), score: 14.0, has_score: true, cost_div: 2.0 },
+        ],
+        over_budget_hi: [
+            SlotCandEntry { slot: .Ring1, item: sebbuild.poe_gear_synth.clone_literal_item(r1_good), score: 14.0, has_score: true, cost_div: 2.0 },
+            SlotCandEntry { slot: .Ring1, item: sebbuild.poe_gear_synth.clone_literal_item(r1_good), score: 14.0, has_score: true, cost_div: 2.0 },
+        ],
+        cheap: [
+            SlotCandEntry { slot: .Helmet, item: helm_cheap, score: 0.0, has_score: false, cost_div: 0.2 },
+        ],
+    }
+    let cfg = CoupledSweepConfig {
+        pair_cap: 4u64,
+        max_knap_jobs: 2u64,
+        mmkp_top_k: 8i32,
+        mmkp_node_limit: 20000i32,
+        ehp_bonus_weight: 0.0,
+        slack_margin: 8.0,
+    }
+    let out = run_coupled_2slot_and_knapsack_sweep(
+        item_db, econ_db, st, sr0, stage, pools, cfg, 0u32,
+        |s| {
+            let sc: f64 = 10.0
+            for it in s.items {
+                if str_eq_ci(it.name, "Good R1") { sc = sc + 4.0 }
+                if str_eq_ci(it.name, "Cheap Helm") { sc = sc + 0.5 }
+            }
+            make_sim_res(true, sc, 10000.0, 0.0, [])
+        },
+    )
+    assert(out.changed)
+    assert(out.sim.objective >= 14.4)
+    assert(out.evals > 0i32)
+}
+
+test "repair_late_resistances falls back to rare rebuild when no socketable fits" {
+    // Empty ItemDatabase => no augments available, forcing Step 2 rare rebuild fallback.
+    let empty_db = sebbuild.poe_items.ItemDatabase.empty()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 0.0, 0.0, .Some(50.0))
+    let helm = make_rare_item(.Helmet, "Weak Helm", "Ancestral Tiara", 0i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 90.0 },
+    ])
+    let st = make_base_state([helm])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Fire res below cap"])
+
+    let out = repair_late_resistances(
+        empty_db, econ_db, st, sr0, stage, ResRepairConfig.default(), 0u32, [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |sl, it, need_stat, _augs| {
+            if sl == .Helmet && need_stat == sebbuild.poe_types.STAT_FIRE_RES {
+                let rb = sebbuild.poe_gear_synth.clone_literal_item(it)
+                rb.name = "Rebuilt Helm"
+                rb.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 45.0 })
+                .Some(rb)
+            } else {
+                .None
+            }
+        },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    match get_item_clone(out.state.items.view_of(), .Helmet) {
+        .Some(h) => assert(h.name == "Rebuilt Helm"),
+        .None => assert(false),
+    }
+}
+
+test "compute_uncapped_net_ele_res handles Kalandra reflection and Ingenuity multiplier" {
+    let r1 = make_rare_item(.Ring1, "Res Ring", "Ruby Ring", 0i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 20.0 },
+    ])
+    let kt = make_unique_item(.Ring2, "Kalandra's Touch", "Ruby Ring", 0i32, [], [], 5.0)
+    let belt = make_unique_item(.Belt, "Ingenuity", "Heavy Belt", 0i32, [], [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT, val: 50.0 },
+    ], 10.0)
+    let st = make_base_state([r1, kt, belt])
+    let nr = compute_uncapped_net_ele_res(st, .None)
+    // Endgame: campaign res (+15 each with default Res tattoos) - 60 penalty = -45 offset.
+    // Fire: 2 * 40 * 1.5 - 45 = 75. Cold: 2 * 30 * 1.5 - 45 = 45. Light: 2 * 20 * 1.5 - 45 = 15.
+    assert(nr.fire > 74.9 && nr.fire < 75.1)
+    assert(nr.cold > 44.9 && nr.cold < 45.1)
+    assert(nr.light > 14.9 && nr.light < 15.1)
+}
+
+test "run_mmkp_budget_repair_pass downgrades expensive items via MmkpResources8" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Mid, 8i32, false, 0.0, 0.0, .Some(10.0))
+
+    let exp_helm = make_unique_item(.Helmet, "Exp Helm", "Ancestral Tiara", 1i32, [], [], 12.0)
+    let cheap_helm = make_rare_item(.Helmet, "Cheap Helm", "Ancestral Tiara", 1i32, [])
+    let st = make_base_state([exp_helm])
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
+    let (_ok, _tot, bd0) = whole_build_cost_within_budget(econ_db, st, stage)
+    let alts = [SlotCandEntry { slot: .Helmet, item: cheap_helm, score: 9.5, has_score: true, cost_div: 0.5 }]
+
+    match run_mmkp_budget_repair_pass(
+        item_db, econ_db, st, sr0, stage, 10.0, bd0, alts, 0u32, 0u32,
+        |_s| { make_sim_res(true, 9.5, 10000.0, 0.0, []) },
+    ) {
+        .Some(out) => {
+            assert(out.changed)
+            let (ok_a, tot_a, _bda) = whole_build_cost_within_budget(econ_db, out.state, stage)
+            assert(ok_a)
+            assert(tot_a <= 10.0 + RES_EPS)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W8-08 fix1: MMKP Phase C3 enforces stage.min_item_rarity floor" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    // Late tier, min_item_rarity = 50. Start legal with IIR = 55.
+    let stage = make_stage(.Late, 10i32, false, 0.0, 50.0, .Some(40.0))
+
+    let r1_inc = make_rare_item(.Ring1, "Inc R1", "Gold Ring", 0i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 55.0 },
+    ])
+    let r2_kt = make_unique_item(.Ring2, "Kalandra's Touch", "Ruby Ring", 0i32, [], [], 5.0)
+    let helm_inc = make_rare_item(.Helmet, "Inc Helm", "Ancestral Tiara", 1i32, [])
+    let st = make_base_state([r1_inc, r2_kt, helm_inc])
+    // Set cur_sim.legal = false (e.g. unrelated violation) while IIR floor IS met (55 >= 50),
+    // so only the explicit min_item_rarity check blocks dropping below 50%.
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 55.0, ["Unrelated error"])
+
+    let r1_break_iir = make_rare_item(.Ring1, "HighObj LowIIR", "Gold Ring", 0i32, [])
+    let helm_keep_iir = make_rare_item(.Helmet, "Safe Helm", "Ancestral Tiara", 1i32, [])
+
+    let pools = KnapSweepPools {
+        pareto: [
+            SlotCandEntry { slot: .Ring1, item: r1_break_iir, score: 25.0, has_score: true, cost_div: 1.0 },
+            SlotCandEntry { slot: .Helmet, item: helm_keep_iir, score: 12.0, has_score: true, cost_div: 1.0 },
+        ],
+        over_budget_hi: [],
+        cheap: [],
+    }
+    let cfg = CoupledSweepConfig {
+        pair_cap: 0u64,
+        max_knap_jobs: 0u64,
+        mmkp_top_k: 8i32,
+        mmkp_node_limit: 20000i32,
+        ehp_bonus_weight: 0.0,
+        slack_margin: 8.0,
+    }
+    let out = run_coupled_2slot_and_knapsack_sweep(
+        item_db, econ_db, st, sr0, stage, pools, cfg, 0u32,
+        |s| {
+            let obj: f64 = 10.0
+            let iir: f64 = 0.0
+            for it in s.items {
+                iir = iir + item_iir_pct(it)
+                if str_eq_ci(it.name, "HighObj LowIIR") { obj = 25.0 }
+                if str_eq_ci(it.name, "Safe Helm") { obj = obj + 2.0 }
+            }
+            make_sim_res(false, obj, 10000.0, iir, ["Unrelated error"])
+        },
+    )
+    // HighObj LowIIR breaks min_item_rarity (0 < 50) so MUST be rejected; Safe Helm keeps IIR = 55.
+    assert(out.changed)
+    assert(out.sim.item_rarity_pct >= 50.0)
+    match get_item_clone(out.state.items.view_of(), .Ring1) {
+        .Some(r1_after) => assert(r1_after.name == "Inc R1"),
+        .None => assert(false),
+    }
+    match get_item_clone(out.state.items.view_of(), .Helmet) {
+        .Some(h_after) => assert(h_after.name == "Safe Helm"),
+        .None => assert(false),
+    }
+}
+
+test "W8-08 fix2: no_new_other_viols avoids bit-8 aliasing and repair_ehp_floor enforces subset containment" {
+    let base_unk = make_sim_res(false, 10.0, 9000.0, 0.0, ["keystone: missing alpha"])
+    let cand_same = make_sim_res(false, 10.0, 9000.0, 0.0, ["keystone: missing alpha"])
+    let cand_diff = make_sim_res(false, 10.0, 9000.0, 0.0, ["keystone: missing beta"])
+    let cand_extra = make_sim_res(false, 10.0, 9000.0, 0.0, ["keystone: missing alpha", "socket rule: invalid"])
+    assert(no_new_other_viols(cand_same, base_unk))
+    assert(!no_new_other_viols(cand_diff, base_unk))
+    assert(!no_new_other_viols(cand_extra, base_unk))
+
+    // Numeric template subset in non_matching_viols_subset allows same violation with updated numbers,
+    // but rejects swapping to a different non-EHP violation of equal count.
+    let base_ehp = make_sim_res(false, 10.0, 9000.0, 0.0, ["Estimated PoB EHP below floor", "Fire res 60 < 75"])
+    let cand_num = make_sim_res(false, 10.0, 12500.0, 0.0, ["Fire res 70 < 75"])
+    let cand_swap = make_sim_res(false, 10.0, 12500.0, 0.0, ["Attributes (STR) too low"])
+    assert(non_matching_viols_subset(cand_num, base_ehp, "ehp"))
+    assert(!non_matching_viols_subset(cand_swap, base_ehp, "ehp"))
+
+    // Verify repair_ehp_floor rejects a swap that trades one non-EHP violation for another.
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 12000.0, 0.0, .Some(50.0))
+    let helm = make_rare_item(.Helmet, "Old Helm", "Ancestral Tiara", 1i32, [])
+    let st = make_base_state([helm])
+    let out_rej = repair_ehp_floor(
+        item_db, econ_db, st, base_ehp, stage, 0u32, [],
+        |s| {
+            let is_new = for it in s.items {
+                if str_eq_ci(it.name, "Bad Trade Helm") { break true }
+            } else { false }
+            if is_new {
+                make_sim_res(false, 10.0, 15000.0, 0.0, ["Attributes (STR) too low"])
+            } else {
+                clone_sim_result(base_ehp)
+            }
+        },
+        |_sl, _it, _stat, _augs| { .None },
+        |sl, _it, _ki| {
+            if sl == .Helmet {
+                .Some(make_rare_item(.Helmet, "Bad Trade Helm", "Ancestral Tiara", 1i32, []))
+            } else {
+                .None
+            }
+        },
+    )
+    assert(!out_rej.changed)
+
+    // Verify repair_item_rarity rejects a move introducing a different unknown violation (bit-8 alias).
+    let stage_iir = make_stage(.Late, 10i32, false, 0.0, 60.0, .Some(50.0))
+    let helm_iir = make_rare_item(.Helmet, "Base Helm", "Ancestral Tiara", 1i32, [])
+    let st_iir = make_base_state([helm_iir])
+    let sr_iir0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Item Rarity 0% < 60%", "keystone: missing alpha"])
+    let out_iir = repair_item_rarity(
+        item_db, econ_db, st_iir, sr_iir0, stage_iir, 0u32, ResRepairConfig.default(), [],
+        |s| {
+            let is_bad = for it in s.items {
+                if str_eq_ci(it.name, "Alias Bait Helm") { break true }
+            } else { false }
+            if is_bad {
+                make_sim_res(false, 12.0, 10000.0, 70.0, ["keystone: missing beta"])
+            } else {
+                clone_sim_result(sr_iir0)
+            }
+        },
+        |sl, _it| {
+            if sl == .Helmet {
+                [make_rare_item(.Helmet, "Alias Bait Helm", "Ancestral Tiara", 1i32, [
+                    sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 70.0 },
+                ])]
+            } else {
+                []
+            }
+        },
+        |_sl, _it, _stat, _augs| { .None },
+        |_s| { [] },
+    )
+    assert(!out_iir.changed)
+}
+
+test "W8-08 fix3: per-WS Giant's Blood and unpinned 2H offhand stripping" {
+    let item_db = make_test_item_db()
+    add_test_base(mut item_db, "Broad Greataxe", "Two Hand Axes", 2i32)
+    add_test_base(mut item_db, "Iron Sword", "One Hand Swords", 1i32)
+    add_test_base(mut item_db, "Tower Shield", "Shields", 1i32)
+
+    let w1 = make_rare_item(.Weapon1, "WS1 Sword", "Iron Sword", 1i32, [])
+    let o1 = make_rare_item(.Offhand1, "WS1 Shield", "Tower Shield", 1i32, [])
+    let w2 = make_rare_item(.Weapon2, "WS2 Sword", "Iron Sword", 1i32, [])
+    let o2 = make_rare_item(.Offhand2, "WS2 Shield", "Tower Shield", 1i32, [])
+    let st = make_base_state([w1, o1, w2, o2])
+    assert(!state_has_giants_blood(st))
+    assert(compute_allow_gb_ws_mask(st) == 0u8)
+
+    // Giant's Blood allocated ONLY in WS1.
+    st.ws1_nodes.push(sebbuild.poe_types.KS_GIANTS_BLOOD)
+    assert(state_has_giants_blood(st))
+    // https://poe2db.tw/us/Treefingers grants the keystone by a line of its own.
+    let gloves = make_rare_item(.Gloves, "Treefingers", "Riveted Mitts", 1i32, [])
+    gloves.rarity = .Unique
+    let plain = make_base_state([gloves.clone()])
+    assert(!state_has_giants_blood(plain))
+    gloves.unique_lines = ["Giant's Blood"]
+    assert(sebbuild.poe_types.giants_blood_sets(plain, [gloves]) == 7u8)
+    assert(compute_allow_gb_ws_mask(st) == 1u8)
+
+    // WS1: swapping Weapon1 to 2H Axe keeps Offhand1 (Shield) because WS1 has Giant's Blood.
+    let axe1 = make_rare_item(.Weapon1, "WS1 2H Axe", "Broad Greataxe", 2i32, [])
+    match apply_multi_slot_swap(item_db, st, [(.Weapon1, axe1)], .None, 0u32) {
+        .Some(c1) => {
+            assert(find_item_idx(c1.items.view_of(), .Offhand1) is .Some(_))
+        }
+        .None => assert(false),
+    }
+
+    // WS2: swapping Weapon2 to 2H Axe strips unpinned Offhand2 (Shield) because WS2 lacks Giant's Blood.
+    let axe2 = make_rare_item(.Weapon2, "WS2 2H Axe", "Broad Greataxe", 2i32, [])
+    match apply_multi_slot_swap(item_db, st, [(.Weapon2, axe2)], .None, 0u32) {
+        .Some(c2) => {
+            assert(find_item_idx(c2.items.view_of(), .Weapon2) is .Some(_))
+            assert(find_item_idx(c2.items.view_of(), .Offhand2) is .None)
+        }
+        .None => assert(false),
+    }
+
+    // WS2 with Offhand2 pinned: swapping Weapon2 to 2H Axe MUST be rejected.
+    let axe2p = make_rare_item(.Weapon2, "WS2 2H Axe", "Broad Greataxe", 2i32, [])
+    assert(apply_multi_slot_swap(item_db, st, [(.Weapon2, axe2p)], .None, slot_bit(.Offhand2)) is .None)
+}
+
+test "W8-08 fix4: repair_item_rarity Phase 3 dynamic pin check rejects adding or modifying pinned slot" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, false, 0.0, 60.0, .Some(50.0))
+    let helm = make_rare_item(.Helmet, "Plain Helm", "Ancestral Tiara", 1i32, [])
+    let st = make_base_state([helm])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Item Rarity 0% < 60%"])
+
+    // Pin Charm3 (index 18, initially empty). Plan tries to smuggle an item into Charm3 -> MUST be rejected.
+    let pinned_c3 = slot_bit(.Charm3)
+    let out = repair_item_rarity(
+        item_db, econ_db, st, sr0, stage, pinned_c3, ResRepairConfig.default(), [],
+        |s| {
+            let iir: f64 = 0.0
+            for it in s.items { iir = iir + item_iir_pct(it) }
+            let ok = iir >= 60.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Item Rarity below floor") }
+            make_sim_res(ok, 10.0, 10000.0, iir, errs)
+        },
+        |_sl, _it| { [] },
+        |_sl, _it, _stat, _augs| { .None },
+        |_s| {
+            let h = make_rare_item(.Helmet, "Gold Helm", "Ancestral Tiara", 1i32, [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 65.0 },
+            ])
+            let c3 = make_rare_item(.Charm3, "Smuggled Charm", "Silver Charm", 0i32, [])
+            [make_base_state([h, c3])]
+        },
+    )
+    assert(!out.changed)
+}
+
+test "W11-09: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, assume_surrounded" {
+    let st = make_base_state([])
+    st.lucid_dreaming_color = "purple"
+    st.threads_of_chaos_ele = "cold"
+    st.assume_surrounded = true
+    let cloned = clone_build_state(st)
+    assert(cloned.lucid_dreaming_color == "purple")
+    assert(cloned.threads_of_chaos_ele == "cold")
+    assert(cloned.assume_surrounded)
+}
+
+test "W13-06: clone_build_state preserves asc_choices" {
+    let st = make_base_state([])
+    st.asc_choices = [(101i32, 2i32), (202i32, 3i32)]
+    let cloned = clone_build_state(st)
+    assert(cloned.asc_choices.len() == 2u64)
+    assert(cloned.asc_choices[0u64].0 == 101i32 && cloned.asc_choices[0u64].1 == 2i32)
+    assert(cloned.asc_choices[1u64].0 == 202i32 && cloned.asc_choices[1u64].1 == 3i32)
+}
+
+test "W13-06: whole_build_cost_within_budget lets one item take most of the budget" {
+    let econ_db = make_test_econ_db()
+    // Late may cost 25.0 Div in all.
+    let stage = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(25.0))
+    // Two Expensive Soul Cores (12.0 each) = 24.0 Div on Body alone.
+    let body = make_rare_item(.Body, "Expensive Body", "Vile Robe", 2i32, [])
+    body.augments = ["Expensive Soul Core", "Expensive Soul Core"]
+    let st = make_base_state([body])
+    let (ok, tot, bd) = whole_build_cost_within_budget(econ_db, st, stage)
+    assert(tot > 20.0 && tot < 25.0)
+    assert(ok)
+    assert(bd.violations.len() == 0u64)
+}
+
+test "W13-06: flux_table_compatible_for_base rejects Body_Armours_str_dex for Ring" {
+    let item_db = make_test_item_db()
+    let .Some(ring_bid) = item_db.find_base("Gold Ring") else { assert(false); return }
+    let ring_base = item_db.bases[ring_bid.to_u64()]
+    assert(!flux_table_compatible_for_base("Body_Armours_str_dex", ring_base))
+    assert(!flux_table_compatible_for_base("", ring_base))
+    assert(flux_table_compatible_for_base("Rings", ring_base))
+    let .Some(body_bid) = item_db.find_base("Vile Robe") else { assert(false); return }
+    let body_base = item_db.bases[body_bid.to_u64()]
+    assert(flux_table_compatible_for_base("Body_Armours_str_dex", body_base))
+    assert(!flux_table_compatible_for_base("Rings", body_base))
+}
+
+test "W14-10: repair_late_resistances clears stale augment_ids on augment replacement" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 0.0, 0.0, .Some(50.0))
+
+    let .Some(glacial_id) = item_db.find_augment_for_key("Glacial Rune (Armour)") else { assert(false); return }
+    let .Some(desert_id) = item_db.find_augment_for_key("Desert Rune (Armour)") else { assert(false); return }
+    assert(glacial_id != desert_id)
+
+    let helm = make_rare_item(.Helmet, "Test Helm", "Ancestral Tiara", 1i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 110.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+    ])
+    // Fill all 2 sockets with Glacial Rune (Armour) (legal on Body Armours) and cache its IDs in augment_ids.
+    // Cold res is over-capped; fire res is below cap (65 < 75), so repair_late_resistances must swap one socket
+    // to Desert Rune (Armour) and clear stale augment_ids so finalize_item resolves desert_id instead of glacial_id.
+    let body = make_rare_item(.Body, "Stale Aug Body", "Vile Robe", 2i32, [])
+    body.augments = ["Glacial Rune (Armour)", "Glacial Rune (Armour)"]
+    body.augment_ids = [glacial_id, glacial_id]
+
+    let st = make_base_state([helm, body])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Fire resistance below cap"])
+
+    let out = repair_late_resistances(
+        item_db, econ_db, st, sr0, stage, ResRepairConfig.default(), slot_bit(.Helmet), [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augment_ids.len() == 2u64)
+            let replaced = false
+            for i in 0u64..b_after.augments.len() {
+                if b_after.augments[i] == "Desert Rune (Armour)" {
+                    assert(b_after.augment_ids[i] == desert_id)
+                    replaced = true
+                }
+            }
+            assert(replaced)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W14-10: finalize_item_safe preserves item req_lv instead of overwriting with char_lv" {
+    let item_db = make_test_item_db()
+    // Base Vile Robe has req_lv=60; passing char_lv=95 must compute real item req_lv (60), never 95.
+    let body = make_rare_item(.Body, "Low Req Body", "Vile Robe", 2i32, [])
+    body.req_lv = 42i32
+    let fin = finalize_item_safe(item_db, body, 95i32)
+    assert(fin.req_lv == 60i32)
+    assert(fin.req_lv != 95i32)
+
+    let body_zero = make_rare_item(.Body, "Base Req Body", "Vile Robe", 2i32, [])
+    body_zero.req_lv = 0i32
+    let fin_zero = finalize_item_safe(item_db, body_zero, 95i32)
+    assert(fin_zero.req_lv == 60i32)
+}
+
+test "W20A-10: item_socket_cap returns authoritative capacity for Ornate Ringmail and respects Limit-1/Bejewelled/Unique" {
+    let item_db = make_test_item_db()
+    // Match real data/poe2db_1.0/bases_1.0.json hard GGPK socket_limit values:
+    // Ornate Ringmail (Body Armours) socket_limit=4 -> ordinary=2, corrupted=3.
+    // Ornate Longsword (Bejewelled) socket_limit=4 -> 0.
+    add_test_base(mut item_db, "Ornate Ringmail", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Ornate Longsword", "Two Hand Swords", 4i32)
+
+    // Rare Ornate Ringmail synthesized with socket_count=1 and 1 Rabbit Idol MUST report cap 2, not 1 or 4.
+    let body = make_rare_item(.Body, "Chase Ringmail", "Ornate Ringmail", 1i32, [])
+    body.augments.push("Rabbit Idol (Body Armour)")
+    assert(item_socket_cap(item_db, body, false) == 2i32)
+    assert(item_socket_cap(item_db, body, true) == 2i32)
+
+    // Magic non-unique with socket_count=1 also reports authoritative ordinary cap 2.
+    let magic_body = make_rare_item(.Body, "Magic Ringmail", "Ornate Ringmail", 1i32, [])
+    magic_body.rarity = .Magic
+    assert(item_socket_cap(item_db, magic_body, false) == 2i32)
+
+    // Uncorrupted Body Armour with stale socket_count=3 clamps to ordinary cap 2.
+    let stale_body = make_rare_item(.Body, "Stale Ringmail", "Ornate Ringmail", 3i32, [])
+    assert(item_socket_cap(item_db, stale_body, false) == 2i32)
+    assert(item_socket_cap(item_db, stale_body, true) == 2i32)
+
+    // Corrupted Ornate Ringmail: socket_count=0 with corrupted_bonus=true -> 3 (never 5);
+    // socket_count=3 with corrupted_bonus=false -> 3; socket_count=1 with corrupted_bonus=false -> 2.
+    let corr_0 = make_rare_item(.Body, "Corr Ringmail 0", "Ornate Ringmail", 0i32, [])
+    corr_0.corrupted = true
+    assert(item_socket_cap(item_db, corr_0, true) == 3i32)
+    assert(item_socket_cap(item_db, corr_0, false) == 2i32)
+    let corr_3 = make_rare_item(.Body, "Corr Ringmail 3", "Ornate Ringmail", 3i32, [])
+    corr_3.corrupted = true
+    assert(item_socket_cap(item_db, corr_3, false) == 3i32)
+    let corr_1 = make_rare_item(.Body, "Corr Ringmail 1", "Ornate Ringmail", 1i32, [])
+    corr_1.corrupted = true
+    assert(item_socket_cap(item_db, corr_1, false) == 2i32)
+
+    // Bejewelled base and jewellery always return 0 even with corrupted or bogus socket_count.
+    let bej = make_rare_item(.Weapon1, "Bejewelled Blade", "Ornate Longsword", 2i32, [])
+    bej.corrupted = true
+    assert(item_socket_cap(item_db, bej, true) == 0i32)
+    let ring = make_rare_item(.Ring1, "Bogus Ring", "Gold Ring", 1i32, [])
+    assert(item_socket_cap(item_db, ring, true) == 0i32)
+
+    // Normal socketable Unique uses authoritative Artificer ordinary cap (2 for Body Armour).
+    let uniq_1 = make_unique_item(.Body, "Custom Unique", "Ornate Ringmail", 1i32, [], [], 2.0)
+    assert(item_socket_cap(item_db, uniq_1, false) == 2i32)
+}
+
+test "W20A-10: fill_empty_item_sockets fills 2nd socket on rare Ornate Ringmail without duplicating Rabbit Idol" {
+    let item_db = sebbuild.poe_items.ItemDatabase.empty()
+    let econ_db = make_test_econ_db()
+    add_test_base(mut item_db, "Ornate Ringmail", "Body Armours", 4i32)
+    // Push >256 dummy augments so Rabbit Idol has id >= MAX_LIMIT_BITS (256), matching real augments_1.0.json.
+    for di in 0i32..265i32 {
+        add_test_aug(mut item_db, "Dummy Ring Aug ${di}", "ring", "rune", 0i32, 0u16, "", 1i32, [])
+    }
+    // Rabbit Idol in real augments_1.0.json:10115-10127 has slot_type="body armour", limit=1, limit_id=null (0u16).
+    add_test_aug(mut item_db, "Rabbit Idol", "body armour", "idol", 1i32, 0u16, "", 0i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ITEM_RARITY, 12.0)])
+    add_test_aug(mut item_db, "Desert Rune (Armour)", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_FIRE_RES, 18.0)])
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rabbit Idol"), 0.01)
+
+    let stage = make_stage(.Chase, 12i32, false, 0.0, 0.0, .Some(500.0))
+    let body = make_rare_item(.Body, "Chase Ringmail", "Ornate Ringmail", 1i32, [])
+    body.augments.push("Rabbit Idol")
+    let st = make_base_state([body])
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 12.0, [])
+
+    let out = fill_empty_item_sockets(
+        item_db, econ_db, st, sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Desert Rune (Armour)") { bonus = bonus + 1.0 }
+                    if str_eq_ci(a, "Rabbit Idol") { bonus = bonus + 5.0 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 12.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out.changed)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augment_ids.len() == 2u64)
+            assert(b_after.socket_count == 2i32)
+            assert(b_after.augments[0u64] == "Rabbit Idol")
+            assert(b_after.augments[1u64] == "Desert Rune (Armour)")
+            let rabbit_cnt = 0i32
+            for a in b_after.augments {
+                if str_eq_ci(a, "Rabbit Idol") { rabbit_cnt = rabbit_cnt + 1i32 }
+            }
+            assert(rabbit_cnt == 1i32)
+        }
+        .None => assert(false),
+    }
+
+    // Also test mixed greedy fill path when socket_count=0 and augments=[] with Rabbit Idol (id >= 256) cheapest:
+    // Rabbit Idol must appear AT MOST once across the 2 filled sockets.
+    let body_empty = make_rare_item(.Body, "Empty Ringmail", "Ornate Ringmail", 0i32, [])
+    let st_empty = make_base_state([body_empty])
+    let out_empty = fill_empty_item_sockets(
+        item_db, econ_db, st_empty, sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Desert Rune (Armour)") { bonus = bonus + 1.0 }
+                    if str_eq_ci(a, "Rabbit Idol") { bonus = bonus + 5.0 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 12.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out_empty.changed)
+    match get_item_clone(out_empty.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            let rabbit_cnt = 0i32
+            for a in b_after.augments {
+                if str_eq_ci(a, "Rabbit Idol") { rabbit_cnt = rabbit_cnt + 1i32 }
+            }
+            assert(rabbit_cnt <= 1i32)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W21A-06: item_socket_cap and fill_empty_item_sockets enforce Artificer cap on socketable Uniques" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    // Match real data/poe2db_1.0/bases_1.0.json hard GGPK socket_limit values:
+    add_test_base(mut item_db, "Silk Robe", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Grand Regalia", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Garment", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Stellar Amulet", "Amulets", 0i32)
+    add_test_base(mut item_db, "Fine Belt", "Belts", 0i32)
+
+    // Cloak of Flame (Silk Robe, no socket restriction) with socket_count=0 and 1 -> cap 2 (ordinary), 3 (corrupted).
+    let cof_0 = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 0i32, [], [], 0.05)
+    assert(item_socket_cap(item_db, cof_0, false) == 2i32)
+    assert(item_socket_cap(item_db, cof_0, true) == 2i32)
+
+    let cof_1 = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 1i32, [], [], 0.05)
+    cof_1.augments.push("Desert Rune (Armour)")
+    assert(item_socket_cap(item_db, cof_1, false) == 2i32)
+    assert(item_socket_cap(item_db, cof_1, true) == 2i32)
+
+    let cof_stale = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 3i32, [], [], 0.05)
+    assert(item_socket_cap(item_db, cof_stale, false) == 2i32)
+
+    let cof_corr = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 0i32, [], [], 0.05)
+    cof_corr.corrupted = true
+    assert(item_socket_cap(item_db, cof_corr, true) == 3i32)
+    assert(item_socket_cap(item_db, cof_corr, false) == 2i32)
+
+    // Non-socketable base (Hinekora's Sight on Stellar Amulet) stays 0 even with bogus socket_count.
+    let hinekora = make_unique_item(.Amulet, "Hinekora's Sight", "Stellar Amulet", 0i32, [], [], 1.0)
+    assert(item_socket_cap(item_db, hinekora, false) == 0i32)
+    let hinekora_bogus = make_unique_item(.Amulet, "Hinekora's Sight", "Stellar Amulet", 1i32, [], [], 1.0)
+    assert(item_socket_cap(item_db, hinekora_bogus, true) == 0i32)
+
+    // "No Sockets" / "Cannot have Sockets" uniques stay 0 even on socketable bases.
+    let no_sock = make_unique_item(.Body, "No Socket Unique", "Silk Robe", 2i32, ["No Sockets"], [], 1.0)
+    assert(item_socket_cap(item_db, no_sock, true) == 0i32)
+    let cannot_sock = make_unique_item(.Body, "Cannot Socket Unique", "Silk Robe", 2i32, ["Cannot have Sockets"], [], 1.0)
+    assert(item_socket_cap(item_db, cannot_sock, true) == 0i32)
+
+    // Innate multi-socket uniques stay at their innate socket count above ordinary cap;
+    // Tabula Rasa has Jewel sockets (not Augment sockets) so its augment cap is 0.
+    let morior = make_unique_item(.Body, "Morior Invictus", "Grand Regalia", 4i32, [], [], 5.0)
+    assert(item_socket_cap(item_db, morior, false) == 4i32)
+    let tabula = make_unique_item(.Body, "Tabula Rasa", "Garment", 6i32, ["Has 6 Jewel Sockets (Hidden)"], [], 2.0)
+    assert(item_socket_cap(item_db, tabula, false) == 0i32)
+    let darkness = make_unique_item(.Belt, "Darkness Enthroned", "Fine Belt", 2i32, [], [], 1.0)
+    assert(item_socket_cap(item_db, darkness, false) == 2i32)
+
+    // fill_empty_item_sockets fills 2/2 legal armour runes on Cloak of Flame (socket_count=0 and socket_count=1).
+    let stage = make_stage(.Early, 8i32, false, 0.0, 0.0, .Some(50.0))
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
+
+    let out_0 = fill_empty_item_sockets(
+        item_db, econ_db, make_base_state([cof_0]), sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Desert Rune (Armour)") { bonus = bonus + 1.0 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 0.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out_0.changed)
+    match get_item_clone(out_0.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augment_ids.len() == 2u64)
+            assert(b_after.socket_count == 2i32)
+        }
+        .None => assert(false),
+    }
+
+    let out_1 = fill_empty_item_sockets(
+        item_db, econ_db, make_base_state([cof_1]), sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Desert Rune (Armour)") { bonus = bonus + 1.0 }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 0.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out_1.changed)
+    match get_item_clone(out_1.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 2u64)
+            assert(b_after.augment_ids.len() == 2u64)
+            assert(b_after.socket_count == 2i32)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W22A-08: Tabula Rasa and Jewel-socket uniques have item_socket_cap == 0 and stay empty" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    add_test_base(mut item_db, "Garment", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Ring", "Rings", 0i32)
+
+    let tabula = make_unique_item(.Body, "Tabula Rasa", "Garment", 6i32, ["Has 6 Jewel Sockets (Hidden)"], [], 0.76)
+    let safrin = make_unique_item(.Ring1, "Safrin's Resolve", "Ring", 1i32, ["Has 1 Jewel Socket (Hidden)"], [], 1.0)
+    let eshtera = make_unique_item(.Ring1, "Eshtera's Path", "Ring", 1i32, ["Has 1 Jewel Socket (Hidden)"], [], 1.0)
+    let zaida = make_unique_item(.Ring1, "Zaida's Longevity", "Ring", 1i32, ["Has 1 Jewel Socket (Hidden)"], [], 1.0)
+
+    assert(item_socket_cap(item_db, tabula, false) == 0i32)
+    assert(item_socket_cap(item_db, tabula, true) == 0i32)
+    assert(item_socket_cap(item_db, safrin, true) == 0i32)
+    assert(item_socket_cap(item_db, eshtera, true) == 0i32)
+    assert(item_socket_cap(item_db, zaida, true) == 0i32)
+
+    // No armour augment may be considered legal for Tabula Rasa.
+    for ai in 0u64..item_db.augments.len() {
+        assert(!augment_legal_for_item(item_db, item_db.augments[ai].id, tabula, 90i32))
+    }
+
+    let stage = make_stage(.Mid, 9i32, false, 0.0, 0.0, .Some(50.0))
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
+    let out = fill_empty_item_sockets(
+        item_db, econ_db, make_base_state([tabula]), sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items { bonus = bonus + it.augments.len().to_f64() }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 0.0, [])
+        },
+        |_s| { true },
+    )
+    assert(!out.changed)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => assert(b_after.augments.len() == 0u64),
+        .None => assert(false),
+    }
+}
+
+test "W22A-08: Darkness Enthroned has item_socket_cap == 2 and fills 2 legal body-armour runes" {
+    let item_db = make_test_item_db()
+    let real_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+    item_db.rules = real_db.rules
+    item_db.unique_innate_sockets = real_db.unique_innate_sockets
+    let econ_db = make_test_econ_db()
+    add_test_base(mut item_db, "Fine Belt", "Belts", 0i32)
+    add_test_aug(mut item_db, "Test Body Armour Rune", "body armour", "rune", 0i32, 0u16, "", 10i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 25.0)])
+    add_test_aug(mut item_db, "Test Weapon Rune", "weapon", "rune", 0i32, 0u16, "", 10i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 10.0)])
+    add_test_aug(mut item_db, "Test Helm Rune", "helmet", "rune", 0i32, 0u16, "", 10i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 10.0)])
+    add_test_aug(mut item_db, "Test Belt Rune", "belt", "rune", 0i32, 0u16, "", 10i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 10.0)])
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Test Body Armour Rune"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Test Weapon Rune"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Test Helm Rune"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Test Belt Rune"), 0.01)
+
+    let darkness = make_unique_item(
+        .Belt, "Darkness Enthroned", "Fine Belt", 2i32,
+        [
+            "75% increased effect of Socketed Augment Items",
+            "This item gains bonuses from Socketed Items as though it was a Body Armour",
+        ],
+        [], 0.01,
+    )
+    let darkness_0 = make_unique_item(.Belt, "Darkness Enthroned", "Fine Belt", 0i32, [], [], 0.01)
+    assert(item_socket_cap(item_db, darkness, false) == 2i32)
+    assert(item_socket_cap(item_db, darkness_0, false) == 2i32)
+
+    let desert_id = match item_db.find_augment_for_key("Desert Rune (Armour)") {
+        .Some(id) => id,
+        .None => { assert(false); 0u16 },
+    }
+    let body_rune_id = match item_db.find_augment_for_key("Test Body Armour Rune") {
+        .Some(id) => id,
+        .None => { assert(false); 0u16 },
+    }
+    let body_sc_id = match item_db.find_augment_for_key("Cheap Soul Core") {
+        .Some(id) => id,
+        .None => { assert(false); 0u16 },
+    }
+    let weap_id = match item_db.find_augment_for_key("Test Weapon Rune") {
+        .Some(id) => id,
+        .None => { assert(false); 0u16 },
+    }
+    let helm_id = match item_db.find_augment_for_key("Test Helm Rune") {
+        .Some(id) => id,
+        .None => { assert(false); 0u16 },
+    }
+    let belt_id = match item_db.find_augment_for_key("Test Belt Rune") {
+        .Some(id) => id,
+        .None => { assert(false); 0u16 },
+    }
+    assert(augment_legal_for_item(item_db, desert_id, darkness, 90i32))
+    assert(augment_legal_for_item(item_db, body_rune_id, darkness, 90i32))
+    assert(augment_legal_for_item(item_db, body_sc_id, darkness, 90i32))
+    assert(!augment_legal_for_item(item_db, weap_id, darkness, 90i32))
+    assert(!augment_legal_for_item(item_db, helm_id, darkness, 90i32))
+    assert(!augment_legal_for_item(item_db, belt_id, darkness, 90i32))
+
+    let stage = make_stage(.Early, 8i32, false, 0.0, 0.0, .Some(50.0))
+    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
+    // Note: poe_items/finalize.blood:457 only checks is_armour_class for slot_type == "armour",
+    // whereas slot_type == "body armour" (real augments_1.0.json slot) passes via ADD_SLOT_BODY.
+    let out = fill_empty_item_sockets(
+        item_db, econ_db, make_base_state([darkness]), sr0, stage, 0u32,
+        |s| {
+            let bonus: f64 = 0.0
+            for it in s.items {
+                for a in it.augments {
+                    if str_eq_ci(a, "Test Body Armour Rune") {
+                        bonus = bonus + 1.0
+                    }
+                }
+            }
+            make_sim_res(true, 10.0 + bonus, 10000.0, 0.0, [])
+        },
+        |_s| { true },
+    )
+    assert(out.changed)
+    match get_item_clone(out.state.items.view_of(), .Belt) {
+        .Some(belt_after) => {
+            assert(belt_after.augments.len() == 2u64)
+            assert(belt_after.augment_ids.len() == 2u64)
+            assert(belt_after.socket_count == 2i32)
+            for an in belt_after.augments {
+                let .Some(aid) = item_db.find_augment_for_key(an) else { assert(false); continue }
+                assert(augment_legal_for_item(item_db, aid, belt_after, stage.char_lv))
+            }
+        }
+        .None => assert(false),
+    }
+}
+
+test "W22A-08: repair_late_resistances falls back to affordable runes under 5.0d Early budget and swaps Unique armour sockets" {
+    let item_db = sebbuild.poe_items.ItemDatabase.empty()
+    let econ_db = sebbuild.poe_economy.EconomyDb.empty()
+    add_test_base(mut item_db, "Silk Robe", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Ancestral Tiara", "Helmets", 3i32)
+
+    add_test_aug(mut item_db, "Perfect Glacial Rune", "armour", "rune", 0i32, 0u16, "", 50i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_COLD_RES, 22.0)])
+    add_test_aug(mut item_db, "Greater Glacial Rune", "armour", "rune", 0i32, 0u16, "", 30i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_COLD_RES, 18.0)])
+    add_test_aug(mut item_db, "Glacial Rune", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_COLD_RES, 14.0)])
+    add_test_aug(mut item_db, "Perfect Storm Rune", "armour", "rune", 0i32, 0u16, "", 50i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIGHT_RES, 22.0)])
+    add_test_aug(mut item_db, "Greater Storm Rune", "armour", "rune", 0i32, 0u16, "", 30i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIGHT_RES, 18.0)])
+    add_test_aug(mut item_db, "Storm Rune", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIGHT_RES, 14.0)])
+    add_test_aug(mut item_db, "Body Rune", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 20.0)])
+
+    // Top res runes exceed the 5.0d Early budget; Greater runes are cheap (0.005d).
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Perfect Glacial Rune"), 6.0)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Greater Glacial Rune"), 0.005)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Glacial Rune"), 0.002)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Perfect Storm Rune"), 6.0)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Greater Storm Rune"), 0.005)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Storm Rune"), 0.002)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Body Rune"), 0.002)
+
+    let stage = make_stage(.Early, 8i32, true, 0.0, 0.0, .Some(5.0))
+    // Endgame offset is -45 (-60 penalty + 15 campaign). Raw (130, 104, 104) => net (85, 59, 59).
+    let helm = make_rare_item(.Helmet, "Test Helm", "Ancestral Tiara", 1i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 104.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 104.0 },
+    ])
+    // Socketable Unique body armour (Cloak of Flame) with 2 sockets filled with non-res Body Runes.
+    let body = make_unique_item(.Body, "Cloak of Flame", "Silk Robe", 2i32, [], [], 0.05)
+    body.augments.push("Body Rune")
+    body.augments.push("Body Rune")
+
+    let body_for_sort = sebbuild.poe_gear_synth.clone_literal_item(body)
+    let st = make_base_state([helm, body])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Cold/Light res below cap"])
+
+    // Verify sorted order starts with Perfect then Greater then Regular.
+    let cold_sorted = find_res_augs_sorted(item_db, body_for_sort, sebbuild.poe_types.STAT_COLD_RES, stage.char_lv, st.items.view_of(), 1i32)
+    assert(cold_sorted.len() == 3u64)
+    assert(cold_sorted[0u64] == "Perfect Glacial Rune")
+    assert(cold_sorted[1u64] == "Greater Glacial Rune")
+    assert(cold_sorted[2u64] == "Glacial Rune")
+
+    // Pin Helmet so BOTH Cold and Lightning repairs must swap augments on the Unique Cloak of Flame.
+    let out = repair_late_resistances(
+        item_db, econ_db, st, sr0, stage, ResRepairConfig.default(), slot_bit(.Helmet), [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    let nr_after = compute_uncapped_net_ele_res(out.state, .None)
+    assert(nr_after.fire >= 75.0)
+    assert(nr_after.cold >= 75.0)
+    assert(nr_after.light >= 75.0)
+    let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, out.state, stage)
+    assert(ok_b)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            let has_gg = false
+            let has_gs = false
+            for a in b_after.augments {
+                if a == "Greater Glacial Rune" { has_gg = true }
+                if a == "Greater Storm Rune" { has_gs = true }
+            }
+            assert(has_gg)
+            assert(has_gs)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W23A-03: Rune of the Prism and negative res/max-res augments are excluded from resistance repair" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    // Priority-1 augments_1.0.json:7069-7082: Rune of the Prism grants
+    // +20% to all Elemental Resistances and -10% to all Maximum Elemental Resistances.
+    add_test_aug(mut item_db, "Rune of the Prism", "body armour", "rune", 1i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_FIRE_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_COLD_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_LIGHT_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, 20.0),
+    ])
+    // Additional negative-penalty synthetic augments to verify the generic stat guard.
+    add_test_aug(mut item_db, "Negative Cold Penalty Rune", "body armour", "rune", 0i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_FIRE_RES, 25.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_COLD_RES, -10.0),
+    ])
+    add_test_aug(mut item_db, "Negative Max Chaos Penalty Rune", "body armour", "rune", 0i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, 25.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_CHAOS_RES, -5.0),
+    ])
+    add_test_aug(mut item_db, "Negative All Ele Penalty Rune", "body armour", "rune", 0i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_FIRE_RES, 30.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, -20.0),
+    ])
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rune of the Prism"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Negative Cold Penalty Rune"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Negative Max Chaos Penalty Rune"), 0.01)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Negative All Ele Penalty Rune"), 0.01)
+
+    let stage = make_stage(.Early, 8i32, true, 0.0, 0.0, .Some(5.0))
+    // Endgame offset is -45 (-60 penalty + 15 campaign). Raw (105, 105, 105) => net (60, 60, 60).
+    let helm = make_rare_item(.Helmet, "Test Helm", "Ancestral Tiara", 1i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 105.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 105.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 105.0 },
+    ])
+    let body = make_rare_item(.Body, "Test Body", "Vile Robe", 3i32, [])
+    body.corrupted = true
+    let body_for_sort = sebbuild.poe_gear_synth.clone_literal_item(body)
+    let st = make_base_state([helm, body])
+
+    // Verify find_res_augs_sorted excludes Rune of the Prism and all negative-penalty augments.
+    let fire_cands = find_res_augs_sorted(item_db, body_for_sort, sebbuild.poe_types.STAT_FIRE_RES, stage.char_lv, st.items.view_of(), -1i32)
+    let cold_cands = find_res_augs_sorted(item_db, body_for_sort, sebbuild.poe_types.STAT_COLD_RES, stage.char_lv, st.items.view_of(), -1i32)
+    let light_cands = find_res_augs_sorted(item_db, body_for_sort, sebbuild.poe_types.STAT_LIGHT_RES, stage.char_lv, st.items.view_of(), -1i32)
+    assert(fire_cands.len() == 1u64 && fire_cands[0u64] == "Desert Rune (Armour)")
+    assert(cold_cands.len() == 1u64 && cold_cands[0u64] == "Glacial Rune (Armour)")
+    assert(light_cands.len() == 1u64 && light_cands[0u64] == "Storm Rune (Armour)")
+
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Ele res below cap"])
+    let out = repair_late_resistances(
+        item_db, econ_db, st, sr0, stage, ResRepairConfig.default(), slot_bit(.Helmet), [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let max_f: f64 = 75.0
+            let max_c: f64 = 75.0
+            let max_l: f64 = 75.0
+            for it in s.items {
+                max_f = max_f + item_global_stat(it, sebbuild.poe_types.STAT_MAX_FIRE_RES)
+                max_c = max_c + item_global_stat(it, sebbuild.poe_types.STAT_MAX_COLD_RES)
+                max_l = max_l + item_global_stat(it, sebbuild.poe_types.STAT_MAX_LIGHT_RES)
+            }
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0 &&
+                     max_f >= 75.0 && max_c >= 75.0 && max_l >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res or max res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    match get_item_clone(out.state.items.view_of(), .Body) {
+        .Some(b_after) => {
+            assert(b_after.augments.len() == 3u64)
+            let has_d = false
+            let has_g = false
+            let has_s = false
+            for a in b_after.augments {
+                assert(!str_eq_ci(a, "Rune of the Prism"))
+                if a == "Desert Rune (Armour)" { has_d = true }
+                if a == "Glacial Rune (Armour)" { has_g = true }
+                if a == "Storm Rune (Armour)" { has_s = true }
+            }
+            assert(has_d && has_g && has_s)
+            assert(item_global_stat(b_after, sebbuild.poe_types.STAT_MAX_FIRE_RES) >= 0.0)
+            assert(item_global_stat(b_after, sebbuild.poe_types.STAT_MAX_COLD_RES) >= 0.0)
+            assert(item_global_stat(b_after, sebbuild.poe_types.STAT_MAX_LIGHT_RES) >= 0.0)
+        }
+        .None => assert(false),
+    }
+}
+
+test "W23A-03: Darkness Enthroned swaps replaceable non-res rune for legal Desert Rune in Step 1" {
+    let item_db = make_test_item_db()
+    let real_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+    item_db.rules = real_db.rules
+    item_db.unique_innate_sockets = real_db.unique_innate_sockets
+    let econ_db = make_test_econ_db()
+    add_test_base(mut item_db, "Fine Belt", "Belts", 0i32)
+    add_test_aug(mut item_db, "Body Rune", "armour", "rune", 0i32, 0u16, "", 15i32,
+        [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_LIFE_FLAT, 20.0)])
+    add_test_aug(mut item_db, "Rune of the Prism", "body armour", "rune", 1i32, 0u16, "", 15i32, [
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_FIRE_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_COLD_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_MAX_LIGHT_RES, -10.0),
+        sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, 20.0),
+    ])
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Body Rune"), 0.002)
+    econ_db.socketable_prices.insert(sebbuild.poe_types.norm_key("Rune of the Prism"), 0.001)
+
+    let stage = make_stage(.Late, 10i32, true, 0.0, 0.0, .Some(50.0))
+    // Endgame offset is -45 (-60 penalty + 15 campaign). Raw (105, 130, 130) => net (60, 85, 85).
+    let helm = make_rare_item(.Helmet, "Pinned Helm", "Ancestral Tiara", 1i32, [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 105.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+    ])
+    let body = make_rare_item(.Body, "Pinned Body", "Vile Robe", 2i32, [])
+    let boots = make_rare_item(.Boots, "Pinned Boots", "Silk Boots", 1i32, [])
+    let gloves = make_rare_item(.Gloves, "Pinned Gloves", "Siren Gloves", 1i32, [])
+    let darkness = make_unique_item(
+        .Belt, "Darkness Enthroned", "Fine Belt", 2i32,
+        [
+            "75% increased effect of Socketed Augment Items",
+            "This item gains bonuses from Socketed Items as though it was a Body Armour",
+        ],
+        [], 0.01,
+    )
+    darkness.augments.push("Body Rune")
+    darkness.augments.push("Body Rune")
+
+    let pinned_armour = slot_bit(.Helmet) | slot_bit(.Body) | slot_bit(.Boots) | slot_bit(.Gloves)
+    let st_ord = make_base_state([
+        sebbuild.poe_gear_synth.clone_literal_item(helm),
+        sebbuild.poe_gear_synth.clone_literal_item(body),
+        sebbuild.poe_gear_synth.clone_literal_item(boots),
+        sebbuild.poe_gear_synth.clone_literal_item(gloves),
+        make_rare_item(.Belt, "Ordinary Belt", "Heavy Belt", 0i32, []),
+    ])
+    let st = make_base_state([helm, body, boots, gloves, darkness])
+    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Fire resistance below cap"])
+
+    let out = repair_late_resistances(
+        item_db, econ_db, st, sr0, stage, ResRepairConfig.default(), pinned_armour, [],
+        |s| {
+            let nr = compute_uncapped_net_ele_res(s, .None)
+            let ok = nr.fire >= 75.0 && nr.cold >= 75.0 && nr.light >= 75.0
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Ele res below cap") }
+            make_sim_res(ok, 10.0, 10000.0, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+    let nr_after = compute_uncapped_net_ele_res(out.state, .None)
+    assert(nr_after.fire >= 75.0)
+    match get_item_clone(out.state.items.view_of(), .Belt) {
+        .Some(belt_after) => {
+            assert(belt_after.augments.len() == 2u64)
+            let has_desert = false
+            for an in belt_after.augments {
+                assert(!str_eq_ci(an, "Rune of the Prism"))
+                if an == "Desert Rune (Armour)" { has_desert = true }
+                let .Some(aid) = item_db.find_augment_for_key(an) else { assert(false); continue }
+                assert(augment_legal_for_item(item_db, aid, belt_after, stage.char_lv))
+            }
+            assert(has_desert)
+        }
+        .None => assert(false),
+    }
+
+    // Ordinary Rare belt has socket_cap == 0 and is skipped safely in Step 1.
+    let out_ord = repair_late_resistances(
+        item_db, econ_db, st_ord, sr0, stage, ResRepairConfig.default(), pinned_armour, [],
+        |_s| { make_sim_res(false, 10.0, 10000.0, 0.0, ["Fire resistance below cap"]) },
+        |_sl, _it, _stat, _augs| { .None },
+    )
+    assert(!out_ord.changed)
+}
+
+test "W26A-05: clone_sim_result and sibling clone helpers preserve every field" {
+    let tl_boss = sebbuild.poe_types.TimelineReport {
+        dps: 12345.5,
+        avg_hit: 2345.25,
+        hits_per_s: 5.25,
+        total_damage: 123455.0,
+        duration_s: 10.5,
+        oom_events: 1i32,
+        min_mana_pct: 12.5,
+        min_life_pct: 55.0,
+        freeze_uptime: 0.1,
+        shock_uptime: 0.2,
+        ignite_uptime: 0.3,
+        bleed_uptime: 0.4,
+        blind_uptime: 0.5,
+        life_ok: false,
+        self_drain_ok: false,
+        es_cost_ok: false,
+    }
+    let tl_clear = sebbuild.poe_types.TimelineReport {
+        dps: 22222.0,
+        avg_hit: 3333.0,
+        hits_per_s: 6.5,
+        total_damage: 222220.0,
+        duration_s: 11.0,
+        oom_events: 2i32,
+        min_mana_pct: 20.0,
+        min_life_pct: 60.0,
+        freeze_uptime: 0.15,
+        shock_uptime: 0.25,
+        ignite_uptime: 0.35,
+        bleed_uptime: 0.45,
+        blind_uptime: 0.55,
+        life_ok: true,
+        self_drain_ok: false,
+        es_cost_ok: true,
+    }
+    let tl_exp = sebbuild.poe_types.TimelineReport {
+        dps: 33333.0,
+        avg_hit: 4444.0,
+        hits_per_s: 7.5,
+        total_damage: 333330.0,
+        duration_s: 12.0,
+        oom_events: 3i32,
+        min_mana_pct: 25.0,
+        min_life_pct: 65.0,
+        freeze_uptime: 0.2,
+        shock_uptime: 0.3,
+        ignite_uptime: 0.4,
+        bleed_uptime: 0.5,
+        blind_uptime: 0.6,
+        life_ok: false,
+        self_drain_ok: true,
+        es_cost_ok: false,
+    }
+    let def1 = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 11001.0,
+        fire_max_hit: 22001.0,
+        cold_max_hit: 23001.0,
+        light_max_hit: 24001.0,
+        ele_max_hit: 22001.0,
+        chaos_max_hit: 15001.0,
+        phys_ehp: 31001.0,
+        ele_ehp: 41001.0,
+        chaos_ehp: 21001.0,
+        total_ehp: 32001.0,
+        effective_pool: 16001.0,
+        net_fire_res_pct: 75.5,
+        net_cold_res_pct: 76.5,
+        net_light_res_pct: 77.5,
+        net_chaos_res_pct: 45.5,
+    }
+    let def2 = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 11002.0,
+        fire_max_hit: 22002.0,
+        cold_max_hit: 23002.0,
+        light_max_hit: 24002.0,
+        ele_max_hit: 22002.0,
+        chaos_max_hit: 15002.0,
+        phys_ehp: 31002.0,
+        ele_ehp: 41002.0,
+        chaos_ehp: 21002.0,
+        total_ehp: 32002.0,
+        effective_pool: 16002.0,
+        net_fire_res_pct: 71.0,
+        net_cold_res_pct: 72.0,
+        net_light_res_pct: 73.0,
+        net_chaos_res_pct: 35.0,
+    }
+    let src = sebbuild.poe_types.SimResult {
+        legal: false,
+        legality_errors: ["err_one", "err_two"],
+        boss_dps: 100001.0,
+        clear_dps: 200002.0,
+        exp_clear_dps: 300003.0,
+        objective: 42.75,
+        effective_pool: 16001.5,
+        sim_ehp_ws1: 32001.0,
+        sim_ehp_ws2: 32002.0,
+        sim_ehp_min: 32001.0,
+        move_speed_pct: 34.5,
+        item_rarity_pct: 88.25,
+        spirit_total: 110.0,
+        spirit_reserved: 90.0,
+        spirit_total_ws1: 100.0,
+        spirit_reserved_ws1: 30.0,
+        spirit_total_ws2: 110.0,
+        spirit_reserved_ws2: 90.0,
+        has_ws_spirit: true,
+        total_cost_div: 12.5,
+        fun_score: 9.25,
+        fun_criteria_met: 4i32,
+        boss_oom_events: 1i32,
+        clear_oom_events: 2i32,
+        boss_timeline: tl_boss,
+        clear_timeline: tl_clear,
+        exp_timeline: tl_exp,
+        def_ws1: def1,
+        def_ws2: def2,
+    }
+    let dst = clone_sim_result(src)
+    assert(dst.legal == src.legal)
+    assert(dst.legality_errors.len() == 2u64)
+    assert(dst.legality_errors[0u64] == "err_one")
+    assert(dst.legality_errors[1u64] == "err_two")
+    assert(dst.boss_dps == src.boss_dps)
+    assert(dst.clear_dps == src.clear_dps)
+    assert(dst.exp_clear_dps == src.exp_clear_dps)
+    assert(dst.objective == src.objective)
+    assert(dst.effective_pool == src.effective_pool)
+    assert(dst.sim_ehp_ws1 == src.sim_ehp_ws1)
+    assert(dst.sim_ehp_ws2 == src.sim_ehp_ws2)
+    assert(dst.sim_ehp_min == src.sim_ehp_min)
+    assert(dst.move_speed_pct == src.move_speed_pct)
+    assert(dst.item_rarity_pct == src.item_rarity_pct)
+    assert(dst.spirit_total == 110.0)
+    assert(dst.spirit_reserved == 90.0)
+    assert(dst.spirit_total_ws1 == 100.0)
+    assert(dst.spirit_reserved_ws1 == 30.0)
+    assert(dst.spirit_total_ws2 == 110.0)
+    assert(dst.spirit_reserved_ws2 == 90.0)
+    assert(dst.has_ws_spirit == true)
+    assert(dst.total_cost_div == src.total_cost_div)
+    assert(dst.fun_score == src.fun_score)
+    assert(dst.fun_criteria_met == src.fun_criteria_met)
+    assert(dst.boss_oom_events == src.boss_oom_events)
+    assert(dst.clear_oom_events == src.clear_oom_events)
+    assert(dst.boss_timeline == src.boss_timeline)
+    assert(dst.clear_timeline == src.clear_timeline)
+    assert(dst.exp_timeline == src.exp_timeline)
+    assert(dst.def_ws1 == src.def_ws1)
+    assert(dst.def_ws2 == src.def_ws2)
+
+    let sk_src = sebbuild.poe_types.EquippedSkill {
+        name: "Spark",
+        skill_id: 7u16,
+        gem_lv: 21i32,
+        quality: 23i32,
+        supports: ["Pierce"],
+        support_ids: [11u16],
+        enabled: true,
+        weapon_sets_mask: 2u8,
+        role: "triggered",
+        granted_by_item: true,
+        granted_by_asc: true,
+        triggered_by: "Cast on Critical",
+    }
+    let sk_dst = clone_equipped_skill(sk_src)
+    assert(sk_dst.triggered_by == "Cast on Critical")
+
+    let jw_src = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 123i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        is_corrupted: true,
+        keystone_name: "Ritual of Flesh",
+        leader: "Amanamu",
+        ring_name: "Large",
+        skill_name: "TestSkill",
+        seed: 999i32,
+        level_bonus: 2i32,
+        penalty_type: "res",
+        penalty_pct: 10i32,
+        ele_res_penalty: 5.0,
+        notables: ["N1"],
+        mod_keys: ["k1"],
+        mod_vals: [1.5],
+        mod_targets: ["t1", "t2"],
+        corrupt_implicit_key: "ck",
+        corrupt_implicit_val: 3.0,
+        stats: [sebbuild.poe_types.StatDelta { id: 1u16, val: 2.0 }],
+        cost_div: 4.0,
+    }
+    let jw_dst = clone_jewel_record(jw_src)
+    assert(jw_dst.leader == "Amanamu")
+    assert(jw_dst.mod_targets.len() == 2u64)
+    assert(jw_dst.mod_targets[0u64] == "t1")
+    assert(jw_dst.mod_targets[1u64] == "t2")
+}
+
+test "corrupted augment ban, explicit Has N Sockets cap, and trim_sockets_to_cap" {
+    let item_db = make_test_item_db()
+    add_test_base(mut item_db, "Ornate Ringmail", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Runemastered Spiritbone Crown", "Helmets", 3i32)
+    if item_db.find_base("Runemastered Spiritbone Crown") is .Some(cid) {
+        item_db.bases[cid.to_u64()].implicit_lines = ["Has 3 Sockets"]
+    }
+
+    // augment_legal_for_item rejects Raven-Touched Shard and !can_socket_in_unique on corrupted items.
+    let raven_id = item_db.augments.len().to_u16()
+    add_test_aug(mut item_db, "Raven-Touched Shard", "helmet", "CongealedMist", 1i32, 0u16, "", 60i32, [])
+    let no_uniq_id = item_db.augments.len().to_u16()
+    add_test_aug(mut item_db, "Kolr's Hunt", "helmet", "rune", 0i32, 0u16, "", 1i32, [])
+    item_db.augments[no_uniq_id.to_u64()].can_socket_in_unique = false
+    let clean_helm = make_rare_item(.Helmet, "Helm", "Runemastered Spiritbone Crown", 3i32, [])
+    assert(augment_legal_for_item(item_db, raven_id, clean_helm, 90i32))
+    assert(augment_legal_for_item(item_db, no_uniq_id, clean_helm, 90i32))
+    let corr_helm = clean_helm.clone()
+    corr_helm.corrupted = true
+    assert(!augment_legal_for_item(item_db, raven_id, corr_helm, 90i32))
+    assert(!augment_legal_for_item(item_db, no_uniq_id, corr_helm, 90i32))
+
+    // Runemastered Spiritbone Crown: ordinary=3, corrupted without implicit=4, corrupted with implicit=3.
+    assert(item_socket_cap(item_db, clean_helm, false) == 3i32)
+    assert(item_socket_cap(item_db, corr_helm, true) == 4i32)
+    let imp_helm = corr_helm.clone()
+    imp_helm.socket_count = 4i32
+    imp_helm.corrupted_implicit_lines = ["+15% to Fire Resistance"]
+    assert(item_socket_cap(item_db, imp_helm, true) == 3i32)
+    assert(item_socket_cap(item_db, imp_helm, false) == 3i32)
+
+    // trim_sockets_to_cap trims ordinary Body Armour 3 -> 2 and Runemastered crown 4 -> 3.
+    let body = make_rare_item(.Body, "Corr Body", "Ornate Ringmail", 3i32, [])
+    body.augments = ["A", "B", "C"]
+    body.augment_ids = [1u16, 2u16, 3u16]
+    trim_sockets_to_cap(item_db, mut body)
+    assert(body.socket_count == 2i32 && body.augments.len() == 2u64 && body.augment_ids.len() == 2u64)
+
+    let crown_4 = make_rare_item(.Helmet, "Corr Crown", "Runemastered Spiritbone Crown", 4i32, [])
+    crown_4.augments = ["A", "B", "C", "D"]
+    crown_4.augment_ids = [1u16, 2u16, 3u16, 4u16]
+    trim_sockets_to_cap(item_db, mut crown_4)
+    assert(crown_4.socket_count == 3i32 && crown_4.augments.len() == 3u64 && crown_4.augment_ids.len() == 3u64)
+}

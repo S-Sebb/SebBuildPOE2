@@ -1,0 +1,227 @@
+namespace sebbuild.poe_sim
+
+priv fn worn(slot: sebbuild.poe_types.ItemSlot, base: str, augments: Vec<str>) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: slot, rarity: .Rare, name: base.clone(), base_name: base.clone(),
+        socket_count: augments.len().to_i32(), augments: augments.clone(),
+    }
+}
+
+test "one limited Augment per weapon set in use, and every item in its own slot" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let st = mk_test_state_w14b(95i32)
+        st.skills = []
+        let rune = "Fenumus' Rune of Agony (weapon)"
+
+        // augments_1.0.json:5441-5444: limit 1 and no group.
+        st.items = [worn(.Weapon1, "Honed Dagger", [rune.clone()]), worn(.Offhand1, "Winged Dagger", [rune.clone()])]
+        let twice = wearing_errors(world, stage, st)
+        assert twice.len() == 1u64 && twice[0].contains("Limited to 1")
+        st.items = [worn(.Weapon1, "Honed Dagger", [rune.clone()]), worn(.Weapon2, "Winged Dagger", [rune.clone()])]
+        assert wearing_errors(world, stage, st).is_empty()
+
+        // Two limited names without a group do not exclude each other, two Ancient Augments do.
+        st.items = [worn(.Weapon1, "Greatsword", [rune.clone(), "Soul Core of Quipolatl (weapon)"])]
+        assert wearing_errors(world, stage, st).is_empty()
+        st.items = [worn(.Helmet, "Runemastered Guarded Helm", ["Tecrod's Gaze (helmet)"]), worn(.Body, "Ornate Ringmail", ["Amanamu's Gaze (body armour)"])]
+        let ancient_errs = wearing_errors(world, stage, st)
+        assert ancient_errs.len() == 1u64 && ancient_errs[0] == "Limited to 1, but 2 are socketed at once: Tecrod's Gaze, Amanamu's Gaze"
+
+        // Direct augment_ids fast path (including 0u16) matches key-lookup behavior.
+        let id_helm = worn(.Helmet, "Runemastered Guarded Helm", ["Tecrod's Gaze (helmet)"])
+        let id_body = worn(.Body, "Ornate Ringmail", ["Amanamu's Gaze (body armour)"])
+        let tecrod_opt = world.items.find_augment_for_key("Tecrod's Gaze (helmet)")
+        if tecrod_opt is .None { tecrod_opt = world.items.find_augment_for_key("Tecrod's Gaze") }
+        let amanamu_opt = world.items.find_augment_for_key("Amanamu's Gaze (body armour)")
+        if amanamu_opt is .None { amanamu_opt = world.items.find_augment_for_key("Amanamu's Gaze") }
+        assert tecrod_opt is .Some(_) && amanamu_opt is .Some(_)
+        let .Some(tecrod_id) = tecrod_opt else { return }
+        let .Some(amanamu_id) = amanamu_opt else { return }
+        id_helm.augment_ids = [tecrod_id]
+        id_body.augment_ids = [amanamu_id]
+        st.items = [id_helm, id_body]
+        let ancient_id_errs = wearing_errors(world, stage, st)
+        assert ancient_id_errs.len() == 1u64 && ancient_id_errs[0] == ancient_errs[0]
+
+        let zero_aug = world.items.augments[0u64]
+        let zero_item = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia",
+            socket_count: 1i32, augments: ["unresolved-placeholder"], augment_ids: [0u16],
+        }
+        st.items = [zero_item]
+        let zero_errs = wearing_errors(world, stage, st)
+        if !zero_aug.can_socket_in_unique {
+            assert zero_errs.len() == 1u64 && zero_errs[0].contains(zero_aug.name)
+        } else {
+            assert zero_errs.is_empty()
+        }
+
+        // Out-of-bounds augment_ids falls back to key lookup.
+        let oob_helm = worn(.Helmet, "Runemastered Guarded Helm", ["Tecrod's Gaze (helmet)"])
+        oob_helm.augment_ids = [65535u16]
+        let oob_body = worn(.Body, "Ornate Ringmail", ["Amanamu's Gaze (body armour)"])
+        oob_body.augment_ids = [65535u16]
+        st.items = [oob_helm, oob_body]
+        let oob_errs = wearing_errors(world, stage, st)
+        assert oob_errs.len() == 1u64 && oob_errs[0] == ancient_errs[0]
+
+        st.items = [worn(.Gloves, "Runemastered Stacked Sabatons", [])]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Raven-Touched Shard allows a helmet anoint (augments_1.0.json:11309-11321).
+        let helm = worn(.Helmet, "Runeforged Paragon Greathelm", ["Raven-Touched Shard"])
+        helm.anoint_node = 5332i32
+        st.items = [helm]
+        assert wearing_errors(world, stage, st).is_empty()
+
+        // Corrupted "Has 3 Sockets" Runemastered helmet may hold 4 sockets without an implicit; uncorrupted may not.
+        let crown = worn(.Helmet, "Runemastered Spiritbone Crown", [])
+        crown.socket_count = 4i32
+        crown.corrupted = false
+        st.items = [crown.clone()]
+        assert wearing_errors(world, stage, st).len() == 1u64
+        crown.corrupted = true
+        st.items = [crown.clone()]
+        assert wearing_errors(world, stage, st).is_empty()
+        // Both a corrupted implicit and an extra socket are rejected.
+        crown.corrupted_implicit_lines = ["+1 to Level of all Melee Skills"]
+        st.items = [crown]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Unfilled ordinary socket_count > cap and extra augments > cap are both rejected.
+        let bad_body = worn(.Body, "Ornate Ringmail", [])
+        bad_body.socket_count = 3i32
+        st.items = [bad_body]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        let extra_aug = worn(.Helmet, "Paragon Greathelm", ["Desert Rune (armour)", "Glacial Rune (armour)"])
+        extra_aug.socket_count = 1i32
+        st.items = [extra_aug]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Pre-corruption socket-bound augments (Raven-Touched Shard, Kolr's Hunt, Serle's Triumph)
+        // may survive Vaal corruption in ordinary sockets, but cannot occupy a post-corruption Vaal
+        // extra socket, and non-unique augments are forbidden on Unique items.
+        let corr_helm = worn(.Helmet, "Runeforged Paragon Greathelm", ["Raven-Touched Shard"])
+        corr_helm.corrupted = true
+        st.items = [corr_helm.clone()]
+        assert wearing_errors(world, stage, st).is_empty()
+        // Extra socket on corrupted helmet cannot hold a second socket-bound augment.
+        let corr_helm_extra = worn(.Helmet, "Runeforged Paragon Greathelm", ["Raven-Touched Shard", "Vorana's Carnage (helmet)"])
+        corr_helm_extra.corrupted = true
+        st.items = [corr_helm_extra]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        let uniq_gloves = sebbuild.poe_types.LiteralItem {
+            slot: .Gloves, rarity: .Unique, name: "Maligaro's Virtuosity", base_name: "Fine Bracers",
+            socket_count: 1i32, augments: ["Kolr's Hunt (gloves)"],
+        }
+        st.items = [uniq_gloves]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Morior Invictus: 4 uncorrupted allowed, 5 corrupted (no implicit) allowed, 6 rejected.
+        let morior = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia", socket_count: 5i32,
+        }
+        st.items = [morior.clone()]
+        assert wearing_errors(world, stage, st).len() == 1u64
+        morior.corrupted = true
+        st.items = [morior.clone()]
+        assert wearing_errors(world, stage, st).is_empty()
+        morior.socket_count = 6i32
+        st.items = [morior]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Bejewelled base allows 0 sockets even when corrupted.
+        let bej = worn(.Weapon1, "Ornate Longsword", [])
+        bej.socket_count = 1i32
+        bej.corrupted = true
+        st.items = [bej]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Jewel-socket unique (Tabula Rasa) allows 6 jewel sockets with 0 augments, rejects augments.
+        let tabula = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Tabula Rasa", base_name: "Garment",
+            socket_count: 6i32, unique_lines: ["Has 6 Jewel Sockets (Hidden)"],
+        }
+        st.items = [tabula.clone()]
+        assert wearing_errors(world, stage, st).is_empty()
+        tabula.augments = ["Desert Rune (armour)"]
+        st.items = [tabula.clone()]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // "No Sockets" takes priority over jewel-socket lines/name, and override "Bejewelled" forces 0 sockets.
+        tabula.augments = []
+        tabula.implicit_lines_override = ["No Sockets"]
+        st.items = [tabula.clone()]
+        assert wearing_errors(world, stage, st).len() == 1u64
+        tabula.implicit_lines_override = ["Bejewelled"]
+        st.items = [tabula]
+        assert wearing_errors(world, stage, st).len() == 1u64
+    }
+}
+
+priv fn mk_test_affix(name: str, is_prefix: bool) -> sebbuild.poe_types.ValidatedAffix {
+    sebbuild.poe_types.ValidatedAffix {
+        table: "Rings", mod_name: name.clone(), is_prefix: is_prefix, level: 1i32,
+        families: [name.clone()], values: [1.0], text: name.clone(),
+    }
+}
+
+test "campaign forbids uniques in Acts 1-3, allows them from Act 4, and caps non-uniques at 1 mod" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let uniq = sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Unique, name: "Original Sin", base_name: "Amethyst Ring",
+        }
+        let ujewel = sebbuild.poe_types.JewelRecord {
+            kind: .PrismOfBelief, socket_nid: 1i32, name: "Prism of Belief", base_name: "Diamond",
+        }
+        let rjewel = sebbuild.poe_types.JewelRecord {
+            kind: .StandardRare, socket_nid: 1i32, name: "Ruby", base_name: "Ruby",
+        }
+        let two_mod = worn(.Ring1, "Iron Ring", [])
+        two_mod.affixes = [mk_test_affix("A", true), mk_test_affix("B", false)]
+        let one_mod = worn(.Ring1, "Iron Ring", [])
+        one_mod.affixes = [mk_test_affix("A", true)]
+
+        for act in 1i32..7i32 {
+            let stage = mk_test_stage_w14b(60i32, false)
+            stage.tier = .Campaign
+            stage.stage_num = act
+            let st = mk_test_state_w14b(60i32)
+            st.skills = []
+
+            // Unique item: forbidden in Acts 1-3, allowed in Acts 4-6.
+            st.items = [uniq.clone()]
+            let u_errs = wearing_errors(world, stage, st)
+            if act < 4i32 {
+                assert u_errs.len() == 1u64 && u_errs[0].contains("before Act 4")
+            } else {
+                assert u_errs.is_empty()
+            }
+
+            // Unique jewel: forbidden in Acts 1-3, allowed in Acts 4-6. Standard rare allowed always.
+            st.items = []
+            st.jewels = [ujewel.clone()]
+            let j_errs = wearing_errors(world, stage, st)
+            if act < 4i32 {
+                assert j_errs.len() == 1u64 && j_errs[0].contains("Unique Jewel")
+            } else {
+                assert j_errs.is_empty()
+            }
+            st.jewels = [rjewel.clone()]
+            assert wearing_errors(world, stage, st).is_empty()
+            st.jewels = []
+
+            // Non-unique mod cap: 2 mods rejected across Acts 1-6, 1 mod allowed.
+            st.items = [two_mod.clone()]
+            let m2_errs = wearing_errors(world, stage, st)
+            assert m2_errs.len() == 1u64 && m2_errs[0].contains("non-unique campaign")
+            st.items = [one_mod.clone()]
+            assert wearing_errors(world, stage, st).is_empty()
+        }
+    }
+}

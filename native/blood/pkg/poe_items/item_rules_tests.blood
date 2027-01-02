@@ -1,0 +1,60 @@
+namespace sebbuild.poe_items
+
+fn test_rules() -> ItemRules needs { std.sys.Fs } fails { ItemError, std.sys.IoError, std.Malformed, std.json.Bad } {
+    let dir = "../../data/poe2db_1.0"
+    ItemRules.load(dir, sebbuild.poe_gems.load_gem_db(dir)?)?
+}
+
+fn line_tuples(r: ItemRules, line: str, class: sebbuild.poe_mods.ItemClass) -> Vec<(bool, u16, f64)> {
+    [(o.is_local, o.stat_id, o.val) for o in r.line(line, class)]
+}
+
+test "every stat id the item table names exists in the game data" {
+    provide { std.sys.SystemFs } {
+        let r = test_rules()?
+        assert std.text.join(r.catalog.unknown, " ") == ""
+    }
+}
+
+test "one sentence is local or global by the item that carries it" {
+    provide { std.sys.SystemFs } {
+        let r = test_rules()?
+        assert r.line("20% increased Block chance", .Shield)[0].is_local
+        // The Anvil (uniques_1.0.json:13761) scales the shield's chance. It is not flat Block.
+        let anvil = r.line("25% increased Block chance", .Amulet)
+        assert anvil.len() == 1u64 && anvil[0].stat_id == sebbuild.poe_types.STAT_INC_BLOCK
+        assert r.line("30% increased Spirit", .Quarterstaff)[0].stat_id == sebbuild.poe_types.STAT_SPIRIT_PCT
+        assert r.line("30% increased Spirit", .Sceptre).is_empty()
+        // Scopes, conditions and other actors never reach the character's own totals.
+        for ln in [
+            "20% increased Movement Speed while Sprinting", "20% reduced Movement Speed Penalty while Readied", "+1 to Spirit for every 20 Item Energy Shield on Equipped Body Armour",
+            "49% increased Evasion Rating if you've Dodge Rolled Recently", "Enemies in your Presence have -10% to Chaos Resistance", "10% increased Quantum Damage",
+        ] { assert r.line(ln, .Boots).is_empty() }
+    }
+}
+
+test "item class and defence kind come from the game's names and tags" {
+    provide { std.sys.SystemFs } {
+        let db = load_item_database("../../data/poe2db_1.0")?
+        for b in db.bases { assert sebbuild.poe_mods.ItemClass.from_name(b.item_class) != .Other }
+        for b in db.bases {
+            let bit = sebbuild.poe_mods.ItemClass.from_name(b.item_class).bit()
+            assert ((bit & sebbuild.poe_mods.WEAPONS) != 0u32) == is_weapon_class(b.item_class)
+            assert ((bit & sebbuild.poe_mods.ARMOUR_PIECES) != 0u32) == is_armour_class(b.item_class)
+            assert ((bit & (sebbuild.poe_mods.TWO_HAND_MELEE | sebbuild.poe_mods.RANGED | sebbuild.poe_mods.ItemClass.Staff.bit())) != 0u32) == is_two_hand_weapon_class(b.item_class)
+        }
+        assert sebbuild.poe_mods.DefenceKind.from_tags(["default", "dex_int_armour"]) == .DexInt
+    }
+}
+
+test "Runes and Idols are counted by type, not by name" { provide { std.sys.SystemFs } {
+    let db = load_item_database("../../data/poe2db_1.0")?
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Normal, name: "Vile Robe", base_name: "Vile Robe", ilvl: 82i32, quality: 0i32,
+        augments: ["Legacy of Bramblejack", "Desert Rune"],
+    }
+    let out = finalize_item(db, mut it, 0i32, false)?
+    let runes = 0.0
+    for d in out.global_stats { if d.id == sebbuild.poe_types.STAT_EX_SOCKETED_RUNE_COUNT { runes = d.val } }
+    assert runes == 2.0
+} }

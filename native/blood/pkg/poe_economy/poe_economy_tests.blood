@@ -1,0 +1,949 @@
+// Unit & real-data parity tests for sebbuild.poe_economy.
+namespace sebbuild.poe_economy
+
+fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let d: f64 = a - b
+    let ad: f64 = if d < 0.0 { -d } else { d }
+    ad <= tol
+}
+
+fn load_real_db() -> EconomyDb needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    load_economy_db("../../data/poe2db_1.0")?
+}
+
+priv fn make_affix(mod_name: str, text: str, affix_tier: i32, level: i32, is_des: bool, is_ess: bool) -> sebbuild.poe_types.ValidatedAffix {
+    sebbuild.poe_types.ValidatedAffix {
+        table: "",
+        mod_name: mod_name.clone(),
+        is_prefix: true,
+        level: level,
+        families: Vec.new<str>(),
+        values: Vec.new<f64>(),
+        text: text.clone(),
+        affix_tier: affix_tier,
+        is_desecrated: is_des,
+        is_essence: is_ess,
+    }
+}
+
+test "load real market snapshot and lookup tables" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.snapshot_date.len() > 0u64
+    // The Chase budget is one Mirror.
+    assert db.currency_prices.lookup_str(sebbuild.poe_types.norm_key("Mirror of Kalandra")) == .Some(sebbuild.poe_types.MIRROR_DIV)
+    assert db.lineage_prices.len() > 50u64
+    assert db.socketable_prices.len() > 100u64
+    assert db.essence_prices.len() > 40u64
+    assert db.essence_medians.len() >= 4u64
+    assert db.unique_prices_live.len() > 400u64
+    assert db.unique_prices_table.len() > 400u64
+    assert db.unique_jewel_prices.len() > 5u64
+    assert db.anoint_prices.len() > 500u64
+    assert db.corrupted_implicits.len() > 100u64
+    assert db.has_live_delirium
+    assert db.has_live_essences
+    assert db.desecrated_core_div >= 1.0 && db.desecrated_core_div <= 2.5
+    assert db.desecrated_premium_div >= 3.5 && db.desecrated_premium_div <= 6.5
+}
+
+test "exact lineage support lookup with trailing support suffix alias" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let c1 = estimate_lineage_support_cost_div(db, "Ailith's Chimes", .Late)
+    let c2 = estimate_lineage_support_cost_div(db, "Ailith’s Chimes Support", .Late)
+    assert c1.source == .Live
+    assert c2.source == .Live
+    assert approx_eq(c1.div, 0.0303, 0.0001)
+    assert approx_eq(c1.div, c2.div, 0.0001)
+
+    let missing = estimate_lineage_support_cost_div(db, "Nonexistent Lineage Gem", .Late)
+    assert missing.source == .Unknown
+    assert missing.div == 0.0
+}
+
+test "socketable, anoint, flux, sanctification, and reforge helpers" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let rune = estimate_socketable_cost_div(db, "Adept Rune (Body Armour)")
+    assert rune.source == .Live
+    assert approx_eq(rune.div, 0.0134, 0.0001)
+
+    let fb_rune = estimate_socketable_cost_div(db, "Unknown Test Rune")
+    assert fb_rune.source == .Unknown
+    assert fb_rune.div >= estimate_socketable_cost_div(db, "Aldur's Legacy").div
+
+    let anoint = estimate_anoint_cost_div(db, "A Debt to Darkness", .Mid)
+    assert anoint.source == .Live
+    assert approx_eq(anoint.div, 1.2866, 0.0001)
+}
+
+test "unique pricing distinguishes Live, Table, and Unknown (W09 Bug #5)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    let live_item = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Unique,
+        name: "Ab Aeterno",
+        base_name: "Grand Cuisses",
+    }
+    let (lc, lcorr) = estimate_unique_item_cost_div(db, live_item, .Mid)
+    assert lc.source == .Live
+    assert approx_eq(lc.div, 0.0428, 0.0001)
+    assert lcorr == 0.0
+
+    let unknown_item = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Totally Fake Unique That Does Not Exist",
+        base_name: "Greathelm",
+    }
+    let (uc, _) = estimate_unique_item_cost_div(db, unknown_item, .Late)
+    assert uc.source == .Unknown
+    assert uc.div >= 500.0
+
+    // Table-only price source check via synthetic db
+    let syn = EconomyDb.empty()
+    syn.unique_prices_table.insert("table only helm", 2.5)
+    let table_item = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Table Only Helm",
+        base_name: "Greathelm",
+    }
+    let (tc, _) = estimate_unique_item_cost_div(syn, table_item, .Late)
+    assert tc.source == .Table
+    assert approx_eq(tc.div, 2.5, 0.0001)
+}
+
+test "rare item pricing early/mid vs late/chase and special surcharges" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    let affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    affixes.push(make_affix("Athletic", "+85 to maximum Life", 2i32, 60i32, false, false))
+    affixes.push(make_affix("Cheetah's", "30% increased Movement Speed", 1i32, 65i32, false, false))
+    affixes.push(make_affix("of the Magpie", "22% increased Rarity of Items found", 2i32, 60i32, false, false))
+    affixes.push(make_affix("of Kurgal", "+25% to Chaos Resistance", 2i32, 65i32, true, false))
+
+    let boots = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Rare,
+        name: "Test Boots",
+        base_name: "Armoured Boots",
+        affixes: affixes,
+    }
+
+    let (camp_tot, camp_spec) = estimate_rare_item_cost_div(db, boots, .Campaign)
+    assert camp_tot == 0.0 && camp_spec == 0.0
+    // In the acts only bought things cost something, and a good corruption is bought.
+    let corrupted = boots.clone()
+    corrupted.corrupted = true
+    corrupted.corrupted_implicit_lines = ["10% increased Movement Speed"]
+    assert estimate_rare_item_cost_div(db, corrupted, .Campaign).0 > 0.5
+
+    let (early_tot, early_spec) = estimate_rare_item_cost_div(db, boots, .Early)
+    let (mid_tot, mid_spec) = estimate_rare_item_cost_div(db, boots, .Mid)
+    let (late_tot, late_spec) = estimate_rare_item_cost_div(db, boots, .Late)
+
+    assert early_spec > 0.0
+    assert mid_spec == early_spec
+    assert mid_tot > early_tot
+    assert late_tot > mid_tot
+    assert approx_eq(late_spec, db.desecrated_core_div, 0.0001)
+}
+
+test "jewel pricing respects tier on TimeLost fallback (W09 Bug #6)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let notables = Vec.new<str>()
+    notables.push("Test Notable")
+    let tl = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 1i32,
+        name: "Time-Lost Diamond",
+        base_name: "Time-Lost Diamond",
+        notables: notables,
+    }
+    let jc_camp = estimate_jewel_cost_div(db, tl, .Campaign)
+    let jc_early = estimate_jewel_cost_div(db, tl, .Early)
+    let jc_mid = estimate_jewel_cost_div(db, tl, .Mid)
+    let jc_late = estimate_jewel_cost_div(db, tl, .Late)
+    let jc_chase = estimate_jewel_cost_div(db, tl, .Chase)
+
+    assert jc_camp.div == jc_early.div
+    assert jc_early.source == .Fallback
+    assert jc_early.div < jc_mid.div
+    assert jc_mid.div < jc_late.div
+    assert jc_late.div < jc_chase.div
+    assert approx_eq(jc_late.div, 2.5, 0.0001)
+
+    let atd = sebbuild.poe_types.JewelRecord {
+        kind: .AgainstTheDarkness,
+        socket_nid: 2i32,
+        name: "Against the Darkness",
+        base_name: "Time-Lost Diamond",
+    }
+    let ac = estimate_jewel_cost_div(db, atd, .Late)
+    assert ac.source == .Live
+    assert approx_eq(ac.div, 3.73, 0.0001)
+}
+
+test "full build total cost aggregation and cap violations" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let augs = Vec.new<str>()
+    augs.push("Adept Rune")
+    items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Unique,
+        name: "Ab Aeterno",
+        base_name: "Grand Cuisses",
+        augments: augs,
+    })
+    items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Rare,
+        name: "Test Amulet",
+        base_name: "Amber Amulet",
+        anoint_name: "A Debt to Darkness",
+    })
+    items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Unknown Unique Helm",
+        base_name: "Greathelm",
+    })
+
+    let sups = Vec.new<str>()
+    sups.push("Ailith's Chimes")
+    let skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "Test Skill", supports: sups })
+
+    let jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+    jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .AgainstTheDarkness,
+        socket_nid: 1i32,
+        name: "Against the Darkness",
+        base_name: "Time-Lost Diamond",
+    })
+
+    let state = sebbuild.poe_types.BuildState {
+        build_id: "test",
+        stage_num: 3i32,
+        stage_name: "Mid",
+        char_lv: 70i32,
+        class_name: "Warrior",
+        ascendancy: "Titan",
+        shared_nodes: Vec.new<i32>(),
+        ws1_nodes: Vec.new<i32>(),
+        ws2_nodes: Vec.new<i32>(),
+        ws3_nodes: Vec.new<i32>(),
+        asc_nodes: Vec.new<i32>(),
+        disconnected_nodes: Vec.new<i32>(),
+        travel_attrs: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        items: items,
+        skills: skills,
+        jewels: jewels,
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Test Skill",
+        primary_clear_skill: "Test Skill",
+    }
+
+    let b = estimate_build_total_cost_div(db, state, .Mid)
+    assert b.unpriced == ["Unknown Unique Helm"] && b.unknown_price_count == 1i32
+    assert b.uniques_div > 500.0
+    assert approx_eq(b.socketables_div, 0.0134, 0.0001)
+    assert approx_eq(b.lineage_div, 0.0303, 0.0001)
+    assert approx_eq(b.jewels_div, 3.73, 0.0001)
+    assert approx_eq(b.anoint_div, 1.2866, 0.0001)
+    assert approx_eq(
+        b.total_div,
+        round4(b.rares_div + b.uniques_div + b.special_mods_div + b.socketables_div + b.lineage_div + b.jewels_div + b.anoint_div
+            + b.gems_div + b.gem_quality_div + b.gem_sockets_div + b.equipment_upgrades_div),
+        0.0001,
+    )
+}
+
+test "jewel pricing delegates to poe_jewels within 0.01 Div" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    // StandardRare 0 mods -> 0.0 Div (.Table)
+    let sr0 = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 1i32,
+        name: "Ruby Jewel",
+        base_name: "Ruby",
+    }
+    let c_sr0 = estimate_jewel_cost_div(db, sr0, .Late)
+    assert c_sr0.div == 0.0
+    assert c_sr0.source == .Table
+
+    // StandardRare 2 mods (roll_quality = 0.65) -> expected 0.40 Div
+    let mk2 = Vec.new<str>()
+    mk2.push("inc_max_life")
+    mk2.push("inc_attack_speed")
+    let sr2 = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 1i32,
+        name: "Ruby Jewel",
+        base_name: "Ruby",
+        mod_keys: mk2,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, sr2, .Late).div, 0.40, 0.01)
+
+    // StandardRare 3 mods (roll_quality = 0.65) -> expected 1.42 Div
+    let mk3 = Vec.new<str>()
+    mk3.push("inc_max_life")
+    mk3.push("inc_armour")
+    mk3.push("inc_attack_speed")
+    let sr3 = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 1i32,
+        name: "Ruby Jewel",
+        base_name: "Ruby",
+        mod_keys: mk3,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, sr3, .Late).div, 1.42, 0.01)
+
+    // StandardRare 4 mods (roll_quality = 0.65) -> expected 11.80 Div
+    let mk4 = Vec.new<str>()
+    mk4.push("inc_max_life")
+    mk4.push("inc_armour")
+    mk4.push("inc_attack_speed")
+    mk4.push("inc_crit_chance")
+    let sr4 = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 1i32,
+        name: "Ruby Jewel",
+        base_name: "Ruby",
+        mod_keys: mk4,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, sr4, .Late).div, 11.80, 0.01)
+
+    // HeartOfTheWell empty -> expected 1.40 Div (market floor 0.5913 < 1.40)
+    let hotw = sebbuild.poe_types.JewelRecord {
+        kind: .HeartOfTheWell,
+        socket_nid: 2i32,
+        name: "Heart of the Well",
+        base_name: "Diamond",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, hotw, .Late).div, 1.40, 0.01)
+
+    // ControlledMetamorphosis medium -10 -> expected 7.60 Div; small -15 -> expected 1.38 Div
+    let cm_med = sebbuild.poe_types.JewelRecord {
+        kind: .ControlledMetamorphosis,
+        socket_nid: 3i32,
+        name: "Controlled Metamorphosis",
+        base_name: "Diamond",
+        ring_name: "medium",
+        ele_res_penalty: -10.0,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, cm_med, .Late).div, 7.60, 0.01)
+
+    let cm_sm = sebbuild.poe_types.JewelRecord {
+        kind: .ControlledMetamorphosis,
+        socket_nid: 3i32,
+        name: "Controlled Metamorphosis",
+        base_name: "Diamond",
+        ring_name: "small",
+        ele_res_penalty: -15.0,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, cm_sm, .Late).div, 1.38, 0.01)
+
+    // FromNothing Chaos Inoculation -> 85.0 Div; Avatar of Fire -> 9.0 Div; empty -> 1.0 Div
+    let fn_ci = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 4i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Chaos Inoculation",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, fn_ci, .Late).div, 85.0, 0.01)
+
+    let fn_aof = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 4i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Avatar of Fire",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, fn_aof, .Late).div, 9.0, 0.01)
+
+    let fn_empty = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 4i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, fn_empty, .Late).div, 1.0, 0.01)
+
+    // HeroicTragedy -> expected 0.4285 Div (market floor 0.4285 > 0.30)
+    let ht = sebbuild.poe_types.JewelRecord {
+        kind: .HeroicTragedy,
+        socket_nid: 5i32,
+        name: "Heroic Tragedy",
+        base_name: "Timeless Jewel",
+        keystone_name: "Vorana",
+        seed: 1234i32,
+    }
+    let c_ht = estimate_jewel_cost_div(db, ht, .Late)
+    assert c_ht.source == .Live
+    assert approx_eq(c_ht.div, 0.4285, 0.01)
+
+    // Variant anchor scaling: Voices 3 sockets -> 571.9 * (130/65) = 1143.8 Div
+    let v3 = sebbuild.poe_types.JewelRecord {
+        kind: .Voices,
+        socket_nid: 6i32,
+        name: "Voices",
+        base_name: "Diamond",
+        level_bonus: 3i32,
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, v3, .Chase).div, 1143.8, 0.01)
+
+    // GrandSpectrum ruby -> 5.0 * (6.0/1.5) = 20.0 Div
+    let gs_r = sebbuild.poe_types.JewelRecord {
+        kind: .GrandSpectrum,
+        socket_nid: 7i32,
+        name: "Grand Spectrum",
+        base_name: "Ruby",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, gs_r, .Late).div, 20.0, 0.01)
+
+    // PaleSovereignsDemand (no greater) -> 30.0 Div
+    let ps = sebbuild.poe_types.JewelRecord {
+        kind: .PaleSovereignsDemand,
+        socket_nid: 8i32,
+        name: "Pale Sovereign's Demand",
+        base_name: "Diamond",
+    }
+    assert approx_eq(estimate_jewel_cost_div(db, ps, .Late).div, 30.0, 0.01)
+}
+
+test "special variant market, lineage fallback table, and base-aware item class" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.special_variant_prices.len() == 16u64
+    assert db.unique_prices_table.lookup("mageblood") is .Some(mb_p) && approx_eq(mb_p, 250.0, 0.01)
+
+    // Absent from market_snapshot_1.0.json: as dear as Atziri's Communion, the dearest with a price.
+    let bb = estimate_lineage_support_cost_div(db, "Brutus' Brain", .Late)
+    assert bb.source == .Fallback && approx_eq(bb.div, estimate_lineage_support_cost_div(db, "Atziri's Communion", .Late).div, 0.0001)
+
+    // Lineage fallback table tiers via synthetic db (no live snapshot entry)
+    let syn = EconomyDb.empty()
+    syn.lineage_tier_flags.insert("rakiata's flow", 2i32)
+    syn.lineage_tier_flags.insert("boss lineage", 1i32)
+    syn.lineage_tier_flags.insert("global lineage", 0i32)
+    let f_chase = estimate_lineage_support_cost_div(syn, "Rakiata's Flow", .Chase)
+    let f_late = estimate_lineage_support_cost_div(syn, "Rakiata's Flow", .Late)
+    let f_boss = estimate_lineage_support_cost_div(syn, "Boss Lineage", .Late)
+    let f_glob = estimate_lineage_support_cost_div(syn, "Global Lineage", .Late)
+    assert f_chase.source == .Fallback && approx_eq(f_chase.div, 4.5, 0.0001)
+    assert f_late.source == .Fallback && approx_eq(f_late.div, 3.5, 0.0001)
+    assert f_boss.source == .Fallback && approx_eq(f_boss.div, 1.5, 0.0001)
+    assert f_glob.source == .Fallback && approx_eq(f_glob.div, 0.6, 0.0001)
+
+    // Real lineage_supports_1.0.json loaded
+    assert db.lineage_tier_flags.len() >= 80u64
+
+    // Base-aware item_class_from_slot_and_base and bases_1.0.json lookup
+    assert db.base_item_classes.len() > 1000u64
+    assert item_class_from_slot_and_base(.Weapon1, "Winged Dagger") == "Daggers"
+    assert item_class_from_slot_and_base(.Weapon1, "Attuned Wand") == "Wands"
+    assert item_class_from_slot_and_base(.Offhand1, "Antler Focus") == "Foci"
+    assert item_class_from_slot_and_base(.Offhand1, "Broadhead Quiver") == "Quivers"
+    assert item_class_from_slot_and_base(.Offhand1, "Blacksteel Tower Shield") == "Tower Shields"
+    assert item_class_from_slot_and_base(.Weapon1, "Dualstring Bow") == "Bows"
+    assert item_class_from_slot_and_base(.Weapon1, "Voltaic Staff") == "Staves"
+    assert item_class_from_slot_and_base(.Weapon1, "Vampiric Longsword") == "Two Hand Swords"
+    assert item_class_from_slot_and_base(.Weapon1, "Temporal Blade") == "One Hand Swords"
+
+    let dagger_item = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Dagger",
+        base_name: "Winged Dagger",
+    }
+    assert item_class_for_item(db, dagger_item) == "Daggers"
+}
+
+test "canonical live unique prices override stale embedded Table prices (W20A-03)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    // Generation-time Mageblood with stale uniques_1.0.json .Table cost (250.0)
+    // must match JSON replay (cost_div = 0.0, price_source = .Unknown) -> 500.0 Live.
+    let mb_gen = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        cost_div: 250.0,
+        price_source: .Table,
+    }
+    let mb_replay = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        cost_div: 0.0,
+        price_source: .Unknown,
+    }
+    let (mb_gc, mb_gcorr) = estimate_unique_item_cost_div(db, mb_gen, .Chase)
+    let (mb_rc, mb_rcorr) = estimate_unique_item_cost_div(db, mb_replay, .Chase)
+    assert mb_gc.source == .Live && mb_rc.source == .Live
+    assert mb_gc.div == mb_rc.div
+    assert mb_gcorr == mb_rcorr && mb_gcorr == 0.0
+    assert approx_eq(mb_gc.div, 500.0, 0.0001)
+
+    // Generation-time Hinekora's Sight with stale uniques_1.0.json .Table cost (0.1132)
+    // must match JSON replay -> round4(0.01606) Live.
+    let hs_gen = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Unique,
+        name: "Hinekora's Sight",
+        base_name: "Stellar Amulet",
+        cost_div: 0.1132,
+        price_source: .Table,
+    }
+    let hs_replay = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Unique,
+        name: "Hinekora's Sight",
+        base_name: "Stellar Amulet",
+        cost_div: 0.0,
+        price_source: .Unknown,
+    }
+    let (hs_gc, hs_gcorr) = estimate_unique_item_cost_div(db, hs_gen, .Late)
+    let (hs_rc, hs_rcorr) = estimate_unique_item_cost_div(db, hs_replay, .Late)
+    assert hs_gc.source == .Live && hs_rc.source == .Live
+    assert hs_gc.div == hs_rc.div
+    assert hs_gcorr == hs_rcorr && hs_gcorr == 0.0
+    assert approx_eq(hs_gc.div, 0.01606, 0.0001)
+
+    // Explicit .Live override is still preserved.
+    let mb_live_ov = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        cost_div: 420.0,
+        price_source: .Live,
+    }
+    let (ov_c, _) = estimate_unique_item_cost_div(db, mb_live_ov, .Chase)
+    assert ov_c.source == .Live && approx_eq(ov_c.div, 420.0, 0.0001)
+
+    // Special cultivated variant .Table override is preserved.
+    let mb_cult = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Utility Belt",
+        notes: "Cultivated variant",
+        cost_div: 333.0,
+        price_source: .Table,
+    }
+    let (cult_c, _) = estimate_unique_item_cost_div(db, mb_cult, .Chase)
+    assert cult_c.source == .Table && approx_eq(cult_c.div, 333.0, 0.0001)
+
+    // Special corrupted variant .Table override (with corrupted implicit lines) is preserved.
+    let corr_lines = Vec.new<str>()
+    corr_lines.push("+1% to maximum Fire Resistance")
+    let hs_corr = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Unique,
+        name: "Hinekora's Sight",
+        base_name: "Stellar Amulet",
+        corrupted: true,
+        corrupted_implicit_lines: corr_lines,
+        cost_div: 0.5793,
+        price_source: .Table,
+    }
+    let (corr_c, _) = estimate_unique_item_cost_div(db, hs_corr, .Late)
+    assert corr_c.source == .Table && corr_c.div >= 0.5793
+
+    // Embedded .Table cost still serves as fallback when absent from unique_prices_live.
+    let syn = EconomyDb.empty()
+    let missing_live = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Fallback Only Unique",
+        base_name: "Greathelm",
+        cost_div: 7.5,
+        price_source: .Table,
+    }
+    let (fb_c, _) = estimate_unique_item_cost_div(syn, missing_live, .Late)
+    assert fb_c.source == .Table && approx_eq(fb_c.div, 7.5, 0.0001)
+}
+
+test "disabled skills do not consume lineage support budget (R20 Code 3 #5)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let live_ac = estimate_lineage_support_cost_div(db, "Atziri's Communion", .Late)
+    assert live_ac.source == .Live
+    assert approx_eq(live_ac.div, 216.0, 0.0001)
+
+    let disabled_sups = Vec.new<str>()
+    disabled_sups.push("Atziri's Communion")
+    let disabled_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    disabled_skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Disabled Aura",
+        supports: disabled_sups,
+        enabled: false,
+    })
+
+    let state_disabled = sebbuild.poe_types.BuildState {
+        build_id: "r20-disabled-lineage",
+        stage_num: 4i32,
+        stage_name: "Late",
+        char_lv: 90i32,
+        class_name: "Warrior",
+        ascendancy: "Titan",
+        shared_nodes: Vec.new<i32>(),
+        ws1_nodes: Vec.new<i32>(),
+        ws2_nodes: Vec.new<i32>(),
+        ws3_nodes: Vec.new<i32>(),
+        asc_nodes: Vec.new<i32>(),
+        disconnected_nodes: Vec.new<i32>(),
+        travel_attrs: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        items: Vec.new<sebbuild.poe_types.LiteralItem>(),
+        skills: disabled_skills,
+        jewels: Vec.new<sebbuild.poe_types.JewelRecord>(),
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    let cost_disabled = estimate_build_total_cost_div(db, state_disabled, .Late)
+    assert cost_disabled.lineage_div == 0.0
+    assert cost_disabled.total_div == 0.0
+
+    let enabled_sups = Vec.new<str>()
+    enabled_sups.push("Atziri's Communion")
+    let enabled_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    enabled_skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Enabled Aura",
+        supports: enabled_sups,
+        enabled: true,
+    })
+
+    let state_enabled = sebbuild.poe_types.BuildState {
+        build_id: "r20-enabled-lineage",
+        stage_num: 4i32,
+        stage_name: "Late",
+        char_lv: 90i32,
+        class_name: "Warrior",
+        ascendancy: "Titan",
+        shared_nodes: Vec.new<i32>(),
+        ws1_nodes: Vec.new<i32>(),
+        ws2_nodes: Vec.new<i32>(),
+        ws3_nodes: Vec.new<i32>(),
+        asc_nodes: Vec.new<i32>(),
+        disconnected_nodes: Vec.new<i32>(),
+        travel_attrs: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        items: Vec.new<sebbuild.poe_types.LiteralItem>(),
+        skills: enabled_skills,
+        jewels: Vec.new<sebbuild.poe_types.JewelRecord>(),
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+    let cost_enabled = estimate_build_total_cost_div(db, state_enabled, .Late)
+    assert approx_eq(cost_enabled.lineage_div, live_ac.div, 0.0001)
+    assert approx_eq(cost_enabled.total_div, live_ac.div + 3.33 + 0.0424, 0.0001)
+    assert !cost_enabled.violations.is_empty()
+    let innate = state_enabled.clone()
+    innate.skills[0u64].name = "Dagger Stab"
+    innate.skills[0u64].gem_lv = 20i32
+    innate.skills[0u64].supports.push("Rapid Attacks II")
+    innate.skills[0u64].supports.push("Close Combat II")
+    let priced = estimate_build_total_cost_div(db, innate, .Late)
+    assert priced.lineage_div == live_ac.div
+    assert priced.gem_sockets_div == 0.0 && priced.gem_quality_div == 0.0
+    let ordinary = regular_support_price(db, "Rapid Attacks II") + regular_support_price(db, "Close Combat II")
+    assert ordinary > 0.0 && approx_eq(priced.total_div, live_ac.div + ordinary, 0.0001)
+    innate.skills[0u64].name = "Blade of Night"
+    let paid = estimate_build_total_cost_div(db, innate, .Late)
+    assert paid.gems_div > priced.gems_div && paid.gem_sockets_div > 0.0
+    let granted = state_enabled.clone()
+    granted.skills[0u64].granted_by_item = true
+    assert approx_eq(estimate_build_total_cost_div(db, granted, .Late).total_div, live_ac.div, 0.0001)
+}
+
+test "Legacy rune acquisition charges catalyst and donor once unless a finished quote exists" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    // market_snapshot_1.0.json:871-872,4455-4456, rounded to four decimals.
+    let helmet = estimate_socketable_cost_div(db, "Legacy of Erian's Cobble (Helmet)")
+    assert helmet.source == .Fallback && approx_eq(helmet.div, 194.2023, 1e-6)
+    let shield = estimate_socketable_cost_div(db, "Legacy of Dionadair (shield)")
+    assert shield.source == .Fallback && approx_eq(shield.div, 194.2007, 1e-6)
+    assert approx_eq(estimate_socketable_cost_div(db, "Legacy of Facebreaker").div, 194.2249, 1e-6)
+    assert approx_eq(estimate_socketable_cost_div(db, "Legacy of Ezomyte Peak").div, 194.2007, 1e-6)
+    assert approx_eq(estimate_socketable_cost_div(db, "Legacy of Greentusk").div, 194.2426, 1e-6)
+    db.socketable_prices.insert("legacy of greentusk", 3.0)
+    let finished = estimate_socketable_cost_div(db, "Legacy of Greentusk")
+    assert finished.div == 3.0 && finished.source == .Live
+}
+
+fn one_gem(db: EconomyDb, lv: i32, corrupted: bool, tier: sebbuild.poe_types.StageTier) -> BuildCostBreakdown {
+    let eq = sebbuild.poe_types.EquippedSkill { name: "Blade of Night", gem_lv: lv, quality: 20i32, corrupted,
+        supports: ["Rapid Attacks II", "Close Combat II", "Efficiency II"] }
+    estimate_build_total_cost_div(db, sebbuild.poe_types.BuildState {
+        build_id: "gem", stage_num: 10i32, stage_name: "", char_lv: 95i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [eq], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }, tier)
+}
+
+test "a corrupted gem costs the tries it takes, and level 21 the most" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let plain = one_gem(db, 20i32, false, .Chase)
+    let corrupted = one_gem(db, 20i32, true, .Chase)
+    let raised = one_gem(db, 21i32, true, .Chase)
+    assert corrupted.total_div > plain.total_div && raised.total_div > corrupted.total_div
+    assert approx_eq(raised.gem_quality_div, 8.0 * plain.gem_quality_div, 0.001)
+    assert raised.unpriced.is_empty()
+    // The acts pay for supports and quality, and only the Uncut Skill Gem is found.
+    let act = one_gem(db, 14i32, false, .Campaign)
+    assert act.gem_quality_div == plain.gem_quality_div && act.gems_div > 0.0 && act.gems_div < one_gem(db, 14i32, false, .Early).gems_div
+}
+
+test "Alloys have a price of the snapshot, and a base nobody can make is named" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.essence_prices.lookup("expansive alloy") is .Some(_)
+    assert runeforging_cost_div(db, "Runeforged Barbed Bracers") > 0.0
+    let it = sebbuild.poe_types.LiteralItem { slot: .Boots, rarity: .Rare, name: "Boots", base_name: "Runemastered Stacked Sabatons" }
+    assert unpriced_parts(db, it) == ["runeforged base Runemastered Stacked Sabatons"]
+    it.base_name = "Runeforged Stacked Sabatons"
+    assert unpriced_parts(db, it).is_empty()
+    it.affixes = [make_affix("Perfect Essence of Nothing Known", "+1 to Level of all Melee Skills", 1i32, 72i32, false, true)]
+    assert unpriced_parts(db, it).len() == 1u64
+}
+
+test "corruption_result uses base implicits, unique innate_sockets, and max(socket_count, augments)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    // Corrupted 4-socket Runemastered Spiritbone Crown (filled OR unfilled) reports additional socket.
+    let crown_3 = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Crown", base_name: "Runemastered Spiritbone Crown",
+        corrupted: true, socket_count: 3i32,
+    }
+    assert corruption_result(db, crown_3, "Helmets").is_empty()
+    let crown_4_unfilled = crown_3.clone()
+    crown_4_unfilled.socket_count = 4i32
+    assert corruption_result(db, crown_4_unfilled, "Helmets") == ["additional socket"]
+
+    // Corrupted 2-socket Darkness Enthroned (innate=2) gets NO false additional socket surcharge.
+    let belt = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "Darkness Enthroned", base_name: "Fine Belt",
+        corrupted: true, socket_count: 2i32, augments: ["A", "B"],
+    }
+    assert corruption_result(db, belt, "Belts").is_empty()
+
+    // Corrupted 4-socket Morior Invictus is not extra; 5-socket (even unfilled) is extra.
+    let morior_4 = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia",
+        corrupted: true, socket_count: 4i32,
+    }
+    assert corruption_result(db, morior_4, "Body Armours").is_empty()
+    let morior_5 = morior_4.clone()
+    morior_5.socket_count = 5i32
+    assert corruption_result(db, morior_5, "Body Armours") == ["additional socket"]
+
+    // Unfilled extra socket on ordinary Body Armour is priced.
+    let body_3 = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Body", base_name: "Ornate Ringmail",
+        corrupted: true, socket_count: 3i32,
+    }
+    assert corruption_result(db, body_3, "Body Armours") == ["additional socket"]
+}
+
+test "campaign rare pricing charges room bases, sacrifice floor, and extra-socket corruptions" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let dusk = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Dusk", base_name: "Dusk Ring",
+    }
+    assert approx_eq(estimate_rare_item_cost_div(db, dusk, .Campaign).0, ROOM_BASE_DIV, 0.0001)
+
+    let sac = sebbuild.poe_types.LiteralItem {
+        slot: .Boots, rarity: .Rare, name: "Sac", base_name: "Armoured Boots",
+        corrupted: true, sacrifice_cost_floor_div: 5.0,
+    }
+    assert estimate_rare_item_cost_div(db, sac, .Campaign).0 >= 5.0
+
+    let extra_sock = sebbuild.poe_types.LiteralItem {
+        slot: .Boots, rarity: .Rare, name: "Extra", base_name: "Armoured Boots",
+        corrupted: true, socket_count: 2i32,
+    }
+    assert estimate_rare_item_cost_div(db, extra_sock, .Campaign).0 > 0.0
+}
+
+test "every equipped item anoint is charged, and missing gem currencies or supports are reported unpriced" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let one_anoint = estimate_anoint_cost_div(db, "A Debt to Darkness", .Mid)
+    assert one_anoint.source == .Live && one_anoint.div > 0.0
+    let amulet = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Stellar Amulet",
+        anoint_name: "A Debt to Darkness",
+    }
+    let helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Helm", base_name: "Paragon Greathelm",
+        anoint_name: "A Debt to Darkness",
+        augments: ["Raven-Touched Shard"],
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "anoint", stage_num: 8i32, stage_name: "", char_lv: 80i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [amulet, helm], skills: [], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let cost = estimate_build_total_cost_div(db, st, .Mid)
+    assert approx_eq(cost.anoint_div, 2.0 * one_anoint.div, 0.001)
+
+    // Empty db missing Prism, Jeweller's Orb, and ordinary support price reports all three in unpriced.
+    let empty_db = EconomyDb.empty()
+    empty_db.support_tiers.insert("rapid attacks ii", 2u64)
+    let sk = sebbuild.poe_types.EquippedSkill {
+        name: "Blade of Night", gem_lv: 20i32, quality: 20i32,
+        supports: ["Rapid Attacks II", "Close Combat II", "Efficiency II"],
+    }
+    let st_miss = sebbuild.poe_types.BuildState {
+        build_id: "miss", stage_num: 10i32, stage_name: "", char_lv: 95i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [sk], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let mb = estimate_build_total_cost_div(empty_db, st_miss, .Chase)
+    assert mb.unpriced.contains("Gemcutter's Prism")
+    assert mb.unpriced.contains("Lesser Jeweller's Orb")
+    assert mb.unpriced.contains("Rapid Attacks II")
+}
+
+test "precomputed max prices match dearest and synthetic zero caches fall back" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.max_essence_div > 0.0 && db.max_essence_div == dearest(db.essence_prices)
+    assert db.max_unique_live_div > 0.0 && db.max_unique_live_div == dearest(db.unique_prices_live)
+    assert db.max_socketable_div > 0.0 && db.max_socketable_div == dearest(db.socketable_prices)
+    assert db.max_lineage_div > 0.0 && db.max_lineage_div == dearest(db.lineage_prices)
+    assert db.max_anoint_div > 0.0 && db.max_anoint_div == dearest(db.anoint_prices)
+    assert db.max_unique_jewel_div > 0.0 && db.max_unique_jewel_div == dearest(db.unique_jewel_prices)
+
+    // Hand-constructed EconomyDb keeps 0.0 cached maxes, so lookups fall back to dearest(map).
+    let syn = EconomyDb.empty()
+    assert syn.max_socketable_div == 0.0
+    assert cached_dearest(syn.max_socketable_div, syn.socketable_prices) == 0.0
+    syn.socketable_prices.insert("alpha rune", 1.25)
+    syn.socketable_prices.insert("beta rune", 7.5)
+    syn.essence_prices.insert("essence of test", 4.25)
+    syn.unique_prices_live.insert("test unique", 19.0)
+    syn.anoint_prices.insert("test notable", 3.5)
+    syn.lineage_prices.insert("test lineage", 11.0)
+    syn.lineage_tier_flags.insert("missing lineage", 1i32)
+    syn.unique_jewel_prices.insert("from nothing", 23.0)
+    assert approx_eq(estimate_socketable_cost_div(syn, "Unknown Rune").div, 7.5, 1e-6)
+    assert approx_eq(estimate_unique_item_cost_div(syn, sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Missing Unique", base_name: "Greathelm",
+    }, .Late).0.div, 19.0, 1e-6)
+    assert approx_eq(estimate_anoint_cost_div(syn, "Missing Notable", .Late).div, 3.5, 1e-6)
+    assert approx_eq(estimate_lineage_support_cost_div(syn, "Missing Lineage", .Late).div, 11.0, 1e-6)
+    assert approx_eq(cached_dearest(syn.max_essence_div, syn.essence_prices), 4.25, 1e-6)
+    assert approx_eq(cached_dearest(syn.max_unique_jewel_div, syn.unique_jewel_prices), 23.0, 1e-6)
+    // Non-zero cached value is returned directly without rescanning.
+    assert cached_dearest(2.0, syn.socketable_prices) == 2.0
+}
+
+test "anoint_node resolves canonical name for pricing even when anoint_name is blank or spoofed" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.geom is .Some(_)
+    let real_cost = estimate_anoint_cost_div(db, "Crystallised Immunities", .Mid)
+    let cheap_cost = estimate_anoint_cost_div(db, "Adaptable Assault", .Mid)
+    assert real_cost.source == .Live && real_cost.div > cheap_cost.div
+
+    // 1. Empty anoint_name with valid anoint_node 5332 (Crystallised Immunities) is still charged.
+    let blank_am = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Stellar Amulet",
+        anoint_node: 5332i32, anoint_name: "",
+    }
+    let st_blank = sebbuild.poe_types.BuildState {
+        build_id: "anoint_blank", stage_num: 8i32, stage_name: "", char_lv: 80i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [blank_am], skills: [], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let bd_blank = estimate_build_total_cost_div(db, st_blank, .Mid)
+    assert approx_eq(bd_blank.anoint_div, real_cost.div, 0.001)
+
+    // 2. Spoofed cheap anoint_name with expensive anoint_node still charges canonical notable price.
+    let spoof_helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Helm", base_name: "Paragon Greathelm",
+        anoint_node: 5332i32, anoint_name: "Adaptable Assault",
+        augments: ["Raven-Touched Shard"],
+    }
+    let st_spoof = st_blank.clone()
+    st_spoof.items = [spoof_helm]
+    let bd_spoof = estimate_build_total_cost_div(db, st_spoof, .Mid)
+    assert approx_eq(bd_spoof.anoint_div, real_cost.div, 0.001)
+
+    // 3. Invalid anoint_node with blank anoint_name falls back to max_anoint_div and marks unpriced.
+    let bad_am = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Stellar Amulet",
+        anoint_node: 30457i32, anoint_name: "",
+    }
+    let st_bad = st_blank.clone()
+    st_bad.items = [bad_am]
+    let bd_bad = estimate_build_total_cost_div(db, st_bad, .Mid)
+    assert approx_eq(bd_bad.anoint_div, round4(db.max_anoint_div), 0.001)
+    assert bd_bad.unpriced.contains("anoint node 30457")
+}
+
+test "missing gem currencies and runeforging ingredients fall back to category max and record unpriced" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.max_currency_div > 0.0 && db.max_currency_div == dearest(db.currency_prices)
+    assert db.max_runeforging_div > 0.0 && db.max_runeforging_div == dearest(db.runeforging)
+
+    // Unknown runeforged/runemastered base charges max_runeforging_div instead of 0.0.
+    assert approx_eq(runeforging_cost_div(db, "Runemastered Stacked Sabatons"), db.max_runeforging_div, 1e-6)
+
+    // Synthetic DB with one sentinel currency price: every missing gem currency uses 2.5 (never 0.0).
+    let syn = EconomyDb.empty()
+    syn.currency_prices.insert("chaos orb", 2.5)
+    syn.max_currency_div = dearest(syn.currency_prices)
+    syn.support_tiers.insert("rapid attacks ii", 2u64)
+    let sk = sebbuild.poe_types.EquippedSkill {
+        name: "Blade of Night", gem_lv: 21i32, quality: 20i32,
+        supports: ["Rapid Attacks II", "Close Combat II", "Efficiency II"],
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "miss_max", stage_num: 10i32, stage_name: "", char_lv: 95i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [sk], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let bd = estimate_build_total_cost_div(syn, st, .Chase)
+    assert bd.gems_div > 0.0 && bd.gem_quality_div > 0.0 && bd.gem_sockets_div > 0.0
+    assert bd.unpriced.contains("Vaal Orb")
+    assert bd.unpriced.contains("Blade of Night (level 21)")
+    assert bd.unpriced.contains("Gemcutter's Prism")
+    assert bd.unpriced.contains("Lesser Jeweller's Orb")
+    assert bd.unpriced.contains("Rapid Attacks II")
+    // 8 tries * (1 Vaal + 1 spare) + 1 host + 3 supports = 20 * 2.5 = 50.0
+    assert approx_eq(bd.gems_div, 50.0, 0.001)
+    // 8 tries * 4 prisms * 2.5 = 80.0
+    assert approx_eq(bd.gem_quality_div, 80.0, 0.001)
+    // 8 tries * 1 Jeweller's Orb * 2.5 = 20.0
+    assert approx_eq(bd.gem_sockets_div, 20.0, 0.001)
+    // None of the fallbacks are counted as live snapshot spend.
+    assert approx_eq(bd.snapshot_div, 0.0, 0.001)
+
+    // Missing Runeforging ingredient is NOT dropped and is priced at max_currency_div + recorded unpriced.
+    let tmp_path = "/tmp/sebbuild_test_runeforging_missing.json"
+    provide { std.sys.SystemFs } {
+        let json = "{\"recipes\":{\"Runeforged Complete\":{\"from\":\"Complete\",\"cost\":{\"Chaos Orb\":2}},\"Runeforged Missing\":{\"from\":\"Missing\",\"cost\":{\"Unknown Ore\":3}}}}"
+        std.sys.Fs.write(tmp_path, std.bytes.of_str(json))?
+        let rf_db = EconomyDb.empty()
+        rf_db.currency_prices.insert("chaos orb", 2.5)
+        rf_db.max_currency_div = dearest(rf_db.currency_prices)
+        load_runeforging_into(tmp_path, mut rf_db)?
+        std.sys.Fs.remove(tmp_path)?
+        assert approx_eq(runeforging_cost_div(rf_db, "Runeforged Complete"), 5.0, 1e-6)
+        assert approx_eq(runeforging_cost_div(rf_db, "Runeforged Missing"), 7.5, 1e-6)
+        assert approx_eq(rf_db.max_runeforging_div, 5.0, 1e-6)
+        let it_miss = sebbuild.poe_types.LiteralItem {
+            slot: .Boots, rarity: .Rare, name: "Miss", base_name: "Runeforged Missing",
+        }
+        assert unpriced_parts(rf_db, it_miss) == ["runeforged base Runeforged Missing"]
+    }
+}

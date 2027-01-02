@@ -1,0 +1,196 @@
+namespace sebbuild.poe_mods
+
+const DATA: str = "../../data/poe2db_1.0"
+
+fn real() -> (Catalog, sebbuild.poe_gems.GemDB) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let gems = sebbuild.poe_gems.load_gem_db(DATA)?
+    let c = Catalog.load(DATA, gems)?
+    (move c, move gems)
+}
+
+fn lowered(c: Catalog, line: str, class: ItemClass, table: Table) -> (Match, Vec<Modifier>) {
+    let out: Vec<Modifier> = []
+    let m = c.lower_line(line, class, table, 0u16, mut out)
+    (m, move out)
+}
+
+// The verdict for a line's first stat on a skill, everything else known off.
+fn verdict(c: Catalog, g: sebbuild.poe_gems.GemDB, line: str, skill: str, weapon: ItemClass, on: u64) -> Verdict {
+    let (_, mods) = lowered(c, line, .Other, .Passive)
+    if mods.len() == 0u64 { return .NotKnown }
+    let id = sebbuild.poe_gems.get_skill_by_name(g, skill) ?? 0u16
+    let ctx = Context.of_skill(g.skills[id.to_u64()], weapon.bit(), weapon.bit(), on, on ^ std.u64.MAX)
+    applies(c.scopes[mods[0].scope.to_u64()], ctx)
+}
+
+test "every skill type the grammar names exists in the game data" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        assert c.missing_types.len() == 0u64
+    }
+}
+
+test "numbers fold out of a line, keep both ends of a roll, and turn back to raw values" {
+    provide { std.sys.Host } {
+        let f = fold_line("Regenerate (0.5\u{2014}1.5)% of [Life|maximum Life] per second")
+        assert f.key == "regenerate #% of maximum life per second"
+        assert f.vals[0].0 == 0.5 && f.vals[0].1 == 1.5
+        let (c, _) = real()?
+        let (m, mods) = lowered(c, "Regenerate 1.5% of maximum Life per second", .Ring, .Item)
+        assert m == .Exact
+        // The game counts this per minute.
+        assert mods[0].val == 90.0
+        let all = c.judge(Context { skill: sebbuild.poe_types.SkillTypeSet.empty() })
+        let r = Resolved.new()
+        r.add(c, all, mods.view_of(), 1u8)
+        assert std.f64.abs(r.stats.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT) - 1.5) < 0.000002
+    }
+}
+
+test "reduced is the same stat with the sign turned round" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        let (_, up) = lowered(c, "20% increased Attack Speed", .Ring, .Item)
+        let (_, down) = lowered(c, "20% reduced Attack Speed", .Ring, .Item)
+        assert up[0].stat == down[0].stat && up[0].val == 20.0 && down[0].val == -20.0
+    }
+}
+
+test "one sentence is local on a weapon and global on a ring" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        let (_, w) = lowered(c, "20% increased Attack Speed", .Dagger, .Item)
+        let (_, r) = lowered(c, "20% increased Attack Speed", .Ring, .Item)
+        assert w[0].local && !r[0].local && w[0].stat != r[0].stat
+    }
+}
+
+test "scope decides which skill, weapon and actor a line reaches" {
+    provide { std.sys.Host } {
+        let (c, g) = real()?
+        assert verdict(c, g, "20% increased Spell Damage", "Eviscerate", .TwoHandSword, 0u64) == .No
+        assert verdict(c, g, "20% increased Spell Damage", "Comet", .Wand, 0u64) == .Yes
+        assert verdict(c, g, "20% increased Attack Speed with Daggers", "Viper Strike", .Dagger, 0u64) == .Yes
+        assert verdict(c, g, "20% increased Attack Speed with Daggers", "Eviscerate", .TwoHandSword, 0u64) == .No
+        assert verdict(c, g, "Strikes deal Splash Damage", "Eviscerate", .TwoHandSword, 0u64) == .Yes
+        assert verdict(c, g, "Minions deal 20% increased Damage", "Eviscerate", .TwoHandSword, 0u64) == .No
+        assert verdict(c, g, "20% increased Attack Damage while Dual Wielding", "Eviscerate", .OneHandSword, Cond.DualWielding.bit()) == .Yes
+        assert verdict(c, g, "20% increased Attack Damage while Dual Wielding", "Eviscerate", .OneHandSword, 0u64) == .No
+    }
+}
+
+test "an unknown condition or state is never a yes" {
+    provide { std.sys.Host } {
+        let (c, g) = real()?
+        // Understood data, unfamiliar condition.
+        let (_, mods) = lowered(c, "20% increased Damage if you have Consumed a Corpse Recently", .Other, .Passive)
+        assert mods.len() > 0u64 && !c.proven(mods[0].stat)
+        assert verdict(c, g, "20% increased Damage if you have Consumed a Corpse Recently", "Eviscerate", .TwoHandSword, std.u64.MAX) == .NotKnown
+        // Understood condition, state not supplied.
+        let s = Scope { evidence: .GameText, needs: Cond.Leeching.bit(), ..Scope.new() }
+        let none = sebbuild.poe_types.SkillTypeSet.empty()
+        assert applies(s, Context { skill: none }) == .NotKnown
+        assert applies(s, Context { skill: none, off: Cond.Leeching.bit() }) == .No
+        // A definite mismatch outranks an unknown.
+        let m = Scope { affects: .Minion, ..Scope.new() }
+        assert applies(m, Context { skill: none }) == .No
+        // Invented text has no meaning at all.
+        let (x, none_out) = lowered(c, "20% increased Quantum Damage", .Ring, .Item)
+        assert x == .None && none_out.len() == 0u64
+    }
+}
+
+test "taking a source out restores the block exactly" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        let j = c.judge(Context { skill: sebbuild.poe_types.SkillTypeSet.empty() })
+        let (_, a) = lowered(c, "Regenerate 1.7% of maximum Life per second", .Ring, .Item)
+        let (_, b) = lowered(c, "13% increased Damage", .Ring, .Item)
+        let r = Resolved.new()
+        r.add(c, j, b.view_of(), 1u8)
+        let before = r.stats.clone()
+        for _ in 0u64..100u64 { r.add(c, j, a.view_of(), 1u8) }
+        for _ in 0u64..100u64 { r.remove(c, j, a.view_of(), 1u8) }
+        for i in 0u64..before.vals.len() { assert r.stats.vals[i] == before.vals[i] }
+    }
+}
+
+// Ids with a proven scope may only grow. Lower numbers mean a lost phrase.
+test "the grammar proves at least the share of descriptions it did when written" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        let n: u64 = 0
+        for i in 0u64..c.defs.len() { if c.defs[i].seen && c.proven(i.to_u16()) { n += 1 } }
+        assert n >= 900u64
+    }
+}
+
+test "every stat id the consumed table names exists in the game data" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        assert std.text.join(c.unknown, " ") == ""
+    }
+}
+
+test "a modifier the simulator cannot apply is never dropped silently" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        let j = c.judge(Context { skill: sebbuild.poe_types.SkillTypeSet.empty() })
+        assert c.line_outcome("20% increased Damage", .Ring, .Item) == .Consumed
+        assert c.line_outcome("20% increased Light Radius", .Ring, .Item) == .Harmless
+        assert c.line_outcome("20% increased Quantum Damage", .Ring, .Item) == .UnsupportedDrawback
+        assert c.line_outcome("You have no Critical Damage Bonus", .Amulet, .Item) == .Consumed
+        assert c.line_outcome("You are Blind", .Helmet, .Item) == .UnsupportedDrawback
+
+        // Resolving keeps what it could not apply, and taking the source out again forgets it.
+        let (_, mods) = lowered(c, "You are Blind", .Helmet, .Item)
+        assert mods.len() == 1u64
+        let r = Resolved.new()
+        r.add(c, j, mods.view_of(), 1u8)
+        r.remove(c, j, mods.view_of(), 1u8)
+        assert r.dropped.is_empty()
+    }
+}
+
+// Every stat must have an outcome that the code stands behind.
+test "a wording without effects is never called consumed unless a handler is named" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        for w in 0u64..c.rules.len() {
+            let r = c.rules[w]
+            if !r.ops.is_empty() || r.outcome != .Consumed { continue }
+            // Support stats resolve with their own group.
+            if c.desc.descs[c.desc.words[w].desc.to_u64()].table == .Gem { continue }
+            let .Some(i) = c.states.by_key.lookup(c.desc.words[w].key) else { assert false; continue }
+            assert !c.states.rows[i.to_u64()].via.is_empty()
+        }
+    }
+}
+
+test "BUG-CORE-003 grammar maps ignite, shock and chill duration to all three stats" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        let g = Grammar.new(c.types)
+        let found: bool = false
+        for q in g.percent.view_of() {
+            if q.text == "duration of ignite, shock and chill on enemies" {
+                found = true
+                assert q.keys[0u64] == sebbuild.poe_types.STAT_IGNITE_DUR_INC
+                assert q.keys[1u64] == sebbuild.poe_types.STAT_SHOCK_DURATION_INC
+                assert q.keys[2u64] == sebbuild.poe_types.STAT_CHILL_DUR_INC
+            }
+        }
+        assert found
+
+        let effs = c.line_effects("20% increased duration of ignite, shock and chill on enemies", .Other, .Passive)
+        let has_ign: bool = false
+        let has_shk: bool = false
+        let has_chl: bool = false
+        for e in effs.view_of() {
+            if e.key == sebbuild.poe_types.STAT_IGNITE_DUR_INC && e.val == 20.0 { has_ign = true }
+            if e.key == sebbuild.poe_types.STAT_SHOCK_DURATION_INC && e.val == 20.0 { has_shk = true }
+            if e.key == sebbuild.poe_types.STAT_CHILL_DUR_INC && e.val == 20.0 { has_chl = true }
+        }
+        assert has_ign && has_shk && has_chl
+    }
+}

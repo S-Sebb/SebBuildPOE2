@@ -1,0 +1,2188 @@
+// Priority-1 PoE2 1.0+ immutable catalog loader for sebbuild.poe_catalog.
+// Builds a read-only `Catalog` (safe to share across PoolTasks threads) from
+// `data/poe2db_1.0/` and `data/reference/tree-1.0.0.json`:
+//   - All `BaseItemDef`s (`bases_1.0.json` merged with weapon/armour/ring `.txt`
+//     reconciliation, dropping `Modifier(s) allowed` / `{variant:` bases,
+//     `Energy Blade`, `Runeforged Fists of Stone`, keeping `Fists of Stone` in
+//     `bases` while excluding it via `ephemeral_bases` for rare synthesis).
+//   - `Topaz Charm` `req_lv` stays aligned to `bases_1.0.json` (5).
+//   - FIX Bug #4: canonical `STAT_IGNITE_FASTER_PCT` only (never duplicate `ignite_damage_faster_pct`).
+//   - Ascendancy skill ownership (`Grants Skill:` from `tree-1.0.0.json` + fallback map).
+//   - Unique market quotes from `special_variant_market_2026-12-16.json`.
+//   - Pre-sorted `weapon_bases_by_class` and `armour_bases_by_slot_arch` indices.
+namespace sebbuild.poe_catalog
+
+pub struct Catalog {
+    pub bases: Vec<sebbuild.poe_types.BaseItemDef>,
+    pub base_id_by_name: std.Map<str, u16>,
+    pub weapon_bases_by_class: std.Map<str, Vec<u16>>,
+    pub armour_bases_by_slot_arch: std.Map<str, Vec<u16>>,
+    pub ascendancy_skill_owners: std.Map<str, str>,
+    pub unique_market_prices: std.Map<str, f64>,
+    pub mod_tables: std.Set<str>,
+    pub unsupported_bases: std.Set<str>,
+    pub ephemeral_bases: std.Set<str>,
+    pub banned_uniques: std.Set<str>,
+    pub poe2db_dir: str,
+}
+
+// ---------------------------------------------------------------------------
+// Canonical exclusion sets for PoE2 1.0+ catalog and rare/unique synthesis.
+// ---------------------------------------------------------------------------
+pub fn make_pob2_unsupported_bases() -> std.Set<str> {
+    let s = std.Set.new<str>()
+    let items: [str; 33] = [
+        "Enriched Bloodstone Amulet",
+        "Enriched Crimson Amulet",
+        "Intelligence Assassin Garb",
+        "Presence Glorious Plate",
+        "Stealth Umbral Garb",
+        "Warcry Conqueror Plate",
+        "Nailed Fist",
+        "Rusted Hatchet",
+        "Stone Axe",
+        "Speed Austere Garb",
+        "Stunned Champion Cuirass",
+        "Threshold Warlord Cuirass",
+        "Runemastered Ascetic Garb",
+        "Runemastered Chieftain Cuirass",
+        "Runemastered Gladiator Armour",
+        "Runemastered Lamellar Mail",
+        "Runemastered Reckoner Jacket",
+        "Runemastered Bold Sabatons",
+        "Runemastered Featherweight Boots",
+        "Runemastered Frayed Shoes",
+        "Runemastered Monument Greaves",
+        "Runemastered Reefsteel Greaves",
+        "Runemastered Laminate Buckler",
+        "Runeforged Piercing Crossbow",
+        "Runeforged Bloodletting Dagger",
+        "Runeforged Crone Knife",
+        "Runeforged Glass Shank",
+        "Runemastered Destroyer Mitts",
+        "Runemastered Closed Helm",
+        "Runemastered Goliath Greathelm",
+        "Runemastered Lavish Crown",
+        "Runemastered Shaded Mask",
+        "Runeforged Sanctuary Sword",
+    ]
+    for nm in items {
+        s.insert(nm.clone())
+    }
+    s.insert("Runeforged Shortsword")
+    s.insert("Runemastered Deified Crest Shield")
+    s
+}
+
+pub fn make_ephemeral_bases() -> std.Set<str> {
+    let s = std.Set.new<str>()
+    s.insert("Energy Blade")
+    s.insert("Energy Blade One Handed")
+    s.insert("Energy Blade Two Handed")
+    s.insert("Fists of Stone")
+    s.insert("Runeforged Fists of Stone")
+    // They need no level but come from a map, so the search offers them from Early on.
+    for (name, _, _) in sebbuild.poe_types.ROOM_BASES { s.insert(name.clone()) }
+    s
+}
+
+pub fn make_banned_uniques() -> std.Set<str> {
+    let s = std.Set.new<str>()
+    for name in sebbuild.poe_types.BANNED_UNIQUES { s.insert(name.clone()) }
+    s
+}
+
+// ---------------------------------------------------------------------------
+// Small pure string/number parsing helpers
+// ---------------------------------------------------------------------------
+priv fn slice_str(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let lo = if start < n { start } else { n }
+    let hi = if end < n { end } else { n }
+    if hi <= lo {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(hi - lo)
+    for i in lo..hi {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+priv fn is_ascii_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+priv fn is_ascii_upper(b: u8) -> bool {
+    b >= 65u8 && b <= 90u8
+}
+
+priv fn is_ascii_lower(b: u8) -> bool {
+    b >= 97u8 && b <= 122u8
+}
+
+priv fn is_ascii_alpha(b: u8) -> bool {
+    is_ascii_upper(b) || is_ascii_lower(b)
+}
+
+priv fn has_any_digit(s: str) -> bool {
+    let n = s.len()
+    for i in 0u64..n {
+        if is_ascii_digit(s.byte(i)) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn parse_f64_simple(s: str) -> Option<f64> {
+    let t = s.trim()
+    let n = t.len()
+    if n == 0u64 {
+        return .None
+    }
+    let i = 0u64
+    let neg = false
+    if t.byte(0u64) == 45u8 {
+        neg = true
+        i = 1u64
+    } else if t.byte(0u64) == 43u8 {
+        i = 1u64
+    }
+    if i >= n {
+        return .None
+    }
+    let int_part: f64 = 0.0
+    let frac_part: f64 = 0.0
+    let frac_scale: f64 = 1.0
+    let seen_dot = false
+    let digits = 0u64
+    while i < n {
+        let b = t.byte(i)
+        if is_ascii_digit(b) {
+            let d = (b - 48u8).to_f64()
+            if !seen_dot {
+                int_part = int_part * 10.0 + d
+            } else {
+                frac_scale = frac_scale * 0.1
+                frac_part = frac_part + d * frac_scale
+            }
+            digits = digits + 1u64
+        } else if b == 46u8 && !seen_dot {
+            seen_dot = true
+        } else {
+            return .None
+        }
+        i = i + 1u64
+    }
+    if digits == 0u64 {
+        return .None
+    }
+    let v: f64 = int_part + frac_part
+    .Some(if neg { 0.0 - v } else { v })
+}
+
+priv fn parse_i32_simple(s: str) -> Option<i32> {
+    let t = s.trim()
+    let n = t.len()
+    if n == 0u64 {
+        return .None
+    }
+    let i = 0u64
+    let neg = false
+    if t.byte(0u64) == 45u8 {
+        neg = true
+        i = 1u64
+    } else if t.byte(0u64) == 43u8 {
+        i = 1u64
+    }
+    if i >= n {
+        return .None
+    }
+    let acc: i64 = 0i64
+    while i < n {
+        let b = t.byte(i)
+        if !is_ascii_digit(b) {
+            return .None
+        }
+        acc = acc * 10i64 + (b - 48u8).to_i64()
+        i = i + 1u64
+    }
+    .Some((if neg { 0i64 - acc } else { acc }).to_i32())
+}
+
+priv fn parse_leading_f64(s: str) -> Option<(f64, u64)> {
+    let n = s.len()
+    let i = 0u64
+    while i < n && s.byte(i) == 32u8 {
+        i = i + 1u64
+    }
+    let start = i
+    if i < n && (s.byte(i) == 45u8 || s.byte(i) == 43u8) {
+        i = i + 1u64
+    }
+    let seen_dot = false
+    let digits = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if is_ascii_digit(b) {
+            digits = digits + 1u64
+            i = i + 1u64
+        } else if b == 46u8 && !seen_dot {
+            seen_dot = true
+            i = i + 1u64
+        } else {
+            break
+        }
+    }
+    if digits == 0u64 {
+        return .None
+    }
+    if parse_f64_simple(slice_str(s, start, i)) is .Some(v) {
+        .Some((v, i))
+    } else {
+        .None
+    }
+}
+
+priv fn parse_range_pair(s: str) -> Option<(f64, f64)> {
+    let t = s.trim()
+    let n = t.len()
+    let dash_at = n
+    for i in 1u64..n {
+        if t.byte(i) == 45u8 {
+            dash_at = i
+            break
+        }
+    }
+    if dash_at >= n {
+        return .None
+    }
+    let lo_opt = parse_f64_simple(slice_str(t, 0u64, dash_at))
+    let hi_opt = parse_f64_simple(slice_str(t, dash_at + 1u64, n))
+    match (lo_opt, hi_opt) {
+        (.Some(lo), .Some(hi)) => .Some((lo, hi)),
+        _ => .None,
+    }
+}
+
+pub fn fmt_i64(v: i64) -> str {
+    if v == 0i64 { return "0" }
+    let neg = v < 0i64
+    let mag = if neg { 0i64 - v } else { v }
+    let digits = Vec.with_capacity<u8>(20u64)
+    while mag > 0i64 {
+        digits.push((48i64 + (mag % 10i64)).to_u8())
+        mag = mag / 10i64
+    }
+    let out = std.bytes.Bytes.with_capacity(digits.len() + 1u64)
+    if neg { out.push_byte(45u8) }
+    let i = digits.len()
+    while i > 0u64 {
+        i = i - 1u64
+        out.push_byte(digits[i])
+    }
+    out.to_str() ?? "0"
+}
+
+priv fn fmt_num_compact(v: f64) -> str {
+    let r = sebbuild.poe_types.lua_round(v)
+    let diff = v - r.to_f64()
+    let adiff = if diff < 0.0 { 0.0 - diff } else { diff }
+    if adiff < 0.000001 {
+        return fmt_i64(r)
+    }
+    // Up to 3 decimal digits, stripping trailing zeros.
+    let scaled = sebbuild.poe_types.lua_round(v * 1000.0)
+    let neg = scaled < 0i64
+    let mag = if neg { 0i64 - scaled } else { scaled }
+    let ip = mag / 1000i64
+    let fp = mag % 1000i64
+    let out = std.bytes.Bytes.with_capacity(16u64)
+    if neg {
+        out.push_byte(45u8)
+    }
+    out.push_str(fmt_i64(ip))
+    if fp > 0i64 {
+        out.push_byte(46u8)
+        let d1 = fp / 100i64
+        let d2 = (fp / 10i64) % 10i64
+        let d3 = fp % 10i64
+        out.push_byte((48i64 + d1).to_u8())
+        if d2 > 0i64 || d3 > 0i64 {
+            out.push_byte((48i64 + d2).to_u8())
+        }
+        if d3 > 0i64 {
+            out.push_byte((48i64 + d3).to_u8())
+        }
+    }
+    out.to_str() ?? "0"
+}
+
+// Replace PoE2DB `(lo—hi)` / `(lo–hi)` / `(lo-hi)` roll ranges with their quantized midpoint
+// (integer floor when both bounds are integers, 2-decimal round otherwise, matching poe_items policy).
+priv fn replace_paren_ranges(raw: str) -> str {
+    let n = raw.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        if raw.byte(i) == 40u8 {
+            // Try to match '(' <ws> num <ws> dash <ws> num <ws> ')'
+            let j = i + 1u64
+            while j < n && raw.byte(j) == 32u8 {
+                j = j + 1u64
+            }
+            let lo_start = j
+            while j < n && (is_ascii_digit(raw.byte(j)) || raw.byte(j) == 46u8) {
+                j = j + 1u64
+            }
+            let lo_end = j
+            while j < n && raw.byte(j) == 32u8 {
+                j = j + 1u64
+            }
+            let dash_ok = false
+            if j < n && raw.byte(j) == 45u8 {
+                dash_ok = true
+                j = j + 1u64
+            } else if j + 2u64 < n && raw.byte(j) == 0xE2u8 && raw.byte(j + 1u64) == 0x80u8
+                && (raw.byte(j + 2u64) == 0x93u8 || raw.byte(j + 2u64) == 0x94u8)
+            {
+                dash_ok = true
+                j = j + 3u64
+            }
+            if dash_ok && lo_end > lo_start {
+                while j < n && raw.byte(j) == 32u8 {
+                    j = j + 1u64
+                }
+                let hi_start = j
+                while j < n && (is_ascii_digit(raw.byte(j)) || raw.byte(j) == 46u8) {
+                    j = j + 1u64
+                }
+                let hi_end = j
+                while j < n && raw.byte(j) == 32u8 {
+                    j = j + 1u64
+                }
+                if hi_end > hi_start && j < n && raw.byte(j) == 41u8 {
+                    let lo_o = parse_f64_simple(slice_str(raw, lo_start, lo_end))
+                    let hi_o = parse_f64_simple(slice_str(raw, hi_start, hi_end))
+                    match (lo_o, hi_o) {
+                        (.Some(lo), .Some(hi)) => {
+                            let val = sebbuild.poe_items.implicit_midpoint(raw, lo, hi)
+                            out.push_str(fmt_num_compact(val))
+                            i = j + 1u64
+                            continue
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        out.push_byte(raw.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? raw.clone()
+}
+
+priv fn normalize_implicit_line(raw: str) -> str {
+    let mid = replace_paren_ranges(raw)
+    let ws = std.text.split_whitespace(mid)
+    if ws.len() == 0u64 {
+        return ""
+    }
+    let joined = std.bytes.Bytes.with_capacity(mid.len())
+    for k in 0u64..ws.len() {
+        if k > 0u64 {
+            joined.push_byte(32u8)
+        }
+        joined.push_str(ws[k])
+    }
+    let s1 = joined.to_str() ?? ""
+    // Collapse " %", "+ ", "- ", " ,", " .", " )", "( "
+    let out = std.bytes.Bytes.with_capacity(s1.len())
+    let n = s1.len()
+    let i = 0u64
+    while i < n {
+        let b = s1.byte(i)
+        if b == 32u8 && i + 1u64 < n {
+            let nx = s1.byte(i + 1u64)
+            if nx == 37u8 || nx == 44u8 || nx == 46u8 || nx == 59u8 || nx == 58u8 || nx == 41u8 {
+                i = i + 1u64
+                continue
+            }
+        }
+        out.push_byte(b)
+        if (b == 43u8 || b == 45u8 || b == 40u8) && i + 1u64 < n && s1.byte(i + 1u64) == 32u8 {
+            i = i + 2u64
+            continue
+        }
+        i = i + 1u64
+    }
+    let res = (out.to_str() ?? s1).trim()
+    if res == "Grants 1 additional Skill Slots" {
+        "Grants 1 additional Skill Slot"
+    } else {
+        res
+    }
+}
+
+priv fn is_raw_ggpk_hidden_implicit(line: str) -> bool {
+    let s = line.trim()
+    if std.text.starts_with(s, "local weapon implicit hidden") {
+        return true
+    }
+    let low = sebbuild.poe_types.norm_key(s)
+    if std.text.starts_with(low, "local ") && std.text.ends_with(low, "]") {
+        let n = low.len()
+        if n > 7u64 {
+            let k = n - 2u64
+            let digits = 0u64
+            while k > 0u64 && is_ascii_digit(low.byte(k)) {
+                digits = digits + 1u64
+                k = k - 1u64
+            }
+            if digits > 0u64 && low.byte(k) == 91u8 {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn has_disallowed_implicit(lines: [str]) -> bool {
+    for ln in lines {
+        if std.text.contains(ln, "{variant:")
+            || std.text.contains(ln, "Modifier allowed")
+            || std.text.contains(ln, "Modifiers allowed")
+        {
+            return true
+        }
+    }
+    false
+}
+
+priv fn find_pos(s: str, needle: str) -> Option<u64> {
+    let out: Option<u64> = try { Option.Some(std.text.find(s, needle)?) } catch { std.NotFound => Option.None }
+    out
+}
+
+priv fn push_delta(mut out: Vec<sebbuild.poe_types.StatDelta>, id: u16, val: f64) {
+    if val == 0.0 {
+        return
+    }
+    for i in 0u64..out.len() {
+        if out[i].id == id {
+            out[i] = sebbuild.poe_types.StatDelta { id: id, val: out[i].val + val }
+            return
+        }
+    }
+    out.push(sebbuild.poe_types.StatDelta { id: id, val: val })
+}
+
+// Map normalized Priority-1 implicit line to canonical StatDelta entries.
+// FIX Bug #4: emits ONLY `STAT_IGNITE_FASTER_PCT` (309u16), never duplicate `ignite_damage_faster_pct`.
+priv fn parse_implicit_effects(line: str, mut out: Vec<sebbuild.poe_types.StatDelta>) {
+    let s = line.trim()
+    if s.len() == 0u64 {
+        return
+    }
+    if s == "+9% to all Elemental Resistances" {
+        push_delta(mut out, sebbuild.poe_types.STAT_FIRE_RES, 9.0)
+        push_delta(mut out, sebbuild.poe_types.STAT_COLD_RES, 9.0)
+        push_delta(mut out, sebbuild.poe_types.STAT_LIGHT_RES, 9.0)
+        return
+    }
+    if std.text.contains(s, "to all Elemental Resistances") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_FIRE_RES, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_COLD_RES, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_LIGHT_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to all maximum Resistances") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_MAX_FIRE_RES, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_MAX_COLD_RES, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_MAX_LIGHT_RES, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_MAX_CHAOS_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Fire and Cold Resistances") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_FIRE_RES, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_COLD_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Fire and Lightning Resistances") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_FIRE_RES, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_LIGHT_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Cold and Lightning Resistances") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_COLD_RES, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_LIGHT_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Fire Resistance") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_FIRE_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Cold Resistance") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_COLD_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Lightning Resistance") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_LIGHT_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Chaos Resistance") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_CHAOS_RES, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Maximum Darkness") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_MAX_DARKNESS, v)
+        }
+        return
+    }
+    if std.text.contains(s, "additional Skill Slot") {
+        if find_pos(s, "Grants ") is .Some(idx) {
+            if parse_leading_f64(slice_str(s, idx + 7u64, s.len())) is .Some((v, _)) {
+                push_delta(mut out, sebbuild.poe_types.STAT_EXTRA_SKILL_SLOTS, v)
+            }
+        }
+        return
+    }
+    if std.text.contains(s, "to Accuracy Rating") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_ACC_FLAT, v)
+        }
+        return
+    }
+    if std.text.contains(s, "% increased Cast Speed") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_CAST_SPEED, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to maximum Life") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_LIFE_FLAT, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to maximum Mana") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_MANA_FLAT, v)
+        }
+        return
+    }
+    if std.text.contains(s, "Life Regeneration per second") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Intelligence") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_INT, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Dexterity") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_DEX, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to Strength") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_STR, v)
+        }
+        return
+    }
+    if std.text.contains(s, "to all Attributes") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_STR, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_DEX, v)
+            push_delta(mut out, sebbuild.poe_types.STAT_INT, v)
+        }
+        return
+    }
+    if std.text.contains(s, "% increased Spirit") || std.text.contains(s, "to Spirit") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_SPIRIT, v)
+        }
+        return
+    }
+    if std.text.contains(s, "Rage on Hit") {
+        if find_pos(s, "Grant") is .Some(idx) {
+            let sub = slice_str(s, idx + 5u64, s.len())
+            if find_pos(sub, " ") is .Some(sp) {
+                if parse_leading_f64(slice_str(sub, sp + 1u64, sub.len())) is .Some((v, _)) {
+                    push_delta(mut out, sebbuild.poe_types.STAT_RAGE_ON_HIT, v)
+                }
+            }
+        }
+        return
+    }
+    if std.text.contains(s, "Breaks ") && std.text.contains(s, "Armour on Hit") {
+        if parse_leading_f64(slice_str(s, 7u64, s.len())) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_ARMOUR_BREAK_FLAT, v)
+        }
+        return
+    }
+    if std.text.contains(s, "% increased Area of Effect for Attacks") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_INC_AOE, v)
+        }
+        return
+    }
+    if std.text.contains(s, "deal Damage ") && std.text.contains(s, "% faster")
+        && (std.text.contains(s, "Ignite") || std.text.contains(s, "Ignit"))
+    {
+        if find_pos(s, "deal Damage ") is .Some(idx) {
+            if parse_leading_f64(slice_str(s, idx + 12u64, s.len())) is .Some((v, _)) {
+                // Canonical StatId ONLY (FIX Bug #4: no duplicate `ignite_damage_faster_pct`).
+                push_delta(mut out, sebbuild.poe_types.STAT_IGNITE_FASTER_PCT, v)
+            }
+        }
+        return
+    }
+    if std.text.contains(s, "% increased Movement Speed") {
+        if parse_leading_f64(s) is .Some((v, _)) {
+            push_delta(mut out, sebbuild.poe_types.STAT_MOVE_SPEED, v)
+        }
+        return
+    }
+}
+
+priv fn default_base_def(name: str, item_class: str, req_lv: i32) -> sebbuild.poe_types.BaseItemDef {
+    sebbuild.poe_types.BaseItemDef {
+        id: 0u16,
+        base_name: name.clone(),
+        item_class: item_class.clone(),
+        req_lv: req_lv,
+        req_str: 0i32,
+        req_dex: 0i32,
+        req_int: 0i32,
+        base_armour: 0.0,
+        base_evasion: 0.0,
+        base_es: 0.0,
+        base_block: 0.0,
+        base_ms_pen: 0.0,
+        phys_min: 0.0,
+        phys_max: 0.0,
+        fire_min: 0.0,
+        fire_max: 0.0,
+        cold_min: 0.0,
+        cold_max: 0.0,
+        light_min: 0.0,
+        light_max: 0.0,
+        chaos_min: 0.0,
+        chaos_max: 0.0,
+        base_crit: 0.0,
+        base_aps: 0.0,
+        implicit_lines: [],
+        implicit_effects: [],
+    }
+}
+
+// ---------------------------------------------------------------------------
+// File reading helper (lossy UTF-8 for PoE2DB dumps)
+// ---------------------------------------------------------------------------
+priv fn read_text_lossy(path: str) -> Option<str> needs { std.sys.Fs } {
+    try {
+        let bytes = std.sys.Fs.read(path)?
+        .Some(std.text.from_utf8_lossy(bytes.view_of()))
+    } catch {
+        std.sys.IoError => .None
+    }
+}
+
+priv fn read_bytes_opt(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    try {
+        .Some(std.sys.Fs.read(path)?)
+    } catch {
+        std.sys.IoError => .None
+    }
+}
+
+priv fn non_empty_trimmed_lines(text: str) -> Vec<str> {
+    let raw = std.text.lines(text)
+    let out = Vec.new<str>()
+    for ln in raw {
+        let t = ln.trim()
+        if t.len() > 0u64 {
+            out.push(t)
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Priority-1 weapon `.txt` parser (Daggers, One Hand Swords, Two Hand Swords)
+// ---------------------------------------------------------------------------
+priv fn valid_base_name(s: str) -> bool {
+    let n = s.len()
+    if n < 3u64 || n > 42u64 {
+        return false
+    }
+    if !is_ascii_upper(s.byte(0u64)) {
+        return false
+    }
+    if has_any_digit(s) {
+        return false
+    }
+    if std.text.contains(s, ":") || std.text.contains(s, "{{{") {
+        return false
+    }
+    if std.text.starts_with(s, "Show Crafting")
+        || std.text.starts_with(s, "BaseItem")
+        || std.text.starts_with(s, "Requires")
+    {
+        return false
+    }
+    true
+}
+
+priv fn find_last_section_start(lines: [str], marker: str) -> Option<u64> {
+    let found: Option<u64> = .None
+    for i in 0u64..lines.len() {
+        if std.text.starts_with(lines[i], marker) {
+            found = .Some(i)
+        }
+    }
+    found
+}
+
+priv fn extract_section(lines: [str], marker: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let .Some(idx) = find_last_section_start(lines, marker) else {
+        return out
+    }
+    let start = idx + 1u64
+    for i in start..lines.len() {
+        let ln = lines[i]
+        if std.text.starts_with(ln, "Show Crafting") || std.text.starts_with(ln, "{{{") {
+            break
+        }
+        out.push(ln.clone())
+    }
+    out
+}
+
+priv fn parse_inline_dagger_header(line: str) -> Option<(str, str, f64, f64)> {
+    let dmg_types: [str; 5] = ["Physical", "Cold", "Fire", "Lightning", "Chaos"]
+    for dt in dmg_types {
+        let needle = std.text.concat(" ", std.text.concat(dt, " Damage:"))
+        let pos_opt: Option<u64> = find_pos(line, needle)
+        if pos_opt is .Some(pos) {
+            let name = slice_str(line, 0u64, pos).trim()
+            let rest = slice_str(line, pos + needle.len(), line.len()).trim()
+            if valid_base_name(name) {
+                if parse_range_pair(rest) is .Some((lo, hi)) {
+                    return .Some((name, dt.clone(), lo, hi))
+                }
+            }
+        }
+    }
+    .None
+}
+
+priv fn is_dmg_header_line(ln: str) -> bool {
+    std.text.starts_with(ln, "Physical Damage:")
+        || std.text.starts_with(ln, "Cold Damage:")
+        || std.text.starts_with(ln, "Fire Damage:")
+        || std.text.starts_with(ln, "Lightning Damage:")
+        || std.text.starts_with(ln, "Chaos Damage:")
+        || std.text.starts_with(ln, "Critical Hit Chance:")
+}
+
+priv fn parse_weapon_record(name: str, raw_lines: [str], cls_name: str) -> sebbuild.poe_types.BaseItemDef {
+    let toks = Vec.new<str>()
+    let tok_lines = Vec.new<u64>()
+    for li in 0u64..raw_lines.len() {
+        let parts = std.text.split_whitespace(raw_lines[li])
+        for p in parts {
+            toks.push(p.clone())
+            tok_lines.push(li)
+        }
+    }
+    let n = toks.len()
+    let phys_min: f64 = 0.0
+    let phys_max: f64 = 0.0
+    let cold_min: f64 = 0.0
+    let cold_max: f64 = 0.0
+    let fire_min: f64 = 0.0
+    let fire_max: f64 = 0.0
+    let light_min: f64 = 0.0
+    let light_max: f64 = 0.0
+    let chaos_min: f64 = 0.0
+    let chaos_max: f64 = 0.0
+    let crit: f64 = 5.0
+    let aps: f64 = 1.25
+    let req_lv = 1i32
+    let req_s = 0i32
+    let req_d = 0i32
+    let req_i = 0i32
+    let imp_toks = Vec.new<str>()
+    let imp_tok_lines = Vec.new<u64>()
+
+    let i = 0u64
+    while i < n {
+        let tok = toks[i]
+        if (tok == "Physical" || tok == "Cold" || tok == "Fire" || tok == "Lightning" || tok == "Chaos")
+            && i + 2u64 < n && toks[i + 1u64] == "Damage:"
+        {
+            if parse_range_pair(toks[i + 2u64]) is .Some((lo, hi)) {
+                if tok == "Physical" {
+                    phys_min = lo
+                    phys_max = hi
+                } else if tok == "Cold" {
+                    cold_min = lo
+                    cold_max = hi
+                } else if tok == "Fire" {
+                    fire_min = lo
+                    fire_max = hi
+                } else if tok == "Lightning" {
+                    light_min = lo
+                    light_max = hi
+                } else {
+                    chaos_min = lo
+                    chaos_max = hi
+                }
+                i = i + 3u64
+                continue
+            }
+            i = i + 2u64
+            continue
+        }
+        if tok == "Critical" && i + 3u64 < n && toks[i + 1u64] == "Hit" && toks[i + 2u64] == "Chance:" {
+            let cs = toks[i + 3u64]
+            if std.text.ends_with(cs, "%") {
+                if parse_f64_simple(slice_str(cs, 0u64, cs.len() - 1u64)) is .Some(v) {
+                    crit = v
+                }
+            }
+            i = i + 4u64
+            continue
+        }
+        if tok == "Attacks" && i + 3u64 < n && toks[i + 1u64] == "per" && toks[i + 2u64] == "Second:" {
+            if parse_f64_simple(toks[i + 3u64]) is .Some(v) {
+                aps = v
+            }
+            i = i + 4u64
+            continue
+        }
+        if tok == "Weapon" && i + 2u64 < n && toks[i + 1u64] == "Range:" {
+            i = i + 3u64
+            continue
+        }
+        if tok == "Requires:" {
+            let j = i + 1u64
+            while j < n {
+                let tj = toks[j]
+                if tj == "," {
+                    j = j + 1u64
+                    continue
+                }
+                if tj == "Level" && j + 1u64 < n {
+                    if parse_i32_simple(toks[j + 1u64]) is .Some(lv) {
+                        req_lv = lv
+                        j = j + 2u64
+                        continue
+                    }
+                }
+                if j + 1u64 < n && (toks[j + 1u64] == "Str" || toks[j + 1u64] == "Dex" || toks[j + 1u64] == "Int") {
+                    if parse_i32_simple(tj) is .Some(v) {
+                        let attr = toks[j + 1u64]
+                        if attr == "Str" {
+                            req_s = v
+                        } else if attr == "Dex" {
+                            req_d = v
+                        } else {
+                            req_i = v
+                        }
+                        j = j + 2u64
+                        continue
+                    }
+                }
+                break
+            }
+            i = j
+            continue
+        }
+        imp_toks.push(tok.clone())
+        imp_tok_lines.push(tok_lines[i])
+        i = i + 1u64
+    }
+
+    // Group implicit tokens back into clauses, keeping hidden markers separate.
+    let imp_lines = Vec.new<str>()
+    let imp_effects = Vec.new<sebbuild.poe_types.StatDelta>()
+    let non_hidden = std.bytes.Bytes.new()
+    let m = imp_toks.len()
+    let k = 0u64
+    while k < m {
+        let li = imp_tok_lines[k]
+        let seg_buf = std.bytes.Bytes.new()
+        while k < m && imp_tok_lines[k] == li {
+            if seg_buf.len() > 0u64 {
+                seg_buf.push_byte(32u8)
+            }
+            seg_buf.push_str(imp_toks[k])
+            k = k + 1u64
+        }
+        let seg = seg_buf.to_str() ?? ""
+        if std.text.starts_with(seg, "local weapon implicit hidden") {
+            if non_hidden.len() > 0u64 {
+                let nh = normalize_implicit_line(non_hidden.to_str() ?? "")
+                if nh.len() > 0u64 {
+                    imp_lines.push(nh.clone())
+                    parse_implicit_effects(nh, mut imp_effects)
+                }
+                non_hidden.clear()
+            }
+        } else {
+            if non_hidden.len() > 0u64 {
+                non_hidden.push_byte(32u8)
+            }
+            non_hidden.push_str(seg)
+        }
+    }
+    if non_hidden.len() > 0u64 {
+        let nh = normalize_implicit_line(non_hidden.to_str() ?? "")
+        if nh.len() > 0u64 {
+            let low = sebbuild.poe_types.norm_key(nh)
+            let final_ln = if std.text.starts_with(low, "local grants skill parry dagger") {
+                "Grants Skill: Parry Dagger while in Off Hand"
+            } else {
+                nh
+            }
+            imp_lines.push(final_ln.clone())
+            parse_implicit_effects(final_ln, mut imp_effects)
+        }
+    }
+
+    sebbuild.poe_types.BaseItemDef {
+        id: 0u16,
+        base_name: name.clone(),
+        item_class: cls_name.clone(),
+        req_lv: req_lv,
+        req_str: req_s,
+        req_dex: req_d,
+        req_int: req_i,
+        base_armour: 0.0,
+        base_evasion: 0.0,
+        base_es: 0.0,
+        base_block: 0.0,
+        base_ms_pen: 0.0,
+        phys_min: phys_min,
+        phys_max: phys_max,
+        fire_min: fire_min,
+        fire_max: fire_max,
+        cold_min: cold_min,
+        cold_max: cold_max,
+        light_min: light_min,
+        light_max: light_max,
+        chaos_min: chaos_min,
+        chaos_max: chaos_max,
+        base_crit: crit,
+        base_aps: aps,
+        implicit_lines: imp_lines,
+        implicit_effects: imp_effects,
+    }
+}
+
+priv fn parse_weapon_bases_from_text(text: str, cls_name: str) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let lines = non_empty_trimmed_lines(text)
+    let marker = std.text.concat(cls_name, " Item /")
+    let sec = extract_section(lines.view_of(), marker)
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    if sec.len() == 0u64 {
+        return out
+    }
+    let starts = Vec.new<u64>()
+    let names = Vec.new<str>()
+    let first_lines = Vec.new<str>()
+    if cls_name == "Daggers" {
+        for i in 0u64..sec.len() {
+            if parse_inline_dagger_header(sec[i]) is .Some((nm, dt, lo, hi)) {
+                starts.push(i)
+                names.push(nm)
+                let fl = std.text.concat(
+                    dt,
+                    std.text.concat(
+                        " Damage: ",
+                        std.text.concat(
+                            fmt_num_compact(lo),
+                            std.text.concat("-", fmt_num_compact(hi)),
+                        ),
+                    ),
+                )
+                first_lines.push(fl)
+            }
+        }
+    } else if cls_name == "Two Hand Swords" {
+        if sec.len() >= 2u64 {
+            for i in 0u64..(sec.len() - 1u64) {
+                let nm = sec[i]
+                if valid_base_name(nm) && is_dmg_header_line(sec[i + 1u64]) {
+                    starts.push(i)
+                    names.push(nm.clone())
+                    first_lines.push("")
+                }
+            }
+        }
+    } else {
+        if sec.len() >= 3u64 {
+            for i in 0u64..(sec.len() - 2u64) {
+                let nm = sec[i]
+                if valid_base_name(nm) {
+                    let nxt = sec[i + 1u64]
+                    let nxt2 = sec[i + 2u64]
+                    let ok_dmg = (nxt == "Physical" || nxt == "Cold" || nxt == "Fire"
+                        || nxt == "Lightning" || nxt == "Chaos") && nxt2 == "Damage:"
+                    let ok_crit = nxt == "Critical Hit" && nxt2 == "Chance:"
+                    if ok_dmg || ok_crit {
+                        starts.push(i)
+                        names.push(nm.clone())
+                        first_lines.push("")
+                    }
+                }
+            }
+        }
+    }
+    for k in 0u64..starts.len() {
+        let s_idx = starts[k]
+        let e_idx = if k + 1u64 < starts.len() { starts[k + 1u64] } else { sec.len() }
+        let chunk = Vec.new<str>()
+        if cls_name == "Daggers" {
+            chunk.push(first_lines[k].clone())
+        }
+        for j in (s_idx + 1u64)..e_idx {
+            chunk.push(sec[j].clone())
+        }
+        out.push(parse_weapon_record(names[k].clone(), chunk.view_of(), cls_name))
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Priority-1 ring `.txt` parser (`Rings.txt`)
+// ---------------------------------------------------------------------------
+priv fn is_ring_name(s: str) -> bool {
+    if s == "Ring" {
+        return true
+    }
+    if s.len() < 5u64 || !is_ascii_upper(s.byte(0u64)) {
+        return false
+    }
+    if !(std.text.ends_with(s, "Ring") || std.text.ends_with(s, "Hoop") || std.text.ends_with(s, "Signet")) {
+        return false
+    }
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if !(is_ascii_alpha(b) || b == 32u8 || b == 45u8 || b == 39u8) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn parse_ring_bases_from_text(text: str) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let lines = non_empty_trimmed_lines(text)
+    let sec = extract_section(lines.view_of(), "Rings Item /")
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    if sec.len() == 0u64 {
+        return out
+    }
+    let starts = Vec.new<u64>()
+    let names = Vec.new<str>()
+    for i in 0u64..sec.len() {
+        if is_ring_name(sec[i]) {
+            starts.push(i)
+            names.push(sec[i].clone())
+        }
+    }
+    for k in 0u64..starts.len() {
+        let s_idx = starts[k] + 1u64
+        let e_idx = if k + 1u64 < starts.len() { starts[k + 1u64] } else { sec.len() }
+        let req_lv = 1i32
+        let body = Vec.new<str>()
+        for j in s_idx..e_idx {
+            if !std.text.starts_with(sec[j], "{{{") {
+                body.push(sec[j].clone())
+            }
+        }
+        let idx = 0u64
+        if idx < body.len() && std.text.starts_with(body[idx], "Requires:") {
+            if std.text.contains(body[idx], "Level ") {
+                if find_pos(body[idx], "Level ") is .Some(pos) {
+                    if parse_leading_f64(slice_str(body[idx], pos + 6u64, body[idx].len())) is .Some((lv_f, _)) {
+                        req_lv = lv_f.to_i32()
+                    }
+                }
+                idx = idx + 1u64
+            } else if idx + 1u64 < body.len() && std.text.starts_with(body[idx + 1u64], "Level ") {
+                if parse_leading_f64(slice_str(body[idx + 1u64], 6u64, body[idx + 1u64].len())) is .Some((lv_f, _)) {
+                    req_lv = lv_f.to_i32()
+                }
+                idx = idx + 2u64
+            }
+        }
+        let raw_buf = std.bytes.Bytes.new()
+        for j in idx..body.len() {
+            if raw_buf.len() > 0u64 {
+                raw_buf.push_byte(32u8)
+            }
+            raw_buf.push_str(body[j])
+        }
+        let raw = (raw_buf.to_str() ?? "").trim()
+        let nm = names[k].clone()
+        if raw.len() == 0u64 {
+            if nm == "Ring" {
+                out.push(default_base_def("Ring", "Rings", 1i32))
+            }
+            continue
+        }
+        // Two implicits, which this text runs together. bases_1.0.json keeps them apart.
+        if sebbuild.poe_types.changes_affix_room(nm) { continue }
+        let norm = normalize_implicit_line(raw)
+        let imp_lines = Vec.new<str>()
+        let imp_effects = Vec.new<sebbuild.poe_types.StatDelta>()
+        if nm == "Prismatic Ring" {
+            imp_lines.push("+9% to all Elemental Resistances")
+            push_delta(mut imp_effects, sebbuild.poe_types.STAT_FIRE_RES, 9.0)
+            push_delta(mut imp_effects, sebbuild.poe_types.STAT_COLD_RES, 9.0)
+            push_delta(mut imp_effects, sebbuild.poe_types.STAT_LIGHT_RES, 9.0)
+        } else if nm == "Amethyst Ring" {
+            imp_lines.push("+11% to Chaos Resistance")
+            push_delta(mut imp_effects, sebbuild.poe_types.STAT_CHAOS_RES, 11.0)
+        } else {
+            imp_lines.push(norm.clone())
+            parse_implicit_effects(norm, mut imp_effects)
+        }
+        let b = default_base_def(nm, "Rings", req_lv)
+        b.implicit_lines = imp_lines
+        b.implicit_effects = imp_effects
+        out.push(b)
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Priority-1 full armour `.txt` parser (`Body_Armours.txt`, `Helmets.txt`, `Gloves.txt`, `Boots.txt`)
+// ---------------------------------------------------------------------------
+priv fn is_bad_armour_prefix(s: str) -> bool {
+    std.text.starts_with(s, "Str ")
+        || std.text.starts_with(s, "Dex ")
+        || std.text.starts_with(s, "Int ")
+        || std.text.starts_with(s, "Level ")
+        || std.text.starts_with(s, "Total ")
+        || std.text.starts_with(s, "Close ")
+        || std.text.starts_with(s, "Requires ")
+}
+
+priv fn parse_armour_bases_from_text(text: str, cls_name: str) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let lines = non_empty_trimmed_lines(text)
+    let n_lines = lines.len()
+    let starts = Vec.new<u64>()
+    if n_lines >= 3u64 {
+        for si in 1u64..(n_lines - 1u64) {
+            let lsi = lines[si]
+            if (lsi == "Armour" || lsi == "Evasion Rating" || lsi == "Energy Shield")
+                && lines[si + 1u64] == ":"
+            {
+                let nb = lines[si - 1u64]
+                if !(nb == ":" || nb == "," || nb == "BaseItem"
+                    || has_any_digit(nb)
+                    || nb.len() < 4u64
+                    || nb.len() > 42u64
+                    || is_bad_armour_prefix(nb))
+                {
+                    starts.push(si)
+                }
+            }
+        }
+    }
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    let seen = std.Set.new<str>()
+    for sp in 0u64..starts.len() {
+        let i = starts[sp]
+        let bname = lines[i - 1u64]
+        let ar: f64 = 0.0
+        let ev: f64 = 0.0
+        let es: f64 = 0.0
+        let ms_pen: f64 = 0.0
+        let req_lv: Option<i32> = .None
+        let req_s = 0i32
+        let req_d = 0i32
+        let req_i = 0i32
+        let j = i
+        let limit = if i + 28u64 < n_lines { i + 28u64 } else { n_lines }
+        while j < limit {
+            let ln = lines[j]
+            if ln == "Armour" && j + 2u64 < n_lines && lines[j + 1u64] == ":" {
+                if parse_f64_simple(lines[j + 2u64]) is .Some(v) {
+                    ar = v
+                    j = j + 3u64
+                    continue
+                }
+                break
+            }
+            if ln == "Evasion Rating" && j + 2u64 < n_lines && lines[j + 1u64] == ":" {
+                if parse_f64_simple(lines[j + 2u64]) is .Some(v) {
+                    ev = v
+                    j = j + 3u64
+                    continue
+                }
+                break
+            }
+            if ln == "Energy Shield" && j + 2u64 < n_lines && lines[j + 1u64] == ":" {
+                if parse_f64_simple(lines[j + 2u64]) is .Some(v) {
+                    es = v
+                    j = j + 3u64
+                    continue
+                }
+                break
+            }
+            if ln == "Base Movement Speed:" && j + 1u64 < n_lines {
+                if parse_f64_simple(lines[j + 1u64]) is .Some(v) {
+                    ms_pen = v * 100.0
+                }
+                j = j + 2u64
+                continue
+            }
+            if ln == "Runic Ward" && j + 2u64 < n_lines && lines[j + 1u64] == ":" {
+                j = j + 3u64
+                continue
+            }
+            if ln == "Requires:" {
+                let k = j + 1u64
+                let klim = if j + 12u64 < n_lines { j + 12u64 } else { n_lines }
+                while k < klim {
+                    let tok = lines[k]
+                    if std.text.starts_with(tok, "Level ") {
+                        if parse_i32_simple(slice_str(tok, 6u64, tok.len())) is .Some(lv) {
+                            req_lv = .Some(lv)
+                        }
+                    } else if std.text.ends_with(tok, " Str") {
+                        if parse_i32_simple(slice_str(tok, 0u64, tok.len() - 4u64)) is .Some(v) {
+                            req_s = v
+                        }
+                    } else if std.text.ends_with(tok, " Dex") {
+                        if parse_i32_simple(slice_str(tok, 0u64, tok.len() - 4u64)) is .Some(v) {
+                            req_d = v
+                        }
+                    } else if std.text.ends_with(tok, " Int") {
+                        if parse_i32_simple(slice_str(tok, 0u64, tok.len() - 4u64)) is .Some(v) {
+                            req_i = v
+                        }
+                    } else if tok == "," {
+                        // skip comma separator
+                    } else {
+                        break
+                    }
+                    k = k + 1u64
+                }
+                j = k
+                break
+            }
+            break
+        }
+        let total_def: f64 = ar + ev + es
+        let accept = total_def > 0.0
+            && !seen.contains_str(bname)
+            && (req_lv is .Some(_) || total_def <= 45.0)
+        if accept {
+            let next_start = if sp + 1u64 < starts.len() { starts[sp + 1u64] } else { n_lines }
+            let end_imp = if next_start > 1u64 { next_start - 1u64 } else { 0u64 }
+            let raw_imp = std.bytes.Bytes.new()
+            let k = j
+            while k < end_imp && k < n_lines {
+                let ln_k = lines[k]
+                if ln_k == "Show Crafting" || ln_k == "Close" || ln_k == "Ulaman"
+                    || ln_k == "Amanamu" || ln_k == "Kurgal" || ln_k == "Featherweight Boots"
+                    || ln_k == "Golden Visage" || ln_k == "Golden Bracers" || ln_k == "Golden Greaves"
+                    // Body_Armours.txt:3648,6217,8169. Ward-only and undefended bases
+                    // lack the header that otherwise terminates the preceding implicit.
+                    || ln_k == "Garment" || ln_k == "Runeforged Garment" || ln_k == "Runemastered Garment"
+                    // Gloves.txt:2372-2414. These scaling bases lack a fixed defence header.
+                    || ln_k == "Fists of Stone" || ln_k == "Runeforged Fists of Stone"
+                    || std.text.starts_with(ln_k, "Vaal Orb Corrupted Enchantment")
+                {
+                    break
+                }
+                if raw_imp.len() > 0u64 {
+                    raw_imp.push_byte(32u8)
+                }
+                raw_imp.push_str(ln_k)
+                k = k + 1u64
+            }
+            let raw_txt = (raw_imp.to_str() ?? "").trim()
+            let imp_lines = Vec.new<str>()
+            let imp_effects = Vec.new<sebbuild.poe_types.StatDelta>()
+            if raw_txt.len() > 0u64 {
+                let norm = normalize_implicit_line(raw_txt)
+                if std.text.contains(norm, "Can roll Ring Modifiers")
+                    && std.text.contains(norm, "Catalysts can be applied")
+                {
+                    imp_lines.push("Can roll Ring Modifiers")
+                    imp_lines.push("Catalysts can be applied to this item")
+                } else {
+                    imp_lines.push(norm.clone())
+                    parse_implicit_effects(norm, mut imp_effects)
+                }
+            }
+            seen.insert(bname.clone())
+            let lv_val = req_lv ?? 1i32
+            out.push(sebbuild.poe_types.BaseItemDef {
+                id: 0u16,
+                base_name: bname.clone(),
+                item_class: cls_name.clone(),
+                req_lv: lv_val,
+                req_str: req_s,
+                req_dex: req_d,
+                req_int: req_i,
+                base_armour: ar,
+                base_evasion: ev,
+                base_es: es,
+                base_block: 0.0,
+                base_ms_pen: ms_pen,
+                phys_min: 0.0,
+                phys_max: 0.0,
+                fire_min: 0.0,
+                fire_max: 0.0,
+                cold_min: 0.0,
+                cold_max: 0.0,
+                light_min: 0.0,
+                light_max: 0.0,
+                chaos_min: 0.0,
+                chaos_max: 0.0,
+                base_crit: 0.0,
+                base_aps: 0.0,
+                implicit_lines: imp_lines,
+                implicit_effects: imp_effects,
+            })
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Ascendancy skill owner map (`tree-1.0.0.json` + fallback dict)
+// ---------------------------------------------------------------------------
+priv fn insert_fallback_asc_owners(mut owners: std.Map<str, str>) {
+    owners.insert("Elemental Expression", "Monk2")
+    owners.insert("Unbound Avatar", "Monk2")
+    owners.insert("Into the Breach", "Monk3")
+    owners.insert("Herald of Chayula", "Monk3")
+    owners.insert("Dreamer's Wrath", "Monk3")
+    owners.insert("Archon of Chayula", "Monk3")
+    owners.insert("Void Illusion", "Monk3")
+    owners.insert("Keeper of the Flame", "Monk3")
+    owners.insert("Dreamer's Path", "Monk3")
+    owners.insert("Hollow Focus", "Monk1")
+    owners.insert("Hollow Resonance", "Monk1")
+    owners.insert("Hollow Form", "Monk1")
+    owners.insert("Blessing of Lunaris", "Monk1")
+}
+
+priv fn extract_granted_skill_name(stat: str) -> Option<str> {
+    let .Some(pos) = find_pos(stat, "Grants Skill:") else { return .None }
+    let rest = slice_str(stat, pos + 13u64, stat.len())
+    let brace_l = find_pos(rest, "{")
+    let brace_r = find_pos(rest, "}")
+    match (brace_l, brace_r) {
+        (.Some(l), .Some(r)) if r > l + 1u64 => {
+            .Some(slice_str(rest, l + 1u64, r).trim())
+        }
+        _ => .None,
+    }
+}
+
+priv fn load_ascendancy_skill_owners(tree_json_path: str) -> std.Map<str, str> needs { std.sys.Fs } {
+    let owners = std.Map.new<str, str>()
+    insert_fallback_asc_owners(mut owners)
+    let .Some(raw_bytes) = read_bytes_opt(tree_json_path) else {
+        return owners
+    }
+    let cur_res = try {
+        let root = std.json.Cursor.new(raw_bytes.view_of())
+        let nodes_opt = root.get_field("nodes")?
+        if nodes_opt is .Some(nodes_cur_imm) {
+            let nodes_cur = nodes_cur_imm
+            while nodes_cur.next_field()? is .Some(fld) {
+                let nc = fld.value
+                let asc_opt: Option<str> = try { nc.opt_str("ascendancyId")? } catch { std.json.Bad => Option.None }
+                if asc_opt is .Some(asc) {
+                    if asc.len() > 0u64 {
+                        let stats_opt: Option<std.json.Cursor> = try { nc.get_field("stats")? } catch { std.json.Bad => Option.None }
+                        if stats_opt is .Some(stats_cur_imm) {
+                            let stats_cur = stats_cur_imm
+                            while stats_cur.next_elem()? is .Some(sc) {
+                                let st_opt: Option<str> = try { Option.Some(sc.as_str()?) } catch { std.json.Bad => Option.None }
+                                if st_opt is .Some(st) {
+                                    if extract_granted_skill_name(st) is .Some(sk_name) {
+                                        owners.insert(sk_name, asc.clone())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        true
+    } catch {
+        std.json.Bad => false
+    }
+    let _ = cur_res
+    owners
+}
+
+// ---------------------------------------------------------------------------
+// Market quotes loader (`market_snapshot_1.0.json` canonical,
+// `special_variant_market_2026-12-16.json` fallback)
+// ---------------------------------------------------------------------------
+priv fn load_unique_price_section_into(
+    path: str,
+    section_key: str,
+    mut out: std.Map<str, f64>,
+) needs { std.sys.Fs } {
+    let .Some(raw_bytes) = read_bytes_opt(path) else {
+        return
+    }
+    let _ok = try {
+        let root = std.json.Cursor.new(raw_bytes.view_of())
+        if root.get_field(section_key)? is .Some(sec_cur_imm) {
+            let sec_cur = sec_cur_imm
+            while sec_cur.next_field()? is .Some(fld) {
+                let uname = std.json.key_str(fld.key_raw)?
+                let pv_opt: Option<f64> = try { fld.value.opt_f64("price_div")? } catch { std.json.Bad => Option.None }
+                if pv_opt is .Some(pv) {
+                    if std.f64.is_finite(pv) && pv > 0.0 {
+                        out.insert(uname, pv)
+                    }
+                }
+            }
+        }
+        true
+    } catch {
+        std.json.Bad => false
+    }
+}
+
+priv fn load_unique_market_prices(poe2db_dir: str) -> std.Map<str, f64> needs { std.sys.Fs } {
+    let out = std.Map.new<str, f64>()
+    // Load older snapshot first as fallback, then overlay canonical `market_snapshot_1.0.json`
+    // so catalog prices match `poe_economy`'s `unique_prices_live` precedence.
+    let sv_path = std.path.join(poe2db_dir, "special_variant_market_2026-12-16.json")
+    load_unique_price_section_into(sv_path, "base_uniques", mut out)
+    let ms_path = std.path.join(poe2db_dir, "market_snapshot_1.0.json")
+    load_unique_price_section_into(ms_path, "uniques", mut out)
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Available `mods_json/*.json` table set (zero syscalls at query time)
+// ---------------------------------------------------------------------------
+priv fn load_mod_tables_set(poe2db_dir: str) -> std.Set<str> needs { std.sys.Fs } {
+    let s = std.Set.new<str>()
+    let mods_dir = std.path.join(poe2db_dir, "mods_json")
+    let ok = try {
+        let entries = std.fs_ops.walk_dir(mods_dir)?
+        for e in entries {
+            let nm_opt: Option<str> = try { Option.Some(std.path.file_name(e.path)?) } catch { std.NotFound => Option.None }
+            if nm_opt is .Some(nm) {
+                if std.text.ends_with(nm, ".json") {
+                    s.insert(slice_str(nm, 0u64, nm.len() - 5u64))
+                }
+            }
+        }
+        true
+    } catch {
+        std.sys.IoError => false
+    }
+    let _ = ok
+    s
+}
+
+// ---------------------------------------------------------------------------
+// `bases_1.0.json` loader + merge/reconciliation
+// ---------------------------------------------------------------------------
+priv fn cursor_f64_or0(c: std.json.Cursor, key: str) -> f64 {
+    try { c.f64_or(key, 0.0)? } catch { std.json.Bad => 0.0 }
+}
+
+priv fn cursor_i32_or0(c: std.json.Cursor, key: str) -> i32 {
+    try { c.i64_or(key, 0i64)?.to_i32() } catch { std.json.Bad => 0i32 }
+}
+
+priv fn cursor_str_or_empty(c: std.json.Cursor, key: str) -> str {
+    let opt: Option<str> = try { c.opt_str(key)? } catch { std.json.Bad => Option.None }
+    opt ?? ""
+}
+
+priv fn is_reconciled_101_body_armour(bname: str) -> bool {
+    bname == "Conqueror Plate" || bname == "Runeforged Conqueror Plate"
+        || bname == "Belted Coat" || bname == "Runeforged Belted Coat"
+        || bname == "Arcane Raiment" || bname == "Runeforged Arcane Raiment"
+        || bname == "Glorious Plate" || bname == "Runeforged Glorious Plate"
+        || bname == "Exquisite Vest" || bname == "Runeforged Exquisite Vest"
+        || bname == "Havoc Raiment" || bname == "Runeforged Havoc Raiment"
+        || bname == "Corvus Mantle" || bname == "Runeforged Corvus Mantle"
+        || bname == "Tournament Mail" || bname == "Runeforged Tournament Mail"
+        || bname == "Umbral Garb" || bname == "Runeforged Umbral Garb"
+        || bname == "Heroic Armour" || bname == "Runeforged Heroic Armour"
+        || bname == "Revered Vestments" || bname == "Runeforged Revered Vestments"
+        || bname == "Reckoner Jacket" || bname == "Runeforged Reckoner Jacket"
+}
+
+priv fn upsert_base(
+    mut map: std.Map<str, sebbuild.poe_types.BaseItemDef>,
+    move b: sebbuild.poe_types.BaseItemDef,
+) {
+    let key = b.base_name.clone()
+    map.insert(key, move b)
+}
+
+priv fn insert_if_absent(
+    mut map: std.Map<str, sebbuild.poe_types.BaseItemDef>,
+    move b: sebbuild.poe_types.BaseItemDef,
+) {
+    if !map.contains_str(b.base_name) {
+        let key = b.base_name.clone()
+        map.insert(key, move b)
+    }
+}
+
+priv fn add_canonical_extra_bases(mut map: std.Map<str, sebbuild.poe_types.BaseItemDef>) {
+    // Unset Ring
+    let unset = default_base_def("Unset Ring", "Rings", 44i32)
+    unset.implicit_lines.push("Grants 1 additional Skill Slot")
+    push_delta(mut unset.implicit_effects, sebbuild.poe_types.STAT_EXTRA_SKILL_SLOTS, 1.0)
+    upsert_base(mut map, move unset)
+
+    // Prismatic Ring
+    let pris = default_base_def("Prismatic Ring", "Rings", 35i32)
+    pris.implicit_lines.push("+9% to all Elemental Resistances")
+    push_delta(mut pris.implicit_effects, sebbuild.poe_types.STAT_FIRE_RES, 9.0)
+    push_delta(mut pris.implicit_effects, sebbuild.poe_types.STAT_COLD_RES, 9.0)
+    push_delta(mut pris.implicit_effects, sebbuild.poe_types.STAT_LIGHT_RES, 9.0)
+    upsert_base(mut map, move pris)
+
+    // Amethyst Ring
+    let ameth = default_base_def("Amethyst Ring", "Rings", 20i32)
+    ameth.implicit_lines.push("+11% to Chaos Resistance")
+    push_delta(mut ameth.implicit_effects, sebbuild.poe_types.STAT_CHAOS_RES, 11.0)
+    upsert_base(mut map, move ameth)
+
+    // Sanctuary Sword
+    let sanct = default_base_def("Sanctuary Sword", "One Hand Swords", 10i32)
+    sanct.req_str = 11i32
+    sanct.req_dex = 15i32
+    sanct.phys_min = 10.0
+    sanct.phys_max = 17.0
+    sanct.base_crit = 5.0
+    sanct.base_aps = 1.45
+    upsert_base(mut map, move sanct)
+
+    // Starter & utility bases
+    let anemic = default_base_def("Anemic Flask", "Mana Flasks", 60i32)
+    anemic.implicit_lines.push("No Mana Recovery")
+    upsert_base(mut map, move anemic)
+
+    // Topaz Charm req_lv aligned to `bases_1.0.json` (5, NOT 12).
+    let topaz = default_base_def("Topaz Charm", "Charms", 5i32)
+    topaz.implicit_lines.push("Used when you take Lightning damage from a Hit")
+    upsert_base(mut map, move topaz)
+
+    let wicker = default_base_def("Wicker Tiara", "Helmets", 10i32)
+    wicker.req_int = 17i32
+    wicker.base_es = 29.0
+    upsert_base(mut map, move wicker)
+
+    let gauze = default_base_def("Gauze Wraps", "Gloves", 4i32)
+    gauze.req_dex = 6i32
+    gauze.req_int = 6i32
+    gauze.base_evasion = 9.0
+    gauze.base_es = 6.0
+    upsert_base(mut map, move gauze)
+
+    let laced = default_base_def("Laced Boots", "Boots", 11i32)
+    laced.req_dex = 17i32
+    laced.base_evasion = 47.0
+    upsert_base(mut map, move laced)
+
+    let bs_amu = default_base_def("Bloodstone Amulet", "Amulets", 18i32)
+    bs_amu.implicit_lines.push("+35 to maximum Life")
+    push_delta(mut bs_amu.implicit_effects, sebbuild.poe_types.STAT_LIFE_FLAT, 35.0)
+    upsert_base(mut map, move bs_amu)
+
+    let crim_amu = default_base_def("Crimson Amulet", "Amulets", 1i32)
+    crim_amu.implicit_lines.push("3 Life Regeneration per second")
+    push_delta(mut crim_amu.implicit_effects, sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, 3.0)
+    upsert_base(mut map, move crim_amu)
+
+    let lapis = default_base_def("Lapis Amulet", "Amulets", 8i32)
+    lapis.implicit_lines.push("+14 to Intelligence")
+    push_delta(mut lapis.implicit_effects, sebbuild.poe_types.STAT_INT, 14.0)
+    upsert_base(mut map, move lapis)
+
+    let jade = default_base_def("Jade Amulet", "Amulets", 8i32)
+    jade.implicit_lines.push("+14 to Dexterity")
+    push_delta(mut jade.implicit_effects, sebbuild.poe_types.STAT_DEX, 14.0)
+    upsert_base(mut map, move jade)
+
+    let rawhide = default_base_def("Rawhide Belt", "Belts", 1i32)
+    rawhide.implicit_lines.push("Has 1 Charm Slot")
+    rawhide.implicit_lines.push("35% increased Life Recovery from Flasks")
+    upsert_base(mut map, move rawhide)
+
+    upsert_base(mut map, default_base_def("Iron Ring", "Rings", 1i32))
+
+    // Only legacy placeholders without a GGPK record belong here. Use
+    // bases_1.0.json for the rest (e.g. Gemini Bow:10194, Gothic Quarterstaff:11060).
+    let hatch = default_base_def("Rusted Hatchet", "One Hand Axes", 1i32)
+    hatch.phys_min = 7.0
+    hatch.phys_max = 13.0
+    hatch.base_crit = 5.0
+    hatch.base_aps = 1.45
+    upsert_base(mut map, move hatch)
+
+    let saxe = default_base_def("Stone Axe", "Two Hand Axes", 1i32)
+    saxe.phys_min = 12.0
+    saxe.phys_max = 23.0
+    saxe.base_crit = 5.0
+    saxe.base_aps = 1.20
+    upsert_base(mut map, move saxe)
+
+    let nfist = default_base_def("Nailed Fist", "Claws", 1i32)
+    nfist.phys_min = 5.0
+    nfist.phys_max = 11.0
+    nfist.base_crit = 7.0
+    nfist.base_aps = 1.60
+    upsert_base(mut map, move nfist)
+}
+
+priv fn add_flask_charm_overrides(mut map: std.Map<str, sebbuild.poe_types.BaseItemDef>) {
+    upsert_base(mut map, default_base_def("Lesser Life Flask", "Life Flasks", 1i32))
+    upsert_base(mut map, default_base_def("Medium Life Flask", "Life Flasks", 4i32))
+    upsert_base(mut map, default_base_def("Greater Life Flask", "Life Flasks", 10i32))
+    upsert_base(mut map, default_base_def("Giant Life Flask", "Life Flasks", 23i32))
+    upsert_base(mut map, default_base_def("Gargantuan Life Flask", "Life Flasks", 40i32))
+    upsert_base(mut map, default_base_def("Transcendent Life Flask", "Life Flasks", 50i32))
+    upsert_base(mut map, default_base_def("Ultimate Life Flask", "Life Flasks", 60i32))
+
+    upsert_base(mut map, default_base_def("Lesser Mana Flask", "Mana Flasks", 1i32))
+    upsert_base(mut map, default_base_def("Medium Mana Flask", "Mana Flasks", 4i32))
+    upsert_base(mut map, default_base_def("Greater Mana Flask", "Mana Flasks", 10i32))
+    upsert_base(mut map, default_base_def("Giant Mana Flask", "Mana Flasks", 23i32))
+    upsert_base(mut map, default_base_def("Gargantuan Mana Flask", "Mana Flasks", 40i32))
+    upsert_base(mut map, default_base_def("Transcendent Mana Flask", "Mana Flasks", 50i32))
+    upsert_base(mut map, default_base_def("Ultimate Mana Flask", "Mana Flasks", 60i32))
+
+    let anemic = default_base_def("Anemic Flask", "Mana Flasks", 60i32)
+    anemic.implicit_lines.push("No Mana Recovery")
+    upsert_base(mut map, move anemic)
+
+    let thawing = default_base_def("Thawing Charm", "Charms", 12i32)
+    thawing.implicit_lines.push("Used when you become Frozen")
+    upsert_base(mut map, move thawing)
+
+    let stone = default_base_def("Stone Charm", "Charms", 8i32)
+    stone.implicit_lines.push("Used when you become Stunned")
+    upsert_base(mut map, move stone)
+
+    let staunch = default_base_def("Staunching Charm", "Charms", 18i32)
+    staunch.implicit_lines.push("Used when you start Bleeding")
+    upsert_base(mut map, move staunch)
+
+    // Topaz Charm req_lv aligned to `bases_1.0.json` (5, NOT 12).
+    let topaz = default_base_def("Topaz Charm", "Charms", 5i32)
+    topaz.implicit_lines.push("Used when you take Lightning damage from a Hit")
+    upsert_base(mut map, move topaz)
+}
+
+priv fn merge_bases_json(
+    mut map: std.Map<str, sebbuild.poe_types.BaseItemDef>,
+    poe2db_dir: str,
+) needs { std.sys.Fs } {
+    let p = std.path.join(poe2db_dir, "bases_1.0.json")
+    let .Some(raw_bytes) = read_bytes_opt(p) else {
+        return
+    }
+    let _ok = try {
+        let root = std.json.Cursor.new(raw_bytes.view_of())
+        let bmap_opt = root.get_field("bases")?
+        let bmap = bmap_opt ?? root
+        while bmap.next_field()? is .Some(fld) {
+            let bname = std.json.key_str(fld.key_raw)?
+            let rec = fld.value
+            let idx_opt = map.index_of_str_opt(bname)
+            if idx_opt is .Some(idx) {
+                // Both names occur twice (Body_Armours.txt:4802,7151 and
+                // Helmets.txt:3757,4038). The item DB keys by name and uses
+                // the second variant, so use its requirements and defences.
+                let duplicate_variant = bname == "Runeforged Fur Plate" || bname == "Runeforged Gladiatorial Helm"
+                let r_lv = cursor_i32_or0(rec, "req_lv")
+                let r_ar = cursor_f64_or0(rec, "base_armour")
+                let upd_req = is_reconciled_101_body_armour(bname)
+                let r_str = cursor_i32_or0(rec, "req_str")
+                let r_dex = cursor_i32_or0(rec, "req_dex")
+                let r_int = cursor_i32_or0(rec, "req_int")
+                let r_ev = cursor_f64_or0(rec, "base_evasion")
+                let r_es = cursor_f64_or0(rec, "base_es")
+                let cmin = cursor_f64_or0(rec, "cold_min")
+                let cmax = cursor_f64_or0(rec, "cold_max")
+                let fmin = cursor_f64_or0(rec, "fire_min")
+                let fmax = cursor_f64_or0(rec, "fire_max")
+                let lmin = cursor_f64_or0(rec, "lightning_min")
+                let lmax = cursor_f64_or0(rec, "lightning_max")
+                let chmin = cursor_f64_or0(rec, "chaos_min")
+                let chmax = cursor_f64_or0(rec, "chaos_max")
+                let is_exq = bname == "Runeforged Exquisite Vest"
+                map.with_value_mut(idx, { (mut cur: sebbuild.poe_types.BaseItemDef) -> () =>
+                    if upd_req || duplicate_variant {
+                        cur.req_str = r_str
+                        cur.req_dex = r_dex
+                        cur.req_int = r_int
+                        if duplicate_variant {
+                            cur.req_lv = r_lv
+                            cur.base_armour = r_ar
+                        }
+                        if is_exq || duplicate_variant {
+                            cur.base_evasion = r_ev
+                            cur.base_es = r_es
+                        }
+                    }
+                    if cmax > 0.0 && cur.cold_max <= 0.0 {
+                        cur.cold_min = cmin
+                        cur.cold_max = cmax
+                    }
+                    if fmax > 0.0 && cur.fire_max <= 0.0 {
+                        cur.fire_min = fmin
+                        cur.fire_max = fmax
+                    }
+                    if lmax > 0.0 && cur.light_max <= 0.0 {
+                        cur.light_min = lmin
+                        cur.light_max = lmax
+                    }
+                    if chmax > 0.0 && cur.chaos_max <= 0.0 {
+                        cur.chaos_min = chmin
+                        cur.chaos_max = chmax
+                    }
+                })
+                continue
+            }
+            // Check implicit_lines before inserting new base
+            let imp_lines = Vec.new<str>()
+            let imp_effects = Vec.new<sebbuild.poe_types.StatDelta>()
+            let disallowed = false
+            let imp_cur_opt: Option<std.json.Cursor> = try { rec.get_field("implicit_lines")? } catch { std.json.Bad => Option.None }
+            if imp_cur_opt is .Some(icur_imm) {
+                let icur = icur_imm
+                while icur.next_elem()? is .Some(el) {
+                    let raw_ln_opt: Option<str> = try { Option.Some(el.as_str()?) } catch { std.json.Bad => Option.None }
+                    if raw_ln_opt is .Some(raw_ln) {
+                        if std.text.contains(raw_ln, "{variant:")
+                            || ((std.text.contains(raw_ln, "Modifier allowed") || std.text.contains(raw_ln, "Modifiers allowed"))
+                                && !sebbuild.poe_types.changes_affix_room(bname))
+                        {
+                            disallowed = true
+                            break
+                        }
+                        if raw_ln.len() == 0u64 || is_raw_ggpk_hidden_implicit(raw_ln) {
+                            continue
+                        }
+                        let mid = replace_paren_ranges(raw_ln.trim())
+                        imp_lines.push(mid.clone())
+                        parse_implicit_effects(mid, mut imp_effects)
+                    }
+                }
+            }
+            if disallowed {
+                continue
+            }
+            let name_val = cursor_str_or_empty(rec, "name")
+            let final_name = if name_val.len() > 0u64 { name_val } else { bname.clone() }
+            let b = sebbuild.poe_types.BaseItemDef {
+                id: 0u16,
+                base_name: final_name,
+                item_class: cursor_str_or_empty(rec, "item_class"),
+                req_lv: cursor_i32_or0(rec, "req_lv"),
+                req_str: cursor_i32_or0(rec, "req_str"),
+                req_dex: cursor_i32_or0(rec, "req_dex"),
+                req_int: cursor_i32_or0(rec, "req_int"),
+                base_armour: cursor_f64_or0(rec, "base_armour"),
+                base_evasion: cursor_f64_or0(rec, "base_evasion"),
+                base_es: cursor_f64_or0(rec, "base_es"),
+                base_block: cursor_f64_or0(rec, "base_block"),
+                base_ms_pen: cursor_f64_or0(rec, "base_ms_pen"),
+                phys_min: cursor_f64_or0(rec, "phys_min"),
+                phys_max: cursor_f64_or0(rec, "phys_max"),
+                fire_min: cursor_f64_or0(rec, "fire_min"),
+                fire_max: cursor_f64_or0(rec, "fire_max"),
+                cold_min: cursor_f64_or0(rec, "cold_min"),
+                cold_max: cursor_f64_or0(rec, "cold_max"),
+                light_min: cursor_f64_or0(rec, "lightning_min"),
+                light_max: cursor_f64_or0(rec, "lightning_max"),
+                chaos_min: cursor_f64_or0(rec, "chaos_min"),
+                chaos_max: cursor_f64_or0(rec, "chaos_max"),
+                base_crit: cursor_f64_or0(rec, "base_crit"),
+                base_aps: cursor_f64_or0(rec, "base_aps"),
+                implicit_lines: imp_lines,
+                implicit_effects: imp_effects,
+            }
+            map.insert(bname, move b)
+        }
+        true
+    } catch {
+        std.json.Bad => false
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Base ranking & pre-sorted index builders
+// ---------------------------------------------------------------------------
+pub fn weapon_base_avg_hit_dps(b: sebbuild.poe_types.BaseItemDef) -> f64 {
+    let avg_dmg: f64 = 0.5 * (
+        (b.phys_min + b.phys_max)
+        + (b.cold_min + b.cold_max)
+        + (b.fire_min + b.fire_max)
+        + (b.light_min + b.light_max)
+        + (b.chaos_min + b.chaos_max)
+    )
+    let crit_mult: f64 = 1.0 + b.base_crit / 100.0
+    avg_dmg * b.base_aps * crit_mult
+}
+
+pub fn base_def_tag(b: sebbuild.poe_types.BaseItemDef) -> str {
+    let has_ar = b.base_armour > 0.0
+    let has_ev = b.base_evasion > 0.0
+    let has_es = b.base_es > 0.0
+    if has_ar && has_ev && has_es { "str_dex_int" }
+    else if has_ar && has_ev { "str_dex" }
+    else if has_ar && has_es { "str_int" }
+    else if has_ev && has_es { "dex_int" }
+    else if has_ar { "str" }
+    else if has_ev { "dex" }
+    else if has_es { "int" }
+    else { "" }
+}
+
+pub fn archetype_matches(b: sebbuild.poe_types.BaseItemDef, archetype: str) -> bool {
+    let a = sebbuild.poe_types.norm_key(archetype)
+    if a == "ar" || a == "str" {
+        b.base_armour > 0.0 && b.base_evasion == 0.0 && b.base_es == 0.0
+    } else if a == "ev" || a == "dex" {
+        b.base_evasion > 0.0 && b.base_armour == 0.0 && b.base_es == 0.0
+    } else if a == "es" || a == "int" {
+        b.base_es > 0.0 && b.base_armour == 0.0 && b.base_evasion == 0.0
+    } else if a == "ev_es" || a == "dex_int" {
+        b.base_evasion > 0.0 && b.base_es > 0.0
+    } else if a == "ar_ev" || a == "str_dex" {
+        b.base_armour > 0.0 && b.base_evasion > 0.0
+    } else if a == "ar_es" || a == "str_int" {
+        b.base_armour > 0.0 && b.base_es > 0.0
+    } else {
+        true
+    }
+}
+
+// Match the base's own defence tag, never the build's preferred archetype.
+// mods_json/Shields_{str,str_dex,str_int}.json are distinct affix pools.
+pub fn rare_mod_table(b: sebbuild.poe_types.BaseItemDef) -> str {
+    let cls = b.item_class
+    let prefix = std.text.replace(cls, " ", "_")
+    if sebbuild.poe_items.is_weapon_class(cls) || cls == "Quivers"
+        || cls == "Amulets" || cls == "Rings" || cls == "Belts" { return prefix }
+    if cls == "Bucklers" { return "Bucklers_dex" }
+    if cls == "Foci" { return "Foci_int" }
+    let tag = base_def_tag(b)
+    if tag.is_empty() { return "" }
+    "${prefix}_${tag}"
+}
+
+pub fn has_mod_table(mod_tables: std.Set<str>, b: sebbuild.poe_types.BaseItemDef) -> bool {
+    let tbl = rare_mod_table(b)
+    mod_tables.contains_str(tbl) && sebbuild.poe_items.validate_mod_table_for_base(tbl, b)
+}
+
+priv fn cmp_f64_desc(a: f64, b: f64) -> std.Ordering {
+    if a > b { .Less }
+    else if a < b { .Greater }
+    else { .Equal }
+}
+
+priv fn cmp_i32_desc(a: i32, b: i32) -> std.Ordering {
+    if a > b { .Less }
+    else if a < b { .Greater }
+    else { .Equal }
+}
+
+priv fn build_weapon_index(
+    bases: [sebbuild.poe_types.BaseItemDef],
+    unsupported: std.Set<str>,
+    mod_tables: std.Set<str>,
+) -> std.Map<str, Vec<u16>> {
+    let idx_map = std.Map.new<str, Vec<u16>>()
+    for b in bases {
+        if !sebbuild.poe_items.is_weapon_class(b.item_class) || unsupported.contains_str(b.base_name)
+            || !has_mod_table(mod_tables, b) { continue }
+        let k = b.item_class.clone()
+        idx_map.push_entry(k, b.id)
+    }
+    let keys = idx_map.keys()
+    for k in keys {
+        if idx_map.index_of_str_opt(k) is .Some(pos) {
+            idx_map.with_value_mut(pos, { (mut vec: Vec<u16>) -> () =>
+                vec.sort_by({ (a: u16, b: u16) -> std.Ordering =>
+                    let ba = bases[a.to_u64()]
+                    let bb = bases[b.to_u64()]
+                    let da = weapon_base_avg_hit_dps(ba)
+                    let db = weapon_base_avg_hit_dps(bb)
+                    let c1 = cmp_f64_desc(da, db)
+                    if c1 != .Equal { return c1 }
+                    let c2 = cmp_i32_desc(ba.req_lv, bb.req_lv)
+                    if c2 != .Equal { return c2 }
+                    std.text.cmp(bb.base_name, ba.base_name)
+                })
+            })
+        }
+    }
+    idx_map
+}
+
+priv fn build_armour_index(
+    bases: [sebbuild.poe_types.BaseItemDef],
+    unsupported: std.Set<str>,
+    mod_tables: std.Set<str>,
+) -> std.Map<str, Vec<u16>> {
+    let idx_map = std.Map.new<str, Vec<u16>>()
+    let slots: [str; 11] = [
+        "Body Armours", "Helmets", "Gloves", "Boots", "Amulets", "Rings", "Belts",
+        "Shields", "Bucklers", "Foci", "Quivers"
+    ]
+    let archs: [str; 7] = ["ar", "ev", "es", "ev_es", "ar_ev", "ar_es", "any"]
+    for cls in slots {
+        let pool = Vec.new<u16>()
+        for b in bases {
+            if b.item_class != cls {
+                continue
+            }
+            if unsupported.contains_str(b.base_name) { continue }
+            if !has_mod_table(mod_tables, b) {
+                continue
+            }
+            pool.push(b.id)
+        }
+        for arch in archs {
+            let bucket = Vec.new<u16>()
+            for id in pool {
+                if arch == "any" || archetype_matches(bases[id.to_u64()], arch) {
+                    bucket.push(id)
+                }
+            }
+            bucket.sort_by({ (a: u16, b: u16) -> std.Ordering =>
+                let ba = bases[a.to_u64()]
+                let bb = bases[b.to_u64()]
+                if arch == "es" {
+                    let c1 = cmp_i32_desc(ba.req_lv, bb.req_lv)
+                    if c1 != .Equal { return c1 }
+                    let c2 = cmp_f64_desc(ba.base_es, bb.base_es)
+                    if c2 != .Equal { return c2 }
+                    cmp_f64_desc(ba.base_evasion + ba.base_armour, bb.base_evasion + bb.base_armour)
+                } else if arch == "ev_es" {
+                    let sa: f64 = ba.base_armour + ba.base_evasion + ba.base_es * 2.5
+                    let sb: f64 = bb.base_armour + bb.base_evasion + bb.base_es * 2.5
+                    let c1 = cmp_f64_desc(sa, sb)
+                    if c1 != .Equal { return c1 }
+                    cmp_i32_desc(ba.req_lv, bb.req_lv)
+                } else {
+                    let c1 = cmp_i32_desc(ba.req_lv, bb.req_lv)
+                    if c1 != .Equal { return c1 }
+                    let sa: f64 = ba.base_armour + ba.base_evasion + ba.base_es * 2.5
+                    let sb: f64 = bb.base_armour + bb.base_evasion + bb.base_es * 2.5
+                    cmp_f64_desc(sa, sb)
+                }
+            })
+            let key = std.text.concat(cls, std.text.concat("|", arch))
+            idx_map.insert(key, move bucket)
+        }
+    }
+    idx_map
+}
+
+// ---------------------------------------------------------------------------
+// Public Catalog constructor & accessors
+// ---------------------------------------------------------------------------
+pub fn load_catalog(root: str) -> Catalog needs { std.sys.Fs } {
+    let paths = sebbuild.poe_types.repo_paths(root)
+    let raw_map = std.Map.new<str, sebbuild.poe_types.BaseItemDef>()
+
+    // 1. Canonical extra bases (campaign, uniques, cross-class starters)
+    add_canonical_extra_bases(mut raw_map)
+
+    // 2. Priority-1 weapon `.txt` bases (first record wins for duplicate names)
+    let weap_files: [(str, str); 3] = [
+        ("Daggers", "Daggers.txt"),
+        ("Two Hand Swords", "Two_Hand_Swords.txt"),
+        ("One Hand Swords", "One_Hand_Swords.txt"),
+    ]
+    let parsed_weapons = std.Map.new<str, sebbuild.poe_types.BaseItemDef>()
+    for (cls_name, fn_name) in weap_files {
+        let wp = std.path.join(paths.poe2db_dir, fn_name)
+        if read_text_lossy(wp) is .Some(txt) {
+            let ws = parse_weapon_bases_from_text(txt, cls_name)
+            for b in move ws {
+                insert_if_absent(mut parsed_weapons, move b)
+            }
+        }
+    }
+    let pw_entries = parsed_weapons.into_entries()
+    for (nm, b) in move pw_entries {
+        raw_map.insert(move nm, move b)
+    }
+
+    // 3. Priority-1 Ring `.txt` bases (first record wins for duplicate names)
+    let ring_p = std.path.join(paths.poe2db_dir, "Rings.txt")
+    if read_text_lossy(ring_p) is .Some(txt) {
+        let seen_rings = std.Set.new<str>()
+        let rs = parse_ring_bases_from_text(txt)
+        for b in move rs {
+            if !seen_rings.contains_str(b.base_name) {
+                seen_rings.insert(b.base_name.clone())
+                upsert_base(mut raw_map, move b)
+            }
+        }
+    }
+
+    // 4. Priority-1 full Armour `.txt` bases (never override existing entries)
+    let arm_files: [(str, str); 4] = [
+        ("Body Armours", "Body_Armours.txt"),
+        ("Helmets", "Helmets.txt"),
+        ("Gloves", "Gloves.txt"),
+        ("Boots", "Boots.txt"),
+    ]
+    for (cls_name, fn_name) in arm_files {
+        let ap = std.path.join(paths.poe2db_dir, fn_name)
+        if read_text_lossy(ap) is .Some(txt) {
+            let arms = parse_armour_bases_from_text(txt, cls_name)
+            for b in move arms {
+                insert_if_absent(mut raw_map, move b)
+            }
+        }
+    }
+
+    // 5. Priority-1 flask / charm overrides (Topaz Charm req_lv == 5)
+    add_flask_charm_overrides(mut raw_map)
+
+    // 6. Merge all PoE2 1.0+ bases from `bases_1.0.json`
+    merge_bases_json(mut raw_map, paths.poe2db_dir)
+
+    // 7. Filter dropped/variant/`Modifier(s) allowed` bases AFTER merging all sources
+    let filtered_keys = Vec.new<str>()
+    let all_entries = raw_map.into_entries()
+    let kept_map = std.Map.new<str, sebbuild.poe_types.BaseItemDef>()
+    for (bname, bdef) in move all_entries {
+        if bname == "Energy Blade" || bname == "Runeforged Fists of Stone" {
+            continue
+        }
+        if has_disallowed_implicit(bdef.implicit_lines.view_of()) && !sebbuild.poe_types.changes_affix_room(bname) {
+            continue
+        }
+        filtered_keys.push(bname.clone())
+        kept_map.insert(move bname, move bdef)
+    }
+
+    // Ensure canonical `Fists of Stone` stays in `all_base_items()` (excluded from rare synth by `ephemeral_bases`)
+    let fos = default_base_def("Fists of Stone", "Gloves", 1i32)
+    fos.implicit_lines.push("Has +3 to Evasion Rating per 2 player levels")
+    fos.implicit_lines.push("Has +1 to maximum Energy Shield per 2 player levels")
+    if !kept_map.contains_str("Fists of Stone") {
+        filtered_keys.push("Fists of Stone")
+    }
+    kept_map.insert("Fists of Stone", move fos)
+
+    // Assign deterministic dense `u16` IDs sorted by base_name
+    filtered_keys.sort_by({ (a: str, b: str) -> std.Ordering => std.text.cmp(a, b) })
+    let bases = Vec.with_capacity<sebbuild.poe_types.BaseItemDef>(filtered_keys.len())
+    let base_id_by_name = std.Map.with_capacity<str, u16>(filtered_keys.len())
+    for k in filtered_keys {
+        if kept_map.remove(k) is .Some(b) {
+            let id = bases.len().to_u16()
+            b.id = id
+            base_id_by_name.insert(b.base_name.clone(), id)
+            bases.push(move b)
+        }
+    }
+
+    let unsupported = make_pob2_unsupported_bases()
+    let ephemeral = make_ephemeral_bases()
+    let banned = make_banned_uniques()
+    let mod_tables = load_mod_tables_set(paths.poe2db_dir)
+    let weap_idx = build_weapon_index(bases.view_of(), unsupported, mod_tables)
+    let arm_idx = build_armour_index(bases.view_of(), unsupported, mod_tables)
+    let asc_owners = load_ascendancy_skill_owners(paths.tree_json)
+    let prices = load_unique_market_prices(paths.poe2db_dir)
+
+    Catalog {
+        bases: move bases,
+        base_id_by_name: move base_id_by_name,
+        weapon_bases_by_class: move weap_idx,
+        armour_bases_by_slot_arch: move arm_idx,
+        ascendancy_skill_owners: move asc_owners,
+        unique_market_prices: move prices,
+        mod_tables: move mod_tables,
+        unsupported_bases: move unsupported,
+        ephemeral_bases: move ephemeral,
+        banned_uniques: move banned,
+        poe2db_dir: paths.poe2db_dir,
+    }
+}
+
+pub fn get_base_def(cat: Catalog, base_name: str) -> Option<sebbuild.poe_types.BaseItemDef> {
+    let .Some(id) = cat.base_id_by_name.lookup_str(base_name) else {
+        return .None
+    }
+    get_base_by_id(cat, id)
+}
+
+pub fn get_base_by_id(cat: Catalog, id: u16) -> Option<sebbuild.poe_types.BaseItemDef> {
+    let idx = id.to_u64()
+    if idx < cat.bases.len() {
+        .Some(cat.bases[idx].clone())
+    } else {
+        .None
+    }
+}
+
+pub fn base_count(cat: Catalog) -> u64 {
+    cat.bases.len()
+}
+
+pub fn unique_price_div(cat: Catalog, name: str, fallback: f64) -> f64 {
+    cat.unique_market_prices.lookup_str(name) ?? fallback
+}
+
+pub fn ascendancy_owner(cat: Catalog, skill_name: str) -> Option<str> {
+    cat.ascendancy_skill_owners.lookup_str(skill_name)
+}

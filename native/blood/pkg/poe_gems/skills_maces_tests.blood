@@ -1,0 +1,129 @@
+// Unit tests proving all 17 active Mace attack skills load with exact GGPK Lv1-40 values.
+namespace sebbuild.poe_gems
+
+test "all 17 active Mace attack skills load with exact GGPK metadata and level tables" { provide { std.sys.Host } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let names: [str; 17] = [
+        "Mace Strike", "Boneshatter", "Earthquake", "Earthshatter", "Rolling Slam",
+        "Armour Breaker", "Molten Forge", "Perfect Strike", "Leap Slam",
+        "Volcanic Fissure", "Forge Hammer", "Sunder", "Stampede",
+        "Supercharged Slam", "Hammer of the Gods", "Anchor Drop", "Starborn Onslaught",
+    ]
+    for nm in names {
+        let id = get_skill_by_name(db, nm) ?? 65535u16
+        assert id != 65535u16
+        let sp = db.skills[id.to_u64()]
+        assert sp.is_attack
+        assert sp.levels.len() == 40u64
+        assert sp.weapon_class_mask != 0u32
+        assert skill_is_obtainable_in_poe2_1_0(db, nm)
+    }
+
+    // Spot-check exact GGPK numbers at Lv1, Lv20, Lv40.
+    let bs = db.skills[(get_skill_by_name(db, "Boneshatter") ?? 65535u16).to_u64()]
+    assert std.f64.abs(bs.levels[0u64].attack_dmg_pct - 100.0) < 1e-6
+    assert std.f64.abs(bs.levels[19u64].attack_dmg_pct - 312.0) < 1e-6
+    assert std.f64.abs(bs.levels[39u64].attack_dmg_pct - 828.0) < 1e-6
+    assert std.f64.abs(bs.levels[19u64].mana_cost - 60.0) < 1e-6
+    assert std.f64.abs(bs.additional_attack_time_s - 0.45) < 1e-6
+    assert std.f64.abs(bs.dw_dmg_mult - 0.70) < 1e-6
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Boneshatter", 20i32) - 724.0) < 1e-6
+
+    let eq = db.skills[(get_skill_by_name(db, "Earthquake") ?? 65535u16).to_u64()]
+    assert std.f64.abs(eq.levels[0u64].attack_dmg_pct - 40.0) < 1e-6
+    assert std.f64.abs(eq.levels[19u64].attack_dmg_pct - 125.0) < 1e-6
+    assert std.f64.abs(eq.levels[39u64].attack_dmg_pct - 331.0) < 1e-6
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Earthquake", 20i32) - 666.0) < 1e-6
+    assert std.f64.abs(mace_earthquake_max_patches(20i32) - 4.0) < 1e-6
+
+    let es = db.skills[(get_skill_by_name(db, "Earthshatter") ?? 65535u16).to_u64()]
+    assert std.f64.abs(es.levels[19u64].attack_dmg_pct - 140.0) < 1e-6
+    assert std.f64.abs(es.dw_as_mult - 0.70) < 1e-6
+    assert std.f64.abs(mace_earthshatter_max_spikes(20i32) - 9.0) < 1e-6
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Earthshatter", 20i32) - 507.0) < 1e-6
+
+    let rs = db.skills[(get_skill_by_name(db, "Rolling Slam") ?? 65535u16).to_u64()]
+    assert std.f64.abs(rs.levels[19u64].attack_dmg_pct - 272.0) < 1e-6
+    assert std.f64.abs(rs.additional_attack_time_s - 1.0) < 1e-6
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Rolling Slam", 20i32) - 543.0) < 1e-6
+
+    let ab = db.skills[(get_skill_by_name(db, "Armour Breaker") ?? 65535u16).to_u64()]
+    assert std.f64.abs(ab.levels[19u64].attack_dmg_pct - 181.0) < 1e-6
+    assert std.f64.abs(ab.dw_as_mult - 1.30) < 1e-6
+    assert std.f64.abs(mace_armour_breaker_flat(20i32) - 4918.0) < 1e-6
+
+    let mf = db.skills[(get_skill_by_name(db, "Molten Forge") ?? 65535u16).to_u64()]
+    assert std.f64.abs(mf.cooldown_s - 6.0) < 1e-6
+    assert std.f64.abs(mf.attack_speed_mult - 0.70) < 1e-6
+    assert std.f64.abs(mf.levels[19u64].attack_dmg_pct - 367.0) < 1e-6
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Molten Forge", 20i32) - 160.0) < 1e-6
+
+    let ps = db.skills[(get_skill_by_name(db, "Perfect Strike") ?? 65535u16).to_u64()]
+    assert ps.is_channelled && ps.is_cost_per_second
+    assert std.f64.abs(ps.attack_speed_mult - 0.30) < 1e-6
+    assert std.f64.abs(ps.levels[19u64].attack_dmg_pct - 343.0) < 1e-6
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Perfect Strike", 20i32) - 1132.0) < 1e-6
+    let (psf, _, _, _) = skill_inherent_phys_conv(db, "Perfect Strike")
+    assert std.f64.abs(psf - 0.40) < 1e-6
+
+    let ls = db.skills[(get_skill_by_name(db, "Leap Slam") ?? 65535u16).to_u64()]
+    assert std.f64.abs(ls.base_cast_time_s - 1.4) < 1e-6
+    assert std.f64.abs(ls.additional_attack_time_s - 0.65) < 1e-6
+    assert std.f64.abs(ls.levels[19u64].attack_dmg_pct - 449.0) < 1e-6
+
+    let vf = db.skills[(get_skill_by_name(db, "Volcanic Fissure") ?? 65535u16).to_u64()]
+    assert std.f64.abs(vf.levels[19u64].attack_dmg_pct - 166.0) < 1e-6
+    let (vff, _, _, _) = skill_inherent_phys_conv(db, "Volcanic Fissure")
+    assert std.f64.abs(vff - 0.80) < 1e-6
+
+    let fh = db.skills[(get_skill_by_name(db, "Forge Hammer") ?? 65535u16).to_u64()]
+    assert std.f64.abs(fh.cooldown_s - 8.0) < 1e-6
+    assert std.f64.abs(fh.levels[19u64].attack_dmg_pct - 577.0) < 1e-6
+    let (fhf, _, _, _) = skill_inherent_phys_conv(db, "Forge Hammer")
+    assert std.f64.abs(fhf - 0.30) < 1e-6
+
+    let su = db.skills[(get_skill_by_name(db, "Sunder") ?? 65535u16).to_u64()]
+    assert std.f64.abs(su.levels[19u64].attack_dmg_pct - 653.0) < 1e-6
+    assert std.f64.abs(su.additional_attack_time_s - 0.70) < 1e-6
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Sunder", 20i32) - 265.0) < 1e-6
+
+    let st = db.skills[(get_skill_by_name(db, "Stampede") ?? 65535u16).to_u64()]
+    assert std.f64.abs(st.attack_time_override_s - 0.27) < 1e-6
+    assert std.f64.abs(st.levels[19u64].attack_dmg_pct - 125.0) < 1e-6
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Stampede", 20i32) - 374.0) < 1e-6
+
+    let sc = db.skills[(get_skill_by_name(db, "Supercharged Slam") ?? 65535u16).to_u64()]
+    assert sc.is_channelled && sc.is_cost_per_second
+    assert sc.weapon_class_mask == WC_TWO_HAND_MACES
+    assert std.f64.abs(sc.attack_time_override_s - 0.85) < 1e-6
+    assert sc.max_stages == 3i32
+    assert std.f64.abs(sc.more_per_stage - 0.40) < 1e-6
+    assert std.f64.abs(sc.levels[19u64].attack_dmg_pct - 254.0) < 1e-6
+
+    let hog_id = get_skill_by_name(db, "Hammer of the Gods") ?? 65535u16
+    let hog = db.skills[hog_id.to_u64()]
+    assert std.f64.abs(hog.attack_speed_mult - 0.50) < 1e-6
+    assert std.f64.abs(hog.levels[19u64].attack_dmg_pct - 1529.0) < 1e-6
+    assert std.f64.abs(db.quality_of(hog_id, .BaseRadius, 20.0) - 4.0) < 1e-6
+
+    let ad_id = get_skill_by_name(db, "Anchor Drop") ?? 65535u16
+    let ad = db.skills[ad_id.to_u64()]
+    assert ad.is_triggered && std.f64.abs(ad.cooldown_s - 2.0) < 1e-6
+    assert std.f64.abs(ad.levels[19u64].mana_cost) < 1e-9
+    assert skill_granting_unique_name("Anchor Drop") == "Tidebreaker"
+    assert skill_item_granted_level("Anchor Drop") == 11i32
+
+    let so = db.skills[(get_skill_by_name(db, "Starborn Onslaught") ?? 65535u16).to_u64()]
+    assert so.weapon_class_mask == WC_TWO_HAND_MACES
+    assert std.f64.abs(so.additional_attack_time_s - 1.50) < 1e-6
+    let (_, soc, _, _) = skill_inherent_phys_conv(db, "Starborn Onslaught")
+    assert std.f64.abs(soc - 0.70) < 1e-6
+    assert skill_granting_unique_name("Starborn Onslaught") == "Twisted Empyrean"
+    assert skill_item_granted_level("Starborn Onslaught") == 16i32
+    assert std.f64.abs(mace_secondary_attack_dmg_pct("Starborn Onslaught", 20i32) - 319.0) < 1e-6
+
+    let ms = db.skills[(get_skill_by_name(db, "Mace Strike") ?? 65535u16).to_u64()]
+    assert std.f64.abs(ms.dw_as_mult - 1.30) < 1e-6
+    assert std.f64.abs(ms.levels[0u64].mana_cost) < 1e-9
+    assert std.f64.abs(ms.levels[19u64].attack_dmg_pct - 312.0) < 1e-6
+} }

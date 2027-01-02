@@ -1,0 +1,9 @@
+// Shared PoE2 1.0 Glory ICD, War Banner & Eclipse stepped-drain simulator.
+// Implements the PoE2 1.0 Glory, War Banner, and Eclipse stepped-drain mechanics in pure Blood.
+namespace sebbuild.combat_sim
+
+// Glory.txt:7-8. Each skill loses two per second after 15 seconds without a gain.
+pub fn decay_glory(pool: f64, last_gain: f64, start: f64, end: f64) -> f64 {
+    let elapsed = std.f64.max(0.0, end - std.f64.max(start, std.f64.max(0.0, last_gain) + 15.0))
+    std.f64.max(0.0, pool - 2.0 * elapsed)
+}

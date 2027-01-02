@@ -1,0 +1,2930 @@
+// Jewel candidate generation, From Nothing / Controlled Metamorphosis disconnected node
+// allocation, connected leaf trimming, live log-Jacobian node weighting, and Timeless seed
+// caching across joint -> sequential fallback.
+namespace sebbuild.poe_opt_jewels
+
+// ---------------------------------------------------------------------------
+// Verified Policy Constants
+// ---------------------------------------------------------------------------
+
+pub const CAMPAIGN_JEWEL_MAX_MODS: i32 = 1i32
+pub const EARLY_JEWEL_MAX_MODS: i32 = 2i32
+
+pub const UNIFIED_BOSS_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_BOSS_WEIGHT
+pub const UNIFIED_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_CLEAR_WEIGHT
+pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_EXPEDITION_CLEAR_WEIGHT
+
+pub fn time_lost_effect_cap(tier: sebbuild.poe_types.StageTier) -> f64 {
+    match tier {
+        .Chase => 22.0,
+        _ => 20.0,
+    }
+}
+
+pub fn prism_of_belief_max_level(tier: sebbuild.poe_types.StageTier) -> i32 {
+    match tier {
+        .Chase => 3i32,
+        _ => 2i32,
+    }
+}
+
+pub fn jewel_budget_for_stage(stage: sebbuild.poe_types.StageSpec, placeholder: bool) -> (i32, f64) {
+    let d: f64 = if placeholder { 0.05 } else { 0.0 }
+    if stage.is_campaign() {
+        return (CAMPAIGN_JEWEL_MAX_MODS, 0.50 - d)
+    }
+    match stage.tier {
+        .Early => (EARLY_JEWEL_MAX_MODS, 0.50 - d),
+        .Mid => (3i32, 0.55 - d),
+        .Late => (3i32, 0.65 - d),
+        .Chase => (if placeholder { 3i32 } else { 4i32 }, 0.75 - d),
+        .Campaign => (CAMPAIGN_JEWEL_MAX_MODS, 0.50 - d),
+    }
+}
+
+pub fn roll_value_in_range(lo: f64, hi: f64, rq: f64) -> f64 {
+    let q: f64 = if rq < 0.0 { 0.0 } else if rq > 1.0 { 1.0 } else { rq }
+    if hi == lo {
+        return lo
+    }
+    let raw: f64 = lo + (hi - lo) * q
+    if std.f64.floor(lo) == lo && std.f64.floor(hi) == hi {
+        let rounded: f64 = std.f64.round(raw)
+        let lo_b: f64 = if lo <= hi { lo } else { hi }
+        let hi_b: f64 = if lo <= hi { hi } else { lo }
+        if rounded < lo_b { lo_b } else if rounded > hi_b { hi_b } else { rounded }
+    } else {
+        sebbuild.poe_types.lua_round_dec(raw, 2i32)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Timeless Seed Cache keyed by `(socket_nid, alloc_hash)`
+// Fixes W21 perf issue by sharing scanned seeds across joint -> sequential fallback.
+// ---------------------------------------------------------------------------
+
+pub struct TimelessSeedEntry {
+    pub socket_nid: i32,
+    pub alloc_hash: u64,
+    pub ht_seeds: Vec<(i32, f64)>,
+    pub uh_seeds: Vec<(i32, f64)>,
+    pub ht_topk: i32,
+    pub uh_topk: i32,
+    pub uh_tribute_est: i32,
+}
+
+pub struct TimelessSeedCache {
+    pub entries: std.Map<u64, Vec<TimelessSeedEntry>>,
+    pub hits: u64 = 0u64,
+    pub misses: u64 = 0u64,
+}
+
+pub fn TimelessSeedCache.new() -> TimelessSeedCache {
+    TimelessSeedCache {
+        entries: std.Map.new<u64, Vec<TimelessSeedEntry>>(),
+        hits: 0u64,
+        misses: 0u64,
+    }
+}
+
+priv fn fnv1a_mix_u64(h: u64, v: u64) -> u64 {
+    let x: u64 = h ^ v
+    std.u64.wrapping_mul(x, 1099511628211u64)
+}
+
+pub fn compute_timeless_alloc_hash(
+    conquered_notables: [i32],
+    tribute_est: i32,
+    weight_sig: u64,
+) -> u64 {
+    let sorted = Vec.with_capacity<i32>(conquered_notables.len())
+    for nid in conquered_notables {
+        sorted.push(nid)
+    }
+    sorted.sort()
+    let h: u64 = 14695981039346656037u64
+    h = fnv1a_mix_u64(h, std.i32.cast_unsigned(tribute_est).to_u64())
+    h = fnv1a_mix_u64(h, weight_sig)
+    for i in 0u64..sorted.len() {
+        if i == 0u64 || sorted[i] != sorted[i - 1u64] {
+            h = fnv1a_mix_u64(h, std.i32.cast_unsigned(sorted[i]).to_u64())
+        }
+    }
+    h
+}
+
+priv fn timeless_bucket_key(socket_nid: i32, alloc_hash: u64) -> u64 {
+    let h: u64 = fnv1a_mix_u64(14695981039346656037u64, std.i32.cast_unsigned(socket_nid).to_u64())
+    fnv1a_mix_u64(h, alloc_hash)
+}
+
+pub fn TimelessSeedCache.lookup_ht(
+    mut c: TimelessSeedCache,
+    socket_nid: i32,
+    alloc_hash: u64,
+    min_topk: i32,
+) -> Option<Vec<(i32, f64)>> {
+    let bk = timeless_bucket_key(socket_nid, alloc_hash)
+    match c.entries.lookup(bk) {
+        .Some(bucket) => {
+            for e in bucket {
+                if e.socket_nid == socket_nid && e.alloc_hash == alloc_hash && e.ht_topk >= min_topk {
+                    c.hits = c.hits + 1u64
+                    return .Some(e.ht_seeds.clone())
+                }
+            }
+        }
+        .None => {}
+    }
+    c.misses = c.misses + 1u64
+    .None
+}
+
+pub fn TimelessSeedCache.lookup_uh(
+    mut c: TimelessSeedCache,
+    socket_nid: i32,
+    alloc_hash: u64,
+    tribute_est: i32,
+    min_topk: i32,
+) -> Option<Vec<(i32, f64)>> {
+    let bk = timeless_bucket_key(socket_nid, alloc_hash)
+    match c.entries.lookup(bk) {
+        .Some(bucket) => {
+            for e in bucket {
+                if e.socket_nid == socket_nid
+                    && e.alloc_hash == alloc_hash
+                    && e.uh_tribute_est == tribute_est
+                    && e.uh_topk >= min_topk
+                {
+                    c.hits = c.hits + 1u64
+                    return .Some(e.uh_seeds.clone())
+                }
+            }
+        }
+        .None => {}
+    }
+    c.misses = c.misses + 1u64
+    .None
+}
+
+pub fn TimelessSeedCache.store_ht(
+    mut c: TimelessSeedCache,
+    socket_nid: i32,
+    alloc_hash: u64,
+    topk: i32,
+    seeds: Vec<(i32, f64)>,
+) {
+    let bk = timeless_bucket_key(socket_nid, alloc_hash)
+    let bucket = match c.entries.lookup(bk) {
+        .Some(b) => b,
+        .None => Vec.new<TimelessSeedEntry>(),
+    }
+    let updated = for i in 0u64..bucket.len() {
+        if bucket[i].socket_nid == socket_nid && bucket[i].alloc_hash == alloc_hash {
+            bucket[i].ht_seeds = seeds.clone()
+            bucket[i].ht_topk = topk
+            break true
+        }
+    } else { false }
+    if !updated {
+        bucket.push(TimelessSeedEntry {
+            socket_nid: socket_nid,
+            alloc_hash: alloc_hash,
+            ht_seeds: seeds.clone(),
+            uh_seeds: Vec.new<(i32, f64)>(),
+            ht_topk: topk,
+            uh_topk: -1i32,
+            uh_tribute_est: 0i32,
+        })
+    }
+    c.entries.insert(bk, bucket)
+}
+
+pub fn TimelessSeedCache.store_uh(
+    mut c: TimelessSeedCache,
+    socket_nid: i32,
+    alloc_hash: u64,
+    tribute_est: i32,
+    topk: i32,
+    seeds: Vec<(i32, f64)>,
+) {
+    let bk = timeless_bucket_key(socket_nid, alloc_hash)
+    let bucket = match c.entries.lookup(bk) {
+        .Some(b) => b,
+        .None => Vec.new<TimelessSeedEntry>(),
+    }
+    let updated = for i in 0u64..bucket.len() {
+        if bucket[i].socket_nid == socket_nid && bucket[i].alloc_hash == alloc_hash {
+            bucket[i].uh_seeds = seeds.clone()
+            bucket[i].uh_topk = topk
+            bucket[i].uh_tribute_est = tribute_est
+            break true
+        }
+    } else { false }
+    if !updated {
+        bucket.push(TimelessSeedEntry {
+            socket_nid: socket_nid,
+            alloc_hash: alloc_hash,
+            ht_seeds: Vec.new<(i32, f64)>(),
+            uh_seeds: seeds.clone(),
+            ht_topk: -1i32,
+            uh_topk: topk,
+            uh_tribute_est: tribute_est,
+        })
+    }
+    c.entries.insert(bk, bucket)
+}
+
+pub fn scan_timeless_seeds_cached(
+    mut cache: TimelessSeedCache,
+    td: sebbuild.poe_jewels.TimelessData,
+    kind: str,
+    socket_nid: i32,
+    conquered_notables: [i32],
+    stat_weights: std.Map<str, f64>,
+    weight_sig: u64,
+    tribute_est: i32,
+    top_k: i32,
+) -> Vec<(i32, f64)> {
+    let ah = compute_timeless_alloc_hash(conquered_notables, tribute_est, weight_sig)
+    if kind == "heroic_tragedy" {
+        match cache.lookup_ht(socket_nid, ah, top_k) {
+            .Some(s) => return s,
+            .None => {
+                let scanned = td.scan_best_seeds(kind, socket_nid, conquered_notables, stat_weights, 0i32, top_k)
+                cache.store_ht(socket_nid, ah, top_k, scanned)
+                return scanned
+            }
+        }
+    }
+    if kind == "undying_hate" {
+        match cache.lookup_uh(socket_nid, ah, tribute_est, top_k) {
+            .Some(s) => return s,
+            .None => {
+                let scanned = td.scan_best_seeds(kind, socket_nid, conquered_notables, stat_weights, tribute_est, top_k)
+                cache.store_uh(socket_nid, ah, tribute_est, top_k, scanned)
+                return scanned
+            }
+        }
+    }
+    td.scan_best_seeds(kind, socket_nid, conquered_notables, stat_weights, tribute_est, top_k)
+}
+
+// ---------------------------------------------------------------------------
+// Candidate Plan & Batch Types
+// ---------------------------------------------------------------------------
+
+pub struct FromNothingPlan {
+    pub socket_nid: i32,
+    pub plan_key: str,
+    pub is_cm: bool,
+    pub disc_nodes: Vec<i32>,
+    pub state: sebbuild.poe_types.BuildState,
+}
+
+pub struct UniqueJewelCandidateBatch {
+    pub jewels: Vec<sebbuild.poe_jewels.Jewel>,
+    pub fn_plans: Vec<FromNothingPlan>,
+}
+
+// ---------------------------------------------------------------------------
+// State Cloning, Jewel <-> JewelRecord Conversion & Scoring Helpers
+// ---------------------------------------------------------------------------
+
+pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    st.clone()
+}
+
+pub fn jewel_to_record(
+    jw: sebbuild.poe_jewels.Jewel,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+) -> sebbuild.poe_types.JewelRecord {
+    let price = sebbuild.poe_jewels.estimate_jewel_price_div(jw, geom)
+    let ckey = ""
+    let cval: f64 = 0.0
+    match jw.corrupt_implicit() {
+        .Some(ci) => {
+            ckey = ci.key.clone()
+            cval = ci.value
+        }
+        .None => {}
+    }
+    match jw {
+        .FromNothing(x) => sebbuild.poe_types.JewelRecord {
+            kind: .FromNothing,
+            socket_nid: x.socket_nid,
+            name: "From Nothing",
+            base_name: "Diamond",
+            is_corrupted: true,
+            keystone_name: x.keystone_name.clone(),
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .ControlledMetamorphosis(x) => sebbuild.poe_types.JewelRecord {
+            kind: .ControlledMetamorphosis,
+            socket_nid: x.socket_nid,
+            name: "Controlled Metamorphosis",
+            base_name: "Diamond",
+            is_corrupted: false,
+            ring_name: x.ring_name.clone(),
+            ele_res_penalty: x.all_ele_res_penalty,
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .PrismOfBelief(x) => sebbuild.poe_types.JewelRecord {
+            kind: .PrismOfBelief,
+            socket_nid: x.socket_nid,
+            name: "Prism of Belief",
+            base_name: "Diamond",
+            is_corrupted: true,
+            skill_name: x.skill_name.clone(),
+            level_bonus: x.level_bonus,
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .FleshCrucible(x) => sebbuild.poe_types.JewelRecord {
+            kind: .FleshCrucible,
+            socket_nid: x.socket_nid,
+            name: "Flesh Crucible",
+            base_name: "Diamond",
+            is_corrupted: true,
+            keystone_name: x.keystone_name.clone(),
+            penalty_type: x.penalty_type.clone(),
+            penalty_pct: sebbuild.poe_types.lua_round(x.penalty_pct).to_i32(),
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .Megalomaniac(x) => sebbuild.poe_types.JewelRecord {
+            kind: .Megalomaniac,
+            socket_nid: x.socket_nid,
+            name: "Megalomaniac",
+            base_name: "Diamond",
+            is_corrupted: true,
+            notables: x.notables.clone(),
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .AgainstTheDarkness(x) => {
+            let mks = Vec.new<str>()
+            let mvs = Vec.new<f64>()
+            for m in x.mods {
+                mks.push(m.mod_key.clone())
+                mvs.push(m.value)
+            }
+            sebbuild.poe_types.JewelRecord {
+                kind: .AgainstTheDarkness,
+                socket_nid: x.socket_nid,
+                name: "Against the Darkness",
+                base_name: "Time-Lost Diamond",
+                is_corrupted: false,
+                mod_keys: mks,
+                mod_vals: mvs,
+                corrupt_implicit_key: ckey,
+                corrupt_implicit_val: cval,
+                cost_div: price,
+            }
+        }
+        .HeartOfTheWell(x) => {
+            let mks = Vec.new<str>()
+            let mvs = Vec.new<f64>()
+            let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+            for r in x.prefixes {
+                mks.push(r.mod_key.clone())
+                mvs.push(r.value)
+                let ok = sebbuild.poe_jewels.hotw_output_stat_key(r.mod_key)
+                match sebbuild.poe_jewels.resolve_jewel_stat_id(ok) {
+                    .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: r.value }),
+                    .None => {}
+                }
+            }
+            for r in x.suffixes {
+                mks.push(r.mod_key.clone())
+                mvs.push(r.value)
+                let ok = sebbuild.poe_jewels.hotw_output_stat_key(r.mod_key)
+                match sebbuild.poe_jewels.resolve_jewel_stat_id(ok) {
+                    .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: r.value }),
+                    .None => {}
+                }
+            }
+            sebbuild.poe_types.JewelRecord {
+                kind: .HeartOfTheWell,
+                socket_nid: x.socket_nid,
+                name: "Heart of the Well",
+                base_name: "Diamond",
+                is_corrupted: false,
+                mod_keys: mks,
+                mod_vals: mvs,
+                stats: stats,
+                corrupt_implicit_key: ckey,
+                corrupt_implicit_val: cval,
+                cost_div: price,
+            }
+        }
+        .GrandSpectrum(x) => {
+            let mks = Vec.new<str>()
+            let mvs = Vec.new<f64>()
+            let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+            mks.push(x.variant.clone())
+            match sebbuild.poe_jewels.grand_spectrum_stat(x.variant) {
+                .Some(st_pair) => {
+                    mvs.push(st_pair.1)
+                    match sebbuild.poe_jewels.resolve_jewel_stat_id(st_pair.0) {
+                        .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: st_pair.1 }),
+                        .None => {}
+                    }
+                }
+                .None => mvs.push(0.0),
+            }
+            sebbuild.poe_types.JewelRecord {
+                kind: .GrandSpectrum,
+                socket_nid: x.socket_nid,
+                name: "Grand Spectrum",
+                base_name: x.variant.clone(),
+                is_corrupted: false,
+                mod_keys: mks,
+                mod_vals: mvs,
+                stats: stats,
+                corrupt_implicit_key: ckey,
+                corrupt_implicit_val: cval,
+                cost_div: price,
+            }
+        }
+        .TheAdorned(x) => sebbuild.poe_types.JewelRecord {
+            kind: .TheAdorned,
+            socket_nid: x.socket_nid,
+            name: "The Adorned",
+            base_name: "Diamond",
+            is_corrupted: true,
+            penalty_type: if x.is_cultivated { x.cultivated_penalty_key.clone() } else { "" },
+            penalty_pct: if x.is_cultivated { sebbuild.poe_types.lua_round(x.cultivated_penalty_value).to_i32() } else { 0i32 },
+            mod_keys: if x.is_cultivated { ["effect_pct", "rare_effect_pct"] } else { ["effect_pct"] },
+            mod_vals: if x.is_cultivated { [x.effect_pct, x.rare_effect_pct] } else { [x.effect_pct] },
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .HeroicTragedy(x) => sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy,
+            socket_nid: x.socket_nid,
+            name: "Heroic Tragedy",
+            base_name: "Timeless Jewel",
+            is_corrupted: false,
+            keystone_name: x.leader.clone(),
+            seed: x.seed,
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .UndyingHate(x) => sebbuild.poe_types.JewelRecord {
+            kind: .UndyingHate,
+            socket_nid: x.socket_nid,
+            name: "Undying Hate",
+            base_name: "Timeless Jewel",
+            is_corrupted: false,
+            keystone_name: x.leader.clone(),
+            seed: x.seed,
+            notables: x.override_names.clone(),
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .Voices(x) => sebbuild.poe_types.JewelRecord {
+            kind: .Voices,
+            socket_nid: x.socket_nid,
+            name: "Voices",
+            base_name: "Diamond",
+            is_corrupted: true,
+            level_bonus: x.sinister_sockets,
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .SplitPersonality(x) => sebbuild.poe_types.JewelRecord {
+            kind: .SplitPersonality,
+            socket_nid: x.socket_nid,
+            name: "Split Personality",
+            base_name: "Diamond",
+            is_corrupted: true,
+            keystone_name: x.starting_class.clone(),
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .PaleSovereignsDemand(x) => sebbuild.poe_types.JewelRecord {
+            kind: .PaleSovereignsDemand,
+            socket_nid: x.socket_nid,
+            name: "Pale Sovereign's Demand",
+            base_name: "Diamond",
+            is_corrupted: false,
+            notables: if x.greater_affinity != "" {
+                [x.lesser_affinity.clone(), x.moderate_affinity.clone(), x.greater_affinity.clone()]
+            } else {
+                [x.lesser_affinity.clone(), x.moderate_affinity.clone()]
+            },
+            corrupt_implicit_key: ckey,
+            corrupt_implicit_val: cval,
+            cost_div: price,
+        },
+        .TimeLost(x) => {
+            let mks = Vec.new<str>()
+            let mvs = Vec.new<f64>()
+            let mts = Vec.new<str>()
+            let nots = Vec.new<str>()
+            let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+            if x.small_effect_pct > 0.0 {
+                mks.push("small_effect_pct")
+                mvs.push(x.small_effect_pct)
+                mts.push("small")
+            }
+            if x.notable_effect_pct > 0.0 {
+                mks.push("notable_effect_pct")
+                mvs.push(x.notable_effect_pct)
+                mts.push("notable")
+            }
+            for g in x.small_grants {
+                mks.push(g.stat_key.clone())
+                mvs.push(g.value)
+                mts.push("small")
+                match sebbuild.poe_jewels.resolve_jewel_stat_id(g.stat_key) {
+                    .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: g.value }),
+                    .None => {}
+                }
+            }
+            for g in x.notable_grants {
+                mks.push(g.stat_key.clone())
+                mvs.push(g.value)
+                mts.push("notable")
+                match sebbuild.poe_jewels.resolve_jewel_stat_id(g.stat_key) {
+                    .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: g.value }),
+                    .None => {}
+                }
+            }
+            match x.desecrated_mod {
+                .Some(dm) => {
+                    mks.push(dm.stat_key.clone())
+                    mvs.push(dm.value)
+                    let dm_target = if dm.target == "small" || dm.target == "notable" {
+                        dm.target.clone()
+                    } else {
+                        "desecrated"
+                    }
+                    mts.push(dm_target)
+                    match sebbuild.poe_jewels.resolve_jewel_stat_id(dm.stat_key) {
+                        .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: dm.value }),
+                        .None => {}
+                    }
+                }
+                .None => {}
+            }
+            sebbuild.poe_types.JewelRecord {
+                kind: .TimeLost,
+                socket_nid: x.socket_nid,
+                name: "Time-Lost ${x.base_type}",
+                base_name: x.base_type.clone(),
+                ring_name: x.radius_tier.clone(),
+                is_corrupted: x.is_corrupted,
+                notables: nots,
+                mod_keys: mks,
+                mod_vals: mvs,
+                mod_targets: mts,
+                stats: stats,
+                corrupt_implicit_key: ckey,
+                corrupt_implicit_val: cval,
+                cost_div: price,
+            }
+        }
+        .StandardRare(x) => {
+            let mks = Vec.new<str>()
+            let mvs = Vec.new<f64>()
+            let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+            for m in x.mods {
+                mks.push(m.stat_key.clone())
+                mvs.push(m.value)
+                match sebbuild.poe_jewels.resolve_jewel_stat_id(m.stat_key) {
+                    .Some(id) => stats.push(sebbuild.poe_types.StatDelta { id: id, val: m.value }),
+                    .None => {}
+                }
+            }
+            sebbuild.poe_types.JewelRecord {
+                kind: .StandardRare,
+                socket_nid: x.socket_nid,
+                name: "${x.base_type} Jewel",
+                base_name: x.base_type.clone(),
+                is_corrupted: x.is_corrupted,
+                mod_keys: mks,
+                mod_vals: mvs,
+                stats: stats,
+                corrupt_implicit_key: ckey,
+                corrupt_implicit_val: cval,
+                cost_div: price,
+            }
+        }
+    }
+}
+
+pub fn jewel_record_to_jewel(rec: sebbuild.poe_types.JewelRecord) -> Option<sebbuild.poe_jewels.Jewel> {
+    let ci: Option<sebbuild.poe_jewels.CorruptImplicit> = if rec.corrupt_implicit_key != "" {
+        .Some(sebbuild.poe_jewels.CorruptImplicit { key: rec.corrupt_implicit_key.clone(), value: rec.corrupt_implicit_val })
+    } else {
+        .None
+    }
+    match rec.kind {
+        .FromNothing => .Some(.FromNothing(sebbuild.poe_jewels.FromNothingJewel {
+            keystone_name: rec.keystone_name.clone(),
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        })),
+        .ControlledMetamorphosis => .Some(.ControlledMetamorphosis(sebbuild.poe_jewels.ControlledMetamorphosisJewel {
+            ring_name: rec.ring_name.clone(),
+            all_ele_res_penalty: rec.ele_res_penalty,
+            socket_nid: rec.socket_nid,
+            chaos_res_penalty: 0.0,
+            corrupt_implicit: ci,
+        })),
+        .PrismOfBelief => .Some(.PrismOfBelief(sebbuild.poe_jewels.PrismOfBeliefJewel {
+            skill_name: rec.skill_name.clone(),
+            level_bonus: rec.level_bonus,
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        })),
+        .FleshCrucible => .Some(.FleshCrucible(sebbuild.poe_jewels.FleshCrucibleJewel {
+            keystone_name: rec.keystone_name.clone(),
+            penalty_type: rec.penalty_type.clone(),
+            penalty_pct: rec.penalty_pct.to_f64(),
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        })),
+        .Megalomaniac => .Some(.Megalomaniac(sebbuild.poe_jewels.MegalomaniacJewel {
+            notables: rec.notables.clone(),
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        })),
+        .AgainstTheDarkness => {
+            let mods = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+            let n = if rec.mod_keys.len() < rec.mod_vals.len() { rec.mod_keys.len() } else { rec.mod_vals.len() }
+            for i in 0u64..n {
+                mods.push(sebbuild.poe_jewels.KeyValRoll { mod_key: rec.mod_keys[i].clone(), value: rec.mod_vals[i] })
+            }
+            .Some(.AgainstTheDarkness(sebbuild.poe_jewels.AgainstTheDarknessJewel {
+                mods: mods,
+                socket_nid: rec.socket_nid,
+                corrupt_implicit: ci,
+            }))
+        }
+        .HeartOfTheWell => {
+            let prefs = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+            let suffs = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+            let n = if rec.mod_keys.len() < rec.mod_vals.len() { rec.mod_keys.len() } else { rec.mod_vals.len() }
+            for i in 0u64..n {
+                let mk = rec.mod_keys[i].clone()
+                let mv = rec.mod_vals[i]
+                if sebbuild.poe_jewels.hotw_prefix_spec(mk).is_some() {
+                    prefs.push(sebbuild.poe_jewels.KeyValRoll { mod_key: mk, value: mv })
+                } else {
+                    suffs.push(sebbuild.poe_jewels.KeyValRoll { mod_key: mk, value: mv })
+                }
+            }
+            .Some(.HeartOfTheWell(sebbuild.poe_jewels.HeartOfTheWellJewel {
+                prefixes: prefs,
+                suffixes: suffs,
+                socket_nid: rec.socket_nid,
+                corrupt_implicit: ci,
+            }))
+        }
+        .GrandSpectrum => {
+            let variant = if rec.mod_keys.len() > 0u64 { rec.mod_keys[0].clone() } else { rec.base_name.clone() }
+            .Some(.GrandSpectrum(sebbuild.poe_jewels.GrandSpectrumJewel {
+                variant: variant,
+                socket_nid: rec.socket_nid,
+                corrupt_implicit: ci,
+            }))
+        }
+        .TheAdorned => {
+            let eff: f64 = if rec.mod_vals.len() > 0u64 { rec.mod_vals[0] } else { 50.0 }
+            let is_cult = rec.mod_vals.len() >= 2u64
+            let reff: f64 = if is_cult { rec.mod_vals[1] } else { 0.0 }
+            let pen_key = if is_cult { rec.penalty_type.clone() } else { "" }
+            let pen_val: f64 = if is_cult { rec.penalty_pct.to_f64() } else { 0.0 }
+            .Some(.TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
+                socket_nid: rec.socket_nid,
+                effect_pct: eff,
+                is_cultivated: is_cult,
+                rare_effect_pct: reff,
+                cultivated_penalty_key: pen_key,
+                cultivated_penalty_value: pen_val,
+                corrupt_implicit: ci,
+            }))
+        }
+        .HeroicTragedy => .Some(.HeroicTragedy(sebbuild.poe_jewels.HeroicTragedyJewel {
+            leader: rec.keystone_name.clone(),
+            seed: rec.seed,
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        })),
+        .UndyingHate => .Some(.UndyingHate(sebbuild.poe_jewels.UndyingHateJewel {
+            leader: rec.keystone_name.clone(),
+            seed: rec.seed,
+            socket_nid: rec.socket_nid,
+            override_names: rec.notables.clone(),
+            corrupt_implicit: ci,
+        })),
+        .Voices => .Some(.Voices(sebbuild.poe_jewels.VoicesJewel {
+            sinister_sockets: rec.level_bonus,
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        })),
+        .SplitPersonality => .Some(.SplitPersonality(sebbuild.poe_jewels.SplitPersonalityJewel {
+            starting_class: rec.keystone_name.clone(),
+            socket_nid: rec.socket_nid,
+            corrupt_implicit: ci,
+        })),
+        .PaleSovereignsDemand => {
+            if rec.notables.len() < 2u64 {
+                .None
+            } else {
+                let g = if rec.notables.len() >= 3u64 { rec.notables[2].clone() } else { "" }
+                .Some(.PaleSovereignsDemand(sebbuild.poe_jewels.PaleSovereignsDemandJewel {
+                    lesser_affinity: rec.notables[0].clone(),
+                    moderate_affinity: rec.notables[1].clone(),
+                    greater_affinity: g,
+                    socket_nid: rec.socket_nid,
+                    corrupt_implicit: ci,
+                }))
+            }
+        }
+        .StandardRare => {
+            let bt = if sebbuild.poe_jewels.is_valid_standard_rare_base(rec.base_name) {
+                rec.base_name.clone()
+            } else {
+                "Ruby"
+            }
+            let mods = Vec.new<sebbuild.poe_jewels.RareJewelMod>()
+            let n = if rec.mod_keys.len() < rec.mod_vals.len() { rec.mod_keys.len() } else { rec.mod_vals.len() }
+            for i in 0u64..n {
+                let mk = rec.mod_keys[i].clone()
+                let mv = rec.mod_vals[i]
+                let at = match sebbuild.poe_jewels.standard_rare_pool_spec(bt, mk) {
+                    .Some(sp) => sp.affix_type.clone(),
+                    .None => "prefix",
+                }
+                mods.push(sebbuild.poe_jewels.RareJewelMod { affix_type: at, stat_key: mk, value: mv, roll_quality: 0.5 })
+            }
+            .Some(.StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                base_type: bt,
+                socket_nid: rec.socket_nid,
+                mods: mods,
+                is_corrupted: rec.is_corrupted,
+                corrupt_implicit: ci,
+            }))
+        }
+        .TimeLost => {
+            let bt = if sebbuild.poe_jewels.is_valid_time_lost_base(rec.base_name) {
+                rec.base_name.clone()
+            } else {
+                "Emerald"
+            }
+            let rt = if sebbuild.poe_jewels.is_valid_time_lost_radius(rec.ring_name) {
+                rec.ring_name.clone()
+            } else {
+                "small"
+            }
+            let se: f64 = 0.0
+            let ne: f64 = 0.0
+            let small_grants = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let notable_grants = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let desecrated_mod: Option<sebbuild.poe_jewels.TimeLostGrant> = .None
+            let pool = time_lost_pool_for_base(bt, false)
+            let des_pool = time_lost_pool_for_base(bt, true)
+            let nm = if rec.mod_keys.len() < rec.mod_vals.len() { rec.mod_keys.len() } else { rec.mod_vals.len() }
+            for i in 0u64..nm {
+                let mk = rec.mod_keys[i].clone()
+                let mv = rec.mod_vals[i]
+                if mk == "small_effect_pct" {
+                    se = mv
+                } else if mk == "notable_effect_pct" {
+                    ne = mv
+                } else if mk == "radius_medium" || mk == "radius_large" || mk == "" {
+                    // Radius marker only; radius_tier comes from rec.ring_name.
+                } else {
+                    let raw_tgt = if i < rec.mod_targets.len() {
+                        sebbuild.poe_tree_data.to_lower_ascii(rec.mod_targets[i].trim())
+                    } else {
+                        ""
+                    }
+                    let is_des_tag = raw_tgt == "desecrated"
+                    let want_tgt = if raw_tgt == "small" || raw_tgt == "notable" {
+                        raw_tgt.clone()
+                    } else {
+                        ""
+                    }
+                    let des_hit: Option<TimeLostSpecRow> = if desecrated_mod.is_none() {
+                        find_tl_pool_row(des_pool.view_of(), mk, want_tgt)
+                    } else {
+                        .None
+                    }
+                    match des_hit {
+                        .Some(drow) => {
+                            let dtgt = if want_tgt != "" { want_tgt } else { drow.target.clone() }
+                            desecrated_mod = .Some(sebbuild.poe_jewels.TimeLostGrant {
+                                target: dtgt,
+                                affix_type: drow.affix_type.clone(),
+                                stat_key: mk,
+                                value: mv,
+                                mod_family: drow.mod_family.clone(),
+                                is_desecrated: true,
+                            })
+                        }
+                        .None => {
+                            let reg_hit = find_tl_pool_row(pool.view_of(), mk, want_tgt)
+                            let hit_row: Option<TimeLostSpecRow> = match reg_hit {
+                                .Some(r) => .Some(r),
+                                .None => find_tl_pool_row(pool.view_of(), mk, ""),
+                            }
+                            let tgt = if want_tgt != "" {
+                                want_tgt
+                            } else {
+                                match hit_row {
+                                    .Some(r) => r.target.clone(),
+                                    .None => if is_des_tag { "notable" } else { "small" },
+                                }
+                            }
+                            let aff = match hit_row {
+                                .Some(r) => r.affix_type.clone(),
+                                .None => if is_des_tag { "suffix" } else { "prefix" },
+                            }
+                            let fam = match hit_row {
+                                .Some(r) => r.mod_family.clone(),
+                                .None => "",
+                            }
+                            let grant = sebbuild.poe_jewels.TimeLostGrant {
+                                target: tgt.clone(),
+                                affix_type: aff,
+                                stat_key: mk,
+                                value: mv,
+                                mod_family: fam,
+                                is_desecrated: is_des_tag,
+                            }
+                            if is_des_tag && desecrated_mod.is_none() {
+                                desecrated_mod = .Some(grant)
+                            } else if tgt == "notable" {
+                                notable_grants.push(grant)
+                            } else {
+                                small_grants.push(grant)
+                            }
+                        }
+                    }
+                }
+            }
+            .Some(.TimeLost(sebbuild.poe_jewels.TimeLostJewel {
+                base_type: bt,
+                socket_nid: rec.socket_nid,
+                radius_tier: rt,
+                small_effect_pct: se,
+                notable_effect_pct: ne,
+                small_grants: small_grants,
+                notable_grants: notable_grants,
+                desecrated_mod: desecrated_mod,
+                is_corrupted: rec.is_corrupted,
+                corrupt_implicit: ci,
+            }))
+        }
+    }
+}
+
+pub fn jewel_key(jw: sebbuild.poe_jewels.Jewel) -> str {
+    let sid = jw.socket_nid()
+    let fam = jw.family()
+    match jw {
+        .StandardRare(x) => {
+            let k = "${fam}:${sid}:${x.base_type}:${x.is_corrupted}"
+            for m in x.mods {
+                k = "${k}|${m.stat_key}=${sebbuild.poe_types.lua_round_dec(m.value, 2i32)}"
+            }
+            k
+        }
+        .TimeLost(x) => {
+            let k = "${fam}:${sid}:${x.base_type}:${x.radius_tier}:${sebbuild.poe_types.lua_round(x.small_effect_pct)}:${sebbuild.poe_types.lua_round(x.notable_effect_pct)}"
+            for g in x.small_grants {
+                k = "${k}|s:${g.stat_key}=${sebbuild.poe_types.lua_round_dec(g.value, 2i32)}"
+            }
+            for g in x.notable_grants {
+                k = "${k}|n:${g.stat_key}=${sebbuild.poe_types.lua_round_dec(g.value, 2i32)}"
+            }
+            match x.desecrated_mod {
+                .Some(dm) => { k = "${k}|d:${dm.stat_key}=${sebbuild.poe_types.lua_round_dec(dm.value, 2i32)}" }
+                .None => {}
+            }
+            k
+        }
+        .FromNothing(x) => "${fam}:${sid}:${x.keystone_name}"
+        .ControlledMetamorphosis(x) => "${fam}:${sid}:${x.ring_name}:${sebbuild.poe_types.lua_round(x.all_ele_res_penalty)}"
+        .PrismOfBelief(x) => "${fam}:${sid}:${x.skill_name}:${x.level_bonus}"
+        .FleshCrucible(x) => "${fam}:${sid}:${x.keystone_name}:${x.penalty_type}:${sebbuild.poe_types.lua_round(x.penalty_pct)}"
+        .AgainstTheDarkness(x) => {
+            let k = "${fam}:${sid}"
+            for m in x.mods {
+                k = "${k}|${m.mod_key}=${sebbuild.poe_types.lua_round_dec(m.value, 2i32)}"
+            }
+            k
+        }
+        .HeartOfTheWell(x) => {
+            let k = "${fam}:${sid}"
+            for m in x.prefixes {
+                k = "${k}|p:${m.mod_key}=${sebbuild.poe_types.lua_round_dec(m.value, 2i32)}"
+            }
+            for m in x.suffixes {
+                k = "${k}|s:${m.mod_key}=${sebbuild.poe_types.lua_round_dec(m.value, 2i32)}"
+            }
+            k
+        }
+        .GrandSpectrum(x) => "${fam}:${sid}:${x.variant}"
+        .TheAdorned(x) => "${fam}:${sid}:${sebbuild.poe_types.lua_round(x.effect_pct)}"
+        .HeroicTragedy(x) => "${fam}:${sid}:${x.leader}:${x.seed}"
+        .UndyingHate(x) => {
+            let k = "${fam}:${sid}:${x.leader}:${x.seed}"
+            for ov in x.override_names { k = "${k}|${ov}" }
+            k
+        }
+        .SplitPersonality(x) => "${fam}:${sid}:${x.starting_class}"
+        .Voices(x) => "${fam}:${sid}:${x.sinister_sockets}"
+        .Megalomaniac(x) => {
+            let k = "${fam}:${sid}"
+            for n in x.notables { k = "${k}|${n}" }
+            k
+        }
+        .PaleSovereignsDemand(x) => "${fam}:${sid}:${x.lesser_affinity}:${x.moderate_affinity}:${x.greater_affinity}"
+    }
+}
+
+pub fn jewel_res_delta(jw: sebbuild.poe_jewels.Jewel) -> (f64, f64, f64) {
+    match jw {
+        .ControlledMetamorphosis(x) => (x.all_ele_res_penalty, x.all_ele_res_penalty, x.all_ele_res_penalty),
+        .GrandSpectrum(x) => {
+            if x.variant == "sapphire" { (6.0, 6.0, 6.0) } else { (0.0, 0.0, 0.0) }
+        }
+        .StandardRare(x) => {
+            let fr: f64 = 0.0
+            let cr: f64 = 0.0
+            let lr: f64 = 0.0
+            for m in x.mods {
+                if m.stat_key == "all_ele_res" {
+                    fr = fr + m.value
+                    cr = cr + m.value
+                    lr = lr + m.value
+                } else if m.stat_key == "fire_res" {
+                    fr = fr + m.value
+                } else if m.stat_key == "cold_res" {
+                    cr = cr + m.value
+                } else if m.stat_key == "light_res" || m.stat_key == "lightning_res" {
+                    lr = lr + m.value
+                }
+            }
+            (fr, cr, lr)
+        }
+        _ => (0.0, 0.0, 0.0),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// State Inspection & Scoring Helpers
+// ---------------------------------------------------------------------------
+
+pub fn collect_all_alloc_raw_set(st: sebbuild.poe_types.BuildState) -> std.Set<i32> {
+    let s = std.Set.new<i32>()
+    for n in st.shared_nodes { s.insert(n) }
+    for n in st.ws1_nodes { s.insert(n) }
+    for n in st.ws2_nodes { s.insert(n) }
+    for n in st.ws3_nodes { s.insert(n) }
+    s
+}
+
+pub fn collect_all_alloc_raw_sorted_vec(st: sebbuild.poe_types.BuildState) -> Vec<i32> {
+    let m = std.Map.new<i32, bool>()
+    for n in st.shared_nodes { m.insert(n, true) }
+    for n in st.ws1_nodes { m.insert(n, true) }
+    for n in st.ws2_nodes { m.insert(n, true) }
+    for n in st.ws3_nodes { m.insert(n, true) }
+    let out = Vec.with_capacity<i32>(m.len())
+    for e in m.entries() { out.push(e.0) }
+    out.sort()
+    out
+}
+
+pub fn collect_all_alloc_with_disc_set(st: sebbuild.poe_types.BuildState) -> std.Set<i32> {
+    let s = collect_all_alloc_raw_set(st)
+    for n in st.disconnected_nodes { s.insert(n) }
+    s
+}
+
+pub fn is_state_has_ci(st: sebbuild.poe_types.BuildState) -> bool {
+    let alloc = collect_all_alloc_with_disc_set(st)
+    if alloc.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+        return true
+    }
+    for jw in st.jewels {
+        if jw.kind == .FleshCrucible && jw.keystone_name == "Chaos Inoculation" {
+            return true
+        }
+    }
+    for it in st.items {
+        for ln in it.unique_lines {
+            let low = sebbuild.poe_tree_data.to_lower_ascii(ln)
+            if sebbuild.poe_tree_data.contains_sub(low, "chaos inoculation") {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn is_state_has_blood_magic(st: sebbuild.poe_types.BuildState) -> bool {
+    let alloc = collect_all_alloc_with_disc_set(st)
+    if alloc.contains(sebbuild.poe_types.KS_BLOOD_MAGIC) {
+        return true
+    }
+    for jw in st.jewels {
+        if jw.kind == .FleshCrucible && jw.keystone_name == "Blood Magic" {
+            return true
+        }
+    }
+    false
+}
+
+pub fn soft_target_ehp_bonus(res: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec) -> f64 {
+    match stage.target_pob_ehp {
+        .Some(tgt) => {
+            if tgt <= 0.0 || res.survival() <= 0.0 {
+                return 0.0
+            }
+            let ratio: f64 = res.survival() / tgt
+            let clamped: f64 = if ratio > 1.0 { 1.0 } else { ratio }
+            0.05 * clamped
+        }
+        .None => 0.0,
+    }
+}
+
+pub fn fun_gate_penalty(res: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec) -> f64 {
+    if stage.min_fun_criteria <= 0i32 {
+        return 0.0
+    }
+    let gap = stage.min_fun_criteria - res.fun_criteria_met
+    if gap <= 0i32 { 0.0 } else { 2.0 * gap.to_f64() }
+}
+
+pub fn eval_build_score(res: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec) -> f64 {
+    let pen: f64 = if res.legal { 0.0 } else { 5.0 * res.legality_errors.len().to_f64() }
+    let fun_b: f64 = if stage.min_fun_criteria > 0i32 { 0.05 * res.fun_score } else { 0.0 }
+    res.objective + soft_target_ehp_bonus(res, stage) - pen - fun_gate_penalty(res, stage) + fun_b
+}
+
+pub fn is_result_strictly_better(
+    a: sebbuild.poe_types.SimResult,
+    b: sebbuild.poe_types.SimResult,
+    tol: f64,
+    min_fun: i32,
+) -> bool {
+    if a.legal != b.legal {
+        return a.legal
+    }
+    if min_fun > 0i32 {
+        let a_ok = a.fun_criteria_met >= min_fun
+        let b_ok = b.fun_criteria_met >= min_fun
+        if a_ok != b_ok {
+            return a_ok
+        }
+        if !a_ok && a.fun_criteria_met != b.fun_criteria_met {
+            return a.fun_criteria_met > b.fun_criteria_met
+        }
+    }
+    if !a.legal {
+        if a.legality_errors.len() != b.legality_errors.len() {
+            return a.legality_errors.len() < b.legality_errors.len()
+        }
+    }
+    a.objective > b.objective + tol
+}
+
+// ---------------------------------------------------------------------------
+// Time-Lost Mod Pool (verified PoE2 1.0 datamine via `jewel_engine.get_time_lost_mod_specs`)
+// ---------------------------------------------------------------------------
+
+priv struct TimeLostSpecRow {
+    base_type: str,     // "Emerald" | "Ruby" | "Sapphire" | "Diamond"
+    target: str,        // "small" | "notable"
+    affix_type: str,    // "prefix" | "suffix"
+    stat_key: str,
+    mod_family: str,
+    min_val: f64,
+    max_val: f64,
+    is_desecrated: bool,
+}
+
+priv struct TimeLostRowSpec {
+    target: str,        // "small" | "notable"
+    affix_type: str,    // "prefix" | "suffix"
+    stat_key: str,
+    mod_family: str,
+}
+
+priv fn find_tl_pool_row(
+    pool: [TimeLostSpecRow],
+    stat_key: str,
+    want_target: str,
+) -> Option<TimeLostSpecRow> {
+    for row in pool {
+        if row.stat_key == stat_key && (want_target == "" || row.target == want_target) {
+            return .Some(row.clone())
+        }
+    }
+    .None
+}
+
+priv fn push_tl_row(
+    mut out: Vec<TimeLostSpecRow>,
+    bt: str,
+    spec: TimeLostRowSpec,
+    lo: f64,
+    hi: f64,
+    des: bool,
+) {
+    out.push(TimeLostSpecRow {
+        base_type: bt.clone(),
+        target: spec.target.clone(),
+        affix_type: spec.affix_type.clone(),
+        stat_key: spec.stat_key.clone(),
+        mod_family: spec.mod_family.clone(),
+        min_val: lo,
+        max_val: hi,
+        is_desecrated: des,
+    })
+}
+
+priv fn time_lost_pool_for_base(base_type: str, desecrated_only: bool) -> Vec<TimeLostSpecRow> {
+    let out = Vec.new<TimeLostSpecRow>()
+    if desecrated_only {
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "mana_cost_efficiency", mod_family: "AbyssRadiusJewelMod" }, 2.0, 3.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "hit_critical", mod_family: "AbyssRadiusJewelMod" }, 3.0, 5.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "armour_evasion_energy_shield", mod_family: "AbyssRadiusJewelMod" }, 2.0, 3.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "damage_recoup_mana", mod_family: "AbyssRadiusJewelMod" }, 1.0, 1.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "damage_recoup_life", mod_family: "AbyssRadiusJewelMod" }, 1.0, 1.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "mana_pct", mod_family: "AbyssRadiusJewelMod" }, 1.0, 1.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "life", mod_family: "AbyssRadiusJewelMod" }, 1.0, 1.0, true)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "regenerate_life", mod_family: "AbyssRadiusJewelMod" }, 0.1, 0.15, true)
+        return out
+    }
+    let want_e = base_type == "Emerald" || base_type == "Diamond"
+    let want_r = base_type == "Ruby" || base_type == "Diamond"
+    let want_s = base_type == "Sapphire" || base_type == "Diamond"
+    if want_e {
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_as", mod_family: "IncreasedAttackSpeed" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_crit_dmg", mod_family: "CriticalStrikeMultiplier" }, 6.0, 9.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_ms", mod_family: "MovementVelocity" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "cdr", mod_family: "CooldownRecovery" }, 1.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "ailment_mag", mod_family: "AilmentEffect" }, 4.0, 6.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "proj_speed_inc", mod_family: "ProjectileSpeed" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "crit_ailment_mag", mod_family: "CriticalAilmentEffect" }, 6.0, 9.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_attack", mod_family: "AttackDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_ele", mod_family: "ElementalDamagePercent" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_light", mod_family: "LightningDamagePercentage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_evasion", mod_family: "EvasionRatingPercent" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_proj", mod_family: "ProjectileDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_dmg_vs_rare_unique", mod_family: "DamageVsRareOrUnique" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "inc_mana_leeched", mod_family: "ManaLeechAmount" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "flask_mana_recovery", mod_family: "FlaskManaRecovery" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "ele_ailment_threshold_inc", mod_family: "AilmentThreshold" }, 2.0, 3.0, false)
+    }
+    if want_r {
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "inc_aoe", mod_family: "AreaOfEffect" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "max_rage", mod_family: "MaximumRage" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "inc_block", mod_family: "IncreasedBlockChance" }, 1.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "ignite_mag_inc", mod_family: "IgniteEffect" }, 4.0, 6.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_crit_dmg", mod_family: "CriticalStrikeMultiplier" }, 6.0, 9.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "rage_on_melee_hit", mod_family: "RageOnHit" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_life_regen_rate", mod_family: "LifeRegenerationRate" }, 3.0, 5.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "skill_dur_inc", mod_family: "SkillEffectDuration" }, 3.0, 5.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_attack", mod_family: "AttackDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_melee", mod_family: "MeleeDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_phys", mod_family: "PhysicalDamagePercent" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_ele", mod_family: "ElementalDamagePercent" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_fire", mod_family: "FireDamagePercentage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_armour", mod_family: "IncreasedPhysicalDamageReductionRatingPercent" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "inc_life_leeched", mod_family: "LifeLeech" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "stun_threshold_inc", mod_family: "IncreasedStunThreshold" }, 1.0, 2.0, false)
+    }
+    if want_s {
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "inc_aoe", mod_family: "AreaOfEffect" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "faster_es_recharge_start", mod_family: "EnergyShieldDelay" }, 5.0, 7.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "inc_focus_es", mod_family: "FocusEnergyShield" }, 16.0, 24.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "prefix", stat_key: "ailment_mag", mod_family: "AilmentEffect" }, 4.0, 6.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "inc_crit_dmg", mod_family: "CriticalStrikeMultiplier" }, 6.0, 9.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "cast_speed", mod_family: "IncreasedCastSpeed" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "mana_on_kill_pct", mod_family: "ManaGainedOnKillPercentage" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "notable", affix_type: "suffix", stat_key: "recover_life_on_kill", mod_family: "MaximumLifeOnKillPercent" }, 1.0, 1.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_chaos", mod_family: "IncreasedChaosDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_cold", mod_family: "ColdDamagePercentage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_ele", mod_family: "ElementalDamagePercent" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_es", mod_family: "EnergyShieldPercent" }, 2.0, 3.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_spell", mod_family: "WeaponCasterDamagePrefix" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "prefix", stat_key: "inc_dagger", mod_family: "SpecificWeaponDamage" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "mana_regen_pct", mod_family: "ManaRegeneration" }, 1.0, 2.0, false)
+        push_tl_row(mut out, base_type, TimeLostRowSpec { target: "small", affix_type: "suffix", stat_key: "minion_ele_res", mod_family: "MinionElementalResistances" }, 1.0, 2.0, false)
+    }
+    out
+}
+
+// What lies around a socket in one radius: how many allocated small and Notable passives
+// there are, and what those passives are worth.
+@derive(Copy)
+priv struct RadiusWorth {
+    small_n: f64,
+    notable_n: f64,
+    small_w: f64,
+    notable_w: f64,
+}
+
+priv fn radius_worth(
+    socket_nid: i32, radius: str, alloc: sebbuild.poe_types.BitSet88, asc_id: str,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry, node_weights: std.Map<i32, f64>,
+) -> RadiusWorth {
+    let out = RadiusWorth { small_n: 0.0, notable_n: 0.0, small_w: 0.0, notable_w: 0.0 }
+    let .Some(rad) = sebbuild.poe_jewels.CircleRadius.from_str(radius) else { return out }
+    let eb = sebbuild.poe_types.BitSet88.empty()
+    let inside = geom.nodes_in_circle_mask(socket_nid, rad, true, false, true, false, false, false, asc_id, eb, false, eb).and_with(alloc)
+    for nid in geom.mask_to_raw_ids(inside) {
+        let w = node_weights.lookup(nid) ?? 0.0
+        if geom.is_notable_passive(nid) { out.notable_n += 1.0; out.notable_w += w }
+        else if geom.is_small_passive(nid) { out.small_n += 1.0; out.small_w += w }
+    }
+    out
+}
+
+priv fn row_worth(row: TimeLostSpecRow, around: RadiusWorth, worth: std.Map<str, f64>) -> f64 {
+    worth_of(worth, row.stat_key, row.max_val) * (if row.target == "small" { around.small_n } else { around.notable_n })
+}
+
+priv fn make_tl_grant(row: TimeLostSpecRow, rq: f64) -> sebbuild.poe_jewels.TimeLostGrant {
+    sebbuild.poe_jewels.TimeLostGrant {
+        target: row.target.clone(),
+        affix_type: row.affix_type.clone(),
+        stat_key: row.stat_key.clone(),
+        value: roll_value_in_range(row.min_val, row.max_val, rq),
+        mod_family: row.mod_family.clone(),
+        is_desecrated: row.is_desecrated,
+    }
+}
+
+priv fn rank_tl_jewel(j: sebbuild.poe_jewels.TimeLostJewel, around: RadiusWorth, worth: std.Map<str, f64>) -> f64 {
+    let small = 0.0
+    let notable = 0.0
+    for g in j.small_grants { small += worth_of(worth, g.stat_key, g.value) }
+    for g in j.notable_grants { notable += worth_of(worth, g.stat_key, g.value) }
+    if j.desecrated_mod is .Some(g) {
+        if g.target == "small" { small += worth_of(worth, g.stat_key, g.value) } else { notable += worth_of(worth, g.stat_key, g.value) }
+    }
+    let se = j.small_effect_pct / 100.0
+    let ne = j.notable_effect_pct / 100.0
+    small * around.small_n * (1.0 + se) + notable * around.notable_n * (1.0 + ne) + se * around.small_w + ne * around.notable_w
+}
+
+// ---------------------------------------------------------------------------
+// 1. `build_time_lost_candidates`
+// ---------------------------------------------------------------------------
+
+pub fn build_time_lost_candidates(
+    state: sebbuild.poe_types.BuildState,
+    socket_nid: i32,
+    tier: sebbuild.poe_types.StageTier,
+    roll_q: f64,
+    is_full: bool,
+    worth: std.Map<str, f64>,
+    node_weights: std.Map<i32, f64>,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    affinities_opt: Option<std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>>,
+) -> Vec<sebbuild.poe_jewels.Jewel> {
+    let out = Vec.new<sebbuild.poe_jewels.Jewel>()
+    let alloc = geom.raw_ids_to_mask(collect_all_alloc_raw_sorted_vec(state).view_of())
+    let radii: [str; 3] = ["small", "medium", "large"]
+    let around: [RadiusWorth; 3] = [
+        radius_worth(socket_nid, radii[0], alloc, state.ascendancy, geom, node_weights),
+        radius_worth(socket_nid, radii[1], alloc, state.ascendancy, geom, node_weights),
+        radius_worth(socket_nid, radii[2], alloc, state.ascendancy, geom, node_weights),
+    ]
+    let cap = time_lost_effect_cap(tier)
+    let seen = std.Set.new<str>()
+    let ranked_out = Vec.new<(f64, sebbuild.poe_jewels.Jewel)>()
+
+    let base_types: [str; 4] = ["Emerald", "Ruby", "Sapphire", "Diamond"]
+    for bi in 0u64..4u64 {
+        let bt = base_types[bi].clone()
+        if !is_full && bt == "Diamond" {
+            continue
+        }
+        let pool = time_lost_pool_for_base(bt, false)
+        let des_pool = time_lost_pool_for_base(bt, true)
+
+        let n_p = Vec.new<(f64, TimeLostSpecRow)>()
+        let n_s = Vec.new<(f64, TimeLostSpecRow)>()
+        let s_p = Vec.new<(f64, TimeLostSpecRow)>()
+        let s_s = Vec.new<(f64, TimeLostSpecRow)>()
+        for row in pool {
+            let rk = worth_of(worth, row.stat_key, row.max_val)
+            if row.target == "notable" {
+                if row.affix_type == "prefix" { n_p.push((-rk, row.clone())) } else { n_s.push((-rk, row.clone())) }
+            } else {
+                if row.affix_type == "prefix" { s_p.push((-rk, row.clone())) } else { s_s.push((-rk, row.clone())) }
+            }
+        }
+        n_p.sort_by_key({ x => x.0 })
+        n_s.sort_by_key({ x => x.0 })
+        s_p.sort_by_key({ x => x.0 })
+        s_s.sort_by_key({ x => x.0 })
+
+        let des_ranked = Vec.new<(f64, TimeLostSpecRow)>()
+        for row in des_pool {
+            let rk = worth_of(worth, row.stat_key, row.max_val)
+            des_ranked.push((-rk, row.clone()))
+        }
+        des_ranked.sort_by_key({ x => x.0 })
+
+        // Small radius: 2P + 2S max; Potency (small_eff) and Supremacy (notable_eff) are suffixes.
+        let eff_kinds: [str; 3] = ["both", "notable", "small"]
+        for ei in 0u64..3u64 {
+            let ek = eff_kinds[ei]
+            let se: f64 = if ek == "both" || ek == "small" { cap } else { 0.0 }
+            let ne: f64 = if ek == "both" || ek == "notable" { cap } else { 0.0 }
+            let suf_slots = 2i32 - (if se > 0.0 { 1i32 } else { 0i32 }) - (if ne > 0.0 { 1i32 } else { 0i32 })
+
+            let sg = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let ng = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+            let fams = std.Set.new<str>()
+            if n_p.len() > 0u64 {
+                let g = make_tl_grant(n_p[0].1, roll_q)
+                fams.insert(g.mod_family.clone())
+                ng.push(g)
+            }
+            if s_p.len() > 0u64 {
+                let g = make_tl_grant(s_p[0].1, roll_q)
+                if !fams.contains(g.mod_family) {
+                    fams.insert(g.mod_family.clone())
+                    sg.push(g)
+                }
+            }
+            if suf_slots >= 1i32 && n_s.len() > 0u64 {
+                let g = make_tl_grant(n_s[0].1, roll_q)
+                if !fams.contains(g.mod_family) {
+                    fams.insert(g.mod_family.clone())
+                    ng.push(g)
+                }
+            }
+            let cand_s = sebbuild.poe_jewels.TimeLostJewel {
+                base_type: bt.clone(),
+                socket_nid: socket_nid,
+                radius_tier: "small",
+                small_effect_pct: se,
+                notable_effect_pct: ne,
+                small_grants: sg,
+                notable_grants: ng,
+            }
+            let jw_s: sebbuild.poe_jewels.Jewel = .TimeLost(cand_s.clone())
+            let k_s = jewel_key(jw_s)
+            if !seen.contains(k_s) && sebbuild.poe_jewels.validate_jewel_mechanics(jw_s, geom, td_opt, affinities_opt).len() == 0u64 {
+                seen.insert(k_s)
+                ranked_out.push((-rank_tl_jewel(cand_s, around[0], worth), jw_s))
+            }
+
+            // Secondary prefix-only notable pair for full mode.
+            if is_full && n_p.len() >= 2u64 {
+                let ng2 = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+                let fams2 = std.Set.new<str>()
+                let ga = make_tl_grant(n_p[0].1, roll_q)
+                fams2.insert(ga.mod_family.clone())
+                ng2.push(ga)
+                let gb = make_tl_grant(n_p[1].1, roll_q)
+                if !fams2.contains(gb.mod_family) {
+                    ng2.push(gb)
+                }
+                let cand_s2 = sebbuild.poe_jewels.TimeLostJewel {
+                    base_type: bt.clone(),
+                    socket_nid: socket_nid,
+                    radius_tier: "small",
+                    small_effect_pct: se,
+                    notable_effect_pct: ne,
+                    notable_grants: ng2,
+                }
+                let jw_s2: sebbuild.poe_jewels.Jewel = .TimeLost(cand_s2.clone())
+                let k_s2 = jewel_key(jw_s2)
+                if !seen.contains(k_s2) && sebbuild.poe_jewels.validate_jewel_mechanics(jw_s2, geom, td_opt, affinities_opt).len() == 0u64 {
+                    seen.insert(k_s2)
+                    ranked_out.push((-rank_tl_jewel(cand_s2, around[0], worth), jw_s2))
+                }
+            }
+        }
+
+        let has_des = is_full && des_ranked.len() > 0u64
+        let top_des_opt: Option<sebbuild.poe_jewels.TimeLostGrant> = if has_des {
+            .Some(make_tl_grant(des_ranked[0].1, roll_q))
+        } else {
+            .None
+        }
+
+        // Medium / Large radius: radius prefix takes 1 prefix slot; keep 1 effect suffix + optional grant/desecrated.
+        let use_large = is_full && (tier == .Late || tier == .Chase)
+        let n_radii: u64 = if use_large { 2u64 } else { 1u64 }
+        for ri in 0u64..n_radii {
+            let rad = radii[ri + 1u64]
+            for ei in 0u64..3u64 {
+                let ek = eff_kinds[ei]
+                let se: f64 = if ek == "both" || ek == "small" { cap } else { 0.0 }
+                let ne: f64 = if ek == "both" || ek == "notable" { cap } else { 0.0 }
+                // The radius takes one prefix. The other goes to the better of the two targets.
+                let pick_opt: Option<TimeLostSpecRow> = if s_p.len() > 0u64
+                    && (n_p.is_empty() || row_worth(s_p[0].1, around[ri + 1u64], worth) > row_worth(n_p[0].1, around[ri + 1u64], worth)) {
+                    .Some(s_p[0].1.clone())
+                } else if n_p.len() > 0u64 {
+                    .Some(n_p[0].1.clone())
+                } else {
+                    .None
+                }
+                match pick_opt {
+                    .Some(g_row) => {
+                        let g1 = make_tl_grant(g_row, roll_q)
+                        let sg_m = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+                        let ng_m = Vec.new<sebbuild.poe_jewels.TimeLostGrant>()
+                        if g1.target == "small" { sg_m.push(g1.clone()) } else { ng_m.push(g1.clone()) }
+                        let cand_m = sebbuild.poe_jewels.TimeLostJewel {
+                            base_type: bt.clone(),
+                            socket_nid: socket_nid,
+                            radius_tier: rad.clone(),
+                            small_effect_pct: se,
+                            notable_effect_pct: ne,
+                            small_grants: sg_m.clone(),
+                            notable_grants: ng_m.clone(),
+                        }
+                        let jw_m: sebbuild.poe_jewels.Jewel = .TimeLost(cand_m.clone())
+                        let k_m = jewel_key(jw_m)
+                        if !seen.contains(k_m) && sebbuild.poe_jewels.validate_jewel_mechanics(jw_m, geom, td_opt, affinities_opt).len() == 0u64 {
+                            seen.insert(k_m)
+                            ranked_out.push((-rank_tl_jewel(cand_m, around[ri + 1u64], worth), jw_m))
+                        }
+
+                        // Optional desecrated mod in full mode if affix slot remains.
+                        match top_des_opt {
+                            .Some(dg) => {
+                                if dg.mod_family != g1.mod_family {
+                                    let p_used = 1i32 + (if g1.affix_type == "prefix" { 1i32 } else { 0i32 }) + (if dg.affix_type == "prefix" { 1i32 } else { 0i32 })
+                                    let s_used = (if se > 0.0 { 1i32 } else { 0i32 }) + (if ne > 0.0 { 1i32 } else { 0i32 }) + (if g1.affix_type == "suffix" { 1i32 } else { 0i32 }) + (if dg.affix_type == "suffix" { 1i32 } else { 0i32 })
+                                    if p_used <= 2i32 && s_used <= 2i32 {
+                                        let cand_md = sebbuild.poe_jewels.TimeLostJewel {
+                                            base_type: bt.clone(),
+                                            socket_nid: socket_nid,
+                                            radius_tier: rad.clone(),
+                                            small_effect_pct: se,
+                                            notable_effect_pct: ne,
+                                            small_grants: sg_m,
+                                            notable_grants: ng_m,
+                                            desecrated_mod: .Some(dg.clone()),
+                                        }
+                                        let jw_md: sebbuild.poe_jewels.Jewel = .TimeLost(cand_md.clone())
+                                        let k_md = jewel_key(jw_md)
+                                        if !seen.contains(k_md) && sebbuild.poe_jewels.validate_jewel_mechanics(jw_md, geom, td_opt, affinities_opt).len() == 0u64 {
+                                            seen.insert(k_md)
+                                            ranked_out.push((-rank_tl_jewel(cand_md, around[ri + 1u64], worth), jw_md))
+                                        }
+                                    }
+                                }
+                            }
+                            .None => {}
+                        }
+                    }
+                    .None => {}
+                }
+            }
+        }
+    }
+
+    ranked_out.sort_by_key({ x => x.0 })
+    let cap_n: u64 = if is_full { 18u64 } else { 6u64 }
+    let lim = if ranked_out.len() < cap_n { ranked_out.len() } else { cap_n }
+    for i in 0u64..lim {
+        out.push(ranked_out[i].1.clone())
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 2. Connectivity, Hygiene, `trim_weakest_connected_leaves` &
+//    `apply_from_nothing_allocation`
+// ---------------------------------------------------------------------------
+
+pub fn is_connected_subset(
+    node_set: std.Set<i32>,
+    root_raw: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+) -> bool {
+    if node_set.len() == 0u64 {
+        return true
+    }
+    let root_idx = match raw_to_idx.lookup(root_raw) {
+        .Some(ri) => ri,
+        .None => return false,
+    }
+    let visited = std.Set.new<i32>()
+    let queue = Vec.new<i32>()
+    visited.insert(root_raw)
+    queue.push(root_idx)
+    let target_count = node_set.len()
+    let reached: u64 = if node_set.contains(root_raw) { 1u64 } else { 0u64 }
+    let head: u64 = 0u64
+    while head < queue.len() {
+        let u_idx = queue[head]
+        head = head + 1u64
+        let u_u = u_idx.to_u64()
+        let start = csr.adj_off[u_u].to_u64()
+        let stop = csr.adj_off[u_u + 1u64].to_u64()
+        for p in start..stop {
+            let nb_idx = csr.adj_dst[p]
+            let nb_raw = csr.raw_ids[nb_idx.to_u64()]
+            if node_set.contains(nb_raw) && visited.insert(nb_raw) {
+                reached = reached + 1u64
+                queue.push(nb_idx)
+            }
+        }
+    }
+    reached == target_count
+}
+
+priv fn count_dead_end_attrs(
+    node_set: std.Map<i32, bool>,
+    root_raw: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+) -> i32 {
+    let bad = 0i32
+    for e in node_set.entries() {
+        let nid = e.0
+        if nid == root_raw { continue }
+        match raw_to_idx.lookup(nid) {
+            .Some(idx) => {
+                let fl = csr.flags[idx.to_u64()]
+                if (fl & sebbuild.poe_types.NODE_FLAG_ATTR) == 0u8 {
+                    continue
+                }
+                let deg = 0i32
+                let start = csr.adj_off[idx.to_u64()].to_u64()
+                let stop = csr.adj_off[idx.to_u64() + 1u64].to_u64()
+                for p in start..stop {
+                    let nb_raw = csr.raw_ids[csr.adj_dst[p].to_u64()]
+                    if nb_raw == root_raw || node_set.lookup(nb_raw).is_some() {
+                        deg = deg + 1i32
+                    }
+                }
+                if deg <= 1i32 {
+                    bad = bad + 1i32
+                }
+            }
+            .None => {}
+        }
+    }
+    bad
+}
+
+priv fn union_map_sets_i32(a: std.Map<i32, bool>, b: std.Map<i32, bool>) -> std.Map<i32, bool> {
+    let out = std.Map.new<i32, bool>()
+    for e in a.entries() { out.insert(e.0, true) }
+    for e in b.entries() { out.insert(e.0, true) }
+    out
+}
+
+priv fn map_set_to_set_i32(m: std.Map<i32, bool>) -> std.Set<i32> {
+    let out = std.Set.new<i32>()
+    for e in m.entries() { out.insert(e.0) }
+    out
+}
+
+priv fn vec_to_map_set_i32(xs: [i32]) -> std.Map<i32, bool> {
+    let out = std.Map.new<i32, bool>()
+    for x in xs { out.insert(x, true) }
+    out
+}
+
+priv fn map_set_to_sorted_vec_i32(m: std.Map<i32, bool>) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(m.len())
+    for e in m.entries() { out.push(e.0) }
+    out.sort()
+    out
+}
+
+priv fn vec_to_set_i32(xs: [i32]) -> std.Set<i32> {
+    let out = std.Set.new<i32>()
+    for x in xs { out.insert(x) }
+    out
+}
+
+priv fn vec_to_csr_map_set_i32(xs: [i32]) -> std.Map<i32, bool> {
+    let out = std.Map.new<i32, bool>()
+    for x in xs {
+        if !sebbuild.poe_opt_tree_rules.is_weapon_mastery_raw_id(x) {
+            out.insert(x, true)
+        }
+    }
+    out
+}
+
+priv struct SubgraphArtInfo {
+    connected: bool,
+    dead_end_count: i32,
+    raw_to_v: std.Map<i32, i32>,
+    adj: Vec<Vec<i32>>,
+    deg: Vec<i32>,
+    is_attr: Vec<u8>,
+    is_art: Vec<u8>,
+    disc: Vec<i32>,
+}
+
+priv fn analyze_subgraph_articulation(
+    node_set: std.Map<i32, bool>,
+    root_raw: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+) -> SubgraphArtInfo {
+    let raw_to_v = std.Map.new<i32, i32>()
+    let v_raws = Vec.with_capacity<i32>(node_set.len() + 1u64)
+    raw_to_v.insert(root_raw, 0i32)
+    v_raws.push(root_raw)
+    for e in node_set.entries() {
+        if e.0 != root_raw {
+            raw_to_v.insert(e.0, v_raws.len().to_i32())
+            v_raws.push(e.0)
+        }
+    }
+    let n = v_raws.len()
+    let adj = Vec.with_capacity<Vec<i32>>(n)
+    let deg = Vec.filled<i32>(n, 0i32)
+    let is_attr = Vec.filled<u8>(n, 0u8)
+    let dead_end_count = 0i32
+    for vi in 0u64..n {
+        let r = v_raws[vi]
+        let nbrs = Vec.new<i32>()
+        match raw_to_idx.lookup(r) {
+            .Some(idx) => {
+                if (csr.flags[idx.to_u64()] & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 {
+                    is_attr[vi] = 1u8
+                }
+                let start = csr.adj_off[idx.to_u64()].to_u64()
+                let stop = csr.adj_off[idx.to_u64() + 1u64].to_u64()
+                for p in start..stop {
+                    let nb_raw = csr.raw_ids[csr.adj_dst[p].to_u64()]
+                    match raw_to_v.lookup(nb_raw) {
+                        .Some(nv) => { nbrs.push(nv) }
+                        .None => {}
+                    }
+                }
+            }
+            .None => {}
+        }
+        let d = nbrs.len().to_i32()
+        deg[vi] = d
+        if vi != 0u64 && is_attr[vi] != 0u8 && d <= 1i32 {
+            dead_end_count = dead_end_count + 1i32
+        }
+        adj.push(nbrs)
+    }
+
+    let disc = Vec.filled<i32>(n, 0i32)
+    let low = Vec.filled<i32>(n, 0i32)
+    let parent = Vec.filled<i32>(n, -1i32)
+    let is_art = Vec.filled<u8>(n, 0u8)
+    let timer = 0i32
+    let reached = 0u64
+
+    // Iterative Tarjan DFS rooted at vertex 0 (root_raw).
+    let stk_v = Vec.with_capacity<u64>(n)
+    let stk_e = Vec.with_capacity<u64>(n)
+    if n > 0u64 {
+        timer = 1i32
+        disc[0u64] = 1i32
+        low[0u64] = 1i32
+        reached = 1u64
+        stk_v.push(0u64)
+        stk_e.push(0u64)
+    }
+    while !stk_v.is_empty() {
+        let top = stk_v.len() - 1u64
+        let v = stk_v[top]
+        let ei = stk_e[top]
+        if ei < adj[v].len() {
+            let u = adj[v][ei].to_u64()
+            stk_e[top] = ei + 1u64
+            if disc[u] == 0i32 {
+                parent[u] = v.to_i32()
+                timer = timer + 1i32
+                disc[u] = timer
+                low[u] = timer
+                reached = reached + 1u64
+                stk_v.push(u)
+                stk_e.push(0u64)
+            } else if u.to_i32() != parent[v] {
+                if disc[u] < low[v] { low[v] = disc[u] }
+            }
+        } else {
+            let _ = try { stk_v.pop()? } catch { std.NotFound { .. } => 0u64 }
+            let _ = try { stk_e.pop()? } catch { std.NotFound { .. } => 0u64 }
+            let p_i = parent[v]
+            if p_i >= 0i32 {
+                let p = p_i.to_u64()
+                if low[v] < low[p] { low[p] = low[v] }
+                if p != 0u64 && low[v] >= disc[p] {
+                    is_art[p] = 1u8
+                }
+            }
+        }
+    }
+
+    SubgraphArtInfo {
+        connected: reached == n,
+        dead_end_count: dead_end_count,
+        raw_to_v: raw_to_v,
+        adj: adj,
+        deg: deg,
+        is_attr: is_attr,
+        is_art: is_art,
+        disc: disc,
+    }
+}
+
+priv fn removal_dead_end_delta(info: SubgraphArtInfo, v: u64) -> i32 {
+    let h = info.dead_end_count
+    if v != 0u64 && info.is_attr[v] != 0u8 && info.deg[v] <= 1i32 {
+        h = h - 1i32
+    }
+    for nb_i in info.adj[v].view_of() {
+        let nb = nb_i.to_u64()
+        if nb != 0u64 && info.is_attr[nb] != 0u8 && info.deg[nb] == 2i32 {
+            h = h + 1i32
+        }
+    }
+    h
+}
+
+priv fn removal_keeps_connected(info: SubgraphArtInfo, v: u64, n_unreachable: u64) -> bool {
+    if info.connected {
+        info.is_art[v] == 0u8
+    } else {
+        n_unreachable == 1u64 && info.disc[v] == 0i32
+    }
+}
+
+priv fn count_unreachable_v(info: SubgraphArtInfo) -> u64 {
+    if info.connected { return 0u64 }
+    let cnt = 0u64
+    for d in info.disc.view_of() {
+        if d == 0i32 { cnt = cnt + 1u64 }
+    }
+    cnt
+}
+
+pub fn trim_weakest_connected_leaves(
+    shared_nodes: [i32],
+    ws1_nodes: [i32],
+    ws2_nodes: [i32],
+    ws3_nodes: [i32],
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    root_raw: i32,
+    raw_to_idx: std.Map<i32, i32>,
+    need_trim: i32,
+    weights: std.Map<i32, f64>,
+    required_nodes: [i32],
+) -> Option<Vec<i32>> {
+    let cur_sh = vec_to_map_set_i32(shared_nodes)
+    if need_trim <= 0i32 {
+        return .Some(map_set_to_sorted_vec_i32(cur_sh))
+    }
+    let w1 = vec_to_csr_map_set_i32(ws1_nodes)
+    let w2 = vec_to_csr_map_set_i32(ws2_nodes)
+    let w3 = vec_to_csr_map_set_i32(ws3_nodes)
+    let req = vec_to_set_i32(required_nodes)
+    req.insert(root_raw)
+
+    let has_w1 = w1.len() > 0u64
+    let has_w2 = w2.len() > 0u64
+    let has_w3 = w3.len() > 0u64
+
+    let base_h1 = count_dead_end_attrs(union_map_sets_i32(cur_sh, w1), root_raw, csr, raw_to_idx)
+    let base_h2 = count_dead_end_attrs(union_map_sets_i32(cur_sh, w2), root_raw, csr, raw_to_idx)
+    let base_h3 = if has_w3 { count_dead_end_attrs(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx) } else { 0i32 }
+
+    for step in 0i32..need_trim {
+        let rem = need_trim - step
+        let art_sh = analyze_subgraph_articulation(cur_sh, root_raw, csr, raw_to_idx)
+        let unr_sh = count_unreachable_v(art_sh)
+        let art_1 = analyze_subgraph_articulation(union_map_sets_i32(cur_sh, w1), root_raw, csr, raw_to_idx)
+        let unr_1 = count_unreachable_v(art_1)
+        let art_2 = analyze_subgraph_articulation(union_map_sets_i32(cur_sh, w2), root_raw, csr, raw_to_idx)
+        let unr_2 = count_unreachable_v(art_2)
+        let art_3 = if has_w3 {
+            analyze_subgraph_articulation(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx)
+        } else {
+            SubgraphArtInfo { connected: true, dead_end_count: 0i32, raw_to_v: std.Map.new<i32, i32>(), adj: [], deg: [], is_attr: [], is_art: [], disc: [] }
+        }
+        let unr_3 = count_unreachable_v(art_3)
+
+        let cur_h_tot = art_1.dead_end_count + art_2.dead_end_count + (if has_w3 { art_3.dead_end_count } else { 0i32 })
+
+        let cands = map_set_to_sorted_vec_i32(cur_sh)
+        let has_best = false
+        let best_u = 0i32
+        let best_ht = 0i32
+        let best_ks = 0i32
+        let best_nt = 0i32
+        let best_w: f64 = 0.0
+
+        for u in cands {
+            if req.contains(u) { continue }
+            let .Some(vs) = art_sh.raw_to_v.lookup(u) else { continue }
+            if !removal_keeps_connected(art_sh, vs.to_u64(), unr_sh) { continue }
+
+            let in_w1 = w1.lookup(u).is_some()
+            let h1 = if in_w1 {
+                if has_w1 && !art_1.connected { continue }
+                art_1.dead_end_count
+            } else {
+                let .Some(v1) = art_1.raw_to_v.lookup(u) else { continue }
+                if has_w1 && !removal_keeps_connected(art_1, v1.to_u64(), unr_1) { continue }
+                removal_dead_end_delta(art_1, v1.to_u64())
+            }
+
+            let in_w2 = w2.lookup(u).is_some()
+            let h2 = if in_w2 {
+                if has_w2 && !art_2.connected { continue }
+                art_2.dead_end_count
+            } else {
+                let .Some(v2) = art_2.raw_to_v.lookup(u) else { continue }
+                if has_w2 && !removal_keeps_connected(art_2, v2.to_u64(), unr_2) { continue }
+                removal_dead_end_delta(art_2, v2.to_u64())
+            }
+
+            let h3 = if has_w3 {
+                if w3.lookup(u).is_some() {
+                    if !art_3.connected { continue }
+                    art_3.dead_end_count
+                } else {
+                    let .Some(v3) = art_3.raw_to_v.lookup(u) else { continue }
+                    if !removal_keeps_connected(art_3, v3.to_u64(), unr_3) { continue }
+                    removal_dead_end_delta(art_3, v3.to_u64())
+                }
+            } else { 0i32 }
+
+            let h_tot = h1 + h2 + h3
+            if rem == 1i32 && (h1 > base_h1 || h2 > base_h2 || h3 > base_h3) {
+                continue
+            }
+            if rem >= 2i32 && h_tot > cur_h_tot + 2i32 {
+                continue
+            }
+            let fl: u8 = match raw_to_idx.lookup(u) {
+                .Some(idx) => csr.flags[idx.to_u64()],
+                .None => 0u8,
+            }
+            let is_ks = if (fl & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 { 1i32 } else { 0i32 }
+            let is_nt = if (fl & sebbuild.poe_types.NODE_FLAG_NOTABLE) != 0u8 { 1i32 } else { 0i32 }
+            let wu: f64 = weights.lookup(u) ?? 0.0
+
+            let take = false
+            if !has_best {
+                take = true
+            } else if h_tot != best_ht {
+                take = h_tot < best_ht
+            } else if is_ks != best_ks {
+                take = is_ks < best_ks
+            } else if is_nt != best_nt {
+                take = is_nt < best_nt
+            } else if wu != best_w {
+                take = wu < best_w
+            } else {
+                take = u < best_u
+            }
+            if take {
+                has_best = true
+                best_u = u
+                best_ht = h_tot
+                best_ks = is_ks
+                best_nt = is_nt
+                best_w = wu
+            }
+        }
+        if !has_best {
+            return .None
+        }
+        let next_sh = std.Map.new<i32, bool>()
+        for e in cur_sh.entries() {
+            if e.0 != best_u { next_sh.insert(e.0, true) }
+        }
+        cur_sh = next_sh
+    }
+
+    let fh1 = count_dead_end_attrs(union_map_sets_i32(cur_sh, w1), root_raw, csr, raw_to_idx)
+    let fh2 = count_dead_end_attrs(union_map_sets_i32(cur_sh, w2), root_raw, csr, raw_to_idx)
+    let fh3 = if has_w3 { count_dead_end_attrs(union_map_sets_i32(cur_sh, w3), root_raw, csr, raw_to_idx) } else { 0i32 }
+    if fh1 > base_h1 || fh2 > base_h2 || fh3 > base_h3 {
+        return .None
+    }
+    .Some(map_set_to_sorted_vec_i32(cur_sh))
+}
+
+pub fn select_from_nothing_notables(
+    state: sebbuild.poe_types.BuildState,
+    keystone_name: str,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    max_pick: i32,
+    weights: std.Map<i32, f64>,
+    dead_nodes: std.Set<i32>,
+) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    if max_pick <= 0i32 {
+        return out
+    }
+    let eb = sebbuild.poe_types.BitSet88.empty()
+    let avail_mask = match geom.from_nothing_allocatable_mask(keystone_name, state.ascendancy, eb, false, eb) {
+        .Some(m) => m,
+        .None => return out,
+    }
+    let alloc = collect_all_alloc_with_disc_set(state)
+    let anoint_nid = 0i32
+    for it in state.items {
+        if it.slot == .Amulet && it.anoint_node > 0i32 {
+            anoint_nid = it.anoint_node
+        }
+    }
+    let candidates = Vec.new<(f64, i32)>()
+    for nid in geom.mask_to_raw_ids(avail_mask) {
+        if !geom.is_notable_passive(nid) { continue }
+        if alloc.contains(nid) || dead_nodes.contains(nid) || nid == sebbuild.poe_types.BANNED_PASSIVE { continue }
+        if anoint_nid > 0i32 && nid == anoint_nid { continue }
+        let w: f64 = weights.lookup(nid) ?? 0.0
+        if w > 1e-9 {
+            candidates.push((-w, nid))
+        }
+    }
+    candidates.sort_by_key({ x => x.0 })
+    let cap = max_pick.to_u64()
+    let lim = if candidates.len() < cap { candidates.len() } else { cap }
+    for i in 0u64..lim {
+        out.push(candidates[i].1)
+    }
+    out
+}
+
+pub fn apply_from_nothing_allocation(
+    base_state: sebbuild.poe_types.BuildState,
+    jw: sebbuild.poe_jewels.Jewel,
+    socket_nid: i32,
+    disc_nodes: [i32],
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    root_raw: i32,
+    weights: std.Map<i32, f64>,
+    eff_passive_budget: i32,
+    tier: sebbuild.poe_types.StageTier,
+    max_respec_opt: Option<i32>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    affinities_opt: Option<std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>>,
+    market_evidence: std.Map<str, sebbuild.poe_jewels.ExactRollMarketEvidence>,
+) -> Option<sebbuild.poe_types.BuildState> {
+    if disc_nodes.len() == 0u64 {
+        return .None
+    }
+    let disc_set = std.Set.new<i32>()
+    for n in disc_nodes { disc_set.insert(n) }
+
+    // Preserve disconnected nodes unlocked by OTHER equipped jewels.
+    let eb = sebbuild.poe_types.BitSet88.empty()
+    let other_unlocked = sebbuild.poe_types.BitSet88.empty()
+    for oj_rec in base_state.jewels {
+        if oj_rec.socket_nid == socket_nid { continue }
+        match jewel_record_to_jewel(oj_rec) {
+            .Some(ojw) => {
+                match ojw {
+                    .FromNothing(fnj) => {
+                        match geom.from_nothing_allocatable_mask(fnj.keystone_name, base_state.ascendancy, eb, false, eb) {
+                            .Some(m) => { other_unlocked = other_unlocked.or_with(m) }
+                            .None => {}
+                        }
+                    }
+                    .ControlledMetamorphosis(cmj) => {
+                        match geom.controlled_metamorphosis_allocatable_mask(cmj.socket_nid, cmj.ring_name, base_state.ascendancy, eb, false, eb) {
+                            .Some(m) => { other_unlocked = other_unlocked.or_with(m) }
+                            .None => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            .None => {}
+        }
+    }
+    let new_disc_set = std.Map.new<i32, bool>()
+    for dn in base_state.disconnected_nodes {
+        match geom.idx_of(dn) {
+            .Some(idx) => {
+                if other_unlocked.has(idx) {
+                    new_disc_set.insert(dn, true)
+                }
+            }
+            .None => {}
+        }
+    }
+    for dn in disc_nodes {
+        new_disc_set.insert(dn, true)
+    }
+    let new_disc = map_set_to_sorted_vec_i32(new_disc_set)
+
+    let base_alloc = collect_all_alloc_raw_set(base_state)
+    for dn in new_disc {
+        if base_alloc.contains(dn) {
+            return .None
+        }
+    }
+
+    let tr = clone_build_state(base_state)
+    tr.disconnected_nodes = new_disc
+
+    // Charge only paid passive nodes via shared helper (free Manifold Master 50042 Weapon Masteries cost 0).
+    let need_trim = sebbuild.poe_opt_tree_rules.paid_passive_spent_count(tr).to_i32() - eff_passive_budget
+    let trimmed_sh = if need_trim > 0i32 {
+        match max_respec_opt {
+            .Some(mr) => {
+                if mr == 0i32 || need_trim > mr {
+                    return .None
+                }
+            }
+            .None => {}
+        }
+        let req = Vec.new<i32>()
+        req.push(root_raw)
+        req.push(socket_nid)
+        for n in base_state.shared_nodes {
+            if geom.is_regular_jewel_socket(n) || n == sebbuild.poe_types.KS_CHAOS_INOCULATION {
+                req.push(n)
+            }
+        }
+        match trim_weakest_connected_leaves(
+            base_state.shared_nodes.view_of(),
+            base_state.ws1_nodes.view_of(),
+            base_state.ws2_nodes.view_of(),
+            base_state.ws3_nodes.view_of(),
+            csr,
+            root_raw,
+            raw_to_idx,
+            need_trim,
+            weights,
+            req.view_of(),
+        ) {
+            .Some(sh) => sh,
+            .None => return .None,
+        }
+    } else {
+        let s = vec_to_map_set_i32(base_state.shared_nodes.view_of())
+        map_set_to_sorted_vec_i32(s)
+    }
+
+    tr.shared_nodes = trimmed_sh
+
+    // Replace or append jewel at socket_nid in both JewelRecord list and Jewel list.
+    let new_recs = Vec.new<sebbuild.poe_types.JewelRecord>()
+    let new_jewels = Vec.new<sebbuild.poe_jewels.Jewel>()
+    let replaced = false
+    for rec in base_state.jewels {
+        if rec.socket_nid == socket_nid {
+            new_recs.push(jewel_to_record(jw, geom))
+            new_jewels.push(jw.clone())
+            replaced = true
+        } else {
+            new_recs.push(rec.clone())
+            match jewel_record_to_jewel(rec) {
+                .Some(oj) => new_jewels.push(oj),
+                .None => {}
+            }
+        }
+    }
+    if !replaced {
+        new_recs.push(jewel_to_record(jw, geom))
+        new_jewels.push(jw.clone())
+    }
+    tr.jewels = new_recs
+
+    // Drop travel attrs for nodes that were trimmed.
+    let tr_alloc = collect_all_alloc_raw_set(tr)
+    let new_travel = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    for ta in tr.travel_attrs {
+        if tr_alloc.contains(ta.0) {
+            new_travel.push(ta)
+        }
+    }
+    tr.travel_attrs = new_travel
+
+    let alloc_arr = collect_all_alloc_raw_sorted_vec(tr)
+    let alloc_mask = geom.raw_ids_to_mask(alloc_arr.view_of())
+    let disc_mask = geom.raw_ids_to_mask(tr.disconnected_nodes.view_of())
+
+    let rep = geom.validate_disconnected_allocations(
+        alloc_mask, disc_mask, 0u64, new_jewels.view_of(),
+        tr.ascendancy, eb, false, eb,
+    )
+    if !rep.valid {
+        return .None
+    }
+    let lv = sebbuild.poe_jewels.validate_jewel_loadout(
+        new_jewels.view_of(), tier.as_str(), alloc_mask, disc_mask, 0u64,
+        geom, td_opt, affinities_opt, tr.ascendancy, eb, false, eb,
+        true, market_evidence,
+    )
+    if !lv.valid {
+        return .None
+    }
+    .Some(tr)
+}
+
+// ---------------------------------------------------------------------------
+// 3. `compute_live_jewel_node_weights`
+// Smooth log-Jacobian node weighting via live evaluator callback `(BuildState) -> SimResult`.
+// ---------------------------------------------------------------------------
+
+pub fn node_weights_fallback(csr: sebbuild.poe_types.TreeGraphCSR) -> std.Map<i32, f64> {
+    let out = std.Map.new<i32, f64>()
+    let n = csr.n.to_u64()
+    for ni in 0u64..n {
+        let sb = csr.stat_off[ni].to_u64()
+        let se = csr.stat_off[ni + 1u64].to_u64()
+        let sum: f64 = 0.0
+        for si in sb..se {
+            sum = sum + std.f64.abs(csr.stat_vals[si])
+        }
+        if sum > 0.0 {
+            out.insert(csr.raw_ids[ni], sum * 0.001)
+        }
+    }
+    out
+}
+
+priv fn log_delta(a: f64, b: f64) -> f64 {
+    let sa: f64 = if a > 1.0 { a } else { 1.0 }
+    let sb: f64 = if b > 1.0 { b } else { 1.0 }
+    std.f64.ln(sa) - std.f64.ln(sb)
+}
+
+priv fn collect_node_weight_targets(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    candidate_nids: [i32],
+) -> (u64, Vec<u8>, Vec<f64>) {
+    let max_stat_id: u64 = 0u64
+    for i in 0u64..csr.stat_ids.len() {
+        let id_u = csr.stat_ids[i].to_u64()
+        if id_u > max_stat_id { max_stat_id = id_u }
+    }
+    let tbl_len = max_stat_id + 1u64
+    let present = Vec.filled<u8>(tbl_len, 0u8)
+    let max_mag = Vec.filled<f64>(tbl_len, 0.0)
+
+    let target_idxs = Vec.new<u64>()
+    if candidate_nids.len() > 0u64 {
+        for raw_nid in candidate_nids {
+            match raw_to_idx.lookup(raw_nid) {
+                .Some(idx) => target_idxs.push(idx.to_u64()),
+                .None => {}
+            }
+        }
+    } else {
+        for ni in 0u64..csr.n.to_u64() {
+            if (csr.flags[ni] & sebbuild.poe_types.NODE_FLAG_NOTABLE) != 0u8 {
+                target_idxs.push(ni)
+            }
+        }
+    }
+    for ni in target_idxs {
+        let sb = csr.stat_off[ni].to_u64()
+        let se = csr.stat_off[ni + 1u64].to_u64()
+        for si in sb..se {
+            let sid = csr.stat_ids[si].to_u64()
+            let av = std.f64.abs(csr.stat_vals[si])
+            present[sid] = 1u8
+            if av > max_mag[sid] { max_mag[sid] = av }
+        }
+    }
+    (tbl_len, present, max_mag)
+}
+
+priv fn finalize_node_weights_from_jac(csr: sebbuild.poe_types.TreeGraphCSR, jac: [f64], any_nonzero: bool) -> std.Map<i32, f64> {
+    if !any_nonzero {
+        return node_weights_fallback(csr)
+    }
+    let out = std.Map.new<i32, f64>()
+    for ni in 0u64..csr.n.to_u64() {
+        let sb = csr.stat_off[ni].to_u64()
+        let se = csr.stat_off[ni + 1u64].to_u64()
+        let score: f64 = 0.0
+        for si in sb..se {
+            let sid = csr.stat_ids[si].to_u64()
+            score = score + jac[sid] * csr.stat_vals[si]
+        }
+        if score != 0.0 {
+            out.insert(csr.raw_ids[ni], score)
+        }
+    }
+    out
+}
+
+/// Shared-memo variant of `compute_live_jewel_node_weights` reusing baseline `br`
+/// and reading/populating `by_id` (`sid -> worth`).
+pub fn compute_live_jewel_node_weights_memo(
+    state: sebbuild.poe_types.BuildState,
+    br: sebbuild.poe_types.SimResult,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    mut by_id: std.Map<i32, f64>,
+    mut eval_count: u64,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> std.Map<i32, f64> {
+    if csr.stat_ids.len() == 0u64 {
+        return node_weights_fallback(csr)
+    }
+    let scale = worth_scale(br, curve)
+    let (tbl_len, present, max_mag) = collect_node_weight_targets(csr, raw_to_idx, candidate_nids)
+    let jac = Vec.filled<f64>(tbl_len, 0.0)
+    let any_nonzero = false
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        let sid_i = sid_u.to_i32()
+        let combined = match by_id.lookup(sid_i) {
+            .Some(w) => w,
+            .None => {
+                let delta: f64 = if max_mag[sid_u] > 1.0 { max_mag[sid_u] } else { 10.0 }
+                let w = probe_stat_worth(state, br, scale, sid_u.to_u16(), delta, eval_fn)
+                eval_count = eval_count + 1u64
+                by_id.insert(sid_i, w)
+                w
+            },
+        }
+        if std.f64.abs(combined) > 1e-12 {
+            jac[sid_u] = combined
+            any_nonzero = true
+        }
+    }
+    finalize_node_weights_from_jac(csr, jac.view_of(), any_nonzero)
+}
+
+/// Batched variant of `compute_live_jewel_node_weights_memo` evaluating all uncached
+/// probes in a single `batch_eval_fn` call.
+pub fn compute_live_jewel_node_weights_batch(
+    state: sebbuild.poe_types.BuildState,
+    br: sebbuild.poe_types.SimResult,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    mut by_id: std.Map<i32, f64>,
+    mut eval_count: u64,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
+    candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> std.Map<i32, f64> {
+    if csr.stat_ids.len() == 0u64 {
+        return node_weights_fallback(csr)
+    }
+    let scale = worth_scale(br, curve)
+    let (tbl_len, present, max_mag) = collect_node_weight_targets(csr, raw_to_idx, candidate_nids)
+    let pending = Vec.new<(u64, f64)>()
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        if by_id.lookup(sid_u.to_i32()) is .None {
+            let delta: f64 = if max_mag[sid_u] > 1.0 { max_mag[sid_u] } else { 10.0 }
+            pending.push((sid_u, delta))
+        }
+    }
+    if !pending.is_empty() {
+        let probes = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending.len())
+        for p in pending.view_of() {
+            probes.push(make_probe_state(state, p.0.to_u16(), p.1))
+        }
+        let results = batch_eval_fn(probes)
+        eval_count = eval_count + pending.len()
+        for i in 0u64..pending.len() {
+            let p = pending[i]
+            let w = worth_from_probe_result(br, results[i], scale, p.1)
+            by_id.insert(p.0.to_i32(), w)
+        }
+    }
+    let jac = Vec.filled<f64>(tbl_len, 0.0)
+    let any_nonzero = false
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        let combined = by_id.lookup(sid_u.to_i32()) ?? 0.0
+        if std.f64.abs(combined) > 1e-12 {
+            jac[sid_u] = combined
+            any_nonzero = true
+        }
+    }
+    finalize_node_weights_from_jac(csr, jac.view_of(), any_nonzero)
+}
+
+/// Parallel variant of `compute_live_jewel_node_weights_memo` using `std.tasks.par_map_dynamic`.
+pub fn compute_live_jewel_node_weights_par(
+    state: sebbuild.poe_types.BuildState,
+    br: sebbuild.poe_types.SimResult,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    mut by_id: std.Map<i32, f64>,
+    mut eval_count: u64,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+    candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> std.Map<i32, f64> needs { std.tasks.Tasks } {
+    if csr.stat_ids.len() == 0u64 {
+        return node_weights_fallback(csr)
+    }
+    let scale = worth_scale(br, curve)
+    let (tbl_len, present, max_mag) = collect_node_weight_targets(csr, raw_to_idx, candidate_nids)
+    let pending = Vec.new<(u64, f64)>()
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        if by_id.lookup(sid_u.to_i32()) is .None {
+            let delta: f64 = if max_mag[sid_u] > 1.0 { max_mag[sid_u] } else { 10.0 }
+            pending.push((sid_u, delta))
+        }
+    }
+    if !pending.is_empty() {
+        let probes = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending.len())
+        for p in pending.view_of() {
+            probes.push(make_probe_state(state, p.0.to_u16(), p.1))
+        }
+        let results = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(probes.view_of(), 4u64, eval_fn)
+        eval_count = eval_count + pending.len()
+        for i in 0u64..pending.len() {
+            let p = pending[i]
+            let w = worth_from_probe_result(br, results[i], scale, p.1)
+            by_id.insert(p.0.to_i32(), w)
+        }
+    }
+    let jac = Vec.filled<f64>(tbl_len, 0.0)
+    let any_nonzero = false
+    for sid_u in 0u64..tbl_len {
+        if present[sid_u] == 0u8 { continue }
+        let combined = by_id.lookup(sid_u.to_i32()) ?? 0.0
+        if std.f64.abs(combined) > 1e-12 {
+            jac[sid_u] = combined
+            any_nonzero = true
+        }
+    }
+    finalize_node_weights_from_jac(csr, jac.view_of(), any_nonzero)
+}
+
+pub fn compute_live_jewel_node_weights(
+    state: sebbuild.poe_types.BuildState,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> std.Map<i32, f64> {
+    let br = eval_fn(clone_build_state(state))
+    let by_id = std.Map.new<i32, f64>()
+    let eval_count = 0u64
+    compute_live_jewel_node_weights_memo(state, br, csr, raw_to_idx, mut by_id, mut eval_count, eval_fn, candidate_nids, curve)
+}
+
+// ---------------------------------------------------------------------------
+// 4. `build_unique_jewel_candidates`
+// Covers all obtainable PoE2 1.0 unique jewel families with Limit-1, Historic
+// exclusion, Megalomaniac obtainability gating, FromNothing/CM disconnected
+// plans, and cached Timeless seed scanning.
+// ---------------------------------------------------------------------------
+
+priv struct HotwModKeys {
+    pk1: str,
+    pk2: str,
+    sk1: str,
+    sk2: str,
+}
+
+priv fn build_hotw_jewel(
+    socket_nid: i32,
+    keys: HotwModKeys,
+    roll_q: f64,
+) -> Option<sebbuild.poe_jewels.Jewel> {
+    let fp1 = sebbuild.poe_jewels.hotw_mod_family(keys.pk1)
+    let fp2 = sebbuild.poe_jewels.hotw_mod_family(keys.pk2)
+    let fs1 = sebbuild.poe_jewels.hotw_mod_family(keys.sk1)
+    let fs2 = sebbuild.poe_jewels.hotw_mod_family(keys.sk2)
+    if keys.pk1 == keys.pk2 || keys.sk1 == keys.sk2 { return .None }
+    if fp1 != "" && (fp1 == fp2 || fp1 == fs1 || fp1 == fs2) { return .None }
+    if fp2 != "" && (fp2 == fs1 || fp2 == fs2) { return .None }
+    if fs1 != "" && fs1 == fs2 { return .None }
+    match (
+        sebbuild.poe_jewels.hotw_prefix_spec(keys.pk1),
+        sebbuild.poe_jewels.hotw_prefix_spec(keys.pk2),
+        sebbuild.poe_jewels.hotw_suffix_spec(keys.sk1),
+        sebbuild.poe_jewels.hotw_suffix_spec(keys.sk2),
+    ) {
+        (.Some(sp1), .Some(sp2), .Some(ss1), .Some(ss2)) => .Some(.HeartOfTheWell(sebbuild.poe_jewels.HeartOfTheWellJewel {
+            socket_nid: socket_nid,
+            prefixes: [
+                sebbuild.poe_jewels.KeyValRoll { mod_key: keys.pk1.clone(), value: roll_value_in_range(sp1.min_val, sp1.max_val, roll_q) },
+                sebbuild.poe_jewels.KeyValRoll { mod_key: keys.pk2.clone(), value: roll_value_in_range(sp2.min_val, sp2.max_val, roll_q) },
+            ],
+            suffixes: [
+                sebbuild.poe_jewels.KeyValRoll { mod_key: keys.sk1.clone(), value: roll_value_in_range(ss1.min_val, ss1.max_val, roll_q) },
+                sebbuild.poe_jewels.KeyValRoll { mod_key: keys.sk2.clone(), value: roll_value_in_range(ss2.min_val, ss2.max_val, roll_q) },
+            ],
+        })),
+        _ => .None,
+    }
+}
+
+priv fn is_valid_unique_cand(
+    jw: sebbuild.poe_jewels.Jewel,
+    used_fams: std.Set<str>,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    affinities_opt: Option<std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>>,
+) -> bool {
+    let fam = jw.family()
+    if jw.unique_limit() == 1i32 && used_fams.contains(fam) {
+        return false
+    }
+    if fam == "heroic_tragedy" || fam == "undying_hate" {
+        if used_fams.contains("heroic_tragedy") || used_fams.contains("undying_hate") {
+            return false
+        }
+    }
+    sebbuild.poe_jewels.validate_jewel_mechanics(jw, geom, td_opt, affinities_opt).len() == 0u64
+}
+
+// Pairs of the best entries of a sorted list, best sum first.
+priv fn best_pairs(keys: [(f64, str)], limit: u64) -> Vec<(str, str)> {
+    let sums = Vec.new<(f64, u64, u64)>()
+    for i in 0u64..keys.len() { for j in i + 1u64..keys.len() { sums.push((keys[i].0 + keys[j].0, i, j)) } }
+    sums.sort_by_key({ x => x.0 })
+    let out = Vec.new<(str, str)>()
+    for p in sums {
+        if out.len() == limit { break }
+        out.push((keys[p.1].1.clone(), keys[p.2].1.clone()))
+    }
+    out
+}
+
+pub fn build_unique_jewel_candidates(
+    state: sebbuild.poe_types.BuildState,
+    socket_nid: i32,
+    tier: sebbuild.poe_types.StageTier,
+    roll_q: f64,
+    used_fams: std.Set<str>,
+    is_full: bool,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    root_raw: i32,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    affinities_opt: Option<std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>>,
+    mut seed_cache: TimelessSeedCache,
+    node_weights: std.Map<i32, f64>,
+    eff_passive_budget: i32,
+    max_respec_opt: Option<i32>,
+    worth: std.Map<str, f64>,
+    dead_nodes: std.Set<i32>,
+    market_evidence: std.Map<str, sebbuild.poe_jewels.ExactRollMarketEvidence>,
+) -> UniqueJewelCandidateBatch {
+    let out_j = Vec.new<sebbuild.poe_jewels.Jewel>()
+    let out_p = Vec.new<FromNothingPlan>()
+    let has_ci = is_state_has_ci(state)
+    let seen = std.Set.new<str>()
+
+    // 1. Against the Darkness (Limit: 1)
+    if !used_fams.contains("against_the_darkness") {
+        // The mods count once per allocated small or Notable passive around the socket.
+        let alloc = geom.raw_ids_to_mask(collect_all_alloc_raw_sorted_vec(state).view_of())
+        let around = radius_worth(socket_nid, "small", alloc, state.ascendancy, geom, node_weights)
+        let keys = Vec.new<(f64, str)>()
+        for key in sebbuild.poe_jewels.against_the_darkness_keys() {
+            let .Some(sp) = sebbuild.poe_jewels.against_the_darkness_spec(key) else { continue }
+            let n = if sp.target == "small" { around.small_n } else { around.notable_n }
+            keys.push((-worth_of(worth, sp.stat_key, sp.max_val) * n, key.clone()))
+        }
+        keys.sort_by_key({ x => x.0 })
+        let pairs = best_pairs(keys.view_of(), if is_full { 12u64 } else { 4u64 })
+        for p in pairs {
+            match (sebbuild.poe_jewels.against_the_darkness_spec(p.0), sebbuild.poe_jewels.against_the_darkness_spec(p.1)) {
+                (.Some(s1), .Some(s2)) => {
+                    let aj: sebbuild.poe_jewels.Jewel = .AgainstTheDarkness(sebbuild.poe_jewels.AgainstTheDarknessJewel {
+                        socket_nid: socket_nid,
+                        mods: [
+                            sebbuild.poe_jewels.KeyValRoll { mod_key: p.0.clone(), value: roll_value_in_range(s1.min_val, s1.max_val, roll_q) },
+                            sebbuild.poe_jewels.KeyValRoll { mod_key: p.1.clone(), value: roll_value_in_range(s2.min_val, s2.max_val, roll_q) },
+                        ],
+                    })
+                    let kk = jewel_key(aj)
+                    if !seen.contains(kk) && is_valid_unique_cand(aj, used_fams, geom, td_opt, affinities_opt) {
+                        seen.insert(kk)
+                        out_j.push(aj)
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // 2. Heart of the Well (Limit: 1)
+    if !used_fams.contains("heart_of_the_well") {
+        let pr = Vec.new<(f64, str)>()
+        let sr = Vec.new<(f64, str)>()
+        for key in sebbuild.poe_jewels.heart_of_the_well_keys() {
+            let stat = sebbuild.poe_jewels.hotw_output_stat_key(key)
+            if sebbuild.poe_jewels.hotw_prefix_spec(key) is .Some(sp) { pr.push((-worth_of(worth, stat, sp.max_val), key.clone())) }
+            else if sebbuild.poe_jewels.hotw_suffix_spec(key) is .Some(sp) { sr.push((-worth_of(worth, stat, sp.max_val), key.clone())) }
+        }
+        pr.sort_by_key({ x => x.0 })
+        sr.sort_by_key({ x => x.0 })
+
+        // Heart_of_the_Well.txt:45-50,273-277. Rotate both pairs so
+        // the budget cannot be exhausted by a single prefix combination.
+        let cap = if is_full { 10u64 } else { 3u64 }
+        let plim = std.num.min(cap, pr.len())
+        let slim = std.num.min(cap, sr.len())
+        let max_hotw: u64 = if is_full { 48u64 } else { 4u64 }
+        let emitted: u64 = 0u64
+        let pairs = Vec.new<(u64, u64)>()
+        for j in 1u64..std.num.max(plim, slim) {
+            for i in 0u64..j { pairs.push((i, j)) }
+        }
+        for shift in 0u64..pairs.len() {
+            if emitted >= max_hotw { break }
+            for idx in 0u64..pairs.len() {
+                if emitted >= max_hotw { break }
+                let p = pairs[idx]
+                let q = pairs[(idx + shift) % pairs.len()]
+                if p.1 >= plim || q.1 >= slim { continue }
+                let keys = HotwModKeys {
+                    pk1: pr[p.0].1.clone(), pk2: pr[p.1].1.clone(),
+                    sk1: sr[q.0].1.clone(), sk2: sr[q.1].1.clone(),
+                }
+                if build_hotw_jewel(socket_nid, keys, roll_q) is .Some(hj) {
+                    if is_valid_unique_cand(hj, used_fams, geom, td_opt, affinities_opt) && seen.insert(jewel_key(hj)) {
+                        out_j.push(hj)
+                        emitted = emitted + 1u64
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Time-Lost Jewels
+    let tl_cands = build_time_lost_candidates(state, socket_nid, tier, roll_q, is_full, worth, node_weights, geom, td_opt, affinities_opt)
+    for tl in tl_cands {
+        let kk = jewel_key(tl)
+        if !seen.contains(kk) {
+            seen.insert(kk)
+            out_j.push(tl.clone())
+        }
+    }
+
+    // 4. Grand Spectrum (Limit: 3 across all variants)
+    let gs_vars: [str; 3] = ["ruby", "emerald", "sapphire"]
+    for gi in 0u64..3u64 {
+        let gv = gs_vars[gi].clone()
+        let gsj: sebbuild.poe_jewels.Jewel = .GrandSpectrum(sebbuild.poe_jewels.GrandSpectrumJewel {
+            variant: gv,
+            socket_nid: socket_nid,
+        })
+        let kk = jewel_key(gsj)
+        if !seen.contains(kk) && is_valid_unique_cand(gsj, used_fams, geom, td_opt, affinities_opt) {
+            seen.insert(kk)
+            out_j.push(gsj)
+        }
+    }
+
+    // 5. The Adorned (Limit: 1)
+    if !used_fams.contains("the_adorned") {
+        let ad_val = roll_value_in_range(sebbuild.poe_jewels.THE_ADORNED_EFFECT_MIN, sebbuild.poe_jewels.THE_ADORNED_EFFECT_MAX, roll_q)
+        let adj: sebbuild.poe_jewels.Jewel = .TheAdorned(sebbuild.poe_jewels.TheAdornedJewel {
+            socket_nid: socket_nid,
+            effect_pct: ad_val,
+        })
+        if is_valid_unique_cand(adj, used_fams, geom, td_opt, affinities_opt) {
+            out_j.push(adj)
+        }
+    }
+
+    // 6. Flesh Crucible (Limit: 1)
+    if !used_fams.contains("flesh_crucible") {
+        let fc_alloc = collect_all_alloc_raw_set(state)
+        let pen_type = if has_ci { "less_life" } else { "less_mana" }
+        let pen_pct = match sebbuild.poe_jewels.flesh_crucible_penalty_bounds(pen_type) {
+            .Some(b) => {
+                let raw: f64 = b.1 - (b.1 - b.0) * (if roll_q < 0.0 { 0.0 } else if roll_q > 1.0 { 1.0 } else { roll_q })
+                sebbuild.poe_types.lua_round(raw).to_f64()
+            }
+            .None => 15.0,
+        }
+        // Try every legal keystone on the tree rather than a fixed list of names.
+        for knid in geom.mask_to_raw_ids(geom.keystone_mask) {
+            if fc_alloc.contains(knid) || knid == sebbuild.poe_types.BANNED_PASSIVE || dead_nodes.contains(knid) {
+                continue
+            }
+            let .Some(gi) = geom.idx_of(knid) else { continue }
+            let kn = geom.names[gi].clone()
+            if kn.is_empty() { continue }
+            let fcj: sebbuild.poe_jewels.Jewel = .FleshCrucible(sebbuild.poe_jewels.FleshCrucibleJewel {
+                keystone_name: kn,
+                penalty_type: pen_type.clone(),
+                penalty_pct: pen_pct,
+                socket_nid: socket_nid,
+            })
+            if is_valid_unique_cand(fcj, used_fams, geom, td_opt, affinities_opt) {
+                out_j.push(fcj)
+            }
+        }
+    }
+
+    // 7. Prism of Belief (Limit: 1) — respects Solar Orb exclusion & tier level cap.
+    if !used_fams.contains("prism_of_belief") {
+        let max_lv = prism_of_belief_max_level(tier)
+        let rolled_lv = roll_value_in_range(sebbuild.poe_jewels.PRISM_LEVEL_MIN.to_f64(), sebbuild.poe_jewels.PRISM_LEVEL_MAX.to_f64(), roll_q).to_i32()
+        let pob_lv = if rolled_lv > max_lv { max_lv } else if rolled_lv < sebbuild.poe_jewels.PRISM_LEVEL_MIN { sebbuild.poe_jewels.PRISM_LEVEL_MIN } else { rolled_lv }
+        let seen_sk = std.Set.new<str>()
+        let sk_cap: u64 = if is_full { 6u64 } else { 2u64 }
+        for eq in state.skills {
+            if seen_sk.len() >= sk_cap { break }
+            if !eq.enabled || eq.granted_by_asc { continue }
+            if eq.role != "boss" && eq.role != "clear" && eq.role != "both" && eq.role != "herald" { continue }
+            if !seen_sk.insert(eq.name.clone()) { continue }
+            let pbj: sebbuild.poe_jewels.Jewel = .PrismOfBelief(sebbuild.poe_jewels.PrismOfBeliefJewel {
+                skill_name: eq.name.clone(),
+                level_bonus: pob_lv,
+                socket_nid: socket_nid,
+            })
+            if is_valid_unique_cand(pbj, used_fams, geom, td_opt, affinities_opt) {
+                out_j.push(pbj)
+            }
+        }
+    }
+
+    // 8. Historic Timeless Jewels (Heroic Tragedy & Undying Hate share Limit: 1 Historic group!)
+    let historic_used = used_fams.contains("heroic_tragedy") || used_fams.contains("undying_hate")
+    if !historic_used {
+        match td_opt {
+            .Some(td) => {
+                let eb = sebbuild.poe_types.BitSet88.empty()
+                let alloc = collect_all_alloc_raw_set(state)
+                let rad_mask = geom.conquered_very_large_mask(socket_nid, state.ascendancy, eb, false, eb)
+                let conq_notables = Vec.new<i32>()
+                let small_n = 0i32
+                let attr_n = 0i32
+                for nid in geom.mask_to_raw_ids(rad_mask) {
+                    if !alloc.contains(nid) { continue }
+                    if geom.is_notable_passive(nid) { conq_notables.push(nid) }
+                    if geom.is_small_passive(nid) { small_n = small_n + 1i32 }
+                    if geom.is_attribute_passive(nid) { attr_n = attr_n + 1i32 }
+                }
+                let trib_est = 5i32 * small_n + 3i32 * attr_n
+                let top_k = if is_full { 3i32 } else { 1i32 }
+                let emit_seeds = if is_full { 2u64 } else { 1u64 }
+
+                let ht_hits = scan_timeless_seeds_cached(
+                    mut seed_cache, td, "heroic_tragedy", socket_nid,
+                    conq_notables.view_of(), worth, 0u64, 0i32, top_k,
+                )
+                let ht_leaders: [str; 3] = ["Vorana", "Medved", "Olroth"]
+                let ht_n = if ht_hits.len() == 0u64 { 1u64 } else if ht_hits.len() < emit_seeds { ht_hits.len() } else { emit_seeds }
+                for li in 0u64..3u64 {
+                    for si in 0u64..ht_n {
+                        let seed_v = if ht_hits.len() > 0u64 { ht_hits[si].0 } else { 1000i32 }
+                        let htj: sebbuild.poe_jewels.Jewel = .HeroicTragedy(sebbuild.poe_jewels.HeroicTragedyJewel {
+                            leader: ht_leaders[li].clone(),
+                            seed: seed_v,
+                            socket_nid: socket_nid,
+                        })
+                        let kk = jewel_key(htj)
+                        if !seen.contains(kk) && is_valid_unique_cand(htj, used_fams, geom, td_opt, affinities_opt) {
+                            seen.insert(kk)
+                            out_j.push(htj)
+                        }
+                    }
+                }
+
+                let uh_hits = scan_timeless_seeds_cached(
+                    mut seed_cache, td, "undying_hate", socket_nid,
+                    conq_notables.view_of(), worth, 0u64, trib_est, top_k,
+                )
+                let uh_leaders: [str; 5] = ["Amanamu", "Kulemak", "Kurgal", "Tecrod", "Ulaman"]
+                let uh_n = if uh_hits.len() == 0u64 { 1u64 } else if uh_hits.len() < emit_seeds { uh_hits.len() } else { emit_seeds }
+                let allow_kingslayer = trib_est >= 100i32
+                for li in 0u64..5u64 {
+                    for si in 0u64..uh_n {
+                        let seed_v = if uh_hits.len() > 0u64 { uh_hits[si].0 } else { 1000i32 }
+                        let uhj: sebbuild.poe_jewels.Jewel = .UndyingHate(sebbuild.poe_jewels.UndyingHateJewel {
+                            leader: uh_leaders[li].clone(),
+                            seed: seed_v,
+                            socket_nid: socket_nid,
+                        })
+                        let kk = jewel_key(uhj)
+                        if !seen.contains(kk) && is_valid_unique_cand(uhj, used_fams, geom, td_opt, affinities_opt) {
+                            seen.insert(kk)
+                            out_j.push(uhj)
+                        }
+                        if allow_kingslayer {
+                            let uhj_ks: sebbuild.poe_jewels.Jewel = .UndyingHate(sebbuild.poe_jewels.UndyingHateJewel {
+                                leader: uh_leaders[li].clone(),
+                                seed: seed_v,
+                                socket_nid: socket_nid,
+                                override_names: ["Kingslayer"],
+                            })
+                            let kk_ks = jewel_key(uhj_ks)
+                            if !seen.contains(kk_ks) && is_valid_unique_cand(uhj_ks, used_fams, geom, td_opt, affinities_opt) {
+                                seen.insert(kk_ks)
+                                out_j.push(uhj_ks)
+                            }
+                        }
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+
+    // 9. Split Personality
+    if !used_fams.contains("split_personality") {
+        let sp_classes: [str; 6] = ["Warrior", "Ranger", "Sorceress", "Mercenary", "Templar", "Shadow"]
+        for si in 0u64..6u64 {
+            let spj: sebbuild.poe_jewels.Jewel = .SplitPersonality(sebbuild.poe_jewels.SplitPersonalityJewel {
+                starting_class: sp_classes[si].clone(),
+                socket_nid: socket_nid,
+            })
+            if is_valid_unique_cand(spj, used_fams, geom, td_opt, affinities_opt) {
+                out_j.push(spj)
+            }
+        }
+    }
+
+    // 10. From Nothing (Limit: 1) — paired with legal disconnected notable allocation(s).
+    if !used_fams.contains("from_nothing") {
+        let max_pick = if is_full { 2i32 } else { 1i32 }
+        let scored_ks = Vec.new<(f64, str, Vec<i32>)>()
+        for ks_raw in geom.keystone_raw_ids {
+            match geom.keystone_raw_to_name.lookup(ks_raw) {
+                .Some(kname) => {
+                    let sel = select_from_nothing_notables(state, kname, geom, max_pick, node_weights, dead_nodes)
+                    if sel.len() == 0u64 { continue }
+                    let sc: f64 = 0.0
+                    for n in sel { sc = sc + (node_weights.lookup(n) ?? 0.0) }
+                    scored_ks.push((-sc, kname.clone(), sel))
+                }
+                .None => {}
+            }
+        }
+        scored_ks.sort_by_key({ x => x.0 })
+        let k_cap: u64 = if is_full { 10u64 } else { 4u64 }
+        let klim = if scored_ks.len() < k_cap { scored_ks.len() } else { k_cap }
+        for i in 0u64..klim {
+            let kname = scored_ks[i].1.clone()
+            let sel = scored_ks[i].2.clone()
+            let fnj: sebbuild.poe_jewels.Jewel = .FromNothing(sebbuild.poe_jewels.FromNothingJewel {
+                keystone_name: kname.clone(),
+                socket_nid: socket_nid,
+            })
+            if !is_valid_unique_cand(fnj, used_fams, geom, td_opt, affinities_opt) { continue }
+            let added_any = false
+            let max_sub = if sel.len() >= 2u64 { 2u64 } else { 1u64 }
+            for sub_len in 1u64..(max_sub + 1u64) {
+                let sub = Vec.new<i32>()
+                for j in 0u64..sub_len { sub.push(sel[j]) }
+                match apply_from_nothing_allocation(
+                    state, fnj, socket_nid, sub.view_of(), geom, csr, raw_to_idx, root_raw,
+                    node_weights, eff_passive_budget, tier, max_respec_opt,
+                    td_opt, affinities_opt, market_evidence,
+                ) {
+                    .Some(tr) => {
+                        out_p.push(FromNothingPlan {
+                            socket_nid: socket_nid,
+                            plan_key: kname.clone(),
+                            is_cm: false,
+                            disc_nodes: sub,
+                            state: tr,
+                        })
+                        added_any = true
+                    }
+                    .None => {}
+                }
+            }
+            if added_any {
+                out_j.push(fnj)
+            }
+        }
+    }
+
+    // 11. Controlled Metamorphosis (Limit: 1) — ring-radius disconnected notable candidates.
+    if !used_fams.contains("controlled_metamorphosis") {
+        let ele_pen = roll_value_in_range(sebbuild.poe_jewels.CM_ELE_RES_MIN, sebbuild.poe_jewels.CM_ELE_RES_MAX, roll_q)
+        let ele_pen_i = sebbuild.poe_types.floor_f64(ele_pen + 1e-9)
+        let clamped_pen: f64 = if ele_pen_i < sebbuild.poe_jewels.CM_ELE_RES_MIN {
+            sebbuild.poe_jewels.CM_ELE_RES_MIN
+        } else if ele_pen_i > sebbuild.poe_jewels.CM_ELE_RES_MAX {
+            sebbuild.poe_jewels.CM_ELE_RES_MAX
+        } else {
+            ele_pen_i
+        }
+        let cm_alloc = collect_all_alloc_with_disc_set(state)
+        let eb = sebbuild.poe_types.BitSet88.empty()
+        let single_cap: f64 = match tier.total_build_cap_div() {
+            .Some(b) => b,
+            .None => 1e9,
+        }
+        let ring_names: [str; 8] = [
+            "very_small", "small", "medium_small", "medium",
+            "medium_large", "large", "very_large", "massive",
+        ]
+        let max_pick_cm = if is_full { 2i32 } else { 1i32 }
+        let scored_rings = Vec.new<(f64, str, Vec<i32>)>()
+        for ri in 0u64..8u64 {
+            let rn = ring_names[ri].clone()
+            let cmj: sebbuild.poe_jewels.Jewel = .ControlledMetamorphosis(sebbuild.poe_jewels.ControlledMetamorphosisJewel {
+                ring_name: rn.clone(),
+                all_ele_res_penalty: clamped_pen,
+                socket_nid: socket_nid,
+                chaos_res_penalty: 0.0,
+            })
+            if !is_valid_unique_cand(cmj, used_fams, geom, td_opt, affinities_opt) { continue }
+            if sebbuild.poe_jewels.estimate_jewel_price_div(cmj, geom) > single_cap + 1e-9 { continue }
+            match geom.controlled_metamorphosis_allocatable_mask(socket_nid, rn, state.ascendancy, eb, false, eb) {
+                .Some(mask) => {
+                    let nts = Vec.new<(f64, i32)>()
+                    for nid in geom.mask_to_raw_ids(mask) {
+                        if !geom.is_notable_passive(nid) { continue }
+                        if cm_alloc.contains(nid) || dead_nodes.contains(nid) || nid == sebbuild.poe_types.BANNED_PASSIVE { continue }
+                        let w: f64 = node_weights.lookup(nid) ?? 0.0
+                        if w > 1e-9 { nts.push((-w, nid)) }
+                    }
+                    if nts.len() == 0u64 { continue }
+                    nts.sort_by_key({ x => x.0 })
+                    let sel = Vec.new<i32>()
+                    let lim = if nts.len() < max_pick_cm.to_u64() { nts.len() } else { max_pick_cm.to_u64() }
+                    let sc: f64 = 0.0
+                    for j in 0u64..lim {
+                        sel.push(nts[j].1)
+                        sc = sc - nts[j].0
+                    }
+                    scored_rings.push((-sc, rn, sel))
+                }
+                .None => {}
+            }
+        }
+        scored_rings.sort_by_key({ x => x.0 })
+        let r_cap: u64 = if is_full { 4u64 } else { 2u64 }
+        let rlim = if scored_rings.len() < r_cap { scored_rings.len() } else { r_cap }
+        for i in 0u64..rlim {
+            let rn = scored_rings[i].1.clone()
+            let sel = scored_rings[i].2.clone()
+            let cmj: sebbuild.poe_jewels.Jewel = .ControlledMetamorphosis(sebbuild.poe_jewels.ControlledMetamorphosisJewel {
+                ring_name: rn.clone(),
+                all_ele_res_penalty: clamped_pen,
+                socket_nid: socket_nid,
+                chaos_res_penalty: 0.0,
+            })
+            let added_any = false
+            let max_sub = if sel.len() >= 2u64 { 2u64 } else { 1u64 }
+            for sub_len in 1u64..(max_sub + 1u64) {
+                let sub = Vec.new<i32>()
+                for j in 0u64..sub_len { sub.push(sel[j]) }
+                match apply_from_nothing_allocation(
+                    state, cmj, socket_nid, sub.view_of(), geom, csr, raw_to_idx, root_raw,
+                    node_weights, eff_passive_budget, tier, max_respec_opt,
+                    td_opt, affinities_opt, market_evidence,
+                ) {
+                    .Some(tr) => {
+                        out_p.push(FromNothingPlan {
+                            socket_nid: socket_nid,
+                            plan_key: "cm:${rn}",
+                            is_cm: true,
+                            disc_nodes: sub,
+                            state: tr,
+                        })
+                        added_any = true
+                    }
+                    .None => {}
+                }
+            }
+            if added_any {
+                out_j.push(cmj)
+            }
+        }
+    }
+
+    UniqueJewelCandidateBatch { jewels: out_j, fn_plans: out_p }
+}

@@ -1,0 +1,134 @@
+namespace sebbuild.poe_sim_timeline
+
+test "Rageforged II requires ten Rage even with reduced expected spend" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    cfg.primary_supports.rage_cost = 10.0
+    let first = simulate_timeline(cfg.clone(), hit_boss_basic)
+    assert first.max_rage_reached == 10.0
+    cfg.primary_supports.rage_free_chance = 0.30
+    // Four +5 hits. The third use spends seven, the fourth starts with eight.
+    let second = simulate_timeline(cfg, hit_boss_basic)
+    assert second.max_rage_reached == 13.0
+}
+
+test "Heightened Charges scales Eviscerate charge strikes before rounding" {
+    let dur = 1.0 + 11.0 * 0.5 / 5.8
+    let cfg = make_eviscerate_cfg(.Boss, dur)
+    cfg.primary_supports.double_chance = 0.25
+    let rep = simulate_timeline(cfg, hit_eviscerate)
+    assert rep.steps_run == 2i32
+    assert std.f64.abs(rep.direct_dps * dur - 2750.0) < 1e-6
+}
+
+test "Perpetual Charge retains a charge without reducing Heightened Charges benefit" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.max_fc = 4i32
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_echo_strikes = true
+    cfg.init_utilities.echo_supports = UseSupports { keep_chance: 0.25, double_chance: 0.25 }
+    cfg.init_utilities.has_sw = true
+    cfg.init_utilities.sw_supports = cfg.init_utilities.echo_supports
+    cfg.init_utilities.sw_dur_mult = 1.0
+    let st = TimelineState.new(cfg.clone())
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg.clone())
+    st.frenzy = 4i32
+    assert step_utility_casts(mut st, cfg.clone(), h)
+    assert st.frenzy == 1i32
+    assert std.f64.abs(st.util.sw_until - st.t - 30.0) < 1e-6
+    st.frenzy = 4i32
+    assert step_utility_casts(mut st, cfg.clone(), h)
+    assert st.frenzy == 1i32
+    assert st.util.echo_afterimages == 6i32
+    assert sebbuild.combat_sim.combat_session_drop(h)
+}
+
+priv fn hit_with_frenzy_count(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(0.5, 100.0 * st.frenzy.to_f64(), 0.0)
+}
+
+test "Ferocity spends one charge after each eligible use" {
+    let cfg = make_eviscerate_cfg(.Boss, 2.5)
+    cfg.eviscerate_charge_strikes = false
+    cfg.is_sequential_chain = false
+    cfg.primary_supports.frenzy_more_speed = 0.40
+    // Engage grants three charges. Successive uses see three, two, one, zero.
+    let rep = simulate_timeline(cfg, hit_with_frenzy_count)
+    assert std.f64.abs(rep.direct_dps * 2.5 - 600.0) < 1e-6
+}
+
+priv fn shared_crit_strike(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let hit = HitEvalOutput.simple_phys(0.5, 300.0, 0.0)
+    hit.crit_chance = 0.5
+    hit.crit_mult = 1.5
+    hit
+}
+
+test "Eviscerate shares one Prototype crit roll and only two strikes grant Medved Rage in nine" {
+    let dur = 1.0 + 9.0 * 0.5 / 5.8
+    let cfg = make_eviscerate_cfg(.Boss, dur)
+    cfg.primary_medved = true
+    cfg.primary_prototype = true
+    let rep = simulate_timeline(cfg, shared_crit_strike)
+    // 30 max Rage. Strikes 1 and 7 are the first hits >= 0.5s apart.
+    // Normal branch has 0,6,6,6,6,6,6,12,12 Rage pre-hit. Shared critical
+    // branch has 0,6,0,0,0,0,0,6,0 under loss-before-gain ordering.
+    assert std.f64.abs(rep.direct_dps * dur - (2310.6 + 4377.6) * 0.5) < 1e-6
+    assert rep.max_rage_reached == 9.0
+    cfg.primary_prototype = false
+    let plain = simulate_timeline(cfg, hit_eviscerate)
+    assert plain.max_rage_reached == 12.0
+    assert std.f64.abs(plain.direct_dps * dur - 2310.6) < 1e-6
+}
+
+test "Zerphi warcries need external Life, consume their own Glory once and decay after 15 seconds" {
+    let cfg = make_base_cfg(.Boss, 60.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.intimidate_dur_s = 8.0
+    wc.requires_glory = 50.0
+    wc.use_s = 0.8
+    wc.mana_cost = 10.0
+    wc.life_cost = 100.0
+    cfg.init_utilities.warcries[0u64] = wc
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let st = TimelineState.new(cfg)
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Warcry)
+    assert st.util.warcries[0u64].glory_cur == 0.0
+    credit_zerphi_spend(mut st, cfg, 980.0, .Primary)
+    assert !step_utility_casts_session(mut st, cfg, mut s)
+    credit_zerphi_spend(mut st, cfg, 20.0, .Primary)
+    assert step_utility_casts_session(mut st, cfg, mut s)
+    assert (st.activated_mask & ACT_ZERPHI) != 0u64 && st.util.warcries[0u64].glory_cur == 0.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Primary)
+    assert st.util.warcries[0u64].glory_cur == 0.0
+    st.t = 20.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Primary)
+    st.t = 36.0
+    update_timed_resources(mut st, cfg, s)
+    assert st.util.warcries[0u64].glory_cur == 48.0
+    assert !step_utility_casts_session(mut st, cfg, mut s)
+    st.util.has_infernal_cry = true
+    st.util.ic_zerphi_req = 50.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .InfernalCry)
+    assert st.util.ic_zerphi == 0.0 && st.util.warcries[0u64].glory_cur == 50.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Primary)
+    assert step_utility_casts_session(mut st, cfg, mut s)
+    assert st.util.ic_zerphi == 0.0 && st.util.warcries[0u64].glory_cur == 50.0
+    assert (st.activated_mask & ACT_INFERNAL_CRY) != 0u64
+}
+
+test "Zerphi counts successful skill costs only, including Blood Magic but excluding damage and failed payment" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.blood_magic = true
+    cfg.session_cfg.blood_magic = 1i32
+    cfg.init_utilities.ic_zerphi_req = 50.0
+    let st = TimelineState.new(cfg)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    s.spend_self_dmg(0.0, 100.0)
+    let _ = finish_utility_cast_session(mut st, cfg, mut s, 0.5, 100.0, 100.0, false, false)
+    assert st.util.ic_zerphi == 10.0
+    let _ = finish_utility_cast_session(mut st, cfg, mut s, 0.5, 10000.0, 0.0, false, false)
+    assert st.util.ic_zerphi == 10.0 && s.last_paid_skill_life == 0.0
+}

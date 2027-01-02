@@ -1,0 +1,283 @@
+// Pillar 2 — Optimality, Hygiene & Dead-Capacity.
+// Single-WS 30-Spirit candidates MUST respect `must_be_both_weapon_sets`.
+namespace sebbuild.poe_audit_core
+
+
+pub fn can_fit_spirit_candidate(
+    cand: SpiritCandidate,
+    rem_ws1: f64,
+    rem_ws2: f64,
+) -> (bool, u8) {
+    if !cand.legal || cand.reservation_spirit <= 0.0 || cand.objective_gain <= 0.005 {
+        return (false, 0u8)
+    }
+    let mask = cand.allowed_ws_mask
+    if mask == 0u8 {
+        return (false, 0u8)
+    }
+    let cost = cand.reservation_spirit
+    let min_rem = if rem_ws1 < rem_ws2 { rem_ws1 } else { rem_ws2 }
+    if (mask & 3u8) == 3u8 && cost <= min_rem + 1e-6 {
+        // Fits in BOTH Weapon Sets I & II.
+        return (true, 3u8)
+    }
+    // A skill that `must_be_both_weapon_sets` CANNOT be suggested
+    // as a single-WS Spirit filler when only WS1 or only WS2 has >= cost unreserved!
+    if cand.must_be_both_weapon_sets {
+        return (false, 0u8)
+    }
+    if (mask & 1u8) != 0u8 && cost <= rem_ws1 + 1e-6 {
+        return (true, 1u8)
+    }
+    if (mask & 2u8) != 0u8 && cost <= rem_ws2 + 1e-6 && !cand.is_herald {
+        return (true, 2u8)
+    }
+    (false, 0u8)
+}
+
+pub fn audit_pillar_2_optimality(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    ctx: StageAuditContext,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let st = sr.state
+    let sname = sr.stage_name
+
+    if sr.damage_benchmark is .Some(b) {
+        if b.samples == 0i32 {
+            // No other legal build was measured, so there is nothing to be 75% of. An
+            // illegal build is reported by the legality checks.
+            push_finding(mut findings, 2i32, if sr.tier == .Campaign { .Info } else { .Medium }, sname, "DAMAGE_AXIS_NOT_COMPARED",
+                "Check did not run: the search measured no other legal build to compare the damage with")
+        } else if !b.accepts(sr.sim) {
+            push_finding(mut findings, 2i32, .High, sname, "DAMAGE_AXIS_FLOOR",
+                "Requires 75% per axis against observed legal alternatives (${b.samples} samples). Boss ${sr.sim.boss_dps}/${b.boss}, clear ${sr.sim.searched_clear()}/${b.clear}, Expedition ${sr.sim.exp_clear_dps}/${b.expedition}")
+        }
+    }
+    // The choice between search starts can only take a whole build, so this is shown and never blocks.
+    if sr.starts_benchmark is .Some(s) {
+        let floor = sebbuild.poe_types.DAMAGE_FLOOR_FRAC
+        let low = Vec.new<str>()
+        for (axis, value, best) in [("boss", sr.sim.boss_dps, s.best.boss), ("clear", sr.sim.clear_dps, s.best.clear), ("Expedition", sr.sim.exp_clear_dps, s.best.expedition)] {
+            if value < floor * best { low.push("$axis ${std.f64.round(value).to_i64()} is ${std.f64.floor(100.0 * value / best).to_i64()}% of ${std.f64.round(best).to_i64()}") }
+        }
+        if !low.is_empty() {
+            let whole = if s.one_build_meets_all { "Another finished build reaches 75% on all three." } else { "No single finished build reaches 75% on all three." }
+            push_finding(mut findings, 2i32, .Medium, sname, "BELOW_BEST_OF_ALL_STARTS",
+                "Below 75% of the best finished build over all ${s.best.samples} search starts: ${std.text.join(low, ", ")}. $whole")
+        }
+    }
+    // 2.0 Unspent ascendancy points
+    match ctx.stage_spec {
+        .Some(sp) => {
+            if sp.asc_pts > 0i32 && ctx.spent_asc_pts < sp.asc_pts {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .High,
+                    sname,
+                    "UNSPENT_ASC_POINTS",
+                    "Allocated ${ctx.spent_asc_pts}/${sp.asc_pts} ascendancy points (${sp.asc_pts - ctx.spent_asc_pts} unspent)",
+                )
+            }
+        },
+        .None => {},
+    }
+
+    // 2.1 Unspent passive points
+    if ctx.effective_passive_budget > 0i32 {
+        let base_pts = st.shared_nodes.len().to_i32() + st.disconnected_nodes.len().to_i32()
+        let tot_ws1 = base_pts + paid_ws_node_count(st, st.ws1_nodes.view_of(), ctx.paid_ws1_count)
+        let tot_ws2 = base_pts + paid_ws_node_count(st, st.ws2_nodes.view_of(), ctx.paid_ws2_count)
+        let min_pas = if tot_ws1 < tot_ws2 { tot_ws1 } else { tot_ws2 }
+        if min_pas < ctx.effective_passive_budget {
+            push_finding(
+                mut findings,
+                2i32,
+                .High,
+                sname,
+                "UNSPENT_PASSIVE_POINTS",
+                "Allocated WS1=$tot_ws1/${ctx.effective_passive_budget}, WS2=$tot_ws2/${ctx.effective_passive_budget} passive points (${ctx.effective_passive_budget - min_pas} unspent)",
+            )
+        }
+    }
+
+    // 2.2 Optimality audit completeness
+    if !ctx.has_optimality_audit {
+        push_finding(
+            mut findings,
+            2i32,
+            .High,
+            sname,
+            "MISSING_OPTIMALITY_AUDIT",
+            "Stage is missing a local-optimality audit certificate",
+        )
+    } else {
+        // A quick run stops before its last round of these checks, so they say nothing
+        // about its build. A complete run has to finish them.
+        if ctx.is_fast_mode && (!sr.passive_audit_complete || !ctx.support_audit_complete) {
+            let open = if sr.passive_audit_complete { "support" } else if ctx.support_audit_complete { "passive" } else { "passive and support" }
+            push_finding(mut findings, 2i32, .Info, sname, "FAST_MODE_CHECKS_SKIPPED",
+                "Check did not run: a quick run does not finish the $open local-optimality audit")
+        }
+        if !sr.passive_audit_complete && !ctx.is_fast_mode {
+            push_finding(
+                mut findings,
+                2i32,
+                .High,
+                sname,
+                "INCOMPLETE_PASSIVE_AUDIT",
+                "Passive local-optimality audit is incomplete",
+            )
+        }
+        if !ctx.support_audit_complete && !ctx.is_fast_mode {
+            push_finding(
+                mut findings,
+                2i32,
+                .High,
+                sname,
+                "INCOMPLETE_SUPPORT_AUDIT",
+                "Support local-optimality audit is incomplete",
+            )
+        }
+        if ctx.improving_passive_swaps > 0i32 {
+            push_finding(
+                mut findings,
+                2i32,
+                .High,
+                sname,
+                "SUBOPTIMAL_PASSIVE_TREE",
+                "Found ${ctx.improving_passive_swaps} strictly improving legal 1-for-1 passive swap(s)",
+            )
+        }
+        if ctx.improving_support_swaps > 0i32 {
+            push_finding(
+                mut findings,
+                2i32,
+                .High,
+                sname,
+                "SUBOPTIMAL_SUPPORTS",
+                "Found ${ctx.improving_support_swaps} strictly improving legal support swap(s)",
+            )
+        }
+        if !ctx.is_fast_mode && ctx.has_full_cert_meta {
+            if !ctx.discrete_audit_complete {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .High,
+                    sname,
+                    "INCOMPLETE_DISCRETE_AUDIT",
+                    "Discrete local-optimality audit is incomplete",
+                )
+            }
+            if ctx.support_2swap_required && !ctx.support_2swap_audit_complete {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .High,
+                    sname,
+                    "INCOMPLETE_SUPPORT_2SWAP_AUDIT",
+                    "Support 2-swap local-optimality audit is incomplete",
+                )
+            }
+            if ctx.improving_discrete_swaps > 0i32 {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .High,
+                    sname,
+                    "SUBOPTIMAL_DISCRETE_CHOICE",
+                    "Found ${ctx.improving_discrete_swaps} strictly improving legal discrete choice swap(s)",
+                )
+            }
+            if !ctx.search_limits_hit.is_empty() {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .Medium,
+                    sname,
+                    "SEARCH_LIMIT_HIT",
+                    "The search stopped at a limit, so better builds may be left: ${ctx.search_limits_hit}",
+                )
+            }
+        }
+    }
+
+    // 2.3 Dead attribute leaves & dead archetype passives
+    if ctx.dead_attr_leaves > 0i32 {
+        push_finding(
+            mut findings,
+            2i32,
+            .High,
+            sname,
+            "DEAD_ATTRIBUTE_LEAF",
+            "Passive tree has ${ctx.dead_attr_leaves} dead/stray attribute leaf node(s)",
+        )
+    }
+    if ctx.dead_archetype_passives > 0i32 {
+        push_finding(
+            mut findings,
+            2i32,
+            .High,
+            sname,
+            "DEAD_ARCHETYPE_PASSIVE",
+            "Allocated ${ctx.dead_archetype_passives} dead archetype-mismatched passive(s)",
+        )
+    }
+
+    // 2.4 Unused gem links
+    if !ctx.unused_gem_links.is_empty() {
+        push_finding(
+            mut findings,
+            2i32,
+            .High,
+            sname,
+            "UNUSED_GEM_LINK",
+            "An open gem link has a legal support that improves the build: ${std.text.join(ctx.unused_gem_links, ", ")}",
+        )
+    }
+
+    // 2.5 Unspent 30-Spirit capacity (must_be_both_weapon_sets enforced!)
+    let rem1: f64 = ctx.spirit_ws1_unreserved
+    let rem2: f64 = ctx.spirit_ws2_unreserved
+    let max_rem: f64 = if rem1 > rem2 { rem1 } else { rem2 }
+    if max_rem >= 30.0 - 1e-6 {
+        let enabled_slots = 0i32
+        for sk in st.skills {
+            if !sk.enabled { continue }
+            let unv_asc = sk.granted_by_asc
+                && is_skill_grant_unverified(
+                    ctx.unverified_ascendancy_grant,
+                    ctx.unverified_ascendancy_skills.view_of(),
+                    sk.name,
+                )
+            let unv_item = sk.granted_by_item
+                && is_skill_grant_unverified(
+                    ctx.unverified_item_grant,
+                    ctx.unverified_item_skills.view_of(),
+                    sk.name,
+                )
+            let verified_asc = sk.granted_by_asc && !unv_asc
+            let verified_item = sk.granted_by_item && !unv_item
+            if !verified_asc && !verified_item && !sebbuild.poe_types.skill_is_default_weapon_attack(sk.name) { enabled_slots = enabled_slots + 1i32 }
+        }
+        if enabled_slots < effective_skill_slot_cap(st) {
+            for cand in ctx.spirit_candidates {
+                let (fits, ws_mask) = can_fit_spirit_candidate(cand, rem1, rem2)
+                if fits {
+                    let ws_label = if ws_mask == 3u8 { "WS[1,2]" } else if ws_mask == 1u8 { "WS[1]" } else { "WS[2]" }
+                    push_finding(
+                        mut findings,
+                        2i32,
+                        .High,
+                        sname,
+                        "UNSPENT_SPIRIT_CAPACITY",
+                        "WS1=$rem1/WS2=$rem2 unspent Spirit with beneficial Spirit skill available: ${cand.name} on $ws_label (${cand.reservation_spirit} Spirit, +${cand.objective_gain})",
+                    )
+                    break
+                }
+            }
+        }
+    }
+}

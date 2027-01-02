@@ -1,0 +1,738 @@
+// Zero-regex template-normalization & keyword-dispatch PoE2 1.0+ mod line parser.
+namespace sebbuild.poe_items
+
+// ---------------------------------------------------------------------------
+// Low-level ASCII / UTF-8 byte helpers (zero regex)
+// ---------------------------------------------------------------------------
+pub fn is_ascii_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+pub fn is_ascii_space(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+pub fn is_ascii_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+pub fn str_slice_ascii(s: str, start: u64, end_excl: u64) -> str {
+    let n = s.len()
+    let a = if start < n { start } else { n }
+    let b = if end_excl < n { end_excl } else { n }
+    if b <= a {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(b - a)
+    for i in a..b {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+// Match HTML line-break tags `<br>`, `<br/>`, `<br />` (case-insensitive) starting at `<`.
+priv fn br_tag_end(raw: str, lt_pos: u64) -> Option<u64> {
+    let n = raw.len()
+    let j = lt_pos + 1u64
+    while j < n && is_ascii_space(raw.byte(j)) {
+        j = j + 1u64
+    }
+    if j + 1u64 >= n {
+        return .None
+    }
+    let b1 = raw.byte(j)
+    let b2 = raw.byte(j + 1u64)
+    if (b1 != 98u8 && b1 != 66u8) || (b2 != 114u8 && b2 != 82u8) {
+        return .None
+    }
+    let k = j + 2u64
+    while k < n && is_ascii_space(raw.byte(k)) {
+        k = k + 1u64
+    }
+    if k < n && raw.byte(k) == 47u8 {
+        k = k + 1u64
+    }
+    while k < n && is_ascii_space(raw.byte(k)) {
+        k = k + 1u64
+    }
+    if k < n && raw.byte(k) == 62u8 {
+        .Some(k + 1u64)
+    } else {
+        .None
+    }
+}
+
+// Convert HTML `<br>`, `<br/>`, `<br />` (case-insensitive) and CR/CRLF to `\n`.
+pub fn normalize_mod_line_breaks(raw: str) -> str {
+    let n = raw.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let b = raw.byte(i)
+        if b == 60u8 {
+            match br_tag_end(raw, i) {
+                .Some(after_br) => {
+                    out.push_byte(10u8)
+                    i = after_br
+                    continue
+                }
+                .None => {}
+            }
+        }
+        if b == 13u8 {
+            out.push_byte(10u8)
+            if i + 1u64 < n && raw.byte(i + 1u64) == 10u8 {
+                i = i + 2u64
+            } else {
+                i = i + 1u64
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? raw
+}
+
+// Split a mod string into trimmed non-empty lines after converting `<br>` variants to `\n`.
+pub fn split_mod_lines(raw: str) -> Vec<str> {
+    let norm = normalize_mod_line_breaks(raw)
+    let out = Vec.new<str>()
+    let n = norm.len()
+    let start = 0u64
+    for i in 0u64..n {
+        if norm.byte(i) == 10u8 {
+            let part = str_slice_ascii(norm, start, i).trim()
+            if part.len() > 0u64 {
+                out.push(part)
+            }
+            start = i + 1u64
+        }
+    }
+    if start < n {
+        let part = str_slice_ascii(norm, start, n).trim()
+        if part.len() > 0u64 {
+            out.push(part)
+        }
+    }
+    out
+}
+
+// Strip HTML tags (converting `<br>` variants to `\n`), convert UTF-8 en-dash (U+2013) /
+// em-dash (U+2014) to ASCII '-', and collapse intra-line whitespace while preserving `\n`.
+pub fn clean_mod_html(raw: str) -> str {
+    let n = raw.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let in_tag = false
+    let line_started = false
+    let pending_space = false
+    let prev_newline = true
+    let i = 0u64
+    while i < n {
+        let b = raw.byte(i)
+        if in_tag {
+            if b == 62u8 {
+                in_tag = false
+            }
+            i = i + 1u64
+        } else if b == 60u8 {
+            match br_tag_end(raw, i) {
+                .Some(after_br) => {
+                    if !prev_newline {
+                        out.push_byte(10u8)
+                        prev_newline = true
+                    }
+                    line_started = false
+                    pending_space = false
+                    i = after_br
+                }
+                .None => {
+                    in_tag = true
+                    i = i + 1u64
+                }
+            }
+        } else if b == 10u8 || b == 13u8 {
+            if !prev_newline {
+                out.push_byte(10u8)
+                prev_newline = true
+            }
+            line_started = false
+            pending_space = false
+            if b == 13u8 && i + 1u64 < n && raw.byte(i + 1u64) == 10u8 {
+                i = i + 2u64
+            } else {
+                i = i + 1u64
+            }
+        } else if b == 0xE2u8 && i + 2u64 < n && raw.byte(i + 1u64) == 0x80u8 &&
+                  (raw.byte(i + 2u64) == 0x93u8 || raw.byte(i + 2u64) == 0x94u8) {
+            if pending_space {
+                out.push_byte(32u8)
+                pending_space = false
+            }
+            out.push_byte(45u8)
+            line_started = true
+            prev_newline = false
+            i = i + 3u64
+        } else if b == 0xE2u8 && i + 2u64 < n && raw.byte(i + 1u64) == 0x80u8 && raw.byte(i + 2u64) == 0x99u8 {
+            if pending_space {
+                out.push_byte(32u8)
+                pending_space = false
+            }
+            out.push_byte(39u8)
+            line_started = true
+            prev_newline = false
+            i = i + 3u64
+        } else if b == 32u8 || b == 9u8 {
+            if line_started {
+                pending_space = true
+            }
+            i = i + 1u64
+        } else {
+            if pending_space {
+                out.push_byte(32u8)
+                pending_space = false
+            }
+            out.push_byte(b)
+            line_started = true
+            prev_newline = false
+            i = i + 1u64
+        }
+    }
+    let s = out.to_str() ?? ""
+    s.trim()
+}
+
+// Parse a decimal float starting at `pos` inside `s`; returns `.Some((val, next_pos))`.
+pub fn parse_number_at(s: str, pos: u64) -> Option<(f64, u64)> {
+    let n = s.len()
+    let i = pos
+    if i >= n {
+        return .None
+    }
+    let start = i
+    let b0 = s.byte(i)
+    if b0 == 45u8 || b0 == 43u8 {
+        i = i + 1u64
+    }
+    let has_digit = false
+    while i < n && is_ascii_digit(s.byte(i)) {
+        has_digit = true
+        i = i + 1u64
+    }
+    if i < n && s.byte(i) == 46u8 && i + 1u64 < n && is_ascii_digit(s.byte(i + 1u64)) {
+        i = i + 1u64
+        while i < n && is_ascii_digit(s.byte(i)) {
+            has_digit = true
+            i = i + 1u64
+        }
+    }
+    if !has_digit {
+        return .None
+    }
+    // Optional scientific notation e/E[+-]?digits
+    if i < n && (s.byte(i) == 101u8 || s.byte(i) == 69u8) {
+        let j = i + 1u64
+        if j < n && (s.byte(j) == 43u8 || s.byte(j) == 45u8) {
+            j = j + 1u64
+        }
+        let exp_start = j
+        while j < n && is_ascii_digit(s.byte(j)) {
+            j = j + 1u64
+        }
+        if j > exp_start {
+            i = j
+        }
+    }
+    let tok = str_slice_ascii(s, start, i)
+    let clean_tok = if tok.len() > 0u64 && tok.byte(0) == 43u8 {
+        str_slice_ascii(tok, 1u64, tok.len())
+    } else {
+        tok
+    }
+    try {
+        let v: f64 = std.num.parse_f64(clean_tok)?
+        if std.f64.is_finite(v) {
+            .Some((v, i))
+        } else {
+            .None
+        }
+    } catch {
+        std.Malformed => .None
+    }
+}
+
+// Extract all numeric values from a cleaned mod line (skips HTML if already cleaned).
+pub fn extract_numbers(s: str) -> Vec<f64> {
+    let out = Vec.new<f64>()
+    let n = s.len()
+    let i = 0u64
+    while i < n {
+        let b = s.byte(i)
+        let prev_is_alnum = if i > 0u64 {
+            let pb = s.byte(i - 1u64)
+            is_ascii_alpha(pb) || is_ascii_digit(pb)
+        } else {
+            false
+        }
+        let starts_num = is_ascii_digit(b) ||
+                         ((b == 45u8 || b == 43u8) && !prev_is_alnum && i + 1u64 < n && is_ascii_digit(s.byte(i + 1u64)))
+        if starts_num {
+            match parse_number_at(s, i) {
+                .Some((v, nxt)) => {
+                    out.push(v)
+                    i = nxt
+                }
+                .None => {
+                    i = i + 1u64
+                }
+            }
+        } else {
+            i = i + 1u64
+        }
+    }
+    out
+}
+
+// Format float preserving exact decimal precision (no trailing zeros, integer values without ".0").
+pub fn format_mod_value(v: f64) -> str {
+    if !std.f64.is_finite(v) {
+        return "0"
+    }
+    let rounded: f64 = std.f64.round(v)
+    if std.f64.abs(v - rounded) <= 1e-9 && std.f64.abs(rounded) < 1e15 {
+        return "${rounded.to_i64()}"
+    }
+    let s = "${v}"
+    // Trim redundant trailing zeros after decimal point if present
+    if !std.text.contains(s, ".") || std.text.contains(s, "e") || std.text.contains(s, "E") {
+        return s
+    }
+    let end = s.len()
+    while end > 0u64 && s.byte(end - 1u64) == 48u8 {
+        end = end - 1u64
+    }
+    if end > 0u64 && s.byte(end - 1u64) == 46u8 {
+        end = end - 1u64
+    }
+    str_slice_ascii(s, 0u64, end)
+}
+
+// Extract all `(lo, hi)` parenthesized numeric roll ranges from raw PoE2DB HTML or clean text.
+pub fn parse_range_pairs(raw_html: str) -> Vec<(f64, f64)> {
+    let clean = clean_mod_html(raw_html)
+    let out = Vec.new<(f64, f64)>()
+    let n = clean.len()
+    let i = 0u64
+    while i < n {
+        if clean.byte(i) == 40u8 { // '('
+            let j = i + 1u64
+            while j < n && is_ascii_space(clean.byte(j)) {
+                j = j + 1u64
+            }
+            match parse_number_at(clean, j) {
+                .Some((lo, after_lo)) => {
+                    let k = after_lo
+                    while k < n && is_ascii_space(clean.byte(k)) {
+                        k = k + 1u64
+                    }
+                    if k < n && clean.byte(k) == 45u8 { // '-'
+                        let m = k + 1u64
+                        while m < n && is_ascii_space(clean.byte(m)) {
+                            m = m + 1u64
+                        }
+                        match parse_number_at(clean, m) {
+                            .Some((hi, after_hi)) => {
+                                let p = after_hi
+                                while p < n && is_ascii_space(clean.byte(p)) {
+                                    p = p + 1u64
+                                }
+                                if p < n && clean.byte(p) == 41u8 { // ')'
+                                    out.push((lo, hi))
+                                    i = p + 1u64
+                                    continue
+                                }
+                            }
+                            .None => {}
+                        }
+                    }
+                }
+                .None => {}
+            }
+        }
+        i = i + 1u64
+    }
+    out
+}
+
+// Substitute `(lo-hi)` ranges sequentially with formatted values, preserving decimal precision.
+pub fn render_affix_text(raw_html: str, values: [f64]) -> str {
+    let clean = clean_mod_html(raw_html)
+    let n = clean.len()
+    let out = std.bytes.Bytes.with_capacity(n + 16u64)
+    let val_idx = 0u64
+    let i = 0u64
+    while i < n {
+        if clean.byte(i) == 40u8 && val_idx < values.len() {
+            let j = i + 1u64
+            while j < n && is_ascii_space(clean.byte(j)) { j = j + 1u64 }
+            let matched_end = 0u64
+            let ok = false
+            match parse_number_at(clean, j) {
+                .Some((_lo, after_lo)) => {
+                    let k = after_lo
+                    while k < n && is_ascii_space(clean.byte(k)) { k = k + 1u64 }
+                    if k < n && clean.byte(k) == 45u8 {
+                        let m = k + 1u64
+                        while m < n && is_ascii_space(clean.byte(m)) { m = m + 1u64 }
+                        match parse_number_at(clean, m) {
+                            .Some((_hi, after_hi)) => {
+                                let p = after_hi
+                                while p < n && is_ascii_space(clean.byte(p)) { p = p + 1u64 }
+                                if p < n && clean.byte(p) == 41u8 {
+                                    matched_end = p + 1u64
+                                    ok = true
+                                }
+                            }
+                            .None => {}
+                        }
+                    }
+                }
+                .None => {}
+            }
+            if ok {
+                out.push_str(format_mod_value(values[val_idx]))
+                val_idx = val_idx + 1u64
+                i = matched_end
+                continue
+            }
+        }
+        out.push_byte(clean.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? clean
+}
+
+// Numeric-stripped lowercase signature for duplicate-mod defense.
+pub fn normalize_mod_stat_signature(text: str) -> str {
+    let clean = sebbuild.poe_types.norm_key(clean_mod_html(text))
+    let n = clean.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let prev_space = true
+    let i = 0u64
+    while i < n {
+        let b = clean.byte(i)
+        if b == 40u8 { // check parenthesized range '(lo-hi)' -> '#'
+            let j = i + 1u64
+            while j < n && is_ascii_space(clean.byte(j)) { j = j + 1u64 }
+            let ok = false
+            let end_p = 0u64
+            match parse_number_at(clean, j) {
+                .Some((_lo, after_lo)) => {
+                    let k = after_lo
+                    while k < n && is_ascii_space(clean.byte(k)) { k = k + 1u64 }
+                    if k < n && clean.byte(k) == 45u8 {
+                        let m = k + 1u64
+                        while m < n && is_ascii_space(clean.byte(m)) { m = m + 1u64 }
+                        match parse_number_at(clean, m) {
+                            .Some((_hi, after_hi)) => {
+                                let p = after_hi
+                                while p < n && is_ascii_space(clean.byte(p)) { p = p + 1u64 }
+                                if p < n && clean.byte(p) == 41u8 {
+                                    ok = true
+                                    end_p = p + 1u64
+                                }
+                            }
+                            .None => {}
+                        }
+                    }
+                }
+                .None => {}
+            }
+            if ok {
+                out.push_byte(35u8) // '#'
+                prev_space = false
+                i = end_p
+                continue
+            }
+        }
+        if is_ascii_digit(b) {
+            out.push_byte(35u8)
+            i = i + 1u64
+            while i < n && is_ascii_digit(clean.byte(i)) {
+                i = i + 1u64
+            }
+            if i < n && clean.byte(i) == 46u8 && i + 1u64 < n && is_ascii_digit(clean.byte(i + 1u64)) {
+                i = i + 1u64
+                while i < n && is_ascii_digit(clean.byte(i)) {
+                    i = i + 1u64
+                }
+            }
+            prev_space = false
+        } else if b == 43u8 || is_ascii_space(b) {
+            if !prev_space {
+                out.push_byte(32u8)
+                prev_space = true
+            }
+            i = i + 1u64
+        } else {
+            out.push_byte(b)
+            prev_space = false
+            i = i + 1u64
+        }
+    }
+    let s = out.to_str() ?? ""
+    s.trim()
+}
+
+// ---------------------------------------------------------------------------
+// Canonical Mod Family Aliases (bridges PoB2 GGPK `group` <-> PoE2DB `ModFamilyList`)
+// ---------------------------------------------------------------------------
+fn mod_family_alias_step(key: str) -> str {
+    match key {
+        "LocalIncreasedAttackSpeed" => "IncreasedAttackSpeed",
+        "LocalColdDamage" => "ColdDamage",
+        "LocalFireDamage" => "FireDamage",
+        "LocalLightningDamage" => "LightningDamage",
+        "LocalPhysicalDamage" => "PhysicalDamage",
+        "LocalCriticalStrikeChance" | "CriticalStrikeChance" => "CriticalStrikeChanceIncrease",
+        "LocalCriticalStrikeMultiplier" => "CriticalStrikeMultiplier",
+        "LocalAccuracyRating" => "IncreasedAccuracy",
+        "LocalLightRadiusAndAccuracy" => "LightRadiusAndAccuracy",
+        "LocalIncreasedBlockPercentage" => "IncreasedBlockChance",
+        "LocalStunDamageIncrease" => "StunDamageIncrease",
+        "LifeGainPerTargetLocal" => "LifeGainPerTarget",
+        "LocalRageOnHit" => "RageOnHit",
+        "LocalPhysicalDamageReductionRating" | "LocalEvasionRating" | "LocalEnergyShield" |
+        "LocalBaseArmourAndEvasionRating" | "LocalBaseArmourAndEnergyShield" |
+        "LocalBaseEvasionRatingAndEnergyShield" => "BaseLocalDefences",
+        "LocalPhysicalDamageReductionRatingPercent" | "LocalEvasionRatingIncreasePercent" |
+        "LocalEnergyShieldPercent" | "LocalArmourAndEvasion" | "LocalArmourAndEnergyShield" |
+        "LocalEvasionAndEnergyShield" => "DefencesPercent",
+        "LocalArmourAndStunThreshold" | "LocalArmourAndEvasionAndStunThreshold" |
+        "LocalArmourAndEnergyShieldAndStunThreshold" | "LocalEnergyShieldAndStunThreshold" |
+        "LocalEvasionAndStunThreshold" => "DefencesPercentAndStunThreshold",
+        "LocalIncreasedArmourAndEnergyShieldAndLife" | "LocalIncreasedEvasionAndEnergyShieldAndLife" |
+        "LocalIncreasedEnergyShieldAndLife" | "LocalIncreasedEvasionAndLife" => "BaseLocalDefencesAndLife",
+        "LocalIncreasedArmourAndEnergyShieldAndMana" | "LocalIncreasedEvasionAndEnergyShieldAndMana" |
+        "LocalIncreasedEvasionAndMana" | "LocalIncreasedEnergyShieldAndMana" => "BaseLocalDefencesAndMana",
+        "DamageasExtraFire" => "DamageGainedAsFire",
+        "DamageasExtraCold" => "DamageGainedAsCold",
+        "DamageasExtraLightning" => "DamageGainedAsLightning",
+        "GlobalSkillGemLevel" | "EssenceSpellSkillLevel" | "GlobalIncreaseSpellSkillGemLevel" |
+        "GlobalIncreaseSpellSkillGemLevelWeapon" | "GlobalIncreaseMeleeSkillGemLevel" |
+        "GlobalIncreaseMeleeSkillGemLevelWeapon" | "GlobalIncreaseMinionSpellSkillGemLevel" |
+        "GlobalIncreaseMinionSpellSkillGemLevelWeapon" | "GlobalIncreaseProjectileSkillGemLevel" |
+        "GlobalIncreaseProjectileSkillGemLevelWeapon" | "GlobalIncreaseTrapSkillGemLevel" => "IncreaseSocketedGemLevel",
+        "GlobalIncreaseChaosSpellSkillGemLevel" => "GlobalIncreaseChaosSpellSkillGemLevelWeapon",
+        "GlobalIncreaseColdSpellSkillGemLevel" => "GlobalIncreaseColdSpellSkillGemLevelWeapon",
+        "GlobalIncreaseFireSpellSkillGemLevel" => "GlobalIncreaseFireSpellSkillGemLevelWeapon",
+        "GlobalIncreaseLightningSpellSkillGemLevel" => "GlobalIncreaseLightningSpellSkillGemLevelWeapon",
+        "GlobalIncreasePhysicalSpellSkillGemLevel" => "GlobalIncreasePhysicalSpellSkillGemLevelWeapon",
+        "EssenceReducedCriticalDamageAgainstYou" => "ReducedExtraDamageFromCrits",
+        "ReducedIgniteDurationOnSelf" => "ReducedBurnDuration",
+        "ParryDuration" => "ParriedDebuff",
+        "RecoverPercentMaxLifeOnKill" => "MaximumLifeOnKillPercent",
+        "GlobalCooldownRecovery" => "CooldownRecovery",
+        "LifeLeechAmount" | "LifeLeechPermyriad" | "LifeLeechLocalPermyriad" => "LifeLeech",
+        "ManaLeechAmount" | "ManaLeechPermyriad" | "ManaLeechLocalPermyriad" => "ManaLeech",
+        "CasterElementalDamagePercent" => "ElementalDamagePercent",
+        "QuiverModifierEffect" => "EquipmentModifierEffect",
+        "MeleeDamageIfProjectileAttackHitRecently" => "MeleeDamageIfProjectileHitRecently",
+        "AdditionalMaximumImpaleStacks" => "AdditionalMaximumImpale",
+        "TrapCooldownRecoveryAndDuration" => "TrapCooldownRecovery",
+        "EnergyGeneration" => "Energy",
+        "ThornsDamageIncrease" | "ThornsPhysicalDamage" => "Thorns",
+        "WeaponSpellDamage" | "WeaponCasterDamagePrefix" => "SpellDamage",
+        "BeltCharmChargesGained" => "CharmChargesGained",
+        "BeltCharmDuration" => "CharmDuration",
+        "DamagingAilmentEffect" => "AilmentEffect",
+        "GloryOnKill" => "GloryGeneration",
+        "AdditionalFrenzyChargeChance" => "AdditionalChargeChance",
+        _ => "",
+    }
+}
+
+pub fn canonicalize_mod_family(family: str) -> str {
+    let key = family.trim()
+    if key.len() == 0u64 {
+        return ""
+    }
+    let hops = 0i32
+    while hops < 8i32 {
+        let next = mod_family_alias_step(key)
+        if next.len() == 0u64 || next == key {
+            return key
+        }
+        key = next
+        hops = hops + 1i32
+    }
+    key
+}
+
+// ---------------------------------------------------------------------------
+// Tag bitmask classification (zero regex)
+// ---------------------------------------------------------------------------
+pub fn classify_tag_mask(text: str) -> u64 {
+    let s = sebbuild.poe_types.norm_key(clean_mod_html(text))
+    let mask = 0u64
+    if std.text.contains(s, "damage") { mask = mask | TAG_DMG }
+    if std.text.contains(s, "physical") { mask = mask | TAG_PHYS }
+    if std.text.contains(s, "fire") { mask = mask | TAG_FIRE }
+    if std.text.contains(s, "cold") { mask = mask | TAG_COLD }
+    if std.text.contains(s, "lightning") { mask = mask | TAG_LIGHT }
+    if std.text.contains(s, "chaos") { mask = mask | TAG_CHAOS }
+    if std.text.contains(s, "critical") || std.text.contains(s, "crit") { mask = mask | TAG_CRIT }
+    if std.text.contains(s, "speed") { mask = mask | TAG_SPEED }
+    if std.text.contains(s, "life") { mask = mask | TAG_LIFE }
+    if std.text.contains(s, "mana") { mask = mask | TAG_MANA }
+    if std.text.contains(s, "armour") { mask = mask | TAG_DEFENCE | TAG_ARMOUR }
+    if std.text.contains(s, "evasion") { mask = mask | TAG_DEFENCE | TAG_EVASION }
+    if std.text.contains(s, "energy shield") { mask = mask | TAG_DEFENCE | TAG_ES }
+    if std.text.contains(s, "block") { mask = mask | TAG_DEFENCE | TAG_BLOCK }
+    if std.text.contains(s, "resistance") { mask = mask | TAG_RES }
+    if std.text.contains(s, "strength") || std.text.contains(s, "dexterity") ||
+       std.text.contains(s, "intelligence") || std.text.contains(s, "all attributes") {
+        mask = mask | TAG_ATTR
+    }
+    if std.text.contains(s, "level of all") || std.text.contains(s, "gem") { mask = mask | TAG_GEM }
+    if std.text.contains(s, "spell") || std.text.contains(s, "cast") { mask = mask | TAG_CASTER }
+    if std.text.contains(s, "minion") { mask = mask | TAG_MINION }
+    if std.text.contains(s, "flask") { mask = mask | TAG_FLASK }
+    if std.text.contains(s, "charm") { mask = mask | TAG_CHARM }
+    if std.text.contains(s, "ignite") || std.text.contains(s, "freeze") ||
+       std.text.contains(s, "shock") || std.text.contains(s, "bleed") ||
+       std.text.contains(s, "poison") || std.text.contains(s, "ailment") {
+        mask = mask | TAG_AILMENT
+    }
+    if std.text.contains(s, "accuracy") { mask = mask | TAG_ACC }
+    if std.text.contains(s, "spirit") { mask = mask | TAG_SPIRIT }
+    if std.text.contains(s, "leech") { mask = mask | TAG_LEECH }
+    if std.text.contains(s, "movement speed") { mask = mask | TAG_MS }
+    if std.text.contains(s, "rarity") { mask = mask | TAG_RARITY }
+    if std.text.contains(s, "stun") { mask = mask | TAG_STUN }
+    if std.text.contains(s, "attack") { mask = mask | TAG_ATTACK }
+    mask
+}
+
+// ---------------------------------------------------------------------------
+// Additional augment slot mask & item-level flag detection
+// ---------------------------------------------------------------------------
+pub fn parse_additional_augment_slot_mask(lines: [str]) -> u16 {
+    let mask = 0u16
+    for raw in lines {
+        let s = sebbuild.poe_types.norm_key(clean_mod_html(raw))
+        if std.text.contains(s, "this item gains bonuses from socketed") &&
+           std.text.contains(s, "as though it was") {
+            if std.text.contains(s, "helmet") { mask = mask | ADD_SLOT_HELMET }
+            if std.text.contains(s, "gloves") { mask = mask | ADD_SLOT_GLOVES }
+            if std.text.contains(s, "boots") { mask = mask | ADD_SLOT_BOOTS }
+            if std.text.contains(s, "shield") { mask = mask | ADD_SLOT_SHIELD }
+            if std.text.contains(s, "body armour") { mask = mask | ADD_SLOT_BODY }
+            if std.text.contains(s, "focus") { mask = mask | ADD_SLOT_FOCUS }
+            if std.text.contains(s, "weapon") { mask = mask | ADD_SLOT_WEAPON }
+        }
+    }
+    mask
+}
+
+pub fn detect_item_flags_from_line(raw: str) -> u64 {
+    let f = 0u64
+    for sub in split_mod_lines(clean_mod_html(raw)) {
+        let s = sebbuild.poe_types.norm_key(sub)
+        if s == "blood magic" || std.text.contains(s, "remove all mana. spend life instead") {
+            f = f | FLAG_BLOOD_MAGIC
+        }
+        if std.text.contains(s, "cannot be blinded") {
+            f = f | FLAG_CANNOT_BE_BLINDED
+        }
+        if std.text.contains(s, "inevitable attack critical hits") ||
+           std.text.contains(s, "your attack hits are lucky") && std.text.contains(s, "critical") {
+            f = f | FLAG_INEVITABLE_ATTACK_CRITS
+        }
+        if std.text.contains(s, "only soul cores can be socketed") {
+            f = f | FLAG_ONLY_SOUL_CORES
+        }
+        if s.contains("only runes can be socketed") {
+            f = f | FLAG_ONLY_RUNES
+        }
+        if std.text.contains(s, "socketed idols use bonded modifiers") ||
+           std.text.contains(s, "use bonded modifiers") {
+            f = f | FLAG_USE_BONDED_MODS
+        }
+        if std.text.contains(s, "has no attribute requirements") &&
+           !std.text.contains(s, "equipment has no attribute requirements") &&
+           !std.text.contains(s, "skill gems have no attribute requirements") {
+            f = f | FLAG_NO_ATTR_REQS
+        }
+        if s == "no physical damage" || std.text.contains(s, "deals no physical damage") {
+            f = f | FLAG_NO_PHYS_DMG
+        }
+        if std.text.contains(s, "bejewelled") {
+            f = f | FLAG_BEJEWELLED
+        }
+        if std.text.contains(s, "reflects your other ring") {
+            f = f | FLAG_KALANDRAS_TOUCH
+        }
+        if std.text.contains(s, "lavianga") {
+            f = f | FLAG_LAVIANGAS_SPIRITS
+        }
+        if std.text.contains(s, "critical hits ignore enemy") && std.text.contains(s, "elemental resistance") {
+            f = f | FLAG_CRIT_IGNORES_ELE_RES
+        }
+    }
+    f
+}
+
+fn signed_pct_val(s: str, v: f64) -> f64 {
+    if std.text.contains(s, "reduced ") || std.text.contains(s, " less ") {
+        -v
+    } else {
+        v
+    }
+}
+
+priv fn buff_spirit_res_eff_per_100_life_from_line(raw: str) -> f64 {
+    // Both "buff" and "maximum life" are required. HTML stripping and
+    // norm_key cannot introduce either consonant, even for split tags.
+    if !std.text.contains(raw, "b") && !std.text.contains(raw, "B") { return 0.0 }
+    if !std.text.contains(raw, "x") && !std.text.contains(raw, "X") { return 0.0 }
+    let sum: f64 = 0.0
+    for sub in split_mod_lines(clean_mod_html(raw)) {
+        let s = sebbuild.poe_types.norm_key(sub)
+        if std.text.contains(s, "spirit reservation efficiency")
+            && std.text.contains(s, "buff")
+            && std.text.contains(s, "per ")
+            && std.text.contains(s, "maximum life") {
+            let nums = extract_numbers(s)
+            if nums.len() >= 2u64 && nums[1] > 0.0 {
+                sum = sum + signed_pct_val(s, nums[0]) * (100.0 / nums[1])
+            } else if nums.len() == 1u64 {
+                sum = sum + signed_pct_val(s, nums[0])
+            }
+        }
+    }
+    sum
+}
+
+// Extract conditional "% increased Spirit Reservation Efficiency of Buff Skills per 100 Maximum Life"
+// (e.g., Prism Guardian: data/poe2db_1.0/uniques_1.0.json:20943).
+pub fn parse_buff_spirit_res_eff_per_100_life(item: sebbuild.poe_types.LiteralItem) -> f64 {
+    let total: f64 = 0.0
+    if item.rarity != .Normal {
+        for ln in item.unique_lines {
+            total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
+        }
+        for a in item.affixes {
+            total = total + buff_spirit_res_eff_per_100_life_from_line(a.text)
+        }
+    }
+    for ln in item.implicit_lines_override {
+        total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
+    }
+    if item.corrupted {
+        for ln in item.corrupted_implicit_lines {
+            total = total + buff_spirit_res_eff_per_100_life_from_line(ln)
+        }
+    }
+    total
+}

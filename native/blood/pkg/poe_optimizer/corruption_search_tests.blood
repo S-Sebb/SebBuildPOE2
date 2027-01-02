@@ -1,0 +1,120 @@
+namespace sebbuild.poe_optimizer
+
+test "a finished unique can be corrupted, and a corrupted item can still change its Runes" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64].clone()
+        let uniques = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+            world.catalog, world.items, world.uniques, spec, stage, .Gloves, false, false, 1000i32)
+        let st = sebbuild.poe_opt_io.load_results_file_raw("${find_repo_root()}/${spec.build_dir}/${spec.pob_stem}")?.results.stages[9u64].state.clone()
+        let tried = false
+        for it in uniques.view_of() {
+            let moves = Vec.new<PolishMove>()
+            append_corruption_moves(world, stage, st, it, mut moves)
+            for m in moves.view_of() {
+                let .Some(made) = m.item else { assert false; return }
+                if made.corrupted_implicit_lines.is_empty() { continue }
+                if made.corrupted_implicit_lines[0] != "+1 to Level of all Melee Skills" { continue }
+                assert made.corrupted && made.name == it.name
+                let before = sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_MELEE_GEM_LV)
+                assert sebbuild.poe_opt_repairs.item_global_stat(made, sebbuild.poe_types.STAT_MELEE_GEM_LV) == before + 1.0
+                st.items = [made.clone()]
+                let runes = Vec.new<sebbuild.poe_types.LiteralItem>()
+                priced_socket_alternatives(world, stage, st, made, mut runes)
+                if runes.is_empty() { continue }
+                for r in runes.view_of() { assert r.corrupted && r.corrupted_implicit_lines == made.corrupted_implicit_lines }
+                tried = true
+            }
+        }
+        assert tried
+    }
+}
+
+test "a Vaal Orb can add a socket and fill it, priced as a corrupted item" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64].clone()
+        let st = sebbuild.poe_opt_io.load_results_file_raw("${find_repo_root()}/${spec.build_dir}/${spec.pob_stem}")?.results.stages[9u64].state.clone()
+        let found = false
+        for it in st.items.view_of() {
+            if it.rarity != .Rare || it.augments.is_empty() { continue }
+            let clean = it.clone()
+            clean.corrupted = false
+            clean.corrupted_implicit_lines = []
+            let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, clean, false)
+            if cap <= 0i32 || clean.augments.len().to_i32() != cap { continue }
+            let (base_cost, _) = sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, clean, stage.tier)
+            let moves = Vec.new<PolishMove>()
+            append_extra_socket(world, stage, st, clean, mut moves)
+            if moves.is_empty() { continue }
+            for m in moves.view_of() {
+                let .Some(made) = m.item else { assert false; return }
+                assert made.corrupted && made.corrupted_implicit_lines.is_empty()
+                assert made.augments.len().to_i32() == cap + 1i32
+                assert !binds_to_socket(world, made.augment_ids[cap.to_u64()])
+                let (corr_cost, _) = sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, made, stage.tier)
+                assert corr_cost > base_cost
+                found = true
+            }
+            break
+        }
+        assert found
+    }
+}
+
+test "extra-socket corrupted item can switch to an implicit trimmed back to ordinary cap, and Runemastered/innate uniques gain +1 socket" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64].clone()
+        let st = sebbuild.poe_opt_io.load_results_file_raw("${find_repo_root()}/${spec.build_dir}/${spec.pob_stem}")?.results.stages[9u64].state.clone()
+
+        // Corrupted 3-socket Body Armour (no implicit) can still try corrupted implicits, trimmed back to 2 sockets.
+        let body = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Rare, name: "Extra Body", base_name: "Ornate Ringmail",
+            ilvl: 82i32, quality: 20i32, socket_count: 3i32, corrupted: true,
+            augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+        }
+        let .Some(fin_body) = finalize_item_preserving_ilvl(world.items, body) else { assert false; return }
+        let imp_moves = Vec.new<PolishMove>()
+        append_corruption_moves(world, stage, st, fin_body, mut imp_moves)
+        assert !imp_moves.is_empty()
+        for m in imp_moves.view_of() {
+            let .Some(made) = m.item else { assert false; return }
+            assert made.corrupted && !made.corrupted_implicit_lines.is_empty()
+            assert made.socket_count <= 2i32 && made.augments.len() <= 2u64
+        }
+
+        // Runemastered Spiritbone Crown (Has 3 Sockets): extra-socket search produces 4 sockets.
+        let crown = sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, rarity: .Rare, name: "Crown", base_name: "Runemastered Spiritbone Crown",
+            ilvl: 82i32, quality: 20i32, socket_count: 3i32,
+            augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+        }
+        let .Some(fin_crown) = finalize_item_preserving_ilvl(world.items, crown) else { assert false; return }
+        let crown_moves = Vec.new<PolishMove>()
+        append_extra_socket(world, stage, st, fin_crown, mut crown_moves)
+        assert !crown_moves.is_empty()
+        for m in crown_moves.view_of() {
+            let .Some(made) = m.item else { assert false; return }
+            assert made.corrupted && made.corrupted_implicit_lines.is_empty() && made.augments.len() == 4u64
+        }
+
+        // Morior Invictus (innate 4 sockets on Grand Regalia): extra-socket search produces 5 sockets.
+        let morior = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia",
+            ilvl: 82i32, quality: 20i32, socket_count: 4i32,
+            augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+        }
+        let .Some(fin_morior) = finalize_item_preserving_ilvl(world.items, morior) else { assert false; return }
+        let morior_moves = Vec.new<PolishMove>()
+        append_extra_socket(world, stage, st, fin_morior, mut morior_moves)
+        assert !morior_moves.is_empty()
+        for m in morior_moves.view_of() {
+            let .Some(made) = m.item else { assert false; return }
+            assert made.corrupted && made.corrupted_implicit_lines.is_empty() && made.augments.len() == 5u64
+        }
+    }
+}

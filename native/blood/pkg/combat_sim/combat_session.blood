@@ -1,9 +1,10 @@
 // Fused thread-safe CombatSession combining AilState + 3 Resource Ledgers (mana, life, self_life)
 // + Sacrifice of Blood rolling 4s window + swept-line Ignite max-overlap & Poison top-K overlap.
-// Backed by `std.hot.try_box_new_shared` (zero `std.Unsafe`, zero per-hit Python-Blood ping-pong).
+// Backed by `std.hot.try_box_new_shared` (zero `std.Unsafe`, zero per-hit cross-boundary overhead).
 namespace sebbuild.combat_sim
 
 @repr(C)
+@derive(Eq)
 pub struct CombatSessionConfigC {
     pub ail_cfg: AilmentConfigC
     pub mana_cfg: LedgerConfigC
@@ -47,6 +48,10 @@ pub struct CombatAilStepInC {
     pub poison_max_stacks: i32
     pub poison_dur: f64
     pub poison_dps_1: f64
+    pub poison_prob: f64 = 1.0
+    pub poison_break_ratio: f64 = 0.0
+    pub shock_duration_mult: f64 = 1.0
+    pub freeze_duration_mult: f64 = 1.0
 }
 
 @repr(C)
@@ -70,48 +75,12 @@ pub struct CombatSustainStepInC {
     pub life_leech_total_hit: f64
     pub life_leech_elig: f64
     pub life_leech_pct: f64
-}
-
-@repr(C)
-pub struct CombatHeraldSustainInC {
-    pub sus: CombatSustainStepInC
-    pub do_h1: i32
-    pub h1_flags: i32
-    pub h1_total_dmg: f64
-    pub h1_cold_dmg: f64
-    pub h1_fire_dmg: f64
-    pub h1_light_dmg: f64
-    pub h1_phys_pre_mit: f64
-    pub do_h2: i32
-    pub h2_flags: i32
-    pub h2_total_dmg: f64
-    pub h2_cold_dmg: f64
-    pub h2_fire_dmg: f64
-    pub h2_light_dmg: f64
-    pub h2_phys_pre_mit: f64
-    pub do_h3: i32
-    pub h3_flags: i32
-    pub h3_total_dmg: f64
-    pub h3_cold_dmg: f64
-    pub h3_fire_dmg: f64
-    pub h3_light_dmg: f64
-    pub h3_phys_pre_mit: f64
-    pub do_h4: i32
-    pub h4_flags: i32
-    pub h4_total_dmg: f64
-    pub h4_cold_dmg: f64
-    pub h4_fire_dmg: f64
-    pub h4_light_dmg: f64
-    pub h4_phys_pre_mit: f64
-    pub do_push_ign: i32
-    pub _pad_hs: i32
-    pub push_ign_a: f64
-    pub push_ign_b: f64
-    pub push_ign_dps: f64
-    pub kill_life_flat: f64
-    pub kill_self_life_spend: f64
-    pub kill_mana_flat: f64
-    pub mrem_kill_globe: f64
+    pub life_leech_persist_at_full_life: bool = false
+    pub non_hit_life_leech_amount: f64 = 0.0
+    pub non_hit_mana_leech_amount: f64 = 0.0
+    pub hit_echo_div: f64 = 1.0
+    pub non_hit_life_leech_count: i32 = 0i32
+    pub non_hit_mana_leech_count: i32 = 0i32
 }
 
 @repr(C)
@@ -149,9 +118,31 @@ priv struct TimedDot {
     a: f64
     b: f64
     dps: f64
+    prob: f64
+    rolls: f64 = 0.0
+    break_ratio: f64 = 0.0
+    necrotic: bool = false      // outside the limit on Poisons
+    is_refresh: bool = false    // refreshed Ignite tail: adds no extra hit rolls
 }
 
-priv struct CombatSession {
+priv fn dot_rolls(it: TimedDot) -> f64 {
+    if it.is_refresh { 0.0 } else if it.rolls > 0.0 { it.rolls } else { it.prob }
+}
+
+@derive(Copy)
+priv struct DotProb {
+    weight: f64 = 1.0
+    dps: f64
+    prob: f64
+}
+
+pub struct CombatSession {
+    // Last successful skill cost after Blood Magic, excluding damage and
+    // Life loss. An unaffordable attempted cost cannot produce Glory.
+    pub last_paid_skill_life: f64 = 0.0,
+    dead_target_ignite: f64 = 0.0
+    dead_target_poison: f64 = 0.0
+    low_mana_cost_mult: f64 = 1.0
     ail_cfg: AilmentConfigC
     ail: AilState
     mana: LedgerState
@@ -162,6 +153,7 @@ priv struct CombatSession {
     has_life_drain: bool
     has_sac_blood: bool
     has_berserk: bool
+    berserk_rage_losing: bool
     base_life_flat_regen_s: f64
     dur_s: f64
     caustic_mana_life_pct: f64
@@ -171,9 +163,17 @@ priv struct CombatSession {
     sac_blood_hist: Vec<TimedAmount>
     sac_blood_sum: f64
     ignite_instances: Vec<TimedDot>
+    ignite_archived: Vec<TimedDot>
+    ignite_pruned_to: f64 = -1e100
+    wounds: Vec<TimedDot>
     poison_instances: Vec<TimedDot>
+    poison_archived: Vec<TimedDot>
+    poison_pruned_to: f64 = -1e100
     poison_max_stacks: i32
     max_self_life_last_q_pct: f64
+    skip_dot_archive: bool = false
+    dot_buf: Vec<DotProb>
+    dp_buf: Vec<f64>
 }
 
 priv fn sift_down_dots(mut v: Vec<TimedDot>, root: u64, end_excl: u64) {
@@ -215,53 +215,146 @@ priv fn sort_dots_by_a(mut v: Vec<TimedDot>) {
     }
 }
 
-priv fn sift_down_f64_min(mut v: Vec<f64>, root: u64, end_excl: u64) {
+priv fn sift_down_strongest(mut v: Vec<DotProb>, root: u64, end_excl: u64) {
+    let item = v[root]
     let i = root
-    loop {
+    while i < end_excl / 2u64 {
         let left = i * 2u64 + 1u64
-        if left >= end_excl {
-            break
-        }
         let right = left + 1u64
-        let smallest = if right < end_excl && v[right] < v[left] { right } else { left }
-        if v[i] <= v[smallest] {
-            break
-        }
-        let tmp = v[i]
-        v[i] = v[smallest]
-        v[smallest] = tmp
-        i = smallest
+        let top = if right < end_excl && v[right].dps > v[left].dps { right } else { left }
+        if item.dps >= v[top].dps { break }
+        v[i] = v[top]
+        i = top
     }
+    if i != root { v[i] = item }
 }
 
-priv fn sort_f64_desc(mut v: Vec<f64>) {
-    let n = v.len()
-    if n <= 1u64 {
-        return
-    }
-    let start = n / 2u64
+// The strongest instances decide nearly everything, so order only as many as count.
+priv fn heap_strongest(mut v: Vec<DotProb>) {
+    let start = v.len() / 2u64
     while start > 0u64 {
         start = start - 1u64
-        sift_down_f64_min(mut v, start, n)
-    }
-    let end = n
-    while end > 1u64 {
-        end = end - 1u64
-        let tmp = v[0u64]
-        v[0u64] = v[end]
-        v[end] = tmp
-        sift_down_f64_min(mut v, 0u64, end)
+        sift_down_strongest(mut v, start, v.len())
     }
 }
 
-priv fn has_poison_after(insts: Vec<TimedDot>, t: f64) -> bool {
-    let cutoff = t + 1e-9
-    for i in 0u64..insts.len() {
-        if insts[i].b > cutoff {
-            return true
+// The strongest of the first `left`, which are `left - 1` afterwards.
+priv fn take_strongest(mut v: Vec<DotProb>, left: u64) -> DotProb {
+    let it = v[0u64]
+    v[0u64] = v[left - 1u64]
+    if left > 2u64 { sift_down_strongest(mut v, 0u64, left - 1u64) }
+    it
+}
+
+// What weaker instances can still add once this little chance is left is lost in rounding.
+priv const NO_CHANCE: f64 = 1e-15
+
+// Only the strongest instance counts. Hits of one kind leave equal instances, so a handful
+// of groups replaces dozens of them: sort by insertion and merge equals on the way.
+priv fn expected_strongest_dps(mut active: Vec<DotProb>) -> f64 {
+    let groups = 0u64
+    for i in 0u64..active.len() {
+        let it = active[i]
+        let at = groups
+        while at > 0u64 && active[at - 1u64].dps < it.dps { at -= 1u64 }
+        if at > 0u64 && active[at - 1u64].dps == it.dps && active[at - 1u64].weight == it.weight {
+            active[at - 1u64].prob = 1.0 - (1.0 - active[at - 1u64].prob) * (1.0 - it.prob)
+            continue
         }
+        let k = groups
+        while k > at {
+            active[k] = active[k - 1u64]
+            k -= 1u64
+        }
+        active[at] = it
+        groups += 1u64
     }
-    false
+    let total = 0.0
+    let survival = 1.0
+    for i in 0u64..groups {
+        let it = active[i]
+        total = total + it.dps * it.prob * survival * it.weight
+        survival = survival * (1.0 - it.prob)
+        if survival <= NO_CHANCE { break }
+    }
+    total
+}
+
+// Exact expected DPS of top-K strongest active independent Bernoulli DoT instances.
+// Uses slot-occupancy DP: dp[c] = P(exactly c stronger instances succeeded) for c in 0..K-1.
+// For K == 1 this reduces to sum_i dps_i * p_i * prod_{j < i} (1 - p_j).
+priv fn expected_topk_dot_dps_buf(mut active: Vec<DotProb>, k_cap: u64, mut dp: Vec<f64>) -> f64 {
+    let n = active.len()
+    if n == 0u64 || k_cap == 0u64 {
+        return 0.0
+    }
+    if n == 1u64 {
+        return active[0u64].dps * active[0u64].prob * active[0u64].weight
+    }
+    if n <= k_cap {
+        let total = 0.0
+        for i in 0u64..n {
+            total = total + active[i].dps * active[i].prob * active[i].weight
+        }
+        return total
+    }
+    // Guaranteed, unweighted ignites need only the maximum. In
+    // particular, do not collapse mixed-probability equal-DPS groups.
+    if k_cap == 1u64 && active[0u64].prob == 1.0 && active[0u64].weight == 1.0 {
+        let peak = active[0u64].dps
+        let certain = for i in 1u64..n {
+            if active[i].prob != 1.0 || active[i].weight != 1.0 { break false }
+            if active[i].dps > peak { peak = active[i].dps }
+        } else { true }
+        if certain { return peak }
+    }
+    if k_cap == 1u64 { return expected_strongest_dps(mut active) }
+    heap_strongest(mut active)
+    dp.clear()
+    dp.push(1.0)
+    for _ in 1u64..k_cap {
+        dp.push(0.0)
+    }
+    let total = 0.0
+    for i in 0u64..n {
+        let it = take_strongest(mut active, n - i)
+        let p = it.prob
+        let q = 1.0 - p
+        let prob_open = 0.0
+        for c in 0u64..k_cap {
+            prob_open = prob_open + dp[c]
+        }
+        if prob_open <= NO_CHANCE {
+            break
+        }
+        total = total + it.dps * p * prob_open * it.weight
+        let c = k_cap - 1u64
+        while c > 0u64 {
+            dp[c] = dp[c] * q + dp[c - 1u64] * p
+            c = c - 1u64
+        }
+        dp[0u64] = dp[0u64] * q
+    }
+    total
+}
+
+priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
+    let n = active.len()
+    if n == 0u64 || k_cap == 0u64 {
+        return 0.0
+    }
+    if n == 1u64 {
+        return active[0u64].dps * active[0u64].prob * active[0u64].weight
+    }
+    if n <= k_cap {
+        let total = 0.0
+        for i in 0u64..n {
+            total = total + active[i].dps * active[i].prob * active[i].weight
+        }
+        return total
+    }
+    let dp = Vec.with_capacity<f64>(k_cap)
+    expected_topk_dot_dps_buf(mut active, k_cap, mut dp)
 }
 
 priv fn max_poison_expiry_after(insts: Vec<TimedDot>, t: f64) -> (bool, f64) {
@@ -269,8 +362,9 @@ priv fn max_poison_expiry_after(insts: Vec<TimedDot>, t: f64) -> (bool, f64) {
     let found = false
     let best = -1e9
     for i in 0u64..insts.len() {
-        let b = insts[i].b
-        if b > cutoff && (!found || b > best) {
+        let it = insts[i]
+        let b = it.b
+        if b > cutoff && it.prob > 0.0 && (!found || b > best) {
             found = true
             best = b
         }
@@ -278,17 +372,85 @@ priv fn max_poison_expiry_after(insts: Vec<TimedDot>, t: f64) -> (bool, f64) {
     (found, best)
 }
 
-priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64) -> f64 {
-    let n_ign = insts.len()
+priv fn prune_dot_vec(mut live: Vec<TimedDot>, mut arch: Vec<TimedDot>, cutoff: f64, drop_expired: bool) {
+    let n = live.len()
+    let has_exp = for i in 0u64..n {
+        if live[i].b <= cutoff {
+            break true
+        }
+    } else {
+        false
+    }
+    if !has_exp {
+        return
+    }
+    let w = 0u64
+    for i in 0u64..n {
+        let item = live[i]
+        if item.b <= cutoff {
+            if !drop_expired {
+                arch.push(item)
+            }
+        } else {
+            live[w] = item
+            w = w + 1u64
+        }
+    }
+    live.truncate(w)
+}
+
+priv fn CombatSession.prune_dots_at(mut s: CombatSession, t: f64) {
+    let cutoff = t + 1e-9
+    if cutoff > s.ignite_pruned_to {
+        s.ignite_pruned_to = cutoff
+        if s.ignite_instances.len() > 0u64 {
+            prune_dot_vec(mut s.ignite_instances, mut s.ignite_archived, cutoff, s.skip_dot_archive)
+        }
+    }
+    if cutoff > s.poison_pruned_to {
+        s.poison_pruned_to = cutoff
+        if s.poison_instances.len() > 0u64 {
+            // Keep expired poisons in poison_archived even when skip_dot_archive is true
+            // so poison_break (Corrosion) remains exact across the current target's lifetime.
+            prune_dot_vec(mut s.poison_instances, mut s.poison_archived, cutoff, false)
+        }
+    }
+}
+
+priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64, rolls: RollSpread) -> f64 {
+    let empty = Vec.new<TimedDot>()
+    integrate_ignite_max_overlap_both(empty.view_of(), insts.view_of(), dur_s, rolls)
+}
+
+priv fn integrate_ignite_max_overlap_both(arch: [TimedDot], live: [TimedDot], dur_s: f64, rolls: RollSpread) -> f64 {
+    let n_a = arch.len()
+    let n_l = live.len()
+    let n_ign = n_a + n_l
     if n_ign == 0u64 || dur_s <= 0.0 {
         return 0.0
+    }
+    if n_ign == 1u64 {
+        let it = if n_l == 1u64 { live[0u64] } else { arch[0u64] }
+        let u = std.f64.clamp(it.a, 0.0, dur_s)
+        let v = std.f64.clamp(it.b, 0.0, dur_s)
+        if v - u <= 1e-9 || it.dps <= 0.0 || it.prob <= 0.0 {
+            return 0.0
+        }
+        let n_rolls = dot_rolls(it)
+        return rolls.best(n_rolls, 1.0) * (it.dps * it.prob) * (v - u)
     }
     let ign_s = Vec.with_capacity<TimedDot>(n_ign)
     let pts = Vec.with_capacity<f64>(n_ign * 2u64 + 2u64)
     pts.push(0.0)
     pts.push(dur_s)
-    for i in 0u64..n_ign {
-        let it = insts[i]
+    for i in 0u64..n_a {
+        let it = arch[i]
+        ign_s.push(it)
+        pts.push(std.f64.clamp(it.a, 0.0, dur_s))
+        pts.push(std.f64.clamp(it.b, 0.0, dur_s))
+    }
+    for i in 0u64..n_l {
+        let it = live[i]
         ign_s.push(it)
         pts.push(std.f64.clamp(it.a, 0.0, dur_s))
         pts.push(std.f64.clamp(it.b, 0.0, dur_s))
@@ -297,6 +459,8 @@ priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64) -> f64 {
     pts.sort()
     let total = 0.0
     let lo_i = 0u64
+    let active = Vec.with_capacity<DotProb>(16u64)
+    let dp = Vec.new<f64>()
     let n_pts = pts.len()
     for pi in 0u64..(n_pts - 1u64) {
         let u = pts[pi]
@@ -308,42 +472,88 @@ priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64) -> f64 {
         while lo_i < n_ign && ign_s[lo_i].b <= mid {
             lo_i = lo_i + 1u64
         }
-        let best = 0.0
+        active.clear()
+        let n_rolls = 0.0
         for j in lo_i..n_ign {
             let it = ign_s[j]
             if it.a > mid {
                 break
             }
-            if mid < it.b && it.dps > best {
-                best = it.dps
+            if mid < it.b && it.dps > 0.0 && it.prob > 0.0 {
+                active.push(DotProb { dps: it.dps, prob: it.prob })
+                n_rolls += dot_rolls(it)
             }
         }
-        total = total + best * (v - u)
+        if active.len() > 0u64 {
+            total = total + rolls.best(n_rolls, 1.0) * expected_topk_dot_dps_buf(mut active, 1u64, mut dp) * (v - u)
+        }
     }
     total
 }
 
-priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, dur_s: f64, max_stacks: i32) -> f64 {
-    let n_p = insts.len()
+// https://poe2db.tw/us/Festering_Wounds (1.0.0 and 1.0.0B).
+// This modifies existing poisons as well as later ones, only while active.
+pub fn CombatSession.add_festering_wound(mut s: CombatSession, t: f64, chance: f64) {
+    s.add_remaining_wound(t, t + 8.0, chance)
+}
+
+pub fn CombatSession.add_remaining_wound(mut s: CombatSession, t: f64, expiry: f64, chance: f64) {
+    if chance > 0.0 && expiry > t {
+        s.wounds.push(TimedDot { a: t, b: expiry, dps: 0.02, prob: std.f64.min(1.0, chance) })
+    }
+}
+
+priv fn wound_mult(wounds: [TimedDot], t: f64) -> f64 {
+    let count = 0.0
+    for w in wounds {
+        if w.a <= t && t < w.b { count += w.prob }
+    }
+    1.0 + 0.02 * std.f64.min(20.0, count)
+}
+
+priv fn integrate_poison_topk_overlap_both(arch: [TimedDot], live: [TimedDot], wounds: [TimedDot], dur_s: f64, max_stacks: i32, rolls: RollSpread) -> f64 {
+    let n_a = arch.len()
+    let n_l = live.len()
+    let n_p = n_a + n_l
     if n_p == 0u64 || dur_s <= 0.0 {
         return 0.0
+    }
+    if n_p == 1u64 && wounds.len() == 0u64 {
+        let it = if n_l == 1u64 { live[0u64] } else { arch[0u64] }
+        let u = std.f64.clamp(it.a, 0.0, dur_s)
+        let v = std.f64.clamp(it.b, 0.0, dur_s)
+        if v - u <= 1e-9 || it.dps <= 0.0 || it.prob <= 0.0 {
+            return 0.0
+        }
+        return (it.dps * it.prob) * (v - u)
     }
     let k_cap = std.num.max(1i32, max_stacks).to_u64()
     let p_s = Vec.with_capacity<TimedDot>(n_p)
     let pts = Vec.with_capacity<f64>(n_p * 2u64 + 2u64)
     pts.push(0.0)
     pts.push(dur_s)
-    for i in 0u64..n_p {
-        let it = insts[i]
+    for i in 0u64..n_a {
+        let it = arch[i]
         p_s.push(it)
         pts.push(std.f64.clamp(it.a, 0.0, dur_s))
         pts.push(std.f64.clamp(it.b, 0.0, dur_s))
+    }
+    for i in 0u64..n_l {
+        let it = live[i]
+        p_s.push(it)
+        pts.push(std.f64.clamp(it.a, 0.0, dur_s))
+        pts.push(std.f64.clamp(it.b, 0.0, dur_s))
+    }
+    for w in wounds {
+        pts.push(std.f64.clamp(w.a, 0.0, dur_s))
+        pts.push(std.f64.clamp(w.b, 0.0, dur_s))
     }
     sort_dots_by_a(mut p_s)
     pts.sort()
     let total = 0.0
     let lo_i = 0u64
-    let active = Vec.with_capacity<f64>(16u64)
+    let active = Vec.with_capacity<DotProb>(16u64)
+    let dp = Vec.new<f64>()
     let n_pts = pts.len()
     for pi in 0u64..(n_pts - 1u64) {
         let u = pts[pi]
@@ -356,23 +566,18 @@ priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, dur_s: f64, max_stac
             lo_i = lo_i + 1u64
         }
         active.clear()
+        let necrotic = 0.0
         for j in lo_i..n_p {
             let it = p_s[j]
             if it.a > mid {
                 break
             }
-            if mid < it.b {
-                active.push(it.dps)
+            if mid < it.b && it.dps > 0.0 && it.prob > 0.0 {
+                if it.necrotic { necrotic += it.dps * it.prob } else { active.push(DotProb { dps: it.dps, prob: it.prob }) }
             }
         }
-        if active.len() > 0u64 {
-            sort_f64_desc(mut active)
-            let take = if active.len() < k_cap { active.len() } else { k_cap }
-            let sum_k = 0.0
-            for ai in 0u64..take {
-                sum_k = sum_k + active[ai]
-            }
-            total = total + sum_k * (v - u)
+        if active.len() > 0u64 || necrotic > 0.0 {
+            total = total + (expected_best_buf(mut active, k_cap, rolls, mut dp) + necrotic) * wound_mult(wounds, mid) * (v - u)
         }
     }
     total
@@ -399,48 +604,145 @@ priv fn prune_sac_blood(mut s: CombatSession, now_t: f64) -> f64 {
     s.sac_blood_sum / 16.0
 }
 
-priv fn active_ignite_dps_at(insts: Vec<TimedDot>, t: f64) -> f64 {
-    let n = insts.len()
-    if n == 0u64 {
+priv fn active_ignite_dps_buf(arch: [TimedDot], live: [TimedDot], pruned_to: f64, t: f64, rolls: RollSpread, mut active: Vec<DotProb>, mut dp: Vec<f64>) -> f64 {
+    let n_l = live.len()
+    let cut = t + 1e-9
+    let scan_arch = cut < pruned_to && arch.len() > 0u64
+    if n_l == 0u64 && !scan_arch {
         return 0.0
     }
-    let cut = t + 1e-9
-    let best = 0.0
-    for i in 0u64..n {
-        let it = insts[i]
-        if it.a <= cut && cut < it.b && it.dps > best {
-            best = it.dps
+    active.clear()
+    let n_rolls = 0.0
+    if scan_arch {
+        for i in 0u64..arch.len() {
+            let it = arch[i]
+            if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+                active.push(DotProb { dps: it.dps, prob: it.prob })
+                n_rolls += dot_rolls(it)
+            }
         }
     }
-    best
-}
-
-priv fn active_poison_dps_at(insts: Vec<TimedDot>, t: f64, max_stacks: i32) -> f64 {
-    let n = insts.len()
-    if n == 0u64 {
-        return 0.0
-    }
-    let cut = t + 1e-9
-    let k_cap = std.num.max(1i32, max_stacks).to_u64()
-    let active = Vec.with_capacity<f64>(16u64)
-    for i in 0u64..n {
-        let it = insts[i]
-        if it.a <= cut && cut < it.b {
-            active.push(it.dps)
+    for i in 0u64..n_l {
+        let it = live[i]
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+            active.push(DotProb { dps: it.dps, prob: it.prob })
+            n_rolls += dot_rolls(it)
         }
     }
     if active.len() == 0u64 {
         return 0.0
     }
-    if active.len() > k_cap {
-        sort_f64_desc(mut active)
+    rolls.best(n_rolls, 1.0) * expected_topk_dot_dps_buf(mut active, 1u64, mut dp)
+}
+
+priv fn active_ignite_dps_at(insts: Vec<TimedDot>, t: f64, rolls: RollSpread) -> f64 {
+    let empty = Vec.new<TimedDot>()
+    active_ignite_dps_at_all(empty.view_of(), insts.view_of(), -1e100, t, rolls)
+}
+
+priv fn active_ignite_dps_at_all(arch: [TimedDot], live: [TimedDot], pruned_to: f64, t: f64, rolls: RollSpread) -> f64 {
+    let n_l = live.len()
+    let cut = t + 1e-9
+    let scan_arch = cut < pruned_to && arch.len() > 0u64
+    if n_l == 0u64 && !scan_arch {
+        return 0.0
     }
-    let take = if active.len() < k_cap { active.len() } else { k_cap }
-    let sum_k = 0.0
-    for ai in 0u64..take {
-        sum_k = sum_k + active[ai]
+    // Zero-alloc fast path when there are 0 or 1 active ignites (or all are certain prob == 1.0).
+    let cnt = 0u64
+    let first_dps = 0.0
+    let first_prob = 0.0
+    let peak_dps = 0.0
+    let all_certain = true
+    let n_rolls = 0.0
+    if !scan_arch {
+        for i in 0u64..n_l {
+            let it = live[i]
+            if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+                if cnt == 0u64 {
+                    first_dps = it.dps
+                    first_prob = it.prob
+                    peak_dps = it.dps
+                } else if it.dps > peak_dps {
+                    peak_dps = it.dps
+                }
+                if it.prob != 1.0 { all_certain = false }
+                cnt = cnt + 1u64
+                n_rolls += dot_rolls(it)
+            }
+        }
+        if cnt == 0u64 { return 0.0 }
+        if cnt == 1u64 { return rolls.best(n_rolls, 1.0) * (first_dps * first_prob) }
+        if all_certain { return rolls.best(n_rolls, 1.0) * peak_dps }
     }
-    sum_k
+    let active = Vec.with_capacity<DotProb>(16u64)
+    let dp = Vec.new<f64>()
+    active_ignite_dps_buf(arch, live, pruned_to, t, rolls, mut active, mut dp)
+}
+
+priv fn active_poison_dps_buf(arch: [TimedDot], live: [TimedDot], pruned_to: f64, t: f64, max_stacks: i32, rolls: RollSpread, mut active: Vec<DotProb>, mut dp: Vec<f64>) -> f64 {
+    let n_l = live.len()
+    let cut = t + 1e-9
+    let scan_arch = cut < pruned_to && arch.len() > 0u64
+    if n_l == 0u64 && !scan_arch {
+        return 0.0
+    }
+    let k_cap = std.num.max(1i32, max_stacks).to_u64()
+    active.clear()
+    let necrotic = 0.0
+    if scan_arch {
+        for i in 0u64..arch.len() {
+            let it = arch[i]
+            if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+                if it.necrotic { necrotic += it.dps * it.prob } else { active.push(DotProb { dps: it.dps, prob: it.prob }) }
+            }
+        }
+    }
+    for i in 0u64..n_l {
+        let it = live[i]
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+            if it.necrotic { necrotic += it.dps * it.prob } else { active.push(DotProb { dps: it.dps, prob: it.prob }) }
+        }
+    }
+    if active.len() == 0u64 {
+        return necrotic
+    }
+    expected_best_buf(mut active, k_cap, rolls, mut dp) + necrotic
+}
+
+priv fn active_poison_dps_at_all(arch: [TimedDot], live: [TimedDot], pruned_to: f64, t: f64, max_stacks: i32, rolls: RollSpread) -> f64 {
+    let n_l = live.len()
+    let cut = t + 1e-9
+    let scan_arch = cut < pruned_to && arch.len() > 0u64
+    if n_l == 0u64 && !scan_arch {
+        return 0.0
+    }
+    let k_cap = std.num.max(1i32, max_stacks).to_u64()
+    // Zero-alloc fast path when active non-necrotic count <= k_cap.
+    if !scan_arch {
+        let cnt = 0u64
+        let sum_dps = 0.0
+        let sum_n = 0.0
+        let necrotic = 0.0
+        for i in 0u64..n_l {
+            let it = live[i]
+            if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+                if it.necrotic {
+                    necrotic += it.dps * it.prob
+                } else {
+                    cnt = cnt + 1u64
+                    sum_dps = sum_dps + it.dps * it.prob
+                    sum_n = sum_n + it.prob
+                }
+            }
+        }
+        if cnt == 0u64 { return necrotic }
+        if cnt <= k_cap {
+            return rolls.best(sum_n, k_cap.to_f64()) * sum_dps + necrotic
+        }
+    }
+    let active = Vec.with_capacity<DotProb>(16u64)
+    let dp = Vec.new<f64>()
+    active_poison_dps_buf(arch, live, pruned_to, t, max_stacks, rolls, mut active, mut dp)
 }
 
 priv fn make_combat_query(s: CombatSession, move aq: AilQueryC, t: f64, prev_frz: i32) -> CombatQueryC {
@@ -450,8 +752,26 @@ priv fn make_combat_query(s: CombatSession, move aq: AilQueryC, t: f64, prev_frz
         mana_cur: s.mana.cur,
         life_cur: s.life.cur,
         self_life_cur: if s.same_life { s.life.cur } else { s.self_life.cur },
-        active_ignite_dps: active_ignite_dps_at(s.ignite_instances, t),
-        active_poison_dps: active_poison_dps_at(s.poison_instances, t, s.poison_max_stacks),
+        active_ignite_dps: active_ignite_dps_at_all(s.ignite_archived.view_of(), s.ignite_instances.view_of(), s.ignite_pruned_to, t, s.ail_cfg.ignite_rolls),
+        active_poison_dps: active_poison_dps_at_all(s.poison_archived.view_of(), s.poison_instances.view_of(), s.poison_pruned_to, t, s.poison_max_stacks, s.ail_cfg.poison_rolls) * wound_mult(s.wounds.view_of(), t + 1e-9),
+        prev_freeze_count: prev_frz,
+        has_active_poison: if has_p { 1i32 } else { 0i32 },
+        max_poison_expiry: max_p_ex,
+    }
+}
+
+priv fn make_combat_query_mut(mut s: CombatSession, move aq: AilQueryC, t: f64, prev_frz: i32) -> CombatQueryC {
+    s.prune_dots_at(t)
+    let (has_p, max_p_ex) = max_poison_expiry_after(s.poison_instances, t)
+    let ign = active_ignite_dps_buf(s.ignite_archived.view_of(), s.ignite_instances.view_of(), s.ignite_pruned_to, t, s.ail_cfg.ignite_rolls, mut s.dot_buf, mut s.dp_buf)
+    let poi = active_poison_dps_buf(s.poison_archived.view_of(), s.poison_instances.view_of(), s.poison_pruned_to, t, s.poison_max_stacks, s.ail_cfg.poison_rolls, mut s.dot_buf, mut s.dp_buf) * wound_mult(s.wounds.view_of(), t + 1e-9)
+    CombatQueryC {
+        ail: aq,
+        mana_cur: s.mana.cur,
+        life_cur: s.life.cur,
+        self_life_cur: if s.same_life { s.life.cur } else { s.self_life.cur },
+        active_ignite_dps: ign,
+        active_poison_dps: poi,
         prev_freeze_count: prev_frz,
         has_active_poison: if has_p { 1i32 } else { 0i32 },
         max_poison_expiry: max_p_ex,
@@ -459,6 +779,7 @@ priv fn make_combat_query(s: CombatSession, move aq: AilQueryC, t: f64, prev_frz
 }
 
 priv fn do_spend(mut s: CombatSession, t: f64, mc_in: f64, lc_in: f64, waive_mana: bool) {
+    s.last_paid_skill_life = 0.0
     let mc = mc_in
     let lc = lc_in
     if s.blood_magic {
@@ -466,6 +787,10 @@ priv fn do_spend(mut s: CombatSession, t: f64, mc_in: f64, lc_in: f64, waive_man
         mc = 0.0
     }
     if mc > 0.0 {
+        if s.low_mana_cost_mult != 1.0 {
+            ledger_advance_to(mut s.mana, t)
+            mc = s.effective_mana_cost(mc)
+        }
         if waive_mana {
             ledger_advance_to(mut s.mana, t)
             mc = std.f64.min(std.f64.max(0.0, s.mana.cur), mc)
@@ -475,7 +800,9 @@ priv fn do_spend(mut s: CombatSession, t: f64, mc_in: f64, lc_in: f64, waive_man
         }
     }
     if lc > 0.0 {
+        let failures = s.life.oom_events
         ledger_spend(mut s.life, t, lc)
+        if s.life.oom_events == failures { s.last_paid_skill_life = lc }
         if !s.same_life {
             ledger_spend(mut s.self_life, t, lc)
         }
@@ -501,7 +828,7 @@ priv fn do_advance(mut s: CombatSession, t_next: f64, rage: f64, base_kill_degen
                 ledger_set_flat_regen(mut s.self_life, new_flat)
             }
         }
-        let dr = if s.has_berserk { 0.001 * s.max_life * rage } else { 0.0 }
+        let dr = if s.has_berserk && !s.berserk_rage_losing { 0.001 * s.max_life * rage } else { 0.0 }
         dr = dr + s.self_life_degen_s + base_kill_degen_s
         if s.caustic_mana_life_pct > 0.0 && !s.blood_magic {
             let dt_adv = t_next - prev_mana_t
@@ -550,22 +877,30 @@ priv fn do_step_ail(mut s: CombatSession, inp: CombatAilStepInC) -> (AilQueryC, 
             bleed_chance_override: 0.0,
             ignite_dur_override: inp.ail_ign_dur_ov,
         }
-        apply_hit_group_state(mut s.ail, s.ail_cfg, ev, inp.ail_fbm_scale, inp.ail_shm_scale)
+        apply_hit_group_state_scaled(mut s.ail, s.ail_cfg, ev, inp.ail_fbm_scale, inp.ail_shm_scale, inp.shock_duration_mult, inp.freeze_duration_mult)
     }
     let aq = query_ail_state(s.ail, inp.t)
-    if inp.do_ignite != 0i32 && s.ail.ignite_events.len() > 0u64 {
-        let ig = inp.ign_coeff * std.f64.clamp(aq.ignite_prob, 0.0, 1.0)
-        if ig > 0.0 {
-            s.ignite_instances.push(TimedDot { a: inp.t, b: inp.t + inp.ign_dur, dps: ig })
+    if inp.do_ignite != 0i32 && s.ail.ignite_events.len() > 0u64 && inp.ign_coeff > 0.0 {
+        let ig_p = if inp.do_ail_hit != 0i32 {
+            std.f64.clamp(s.ail.last_ignite_hit_prob, 0.0, 1.0)
+        } else {
+            std.f64.clamp(aq.ignite_prob, 0.0, 1.0)
+        }
+        if ig_p > 0.0 {
+            let ig_rolls = if inp.do_ail_hit != 0i32 { s.ail.last_ignite_expected_rolls } else { ig_p }
+            s.ignite_instances.push(TimedDot { a: inp.t, b: inp.t + inp.ign_dur, dps: inp.ign_coeff, prob: ig_p, rolls: ig_rolls })
         }
     }
     if inp.do_poison != 0i32 && inp.poison_dps_1 > 0.0 {
         if inp.poison_max_stacks > 0i32 {
             s.poison_max_stacks = inp.poison_max_stacks
         }
-        let n_p = std.num.max(1i32, inp.poison_n_hits)
-        for _ in 0i32..n_p {
-            s.poison_instances.push(TimedDot { a: inp.t, b: inp.t + inp.poison_dur, dps: inp.poison_dps_1 })
+        let p_prob = std.f64.clamp(inp.poison_prob, 0.0, 1.0)
+        if p_prob > 0.0 {
+            let n_p = std.num.max(1i32, inp.poison_n_hits)
+            for _ in 0i32..n_p {
+                s.poison_instances.push(TimedDot { a: inp.t, b: inp.t + inp.poison_dur, dps: inp.poison_dps_1, prob: p_prob, break_ratio: inp.poison_break_ratio })
+            }
         }
     }
     (aq, prev_frz)
@@ -589,40 +924,71 @@ priv fn do_step_sustain(mut s: CombatSession, inp: CombatSustainStepInC) {
         }
     }
     let n_reps = std.num.max(1i32, inp.n_hits)
+    let echo_div = std.f64.max(1.0, inp.hit_echo_div)
+    let echo_reps = std.num.max(1i32, std.f64.floor(echo_div + 0.5).to_i32())
+    let leech_reps = n_reps * echo_reps
+    let ml_tot = inp.mana_leech_total_hit / echo_div
+    let ml_elig = inp.mana_leech_elig / echo_div
+    let ll_tot = inp.life_leech_total_hit / echo_div
+    let ll_elig = inp.life_leech_elig / echo_div
     if inp.do_mana_leech != 0i32 {
         if s.mana.instant_leech_frac == 0.0 {
-            ledger_on_hit(mut s.mana, inp.t, inp.mana_leech_total_hit, inp.mana_leech_elig, 0.0, true, inp.mana_leech_pct)
+            for _ in 0i32..echo_reps {
+                ledger_on_hit(mut s.mana, inp.t, ml_tot, ml_elig, 0.0, true, inp.mana_leech_pct)
+            }
         } else {
-            for _ in 0i32..n_reps {
-                ledger_on_hit(mut s.mana, inp.t, inp.mana_leech_total_hit, inp.mana_leech_elig, 0.0, true, inp.mana_leech_pct)
+            for _ in 0i32..leech_reps {
+                ledger_on_hit(mut s.mana, inp.t, ml_tot, ml_elig, 0.0, true, inp.mana_leech_pct)
             }
         }
     }
     if inp.do_life_leech != 0i32 {
+        let ll_persist = inp.life_leech_persist_at_full_life
         if s.life.instant_leech_frac == 0.0 {
-            ledger_on_hit(mut s.life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct)
+            for _ in 0i32..echo_reps {
+                ledger_on_hit_ex(mut s.life, inp.t, ll_tot, ll_elig, 0.0, true, inp.life_leech_pct, ll_persist)
+            }
         } else {
-            for _ in 0i32..n_reps {
-                ledger_on_hit(mut s.life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct)
+            for _ in 0i32..leech_reps {
+                ledger_on_hit_ex(mut s.life, inp.t, ll_tot, ll_elig, 0.0, true, inp.life_leech_pct, ll_persist)
             }
         }
         if !s.same_life {
             if s.self_life.instant_leech_frac == 0.0 {
-                ledger_on_hit(mut s.self_life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct)
-            } else {
-                for _ in 0i32..n_reps {
-                    ledger_on_hit(mut s.self_life, inp.t, inp.life_leech_total_hit, inp.life_leech_elig, 0.0, true, inp.life_leech_pct)
+                for _ in 0i32..echo_reps {
+                    ledger_on_hit_ex(mut s.self_life, inp.t, ll_tot, ll_elig, 0.0, true, inp.life_leech_pct, ll_persist)
                 }
+            } else {
+                for _ in 0i32..leech_reps {
+                    ledger_on_hit_ex(mut s.self_life, inp.t, ll_tot, ll_elig, 0.0, true, inp.life_leech_pct, ll_persist)
+                }
+            }
+        }
+    }
+    // Non-hit Flame leech bypasses monster Leech Resistance & hit-damage cap,
+    // and never inherits per-skill Life Leech III persistence (`persist_at_full=false`).
+    if inp.non_hit_mana_leech_count > 0i32 && inp.non_hit_mana_leech_amount > 0.0 {
+        for _ in 0i32..inp.non_hit_mana_leech_count {
+            ledger_admit_non_hit_leech(mut s.mana, inp.t, inp.non_hit_mana_leech_amount, false)
+        }
+    }
+    if inp.non_hit_life_leech_count > 0i32 && inp.non_hit_life_leech_amount > 0.0 {
+        for _ in 0i32..inp.non_hit_life_leech_count {
+            ledger_admit_non_hit_leech(mut s.life, inp.t, inp.non_hit_life_leech_amount, false)
+            if !s.same_life {
+                ledger_admit_non_hit_leech(mut s.self_life, inp.t, inp.non_hit_life_leech_amount, false)
             }
         }
     }
     do_advance(mut s, inp.t_next, inp.rage, inp.base_kill_degen_s)
 }
 
-pub fn combat_session_new(cfg: CombatSessionConfigC) -> u64 {
-    let sess = CombatSession {
+pub fn CombatSession.new(cfg: CombatSessionConfigC) -> CombatSession {
+    let ail = new_ail_state()
+    ail.bleed_rolls = cfg.ail_cfg.bleed_rolls
+    CombatSession {
         ail_cfg: clone_ail_config(cfg.ail_cfg),
-        ail: new_ail_state(),
+        ail: move ail,
         mana: new_ledger_state(cfg.mana_cfg),
         life: new_ledger_state(cfg.life_cfg),
         self_life: new_ledger_state(cfg.self_life_cfg),
@@ -631,6 +997,7 @@ pub fn combat_session_new(cfg: CombatSessionConfigC) -> u64 {
         has_life_drain: cfg.has_life_drain != 0i32,
         has_sac_blood: cfg.has_sac_blood != 0i32,
         has_berserk: cfg.has_berserk != 0i32,
+        berserk_rage_losing: false,
         base_life_flat_regen_s: cfg.base_life_flat_regen_s,
         dur_s: std.f64.max(0.0, cfg.dur_s),
         caustic_mana_life_pct: std.f64.max(0.0, cfg.caustic_mana_life_pct),
@@ -640,10 +1007,697 @@ pub fn combat_session_new(cfg: CombatSessionConfigC) -> u64 {
         sac_blood_hist: Vec.with_capacity<TimedAmount>(16u64),
         sac_blood_sum: 0.0,
         ignite_instances: Vec.with_capacity<TimedDot>(32u64),
+        ignite_archived: Vec.new<TimedDot>(),
+        ignite_pruned_to: -1e100,
+        wounds: Vec.new<TimedDot>(),
         poison_instances: Vec.with_capacity<TimedDot>(32u64),
+        poison_archived: Vec.new<TimedDot>(),
+        poison_pruned_to: -1e100,
         poison_max_stacks: 1i32,
         max_self_life_last_q_pct: 0.0,
+        skip_dot_archive: false,
+        dot_buf: Vec.new<DotProb>(),
+        dp_buf: Vec.new<f64>(),
     }
+}
+
+pub fn CombatSession.set_skip_ail_archive(mut s: CombatSession, skip: bool) {
+    s.ail.skip_archive = skip
+}
+
+pub fn CombatSession.set_skip_dot_archive(mut s: CombatSession, skip: bool) {
+    s.skip_dot_archive = skip
+}
+
+pub fn CombatSession.mana_oom_events(s: CombatSession) -> i32 {
+    s.mana.oom_events
+}
+
+// Corrosion.txt:126-131. Rank by actual DPS, then count only damage from
+// supported poisons occupying one of the target's active poison slots.
+pub fn CombatSession.poison_break(s: CombatSession, start: f64, end: f64) -> (f64, f64) {
+    let total = 0.0
+    let last = start
+    let u = start
+    let scan_arch = start + 1e-9 < s.poison_pruned_to && s.poison_archived.len() > 0u64
+    let active = Vec.with_capacity<DotProb>(8u64)
+    let dp = Vec.new<f64>()
+    while u < end - 1e-9 {
+        let v = end
+        active.clear()
+        if scan_arch {
+            for i in 0u64..s.poison_archived.len() {
+                let it = s.poison_archived[i]
+                if it.a > u + 1e-9 {
+                    v = std.f64.min(v, it.a)
+                } else if it.b > u + 1e-9 {
+                    v = std.f64.min(v, it.b)
+                    active.push(DotProb { dps: it.dps, prob: it.prob, weight: it.break_ratio })
+                }
+            }
+        }
+        for i in 0u64..s.poison_instances.len() {
+            let it = s.poison_instances[i]
+            if it.a > u + 1e-9 {
+                v = std.f64.min(v, it.a)
+            } else if it.b > u + 1e-9 {
+                v = std.f64.min(v, it.b)
+                active.push(DotProb { dps: it.dps, prob: it.prob, weight: it.break_ratio })
+            }
+        }
+        for w in s.wounds.view_of() {
+            if w.a > u + 1e-9 { v = std.f64.min(v, w.a) }
+            else if w.b > u + 1e-9 { v = std.f64.min(v, w.b) }
+        }
+        let rate = expected_best_buf(mut active, std.num.max(1i32, s.poison_max_stacks).to_u64(), s.ail_cfg.poison_rolls, mut dp) * wound_mult(s.wounds.view_of(), u + 1e-9)
+        if rate > 0.0 {
+            total = total + rate * (v - u)
+            last = v
+        }
+        u = v
+    }
+    (total, last)
+}
+
+// Perforate.txt:89-96. A drill hit forces Bleeding without changing the
+// strike's ordinary bleed chance or inflating the strike's physical damage.
+pub fn CombatSession.drill_bleed(mut s: CombatSession, t: f64, phys: f64, flags: i32) {
+    let ev = AilmentEventC {
+        t, flags: flags | FLAG_HAS_BLEED_OV, kind: AIL_EV_HIT_GROUP, n_hits: 1i32,
+        source_skill_id: 0i32, total_dmg: phys, cold_dmg: 0.0, fire_dmg: 0.0,
+        light_dmg: 0.0, phys_pre_mit_dmg: phys, p_hit_crit: 0.0,
+        bleed_chance_override: 1.0, ignite_dur_override: 0.0,
+    }
+    apply_bleed_from_hit(mut s.ail, s.ail_cfg, ev, 5.0 * phys, 1.0)
+}
+
+pub fn CombatSession.configure_low_mana(mut s: CombatSession, regen_bonus_s: f64, base_denom: f64, efficiency_pct: f64) {
+    s.mana.regen_not_low_bonus_s = regen_bonus_s
+    let base = std.f64.max(0.10, base_denom)
+    s.low_mana_cost_mult = base / std.f64.max(0.10, base + efficiency_pct / 100.0)
+}
+
+// Check before committing any action effects. Only do_spend books payment.
+// An unaffordable use fails sustain without creating a fictitious drain.
+pub fn CombatSession.try_mana_cost(mut s: CombatSession, t: f64, cost: f64, waive: bool) -> bool {
+    if s.blood_magic || waive || cost <= 0.0 { return true }
+    ledger_advance_to(mut s.mana, t)
+    if s.mana.cur >= s.effective_mana_cost(cost) - 1e-9 { return true }
+    s.mana.oom_events = s.mana.oom_events + 1i32
+    false
+}
+
+pub fn CombatSession.effective_mana_cost(s: CombatSession, cost: f64) -> f64 {
+    if !s.blood_magic && s.mana.cur <= 0.35 * s.mana.pool_max { cost * s.low_mana_cost_mult } else { cost }
+}
+
+// Expected active stack count, capped before averaging. Unit weights reuse
+// the poison overlap probability calculation without weighting by damage.
+pub fn CombatSession.active_poison_stacks(s: CombatSession, t: f64, limit: i32) -> f64 {
+    if limit <= 0i32 { return 0.0 }
+    let active = Vec.new<DotProb>()
+    let cut = t + 1e-9
+    for it in s.poison_instances.view_of() {
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 && !it.necrotic {
+            active.push(DotProb { dps: 1.0, prob: it.prob })
+        }
+    }
+    expected_topk_dot_dps(mut active, std.num.clamp(s.poison_max_stacks, 1i32, limit).to_u64())
+}
+
+// The regular Poisons that count right now, strongest first: no more than the limit.
+priv fn CombatSession.counting_poisons(s: CombatSession, t: f64) -> Vec<u64> {
+    let out = Vec.new<u64>()
+    let room = std.num.max(1i32, s.poison_max_stacks).to_f64()
+    while room > 1e-9 {
+        let best = s.poison_instances.len()
+        for i in 0u64..s.poison_instances.len() {
+            let it = s.poison_instances[i]
+            if it.necrotic || it.a > t + 1e-9 || it.b <= t + 1e-9 || it.dps <= 0.0 || it.prob <= 0.0 || out.contains(i) { continue }
+            if best == s.poison_instances.len() || it.dps > s.poison_instances[best].dps { best = i }
+        }
+        if best == s.poison_instances.len() { break }
+        room -= s.poison_instances[best].prob
+        out.push(best)
+    }
+    out
+}
+
+/// Expected stacks of regular Poison, their damage per second, and when the last ends.
+pub fn CombatSession.regular_poisons(s: CombatSession, t: f64) -> (f64, f64, f64) {
+    let (stacks, dps, until): (f64, f64, f64) = (0.0, 0.0, t)
+    for i in s.counting_poisons(t) {
+        let it = s.poison_instances[i]
+        stacks += it.prob
+        dps += it.dps * it.prob
+        until = std.f64.max(until, it.b)
+    }
+    (stacks, dps, until)
+}
+
+/// Turn the regular Poisons that count into Necrotic Poison with a fresh duration. The
+/// others end. Returns the damage the new ones are going to deal.
+pub fn CombatSession.turn_necrotic(mut s: CombatSession, t: f64) -> f64 {
+    let turned = Vec.new<TimedDot>()
+    let damage = 0.0
+    for i in s.counting_poisons(t) {
+        let it = s.poison_instances[i]
+        damage += it.dps * it.prob * (it.b - it.a)
+        turned.push(TimedDot { a: t, b: t + it.b - it.a, dps: it.dps, prob: it.prob, break_ratio: it.break_ratio, necrotic: true })
+    }
+    if turned.is_empty() { return 0.0 }
+    for i in 0u64..s.poison_instances.len() {
+        let it = s.poison_instances[i]
+        if !it.necrotic && it.a <= t + 1e-9 && it.b > t { s.poison_instances[i].b = t }
+    }
+    for it in turned { s.poison_instances.push(it) }
+    damage
+}
+
+/// `stacks` may be a fraction: an expected number.
+pub fn CombatSession.push_necrotic(mut s: CombatSession, a: f64, b: f64, dps: f64, stacks: f64) {
+    if dps > 0.0 && stacks > 0.0 { s.poison_instances.push(TimedDot { a, b, dps, prob: stacks, necrotic: true }) }
+}
+
+// These are the same ledger values returned by query(). Reading them does
+// not advance either ledger and does not need ailment sorting or DoT scans.
+pub fn CombatSession.current_pools(s: CombatSession) -> (f64, f64) {
+    (s.life.cur, s.mana.cur)
+}
+
+/// Hits Consumed the target's Freeze until nothing was left of it.
+pub fn CombatSession.end_freeze(mut s: CombatSession, t: f64, chills: bool) {
+    end_freeze(mut s.ail, t, chills, s.ail_cfg.chill_dur_mult)
+}
+
+/// Life recovered so far beyond a full pool. It removes Corrupted Blood (Keywords.txt:2420).
+pub fn CombatSession.excess_life(s: CombatSession) -> f64 { s.life.excess }
+
+// Local to one immutable integration interval. Keep the exact cutoff
+// conventions of active_bleed_dps_at and active_{ignite,poison}_dps_at
+// separately so the last bit at an expiry cannot change the active set.
+@derive(Copy)
+pub struct DotWindow {
+    bleed_lo: f64 = 0.0,
+    bleed_hi: f64 = 0.0,
+    dot_lo: f64 = 0.0,
+    dot_hi: f64 = 0.0,
+    pub bleed: f64 = 0.0,
+    pub ignite: f64 = 0.0,
+    pub poison: f64 = 0.0,
+}
+
+priv fn bound_dot_window(mut w: DotWindow, dots: [TimedDot], cut: f64) {
+    for d in dots {
+        if cut < d.a { w.dot_hi = std.f64.min(w.dot_hi, d.a) }
+        else if cut < d.b {
+            w.dot_lo = std.f64.max(w.dot_lo, d.a)
+            w.dot_hi = std.f64.min(w.dot_hi, d.b)
+        } else { w.dot_lo = std.f64.max(w.dot_lo, d.b) }
+    }
+}
+
+pub fn CombatSession.dot_window(s: CombatSession, t: f64, mut recent: [DotWindow; 2]) -> DotWindow {
+    let cut = t + 1e-9
+    for w in recent {
+        if t >= w.bleed_lo && t < w.bleed_hi && cut >= w.dot_lo && cut < w.dot_hi { return w }
+    }
+    let w = DotWindow {
+        bleed_lo: -1e100, bleed_hi: 1e100, dot_lo: -1e100, dot_hi: 1e100,
+        bleed: strongest_bleed_dps(s.ail, t),
+        ignite: active_ignite_dps_at_all(s.ignite_archived.view_of(), s.ignite_instances.view_of(), s.ignite_pruned_to, t, s.ail_cfg.ignite_rolls),
+        poison: active_poison_dps_at_all(s.poison_archived.view_of(), s.poison_instances.view_of(), s.poison_pruned_to, t, s.poison_max_stacks, s.ail_cfg.poison_rolls) * wound_mult(s.wounds.view_of(), t + 1e-9),
+    }
+    for e in s.ail.bleed_events {
+        let lo = e.st - 1e-9
+        let hi = e.ex - 1e-9
+        if t < lo { w.bleed_hi = std.f64.min(w.bleed_hi, lo) }
+        else if t < hi {
+            w.bleed_lo = std.f64.max(w.bleed_lo, lo)
+            w.bleed_hi = std.f64.min(w.bleed_hi, hi)
+        } else { w.bleed_lo = std.f64.max(w.bleed_lo, hi) }
+    }
+    bound_dot_window(mut w, s.ignite_instances.view_of(), cut)
+    bound_dot_window(mut w, s.poison_instances.view_of(), cut)
+    if cut < s.ignite_pruned_to { bound_dot_window(mut w, s.ignite_archived.view_of(), cut) }
+    if cut < s.poison_pruned_to { bound_dot_window(mut w, s.poison_archived.view_of(), cut) }
+    bound_dot_window(mut w, s.wounds.view_of(), cut)
+    recent[1u64] = recent[0u64]
+    recent[0u64] = w
+    w
+}
+
+pub fn CombatSession.query(s: CombatSession, t: f64) -> CombatQueryC {
+    let aq = query_ail_state(s.ail, t)
+    make_combat_query(s, move aq, t, s.ail.freeze_count)
+}
+
+pub fn CombatSession.query_mut(mut s: CombatSession, t: f64) -> CombatQueryC {
+    let aq = query_ail_state(s.ail, t)
+    make_combat_query_mut(mut s, move aq, t, s.ail.freeze_count)
+}
+
+pub fn CombatSession.is_leeching_life(s: CombatSession, t: f64) -> bool {
+    ledger_has_active_leech(s.life, t)
+}
+
+pub fn CombatSession.is_leeching_any(s: CombatSession, t: f64) -> bool {
+    ledger_has_active_leech(s.life, t) || ledger_has_active_leech(s.mana, t)
+}
+
+pub fn CombatSession.step_ail(mut s: CombatSession, inp: CombatAilStepInC) -> CombatQueryC {
+    let (aq, prev_frz) = do_step_ail(mut s, inp)
+    make_combat_query_mut(mut s, move aq, inp.t, prev_frz)
+}
+
+pub fn CombatSession.step_sustain(mut s: CombatSession, inp: CombatSustainStepInC) -> CombatQueryC {
+    do_step_sustain(mut s, inp)
+    let aq = query_ail_state(s.ail, inp.t_next)
+    make_combat_query_mut(mut s, move aq, inp.t_next, s.ail.freeze_count)
+}
+
+pub fn CombatSession.step_full(
+    mut s: CombatSession,
+    ail_in: CombatAilStepInC,
+    sus_in: CombatSustainStepInC,
+) -> CombatQueryC {
+    let (aq, prev_frz) = do_step_ail(mut s, ail_in)
+    do_step_sustain(mut s, sus_in)
+    make_combat_query_mut(mut s, move aq, ail_in.t, prev_frz)
+}
+
+pub fn CombatSession.set_berserk_rage_losing(mut s: CombatSession, losing: bool) {
+    s.berserk_rage_losing = losing
+}
+
+pub fn CombatSession.set_mana_regen_more_mult(mut s: CombatSession, mult: f64) {
+    s.mana.regen_more_mult = std.f64.max(0.0, mult)
+}
+
+pub fn CombatSession.spend(mut s: CombatSession, t: f64, mc: f64, lc: f64, waive_mana: bool) {
+    do_spend(mut s, t, mc, lc, waive_mana)
+}
+
+// Resource loss is not a skill cost. It cannot benefit from cost efficiency
+// or Blood Magic, and any excess damage remains for the Life pool.
+pub fn CombatSession.lose_mana(mut s: CombatSession, t: f64, amount: f64) -> f64 {
+    if s.blood_magic || amount <= 0.0 { return 0.0 }
+    ledger_advance_to(mut s.mana, t)
+    let lost = std.f64.min(amount, std.f64.max(0.0, s.mana.cur))
+    if lost > 0.0 { ledger_spend(mut s.mana, t, lost) }
+    lost
+}
+
+pub fn CombatSession.spend_self_dmg(mut s: CombatSession, t: f64, amt: f64) {
+    if amt > 0.0 {
+        ledger_spend(mut s.life, t, amt)
+        if !s.same_life {
+            ledger_spend(mut s.self_life, t, amt)
+        }
+    }
+}
+
+pub fn CombatSession.advance(mut s: CombatSession, t_next: f64, rage: f64, base_kill_degen_s: f64) {
+    do_advance(mut s, t_next, rage, base_kill_degen_s)
+}
+
+pub fn CombatSession.admit_non_hit_life_leech(
+    mut s: CombatSession,
+    now_s: f64,
+    raw_amount: f64,
+    persist_at_full: bool,
+) {
+    ledger_admit_non_hit_leech(mut s.life, now_s, raw_amount, persist_at_full)
+    if !s.same_life {
+        ledger_admit_non_hit_leech(mut s.self_life, now_s, raw_amount, persist_at_full)
+    }
+}
+
+pub fn CombatSession.admit_non_hit_mana_leech(
+    mut s: CombatSession,
+    now_s: f64,
+    raw_amount: f64,
+    persist_at_full: bool,
+) {
+    ledger_admit_non_hit_leech(mut s.mana, now_s, raw_amount, persist_at_full)
+}
+
+// A gain from a use already paid for counts now, never in the past, where it would be lost.
+pub fn CombatSession.ledger_hit(
+    mut s: CombatSession,
+    target_mask: i32,
+    t: f64,
+    total_hit: f64,
+    eligible_hit: f64,
+    on_hit_flat: f64,
+    has_lp_ov: bool,
+    lp_ov: f64,
+) {
+    if (target_mask & 1i32) != 0i32 {
+        ledger_on_hit(mut s.mana, std.f64.max(t, s.mana.now_t), total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+    }
+    if (target_mask & 2i32) != 0i32 {
+        ledger_on_hit(mut s.life, std.f64.max(t, s.life.now_t), total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+        if !s.same_life {
+            ledger_on_hit(mut s.self_life, std.f64.max(t, s.self_life.now_t), total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+        }
+    } else if (target_mask & 4i32) != 0i32 && !s.same_life {
+        ledger_on_hit(mut s.self_life, std.f64.max(t, s.self_life.now_t), total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+    }
+}
+
+// The instant share of `hits` more hits. The rest of their Leech is another instance of the
+// same strength, which adds nothing.
+pub fn CombatSession.instant_leech(
+    mut s: CombatSession, target_mask: i32, t: f64, total_hit: f64, eligible_hit: f64, share: f64, hits: f64,
+) {
+    if (target_mask & 1i32) != 0i32 { ledger_instant_leech(mut s.mana, t, total_hit, eligible_hit, share, hits) }
+    if (target_mask & 2i32) != 0i32 {
+        ledger_instant_leech(mut s.life, t, total_hit, eligible_hit, share, hits)
+        if !s.same_life { ledger_instant_leech(mut s.self_life, t, total_hit, eligible_hit, share, hits) }
+    }
+}
+
+priv fn do_push_ignite(mut s: CombatSession, a: f64, b: f64, dps: f64, prob: f64) {
+    let p = std.f64.clamp(prob, 0.0, 1.0)
+    if b > a && dps > 0.0 && p > 0.0 {
+        s.ignite_instances.push(TimedDot { a, b, dps, prob: p })
+        push_qev(mut s.ail.ignite_events, a, b, 1.0 - p, true)
+    }
+}
+
+pub fn CombatSession.push_ignite(mut s: CombatSession, a: f64, b: f64, dps: f64) {
+    do_push_ignite(mut s, a, b, dps, 1.0)
+}
+
+pub fn CombatSession.push_ignite_with_prob(mut s: CombatSession, a: f64, b: f64, dps: f64, prob: f64) {
+    do_push_ignite(mut s, a, b, dps, prob)
+}
+
+/// Refresh the duration of active Ignite instances (Inferno:
+/// `refresh_ignite_duration_on_critical_strike_chance_%`).
+/// - Certain refresh (`prob >= 1.0`): extends active expiries in place to `t + dur`.
+/// - Probabilistic refresh (`0 < prob < 1`): pushes one `is_refresh` tail per distinct
+///   active Ignite DPS covering `[tail_start, t + dur)` with probability `grp_prob * prob`,
+///   so a 20% refresh yields 20% uptime across `[old_expiry, t + dur)` without feeding
+///   `RollSpread.best` back into `dps` or inflating `n_rolls`.
+pub fn CombatSession.refresh_active_ignites(mut s: CombatSession, t: f64, dur: f64, prob: f64) {
+    let p = std.f64.clamp(prob, 0.0, 1.0)
+    if dur <= 0.0 || p <= 0.0 { return }
+    let cut = t + 1e-9
+    let target_end = t + dur
+    if p >= 1.0 - 1e-12 {
+        for i in 0u64..s.ignite_instances.len() {
+            let it = s.ignite_instances[i]
+            if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 && target_end > it.b {
+                let old_b = it.b
+                s.ignite_instances[i].b = target_end
+                push_qev(mut s.ail.ignite_events, old_b, target_end, 1.0 - it.prob, true)
+            }
+        }
+        return
+    }
+    // Group active Ignites by distinct un-spread `dps` to keep vector size O(distinct_dps).
+    let grp_dps = Vec.new<f64>()
+    let grp_q = Vec.new<f64>()
+    let grp_max_b = Vec.new<f64>()
+    let grp_cert_b = Vec.new<f64>()
+    for i in 0u64..s.ignite_instances.len() {
+        let it = s.ignite_instances[i]
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+            let it_p = std.f64.clamp(it.prob, 0.0, 1.0)
+            let found = false
+            for g in 0u64..grp_dps.len() {
+                if grp_dps[g] == it.dps {
+                    grp_q[g] = grp_q[g] * (1.0 - it_p)
+                    if it.b > grp_max_b[g] { grp_max_b[g] = it.b }
+                    if it_p >= 1.0 - 1e-12 && it.b > grp_cert_b[g] { grp_cert_b[g] = it.b }
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                grp_dps.push(it.dps)
+                grp_q.push(1.0 - it_p)
+                grp_max_b.push(it.b)
+                grp_cert_b.push(if it_p >= 1.0 - 1e-12 { it.b } else { -1e100 })
+            }
+        }
+    }
+    for g in 0u64..grp_dps.len() {
+        let tail_a = if grp_cert_b[g] > -1e99 { grp_cert_b[g] } else { grp_max_b[g] }
+        if target_end <= tail_a + 1e-9 { continue }
+        let tail_p = std.f64.clamp((1.0 - grp_q[g]) * p, 0.0, 1.0)
+        if tail_p < 1e-6 { continue }
+        s.ignite_instances.push(TimedDot {
+            a: tail_a,
+            b: target_end,
+            dps: grp_dps[g],
+            prob: tail_p,
+            rolls: 0.0,
+            is_refresh: true,
+        })
+        push_qev(mut s.ail.ignite_events, tail_a, target_end, 1.0 - tail_p, true)
+    }
+}
+
+/// Consume active Ignites at `t` and re-apply the exact consumed Ignite distribution via
+/// an orb lasting `orb_dur` seconds (Solerai's Spite: `Solerais_Spite.txt`).
+/// Preserves each distinct raw (pre-RollSpread) Ignite DPS level, probability, and roll
+/// count so neither `RollSpread.best(...)` nor multi-Ignite max-overlap distributions are
+/// distorted. Returns the effective (post-RollSpread) consumed Ignite DPS for pack spread.
+pub fn CombatSession.consume_ignite_for_orb(mut s: CombatSession, t: f64, orb_dur: f64) -> f64 {
+    if orb_dur <= 0.0 { return 0.0 }
+    let cut = t + 1e-9
+    let eff_dps = active_ignite_dps_buf(
+        s.ignite_archived.view_of(),
+        s.ignite_instances.view_of(),
+        s.ignite_pruned_to,
+        t,
+        s.ail_cfg.ignite_rolls,
+        mut s.dot_buf,
+        mut s.dp_buf,
+    )
+    if eff_dps <= 0.0 { return 0.0 }
+    // Snapshot active distribution merged by exact raw `dps` (exact for K=1 max-overlap).
+    let grp_dps = Vec.new<f64>()
+    let grp_q = Vec.new<f64>()
+    let grp_rolls = Vec.new<f64>()
+    for i in 0u64..s.ignite_instances.len() {
+        let it = s.ignite_instances[i]
+        if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
+            let it_p = std.f64.clamp(it.prob, 0.0, 1.0)
+            let it_r = dot_rolls(it)
+            let found = false
+            for g in 0u64..grp_dps.len() {
+                if grp_dps[g] == it.dps {
+                    grp_q[g] = grp_q[g] * (1.0 - it_p)
+                    grp_rolls[g] = grp_rolls[g] + it_r
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                grp_dps.push(it.dps)
+                grp_q.push(1.0 - it_p)
+                grp_rolls.push(it_r)
+            }
+        }
+    }
+    if grp_dps.len() == 0u64 { return 0.0 }
+    clip_dots_at(mut s.ignite_instances, t)
+    if s.ail.skip_archive {
+        s.ail.ignite_events.clear()
+    } else {
+        archive_and_clear_qev(mut s.ail.archived_ignite_events, mut s.ail.ignite_events, t)
+    }
+    for g in 0u64..grp_dps.len() {
+        let gp = std.f64.clamp(1.0 - grp_q[g], 0.0, 1.0)
+        if gp <= 1e-12 { continue }
+        let gr = grp_rolls[g]
+        s.ignite_instances.push(TimedDot {
+            a: t,
+            b: t + orb_dur,
+            dps: grp_dps[g],
+            prob: gp,
+            rolls: gr,
+            is_refresh: gr <= 0.0,
+        })
+        push_qev(mut s.ail.ignite_events, t, t + orb_dur, 1.0 - gp, true)
+    }
+    eff_dps
+}
+
+pub fn CombatSession.push_poison_with_prob(
+    mut s: CombatSession,
+    a: f64,
+    b: f64,
+    dps: f64,
+    prob: f64,
+    max_stacks: i32,
+) {
+    if max_stacks > 0i32 {
+        s.poison_max_stacks = max_stacks
+    }
+    let p = std.f64.clamp(prob, 0.0, 1.0)
+    if dps > 0.0 && p > 0.0 {
+        s.poison_instances.push(TimedDot { a, b, dps, prob: p })
+    }
+}
+
+pub fn CombatSession.shroud_cast(mut s: CombatSession, ev: AilmentEventC) -> CombatQueryC {
+    apply_shroud_cast_state(mut s.ail, s.ail_cfg, ev)
+    let aq = query_ail_state(s.ail, ev.t)
+    make_combat_query_mut(mut s, move aq, ev.t, s.ail.freeze_count)
+}
+
+/// Cast Shroud with an explicit pre-mitigation Physical hit damage (Shroud 1.0.0C)
+/// so Bleeding and Blind are both applied using the existing `CombatSession` state.
+/// When `bleed_chance_override` is `.Some(p)`, it overrides `ail_cfg.bleed_chance`.
+pub fn CombatSession.shroud_cast_with_hit(
+    mut s: CombatSession,
+    t: f64,
+    phys_pre_mit_dmg: f64,
+    bleed_chance_override: Option<f64>,
+    blind: bool,
+) -> CombatQueryC {
+    let (has_bleed_ov, bc_ov): (bool, f64) = match bleed_chance_override {
+        .Some(p) => (true, p),
+        .None => (false, 0.0),
+    }
+    let flags = FLAG_SHROUD_HITS
+        | (if blind { FLAG_SHROUD_BLIND } else { 0i32 })
+        | (if has_bleed_ov { FLAG_HAS_BLEED_OV } else { 0i32 })
+    let ev = AilmentEventC {
+        kind: AIL_EV_SHROUD_CAST,
+        n_hits: 1i32,
+        flags,
+        source_skill_id: 0i32,
+        t,
+        total_dmg: std.f64.max(0.0, phys_pre_mit_dmg),
+        cold_dmg: 0.0,
+        fire_dmg: 0.0,
+        light_dmg: 0.0,
+        phys_pre_mit_dmg: std.f64.max(0.0, phys_pre_mit_dmg),
+        p_hit_crit: 0.0,
+        bleed_chance_override: bc_ov,
+        ignite_dur_override: 0.0,
+        shock_chance_more_mult: 1.0,
+    }
+    apply_shroud_cast_state(mut s.ail, s.ail_cfg, ev)
+    let aq = query_ail_state(s.ail, t)
+    make_combat_query_mut(mut s, move aq, t, s.ail.freeze_count)
+}
+
+priv fn clip_dots_at(mut insts: Vec<TimedDot>, t: f64) {
+    let w = 0u64
+    for i in 0u64..insts.len() {
+        let it = insts[i]
+        if it.a < t {
+            let b = if it.b < t { it.b } else { t }
+            if b > it.a {
+                insts[w] = TimedDot { a: it.a, b, dps: it.dps, prob: it.prob, break_ratio: it.break_ratio, necrotic: it.necrotic, rolls: it.rolls, is_refresh: it.is_refresh }
+                w = w + 1u64
+            }
+        }
+    }
+    insts.truncate(w)
+}
+
+pub fn CombatSession.end_festering_wounds(mut s: CombatSession, t: f64) {
+    clip_dots_at(mut s.wounds, t)
+}
+
+pub fn CombatSession.clear_target_ailments(mut s: CombatSession, t: f64) {
+    clear_target_ailments_state(mut s.ail, t)
+    clip_dots_at(mut s.ignite_instances, t)
+    if s.ignite_archived.len() > 0u64 { clip_dots_at(mut s.ignite_archived, t) }
+    clip_dots_at(mut s.poison_instances, t)
+    if s.poison_archived.len() > 0u64 { clip_dots_at(mut s.poison_archived, t) }
+    s.end_festering_wounds(t)
+}
+
+// In chronological replays no later hit or query can address a dead
+// target. Integrate clipped instances once, retaining exactly their damage
+// without scanning every previous monster's poisons on every step.
+pub fn CombatSession.archive_dead_target(mut s: CombatSession, t: f64) {
+    if !s.skip_dot_archive {
+        if s.ignite_instances.len() > 0u64 || s.ignite_archived.len() > 0u64 {
+            s.dead_target_ignite = s.dead_target_ignite + integrate_ignite_max_overlap_both(s.ignite_archived.view_of(), s.ignite_instances.view_of(), t, s.ail_cfg.ignite_rolls)
+        }
+        if s.poison_instances.len() > 0u64 || s.poison_archived.len() > 0u64 {
+            s.dead_target_poison = s.dead_target_poison + integrate_poison_topk_overlap_both(s.poison_archived.view_of(), s.poison_instances.view_of(), s.wounds.view_of(), t, s.poison_max_stacks, s.ail_cfg.poison_rolls)
+        }
+    }
+    s.ignite_instances.clear()
+    s.ignite_archived.clear()
+    s.ignite_pruned_to = -1e100
+    s.poison_instances.clear()
+    s.poison_archived.clear()
+    s.poison_pruned_to = -1e100
+    s.wounds.clear()
+}
+
+// Long validation reads resource minima, never the historical ailment
+// uptimes. Check exact ledgers without recomputing target DoTs each step.
+pub fn CombatSession.failed_replay_floor(s: CombatSession) -> bool {
+    let dead = if s.same_life { s.life.oom_events } else { s.self_life.oom_events }
+    (!s.blood_magic && s.mana.oom_events > 0i32) || dead > 0i32
+}
+
+pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
+    let ail = finish_ail_report(s.ail, 0.0, dur_s)
+    s.finish_impl(dur_s, move ail)
+}
+
+/// Everything a timeline reports: the resources, and of the Ailments only the
+/// Freeze, Chill, Shock and Ignite uptimes. The other Ailment numbers are 0.
+pub fn CombatSession.finish_timeline(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
+    let ail = finish_ail_uptimes(s.ail, dur_s)
+    s.finish_impl(dur_s, move ail)
+}
+
+pub fn CombatSession.finish_resources(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
+    let ail = finish_ail_report(s.ail, 0.0, 0.0)
+    s.finish_impl(dur_s, move ail)
+}
+
+priv fn CombatSession.finish_impl(mut s: CombatSession, dur_s: f64, move a_rep: AilmentReportC) -> CombatFinishC {
+    if s.blood_magic {
+        ledger_advance_to(mut s.mana, dur_s)
+    }
+    if !s.has_life_drain {
+        ledger_advance_to(mut s.life, dur_s)
+        if !s.same_life {
+            ledger_advance_to(mut s.self_life, dur_s)
+        }
+    }
+    let m_rep = ledger_finish(s.mana)
+    let l_rep = ledger_finish(s.life)
+    let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
+    let tot_ign = if s.skip_dot_archive {
+        s.dead_target_ignite
+    } else {
+        s.dead_target_ignite + integrate_ignite_max_overlap_both(s.ignite_archived.view_of(), s.ignite_instances.view_of(), dur_s, s.ail_cfg.ignite_rolls)
+    }
+    let tot_poi = if s.skip_dot_archive {
+        s.dead_target_poison
+    } else {
+        s.dead_target_poison + integrate_poison_topk_overlap_both(s.poison_archived.view_of(), s.poison_instances.view_of(), s.wounds.view_of(), dur_s, s.poison_max_stacks, s.ail_cfg.poison_rolls)
+    }
+    CombatFinishC {
+        ail: a_rep,
+        mana: m_rep,
+        life: l_rep,
+        self_life: sl_rep,
+        total_ignite_dmg: tot_ign,
+        total_poison_dmg: tot_poi,
+        max_self_life_last_q_pct: s.max_self_life_last_q_pct,
+    }
+}
+
+pub fn combat_session_new(cfg: CombatSessionConfigC) -> u64 {
+    let sess = CombatSession.new(cfg)
     match std.hot.try_box_new_shared(move sess) {
         .Ok(h) => h,
         .Err(_) => 0u64,
@@ -657,18 +1711,30 @@ pub fn combat_session_query(handle: u64, t: f64) -> Option<CombatQueryC> {
     }
 }
 
-pub fn combat_session_step_ail(handle: u64, inp: CombatAilStepInC) -> Option<CombatQueryC> {
-    std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
-        let (aq, prev_frz) = do_step_ail(mut s, inp)
-        make_combat_query(s, move aq, inp.t, prev_frz)
+pub fn combat_session_is_leeching_life(handle: u64, t: f64) -> bool {
+    let opt = std.hot.try_with_box(handle) { (s: CombatSession) -> bool =>
+        ledger_has_active_leech(s.life, t)
+    }
+    match opt {
+        .Some(v) => v,
+        .None => false,
     }
 }
 
-pub fn combat_session_step_sustain(handle: u64, inp: CombatSustainStepInC) -> Option<CombatQueryC> {
+pub fn combat_session_is_leeching_any(handle: u64, t: f64) -> bool {
+    let opt = std.hot.try_with_box(handle) { (s: CombatSession) -> bool =>
+        ledger_has_active_leech(s.life, t) || ledger_has_active_leech(s.mana, t)
+    }
+    match opt {
+        .Some(v) => v,
+        .None => false,
+    }
+}
+
+pub fn combat_session_step_ail(handle: u64, inp: CombatAilStepInC) -> Option<CombatQueryC> {
     std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
-        do_step_sustain(mut s, inp)
-        let aq = query_ail_state(s.ail, inp.t_next)
-        make_combat_query(s, move aq, inp.t_next, s.ail.freeze_count)
+        let (aq, prev_frz) = do_step_ail(mut s, inp)
+        make_combat_query_mut(mut s, move aq, inp.t, prev_frz)
     }
 }
 
@@ -680,115 +1746,42 @@ pub fn combat_session_step_full(
     std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
         let (aq, prev_frz) = do_step_ail(mut s, ail_in)
         do_step_sustain(mut s, sus_in)
-        make_combat_query(s, move aq, ail_in.t, prev_frz)
+        make_combat_query_mut(mut s, move aq, ail_in.t, prev_frz)
     }
-}
-
-priv fn apply_herald_ail(
-    mut s: CombatSession,
-    t: f64,
-    flags: i32,
-    total_dmg: f64,
-    cold_dmg: f64,
-    fire_dmg: f64,
-    light_dmg: f64,
-    phys_pre_mit: f64,
-) {
-    let ev = AilmentEventC {
-        kind: AIL_EV_HIT_GROUP,
-        n_hits: 1i32,
-        flags,
-        source_skill_id: 0i32,
-        t,
-        total_dmg,
-        cold_dmg,
-        fire_dmg,
-        light_dmg,
-        phys_pre_mit_dmg: phys_pre_mit,
-        p_hit_crit: 0.0,
-        bleed_chance_override: 0.0,
-        ignite_dur_override: 0.0,
-    }
-    apply_hit_group_state(mut s.ail, s.ail_cfg, ev, 1.0, 1.0)
-}
-
-pub fn combat_session_step_herald_sustain(
-    handle: u64,
-    inp: CombatHeraldSustainInC,
-) -> Option<CombatQueryC> {
-    std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
-        let t = inp.sus.t
-        if inp.do_h1 != 0i32 {
-            apply_herald_ail(mut s, t, inp.h1_flags, inp.h1_total_dmg, inp.h1_cold_dmg, inp.h1_fire_dmg, inp.h1_light_dmg, inp.h1_phys_pre_mit)
-        }
-        if inp.kill_life_flat > 0.0 {
-            ledger_on_hit(mut s.life, t, 0.0, 0.0, inp.kill_life_flat, false, 0.0)
-            if !s.same_life {
-                ledger_on_hit(mut s.self_life, t, 0.0, 0.0, inp.kill_life_flat, false, 0.0)
-            }
-        }
-        if inp.kill_self_life_spend > 0.0 {
-            ledger_spend(mut s.life, t, inp.kill_self_life_spend)
-            if !s.same_life {
-                ledger_spend(mut s.self_life, t, inp.kill_self_life_spend)
-            }
-        }
-        if inp.kill_mana_flat > 0.0 {
-            ledger_on_hit(mut s.mana, t, 0.0, 0.0, inp.kill_mana_flat, false, 0.0)
-        }
-        if inp.mrem_kill_globe > 0.0 {
-            let aq_m = query_ail_state(s.ail, t)
-            let ps = if aq_m.has_shock_events != 0i32 { aq_m.shock_prob } else { 0.0 }
-            let pi = if aq_m.has_ignite_events != 0i32 { aq_m.ignite_prob } else { 0.0 }
-            let no_ch = if t < aq_m.chill_until_t { 0.0 } else { 1.0 }
-            let no_fr = if t < aq_m.freeze_until_t { 0.0 } else { 1.0 }
-            let p_ail = 1.0 - no_ch * no_fr * (1.0 - ps) * (1.0 - pi)
-            if p_ail > 0.0 {
-                ledger_on_hit(mut s.mana, t, 0.0, 0.0, inp.mrem_kill_globe * 0.25 * p_ail, false, 0.0)
-            }
-        }
-        if inp.do_h2 != 0i32 {
-            apply_herald_ail(mut s, t, inp.h2_flags, inp.h2_total_dmg, inp.h2_cold_dmg, inp.h2_fire_dmg, inp.h2_light_dmg, inp.h2_phys_pre_mit)
-        }
-        if inp.do_h3 != 0i32 {
-            apply_herald_ail(mut s, t, inp.h3_flags, inp.h3_total_dmg, inp.h3_cold_dmg, inp.h3_fire_dmg, inp.h3_light_dmg, inp.h3_phys_pre_mit)
-        }
-        if inp.do_h4 != 0i32 {
-            apply_herald_ail(mut s, t, inp.h4_flags, inp.h4_total_dmg, inp.h4_cold_dmg, inp.h4_fire_dmg, inp.h4_light_dmg, inp.h4_phys_pre_mit)
-        }
-        if inp.do_push_ign != 0i32 && inp.push_ign_dps > 0.0 {
-            s.ignite_instances.push(TimedDot { a: inp.push_ign_a, b: inp.push_ign_b, dps: inp.push_ign_dps })
-        }
-        do_step_sustain(mut s, inp.sus)
-        let aq = query_ail_state(s.ail, inp.sus.t_next)
-        make_combat_query(s, move aq, inp.sus.t_next, s.ail.freeze_count)
-    }
-}
-
-pub fn combat_session_spend(handle: u64, t: f64, mc: f64, lc: f64, waive_mana: bool) -> bool {
-    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
-        do_spend(mut s, t, mc, lc, waive_mana)
-        true
-    }
-    opt is .Some(_)
-}
-
-pub fn combat_session_spend_self_dmg(handle: u64, t: f64, amt: f64) -> bool {
-    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
-        if amt > 0.0 {
-            ledger_spend(mut s.life, t, amt)
-            if !s.same_life {
-                ledger_spend(mut s.self_life, t, amt)
-            }
-        }
-        true
-    }
-    opt is .Some(_)
 }
 
 pub fn combat_session_advance(handle: u64, t_next: f64, rage: f64, base_kill_degen_s: f64) -> bool {
     let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
         do_advance(mut s, t_next, rage, base_kill_degen_s)
+        true
+    }
+    opt is .Some(_)
+}
+
+pub fn combat_session_admit_non_hit_life_leech(
+    handle: u64,
+    now_s: f64,
+    raw_amount: f64,
+    persist_at_full: bool,
+) -> bool {
+    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
+        ledger_admit_non_hit_leech(mut s.life, now_s, raw_amount, persist_at_full)
+        if !s.same_life {
+            ledger_admit_non_hit_leech(mut s.self_life, now_s, raw_amount, persist_at_full)
+        }
+        true
+    }
+    opt is .Some(_)
+}
+
+pub fn combat_session_admit_non_hit_mana_leech(
+    handle: u64,
+    now_s: f64,
+    raw_amount: f64,
+    persist_at_full: bool,
+) -> bool {
+    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
+        ledger_admit_non_hit_leech(mut s.mana, now_s, raw_amount, persist_at_full)
         true
     }
     opt is .Some(_)
@@ -823,20 +1816,39 @@ pub fn combat_session_ledger_hit(
 
 pub fn combat_session_push_ignite(handle: u64, a: f64, b: f64, dps: f64) -> bool {
     let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
-        if dps > 0.0 {
-            s.ignite_instances.push(TimedDot { a, b, dps })
-        }
+        do_push_ignite(mut s, a, b, dps, 1.0)
         true
     }
     opt is .Some(_)
 }
 
-pub fn combat_session_shroud_cast(handle: u64, ev: AilmentEventC) -> Option<CombatQueryC> {
-    std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
-        apply_shroud_cast_state(mut s.ail, s.ail_cfg, ev)
-        let aq = query_ail_state(s.ail, ev.t)
-        make_combat_query(s, move aq, ev.t, s.ail.freeze_count)
+pub fn combat_session_push_ignite_with_prob(handle: u64, a: f64, b: f64, dps: f64, prob: f64) -> bool {
+    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
+        do_push_ignite(mut s, a, b, dps, prob)
+        true
     }
+    opt is .Some(_)
+}
+
+pub fn combat_session_push_poison_with_prob(
+    handle: u64,
+    a: f64,
+    b: f64,
+    dps: f64,
+    prob: f64,
+    max_stacks: i32,
+) -> bool {
+    let opt = std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> bool =>
+        if max_stacks > 0i32 {
+            s.poison_max_stacks = max_stacks
+        }
+        let p = std.f64.clamp(prob, 0.0, 1.0)
+        if dps > 0.0 && p > 0.0 {
+            s.poison_instances.push(TimedDot { a, b, dps, prob: p })
+        }
+        true
+    }
+    opt is .Some(_)
 }
 
 pub fn combat_session_finish(handle: u64, dur_s: f64) -> Option<CombatFinishC> {
@@ -854,8 +1866,16 @@ pub fn combat_session_finish(handle: u64, dur_s: f64) -> Option<CombatFinishC> {
         let l_rep = ledger_finish(s.life)
         let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
         let a_rep = finish_ail_report(s.ail, 0.0, dur_s)
-        let tot_ign = integrate_ignite_max_overlap(s.ignite_instances, dur_s)
-        let tot_poi = integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
+        let tot_ign = if s.skip_dot_archive {
+            s.dead_target_ignite
+        } else {
+            s.dead_target_ignite + integrate_ignite_max_overlap_both(s.ignite_archived.view_of(), s.ignite_instances.view_of(), dur_s, s.ail_cfg.ignite_rolls)
+        }
+        let tot_poi = if s.skip_dot_archive {
+            s.dead_target_poison
+        } else {
+            s.dead_target_poison + integrate_poison_topk_overlap_both(s.poison_archived.view_of(), s.poison_instances.view_of(), s.wounds.view_of(), dur_s, s.poison_max_stacks, s.ail_cfg.poison_rolls)
+        }
         CombatFinishC {
             ail: a_rep,
             mana: m_rep,

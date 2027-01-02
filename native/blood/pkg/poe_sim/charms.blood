@@ -1,0 +1,49 @@
+// The Charms a weapon set fights with, and the Spirit one of them brought.
+namespace sebbuild.poe_sim
+
+// "Charms cannot be Used", on an item rather than in the tree, leaves them equipped but idle.
+priv fn charms_idle(items: [sebbuild.poe_types.LiteralItem]) -> bool {
+    for it in items { for l in it.unique_lines { if sebbuild.poe_types.norm_key(l) == "charms cannot be used" { return true } } }
+    false
+}
+
+priv fn equip_charms(
+    state: sebbuild.poe_types.BuildState, stage: sebbuild.poe_types.StageSpec, ws: u8, boss: bool,
+    stats: sebbuild.poe_types.ResolvedWeaponSetStats, tree_flags: TreeExtraFlags, mut rf: TimelineRunFlags,
+) {
+    let n = 0u64
+    let s = stats.stats
+    for it in state.items.view_of() {
+        if it.slot != .Charm1 && it.slot != .Charm2 && it.slot != .Charm3 { continue }
+        let .Some(c) = sebbuild.poe_items.charm_of(
+            it, s.get(sebbuild.poe_types.STAT_CHARM_DURATION_INC), s.get(sebbuild.poe_types.STAT_CHARM_CHARGES_GAINED_INC),
+            s.get(sebbuild.poe_types.STAT_CHARM_CHARGES_USED_RED), s.get(sebbuild.poe_types.STAT_CHARM_CHARGES_PER_SECOND),
+        ) else { continue }
+        rf.charms[n] = c
+        n += 1u64
+    }
+    if n == 0u64 || tree_flags.cannot_use_charms || charms_idle(state.items.view_of()) {
+        rf.charms = [sebbuild.poe_types.Charm {}; 3]
+        return
+    }
+    let ex = build_defense_extras_for_ws(state, ws, stats, tree_flags, rf, boss, false)
+    let (bleed, poison) = stage.map_ailments()
+    ex.enemy_bleed_chance = bleed
+    ex.enemy_poison_chance = poison
+    let level: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
+    for k in 0u64..n {
+        rf.charms[k].every_s = sebbuild.poe_sim_defense.charm_every_s(rf.charms[k].trigger, stats, level, boss, ex)
+        // A Charm that nothing uses up changes nothing. Keep its replay equal to one without it.
+        if rf.charms[k].every_s <= 0.0 && rf.charms[k].trigger != .KillRare { rf.charms[k] = sebbuild.poe_types.Charm {} } else { rf.has_charms = true }
+    }
+}
+
+priv fn possess(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64, mut dyn_st: sebbuild.poe_sim_hit.HitDynState) {
+    let s = st.spirit(ctx.charms, t)
+    dyn_st.empowered_extra_phys += s.extra[0]
+    dyn_st.extra_fire_gain += s.extra[1]
+    dyn_st.ice_bite_extra_cold += s.extra[2]
+    dyn_st.extra_light_gain += s.extra[3]
+    dyn_st.empowered_extra_chaos += s.extra[4]
+    dyn_st.grim_crit_inc += s.crit
+}

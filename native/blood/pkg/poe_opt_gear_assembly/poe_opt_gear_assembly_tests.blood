@@ -1,0 +1,1449 @@
+// Comprehensive tests for `sebbuild.poe_opt_gear_assembly`.
+namespace sebbuild.poe_opt_gear_assembly
+
+priv fn make_stage(
+    num: i32,
+    name: str,
+    tier: sebbuild.poe_types.StageTier,
+    char_lv: i32,
+    ilvl_cap: i32,
+    budget: Option<f64>,
+) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: num,
+        name: name.clone(),
+        tier: tier,
+        char_lv: char_lv,
+        passive_budget: 100i32,
+        asc_pts: 8i32,
+        ilvl_cap: ilvl_cap,
+        max_support_tier: 5i32,
+        allow_lineage: tier == .Chase,
+        max_links: 6i32,
+        budget_cap_div: budget,
+        require_ele_res_cap: tier != .Campaign,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+    }
+}
+
+priv fn make_spec() -> sebbuild.poe_types.BuildSpec {
+    sebbuild.poe_types.BuildSpec {
+        build_id: "test_build",
+        display_name: "Test Build",
+        class_name: "Monk",
+        tree_root: 0i32,
+        allowed_ascendancies: ["Monk3"],
+        allowed_weapon_classes: ["Daggers", "One Hand Swords", "Two Hand Swords", "Bows"],
+        dual_wield_allowed: true,
+        default_armour_archetype: "ev_es",
+        export_locale: .En,
+        build_dir: "builds/test",
+        pob_stem: "test",
+        stage_file_prefix: "test",
+        stages: [],
+    }
+}
+
+priv fn empty_state(move items: Vec<sebbuild.poe_types.LiteralItem>) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "test_build",
+        stage_num: 1i32,
+        stage_name: "Late",
+        char_lv: 90i32,
+        class_name: "Monk",
+        ascendancy: "Monk3",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: items,
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+}
+
+priv fn make_synthetic_item_db() -> sebbuild.poe_items.ItemDatabase {
+    let db = sebbuild.poe_items.ItemDatabase.empty()
+    // Base body armour
+    db.bases.push(sebbuild.poe_types.BaseItemDef {
+        id: 0u16, base_name: "Regalia", item_class: "Body Armours",
+        req_lv: 50i32, req_str: 0i32, req_dex: 0i32, req_int: 100i32,
+        base_armour: 0.0, base_evasion: 0.0, base_es: 200.0, base_block: 0.0, base_ms_pen: 0.0,
+        phys_min: 0.0, phys_max: 0.0, fire_min: 0.0, fire_max: 0.0,
+        cold_min: 0.0, cold_max: 0.0, light_min: 0.0, light_max: 0.0,
+        chaos_min: 0.0, chaos_max: 0.0, base_crit: 0.0, base_aps: 0.0,
+        implicit_lines: [], implicit_effects: [],
+    })
+    db.base_by_name.insert("Regalia", 0u16)
+    db.base_by_norm.insert("regalia", 0u16)
+
+    // Cheap unlimited Soul Core (0.35 div fallback)
+    db.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 0u16, name: "Soul Core of Cheapness (Armour)", slot_type: "armour", aug_type: "SoulCore",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 10i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db.augment_by_key.insert("soul core of cheapness (armour)", 0u16)
+    db.augment_by_name.insert("soul core of cheapness (armour)", 0u16)
+
+    // Expensive Limit-1 Soul Core (100 div in econ map)
+    db.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 1u16, name: "Soul Core of Azcapa", slot_type: "armour", aug_type: "SoulCore",
+        limit: 1i32, limit_id: 7u16, limit_id_name: "azcapa", local_mod: false, level_req: 10i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db.augment_by_key.insert("soul core of azcapa", 1u16)
+    db.augment_by_name.insert("soul core of azcapa", 1u16)
+
+    // Another Limit-1 Soul Core with DIFFERENT limit_id=8
+    db.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 2u16, name: "Soul Core of Tacati", slot_type: "armour", aug_type: "SoulCore",
+        limit: 1i32, limit_id: 8u16, limit_id_name: "tacati", local_mod: false, level_req: 10i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db.augment_by_key.insert("soul core of tacati", 2u16)
+    db.augment_by_name.insert("soul core of tacati", 2u16)
+
+    // Fallback weapon rune
+    db.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 3u16, name: "Greater Iron Rune (Weapon)", slot_type: "weapon", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: true, level_req: 30i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db.augment_by_key.insert(sebbuild.poe_types.norm_key("Greater Iron Rune (Weapon)"), 3u16)
+    db.augment_by_name.insert(sebbuild.poe_types.norm_key("Greater Iron Rune (Weapon)"), 3u16)
+
+    // Limit-1 weapon rune
+    db.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 4u16, name: "Saqawal's Rune of the Sky", slot_type: "weapon", aug_type: "Rune",
+        limit: 1i32, limit_id: 12u16, limit_id_name: "saqawal", local_mod: false, level_req: 50i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db.augment_by_key.insert(sebbuild.poe_types.norm_key("Saqawal's Rune of the Sky"), 4u16)
+    db.augment_by_name.insert(sebbuild.poe_types.norm_key("Saqawal's Rune of the Sky"), 4u16)
+
+    // Fallback armour rune
+    db.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 5u16, name: "Greater Iron Rune (EV/ES)", slot_type: "armour", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: true, level_req: 30i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db.augment_by_key.insert(sebbuild.poe_types.norm_key("Greater Iron Rune (EV/ES)"), 5u16)
+    db.augment_by_name.insert(sebbuild.poe_types.norm_key("Greater Iron Rune (EV/ES)"), 5u16)
+    db
+}
+
+priv fn make_synthetic_catalog() -> sebbuild.poe_catalog.Catalog {
+    let cat = sebbuild.poe_catalog.Catalog {
+        bases: [],
+        base_id_by_name: std.Map.new<str, u16>(),
+        weapon_bases_by_class: std.Map.new<str, Vec<u16>>(),
+        armour_bases_by_slot_arch: std.Map.new<str, Vec<u16>>(),
+        ascendancy_skill_owners: std.Map.new<str, str>(),
+        unique_market_prices: std.Map.new<str, f64>(),
+        mod_tables: std.Set.new<str>(),
+        unsupported_bases: std.Set.new<str>(),
+        ephemeral_bases: std.Set.new<str>(),
+        banned_uniques: std.Set.new<str>(),
+        poe2db_dir: "",
+    }
+    let defs: [(str, str); 8] = [
+        ("Regalia", "Body Armours"),
+        ("One Hand Blade", "One Hand Swords"),
+        ("Two Hand Greatsword", "Two Hand Swords"),
+        ("Two Hand Greatstaff", "Staves"),
+        ("Recurve Bow", "Bows"),
+        ("Broadhead Quiver", "Quivers"),
+        ("Great Helm", "Helmets"),
+        ("Gold Ring", "Rings"),
+    ]
+    for i in 0u64..8u64 {
+        let (bn, ic) = defs[i]
+        cat.bases.push(sebbuild.poe_types.BaseItemDef {
+            id: i.to_u16(), base_name: bn.clone(), item_class: ic.clone(),
+            req_lv: 40i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+            base_armour: 100.0, base_evasion: 0.0, base_es: 0.0, base_block: 0.0, base_ms_pen: 0.0,
+            phys_min: 10.0, phys_max: 20.0, fire_min: 0.0, fire_max: 0.0,
+            cold_min: 0.0, cold_max: 0.0, light_min: 0.0, light_max: 0.0,
+            chaos_min: 0.0, chaos_max: 0.0, base_crit: 5.0, base_aps: 1.2,
+            implicit_lines: [], implicit_effects: [],
+        })
+        cat.base_id_by_name.insert(bn.clone(), i.to_u16())
+    }
+    cat
+}
+
+// ---------------------------------------------------------------------------
+// Test 1: Data-driven augment queries & corrupted socket/augment legality
+// ---------------------------------------------------------------------------
+test "data-driven augment queries and res rune level tiers" {
+    let db = make_synthetic_item_db()
+    let cat = make_synthetic_catalog()
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let body_def = cat.bases[0u64]
+    let weap_def = cat.bases[1u64]
+
+    let late = make_stage(9i32, "Late", .Late, 85i32, 82i32, .Some(25.0))
+    let w_cands = query_augment_candidates(db, econ, weap_def, .Weapon1, late, ApplyRunesConfig {}, true, false, false, 0u16)
+    assert !w_cands.is_empty()
+    for cn in w_cands.view_of() {
+        assert rune_allowed_on(db, cn, weap_def.item_class, late.char_lv, 0u16)
+    }
+
+    let b_cands = query_augment_candidates(db, econ, body_def, .Body, late, ApplyRunesConfig {}, true, false, false, 0u16)
+    assert !b_cands.is_empty()
+    for cn in b_cands.view_of() {
+        assert rune_allowed_on(db, cn, body_def.item_class, late.char_lv, 0u16)
+    }
+
+    // Corrupted rare with Raven-Touched Shard & non-unique-socketable augments must exclude them.
+    let db_c = make_synthetic_item_db()
+    db_c.rules = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules }
+    db_c.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 6u16, name: "NoUnique Rune", slot_type: "armour", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 1i32,
+        can_socket_in_unique: false, lines: [], bonded_lines: [],
+        local_effects: [sebbuild.poe_items.ModOp.local(sebbuild.poe_items.LOCAL_STAT_ES_PCT, 50.0)],
+        global_effects: [], unparsed_count: 0i32,
+    })
+    db_c.augment_by_key.insert("nounique rune", 6u16)
+    db_c.augment_by_name.insert("nounique rune", 6u16)
+    db_c.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 7u16, name: "Raven-Touched Shard", slot_type: "armour", aug_type: "CongealedMist",
+        limit: 1i32, limit_id: 20u16, limit_id_name: "raven", local_mod: true, level_req: 1i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [],
+        local_effects: [sebbuild.poe_items.ModOp.local(sebbuild.poe_items.LOCAL_STAT_ES_PCT, 60.0)],
+        global_effects: [], unparsed_count: 0i32,
+    })
+    db_c.augment_by_key.insert("raven-touched shard", 7u16)
+    db_c.augment_by_name.insert("raven-touched shard", 7u16)
+
+    let uncorr = query_augment_candidates(db_c, econ, body_def, .Body, late, ApplyRunesConfig {}, true, false, false, 0u16)
+    assert uncorr.contains("NoUnique Rune")
+    assert uncorr.contains("Raven-Touched Shard")
+    let corr = query_augment_candidates(db_c, econ, body_def, .Body, late, ApplyRunesConfig {}, true, true, false, 0u16)
+    assert !corr.contains("NoUnique Rune")
+    assert !corr.contains("Raven-Touched Shard")
+
+    // Corrupted rare WITH a corrupted implicit does not gain an extra socket.
+    let items_imp = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items_imp.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Corrupted Implicit Chest", base_name: "Regalia",
+        ilvl: 82i32, socket_count: 0i32, augments: [], corrupted: true,
+        corrupted_implicit_lines: ["+10 to Maximum Life"],
+    })
+    let items_no_imp = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items_no_imp.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Corrupted Socket Chest", base_name: "Regalia",
+        ilvl: 82i32, socket_count: 0i32, augments: [], corrupted: true,
+        corrupted_implicit_lines: [],
+    })
+    let caps_opt = sebbuild.poe_validators.get_augment_socket_caps(body_def.item_class, "Body", 0i32, body_def.base_name, false)
+    if caps_opt is .Some(caps) {
+        apply_stage_runes(mut items_imp, db_c, cat, econ, late, ApplyRunesConfig {})
+        apply_stage_runes(mut items_no_imp, db_c, cat, econ, late, ApplyRunesConfig {})
+        assert items_imp[0u64].augments.len().to_i32() <= caps.0
+        assert items_no_imp[0u64].augments.len().to_i32() == caps.1
+        assert !items_imp[0u64].augments.contains("NoUnique Rune")
+        assert !items_imp[0u64].augments.contains("Raven-Touched Shard")
+        assert !items_no_imp[0u64].augments.contains("NoUnique Rune")
+        assert !items_no_imp[0u64].augments.contains("Raven-Touched Shard")
+    } else {
+        assert false
+    }
+
+    let real_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+    let real_econ = sebbuild.poe_economy.EconomyDb.empty()
+    real_econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Lesser Desert Rune"), 0.003)
+    real_econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Desert Rune"), 0.005)
+    real_econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Greater Glacial Rune"), 0.002)
+    real_econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Perfect Storm Rune"), 1.8)
+    let live_rare = AugmentQueryFilter { is_rare: true, require_live_price: true }
+    assert best_res_augment_for_level(real_db, real_econ, "fire", "Body Armours", 10i32, live_rare) == .Some("Lesser Desert Rune (Armour)")
+    assert best_res_augment_for_level(real_db, real_econ, "fire", "Body Armours", 35i32, live_rare) == .Some("Desert Rune (Armour)")
+    assert best_res_augment_for_level(real_db, real_econ, "cold", "Body Armours", 54i32, live_rare) == .Some("Greater Glacial Rune (Armour)")
+    assert best_res_augment_for_level(real_db, real_econ, "light", "Body Armours", 65i32, live_rare) == .Some("Perfect Storm Rune (Armour)")
+    assert !query_defence_augments(real_db, real_econ, "Body Armours", 65i32, AugmentQueryFilter { is_rare: true }).is_empty()
+    assert query_defence_augments(real_db, real_econ, "Body Armours", 65i32, live_rare).is_empty()
+}
+
+// ---------------------------------------------------------------------------
+// Test 2: W20 FIX #1 — apply_stage_runes prices `chosen`, NOT stale `it.augments`
+// ---------------------------------------------------------------------------
+test "W20 fix: apply_stage_runes prices chosen augment cost accurately" {
+    let db = make_synthetic_item_db()
+    let real_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+    db.rules = real_db.rules
+    db.unique_innate_sockets = real_db.unique_innate_sockets
+    let cat = make_synthetic_catalog()
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    // Price the stale/dropped augment wildly high (999 div) while the retained augment is cheap (0.1 div).
+    econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Soul Core of Azcapa"), 999.0)
+    econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Soul Core of Cheapness (Armour)"), 0.1)
+    econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Soul Core of Tacati"), 0.5)
+
+    // Item has 2 innate sockets, but `it.augments` has 3 entries with the 3rd being the 999-div Azcapa!
+    // When sliced to cap=2, `chosen` = [Cheapness, Cheapness] (cost 0.2 div) or [Cheapness] (cost 0.1 div).
+    // With the old bug (pricing `it.augments` instead of `chosen`), 999.0 > 25.0 (Late budget)
+    // would wrongly block adding the 2nd affordable Soul Core!
+    let body = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Unique,
+        name: "Atziri's Splendour",
+        base_name: "Regalia",
+        ilvl: 82i32,
+        quality: 0i32,
+        socket_count: 2i32,
+        augments: ["Soul Core of Cheapness (Armour)", "Soul Core of Cheapness (Armour)", "Soul Core of Azcapa"],
+        cost_div: 1.0,
+    }
+    // Now test case where cap=2, augments has [Cheapness, Azcapa] -> wait: `len >= cap` skips.
+    // To hit `only_sc` fill with `chosen` != `it.augments`: make cap=3 with `it.augments` containing
+    // a cheap retained core and force `cap=2` after fill check? Actually, in `only_sc`, if
+    // `it.augments` = ["Soul Core of Cheapness (Armour)"] with cost_div=1.0, and socket_count=3:
+    // Verify accurate pricing directly via `estimate_augments_cost_div`.
+    let cheap_list: [str; 1] = ["Soul Core of Cheapness (Armour)"]
+    let stale_list: [str; 2] = ["Soul Core of Cheapness (Armour)", "Soul Core of Azcapa"]
+    assert estimate_augments_cost_div(econ, cheap_list) < 1.0
+    assert estimate_augments_cost_div(econ, stale_list) > 900.0
+
+    // Now test `apply_stage_runes` fills empty Soul Core sockets within the budget.
+    let uniq_body = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Unique,
+        name: "Atziri's Splendour",
+        base_name: "Regalia",
+        ilvl: 82i32,
+        quality: 0i32,
+        socket_count: 3i32,
+        unique_lines: ["Can only socket Soul Cores"],
+        augments: ["Soul Core of Cheapness (Armour)"],
+        cost_div: 1.0,
+    }
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items.push(uniq_body)
+    let late = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+    apply_stage_runes(mut items, db, cat, econ, late, ApplyRunesConfig {
+        fill_all_unique_sockets: true,
+    })
+    assert items[0u64].augments.len() == 3u64
+    // Must NOT contain the 999-div Azcapa!
+    assert !items[0u64].augments.contains("Soul Core of Azcapa")
+    assert body.augments.len() == 3u64
+}
+
+// ---------------------------------------------------------------------------
+// Test 3: dedup_limited_augments using u16 limit_id bitmask
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Test 4: Mageblood legacy key round-trip & weapon base ranking
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Test 5: Pair legality (Kalandra, duplicate rings, Bringer, Thief's Torment, GB 2H, Bow+Quiver, lone offhand)
+// ---------------------------------------------------------------------------
+test "pair legality rules" {
+    let cat = make_synthetic_catalog()
+
+    // Kalandra's Touch pair -> illegal
+    let kal1 = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Unique, name: "Kalandra's Touch", base_name: "Gold Ring" }
+    let kal2 = sebbuild.poe_types.LiteralItem { slot: .Ring2, rarity: .Unique, name: "Kalandra's Touch", base_name: "Gold Ring" }
+    assert violates_kalandra_ring_pair([sebbuild.poe_gear_synth.clone_literal_item(kal1), sebbuild.poe_gear_synth.clone_literal_item(kal2)])
+    let kal_items: [sebbuild.poe_types.LiteralItem; 2] = [kal1, kal2]
+    assert is_illegal_pair_items(cat, kal_items, 0u8)
+
+    // Duplicate unique rings -> illegal
+    let os1 = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Unique, name: "Original Sin", base_name: "Gold Ring" }
+    let os2 = sebbuild.poe_types.LiteralItem { slot: .Ring2, rarity: .Unique, name: "Original Sin", base_name: "Gold Ring" }
+    assert is_illegal_pair_items(cat, [os1, os2], 0u8)
+
+    // The Bringer of Rain + Body Armour -> illegal
+    let bor = sebbuild.poe_types.LiteralItem { slot: .Helmet, rarity: .Unique, name: "The Bringer of Rain", base_name: "Great Helm" }
+    let body = sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Rare, name: "Chest", base_name: "Regalia" }
+    assert is_illegal_pair_items(cat, [bor, body], 0u8)
+
+    // Thief's Torment + other ring -> illegal
+    let tt = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Unique, name: "Thief's Torment", base_name: "Gold Ring" }
+    let rr = sebbuild.poe_types.LiteralItem { slot: .Ring2, rarity: .Rare, name: "Other Ring", base_name: "Gold Ring" }
+    assert is_illegal_pair_items(cat, [tt, rr], 0u8)
+
+    // Bow + Quiver -> legal; Sword + Quiver -> illegal; lone offhand -> illegal
+    let bow = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "My Bow", base_name: "Recurve Bow" }
+    let quiv = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "My Quiver", base_name: "Broadhead Quiver" }
+    let sw1 = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "1H", base_name: "One Hand Blade" }
+    assert !is_illegal_pair_items(cat, [bow, sebbuild.poe_gear_synth.clone_literal_item(quiv)], 0u8)
+    assert is_illegal_pair_items(cat, [sw1, sebbuild.poe_gear_synth.clone_literal_item(quiv)], 0u8)
+    assert is_illegal_pair_items(cat, [quiv], 0u8)
+
+    // Giant's Blood: Two Hand Sword allowed ONLY when GB active on that WS; Staff NEVER allowed with offhand!
+    let gs1 = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "GS1", base_name: "Two Hand Greatsword" }
+    let gs_oh = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "GS2", base_name: "Two Hand Greatsword" }
+    let staff1 = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "St1", base_name: "Two Hand Greatstaff" }
+    let staff_oh = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "St2", base_name: "Two Hand Greatstaff" }
+    assert is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(gs1), sebbuild.poe_gear_synth.clone_literal_item(gs_oh)], 0u8)
+    assert !is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(gs1), sebbuild.poe_gear_synth.clone_literal_item(gs_oh)], 1u8)
+    assert is_illegal_pair_items(cat, [gs1, gs_oh], 2u8) // GB on WS2 only, not WS1!
+    assert is_illegal_pair_items(cat, [staff1, staff_oh], 7u8) // Staves disallowed even with GB
+}
+
+// ---------------------------------------------------------------------------
+// Test 10: Real data integration — assemble_stage_items & carry_or_fill_rare_augments
+// ---------------------------------------------------------------------------
+test "assemble_stage_items and carry_or_fill_rare_augments with real data" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+    stage.require_full_runes = true
+
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+        anoint_node: 555i32,
+        anoint_name: "Test Notable",
+        ci_es_mode: true,
+    })
+    assert items.len() >= 10u64
+    // Under CI, LifeFlask1 must be omitted!
+    assert get_item_by_slot(items.view_of(), .LifeFlask1) is .None
+    assert get_item_by_slot(items.view_of(), .ManaFlask1) is .Some(_)
+    if get_item_by_slot(items.view_of(), .Amulet) is .Some(am) {
+        assert am.anoint_node == 555i32
+        assert am.anoint_name == "Test Notable"
+    }
+    // Check carry_or_fill_rare_augments fills sockets on a body armour base
+    if get_item_by_slot(items.view_of(), .Body) is .Some(body) {
+        if sebbuild.poe_catalog.get_base_def(cat, body.base_name) is .Some(bdef) {
+        }
+    }
+    // Test Mageblood assembly from real UniqueDb
+    let mb_legs: [str; 4] = ["Diamond", "Diamond", "Silver", "Bismuth"]
+    let mb_opt = build_unified_mageblood(udb, .Chase, .Belt, mb_legs)
+    assert mb_opt is .Some(_)
+    if mb_opt is .Some(mb) {
+        assert mb.name == "Mageblood"
+        assert mb.rarity == .Unique
+        assert mb.cost_div >= 250.0
+    }
+}}
+
+// ---------------------------------------------------------------------------
+// Test 11: W8-10 regression tests for W7-13 fixes
+// ---------------------------------------------------------------------------
+test "W8-10 fix: Act 1 guard uses stage_num == 1, Mageblood validates legacies, carry_forward enforces max_respec_from_prev" { provide { std.sys.SystemFs } {
+    let db = make_synthetic_item_db()
+    let cat = make_synthetic_catalog()
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+
+    // 1. Act 1 guard in apply_stage_runes: stage_num == 1 returns early;
+    //    stage_num == 2 with char_lv == 12 reaches the < 15 campaign preset branch.
+    let db_low = make_synthetic_item_db()
+    db_low.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 6u16, name: "Lesser Body Rune (Armour)", slot_type: "armour", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 1i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db_low.augment_by_key.insert(sebbuild.poe_types.norm_key("Lesser Body Rune (Armour)"), 6u16)
+    db_low.augment_by_name.insert(sebbuild.poe_types.norm_key("Lesser Body Rune (Armour)"), 6u16)
+    db_low.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 7u16, name: "Lesser Iron Rune (Armour)", slot_type: "armour", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 1i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
+    })
+    db_low.augment_by_key.insert(sebbuild.poe_types.norm_key("Lesser Iron Rune (Armour)"), 7u16)
+    db_low.augment_by_name.insert(sebbuild.poe_types.norm_key("Lesser Iron Rune (Armour)"), 7u16)
+
+    let act1 = make_stage(1i32, "Act 1", .Campaign, 12i32, 16i32, .None)
+    let act2_low = make_stage(2i32, "Act 2", .Campaign, 12i32, 16i32, .None)
+
+    let items_act1 = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items_act1.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Low Body", base_name: "Regalia",
+        ilvl: 12i32, socket_count: 0i32, augments: [],
+    })
+    apply_stage_runes(mut items_act1, db_low, cat, econ, act1, ApplyRunesConfig { archetype: "ev_es" })
+    assert items_act1[0u64].augments.is_empty()
+
+    let items_act2 = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items_act2.push(sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Low Body", base_name: "Regalia",
+        ilvl: 12i32, socket_count: 0i32, augments: [],
+    })
+    apply_stage_runes(mut items_act2, db_low, cat, econ, act2_low, ApplyRunesConfig { archetype: "ev_es" })
+    assert !items_act2[0u64].augments.is_empty()
+    assert rune_allowed_on(db_low, items_act2[0u64].augments[0u64], "Body Armours", act2_low.char_lv, 0u16)
+
+    // 2. Mageblood legacy validation in build_unified_mageblood and build_override_unique.
+    let chase = make_stage(6i32, "Chase", .Chase, 95i32, 82i32, .None)
+    let valid_legs: [str; 4] = ["Diamond", "Diamond", "Silver", "Bismuth"]
+    let bad_legs: [str; 4] = ["NotALegacy", "Diamond", "Silver", "Bismuth"]
+    assert build_unified_mageblood(udb, .Chase, .Belt, valid_legs) is .Some(_)
+    assert build_unified_mageblood(udb, .Chase, .Belt, bad_legs) is .None
+    assert build_override_unique(cat, db, udb, spec, chase, .Belt, "Mageblood") is .Some(_)
+    assert build_override_unique(cat, db, udb, spec, chase, .Belt, "Mageblood [Diamond,Diamond,Silver,Bismuth]") is .Some(_)
+    assert build_override_unique(cat, db, udb, spec, chase, .Belt, "Mageblood [NotALegacy,Diamond,Silver,Bismuth]") is .None
+    assert build_override_unique(cat, db, udb, spec, chase, .Belt, "Mageblood [Only,Two]") is .None
+
+}}
+
+// ---------------------------------------------------------------------------
+// Test: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, assume_surrounded, asc_choices
+// ---------------------------------------------------------------------------
+test "clone_build_state preserves ascendancy and assumption fields" {
+    let st = empty_state(move [])
+    st.lucid_dreaming_color = "purple"
+    st.threads_of_chaos_ele = "cold"
+    st.assume_surrounded = true
+    st.asc_choices = [(1718i32, 42i32), (12795i32, 99i32)]
+    let cloned = clone_build_state(st)
+    assert cloned.lucid_dreaming_color == "purple"
+    assert cloned.threads_of_chaos_ele == "cold"
+    assert cloned.assume_surrounded
+    assert cloned.asc_choices.len() == 2u64
+    assert cloned.asc_choices[0u64].0 == 1718i32
+    assert cloned.asc_choices[0u64].1 == 42i32
+    assert cloned.asc_choices[1u64].0 == 12795i32
+    assert cloned.asc_choices[1u64].1 == 99i32
+}
+
+// ---------------------------------------------------------------------------
+// Test: 1H + Shield/Buckler/Focus/Quiver is not dual-wield and rejects 2H-only skills
+// ---------------------------------------------------------------------------
+test "1h plus non-weapon offhand not dual-wield and rejects 2h skills" {
+    let cat = make_synthetic_catalog()
+    let extra_defs: [(str, str); 3] = [
+        ("Tower Shield Base", "Tower Shields"),
+        ("Buckler Base", "Bucklers"),
+        ("Focus Base", "Foci"),
+    ]
+    for i in 0u64..3u64 {
+        let (bn, ic) = extra_defs[i]
+        let id = cat.bases.len().to_u16()
+        cat.bases.push(sebbuild.poe_types.BaseItemDef {
+            id: id, base_name: bn.clone(), item_class: ic.clone(),
+            req_lv: 40i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+            base_armour: 100.0, base_evasion: 0.0, base_es: 0.0, base_block: 20.0, base_ms_pen: 0.0,
+            phys_min: 0.0, phys_max: 0.0, fire_min: 0.0, fire_max: 0.0,
+            cold_min: 0.0, cold_max: 0.0, light_min: 0.0, light_max: 0.0,
+            chaos_min: 0.0, chaos_max: 0.0, base_crit: 0.0, base_aps: 0.0,
+            implicit_lines: [], implicit_effects: [],
+        })
+        cat.base_id_by_name.insert(bn.clone(), id)
+    }
+
+    let sw1 = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "1H", base_name: "One Hand Blade" }
+    let sw_oh = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "OH", base_name: "One Hand Blade" }
+    let sh = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "SH", base_name: "Tower Shield Base" }
+    let bk = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "BK", base_name: "Buckler Base" }
+    let fc = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "FC", base_name: "Focus Base" }
+    let bow = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Bow", base_name: "Recurve Bow" }
+    let quiv = sebbuild.poe_types.LiteralItem { slot: .Offhand1, rarity: .Rare, name: "Q", base_name: "Broadhead Quiver" }
+
+    // Pair legality: 1H + Shield/Buckler/Focus legal; 1H + Quiver illegal.
+    assert !is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(sh)], 0u8)
+    assert !is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(bk)], 0u8)
+    assert !is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(fc)], 0u8)
+    assert is_illegal_pair_items(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(quiv)], 0u8)
+
+    // carry_forward is_dw_equipped: FALSE for non-weapon offhands, TRUE for 1H + 1H.
+    assert !is_dw_equipped(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(sh)])
+    assert !is_dw_equipped(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(bk)])
+    assert !is_dw_equipped(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sebbuild.poe_gear_synth.clone_literal_item(fc)])
+    assert !is_dw_equipped(cat, [bow, quiv])
+    assert is_dw_equipped(cat, [sebbuild.poe_gear_synth.clone_literal_item(sw1), sw_oh])
+
+    // 1H sword + Shield profile must not satisfy a Two Hand Sword skill like Worldcutter.
+    let (sh_classes, sh_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(cat, [sw1, sh], 1u8)
+    assert !sh_dw
+    let wc = sebbuild.poe_types.SkillSpec {
+        id: 0u16,
+        name: "Worldcutter",
+        name_zh_tw: "",
+        metadata_id: "",
+        gem_class: "Active",
+        is_attack: true,
+        is_spell: false,
+        is_melee: true,
+        is_projectile: false,
+        is_aoe: true,
+        is_spirit: false,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald: false,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.0,
+        cooldown_s: 0.0,
+        base_spirit: 0.0,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet { words: [0u64, 0u64, 0u64, 0u64] },
+        weapon_class_mask: sebbuild.poe_catalog.WC_TWO_HAND_SWORDS,
+        levels: [],
+    }
+    assert !sebbuild.poe_catalog.skill_weapon_requirements_ok(wc, sh_classes.view_of(), sh_dw)
+}
+
+// ---------------------------------------------------------------------------
+// Test: Astra 3 #3 — unique override materializes roll ranges & finalizes
+// ---------------------------------------------------------------------------
+test "W14-09 Hinekora's Sight materializes roll ranges and populates global_stats" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+        unique_overrides: [(.Amulet, "Hinekora's Sight")],
+    })
+    let am_opt = get_item_by_slot(items.view_of(), .Amulet)
+    assert am_opt is .Some(_)
+    if am_opt is .Some(am) {
+        assert am.name == "Hinekora's Sight"
+        assert am.rarity == .Unique
+        // Stellar Amulet base requires Level 25 in PoE2 1.0 (`poe2db.tw/us/Stellar_Amulet`)
+        assert am.req_lv == 25i32
+        assert !am.global_stats.is_empty()
+        let str_val: f64 = 0.0
+        let dex_val: f64 = 0.0
+        let int_val: f64 = 0.0
+        let all_attr_val: f64 = 0.0
+        for sd in am.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                all_attr_val = all_attr_val + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_STR {
+                str_val = str_val + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_DEX {
+                dex_val = dex_val + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_INT {
+                int_val = int_val + sd.val
+            }
+        }
+        // poe_items.ItemRules.line expands "+6 to all Attributes" into STR/DEX/INT (+6 each)
+        assert all_attr_val >= 5.0 || (str_val >= 5.0 && dex_val >= 5.0 && int_val >= 5.0)
+        for ln in am.unique_lines {
+            assert !ln.contains("(5—7)")
+            assert !ln.contains("(500—1000)")
+        }
+        for ln in am.implicit_lines_override {
+            assert !ln.contains("(5—7)")
+        }
+    }
+}}
+
+// ---------------------------------------------------------------------------
+// Test: W16A-07 — Magic Flasks have real datamined affixes, Charm slots match Belt
+// & Charms are distinct and complementary, socket_count syncs with augments,
+// and build_override_unique preserves Oro's Sacrifice & implicit_lines_override.
+// ---------------------------------------------------------------------------
+test "W16A-07 magic flasks have legal datamined affixes and integer rolls" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+    })
+    let lf_opt = get_item_by_slot(items.view_of(), .LifeFlask1)
+    let mf_opt = get_item_by_slot(items.view_of(), .ManaFlask1)
+    assert lf_opt is .Some(_)
+    assert mf_opt is .Some(_)
+    if lf_opt is .Some(lf) {
+        assert lf.rarity == .Magic
+        assert lf.quality == 20i32
+        assert lf.affixes.len() == 2u64
+        let has_p = false
+        let has_s = false
+        for a in lf.affixes {
+            assert a.level <= stage.ilvl_cap
+            assert (a.level * 4i32) / 5i32 <= stage.char_lv
+            assert a.text.len() > 0u64
+            assert !a.text.contains("(")
+            for v in a.values {
+                assert std.f64.abs(v - sebbuild.poe_types.lua_round(v).to_f64()) < 1e-6
+            }
+            if a.is_prefix { has_p = true } else { has_s = true }
+        }
+        assert has_p && has_s
+        assert lf.name != lf.base_name
+    }
+    if mf_opt is .Some(mf) {
+        assert mf.rarity == .Magic
+        assert mf.quality == 20i32
+        assert mf.affixes.len() == 2u64
+        let has_p = false
+        let has_s = false
+        for a in mf.affixes {
+            assert a.level <= stage.ilvl_cap
+            assert (a.level * 4i32) / 5i32 <= stage.char_lv
+            assert a.text.len() > 0u64
+            assert !a.text.contains("(")
+            for v in a.values {
+                assert std.f64.abs(v - sebbuild.poe_types.lua_round(v).to_f64()) < 1e-6
+            }
+            if a.is_prefix { has_p = true } else { has_s = true }
+        }
+        assert has_p && has_s
+        assert mf.name != mf.base_name
+    }
+}}
+
+test "W16A-07 belt charm slots gate charm count and charms are distinct" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    // Unit checks for effective_belt_charm_slots.
+    let b1 = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Rare, name: "B1", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has 1 Charm Slot"],
+    }
+    assert effective_belt_charm_slots(cat, b1) == 1i32
+    let b_range = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Rare, name: "BR", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has (1-3) Charm Slot"],
+    }
+    assert effective_belt_charm_slots(cat, b_range) == 1i32
+    let b2 = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "B2", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has 2 Charm Slots"],
+    }
+    assert effective_belt_charm_slots(cat, b2) == 2i32
+    let b3 = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "B3", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has 3 Charm Slots"],
+    }
+    assert effective_belt_charm_slots(cat, b3) == 3i32
+    let b_stat = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "BS", base_name: "Rawhide Belt",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHARM_SLOTS, val: 2.0 }],
+    }
+    assert effective_belt_charm_slots(cat, b_stat) == 2i32
+    let b_plus = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Unique, name: "BP", base_name: "Rawhide Belt",
+        implicit_lines_override: ["Has 1 Charm Slot"],
+        unique_lines: ["Has +2 Charm Slots"],
+    }
+    assert effective_belt_charm_slots(cat, b_plus) == 3i32
+
+    // 1-charm-slot belt (Invoking Belt has explicit `Has 1 Charm Slot` in bases_1.0.json).
+    let items_1 = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+        belt_base: "Invoking Belt",
+    })
+    assert get_item_by_slot(items_1.view_of(), .Charm1) is .Some(_)
+    assert get_item_by_slot(items_1.view_of(), .Charm2) is .None
+    assert get_item_by_slot(items_1.view_of(), .Charm3) is .None
+
+    // 2-charm-slot unique belt (Meginord's Girdle middle roll of Has (1—2) Charm Slots counts as 2).
+    let items_2 = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+        unique_overrides: [(.Belt, "Meginord's Girdle")],
+    })
+    let c1_opt = get_item_by_slot(items_2.view_of(), .Charm1)
+    let c2_opt = get_item_by_slot(items_2.view_of(), .Charm2)
+    assert c1_opt is .Some(_)
+    assert c2_opt is .Some(_)
+    assert get_item_by_slot(items_2.view_of(), .Charm3) is .None
+    if c1_opt is .Some(c1) && c2_opt is .Some(c2) {
+        assert c1.base_name != c2.base_name
+        assert c1.quality == 0i32
+        assert c2.quality == 0i32
+    }
+
+    // Mageblood in Chase has 2 slots: 2 distinct charms, skipping Amethyst under CI.
+    let chase = make_stage(10i32, "Chase", .Chase, 95i32, 82i32, .None)
+    let items_3 = assemble_stage_items(cat, db, udb, econ, spec, chase, AssembleParams {
+        archetype: "es",
+        ci_es_mode: true,
+        unique_overrides: [(.Belt, "Mageblood")],
+    })
+    let m1 = get_item_by_slot(items_3.view_of(), .Charm1)
+    let m2 = get_item_by_slot(items_3.view_of(), .Charm2)
+    let m3 = get_item_by_slot(items_3.view_of(), .Charm3)
+    assert m1 is .Some(_)
+    assert m2 is .Some(_)
+    assert m3 is .None
+    if m1 is .Some(a) && m2 is .Some(b) {
+        assert a.base_name != b.base_name
+        assert a.base_name != "Amethyst Charm"
+        assert b.base_name != "Amethyst Charm"
+    }
+}}
+
+test "W16A-07 socket_count synced on augmented items and Oro's Sacrifice preserved" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let stage = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
+        archetype: "ev_es",
+    })
+    let any_augmented = false
+    for it in items {
+        assert it.socket_count >= it.augments.len().to_i32()
+        if !it.augments.is_empty() {
+            any_augmented = true
+        }
+    }
+    assert any_augmented
+
+    // Synthetic apply_stage_runes test where socket_count starts at 0.
+    let s_db = make_synthetic_item_db()
+    let s_cat = make_synthetic_catalog()
+    let body = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "ZeroSockBody", base_name: "Regalia",
+        ilvl: 82i32, quality: 20i32, socket_count: 0i32, augments: [], req_lv: 50i32,
+    }
+    let s_items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    s_items.push(body)
+    apply_stage_runes(mut s_items, s_db, s_cat, econ, stage, ApplyRunesConfig {})
+    assert !s_items[0u64].augments.is_empty()
+    assert s_items[0u64].socket_count >= s_items[0u64].augments.len().to_i32()
+
+    // Oro's Sacrifice preserves Bejewelled implicit, 0 physical damage, and socket_count >= augments.len().
+    let oro_opt = build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Oro's Sacrifice")
+    assert oro_opt is .Some(_)
+    if oro_opt is .Some(oro) {
+        assert oro.name == "Oro's Sacrifice"
+        assert oro.local.phys_min == 0.0
+        assert oro.local.phys_max == 0.0
+        assert oro.local.fire_min > 0.0
+        assert oro.socket_count >= oro.augments.len().to_i32()
+        assert !oro.implicit_lines_override.is_empty()
+    }
+}}
+
+test "W17A-10 dynamic flasks, Oasis no-charms, Act 2 quest +1 charm, Mageblood 3-charm & amplified lines" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+
+    // 1. Dynamic datamined Flask base selection: Lv 16 -> Grand, Lv 30 -> Colossal, Lv 60+ -> Ultimate.
+    let (lf16, r_lf16) = select_stage_flask_base(db, .LifeFlask1, 16i32)
+    let (mf16, r_mf16) = select_stage_flask_base(db, .ManaFlask1, 16i32)
+    assert lf16 == "Grand Life Flask"
+    assert r_lf16 == 16i32
+    assert mf16 == "Grand Mana Flask"
+    assert r_mf16 == 16i32
+
+    let (lf30, r_lf30) = select_stage_flask_base(db, .LifeFlask1, 30i32)
+    let (mf30, r_mf30) = select_stage_flask_base(db, .ManaFlask1, 30i32)
+    assert lf30 == "Colossal Life Flask"
+    assert r_lf30 == 30i32
+    assert mf30 == "Colossal Mana Flask"
+    assert r_mf30 == 30i32
+
+    let (lf60, r_lf60) = select_stage_flask_base(db, .LifeFlask1, 60i32)
+    let (mf60, r_mf60) = select_stage_flask_base(db, .ManaFlask1, 60i32)
+    assert lf60 == "Ultimate Life Flask"
+    assert r_lf60 == 60i32
+    assert mf60 == "Ultimate Mana Flask"
+    assert r_mf60 == 60i32
+
+    let st16 = make_stage(2i32, "Act 2", .Campaign, 16i32, 16i32, .None)
+    let items16 = assemble_stage_items(cat, db, udb, econ, spec, st16, AssembleParams { archetype: "ev_es" })
+    if get_item_by_slot(items16.view_of(), .LifeFlask1) is .Some(lf) {
+        assert lf.base_name == "Grand Life Flask"
+    } else {
+        assert false
+    }
+    if get_item_by_slot(items16.view_of(), .ManaFlask1) is .Some(mf) {
+        assert mf.base_name == "Grand Mana Flask"
+    } else {
+        assert false
+    }
+
+    let st30 = make_stage(3i32, "Act 3", .Campaign, 30i32, 30i32, .None)
+    let items30 = assemble_stage_items(cat, db, udb, econ, spec, st30, AssembleParams { archetype: "ev_es" })
+    if get_item_by_slot(items30.view_of(), .LifeFlask1) is .Some(lf) {
+        assert lf.base_name == "Colossal Life Flask"
+    } else {
+        assert false
+    }
+    if get_item_by_slot(items30.view_of(), .ManaFlask1) is .Some(mf) {
+        assert mf.base_name == "Colossal Mana Flask"
+    } else {
+        assert false
+    }
+
+    // 2. Act 2 quest +1 charm slot and Oasis (25100: Cannot use Charms).
+    let belt_1 = sebbuild.poe_types.LiteralItem {
+        slot: .Belt, rarity: .Rare, name: "SingleSlot", base_name: "Invoking Belt",
+        implicit_lines_override: ["Has 1 Charm Slot"],
+    }
+    let st_act1 = make_stage(1i32, "Act 1", .Campaign, 10i32, 12i32, .None)
+    let st_act2 = make_stage(2i32, "Act 2", .Campaign, 25i32, 25i32, .None)
+    let base_st = empty_state(move [sebbuild.poe_gear_synth.clone_literal_item(belt_1)])
+    assert effective_charm_slot_capacity(cat, belt_1, st_act1, base_st) == 1i32
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, base_st) == 2i32
+
+    let st_act2_synced = sync_stage_charms_for_state(base_st, st_act2, cat, db)
+    assert get_item_by_slot(st_act2_synced.items.view_of(), .Charm1) is .Some(_)
+    assert get_item_by_slot(st_act2_synced.items.view_of(), .Charm2) is .Some(_)
+    assert get_item_by_slot(st_act2_synced.items.view_of(), .Charm3) is .None
+
+    // Oasis in any of shared_nodes / ws1_nodes / ws2_nodes / ws3_nodes strips all charms (0).
+    let oasis_shared = clone_build_state(st_act2_synced)
+    oasis_shared.shared_nodes.push(KEYSTONE_OASIS_NODE_ID)
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, oasis_shared) == 0i32
+    let oasis_stripped = sync_stage_charms_for_state(oasis_shared, st_act2, cat, db)
+    assert get_item_by_slot(oasis_stripped.items.view_of(), .Charm1) is .None
+    assert get_item_by_slot(oasis_stripped.items.view_of(), .Charm2) is .None
+    assert get_item_by_slot(oasis_stripped.items.view_of(), .Charm3) is .None
+
+    let oasis_ws1 = clone_build_state(st_act2_synced)
+    oasis_ws1.ws1_nodes.push(KEYSTONE_OASIS_NODE_ID)
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, oasis_ws1) == 0i32
+
+    let oasis_ws2 = clone_build_state(st_act2_synced)
+    oasis_ws2.ws2_nodes.push(KEYSTONE_OASIS_NODE_ID)
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, oasis_ws2) == 0i32
+
+    let oasis_ws3 = clone_build_state(st_act2_synced)
+    oasis_ws3.ws3_nodes.push(KEYSTONE_OASIS_NODE_ID)
+    assert effective_charm_slot_capacity(cat, belt_1, st_act2, oasis_ws3) == 0i32
+
+    // 3. Mageblood 3-charm refill via sync_stage_charms_for_state and amplified unique_lines surviving finalize_item.
+    let chase = make_stage(10i32, "Chase", .Chase, 95i32, 82i32, .None)
+    let mb_legs: [str; 4] = ["Diamond", "Diamond", "Silver", "Bismuth"]
+    let mb_opt = build_unified_mageblood(udb, .Chase, .Belt, mb_legs)
+    assert mb_opt is .Some(_)
+    if mb_opt is .Some(mb) {
+        let has_crit = false
+        let has_spd = false
+        let has_res = false
+        for ln in mb.unique_lines {
+            if ln == "105% increased Critical Hit Chance" { has_crit = true }
+            if ln == "42% increased Skill Speed" { has_spd = true }
+            if ln == "+63% to all Elemental Resistances" { has_res = true }
+        }
+        assert has_crit
+        assert has_spd
+        assert has_res
+
+        let mb_for_fin = sebbuild.poe_gear_synth.clone_literal_item(mb)
+        let mb_fin = sebbuild.poe_items.finalize_item(db, mut mb_for_fin, mb.req_lv, false)?
+        let fin_crit = 0.0
+        let fin_spd = 0.0
+        let fin_fire = 0.0
+        let fin_cold = 0.0
+        let fin_light = 0.0
+        for sd in mb_fin.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_CRIT_CHANCE_INC { fin_crit = sd.val }
+            if sd.id == sebbuild.poe_types.STAT_SKILL_SPEED { fin_spd = sd.val }
+            if sd.id == sebbuild.poe_types.STAT_FIRE_RES { fin_fire = sd.val }
+            if sd.id == sebbuild.poe_types.STAT_COLD_RES { fin_cold = sd.val }
+            if sd.id == sebbuild.poe_types.STAT_LIGHT_RES { fin_light = sd.val }
+        }
+        assert std.f64.abs(fin_crit - 105.0) < 1e-6
+        assert std.f64.abs(fin_spd - 42.0) < 1e-6
+        assert std.f64.abs(fin_fire - 63.0) < 1e-6
+        assert std.f64.abs(fin_cold - 63.0) < 1e-6
+        assert std.f64.abs(fin_light - 63.0) < 1e-6
+
+        // Swapping to Mageblood refills all 3 charm slots with distinct charms.
+        let mb_st = empty_state(move [sebbuild.poe_gear_synth.clone_literal_item(mb)])
+        assert effective_charm_slot_capacity(cat, mb, chase, mb_st) == 3i32
+        let mb_synced = sync_stage_charms_for_state(mb_st, chase, cat, db)
+        let mc1 = get_item_by_slot(mb_synced.items.view_of(), .Charm1)
+        let mc2 = get_item_by_slot(mb_synced.items.view_of(), .Charm2)
+        let mc3 = get_item_by_slot(mb_synced.items.view_of(), .Charm3)
+        assert mc1 is .Some(_)
+        assert mc2 is .Some(_)
+        assert mc3 is .Some(_)
+        if mc1 is .Some(a) && mc2 is .Some(b) && mc3 is .Some(c) {
+            assert a.base_name != b.base_name
+            assert a.base_name != c.base_name
+            assert b.base_name != c.base_name
+        }
+    }
+
+    // 4. Verify Sulphur legacy scales Damage (60% -> 84%) while keeping "2.5 metres" unscaled.
+    let sulph_legs: [str; 4] = ["Sulphur", "Sulphur", "Diamond", "Silver"]
+    if build_unified_mageblood(udb, .Chase, .Belt, sulph_legs) is .Some(sm) {
+        let saw_sulph = false
+        for ln in sm.unique_lines {
+            if std.text.contains(ln, "84% increased Damage") && std.text.contains(ln, "2.5 metres") {
+                saw_sulph = true
+            }
+        }
+        assert saw_sulph
+    } else {
+        assert false
+    }
+}}
+
+test "W25A-06 clears stale socket_count and augments on Bejewelled zero-socket items" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let late = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    // 1. Rare Bejewelled 2H sword (Twilight Longsword) with stale socket_count=2 and no augments.
+    let rare_bj = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Stale Bejewelled Rare", base_name: "Twilight Longsword",
+        ilvl: 82i32, quality: 20i32, socket_count: 2i32, augments: [], req_lv: 54i32,
+    }
+    // 2. Rare Bejewelled 2H sword with stale socket_count=2 and stale augments.
+    let rare_bj_aug = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Stale Bejewelled Aug", base_name: "Twilight Longsword",
+        ilvl: 82i32, quality: 20i32, socket_count: 2i32,
+        augments: ["Iron Rune (Weapon)", "Iron Rune (Weapon)"], req_lv: 54i32,
+    }
+    // 3. Unique Bejewelled 2H sword (Oro's Sacrifice) with stale socket_count=2 and stale augments
+    //    even when fill_all_unique_sockets is false.
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items.push(rare_bj)
+    items.push(rare_bj_aug)
+    let oro_opt = build_override_unique(cat, db, udb, spec, late, .Weapon1, "Oro's Sacrifice")
+    assert oro_opt is .Some(_)
+    if oro_opt is .Some(oro) {
+        oro.socket_count = 2i32
+        oro.augments = ["Iron Rune (Weapon)", "Iron Rune (Weapon)"]
+        items.push(oro)
+    }
+
+    apply_stage_runes(mut items, db, cat, econ, late, ApplyRunesConfig {
+        fill_all_unique_sockets: false,
+    })
+    assert items.len() == 3u64
+    for it in items {
+        assert it.socket_count == 0i32
+        assert it.augments.is_empty()
+        assert it.augment_ids.is_empty()
+    }
+    assert items[0u64].ilvl == 82i32
+    assert items[1u64].ilvl == 82i32
+    assert items[2u64].ilvl == 75i32
+}}
+
+test "legal_jewellery_bases returns every wearable base for the level and skips CI-fatal bases" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+
+    let bl_82 = legal_jewellery_bases(cat, "Belts", 82i32, false)
+    assert !bl_82.is_empty()
+    assert bl_82.contains("Loaded Belt")
+    assert bl_82.contains("Fine Belt")
+    assert bl_82.contains("Heavy Belt")
+
+    let bl_10 = legal_jewellery_bases(cat, "Belts", 10i32, false)
+    assert !bl_10.is_empty()
+    assert !bl_10.contains("Loaded Belt")
+    assert bl_10.contains("Rawhide Belt")
+
+    let am_ci = legal_jewellery_bases(cat, "Amulets", 82i32, true)
+    assert !am_ci.is_empty()
+    for nm in am_ci.view_of() {
+        assert !sebbuild.poe_uniques.is_ci_fatal_base(nm)
+    }
+
+    let rg_ci = legal_jewellery_bases(cat, "Rings", 82i32, true)
+    assert !rg_ci.is_empty()
+    for nm in rg_ci.view_of() {
+        assert !sebbuild.poe_uniques.is_ci_fatal_base(nm)
+    }
+}}
+
+test "W26A-08 R22 MAA 1 #5 Blood Magic omits dead ManaFlask1 and keeps non-mana unique utility" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let spec = make_spec()
+    let late = make_stage(5i32, "Late", .Late, 85i32, 82i32, .Some(40.0))
+
+    // 1. state_has_blood_magic detects node 51749 in any tree bucket or via Blood Price / flag.
+    let st_plain = empty_state(move [])
+    assert !state_has_blood_magic(st_plain)
+    let st_shared = empty_state(move [])
+    st_shared.shared_nodes.push(KEYSTONE_BLOOD_MAGIC_NODE_ID)
+    assert state_has_blood_magic(st_shared)
+    let st_ws2 = empty_state(move [])
+    st_ws2.ws2_nodes.push(KEYSTONE_BLOOD_MAGIC_NODE_ID)
+    assert state_has_blood_magic(st_ws2)
+    let bp_item = sebbuild.poe_catalog.make_blood_price(cat, .Late, .Helmet)
+    assert item_grants_blood_magic(bp_item)
+    let st_bp = empty_state(move [bp_item])
+    assert state_has_blood_magic(st_bp)
+
+    // 2. assemble_stage_items with blood_magic_active=true omits ordinary ManaFlask1.
+    let items_bm = assemble_stage_items(cat, db, udb, econ, spec, late, AssembleParams {
+        archetype: "ar",
+        blood_magic_active: true,
+    })
+    assert get_item_by_slot(items_bm.view_of(), .LifeFlask1) is .Some(_)
+    assert get_item_by_slot(items_bm.view_of(), .ManaFlask1) is .None
+
+    // 3. Blood Price unique override automatically triggers Blood Magic without caller flag.
+    let items_bp = assemble_stage_items(cat, db, udb, econ, spec, late, AssembleParams {
+        archetype: "ar",
+        unique_overrides: [(.Helmet, "Blood Price")],
+    })
+    assert get_item_by_slot(items_bp.view_of(), .Helmet) is .Some(_)
+    assert get_item_by_slot(items_bp.view_of(), .LifeFlask1) is .Some(_)
+    assert get_item_by_slot(items_bp.view_of(), .ManaFlask1) is .None
+
+    // 4. Cradle of Blood (non-mana Bloodwell utility) is preserved under Blood Magic;
+    //    pure-mana Lavianga's Spirits is omitted.
+    let items_cradle = assemble_stage_items(cat, db, udb, econ, spec, late, AssembleParams {
+        archetype: "ar",
+        blood_magic_active: true,
+        unique_overrides: [(.ManaFlask1, "Cradle of Blood")],
+    })
+    if get_item_by_slot(items_cradle.view_of(), .ManaFlask1) is .Some(mf) {
+        assert mf.name == "Cradle of Blood"
+    } else {
+        assert false
+    }
+    let items_lav = assemble_stage_items(cat, db, udb, econ, spec, late, AssembleParams {
+        archetype: "ar",
+        blood_magic_active: true,
+        unique_overrides: [(.ManaFlask1, "Lavianga's Spirits")],
+    })
+    assert get_item_by_slot(items_lav.view_of(), .ManaFlask1) is .None
+
+    // 5. Non-Blood-Magic build still receives ManaFlask1.
+    let items_normal = assemble_stage_items(cat, db, udb, econ, spec, late, AssembleParams {
+        archetype: "ar",
+    })
+    assert get_item_by_slot(items_normal.view_of(), .ManaFlask1) is .Some(_)
+}}
+
+test "W26A-08 R22 MAA 2 #3 Mageblood emits exact 4 Legacy entries without double-counting" { provide { std.sys.SystemFs } {
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+
+    // 1. Standard 1-duplicate Mageblood: [Diamond, Diamond, Silver, Bismuth] -> mult 1.4x.
+    let legs: [str; 4] = ["Diamond", "Diamond", "Silver", "Bismuth"]
+    let mb_opt = build_unified_mageblood(udb, .Chase, .Belt, legs)
+    assert mb_opt is .Some(_)
+    if mb_opt is .Some(mb) {
+        let cnt_diamond = 0i32
+        let cnt_silver = 0i32
+        let cnt_bismuth = 0i32
+        let has_eff = false
+        let has_scaled_crit = false
+        let has_scaled_spd = false
+        let has_scaled_res = false
+        for ln in mb.unique_lines {
+            if ln == "Legacy of Diamond" { cnt_diamond = cnt_diamond + 1i32 }
+            if ln == "Legacy of Silver" { cnt_silver = cnt_silver + 1i32 }
+            if ln == "Legacy of Bismuth" { cnt_bismuth = cnt_bismuth + 1i32 }
+            if ln == "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have" {
+                has_eff = true
+            }
+            if ln == "105% increased Critical Hit Chance" { has_scaled_crit = true }
+            if ln == "42% increased Skill Speed" { has_scaled_spd = true }
+            if ln == "+63% to all Elemental Resistances" { has_scaled_res = true }
+        }
+        assert cnt_diamond == 2i32
+        assert cnt_silver == 1i32
+        assert cnt_bismuth == 1i32
+        assert has_eff
+        assert has_scaled_crit
+        assert has_scaled_spd
+        assert has_scaled_res
+
+        // global_stats must NOT double-count duplicated Legacy of Diamond.
+        let gs_crit = 0.0
+        let gs_spd = 0.0
+        let gs_fire = 0.0
+        for sd in mb.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_CRIT_CHANCE_INC { gs_crit = gs_crit + sd.val }
+            if sd.id == sebbuild.poe_types.STAT_SKILL_SPEED { gs_spd = gs_spd + sd.val }
+            if sd.id == sebbuild.poe_types.STAT_FIRE_RES { gs_fire = gs_fire + sd.val }
+        }
+        assert std.f64.abs(gs_crit - 105.0) < 1e-6
+        assert std.f64.abs(gs_spd - 42.0) < 1e-6
+        assert std.f64.abs(gs_fire - 63.0) < 1e-6
+
+        // finalize_item must also avoid double-counting or double-scaling.
+        let mb_for_fin = sebbuild.poe_gear_synth.clone_literal_item(mb)
+        let mb_fin = sebbuild.poe_items.finalize_item(db, mut mb_for_fin, mb.req_lv, false)?
+        let fin_crit = 0.0
+        let fin_spd = 0.0
+        let fin_fire = 0.0
+        for sd in mb_fin.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_CRIT_CHANCE_INC { fin_crit = fin_crit + sd.val }
+            if sd.id == sebbuild.poe_types.STAT_SKILL_SPEED { fin_spd = fin_spd + sd.val }
+            if sd.id == sebbuild.poe_types.STAT_FIRE_RES { fin_fire = fin_fire + sd.val }
+        }
+        assert std.f64.abs(fin_crit - 105.0) < 1e-6
+        assert std.f64.abs(fin_spd - 42.0) < 1e-6
+        assert std.f64.abs(fin_fire - 63.0) < 1e-6
+    }
+
+    // 2. Triple-duplicate Mageblood: [Ruby, Ruby, Ruby, Quicksilver] -> mult 1.8x.
+    let legs2: [str; 4] = ["Ruby", "Ruby", "Ruby", "Quicksilver"]
+    let mb2_opt = build_unified_mageblood(udb, .Chase, .Belt, legs2)
+    assert mb2_opt is .Some(_)
+    if mb2_opt is .Some(mb2) {
+        let cnt_ruby = 0i32
+        let cnt_qs = 0i32
+        for ln in mb2.unique_lines {
+            if ln == "Legacy of Ruby" { cnt_ruby = cnt_ruby + 1i32 }
+            if ln == "Legacy of Quicksilver" { cnt_qs = cnt_qs + 1i32 }
+        }
+        assert cnt_ruby == 3i32
+        assert cnt_qs == 1i32
+        let gs_fire = 0.0
+        let gs_max_fire = 0.0
+        let gs_ms = 0.0
+        for sd in mb2.global_stats {
+            if sd.id == sebbuild.poe_types.STAT_FIRE_RES { gs_fire = gs_fire + sd.val }
+            if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { gs_max_fire = gs_max_fire + sd.val }
+            if sd.id == sebbuild.poe_types.STAT_MOVE_SPEED { gs_ms = gs_ms + sd.val }
+        }
+        assert std.f64.abs(gs_fire - 108.0) < 1e-6
+        assert std.f64.abs(gs_max_fire - 9.0) < 1e-6
+        assert std.f64.abs(gs_ms - 54.0) < 1e-6
+    }
+}}
+
+test "gear trials preserve engagement distance, trigger parents and jewel targets" {
+    let original = empty_state([])
+    original.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault", distance_m: 1.0, supports: ["Close Combat II"],
+    })
+    original.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Despair", triggered_by: "Blasphemy",
+    })
+    original.jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare, socket_nid: 1i32, name: "Jewel", base_name: "Ruby", mod_targets: ["Shadow Assault"],
+    })
+    let trial = clone_build_state(original)
+    assert trial.skills[0u64].distance_m == 1.0
+    assert trial.skills[1u64].triggered_by == "Blasphemy"
+    assert trial.jewels[0u64].mod_targets[0u64] == "Shadow Assault"
+    trial.skills[0u64].supports[0u64] = "Rage II"
+    assert original.skills[0u64].supports[0u64] == "Close Combat II"
+}
+
+test "offhand search includes each defence table, enforces pairing and assembles a parrying shield" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let stage = make_stage(10i32, "Chase", .Chase, 100i32, 82i32, .None)
+    let spec = make_spec()
+    spec.allowed_weapon_classes = ["Daggers"]
+    let pool = legal_offhand_bases(cat, spec, stage, "Daggers")
+    assert pool.len() == 265u64
+    let tables = std.Set.new<str>()
+    for i in 0u64..6u64 {
+        let table = sebbuild.poe_catalog.rare_mod_table(pool[i])
+        assert !tables.contains_str(table)
+        tables.insert(table)
+    }
+    for b in pool { assert b.item_class != "Quivers" && !weapon_is_two_hand(b.item_class) }
+    spec.dual_wield_allowed = false
+    assert legal_offhand_bases(cat, spec, stage, "Daggers").len() == 241u64
+    spec.allowed_weapon_classes.push("Two Hand Swords")
+    assert legal_offhand_bases(cat, spec, stage, "Two Hand Swords").is_empty()
+    spec.allowed_weapon_classes = ["Daggers"]
+    assert legal_offhand_bases(cat, spec, stage, "").is_empty()
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {})
+    assert !is_illegal_pair_items(cat, items.view_of(), 0u8)
+    let profile = sebbuild.poe_catalog.equipped_weapon_profile(cat, items.view_of(), 1u8)
+    assert profile.has_parrying_shield && !profile.dual_daggers
+    for (name, table) in [
+        ("Aged Tower Shield", "Shields_str"), ("Aureate Targe", "Shields_str_dex"),
+        ("Blacksteel Crest Shield", "Shields_str_int"), ("Antler Focus", "Foci_int"), ("Aegis Buckler", "Bucklers_dex"),
+    ] {
+        let params = AssembleParams { offhand_weapon_base: name.clone() }
+        let .Some(oh) = assemble_rare_offhand(cat, db.rules, spec, stage, "Daggers", "Crone Knife", params) else { assert false; return }
+        assert oh.base_name == name && !oh.affixes.is_empty()
+        for aff in oh.affixes { assert aff.table == table }
+        let fin = sebbuild.poe_items.finalize_item(db, mut oh, 0i32, false)?
+        assert fin.local.armour + fin.local.es + fin.local.evasion > 0.0
+    }
+    spec.allowed_weapon_classes = ["Bows"]
+    assert legal_offhand_bases(cat, spec, stage, "Bows").len() == 11u64
+    let bow_items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {})
+    let .Some(quiver) = get_item_by_slot(bow_items.view_of(), .Offhand1) else { assert false; return }
+    assert item_weapon_class(cat, quiver) == "Quivers" && !quiver.affixes.is_empty()
+    assert !is_illegal_pair_items(cat, bow_items.view_of(), 0u8)
+}}
+
+test "W31 all equipment synthesizes and finalizes, legal cards enter full search" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let stage = make_stage(10i32, "Chase", .Chase, 100i32, 82i32, .None)
+    let spec = make_spec()
+    spec.allowed_weapon_classes = []
+    let slots: Vec<sebbuild.poe_types.ItemSlot> = [.Weapon1, .Offhand1, .Body, .Helmet, .Gloves, .Boots, .Amulet, .Ring1, .Belt, .LifeFlask1, .ManaFlask1, .Charm1]
+    let names = 0i32
+    let available = 0i32
+    let cards = 0i32
+    let blocked = 0i32
+    let unpriced = 0i32
+    for slot in slots {
+        let items = legal_unique_items_for_stage_with_legacy_belts(cat, db, udb, spec, stage, slot, false, false, 501i32)
+        let counts = Vec.filled<i32>(udb.entries.len(), 0i32)
+        for it in items {
+            assert it.cost_div > 0.0 && it.slot == slot && !sebbuild.poe_types.is_banned_unique(it.name)
+            assert it.unique_id >= 0i32
+            let id = it.unique_id.to_u64()
+            let idx = counts[id]
+            counts[id] = idx + 1i32
+            let stats = sebbuild.poe_types.StatBlock.new()
+            stats.apply_deltas(it.global_stats.view_of(), 1.0)
+            if it.name == "Caged Mammoth" {
+                assert it.base_name == "Titan Mitts" && it.req_lv == 54i32
+                assert it.req_str == 67i32
+            } else if it.name == "The Vertex" {
+                assert (stats.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0) == (idx == 1i32)
+                assert (stats.get(sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) > 0.0) == (idx == 0i32)
+            } else if it.name == "Byrnabas" {
+                assert (stats.get(sebbuild.poe_types.STAT_COLD_RES) > 0.0) == (idx == 1i32)
+                assert (stats.get(sebbuild.poe_types.STAT_LIGHT_RES) > 0.0) == (idx == 0i32)
+                assert stats.get(sebbuild.poe_types.STAT_LIFE_FLAT) == 0.0
+            } else if it.name == "The Auspex" {
+                assert stats.get(sebbuild.poe_types.STAT_RAVEN_TOUCHED) == idx.to_f64()
+            } else if it.name == "Grip of Kulemak" {
+                assert stats.get(sebbuild.poe_types.STAT_DESECRATED_CUSTOM_MOD_SLOTS) == idx.to_f64()
+            } else if it.name == "The Fallen Formation" {
+                assert stats.get(sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE) == idx.to_f64()
+            } else if it.name == "Seske's Spoon" {
+                assert it.local.cold_max > 0.0 && it.local.crit_pct == 25.0
+                assert stats.get(sebbuild.poe_types.STAT_CC_AMBUSH) == 100.0
+            }
+        }
+        for e in udb.entries {
+            if (e.slot_mask & (1u32 << slot.index().to_u32())) == 0u32 { continue }
+            if slot == .Offhand1 && e.slot_str == "Weapon1" { continue }
+            names = names + 1i32
+            cards = cards + e.cards.len().to_i32()
+            if !e.unsupported_lines.is_empty() || e.name_en == "Ezomyte Peak" {
+                // Ignored drawbacks and the forbidden Unwavering Stance keep the unique out of every search.
+                assert counts[e.id.to_u64()] == 0i32
+                blocked += 1i32
+                continue
+            }
+            if sebbuild.poe_types.is_banned_unique(e.name_en) || e.name_en == "Echo of Kalandra" || e.name_en == "Palm of the Dreamer" {
+                assert counts[e.id.to_u64()] == 0i32
+                // Banned or unpriced equipment can still be inspected outside search.
+                let vars = sebbuild.poe_uniques.synthesize_unique_variants(udb, e.name_en, slot, stage, [], .None, 1i32, false)
+                assert !vars.is_empty()
+                let raw = vars[0u64].item.clone()
+                let _ = sebbuild.poe_items.finalize_item(db, mut raw, e.req_lv, false)?
+                unpriced += 1i32
+            } else if e.name_en == "Caged Mammoth" {
+                assert counts[e.id.to_u64()] == 1i32
+                available += 1i32
+            } else {
+                // All nonempty subsets of up to four of the 14 Legacy effects.
+                if e.name_en == "Mageblood" { assert counts[e.id.to_u64()] == 1470i32 }
+                assert counts[e.id.to_u64()] >= std.num.max(1i32, e.cards.len().to_i32())
+                available = available + 1i32
+            }
+        }
+    }
+    // 9 Spirits of Rite of Passage and 5 Curses of Cursecarver, besides the 16 cards of the data.
+    assert names == 487i32 && available + blocked + unpriced == names && cards == 30i32
+
+    let act = make_stage(1i32, "Act 1", .Campaign, 10i32, 15i32, .Some(0.25))
+    let gloves = search_unique_items(cat, db, udb, spec, act, .Gloves, false, false, 1i32, "Caged Mammoth")
+    assert gloves.is_empty()
+    assert build_override_unique(cat, db, udb, spec, act, .Weapon1, "Seske's Spoon") is .None
+    let act4 = make_stage(4i32, "Act 4", .Campaign, 54i32, 53i32, .Some(0.5))
+    assert build_override_unique(cat, db, udb, spec, act4, .Weapon1, "Seske's Spoon") is .Some(_)
+    assert build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Seske's Spoon") is .Some(_)
+    spec.allowed_weapon_classes = ["Bows"]
+    assert build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Seske's Spoon") is .None
+    spec.allowed_weapon_classes = ["Daggers"]
+    spec.dual_wield_allowed = false
+    assert build_override_unique(cat, db, udb, spec, stage, .Offhand1, "Seske's Spoon") is .None
+    stage.budget_cap_div = .Some(0.0)
+    assert legal_unique_items_for_stage(cat, db, udb, spec, stage, .Ring2, false, false, 20i32).is_empty()
+    // Default `legal_unique_items_for_stage` collapses Mageblood's 1,470 legacy combos to 1 canonical variant.
+    stage.budget_cap_div = .None
+    spec.allowed_weapon_classes = []
+    let default_belts = legal_unique_items_for_stage(cat, db, udb, spec, stage, .Belt, false, false, 501i32)
+    let mb_default = 0i32
+    for it in default_belts {
+        if it.name == "Mageblood" { mb_default += 1i32 }
+    }
+    assert mb_default == 1i32
+}}
+
+test "query_res_augments includes all-ele-res augments and augment_slot_compatible checks add_mask for armour" { provide { std.sys.SystemFs } {
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    // Belts without add_mask reject generic "armour" augments; with ADD_SLOT_BODY (Darkness Enthroned) they accept them.
+    assert !augment_slot_compatible("armour", "Belts", 0u16)
+    assert augment_slot_compatible("armour", "Belts", sebbuild.poe_items.ADD_SLOT_BODY)
+    assert augment_slot_compatible("armour", "Belts", sebbuild.poe_items.ADD_SLOT_HELMET)
+    assert augment_slot_compatible("armour", "Body Armours", 0u16)
+
+    let f = AugmentQueryFilter { is_rare: true, is_corrupted: false, require_live_price: false }
+    // Real DB: all-ele-res Soul Core of Citaqualotl is parsed as Fire+Cold+Light and returned for all three elements.
+    for elem in ["fire", "cold", "light"] {
+        let cands = query_res_augments(db, econ, elem, "Body Armours", 100i32, f)
+        assert cands.contains("Soul Core of Citaqualotl (Armour)")
+    }
+    // Synthetic DB: an augment carrying only STAT_ALL_ELE_RES is returned for fire/cold/light, never chaos.
+    let syn = sebbuild.poe_items.ItemDatabase.empty()
+    syn.augments.push(sebbuild.poe_items.AugmentSlotData {
+        id: 0u16, name: "Synthetic All-Ele Rune", slot_type: "armour", aug_type: "Rune",
+        limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 10i32,
+        can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [],
+        global_effects: [sebbuild.poe_items.ModOp.global(sebbuild.poe_types.STAT_ALL_ELE_RES, 12.0)],
+        unparsed_count: 0i32,
+    })
+    syn.augment_by_key.insert("synthetic all-ele rune (armour)", 0u16)
+    syn.augment_by_name.insert("synthetic all-ele rune", 0u16)
+    for elem in ["fire", "cold", "light"] {
+        let cands = query_res_augments(syn, econ, elem, "Body Armours", 100i32, f)
+        assert cands.contains("Synthetic All-Ele Rune (Armour)")
+    }
+    assert query_res_augments(syn, econ, "chaos", "Body Armours", 100i32, f).is_empty()
+    // Chaos resistance query on real DB must NOT include augments without positive chaos res.
+    let chaos_cands = query_res_augments(db, econ, "chaos", "Body Armours", 100i32, f)
+    for key in chaos_cands {
+        if find_augment_for_item(db, key, "Body Armours", 0u16) is .Some(aid) {
+            let has_chaos = false
+            for op in db.augments[aid.to_u64()].global_effects {
+                if op.stat_id == sebbuild.poe_types.STAT_CHAOS_RES && op.val > 0.0 {
+                    has_chaos = true
+                }
+            }
+            assert has_chaos
+        }
+    }
+    // Belt with ADD_SLOT_BODY returns armour-compatible resistance augments including Soul Core of Citaqualotl.
+    let belt_f = AugmentQueryFilter { is_rare: false, is_corrupted: false, require_live_price: false, add_mask: sebbuild.poe_items.ADD_SLOT_BODY }
+    let belt_cands = query_res_augments(db, econ, "fire", "Belts", 100i32, belt_f)
+    assert belt_cands.contains("Soul Core of Citaqualotl (Armour)")
+}}

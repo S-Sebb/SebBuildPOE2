@@ -1,0 +1,18 @@
+// What single hits are worth beside the mean hit, for the Ailments that overlap.
+namespace sebbuild.poe_sim
+
+fn set_ailment_rolls(mut ail: sebbuild.combat_sim.AilmentConfigC, tpl: sebbuild.poe_sim_hit.SkillHitTemplate) {
+    let h = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    let crit = std.f64.clamp(h.crit_chance, 0.0, 1.0)
+    // The hit knows the mean multiplier of all hits.
+    let crit_mult = if crit > 0.0 { std.f64.max(1.0, 1.0 + (h.crit_mult - 1.0) / crit) } else { 1.0 }
+    ail.bleed_rolls = sebbuild.combat_sim.RollSpread { low: tpl.b_min[0u64], high: tpl.b_max[0u64], crit_chance: crit, crit_mult }
+    ail.poison_rolls = sebbuild.combat_sim.RollSpread { low: tpl.b_min[0u64] + tpl.b_min[4u64], high: tpl.b_max[0u64] + tpl.b_max[4u64], crit_chance: crit, crit_mult }
+    // Fire is mostly gained from the other types, so it rolls with the whole hit.
+    let (low, high) = (0.0f64, 0.0f64)
+    for i in 0u64..5u64 {
+        low += tpl.b_min[i]
+        high += tpl.b_max[i]
+    }
+    ail.ignite_rolls = sebbuild.combat_sim.RollSpread { low, high, crit_chance: crit, crit_mult }
+}

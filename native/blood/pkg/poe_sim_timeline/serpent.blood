@@ -1,0 +1,46 @@
+namespace sebbuild.poe_sim_timeline
+
+// Viper's Bite (Vipers_Bite.txt:38-76). A stab turns the regular Poison on its target
+// into Necrotic Poison, which has no limit (Keywords.txt:546-554), and starts its
+// duration anew. If that is enough, a serpent bites twice, when it emerges and when its
+// jaws shut. Every bite inflicts Necrotic Poison of its own.
+// Assumption: the bites come with the stab, as no source gives their delay, and Poison beyond the
+// limit ends instead of turning. Each serpent kill grants +5% more AoE, up to +50%.
+const BITES: f64 = 2.0
+const LURED_FROM: f64 = 0.10        // of the Ailment Threshold, as predicted damage
+const BITE_RADIUS_M: f64 = 1.8
+const BITE_POISON_MORE: f64 = 1.5
+const SERPENT_AOE_PER_KILL: f64 = 0.05
+const SERPENT_AOE_MAX: f64 = 0.50
+// Necrotic Poison is never limited.
+const NO_LIMIT: f64 = 1e9
+
+/// Viper's Bite serpent radius scaled by +5% more AoE per kill, capped at +50%.
+pub fn serpent_radius_m(kills: i32) -> f64 {
+    let inc = std.f64.min(SERPENT_AOE_MAX, std.num.max(0i32, kills).to_f64() * SERPENT_AOE_PER_KILL)
+    BITE_RADIUS_M * std.f64.sqrt(1.0 + inc)
+}
+
+// The share of a serpent this stab lures: the chance that it lands, or nothing.
+fn lure_serpent(
+    st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, hit_chance: f64,
+) -> f64 {
+    let predicted = session.turn_necrotic(t)
+    // The threshold of a monster grows with its Life.
+    let size = if cfg.replay.size() > 0i32 { pack_life(cfg, st.packs_killed) / cfg.monster_base_life } else { 1.0 }
+    if predicted <= 0.0 || predicted < LURED_FROM * size * cfg.session_cfg.ail_cfg.ailment_threshold { return 0.0 }
+    std.f64.clamp(hit_chance, 0.0, 1.0)
+}
+
+// Both bites. `stab` is the damage of one hit with one weapon, `poison` what it would inflict.
+fn bite(
+    cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, stab: f64, weapons: f64, poison: AilmentSize, lured: f64,
+) -> SwingHit {
+    let hits = BITES * weapons
+    let dps = poison.dps * cfg.serpent_ratio * BITE_POISON_MORE
+    if dps > 0.0 { session.push_necrotic(t, t + poison.dur_s, dps, hits * lured) }
+    SwingHit {
+        damage: stab * cfg.serpent_ratio * hits * lured, blast_m: serpent_radius_m(0i32),
+        poison_dps: dps, poison_stacks: hits * lured, poison_limit: NO_LIMIT, poison_s: poison.dur_s,
+    }
+}

@@ -1,0 +1,293 @@
+// Passive lines that hold only in a certain moment of the fight, judged by the replay.
+namespace sebbuild.poe_sim_timeline
+
+// Unravelling: Chaos Damage also adds to Freeze, Flammability or Shock, one at random,
+// "changing every 2 seconds" (Keywords.txt:5382-5392). Assumption: the replay takes them in
+// turn, which gives each the same share and keeps it repeatable.
+pub const UNRAVELLING: u8 = 128u8
+const UNRAVELLING_S: f64 = 2.0
+
+fn threads_now(ele: u8, t: f64) -> u8 {
+    if ele != UNRAVELLING { return ele }
+    match std.f64.floor(std.f64.max(0.0, t) / UNRAVELLING_S + 1e-9).to_i32() % 3i32 {
+        0i32 => ELE_BIT_COLD,
+        1i32 => ELE_BIT_FIRE,
+        _ => ELE_BIT_LIGHT,
+    }
+}
+
+// The share of a fight in which Chaos Damage adds to this element's Ailment.
+pub fn threads_share(ele: u8, bit: u8) -> f64 {
+    if ele == UNRAVELLING { 1.0 / 3.0 } else if (ele & bit) != 0u8 { 1.0 } else { 0.0 }
+}
+
+// What the lines give. Shares, so 0.15 for 15%, unless a comment says otherwise.
+@derive(Copy, Eq)
+pub struct LiveLines {
+    pub spent_gain: [f64; 3] = [0.0; 3],      // extra Fire, Cold, Lightning for a skill that consumed a Frenzy Charge
+    pub spent_speed_8s: f64 = 0.0,
+    pub spent_speed: f64 = 0.0,
+    pub spent_damage_8s: f64 = 0.0,           // percent, like every increase of damage below
+    pub spent_rage: f64 = 0.0,
+    pub empowered_phys: f64 = 0.0,
+    pub empowered_cold: f64 = 0.0,
+    pub empowered_phys_as_fire: f64 = 0.0,
+    pub opening_damage: f64 = 0.0,
+    pub opening_crit: f64 = 0.0,
+    pub opening_crit_damage: f64 = 0.0,
+    pub intimidate_effect: f64 = 0.0,
+    pub triggered_damage: f64 = 0.0,
+    pub cast_attack_damage: f64 = 0.0,
+    pub power_crit_damage: f64 = 0.0,
+    pub glory_rage_cap: f64 = 0.0,
+    pub glory_attack_damage: f64 = 0.0,       // per Glory
+    pub glory_keep: f64 = 0.0,
+    pub glory_per_s: f64 = 0.0,               // for each Rare or Unique enemy
+    pub glory_gain: f64 = 1.0,
+    pub banner_glory_gain: f64 = 1.0,
+    pub remnant_life_s: f64 = 0.0,            // Life and Mana per second
+    pub remnant_mana_s: f64 = 0.0,
+    pub full_rage_chance: f64 = 0.0,
+    pub reads_distance: bool = false,         // some line counts the enemies near the character
+    pub speed_per_close: f64 = 0.0,
+    pub surrounded_by: i32 = 5i32,            // enemies within surrounded_m, Keywords.txt:2608-2609
+    pub surrounded_m: f64 = 3.0,
+    pub banner_expiry_glory: f64 = 0.0,       // share of the Glory it requires
+    pub banner_duration: f64 = 1.0,
+    pub cull: f64 = 0.0,
+    pub cull_rare: f64 = 0.0,                 // against Rare and Unique enemies only
+    pub archon_effect: f64 = 1.0,
+    pub archon_duration: f64 = 1.0,
+    pub archon_recovery: f64 = 1.0,
+    pub archon_crit_damage: f64 = 0.0,
+}
+
+// When each condition was last met.
+@derive(Copy, Eq)
+struct Moments {
+    spent_frenzy: f64 = -100.0,
+    cast_spell: f64 = -100.0,
+    triggered: f64 = -100.0,
+    gained_power: f64 = -100.0,
+    remnant: f64 = -100.0,
+    used_glory: f64 = -100.0,
+    consumed_glory: f64 = -100.0,
+    glory_amount: f64 = 0.0,
+    glory_keep_acc: f64 = 0.0,
+    ticked: f64 = 0.0,
+    glory_gain: f64 = 1.0,
+    before: i32 = 0i32,                       // enemies near enough to surround, when a use starts
+    landed: i32 = 0i32,                       // and where its hits land
+    close: i32 = 0i32,                        // enemies within 2 metres
+    opening_from: f64 = 1.0,                  // Opening Blows need this share of Life or more
+}
+
+const GLORY_DAMAGE_S: f64 = 6.0
+const GLORY_DAMAGE_CAP: f64 = 60.0
+const GLORY_RAGE_S: f64 = 20.0
+
+fn note_frenzy_spent(mut st: TimelineState, t: f64) { st.moments.spent_frenzy = t }
+
+// Keywords.txt:7390-7395.
+fn opening_from(power: f64, is_boss: bool) -> f64 {
+    if is_boss { 0.95 } else if power >= 5.0 { 0.90 } else if power >= 2.0 { 0.80 } else { 0.65 }
+}
+
+priv fn has_lines(l: LiveLines) -> bool {
+    l.remnant_mana_s > 0.0
+        || l.remnant_life_s > 0.0
+        || l.glory_per_s > 0.0
+        || l.banner_expiry_glory > 0.0
+        || l.glory_rage_cap > 0.0
+        || l.opening_damage != 0.0
+        || l.opening_crit != 0.0
+        || l.opening_crit_damage != 0.0
+        || l.glory_gain != 1.0
+}
+
+// Once per step: what runs on time, and what this step's target is.
+fn tick_lines(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession) {
+    let l = cfg.lines
+    if !has_lines(l) { return }
+    let t = st.t
+    let from = st.moments.ticked
+    st.moments.ticked = t
+    let power = pack_power(cfg, st.packs_killed)
+    let is_boss = cfg.scenario.is_boss()
+    st.moments.opening_from = opening_from(power, is_boss)
+    st.moments.glory_gain = l.glory_gain
+    if t <= from { return }
+    let regen_s = std.f64.max(0.0, std.f64.min(t, st.moments.remnant + RECENTLY_S) - std.f64.max(from, st.moments.remnant))
+    if regen_s > 0.0 && l.remnant_mana_s > 0.0 { session.ledger_hit(1i32, t, 0.0, 0.0, l.remnant_mana_s * regen_s, false, 0.0) }
+    if regen_s > 0.0 && l.remnant_life_s > 0.0 { session.ledger_hit(2i32, t, 0.0, 0.0, l.remnant_life_s * regen_s, false, 0.0) }
+    // A Rare enemy still to be walked to may be out of your Presence.
+    if l.glory_per_s > 0.0 && (is_boss || (power >= 5.0 && st.pack_travel_s <= 0.0)) { passive_glory(mut st, cfg, l.glory_per_s * (t - from)) }
+    if l.banner_expiry_glory > 0.0 {
+        if st.util.wb_until > from && st.util.wb_until <= t { st.util.glory_wb = std.f64.min(std.f64.max(100.0, st.util.wb_glory_req), st.util.glory_wb + l.banner_expiry_glory * st.util.wb_glory_req) }
+        if st.util.db_until > from && st.util.db_until <= t { st.util.glory_db = std.f64.min(std.f64.max(100.0, st.util.db_glory_req), st.util.glory_db + l.banner_expiry_glory * st.util.db_glory_req) }
+        if st.util.drb_until > from && st.util.drb_until <= t { st.util.glory_drb = std.f64.min(std.f64.max(100.0, st.util.drb_glory_req), st.util.glory_drb + l.banner_expiry_glory * st.util.drb_glory_req) }
+    }
+    if l.glory_rage_cap > 0.0 { st.rage = std.f64.min(st.rage, rage_cap(st, cfg)) }
+}
+
+// Skills that have their own Glory and may gain it now. The time of the last gain
+// from a hit stays as it is: it also limits how often hits give Glory.
+priv fn passive_glory(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
+    let t = st.t
+    let banner = amount * cfg.lines.banner_glory_gain
+    let other = amount * cfg.lines.glory_gain
+    if st.util.has_wb {
+        st.util.glory_wb = std.f64.min(std.f64.max(100.0, st.util.wb_glory_req), st.util.glory_wb + banner)
+        st.previous_target_glory_t[1u64] = t
+    }
+    if st.util.has_db || cfg.has_defiance_banner {
+        st.util.glory_db = std.f64.min(std.f64.max(100.0, st.util.db_glory_req), st.util.glory_db + banner)
+        st.previous_target_glory_t[2u64] = t
+    }
+    if st.util.has_drb {
+        st.util.glory_drb = std.f64.min(std.f64.max(100.0, st.util.drb_glory_req), st.util.glory_drb + banner)
+        st.previous_target_glory_t[3u64] = t
+    }
+    if st.util.has_archon && t >= st.util.archon_until && t >= st.util.archon_rec_until {
+        st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + other)
+        st.previous_target_glory_t[4u64] = t
+    }
+    if st.util.has_sb && t >= st.util.sb_disk.until {
+        st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + other)
+        st.previous_target_glory_t[5u64] = t
+    }
+}
+
+// A skill that requires Glory was used. True if it consumed none.
+fn use_glory(mut st: TimelineState, cfg: TimelineConfig, amount: f64) -> bool {
+    st.moments.used_glory = st.t
+    st.moments.glory_keep_acc += cfg.lines.glory_keep
+    if st.moments.glory_keep_acc >= 1.0 - 1e-9 {
+        st.moments.glory_keep_acc -= 1.0
+        return true
+    }
+    // Of two that overlap the larger one counts.
+    st.moments.glory_amount = if st.t - st.moments.consumed_glory < GLORY_DAMAGE_S { std.f64.max(st.moments.glory_amount, amount) } else { amount }
+    st.moments.consumed_glory = st.t
+    false
+}
+
+// Rage from one hit. The chance is for a full bar instead, so it needs a source of Rage on Hit.
+fn rage_from_hit(st: TimelineState, cfg: TimelineConfig, gain: f64) -> f64 {
+    if gain <= 0.0 { return gain }
+    gain + cfg.lines.full_rage_chance * std.f64.max(0.0, rage_cap(st, cfg) - st.rage - gain)
+}
+
+// Living enemies of the pack this close to where the character stands.
+fn enemies_within(st: TimelineState, cfg: TimelineConfig, metres: f64) -> i32 {
+    let n = cfg.replay.size()
+    if n == 0i32 || st.entered != st.packs_killed / n { return 0i32 }
+    let first = st.packs_killed % n
+    let dead: [bool; 10] = [false; 10]
+    for j in (first + 1i32)..n { dead[j.to_u64()] = st.nearby_damage[j.to_u64()] >= pack_life(cfg, st.packs_killed - first + j) }
+    count_within(st.foes, first, dead, st.stand_x, st.stand_y, metres)
+}
+
+priv fn count_within(f: Foes, first: i32, dead: [bool; 10], x: f64, y: f64, metres: f64) -> i32 {
+    let count = 0i32
+    for j in first..10i32 {
+        if dead[j.to_u64()] { continue }
+        if distance(x, y, f.x[j.to_u64()], f.y[j.to_u64()]) <= metres + 1e-9 { count += 1i32 }
+    }
+    count
+}
+
+// A fight without packs has no positions of its own. Assumption: those of the ordinary pack.
+priv fn near_in_template(cfg: TimelineConfig, kills: i32, target: i32, metres: f64) -> i32 {
+    let layout: PackLayout = if cfg.scenario.is_expedition() { .Runic } else { .Standard }
+    let (u, v) = pack_position(layout, target.to_u64())
+    let (a, b) = entry_side(kills / 10i32)
+    let reach = cfg.replay.reach_m
+    count_within(foes_at_rest(layout), kills % 10i32, [false; 10], u + reach * a, v + reach * b, metres)
+}
+
+fn look_around(mut st: TimelineState, cfg: TimelineConfig, ambush: bool) {
+    let l = cfg.lines
+    if !l.reads_distance { return }
+    // A boss stands alone.
+    if cfg.scenario.is_boss() {
+        st.moments.close = 1i32
+        return
+    }
+    if cfg.replay.size() == 0i32 {
+        let k = st.packs_killed
+        let at = k % 10i32
+        st.moments.before = if at == 0i32 { 0i32 } else { near_in_template(cfg, k, at - 1i32, l.surrounded_m) }
+        st.moments.close = if at == 0i32 { 0i32 } else { near_in_template(cfg, k, at - 1i32, 2.0) }
+        st.moments.landed = near_in_template(cfg, k, at, l.surrounded_m)
+        return
+    }
+    st.moments.before = enemies_within(st, cfg, l.surrounded_m)
+    st.moments.close = enemies_within(st, cfg, 2.0)
+    // Hits come from where a dash or step of this use ends.
+    let (x, y, entered, dashed) = (st.stand_x, st.stand_y, st.entered, st.dashed)
+    approach(mut st, cfg, st.packs_killed, ambush)
+    st.moments.landed = enemies_within(st, cfg, l.surrounded_m)
+    st.stand_x = x
+    st.stand_y = y
+    st.entered = entered
+    st.dashed = dashed
+}
+
+fn rage_cap(st: TimelineState, cfg: TimelineConfig) -> f64 {
+    cfg.max_rage + (if st.t - st.moments.used_glory < GLORY_RAGE_S { cfg.lines.glory_rage_cap } else { 0.0 })
+}
+
+// What holds for the next hits of the main skill.
+@derive(Copy, Eq)
+pub struct LiveBonus {
+    pub damage: f64 = 0.0,
+    pub speed: f64 = 0.0,
+    pub crit: f64 = 0.0,
+    pub crit_damage: f64 = 0.0,
+}
+
+// `opening` is the share of the use's hits that are Opening Blows.
+pub fn live_bonus(st: TimelineState, l: LiveLines, t: f64, is_attack: bool, opening: f64) -> LiveBonus {
+    let m = st.moments
+    let b = LiveBonus {
+        speed: if is_attack { l.speed_per_close * m.close.to_f64() } else { 0.0 },
+        damage: l.opening_damage * opening,
+        crit: l.opening_crit * opening,
+        crit_damage: l.opening_crit_damage * opening,
+    }
+    if t - m.spent_frenzy < 8.0 {
+        b.damage += l.spent_damage_8s
+        b.speed += l.spent_speed_8s
+        if t - m.spent_frenzy < RECENTLY_S { b.speed += l.spent_speed }
+    }
+    if t - m.triggered < RECENTLY_S { b.damage += l.triggered_damage }
+    if t - m.gained_power < RECENTLY_S { b.crit_damage += l.power_crit_damage }
+    if t < st.util.archon_until { b.crit_damage += l.archon_crit_damage }
+    if is_attack {
+        if t - m.cast_spell < RECENTLY_S { b.damage += l.cast_attack_damage }
+        if t - m.consumed_glory < GLORY_DAMAGE_S { b.damage += std.f64.min(GLORY_DAMAGE_CAP, l.glory_attack_damage * m.glory_amount) }
+    }
+    b
+}
+
+pub fn surrounded_before(st: TimelineState, l: LiveLines) -> bool { st.moments.before >= l.surrounded_by }
+
+// Strikes that go from enemy to enemy keep the character Surrounded until too few are left.
+pub fn surrounded_share(st: TimelineState, l: LiveLines, one_by_one: bool) -> f64 {
+    let n = st.moments.landed
+    if n < l.surrounded_by { 0.0 } else if one_by_one { (n - l.surrounded_by + 1i32).to_f64() / n.to_f64() } else { 1.0 }
+}
+
+pub fn opening_threshold(st: TimelineState) -> f64 { st.moments.opening_from }
+
+// Share of a use's hits that are Opening Blows. `left` is the target's share of Life before
+// the use, `each` what one of its `hits` takes from it (0 if not known).
+pub fn opening_share(left: f64, from: f64, hits: f64, each: f64) -> f64 {
+    let first = if left >= from - 1e-9 { 1.0 } else { 0.0 }
+    if hits <= 1.0 { return first }
+    if each <= 0.0 { return first / hits }
+    // Enemy after enemy: hits above the threshold over the hits one enemy takes.
+    let above = std.f64.floor((1.0 - from) / each + 1e-9) + 1.0
+    std.f64.min(1.0, above / std.f64.max(1.0, std.f64.ceil(1.0 / each - 1e-9)))
+}

@@ -1,0 +1,38 @@
+namespace sebbuild.poe_sim
+
+test "every item line that removes Spirit reaches the Spirit ledger" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(95i32)
+        let (_, cr) = collect_campaign_deltas(st, mk_test_stage_w14b(95i32, false))
+        st.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Combat Frenzy", gem_lv: 15i32, quality: 0i32, enabled: true,
+            weapon_sets_mask: 1u8, role: "spirit", supports: [],
+        }]
+        let stats = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, [], [], [], [])
+        let bare = compute_build_spirit(world, st, 1u8, stats, TreeExtraFlags.empty(), [], [], cr)
+        assert bare.total_capacity > 0i32 && bare.total_reserved > 0i32 && bare.is_legal
+
+        // Gear line: Kaoms_Heart.txt:46, "You have no Spirit".
+        let heart = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Kaom's Heart", base_name: "Conqueror Plate",
+            unique_lines: ["+1500 to maximum Life", "You have no Spirit"],
+        }
+        let worn = st.clone()
+        worn.items = [sebbuild.poe_items.finalize_item(world.items, mut heart, 0i32, false)?]
+        let worn_stats = sebbuild.poe_sim_stats.resolve_ws_stats(worn, 1u8, [], [], [], [])
+        let lost = compute_build_spirit(world, worn, 1u8, worn_stats, TreeExtraFlags.empty(), [], [], cr)
+        assert lost.total_capacity == 0i32 && !lost.is_legal
+
+        // https://poe2db.tw/us/Hand_of_Weeping_Black: LocalNoSpirit removes
+        // only the Sceptre's own Spirit, never the character's.
+        let hand = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Unique, name: "Hand of Weeping Black", base_name: "Rattling Sceptre",
+            unique_lines: ["Has No Spirit"],
+        }
+        worn.items = [sebbuild.poe_items.finalize_item(world.items, mut hand, 0i32, false)?]
+        let hand_stats = sebbuild.poe_sim_stats.resolve_ws_stats(worn, 1u8, [], [], [], [])
+        let kept = compute_build_spirit(world, worn, 1u8, hand_stats, TreeExtraFlags.empty(), [], [], cr)
+        assert kept.total_capacity == bare.total_capacity
+    }
+}

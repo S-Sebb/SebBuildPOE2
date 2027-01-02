@@ -1,0 +1,2727 @@
+// Comprehensive tests for sebbuild.poe_export_core.
+namespace sebbuild.poe_export_core
+
+test "hidden datamine line filter" {
+    assert is_hidden_datamine_line("Foo (hidden)")
+    assert is_hidden_datamine_line("  Replace Damage Hit Effect Index 2 ")
+    assert is_hidden_datamine_line("Local Weapon Implicit Hidden")
+    assert is_hidden_datamine_line("local jewel effect base radius +1")
+    assert is_hidden_datamine_line("Local Level Requirement Override 50")
+    assert !is_hidden_datamine_line("+50 to maximum Life")
+    assert !is_hidden_datamine_line("20% increased Attack Speed")
+}
+
+test "zh_tw dict json loading and lookups" {
+    let sample = "{\"uniques\":{\"Mageblood\":\"魔血\"},\"supports\":{\"Heft\":\"分量\"},\"lineage_supports\":{\"Rakiata's Flow\":\"萊基亞塔的流動\"},\"bases\":{\"Bastard Sword\":\"半手劍\"},\"augments\":{\"Iron Rune\":\"鍛鐵符文\"},\"notables\":{\"Devastation\":\"毀滅\"},\"keystones\":{\"Blood Magic\":\"祭血術\"},\"granted_skills\":{\"Purity of Fire\":\"火焰淨化\"},\"mod_templates\":{\"+#% to fire resistance\":\"火焰抗性 +{0}%\",\"+# to maximum life\":\"最大生命 +{0}\"}}"
+    let dict = ZhTwDict.load_from_json(sample)?
+    assert dict.loc_unique("Mageblood", .ZhTw) == "魔血"
+    assert dict.loc_unique("Mageblood", .En) == "Mageblood"
+    assert dict.loc_support("Heft", .ZhTw) == "分量"
+    assert dict.loc_support("Rakiata's Flow", .ZhTw) == "萊基亞塔的流動"
+    assert dict.loc_base("Runeforged Bastard Sword", .ZhTw) == "符鍛半手劍"
+    assert dict.loc_rune("Iron Rune (Weapon)", .ZhTw) == "鍛鐵符文"
+    assert dict.loc_anoint("Devastation", .ZhTw) == "毀滅"
+    assert dict.loc_keystone("Blood Magic", .ZhTw) == "祭血術"
+    assert dict.loc_skill("Purity of Fire", .ZhTw) == "火焰淨化"
+    // Mod template substitution + negative value strips leading '+'
+    assert (dict.loc_via_mod_templates("+35% to Fire Resistance") ?? "") == "火焰抗性 +35%"
+    assert (dict.loc_via_mod_templates("-12% to Fire Resistance") ?? "") == "火焰抗性 -12%"
+    assert (dict.loc_via_mod_templates("(20-30) to maximum Life") ?? "") == "最大生命 +(20-30)"
+    assert loc_stage_name("Late", .ZhTw) == "終局後期"
+    assert loc_ascendancy("Duelist1", .ZhTw) == "萬兵之主"
+}
+
+test "format_unified_pob_item and augment scaling" {
+    let scaled = scale_augment_line_by_eff("20% increased Damage for 4 seconds, up to 100%, fire 2 additional Projectiles", 1.5)
+    assert scaled.contains("30% increased Damage")
+    assert scaled.contains("for 4 seconds")
+    assert scaled.contains("up to 100%")
+    assert scaled.contains("2 additional Projectiles")
+
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Heavy Belt",
+        ilvl: 85i32,
+        quality: 20i32,
+        socket_count: 1i32,
+        affixes: [
+            sebbuild.poe_types.ValidatedAffix {
+                table: "explicit",
+                mod_name: "DesLife",
+                is_prefix: true,
+                level: 70i32,
+                families: [],
+                values: [80.0],
+                text: "+80 to maximum Life",
+                is_desecrated: true,
+            }
+        ],
+        unique_lines: [
+            "Mageblood Legacy (Ruby): +40% to Fire Resistance",
+            "Local Weapon Implicit Hidden",
+            "Sanctified",
+        ],
+        augments: ["Iron Rune (Weapon)"],
+        corrupted: true,
+        corrupted_implicit_lines: ["+10 to Strength"],
+        anoint_name: "Devastation",
+    }
+    let base_imps = ["+25 to Strength"]
+    let aug_txts = ["20% increased Physical Damage"]
+    let txt = format_unified_pob_item(it, base_imps, aug_txts, 1.5)
+    assert txt.starts_with("Rarity: UNIQUE\nMageblood\nHeavy Belt\nQuality: 20\nSockets: S\nRune: Iron Rune\nItem Level: 85\n")
+    assert txt.contains("Implicits: 4\n{enchant}{rune}30% increased Physical Damage\n+25 to Strength\nAllocates Devastation\n+10 to Strength")
+    assert txt.contains("{desecrated}+80 to maximum Life")
+    assert txt.contains("+40% to Fire Resistance")
+    assert !txt.contains("Mageblood Legacy")
+    assert !txt.contains("Local Weapon Implicit Hidden")
+    assert txt.contains("{enchant}{rune}30% increased Physical Damage")
+    assert txt.ends_with("Sanctified\nCorrupted") || txt.ends_with("Corrupted\nSanctified")
+
+    // Per-augment effectiveness multipliers
+    let aug_txts_multi = ["20% increased Physical Damage", "10% increased Attack Speed"]
+    let txt_multi = format_unified_pob_item_with_effs(it, base_imps, aug_txts_multi, [1.5, 2.0], std.Map.new<str, Vec<str>>())
+    assert txt_multi.contains("{enchant}{rune}30% increased Physical Damage")
+    assert txt_multi.contains("{enchant}{rune}20% increased Attack Speed")
+
+    it.catalyst = "Flesh"
+    it.catalyst_quality = 20i32
+    assert format_unified_pob_item(it, base_imps, [], 1.0).contains("\nCatalyst: Flesh\nCatalystQuality: 20\n")
+}
+
+test "format_pob2_jewel covers all 16 jewel families" {
+    let dict = ZhTwDict.empty()
+    let kinds: [sebbuild.poe_types.JewelKind; 16] = [
+        .FromNothing, .ControlledMetamorphosis, .PrismOfBelief, .FleshCrucible,
+        .Megalomaniac, .AgainstTheDarkness, .HeartOfTheWell, .GrandSpectrum,
+        .TheAdorned, .HeroicTragedy, .UndyingHate, .Voices,
+        .SplitPersonality, .PaleSovereignsDemand, .TimeLost, .StandardRare,
+    ]
+    for k in kinds {
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: k,
+            socket_nid: 1234i32,
+            name: "Vorana",
+            base_name: if k == .GrandSpectrum { "Sapphire" } else if k == .TimeLost { "Time-Lost Emerald" } else { "Emerald" },
+            keystone_name: "Chaos Inoculation",
+            ring_name: "medium",
+            skill_name: "Worldcutter",
+            seed: 4242i32,
+            level_bonus: 3i32,
+            penalty_type: if k == .TheAdorned { "cultivated" } else { "less_life" },
+            penalty_pct: 10i32,
+            ele_res_penalty: -10.0,
+            notables: ["Devastation"],
+            mod_keys: ["radius_large", "small:attack_speed"],
+            mod_vals: [75.0, 4.0],
+            corrupt_implicit_key: "fire_res",
+            corrupt_implicit_val: 5.0,
+            is_corrupted: true,
+        }
+        let txt = format_pob2_jewel(jw, "Rare")
+        assert txt.starts_with("Rarity: ")
+        assert txt.contains("Implicits: 1\n+5% to Fire Resistance")
+        let (uname, note) = format_build_jewel_note(jw, "Rare", .En, dict)
+        assert note.contains("JEWEL:")
+        if k == .FromNothing {
+            assert uname is .Some(_)
+            assert txt.contains("Radius: Small")
+            assert txt.contains("Chaos Inoculation")
+        } else if k == .TimeLost {
+            assert txt.contains("Upgrades Radius to Large")
+            assert txt.contains("25% reduced Effect of Small Passive Skills in Radius")
+        } else if k == .GrandSpectrum {
+            assert txt.contains("Limited to: 3")
+        } else if k == .TheAdorned {
+            assert txt.contains("Corrupted Rare Jewels")
+        }
+    }
+
+    // zh_TW jewel note translation (exact lookup + mod_templates + prefix/suffix helpers)
+    let zh_sample = "{\"uniques\":{\"From Nothing\":\"無中生有\"},\"bases\":{\"Diamond\":\"鑽石\"},\"notables\":{\"Devastation\":\"毀滅\"},\"keystones\":{\"Chaos Inoculation\":\"異靈之體\"},\"mod_templates\":{\"+#% to fire resistance\":\"火焰抗性 +{0}%\"}}"
+    let zh_dict = ZhTwDict.load_from_json(zh_sample)?
+    let fn_jw = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 1234i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Chaos Inoculation",
+        corrupt_implicit_key: "fire_res",
+        corrupt_implicit_val: 5.0,
+        is_corrupted: true,
+    }
+    let (_, zh_note) = format_build_jewel_note(fn_jw, "Rare", .ZhTw, zh_dict)
+    assert zh_note.contains("火焰抗性 +5%")
+    assert zh_note.contains("異靈之體 範圍內的天賦不需連線即可配置")
+    assert zh_note.contains("已汙染")
+}
+
+test "build_doc json assembly, utf-8, braces, and Draft 2020-12 validator" {
+
+    let doc = BuildStageDoc {
+        name: "終局後期 - 萬兵之主",
+        author: "SebBuildPOE2",
+        link: "https://poe.ninja/poe2/pob/test",
+        description: "<orange>{主技能：}滅世天切",
+        ascendancy: "Duelist1",
+        passives: [
+            BuildPassiveEntry { id: "node_1", weapon_set: 2i32, additional_text: "<green>{Set II:} Node" },
+        ],
+        skills: [
+            BuildSkillEntry {
+                id: "Metadata/Items/Gems/SkillGemWorldcutter",
+                additional_text: "<orange>{Boss:} Worldcutter",
+                support_skills: [
+                    BuildSupportSkillEntry { id: "Metadata/Items/Gems/SupportGemHeft" },
+                ],
+            },
+        ],
+        inventory_slots: [],
+    }
+    let .Ok(json_str) = assemble_build_stage_doc_json(doc) else {
+        assert false
+        return ()
+    }
+    // Canonical field order (pretty-printed with 2-space indent and trailing newline)
+    assert json_str.ends_with("\n}\n")
+    assert json_str.starts_with("{\n  \"name\": ")
+    let i_name = json_str.find("\"name\": ")?
+    let i_author = json_str.find("\"author\": ")?
+    let i_link = json_str.find("\"link\": ")?
+    let i_desc = json_str.find("\"description\": ")?
+    let i_asc = json_str.find("\"ascendancy\": ")?
+    let i_pass = json_str.find("\"passives\": ")?
+    let i_sk = json_str.find("\"skills\": ")?
+    let i_inv = json_str.find("\"inventory_slots\": ")?
+    assert i_name < i_author && i_author < i_link && i_link < i_desc
+    assert i_desc < i_asc && i_asc < i_pass && i_pass < i_sk && i_sk < i_inv
+    // UTF-8 unescaped
+    assert json_str.contains("終局後期 - 萬兵之主")
+    assert !json_str.contains("\\u7d42")
+
+    // Brace checker catches unbalanced braces
+    assert check_balanced_braces("<orange>{broken", "test") is .Some(_)
+    assert check_balanced_braces("ok}bad{", "test") is .Some(_)
+    assert check_balanced_braces("<orange>{ok}", "test") is .None
+
+    // Validator rejects invalid weapon_set and bad level_interval
+    let bad_json = "{\"name\":\"x\",\"passives\":[{\"id\":\"n1\",\"level_interval\":[50,10],\"weapon_set\":3}],\"skills\":[],\"inventory_slots\":[]}"
+    let bad_errs = validate_build_doc_json(bad_json)
+    assert bad_errs.len() >= 2u64
+}
+
+test "pob2 xml builder fixes W23#2, W13#5, W13#6, W13#8 and roundtrips" {
+    let st = PobStageSpec {
+        title: "Stage 09 Late Lv92",
+        char_level: 92i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32, 101i32, 102i32, 200i32, 300i32],
+        ws1_nodes: [101i32, 102i32],
+        ws3_nodes: [104i32],
+        ws2_nodes: [101i32, 103i32], // 101 overlaps WS1 & WS2 -> moved to shared!
+        asc_nodes: [300i32],
+        class_start_nodes: [100i32],
+        travel_map: [(200i32, .Str)],
+        extra_mastery_effects: [
+            // Node 999 is NOT in all_nodes -> must be ignored (W13 Bug #5)!
+            PobMasteryEffect { node_id: 999i32, effect_id: 111i32, is_variant: false, is_generic_attr: false },
+            PobMasteryEffect { node_id: 300i32, effect_id: 49529i32, is_variant: true, is_generic_attr: false },
+        ],
+        skills: [
+            // WS3-only skill with huge DPS must be filtered out BEFORE ranking primary (W23 Bug #2)!
+            PobSkillSpec {
+                name: "Ws3OnlyHuge",
+                gem_id: "Meta/Ws3",
+                weapon_sets_mask: 4u8,
+                is_primary_eligible: true,
+                rank_role: 0i32,
+                rank_dps: 99999999.0,
+            },
+            PobSkillSpec {
+                name: "Worldcutter",
+                gem_id: "Meta/WC",
+                weapon_sets_mask: 2u8,
+                is_primary_eligible: true,
+                rank_role: 0i32,
+                rank_dps: 5000000.0,
+                supports: [PobGemSpec { name: "Heft", gem_id: "Meta/Heft", level: 1i32, quality: 0i32 }],
+            },
+        ],
+        items: [PobItemEntry { slot_name: "Weapon 1 Swap", text: "Rarity: RARE\nSword\nBastard Sword\nItem Level: 82\nImplicits: 0" }],
+        use_second_weapon_set: true,
+        // Regular nodes: {101 (shared via overlap), 200 (shared), 102 (ws1 only), 103 (ws2 only)}
+        // effective_pts = shared(2) + max(1, 1) = 3! (W13 Bug #6)
+        point_budget: 3i32,
+    }
+    let opts = PobXmlOptions {
+        class_name: "Duelist",
+        ascend_class_name: "Master at Arms",
+        player_stats: [PobStatEntry { name: "Life", value: "3200" }],
+        notes: "Test notes",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.starts_with("<PathOfBuilding2>\n")
+    assert xml.contains("\n</Item>\n")
+    assert xml.contains("classInternalId=\"3\"")
+    assert xml.contains("ascendancyInternalId=\"Duelist1\"")
+    assert xml.contains("set1=\"false\" set2=\"true\"")
+    assert xml.contains("<WeaponSet3 nodes=\"104\" />")
+    assert !xml.contains("Ws3OnlyHuge")
+    assert !xml.contains("{999,111}")
+    assert xml.contains("{200,26297}")
+    assert xml.contains("{300,49529}")
+    assert xml.contains("<VariantOverride nodeId=\"300\" effectId=\"49529\" />")
+    assert xml.contains("<AttributeOverride strNodes=\"200\" dexNodes=\"\" intNodes=\"\" />")
+    assert xml.contains("<Config activeConfigSet=\"1\">")
+    assert xml.contains("<Input name=\"resistancePenalty\" number=\"-60\" />")
+
+    // W13 Bug #8: trailing newline in .pob2.txt & lossless roundtrip
+    assert xml.ends_with("</PathOfBuilding2>")
+    assert !xml.ends_with("\n")
+    let code_file = encode_pob_file(xml)
+    assert code_file.ends_with("\n")
+    let decoded = decode_pob_file(code_file)?
+    assert decoded == xml
+}
+
+test "W6-16 fix 1: PoB2 XML PlayerStat Life, EnergyShield, Mana, TotalEHP ordering" {
+    let st = PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        items: [],
+    }
+
+    // Defaulted life/energy_shield/mana fields merged with existing TotalEHP in golden order
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+        player_stats: [PobStatEntry { name: "TotalEHP", value: "27219" }],
+        life: 1.0,
+        energy_shield: 4956.0,
+        mana: 640.0,
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st.clone()], opts) else {
+        assert false
+        return ()
+    }
+    let expected_stats = "    <PlayerStat stat=\"Life\" value=\"1\" />\n    <PlayerStat stat=\"EnergyShield\" value=\"4956\" />\n    <PlayerStat stat=\"Mana\" value=\"640\" />\n    <PlayerStat stat=\"TotalEHP\" value=\"27219\" />\n"
+    assert xml.contains(expected_stats)
+
+    // Values <= 0.0 are omitted; format_pob_player_stats helper matches
+    let opts_zero = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+        life: 0.0,
+        energy_shield: 1200.4,
+        mana: 0.0,
+        total_ehp: 15000.6,
+    }
+    let .Ok(xml_zero) = build_pob2_xml_with_weapon_sets([st], opts_zero) else {
+        assert false
+        return ()
+    }
+    assert !xml_zero.contains("stat=\"Life\"")
+    assert !xml_zero.contains("stat=\"Mana\"")
+    assert xml_zero.contains("<PlayerStat stat=\"EnergyShield\" value=\"1200\" />")
+    assert xml_zero.contains("<PlayerStat stat=\"TotalEHP\" value=\"15001\" />")
+}
+
+test "W6-16 fix 2: PoB2 XML has no trailing newline" {
+    let st = PobStageSpec {
+        title: "Stage 01 Act 1 Lv16",
+        char_level: 16i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        items: [],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.ends_with("  </Config>\n</PathOfBuilding2>")
+    assert !xml.ends_with("</PathOfBuilding2>\n")
+    // Share code file still carries trailing newline and decodes back cleanly
+    let code = encode_pob_file(xml)
+    assert code.ends_with("\n")
+    assert decode_pob_file(code)? == xml
+}
+
+test "W6-16 fix 3: stage .build Caution line for elemental res below 75% (EN and zh_TW)" {
+    let en_doc = BuildStageDoc {
+        name: "Early Endgame - Acolyte of Chayula",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Boss:} Shadow Assault",
+        locale: .En,
+        stage_num: 7i32,
+        is_campaign: false,
+        min_ele_res_pct: 62.5,
+    }
+    let .Ok(en_json) = assemble_build_stage_doc_json(en_doc) else {
+        assert false
+        return ()
+    }
+    assert en_json.contains("\\n<orange>{Caution:} Elemental Resistances below 75% cap (cap via gear or runes)")
+
+    // Already capped (>= 75%) emits no caution line
+    let capped_doc = BuildStageDoc {
+        name: "Late Endgame",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night",
+        locale: .En,
+        stage_num: 9i32,
+        is_campaign: false,
+        min_ele_res_pct: 75.0,
+    }
+    assert !effective_build_description(capped_doc).contains("Caution")
+
+    // Campaign Acts 1-5 do not emit the endgame 75% cap caution. The guide writes its own Act 6 line.
+    let act1_doc = BuildStageDoc {
+        name: "Act 1",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night",
+        locale: .En,
+        stage_num: 1i32,
+        is_campaign: true,
+        min_ele_res_pct: 10.0,
+    }
+    assert !effective_build_description(act1_doc).contains("Caution")
+
+    let act6_doc = BuildStageDoc {
+        name: "Act 6",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night",
+        locale: .En,
+        stage_num: 6i32,
+        is_campaign: true,
+        min_ele_res_pct: 30.0,
+    }
+    assert !effective_build_description(act6_doc).contains("Caution")
+
+    // zh_TW localization and deduplication + appending to existing caution line
+    let zh_doc = BuildStageDoc {
+        name: "終局前期",
+        description: "<rgb(255, 105, 105)>{清怪：}旋風斬\n<orange>{注意：}狂戰盛怒未流失時會持續扣血",
+        locale: .ZhTw,
+        stage_num: 7i32,
+        is_campaign: false,
+        min_ele_res_pct: 55.0,
+    }
+    let zh_desc = effective_build_description(zh_doc)
+    assert zh_desc.contains("<orange>{注意：}狂戰盛怒未流失時會持續扣血；元素抗性未達 75% 上限（優先透過裝備或符文補齊）")
+
+    let zh_dup = BuildStageDoc {
+        name: "終局前期",
+        description: zh_desc.clone(),
+        locale: .ZhTw,
+        stage_num: 7i32,
+        is_campaign: false,
+        min_ele_res_pct: 55.0,
+    }
+    assert effective_build_description(zh_dup) == zh_desc
+
+    // Appending when description already has EN caution line
+    let en_existing = BuildStageDoc {
+        name: "Chase",
+        description: "<rgb(110, 195, 255)>{Clear:} Blade of Night\n<orange>{Caution:} Allocate Chaos Inoculation only after equipping ES gear",
+        locale: .En,
+        stage_num: 10i32,
+        is_campaign: false,
+        min_ele_res_pct: 70.0,
+    }
+    let en_existing_desc = effective_build_description(en_existing)
+    assert en_existing_desc.contains("; Elemental Resistances below 75% cap (cap via gear or runes)")
+}
+
+test "W6-16 fix 4: support gemId normalization and level=1 quality=0 parity" {
+    // Supports with Priority 1 .txt ItemType map from SkillGem*Support -> SupportGem*
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCrescendoSupport") == "Metadata/Items/Gems/SupportGemCrescendo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCrescendoSupportTwo") == "Metadata/Items/Gems/SupportGemCrescendoTwo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemConcentratedAreaSupport") == "Metadata/Items/Gems/SupportGemConcentratedEffect"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAddedLightningDamageSupport") == "Metadata/Items/Gems/SupportGemLightningInfusion"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemBrutalitySupportTwo") == "Metadata/Items/Gems/SupportGemBrutalityTwo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAncestralCallSupport") == "Metadata/Items/Gem/SupportGemAncestralCall"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFleetingRemnantsSupportTwo") == "Metadata/Items/Gem/SupportGemDissipateTwo"
+
+    // Supports without a .txt dump map via supports_1.0.1.json all_metadata_ids[1] BaseItemTypes ID
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDauntlessSupport") == "Metadata/Items/Gem/SupportGemDauntless"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeliberationSupport") == "Metadata/Items/Gem/SupportGemDeliberation"
+
+    // PobGemSpec defaults to level=1, quality=0
+    let default_sup = PobGemSpec { name: "Crescendo I", gem_id: "Metadata/Items/Gems/SkillGemCrescendoSupport" }
+    assert default_sup.level == 1i32
+    assert default_sup.quality == 0i32
+
+    // XML builder normalizes support gemIds and enforces level="1" quality="0" even if caller passed active level/quality
+    let st = PobStageSpec {
+        title: "Stage 01 Act 1 Lv16",
+        char_level: 16i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Shadow Assault",
+                gem_id: "Metadata/Items/Gem/SkillGemShadowAssault",
+                level: 5i32,
+                quality: 20i32,
+                supports: [
+                    PobGemSpec { name: "Crescendo I", gem_id: "Metadata/Items/Gems/SkillGemCrescendoSupport", level: 5i32, quality: 20i32 },
+                    PobGemSpec { name: "Concentrated Area", gem_id: "Metadata/Items/Gems/SkillGemConcentratedAreaSupport", level: 8i32, quality: 20i32 },
+                    PobGemSpec { name: "Lightning Attunement", gem_id: "Metadata/Items/Gems/SkillGemAddedLightningDamageSupport", level: 5i32, quality: 20i32 },
+                    PobGemSpec { name: "Brutality II", gem_id: "Metadata/Items/Gems/SkillGemBrutalitySupportTwo", level: 8i32, quality: 20i32 },
+                    PobGemSpec { name: "Dauntless", gem_id: "Metadata/Items/Gems/SkillGemDauntlessSupport", level: 5i32, quality: 0i32 },
+                ],
+            },
+        ],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else {
+        assert false
+        return ()
+    }
+    // Active gem keeps its own level & quality
+    assert xml.contains("<Gem nameSpec=\"Shadow Assault\" gemId=\"Metadata/Items/Gem/SkillGemShadowAssault\" level=\"5\" quality=\"20\" enabled=\"true\" />")
+    // Supports match golden XML gemId, level="1", quality="0"
+    assert xml.contains("<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Concentrated Area\" gemId=\"Metadata/Items/Gems/SupportGemConcentratedEffect\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Lightning Attunement\" gemId=\"Metadata/Items/Gems/SupportGemLightningInfusion\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Brutality II\" gemId=\"Metadata/Items/Gems/SupportGemBrutalityTwo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Dauntless\" gemId=\"Metadata/Items/Gem/SupportGemDauntless\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+}
+
+test "W9-03: poe.ninja upload URL validation rejects empty, HTML, and malformed responses" {
+    assert extract_poe_ninja_url("https://poe.ninja/poe2/pob/360af") == .Ok("https://poe.ninja/poe2/pob/360af")
+    assert extract_poe_ninja_url("  \"https://poe.ninja/poe2/pob/360af\" \n") == .Ok("https://poe.ninja/poe2/pob/360af")
+    assert extract_poe_ninja_url("{\"url\":\"https://poe.ninja/poe2/pob/360af\"}") == .Ok("https://poe.ninja/poe2/pob/360af")
+    assert extract_poe_ninja_url("{\"id\":\"360af\"}") == .Ok("https://poe.ninja/poe2/pob/360af")
+    assert extract_poe_ninja_url("360af") == .Ok("https://poe.ninja/poe2/pob/360af")
+
+    assert extract_poe_ninja_url("") is .Err(_)
+    assert extract_poe_ninja_url("   \n\t  ") is .Err(_)
+    assert extract_poe_ninja_url("<html><body>502 Bad Gateway</body></html>") is .Err(_)
+    assert extract_poe_ninja_url("<!DOCTYPE html><html>error</html>") is .Err(_)
+    assert extract_poe_ninja_url("Internal Server Error") is .Err(_)
+    assert extract_poe_ninja_url("https://poe.ninja/") is .Err(_)
+    assert extract_poe_ninja_url("http://poe.ninja/poe2/pob/360af") is .Err(_)
+    assert extract_poe_ninja_url("https://evil.example/poe2/pob/360af") is .Err(_)
+    assert extract_poe_ninja_url("https://poe.ninja/poe2/pob/360af extra") is .Err(_)
+    assert extract_poe_ninja_url("{\"error\":\"rate limited\"}") is .Err(_)
+    assert extract_poe_ninja_url("{broken") is .Err(_)
+}
+
+test "W9-03: zh_TW fallback translations for common PoE2 1.0+ implicit and jewel lines" {
+    let empty_dict = ZhTwDict.empty()
+    assert (empty_dict.loc_via_mod_templates("+45 to Armour") ?? "") == "+45護甲值"
+    assert (empty_dict.loc_via_mod_templates("15% increased Armour") ?? "") == "增加15%護甲值"
+    assert (empty_dict.loc_via_mod_templates("+80 to Stun Threshold") ?? "") == "暈眩門檻+80"
+    assert (empty_dict.loc_via_mod_templates("Has 1 Charm Slot") ?? "") == "有1個護符欄位"
+    assert (empty_dict.loc_via_mod_templates("Has 3 Charm Slots") ?? "") == "有3個護符欄位"
+    assert (empty_dict.loc_via_mod_templates("+1% to all maximum Resistances") ?? "") == "+1%最大全部抗性"
+    assert (empty_dict.loc_via_mod_templates("12% increased Attack Damage") ?? "") == "增加12%攻擊傷害"
+    assert (empty_dict.loc_via_mod_templates("18% increased Chaos Damage") ?? "") == "增加18%混沌傷害"
+    assert (empty_dict.loc_via_mod_templates("Culling Strike against Unique Enemies") ?? "") == "撲殺傳奇敵人"
+    assert (empty_dict.loc_via_mod_templates("Purifies on Killing Blow") ?? "") == "致命一擊時淨化"
+    assert (empty_dict.loc_via_mod_templates("Grants additional Charm Slot") ?? "") == "額外賦予護符欄位"
+
+    // Dictionary singular/plural slot matching
+    let slot_dict = ZhTwDict.load_from_json("{\"mod_templates\":{\"has # charm slots\":\"有{0}個護符欄位\"}}")?
+    assert (slot_dict.loc_via_mod_templates("Has 1 Charm Slot") ?? "") == "有1個護符欄位"
+}
+
+test "W10-03: zh_TW fallback translations for melee damage, max ES, and missing common jewel/amulet lines" {
+    let empty_dict = ZhTwDict.empty()
+    assert (empty_dict.loc_via_mod_templates("10% increased Melee Damage") ?? "") == "增加10%近戰傷害"
+    assert (empty_dict.loc_via_mod_templates("48.75% increased maximum Energy Shield") ?? "") == "增加48.75%最大能量護盾"
+    assert (empty_dict.loc_via_mod_templates("12% increased Lightning Damage") ?? "") == "增加12%閃電傷害"
+    assert (empty_dict.loc_via_mod_templates("10% increased Projectile Damage") ?? "") == "增加10%投射物傷害"
+    assert (empty_dict.loc_via_mod_templates("10% increased Area Damage") ?? "") == "增加10%範圍傷害"
+    assert (empty_dict.loc_via_mod_templates("15% increased Damage with Swords") ?? "") == "增加15%劍的傷害"
+    assert (empty_dict.loc_via_mod_templates("12% increased Damage with Daggers") ?? "") == "增加12%匕首傷害"
+}
+
+test "W12-09 Audit C #4: Undying Hate uses leader (or keystone_name fallback), never jewel name" {
+    let dict = ZhTwDict.empty()
+    let uh = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        leader: "Amanamu",
+        keystone_name: "Kurgal",
+        seed: 19643i32,
+    }
+    let xml_item = format_pob2_jewel(uh, "Rare")
+    assert xml_item.contains("Glorifying the defilement of 19643 souls in tribute to Amanamu")
+    assert !xml_item.contains("in tribute to Undying Hate")
+    let (_, tooltip) = format_build_jewel_note(uh, "Rare", .En, dict)
+    assert tooltip.contains("Glorifying the defilement of 19643 souls in tribute to Amanamu")
+    assert !tooltip.contains("in tribute to Undying Hate")
+
+    let uh_fallback_ks = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        keystone_name: "Tecrod",
+        seed: 1234i32,
+    }
+    let xml_ks = format_pob2_jewel(uh_fallback_ks, "Rare")
+    assert xml_ks.contains("Glorifying the defilement of 1234 souls in tribute to Tecrod")
+    assert !xml_ks.contains("in tribute to Undying Hate")
+
+    let uh_empty = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        seed: 79i32,
+    }
+    let xml_empty = format_pob2_jewel(uh_empty, "Rare")
+    assert xml_empty.contains("Glorifying the defilement of 79 souls in tribute to Amanamu")
+    assert !xml_empty.contains("in tribute to Undying Hate")
+}
+
+test "W12-09 Audit C #14: per-stage campaign choices emit matching ConfigSet elements" {
+    let cc_life = sebbuild.poe_types.CampaignChoices {
+        goddess_of_justice: .FlaskLife,
+    }
+    let cc_mana = sebbuild.poe_types.CampaignChoices {
+        goddess_of_justice: .FlaskMana,
+    }
+    let st_late = PobStageSpec {
+        title: "Stage 09 Late Lv92",
+        char_level: 92i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc_life),
+    }
+    let st_chase = PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc_mana),
+    }
+    let opts = PobXmlOptions {
+        class_name: "Duelist",
+        ascend_class_name: "Master at Arms",
+    }
+
+    // Identical campaign choices collapse to single ConfigSet id="1" title="Default"
+    let st_late_same = PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc_life),
+    }
+    let .Ok(xml_same) = build_pob2_xml_with_weapon_sets([st_late.clone(), st_late_same], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_same.contains("<Config activeConfigSet=\"1\">\n    <ConfigSet id=\"1\" title=\"Default\">")
+    assert !xml_same.contains("<ConfigSet id=\"2\"")
+    assert xml_same.contains("30% increased Life Recovery from Flasks")
+    assert !xml_same.contains("30% increased Mana Recovery from Flasks")
+    assert !xml_same.contains("<Loadout")
+
+    // Differing campaign choices emit 1 title-matched ConfigSet per stage with activeConfigSet matching active stage
+    let .Ok(xml_diff) = build_pob2_xml_with_weapon_sets([st_late.clone(), st_chase.clone()], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_diff.contains("<Config activeConfigSet=\"2\">")
+    assert xml_diff.contains("    <ConfigSet id=\"1\" title=\"Stage 09 Late Lv92\">")
+    assert xml_diff.contains("    <ConfigSet id=\"2\" title=\"Stage 10 Chase Lv98\">")
+    let i_c1 = xml_diff.find("<ConfigSet id=\"1\" title=\"Stage 09 Late Lv92\">")?
+    let i_c2 = xml_diff.find("<ConfigSet id=\"2\" title=\"Stage 10 Chase Lv98\">")?
+    let c1_blk = xml_diff[i_c1..i_c2]
+    let c2_blk = xml_diff[i_c2..xml_diff.len()]
+    assert c1_blk.contains("30% increased Life Recovery from Flasks")
+    assert !c1_blk.contains("30% increased Mana Recovery from Flasks")
+    assert c2_blk.contains("30% increased Mana Recovery from Flasks")
+    assert !c2_blk.contains("30% increased Life Recovery from Flasks")
+    assert !xml_diff.contains("<Loadout")
+
+    // active_stage_index=1 sets activeConfigSet="1"
+    let opts_first = PobXmlOptions {
+        class_name: "Duelist",
+        ascend_class_name: "Master at Arms",
+        active_stage_index: 1i32,
+    }
+    let .Ok(xml_first) = build_pob2_xml_with_weapon_sets([st_late.clone(), st_chase.clone()], opts_first) else {
+        assert false
+        return ()
+    }
+    assert xml_first.contains("<Config activeConfigSet=\"1\">")
+
+    // 3 stages (2 sharing FlaskLife, 1 FlaskMana) emit stage_count=3 title-matched ConfigSets
+    let st_early = PobStageSpec {
+        title: "Stage 07 Early Lv72",
+        char_level: 72i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc_life),
+    }
+    let .Ok(xml_three) = build_pob2_xml_with_weapon_sets([st_early, st_late, st_chase], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_three.contains("<Config activeConfigSet=\"3\">")
+    assert xml_three.contains("    <ConfigSet id=\"1\" title=\"Stage 07 Early Lv72\">")
+    assert xml_three.contains("    <ConfigSet id=\"2\" title=\"Stage 09 Late Lv92\">")
+    assert xml_three.contains("    <ConfigSet id=\"3\" title=\"Stage 10 Chase Lv98\">")
+}
+
+test "W14-07 Astra 4 #1: Time-Lost Ruby notable vs small targets and canonical EN/zh_TW text" {
+    let zh_json = "{\"bases\":{\"Time-Lost Ruby\":\"失落時間紅寶石\"},\"mod_templates\":{\"gain # rage on melee hit\":\"近戰擊中時，獲得{0}層盛怒\",\"#% increased area of effect\":\"增加{0}%範圍效果\"}}"
+    let zh_dict = ZhTwDict.load_from_json(zh_json)?
+    let en_dict = ZhTwDict.empty()
+
+    // Explicit mod_targets: notable, small, and desecrated
+    let tl_explicit = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 1000i32,
+        name: "Time-Lost Ruby",
+        base_name: "Time-Lost Ruby",
+        mod_keys: ["area_of_effect", "rage_on_melee_hit", "inc_fire"],
+        mod_vals: [3.0, 1.0, 2.0],
+        mod_targets: ["notable", "notable", "small"],
+    }
+    let xml_en = format_pob2_jewel(tl_explicit.clone(), "Rare")
+    assert xml_en.contains("Notable Passive Skills in Radius also grant 3% increased Area of Effect")
+    assert xml_en.contains("Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit")
+    assert xml_en.contains("Small Passive Skills in Radius also grant 2% increased Fire Damage")
+    assert !xml_en.contains("rage_on_melee_hit")
+    assert !xml_en.contains("area_of_effect")
+    assert !xml_en.contains("inc_fire")
+
+    let (_, note_en) = format_build_jewel_note(tl_explicit.clone(), "Rare", .En, en_dict)
+    assert note_en.contains("Notable Passive Skills in Radius also grant 3% increased Area of Effect")
+    assert note_en.contains("Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit")
+    assert !note_en.contains("rage_on_melee_hit")
+
+    let (_, note_zh) = format_build_jewel_note(tl_explicit, "Rare", .ZhTw, zh_dict)
+    assert note_zh.contains("範圍內核心天賦額外賦予：增加3%範圍效果")
+    assert note_zh.contains("範圍內核心天賦額外賦予：近戰擊中時，獲得1層盛怒")
+    assert !note_zh.contains("rage_on_melee_hit")
+    assert !note_zh.contains("area_of_effect")
+
+    // Empty mod_targets (legacy JSON) infers notable for notable-only keys like rage_on_melee_hit
+    let tl_legacy = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 1001i32,
+        name: "Time-Lost Ruby",
+        base_name: "Time-Lost Ruby",
+        mod_keys: ["rage_on_melee_hit", "inc_fire"],
+        mod_vals: [1.0, 2.0],
+        mod_targets: [],
+    }
+    let xml_legacy = format_pob2_jewel(tl_legacy, "Rare")
+    assert xml_legacy.contains("Notable Passive Skills in Radius also grant Gain 1 Rage on Melee Hit")
+    assert xml_legacy.contains("Small Passive Skills in Radius also grant 2% increased Fire Damage")
+    assert !xml_legacy.contains("rage_on_melee_hit")
+    assert !xml_legacy.contains("inc_fire")
+
+    // Desecrated target preserves {desecrated} prefix and localizes cleanly
+    let tl_des = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 1002i32,
+        name: "Time-Lost Ruby",
+        base_name: "Time-Lost Ruby",
+        mod_keys: ["max_rage"],
+        mod_vals: [1.0],
+        mod_targets: ["desecrated"],
+    }
+    let xml_des = format_pob2_jewel(tl_des, "Rare")
+    assert xml_des.contains("{desecrated}Notable Passive Skills in Radius also grant +1 to Maximum Rage")
+    let (_, note_des_zh) = format_build_jewel_note(tl_des, "Rare", .ZhTw, en_dict)
+    assert note_des_zh.contains("{褻瀆}範圍內核心天賦額外賦予：+1層最大盛怒")
+}
+
+fn count_exact_line(text: str, target: str) -> u64 {
+    let count = 0u64
+    for ln in text.lines() {
+        if ln == target {
+            count = count + 1u64
+        }
+    }
+    count
+}
+
+test "W15A-05 Astra 4 #2: Time-Lost base normalization, ring_name radius upgrade, and dedup" {
+    // Helper normalization checks
+    assert normalize_time_lost_base_name("") == "Time-Lost Ruby"
+    assert normalize_time_lost_base_name("Ruby") == "Time-Lost Ruby"
+    assert normalize_time_lost_base_name("ruby") == "Time-Lost Ruby"
+    assert normalize_time_lost_base_name("Emerald") == "Time-Lost Emerald"
+    assert normalize_time_lost_base_name("sapphire") == "Time-Lost Sapphire"
+    assert normalize_time_lost_base_name("Diamond") == "Time-Lost Diamond"
+    assert normalize_time_lost_base_name("Time-Lost Ruby") == "Time-Lost Ruby"
+    assert normalize_time_lost_base_name("Time-Lost Emerald") == "Time-Lost Emerald"
+    assert normalize_time_lost_base_name("Time-Lost Sapphire") == "Time-Lost Sapphire"
+    assert normalize_time_lost_base_name("Time-Lost Diamond") == "Time-Lost Diamond"
+
+    // Helper radius line checks
+    let rl_small = time_lost_radius_lines("Small", [])
+    assert rl_small.len() == 0u64
+    let rl_greater = time_lost_radius_lines("Greater", [])
+    assert rl_greater.len() == 1u64
+    assert rl_greater[0] == "Upgrades Radius to Medium"
+    let rl_grand = time_lost_radius_lines("Grand", [])
+    assert rl_grand.len() == 2u64
+    assert rl_grand[0] == "Upgrades Radius to Large"
+    assert rl_grand[1] == "25% reduced Effect of Small Passive Skills in Radius"
+
+    // Case 1: bare base_name "Ruby" + ring_name "Large"
+    let tl_ruby_large = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2000i32,
+        name: "My Time-Lost",
+        base_name: "Ruby",
+        ring_name: "Large",
+        mod_keys: ["inc_fire"],
+        mod_vals: [2.0],
+        mod_targets: ["small"],
+    }
+    let txt_large = format_pob2_jewel(tl_ruby_large, "Rare")
+    assert count_exact_line(txt_large, "Time-Lost Ruby") == 1u64
+    assert count_exact_line(txt_large, "Upgrades Radius to Large") == 1u64
+    assert count_exact_line(txt_large, "25% reduced Effect of Small Passive Skills in Radius") == 1u64
+    assert count_exact_line(txt_large, "Upgrades Radius to Medium") == 0u64
+
+    // Case 2: idempotent "Time-Lost Emerald" + ring_name "Medium"
+    let tl_em_med = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2001i32,
+        name: "",
+        base_name: "Time-Lost Emerald",
+        ring_name: "Medium",
+        mod_keys: ["inc_cold"],
+        mod_vals: [2.0],
+        mod_targets: ["small"],
+    }
+    let txt_med = format_pob2_jewel(tl_em_med, "Rare")
+    assert count_exact_line(txt_med, "Time-Lost Emerald") == 2u64 // title (empty -> base_name) + base line
+    assert count_exact_line(txt_med, "Upgrades Radius to Medium") == 1u64
+    assert count_exact_line(txt_med, "Upgrades Radius to Large") == 0u64
+    assert count_exact_line(txt_med, "25% reduced Effect of Small Passive Skills in Radius") == 0u64
+
+    // Case 3: BOTH ring_name "Large" AND legacy "radius_large" mod key -> emitted ONCE each
+    let tl_both = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2002i32,
+        name: "Dedup Test",
+        base_name: "Sapphire",
+        ring_name: "Large",
+        mod_keys: ["radius_large", "radius_large", "inc_cold"],
+        mod_vals: [0.0, 0.0, 2.0],
+        mod_targets: ["", "", "small"],
+    }
+    let txt_both = format_pob2_jewel(tl_both, "Rare")
+    assert count_exact_line(txt_both, "Time-Lost Sapphire") == 1u64
+    assert count_exact_line(txt_both, "Upgrades Radius to Large") == 1u64
+    assert count_exact_line(txt_both, "25% reduced Effect of Small Passive Skills in Radius") == 1u64
+    assert count_exact_line(txt_both, "radius_large +0") == 0u64
+}
+
+test "W16A-10: stage-specific campaign ConfigSet resistancePenalty and act-gated quest inputs" {
+    let cc = sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_ngamahu: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_hinekora: .Res,
+        karui_lesson: .Kaom,
+        goddess_of_justice: .FlaskLife,
+    }
+    let st_act1 = PobStageSpec {
+        title: "Stage 01 Act 1 Lv16",
+        char_level: 16i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        stage_num: 1i32,
+        is_campaign: true,
+    }
+    let st_act2 = PobStageSpec {
+        title: "Stage 02 Act 2 Lv30",
+        char_level: 30i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        stage_num: 2i32,
+        is_campaign: true,
+    }
+    let st_act3 = PobStageSpec {
+        title: "Stage 03 Act 3 Lv45",
+        char_level: 45i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        stage_num: 3i32,
+        is_campaign: true,
+    }
+    let st_act4 = PobStageSpec {
+        title: "Stage 04 Act 4 Lv55",
+        char_level: 55i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        stage_num: 4i32,
+        is_campaign: true,
+    }
+    let st_endgame = PobStageSpec {
+        title: "Stage 10 Chase Lv98",
+        char_level: 98i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+
+    // Multi-stage campaign + endgame emits exact per-stage penalties and act-gated quest inputs
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st_act1.clone(), st_act2, st_act3.clone(), st_act4, st_endgame], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.contains("<Config activeConfigSet=\"5\">")
+    let i1 = xml.find("<ConfigSet id=\"1\" title=\"Stage 01 Act 1 Lv16\">")?
+    let i2 = xml.find("<ConfigSet id=\"2\" title=\"Stage 02 Act 2 Lv30\">")?
+    let i3 = xml.find("<ConfigSet id=\"3\" title=\"Stage 03 Act 3 Lv45\">")?
+    let i4 = xml.find("<ConfigSet id=\"4\" title=\"Stage 04 Act 4 Lv55\">")?
+    let i5 = xml.find("<ConfigSet id=\"5\" title=\"Stage 10 Chase Lv98\">")?
+    let b1 = xml[i1..i2]
+    let b2 = xml[i2..i3]
+    let b3 = xml[i3..i4]
+    let b4 = xml[i4..i5]
+    let b5 = xml[i5..xml.len()]
+
+    // Act 1: resistancePenalty=0, no future choices, fixed rewards explicitly off
+    assert b1.contains("<Input name=\"resistancePenalty\" number=\"0\" />")
+    assert !b1.contains("questAct 2Valley of the Titans")
+    assert !b1.contains("questAct 3Venom Crypts")
+    assert !b1.contains("questAct 4Halls Of The Dead")
+
+    assert b1.contains("Sisters of Garukhan Shrine\" boolean=\"false\"")
+    assert !b2.contains("Sisters of Garukhan Shrine")
+    assert b2.contains("Blackjaw\" boolean=\"false\"")
+    assert !b3.contains("Blackjaw")
+    assert b3.contains("Silent Hall\" boolean=\"false\"")
+    assert !b4.contains("Silent Hall")
+    assert b4.contains("Molten Shrine\" boolean=\"false\"")
+    assert b4.contains("Lythara\" boolean=\"false\"")
+    assert !b5.contains("questInterlude")
+
+    // Act 2: resistancePenalty=-10, ONLY Act 2 quest choice
+    assert b2.contains("<Input name=\"resistancePenalty\" number=\"-10\" />")
+    assert b2.contains("questAct 2Valley of the TitansMedallion")
+    assert !b2.contains("questAct 3Venom Crypts")
+    assert !b2.contains("questAct 4Halls Of The Dead")
+
+    // Act 3: resistancePenalty=-20, Act 2 + Act 3 only, NO Act 4 tattoos/lessons
+    assert b3.contains("<Input name=\"resistancePenalty\" number=\"-20\" />")
+    assert b3.contains("questAct 2Valley of the TitansMedallion")
+    assert b3.contains("questAct 3Venom CryptsVenom Draught")
+    assert !b3.contains("questAct 4Halls Of The Dead")
+    assert !b3.contains("Ngamahu")
+    assert !b3.contains("Tasalio")
+    assert !b3.contains("Tawhoa")
+
+    // Act 4: resistancePenalty=-30, Act 2 + Act 3 + Act 4
+    assert b4.contains("<Input name=\"resistancePenalty\" number=\"-30\" />")
+    assert b4.contains("questAct 2Valley of the TitansMedallion")
+    assert b4.contains("questAct 3Venom CryptsVenom Draught")
+    assert b4.contains("questAct 4Halls Of The DeadNgamahu&apos;s Test")
+    assert b4.contains("questAct 4Abandoned PrisonGoddess of Justice")
+
+    // Endgame: resistancePenalty=-60, Act 2 + Act 3 + Act 4
+    assert b5.contains("<Input name=\"resistancePenalty\" number=\"-60\" />")
+    assert b5.contains("questAct 2Valley of the TitansMedallion")
+    assert b5.contains("questAct 3Venom CryptsVenom Draught")
+    assert b5.contains("questAct 4Halls Of The DeadNgamahu&apos;s Test")
+
+    // Single-stage Act 1 also emits resistancePenalty=0 and omits future choices
+    let .Ok(xml_a1) = build_pob2_xml_with_weapon_sets([st_act1], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_a1.contains("<Input name=\"resistancePenalty\" number=\"0\" />")
+    assert !xml_a1.contains("questAct 2Valley of the Titans")
+    assert !xml_a1.contains("questAct 3Venom Crypts")
+    assert !xml_a1.contains("questAct 4Halls Of The Dead")
+
+    // Explicit resistance_penalty=-20 (without is_campaign) gates Act 3 correctly
+    let st_res_only = PobStageSpec {
+        title: "Act 3 Res Only",
+        char_level: 45i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        campaign_choices: .Some(cc),
+        resistance_penalty: -20i32,
+    }
+    let .Ok(xml_r3) = build_pob2_xml_with_weapon_sets([st_res_only], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_r3.contains("<Input name=\"resistancePenalty\" number=\"-20\" />")
+    assert xml_r3.contains("questAct 2Valley of the TitansMedallion")
+    assert xml_r3.contains("questAct 3Venom CryptsVenom Draught")
+    assert !xml_r3.contains("questAct 4Halls Of The Dead")
+
+    // Act 5 & Act 6 penalties
+    let st_act5 = PobStageSpec {
+        title: "Stage 05 Act 5 Lv60",
+        char_level: 60i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        stage_num: 5i32,
+        is_campaign: true,
+    }
+    let st_act6 = PobStageSpec {
+        title: "Stage 06 Act 6 Lv65",
+        char_level: 65i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        stage_num: 6i32,
+        is_campaign: true,
+    }
+    let .Ok(xml_56) = build_pob2_xml_with_weapon_sets([st_act5, st_act6], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_56.contains("<Input name=\"resistancePenalty\" number=\"-40\" />")
+    assert xml_56.contains("<Input name=\"resistancePenalty\" number=\"-50\" />")
+}
+
+test "W16A-10: format_unified_pob_item honors implicit_lines_override and socket_count" {
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Rare,
+        name: "Test Signet",
+        base_name: "Ruby Ring",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        augments: ["Iron Rune"],
+        implicit_lines_override: ["+27% to Fire Resistance"],
+    }
+    let base_imps = ["+(20-30)% to Fire Resistance", "+25.5% to Fire Resistance"]
+    let txt = format_unified_pob_item(it, base_imps, ["+10 to Strength"], 1.0)
+    assert txt.contains("Sockets: S S\n")
+    assert txt.contains("Implicits: 2\n{enchant}{rune}+10 to Strength\n+27% to Fire Resistance")
+    assert !txt.contains("+(20-30)% to Fire Resistance")
+    assert !txt.contains("25.5")
+
+    // When augments exceed socket_count, Sockets reflects max(socket_count, augments.len())
+    let it_more_augs = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Rare,
+        name: "Test Plate",
+        base_name: "Plate Vest",
+        ilvl: 80i32,
+        socket_count: 1i32,
+        augments: ["Rune A", "Rune B", "Rune C"],
+        implicit_lines_override: [],
+    }
+    let txt2 = format_unified_pob_item(it_more_augs, ["+12% to Armour"], [], 1.0)
+    assert txt2.contains("Sockets: S S S\n")
+    assert txt2.contains("Implicits: 1\n+12% to Armour")
+}
+
+test "W17A-14: stage jewel ilvl and granted skill source/slot attributes" {
+    let rare_jw = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        mod_keys: ["attack_speed"],
+        mod_vals: [4.0],
+    }
+    let j53 = format_pob2_jewel_with_ilvl(rare_jw, 53i32)
+    assert j53.contains("Rarity: RARE\nRare Emerald\nEmerald\nItem Level: 53\n")
+    let j_default = format_pob2_jewel(rare_jw, "Rare")
+    assert j_default.contains("Item Level: 80\n")
+    let j_zero = format_pob2_jewel_with_ilvl(rare_jw, 0i32)
+    assert j_zero.contains("Item Level: 80\n")
+    let j_high = format_pob2_jewel_with_ilvl(rare_jw, 99i32)
+    assert j_high.contains("Item Level: 82\n")
+
+    let st = PobStageSpec {
+        title: "Stage 04 Act 4 Lv55",
+        char_level: 55i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32, 2491i32],
+        jewels: [rare_jw],
+        stage_num: 4i32,
+        is_campaign: true,
+        stage_ilvl_cap: 53i32,
+        skills: [
+            PobSkillSpec {
+                name: "Into the Breach",
+                gem_id: "Metadata/Items/Gems/SkillGemIntoTheBreach",
+                level: 14i32,
+                quality: 0i32,
+                source: "Tree:50098",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "Tempest Flurry",
+                gem_id: "Metadata/Items/Gems/SkillGemTempestFlurry",
+                level: 14i32,
+                quality: 0i32,
+            },
+        ],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.contains("Item Level: 53\n")
+    assert xml.contains("source=\"Tree:50098\"")
+    assert xml.contains("slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Into the Breach\" source=\"Tree:50098\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Tempest Flurry\" set1=\"true\" set2=\"true\"")
+
+    // Special XML characters in source/slot are escaped
+    let st_esc = PobStageSpec {
+        title: "Escaped Source",
+        char_level: 70i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Granted",
+                gem_id: "Meta/Granted",
+                source: "Item:A&\"B\"",
+                slot: "Weapon <1>",
+            },
+        ],
+    }
+    let .Ok(xml_esc) = build_pob2_xml_with_weapon_sets([st_esc], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_esc.contains("source=\"Item:A&amp;&quot;B&quot;\"")
+    assert xml_esc.contains("slot=\"Weapon &lt;1&gt;\"")
+}
+
+test "W18A-13: Against the Darkness mod formatting emits PoE2 1.0 lines without raw keys" {
+    let atd = sebbuild.poe_types.JewelRecord {
+        kind: .AgainstTheDarkness,
+        socket_nid: 26725i32,
+        name: "Against the Darkness",
+        base_name: "Time-Lost Diamond",
+        mod_keys: ["notable_extra_lightning", "notable_extra_chaos"],
+        mod_vals: [4.0, 4.0],
+    }
+    let txt = format_pob2_jewel_with_ilvl(atd, 75i32)
+    assert txt.contains("Rarity: UNIQUE\nAgainst the Darkness\nTime-Lost Diamond\nItem Level: 75\n")
+    assert !txt.contains("Item Level: 80")
+    assert count_exact_line(txt, "Notable Passive Skills in Radius also grant Gain 4% of Damage as Extra Lightning Damage") == 1u64
+    assert count_exact_line(txt, "Notable Passive Skills in Radius also grant Gain 4% of Damage as Extra Chaos Damage") == 1u64
+    assert !txt.contains("notable_extra_")
+
+    // Cover every remaining key in poe_jewels/pools.blood against_the_darkness_spec
+    let all_atd = sebbuild.poe_types.JewelRecord {
+        kind: .AgainstTheDarkness,
+        socket_nid: 26725i32,
+        name: "Against the Darkness",
+        base_name: "Time-Lost Diamond",
+        mod_keys: [
+            "notable_extra_fire",
+            "notable_extra_cold",
+            "notable_max_chaos_res",
+            "notable_max_cold_res",
+            "notable_max_fire_res",
+            "notable_max_lightning_res",
+            "notable_pct_dex",
+            "notable_pct_int",
+            "notable_pct_str",
+            "notable_spirit",
+            "small_chaos_res",
+            "small_cold_res",
+            "small_fire_res",
+            "small_flat_life",
+            "small_flat_mana",
+            "small_lightning_res",
+            "small_reduced_freeze_dur",
+            "small_reduced_ignite_dur",
+            "small_reduced_shock_dur",
+        ],
+        mod_vals: [3.0, 2.0, 1.0, 1.0, 1.0, 1.0, 3.0, 2.0, 3.0, 8.0, 3.0, 4.0, 2.0, 8.0, 8.0, 4.0, 5.0, 6.0, 4.0],
+    }
+    let all_txt = format_pob2_jewel_with_ilvl(all_atd, 80i32)
+    assert !all_txt.contains("notable_")
+    assert !all_txt.contains("small_")
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant Gain 3% of Damage as Extra Fire Damage") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant Gain 2% of Damage as Extra Cold Damage") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +1% to Maximum Chaos Resistance") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +1% to Maximum Cold Resistance") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +1% to Maximum Fire Resistance") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +1% to Maximum Lightning Resistance") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant 3% increased Dexterity") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant 2% increased Intelligence") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant 3% increased Strength") == 1u64
+    assert count_exact_line(all_txt, "Notable Passive Skills in Radius also grant +8 to Spirit") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +3% to Chaos Resistance") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +4% to Cold Resistance") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +2% to Fire Resistance") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +8 to maximum Life") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +8 to maximum Mana") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant +4% to Lightning Resistance") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant 5% reduced Freeze Duration on you") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant 6% reduced Ignite Duration on you") == 1u64
+    assert count_exact_line(all_txt, "Small Passive Skills in Radius also grant 4% reduced Shock duration on you") == 1u64
+}
+
+test "W18A-13: all jewel families honor stage ilvl" {
+    let fn_jw = sebbuild.poe_types.JewelRecord {
+        kind: .FromNothing,
+        socket_nid: 2491i32,
+        name: "From Nothing",
+        base_name: "Diamond",
+        keystone_name: "Chaos Inoculation",
+    }
+    let fn_txt = format_pob2_jewel_with_ilvl(fn_jw, 75i32)
+    assert count_exact_line(fn_txt, "Item Level: 75") == 1u64
+    assert count_exact_line(fn_txt, "Item Level: 80") == 0u64
+
+    let tl_jw = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Emerald",
+        base_name: "Emerald",
+        ring_name: "large",
+        mod_keys: ["small_effect_pct"],
+        mod_vals: [10.0],
+    }
+    let tl_txt = format_pob2_jewel_with_ilvl(tl_jw, 75i32)
+    assert count_exact_line(tl_txt, "Item Level: 75") == 1u64
+    assert count_exact_line(tl_txt, "Item Level: 80") == 0u64
+
+    let all_kinds: [sebbuild.poe_types.JewelKind] = [
+        .FromNothing, .ControlledMetamorphosis, .TimeLost, .PrismOfBelief,
+        .FleshCrucible, .Megalomaniac, .AgainstTheDarkness, .HeartOfTheWell,
+        .GrandSpectrum, .TheAdorned, .HeroicTragedy, .UndyingHate,
+        .Voices, .SplitPersonality, .PaleSovereignsDemand, .StandardRare,
+    ]
+    for kind in all_kinds {
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: kind,
+            socket_nid: 2491i32,
+            name: "Test Jewel",
+            base_name: "Ruby",
+        }
+        let jtxt = format_pob2_jewel_with_ilvl(jw, 75i32)
+        assert count_exact_line(jtxt, "Item Level: 75") == 1u64
+        assert count_exact_line(jtxt, "Item Level: 80") == 0u64
+    }
+}
+
+test "W18A-13: PobSkillSpec resolves Item:<xmlItemId>:<name> per stage ItemSet" {
+    let st1 = PobStageSpec {
+        title: "Stage 1",
+        char_level: 50i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        items: [
+            PobItemEntry { slot_name: "Body Armour", text: "Rarity: RARE\nTest Vest\nPlate Vest" },
+        ],
+    }
+    let st2 = PobStageSpec {
+        title: "Stage 2",
+        char_level: 80i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        items: [
+            PobItemEntry { slot_name: "Helmet", text: "Rarity: RARE\nTest Helm\nIron Helm" },
+            PobItemEntry { slot_name: "Weapon 1", text: "Rarity: UNIQUE\nAgnar\nQuarterstaff" },
+        ],
+        skills: [
+            PobSkillSpec {
+                name: "Agnar Strike",
+                gem_id: "Meta/AgnarStrike",
+                source: "Item:Agnar",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "Already Resolved",
+                gem_id: "Meta/Already",
+                source: "Item:99:Agnar",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "Default",
+                gem_id: "Meta/Default",
+                source: "Default Attack",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "From Tree",
+                gem_id: "Meta/Tree",
+                source: "Tree:50098",
+                slot: "Weapon 1",
+            },
+            PobSkillSpec {
+                name: "Missing Slot",
+                gem_id: "Meta/Miss",
+                source: "Item:Ghost",
+                slot: "Weapon 2",
+            },
+            PobSkillSpec {
+                name: "No Slot",
+                gem_id: "Meta/NoSlot",
+                source: "Item:Agnar",
+                slot: "",
+            },
+        ],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st1, st2], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.contains("<Item id=\"3\">\nRarity: UNIQUE\nAgnar\nQuarterstaff\n</Item>")
+    assert xml.contains("<Slot name=\"Weapon 1\" itemId=\"3\" />")
+    assert xml.contains("label=\"Agnar Strike\" source=\"Item:3:Agnar\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Already Resolved\" source=\"Item:99:Agnar\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Default\" source=\"Default Attack\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"From Tree\" source=\"Tree:50098\" slot=\"Weapon 1\"")
+    assert xml.contains("label=\"Missing Slot\" source=\"Item:Ghost\" slot=\"Weapon 2\"")
+    assert xml.contains("label=\"No Slot\" source=\"Item:Agnar\" set1=\"true\"")
+}
+
+test "W19A-11: cultivated The Adorned emits rare effect and penalty line" {
+    let cult = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "reduced_fire_dmg",
+        penalty_pct: 15i32,
+        mod_keys: ["effect_pct", "rare_effect_pct"],
+        mod_vals: [40.0, 60.0],
+    }
+    let cult_txt = format_pob2_jewel(cult, "Rare")
+    assert cult_txt.contains("60% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+    assert cult_txt.contains("15% reduced Fire Damage")
+    assert cult_txt.contains("Corrupted")
+    assert cult_txt.contains("Cultivated")
+    assert !cult_txt.contains("Corrupted Magic Jewels")
+    assert !cult_txt.contains("40% increased Effect")
+
+    let cult_zero_magic = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "flat_max_es",
+        penalty_pct: 18i32,
+        mod_keys: ["effect_pct", "rare_effect_pct"],
+        mod_vals: [0.0, 24.0],
+    }
+    let cult_es_txt = format_pob2_jewel(cult_zero_magic, "Rare")
+    assert cult_es_txt.contains("24% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+    assert cult_es_txt.contains("+18 to maximum Energy Shield")
+    assert !cult_es_txt.contains("Corrupted Magic Jewels")
+
+    let cult_neg_es = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "flat_max_es",
+        penalty_pct: -12i32,
+        mod_keys: ["effect_pct", "rare_effect_pct"],
+        mod_vals: [0.0, 19.0],
+    }
+    let cult_neg_es_txt = format_pob2_jewel(cult_neg_es, "Rare")
+    assert cult_neg_es_txt.contains("-12 to maximum Energy Shield")
+    assert !cult_neg_es_txt.contains("+-12")
+
+    let cult_minion = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "reduced_minion_dmg",
+        penalty_pct: 20i32,
+        mod_keys: ["effect_pct", "rare_effect_pct"],
+        mod_vals: [0.0, 29.0],
+    }
+    let cult_minion_txt = format_pob2_jewel(cult_minion, "Rare")
+    assert cult_minion_txt.contains("Minions deal 20% reduced Damage")
+
+    let cult_legacy = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        penalty_type: "cultivated",
+        mod_keys: ["effect_pct"],
+        mod_vals: [25.0],
+    }
+    let cult_legacy_txt = format_pob2_jewel(cult_legacy, "Rare")
+    assert cult_legacy_txt.contains("25% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+    assert cult_legacy_txt.contains("Cultivated")
+    assert !cult_legacy_txt.contains("cultivated:")
+
+    let std_ad = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned,
+        socket_nid: 2491i32,
+        name: "The Adorned",
+        base_name: "Diamond",
+        is_corrupted: true,
+        mod_keys: ["effect_pct"],
+        mod_vals: [85.0],
+    }
+    let std_txt = format_pob2_jewel(std_ad, "Rare")
+    assert std_txt.contains("85% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels")
+    assert !std_txt.contains("Corrupted Rare Jewels")
+    assert !std_txt.contains("Cultivated")
+}
+
+test "W19A-11: Split Personality reads keystone_name before skill_name and never invents Duelist" {
+    let sp_ks = sebbuild.poe_types.JewelRecord {
+        kind: .SplitPersonality,
+        socket_nid: 2491i32,
+        name: "Split Personality",
+        base_name: "Diamond",
+        is_corrupted: true,
+        keystone_name: "Sorceress",
+    }
+    let sp_ks_txt = format_pob2_jewel(sp_ks, "Rare")
+    assert sp_ks_txt.contains("Can Allocate Passive Skills from the Sorceress's starting point")
+    assert !sp_ks_txt.contains("Duelist")
+
+    let sp_both = sebbuild.poe_types.JewelRecord {
+        kind: .SplitPersonality,
+        socket_nid: 2491i32,
+        name: "Split Personality",
+        base_name: "Diamond",
+        is_corrupted: true,
+        keystone_name: "Sorceress",
+        skill_name: "Monk",
+    }
+    let sp_both_txt = format_pob2_jewel(sp_both, "Rare")
+    assert sp_both_txt.contains("Can Allocate Passive Skills from the Sorceress's starting point")
+    assert !sp_both_txt.contains("Monk")
+
+    let sp_fallback = sebbuild.poe_types.JewelRecord {
+        kind: .SplitPersonality,
+        socket_nid: 2491i32,
+        name: "Split Personality",
+        base_name: "Diamond",
+        is_corrupted: true,
+        skill_name: "Ranger",
+    }
+    let sp_fb_txt = format_pob2_jewel(sp_fallback, "Rare")
+    assert sp_fb_txt.contains("Can Allocate Passive Skills from the Ranger's starting point")
+    assert !sp_fb_txt.contains("Duelist")
+
+    let sp_empty = sebbuild.poe_types.JewelRecord {
+        kind: .SplitPersonality,
+        socket_nid: 2491i32,
+        name: "Split Personality",
+        base_name: "Diamond",
+        is_corrupted: true,
+    }
+    let sp_empty_txt = format_pob2_jewel(sp_empty, "Rare")
+    assert !sp_empty_txt.contains("Duelist")
+    assert !sp_empty_txt.contains("starting point")
+}
+
+test "W20A-11: affix-aware rarity for corrupted standard and Time-Lost jewels" {
+    // 1. Standard corrupted jewel with 2 prefixes -> Rarity: RARE (NOT MAGIC)
+    let std_2p = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["inc_attack", "inc_ele"],
+        mod_vals: [10.0, 12.0],
+    }
+    let std_2p_txt = format_pob2_jewel(std_2p, "Rare")
+    assert std_2p_txt.starts_with("Rarity: RARE\n")
+    assert !std_2p_txt.starts_with("Rarity: MAGIC\n")
+
+    // Standard corrupted jewel with 2 suffixes -> Rarity: RARE (NOT MAGIC)
+    let std_2s = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["attack_speed", "crit_multi"],
+        mod_vals: [4.0, 15.0],
+    }
+    let std_2s_txt = format_pob2_jewel(std_2s, "Rare")
+    assert std_2s_txt.starts_with("Rarity: RARE\n")
+
+    // 2. Standard corrupted jewel with 1 prefix + 1 suffix -> Rarity: MAGIC
+    let std_1p1s = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["inc_attack", "attack_speed"],
+        mod_vals: [10.0, 4.0],
+    }
+    let std_1p1s_txt = format_pob2_jewel(std_1p1s, "Rare")
+    assert std_1p1s_txt.starts_with("Rarity: MAGIC\nMagic Emerald\n")
+    let (_, note) = format_build_jewel_note(std_1p1s, "Rare", .En, ZhTwDict.empty())
+    assert note.contains("Magic Emerald") && !note.contains("Rare Emerald")
+
+    // 3. Time-Lost corrupted jewel with 1 prefix (small) + 1 suffix (notable) -> Rarity: MAGIC
+    let tl_1p1s = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        is_corrupted: true,
+        mod_keys: ["inc_fire", "inc_crit_dmg"],
+        mod_vals: [2.0, 8.0],
+        mod_targets: ["small", "notable"],
+    }
+    let tl_1p1s_txt = format_pob2_jewel(tl_1p1s, "Rare")
+    assert tl_1p1s_txt.starts_with("Rarity: MAGIC\n")
+
+    // Time-Lost corrupted jewel with 2 prefixes -> Rarity: RARE
+    let tl_2p = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        is_corrupted: true,
+        mod_keys: ["inc_fire", "inc_aoe"],
+        mod_vals: [2.0, 3.0],
+        mod_targets: ["small", "notable"],
+    }
+    let tl_2p_txt = format_pob2_jewel(tl_2p, "Rare")
+    assert tl_2p_txt.starts_with("Rarity: RARE\n")
+
+    // Time-Lost corrupted jewel with 3 mods (medium radius prefix + small prefix + Potency suffix) -> Rarity: RARE
+    let tl_3m = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        ring_name: "medium",
+        is_corrupted: true,
+        mod_keys: ["inc_cold", "small_effect_pct"],
+        mod_vals: [5.0, 20.0],
+        mod_targets: ["small", "small"],
+    }
+    let tl_3m_txt = format_pob2_jewel(tl_3m, "Rare")
+    assert tl_3m_txt.starts_with("Rarity: RARE\n")
+
+    // Time-Lost corrupted jewel with 1 prefix + Potency suffix (small radius) -> Rarity: MAGIC
+    let tl_pot = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        ring_name: "small",
+        is_corrupted: true,
+        mod_keys: ["inc_fire", "small_effect_pct"],
+        mod_vals: [2.0, 20.0],
+        mod_targets: ["small", "small"],
+    }
+    let tl_pot_txt = format_pob2_jewel(tl_pot, "Rare")
+    assert tl_pot_txt.starts_with("Rarity: MAGIC\n")
+
+    // Time-Lost corrupted jewel with desecrated target -> Rarity: RARE
+    let tl_des = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        is_corrupted: true,
+        mod_keys: ["inc_fire", "mana_cost_efficiency"],
+        mod_vals: [2.0, 3.0],
+        mod_targets: ["small", "desecrated"],
+    }
+    let tl_des_txt = format_pob2_jewel(tl_des, "Rare")
+    assert tl_des_txt.starts_with("Rarity: RARE\n")
+
+    // Time-Lost uncorrupted jewel with 1 prefix + 1 suffix -> Rarity: RARE (matches eval.blood)
+    let tl_uncorr = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Ruby",
+        base_name: "Ruby",
+        is_corrupted: false,
+        mod_keys: ["inc_fire", "inc_crit_dmg"],
+        mod_vals: [2.0, 8.0],
+        mod_targets: ["small", "notable"],
+    }
+    let tl_uncorr_txt = format_pob2_jewel(tl_uncorr, "Rare")
+    assert tl_uncorr_txt.starts_with("Rarity: RARE\n")
+
+    // Time-Lost vs StandardRare divergence: surpassing_chance_impale_extract
+    // Emerald.json: gen=1 (prefix); Time-Lost_Emerald.json: gen=2 (suffix)
+    let sr_impale_p = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 2491i32,
+        name: "Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["surpassing_chance_impale_extract", "inc_attack"],
+        mod_vals: [8.0, 10.0],
+    }
+    assert format_pob2_jewel(sr_impale_p, "Rare").starts_with("Rarity: RARE\n")
+
+    let tl_impale_s = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Emerald",
+        base_name: "Emerald",
+        is_corrupted: true,
+        mod_keys: ["surpassing_chance_impale_extract", "inc_attack"],
+        mod_vals: [3.0, 2.0],
+        mod_targets: ["notable", "small"],
+    }
+    assert format_pob2_jewel(tl_impale_s, "Rare").starts_with("Rarity: MAGIC\n")
+}
+
+test "W24A-11 R20 Code 4 #2: all Time-Lost desecrated keys and aliases format with canonical PoE2 1.0+ wording" {
+    let en_dict = ZhTwDict.empty()
+
+    // All 12 canonical Time-Lost desecrated keys verified against
+    // data/poe2db_1.0/mods_json/Time-Lost_{Ruby,Emerald,Sapphire,Diamond}_desecrated.json
+    let canonical_cases: [(str, f64, str); 12] = [
+        ("armour_evasion_energy_shield", 3.0, "3% increased Global Armour, Evasion and Energy Shield"),
+        ("charm_charges_per_second", 0.1, "Charms gain 0.1 charges per Second"),
+        ("damage_recoup_life", 1.0, "1% of Damage taken Recouped as Life"),
+        ("damage_recoup_mana", 1.0, "1% of Damage taken Recouped as Mana"),
+        ("hit_critical", 5.0, "Hits have 5% reduced Critical Hit Chance against you"),
+        ("life", 1.0, "1% increased maximum Life"),
+        ("life_flask_charges_per_s", 0.1, "Life Flasks gain 0.1 charges per Second"),
+        ("mana_cost_efficiency", 3.0, "3% increased Mana Cost Efficiency"),
+        ("mana_flask_charges_per_s", 0.1, "Mana Flasks gain 0.1 charges per Second"),
+        ("mana_pct", 1.0, "1% increased maximum Mana"),
+        ("mom_pct", 1.0, "1% of Damage is taken from Mana before Life"),
+        ("regenerate_life", 0.15, "Regenerate 0.15% of maximum Life per second"),
+    ]
+    for case in canonical_cases {
+        let key = case.0
+        let val = case.1
+        let expected_stat = case.2
+        let expected_line = "{desecrated}Notable Passive Skills in Radius also grant ${expected_stat}"
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: .TimeLost,
+            socket_nid: 2491i32,
+            name: "Time-Lost Diamond",
+            base_name: "Time-Lost Diamond",
+            mod_keys: [key.clone()],
+            mod_vals: [val],
+            mod_targets: ["desecrated"],
+        }
+        let xml = format_pob2_jewel(jw, "Rare")
+        assert count_exact_line(xml, expected_line) == 1u64
+        assert !xml.contains("${key} +")
+        if key.contains("_") {
+            assert !xml.contains(key)
+        }
+        let (_, note_en) = format_build_jewel_note(jw, "Rare", .En, en_dict)
+        assert count_exact_line(note_en, expected_line) == 1u64
+        assert !note_en.contains("${key} +")
+        if key.contains("_") {
+            assert !note_en.contains(key)
+        }
+    }
+
+    // All 12 alias keys from poe_jewels/pools.blood canonical_time_lost_desecrated_key
+    let alias_cases: [(str, f64, str); 12] = [
+        ("charm_charges_per_s", 0.1, "Charms gain 0.1 charges per Second"),
+        ("life_flask_charges_per_second", 0.1, "Life Flasks gain 0.1 charges per Second"),
+        ("mana_flask_charges_per_second", 0.1, "Mana Flasks gain 0.1 charges per Second"),
+        ("life_regen_pct", 0.1, "Regenerate 0.1% of maximum Life per second"),
+        ("recoup_life_pct", 1.0, "1% of Damage taken Recouped as Life"),
+        ("life_recoup", 1.0, "1% of Damage taken Recouped as Life"),
+        ("recoup_mana_pct", 1.0, "1% of Damage taken Recouped as Mana"),
+        ("mana_recoup", 1.0, "1% of Damage taken Recouped as Mana"),
+        ("inc_life", 1.0, "1% increased maximum Life"),
+        ("life_pct", 1.0, "1% increased maximum Life"),
+        ("inc_mana", 1.0, "1% increased maximum Mana"),
+        ("mana", 1.0, "1% increased maximum Mana"),
+    ]
+    for case in alias_cases {
+        let key = case.0
+        let val = case.1
+        let expected_stat = case.2
+        let expected_line = "{desecrated}Notable Passive Skills in Radius also grant ${expected_stat}"
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: .TimeLost,
+            socket_nid: 2491i32,
+            name: "Time-Lost Sapphire",
+            base_name: "Time-Lost Sapphire",
+            mod_keys: [key.clone()],
+            mod_vals: [val],
+            mod_targets: ["desecrated"],
+        }
+        let xml = format_pob2_jewel(jw, "Rare")
+        assert count_exact_line(xml, expected_line) == 1u64
+        assert !xml.contains("${key} +")
+        if key.contains("_") {
+            assert !xml.contains(key)
+        }
+    }
+
+    // Legacy empty mod_targets infers notable for desecrated keys and regular Time-Lost minion_crit_chance
+    let tl_legacy = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 2491i32,
+        name: "Time-Lost Sapphire",
+        base_name: "Time-Lost Sapphire",
+        mod_keys: ["mana_pct", "minion_crit_chance"],
+        mod_vals: [1.0, 8.0],
+        mod_targets: [],
+    }
+    let xml_legacy = format_pob2_jewel(tl_legacy, "Rare")
+    assert count_exact_line(xml_legacy, "Notable Passive Skills in Radius also grant 1% increased maximum Mana") == 1u64
+    assert count_exact_line(xml_legacy, "Notable Passive Skills in Radius also grant Minions have 8% increased Critical Hit Chance") == 1u64
+    assert !xml_legacy.contains("mana_pct")
+    assert !xml_legacy.contains("minion_crit_chance")
+}
+
+test "W25A-05 R21 Code 4 #1: Heart of the Well formats all 73 mods and aliases with canonical PoE2 1.0+ wording" {
+    let prefix_cases: [(str, f64, str); 35] = [
+        ("aggravate_bleeding_chance", 8.0, "8% chance to Aggravate Bleeding on targets you Hit with Attacks"),
+        ("all_max_ele_res", 1.0, "+1% to all Maximum Elemental Resistances"),
+        ("armour_body_armour", 50.0, "50% increased Armour from Equipped Body Armour"),
+        ("attack_speed_presence", 7.0, "7% increased Attack Speed while a Rare or Unique Enemy is in your Presence"),
+        ("charm_effect", 20.0, "Charms applied to you have 20% increased Effect"),
+        ("charm_free_trigger_chance", 12.0, "12% chance when a Charm is used to use another Charm without consuming Charges"),
+        ("charm_recover_mana", 8.0, "Recover 8% of maximum Mana when a Charm is used"),
+        ("cooldown_recovery", 14.0, "14% increased Cooldown Recovery Rate"),
+        ("culling_strike_threshold", 20.0, "20% increased Culling Strike Threshold"),
+        ("damage_companion_presence", 18.0, "18% increased Damage while your Companion is in your Presence"),
+        ("es_body_armour", 55.0, "55% increased Energy Shield from Equipped Body Armour"),
+        ("evasion_body_armour", 45.0, "45% increased Evasion Rating from Equipped Body Armour"),
+        ("exposure_effect", 22.0, "22% increased Exposure Effect"),
+        ("extra_chaos", 10.0, "Gain 10% of Damage as Extra Chaos Damage"),
+        ("extra_cold", 11.0, "Gain 11% of Damage as Extra Cold Damage"),
+        ("extra_fire", 12.0, "Gain 12% of Damage as Extra Fire Damage"),
+        ("extra_lightning", 13.0, "Gain 13% of Damage as Extra Lightning Damage"),
+        ("ice_crystal_life", 50.0, "50% increased Ice Crystal Life"),
+        ("instant_leech", 12.0, "12% of Leech is Instant"),
+        ("life_regen_after_flask", 1.5, "Regenerate 1.5% of maximum Life per Second if you've used a Life Flask in the past 10 seconds"),
+        ("lightning_lucky", 20.0, "20% chance for Lightning Damage with Hits to be Lucky"),
+        ("mana_cost_efficiency", 12.0, "12% increased Mana Cost Efficiency"),
+        ("mana_regen_moving", 25.0, "25% increased Mana Regeneration Rate while moving"),
+        ("minions_life_as_extra_es", 12.0, "Minions gain 12% of their maximum Life as Extra maximum Energy Shield"),
+        ("minions_life_regen", 2.0, "Minions Regenerate 2% of maximum Life per second"),
+        ("minions_revive_speed", 8.0, "Minions Revive 8% faster"),
+        ("phys_prevented_recouped_life", 7.0, "7% of Physical Damage prevented Recouped as Life"),
+        ("phys_thorns_from_body_armour", 5.0, "Gain Physical Thorns damage equal to 5% of Item Armour on Equipped Body Armour"),
+        ("recoup_speed", 10.0, "10% increased speed of Recoup Effects"),
+        ("recover_life_on_poisoned_kill", 3.0, "Recover 3% of maximum Life on Killing a Poisoned Enemy"),
+        ("skill_effect_duration", 12.0, "12% increased Skill Effect Duration"),
+        ("skill_speed", 6.0, "6% increased Skill Speed"),
+        ("surpassing_pierce_chance", 40.0, "+40% Surpassing chance to Pierce a target"),
+        ("thorns_crit_chance", 3.0, "+3% to Thorns Critical Hit Chance"),
+        ("trigger_refund_half_energy", 9.0, "9% chance for Trigger skills to refund half of Energy Spent"),
+    ]
+    for c in prefix_cases {
+        let got = format_heart_of_the_well_mod_line(c.0, c.1)
+        assert got == c.2
+        assert !got.contains("${c.0} +")
+        assert !got.contains(c.0)
+    }
+
+    let suffix_cases: [(str, f64, str); 38] = [
+        ("ailment_chance", 6.0, "6% increased chance to inflict Ailments"),
+        ("attack_speed", 3.0, "3% increased Attack Speed"),
+        ("bleed_chance", 8.0, "8% chance to inflict Bleeding"),
+        ("cast_speed", 2.0, "2% increased Cast Speed"),
+        ("cooldown_recovery_suffix", 3.0, "3% increased Cooldown Recovery Rate"),
+        ("crit_chance", 6.0, "6% increased Critical Hit Chance"),
+        ("crit_damage_bonus", 9.0, "9% increased Critical Damage Bonus"),
+        ("damage_recouped_as_life", 3.0, "3% of Damage taken Recouped as Life"),
+        ("damage_taken_from_mana", 2.0, "2% of Damage is taken from Mana before Life"),
+        ("damaging_ailments_faster", 3.0, "Damaging Ailments deal damage 3% faster"),
+        ("debuffs_expire_faster", 6.0, "Debuffs on you expire 6% faster"),
+        ("ele_ailment_threshold", 9.0, "9% increased Elemental Ailment Threshold"),
+        ("es_to_ailment_threshold", 7.0, "Add 7% of maximum Energy Shield to your Ailment Threshold"),
+        ("es_to_stun_threshold", 8.0, "Add 8% of maximum Energy Shield to your Stun Threshold"),
+        ("flask_charges_gained", 6.0, "6% increased Flask Charges gained"),
+        ("flask_duration", 7.0, "7% increased Flask Effect Duration"),
+        ("life_regen_rate", 9.0, "9% increased Life Regeneration rate"),
+        ("mana_cost_converted_to_life", 2.0, "2% of Skill Mana Costs Converted to Life Costs"),
+        ("mana_regen_rate", 6.0, "6% increased Mana Regeneration Rate"),
+        ("max_cold_res", 1.0, "+1% to Maximum Cold Resistance"),
+        ("max_fire_res", 1.0, "+1% to Maximum Fire Resistance"),
+        ("max_lightning_res", 1.0, "+1% to Maximum Lightning Resistance"),
+        ("minions_all_ele_res", 4.0, "Minions have +4% to all Elemental Resistances"),
+        ("minions_attack_cast_speed", 3.0, "Minions have 3% increased Attack and Cast Speed"),
+        ("minions_crit_chance", 9.0, "Minions have 9% increased Critical Hit Chance"),
+        ("minions_pdr", 8.0, "Minions have 8% additional Physical Damage Reduction"),
+        ("movement_speed", 2.0, "2% increased Movement Speed"),
+        ("poison_chance", 7.0, "7% chance to Poison on Hit"),
+        ("rage_on_melee_hit", 1.0, "Gain 1 Rage on Melee Hit"),
+        ("rage_when_hit", 2.0, "Gain 2 Rage when Hit by an Enemy"),
+        ("recover_life_on_kill", 2.0, "Recover 2% of maximum Life on Kill"),
+        ("recover_mana_on_kill", 2.0, "Recover 2% of maximum Mana on Kill"),
+        ("reduced_slow_potency", 8.0, "8% reduced Slowing Potency of Debuffs on You"),
+        ("skill_effect_duration_suffix", 5.0, "5% increased Skill Effect Duration"),
+        ("spell_crit_chance", 6.0, "6% increased Critical Hit Chance for Spells"),
+        ("spell_crit_damage_bonus", 10.0, "10% increased Critical Spell Damage Bonus"),
+        ("stun_buildup", 9.0, "9% increased Stun Buildup"),
+        ("stun_threshold", 8.0, "8% increased Stun Threshold"),
+    ]
+    for c in suffix_cases {
+        let got = format_heart_of_the_well_mod_line(c.0, c.1)
+        assert got == c.2
+        assert !got.contains("${c.0} +")
+        assert !got.contains(c.0)
+    }
+
+    let alias_cases: [(str, f64, str); 17] = [
+        ("extra_light", 12.0, "Gain 12% of Damage as Extra Lightning Damage"),
+        ("ailment_chance_inc", 6.0, "6% increased chance to inflict Ailments"),
+        ("culling_strike_threshold_inc", 20.0, "20% increased Culling Strike Threshold"),
+        ("recoup_life_pct", 3.0, "3% of Damage taken Recouped as Life"),
+        ("faster_debuff_expiry_pct", 6.0, "Debuffs on you expire 6% faster"),
+        ("ele_ailment_threshold_inc", 9.0, "9% increased Elemental Ailment Threshold"),
+        ("minion_all_ele_res", 4.0, "Minions have +4% to all Elemental Resistances"),
+        ("minion_attack_speed", 3.0, "Minions have 3% increased Attack and Cast Speed"),
+        ("minion_pdr_pct", 8.0, "Minions have 8% additional Physical Damage Reduction"),
+        ("poison_chance_pct", 7.0, "7% chance to Poison on Hit"),
+        ("recoup_speed_inc", 10.0, "10% increased speed of Recoup Effects"),
+        ("mana_on_kill_pct", 2.0, "Recover 2% of maximum Mana on Kill"),
+        ("reduced_slow_potency_pct", 8.0, "8% reduced Slowing Potency of Debuffs on You"),
+        ("spell_crit_chance_inc", 6.0, "6% increased Critical Hit Chance for Spells"),
+        ("spell_crit_dmg_bonus", 10.0, "10% increased Critical Spell Damage Bonus"),
+        ("stun_buildup_inc", 9.0, "9% increased Stun Buildup"),
+        ("stun_threshold_inc", 8.0, "8% increased Stun Threshold"),
+    ]
+    for c in alias_cases {
+        let got = format_heart_of_the_well_mod_line(c.0, c.1)
+        assert got == c.2
+        assert !got.contains(c.0)
+    }
+
+    let hotw = sebbuild.poe_types.JewelRecord {
+        kind: .HeartOfTheWell,
+        socket_nid: 2491i32,
+        name: "Heart of the Well",
+        base_name: "Diamond",
+        mod_keys: ["extra_fire", "all_max_ele_res", "crit_damage_bonus", "extra_light"],
+        mod_vals: [12.0, 1.0, 9.0, 11.0],
+    }
+    let xml = format_pob2_jewel(hotw, "Rare")
+    assert count_exact_line(xml, "Gain 12% of Damage as Extra Fire Damage") == 1u64
+    assert count_exact_line(xml, "+1% to all Maximum Elemental Resistances") == 1u64
+    assert count_exact_line(xml, "9% increased Critical Damage Bonus") == 1u64
+    assert count_exact_line(xml, "Gain 11% of Damage as Extra Lightning Damage") == 1u64
+    assert !xml.contains("extra_fire")
+    assert !xml.contains("all_max_ele_res")
+    assert !xml.contains("crit_damage_bonus")
+    assert !xml.contains("extra_light")
+}
+
+test "forced EHP probe leads with a compatible group when both attacks use the other set" {
+    for ws in [1i32, 2i32] {
+        let other = (3i32 - ws).to_u8()
+        let skills = [
+            PobSkillSpec { name: "Shadow Assault", gem_id: "Shadow", weapon_sets_mask: other, is_primary_eligible: true },
+            PobSkillSpec { name: "Dagger Stab", gem_id: "Stab", weapon_sets_mask: other, is_primary_eligible: true },
+            PobSkillSpec { name: "Herald of Chayula", gem_id: "Herald", weapon_sets_mask: 3u8, is_primary_eligible: false },
+        ]
+        let probe = select_ordered_pob_skills(skills, ws)
+        assert probe.len() == 3u64
+        assert probe[0].name == "Herald of Chayula" && probe[0].weapon_sets_mask == 3u8
+        assert probe[1].weapon_sets_mask == other && probe[2].weapon_sets_mask == other
+        let normal = select_ordered_pob_skills(skills, 0i32)
+        assert normal[0].is_primary_eligible && normal[0].weapon_sets_mask == other
+    }
+}
+
+test "W25A-05 R21 Code 4 #4: forced WS XML preserves original skill masks when no compatible primary exists" {
+    let opts = PobXmlOptions {
+        class_name: "Duelist",
+        ascend_class_name: "Slayer",
+        num_weapon_sets: 2i32,
+    }
+
+    // Only primary skill is WS1-only (Skewer with Sword on WS1, Dagger on WS2), force WS2
+    let st_ws1_only = PobStageSpec {
+        title: "WS2 Forced",
+        char_level: 85i32,
+        class_id: 4i32,
+        ascend_class_id: 1i32,
+        force_ws: 2i32,
+        use_second_weapon_set: true,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Skewer",
+                gem_id: "Meta/Skewer",
+                weapon_sets_mask: 1u8,
+                is_primary_eligible: true,
+                enabled: true,
+            },
+        ],
+    }
+    let xml1 = match build_pob2_xml_with_weapon_sets([st_ws1_only], opts) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+    assert !xml1.is_empty()
+    assert xml1.contains("label=\"Skewer\" set1=\"true\" set2=\"false\"")
+    assert !xml1.contains("label=\"Skewer\" set1=\"false\" set2=\"true\"")
+
+    // Non-primary WS1+WS2 buff before WS1-only primary with force WS2: both keep original masks
+    let st_buff_first = PobStageSpec {
+        title: "Buff First",
+        char_level: 85i32,
+        class_id: 4i32,
+        ascend_class_id: 1i32,
+        force_ws: 2i32,
+        use_second_weapon_set: true,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Herald of Ice",
+                gem_id: "Meta/HeraldOfIce",
+                weapon_sets_mask: 3u8,
+                is_primary_eligible: false,
+                enabled: true,
+            },
+            PobSkillSpec {
+                name: "Skewer",
+                gem_id: "Meta/Skewer",
+                weapon_sets_mask: 1u8,
+                is_primary_eligible: true,
+                enabled: true,
+            },
+        ],
+    }
+    let xml2 = match build_pob2_xml_with_weapon_sets([st_buff_first], opts) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+    assert !xml2.is_empty()
+    assert xml2.contains("label=\"Herald of Ice\" set1=\"true\" set2=\"true\"")
+    assert xml2.contains("label=\"Skewer\" set1=\"true\" set2=\"false\"")
+
+    // Symmetric: WS2-only primary with force WS1 preserves set1="false" set2="true"
+    let st_ws2_only = PobStageSpec {
+        title: "WS1 Forced",
+        char_level: 85i32,
+        class_id: 4i32,
+        ascend_class_id: 1i32,
+        force_ws: 1i32,
+        use_second_weapon_set: false,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Dagger Strike",
+                gem_id: "Meta/DaggerStrike",
+                weapon_sets_mask: 2u8,
+                is_primary_eligible: true,
+                enabled: true,
+            },
+        ],
+    }
+    let xml3 = match build_pob2_xml_with_weapon_sets([st_ws2_only], opts) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+    assert !xml3.is_empty()
+    assert xml3.contains("label=\"Dagger Strike\" set1=\"false\" set2=\"true\"")
+
+    // Compatible WS2 primary still gets forced exclusively onto set2
+    let st_compat = PobStageSpec {
+        title: "Compat WS2",
+        char_level: 85i32,
+        class_id: 4i32,
+        ascend_class_id: 1i32,
+        force_ws: 2i32,
+        use_second_weapon_set: true,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Dual Strike",
+                gem_id: "Meta/DualStrike",
+                weapon_sets_mask: 3u8,
+                is_primary_eligible: true,
+                enabled: true,
+            },
+        ],
+    }
+    let xml4 = match build_pob2_xml_with_weapon_sets([st_compat], opts) {
+        .Ok(x) => x,
+        .Err(_) => "",
+    }
+    assert !xml4.is_empty()
+    assert xml4.contains("label=\"Dual Strike\" set1=\"false\" set2=\"true\"")
+}
+
+test "W25A-05 R21 Code 4 #6: Pale Sovereign's Demand translates all 97 affinity names to official zh_TW" {
+    let zh_sample = "{\"uniques\":{\"Pale Sovereign's Demand\":\"蒼白君主的號令\"},\"bases\":{\"Diamond\":\"鑽石\"},\"granted_skills\":{\"Purity of Fire\":\"火焰淨化\"}}"
+    let zh_dict = ZhTwDict.load_from_json(zh_sample)?
+    let cases: [(str, str); 97] = [
+        ("lesser molten affinity", "低階熔火親和"),
+        ("lesser glacial affinity", "低階冰川親和"),
+        ("lesser fulmination affinity", "低階雷鳴親和"),
+        ("lesser entropy affinity", "低階熵滅親和"),
+        ("lesser impact affinity", "低階衝擊親和"),
+        ("lesser leadership affinity", "低階領導親和"),
+        ("lesser vitae affinity", "低階生命親和"),
+        ("lesser anima affinity", "低階靈魂親和"),
+        ("lesser resilience affinity", "低階韌性親和"),
+        ("lesser elusion affinity", "低階閃避親和"),
+        ("lesser aegis affinity", "低階神盾親和"),
+        ("lesser menace affinity", "低階威脅親和"),
+        ("lesser agility affinity", "低階敏捷親和"),
+        ("lesser influence affinity", "低階影響親和"),
+        ("lesser assault affinity", "低階突襲親和"),
+        ("lesser arcana affinity", "低階奧術親和"),
+        ("lesser defiance affinity", "低階不屈親和"),
+        ("lesser wasting affinity", "低階凋零親和"),
+        ("lesser bewitchment affinity", "低階巫幻親和"),
+        ("moderate molten affinity", "中階熔火親和"),
+        ("moderate scorching affinity", "中階灼熱親和"),
+        ("moderate infernal affinity", "中階煉獄親和"),
+        ("moderate glacial affinity", "中階冰川親和"),
+        ("moderate arctic affinity", "中階極地親和"),
+        ("moderate gelid affinity", "中階冰冷親和"),
+        ("moderate fulmination affinity", "中階雷鳴親和"),
+        ("moderate static affinity", "中階靜電親和"),
+        ("moderate charged affinity", "中階充能親和"),
+        ("moderate entropy affinity", "中階熵滅親和"),
+        ("moderate viscera affinity", "中階內臟親和"),
+        ("moderate lancing affinity", "中階貫穿親和"),
+        ("moderate subdual affinity", "中階制服親和"),
+        ("moderate crushing affinity", "中階粉碎親和"),
+        ("moderate osteomancy affinity", "中階骨術親和"),
+        ("moderate root affinity", "中階根源親和"),
+        ("moderate leadership affinity", "中階領導親和"),
+        ("moderate horde affinity", "中階群體親和"),
+        ("moderate bond affinity", "中階羈絆親和"),
+        ("moderate adjuration affinity", "中階懇求親和"),
+        ("moderate vitae affinity", "中階生命親和"),
+        ("moderate thirst affinity", "中階渴望親和"),
+        ("moderate hunger affinity", "中階飢餓親和"),
+        ("moderate sanguimancy affinity", "中階血術親和"),
+        ("moderate anima affinity", "中階靈魂親和"),
+        ("moderate welling affinity", "中階湧動親和"),
+        ("moderate satiety affinity", "中階飽足親和"),
+        ("moderate resilience affinity", "中階韌性親和"),
+        ("moderate elusion affinity", "中階閃避親和"),
+        ("moderate aegis affinity", "中階神盾親和"),
+        ("moderate initiative affinity", "中階先手親和"),
+        ("moderate marksman affinity", "中階射手親和"),
+        ("moderate reaper affinity", "中階收割親和"),
+        ("moderate skulking affinity", "中階潛行親和"),
+        ("moderate agility affinity", "中階敏捷親和"),
+        ("moderate tumble affinity", "中階翻滾親和"),
+        ("moderate alacrity affinity", "中階迅捷親和"),
+        ("moderate influence affinity", "中階影響親和"),
+        ("moderate vigour affinity", "中階活力親和"),
+        ("moderate morale affinity", "中階士氣親和"),
+        ("moderate enhancement affinity", "中階強化親和"),
+        ("moderate bastion affinity", "中階堡壘親和"),
+        ("moderate berserk affinity", "中階狂暴親和"),
+        ("moderate flow affinity", "中階流動親和"),
+        ("moderate boast affinity", "中階誇耀親和"),
+        ("moderate monument affinity", "中階豐碑親和"),
+        ("moderate siege affinity", "中階攻城親和"),
+        ("moderate slinger affinity", "中階投擲親和"),
+        ("moderate idolatry affinity", "中階偶像親和"),
+        ("moderate principle affinity", "中階原則親和"),
+        ("moderate dispersion affinity", "中階消散親和"),
+        ("moderate insulation affinity", "中階絕緣親和"),
+        ("moderate conduction affinity", "中階傳導親和"),
+        ("moderate order affinity", "中階秩序親和"),
+        ("moderate virulence affinity", "中階劇毒親和"),
+        ("moderate anemia affinity", "中階貧血親和"),
+        ("moderate bewitchment affinity", "中階巫幻親和"),
+        ("moderate ruination affinity", "中階毀滅親和"),
+        ("moderate liturgy affinity", "中階禮儀親和"),
+        ("greater molten affinity", "高階熔火親和"),
+        ("greater glacial affinity", "高階冰川親和"),
+        ("greater fulmination affinity", "高階雷鳴親和"),
+        ("greater entropy affinity", "高階熵滅親和"),
+        ("greater impact affinity", "高階衝擊親和"),
+        ("greater leadership affinity", "高階領導親和"),
+        ("greater vitae affinity", "高階生命親和"),
+        ("greater anima affinity", "高階靈魂親和"),
+        ("greater resilience affinity", "高階韌性親和"),
+        ("greater elusion affinity", "高階閃避親和"),
+        ("greater aegis affinity", "高階神盾親和"),
+        ("greater menace affinity", "高階威脅親和"),
+        ("greater agility affinity", "高階敏捷親和"),
+        ("greater influence affinity", "高階影響親和"),
+        ("greater assault affinity", "高階突襲親和"),
+        ("greater arcana affinity", "高階奧術親和"),
+        ("greater defiance affinity", "高階不屈親和"),
+        ("greater wasting affinity", "高階凋零親和"),
+        ("greater bewitchment affinity", "高階巫幻親和"),
+    ]
+    for c in cases {
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: .PaleSovereignsDemand,
+            socket_nid: 2491i32,
+            name: "Pale Sovereign's Demand",
+            base_name: "Diamond",
+            notables: [c.0.clone()],
+        }
+        let (_, zh_note) = format_build_jewel_note(jw, "Rare", .ZhTw, zh_dict)
+        assert count_exact_line(zh_note, "賦予 ${c.1}") == 1u64
+        assert !ascii_lower_str(zh_note).contains("affinity")
+    }
+
+    // Title-case affinity input also translates cleanly
+    let jw_tc = sebbuild.poe_types.JewelRecord {
+        kind: .PaleSovereignsDemand,
+        socket_nid: 2491i32,
+        name: "Pale Sovereign's Demand",
+        base_name: "Diamond",
+        notables: ["Lesser Anima Affinity", "Moderate Bond Affinity", "Greater Molten Affinity"],
+    }
+    let (_, zh_tc) = format_build_jewel_note(jw_tc, "Rare", .ZhTw, zh_dict)
+    assert count_exact_line(zh_tc, "賦予 低階靈魂親和") == 1u64
+    assert count_exact_line(zh_tc, "賦予 中階羈絆親和") == 1u64
+    assert count_exact_line(zh_tc, "賦予 高階熔火親和") == 1u64
+    assert !ascii_lower_str(zh_tc).contains("affinity")
+}
+
+test "W25A-05 R21 MAA 2/3 #3: Bejewelled items suppress stale Sockets line when augments are empty" {
+    let empty_augs: [str] = []
+    let empty_imps: [str] = []
+
+    // 1. Bejewelled in base_implicits
+    let it_base_imp = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Blade",
+        base_name: "Claymore",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        augments: [],
+    }
+    let out1 = format_unified_pob_item(it_base_imp, ["Bejewelled"], empty_augs, 1.0)
+    assert !out1.contains("Sockets:")
+
+    // 2. Bejewelled in implicit_lines_override
+    let it_override = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Blade",
+        base_name: "Claymore",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        implicit_lines_override: ["Bejewelled"],
+        augments: [],
+    }
+    let out2 = format_unified_pob_item(it_override, empty_imps, empty_augs, 1.0)
+    assert !out2.contains("Sockets:")
+
+    // 3. Bejewelled in affixes
+    let it_aff = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Blade",
+        base_name: "Claymore",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        affixes: [
+            sebbuild.poe_types.ValidatedAffix {
+                table: "explicit",
+                mod_name: "Bej",
+                is_prefix: true,
+                level: 54i32,
+                families: [],
+                values: [],
+                text: "Bejewelled",
+            },
+        ],
+        augments: [],
+    }
+    let out3 = format_unified_pob_item(it_aff, empty_imps, empty_augs, 1.0)
+    assert !out3.contains("Sockets:")
+
+    // 4. Bejewelled in unique_lines
+    let it_uniq = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Test Unique",
+        base_name: "Claymore",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        unique_lines: ["Bejewelled"],
+        augments: [],
+    }
+    let out4 = format_unified_pob_item(it_uniq, empty_imps, empty_augs, 1.0)
+    assert !out4.contains("Sockets:")
+
+    // 5. Known Bejewelled base name with empty implicits
+    let it_base_name = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Test Twilight",
+        base_name: "Twilight Longsword",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        augments: [],
+    }
+    let out5 = format_unified_pob_item(it_base_name, empty_imps, empty_augs, 1.0)
+    assert !out5.contains("Sockets:")
+
+    // 6. Non-Bejewelled item keeps its Sockets: S S line
+    let it_normal = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Normal Blade",
+        base_name: "Bastard Sword",
+        ilvl: 80i32,
+        socket_count: 2i32,
+        augments: [],
+    }
+    let out6 = format_unified_pob_item(it_normal, empty_imps, empty_augs, 1.0)
+    assert out6.contains("Sockets: S S")
+}
+
+test "W26A-07 R22 Code 4 #1: Undying Hate formats all 18 desecrated mods canonically in EN and zh_TW with zero raw keys" {
+    let keys = [
+        "attr_all_attributes",
+        "attr_dexterity",
+        "attr_intelligence",
+        "attr_strength",
+        "attr_tribute",
+        "small_armour",
+        "small_attack_damage",
+        "small_chaos_damage",
+        "small_ele_ailment_threshold",
+        "small_elemental_damage",
+        "small_energy_shield",
+        "small_evasion",
+        "small_life_regen_rate",
+        "small_mana_regen_rate",
+        "small_minion_damage",
+        "small_physical_damage",
+        "small_spell_damage",
+        "small_stun_threshold",
+    ]
+    let vals = [
+        3.0f64, 6.0, 7.0, 6.0, 4.0,
+        3.0, 4.0, 5.0, 6.0, 4.0,
+        2.0, 4.0, 3.0, 2.0, 5.0,
+        4.0, 3.0, 6.0,
+    ]
+    let exp_en = [
+        "Conquered Attribute Passive Skills also grant +3 to all Attributes",
+        "Conquered Attribute Passive Skills also grant +6 to Dexterity",
+        "Conquered Attribute Passive Skills also grant +7 to Intelligence",
+        "Conquered Attribute Passive Skills also grant +6 to Strength",
+        "Conquered Attribute Passive Skills also grant +4 to Tribute",
+        "Conquered Small Passive Skills also grant 3% increased Armour",
+        "Conquered Small Passive Skills also grant 4% increased Attack damage",
+        "Conquered Small Passive Skills also grant 5% increased Chaos damage",
+        "Conquered Small Passive Skills also grant 6% increased Elemental Ailment Threshold",
+        "Conquered Small Passive Skills also grant 4% increased Elemental Damage",
+        "Conquered Small Passive Skills also grant 2% increased Energy Shield",
+        "Conquered Small Passive Skills also grant 4% increased Evasion Rating",
+        "Conquered Small Passive Skills also grant 3% increased Life Regeneration rate",
+        "Conquered Small Passive Skills also grant 2% increased Mana Regeneration rate",
+        "Conquered Small Passive Skills also grant Minions deal 5% increased damage",
+        "Conquered Small Passive Skills also grant 4% increased Physical damage",
+        "Conquered Small Passive Skills also grant 3% increased Spell damage",
+        "Conquered Small Passive Skills also grant 6% increased Stun Threshold",
+    ]
+    let exp_zh = [
+        "被征服的能力值天賦也會賦予+3全部能力值",
+        "被征服的能力值天賦也會賦予+6敏捷",
+        "被征服的能力值天賦也會賦予+7智慧",
+        "被征服的能力值天賦也會賦予+6力量",
+        "被征服的能力值天賦技能也會賦予+4貢禮",
+        "被征服的小型天賦也會賦予增加3%護甲值",
+        "被征服的小型天賦也會賦予增加4%攻擊傷害",
+        "被征服的小型天賦也會賦予增加5%混沌傷害",
+        "被征服的小型天賦也會賦予增加6%元素異常狀態門檻",
+        "被征服的小型天賦也會賦予增加4%元素傷害",
+        "被征服的小型天賦也會賦予增加2%能量護盾",
+        "被征服的小型天賦也會賦予增加4%閃避值",
+        "被征服的小型天賦也會賦予增加3%生命回復率",
+        "被征服的小型天賦也會賦予增加2%魔力回復率",
+        "被征服的小型天賦也會賦予召喚物增加5%造成的傷害",
+        "被征服的小型天賦也會賦予增加4%物理傷害",
+        "被征服的小型天賦也會賦予增加3%法術傷害",
+        "被征服的小型天賦也會賦予增加6%暈眩門檻",
+    ]
+    assert keys.len() == 18u64
+    for i in 0u64..18u64 {
+        let got_en = format_undying_hate_mod_line(keys[i], vals[i])
+        assert got_en == exp_en[i]
+        assert !got_en.contains(keys[i])
+        if keys[i].starts_with("attr_") {
+        }
+    }
+
+    let dict = ZhTwDict.empty()
+    let mk_vec = Vec.new<str>()
+    let mv_vec = Vec.new<f64>()
+    for i in 0u64..18u64 {
+        mk_vec.push(keys[i].clone())
+        mv_vec.push(vals[i])
+    }
+    let uh_all = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        leader: "Amanamu",
+        seed: 19643i32,
+        mod_keys: mk_vec,
+        mod_vals: mv_vec,
+    }
+    let xml_item = format_pob2_jewel(uh_all, "Rare")
+    let xml_ilvl = format_pob2_jewel_with_ilvl(uh_all, 81i32)
+    let (_, note_en) = format_build_jewel_note(uh_all, "Rare", .En, dict)
+    let (_, note_zh) = format_build_jewel_note(uh_all, "Rare", .ZhTw, dict)
+    for i in 0u64..18u64 {
+        assert xml_item.contains(exp_en[i])
+        assert xml_ilvl.contains(exp_en[i])
+        assert note_en.contains(exp_en[i])
+        assert note_zh.contains(exp_zh[i])
+        assert !xml_item.contains(keys[i])
+        assert !xml_ilvl.contains(keys[i])
+        assert !note_en.contains(keys[i])
+        assert !note_zh.contains(keys[i])
+    }
+    // Realistic 4-mod Undying Hate jewel spot-check
+    let uh_4 = sebbuild.poe_types.JewelRecord {
+        kind: .UndyingHate,
+        socket_nid: 2491i32,
+        name: "Undying Hate",
+        base_name: "Timeless Jewel",
+        leader: "Tecrod",
+        seed: 12345i32,
+        mod_keys: ["attr_strength", "attr_tribute", "small_minion_damage", "small_ele_ailment_threshold"],
+        mod_vals: [6.0, 4.0, 5.0, 6.0],
+    }
+    let xml_4 = format_pob2_jewel(uh_4, "Rare")
+    assert xml_4.contains("Glorifying the defilement of 12345 souls in tribute to Tecrod")
+    assert xml_4.contains("Conquered Attribute Passive Skills also grant +6 to Strength")
+    assert xml_4.contains("Conquered Attribute Passive Skills also grant +4 to Tribute")
+    assert xml_4.contains("Conquered Small Passive Skills also grant Minions deal 5% increased damage")
+    assert xml_4.contains("Conquered Small Passive Skills also grant 6% increased Elemental Ailment Threshold")
+    assert !xml_4.contains("attr_strength")
+    assert !xml_4.contains("attr_tribute")
+    assert !xml_4.contains("small_minion_damage")
+    assert !xml_4.contains("small_ele_ailment_threshold")
+}
+
+fn count_substr(haystack: str, needle: str) -> i32 {
+    if needle.is_empty() { return 0i32 }
+    let hb = std.bytes.of_str(haystack)
+    let nb = std.bytes.of_str(needle)
+    let hl = hb.len()
+    let nl = nb.len()
+    if nl > hl { return 0i32 }
+    let count: i32 = 0i32
+    let i: u64 = 0u64
+    while i + nl <= hl {
+        let matched = true
+        for j in 0u64..nl {
+            if hb[i + j] != nb[j] {
+                matched = false
+                break
+            }
+        }
+        if matched {
+            count = count + 1i32
+            i = i + nl
+        } else {
+            i = i + 1u64
+        }
+    }
+    count
+}
+
+test "W27A-07: lineage support gemIds match supports_1.0.1.json all_metadata_ids" {
+    // R23 MAA 2 #1: Uul-Netol's Embrace uses singular Gem path (supports_1.0.1.json:42446)
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemUulNetolsEmbraceSupport") == "Metadata/Items/Gem/SupportGemUulNetolsEmbrace"
+    // All 25 other fixed lineage support gemIds (20 Gem/ path + 6 renamed basenames)
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAmanamusTitheSupport") == "Metadata/Items/Gem/SupportGemAmanamusTithe"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAmmoConservationSupportFour") == "Metadata/Items/Gem/SupportGemAmmoConservationFour"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemArakaalisLustSupport") == "Metadata/Items/Gem/SupportGemArakaalisLust"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemBreachlordsAmalgamSupport") == "Metadata/Items/Gem/SupportGemBreachlordsAmalgam"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCathasBrillianceSupport") == "Metadata/Items/Gem/SupportGemCathasBrilliance"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCirelsCultivationSupport") == "Metadata/Items/Gem/SupportGemGreatwood"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCombatReloadSupport") == "Metadata/Items/Gem/SupportGemCombatReload"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDoedresUndoingSupport") == "Metadata/Items/Gem/SupportGemDoedresUndoing"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemEshsRadianceSupport") == "Metadata/Items/Gem/SupportGemEshsRadiance"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFlukeSupportTwo") == "Metadata/Items/Gem/SupportGemFlukeTwo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemHardyTotemsSupportThree") == "Metadata/Items/Gem/SupportGemHardyTotemsThree"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemHayoxisFulminationSupport") == "Metadata/Items/Gem/SupportGemHayoxisFulmination"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemHelbrymsHideSupport") == "Metadata/Items/Gem/SupportGemHelbrymsHide"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemKulemaksDominionSupport") == "Metadata/Items/Gem/SupportGemKulemaksDominion"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemKurgalsLeashSupport") == "Metadata/Items/Gem/SupportGemKurgalsLeash"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemLundarasGaleSupport") == "Metadata/Items/Gem/SupportGemLundarasGale"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemMorganasTempestSupport") == "Metadata/Items/Gem/SupportGemMorganasTempest"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemPrototypeSeventeenSupport") == "Metadata/Items/Gem/SupportGemPrototypeSeventeen"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemRomirasRequitalSupport") == "Metadata/Items/Gem/SupportGemRomirasRequital"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemTacatisIreSupport") == "Metadata/Items/Gem/SupportGemTacatisIre"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemTangmazusThuribleSupport") == "Metadata/Items/Gem/SupportGemTangmazusThurible"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemTecrodsRevengeSupport") == "Metadata/Items/Gem/SupportGemTecrodsRevenge"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemTrickstersShardSupport") == "Metadata/Items/Gem/SupportGemTrickstersShard"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemVarashtasBlessingSupport") == "Metadata/Items/Gem/SupportGemVarashtasBlessing"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemViridisLeadSupport") == "Metadata/Items/Gems/SupportGemLineageViridisLead"
+}
+
+test "W27A-07: Meta-gem socket grouping folds triggered curse inside Blasphemy Skill group" {
+    // 1. Triggered Despair (triggered_by="Blasphemy") folds inside Blasphemy's single <Skill> group
+    //    and deduplicates shared supports (Clarity I appears once even when listed on both).
+    let st_grouped = PobStageSpec {
+        title: "Endgame Grouped",
+        char_level: 90i32,
+        class_id: 1i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Blasphemy",
+                gem_id: "Metadata/Items/Gems/SkillGemBlasphemy",
+                level: 20i32,
+                quality: 20i32,
+                supports: [
+                    PobGemSpec { name: "Clarity I", gem_id: "Metadata/Items/Gems/SkillGemClaritySupport" },
+                ],
+                weapon_sets_mask: 3u8,
+            },
+            PobSkillSpec {
+                name: "Despair",
+                gem_id: "Metadata/Items/Gems/SkillGemDespair",
+                level: 19i32,
+                quality: 10i32,
+                supports: [
+                    PobGemSpec { name: "Clarity I", gem_id: "Metadata/Items/Gems/SupportGemClarity" },
+                    PobGemSpec { name: "Heightened Curse", gem_id: "Metadata/Items/Gems/SkillGemCurseEffectSupport" },
+                ],
+                weapon_sets_mask: 3u8,
+                triggered_by: "Blasphemy",
+            },
+        ],
+    }
+    let opts = PobXmlOptions {
+        class_name: "Witch",
+        ascend_class_name: "",
+    }
+    let .Ok(xml_grouped) = build_pob2_xml_with_weapon_sets([st_grouped], opts) else {
+        assert false
+        return ()
+    }
+    assert count_substr(xml_grouped, "<Skill ") == 1i32
+    assert count_substr(xml_grouped, "</Skill>") == 1i32
+    assert xml_grouped.contains("label=\"Blasphemy\"")
+    assert !xml_grouped.contains("label=\"Despair\"")
+    assert xml_grouped.contains("<Gem nameSpec=\"Blasphemy\" gemId=\"Metadata/Items/Gems/SkillGemBlasphemy\" level=\"20\" quality=\"20\" enabled=\"true\" />")
+    assert xml_grouped.contains("<Gem nameSpec=\"Despair\" gemId=\"Metadata/Items/Gems/SkillGemDespair\" level=\"19\" quality=\"10\" enabled=\"true\" />")
+    assert count_substr(xml_grouped, "gemId=\"Metadata/Items/Gems/SupportGemClarity\"") == 1i32
+    assert xml_grouped.contains("<Gem nameSpec=\"Heightened Curse\" gemId=\"Metadata/Items/Gems/SupportGemHeightenedCurse\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+
+    // 2. Untriggered Despair (default triggered_by="") remains in its own separate <Skill> group.
+    let st_separate = PobStageSpec {
+        title: "Endgame Separate",
+        char_level: 90i32,
+        class_id: 1i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Blasphemy",
+                gem_id: "Metadata/Items/Gems/SkillGemBlasphemy",
+                level: 20i32,
+                quality: 20i32,
+                weapon_sets_mask: 3u8,
+            },
+            PobSkillSpec {
+                name: "Despair",
+                gem_id: "Metadata/Items/Gems/SkillGemDespair",
+                level: 19i32,
+                quality: 10i32,
+                weapon_sets_mask: 3u8,
+            },
+        ],
+    }
+    let .Ok(xml_separate) = build_pob2_xml_with_weapon_sets([st_separate], opts) else {
+        assert false
+        return ()
+    }
+    assert count_substr(xml_separate, "<Skill ") == 2i32
+    assert xml_separate.contains("label=\"Blasphemy\"")
+    assert xml_separate.contains("label=\"Despair\"")
+
+    // 3. Unmatched triggered_by (host disabled or absent) and non-overlapping weapon set keep separate <Skill> groups.
+    let st_unmatched = PobStageSpec {
+        title: "Endgame Unmatched",
+        char_level: 90i32,
+        class_id: 1i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Blasphemy",
+                gem_id: "Metadata/Items/Gems/SkillGemBlasphemy",
+                level: 20i32,
+                quality: 20i32,
+                enabled: false,
+                weapon_sets_mask: 3u8,
+            },
+            PobSkillSpec {
+                name: "Despair",
+                gem_id: "Metadata/Items/Gems/SkillGemDespair",
+                level: 19i32,
+                quality: 10i32,
+                weapon_sets_mask: 3u8,
+                triggered_by: "Blasphemy",
+            },
+        ],
+    }
+    let .Ok(xml_unmatched) = build_pob2_xml_with_weapon_sets([st_unmatched], opts) else {
+        assert false
+        return ()
+    }
+    assert count_substr(xml_unmatched, "<Skill ") == 1i32
+    assert xml_unmatched.contains("label=\"Despair\"")
+
+    // 4. Non-overlapping weapon sets (Blasphemy WS1-only vs Despair WS2-only) remain separate.
+    let st_ws_split = PobStageSpec {
+        title: "Endgame WS Split",
+        char_level: 90i32,
+        class_id: 1i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        skills: [
+            PobSkillSpec {
+                name: "Blasphemy",
+                gem_id: "Metadata/Items/Gems/SkillGemBlasphemy",
+                level: 20i32,
+                quality: 20i32,
+                weapon_sets_mask: 1u8,
+            },
+            PobSkillSpec {
+                name: "Despair",
+                gem_id: "Metadata/Items/Gems/SkillGemDespair",
+                level: 19i32,
+                quality: 10i32,
+                weapon_sets_mask: 2u8,
+                triggered_by: "Blasphemy",
+            },
+        ],
+    }
+    let .Ok(xml_ws_split) = build_pob2_xml_with_weapon_sets([st_ws_split], opts) else {
+        assert false
+        return ()
+    }
+    assert count_substr(xml_ws_split, "<Skill ") == 2i32
+    assert xml_ws_split.contains("label=\"Blasphemy\"")
+    assert xml_ws_split.contains("label=\"Despair\"")
+}
+
+test "W30A-06: complete 100% Priority-1 support gemId normalization" {
+    // R26 MAA 2 #1 & R26 Chayula 2 #1 named supports
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFleetingRemnantsSupportTwo") == "Metadata/Items/Gem/SupportGemDissipateTwo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCadenceSupport") == "Metadata/Items/Gem/SupportGemCadence"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemUulNetolsEmbraceSupport") == "Metadata/Items/Gem/SupportGemUulNetolsEmbrace"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeadlyHeraldsSupport") == "Metadata/Items/Gems/SupportGemDeadlyHeralds"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeliberationSupport") == "Metadata/Items/Gem/SupportGemDeliberation"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeadlyIgnitesSupportThree") == "Metadata/Items/Gems/SupportGemSearingFlameThree"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemIgniteSupportThree") == "Metadata/Items/Gems/SupportGemIgnitionThree"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFireMasterySupport") == "Metadata/Items/Gems/SupportGemFireMastery"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemElementalPenetrationSupport") == "Metadata/Items/Gems/SupportGemFirePenetration"
+    // Additional edge cases: Dauntless, Olroth's Conviction (no "Gem" infix), and 5 identity SupportGem* IDs
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDauntlessSupport") == "Metadata/Items/Gem/SupportGemDauntless"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemOlrothsConvictionSupport") == "Metadata/Items/Gems/SupportOlrothsConviction"
+    assert normalize_support_gem_id("Metadata/Items/Gem/SupportGemBreakEndurance") == "Metadata/Items/Gem/SupportGemBreakEndurance"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SupportGemOverabundanceThree") == "Metadata/Items/Gems/SupportGemOverabundanceThree"
+    assert normalize_support_gem_id("Metadata/Items/Gem/SupportGemRicochetThree") == "Metadata/Items/Gem/SupportGemRicochetThree"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SupportGemScatteredFragments") == "Metadata/Items/Gems/SupportGemScatteredFragments"
+    assert normalize_support_gem_id("Metadata/Items/Gem/SupportGemToxicResidue") == "Metadata/Items/Gem/SupportGemToxicResidue"
+}
+
+test "W31A-08 R27 Code 5 #2: single-stage ConfigSet emits stage title (fallback Default)" {
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+
+    // Act 1 single-stage emits title="Act 1" (not "Default") and resistancePenalty=0
+    let st_act1 = PobStageSpec {
+        title: "Act 1",
+        char_level: 16i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        stage_num: 1i32,
+        is_campaign: true,
+        resistance_penalty: 0i32,
+    }
+    let .Ok(xml_a1) = build_pob2_xml_with_weapon_sets([st_act1], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_a1.contains("<Config activeConfigSet=\"1\">\n    <ConfigSet id=\"1\" title=\"Act 1\">")
+    assert !xml_a1.contains("<ConfigSet id=\"1\" title=\"Default\">")
+    assert xml_a1.contains("<Input name=\"resistancePenalty\" number=\"0\" />")
+
+    // Act 2 & Act 6 single-stage exports preserve full stage titles and penalties
+    let st_act2 = PobStageSpec {
+        title: "Stage 02 Act 2 Lv30",
+        char_level: 30i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        stage_num: 2i32,
+        is_campaign: true,
+    }
+    let .Ok(xml_a2) = build_pob2_xml_with_weapon_sets([st_act2], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_a2.contains("<ConfigSet id=\"1\" title=\"Stage 02 Act 2 Lv30\">")
+    assert xml_a2.contains("<Input name=\"resistancePenalty\" number=\"-10\" />")
+
+    let st_act6 = PobStageSpec {
+        title: "Stage 06 Act 6 Lv65",
+        char_level: 65i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        stage_num: 6i32,
+        is_campaign: true,
+    }
+    let .Ok(xml_a6) = build_pob2_xml_with_weapon_sets([st_act6], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_a6.contains("<ConfigSet id=\"1\" title=\"Stage 06 Act 6 Lv65\">")
+    assert xml_a6.contains("<Input name=\"resistancePenalty\" number=\"-50\" />")
+
+    // Empty or whitespace-only single-stage title falls back to "Default"
+    let st_empty = PobStageSpec {
+        title: "   ",
+        char_level: 98i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+    }
+    let .Ok(xml_empty) = build_pob2_xml_with_weapon_sets([st_empty], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_empty.contains("<ConfigSet id=\"1\" title=\"Default\">")
+}
+
+test "R27 Set II split default attack leads the boss SkillSet" {
+    let st = PobStageSpec {
+        title: "Stage 05 Act 5", stage_num: 5i32, is_campaign: true,
+        char_level: 60i32, class_id: 6i32, ascend_class_id: 1i32,
+        use_second_weapon_set: true,
+        skills: [
+            PobSkillSpec { name: "Dagger Stab", source: "Default Attack", slot: "Weapon 1", weapon_sets_mask: 1u8, is_primary_eligible: true },
+            PobSkillSpec { name: "Dagger Stab", source: "Default Attack", slot: "Weapon 1 Swap", weapon_sets_mask: 2u8, is_primary_eligible: true },
+        ],
+    }
+    let opts = PobXmlOptions { class_name: "Monk", ascend_class_name: "Acolyte of Chayula" }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else { assert false; return () }
+    assert xml.find("slot=\"Weapon 1 Swap\"")? < xml.find("slot=\"Weapon 1\"")?
+    assert xml.contains("<ConfigSet id=\"1\" title=\"Stage 05 Act 5\">")
+    assert xml.contains("name=\"resistancePenalty\" number=\"-40\"")
+}
+
+test "Assassin Garb keeps its own base when replaying a stale Garment implicit" {
+    let item = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Late Assassin Garb", base_name: "Assassin Garb",
+        implicit_lines_override: ["Garment"], corrupted_implicit_lines: ["+10 to Strength"],
+    }
+    let xml = format_unified_pob_item_simple(item)
+    assert xml.contains("Assassin Garb") && xml.contains("Implicits: 1\n+10 to Strength")
+    assert !xml.contains("Garment")
+}
+
+test "Secured Wraps drops hidden adjacent base rows before counting XML and tooltip implicits" {
+    let leaked = "Fists of Stone Has +3 to Evasion Rating per 2 player levels local level requirement override [1] Runeforged Fists of Stone"
+    let item = sebbuild.poe_types.LiteralItem {
+        slot: .Gloves, rarity: .Rare, name: "Chase Secured Wraps", base_name: "Secured Wraps",
+        implicit_lines_override: [leaked.clone()],
+    }
+    let xml = format_unified_pob_item_simple(item)
+    assert xml.contains("Implicits: 0")
+    assert !xml.contains("Fists of Stone")
+    assert !item_slot_tooltip(item, [], .En, ZhTwDict.empty()).contains("Fists of Stone")
+    item.corrupted_implicit_lines = ["+10 to Strength"]
+    assert format_unified_pob_item_simple(item).contains("Implicits: 1\n+10 to Strength")
+    item.implicit_lines_override = []
+    assert !item_slot_tooltip(item, [leaked], .ZhTw, ZhTwDict.empty()).contains("Fists of Stone")
+}
+
+test "Companion possessive spacing resolves both hit redirection templates" {
+    let (key, nums) = tokenize_mod_template_key("15% of Damage from Hits is taken from your Damageable Companion 's Life before you")
+    assert key == "#% of damage from hits is taken from your damageable companion's life before you"
+    assert nums.len() == 1u64 && nums[0u64] == "15"
+    let (deflected, rolls) = tokenize_mod_template_key("14% of Damage from Deflected Hits is taken from Damageable Companion 's Life before you")
+    assert deflected == "#% of damage from deflected hits is taken from damageable companion's life before you"
+    assert rolls.len() == 1u64 && rolls[0u64] == "14"
+}
+
+test "item-granted skills outside our gem data use PoB's real gem id" {
+    assert item_skill_gem_id("Bonespear Field") == .Some("Metadata/Items/Gems/SkillGemBonespearField")
+    assert item_skill_gem_id("Bone Blast") == .Some("Metadata/Items/Gem/SkillGemBoneBlast")
+    assert item_skill_gem_id("Not A Skill") is .None
+}
+
+test "a guide shows a positive Resistance of a unique with its sign" {
+    let ring = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Unique, name: "Ventor's Gamble", base_name: "Gold Ring", unique_lines: ["24% to Fire Resistance"] }
+    assert item_slot_tooltip(ring, [], .En, ZhTwDict.empty()).contains("+24% to Fire Resistance")
+}

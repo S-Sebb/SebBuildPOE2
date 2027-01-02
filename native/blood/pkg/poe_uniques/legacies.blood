@@ -1,0 +1,97 @@
+// What the legacies written on a worn Mageblood do. The item text only names them; the
+// effects are in the generated pool (uniques_1.0.json `legacy_pool_14`).
+namespace sebbuild.poe_uniques
+
+pub fn scale_mageblood_legacy_line(effect: str, mult: f64) -> str {
+    if std.f64.abs(mult - 1.0) <= 1e-9 {
+        return effect.clone()
+    }
+    let n = effect.len()
+    let out = std.bytes.Bytes.with_capacity(n + 16u64)
+    let i = 0u64
+    while i < n {
+        let b = effect.byte(i)
+        if b >= 48u8 && b <= 57u8 {
+            let start = i
+            while i < n && effect.byte(i) >= 48u8 && effect.byte(i) <= 57u8 {
+                i = i + 1u64
+            }
+            if i + 1u64 < n && effect.byte(i) == 46u8 && effect.byte(i + 1u64) >= 48u8 && effect.byte(i + 1u64) <= 57u8 {
+                i = i + 1u64
+                while i < n && effect.byte(i) >= 48u8 && effect.byte(i) <= 57u8 {
+                    i = i + 1u64
+                }
+            }
+            let tok = effect[start..i]
+            let after_low = sebbuild.poe_types.norm_key(effect[i..n])
+            // Do not scale fixed area/duration numbers (e.g. Sulphur's "2.5 metres").
+            let skip_scale = after_low.starts_with("metre")
+                || after_low.starts_with("meter")
+                || after_low.starts_with("second")
+            if skip_scale {
+                out.push_str(tok)
+            } else {
+                let val_opt: Option<f64> = try { .Some(std.num.parse_f64(tok)?) } catch { std.Malformed { .. } => .None }
+                match val_opt {
+                    .Some(val) => {
+                        let scaled: f64 = val * mult
+                        let is_int = std.f64.abs(scaled - sebbuild.poe_types.lua_round(scaled).to_f64()) <= 1e-6
+                        out.push_str(fmt_flask_roll_val(scaled, is_int))
+                    }
+                    .None => out.push_str(tok),
+                }
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? effect.clone()
+}
+
+pub fn fmt_flask_roll_val(v: f64, is_int: bool) -> str {
+    if is_int {
+        let buf = std.bytes.Bytes.with_capacity(16u64)
+        buf.push_i64(sebbuild.poe_types.lua_round(v))
+        return buf.to_str() ?? "0"
+    }
+    let r2 = sebbuild.poe_types.lua_round_dec(v, 2i32)
+    let neg = r2 < 0.0
+    let av = if neg { -r2 } else { r2 }
+    let scaled = sebbuild.poe_types.lua_round(av * 100.0)
+    let whole = scaled / 100i64
+    let frac = scaled % 100i64
+    let buf = std.bytes.Bytes.with_capacity(16u64)
+    if neg { buf.push_byte(45u8) }
+    buf.push_i64(whole)
+    if frac != 0i64 {
+        buf.push_byte(46u8)
+        let d1 = frac / 10i64
+        let d2 = frac % 10i64
+        buf.push_byte((48i64 + d1).to_u8())
+        if d2 != 0i64 { buf.push_byte((48i64 + d2).to_u8()) }
+    }
+    buf.to_str() ?? "0"
+}
+
+// The effect lines of the legacies among `lines`, each scaled by the duplicate roll on the
+// same item. A legacy counts once; every further copy strengthens all of them.
+pub fn legacy_effect_lines(db: UniqueDb, lines: [str]) -> Vec<str> {
+    let worn = Vec.new<u64>()
+    let copies = 0i32
+    let per_copy = 0.0
+    for l in lines {
+        for i in 0u64..db.mageblood_legacies.len() {
+            if db.mageblood_legacies[i].id != l { continue }
+            if worn.contains(i) { copies = copies + 1i32 } else { worn.push(i) }
+        }
+        if l.ends_with("% increased effect per duplicate Mage's Legacy you have") {
+            for w in std.text.split(l, " ") {
+                if !w.ends_with("%") { continue }
+                per_copy = try { std.num.parse_f64(w[0u64..w.len() - 1u64])? } catch { std.Malformed { .. } => 0.0 }
+            }
+        }
+    }
+    let mult = 1.0 + copies.to_f64() * per_copy / 100.0
+    [scale_mageblood_legacy_line(db.mageblood_legacies[i].effect, mult) for i in worn]
+}

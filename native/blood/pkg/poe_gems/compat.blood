@@ -1,0 +1,536 @@
+// O(1) bitset support compatibility engine for PoE2 1.0.1.
+// Uses:
+//   - 256-bit SkillTypeSet (sebbuild.poe_types.SkillTypeSet)
+//   - RPN require/exclude evaluation (CalcTools.lua:81-105)
+//   - 704-bit Supported By bitset ([u64; 11], covers all 662 supports)
+//   - Fixed-point add_skill_types propagation
+//   - 448-bit family conflict bitset ([u64; 7], covers all 400 unique gemFamily IDs)
+//   - Duplicate support check within a group
+//
+// Not in the data, so no build can take them, although they work with two daggers: Cluster,
+// Concussive, Electrocution, Fire, Freezing, Null, Poison and Weaver's Trap, and the item skills Bonespear
+// Field, Guillotine, Hollow Form, Voltaic Barrier, Fragments of the Past and Maligaro's Extraction.
+namespace sebbuild.poe_gems
+
+pub const RPN_OR: u16 = 0xFF01u16
+pub const RPN_AND: u16 = 0xFF02u16
+pub const RPN_NOT: u16 = 0xFF03u16
+
+pub const SUP_BITSET_WORDS: u64 = 11u64
+pub const SUP_BITSET_CAP: u64 = 704u64
+pub const FAM_BITSET_CAP: u64 = 448u64
+
+@derive(Eq)
+pub struct SupportBitSet704 {
+    pub words: [u64; 11],
+}
+
+pub fn SupportBitSet704.empty() -> SupportBitSet704 {
+    SupportBitSet704 { words: [0u64; 11] }
+}
+
+pub fn SupportBitSet704.set(mut b: SupportBitSet704, idx: u16) {
+    let u = idx.to_u64()
+    if u < SUP_BITSET_CAP {
+        let w = u >> 6u64
+        let bit = u & 63u64
+        b.words[w] = b.words[w] | (1u64 << bit)
+    }
+}
+
+pub fn SupportBitSet704.has(b: SupportBitSet704, idx: u16) -> bool {
+    let u = idx.to_u64()
+    if u >= SUP_BITSET_CAP { return false }
+    let w = u >> 6u64
+    let bit = u & 63u64
+    ((b.words[w] >> bit) & 1u64) != 0u64
+}
+
+pub fn SupportBitSet704.count(b: SupportBitSet704) -> u64 {
+    let total = 0u64
+    for i in 0u64..SUP_BITSET_WORDS {
+        if b.words[i] != 0u64 {
+            total = total + sebbuild.poe_types.popcount_u64(b.words[i])
+        }
+    }
+    total
+}
+
+@derive(Copy, Eq)
+pub struct FamilyBitSet448 {
+    pub words: [u64; 7],
+}
+
+pub fn FamilyBitSet448.empty() -> FamilyBitSet448 {
+    FamilyBitSet448 { words: [0u64; 7] }
+}
+
+pub fn FamilyBitSet448.set(mut b: FamilyBitSet448, fam_id: u16) {
+    let u = fam_id.to_u64()
+    if u < FAM_BITSET_CAP {
+        let w = u >> 6u64
+        let bit = u & 63u64
+        b.words[w] = b.words[w] | (1u64 << bit)
+    }
+}
+
+pub fn FamilyBitSet448.has(b: FamilyBitSet448, fam_id: u16) -> bool {
+    let u = fam_id.to_u64()
+    if u >= FAM_BITSET_CAP { return false }
+    let w = u >> 6u64
+    let bit = u & 63u64
+    ((b.words[w] >> bit) & 1u64) != 0u64
+}
+
+pub fn has_family_conflict(fam_bits: FamilyBitSet448, sup: sebbuild.poe_types.SupportEffect) -> bool {
+    let cnt = sup.family_count.to_u64()
+    for i in 0u64..cnt {
+        if i < 2u64 {
+            let fid = sup.family_ids[i]
+            if fid != 0xFFFFu16 && fam_bits.has(fid) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn record_families(mut fam_bits: FamilyBitSet448, sup: sebbuild.poe_types.SupportEffect) {
+    let cnt = sup.family_count.to_u64()
+    for i in 0u64..cnt {
+        if i < 2u64 {
+            let fid = sup.family_ids[i]
+            if fid != 0xFFFFu16 {
+                fam_bits.set(fid)
+            }
+        }
+    }
+}
+
+pub struct SupportCompatMeta {
+    pub require_rpn: Vec<u16>,
+    pub exclude_rpn: Vec<u16>,
+    pub add_skill_types: sebbuild.poe_types.SkillTypeSet,
+    pub has_supported_hosts: bool,
+    pub supported_host_ids: Vec<u16>,
+    pub ignore_minion_types: bool,
+    pub is_unrestricted: bool,
+    pub is_diallas: bool,
+    pub is_breachlords_rift: bool,
+    pub is_magnetic_remnants: bool,
+    pub is_triggered_excluded: bool,
+    pub has_host_level_req: bool,
+}
+
+pub struct SkillCompatMeta {
+    pub supported_by: SupportBitSet704,
+    pub has_supported_by: bool,
+    pub level_row_count: u16,
+    pub is_trigger_spell_meta_host: bool,
+    pub is_blasphemy_curse: bool,
+    pub brittle_armour_sup_id: u16,
+    pub remnant_potency_sup_id: u16,
+    pub is_uncut_gem: bool = false,
+    pub gem_tier: u8 = 0u8,
+    pub is_dnt_unused: bool = false,
+    pub phys_to_fire: f64 = 0.0,
+    pub phys_to_cold: f64 = 0.0,
+    pub phys_to_light: f64 = 0.0,
+    pub phys_to_chaos: f64 = 0.0,
+}
+
+pub struct CompatVerdict {
+    pub ok: bool,
+    pub reason: str,
+}
+
+// Evaluate GGPK postfix requireSkillTypes / excludeSkillTypes expression (CalcTools.lua:81-105).
+// Remaining truthy entries on the stack are OR'd together.
+pub fn eval_skill_type_rpn(expr: [u16], host_types: sebbuild.poe_types.SkillTypeSet) -> bool {
+    // Most GGPK expressions fit in one machine word. Keep the general
+    // evaluator for long expressions and retain malformed-input behavior.
+    if expr.len() <= 64u64 {
+        let bits = 0u64
+        let depth = 0u64
+        for tok in expr {
+            if tok == RPN_NOT {
+                if depth == 0u64 { return false }
+                bits = bits ^ 1u64
+            } else if tok == RPN_AND || tok == RPN_OR {
+                if depth < 2u64 { return false }
+                let b = bits & 1u64
+                bits = bits >> 1u64
+                if tok == RPN_OR { bits = bits | b }
+                else if b == 0u64 { bits = bits & 0xFFFFFFFFFFFFFFFEu64 }
+                depth = depth - 1u64
+            } else {
+                bits = bits << 1u64
+                if tok < 256u16 && host_types.has(tok.to_u8()) { bits = bits | 1u64 }
+                depth = depth + 1u64
+            }
+        }
+        return bits != 0u64
+    }
+    let stack = Vec.with_capacity<bool>(16u64)
+    for tok in expr {
+        if tok == RPN_OR {
+            let n = stack.len()
+            if n < 2u64 { return false }
+            let b = stack.pop() ?? false
+            let a = stack[n - 2u64]
+            stack[n - 2u64] = a || b
+        } else if tok == RPN_AND {
+            let n = stack.len()
+            if n < 2u64 { return false }
+            let b = stack.pop() ?? false
+            let a = stack[n - 2u64]
+            stack[n - 2u64] = a && b
+        } else if tok == RPN_NOT {
+            let n = stack.len()
+            if n == 0u64 { return false }
+            stack[n - 1u64] = !stack[n - 1u64]
+        } else if tok < 256u16 {
+            stack.push(host_types.has(tok.to_u8()))
+        } else {
+            // Unknown skill type token evaluates false.
+            stack.push(false)
+        }
+    }
+    for v in stack {
+        if v { return true }
+    }
+    false
+}
+
+pub fn is_trigger_spell_meta_host(name: str) -> bool {
+    name == "Cast on Critical"
+        || name == "Cast on Elemental Ailment"
+        || name == "Cast on Dodge"
+        || name == "Barrier Invocation"
+        || name == "Elemental Invocation"
+        || name == "Reaper's Invocation"
+}
+
+pub fn is_blasphemy_socketable_curse(name: str) -> bool {
+    name == "Despair"
+        || name == "Elemental Weakness"
+        || name == "Enfeeble"
+        || name == "Temporal Chains"
+        || name == "Vulnerability"
+}
+
+pub fn is_host_level_req_type(norm_type: str) -> bool {
+    norm_type == "persistent"
+        || norm_type == "banner"
+        || norm_type == "aura"
+        || norm_type == "appliescurse"
+}
+
+// Complete GGPK PoE2 1.0 set of Support Gems whose excludeSkillTypes excludes SkillType.Triggered.
+pub fn is_triggered_excluded_name(norm_name: str) -> bool {
+    match norm_name {
+        "abiding hex" | "aftershock i" | "aftershock ii" | "ahuana's aid"
+        | "ambrosia i" | "ambrosia ii" | "ancestral aid" | "ancestral call i"
+        | "ancestral call ii" | "ancestral inferno" | "arcane surge" | "atziri's allure"
+        | "atziri's impatience" | "avowed inexorable critical" | "blade eruption"
+        | "blazing critical" | "breachlord's amalgam" | "burgeon i" | "burgeon ii"
+        | "cadence" | "combo finisher i" | "combo finisher ii" | "concoct i"
+        | "concoct ii" | "considered casting" | "crater" | "dauntless"
+        | "deadly resolve" | "defy i" | "defy ii" | "derange"
+        | "dismember i" | "dismember ii" | "excise" | "execrate"
+        | "expand" | "expanse" | "extraction" | "ferocity"
+        | "fist of kalguur" | "fist of war i" | "fist of war ii" | "fist of war iii"
+        | "flame pillar" | "garukhan's resolve" | "gouge" | "haemocrystals"
+        | "hayoxi's fulmination" | "hit and run" | "holy descent" | "hourglass"
+        | "imminent doom" | "impaling blade i" | "impaling blade ii" | "impaling blade iii"
+        | "impending doom" | "inexorable critical" | "mana flare" | "medved's felling"
+        | "meginord's pride" | "minion pact i" | "minion pact ii" | "momentum"
+        | "ngamahu's fire" | "overextend" | "pervasive profanity" | "profanity"
+        | "prototype seventeen" | "relentless rage" | "reprieve" | "retaliate i"
+        | "retaliate ii" | "runeforged blades" | "salvo" | "second wind i"
+        | "second wind ii" | "second wind iii" | "shocking leap" | "silas' hunger"
+        | "solerai's spite" | "spectral staggershot" | "spectral twinshot"
+        | "spectral volley" | "spell echo" | "steadfast i" | "steadfast ii"
+        | "stoicism i" | "stoicism ii" | "syzygy" | "tectonic slams"
+        | "thrill of the kill i" | "thrill of the kill ii" | "trickster's shard"
+        | "tul's avalanche" | "uhtred's constellation" | "unerring power" | "unleash"
+        | "untouchable" | "vampirism" | "verglas" | "volatility"
+        | "volcanic eruption" | "volt" | "xibaqua's rending" | "zarokh's refrain"
+        | "zarokh's revolt" | "zerphi's infamy" => true,
+        _ => false,
+    }
+}
+
+fn match_host_types_rpn(sm: SupportCompatMeta, host_types: sebbuild.poe_types.SkillTypeSet) -> i32 {
+    // Returns: -1 = indeterminate (empty rules or empty host types), 0 = false, 1 = true
+    if sm.require_rpn.len() == 0u64 && sm.exclude_rpn.len() == 0u64 {
+        return -1i32
+    }
+    let any_type = (host_types.words[0] | host_types.words[1] | host_types.words[2] | host_types.words[3]) != 0u64
+    if !any_type {
+        return -1i32
+    }
+    if sm.exclude_rpn.len() > 0u64 && eval_skill_type_rpn(sm.exclude_rpn.view_of(), host_types) {
+        return 0i32
+    }
+    if sm.require_rpn.len() > 0u64 && !eval_skill_type_rpn(sm.require_rpn.view_of(), host_types) {
+        return 0i32
+    }
+    1i32
+}
+
+fn skill_type_set_eq(a: sebbuild.poe_types.SkillTypeSet, b: sebbuild.poe_types.SkillTypeSet) -> bool {
+    a.words[0] == b.words[0]
+        && a.words[1] == b.words[1]
+        && a.words[2] == b.words[2]
+        && a.words[3] == b.words[3]
+}
+
+fn skill_type_popcount(s: sebbuild.poe_types.SkillTypeSet) -> u64 {
+    sebbuild.poe_types.popcount_u64(s.words[0])
+        + sebbuild.poe_types.popcount_u64(s.words[1])
+        + sebbuild.poe_types.popcount_u64(s.words[2])
+        + sebbuild.poe_types.popcount_u64(s.words[3])
+}
+
+fn vec_contains_u16(xs: [u16], target: u16) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+priv fn check_support_compatible_core(
+    host: sebbuild.poe_types.SkillSpec,
+    hc: SkillCompatMeta,
+    sup: sebbuild.poe_types.SupportEffect,
+    sc: SupportCompatMeta,
+    eff_types: sebbuild.poe_types.SkillTypeSet,
+    enforce_meta_spells: bool,
+    compat_with_meta_spell: bool,
+) -> CompatVerdict {
+    if !sup.obtainable_in_101 {
+        return CompatVerdict { ok: false, reason: "support is unobtainable in PoE2 1.0.1" }
+    }
+    // The card counts even where the "Supported By" list of a banner names the gem:
+    // that list follows the placed banner, which is not Persistent by itself.
+    // Trigger meta links can apply to the socketed spell instead of the host.
+    if host.base_spirit > 0.0 && sup.refuses_spirit_skills && !compat_with_meta_spell {
+        return CompatVerdict { ok: false, reason: "support cannot apply to skills which reserve Spirit" }
+    }
+    let base_types = host.skill_types
+    let has_added = !skill_type_set_eq(base_types, eff_types) && skill_type_popcount(eff_types) > skill_type_popcount(base_types)
+    let base_rule = match_host_types_rpn(sc, base_types)
+    let type_rule = if has_added { match_host_types_rpn(sc, eff_types) } else { base_rule }
+
+    let supports_leveled = sc.is_diallas && hc.level_row_count > 1u16
+    let supports_via_added = has_added && base_rule == 0i32 && type_rule == 1i32
+    let supports_br = sc.is_breachlords_rift
+        && (type_rule == 1i32
+            || (hc.has_supported_by
+                && hc.brittle_armour_sup_id != 0xFFFFu16
+                && hc.supported_by.has(hc.brittle_armour_sup_id)))
+    let supports_mr = sc.is_magnetic_remnants
+        && (type_rule == 1i32
+            || (hc.has_supported_by
+                && hc.remnant_potency_sup_id != 0xFFFFu16
+                && hc.supported_by.has(hc.remnant_potency_sup_id)))
+    let supports_via_reverse = sc.has_supported_hosts && vec_contains_u16(sc.supported_host_ids.view_of(), host.id)
+    let supports_via_sb = hc.has_supported_by && hc.supported_by.has(sup.id)
+    let supports_meta_host = supports_leveled
+        || sc.is_unrestricted
+        || supports_br
+        || supports_mr
+        || supports_via_added
+        || supports_via_reverse
+        || supports_via_sb
+
+    if hc.is_trigger_spell_meta_host && !supports_meta_host {
+        if sc.is_triggered_excluded {
+            return CompatVerdict { ok: false, reason: "cannot support Triggered skills (GGPK excludes Triggered)" }
+        }
+        if enforce_meta_spells && hc.has_supported_by && !compat_with_meta_spell {
+            return CompatVerdict { ok: false, reason: "not compatible per PoE2DB Supported By bitset" }
+        }
+        return CompatVerdict { ok: true, reason: "" }
+    }
+    if sc.has_supported_hosts && !supports_via_reverse && sc.require_rpn.len() == 0u64 && !sc.is_unrestricted {
+        return CompatVerdict { ok: false, reason: "not compatible per PoE2DB supported_skills table" }
+    }
+    if type_rule == 0i32 && (!supports_meta_host || (has_added && base_rule != 0i32)) {
+        return CompatVerdict { ok: false, reason: "not compatible per GGPK skill type rules" }
+    }
+    if type_rule == 0i32 && sc.has_host_level_req {
+        return CompatVerdict { ok: false, reason: "not compatible per GGPK host-level skill type rules" }
+    }
+    if hc.has_supported_by && !supports_meta_host {
+        return CompatVerdict { ok: false, reason: "not compatible per PoE2DB Supported By bitset" }
+    }
+    if !hc.has_supported_by && type_rule == -1i32 && !supports_meta_host {
+        return CompatVerdict { ok: false, reason: "compatibility unverifiable (missing Supported By and GGPK rules)" }
+    }
+    CompatVerdict { ok: true, reason: "" }
+}
+
+pub fn check_support_compatible_with_types(
+    host: sebbuild.poe_types.SkillSpec,
+    hc: SkillCompatMeta,
+    sup: sebbuild.poe_types.SupportEffect,
+    sc: SupportCompatMeta,
+    eff_types: sebbuild.poe_types.SkillTypeSet,
+) -> CompatVerdict {
+    check_support_compatible_core(host, hc, sup, sc, eff_types, false, false)
+}
+
+pub fn check_support_compatible(db: GemDB, host_id: u16, sup_id: u16) -> CompatVerdict {
+    let hi = host_id.to_u64()
+    let si = sup_id.to_u64()
+    if hi >= db.skills.len() {
+        return CompatVerdict { ok: false, reason: "invalid host skill id" }
+    }
+    if si >= db.supports.len() {
+        return CompatVerdict { ok: false, reason: "invalid support id" }
+    }
+    let host = db.skills[hi]
+    check_support_compatible_with_types(
+        host,
+        db.skill_compat[hi],
+        db.supports[si],
+        db.support_compat[si],
+        host.skill_types,
+    )
+}
+
+// Keywords.txt:2385-2390: a Meta Gem's sockets hold skills and supports alike, so
+// a support there may reach only the socketed skills. True when it supports the
+// meta skill itself and therefore changes what that skill reserves.
+pub fn support_reaches_meta_skill(db: GemDB, host_id: u16, sup_id: u16) -> bool {
+    let hc = SkillCompatMeta { is_trigger_spell_meta_host: false, ..db.skill_compat[host_id.to_u64()].clone() }
+    let host = db.skills[host_id.to_u64()]
+    let sup = sup_id.to_u64()
+    check_support_compatible_with_types(host, hc, db.supports[sup], db.support_compat[sup], host.skill_types).ok
+}
+
+pub fn is_support_compatible(db: GemDB, host_id: u16, sup_id: u16) -> bool {
+    check_support_compatible(db, host_id, sup_id).ok
+}
+
+// Fixed-point propagation of support_add_skill_types across a linked support group.
+pub fn compute_effective_host_types(
+    db: GemDB,
+    host_id: u16,
+    support_ids: [u16],
+) -> sebbuild.poe_types.SkillTypeSet {
+    let hi = host_id.to_u64()
+    if hi >= db.skills.len() {
+        return sebbuild.poe_types.SkillTypeSet.empty()
+    }
+    let eff = db.skills[hi].skill_types
+    let n = support_ids.len()
+    let max_iters = n + 1u64
+    for _ in 0u64..max_iters {
+        let changed = false
+        let previous = eff
+        for sid in support_ids {
+            let si = sid.to_u64()
+            if si < db.supports.len() {
+                let sc = db.support_compat[si]
+                let add = sc.add_skill_types
+                let has_add = (add.words[0] | add.words[1] | add.words[2] | add.words[3]) != 0u64
+                if has_add {
+                    let v = check_support_compatible_with_types(
+                        db.skills[hi],
+                        db.skill_compat[hi],
+                        db.supports[si],
+                        sc,
+                        previous,
+                    )
+                    if v.ok {
+                        let next = sebbuild.poe_types.SkillTypeSet.or_with(eff, add)
+                        if !skill_type_set_eq(eff, next) {
+                            eff = next
+                            changed = true
+                        }
+                    }
+                }
+            }
+        }
+        if !changed { break }
+    }
+    eff
+}
+
+// Validate a full linked support group against a host skill:
+//   - No duplicate support IDs
+//   - No conflicting gemFamily IDs (O(1) 448-bit FamilyBitSet448)
+//   - Keywords.txt:5010-5014 limits copies of each named Lineage support.
+//     The build validator checks copies across hosts. Distinct names can coexist.
+//   - Compatibility with fixed-point add_skill_types propagation
+pub fn validate_support_group(db: GemDB, host_id: u16, support_ids: [u16]) -> CompatVerdict {
+    let hi = host_id.to_u64()
+    if hi >= db.skills.len() {
+        return CompatVerdict { ok: false, reason: "invalid host skill id" }
+    }
+    let seen_sups = SupportBitSet704.empty()
+    let seen_fams = FamilyBitSet448.empty()
+
+    for sid in support_ids {
+        let si = sid.to_u64()
+        if si >= db.supports.len() {
+            return CompatVerdict { ok: false, reason: "invalid support id" }
+        }
+        if seen_sups.has(sid) {
+            return CompatVerdict { ok: false, reason: "duplicate support gem in skill link" }
+        }
+        seen_sups.set(sid)
+        let sup = db.supports[si]
+        if !sup.obtainable_in_101 {
+            return CompatVerdict { ok: false, reason: "support is unobtainable in PoE2 1.0.1" }
+        }
+        if has_family_conflict(seen_fams, sup) {
+            return CompatVerdict { ok: false, reason: "support gem family conflict in skill link" }
+        }
+        record_families(mut seen_fams, sup)
+    }
+
+    let eff_types = compute_effective_host_types(db, host_id, support_ids)
+    for sid in support_ids {
+        let si = sid.to_u64()
+        // A support's own SupportedBy marker masks its exclusion. Check the
+        // host plus peer grants so another provider cannot hide behind it.
+        let peers = eff_types
+        let add = db.support_compat[si].add_skill_types
+        if (add.words[0] | add.words[1] | add.words[2] | add.words[3]) != 0u64 {
+            peers = db.skills[hi].skill_types
+            for other in support_ids {
+                if other != sid {
+                    peers = sebbuild.poe_types.SkillTypeSet.or_with(peers, db.support_compat[other.to_u64()].add_skill_types)
+                }
+            }
+            for w in 0u64..4u64 { peers.words[w] = peers.words[w] & eff_types.words[w] }
+        }
+        let v = check_support_compatible_with_types(
+            db.skills[hi],
+            db.skill_compat[hi],
+            db.supports[si],
+            db.support_compat[si],
+            peers,
+        )
+        if !v.ok {
+            return CompatVerdict { ok: false, reason: "${db.supports[si].name}: ${v.reason}" }
+        }
+    }
+    CompatVerdict { ok: true, reason: "" }
+}
+
+// Serialized builds can contain stale cached IDs. Validate the actual link names.
+pub fn validate_named_support_group(db: GemDB, host_id: u16, names: [str]) -> CompatVerdict {
+    let ids = Vec.with_capacity<u16>(names.len())
+    for name in names {
+        let .Some(id) = get_support_by_name(db, name) else {
+            return CompatVerdict { ok: false, reason: "unknown support ${name}" }
+        }
+        ids.push(id)
+    }
+    validate_support_group(db, host_id, ids.view_of())
+}

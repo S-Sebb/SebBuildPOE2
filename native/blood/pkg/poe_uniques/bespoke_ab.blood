@@ -1,0 +1,405 @@
+// Wave 2A Shard W2-U3: Bespoke Combat & Defense Uniques from U1 + U2 (`[0:250]`: Ab Aeterno .. Marohi Erqi).
+// Pure-Blood, zero `std.Unsafe`, zero heap allocations in hot extraction paths.
+// Every mechanic verified against Priority-1 `data/poe2db_1.0/uniques_1.0.json` and `*.txt` (incl. 1.0.0+ version history).
+namespace sebbuild.poe_uniques
+
+pub const EXPOSURE_BASE_RES_PCT: f64 = 30.0
+pub const EXPOSURE_UNIQUE_MULT: f64 = 0.50 // Keywords.txt:1675: 50% less Exposure effect on Unique monsters
+pub const BASE_CHILL_MAG_PCT: f64 = 30.0   // PoE2 default Chill magnitude cap baseline
+pub const MAX_CHILL_MAG_PCT: f64 = 50.0    // Conservative upper clamp on effective Chill magnitude %
+
+@derive(Copy, Eq)
+pub struct BespokeQuery {
+    pub flag_a: bool = false,
+    pub flag_b: bool = false,
+}
+
+@derive(Eq)
+pub struct BespokeAbEffects {
+    // Direct offense / weapon / conversion / scaling
+    pub doomfletch_active: bool = false,
+    pub brutus_lead_sprinkler: bool = false,
+    pub facebreaker_active: bool = false,
+    pub has_any_weapon: bool = false,
+    pub fury_of_the_king: bool = false,
+    pub makoto_sword_chaos: bool = false,
+    pub heatshiver_active: bool = false,
+    pub asphyxias_wrath: bool = false,
+    pub hrimnors_hymn: bool = false,
+    pub stun_buildup_inc_pct: f64 = 0.0,
+    // Corona of the Red Sun
+    pub corona_fire_leech: bool = false,
+    pub corona_ignited_leech_pct: f64 = 0.0,
+    // Blackflame & Cospri's Will (ailment / wither)
+    pub blackflame_active: bool = false,
+    pub cospris_will_wither_inf: bool = false,
+    // Defense / mitigation / recovery / utility
+    pub apep_ele_as_chaos_pct: f64 = 0.0,
+    pub apep_spell_poison: bool = false,
+    pub defiance_of_destiny_pct: f64 = 0.0,
+    pub daressos_defiance: bool = false,
+    pub duskblight_ev_to_chaos_pct: f64 = 0.0,
+    pub flat_phys_taken_red: f64 = 0.0,
+    pub alphas_howl: bool = false,
+    pub bristleboar_regen_per_rage: f64 = 0.0,
+    pub couture_leech_overflow: bool = false,
+}
+
+pub fn BespokeAbEffects.default() -> BespokeAbEffects {
+    BespokeAbEffects {}
+}
+
+// `phrase_lower` must be a trimmed single-space lowercase ASCII string.
+priv fn parse_rolled_on_line(item: sebbuild.poe_types.LiteralItem, phrase_lower: str, fallback: f64) -> f64 {
+    for ul in item.unique_lines.view_of() {
+        if !contains_norm_ci(ul, phrase_lower) { continue }
+        let nums = sebbuild.poe_items.extract_numbers(ul)
+        if !nums.is_empty() {
+            return nums[0]
+        }
+    }
+    for imp in item.implicit_lines_override.view_of() {
+        if !contains_norm_ci(imp, phrase_lower) { continue }
+        let nums = sebbuild.poe_items.extract_numbers(imp)
+        if !nums.is_empty() {
+            return nums[0]
+        }
+    }
+    fallback
+}
+
+priv fn is_hand_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 | .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => true,
+        _ => false,
+    }
+}
+
+priv fn is_mainhand_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .Weapon1 | .Weapon2 | .Weapon3 => true,
+        _ => false,
+    }
+}
+
+// Extract all active W2-U3 bespoke unique effects for the already-filtered active item indices.
+// Set `ignore_amulet` when Necromantic Talisman / `tree_flags.amulet_disabled` suppresses the amulet slot.
+pub fn extract_bespoke_ab_effects_ex(
+    items: [sebbuild.poe_types.LiteralItem],
+    active_idxs: [u64],
+    ignore_amulet: bool,
+) -> BespokeAbEffects {
+    let fx = BespokeAbEffects.default()
+    let has_unique = false
+    for idx in active_idxs {
+        if idx >= items.len() { continue }
+        let it = items[idx]
+        if is_hand_slot(it.slot) && !it.base_name.is_empty() {
+            fx.has_any_weapon = true
+        }
+        if it.rarity == .Unique && (!ignore_amulet || it.slot != .Amulet) {
+            has_unique = true
+        }
+    }
+    if !has_unique {
+        return fx
+    }
+    for idx in active_idxs {
+        if idx >= items.len() { continue }
+        let it = items[idx]
+        // Only genuine `.Unique` items grant unique-item bespoke mechanics.
+        if it.rarity != .Unique {
+            continue
+        }
+        if ignore_amulet && it.slot == .Amulet {
+            continue
+        }
+        // Single-pass scan over `unique_lines` and `implicit_lines_override` for:
+        // - Shared line: `Causes (X—Y)% increased Stun Buildup` (Marohi Erqi, Facebreaker, Dreadroar, Goldshaper, Hrimnor's Hymn)
+        // - Shared flat physical hit reduction lines: Astramentis (-4), Ashrend (-10), Fairgraves' Curse (-30).
+        let first_stun_seen = false
+        let first_stun_val = -1.0
+        let stun_causes_sum = 0.0
+        for ul in it.unique_lines.view_of() {
+            if contains_norm_ci(ul, "increased stun buildup") {
+                let nums = sebbuild.poe_items.extract_numbers(ul)
+                if !nums.is_empty() {
+                    if !first_stun_seen {
+                        first_stun_seen = true
+                        first_stun_val = nums[0]
+                    }
+                    if starts_with_norm_ci(ul, "causes ") {
+                        stun_causes_sum = stun_causes_sum + nums[0]
+                    }
+                }
+            }
+            if starts_with_norm_ci(ul, "-")
+                && (contains_norm_ci(ul, "physical damage taken from attack hits")
+                    || ends_with_norm_ci(ul, "physical damage taken from hits"))
+            {
+                let nums = sebbuild.poe_items.extract_numbers(ul)
+                if !nums.is_empty() {
+                    let v = std.f64.abs(nums[0])
+                    if v > 0.0 {
+                        fx.flat_phys_taken_red = fx.flat_phys_taken_red + v
+                    }
+                }
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if contains_norm_ci(imp, "increased stun buildup") {
+                let nums = sebbuild.poe_items.extract_numbers(imp)
+                if !nums.is_empty() {
+                    if !first_stun_seen {
+                        first_stun_seen = true
+                        first_stun_val = nums[0]
+                    }
+                    if starts_with_norm_ci(imp, "causes ") {
+                        stun_causes_sum = stun_causes_sum + nums[0]
+                    }
+                }
+            }
+        }
+        if first_stun_val > 0.0 {
+            fx.stun_buildup_inc_pct = fx.stun_buildup_inc_pct + stun_causes_sum
+        }
+        match it.name {
+            "Doomfletch" => {
+                if is_mainhand_slot(it.slot) { fx.doomfletch_active = true }
+            },
+            "Brutus' Lead Sprinkler" => {
+                if is_hand_slot(it.slot) { fx.brutus_lead_sprinkler = true }
+            },
+            "Facebreaker" => {
+                fx.facebreaker_active = true
+            },
+            "Fury of the King" => {
+                if is_mainhand_slot(it.slot) { fx.fury_of_the_king = true }
+            },
+            "Makoto" => {
+                if is_mainhand_slot(it.slot) { fx.makoto_sword_chaos = true }
+            },
+            "Heatshiver" => {
+                fx.heatshiver_active = true
+            },
+            "Asphyxia's Wrath" => {
+                fx.asphyxias_wrath = true
+            },
+            "Hrimnor's Hymn" => {
+                if is_mainhand_slot(it.slot) { fx.hrimnors_hymn = true }
+            },
+            "Corona of the Red Sun" => {
+                fx.corona_fire_leech = true
+                let pct = parse_rolled_on_line(it, "of physical attack damage as life against ignited", 10.0)
+                if pct > 0.0 { fx.corona_ignited_leech_pct = fx.corona_ignited_leech_pct + pct }
+            },
+            "Blackflame" => {
+                fx.blackflame_active = true
+            },
+            "Cospri's Will" => {
+                fx.cospris_will_wither_inf = true
+            },
+            "Apep's Supremacy" => {
+                let pct = parse_rolled_on_line(it, "of elemental damage from hits taken as chaos", 20.0)
+                fx.apep_ele_as_chaos_pct = fx.apep_ele_as_chaos_pct + std.f64.clamp(pct, 0.0, 100.0)
+                fx.apep_spell_poison = true
+            },
+            "Defiance of Destiny" => {
+                // `Defiance_of_Destiny.txt` 0.4.0+: (20-30)% of Missing Life before being Hit by an Enemy
+                let pct = parse_rolled_on_line(it, "of missing life before being hit", 25.0)
+                fx.defiance_of_destiny_pct = std.f64.max(fx.defiance_of_destiny_pct, std.f64.clamp(pct, 0.0, 90.0))
+            },
+            "Daresso's Defiance" => {
+                fx.daressos_defiance = true
+            },
+            "Duskblight" => {
+                let pct = parse_rolled_on_line(it, "of evasion rating also grants chaos damage reduction", 45.0)
+                fx.duskblight_ev_to_chaos_pct = fx.duskblight_ev_to_chaos_pct + std.f64.clamp(pct, 0.0, 200.0)
+            },
+            "Alpha's Howl" => {
+                fx.alphas_howl = true
+            },
+            "Bristleboar" => {
+                let regen = parse_rolled_on_line(it, "every rage also grants", 1.0)
+                fx.bristleboar_regen_per_rage = fx.bristleboar_regen_per_rage + std.f64.max(0.0, regen)
+            },
+            "Couture of Crimson" => {
+                fx.couture_leech_overflow = true
+            },
+            _ => {},
+        }
+    }
+    fx
+}
+
+pub fn extract_bespoke_ab_effects(
+    items: [sebbuild.poe_types.LiteralItem],
+    active_idxs: [u64],
+) -> BespokeAbEffects {
+    extract_bespoke_ab_effects_ex(items, active_idxs, false)
+}
+
+pub fn extract_bespoke_ab_effects_all(items: [sebbuild.poe_types.LiteralItem]) -> BespokeAbEffects {
+    let idxs = Vec.new<u64>()
+    for i in 0u64..items.len() {
+        idxs.push(i)
+    }
+    extract_bespoke_ab_effects(items, idxs.view_of())
+}
+
+// ---------------------------------------------------------------------------
+// Exact Pure-Math Bespoke Handlers (referenced by `line_outcomes_1.0.json`)
+// ---------------------------------------------------------------------------
+
+// Doomfletch: "Attacks with this Weapon Gain 100% of Physical damage as extra damage of each Element"
+pub fn bespoke_doomfletch_extra_gft(fx: BespokeAbEffects, is_attack: bool) -> f64 {
+    if fx.doomfletch_active && is_attack { 1.0 } else { 0.0 }
+}
+
+// Brutus' Lead Sprinkler: "5 to 10 Added Attack Fire Damage per 25 Strength"
+pub fn bespoke_brutus_added_fire(fx: BespokeAbEffects, is_attack: bool, tot_str: f64) -> (f64, f64) {
+    if !fx.brutus_lead_sprinkler || !is_attack || tot_str < 25.0 {
+        return (0.0, 0.0)
+    }
+    let stacks = sebbuild.poe_types.floor_f64(tot_str / 25.0)
+    (5.0 * stacks, 10.0 * stacks)
+}
+
+// Facebreaker: "1% more Unarmed Damage per 5 Strength"
+pub fn bespoke_facebreaker_unarmed_more(fx: BespokeAbEffects, is_attack: bool, tot_str: f64) -> f64 {
+    if !fx.facebreaker_active || fx.has_any_weapon || !is_attack || tot_str < 5.0 {
+        return 1.0
+    }
+    let pct = sebbuild.poe_types.floor_f64(tot_str / 5.0)
+    1.0 + pct / 100.0
+}
+
+// Fury of the King: "Bear Skills Convert 80% of Physical Damage to Fire Damage"
+pub fn bespoke_fury_of_the_king_conv(fx: BespokeAbEffects, is_bear_skill: bool) -> f64 {
+    if fx.fury_of_the_king && is_bear_skill { 0.80 } else { 0.0 }
+}
+
+// Fury of the King: "Enemies in your Presence have Exposure"
+// Keywords.txt:1656-1675: -30% base, 50% less on Unique monsters (-15%).
+pub fn bespoke_fury_of_the_king_exposure(fx: BespokeAbEffects, q: BespokeQuery) -> f64 {
+    if !fx.fury_of_the_king || !q.flag_a {
+        return 0.0
+    }
+    if q.flag_b { EXPOSURE_BASE_RES_PCT * EXPOSURE_UNIQUE_MULT } else { EXPOSURE_BASE_RES_PCT }
+}
+
+// Makoto: "Sword Skills Convert 73% of Physical Damage to Chaos Damage"
+pub fn bespoke_makoto_sword_chaos_conv(fx: BespokeAbEffects, is_sword_skill: bool) -> f64 {
+    if fx.makoto_sword_chaos && is_sword_skill { 0.73 } else { 0.0 }
+}
+
+// Conservative effective Chill magnitude % on a chilled target given Chill Magnitude increased %.
+pub fn bespoke_effective_chill_mag_pct(chill_mag_inc_pct: f64, is_boss: bool) -> f64 {
+    let base_c: f64 = if is_boss { 15.0 } else { BASE_CHILL_MAG_PCT }
+    let mult: f64 = std.f64.max(0.0, 1.0 + chill_mag_inc_pct / 100.0)
+    std.f64.clamp(base_c * mult, 0.0, MAX_CHILL_MAG_PCT)
+}
+
+// Heatshiver: "Gain 1% of Cold damage as Extra Fire damage per 1% Chill Magnitude on enemy"
+pub fn bespoke_heatshiver_cold_as_fire(fx: BespokeAbEffects, q: BespokeQuery, chill_mag_inc_pct: f64) -> f64 {
+    if !fx.heatshiver_active || !q.flag_a {
+        return 0.0
+    }
+    bespoke_effective_chill_mag_pct(chill_mag_inc_pct, q.flag_b) / 100.0
+}
+
+// Asphyxia's Wrath: "Enemies Chilled by your Hits increase damage taken by Chill Magnitude"
+pub fn bespoke_asphyxias_wrath_chill_taken(fx: BespokeAbEffects, q: BespokeQuery, chill_mag_inc_pct: f64) -> f64 {
+    if !fx.asphyxias_wrath || !q.flag_a {
+        return 0.0
+    }
+    bespoke_effective_chill_mag_pct(chill_mag_inc_pct, q.flag_b)
+}
+
+// Hrimnor's Hymn: "Slam Skills you use yourself cause an additional Aftershock"
+pub fn bespoke_hrimnors_hymn_aftershock(fx: BespokeAbEffects, is_slam_skill: bool) -> f64 {
+    if fx.hrimnors_hymn && is_slam_skill { 1.0 } else { 0.0 }
+}
+
+// Shared "Causes (X-Y)% increased Stun Buildup" handler
+pub fn bespoke_stun_buildup_inc(fx: BespokeAbEffects) -> f64 {
+    fx.stun_buildup_inc_pct
+}
+
+// Corona of the Red Sun:
+// "Leech (5—15)% of Physical Attack Damage as Life against Ignited Enemies"
+// "Life Leech recovers based on your Fire damage as well as Physical damage"
+pub fn bespoke_corona_red_sun_leech(fx: BespokeAbEffects, q: BespokeQuery) -> (bool, f64) {
+    if !fx.corona_fire_leech {
+        return (false, 0.0)
+    }
+    let extra_atk_ll: f64 = if q.flag_a && q.flag_b { fx.corona_ignited_leech_pct } else { 0.0 }
+    (true, extra_atk_ll)
+}
+
+// Blackflame:
+// - "Ignite you inflict deals Chaos Damage instead of Fire Damage"
+// - "Withered you inflict also increases Fire Hit Damage Taken"
+// - "Withered does not expire on Enemies Ignited by you"
+pub fn bespoke_blackflame_active(fx: BespokeAbEffects) -> bool {
+    fx.blackflame_active
+}
+
+// Cospri's Will: "Withered you inflict has infinite Duration"
+pub fn bespoke_cospris_will_wither_inf(fx: BespokeAbEffects) -> bool {
+    fx.cospris_will_wither_inf
+}
+
+// Apep's Supremacy:
+// - "20% of Elemental damage from Hits taken as Chaos damage"
+// - "100% chance to Poison on Hit with Spell Damage"
+pub fn bespoke_apep_ele_as_chaos(fx: BespokeAbEffects) -> f64 {
+    fx.apep_ele_as_chaos_pct
+}
+
+pub fn bespoke_apep_spell_poison(fx: BespokeAbEffects, is_spell: bool) -> f64 {
+    if fx.apep_spell_poison && is_spell { 100.0 } else { 0.0 }
+}
+
+// Defiance of Destiny: "Recover (20-30)% of Missing Life before being Hit by an Enemy"
+// Multi-hit steady-state EHP prevented fraction (0.0 for full-life one-shot max hits).
+pub fn bespoke_defiance_of_destiny_frac(pct: f64) -> f64 {
+    std.f64.clamp(pct / 100.0, 0.0, 0.90)
+}
+
+// Daresso's Defiance: "+5% of Armour also applies to Elemental Damage per 5% Chance to Deflect that Hit"
+pub fn bespoke_daressos_defiance_ar_to_ele(enabled: bool, deflect_chance: f64) -> f64 {
+    if !enabled || deflect_chance <= 0.0 {
+        return 0.0
+    }
+    let pct = std.f64.clamp(deflect_chance * 100.0, 0.0, 100.0)
+    sebbuild.poe_types.floor_f64(pct / 5.0) * 5.0
+}
+
+// Duskblight: "(40-50)% of Evasion Rating also grants Chaos Damage reduction"
+pub fn bespoke_duskblight_ev_to_chaos_ar(evasion: f64, pct: f64) -> f64 {
+    if evasion <= 0.0 || pct <= 0.0 {
+        return 0.0
+    }
+    evasion * pct / 100.0
+}
+
+// Shared flat physical damage reduction: "-X Physical Damage taken from (Attack) Hits"
+pub fn bespoke_flat_phys_taken_reduction(fx: BespokeAbEffects) -> f64 {
+    fx.flat_phys_taken_red
+}
+
+// Alpha's Howl: "Presence Radius is doubled"
+pub fn bespoke_alphas_howl_presence_radius_mult(fx: BespokeAbEffects) -> f64 {
+    if fx.alphas_howl { 2.0 } else { 1.0 }
+}
+
+// Bristleboar: "Every Rage also grants 1 Life Regeneration per second"
+pub fn bespoke_bristleboar_regen_per_rage(fx: BespokeAbEffects) -> f64 {
+    fx.bristleboar_regen_per_rage
+}
+
+// Couture of Crimson: "Life Leech can Overflow maximum Life"
+pub fn bespoke_couture_leech_overflow(fx: BespokeAbEffects) -> bool {
+    fx.couture_leech_overflow
+}

@@ -1,0 +1,291 @@
+// What Curses and other debuffs take from the enemies that can attack the player.
+// One running average over time and over the living enemies of the
+// pack; the walk from one pack to the next does not count, because nobody attacks there.
+//
+// Assumption: Electrocuted, Heavy Stunned and Pinned enemies resist the next one of its kind like
+// Frozen ones do in PoB2, and a weapon set that holds a Curse but is played in no replay gets the
+// weakness of the other set. Not counted: Maim and Hinder (movement only), Taunt, Light Stuns, and
+// that Blinded enemies have no Critical Damage (at most 1.8%).
+namespace sebbuild.poe_sim_timeline
+
+// Keywords.txt:1562-1571 and 1040-1049: Curses and Slows have 15% less effect on Magic, 30% less
+// on Rare and 50% less on Unique monsters. Clear packs count as Magic, Expedition as Rare.
+pub fn debuff_scale(scenario: ScenarioKind) -> f64 {
+    if scenario.is_boss() { 0.50 } else if scenario.is_expedition() { 0.70 } else { 0.85 }
+}
+
+// Keywords.txt:1049: monsters cannot be slowed below 25% of their base speed.
+const LEAST_PACE: f64 = 0.25
+
+// Keywords.txt:182-187: 4 seconds unless the source says otherwise. Hits only meet the living.
+const BLIND_S: f64 = 4.0
+// Keywords.txt:1657-1675: Exposure lowers Total Elemental Resistances by -30% for 4s by default,
+// scaled by rarity (15% less Magic, 30% less Rare, 50% less Unique == debuff_scale).
+pub const EXPOSURE_BASE_PCT: f64 = 30.0
+pub const EXPOSURE_DEFAULT_S: f64 = 4.0
+// Keywords.txt:2587-2592: Daze lasts 8s; Dazed enemies take 50% more Stun Buildup.
+pub const DAZE_S: f64 = 8.0
+const JOLT_MAX_STACKS: i32 = 6i32
+
+/// True when the current target has not yet taken damage (Full Life).
+/// `dealt` is damage dealt to a boss before this use; a fresh boss spawn at `t` is untouched.
+pub fn is_target_full_life(st: TimelineState, t: f64, dealt: f64) -> bool {
+    if st.scenario.is_boss() {
+        dealt <= 0.0 || (t > 0.0 && st.boss_spawn_t == t)
+    } else {
+        st.mob_hp >= st.cur_target_max_life - 1e-6
+    }
+}
+
+/// Apply or refresh Elemental Exposure on the current target.
+/// Non-stacking: a stronger active Exposure keeps its magnitude; equal/stronger refreshes duration.
+pub fn apply_enemy_exposure(mut st: TimelineState, cfg: TimelineConfig, t: f64, dur_s: f64, effect_inc: f64) {
+    if dur_s <= 0.0 { return }
+    let mag: f64 = EXPOSURE_BASE_PCT * std.f64.max(0.0, 1.0 + effect_inc) * debuff_scale(cfg.scenario)
+    if mag <= 0.0 { return }
+    let until: f64 = t + dur_s
+    if t >= st.enemy_exposure_until - 1e-9 || mag >= st.enemy_exposure_pct - 1e-9 {
+        st.enemy_exposure_pct = mag
+        st.enemy_exposure_until = std.f64.max(st.enemy_exposure_until, until)
+    }
+}
+
+/// Active Exposure resistance reduction in percentage points (0.0 when expired).
+pub fn active_enemy_exposure_pct(st: TimelineState, t: f64) -> f64 {
+    if t < st.enemy_exposure_until - 1e-9 && st.enemy_exposure_pct > 0.0 {
+        st.enemy_exposure_pct
+    } else {
+        0.0
+    }
+}
+
+/// Record Electrocution-driven Jolt stacks (Prolonged Electrocution, Keywords.txt:7381-7389).
+/// Gains 1 Jolt per second during Electrocution (max 6); after Electrocution ends, Jolts persist
+/// for an equal duration (`t + 2 * elec_dur_s`). Re-electrocuting refreshes the window.
+pub fn apply_enemy_jolt_from_electrocute(mut st: TimelineState, t: f64, elec_dur_s: f64, pct_per_stack: f64) {
+    if elec_dur_s <= 0.0 || pct_per_stack <= 0.0 { return }
+    let carried: i32 = active_jolt_stacks(st, t)
+    st.jolt_stacks_carried = if carried > JOLT_MAX_STACKS { JOLT_MAX_STACKS } else { carried }
+    st.jolt_elec_start_t = t
+    st.jolt_elec_end_t = t + elec_dur_s
+    st.jolt_expire_t = t + 2.0 * elec_dur_s
+    st.jolt_pct_per_stack = std.f64.max(st.jolt_pct_per_stack, pct_per_stack)
+}
+
+pub fn active_jolt_stacks(st: TimelineState, t: f64) -> i32 {
+    if st.jolt_pct_per_stack <= 0.0 || t >= st.jolt_expire_t - 1e-9 || t < st.jolt_elec_start_t - 1e-9 {
+        return 0i32
+    }
+    let elapsed: f64 = std.f64.min(t, st.jolt_elec_end_t) - st.jolt_elec_start_t
+    let gained: i32 = std.f64.floor(std.f64.max(0.0, elapsed) + 1e-9).to_i32()
+    let total: i32 = st.jolt_stacks_carried + gained
+    if total > JOLT_MAX_STACKS { JOLT_MAX_STACKS } else { total }
+}
+
+pub fn active_jolt_light_taken_pct(st: TimelineState, t: f64) -> f64 {
+    let n: i32 = active_jolt_stacks(st, t)
+    if n > 0i32 { n.to_f64() * st.jolt_pct_per_stack } else { 0.0 }
+}
+
+/// Reset target-scoped W2-R2 debuffs on boss phase rollover or new pack target.
+pub fn clear_target_debuffs(mut st: TimelineState) {
+    st.enemy_exposure_until = -1.0
+    st.enemy_exposure_pct = 0.0
+    st.enemy_dazed_until = -1.0
+    st.sitting_duck_until = -1.0
+    st.sitting_duck_pct = 0.0
+    st.jolt_elec_start_t = -1.0
+    st.jolt_elec_end_t = -1.0
+    st.jolt_expire_t = -1.0
+    st.jolt_pct_per_stack = 0.0
+    st.jolt_stacks_carried = 0i32
+}
+
+// What blinds enemies, and how much Accuracy that takes from them.
+@derive(Copy, Eq)
+pub struct Blinder {
+    pub less_accuracy: f64 = 0.20,      // with "increased Blind Effect"
+    pub chance: f64 = 0.0,              // on Hit
+    pub chilled: bool = false,          // "Blind Chilled enemies on Hit"
+    pub poisoning: bool = false,        // "Blind Targets when you Poison them"
+    pub full_life: bool = false,        // Surprise Attack
+    pub presence: bool = false,         // everyone near you, all the time
+    pub warcries: bool = false,
+    acc: f64 = 0.0,
+    last_t: f64 = -1.0,
+}
+
+// A chance adds up until it is a whole event. The neighbours the same swing strikes are blinded with the target.
+// `dealt` is the damage a boss had taken before this use. The next boss starts with full Life.
+fn TimelineState.blind_on_hit(mut st: TimelineState, t: f64, hits: f64, chilled: bool, poison_chance: f64, dealt: f64) {
+    let b = st.util.blind
+    let untouched = is_target_full_life(st, t, dealt)
+    let full = b.full_life && untouched
+    let chance = if full || b.chilled && chilled { 1.0 } else { std.f64.max(b.chance, if b.poisoning { poison_chance } else { 0.0 }) }
+    if chance <= 0.0 || hits <= 0.0 { return }
+    st.util.blind.acc = std.f64.min(1.0, b.acc + hits * chance)
+    if st.util.blind.acc < 1.0 - 1e-9 { return }
+    st.util.blind.acc = 0.0
+    st.util.blind.last_t = t
+    st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, t + BLIND_S)
+}
+
+// Another enemy struck by the same use suffers what its hit did to the target.
+fn TimelineState.debuff_struck(mut st: TimelineState, i: u64, t: f64) {
+    if st.util.blind.last_t == t || st.util.blind.full_life && st.nearby_damage[i] <= 0.0 { st.near[i].blinded_until = std.f64.max(st.near[i].blinded_until, t + BLIND_S) }
+    if std.f64.max(st.util.gear.struck_t, st.util.boosts.struck_t) == t { st.near[i].intimidated_until = std.f64.max(st.near[i].intimidated_until, t + INTIMIDATE_S) }
+    if st.chill_struck_t == t {
+        st.near[i].chilled_until = st.enemy_chilled_until
+        st.near[i].chill = st.enemy_chill
+    }
+}
+
+// Everyone within `radius` of the target, which a wave around the character reaches too.
+fn TimelineState.debuff_around(mut st: TimelineState, cfg: TimelineConfig, radius: f64, blinded_until: f64, intimidated_until: f64) {
+    st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, blinded_until)
+    let n = cfg.replay.size()
+    if n == 0i32 { return }
+    let aim = (st.packs_killed % n).to_u64()
+    for j in (aim + 1u64)..n.to_u64() {
+        if in_pack_radius(st.foes, aim, j, radius) {
+            st.near[j].blinded_until = std.f64.max(st.near[j].blinded_until, blinded_until)
+            st.near[j].intimidated_until = std.f64.max(st.near[j].intimidated_until, intimidated_until)
+        }
+    }
+}
+
+pub fn target_is_blinded(st: TimelineState, t: f64) -> bool {
+    st.util.blind.presence || t < st.enemy_blinded_until - 1e-9
+}
+
+// Sums over enemy-seconds of what is missing from damage, accuracy and pace.
+@derive(Copy)
+pub struct Weakened {
+    pub enemy_s: f64 = 0.0,
+    pub cursed_damage: f64 = 0.0,
+    pub pace: f64 = 0.0,
+    pub accuracy: f64 = 0.0,
+    pub blinded: f64 = 0.0,
+    pub intimidated: f64 = 0.0,
+    pub since: f64 = 0.0,
+    pub walking: bool = false,     // to the next pack, since the last settlement
+}
+
+// Share of the time from a to b that lies within a debuff's window.
+fn covered(a: f64, b: f64, from: f64, until: f64) -> f64 {
+    std.f64.max(0.0, std.f64.min(b, until) - std.f64.max(a, from)) / (b - a)
+}
+
+// What enemies suffer besides Curses and Blind, set by the build.
+@derive(Copy, Eq)
+pub struct Hampered {
+    pub pin_stops: bool = false,        // "Pinned enemies cannot perform actions"
+    pub slow_magnitude: f64 = 1.0,      // "Debuffs you inflict have increased Slow Magnitude"
+    pub presence_slow: f64 = 0.0,       // "Enemies in your Presence are Slowed by 20%"
+    // Keywords.txt:2730-2733: 10% reduced damage dealt, for 4 seconds unless the source says otherwise.
+    pub intimidate_effect: f64 = 1.0,
+    pub intimidated_on_enter: bool = false,     // Her Declaration, on a boss
+    pub intimidates_immobilised: bool = false,  // "Enemies are Intimidated for 4 seconds when you Immobilise them"
+}
+
+// The Chill of the target, and when a hit last Chilled it: a swing Chills everyone it strikes.
+fn note_chill(mut st: TimelineState, t: f64, q: sebbuild.combat_sim.AilQueryC) {
+    if q.chill_until_t <= std.f64.max(t, st.enemy_chilled_until) + 1e-9 { return }
+    st.chill_struck_t = t
+    st.enemy_chilled_until = q.chill_until_t
+    st.enemy_chill = q.chill_mag
+}
+
+// Keywords.txt:1040-1049, by the rarity of this enemy.
+fn slow_scale(cfg: TimelineConfig, scenario: ScenarioKind, kills: i32) -> f64 {
+    if scenario.is_boss() || scenario.is_expedition() || cfg.replay.size() == 0i32 { return debuff_scale(scenario) }
+    let power = pack_power(cfg, kills)
+    if power == 5.0 { 0.70 } else if power == 2.0 { 0.85 } else { 1.0 }
+}
+
+// Slows multiply with each other. `chill` is the part of the time times its magnitude.
+fn Hampered.pace(h: Hampered, cursed: f64, chill: f64, scale: f64) -> f64 {
+    std.f64.max(LEAST_PACE, cursed * (1.0 - std.f64.min(1.0, h.presence_slow * scale)) * (1.0 - std.f64.min(1.0, chill * h.slow_magnitude * scale)))
+}
+
+// Called when the target becomes Frozen, Electrocuted, Heavy Stunned or Pinned.
+fn TimelineState.immobilised(mut st: TimelineState, t: f64) {
+    if st.util.hampered.intimidates_immobilised { st.util.gear.intimidated_until = std.f64.max(st.util.gear.intimidated_until, t + INTIMIDATE_S) }
+}
+
+// What the target deals less on average from a to b.
+fn TimelineState.target_intimidated(st: TimelineState, a: f64, b: f64) -> f64 {
+    let u = st.util
+    let entered = if u.hampered.intimidated_on_enter { st.boss_spawn_t + INTIMIDATE_S } else { -1.0 }
+    let plain = covered(a, b, a, std.f64.max(std.f64.max(u.intimidate_until, u.gear.intimidated_until), entered)) * u.hampered.intimidate_effect
+    std.f64.max(plain, covered(a, b, a, u.boosts.intimidated_until) * (u.hampered.intimidate_effect + u.boosts.intimidate_effect - 1.0))
+}
+
+// Keywords.txt: Frozen (263-266), Electrocuted and Heavy Stunned enemies cannot act. Pinned ones
+// only cannot move (778-786), unless a line says more. What builds up each of them, and how much a
+// boss resists, is already in these times.
+fn TimelineState.cannot_act_until(st: TimelineState) -> f64 {
+    let until = std.f64.max(std.f64.max(st.enemy_frozen_until, st.electrocute_until), st.enemy_heavy_stun_until)
+    if st.util.hampered.pin_stops { std.f64.max(until, st.pin_until) } else { until }
+}
+
+// Called at every step of the fight for the time since the last one.
+@budget(max_heap_allocs: 0)
+fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
+    let (a, b) = (st.weakened.since, st.t)
+    if b <= a + 1e-12 { return }
+    let walked = st.weakened.walking
+    let size = cfg.replay.size()
+    st.weakened.since = b
+    st.weakened.walking = size > 0i32 && st.packs_killed % size == 0i32 && st.pack_travel_s > 1e-9
+    if walked { return }
+    let damage = 1.0
+    let cursed_pace = 1.0
+    for i in 0i32..st.util.curse_count {
+        let c = st.util.curses[i.to_u64()]
+        if !c.active || (c.less_damage <= 0.0 && c.slow <= 0.0) { continue }
+        let on = if c.is_aura {
+            if blasphemy_aura_active(cfg, st) { 1.0 } else { 0.0 }
+        } else {
+            covered(a, b, c.active_from, c.active_until)
+        }
+        damage = damage * (1.0 - on * c.less_damage)
+        cursed_pace = cursed_pace * (1.0 - std.f64.min(1.0, on * c.slow * st.util.hampered.slow_magnitude))
+    }
+    let h = st.util.hampered
+    // The target first, then everyone else who still lives.
+    let enemies: f64 = 1.0
+    let blind = covered(a, b, a, st.enemy_blinded_until)
+    let intimidated = st.target_intimidated(a, b)
+    let pace = (1.0 - covered(a, b, a, st.cannot_act_until())) * h.pace(cursed_pace, covered(a, b, a, st.enemy_chilled_until) * st.enemy_chill, slow_scale(cfg, st.scenario, st.packs_killed))
+    if size > 0i32 {
+        let first = st.packs_killed % size
+        for j in (first + 1i32)..size {
+            let i = j.to_u64()
+            if st.nearby_damage[i] > 0.0 && st.nearby_damage[i] >= pack_life(cfg, st.packs_killed - first + j) { continue }
+            enemies += 1.0
+            blind += covered(a, b, a, st.near[i].blinded_until)
+            intimidated += covered(a, b, a, st.near[i].intimidated_until) * h.intimidate_effect
+            pace += h.pace(cursed_pace, covered(a, b, a, st.near[i].chilled_until) * st.near[i].chill, slow_scale(cfg, st.scenario, st.packs_killed - first + j))
+        }
+    }
+    if st.util.blind.presence { blind = enemies }
+    let s = b - a
+    st.weakened.enemy_s += enemies * s
+    st.weakened.blinded += blind * s
+    st.weakened.accuracy += blind * st.util.blind.less_accuracy * s
+    st.weakened.intimidated += intimidated * s
+    st.weakened.cursed_damage += enemies * (1.0 - damage) * s
+    st.weakened.pace += (enemies - pace) * s
+}
+
+fn Weakened.report(w: Weakened) -> sebbuild.poe_types.EnemyWeakness {
+    if w.enemy_s <= 0.0 { return sebbuild.poe_types.EnemyWeakness {} }
+    sebbuild.poe_types.EnemyWeakness {
+        cursed_damage: 1.0 - w.cursed_damage / w.enemy_s,
+        pace: 1.0 - w.pace / w.enemy_s,
+        accuracy: 1.0 - w.accuracy / w.enemy_s,
+        blinded: w.blinded / w.enemy_s,
+        intimidated: w.intimidated / w.enemy_s,
+    }
+}

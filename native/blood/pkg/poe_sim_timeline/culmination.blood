@@ -1,0 +1,113 @@
+namespace sebbuild.poe_sim_timeline
+
+// supports_1.0.1.json:11120-11278 and Keywords.txt:2594-2600.
+// Each linked skill owns a counter. Keep fractional expected landed hits
+// separately so misses do not extend the lifetime of whole Combo stacks.
+@derive(Copy)
+pub struct Culmination {
+    pub stacks: i32 = 0i32,
+    pub fraction: f64 = 0.0,
+    pub last_gain: f64 = -100.0,
+    pub last_hit: f64 = -100.0,
+}
+
+pub fn Culmination.available(c: Culmination, t: f64) -> i32 {
+    if t - c.last_gain > 6.0 + 1e-9 { 0i32 } else { c.stacks }
+}
+
+priv fn add_combo(mut c: Culmination, t: f64, hits: f64) {
+    if hits <= 0.0 { return }
+    if t - c.last_hit > 6.0 + 1e-9 { c.fraction = 0.0 }
+    c.last_hit = t
+    let total = c.fraction + hits
+    let gained = std.f64.floor(total + 1e-9).to_i32()
+    c.fraction = std.f64.max(0.0, total - gained.to_f64())
+    if gained > 0i32 {
+        c.stacks = std.num.min(10i32, c.available(t) + gained)
+        c.last_gain = t
+    }
+}
+
+// Same-name primary and utility uses share a counter and can never feed
+// each other. Slot zero covers the primary when it has no utility action.
+pub const COMBO_MAIN: u64 = 0u64
+pub const COMBO_SKEWER: u64 = 1u64
+pub const COMBO_DASH: u64 = 2u64
+pub const COMBO_ENGAGE: u64 = 3u64
+
+priv fn credit_other_melee(mut st: TimelineState, cfg: TimelineConfig, source: u64, t: f64, hits: f64) {
+    if hits <= 0.0 { return }
+    // supports_1.0.1.json:30958-31022. Only the linked strike contributes
+    // an expected half extra Combo per landed hit to other consumers.
+    let practiced = if source == cfg.primary_combo_slot { cfg.primary_supports.practiced_combo } else { st.util.practiced_combo[source] }
+    let earned = if practiced { 1.5 * hits } else { hits }
+    if (cfg.primary_supports.culmination_pct > 0u8 || cfg.primary_supports.combo_cost > 0i32 || cfg.primary_vruun) && source != cfg.primary_combo_slot {
+        add_combo(mut st.culmination[cfg.primary_combo_slot], t, earned)
+    }
+    for slot in 1u64..4u64 {
+        if slot != source && slot != cfg.primary_combo_slot && (st.util.culmination_rate[slot] > 0.0 || st.util.combo_vruun[slot]) {
+            add_combo(mut st.culmination[slot], t, earned)
+        }
+    }
+}
+
+// supports_1.0.1.json:935-993,11157-11177,43576-43610. Both link
+// enablers add ComboStacking. Ailith grants one charge per nonempty
+// expenditure, irrespective of stack count. Keywords.txt:1713-1715.
+priv fn spend_combo(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f64, ailith: bool) -> i32 {
+    let spent = st.culmination[slot].available(t)
+    st.culmination[slot] = Culmination {}
+    if ailith && spent > 0i32 && cfg.max_pc > 0i32 {
+        st.power_charges = std.num.min(cfg.max_pc, st.power_charges + 1i32)
+        st.moments.gained_power = t
+        st.power_until = t + std.f64.max(0.0, 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0))
+    }
+    spent
+}
+
+// Every hit meets the one boss, so a whole use counts Parried. In packs Engage Parries only the
+// enemy it stabs, and each hit on that one counts it in `pack_parried_more`.
+// Not counted: that a Parried enemy of a pack cannot Evade. Parry itself needs an enemy attack and
+// is not simulated.
+pub fn boss_is_parried(st: TimelineState, t: f64) -> bool { st.scenario.is_boss() && t < st.util.parried_until - 1e-9 }
+
+fn pack_parried_more(st: TimelineState, t: f64) -> f64 {
+    if !st.scenario.is_boss() && t < st.util.parried_until - 1e-9 && st.util.parried_target == st.packs_killed { 1.0 + st.util.parried_more } else { 1.0 }
+}
+
+// Whether the fight with the current enemy of a pack is long enough for a stab that makes it
+// take more damage. Compares the time it saves with the time it takes.
+fn parried_saves_time(st: TimelineState, cfg: TimelineConfig) -> bool {
+    let u = st.util
+    if u.primary_damage_s <= 0.0 || st.mob_hp <= 0.0 { return false }
+    let fight_s = st.mob_hp / u.primary_damage_s
+    let saved_s = u.parried_more * std.f64.min(u.parried_s, fight_s / (1.0 + u.parried_more)) + u.engage_own_avg_hit / u.primary_damage_s
+    saved_s > walk_to_reach_s(st, cfg, u.engage_reach_m) + std.f64.max(0.10, u.engage_own_atk_time_s)
+}
+
+// Whether an attack that only helps the next ones leaves enough to pay for the main attack over
+// `seconds`, before any recovery. What is left to absorb hits is a matter of EHP.
+fn leaves_main_attack(st: TimelineState, session: sebbuild.combat_sim.CombatSession, mana: f64, life: f64, seconds: f64) -> bool {
+    let (life_left, mana_left) = session.current_pools()
+    (mana <= 0.0 || mana_left >= session.effective_mana_cost(mana + st.util.primary_mana_s * seconds)) && (life <= 0.0 || life_left > life + st.util.primary_life_s * seconds)
+}
+
+priv fn melee_utility_multiplier(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f64, hits: f64) -> f64 {
+    // Without Greentusk in the main hand, Engage itself ends the debuff.
+    let parried = if boss_is_parried(st, t) && (slot != COMBO_ENGAGE || st.util.engage_keeps_parried) { 1.0 + st.util.parried_more } else { 1.0 }
+    if slot == COMBO_ENGAGE && st.util.engage_swaps_weapon {
+        st.culmination = [Culmination {}; 4]
+        return parried
+    }
+    let ailith = st.util.combo_ailith[slot]
+    let spent = spend_combo(mut st, cfg, slot, t, ailith)
+    let mult = 1.0 + st.util.culmination_rate[slot] * spent.to_f64()
+    credit_other_melee(mut st, cfg, slot, t, hits)
+    mult * parried
+}
+
+// supports_1.0.1.json:34753-34820. Include this cast in its own hit,
+// without recording a use until the timeline has cleared every idle gate.
+pub fn rising_tempest_multiplier(st: TimelineState, t: f64, current: u8) -> f64 {
+    1.0 + 0.12 * count_elements_including(st, t, current).to_f64()
+}

@@ -1,0 +1,2009 @@
+// Unit & real-fixture integration tests for sebbuild.poe_opt_io.
+namespace sebbuild.poe_opt_io
+
+fn sample_empty_timeline() -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps: 1200.0, avg_hit: 600.0, hits_per_s: 2.0, total_damage: 12000.0, duration_s: 10.0,
+        oom_events: 0i32, min_mana_pct: 60.0, min_life_pct: 90.0,
+        freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+    }
+}
+
+fn sample_empty_def() -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 5000.0, fire_max_hit: 10000.0, cold_max_hit: 10000.0, light_max_hit: 10000.0,
+        ele_max_hit: 10000.0, chaos_max_hit: 4000.0, phys_ehp: 8000.0, ele_ehp: 15000.0,
+        chaos_ehp: 6000.0, total_ehp: 12000.0, effective_pool: 12000.0,
+    }
+}
+
+fn make_sample_state() -> sebbuild.poe_types.BuildState {
+    let aff = sebbuild.poe_types.ValidatedAffix {
+        table: "Daggers", mod_name: "Serrated", is_prefix: true, level: 8i32,
+        families: ["LocalPhysicalDamagePercent"], values: [57.0],
+        text: "57% increased Physical Damage", affix_tier: 7i32,
+    }
+    let item = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Act 1 Simple Dagger", base_name: "Simple Dagger",
+        ilvl: 10i32, quality: 0i32, affixes: [aff],
+        req_lv: 10i32, req_dex: 15i32, req_int: 11i32,
+    }
+    let sk = sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault", gem_lv: 5i32, quality: 0i32,
+        supports: ["Crescendo I"], enabled: true, weapon_sets_mask: 2u8, role: "boss",
+    }
+    let jw = sebbuild.poe_types.JewelRecord {
+        kind: .HeartOfTheWell, socket_nid: 19598i32, name: "Heart of the Well",
+        base_name: "Time-Lost Diamond",
+        mod_keys: ["skill_speed"], mod_vals: [7.0],
+    }
+    sebbuild.poe_types.BuildState {
+        build_id: "test_build",
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        char_lv: 16i32,
+        class_name: "Monk",
+        ascendancy: "Acolyte of Chayula",
+        shared_nodes: [100i32, 200i32],
+        ws1_nodes: [300i32],
+        ws2_nodes: [400i32],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [(100i32, .Int)],
+        items: [item],
+        skills: [sk],
+        jewels: [jw],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Shadow Assault",
+        primary_clear_skill: "Shadow Assault",
+    }
+}
+
+test "fingerprint determinism and sensitivity" {
+    let s1 = make_sample_state()
+    let s2 = make_sample_state()
+    let h1 = state_fingerprint(s1)
+    let h2 = state_fingerprint(s2)
+    assert h1 == h2
+    assert h1 != 0u64
+
+    // Mutate item quality -> item & state fingerprint must change.
+    let s3 = make_sample_state()
+    let ih_before = item_fingerprint(s3.items[0u64])
+    s3.items[0u64].quality = 20i32
+    let ih_after = item_fingerprint(s3.items[0u64])
+    assert ih_before != ih_after
+    assert state_fingerprint(s3) != h1
+
+    // Mutate passive node -> state fingerprint must change.
+    let s4 = make_sample_state()
+    s4.shared_nodes.push(999i32)
+    assert state_fingerprint(s4) != h1
+
+    // -0.0 and +0.0 canonicalize identically.
+    assert fnv1a_f64(FNV_OFFSET_BASIS, -0.0) == fnv1a_f64(FNV_OFFSET_BASIS, 0.0)
+}
+
+test "config_summary exact 10 keys roundtrip" {
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(24i32)
+    let js = serialize_config_summary(cfg, "full")
+    assert js.contains("\"mode\":\"full\"")
+    assert js.contains("\"seed\":20261226")
+    assert js.contains("\"max_workers\":24")
+    assert js.contains("\"stage_time_budget_s\":")
+    assert js.contains("\"outer_rounds\":3")
+    assert js.contains("\"enable_ws_split\":true")
+    assert js.contains("\"enable_2swap_supports\":true")
+    assert js.contains("\"run_optimality_audit\":true")
+    assert js.contains("\"attr_safety_margin\":12")
+    assert js.contains("\"use_live_pob_feedback\":true")
+
+    let raw = std.bytes.of_str(js)
+    let cur = std.json.Cursor.new(raw.view_of())
+    let count = 0i32
+    let iter = cur
+    while true {
+        match iter.next_field()? {
+            .Some(_) => count = count + 1i32,
+            .None => break,
+        }
+    }
+    assert count == 10i32
+    let (parsed, mode) = parse_config_summary(cur)?
+    assert mode == "full"
+    assert parsed.max_workers == 24i32
+    assert parsed.attr_safety_margin == 12i32
+}
+
+test "unified results json roundtrip and re-eval load" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 2500.0, clear_dps: 1800.0, exp_clear_dps: 1400.0, objective: 9.5,
+        effective_pool: 12000.0, sim_ehp_ws1: 12000.0, sim_ehp_ws2: 11500.0, sim_ehp_min: 11500.0,
+        move_speed_pct: 25.0, item_rarity_pct: 30.0, spirit_total: 100.0, spirit_reserved: 90.0,
+        total_cost_div: 12.0, fun_score: 88.0, fun_criteria_met: 3i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st, sim: sim, elapsed_s: 1.5, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 12500.0, pob_ehp_ws2: 11900.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "test_build",
+        display_name: "Test Build",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        config: sebbuild.poe_types.OptimizerConfig.full(8i32),
+        stages: [sr],
+    }
+    let json_text = serialize_unified_results(res)
+    assert json_text.contains("\"schema_version\":\"unified_wave2_v2\"")
+
+    // Raw load preserves original sim numbers without calling any evaluator.
+    let raw_loaded = load_results_raw(json_text)?
+    assert raw_loaded.results.schema_version == "unified_wave2_v2"
+    assert raw_loaded.results.build_id == "test_build"
+    assert raw_loaded.results.stages.len() == 1u64
+    assert std.f64.abs(raw_loaded.results.stages[0u64].sim.boss_dps - 2500.0) < 1e-6
+    assert raw_loaded.results.stages[0u64].state.items.len() == 1u64
+    assert raw_loaded.results.stages[0u64].state.jewels.len() == 1u64
+    assert raw_loaded.results.stages[0u64].state.skills.len() == 1u64
+
+    // Re-evaluated load replaces sim via callback.
+    let eval_loaded = load_results_with_eval(json_text, |_s| {
+        sebbuild.poe_types.SimResult {
+            legal: true, legality_errors: [],
+            boss_dps: 9999.0, clear_dps: 8888.0, exp_clear_dps: 7777.0, objective: 42.0,
+            effective_pool: 50000.0, sim_ehp_ws1: 50000.0, sim_ehp_ws2: 50000.0, sim_ehp_min: 50000.0,
+            move_speed_pct: 30.0, item_rarity_pct: 100.0, spirit_total: 120.0, spirit_reserved: 120.0,
+            total_cost_div: 50.0, fun_score: 99.0, fun_criteria_met: 4i32,
+            boss_oom_events: 0i32, clear_oom_events: 0i32,
+            boss_timeline: sample_empty_timeline(),
+            clear_timeline: sample_empty_timeline(),
+            exp_timeline: sample_empty_timeline(),
+            def_ws1: sample_empty_def(),
+            def_ws2: sample_empty_def(),
+        }
+    })?
+    assert std.f64.abs(eval_loaded.results.stages[0u64].sim.boss_dps - 9999.0) < 1e-6
+    assert std.f64.abs(eval_loaded.results.stages[0u64].sim.objective - 42.0) < 1e-6
+}
+
+test "load real committed chayula_dagger and maa_sword unified results" {
+    provide { std.sys.Host } {
+        let chayula_path = "../../builds/chayula_dagger_en/chayula_dagger_unified_results.json"
+        let ch = load_results_file_raw(chayula_path)?
+        assert ch.results.schema_version == "unified_wave2_v2"
+        assert ch.results.build_id == "chayula_dagger"
+        assert ch.results.class_name == "Monk"
+        assert ch.locale == "en"
+        assert ch.results.stages.len() == 10u64
+        assert ch.stage_specs.len() == 10u64
+        assert ch.results.stages[0u64].state.items.len() > 0u64
+        assert ch.results.stages[0u64].state.skills.len() > 0u64
+        let ch_rt = serialize_results_json(ch)
+        let ch2 = load_results_raw(ch_rt)?
+        assert ch2.results.stages.len() == 10u64
+        assert ch2.results.build_id == "chayula_dagger"
+
+        let maa_path = "../../builds/maa_sword_zh_tw/maa_sword_unified_results.json"
+        let ma = load_results_file_raw(maa_path)?
+        assert ma.results.schema_version == "unified_wave2_v2"
+        assert ma.results.build_id == "maa_sword"
+        assert ma.locale == "zh_TW"
+        assert ma.results.stages.len() == 10u64
+        assert ma.stage_specs.len() == 10u64
+        let ma_rt = serialize_results_json(ma)
+        let ma2 = load_results_raw(ma_rt)?
+        assert ma2.results.stages.len() == 10u64
+        assert ma2.results.build_id == "maa_sword"
+    }
+}
+
+fn assert_results_parity(loaded: LoadedResults) {
+    let saw_amulet = false
+    let saw_gloves = false
+    let saw_boots = false
+    let saw_belt = false
+    let saw_body = false
+    let saw_helmet = false
+    let saw_weapon_crit = false
+    let saw_rare_jewel = false
+    let saw_hotw_jewel = false
+
+    for sr in loaded.results.stages {
+        // Zero slot collisions within a stage.
+        let seen_slots = Vec.new<u64>()
+        for it in sr.state.items {
+            let idx = it.slot.index()
+            for prev in seen_slots {
+                assert prev != idx
+            }
+            seen_slots.push(idx)
+            match it.slot {
+                .Amulet => saw_amulet = true,
+                .Gloves => saw_gloves = true,
+                .Boots => saw_boots = true,
+                .Belt => saw_belt = true,
+                .Body => saw_body = true,
+                .Helmet => saw_helmet = true,
+                .Weapon1 => {
+                    if it.local.crit_pct > 0.0 {
+                        saw_weapon_crit = true
+                    }
+                },
+                _ => {},
+            }
+        }
+        // Every StandardRare and HeartOfTheWell jewel must parse non-empty mod keys.
+        for jw in sr.state.jewels {
+            if jw.kind == .StandardRare {
+                saw_rare_jewel = true
+                assert !jw.mod_keys.is_empty()
+                for mk in jw.mod_keys {
+                    assert !mk.is_empty()
+                }
+            } else if jw.kind == .HeartOfTheWell {
+                saw_hotw_jewel = true
+                assert !jw.mod_keys.is_empty()
+                for mk in jw.mod_keys {
+                    assert !mk.is_empty()
+                }
+            }
+        }
+    }
+
+    assert saw_amulet
+    assert saw_gloves
+    assert saw_boots
+    assert saw_belt
+    assert saw_body
+    assert saw_helmet
+    assert saw_weapon_crit
+    assert saw_rare_jewel
+    let _ = saw_hotw_jewel
+}
+
+test "parse_slot_key covers all unified and swap slot aliases" {
+    assert parse_slot_key("Amulet1") == .Amulet
+    assert parse_slot_key("Gloves1") == .Gloves
+    assert parse_slot_key("Boots1") == .Boots
+    assert parse_slot_key("Belt1") == .Belt
+    assert parse_slot_key("BodyArmour") == .Body
+    assert parse_slot_key("BodyArmour1") == .Body
+    assert parse_slot_key("Helm1") == .Helmet
+    assert parse_slot_key("Helmet1") == .Helmet
+    assert parse_slot_key("Ring1") == .Ring1
+    assert parse_slot_key("Ring2") == .Ring2
+    assert parse_slot_key("Weapon1") == .Weapon1
+    assert parse_slot_key("Weapon2") == .Weapon2
+    assert parse_slot_key("Weapon1Swap") == .Weapon2
+    assert parse_slot_key("Weapon2Swap") == .Offhand2
+    assert parse_slot_key("Weapon3") == .Weapon3
+    assert parse_slot_key("Offhand1") == .Offhand1
+    assert parse_slot_key("Offhand2") == .Offhand2
+    assert parse_slot_key("Offhand3") == .Offhand3
+    assert parse_slot_key("LifeFlask1") == .LifeFlask1
+    assert parse_slot_key("ManaFlask1") == .ManaFlask1
+    assert parse_slot_key("Charm1") == .Charm1
+    assert parse_slot_key("Charm2") == .Charm2
+    assert parse_slot_key("Charm3") == .Charm3
+}
+
+test "committed unified results slot, crit_chance, and jewel mod parity" {
+    provide { std.sys.Host } {
+        let ch = load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        assert_results_parity(ch)
+
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        assert_results_parity(ma)
+    }
+}
+
+test "load_results_raw populates move_speed_pct and item_rarity_pct and roundtrips" {
+    provide { std.sys.Host } {
+        let ch = load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        assert ch.results.stages[0u64].sim.move_speed_pct > 0.0
+        assert ch.results.stages[6u64].sim.move_speed_pct >= 20.0
+        assert ch.results.stages[8u64].sim.item_rarity_pct >= 30.0
+        assert ch.results.stages[9u64].sim.item_rarity_pct >= 100.0
+        let ch8_iir = ch.results.stages[8u64].sim.item_rarity_pct
+        let ch9_ms = ch.results.stages[9u64].sim.move_speed_pct
+
+        let ch_rt = serialize_results_json(ch)
+        assert ch_rt.contains("\"move_speed_pct\":")
+        assert ch_rt.contains("\"item_rarity_pct\":")
+        let ch2 = load_results_raw(ch_rt)?
+        assert std.f64.abs(ch2.results.stages[8u64].sim.item_rarity_pct - ch8_iir) < 1e-6
+        assert std.f64.abs(ch2.results.stages[9u64].sim.move_speed_pct - ch9_ms) < 1e-6
+
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        assert ma.results.stages[6u64].sim.move_speed_pct >= 20.0
+        assert ma.results.stages[8u64].sim.item_rarity_pct >= 30.0
+        assert ma.results.stages[9u64].sim.item_rarity_pct >= 100.0
+        let ma8_iir = ma.results.stages[8u64].sim.item_rarity_pct
+        let ma9_ms = ma.results.stages[9u64].sim.move_speed_pct
+        let ma_rt = serialize_results_json(ma)
+        let ma2 = load_results_raw(ma_rt)?
+        assert std.f64.abs(ma2.results.stages[8u64].sim.item_rarity_pct - ma8_iir) < 1e-6
+        assert std.f64.abs(ma2.results.stages[9u64].sim.move_speed_pct - ma9_ms) < 1e-6
+    }
+}
+
+test "chayula_dagger chase Heroic Tragedy leader loads and roundtrips through JSON and fingerprint" {
+    provide { std.sys.Host } {
+        // Real committed Heroic Tragedy Vorana jewel lives on maa_sword Late (stage 9, socket 11753, seed 315)
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let late = ma.results.stages[8u64]
+        let found = false
+        let orig_fp = 0u64
+        for jw in late.state.jewels {
+            if jw.kind == .HeroicTragedy {
+                found = true
+                assert jw.socket_nid == 11753i32
+                assert jw.leader == "Vorana"
+                assert jw.seed == 315i32
+                orig_fp = jewel_fingerprint(jw)
+
+                // JSON serialize & re-parse round-trip
+                let jw_json = serialize_jewel_json(jw)
+                assert jw_json.contains("\"leader\":\"Vorana\"")
+                let raw = std.bytes.of_str(jw_json)
+                let cur = std.json.Cursor.new(raw.view_of())
+                let jw_rt = parse_jewel_json("11753", cur)?
+                assert jw_rt.leader == "Vorana"
+                assert jw_rt.seed == 315i32
+                assert jewel_fingerprint(jw_rt) == orig_fp
+
+                // Fingerprint sensitivity on leader change
+                let jw_other = jw.clone()
+                jw_other.leader = "Medved"
+                assert jewel_fingerprint(jw_other) != orig_fp
+            }
+        }
+        assert found
+
+        // Full results JSON round-trip preserves leader
+        let ma_rt = serialize_results_json(ma)
+        assert ma_rt.contains("\"leader\":\"Vorana\"")
+        let ma2 = load_results_raw(ma_rt)?
+        let found_rt = false
+        for jw in ma2.results.stages[8u64].state.jewels {
+            if jw.kind == .HeroicTragedy {
+                found_rt = true
+                assert jw.leader == "Vorana"
+                assert jewel_fingerprint(jw) == orig_fp
+            }
+        }
+        assert found_rt
+    }
+}
+
+test "asc_choices roundtrip and fingerprint sensitivity on real committed results" {
+    provide { std.sys.Host } {
+        let ch = load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        // Stage 1 (Act 1): no ascendancy choices
+        assert ch.results.stages[0u64].state.lucid_dreaming_color == ""
+        assert ch.results.stages[0u64].state.threads_of_chaos_ele == ""
+        assert !ch.results.stages[0u64].state.assume_surrounded
+        // Stage 6 (index 5): Lucid Dreaming 664 -> purple, no Threads of Chaos
+        assert ch.results.stages[5u64].state.lucid_dreaming_color == "purple"
+        assert ch.results.stages[5u64].state.threads_of_chaos_ele == ""
+        assert !ch.results.stages[5u64].state.assume_surrounded
+        // Stage 7 (index 6): explicit threads_of_chaos_element "light" overrides 3781:63530
+        assert ch.results.stages[6u64].state.threads_of_chaos_ele == "light"
+        assert !ch.results.stages[6u64].state.assume_surrounded
+        // Stage 9 (index 8): both Lucid Dreaming purple and Threads of Chaos light
+        assert ch.results.stages[8u64].state.lucid_dreaming_color == "purple"
+        assert ch.results.stages[8u64].state.threads_of_chaos_ele == "light"
+        // Stage 10 (index 9): Lucid Dreaming purple
+        assert ch.results.stages[9u64].state.lucid_dreaming_color == "purple"
+        assert !ch.results.stages[9u64].state.assume_surrounded
+
+        let ch_rt = serialize_results_json(ch)
+        assert ch_rt.contains("\"lucid_dreaming_color\":\"purple\"")
+        assert ch_rt.contains("\"threads_of_chaos_element\":\"light\"")
+        let ch2 = load_results_raw(ch_rt)?
+        assert ch2.results.stages[5u64].state.lucid_dreaming_color == "purple"
+        assert ch2.results.stages[6u64].state.threads_of_chaos_ele == "light"
+        assert ch2.results.stages[8u64].state.lucid_dreaming_color == "purple"
+        assert ch2.results.stages[8u64].state.threads_of_chaos_ele == "light"
+        assert ch2.results.stages[9u64].state.lucid_dreaming_color == "purple"
+        assert !ch2.results.stages[9u64].state.assume_surrounded
+
+        // maa_sword has no lucid_dreaming / threads_of_chaos / assume_surrounded choices
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        for sr in ma.results.stages {
+            assert sr.state.lucid_dreaming_color == ""
+            assert sr.state.threads_of_chaos_ele == ""
+            assert !sr.state.assume_surrounded
+        }
+        let ma_rt = serialize_results_json(ma)
+        let ma2 = load_results_raw(ma_rt)?
+        for sr in ma2.results.stages {
+            assert sr.state.lucid_dreaming_color == ""
+            assert sr.state.threads_of_chaos_ele == ""
+            assert !sr.state.assume_surrounded
+        }
+
+        // Round-trip assume_surrounded=true and verify fingerprint sensitivity
+        let st_a = make_sample_state()
+        let fp_base = state_fingerprint(st_a)
+        st_a.lucid_dreaming_color = "blue"
+        let fp_lucid = state_fingerprint(st_a)
+        assert fp_lucid != fp_base
+        st_a.threads_of_chaos_ele = "fire"
+        let fp_toc = state_fingerprint(st_a)
+        assert fp_toc != fp_lucid
+        st_a.assume_surrounded = true
+        let fp_surr = state_fingerprint(st_a)
+        assert fp_surr != fp_toc
+
+        let st_js = serialize_build_state_json(st_a)
+        assert st_js.contains("\"lucid_dreaming_color\":\"blue\"")
+        assert st_js.contains("\"52395\":26283")
+        assert st_js.contains("\"threads_of_chaos_element\":\"fire\"")
+        assert st_js.contains("\"assume_surrounded\":true")
+        let st_raw = std.bytes.of_str(st_js)
+        let st_cur = std.json.Cursor.new(st_raw.view_of())
+        let st_b = parse_build_state_json(st_cur, st_a.build_id, st_a.class_name, st_a.char_lv)?
+        assert st_b.lucid_dreaming_color == "blue"
+        assert st_b.threads_of_chaos_ele == "fire"
+        assert st_b.assume_surrounded
+        let st_js2 = serialize_build_state_json(st_b)
+        let st_raw2 = std.bytes.of_str(st_js2)
+        let st_cur2 = std.json.Cursor.new(st_raw2.view_of())
+        let st_c = parse_build_state_json(st_cur2, st_b.build_id, st_b.class_name, st_b.char_lv)?
+        assert st_c.lucid_dreaming_color == "blue"
+        assert st_c.threads_of_chaos_ele == "fire"
+        assert st_c.assume_surrounded
+        assert state_fingerprint(st_c) == state_fingerprint(st_b)
+    }
+}
+
+test "w9-02 pob_ehp_est uses sim_ehp_min with effective_pool fallback" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 2500.0, clear_dps: 1800.0, exp_clear_dps: 1400.0, objective: 9.5,
+        effective_pool: 25000.0, sim_ehp_ws1: 25000.0, sim_ehp_ws2: 18500.0, sim_ehp_min: 18500.0,
+        move_speed_pct: 25.0, item_rarity_pct: 30.0, spirit_total: 100.0, spirit_reserved: 90.0,
+        total_cost_div: 12.0, fun_score: 88.0, fun_criteria_met: 3i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st.clone(), sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: false, pob_ehp_ws1: 0.0, pob_ehp_ws2: 0.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "ehp_test", display_name: "EHP", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"pob_ehp_est\":18500")
+    let loaded = load_results_raw(js)?
+    assert std.f64.abs(loaded.results.stages[0u64].sim.effective_pool - 18500.0) < 1e-6
+    assert std.f64.abs(loaded.results.stages[0u64].sim.sim_ehp_min - 18500.0) < 1e-6
+
+    // Fallback to effective_pool when sim_ehp_min <= 0.0
+    let res_fb = res.clone()
+    res_fb.stages[0u64].sim.sim_ehp_min = 0.0
+    let js_fb = serialize_unified_results(res_fb)
+    assert js_fb.contains("\"pob_ehp_est\":25000")
+}
+
+test "w9-02 ws1_res and ws2_res roundtrip synthetic and committed fixtures" {
+    let st = make_sample_state()
+    let d1 = sample_empty_def()
+    d1.net_fire_res_pct = 76.0
+    d1.net_cold_res_pct = 75.5
+    d1.net_light_res_pct = 77.0
+    d1.net_chaos_res_pct = 62.0
+    let d2 = sample_empty_def()
+    d2.net_fire_res_pct = 74.0
+    d2.net_cold_res_pct = 73.0
+    d2.net_light_res_pct = 72.0
+    d2.net_chaos_res_pct = -15.0
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 1000.0, clear_dps: 900.0, exp_clear_dps: 800.0, objective: 7.0,
+        effective_pool: 15000.0, sim_ehp_ws1: 15000.0, sim_ehp_ws2: 14000.0, sim_ehp_min: 14000.0,
+        move_speed_pct: 20.0, item_rarity_pct: 10.0, spirit_total: 100.0, spirit_reserved: 80.0,
+        total_cost_div: 5.0, fun_score: 70.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: d1,
+        def_ws2: d2,
+    }
+    sim.def_ws1.pob_view_ehp = 16000.5
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 9i32, stage_name: "Late", tier: .Late,
+        state: st, sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 0.0, pob_ehp_ws2: 0.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "res_test", display_name: "Res", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"ws1_res\":{\"fire\":76")
+    assert js.contains("\"ws2_res\":{\"fire\":74")
+    assert js.contains("\"chaos\":-15")
+    let loaded = load_results_raw(js)?
+    let ld1 = loaded.results.stages[0u64].sim.def_ws1
+    let ld2 = loaded.results.stages[0u64].sim.def_ws2
+    assert ld1.pob_view_ehp == 16000.5 && ld2.pob_view_ehp == 0.0
+    assert std.f64.abs(ld1.net_fire_res_pct - 76.0) < 1e-6
+    assert std.f64.abs(ld1.net_cold_res_pct - 75.5) < 1e-6
+    assert std.f64.abs(ld1.net_light_res_pct - 77.0) < 1e-6
+    assert std.f64.abs(ld1.net_chaos_res_pct - 62.0) < 1e-6
+    assert std.f64.abs(ld2.net_fire_res_pct - 74.0) < 1e-6
+    assert std.f64.abs(ld2.net_cold_res_pct - 73.0) < 1e-6
+    assert std.f64.abs(ld2.net_light_res_pct - 72.0) < 1e-6
+    assert std.f64.abs(ld2.net_chaos_res_pct - (-15.0)) < 1e-6
+
+    // Real committed chayula_dagger Chase stage resistance round-trip
+    provide { std.sys.Host } {
+        let ch = load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let chase = ch.results.stages[9u64].sim.def_ws1
+        assert std.f64.abs(chase.net_fire_res_pct - 76.0) < 1e-6
+        assert std.f64.abs(chase.net_cold_res_pct - 76.0) < 1e-6
+        assert std.f64.abs(chase.net_light_res_pct - 75.0) < 1e-6
+        assert std.f64.abs(chase.net_chaos_res_pct - 80.0) < 1e-6
+        let ch_rt = serialize_results_json(ch)
+        let ch2 = load_results_raw(ch_rt)?
+        let chase2 = ch2.results.stages[9u64].sim.def_ws1
+        assert std.f64.abs(chase2.net_fire_res_pct - 76.0) < 1e-6
+        assert std.f64.abs(chase2.net_chaos_res_pct - 80.0) < 1e-6
+    }
+}
+
+test "w9-02 mana, life, and self_drain ok flags derive from sim state" {
+    let st = make_sample_state()
+    let btl = sample_empty_timeline()
+    btl.oom_events = 2i32
+    btl.min_life_pct = 0.0
+    let ctl = sample_empty_timeline()
+    ctl.min_life_pct = 0.0
+    let sim = sebbuild.poe_types.SimResult {
+        legal: false, legality_errors: ["self_drain_deficit"],
+        boss_dps: 1000.0, clear_dps: 900.0, exp_clear_dps: 800.0, objective: 1.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 10.0, item_rarity_pct: 0.0, spirit_total: 100.0, spirit_reserved: 90.0,
+        total_cost_div: 1.0, fun_score: 50.0, fun_criteria_met: 1i32,
+        boss_oom_events: 0i32, clear_oom_events: 1i32,
+        boss_timeline: btl,
+        clear_timeline: ctl,
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st, sim: sim, elapsed_s: 0.5, respec_from_prev: 0i32,
+        passive_audit_complete: false, pob_ehp_ws1: 0.0, pob_ehp_ws2: 0.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "flags_test", display_name: "Flags", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"boss_mana_ok\":false")
+    assert js.contains("\"clear_mana_ok\":false")
+    assert js.contains("\"boss_life_ok\":false")
+    assert js.contains("\"clear_life_ok\":false")
+    assert js.contains("\"self_drain_ok\":false")
+
+    let loaded = load_results_raw(js)?
+    let lsim = loaded.results.stages[0u64].sim
+    assert lsim.boss_oom_events == 1i32
+    assert lsim.clear_oom_events == 1i32
+    assert std.f64.abs(lsim.boss_timeline.min_life_pct - 0.0) < 1e-6
+    assert std.f64.abs(lsim.clear_timeline.min_life_pct - 0.0) < 1e-6
+}
+
+test "w9-02 pob_ehp_verified, top-level pob_ehp_verification, and optimality_audit persist" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 5000.0, clear_dps: 4000.0, exp_clear_dps: 3000.0, objective: 12.0,
+        effective_pool: 21000.0, sim_ehp_ws1: 21000.0, sim_ehp_ws2: 19500.0, sim_ehp_min: 19500.0,
+        move_speed_pct: 30.0, item_rarity_pct: 40.0, spirit_total: 100.0, spirit_reserved: 90.0,
+        total_cost_div: 20.0, fun_score: 90.0, fun_criteria_met: 4i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 10i32, stage_name: "Chase", tier: .Chase,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 2.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 21500.0, pob_ehp_ws2: 19800.0,
+    }
+    let chase_spec = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+        passive_budget: 123i32, asc_pts: 8i32, ilvl_cap: 84i32, max_support_tier: 5i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 20000.0, max_respec_from_prev: .None,
+        strict_ehp_floor: true,
+    }
+    let loaded = LoadedResults {
+        results: sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: UNIFIED_SCHEMA_VERSION,
+            build_id: "ver_test", display_name: "Ver", class_name: "Monk",
+            tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [sr],
+        },
+        allowed_ascendancies: [], allowed_weapon_classes: [], dual_wield_allowed: false,
+        default_armour_archetypes: [], locale: "en", export_locale: "en",
+        results_path: "", export_dir: "", build_dir: "", config_mode: "fast",
+        stage_specs: [chase_spec],
+        stage_extras: [],
+        pob_ehp_verification: .Some(PobEhpVerificationMeta {
+            gameplay_sha256: "abc123",
+            pob2_version: "0.28.1",
+            ehp_unlucky_worst_of: 1i32,
+            enemy_profile: "Pinnacle",
+            late_min_inclusive: 15000.0,
+            chase_min_strict: 20000.0,
+            late_ehp: 16500.0,
+            chase_ehp: 21500.0,
+            has_thresholds: true,
+            has_unrounded_total_ehp: true,
+        }),
+    }
+    let js = serialize_results_json(loaded)
+    assert js.contains("\"gameplay_sha256\":\"abc123\"")
+    assert js.contains("\"pob_ehp_verified\":{\"ws1\":21500")
+    assert js.contains("\"min\":19800")
+    assert js.contains("\"passed\":false")
+    assert js.contains("\"passive_audit_complete\":true")
+    assert js.contains("\"support_audit_complete\":false")
+    assert js.contains("\"fast_mode\":true")
+
+    let rt = load_results_raw(js)?
+    assert rt.results.stages[0u64].passive_audit_complete
+    match rt.stage_extras[0u64].optimality_audit {
+        .Some(oa) => {
+            assert oa.passive_audit_complete
+            assert !oa.support_audit_complete
+            assert oa.fast_mode
+        },
+        .None => assert false,
+    }
+    match rt.stage_extras[0u64].pob_ehp_verified {
+        .Some(pv) => {
+            assert std.f64.abs(pv.ws1 - 21500.0) < 1e-6
+            assert std.f64.abs(pv.ws2 - 19800.0) < 1e-6
+            assert std.f64.abs(pv.min - 19800.0) < 1e-6
+            assert !pv.passed
+        },
+        .None => assert false,
+    }
+    match rt.pob_ehp_verification {
+        .Some(top) => {
+            assert top.gameplay_sha256 == "abc123"
+            assert top.pob2_version == "0.28.1"
+            assert std.f64.abs(top.late_ehp - 16500.0) < 1e-6
+            assert std.f64.abs(top.chase_ehp - 21500.0) < 1e-6
+        },
+        .None => assert false,
+    }
+
+    // Preserve explicit ex.pob_ehp_verified when present, and emit null optimality_audit when neither attempted
+    let cfg_no_audit = sebbuild.poe_types.OptimizerConfig.fast()
+    cfg_no_audit.run_optimality_audit = false
+    let loaded_null = LoadedResults {
+        results: sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: UNIFIED_SCHEMA_VERSION,
+            build_id: "null_oa", display_name: "NullOA", class_name: "Monk",
+            tree_root: 44683i32, config: cfg_no_audit,
+            stages: [sebbuild.poe_types.UnifiedStageResult {
+                stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+                state: st, sim: sim, elapsed_s: 0.1, respec_from_prev: 0i32,
+                passive_audit_complete: false, pob_ehp_ws1: 0.0, pob_ehp_ws2: 0.0,
+            }],
+        },
+        allowed_ascendancies: [], allowed_weapon_classes: [], dual_wield_allowed: false,
+        default_armour_archetypes: [], locale: "en", export_locale: "en",
+        results_path: "", export_dir: "", build_dir: "", config_mode: "fast",
+        stage_specs: [],
+        stage_extras: [StageExtraMeta {
+            optimality_audit: .None,
+            search_metadata: StageSearchMeta {
+                mode: "fast", seed: 1i64, elapsed_s: 0.1,
+                selected_armour_archetype: "", ws_point_cap: 0i32, respec_from_prev: 0i32,
+            },
+            pob2_version: "0.28.1", violations: [], flashy_score: 0.0, flashy_effects: [],
+            pob_ehp_verified: .Some(StagePobEhpVerified { ws1: 111.0, ws2: 222.0, min: 111.0, passed: true }),
+        }],
+    }
+    let js_null = serialize_results_json(loaded_null)
+    assert js_null.contains("\"optimality_audit\":null")
+    assert js_null.contains("\"pob_ehp_verified\":{\"ws1\":111")
+    assert js_null.contains("\"passed\":true")
+}
+
+test "w9-02 canonical unified slot keys emitted for armor and jewellery" {
+    let st = make_sample_state()
+    st.items.push(sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Rare, name: "B", base_name: "Plate", ilvl: 50i32, quality: 20i32 })
+    st.items.push(sebbuild.poe_types.LiteralItem { slot: .Helmet, rarity: .Rare, name: "H", base_name: "Helm", ilvl: 50i32, quality: 20i32 })
+    st.items.push(sebbuild.poe_types.LiteralItem { slot: .Gloves, rarity: .Rare, name: "G", base_name: "Gloves", ilvl: 50i32, quality: 20i32 })
+    st.items.push(sebbuild.poe_types.LiteralItem { slot: .Boots, rarity: .Rare, name: "Bo", base_name: "Boots", ilvl: 50i32, quality: 20i32 })
+    st.items.push(sebbuild.poe_types.LiteralItem { slot: .Amulet, rarity: .Rare, name: "A", base_name: "Amulet", ilvl: 50i32, quality: 0i32 })
+    st.items.push(sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Be", base_name: "Belt", ilvl: 50i32, quality: 0i32 })
+    let js = serialize_build_state_json(st)
+    assert js.contains("\"BodyArmour1\":")
+    assert js.contains("\"Helm1\":")
+    assert js.contains("\"Gloves1\":")
+    assert js.contains("\"Boots1\":")
+    assert js.contains("\"Amulet1\":")
+    assert js.contains("\"Belt1\":")
+    assert js.contains("\"slot\":\"Boots1\"")
+    assert js.contains("\"slot\":\"Gloves1\"")
+    assert js.contains("\"slot\":\"Amulet1\"")
+    assert js.contains("\"slot\":\"Belt1\"")
+    assert !js.contains("\"Boots\":")
+    assert !js.contains("\"Gloves\":")
+    assert !js.contains("\"Amulet\":")
+    assert !js.contains("\"Belt\":")
+    let raw = std.bytes.of_str(js)
+    let cur = std.json.Cursor.new(raw.view_of())
+    let st_rt = parse_build_state_json(cur, st.build_id, st.class_name, st.char_lv)?
+    assert st_rt.items.len() == 7u64
+}
+
+test "w9-02 jewel penalty fields roundtrip for ControlledMetamorphosis, FleshCrucible, and TheAdorned" {
+    let cm = sebbuild.poe_types.JewelRecord {
+        kind: .ControlledMetamorphosis, socket_nid: 10001i32,
+        name: "Controlled Metamorphosis", base_name: "Diamond",
+        ring_name: "Large", ele_res_penalty: -12.0,
+    }
+    let fc = sebbuild.poe_types.JewelRecord {
+        kind: .FleshCrucible, socket_nid: 10002i32,
+        name: "Flesh Crucible", base_name: "Diamond",
+        keystone_name: "Iron Reflexes", penalty_type: "less_life", penalty_pct: 15i32,
+    }
+    let ad = sebbuild.poe_types.JewelRecord {
+        kind: .TheAdorned, socket_nid: 10003i32,
+        name: "The Adorned", base_name: "Diamond",
+        penalty_type: "cultivated", penalty_pct: 10i32,
+    }
+
+    let cm_js = serialize_jewel_json(cm)
+    assert cm_js.contains("\"ele_res_penalty\":-12")
+    let cm_rt = parse_jewel_json("10001", std.json.Cursor.new(std.bytes.of_str(cm_js).view_of()))?
+    assert std.f64.abs(cm_rt.ele_res_penalty - (-12.0)) < 1e-6
+    assert jewel_fingerprint(cm_rt) == jewel_fingerprint(cm)
+
+    let fc_js = serialize_jewel_json(fc)
+    assert fc_js.contains("\"penalty_type\":\"less_life\"")
+    assert fc_js.contains("\"penalty_pct\":15")
+    let fc_rt = parse_jewel_json("10002", std.json.Cursor.new(std.bytes.of_str(fc_js).view_of()))?
+    assert fc_rt.penalty_type == "less_life"
+    assert fc_rt.penalty_pct == 15i32
+    assert jewel_fingerprint(fc_rt) == jewel_fingerprint(fc)
+
+    let ad_js = serialize_jewel_json(ad)
+    assert ad_js.contains("\"penalty_type\":\"cultivated\"")
+    assert ad_js.contains("\"penalty_pct\":10")
+    let ad_rt = parse_jewel_json("10003", std.json.Cursor.new(std.bytes.of_str(ad_js).view_of()))?
+    assert ad_rt.penalty_type == "cultivated"
+    assert ad_rt.penalty_pct == 10i32
+    assert jewel_fingerprint(ad_rt) == jewel_fingerprint(ad)
+}
+
+test "w11-04 socket_count roundtrips cleanly for 0 and 3" {
+    let it0 = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "No Socket Blade", base_name: "Corsair Sword",
+        ilvl: 82i32, quality: 20i32, socket_count: 0i32,
+    }
+    let js0 = serialize_item_json(it0)
+    assert js0.contains("\"socket_count\":0")
+    let rt0 = parse_item_json("Weapon1", std.json.Cursor.new(std.bytes.of_str(js0).view_of()))?
+    assert rt0.socket_count == 0i32
+    assert item_fingerprint(rt0) == item_fingerprint(it0)
+
+    let it3 = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Three Socket Plate", base_name: "Full Plate",
+        ilvl: 84i32, quality: 20i32, socket_count: 3i32,
+    }
+    let js3 = serialize_item_json(it3)
+    assert js3.contains("\"socket_count\":3")
+    let rt3 = parse_item_json("BodyArmour1", std.json.Cursor.new(std.bytes.of_str(js3).view_of()))?
+    assert rt3.socket_count == 3i32
+    assert item_fingerprint(rt3) == item_fingerprint(it3)
+}
+
+test "w11-04 independent WS1/WS2 spirit and sim_ehp roundtrip cleanly" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 3000.0, clear_dps: 2200.0, exp_clear_dps: 1800.0, objective: 11.0,
+        effective_pool: 18500.0, sim_ehp_ws1: 24500.0, sim_ehp_ws2: 18500.0, sim_ehp_min: 18500.0,
+        move_speed_pct: 25.0, item_rarity_pct: 35.0,
+        spirit_total: 100.0, spirit_reserved: 50.0,
+        spirit_total_ws1: 160.0, spirit_reserved_ws1: 120.0,
+        spirit_total_ws2: 100.0, spirit_reserved_ws2: 0.0,
+        total_cost_div: 10.0, fun_score: 80.0, fun_criteria_met: 3i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 9i32, stage_name: "Late", tier: .Late,
+        state: st, sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 24000.0, pob_ehp_ws2: 19000.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "ws_roundtrip", display_name: "WS Roundtrip", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"spirit_ws1_cap\":160")
+    assert js.contains("\"spirit_ws1_used\":120")
+    assert js.contains("\"spirit_ws2_cap\":100")
+    assert js.contains("\"spirit_ws2_used\":0")
+    assert js.contains("\"sim_ehp_ws1\":24500")
+    assert js.contains("\"sim_ehp_ws2\":18500")
+
+    let rt = load_results_raw(js)?
+    let rs = rt.results.stages[0u64].sim
+    assert std.f64.abs(rs.spirit_total_ws1 - 160.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved_ws1 - 120.0) < 1e-6
+    assert std.f64.abs(rs.spirit_total_ws2 - 100.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved_ws2 - 0.0) < 1e-6
+    assert std.f64.abs(rs.sim_ehp_ws1 - 24500.0) < 1e-6
+    assert std.f64.abs(rs.sim_ehp_ws2 - 18500.0) < 1e-6
+
+    // Re-serialize without modifying sim to ensure WS2 values remain independent
+    let js2 = serialize_results_json(rt)
+    assert js2.contains("\"spirit_ws2_cap\":100")
+    assert js2.contains("\"spirit_ws2_used\":0")
+    assert js2.contains("\"sim_ehp_ws1\":24500")
+    assert js2.contains("\"sim_ehp_ws2\":18500")
+}
+
+test "w11-04 serialize_results_json_with_spec and fail-closed pob_ehp_verified" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 5000.0, clear_dps: 4000.0, exp_clear_dps: 3000.0, objective: 12.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 30.0, item_rarity_pct: 20.0, spirit_total: 100.0, spirit_reserved: 80.0,
+        total_cost_div: 20.0, fun_score: 85.0, fun_criteria_met: 3i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let chase_spec = sebbuild.poe_types.StageSpec {
+        stage_num: 10i32, name: "Chase", tier: .Chase, char_lv: 95i32,
+        passive_budget: 123i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 5i32,
+        allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+        require_ele_res_cap: true, min_pob_ehp: 20000.0, max_respec_from_prev: .None,
+        strict_ehp_floor: true,
+        allowed_clear_skills: ["Eviscerate", "Infernal Step"],
+        allowed_boss_skills: ["Worldcutter"],
+    }
+    let spec = sebbuild.poe_types.BuildSpec {
+        build_id: "maa_sword",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: 50986i32,
+        allowed_ascendancies: ["Duelist1"],
+        allowed_weapon_classes: ["Two Hand Swords", "One Hand Swords"],
+        dual_wield_allowed: true,
+        default_armour_archetype: "ar",
+        export_locale: .ZhTw,
+        build_dir: "builds/maa_sword_zh_tw",
+        pob_stem: "maa_sword_unified_results.json",
+        stage_file_prefix: "maa_sword",
+        stages: [chase_spec],
+    }
+
+    // Chase EHP 10,000 must fail verification (floor 20,000 strict)
+    let sr_low = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 10i32, stage_name: "Chase", tier: .Chase,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+    }
+    let res_low = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword", display_name: "Master at Arms Sword", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_low],
+    }
+    let js_low = serialize_results_json_with_spec(res_low, spec.clone())
+    assert js_low.contains("\"export_locale\":\"zh_TW\"")
+    assert js_low.contains("\"locale\":\"zh_TW\"")
+    assert js_low.contains("\"dual_wield_allowed\":true")
+    assert js_low.contains("\"allowed_ascendancies\":[\"Duelist1\"]")
+    assert js_low.contains("\"allowed_weapon_classes\":[\"Two Hand Swords\",\"One Hand Swords\"]")
+    assert js_low.contains("\"default_armour_archetypes\":[\"ar\"]")
+    assert js_low.contains("\"stage_specs\":[")
+    let rt_low = load_results_raw(js_low)?
+    assert rt_low.export_locale == "zh_TW"
+    assert rt_low.dual_wield_allowed
+    assert rt_low.allowed_ascendancies.len() == 1u64
+    assert rt_low.allowed_ascendancies[0u64] == "Duelist1"
+    assert rt_low.allowed_weapon_classes.len() == 2u64
+    assert rt_low.stage_specs.len() == 1u64
+    assert rt_low.stage_specs[0u64].stage_num == 10i32
+    match rt_low.stage_extras[0u64].pob_ehp_verified {
+        .Some(pv) => {
+            assert std.f64.abs(pv.ws1 - 10000.0) < 1e-6
+            assert std.f64.abs(pv.ws2 - 10000.0) < 1e-6
+            assert !pv.passed
+        },
+        .None => assert false,
+    }
+
+    // Single-WS measurement (pob_ehp_ws2 == 0.0) must fail verification even when WS1 exceeds floor
+    let sr_single = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 10i32, stage_name: "Chase", tier: .Chase,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 25000.0, pob_ehp_ws2: 0.0,
+    }
+    let res_single = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword", display_name: "Master at Arms Sword", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_single],
+    }
+    let js_single = serialize_results_json_with_spec(res_single, spec.clone())
+    let rt_single = load_results_raw(js_single)?
+    match rt_single.stage_extras[0u64].pob_ehp_verified {
+        .Some(pv) => {
+            assert std.f64.abs(pv.ws1 - 25000.0) < 1e-6
+            assert std.f64.abs(pv.ws2 - 0.0) < 1e-6
+            assert std.f64.abs(pv.min - 0.0) < 1e-6
+            assert !pv.passed
+        },
+        .None => assert false,
+    }
+
+    // Missing stage_spec for endgame must fail closed even when both WS1 and WS2 are high
+    let sr_nospec = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 10i32, stage_name: "Chase", tier: .Chase,
+        state: st, sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 25000.0, pob_ehp_ws2: 24000.0,
+    }
+    let res_nospec = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "maa_sword", display_name: "Master at Arms Sword", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_nospec],
+    }
+    let js_nospec = serialize_unified_results(res_nospec)
+    let rt_nospec = load_results_raw(js_nospec)?
+    match rt_nospec.stage_extras[0u64].pob_ehp_verified {
+        .Some(pv) => {
+            assert !pv.passed
+        },
+        .None => assert false,
+    }
+}
+
+test "round-3 per-WS spirit preserves legitimate zero WS2 capacity and min/max aggregate semantics" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 3000.0, clear_dps: 2200.0, exp_clear_dps: 1800.0, objective: 11.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 25.0, item_rarity_pct: 0.0,
+        spirit_total: 0.0, spirit_reserved: 60.0,
+        spirit_total_ws1: 100.0, spirit_reserved_ws1: 60.0,
+        spirit_total_ws2: 0.0, spirit_reserved_ws2: 0.0,
+        has_ws_spirit: true,
+        total_cost_div: 5.0, fun_score: 80.0, fun_criteria_met: 3i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 7i32, stage_name: "Early", tier: .Early,
+        state: st, sim: sim.clone(), elapsed_s: 0.5, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "ws2_zero_spirit", display_name: "WS2 Zero Spirit", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"spirit_ws1_cap\":100")
+    assert js.contains("\"spirit_ws1_used\":60")
+    assert js.contains("\"spirit_ws2_cap\":0")
+    assert js.contains("\"spirit_ws2_used\":0")
+
+    let rt = load_results_raw(js)?
+    let rs = rt.results.stages[0u64].sim
+    assert rs.has_ws_spirit
+    assert std.f64.abs(rs.spirit_total_ws1 - 100.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved_ws1 - 60.0) < 1e-6
+    assert std.f64.abs(rs.spirit_total_ws2 - 0.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved_ws2 - 0.0) < 1e-6
+    // Aggregate spirit_total = min(ws1_cap, ws2_cap) = 0.0, spirit_reserved = max(ws1_used, ws2_used) = 60.0.
+    assert std.f64.abs(rs.spirit_total - 0.0) < 1e-6
+    assert std.f64.abs(rs.spirit_reserved - 60.0) < 1e-6
+
+    let js2 = serialize_results_json(rt)
+    assert js2.contains("\"spirit_ws1_cap\":100")
+    assert js2.contains("\"spirit_ws1_used\":60")
+    assert js2.contains("\"spirit_ws2_cap\":0")
+    assert js2.contains("\"spirit_ws2_used\":0")
+    assert js2.contains("\"skill_slots_max\":9")
+
+    // With 1 equipped Unset Ring, skill_slots_max MUST serialize as 10.
+    let st_u = make_sample_state()
+    st_u.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Extra Slot Ring", base_name: "Unset Ring",
+        ilvl: 80i32, quality: 0i32,
+    })
+    let sr_u = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 7i32, stage_name: "Early", tier: .Early,
+        state: st_u, sim: sim, elapsed_s: 0.5, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+    }
+    let res_u = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "unset_slot_max", display_name: "Unset", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_u],
+    }
+    let js_u = serialize_unified_results(res_u)
+    assert js_u.contains("\"skill_slots_max\":10")
+}
+
+test "w12-11 numeric stage sorting in lockstep and key validation" {
+    let min_state = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"ascendancy_id\":\"\",\"shared_nodes\":[],\"ws1_nodes\":[],\"ws2_nodes\":[],\"ws3_nodes\":[],\"asc_nodes\":[],\"disconnected_nodes\":[],\"travel_map\":{},\"items\":{},\"skills\":[],\"jewels\":{},\"campaign_choices\":{},\"asc_choices\":{}}"
+    // jq -S key ordering: "1", "10", "2", "9"
+    let js_unsorted = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"sort_t\",\"display_name\":\"Sort\",\"class_name\":\"Monk\",\"tree_root\":44683,\"stages\":{\"1\":{\"stage_num\":1,\"stage_name\":\"S1\",\"pob2_version\":\"v1\",\"state\":${min_state}},\"10\":{\"stage_num\":10,\"stage_name\":\"S10\",\"pob2_version\":\"v10\",\"state\":${min_state}},\"2\":{\"stage_num\":2,\"stage_name\":\"S2\",\"pob2_version\":\"v2\",\"state\":${min_state}},\"9\":{\"stage_num\":9,\"stage_name\":\"S9\",\"pob2_version\":\"v9\",\"state\":${min_state}}}}"
+    let loaded = load_results_raw(js_unsorted)?
+    assert loaded.results.stages.len() == 4u64
+    assert loaded.stage_extras.len() == 4u64
+    assert loaded.results.stages[0u64].stage_num == 1i32
+    assert loaded.results.stages[1u64].stage_num == 2i32
+    assert loaded.results.stages[2u64].stage_num == 9i32
+    assert loaded.results.stages[3u64].stage_num == 10i32
+    // Extras must stay aligned with sorted stages
+    assert loaded.stage_extras[0u64].pob2_version == "v1"
+    assert loaded.stage_extras[1u64].pob2_version == "v2"
+    assert loaded.stage_extras[2u64].pob2_version == "v9"
+    assert loaded.stage_extras[3u64].pob2_version == "v10"
+
+    // Mismatched stage_num vs object key must fail with std.json.Bad
+    let js_mismatch = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"mm\",\"stages\":{\"2\":{\"stage_num\":3,\"stage_name\":\"Bad\",\"state\":${min_state}}}}"
+    let mm_failed = try {
+        let _ = load_results_raw(js_mismatch)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert mm_failed
+
+    // Non-numeric stage key must fail with std.json.Bad
+    let js_alpha = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"alpha\",\"stages\":{\"act1\":{\"stage_num\":1,\"stage_name\":\"Bad\",\"state\":${min_state}}}}"
+    let alpha_failed = try {
+        let _ = load_results_raw(js_alpha)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert alpha_failed
+
+    // Duplicate numeric stage key (e.g. "02" and "2") must fail with std.json.Bad
+    let js_dup = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"dup\",\"stages\":{\"02\":{\"stage_num\":2,\"stage_name\":\"First\",\"state\":${min_state}},\"2\":{\"stage_num\":2,\"stage_name\":\"Second\",\"state\":${min_state}}}}"
+    let dup_failed = try {
+        let _ = load_results_raw(js_dup)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert dup_failed
+}
+
+test "w12-11 granted_by_item roundtrip and skill_slots_used excludes granted skills" {
+    let st = make_sample_state()
+    // Base state has 1 enabled normal skill ("Shadow Assault"). Add:
+    // - 1 enabled item-granted skill (excluded)
+    // - 1 enabled asc-granted skill (excluded)
+    // - 1 disabled normal skill (excluded)
+    // - 1 enabled normal skill (counted -> total skill_slots_used == 2)
+    // - 1 innate weapon attack without either explicit grant flag
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Item Skill", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+        granted_by_item: true, granted_by_asc: false,
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Asc Skill", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+        granted_by_item: false, granted_by_asc: true,
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Disabled Skill", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: false, weapon_sets_mask: 3u8, role: "utility",
+        granted_by_item: false, granted_by_asc: false,
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Real Second Skill", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "clear",
+        granted_by_item: false, granted_by_asc: false,
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8 })
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 1000.0, clear_dps: 1000.0, exp_clear_dps: 1000.0, objective: 5.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 10.0, item_rarity_pct: 0.0, spirit_total: 100.0, spirit_reserved: 50.0,
+        total_cost_div: 1.0, fun_score: 50.0, fun_criteria_met: 1i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st, sim: sim, elapsed_s: 0.1, respec_from_prev: 0i32,
+        passive_audit_complete: false, pob_ehp_ws1: 0.0, pob_ehp_ws2: 0.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "granted_test", display_name: "Granted", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"granted_by_item\":true")
+    assert js.contains("\"granted_by_item\":false")
+    assert js.contains("\"skill_slots_used\":2")
+
+    let rt = load_results_raw(js)?
+    let sks = rt.results.stages[0u64].state.skills
+    assert sks.len() == 6u64
+    assert sks[5u64].name == "Dagger Stab" && !sks[5u64].granted_by_item
+    assert !sks[0u64].granted_by_item
+    assert sks[1u64].granted_by_item
+    assert !sks[1u64].granted_by_asc
+    assert !sks[2u64].granted_by_item
+    assert sks[2u64].granted_by_asc
+    let js2 = serialize_results_json(rt)
+    assert js2.contains("\"skill_slots_used\":2")
+}
+
+test "w12-11 asc_choices numeric pairs roundtrip sorted and on maa_sword fixture" {
+    let st = make_sample_state()
+    // Provide unsorted numeric pairs plus lucid_dreaming_color
+    st.lucid_dreaming_color = "purple"
+    st.asc_choices = [(57008i32, 14514i32), (30726i32, 19496i32), (52395i32, 664i32), (34566i32, 49874i32)]
+    let js = serialize_build_state_json(st)
+    assert js.contains("\"30726\":19496,\"34566\":49874,\"52395\":664,\"57008\":14514")
+    let rt = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert rt.asc_choices.len() == 4u64
+    assert rt.asc_choices[0u64].0 == 30726i32 && rt.asc_choices[0u64].1 == 19496i32
+    assert rt.asc_choices[1u64].0 == 34566i32 && rt.asc_choices[1u64].1 == 49874i32
+    assert rt.asc_choices[2u64].0 == 52395i32 && rt.asc_choices[2u64].1 == 664i32
+    assert rt.asc_choices[3u64].0 == 57008i32 && rt.asc_choices[3u64].1 == 14514i32
+    assert rt.lucid_dreaming_color == "purple"
+
+    // Ensure idempotent re-serialize (no duplicate "52395")
+    let js2 = serialize_build_state_json(rt)
+    assert js2 == js
+
+    // Real maa_sword fixture stage 7 (index 6) has numeric choices incl. string "49874"
+    provide { std.sys.Host } {
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let ac7 = ma.results.stages[6u64].state.asc_choices
+        assert ac7.len() == 3u64
+        assert ac7[0u64].0 == 30726i32 && ac7[0u64].1 == 19496i32
+        assert ac7[1u64].0 == 34566i32 && ac7[1u64].1 == 49874i32
+        assert ac7[2u64].0 == 57008i32 && ac7[2u64].1 == 14514i32
+    }
+}
+
+test "w12-11 optimality counts, improving swaps, and search metadata roundtrip" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 4000.0, clear_dps: 3000.0, exp_clear_dps: 2500.0, objective: 12.5,
+        effective_pool: 16000.0, sim_ehp_ws1: 16000.0, sim_ehp_ws2: 15500.0, sim_ehp_min: 15500.0,
+        move_speed_pct: 20.0, item_rarity_pct: 10.0, spirit_total: 100.0, spirit_reserved: 80.0,
+        total_cost_div: 5.0, fun_score: 75.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    // Path 1: synthesize optimality_audit + search_metadata from UnifiedStageResult fields (empty stage_extras)
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 9i32, stage_name: "Late", tier: .Late,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 3.5, respec_from_prev: 2i32,
+        passive_audit_complete: true, support_audit_complete: true,
+        pob_ehp_ws1: 17000.0, pob_ehp_ws2: 16500.0,
+        checked_passive_1for1: 42i32, checked_support_1swap: 17i32,
+        checked_support_2swap: 9i32, checked_discrete: 5i32,
+        discrete_audit_complete: true, support_2swap_audit_complete: true,
+        selected_armour_archetype: "ev_es", ws_point_cap: 24i32,
+        pob_ehp_status: "verified",
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "audit_meta_t", display_name: "AuditMeta", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"checked_passive_1for1\":42")
+    assert js.contains("\"checked_support_1swap\":17")
+    assert js.contains("\"checked_support_2swap\":9")
+    assert js.contains("\"checked_discrete\":5")
+    assert js.contains("\"discrete_audit_complete\":true")
+    assert js.contains("\"support_2swap_audit_complete\":true")
+    assert js.contains("\"selected_armour_archetype\":\"ev_es\"")
+    assert js.contains("\"ws_point_cap\":24")
+    assert js.contains("\"pob_ehp_status\":\"verified\"")
+
+    let rt = load_results_raw(js)?
+    let rsr = rt.results.stages[0u64]
+    assert rsr.checked_passive_1for1 == 42i32
+    assert rsr.checked_support_1swap == 17i32
+    assert rsr.checked_support_2swap == 9i32
+    assert rsr.checked_discrete == 5i32
+    assert rsr.discrete_audit_complete
+    assert rsr.support_2swap_audit_complete
+    assert rsr.selected_armour_archetype == "ev_es"
+    assert rsr.ws_point_cap == 24i32
+    assert rsr.pob_ehp_status == "verified"
+
+    // Path 2: improving swap arrays preserved verbatim across parse -> serialize -> parse
+    let st_js = serialize_build_state_json(st)
+    let raw_imp = "{\"schema_version\":\"unified_wave2_v2\",\"build_id\":\"imp_t\",\"stages\":{\"1\":{\"stage_num\":1,\"stage_name\":\"Act 1\",\"pob_ehp_status\":\"skipped\",\"state\":${st_js},\"optimality_audit\":{\"stage_name\":\"Act 1\",\"baseline_score\":10.5,\"checked_passive_1for1\":11,\"checked_support_1swap\":6,\"checked_support_2swap\":3,\"checked_discrete\":2,\"improving_passive_swaps\":[{\"drop\":100,\"add\":200,\"delta\":1.25}],\"improving_support_swaps\":[{\"skill\":\"Shadow Assault\",\"drop\":\"A\",\"add\":\"B\"}],\"improving_discrete_swaps\":[{\"kind\":\"asc\",\"delta\":0.5}],\"passive_audit_complete\":true,\"support_audit_complete\":true,\"discrete_audit_complete\":false,\"support_2swap_audit_complete\":true,\"locked_node_count\":4,\"ws3_node_count\":1,\"is_provably_local_optimum\":false,\"fast_mode\":false}}}}"
+    let imp_rt = load_results_raw(raw_imp)?
+    assert imp_rt.results.stages[0u64].pob_ehp_status == "skipped"
+    assert imp_rt.results.stages[0u64].checked_passive_1for1 == 11i32
+    assert imp_rt.results.stages[0u64].support_2swap_audit_complete
+    assert !imp_rt.results.stages[0u64].discrete_audit_complete
+    let imp_js = serialize_results_json(imp_rt)
+    assert imp_js.contains("\"improving_passive_swaps\":[{\"drop\":100,\"add\":200,\"delta\":1.25}]")
+    assert imp_js.contains("\"improving_support_swaps\":[{\"skill\":\"Shadow Assault\",\"drop\":\"A\",\"add\":\"B\"}]")
+    assert imp_js.contains("\"improving_discrete_swaps\":[{\"kind\":\"asc\",\"delta\":0.5}]")
+    assert imp_js.contains("\"pob_ehp_status\":\"skipped\"")
+}
+
+test "w12-11 sim EHP separated from live PoB EHP and timeline sustain flags preserved" {
+    let st = make_sample_state()
+    let btl = sample_empty_timeline()
+    // Keep min_life_pct > 0 and violations empty, flip explicit bool flags directly
+    btl.min_life_pct = 80.0
+    btl.life_ok = false
+    btl.self_drain_ok = true
+    btl.es_cost_ok = true
+    let ctl = sample_empty_timeline()
+    ctl.min_life_pct = 80.0
+    ctl.life_ok = true
+    ctl.self_drain_ok = false
+    ctl.es_cost_ok = false
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 2000.0, clear_dps: 2000.0, exp_clear_dps: 2000.0, objective: 9.0,
+        effective_pool: 11000.0, sim_ehp_ws1: 12000.0, sim_ehp_ws2: 11000.0, sim_ehp_min: 11000.0,
+        move_speed_pct: 15.0, item_rarity_pct: 0.0, spirit_total: 100.0, spirit_reserved: 50.0,
+        total_cost_div: 2.0, fun_score: 60.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: btl,
+        clear_timeline: ctl,
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 9i32, stage_name: "Late", tier: .Late,
+        state: st, sim: sim, elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true,
+        pob_ehp_ws1: 35000.0, pob_ehp_ws2: 29000.0,
+        pob_ehp_status: "failed",
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "ehp_sep_t", display_name: "EhpSep", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let js = serialize_unified_results(res)
+    assert js.contains("\"boss_life_ok\":false")
+    assert js.contains("\"clear_life_ok\":true")
+    assert js.contains("\"self_drain_ok\":false")
+    assert js.contains("\"es_cost_ok\":false")
+    assert js.contains("\"pob_ehp_status\":\"failed\"")
+
+    let rt = load_results_raw(js)?
+    let rsr = rt.results.stages[0u64]
+    // Live-verified EHP must NOT overwrite simulated sim_ehp_min
+    assert std.f64.abs(rsr.sim.sim_ehp_min - 11000.0) < 1e-6
+    assert std.f64.abs(rsr.sim.sim_ehp_ws1 - 12000.0) < 1e-6
+    assert std.f64.abs(rsr.sim.sim_ehp_ws2 - 11000.0) < 1e-6
+    assert std.f64.abs(rsr.pob_ehp_ws1 - 35000.0) < 1e-6
+    assert std.f64.abs(rsr.pob_ehp_ws2 - 29000.0) < 1e-6
+    assert rsr.pob_ehp_status == "failed"
+    assert !rsr.sim.boss_timeline.life_ok
+    assert rsr.sim.clear_timeline.life_ok
+    assert !rsr.sim.boss_timeline.self_drain_ok
+    assert !rsr.sim.clear_timeline.self_drain_ok
+    assert !rsr.sim.boss_timeline.es_cost_ok
+    assert !rsr.sim.clear_timeline.es_cost_ok
+}
+
+test "w14-08 jewel mod_targets and skill triggered_by round-trip" {
+    let st = make_sample_state()
+    st.jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 12345i32,
+        name: "Time-Lost Sapphire",
+        base_name: "Time-Lost Sapphire",
+        mod_keys: ["inc_spell_dmg", "inc_cast_speed"],
+        mod_vals: [6.0, 4.0],
+        mod_targets: ["small", "notable"],
+    })
+    st.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Temporal Chains",
+        gem_lv: 18i32,
+        quality: 10i32,
+        supports: ["Heightened Curse"],
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        role: "curse",
+        triggered_by: "Blasphemy", distance_m: 1.0,
+    })
+    let js = serialize_build_state_json(st)
+    assert js.contains("\"mod_targets\":[\"small\",\"notable\"]")
+    assert js.contains("\"triggered_by\":\"Blasphemy\"")
+
+    let rt = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert rt.jewels.len() == st.jewels.len()
+    let rjw = rt.jewels[rt.jewels.len() - 1u64]
+    assert rjw.mod_targets.len() == 2u64
+    assert rjw.mod_targets[0u64] == "small"
+    assert rjw.mod_targets[1u64] == "notable"
+
+    assert rt.skills.len() == st.skills.len()
+    let rsk = rt.skills[rt.skills.len() - 1u64]
+    assert rsk.triggered_by == "Blasphemy"
+    assert rsk.distance_m == 1.0 && rt.skills[0u64].distance_m == -1.0
+    // Earlier skill without triggered_by stays empty
+    assert rt.skills[0u64].triggered_by == ""
+}
+
+test "w14-08 is_provably_local_optimum honesty round-trip" {
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 3000.0, clear_dps: 2500.0, exp_clear_dps: 2200.0, objective: 10.0,
+        effective_pool: 14000.0, sim_ehp_ws1: 14000.0, sim_ehp_ws2: 13500.0, sim_ehp_min: 13500.0,
+        move_speed_pct: 15.0, item_rarity_pct: 0.0, spirit_total: 100.0, spirit_reserved: 70.0,
+        total_cost_div: 3.0, fun_score: 70.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    // Bounded/incomplete: all four audit_complete flags true, but is_provably_local_optimum is false.
+    // Serialization must NOT synthesize true.
+    let sr_false = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, support_audit_complete: true,
+        discrete_audit_complete: true, support_2swap_audit_complete: true,
+        is_provably_local_optimum: false,
+    }
+    // Explicitly proved true.
+    let sr_true = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 2i32, stage_name: "Act 2", tier: .Campaign,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.0, respec_from_prev: 0i32,
+        passive_audit_complete: true, support_audit_complete: true,
+        discrete_audit_complete: true, support_2swap_audit_complete: true,
+        is_provably_local_optimum: true,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "opt_honesty_t", display_name: "OptHonesty", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_false, sr_true],
+    }
+    let js = serialize_unified_results(res)
+    let rt = load_results_raw(js)?
+    assert rt.results.stages.len() == 2u64
+    assert !rt.results.stages[0u64].is_provably_local_optimum
+    assert rt.results.stages[1u64].is_provably_local_optimum
+}
+
+test "w15a-08 save_results_file_with_spec atomic write round-trip" { provide { std.sys.SystemFs, std.sys.SystemEnv } {
+    let tmp_dir = match std.sys.Env.var("TMPDIR") {
+        .Some(d) => if d.len() > 0u64 { d } else { "/tmp" },
+        .None => "/tmp",
+    }
+    let (pid, seed) = std.sys.Fs.temp_seed(tmp_dir)
+    let dest = "${tmp_dir}/sebbuild_poe_opt_io_atomic_${pid}_${seed}.json"
+    let st = make_sample_state()
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 3200.0, clear_dps: 2600.0, exp_clear_dps: 2300.0, objective: 11.0,
+        effective_pool: 15000.0, sim_ehp_ws1: 15000.0, sim_ehp_ws2: 14500.0, sim_ehp_min: 14500.0,
+        move_speed_pct: 20.0, item_rarity_pct: 12.0, spirit_total: 100.0, spirit_reserved: 70.0,
+        total_cost_div: 4.0, fun_score: 75.0, fun_criteria_met: 2i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Act 1", tier: .Campaign,
+        state: st.clone(), sim: sim.clone(), elapsed_s: 1.5, respec_from_prev: 0i32,
+        passive_audit_complete: true, support_audit_complete: true,
+        discrete_audit_complete: true, support_2swap_audit_complete: true,
+        is_provably_local_optimum: false,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "atomic_rt_test", display_name: "AtomicRT", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    let spec = sebbuild.poe_types.BuildSpec {
+        build_id: "atomic_rt_test",
+        display_name: "AtomicRT",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        allowed_ascendancies: ["Invoker"],
+        allowed_weapon_classes: ["Quarterstaff"],
+        dual_wield_allowed: false,
+        default_armour_archetype: "evasion",
+        export_locale: .En,
+        build_dir: tmp_dir.clone(),
+        pob_stem: "atomic_rt",
+        stage_file_prefix: "atomic_rt",
+        stages: [],
+    }
+    save_results_file_with_spec(dest, res, spec)?
+    let text = std.sys.Fs.read_text(dest)?
+    std.sys.Fs.remove(dest)?
+    let rt = load_results_raw(text)?
+    assert rt.results.build_id == "atomic_rt_test"
+    assert rt.results.stages.len() == 1u64
+    assert rt.results.stages[0u64].stage_name == "Act 1"
+} }
+
+test "w17a-13 strict travel_attr parsing rejects invalid strings" {
+    assert parse_travel_attr("str", 0u64)? == .Str
+    assert parse_travel_attr("strength", 0u64)? == .Str
+    assert parse_travel_attr("STR", 0u64)? == .Str
+    assert parse_travel_attr("dex", 0u64)? == .Dex
+    assert parse_travel_attr("dexterity", 0u64)? == .Dex
+    assert parse_travel_attr("int", 0u64)? == .Int
+    assert parse_travel_attr("intelligence", 0u64)? == .Int
+    assert parse_travel_attr("dmg", 0u64)? == .Dmg
+    assert parse_travel_attr("damage", 0u64)? == .Dmg
+
+    let empty_rejected = try {
+        let _ = parse_travel_attr("", 0u64)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert empty_rejected
+
+    let garbage_rejected = try {
+        let _ = parse_travel_attr("garbage", 0u64)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert garbage_rejected
+
+    let bad_state_js = "{\"stage_num\":1,\"stage_name\":\"Bad\",\"travel_map\":{\"100\":\"garbage\"}}"
+    let state_rejected = try {
+        let _ = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(bad_state_js).view_of()), "b", "Monk", 1i32)?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert state_rejected
+
+    let ok_state_js = "{\"stage_num\":1,\"stage_name\":\"Ok\",\"travel_map\":{\"100\":\"str\",\"101\":\"dex\",\"102\":\"int\",\"103\":\"dmg\"}}"
+    let ok_st = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(ok_state_js).view_of()), "b", "Monk", 1i32)?
+    assert ok_st.travel_attrs.len() == 4u64
+}
+
+test "w20a-04 restore primary_boss_skill and primary_clear_skill from role both" {
+    // 1. Perforate (primary_boss) + Cyclone (both) round-trips without clearing primary_clear_skill
+    let st1 = make_sample_state()
+    st1.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Perforate", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Cyclone", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+        },
+    ]
+    st1.primary_boss_skill = "Perforate"
+    st1.primary_clear_skill = "Cyclone"
+    let js1 = serialize_build_state_json(st1)
+    let rt1 = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js1).view_of()), st1.build_id, st1.class_name, st1.char_lv)?
+    assert rt1.primary_boss_skill == "Perforate"
+    assert rt1.primary_clear_skill == "Cyclone"
+
+    // Reversed order: both skill before primary_boss skill still prefers primary_boss for boss
+    let st1_rev = make_sample_state()
+    st1_rev.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Cyclone", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Perforate", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "primary_boss",
+        },
+    ]
+    st1_rev.primary_boss_skill = ""
+    st1_rev.primary_clear_skill = ""
+    let js1_rev = serialize_build_state_json(st1_rev)
+    let rt1_rev = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js1_rev).view_of()), st1_rev.build_id, st1_rev.class_name, st1_rev.char_lv)?
+    assert rt1_rev.primary_boss_skill == "Perforate"
+    assert rt1_rev.primary_clear_skill == "Cyclone"
+
+    // 2. Single Dagger Stab (both) restores both primary_boss_skill and primary_clear_skill
+    let st2 = make_sample_state()
+    st2.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Dagger Stab", gem_lv: 1i32, quality: 0i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+        },
+    ]
+    st2.primary_boss_skill = "Dagger Stab"
+    st2.primary_clear_skill = "Dagger Stab"
+    let js2 = serialize_build_state_json(st2)
+    let rt2 = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js2).view_of()), st2.build_id, st2.class_name, st2.char_lv)?
+    assert rt2.primary_boss_skill == "Dagger Stab"
+    assert rt2.primary_clear_skill == "Dagger Stab"
+
+    // 3. Explicit top-level fields win when non-empty; empty falls back to role resolution
+    let explicit_js = "{\"stage_num\":1,\"stage_name\":\"Exp\",\"primary_boss_skill\":\"Override Boss\",\"primary_clear_skill\":\"\",\"skills\":[{\"name\":\"Disabled Both\",\"enabled\":false,\"role\":\"both\"},{\"name\":\"Cyclone\",\"enabled\":true,\"role\":\"both\"}]}"
+    let rt3 = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(explicit_js).view_of()), "b", "Monk", 1i32)?
+    assert rt3.primary_boss_skill == "Override Boss"
+    assert rt3.primary_clear_skill == "Cyclone"
+}
+
+test "w21a-05 primary_boss_skill and primary_clear_skill roundtrip" {
+    // Engage (boss, Set I/II) + Perforate (clear, Set I) + Cyclone (Set II)
+    let st = make_sample_state()
+    st.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Engage", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 3u8, role: "boss",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Perforate", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Cyclone", gem_lv: 20i32, quality: 20i32,
+            supports: [], enabled: true, weapon_sets_mask: 2u8, role: "utility",
+        },
+    ]
+    st.primary_boss_skill = "Engage"
+    st.primary_clear_skill = "Perforate"
+
+    // 1. Explicit primary skills are emitted in JSON and survive save + reload identically
+    let js = serialize_build_state_json(st)
+    assert js.contains("\"primary_boss_skill\":\"Engage\"")
+    assert js.contains("\"primary_clear_skill\":\"Perforate\"")
+    let rt = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert rt.primary_boss_skill == "Engage"
+    assert rt.primary_clear_skill == "Perforate"
+    assert state_fingerprint(rt) == state_fingerprint(st)
+
+    // 2. Explicit primary skills that differ from skill role labels are preserved (not clobbered by fallback inference)
+    let st_ovr = st.clone()
+    st_ovr.primary_boss_skill = "Perforate"
+    st_ovr.primary_clear_skill = "Cyclone"
+    let js_ovr = serialize_build_state_json(st_ovr)
+    assert js_ovr.contains("\"primary_boss_skill\":\"Perforate\"")
+    assert js_ovr.contains("\"primary_clear_skill\":\"Cyclone\"")
+    let rt_ovr = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_ovr).view_of()), st_ovr.build_id, st_ovr.class_name, st_ovr.char_lv)?
+    assert rt_ovr.primary_boss_skill == "Perforate"
+    assert rt_ovr.primary_clear_skill == "Cyclone"
+    assert state_fingerprint(rt_ovr) == state_fingerprint(st_ovr)
+
+    // 3. Legacy JSON omitting primary_boss_skill/primary_clear_skill still infers from skill roles
+    let legacy_js = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"skills\":[{\"name\":\"Engage\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"boss\",\"enabled\":true},{\"name\":\"Perforate\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1],\"role\":\"clear\",\"enabled\":true},{\"name\":\"Cyclone\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[2],\"role\":\"utility\",\"enabled\":true}]}"
+    let rt_leg = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(legacy_js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert rt_leg.primary_boss_skill == "Engage"
+    assert rt_leg.primary_clear_skill == "Perforate"
+}
+
+test "w22a-07 legacy reload role priority prefers primary_boss and primary_clear over boss and clear" {
+    // 1. Boss role before primary_boss, clear role before primary_clear, with empty top-level hints
+    let js_prio = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"primary_boss_skill\":\"\",\"primary_clear_skill\":\"\",\"skills\":[{\"name\":\"Cyclone\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"boss\",\"enabled\":true},{\"name\":\"Perforate\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"primary_boss\",\"enabled\":true},{\"name\":\"Spark\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"clear\",\"enabled\":true},{\"name\":\"Arc\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"primary_clear\",\"enabled\":true}]}"
+    let rt_prio = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_prio).view_of()), "b", "Monk", 1i32)?
+    assert rt_prio.primary_boss_skill == "Perforate"
+    assert rt_prio.primary_clear_skill == "Arc"
+
+    // 2. Fallback order: both before boss/clear still picks boss/clear; disabled primary_boss is skipped
+    let js_fb = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"primary_boss_skill\":\"\",\"primary_clear_skill\":\"\",\"skills\":[{\"name\":\"Disabled Primary\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"primary_boss\",\"enabled\":false},{\"name\":\"Shared Skill\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"both\",\"enabled\":true},{\"name\":\"Cyclone\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"boss\",\"enabled\":true},{\"name\":\"Spark\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"clear\",\"enabled\":true}]}"
+    let rt_fb = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_fb).view_of()), "b", "Monk", 1i32)?
+    assert rt_fb.primary_boss_skill == "Cyclone"
+    assert rt_fb.primary_clear_skill == "Spark"
+
+    // 3. Whitespace-only hints and mixed-case role labels follow norm_key matching
+    let js_ws = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"primary_boss_skill\":\"   \",\"primary_clear_skill\":\"  \",\"skills\":[{\"name\":\"Cyclone\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"BOSS\",\"enabled\":true},{\"name\":\"Perforate\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\" PRIMARY_BOSS \",\"enabled\":true},{\"name\":\"Spark\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"Clear\",\"enabled\":true},{\"name\":\"Arc\",\"gem_lv\":20,\"quality\":20,\"weapon_sets\":[1,2],\"role\":\"primary_clear\",\"enabled\":true}]}"
+    let rt_ws = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_ws).view_of()), "b", "Monk", 1i32)?
+    assert rt_ws.primary_boss_skill == "Perforate"
+    assert rt_ws.primary_clear_skill == "Arc"
+}
+
+test "w23a-04 legacy named asc_choices synthesize numeric pairs without duplicating existing ones" {
+    // 1. Named legacy choices only -> synthesize (3781, 48096) and (52395, 56331)
+    let js_legacy = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_element\":\"cold\",\"lucid_dreaming_color\":\"red\"}}"
+    let st_leg = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_legacy).view_of()), "b", "Monk", 1i32)?
+    assert st_leg.threads_of_chaos_ele == "cold"
+    assert st_leg.lucid_dreaming_color == "red"
+    assert st_leg.asc_choices.len() == 2u64
+    assert st_leg.asc_choices[0u64].0 == 3781i32 && st_leg.asc_choices[0u64].1 == 48096i32
+    assert st_leg.asc_choices[1u64].0 == 52395i32 && st_leg.asc_choices[1u64].1 == 56331i32
+
+    // 2. Remaining canonical element/color mappings (fire, lightning, light, blue, purple)
+    let js_fl = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_element\":\"fire\",\"lucid_dreaming_color\":\"blue\"}}"
+    let st_fl = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_fl).view_of()), "b", "Monk", 1i32)?
+    assert st_fl.asc_choices.len() == 2u64
+    assert st_fl.asc_choices[0u64].0 == 3781i32 && st_fl.asc_choices[0u64].1 == 63530i32
+    assert st_fl.asc_choices[1u64].0 == 52395i32 && st_fl.asc_choices[1u64].1 == 26283i32
+
+    let js_lp = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_element\":\"lightning\",\"lucid_dreaming_color\":\"purple\"}}"
+    let st_lp = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_lp).view_of()), "b", "Monk", 1i32)?
+    assert st_lp.asc_choices.len() == 2u64
+    assert st_lp.asc_choices[0u64].0 == 3781i32 && st_lp.asc_choices[0u64].1 == 53592i32
+    assert st_lp.asc_choices[1u64].0 == 52395i32 && st_lp.asc_choices[1u64].1 == 664i32
+
+    let js_ls = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_ele\":\"light\"}}"
+    let st_ls = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_ls).view_of()), "b", "Monk", 1i32)?
+    assert st_ls.asc_choices.len() == 1u64
+    assert st_ls.asc_choices[0u64].0 == 3781i32 && st_ls.asc_choices[0u64].1 == 53592i32
+
+    // 3. Existing numeric pairs are preserved without duplicating or overwriting
+    let js_both = "{\"stage_num\":1,\"stage_name\":\"Act 1\",\"asc_choices\":{\"threads_of_chaos_element\":\"cold\",\"lucid_dreaming_color\":\"red\",\"3781\":63530,\"52395\":664}}"
+    let st_both = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_both).view_of()), "b", "Monk", 1i32)?
+    assert st_both.threads_of_chaos_ele == "cold"
+    assert st_both.lucid_dreaming_color == "red"
+    assert st_both.asc_choices.len() == 2u64
+    assert st_both.asc_choices[0u64].0 == 3781i32 && st_both.asc_choices[0u64].1 == 63530i32
+    assert st_both.asc_choices[1u64].0 == 52395i32 && st_both.asc_choices[1u64].1 == 664i32
+}
+
+test "w24a-10 computed_local ms_pen/spirit and STAT_EX_BLOOD_MAGIC_FLAG round-trip" {
+    let helmet = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Blood Price",
+        base_name: "Fierce Greathelm",
+        ilvl: 82i32,
+        quality: 20i32,
+        global_stats: [
+            sebbuild.poe_types.StatDelta {
+                id: sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG,
+                val: 1.0,
+            },
+        ],
+    }
+    let cuirass = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Rare,
+        name: "Abyssal Cuirass",
+        base_name: "Abyssal Cuirass",
+        ilvl: 82i32,
+        quality: 20i32,
+        local: sebbuild.poe_types.LocalItemStats {
+            armour: 1200.0,
+            ms_pen: -5.0,
+            spirit: 100.0,
+        },
+    }
+
+    // 1. Direct item JSON round-trip
+    let helm_js = serialize_item_json(helmet)
+    assert helm_js.contains("\"ex_blood_magic_flag\":1")
+    let helm_rt = parse_item_json("Helm1", std.json.Cursor.new(std.bytes.of_str(helm_js).view_of()))?
+    let saw_bm = false
+    for sd in helm_rt.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG {
+            saw_bm = true
+            assert sd.id == 669u16
+            assert std.f64.abs(sd.val - 1.0) < 1e-9
+        }
+    }
+    assert saw_bm
+    assert item_fingerprint(helm_rt) == item_fingerprint(helmet)
+
+    let cuirass_js = serialize_item_json(cuirass)
+    assert cuirass_js.contains("\"ms_pen\":-5")
+    assert cuirass_js.contains("\"spirit\":100")
+    let cuirass_rt = parse_item_json("BodyArmour1", std.json.Cursor.new(std.bytes.of_str(cuirass_js).view_of()))?
+    assert std.f64.abs(cuirass_rt.local.ms_pen - (-5.0)) < 1e-9
+    assert std.f64.abs(cuirass_rt.local.spirit - 100.0) < 1e-9
+    assert item_fingerprint(cuirass_rt) == item_fingerprint(cuirass)
+
+    // 2. Full BuildState save -> reload round-trip
+    let st = make_sample_state()
+    st.items = [helmet, cuirass]
+    let st_js = serialize_build_state_json(st)
+    let st_rt = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(st_js).view_of()), st.build_id, st.class_name, st.char_lv)?
+    assert st_rt.items.len() == 2u64
+    let saw_helm_rt = false
+    let saw_body_rt = false
+    for it in st_rt.items {
+        if it.slot == .Helmet {
+            saw_helm_rt = true
+            assert it.name == "Blood Price"
+            let found_flag = false
+            for sd in it.global_stats {
+                if sd.id == 669u16 {
+                    found_flag = true
+                    assert std.f64.abs(sd.val - 1.0) < 1e-9
+                }
+            }
+            assert found_flag
+        } else if it.slot == .Body {
+            saw_body_rt = true
+            assert it.name == "Abyssal Cuirass"
+            assert std.f64.abs(it.local.ms_pen - (-5.0)) < 1e-9
+            assert std.f64.abs(it.local.spirit - 100.0) < 1e-9
+        }
+    }
+    assert saw_helm_rt
+    assert saw_body_rt
+    assert state_fingerprint(st_rt) == state_fingerprint(st)
+
+    // 3. Legacy JSON omitting ms_pen and spirit defaults both to 0.0
+    let legacy_body_js = "{\"slot\":\"BodyArmour1\",\"rarity\":\"Rare\",\"name\":\"Legacy Plate\",\"base_name\":\"Steel Plate\",\"ilvl\":80,\"quality\":20,\"computed_local\":{\"armour\":500.0,\"block_pct\":0.0}}"
+    let legacy_rt = parse_item_json("BodyArmour1", std.json.Cursor.new(std.bytes.of_str(legacy_body_js).view_of()))?
+    assert std.f64.abs(legacy_rt.local.armour - 500.0) < 1e-9
+    assert std.f64.abs(legacy_rt.local.ms_pen) < 1e-9
+    assert std.f64.abs(legacy_rt.local.spirit) < 1e-9
+}
+
+fn count_i32_in_slice(xs: [i32], target: i32) -> i32 {
+    let cnt = 0i32
+    for x in xs {
+        if x == target { cnt = cnt + 1i32 }
+    }
+    cnt
+}
+
+test "w25a-04 legacy Manifold Master ws1_mastery/ws2_mastery hydration on maa_sword and modern JSON" {
+    provide { std.sys.Host } {
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        assert ma.results.stages.len() == 10u64
+
+        // Stage 1 (index 0): no Manifold Master (50042) -> untouched
+        let st1 = ma.results.stages[0u64].state
+        assert count_i32_in_slice(st1.asc_nodes.view_of(), 50042i32) == 0i32
+        assert count_i32_in_slice(st1.asc_nodes.view_of(), 13437i32) == 0i32
+
+        // Stage 2 (index 1): ws1_mastery="13437", ws2_mastery="13437" -> shared in asc_nodes, not duplicated in ws1/ws2
+        let st2 = ma.results.stages[1u64].state
+        assert count_i32_in_slice(st2.asc_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st2.ws1_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(st2.ws2_nodes.view_of(), 13437i32) == 0i32
+        assert st2.ws3_nodes.len() == 0u64
+
+        // Stage 6 (index 5): ws1_mastery="46444", ws2_mastery="13437" -> distinct in ws1_nodes and ws2_nodes
+        let st6 = ma.results.stages[5u64].state
+        assert count_i32_in_slice(st6.asc_nodes.view_of(), 46444i32) == 0i32
+        assert count_i32_in_slice(st6.asc_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(st6.ws1_nodes.view_of(), 46444i32) == 1i32
+        assert count_i32_in_slice(st6.ws2_nodes.view_of(), 13437i32) == 1i32
+        assert st6.ws3_nodes.len() == 0u64
+
+        // Stage 9 (index 8): ws1_mastery="13437", ws2_mastery="46444"
+        let st9 = ma.results.stages[8u64].state
+        assert count_i32_in_slice(st9.ws1_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st9.ws2_nodes.view_of(), 46444i32) == 1i32
+        assert st9.ws3_nodes.len() == 0u64
+
+        // Stage 10 (index 9): ws1_mastery="49122", ws2_mastery="13437" (no stale ws3_mastery leak)
+        let st10 = ma.results.stages[9u64].state
+        assert count_i32_in_slice(st10.ws1_nodes.view_of(), 49122i32) == 1i32
+        assert count_i32_in_slice(st10.ws2_nodes.view_of(), 13437i32) == 1i32
+        assert st10.ws3_nodes.len() == 0u64
+
+        // Round-trip save -> reload is idempotent (no duplicate masteries)
+        let ma_rt = load_results_raw(serialize_results_json(ma))?
+        let rt2 = ma_rt.results.stages[1u64].state
+        assert count_i32_in_slice(rt2.asc_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(rt2.ws1_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(rt2.ws2_nodes.view_of(), 13437i32) == 0i32
+        let rt6 = ma_rt.results.stages[5u64].state
+        assert count_i32_in_slice(rt6.ws1_nodes.view_of(), 46444i32) == 1i32
+        assert count_i32_in_slice(rt6.ws2_nodes.view_of(), 13437i32) == 1i32
+    }
+
+    // Modern JSON without legacy ws*_mastery keys is untouched
+    let js_modern = "{\"stage_num\":1,\"stage_name\":\"Modern\",\"asc_nodes\":[\"50042\"],\"ws1_nodes\":[\"46444\"],\"ws2_nodes\":[\"13437\"],\"asc_choices\":{}}"
+    let st_mod = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_modern).view_of()), "b", "Duelist", 90i32)?
+    assert st_mod.asc_nodes.len() == 1u64 && st_mod.asc_nodes[0u64] == 50042i32
+    assert st_mod.ws1_nodes.len() == 1u64 && st_mod.ws1_nodes[0u64] == 46444i32
+    assert st_mod.ws2_nodes.len() == 1u64 && st_mod.ws2_nodes[0u64] == 13437i32
+
+    // Modern JSON already storing masteries alongside legacy keys never duplicates or overwrites
+    let js_both = "{\"stage_num\":1,\"stage_name\":\"Both\",\"asc_nodes\":[\"50042\"],\"ws1_nodes\":[\"46444\"],\"ws2_nodes\":[\"13437\"],\"asc_choices\":{\"ws1_mastery\":\"13437\",\"ws2_mastery\":\"13437\"}}"
+    let st_both = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_both).view_of()), "b", "Duelist", 90i32)?
+    assert st_both.asc_nodes.len() == 1u64 && st_both.asc_nodes[0u64] == 50042i32
+    assert st_both.ws1_nodes.len() == 1u64 && st_both.ws1_nodes[0u64] == 46444i32
+    assert st_both.ws2_nodes.len() == 1u64 && st_both.ws2_nodes[0u64] == 13437i32
+
+    // Numeric legacy mastery IDs work identically to stringified IDs
+    let js_num = "{\"stage_num\":1,\"stage_name\":\"Num\",\"asc_nodes\":[\"50042\"],\"ws1_nodes\":[],\"ws2_nodes\":[],\"asc_choices\":{\"ws1_mastery\":46444,\"ws2_mastery\":13437}}"
+    let st_num = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_num).view_of()), "b", "Duelist", 90i32)?
+    assert st_num.ws1_nodes.len() == 1u64 && st_num.ws1_nodes[0u64] == 46444i32
+    assert st_num.ws2_nodes.len() == 1u64 && st_num.ws2_nodes[0u64] == 13437i32
+}
+
+fn serialize_skill_slots_max_json(st: sebbuild.poe_types.BuildState) -> str {
+    let sim = sebbuild.poe_types.SimResult {
+        legal: true, legality_errors: [],
+        boss_dps: 1000.0, clear_dps: 1000.0, exp_clear_dps: 1000.0, objective: 1000.0,
+        effective_pool: 10000.0, sim_ehp_ws1: 10000.0, sim_ehp_ws2: 10000.0, sim_ehp_min: 10000.0,
+        move_speed_pct: 0.0, item_rarity_pct: 0.0,
+        spirit_total: 100.0, spirit_reserved: 0.0,
+        spirit_total_ws1: 100.0, spirit_reserved_ws1: 0.0,
+        spirit_total_ws2: 100.0, spirit_reserved_ws2: 0.0,
+        has_ws_spirit: true,
+        total_cost_div: 1.0, fun_score: 50.0, fun_criteria_met: 1i32,
+        boss_oom_events: 0i32, clear_oom_events: 0i32,
+        boss_timeline: sample_empty_timeline(),
+        clear_timeline: sample_empty_timeline(),
+        exp_timeline: sample_empty_timeline(),
+        def_ws1: sample_empty_def(),
+        def_ws2: sample_empty_def(),
+    }
+    let sr = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 1i32, stage_name: "Test", tier: .Early,
+        state: st.clone(), sim: sim, elapsed_s: 0.1, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+    }
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "skill_slots_max_test", display_name: "Skill Slots", class_name: "Monk",
+        tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr],
+    }
+    serialize_unified_results(res)
+}
+
+test "w26a-06 skill_slots_max includes Augmented Flesh (17696) and Unset Rings" {
+    // (a) Amulet anointed with Augmented Flesh (17696) + 0 Unset Rings -> 11
+    let st_anoint = make_sample_state()
+    st_anoint.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Anointed Amulet", base_name: "Amber Amulet",
+        ilvl: 82i32, quality: 0i32, anoint_node: 17696i32, anoint_name: "Augmented Flesh",
+    })
+    let js_anoint = serialize_skill_slots_max_json(st_anoint)
+    assert js_anoint.contains("\"skill_slots_max\":11")
+    let rt_anoint = load_results_raw(js_anoint)?
+    let js_anoint_rt = serialize_results_json(rt_anoint)
+    assert js_anoint_rt.contains("\"skill_slots_max\":11")
+
+    // (b) Augmented Flesh (17696) in shared_nodes + 1 Unset Ring -> 12
+    let st_shared = make_sample_state()
+    st_shared.shared_nodes.push(17696i32)
+    st_shared.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Extra Slot Ring", base_name: "Unset Ring",
+        ilvl: 82i32, quality: 0i32,
+    })
+    assert serialize_skill_slots_max_json(st_shared).contains("\"skill_slots_max\":12")
+
+    // (c) Neither Augmented Flesh nor Unset Ring -> 9
+    let st_base = make_sample_state()
+    assert serialize_skill_slots_max_json(st_base).contains("\"skill_slots_max\":9")
+
+    // Allocated via ws1_nodes, ws2_nodes, ws3_nodes, disconnected_nodes -> 11 each
+    let st_ws1 = make_sample_state()
+    st_ws1.ws1_nodes.push(17696i32)
+    assert serialize_skill_slots_max_json(st_ws1).contains("\"skill_slots_max\":11")
+
+    let st_ws2 = make_sample_state()
+    st_ws2.ws2_nodes.push(17696i32)
+    assert serialize_skill_slots_max_json(st_ws2).contains("\"skill_slots_max\":11")
+
+    let st_ws3 = make_sample_state()
+    st_ws3.ws3_nodes.push(17696i32)
+    assert serialize_skill_slots_max_json(st_ws3).contains("\"skill_slots_max\":11")
+
+    let st_disc = make_sample_state()
+    st_disc.disconnected_nodes.push(17696i32)
+    assert serialize_skill_slots_max_json(st_disc).contains("\"skill_slots_max\":11")
+
+    // Present in both shared_nodes and amulet anoint_node -> counted once (11, not 13)
+    let st_dup = make_sample_state()
+    st_dup.shared_nodes.push(17696i32)
+    st_dup.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Dup Amulet", base_name: "Amber Amulet",
+        ilvl: 82i32, quality: 0i32, anoint_node: 17696i32, anoint_name: "Augmented Flesh",
+    })
+    assert serialize_skill_slots_max_json(st_dup).contains("\"skill_slots_max\":11")
+}
+
+test "The Adorned Ruby rarity roundtrips without changing its legacy family" {
+    let ruby = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare, socket_nid: 12345i32, name: "Ruby Jewel", base_name: "Ruby",
+        is_corrupted: true, mod_keys: ["inc_attack", "inc_crit_dmg"], mod_vals: [11.0, 17.0],
+    }
+    let js = serialize_jewel_json(ruby)
+    assert js.contains("\"family\":\"standard_rare\"") && js.contains("\"rarity\":\"Magic\"")
+    let parsed = parse_jewel_json("12345", std.json.Cursor.new(std.bytes.of_str(js).view_of()))?
+    assert jewel_fingerprint(parsed) == jewel_fingerprint(ruby)
+    ruby.mod_keys.push("inc_melee")
+    ruby.mod_vals.push(10.0)
+    assert serialize_jewel_json(ruby).contains("\"rarity\":\"Rare\"")
+}
+
+test "adjacent results recalculate legacy and zero respec metadata on load and save" {
+    provide { std.sys.Host } {
+        let loaded = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        // Legacy totals included free mastery changes and omitted the anoint.
+        assert loaded.results.stages[8u64].respec_from_prev == 94i32
+        assert loaded.stage_extras[8u64].search_metadata.respec_from_prev == 94i32
+        loaded.stage_extras[8u64].search_metadata.respec_from_prev = 0i32
+        loaded.results.stages[8u64].respec_from_prev = 0i32
+        let saved = serialize_results_json(loaded)
+        assert saved.contains("\"respec_from_prev\":94")
+        let restored = load_results_raw(saved)?
+        assert restored.results.stages[8u64].respec_from_prev == 94i32
+    }
+}

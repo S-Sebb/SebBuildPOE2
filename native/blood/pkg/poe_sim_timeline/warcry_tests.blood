@@ -1,0 +1,337 @@
+namespace sebbuild.poe_sim_timeline
+
+priv fn cry_cfg(layout: PackLayout) -> TimelineConfig {
+    let cfg = make_base_cfg(.Clear, 60.0)
+    cfg.monster_base_life = 1000.0
+    cfg.replay = PackReplay { layout: layout, foe_speed: 0.0 }
+    cfg
+}
+
+// Standing in the middle of the first pack.
+priv fn in_first_pack(cfg: TimelineConfig) -> TimelineState {
+    let st = TimelineState.new(cfg)
+    st.entered = 0i32
+    st.foes = foes_of_pack(cfg, 0i32, 0.0)
+    st
+}
+
+test "a Warcry counts the Power of everyone alive in range and always Empowers one Attack" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg)
+    // One rare, two magic and seven normal enemies.
+    assert power_in_range(st, cfg, 4.0) == 16.0
+    assert power_in_range(st, cfg, 0.5) == 5.0
+    st.nearby_damage[1u64] = 1e9
+    assert power_in_range(st, cfg, 4.0) == 14.0
+    // The next pack has not been reached yet.
+    st.packs_killed = 10i32
+    assert power_in_range(st, cfg, 4.0) == 0.0
+    assert empowered_by(0.0) == 0i32 && empowered_by(1.0) == 1i32 && empowered_by(20.0) == 2i32 && empowered_by(300.0) == 5i32
+}
+
+test "a player shouts at a pack and not at what is left of it" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg)
+    let cry = CryTraits {}
+    assert cry.ready(CryRun {}, st, cfg, 0.0) && !cry.ready(CryRun {}, st, cfg, 1.0)
+    for j in 1u64..9u64 { st.nearby_damage[j] = 1e9 }
+    assert !cry.ready(CryRun {}, st, cfg, 0.0)
+}
+
+test "Echoing Cry shouts three times at half the Power, and again only after 10 metres" {
+    let cfg = make_base_cfg(.Boss, 60.0)
+    cfg.monster_power = 40.0
+    let st = TimelineState.new(cfg)
+    let cry = CryTraits { extra_empowered: 1i32 }
+    cry.add_support("echoing cry")
+    let run = CryRun {}
+    assert cry.shout(mut run, mut st, cfg, 0.0, 0.0) == 3i32
+    assert cry.echo(mut run, mut st, cfg) == 0i32
+    st.t = 1.3
+    assert cry.echo(mut run, mut st, cfg) == 2i32
+    st.t = 9.0
+    assert cry.echo(mut run, mut st, cfg) == 2i32 && run.echoes_left == 0i32
+    assert !cry.ready(run, st, cfg, 0.0)
+    st.walked_m = 10.0
+    assert cry.ready(run, st, cfg, 0.0)
+}
+
+test "Enraged Warcry pays Rage for the cooldown, and Tireless keeps every fourth Attack" {
+    let cfg = make_base_cfg(.Boss, 60.0)
+    let st = TimelineState.new(cfg)
+    let cry = CryTraits {}
+    cry.add_support("enraged warcry ii")
+    st.rage = 14.0
+    assert !cry.ready(CryRun {}, st, cfg, 5.0)
+    st.rage = 18.0
+    assert cry.ready(CryRun {}, st, cfg, 5.0)
+    let run = CryRun {}
+    let _ = cry.shout(mut run, mut st, cfg, 0.0, 5.0)
+    assert st.rage == 3.0
+    let calm = CryTraits {}
+    calm.add_support("tireless")
+    let (left, attacks, kept) = (3i32, 0i32, CryRun {})
+    while left > 0i32 {
+        left = calm.after_attack(mut kept, left)
+        attacks += 1i32
+    }
+    assert attacks == 3i32
+    left = 3i32
+    while left > 0i32 {
+        left = calm.after_attack(mut kept, left)
+        attacks += 1i32
+    }
+    assert attacks == 7i32
+}
+
+test "linked enemies lose Life to the Chaos damage the others take" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.mob_hp = pack_life(cfg, 0i32)
+    let whole = st.mob_hp
+    st.util.fate_link_share = 0.25
+    st.util.fate_link_pack = 0i32
+    st.util.fate_link_mask = link_mask_in_range(st, cfg, 6.0)
+    let taken: [f64; 10] = [0.0; 10]
+    taken[0u64] = 80.0
+    taken[1u64] = 80.0
+    share_fate(mut st, cfg, mut s, 0.0, taken)
+    assert st.nearby_damage[2u64] == 0.0
+    // Ten linked enemies: half of 25%.
+    st.util.fate_link_until = 5.0
+    share_fate(mut st, cfg, mut s, 0.0, taken)
+    assert std.f64.abs(st.nearby_damage[2u64] - 20.0) < 1e-9
+    assert std.f64.abs(st.nearby_damage[1u64] - 10.0) < 1e-9 && std.f64.abs(st.mob_hp - whole + 10.0) < 1e-9
+}
+
+test "Tireless retains every fourth Intimidate shockwave empowerment" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.intimidate_dur_s = 8.0
+    wc.intimidate_sw_dmg = 100.0
+    wc.intimidate_sw_max_t = 7i32
+    wc.cry.add_support("tireless")
+    cfg.init_utilities.warcries[0u64] = wc
+    cfg.init_utilities.intimidate_sw_left = 3i32
+    cfg.init_utilities.intimidate_sw_dmg = 100.0
+    cfg.init_utilities.intimidate_sw_max_t = 7i32
+    let st = TimelineState.new(cfg.clone())
+    let hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    hit.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE
+    let tf = TriggerStepFlags { is_ambush: false, archon_on: false }
+    // First 3 empowered stacks consume cleanly (accumulating 0.75 kept).
+    for _ in 0i32..3i32 {
+        step_attack_triggered_effects(mut st, cfg.clone(), hit.clone(), 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, tf)
+    }
+    assert st.util.intimidate_sw_left == 0i32
+    assert std.f64.abs(st.util.warcries[0u64].run.kept - 0.75) < 1e-9
+    // Next 3 stacks trigger 4 shockwaves because the 4th attack retains empowerment.
+    st.util.intimidate_sw_left = 3i32
+    let waves = 0i32
+    while st.util.intimidate_sw_left > 0i32 {
+        step_attack_triggered_effects(mut st, cfg.clone(), hit.clone(), 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, tf)
+        waves += 1i32
+    }
+    assert waves == 4i32
+}
+
+test "reshouting Intimidate accumulates remaining shockwave empowerments" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.monster_power = 20.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.cd_s = 1.0
+    wc.use_s = 0.5
+    wc.intimidate_dur_s = 8.0
+    wc.intimidate_sw_dmg = 50.0
+    wc.intimidate_sw_max_t = 7i32
+    cfg.init_utilities.warcries[0u64] = wc
+    cfg.init_utilities.intimidate_sw_left = 3i32
+    cfg.init_utilities.intimidate_sw_dmg = 50.0
+    cfg.init_utilities.intimidate_sw_max_t = 7i32
+    cfg.init_utilities.intimidate_until = 0.4
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    assert step_utility_casts_session(mut st, cfg, mut s)
+    assert st.util.intimidate_sw_left == 5i32
+}
+
+test "share_fate skips already-dead pack members" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.mob_hp = pack_life(cfg, 0i32)
+    st.util.fate_link_share = 0.25
+    st.util.fate_link_until = 5.0
+    st.util.fate_link_pack = 0i32
+    st.util.fate_link_mask = link_mask_in_range(st, cfg, 6.0)
+    let dead_life = pack_life(cfg, 2i32)
+    st.nearby_damage[2u64] = dead_life
+    // Put a death-explosion marker on the dead member to ensure it is skipped entirely.
+    st.near[2u64].grasp = 500.0
+    st.near[2u64].grasp_until = 10.0
+    let kills_before = st.packs_killed
+    let taken: [f64; 10] = [0.0; 10]
+    taken[0u64] = 80.0
+    taken[1u64] = 80.0
+    share_fate(mut st, cfg, mut s, 0.0, taken)
+    assert st.nearby_damage[2u64] == dead_life
+    assert st.packs_killed == kills_before
+    // 9 linked enemies (member 2 is dead): 0.25 * (1 - 0.50) * 160 = 20.0.
+    assert std.f64.abs(st.nearby_damage[3u64] - 20.0) < 1e-9
+}
+
+test "Whispers of the Damned only links enemies within its 6m radius and clears across packs" {
+    let cfg = cry_cfg(.Standard)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.does_not_break_stealth = true
+    wc.cd_s = 6.0
+    wc.use_s = 0.5
+    wc.dur_m = 1.0
+    wc.empower_extra_chaos = 0.49
+    wc.fate_link_dur_s = 8.0
+    wc.fate_link_share = 0.25
+    wc.cry = CryTraits { radius_m: 6.0 }
+    cfg.init_utilities.warcries[0u64] = wc
+    let st = in_first_pack(cfg.clone())
+    // Place enemies 0..3 inside 6m (Power: rare 5 + 2 magic 4 + normal 1 = 10 >= 8) and 4..9 outside 6m.
+    st.stand_x = 0.0
+    st.stand_y = 0.0
+    st.foes.x[0u64] = 0.0
+    st.foes.y[0u64] = 0.0
+    st.foes.x[1u64] = 2.0
+    st.foes.y[1u64] = 0.0
+    st.foes.x[2u64] = 5.9
+    st.foes.y[2u64] = 0.0
+    st.foes.x[3u64] = 4.0
+    st.foes.y[3u64] = 0.0
+    for j in 4u64..10u64 {
+        st.foes.x[j] = 7.0 + j.to_f64() * 0.2
+        st.foes.y[j] = 0.0
+    }
+    st.mob_hp = pack_life(cfg, 0i32)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert st.util.fate_link_pack == 0i32
+    assert st.util.fate_link_mask == 15u32
+
+    let taken: [f64; 10] = [0.0; 10]
+    taken[0u64] = 100.0
+    taken[4u64] = 500.0 // outside 6m: must NOT contribute to transferred Chaos damage
+    share_fate(mut st, cfg.clone(), mut s, st.t, taken)
+    // 4 linked enemies (0, 1, 2, 3): 0.25 * (1 - 0.10 * 4) = 0.15, NOT capped at 0.125.
+    let expected = 0.25 * (1.0 - 0.10 * 4.0) * 100.0
+    assert std.f64.abs(st.nearby_damage[1u64] - expected) < 1e-9
+    assert std.f64.abs(st.nearby_damage[2u64] - expected) < 1e-9
+    assert std.f64.abs(st.nearby_damage[3u64] - expected) < 1e-9
+    // Enemies outside 6m receive no transferred damage.
+    for j in 4u64..10u64 {
+        assert st.nearby_damage[j] == 0.0
+    }
+
+    // Links captured for pack 0 do NOT carry across to pack 10 even while t < fate_link_until.
+    st.packs_killed = 10i32
+    st.entered = 1i32
+    let taken_next: [f64; 10] = [0.0; 10]
+    taken_next[0u64] = 100.0
+    share_fate(mut st, cfg.clone(), mut s, st.t, taken_next)
+    assert st.nearby_damage[1u64] == expected
+}
+
+test "Whispers of the Damned with Echoing Cry links enemies reached by expanding echoes" {
+    let cfg = cry_cfg(.Standard)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.does_not_break_stealth = true
+    wc.cd_s = 6.0
+    wc.use_s = 0.5
+    wc.dur_m = 1.0
+    wc.empower_extra_chaos = 0.49
+    wc.fate_link_dur_s = 8.0
+    wc.fate_link_share = 0.25
+    wc.cry = CryTraits { radius_m: 6.0, echoes: true }
+    cfg.init_utilities.warcries[0u64] = wc
+    let st = in_first_pack(cfg.clone())
+    // Stand at (0,0): foe 0 at 1m (inside initial ~4.24m), foe 1 at 5m (missed by initial, hit by echo 1 at 6m),
+    // foe 2 at 7m (missed by echo 1, hit by echo 2 at ~7.35m), foe 3..9 outside 7.35m.
+    // Give foes 0..2 enough power within 6m for ready() (>= 8): foe 0 (5) + foe 1 (2) + foe 3 at 3.5m (2).
+    st.stand_x = 0.0
+    st.stand_y = 0.0
+    st.foes.x[0u64] = 1.0
+    st.foes.y[0u64] = 0.0
+    st.foes.x[1u64] = 5.0
+    st.foes.y[1u64] = 0.0
+    st.foes.x[2u64] = 7.0
+    st.foes.y[2u64] = 0.0
+    st.foes.x[3u64] = 3.5
+    st.foes.y[3u64] = 0.0
+    for j in 4u64..10u64 {
+        st.foes.x[j] = 10.0 + j.to_f64()
+        st.foes.y[j] = 0.0
+    }
+    st.mob_hp = pack_life(cfg, 0i32)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    // Initial shout (~4.24m) links foes 0 and 3, not foe 1 (5m) or foe 2 (7m).
+    assert (st.util.fate_link_mask & 1u32) != 0u32
+    assert (st.util.fate_link_mask & 8u32) != 0u32
+    assert (st.util.fate_link_mask & 2u32) == 0u32
+    assert (st.util.fate_link_mask & 4u32) == 0u32
+    // First echo at +1.3s (ECHO_GAP_S) expands to 6.0m and links foe 1 (5m), still not foe 2 (7m).
+    st.t += ECHO_GAP_S
+    step_echoes(mut st, cfg.clone())
+    assert (st.util.fate_link_mask & 2u32) != 0u32
+    assert (st.util.fate_link_mask & 4u32) == 0u32
+    // Second echo at +2.6s (2 * ECHO_GAP_S) expands to ~7.35m and links foe 2 (7m), still not foe 4 (14m).
+    st.t += ECHO_GAP_S
+    step_echoes(mut st, cfg.clone())
+    assert (st.util.fate_link_mask & 4u32) != 0u32
+    assert (st.util.fate_link_mask & 16u32) == 0u32
+}
+
+test "warcry endurance bypass min 10 power and inherited strength extra 3" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_power = 2.0
+    let st = TimelineState.new(cfg.clone())
+    st.t = 1.0
+    st.endurance_charges = 1i32
+    let cry = CryTraits { radius_m: 4.0, can_bypass_endurance: true, min_power: 10.0, chance_extra_3: 0.5 }
+    let run = CryRun {}
+    // On cooldown (next_t=5.0), bypasses via Endurance Charge.
+    assert cry.ready(run, st, cfg, 5.0)
+    let emp1 = cry.shout(mut run, mut st, cfg, 1.0, 5.0)
+    assert st.endurance_charges == 0i32
+    assert emp1 == 1i32
+    // Without Endurance Charge, blocked while on cooldown.
+    assert !cry.ready(run, st, cfg, 5.0)
+    // Second shout at t=6.0 triggers Inherited Strength +3 (0.5 + 0.5 = 1.0).
+    st.t = 6.0
+    let emp2 = cry.shout(mut run, mut st, cfg, 6.0, 5.0)
+    assert emp2 == 4i32
+}
+
+test "whispers fate link shares chaos DoT to linked pack members" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg.clone())
+    st.util.fate_link_share = 0.25
+    st.util.fate_link_until = 5.0
+    st.util.fate_link_pack = 0i32
+    st.util.fate_link_mask = 7u32 // foes 0, 1, 2 linked
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    share_fate_dot(mut st, cfg, mut s, 1.0, 100.0)
+    // 3 linked: 0.25 * (1 - 0.30) * 100 = 17.5 loss on foes 1 and 2, 0 on foe 3.
+    assert std.f64.abs(st.nearby_damage[1u64] - 17.5) < 1e-6
+    assert std.f64.abs(st.nearby_damage[2u64] - 17.5) < 1e-6
+    assert st.nearby_damage[3u64] == 0.0
+}

@@ -1,5 +1,5 @@
 // Exact rolling PoE2 1.0 ailment, Bleed, Blind & Unbound Fury tracker.
-// Mirrors `src/sebbuild_poe2/core/sustain_combat.py:AilmentTracker` to <= 1e-12.
+// Implements the PoE2 1.0 AilmentTracker state machine directly in pure Blood.
 // Shared core powers both batch `simulate_ailment_events` and stateful `AilSession`.
 namespace sebbuild.combat_sim
 
@@ -24,6 +24,7 @@ pub const FLAG_SHROUD_BLIND: i32 = 1i32
 pub const FLAG_SHROUD_HITS: i32 = 2i32
 
 @repr(C)
+@derive(Eq)
 pub struct AilmentConfigC {
     pub ailment_threshold: f64
     pub poise_threshold: f64
@@ -53,6 +54,13 @@ pub struct AilmentConfigC {
     pub ice_bite_source_skill_id: i32 // -1 = accept any source skill
     pub track_echoing: i32
     pub track_crit_8s: i32
+    pub ice_bite2_is_unique: i32 = 0i32
+    pub shock_chance_more_mult: f64 = 1.0
+    pub shock_mag_inc: f64 = 0.0
+    pub shock_mag_crit_inc: f64 = 0.0
+    pub bleed_rolls: RollSpread = RollSpread {}
+    pub poison_rolls: RollSpread = RollSpread {}
+    pub ignite_rolls: RollSpread = RollSpread {}
 }
 
 @repr(C)
@@ -70,6 +78,7 @@ pub struct AilmentEventC {
     pub p_hit_crit: f64
     pub bleed_chance_override: f64
     pub ignite_dur_override: f64
+    pub shock_chance_more_mult: f64 = 1.0
 }
 
 @repr(C)
@@ -96,6 +105,7 @@ pub struct AilmentReportC {
     pub unb_fury_end: f64
     pub ss_freezes: i32
     pub _pad: i32
+    pub shock_val_end: f64 = 0.0
 }
 
 @repr(C)
@@ -106,6 +116,7 @@ pub struct AilQueryC {
     pub bleed_dps: f64
     pub freeze_until_t: f64
     pub chill_until_t: f64
+    pub chill_mag: f64
     pub ice_bite_until_t: f64
     pub freeze_count: i32
     pub shock_event_count: i32
@@ -113,6 +124,9 @@ pub struct AilQueryC {
     pub has_ignite_events: i32
     pub has_bleed_events: i32
     pub _pad: i32
+    pub shock_val_eff: f64 = 0.0
+    pub last_hit_shock_prob: f64 = 0.0
+    pub last_hit_expected_shocks: f64 = 0.0
 }
 
 @derive(Copy)
@@ -140,6 +154,7 @@ priv struct BleedEv {
     ex: f64
     q: f64
     dps: f64
+    rolls: f64 = 0.0
 }
 
 @derive(Copy)
@@ -149,6 +164,9 @@ priv struct BleedPair {
 }
 
 priv struct AilState {
+    bleed_rolls: RollSpread = RollSpread {}
+    chill_mag: f64
+    refreeze: Hardened
     unb_fury: f64
     freeze_buildup: f64
     freeze_count: i32
@@ -163,6 +181,10 @@ priv struct AilState {
     last_player_chill_t: f64
     last_player_shock_t: f64
     last_player_ignite_t: f64
+    last_ignite_hit_prob: f64
+    last_ignite_expected_rolls: f64
+    last_hit_shock_prob: f64
+    last_hit_expected_shocks: f64
     last_crit_t: f64
     last_hit_t: f64
     shroud_blind_start_t: f64
@@ -176,6 +198,7 @@ priv struct AilState {
     hit_rec_windows: Vec<Win>
     player_chill_rec_windows: Vec<Win>
     shock_events: Vec<QEv>
+    shock_mag_events: Vec<BleedEv>
     flam_events: Vec<FlamEv>
     ignite_events: Vec<QEv>
     bleed_events: Vec<BleedEv>
@@ -183,6 +206,16 @@ priv struct AilState {
     player_ignite_rec_events: Vec<QEv>
     crit_8s_events: Vec<QEv>
     blind_events: Vec<QEv>
+    archived_chill_windows: Vec<Win>
+    archived_chilled_ground_windows: Vec<Win>
+    archived_freeze_windows: Vec<Win>
+    archived_player_freeze_windows: Vec<Win>
+    archived_shroud_blind_windows: Vec<Win>
+    archived_shock_events: Vec<QEv>
+    archived_ignite_events: Vec<QEv>
+    archived_bleed_events: Vec<BleedEv>
+    archived_blind_events: Vec<QEv>
+    skip_archive: bool = false
 }
 
 priv fn clone_ail_config(cfg: AilmentConfigC) -> AilmentConfigC {
@@ -215,6 +248,13 @@ priv fn clone_ail_config(cfg: AilmentConfigC) -> AilmentConfigC {
         ice_bite_source_skill_id: cfg.ice_bite_source_skill_id,
         track_echoing: cfg.track_echoing,
         track_crit_8s: cfg.track_crit_8s,
+        ice_bite2_is_unique: cfg.ice_bite2_is_unique,
+        shock_chance_more_mult: cfg.shock_chance_more_mult,
+        shock_mag_inc: cfg.shock_mag_inc,
+        shock_mag_crit_inc: cfg.shock_mag_crit_inc,
+        bleed_rolls: cfg.bleed_rolls,
+        poison_rolls: cfg.poison_rolls,
+        ignite_rolls: cfg.ignite_rolls,
     }
 }
 
@@ -223,17 +263,23 @@ priv fn new_ail_state() -> AilState {
         unb_fury: 0.0,
         freeze_buildup: 0.0,
         freeze_count: 0i32,
+        refreeze: Hardened {},
         ss_freezes: 0i32,
         last_freeze_t: -100.0,
         freeze_start_t: -100.0,
         frozen_by_player: false,
         chill_until_t: -1.0,
+        chill_mag: 0.0,
         chilled_ground_until_t: -1.0,
         freeze_until_t: -1.0,
         ice_bite_until_t: -1.0,
         last_player_chill_t: -1e9,
         last_player_shock_t: -1e9,
         last_player_ignite_t: -1e9,
+        last_ignite_hit_prob: 0.0,
+        last_ignite_expected_rolls: 0.0,
+        last_hit_shock_prob: 0.0,
+        last_hit_expected_shocks: 0.0,
         last_crit_t: -1e9,
         last_hit_t: -1e9,
         shroud_blind_start_t: -1e9,
@@ -247,6 +293,7 @@ priv fn new_ail_state() -> AilState {
         hit_rec_windows: Vec.new<Win>(),
         player_chill_rec_windows: Vec.new<Win>(),
         shock_events: Vec.new<QEv>(),
+        shock_mag_events: Vec.new<BleedEv>(),
         flam_events: Vec.new<FlamEv>(),
         ignite_events: Vec.new<QEv>(),
         bleed_events: Vec.new<BleedEv>(),
@@ -254,6 +301,16 @@ priv fn new_ail_state() -> AilState {
         player_ignite_rec_events: Vec.new<QEv>(),
         crit_8s_events: Vec.new<QEv>(),
         blind_events: Vec.new<QEv>(),
+        archived_chill_windows: Vec.new<Win>(),
+        archived_chilled_ground_windows: Vec.new<Win>(),
+        archived_freeze_windows: Vec.new<Win>(),
+        archived_player_freeze_windows: Vec.new<Win>(),
+        archived_shroud_blind_windows: Vec.new<Win>(),
+        archived_shock_events: Vec.new<QEv>(),
+        archived_ignite_events: Vec.new<QEv>(),
+        archived_bleed_events: Vec.new<BleedEv>(),
+        archived_blind_events: Vec.new<QEv>(),
+        skip_archive: false,
     }
 }
 
@@ -329,6 +386,7 @@ priv fn prune_bleed(mut evs: Vec<BleedEv>, cutoff: f64) {
 priv fn AilState.prune(mut st: AilState, now_t: f64) {
     let cutoff = now_t + 1e-9
     prune_qev(mut st.shock_events, cutoff)
+    prune_bleed(mut st.shock_mag_events, cutoff)
     prune_flam(mut st.flam_events, cutoff)
     prune_qev(mut st.ignite_events, cutoff)
     prune_bleed(mut st.bleed_events, cutoff)
@@ -336,6 +394,22 @@ priv fn AilState.prune(mut st: AilState, now_t: f64) {
     prune_qev(mut st.player_ignite_rec_events, cutoff)
     prune_qev(mut st.crit_8s_events, cutoff)
     prune_qev(mut st.blind_events, cutoff)
+}
+
+// Every Consumption of this Freeze is used up.
+fn end_freeze(mut st: AilState, t: f64, chills: bool, chill_dur_mult: f64) {
+    if t >= st.freeze_until_t { return }
+    if chills {
+        let c_end = t + 8.0 * std.f64.max(0.1, chill_dur_mult)
+        st.chill_mag = std.f64.max(CHILL_MIN_MAG, if t < st.chill_until_t { st.chill_mag } else { 0.0 })
+        st.chill_until_t = std.f64.max(st.chill_until_t, c_end)
+        push_win(mut st.chill_windows, t, c_end)
+    }
+    st.freeze_until_t = t
+    let n = st.freeze_windows.len()
+    if n > 0u64 && st.freeze_windows[n - 1u64].ex > t { st.freeze_windows[n - 1u64].ex = t }
+    let k = st.player_freeze_windows.len()
+    if k > 0u64 && st.player_freeze_windows[k - 1u64].ex > t { st.player_freeze_windows[k - 1u64].ex = t }
 }
 
 priv fn push_win(mut ws: Vec<Win>, st: f64, ex: f64) {
@@ -480,6 +554,7 @@ priv fn integrate_qev(evs: [QEv], t_start: f64, t_end: f64) -> f64 {
     }
     let base_q = 1.0
     let partial = Vec.new<QEv>()
+    let in_order = true
     let cuts = Vec.new<f64>()
     let has_cuts = false
     for ev in evs {
@@ -492,6 +567,7 @@ priv fn integrate_qev(evs: [QEv], t_start: f64, t_end: f64) -> f64 {
                 return dt
             }
         } else {
+            if partial.len() > 0u64 && !(partial[partial.len() - 1u64].st <= ev.st) { in_order = false }
             partial.push(ev)
             if cut_lo < ev.st && ev.st < cut_hi {
                 if !has_cuts {
@@ -527,6 +603,37 @@ priv fn integrate_qev(evs: [QEv], t_start: f64, t_end: f64) -> f64 {
     cuts.sort()
     let total = 0.0
     let prev = cuts[0u64]
+    if in_order {
+        // Events begin in order and the sample only moves forward. Keep the
+        // running ones, in the same order, so every product rounds the same.
+        let running = Vec.new<QEv>()
+        let next = 0u64
+        for i in 1u64..cuts.len() {
+            let cur = cuts[i]
+            let w = cur - prev
+            if w > 1e-12 {
+                let m = 0.5 * (prev + cur)
+                while next < partial.len() && partial[next].st - 1e-9 <= m {
+                    running.push(partial[next])
+                    next += 1u64
+                }
+                let q_tot = base_q
+                let kept = 0u64
+                for k in 0u64..running.len() {
+                    let ev = running[k]
+                    if m < ev.ex - 1e-9 {
+                        q_tot = q_tot * ev.q
+                        running[kept] = ev
+                        kept += 1u64
+                    }
+                }
+                running.truncate(kept)
+                total = total + w * (1.0 - q_tot)
+            }
+            prev = cur
+        }
+        return total
+    }
     for i in 1u64..cuts.len() {
         let cur = cuts[i]
         let w = cur - prev
@@ -715,18 +822,73 @@ priv fn integrate_joint_union(
 }
 
 priv fn active_bleed_dps_at(evs: [BleedEv], now_t: f64) -> f64 {
+    // Repeated shocks commonly have identical magnitude and probability.
+    // With indistinguishable pairs sorting cannot change the DP order.
+    let first = BleedPair { q: 0.0, dps: 0.0 }
+    let count = 0u64
+    let uniform = for e in evs {
+        if e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9 {
+            if count == 0u64 { first = BleedPair { q: e.q, dps: e.dps } }
+            else if first.dps != e.dps || first.q != e.q { break false }
+            count = count + 1u64
+        }
+    } else { true }
+    if uniform {
+        let sum = 0.0
+        let q = 1.0
+        for _ in 0u64..count {
+            sum = sum + q * (1.0 - first.q) * first.dps
+            q = q * first.q
+        }
+        return sum
+    }
+    // A fight repeats a handful of magnitudes. Count each of them on the stack,
+    // largest first, instead of sorting every event. Preserve the general sort
+    // for equal magnitudes with different probabilities (rounding depends on
+    // tie order), non-finite damage and many distinct magnitudes.
+    let sizes = [BleedPair { q: 0.0, dps: 0.0 }; 32]
+    let counts = [0u32; 32]
+    let n = 0u64
+    let counted = for e in evs {
+        if !(e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9) { continue }
+        if !std.f64.is_finite(e.dps) { break false }
+        let (lo, hi) = (0u64, n)
+        while lo < hi {
+            let mid = (lo + hi) / 2u64
+            if sizes[mid].dps > e.dps { lo = mid + 1u64 } else { hi = mid }
+        }
+        if lo < n && sizes[lo].dps == e.dps {
+            if sizes[lo].q != e.q { break false }
+            counts[lo] += 1u32
+            continue
+        }
+        if n == 32u64 { break false }
+        let k = n
+        while k > lo {
+            sizes[k] = sizes[k - 1u64]
+            counts[k] = counts[k - 1u64]
+            k -= 1u64
+        }
+        sizes[lo] = BleedPair { q: e.q, dps: e.dps }
+        counts[lo] = 1u32
+        n += 1u64
+    } else { true }
+    if counted {
+        let sum = 0.0
+        let q = 1.0
+        for i in 0u64..n {
+            for _ in 0u32..counts[i] {
+                sum = sum + q * (1.0 - sizes[i].q) * sizes[i].dps
+                q = q * sizes[i].q
+            }
+        }
+        return sum
+    }
     let active = Vec.new<BleedPair>()
     for e in evs {
         if e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9 {
             active.push(BleedPair { q: e.q, dps: e.dps })
         }
-    }
-    let n = active.len()
-    if n == 0u64 {
-        return 0.0
-    }
-    if n == 1u64 {
-        return (1.0 - active[0u64].q) * active[0u64].dps
     }
     active.sort_by { (a: BleedPair, b: BleedPair) -> std.Ordering =>
         if a.dps > b.dps {
@@ -746,10 +908,52 @@ priv fn active_bleed_dps_at(evs: [BleedEv], now_t: f64) -> f64 {
     exp_dps
 }
 
+/// Effective Shock magnitude (fraction) for a hit with base `base_shock_val`,
+/// global `shock_mag_inc` (%), and crit-only `shock_mag_crit_inc` (%) weighted by `crit_prob`.
+pub fn effective_shock_magnitude(
+    base_shock_val: f64,
+    shock_mag_inc: f64,
+    shock_mag_crit_inc: f64,
+    crit_prob: f64,
+) -> f64 {
+    if base_shock_val <= 0.0 {
+        return 0.0
+    }
+    let p_crit = std.f64.clamp(crit_prob, 0.0, 1.0)
+    let non_crit_mult = std.f64.max(0.0, 1.0 + shock_mag_inc / 100.0)
+    let crit_mult = std.f64.max(0.0, 1.0 + (shock_mag_inc + shock_mag_crit_inc) / 100.0)
+    base_shock_val * (p_crit * crit_mult + (1.0 - p_crit) * non_crit_mult)
+}
+
+/// Damage per second and duration of one Bleeding from `per_phys` Physical damage before mitigation.
+pub fn bleed_size(cfg: AilmentConfigC, per_phys: f64) -> (f64, f64) {
+    let eff_faster = std.f64.max(0.1, cfg.bleed_faster_mult)
+    (per_phys * BLEED_BASE_DPS_FRAC * cfg.bleed_mag_mult * eff_faster, BLEED_DURATION_MONSTER_S * std.f64.max(0.1, cfg.bleed_dur_mult) / eff_faster)
+}
+
+priv fn apply_bleed_from_hit(mut st: AilState, cfg: AilmentConfigC, ev: AilmentEventC, per_phys: f64, n_h: f64) {
+    let p_bleed = if (ev.flags & FLAG_HAS_BLEED_OV) != 0i32 { ev.bleed_chance_override } else { cfg.bleed_chance }
+    if p_bleed > 0.0 && per_phys > 0.0 {
+        let p_b = std.f64.clamp(p_bleed, 0.0, 1.0)
+        let q_b = std.f64.pow(1.0 - p_b, n_h)
+        let agg_mult = if cfg.bleed_aggravated != 0i32 || (ev.flags & FLAG_ENEMY_MOVING) != 0i32 { BLEED_AGGRAVATED_MULT } else { 1.0 }
+        let (bleed_dps, bleed_dur) = bleed_size(cfg, per_phys)
+        st.bleed_events.push(BleedEv { st: ev.t, ex: ev.t + bleed_dur, q: q_b, dps: bleed_dps * agg_mult, rolls: n_h * p_b })
+    }
+}
+
 priv fn apply_shroud_cast_state(mut st: AilState, cfg: AilmentConfigC, ev: AilmentEventC) {
     if (ev.flags & FLAG_SHROUD_HITS) != 0i32 {
         st.last_hit_t = std.f64.max(st.last_hit_t, ev.t)
         push_win(mut st.hit_rec_windows, ev.t, ev.t + 4.0)
+        // Shroud 1.0.0C (`Shroud.txt:449-450`): removing the temporary restriction allows
+        // Shroud's hit to apply damaging ailments (Bleeding from pre-mitigation Physical damage).
+        if ev.phys_pre_mit_dmg > 0.0 {
+            let n_h_i = if ev.n_hits > 0i32 { ev.n_hits } else { 1i32 }
+            let n_h = n_h_i.to_f64()
+            let per_phys = ev.phys_pre_mit_dmg / n_h
+            apply_bleed_from_hit(mut st, cfg, ev, per_phys, n_h)
+        }
     }
     if (ev.flags & FLAG_SHROUD_BLIND) != 0i32 {
         if st.shroud_blind_start_t <= -1e8 || ev.t > st.shroud_blind_until_t {
@@ -760,32 +964,39 @@ priv fn apply_shroud_cast_state(mut st: AilState, cfg: AilmentConfigC, ev: Ailme
     }
 }
 
-priv fn apply_hit_group_state(
+priv fn apply_hit_group_state_scaled(
     mut st: AilState,
     cfg: AilmentConfigC,
     ev: AilmentEventC,
     fbm_scale: f64,
     shm_scale: f64,
+    shock_dur_mult: f64,
+    freeze_dur_mult: f64,
 ) {
     st.prune(ev.t)
+    st.last_ignite_hit_prob = 0.0
+    st.last_ignite_expected_rolls = 0.0
+    st.last_hit_shock_prob = 0.0
+    st.last_hit_expected_shocks = 0.0
     if ev.n_hits <= 0i32 || ev.total_dmg <= 0.0 {
         return
     }
     let use_unb = cfg.use_unbound != 0i32
     let has_ib2 = cfg.has_ice_bite2 != 0i32
-    let bleed_agg = cfg.bleed_aggravated != 0i32
     let track_ech = cfg.track_echoing != 0i32
     let track_c8 = cfg.track_crit_8s != 0i32
     let ail_th = cfg.ailment_threshold
     let eff_fbm = cfg.freeze_buildup_mult * fbm_scale
-    let eff_shm = cfg.shock_chance_mult * shm_scale
+    let eff_shm = cfg.shock_chance_mult
+        * std.f64.max(0.0, cfg.shock_chance_more_mult)
+        * std.f64.max(0.0, ev.shock_chance_more_mult)
+        * shm_scale
 
     let n_h = ev.n_hits.to_f64()
     let f = ev.flags
     let is_player = (f & FLAG_IS_PLAYER) != 0i32
     let unb_on = (f & FLAG_UNB_ON) != 0i32
     let in_steady = (f & FLAG_IN_STEADY) != 0i32
-    let enemy_moving = (f & FLAG_ENEMY_MOVING) != 0i32
 
     if is_player {
         st.last_hit_t = std.f64.max(st.last_hit_t, ev.t)
@@ -807,11 +1018,7 @@ priv fn apply_hit_group_state(
 
     // 1. Freeze buildup
     if (f & FLAG_CAN_FREEZE) != 0i32 && ev.t >= st.freeze_until_t && per_cold > 0.0 {
-        if ev.t - st.last_freeze_t > 30.0 {
-            st.freeze_count = 0i32
-        }
-        let diminish = std.f64.min(std.f64.pow(1.5, st.freeze_count.to_f64()), 4.0)
-        let eff_th = std.f64.floor(cfg.poise_threshold * (cfg.boss_poise_mult * diminish))
+        let eff_th = std.f64.floor(cfg.poise_threshold * cfg.boss_poise_mult) * st.refreeze.threshold(ev.t)
         let step_frac = if eff_th > 0.0 {
             FREEZE_DMG_SCALE * (per_cold * n_h) * eff_fbm / eff_th
         } else {
@@ -822,12 +1029,13 @@ priv fn apply_hit_group_state(
             if st.freeze_buildup >= 1.0 {
                 st.freeze_buildup = 0.0
                 st.freeze_count = st.freeze_count + 1i32
+                st.refreeze.add(ev.t + FREEZE_HARDER_S)
                 if in_steady {
                     st.ss_freezes = st.ss_freezes + 1i32
                 }
                 st.last_freeze_t = ev.t
                 st.freeze_start_t = ev.t
-                let f_end = ev.t + 4.0 * std.f64.max(0.1, cfg.freeze_dur_mult)
+                let f_end = ev.t + 4.0 * std.f64.max(0.1, cfg.freeze_dur_mult * freeze_dur_mult)
                 st.freeze_until_t = f_end
                 st.freeze_windows.push(Win { st: ev.t, ex: f_end })
                 st.frozen_by_player = is_player
@@ -838,7 +1046,9 @@ priv fn apply_hit_group_state(
                 st.chilled_ground_until_t = std.f64.max(st.chilled_ground_until_t, cg_end)
                 push_win(mut st.chilled_ground_windows, ev.t, cg_end)
                 if has_ib2 && (cfg.ice_bite_source_skill_id < 0i32 || ev.source_skill_id == cfg.ice_bite_source_skill_id) {
-                    let ib_end = ev.t + 9.0
+                    // Ice Bite II (supports_1.0.1.json:21788-21819): 6s base duration, 50% more vs Unique (9s).
+                    let ib_dur = if cfg.ice_bite2_is_unique != 0i32 { 9.0 } else { 6.0 }
+                    let ib_end = ev.t + ib_dur
                     st.ice_bite_until_t = std.f64.max(st.ice_bite_until_t, ib_end)
                     push_win(mut st.ice_bite_windows, ev.t, ib_end)
                 }
@@ -855,6 +1065,8 @@ priv fn apply_hit_group_state(
         let cmag = CHILL_EFF_FRAC * (per_cold / ail_th) * cfg.chill_mag_mult
         if cmag >= CHILL_MIN_MAG {
             did_chill = true
+            // Only the strongest counts.
+            st.chill_mag = std.f64.max(std.f64.min(cmag, CHILL_MAX_MAG), if ev.t < st.chill_until_t { st.chill_mag } else { 0.0 })
             let c_end = ev.t + 8.0 * std.f64.max(0.1, cfg.chill_dur_mult)
             st.chill_until_t = std.f64.max(st.chill_until_t, c_end)
             push_win(mut st.chill_windows, ev.t, c_end)
@@ -868,10 +1080,23 @@ priv fn apply_hit_group_state(
     // 3. Shock
     let p_sh_1 = 0.0
     if (f & FLAG_CAN_SHOCK) != 0i32 && per_light > 0.0 && ail_th > 0.0 {
-        p_sh_1 = std.f64.min(SHOCK_CHANCE_MULT * (per_light / ail_th) * eff_shm, 1.0)
+        p_sh_1 = std.f64.clamp(SHOCK_CHANCE_MULT * (per_light / ail_th) * eff_shm, 0.0, 1.0)
         if p_sh_1 > 0.0 {
             let q_sh = std.f64.pow(1.0 - p_sh_1, n_h)
-            push_qev(mut st.shock_events, ev.t, ev.t + cfg.shock_dur, q_sh, false)
+            st.last_hit_shock_prob = std.f64.clamp(1.0 - q_sh, 0.0, 1.0)
+            st.last_hit_expected_shocks = n_h * p_sh_1
+            push_qev(mut st.shock_events, ev.t, ev.t + cfg.shock_dur * shock_dur_mult, q_sh, false)
+            if cfg.shock_val > 0.0 {
+                let eff_sv = effective_shock_magnitude(
+                    cfg.shock_val,
+                    cfg.shock_mag_inc,
+                    cfg.shock_mag_crit_inc,
+                    ev.p_hit_crit,
+                )
+                if eff_sv > 0.0 {
+                    st.shock_mag_events.push(BleedEv { st: ev.t, ex: ev.t + cfg.shock_dur * shock_dur_mult, q: q_sh, dps: eff_sv, rolls: n_h * p_sh_1 })
+                }
+            }
             if is_player {
                 st.last_player_shock_t = std.f64.max(st.last_player_shock_t, ev.t)
                 if track_ech {
@@ -911,6 +1136,8 @@ priv fn apply_hit_group_state(
                 st.flam_events.push(FlamEv { ex: ex_fl, m: fl_add })
             }
             if q_ig < 1.0 - 1e-12 {
+                st.last_ignite_hit_prob = std.f64.clamp(1.0 - q_ig, 0.0, 1.0)
+                st.last_ignite_expected_rolls = sum_p_ig
                 let eff_ig_dur = if (f & FLAG_HAS_IGN_DUR_OV) != 0i32 {
                     std.f64.max(0.05, ev.ignite_dur_override)
                 } else {
@@ -928,15 +1155,8 @@ priv fn apply_hit_group_state(
     }
 
     // 5. Bleed
-    let p_bleed = if (f & FLAG_HAS_BLEED_OV) != 0i32 { ev.bleed_chance_override } else { cfg.bleed_chance }
-    if (f & FLAG_CAN_BLEED) != 0i32 && p_bleed > 0.0 && per_phys > 0.0 {
-        let p_b = std.f64.clamp(p_bleed, 0.0, 1.0)
-        let q_b = std.f64.pow(1.0 - p_b, n_h)
-        let agg_mult = if bleed_agg || enemy_moving { BLEED_AGGRAVATED_MULT } else { 1.0 }
-        let eff_faster = std.f64.max(0.1, cfg.bleed_faster_mult)
-        let bleed_dps = per_phys * BLEED_BASE_DPS_FRAC * cfg.bleed_mag_mult * eff_faster * agg_mult
-        let bleed_dur = BLEED_DURATION_MONSTER_S * std.f64.max(0.1, cfg.bleed_dur_mult) / eff_faster
-        st.bleed_events.push(BleedEv { st: ev.t, ex: ev.t + bleed_dur, q: q_b, dps: bleed_dps })
+    if (f & FLAG_CAN_BLEED) != 0i32 && per_phys > 0.0 {
+        apply_bleed_from_hit(mut st, cfg, ev, per_phys, n_h)
     }
 
     // 6. Blind on hit
@@ -952,17 +1172,147 @@ priv fn apply_hit_group_state(
     }
 }
 
+priv fn apply_hit_group_state(
+    mut st: AilState,
+    cfg: AilmentConfigC,
+    ev: AilmentEventC,
+    fbm_scale: f64,
+    shm_scale: f64,
+) {
+    apply_hit_group_state_scaled(mut st, cfg, ev, fbm_scale, shm_scale, 1.0, 1.0)
+}
+
+priv fn archive_and_clear_win(mut dst: Vec<Win>, mut src: Vec<Win>, t: f64) {
+    for i in 0u64..src.len() {
+        let w = src[i]
+        if w.st < t {
+            let ex = if w.ex < t { w.ex } else { t }
+            if ex > w.st {
+                dst.push(Win { st: w.st, ex })
+            }
+        }
+    }
+    src.clear()
+}
+
+priv fn archive_and_clear_qev(mut dst: Vec<QEv>, mut src: Vec<QEv>, t: f64) {
+    for i in 0u64..src.len() {
+        let ev = src[i]
+        if ev.st < t {
+            let ex = if ev.ex < t { ev.ex } else { t }
+            if ex > ev.st {
+                dst.push(QEv { st: ev.st, ex, q: ev.q })
+            }
+        }
+    }
+    src.clear()
+}
+
+priv fn archive_and_clear_bleed(mut dst: Vec<BleedEv>, mut src: Vec<BleedEv>, t: f64) {
+    for i in 0u64..src.len() {
+        let ev = src[i]
+        if ev.st < t {
+            let ex = if ev.ex < t { ev.ex } else { t }
+            if ex > ev.st {
+                dst.push(BleedEv { st: ev.st, ex, q: ev.q, dps: ev.dps, rolls: ev.rolls })
+            }
+        }
+    }
+    src.clear()
+}
+
+priv fn clear_target_ailments_state(mut st: AilState, t: f64) {
+    if st.skip_archive {
+        st.chill_windows.clear()
+        st.chilled_ground_windows.clear()
+        st.freeze_windows.clear()
+        st.player_freeze_windows.clear()
+        st.shroud_blind_windows.clear()
+        st.shock_events.clear()
+        st.ignite_events.clear()
+        st.bleed_events.clear()
+        st.blind_events.clear()
+    } else {
+        archive_and_clear_win(mut st.archived_chill_windows, mut st.chill_windows, t)
+        archive_and_clear_win(mut st.archived_chilled_ground_windows, mut st.chilled_ground_windows, t)
+        archive_and_clear_win(mut st.archived_freeze_windows, mut st.freeze_windows, t)
+        archive_and_clear_win(mut st.archived_player_freeze_windows, mut st.player_freeze_windows, t)
+        archive_and_clear_win(mut st.archived_shroud_blind_windows, mut st.shroud_blind_windows, t)
+        archive_and_clear_qev(mut st.archived_shock_events, mut st.shock_events, t)
+        archive_and_clear_qev(mut st.archived_ignite_events, mut st.ignite_events, t)
+        archive_and_clear_bleed(mut st.archived_bleed_events, mut st.bleed_events, t)
+        archive_and_clear_qev(mut st.archived_blind_events, mut st.blind_events, t)
+    }
+    st.shock_mag_events.clear()
+    st.flam_events.clear()
+    st.freeze_buildup = 0.0
+    st.freeze_count = 0i32
+    st.refreeze = Hardened {}
+    st.last_freeze_t = -100.0
+    st.freeze_start_t = -100.0
+    st.frozen_by_player = false
+    st.chill_until_t = -1.0
+    st.chilled_ground_until_t = -1.0
+    st.freeze_until_t = -1.0
+    st.last_ignite_hit_prob = 0.0
+    st.last_ignite_expected_rolls = 0.0
+    st.last_hit_shock_prob = 0.0
+    st.last_hit_expected_shocks = 0.0
+    st.shroud_blind_start_t = -1e9
+    st.shroud_blind_until_t = -1.0
+}
+
+priv fn combine_win(arch: [Win], active: [Win]) -> Vec<Win> {
+    let out = Vec.with_capacity<Win>(arch.len() + active.len())
+    for i in 0u64..arch.len() {
+        out.push(arch[i])
+    }
+    for i in 0u64..active.len() {
+        out.push(active[i])
+    }
+    out
+}
+
+priv fn combine_qev(arch: [QEv], active: [QEv]) -> Vec<QEv> {
+    let out = Vec.with_capacity<QEv>(arch.len() + active.len())
+    for i in 0u64..arch.len() {
+        out.push(arch[i])
+    }
+    for i in 0u64..active.len() {
+        out.push(active[i])
+    }
+    out
+}
+
+priv fn combine_bleed(arch: [BleedEv], active: [BleedEv]) -> Vec<BleedEv> {
+    let out = Vec.with_capacity<BleedEv>(arch.len() + active.len())
+    for i in 0u64..arch.len() {
+        out.push(arch[i])
+    }
+    for i in 0u64..active.len() {
+        out.push(active[i])
+    }
+    out
+}
+
 priv fn query_ail_state(st: AilState, now_t: f64) -> AilQueryC {
     let sh_n = st.shock_events.len()
     let ig_n = st.ignite_events.len()
     let bl_n = st.bleed_events.len()
+    let sh_prob = if sh_n > 0u64 { qev_prob_at(st.shock_events, now_t) } else { 0.0 }
+    let sh_val_eff = if sh_prob > 0.0 && st.shock_mag_events.len() > 0u64 {
+        active_bleed_dps_at(st.shock_mag_events, now_t) / sh_prob
+    } else {
+        0.0
+    }
     AilQueryC {
-        shock_prob: if sh_n > 0u64 { qev_prob_at(st.shock_events, now_t) } else { 0.0 },
+        shock_prob: sh_prob,
         ignite_prob: if ig_n > 0u64 { qev_prob_at(st.ignite_events, now_t) } else { 0.0 },
         bleed_prob: if bl_n > 0u64 { bleed_prob_at(st.bleed_events, now_t) } else { 0.0 },
-        bleed_dps: if bl_n > 0u64 { active_bleed_dps_at(st.bleed_events, now_t) } else { 0.0 },
+        bleed_dps: if bl_n > 0u64 { strongest_bleed_dps(st, now_t) } else { 0.0 },
         freeze_until_t: st.freeze_until_t,
         chill_until_t: st.chill_until_t,
+        chill_mag: st.chill_mag,
         ice_bite_until_t: st.ice_bite_until_t,
         freeze_count: st.freeze_count,
         shock_event_count: sh_n.to_i32(),
@@ -970,6 +1320,9 @@ priv fn query_ail_state(st: AilState, now_t: f64) -> AilQueryC {
         has_ignite_events: if ig_n > 0u64 { 1i32 } else { 0i32 },
         has_bleed_events: if bl_n > 0u64 { 1i32 } else { 0i32 },
         _pad: 0i32,
+        shock_val_eff: sh_val_eff,
+        last_hit_shock_prob: st.last_hit_shock_prob,
+        last_hit_expected_shocks: st.last_hit_expected_shocks,
     }
 }
 
@@ -979,7 +1332,13 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
     for fe in st.flam_events {
         flam_sum_end = flam_sum_end + fe.m
     }
-    let bleed_dps_end = active_bleed_dps_at(st.bleed_events, t_e)
+    let bleed_dps_end = strongest_bleed_dps(st, t_e)
+    let sh_prob_end = if st.shock_events.len() > 0u64 { qev_prob_at(st.shock_events, t_e) } else { 0.0 }
+    let shock_val_end = if sh_prob_end > 0.0 && st.shock_mag_events.len() > 0u64 {
+        active_bleed_dps_at(st.shock_mag_events, t_e) / sh_prob_end
+    } else {
+        0.0
+    }
 
     if dt <= 1e-12 {
         return AilmentReportC {
@@ -989,11 +1348,22 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
             freeze_uptime: 0.0, chill_uptime: 0.0, chilled_ground_uptime: 0.0,
             shock_uptime: 0.0, ignite_uptime: 0.0, ice_bite_uptime: 0.0,
             flam_sum_end, bleed_dps_end, unb_fury_end: st.unb_fury, ss_freezes: st.ss_freezes, _pad: 0i32,
+            shock_val_end,
         }
     }
 
-    let biting_frost = if st.player_freeze_windows.len() > 0u64 {
-        integrate_windows_union(st.player_freeze_windows, t_s, t_e)
+    let all_chill_w = combine_win(st.archived_chill_windows, st.chill_windows)
+    let all_cg_w = combine_win(st.archived_chilled_ground_windows, st.chilled_ground_windows)
+    let all_frz_w = combine_win(st.archived_freeze_windows, st.freeze_windows)
+    let all_pfrz_w = combine_win(st.archived_player_freeze_windows, st.player_freeze_windows)
+    let all_shroud_w = combine_win(st.archived_shroud_blind_windows, st.shroud_blind_windows)
+    let all_shock = combine_qev(st.archived_shock_events, st.shock_events)
+    let all_ignite = combine_qev(st.archived_ignite_events, st.ignite_events)
+    let all_bleed = combine_bleed(st.archived_bleed_events, st.bleed_events)
+    let all_blind = combine_qev(st.archived_blind_events, st.blind_events)
+
+    let biting_frost = if all_pfrz_w.len() > 0u64 {
+        integrate_windows_union(all_pfrz_w, t_s, t_e)
     } else if st.frozen_by_player {
         window_strict(st.freeze_start_t, st.freeze_until_t, t_s, t_e)
     } else {
@@ -1013,35 +1383,35 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
     let echoing_thunder = integrate_qev(st.player_shock_rec_events, t_s, t_e)
     let echoing_flames = integrate_qev(st.player_ignite_rec_events, t_s, t_e)
 
-    let bleed_qev = Vec.with_capacity<QEv>(st.bleed_events.len())
-    for b in st.bleed_events {
+    let bleed_qev = Vec.with_capacity<QEv>(all_bleed.len())
+    for b in all_bleed {
         bleed_qev.push(QEv { st: b.st, ex: b.ex, q: b.q })
     }
     let bleed_u = integrate_qev(bleed_qev, t_s, t_e)
     let vile_wounds = integrate_joint_union(
-        st.chill_windows,
-        st.chilled_ground_windows,
-        st.freeze_windows,
-        st.shock_events,
-        st.ignite_events,
-        st.bleed_events,
+        all_chill_w,
+        all_cg_w,
+        all_frz_w,
+        all_shock,
+        all_ignite,
+        all_bleed,
         t_s,
         t_e,
     )
 
-    let blind_shroud = if st.shroud_blind_windows.len() > 0u64 {
-        integrate_windows_union(st.shroud_blind_windows, t_s, t_e)
+    let blind_shroud = if all_shroud_w.len() > 0u64 {
+        integrate_windows_union(all_shroud_w, t_s, t_e)
     } else if st.shroud_blind_start_t > -1e8 && st.shroud_blind_until_t > st.shroud_blind_start_t {
         window_strict(st.shroud_blind_start_t, st.shroud_blind_until_t, t_s, t_e)
     } else {
         0.0
     }
-    let blind_on_hit = integrate_qev(st.blind_events, t_s, t_e)
-    let blind_total = if st.blind_events.len() == 0u64 {
+    let blind_on_hit = integrate_qev(all_blind, t_s, t_e)
+    let blind_total = if all_blind.len() == 0u64 {
         blind_shroud
-    } else if st.shroud_blind_windows.len() > 0u64 {
-        let clipped_sh = Vec.with_capacity<Win>(st.shroud_blind_windows.len())
-        for w in st.shroud_blind_windows {
+    } else if all_shroud_w.len() > 0u64 {
+        let clipped_sh = Vec.with_capacity<Win>(all_shroud_w.len())
+        for w in all_shroud_w {
             if w.ex > t_s + 1e-12 && w.st < t_e - 1e-12 {
                 clipped_sh.push(Win {
                     st: std.f64.max(t_s, w.st),
@@ -1076,7 +1446,7 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
                     cur_b = std.f64.max(cur_b, b)
                 } else {
                     if cur_a > cursor + 1e-12 {
-                        bt = bt + integrate_qev(st.blind_events, cursor, cur_a)
+                        bt = bt + integrate_qev(all_blind, cursor, cur_a)
                     }
                     bt = bt + std.f64.max(0.0, cur_b - cur_a)
                     cursor = cur_b
@@ -1085,11 +1455,11 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
                 }
             }
             if cur_a > cursor + 1e-12 {
-                bt = bt + integrate_qev(st.blind_events, cursor, cur_a)
+                bt = bt + integrate_qev(all_blind, cursor, cur_a)
             }
             bt = bt + std.f64.max(0.0, cur_b - cur_a)
             if t_e > cur_b + 1e-12 {
-                bt = bt + integrate_qev(st.blind_events, cur_b, t_e)
+                bt = bt + integrate_qev(all_blind, cur_b, t_e)
             }
             bt
         }
@@ -1109,18 +1479,31 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
         blind_on_hit,
         blind_shroud,
         bleed: bleed_u,
-        freeze_uptime: integrate_windows_union(st.freeze_windows, t_s, t_e) / dt,
-        chill_uptime: integrate_windows_union(st.chill_windows, t_s, t_e) / dt,
-        chilled_ground_uptime: integrate_windows_union(st.chilled_ground_windows, t_s, t_e) / dt,
-        shock_uptime: integrate_qev(st.shock_events, t_s, t_e) / dt,
-        ignite_uptime: integrate_qev(st.ignite_events, t_s, t_e) / dt,
+        freeze_uptime: integrate_windows_union(all_frz_w, t_s, t_e) / dt,
+        chill_uptime: integrate_windows_union(all_chill_w, t_s, t_e) / dt,
+        chilled_ground_uptime: integrate_windows_union(all_cg_w, t_s, t_e) / dt,
+        shock_uptime: integrate_qev(all_shock, t_s, t_e) / dt,
+        ignite_uptime: integrate_qev(all_ignite, t_s, t_e) / dt,
         ice_bite_uptime: integrate_windows_union(st.ice_bite_windows, t_s, t_e) / dt,
         flam_sum_end,
         bleed_dps_end,
         unb_fury_end: st.unb_fury,
         ss_freezes: st.ss_freezes,
         _pad: 0i32,
+        shock_val_end,
     }
+}
+
+// The uptimes a timeline reports. The other numbers of the full report cost
+// several times as much and no timeline reads them.
+fn finish_ail_uptimes(st: AilState, dur_s: f64) -> AilmentReportC {
+    let r = finish_ail_report(st, 0.0, 0.0)
+    if dur_s <= 1e-12 { return r }
+    r.freeze_uptime = integrate_windows_union(combine_win(st.archived_freeze_windows, st.freeze_windows), 0.0, dur_s) / dur_s
+    r.chill_uptime = integrate_windows_union(combine_win(st.archived_chill_windows, st.chill_windows), 0.0, dur_s) / dur_s
+    r.shock_uptime = integrate_qev(combine_qev(st.archived_shock_events, st.shock_events), 0.0, dur_s) / dur_s
+    r.ignite_uptime = integrate_qev(combine_qev(st.archived_ignite_events, st.ignite_events), 0.0, dur_s) / dur_s
+    r
 }
 
 /// Process a batch of hit-group / shroud events and compute exact piecewise-constant uptimes

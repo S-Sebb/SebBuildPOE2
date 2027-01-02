@@ -1,0 +1,215 @@
+// What becomes of every game stat. There is no silent case: a stat the simulator
+// does not consume is harmless, an uncredited benefit or a drawback that makes
+// its source unusable, and the reason is written down.
+//
+// Order of decision for one wording:
+//   1. consumed.blood or the grammar gives it a simulator stat  -> Consumed
+//   2. line_outcomes_1.0.json declares it                       -> as declared
+//   3. undeclared: a plainly good quantity is a benefit, everything else a drawback
+namespace sebbuild.poe_mods
+
+pub const OUTCOMES_FILE: str = "line_outcomes_1.0.json"
+
+@derive(Copy, Eq, Show)
+pub enum Outcome {
+    Consumed,
+    Harmless,
+    UnsupportedBenefit,
+    UnsupportedDrawback,
+}
+
+pub struct DeclaredLine {
+    pub outcome: Outcome,
+    // When set, `outcome` holds only on these uniques and `otherwise` elsewhere.
+    pub items: Vec<str>,
+    pub otherwise: Outcome,
+    pub via: str,      // what consumes it: "parser", or file#marker
+    pub scope: str,
+    pub reason: str,
+}
+
+pub struct LineStates {
+    pub rows: Vec<DeclaredLine>,
+    pub by_key: Map<str, u32>,
+    pub unread: Vec<(u16, str)>,   // dense stats a line feeds but the simulator does not read
+    pub passive: PassiveStates,
+}
+
+pub fn LineStates.empty() -> LineStates { LineStates { rows: [], by_key: Map.new(), unread: [], passive: PassiveStates.empty() } }
+
+// An unknown state fails closed.
+fn parse_outcome(raw: str) -> Outcome {
+    match raw {
+        "modelled" => .Consumed,
+        "harmless" => .Harmless,
+        "unsupported_benefit" => .UnsupportedBenefit,
+        _ => .UnsupportedDrawback,
+    }
+}
+
+pub fn LineStates.load(poe2db_dir: str) -> LineStates needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    let out = LineStates.empty()
+    let raw = std.sys.Fs.read(std.path.join(poe2db_dir, OUTCOMES_FILE))?
+    let root = std.json.Cursor.new(raw.view_of())
+    out.passive = PassiveStates.load(root)?
+    let un = root.field("unread_parsed_stats")?
+    while un.next_field()? is .Some(f) { out.unread.push((std.num.parse_f64(f.key_str()?)?.to_u16(), f.value.as_str()?)) }
+    let cur = root.field("lines")?
+    while cur.next_field()? is .Some(f) {
+        let row = f.value
+        let items: Vec<str> = []
+        if row.opt_field("items")? is .Some(a) { let it = a; while it.next_elem()? is .Some(e) { items.push(e.as_str()?) } }
+        let outcome = parse_outcome(row.str_or("state", "")?)
+        let other = if items.is_empty() { outcome } else { parse_outcome(row.str_or("otherwise", "")?) }
+        out.by_key.insert(line_key(f.key_str()?), out.rows.len().to_u32())
+        out.rows.push(DeclaredLine {
+            outcome: outcome, items: items, otherwise: other, via: row.str_or("via", "")?,
+            scope: row.str_or("scope", "")?, reason: row.str_or("reason", "")?,
+        })
+    }
+    out
+}
+
+// Roll-independent key into line_outcomes_1.0.json.
+pub fn line_key(line: str) -> str {
+    let key = fold_line(line).key
+    // "Mageblood Legacy (Diamond): 75% increased ..." is a label before a line.
+    if key.starts_with("mageblood legacy (") { let at = key.find("): ") ?? 0u64; if at > 0u64 { key = key[at + 3u64..key.len()].clone() } }
+    // Scraped text prints "(80 - 110) % increased Armour" and "have + 1 to Limit".
+    if key.contains("# %") { key = key.replace("# %", "#%") }
+    if key.contains("+ #") { key = key.replace("+ #", "#") }
+    key
+}
+
+// For a source that is not one named unique.
+pub fn LineStates.declared(s: LineStates, key: str) -> Option<Outcome> {
+    let .Some(i) = s.by_key.lookup(key) else { return .None }
+    .Some(s.rows[i.to_u64()].otherwise)
+}
+
+pub fn LineStates.for_item(s: LineStates, line: str, item_name: str) -> Option<Outcome> {
+    let .Some(i) = s.by_key.lookup(line_key(line)) else { return .None }
+    let r = s.rows[i.to_u64()]
+    .Some(if r.items.is_empty() || r.items.contains(item_name) { r.outcome } else { r.otherwise })
+}
+
+pub fn LineStates.is_unread(s: LineStates, key: u16) -> bool {
+    if key.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP { return true }
+    for u in s.unread { if u.0 == key { return true } }
+    false
+}
+
+// Quantities where more is worse for whoever has them.
+const WORSE: [str; 25] = [
+    "mana cost", "life cost", "attribute requirements", "movement speed penalty from using skills", "slowing potency of debuffs on you",
+    "parried debuff duration", "duration of bleeding on you", "shock duration on you", "poison duration on you", "ignite duration on you",
+    "freeze duration on you", "chill duration on you", "effect of curses on you", "effect of chill on you", "effect of shock on you",
+    "magnitude of ignite on you", "flask charges used", "charm charges used", "curse duration on you", "stun duration on you",
+    "damage taken", "cost of skills", "reservation of skills", "delay", "weapon swap time",
+]
+
+// Nothing the simulator reports depends on these, in either direction.
+const IDLE: [str; 5] = ["light radius", "experience gain", "quantity of gold dropped by slain enemies", "weapon swap speed", "knockback distance"]
+
+fn listed(list: [str], text: str) -> bool {
+    for l in list { if l == text { return true } }
+    false
+}
+
+// The quantity a folded sentence changes, and whether it goes up. None when the
+// sentence is not "N% increased X ..." or "+N to X ...".
+fn direction(g: Grammar, key: str) -> Option<(str, bool)> {
+    let text = key.clone()
+    for a in g.actors { if text.starts_with(a.text) { text = text[a.text.len()..text.len()].clone(); break } }
+    let heads: [(str, bool); 6] = [
+        ("#% increased ", true), ("#% reduced ", false), ("#% more ", true), ("#% less ", false), ("#% to ", true), ("# to ", true),
+    ]
+    for h in heads {
+        if !text.starts_with(h.0) { continue }
+        let rest = text[h.0.len()..text.len()].clone()
+        for _ in 0u64..3u64 {
+            for a in g.adjectives { if rest.starts_with(a.text) { rest = rest[a.text.len()..rest.len()].clone(); break } }
+        }
+        let best = ""
+        for list in [g.percent.view_of(), g.plus_percent.view_of(), g.plus.view_of()] {
+            for q in list {
+                if q.text.len() > best.len() && rest.starts_with(q.text) && (rest.len() == q.text.len() || rest.byte(q.text.len()) == 32u8) { best = q.text.clone() }
+            }
+        }
+        if best.is_empty() { return .None }
+        // "increased Damage taken" is not "increased Damage".
+        if rest[best.len()..rest.len()].starts_with(" taken") { return .Some(("damage taken", h.1)) }
+        return .Some((best, h.1))
+    }
+    .None
+}
+
+// Undeclared lines. `up` is false when the shown number is negative.
+fn guess(g: Grammar, key: str, affects: Affects, up: bool) -> Outcome {
+    for s in ["recover #", "regenerate #", "#% chance to avoid ", "gain #% of damage as extra ", "damage penetrates #% "] {
+        if key.starts_with(s) && up && affects != .Enemy { return .UnsupportedBenefit }
+    }
+    let .Some(d) = direction(g, key) else { return .UnsupportedDrawback }
+    if listed(IDLE, d.0) { return .Harmless }
+    let good = (d.1 == up) != listed(WORSE, d.0)
+    if good != (affects == .Enemy) { .UnsupportedBenefit } else { .UnsupportedDrawback }
+}
+
+fn flip(o: Outcome) -> Outcome {
+    match o { .UnsupportedBenefit => .UnsupportedDrawback, .UnsupportedDrawback => .UnsupportedBenefit, _ => o }
+}
+
+// Outcome of one wording that `ops` did not fully consume.
+fn Catalog.judge_wording(c: Catalog, g: Grammar, w: u64, ops: [LineOp]) -> Outcome {
+    for o in ops { if o.local || !c.states.is_unread(o.key) { return .Consumed } }
+    let word = c.desc.words[w]
+    if c.desc.descs[word.desc.to_u64()].table == .Gem {
+        // Support stats resolve with their own group, through the grammar's scope.
+        let m = c.means[w]
+        if c.scopes[m.scope.to_u64()].evidence != .Unproven { for k in m.keys { if k != NO_KEY { return .Consumed } } }
+    }
+    if c.states.by_key.lookup(word.key) is .Some(i) {
+        let o = c.states.rows[i.to_u64()].otherwise
+        // Consumed, but not by this meaning: a handler elsewhere reads the line.
+        if o != .Consumed || c.states.rows[i.to_u64()].via != "parser" { return o }
+    }
+    guess(g, word.key, c.scopes[c.means[w].scope.to_u64()].affects, true)
+}
+
+// A wording that prints the sign itself ("+5%" or "-5%") is one wording for both.
+fn prints_sign(w: Wording, i: u64) -> bool {
+    (w.key.contains("#% to ") || w.key.starts_with("# to ")) && i < w.limits.len() && w.limits[i].lo < 0.0 && w.limits[i].hi > 0.0
+}
+
+// Outcome of stat `i` of a description for a positive or a negative raw value.
+fn Catalog.stat_outcome(c: Catalog, d: u64, i: u64, up: bool) -> Outcome {
+    let desc = c.desc.descs[d]
+    let found: Option<Outcome> = .None
+    let w = desc.first.to_u64()
+    while w < c.desc.words.len() && c.desc.words[w].desc == d.to_u32() {
+        let word = c.desc.words[w]
+        let fits = i >= word.limits.len() || word.limits[i].not || (if up { word.limits[i].hi > 0.0 } else { word.limits[i].lo < 0.0 })
+        if fits {
+            let o = c.rules[w].outcome
+            if !up && prints_sign(word, i) { o = flip(o) }
+            // Several wordings or lines: the worst one counts.
+            found = .Some(match found { .None => o, .Some(f) => if f == .UnsupportedDrawback || o == .UnsupportedDrawback { .UnsupportedDrawback } else if f == .Consumed { f } else { o } })
+        }
+        w += 1
+    }
+    found ?? .UnsupportedDrawback
+}
+
+// Lines that make a source unusable. A catalogue without outcomes, as in unit
+// tests, gates nothing.
+pub fn LineStates.blocking(s: LineStates, lines: [str], item_name: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if s.rows.is_empty() { return out }
+    for ln in lines {
+        match s.for_item(ln, item_name) {
+            .Some(o) => { if o == .UnsupportedDrawback { out.push(ln.clone()) } },
+            .None => { out.push("unclassified: ${ln}") },
+        }
+    }
+    out
+}

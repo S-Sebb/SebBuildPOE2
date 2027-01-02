@@ -1,0 +1,26 @@
+namespace sebbuild.poe_items
+
+test "Coming Calamity damage applies to Herald skills alone" {
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        let ops = rules.line("Herald Skills deal 90% increased Damage", .BodyArmour)
+        assert ops.len() == 1u64
+        assert ops[0u64].stat_id == sebbuild.poe_types.STAT_HERALD_DMG_INC
+        assert ops[0u64].val == 90.0
+        assert !ops[0u64].is_local
+    }
+}
+
+test "Coming Calamity resistance override is a distinct round-tripping Presence flag" {
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        let ops = rules.line("Enemies in your Presence have no Elemental Resistances", .BodyArmour)
+        assert ops.len() == 1u64
+        let id = ops[0u64].stat_id
+        assert id == sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG && ops[0u64].val == 1.0
+        assert stat_merge_mode(id) == .FlagOr
+        let key = sebbuild.poe_types.stat_name_from_id(id)
+        assert sebbuild.poe_types.stat_id_from_name(key) == .Some(id)
+        assert sebbuild.poe_types.resolve_gear_stat_id(key) == .Some(id)
+    }
+}

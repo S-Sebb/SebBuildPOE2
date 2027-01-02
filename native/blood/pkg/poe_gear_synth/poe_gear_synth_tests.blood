@@ -1,0 +1,490 @@
+// Comprehensive unit tests for `sebbuild.poe_gear_synth`.
+namespace sebbuild.poe_gear_synth
+
+priv fn mk_entry(
+    gen: i32,
+    tier: i32,
+    bucket: i32,
+    fam_lo: u64,
+    global_score: f64,
+) -> sebbuild.gear_engine.GearAffixEntryC {
+    sebbuild.gear_engine.GearAffixEntryC {
+        gen: gen,
+        affix_tier: tier,
+        bucket: bucket,
+        is_local_dps: 0i32,
+        is_desecrated: 0i32,
+        is_essence: 0i32,
+        is_high_ess: 0i32,
+        flags: 0i32,
+        attr_pts: 0i32,
+        _pad: 0i32,
+        fam_mask_lo: fam_lo,
+        fam_mask_hi: 0u64,
+        global_score: global_score,
+        pts: sebbuild.gear_engine.default_affix_pts(bucket, tier),
+        des_cost: 0.0,
+        ess_cost: 0.0,
+        flat_phys_avg: 0.0,
+        flat_ele_avg: 0.0,
+        inc_phys: 0.0,
+        inc_as: 0.0,
+        flat_crit: 0.0,
+        crit_pct: 0.0,
+        flat_ar: 0.0,
+        flat_ev: 0.0,
+        flat_es: 0.0,
+        inc_ar: 0.0,
+        inc_ev: 0.0,
+        inc_es: 0.0,
+        extra_local_score: 0.0,
+    }
+}
+
+priv fn mk_cand(
+    mod_name: str,
+    text: str,
+    fam: str,
+    fam_lo: u64,
+    is_prefix: bool,
+    tier: i32,
+    bucket: i32,
+    score: f64,
+    stat_id: u16,
+    stat_val: f64,
+) -> AffixCand {
+    let fams = Vec.new<str>()
+    fams.push(fam.clone())
+    let vals = Vec.new<f64>()
+    vals.push(stat_val)
+    let sts = Vec.new<sebbuild.poe_types.StatDelta>()
+    sts.push(sebbuild.poe_types.StatDelta { id: stat_id, val: stat_val })
+    let gen = if is_prefix { sebbuild.gear_engine.GEN_PREFIX } else { sebbuild.gear_engine.GEN_SUFFIX }
+    AffixCand {
+        table: "Test",
+        mod_name: mod_name.clone(),
+        text: text.clone(),
+        is_prefix: is_prefix,
+        level: 65i32,
+        affix_tier: tier,
+        families: fams,
+        fam_mask_lo: fam_lo,
+        fam_mask_hi: 0u64,
+        values: vals,
+        tags: Vec.new<str>(),
+        stats: sts,
+        attr_cost: 0i32,
+        is_desecrated: false,
+        is_essence: false,
+        is_high_ess: false,
+        bucket_code: bucket,
+        is_local_dps: false,
+        flags: 0i32,
+        is_boots_ms: stat_id == sebbuild.poe_types.STAT_MOVE_SPEED,
+        score: score,
+        des_cost: 0.0,
+        ess_cost: 0.0,
+        entry: mk_entry(gen, tier, bucket, fam_lo, score),
+    }
+}
+
+priv fn mk_stage(tier: sebbuild.poe_types.StageTier, stage_num: i32, ilvl_cap: i32) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: stage_num,
+        name: "test",
+        tier: tier,
+        char_lv: 95i32,
+        passive_budget: 120i32,
+        asc_pts: 8i32,
+        ilvl_cap: ilvl_cap,
+        max_support_tier: 5i32,
+        allow_lineage: true,
+        max_links: 6i32,
+        budget_cap_div: .None,
+        require_ele_res_cap: true,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+    }
+}
+
+priv fn mk_base_cfg(tier_code: i32, is_weapon: bool, is_armour: bool, cap: f64) -> sebbuild.gear_engine.GearBaseCfgC {
+    sebbuild.gear_engine.GearBaseCfgC {
+        tier_code: tier_code,
+        is_weapon: if is_weapon { 1i32 } else { 0i32 },
+        is_armour: if is_armour { 1i32 } else { 0i32 },
+        is_amulet: 0i32,
+        is_boots: 0i32,
+        max_t1: -1i32,
+        max_t2: -1i32,
+        max_attr_pts: -1i32,
+        quality: 20i32,
+        has_corr: 0i32,
+        base_phys_avg: 100.0,
+        base_ele_avg: 0.0,
+        base_aps: 1.5,
+        base_crit: 5.0,
+        crit_mult_eff: 1.0,
+        w_pdps_eff: if is_weapon { 2.0 } else { 0.0 },
+        w_edps_eff: if is_weapon { 1.0 } else { 0.0 },
+        w_inc_crit_x5: 0.0,
+        base_ar: 200.0,
+        base_ev: 0.0,
+        base_es: 0.0,
+        w_flat_ar: if is_armour { 1.0 } else { 0.0 },
+        w_flat_ev: 0.0,
+        w_flat_es: 0.0,
+        pres_overhead: 0.35,
+        corr_mult: 1.0,
+        corr_add: 0.0,
+        target_cap: cap,
+    }
+}
+
+priv fn mk_rare_item(slot: sebbuild.poe_types.ItemSlot, base_name: str, affs: Vec<sebbuild.poe_types.ValidatedAffix>) -> sebbuild.poe_types.LiteralItem {
+    let no_imp = Vec.new<sebbuild.poe_types.StatDelta>()
+    let no_extra = Vec.new<sebbuild.poe_types.StatDelta>()
+    let glob = aggregate_item_global_stats(no_imp, affs, no_extra)
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Rare,
+        name: "Test Rare",
+        base_name: base_name.clone(),
+        global_stats: glob,
+        affixes: affs.clone(),
+        cost_div: 5.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. Weapon Nonlinear Beam Selection (direct `gear_engine.score_affix_combo_batch`)
+// ---------------------------------------------------------------------------
+
+test "weapon beam select enforces P/S, T1 cap, family exclusivity, and nonlinear DPS" {
+    let gcfg = mk_base_cfg(sebbuild.gear_engine.TIER_CHASE, true, false, 100.0)
+    let p_phys_t1 = mk_cand("PhysPctT1", "160% increased Physical Damage", "LocalPhysPct", 1u64, true, 1i32, sebbuild.gear_engine.BUCKET_PREMIUM, 0.0, sebbuild.poe_types.STAT_INC_PHYS, 160.0)
+    p_phys_t1.entry.inc_phys = 160.0
+    p_phys_t1.entry.is_local_dps = 1i32
+
+    let p_phys_t2 = mk_cand("PhysPctT2", "120% increased Physical Damage", "LocalPhysPct", 1u64, true, 2i32, sebbuild.gear_engine.BUCKET_PREMIUM, 0.0, sebbuild.poe_types.STAT_INC_PHYS, 120.0)
+    p_phys_t2.entry.inc_phys = 120.0
+    p_phys_t2.entry.is_local_dps = 1i32
+
+    let p_flat_t1 = mk_cand("FlatPhysT1", "Adds 20 to 40 Physical Damage", "LocalFlatPhys", 2u64, true, 1i32, sebbuild.gear_engine.BUCKET_PREMIUM, 0.0, sebbuild.poe_types.STAT_INC_PHYS, 30.0)
+    p_flat_t1.entry.flat_phys_avg = 30.0
+    p_flat_t1.entry.is_local_dps = 1i32
+
+    let p_ele_t1 = mk_cand("FlatFireT1", "Adds 30 to 50 Fire Damage", "LocalFlatFire", 4u64, true, 1i32, sebbuild.gear_engine.BUCKET_CORE, 0.0, sebbuild.poe_types.STAT_INC_FIRE, 40.0)
+    p_ele_t1.entry.flat_ele_avg = 40.0
+
+    let p_extra = mk_cand("ExtraColdT2", "Adds 15 to 25 Cold Damage", "LocalFlatCold", 8u64, true, 2i32, sebbuild.gear_engine.BUCKET_CORE, 0.0, sebbuild.poe_types.STAT_INC_COLD, 20.0)
+    p_extra.entry.flat_ele_avg = 20.0
+
+    let prefs = [p_phys_t1, p_phys_t2, p_flat_t1, p_ele_t1, p_extra]
+
+    let s_as = mk_cand("AsT2", "20% increased Attack Speed", "LocalAS", 16u64, false, 2i32, sebbuild.gear_engine.BUCKET_PREMIUM, 0.0, sebbuild.poe_types.STAT_ATTACK_SPEED, 20.0)
+    s_as.entry.inc_as = 20.0
+    s_as.entry.is_local_dps = 1i32
+
+    let s_crit = mk_cand("CritT2", "30% increased Critical Hit Chance", "LocalCrit", 32u64, false, 2i32, sebbuild.gear_engine.BUCKET_CORE, 0.0, sebbuild.poe_types.STAT_CRIT_CHANCE_INC, 30.0)
+    s_crit.entry.crit_pct = 30.0
+
+    let s_res = mk_cand("FireResT2", "+35% to Fire Resistance", "FireResistance", 64u64, false, 2i32, sebbuild.gear_engine.BUCKET_STANDARD, 5.0, sebbuild.poe_types.STAT_FIRE_RES, 35.0)
+    let suffs = [s_as, s_crit, s_res]
+
+    let bcfg = BeamSelectConfig {
+        max_prefixes: 3i32,
+        max_suffixes: 3i32,
+        max_mods: 6i32,
+        max_t1: 2i32,
+        max_t2: -1i32,
+        max_attr_pts: -1i32,
+        beam_width: 32u64,
+        base_limit: 24u64,
+        is_boots: false,
+        min_boots_ms: 0.0,
+        boots_ms_bonus: 0.0,
+    }
+    let chosen = beam_select_affixes(gcfg, prefs, suffs, bcfg)
+    assert chosen.len() == 6u64
+    let n_p = 0i32
+    let n_s = 0i32
+    let n_t1 = 0i32
+    let used_lo: u64 = 0u64
+    for a in chosen {
+        assert (used_lo & a.fam_mask_lo) == 0u64
+        used_lo = used_lo | a.fam_mask_lo
+        if a.is_prefix { n_p = n_p + 1i32 } else { n_s = n_s + 1i32 }
+        if a.affix_tier == 1i32 { n_t1 = n_t1 + 1i32 }
+    }
+    assert n_p == 3i32
+    assert n_s == 3i32
+    assert n_t1 <= 2i32
+    // Verify nonlinear synergy picked BOTH T1 phys mods (never duplicate LocalPhysPct).
+    assert (used_lo & 1u64) != 0u64
+    assert (used_lo & 2u64) != 0u64
+    assert (used_lo & 16u64) != 0u64
+}
+
+// ---------------------------------------------------------------------------
+// 2. Armour Bucket-Champion Preservation & Boots MS Floor
+// ---------------------------------------------------------------------------
+
+test "armour bucket champion preserved beyond base_limit and boots MS floor enforced" {
+    let gcfg = mk_base_cfg(sebbuild.gear_engine.TIER_LATE, false, true, 100.0)
+    // 26 filler suffix candidates outranking a unique Chaos Res bucket champion at index 26.
+    let suffs = Vec.new<AffixCand>()
+    for i in 0i32..26i32 {
+        let f_bit = 1u64 << (i.to_u64() % 30u64)
+        suffs.push(mk_cand("Fill", "filler", "Fam", f_bit, false, 2i32, sebbuild.gear_engine.BUCKET_STANDARD, 50.0 - i.to_f64(), sebbuild.poe_types.STAT_FIRE_RES, 10.0))
+    }
+    let chaos_champ = mk_cand("ChaosResChamp", "+25% to Chaos Resistance", "ChaosResistance", 1u64 << 40u64, false, 2i32, sebbuild.gear_engine.BUCKET_CORE, 5.0, sebbuild.poe_types.STAT_CHAOS_RES, 25.0)
+    suffs.push(chaos_champ)
+
+    let aug = augment_pool_with_bucket_champions(suffs, 24u64)
+    let found_chaos = false
+    for a in aug {
+        if a.mod_name == "ChaosResChamp" { found_chaos = true }
+    }
+    assert found_chaos
+
+    // Boots MS floor: MS prefix must be retained even when armour prefixes score higher.
+    let gcfg_boots = gcfg
+    gcfg_boots.is_boots = 1i32
+    let p_ar = mk_cand("ArPctT2", "80% increased Armour", "LocalArPct", 1u64, true, 2i32, sebbuild.gear_engine.BUCKET_CORE, 100.0, sebbuild.poe_types.STAT_ARMOUR_PCT, 80.0)
+    p_ar.entry.inc_ar = 80.0
+    let p_ar_flat = mk_cand("ArFlatT2", "+120 to Armour", "LocalArFlat", 2u64, true, 2i32, sebbuild.gear_engine.BUCKET_CORE, 90.0, sebbuild.poe_types.STAT_ARMOUR_FLAT, 120.0)
+    p_ar_flat.entry.flat_ar = 120.0
+    let p_ms = mk_cand("BootsMST2", "30% increased Movement Speed", "MovementVelocity", 4u64, true, 2i32, sebbuild.gear_engine.BUCKET_PREMIUM, 1.0, sebbuild.poe_types.STAT_MOVE_SPEED, 30.0)
+    p_ms.flags = sebbuild.gear_engine.FLAG_BOOTS_MS
+    let bcfg = BeamSelectConfig {
+        max_prefixes: 1i32,
+        max_suffixes: 1i32,
+        max_mods: 2i32,
+        max_t1: 0i32,
+        max_t2: -1i32,
+        max_attr_pts: -1i32,
+        beam_width: 16u64,
+        base_limit: 24u64,
+        is_boots: true,
+        min_boots_ms: 25.0,
+        boots_ms_bonus: 500.0,
+    }
+    let chosen_boots = beam_select_affixes(gcfg_boots, [p_ar, p_ar_flat, p_ms], Vec.new<AffixCand>(), bcfg)
+    assert chosen_boots.len() == 1u64
+    assert chosen_boots[0].mod_name == "BootsMST2"
+}
+
+// ---------------------------------------------------------------------------
+// 3. Jewellery Attr Budget & Packed Dedup Key
+// ---------------------------------------------------------------------------
+
+test "jewellery beam respects max_attr_pts and packed dedup key distinguishes counts" {
+    let k1 = pack_affix_dedup_key(3u64, 0u64, 1i32, 1i32, 0i32, 1i32, 15i32)
+    let k2 = pack_affix_dedup_key(3u64, 0u64, 1i32, 1i32, 0i32, 1i32, 20i32)
+    let k3 = pack_affix_dedup_key(3u64, 0u64, 1i32, 1i32, 0i32, 1i32, 15i32)
+    assert dedup_key_eq(k1, k3)
+    assert !dedup_key_eq(k1, k2)
+
+    let gcfg = mk_base_cfg(sebbuild.gear_engine.TIER_MID, false, false, 100.0)
+    let s_big_str = mk_cand("Str30", "+30 to Strength", "Strength", 1u64, false, 3i32, sebbuild.gear_engine.BUCKET_STANDARD, 100.0, sebbuild.poe_types.STAT_STR, 30.0)
+    s_big_str.attr_cost = 30i32
+    let s_small_str = mk_cand("Str12", "+12 to Strength", "Strength", 1u64, false, 4i32, sebbuild.gear_engine.BUCKET_STANDARD, 40.0, sebbuild.poe_types.STAT_STR, 12.0)
+    s_small_str.attr_cost = 12i32
+    let bcfg = BeamSelectConfig {
+        max_prefixes: 3i32,
+        max_suffixes: 3i32,
+        max_mods: 3i32,
+        max_t1: 0i32,
+        max_t2: 2i32,
+        max_attr_pts: 20i32,
+        beam_width: 16u64,
+        base_limit: 24u64,
+        is_boots: false,
+        min_boots_ms: 0.0,
+        boots_ms_bonus: 0.0,
+    }
+    let chosen = beam_select_affixes(gcfg, Vec.new<AffixCand>(), [s_big_str, s_small_str], bcfg)
+    assert chosen.len() == 1u64
+    assert chosen[0].mod_name == "Str12"
+}
+
+// ---------------------------------------------------------------------------
+// 5. Flux Res-Swap Legality (W17 Bug #2 Fix)
+// ---------------------------------------------------------------------------
+
+test "flux res swap preserves policy, blocks silent tier upgrades, and protects desecrated mods" {
+    let stage = mk_stage(.Late, 9i32, 82i32)
+    let no_imp = Vec.new<sebbuild.poe_types.StatDelta>()
+    let fire_t3 = mk_cand("FireT3", "+25% to Fire Resistance", "FireResistance", 1u64, false, 3i32, sebbuild.gear_engine.BUCKET_STANDARD, 25.0, sebbuild.poe_types.STAT_FIRE_RES, 25.0)
+    let cold_t3 = mk_cand("ColdT3", "+26% to Cold Resistance", "ColdResistance", 2u64, false, 3i32, sebbuild.gear_engine.BUCKET_STANDARD, 26.0, sebbuild.poe_types.STAT_COLD_RES, 26.0)
+    let cold_t1 = mk_cand("ColdT1", "+42% to Cold Resistance", "ColdResistance", 2u64, false, 1i32, sebbuild.gear_engine.BUCKET_CORE, 42.0, sebbuild.poe_types.STAT_COLD_RES, 42.0)
+
+    let affs = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    affs.push(affix_cand_to_validated(fire_t3))
+    let item = mk_rare_item(.Boots, "Slink Boots", affs)
+
+    // Legal 1:1 Fire T3 -> Cold T3 succeeds and carries [flux_swap:Chilling Flux].
+    let ok = synthesize_flux_res_swap(item, no_imp, stage, .Cold, .None, [clone_affix_cand(cold_t3)], false, true)
+    assert ok is .Some(_)
+    let sw = match ok { .Some(x) => x, .None => return }
+    assert sw.affixes[0].affix_tier == 3i32
+    assert sw.global_stats[0].id == sebbuild.poe_types.STAT_COLD_RES
+
+    // W17 Bug #2: when only Cold T1 exists for a Fire T3 suffix, swap MUST fail (no silent upgrade!).
+    let blocked = synthesize_flux_res_swap(item, no_imp, stage, .Cold, .None, [cold_t1], false, true)
+    assert blocked is .None
+
+    // Desecrated resistance affix must NEVER be overwritten by Flux swap.
+    let des_affs = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    let des_fire = affix_cand_to_validated(fire_t3)
+    des_fire.is_desecrated = true
+    des_affs.push(des_fire)
+    let des_item = mk_rare_item(.Boots, "Slink Boots", des_affs)
+    assert synthesize_flux_res_swap(des_item, no_imp, stage, .Cold, .None, [clone_affix_cand(cold_t3)], false, true) is .None
+
+    // Duplicate target resistance family rejected.
+    let dup_affs = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    dup_affs.push(affix_cand_to_validated(fire_t3))
+    dup_affs.push(affix_cand_to_validated(cold_t3))
+    let dup_item = mk_rare_item(.Boots, "Slink Boots", dup_affs)
+    assert synthesize_flux_res_swap(dup_item, no_imp, stage, .Cold, .None, [clone_affix_cand(cold_t3)], false, true) is .None
+}
+
+// ---------------------------------------------------------------------------
+// 6. Desecrated -> Essence -> Corrupted Layering + spawnable=false Filtering
+// ---------------------------------------------------------------------------
+
+test "special layering applies desecrated then essence then corrupted and filters unspawnable" {
+    let stage = mk_stage(.Chase, 10i32, 82i32)
+    let no_imp = Vec.new<sebbuild.poe_types.StatDelta>()
+    let base_affs = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    base_affs.push(affix_cand_to_validated(mk_cand("LifeT2", "+90 to maximum Life", "Life", 1u64, true, 2i32, sebbuild.gear_engine.BUCKET_CORE, 90.0, sebbuild.poe_types.STAT_LIFE_FLAT, 90.0)))
+    let item = mk_rare_item(.Gloves, "Assassin's Mitts", base_affs)
+    item.cost_div = 1.0
+
+    let des_sts = Vec.new<sebbuild.poe_types.StatDelta>()
+    des_sts.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: 25.0 })
+    let des_mod = SpecialModEntry {
+        id: "DesChaos", group: "DesChaosGrp", is_prefix: false, level: 70i32, affix_tier: 1i32,
+        spawnable: true, is_upgraded: false, is_desecrated: true, is_essence: false, is_high_ess: false,
+        tier_class: "", text: "+25% to Chaos Resistance", fam_mask_lo: 16u64, fam_mask_hi: 0u64,
+        values: Vec.new<f64>(), stats: des_sts, score: 50.0, des_cost: 1.0, ess_cost: 0.0,
+    }
+
+    let ess_sts = Vec.new<sebbuild.poe_types.StatDelta>()
+    ess_sts.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ATTACK_SPEED, val: 16.0 })
+    let ess_mod = SpecialModEntry {
+        id: "EssAS", group: "EssASGrp", is_prefix: false, level: 65i32, affix_tier: 1i32,
+        spawnable: true, is_upgraded: false, is_desecrated: false, is_essence: true, is_high_ess: false,
+        tier_class: "greater", text: "16% increased Attack Speed", fam_mask_lo: 32u64, fam_mask_hi: 0u64,
+        values: Vec.new<f64>(), stats: ess_sts, score: 45.0, des_cost: 0.0, ess_cost: 0.5,
+    }
+
+    let unspawn_sts = Vec.new<sebbuild.poe_types.StatDelta>()
+    unspawn_sts.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ELE_RES, val: 99.0 })
+    let unspawn_imp = SpecialModEntry {
+        id: "BadUp", group: "BadUp", is_prefix: true, level: 1i32, affix_tier: 1i32,
+        spawnable: false, is_upgraded: true, is_desecrated: false, is_essence: false, is_high_ess: false,
+        tier_class: "", text: "+99% to all Elemental Resistances", fam_mask_lo: 0u64, fam_mask_hi: 0u64,
+        values: Vec.new<f64>(), stats: unspawn_sts, score: 9999.0, des_cost: 0.0, ess_cost: 0.0,
+    }
+
+    let ok_sts = Vec.new<sebbuild.poe_types.StatDelta>()
+    ok_sts.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ELE_RES, val: 8.0 })
+    let ok_imp = SpecialModEntry {
+        id: "GoodCorr", group: "GoodCorr", is_prefix: true, level: 1i32, affix_tier: 1i32,
+        spawnable: true, is_upgraded: false, is_desecrated: false, is_essence: false, is_high_ess: false,
+        tier_class: "", text: "+8% to all Elemental Resistances", fam_mask_lo: 0u64, fam_mask_hi: 0u64,
+        values: Vec.new<f64>(), stats: ok_sts, score: 30.0, des_cost: 0.0, ess_cost: 0.0,
+    }
+
+    // Production special entries use named families, independent of the
+    // ordinary beam's per-table bit assignments.
+    let conflict = clone_special_mod(des_mod)
+    conflict.fam_mask_lo = 0u64
+    conflict.group = "Life"
+    assert synthesize_desecrated_upgrade(
+        item, no_imp, stage, "Gloves_dex", [conflict], false, true, .None, 1u64,
+    ).is_empty()
+
+    let combined = synthesize_combined_special_upgrades(
+        item, no_imp, stage, "Gloves_dex",
+        [des_mod], [ess_mod], [ok_imp, unspawn_imp],
+        false, true, .None, 10u64,
+    )
+    assert combined.len() >= 4u64
+    let saw_combo_corrupted = false
+    for it in combined {
+        // Unspawnable upgraded implicit MUST never appear.
+        for cl in it.corrupted_implicit_lines {
+            assert cl != "+99% to all Elemental Resistances"
+        }
+        let has_d = false
+        let has_e = false
+        for a in it.affixes {
+            if a.is_desecrated { has_d = true }
+            if a.is_essence { has_e = true }
+        }
+        if has_d && has_e && it.corrupted {
+            saw_combo_corrupted = true
+        }
+    }
+    assert saw_combo_corrupted
+    // Flask/Charm/Sanctified never corrupted.
+    assert !validate_corruption_policy(true, false)
+    assert !validate_corruption_policy(false, true)
+}
+
+// ---------------------------------------------------------------------------
+// 9. Gear Beam Search (single u64 fingerprint, tail stratification, tol)
+// ---------------------------------------------------------------------------
+
+test "overlevel affixes cannot crowd wearable tiers out of a bounded beam" {
+    let high = mk_cand("High", "+35% to Fire Resistance", "FireResistance", 1u64, false, 2i32,
+        sebbuild.gear_engine.BUCKET_STANDARD, 100.0, sebbuild.poe_types.STAT_FIRE_RES, 35.0)
+    let low = mk_cand("Low", "+12% to Fire Resistance", "FireResistance", 1u64, false, 7i32,
+        sebbuild.gear_engine.BUCKET_STANDARD, 20.0, sebbuild.poe_types.STAT_FIRE_RES, 12.0)
+    low.level = 12i32
+    let cfg = BeamSelectConfig { base_limit: 1u64, max_affix_level: 12i32 }
+    let gear = mk_base_cfg(sebbuild.gear_engine.TIER_EARLY, false, false, 100.0)
+    let chosen = beam_select_affixes(gear, [], [high, low], cfg)
+    assert chosen.len() == 1u64 && chosen[0u64].mod_name == "Low"
+}
+
+test "campaign rare and flask synthesis cap non-uniques at 1 mod" {
+    assert rare_max_mods(.Campaign, false) == 1i32
+    assert rare_max_mods(.Campaign, true) == 1i32
+
+    let base = sebbuild.poe_types.BaseItemDef {
+        id: 1u16, base_name: "Lesser Life Flask", item_class: "Life Flasks", req_lv: 1i32,
+        req_str: 0i32, req_dex: 0i32, req_int: 0i32, base_armour: 0.0, base_evasion: 0.0,
+        base_es: 0.0, base_block: 0.0, base_ms_pen: 0.0, phys_min: 0.0, phys_max: 0.0,
+        fire_min: 0.0, fire_max: 0.0, cold_min: 0.0, cold_max: 0.0, light_min: 0.0,
+        light_max: 0.0, chaos_min: 0.0, chaos_max: 0.0, base_aps: 0.0, base_crit: 0.0,
+        implicit_lines: [], implicit_effects: [],
+    }
+    let p_mod = SpecialModEntry {
+        id: "P1", group: "FlaskRecovery", is_prefix: true, level: 1i32, affix_tier: 1i32,
+        spawnable: true, is_upgraded: false, is_desecrated: false, is_essence: false,
+        is_high_ess: false, tier_class: "", text: "30% increased Amount Recovered",
+        fam_mask_lo: 1u64, fam_mask_hi: 0u64, values: [30.0], stats: [], score: 10.0,
+        des_cost: 0.0, ess_cost: 0.0,
+    }
+    let s_mod = SpecialModEntry {
+        id: "S1", group: "FlaskCharges", is_prefix: false, level: 1i32, affix_tier: 1i32,
+        spawnable: true, is_upgraded: false, is_desecrated: false, is_essence: false,
+        is_high_ess: false, tier_class: "", text: "20% reduced Charges per use",
+        fam_mask_lo: 2u64, fam_mask_hi: 0u64, values: [20.0], stats: [], score: 8.0,
+        des_cost: 0.0, ess_cost: 0.0,
+    }
+    let camp = mk_stage(.Campaign, 1i32, 15i32)
+    let c_out = synthesize_optimal_flask_or_charm(.LifeFlask1, camp, [base.clone()], [p_mod.clone(), s_mod.clone()], 2u64)
+    assert c_out.len() == 2u64
+    for it in c_out { assert it.affixes.len() == 1u64 }
+    assert c_out[0u64].affixes[0u64].mod_name == "P1"
+    assert c_out[1u64].affixes[0u64].mod_name == "S1"
+
+    let early = mk_stage(.Early, 7i32, 75i32)
+    let e_out = synthesize_optimal_flask_or_charm(.LifeFlask1, early, [base], [p_mod, s_mod], 1u64)
+    assert e_out.len() == 1u64 && e_out[0u64].affixes.len() == 2u64
+}

@@ -1,0 +1,90 @@
+// Top-level 4-pillar audit orchestrator and exact UnifiedAuditReport JSON formatter.
+namespace sebbuild.poe_audit_core
+
+pub fn build_audit_report(findings: Vec<sebbuild.poe_types.AuditFinding>) -> sebbuild.poe_types.UnifiedAuditReport {
+    let critical = 0i32
+    let high = 0i32
+    let medium = 0i32
+    let low = 0i32
+    let info = 0i32
+    for f in findings {
+        match f.severity {
+            .Critical => critical = critical + 1i32,
+            .High => high = high + 1i32,
+            .Medium => medium = medium + 1i32,
+            .Low => low = low + 1i32,
+            .Info => info = info + 1i32,
+        }
+    }
+    let passed = critical == 0i32 && high == 0i32
+    sebbuild.poe_types.UnifiedAuditReport {
+        passed: passed,
+        findings: findings.clone(),
+        critical_count: critical,
+        high_count: high,
+        medium_count: medium,
+        low_count: low,
+        info_count: info,
+    }
+}
+
+// Pre-upload audit gate: passes when there are zero blocking (Critical/High)
+// findings other than `MISSING_POB_LINK`. Never waives `INVALID_POB_LINK`.
+pub fn audit_passed_for_pre_upload(report: sebbuild.poe_types.UnifiedAuditReport) -> bool {
+    let has_blocking = false
+    for f in report.findings {
+        if is_fail_severity(f.severity) {
+            has_blocking = true
+            if f.code != "MISSING_POB_LINK" {
+                return false
+            }
+        }
+    }
+    if !has_blocking && !report.passed {
+        return false
+    }
+    true
+}
+
+pub fn audit_unified_results(
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    stage_contexts: [StageAuditContext],
+    pillar4_docs: [Pillar4BuildDoc],
+    xml_stages: [Pillar4XmlStage],
+    locale: sebbuild.poe_types.ExportLocale,
+) -> sebbuild.poe_types.UnifiedAuditReport {
+    let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+    let baseline_stages = merge_campaign_baseline_stages(results.stages.view_of(), stage_contexts)
+    audit_pillar_1_pack_invariants(baseline_stages.view_of(), mut findings)
+
+    let n = results.stages.len()
+    for i in 0u64..n {
+        let sr = results.stages[i]
+        let ctx = if i < stage_contexts.len() {
+            stage_contexts[i].clone()
+        } else {
+            StageAuditContext {}
+        }
+        let prev_sr: Option<sebbuild.poe_types.UnifiedStageResult> = match ctx.prev_stage {
+            .Some(p) => .Some(p.clone()),
+            .None => if i > 0u64 { .Some(results.stages[i - 1u64].clone()) } else { .None },
+        }
+        audit_pillar_1_legality_inner(sr, ctx, false, mut findings)
+        audit_pillar_2_optimality(sr, ctx, mut findings)
+        audit_pillar_3_playfeel(sr, ctx, prev_sr, mut findings)
+    }
+
+    for doc in pillar4_docs {
+        for sr in results.stages {
+            if sr.stage_num == doc.stage_num {
+                audit_pillar_4_doc(sr, doc, locale, mut findings)
+                break
+            }
+        }
+    }
+    if !xml_stages.is_empty() {
+        audit_pillar_4_xml_with_contexts(results.stages.view_of(), stage_contexts, xml_stages, mut findings)
+    }
+
+    build_audit_report(findings)
+}

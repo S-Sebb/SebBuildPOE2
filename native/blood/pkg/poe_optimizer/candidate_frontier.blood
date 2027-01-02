@@ -1,0 +1,973 @@
+namespace sebbuild.poe_optimizer
+
+// A stage-local cache. The world, stage and predecessor are fixed here.
+// Only successful independent measurements can define damage floors.
+struct FinalistPool {
+    scoring_stage: sebbuild.poe_types.StageSpec,
+    pub benchmark: sebbuild.poe_types.DamageBenchmark,
+    pub keys: Vec<str>,
+    pub measured: Vec<sebbuild.poe_types.SimResult>,
+    pub qualified: bool = false,
+    compare_mapping: bool = false,
+    active_refits: Vec<(u64, u64)> = [],
+    // (entry, base) when adding a link to base gained nothing.
+    inert_links: Vec<(u64, u64)> = [],
+    prev: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
+    states: Vec<sebbuild.poe_types.BuildState> = [],
+    // Attribute headroom per measured state, filled on first comparison.
+    // Resolving it hydrates the whole build and ranking repeats every pair.
+    margins: Vec<Option<i32>> = [],
+    // Utility challenges can precede or follow the main serial shortlist.
+    // Reuse only identical full combat inputs throughout this stage.
+    timelines: sebbuild.poe_sim.TimelineMemo = sebbuild.poe_sim.TimelineMemo { capacity: 256u64 },
+    // Only failed probes stay outside the observed reference.
+    probe_keys: Vec<str> = [],
+    probe_scores: Vec<sebbuild.poe_types.SimResult> = [],
+    // O(1) indexes mirroring `keys` and `probe_keys` (multi-KB serialized states).
+    key_index: std.Map<str, u64> = std.Map.new<str, u64>(),
+    probe_index: std.Map<str, u64> = std.Map.new<str, u64>(),
+    // Loadouts whose links were already searched for a playable one.
+    rescued: Vec<str> = [],
+    // Builds the final ranking left again right after a check had moved to them.
+    refused: Vec<str> = [],
+    // Searches of this stage that stopped at their limit.
+    limits_hit: Vec<str> = [],
+}
+
+priv fn measure_finalist(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    short: sebbuild.poe_types.SimResult,
+) -> sebbuild.poe_types.SimResult {
+    let r = short.clone()
+    r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, stage, st)
+    sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut r)
+    sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, st, mut r)
+    r
+}
+
+fn measure_or_reuse(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    st: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+) -> sebbuild.poe_types.SimResult {
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+    if pool.key_index.lookup(key) is .Some(i) { return pool.measured[i].clone() }
+    if pool.probe_index.lookup(key) is .Some(i) { return pool.probe_scores[i].clone() }
+    // Never score under the relaxed admission gates or a short-probe floor.
+    let stage = pool.scoring_stage
+    let r = short.clone()
+    r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, stage, st)
+    sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut r)
+    sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, stage, st, mut r, mut pool.timelines)
+    remember_measurement(world, spec, st, key, r, mut pool)
+    r
+}
+
+// measure_or_reuse for many independent bars. Full replays dominate the
+// final rounds, so run them side by side and record them in order.
+fn measure_batch(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    bars: [sebbuild.poe_types.BuildState], threads: u64, mut pool: FinalistPool,
+) needs { std.tasks.Tasks } {
+    let fresh = Vec.new<sebbuild.poe_types.BuildState>()
+    let keys = Vec.new<str>()
+    let batch_seen = std.Set.new<str>()
+    for st in bars {
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        if pool.key_index.contains_str(key) || pool.probe_index.contains_str(key) || !batch_seen.insert(key.clone()) { continue }
+        keys.push(key)
+        fresh.push(st.clone())
+    }
+    let stage = pool.scoring_stage.clone()
+    // Search callers score without the short-probe damage floor.
+    let short = stage.clone()
+    short.damage_benchmark = .None
+    let scores = if threads > 1u64 && fresh.len() > 1u64 {
+        meter_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(world, stage, fresh.view_of(), |st| {
+            measure_finalist(world, spec, stage, st, eval_state(world, spec, short, st))
+        })
+    } else {
+        let serial = Vec.new<sebbuild.poe_types.SimResult>()
+        for st in fresh.view_of() { serial.push(measure_finalist(world, spec, stage, st, eval_state(world, spec, short, st))) }
+        serial
+    }
+    for i in 0u64..fresh.len() { remember_measurement(world, spec, fresh[i], keys[i], scores[i], mut pool) }
+}
+
+// Tree refits and gear changes can remove the last source a link needs.
+// Recheck before recording a score or accepting a measured challenger.
+priv fn has_stale_supports(db: sebbuild.poe_gems.GemDB, st: sebbuild.poe_types.BuildState) -> bool {
+    if has_lost_combo(db, st) { return true }
+    for eq in st.skills.view_of() {
+        if !eq.enabled { continue }
+        for name in eq.supports.view_of() {
+            if !sebbuild.poe_opt_skills_spirit.equipped_damage_support_useful(st, eq, name) { return true }
+        }
+    }
+    false
+}
+
+fn remember_measurement(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    st: sebbuild.poe_types.BuildState, key: str, r: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+) {
+    let stage = pool.scoring_stage
+    let physical = stage.clone()
+    physical.min_fun_criteria = 0i32
+    physical.damage_benchmark = .None
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+    if st.stage_num == stage.stage_num && st.build_id == spec.build_id
+        && !has_stale_supports(world.gems, st) && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
+        && stage_budget_ok(world.economy, st, stage) && finalist_tree_ok(bundle, stage, st)
+        && !respec_exceeded_with_csr(pool.prev, stage, st, bundle.csr)
+        && pinned_res_gap(world, stage, st) is .None
+        && pool.record(st, key, r) { return }
+    if !pool.probe_index.contains_str(key) {
+        pool.probe_index.insert(key.clone(), pool.probe_keys.len())
+        pool.probe_keys.push(key.clone())
+        pool.probe_scores.push(r.clone())
+    }
+}
+
+fn FinalistPool.record(mut pool: FinalistPool, st: sebbuild.poe_types.BuildState, key: str,
+    r: sebbuild.poe_types.SimResult,
+) -> bool {
+    if pool.key_index.contains_str(key) { return false }
+    let before = pool.benchmark.samples
+    pool.benchmark.observe(r)
+    if pool.benchmark.samples == before { return false }
+    pool.key_index.insert(key.clone(), pool.keys.len())
+    pool.keys.push(key.clone())
+    pool.states.push(st.clone())
+    pool.measured.push(r.clone())
+    true
+}
+
+fn independent_reference(
+    benchmark: sebbuild.poe_types.DamageBenchmark, keys: [str], final_key: str,
+) -> sebbuild.poe_types.DamageBenchmark {
+    // A sole sample cannot establish a comparison against itself.
+    if benchmark.samples == 1i32 && keys.len() == 1u64 && keys[0u64] == final_key {
+        return sebbuild.poe_types.DamageBenchmark {}
+    }
+    benchmark
+}
+
+// Compare complete same-stage alternatives before comfort selection.
+// Re-evaluate retained loadouts under the current budget and predecessor. An
+// imported score or a different stage cannot become a damage reference.
+fn benchmark_finalists(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    candidates: [sebbuild.poe_types.BuildState], cache: CandidateFrontier,
+    threads: u64,
+    mut current: sebbuild.poe_types.BuildState,
+    mut score: sebbuild.poe_types.SimResult,
+    mut pool: FinalistPool,
+) needs { std.tasks.Tasks } {
+    let csr = bundle.csr
+    let damage_stage = stage.clone()
+    damage_stage.min_fun_criteria = 0i32
+    damage_stage.damage_benchmark = .None
+    let seen = std.Set.new<str>()
+    let unique = Vec.new<sebbuild.poe_types.BuildState>()
+    let unique_keys = Vec.new<str>()
+    let anchor = current.clone()
+    if !finalist_tree_ok(bundle, stage, anchor) || respec_exceeded_with_csr(prev, stage, anchor, csr) {
+        for candidate in candidates {
+            if finalist_tree_ok(bundle, stage, candidate) && !respec_exceeded_with_csr(prev, stage, candidate, csr) {
+                anchor = candidate.clone()
+                break
+            }
+        }
+    }
+    let clean_current = finalist_tree_ok(bundle, stage, anchor) && !respec_exceeded_with_csr(prev, stage, anchor, csr)
+    for candidate in candidates {
+        let st = candidate.clone()
+        complete_split_mastery(mut st)
+        // Earlier phases may have retained a partial tree. Keep the gear
+        // and skills in contention on the cleaned incumbent allocation.
+        if !finalist_tree_ok(bundle, stage, st) || respec_exceeded_with_csr(prev, stage, st, csr) {
+            if !clean_current { continue }
+            let fitted = apply_tree_split_state(bundle, st, build_tree_split_state(bundle, anchor))
+            fitted.travel_attrs = anchor.travel_attrs.clone()
+            fitted.jewels = anchor.jewels.clone()
+            let spent = 0u64
+            let filler: Option<sebbuild.poe_types.JewelRecord> = if has_empty_socket(world, fitted) { socket_filler(world, spec, stage, fitted, false, mut spent) } else { .None }
+            st = prepare_tree_trial(world, csr, spec, stage, prev, fitted, filler)
+        }
+        if has_stale_supports(world.gems, st) {
+            let (clean, _) = strip_invalid_supports_for_state(world, st)
+            st = clean
+        }
+        if st.stage_num != stage.stage_num || st.build_id != spec.build_id
+            || !stage_primary_skills_allowed_opt(st, stage) { continue }
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        if seen.contains(key) || pool.key_index.contains_str(key) || pool.probe_index.contains_str(key) { continue }
+        seen.insert(key.clone())
+        if !stage_budget_ok(world.economy, st, stage)
+            || respec_exceeded_with_csr(prev, stage, st, csr) { continue }
+        if pinned_res_gap(world, stage, st) is .Some(gap) {
+            let repairs = Vec.new<sebbuild.poe_types.BuildState>()
+            append_pinned_res_repairs(world, stage, st, gap, mut repairs)
+            for t in repairs {
+                let repaired_key = sebbuild.poe_opt_io.serialize_build_state_json(t)
+                if seen.contains(repaired_key) || pool.key_index.contains_str(repaired_key) || pool.probe_index.contains_str(repaired_key) { continue }
+                seen.insert(repaired_key.clone())
+                unique.push(t.clone())
+                unique_keys.push(repaired_key)
+            }
+        } else {
+            unique.push(st.clone())
+            unique_keys.push(key)
+        }
+    }
+    let missing = Vec.new<sebbuild.poe_types.BuildState>()
+    let cached = Vec.new<Option<u64>>()
+    for i in 0u64..unique.len() {
+        let hit = cache.index.lookup(unique_keys[i])
+        if hit is .None { missing.push(unique[i].clone()) }
+        cached.push(hit)
+    }
+    let fresh = eval_states_maybe_par(world, spec, stage, missing.view_of(), threads)
+    let trials = Vec.new<sebbuild.poe_types.SimResult>()
+    let next = 0u64
+    for hit in cached {
+        if hit is .Some(i) { trials.push(cache.short[i].clone()) }
+        else { trials.push(fresh[next].clone()); next += 1u64 }
+    }
+    let shortlist = Vec.new<u64>()
+    for i in 0u64..unique.len() {
+        if stage_gates_met(unique[i], trials[i], damage_stage) { shortlist.push(i) }
+    }
+    let scores = if shortlist.len() > 1u64 {
+        meter_map<u64, sebbuild.poe_types.SimResult>(world, stage, shortlist.view_of(), |i| {
+            measure_finalist(world, spec, stage, unique[i], trials[i])
+        })
+    } else {
+        let serial = Vec.new<sebbuild.poe_types.SimResult>()
+        for i in shortlist.view_of() {
+            let r = trials[i].clone()
+            r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, stage, unique[i])
+            sebbuild.poe_sim.enforce_final_skill_roles(stage, unique[i], mut r)
+            sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, stage, unique[i], mut r, mut pool.timelines)
+            serial.push(r)
+        }
+        serial
+    }
+    let prior = pool.keys.len()
+    let eligible = Vec.new<u64>()
+    for j in 0u64..shortlist.len() {
+        let i = shortlist[j]
+        if !stage_gates_met(unique[i], scores[j], damage_stage) { continue }
+        if pool.record(unique[i], unique_keys[i], scores[j]) {
+            eligible.push(i)
+        }
+    }
+    let (winner, rank) = measured_rank(world, spec, stage, mut pool)
+    if winner < pool.keys.len() {
+        current = pool.states[winner].clone()
+        score = if winner < prior { eval_state(world, spec, stage, current) } else { trials[eligible[winner - prior]].clone() }
+        pool.qualified = rank >= 2i32
+    }
+}
+
+// Comfort preference only after the three damage floors and stage gates.
+// Compare the sum of real ordinary wait intervals to their own durations.
+fn frenzy_starved(r: sebbuild.poe_types.SimResult) -> bool {
+    let t = r.clear_timeline
+    t.ordinary_duration_s > 0.0 && 2.0 * t.frenzy_wait_s >= t.ordinary_duration_s
+}
+
+// Measured clear counts time spent waiting, so the objective can price it.
+// Only a rotation that waits most of the time ranks behind every other.
+fn mapping_priority(r: sebbuild.poe_types.SimResult) -> i32 {
+    if frenzy_starved(r) { 0i32 } else { 1i32 }
+}
+
+fn measured_priority(stage: sebbuild.poe_types.StageSpec, reference: sebbuild.poe_types.DamageBenchmark,
+    st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
+) -> i32 {
+    if !reference.accepts(r) { return 0i32 }
+    if !stage_gates_met(st, r, stage) { return 1i32 }
+    2i32 + mapping_priority(r)
+}
+
+// Nothing is lost on damage, comfort, defences or cost. Transitive.
+fn result_covers(a: sebbuild.poe_types.SimResult, b: sebbuild.poe_types.SimResult) -> bool {
+    a.boss_dps >= b.boss_dps && a.clear_dps >= b.clear_dps && a.exp_clear_dps >= b.exp_clear_dps
+        && a.fun_criteria_met >= b.fun_criteria_met && a.survival() >= b.survival()
+        && a.total_cost_div <= b.total_cost_div
+}
+
+fn inert_base(pool: FinalistPool, i: u64) -> u64 {
+    for (entry, base) in pool.inert_links.view_of() {
+        if entry == i { return base }
+    }
+    i
+}
+
+// Has another finalist proved to be this one without links or reservations that gain nothing?
+// More comfort than the stage asks for does not count here: only the objective weighs it.
+fn mapping_dominated(pool: FinalistPool, priorities: [i32], i: u64) -> bool {
+    if !pool.compare_mapping { return false }
+    // A stripped bar competes only after a separate full replay proved
+    // equal or better damage on all three axes, defences and comfort.
+    // That proof also covers the original with a link that gained nothing.
+    // Otherwise every such link wins a tie in turn and repeats the refit.
+    let base = inert_base(pool, i)
+    for (original, active) in pool.active_refits.view_of() {
+        if (original == i || original == base) && priorities[active] == priorities[i] { return true }
+    }
+    false
+}
+
+priv fn measured_priorities(stage: sebbuild.poe_types.StageSpec, pool: FinalistPool) -> Vec<i32> {
+    let priorities = Vec.new<i32>()
+    for j in 0u64..pool.keys.len() {
+        priorities.push(measured_priority(stage, pool.benchmark, pool.states[j], pool.measured[j]))
+    }
+    priorities
+}
+
+priv fn measured_margin(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool, i: u64,
+) -> i32 {
+    while pool.margins.len() < pool.keys.len() { pool.margins.push(.None) }
+    if pool.margins[i] is .Some(margin) { return margin }
+    let margin = min_attr_margin_for_state(world, spec, stage, pool.states[i])
+    pool.margins[i] = .Some(margin)
+    margin
+}
+
+// best_legal_should_take_with_margin for two pool entries.
+priv fn measured_should_take(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool, j: u64, best: u64, tol: f64,
+) -> bool {
+    if !stage_gates_met(pool.states[j], pool.measured[j], stage)
+        || !stage_gates_met(pool.states[best], pool.measured[best], stage) {
+        return best_legal_should_take(pool.states[j], pool.measured[j], pool.states[best], pool.measured[best], stage, tol)
+    }
+    let c = measured_margin(world, spec, stage, mut pool, j)
+    let b = measured_margin(world, spec, stage, mut pool, best)
+    take_with_margins(pool.states[j], pool.measured[j], c, pool.states[best], pool.measured[best], b, stage, tol)
+}
+
+fn measured_rank(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+) -> (u64, i32) {
+    let winner = pool.keys.len()
+    let rank = -1i32
+    let priorities = measured_priorities(stage, pool)
+    for j in 0u64..pool.keys.len() {
+        let priority = priorities[j]
+        if priority < rank || mapping_dominated(pool, priorities.view_of(), j) { continue }
+        if priority > rank || (priority == rank
+            && measured_should_take(world, spec, stage, mut pool, j, winner, 1e-7)) {
+            winner = j
+            rank = priority
+        }
+    }
+    (winner, rank)
+}
+
+// New maxima may disqualify a previous winner. Compare the entire measured
+// set again, preserving a tied incumbent and its exact-state certificates.
+fn reselect_measured(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> bool {
+    let (winner, rank) = measured_rank(world, spec, stage, mut pool)
+    if winner == pool.keys.len() { return false }
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+    if key == pool.keys[winner] { return false }
+    if pool.key_index.lookup(key) is .Some(i) {
+        let current = measured_priority(stage, pool.benchmark, st, score)
+        if current == rank && !best_legal_should_take_with_margin(world, spec, stage,
+            pool.states[winner], pool.measured[winner], st, score, 1e-7) {
+            if !pool.compare_mapping { return false }
+            let priorities = measured_priorities(stage, pool)
+            if !mapping_dominated(pool, priorities.view_of(), i) { return false }
+        }
+    }
+    st = pool.states[winner].clone()
+    score = pool.measured[winner].clone()
+    true
+}
+
+// Complete packages survive until measured selection. Partial packages can
+// enter fitting, never the measured reference without a fresh gate check.
+struct CandidateFrontier {
+    pub states: Vec<sebbuild.poe_types.BuildState> = [],
+    pub short: Vec<sebbuild.poe_types.SimResult> = [],
+    pub index: std.Map<str, u64> = std.Map.new<str, u64>(),
+}
+
+fn CandidateFrontier.retain(
+    mut f: CandidateFrontier, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult,
+) {
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+    if f.index.lookup(key) is .Some(_) { return }
+    f.index.insert(key, f.states.len())
+    f.states.push(st.clone())
+    f.short.push(score.clone())
+}
+
+fn CandidateFrontier.add(
+    mut f: CandidateFrontier, world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+) -> u64 {
+    if f.index.lookup(sebbuild.poe_opt_io.serialize_build_state_json(st)) is .Some(_) { return 0u64 }
+    f.retain(st, eval_state(world, spec, stage, st))
+    1u64
+}
+
+// Fixed work quotas and stable tie order. Include a repair lane even when
+// every objective leader already clears the short physical checks.
+fn frontier_seeds(
+    f: CandidateFrontier, world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, csr: sebbuild.poe_types.TreeGraphCSR,
+    limit: u64, gear_only: bool,
+) -> Vec<u64> {
+    let fits = stage.clone()
+    fits.min_fun_criteria = 0i32
+    let ids = Vec.new<u64>()
+    let kinds = Vec.new<i32>()
+    let keys = Vec.new<str>()
+    for i in 0u64..f.states.len() {
+        let st = f.states[i]
+        if respec_exceeded_with_csr(prev, stage, st, csr) { continue }
+        let r = f.short[i]
+        let budget = stage_budget_ok(world.economy, st, stage)
+        let kind = if budget && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, fits) { 0i32 }
+            else if budget && r.legal { 1i32 } else { 2i32 + r.legality_errors.len().to_i32() }
+        let shape = st.clone()
+        if gear_only {
+            shape.skills = []
+            shape.primary_clear_skill = ""
+            shape.primary_boss_skill = ""
+        }
+        keys.push(sebbuild.poe_opt_io.serialize_build_state_json(shape))
+        ids.push(i)
+        kinds.push(kind)
+    }
+    let grants = Vec.new<str>()
+    for i in ids.view_of() {
+        let grant = ""
+        for it in f.states[i].items.view_of() {
+            for line in it.unique_lines.view_of() {
+                if line.starts_with("Grants Skill:") { grant = "${grant}/${it.slot.as_str()}/${line}" }
+            }
+        }
+        grants.push(grant)
+    }
+    diverse_seeds(f, ids.view_of(), kinds.view_of(), keys.view_of(), grants.view_of(), limit)
+}
+
+// Nominate across every axis before limiting work. The same loadout can
+// cover several nominations. Never spend another slot on the same shape.
+fn diverse_seeds(
+    f: CandidateFrontier, ids: [u64], kinds: [i32], keys: [str], grants: [str], limit: u64,
+) -> Vec<u64> {
+    let selected = Vec.new<u64>()
+    if ids.is_empty() { return selected }
+    let peaks = [1.0f64, 1.0, 1.0]
+    let min_kind = 2147483647i32
+    for k in kinds { min_kind = std.num.min(min_kind, k) }
+    for j in 0u64..ids.len() {
+        if kinds[j] != min_kind { continue }
+        let r = f.short[ids[j]]
+        peaks[0u64] = std.f64.max(peaks[0u64], r.boss_dps)
+        peaks[1u64] = std.f64.max(peaks[1u64], r.clear_dps)
+        peaks[2u64] = std.f64.max(peaks[2u64], r.exp_clear_dps)
+    }
+    let nominees = Vec.new<u64>()
+    for axis in 0u64..10u64 {
+        let best = ids.len()
+        let high = -1e99f64
+        for j in 0u64..ids.len() {
+            let st = f.states[ids[j]]
+            let shared = st.primary_boss_skill == st.primary_clear_skill
+            if (axis == 7u64 && !shared) || (axis == 8u64 && shared) || (axis == 9u64 && kinds[j] == 0i32) { continue }
+            let r = f.short[ids[j]]
+            let balance = std.f64.min(r.boss_dps / peaks[0u64], std.f64.min(r.clear_dps / peaks[1u64], r.exp_clear_dps / peaks[2u64]))
+            let value = match axis {
+                0u64 => balance,
+                1u64 => r.fun_criteria_met.to_f64() + 0.5 * std.f64.clamp(balance, 0.0, 1.0),
+                2u64 => r.exp_clear_dps,
+                3u64 => r.boss_dps,
+                4u64 => r.clear_dps,
+                5u64 => r.survival(),
+                _ => r.objective,
+            }
+            if best == ids.len() || kinds[j] < kinds[best] || (kinds[j] == kinds[best] && (value > high
+                || (value == high && r.objective > f.short[ids[best]].objective))) {
+                high = value
+                best = j
+            }
+        }
+        if best < ids.len() { nominees.push(best) }
+    }
+    let used = std.Set.new<str>()
+    let covered = std.Set.new<str>()
+    for _ in 0u64..limit {
+        let best = ids.len()
+        let priority = -1i32
+        let high = 0i32
+        for j in 0u64..ids.len() {
+            if used.contains(keys[j]) { continue }
+            let votes = 0i32
+            for k in 0u64..nominees.len() {
+                if nominees[k] == j { votes += 1i32 }
+            }
+            let lane = if nominees[0u64] == j { 3i32 }
+                else if nominees[1u64] == j { 2i32 }
+                else if !grants[j].is_empty() && !covered.contains(grants[j]) { 1i32 }
+                else { 0i32 }
+            if lane == 0i32 && votes == 0i32 { continue }
+            if lane > priority || (lane == priority && (votes > high
+                || (votes == high && kinds[j] < kinds[best]))) {
+                priority = lane
+                high = votes
+                best = j
+            }
+        }
+        if best == ids.len() { break }
+        used.insert(keys[best].clone())
+        covered.insert(grants[best].clone())
+        selected.push(ids[best])
+    }
+    selected
+}
+
+fn fit_frontier(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    masks: sebbuild.poe_tree_solver.TreeFlagMasks, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32, mut f: CandidateFrontier,
+) -> u64 needs { std.tasks.Tasks } {
+    if stage.is_campaign() { return 0u64 }
+    let evals = 0u64
+    let seeds = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 4u64 } else { 7u64 }, true)
+    let bars = Vec.new<sebbuild.poe_types.BuildState>()
+    // Seeds and refits do not depend on each other. Take them in their order.
+    let found = meter_map<u64, (Vec<sebbuild.poe_types.BuildState>, u64)>(world, stage, seeds.view_of(), |i| {
+        let own = Vec.new<sebbuild.poe_types.BuildState>()
+        let n = search_rotations(world, spec, stage, f.states[i], f.short[i], prev, cfg.is_fast, mut own)
+        (own, n)
+    })
+    for (own, n) in found.view_of() {
+        evals += n
+        for st in own.view_of() { bars.push(st.clone()) }
+    }
+    for st in bars.view_of() { evals += f.add(world, spec, stage, st) }
+    let refits = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 2u64 } else { 4u64 }, false)
+    let fit = sebbuild.poe_types.OptimizerConfig.fast()
+    fit.seed = cfg.seed
+    fit.dp_iters = 1i32
+    fit.dp_max_real_evals = if cfg.is_fast { 2i32 } else { 6i32 }
+    fit.beam_rounds = 1i32
+    fit.polish_max_cycles = 1i32
+    // Both fast finalists get a secondary solve and one local polish
+    // round. Initial solves and normal-mode refits retain their depth.
+    let trees = meter_map<u64, (sebbuild.poe_types.BuildState, u64)>(world, stage, refits.view_of(), |i| {
+        let (trial, _, n) = run_tree_phase_with_deadline_and_req(world, bundle, masks, kw, ci_incompat, ci_idx,
+            spec, stage, prev, fit, f.states[i], f.short[i], 0u64, .None, cfg.is_fast)
+        let (locked, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, trial)
+        (locked, n)
+    })
+    for (locked, n) in trees.view_of() {
+        evals += n
+        if !respec_exceeded_with_csr(prev, stage, locked, bundle.csr) { evals += f.add(world, spec, stage, locked) }
+    }
+    evals
+}
+
+// Short sweeps nominate challengers. Re-evaluate only their canonical
+// winners, preserving the exact measured incumbent through every sweep.
+fn measured_challenge(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+    current: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
+    trial: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
+) -> bool {
+    let spent = spending(world, current, stage)
+    let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
+    if has_stale_supports(world.gems, trial) || !spent.allows(paid, cost) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
+    if !finalist_tree_ok(world.tree_bundle_for_class(spec.class_name), stage, trial) { return false }
+    if pinned_res_gap(world, stage, trial) is .Some(_) { return false }
+    if stage.is_campaign() && !pool.scoring_stage.must_last { return true }
+    let physical = stage.clone()
+    physical.min_fun_criteria = 0i32
+    physical.damage_benchmark = .None
+    let a = measure_or_reuse(world, spec, current, base, mut pool)
+    let b = measure_or_reuse(world, spec, trial, short, mut pool)
+    // Any cheaper build that holds otherwise is progress for one above the cap.
+    if spent.over() { return stage_gates_met(trial, unpriced(b), physical) || !stage_gates_met(current, unpriced(a), physical) }
+    let a_ok = stage_gates_met(current, a, physical)
+    let b_ok = stage_gates_met(trial, b, physical)
+    if a_ok != b_ok { return b_ok }
+    if !a_ok { return !a.legal || b.legal }
+    measured_progress(stage, pool.benchmark, a, b)
+}
+
+fn measured_progress(
+    stage: sebbuild.poe_types.StageSpec, reference: sebbuild.poe_types.DamageBenchmark,
+    base: sebbuild.poe_types.SimResult, trial: sebbuild.poe_types.SimResult,
+) -> bool {
+    if !trial.legal { return false }
+    if reference.accepts(base) != reference.accepts(trial) { return reference.accepts(trial) }
+    if reference.samples > 0i32 && !reference.accepts(base) {
+        // When axes conflict, repair the worst observed ratio first.
+        let a = std.f64.min(base.boss_dps / reference.boss, std.f64.min(base.clear_dps / reference.clear, base.exp_clear_dps / reference.expedition))
+        let b = std.f64.min(trial.boss_dps / reference.boss, std.f64.min(trial.clear_dps / reference.clear, trial.exp_clear_dps / reference.expedition))
+        if std.f64.abs(a-b) > 1e-9 { return b > a }
+    }
+    let a = std.num.min(stage.min_fun_criteria, base.fun_criteria_met)
+    let b = std.num.min(stage.min_fun_criteria, trial.fun_criteria_met)
+    if a != b { return b > a }
+    if a == stage.min_fun_criteria && reference.accepts(base) && mapping_priority(base) != mapping_priority(trial) {
+        return mapping_priority(trial) > mapping_priority(base)
+    }
+    trial.objective + 1e-7 >= base.objective
+}
+
+// The quick score replays one target at a time, so it never sees Splash Damage. Offer
+// the notables that grant it straight to the pack replays, which do.
+fn append_splash_anoints(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    st: sebbuild.poe_types.BuildState, mut out: Vec<sebbuild.poe_types.BuildState>,
+) {
+    if st.stage_num <= 6i32 { return }
+    let strike = world.gems.skill_types.lookup("strike") ?? 255u8
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, st.primary_clear_skill) else { return }
+    if !world.gems.skills[id.to_u64()].skill_types.has(strike) { return }
+    let .Some(am) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Amulet) else { return }
+    for ln in am.unique_lines.view_of() {
+        if sebbuild.poe_types.norm_key(ln).contains("cannot be anointed") { return }
+    }
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+    for nid in world.jewel_geom.mask_to_raw_ids(world.jewel_geom.anointable_notable_mask) {
+        if nid == am.anoint_node || st.shared_nodes.contains(nid) || st.ws1_nodes.contains(nid) || st.ws2_nodes.contains(nid) { continue }
+        let .Some(idx) = bundle.raw_id_to_idx.lookup(nid) else { continue }
+        let i = idx.to_u64()
+        let splash = for k in bundle.csr.stat_off[i].to_u64()..bundle.csr.stat_off[i + 1u64].to_u64() {
+            if bundle.csr.stat_ids[k] == sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH { break true }
+        } else { false }
+        if !splash { continue }
+        let t = st.clone()
+        for it in 0u64..t.items.len() {
+            if t.items[it].slot == .Amulet {
+                t.items[it].anoint_node = nid
+                t.items[it].anoint_name = bundle.csr.names[i].clone()
+            }
+        }
+        out.push(t)
+    }
+}
+
+// Keep whole, sustainable alternatives for the next stage in this generation.
+// Each distinct equipment family gets one representative before any family
+// gets another. Scores and certificates never cross the stage boundary.
+fn progression_family(st: sebbuild.poe_types.BuildState) -> str {
+    let family = ""
+    for slot in [sebbuild.poe_types.ItemSlot.Body, .Weapon1, .Weapon2, .Offhand1, .Offhand2] {
+        for it in st.items.view_of() {
+            if it.slot != slot { continue }
+            let label = if it.rarity == .Unique { it.name } else { it.base_name }
+            family = "${family}/${slot.as_str()}=${label}"
+            break
+        }
+    }
+    family
+}
+
+fn next_stage_alternatives(pool: FinalistPool, chosen: sebbuild.poe_types.BuildState,
+    limit: u64,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    if pool.keys.is_empty() || limit == 0u64 { return out }
+    let families = Vec.new<str>()
+    for st in pool.states.view_of() { families.push(progression_family(st)) }
+    let used = std.Set.new<str>()
+    used.insert(progression_family(chosen))
+    // Keep a strong all-round package, a comfortable one and axis leaders.
+    for axis in 0u64..6u64 {
+        if out.len() >= limit { break }
+        let best = pool.keys.len()
+        let high = -1e99f64
+        for j in 0u64..pool.keys.len() {
+            if used.contains(families[j]) { continue }
+            let r = pool.measured[j]
+            let value = match axis {
+                0u64 => std.f64.min(r.boss_dps / pool.benchmark.boss,
+                    std.f64.min(r.clear_dps / pool.benchmark.clear, r.exp_clear_dps / pool.benchmark.expedition)),
+                1u64 => r.fun_criteria_met.to_f64() - (if frenzy_starved(r) { 1.0 } else { 0.0 }),
+                2u64 => r.boss_dps,
+                3u64 => r.clear_dps,
+                4u64 => r.exp_clear_dps,
+                _ => r.survival(),
+            }
+            if best == pool.keys.len() || value > high || (value == high && r.objective > pool.measured[best].objective) {
+                best = j
+                high = value
+            }
+        }
+        if best == pool.keys.len() { break }
+        used.insert(families[best].clone())
+        out.push(pool.states[best].clone())
+    }
+    out
+}
+// An all-unique accessory line can leave too few resistance suffixes.
+// Give a newly crafted rare and an open suffix a joint budget, including
+// the option to defer one purchased gem level. No implicit free upgrades.
+priv fn recover_chaos_frontier(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, work: WorkLimit, mut pool: FinalistPool,
+) -> u64 {
+    if stage.is_campaign() || state_meets_chaos_res_floor(st, score, stage) { return 0u64 }
+    let evals = 0u64
+    let starts = Vec.new<sebbuild.poe_types.BuildState>()
+    starts.push(st.clone())
+    for it in st.items.view_of() {
+        if work.spent(world) { break }
+        let high_res = 0.0
+        let funded: Option<sebbuild.poe_types.BuildState> = .None
+        for (fin, gain) in spare_suffix_items(world.items, stage, it, sebbuild.poe_types.STAT_CHAOS_RES, 1.0) {
+            if gain <= high_res { continue }
+            let trial = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, fin)
+            for j in 0u64..(trial.skills.len() + 1u64) {
+                let t = trial.clone()
+                if j < trial.skills.len() {
+                    let gem = trial.skills[j]
+                    if !gem.enabled || gem.granted_by_asc || gem.granted_by_item || gem.name == st.primary_boss_skill
+                        || sebbuild.poe_gems.skill_is_default_weapon_attack(gem.name) { continue }
+                    let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, gem.name) else { continue }
+                    let sk = world.gems.skills[sid.to_u64()]
+                    if gem.gem_lv <= sebbuild.poe_gems.skill_min_obtainable_level(sk)
+                        || !sebbuild.poe_gems.skill_has_level_row(sk, gem.gem_lv - 1i32) { continue }
+                    t.skills[j].gem_lv -= 1i32
+                }
+                if !stage_budget_ok(world.economy, t, stage) { continue }
+                let r = eval_state(world, spec, stage, t)
+                evals += 1u64
+                if !r.legal || min_net_chaos_res_pct(r) <= min_net_chaos_res_pct(score) { continue }
+                if state_meets_chaos_res_floor(t, r, stage) { starts.push(t); break }
+                if gain > high_res {
+                    high_res = gain
+                    funded = .Some(t)
+                }
+            }
+        }
+        if funded is .Some(t) { starts.push(t) }
+    }
+    let fits = Vec.new<sebbuild.poe_types.BuildState>()
+    for start in starts.view_of() {
+        if work.spent(world) { break }
+        let r = eval_state(world, spec, stage, start)
+        evals += 1u64
+        if state_meets_chaos_res_floor(start, r, stage) { fits.push(start.clone()); continue }
+        for sl in [sebbuild.poe_types.ItemSlot.Ring1, .Ring2, .Amulet] {
+            let rares = stage_rare_alternatives(world, spec, stage, start, sl, false)
+            let best = rares.len()
+            let high = -1e99f64
+            for i in 0u64..rares.len() {
+                let chaos = item_chaos_res_val(rares[i])
+                if chaos > high { best = i; high = chaos }
+            }
+            if best == rares.len() { continue }
+            let t = sebbuild.poe_opt_repairs.with_item_replaced(start, sl, rares[best])
+            if !stage_budget_ok(world.economy, t, stage) { continue }
+            let raw = eval_state(world, spec, stage, t)
+            let (a, b, _, n) = run_chaos_res_repair_pass(world, spec, stage, t, raw)
+            evals += 1u64 + n
+            if b.legal && state_meets_chaos_res_floor(a, b, stage) { fits.push(a) }
+        }
+    }
+    for fit in fits.view_of() {
+        let _ = charge_layout_trial(world, spec, stage, fit, mut pool)
+        evals += 1u64
+    }
+    for _pass in 0u64..2u64 {
+        let (idx, rank) = measured_rank(world, spec, stage, mut pool)
+        if idx == pool.keys.len() || rank >= 2i32 || work.spent(world) { break }
+        let a = pool.states[idx].clone()
+        let b = eval_state(world, spec, stage, a)
+        let out = Vec.new<sebbuild.poe_types.BuildState>()
+        evals += 1u64 + search_rotation_utilities(world, spec, stage, a, b, mut out, mut pool)
+        evals += challenge_mobility_gear(world, spec, stage, a, b, 0u64, mut out)
+        for t in out.view_of() {
+            let _ = charge_layout_trial(world, spec, stage, t, mut pool)
+            evals += 1u64
+        }
+    }
+    evals
+}
+
+const REFIT_ROUNDS: u64 = 16u64
+priv const REFIT_WORK_MS: u64 = 30000u64
+
+// The first mapping contest precedes passive, support and equipment polish.
+// Preserve every measured reference. Challenge the polished bar before the
+// final arbitration and leave its exact-state certificates untouched here.
+priv fn refit_measured_mapping(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    short: sebbuild.poe_types.SimResult, threads: u64, mut pool: FinalistPool,
+) -> u64 needs { std.tasks.Tasks } {
+    let donors = Vec.new<sebbuild.poe_types.BuildState>()
+    let picks = Vec.new<u64>()
+    for axis in [1u64, 2u64, 3u64] {
+        let best = pool.keys.len()
+        for i in 0u64..pool.keys.len() {
+            if best == pool.keys.len() || rotation_value(pool.measured[i], axis) > rotation_value(pool.measured[best], axis) {
+                best = i
+            }
+        }
+        if best < pool.keys.len() && !picks.contains(best) {
+            picks.push(best)
+            donors.push(pool.states[best].clone())
+        }
+    }
+    if donors.is_empty() { return 0u64 }
+    let trials = Vec.new<sebbuild.poe_types.BuildState>()
+    let evals = search_mapping_rotations(world, spec, stage, st, short, pool.prev, donors.view_of(), threads, mut trials)
+    evals += refit_attack_gear(world, spec, stage, st, mut pool)
+    evals += refit_mapping_speed(world, spec, stage, st, short, mut pool)
+    let (leader, rank) = measured_rank(world, spec, stage, mut pool)
+    if rank < 2i32 && leader < pool.keys.len()
+        && pool.keys[leader] != sebbuild.poe_opt_io.serialize_build_state_json(st) {
+        let r = eval_state(world, spec, stage, pool.states[leader])
+        evals += 1u64 + search_mapping_rotations(world, spec, stage, pool.states[leader], r, pool.prev, donors.view_of(), threads, mut trials)
+    }
+    let anchor = st.clone()
+    let score = short.clone()
+    let prev = pool.prev.clone()
+    benchmark_finalists(world, spec, stage, prev, world.tree_bundle_for_class(spec.class_name),
+        trials.view_of(), CandidateFrontier {}, threads, mut anchor, mut score, mut pool)
+    // A cheaper equivalent can expose another incumbent with the same
+    // unused reservations. Refit each distinct winning bar at most once.
+    let work = WorkLimit.start(world, stage, REFIT_WORK_MS)
+    let (n, stopped) = refit_each_winner({ tried, done =>
+        let (winner, _) = measured_rank(world, spec, stage, mut pool)
+        if winner >= pool.keys.len() || tried.contains(winner) { .None }
+        else if done || work.spent(world) { .Some((winner, .None)) }
+        else {
+            .Some((winner, .Some(refit_active_reservations(world, spec, stage, winner, work, mut pool)
+                + measure_open_mapping_links(world, spec, stage, winner, threads, mut pool))))
+        }
+    })
+    if stopped { pool.limits_hit.push("refit of the clear skill's reservations and links") }
+    evals + n + trials.len()
+}
+
+// Each refit adds finalists, so a new winner can always follow. Bound the
+// rounds, and say whether a limit cut off a winner still to come. A step gets
+// the winners so far and whether the rounds are used up. It returns the next
+// winner with the work spent on it, or without any when a limit forbids it.
+fn refit_each_winner(step: (Vec<u64>, bool) -> Option<(u64, Option<u64>)>) -> (u64, bool) {
+    let tried = Vec.new<u64>()
+    let evals = 0u64
+    while step(tried, tried.len() >= REFIT_ROUNDS) is .Some((winner, spent)) {
+        let .Some(n) = spent else { return (evals, true) }
+        tried.push(winner)
+        if n == 0u64 { break }
+        evals += n
+    }
+    (evals, false)
+}
+
+// A Herald or clear link can leave the short objective exactly unchanged
+// and still remove an attack from a wave. Reuse the full replay cache and
+// compare the resulting bar under the same gates as every other finalist.
+priv fn measure_open_mapping_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, winner: u64, threads: u64, mut pool: FinalistPool,
+) -> u64 needs { std.tasks.Tasks } {
+    let st = pool.states[winner].clone()
+    let evals = 0u64
+    let linked_bars = Vec.new<sebbuild.poe_types.BuildState>()
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i].clone()
+        if !eq.enabled || (eq.role != "herald" && eq.name != st.primary_clear_skill && eq.name != st.primary_boss_skill)
+            || eq.supports.len().to_i32() >= stage.max_links - 1i32 { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        eq.skill_id = id
+        eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+        if eq.support_ids.len() != eq.supports.len() { continue }
+        for sup in world.gems.supports.view_of() {
+            let linked = eq.clone()
+            rotation_fit_links(world, stage, st, mut linked, [sup.name.clone()])
+            if linked.supports.len() == eq.supports.len() { continue }
+            let trial = st.clone()
+            trial.skills[i] = linked
+            if !stage_budget_ok(world.economy, trial, stage) { continue }
+            if !stage.is_campaign() {
+                linked_bars.push(trial)
+                evals += 1u64
+                continue
+            }
+            let r = eval_state(world, spec, stage, trial)
+            evals += 1u64
+            let _ = measure_or_reuse(world, spec, trial, r, mut pool)
+            // Campaign legality tolerates some missed casts. An otherwise
+            // improving link must still sustain every scenario, including
+            // Expedition. Try the ordinary jewellery menu alongside the link.
+            if !r.legal || mana_sustainable(r) || !support_add_improves(r.objective, pool.measured[winner].objective) { continue }
+            for slot in [sebbuild.poe_types.ItemSlot.Ring1, .Ring2, .Amulet] {
+                for item in stage_rare_alternatives(world, spec, stage, trial, slot, is_ci_active(trial)) {
+                    let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                        world.catalog, trial, [item.clone()], .None, [], .Some(world.uniques),
+                    ) else { continue }
+                    if !stage_budget_ok(world.economy, pair, stage) { continue }
+                    let _ = charge_layout_trial(world, spec, stage, pair, mut pool)
+                    evals += 1u64
+                }
+            }
+        }
+    }
+    let first = pool.keys.len()
+    measure_batch(world, spec, linked_bars.view_of(), threads, mut pool)
+    for next in first..pool.keys.len() {
+        if result_covers(pool.measured[winner], pool.measured[next])
+            && pool.measured[next].objective <= pool.measured[winner].objective {
+            pool.inert_links.push((next, inert_base(pool, winner)))
+        }
+    }
+    evals
+}
+
+// A link package that sustained a default attack need not sustain a new
+// spender. Recheck each compatible recovery link, including the strike-only
+// Vampiric Boost (supports_1.0.1.json:37244-37273), on the actual group.
+priv fn mapping_recovery_links(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    t: sebbuild.poe_types.BuildState, mut out: Vec<sebbuild.poe_types.BuildState>,
+) {
+    let idx = for i in 0u64..t.skills.len() {
+        if t.skills[i].enabled && t.skills[i].name == t.primary_clear_skill { break i }
+    } else { return }
+    let sk = t.skills[idx]
+    let ids = sync_skill_support_ids(world.gems, sk.supports.view_of())
+    if ids.len() != sk.supports.len() { return }
+    for id in ids.view_of() {
+        if sebbuild.poe_gems.leeches_life(world.gems.supports[id.to_u64()], world.gems.support_mech[id.to_u64()]) { return }
+    }
+    for sup in world.gems.supports.view_of() {
+        if !sebbuild.poe_gems.leeches_life(sup, world.gems.support_mech[sup.id.to_u64()]) { continue }
+        for j in 0u64..(ids.len() + 1u64) {
+            let eq = sebbuild.poe_opt_skills_spirit.eq_without_support(sk, j)
+            eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+            rotation_fit_links(world, stage, t, mut eq, [sup.name.clone()])
+            if !eq.support_ids.contains(sup.id) { continue }
+            let trial = t.clone()
+            trial.skills[idx] = eq
+            out.push(trial)
+        }
+    }
+}

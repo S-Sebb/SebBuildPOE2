@@ -1,0 +1,50 @@
+namespace sebbuild.poe_sim_defense
+
+test "W2B-G1: granted skill defenses strictly increase combat EHP" {
+    let ws = make_test_ws_stats(2000.0, 1000.0, 500.0, 10000.0, 10000.0, 45.0, 45.0, 45.0, 0.0, 0u64)
+    let base_ex = DefenseExtras { bare_pob: false, is_boss_ws: true }
+    let base_ehp = estimate_combat_ehp_for_ws_full(ws, 82i32, true, base_ex)
+
+    // Sorcery Ward (30% of AR+EV = 6000, capped at 5000)
+    let sw_ex = base_ex.clone()
+    sw_ex.sorcery_ward_pct_ar_ev = 30.0
+    sw_ex.sorcery_ward_cap = 5000.0
+    let sw_ehp = estimate_combat_ehp_for_ws_full(ws, 82i32, true, sw_ex)
+    assert sw_ehp > base_ehp
+
+    // Purity of Fire / Ice / Lightning (+30% uncapped res -> reaches 75%)
+    let pur_ex = base_ex.clone()
+    pur_ex.granted_fire_res = 30.0
+    pur_ex.granted_cold_res = 30.0
+    pur_ex.granted_light_res = 30.0
+    let pur_ehp = estimate_combat_ehp_for_ws_full(ws, 82i32, true, pur_ex)
+    assert pur_ehp > base_ehp
+
+    // Discipline (+328 flat ES)
+    let disc_ex = base_ex.clone()
+    disc_ex.granted_flat_es = 328.0
+    let disc_ehp = estimate_combat_ehp_for_ws_full(ws, 82i32, true, disc_ex)
+    assert disc_ehp > base_ehp
+
+    // Meditate (ES overflow)
+    let med_ex = base_ex.clone()
+    med_ex.meditate_es_overflow_frac = 0.25
+    let med_ehp = estimate_combat_ehp_for_ws_full(ws, 82i32, true, med_ex)
+    assert med_ehp > base_ehp
+
+    // Virtuous Barrier (2 Red, 2 Blue, 2 Green motes)
+    let vb_ex = base_ex.clone()
+    vb_ex.virtuous_barrier_red_motes = 2.0
+    vb_ex.virtuous_barrier_blue_motes = 2.0
+    vb_ex.virtuous_barrier_green_motes = 2.0
+    let vb_ehp = estimate_combat_ehp_for_ws_full(ws, 82i32, true, vb_ex)
+    assert vb_ehp > base_ehp
+
+    // Void Illusion decoy + Maraketh Standard blind + Time Freeze uptime
+    let util_ex = base_ex.clone()
+    util_ex.granted_void_illusion_on = true
+    util_ex.granted_maraketh_blind = true
+    util_ex.granted_time_freeze_uptime = 3.0 / 55.5
+    let util_ehp = estimate_combat_ehp_for_ws_full(ws, 82i32, true, util_ex)
+    assert util_ehp > base_ehp
+}

@@ -1,0 +1,802 @@
+// Comprehensive unit and integration tests for `sebbuild.poe_tree_solver`.
+// Exercises synthetic CSR graphs through:
+//   Jacobian -> Pareto DP -> hygiene -> WS-split -> nested DP -> local polish -> 2-swap support search.
+namespace sebbuild.poe_tree_solver
+
+priv fn push_edge_sym(mut adj: Vec<Vec<i32>>, u: i32, v: i32) {
+    adj[u.to_u64()].push(v)
+    adj[v.to_u64()].push(u)
+}
+
+// Build a synthetic CSR graph from adjacency lists, node flags, raw ids, and per-node sparse stats.
+priv fn make_csr(
+    n: i32,
+    root_idx: i32,
+    adj: [Vec<i32>],
+    flags: [u8],
+    stat_node: [i32],
+    stat_id: [u16],
+    stat_val: [f64],
+) -> sebbuild.poe_types.TreeGraphCSR {
+    let nu = n.to_u64()
+    let adj_off = Vec.filled<i32>(nu + 1u64, 0i32)
+    let adj_dst = Vec.new<i32>()
+    for i in 0u64..nu {
+        adj_off[i] = adj_dst.len().to_i32()
+        for nb in adj[i].view_of() {
+            adj_dst.push(nb)
+        }
+    }
+    adj_off[nu] = adj_dst.len().to_i32()
+
+    let raw_ids = Vec.with_capacity<i32>(nu)
+    let xs = Vec.filled<f64>(nu, 0.0)
+    let ys = Vec.filled<f64>(nu, 0.0)
+    let names = Vec.with_capacity<str>(nu)
+    let flags_v = Vec.with_capacity<u8>(nu)
+    for i in 0u64..nu {
+        raw_ids.push(1000i32 + i.to_i32())
+        flags_v.push(flags[i])
+        names.push("n")
+    }
+
+    // Build per-node stat CSR assuming `stat_node` is grouped/sorted or scan per node.
+    let stat_off = Vec.filled<i32>(nu + 1u64, 0i32)
+    let stat_ids = Vec.new<u16>()
+    let stat_vals = Vec.new<f64>()
+    for i in 0u64..nu {
+        stat_off[i] = stat_ids.len().to_i32()
+        for si in 0u64..stat_node.len() {
+            if stat_node[si] == i.to_i32() {
+                stat_ids.push(stat_id[si])
+                stat_vals.push(stat_val[si])
+            }
+        }
+    }
+    stat_off[nu] = stat_ids.len().to_i32()
+
+    sebbuild.poe_types.TreeGraphCSR {
+        n,
+        root_idx,
+        adj_off,
+        adj_dst,
+        raw_ids,
+        flags: flags_v,
+        xs,
+        ys,
+        unlock_node: Vec.new<i32>(),
+        unlock_off: Vec.new<i32>(),
+        unlock_req: Vec.new<i32>(),
+        stat_off,
+        stat_ids,
+        stat_vals,
+        names,
+    }
+}
+
+priv fn make_empty_adj(n: u64) -> Vec<Vec<i32>> {
+    let a = Vec.with_capacity<Vec<i32>>(n)
+    for _ in 0u64..n {
+        a.push(Vec.new<i32>())
+    }
+    a
+}
+
+priv fn slice_has(xs: [i32], v: i32) -> bool {
+    for x in xs {
+        if x == v { return true }
+    }
+    false
+}
+
+test "zobrist hash xor_swap and timeout never poisons cache" {
+    let raw = [10i32, 20i32, 30i32, 40i32, 50i32]
+    let h = ZobristTreeHasher.for_graph(5u64, raw)
+    let bs = sebbuild.poe_types.BitSet88.empty()
+    bs.set(1u64)
+    bs.set(3u64)
+    let zh = h.hash_bitset(bs, 0u8)
+
+    let bs2 = bitset_copy(bs)
+    bs2.clear(3u64)
+    bs2.set(4u64)
+    let zh_expected = h.hash_bitset(bs2, 0u8)
+    let zh_inc = h.xor_swap(zh, 3u64, 4u64, 0u8)
+    assert zh_inc == zh_expected
+
+    // Timeout must NOT be cached (W05 fix).
+    let cache = TreeEvalCache.new()
+    cache.store(zh, bs, .Timeout)
+    assert cache.timeouts_skipped == 1u64
+    assert cache.lookup(zh, bs) is .None
+    assert cache.len() == 0u64
+
+    // Illegal IS cached cleanly.
+    cache.store(zh, bs, .Illegal)
+    assert cache.len() == 1u64
+    match cache.lookup(zh, bs) {
+        .Some(.Illegal) => {},
+        _ => assert false,
+    }
+
+    // Ok overwrites cleanly and SplitEvalCache skips Timeout too.
+    cache.store(zh_inc, bs2, .Ok(42.5))
+    match cache.lookup(zh_inc, bs2) {
+        .Some(.Ok(v)) => assert std.f64.abs(v - 42.5) < 1e-12,
+        _ => assert false,
+    }
+
+    let scache = SplitEvalCache.new()
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let szh = h.hash_split(bs, empty_bs, empty_bs)
+    scache.store(szh, bs, empty_bs, empty_bs, .Timeout)
+    assert scache.timeouts_skipped == 1u64
+    assert scache.lookup(szh, bs, empty_bs, empty_bs) is .None
+}
+
+test "jacobian probes active keys, handles illegal neg stats, skips timeouts, and scores flat vec" {
+    // 4 nodes: root(0) -> small(1, stat 0:+20, stat 2:+5) -> notable(2, stat 1:+10),
+    //          root(0) -> bad_node(3, stat 3:-10 [neg value of illegal stat])
+    let n: i32 = 4i32
+    let adj = make_empty_adj(n.to_u64())
+    push_edge_sym(mut adj, 0i32, 1i32)
+    push_edge_sym(mut adj, 1i32, 2i32)
+    push_edge_sym(mut adj, 0i32, 3i32)
+    let f = sebbuild.poe_types.NODE_FLAG_SMALL
+    let fn_ = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let flags = [f, f, fn_, f]
+    let s_node = [1i32, 1i32, 2i32, 3i32]
+    let s_id = [0u16, 2u16, 1u16, 3u16]
+    let s_val = [20.0f64, 5.0, 10.0, -10.0]
+    let csr = make_csr(n, 0i32, adj.view_of(), flags, s_node, s_id, s_val)
+    let masks = build_flag_masks(csr)
+    let reach = [1u8, 1u8, 1u8, 1u8]
+    let empty_filter = Vec.new<u16>()
+
+    // stat 0: +boss; stat 1: +pool; stat 2: Timeout (must NOT poison!); stat 3: Illegal both + and -
+    let jac_opt = compute_smooth_stat_jacobian(
+        csr,
+        reach,
+        { sid, dv, is_base =>
+            if is_base {
+                return .Ok(EvalMetrics { boss: 100.0, clear: 100.0, exp_clear: 100.0, pool: 1000.0, ehp: 1000.0, mana: 10.0 })
+            }
+            if sid == 0u16 {
+                .Ok(EvalMetrics { boss: 100.0 + dv * 2.0, clear: 100.0, exp_clear: 100.0, pool: 1000.0, ehp: 1000.0, mana: 10.0 })
+            } else if sid == 1u16 {
+                .Ok(EvalMetrics { boss: 100.0, clear: 100.0, exp_clear: 100.0, pool: 1000.0 + dv * 20.0, ehp: 1000.0, mana: 10.0 })
+            } else if sid == 2u16 {
+                .Timeout
+            } else {
+                .Illegal
+            }
+        },
+        .None,
+        1.0,
+        empty_filter.view_of(),
+    )
+    assert jac_opt is .Some(_)
+    let jac = match jac_opt { .Some(j) => j, .None => return }
+    assert jac.timeout_count == 1i32
+    assert jac.rows[0].boss > 0.0
+    assert jac.rows[1].pool > 0.0
+    assert !jac.rows[2].has_illegal_pos_pen
+    assert jac.rows[2].boss == 0.0
+    assert jac.rows[3].has_illegal_pos_pen
+    assert jac.rows[3].has_illegal_neg_pen
+
+    let params = JacobianScoreParams {
+        w_boss: 0.5, w_clear: 0.3, w_exp_clear: 0.2, w_pool: 0.25, w_ehp: 0.1, w_mana: 0.0,
+        socket_value: 0.06, attr_bonus: 0.0, allow_sockets: true, prox_lambda: 0.01,
+    }
+    let empty_f = Vec.new<f64>()
+    let inc = [0u8, 0u8, 1u8, 0u8]
+    let w = score_all_nodes_from_jacobian(csr, masks, jac, params, empty_f.view_of(), empty_f.view_of(), inc)
+    assert w[0] == 0.0
+    assert w[1] > 0.0
+    assert w[2] > 0.01 // proximal bonus applied
+    // Negative stat on illegal stat MUST produce negative penalty (NOT flip positive!).
+    assert w[3] < 0.0
+}
+
+test "global solver end-to-end: jacobian -> pareto batch dp -> union -> lns -> polish" {
+    // 12-node tree with two branches from root(0):
+    //   Branch A (weak):   0 - 1 - 2 - 3 - 4 (low stat 0 values)
+    //   Branch B (strong): 0 - 5 - 6 - 7 - 8 (high stat 0 & stat 1 values)
+    //   Cycle bridge:      2 - 6, and extra weak spurs 9, 10, 11 off 1, 3, 4.
+    let n: i32 = 12i32
+    let adj = make_empty_adj(n.to_u64())
+    push_edge_sym(mut adj, 0i32, 1i32)
+    push_edge_sym(mut adj, 1i32, 2i32)
+    push_edge_sym(mut adj, 2i32, 3i32)
+    push_edge_sym(mut adj, 3i32, 4i32)
+    push_edge_sym(mut adj, 0i32, 5i32)
+    push_edge_sym(mut adj, 5i32, 6i32)
+    push_edge_sym(mut adj, 6i32, 7i32)
+    push_edge_sym(mut adj, 7i32, 8i32)
+    push_edge_sym(mut adj, 2i32, 6i32)
+    push_edge_sym(mut adj, 1i32, 9i32)
+    push_edge_sym(mut adj, 3i32, 10i32)
+    push_edge_sym(mut adj, 4i32, 11i32)
+
+    let fs = sebbuild.poe_types.NODE_FLAG_SMALL
+    let fn_ = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let flags = [fs, fs, fs, fs, fn_, fs, fs, fs, fn_, fs, fs, fs]
+    let s_node = [1i32, 2i32, 3i32, 4i32, 5i32, 6i32, 7i32, 8i32, 8i32, 9i32, 10i32, 11i32]
+    let s_id = [0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 1u16, 0u16, 0u16, 0u16]
+    let s_val = [2.0f64, 2.0, 2.0, 4.0, 15.0, 18.0, 20.0, 40.0, 25.0, 1.0, 1.0, 1.0]
+    let csr = make_csr(n, 0i32, adj.view_of(), flags, s_node, s_id, s_val)
+    let masks = build_flag_masks(csr)
+
+    let init = [1i32, 2i32, 3i32, 4i32]
+    let empty_i = Vec.new<i32>()
+    let empty_f = Vec.new<f64>()
+    let cfg = GlobalSolveConfig {
+        budget: 4i32,
+        max_iters: 2i32,
+        pareto_profile: .Fast,
+        max_real_evals_per_iter: 16i32,
+        enable_lns: true,
+        lns_max_rounds: 1i32,
+        do_local_polish: true,
+        polish_max_rounds: 8i32,
+        ..GlobalSolveConfig { budget: 4i32 }
+    }
+    let res_opt = solve_global_passive_tree(
+        csr,
+        masks,
+        init,
+        empty_i.view_of(),
+        empty_i.view_of(),
+        empty_f.view_of(),
+        cfg,
+        { nodes =>
+            let sc: f64 = 0.0
+            for x in nodes {
+                if x == 5i32 { sc = sc + 15.0 }
+                else if x == 6i32 { sc = sc + 18.0 }
+                else if x == 7i32 { sc = sc + 20.0 }
+                else if x == 8i32 { sc = sc + 65.0 }
+                else if x == 4i32 { sc = sc + 4.0 }
+                else if x == 1i32 || x == 2i32 || x == 3i32 { sc = sc + 2.0 }
+                else { sc = sc + 1.0 }
+            }
+            EvalStatus.Ok(sc)
+        },
+        { _nodes, sid, dv, is_base =>
+            if is_base {
+                return MetricEvalStatus.Ok(EvalMetrics { boss: 100.0, clear: 100.0, exp_clear: 100.0, pool: 1000.0, ehp: 1000.0, mana: 0.0 })
+            }
+            if sid == 0u16 {
+                MetricEvalStatus.Ok(EvalMetrics { boss: 100.0 + dv * 3.0, clear: 100.0 + dv * 2.0, exp_clear: 100.0 + dv * 2.0, pool: 1000.0, ehp: 1000.0, mana: 0.0 })
+            } else {
+                MetricEvalStatus.Ok(EvalMetrics { boss: 100.0 + dv * 2.0, clear: 100.0 + dv * 2.0, exp_clear: 100.0 + dv * 2.0, pool: 1000.0 + dv * 10.0, ehp: 1000.0, mana: 0.0 })
+            }
+        },
+    )
+    assert res_opt is .Some(_)
+    let res = match res_opt { .Some(r) => r, .None => return }
+    assert res.nodes.len() == 4u64
+    // Optimal 4-node tree is strictly {5, 6, 7, 8} = 118.0.
+    assert std.f64.abs(res.score - 118.0) < 1e-6
+    assert slice_has(res.nodes.view_of(), 5i32)
+    assert slice_has(res.nodes.view_of(), 6i32)
+    assert slice_has(res.nodes.view_of(), 7i32)
+    assert slice_has(res.nodes.view_of(), 8i32)
+    assert res.stats.dp_problems > 0i32
+}
+
+test "ws split dual dp, peel, forb_idx cross swap filter, and audit" {
+    // Root(0) -> sh1(1), sh1 -> clear_leaf(2), sh1 -> boss_leaf(3),
+    // sh1 -> forb_w1(4) [marked forbidden!], sh1 -> extra_c(5), sh1 -> extra_b(6).
+    let n: i32 = 7i32
+    let adj = make_empty_adj(n.to_u64())
+    push_edge_sym(mut adj, 0i32, 1i32)
+    push_edge_sym(mut adj, 1i32, 2i32)
+    push_edge_sym(mut adj, 1i32, 3i32)
+    push_edge_sym(mut adj, 1i32, 4i32)
+    push_edge_sym(mut adj, 1i32, 5i32)
+    push_edge_sym(mut adj, 1i32, 6i32)
+    let fn_ = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let flags = [sebbuild.poe_types.NODE_FLAG_SMALL, fn_, fn_, fn_, fn_, fn_, fn_]
+    let csr = make_csr(n, 0i32, adj.view_of(), flags, [], [], [])
+    let masks = build_flag_masks(csr)
+
+    let clear_w = [0.0f64, 5.0, 10.0, 0.5, 0.0, 8.0, 1.0]
+    let boss_w = [0.0f64, 5.0, 0.5, 10.0, 0.0, 1.0, 8.0]
+    let empty_i = Vec.new<i32>()
+
+    let (sh, w1, w2) = seed_ws_split_from_dual_dp(
+        csr, masks, clear_w, boss_w, 3i32, 2i32, empty_i.view_of(), empty_i.view_of(), .PrizeMild,
+    )
+    assert sh.len() >= 1u64
+    let forb_m = Vec.filled<u8>(n.to_u64(), 0u8)
+    assert ws_split_tree_legal_csr(csr, masks, sh.view_of(), w1.view_of(), w2.view_of(), forb_m.view_of(), 2i32, 3i32, true)
+
+    let peels = seed_ws_split_from_peel_and_dp(
+        csr, masks, [1i32, 2i32, 3i32], [], [], clear_w, boss_w, 3i32, 2i32, empty_i.view_of(), empty_i.view_of(),
+    )
+    assert peels.len() > 0u64
+
+    // W05 test: WS cross swap MUST NEVER swap forbidden node 4 even if eval would reward it!
+    let hasher = ZobristTreeHasher.for_graph(n.to_u64(), csr.raw_ids.view_of())
+    let scache = SplitEvalCache.new()
+    let avg_w = [0.0f64, 5.0, 5.0, 5.0, 100.0, 4.5, 4.5]
+    let sp_cfg = StagePolishConfig { max_cycles: 4i32, enable_ws_split: true, tol: 1e-7, ..StagePolishConfig {} }
+    let pres_opt = polish_stage_to_fixed_point(
+        csr, masks, [1i32], [3i32, 4i32], [2i32], [],
+        avg_w, empty_i.view_of(), [4i32], sp_cfg, hasher, mut scache,
+        { _sh, cw1, cw2 =>
+            let sc: f64 = 0.0
+            for x in cw1 {
+                if x == 2i32 { sc = sc + 10.0 }
+                else if x == 5i32 { sc = sc + 8.0 }
+                else if x == 4i32 { sc = sc + 100.0 } // tempting forbidden node
+                else { sc = sc + 0.5 }
+            }
+            for x in cw2 {
+                if x == 3i32 { sc = sc + 10.0 }
+                else if x == 6i32 { sc = sc + 8.0 }
+                else { sc = sc + 0.5 }
+            }
+            EvalStatus.Ok(sc)
+        },
+    )
+    assert pres_opt is .Some(_)
+    let pres = match pres_opt { .Some(p) => p, .None => return }
+    assert pres.converged
+    // Cross-swap involving forbidden node 4 must NOT happen!
+    assert pres.swaps_cross == 0i32
+    assert slice_has(pres.ws1_nodes.view_of(), 4i32)
+
+    // Audit on the converged legal split without forbidden node 4.
+    let scache2 = SplitEvalCache.new()
+    let wres = solve_ws_split_exact(
+        csr, masks, [1i32], [3i32], [2i32], [],
+        clear_w, boss_w, empty_i.view_of(), [4i32],
+        WSSplitConfig { total_budget: 3i32, max_ws_points: 2i32, ..WSSplitConfig { total_budget: 3i32 } },
+        hasher, mut scache2,
+        { _sh, cw1, cw2 =>
+            let sc: f64 = 0.0
+            for x in cw1 {
+                if x == 2i32 { sc = sc + 10.0 }
+                else if x == 5i32 { sc = sc + 8.0 }
+                else if x == 4i32 { sc = sc + 100.0 }
+                else { sc = sc + 0.5 }
+            }
+            for x in cw2 {
+                if x == 3i32 { sc = sc + 10.0 }
+                else if x == 6i32 { sc = sc + 8.0 }
+                else { sc = sc + 0.5 }
+            }
+            EvalStatus.Ok(sc)
+        },
+    )
+    assert wres is .Some(_)
+    let wr = match wres { .Some(w) => w, .None => return }
+    assert slice_has(wr.ws1_nodes.view_of(), 2i32)
+    assert slice_has(wr.ws2_nodes.view_of(), 3i32)
+
+}
+
+test "wheel-closing 2-for-2 respects ws3_nodes (W05 fix)" {
+    // 0(root) - 1(attr) - 2(notable), 0 - 3(small) - 4(ws3!), 1 - 5(small) - 2,
+    // 0 - 5, so adding loop-closer 5 makes attr 1 redundant -> (u, 1) -> (5, v2).
+    // If ws3 contains node 4, wheel-closing MUST NEVER pick 4 as v2!
+    let n: i32 = 7i32
+    let adj = make_empty_adj(n.to_u64())
+    push_edge_sym(mut adj, 0i32, 1i32)
+    push_edge_sym(mut adj, 1i32, 2i32)
+    push_edge_sym(mut adj, 0i32, 3i32)
+    push_edge_sym(mut adj, 3i32, 4i32)
+    push_edge_sym(mut adj, 0i32, 5i32)
+    push_edge_sym(mut adj, 5i32, 2i32)
+    push_edge_sym(mut adj, 0i32, 6i32)
+    let fa = sebbuild.poe_types.NODE_FLAG_ATTR
+    let fs = sebbuild.poe_types.NODE_FLAG_SMALL
+    let fn_ = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let flags = [fs, fa, fn_, fs, fn_, fs, fn_]
+    let csr = make_csr(n, 0i32, adj.view_of(), flags, [], [], [])
+    let masks = build_flag_masks(csr)
+    let weights = [0.0f64, 0.0, 5.0, 1.0, 999.0, 10.0, 20.0]
+
+    let hasher = ZobristTreeHasher.for_graph(n.to_u64(), csr.raw_ids.view_of())
+    let cache = TreeEvalCache.new()
+    let cfg = LocalPolishConfig {
+        max_rounds: 6i32,
+        enable_branch_swaps: true,
+        exhaustive_uncapped: true,
+        ..LocalPolishConfig {}
+    }
+    // Start with {1, 2, 3}; ws3 holds {4}. Node 4 must NEVER enter shared!
+    let res_opt = exhaustive_local_polish(
+        csr, masks, [1i32, 2i32, 3i32], [4i32], weights, [], [], cfg, hasher, mut cache,
+        { nodes =>
+            let sc: f64 = 0.0
+            for x in nodes { sc = sc + weights[x.to_u64()] }
+            EvalStatus.Ok(sc)
+        },
+    )
+    assert res_opt is .Some(_)
+    let res = match res_opt { .Some(r) => r, .None => return }
+    assert !slice_has(res.nodes.view_of(), 4i32)
+    assert slice_has(res.nodes.view_of(), 5i32)
+    assert slice_has(res.nodes.view_of(), 6i32)
+}
+
+test "support 2-swap W11 Bug #1 fix: non-Lineage multi-family with 0 legal 1-swaps enters top_set" {
+    // Initial equipped supports: [1, 2] (family bits 0b01 and 0b10).
+    // Candidate 3: filler (family 0b1000), score 11.0 (beats 4,5,6 in top_m=2 ranking).
+    // Candidate 4: filler (family 0b10000), score 10.5.
+    // Candidate 5: non-Lineage multi-family (family 0b0011 -> conflicts with BOTH 1 AND 2!).
+    //   Every 1-swap with 5 is ILLEGAL, so 5 has 0 legal 1-swaps!
+    // Candidate 6: synergy partner (family 0b100000), score 10.2.
+    // Global optimum is [5, 6] = 100.0, reachable ONLY if 5 is force-included in top_set!
+    let catalog = [
+        SupportCandidate { id: 1u16, family_mask: 1u64, is_lineage: false },
+        SupportCandidate { id: 2u16, family_mask: 2u64, is_lineage: false },
+        SupportCandidate { id: 3u16, family_mask: 8u64, is_lineage: false },
+        SupportCandidate { id: 4u16, family_mask: 16u64, is_lineage: false },
+        SupportCandidate { id: 5u16, family_mask: 3u64, is_lineage: false },
+        SupportCandidate { id: 6u16, family_mask: 32u64, is_lineage: false },
+        SupportCandidate { id: 7u16, family_mask: 64u64, is_lineage: false },
+        SupportCandidate { id: 8u16, family_mask: 128u64, is_lineage: false },
+    ]
+    let pool = [3u16, 4u16, 5u16, 6u16, 7u16, 8u16]
+    let raw_calls: i32 = 0i32
+    let cfg = SkillSupportConfig {
+        max_sockets: 2i32,
+        min_sockets: 2i32,
+        enable_2swap: true,
+        two_swap_top_m: 2i32,
+        max_rounds: 6i32,
+        ..SkillSupportConfig {}
+    }
+    let res_opt = optimize_skill_supports_2swap(catalog, [1u16, 2u16], pool, [], [], cfg, { sups =>
+        raw_calls = raw_calls + 1i32
+        let has5 = false
+        let has6 = false
+        let sc: f64 = 0.0
+        for s in sups {
+            if s == 1u16 { sc = sc + 5.0 }
+            else if s == 2u16 { sc = sc + 5.0 }
+            else if s == 3u16 { sc = sc + 5.0 }
+            else if s == 4u16 { sc = sc + 4.9 }
+            else if s == 5u16 { has5 = true; sc = sc + 5.0 }
+            else if s == 6u16 { has6 = true; sc = sc + 4.95 }
+            else if s == 7u16 { sc = sc + 4.8 }
+            else if s == 8u16 { sc = sc + 4.7 }
+        }
+        if has5 && has6 {
+            EvalStatus.Ok(100.0)
+        } else {
+            EvalStatus.Ok(sc)
+        }
+    })
+    assert res_opt is .Some(_)
+    let res = match res_opt { .Some(r) => r, .None => return }
+    assert res.converged
+    assert res.swaps_2 >= 1i32
+    assert std.f64.abs(res.score - 100.0) < 1e-6
+    // Accurate eval_count accounting: must equal exact number of uncached eval_fn calls!
+    assert res.evals == raw_calls
+
+    let bars = [Vec.new<u16>(), Vec.new<u16>()]
+    bars[0].push(20u16) // Lineage initially on skill 0 (worth +5)
+    bars[1].push(10u16) // Skill 1 wants Lineage 20 (worth +50!)
+}
+
+test "support 2-swap R23 Code 3 #2: Hourglass + Magnified Area I -> Expanse (family IDs > 63)" {
+    // Family IDs > 63 live in fam_mask_hi (64..=127), fam_mask_w2 (128..=191), fam_mask_w3 (192..=255).
+    // Hourglass uses family bit 6 in fam_mask_hi (family ID 70 = GrantsCooldown).
+    // Magnified Area I uses family bit 11 in fam_mask_hi (family ID 75 = IncreasedAreaOfEffect).
+    // Expanse uses BOTH family IDs (70 and 75), so every 1-swap with Expanse is illegal.
+    let fam_cooldown: u64 = 1u64 << 6u64
+    let fam_aoe: u64 = 1u64 << 11u64
+    let hourglass = SupportCandidate { id: 1u16, family_mask: 0u64, fam_mask_hi: fam_cooldown, family_count: 1u8 }
+    let magnified = SupportCandidate { id: 2u16, family_mask: 0u64, fam_mask_hi: fam_aoe, family_count: 1u8 }
+    let expanse = SupportCandidate {
+        id: 50u16,
+        family_mask: 0u64,
+        fam_mask_hi: fam_cooldown | fam_aoe,
+        family_count: 2u8,
+    }
+    let partner = SupportCandidate { id: 20u16, family_mask: 0u64, fam_mask_w2: 1u64 << 5u64, family_count: 1u8 }
+
+    // Verify is_multi_family() across high words and family_count.
+    let hi_only_multi = SupportCandidate { id: 90u16, family_mask: 0u64, fam_mask_hi: fam_cooldown | fam_aoe }
+    let cross_w2_w3 = SupportCandidate { id: 91u16, family_mask: 0u64, fam_mask_w2: 1u64, fam_mask_w3: 1u64 }
+    let count_only_multi = SupportCandidate { id: 92u16, family_mask: 0u64, family_count: 2u8 }
+    assert !hourglass.is_multi_family()
+    assert !magnified.is_multi_family()
+    assert expanse.is_multi_family()
+    assert hi_only_multi.is_multi_family()
+    assert cross_w2_w3.is_multi_family()
+    assert count_only_multi.is_multi_family()
+
+    // Verify conflict detection across fam_mask_hi, fam_mask_w2, and fam_mask_w3.
+    let conflict_cat = [
+        hourglass,
+        magnified,
+        expanse,
+        partner,
+        SupportCandidate { id: 60u16, family_mask: 0u64, fam_mask_w2: 1u64 << 5u64 },
+        SupportCandidate { id: 61u16, family_mask: 0u64, fam_mask_w3: 1u64 << 2u64 },
+        SupportCandidate { id: 62u16, family_mask: 0u64, fam_mask_w3: 1u64 << 2u64 },
+    ]
+    assert !is_support_combo_legal(conflict_cat, [1u16, 50u16], [], [], false)
+    assert !is_support_combo_legal(conflict_cat, [2u16, 50u16], [], [], false)
+    assert is_support_combo_legal(conflict_cat, [50u16, 20u16], [], [], false)
+    assert !is_support_combo_legal(conflict_cat, [20u16, 60u16], [], [], false)
+    assert !is_support_combo_legal(conflict_cat, [61u16, 62u16], [], [], false)
+
+    // 14 higher-ranked alternatives (IDs 3..=16) plus synergy partner (ID 20), with top_m = 12.
+    // All 14 alternatives and partner have legal 1-swaps (< 20.0), so Expanse (0 legal 1-swaps, -1e18)
+    // is ranked dead last and can only enter top_set via is_multi_family()!
+    let catalog = [
+        hourglass,
+        magnified,
+        SupportCandidate { id: 3u16, family_mask: 1u64 << 0u64 },
+        SupportCandidate { id: 4u16, family_mask: 1u64 << 1u64 },
+        SupportCandidate { id: 5u16, family_mask: 1u64 << 2u64 },
+        SupportCandidate { id: 6u16, family_mask: 1u64 << 3u64 },
+        SupportCandidate { id: 7u16, family_mask: 1u64 << 4u64 },
+        SupportCandidate { id: 8u16, family_mask: 1u64 << 5u64 },
+        SupportCandidate { id: 9u16, family_mask: 1u64 << 6u64 },
+        SupportCandidate { id: 10u16, family_mask: 1u64 << 7u64 },
+        SupportCandidate { id: 11u16, family_mask: 1u64 << 8u64 },
+        SupportCandidate { id: 12u16, family_mask: 1u64 << 9u64 },
+        SupportCandidate { id: 13u16, family_mask: 1u64 << 10u64 },
+        SupportCandidate { id: 14u16, family_mask: 1u64 << 11u64 },
+        SupportCandidate { id: 15u16, family_mask: 0u64, fam_mask_w2: 1u64 << 0u64 },
+        SupportCandidate { id: 16u16, family_mask: 0u64, fam_mask_w3: 1u64 << 0u64 },
+        partner,
+        expanse,
+    ]
+    let pool = [
+        3u16, 4u16, 5u16, 6u16, 7u16, 8u16, 9u16, 10u16,
+        11u16, 12u16, 13u16, 14u16, 15u16, 16u16, 20u16, 50u16,
+    ]
+    let raw_calls: i32 = 0i32
+    let cfg = SkillSupportConfig {
+        max_sockets: 2i32,
+        min_sockets: 2i32,
+        enable_2swap: true,
+        two_swap_top_m: 12i32,
+        max_rounds: 6i32,
+        ..SkillSupportConfig {}
+    }
+    let res_opt = optimize_skill_supports_2swap(catalog, [1u16, 2u16], pool, [], [], cfg, { sups =>
+        raw_calls = raw_calls + 1i32
+        let has_expanse = false
+        let has_partner = false
+        let sc: f64 = 0.0
+        for s in sups {
+            if s == 1u16 || s == 2u16 {
+                sc = sc + 10.0
+            } else if s == 20u16 {
+                has_partner = true
+                sc = sc + 9.9
+            } else if s == 50u16 {
+                has_expanse = true
+                sc = sc + 1.0
+            } else {
+                sc = sc + 9.8 - 0.1 * (s - 3u16).to_f64()
+            }
+        }
+        if has_expanse && has_partner {
+            EvalStatus.Ok(100.0)
+        } else {
+            EvalStatus.Ok(sc)
+        }
+    })
+    assert res_opt is .Some(_)
+    let res = match res_opt { .Some(r) => r, .None => return }
+    assert res.converged
+    assert res.swaps_2 >= 1i32
+    assert std.f64.abs(res.score - 100.0) < 1e-6
+    let picked_expanse = false
+    let picked_partner = false
+    for s in res.supports.view_of() {
+        if s == 50u16 { picked_expanse = true }
+        if s == 20u16 { picked_partner = true }
+    }
+    assert picked_expanse
+    assert picked_partner
+    assert res.evals == raw_calls
+}
+
+test "weapon set exchanges reach through travel nodes without crossing the opposite branch" {
+    let adj = make_empty_adj(10u64)
+    push_edge_sym(mut adj, 0i32, 1i32)
+    for v in [2i32, 3i32, 4i32, 5i32, 9i32] { push_edge_sym(mut adj, 1i32, v) }
+    push_edge_sym(mut adj, 4i32, 6i32)
+    push_edge_sym(mut adj, 6i32, 7i32)
+    push_edge_sym(mut adj, 5i32, 8i32)
+    let f = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let flags = [f, f, f, f, f, f, sebbuild.poe_types.NODE_FLAG_ATTR, f, f, f]
+    let csr = make_csr(10i32, 0i32, adj.view_of(), flags, [], [], [])
+    let masks = build_flag_masks(csr)
+    let blocked = Vec.filled<u8>(10u64, 0u8)
+    blocked[9u64] = 1u8
+    let shared = [1i32, 2i32, 3i32]
+    let cold = ws_exchange_options(csr, masks, shared, [], [], blocked.view_of(), 3i32)
+    assert cold.drops.len() == 2u64 && cold.paths.len() == 3u64
+    assert cold.paths[0u64].len() == 1u64 && cold.paths[1u64].len() == 1u64
+    assert cold.paths[2u64].len() == 2u64 && cold.paths[2u64][1u64] == 8i32
+    let opts = ws_exchange_options(csr, masks, shared, [4i32], [5i32], blocked.view_of(), 3i32)
+    assert opts.paths.len() == 1u64
+    assert opts.paths[0u64].len() == 2u64
+    assert opts.paths[0u64][0u64] == 6i32 && opts.paths[0u64][1u64] == 7i32
+    assert slice_has(opts.drops.view_of(), 2i32) && slice_has(opts.drops.view_of(), 3i32)
+    assert !slice_has(opts.drops.view_of(), 1i32)
+    let full = ws_exchange_options(csr, masks, shared, [4i32], [5i32], blocked.view_of(), 1i32)
+    assert full.drops.len() == 1u64 && full.drops[0u64] == 4i32
+    assert full.paths.is_empty()
+}
+
+test "Support pairs retain multi-family candidates whose compatible singles fail simulation" {
+    let catalog = [
+        SupportCandidate { id: 1u16, family_mask: 1u64 },
+        SupportCandidate { id: 2u16, family_mask: 2u64 },
+        SupportCandidate { id: 3u16, family_mask: 4u64 },
+        SupportCandidate { id: 4u16, family_mask: 8u64 },
+        SupportCandidate { id: 5u16, family_mask: 48u64 },
+    ]
+    let cfg = SkillSupportConfig {
+        max_sockets: 2i32, min_sockets: 2i32, enable_2swap: true, two_swap_top_m: 2i32,
+        max_rounds: 4i32, ..SkillSupportConfig {}
+    }
+    let result = optimize_skill_supports_2swap(catalog, [1u16, 2u16], [3u16, 4u16, 5u16], [], [], cfg, { ids =>
+        if contains_u16(ids, 5u16) {
+            if contains_u16(ids, 3u16) { EvalStatus.Ok(20.0) } else { EvalStatus.Illegal }
+        } else { EvalStatus.Ok(10.0) }
+    })
+    assert result is .Some(_)
+    if result is .Some(r) {
+        assert r.converged && r.score == 20.0
+    }
+    let partial = optimize_skill_supports_2swap(catalog, [1u16, 2u16], [3u16, 4u16, 5u16], [], [], cfg, { ids =>
+        if contains_u16(ids, 5u16) { EvalStatus.Timeout } else { EvalStatus.Ok(10.0) }
+    })
+    assert partial is .Some(_)
+    if partial is .Some(r) {
+        assert !r.converged && r.timeouts > 0i32
+    }
+}
+
+test "Shared socket routes exclude occupied branches and cannot pass through another socket" {
+    let adj = make_empty_adj(8u64)
+    for v in [2i32, 3i32, 4i32, 7i32] { push_edge_sym(mut adj, 1i32, v) }
+    push_edge_sym(mut adj, 0i32, 1i32)
+    push_edge_sym(mut adj, 4i32, 5i32)
+    push_edge_sym(mut adj, 5i32, 6i32)
+    let f = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let socket = sebbuild.poe_types.NODE_FLAG_SOCKET
+    let flags = [f, f, f, f, sebbuild.poe_types.NODE_FLAG_ATTR, socket, socket, socket]
+    let csr = make_csr(8i32, 0i32, adj.view_of(), flags, [], [], [])
+    let masks = build_flag_masks(csr)
+    let blocked = Vec.filled<u8>(8u64, 0u8)
+    blocked[7u64] = 1u8
+    let shared = [1i32, 2i32, 3i32]
+    let opts = shared_socket_exchanges(csr, masks, shared, blocked.view_of())
+    assert opts.paths.len() == 1u64
+    assert opts.paths[0u64].len() == 2u64
+    assert opts.paths[0u64][0u64] == 4i32 && opts.paths[0u64][1u64] == 5i32
+    blocked[4u64] = 1u8
+    assert shared_socket_exchanges(csr, masks, shared, blocked.view_of()).paths.is_empty()
+}
+
+test "support replay can reject every improving single and still verify a pair from that ranking" {
+    let catalog = [
+        SupportCandidate { id: 1u16, family_mask: 1u64 },
+        SupportCandidate { id: 2u16, family_mask: 2u64 },
+        SupportCandidate { id: 3u16, family_mask: 4u64 },
+        SupportCandidate { id: 4u16, family_mask: 8u64 },
+        SupportCandidate { id: 5u16, family_mask: 16u64 },
+    ]
+    let cfg = SkillSupportConfig { max_sockets: 2i32, min_sockets: 2i32,
+        enable_2swap: true, two_swap_top_m: 2i32, max_rounds: 3i32 }
+    let rejected = 0i32
+    let res = optimize_skill_supports_2swap_verified(catalog, [1u16, 2u16], [3u16, 4u16, 5u16], [], [], cfg,
+        { combos =>
+            let scores = Vec.new<EvalStatus>()
+            for ids in combos {
+                let score = if ids.contains(3u16) && ids.contains(4u16) { 15.0 }
+                    else if ids.contains(3u16) { 20.0 }
+                    else if ids.contains(4u16) { 18.0 } else { 10.0 }
+                scores.push(.Ok(score))
+            }
+            scores
+        },
+        { ids, _next =>
+            if (ids[0u64] == 3u16 && ids[1u64] == 4u16) || (ids[0u64] == 4u16 && ids[1u64] == 3u16) { return true }
+            rejected += 1i32
+            false
+        },
+    )
+    let .Some(winner) = res else { assert false; return }
+    assert rejected > 0i32 && winner.converged && winner.swaps_1 == 0i32 && winner.swaps_2 == 1i32
+    assert winner.supports.contains(3u16) && winner.supports.contains(4u16)
+}
+
+test "a tree buys the EHP it lacks and no more" {
+    // From the root, one branch of four damage passives and one of four EHP passives.
+    let adj = make_empty_adj(9u64)
+    for b in [1i32, 5i32] {
+        push_edge_sym(mut adj, 0i32, b)
+        for i in 0i32..3i32 { push_edge_sym(mut adj, b + i, b + i + 1i32) }
+    }
+    let csr = make_csr(9i32, 0i32, adj.view_of(), [sebbuild.poe_types.NODE_FLAG_SMALL; 9],
+        [1i32, 2i32, 3i32, 4i32, 5i32, 6i32, 7i32, 8i32], [0u16, 0u16, 0u16, 0u16, 1u16, 1u16, 1u16, 1u16], [10.0; 8])
+    let curve = sebbuild.poe_types.EhpCurve { floor: 6000.0, aim: 6000.0 }
+    // Two EHP passives of 10% each lift 5,200 over the floor; a build at 9,000 needs none.
+    for (bare, wanted) in [(5200.0f64, 2u64), (9000.0f64, 0u64)] {
+        let found = solve_global_passive_tree(
+            csr, build_flag_masks(csr), [1i32, 2i32, 3i32, 4i32], [], [], [],
+            GlobalSolveConfig { budget: 4i32, max_iters: 1i32, max_real_evals_per_iter: 64i32, enable_lns: false, do_local_polish: false, ehp: .Some(curve) },
+            { nodes =>
+                let (d, e): (f64, f64) = (0.0, 0.0)
+                for x in nodes { if x >= 5i32 { e += 0.1 } else if x > 0i32 { d += 0.1 } }
+                EvalStatus.Ok(std.f64.ln(1.0 + d) + curve.worth(bare * (1.0 + e)))
+            },
+            { _nodes, sid, dv, is_base =>
+                let m = EvalMetrics { boss: 100.0, clear: 100.0, exp_clear: 100.0, pool: 1000.0, ehp: bare, mana: 0.0 }
+                if !is_base && sid == 0u16 { m.boss += dv; m.clear += dv; m.exp_clear += dv }
+                if !is_base && sid == 1u16 { m.ehp *= 1.0 + 0.01 * dv }
+                MetricEvalStatus.Ok(m)
+            },
+        )
+        let .Some(r) = found else { assert false; return }
+        let spent = 0u64
+        for x in r.nodes.view_of() { if x >= 5i32 { spent += 1u64 } }
+        assert spent == wanted
+    }
+}
+
+test "seed_ws_split_from_dual_dp keeps branch budget and peel carries dangling attr chains" {
+    // 0(root) - 1(small trunk) - 2(attr) - 3(notable, clear)
+    //                          \ 4(attr) - 5(notable, boss)
+    //                          \ 6(small clear) - 7(notable, clear)
+    //                          \ 8(small boss)  - 9(notable, boss)
+    let fa = sebbuild.poe_types.NODE_FLAG_ATTR
+    let fs = sebbuild.poe_types.NODE_FLAG_SMALL
+    let fn_ = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let n = 10i32
+    let adj = make_empty_adj(n.to_u64())
+    push_edge_sym(mut adj, 0i32, 1i32)
+    push_edge_sym(mut adj, 1i32, 2i32)
+    push_edge_sym(mut adj, 2i32, 3i32)
+    push_edge_sym(mut adj, 1i32, 4i32)
+    push_edge_sym(mut adj, 4i32, 5i32)
+    push_edge_sym(mut adj, 1i32, 6i32)
+    push_edge_sym(mut adj, 6i32, 7i32)
+    push_edge_sym(mut adj, 1i32, 8i32)
+    push_edge_sym(mut adj, 8i32, 9i32)
+    let flags = [fs, fs, fa, fn_, fa, fn_, fs, fn_, fs, fn_]
+    let csr = make_csr(n, 0i32, adj.view_of(), flags, [], [], [])
+    let masks = build_flag_masks(csr)
+    let clear_w = [0.0f64, 5.0, 0.0, 10.0, 0.0, 0.0, 4.0, 9.0, 0.0, 0.0]
+    let boss_w =  [0.0f64, 5.0, 0.0, 0.0,  0.0, 10.0, 0.0, 0.0, 4.0, 9.0]
+
+    // With budget=5 and max_ws_points=2, the two DPs differ by > 2 nodes each; dual_dp must NOT collapse to sh=5, w1=0, w2=0.
+    let (d_sh, d_w1, d_w2) = seed_ws_split_from_dual_dp(
+        csr, masks, clear_w, boss_w, 5i32, 2i32, [], [], .PrizeMild,
+    )
+    assert d_sh.len().to_i32() <= 3i32
+    assert !d_w1.is_empty() && !d_w2.is_empty()
+    assert ws_split_tree_legal_csr(csr, masks, d_sh.view_of(), d_w1.view_of(), d_w2.view_of(), [0u8; 10], 2i32, 5i32, true)
+
+    // Starting from sh=[1,2,3,4,5], peeling notable 3 (high |cw-bw|) must carry attr 2 with it so sh stays attr-clean.
+    let cands = seed_ws_split_from_peel_and_dp(
+        csr, masks, [1i32, 2i32, 3i32, 4i32, 5i32], [], [],
+        clear_w, boss_w, 5i32, 4i32, [], [],
+    )
+    let saw_bundled = false
+    for c in cands.view_of() {
+        if c.ws1.contains(2i32) && c.ws1.contains(3i32) { saw_bundled = true }
+        if c.ws2.contains(4i32) && c.ws2.contains(5i32) { saw_bundled = true }
+        assert ws_split_tree_legal_csr(csr, masks, c.shared.view_of(), c.ws1.view_of(), c.ws2.view_of(), [0u8; 10], 4i32, 5i32, true)
+    }
+    assert saw_bundled
+}

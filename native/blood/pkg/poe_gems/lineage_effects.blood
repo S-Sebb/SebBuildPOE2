@@ -1,0 +1,162 @@
+namespace sebbuild.poe_gems
+
+// Compile only mechanics with simulator consumers. References below point to
+// data/poe2db_1.0/supports_1.0.1.json (including version_history_100_plus)
+// and lineage_supports_1.0.json respectively. Conditional effects stay off
+// SupportEffect's unconditional multipliers.
+@derive(Copy, Eq)
+pub struct LineageMechanics {
+    pub flags: u64 = 0u64,
+}
+
+pub const LINEAGE_ARAKAALI: u64 = 1u64 << 0u64
+pub const LINEAGE_ARBITER: u64 = 1u64 << 1u64
+pub const LINEAGE_ALLURE: u64 = 1u64 << 2u64
+pub const LINEAGE_COMMUNION: u64 = 1u64 << 3u64
+pub const LINEAGE_BHATAIR: u64 = 1u64 << 4u64
+pub const LINEAGE_AMALGAM: u64 = 1u64 << 5u64
+pub const LINEAGE_DARKTONGUE: u64 = 1u64 << 6u64
+pub const LINEAGE_DOMINUS: u64 = 1u64 << 7u64
+pub const LINEAGE_ESH: u64 = 1u64 << 8u64
+pub const LINEAGE_GREATWOLF: u64 = 1u64 << 9u64
+pub const LINEAGE_HAYOXI: u64 = 1u64 << 10u64
+pub const LINEAGE_DECLARATION: u64 = 1u64 << 11u64
+pub const LINEAGE_KHATAL: u64 = 1u64 << 12u64
+pub const LINEAGE_MEDVED: u64 = 1u64 << 13u64
+pub const LINEAGE_MEGINORD: u64 = 1u64 << 14u64
+pub const LINEAGE_NGAMAHU: u64 = 1u64 << 15u64
+pub const LINEAGE_OISIN: u64 = 1u64 << 16u64
+pub const LINEAGE_PAQUATE: u64 = 1u64 << 17u64
+pub const LINEAGE_PROTOTYPE: u64 = 1u64 << 18u64
+pub const LINEAGE_RIGWALD: u64 = 1u64 << 19u64
+pub const LINEAGE_SERAPH: u64 = 1u64 << 20u64
+pub const LINEAGE_SEVIRA: u64 = 1u64 << 21u64
+pub const LINEAGE_SIONE: u64 = 1u64 << 22u64
+pub const LINEAGE_FEROCITY: u64 = 1u64 << 23u64
+pub const LINEAGE_MOUNTAIN: u64 = 1u64 << 24u64
+pub const LINEAGE_TACATI: u64 = 1u64 << 25u64
+pub const LINEAGE_TASALIO: u64 = 1u64 << 26u64
+pub const LINEAGE_TUL: u64 = 1u64 << 27u64
+pub const LINEAGE_AUGURY: u64 = 1u64 << 28u64
+pub const LINEAGE_CONSTELLATION: u64 = 1u64 << 29u64
+pub const LINEAGE_EXODUS: u64 = 1u64 << 30u64
+pub const LINEAGE_OMEN: u64 = 1u64 << 31u64
+pub const LINEAGE_RITE: u64 = 1u64 << 32u64
+pub const LINEAGE_VRUUN: u64 = 1u64 << 33u64
+pub const LINEAGE_XOPH: u64 = 1u64 << 34u64
+
+pub const LINEAGE_RATHA: u64 = 1u64 << 35u64
+pub const LINEAGE_AILITH: u64 = 1u64 << 36u64
+
+pub const LINEAGE_TANGMAZU: u64 = 1u64 << 37u64
+
+pub const LINEAGE_VILENTA: u64 = 1u64 << 38u64
+
+// Wave 2A Shard W2-L1 reserved range: bits 39..51 (do not touch 52..63).
+pub const LINEAGE_LUNDARA: u64 = 1u64 << 39u64
+pub const LINEAGE_URUK: u64 = 1u64 << 40u64
+pub const LINEAGE_VORANA: u64 = 1u64 << 41u64
+pub const LINEAGE_ESH_PROWESS: u64 = 1u64 << 42u64
+pub const LINEAGE_HYRRI: u64 = 1u64 << 43u64
+pub const LINEAGE_ZAROKH: u64 = 1u64 << 44u64
+pub const LINEAGE_MORRIGAN: u64 = 1u64 << 45u64
+pub const LINEAGE_INNOCENCE: u64 = 1u64 << 46u64
+pub const LINEAGE_SEVIRA_MALICE: u64 = 1u64 << 47u64
+pub const LINEAGE_SOLERAI_SPITE: u64 = 1u64 << 48u64
+pub const LINEAGE_EONYR: u64 = 1u64 << 49u64
+// Wave 2A Shard W2-L2 reserved bits 52..63 (bits 39..51 reserved for W2-L1).
+pub const LINEAGE_ARBITERS_REACH: u64 = 1u64 << 52u64
+pub const LINEAGE_HELBRYM: u64 = 1u64 << 53u64
+pub const LINEAGE_OLROTH_CONVICTION: u64 = 1u64 << 54u64
+pub const LINEAGE_OLROTH_HUBRIS: u64 = 1u64 << 55u64
+pub const LINEAGE_AMANAMU: u64 = 1u64 << 56u64
+pub const LINEAGE_XIBAQUA: u64 = 1u64 << 57u64
+pub const LINEAGE_KAOM_MADNESS: u64 = 1u64 << 58u64
+pub const LINEAGE_VRUUN_AFTERMATH: u64 = 1u64 << 59u64
+pub const LINEAGE_TUL_AVALANCHE: u64 = 1u64 << 60u64
+pub const LINEAGE_GUATELITZI: u64 = 1u64 << 61u64
+pub const LINEAGE_DOEDRE_UNDOING: u64 = 1u64 << 62u64
+pub const LINEAGE_TRICKSTERS_SHARD: u64 = 1u64 << 63u64
+
+pub fn LineageMechanics.has(m: LineageMechanics, flag: u64) -> bool {
+    (m.flags & flag) != 0u64
+}
+
+pub fn LineageMechanics.level_bonus(m: LineageMechanics, links: u64) -> i32 {
+    if links == 1u64 && m.has(LINEAGE_EXODUS) { 3i32 }
+    else if links == 2u64 && m.has(LINEAGE_OMEN) { 2i32 }
+    else if links == 3u64 && m.has(LINEAGE_AUGURY) { 2i32 }
+    else { 0i32 }
+}
+
+priv fn apply_lineage_effects(mut effect: sebbuild.poe_types.SupportEffect, mut mech: SupportMechParams) {
+    let flag: u64 = match effect.name {
+        "Ailith's Chimes" => LINEAGE_AILITH, // 935-993, 1.0.0 change; see culmination.blood
+        "Amanamu's Tithe" => LINEAGE_AMANAMU, // 1.0.0 cull -> Abyssal modifier 20s
+        "Arakaali's Lust" => LINEAGE_ARAKAALI, // 2049, 243
+        "Arbiter's Ignition" => LINEAGE_ARBITER, // 2115, 310
+        "Arbiter's Reach" => LINEAGE_ARBITERS_REACH, // 1.0.0 10% max Life Guard 6s/6s
+        "Atziri's Allure" => LINEAGE_ALLURE, // 3081, 572
+        "Atziri's Communion" => LINEAGE_COMMUNION, // 3147, 640
+        "Bhatair's Vengeance" => LINEAGE_BHATAIR, // 3929, 763
+        "Breachlord's Amalgam" => LINEAGE_AMALGAM, // 5552, 824
+        "Darktongue's Reproach" => LINEAGE_DARKTONGUE, // 11531, 1148
+        "Doedre's Undoing" => LINEAGE_DOEDRE_UNDOING, // Cursed Ground Witchtoads
+        "Dominus' Grasp" => LINEAGE_DOMINUS, // 13376, 1424
+        "Eonyr's Thunder" => LINEAGE_EONYR,
+        "Esh's Prowess" => LINEAGE_ESH_PROWESS,
+        "Esh's Radiance" => LINEAGE_ESH, // 15549, 1662
+        "Greatwolf's Bane" => LINEAGE_GREATWOLF, // 19661, 1774
+        "Guatelitzi's Ablation" => LINEAGE_GUATELITZI, // Offering 25% life sac + 5%/s regen
+        "Hayoxi's Fulmination" => LINEAGE_HAYOXI, // 20281, 1895
+        "Helbrym's Hide" => LINEAGE_HELBRYM, // Shapeshift Guard/Rage from damage taken
+        "Her Declaration" => LINEAGE_DECLARATION, // 21036, 2034
+        "Hyrri's Draw" => LINEAGE_HYRRI,
+        "Innocence's Ambition" => LINEAGE_INNOCENCE,
+        "Kaom's Madness" => LINEAGE_KAOM_MADNESS, // +3 fissures, -20% dmg/spd, -30% AoE
+        "Khatal's Rejuvenation" => LINEAGE_KHATAL, // 23824, 2397
+        "Lundara's Gale" => LINEAGE_LUNDARA,
+        "Medved's Felling" => LINEAGE_MEDVED, // 26613, 2649
+        "Meginord's Pride" => LINEAGE_MEGINORD, // 26692, 2707
+        "Mórrigan's Insight" => LINEAGE_MORRIGAN,
+        "Ngamahu's Fire" => LINEAGE_NGAMAHU, // 27985, 2891
+        "Oisín's Oath" => LINEAGE_OISIN, // 28181, 2972
+        "Olroth's Conviction" => LINEAGE_OLROTH_CONVICTION, // +500 Ward cost, +2 empowers
+        "Olroth's Hubris" => LINEAGE_OLROTH_HUBRIS, // +20% max Ward cost, added Phys/Cold, freeze
+        "Paquate's Pact" => LINEAGE_PAQUATE, // 29103, 3144
+        "Prototype Seventeen" => LINEAGE_PROTOTYPE, // 31470, 3301
+        "Ratha's Assault" => LINEAGE_RATHA, // 32947, 3410
+        "Rigwald's Ferocity" => LINEAGE_RIGWALD, // 34589, 3475
+        "Seraph's Heart" => LINEAGE_SERAPH, // 36362, 3605
+        "Sevira's Devotion" => LINEAGE_SEVIRA, // 36423, 3678
+        "Sevira's Malice" => LINEAGE_SEVIRA_MALICE,
+        "Sione's Temper" => LINEAGE_SIONE, // 37356, 4047
+        "Solerai's Spite" => LINEAGE_SOLERAI_SPITE,
+        "Styrn's Ferocity" => LINEAGE_FEROCITY, // 39562, 4184
+        "Styrn's Mountain" => LINEAGE_MOUNTAIN, // 39629, 4256
+        "Tacati's Ire" => LINEAGE_TACATI, // 40106, 4321
+        "Tangmazu's Thurible" => LINEAGE_TANGMAZU, // 40164-40230, 4382-4461
+        "Tasalio's Rhythm" => LINEAGE_TASALIO, // 40234, 4463
+        "Trickster's Shard" => LINEAGE_TRICKSTERS_SHARD, // Fractured Mimics (-50% dmg, limit 4)
+        "Tul's Avalanche" => LINEAGE_TUL_AVALANCHE, // Seals on Block, Echo per Seal
+        "Tul's Stillness" => LINEAGE_TUL, // 41244, 4778
+        "Uhtred's Augury" => LINEAGE_AUGURY, // 41306, 4831
+        "Uhtred's Constellation" => LINEAGE_CONSTELLATION, // 41363, 4881
+        "Uhtred's Exodus" => LINEAGE_EXODUS, // 41440, 4956
+        "Uhtred's Omen" => LINEAGE_OMEN, // 41497, 5006
+        "Uhtred's Rite" => LINEAGE_RITE, // 41554, 5056
+        "Uruk's Smelting" => LINEAGE_URUK,
+        "Vilenta's Propulsion" => LINEAGE_VILENTA, // 42829-42890, 5283-5341
+        "Vorana's Siege" => LINEAGE_VORANA,
+        "Vruun's Aftermath" => LINEAGE_VRUUN_AFTERMATH, // Warcry Ice Crystal/Fragment detonation
+        "Vruun's Inevitability" => LINEAGE_VRUUN, // 43537, 5503
+        "Xibaqua's Rending" => LINEAGE_XIBAQUA, // 1.0.0 Fiery Reclamation on landing
+        "Xoph's Pyre" => LINEAGE_XOPH, // 44347, 5636
+        "Zarokh's Refrain" => LINEAGE_ZAROKH,
+        _ => 0u64,
+    }
+    if flag == 0u64 { return }
+    mech.lineage.flags = flag
+    if flag == LINEAGE_HAYOXI { mech.cooldown_s = 2.0 }
+    if flag == LINEAGE_AMALGAM { mech.cooldown_s = 6.0 }
+}

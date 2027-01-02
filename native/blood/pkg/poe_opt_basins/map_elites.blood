@@ -1,0 +1,408 @@
+// MAP-Elites structural NicheKey archive & FI-2Pop infeasible bridge tracking.
+// Uses structural `poe_opt_io.state_fingerprint` for deduplication.
+namespace sebbuild.poe_opt_basins
+
+// ---------------------------------------------------------------------------
+// NicheKey: structural MAP-Elites descriptor
+// ---------------------------------------------------------------------------
+pub struct NicheKey {
+    pub defence_archetype: str,
+    pub weapon_style: str,
+    pub is_ci: bool,
+    pub ascendancy_id: str,
+    pub primary_boss_skill: str,
+    pub primary_clear_skill: str,
+    pub herald_mode: str,
+    pub unique_cluster: str,
+}
+
+pub fn NicheKey.to_key_str(k: NicheKey) -> str {
+    let ci_s = if k.is_ci { "ci" } else { "life" }
+    let buf = std.bytes.Bytes.with_capacity(128u64)
+    buf.push_str(k.defence_archetype)
+    buf.push_byte(124u8)
+    buf.push_str(k.weapon_style)
+    buf.push_byte(124u8)
+    buf.push_str(ci_s)
+    buf.push_byte(124u8)
+    buf.push_str(k.ascendancy_id)
+    buf.push_byte(124u8)
+    buf.push_str(k.primary_boss_skill)
+    buf.push_byte(124u8)
+    buf.push_str(k.primary_clear_skill)
+    buf.push_byte(124u8)
+    buf.push_str(k.herald_mode)
+    buf.push_byte(124u8)
+    buf.push_str(k.unique_cluster)
+    buf.to_str() ?? ""
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers for weapon handedness, heralds, and unique names
+// ---------------------------------------------------------------------------
+pub fn is_two_hand_weapon_class(item_class: str) -> bool {
+    match item_class {
+        "Two Hand Swords"
+        | "Two Hand Axes"
+        | "Two Hand Maces"
+        | "Quarterstaves"
+        | "Staves"
+        | "Bows"
+        | "Crossbows"
+        | "Talismans" => true,
+        _ => false,
+    }
+}
+
+pub fn is_one_hand_weapon_class(item_class: str) -> bool {
+    match item_class {
+        "Daggers"
+        | "Claws"
+        | "One Hand Swords"
+        | "One Hand Axes"
+        | "One Hand Maces"
+        | "Spears"
+        | "Flails"
+        | "Wands"
+        | "Sceptres" => true,
+        _ => false,
+    }
+}
+
+pub fn item_weapon_class(cat: sebbuild.poe_catalog.Catalog, item: sebbuild.poe_types.LiteralItem) -> str {
+    if sebbuild.poe_catalog.get_base_def(cat, item.base_name) is .Some(b) {
+        if b.item_class.len() > 0u64 {
+            return b.item_class.clone()
+        }
+    }
+    if item.base_id != 0u16 {
+        if sebbuild.poe_catalog.get_base_by_id(cat, item.base_id) is .Some(b2) {
+            return b2.item_class.clone()
+        }
+    }
+    ""
+}
+
+pub fn find_item_in_slot(
+    state: sebbuild.poe_types.BuildState,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    for i in 0u64..state.items.len() {
+        if state.items[i].slot == slot {
+            return .Some(state.items[i].clone())
+        }
+    }
+    .None
+}
+
+pub fn state_has_node(nodes: [i32], target: i32) -> bool {
+    for n in nodes {
+        if n == target {
+            return true
+        }
+    }
+    false
+}
+
+pub fn state_is_ci(state: sebbuild.poe_types.BuildState) -> bool {
+    state_has_node(state.shared_nodes.view_of(), sebbuild.poe_types.KS_CHAOS_INOCULATION)
+}
+
+priv fn is_core_niche_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 | .Body | .Helmet | .Gloves | .Boots | .Amulet | .Ring1 | .Ring2 | .Belt => true,
+        _ => false,
+    }
+}
+
+priv fn slug_short(lower_name: str, max_len: u64) -> str {
+    let n = if lower_name.len() < max_len { lower_name.len() } else { max_len }
+    let out = std.bytes.Bytes.with_capacity(n)
+    for i in 0u64..n {
+        let b = lower_name.byte(i)
+        if b == 32u8 {
+            out.push_byte(95u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn vec_contains_str(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    false
+}
+
+/// Classify enabled herald skills into a canonical mode descriptor.
+pub fn classify_herald_mode(state: sebbuild.poe_types.BuildState) -> str {
+    let tags = Vec.new<str>()
+    for i in 0u64..state.skills.len() {
+        let sk = state.skills[i]
+        if !sk.enabled {
+            continue
+        }
+        let nl = sebbuild.poe_types.norm_key(sk.name)
+        let tag = if std.text.contains(nl, "herald of ash") {
+            "ash"
+        } else if std.text.contains(nl, "herald of ice") {
+            "ice"
+        } else if std.text.contains(nl, "herald of thunder") {
+            "thunder"
+        } else if std.text.contains(nl, "herald of plague") {
+            "plague"
+        } else if std.text.contains(nl, "herald of purity") {
+            "purity"
+        } else if std.text.contains(nl, "herald of agony") {
+            "agony"
+        } else if std.text.contains(nl, "herald of blood") {
+            "blood"
+        } else if std.text.contains(nl, "herald") {
+            "other"
+        } else {
+            ""
+        }
+        if tag.len() > 0u64 && !vec_contains_str(tags.view_of(), tag) {
+            tags.push(tag)
+        }
+    }
+    if tags.len() == 0u64 {
+        return "none"
+    }
+    tags.sort_by({ (a: str, b: str) -> std.Ordering => std.text.cmp(a, b) })
+    let out = std.bytes.Bytes.with_capacity(32u64)
+    for i in 0u64..tags.len() {
+        if i > 0u64 {
+            out.push_byte(43u8) // '+'
+        }
+        out.push_str(tags[i])
+    }
+    out.to_str() ?? "other"
+}
+
+/// Classify a `BuildState` into a deterministic MAP-Elites `NicheKey`.
+pub fn classify_gear_niche(
+    cat: sebbuild.poe_catalog.Catalog,
+    state: sebbuild.poe_types.BuildState,
+    arch: str,
+    weapon_style: str,
+) -> NicheKey {
+    let is_ci = state_is_ci(state)
+    let def_arch = if is_ci {
+        "ci"
+    } else if arch.len() > 0u64 {
+        arch.clone()
+    } else {
+        "ev_es"
+    }
+
+    let w1_opt = find_item_in_slot(state, .Weapon1)
+    let oh1_opt = find_item_in_slot(state, .Offhand1)
+    let w1_cls = match w1_opt {
+        .Some(w1) => item_weapon_class(cat, w1),
+        .None => "",
+    }
+    let oh1_cls = match oh1_opt {
+        .Some(oh1) => item_weapon_class(cat, oh1),
+        .None => "",
+    }
+    let handed = if is_two_hand_weapon_class(w1_cls) {
+        "2h"
+    } else if oh1_opt is .Some(_) && is_one_hand_weapon_class(oh1_cls) {
+        "dw"
+    } else if oh1_opt is .Some(_) {
+        "1h_oh"
+    } else {
+        "1h"
+    }
+    let eff_style = if weapon_style.len() > 0u64 { weapon_style } else { "phys_crit" }
+    let w_buf = std.bytes.Bytes.with_capacity(handed.len() + eff_style.len() + 1u64)
+    w_buf.push_str(handed)
+    w_buf.push_byte(58u8) // ':'
+    w_buf.push_str(eff_style)
+    let w_key = w_buf.to_str() ?? "1h:phys_crit"
+
+    // Every unique in a core slot can make a different build. Three names keep the key short.
+    let names = Vec.new<str>()
+    for it in state.items.view_of() {
+        if it.rarity != .Unique || !is_core_niche_slot(it.slot) { continue }
+        let name = slug_short(sebbuild.poe_types.norm_key(it.name), 18u64)
+        if !vec_contains_str(names.view_of(), name) { names.push(name) }
+    }
+    names.sort_by({ (a: str, b: str) -> std.Ordering => std.text.cmp(a, b) })
+    let u_cluster = if names.is_empty() { "rare" } else {
+        let u_buf = std.bytes.Bytes.with_capacity(64u64)
+        for i in 0u64..names.len() {
+            if i == 3u64 { break }
+            if i > 0u64 { u_buf.push_byte(43u8) } // '+'
+            u_buf.push_str(names[i])
+        }
+        u_buf.to_str() ?? "rare"
+    }
+
+    NicheKey {
+        defence_archetype: def_arch,
+        weapon_style: w_key,
+        is_ci: is_ci,
+        ascendancy_id: state.ascendancy.clone(),
+        primary_boss_skill: sebbuild.poe_types.norm_key(state.primary_boss_skill),
+        primary_clear_skill: sebbuild.poe_types.norm_key(state.primary_clear_skill),
+        herald_mode: classify_herald_mode(state),
+        unique_cluster: u_cluster,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Strict comparison helpers shared by NicheArchive & BasinProbeRunner
+// ---------------------------------------------------------------------------
+pub fn is_strictly_better_sim(
+    cand: sebbuild.poe_types.SimResult,
+    incumbent: sebbuild.poe_types.SimResult,
+    tol: f64,
+    min_fun: i32,
+) -> bool {
+    if cand.legal && !incumbent.legal {
+        return true
+    }
+    if !cand.legal && incumbent.legal {
+        return false
+    }
+    if !cand.legal && !incumbent.legal {
+        if cand.legality_errors.len() < incumbent.legality_errors.len() {
+            return true
+        }
+        if cand.legality_errors.len() > incumbent.legality_errors.len() {
+            return false
+        }
+    }
+    if min_fun > 0i32 && cand.legal && incumbent.legal {
+        let c_fun = cand.fun_criteria_met >= min_fun
+        let i_fun = incumbent.fun_criteria_met >= min_fun
+        if c_fun && !i_fun {
+            return true
+        }
+        if !c_fun && i_fun {
+            return false
+        }
+        if !c_fun && !i_fun && cand.fun_criteria_met != incumbent.fun_criteria_met {
+            return cand.fun_criteria_met > incumbent.fun_criteria_met
+        }
+    }
+    if cand.objective > incumbent.objective + tol {
+        return true
+    }
+    if cand.objective < incumbent.objective - tol {
+        return false
+    }
+    cand.boss_dps > incumbent.boss_dps + 1e-6
+}
+
+priv fn elite_beats(
+    new_fun: bool,
+    new_obj: f64,
+    new_boss_dps: f64,
+    old_fun: bool,
+    old_obj: f64,
+    old_boss_dps: f64,
+) -> bool {
+    if new_fun != old_fun {
+        return new_fun && !old_fun
+    }
+    if new_obj != old_obj {
+        return new_obj > old_obj
+    }
+    new_boss_dps > old_boss_dps
+}
+
+// ---------------------------------------------------------------------------
+// NicheArchive: MAP-Elites diversity-retaining elite map
+// Deduped structurally via `poe_opt_io.state_fingerprint`.
+// ---------------------------------------------------------------------------
+pub struct EliteEntry {
+    pub niche: NicheKey,
+    pub state: sebbuild.poe_types.BuildState,
+    pub sim: sebbuild.poe_types.SimResult,
+    pub arch: str,
+    pub objective: f64,
+    pub passes_fun_gate: bool,
+    pub fingerprint: u64,
+}
+
+pub struct NicheArchive {
+    pub entries: Vec<EliteEntry>,
+    pub key_index: std.Map<str, u64>,
+}
+
+pub fn NicheArchive.new() -> NicheArchive {
+    NicheArchive {
+        entries: Vec.new<EliteEntry>(),
+        key_index: std.Map.new<str, u64>(),
+    }
+}
+
+pub fn NicheArchive.len(a: NicheArchive) -> u64 {
+    a.entries.len()
+}
+
+priv fn map_get_u64(m: std.Map<str, u64>, k: str) -> Option<u64> {
+    try { Option.Some(m.get_str(k)?) } catch { std.NotFound => Option.None }
+}
+
+/// Insert a strictly legal and within-budget candidate into the MAP-Elites archive.
+/// Returns `true` if inserted as a new niche or replaced an existing niche elite.
+pub fn NicheArchive.try_insert(
+    mut a: NicheArchive,
+    niche: NicheKey,
+    state: sebbuild.poe_types.BuildState,
+    sim: sebbuild.poe_types.SimResult,
+    arch: str,
+    objective: f64,
+    passes_fun_gate: bool,
+    budget_ok: bool,
+) -> bool {
+    if !sim.legal || !budget_ok {
+        return false
+    }
+    let k = NicheKey.to_key_str(niche)
+    if map_get_u64(a.key_index, k) is .Some(idx) {
+        let prev = a.entries[idx]
+        if !elite_beats(
+            passes_fun_gate,
+            objective,
+            sim.boss_dps,
+            prev.passes_fun_gate,
+            prev.objective,
+            prev.sim.boss_dps,
+        ) {
+            return false
+        }
+        let fp = sebbuild.poe_opt_io.state_fingerprint(state)
+        a.entries[idx] = EliteEntry {
+            niche: niche.clone(),
+            state: state.clone(),
+            sim: sim.clone(),
+            arch: arch.clone(),
+            objective: objective,
+            passes_fun_gate: passes_fun_gate,
+            fingerprint: fp,
+        }
+        return true
+    }
+    let fp = sebbuild.poe_opt_io.state_fingerprint(state)
+    let idx = a.entries.len()
+    a.entries.push(EliteEntry {
+        niche: niche.clone(),
+        state: state.clone(),
+        sim: sim.clone(),
+        arch: arch.clone(),
+        objective: objective,
+        passes_fun_gate: passes_fun_gate,
+        fingerprint: fp,
+    })
+    a.key_index.insert(k, idx)
+    true
+}

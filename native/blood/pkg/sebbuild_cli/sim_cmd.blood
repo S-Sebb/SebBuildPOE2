@@ -1,0 +1,420 @@
+// `sebbuild sim <target>` subcommand: evaluates committed *_unified_results.json
+// stages via sebbuild.poe_sim.evaluate_build_state and emits a JSON metrics table.
+namespace sebbuild.sebbuild_cli
+
+priv fn fs_exists_sim(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn write_res(mut w: std.json.Writer, d: sebbuild.poe_types.DefenseSummary) {
+    w.key("res")
+    w.begin_object()
+    push_f64_or_zero(mut w, "fire", d.net_fire_res_pct)
+    push_f64_or_zero(mut w, "cold", d.net_cold_res_pct)
+    push_f64_or_zero(mut w, "light", d.net_light_res_pct)
+    push_f64_or_zero(mut w, "chaos", d.net_chaos_res_pct)
+    w.end_object()
+}
+
+// Seconds from one ordinary pack to the next, over the layouts Clear is scored on and with
+// their shares. 0 when a layout never ends because nothing dies.
+priv fn pack_seconds(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> f64 {
+    let cases = if stage.is_campaign() { sebbuild.poe_sim.campaign_cases(stage) } else { sebbuild.poe_sim.sustain_cases(stage) }
+    let (time, share): (f64, f64) = (0.0, 0.0)
+    for c in cases.view_of() {
+        let weight = c.replay.layout.share()
+        if !c.scored || c.replay.is_wave() || weight <= 0.0 { continue }
+        let tl = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, state, c.replay).clear_timeline
+        if tl.targets_killed <= 0i32 { return 0.0 }
+        time += weight * tl.duration_s * c.replay.size().to_f64() / tl.targets_killed.to_f64()
+        share += weight
+    }
+    if share > 0.0 { time / share } else { 0.0 }
+}
+
+priv fn write_costs(mut w: std.json.Writer, b: sebbuild.poe_economy.BuildCostBreakdown) {
+    w.key("costs_div")
+    w.begin_object()
+    for s in b.per_slot_div.view_of() { push_f64_or_zero(mut w, s.slot, s.div) }
+    for (key, div) in [("jewels", b.jewels_div), ("anoint", b.anoint_div), ("lineage_supports", b.lineage_div),
+        ("gems", b.gems_div + b.gem_quality_div + b.gem_sockets_div), ("equipment_upgrades", b.equipment_upgrades_div)] {
+        push_f64_or_zero(mut w, key, div)
+    }
+    w.end_object()
+    w.key("unpriced")
+    w.begin_array()
+    for name in b.unpriced { w.str(name) }
+    w.end_array()
+}
+
+priv fn stage_matches_filter(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    tokens: [str],
+) -> bool {
+    if tokens.is_empty() {
+        return true
+    }
+    let snum_s = "${sr.stage_num}"
+    let name_k = sebbuild.poe_types.norm_key(sr.stage_name)
+    let name_slug = stage_slug(sr.stage_name)
+    let tier_k = sebbuild.poe_types.StageTier.as_str(sr.tier)
+    for i in 0u64..tokens.len() {
+        let tk = sebbuild.poe_types.norm_key(tokens[i])
+        let tslug = stage_slug(tokens[i])
+        if tk == snum_s || tk == name_k || tslug == name_slug || tk == tier_k {
+            return true
+        }
+    }
+    false
+}
+
+priv fn find_stage_spec(
+    spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+) -> sebbuild.poe_types.StageSpec {
+    match sebbuild.poe_specs.find_stage_by_num(spec, sr.stage_num) {
+        .Some(st) => st,
+        .None => match sebbuild.poe_specs.find_stage_by_name(spec, sr.stage_name) {
+            .Some(st) => st,
+            .None => spec.stages[0].clone(),
+        },
+    }
+}
+
+priv fn ns_to_ms(ns: u64) -> f64 {
+    ns.to_f64() / 1000000.0
+}
+
+priv fn push_f64_or_zero(mut w: std.json.Writer, key: str, v: f64) {
+    if std.f64.is_finite(v) {
+        w.field_f64(key, v)
+    } else {
+        w.field_f64(key, 0.0)
+    }
+}
+
+priv fn compute_sim_build_all_legal(stages_evaluated: u64, any_illegal: bool) -> bool {
+    stages_evaluated > 0u64 && !any_illegal
+}
+
+pub fn run_sim_command_ex(
+    repo_root: str,
+    sargs: SimArgs,
+    stream_progress: bool,
+) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let targets = resolve_targets(sargs.target)
+    let multi = targets.len() > 1u64
+    let show_prog = show_progress_enabled()
+    let stderr_buf = std.bytes.Bytes.with_capacity(512u64)
+
+    if show_prog {
+        emit_progress("[sim] Loading PoE2 1.0+ WorldContext from ${repo_root}...\n", mut stderr_buf, stream_progress)
+    }
+    let t_load0 = std.perf.now_ns()
+    let world = try {
+        sebbuild.poe_sim.load_world_context(repo_root)?
+    } catch {
+        std.sys.IoError { path: p, .. } => {
+            stderr_buf.push_str("Error: failed to load WorldContext (IO): ${p}\n")
+            return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        },
+        std.Malformed { .. } => {
+            stderr_buf.push_str("Error: failed to load WorldContext (malformed data)\n")
+            return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        },
+        std.json.Bad { .. } => {
+            stderr_buf.push_str("Error: failed to load WorldContext (invalid JSON)\n")
+            return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        },
+        item_err => {
+            stderr_buf.push_str("Error: failed to load WorldContext (items): ${item_err}\n")
+            return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        },
+    }
+    let load_ms = ns_to_ms(std.perf.now_ns() - t_load0)
+
+    let w = std.json.Writer.new()
+    w.begin_object()
+    push_f64_or_zero(mut w, "world_load_ms", load_ms)
+    w.key("builds")
+    w.begin_array()
+    let all_ok = true
+
+    for i in 0u64..targets.len() {
+        let bid = targets[i]
+        let spec = match sebbuild.poe_specs.get_build_spec(bid) {
+            .Some(s) => s,
+            .None => {
+                stderr_buf.push_str("Error: unknown sim target '${bid}'\n")
+                return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+        }
+        let out_dir = resolve_target_out_dir(repo_root, spec, sargs.out_dir, multi)
+        let res_path = resolve_target_results_path(spec, out_dir, sargs.results_json, multi)
+        if !fs_exists_sim(res_path) {
+            stderr_buf.push_str("Error: results JSON not found for sim: ${res_path}\n")
+            return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+        }
+        let loaded = try {
+            sebbuild.poe_opt_io.load_results_file_raw(res_path)?
+        } catch {
+            std.sys.IoError { .. } => {
+                stderr_buf.push_str("Error: failed to read results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+            std.Malformed { .. } => {
+                stderr_buf.push_str("Error: malformed UTF-8 in results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+            std.json.Bad { .. } => {
+                stderr_buf.push_str("Error: invalid JSON in results JSON: ${res_path}\n")
+                return CmdOutput { exit_code: 1u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+        }
+        match validate_results_identity(loaded.results, spec, res_path) {
+            .Ok(()) => {},
+            .Err(msg) => {
+                stderr_buf.push_str("Error: ${msg}\n")
+                return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+            },
+        }
+        if sargs.has_stages_flag {
+            match resolve_stage_numbers(bid, sargs.stage_tokens.view_of()) {
+                .Ok(stage_nums) => {
+                    let missing_stages = find_missing_requested_stages(loaded.results, stage_nums.view_of())
+                    if !missing_stages.is_empty() {
+                        let missing_csv = format_stage_nums_csv(missing_stages.view_of())
+                        stderr_buf.push_str("Error: requested stage(s) missing from ${res_path}: ${missing_csv}\n")
+                        return CmdOutput { exit_code: 2u8, stdout: "", stderr: stderr_buf.to_str() ?? "" }
+                    }
+                },
+                .Err(_) => {},
+            }
+        }
+
+        let t_build0 = std.perf.now_ns()
+        w.begin_object()
+        w.field_str("build_id", bid)
+        w.field_str("results_path", res_path)
+        w.key("stages")
+        w.begin_array()
+        let stages_evaluated = 0u64
+        let any_illegal = false
+
+        for j in 0u64..loaded.results.stages.len() {
+            let sr = loaded.results.stages[j]
+            if !stage_matches_filter(sr, sargs.stage_tokens.view_of()) {
+                continue
+            }
+            let st_spec = find_stage_spec(spec, sr)
+            if show_prog {
+                emit_progress("[${bid}] Evaluating stage ${sr.stage_num} (${sr.stage_name})...\n", mut stderr_buf, stream_progress)
+            }
+            let t0 = std.perf.now_ns()
+            let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, st_spec, sr.state)
+            sebbuild.poe_sim.enforce_final_skill_roles(st_spec, sr.state, mut sim)
+            if !sargs.sustain { sebbuild.poe_sim.enforce_final_sustain(world, spec, st_spec, sr.state, mut sim) }
+            stages_evaluated = stages_evaluated + 1u64
+            if !sim.legal {
+                any_illegal = true
+            }
+
+            w.begin_object()
+            w.field_i64("stage_num", sr.stage_num.to_i64())
+            w.field_str("stage_name", sr.stage_name)
+            w.field_str("tier", sebbuild.poe_types.StageTier.as_str(sr.tier))
+            if sargs.steady && !st_spec.is_campaign() { write_steadiness(mut w, world, spec, st_spec, sr.state) }
+            if sargs.sustain {
+                w.field_i64("boss_engage_uses", sim.boss_timeline.engage_uses.to_i64())
+                w.field_i64("boss_eviscerate_uses", sim.boss_timeline.eviscerate_uses.to_i64())
+                push_f64_or_zero(mut w, "boss_frenzy_wait_s", sim.boss_timeline.frenzy_wait_s)
+                w.field_i64("clear_engage_uses", sim.clear_timeline.engage_uses.to_i64())
+                w.field_i64("clear_eviscerate_uses", sim.clear_timeline.eviscerate_uses.to_i64())
+                if !st_spec.is_campaign() {
+                    w.field_str("sustain_model", "live targets with travel and radius-limited explosions, the same packs for every build")
+                    w.key("sustain")
+                    w.begin_array()
+                    let measured = sebbuild.poe_sim.LayoutScores {}
+                    let cases = sebbuild.poe_sim.sustain_cases(st_spec)
+                    let passed = true
+                    for c in cases.view_of() {
+                        let result = sebbuild.poe_sim.evaluate_pack_replay(world, spec, st_spec, sr.state, c.replay)
+                        let tl = if c.replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+                        measured.observe(c, tl)
+                        let ok = c.passes(tl)
+                        if !ok && passed {
+                            passed = false
+                            sim.legality_errors.push(c.failure(tl))
+                            sim.legal = false
+                            sim.objective = 0.0
+                            any_illegal = true
+                        }
+                        w.begin_object()
+                        w.field_str("layout", c.name)
+                        w.field_str("shroud_reset", c.reset_name)
+                        w.field_i64("level", c.replay.level.to_i64())
+                        w.field_i64("targets_per_pack", c.replay.size().to_i64())
+                        w.field_i64("kills", tl.targets_killed.to_i64())
+                        w.field_i64("complete_packs", (tl.targets_killed / c.replay.size()).to_i64())
+                        w.field_i64("engage_uses", tl.engage_uses.to_i64())
+                        w.field_i64("eviscerate_uses", tl.eviscerate_uses.to_i64())
+                        w.field_i64("oom_events", tl.oom_events.to_i64())
+                        push_f64_or_zero(mut w, "effective_dps", tl.dps)
+                        push_f64_or_zero(mut w, "primary_hits_per_s", tl.hits_per_s)
+                        push_f64_or_zero(mut w, "frenzy_wait_s", tl.frenzy_wait_s)
+                        push_f64_or_zero(mut w, "min_mana_pct", tl.min_mana_pct)
+                        w.field_bool("mana_settles", tl.mana_settles)
+                        push_f64_or_zero(mut w, "min_life_pct", tl.min_life_pct)
+                        push_f64_or_zero(mut w, "duration_s", tl.duration_s)
+                        w.field_bool("life_ok", tl.life_ok && tl.self_drain_ok)
+                        w.field_bool("es_and_ward_ok", tl.es_cost_ok && tl.ward_cost_ok)
+                        w.field_bool("passed", ok)
+                        w.end_object()
+                    }
+                    w.end_array()
+                    w.field_bool("sustain_passed", passed)
+                    if passed && sim.legal {
+                        sim = sebbuild.poe_sim.score_measured_layouts(world, spec, st_spec, sr.state, measured)
+                    }
+                }
+            }
+            sebbuild.poe_sim.show_measured_damage(world, spec, st_spec, sr.state, mut sim)
+            let eval_ms = ns_to_ms(std.perf.now_ns() - t0)
+            w.field_bool("legal", sim.legal)
+            w.key("legality_errors")
+            w.begin_array()
+            for le in sim.legality_errors.view_of() {
+                w.str(le)
+            }
+            w.end_array()
+            for (key, spread) in [("clear_herald_of_plague", sim.clear_timeline.plague), ("exp_herald_of_plague", sim.exp_timeline.plague)] {
+                if spread.targets_per_poison <= 0i32 { continue }
+                w.key(key)
+                w.begin_object()
+                w.field_i64("targets_per_poison", spread.targets_per_poison.to_i64())
+                push_f64_or_zero(mut w, "base_radius_m", spread.base_radius_m)
+                push_f64_or_zero(mut w, "hinder_chance_pct", spread.hinder_chance_pct)
+                push_f64_or_zero(mut w, "more_area_pct", spread.more_area_pct)
+                push_f64_or_zero(mut w, "expected_eligible_poisons", spread.expected_eligible_poisons)
+                w.end_object()
+            }
+            if !sim.projectile_speeds.is_empty() {
+                w.key("projectile_speeds")
+                w.begin_array()
+                for speed in sim.projectile_speeds.view_of() {
+                    w.begin_object()
+                    w.field_str("skill", speed.skill)
+                    w.field_i64("skill_index", speed.skill_index.to_i64())
+                    w.field_i64("weapon_set", speed.weapon_set.to_i64())
+                    push_f64_or_zero(mut w, "from_cast_speed_pct", speed.from_cast_speed_pct)
+                    push_f64_or_zero(mut w, "speed_mult", speed.speed_mult)
+                    if speed.metres_per_second is .Some(ms) { push_f64_or_zero(mut w, "metres_per_second", ms) }
+                    w.end_object()
+                }
+                w.end_array()
+            }
+            if !sim.companion_modifiers.is_empty() {
+                w.key("companion_modifiers")
+                w.begin_array()
+                for bonus in sim.companion_modifiers.view_of() {
+                    w.begin_object()
+                    w.field_str("skill", bonus.skill)
+                    w.field_i64("skill_index", bonus.skill_index.to_i64())
+                    w.field_i64("weapon_set", bonus.weapon_set.to_i64())
+                    push_f64_or_zero(mut w, "added_evasion", bonus.added_evasion)
+                    push_f64_or_zero(mut w, "added_deflection", bonus.added_deflection)
+                    push_f64_or_zero(mut w, "damage_mult", bonus.damage_mult)
+                    push_f64_or_zero(mut w, "max_life_mult", bonus.max_life_mult)
+                    push_f64_or_zero(mut w, "increased_size_pct", bonus.increased_size_pct)
+                    w.end_object()
+                }
+                w.end_array()
+            }
+            w.key("def_ws1")
+            w.begin_object()
+            push_f64_or_zero(mut w, "effective_pool", sim.def_ws1.effective_pool)
+            push_f64_or_zero(mut w, "total_ehp", sim.def_ws1.total_ehp)
+            push_f64_or_zero(mut w, "phys_max_hit", sim.def_ws1.phys_max_hit)
+            push_f64_or_zero(mut w, "ele_max_hit", sim.def_ws1.ele_max_hit)
+            push_f64_or_zero(mut w, "chaos_max_hit", sim.def_ws1.chaos_max_hit)
+            w.end_object()
+            write_res(mut w, sim.def_ws1)
+            push_f64_or_zero(mut w, "pack_seconds", pack_seconds(world, spec, st_spec, sr.state))
+            write_costs(mut w, sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, sr.state, sr.tier))
+            push_f64_or_zero(mut w, "boss_dps", sim.boss_dps)
+            push_f64_or_zero(mut w, "clear_dps", sim.clear_dps)
+            push_f64_or_zero(mut w, "exp_clear_dps", sim.exp_clear_dps)
+            if !sim.sustain_warnings.is_empty() {
+                w.key("sustain_warnings")
+                w.begin_array()
+                for warning in sim.sustain_warnings.view_of() { w.str(warning) }
+                w.end_array()
+            }
+            push_f64_or_zero(mut w, "objective", sim.objective)
+            push_f64_or_zero(mut w, "effective_pool", sim.effective_pool)
+            push_f64_or_zero(mut w, "sim_ehp_ws1", sim.sim_ehp_ws1)
+            push_f64_or_zero(mut w, "sim_ehp_ws2", sim.sim_ehp_ws2)
+            push_f64_or_zero(mut w, "sim_ehp_min", sim.sim_ehp_min)
+            push_f64_or_zero(mut w, "phys_hit", sim.phys_hit)
+            push_f64_or_zero(mut w, "fight_ehp_ws1", sim.fight_ehp[0])
+            push_f64_or_zero(mut w, "fight_ehp_ws2", sim.fight_ehp[1])
+            w.key("charm_uses")
+            w.begin_array()
+            for tl in [sim.boss_timeline.charm_uses, sim.clear_timeline.charm_uses, sim.exp_timeline.charm_uses] {
+                w.begin_array()
+                for n in tl { w.i64(n.to_i64()) }
+                w.end_array()
+            }
+            w.end_array()
+            for (set, d) in [("ws1", sim.def_ws1.clone()), ("ws2", sim.def_ws2.clone())] {
+                push_f64_or_zero(mut w, "${set}_phys_max_hit", d.phys_max_hit)
+                push_f64_or_zero(mut w, "${set}_life", d.max_life)
+                push_f64_or_zero(mut w, "${set}_energy_shield", d.max_es)
+                push_f64_or_zero(mut w, "${set}_mana", d.max_mana)
+            }
+            push_f64_or_zero(mut w, "ws1_total_ehp", sim.def_ws1.total_ehp)
+            push_f64_or_zero(mut w, "ws2_total_ehp", sim.def_ws2.total_ehp)
+            push_f64_or_zero(mut w, "move_speed_pct", sim.move_speed_pct)
+            push_f64_or_zero(mut w, "item_rarity_pct", sim.item_rarity_pct)
+            push_f64_or_zero(mut w, "spirit_total", sim.spirit_total)
+            push_f64_or_zero(mut w, "spirit_reserved", sim.spirit_reserved)
+            push_f64_or_zero(mut w, "total_cost_div", sim.total_cost_div)
+            push_f64_or_zero(mut w, "fun_score", sim.fun_score)
+            w.field_i64("fun_criteria_met", sim.fun_criteria_met.to_i64())
+            w.field_i64("boss_oom_events", sim.boss_oom_events.to_i64())
+            w.field_i64("clear_oom_events", sim.clear_oom_events.to_i64())
+            push_f64_or_zero(mut w, "stored_boss_dps", sr.sim.boss_dps)
+            push_f64_or_zero(mut w, "stored_clear_dps", sr.sim.clear_dps)
+            push_f64_or_zero(mut w, "stored_objective", sr.sim.objective)
+            push_f64_or_zero(mut w, "eval_ms", eval_ms)
+            w.end_object()
+        }
+
+        let total_ms = ns_to_ms(std.perf.now_ns() - t_build0)
+        w.end_array()
+        let build_all_legal = compute_sim_build_all_legal(stages_evaluated, any_illegal)
+        if stages_evaluated == 0u64 {
+            all_ok = false
+            stderr_buf.push_str("Error: [${bid}] sim produced 0 stages (${res_path})\n")
+        }
+        w.field_bool("all_legal", build_all_legal)
+        push_f64_or_zero(mut w, "total_eval_ms", total_ms)
+        w.end_object()
+    }
+
+    w.end_array()
+    w.end_object()
+    let out_json = "${w.finish()}\n"
+    CmdOutput {
+        exit_code: if all_ok { 0u8 } else { 1u8 },
+        stdout: out_json,
+        stderr: stderr_buf.to_str() ?? "",
+    }
+}

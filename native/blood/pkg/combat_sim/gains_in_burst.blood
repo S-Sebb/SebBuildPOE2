@@ -1,0 +1,145 @@
+// What comes back to the character while the hits of a burst arrive.
+//
+// Averages of a long fight against the standard enemy, never the best moment of a buff.
+// PoB2 leaves recovery over time out of its EHP, so these count in the EHP of a fight only.
+// Assumption: no Ghost Shrouds or Wind Dancer stages are stored at the start, and Bleeding, Poison
+// and Ignite interrupt Recharge too, as poe2wiki.net/wiki/Energy_shield says of any loss of Life.
+namespace sebbuild.combat_sim
+
+const RECENTLY_S: f64 = 4.0
+
+@derive(Copy)
+pub struct BurstGains {
+    // For one Block. PoB2 0.28 CalcDefence.lua:3347-3351 weighs them with the Block chance.
+    pub life_per_block: f64 = 0.0,
+    pub mana_per_block: f64 = 0.0,
+    pub es_per_block: f64 = 0.0,
+    pub ward_per_block: f64 = 0.0,
+    // Energy Shield per second during the 4 seconds after a Block.
+    pub es_per_s_blocked: f64 = 0.0,
+    // Per second averaged over the fight: regeneration and Ghost Dance.
+    pub es_per_s: f64 = 0.0,
+    pub life_per_s: f64 = 0.0,
+    pub life_degen_per_s: f64 = 0.0,
+    // Energy Shield Recharge per second once it runs, and the wait for it. 0 without Recharge.
+    pub recharge_per_s: f64 = 0.0,
+    pub recharge_delay_s: f64 = 4.0,
+    // Shares Recouped as Energy Shield: of damage taken by type, of Physical damage prevented, and
+    // whatever is Recouped as Life a second time.
+    pub ele_recoup_es: f64 = 0.0,
+    pub phys_recoup_es: f64 = 0.0,
+    pub chaos_recoup_es: f64 = 0.0,
+    pub phys_prevented_es: f64 = 0.0,
+    pub life_recoup_also_es: bool = false,
+    pub blocked_recoup_mana_pct: f64 = 0.0,
+}
+
+pub fn BurstGains.any(g: BurstGains) -> bool {
+    g.life_per_block > 0.0 || g.mana_per_block > 0.0 || g.es_per_block > 0.0 || g.ward_per_block > 0.0
+        || g.es_per_s_blocked > 0.0 || g.es_per_s > 0.0 || g.life_per_s > 0.0 || g.life_degen_per_s > 0.0
+        || g.recharge_per_s > 0.0 || g.ele_recoup_es > 0.0
+        || g.phys_recoup_es > 0.0 || g.chaos_recoup_es > 0.0 || g.phys_prevented_es > 0.0 || g.blocked_recoup_mana_pct > 0.0
+}
+
+// The same gains for one attack that lands, and per second.
+@derive(Copy)
+pub struct GainRates {
+    pub life_per_hit: f64 = 0.0,
+    pub life_per_s: f64 = 0.0,
+    pub life_degen_per_s: f64 = 0.0,
+    pub es_per_hit: f64 = 0.0,
+    pub es_per_s: f64 = 0.0,
+    pub recharge_per_hit: f64 = 0.0,
+    // Recouped in the end for one attack, evenly over recoup_s (Keywords.txt:1951-1954).
+    pub life_recoup_per_hit: f64 = 0.0,
+    pub es_recoup_per_hit: f64 = 0.0,
+    pub recoup_s: f64 = 8.0,
+    pub every_s: f64 = ENEMY_ATTACK_S,   // between two attacks
+}
+
+pub fn GainRates.any_life(g: GainRates) -> bool { g.life_per_hit > 0.0 || g.life_per_s > 0.0 || g.life_degen_per_s > 0.0 || g.life_recoup_per_hit > 0.0 }
+
+// Share of everything Recouped from steady damage over t seconds that has arrived by then.
+@budget(max_heap_allocs: 0)
+pub fn recoup_arrived(t: f64, recoup_s: f64) -> f64 {
+    if t <= 0.0 { 0.0 } else if t <= recoup_s { 0.5 * t / recoup_s } else { 1.0 - 0.5 * recoup_s / t }
+}
+
+// Energy Shield Recharged for one attack that is not evaded, when such an attack costs `lost` on
+// average. Evading is no luck but a counter that lets every Nth attack through
+// (poe2wiki.net/wiki/Evasion), so the gaps are even and only a Block makes one longer. A gap never
+// gives back more than the hit before it took.
+@budget(max_heap_allocs: 0)
+pub fn recharge_per_hit(per_s: f64, delay_s: f64, evade: f64, block: f64, lost: f64, every_s: f64) -> f64 {
+    let b = std.f64.clamp(block, 0.0, 0.95)
+    if per_s <= 0.0 || lost <= 0.0 { return 0.0 }
+    let most = lost / (1.0 - b)
+    let attacks = 1.0 / std.f64.max(0.05, 1.0 - evade)
+    let whole = std.f64.floor(attacks)
+    let back = (1.0 - attacks + whole) * recharged(per_s, delay_s, whole * every_s, most) + (attacks - whole) * recharged(per_s, delay_s, (whole + 1.0) * every_s, most)
+    let share = b
+    for k in 2u64..14u64 {
+        back += share * recharged(per_s, delay_s, attacks * k.to_f64() * every_s, most)
+        share *= b
+    }
+    back * (1.0 - b) * (1.0 - b)
+}
+
+@budget(max_heap_allocs: 0)
+fn recharged(per_s: f64, delay_s: f64, gap_s: f64, most: f64) -> f64 {
+    std.f64.min(most, per_s * std.f64.max(0.0, gap_s - delay_s))
+}
+
+// Share of attacks the character evades. `unlucky` is Glancing Blows, `cap` a limit such as 50%.
+@budget(max_heap_allocs: 0)
+pub fn evade_share(evasion: f64, accuracy: f64, unlucky: bool, cap: f64) -> f64 {
+    let e = std.f64.min(cap, player_evade_chance(std.f64.max(0.0, evasion), accuracy))
+    if unlucky { e * e } else { e }
+}
+
+// Wind_Dancer.txt:20-25 & act_dex.lua (WindDancerPlayer): one stage of 10% more Evasion
+// every 1.50s (Lv1) down to 0.92s (Lv30) at -0.02s/lv, then 0.91s (Lv31) down to 0.82s (Lv40) at -0.01s/lv.
+@budget(max_heap_allocs: 0)
+pub fn wind_dancer_stages(evasion: f64, accuracy: f64, unlucky: bool, cap: f64, gem_lv: i32, every_s: f64) -> f64 {
+    let lv = std.num.clamp(gem_lv, 1i32, 40i32)
+    let every_ms = if lv <= 30i32 {
+        (1520i32 - 20i32 * lv).to_f64()
+    } else {
+        (920i32 - 10i32 * (lv - 30i32)).to_f64()
+    }
+    let every = std.f64.max(0.5, every_ms / 1000.0)
+    let counter = 0.0
+    let stages = 0.0
+    for k in 1u64..41u64 {
+        let now = std.f64.min(3.0, std.f64.floor(k.to_f64() * every_s / every))
+        let hit = std.f64.max(0.05, 1.0 - evade_share(evasion * (1.0 + 0.1 * now), accuracy, unlucky, cap))
+        if counter + hit >= 1.0 {
+            let part = (1.0 - counter) / hit
+            return (stages + part * now) / ((k - 1u64).to_f64() + part)
+        }
+        counter += hit
+        stages += now
+    }
+    3.0
+}
+
+// Ghost_Dance.txt:13-24: a Ghost Shroud every 11.7 to 10.1 s, lost to a hit, and 2% of Evasion as
+// Energy Shield per second for the 4 s after that loss.
+@budget(max_heap_allocs: 0)
+pub fn ghost_dance_es_per_s(evasion: f64, evade: f64, gem_lv: i32, cooldown_rate: f64, every_s: f64) -> f64 {
+    let every = std.f64.max(1.0, (12.1 - 0.1 * std.num.clamp(gem_lv, 1i32, 40i32).to_f64()) / std.f64.max(0.25, cooldown_rate))
+    let lost_per_s = std.f64.min(1.0 / every, (1.0 - evade) / every_s)
+    0.02 * std.f64.max(0.0, evasion) * std.f64.min(1.0, RECENTLY_S * lost_per_s)
+}
+
+// Share of the time within 4 s of a Hit, which a Blocked one is too. Hits come at even gaps.
+@budget(max_heap_allocs: 0)
+pub fn hit_recently(evade: f64, every_s: f64) -> f64 { std.f64.clamp(RECENTLY_S / every_s * (1.0 - evade), 0.0, 1.0) }
+
+// Share of the time within `window_s` of an event that each attack brings with this chance.
+@budget(max_heap_allocs: 0)
+pub fn within_window(chance: f64, window_s: f64, every_s: f64) -> f64 {
+    1.0 - std.f64.exp(window_s / every_s * std.f64.ln(std.f64.max(1e-12, 1.0 - std.f64.clamp(chance, 0.0, 1.0))))
+}
+
+fn blocked_recently(block: f64, evade: f64, every_s: f64) -> f64 { within_window(block * (1.0 - evade), RECENTLY_S, every_s) }

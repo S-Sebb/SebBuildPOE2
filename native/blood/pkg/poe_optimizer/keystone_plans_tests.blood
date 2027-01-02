@@ -1,0 +1,33 @@
+namespace sebbuild.poe_optimizer
+
+test "Plans are found by what a keystone changes, and a planned one is connected and paid for" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let ci = sebbuild.poe_types.KS_CHAOS_INOCULATION
+        // Early refunds everything, Late ten passives.
+        for at in [6u64, 8u64] {
+            let stage = spec.stages[at]
+            let prev = loaded.results.stages[at - 1u64].clone()
+            let plans = measure_keystone_plans(world, spec, stage, .Some(prev.clone()), OptimizeOptions {}, ["es"])
+            assert plans.any({ p => p.keystones.len() == 1u64 && p.keystones[0u64] == ci })
+            assert !plans.any({ p => p.keystones.contains(sebbuild.poe_types.BANNED_PASSIVE) })
+            for p in plans.view_of() { assert p.route <= points_to_move(world, stage, prev.state) || stage.max_respec_from_prev is .None }
+
+            let planned = stage.clone()
+            planned.required_keystones = [ci]
+            let evals = 0u64
+            let found = fit_planned_keystones(world, bundle, spec, planned, .Some(prev.clone()), prev.state, mut evals)
+            assert found is .Some(_)
+            let fit = found ?? prev.state
+            assert is_ci_active(fit) && finalist_tree_ok(bundle, planned, fit)
+            assert !respec_exceeded_with_csr(.Some(prev.clone()), planned, fit, bundle.csr)
+            // Without it the same build is not what was planned.
+            let without = prev.state.clone()
+            assert !is_ci_active(without) && !eval_state(world, spec, planned, without).legal
+        }
+    }
+}

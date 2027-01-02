@@ -1,0 +1,53 @@
+namespace sebbuild.poe_sim_defense
+
+fn base_drawback_ws() -> sebbuild.poe_types.ResolvedWeaponSetStats {
+    make_test_ws_stats(2000.0, 2000.0, 1000.0, 1000.0, 1000.0, 75.0, 75.0, 75.0, 50.0, 0u64)
+}
+
+test "W2-U2 drawback defense flags strictly penalize combat EHP" {
+    let ws = base_drawback_ws()
+    let base_ex = DefenseExtras.default()
+    base_ex.bare_pob = false
+    let base = compute_defense_for_ws_with(ws, 82i32, true, base_ex)
+
+    // Widow's Reign: Life lost from hits is reserved -> lower combat EHP.
+    let wr_ex = base_ex.clone()
+    wr_ex.widows_reign_damage_reserves_life = true
+    assert compute_defense_for_ws_with(ws, 82i32, true, wr_ex).total_ehp < base.total_ehp
+
+    // Cat O' Nine Tails: non-flask Life recovery capped at Low Life -> lower combat EHP.
+    let cat_ex = base_ex.clone()
+    cat_ex.low_life_non_flask_rec_cap = true
+    assert compute_defense_for_ws_with(ws, 82i32, true, cat_ex).total_ehp < base.total_ehp
+
+    // The Black Doubt: DoT bypasses ES -> lower combat EHP on ES builds.
+    let bd_ex = base_ex.clone()
+    bd_ex.dot_bypasses_es = true
+    assert compute_defense_for_ws_with(ws, 82i32, true, bd_ex).total_ehp < base.total_ehp
+
+    // Icefang Orbit / Venopuncture: self-Chill risk -> lower combat EHP.
+    let ch_ex = base_ex.clone()
+    ch_ex.self_chill_on_hit_risk = true
+    assert compute_defense_for_ws_with(ws, 82i32, true, ch_ex).total_ehp < base.total_ehp
+
+    // Redflare Conduit: self-Shock increases damage taken -> lower combat EHP & elemental max hit.
+    let rf_ex = base_ex.clone()
+    rf_ex.self_shock_inc_dmg_pct = 20.0
+    let rf = compute_defense_for_ws_with(ws, 82i32, true, rf_ex)
+    assert rf.total_ehp < base.total_ehp
+    assert rf.ele_max_hit < base.ele_max_hit
+
+    // Reins of the Lord: unreduced Corrupted Blood extra Life Loss -> lower phys max hit & EHP.
+    let rl_ex = base_ex.clone()
+    rl_ex.corrupted_blood_extra_loss_mult = 1.50
+    let rl = compute_defense_for_ws_with(ws, 82i32, true, rl_ex)
+    assert rl.total_ehp < base.total_ehp
+    assert rl.phys_max_hit < base.phys_max_hit
+
+    // Mahuxotl's Machination: +5% max res benefit AND halved ES sacrifice drawback in combat.
+    let mh_ex = base_ex.clone()
+    mh_ex.mahuxotl_everlasting_sacrifice = true
+    let mh = compute_defense_for_ws_with(ws, 82i32, true, mh_ex)
+    assert mh.total_ehp != base.total_ehp
+    assert mh.phys_max_hit < base.phys_max_hit
+}

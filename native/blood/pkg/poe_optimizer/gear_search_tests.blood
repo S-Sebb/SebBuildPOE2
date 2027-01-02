@@ -1,0 +1,246 @@
+namespace sebbuild.poe_optimizer
+
+test "gear frontier preserves the only balanced build despite a lower damage product" {
+    let base = make_test_stage_result(9i32, "Late", 1.0)
+    let specialist = GearBranch {
+        state: base.state.clone(), cost: 23.0, mobility: 0.0, errors: 0u64, changed: false,
+        gaps: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], grants: [], complete: true,
+        axes: [100.0, 100.0, 74.0], damage: 101.0 * 101.0 * 75.0,
+    }
+    let balanced = specialist.clone()
+    balanced.changed = true
+    balanced.axes = [80.0, 80.0, 100.0]
+    balanced.damage = 81.0 * 81.0 * 101.0
+    assert balanced.damage < specialist.damage
+    let pool = Vec.new<GearBranch>()
+    gear_keep(mut pool, specialist)
+    gear_keep(mut pool, balanced)
+    assert pool.len() == 2u64
+    let picks = gear_shortlist(pool.view_of(), 2u64)
+    assert picks.len() == 2u64 && picks[0u64].changed
+
+    let faster = balanced.clone()
+    faster.mobility = 44.205
+    faster.cost = 24.0
+    let moving = pool.clone()
+    gear_keep(mut moving, faster)
+    assert moving.len() == 3u64
+    assert gear_shortlist(moving.view_of(), 3u64)[2u64].mobility == 44.205
+
+    // The next slot can pay for a temporary shortfall. Another branch
+    // unlocks a skill the current bar has not yet been fitted to use.
+    let grant = specialist.clone()
+    grant.grants = ["Weapon2/Grants Skill: Level 13 Infernal Step"]
+    grant.complete = false
+    gear_keep(mut pool, grant)
+    let costly = balanced.clone()
+    costly.cost = 26.0
+    costly.gaps[0u64] = 0.04
+    costly.complete = false
+    costly.axes[1u64] = 105.0
+    costly.damage = 81.0 * 106.0 * 101.0
+    gear_keep(mut pool, costly)
+    assert gear_shortlist(pool.view_of(), 4u64).len() == 4u64
+}
+
+test "gear frontier preserves priced rare weapons for both sword classes before skill fitting" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[8u64]
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        let weapons = gear_weapon_menu(world, spec, stage, st, .Weapon1)
+        let raw = stage_rare_alternatives(world, spec, stage, st, .Weapon1, false)
+        for cls in spec.allowed_weapon_classes {
+            let fastest = 0.0
+            let crit = 0.0
+            for w in raw {
+                let .Some(id) = world.items.find_base(w.base_name) else { continue }
+                if world.items.bases[id.to_u64()].item_class != cls { continue }
+                fastest = std.f64.max(fastest, w.local.aps)
+                crit = std.f64.max(crit, w.local.crit_pct)
+            }
+            let got_speed = false
+            let got_crit = false
+            for w in weapons {
+                if w.rarity != .Rare { continue }
+                let .Some(id) = world.items.find_base(w.base_name) else { continue }
+                if world.items.bases[id.to_u64()].item_class != cls { continue }
+                assert sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, w, stage.tier) > 0.0
+                if w.local.aps >= fastest { got_speed = true }
+                if w.local.crit_pct >= crit { got_crit = true }
+            }
+            assert got_speed && got_crit
+        }
+    }
+}
+
+test "gear frontier keeps a slower high critical hit with its melee levels intact" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 1.0).state
+        let expected = synth_weapon_profile(world.items, stage, .Weapon1, "Greatsword", [], false, 4i32).get()?
+        let levels = sebbuild.poe_opt_repairs.item_global_stat(expected, sebbuild.poe_types.STAT_MELEE_GEM_LV)
+        assert levels > 0.0
+        let found = for w in gear_weapon_menu(world, spec, stage, st, .Weapon1) {
+            if w.base_name == expected.base_name && w.local.crit_pct >= expected.local.crit_pct
+                && w.local.aps >= expected.local.aps && w.local.phys_max >= expected.local.phys_max
+                && sebbuild.poe_opt_repairs.item_global_stat(w, sebbuild.poe_types.STAT_MELEE_GEM_LV) >= levels { break true }
+        } else { false }
+        assert found
+    }
+}
+
+test "gear frontier prices exact armour and shield effects and respects socket restrictions" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        spec.off_hand_classes = []
+        let stage = spec.stages[8u64]
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        let weapons = stage_rare_alternatives(world, spec, stage, st, .Weapon1, false)
+        st.items = [weapons[0u64].clone()]
+        let shields = stage_rare_alternatives(world, spec, stage, st, .Offhand1, false)
+        let found = false
+        for shield in shields.view_of() {
+            if shield.base_name != "Soaring Targe" { continue }
+            let choices = Vec.new<sebbuild.poe_types.LiteralItem>()
+            priced_socket_alternatives(world, stage, st, shield, mut choices)
+            let armour = false
+            let specific = false
+            for it in choices.view_of() {
+                assert it.augment_ids.len() == 1u64
+                let ad = world.items.augments[it.augment_ids[0u64].to_u64()]
+                let price = sebbuild.poe_economy.estimate_socketable_cost_div(world.economy, it.augments[0u64])
+                assert price.source == .Live && price.div > 0.0
+                assert ad.slot_type == "armour" || ad.slot_type == "targe"
+                if ad.name == "Greater Storm Rune" {
+                    let sid = sebbuild.poe_types.STAT_LIGHT_RES
+                    assert sebbuild.poe_opt_repairs.item_global_stat(it, sid) == sebbuild.poe_opt_repairs.item_global_stat(shield, sid) + 18.0
+                    armour = true
+                }
+                if ad.name == "Ox Idol" && ad.slot_type == "targe" { specific = true }
+            }
+            assert armour && specific
+            let blocked = Vec.new<sebbuild.poe_types.LiteralItem>()
+            priced_socket_alternatives(world, spec.stages[0u64], st, shield, mut blocked)
+            let locked = shield.clone()
+            locked.is_sanctified = true
+            priced_socket_alternatives(world, stage, st, locked, mut blocked)
+            assert blocked.is_empty()
+            found = true
+            break
+        }
+        assert found
+    }
+}
+
+test "gear frontier checks the pinned reader without removing Firedancer from game stats" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[8u64]
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        st.class_name = spec.class_name.clone()
+        st.char_lv = stage.char_lv
+        st.shared_nodes = [41263i32, 34543i32]
+        st.campaign_choices.tattoo_ngamahu = .Res
+        // Isolate the one point shortfall before the seeded notable.
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, name: "Resistance fixture", rarity: .Rare, base_name: "Gold Ring",
+            global_stats: [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 119.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+            ],
+        }]
+        assert pinned_res_gap(world, stage, st) is .None
+        st.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy, name: "Heroic Tragedy", base_name: "Timeless Jewel",
+            socket_nid: 41263i32, seed: 5847i32, leader: "Vorana",
+        }]
+        let projected = sebbuild.poe_sim.pinned_pob_elemental_res(world, st, stage)
+        assert projected[0u64] == 74.0
+        assert pinned_res_gap(world, stage, st) == .Some(0u64)
+        // The independent compatibility probe must not change subsequent
+        // game evaluations (timeless_passives_1.0.json:138-143).
+        for ws in resolve_active_ws_stats_for_state(world, spec, stage, st) {
+            assert ws.stats.get(sebbuild.poe_sim_stats.EX_RAW_FIRE_RES) == 84.0
+        }
+    }
+}
+
+test "gear frontier keeps small legal suffix tiers and respects the Mid mod limit" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let stage = sebbuild.poe_specs.chayula_dagger_spec().stages[7u64]
+        let ring = sebbuild.poe_types.LiteralItem {
+            name: "Synthesized Sapphire Ring", base_name: "Sapphire Ring",
+            rarity: .Rare, slot: .Ring2, ilvl: stage.ilvl_cap,
+        }
+        let strength = spare_suffix_items(world.items, stage, ring, sebbuild.poe_types.STAT_STR, 26.0)
+        assert !strength.is_empty()
+        let first = strength[0].0
+        assert spare_suffix_items(world.items, stage, first, sebbuild.poe_types.STAT_STR, 1.0).is_empty()
+        let chaos = spare_suffix_items(world.items, stage, first, sebbuild.poe_types.STAT_CHAOS_RES, 21.0)
+        assert !chaos.is_empty()
+        let two = chaos[0].0
+        let small = for (three, gain) in spare_suffix_items(world.items, stage, two, sebbuild.poe_types.STAT_DEX, 1.0) {
+            if gain > 13.0 { continue }
+            assert three.affixes.len() == 3u64 && three.ilvl == two.ilvl
+            assert spare_suffix_items(world.items, stage, three, sebbuild.poe_types.STAT_COLD_RES, 7.0).is_empty()
+            break true
+        } else { false }
+        assert small
+    }
+}
+
+test "pinned Bismuth floors one duplicate before caps on both weapon sets" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 1.0).state
+        st.char_lv = stage.char_lv
+        st.class_name = spec.class_name.clone()
+        st.campaign_choices.tattoo_ngamahu = .Res
+        let .Some(belt) = sebbuild.poe_opt_gear_assembly.build_unified_mageblood(world.uniques, .Chase, .Belt,
+            ["Bismuth", "Bismuth", "Diamond", "Gold"]) else { assert false; return () }
+        st.items = [belt, sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, name: "Resistance fixture", rarity: .Rare, base_name: "Gold Ring",
+            global_stats: [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 76.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 57.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 76.0 },
+            ],
+        }]
+        assert pinned_res_gap(world, stage, st) == .Some(1u64)
+        for ws in resolve_active_ws_stats_for_state(world, spec, stage, st) {
+            assert ws.res[2u64] >= 75.0 - 1e-6
+        }
+        st.items[1u64].global_stats[1u64].val = 58.0
+        assert pinned_res_gap(world, stage, st) is .None
+        let .Some(no_dupes) = sebbuild.poe_opt_gear_assembly.build_unified_mageblood(world.uniques, .Chase, .Belt,
+            ["Bismuth", "Silver", "Diamond", "Gold"]) else { assert false; return () }
+        st.items[0u64] = no_dupes
+        assert sebbuild.poe_sim.pinned_bismuth_loss(st) == 0.0
+    }
+}
+
+test "gear frontier retains affordable and resistance-preserving alternatives to the highest EHP boots" {
+    let options = [
+        BootFit { ehp: 17000.0, cost: 24.99, missing: 6.0, speed: 27.68 },
+        BootFit { ehp: 16400.0, cost: 24.88, missing: 0.0, speed: 20.96 },
+        BootFit { ehp: 15800.0, cost: 24.39, missing: 6.0, speed: 27.68 },
+        BootFit { ehp: 16100.0, cost: 24.75, missing: 6.0, speed: 34.0 },
+    ]
+    let picks = defensive_boot_indices(options)
+    assert picks.len() == 4u64
+    assert picks[0] == 0u64 && picks[1] == 1u64 && picks[2] == 2u64 && picks[3] == 3u64
+    assert defensive_boot_indices([options[0], options[0]]).len() == 1u64
+    let fallback = defensive_boot_indices([options[0], options[1], options[2],
+        BootFit { ehp: 16800.0, cost: 24.85, missing: 6.0, speed: 27.68 }])
+    assert fallback.len() == 4u64 && fallback[3] == 3u64
+}

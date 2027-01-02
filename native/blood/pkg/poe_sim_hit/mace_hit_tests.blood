@@ -1,0 +1,84 @@
+// Unit tests for Mace skill hit-template behavior: Supercharged Slam stages & quality,
+// Boneshatter quality phys multiplier, Rolling Slam stun bonus, and elemental conversions.
+namespace sebbuild.poe_sim_hit
+
+test "Supercharged Slam scales stages and gains +1 stage at 20% quality" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb,
+    )
+    let sk = make_attack_skill(100.0, 20.0)
+    sk.name = "Supercharged Slam"
+    sk.is_channelled = true
+    sk.attack_time_override_s = 0.85
+    sk.max_stages = 3i32
+    sk.more_per_stage = 0.40
+
+    let eq0 = make_eq("Supercharged Slam")
+    eq0.quality = 0i32
+    let h0 = evaluate_template_hit(build_skill_hit_template(ws, sk, eq0, [], EnemyDefenseProfile.zero()), HitDynState.default())
+    // 3 stages => 1 + (3 - 1) * 0.40 = 1.80x
+    assert approx_eq(h0.post_mit[DT_PHYS], 180.0, 1e-6)
+    assert approx_eq(h0.attack_time_s, 0.85, 1e-6)
+
+    let eq20 = make_eq("Supercharged Slam")
+    eq20.quality = 20i32
+    let h20 = evaluate_template_hit(build_skill_hit_template(ws, sk, eq20, [], EnemyDefenseProfile.zero()), HitDynState.default())
+    // 20% quality => +1 stage => 4 stages => 1 + (4 - 1) * 0.40 = 2.20x
+    assert approx_eq(h20.post_mit[DT_PHYS], 220.0, 1e-6)
+}
+
+test "Boneshatter quality, Rolling Slam stun buildup, and Forge Hammer CD speed" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb,
+    )
+    let bs = make_attack_skill(100.0, 20.0)
+    bs.name = "Boneshatter"
+    let eq_bs = make_eq("Boneshatter")
+    eq_bs.quality = 20i32
+    let h_bs = evaluate_template_hit(build_skill_hit_template(ws, bs, eq_bs, [], EnemyDefenseProfile.zero()), HitDynState.default())
+    assert approx_eq(h_bs.post_mit[DT_PHYS], 120.0, 1e-6)
+
+    let rs = make_attack_skill(100.0, 20.0)
+    rs.name = "Rolling Slam"
+    let tpl_rs = build_skill_hit_template(ws, rs, make_eq("Rolling Slam"), [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_rs.stun_buildup_more_mult, 1.5, 1e-6)
+
+    let fh = make_attack_skill(100.0, 20.0)
+    fh.name = "Forge Hammer"
+    fh.cooldown_s = 8.0
+    let eq_fh = make_eq("Forge Hammer")
+    eq_fh.quality = 20i32
+    let tpl_fh = build_skill_hit_template(ws, fh, eq_fh, [], EnemyDefenseProfile.zero())
+    // 20% quality => +10% CDR => 8.0 / 1.10
+    assert approx_eq(tpl_fh.cooldown_s, 8.0 / 1.10, 1e-6)
+}
+
+test "Volcanic Fissure 80% fire conversion and quality aftershock echo" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb,
+    )
+    let vf = make_attack_skill(100.0, 20.0)
+    vf.name = "Volcanic Fissure"
+    let opts = TemplateBuildOptions.default()
+    opts.skill_conv_phys_fire = 0.80
+    let eq0 = make_eq("Volcanic Fissure")
+    eq0.quality = 0i32
+    let h0 = evaluate_template_hit(build_skill_hit_template_with_opts(ws, vf, eq0, [], EnemyDefenseProfile.zero(), opts), HitDynState.default())
+    assert approx_eq(h0.post_mit[DT_PHYS], 20.0, 1e-6)
+    assert approx_eq(h0.post_mit[DT_FIRE], 80.0, 1e-6)
+
+    let eq20 = make_eq("Volcanic Fissure")
+    eq20.quality = 20i32
+    let tpl20 = build_skill_hit_template_with_opts(ws, vf, eq20, [], EnemyDefenseProfile.zero(), opts)
+    // 20% aftershock chance * 0.60 (-40% final) = 0.12 extra echo hit mult.
+    assert approx_eq(tpl20.echo_hit_mult, 1.12, 1e-6)
+}

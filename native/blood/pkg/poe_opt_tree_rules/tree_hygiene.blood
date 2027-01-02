@@ -1,0 +1,2189 @@
+// Bitset-backed passive tree hygiene validation, exact hygiene enforcement, WS split hygiene repair
+// (fixing W22 §4.7 dead slice sorting), unspent passive balancing/filling, shortest-path hops,
+// socket radius-jewel bonuses, and conditional hygiene repair.
+// Zero `std.Unsafe`, zero globals, pure Blood.
+namespace sebbuild.poe_opt_tree_rules
+
+// ---------------------------------------------------------------------------
+// 1. BitSet88 Tree Split State & Hygiene Helpers
+// ---------------------------------------------------------------------------
+
+pub struct TreeSplitState {
+    pub shared: sebbuild.poe_types.BitSet88,
+    pub ws1: sebbuild.poe_types.BitSet88,
+    pub ws2: sebbuild.poe_types.BitSet88,
+    pub ws3: sebbuild.poe_types.BitSet88,
+    pub disconnected: sebbuild.poe_types.BitSet88,
+    pub has_ws3: bool,
+}
+
+pub fn TreeSplitState.clone_state(s: TreeSplitState) -> TreeSplitState {
+    TreeSplitState {
+        shared: s.shared.clone(),
+        ws1: s.ws1.clone(),
+        ws2: s.ws2.clone(),
+        ws3: s.ws3.clone(),
+        disconnected: s.disconnected.clone(),
+        has_ws3: s.has_ws3,
+    }
+}
+
+priv fn bs_disjoint(a: sebbuild.poe_types.BitSet88, b: sebbuild.poe_types.BitSet88) -> bool {
+    sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(a, b)) == 0u64
+}
+
+priv fn bs_has_bit(b: sebbuild.poe_types.BitSet88, idx: i32) -> bool {
+    idx >= 0i32 && idx.to_u64() < sebbuild.poe_types.MAX_NODES && sebbuild.poe_types.BitSet88.has(b, idx.to_u64())
+}
+
+priv fn bs_clear_root(b: sebbuild.poe_types.BitSet88, root_idx: i32) -> sebbuild.poe_types.BitSet88 {
+    let out = b.clone()
+    if root_idx >= 0i32 && root_idx.to_u64() < sebbuild.poe_types.MAX_NODES {
+        sebbuild.poe_types.BitSet88.clear(mut out, root_idx.to_u64())
+    }
+    out
+}
+
+priv fn is_flag_set(csr: sebbuild.poe_types.TreeGraphCSR, idx: u64, flag: u8) -> bool {
+    idx < csr.flags.len() && (csr.flags[idx] & flag) != 0u8
+}
+
+priv fn count_sockets(csr: sebbuild.poe_types.TreeGraphCSR, bs: sebbuild.poe_types.BitSet88) -> i32 {
+    let c = 0i32
+    let idxs = sebbuild.poe_types.BitSet88.to_indices(bs)
+    for i in idxs.view_of() {
+        if is_flag_set(csr, i.to_u64(), sebbuild.poe_types.NODE_FLAG_SOCKET) {
+            c = c + 1i32
+        }
+    }
+    c
+}
+
+priv fn weight_at(weights: [f64], idx: i32) -> f64 {
+    if idx >= 0i32 && idx.to_u64() < weights.len() {
+        weights[idx.to_u64()]
+    } else {
+        0.0
+    }
+}
+
+priv fn raw_id_at(csr: sebbuild.poe_types.TreeGraphCSR, idx: i32) -> i32 {
+    if idx >= 0i32 && idx.to_u64() < csr.raw_ids.len() {
+        csr.raw_ids[idx.to_u64()]
+    } else {
+        idx
+    }
+}
+
+priv fn max_u64_3(a: u64, b: u64, c: u64) -> u64 {
+    let m = if a > b { a } else { b }
+    if c > m { c } else { m }
+}
+
+priv fn hygiene_error_mask_with_masks(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+    is_attr: [u8],
+    is_imp: [u8],
+) -> sebbuild.poe_types.BitSet88 {
+    let rep = sebbuild.poe_validators.audit_attribute_node_hygiene_with_masks(csr, alloc, is_attr, is_imp)
+    let out = sebbuild.poe_types.BitSet88.empty()
+    for n in rep.dead_end_attrs.view_of() {
+        if n >= 0i32 && n.to_u64() < sebbuild.poe_types.MAX_NODES {
+            sebbuild.poe_types.BitSet88.set(mut out, n.to_u64())
+        }
+    }
+    for n in rep.redundant_attrs.view_of() {
+        if n >= 0i32 && n.to_u64() < sebbuild.poe_types.MAX_NODES {
+            sebbuild.poe_types.BitSet88.set(mut out, n.to_u64())
+        }
+    }
+    for n in rep.zero_notable_sub_attrs.view_of() {
+        if n >= 0i32 && n.to_u64() < sebbuild.poe_types.MAX_NODES {
+            sebbuild.poe_types.BitSet88.set(mut out, n.to_u64())
+        }
+    }
+    out
+}
+
+priv fn hygiene_error_mask(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    let (is_attr, is_imp) = sebbuild.poe_validators.build_attr_imp_masks(csr)
+    hygiene_error_mask_with_masks(csr, alloc, is_attr.view_of(), is_imp.view_of())
+}
+
+priv fn hygiene_error_count_with_masks(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+    is_attr: [u8],
+    is_imp: [u8],
+) -> i32 {
+    let rep = sebbuild.poe_validators.audit_attribute_node_hygiene_with_masks(csr, alloc, is_attr, is_imp)
+    (rep.dead_end_attrs.len() + rep.redundant_attrs.len() + rep.zero_notable_sub_attrs.len()).to_i32()
+}
+
+priv fn hygiene_error_count(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+) -> i32 {
+    let (is_attr, is_imp) = sebbuild.poe_validators.build_attr_imp_masks(csr)
+    hygiene_error_count_with_masks(csr, alloc, is_attr.view_of(), is_imp.view_of())
+}
+
+priv fn hygiene_error_count_with_ws(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    ns: sebbuild.poe_types.BitSet88,
+    extra_ws_sets: [sebbuild.poe_types.BitSet88],
+) -> i32 {
+    let has_nonempty = false
+    let tot = 0i32
+    for wb in extra_ws_sets {
+        if sebbuild.poe_types.BitSet88.count(wb) > 0u64 {
+            has_nonempty = true
+            tot = tot + hygiene_error_count(csr, sebbuild.poe_types.BitSet88.or_with(ns, wb))
+        }
+    }
+    if has_nonempty { tot } else { hygiene_error_count(csr, ns) }
+}
+
+priv fn is_hygiene_clean(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: sebbuild.poe_types.BitSet88,
+) -> bool {
+    sebbuild.poe_validators.is_attribute_node_hygiene_clean(csr, alloc)
+}
+
+priv fn build_csr_flags_masks(csr: sebbuild.poe_types.TreeGraphCSR) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
+    let n_u = csr.n.to_u64()
+    let is_socket = Vec.filled<u8>(n_u, 0u8)
+    let is_attr = Vec.filled<u8>(n_u, 0u8)
+    let is_imp = Vec.filled<u8>(n_u, 0u8)
+    let is_keystone = Vec.filled<u8>(n_u, 0u8)
+    let fl_len = csr.flags.len()
+    for i in 0u64..n_u {
+        if i >= fl_len {
+            break
+        }
+        let f = csr.flags[i]
+        if (f & sebbuild.poe_types.NODE_FLAG_SOCKET) != 0u8 {
+            is_socket[i] = 1u8
+        }
+        if (f & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 {
+            is_attr[i] = 1u8
+        }
+        if (f & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 {
+            is_keystone[i] = 1u8
+        }
+        if (f & (sebbuild.poe_types.NODE_FLAG_NOTABLE
+            | sebbuild.poe_types.NODE_FLAG_KEYSTONE
+            | sebbuild.poe_types.NODE_FLAG_SOCKET
+            | sebbuild.poe_types.NODE_FLAG_IMPORTANT)) != 0u8
+        {
+            is_imp[i] = 1u8
+        }
+    }
+    (is_socket, is_attr, is_imp, is_keystone)
+}
+
+// ---------------------------------------------------------------------------
+// 2. Single-Source Validity Check (`_is_tree_split_hygiene_valid`)
+// ---------------------------------------------------------------------------
+
+/// Bitset-backed single-source validity check for budget, connectivity, WS split legality,
+/// and WS1/WS2/WS3 attribute-node hygiene.
+pub fn is_tree_split_hygiene_valid(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    st: TreeSplitState,
+    base_eff_budget: i32,
+    ws_cap: i32,
+) -> bool {
+    let disc_cnt = sebbuild.poe_types.BitSet88.count(st.disconnected).to_i32()
+    let eff_budget = if base_eff_budget > disc_cnt { base_eff_budget - disc_cnt } else { 0i32 }
+    let any_alloc = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws1),
+        sebbuild.poe_types.BitSet88.or_with(st.ws2, st.ws3),
+    )
+    if !bs_disjoint(st.disconnected, any_alloc) {
+        return false
+    }
+    let foreign = foreign_class_start_mask(csr)
+    if !bs_disjoint(any_alloc, foreign) {
+        return false
+    }
+    let sh_cnt = sebbuild.poe_types.BitSet88.count(st.shared)
+    let w1_cnt = sebbuild.poe_types.BitSet88.count(st.ws1)
+    let w2_cnt = sebbuild.poe_types.BitSet88.count(st.ws2)
+    let w3_cnt = sebbuild.poe_types.BitSet88.count(st.ws3)
+    if (sh_cnt + max_u64_3(w1_cnt, w2_cnt, w3_cnt)).to_i32() > eff_budget {
+        return false
+    }
+    if !sebbuild.poe_validators.is_connected_csr(csr, st.shared, csr.root_idx) {
+        return false
+    }
+    if w1_cnt > 0u64 || w2_cnt > 0u64 {
+        let empty_bs = sebbuild.poe_types.BitSet88.empty()
+        let errs = sebbuild.poe_validators.validate_weapon_set_split(
+            csr,
+            st.shared,
+            st.ws1,
+            st.ws2,
+            empty_bs,
+            ws_cap,
+        )
+        if errs.len() > 0u64 {
+            return false
+        }
+    }
+    if !is_hygiene_clean(csr, st.shared) {
+        return false
+    }
+    if w1_cnt > 0u64 && !is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws1)) {
+        return false
+    }
+    if w2_cnt > 0u64 && !is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws2)) {
+        return false
+    }
+    if st.has_ws3 && w3_cnt > 0u64 {
+        if w3_cnt.to_i32() > ws_cap {
+            return false
+        }
+        if !bs_disjoint(st.ws3, st.shared) || !bs_disjoint(st.ws3, st.ws1) || !bs_disjoint(st.ws3, st.ws2) {
+            return false
+        }
+        let sh_w3 = sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws3)
+        if !sebbuild.poe_validators.is_connected_csr(csr, sh_w3, csr.root_idx) {
+            return false
+        }
+        if !is_hygiene_clean(csr, sh_w3) {
+            return false
+        }
+    }
+    true
+}
+
+// ---------------------------------------------------------------------------
+// 3. Enforce Clean Hygiene (`_enforce_clean_hygiene`)
+// ---------------------------------------------------------------------------
+
+priv fn frontier_mask(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    cur: sebbuild.poe_types.BitSet88,
+    forb: sebbuild.poe_types.BitSet88,
+    max_sockets: Option<i32>,
+) -> sebbuild.poe_types.BitSet88 {
+    let cur_socks = count_sockets(csr, cur)
+    let out = sebbuild.poe_types.BitSet88.empty()
+    let anchor = cur.clone()
+    if csr.root_idx >= 0i32 && csr.root_idx < csr.n {
+        sebbuild.poe_types.BitSet88.set(mut anchor, csr.root_idx.to_u64())
+    }
+    let idxs = sebbuild.poe_types.BitSet88.to_indices(anchor)
+    for ui in idxs.view_of() {
+        let u = ui.to_u64()
+        if u + 1u64 >= csr.adj_off.len() {
+            continue
+        }
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            let nb = csr.adj_dst[ei]
+            if is_root_or_foreign_class_start(csr, nb) {
+                continue
+            }
+            let nb_u = nb.to_u64()
+            if sebbuild.poe_types.BitSet88.has(cur, nb_u) || sebbuild.poe_types.BitSet88.has(forb, nb_u) {
+                continue
+            }
+            let sock_ok = match max_sockets {
+                .Some(ms) => !is_flag_set(csr, nb_u, sebbuild.poe_types.NODE_FLAG_SOCKET) || cur_socks < ms,
+                .None => true,
+            }
+            if sock_ok {
+                sebbuild.poe_types.BitSet88.set(mut out, nb_u)
+            }
+        }
+    }
+    out
+}
+
+priv fn has_contractible_attr_chain(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    cur: sebbuild.poe_types.BitSet88,
+    req: sebbuild.poe_types.BitSet88,
+) -> bool {
+    let non_req = sebbuild.poe_types.BitSet88.and_not(cur, req)
+    let idxs = sebbuild.poe_types.BitSet88.to_indices(non_req)
+    for ui in idxs.view_of() {
+        let u = ui.to_u64()
+        if !is_flag_set(csr, u, sebbuild.poe_types.NODE_FLAG_ATTR) {
+            continue
+        }
+        if u + 1u64 >= csr.adj_off.len() {
+            continue
+        }
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            let nb = csr.adj_dst[ei]
+            if nb >= 0i32
+                && bs_has_bit(non_req, nb)
+                && is_flag_set(csr, nb.to_u64(), sebbuild.poe_types.NODE_FLAG_ATTR)
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn refill_hygiene_to_budget(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    cur_in: sebbuild.poe_types.BitSet88,
+    budget: i32,
+    weights: [f64],
+    req: sebbuild.poe_types.BitSet88,
+    forb_in: sebbuild.poe_types.BitSet88,
+    max_sockets: Option<i32>,
+    extra_ws_sets: [sebbuild.poe_types.BitSet88],
+) -> (sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88) {
+    let cur = cur_in.clone()
+    let forb = forb_in.clone()
+    let bud_u = if budget > 0i32 { budget.to_u64() } else { 0u64 }
+    let guard = 0u64
+    let max_guard = bud_u * 4u64 + 32u64
+    while sebbuild.poe_types.BitSet88.count(cur) < bud_u && guard < max_guard {
+        guard = guard + 1u64
+        let fr = frontier_mask(csr, cur, forb, max_sockets)
+        if sebbuild.poe_types.BitSet88.count(fr) == 0u64 {
+            break
+        }
+        // Step 1: best non-attribute frontier node keeping hygiene == 0.
+        let fr_idxs = sebbuild.poe_types.BitSet88.to_indices(fr)
+        let best_clean = -1i32
+        let best_clean_w: f64 = -1.0e30
+        let best_clean_rid = 0i32
+        for nb in fr_idxs.view_of() {
+            if is_flag_set(csr, nb.to_u64(), sebbuild.poe_types.NODE_FLAG_ATTR) {
+                continue
+            }
+            let trial = cur.clone()
+            sebbuild.poe_types.BitSet88.set(mut trial, nb.to_u64())
+            if hygiene_error_count_with_ws(csr, trial, extra_ws_sets) == 0i32 {
+                let w: f64 = weight_at(weights, nb)
+                let rid = raw_id_at(csr, nb)
+                if best_clean < 0i32 || w > best_clean_w || (w == best_clean_w && rid < best_clean_rid) {
+                    best_clean = nb
+                    best_clean_w = w
+                    best_clean_rid = rid
+                }
+            }
+        }
+        if best_clean >= 0i32 {
+            sebbuild.poe_types.BitSet88.set(mut cur, best_clean.to_u64())
+            continue
+        }
+        // Step 2: BFS shortest paths of length 2..min(8, rem_pts) to a clean non-attribute node.
+        let rem_pts = (bud_u - sebbuild.poe_types.BitSet88.count(cur)).to_i32()
+        let found_path = false
+        let best_path = Vec.new<i32>()
+        let best_sc: f64 = -1.0e30
+        if rem_pts >= 2i32 {
+            let max_depth: u64 = if rem_pts < 8i32 { rem_pts.to_u64() } else { 8u64 }
+            let cur_socks = count_sockets(csr, cur)
+            let q_nodes = Vec.new<i32>()
+            let q_parent = Vec.new<i32>()
+            let q_depth = Vec.new<u64>()
+            let seen = sebbuild.poe_types.BitSet88.or_with(cur, fr)
+            if csr.root_idx >= 0i32 && csr.root_idx < csr.n {
+                sebbuild.poe_types.BitSet88.set(mut seen, csr.root_idx.to_u64())
+            }
+            for fi in fr_idxs.view_of() {
+                q_nodes.push(fi)
+                q_parent.push(-1i32)
+                q_depth.push(1u64)
+            }
+            let head = 0u64
+            while head < q_nodes.len() {
+                let u = q_nodes[head]
+                let d = q_depth[head]
+                let qi = head
+                head = head + 1u64
+                let expanded_goal = false
+                if d >= 2u64 && !is_flag_set(csr, u.to_u64(), sebbuild.poe_types.NODE_FLAG_ATTR) {
+                    let goal = is_flag_set(csr, u.to_u64(), sebbuild.poe_types.NODE_FLAG_NOTABLE)
+                        || is_flag_set(csr, u.to_u64(), sebbuild.poe_types.NODE_FLAG_KEYSTONE)
+                        || is_flag_set(csr, u.to_u64(), sebbuild.poe_types.NODE_FLAG_SOCKET)
+                    if goal || d <= 3u64 {
+                        // Reconstruct path.
+                        let p = Vec.new<i32>()
+                        let trial = cur.clone()
+                        let cqi: i64 = qi.to_i64()
+                        let p_sum: f64 = 0.0
+                        while cqi >= 0i64 {
+                            let pn = q_nodes[cqi.to_u64()]
+                            p.push(pn)
+                            p_sum = p_sum + weight_at(weights, pn)
+                            sebbuild.poe_types.BitSet88.set(mut trial, pn.to_u64())
+                            cqi = q_parent[cqi.to_u64()].to_i64()
+                        }
+                        if hygiene_error_count_with_ws(csr, trial, extra_ws_sets) == 0i32 {
+                            let bonus: f64 = if goal { 5.0 } else { 0.0 }
+                            let sc_p: f64 = (p_sum + bonus) / d.to_f64()
+                            if !found_path || sc_p > best_sc {
+                                found_path = true
+                                best_sc = sc_p
+                                best_path = p
+                            }
+                            if goal {
+                                expanded_goal = true
+                            }
+                        }
+                    }
+                }
+                if !expanded_goal && d < max_depth {
+                    let u_u = u.to_u64()
+                    if u_u + 1u64 < csr.adj_off.len() {
+                        let b = csr.adj_off[u_u].to_u64()
+                        let e = csr.adj_off[u_u + 1u64].to_u64()
+                        for ei in b..e {
+                            let nb = csr.adj_dst[ei]
+                            if is_root_or_foreign_class_start(csr, nb) {
+                                continue
+                            }
+                            let nb_u = nb.to_u64()
+                            if sebbuild.poe_types.BitSet88.has(seen, nb_u) || sebbuild.poe_types.BitSet88.has(forb, nb_u) {
+                                continue
+                            }
+                            let sock_ok = match max_sockets {
+                                .Some(ms) => !is_flag_set(csr, nb_u, sebbuild.poe_types.NODE_FLAG_SOCKET) || cur_socks < ms,
+                                .None => true,
+                            }
+                            if sock_ok {
+                                sebbuild.poe_types.BitSet88.set(mut seen, nb_u)
+                                q_nodes.push(nb)
+                                q_parent.push(qi.to_i32())
+                                q_depth.push(d + 1u64)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if found_path {
+            for pn in best_path.view_of() {
+                sebbuild.poe_types.BitSet88.set(mut cur, pn.to_u64())
+            }
+            continue
+        }
+        // Step 3: Peel lowest-weight removable clean non-required node and forbid it.
+        let cur_cnt = sebbuild.poe_types.BitSet88.count(cur)
+        let req_cnt = sebbuild.poe_types.BitSet88.count(req)
+        if cur_cnt > req_cnt {
+            let non_req = sebbuild.poe_types.BitSet88.and_not(cur, req)
+            let nr_idxs = sebbuild.poe_types.BitSet88.to_indices(non_req)
+            let peel_n = -1i32
+            let peel_w: f64 = 1.0e30
+            let peel_rid = 0i32
+            for u in nr_idxs.view_of() {
+                let trial = cur.clone()
+                sebbuild.poe_types.BitSet88.clear(mut trial, u.to_u64())
+                if sebbuild.poe_validators.is_connected_csr(csr, trial, csr.root_idx)
+                    && hygiene_error_count_with_ws(csr, trial, extra_ws_sets) == 0i32
+                {
+                    let w: f64 = weight_at(weights, u)
+                    let rid = raw_id_at(csr, u)
+                    if peel_n < 0i32 || w < peel_w || (w == peel_w && rid < peel_rid) {
+                        peel_n = u
+                        peel_w = w
+                        peel_rid = rid
+                    }
+                }
+            }
+            if peel_n >= 0i32 {
+                sebbuild.poe_types.BitSet88.clear(mut cur, peel_n.to_u64())
+                sebbuild.poe_types.BitSet88.set(mut forb, peel_n.to_u64())
+                continue
+            }
+        }
+        break
+    }
+    (cur, forb)
+}
+
+/// Guarantee ZERO dead-end, redundant, or zero-notable attribute nodes (even around locked required nodes).
+/// Wraps `sebbuild.tree_engine.repair_tree_hygiene` plus trim, peel, BFS refill, and attribute-chain contraction.
+pub fn enforce_clean_hygiene(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    nodes: sebbuild.poe_types.BitSet88,
+    budget: i32,
+    weights: [f64],
+    required_nodes: sebbuild.poe_types.BitSet88,
+    forbidden_nodes: sebbuild.poe_types.BitSet88,
+    max_sockets: Option<i32>,
+    extra_ws_sets: [sebbuild.poe_types.BitSet88],
+) -> sebbuild.poe_types.BitSet88 {
+    let n_u = csr.n.to_u64()
+    if csr.n <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n || budget < 0i32 {
+        return bs_clear_root(nodes, csr.root_idx)
+    }
+    let foreign = foreign_class_start_mask(csr)
+    let req = sebbuild.poe_types.BitSet88.and_not(bs_clear_root(required_nodes, csr.root_idx), foreign)
+    let init_set = bs_clear_root(nodes, csr.root_idx)
+    let (is_socket, is_attr, is_imp, is_keystone) = build_csr_flags_masks(csr)
+
+    // Forbid every keystone not already in `nodes` or `req`, plus every foreign class start.
+    let forb = sebbuild.poe_types.BitSet88.or_with(bs_clear_root(forbidden_nodes, csr.root_idx), foreign)
+    for i in 0u64..n_u {
+        if is_keystone[i] != 0u8 && !sebbuild.poe_types.BitSet88.has(init_set, i) && !sebbuild.poe_types.BitSet88.has(req, i) {
+            sebbuild.poe_types.BitSet88.set(mut forb, i)
+        }
+    }
+    forb = sebbuild.poe_types.BitSet88.and_not(forb, req)
+
+    // Delegate primary exact repair to `sebbuild.tree_engine.repair_tree_hygiene`.
+    let alloc_in = sebbuild.poe_types.BitSet88.to_indices(init_set)
+    let req_idx = sebbuild.poe_types.BitSet88.to_indices(req)
+    let forb_idx = sebbuild.poe_types.BitSet88.to_indices(forb)
+    let max_s_i32 = match max_sockets { .Some(ms) => ms, .None => -1i32 }
+    let buf_cap = if budget > 0i32 { budget.to_u64() } else { 1u64 }
+    let out_buf = Vec.filled<i32>(buf_cap, 0i32)
+    let rep_len = sebbuild.tree_engine.repair_tree_hygiene(
+        csr.n,
+        csr.adj_off.view_of(),
+        csr.adj_dst.view_of(),
+        csr.raw_ids.view_of(),
+        is_socket.view_of(),
+        is_attr.view_of(),
+        is_imp.view_of(),
+        weights,
+        alloc_in.view_of(),
+        csr.root_idx,
+        budget,
+        req_idx.view_of(),
+        forb_idx.view_of(),
+        0i32,
+        max_s_i32,
+        csr.unlock_node.view_of(),
+        csr.unlock_off.view_of(),
+        csr.unlock_req.view_of(),
+        mut out_buf.items.slice_mut(0u64, buf_cap),
+    )
+
+    let has_extra_ws = for wb in extra_ws_sets {
+        if sebbuild.poe_types.BitSet88.count(wb) > 0u64 {
+            break true
+        }
+    } else {
+        false
+    }
+    let cur = init_set.clone()
+    if rep_len >= 0i32 {
+        let rep_bs = sebbuild.poe_types.BitSet88.empty()
+        for k in 0i32..rep_len {
+            let idx_k = out_buf[k.to_u64()]
+            if !is_root_or_foreign_class_start(csr, idx_k) && idx_k.to_u64() < sebbuild.poe_types.MAX_NODES {
+                sebbuild.poe_types.BitSet88.set(mut rep_bs, idx_k.to_u64())
+            }
+        }
+        if !has_extra_ws || hygiene_error_count_with_ws(csr, rep_bs, extra_ws_sets) <= hygiene_error_count_with_ws(csr, init_set, extra_ws_sets) {
+            cur = rep_bs
+        }
+    }
+
+    // Prune any removable forbidden non-required leaves (e.g. terminal dead keystones) even if
+    // primary repair was skipped or rejected due to extra WS sets.
+    if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(cur, forb)) > 0u64 {
+        let keep_peeling = true
+        while keep_peeling {
+            keep_peeling = false
+            let rem_forb = sebbuild.poe_types.BitSet88.and_with(cur, forb)
+            let rf_idxs = sebbuild.poe_types.BitSet88.to_indices(rem_forb)
+            for u in rf_idxs.view_of() {
+                let trial = cur.clone()
+                sebbuild.poe_types.BitSet88.clear(mut trial, u.to_u64())
+                if sebbuild.poe_validators.is_connected_csr(csr, trial, csr.root_idx) {
+                    sebbuild.poe_types.BitSet88.clear(mut cur, u.to_u64())
+                    keep_peeling = true
+                }
+            }
+        }
+    }
+
+    let bud_u = budget.to_u64()
+    // Trim excess non-required removable leaves if input/repair exceeded budget.
+    while sebbuild.poe_types.BitSet88.count(cur) > bud_u {
+        let non_req = sebbuild.poe_types.BitSet88.and_not(cur, req)
+        let nr_idxs = sebbuild.poe_types.BitSet88.to_indices(non_req)
+        let pick_any = -1i32
+        let pick_any_w: f64 = 1.0e30
+        let pick_any_rid = 0i32
+        let pick_clean = -1i32
+        let pick_clean_w: f64 = 1.0e30
+        let pick_clean_rid = 0i32
+        for u in nr_idxs.view_of() {
+            let trial = cur.clone()
+            sebbuild.poe_types.BitSet88.clear(mut trial, u.to_u64())
+            if !sebbuild.poe_validators.is_connected_csr(csr, trial, csr.root_idx) {
+                continue
+            }
+            let w: f64 = weight_at(weights, u)
+            let rid = raw_id_at(csr, u)
+            if pick_any < 0i32 || w < pick_any_w || (w == pick_any_w && rid < pick_any_rid) {
+                pick_any = u
+                pick_any_w = w
+                pick_any_rid = rid
+            }
+            if hygiene_error_count_with_ws(csr, trial, extra_ws_sets) == 0i32 {
+                if pick_clean < 0i32 || w < pick_clean_w || (w == pick_clean_w && rid < pick_clean_rid) {
+                    pick_clean = u
+                    pick_clean_w = w
+                    pick_clean_rid = rid
+                }
+            }
+        }
+        let drop_u = if pick_clean >= 0i32 { pick_clean } else { pick_any }
+        if drop_u < 0i32 {
+            break
+        }
+        sebbuild.poe_types.BitSet88.clear(mut cur, drop_u.to_u64())
+    }
+
+    // Early return if clean, exact budget, and no contractible non-required attribute chain remains.
+    if hygiene_error_count_with_ws(csr, cur, extra_ws_sets) == 0i32
+        && sebbuild.poe_types.BitSet88.count(cur) == bud_u
+        && !has_contractible_attr_chain(csr, cur, req)
+    {
+        return cur
+    }
+
+    // Iterative worst-hygiene leaf peeling.
+    let peel_max = 16u64
+    let nr_cnt = sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_not(cur, req))
+    if nr_cnt + 4u64 > peel_max {
+        peel_max = nr_cnt + 4u64
+    }
+    for _ in 0u64..peel_max {
+        let cb = hygiene_error_count_with_ws(csr, cur, extra_ws_sets)
+        if cb == 0i32 {
+            break
+        }
+        let non_req = sebbuild.poe_types.BitSet88.and_not(cur, req)
+        let nr_idxs = sebbuild.poe_types.BitSet88.to_indices(non_req)
+        let best_rem = -1i32
+        let best_rem_w: f64 = 1.0e30
+        let best_rem_rid = 0i32
+        let best_imp = -1i32
+        let best_imp_err = cb
+        let best_imp_w: f64 = 1.0e30
+        let best_imp_rid = 0i32
+        for u in nr_idxs.view_of() {
+            let trial = cur.clone()
+            sebbuild.poe_types.BitSet88.clear(mut trial, u.to_u64())
+            if !sebbuild.poe_validators.is_connected_csr(csr, trial, csr.root_idx) {
+                continue
+            }
+            let w: f64 = weight_at(weights, u)
+            let rid = raw_id_at(csr, u)
+            if best_rem < 0i32 || w < best_rem_w || (w == best_rem_w && rid < best_rem_rid) {
+                best_rem = u
+                best_rem_w = w
+                best_rem_rid = rid
+            }
+            let ne = hygiene_error_count_with_ws(csr, trial, extra_ws_sets)
+            if ne < cb {
+                if best_imp < 0i32
+                    || ne < best_imp_err
+                    || (ne == best_imp_err && (w < best_imp_w || (w == best_imp_w && rid < best_imp_rid)))
+                {
+                    best_imp = u
+                    best_imp_err = ne
+                    best_imp_w = w
+                    best_imp_rid = rid
+                }
+            }
+        }
+        let drop_u = if best_imp >= 0i32 { best_imp } else { best_rem }
+        if drop_u < 0i32 {
+            break
+        }
+        sebbuild.poe_types.BitSet88.clear(mut cur, drop_u.to_u64())
+    }
+
+    let (cur2, forb2) = refill_hygiene_to_budget(csr, cur, budget, weights, req, forb, max_sockets, extra_ws_sets)
+    cur = cur2
+    forb = forb2
+
+    // Attribute-chain contraction (up to 8 passes).
+    for _ in 0i32..8i32 {
+        let contracted = false
+        let vis_a = sebbuild.poe_types.BitSet88.empty()
+        let attr_s = sebbuild.poe_types.BitSet88.empty()
+        let non_req = sebbuild.poe_types.BitSet88.and_not(cur, req)
+        let nr_idxs = sebbuild.poe_types.BitSet88.to_indices(non_req)
+        for u in nr_idxs.view_of() {
+            if is_flag_set(csr, u.to_u64(), sebbuild.poe_types.NODE_FLAG_ATTR) {
+                sebbuild.poe_types.BitSet88.set(mut attr_s, u.to_u64())
+            }
+        }
+        let attr_idxs = sebbuild.poe_types.BitSet88.to_indices(attr_s)
+        let cur_plus_root = cur.clone()
+        sebbuild.poe_types.BitSet88.set(mut cur_plus_root, csr.root_idx.to_u64())
+        for sa in attr_idxs.view_of() {
+            if sebbuild.poe_types.BitSet88.has(vis_a, sa.to_u64()) {
+                continue
+            }
+            let comp = sebbuild.poe_types.BitSet88.empty()
+            let dq = Vec.new<i32>()
+            dq.push(sa)
+            sebbuild.poe_types.BitSet88.set(mut vis_a, sa.to_u64())
+            let head = 0u64
+            while head < dq.len() {
+                let u = dq[head]
+                head = head + 1u64
+                sebbuild.poe_types.BitSet88.set(mut comp, u.to_u64())
+                let u_u = u.to_u64()
+                if u_u + 1u64 >= csr.adj_off.len() {
+                    continue
+                }
+                let b = csr.adj_off[u_u].to_u64()
+                let e = csr.adj_off[u_u + 1u64].to_u64()
+                for ei in b..e {
+                    let nb = csr.adj_dst[ei]
+                    if nb >= 0i32 && bs_has_bit(attr_s, nb) && !bs_has_bit(vis_a, nb) {
+                        sebbuild.poe_types.BitSet88.set(mut vis_a, nb.to_u64())
+                        dq.push(nb)
+                    }
+                }
+            }
+            let comp_len = sebbuild.poe_types.BitSet88.count(comp)
+            if comp_len < 2u64 {
+                continue
+            }
+            let eps_bs = sebbuild.poe_types.BitSet88.empty()
+            let comp_idxs = sebbuild.poe_types.BitSet88.to_indices(comp)
+            for u in comp_idxs.view_of() {
+                let u_u = u.to_u64()
+                if u_u + 1u64 >= csr.adj_off.len() {
+                    continue
+                }
+                let b = csr.adj_off[u_u].to_u64()
+                let e = csr.adj_off[u_u + 1u64].to_u64()
+                for ei in b..e {
+                    let nb = csr.adj_dst[ei]
+                    if nb >= 0i32 && bs_has_bit(cur_plus_root, nb) && !bs_has_bit(comp, nb) {
+                        sebbuild.poe_types.BitSet88.set(mut eps_bs, nb.to_u64())
+                    }
+                }
+            }
+            if sebbuild.poe_types.BitSet88.count(eps_bs) != 2u64 {
+                continue
+            }
+            let eps = sebbuild.poe_types.BitSet88.to_indices(eps_bs)
+            let ep0 = eps[0u64]
+            let ep1 = eps[1u64]
+            let rem_tree = sebbuild.poe_types.BitSet88.and_not(cur, comp)
+            let base_socks = count_sockets(csr, rem_tree)
+
+            // BFS strictly shorter path from ep0 to ep1 avoiding `comp`, `forb`, and `root`.
+            let q_n = Vec.new<i32>()
+            let q_p = Vec.new<i32>()
+            let q_d = Vec.new<u64>()
+            let q_s = Vec.new<i32>()
+            let seen_sp = sebbuild.poe_types.BitSet88.empty()
+            sebbuild.poe_types.BitSet88.set(mut seen_sp, ep0.to_u64())
+            q_n.push(ep0)
+            q_p.push(-1i32)
+            q_d.push(0u64)
+            q_s.push(base_socks)
+            let found_sp = false
+            let sp_parent_qi: i64 = -1i64
+            let sp_head = 0u64
+            while sp_head < q_n.len() && !found_sp {
+                let u = q_n[sp_head]
+                let d = q_d[sp_head]
+                let cs_u = q_s[sp_head]
+                let cur_qi = sp_head
+                sp_head = sp_head + 1u64
+                if d >= comp_len {
+                    continue
+                }
+                let u_u = u.to_u64()
+                if u_u + 1u64 >= csr.adj_off.len() {
+                    continue
+                }
+                let b = csr.adj_off[u_u].to_u64()
+                let e = csr.adj_off[u_u + 1u64].to_u64()
+                for ei in b..e {
+                    let nb = csr.adj_dst[ei]
+                    if nb < 0i32 {
+                        continue
+                    }
+                    if nb == ep1 {
+                        found_sp = true
+                        sp_parent_qi = cur_qi.to_i64()
+                        break
+                    }
+                    let nb_u = nb.to_u64()
+                    if sebbuild.poe_types.BitSet88.has(seen_sp, nb_u)
+                        || sebbuild.poe_types.BitSet88.has(forb, nb_u)
+                        || sebbuild.poe_types.BitSet88.has(comp, nb_u)
+                        || is_root_or_foreign_class_start(csr, nb)
+                    {
+                        continue
+                    }
+                    let in_rem = sebbuild.poe_types.BitSet88.has(rem_tree, nb_u)
+                    let is_sk = is_flag_set(csr, nb_u, sebbuild.poe_types.NODE_FLAG_SOCKET)
+                    let sock_ok = in_rem || match max_sockets {
+                        .Some(ms) => !is_sk || cs_u < ms,
+                        .None => true,
+                    }
+                    if sock_ok {
+                        sebbuild.poe_types.BitSet88.set(mut seen_sp, nb_u)
+                        q_n.push(nb)
+                        q_p.push(cur_qi.to_i32())
+                        q_d.push(d + 1u64)
+                        q_s.push(if !in_rem && is_sk { cs_u + 1i32 } else { cs_u })
+                    }
+                }
+            }
+            if found_sp {
+                let tr = rem_tree.clone()
+                let back = sp_parent_qi
+                while back > 0i64 {
+                    let pn = q_n[back.to_u64()]
+                    sebbuild.poe_types.BitSet88.set(mut tr, pn.to_u64())
+                    back = q_p[back.to_u64()].to_i64()
+                }
+                if sebbuild.poe_validators.is_connected_csr(csr, tr, csr.root_idx)
+                    && hygiene_error_count_with_ws(csr, tr, extra_ws_sets) == 0i32
+                {
+                    cur = tr
+                    contracted = true
+                    break
+                }
+            }
+        }
+        if !contracted {
+            break
+        }
+    }
+
+    if sebbuild.poe_types.BitSet88.count(cur) < bud_u {
+        let (cur3, _) = refill_hygiene_to_budget(csr, cur, budget, weights, req, forb, max_sockets, extra_ws_sets)
+        cur = cur3
+    }
+    cur
+}
+
+// ---------------------------------------------------------------------------
+// 4. WS Split Hygiene Repair (`_repair_ws_split_hygiene`, fixes W22 §4.7)
+// ---------------------------------------------------------------------------
+
+pub struct WsSplitRespecContext {
+    pub prev_shared: sebbuild.poe_types.BitSet88,
+    pub prev_ws1: sebbuild.poe_types.BitSet88,
+    pub prev_ws2: sebbuild.poe_types.BitSet88,
+    pub prev_ws3: sebbuild.poe_types.BitSet88,
+    pub prev_disc: sebbuild.poe_types.BitSet88,
+    pub prev_asc: sebbuild.poe_types.BitSet88,
+    pub prev_travel: Vec<(i32, sebbuild.poe_types.TravelAttr)>,
+    pub max_respec: Option<i32>,
+}
+
+priv fn ws_cand_is_legal_add(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    nid: i32,
+    forb: sebbuild.poe_types.BitSet88,
+    allow_socket: bool,
+) -> bool {
+    if is_root_or_foreign_class_start(csr, nid) || bs_has_bit(forb, nid) {
+        return false
+    }
+    let u = nid.to_u64()
+    if u >= csr.flags.len() {
+        return false
+    }
+    let f = csr.flags[u]
+    if (f & (sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_ASCENDANCY)) != 0u8 {
+        return false
+    }
+    allow_socket || (f & sebbuild.poe_types.NODE_FLAG_SOCKET) == 0u8
+}
+
+// Bounded top-k selection for descending frontier priority:
+// (not is_attr, weight, raw_id) — avoids sorting unused tail elements.
+priv fn ws_frontier_top_k(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    anchor: sebbuild.poe_types.BitSet88,
+    taken: sebbuild.poe_types.BitSet88,
+    forb: sebbuild.poe_types.BitSet88,
+    weights: [f64],
+    allow_socket: bool,
+    k: u64,
+) -> Vec<i32> {
+    let cand_bs = sebbuild.poe_types.BitSet88.empty()
+    let anc_r = anchor.clone()
+    if csr.root_idx >= 0i32 && csr.root_idx < csr.n {
+        sebbuild.poe_types.BitSet88.set(mut anc_r, csr.root_idx.to_u64())
+    }
+    let anc_idxs = sebbuild.poe_types.BitSet88.to_indices(anc_r)
+    for ui in anc_idxs.view_of() {
+        let u = ui.to_u64()
+        if u + 1u64 >= csr.adj_off.len() {
+            continue
+        }
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            let nb = csr.adj_dst[ei]
+            if nb >= 0i32 && !bs_has_bit(taken, nb) && ws_cand_is_legal_add(csr, nb, forb, allow_socket) {
+                sebbuild.poe_types.BitSet88.set(mut cand_bs, nb.to_u64())
+            }
+        }
+    }
+    let cands = sebbuild.poe_types.BitSet88.to_indices(cand_bs)
+    let limit = if cands.len() < k { cands.len() } else { k }
+    // Partial selection sort only for top `limit` slots.
+    for i in 0u64..limit {
+        let best = i
+        for j in (i + 1u64)..cands.len() {
+            let a = cands[j]
+            let b = cands[best]
+            let na = !is_flag_set(csr, a.to_u64(), sebbuild.poe_types.NODE_FLAG_ATTR)
+            let nb = !is_flag_set(csr, b.to_u64(), sebbuild.poe_types.NODE_FLAG_ATTR)
+            let better = if na != nb {
+                na
+            } else {
+                let wa: f64 = weight_at(weights, a)
+                let wb: f64 = weight_at(weights, b)
+                if wa != wb { wa > wb } else { raw_id_at(csr, a) > raw_id_at(csr, b) }
+            }
+            if better {
+                best = j
+            }
+        }
+        if best != i {
+            let tmp = cands[i]
+            cands[i] = cands[best]
+            cands[best] = tmp
+        }
+    }
+    let out = Vec.with_capacity<i32>(limit)
+    for i in 0u64..limit {
+        out.push(cands[i])
+    }
+    out
+}
+
+priv fn ws_remove_before(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    bad_mask: sebbuild.poe_types.BitSet88,
+    weights: [f64],
+    a: i32,
+    b: i32,
+) -> bool {
+    let a_not_bad = !bs_has_bit(bad_mask, a)
+    let b_not_bad = !bs_has_bit(bad_mask, b)
+    if a_not_bad != b_not_bad {
+        return !a_not_bad
+    }
+    let a_not_attr = !is_flag_set(csr, a.to_u64(), sebbuild.poe_types.NODE_FLAG_ATTR)
+    let b_not_attr = !is_flag_set(csr, b.to_u64(), sebbuild.poe_types.NODE_FLAG_ATTR)
+    if a_not_attr != b_not_attr {
+        return !a_not_attr
+    }
+    let wa: f64 = weight_at(weights, a)
+    let wb: f64 = weight_at(weights, b)
+    if wa != wb {
+        return wa < wb
+    }
+    raw_id_at(csr, a) < raw_id_at(csr, b)
+}
+
+priv fn ws_rank_better(
+    new_zero: bool,
+    new_neg_err: i32,
+    new_rc_ok: bool,
+    new_neg_rc: i32,
+    new_wd: f64,
+    has_best: bool,
+    b_zero: bool,
+    b_neg_err: i32,
+    b_rc_ok: bool,
+    b_neg_rc: i32,
+    b_wd: f64,
+) -> bool {
+    if !has_best { return true }
+    if new_zero != b_zero { return new_zero }
+    if new_neg_err != b_neg_err { return new_neg_err > b_neg_err }
+    if new_rc_ok != b_rc_ok { return new_rc_ok }
+    if new_neg_rc != b_neg_rc { return new_neg_rc > b_neg_rc }
+    new_wd > b_wd
+}
+
+/// Repair WS1/WS2/WS3 attribute-node hygiene violations via minimal 1-swap moves
+/// while preserving WS split legality and respec cap.
+/// Fixes W22 §4.7 dead slice sorting: picks the single best removable `other_leaf` in O(n)
+/// instead of sorting an unused `[:6]` slice, and uses bounded partial selection for top-k lists.
+pub fn repair_ws_split_hygiene(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    sh: sebbuild.poe_types.BitSet88,
+    w1: sebbuild.poe_types.BitSet88,
+    w2: sebbuild.poe_types.BitSet88,
+    w3: sebbuild.poe_types.BitSet88,
+    eff_budget: i32,
+    ws_cap: i32,
+    weights: [f64],
+    required_sh: sebbuild.poe_types.BitSet88,
+    forbidden_base: sebbuild.poe_types.BitSet88,
+    max_sockets: Option<i32>,
+    check_ws3: bool,
+    lock_ws: bool,
+    respec_ctx: Option<WsSplitRespecContext>,
+) -> Option<(sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88)> {
+    let foreign = foreign_class_start_mask(csr)
+    let req_s = sebbuild.poe_types.BitSet88.and_not(bs_clear_root(required_sh, csr.root_idx), foreign)
+    let forb_s = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.and_not(bs_clear_root(forbidden_base, csr.root_idx), req_s),
+        foreign,
+    )
+    let cur_sh = bs_clear_root(sh, csr.root_idx)
+    let cur_w1 = sebbuild.poe_types.BitSet88.and_not(bs_clear_root(w1, csr.root_idx), cur_sh)
+    let cur_w2 = sebbuild.poe_types.BitSet88.and_not(
+        bs_clear_root(w2, csr.root_idx),
+        sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w1),
+    )
+    let cur_w3 = bs_clear_root(w3, csr.root_idx)
+
+    if !sebbuild.poe_validators.is_connected_csr(csr, cur_sh, csr.root_idx) {
+        return .None
+    }
+    let sh_c0 = sebbuild.poe_types.BitSet88.count(cur_sh)
+    let w1_c0 = sebbuild.poe_types.BitSet88.count(cur_w1)
+    let w2_c0 = sebbuild.poe_types.BitSet88.count(cur_w2)
+    let w3_c0 = sebbuild.poe_types.BitSet88.count(cur_w3)
+    if (sh_c0 + max_u64_3(w1_c0, w2_c0, w3_c0)).to_i32() > eff_budget {
+        return .None
+    }
+    if w1_c0.to_i32() > ws_cap || w2_c0.to_i32() > ws_cap || w3_c0.to_i32() > ws_cap {
+        return .None
+    }
+    if (w1_c0 > 0u64 || w2_c0 > 0u64 || w3_c0 > 0u64)
+        && sebbuild.poe_validators.validate_weapon_set_split(csr, cur_sh, cur_w1, cur_w2, cur_w3, ws_cap).len() > 0u64
+    {
+        return .None
+    }
+
+    let want_sym = w1_c0 == w2_c0
+    let allow_sock_sh = match max_sockets { .Some(ms) => ms > 0i32, .None => true }
+    let (is_attr_m, is_imp_m) = sebbuild.poe_validators.build_attr_imp_masks(csr)
+
+    for _ in 0i32..16i32 {
+        let bad1 = hygiene_error_mask_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w1), is_attr_m.view_of(), is_imp_m.view_of())
+        let bad2 = hygiene_error_mask_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w2), is_attr_m.view_of(), is_imp_m.view_of())
+        let bad3 = if check_ws3 {
+            hygiene_error_mask_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w3), is_attr_m.view_of(), is_imp_m.view_of())
+        } else {
+            sebbuild.poe_types.BitSet88.empty()
+        }
+        let cur_err = (sebbuild.poe_types.BitSet88.count(bad1)
+            + sebbuild.poe_types.BitSet88.count(bad2)
+            + sebbuild.poe_types.BitSet88.count(bad3)).to_i32()
+        if cur_err == 0i32 {
+            return .Some((cur_sh, cur_w1, cur_w2))
+        }
+        let bad_all = sebbuild.poe_types.BitSet88.or_with(bad1, sebbuild.poe_types.BitSet88.or_with(bad2, bad3))
+        let taken_all = sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_types.BitSet88.or_with(cur_sh, cur_w1),
+            sebbuild.poe_types.BitSet88.or_with(cur_w2, cur_w3),
+        )
+
+        let has_best = false
+        let b_zero = false
+        let b_neg_err = 0i32
+        let b_rc_ok = false
+        let b_neg_rc = 0i32
+        let b_wd: f64 = 0.0
+        let best_sh = cur_sh.clone()
+        let best_w1 = cur_w1.clone()
+        let best_w2 = cur_w2.clone()
+
+        // Family A: 1-swap on WS1 or WS2 + symmetric shrink onto shared.
+        if !lock_ws {
+            for side_idx in 0i32..2i32 {
+                let w_side = if side_idx == 0i32 { cur_w1 } else { cur_w2 }
+                let w_other = if side_idx == 0i32 { cur_w2 } else { cur_w1 }
+                let bad_side = if side_idx == 0i32 { bad1 } else { bad2 }
+                let bad_other = if side_idx == 0i32 { bad2 } else { bad1 }
+                if sebbuild.poe_types.BitSet88.count(w_side) == 0u64 {
+                    continue
+                }
+                let side_idxs = sebbuild.poe_types.BitSet88.to_indices(w_side)
+                let sh_or_bad = sebbuild.poe_types.BitSet88.or_with(cur_sh, bad_side)
+                let rem_prio = Vec.new<i32>()
+                for n in side_idxs.view_of() {
+                    let is_p = bs_has_bit(bad_side, n)
+                    if !is_p {
+                        let nu = n.to_u64()
+                        if nu + 1u64 < csr.adj_off.len() {
+                            let b = csr.adj_off[nu].to_u64()
+                            let e = csr.adj_off[nu + 1u64].to_u64()
+                            for ei in b..e {
+                                let nb = csr.adj_dst[ei]
+                                if nb >= 0i32 && bs_has_bit(sh_or_bad, nb) {
+                                    is_p = true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    if is_p {
+                        rem_prio.push(n)
+                    }
+                }
+                let rem_cands = if rem_prio.len() > 0u64 { rem_prio } else { side_idxs }
+                let rem_lim = if rem_cands.len() < 16u64 { rem_cands.len() } else { 16u64 }
+                // Bounded partial selection for top 16 removal candidates.
+                for i in 0u64..rem_lim {
+                    let best_i = i
+                    for j in (i + 1u64)..rem_cands.len() {
+                        if ws_remove_before(csr, bad_side, weights, rem_cands[j], rem_cands[best_i]) {
+                            best_i = j
+                        }
+                    }
+                    if best_i != i {
+                        let tmp = rem_cands[i]
+                        rem_cands[i] = rem_cands[best_i]
+                        rem_cands[best_i] = tmp
+                    }
+                }
+                let add_ws_cands = ws_frontier_top_k(
+                    csr,
+                    sebbuild.poe_types.BitSet88.or_with(cur_sh, w_side),
+                    taken_all,
+                    forb_s,
+                    weights,
+                    false,
+                    24u64,
+                )
+                // W22 §4.7 FIX: find the single best removable `other_leaf` directly in one O(n) pass
+                // (never sorts a dead `[:6]` slice only to read `[0]`).
+                let best_ov = -1i32
+                let other_idxs = sebbuild.poe_types.BitSet88.to_indices(w_other)
+                for n in other_idxs.view_of() {
+                    let oth_rem = w_other.clone()
+                    sebbuild.poe_types.BitSet88.clear(mut oth_rem, n.to_u64())
+                    let tc1 = if side_idx == 0i32 { w_side } else { oth_rem }
+                    let tc2 = if side_idx == 0i32 { oth_rem } else { w_side }
+                    if sebbuild.poe_validators.validate_weapon_set_split(csr, cur_sh, tc1, tc2, cur_w3, ws_cap).len() == 0u64 {
+                        if best_ov < 0i32 || ws_remove_before(csr, bad_other, weights, n, best_ov) {
+                            best_ov = n
+                        }
+                    }
+                }
+                let sh_add_cands = ws_frontier_top_k(csr, cur_sh, taken_all, forb_s, weights, allow_sock_sh, 12u64)
+
+                for ui in 0u64..rem_lim {
+                    let u = rem_cands[ui]
+                    let wu: f64 = weight_at(weights, u)
+                    let rem_side = w_side.clone()
+                    sebbuild.poe_types.BitSet88.clear(mut rem_side, u.to_u64())
+
+                    // Direct 1-swap on this WS side.
+                    for v in add_ws_cands.view_of() {
+                        let c_side = rem_side.clone()
+                        sebbuild.poe_types.BitSet88.set(mut c_side, v.to_u64())
+                        let c1 = if side_idx == 0i32 { c_side } else { w_other }
+                        let c2 = if side_idx == 0i32 { w_other } else { c_side }
+                        let wd: f64 = weight_at(weights, v) - wu
+                        let (ok, new_err, rc_ok, rc) = eval_ws_repair_cand(
+                            csr, cur_sh, c1, c2, cur_w3, req_s, eff_budget, ws_cap, want_sym, max_sockets, check_ws3, cur_err, respec_ctx,
+                            is_attr_m.view_of(), is_imp_m.view_of(),
+                        )
+                        if ok && ws_rank_better(new_err == 0i32, -new_err, rc_ok, -rc, wd, has_best, b_zero, b_neg_err, b_rc_ok, b_neg_rc, b_wd) {
+                            has_best = true
+                            b_zero = new_err == 0i32
+                            b_neg_err = -new_err
+                            b_rc_ok = rc_ok
+                            b_neg_rc = -rc
+                            b_wd = wd
+                            best_sh = cur_sh.clone()
+                            best_w1 = c1
+                            best_w2 = c2
+                        }
+                    }
+
+                    // Symmetric shrink by 1 onto shared (using `best_ov`).
+                    if best_ov >= 0i32 {
+                        let c_other = w_other.clone()
+                        sebbuild.poe_types.BitSet88.clear(mut c_other, best_ov.to_u64())
+                        let c1_s = if side_idx == 0i32 { rem_side } else { c_other }
+                        let c2_s = if side_idx == 0i32 { c_other } else { rem_side }
+                        let w_drop: f64 = wu + weight_at(weights, best_ov)
+                        if ws_cand_is_legal_add(csr, u, forb_s, allow_sock_sh) {
+                            let sh_p = cur_sh.clone()
+                            sebbuild.poe_types.BitSet88.set(mut sh_p, u.to_u64())
+                            let wd: f64 = wu - w_drop
+                            let (ok, new_err, rc_ok, rc) = eval_ws_repair_cand(
+                                csr, sh_p, c1_s, c2_s, cur_w3, req_s, eff_budget, ws_cap, want_sym, max_sockets, check_ws3, cur_err, respec_ctx,
+                                is_attr_m.view_of(), is_imp_m.view_of(),
+                            )
+                            if ok && ws_rank_better(new_err == 0i32, -new_err, rc_ok, -rc, wd, has_best, b_zero, b_neg_err, b_rc_ok, b_neg_rc, b_wd) {
+                                has_best = true
+                                b_zero = new_err == 0i32
+                                b_neg_err = -new_err
+                                b_rc_ok = rc_ok
+                                b_neg_rc = -rc
+                                b_wd = wd
+                                best_sh = sh_p
+                                best_w1 = c1_s.clone()
+                                best_w2 = c2_s.clone()
+                            }
+                        }
+                        for a_sh in sh_add_cands.view_of() {
+                            let sh_a = cur_sh.clone()
+                            sebbuild.poe_types.BitSet88.set(mut sh_a, a_sh.to_u64())
+                            let wd: f64 = weight_at(weights, a_sh) - w_drop
+                            let (ok, new_err, rc_ok, rc) = eval_ws_repair_cand(
+                                csr, sh_a, c1_s, c2_s, cur_w3, req_s, eff_budget, ws_cap, want_sym, max_sockets, check_ws3, cur_err, respec_ctx,
+                                is_attr_m.view_of(), is_imp_m.view_of(),
+                            )
+                            if ok && ws_rank_better(new_err == 0i32, -new_err, rc_ok, -rc, wd, has_best, b_zero, b_neg_err, b_rc_ok, b_neg_rc, b_wd) {
+                                has_best = true
+                                b_zero = new_err == 0i32
+                                b_neg_err = -new_err
+                                b_rc_ok = rc_ok
+                                b_neg_rc = -rc
+                                b_wd = wd
+                                best_sh = sh_a
+                                best_w1 = c1_s.clone()
+                                best_w2 = c2_s.clone()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Family B: 1-swap in `shared - req_s` (bounded partial selection for top 48).
+        let sh_unlocked = sebbuild.poe_types.BitSet88.and_not(cur_sh, req_s)
+        let rem_sh_cands = sebbuild.poe_types.BitSet88.to_indices(sh_unlocked)
+        let ws_or_bad = sebbuild.poe_types.BitSet88.or_with(bad_all, sebbuild.poe_types.BitSet88.or_with(cur_w1, cur_w2))
+        let rem_prio_mask = sebbuild.poe_types.BitSet88.empty()
+        for n in rem_sh_cands.view_of() {
+            let is_p = bs_has_bit(bad_all, n)
+            if !is_p {
+                let nu = n.to_u64()
+                if nu + 1u64 < csr.adj_off.len() {
+                    let b = csr.adj_off[nu].to_u64()
+                    let e = csr.adj_off[nu + 1u64].to_u64()
+                    for ei in b..e {
+                        let nb = csr.adj_dst[ei]
+                        if nb >= 0i32 && bs_has_bit(ws_or_bad, nb) {
+                            is_p = true
+                            break
+                        }
+                    }
+                }
+            }
+            if is_p {
+                sebbuild.poe_types.BitSet88.set(mut rem_prio_mask, n.to_u64())
+            }
+        }
+        let sh_lim = if rem_sh_cands.len() < 48u64 { rem_sh_cands.len() } else { 48u64 }
+        for i in 0u64..sh_lim {
+            let best_i = i
+            for j in (i + 1u64)..rem_sh_cands.len() {
+                let a = rem_sh_cands[j]
+                let b = rem_sh_cands[best_i]
+                let a_bad = bs_has_bit(bad_all, a)
+                let b_bad = bs_has_bit(bad_all, b)
+                let better = if a_bad != b_bad {
+                    a_bad
+                } else {
+                    let a_pr = bs_has_bit(rem_prio_mask, a)
+                    let b_pr = bs_has_bit(rem_prio_mask, b)
+                    if a_pr != b_pr {
+                        a_pr
+                    } else {
+                        ws_remove_before(csr, bad_all, weights, a, b)
+                    }
+                }
+                if better {
+                    best_i = j
+                }
+            }
+            if best_i != i {
+                let tmp = rem_sh_cands[i]
+                rem_sh_cands[i] = rem_sh_cands[best_i]
+                rem_sh_cands[best_i] = tmp
+            }
+        }
+        let add_sh_cands = ws_frontier_top_k(csr, cur_sh, taken_all, forb_s, weights, allow_sock_sh, 24u64)
+        for ui in 0u64..sh_lim {
+            let u = rem_sh_cands[ui]
+            let cs_rem = cur_sh.clone()
+            sebbuild.poe_types.BitSet88.clear(mut cs_rem, u.to_u64())
+            if !sebbuild.poe_validators.is_connected_csr(csr, cs_rem, csr.root_idx) {
+                continue
+            }
+            let wu: f64 = weight_at(weights, u)
+            for v in add_sh_cands.view_of() {
+                let cs_try = cs_rem.clone()
+                sebbuild.poe_types.BitSet88.set(mut cs_try, v.to_u64())
+                let wd: f64 = weight_at(weights, v) - wu
+                let (ok, new_err, rc_ok, rc) = eval_ws_repair_cand(
+                    csr, cs_try, cur_w1, cur_w2, cur_w3, req_s, eff_budget, ws_cap, want_sym, max_sockets, check_ws3, cur_err, respec_ctx,
+                    is_attr_m.view_of(), is_imp_m.view_of(),
+                )
+                if ok && ws_rank_better(new_err == 0i32, -new_err, rc_ok, -rc, wd, has_best, b_zero, b_neg_err, b_rc_ok, b_neg_rc, b_wd) {
+                    has_best = true
+                    b_zero = new_err == 0i32
+                    b_neg_err = -new_err
+                    b_rc_ok = rc_ok
+                    b_neg_rc = -rc
+                    b_wd = wd
+                    best_sh = cs_try
+                    best_w1 = cur_w1.clone()
+                    best_w2 = cur_w2.clone()
+                }
+            }
+        }
+
+        if !has_best {
+            return .None
+        }
+        cur_sh = best_sh
+        cur_w1 = best_w1
+        cur_w2 = best_w2
+    }
+    .None
+}
+
+priv fn eval_ws_repair_cand(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    cs: sebbuild.poe_types.BitSet88,
+    c1: sebbuild.poe_types.BitSet88,
+    c2: sebbuild.poe_types.BitSet88,
+    cur_w3: sebbuild.poe_types.BitSet88,
+    req_s: sebbuild.poe_types.BitSet88,
+    eff_budget: i32,
+    ws_cap: i32,
+    want_sym: bool,
+    max_sockets: Option<i32>,
+    check_ws3: bool,
+    cur_err: i32,
+    respec_ctx: Option<WsSplitRespecContext>,
+    is_attr: [u8],
+    is_imp: [u8],
+) -> (bool, i32, bool, i32) {
+    if !sebbuild.poe_types.BitSet88.is_subset_of(req_s, cs) {
+        return (false, 0i32, false, 0i32)
+    }
+    let sc = sebbuild.poe_types.BitSet88.count(cs)
+    let c1c = sebbuild.poe_types.BitSet88.count(c1)
+    let c2c = sebbuild.poe_types.BitSet88.count(c2)
+    let c3c = sebbuild.poe_types.BitSet88.count(cur_w3)
+    if (sc + max_u64_3(c1c, c2c, c3c)).to_i32() > eff_budget {
+        return (false, 0i32, false, 0i32)
+    }
+    if c1c.to_i32() > ws_cap || c2c.to_i32() > ws_cap || c3c.to_i32() > ws_cap {
+        return (false, 0i32, false, 0i32)
+    }
+    if want_sym && c1c != c2c {
+        return (false, 0i32, false, 0i32)
+    }
+    if !bs_disjoint(cs, c1) || !bs_disjoint(cs, c2) || !bs_disjoint(c1, c2)
+        || !bs_disjoint(cs, cur_w3) || !bs_disjoint(c1, cur_w3) || !bs_disjoint(c2, cur_w3)
+    {
+        return (false, 0i32, false, 0i32)
+    }
+    match max_sockets {
+        .Some(ms) => {
+            let u12 = sebbuild.poe_types.BitSet88.or_with(cs, sebbuild.poe_types.BitSet88.or_with(c1, c2))
+            if count_sockets(csr, u12) > ms {
+                return (false, 0i32, false, 0i32)
+            }
+        }
+        .None => {}
+    }
+    if !sebbuild.poe_validators.is_connected_csr(csr, cs, csr.root_idx) {
+        return (false, 0i32, false, 0i32)
+    }
+    if (c1c > 0u64 || c2c > 0u64 || c3c > 0u64)
+        && sebbuild.poe_validators.validate_weapon_set_split(csr, cs, c1, c2, cur_w3, ws_cap).len() > 0u64
+    {
+        return (false, 0i32, false, 0i32)
+    }
+    let e1 = hygiene_error_count_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cs, c1), is_attr, is_imp)
+    let e2 = hygiene_error_count_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cs, c2), is_attr, is_imp)
+    let e3 = if check_ws3 { hygiene_error_count_with_masks(csr, sebbuild.poe_types.BitSet88.or_with(cs, cur_w3), is_attr, is_imp) } else { 0i32 }
+    let new_err = e1 + e2 + e3
+    if new_err >= cur_err {
+        return (false, 0i32, false, 0i32)
+    }
+    let (rc_ok, rc) = match respec_ctx {
+        .None => (true, 0i32),
+        .Some(rctx) => {
+            let empty_disc = sebbuild.poe_types.BitSet88.empty()
+            let r = total_stage_respec(
+                rctx.prev_shared,
+                rctx.prev_ws1,
+                rctx.prev_ws2,
+                rctx.prev_ws3,
+                rctx.prev_disc,
+                rctx.prev_asc,
+                rctx.prev_travel.view_of(),
+                cs,
+                c1,
+                c2,
+                cur_w3,
+                empty_disc,
+                rctx.prev_asc,
+                rctx.prev_travel.view_of(),
+            )
+            let ok_r = match rctx.max_respec { .Some(mr) => r <= mr, .None => true }
+            (ok_r, r)
+        }
+    }
+    (true, new_err, rc_ok, rc)
+}
+
+// ---------------------------------------------------------------------------
+// 6. Socket Radius Jewel Bonuses (`_compute_socket_radius_bonuses`)
+// ---------------------------------------------------------------------------
+
+/// Compute dimensionless per-socket radius-jewel value bonuses reusing a prebuilt `raw_id_to_idx` map.
+pub fn compute_socket_radius_bonuses_with_map(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    node_weights: [f64],
+    forbidden: sebbuild.poe_types.BitSet88,
+    asc_id: str,
+    is_act1: bool,
+    is_late_or_chase: bool,
+    equipped_radius_socket_raw_ids: [i32],
+    raw_to_csr: std.Map<i32, i32>,
+) -> Vec<(i32, f64)> {
+    let out = Vec.new<(i32, f64)>()
+    if is_act1 {
+        return out
+    }
+    if !is_late_or_chase && equipped_radius_socket_raw_ids.len() == 0u64 {
+        return out
+    }
+    let empty_mask = sebbuild.poe_types.BitSet88.empty()
+    let n_u = csr.n.to_u64()
+    let sock_raws = Vec.new<i32>()
+    let sock_scores = Vec.new<f64>()
+    let max_raw: f64 = 0.0
+    for i in 0u64..n_u {
+        if !is_flag_set(csr, i, sebbuild.poe_types.NODE_FLAG_SOCKET) {
+            continue
+        }
+        if sebbuild.poe_types.BitSet88.has(forbidden, i) {
+            continue
+        }
+        let s_raw = csr.raw_ids[i]
+        if !geom.is_regular_jewel_socket(s_raw) {
+            continue
+        }
+        let in_rad_geo = geom.nodes_in_circle_mask(
+            s_raw,
+            .Medium,
+            true,
+            false,
+            true,
+            false,
+            false,
+            false,
+            asc_id,
+            empty_mask,
+            false,
+            empty_mask,
+        )
+        let in_rad_raw = geom.mask_to_raw_ids(in_rad_geo)
+        let sc: f64 = 0.0
+        for u_raw in in_rad_raw.view_of() {
+            match raw_to_csr.lookup(u_raw) {
+                .Some(ci) => {
+                    let cu = ci.to_u64()
+                    if sebbuild.poe_types.BitSet88.has(forbidden, cu) {
+                        continue
+                    }
+                    let w_u: f64 = weight_at(node_weights, ci)
+                    if w_u <= 0.0 {
+                        continue
+                    }
+                    let is_not = is_flag_set(csr, cu, sebbuild.poe_types.NODE_FLAG_NOTABLE)
+                    let mult: f64 = if is_not { 1.0 } else { 0.25 }
+                    sc = sc + mult * w_u
+                }
+                .None => {}
+            }
+        }
+        sock_raws.push(s_raw)
+        sock_scores.push(sc)
+        if sc > max_raw {
+            max_raw = sc
+        }
+    }
+    for si in 0u64..sock_raws.len() {
+        let s_raw = sock_raws[si]
+        let sc: f64 = sock_scores[si]
+        let b_val: f64 = if max_raw > 1.0e-9 { 0.04 * (sc / max_raw) } else { 0.0 }
+        if contains_i32(equipped_radius_socket_raw_ids, s_raw) {
+            b_val = b_val + 0.015
+        }
+        if b_val > 1.0e-6 {
+            let rounded: f64 = sebbuild.poe_types.lua_round_dec(b_val, 6i32)
+            out.push((s_raw, rounded))
+        }
+    }
+    out
+}
+
+/// Compute dimensionless per-socket radius-jewel value bonuses for tree solving.
+/// Max normalized base bonus is `+0.04`, plus `+0.015` when a radius jewel is already equipped
+/// in that socket. Returns empty in Act 1 or when `!is_late_or_chase` with no equipped radius jewel.
+pub fn compute_socket_radius_bonuses(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    node_weights: [f64],
+    forbidden: sebbuild.poe_types.BitSet88,
+    asc_id: str,
+    is_act1: bool,
+    is_late_or_chase: bool,
+    equipped_radius_socket_raw_ids: [i32],
+) -> Vec<(i32, f64)> {
+    if is_act1 || (!is_late_or_chase && equipped_radius_socket_raw_ids.len() == 0u64) {
+        return Vec.new<(i32, f64)>()
+    }
+    let n_u = csr.n.to_u64()
+    let raw_to_csr = std.Map.with_capacity<i32, i32>(n_u + 16u64)
+    for i in 0u64..n_u {
+        raw_to_csr.insert(csr.raw_ids[i], i.to_i32())
+    }
+    compute_socket_radius_bonuses_with_map(
+        csr,
+        geom,
+        node_weights,
+        forbidden,
+        asc_id,
+        is_act1,
+        is_late_or_chase,
+        equipped_radius_socket_raw_ids,
+        raw_to_csr,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// 7. Fill Unspent Passives (`_fill_unspent_passives`, tree-level core)
+// ---------------------------------------------------------------------------
+
+pub struct FillUnspentResult {
+    pub state: TreeSplitState,
+    pub changed: bool,
+}
+
+priv fn build_fill_forbidden(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    dead_arch: sebbuild.poe_types.BitSet88,
+    banned_keystones: sebbuild.poe_types.BitSet88,
+    occupied: sebbuild.poe_types.BitSet88,
+    is_act1: bool,
+    ci_raw_idx: i32,
+    sh: sebbuild.poe_types.BitSet88,
+    ci_incompat: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    let forb = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(banned_keystones, dead_arch),
+        sebbuild.poe_types.BitSet88.or_with(occupied, foreign_class_start_mask(csr)),
+    )
+    if is_act1 {
+        let n_u = csr.n.to_u64()
+        for i in 0u64..n_u {
+            if is_flag_set(csr, i, sebbuild.poe_types.NODE_FLAG_SOCKET) {
+                sebbuild.poe_types.BitSet88.set(mut forb, i)
+            }
+        }
+    }
+    if ci_raw_idx >= 0i32 && bs_has_bit(sh, ci_raw_idx) {
+        forb = sebbuild.poe_types.BitSet88.or_with(forb, ci_incompat)
+    }
+    forb
+}
+
+priv fn is_legal_fill_node(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    idx: i32,
+    is_act1: bool,
+) -> bool {
+    if is_root_or_foreign_class_start(csr, idx) {
+        return false
+    }
+    let u = idx.to_u64()
+    if u >= csr.flags.len() {
+        return false
+    }
+    let f = csr.flags[u]
+    if (f & (sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_ASCENDANCY)) != 0u8 {
+        return false
+    }
+    if is_act1 && (f & sebbuild.poe_types.NODE_FLAG_SOCKET) != 0u8 {
+        return false
+    }
+    true
+}
+
+/// Balance asymmetric WS sides and fill unspent connected shared passives up to `eff_budget`
+/// while preserving attribute-node hygiene.
+pub fn fill_unspent_passives(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    st: TreeSplitState,
+    eff_budget: i32,
+    weights: [f64],
+    dead_arch: sebbuild.poe_types.BitSet88,
+    banned_keystones: sebbuild.poe_types.BitSet88,
+    ci_idx: i32,
+    ci_incompat: sebbuild.poe_types.BitSet88,
+    is_act1: bool,
+) -> FillUnspentResult {
+    let cur = TreeSplitState.clone_state(st)
+    let disc_cnt = sebbuild.poe_types.BitSet88.count(cur.disconnected)
+    let w1_cnt = sebbuild.poe_types.BitSet88.count(cur.ws1)
+    let w2_cnt = sebbuild.poe_types.BitSet88.count(cur.ws2)
+    let w3_cnt = sebbuild.poe_types.BitSet88.count(cur.ws3)
+    let sh_cnt = sebbuild.poe_types.BitSet88.count(cur.shared)
+    let ws_max = max_u64_3(w1_cnt, w2_cnt, w3_cnt)
+    let ws_min = if w1_cnt < w2_cnt { w1_cnt } else { w2_cnt }
+    let tot_min = sh_cnt + disc_cnt + ws_min
+    let bud_u = if eff_budget > 0i32 { eff_budget.to_u64() } else { 0u64 }
+    if tot_min >= bud_u && ws_min == ws_max {
+        return FillUnspentResult { state: cur, changed: false }
+    }
+
+    let changed = false
+    // Step 1: Balance asymmetric WS1 vs WS2 first.
+    if w1_cnt != w2_cnt {
+        let short_is_ws1 = w1_cnt < w2_cnt
+        let short_tgt = if w1_cnt > w2_cnt { w1_cnt } else { w2_cnt }
+        let cur_short = if short_is_ws1 { cur.ws1.clone() } else { cur.ws2.clone() }
+        let other = if short_is_ws1 { cur.ws2.clone() } else { cur.ws1.clone() }
+        let occ = sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_types.BitSet88.or_with(cur.shared, other),
+            sebbuild.poe_types.BitSet88.or_with(cur.ws3, cur.disconnected),
+        )
+        let forb_bal = build_fill_forbidden(csr, dead_arch, banned_keystones, occ, is_act1, ci_idx, cur.shared, ci_incompat)
+        while sebbuild.poe_types.BitSet88.count(cur_short) < short_tgt {
+            let anchor = sebbuild.poe_types.BitSet88.or_with(cur.shared, cur_short)
+            let fr_bs = sebbuild.poe_types.BitSet88.empty()
+            let anc_idxs = sebbuild.poe_types.BitSet88.to_indices(anchor)
+            for ui in anc_idxs.view_of() {
+                let u = ui.to_u64()
+                if u + 1u64 >= csr.adj_off.len() { continue }
+                let b = csr.adj_off[u].to_u64()
+                let e = csr.adj_off[u + 1u64].to_u64()
+                for ei in b..e {
+                    let nb = csr.adj_dst[ei]
+                    if nb >= 0i32
+                        && !bs_has_bit(cur_short, nb)
+                        && !bs_has_bit(forb_bal, nb)
+                        && is_legal_fill_node(csr, nb, is_act1)
+                        && !is_flag_set(csr, nb.to_u64(), sebbuild.poe_types.NODE_FLAG_SOCKET)
+                    {
+                        sebbuild.poe_types.BitSet88.set(mut fr_bs, nb.to_u64())
+                    }
+                }
+            }
+            if sebbuild.poe_types.BitSet88.count(fr_bs) == 0u64 {
+                break
+            }
+            let fr_cands = sebbuild.poe_types.BitSet88.to_indices(fr_bs)
+            let best_pick = -1i32
+            let best_w: f64 = -1.0e30
+            for nb in fr_cands.view_of() {
+                let trial = anchor.clone()
+                sebbuild.poe_types.BitSet88.set(mut trial, nb.to_u64())
+                if is_hygiene_clean(csr, trial) {
+                    let w: f64 = weight_at(weights, nb)
+                    if best_pick < 0i32 || w > best_w {
+                        best_pick = nb
+                        best_w = w
+                    }
+                }
+            }
+            if best_pick < 0i32 {
+                break
+            }
+            sebbuild.poe_types.BitSet88.set(mut cur_short, best_pick.to_u64())
+            changed = true
+        }
+        // Bulk fallback if greedy balancing left points short.
+        if sebbuild.poe_types.BitSet88.count(cur_short) < short_tgt {
+            let req_all = sebbuild.poe_types.BitSet88.or_with(cur.shared, cur_short)
+            let bulk_all = enforce_clean_hygiene(
+                csr,
+                req_all,
+                (sebbuild.poe_types.BitSet88.count(cur.shared) + short_tgt).to_i32(),
+                weights,
+                req_all,
+                forb_bal,
+                .Some(0i32),
+                [],
+            )
+            let bulk_ws = sebbuild.poe_types.BitSet88.and_not(bulk_all, cur.shared)
+            if sebbuild.poe_types.BitSet88.count(bulk_ws) > sebbuild.poe_types.BitSet88.count(cur_short)
+                && is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(cur.shared, bulk_ws))
+            {
+                cur_short = bulk_ws
+                changed = true
+            }
+        }
+        if short_is_ws1 {
+            cur.ws1 = cur_short
+        } else {
+            cur.ws2 = cur_short
+        }
+    }
+
+    // Step 2: Fill shared backbone up to eff_budget - disconnected - ws_max.
+    w1_cnt = sebbuild.poe_types.BitSet88.count(cur.ws1)
+    w2_cnt = sebbuild.poe_types.BitSet88.count(cur.ws2)
+    w3_cnt = sebbuild.poe_types.BitSet88.count(cur.ws3)
+    ws_max = max_u64_3(w1_cnt, w2_cnt, w3_cnt)
+    sh_cnt = sebbuild.poe_types.BitSet88.count(cur.shared)
+    if sh_cnt + disc_cnt + ws_max >= bud_u {
+        return FillUnspentResult { state: cur, changed }
+    }
+    let target_sh = bud_u - disc_cnt - ws_max
+    if target_sh < sh_cnt {
+        target_sh = sh_cnt
+    }
+    let occ_sh = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(cur.ws1, cur.ws2),
+        sebbuild.poe_types.BitSet88.or_with(cur.ws3, cur.disconnected),
+    )
+    let forb_fill = sebbuild.poe_types.BitSet88.and_not(
+        build_fill_forbidden(csr, dead_arch, banned_keystones, occ_sh, is_act1, ci_idx, cur.shared, ci_incompat),
+        cur.shared,
+    )
+    while sebbuild.poe_types.BitSet88.count(cur.shared) < target_sh {
+        let fr_bs = sebbuild.poe_types.BitSet88.empty()
+        let sh_idxs = sebbuild.poe_types.BitSet88.to_indices(cur.shared)
+        for ui in sh_idxs.view_of() {
+            let u = ui.to_u64()
+            if u + 1u64 >= csr.adj_off.len() { continue }
+            let b = csr.adj_off[u].to_u64()
+            let e = csr.adj_off[u + 1u64].to_u64()
+            for ei in b..e {
+                let nb = csr.adj_dst[ei]
+                if nb >= 0i32
+                    && !bs_has_bit(cur.shared, nb)
+                    && !bs_has_bit(forb_fill, nb)
+                    && is_legal_fill_node(csr, nb, is_act1)
+                {
+                    sebbuild.poe_types.BitSet88.set(mut fr_bs, nb.to_u64())
+                }
+            }
+        }
+        if sebbuild.poe_types.BitSet88.count(fr_bs) == 0u64 {
+            break
+        }
+        let fr_cands = sebbuild.poe_types.BitSet88.to_indices(fr_bs)
+        let best_pick = -1i32
+        let best_w: f64 = -1.0e30
+        for nb in fr_cands.view_of() {
+            let nxt = cur.shared.clone()
+            sebbuild.poe_types.BitSet88.set(mut nxt, nb.to_u64())
+            let ok_h = is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(nxt, cur.ws1))
+                && is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(nxt, cur.ws2))
+                && (!cur.has_ws3 || is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(nxt, cur.ws3)))
+            if ok_h {
+                let w: f64 = weight_at(weights, nb)
+                if best_pick < 0i32 || w > best_w {
+                    best_pick = nb
+                    best_w = w
+                }
+            }
+        }
+        if best_pick < 0i32 {
+            break
+        }
+        sebbuild.poe_types.BitSet88.set(mut cur.shared, best_pick.to_u64())
+        changed = true
+    }
+
+    if sebbuild.poe_types.BitSet88.count(cur.shared) < target_sh {
+        let extra = Vec.new<sebbuild.poe_types.BitSet88>()
+        if sebbuild.poe_types.BitSet88.count(cur.ws1) > 0u64 { extra.push(cur.ws1.clone()) }
+        if sebbuild.poe_types.BitSet88.count(cur.ws2) > 0u64 { extra.push(cur.ws2.clone()) }
+        if cur.has_ws3 && sebbuild.poe_types.BitSet88.count(cur.ws3) > 0u64 { extra.push(cur.ws3.clone()) }
+        let filled = enforce_clean_hygiene(
+            csr,
+            cur.shared,
+            target_sh.to_i32(),
+            weights,
+            cur.shared,
+            forb_fill,
+            if is_act1 { .Some(0i32) } else { .None },
+            extra.view_of(),
+        )
+        if sebbuild.poe_types.BitSet88.count(filled) > sebbuild.poe_types.BitSet88.count(cur.shared)
+            && is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(filled, cur.ws1))
+            && is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(filled, cur.ws2))
+            && (!cur.has_ws3 || is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(filled, cur.ws3)))
+        {
+            cur.shared = filled
+            changed = true
+        }
+    }
+    FillUnspentResult { state: cur, changed }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Conditional Tree Hygiene Repair (`_repair_tree_hygiene_if_needed`)
+// ---------------------------------------------------------------------------
+
+pub struct RepairHygieneResult {
+    pub state: TreeSplitState,
+    pub repaired: bool,
+}
+
+priv fn trim_ws_to_cap(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    ws: sebbuild.poe_types.BitSet88,
+    dead: sebbuild.poe_types.BitSet88,
+    ws_cap: i32,
+) -> sebbuild.poe_types.BitSet88 {
+    let alive = sebbuild.poe_types.BitSet88.and_not(ws, dead)
+    let idxs = sebbuild.poe_types.BitSet88.to_indices(alive)
+    let cap_u = if ws_cap > 0i32 { ws_cap.to_u64() } else { 0u64 }
+    let out = sebbuild.poe_types.BitSet88.empty()
+    let take = if idxs.len() < cap_u { idxs.len() } else { cap_u }
+    for i in 0u64..take {
+        let idx = idxs[i]
+        if !is_root_or_foreign_class_start(csr, idx) {
+            sebbuild.poe_types.BitSet88.set(mut out, idx.to_u64())
+        }
+    }
+    out
+}
+
+priv fn connected_component_from_root(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    nodes: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    let cc = sebbuild.poe_types.BitSet88.empty()
+    if csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return cc
+    }
+    let root_u = csr.root_idx.to_u64()
+    let q = Vec.new<u64>()
+    q.push(root_u)
+    let head = 0u64
+    while head < q.len() {
+        let u = q[head]
+        head = head + 1u64
+        if u + 1u64 >= csr.adj_off.len() { continue }
+        let b = csr.adj_off[u].to_u64()
+        let e = csr.adj_off[u + 1u64].to_u64()
+        for ei in b..e {
+            let nb = csr.adj_dst[ei]
+            if nb >= 0i32 && !is_foreign_class_start_idx(csr, nb) && bs_has_bit(nodes, nb) && !bs_has_bit(cc, nb) {
+                sebbuild.poe_types.BitSet88.set(mut cc, nb.to_u64())
+                q.push(nb.to_u64())
+            }
+        }
+    }
+    cc
+}
+
+/// Conditional hygiene and dead-node repair.
+/// Returns `repaired: false` immediately when the tree split is already legal & hygiene-clean
+/// and no strippable dead nodes remain.
+pub fn repair_tree_hygiene_if_needed(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    st: TreeSplitState,
+    base_eff_budget: i32,
+    ws_cap: i32,
+    weights: [f64],
+    dead_arch: sebbuild.poe_types.BitSet88,
+    banned_keystones: sebbuild.poe_types.BitSet88,
+    required_sockets: sebbuild.poe_types.BitSet88,
+    ci_idx: i32,
+    ci_incompat: sebbuild.poe_types.BitSet88,
+    is_act1: bool,
+    strip_dead: bool,
+    respec_ctx: Option<WsSplitRespecContext>,
+) -> RepairHygieneResult {
+    let foreign_mask = foreign_class_start_mask(csr)
+    let dead_fin = if strip_dead {
+        sebbuild.poe_types.BitSet88.or_with(dead_arch, foreign_mask)
+    } else {
+        foreign_mask.clone()
+    }
+    let (rem_respec_opt, lock_zero, prev_sh_opt, prev_w1_opt, prev_w2_opt, prev_w3_opt) = match respec_ctx {
+        .None => (Option.None<i32>, false, sebbuild.poe_types.BitSet88.empty(), sebbuild.poe_types.BitSet88.empty(), sebbuild.poe_types.BitSet88.empty(), sebbuild.poe_types.BitSet88.empty()),
+        .Some(rctx) => {
+            match rctx.max_respec {
+                .None => (Option.None<i32>, false, rctx.prev_shared, rctx.prev_ws1, rctx.prev_ws2, rctx.prev_ws3),
+                .Some(mr) => {
+                    let used = total_stage_respec(
+                        rctx.prev_shared,
+                        rctx.prev_ws1,
+                        rctx.prev_ws2,
+                        rctx.prev_ws3,
+                        rctx.prev_disc,
+                        rctx.prev_asc,
+                        rctx.prev_travel.view_of(),
+                        st.shared,
+                        st.ws1,
+                        st.ws2,
+                        st.ws3,
+                        st.disconnected,
+                        rctx.prev_asc,
+                        rctx.prev_travel.view_of(),
+                    )
+                    let rem = if mr > used { mr - used } else { 0i32 }
+                    (Option.Some(rem), mr == 0i32, rctx.prev_shared, rctx.prev_ws1, rctx.prev_ws2, rctx.prev_ws3)
+                }
+            }
+        }
+    }
+    let all_alloc = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws1),
+        sebbuild.poe_types.BitSet88.or_with(st.ws2, st.ws3),
+    )
+    let has_dead_hit = sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_with(all_alloc, dead_fin)) > 0u64
+    let can_strip = has_dead_hit && match rem_respec_opt { .Some(rem) => rem > 0i32, .None => true }
+
+    if !can_strip && is_tree_split_hygiene_valid(csr, st, base_eff_budget, ws_cap) {
+        return RepairHygieneResult { state: TreeSplitState.clone_state(st), repaired: false }
+    }
+    if !can_strip {
+        dead_fin = sebbuild.poe_types.BitSet88.empty()
+    }
+
+    let disc_cnt = sebbuild.poe_types.BitSet88.count(st.disconnected).to_i32()
+    let eff_budget = if base_eff_budget > disc_cnt { base_eff_budget - disc_cnt } else { 0i32 }
+    let keep_w1 = if lock_zero {
+        trim_ws_to_cap(csr, prev_w1_opt, sebbuild.poe_types.BitSet88.empty(), ws_cap)
+    } else {
+        trim_ws_to_cap(csr, st.ws1, dead_fin, ws_cap)
+    }
+    let keep_w2 = if lock_zero {
+        trim_ws_to_cap(csr, prev_w2_opt, sebbuild.poe_types.BitSet88.empty(), ws_cap)
+    } else {
+        trim_ws_to_cap(csr, st.ws2, dead_fin, ws_cap)
+    }
+    let keep_w3 = if lock_zero {
+        prev_w3_opt.clone()
+    } else {
+        sebbuild.poe_types.BitSet88.and_not(st.ws3, dead_fin)
+    }
+    let req_h = if lock_zero {
+        sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.or_with(prev_sh_opt, required_sockets), foreign_mask)
+    } else {
+        sebbuild.poe_types.BitSet88.and_not(required_sockets, foreign_mask)
+    }
+    let max_socks_opt: Option<i32> = if is_act1 { .Some(0i32) } else { .None }
+
+    let forb_h = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(banned_keystones, dead_fin),
+        sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_types.BitSet88.or_with(keep_w1, keep_w2),
+            sebbuild.poe_types.BitSet88.or_with(keep_w3, st.disconnected),
+        ),
+    )
+    if is_act1 {
+        let n_u = csr.n.to_u64()
+        for i in 0u64..n_u {
+            if is_flag_set(csr, i, sebbuild.poe_types.NODE_FLAG_SOCKET) {
+                sebbuild.poe_types.BitSet88.set(mut forb_h, i)
+            }
+        }
+    }
+    if ci_idx >= 0i32 && (bs_has_bit(req_h, ci_idx) || bs_has_bit(st.shared, ci_idx)) {
+        forb_h = sebbuild.poe_types.BitSet88.or_with(forb_h, ci_incompat)
+    }
+    forb_h = sebbuild.poe_types.BitSet88.or_with(sebbuild.poe_types.BitSet88.and_not(forb_h, req_h), foreign_mask)
+
+    let st_sh = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.and_not(st.shared, dead_fin),
+        sebbuild.poe_types.BitSet88.and_with(st.shared, req_h),
+    )
+    match rem_respec_opt {
+        .Some(rem) => {
+            if sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_not(st.shared, st_sh)).to_i32() > rem {
+                st_sh = st.shared.clone()
+            }
+        }
+        .None => {}
+    }
+    if !sebbuild.poe_validators.is_connected_csr(csr, st_sh, csr.root_idx) {
+        st_sh = connected_component_from_root(csr, st_sh)
+    }
+    let kw_max = max_u64_3(
+        sebbuild.poe_types.BitSet88.count(keep_w1),
+        sebbuild.poe_types.BitSet88.count(keep_w2),
+        sebbuild.poe_types.BitSet88.count(keep_w3),
+    ).to_i32()
+    let req_cnt = sebbuild.poe_types.BitSet88.count(req_h).to_i32()
+    let sh_tgt = if eff_budget - kw_max > req_cnt { eff_budget - kw_max } else { req_cnt }
+    let extra_ws = Vec.new<sebbuild.poe_types.BitSet88>()
+    if sebbuild.poe_types.BitSet88.count(keep_w1) > 0u64 { extra_ws.push(keep_w1.clone()) }
+    if sebbuild.poe_types.BitSet88.count(keep_w2) > 0u64 { extra_ws.push(keep_w2.clone()) }
+    if st.has_ws3 && sebbuild.poe_types.BitSet88.count(keep_w3) > 0u64 { extra_ws.push(keep_w3.clone()) }
+
+    let new_sh = enforce_clean_hygiene(
+        csr,
+        st_sh,
+        sh_tgt,
+        weights,
+        req_h,
+        forb_h,
+        max_socks_opt,
+        extra_ws.view_of(),
+    )
+
+    let cand = TreeSplitState.clone_state(st)
+    cand.shared = new_sh.clone()
+    cand.ws1 = keep_w1.clone()
+    cand.ws2 = keep_w2.clone()
+    cand.ws3 = keep_w3.clone()
+
+    let split_ok = (sebbuild.poe_types.BitSet88.count(new_sh).to_i32() + kw_max <= eff_budget)
+        && sebbuild.poe_types.BitSet88.count(keep_w1).to_i32() <= ws_cap
+        && sebbuild.poe_types.BitSet88.count(keep_w2).to_i32() <= ws_cap
+        && sebbuild.poe_types.BitSet88.count(keep_w3).to_i32() <= ws_cap
+        && sebbuild.poe_validators.validate_weapon_set_split(csr, new_sh, keep_w1, keep_w2, keep_w3, ws_cap).len() == 0u64
+        && is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(new_sh, keep_w1))
+        && is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(new_sh, keep_w2))
+        && (!st.has_ws3 || is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(new_sh, keep_w3)))
+
+    if !split_ok {
+        let ws_forb_base = sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_types.BitSet88.or_with(banned_keystones, dead_fin),
+            sebbuild.poe_types.BitSet88.or_with(keep_w3, st.disconnected),
+        )
+        if is_act1 {
+            let n_u = csr.n.to_u64()
+            for i in 0u64..n_u {
+                if is_flag_set(csr, i, sebbuild.poe_types.NODE_FLAG_SOCKET) {
+                    sebbuild.poe_types.BitSet88.set(mut ws_forb_base, i)
+                }
+            }
+        }
+        if ci_idx >= 0i32 && (bs_has_bit(req_h, ci_idx) || bs_has_bit(st.shared, ci_idx)) {
+            ws_forb_base = sebbuild.poe_types.BitSet88.or_with(ws_forb_base, ci_incompat)
+        }
+        ws_forb_base = sebbuild.poe_types.BitSet88.or_with(sebbuild.poe_types.BitSet88.and_not(ws_forb_base, req_h), foreign_mask)
+
+        let repaired_split: Option<(sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88)> = .None
+        let seeds = [st_sh.clone(), new_sh.clone()]
+        for seed in seeds {
+            if (sebbuild.poe_types.BitSet88.count(seed).to_i32() + kw_max <= eff_budget)
+                && sebbuild.poe_validators.is_connected_csr(csr, seed, csr.root_idx)
+            {
+                let res = repair_ws_split_hygiene(
+                    csr,
+                    seed,
+                    keep_w1,
+                    keep_w2,
+                    keep_w3,
+                    eff_budget,
+                    ws_cap,
+                    weights,
+                    req_h,
+                    ws_forb_base,
+                    max_socks_opt,
+                    st.has_ws3,
+                    lock_zero,
+                    respec_ctx,
+                )
+                match res {
+                    .Some(_) => {
+                        repaired_split = res
+                        break
+                    }
+                    .None => {}
+                }
+            }
+        }
+        match repaired_split {
+            .Some((rsh, rw1, rw2)) => {
+                cand.shared = rsh
+                cand.ws1 = rw1
+                cand.ws2 = rw2
+            }
+            .None => {
+                if lock_zero && (sebbuild.poe_types.BitSet88.count(keep_w1) > 0u64 || sebbuild.poe_types.BitSet88.count(keep_w2) > 0u64) {
+                    return RepairHygieneResult { state: TreeSplitState.clone_state(st), repaired: false }
+                }
+                // Absorb split only when no legal WS split survives hygiene.
+                let empty_ws: [sebbuild.poe_types.BitSet88; 0] = []
+                cand.shared = enforce_clean_hygiene(
+                    csr,
+                    new_sh,
+                    eff_budget,
+                    weights,
+                    req_h,
+                    ws_forb_base,
+                    max_socks_opt,
+                    empty_ws,
+                )
+                cand.ws1 = sebbuild.poe_types.BitSet88.empty()
+                cand.ws2 = sebbuild.poe_types.BitSet88.empty()
+            }
+        }
+    }
+
+    let taken_12 = sebbuild.poe_types.BitSet88.or_with(
+        cand.shared,
+        sebbuild.poe_types.BitSet88.or_with(cand.ws1, cand.ws2),
+    )
+    if sebbuild.poe_types.BitSet88.count(keep_w3) > 0u64
+        && bs_disjoint(keep_w3, taken_12)
+        && is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(cand.shared, keep_w3))
+    {
+        cand.ws3 = keep_w3
+    } else if !lock_zero {
+        cand.ws3 = sebbuild.poe_types.BitSet88.empty()
+    }
+
+    // Final respec-cap guard.
+    match respec_ctx {
+        .Some(rctx) => {
+            match rctx.max_respec {
+                .Some(mr) => {
+                    let used_fin = total_stage_respec(
+                        rctx.prev_shared,
+                        rctx.prev_ws1,
+                        rctx.prev_ws2,
+                        rctx.prev_ws3,
+                        rctx.prev_disc,
+                        rctx.prev_asc,
+                        rctx.prev_travel.view_of(),
+                        cand.shared,
+                        cand.ws1,
+                        cand.ws2,
+                        cand.ws3,
+                        cand.disconnected,
+                        rctx.prev_asc,
+                        rctx.prev_travel.view_of(),
+                    )
+                    if used_fin > mr {
+                        return RepairHygieneResult { state: TreeSplitState.clone_state(st), repaired: false }
+                    }
+                }
+                .None => {}
+            }
+        }
+        .None => {}
+    }
+
+    RepairHygieneResult { state: cand, repaired: true }
+}

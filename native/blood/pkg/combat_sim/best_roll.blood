@@ -1,0 +1,46 @@
+// Of the Bleeding, Ignite and regular Poison on an enemy only the strongest deal damage, and with
+// many of them those come from Critical Hits and high damage rolls. Each is kept here at the size
+// of the mean hit, so what counts is worth more (PoB2 0.28 Modules/CalcOffence.lua:5823-5878).
+namespace sebbuild.combat_sim
+
+/// How far single hits are from the mean hit that an Ailment is made from.
+@repr(C)
+@derive(Copy, Eq)
+pub struct RollSpread {
+    pub low: f64 = 1.0,
+    pub high: f64 = 1.0,
+    pub crit_chance: f64 = 0.0,
+    pub crit_mult: f64 = 1.0, // of a Critical Hit
+}
+
+/// The mean of the strongest `limit` out of `n` Ailments, over the size from the mean hit.
+pub fn RollSpread.best(s: RollSpread, n: f64, limit: f64) -> f64 {
+    if n <= limit || s.low + s.high <= 0.0 { return 1.0 }
+    let roll = (n - (limit - 1.0) / 2.0) / (n + 1.0)
+    let crit = 1.0 - std.f64.pow(1.0 - s.crit_chance, n / limit)
+    2.0 * (s.low + (s.high - s.low) * roll) / (s.low + s.high)
+        * (1.0 + crit * (s.crit_mult - 1.0)) / (1.0 + s.crit_chance * (s.crit_mult - 1.0))
+}
+
+priv fn expected_best_buf(mut active: Vec<DotProb>, limit: u64, rolls: RollSpread, mut dp: Vec<f64>) -> f64 {
+    let n = 0.0
+    for a in active { n += a.prob }
+    rolls.best(n, limit.to_f64()) * expected_topk_dot_dps_buf(mut active, limit, mut dp)
+}
+
+priv fn expected_best(mut active: Vec<DotProb>, limit: u64, rolls: RollSpread) -> f64 {
+    let n = 0.0
+    for a in active { n += a.prob }
+    rolls.best(n, limit.to_f64()) * expected_topk_dot_dps(mut active, limit)
+}
+
+priv fn strongest_bleed_dps(st: AilState, t: f64) -> f64 {
+    let n = 0.0
+    for e in st.bleed_events {
+        if e.st - 1e-9 <= t && t < e.ex - 1e-9 {
+            n += if e.rolls > 0.0 { e.rolls } else { 1.0 - e.q }
+        }
+    }
+    if n <= 0.0 { return 0.0 }
+    st.bleed_rolls.best(n, 1.0) * active_bleed_dps_at(st.bleed_events, t)
+}

@@ -1,0 +1,144 @@
+// What a finished stage really depends on, measured with the simulator by taking
+// one thing away at a time (like `poe_effect/winner.py`). Only the guides read it.
+namespace sebbuild.poe_export
+
+// A press below this share of a result is not worth a player's attention.
+const WEAK_PRESS: f64 = 0.03
+// Marks presses as recorded even when every one of them was too weak to name.
+const PRESSES_KNOWN: u64 = 1u64 << 63u64
+
+@derive(Copy)
+struct GuideFacts {
+    weak_boss: u64 = 0u64,
+    weak_clear: u64 = 0u64,
+    // Where the finished build itself runs out, and whether that was looked at.
+    measured: bool = false,
+    dry_mana_boss: bool = false,
+    dry_mana_packs: bool = false,
+    dry_life: bool = false,
+}
+
+priv fn runs_dry(tl: sebbuild.poe_types.TimelineReport, mana: bool) -> u64 {
+    let dry = if mana { tl.oom_events > 0i32 || !tl.mana_settles } else { !tl.life_ok || !tl.self_drain_ok || !tl.es_cost_ok || !tl.ward_cost_ok }
+    if dry { 1u64 } else { 0u64 }
+}
+
+// Fights that run dry. Campaign stages show this as lost damage, not as errors.
+priv fn resource_failures(r: sebbuild.poe_types.SimResult, mana: bool) -> u64 {
+    runs_dry(r.boss_timeline, mana) + runs_dry(r.clear_timeline, mana) + runs_dry(r.exp_timeline, mana)
+}
+
+priv fn lost_share(was: f64, now: f64) -> f64 { if was <= 0.0 { 0.0 } else { (was - now) / was } }
+
+// What the trials of one stage share.
+priv struct Trials {
+    gear: sebbuild.poe_sim.PreparedGear,
+    memo: sebbuild.poe_sim.TimelineMemo,
+}
+
+priv fn stage_trials(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> Trials {
+    Trials { gear: sebbuild.poe_sim.prepare_gear(world, st), memo: sebbuild.poe_sim.TimelineMemo { capacity: 48u64 } }
+}
+
+priv fn scored(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, mut t: Trials,
+) -> sebbuild.poe_types.SimResult {
+    let trial = sebbuild.poe_sim.start_trial(world, spec, stage, st, t.gear, mut t.memo)
+    sebbuild.poe_sim.finish_trial(world, spec, stage, mut trial, mut t.memo, false)
+    trial.sim
+}
+
+// Whether the fight misses these presses. Only the fights that decide it are replayed.
+priv fn misses_skills(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, mask: u64, was: sebbuild.poe_types.SimResult, boss: bool, mut t: Trials,
+) -> bool {
+    let trial = sebbuild.poe_sim.start_trial(world, spec, stage, without_skills(st, mask), t.gear, mut t.memo)
+    if boss { return press_loss(was, trial.sim, true) >= WEAK_PRESS }
+    if lost_share(was.sim_ehp_min, trial.sim.sim_ehp_min) >= WEAK_PRESS { return true }
+    sebbuild.poe_sim.finish_trial(world, spec, stage, mut trial, mut t.memo, false)
+    press_loss(was, trial.sim, false) >= WEAK_PRESS
+}
+
+priv fn without_skills(st: sebbuild.poe_types.BuildState, mask: u64) -> sebbuild.poe_types.BuildState {
+    let out = st.clone()
+    out.skills = []
+    for eq in st.skills {
+        if press_rule(eq.name) is .Some(rule) { if (rule.mask & mask) != 0u64 { continue } }
+        out.skills.push(eq.clone())
+    }
+    out
+}
+
+priv fn press_loss(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimResult, boss: bool) -> f64 {
+    for mana in [true, false] {
+        let (before, after) = if boss { (runs_dry(was.boss_timeline, mana), runs_dry(now.boss_timeline, mana)) }
+            else { (runs_dry(was.clear_timeline, mana) + runs_dry(was.exp_timeline, mana), runs_dry(now.clear_timeline, mana) + runs_dry(now.exp_timeline, mana)) }
+        if after > before { return 1.0 }
+    }
+    let ehp = lost_share(was.sim_ehp_min, now.sim_ehp_min)
+    // Expedition damage can jump by over 10% from a tiny change, so Expedition
+    // only counts above, where a fight runs out of Mana or Life.
+    std.f64.max(ehp, if boss { lost_share(was.boss_dps, now.boss_dps) } else { lost_share(was.clear_dps, now.clear_dps) })
+}
+
+fn measure_guide_facts(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult,
+) -> GuideFacts {
+    let out = GuideFacts {}
+    let stage = find_stage_spec_for_res(spec, sr)
+    let st = sr.state
+    let trials = stage_trials(world, st)
+    let was = scored(world, spec, stage, st, mut trials)
+    if was.boss_dps <= 0.0 || was.clear_dps <= 0.0 { return out }
+    out.measured = true
+    out.dry_mana_boss = runs_dry(was.boss_timeline, true) > 0u64
+    out.dry_mana_packs = runs_dry(was.clear_timeline, true) + runs_dry(was.exp_timeline, true) > 0u64
+    out.dry_life = resource_failures(was, false) > 0u64
+    if stage.is_campaign() {
+        // The long replays, which also show a slow loss.
+        let long = was.clone()
+        sebbuild.poe_sim.show_measured_damage(world, spec, stage, st, mut long)
+        for w in long.sustain_warnings {
+            if w.starts_with("boss: ") { continue } // counted above, and no pack
+            if w.contains("Life does not recover") { out.dry_life = true }
+            if !w.contains(": 0 casts without Mana") || w.contains("falling to empty") { out.dry_mana_packs = true }
+        }
+    }
+    for boss in [true, false] {
+        let seen = if boss { sr.sim.boss_timeline.manual_seen } else { sr.sim.clear_timeline.manual_seen }
+        let weak = 0u64
+        for eq in st.skills {
+            let .Some(rule) = press_rule(eq.name) else { continue }
+            if !eq.enabled || (seen & rule.mask) == 0u64 || eq.name == primary_name(st, true) || eq.name == primary_name(st, false) { continue }
+            if !misses_skills(world, spec, stage, st, rule.mask, was, boss, mut trials) { weak = weak | rule.mask }
+        }
+        // Two buttons can each cover for the other. Drop them only if the fight
+        // does not miss them together either.
+        if weak != 0u64 && misses_skills(world, spec, stage, st, weak, was, boss, mut trials) { weak = 0u64 }
+        if boss { out.weak_boss = weak } else { out.weak_clear = weak }
+    }
+    out
+}
+
+// The same stage with only the presses worth naming.
+fn with_useful_presses(sr: sebbuild.poe_types.UnifiedStageResult, facts: GuideFacts) -> sebbuild.poe_types.UnifiedStageResult {
+    let out = sr.clone()
+    if !has_recorded_presses(sr) { return out }
+    out.sim.boss_timeline.manual_seen = (sr.sim.boss_timeline.manual_seen & (18446744073709551615u64 ^ facts.weak_boss)) | PRESSES_KNOWN
+    out.sim.clear_timeline.manual_seen = (sr.sim.clear_timeline.manual_seen & (18446744073709551615u64 ^ facts.weak_clear)) | PRESSES_KNOWN
+    out
+}
+
+// What the replays show about the build as it is. No flask is used in them.
+fn dry_caution(facts: GuideFacts, zh: bool) -> str {
+    if facts.dry_mana_boss || facts.dry_mana_packs {
+        let where = if facts.dry_mana_boss && facts.dry_mana_packs { if zh { "連續戰鬥" } else { "Long fights" } }
+            else if facts.dry_mana_boss { if zh { "打王" } else { "Boss fights" } } else { if zh { "連續清怪" } else { "Long runs of packs" } }
+        return if zh { "${where}會耗盡魔力，要喝魔力藥劑" } else { "${where} use up your Mana, so drink your Mana Flask" }
+    }
+    if facts.dry_life { return if zh { "連續攻擊會耗掉生命，生命變低就停手或喝生命藥劑" } else { "Attacking without a pause costs more Life than comes back. Stop or drink your Life Flask when it gets low" } }
+    ""
+}

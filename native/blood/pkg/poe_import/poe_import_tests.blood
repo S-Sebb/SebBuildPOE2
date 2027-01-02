@@ -1,0 +1,86 @@
+namespace sebbuild.poe_import
+
+fn test_root() -> str needs { std.sys.Fs } {
+    for up in [".", "..", "../..", "../../..", "../../../.."] {
+        if (try { std.sys.Fs.exists(std.path.join(up, "data/poe2db_1.0/uniques_1.0.json"))? } catch { std.sys.IoError { .. } => false }) { return up.clone() }
+    }
+    "."
+}
+
+test "item text keeps real rolls, catalysts, runes and continued lines" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(test_root())?
+        let c = world.items.rules.catalog
+        assert rolled("{tags:life}{range:0.75}(6-10)% increased maximum Life", c) == "9% increased maximum Life"
+        assert rolled("{range:0.266667}(-30-30)% reduced Global Physical Damage", c) == "14% increased Global Physical Damage"
+        assert rolled("{range:0.4,1}Adds (10-20) to (30-40) Physical Damage", c) == "Adds 14 to 40 Physical Damage"
+        // The game stores leech in hundredths of a percent.
+        assert rolled("{range:0.43}Leeches (7-9.9)% of Physical Damage as Mana", c) == "Leeches 8.25% of Physical Damage as Mana"
+            || rolled("{range:0.43}Leeches (7-9.9)% of Physical Damage as Mana", c) == "Leeches 8.2% of Physical Damage as Mana"
+        let text = "Rarity: UNIQUE\nDefiance of Destiny\nJade Amulet\nCatalyst: Flesh\nCatalystQuality: 20\nItem Level: 77\nImplicits: 2\n{enchant}Allocates Viridi's Will\n{tags:attribute}{range:0.4}+(10-15) to Dexterity\n{tags:resource,life}{range:0.75}(6-10)% increased maximum Life\nIgnites you inflict spread to other Enemies that\nstay within 1.5 metres for 0.5 seconds\nCorrupted"
+        let Option.Some(t) = read_item_text(text, c) else { assert false; return }
+        assert t.enchants == ["Allocates Viridi's Will"] && t.implicits == ["+12 to Dexterity"] && t.corrupted
+        assert t.explicits == ["10% increased maximum Life", "Ignites you inflict spread to other Enemies that stay within 1.5 metres for 0.5 seconds"]
+        assert find_base_in(world.items, "Hissing Honed Dagger of the Viper") == "Honed Dagger"
+    }
+}
+
+fn reread(world: sebbuild.poe_sim.WorldContext, j: sebbuild.poe_types.JewelRecord) -> Option<sebbuild.poe_types.JewelRecord> {
+    let lost = Vec.new<str>()
+    let Option.Some(t) = read_item_text(sebbuild.poe_export_core.format_pob2_jewel(j, "Rare"), world.items.rules.catalog) else { return .None }
+    read_jewel(t, j.socket_nid, mut lost)
+}
+
+// What our exporter writes, the importer must read as the same jewel.
+test "every jewel line we can write is read back" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(test_root())?
+        let missed = Vec.new<str>()
+        for (kind, name, base, keys) in [
+            (sebbuild.poe_types.JewelKind.HeartOfTheWell, "Heart of the Well", "Diamond", sebbuild.poe_jewels.heart_of_the_well_keys()),
+            (.AgainstTheDarkness, "Against the Darkness", "Time-Lost Diamond", sebbuild.poe_jewels.against_the_darkness_keys()),
+            (.UndyingHate, "Undying Hate", "Timeless Jewel", sebbuild.poe_jewels.undying_hate_keys()),
+            (.StandardRare, "", "Ruby", sebbuild.poe_jewels.rare_jewel_keys()),
+        ] {
+            for k in keys {
+                let j = sebbuild.poe_types.JewelRecord { kind: kind, socket_nid: 7i32, name: name.clone(), base_name: base.clone(), leader: if kind == .UndyingHate { "Amanamu" } else { "" }, seed: 100i32, mod_keys: [k.clone()], mod_vals: [3.0] }
+                let same = match reread(world, j) { .Some(r) => r.kind == kind && r.mod_vals == [3.0] && line_of(r) == line_of(j), .None => false }
+                if !same { missed.push("$name $k") }
+            }
+        }
+        assert missed == []
+        let prism = reread(world, sebbuild.poe_types.JewelRecord { kind: .PrismOfBelief, socket_nid: 7i32, name: "", base_name: "Diamond", skill_name: "Eviscerate", level_bonus: 3i32 })
+        assert prism is .Some(p) && p.skill_name == "Eviscerate" && p.level_bonus == 3i32
+        let seed = reread(world, sebbuild.poe_types.JewelRecord { kind: .HeroicTragedy, socket_nid: 7i32, name: "", base_name: "Timeless Jewel", leader: "Vorana", seed: 7429i32 })
+        assert seed is .Some(s) && s.leader == "Vorana" && s.seed == 7429i32
+    }
+}
+
+// Two keys may share one text, so compare what is shown.
+fn line_of(j: sebbuild.poe_types.JewelRecord) -> str {
+    let t = sebbuild.poe_export_core.format_pob2_jewel(j, "Rare")
+    let all = [l.clone() for l in t.lines() if l.contains("3")]
+    std.text.join(all, "|")
+}
+
+test "a build keeps its passives, sets, skills and choices" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(test_root())?
+        let xml = "<PathOfBuilding2><Build level=\"96\" className=\"Duelist\" ascendClassName=\"Master at Arms\" mainSocketGroup=\"1\"><PlayerStat stat=\"Str\" value=\"100\"/></Build><Items activeItemSet=\"1\"><Item id=\"1\">Rarity: RARE\nDusk Saw\nGreatsword\nItem Level: 82\nQuality: 20\nSockets: S S\nRune: Perfect Iron Rune\nLevelReq: 73\nImplicits: 1\n{enchant}{rune}20% increased Physical Damage\n{range:1}(150-169)% increased Physical Damage</Item><ItemSet id=\"1\" weaponSet=\"1\"><Slot name=\"Weapon 1 Swap\" itemId=\"1\"/><Slot name=\"Charm 5\" itemId=\"1\"/></ItemSet></Items><Skills activeSkillSet=\"1\"><SkillSet id=\"1\"><Skill enabled=\"true\" set1=\"false\" set2=\"true\" set3=\"false\"><Gem nameSpec=\"Eviscerate\" level=\"21\" quality=\"20\"/><Gem nameSpec=\"Heavy Swing\" level=\"1\"/><Gem nameSpec=\"No Such Gem\" level=\"1\"/></Skill><Skill enabled=\"true\"><Gem nameSpec=\"Blasphemy\" level=\"19\"/><Gem nameSpec=\"Enfeeble\" level=\"18\"/><Gem nameSpec=\"Heightened Curse\" level=\"1\"/><Gem nameSpec=\"Ritualistic Curse\" level=\"1\"/></Skill></SkillSet></Skills><Tree activeSpec=\"1\"><Spec treeVersion=\"1_0\" nodes=\"50986,50042,32805,14354,49122\"><WeaponSet1 nodes=\"49122\"/><Overrides><VariantOverride nodeId=\"52660\" effectId=\"23584\"/></Overrides></Spec></Tree></PathOfBuilding2>"
+        let b = import_build(world, sebbuild.poe_pob_runner.parse_xml(xml)?)
+        let st = b.state
+        assert b.level == 96i32 && b.main_skill == "Eviscerate" && b.active_set == 2i32 && b.stats == [("Str", 100.0)]
+        // The start and the quest reward are not choices. A mastery belongs to its weapon set.
+        assert st.asc_nodes == [50042i32, 32805i32] && st.ws1_nodes == [49122i32] && st.shared_nodes == []
+        assert st.campaign_choices.venom_draught == .ManaRegen
+        assert st.items.len() == 1u64 && st.items[0u64].slot == .Weapon2 && st.items[0u64].augments == ["Perfect Iron Rune"] && st.items[0u64].unique_lines == ["169% increased Physical Damage"]
+        assert st.skills.len() == 3u64 && st.skills[0u64].supports == ["Heavy Swing"] && st.skills[0u64].weapon_sets_mask == 2u8 && st.skills[0u64].gem_lv == 21i32
+        // Ritualistic Curse fits the Curse, not Blasphemy itself.
+        assert st.skills[1u64].name == "Blasphemy" && st.skills[1u64].triggered_by.is_empty() && !st.skills[1u64].supports.contains("Ritualistic Curse")
+        assert st.skills[2u64].name == "Enfeeble" && st.skills[2u64].triggered_by == "Blasphemy" && st.skills[2u64].supports == ["Heightened Curse", "Ritualistic Curse"]
+        assert b.lost == ["Charm 5: Dusk Saw", "support No Such Gem on Eviscerate"]
+        // Set numbers are only names.
+        let turned = renumbered(renumbered(st, [1, 2, 0]), [2, 0, 1])
+        assert turned.items[0u64].slot == .Weapon2 && turned.ws1_nodes == [49122i32] && turned.skills[0u64].weapon_sets_mask == 2u8
+    }
+}

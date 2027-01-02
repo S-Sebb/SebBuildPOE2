@@ -1,0 +1,489 @@
+// Comprehensive tests for sebbuild.poe_tree_data against live `data/reference/tree-1.0.0.json`.
+namespace sebbuild.poe_tree_data
+
+fn lookup_delta(deltas: [sebbuild.poe_types.StatDelta], id: u16) -> f64 {
+    for d in deltas {
+        if d.id == id { return d.val }
+    }
+    0.0
+}
+
+fn find_raw_node_idx(raw: RawTreeData, nid: i32) -> u64 {
+    (raw.id_to_raw_idx.lookup(nid) ?? 0i32).to_u64()
+}
+
+fn load_real_tree() -> RawTreeData needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    load_raw_tree("../../data/reference/tree-1.0.0.json")?
+}
+
+test "clause normalizer strips markup and rejoins wrapped lines" {
+    let c1 = clean_stat_text("• [Armour|Armour] and <underline>{Evasion}\n  Rating")
+    assert c1 == "Armour and {Evasion} Rating"
+
+    let clauses = split_stat_clauses("20% of Damage is taken from Mana before Life if you've\nused a Mana [Flask] in the past 8 seconds")
+    assert clauses.len() == 1u64
+    assert clauses[0] == "20% of Damage is taken from Mana before Life if you've used a Mana Flask in the past 8 seconds"
+
+    let multi = split_stat_clauses("All [DamageTypes|Damage] is taken from Mana before Life\n50% less Mana Recovery Rate")
+    assert multi.len() == 2u64
+    assert multi[0] == "All Damage is taken from Mana before Life"
+    assert multi[1] == "50% less Mana Recovery Rate"
+}
+
+test "ArchetypeMask O(1) filtering keeps self-protection and excludes off-archetype lines" {
+    let inv = ArchetypeMask.invoker_dagger()
+    let sp_stats = ["20% increased Cast Speed", "15% increased Minion Damage", "25% increased Bow Damage"]
+    let sp = parse_node_stats(.Notable, "Off Archetype", sp_stats, inv)
+    assert sp.missed_count == 3i32
+    assert sp.deltas.len() == 0u64
+
+    // Self-protection against unused ailment (bleed) is NOT missed
+    let def_stats = ["15% reduced Magnitude of Bleeding on you"]
+    let df = parse_node_stats(.Small, "Self Prot", def_stats, inv)
+    assert df.missed_count == 0i32
+}
+
+test "aggregate_tree_stats anoint dedup, small_mult, and O(nnz) apply_swap_delta roundtrip" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let inv = ArchetypeMask.invoker_dagger()
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+
+    let mom_idx = monk.raw_id_to_idx.lookup(45918i32) ?? -1i32
+    let ff_idx = monk.raw_id_to_idx.lookup(29875i32) ?? -1i32
+    let cc_idx = monk.raw_id_to_idx.lookup(54425i32) ?? -1i32
+
+    // Duplicate + anoint overlap must NEVER double-count
+    let sb1 = sebbuild.poe_types.StatBlock.new()
+    let dup_alloc = [ff_idx, ff_idx, mom_idx]
+    aggregate_tree_stats(monk.csr, dup_alloc, 1.0, ff_idx, mut sb1)
+    assert sb1.get(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT) == 20.0
+    assert sb1.get(sebbuild.poe_types.STAT_MOM_PCT) == 100.0
+
+    // Swap out mom_idx, swap in cc_idx incrementally
+    let rem = [mom_idx]
+    let add = [cc_idx]
+    apply_swap_delta(monk.csr, rem, add, 1.0, ff_idx, mut sb1)
+    assert sb1.get(sebbuild.poe_types.STAT_MOM_PCT) == 0.0
+    assert sb1.get(TREE_STAT_LESS_MANA_RECOVERY_RATE_PCT) == 0.0
+    assert sb1.get(sebbuild.poe_types.STAT_CELESTIAL_CONCOCTION) == 1.0
+    assert sb1.get(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT) == 20.0
+
+    // Verify exact match with fresh aggregate_tree_stats
+    let sb_fresh = sebbuild.poe_types.StatBlock.new()
+    let fresh_alloc = [ff_idx, cc_idx]
+    aggregate_tree_stats(monk.csr, fresh_alloc, 1.0, -1i32, mut sb_fresh)
+    for k in 0u64..sebbuild.poe_types.STAT_BLOCK_CAP {
+        assert sb1.vals[k] == sb_fresh.vals[k]
+    }
+
+    // Verify small_mult (Hulking Form 1.5x) scales a small node with stats, but not when anointed
+    let small_idx = -1i32
+    for i in 0u64..monk.csr.n.to_u64() {
+        let fl = monk.csr.flags[i]
+        if (fl & sebbuild.poe_types.NODE_FLAG_SMALL) != 0u8 && (fl & sebbuild.poe_types.NODE_FLAG_TRAVEL) == 0u8 {
+            if monk.csr.stat_off[i + 1u64] > monk.csr.stat_off[i] {
+                small_idx = i.to_i32()
+                break
+            }
+        }
+    }
+    assert small_idx >= 0i32
+    let sid = monk.csr.stat_ids[monk.csr.stat_off[small_idx.to_u64()].to_u64()]
+    let sval = monk.csr.stat_vals[monk.csr.stat_off[small_idx.to_u64()].to_u64()]
+    let sb_base = sebbuild.poe_types.StatBlock.new()
+    let sb_scaled = sebbuild.poe_types.StatBlock.new()
+    let sb_anoint = sebbuild.poe_types.StatBlock.new()
+    let sm_arr = [small_idx]
+    aggregate_tree_stats(monk.csr, sm_arr, 1.0, -1i32, mut sb_base)
+    aggregate_tree_stats(monk.csr, sm_arr, 1.5, -1i32, mut sb_scaled)
+    aggregate_tree_stats(monk.csr, sm_arr, 1.5, small_idx, mut sb_anoint)
+    assert sb_base.get(sid) == sval
+    assert sb_scaled.get(sid) == sval * 1.5
+    assert sb_anoint.get(sid) == sval
+}
+
+test "W12-02 Sunder my Enemies (63713) emits crit-only elemental res ignore" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let inv = ArchetypeMask.invoker_dagger()
+
+    let n63713_ri = find_raw_node_idx(raw, 63713i32)
+    assert raw.nodes[n63713_ri].name == "Sunder my Enemies..."
+    let p63713 = parse_node_stats(.Ascendancy, raw.nodes[n63713_ri].name, raw.nodes[n63713_ri].stats.view_of(), inv)
+    assert p63713.missed_count == 0i32
+    assert p63713.unparsed_lines.len() == 0u64
+    assert lookup_delta(p63713.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0
+    assert lookup_delta(p63713.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let asc_alloc = [63713i32]
+    aggregate_asc_node_stats(monk, asc_alloc, mut sb)
+    assert sb.get(sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0
+    assert sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+}
+
+test "W20A-01 Heavy Frost (4959) routes frozen-only res ignore and no conditional clause leaks to STAT_IGNORE_ENEMY_RES" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let inv = ArchetypeMask.invoker_dagger()
+    let all_arch = ArchetypeMask.all()
+
+    // 1. Direct parse of node 4959 (Heavy Frost) under both narrow and full archetypes
+    let n4959_ri = find_raw_node_idx(raw, 4959i32)
+    assert raw.nodes[n4959_ri].name == "Heavy Frost"
+    let p4959_all = parse_node_stats(.Notable, raw.nodes[n4959_ri].name, raw.nodes[n4959_ri].stats.view_of(), all_arch)
+    assert p4959_all.missed_count == 0i32
+    assert lookup_delta(p4959_all.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    assert lookup_delta(p4959_all.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+
+    let p4959_inv = parse_node_stats(.Notable, raw.nodes[n4959_ri].name, raw.nodes[n4959_ri].stats.view_of(), inv)
+    assert lookup_delta(p4959_inv.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    assert lookup_delta(p4959_inv.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+
+    // CSR aggregation path for Monk with Heavy Frost allocated
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+    let hf_idx = monk.raw_id_to_idx.lookup(4959i32) ?? -1i32
+    assert hf_idx >= 0i32
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let hf_alloc = [hf_idx]
+    aggregate_tree_stats(monk.csr, hf_alloc, 1.0, -1i32, mut sb)
+    assert sb.get(TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    assert sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+
+    // 2. Full-tree sweep across every node mentioning both "ignore" and "resistance"
+    let matched_ignore_res = 0i32
+    for i in 0u64..raw.nodes.len() {
+        let node = raw.nodes[i]
+        let has_ignore_res = false
+        let has_cond = false
+        let has_frozen = false
+        let has_crit_ele = false
+        for raw_s in node.stats.view_of() {
+            let clauses = split_stat_clauses(raw_s)
+            for c in clauses {
+                let sl = to_lower_ascii(c)
+                if contains_sub(sl, "ignore") && contains_sub(sl, "resistance") {
+                    has_ignore_res = true
+                    if is_conditional_ignore_res_clause(sl) {
+                        has_cond = true
+                    }
+                    if contains_word(sl, "frozen") {
+                        has_frozen = true
+                    }
+                    if contains_sub(sl, "critical") && contains_sub(sl, "elemental") {
+                        has_crit_ele = true
+                    }
+                }
+            }
+        }
+        if has_ignore_res {
+            matched_ignore_res = matched_ignore_res + 1i32
+            let p = parse_node_stats(.Notable, node.name, node.stats.view_of(), all_arch)
+            if has_cond {
+                assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+            }
+            if has_frozen {
+                assert lookup_delta(p.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+                assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+            }
+            if has_crit_ele {
+                assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0
+                assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+            }
+        }
+    }
+    assert matched_ignore_res >= 2i32
+
+    // 3. Synthetic conditional ignore-resistance clauses never leak into unconditional STAT_IGNORE_ENEMY_RES
+    let cond_clauses = [
+        "Hits ignore non-negative Elemental Resistances of Ignited Enemies",
+        "Hits ignore non-negative Elemental Resistances of Shocked Enemies",
+        "Hits ignore non-negative Elemental Resistances of Chilled Enemies",
+        "Hits ignore non-negative Elemental Resistances while on Low Life",
+        "Hits ignore non-negative Elemental Resistances if you Crit Recently",
+        "Hits have 25% chance to ignore Enemy Elemental Resistances",
+        "Critical Hits ignore non-negative Enemy Monster Resistances",
+    ]
+    for c in cond_clauses {
+        let cs = [c.clone()]
+        let p = parse_node_stats(.Notable, "Cond Test", cs, all_arch)
+        assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+    }
+    let frozen_cs = ["Hits ignore Fire Resistance of Frozen Enemies"]
+    let p_frozen = parse_node_stats(.Notable, "Frozen Test", frozen_cs, all_arch)
+    assert lookup_delta(p_frozen.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
+    assert lookup_delta(p_frozen.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
+}
+
+fn mask_without_bit(base: ArchetypeMask, bit: u8) -> ArchetypeMask {
+    if bit < 64u8 {
+        ArchetypeMask { lo: base.lo & ~(1u64 << bit.to_u64()), hi: base.hi }
+    } else if bit < 128u8 {
+        ArchetypeMask { lo: base.lo, hi: base.hi & ~(1u64 << (bit - 64u8).to_u64()) }
+    } else {
+        base
+    }
+}
+
+test "W21A-08 ARCH_BLIND, ARCH_AMBUSH, and ARCH_IMPALE dead-archetype filtering against live tree-1.0.0.json" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+    let no_blind = mask_without_bit(all_arch, ARCH_BLIND)
+    let no_ambush = mask_without_bit(all_arch, ARCH_AMBUSH)
+    let no_impale = mask_without_bit(all_arch, ARCH_IMPALE)
+    let no_blind_ambush = mask_without_bit(no_blind, ARCH_AMBUSH)
+
+    // 1. All 7 pure Blind nodes must be flagged dead when ARCH_BLIND is off, and alive when on.
+    let blind_only_ids: [i32; 7] = [10011i32, 11871i32, 24570i32, 28441i32, 47235i32, 53471i32, 11836i32]
+    for nid in blind_only_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let node = raw.nodes[ri]
+        let expected_clauses = if nid == 28441i32 { 2i32 } else { 1i32 }
+
+        let p_off = parse_node_stats(.Notable, node.name, node.stats.view_of(), no_blind)
+        assert p_off.missed_count == expected_clauses
+        assert p_off.deltas.len() == 0u64
+
+        let p_on = parse_node_stats(.Notable, node.name, node.stats.view_of(), all_arch)
+        assert p_on.missed_count == 0i32
+    }
+
+    // 2. Hybrid Blind + Ambush node 32721 (Distracted Target) gates each clause independently.
+    let n32721 = raw.nodes[find_raw_node_idx(raw, 32721i32)]
+    assert n32721.name == "Distracted Target"
+    let p32721_no_blind = parse_node_stats(.Notable, n32721.name, n32721.stats.view_of(), no_blind)
+    assert p32721_no_blind.missed_count == 1i32
+    let p32721_no_ambush = parse_node_stats(.Notable, n32721.name, n32721.stats.view_of(), no_ambush)
+    assert p32721_no_ambush.missed_count == 1i32
+    let p32721_no_both = parse_node_stats(.Notable, n32721.name, n32721.stats.view_of(), no_blind_ambush)
+    assert p32721_no_both.missed_count == 2i32
+    assert p32721_no_both.deltas.len() == 0u64
+    let p32721_on = parse_node_stats(.Notable, n32721.name, n32721.stats.view_of(), all_arch)
+    assert p32721_on.missed_count == 0i32
+
+    // 3. Defensive anti-blind nodes (29527 First Approach, 42347 Chakra of Sight) and synthetic
+    //    self-protection lines must NOT be flagged dead when ARCH_BLIND is off.
+    let def_blind_ids: [i32; 2] = [29527i32, 42347i32]
+    for nid in def_blind_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let node = raw.nodes[ri]
+        let p_def = parse_node_stats(.Notable, node.name, node.stats.view_of(), no_blind)
+        assert p_def.missed_count == 0i32
+    }
+    assert !is_architectural_miss("cannot be blinded", "test", no_blind)
+    assert !is_architectural_miss("immune to blind", "test", no_blind)
+    assert !is_architectural_miss("30% reduced blind effect on you", "test", no_blind)
+    assert is_architectural_miss("20% increased blind effect", "test", no_blind)
+    assert is_architectural_miss("15% chance to blind enemies on hit", "test", no_blind)
+    assert is_architectural_miss("enemies are blinded when you blind them", "test", no_blind)
+    assert is_architectural_miss("15% increased damage against blinded enemies", "test", no_blind)
+
+    // 4. All 3 cited Ambush-only nodes (27955, 51477, 535) must be dead when ARCH_AMBUSH is off.
+    let ambush_ids: [i32; 3] = [27955i32, 51477i32, 535i32]
+    for nid in ambush_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let node = raw.nodes[ri]
+        let p_off = parse_node_stats(.Small, node.name, node.stats.view_of(), no_ambush)
+        assert p_off.missed_count == 1i32
+        assert p_off.deltas.len() == 0u64
+
+        let p_on = parse_node_stats(.Small, node.name, node.stats.view_of(), all_arch)
+        assert p_on.missed_count == 0i32
+    }
+
+    // 5. All 4 cited Impale/extraction nodes (12398, 13890, 31288, 63365 Lasting Anguish) must be
+    //    dead when ARCH_IMPALE is off and alive when on.
+    let impale_ids: [i32; 4] = [12398i32, 13890i32, 31288i32, 63365i32]
+    for nid in impale_ids {
+        let ri = find_raw_node_idx(raw, nid)
+        let node = raw.nodes[ri]
+        let expected_clauses = if nid == 63365i32 { 2i32 } else { 1i32 }
+        let kind: NodeKind = if nid == 63365i32 { .Notable } else { .Small }
+
+        let p_off = parse_node_stats(kind, node.name, node.stats.view_of(), no_impale)
+        assert p_off.missed_count == expected_clauses
+        assert p_off.deltas.len() == 0u64
+
+        let p_on = parse_node_stats(kind, node.name, node.stats.view_of(), all_arch)
+        assert p_on.missed_count == 0i32
+    }
+
+    // 6. Verify Lasting Anguish (63365) name explicitly.
+    let n63365 = raw.nodes[find_raw_node_idx(raw, 63365i32)]
+    assert n63365.name == "Lasting Anguish"
+}
+
+test "W24A-01 R20 unlockConstraint, Gemling req/capability/double/infusion, Shimmering, and Channelled Heritage" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+
+    // 1. R20 Code 1 #2: Sacred Unity (28254) populates unlock_constraint_nodes.
+    let n28254 = raw.nodes[find_raw_node_idx(raw, 28254i32)]
+    assert n28254.name == "Sacred Unity"
+    assert n28254.has_unlock
+    assert n28254.unlock_constraint_nodes.len() == 3u64
+    assert n28254.unlock_constraint_nodes[0] == 41401i32
+    assert n28254.unlock_constraint_nodes[1] == 62743i32
+    assert n28254.unlock_constraint_nodes[2] == 46070i32
+    assert n28254.unlock.nodes.len() == 3u64
+
+    // Unconstrained node keeps empty unlock_constraint_nodes.
+    let n53941_chk = raw.nodes[find_raw_node_idx(raw, 53941i32)]
+    assert !n53941_chk.has_unlock
+    assert n53941_chk.unlock_constraint_nodes.len() == 0u64
+
+    // 2. R20 Code 1 #6: Equipment and Skill Gems reduced Attribute Requirements.
+    let req_ids: [i32; 5] = [3084i32, 18146i32, 53762i32, 35688i32, 45278i32]
+    for nid in req_ids {
+        let nd = raw.nodes[find_raw_node_idx(raw, nid)]
+        let parsed = parse_node_stats(.Small, nd.name, nd.stats.view_of(), all_arch)
+        assert parsed.missed_count == 0i32
+        assert parsed.unparsed_lines.len() == 0u64
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT) == 4.0
+    }
+    // Martial-weapon-only reduction (1718 Vaal Artefacts) must NOT emit equip+gem reduction.
+    let n1718 = raw.nodes[find_raw_node_idx(raw, 1718i32)]
+    let p1718 = parse_node_stats(.Notable, n1718.name, n1718.stats.view_of(), all_arch)
+    assert lookup_delta(p1718.deltas.view_of(), sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT) == 0.0
+
+    // 3. R20 Code 1 #5 & #9: Adaptive Capability (53108) & Enhanced Effectiveness (58591).
+    let n53108 = raw.nodes[find_raw_node_idx(raw, 53108i32)]
+    assert n53108.name == "Adaptive Capability"
+    let p53108 = parse_node_stats(.Notable, n53108.name, n53108.stats.view_of(), all_arch)
+    assert p53108.missed_count == 0i32
+    assert p53108.unparsed_lines.len() == 0u64
+    assert lookup_delta(p53108.deltas.view_of(), sebbuild.poe_types.STAT_ADAPTIVE_CAPABILITY_FLAG) == 1.0
+
+    let n58591 = raw.nodes[find_raw_node_idx(raw, 58591i32)]
+    assert n58591.name == "Enhanced Effectiveness"
+    let p58591 = parse_node_stats(.Notable, n58591.name, n58591.stats.view_of(), all_arch)
+    assert p58591.missed_count == 0i32
+    assert p58591.unparsed_lines.len() == 0u64
+    assert lookup_delta(p58591.deltas.view_of(), sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG) == 1.0
+    assert lookup_delta(p58591.deltas.view_of(), TREE_STAT_LESS_ATTR_PCT) == 20.0
+
+    // 4. R20 Code 1 #10: Thaumaturgical Infusion (36728) per-3-support max res (never unconditional res).
+    let n36728 = raw.nodes[find_raw_node_idx(raw, 36728i32)]
+    assert n36728.name == "Thaumaturgical Infusion"
+    let p36728 = parse_node_stats(.Notable, n36728.name, n36728.stats.view_of(), all_arch)
+    assert p36728.missed_count == 0i32
+    assert p36728.unparsed_lines.len() == 0u64
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FIRE_RES_PER_3_RED_SUPP) == 1.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_COLD_RES_PER_3_BLUE_SUPP) == 1.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_LIGHT_RES_PER_3_GREEN_SUPP) == 1.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_FIRE_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_COLD_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_LIGHT_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_FIRE_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_COLD_RES) == 0.0
+    assert lookup_delta(p36728.deltas.view_of(), sebbuild.poe_types.STAT_MAX_LIGHT_RES) == 0.0
+
+    // 5. R20 Chayula 3 #3: Shimmering (53941) & no-hit-recently EV -> STAT_EV_NOT_HIT_RECENTLY_PCT.
+    let n53941 = raw.nodes[find_raw_node_idx(raw, 53941i32)]
+    assert n53941.name == "Shimmering"
+    let p53941 = parse_node_stats(.Notable, n53941.name, n53941.stats.view_of(), all_arch)
+    assert p53941.missed_count == 0i32
+    assert lookup_delta(p53941.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT) == 20.0
+    assert lookup_delta(p53941.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) == 0.0
+    assert lookup_delta(p53941.deltas.view_of(), sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
+
+    let n17955 = raw.nodes[find_raw_node_idx(raw, 17955i32)]
+    let p17955 = parse_node_stats(.Notable, n17955.name, n17955.stats.view_of(), all_arch)
+    assert lookup_delta(p17955.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT) == 100.0
+    assert lookup_delta(p17955.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) == 0.0
+
+    let n5227 = raw.nodes[find_raw_node_idx(raw, 5227i32)]
+    let p5227 = parse_node_stats(.Notable, n5227.name, n5227.stats.view_of(), all_arch)
+    assert lookup_delta(p5227.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT) == -30.0
+    assert lookup_delta(p5227.deltas.view_of(), sebbuild.poe_types.STAT_EV_NOT_BEEN_HIT_REC) == 0.0
+
+    // 6. R20 Chayula 1 #1 & 2 #3: Channelled Heritage (5410) & Ancestrally Boosted AoE -> STAT_ANCESTRAL_BOOST_AOE_PCT.
+    let n5410 = raw.nodes[find_raw_node_idx(raw, 5410i32)]
+    assert n5410.name == "Channelled Heritage"
+    let p5410 = parse_node_stats(.Notable, n5410.name, n5410.stats.view_of(), all_arch)
+    assert p5410.missed_count == 0i32
+    assert p5410.unparsed_lines.len() == 0u64
+    assert lookup_delta(p5410.deltas.view_of(), sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT) == 30.0
+    assert lookup_delta(p5410.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+
+    let ab_small_ids: [i32; 3] = [30780i32, 53261i32, 18207i32]
+    for nid in ab_small_ids {
+        let nd = raw.nodes[find_raw_node_idx(raw, nid)]
+        let parsed = parse_node_stats(.Small, nd.name, nd.stats.view_of(), all_arch)
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT) == 4.0
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+    }
+}
+
+test "Aftershocks and scoped area passives cannot widen unrelated attacks" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    for id in [50253i32, 38014i32, 40121i32, 16940i32, 11410i32, 2814i32, 326i32, 64489i32] {
+        let node = raw.nodes[find_raw_node_idx(raw, id)]
+        let p = parse_node_stats(.Notable, node.name, node.stats.view_of(), ArchetypeMask.all())
+        assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+        if id == 38014i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SLAM_AOE_INC) == 8.0 }
+        if id == 64489i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_AOE_INC) == 6.0 }
+        if id == 11410i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC) == 6.0 }
+        if id == 326i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC) == 8.0 }
+        if id == 50253i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SLAM_AOE_INC) == 0.0 }
+    }
+}
+
+// Start 0 - 1 - 2(dead) - 3 - 4(useful), and a way round 1 - 5 - 6 - 3.
+priv fn detour_graph(tree: sebbuild.poe_types.TreeGraphCSR, edges: [(i32, i32)], n: i32) -> sebbuild.poe_types.TreeGraphCSR {
+    let off: Vec<i32> = [0i32]
+    let dst = Vec.new<i32>()
+    for i in 0i32..n {
+        for (a, b) in edges {
+            if a == i { dst.push(b) }
+            if b == i { dst.push(a) }
+        }
+        off.push(dst.len().to_i32())
+    }
+    let g = tree.clone()
+    g.n = n
+    g.root_idx = 0i32
+    g.adj_off = off
+    g.adj_dst = dst
+    g.flags = Vec.filled<u8>(n.to_u64(), sebbuild.poe_types.NODE_FLAG_SMALL)
+    g
+}
+
+test "a dead passive is waste only at the end of a branch or beside an equally short route" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let tree = build_tree_bundle_default(raw, "Monk", ArchetypeMask.all()).csr
+    let taken: Vec<bool> = [true, true, true, true, true, false, false]
+    let idle: Vec<bool> = [false, false, true, false, false, false, false]
+    let closed = Vec.filled<bool>(7u64, false)
+    let long = detour_graph(tree, [(0i32, 1i32), (1i32, 2i32), (2i32, 3i32), (3i32, 4i32), (1i32, 5i32), (5i32, 6i32), (6i32, 3i32)], 7i32)
+    // Two points round against one through: the route is needed.
+    assert dead_detour(long, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) is .None
+    let short = detour_graph(tree, [(0i32, 1i32), (1i32, 2i32), (2i32, 3i32), (3i32, 4i32), (1i32, 5i32), (5i32, 3i32)], 7i32)
+    let .Some(d) = dead_detour(short, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) else { assert false; return }
+    assert d.remove == [2i32] && d.add == [5i32]
+    closed[5u64] = true
+    assert dead_detour(short, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) is .None
+    // Plain travel nodes that only lead through it count with it.
+    long.flags[3u64] = sebbuild.poe_types.NODE_FLAG_ATTR
+    let round = detour_graph(tree, [(0i32, 1i32), (1i32, 2i32), (2i32, 3i32), (3i32, 4i32), (1i32, 5i32), (5i32, 6i32), (6i32, 4i32)], 7i32)
+    round.flags[3u64] = sebbuild.poe_types.NODE_FLAG_ATTR
+    closed[5u64] = false
+    let .Some(e) = dead_detour(round, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) else { assert false; return }
+    assert e.remove.len() == 2u64 && e.add.len() == 2u64
+    // The end of a branch leads nowhere.
+    taken[3u64] = false
+    taken[4u64] = false
+    let .Some(f) = dead_detour(long, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) else { assert false; return }
+    assert f.remove == [2i32] && f.add.is_empty()
+}
+
+test "damage per Block and per shield defence is read, and Shield Skill damage is not" {
+    let d = parse_node_stats(.Notable, "Shield", [
+        "1% increased [Damage] per 1% Chance to [Block|Block]",
+        "4% increased [Attack] Damage per 75 [ItemArmour|Item Armour] and [ItemEvasion|Evasion] on Equipped Shield",
+        "3% increased Damage with Shield Skills per 2% Chance to Block [Attack] Damage",
+    ], ArchetypeMask.all())
+    assert d.deltas.len() == 2u64
+    for x in d.deltas.view_of() {
+        assert (x.id == sebbuild.poe_types.STAT_INC_DMG_PER_BLOCK && x.val == 1.0) || (x.id == sebbuild.poe_types.STAT_INC_ATTACK_PER_75_SHIELD_DEF && x.val == 4.0)
+    }
+}

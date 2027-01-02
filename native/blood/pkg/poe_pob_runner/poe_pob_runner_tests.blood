@@ -1,0 +1,837 @@
+// Unit tests for sebbuild.poe_pob_runner.
+namespace sebbuild.poe_pob_runner
+
+priv fn make_10_stage_xml(config_inner: str, extra_top: str, items_extra: str) -> str {
+    let specs = std.bytes.Bytes.new()
+    let isets = std.bytes.Bytes.new()
+    let ssets = std.bytes.Bytes.new()
+    for i in 1i32..11i32 {
+        let lv = if i == 9i32 { "95" } else if i == 10i32 { "98" } else { "80" }
+        let tier = if i == 7i32 { "Early" } else if i == 8i32 { "Mid" } else if i == 9i32 { "Late" } else if i == 10i32 { "Chase" } else { "Act" }
+        let title = "${tier} Lv${lv} S${i}"
+        specs.push_str("<Spec title=\"${title}\"/>")
+        isets.push_str("<ItemSet id=\"${i}\" title=\"${title}\"/>")
+        ssets.push_str("<SkillSet id=\"${i}\" title=\"${title}\"><Skill enabled=\"true\"><Gem nameSpec=\"Shadow Assault\"/></Skill></SkillSet>")
+    }
+    let cfg = if config_inner.len() > 0u64 {
+        "<Config>${config_inner}</Config>"
+    } else {
+        "<Config><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"-60\"/></Config>"
+    }
+    let sp = specs.to_str() ?? ""
+    let is_s = isets.to_str() ?? ""
+    let ss_s = ssets.to_str() ?? ""
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><PathOfBuilding2><Build level=\"98\" mainSocketGroup=\"1\"/><Tree activeSpec=\"10\">${sp}</Tree><Items activeItemSet=\"10\">${items_extra}${is_s}</Items><Skills activeSkillSet=\"10\">${ss_s}</Skills>${cfg}${extra_top}</PathOfBuilding2>"
+}
+
+priv fn assert_err_xml(xml: str) {
+    let kind = try {
+        let _ = parse_and_validate_xml(xml, false, false)?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert kind == "validation"
+}
+
+test "meets_ehp_floor enforces thresholds, strict chase, finiteness, and valid tier" {
+    assert (meets_ehp_floor("early", 6000.0) ?? false)
+    assert !(meets_ehp_floor("early", 5999.99) ?? true)
+    assert (meets_ehp_floor("mid", 9000.0) ?? false)
+    assert !(meets_ehp_floor("mid", 8999.99) ?? true)
+    assert (meets_ehp_floor("late", 15000.0) ?? false)
+    assert !(meets_ehp_floor("late", 14999.99) ?? true)
+    // Chase is strictly greater than 20000
+    assert !(meets_ehp_floor("chase", 20000.0) ?? true)
+    assert (meets_ehp_floor("chase", 20000.01) ?? false)
+    // Non-positive and nonfinite return false
+    assert !(meets_ehp_floor("early", 0.0) ?? true)
+    assert !(meets_ehp_floor("early", -100.0) ?? true)
+    assert !(meets_ehp_floor("late", 0.0 / 0.0) ?? true)
+    assert !(meets_ehp_floor("chase", 1.0 / 0.0) ?? true)
+    assert !(meets_ehp_floor("early", -1.0 / 0.0) ?? true)
+    // Unknown tier fails with error
+    let kind = try {
+        let _ = meets_ehp_floor("uber", 99999.0)?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert kind == "validation"
+}
+
+test "rejects XML parser differentials and invalid identifiers" {
+    assert_err_xml("<!DOCTYPE PathOfBuilding2><PathOfBuilding2/>")
+    assert_err_xml("<!ENTITY foo \"bar\"><PathOfBuilding2/>")
+    assert_err_xml("<PathOfBuilding2><![CDATA[x]]></PathOfBuilding2>")
+    assert_err_xml("<?php echo 1; ?><PathOfBuilding2/>")
+    assert_err_xml("<PathOfBuilding2><!-- unterminated")
+    assert_err_xml("<PathOfBuilding2><Bad-Tag/></PathOfBuilding2>")
+    assert_err_xml("<PathOfBuilding2><Build bad.attr=\"1\"/></PathOfBuilding2>")
+    assert_err_xml("<PathOfBuilding2><ns:Build/></PathOfBuilding2>")
+}
+
+test "rejects anti-inflation violations in PoB2 XML" {
+    assert_err_xml("<PathOfBuilding/>")
+    assert_err_xml(make_10_stage_xml("", "<Evil/>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Build level=\"98\"/>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Party><ImportedBuffs name=\"aura\">Determination</ImportedBuffs></Party>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Calcs><Input name=\"Cond_Leeching\" boolean=\"true\"/></Calcs>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Calcs><Input name=\"buff_Onslaught\" boolean=\"true\"/></Calcs>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Calcs><Input name=\"effective_EHP\" number=\"1\"/></Calcs>", ""))
+    assert_err_xml(make_10_stage_xml("", "", "<Slot name=\"Weapon 1\" itemId=\"1\"/>"))
+    assert_err_xml(make_10_stage_xml("<ConfigSet id=\"1\"/><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<CustomModifierBlock enabled=\"true\">+1000 Life</CustomModifierBlock>", "", ""))
+    assert_err_xml(make_10_stage_xml("<CustomModifierBlock enabled=\"true\">${sebbuild.poe_types.POB_OFF_HAND_RULE}\n+1000 Life</CustomModifierBlock>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Placeholder name=\"foo\" string=\"bar\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"enemyIsBoss\" string=\"Shaper\"/><Input name=\"resistancePenalty\" number=\"-60\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"0\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"-60\"/><Input name=\"EHPUnluckyWorstOf\" number=\"2\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"useFrenzyCharges\" boolean=\"true\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"questAct 4Halls Of The DeadNgamahu's Test\" string=\"+999 to Strength\"/>", "", ""))
+}
+
+test "extracts PackPlan from synthetic 10-stage XML" {
+    let xml = make_10_stage_xml("", "", "")
+    let plan = parse_and_validate_xml(xml, false, true)?
+    assert plan.expected_stage_count == 10i32
+    assert plan.expected_main_socket_group == 1i32
+    assert plan.config_set_count == 1i32
+    assert plan.stages.len() == 4u64
+    assert plan.stages[0].tier == "early"
+    assert plan.stages[1].tier == "mid"
+    assert plan.stages[2].tier == "late"
+    assert plan.stages[2].spec_index == 9i32
+    assert plan.stages[2].level == 95i32
+    assert plan.stages[3].tier == "chase"
+    assert plan.stages[3].spec_index == 10i32
+    assert plan.stages[3].level == 98i32
+    let plan_json = encode_plan_json(plan, .Some(1i32))
+    assert plan_json.len() > 20u64
+}
+
+test "extracts PackPlan from real chayula_dagger_1.0.xml if present" {
+    provide { std.sys.SystemFs } {
+        let path = "../../builds/chayula_dagger_en/pob2/chayula_dagger_1.0.xml"
+        let exists = std.sys.Fs.exists(path)?
+        assert exists
+        let xml_text = std.sys.Fs.read_text(path)?
+        let plan = parse_and_validate_xml(xml_text, false, false)?
+        assert plan.expected_stage_count == 10i32
+        assert plan.stages.len() == 2u64
+        assert plan.stages[0].tier == "late"
+        assert plan.stages[1].tier == "chase"
+    }
+}
+
+test "extracts PackPlan from real maa_sword_1.0.xml" {
+    provide { std.sys.SystemFs } {
+        let path = "../../builds/maa_sword_zh_tw/pob2/maa_sword_1.0.xml"
+        let exists = std.sys.Fs.exists(path)?
+        assert exists
+        let xml_text = std.sys.Fs.read_text(path)?
+        let plan = parse_and_validate_xml(xml_text, false, false)?
+        assert plan.expected_stage_count == 10i32
+        assert plan.stages.len() == 2u64
+        assert plan.stages[0].tier == "late"
+        assert plan.stages[1].tier == "chase"
+    }
+}
+
+test "attribute-scoped newline and tab preservation leaves body text untouched" {
+    let xml = "<PathOfBuilding2>\n\t<Config>\n\t\t<Input name=\"questAct 2Valley of the TitansMedallion\" string=\"30% increased Charm Effect Duration\n\t+1 Charm Slot\"/>\n\t</Config>\n</PathOfBuilding2>"
+    let escaped = escape_attr_multiline_entities(xml)
+    // Formatting outside attributes must still be literal `\n\t`, NOT `&#10;&#9;`
+    assert escaped.byte(17u64) == 10u8
+    assert escaped.byte(18u64) == 9u8
+    let parsed = parse_xml(escaped)?
+    let cfg = elem_find_child(parsed, "Config")
+    assert cfg is .Some(_)
+    let raw_in = "<Input name=\"questAct 2Valley of the TitansMedallion\" string=\"line1&#10;&#9;line2\"/>"
+    let restored_in = restore_pob2_quest_multiline_entities(raw_in)
+    assert restored_in == "<Input name=\"questAct 2Valley of the TitansMedallion\" string=\"line1\n\tline2\"/>"
+}
+
+test "pob_compare handles missing Config/ConfigSet explicitly without panic" {
+    let no_cfg = parse_xml("<PathOfBuilding2><Build level=\"98\"/></PathOfBuilding2>")?
+    let k1 = try {
+        let _ = extract_pinnacle_config(no_cfg)?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert k1 == "validation"
+
+    let no_cset = parse_xml("<PathOfBuilding2><Config><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/></Config></PathOfBuilding2>")?
+    let k2 = try {
+        let _ = extract_pinnacle_config(no_cset)?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert k2 == "validation"
+}
+
+test "pob_compare checks finiteness on all 4 metrics" {
+    let valid_json = "{\"TotalDPS\": 12345.0, \"TotalEHP\": 25000.0, \"minAttributeMargin\": 5.0, \"SpiritUnreserved\": 0.0}"
+    let m = validate_compare_metrics(valid_json, "test.xml", "abc")?
+    assert m.requirements_met
+
+    let k1 = try {
+        let _ = validate_compare_metrics("{\"TotalDPS\": 100.0, \"TotalEHP\": 200.0, \"minAttributeMargin\": 1.0}", "t.xml", "a")?
+        ""
+    } catch { e => e.kind }
+    assert k1 == "validation"
+
+    let k2 = try {
+        let _ = validate_compare_metrics("{\"TotalDPS\": 100.0, \"TotalEHP\": 0.0, \"minAttributeMargin\": 1.0, \"SpiritUnreserved\": 0.0}", "t.xml", "a")?
+        ""
+    } catch { e => e.kind }
+    assert k2 == "validation"
+
+    let k3 = try {
+        let _ = validate_compare_metrics("{\"TotalDPS\": 100.0, \"TotalEHP\": 200.0, \"minAttributeMargin\": 1e400, \"SpiritUnreserved\": 0.0}", "t.xml", "a")?
+        ""
+    } catch { e => e.kind }
+    assert k3 == "validation"
+
+    let k4 = try {
+        let _ = validate_compare_metrics("{\"TotalDPS\": 100.0, \"TotalEHP\": 200.0, \"minAttributeMargin\": 1.0, \"SpiritUnreserved\": 1e400}", "t.xml", "a")?
+        ""
+    } catch { e => e.kind }
+    assert k4 == "validation"
+}
+
+test "luajit_daemon env checks, cache, GetLoadoutByName, and ack.ok=false eviction" {
+    let k1 = try {
+        let _ = validate_scratch_dir_path("/tmp")?
+        ""
+    } catch { e => e.kind }
+    assert k1 == "dependency"
+
+    let k2 = try {
+        let _ = validate_scratch_dir_path("/tmp/sub")?
+        ""
+    } catch { e => e.kind }
+    assert k2 == "dependency"
+
+    let ok_dir = validate_scratch_dir_path("/var/lib/sebbuild/scratch/pob-ehp")?
+    assert ok_dir == "/var/lib/sebbuild/scratch/pob-ehp"
+
+    let lp = build_lua_path("/opt/pob2/src", "/custom/?.lua;;")
+    assert lp.len() > 20u64
+
+    let sess = daemon_session_new()
+    sess.active = true
+    let err_kind = try {
+        let _ = handle_daemon_ack(mut sess, "{\"ok\":false,\"error\":\"boom\"}")?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert err_kind == "dependency"
+    assert !sess.active
+    assert sess.evicted
+    assert sess.evicted_reason == "boom"
+}
+
+test "own_build_path_for_skill uses maa_sword_zh_tw and existing build files" {
+    assert own_build_path_for_skill("Shadow Assault") == "builds/chayula_dagger_en/pob2/chayula_dagger_1.0.xml"
+    assert own_build_path_for_skill("Cyclone") == "builds/maa_sword_zh_tw/pob2/maa_sword_1.0.xml"
+    provide { std.sys.SystemFs } {
+        let own_path = own_build_path_for_skill("Cyclone")
+        let maa_rel = "../../${own_path}"
+        assert (std.sys.Fs.exists(maa_rel)?)
+    }
+}
+
+test "resolve_compare_path resolves relative builds paths against repo_root" {
+    let rel_own = own_build_path_for_skill("Shadow Assault")
+    assert resolve_compare_path(".", rel_own) == rel_own
+    assert resolve_compare_path("", rel_own) == rel_own
+    assert resolve_compare_path("/repo", rel_own) == "/repo/${rel_own}"
+    assert resolve_compare_path("/repo/", rel_own) == "/repo/${rel_own}"
+    assert resolve_compare_path("/repo///", rel_own) == "/repo/${rel_own}"
+    assert resolve_compare_path("/", rel_own) == "/${rel_own}"
+    assert resolve_compare_path("../..", rel_own) == "../../${rel_own}"
+    // Absolute paths and non-builds relative paths are left unchanged
+    assert resolve_compare_path("/repo", "/abs/ref.xml") == "/abs/ref.xml"
+    assert resolve_compare_path("/repo", "./local_ref.xml") == "./local_ref.xml"
+    assert resolve_compare_path("/repo", "ref.xml") == "ref.xml"
+    provide { std.sys.SystemFs } {
+        let resolved = resolve_compare_path("../..", own_build_path_for_skill("Cyclone"))
+        assert (std.sys.Fs.exists(resolved)?)
+    }
+}
+
+test "prepare_compare_xml rejects unknown stage integers explicitly" {
+    let xml = make_10_stage_xml("", "", "")
+    let cfg_root = parse_xml("<PathOfBuilding2><Config><ConfigSet id=\"1\"><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/></ConfigSet></Config></PathOfBuilding2>")?
+    let cfg = extract_pinnacle_config(cfg_root)?
+    for bad_stage in [0i32, 1i32, 8i32, 11i32, -1i32] {
+        let kind = try {
+            let _ = prepare_compare_xml(xml, "Shadow Assault", cfg, .Some(bad_stage))?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert kind == "validation"
+    }
+}
+
+test "strict XML declaration validation matches _XML_DECL_RE" {
+    // Valid declarations
+    let bom_buf = std.bytes.Bytes.new()
+    bom_buf.push_byte(0xEFu8)
+    bom_buf.push_byte(0xBBu8)
+    bom_buf.push_byte(0xBFu8)
+    bom_buf.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?><PathOfBuilding2/>")
+    let bom_xml = bom_buf.to_str() ?? ""
+    let valid_xmls = [
+        "<?xml version=\"1.0\"?><PathOfBuilding2/>",
+        "<?xml version='1.0' encoding='UTF-8'?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\" standalone='no' ?><PathOfBuilding2/>",
+        bom_xml,
+    ]
+    for i in 0u64..valid_xmls.len() {
+        reject_xml_parser_differentials(valid_xmls[i])?
+    }
+    // Invalid declarations that must be rejected
+    let invalid_xmls = [
+        "<?xml version=\"1.0\" encoding=\"\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8?\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"UTF<8\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" encoding=\"UTF>8\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" standalone=\"maybe\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" standalone=\"yes\" encoding=\"UTF-8\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.0\" extra=\"1\"?><PathOfBuilding2/>",
+        "<?xml version=\"1.1\"?><PathOfBuilding2/>",
+    ]
+    for i in 0u64..invalid_xmls.len() {
+        let kind = try {
+            reject_xml_parser_differentials(invalid_xmls[i])?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert kind == "validation"
+    }
+}
+
+test "decode_detailed_stages_json decodes Lua envelope and carries stage_num and spec_index" {
+    let xml = make_10_stage_xml("", "", "")
+    let plan = parse_and_validate_xml(xml, false, true)?
+    assert plan.stages.len() == 4u64
+    assert plan.stages[0].stage_num == 7i32
+    assert plan.stages[1].stage_num == 8i32
+    assert plan.stages[2].stage_num == 9i32
+    assert plan.stages[3].stage_num == 10i32
+
+    let envelope = "{\"ok\":true,\"stages\":{\"early\":{\"specIndex\":7,\"totalEHPExact\":\"6500.5\",\"level\":80,\"weaponSet\":1,\"fireRes\":75,\"coldRes\":75,\"lightRes\":75,\"chaosRes\":0,\"spirit\":100,\"spiritReserved\":80,\"life\":1500,\"es\":500},\"mid\":{\"specIndex\":8,\"totalEHPExact\":\"9500.25\",\"level\":80,\"weaponSet\":1},\"late\":{\"totalEHPExact\":\"16000\",\"level\":95,\"weaponSet\":1},\"chase\":{\"specIndex\":10,\"totalEHPExact\":\"25000.75\",\"physMaxHit\":5540,\"level\":98,\"weaponSet\":1}}}"
+    let metrics = decode_detailed_stages_json(plan, envelope, .Some(1i32))?
+    assert metrics.len() == 4u64
+    assert metrics[0].tier == "early"
+    assert metrics[0].stage_num == 7i32
+    assert metrics[0].spec_index == 7i32
+    assert metrics[0].total_ehp == 6500.5
+    assert metrics[1].tier == "mid"
+    assert metrics[1].stage_num == 8i32
+    assert metrics[1].spec_index == 8i32
+    assert metrics[2].tier == "late"
+    assert metrics[2].stage_num == 9i32
+    assert metrics[2].spec_index == 9i32
+    assert metrics[3].tier == "chase"
+    assert metrics[3].stage_num == 10i32
+    assert metrics[3].spec_index == 10i32
+    assert metrics[3].total_ehp == 25000.75
+    assert metrics[3].phys_max_hit == 5540.0 && metrics[2].phys_max_hit == 0.0
+
+    // Backward-compatible bare top-level object lookup still succeeds
+    let bare = "{\"early\":{\"totalEHPExact\":\"6100\",\"weaponSet\":1},\"mid\":{\"totalEHPExact\":\"9100\",\"weaponSet\":1},\"late\":{\"totalEHPExact\":\"15100\",\"weaponSet\":1},\"chase\":{\"totalEHPExact\":\"21000\",\"weaponSet\":1}}"
+    let bare_metrics = decode_detailed_stages_json(plan, bare, .Some(1i32))?
+    assert bare_metrics.len() == 4u64
+    assert bare_metrics[0].stage_num == 7i32
+    assert bare_metrics[3].spec_index == 10i32
+
+    // Mismatched specIndex inside payload fails closed
+    let bad_spec = "{\"ok\":true,\"stages\":{\"early\":{\"specIndex\":1,\"totalEHPExact\":\"6500\",\"weaponSet\":1},\"mid\":{\"specIndex\":8,\"totalEHPExact\":\"9500\",\"weaponSet\":1},\"late\":{\"specIndex\":9,\"totalEHPExact\":\"16000\",\"weaponSet\":1},\"chase\":{\"specIndex\":10,\"totalEHPExact\":\"25000\",\"weaponSet\":1}}}"
+    let bad_spec_kind = try {
+        let _ = decode_detailed_stages_json(plan, bad_spec, .Some(1i32))?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert bad_spec_kind == "validation"
+}
+
+test "decode_detailed_stages_json rejects ok=false and malformed envelopes" {
+    let xml = make_10_stage_xml("", "", "")
+    let plan = parse_and_validate_xml(xml, false, true)?
+
+    let err_dep = try {
+        let _ = decode_detailed_stages_json(plan, "{\"ok\":false,\"error\":\"luajit boom\"}", .Some(1i32))?
+        PobError { kind: "", message: "" }
+    } catch {
+        e => e,
+    }
+    assert err_dep.kind == "dependency"
+    assert find_str_pos(err_dep.message, "luajit boom") is .Some(_)
+
+    let err_val = try {
+        let _ = decode_detailed_stages_json(plan, "{\"ok\":false,\"kind\":\"validation\",\"error\":\"bad loadout\"}", .Some(1i32))?
+        PobError { kind: "", message: "" }
+    } catch {
+        e => e,
+    }
+    assert err_val.kind == "validation"
+    assert find_str_pos(err_val.message, "bad loadout") is .Some(_)
+
+    let err_bad_ok = try {
+        let _ = decode_detailed_stages_json(plan, "{\"ok\":\"yes\",\"stages\":{}}", .Some(1i32))?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert err_bad_ok == "dependency"
+
+    let err_bad_stages = try {
+        let _ = decode_detailed_stages_json(plan, "{\"ok\":true,\"stages\":[]}", .Some(1i32))?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert err_bad_stages == "dependency"
+}
+
+test "scratch subdirs are unique, fail-closed on write error, and cleaned up" {
+    provide { std.sys.MemFs } {
+        let root = "/var/lib/sebbuild/scratch/pob-ehp"
+        let d1 = create_unique_scratch_subdir(root, "compare-abc")?
+        let d2 = create_unique_scratch_subdir(root, "compare-abc")?
+        assert d1 != d2
+        assert (std.sys.Fs.exists(d1)?)
+        assert (std.sys.Fs.exists(d2)?)
+
+        let fpath = "${d1}/build.xml"
+        write_scratch_file(fpath, "<PathOfBuilding2/>", "build XML")?
+        assert (std.sys.Fs.exists(fpath)?)
+
+        // Writing to a directory path must fail closed and propagate error details
+        let werr = try {
+            write_scratch_file(d1, "oops", "test payload")?
+            PobError { kind: "", message: "" }
+        } catch {
+            e => e,
+        }
+        assert werr.kind == "runtime"
+        assert find_str_pos(werr.message, "test payload") is .Some(_)
+
+        cleanup_scratch_subdir(d1)
+        cleanup_scratch_subdir(d2)
+        assert !(std.sys.Fs.exists(d1)?)
+        assert !(std.sys.Fs.exists(d2)?)
+
+        // /tmp root is rejected
+        let terr = try {
+            let _ = create_unique_scratch_subdir("/tmp/bad", "compare-xyz")?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert terr == "dependency"
+    }
+}
+
+test "decode_oneshot_error_envelope surfaces validation errors from nonzero stdout" {
+    let val_env = decode_oneshot_error_envelope(
+        "{\"ok\":false,\"kind\":\"validation\",\"error\":\"stage1: missing mainEnv\"}"
+    )
+    assert val_env is .Some(_)
+    match val_env {
+        .Some(e) => {
+            assert e.kind == "validation"
+            assert find_str_pos(e.message, "stage1: missing mainEnv") is .Some(_)
+        },
+        .None => assert false,
+    }
+
+    let noisy_val = decode_oneshot_error_envelope(
+        "PoB2 loading...\n{\"ok\":false,\"kind\":\"validation\",\"error\":\"bad loadout\"}\n"
+    )
+    assert noisy_val is .Some(_)
+    match noisy_val {
+        .Some(e) => {
+            assert e.kind == "validation"
+            assert find_str_pos(e.message, "bad loadout") is .Some(_)
+        },
+        .None => assert false,
+    }
+
+    let dep_env = decode_oneshot_error_envelope("{\"ok\":false,\"error\":\"luajit crash\"}")
+    assert dep_env is .Some(_)
+    match dep_env {
+        .Some(e) => {
+            assert e.kind == "dependency"
+            assert find_str_pos(e.message, "luajit crash") is .Some(_)
+        },
+        .None => assert false,
+    }
+
+    assert decode_oneshot_error_envelope("") is .None
+    assert decode_oneshot_error_envelope("not json at all") is .None
+    assert decode_oneshot_error_envelope("{\"ok\":true}") is .None
+
+    let script = lua_runner_script()
+    assert find_str_pos(script, "io.stdout:write(\"\\n\" .. dkjson.encode(env) .. \"\\n\")") is .Some(_)
+}
+
+priv fn make_10_stage_multicfg_xml(penalties: [i32; 10], titles: [str; 10]) -> str {
+    let specs = std.bytes.Bytes.new()
+    let isets = std.bytes.Bytes.new()
+    let ssets = std.bytes.Bytes.new()
+    let csets = std.bytes.Bytes.new()
+    for i in 0u64..10u64 {
+        let id = (i + 1u64).to_i32()
+        let title = titles[i]
+        let pen = penalties[i]
+        specs.push_str("<Spec title=\"${title}\"/>")
+        isets.push_str("<ItemSet id=\"${id}\" title=\"${title}\"/>")
+        ssets.push_str("<SkillSet id=\"${id}\" title=\"${title}\"><Skill enabled=\"true\"><Gem nameSpec=\"Shadow Assault\"/></Skill></SkillSet>")
+        csets.push_str("<ConfigSet id=\"${id}\" title=\"${title}\"><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"${pen}\"/></ConfigSet>")
+    }
+    let sp = specs.to_str() ?? ""
+    let is_s = isets.to_str() ?? ""
+    let ss_s = ssets.to_str() ?? ""
+    let cs_s = csets.to_str() ?? ""
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><PathOfBuilding2><Build level=\"98\" mainSocketGroup=\"1\"/><Tree activeSpec=\"10\">${sp}</Tree><Items activeItemSet=\"10\">${is_s}</Items><Skills activeSkillSet=\"10\">${ss_s}</Skills><Config activeConfigSet=\"10\">${cs_s}</Config></PathOfBuilding2>"
+}
+
+test "stage-specific campaign resistancePenalty validation accepts Act 1..6 and Endgame" {
+    let titles = [
+        "Act 1 Lv15",
+        "act 2 Lv28",
+        "3_Cruel Lv40",
+        "Act 4 Lv52",
+        "5_Interlude Lv60",
+        "Act 6 Lv65",
+        "Early Lv75",
+        "Mid Lv85",
+        "Late Lv95",
+        "Chase Lv98",
+    ]
+    let valid_pens = [0i32, -10i32, -20i32, -30i32, -40i32, -50i32, -60i32, -60i32, -60i32, -60i32]
+    let plan = parse_and_validate_xml(make_10_stage_multicfg_xml(valid_pens, titles), false, true)?
+    assert plan.config_set_count == 10i32
+    assert plan.stages.len() == 4u64
+
+    let full = parse_export_plan(make_10_stage_multicfg_xml(valid_pens, titles), false)?
+    assert full.stages.len() == 10u64
+    assert full.stages[0].tier == "act1"
+    assert full.stages[5].tier == "act6"
+    assert full.stages[6].tier == "early"
+    assert encode_plan_json(full, .Some(1i32)).contains("\"resistancePenalty\":-50")
+    assert meets_ehp_floor("act1", 600.0)?
+    assert !meets_ehp_floor("early", 600.0)?
+
+    // Invalid penalty on Act 1 (+10) fails
+    let bad_act1 = [10i32, -10i32, -20i32, -30i32, -40i32, -50i32, -60i32, -60i32, -60i32, -60i32]
+    assert_err_xml(make_10_stage_multicfg_xml(bad_act1, titles))
+
+    // Wrong penalty on Act 3 (-60 instead of -20) fails
+    let bad_act3 = [0i32, -10i32, -60i32, -30i32, -40i32, -50i32, -60i32, -60i32, -60i32, -60i32]
+    assert_err_xml(make_10_stage_multicfg_xml(bad_act3, titles))
+
+    // Invalid penalty on Endgame Chase (-25 instead of -60) fails
+    let bad_chase = [0i32, -10i32, -20i32, -30i32, -40i32, -50i32, -60i32, -60i32, -60i32, -25i32]
+    assert_err_xml(make_10_stage_multicfg_xml(bad_chase, titles))
+}
+
+test "resolve_scratch_dir_path resolves env or HOME default without creating directories" {
+    let explicit_dir = "/nonexistent_w17a_15_explicit/scratch/custom-pob"
+    let explicit_map = std.sys.EnvMap.from([(ENV_SCRATCH_DIR, explicit_dir.clone()), ("HOME", "/nonexistent_w17a_15_home")])?
+    let explicit_resolved = provide { std.sys.Env.Fixed(explicit_map) } {
+        resolve_scratch_dir_path()
+    }
+    assert explicit_resolved == explicit_dir
+
+    let fake_home = "/nonexistent_w17a_15_home"
+    let home_map = std.sys.EnvMap.from([("HOME", fake_home.clone())])?
+    let home_resolved = provide { std.sys.Env.Fixed(home_map) } {
+        resolve_scratch_dir_path()
+    }
+    let expected_home = std.path.join_in(std.path.host_flavor(), fake_home, "scratch/SebBuildPOE2/pob-ehp")
+    assert home_resolved == expected_home
+
+    let empty_resolved = provide { std.sys.Env.Empty } {
+        resolve_scratch_dir_path()
+    }
+    let expected_empty = std.path.join_in(std.path.host_flavor(), ".", "scratch/SebBuildPOE2/pob-ehp")
+    assert empty_resolved == expected_empty
+
+    provide { std.sys.SystemFs } {
+        assert !(std.sys.Fs.exists(explicit_resolved)?)
+        assert !(std.sys.Fs.exists(home_resolved)?)
+        assert !(std.sys.Fs.exists(fake_home)?)
+    }
+}
+
+test "R23 scratch path resolution expands symlinks before dotdot and rejects protected paths" {
+    // Rejects '..' segments directly in validate_scratch_dir_path before lexical collapse
+    let dotdot_cases = [
+        "repo/link/../builds/probe",
+        "/var/lib/sebbuild/link/../builds/probe",
+        "../builds/probe",
+        "/var/lib/sebbuild/..",
+        "..",
+    ]
+    for i in 0u64..dotdot_cases.len() {
+        let kind = try {
+            let _ = validate_scratch_dir_path(dotdot_cases[i])?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert kind == "dependency"
+    }
+
+    // Valid lookalike directory names containing '..' as part of a segment name stay allowed
+    let lookalike = validate_scratch_dir_path("/var/lib/sebbuild/..scratch/pob..ehp")?
+    assert lookalike == "/var/lib/sebbuild/..scratch/pob..ehp"
+
+    // Real filesystem symlink test inside an isolated temp dir (cleaned up via defer)
+    provide { std.sys.SystemFs } {
+        let flavor = std.path.host_flavor()
+        let base = ""
+        for attempt in 0u64..1000u64 {
+            let candidate = "/tmp/sebbuild_w27a08_symlink_${attempt}"
+            let created = try {
+                std.sys.Fs.create_dir_mode(candidate, 448u32)?
+                true
+            } catch {
+                e => match e.kind {
+                    .Exists => false,
+                    _ => fail e,
+                },
+            }
+            if created {
+                base = candidate
+                break
+            }
+        }
+        assert base.len() > 0u64
+        defer cleanup_scratch_subdir(base)
+        let repo = std.path.join_in(flavor, base, "repo")
+        let repo_builds = std.path.join_in(flavor, repo, "builds")
+        let repo_data = std.path.join_in(flavor, repo, "data")
+        let repo_docs = std.path.join_in(flavor, repo, "docs")
+        let outside = std.path.join_in(flavor, base, "outside_dir")
+        std.sys.Fs.make_dir_all(repo_builds)?
+        std.sys.Fs.make_dir_all(repo_data)?
+        std.sys.Fs.make_dir_all(repo_docs)?
+        std.sys.Fs.make_dir_all(outside)?
+        std.sys.Fs.write(std.path.join_in(flavor, repo, "VERSION"), std.bytes.of_str("1.0.0\n"))?
+
+        // repo/link -> base/outside_dir
+        let link = std.path.join_in(flavor, repo, "link")
+        std.sys.Fs.symlink(outside, link)?
+
+        // Symlink-first canonicalization resolves repo/link/../builds/probe to base/builds/probe
+        // (NOT repo/builds/probe, which lexical normalization would falsely produce).
+        let traversal_via_link = "${link}/../builds/probe"
+        let canon_traversal = canonicalize_scratch_path(traversal_via_link)?
+        let expected_symlink_first = std.path.normalize_in(flavor, std.path.join_in(flavor, base, "builds/probe"))
+        let wrong_lexical = std.path.normalize_in(flavor, std.path.join_in(flavor, repo_builds, "probe"))
+        assert canon_traversal == expected_symlink_first
+        assert canon_traversal != wrong_lexical
+
+        // create_unique_scratch_subdir rejects repo/link/../builds/probe and never creates repo/builds/probe
+        let err_kind = try {
+            let _ = create_unique_scratch_subdir(traversal_via_link, "probe")?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert err_kind == "dependency"
+        assert !(std.sys.Fs.exists(std.path.join_in(flavor, repo_builds, "probe"))?)
+        assert !(std.sys.Fs.exists(std.path.join_in(flavor, base, "builds/probe"))?)
+
+        // Symlink target containing '..' (no '..' in the raw path) still gets canonicalized
+        // and rejected if it lands inside protected builds/, data/, or docs/.
+        let to_builds = std.path.join_in(flavor, outside, "to_builds")
+        let to_data = std.path.join_in(flavor, outside, "to_data")
+        let to_docs = std.path.join_in(flavor, outside, "to_docs")
+        std.sys.Fs.symlink("../repo/builds", to_builds)?
+        std.sys.Fs.symlink("../repo/data", to_data)?
+        std.sys.Fs.symlink("../repo/docs", to_docs)?
+        let canon_builds = canonicalize_scratch_path(std.path.join_in(flavor, to_builds, "sub"))?
+        let canon_data = canonicalize_scratch_path(std.path.join_in(flavor, to_data, "sub"))?
+        let canon_docs = canonicalize_scratch_path(std.path.join_in(flavor, to_docs, "sub"))?
+        let b_err = try {
+            check_scratch_outside_protected_dirs(canon_builds, to_builds, .None)?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert b_err == "dependency"
+        let d_err = try {
+            check_scratch_outside_protected_dirs(canon_data, to_data, .None)?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert d_err == "dependency"
+        let doc_err = try {
+            check_scratch_outside_protected_dirs(canon_docs, to_docs, .None)?
+            ""
+        } catch {
+            e => e.kind,
+        }
+        assert doc_err == "dependency"
+
+        // Safe sibling outside builds/data/docs passes protected-dir guard
+        let safe_outside = canonicalize_scratch_path(std.path.join_in(flavor, repo, "builds_safe/probe"))?
+        check_scratch_outside_protected_dirs(safe_outside, safe_outside, .None)?
+    }
+}
+
+priv fn quest_stage_xml(spec_body: str, config_inputs: str) -> str {
+    let title = "Act 4 Lv52"
+    let pre = "<PathOfBuilding2><Build level=\"52\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec title=\"${title}\" ${spec_body}</Spec></Tree>"
+    let sets = "<Items activeItemSet=\"1\"><ItemSet id=\"1\" title=\"${title}\"/></Items><Skills activeSkillSet=\"1\"><SkillSet id=\"1\" title=\"${title}\"><Skill enabled=\"true\"><Gem nameSpec=\"Shadow Assault\"/></Skill></SkillSet></Skills>"
+    "${pre}${sets}<Config activeConfigSet=\"1\"><ConfigSet id=\"1\" title=\"${title}\"><Input name=\"resistancePenalty\" number=\"-30\"/>${config_inputs}</ConfigSet></Config></PathOfBuilding2>"
+}
+
+priv fn quest_stage_error(spec_body: str, config_inputs: str) -> str {
+    try {
+        let _ = parse_export_plan(quest_stage_xml(spec_body, config_inputs), true)?
+        ""
+    } catch {
+        e => e.message,
+    }
+}
+
+test "quest rewards on the tree need the right act and exactly one matching choice" {
+    let tasalio = "<Input name=\"questAct 4Halls Of The DeadTasalio's Test\" string=\"+5% to Cold Resistance\"/>"
+    let cold = "<VariantOverride nodeId=\"61559\" effectId=\"37405\"/>"
+    let int_choice = "<VariantOverride nodeId=\"61559\" effectId=\"29191\"/>"
+    let plan = parse_export_plan(quest_stage_xml("nodes=\"100,9654,61559\"><Overrides>${cold}</Overrides>", tasalio), true)?
+    assert plan.stages[0].quest_nodes == [(9654i32, 0i32), (61559i32, 37405i32)]
+    assert encode_plan_json(plan, .None).contains("{\"nodeId\":61559,\"effectId\":37405}")
+
+    // No choice, two choices, an unknown choice, and a choice that differs from Config.
+    assert quest_stage_error("nodes=\"61559\">", "").contains("exactly one known option")
+    assert quest_stage_error("nodes=\"61559\"><Overrides>${cold}${int_choice}</Overrides>", "").contains("exactly one known option")
+    assert quest_stage_error("nodes=\"61559\"><Overrides><VariantOverride nodeId=\"61559\" effectId=\"28411\"/></Overrides>", "").contains("exactly one known option")
+    assert quest_stage_error("nodes=\"61559\"><Overrides>${int_choice}</Overrides>", tasalio).contains("chosen in Config")
+    // The choice is in Config but not on the tree: newer PoB2 would drop it.
+    assert quest_stage_error("nodes=\"100\">", tasalio).contains("chosen in Config")
+    // Act 5 reward in Act 4, and an optional Expedition Boon.
+    assert quest_stage_error("nodes=\"48343\">", "").contains("not available at this stage")
+    assert quest_stage_error("nodes=\"44745\">", "").contains("not available at this stage")
+}
+
+test "An unknown gem names its own stage and still fails verification" {
+    let plan = parse_export_plan(quest_stage_xml("nodes=\"100\">", ""), true)?
+    let bad = "{\"act4\":{\"totalEHPExact\":\"900\",\"weaponSet\":1,\"level\":52,\"specIndex\":1,\"warningText\":\"\",\"problems\":\"PoB2 does not know the gem 'X' on Y (gemId Z)\"}}"
+    let metrics = decode_detailed_stages_json(plan, bad, .Some(1i32))?
+    assert metrics.len() == 1u64 && metrics[0].warning_text.contains("does not know the gem 'X' on Y")
+    // Callers that do not read warnings must fail outright.
+    let plain = plan.clone()
+    plain.verify_warnings = false
+    let msg = try {
+        let _ = decode_detailed_stages_json(plain, bad, .Some(1i32))?
+        ""
+    } catch { e => e.message }
+    assert msg.contains("Act 4 Lv52") && msg.contains("'X' on Y")
+    let script = lua_runner_script()
+    assert script.contains("exportProblems(skillSetId, resolvedWs)")
+    assert script.contains("gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect)")
+    assert script.contains("skill_curses_cannot_apply_to_targets_above_level")
+    assert script.contains("support_tempered_valour_%_armour_to_apply_to_elemental_damage")
+    assert script.contains("physMaxHitNoIntimidate")
+}
+
+priv fn make_curse_lv_test_xml(items_xml: str, slot_xml: str, skill_xml: str) -> str {
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><PathOfBuilding2><Build level=\"90\" targetVersion=\"0_1\" className=\"Witch\" ascendClassName=\"None\" mainSocketGroup=\"1\" viewMode=\"TREE\"/><Tree activeSpec=\"1\"><Spec title=\"Late Lv90\" treeVersion=\"1_0\" classInternalId=\"11\" ascendancyInternalId=\"\" nodes=\"\"/></Tree><Items activeItemSet=\"1\">${items_xml}<ItemSet id=\"1\" title=\"Late Lv90\">${slot_xml}</ItemSet></Items><Skills activeSkillSet=\"1\"><SkillSet id=\"1\" title=\"Late Lv90\">${skill_xml}</SkillSet></Skills><Config activeConfigSet=\"1\"><ConfigSet id=\"1\" title=\"Late Lv90\"><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"-60\"/></ConfigSet></Config></PathOfBuilding2>"
+}
+
+priv fn eval_curse_lv_ehp(
+    runtime: Pob2Runtime,
+    run_dir: str,
+    script_path: str,
+    label: str,
+    xml_text: str,
+) -> f64 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { PobError } {
+    let xml_path = "${run_dir}/${label}.xml"
+    let plan_path = "${run_dir}/${label}.plan.json"
+    let out_path = "${run_dir}/${label}.out.json"
+    let plan = parse_export_plan(xml_text, true)?
+    write_scratch_file(xml_path, xml_text, "curse test XML")?
+    write_scratch_file(plan_path, encode_plan_json(plan, .Some(1i32)), "curse test plan")?
+    let args: Vec<str> = [xml_path, plan_path, out_path.clone()]
+    let _ = run_oneshot_lua(runtime, script_path, args)?
+    let out_json = try {
+        std.sys.Fs.read_text(out_path)?
+    } catch {
+        _ => fail pob_dependency_error("failed reading curse test output"),
+    }
+    let metrics = decode_detailed_stages_json(plan, out_json, .Some(1i32))?
+    assert metrics.len() == 1u64
+    metrics[0].total_ehp
+}
+
+test "curse effective-level lookup uses PoB2 activeSkillList for +levels and corruptLevel" {
+    let script = lua_runner_script()
+    assert !script.contains("activeEffectList")
+    assert script.contains("env.player.activeSkillList")
+    assert script.contains("ae.srcInstance == gem and ae.grantedEffect == ge and ae.level")
+    assert script.contains("gem.displayEffect and gem.displayEffect.grantedEffect == ge and gem.displayEffect.level")
+    assert script.contains("gem.corruptLevel")
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        let has_pob = std.sys.Env.var_non_empty(ENV_POB2_SRC) is .Some(_)
+        let has_lj = std.sys.Env.var_non_empty(ENV_LUAJIT) is .Some(_)
+        if has_pob && has_lj {
+            let runtime = resolve_pob2_runtime()?
+            let scratch_root = resolve_scratch_root()?
+            let run_dir = create_unique_scratch_subdir(scratch_root, "curse-lv-test")?
+            defer cleanup_scratch_subdir(run_dir)
+            let script_path = "${run_dir}/runner.lua"
+            write_scratch_file(script_path, script, "curse test Lua runner")?
+
+            let spark = "<Skill enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Spark\" gemId=\"Metadata/Items/Gems/SkillGemSpark\" level=\"18\" quality=\"0\" enabled=\"true\"/></Skill>"
+            let enf17 = "<Skill enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Enfeeble\" gemId=\"Metadata/Items/Gems/SkillGemEnfeeble\" level=\"17\" quality=\"0\" enabled=\"true\"/></Skill>"
+            let enf17_c1 = "<Skill enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Enfeeble\" gemId=\"Metadata/Items/Gems/SkillGemEnfeeble\" level=\"17\" corruptLevel=\"1\" corrupted=\"true\" quality=\"0\" enabled=\"true\"/></Skill>"
+            let enf18_cm1 = "<Skill enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Enfeeble\" gemId=\"Metadata/Items/Gems/SkillGemEnfeeble\" level=\"18\" corruptLevel=\"-1\" corrupted=\"true\" quality=\"0\" enabled=\"true\"/></Skill>"
+            let wand = "<Item id=\"1\">Rarity: RARE\nTest Wand\nWithered Wand\n+1 to Level of all Spell Skills\n</Item>"
+            let slot1 = "<Slot name=\"Weapon 1\" itemId=\"1\"/>"
+
+            let ehp_base = eval_curse_lv_ehp(runtime, run_dir, script_path, "base", make_curse_lv_test_xml("", "", spark))?
+            let ehp_17 = eval_curse_lv_ehp(runtime, run_dir, script_path, "enf17", make_curse_lv_test_xml("", "", enf17))?
+            let ehp_17_plus1 = eval_curse_lv_ehp(runtime, run_dir, script_path, "enf17p1", make_curse_lv_test_xml(wand, slot1, enf17))?
+            let ehp_17_c1 = eval_curse_lv_ehp(runtime, run_dir, script_path, "enf17c1", make_curse_lv_test_xml("", "", enf17_c1))?
+            let ehp_18_cm1 = eval_curse_lv_ehp(runtime, run_dir, script_path, "enf18cm1", make_curse_lv_test_xml("", "", enf18_cm1))?
+
+            // Lv17 Enfeeble (cap 78 < 82) is disabled for Lv82 Pinnacle Boss EHP.
+            assert ehp_17 == ehp_base
+            // Lv17 + +1 Spell Skills -> effective Lv18 (cap 0, unrestricted) stays enabled.
+            assert ehp_17_plus1 > ehp_base + 50.0
+            // Lv17 + corruptLevel +1 -> effective Lv18 stays enabled.
+            assert ehp_17_c1 > ehp_base + 50.0
+            // Lv18 + corruptLevel -1 -> effective Lv17 (cap 78 < 82) is disabled.
+            assert ehp_18_cm1 == ehp_base
+        }
+    }
+}
+
+test "decode_detailed_stages_json decodes physMaxHitNoIntimidate when present and defaults to 0" {
+    let plan = parse_export_plan(quest_stage_xml("nodes=\"100\">", ""), true)?
+    let with_no_intim = "{\"act4\":{\"totalEHPExact\":\"8061\",\"physMaxHit\":3226,\"physMaxHitNoIntimidate\":2903,\"weaponSet\":1,\"level\":75,\"specIndex\":1,\"warningText\":\"\"}}"
+    let m1 = decode_detailed_stages_json(plan, with_no_intim, .Some(1i32))?
+    assert m1[0].phys_max_hit == 3226.0
+    assert m1[0].phys_max_hit_no_intimidate == 2903.0
+    let without = "{\"act4\":{\"totalEHPExact\":\"8061\",\"physMaxHit\":3226,\"weaponSet\":1,\"level\":75,\"specIndex\":1,\"warningText\":\"\"}}"
+    let m2 = decode_detailed_stages_json(plan, without, .Some(1i32))?
+    assert m2[0].phys_max_hit == 3226.0
+    assert m2[0].phys_max_hit_no_intimidate == 0.0
+}

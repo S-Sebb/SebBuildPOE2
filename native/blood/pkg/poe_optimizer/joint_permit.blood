@@ -1,0 +1,726 @@
+// Some choices only pay together. A keystone, jewel or unique item can permit a weapon pair
+// that is illegal without it: on its own it is a loss, and the second weapon on its own is
+// illegal, so no step that changes one thing at a time reaches the pair. Add the permission
+// and the weapon in one move, pay for both, and repair what the move breaks before anyone
+// compares the result with the build it came from.
+namespace sebbuild.poe_optimizer
+
+const PAIR_WORK_MS: u64 = 20000u64
+const PAIR_WORK_EARLY_MS: u64 = 8000u64
+// Every returned build costs a full replay of all packs.
+const PAIR_STATES: u64 = 3u64
+const PAIR_POLISHED: u64 = 4u64
+
+// The work this step may use. It ends with its own allowance or with the stage's.
+@derive(Copy)
+priv struct PairClock {
+    work: WorkLimit,
+    t0: StageTimer,
+    deadline_ms: u64,
+}
+
+priv fn PairClock.over(c: PairClock, world: sebbuild.poe_sim.WorldContext) -> bool {
+    c.work.spent(world) || remaining_stage_s(world, c.t0, c.deadline_ms) <= 0.5
+}
+
+struct PairTrial {
+    state: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult,
+}
+
+// How good an unfinished build is. The objective only sees what is broken so far.
+priv fn pair_worth(r: sebbuild.poe_types.SimResult) -> f64 { capped_worth(r, std.f64.INFINITY) }
+
+// The same, where EHP beyond `enough` is worth nothing more.
+priv fn capped_worth(r: sebbuild.poe_types.SimResult, enough: f64) -> f64 {
+    polish_damage(r) + std.f64.ln(1.0 + std.f64.min(enough, r.survival()))
+}
+
+priv fn pair_trials(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, states: [sebbuild.poe_types.BuildState],
+) -> Vec<PairTrial> needs { std.tasks.Tasks } {
+    meter_map<sebbuild.poe_types.BuildState, PairTrial>(world, stage, states, |t| PairTrial { state: t.clone(), score: eval_state(world, spec, stage, t) })
+}
+
+// The weapon set the main skills fight with, by the slot that holds its weapon.
+priv fn main_weapon_set(st: sebbuild.poe_types.BuildState) -> i32 {
+    let second = sebbuild.poe_sim.primary_weapon_mask(st, true) == 2u8 && sebbuild.poe_sim.primary_weapon_mask(st, false) == 2u8
+    if second && sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Weapon2) is .Some(_) { 2i32 } else { 1i32 }
+}
+
+// The same build without the weapons nobody fights with. They cost as much as the pair would.
+// A set without weapons of its own uses those of the first.
+priv fn without_idle_set(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    let t = st.clone()
+    t.items = []
+    for it in st.items.view_of() {
+        let kept = it.clone()
+        match it.slot {
+            .Weapon1 | .Offhand1 => continue,
+            .Weapon2 => { kept.slot = .Weapon1 },
+            .Offhand2 => { kept.slot = .Offhand1 },
+            _ => {},
+        }
+        t.items.push(kept)
+    }
+    t
+}
+
+priv fn push_roots(st: sebbuild.poe_types.BuildState, mut roots: Vec<(sebbuild.poe_types.BuildState, i32)>) {
+    let set = main_weapon_set(st)
+    roots.push((st.clone(), set))
+    if set == 2i32 { roots.push((without_idle_set(st), 1i32)) }
+}
+
+priv fn pairs_permitted(st: sebbuild.poe_types.BuildState, set: i32) -> bool {
+    (sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(st, st.items.view_of()) & (if set == 2i32 { 2u8 } else { 1u8 })) != 0u8
+}
+
+// Empty sentinel RouteTable (max_len == 0) avoids Option<RouteTable> clones on read borrows.
+priv fn empty_route_table() -> RouteTable {
+    RouteTable { from: [], dist: [], max_len: 0u64 }
+}
+
+// Single-source BFS parent table from `st.shared_nodes`, depth-capped at `max_len`.
+// Matches `shortest_route` semantics identically while avoiding repeated BFS allocations.
+struct RouteTable {
+    from: Vec<i32>,
+    dist: Vec<u64>,
+    max_len: u64,
+}
+
+priv fn build_route_table(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, max_len: u64, seed_root: bool,
+) -> RouteTable {
+    let csr = bundle.csr
+    let n = csr.n.to_u64()
+    let from = Vec.filled<i32>(n, -2i32)
+    let dist = Vec.filled<u64>(n, max_len + 1u64)
+    let blocked = Vec.filled<u8>(n, 0u8)
+    for raw in st.shared_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { blocked[i.to_u64()] = 1u8 }
+    }
+    for raw in st.ws1_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { blocked[i.to_u64()] = 1u8 }
+    }
+    for raw in st.ws2_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { blocked[i.to_u64()] = 1u8 }
+    }
+    for raw in st.ws3_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { blocked[i.to_u64()] = 1u8 }
+    }
+    for idx in csr.unlock_node.view_of() {
+        if idx >= 0i32 && idx.to_u64() < n { blocked[idx.to_u64()] = 1u8 }
+    }
+    let queue = Vec.new<i32>()
+    if seed_root && csr.root_idx >= 0i32 && csr.root_idx.to_u64() < n {
+        let ri = csr.root_idx.to_u64()
+        if from[ri] == -2i32 { from[ri] = -1i32; dist[ri] = 0u64; queue.push(csr.root_idx) }
+    }
+    for raw in st.shared_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) {
+            let iu = i.to_u64()
+            if from[iu] == -2i32 { from[iu] = -1i32; dist[iu] = 0u64; queue.push(i) }
+        }
+    }
+    let head = 0u64
+    while head < queue.len() {
+        let at = queue[head]
+        head += 1u64
+        let au = at.to_u64()
+        let d = dist[au]
+        if d >= max_len { continue }
+        // Reached keystones may be goals, never transit nodes.
+        if from[au] >= 0i32 && (csr.flags[au] & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 { continue }
+        let nd = d + 1u64
+        for e in csr.adj_off[au].to_u64()..csr.adj_off[au + 1u64].to_u64() {
+            let next = csr.adj_dst[e]
+            let nu = next.to_u64()
+            let flags = csr.flags[nu]
+            if from[nu] != -2i32 || next == csr.root_idx
+                || (flags & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8
+                || blocked[nu] != 0u8 { continue }
+            from[nu] = at
+            dist[nu] = nd
+            queue.push(next)
+        }
+    }
+    RouteTable { from, dist, max_len }
+}
+
+priv fn route_table_path(
+    rt: RouteTable, bundle: sebbuild.poe_tree_data.TreeGraphBundle, goal: i32,
+) -> Option<Vec<i32>> {
+    let .Some(idx) = bundle.raw_id_to_idx.lookup(goal) else { return .None }
+    let iu = idx.to_u64()
+    if rt.from[iu] < 0i32 || rt.dist[iu] > rt.max_len { return .None }
+    let path = Vec.new<i32>()
+    let n = idx
+    while rt.from[n.to_u64()] >= 0i32 {
+        path.push(bundle.csr.raw_ids[n.to_u64()])
+        n = rt.from[n.to_u64()]
+    }
+    .Some(path)
+}
+
+// Synthesize legal variants for a single named unique entry in `slot`, applying the same
+// filters as `legal_unique_items_for_stage` without triggering Mageblood's 1,470-variant sweep.
+priv fn legal_named_unique_items_for_slot(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool, e: sebbuild.poe_uniques.UniqueEntry,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if !stage.allows_uniques() { return out }
+    let cat = world.catalog
+    let udb = world.uniques
+    let slot_bit: u32 = 1u32 << slot.index().to_u32()
+    if (e.slot_mask & slot_bit) == 0u32 { return out }
+    if (e.flags & sebbuild.poe_uniques.UFLAG_MODELED_SAFE) == 0u32 { return out }
+    if (e.flags & sebbuild.poe_uniques.UFLAG_BANNED) != 0u32 { return out }
+    if (e.flags & sebbuild.poe_uniques.UFLAG_IS_JEWEL) != 0u32 { return out }
+    if ci_active && (e.flags & sebbuild.poe_uniques.UFLAG_CI_FATAL) != 0u32 { return out }
+    if cat.banned_uniques.contains_str(e.name_en) { return out }
+    for line in e.explicit_lines.view_of() {
+        if sebbuild.poe_types.line_grants_banned_keystone(line) { return out }
+    }
+    if (slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3) && !spec.off_hand_allows(e.item_class) { return out }
+    if e.slot_str == "Weapon1" {
+        if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(e.item_class) { return out }
+        if slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3 {
+            if !spec.dual_wield_allowed || (e.flags & sebbuild.poe_uniques.UFLAG_NO_DUAL_WIELD) != 0u32 { return out }
+        }
+    }
+    if e.item_class == "Quivers" && !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains("Bows") { return out }
+    let is_weapon_slot = slot == .Weapon1 || slot == .Weapon2 || slot == .Weapon3
+    if is_weapon_slot && !spec.allowed_weapon_classes.is_empty() {
+        let mask = 0u32
+        for cls in spec.allowed_weapon_classes { mask = mask | sebbuild.poe_uniques.weapon_class_bit(cls) }
+        if mask != 0u32 && (e.weapon_class_mask & mask) == 0u32 { return out }
+    }
+    let has_card = if e.cards.is_empty() {
+        e.req_lv <= stage.char_lv && (!stage.is_campaign() || e.req_lv <= stage.ilvl_cap)
+    } else {
+        for card in e.cards.view_of() {
+            if e.name_en == "Caged Mammoth" && card.index == 1i32 { continue }
+            let rl = if card.req_lv > 0i32 { card.req_lv } else { e.req_lv }
+            if rl <= stage.char_lv && (!stage.is_campaign() || rl <= stage.ilvl_cap) { break true }
+        } else { false }
+    }
+    if !has_card { return out }
+    let price = sebbuild.poe_catalog.unique_price_div(cat, e.name_en, e.market_price_div)
+    if price <= 0.0 || !std.f64.is_finite(price) { return out }
+    if stage.budget_cap_div is .Some(cap) {
+        if price > cap + 0.000001 { return out }
+    }
+    let weights = Vec.new<sebbuild.poe_uniques.StatWeight>()
+    let variant_cap = std.num.max(3i32, e.cards.len().to_i32())
+    let variants = sebbuild.poe_uniques.synthesize_unique_variants(udb, e.name_en, slot, stage,
+        weights.view_of(), .None, variant_cap, ci_active)
+    for v in variants {
+        let raw = if !v.legacies.is_empty() {
+            let .Some(mb) = sebbuild.poe_opt_gear_assembly.build_unified_mageblood(udb, stage.tier, slot, v.legacies.view_of()) else { continue }
+            mb
+        } else { v.item.clone() }
+        if cat.ephemeral_bases.contains_str(raw.base_name) { continue }
+        let cost = if v.legacies.is_empty() { price } else { std.f64.max(price, v.price_div) }
+        if stage.budget_cap_div is .Some(cap) {
+            if cost > cap + 0.000001 { continue }
+        }
+        if !sebbuild.poe_items.validate_unique_variant_policy(stage.tier, e.name_en,
+            e.price_sensitivity, [v.roll_pos]).is_empty() { continue }
+        raw.cost_div = cost
+        raw.price_source = .Table
+        let req = raw.req_lv
+        let finalized: Option<sebbuild.poe_types.LiteralItem> = try {
+            .Some(sebbuild.poe_items.finalize_item(world.items, mut raw, req, false)?)
+        } catch {
+            sebbuild.poe_items.ItemError { .. } => .None,
+        }
+        if finalized is .Some(it) {
+            if it.req_lv > stage.char_lv || (stage.is_campaign() && it.req_lv > stage.ilvl_cap) { continue }
+            out.push(it)
+        }
+    }
+    out
+}
+
+priv fn unique_entry_may_permit_pair(e: sebbuild.poe_uniques.UniqueEntry) -> bool {
+    if (e.flags & sebbuild.poe_uniques.UFLAG_WIELD_2H_IN_1H) != 0u32 || e.name_en == "The Bringer of Rain" {
+        return true
+    }
+    for l in e.explicit_lines.view_of() {
+        if std.text.contains(sebbuild.poe_types.norm_key(l), "giant's blood") { return true }
+    }
+    for l in e.implicit_lines.view_of() {
+        if std.text.contains(sebbuild.poe_types.norm_key(l), "giant's blood") { return true }
+    }
+    false
+}
+
+// The fewest new passives that connect `goal` to the shared tree.
+priv fn shortest_route(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, st: sebbuild.poe_types.BuildState, goal: i32, max_len: u64,
+) -> Option<Vec<i32>> {
+    let csr = bundle.csr
+    let from = Vec.new<i32>()
+    for _ in 0i32..csr.n { from.push(-2i32) }
+    let queue = Vec.new<i32>()
+    for raw in st.shared_nodes.view_of() {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(i) { from[i.to_u64()] = -1i32; queue.push(i) }
+    }
+    let locked = std.Set.new<i32>()
+    for n in csr.unlock_node.view_of() { locked.insert(n) }
+    let head = 0u64
+    while head < queue.len() {
+        let at = queue[head]
+        head += 1u64
+        if csr.raw_ids[at.to_u64()] == goal {
+            let path = Vec.new<i32>()
+            let n = at
+            while from[n.to_u64()] >= 0i32 { path.push(csr.raw_ids[n.to_u64()]); n = from[n.to_u64()] }
+            return if path.len() <= max_len { .Some(path) } else { .None }
+        }
+        for e in csr.adj_off[at.to_u64()].to_u64()..csr.adj_off[at.to_u64() + 1u64].to_u64() {
+            let next = csr.adj_dst[e]
+            let flags = csr.flags[next.to_u64()]
+            if from[next.to_u64()] != -2i32 || next == csr.root_idx || (flags & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8
+                || ((flags & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 && csr.raw_ids[next.to_u64()] != goal)
+                || locked.contains(next) || is_node_in_state_any_slice(st, csr.raw_ids[next.to_u64()]) { continue }
+            from[next.to_u64()] = at
+            queue.push(next)
+        }
+    }
+    .None
+}
+
+// The build with each permission it can get, still to be paid for. What permits a pair is
+// decided by the same rule that judges the finished build, never by a list of names here.
+priv fn with_pair_permission(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, set: i32,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    if pairs_permitted(st, set) { return [st.clone()] }
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    let names = Vec.new<str>()
+    let routes = build_route_table(bundle, st, 15u64, false)
+    for i in 0u64..bundle.csr.n.to_u64() {
+        let flags = bundle.csr.flags[i]
+        if (flags & sebbuild.poe_types.NODE_FLAG_KEYSTONE) == 0u8 || (flags & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8 { continue }
+        names.push(bundle.csr.names[i].clone())
+        let t = st.clone()
+        t.shared_nodes.push(bundle.csr.raw_ids[i])
+        if !pairs_permitted(t, set) { continue }
+        let .Some(path) = route_table_path(routes, bundle, bundle.csr.raw_ids[i]) else { continue }
+        t.shared_nodes = st.shared_nodes.clone()
+        for raw in path.view_of() { t.shared_nodes.push(raw) }
+        out.push(t)
+    }
+    // The jewel worth least gives up its socket.
+    let seat: Option<sebbuild.poe_types.BuildState> = .None
+    let high = -std.f64.INFINITY
+    let crucible = for j in st.jewels.view_of() { if j.kind == .FleshCrucible { break true } } else { false }
+    for k in 0u64..(if crucible { 0u64 } else { st.jewels.len() }) {
+        for name in names.view_of() {
+            let t = st.clone()
+            t.jewels[k] = sebbuild.poe_types.JewelRecord {
+                kind: .FleshCrucible, socket_nid: st.jewels[k].socket_nid, name: "Flesh Crucible", base_name: "Diamond",
+                is_corrupted: true, keystone_name: name.clone(), penalty_type: "less_mana", penalty_pct: 15i32,
+            }
+            if !pairs_permitted(t, set) { continue }
+            t.jewels[k].cost_div = sebbuild.poe_economy.estimate_jewel_record_cost_div(world.economy, t.jewels[k], stage.tier).div
+            let worth = pair_worth(eval_state(world, spec, stage, t))
+            if worth > high { high = worth; seat = .Some(t) }
+        }
+    }
+    if seat is .Some(t) { out.push(t) }
+    let ci_active = is_ci_active(st)
+    let permitting = Vec.new<u64>()
+    for i in 0u64..world.uniques.entries.len() {
+        if unique_entry_may_permit_pair(world.uniques.entries[i]) { permitting.push(i) }
+    }
+    for sl in [sebbuild.poe_types.ItemSlot.Helmet, .Body, .Gloves, .Boots, .Belt, .Amulet, .Ring1, .Ring2] {
+        for ei in permitting.view_of() {
+            for item in legal_named_unique_items_for_slot(world, spec, stage, sl, ci_active, world.uniques.entries[ei]).view_of() {
+                let .Some(t) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                    world.catalog, st, [item.clone()], .None, [], .Some(world.uniques)) else { continue }
+                if pairs_permitted(t, set) { out.push(t) }
+            }
+        }
+    }
+    out
+}
+
+// Repairs may take the pair apart again. Then nothing is left to compare.
+priv fn wears_permitted_pair(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState, set: i32) -> bool {
+    let (main, off) = if set == 2i32 { (sebbuild.poe_types.ItemSlot.Weapon2, sebbuild.poe_types.ItemSlot.Offhand2) }
+        else { (sebbuild.poe_types.ItemSlot.Weapon1, sebbuild.poe_types.ItemSlot.Offhand1) }
+    let .Some(m) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), main) else { return false }
+    let .Some(o) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), off) else { return false }
+    sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(pair_class(world, m)) || sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(pair_class(world, o))
+}
+
+priv fn pair_class(world: sebbuild.poe_sim.WorldContext, it: sebbuild.poe_types.LiteralItem) -> str {
+    sebbuild.poe_opt_gear_assembly.item_weapon_class(world.catalog, it)
+}
+
+// Main and off hand from the normal item pool, a pair that needs the permission: two weapons,
+// or a two-handed one with a shield.
+priv fn permitted_pairs(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, set: i32,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    let (main, off) = if set == 2i32 { (sebbuild.poe_types.ItemSlot.Weapon2, sebbuild.poe_types.ItemSlot.Offhand2) }
+        else { (sebbuild.poe_types.ItemSlot.Weapon1, sebbuild.poe_types.ItemSlot.Offhand1) }
+    let mains = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), main) is .Some(w) { mains.push(w) }
+    for w in gear_weapon_menu(world, spec, stage, st, main).view_of() {
+        if sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(pair_class(world, w)) { mains.push(w.clone()) }
+    }
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    let off_keys = Vec.new<str>()
+    let off_menus = Vec.new<Vec<sebbuild.poe_types.LiteralItem>>()
+    let shield_keys = Vec.new<str>()
+    let shield_menus = Vec.new<Vec<sebbuild.poe_types.LiteralItem>>()
+    for m in mains.view_of() {
+        let .Some(host) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, st, [m.clone()], .None, [], .Some(world.uniques)) else { continue }
+        let m_cls = pair_class(world, m)
+        let wide = sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(m_cls)
+        let gb_bit = (sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(host, host.items.view_of()) & (if set == 2i32 { 2u8 } else { 1u8 })) != 0u8
+        let cache_key = if gb_bit { "${m_cls}|1" } else { "${m_cls}|0" }
+        if wide {
+            let s_idx = for i in 0u64..shield_keys.len() { if shield_keys[i] == cache_key { break i } } else { shield_keys.len() }
+            if s_idx == shield_keys.len() {
+                shield_keys.push(cache_key.clone())
+                shield_menus.push(permitted_shields(world, spec, stage, host, off))
+            }
+            for o in shield_menus[s_idx].view_of() {
+                if sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                    world.catalog, host, [o.clone()], .None, [], .Some(world.uniques)) is .Some(pair) { out.push(pair) }
+            }
+        }
+        let o_idx = for i in 0u64..off_keys.len() { if off_keys[i] == cache_key { break i } } else { off_keys.len() }
+        if o_idx == off_keys.len() {
+            off_keys.push(cache_key)
+            off_menus.push(gear_weapon_menu(world, spec, stage, host, off))
+        }
+        for o in off_menus[o_idx].view_of() {
+            let cls = pair_class(world, o)
+            if !sebbuild.poe_items.is_martial_weapon_class(cls)
+                || (!wide && !sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(cls)) { continue }
+            let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                world.catalog, host, [o.clone()], .None, [], .Some(world.uniques)) else { continue }
+            out.push(pair)
+        }
+    }
+    out
+}
+
+// The one already worn and the sturdiest from the pool.
+priv fn permitted_shields(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, off: sebbuild.poe_types.ItemSlot,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), off) is .Some(worn) {
+        if !sebbuild.poe_items.is_weapon_class(pair_class(world, worn)) { out.push(worn) }
+    }
+    let best: Option<sebbuild.poe_types.LiteralItem> = .None
+    let high = 0.0
+    for it in stage_rare_alternatives(world, spec, stage, st, off, is_ci_active(st)).view_of() {
+        let guard = it.local.armour + it.local.evasion + it.local.es
+        if sebbuild.poe_items.is_weapon_class(pair_class(world, it)) || guard <= high { continue }
+        high = guard
+        best = .Some(it.clone())
+    }
+    if best is .Some(it) { out.push(it) }
+    out
+}
+
+// Passives at the ends of the tree, alone and with up to `most - 1` behind them.
+priv fn prunable_branches(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, keep: [i32], most: u64,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    let seen_fp = Vec.new<u64>()
+    let csr = bundle.csr
+    for tip in st.shared_nodes.view_of() {
+        let t = st.clone()
+        let cut = tip
+        for _ in 0u64..most {
+            let socket = for j in t.jewels.view_of() { if j.socket_nid == cut { break true } } else { false }
+            if socket || is_node_in_slice(keep, cut) { break }
+            let rest = Vec.new<i32>()
+            for n in t.shared_nodes.view_of() { if n != cut { rest.push(n) } }
+            t.shared_nodes = rest
+            if !split_connected(bundle, stage, t) { break }
+            if finalist_tree_ok(bundle, stage, t) {
+                let (clean, _) = reconcile_travel_attrs(t)
+                let fp = sebbuild.poe_opt_io.state_fingerprint(clean)
+                let dup = for k in 0u64..out.len() {
+                    if seen_fp[k] == fp && out[k].shared_nodes.view_of() == clean.shared_nodes.view_of()
+                        && sebbuild.poe_opt_io.serialize_build_state_json(out[k]) == sebbuild.poe_opt_io.serialize_build_state_json(clean) {
+                        break true
+                    }
+                } else { false }
+                if !dup {
+                    seen_fp.push(fp)
+                    out.push(clean)
+                }
+            }
+            let .Some(i) = bundle.raw_id_to_idx.lookup(cut) else { break }
+            let behind = for e in csr.adj_off[i.to_u64()].to_u64()..csr.adj_off[i.to_u64() + 1u64].to_u64() {
+                let raw = csr.raw_ids[csr.adj_dst[e].to_u64()]
+                if t.shared_nodes.contains(raw) { break raw }
+            } else { break }
+            cut = behind
+        }
+    }
+    out
+}
+
+// May the build wear its weapons together? The rule that judges the finished build decides.
+priv fn weapons_allowed(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> bool {
+    !sebbuild.poe_opt_gear_assembly.is_illegal_pair_items(world.catalog, st.items.view_of(),
+        sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(st, st.items.view_of()))
+}
+
+// Give back the passives that are worth least to this very build until the tree fits. EHP
+// beyond `enough` is free to give away. A passive that the worn weapons need stays.
+priv fn pay_for_route(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, keep: [i32], enough: f64,
+    mut st: sebbuild.poe_types.BuildState, mut evals: u64,
+) -> bool {
+    let budget = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, st.asc_nodes.view_of())
+    loop {
+        let over = passive_spent_paid_count(world.raw_tree, st).to_i32() - budget
+        if over <= 0i32 { return !respec_exceeded_with_csr(prev, stage, st, bundle.csr) }
+        let cuts = Vec.new<sebbuild.poe_types.BuildState>()
+        let armed = weapons_allowed(world, st)
+        for t in prunable_branches(bundle, stage, st, keep, over.to_u64()) {
+            if armed && !weapons_allowed(world, t) { continue }
+            if !respec_exceeded_with_csr(prev, stage, t, bundle.csr) { cuts.push(t.clone()) }
+        }
+        if cuts.is_empty() { return false }
+        let have = capped_worth(eval_state(world, spec, stage, st), enough)
+        evals += cuts.len() + 1u64
+        let best = 0u64
+        let least = std.f64.INFINITY
+        for i in 0u64..cuts.len() {
+            let freed = (st.shared_nodes.len() - cuts[i].shared_nodes.len()).to_f64()
+            let loss = (have - capped_worth(eval_state(world, spec, stage, cuts[i]), enough)) / freed
+            if loss < least { least = loss; best = i }
+        }
+        st = cuts[best].clone()
+    }
+}
+
+// Attributes first: every later repair refuses a build that cannot wear its weapons.
+priv fn repair_pair(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable, ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState,
+    arch: str, style: str,
+) -> (PairTrial, u64) {
+    let cfg = sebbuild.poe_types.OptimizerConfig.fast()
+    let (armed, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, st)
+    let (fixed, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, restore_asc_choices(st, armed))
+    let (base, r0, _, n0) = run_final_repairs_phase(world, bundle, kw, ci_incompat, ci_idx, spec, stage, arch, style, prev, cfg, fixed, eval_state(world, spec, stage, fixed))
+    let (paid, r1, _, n1) = repair_primary_mana(world, spec, stage, base, r0)
+    let best = PairTrial { state: paid, score: r1 }
+    let evals = n0 + n1 + 1u64
+    if best.score.legal { return (best, evals) }
+    for t in cheaper_on_life(world, stage, best.state).view_of() {
+        let r = eval_state(world, spec, stage, t)
+        evals += 1u64
+        if (r.legal && !best.score.legal) || (r.legal == best.score.legal && r.objective > best.score.objective) {
+            best = PairTrial { state: t.clone(), score: r }
+        }
+    }
+    (best, evals)
+}
+
+// Twice the hits also pay Life twice: the build without each of its Life costs, and with
+// Life Leech on the main skills.
+priv fn cheaper_on_life(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    let all = Vec.new<sebbuild.poe_types.BuildState>()
+    append_sustain_repairs(world, stage, st, mut all)
+    mapping_recovery_links(world, stage, st, mut all)
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    for t in all.view_of() { if stage_budget_ok(world.economy, t, stage) { out.push(t.clone()) } }
+    out
+}
+
+// The best of these builds that lasts through the full replays. Short windows end before a
+// slow loss of Life shows.
+priv fn lasting_pair(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, fit: PairTrial, mut evals: u64,
+) -> Option<PairTrial> needs { std.tasks.Tasks } {
+    evals += 1u64
+    if sebbuild.poe_sim.final_sustain_ok(world, spec, stage, fit.state) { return .Some(fit.clone()) }
+    let states = cheaper_on_life(world, stage, fit.state)
+    let fits = meter_map<sebbuild.poe_types.BuildState, Option<PairTrial>>(world, stage, states.view_of(), |t| {
+        let r = eval_state(world, spec, stage, t)
+        if !r.legal || !sebbuild.poe_sim.final_sustain_ok(world, spec, stage, t) { return .None }
+        .Some(PairTrial { state: t.clone(), score: r })
+    })
+    evals += 2u64 * states.len()
+    let best: Option<PairTrial> = .None
+    for f in fits.view_of() {
+        let .Some(t) = f.clone() else { continue }
+        if best is .Some(b) { if b.score.objective >= t.score.objective { continue } }
+        best = .Some(t)
+    }
+    best
+}
+
+priv struct PairJob {
+    state: sebbuild.poe_types.BuildState,
+    keep: Vec<i32>,
+}
+
+/// This build with weapon pairs it may not wear yet, permitted, paid for and repaired, the
+/// best first. Some can still be illegal.
+fn fit_permitted_pairs(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable, ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState,
+    others: [sebbuild.poe_types.BuildState], arch: str, style: str, t0: StageTimer, deadline_ms: u64, mut done: Vec<PairTrial>,
+) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    if stage.is_campaign() || !spec.dual_wield_allowed { return 0u64 }
+    let possible = for cls in spec.allowed_weapon_classes.view_of() {
+        if sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(cls) { break true }
+    } else { false }
+    if !possible { return 0u64 }
+    let late = stage.tier == .Late || stage.tier == .Chase
+    let clock = PairClock { work: WorkLimit.start(world, stage, if late { PAIR_WORK_MS } else { PAIR_WORK_EARLY_MS }), t0, deadline_ms }
+    // Other finished builds of the stage wear other gear. What one cannot afford next to a
+    // second weapon, such as its unique items, another never had.
+    let roots: Vec<(sebbuild.poe_types.BuildState, i32)> = []
+    push_roots(st, mut roots)
+    for root in others { push_roots(root, mut roots) }
+    let limit = if late { PAIR_WORK_MS } else { PAIR_WORK_EARLY_MS }
+    let evals = 0u64
+    for (root, set) in roots.view_of() {
+        // Leave most of the allowance for polishing.
+        if clock.over(world) || timer_elapsed_ms(world, clock.work.timer) * 5u64 > limit * 2u64 { break }
+        let jobs = Vec.new<PairJob>()
+        for host in with_pair_permission(world, bundle, spec, stage, root, set).view_of() {
+            let keep = Vec.new<i32>()
+            for n in host.shared_nodes.view_of() { if !root.shared_nodes.contains(n) { keep.push(n) } }
+            let pairs = permitted_pairs(world, spec, stage, host, set)
+            if pairs.is_empty() { continue }
+            let tried = pair_trials(world, spec, stage, pairs.view_of())
+            evals += tried.len()
+            for shield in [false, true] {
+                let kind = Vec.new<PairTrial>()
+                let off = if set == 2i32 { sebbuild.poe_types.ItemSlot.Offhand2 } else { sebbuild.poe_types.ItemSlot.Offhand1 }
+                for t in tried.view_of() {
+                    let .Some(o) = sebbuild.poe_opt_repairs.get_item_clone(t.state.items.view_of(), off) else { continue }
+                    if sebbuild.poe_items.is_weapon_class(pair_class(world, o)) != shield { kind.push(t.clone()) }
+                }
+                for i in pair_leaders(world, spec, stage, kind.view_of()).view_of() { jobs.push(PairJob { state: kind[i].state.clone(), keep: keep.clone() }) }
+            }
+        }
+        let fits = meter_map<PairJob, (Option<PairTrial>, u64)>(world, stage, jobs.view_of(), |job| {
+            let t = job.state.clone()
+            let n = 0u64
+            if !pay_for_route(world, bundle, spec, stage, prev, job.keep.view_of(), std.f64.INFINITY, mut t, mut n) { return (.None, n) }
+            let (fit, m) = repair_pair(world, bundle, kw, ci_incompat, ci_idx, spec, stage, prev, t, arch, style)
+            (.Some(fit), n + m)
+        })
+        for f in fits.view_of() {
+            evals += f.1
+            if f.0 is .Some(fit) { if wears_permitted_pair(world, fit.state, set) { done.push(fit.clone()) } }
+        }
+    }
+    rank_pairs(mut done)
+    // The build they come from has been polished and they have not. Spend what is left of the
+    // allowance on the best ones, or near ties would always go to the old build. A pair that
+    // does not last yet starts twice: as it is, and with its Life costs cut.
+    let starts = Vec.new<PairTrial>()
+    for fit in done.view_of() {
+        if starts.len() >= PAIR_POLISHED || !fit.score.legal || clock.over(world) { break }
+        starts.push(fit.clone())
+        if lasting_pair(world, spec, stage, fit, mut evals) is .Some(other) {
+            if sebbuild.poe_opt_io.serialize_build_state_json(other.state) != sebbuild.poe_opt_io.serialize_build_state_json(fit.state) { starts.push(other) }
+        }
+    }
+    let ends = Vec.new<PairTrial>()
+    for i in 0u64..starts.len() {
+        if clock.over(world) { break }
+        let used = timer_elapsed_ms(world, clock.work.timer)
+        let until = used + (limit - std.num.min(limit, used)) / (starts.len() - i)
+        let o = run_general_polish(world, spec, stage, prev, clock.work.timer, until, false, starts[i].state, starts[i].score,
+            { from, _base, trial, _r, _next => wears_permitted_pair(world, trial, main_weapon_set(trial)) && (sebbuild.poe_sim.final_sustain_ok(world, spec, stage, trial) || !sebbuild.poe_sim.final_sustain_ok(world, spec, stage, from)) })
+        evals += o.evals
+        if sebbuild.poe_sim.final_sustain_ok(world, spec, stage, o.state) { ends.push(PairTrial { state: o.state, score: o.score }) }
+    }
+    rank_pairs(mut ends)
+    for fit in done.view_of() { ends.push(fit.clone()) }
+    done = ends
+    evals
+}
+
+priv fn rank_pairs(mut fits: Vec<PairTrial>) {
+    fits.sort_by({ (a: PairTrial, b: PairTrial) -> std.Ordering =>
+        if a.score.legal != b.score.legal { return if a.score.legal { .Less } else { .Greater } }
+        if a.score.objective > b.score.objective { .Less } else if a.score.objective < b.score.objective { .Greater } else { .Equal }
+    })
+}
+
+/// Adds up to `PAIR_STATES` of them to the finalists, where they compete like any other.
+fn challenge_permitted_pairs(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable, ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState,
+    others: [sebbuild.poe_types.BuildState], arch: str, style: str, t0: StageTimer, deadline_ms: u64, mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    let done = Vec.new<PairTrial>()
+    let evals = fit_permitted_pairs(world, bundle, kw, ci_incompat, ci_idx, spec, stage, prev, st, others, arch, style, t0, deadline_ms, mut done)
+    let added = 0u64
+    for fit in done.view_of() {
+        if added >= PAIR_STATES { break }
+        if !fit.score.legal || respec_exceeded_with_csr(prev, stage, fit.state, bundle.csr)
+            || !stage_budget_ok(world.economy, fit.state, stage) { continue }
+        out.push(fit.state.clone())
+        added += 1u64
+    }
+    evals
+}
+
+// The strongest pair, and the strongest ones that ask for fewer attributes: the first may
+// need more than any repair can find.
+priv fn pair_leaders(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, tried: [PairTrial],
+) -> Vec<u64> {
+    let margins = Vec.new<i32>()
+    for t in tried { margins.push(compute_min_attr_margin_from_ws(world.gems, t.state, resolve_active_ws_stats_for_state(world, spec, stage, t.state).view_of())) }
+    let out = Vec.new<u64>()
+    let floor = -1000000i32
+    for _ in 0u64..PAIR_STATES {
+        let best = tried.len()
+        for i in 0u64..tried.len() {
+            if margins[i] <= floor || (best < tried.len() && pair_worth(tried[i].score) <= pair_worth(tried[best].score)) { continue }
+            best = i
+        }
+        if best == tried.len() { break }
+        out.push(best)
+        // Halve what is missing each time.
+        floor = if margins[best] >= 0i32 { 1000000i32 } else { margins[best] / 2i32 }
+    }
+    out
+}

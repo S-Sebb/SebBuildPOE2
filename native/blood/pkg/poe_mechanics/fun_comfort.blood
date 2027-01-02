@@ -1,0 +1,5 @@
+// Deterministic two-phase Late/Chase fun & comfort selection contract.
+// Pure-Blood implementation of the Late/Chase fun & comfort selection contract.
+namespace sebbuild.poe_mechanics
+
+pub const MIN_FUN_CRITERIA_MET: i32 = sebbuild.poe_types.MIN_COMFORT_CHECKS

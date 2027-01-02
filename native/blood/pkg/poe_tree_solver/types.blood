@@ -1,0 +1,1756 @@
+// Shared types, EvalStatus, SplitMix64 Zobrist hashing, collision-safe memo caches,
+// and CSR graph primitives for `sebbuild.poe_tree_solver`.
+// Zero `std.Unsafe`, zero globals, pure Blood over `sebbuild.poe_types` and `sebbuild.tree_engine`.
+namespace sebbuild.poe_tree_solver
+
+pub const SOLVER_NEG_INF: f64 = -1e300
+pub const SOLVER_POS_INF: f64 = 1e300
+
+// Unified PoE2 1.0+ objective weights.
+pub const UNIFIED_BOSS_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_BOSS_WEIGHT
+pub const UNIFIED_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_CLEAR_WEIGHT
+pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_EXPEDITION_CLEAR_WEIGHT
+
+// Explicit evaluation status so timeouts NEVER poison memo caches as Illegal.
+@derive(Copy, Eq, Show)
+pub enum EvalStatus {
+    Ok(f64),
+    Illegal,
+    Timeout,
+}
+
+pub fn EvalStatus.is_ok(s: EvalStatus) -> bool {
+    match s {
+        .Ok(_) => true,
+        _ => false,
+    }
+}
+
+pub fn EvalStatus.is_timeout(s: EvalStatus) -> bool {
+    match s {
+        .Timeout => true,
+        _ => false,
+    }
+}
+
+@derive(Copy, Eq)
+pub struct EvalMetrics {
+    pub boss: f64 = 1.0,
+    pub clear: f64 = 1.0,
+    pub exp_clear: f64 = 1.0,
+    pub pool: f64 = 1.0,
+    pub ehp: f64 = 1.0,
+    pub mana: f64 = 0.0,
+}
+
+@derive(Copy, Eq)
+pub enum MetricEvalStatus {
+    Ok(EvalMetrics),
+    Illegal,
+    Timeout,
+}
+
+// ---------------------------------------------------------------------------
+// Deterministic 64-bit SplitMix64 mixing & PRNG
+// ---------------------------------------------------------------------------
+pub fn splitmix64(x: u64) -> u64 {
+    let z0 = std.u64.wrapping_add(x, 0x9E3779B97F4A7C15u64)
+    let z1 = std.u64.wrapping_mul(z0 ^ (z0 >> 30u64), 0xBF58476D1CE4E5B9u64)
+    let z2 = std.u64.wrapping_mul(z1 ^ (z1 >> 27u64), 0x94D049BB133111EBu64)
+    z2 ^ (z2 >> 31u64)
+}
+
+@derive(Copy, Eq)
+pub struct SolverRng {
+    pub state: u64,
+}
+
+pub fn SolverRng.new(seed: i64) -> SolverRng {
+    SolverRng { state: seed.to_u64() }
+}
+
+pub fn SolverRng.next_u64(mut rng: SolverRng) -> u64 {
+    rng.state = std.u64.wrapping_add(rng.state, 0x9E3779B97F4A7C15u64)
+    splitmix64(rng.state)
+}
+
+pub fn SolverRng.next_f64(mut rng: SolverRng) -> f64 {
+    // Uniform [0.0, 1.0) using top 53 bits.
+    let v = rng.next_u64() >> 11u64
+    v.to_f64() * (1.0 / 9007199254740992.0)
+}
+
+// ---------------------------------------------------------------------------
+// BitSet88 helpers
+// ---------------------------------------------------------------------------
+pub fn bitset_eq(a: sebbuild.poe_types.BitSet88, b: sebbuild.poe_types.BitSet88) -> bool {
+    for i in 0u64..sebbuild.poe_types.BITSET_WORDS {
+        if a.words[i] != b.words[i] {
+            return false
+        }
+    }
+    true
+}
+
+pub fn bitset_from_indices(idxs: [i32]) -> sebbuild.poe_types.BitSet88 {
+    let b = sebbuild.poe_types.BitSet88.empty()
+    for x in idxs {
+        if x >= 0i32 {
+            b.set(x.to_u64())
+        }
+    }
+    b
+}
+
+pub fn bitset_copy(src: sebbuild.poe_types.BitSet88) -> sebbuild.poe_types.BitSet88 {
+    let dst = sebbuild.poe_types.BitSet88.empty()
+    for i in 0u64..sebbuild.poe_types.BITSET_WORDS {
+        dst.words[i] = src.words[i]
+    }
+    dst
+}
+
+// Fast O(88) deterministic hash over all BitSet88 words (FNV-1a style + SplitMix64 finalizer).
+pub fn bitset_hash(bs: sebbuild.poe_types.BitSet88) -> u64 {
+    let h: u64 = 0xCBF29CE484222325u64
+    for i in 0u64..sebbuild.poe_types.BITSET_WORDS {
+        let w = bs.words[i]
+        if w != 0u64 {
+            let mixed = std.u64.wrapping_add(w, std.u64.wrapping_mul(i, 0x9E3779B97F4A7C15u64))
+            h = std.u64.wrapping_mul(h ^ mixed, 0x100000001B3u64)
+        }
+    }
+    splitmix64(h)
+}
+
+// Collision-safe O(1) amortized BitSet88 deduplication set backed by Map<u64, Vec<BitSet88>>.
+pub struct BitSetDedup {
+    buckets: Map<u64, Vec<sebbuild.poe_types.BitSet88>>,
+}
+
+pub fn BitSetDedup.new() -> BitSetDedup {
+    BitSetDedup { buckets: Map.new<u64, Vec<sebbuild.poe_types.BitSet88>>() }
+}
+
+pub fn BitSetDedup.reset(mut s: BitSetDedup) {
+    s.buckets = Map.new<u64, Vec<sebbuild.poe_types.BitSet88>>()
+}
+
+pub fn BitSetDedup.contains(s: BitSetDedup, bs: sebbuild.poe_types.BitSet88) -> bool {
+    let h = bitset_hash(bs)
+    if s.buckets.get_view(h) is .Some(b) {
+        for i in 0u64..b.len() {
+            if bitset_eq(b[i], bs) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+// Inserts `bs` if absent; returns `true` if newly inserted, `false` if duplicate.
+pub fn BitSetDedup.insert_if_new(mut s: BitSetDedup, bs: sebbuild.poe_types.BitSet88) -> bool {
+    let h = bitset_hash(bs)
+    if s.buckets.index_of_opt(h) is .Some(bi) {
+        let inserted = false
+        s.buckets.with_value_mut(bi) { mut vec =>
+            let found = for i in 0u64..vec.len() {
+                if bitset_eq(vec[i], bs) {
+                    break true
+                }
+            } else {
+                false
+            }
+            if !found {
+                vec.push(bitset_copy(bs))
+                inserted = true
+            }
+        }
+        inserted
+    } else {
+        let v = Vec.new<sebbuild.poe_types.BitSet88>()
+        v.push(bitset_copy(bs))
+        let _ = s.buckets.put(h, v)
+        true
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Native 64-bit SplitMix64 Zobrist hashing over BitSet88 (O(1) swap updates)
+// ---------------------------------------------------------------------------
+pub struct ZobristTreeHasher {
+    pub tokens0: Vec<u64>,
+    pub tokens1: Vec<u64>,
+    pub tokens2: Vec<u64>,
+    pub tokens3: Vec<u64>,
+}
+
+priv fn domain_salt(domain: u8) -> u64 {
+    match domain {
+        0u8 => 0x243F6A8885A308D3u64,
+        1u8 => 0x13198A2E03707344u64,
+        2u8 => 0xA4093822299F31D0u64,
+        _ => 0x082EFA98EC4E6C89u64,
+    }
+}
+
+pub fn ZobristTreeHasher.for_graph(n: u64, raw_ids: [i32]) -> ZobristTreeHasher {
+    let t0 = Vec.with_capacity<u64>(n)
+    let t1 = Vec.with_capacity<u64>(n)
+    let t2 = Vec.with_capacity<u64>(n)
+    let t3 = Vec.with_capacity<u64>(n)
+    let s0 = domain_salt(0u8)
+    let s1 = domain_salt(1u8)
+    let s2 = domain_salt(2u8)
+    let s3 = domain_salt(3u8)
+    let has_raw = raw_ids.len() >= n
+    for i in 0u64..n {
+        let key_u: u64 = if has_raw { raw_ids[i].to_i64().to_u64() } else { i }
+        t0.push(splitmix64(key_u ^ s0))
+        t1.push(splitmix64(key_u ^ s1))
+        t2.push(splitmix64(key_u ^ s2))
+        t3.push(splitmix64(key_u ^ s3))
+    }
+    ZobristTreeHasher { tokens0: t0, tokens1: t1, tokens2: t2, tokens3: t3 }
+}
+
+pub fn ZobristTreeHasher.token(h: ZobristTreeHasher, idx: u64, domain: u8) -> u64 {
+    if domain == 0u8 {
+        if idx < h.tokens0.len() { h.tokens0[idx] } else { splitmix64(idx ^ domain_salt(0u8)) }
+    } else if domain == 1u8 {
+        if idx < h.tokens1.len() { h.tokens1[idx] } else { splitmix64(idx ^ domain_salt(1u8)) }
+    } else if domain == 2u8 {
+        if idx < h.tokens2.len() { h.tokens2[idx] } else { splitmix64(idx ^ domain_salt(2u8)) }
+    } else {
+        if idx < h.tokens3.len() { h.tokens3[idx] } else { splitmix64(idx ^ domain_salt(3u8)) }
+    }
+}
+
+pub fn ZobristTreeHasher.hash_bitset(
+    h: ZobristTreeHasher,
+    bs: sebbuild.poe_types.BitSet88,
+    domain: u8,
+) -> u64 {
+    let acc: u64 = 0u64
+    for w in 0u64..sebbuild.poe_types.BITSET_WORDS {
+        let word = bs.words[w]
+        if word != 0u64 {
+            let base = w << 6u64
+            let rem = word
+            while rem != 0u64 {
+                let lsb = rem & std.u64.wrapping_sub(0u64, rem)
+                let bit = ctz_u64(rem)
+                acc = acc ^ h.token(base + bit, domain)
+                rem = rem ^ lsb
+            }
+        }
+    }
+    acc
+}
+
+pub fn ZobristTreeHasher.hash_split(
+    h: ZobristTreeHasher,
+    sh: sebbuild.poe_types.BitSet88,
+    w1: sebbuild.poe_types.BitSet88,
+    w2: sebbuild.poe_types.BitSet88,
+) -> u64 {
+    h.hash_bitset(sh, 0u8) ^ h.hash_bitset(w1, 1u8) ^ h.hash_bitset(w2, 2u8)
+}
+
+pub fn ZobristTreeHasher.xor_swap(
+    h: ZobristTreeHasher,
+    base_hash: u64,
+    drop_idx: u64,
+    add_idx: u64,
+    domain: u8,
+) -> u64 {
+    base_hash ^ h.token(drop_idx, domain) ^ h.token(add_idx, domain)
+}
+
+pub fn ctz_u64(x: u64) -> u64 {
+    if x == 0u64 {
+        return 64u64
+    }
+    let n: u64 = 0u64
+    let v = x
+    if (v & 0xFFFFFFFFu64) == 0u64 { n = n + 32u64; v = v >> 32u64 }
+    if (v & 0xFFFFu64) == 0u64 { n = n + 16u64; v = v >> 16u64 }
+    if (v & 0xFFu64) == 0u64 { n = n + 8u64; v = v >> 8u64 }
+    if (v & 0xFu64) == 0u64 { n = n + 4u64; v = v >> 4u64 }
+    if (v & 0x3u64) == 0u64 { n = n + 2u64; v = v >> 2u64 }
+    if (v & 0x1u64) == 0u64 { n = n + 1u64 }
+    n
+}
+
+// ---------------------------------------------------------------------------
+// Collision-safe memo caches using BitSet88 + Zobrist hash (NEVER cache Timeout!)
+// ---------------------------------------------------------------------------
+priv struct TreeCacheEntry {
+    bs: sebbuild.poe_types.BitSet88,
+    status: EvalStatus,
+}
+
+pub struct TreeEvalCache {
+    buckets: Map<u64, Vec<TreeCacheEntry>>,
+    pub hits: u64,
+    pub misses: u64,
+    pub timeouts_skipped: u64,
+}
+
+pub fn TreeEvalCache.new() -> TreeEvalCache {
+    TreeEvalCache {
+        buckets: Map.new<u64, Vec<TreeCacheEntry>>(),
+        hits: 0u64,
+        misses: 0u64,
+        timeouts_skipped: 0u64,
+    }
+}
+
+pub fn TreeEvalCache.len(c: TreeEvalCache) -> u64 {
+    let total: u64 = 0u64
+    for v in c.buckets.values_view() {
+        total = total + v.len()
+    }
+    total
+}
+
+pub fn TreeEvalCache.lookup(
+    mut c: TreeEvalCache,
+    zhash: u64,
+    bs: sebbuild.poe_types.BitSet88,
+) -> Option<EvalStatus> {
+    if c.buckets.get_view(zhash) is .Some(b) {
+        let blen = b.len()
+        for i in 0u64..blen {
+            if bitset_eq(b[i].bs, bs) {
+                c.hits = c.hits + 1u64
+                return .Some(b[i].status)
+            }
+        }
+    }
+    c.misses = c.misses + 1u64
+    .None
+}
+
+// Never caches EvalStatus.Timeout so transient timeouts cannot poison memoization as Illegal.
+pub fn TreeEvalCache.store(
+    mut c: TreeEvalCache,
+    zhash: u64,
+    bs: sebbuild.poe_types.BitSet88,
+    status: EvalStatus,
+) {
+    if status.is_timeout() {
+        c.timeouts_skipped = c.timeouts_skipped + 1u64
+        return
+    }
+    let idx_opt = c.buckets.index_of_opt(zhash)
+    if idx_opt is .Some(bi) {
+        let exists = false
+        c.buckets.with_value_mut(bi) { mut vec =>
+            let vl = vec.len()
+            for i in 0u64..vl {
+                if bitset_eq(vec[i].bs, bs) {
+                    vec[i].status = status
+                    exists = true
+                    break
+                }
+            }
+            if !exists {
+                vec.push(TreeCacheEntry { bs: bitset_copy(bs), status })
+            }
+        }
+    } else {
+        let v = Vec.new<TreeCacheEntry>()
+        v.push(TreeCacheEntry { bs: bitset_copy(bs), status })
+        let _ = c.buckets.put(zhash, v)
+    }
+}
+
+priv struct SplitCacheEntry {
+    sh: sebbuild.poe_types.BitSet88,
+    w1: sebbuild.poe_types.BitSet88,
+    w2: sebbuild.poe_types.BitSet88,
+    status: EvalStatus,
+}
+
+pub struct SplitEvalCache {
+    buckets: Map<u64, Vec<SplitCacheEntry>>,
+    pub hits: u64,
+    pub misses: u64,
+    pub timeouts_skipped: u64,
+}
+
+pub fn SplitEvalCache.new() -> SplitEvalCache {
+    SplitEvalCache {
+        buckets: Map.new<u64, Vec<SplitCacheEntry>>(),
+        hits: 0u64,
+        misses: 0u64,
+        timeouts_skipped: 0u64,
+    }
+}
+
+pub fn SplitEvalCache.lookup(
+    mut c: SplitEvalCache,
+    zhash: u64,
+    sh: sebbuild.poe_types.BitSet88,
+    w1: sebbuild.poe_types.BitSet88,
+    w2: sebbuild.poe_types.BitSet88,
+) -> Option<EvalStatus> {
+    if c.buckets.get_view(zhash) is .Some(b) {
+        let blen = b.len()
+        for i in 0u64..blen {
+            if bitset_eq(b[i].sh, sh) && bitset_eq(b[i].w1, w1) && bitset_eq(b[i].w2, w2) {
+                c.hits = c.hits + 1u64
+                return .Some(b[i].status)
+            }
+        }
+    }
+    c.misses = c.misses + 1u64
+    .None
+}
+
+// Never caches EvalStatus.Timeout.
+pub fn SplitEvalCache.store(
+    mut c: SplitEvalCache,
+    zhash: u64,
+    sh: sebbuild.poe_types.BitSet88,
+    w1: sebbuild.poe_types.BitSet88,
+    w2: sebbuild.poe_types.BitSet88,
+    status: EvalStatus,
+) {
+    if status.is_timeout() {
+        c.timeouts_skipped = c.timeouts_skipped + 1u64
+        return
+    }
+    let idx_opt = c.buckets.index_of_opt(zhash)
+    if idx_opt is .Some(bi) {
+        c.buckets.with_value_mut(bi) { mut vec =>
+            let exists = false
+            let vl = vec.len()
+            for i in 0u64..vl {
+                if bitset_eq(vec[i].sh, sh) && bitset_eq(vec[i].w1, w1) && bitset_eq(vec[i].w2, w2) {
+                    vec[i].status = status
+                    exists = true
+                    break
+                }
+            }
+            if !exists {
+                vec.push(SplitCacheEntry {
+                    sh: bitset_copy(sh),
+                    w1: bitset_copy(w1),
+                    w2: bitset_copy(w2),
+                    status,
+                })
+            }
+        }
+    } else {
+        let v = Vec.new<SplitCacheEntry>()
+        v.push(SplitCacheEntry {
+            sh: bitset_copy(sh),
+            w1: bitset_copy(w1),
+            w2: bitset_copy(w2),
+            status,
+        })
+        let _ = c.buckets.put(zhash, v)
+    }
+}
+
+// Import all cached single-tree evaluations from `TreeEvalCache` into a `SplitEvalCache`
+// keyed for empty `(ws1, ws2)` splits (100% lossless exact cache carryover).
+pub fn SplitEvalCache.from_tree_cache(
+    tc: TreeEvalCache,
+    hasher: ZobristTreeHasher,
+) -> SplitEvalCache {
+    let sc = SplitEvalCache.new()
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    for v in tc.buckets.values_view() {
+        for i in 0u64..v.len() {
+            let entry = v[i]
+            // Only carry over `.Ok` entries: global evaluation checks extra hygiene/budget
+            // predicates that local polish callbacks may omit, so `.Illegal` entries could differ.
+            if entry.status is .Ok(_) {
+                let zh = hasher.hash_bitset(entry.bs, 0u8)
+                sc.store(zh, entry.bs, empty_bs, empty_bs, entry.status)
+            }
+        }
+    }
+    sc
+}
+pub struct TreeFlagMasks {
+    pub is_attr: Vec<u8>,
+    pub is_notable: Vec<u8>,
+    pub is_keystone: Vec<u8>,
+    pub is_socket: Vec<u8>,
+    pub is_important: Vec<u8>,
+    pub is_asc: Vec<u8>,
+    pub nid_key: Vec<i32>,
+}
+
+pub fn build_flag_masks(csr: sebbuild.poe_types.TreeGraphCSR) -> TreeFlagMasks {
+    let n = csr.n.to_u64()
+    let is_attr = Vec.with_capacity<u8>(n)
+    let is_notable = Vec.with_capacity<u8>(n)
+    let is_keystone = Vec.with_capacity<u8>(n)
+    let is_socket = Vec.with_capacity<u8>(n)
+    let is_important = Vec.with_capacity<u8>(n)
+    let is_asc = Vec.with_capacity<u8>(n)
+    let nid_key = Vec.with_capacity<i32>(n)
+    let has_raw = csr.raw_ids.len() >= n
+    for i in 0u64..n {
+        let f = csr.flags[i]
+        let fa: u8 = if (f & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 { 1u8 } else { 0u8 }
+        let fn_: u8 = if (f & sebbuild.poe_types.NODE_FLAG_NOTABLE) != 0u8 { 1u8 } else { 0u8 }
+        let fk: u8 = if (f & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 { 1u8 } else { 0u8 }
+        let fs: u8 = if (f & sebbuild.poe_types.NODE_FLAG_SOCKET) != 0u8 { 1u8 } else { 0u8 }
+        let fi: u8 = if (f & sebbuild.poe_types.NODE_FLAG_IMPORTANT) != 0u8
+            || fn_ != 0u8 || fk != 0u8 || fs != 0u8 { 1u8 } else { 0u8 }
+        let fasc: u8 = if (f & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8 { 1u8 } else { 0u8 }
+        is_attr.push(fa)
+        is_notable.push(fn_)
+        is_keystone.push(fk)
+        is_socket.push(fs)
+        is_important.push(fi)
+        is_asc.push(fasc)
+        nid_key.push(if has_raw { csr.raw_ids[i] } else { i.to_i32() })
+    }
+    TreeFlagMasks { is_attr, is_notable, is_keystone, is_socket, is_important, is_asc, nid_key }
+}
+
+pub fn sort_i32_by_nid_key(mut v: Vec<i32>, nid_key: [i32]) {
+    let n = v.len()
+    if n < 2u64 {
+        return
+    }
+    let has_k = nid_key.len() > 0u64
+    // Deterministic insertion sort for small slices, shell sort for larger slices.
+    let gap = n / 2u64
+    while gap > 0u64 {
+        for i in gap..n {
+            let tmp = v[i]
+            let tmp_k: i32 = if has_k && tmp >= 0i32 && tmp.to_u64() < nid_key.len() {
+                nid_key[tmp.to_u64()]
+            } else {
+                tmp
+            }
+            let j = i
+            while j >= gap {
+                let pv = v[j - gap]
+                let pv_k: i32 = if has_k && pv >= 0i32 && pv.to_u64() < nid_key.len() {
+                    nid_key[pv.to_u64()]
+                } else {
+                    pv
+                }
+                if pv_k > tmp_k || (pv_k == tmp_k && pv > tmp) {
+                    v[j] = pv
+                    j = j - gap
+                } else {
+                    break
+                }
+            }
+            v[j] = tmp
+        }
+        gap = gap / 2u64
+    }
+}
+
+pub fn dedup_sort_no_root(idxs: [i32], n: i32, root_idx: i32, nid_key: [i32]) -> Vec<i32> {
+    if n <= 0i32 {
+        return Vec.new<i32>()
+    }
+    let seen = Vec.filled<u8>(n.to_u64(), 0u8)
+    let out = Vec.with_capacity<i32>(idxs.len())
+    for x in idxs {
+        if x >= 0i32 && x < n && x != root_idx {
+            let xu = x.to_u64()
+            if seen[xu] == 0u8 {
+                seen[xu] = 1u8
+                out.push(x)
+            }
+        }
+    }
+    sort_i32_by_nid_key(mut out, nid_key)
+    out
+}
+
+pub fn count_sockets_in_slice(idxs: [i32], is_socket: [u8]) -> i32 {
+    let c: i32 = 0i32
+    let sl = is_socket.len()
+    for x in idxs {
+        if x >= 0i32 && x.to_u64() < sl && is_socket[x.to_u64()] != 0u8 {
+            c = c + 1i32
+        }
+    }
+    c
+}
+
+pub fn is_ws_splittable_idx(idx: i32, masks: TreeFlagMasks, forb_mask: [u8]) -> bool {
+    if idx < 0i32 {
+        return false
+    }
+    let u = idx.to_u64()
+    if u < forb_mask.len() && forb_mask[u] != 0u8 {
+        return false
+    }
+    if u < masks.is_keystone.len() && masks.is_keystone[u] != 0u8 {
+        return false
+    }
+    if u < masks.is_socket.len() && masks.is_socket[u] != 0u8 {
+        return false
+    }
+    if u < masks.is_asc.len() && masks.is_asc[u] != 0u8 {
+        return false
+    }
+    true
+}
+
+pub fn build_forb_mask(
+    n: u64,
+    root_idx: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    is_socket: [u8],
+    max_sockets: i32,
+) -> Vec<u8> {
+    let forb = Vec.filled<u8>(n, 0u8)
+    for x in forb_idx {
+        if x >= 0i32 && x.to_u64() < n && x != root_idx {
+            forb[x.to_u64()] = 1u8
+        }
+    }
+    if max_sockets == 0i32 {
+        for i in 0u64..n {
+            if i.to_i32() != root_idx && i < is_socket.len() && is_socket[i] != 0u8 {
+                forb[i] = 1u8
+            }
+        }
+    }
+    for x in req_idx {
+        if x >= 0i32 && x.to_u64() < n {
+            forb[x.to_u64()] = 0u8
+        }
+    }
+    if root_idx >= 0i32 && root_idx.to_u64() < n {
+        forb[root_idx.to_u64()] = 0u8
+    }
+    forb
+}
+
+pub fn mask_to_indices(mask: [u8]) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for i in 0u64..mask.len() {
+        if mask[i] != 0u8 {
+            out.push(i.to_i32())
+        }
+    }
+    out
+}
+
+// Compute reachable mask from `root_idx` avoiding forbidden nodes (except root itself).
+pub fn csr_reachable_mask(csr: sebbuild.poe_types.TreeGraphCSR, forb: [u8]) -> Vec<u8> {
+    let n = csr.n.to_u64()
+    let seen = Vec.filled<u8>(n, 0u8)
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n {
+        return seen
+    }
+    let root_u = csr.root_idx.to_u64()
+    let q = Vec.with_capacity<u64>(n)
+    seen[root_u] = 1u8
+    q.push(root_u)
+    let head: u64 = 0u64
+    let has_f = forb.len() >= n
+    while head < q.len() {
+        let u = q[head]
+        head = head + 1u64
+        let beg = csr.adj_off[u].to_u64()
+        let end = csr.adj_off[u + 1u64].to_u64()
+        for ei in beg..end {
+            let v = csr.adj_dst[ei].to_u64()
+            if seen[v] == 0u8 && (!has_f || v == root_u || forb[v] == 0u8) {
+                seen[v] = 1u8
+                q.push(v)
+            }
+        }
+    }
+    seen
+}
+
+pub fn csr_is_connected_to_root(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: [i32],
+    extra_opt: i32,
+) -> bool {
+    let n = csr.n.to_u64()
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n {
+        return false
+    }
+    let root_u = csr.root_idx.to_u64()
+    let present = Vec.filled<u8>(n, 0u8)
+    present[root_u] = 1u8
+    let need: u64 = 1u64
+    for x in alloc {
+        if x >= 0i32 && x.to_u64() < n {
+            let xu = x.to_u64()
+            if present[xu] == 0u8 {
+                present[xu] = 1u8
+                need = need + 1u64
+            }
+        }
+    }
+    if extra_opt >= 0i32 && extra_opt.to_u64() < n {
+        let eu = extra_opt.to_u64()
+        if present[eu] == 0u8 {
+            present[eu] = 1u8
+            need = need + 1u64
+        }
+    }
+    let seen = Vec.filled<u8>(n, 0u8)
+    let q = Vec.with_capacity<u64>(need)
+    seen[root_u] = 1u8
+    q.push(root_u)
+    let head: u64 = 0u64
+    while head < q.len() {
+        let u = q[head]
+        head = head + 1u64
+        let beg = csr.adj_off[u].to_u64()
+        let end = csr.adj_off[u + 1u64].to_u64()
+        for ei in beg..end {
+            let v = csr.adj_dst[ei].to_u64()
+            if present[v] != 0u8 && seen[v] == 0u8 {
+                seen[v] = 1u8
+                q.push(v)
+            }
+        }
+    }
+    q.len() == need
+}
+
+pub fn csr_connected_component_mask(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    present_in: [u8],
+) -> (Vec<u8>, u64) {
+    let n = csr.n.to_u64()
+    let seen = Vec.filled<u8>(n, 0u8)
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n {
+        return (seen, 0u64)
+    }
+    let root_u = csr.root_idx.to_u64()
+    if present_in[root_u] == 0u8 {
+        return (seen, 0u64)
+    }
+    let q = Vec.with_capacity<u64>(n)
+    seen[root_u] = 1u8
+    q.push(root_u)
+    let head: u64 = 0u64
+    while head < q.len() {
+        let u = q[head]
+        head = head + 1u64
+        let beg = csr.adj_off[u].to_u64()
+        let end = csr.adj_off[u + 1u64].to_u64()
+        for ei in beg..end {
+            let v = csr.adj_dst[ei].to_u64()
+            if present_in[v] != 0u8 && seen[v] == 0u8 {
+                seen[v] = 1u8
+                q.push(v)
+            }
+        }
+    }
+    (seen, q.len())
+}
+
+pub fn csr_satisfies_unlocks(csr: sebbuild.poe_types.TreeGraphCSR, alloc_mask: [u8]) -> bool {
+    let nu = csr.unlock_node.len()
+    for ui in 0u64..nu {
+        let node_i = csr.unlock_node[ui]
+        if node_i < 0i32 || node_i.to_u64() >= alloc_mask.len() {
+            continue
+        }
+        if alloc_mask[node_i.to_u64()] == 0u8 {
+            continue
+        }
+        let beg = csr.unlock_off[ui].to_u64()
+        let end = csr.unlock_off[ui + 1u64].to_u64()
+        for ri in beg..end {
+            let req_i = csr.unlock_req[ri]
+            if req_i < 0i32 || req_i.to_u64() >= alloc_mask.len() || alloc_mask[req_i.to_u64()] == 0u8 {
+                return false
+            }
+        }
+    }
+    true
+}
+
+pub fn csr_node_unlocks_satisfied(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    node_i: i32,
+    alloc_mask: [u8],
+) -> bool {
+    let nu = csr.unlock_node.len()
+    for ui in 0u64..nu {
+        if csr.unlock_node[ui] == node_i {
+            let beg = csr.unlock_off[ui].to_u64()
+            let end = csr.unlock_off[ui + 1u64].to_u64()
+            for ri in beg..end {
+                let req_i = csr.unlock_req[ri]
+                if req_i < 0i32 || req_i.to_u64() >= alloc_mask.len() || alloc_mask[req_i.to_u64()] == 0u8 {
+                    return false
+                }
+            }
+            return true
+        }
+    }
+    true
+}
+
+pub fn csr_has_impossible_unlock(csr: sebbuild.poe_types.TreeGraphCSR, node_i: i32) -> bool {
+    let nu = csr.unlock_node.len()
+    for ui in 0u64..nu {
+        if csr.unlock_node[ui] == node_i {
+            let beg = csr.unlock_off[ui].to_u64()
+            let end = csr.unlock_off[ui + 1u64].to_u64()
+            for ri in beg..end {
+                if csr.unlock_req[ri] < 0i32 {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+    false
+}
+
+// Precompute an O(1) lookup mask of nodes with impossible unlock requirements.
+pub fn csr_build_impossible_unlock_mask(csr: sebbuild.poe_types.TreeGraphCSR) -> Vec<u8> {
+    let n = csr.n.to_u64()
+    let mask = Vec.filled<u8>(n, 0u8)
+    let nu = csr.unlock_node.len()
+    for ui in 0u64..nu {
+        let ni = csr.unlock_node[ui]
+        if ni < 0i32 || ni.to_u64() >= n {
+            continue
+        }
+        let beg = csr.unlock_off[ui].to_u64()
+        let end = csr.unlock_off[ui + 1u64].to_u64()
+        for ri in beg..end {
+            if csr.unlock_req[ri] < 0i32 {
+                mask[ni.to_u64()] = 1u8
+                break
+            }
+        }
+    }
+    mask
+}
+
+// Precompute node_i -> index in `csr.unlock_node` (-1 if node has no unlock entry).
+pub fn csr_build_unlock_lookup(csr: sebbuild.poe_types.TreeGraphCSR) -> Vec<i32> {
+    let n = csr.n.to_u64()
+    let lookup = Vec.filled<i32>(n, -1i32)
+    let nu = csr.unlock_node.len()
+    for ui in 0u64..nu {
+        let ni = csr.unlock_node[ui]
+        if ni >= 0i32 && ni.to_u64() < n {
+            lookup[ni.to_u64()] = ui.to_i32()
+        }
+    }
+    lookup
+}
+
+pub fn csr_node_unlocks_satisfied_fast(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    unlock_lookup: [i32],
+    node_i: i32,
+    alloc_mask: [u8],
+) -> bool {
+    if node_i < 0i32 || node_i.to_u64() >= unlock_lookup.len() {
+        return true
+    }
+    let ui_i = unlock_lookup[node_i.to_u64()]
+    if ui_i < 0i32 {
+        return true
+    }
+    let ui = ui_i.to_u64()
+    let beg = csr.unlock_off[ui].to_u64()
+    let end = csr.unlock_off[ui + 1u64].to_u64()
+    for ri in beg..end {
+        let req_i = csr.unlock_req[ri]
+        if req_i < 0i32 || req_i.to_u64() >= alloc_mask.len() || alloc_mask[req_i.to_u64()] == 0u8 {
+            return false
+        }
+    }
+    true
+}
+
+// Compute non-articulation allocated nodes (excluding root) via iterative Tarjan DFS.
+pub fn csr_non_articulation_nodes(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: [i32],
+    nid_key: [i32],
+) -> Vec<i32> {
+    let n = csr.n.to_u64()
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n || alloc.len() == 0u64 {
+        return Vec.new<i32>()
+    }
+    let root_u = csr.root_idx.to_u64()
+    let present = Vec.filled<u8>(n, 0u8)
+    present[root_u] = 1u8
+    for x in alloc {
+        if x >= 0i32 && x.to_u64() < n {
+            present[x.to_u64()] = 1u8
+        }
+    }
+    let disc = Vec.filled<i32>(n, -1i32)
+    let low = Vec.filled<i32>(n, 0i32)
+    let parent = Vec.filled<i32>(n, -1i32)
+    let is_art = Vec.filled<u8>(n, 0u8)
+    let cur_edge = Vec.filled<u64>(n, 0u64)
+    let stack = Vec.with_capacity<u64>(alloc.len() + 1u64)
+    let timer: i32 = 0i32
+
+    disc[root_u] = timer
+    low[root_u] = timer
+    timer = timer + 1i32
+    cur_edge[root_u] = csr.adj_off[root_u].to_u64()
+    stack.push(root_u)
+
+    while stack.len() > 0u64 {
+        let top = stack.len() - 1u64
+        let u = stack[top]
+        let end = csr.adj_off[u + 1u64].to_u64()
+        let ei = cur_edge[u]
+        if ei < end {
+            cur_edge[u] = ei + 1u64
+            let v = csr.adj_dst[ei].to_u64()
+            if present[v] == 0u8 {
+                continue
+            }
+            if disc[v] == -1i32 {
+                parent[v] = u.to_i32()
+                disc[v] = timer
+                low[v] = timer
+                timer = timer + 1i32
+                cur_edge[v] = csr.adj_off[v].to_u64()
+                stack.push(v)
+            } else if v.to_i32() != parent[u] {
+                if disc[v] < low[u] {
+                    low[u] = disc[v]
+                }
+            }
+        } else {
+            stack.truncate(top)
+            let p_i = parent[u]
+            if p_i >= 0i32 {
+                let p = p_i.to_u64()
+                if low[u] < low[p] {
+                    low[p] = low[u]
+                }
+                if p != root_u && low[u] >= disc[p] {
+                    is_art[p] = 1u8
+                }
+            }
+        }
+    }
+
+    let out = Vec.with_capacity<i32>(alloc.len())
+    for x in alloc {
+        if x >= 0i32 && x.to_u64() < n && x != csr.root_idx {
+            let xu = x.to_u64()
+            if disc[xu] != -1i32 && is_art[xu] == 0u8 {
+                out.push(x)
+            }
+        }
+    }
+    sort_i32_by_nid_key(mut out, nid_key)
+    out
+}
+
+// Single O(V+E) iterative Tarjan articulation-point DFS for Attribute-node hygiene,
+// returning offending redundant attribute nodes and whether any dead/zero-important attr exists.
+pub fn csr_find_redundant_attrs(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    alloc_mask: [u8],
+) -> (bool, Vec<i32>, bool) {
+    // Returns (is_clean, redundant_attrs, has_dead_or_zero_imp_attr)
+    let n = csr.n.to_u64()
+    let redundant = Vec.new<i32>()
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n {
+        return (true, redundant, false)
+    }
+    let root_u = csr.root_idx.to_u64()
+    let has_other_bad = false
+
+    let active = Vec.new<u64>()
+    let has_any_attr = false
+    for i in 0u64..n {
+        if i != root_u && alloc_mask[i] != 0u8 {
+            active.push(i)
+            if masks.is_attr[i] != 0u8 {
+                has_any_attr = true
+            }
+        }
+    }
+    if !has_any_attr {
+        return (true, redundant, false)
+    }
+
+    let present = Vec.filled<u8>(n, 0u8)
+    present[root_u] = 1u8
+    for u in active.view_of() {
+        present[u] = 1u8
+    }
+
+    // One iterative Tarjan DFS from root_u computing subtree sizes, important-node counts,
+    // and the exact count/importance of active nodes disconnected if each node `u` is removed.
+    let disc = Vec.filled<i32>(n, -1i32)
+    let low = Vec.filled<i32>(n, 0i32)
+    let parent = Vec.filled<i32>(n, -1i32)
+    let cur_edge = Vec.filled<u64>(n, 0u64)
+    let sub_total = Vec.filled<u64>(n, 0u64)
+    let sub_imp = Vec.filled<u64>(n, 0u64)
+    let child_disc_cnt = Vec.filled<u64>(n, 0u64)
+    let child_disc_imp = Vec.filled<u8>(n, 0u8)
+    let stack = Vec.with_capacity<u64>(active.len() + 1u64)
+    let timer: i32 = 0i32
+
+    disc[root_u] = timer
+    low[root_u] = timer
+    timer = timer + 1i32
+    cur_edge[root_u] = csr.adj_off[root_u].to_u64()
+    stack.push(root_u)
+
+    while stack.len() > 0u64 {
+        let top = stack.len() - 1u64
+        let u = stack[top]
+        let end = csr.adj_off[u + 1u64].to_u64()
+        let ei = cur_edge[u]
+        if ei < end {
+            cur_edge[u] = ei + 1u64
+            let v = csr.adj_dst[ei].to_u64()
+            if present[v] == 0u8 {
+                continue
+            }
+            if disc[v] == -1i32 {
+                parent[v] = u.to_i32()
+                disc[v] = timer
+                low[v] = timer
+                timer = timer + 1i32
+                sub_total[v] = 1u64
+                sub_imp[v] = if masks.is_important[v] != 0u8 { 1u64 } else { 0u64 }
+                cur_edge[v] = csr.adj_off[v].to_u64()
+                stack.push(v)
+            } else if v.to_i32() != parent[u] {
+                if disc[v] < low[u] {
+                    low[u] = disc[v]
+                }
+            }
+        } else {
+            stack.truncate(top)
+            let p_i = parent[u]
+            if p_i >= 0i32 {
+                let p = p_i.to_u64()
+                sub_total[p] = sub_total[p] + sub_total[u]
+                sub_imp[p] = sub_imp[p] + sub_imp[u]
+                if low[u] < low[p] {
+                    low[p] = low[u]
+                }
+                if p != root_u && low[u] >= disc[p] {
+                    child_disc_cnt[p] = child_disc_cnt[p] + sub_total[u]
+                    if sub_imp[u] > 0u64 {
+                        child_disc_imp[p] = 1u8
+                    }
+                }
+            }
+        }
+    }
+
+    let unreach_cnt: u64 = 0u64
+    let unreach_imp_cnt: u64 = 0u64
+    for a in active.view_of() {
+        if disc[a] == -1i32 {
+            unreach_cnt = unreach_cnt + 1u64
+            if masks.is_important[a] != 0u8 {
+                unreach_imp_cnt = unreach_imp_cnt + 1u64
+            }
+        }
+    }
+
+    for u in active.view_of() {
+        if masks.is_attr[u] == 0u8 {
+            continue
+        }
+        // Degree within present graph.
+        let deg: u64 = 0u64
+        let beg = csr.adj_off[u].to_u64()
+        let end = csr.adj_off[u + 1u64].to_u64()
+        for ei in beg..end {
+            let v = csr.adj_dst[ei].to_u64()
+            if present[v] != 0u8 {
+                deg = deg + 1u64
+                if deg >= 2u64 {
+                    break
+                }
+            }
+        }
+        if deg <= 1u64 {
+            has_other_bad = true
+            continue
+        }
+        let disc_cnt: u64 = 0u64
+        let disc_imp = false
+        if disc[u] == -1i32 {
+            disc_cnt = if unreach_cnt > 0u64 { unreach_cnt - 1u64 } else { 0u64 }
+            disc_imp = if masks.is_important[u] != 0u8 {
+                unreach_imp_cnt > 1u64
+            } else {
+                unreach_imp_cnt > 0u64
+            }
+        } else {
+            disc_cnt = unreach_cnt + child_disc_cnt[u]
+            disc_imp = unreach_imp_cnt > 0u64 || child_disc_imp[u] != 0u8
+        }
+        if disc_cnt == 0u64 {
+            redundant.push(u.to_i32())
+        } else if !disc_imp {
+            has_other_bad = true
+        }
+    }
+    let clean = !has_other_bad && redundant.len() == 0u64
+    (clean, redundant, has_other_bad)
+}
+
+// Tarjan BCC pendant wheel finder (size `min_size..=max_size`, excluding root).
+pub fn find_pendant_wheel_bccs_csr(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: [i32],
+    min_size: u64,
+    max_size: u64,
+    weights: [f64],
+    nid_key: [i32],
+) -> Vec<Vec<i32>> {
+    let out = Vec.new<Vec<i32>>()
+    let n = csr.n.to_u64()
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n || alloc.len() < min_size {
+        return out
+    }
+    let root_u = csr.root_idx.to_u64()
+    let present = Vec.filled<u8>(n, 0u8)
+    present[root_u] = 1u8
+    for x in alloc {
+        if x >= 0i32 && x.to_u64() < n {
+            present[x.to_u64()] = 1u8
+        }
+    }
+
+    // Iterative Tarjan BCC over edges of `present`.
+    let disc = Vec.filled<i32>(n, -1i32)
+    let low = Vec.filled<i32>(n, 0i32)
+    let parent = Vec.filled<i32>(n, -1i32)
+    let cur_edge = Vec.filled<u64>(n, 0u64)
+    let st_u = Vec.with_capacity<u64>(alloc.len() + 1u64)
+    let edge_u = Vec.new<u64>()
+    let edge_v = Vec.new<u64>()
+    let bccs = Vec.new<Vec<i32>>()
+    let timer: i32 = 0i32
+
+    disc[root_u] = timer
+    low[root_u] = timer
+    timer = timer + 1i32
+    cur_edge[root_u] = csr.adj_off[root_u].to_u64()
+    st_u.push(root_u)
+
+    let in_comp = Vec.filled<u8>(n, 0u8)
+    while st_u.len() > 0u64 {
+        let top = st_u.len() - 1u64
+        let u = st_u[top]
+        let end = csr.adj_off[u + 1u64].to_u64()
+        let ei = cur_edge[u]
+        if ei < end {
+            cur_edge[u] = ei + 1u64
+            let v = csr.adj_dst[ei].to_u64()
+            if present[v] == 0u8 {
+                continue
+            }
+            if disc[v] == -1i32 {
+                parent[v] = u.to_i32()
+                edge_u.push(u)
+                edge_v.push(v)
+                disc[v] = timer
+                low[v] = timer
+                timer = timer + 1i32
+                cur_edge[v] = csr.adj_off[v].to_u64()
+                st_u.push(v)
+            } else if v.to_i32() != parent[u] && disc[v] < disc[u] {
+                edge_u.push(u)
+                edge_v.push(v)
+                if disc[v] < low[u] {
+                    low[u] = disc[v]
+                }
+            }
+        } else {
+            st_u.truncate(top)
+            let p_i = parent[u]
+            if p_i >= 0i32 {
+                let p = p_i.to_u64()
+                if low[u] < low[p] {
+                    low[p] = low[u]
+                }
+                if low[u] >= disc[p] {
+                    let comp = Vec.new<u64>()
+                    while edge_u.len() > 0u64 {
+                        let e_top = edge_u.len() - 1u64
+                        let eu = edge_u[e_top]
+                        let ev = edge_v[e_top]
+                        edge_u.truncate(e_top)
+                        edge_v.truncate(e_top)
+                        if in_comp[eu] == 0u8 {
+                            in_comp[eu] = 1u8
+                            comp.push(eu)
+                        }
+                        if in_comp[ev] == 0u8 {
+                            in_comp[ev] = 1u8
+                            comp.push(ev)
+                        }
+                        if eu == p && ev == u {
+                            break
+                        }
+                    }
+                    // Identify pendant BCCs: exactly 1 attachment node connecting outside `comp`.
+                    if comp.len() >= 3u64 {
+                        let att_cnt: u64 = 0u64
+                        let att_node: u64 = root_u
+                        for cu in comp {
+                            let is_att = cu == root_u
+                            if !is_att {
+                                let cb = csr.adj_off[cu].to_u64()
+                                let ce = csr.adj_off[cu + 1u64].to_u64()
+                                for e2 in cb..ce {
+                                    let nb = csr.adj_dst[e2].to_u64()
+                                    if present[nb] != 0u8 && in_comp[nb] == 0u8 {
+                                        is_att = true
+                                        break
+                                    }
+                                }
+                            }
+                            if is_att {
+                                att_cnt = att_cnt + 1u64
+                                att_node = cu
+                            }
+                        }
+                        if att_cnt == 1u64 {
+                            let wheel = Vec.new<i32>()
+                            for cu in comp {
+                                if cu != att_node && cu != root_u {
+                                    wheel.push(cu.to_i32())
+                                }
+                            }
+                            if wheel.len() >= min_size && wheel.len() <= max_size {
+                                sort_i32_by_nid_key(mut wheel, nid_key)
+                                bccs.push(wheel)
+                            }
+                        }
+                    }
+                    for cu in comp {
+                        in_comp[cu] = 0u8
+                    }
+                }
+            }
+        }
+    }
+
+    // Score each wheel by average node weight ascending so weakest wheels come first.
+    let scores = Vec.with_capacity<f64>(bccs.len())
+    for bi in 0u64..bccs.len() {
+        let sum_w: f64 = 0.0
+        let bl = bccs[bi].len()
+        for x in bccs[bi].view_of() {
+            let xu = x.to_u64()
+            if xu < weights.len() {
+                sum_w = sum_w + weights[xu]
+            }
+        }
+        scores.push(sum_w / bl.to_f64())
+    }
+    let ord = Vec.with_capacity<u64>(bccs.len())
+    for i in 0u64..bccs.len() {
+        ord.push(i)
+    }
+    for i in 1u64..ord.len() {
+        let key_i = ord[i]
+        let key_s = scores[key_i]
+        let j = i
+        while j > 0u64 && scores[ord[j - 1u64]] > key_s {
+            ord[j] = ord[j - 1u64]
+            j = j - 1u64
+        }
+        ord[j] = key_i
+    }
+    for oi in ord {
+        out.push(bccs[oi].clone())
+    }
+    out
+}
+
+// Find redundant cycle arcs (chains of deg-2 nodes inside a cycle whose removal keeps connectivity).
+pub fn find_redundant_cycle_arcs_csr(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: [i32],
+    min_len: u64,
+    max_len: u64,
+    weights: [f64],
+    nid_key: [i32],
+) -> Vec<Vec<i32>> {
+    let out = Vec.new<Vec<i32>>()
+    let n = csr.n.to_u64()
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n || alloc.len() < min_len {
+        return out
+    }
+    let root_u = csr.root_idx.to_u64()
+    let present = Vec.filled<u8>(n, 0u8)
+    present[root_u] = 1u8
+    for x in alloc {
+        if x >= 0i32 && x.to_u64() < n {
+            present[x.to_u64()] = 1u8
+        }
+    }
+    let deg = Vec.filled<u64>(n, 0u64)
+    for x in alloc {
+        if x < 0i32 || x.to_u64() >= n {
+            continue
+        }
+        let u = x.to_u64()
+        let d: u64 = 0u64
+        let beg = csr.adj_off[u].to_u64()
+        let end = csr.adj_off[u + 1u64].to_u64()
+        for ei in beg..end {
+            let v = csr.adj_dst[ei].to_u64()
+            if present[v] != 0u8 {
+                d = d + 1u64
+            }
+        }
+        deg[u] = d
+    }
+
+    let visited = Vec.filled<u8>(n, 0u8)
+    let arcs = Vec.new<Vec<i32>>()
+    for x in alloc {
+        if x < 0i32 || x.to_u64() >= n || x == csr.root_idx {
+            continue
+        }
+        let start = x.to_u64()
+        if visited[start] != 0u8 || deg[start] != 2u64 {
+            continue
+        }
+        // Walk both directions along degree-2 chain.
+        let chain = Vec.new<u64>()
+        visited[start] = 1u8
+        chain.push(start)
+        let nbs = Vec.new<u64>()
+        let sb = csr.adj_off[start].to_u64()
+        let se = csr.adj_off[start + 1u64].to_u64()
+        for ei in sb..se {
+            let v = csr.adj_dst[ei].to_u64()
+            if present[v] != 0u8 {
+                nbs.push(v)
+            }
+        }
+        for dir in 0u64..nbs.len() {
+            let prev = start
+            let cur = nbs[dir]
+            while cur != root_u && deg[cur] == 2u64 && visited[cur] == 0u8 {
+                visited[cur] = 1u8
+                chain.push(cur)
+                let nxt: u64 = n
+                let cb = csr.adj_off[cur].to_u64()
+                let ce = csr.adj_off[cur + 1u64].to_u64()
+                for ei in cb..ce {
+                    let v = csr.adj_dst[ei].to_u64()
+                    if present[v] != 0u8 && v != prev {
+                        nxt = v
+                        break
+                    }
+                }
+                if nxt >= n {
+                    break
+                }
+                prev = cur
+                cur = nxt
+            }
+        }
+        if chain.len() < min_len || chain.len() > max_len {
+            continue
+        }
+        // Verify removing `chain` leaves remaining graph connected to root.
+        let tmp = Vec.filled<u8>(n, 0u8)
+        for u in 0u64..n {
+            tmp[u] = present[u]
+        }
+        for u in chain {
+            tmp[u] = 0u8
+        }
+        let need: u64 = 0u64
+        for u in 0u64..n {
+            if tmp[u] != 0u8 {
+                need = need + 1u64
+            }
+        }
+        let (_, reached) = csr_connected_component_mask(csr, tmp)
+        if reached == need {
+            let arc = Vec.with_capacity<i32>(chain.len())
+            for u in chain {
+                arc.push(u.to_i32())
+            }
+            sort_i32_by_nid_key(mut arc, nid_key)
+            arcs.push(arc)
+        }
+    }
+
+    let scores = Vec.with_capacity<f64>(arcs.len())
+    for ai in 0u64..arcs.len() {
+        let s: f64 = 0.0
+        for x in arcs[ai].view_of() {
+            let xu = x.to_u64()
+            if xu < weights.len() {
+                s = s + weights[xu]
+            }
+        }
+        scores.push(s / arcs[ai].len().to_f64())
+    }
+    let ord = Vec.with_capacity<u64>(arcs.len())
+    for i in 0u64..arcs.len() {
+        ord.push(i)
+    }
+    for i in 1u64..ord.len() {
+        let key_i = ord[i]
+        let key_s = scores[key_i]
+        let j = i
+        while j > 0u64 && scores[ord[j - 1u64]] > key_s {
+            ord[j] = ord[j - 1u64]
+            j = j - 1u64
+        }
+        ord[j] = key_i
+    }
+    for oi in ord {
+        out.push(arcs[oi].clone())
+    }
+    out
+}
+
+// Find removable connected leaf branches/spurs of size 2..=max_size containing no required nodes.
+pub fn find_removable_small_branches_csr(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: [i32],
+    req_mask: [u8],
+    max_size: u64,
+    weights: [f64],
+    nid_key: [i32],
+) -> Vec<Vec<i32>> {
+    let out = Vec.new<Vec<i32>>()
+    let n = csr.n.to_u64()
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n || max_size < 2u64 {
+        return out
+    }
+    let root_u = csr.root_idx.to_u64()
+    let present = Vec.filled<u8>(n, 0u8)
+    present[root_u] = 1u8
+    for x in alloc {
+        if x >= 0i32 && x.to_u64() < n {
+            present[x.to_u64()] = 1u8
+        }
+    }
+    let branches = Vec.new<Vec<i32>>()
+    let seen_b = BitSetDedup.new()
+    let q = Vec.new<u64>()
+    let vis = Vec.filled<u8>(n, 0u8)
+    let has_req = req_mask.len() >= n
+
+    // For each allocated node u, check connected components of present \ {u} not containing root.
+    for x in alloc {
+        if x < 0i32 || x.to_u64() >= n || x == csr.root_idx {
+            continue
+        }
+        let u = x.to_u64()
+        for a in alloc {
+            if a >= 0i32 && a.to_u64() < n {
+                vis[a.to_u64()] = 0u8
+            }
+        }
+        vis[root_u] = 1u8
+        q.clear()
+        q.push(root_u)
+        let head: u64 = 0u64
+        while head < q.len() {
+            let cur = q[head]
+            head = head + 1u64
+            let cb = csr.adj_off[cur].to_u64()
+            let ce = csr.adj_off[cur + 1u64].to_u64()
+            for ei in cb..ce {
+                let nb = csr.adj_dst[ei].to_u64()
+                if nb != u && present[nb] != 0u8 && vis[nb] == 0u8 {
+                    vis[nb] = 1u8
+                    q.push(nb)
+                }
+            }
+        }
+        let branch = Vec.new<i32>()
+        let has_req_in_b = for a in alloc {
+            if a >= 0i32 && a.to_u64() < n {
+                let au = a.to_u64()
+                if au != u && vis[au] == 0u8 {
+                    if has_req && req_mask[au] != 0u8 {
+                        break true
+                    }
+                    branch.push(a)
+                }
+            }
+        } else {
+            false
+        }
+        if has_req_in_b || branch.len() == 0u64 {
+            continue
+        }
+        // Try both `branch` alone (if size 2..=max_size) and `branch + {u}` (if u not required).
+        if branch.len() >= 2u64 && branch.len() <= max_size {
+            sort_i32_by_nid_key(mut branch, nid_key)
+            let bs = bitset_from_indices(branch.view_of())
+            if seen_b.insert_if_new(bs) {
+                branches.push(branch.clone())
+            }
+        }
+        if (!has_req || req_mask[u] == 0u8) && branch.len() + 1u64 >= 2u64 && branch.len() + 1u64 <= max_size {
+            let bw = branch.clone()
+            bw.push(u.to_i32())
+            sort_i32_by_nid_key(mut bw, nid_key)
+            let bs = bitset_from_indices(bw.view_of())
+            if seen_b.insert_if_new(bs) {
+                branches.push(bw)
+            }
+        }
+    }
+
+    let scores = Vec.with_capacity<f64>(branches.len())
+    for bi in 0u64..branches.len() {
+        let s: f64 = 0.0
+        for x in branches[bi].view_of() {
+            let xu = x.to_u64()
+            if xu < weights.len() {
+                s = s + weights[xu]
+            }
+        }
+        scores.push(s)
+    }
+    let ord = Vec.with_capacity<u64>(branches.len())
+    for i in 0u64..branches.len() {
+        ord.push(i)
+    }
+    for i in 1u64..ord.len() {
+        let key_i = ord[i]
+        let key_s = scores[key_i]
+        let j = i
+        while j > 0u64 && scores[ord[j - 1u64]] > key_s {
+            ord[j] = ord[j - 1u64]
+            j = j - 1u64
+        }
+        ord[j] = key_i
+    }
+    for oi in ord {
+        out.push(branches[oi].clone())
+    }
+    out
+}
+
+// Grow connected frontier additions of sizes 2..=max_size (returning list of (k, nodes_vec)).
+pub fn find_connected_frontier_additions_csr(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc: [i32],
+    weights: [f64],
+    forb_mask: [u8],
+    max_size: u64,
+    max_per_size: u64,
+    nid_key: [i32],
+) -> Vec<Vec<i32>> {
+    let out = Vec.new<Vec<i32>>()
+    let n = csr.n.to_u64()
+    if csr.root_idx < 0i32 || csr.root_idx.to_u64() >= n || max_size < 2u64 {
+        return out
+    }
+    let root_u = csr.root_idx.to_u64()
+    let present = Vec.filled<u8>(n, 0u8)
+    present[root_u] = 1u8
+    for x in alloc {
+        if x >= 0i32 && x.to_u64() < n {
+            present[x.to_u64()] = 1u8
+        }
+    }
+    let has_f = forb_mask.len() >= n
+
+    // Collect frontier nodes sorted descending by weight.
+    let in_fr = Vec.filled<u8>(n, 0u8)
+    let frontier = Vec.new<u64>()
+    for u in 0u64..n {
+        if present[u] == 0u8 {
+            continue
+        }
+        let beg = csr.adj_off[u].to_u64()
+        let end = csr.adj_off[u + 1u64].to_u64()
+        for ei in beg..end {
+            let v = csr.adj_dst[ei].to_u64()
+            if present[v] == 0u8 && in_fr[v] == 0u8 && (!has_f || forb_mask[v] == 0u8) {
+                in_fr[v] = 1u8
+                frontier.push(v)
+            }
+        }
+    }
+    for i in 1u64..frontier.len() {
+        let ku = frontier[i]
+        let kw: f64 = if ku < weights.len() { weights[ku] } else { 0.0 }
+        let j = i
+        while j > 0u64 {
+            let pu = frontier[j - 1u64]
+            let pw: f64 = if pu < weights.len() { weights[pu] } else { 0.0 }
+            if pw < kw || (pw == kw && pu > ku) {
+                frontier[j] = pu
+                j = j - 1u64
+            } else {
+                break
+            }
+        }
+        frontier[j] = ku
+    }
+
+    let seed_cap = if frontier.len() < 16u64 { frontier.len() } else { 16u64 }
+    let counts = Vec.filled<u64>(max_size + 1u64, 0u64)
+    let seen_b = BitSetDedup.new()
+    let cur_mask = Vec.filled<u8>(n, 0u8)
+
+    for si in 0u64..seed_cap {
+        let start = frontier[si]
+        let chosen = Vec.new<i32>()
+        chosen.push(start.to_i32())
+        cur_mask[start] = 1u8
+
+        while chosen.len() < max_size {
+            // Find highest-weight neighbor of `chosen` not in `present` or `cur_mask` or `forb_mask`.
+            let best_nb: u64 = n
+            let best_w: f64 = SOLVER_NEG_INF
+            for cu in chosen.view_of() {
+                let u = cu.to_u64()
+                let beg = csr.adj_off[u].to_u64()
+                let end = csr.adj_off[u + 1u64].to_u64()
+                for ei in beg..end {
+                    let v = csr.adj_dst[ei].to_u64()
+                    if present[v] == 0u8 && cur_mask[v] == 0u8 && (!has_f || forb_mask[v] == 0u8) {
+                        let wv: f64 = if v < weights.len() { weights[v] } else { 0.0 }
+                        if wv > best_w {
+                            best_w = wv
+                            best_nb = v
+                        }
+                    }
+                }
+            }
+            if best_nb >= n {
+                break
+            }
+            chosen.push(best_nb.to_i32())
+            cur_mask[best_nb] = 1u8
+            let k = chosen.len()
+            if k >= 2u64 && counts[k] < max_per_size {
+                let cand = chosen.clone()
+                sort_i32_by_nid_key(mut cand, nid_key)
+                let bs = bitset_from_indices(cand.view_of())
+                if seen_b.insert_if_new(bs) {
+                    counts[k] = counts[k] + 1u64
+                    out.push(cand)
+                }
+            }
+        }
+        for cu in chosen {
+            cur_mask[cu.to_u64()] = 0u8
+        }
+    }
+    out
+}
+
+// Core-first spanning tree for LNS recreate: assigns near-zero edge weights inside `core_mask`
+// so Dijkstra attaches the entire surviving core first, then expands through non-excluded nodes.
+// Returns `(order, parent, reachable_count)` over the full CSR graph (ready for `solve_tree_knapsack_exact`).
+pub fn build_core_first_spanning_tree_csr(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    nid_key: [i32],
+    core_mask: [u8],
+    excl_mask: [u8],
+    node_scores: [f64],
+    prize_mode: bool,
+) -> (Vec<i32>, Vec<i32>, i32) {
+    let n = csr.n.to_u64()
+    let weights = Vec.filled<f64>(n, 1.0)
+    let forb = Vec.filled<u8>(n, 0u8)
+    let has_c = core_mask.len() >= n
+    let has_e = excl_mask.len() >= n
+    let has_s = node_scores.len() >= n
+    for i in 0u64..n {
+        if has_e && excl_mask[i] != 0u8 && (!has_c || core_mask[i] == 0u8) && i.to_i32() != csr.root_idx {
+            forb[i] = 1u8
+        }
+        if has_c && core_mask[i] != 0u8 {
+            weights[i] = 1e-6
+        } else if prize_mode && has_s {
+            let sc = node_scores[i]
+            let w: f64 = 1.0 / (1.0 + std.f64.max(0.0, sc * 60.0))
+            weights[i] = if w > 0.05 { w } else { 0.05 }
+        } else {
+            weights[i] = 1.0
+        }
+    }
+    let out_order = Vec.filled<i32>(n, -1i32)
+    let out_parent = Vec.filled<i32>(n, -1i32)
+    let empty_jit = Vec.new<f64>()
+    let cnt = sebbuild.tree_engine.build_spanning_tree_csr(
+        csr.n,
+        csr.adj_off.view_of(),
+        csr.adj_dst.view_of(),
+        nid_key,
+        weights.view_of(),
+        forb.view_of(),
+        csr.root_idx,
+        0.0,
+        empty_jit.view_of(),
+        mut out_order.items.slice_mut(0u64, n),
+        mut out_parent.items.slice_mut(0u64, n),
+    )
+    (out_order, out_parent, cnt)
+}
+
+// Re-map an order/parent spanning tree (with `cnt` reachable nodes) into a compact dense sub-graph
+// so `solve_tree_knapsack_exact` runs in O(cnt * B) when `cnt < n`.
+pub struct CompactSpanningTree {
+    pub sub_n: i32,
+    pub sub_to_g: Vec<i32>,
+    pub order: Vec<i32>,
+    pub parent: Vec<i32>,
+}
+
+pub fn compact_spanning_tree(
+    n: i32,
+    full_order: [i32],
+    full_parent: [i32],
+    reachable_cnt: i32,
+) -> CompactSpanningTree {
+    let sub_n_u = if reachable_cnt > 0i32 { reachable_cnt.to_u64() } else { 0u64 }
+    let g_to_sub = Vec.filled<i32>(n.to_u64(), -1i32)
+    let sub_to_g = Vec.with_capacity<i32>(sub_n_u)
+    let order = Vec.with_capacity<i32>(sub_n_u)
+    let parent = Vec.filled<i32>(sub_n_u, -1i32)
+    for si in 0u64..sub_n_u {
+        let g = full_order[si]
+        g_to_sub[g.to_u64()] = si.to_i32()
+        sub_to_g.push(g)
+        order.push(si.to_i32())
+    }
+    for si in 1u64..sub_n_u {
+        let g = full_order[si]
+        let gp = full_parent[g.to_u64()]
+        if gp >= 0i32 {
+            parent[si] = g_to_sub[gp.to_u64()]
+        }
+    }
+    CompactSpanningTree { sub_n: reachable_cnt, sub_to_g, order, parent }
+}

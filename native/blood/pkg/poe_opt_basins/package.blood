@@ -1,0 +1,14 @@
+Package {
+    name: "sebbuild.poe_opt_basins"
+    version: "0.1.0"
+    caps: [.Fs]
+    test_caps: [.Fs, .Env, .Stdio, .Process, .Net, .Clock, .Random, .Tty, .Db, .Scheduler]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_specs" }
+        Dep { name: "sebbuild.poe_catalog", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_uniques", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_opt_io" }
+        Dep { name: "sebbuild.poe_opt_tree_rules" }
+    ]
+}

@@ -1,0 +1,35 @@
+namespace sebbuild.poe_sim
+
+test "A remembered fight gives the same result and counts as the same work" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let spec = make_build_spec(saved)
+        let stage = saved.stage_specs[7u64].clone()
+        stage.meter = 1u64
+        let trials = [saved.results.stages[7u64].state.clone(), saved.results.stages[7u64].state.clone()]
+        for i in 0u64..trials[1u64].skills.len() {
+            if trials[1u64].skills[i].name == trials[1u64].primary_clear_skill { trials[1u64].skills[i].gem_lv -= 1i32 }
+        }
+        let memory = world.fights.clone()
+        let replay = sebbuild.poe_sim_timeline.PackReplay { layout: .Standard }
+        for st in trials {
+            for short in [true, false] {
+                let seen: Vec<(str, u64)> = []
+                // Without a memory, filling it, and reading from it.
+                for turn in 0u64..3u64 {
+                    world.fights = if turn == 0u64 { FightMemory { lists: [] } } else { memory.clone() }
+                    let before = world.meters.read(1u64)
+                    let r = if short { evaluate_build_state(world, spec, stage, st) } else { evaluate_pack_replay(world, spec, stage, st, replay) }
+                    let work = world.meters.read(1u64) - before
+                    seen.push(("${r.objective} ${r.boss_dps} ${r.clear_dps} ${r.exp_clear_dps} ${r.sim_ehp_min} ${r.clear_timeline.min_mana_pct} ${r.legality_errors.len()}", work))
+                }
+                assert seen[0u64] == seen[1u64] && seen[1u64] == seen[2u64]
+            }
+        }
+        // The last fights are in the memory.
+        let held = 0u64
+        for l in memory.lists.view_of() { held += std.hot.try_with_box<FightList, u64>(l, |list| list.fights.len()) ?? 0u64 }
+        assert held >= 6u64
+    }
+}

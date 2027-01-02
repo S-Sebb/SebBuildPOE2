@@ -510,7 +510,7 @@ pub fn enumerate_legal_ws_branch_1for1_swaps(
             }
         }
     }
-    // Mirror Python: `forb_set = (forb - {root}) - req_set`.
+    // Effective forbidden set: `forb_set = (forb - {root}) - req_set`.
     for xi in forb_idx {
         if xi >= 0i32 && xi < n {
             let x = xi.to_u64()
@@ -710,7 +710,7 @@ pub fn enumerate_legal_ws_branch_1for1_swaps(
 /// mirroring `exact_polish._enumerate_legal_ws_cross_swaps`.
 /// Output semantics: `new_ws1 = (ws1 - {out_u[k]}) | {out_v[k]}`, `new_ws2 = (ws2 - {out_v[k]}) | {out_u[k]}`.
 /// `is_socket`, `ws3_idx`, `has_ws3`, and `forb_idx` are accepted for uniform ABI signature and do not filter
-/// existing WS1/WS2 nodes (matching `exact_polish.py:1543-1642`).
+/// existing WS1/WS2 nodes.
 /// Writes global indices sorted by `(u, v)` capped at `out_u.len()`. Returns count emitted, or `-1` on invalid input.
 pub fn enumerate_legal_ws_cross_swaps(
     n: i32,

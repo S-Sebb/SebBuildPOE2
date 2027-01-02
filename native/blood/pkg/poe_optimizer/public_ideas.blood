@@ -1,0 +1,518 @@
+// What top players combine, tried on our builds. `public_choices.json` is counted from public
+// characters by `pkg/poe_effect/public_builds.py`. It only says what to try together and in which
+// order: how popular an idea is never enters a score, and everything the file does not name is
+// searched as before. Without the file this step does nothing.
+//
+// It reaches what one change at a time cannot: a support for a skill the build does not have yet,
+// a passive far from the tree, or parts that are each a loss without the others.
+namespace sebbuild.poe_optimizer
+
+const PUBLIC_CHOICES: str = "data/reference/public_choices.json"
+const IDEA_WORK_FAST_MS: u64 = 3000u64
+const IDEA_WORK_MS: u64 = 20000u64
+const IDEA_ROUNDS: u64 = 10u64
+// Ideas of a round that are paid for and repaired. Scoring one unpaid costs a single evaluation,
+// fitting it costs hundreds.
+const IDEAS_FITTED: u64 = 6u64
+
+@derive(Copy, Eq)
+enum PartKind { Passive, Anoint, Skill, Support, Unique, Augment }
+
+// One choice. `host` is the skill of a support or the slot of an item, without its number.
+struct IdeaPart {
+    kind: PartKind,
+    node: i32 = 0i32,
+    host: str = "",
+    name: str = "",
+}
+
+pub struct PublicIdea {
+    share: f64,
+    parts: Vec<IdeaPart>,
+}
+
+priv fn part_kind(name: str) -> Option<PartKind> {
+    match name {
+        "passive" => .Some(.Passive), "anoint" => .Some(.Anoint), "skill" => .Some(.Skill),
+        "support" => .Some(.Support), "unique" => .Some(.Unique), "augment" => .Some(.Augment),
+        // Ascendancy passives, bases and unique jewels have complete searches of their own.
+        _ => .None,
+    }
+}
+
+// The values of a part, after its kind: a passive's number, a skill's name, or host and name.
+priv fn read_part(kind: PartKind, mut values: std.json.Cursor) -> Option<IdeaPart> fails { std.json.Bad } {
+    let first = values.next_elem()?
+    let .Some(a) = first else { return .None }
+    if kind == .Passive || kind == .Anoint { return .Some(IdeaPart { kind, node: a.as_i64()?.to_i32() }) }
+    let text = a.as_str()?
+    if kind == .Skill { return .Some(IdeaPart { kind, name: text }) }
+    let .Some(b) = values.next_elem()? else { return .None }
+    .Some(IdeaPart { kind, host: text, name: b.as_str()? })
+}
+
+priv fn read_names(c: std.json.Cursor, key: str) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    let list = c.field(key)?
+    while list.next_elem()? is .Some(x) { out.push(x.as_str()?) }
+    out
+}
+
+// The ideas counted for this build's ascendancy, most common first.
+fn parse_public_ideas(text: str, spec: sebbuild.poe_types.BuildSpec) -> Vec<PublicIdea> fails { std.json.Bad } {
+    let out = Vec.new<PublicIdea>()
+    let raw = std.bytes.of_str(text)
+    let groups = std.json.Cursor.new(raw.view_of()).field("groups")?
+    while groups.next_elem()? is .Some(g) {
+        let ours = for a in read_names(g, "ascendancies")?.view_of() { if spec.allowed_ascendancies.contains(a) { break true } } else { false }
+        if !ours { continue }
+        let together = g.field("together")?
+        while together.next_elem()? is .Some(pair) {
+            let row = pair
+            let .Some(share) = row.next_elem()? else { continue }
+            let idea = PublicIdea { share: share.as_f64()?, parts: [] }
+            let .Some(parts) = row.next_elem()? else { continue }
+            while parts.next_elem()? is .Some(values) {
+                let p = values
+                let .Some(head) = p.next_elem()? else { continue }
+                let .Some(kind) = part_kind(head.as_str()?) else { continue }
+                if read_part(kind, mut p)? is .Some(part) { idea.parts.push(part) }
+            }
+            if !idea.parts.is_empty() { out.push(idea) }
+        }
+        let single = g.field("single")?
+        while single.next_field()? is .Some(f) {
+            let .Some(kind) = part_kind(f.key_str()?) else { continue }
+            let rows = f.value
+            while rows.next_elem()? is .Some(values) {
+                let row = values
+                let .Some(share) = row.next_elem()? else { continue }
+                let s = share.as_f64()?
+                if read_part(kind, mut row)? is .Some(part) { out.push(PublicIdea { share: s, parts: [part] }) }
+            }
+        }
+    }
+    out.sort_by({ (a: PublicIdea, b: PublicIdea) -> std.Ordering =>
+        if a.share > b.share { .Less } else if a.share < b.share { .Greater } else { .Equal }
+    })
+    out
+}
+
+/// No file, no ideas. A file that cannot be read is an error, not an empty one.
+fn load_public_ideas(root: str, spec: sebbuild.poe_types.BuildSpec) -> std.Result<Vec<PublicIdea>, str> needs { std.sys.Fs } {
+    let path = std.path.join(root, PUBLIC_CHOICES)
+    try {
+        if !(std.sys.Fs.exists(path)?) { return .Ok([]) }
+        .Ok(parse_public_ideas(std.sys.Fs.read_text(path)?, spec)?)
+    } catch {
+        std.sys.IoError { .. } => .Err("cannot read ${path}"),
+        std.Malformed { at: n } => .Err("${path} is not UTF-8 at byte ${n}"),
+        std.json.Bad { at: n, .. } => .Err("${path} is not valid at byte ${n}"),
+    }
+}
+
+// Unique items by slot, in every variant the stage may wear. Built once for a whole step.
+priv struct IdeaItems {
+    slots: Vec<sebbuild.poe_types.ItemSlot> = [],
+    items: Vec<Vec<sebbuild.poe_types.LiteralItem>> = [],
+}
+
+priv fn idea_slots(host: str, st: sebbuild.poe_types.BuildState) -> Vec<sebbuild.poe_types.ItemSlot> {
+    let second = main_weapon_set(st) == 2i32
+    match host {
+        "Weapon" => [if second { sebbuild.poe_types.ItemSlot.Weapon2 } else { .Weapon1 }],
+        "Offhand" => [if second { sebbuild.poe_types.ItemSlot.Offhand2 } else { .Offhand1 }],
+        "Helm" => [.Helmet], "BodyArmour" => [.Body], "Gloves" => [.Gloves], "Boots" => [.Boots],
+        "Belt" => [.Belt], "Amulet" => [.Amulet], "Ring" => [.Ring1, .Ring2],
+        _ => [],
+    }
+}
+
+priv fn idea_items(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, ideas: [PublicIdea]) -> IdeaItems {
+    let out = IdeaItems {}
+    let seen_names = Vec.new<Vec<str>>()
+    let ci_active = is_ci_active(st)
+    for idea in ideas {
+        for p in idea.parts.view_of() {
+            if p.kind != .Unique { continue }
+            let .Some(uid) = world.uniques.get_id(p.name) else { continue }
+            let .Some(entry) = world.uniques.get_entry_view(uid) else { continue }
+            for slot in idea_slots(p.host, st).view_of() {
+                let si = for i in 0u64..out.slots.len() { if out.slots[i] == slot { break i } } else { out.slots.len() }
+                if si == out.slots.len() {
+                    out.slots.push(slot)
+                    out.items.push([])
+                    seen_names.push([])
+                }
+                if seen_names[si].contains(entry.name_en) { continue }
+                seen_names[si].push(entry.name_en.clone())
+                for it in legal_named_unique_items_for_slot(world, spec, stage, slot, ci_active, entry).view_of() {
+                    out.items[si].push(it.clone())
+                }
+            }
+        }
+    }
+    out
+}
+
+// A build that takes up an idea, and the passives that it bought for it.
+priv struct IdeaTrial {
+    state: sebbuild.poe_types.BuildState,
+    bought: Vec<i32>,
+}
+
+priv fn with_passive(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, mut t: IdeaTrial, node: i32,
+    use_routes: bool, routes: RouteTable,
+) -> bool {
+    if is_node_in_state_any_slice(t.state, node) { return true }
+    let route_opt = if t.bought.is_empty() && use_routes && routes.max_len > 0u64 {
+        route_table_path(routes, bundle, node)
+    } else {
+        shortest_route(bundle, t.state, node, 12u64)
+    }
+    let .Some(path) = route_opt else { return false }
+    for n in path.view_of() { t.state.shared_nodes.push(n); t.bought.push(n) }
+    true
+}
+
+priv fn with_anoint(bundle: sebbuild.poe_tree_data.TreeGraphBundle, mut st: sebbuild.poe_types.BuildState, node: i32) -> bool {
+    if is_node_in_state_any_slice(st, node) { return false }
+    let .Some(idx) = bundle.raw_id_to_idx.lookup(node) else { return false }
+    let name = bundle.csr.names[idx.to_u64()].clone()
+    for i in 0u64..st.items.len() {
+        if st.items[i].slot != .Amulet || st.items[i].corrupted { continue }
+        for line in st.items[i].unique_lines.view_of() {
+            if sebbuild.poe_types.norm_key(line).contains("cannot be anointed") { return false }
+        }
+        st.items[i].anoint_node = node
+        st.items[i].anoint_name = name
+        return true
+    }
+    false
+}
+
+priv fn skill_at(st: sebbuild.poe_types.BuildState, name: str) -> Option<u64> {
+    for i in 0u64..st.skills.len() { if st.skills[i].enabled && st.skills[i].name == name { return .Some(i) } }
+    .None
+}
+
+// A helper skill on a weapon set that can use it. The main skills have a contest of their own.
+priv fn with_skill(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext, mut st: sebbuild.poe_types.BuildState, name: str) -> bool {
+    if skill_at(st, name) is .Some(_) { return true }
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { return false }
+    let sk = world.gems.skills[id.to_u64()]
+    if !ctx.eligible_skill_ids.contains(id) { return false }
+    let persistent = sebbuild.poe_opt_skills_spirit.is_persistent_skill(sk)
+    if !persistent && !sebbuild.poe_opt_skills_spirit.is_utility_candidate(world.gems, sk) { return false }
+    let all: Vec<u8> = [if stage_has_ws3(st) { 7u8 } else { 3u8 }]
+    let masks = if persistent { all }
+        else { sebbuild.poe_opt_skills_spirit.utility_ws_options(world.gems, sk, st, ctx) }
+    let role = if persistent { "spirit" } else { sebbuild.poe_opt_skills_spirit.role_for_utility(sk) }
+    for mask in masks.view_of() {
+        let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage, role, mask, ctx) else { continue }
+        st.skills.push(eq)
+        return true
+    }
+    false
+}
+
+// The idea's supports for one skill. They take empty links first, then those of the supports
+// that the idea does not name, from the last one.
+priv fn with_supports(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, host: u64, names: [str]) -> Option<sebbuild.poe_types.BuildState> {
+    let eq = st.skills[host]
+    let wanted = Vec.new<u16>()
+    for name in names {
+        let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+        let sup = world.gems.supports[id.to_u64()]
+        if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+            || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
+            || !is_support_allowed_for_skill_in_state(world.gems, st, eq, id, sup.name) { continue }
+        wanted.push(id)
+    }
+    if wanted.is_empty() { return .None }
+    let most = std.num.max(0i32, stage.max_links - 1i32).to_u64()
+    let links = wanted.clone()
+    let price = SupportPricing { costs: [], original: [], within_budget: false }
+    let fits: Option<sebbuild.poe_types.BuildState> = .None
+    if links.len() <= most { fits = support_trial_state(world, stage, st, host, eq.skill_id, links.view_of(), price) }
+    for id in sync_skill_support_ids(world.gems, eq.supports.view_of()).view_of() {
+        if links.len() >= most { break }
+        if links.contains(id) { continue }
+        // Two supports of one family exclude each other. The idea's one stays.
+        let more = links.clone()
+        more.push(id)
+        if support_trial_state(world, stage, st, host, eq.skill_id, more.view_of(), price) is .Some(t) {
+            fits = .Some(t)
+            links = more
+        }
+    }
+    fits
+}
+
+priv fn with_unique(world: sebbuild.poe_sim.WorldContext, menu: IdeaItems, st: sebbuild.poe_types.BuildState,
+    host: str, name: str) -> Option<sebbuild.poe_types.BuildState> {
+    for it in st.items.view_of() { if it.rarity == .Unique && it.name == name { return .Some(st.clone()) } }
+    for slot in idea_slots(host, st).view_of() {
+        for i in 0u64..menu.slots.len() {
+            if menu.slots[i] != slot { continue }
+            for item in menu.items[i].view_of() {
+                if item.name != name { continue }
+                if sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                    world.catalog, st, [item.clone()], .None, [], .Some(world.uniques)) is .Some(t) { return .Some(t) }
+            }
+        }
+    }
+    .None
+}
+
+priv fn with_augment(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, host: str, name: str) -> Option<sebbuild.poe_types.BuildState> {
+    for slot in idea_slots(host, st).view_of() {
+        let .Some(it) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), slot) else { continue }
+        if it.corrupted { continue }
+        // From the last socket: the first ones usually hold what the item was built around.
+        for k in 0u64..it.augments.len() {
+            let at = it.augments.len() - 1u64 - k
+            if gear_rune_variant(world.items, stage, st, it, name, at) is .Some(changed) {
+                return .Some(sebbuild.poe_opt_repairs.with_item_replaced(st, slot, changed))
+            }
+        }
+    }
+    .None
+}
+
+// The build with every part of the idea it can take. None if that changes nothing.
+priv fn with_idea(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    stage: sebbuild.poe_types.StageSpec, ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+    menu: IdeaItems, st: sebbuild.poe_types.BuildState, idea: PublicIdea,
+) -> Option<IdeaTrial> {
+    with_idea_cached(world, bundle, stage, ctx, menu, st, idea, empty_route_table())
+}
+
+priv fn with_idea_cached(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    stage: sebbuild.poe_types.StageSpec, ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+    menu: IdeaItems, st: sebbuild.poe_types.BuildState, idea: PublicIdea,
+    routes: RouteTable,
+) -> Option<IdeaTrial> {
+    let t = IdeaTrial { state: st.clone(), bought: [] }
+    let changed = false
+    let hosts = Vec.new<str>()
+    // Items first: they decide which skills and supports fit.
+    for p in idea.parts.view_of() {
+        if p.kind != .Unique { continue }
+        if with_unique(world, menu, t.state, p.host, p.name) is .Some(s) { t.state = s; changed = true }
+    }
+    let item_changed = changed
+    for p in idea.parts.view_of() {
+        match p.kind {
+            .Passive => {
+                if with_passive(bundle, mut t, p.node, !item_changed, routes) { changed = true }
+            },
+            .Anoint => { if with_anoint(bundle, mut t.state, p.node) { changed = true } },
+            .Skill => { if with_skill(world, stage, ctx, mut t.state, p.name) { changed = true } },
+            .Augment => { if with_augment(world, stage, t.state, p.host, p.name) is .Some(s) { t.state = s; changed = true } },
+            .Support => { if !hosts.contains(p.host) { hosts.push(p.host.clone()) } },
+            .Unique => {},
+        }
+    }
+    for host in hosts.view_of() {
+        // A support says that its skill is used too.
+        if !with_skill(world, stage, ctx, mut t.state, host) { continue }
+        let .Some(at) = skill_at(t.state, host) else { continue }
+        let names = Vec.new<str>()
+        for p in idea.parts.view_of() { if p.kind == .Support && p.host == host { names.push(p.name.clone()) } }
+        if with_supports(world, stage, t.state, at, names.view_of()) is .Some(s) { t.state = s; changed = true }
+    }
+    if !changed || same_build(t.state, st) { return .None }
+    .Some(t)
+}
+
+priv fn same_build(a: sebbuild.poe_types.BuildState, b: sebbuild.poe_types.BuildState) -> bool {
+    sebbuild.poe_opt_io.state_fingerprint(a) == sebbuild.poe_opt_io.state_fingerprint(b)
+        && sebbuild.poe_opt_io.serialize_build_state_json(a) == sebbuild.poe_opt_io.serialize_build_state_json(b)
+}
+
+// What giving back 1, 2, 3, ... passive points costs this build: the ends of its tree, the ones
+// worth least first. Further points cost what the last end did.
+priv fn point_prices(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, have: f64, enough: f64, mut evals: u64,
+) -> Vec<f64> needs { std.tasks.Tasks } {
+    let armed = weapons_allowed(world, st)
+    let cuts = Vec.new<sebbuild.poe_types.BuildState>()
+    for t in prunable_branches(bundle, stage, st, [], 1u64) { if !armed || weapons_allowed(world, t) { cuts.push(t.clone()) } }
+    let out = Vec.new<f64>()
+    let trials = pair_trials(world, spec, stage, cuts.view_of())
+    for c in trials.view_of() { out.push(std.f64.max(0.0, have - capped_worth(c.score, enough))) }
+    evals += cuts.len()
+    out.sort_by({ (a: f64, b: f64) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } })
+    out
+}
+
+priv fn price_of(prices: [f64], points: u64) -> f64 {
+    let sum = 0.0
+    for i in 0u64..points { if prices.len() > 0u64 { sum += prices[std.num.min(i, prices.len() - 1u64)] } }
+    sum
+}
+
+// Without the helper skills that serve the build least, until it has enough sockets.
+priv fn free_sockets(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut st: sebbuild.poe_types.BuildState, keep: [str], enough: f64, mut evals: u64) -> bool {
+    while sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) > skill_slots_max_for_state(st) {
+        let best: Option<sebbuild.poe_types.BuildState> = .None
+        let high = -std.f64.INFINITY
+        for i in 0u64..st.skills.len() {
+            let eq = st.skills[i]
+            if !sebbuild.poe_types.uses_active_gem_slot(eq) || sebbuild.poe_opt_skills_spirit.contains_str(keep, eq.name)
+                || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }
+            let t = st.clone()
+            t.skills = []
+            for j in 0u64..st.skills.len() { if j != i { t.skills.push(st.skills[j].clone()) } }
+            let worth = capped_worth(eval_state(world, spec, stage, t), enough)
+            evals += 1u64
+            if worth > high { high = worth; best = .Some(t) }
+        }
+        let .Some(t) = best else { return false }
+        st = t
+    }
+    true
+}
+
+priv fn idea_skills(idea: PublicIdea) -> Vec<str> {
+    let out = Vec.new<str>()
+    for p in idea.parts.view_of() {
+        if p.kind == .Skill { out.push(p.name.clone()) }
+        if p.kind == .Support { out.push(p.host.clone()) }
+    }
+    out
+}
+
+priv struct IdeaJob { trial: IdeaTrial, skills: Vec<str>, gain: f64 }
+
+/// Takes up the public ideas that improve this build, one after the other, and adds each step to
+/// the finalists, where it competes like any other build.
+fn challenge_public_ideas(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable, ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState,
+    ideas: [PublicIdea], arch: str, style: str, fast: bool, mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    // The characters counted in the file play maps.
+    if ideas.is_empty() || stage.is_campaign() { return 0u64 }
+    let work = WorkLimit.start(world, stage, if fast { IDEA_WORK_FAST_MS } else { IDEA_WORK_MS })
+    let evals = 1u64
+    let now = PairTrial { state: st.clone(), score: eval_state(world, spec, stage, st) }
+    // A little above the floor: the short windows of the search see less than the full replay.
+    let enough = if stage.min_pob_ehp > 0.0 { 1.1 * stage.min_pob_ehp } else { std.f64.INFINITY }
+    let menu = idea_items(world, spec, stage, st, ideas)
+    let failed = std.Set.new<u64>()
+    let cached = false
+    let trials = Vec.new<IdeaTrial>()
+    let from = Vec.new<u64>()
+    let trial_fps = Vec.new<u64>()
+    let order = Vec.new<(f64, u64)>()
+    for _round in 0u64..IDEA_ROUNDS {
+        if work.spent(world) { break }
+        if !cached {
+            let ctx = build_skill_opt_ctx(world, spec, stage, now.state, build_eval_snapshot(world, spec, stage, now.state, now.score), true)
+            let routes = build_route_table(bundle, now.state, 12u64, false)
+            let have = capped_worth(now.score, enough)
+            trials = []
+            from = []
+            trial_fps = []
+            let unique_states = Vec.new<sebbuild.poe_types.BuildState>()
+            let unique_fps = Vec.new<u64>()
+            let trial_state_idx = Vec.new<u64>()
+            for i in 0u64..ideas.len() {
+                if failed.contains(i) { continue }
+                if with_idea_cached(world, bundle, stage, ctx, menu, now.state, ideas[i], routes) is .Some(t) {
+                    let fp = sebbuild.poe_opt_io.state_fingerprint(t.state)
+                    let u_idx = for u in 0u64..unique_states.len() {
+                        if unique_fps[u] == fp && sebbuild.poe_opt_io.serialize_build_state_json(unique_states[u]) == sebbuild.poe_opt_io.serialize_build_state_json(t.state) {
+                            break u
+                        }
+                    } else { unique_states.len() }
+                    if u_idx == unique_states.len() {
+                        unique_states.push(t.state.clone())
+                        unique_fps.push(fp)
+                    }
+                    trials.push(t)
+                    from.push(i)
+                    trial_fps.push(fp)
+                    trial_state_idx.push(u_idx)
+                }
+            }
+            if trials.is_empty() { break }
+            let unique_scores = meter_map<sebbuild.poe_types.BuildState, f64>(world, stage, unique_states.view_of(), |s| capped_worth(eval_state(world, spec, stage, s), enough))
+            evals += unique_scores.len()
+            let prices = point_prices(world, bundle, spec, stage, now.state, have, enough, mut evals)
+            order = []
+            for k in 0u64..trials.len() {
+                let gain = unique_scores[trial_state_idx[k]] - have - price_of(prices.view_of(), trials[k].bought.len())
+                if gain > 1e-3 { order.push((gain, k)) }
+            }
+            // Equal gains stay in the order of the file.
+            order.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
+                if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else if a.1 < b.1 { .Less } else { .Greater }
+            })
+            cached = true
+        }
+        let jobs = Vec.new<IdeaJob>()
+        let job_fps = Vec.new<u64>()
+        let taken = Vec.new<u64>()
+        for (gain, k) in order.view_of() {
+            if jobs.len() >= IDEAS_FITTED { break }
+            if failed.contains(from[k]) { continue }
+            let skills = idea_skills(ideas[from[k]])
+            let fp = trial_fps[k]
+            let dup = for j in 0u64..jobs.len() {
+                if job_fps[j] == fp && jobs[j].skills.view_of() == skills.view_of()
+                    && jobs[j].trial.bought.view_of() == trials[k].bought.view_of()
+                    && sebbuild.poe_opt_io.serialize_build_state_json(jobs[j].trial.state) == sebbuild.poe_opt_io.serialize_build_state_json(trials[k].state) {
+                    break true
+                }
+            } else { false }
+            if dup { continue }
+            jobs.push(IdeaJob { trial: trials[k].clone(), skills, gain })
+            job_fps.push(fp)
+            taken.push(from[k])
+        }
+        if jobs.is_empty() { break }
+        let fits = meter_map<IdeaJob, (Option<PairTrial>, u64)>(world, stage, jobs.view_of(), |job| {
+            let t = job.trial.state.clone()
+            let n = 0u64
+            if !free_sockets(world, spec, stage, mut t, job.skills.view_of(), enough, mut n)
+                || !pay_for_route(world, bundle, spec, stage, prev, job.trial.bought.view_of(), enough, mut t, mut n) { return (.None, n) }
+            let (fit, m) = repair_pair(world, bundle, kw, ci_incompat, ci_idx, spec, stage, prev, t, arch, style)
+            (.Some(fit), n + m)
+        })
+        let best: Option<PairTrial> = .None
+        for k in 0u64..fits.len() {
+            evals += fits[k].1
+            let good = if fits[k].0 is .Some(fit) {
+                let ok = fit.score.legal && is_strictly_better_for_stage(fit.state, fit.score, now.state, now.score, stage, 1e-3)
+                    && !respec_exceeded_with_csr(prev, stage, fit.state, bundle.csr) && stage_budget_ok(world.economy, fit.state, stage)
+                    && finalist_tree_ok(bundle, stage, fit.state)
+                if ok {
+                    let first = match best { .Some(b) => fit.score.objective > b.score.objective, .None => true }
+                    if first { best = .Some(fit.clone()) }
+                }
+                ok
+            } else { false }
+            if !good { failed.insert(taken[k]) }
+        }
+        let .Some(next) = best else { continue }
+        now = next
+        cached = false
+        out.push(now.state.clone())
+    }
+    evals
+}

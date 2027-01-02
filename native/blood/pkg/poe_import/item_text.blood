@@ -1,0 +1,203 @@
+// Reads the item text of a PoB2 XML: real rolls, runes, catalysts and anoints.
+namespace sebbuild.poe_import
+
+struct ItemText {
+    rarity: sebbuild.poe_types.ItemRarity,
+    name: str,
+    base: str = "",
+    ilvl: i32 = 82i32,
+    quality: i32 = 0i32,
+    sockets: i32 = 0i32,
+    runes: Vec<str> = [],
+    rune_lines: Vec<str> = [],
+    enchants: Vec<str> = [],
+    implicits: Vec<str> = [],
+    explicits: Vec<str> = [],
+    radius: str = "",
+    corrupted: bool = false,
+    sanctified: bool = false,
+}
+
+priv fn is_digit(b: u8) -> bool { b >= 48u8 && b <= 57u8 }
+
+priv fn number(s: str) -> f64 { try { std.num.parse_f64(s)? } catch { std.Malformed { .. } => 0.0 } }
+
+priv fn whole(s: str) -> i32 {
+    let end = 0u64
+    while end < s.len() && is_digit(s.byte(end)) { end += 1u64 }
+    number(s[0u64..end]).to_i32()
+}
+
+// End of the number that starts at `i`, or `i`.
+priv fn number_end(s: str, i: u64) -> u64 {
+    let j = i
+    while j < s.len() && (is_digit(s.byte(j)) || (s.byte(j) == 46u8 && j > i && j + 1u64 < s.len() && is_digit(s.byte(j + 1u64)))) { j += 1u64 }
+    j
+}
+
+fn position(s: str, part: str) -> Option<u64> { try { .Some(s.find(part)?) } catch { std.NotFound { .. } => .None } }
+
+priv fn decimals(s: str) -> u64 { match position(s, ".") { .Some(at) => s.len() - at - 1u64, .None => 0u64 } }
+
+priv fn rounded(v: f64, places: u64) -> str {
+    let scale: f64 = if places == 0u64 { 1.0 } else if places == 1u64 { 10.0 } else { 100.0 }
+    sebbuild.poe_export_core.fmt_num_compact(std.f64.floor(v * scale + 0.5) / scale)
+}
+
+// The number of a tag such as {range:0.5}. Several rolls are separated by commas.
+priv fn tag_values(raw: str, tag: str) -> Vec<str> {
+    let open = "{${tag}:"
+    let Option.Some(at) = position(raw, open) else { return [] }
+    let rest = raw[at + open.len()..raw.len()]
+    let end = rest.find("}") ?? rest.len()
+    rest[0u64..end].clone().split(",")
+}
+
+priv fn without_tags(raw: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let depth = 0i32
+    for i in 0u64..raw.len() {
+        let b = raw.byte(i)
+        if b == 123u8 { depth += 1i32 } else if b == 125u8 && depth > 0i32 { depth -= 1i32 } else if depth == 0i32 { out.push_byte(b) }
+    }
+    (out.to_str() ?? "").trim().clone()
+}
+
+// How many decimals the numbers of this line can have. The game keeps leech in hundredths
+// and regeneration per minute, so "(5-9)%" may have rolled 7.72.
+priv fn places_of(c: sebbuild.poe_mods.Catalog, line: str) -> Vec<u64> {
+    let f = sebbuild.poe_mods.fold_line(line)
+    for table in [sebbuild.poe_mods.Table.Item, sebbuild.poe_mods.Table.Passive] {
+        for h in c.wordings(f, .Other, table) {
+            return [if s.mul >= 99.0 || s.mul == 60.0 { 2u64 } else if s.mul >= 9.0 { 1u64 } else { 0u64 } for s in c.desc.words[h.to_u64()].slots]
+        }
+    }
+    []
+}
+
+// The same line with every "(a-b)" read as `a`, to look its wording up.
+priv fn lowest(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < s.len() {
+        if s.byte(i) == 40u8 && i + 1u64 < s.len() && (is_digit(s.byte(i + 1u64)) || s.byte(i + 1u64) == 45u8) {
+            let j = number_end(s, if s.byte(i + 1u64) == 45u8 { i + 2u64 } else { i + 1u64 })
+            let close = i
+            while close < s.len() && s.byte(close) != 41u8 { close += 1u64 }
+            out.push_str(s[i + 1u64..j])
+            i = close + 1u64
+            continue
+        }
+        out.push_byte(s.byte(i))
+        i += 1u64
+    }
+    out.to_str() ?? s.clone()
+}
+
+// "(a-b)" becomes the roll between them, as PoB2's `applyRange` does.
+fn rolled(raw: str, c: sebbuild.poe_mods.Catalog) -> str {
+    let rolls = tag_values(raw, "range")
+    let s = without_tags(raw)
+    let out = std.bytes.Bytes.new()
+    let i = 0u64
+    let k = 0u64
+    let fine = if s.contains("(") { places_of(c, lowest(s)) } else { [] }
+    while i < s.len() {
+        if s.byte(i) == 40u8 {
+            let a0 = i + 1u64
+            let a1 = number_end(s, if a0 < s.len() && s.byte(a0) == 45u8 { a0 + 1u64 } else { a0 })
+            if a1 > a0 && a1 < s.len() && s.byte(a1) == 45u8 {
+                let b0 = a1 + 1u64
+                let b1 = number_end(s, if b0 < s.len() && s.byte(b0) == 45u8 { b0 + 1u64 } else { b0 })
+                if b1 > b0 && b1 < s.len() && s.byte(b1) == 41u8 {
+                    let r = if k < rolls.len() { number(rolls[k]) } else if rolls.len() == 1u64 { number(rolls[0u64]) } else { 0.5 }
+                    let (a, b) = (number(s[a0..a1]), number(s[b0..b1]))
+                    let places = std.num.max(std.num.max(decimals(s[a0..a1]), decimals(s[b0..b1])), if k < fine.len() { fine[k] } else { 0u64 })
+                    out.push_str(rounded(a + r * (b - a), places))
+                    k += 1u64
+                    i = b1 + 1u64
+                    continue
+                }
+            }
+        }
+        out.push_byte(s.byte(i))
+        i += 1u64
+    }
+    positive(out.to_str() ?? s)
+}
+
+// "-14% reduced" means "14% increased". A roll can go below zero.
+fn positive(s: str) -> str {
+    for (word, other) in [("reduced", "increased"), ("increased", "reduced"), ("less", "more"), ("more", "less")] {
+        let Option.Some(at) = position(s, "% ${word} ") else { continue }
+        let from = at
+        while from > 0u64 && (is_digit(s.byte(from - 1u64)) || s.byte(from - 1u64) == 46u8) { from -= 1u64 }
+        if from == 0u64 || s.byte(from - 1u64) != 45u8 { continue }
+        return "${s[0u64..from - 1u64]}${s[from..at]}% ${other} ${s[at + word.len() + 3u64..s.len()]}"
+    }
+    s.replace("+-", "-")
+}
+
+priv fn after(line: str, head: str) -> Option<str> { if line.starts_with(head) { .Some(line[head.len()..line.len()].trim().clone()) } else { .None } }
+
+priv fn rarity_of(s: str) -> sebbuild.poe_types.ItemRarity {
+    match s { "UNIQUE" | "RELIC" => .Unique, "MAGIC" => .Magic, "NORMAL" => .Normal, _ => .Rare }
+}
+
+fn read_item_text(text: str, c: sebbuild.poe_mods.Catalog) -> Option<ItemText> {
+    let lines = [l.trim().clone() for l in text.lines() if !l.trim().is_empty()]
+    if lines.len() < 2u64 { return .None }
+    let Option.Some(rarity) = after(lines[0u64], "Rarity:") else { return .None }
+    let it = ItemText { rarity: rarity_of(rarity), name: lines[1u64].clone() }
+    let at = 2u64
+    if (it.rarity == .Unique || it.rarity == .Rare) && lines.len() > 2u64 && !lines[2u64].contains(": ") { it.base = lines[2u64].clone(); at = 3u64 }
+    let left = 0i32        // implicit lines still to come, or -1 once the count is known to be past
+    let counted = false
+    let catalyst: Vec<str> = []
+    let catalyst_quality = 20.0
+    for n in at..lines.len() {
+        let l = lines[n]
+        match l {
+            "Corrupted" | "Twice Corrupted" => { it.corrupted = true; continue },
+            "Sanctified" => { it.sanctified = true; continue },
+            "Mirrored" | "Split" | "Unidentified" | "Hinekora's Lock" => continue,
+            _ => {},
+        }
+        if after(l, "Implicits:") is .Some(v) { left = whole(v); counted = true; continue }
+        if !counted {
+            if after(l, "Quality:") is .Some(v) { it.quality = whole(v) }
+            else if after(l, "Item Level:") is .Some(v) { it.ilvl = whole(v) }
+            else if after(l, "Radius:") is .Some(v) { it.radius = v }
+            else if after(l, "Sockets:") is .Some(v) { it.sockets = [1i32 for s in std.text.split(v, " ") if s == "S"].len().to_i32() }
+            else if after(l, "Rune:") is .Some(v) { if v != "None" { it.runes.push(v) } }
+            else if after(l, "Catalyst:") is .Some(v) { catalyst = sebbuild.poe_items.catalyst_tags(v) }
+            else if after(l, "CatalystQuality:") is .Some(v) { catalyst_quality = whole(v).to_f64() }
+            continue
+        }
+        let implicit = left > 0i32
+        left -= 1i32
+        if l.contains("{disabled") { continue }
+        // PoB2's older wording of the same line.
+        let line = rolled(l, c).replace("Parried lasts for", "Parried Debuff lasts for")
+        if l.contains("{rune}") { it.rune_lines.push(line); continue }
+        let tags = tag_values(l, "tags")
+        let boosted = !l.contains("{unscalable}") && for t in catalyst { if tags.contains(t) { break true } } else { false }
+        if boosted { line = sebbuild.poe_items.scaled_line(line, 1.0 + catalyst_quality / 100.0) }
+        let bin = if l.contains("{enchant}") { 0u64 } else if implicit { 1u64 } else { 2u64 }
+        // A sentence may run on to the next line, which then starts in lower case.
+        if !line.is_empty() && line.byte(0u64) >= 97u8 && line.byte(0u64) <= 122u8 {
+            if bin == 2u64 && !it.explicits.is_empty() { it.explicits[it.explicits.len() - 1u64] = "${it.explicits[it.explicits.len() - 1u64]} $line"; continue }
+            if bin == 1u64 && !it.implicits.is_empty() { it.implicits[it.implicits.len() - 1u64] = "${it.implicits[it.implicits.len() - 1u64]} $line"; continue }
+        }
+        if bin == 0u64 { it.enchants.push(line) } else if bin == 1u64 { it.implicits.push(line) } else { it.explicits.push(line) }
+    }
+    .Some(it)
+}
+
+// Magic and Normal items carry their base inside the name. The longest match wins:
+// "Honed Dagger" before "Dagger".
+fn find_base_in(db: sebbuild.poe_items.ItemDatabase, name: str) -> str {
+    let best = ""
+    for b in db.bases { if b.base_name.len() > best.len() && name.contains(b.base_name) { best = b.base_name.clone() } }
+    best
+}

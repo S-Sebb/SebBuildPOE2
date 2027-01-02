@@ -1,0 +1,93 @@
+namespace sebbuild.poe_sim
+
+// Resolve from names as the evaluator does. Imported builds and optimizer
+// trials may not yet have populated their numeric IDs.
+priv fn linked_group(
+    world: WorldContext, eq: sebbuild.poe_types.EquippedSkill, host: u16, flag: u64,
+) -> Option<Vec<u16>> {
+    let ids = Vec.new<u16>()
+    let found = false
+    for name in eq.supports.view_of() {
+        let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { return .None }
+        ids.push(id)
+        if world.gems.support_mech[id.to_u64()].lineage.has(flag) { found = true }
+    }
+    if !found || !sebbuild.poe_gems.validate_support_group(world.gems, host, ids.view_of()).ok { return .None }
+    .Some(ids)
+}
+
+// supports_1.0.1.json:40164-40230 and GGPK other.lua:18364-18389.
+// Each complete ten owner rating grants four base rating. Gigantic
+// (Keywords.txt:5331-5334) is a single property of the linked companion.
+priv fn append_companions(
+    world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8,
+    stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: sebbuild.poe_sim_defense.DefenseExtras,
+    mut out: Vec<sebbuild.poe_types.CompanionModifiers>,
+) {
+    let (ev, defl) = sebbuild.poe_sim_defense.combat_evasion_and_deflection(stats, ex)
+    for i in 0u64..state.skills.len() {
+        let eq = state.skills[i]
+        if !eq.enabled || (eq.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+        let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        if !has_skill_type_tag(world, world.gems.skills[host.to_u64()], "Companion") { continue }
+        if linked_group(world, eq, host, sebbuild.poe_gems.LINEAGE_TANGMAZU) is .None { continue }
+        out.push(sebbuild.poe_types.CompanionModifiers {
+            skill_index: i, skill: eq.name.clone(), weapon_set: ws,
+            added_evasion: 4.0 * std.f64.floor(ev / 10.0),
+            added_deflection: 4.0 * std.f64.floor(std.f64.max(0.0, defl) / 10.0),
+            damage_mult: 1.20, max_life_mult: 1.20, increased_size_pct: 20.0,
+        })
+    }
+}
+
+// GGPK sup_int.lua:8804-8826 and supports_1.0.1.json:42829-42890.
+// Only additive cast-speed changes apply. Reductions keep their sign.
+// Projectile flight speed does not change the cast rate or damage.
+priv fn append_projectile_speeds(
+    world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8,
+    stats: sebbuild.poe_types.ResolvedWeaponSetStats, flags: TimelineRunFlags,
+    mut out: Vec<sebbuild.poe_types.ProjectileSpeed>,
+) {
+    let bit = 1u8 << (ws - 1u8)
+    for i in 0u64..state.skills.len() {
+        let eq = state.skills[i]
+        if !eq.enabled || (eq.weapon_sets_mask & bit) == 0u8 { continue }
+        let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let skill = world.gems.skills[host.to_u64()]
+        if !skill.is_spell || !skill.is_projectile || has_skill_type_tag(world, skill, "FixedSpeedProjectile") { continue }
+        let links = eq.clone()
+        if !eq.triggered_by.is_empty() {
+            for parent in state.skills.view_of() {
+                if !parent.enabled || (parent.weapon_sets_mask & bit) == 0u8 || parent.name != eq.triggered_by { continue }
+                if !sebbuild.poe_gems.is_trigger_spell_meta_host(parent.name) { continue }
+                for name in parent.supports.view_of() {
+                    let .Some(sid) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+                    if sebbuild.poe_gems.is_support_compatible(world.gems, host, sid) { links.supports.push(name.clone()) }
+                }
+            }
+        }
+        let .Some(ids) = linked_group(world, links, host, sebbuild.poe_gems.LINEAGE_VILENTA) else { continue }
+        let cast = stats.stats.get(sebbuild.poe_types.STAT_CAST_SPEED)
+        let inc = stats.stats.get(sebbuild.poe_types.STAT_PROJ_SPEED_INC) + stats.stats.get(sebbuild.poe_types.STAT_SPELL_PROJ_SPEED_INC)
+        let more = 1.0
+        let quality = eq.quality
+        for id in ids.view_of() {
+            let mp = world.gems.support_mech[id.to_u64()]
+            cast = cast + mp.inc_cast_speed * 100.0
+            inc = inc + mp.inc_proj_speed * 100.0
+            more = more * mp.more_proj_speed
+            quality = quality + mp.gem_quality_bonus
+        }
+        // https://poe2db.tw/us/Eye_of_Winter and GGPK act_int.lua:7478-7490.
+        // The Eye itself travels at 2.25 m/s. Alt quality affects return chance.
+        let eye = skill.name == "Eye of Winter"
+        if eye && !flags.gemling_alt_quality { inc = inc + 1.5 * std.num.max(0i32, quality).to_f64() }
+        let bonus = 0.75 * cast
+        let mult = std.f64.max(0.0, 1.0 + (inc + bonus) / 100.0) * more
+        out.push(sebbuild.poe_types.ProjectileSpeed {
+            skill: eq.name.clone(), skill_index: i, weapon_set: ws,
+            from_cast_speed_pct: bonus, speed_mult: mult,
+            metres_per_second: if eye { .Some(2.25 * mult) } else { .None },
+        })
+    }
+}

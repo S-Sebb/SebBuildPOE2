@@ -1,0 +1,94 @@
+namespace sebbuild.poe_sim
+
+test "The Rat Cage shifts fire hits to physical for both weapon sets and EHP modes" {
+    let state = mk_test_state_w14b(95i32)
+    let stats = mk_test_ws_stats_w14b()
+    stats.res = [0.0, 75.0, 75.0, 75.0, 66.0]
+    stats.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 135.0)
+    stats.stats.set(sebbuild.poe_types.STAT_EX_RAW_COLD_RES, 135.0)
+    stats.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 135.0)
+    stats.max_res = [0.0, 75.0, 75.0, 75.0, 75.0]
+    let flags = TreeExtraFlags.empty()
+    let baseline = build_defense_extras_for_ws(state, 1u8, stats, flags, TimelineRunFlags {}, false, true)
+    let normal = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(stats, 82i32, false, baseline, false)
+    state.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "The Rat Cage", base_name: "Scout's Vest",
+        unique_lines: ["100% of Fire Damage from Hits taken as Physical Damage"],
+    }]
+    for ws in [1u8, 2u8] {
+        for bare in [true, false] {
+            let ex = build_defense_extras_for_ws(state, ws, stats, flags, TimelineRunFlags {}, ws == 2u8, bare)
+            assert ex.conv[5u64] == 1.0 && ex.conv[1u64] == 0.0
+            assert sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(stats, 82i32, false, ex, false) < normal
+        }
+    }
+}
+
+test "shield rolls reach only their own weapon set and override template defaults" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let state = mk_test_state_w14b(85i32)
+    let empty: [sebbuild.poe_types.StatDelta; 0] = []
+    let flags = TreeExtraFlags.empty()
+    for roll in [0i32, 17i32, 50i32] {
+        let svalinn = roll != 50i32
+        state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Offhand1, rarity: .Unique, name: "Doomgate", base_name: "Braced Tower Shield",
+                unique_lines: ["92% increased Block chance", "You take 31% of damage from Blocked Hits"],
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Offhand2, rarity: .Unique,
+                name: if svalinn { "Svalinn" } else { "Dunkelhalt" },
+                base_name: if svalinn { "Crucible Tower Shield" } else { "Leather Buckler" },
+                unique_lines: ["You take ${roll}% of damage from Blocked Hits"],
+            },
+        ]
+        let hyd = hydrate_state_for_eval(world, state)
+        for ws in [1u8, 2u8] {
+            let stats = resolve_ws_stats_with_tree_flags(hyd, ws, empty, empty, empty, collect_timed_uniques(hyd, ws).pre_deltas.view_of(), flags)
+            let ex = build_defense_extras_for_ws(hyd, ws, stats, flags, TimelineRunFlags {}, ws == 2u8, true)
+            if ws == 1u8 {
+                assert stats.block_pct == 49.0
+                assert ex.block_dmg_taken_pct == 31.0
+            } else {
+                assert ex.block_dmg_taken_pct == roll.to_f64()
+            }
+        }
+    }
+    state.items = [
+        sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1, rarity: .Unique, name: "Rondel de Ezo", base_name: "Plated Buckler",
+            unique_lines: ["100% increased Block chance against Projectiles"],
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Hyrri's Ire", base_name: "Adorned Coat",
+            unique_lines: ["135% increased Evasion Rating", "Evasion Rating is doubled if you have not been Hit Recently"],
+        },
+    ]
+    let hyd = hydrate_state_for_eval(world, state)
+    let stats = resolve_ws_stats_with_tree_flags(hyd, 1u8, empty, empty, empty, empty, flags)
+    assert stats.block_pct == 20.0
+    assert stats.evasion > 0.0
+    assert stats.evasion == 2.0 * stats.stats.get(sebbuild.poe_sim_stats.EX_EV_ON_HIT)
+} }
+
+test "Runemastered base Ward scales with armour quality and contributes once to bare EHP" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let state = mk_test_state_w14b(75i32)
+    let empty: [sebbuild.poe_types.StatDelta; 0] = []
+    // Runic_Ward.txt:2725-2728,3327. Base 36 at 20% quality rounds to 43.
+    state.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Normal, name: "Runemastered Guarded Helm",
+        base_name: "Runemastered Guarded Helm", quality: 20i32,
+    }]
+    let hyd = hydrate_state_for_eval(world, state)
+    let ws = resolve_ws_stats_with_tree_flags(hyd, 1u8, empty, empty, empty, empty, TreeExtraFlags.empty())
+    assert ws.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX) == 43.0
+    let ex = sebbuild.poe_sim_defense.DefenseExtras.default()
+    let ehp = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(ws, 82i32, false, ex, false)
+    ws.stats.set(sebbuild.poe_types.STAT_RUNIC_WARD_MAX, 0.0)
+    let base = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(ws, 82i32, false, ex, false)
+    assert ehp > base
+    ws.max_life = ws.max_life + 43.0
+    assert std.f64.abs(ehp - sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(ws, 82i32, false, ex, false)) < 1e-6
+} }

@@ -1,0 +1,120 @@
+// Boosts of single uses of the main attack. Keywords.txt:1821-1833 (Ancestral), 7180-7188
+// (Vampiric), 7239-7257 (Boosted). Each source has its own interval, and the next use that
+// can take a ready Boost takes it. Assumption: both Echoes hit what the Strike hit.
+namespace sebbuild.poe_sim_timeline
+
+const ADVANTAGE_COOLDOWN_S: f64 = 2.0
+const ADVANTAGE_LASTS_S: f64 = 8.0
+const INTIMIDATE_S: f64 = 4.0
+
+@derive(Copy, Eq)
+pub struct Boosts {
+    // Seconds between Boosts, 0 without the source.
+    pub vampiric_support_s: f64 = 0.0,
+    pub vampiric_strikes_s: f64 = 0.0,      // of any Strike, so Engage takes it too
+    pub ancestral_support_s: f64 = 0.0,
+    pub ancestral_strikes_s: f64 = 0.0,
+    pub advantage: bool = false,            // Ancestral Advantage on Engage
+    pub always_vampiric: bool = false,      // Silas' Hunger
+    pub strike: bool = false,               // the main attack is a Strike
+    pub slam: bool = false,
+    pub area_pct: f64 = 0.0,
+    pub ancestral_area_pct: f64 = 0.0,
+    pub intimidate_chance: f64 = 0.0,
+    pub intimidate_effect: f64 = 1.0,
+    pub onslaught_s: f64 = 0.0,
+    // When each source is ready again.
+    pub vampiric_support_t: f64 = 0.0,
+    pub vampiric_strikes_t: f64 = 0.0,
+    pub ancestral_support_t: f64 = 0.0,
+    pub ancestral_strikes_t: f64 = 0.0,
+    pub advantage_t: f64 = 0.0,
+    pub advantage_until: f64 = -1.0,
+    // The latest use, and what it left behind.
+    pub used_vampiric: bool = false,
+    pub used_ancestral: bool = false,
+    pub intimidate_acc: f64 = 0.0,
+    pub intimidated_until: f64 = -1.0,
+    struck_t: f64 = -1.0,
+    pub onslaught_until: f64 = -1.0,
+}
+
+fn ready(interval: f64, next: f64, t: f64) -> bool { interval > 0.0 && t >= next - 1e-9 }
+
+pub fn Boosts.vampiric(b: Boosts, t: f64) -> bool {
+    b.always_vampiric || b.strike && (ready(b.vampiric_support_s, b.vampiric_support_t, t) || ready(b.vampiric_strikes_s, b.vampiric_strikes_t, t))
+}
+
+pub fn Boosts.ancestral(b: Boosts, t: f64) -> bool {
+    if (b.strike || b.slam) && (t < b.advantage_until - 1e-9 || ready(b.ancestral_support_s, b.ancestral_support_t, t)) { return true }
+    b.strike && ready(b.ancestral_strikes_s, b.ancestral_strikes_t, t)
+}
+
+// A use takes every Boost that is ready.
+fn Boosts.take(mut b: Boosts, t: f64) {
+    b.used_vampiric = b.vampiric(t)
+    b.used_ancestral = b.ancestral(t)
+    if ready(b.vampiric_support_s, b.vampiric_support_t, t) { b.vampiric_support_t = t + b.vampiric_support_s }
+    if ready(b.ancestral_support_s, b.ancestral_support_t, t) { b.ancestral_support_t = t + b.ancestral_support_s }
+    b.advantage_until = -1.0
+    if b.strike { b.take_strike(t) }
+}
+
+// What every Strike shares.
+fn Boosts.take_strike(mut b: Boosts, t: f64) {
+    if ready(b.vampiric_strikes_s, b.vampiric_strikes_t, t) { b.vampiric_strikes_t = t + b.vampiric_strikes_s }
+    if ready(b.ancestral_strikes_s, b.ancestral_strikes_t, t) { b.ancestral_strikes_t = t + b.ancestral_strikes_s }
+}
+
+// Engage takes the Boosts of its own supports and those that every Strike shares.
+@derive(Copy, Eq)
+pub struct BoostedEngage {
+    // Damage of one use, and the part that Life Leech counts: plain, Vampiric, Ancestral, both.
+    pub damage: [f64; 4] = [0.0; 4],
+    pub leechable: [f64; 4] = [0.0; 4],
+    pub leech: f64 = 0.0,
+    pub vampiric_s: f64 = 0.0,
+    pub ancestral_s: f64 = 0.0,
+    pub always_vampiric: bool = false,
+    pub vampiric_t: f64 = 0.0,
+    pub ancestral_t: f64 = 0.0,
+}
+
+// Which of the four this use is.
+fn BoostedEngage.take(mut e: BoostedEngage, mut b: Boosts, t: f64) -> u64 {
+    let vampiric = e.always_vampiric || ready(e.vampiric_s, e.vampiric_t, t) || ready(b.vampiric_strikes_s, b.vampiric_strikes_t, t)
+    let ancestral = ready(e.ancestral_s, e.ancestral_t, t) || ready(b.ancestral_strikes_s, b.ancestral_strikes_t, t)
+    if ready(e.vampiric_s, e.vampiric_t, t) { e.vampiric_t = t + e.vampiric_s }
+    if ready(e.ancestral_s, e.ancestral_t, t) { e.ancestral_t = t + e.ancestral_s }
+    b.take_strike(t)
+    (if vampiric { 1u64 } else { 0u64 }) + (if ancestral { 2u64 } else { 0u64 })
+}
+
+fn Boosts.used(b: Boosts) -> bool { b.used_vampiric || b.used_ancestral }
+
+// Ancestral Advantage: consuming Parried readies the next Strike or Slam.
+fn Boosts.parried_consumed(mut b: Boosts, t: f64) {
+    if !b.advantage || t < b.advantage_t - 1e-9 { return }
+    b.advantage_t = t + ADVANTAGE_COOLDOWN_S
+    b.advantage_until = t + ADVANTAGE_LASTS_S
+}
+
+fn Boosts.hit(mut b: Boosts, t: f64, hits: f64) { if b.used() { b.boosted_hit(t, hits) } }
+
+fn Boosts.boosted_hit(mut b: Boosts, t: f64, hits: f64) {
+    if b.intimidate_chance <= 0.0 { return }
+    b.intimidate_acc = std.f64.min(1.0, b.intimidate_acc + hits * b.intimidate_chance)
+    if b.intimidate_acc < 1.0 - 1e-9 { return }
+    b.intimidate_acc = 0.0
+    b.intimidated_until = t + INTIMIDATE_S
+    b.struck_t = t
+}
+
+fn Boosts.killed(mut b: Boosts, t: f64) {
+    if b.used() && b.onslaught_s > 0.0 { b.onslaught_until = t + b.onslaught_s }
+}
+
+// Increased Area of Effect of the latest use. Strikes get echoes instead of the 25%.
+fn Boosts.area(b: Boosts) -> f64 {
+    (if b.used() { b.area_pct } else { 0.0 }) + (if b.used_ancestral { b.ancestral_area_pct + (if b.strike { 0.0 } else { 25.0 }) } else { 0.0 })
+}

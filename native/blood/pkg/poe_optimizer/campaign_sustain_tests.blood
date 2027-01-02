@@ -1,0 +1,70 @@
+namespace sebbuild.poe_optimizer
+
+@timeout(ms: 240000)
+test "a campaign build that runs dry is repaired within the rules, and the pool then refuses the dry one" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[1u64]
+        let (dry, prev) = polish_fixture(world, root, spec, 1u64)?
+        // The published Act 2 build runs dry. Cheaper links and gems help, but not enough.
+        for i in 0u64..dry.skills.len() {
+            let clear = dry.skills[i].name == dry.primary_clear_skill
+            if !clear && dry.skills[i].name != dry.primary_boss_skill { continue }
+            dry.skills[i].gem_lv = 5i32
+            if !clear { continue }
+            let eq = dry.skills[i].clone()
+            eq.skill_id = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) ?? eq.skill_id
+            eq.supports = [eq.supports[0u64].clone()]
+            eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+            rotation_fit_links(world, stage, dry, mut eq, ["Efficiency I", "Mana Leech"])
+            dry.skills[i] = eq
+        }
+        let base = eval_state(world, spec, stage, dry)
+        let (gap, clear) = sebbuild.poe_sim.campaign_shortfall(world, spec, stage, dry)
+        assert base.legal && gap > 0.0
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [], prev: .Some(prev.clone()) }
+        let st = dry.clone()
+        let (repaired, _) = make_campaign_last(world, spec, stage, bundle, kw, .Some(prev), 4u64, mut pool, mut st)
+        let .Some(short) = repaired else { assert false; return }
+        let (left, kept) = sebbuild.poe_sim.campaign_shortfall(world, spec, stage, st)
+        assert left == 0.0 && kept >= LAST_KEEP * clear && short.boss_dps >= LAST_KEEP * base.boss_dps
+        assert short.legal && stage_budget_ok(world.economy, st, stage) && st.primary_clear_skill == dry.primary_clear_skill
+        // Same passives: the campaign has no respec.
+        assert st.shared_nodes == dry.shared_nodes
+        let good = measure_or_reuse(world, spec, st, short, mut pool)
+        assert good.legal && std.f64.abs(good.clear_dps - kept) < 1e-6
+        assert !measure_or_reuse(world, spec, dry, base, mut pool).legal
+        // A build that lasts stays as it is.
+        let again = st.clone()
+        let (none, _) = make_campaign_last(world, spec, stage, bundle, kw, .None, 4u64, mut pool, mut again)
+        assert none is .None
+    }
+}
+
+test "campaign window gap includes Expedition OOM and intermediate mana repairs clear non-mana gates" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let stage = spec.stages[0u64]
+    let sample = make_test_stage_result(stage.stage_num, stage.name, 10.0)
+    let st = sample.state
+    let r = sample.sim
+    r.legal = true
+    r.boss_oom_events = 0i32
+    r.clear_oom_events = 0i32
+    r.boss_timeline.oom_events = 0i32
+    r.clear_timeline.oom_events = 0i32
+    r.exp_timeline.oom_events = 0i32
+    assert sebbuild.poe_sim.campaign_window_gap(r) == 0.0
+    assert stage_gates_met(st, r, stage)
+
+    r.exp_timeline.oom_events = 4i32
+    r.exp_timeline.duration_s = 10.0
+    r.exp_timeline.hits_per_s = 2.0
+    assert sebbuild.poe_sim.campaign_window_gap(r) > 0.0
+    assert !mana_sustainable(r)
+    assert !stage_gates_met(st, r, stage)
+    assert stage_non_mana_gates_met(st, r, stage)
+}

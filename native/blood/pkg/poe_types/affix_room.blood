@@ -1,0 +1,63 @@
+// How many Prefixes and Suffixes one rare item may have.
+namespace sebbuild.poe_types
+
+@derive(Copy)
+pub struct AffixRoom {
+    pub prefixes: i32 = 3i32,
+    pub suffixes: i32 = 3i32,
+    // Keywords.txt:6108
+    pub crafted: i32 = 1i32,
+}
+
+/// Bases that the Fragmented Mirror of The Fractured Lake gives. Their implicits change the
+/// limits (bases_1.0.json, compared with this table by a test of `poe_catalog`).
+pub const ROOM_BASES: [(str, i32, i32); 8] = [
+    ("Dusk Ring", 1i32, -1i32), ("Gloam Ring", -1i32, 1i32), ("Penumbra Ring", 2i32, -2i32), ("Tenebrous Ring", -2i32, 2i32),
+    ("Dusk Amulet", 1i32, -1i32), ("Gloam Amulet", -1i32, 1i32), ("Penumbra Amulet", 2i32, -2i32), ("Tenebrous Amulet", -2i32, 2i32),
+]
+
+/// "+1 Suffix Modifier allowed" (augments_1.0.json). It also raises the most modifiers an
+/// item can have (crafting_101_extras.json).
+pub const SUFFIX_RUNE: str = "Serle's Triumph"
+/// "Can have 1 additional Crafted Modifier" (augments_1.0.json).
+pub const CRAFT_RUNE: str = "Astrid's Creativity"
+
+/// True for a base in `ROOM_BASES`.
+pub fn changes_affix_room(base_name: str) -> bool {
+    for (name, _, _) in ROOM_BASES { if name == base_name { return true } }
+    false
+}
+
+/// An item names its augments bare or with the kind of item, as in "Serle's Triumph (weapon)".
+pub fn has_rune(augments: [str], rune: str) -> bool {
+    for a in augments { if a == rune || a.starts_with("${rune} (") { return true } }
+    false
+}
+
+/// Both Runes are "Limited to: 1", counted over everything worn at once (PoB2 CalcSetup.lua:1878).
+pub fn room_runes_conflict(items: [LiteralItem]) -> bool {
+    for rune in [SUFFIX_RUNE, CRAFT_RUNE] {
+        let worn: [i32; 3] = [0i32; 3]
+        for it in items {
+            if !has_rune(it.augments.view_of(), rune) { continue }
+            let (from, to) = match it.slot {
+                .Weapon1 | .Offhand1 => (0u64, 1u64), .Weapon2 | .Offhand2 => (1u64, 2u64), .Weapon3 | .Offhand3 => (2u64, 3u64), _ => (0u64, 3u64),
+            }
+            for ws in from..to { worn[ws] += 1i32; if worn[ws] > 1i32 { return true } }
+        }
+    }
+    false
+}
+
+pub fn affix_room(base_name: str, augments: [str]) -> AffixRoom {
+    let room = AffixRoom {}
+    for (name, p, s) in ROOM_BASES {
+        if name == base_name { room.prefixes += p; room.suffixes += s }
+    }
+    if has_rune(augments, SUFFIX_RUNE) { room.suffixes += 1i32 }
+    if has_rune(augments, CRAFT_RUNE) { room.crafted += 1i32 }
+    room
+}
+
+pub fn item_affix_room(it: LiteralItem) -> AffixRoom { affix_room(it.base_name, it.augments.view_of()) }
+pub fn AffixRoom.total(r: AffixRoom) -> i32 { r.prefixes + r.suffixes }

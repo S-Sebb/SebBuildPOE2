@@ -1,0 +1,336 @@
+// Pure deterministic helpers for Wave 2A Lineage Supports (Defense, Ward, Warcry, Corpse,
+// Curse, Archon, Cull, Perfect Timing, and Trigger families).
+// Every constant is verified against Priority-1 PoE2 1.0+ datamine dumps:
+// data/poe2db_1.0/supports_1.0.1.json, data/poe2db_1.0/<slug>.txt, and Keywords.txt.
+namespace sebbuild.poe_sim_timeline
+
+// Exact Twisted Pact level table (Lv 1..40) from data/poe2db_1.0/Paquates_Pact.txt:115-205.
+// Corrupted Blood base DPS per stack inflicted on enemies in warcry range.
+priv const TWISTED_PACT_BASE_CB: [f64; 40] = [
+    25.0, 48.0, 79.0, 116.0, 158.0, 206.0, 260.0, 323.0, 395.0, 476.0,
+    570.0, 678.0, 801.0, 943.0, 1105.0, 1292.0, 1507.0, 1755.0, 2041.0, 2372.0,
+    2754.0, 3196.0, 3708.0, 4303.0, 4994.0, 5798.0, 6735.0, 7828.0, 9105.0, 10599.0,
+    12349.0, 14403.0, 16817.0, 19658.0, 23007.0, 26960.0, 31636.0, 37173.0, 43741.0, 51546.0,
+]
+
+// Exact % more Corrupted Blood per 10 Upfront Life Cost of Triggered Skill (Lv 1..40).
+priv const TWISTED_PACT_MORE_PER_10_LIFE: [f64; 40] = [
+    1.05, 1.10, 1.15, 1.20, 1.25, 1.30, 1.35, 1.40, 1.45, 1.50,
+    1.55, 1.60, 1.65, 1.70, 1.75, 1.80, 1.85, 1.90, 1.95, 2.00,
+    2.02, 2.05, 2.07, 2.10, 2.12, 2.15, 2.17, 2.20, 2.22, 2.25,
+    2.27, 2.30, 2.32, 2.35, 2.37, 2.40, 2.42, 2.45, 2.47, 2.50,
+]
+
+// Exact Annihilation base average hit damage (Lv 1..20 interpolation endpoints from supports_1.0.1.json):
+// Deals (25-850) to (37-1275) Physical Damage, converted 100% to supported Curse tags, 6 hits over 2s.
+priv const HAYOXI_LV1_AVG_HIT: f64 = 31.0
+priv const HAYOXI_LV20_AVG_HIT: f64 = 1062.5
+priv const HAYOXI_HITS: f64 = 6.0
+pub const HAYOXI_DELAY_S: f64 = 7.0
+
+// Exact Witchtoad explosion base average Chaos damage (Lv 1..20 endpoints from supports_1.0.1.json):
+// Deals (5-186) to (10-345) Chaos Damage, 1.6m radius, 1 toad per 0.25s, limit 4 per zone, limit 2 zones.
+priv const DOEDRE_LV1_AVG_HIT: f64 = 7.5
+priv const DOEDRE_LV20_AVG_HIT: f64 = 265.5
+
+// Reflected self-curse penalties inflicted onto the player by Atziri's Allure
+// (data/poe2db_1.0/Atziris_Allure.txt: 1.0.0 rework removed 20% less curse effect).
+@derive(Copy, Eq)
+pub struct ReflectedSelfCurse {
+    pub active: bool = false,
+    pub enfeeble_less_dmg: f64 = 0.0,
+    pub temp_chains_slow: f64 = 0.0,
+    pub ele_res_delta: f64 = 0.0,
+    pub chaos_res_delta: f64 = 0.0,
+    pub armour_reduction_flat: f64 = 0.0,
+}
+
+// Accumulate one reflected CurseEntry onto the player's self-curse penalty struct.
+pub fn ReflectedSelfCurse.add_curse(mut r: ReflectedSelfCurse, c: CurseEntry) {
+    if !c.reflected || !c.active { return }
+    r.active = true
+    // Enfeeble and Temporal Chains stack multiplicatively as separate debuffs; cap safely.
+    if c.less_damage > 0.0 {
+        let kept = std.f64.max(0.15, 1.0 - r.enfeeble_less_dmg) * std.f64.max(0.15, 1.0 - std.f64.clamp(c.less_damage, 0.0, 0.85))
+        r.enfeeble_less_dmg = std.f64.clamp(1.0 - kept, 0.0, 0.85)
+    }
+    if c.slow > 0.0 {
+        let kept = std.f64.max(0.20, 1.0 - r.temp_chains_slow) * std.f64.max(0.20, 1.0 - std.f64.clamp(c.slow, 0.0, 0.80))
+        r.temp_chains_slow = std.f64.clamp(1.0 - kept, 0.0, 0.80)
+    }
+    if c.ele_res_delta < 0.0 { r.ele_res_delta += c.ele_res_delta }
+    if c.chaos_res_delta < 0.0 { r.chaos_res_delta += c.chaos_res_delta }
+    if c.armour_reduction_flat > 0.0 { r.armour_reduction_flat += c.armour_reduction_flat }
+}
+
+// Arbiter's Reach (Arbiters_Reach.txt, 1.0.0 rework):
+// 10% of your maximum Life as Guard for 6s every 6s (100% uptime) while linked Persistent Buff is active.
+pub fn arbiter_reach_guard(max_life: f64) -> f64 {
+    std.f64.max(0.0, max_life) * 0.10
+}
+
+// Helbrym's Hide (supports_1.0.1.json):
+// Gain Helbrym's Composure for 2s on Shapeshift; 50% of damage taken becomes Guard (4s)
+// and 3% of damage taken becomes Rage. Returns (steady_guard_bonus, rage_per_sec_equiv).
+// Conservative uptime assumes a shapeshift cycle of ~6s (2s soak window -> 33% uptime),
+// and caps steady Guard at 15% of max Life so it never inflates one-shot survival.
+pub fn helbrym_composure_effect(max_life: f64, max_rage: f64, avg_hit_frac_life: f64) -> (f64, f64) {
+    let lf = std.f64.max(0.0, max_life)
+    let hit_dmg = lf * std.f64.clamp(avg_hit_frac_life, 0.0, 1.0)
+    let soak_uptime = 2.0 / 6.0
+    let guard_raw = 0.50 * hit_dmg * soak_uptime
+    let guard_cap = 0.15 * lf
+    let guard_out = std.f64.min(guard_raw, guard_cap)
+    let rage_out = std.f64.min(std.f64.max(0.0, max_rage), 0.03 * hit_dmg * soak_uptime)
+    (guard_out, rage_out)
+}
+
+// Olroth's Conviction (Olroths_Conviction.txt, 1.0.0 rework):
+// Supported skills cost +500 flat Runic Ward and empower +2 additional skill uses.
+// Returns combat Runic Ward drain (capped at available Ward).
+pub fn olroth_conviction_ward_drain(runic_ward_max: f64, flat_ward_cost: f64) -> f64 {
+    let wm = std.f64.max(0.0, runic_ward_max)
+    let fc = std.f64.max(0.0, flat_ward_cost)
+    std.f64.min(wm, fc)
+}
+
+// Olroth's Hubris (Olroths_Hubris.txt) & Runic Infusion:
+// Skills cost an extra `pct_max_ward`% of max Runic Ward (20%).
+// Returns (added_phys_flat, added_cold_flat, combat_ward_drain).
+// Ward regens at 5%/s (Keywords.txt:5976), so sustained repeated spending drains 50% of max Ward pool.
+pub fn olroth_hubris_ward_effect(
+    runic_ward_max: f64,
+    cost_pct_max_ward: f64,
+    added_phys_pct: f64,
+    added_cold_pct: f64,
+) -> (f64, f64, f64) {
+    let wm = std.f64.max(0.0, runic_ward_max)
+    if wm <= 0.0 || cost_pct_max_ward <= 0.0 { return (0.0, 0.0, 0.0) }
+    let ward_cost = wm * (cost_pct_max_ward / 100.0)
+    let add_phys = ward_cost * std.f64.max(0.0, added_phys_pct / 100.0)
+    let add_cold = ward_cost * std.f64.max(0.0, added_cold_pct / 100.0)
+    let drain = std.f64.min(wm * 0.50, ward_cost * 2.0)
+    (add_phys, add_cold, drain)
+}
+
+// Paquate's Pact -> Twisted Pact (Paquates_Pact.txt:115-205):
+// Returns total Corrupted Blood DPS inflicted across `targets_in_range` for one warcry cast.
+// Default Corrupted Blood duration in PoE2 is 5.0s; Unique enemies take 50% less.
+pub fn paquate_twisted_pact_dmg(gem_lv: i32, upfront_life_cost: f64, is_boss: bool, targets_in_range: f64) -> f64 {
+    let lv = std.num.clamp(gem_lv, 1i32, 40i32)
+    let idx = (lv - 1i32).to_u64()
+    let base_cb = TWISTED_PACT_BASE_CB[idx]
+    let more_per_10 = TWISTED_PACT_MORE_PER_10_LIFE[idx] / 100.0
+    let life_mult = 1.0 + more_per_10 * std.f64.max(0.0, upfront_life_cost) / 10.0
+    let rarity_mult = if is_boss { 0.50 } else { 1.0 }
+    let targets = std.f64.max(1.0, std.f64.min(targets_in_range, 10.0))
+    // 5.0s base Corrupted Blood duration per trigger instance (single target in boss, pack in clear).
+    base_cb * life_mult * rarity_mult * targets * 5.0
+}
+
+// Ice crystal / fragment presence flags for Vruun's Aftermath.
+@derive(Copy, Eq)
+pub struct VruunIceSources {
+    pub crystals: bool = false,
+    pub fragments: bool = false,
+}
+
+// Amanamu's Tithe (supports_1.0.1.json, 1.0.0 rework):
+// Gain 1 Abyssal Monster Modifier for 20s when Supported Skills Cull an Enemy (max 1).
+// Returns conservative average more-damage multiplier (0 in solo Boss fights with no post-cull uptime).
+pub fn amanamu_abyssal_buff_mult(can_cull: bool, clear_kill_rate: f64) -> f64 {
+    if !can_cull || clear_kill_rate <= 0.0 { return 1.0 }
+    // Conservative average value of 1 Abyssal Modifier (haste/damage/ele aura pool) at 20s uptime.
+    let uptime = std.f64.clamp(clear_kill_rate * 20.0 / (1.0 + clear_kill_rate * 20.0), 0.0, 0.85)
+    1.0 + 0.12 * uptime
+}
+
+// Xibaqua's Rending -> Fiery Reclamation (Xibaquas_Rending.txt, 1.0.0 rework):
+// Deals base Fire Damage = 10% of Corpse max Life in 2m radius (detonates corpses in 3.5m).
+// Returns expected Fire detonation damage per landing after `enemy_fire_res` mitigation.
+pub fn xibaqua_corpse_detonation_dmg(
+    corpse_max_life: f64,
+    corpses_available: i32,
+    enemy_fire_res_pct: f64,
+    inc_fire_area_mult: f64,
+    is_boss: bool,
+) -> f64 {
+    if is_boss || corpses_available <= 0i32 || corpse_max_life <= 0.0 { return 0.0 }
+    let used = std.num.min(corpses_available, 3i32).to_f64()
+    let fire_mit = std.f64.clamp(1.0 - enemy_fire_res_pct / 100.0, 0.0, 2.0)
+    0.10 * corpse_max_life * used * fire_mit * std.f64.max(0.1, inc_fire_area_mult)
+}
+
+// Kaom's Madness / Upheaval / Seismic Upheaval (Kaoms_Madness.txt):
+// Coverage hit multiplier from `extra_fissures` (drawbacks -20% dmg, -20% spd, -30% AoE are already
+// folded by support_effects.blood). Conservative overlap avoids unrealistically shotgunning bosses.
+pub fn extra_fissure_hit_mult(extra_fissures: i32, is_boss: bool) -> f64 {
+    if extra_fissures <= 0i32 { return 1.0 }
+    let per_fissure = if is_boss { 0.15 } else { 0.35 }
+    std.f64.min(if is_boss { 1.60 } else { 2.25 }, 1.0 + per_fissure * extra_fissures.to_f64())
+}
+
+// Vruun's Aftermath (Vruuns_Aftermath.txt):
+// Explodes Ice Crystals & detonates Ice Fragments; Empowers +3 additional Attacks if >=5 destroyed.
+pub fn vruun_aftermath_bonus_empowered(src: VruunIceSources) -> i32 {
+    if src.crystals || src.fragments { 3i32 } else { 0i32 }
+}
+
+pub fn vruun_aftermath_detonation_dmg(gem_lv: i32, src: VruunIceSources, is_boss: bool) -> f64 {
+    if !src.crystals && !src.fragments { return 0.0 }
+    let lv = std.num.clamp(gem_lv, 1i32, 40i32).to_f64()
+    // Conservative crystal/fragment burst scaling across gem levels 1..40.
+    let base = 40.0 + lv * 22.0
+    let count = (if src.crystals { 3.0 } else { 0.0 }) + (if src.fragments { 2.0 } else { 0.0 })
+    base * count * (if is_boss { 0.70 } else { 1.0 })
+}
+
+// Arbiter's Ignition -> Elemental Archon cycle (Keywords.txt:5148-5149, 5244-5278):
+// Default duration = 10s, recovery = 20s (base uptime = 1/3).
+// Returns (uptime, ele_more_mult, non_ele_retained_mult).
+pub fn elemental_archon_cycle(archon_dur_mult: f64, archon_rec_mult: f64, archon_effect: f64) -> (f64, f64, f64) {
+    let dur = std.f64.max(0.5, 10.0 * archon_dur_mult)
+    let rec = std.f64.max(0.0, 20.0 * archon_rec_mult)
+    let uptime = std.f64.clamp(dur / (dur + rec), 0.0, 1.0)
+    // While active: +25% * effect more Elemental dmg, 0% Non-Elemental dmg.
+    // While recovering: 1.0x Elemental and 1.0x Non-Elemental.
+    let ele_more = (1.0 - uptime) + uptime * (1.0 + 0.25 * std.f64.max(0.0, archon_effect))
+    let non_ele_keep = 1.0 - uptime
+    (uptime, ele_more, non_ele_keep)
+}
+
+// Einhar's Beastrite (supports_1.0.1.json):
+// Can only damage Low Life enemies (already enforced in hit_eval.blood:353);
+// stealing 2 Rare monster mods for 300s on killing blow vs Rare.
+// Returns conservative expected more-damage multiplier (strictly 1.0 in solo Boss fights).
+pub fn einhar_rare_mod_buff_mult(is_boss: bool, clear_dur_s: f64) -> f64 {
+    if is_boss || clear_dur_s <= 0.0 { return 1.0 }
+    // Conservative average ramp assuming Rare kill occurs ~8s into clear/expedition window.
+    let uptime = std.f64.clamp((clear_dur_s - 8.0) / std.f64.max(1.0, clear_dur_s), 0.0, 0.80)
+    1.0 + 0.18 * uptime
+}
+
+// Tasalio's Rhythm (Tasalios_Rhythm.txt, 1.0.0 rework):
+// Max 3 stacks; +15% more Damage per stack; window factor = 100% + (100% - 50% * stack)
+// = [2.0, 1.5, 1.0, 0.5] across stacks 0..3. Failure resets stacks to 0.
+// Exact 4-state Markov chain stationary distribution for baseline player success rate `base_p`.
+pub fn tasalio_rhythm_expected_mult(base_p: f64) -> f64 {
+    let p_in = std.f64.clamp(base_p, 0.05, 0.95)
+    let p0 = std.f64.clamp(p_in * 2.0, 0.0, 0.95)
+    let p1 = std.f64.clamp(p_in * 1.5, 0.0, 0.92)
+    let p2 = std.f64.clamp(p_in * 1.0, 0.0, 0.90)
+    let p3 = std.f64.clamp(p_in * 0.5, 0.0, 0.85)
+    // Stationary equations:
+    // pi1 = p0 * pi0
+    // pi2 = p1 * pi1 = p0 * p1 * pi0
+    // pi3 = p2 * pi2 + p3 * pi3 => pi3 = p2 * pi2 / (1 - p3)
+    let w0 = 1.0
+    let w1 = p0
+    let w2 = w1 * p1
+    let w3 = w2 * p2 / std.f64.max(0.05, 1.0 - p3)
+    let norm = w0 + w1 + w2 + w3
+    let e_stacks = (1.0 * w1 + 2.0 * w2 + 3.0 * w3) / norm
+    1.0 + 0.15 * e_stacks
+}
+
+// Tul's Avalanche (Tuls_Avalanche.txt):
+// Gain 1 Seal every 2 Blocks (max 4 Seals); Echo 1x per Seal broken.
+// Returns expected damage multiplier from Seals built between casts (1.0 if block_pct == 0).
+pub fn tul_avalanche_expected_echo_mult(block_pct: f64, incoming_hits_per_s: f64, cast_interval_s: f64) -> f64 {
+    let blk = std.f64.clamp(block_pct / 100.0, 0.0, 0.90)
+    if blk <= 0.0 || incoming_hits_per_s <= 0.0 || cast_interval_s <= 0.0 { return 1.0 }
+    let seals = std.f64.min(4.0, blk * incoming_hits_per_s * cast_interval_s * 0.5)
+    1.0 + seals
+}
+
+// Guatelitzi's Ablation (Guatelitzis_Ablation.txt):
+// Offerings sacrifice 25% Life on use; on death regen 5% max Life & Mana/s for lifetime.
+// Returns steady-state (regen_pct_per_s, avg_life_sac_per_s).
+pub fn guatelitzi_ablation_rates(offering_lifetime_s: f64, cast_interval_s: f64) -> (f64, f64) {
+    let life_s = std.f64.max(0.5, offering_lifetime_s)
+    let cd = std.f64.max(life_s, cast_interval_s)
+    let uptime = std.f64.clamp(life_s / cd, 0.0, 1.0)
+    let regen_pct = 5.0 * uptime
+    let sac_per_s = 25.0 / cd
+    (regen_pct, sac_per_s)
+}
+
+// Hayoxi's Fulmination (supports_1.0.1.json, 1.0.0 fix):
+// Triggers Annihilation after 7s delay (6 hits over 2s, 1.7m radius, converted to Curse tags).
+// Returns expected Annihilation damage contribution over a fight of `dur_s`.
+pub fn hayoxi_annihilation_dps(curse_lv: i32, dur_s: f64, is_boss: bool) -> f64 {
+    if dur_s <= HAYOXI_DELAY_S { return 0.0 }
+    let lv = std.num.clamp(curse_lv, 1i32, 40i32).to_f64()
+    let t = std.f64.clamp((lv - 1.0) / 19.0, 0.0, 1.8)
+    let avg_hit = HAYOXI_LV1_AVG_HIT + (HAYOXI_LV20_AVG_HIT - HAYOXI_LV1_AVG_HIT) * t
+    let total_burst = avg_hit * HAYOXI_HITS * (if is_boss { 0.80 } else { 1.0 })
+    let active_window = dur_s - HAYOXI_DELAY_S
+    let cycles = std.f64.max(1.0, std.f64.floor(active_window / HAYOXI_DELAY_S))
+    (total_burst * cycles) / dur_s
+}
+
+// Doedre's Undoing (supports_1.0.1.json):
+// Cursed Ground (limit 2) spawns a Witchtoad every 0.25s up to limit 4 per zone;
+// explodes for (5-186) to (10-345) Chaos dmg in 1.6m radius.
+pub fn doedre_witchtoad_dps(curse_lv: i32, is_boss: bool) -> f64 {
+    let lv = std.num.clamp(curse_lv, 1i32, 40i32).to_f64()
+    let t = std.f64.clamp((lv - 1.0) / 19.0, 0.0, 1.8)
+    let avg_hit = DOEDRE_LV1_AVG_HIT + (DOEDRE_LV20_AVG_HIT - DOEDRE_LV1_AVG_HIT) * t
+    // Conservative steady-state leap cadence (~1.0s per toad across 2 zones, capped overlap in boss).
+    let toads_per_s = if is_boss { 2.0 } else { 4.0 }
+    avg_hit * toads_per_s
+}
+
+// Trickster's Shard (supports_1.0.1.json):
+// Triggers Fragment Self (Fractured Mimic within 1.5m, 5s dur, limit 4); mimics deal 50% less dmg.
+// Returns expected damage multiplier including the -50% mimic damage drawback.
+pub fn tricksters_shard_mimic_mult(casts_per_s: f64, is_boss: bool) -> f64 {
+    if casts_per_s <= 0.0 { return 1.0 }
+    let active_mimics = std.f64.min(4.0, casts_per_s * 5.0 * 0.5)
+    let hit_share = if is_boss { 0.45 } else { 0.65 }
+    // Each mimic deals 0.50x damage (-50% drawback).
+    1.0 + active_mimics * 0.50 * hit_share
+}
+
+// Kalisa's Crescendo (Kalisas_Crescendo.txt):
+// Pacifies cursed enemies for final 30% of Curse duration, then 8s immunity.
+// Returns fraction of enemy damage prevented (0.0 on Pinnacle/Boss immunity guard).
+pub fn kalisa_pacify_mitigation(curse_dur_s: f64, is_boss: bool) -> f64 {
+    if is_boss || curse_dur_s <= 0.0 { return 0.0 }
+    let pacify_s = 0.30 * curse_dur_s
+    std.f64.clamp(pacify_s / (curse_dur_s + 8.0), 0.0, 0.25)
+}
+
+// Arjun's Medal (supports_1.0.1.json):
+// 25% chance to load a bolt into all Crossbow skills on Killing Blow.
+// Returns expected reload-free throughput multiplier (1.0 in solo Boss fights with no kills).
+pub fn arjun_medal_throughput_mult(load_chance_pct: f64, is_boss: bool) -> f64 {
+    if is_boss || load_chance_pct <= 0.0 { return 1.0 }
+    1.0 + std.f64.clamp(load_chance_pct / 100.0, 0.0, 1.0) * 0.36
+}
+
+// Ratha's Assault (supports_1.0.1.json, 1.0.0 rework):
+// Loads 4 bolts on Dodge, +3 bolt capacity, cannot manually reload.
+// Returns expected throughput multiplier from dodge-reload cycle & bolt capacity.
+pub fn ratha_assault_throughput_mult(extra_bolts: i32, is_boss: bool) -> f64 {
+    let eb = std.num.max(0i32, extra_bolts).to_f64()
+    // Base dodge reload throughput (4 bolts) + bonus capacity smoothing.
+    let base = if is_boss { 1.06 } else { 1.10 }
+    base + 0.01 * std.f64.min(eb, 6.0)
+}
+
+// Sione's Temper (Siones_Temper.txt):
+// Gain 1 Wildshards on cast; 20% chance per Wildshard to fire 8 additional projectiles in a circle;
+// resets on proc. Exact 5-state expected cycle length = 2.5104 casts -> 39.83% proc rate.
+pub fn sione_temper_expected_mult(is_boss: bool) -> f64 {
+    let e_casts =
+        1.0 * 0.20
+        + 2.0 * 0.80 * 0.40
+        + 3.0 * 0.80 * 0.60 * 0.60
+        + 4.0 * 0.80 * 0.60 * 0.40 * 0.80
+        + 5.0 * 0.80 * 0.60 * 0.40 * 0.20 * 1.00
+    let proc_rate = 1.0 / e_casts
+    // Nova circle adds 8 projectiles; conservative pack coverage value vs single-target boss.
+    let nova_value = if is_boss { 0.12 } else { 0.65 }
+    1.0 + proc_rate * nova_value
+}

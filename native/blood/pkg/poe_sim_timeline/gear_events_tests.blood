@@ -1,0 +1,32 @@
+namespace sebbuild.poe_sim_timeline
+
+test "Overkill of a swept enemy reaches those within 2 metres of it, also outside the swing" {
+    for share in [0.0f64, 0.3f64] {
+        let cfg = make_base_cfg(.Clear, 12.0)
+        cfg.monster_base_life = 100.0
+        cfg.replay.layout = .Standard
+        cfg.replay.set_swing("cyclone", 1.6, 0.0)
+        let st = TimelineState.new(cfg)
+        st.util.gear.overkill_share = share
+        let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+        swing_through(mut st, cfg, mut session, 0.0, SwingHit { damage: 160.0 })
+        // The last four stand outside the swing.
+        let outside = 0.0
+        for j in 6u64..10u64 { outside += st.nearby_damage[j] }
+        assert (outside > 0.0) == (share > 0.0)
+    }
+}
+
+test "chances on a kill or a hit add up, and two weapons take turns to Impale" {
+    let g = GearEvents { onslaught_chance: 0.5, intimidate_chance: 0.5, impales: [5i32, 0i32], two_weapons: true }
+    g.killed(1.0, false)
+    g.killed(1.0, true)
+    assert g.onslaught_until < 0.0
+    g.killed(2.0, true)
+    assert g.onslaught_until == 6.0
+    assert g.weapon_impales(false) == 5i32
+    g.hit(1.0, 1.0)
+    assert g.intimidated_until < 0.0 && g.weapon_impales(false) == 0i32
+    g.hit(2.0, 1.0)
+    assert g.intimidated_until == 6.0 && g.weapon_impales(false) == 5i32
+}

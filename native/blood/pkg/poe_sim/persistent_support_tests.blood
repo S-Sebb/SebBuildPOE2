@@ -1,0 +1,95 @@
+namespace sebbuild.poe_sim
+
+test "persistent supports grant per-set recovery and accuracy once and reserve per link" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(95i32)
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .LifeFlask1, rarity: .Normal, name: "Life Flask", base_name: "Ultimate Life Flask",
+        }]
+        let (_, cr) = collect_campaign_deltas(st, mk_test_stage_w14b(95i32, false))
+        let base = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, [], [], [], [])
+        for tier in ["I", "II"] {
+            let host = sebbuild.poe_types.EquippedSkill {
+                name: "Combat Frenzy", gem_lv: 15i32, quality: 0i32, enabled: true,
+                weapon_sets_mask: 1u8, role: "spirit", supports: [],
+            }
+            st.skills = [host.clone()]
+            let before = compute_build_spirit(world, st, 1u8, base, TreeExtraFlags.empty(), [], [], cr)
+            host.supports = ["Clarity ${tier}", "Vitality ${tier}", "Precision ${tier}", "Cannibalism ${tier}", "Herbalism ${tier}"]
+            st.skills = [host.clone()]
+            let after = compute_build_spirit(world, st, 1u8, base, TreeExtraFlags.empty(), [], [], cr)
+            assert after.total_reserved - before.total_reserved == (if tier == "I" { 70i32 } else { 140i32 })
+
+            let duplicate = host.clone()
+            duplicate.name = "Time of Need"
+            let disabled = host.clone()
+            disabled.enabled = false
+            disabled.weapon_sets_mask = 2u8
+            let invalid = host.clone()
+            invalid.name = "Cyclone"
+            invalid.weapon_sets_mask = 2u8
+            st.skills = [host, duplicate, disabled, invalid]
+            let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
+            append_ws_dynamic_tree_deltas(world, st, 1u8, [], [], mut deltas)
+            let actual = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, deltas.view_of(), [], [], [])
+            let pct = if tier == "I" { 30.0 } else { 50.0 }
+            let regen = if tier == "I" { 1.0 } else { 2.0 }
+            let kill = if tier == "I" { 2.0 } else { 3.0 }
+            let expected = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_REGEN_PCT, val: pct },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_PCT, val: regen },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ACC_PCT, val: pct },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC, val: pct },
+            ], [], [], [])
+            assert actual.accuracy == expected.accuracy && actual.accuracy > base.accuracy
+            for id in [sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S, sebbuild.poe_sim_stats.EX_LIFE_FLASK_BOSS_S] {
+                assert actual.stats.get(id) == expected.stats.get(id)
+                assert actual.stats.get(id) > base.stats.get(id)
+            }
+            assert life_on_kill_amount(actual) == actual.max_life * kill / 100.0
+            let inactive = Vec.new<sebbuild.poe_types.StatDelta>()
+            append_persistent_support_deltas(world, st, 2u8, mut inactive)
+            assert inactive.is_empty()
+        }
+    }
+}
+
+test "W2-R1 persistent Mysticism, Strong Hearted, Warm Blooded, and Overamplification wire into sim flags" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(95i32)
+        let host = sebbuild.poe_types.EquippedSkill {
+            name: "Combat Frenzy", gem_lv: 15i32, quality: 0i32, enabled: true,
+            weapon_sets_mask: 1u8, role: "spirit",
+            supports: ["Mysticism II", "Strong Hearted", "Warm Blooded"],
+        }
+        let shock_atk = sebbuild.poe_types.EquippedSkill {
+            name: "Lightning Arrow", gem_lv: 15i32, quality: 0i32, enabled: true,
+            weapon_sets_mask: 1u8, role: "clear",
+            supports: ["Overamplification"],
+        }
+        st.skills = [host, shock_atk]
+        let ws1 = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, [], [], [], [])
+        let stage = mk_test_stage_w14b(95i32, false)
+        let empty_pb = std.Map.new<str, i32>()
+        let rf1 = scan_timeline_run_flags_for_ws(world, st, stage, 1u8, ws1, empty_pb)
+        let rf2 = scan_timeline_run_flags_for_ws(world, st, stage, 2u8, ws1, empty_pb)
+        assert rf1.has_mysticism && std.f64.abs(rf1.mysticism_effect_inc - 0.35) < 1e-9
+        assert std.f64.abs(rf1.shock_dur_on_self_mult - 0.50) < 1e-9
+        assert std.f64.abs(rf1.freeze_dur_on_self_mult - 0.50) < 1e-9
+        assert rf1.reflect_shock_to_self
+        assert !rf2.has_mysticism && !rf2.reflect_shock_to_self
+        assert std.f64.abs(rf2.shock_dur_on_self_mult - 1.0) < 1e-9
+        assert std.f64.abs(rf2.freeze_dur_on_self_mult - 1.0) < 1e-9
+        // Also verify Overamplification is suppressed if Elemental Focus blocks Shock.
+        let blocked = sebbuild.poe_types.EquippedSkill {
+            name: "Lightning Arrow", gem_lv: 15i32, quality: 0i32, enabled: true,
+            weapon_sets_mask: 1u8, role: "clear",
+            supports: ["Overamplification", "Elemental Focus"],
+        }
+        st.skills = [blocked]
+        let rf_blk = scan_timeline_run_flags_for_ws(world, st, stage, 1u8, ws1, empty_pb)
+        assert !rf_blk.reflect_shock_to_self
+    }
+}

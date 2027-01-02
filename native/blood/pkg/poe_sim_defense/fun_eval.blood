@@ -1,0 +1,386 @@
+// 7-criterion fun & comfort gate and flashy-effect scoring.
+// All visual, auto-trigger, and tactile other-fun sources are bitmask-gated on `activated_mask`.
+namespace sebbuild.poe_sim_defense
+
+// Assumption: the seven checks, their limits and the points are our judgement of what feels good,
+// not game data. Only what happens in the replay counts, never a buff that only changes numbers.
+
+// Bitmask flags for observable flashy visuals, automatic triggers, and tactile other-fun mechanics.
+// Bits 0..19: Visual sources (Criterion B)
+pub const FUN_VIS_HERALD: u64 = 1u64 << 0u64
+pub const FUN_VIS_GRASP_OF_DARKNESS: u64 = 1u64 << 2u64
+pub const FUN_VIS_VOLATILE_SHADES: u64 = 1u64 << 6u64
+pub const FUN_VIS_SANDBLAST: u64 = 1u64 << 10u64
+pub const FUN_VIS_ARMOUR_EXPLOSION: u64 = 1u64 << 13u64
+pub const FUN_VIS_SAND_DISKS: u64 = 1u64 << 17u64
+pub const FUN_VIS_STANDARD: u64 = 1u64 << 18u64
+pub const FUN_VIS_MELEE_FLASH: u64 = 1u64 << 19u64
+pub const FUN_VIS_ALL_MASK: u64 = (1u64 << 20u64) - 1u64
+
+// Bits 20..35: Strictly automatic (non-manual) trigger sources (Criterion C)
+pub const FUN_AUTO_HERALD: u64 = 1u64 << 20u64
+pub const FUN_AUTO_GRASP_OF_DARKNESS: u64 = 1u64 << 22u64
+pub const FUN_AUTO_VOLATILE_SHADES: u64 = 1u64 << 25u64
+pub const FUN_AUTO_ARMOUR_EXPLOSION: u64 = 1u64 << 28u64
+pub const FUN_AUTO_SAND_DISKS: u64 = 1u64 << 32u64
+pub const FUN_AUTO_STANDARD: u64 = 1u64 << 34u64
+pub const FUN_AUTO_OTHER: u64 = 1u64 << 35u64
+pub const FUN_AUTO_ALL_MASK: u64 = ((1u64 << 16u64) - 1u64) << 20u64
+
+pub const FUN_OTHER_VOLATILE_SHADES: u64 = 1u64 << 39u64
+pub const FUN_OTHER_EVISCERATE_FLICKER: u64 = 1u64 << 41u64
+pub const FUN_OTHER_BEHEAD: u64 = 1u64 << 45u64
+pub const FUN_OTHER_MISC: u64 = 1u64 << 47u64
+pub const FUN_OTHER_ALL_MASK: u64 = ((1u64 << 12u64) - 1u64) << 36u64
+
+// Bits 48..51: Mobility/playstyle hints gated on activation
+pub const FUN_FLAG_HAS_BLINK: u64 = 1u64 << 48u64
+pub const FUN_FLAG_HAS_TELEPORT_ATK: u64 = 1u64 << 49u64
+pub const FUN_FLAG_HAS_FAST_TRAVEL: u64 = 1u64 << 50u64
+pub const FUN_FLAG_SCREEN_CLEAR_CHAIN: u64 = 1u64 << 51u64
+
+pub const FUN_SPECIFIC_HERALDS: u64 = 31u64 << 52u64
+
+pub const MIN_FUN_CRITERIA_MET: i32 = 5i32
+
+@derive(Copy, Eq)
+pub struct FunCriteria {
+    pub a_clear_feel: bool,
+    pub b_visuals: bool,
+    pub c_auto_triggers: bool,
+    pub d_attack_mobility: bool,
+    pub e_other_fun: bool,
+    pub f_comfort_defense: bool,
+    pub g_travel_speed: bool,
+}
+
+@derive(Eq)
+pub struct FunBreakdown {
+    pub total: f64,
+    pub mobility_blink: f64,
+    pub clear_feel: f64,
+    pub flashy_triggers: f64,
+    pub other_fun: f64,
+    pub comfort_buttons: f64,
+    pub comfort_defense: f64,
+    pub comfort_sustain: f64,
+    pub criteria_bonus: f64,
+    pub criteria_met: i32,
+    pub passes_fun_gate: bool,
+    pub criteria: FunCriteria,
+}
+
+priv fn popcount_u64(x: u64) -> i32 {
+    let v: u64 = x
+    let c: i32 = 0i32
+    while v != 0u64 {
+        v = v & (v - 1u64)
+        c = c + 1i32
+    }
+    c
+}
+
+priv fn diminishing_sum_other(cnt: i32) -> f64 {
+    let total: f64 = 0.0
+    if cnt >= 1i32 { total = total + 7.0 }
+    if cnt >= 2i32 { total = total + 4.5 }
+    if cnt >= 3i32 { total = total + 2.5 }
+    if cnt >= 4i32 { total = total + 1.5 }
+    if cnt >= 5i32 { total = total + 1.0 }
+    total
+}
+
+priv fn diminishing_sum_auto(cnt: i32) -> f64 {
+    let total: f64 = 0.0
+    if cnt >= 1i32 { total = total + 6.0 }
+    if cnt >= 2i32 { total = total + 3.5 }
+    if cnt >= 3i32 { total = total + 2.0 }
+    if cnt >= 4i32 { total = total + 1.0 }
+    total
+}
+
+priv fn diminishing_sum_vis(cnt: i32) -> f64 {
+    let total: f64 = 0.0
+    if cnt >= 1i32 { total = total + 4.0 }
+    if cnt >= 2i32 { total = total + 2.5 }
+    if cnt >= 3i32 { total = total + 1.5 }
+    if cnt >= 4i32 { total = total + 1.0 }
+    total
+}
+
+priv fn smooth_ms_cov(ms_pct: f64) -> f64 {
+    std.f64.clamp(1.0 + ms_pct / 150.0, 0.70, 1.35)
+}
+
+/// Optional real per-skill flags and travel/radius/CD values for fun & flashy evaluation.
+pub struct FunEvalExtras {
+    // Per-skill bitmasks indexed by position in `state.skills` (bits 0..63):
+    pub persistent_mask: u64 = 0u64,
+    pub herald_mask: u64 = 0u64,
+    pub travel_mask: u64 = 0u64,
+    // Real computed metrics (`< 0.0` falls back to heuristic defaults):
+    pub clear_herald_verified: Option<bool> = .None,
+    pub clear_coverage_override: f64 = -1.0,
+    pub clear_radius_m_override: f64 = -1.0,
+    pub atk_travel_m_override: f64 = -1.0,
+    pub blink_cd_s_override: f64 = -1.0,
+    pub fast_travel_cd_s_override: f64 = -1.0,
+    pub fast_travel_dist_m_override: f64 = -1.0,
+    pub ehp_ref_override: f64 = -1.0,
+    pub blood_magic_ws2: bool = false,
+}
+
+pub fn FunEvalExtras.default() -> FunEvalExtras {
+    FunEvalExtras {}
+}
+
+fn single_hit_reference(is_camp: bool, level: i32) -> f64 {
+    if is_camp { std.f64.max(300.0, 45.0 * level.to_f64()) } else { 4000.0 }
+}
+
+/// Evaluate detailed 7-criterion fun & comfort breakdown with bitmask gating on `activated_mask`,
+/// per-encounter manual inputs, and real travel/radius/CD values.
+pub fn evaluate_fun_detailed_with(
+    state: sebbuild.poe_types.BuildState,
+    boss_tl: sebbuild.poe_types.TimelineReport,
+    clear_tl: sebbuild.poe_types.TimelineReport,
+    exp_tl: sebbuild.poe_types.TimelineReport,
+    def_min: sebbuild.poe_types.DefenseSummary,
+    move_speed_pct: f64,
+    activated_mask: u64,
+    ex: FunEvalExtras,
+) -> FunBreakdown {
+    let _ = exp_tl.dps
+    // Each role has one primary. Only repeated manual casts add recurring
+    // inputs. A one-off opener remains visible in manual_seen.
+    let clear_btns = clear_tl.recurring_inputs()
+    let boss_btns = boss_tl.recurring_inputs()
+    let has_blink: bool = (activated_mask & FUN_FLAG_HAS_BLINK) != 0u64
+    let has_tp_atk: bool = (activated_mask & FUN_FLAG_HAS_TELEPORT_ATK) != 0u64
+    let has_fast_travel: bool = (activated_mask & FUN_FLAG_HAS_FAST_TRAVEL) != 0u64
+    let has_screen_chain: bool = (activated_mask & FUN_FLAG_SCREEN_CLEAR_CHAIN) != 0u64
+    let herald_verified = ex.clear_herald_verified ?? ((activated_mask & (FUN_VIS_HERALD | FUN_AUTO_HERALD)) != 0u64)
+
+    for i in 0u64..state.skills.len() {
+        let eq = state.skills[i]
+        if !eq.enabled {
+            continue
+        }
+        let sk_bit: u64 = if i < 64u64 { 1u64 << i } else { 0u64 }
+        let is_trav: bool = (ex.travel_mask & sk_bit) != 0u64 || eq.role == "travel"
+
+        if eq.name == "Blink" {
+            has_blink = true
+        }
+        // Credit a primary teleport only when its timeline actually ran.
+        if (eq.name == "Infernal Step" || eq.name == "Flicker Strike")
+            && state.primary_clear_skill == eq.name && clear_tl.hits_per_s > 0.0 {
+            has_tp_atk = true
+        }
+        if is_trav && eq.name != "Blink" {
+            has_fast_travel = true
+        }
+    }
+
+    // Eviscerate.txt:49-52,253-257. Require actual paid uses for mobility
+    // and a sustained repeat for the distinct Eviscerate flicker source.
+    if clear_tl.eviscerate_uses > 0i32 { has_tp_atk = true }
+    // A second
+    // distinct Herald can qualify, the generic alias adds no further credit.
+    let additional = std.num.max(0i32, popcount_u64(activated_mask & FUN_SPECIFIC_HERALDS) - 1i32)
+    let vis_cnt = popcount_u64(activated_mask & FUN_VIS_ALL_MASK) + additional
+    let auto_cnt = popcount_u64(activated_mask & FUN_AUTO_ALL_MASK) + additional
+    let other_mask = if clear_tl.eviscerate_sustained || boss_tl.eviscerate_sustained {
+        activated_mask | FUN_OTHER_EVISCERATE_FLICKER
+    } else { activated_mask }
+    let other_cnt: i32 = popcount_u64(other_mask & FUN_OTHER_ALL_MASK)
+
+    let clear_cov: f64 = if ex.clear_coverage_override >= 0.0 {
+        std.f64.min(1.55, ex.clear_coverage_override)
+    } else {
+        std.f64.min(1.55, smooth_ms_cov(move_speed_pct) * (if herald_verified { 1.10 } else { 0.95 }))
+    }
+    let clear_rad: f64 = if ex.clear_radius_m_override >= 0.0 {
+        ex.clear_radius_m_override
+    } else if herald_verified {
+        4.2
+    } else {
+        2.5
+    }
+    let has_reach: bool = has_screen_chain || herald_verified || clear_rad >= 4.0
+    let atk_travel_m: f64 = if ex.atk_travel_m_override >= 0.0 {
+        ex.atk_travel_m_override
+    } else if has_tp_atk {
+        6.0
+    } else {
+        2.5
+    }
+
+    let blink_cd = ex.blink_cd_s_override
+    let fast_travel_cd = ex.fast_travel_cd_s_override
+    let fast_travel_dist = ex.fast_travel_dist_m_override
+    let blink_ready = has_blink && blink_cd.is_finite() && blink_cd > 0.0
+    let fast_ready = has_fast_travel && fast_travel_cd > 0.0 && fast_travel_cd <= 4.2 && fast_travel_dist >= 8.0
+
+    let is_camp: bool = state.char_lv < 65i32
+    let ehp_ref: f64 = if ex.ehp_ref_override > 0.0 {
+        ex.ehp_ref_override
+    } else if is_camp {
+        std.f64.max(500.0, 40.0 * state.char_lv.to_f64())
+    } else {
+        4500.0
+    }
+    let ehp_ratio: f64 = def_min.total_ehp / std.f64.max(1.0, ehp_ref)
+    let phys_ref = single_hit_reference(is_camp, state.char_lv)
+    let phys_ratio: f64 = def_min.phys_max_hit / phys_ref
+
+    let m_min: f64 = if ex.blood_magic_ws2 { 1.0 } else { std.f64.clamp(boss_tl.min_mana_pct / 100.0, 0.0, 1.0) }
+    let l_min: f64 = std.f64.clamp(boss_tl.min_life_pct / 100.0, 0.0, 1.0)
+    let sustain_norm: f64 = if (ex.blood_magic_ws2 || (boss_tl.oom_events == 0i32 && clear_tl.oom_events == 0i32)) {
+        std.f64.min(1.2, std.f64.min(m_min, l_min))
+    } else {
+        0.0
+    }
+    let auto_utility_comfort: bool = auto_cnt >= 1i32
+
+    let crit_a: bool = clear_btns <= 2i32 && clear_cov >= 0.85 && has_reach
+    let crit_b: bool = vis_cnt >= 2i32
+    let crit_c: bool = auto_cnt >= 1i32
+    let crit_d: bool = has_tp_atk || (move_speed_pct >= 25.0 && atk_travel_m >= 5.0)
+    let crit_e: bool = other_cnt >= 1i32
+    let crit_f: bool = ehp_ratio >= 1.05
+        && phys_ratio >= 1.0
+        && sustain_norm >= 0.40
+        && clear_btns <= 2i32
+        && (boss_btns <= 4i32 || (boss_btns <= 5i32 && auto_utility_comfort))
+        && move_speed_pct >= 15.0
+    let crit_g: bool = (blink_ready && blink_cd <= 3.00)
+        || (blink_ready && blink_cd <= 3.60 && move_speed_pct >= 25.0)
+        || (fast_ready && move_speed_pct >= 20.0)
+        || (has_tp_atk && move_speed_pct >= 25.0)
+        || (move_speed_pct >= 45.0)
+
+    let met: i32 = (if crit_a { 1i32 } else { 0i32 })
+        + (if crit_b { 1i32 } else { 0i32 })
+        + (if crit_c { 1i32 } else { 0i32 })
+        + (if crit_d { 1i32 } else { 0i32 })
+        + (if crit_e { 1i32 } else { 0i32 })
+        + (if crit_f { 1i32 } else { 0i32 })
+        + (if crit_g { 1i32 } else { 0i32 })
+
+    // Mobility & Blink
+    // Assumption: a slow Blink costs 60 Spirit and the Dodge Roll without making the character more
+    // mobile. So it is worth less the longer its cooldown, and adds to another fast travel skill only
+    // while it is quick.
+    let blink_pts: f64 = if blink_ready {
+        12.0 * std.f64.min(1.0, std.f64.exp(0.70 * std.f64.ln(1.6 / std.f64.max(1.0, blink_cd))))
+    } else {
+        0.0
+    }
+    let fast_travel_pts: f64 = if fast_ready {
+        std.f64.min(12.0, 6.0 * std.f64.min(1.5, fast_travel_dist / 8.0) * std.f64.min(1.5, 4.2 / std.f64.max(1.5, fast_travel_cd)))
+    } else {
+        0.0
+    }
+    let tp_pts: f64 = if has_tp_atk { 6.0 } else if move_speed_pct >= 25.0 && atk_travel_m >= 5.0 { 4.0 } else { 0.0 }
+    let ms_pts: f64 = if move_speed_pct >= 0.0 {
+        12.0 * std.f64.ln(1.0 + move_speed_pct / 35.0)
+    } else {
+        -20.0 * std.f64.abs(move_speed_pct) / 30.0
+    }
+    let travel_combo = std.f64.max(blink_pts, fast_travel_pts)
+        + (if blink_ready && blink_cd <= 1.80 { 0.25 * std.f64.min(blink_pts, fast_travel_pts) } else { 0.0 })
+    let mobility_blink: f64 = travel_combo + tp_pts + ms_pts
+
+    // Clear feel
+    let clear_btn_pts: f64 = if clear_btns <= 1i32 {
+        14.0
+    } else if clear_btns == 2i32 {
+        10.0
+    } else if clear_btns == 3i32 {
+        4.0
+    } else {
+        0.0
+    }
+    let reach_pts: f64 = if has_reach && clear_cov >= 0.50 { 4.0 } else { 0.0 }
+    let clear_feel: f64 = clear_btn_pts + 12.0 * std.f64.min(1.5, std.f64.max(0.0, clear_cov)) + reach_pts
+
+    // Flashy triggers & other fun (diminishing returns, bitmask-gated)
+    let herald_pts: f64 = if herald_verified { 8.0 } else { 0.0 }
+    let other_fun: f64 = diminishing_sum_other(other_cnt)
+    let flashy_triggers: f64 = herald_pts + diminishing_sum_vis(vis_cnt) + diminishing_sum_auto(auto_cnt)
+
+    // Comfort buttons, capped defense tiebreaker (<= 1.0 pt), sustain margin
+    let boss_btn_pts: f64 = 10.0 * std.f64.max(0.0, 1.0 - std.f64.max(0.0, (boss_btns - 2i32).to_f64()) * 0.20)
+    let comfort_buttons: f64 = boss_btn_pts + (if auto_utility_comfort { 5.0 } else { 0.0 })
+    let comfort_defense: f64 = std.f64.min(
+        1.0,
+        0.65 * (1.0 - std.f64.exp(-2.0 * std.f64.max(0.0, ehp_ratio - 1.0)))
+            + 0.35 * (1.0 - std.f64.exp(-2.0 * std.f64.max(0.0, phys_ratio - 1.0))),
+    )
+    let comfort_sustain: f64 = 12.0 * std.f64.min(1.5, std.f64.max(0.0, sustain_norm))
+    let criteria_bonus: f64 = 6.0 * met.to_f64()
+
+    let total: f64 = mobility_blink
+        + clear_feel
+        + flashy_triggers
+        + other_fun
+        + comfort_buttons
+        + comfort_defense
+        + comfort_sustain
+        + criteria_bonus
+
+    FunBreakdown {
+        total,
+        mobility_blink,
+        clear_feel,
+        flashy_triggers,
+        other_fun,
+        comfort_buttons,
+        comfort_defense,
+        comfort_sustain,
+        criteria_bonus,
+        criteria_met: met,
+        passes_fun_gate: met >= MIN_FUN_CRITERIA_MET,
+        criteria: FunCriteria {
+            a_clear_feel: crit_a,
+            b_visuals: crit_b,
+            c_auto_triggers: crit_c,
+            d_attack_mobility: crit_d,
+            e_other_fun: crit_e,
+            f_comfort_defense: crit_f,
+            g_travel_speed: crit_g,
+        },
+    }
+}
+
+/// Evaluate detailed 7-criterion fun & comfort breakdown with bitmask gating on `activated_mask`.
+pub fn evaluate_fun_detailed(
+    state: sebbuild.poe_types.BuildState,
+    boss_tl: sebbuild.poe_types.TimelineReport,
+    clear_tl: sebbuild.poe_types.TimelineReport,
+    exp_tl: sebbuild.poe_types.TimelineReport,
+    def_min: sebbuild.poe_types.DefenseSummary,
+    move_speed_pct: f64,
+    activated_mask: u64,
+) -> FunBreakdown {
+    evaluate_fun_detailed_with(
+        state, boss_tl, clear_tl, exp_tl, def_min, move_speed_pct, activated_mask,
+        FunEvalExtras.default(),
+    )
+}
+
+/// Evaluate the 7-criterion fun & comfort gate with real per-skill flags and travel/radius/CD values.
+pub fn evaluate_fun_and_flashy_with(
+    state: sebbuild.poe_types.BuildState,
+    boss_tl: sebbuild.poe_types.TimelineReport,
+    clear_tl: sebbuild.poe_types.TimelineReport,
+    exp_tl: sebbuild.poe_types.TimelineReport,
+    def_min: sebbuild.poe_types.DefenseSummary,
+    move_speed_pct: f64,
+    activated_mask: u64,
+    ex: FunEvalExtras,
+) -> (f64, i32) {
+    let bd = evaluate_fun_detailed_with(state, boss_tl, clear_tl, exp_tl, def_min, move_speed_pct, activated_mask, ex)
+    (bd.total, bd.criteria_met)
+}

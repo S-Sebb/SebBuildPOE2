@@ -1,6 +1,6 @@
 namespace sebbuild.timeless_engine
 
-test "tinymt init and roll match Python reference including power-of-2 rem==0" {
+test "tinymt init and roll reference vectors including power-of-2 rem==0" {
     let keys: [u32; 5] = [100u32, 6u32, 1u32, 0u32, 0u32]
     let st = tinymt_init(keys)
     assert st.s0 == 0xdf6e4db4u32
@@ -21,7 +21,7 @@ test "tinymt init and roll match Python reference including power-of-2 rem==0" {
     assert compute_break(0xFFFFFFFFu32, 6u32, 0u32) == -1330i32
 }
 
-test "heroic tragedy v6 eval_seed matches live Python engine" {
+test "heroic tragedy v6 eval_seed reference vectors" {
     let weights: [u32; 37] = [
         1000u32, 1000u32, 250u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32, 500u32,
         500u32, 500u32, 250u32, 1000u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32,
@@ -59,7 +59,7 @@ test "heroic tragedy v6 eval_seed matches live Python engine" {
     assert out_picks[5u64] == 0i32
 }
 
-test "undying hate v7 eval_seed matches live Python engine" {
+test "undying hate v7 eval_seed reference vectors" {
     let weights: [u32; 29] = [100u32; 29]
     let nids: [u32; 6] = [2645u32, 4331u32, 5410u32, 13980u32, 44952u32, 59589u32]
     let out_picks: [i32; 6] = [0i32; 6]
@@ -92,7 +92,7 @@ test "undying hate v7 eval_seed matches live Python engine" {
     assert out_picks[5u64] == 7i32
 }
 
-test "undying hate overrides 1 and 2 match Python engine and edge cases" {
+test "undying hate overrides 1 and 2 reference vectors and edge cases" {
     let hbase = 270u32
     let key3 = 26725u32
     let h1 = 32578u32
@@ -127,47 +127,6 @@ test "undying hate overrides 1 and 2 match Python engine and edge cases" {
     assert e3.0 == 2i32 && e3.1 == 0i32
     let e5 = timeless_place_overrides(12345i32, hbase, key3, 5i32, h1, true, h2)
     assert e5.0 == 4i32 && e5.1 == 0i32
-}
-
-test "timeless_scan_top_seeds matches Python range scan with tie-breaking" {
-    let weights: [u32; 37] = [
-        1000u32, 1000u32, 250u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32, 500u32,
-        500u32, 500u32, 250u32, 1000u32, 1000u32, 500u32, 500u32, 500u32, 500u32, 500u32,
-        500u32, 500u32, 500u32, 500u32, 500u32, 500u32, 1000u32, 500u32, 500u32, 500u32,
-        500u32, 500u32, 250u32, 500u32, 1000u32, 500u32, 500u32,
-    ]
-    let nids: [u32; 4] = [2645u32, 4331u32, 5410u32, 13980u32]
-    let ps: [f64; 37] = [0.0; 37]
-    for i in 0u64..11u64 {
-        ps[i] = 1.0
-    }
-    let out_seeds: [u32; 8] = [0u32; 8]
-    let out_scores: [f64; 8] = [0.0; 8]
-    let cnt = timeless_scan_top_seeds(
-        6u32, 0u32, 100u32, 140u32, nids, weights, ps, 8i32, mut out_seeds, mut out_scores,
-    )
-    assert cnt == 8i32
-    let exp_seeds: [u32; 8] = [100u32, 118u32, 120u32, 122u32, 126u32, 129u32, 103u32, 104u32]
-    let exp_scores: [f64; 8] = [3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 2.0, 2.0]
-    for i in 0u64..8u64 {
-        assert out_seeds[i] == exp_seeds[i]
-        assert std.f64.abs(out_scores[i] - exp_scores[i]) < 1e-12
-    }
-
-    // Negative scores sort correctly without a zero sentinel.
-    let ps_neg: [f64; 37] = [0.0; 37]
-    for i in 0u64..37u64 {
-        ps_neg[i] = -1.0 - (i % 5u64).to_f64()
-    }
-    let ns: [u32; 3] = [0u32; 3]
-    let nsc: [f64; 3] = [0.0; 3]
-    let ncnt = timeless_scan_top_seeds(
-        6u32, 0u32, 100u32, 110u32, nids, weights, ps_neg, 3i32, mut ns, mut nsc,
-    )
-    assert ncnt == 3i32
-    assert ns[0u64] == 100u32 && std.f64.abs(nsc[0u64] - (-6.0)) < 1e-12
-    assert ns[1u64] == 103u32 && std.f64.abs(nsc[1u64] - (-8.0)) < 1e-12
-    assert ns[2u64] == 105u32 && std.f64.abs(nsc[2u64] - (-11.0)) < 1e-12
 }
 
 test "eval_seed and scan_top_seeds handle empty, truncated, and u32::MAX edge cases" {

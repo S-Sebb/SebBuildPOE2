@@ -1,0 +1,25 @@
+namespace sebbuild.poe_audit
+
+test "Dagger Stab metadata distinguishes mirrored dual wield from a shield swap" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let res = load_audit_resources("../..")
+        let pair = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, name: "Moon Dagger", base_name: "Moon Dagger", rarity: .Rare, ilvl: 50i32, req_lv: 1i32 },
+            sebbuild.poe_types.LiteralItem { slot: .Offhand1, name: "Simple Dagger", base_name: "Simple Dagger", rarity: .Rare, ilvl: 50i32, req_lv: 1i32 },
+        ]
+        let sr = make_synth_stage(4i32, "Act 4", .Campaign, "", [], pair, [], 10.0)
+        let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let single = "Metadata/Items/Gem/SkillGemPlayerDefaultDagger"
+        let dual = "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger"
+        check_dagger_id(sr.state, 1u8, dual, res, ".build", mut findings)
+        check_dagger_id(sr.state, 2u8, dual, res, "PoB XML", mut findings)
+        assert findings.is_empty()
+        check_dagger_id(sr.state, 1u8, single, res, ".build", mut findings)
+        assert findings.len() == 1u64
+        sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Offhand2, name: "Pelage Targe", base_name: "Pelage Targe", rarity: .Rare, ilvl: 50i32, req_lv: 1i32 })
+        check_dagger_id(sr.state, 2u8, single, res, "PoB XML", mut findings)
+        assert findings.len() == 1u64
+        check_dagger_id(sr.state, 2u8, dual, res, "PoB XML", mut findings)
+        assert findings.len() == 2u64
+    }
+}

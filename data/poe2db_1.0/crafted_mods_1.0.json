@@ -1,0 +1,3221 @@
+{
+ "source": "PathOfBuilding-PoE2 0.28.0 generated Data/ModItem.lua; item classes and exchange rates from poe2db.tw/us/<name>, read 2027-01-02",
+ "crafts": [
+  {
+   "id": "Runic_Alloy",
+   "name": "Runic Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 13,
+   "price_div": 0.0552,
+   "slot_mods": [
+    {
+     "slot": "Ring",
+     "mod_id": "AlloyMaximumRunicWard1",
+     "affix": "Prefix",
+     "level": 13,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(37-49) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Amulet",
+     "mod_id": "AlloyMaximumRunicWardPercent1",
+     "affix": "Prefix",
+     "level": 13,
+     "group": "GlobalRunicWardPercent",
+     "lines": [
+      "(6-10)% increased maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Belt",
+     "mod_id": "AlloyRunicWardRechargeRate1",
+     "affix": "Prefix",
+     "level": 13,
+     "group": "WardRegenerationRate",
+     "lines": [
+      "(15-20)% increased Runic Ward Regeneration Rate"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Adaptive_Alloy",
+   "name": "Adaptive Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 23,
+   "price_div": 0.0578,
+   "slot_mods": [
+    {
+     "slot": "Staff",
+     "mod_id": "AlloyDamageAsExtraFireTwoHandWhileMissingRunicWard1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "DamageGainedAsFireWhileMissingRunicWard",
+     "lines": [
+      "Gain (42-52)% of Damage as Extra Fire Damage while you are missing Runic Ward"
+     ],
+     "tags": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "AlloyDamageAsExtraFireWhileMissingRunicWard1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "DamageGainedAsFireWhileMissingRunicWard",
+     "lines": [
+      "Gain (21-26)% of Damage as Extra Fire Damage while you are missing Runic Ward"
+     ],
+     "tags": [
+      "elemental_damage",
+      "damage",
+      "elemental",
+      "fire"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Sceptre",
+     "mod_id": "Adaptive Alloy Sceptres",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "Adaptive Alloy(30-50)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill",
+     "lines": [
+      "(30-50)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Gloves",
+     "mod_id": "AlloyAttackSpeedIfMissingWardRecently1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "AttackSpeedWhileMissingRunicWard",
+     "lines": [
+      "(10-15)% increased Attack Speed while missing Runic Ward"
+     ],
+     "tags": [
+      "attack",
+      "speed"
+     ],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Protective_Alloy",
+   "name": "Protective Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 23,
+   "price_div": 0.0813,
+   "slot_mods": [
+    {
+     "slot": "Belt",
+     "mod_id": "AlloyRecoverRunicWardOnCharmUse1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "RecoverRunicWardOnCharmUse",
+     "lines": [
+      "Recover (32-45) Runic Ward when a Charm is used"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Sword",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Axe",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Mace",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Sword",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Axe",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Mace",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Spear",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Bow",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Warstaff",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Dagger",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Crossbow",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Flail",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Talisman",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Sceptre",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Staff",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "TrapTool",
+     "mod_id": "AlloyMaximumRunicWardWeapon1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "GlobalMaximumRunicWard",
+     "lines": [
+      "+(51-74) to maximum Runic Ward"
+     ],
+     "tags": [
+      "runic_ward"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "TowerShield",
+     "mod_id": "AlloyRunicWardOnBlock1",
+     "affix": "Suffix",
+     "level": 13,
+     "group": "WardOnBlock",
+     "lines": [
+      "Recover (10-15) Runic Ward when you Block"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Buckler",
+     "mod_id": "AlloyRunicWardOnBlock1",
+     "affix": "Suffix",
+     "level": 13,
+     "group": "WardOnBlock",
+     "lines": [
+      "Recover (10-15) Runic Ward when you Block"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Targe",
+     "mod_id": "AlloyRunicWardOnBlock1",
+     "affix": "Suffix",
+     "level": 13,
+     "group": "WardOnBlock",
+     "lines": [
+      "Recover (10-15) Runic Ward when you Block"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "CrestShield",
+     "mod_id": "AlloyRunicWardOnBlock1",
+     "affix": "Suffix",
+     "level": 13,
+     "group": "WardOnBlock",
+     "lines": [
+      "Recover (10-15) Runic Ward when you Block"
+     ],
+     "tags": [],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Expansive_Alloy",
+   "name": "Expansive Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 23,
+   "price_div": 0.0645,
+   "slot_mods": [
+    {
+     "slot": "Gloves",
+     "mod_id": "AlloyRemnantPickupRange1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "RemnantPickupRadiusIncrease",
+     "lines": [
+      "Remnants can be collected from (35-50)% further away"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Body Armour",
+     "mod_id": "AlloyPresenceAreaOfEffect1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "PresenceRadius",
+     "lines": [
+      "(35-50)% increased Presence Area of Effect"
+     ],
+     "tags": [
+      "aura"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Helmet",
+     "mod_id": "AlloyManaCostEfficiency1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "ManaCostEfficiency",
+     "lines": [
+      "(18-29)% increased Mana Cost Efficiency"
+     ],
+     "tags": [
+      "resource",
+      "mana"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Boots",
+     "mod_id": "AlloyTemporaryMinionSkillLimit1",
+     "affix": "Suffix",
+     "level": 25,
+     "group": "TemporaryMinionLimit",
+     "lines": [
+      "Temporary Minion Skills have +(1-2) to Limit of Minions summoned"
+     ],
+     "tags": [
+      "minion"
+     ],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Swift_Alloy",
+   "name": "Swift Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 45,
+   "price_div": 0.0442,
+   "slot_mods": [
+    {
+     "slot": "Gloves",
+     "mod_id": "AlloyCastSpeedGloves1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "IncreasedCastSpeedNoAttackSpeed",
+     "lines": [
+      "(9-12)% increased Cast Speed"
+     ],
+     "tags": [
+      "caster_speed",
+      "caster",
+      "speed"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Ring",
+     "mod_id": "AlloyAttackSpeedRing1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "IncreasedAttackSpeedNoCastSpeed",
+     "lines": [
+      "(7-9)% increased Attack Speed"
+     ],
+     "tags": [
+      "attack",
+      "speed"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "TowerShield",
+     "mod_id": "AlloyTotemPlacementSpeed1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "SummonTotemCastSpeed",
+     "lines": [
+      "(30-49)% increased Totem Placement speed"
+     ],
+     "tags": [
+      "speed"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Buckler",
+     "mod_id": "AlloyTotemPlacementSpeed1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "SummonTotemCastSpeed",
+     "lines": [
+      "(30-49)% increased Totem Placement speed"
+     ],
+     "tags": [
+      "speed"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Targe",
+     "mod_id": "AlloyTotemPlacementSpeed1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "SummonTotemCastSpeed",
+     "lines": [
+      "(30-49)% increased Totem Placement speed"
+     ],
+     "tags": [
+      "speed"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "CrestShield",
+     "mod_id": "AlloyTotemPlacementSpeed1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "SummonTotemCastSpeed",
+     "lines": [
+      "(30-49)% increased Totem Placement speed"
+     ],
+     "tags": [
+      "speed"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Focus",
+     "mod_id": "AlloyTotemPlacementSpeed1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "SummonTotemCastSpeed",
+     "lines": [
+      "(30-49)% increased Totem Placement speed"
+     ],
+     "tags": [
+      "speed"
+     ],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Cyclonic_Alloy",
+   "name": "Cyclonic Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 45,
+   "price_div": 0.0885,
+   "slot_mods": [
+    {
+     "slot": "Body Armour",
+     "mod_id": "AlloyReducedSlowPotency1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "SlowPotency",
+     "lines": [
+      "(15-30)% reduced Slowing Potency of Debuffs on You"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Boots",
+     "mod_id": "AlloySkillEffectDuration1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "SkillEffectDuration",
+     "lines": [
+      "(15-19)% increased Skill Effect Duration"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Gloves",
+     "mod_id": "AlloyDamagingAilmentDuration1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "DamagingAilmentDuration",
+     "lines": [
+      "(20-25)% increased Duration of Damaging Ailments on Enemies"
+     ],
+     "tags": [
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Helmet",
+     "mod_id": "AlloyArchonDuration1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "ArchonDuration",
+     "lines": [
+      "(35-42)% increased Archon Buff duration"
+     ],
+     "tags": [],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Prismatic_Alloy",
+   "name": "Prismatic Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 45,
+   "price_div": 0.0758,
+   "slot_mods": [
+    {
+     "slot": "Gloves",
+     "mod_id": "AlloyElementalPenetration1",
+     "affix": "Prefix",
+     "level": 45,
+     "group": "ElementalPenetration",
+     "lines": [
+      "Damage Penetrates (9-15)% Elemental Resistances"
+     ],
+     "tags": [
+      "elemental_damage",
+      "damage",
+      "elemental"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Sword",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Axe",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Mace",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Sword",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Axe",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Mace",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Spear",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Bow",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Warstaff",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Dagger",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Crossbow",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Flail",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Talisman",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "TrapTool",
+     "mod_id": "AlloyAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "AilmentEffect",
+     "lines": [
+      "(20-30)% increased Magnitude of Ailments you inflict"
+     ],
+     "tags": [
+      "damage",
+      "ailment"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Staff",
+     "mod_id": "AlloyExposureEffect1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "ElementalExposureEffect",
+     "lines": [
+      "(40-50)% increased Exposure Effect"
+     ],
+     "tags": [
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "AlloyExposureEffect1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "ElementalExposureEffect",
+     "lines": [
+      "(40-50)% increased Exposure Effect"
+     ],
+     "tags": [
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Focus",
+     "mod_id": "AlloyExposureEffect1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "ElementalExposureEffect",
+     "lines": [
+      "(40-50)% increased Exposure Effect"
+     ],
+     "tags": [
+      "elemental",
+      "fire",
+      "cold",
+      "lightning"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Sceptre",
+     "mod_id": "AlloyMinionDamagingAilmentMagnitude1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "MinionDamagingAilments",
+     "lines": [
+      "Minions have (40-49)% increased Magnitude of Damaging Ailments"
+     ],
+     "tags": [
+      "minion"
+     ],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Mystic_Alloy",
+   "name": "Mystic Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 45,
+   "price_div": 0.0581,
+   "slot_mods": [
+    {
+     "slot": "Helmet",
+     "mod_id": "AlloySpellAreaOfEffect1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "SpellAreaOfEffectPercent",
+     "lines": [
+      "Spell Skills have (10-15)% increased Area of Effect"
+     ],
+     "tags": [
+      "caster"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Gloves",
+     "mod_id": "AlloyAttackAreaOfEffect1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "IncreasedAttackAreaOfEffect",
+     "lines": [
+      "(10-15)% increased Area of Effect for Attacks"
+     ],
+     "tags": [
+      "attack"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Boots",
+     "mod_id": "AlloySpiritOnBoots1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "BaseSpirit",
+     "lines": [
+      "+(10-15) to Spirit"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Quiver",
+     "mod_id": "AlloyChanceToChain1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "LocalAdditionalChainChance",
+     "lines": [
+      "Projectile Attacks have (25-35)% chance to Chain"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Staff",
+     "mod_id": "AlloyMaximumElementalInfusions1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "MaximumElementalInfusion",
+     "lines": [
+      "+1 to maximum number of Elemental Infusions"
+     ],
+     "tags": [
+      "elemental"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "AlloyMaximumElementalInfusions1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "MaximumElementalInfusion",
+     "lines": [
+      "+1 to maximum number of Elemental Infusions"
+     ],
+     "tags": [
+      "elemental"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Sceptre",
+     "mod_id": "AlloyMaximumElementalInfusions1",
+     "affix": "Suffix",
+     "level": 45,
+     "group": "MaximumElementalInfusion",
+     "lines": [
+      "+1 to maximum number of Elemental Infusions"
+     ],
+     "tags": [
+      "elemental"
+     ],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Sovereign_Alloy",
+   "name": "Sovereign Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 65,
+   "price_div": 0.2532,
+   "slot_mods": [
+    {
+     "slot": "One Hand Sword",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Axe",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Mace",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Sword",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Axe",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Mace",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Spear",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Bow",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Warstaff",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Dagger",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Crossbow",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Flail",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Talisman",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Sceptre",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Staff",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "TrapTool",
+     "mod_id": "AlloyEffectOfSocketedAugments1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalSocketItemsEffect",
+     "lines": [
+      "(20-30)% increased effect of Socketed Augment Items"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Helmet",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Body Armour",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Gloves",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Boots",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "TowerShield",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Buckler",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Focus",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Targe",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "CrestShield",
+     "mod_id": "AlloyLocalWardIncreasePercent1",
+     "affix": "Prefix",
+     "level": 25,
+     "group": "LocalRunicWardIncreasePercent",
+     "lines": [
+      "(24-30)% increased Runic Ward"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Ring",
+     "mod_id": "AlloyEffectOfResistanceMods1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "ArmourEnchantmentHeistResistanceModifierEffect",
+     "lines": [
+      "(20-30)% increased Explicit Resistance Modifier magnitudes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Amulet",
+     "mod_id": "AlloyEffectOfResistanceMods1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "ArmourEnchantmentHeistResistanceModifierEffect",
+     "lines": [
+      "(20-30)% increased Explicit Resistance Modifier magnitudes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Belt",
+     "mod_id": "AlloyEffectOfResistanceMods1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "ArmourEnchantmentHeistResistanceModifierEffect",
+     "lines": [
+      "(20-30)% increased Explicit Resistance Modifier magnitudes"
+     ],
+     "tags": [],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Celestial_Alloy",
+   "name": "Celestial Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 65,
+   "price_div": 0.9091,
+   "slot_mods": [
+    {
+     "slot": "Staff",
+     "mod_id": "AlloySpellLevelManaHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "ManaSpellLevelHybrid",
+     "lines": [
+      "+(142-188) to maximum Mana",
+      "+1 to Level of all Spell Skills"
+     ],
+     "tags": [
+      "resource",
+      "mana"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "AlloySpellLevelManaHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "ManaSpellLevelHybrid",
+     "lines": [
+      "+(142-188) to maximum Mana",
+      "+1 to Level of all Spell Skills"
+     ],
+     "tags": [
+      "resource",
+      "mana"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Sword",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Axe",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Mace",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Sword",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Axe",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Mace",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Spear",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Bow",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Warstaff",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Dagger",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Crossbow",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Flail",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Talisman",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "TrapTool",
+     "mod_id": "AlloyAccuracyCritChanceHybrid1",
+     "affix": "Prefix",
+     "level": 65,
+     "group": "AccuracyCritChanceHybrid",
+     "lines": [
+      "+(327-427) to Accuracy Rating",
+      "(5-8)% increased Critical Hit Chance"
+     ],
+     "tags": [],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Transcendent_Alloy",
+   "name": "Transcendent Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 65,
+   "price_div": 0.3731,
+   "slot_mods": [
+    {
+     "slot": "Staff",
+     "mod_id": "AlloyCastSpeedDamageAsExtraColdHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "CastSpeedDamageAsExtraColdHybrid",
+     "lines": [
+      "Gain (11-16)% of Elemental Damage as Extra Cold Damage",
+      "(39-47)% increased Cast Speed"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Focus",
+     "mod_id": "AlloyCastSpeedDamageAsExtraColdHybridOneHand1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "CastSpeedDamageAsExtraColdHybrid",
+     "lines": [
+      "Gain (7-11)% of Elemental Damage as Extra Cold Damage",
+      "(26-31)% increased Cast Speed"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "AlloyCastSpeedDamageAsExtraColdHybridOneHand1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "CastSpeedDamageAsExtraColdHybrid",
+     "lines": [
+      "Gain (7-11)% of Elemental Damage as Extra Cold Damage",
+      "(26-31)% increased Cast Speed"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Sword",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Axe",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Mace",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Sword",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Axe",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Mace",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Spear",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Bow",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Warstaff",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Dagger",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Crossbow",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Flail",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Talisman",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "TrapTool",
+     "mod_id": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AttributeIncreasedLocalPhysicalDamageHybrid",
+     "lines": [
+      "(15-20)% increased Physical Damage",
+      "+(7-10) to all Attributes"
+     ],
+     "tags": [],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "The_Runebinders_Alloy",
+   "name": "The Runebinder's Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 65,
+   "price_div": 0.2008,
+   "slot_mods": [
+    {
+     "slot": "Staff",
+     "mod_id": "AlloyNaturesArchon1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "ChanceToGainNaturesArchon",
+     "lines": [
+      "(25-50)% chance to gain Nature's Archon when your Plants Overgrow"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "AlloyElementalSkillLimit1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "ElementalSkillLimit",
+     "lines": [
+      "+1 to Limit for Elemental Skills"
+     ],
+     "tags": [
+      "elemental"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Sceptre",
+     "mod_id": "AlloyPuppeteerStacks1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "MaximumPuppeteerStacks",
+     "lines": [
+      "+(3-4) maximum stacks of Puppet Master"
+     ],
+     "tags": [
+      "minion"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Crossbow",
+     "mod_id": "AlloyBallistaLimit1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "AdditionalBallistaTotem",
+     "lines": [
+      "+2 to Ballista Totem Limit"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Bow",
+     "mod_id": "AlloyMarkEffect",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "MarkEffect",
+     "lines": [
+      "(40-50)% increased Effect of your Mark Skills"
+     ],
+     "tags": [],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "The_Runefathers_Alloy",
+   "name": "The Runefather's Alloy",
+   "essence_type": "",
+   "tier_class": "Alloy",
+   "tier_level": 65,
+   "price_div": 0.1264,
+   "slot_mods": [
+    {
+     "slot": "One Hand Mace",
+     "mod_id": "AlloyRetainGlory1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "ChanceToRefund40PercentGlory",
+     "lines": [
+      "(60-75)% chance for Skills to retain 40% of Glory on use"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Mace",
+     "mod_id": "AlloyRetainGlory1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "ChanceToRefund40PercentGlory",
+     "lines": [
+      "(60-75)% chance for Skills to retain 40% of Glory on use"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Warstaff",
+     "mod_id": "AlloyBellLimit1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "BellHitLimit",
+     "lines": [
+      "Tempest Bells are destroyed after an additional (4-5) Hits"
+     ],
+     "tags": [
+      "attack"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Spear",
+     "mod_id": "AlloyMeleeStrikeRange1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LocalMeleeWeaponRange",
+     "lines": [
+      "+(8-10) to Weapon Range"
+     ],
+     "tags": [
+      "attack"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Talisman",
+     "mod_id": "AlloyLightningDamageIgnites1",
+     "affix": "Suffix",
+     "level": 65,
+     "group": "LightningDamageCanIgnite",
+     "lines": [
+      "Lightning Damage from Hits also Contributes to Flammability and Ignite Magnitudes"
+     ],
+     "tags": [
+      "elemental",
+      "fire",
+      "ailment"
+     ],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Bloodbound_Essence",
+   "name": "Bloodbound Essence",
+   "essence_type": "",
+   "tier_class": "Corrupted",
+   "tier_level": 1,
+   "price_div": 1.42,
+   "slot_mods": [
+    {
+     "slot": "One Hand Sword",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Axe",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "One Hand Mace",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Sword",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Axe",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Two Hand Mace",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Spear",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Bow",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Warstaff",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Dagger",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Crossbow",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Flail",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Talisman",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "TrapTool",
+     "mod_id": "EssenceVampireCorruptedBloodWithCriticalHits1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "LocalCorruptedBloodOnCrit",
+     "lines": [
+      "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "Essence_of_the_Sanguar",
+   "name": "Essence of the Sanguar",
+   "essence_type": "",
+   "tier_class": "Corrupted",
+   "tier_level": 1,
+   "price_div": 0.7874,
+   "slot_mods": [
+    {
+     "slot": "Staff",
+     "mod_id": "EssenceVampireCorruptedBloodWithEmpoweredSpells1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "CorruptedBloodOnEmpoweredSpellHit",
+     "lines": [
+      "Empowered Spells inflict Corrupted Blood on Hit equal to (20-30)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    },
+    {
+     "slot": "Wand",
+     "mod_id": "EssenceVampireCorruptedBloodWithEmpoweredSpells1",
+     "affix": "Suffix",
+     "level": 63,
+     "group": "CorruptedBloodOnEmpoweredSpellHit",
+     "lines": [
+      "Empowered Spells inflict Corrupted Blood on Hit equal to (20-30)% of Damage Dealt"
+     ],
+     "tags": [],
+     "resolved": true
+    }
+   ]
+  },
+  {
+   "id": "PerfectInfinite",
+   "name": "Perfect Essence of the Infinite",
+   "essence_type": "",
+   "tier_class": "Perfect",
+   "tier_level": 72,
+   "slot_mods": [
+    {
+     "slot": "Amulet",
+     "mod_id": "EssencePercentStrength1",
+     "affix": "Suffix",
+     "level": 72,
+     "group": "PercentageStrength",
+     "lines": [
+      "(7-10)% increased Strength"
+     ],
+     "tags": [
+      "attribute"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Amulet",
+     "mod_id": "EssencePercentDexterity1",
+     "affix": "Suffix",
+     "level": 72,
+     "group": "PercentageDexterity",
+     "lines": [
+      "(7-10)% increased Dexterity"
+     ],
+     "tags": [
+      "attribute"
+     ],
+     "resolved": true
+    },
+    {
+     "slot": "Amulet",
+     "mod_id": "EssencePercentIntelligence1",
+     "affix": "Suffix",
+     "level": 72,
+     "group": "PercentageIntelligence",
+     "lines": [
+      "(7-10)% increased Intelligence"
+     ],
+     "tags": [
+      "attribute"
+     ],
+     "resolved": true
+    }
+   ]
+  }
+ ],
+ "essence_mods": {
+  "AttackerTakesDamage6": {
+   "level": 63,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical"
+   ]
+  },
+  "ChaosResist1": {
+   "level": 16,
+   "tags": [
+    "chaos_resistance",
+    "chaos",
+    "resistance"
+   ]
+  },
+  "ChaosResist2": {
+   "level": 30,
+   "tags": [
+    "chaos_resistance",
+    "chaos",
+    "resistance"
+   ]
+  },
+  "ChaosResist4": {
+   "level": 56,
+   "tags": [
+    "chaos_resistance",
+    "chaos",
+    "resistance"
+   ]
+  },
+  "ColdResist2": {
+   "level": 14,
+   "tags": [
+    "cold_resistance",
+    "elemental_resistance",
+    "elemental",
+    "cold",
+    "resistance"
+   ]
+  },
+  "ColdResist4": {
+   "level": 38,
+   "tags": [
+    "cold_resistance",
+    "elemental_resistance",
+    "elemental",
+    "cold",
+    "resistance"
+   ]
+  },
+  "ColdResist6": {
+   "level": 60,
+   "tags": [
+    "cold_resistance",
+    "elemental_resistance",
+    "elemental",
+    "cold",
+    "resistance"
+   ]
+  },
+  "CriticalMultiplier4": {
+   "level": 45,
+   "tags": [
+    "damage",
+    "critical"
+   ]
+  },
+  "DamageTakenGainedAsLife4_": {
+   "level": 68,
+   "tags": [
+    "resource",
+    "life"
+   ]
+  },
+  "DamageWithBows5": {
+   "level": 60,
+   "tags": [
+    "damage"
+   ]
+  },
+  "EnergyShieldRechargeRate5______": {
+   "level": 66,
+   "tags": [
+    "defences",
+    "energy_shield"
+   ]
+  },
+  "EssenceAttackSkillLevel1H1": {
+   "level": 72,
+   "tags": [
+    "attack"
+   ]
+  },
+  "EssenceAttackSkillLevel2H1": {
+   "level": 72,
+   "tags": [
+    "attack"
+   ]
+  },
+  "EssenceAuraEffect1": {
+   "level": 72,
+   "tags": [
+    "aura"
+   ]
+  },
+  "EssenceBreach": {
+   "level": 72,
+   "tags": []
+  },
+  "EssenceColdRecoupLife1": {
+   "level": 72,
+   "tags": [
+    "resource",
+    "life",
+    "elemental",
+    "cold"
+   ]
+  },
+  "EssenceCorruptForTwoEnchantments1": {
+   "level": 1,
+   "tags": []
+  },
+  "EssenceDamageasExtraCold1": {
+   "level": 72,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "cold"
+   ]
+  },
+  "EssenceDamageasExtraCold2H": {
+   "level": 72,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "cold"
+   ]
+  },
+  "EssenceDamageasExtraFire1": {
+   "level": 72,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "fire"
+   ]
+  },
+  "EssenceDamageasExtraFire2H": {
+   "level": 72,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "fire"
+   ]
+  },
+  "EssenceDamageasExtraLightning1": {
+   "level": 72,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "lightning"
+   ]
+  },
+  "EssenceDamageasExtraLightning2H": {
+   "level": 72,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "lightning"
+   ]
+  },
+  "EssenceDamageasExtraPhysical1": {
+   "level": 72,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical"
+   ]
+  },
+  "EssenceDamageasExtraPhysical2H": {
+   "level": 72,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical"
+   ]
+  },
+  "EssenceFireRecoupLife1": {
+   "level": 72,
+   "tags": [
+    "resource",
+    "life",
+    "elemental",
+    "fire"
+   ]
+  },
+  "EssenceGlobalDefences1": {
+   "level": 72,
+   "tags": [
+    "defences"
+   ]
+  },
+  "EssenceGoldDropped1": {
+   "level": 72,
+   "tags": []
+  },
+  "EssenceIncreasedLifePercent1": {
+   "level": 72,
+   "tags": [
+    "resource",
+    "life"
+   ]
+  },
+  "EssenceIncreasedManaPercent1": {
+   "level": 72,
+   "tags": [
+    "resource",
+    "mana"
+   ]
+  },
+  "EssenceLightningRecoupLife1": {
+   "level": 72,
+   "tags": [
+    "resource",
+    "life",
+    "elemental",
+    "lightning"
+   ]
+  },
+  "EssenceLocalRuneAndSoulCoreEffect1": {
+   "level": 1,
+   "tags": []
+  },
+  "EssenceManaCostReduction": {
+   "level": 72,
+   "tags": [
+    "resource",
+    "mana"
+   ]
+  },
+  "EssenceManaCostReduction2H": {
+   "level": 72,
+   "tags": [
+    "resource",
+    "mana"
+   ]
+  },
+  "EssenceOnslaughtonKill1": {
+   "level": 72,
+   "tags": [
+    "speed"
+   ]
+  },
+  "EssencePhysicalDamageTakenAsChaos1": {
+   "level": 72,
+   "tags": [
+    "physical",
+    "chaos"
+   ]
+  },
+  "EssenceReducedCriticalDamageAgainstYou1": {
+   "level": 72,
+   "tags": []
+  },
+  "EssenceSpellSkillLevel1HPrefix1": {
+   "level": 72,
+   "tags": [
+    "caster",
+    "gem"
+   ]
+  },
+  "EssenceSpellSkillLevel2HPrefix1": {
+   "level": 72,
+   "tags": [
+    "caster",
+    "gem"
+   ]
+  },
+  "FireResist2": {
+   "level": 12,
+   "tags": [
+    "elemental_resistance",
+    "fire_resistance",
+    "elemental",
+    "fire",
+    "resistance"
+   ]
+  },
+  "FireResist4": {
+   "level": 36,
+   "tags": [
+    "elemental_resistance",
+    "fire_resistance",
+    "elemental",
+    "fire",
+    "resistance"
+   ]
+  },
+  "FireResist6": {
+   "level": 60,
+   "tags": [
+    "elemental_resistance",
+    "fire_resistance",
+    "elemental",
+    "fire",
+    "resistance"
+   ]
+  },
+  "GlobalMinionSpellSkillGemLevel1": {
+   "level": 5,
+   "tags": [
+    "minion",
+    "gem"
+   ]
+  },
+  "IncreasedAccuracy7": {
+   "level": 58,
+   "tags": [
+    "attack"
+   ]
+  },
+  "IncreasedCastSpeed2": {
+   "level": 15,
+   "tags": [
+    "caster_speed",
+    "caster",
+    "speed"
+   ]
+  },
+  "IncreasedCastSpeed3": {
+   "level": 30,
+   "tags": [
+    "caster_speed",
+    "caster",
+    "speed"
+   ]
+  },
+  "IncreasedCastSpeed5": {
+   "level": 60,
+   "tags": [
+    "caster_speed",
+    "caster",
+    "speed"
+   ]
+  },
+  "IncreasedCastSpeedTwoHand2": {
+   "level": 15,
+   "tags": [
+    "caster_speed",
+    "caster",
+    "speed"
+   ]
+  },
+  "IncreasedCastSpeedTwoHand3": {
+   "level": 30,
+   "tags": [
+    "caster_speed",
+    "caster",
+    "speed"
+   ]
+  },
+  "IncreasedCastSpeedTwoHand5": {
+   "level": 60,
+   "tags": [
+    "caster_speed",
+    "caster",
+    "speed"
+   ]
+  },
+  "IncreasedLife2": {
+   "level": 6,
+   "tags": [
+    "resource",
+    "life"
+   ]
+  },
+  "IncreasedLife3": {
+   "level": 16,
+   "tags": [
+    "resource",
+    "life"
+   ]
+  },
+  "IncreasedLife6": {
+   "level": 38,
+   "tags": [
+    "resource",
+    "life"
+   ]
+  },
+  "IncreasedLife7": {
+   "level": 46,
+   "tags": [
+    "resource",
+    "life"
+   ]
+  },
+  "IncreasedLife8": {
+   "level": 54,
+   "tags": [
+    "resource",
+    "life"
+   ]
+  },
+  "IncreasedMana3": {
+   "level": 16,
+   "tags": [
+    "resource",
+    "mana"
+   ]
+  },
+  "IncreasedMana6": {
+   "level": 38,
+   "tags": [
+    "resource",
+    "mana"
+   ]
+  },
+  "IncreasedMana7": {
+   "level": 46,
+   "tags": [
+    "resource",
+    "mana"
+   ]
+  },
+  "IncreasedMana8": {
+   "level": 54,
+   "tags": [
+    "resource",
+    "mana"
+   ]
+  },
+  "ItemFoundRarityIncrease1": {
+   "level": 3,
+   "tags": [
+    "drop"
+   ]
+  },
+  "ItemFoundRarityIncrease2": {
+   "level": 24,
+   "tags": [
+    "drop"
+   ]
+  },
+  "ItemFoundRarityIncrease3": {
+   "level": 40,
+   "tags": [
+    "drop"
+   ]
+  },
+  "LightningResist2": {
+   "level": 13,
+   "tags": [
+    "elemental_resistance",
+    "lightning_resistance",
+    "elemental",
+    "lightning",
+    "resistance"
+   ]
+  },
+  "LightningResist4": {
+   "level": 37,
+   "tags": [
+    "elemental_resistance",
+    "lightning_resistance",
+    "elemental",
+    "lightning",
+    "resistance"
+   ]
+  },
+  "LightningResist6": {
+   "level": 60,
+   "tags": [
+    "elemental_resistance",
+    "lightning_resistance",
+    "elemental",
+    "lightning",
+    "resistance"
+   ]
+  },
+  "LocalAddedColdDamage2": {
+   "level": 8,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "cold",
+    "attack"
+   ]
+  },
+  "LocalAddedColdDamage5": {
+   "level": 46,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "cold",
+    "attack"
+   ]
+  },
+  "LocalAddedColdDamage7": {
+   "level": 60,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "cold",
+    "attack"
+   ]
+  },
+  "LocalAddedColdDamageTwoHand2": {
+   "level": 8,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "cold",
+    "attack"
+   ]
+  },
+  "LocalAddedColdDamageTwoHand5": {
+   "level": 46,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "cold",
+    "attack"
+   ]
+  },
+  "LocalAddedColdDamageTwoHand7": {
+   "level": 60,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "cold",
+    "attack"
+   ]
+  },
+  "LocalAddedFireDamage2": {
+   "level": 8,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "fire",
+    "attack"
+   ]
+  },
+  "LocalAddedFireDamage5": {
+   "level": 46,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "fire",
+    "attack"
+   ]
+  },
+  "LocalAddedFireDamage7": {
+   "level": 60,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "fire",
+    "attack"
+   ]
+  },
+  "LocalAddedFireDamageTwoHand2": {
+   "level": 8,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "fire",
+    "attack"
+   ]
+  },
+  "LocalAddedFireDamageTwoHand5": {
+   "level": 46,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "fire",
+    "attack"
+   ]
+  },
+  "LocalAddedFireDamageTwoHand7": {
+   "level": 60,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "fire",
+    "attack"
+   ]
+  },
+  "LocalAddedLightningDamage2": {
+   "level": 8,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "lightning",
+    "attack"
+   ]
+  },
+  "LocalAddedLightningDamage5": {
+   "level": 46,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "lightning",
+    "attack"
+   ]
+  },
+  "LocalAddedLightningDamage7": {
+   "level": 60,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "lightning",
+    "attack"
+   ]
+  },
+  "LocalAddedLightningDamageTwoHand2": {
+   "level": 8,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "lightning",
+    "attack"
+   ]
+  },
+  "LocalAddedLightningDamageTwoHand5": {
+   "level": 46,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "lightning",
+    "attack"
+   ]
+  },
+  "LocalAddedLightningDamageTwoHand7": {
+   "level": 60,
+   "tags": [
+    "elemental_damage",
+    "damage",
+    "elemental",
+    "lightning",
+    "attack"
+   ]
+  },
+  "LocalAddedPhysicalDamage2": {
+   "level": 8,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical",
+    "attack"
+   ]
+  },
+  "LocalAddedPhysicalDamage5": {
+   "level": 46,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical",
+    "attack"
+   ]
+  },
+  "LocalAddedPhysicalDamage7": {
+   "level": 60,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical",
+    "attack"
+   ]
+  },
+  "LocalAddedPhysicalDamageTwoHand2": {
+   "level": 8,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical",
+    "attack"
+   ]
+  },
+  "LocalAddedPhysicalDamageTwoHand5": {
+   "level": 46,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical",
+    "attack"
+   ]
+  },
+  "LocalAddedPhysicalDamageTwoHand7": {
+   "level": 60,
+   "tags": [
+    "physical_damage",
+    "damage",
+    "physical",
+    "attack"
+   ]
+  },
+  "LocalBlockChance2": {
+   "level": 33,
+   "tags": [
+    "block"
+   ]
+  },
+  "LocalIncreasedAccuracy3": {
+   "level": 18,
+   "tags": [
+    "attack"
+   ]
+  },
+  "LocalIncreasedAccuracy5": {
+   "level": 36,
+   "tags": [
+    "attack"
+   ]
+  },
+  "LocalIncreasedAttackSpeed2": {
+   "level": 11,
+   "tags": [
+    "attack",
+    "speed"
+   ]
+  },
+  "LocalIncreasedAttackSpeed3": {
+   "level": 22,
+   "tags": [
+    "attack",
+    "speed"
+   ]
+  },
+  "LocalIncreasedAttackSpeed4": {
+   "level": 30,
+   "tags": [
+    "attack",
+    "speed"
+   ]
+  },
+  "LocalIncreasedAttackSpeed5": {
+   "level": 37,
+   "tags": [
+    "attack",
+    "speed"
+   ]
+  },
+  "LocalIncreasedAttackSpeed7": {
+   "level": 60,
+   "tags": [
+    "attack",
+    "speed"
+   ]
+  },
+  "LocalIncreasedCriticalStrikeChance2": {
+   "level": 20,
+   "tags": [
+    "attack",
+    "critical"
+   ]
+  },
+  "LocalIncreasedCriticalStrikeChance3": {
+   "level": 30,
+   "tags": [
+    "attack",
+    "critical"
+   ]
+  },
+  "LocalIncreasedCriticalStrikeChance4": {
+   "level": 44,
+   "tags": [
+    "attack",
+    "critical"
+   ]
+  },
+  "ManaRegeneration5": {
+   "level": 55,
+   "tags": [
+    "resource",
+    "mana"
+   ]
+  },
+  "MoreSpellDamageOnFocus2": {
+   "level": 12,
+   "tags": []
+  },
+  "MoreSpellDamageOnFocus3": {
+   "level": 25,
+   "tags": []
+  },
+  "MoreSpellDamageOnFocus4": {
+   "level": 40,
+   "tags": []
+  },
+  "MoreSpellDamageOnTwoHandWeapon2": {
+   "level": 8,
+   "tags": []
+  },
+  "MoreSpellDamageOnTwoHandWeapon4": {
+   "level": 33,
+   "tags": []
+  },
+  "MoreSpellDamageOnTwoHandWeapon6": {
+   "level": 60,
+   "tags": []
+  },
+  "MoreSpellDamageOnWeapon2": {
+   "level": 8,
+   "tags": []
+  },
+  "MoreSpellDamageOnWeapon4": {
+   "level": 33,
+   "tags": []
+  },
+  "MoreSpellDamageOnWeapon6": {
+   "level": 60,
+   "tags": []
+  },
+  "MovementVelocity5": {
+   "level": 65,
+   "tags": [
+    "speed"
+   ]
+  },
+  "NearbyAlliesAllDamage2": {
+   "level": 8,
+   "tags": [
+    "damage"
+   ]
+  },
+  "NearbyAlliesAllDamage4": {
+   "level": 33,
+   "tags": [
+    "damage"
+   ]
+  },
+  "NearbyAlliesAllDamage6": {
+   "level": 60,
+   "tags": [
+    "damage"
+   ]
+  },
+  "SpellCriticalStrikeChance2": {
+   "level": 21,
+   "tags": [
+    "caster_critical",
+    "caster",
+    "critical"
+   ]
+  },
+  "SpellCriticalStrikeChance3": {
+   "level": 28,
+   "tags": [
+    "caster_critical",
+    "caster",
+    "critical"
+   ]
+  },
+  "SpellCriticalStrikeChance4": {
+   "level": 41,
+   "tags": [
+    "caster_critical",
+    "caster",
+    "critical"
+   ]
+  },
+  "SpellCriticalStrikeChanceTwoHand2": {
+   "level": 21,
+   "tags": [
+    "caster_critical",
+    "caster",
+    "critical"
+   ]
+  },
+  "SpellCriticalStrikeChanceTwoHand3": {
+   "level": 28,
+   "tags": [
+    "caster_critical",
+    "caster",
+    "critical"
+   ]
+  },
+  "SpellCriticalStrikeChanceTwoHand4": {
+   "level": 41,
+   "tags": [
+    "caster_critical",
+    "caster",
+    "critical"
+   ]
+  },
+  "StunThreshold10": {
+   "level": 72,
+   "tags": []
+  }
+ }
+}

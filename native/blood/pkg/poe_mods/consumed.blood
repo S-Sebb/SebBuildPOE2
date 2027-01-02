@@ -1,0 +1,661 @@
+// Which simulator stat consumes each game stat id.
+//
+// This is the only place that says "the simulator reads this". A key named here
+// carries the scope of its stat ("spell_damage_+%" feeds the Spell-only key), so
+// the scope is not judged again. Any stat id absent here is consumed only when
+// the grammar proves it always applies to the character. Everything else gets an
+// explicit outcome in outcomes.blood. poe_sim tests that each key really changes
+// an evaluation.
+namespace sebbuild.poe_mods
+
+// Ids of one item's own numbers, read by poe_items.finalize_item.
+pub const LOCAL_STAT_PHYS_MIN: u16 = 1u16
+pub const LOCAL_STAT_PHYS_MAX: u16 = 2u16
+pub const LOCAL_STAT_PHYS_PCT: u16 = 3u16
+pub const LOCAL_STAT_FIRE_MIN: u16 = 4u16
+pub const LOCAL_STAT_FIRE_MAX: u16 = 5u16
+pub const LOCAL_STAT_FIRE_PCT: u16 = 6u16
+pub const LOCAL_STAT_COLD_MIN: u16 = 7u16
+pub const LOCAL_STAT_COLD_MAX: u16 = 8u16
+pub const LOCAL_STAT_COLD_PCT: u16 = 9u16
+pub const LOCAL_STAT_LIGHT_MIN: u16 = 10u16
+pub const LOCAL_STAT_LIGHT_MAX: u16 = 11u16
+pub const LOCAL_STAT_LIGHT_PCT: u16 = 12u16
+pub const LOCAL_STAT_CHAOS_MIN: u16 = 13u16
+pub const LOCAL_STAT_CHAOS_MAX: u16 = 14u16
+pub const LOCAL_STAT_ELE_PCT: u16 = 15u16
+pub const LOCAL_STAT_APS_PCT: u16 = 16u16
+pub const LOCAL_STAT_CRIT_FLAT: u16 = 17u16
+pub const LOCAL_STAT_CRIT_PCT: u16 = 18u16
+pub const LOCAL_STAT_AR_FLAT: u16 = 19u16
+pub const LOCAL_STAT_AR_PCT: u16 = 20u16
+pub const LOCAL_STAT_EV_FLAT: u16 = 21u16
+pub const LOCAL_STAT_EV_PCT: u16 = 22u16
+pub const LOCAL_STAT_ES_FLAT: u16 = 23u16
+pub const LOCAL_STAT_ES_PCT: u16 = 24u16
+pub const LOCAL_STAT_BLOCK_PCT: u16 = 25u16
+pub const LOCAL_STAT_SPIRIT_FLAT: u16 = 26u16
+pub const LOCAL_STAT_NO_PHYS_DMG: u16 = 27u16
+pub const LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE: u16 = 30u16
+pub const LOCAL_STAT_ALL_ATTRS_PER_SOCKET: u16 = 31u16
+pub const LOCAL_STAT_ALL_ELE_RES_PER_SOCKET: u16 = 32u16
+pub const LOCAL_STAT_LIFE_PER_SOCKET: u16 = 33u16
+pub const LOCAL_STAT_MANA_PER_SOCKET: u16 = 34u16
+pub const LOCAL_STAT_CHAOS_RES_PER_SOCKET: u16 = 35u16
+pub const LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET: u16 = 36u16
+pub const LOCAL_STAT_LIFE_REGEN_PER_SOCKET: u16 = 37u16
+pub const LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET: u16 = 38u16
+pub const LOCAL_STAT_SPIRIT_PER_SOCKET: u16 = 39u16
+pub const LOCAL_STAT_STUN_THRESH_PER_SOCKET: u16 = 40u16
+pub const LOCAL_STAT_NO_ATTR_REQ: u16 = 41u16
+pub const LOCAL_REQ_TO_STR: u16 = 42u16
+pub const LOCAL_REQ_TO_DEX: u16 = 43u16
+pub const LOCAL_REQ_TO_INT: u16 = 44u16
+pub const LOCAL_STAT_NO_SPIRIT: u16 = 45u16
+
+struct StatRow {
+    name: str,
+    key: u16,
+    unit: f64,      // dense value = raw value * unit
+    local: bool,    // `key` is a LOCAL_* id of this item
+}
+
+fn here(name: str, key: u16) -> StatRow { StatRow { name: name.clone(), key: key, unit: 1.0, local: true } }
+
+fn glob(name: str, key: u16) -> StatRow { StatRow { name: name.clone(), key: key, unit: 1.0, local: false } }
+
+fn scaled(name: str, key: u16, unit: f64) -> StatRow { StatRow { name: name.clone(), key: key, unit: unit, local: false } }
+
+// The item's own numbers.
+fn local_rows() -> Vec<StatRow> {
+    [
+        here("local_minimum_added_physical_damage", LOCAL_STAT_PHYS_MIN), here("local_maximum_added_physical_damage", LOCAL_STAT_PHYS_MAX),
+        here("local_minimum_added_fire_damage", LOCAL_STAT_FIRE_MIN), here("local_maximum_added_fire_damage", LOCAL_STAT_FIRE_MAX),
+        here("local_minimum_added_cold_damage", LOCAL_STAT_COLD_MIN), here("local_maximum_added_cold_damage", LOCAL_STAT_COLD_MAX),
+        here("local_minimum_added_lightning_damage", LOCAL_STAT_LIGHT_MIN), here("local_maximum_added_lightning_damage", LOCAL_STAT_LIGHT_MAX),
+        here("local_minimum_added_chaos_damage", LOCAL_STAT_CHAOS_MIN), here("local_maximum_added_chaos_damage", LOCAL_STAT_CHAOS_MAX),
+        here("local_physical_damage_+%", LOCAL_STAT_PHYS_PCT), here("local_weapon_no_physical_damage", LOCAL_STAT_NO_PHYS_DMG),
+        here("local_attack_speed_+%", LOCAL_STAT_APS_PCT), here("local_critical_strike_chance_+%", LOCAL_STAT_CRIT_PCT),
+        StatRow { name: "local_critical_strike_chance", key: LOCAL_STAT_CRIT_FLAT, unit: 0.01, local: true },
+        here("local_energy_shield", LOCAL_STAT_ES_FLAT), here("local_base_physical_damage_reduction_rating", LOCAL_STAT_AR_FLAT),
+        here("local_base_evasion_rating", LOCAL_STAT_EV_FLAT), here("local_physical_damage_reduction_rating_+%", LOCAL_STAT_AR_PCT),
+        here("local_evasion_rating_+%", LOCAL_STAT_EV_PCT), here("local_energy_shield_+%", LOCAL_STAT_ES_PCT),
+        here("local_armour_and_evasion_+%", LOCAL_STAT_AR_PCT), here("local_armour_and_evasion_+%", LOCAL_STAT_EV_PCT),
+        here("local_armour_and_energy_shield_+%", LOCAL_STAT_AR_PCT), here("local_armour_and_energy_shield_+%", LOCAL_STAT_ES_PCT),
+        here("local_evasion_and_energy_shield_+%", LOCAL_STAT_EV_PCT), here("local_evasion_and_energy_shield_+%", LOCAL_STAT_ES_PCT),
+        here("local_armour_and_evasion_and_energy_shield_+%", LOCAL_STAT_AR_PCT), here("local_armour_and_evasion_and_energy_shield_+%", LOCAL_STAT_EV_PCT),
+        here("local_armour_and_evasion_and_energy_shield_+%", LOCAL_STAT_ES_PCT),
+        here("local_block_chance_+%", LOCAL_STAT_BLOCK_PCT), here("local_cannot_give_spirit", LOCAL_STAT_NO_SPIRIT),
+        here("local_no_attribute_requirements", LOCAL_STAT_NO_ATTR_REQ),
+        here("local_requirements_%_to_convert_to_strength", LOCAL_REQ_TO_STR), here("local_requirements_%_to_convert_to_dexterity", LOCAL_REQ_TO_DEX),
+        here("local_requirements_%_to_convert_to_intelligence", LOCAL_REQ_TO_INT),
+        // Multiplied by this item's filled sockets in finalize_item.
+        here("local_all_attributes_+_per_rune_or_soul_core", LOCAL_STAT_ALL_ATTRS_PER_SOCKET), here("local_resist_all_elements_+%_per_rune_or_soul_core", LOCAL_STAT_ALL_ELE_RES_PER_SOCKET),
+        here("local_base_maximum_life_+_per_rune_or_soul_core", LOCAL_STAT_LIFE_PER_SOCKET), here("local_base_maximum_mana_+_per_rune_or_soul_core", LOCAL_STAT_MANA_PER_SOCKET),
+        here("local_base_chaos_damage_resistance_%_per_rune_or_soul_core", LOCAL_STAT_CHAOS_RES_PER_SOCKET), here("local_spirit_+_per_rune_or_soul_core", LOCAL_STAT_SPIRIT_PER_SOCKET),
+        here("local_global_armour_evasion_energy_shield_+%_per_rune_or_soul_core", LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET), here("local_stun_threshold_+_per_rune_or_soul_core", LOCAL_STAT_STUN_THRESH_PER_SOCKET),
+        here("local_base_self_critical_strike_multiplier_-%_per_rune_or_soul_core", LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET),
+        StatRow { name: "local_base_life_regeneration_rate_per_minute_+_per_rune_or_soul_core", key: LOCAL_STAT_LIFE_REGEN_PER_SOCKET, unit: 1.0 / 60.0, local: true },
+        glob("local_item_found_rarity_+%_per_rune_or_soul_core", sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET),
+        // finalize_item reads these from the item and folds them into its requirements.
+        glob("local_attribute_requirements_+%", sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT),
+        glob("local_strength_requirement_+", sebbuild.poe_types.STAT_STR_REQ_FLAT), glob("local_strength_requirement_+%", sebbuild.poe_types.STAT_STR_REQ_INC_PCT),
+        glob("local_dexterity_requirement_+", sebbuild.poe_types.STAT_DEX_REQ_FLAT),
+        glob("local_intelligence_requirement_+", sebbuild.poe_types.STAT_INT_REQ_FLAT), glob("local_intelligence_requirement_+%", sebbuild.poe_types.STAT_INT_REQ_INC_PCT),
+        glob("local_socketed_items_effect_+%", sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT), glob("local_soul_core_effect_+%", sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT),
+        glob("local_rune_effect_+%", sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT),
+        // Weapon properties the simulator applies to every hit with the character's weapons.
+        glob("local_accuracy_rating", sebbuild.poe_types.STAT_ACC_FLAT), glob("local_critical_strike_multiplier_+", sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED),
+        scaled("local_life_leech_from_physical_damage_permyriad", sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 0.01),
+        scaled("local_mana_leech_from_physical_damage_permyriad", sebbuild.poe_types.STAT_PHYS_MANA_LEECH, 0.01),
+        glob("local_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS), glob("local_additional_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS),
+        glob("num_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS), glob("local_ward", sebbuild.poe_types.STAT_RUNIC_WARD_FLAT),
+        scaled("local_all_attributes_-_per_level", sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL, -1.0),
+    ]
+}
+
+// Limited to one kind of skill. The key is read only for that kind.
+fn skill_rows() -> Vec<StatRow> {
+    [
+        glob("attack_damage_+%", sebbuild.poe_types.STAT_INC_ATTACK), glob("spell_damage_+%", sebbuild.poe_types.STAT_INC_SPELL),
+        glob("melee_damage_+%", sebbuild.poe_types.STAT_INC_MELEE), glob("projectile_damage_+%", sebbuild.poe_types.STAT_INC_PROJECTILE),
+        glob("area_damage_+%", sebbuild.poe_types.STAT_INC_AREA), glob("damage_+%_with_bow_skills", sebbuild.poe_types.STAT_INC_BOW),
+        glob("damage_+%_with_herald_skills", sebbuild.poe_types.STAT_HERALD_DMG_INC), glob("channelled_skill_damage_+%", sebbuild.poe_types.STAT_INC_DMG_CHANNELLING),
+        glob("elemental_damage_with_attack_skills_+%", sebbuild.poe_types.STAT_INC_ELE_ATTACK),
+        glob("attack_minimum_added_physical_damage", sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN), glob("attack_maximum_added_physical_damage", sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX),
+        glob("attack_minimum_added_fire_damage", sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN), glob("attack_maximum_added_fire_damage", sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX),
+        glob("attack_minimum_added_cold_damage", sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN), glob("attack_maximum_added_cold_damage", sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX),
+        glob("attack_minimum_added_lightning_damage", sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN), glob("attack_maximum_added_lightning_damage", sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX),
+        glob("attack_minimum_added_chaos_damage", sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MIN), glob("attack_maximum_added_chaos_damage", sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MAX),
+        glob("non_skill_base_all_damage_%_to_gain_as_physical_with_attacks", sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS),
+        glob("non_skill_base_all_damage_%_to_gain_as_fire_with_attacks", sebbuild.poe_types.STAT_ATTACK_EXTRA_FIRE),
+        glob("non_skill_base_all_damage_%_to_gain_as_cold_with_attacks", sebbuild.poe_types.STAT_ATTACK_EXTRA_COLD),
+        glob("attack_speed_+%", sebbuild.poe_types.STAT_ATTACK_SPEED), glob("base_cast_speed_+%", sebbuild.poe_types.STAT_CAST_SPEED),
+        glob("attack_critical_strike_chance_+%", sebbuild.poe_types.STAT_ATTACK_CRIT_CHANCE_INC), glob("spell_critical_strike_chance_+%", sebbuild.poe_types.STAT_SPELL_CRIT_CHANCE_INC),
+        scaled("attack_additional_critical_strike_chance_permyriad", sebbuild.poe_types.STAT_ATTACK_BASE_CRIT_FLAT, 0.01),
+        glob("attack_critical_strike_multiplier_+", sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS), glob("base_spell_critical_strike_multiplier_+", sebbuild.poe_types.STAT_SPELL_CRIT_DMG_BONUS),
+        glob("ambushing_skill_critical_strike_chance_+%", sebbuild.poe_types.STAT_CC_AMBUSH), glob("ambushing_skill_damage_+%", sebbuild.poe_types.STAT_INC_DMG_AMBUSH),
+        glob("lose_all_rage_on_warcry_use_to_empower_1_additional_attack_per_x_rage_lost", sebbuild.poe_types.STAT_WARCRY_RAGE_PER_EMPOWER),
+        glob("local_damage_lucky_with_ambushing_skills", sebbuild.poe_types.STAT_AMBUSH_DMG_LUCKY), glob("poison_on_ambushing_hit", sebbuild.poe_types.STAT_POISON_ON_AMBUSH),
+        glob("mana_%_to_gain_as_armour", sebbuild.poe_types.STAT_MANA_AS_ARMOUR_PCT), glob("attack_maximum_added_lightning_damage_%_of_maximum_mana", sebbuild.poe_types.STAT_ATK_LIGHT_MAX_PCT_MANA),
+        scaled("life_regeneration_per_minute_per_maximum_energy_shield", sebbuild.poe_types.STAT_LIFE_REGEN_PER_ES, 1.0 / 60.0),
+        scaled("base_life_regeneration_rate_per_minute_per_10_intelligence", sebbuild.poe_types.STAT_LIFE_REGEN_PER_10_INT, 1.0 / 60.0),
+        glob("attack_area_of_effect_+%", sebbuild.poe_types.STAT_ATTACK_AOE_INC), glob("spell_area_of_effect_+%", sebbuild.poe_types.STAT_SPELL_AOE_INC),
+        scaled("base_life_leech_from_physical_attack_damage_permyriad", sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 0.01),
+        scaled("base_mana_leech_from_physical_attack_damage_permyriad", sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, 0.01),
+        glob("base_life_gain_per_target", sebbuild.poe_types.STAT_ATTACK_LIFE_ON_HIT), glob("mana_gain_per_target", sebbuild.poe_types.STAT_ATTACK_MANA_ON_HIT),
+        glob("leech_%_is_instant", sebbuild.poe_types.STAT_INSTANT_LEECH_PCT),
+        glob("base_attack_skill_cost_efficiency_+%", sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY),
+        glob("base_mana_cost_efficiency_+%_of_curse_skills", sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC), glob("curse_cast_speed_+%", sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC),
+        glob("reservation_efficiency_+%_of_herald_skills", sebbuild.poe_types.STAT_HERALD_RES_EFF), glob("reservation_efficiency_+%_of_meta_skills", sebbuild.poe_types.STAT_META_SKILL_RES_EFF),
+        scaled("total_cast_time_+_ms", sebbuild.poe_types.STAT_SPELL_TOTAL_CAST_TIME_ADD_S, 0.001),
+        glob("wand_mod_all_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_DMG_PCT), glob("staff_mod_all_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_DMG_PCT),
+        glob("foci_mod_all_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_DMG_PCT),
+        glob("wand_mod_fire_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT), glob("staff_mod_fire_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT), glob("foci_mod_fire_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT),
+        glob("wand_mod_cold_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT), glob("staff_mod_cold_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT), glob("foci_mod_cold_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT),
+        glob("wand_mod_physical_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT), glob("staff_mod_physical_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT), glob("foci_mod_physical_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT),
+        scaled("unique_quill_rain_damage_+%_final", sebbuild.poe_types.STAT_LESS_ATTACK_DMG_PCT, -1.0),
+        glob("attack_skill_gem_level_+", sebbuild.poe_types.STAT_ATTACK_GEM_LV), glob("spell_skill_gem_level_+", sebbuild.poe_types.STAT_SPELL_GEM_LV),
+        glob("melee_skill_gem_level_+", sebbuild.poe_types.STAT_MELEE_GEM_LV), glob("projectile_skill_gem_level_+", sebbuild.poe_types.STAT_PROJECTILE_GEM_LV),
+        glob("strike_skill_gem_level_+", sebbuild.poe_types.STAT_STRIKE_GEM_LV), glob("slam_skill_gem_level_+", sebbuild.poe_types.STAT_SLAM_GEM_LV),
+        glob("wind_skill_gem_level_+", sebbuild.poe_types.STAT_WIND_GEM_LV),
+        glob("herald_skill_gem_level_+", sebbuild.poe_types.STAT_HERALD_GEM_LV), glob("warcry_skill_gem_level_+", sebbuild.poe_types.STAT_WARCRY_GEM_LV),
+        glob("curse_skill_gem_level_+", sebbuild.poe_types.STAT_CURSE_GEM_LV), glob("mark_skill_gem_level_+", sebbuild.poe_types.STAT_MARK_GEM_LV),
+        glob("minion_skill_gem_level_+", sebbuild.poe_types.STAT_MINION_GEM_LV), glob("corrupted_skill_gem_level_+", sebbuild.poe_types.STAT_CORRUPTED_GEM_LV),
+        glob("elemental_skill_gem_level_+", sebbuild.poe_types.STAT_ELEMENTAL_GEM_LV), glob("corrupted_spell_skill_gem_level_+", sebbuild.poe_types.STAT_CORRUPTED_SPELL_GEM_LV),
+        glob("physical_skill_gem_level_+", sebbuild.poe_types.STAT_PHYSICAL_GEM_LV), glob("fire_skill_gem_level_+", sebbuild.poe_types.STAT_FIRE_GEM_LV),
+        glob("cold_skill_gem_level_+", sebbuild.poe_types.STAT_COLD_GEM_LV), glob("lightning_skill_gem_level_+", sebbuild.poe_types.STAT_LIGHTNING_GEM_LV),
+        glob("chaos_skill_gem_level_+", sebbuild.poe_types.STAT_CHAOS_GEM_LV),
+        glob("physical_spell_skill_gem_level_+", sebbuild.poe_types.STAT_PHYSICAL_SPELL_GEM_LV), glob("fire_spell_skill_gem_level_+", sebbuild.poe_types.STAT_FIRE_SPELL_GEM_LV),
+        glob("cold_spell_skill_gem_level_+", sebbuild.poe_types.STAT_COLD_SPELL_GEM_LV), glob("lightning_spell_skill_gem_level_+", sebbuild.poe_types.STAT_LIGHTNING_SPELL_GEM_LV),
+        glob("chaos_spell_skill_gem_level_+", sebbuild.poe_types.STAT_CHAOS_SPELL_GEM_LV),
+    ]
+}
+
+// Limited by a state the simulator evaluates, or by one piece of equipment.
+fn state_rows() -> Vec<StatRow> {
+    [
+        // Judged by the replay, poe_sim_timeline/conditional_lines.blood.
+        glob("non_skill_base_all_damage_%_to_gain_as_cold_with_skills_that_have_consumed_frenzy_charges", sebbuild.poe_types.STAT_EXTRA_COLD_CONSUMED_FRENZY),
+        glob("non_skill_base_all_damage_%_to_gain_as_fire_with_skills_that_have_consumed_frenzy_charges", sebbuild.poe_types.STAT_EXTRA_FIRE_CONSUMED_FRENZY),
+        glob("non_skill_base_all_damage_%_to_gain_as_lightning_with_skills_that_have_consumed_frenzy_charges", sebbuild.poe_types.STAT_EXTRA_LIGHT_CONSUMED_FRENZY),
+        glob("skill_speed_+%_if_consumed_frenzy_charge_in_past_8_seconds", sebbuild.poe_types.STAT_FRENZY_SPEED_8S),
+        glob("skill_speed_+%_if_consumed_frenzy_charge_recently", sebbuild.poe_types.STAT_SKILL_SPEED_FRENZY_RECENTLY),
+        glob("damage_+%_if_consumed_frenzy_charge_in_past_8_seconds", sebbuild.poe_types.STAT_FRENZY_DMG_8S),
+        glob("gain_x_rage_on_melee_hit_if_consumed_frenzy_charge_recently", sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT_FRENZY_RECENT),
+        glob("non_skill_base_all_damage_%_to_gain_as_physical_with_empowered_attacks", sebbuild.poe_types.STAT_EMPOWERED_EXTRA_PHYS_PCT),
+        glob("non_skill_base_all_damage_%_to_gain_as_cold_with_empowered_attacks", sebbuild.poe_types.STAT_EMP_EXTRA_COLD),
+        glob("non_skill_base_physical_damage_%_to_gain_as_fire_with_empowered_attacks", sebbuild.poe_types.STAT_EMP_EXTRA_PHYS_FIRE),
+        glob("opening_strike_damage_+%", sebbuild.poe_types.STAT_TREE_STAT_OPENING_BLOW_DMG),
+        glob("opening_strike_critical_strike_chance_+%", sebbuild.poe_types.STAT_OPENING_CRIT_INC),
+        glob("opening_strike_critical_damage_bonus_+", sebbuild.poe_types.STAT_OPENING_BLOW_CRIT_MULTI),
+        glob("base_intimidate_effect_+%", sebbuild.poe_types.STAT_INTIMIDATE_EFFECT_INC),
+        glob("max_rage_+_if_glory_skill_used_in_last_20_seconds", sebbuild.poe_types.STAT_MAX_RAGE_AFTER_GLORY),
+        glob("%_attack_damage_per_glory_consumed_for_6_seconds_up_to_100", sebbuild.poe_types.STAT_ATK_DMG_PER_GLORY),
+        glob("glory_generation_+%", sebbuild.poe_types.STAT_GLORY_GEN_INC),
+        glob("glory_generation_+%_for_banners", sebbuild.poe_types.STAT_BANNER_GLORY_GEN_INC),
+        glob("chance_to_not_consume_glory_%", sebbuild.poe_types.STAT_GLORY_KEEP_CHANCE),
+        scaled("gain_X_glory_every_2_seconds_per_rare_unique_monster_in_presence", sebbuild.poe_types.STAT_TREE_STAT_GLORY_PER_S_RARE_UNIQUE, 0.5),
+        glob("damage_+%_if_triggered_skill_recently", sebbuild.poe_types.STAT_DMG_TRIGGERED_RECENTLY),
+        glob("attack_damage_+%_for_4_seconds_on_cast", sebbuild.poe_types.STAT_ATK_DMG_CAST_RECENTLY),
+        glob("critical_strike_multiplier_+_if_gained_power_charge_recently", sebbuild.poe_types.STAT_CRIT_DMG_POWER_RECENTLY),
+        scaled("recover_%_life_per_minute_while_you_have_picked_up_a_remnant_recently", sebbuild.poe_types.STAT_LIFE_REGEN_PCT_REMNANT, 1.0 / 60.0),
+        scaled("recover_%_mana_per_minute_while_you_have_picked_up_a_remnant_recently", sebbuild.poe_types.STAT_MANA_REGEN_PCT_REMNANT, 1.0 / 60.0),
+        glob("attack_speed_+%_per_enemy_in_close_range", sebbuild.poe_types.STAT_AS_PER_ENEMY_WITHIN_2M),
+        glob("surrounded_area_of_effect_+%", sebbuild.poe_types.STAT_SURROUNDED_AREA_INC),
+        glob("gain_max_rage_on_rage_gain_from_hit_%_chance", sebbuild.poe_types.STAT_FULL_RAGE_ON_HIT_CHANCE),
+        glob("on_banner_expiry_recover_%_of_required_glory", sebbuild.poe_types.STAT_BANNER_EXPIRY_GLORY_PCT),
+        glob("banner_duration_+%", sebbuild.poe_types.STAT_BANNER_DURATION_INC),
+        glob("culling_strike_threshold_+%_vs_rare_or_unique_monsters", sebbuild.poe_types.STAT_CULL_THRESHOLD_RARE_UNIQUE_INC),
+        scaled("melee_range_+", sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M, 0.1),
+        scaled("melee_range_+_with_sword", sebbuild.poe_types.STAT_MELEE_RANGE_SWORD_M, 0.1),
+        scaled("melee_range_+_with_two_handed", sebbuild.poe_types.STAT_MELEE_RANGE_TWO_HAND_M, 0.1),
+        glob("archon_delay_expires_x%_faster", sebbuild.poe_types.STAT_ARCHON_FASTER_RECOVERY),
+        glob("archon_duration_+%", sebbuild.poe_types.STAT_ARCHON_DURATION_INC),
+        glob("archon_effect_on_you_+%", sebbuild.poe_types.STAT_ARCHON_EFFECT_INC),
+        glob("archon_grants_base_critical_strike_multiplier_+", sebbuild.poe_types.STAT_ARCHON_CRIT_DMG),
+        glob("archon_no_recovery_period", sebbuild.poe_types.STAT_ARCHON_NO_RECOVERY),
+        scaled("archon_effect_on_you_+%_final_from_passive", sebbuild.poe_types.STAT_TREE_STAT_ARCHON_LESS_EFFECT, -1.0),
+        glob("attack_damage_+%_while_surrounded", sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED), glob("attack_damage_+%_vs_rare_or_unique_enemy", sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE),
+        glob("attack_damage_+%_when_on_low_life", sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE), glob("empowered_attack_damage_+%", sebbuild.poe_types.STAT_INC_EMPOWERED),
+        glob("damage_+%_vs_immobilised_enemies", sebbuild.poe_types.STAT_INC_DMG_VS_IMMOBILISED), glob("damage_+%_while_leeching", sebbuild.poe_types.STAT_INC_DMG_WHILE_LEECHING), glob("attack_speed_+%_while_leeching", sebbuild.poe_types.STAT_INC_AS_WHILE_LEECHING),
+        glob("evasion_+%_if_hit_recently", sebbuild.poe_types.STAT_EV_HIT_RECENTLY), scaled("life_regeneration_rate_per_minute_%_while_surrounded", sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED, 1.0 / 60.0),
+        // Bosses are in your Presence. Ordinary packs are not assumed to be.
+        glob("hit_damage_+%_against_enemies_in_presence", sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS), glob("critical_strikes_ignore_lightning_resistance", sebbuild.poe_types.STAT_CRIT_IGNORES_LIGHT_RES),
+        glob("damage_+%_per_15_strength", sebbuild.poe_types.STAT_INC_DMG_PER_15_STR),
+        glob("non_skill_all_damage_%_to_gain_as_fire_+_per_1%_attack_block_chance", sebbuild.poe_types.STAT_FIRE_EXTRA_PER_BLOCK_PCT),
+        scaled("non_skill_all_damage_%_to_gain_as_fire_+_per_2%_attack_block_chance", sebbuild.poe_types.STAT_FIRE_EXTRA_PER_BLOCK_PCT, 0.5),
+        glob("movement_velocity_+%_when_on_full_life", sebbuild.poe_types.STAT_MOVE_SPEED_FULL_LIFE_PCT), glob("evasion_rating_+%_when_on_full_life", sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT),
+        glob("evasion_rating_+%_when_on_low_life", sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT),
+        glob("life_regeneration_rate_+%_while_moving", sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING), glob("mana_regeneration_rate_+%_while_stationary", sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY),
+        glob("base_mana_cost_efficiency_+%_while_on_low_mana", sebbuild.poe_types.STAT_MANA_COST_EFF_LOW_MANA),
+        glob("maximum_energy_shield_from_body_armour_+%", sebbuild.poe_types.STAT_BODY_ES_PCT), glob("body_armour_evasion_rating_+%", sebbuild.poe_types.STAT_BODY_EV_PCT),
+        glob("body_armour_+%", sebbuild.poe_types.STAT_BODY_ARMOUR_PCT), glob("energy_shield_from_focus_+%", sebbuild.poe_types.STAT_FOCUS_ES_PCT),
+        glob("skill_speed_+%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_INC_SKILL_SPEED_PER_CORRUPTED), glob("spirit_+%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_INC_SPIRIT_PER_CORRUPTED),
+        glob("base_chaos_damage_resistance_%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_CHAOS_RES_PER_CORRUPTED),
+        glob("non_skill_base_all_damage_%_to_gain_as_random_element_per_socketed_rune", sebbuild.poe_types.STAT_EXTRA_RANDOM_ELE_PER_RUNE),
+        scaled("required_enemies_to_be_considered_surrounded_offset", sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, -1.0),
+        // Ingenuity.txt:176-179 & Yoke of Suffering.
+        glob("equipped_ring1_effect_of_bonuses_+%", sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT),
+        glob("equipped_ring2_effect_of_bonuses_+%", sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT),
+        glob("elemental_ailment_types_apply_damage_taken_+%", sebbuild.poe_types.STAT_YOKE_INC_DMG_PER_AILMENT),
+        // Temporalis.txt and Original_Sin.txt. The only conversion of this kind is 100%.
+        scaled("unique_cooldown_modifier_ms", sebbuild.poe_types.STAT_FLAT_CD_S, 0.001),
+        scaled("non_skill_base_elemental_damage_%_to_convert_to_chaos", sebbuild.poe_types.STAT_ELE_TO_CHAOS_100, 0.01),
+        glob("enemies_in_presence_have_no_elemental_resistances", sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG), glob("enemies_in_presence_are_intimidated", sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG),
+        // Partial chances on kill are not modelled; 100% reads as the plain sentence.
+        scaled("chance_to_intimidate_enemies_in_presence_on_killing_blow_%", sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, 0.01),
+    ]
+}
+
+// Always true for the character, in words the sentence grammar does not read.
+fn character_rows() -> Vec<StatRow> {
+    [
+        glob("non_skill_base_all_damage_%_to_gain_as_cold_fire_lightning", sebbuild.poe_types.STAT_EXTRA_FIRE_ALL), glob("non_skill_base_all_damage_%_to_gain_as_cold_fire_lightning", sebbuild.poe_types.STAT_EXTRA_COLD_ALL),
+        glob("non_skill_base_all_damage_%_to_gain_as_cold_fire_lightning", sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL),
+        // Caged_Mammoth.txt:135-140,209-223.
+        glob("hand_wraps_evasion_rating_and_energy_shield_+%_final", sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT), glob("hand_wraps_evasion_rating_and_energy_shield_+%_final", sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT),
+        // An average over three equally likely elements.
+        scaled("non_skill_base_all_damage_%_to_gain_as_random_element", sebbuild.poe_types.STAT_EXTRA_FIRE, 1.0 / 3.0),
+        scaled("non_skill_base_all_damage_%_to_gain_as_random_element", sebbuild.poe_types.STAT_EXTRA_COLD, 1.0 / 3.0),
+        scaled("non_skill_base_all_damage_%_to_gain_as_random_element", sebbuild.poe_types.STAT_EXTRA_LIGHT, 1.0 / 3.0),
+        glob("base_self_critical_strike_multiplier_-%", sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN), glob("base_skill_cost_life_instead_of_mana_%", sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_PCT),
+        glob("base_block_%_damage_taken", sebbuild.poe_types.STAT_BLOCK_DMG_TAKEN_PCT), glob("additional_block_%", sebbuild.poe_types.STAT_BLOCK_PCT),
+        glob("flask_recovery_amount_%_to_recover_instantly", sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT),
+        scaled("flask_charges_used_+%", sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED, -1.0), scaled("charm_charges_used_+%", sebbuild.poe_types.STAT_CHARM_CHARGES_USED_RED, -1.0),
+        scaled("generate_x_charges_for_charms_per_minute", sebbuild.poe_types.STAT_CHARM_CHARGES_PER_SECOND, 1.0 / 60.0),
+        scaled("generate_x_charges_for_any_flask_per_minute", sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND, 1.0 / 60.0),
+        scaled("generate_x_charges_for_life_flasks_per_minute", sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S, 1.0 / 60.0),
+        scaled("generate_x_charges_for_mana_flasks_per_minute", sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S, 1.0 / 60.0),
+        glob("flask_duration_+%", sebbuild.poe_types.STAT_FLASK_DURATION_INC),
+        scaled("life_degeneration_%_per_minute_not_in_grace", sebbuild.poe_types.STAT_EX_SELF_LIFE_DEGEN_PCT_S, 1.0 / 60.0),
+        scaled("maximum_life_%_lost_on_kill", sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, -1.0), glob("recover_%_maximum_life_on_kill", sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT),
+        // Into_the_Breach.txt carries the tag Remnant: its Flames are the Remnants simulated.
+        glob("remnant_pickup_range_+%", sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC), glob("remnant_effect_+%", sebbuild.poe_types.STAT_REMNANT_EFFECT_INC),
+        glob("created_remnants_have_%_chance_to_duplicate_pick_up_results", sebbuild.poe_types.STAT_REMNANT_TWICE_CHANCE),
+        glob("chance_%_to_create_additional_remnant", sebbuild.poe_types.STAT_EXTRA_REMNANT_CHANCE), glob("remnant_recover_%_mana_on_pickup", sebbuild.poe_types.STAT_MANA_ON_REMNANT_PCT),
+        glob("recover_%_maximum_mana_on_kill", sebbuild.poe_types.STAT_MANA_ON_KILL_PCT), glob("energy_shield_delay_-%", sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START),
+        glob("life_gained_on_block", sebbuild.poe_types.STAT_LIFE_ON_BLOCK), glob("recover_X_life_on_block", sebbuild.poe_types.STAT_LIFE_ON_BLOCK),
+        glob("recover_%_of_maximum_life_on_block", sebbuild.poe_types.STAT_LIFE_PCT_ON_BLOCK), glob("mana_gained_on_block", sebbuild.poe_types.STAT_MANA_ON_BLOCK),
+        glob("energy_shield_gained_on_block", sebbuild.poe_types.STAT_ES_ON_BLOCK), glob("recoup_%_elemental_damage_as_energy_shield", sebbuild.poe_types.STAT_ELE_RECOUP_ES_PCT),
+        glob("life_recoup_also_applies_to_energy_shield", sebbuild.poe_types.STAT_LIFE_RECOUP_ALSO_ES), glob("double_armour_effect", sebbuild.poe_types.STAT_DEFEND_DOUBLE_ARMOUR),
+        glob("defend_with_%_armour_while_you_have_energy_shield", sebbuild.poe_types.STAT_DEFEND_WITH_ES_PCT), scaled("damage_taken_+%_if_not_hit_recently_final", sebbuild.poe_types.STAT_LESS_TAKEN_NOT_HIT_RECENTLY, -1.0),
+        scaled("life_regeneration_rate_per_minute_%_if_have_been_hit_recently", sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY, 1.0 / 60.0),
+        glob("base_damage_%_deflected", sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT), glob("base_deflection_rating_%_of_armour", sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT),
+        glob("maximum_life_%_to_convert_to_maximum_energy_shield", sebbuild.poe_types.STAT_LIFE_TO_ES_CONV_PCT),
+        glob("maximum_life_%_to_gain_as_maximum_energy_shield", sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT), glob("mana_%_to_gain_as_energy_shield", sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT),
+        glob("armour_and_evasion_rating_+", sebbuild.poe_types.STAT_ARMOUR_FLAT), glob("armour_and_evasion_rating_+", sebbuild.poe_types.STAT_EVASION_FLAT),
+        glob("life_and_mana_regeneration_rate_+%", sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE), glob("life_and_mana_regeneration_rate_+%", sebbuild.poe_types.STAT_MANA_REGEN_PCT),
+        glob("physical_damage_taken_%_as_fire", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE), glob("physical_damage_taken_%_as_cold", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_COLD),
+        glob("physical_damage_taken_%_as_lightning", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT), glob("physical_damage_taken_%_as_chaos", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS),
+        glob("avoid_physical_damage_%", sebbuild.poe_types.STAT_AVOID_PHYS_HIT_PCT), glob("avoid_fire_damage_%", sebbuild.poe_types.STAT_AVOID_FIRE_HIT_PCT),
+        glob("avoid_cold_damage_%", sebbuild.poe_types.STAT_AVOID_COLD_HIT_PCT), glob("avoid_lightning_damage_%", sebbuild.poe_types.STAT_AVOID_LIGHT_HIT_PCT),
+        glob("avoid_chaos_damage_%", sebbuild.poe_types.STAT_AVOID_CHAOS_HIT_PCT),
+        glob("immune_to_bleeding", sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING), glob("cannot_be_poisoned", sebbuild.poe_types.STAT_IMMUNE_TO_POISON), glob("immune_to_poison", sebbuild.poe_types.STAT_IMMUNE_TO_POISON),
+        glob("receive_bleeding_chance_%_when_hit", sebbuild.poe_types.STAT_SELF_BLEED_CHANCE), glob("chance_to_be_poisoned_%", sebbuild.poe_types.STAT_SELF_POISON_CHANCE),
+        scaled("self_bleed_duration_+%", sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT, -1.0), scaled("self_poison_duration_+%", sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT, -1.0),
+        glob("base_self_ignite_duration_-%", sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT), glob("self_ignite_duration_-%", sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT),
+        glob("self_elemental_status_duration_-%", sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT),
+        scaled("base_bleeding_magnitude_+%_on_self", sebbuild.poe_types.STAT_REDUCED_BLEED_MAG_ON_YOU, -1.0), scaled("ignite_effect_on_self_+%", sebbuild.poe_types.STAT_TREE_STAT_IGNITE_ON_YOU_RED, -1.0),
+        glob("add_%_maximum_energy_shield_to_ailment_threshold", sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD),
+        glob("unique_body_armour_unfaltering_faith_damage_over_time_does_not_bypass_energy_shield", sebbuild.poe_types.STAT_DOT_SPENDS_ES),
+        scaled("base_armour_applies_to_lightning_damage", sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, 100.0),
+        // Flags.
+        glob("spirit_does_not_exist", sebbuild.poe_types.STAT_NO_SPIRIT), glob("cannot_have_current_energy_shield", sebbuild.poe_types.STAT_EX_CANNOT_HAVE_ES_FLAG),
+        glob("base_cannot_evade", sebbuild.poe_types.STAT_EX_CANNOT_EVADE_FLAG), glob("no_life_regeneration", sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG),
+        glob("your_elemental_resistances_do_not_exist", sebbuild.poe_types.STAT_NO_FIRE_RES), glob("your_elemental_resistances_do_not_exist", sebbuild.poe_types.STAT_NO_COLD_RES), glob("your_elemental_resistances_do_not_exist", sebbuild.poe_types.STAT_NO_LIGHT_RES),
+        glob("your_lightning_resistance_does_not_exist", sebbuild.poe_types.STAT_NO_LIGHT_RES), glob("zero_chaos_resistance", sebbuild.poe_types.STAT_NO_CHAOS_RES), glob("physical_damage_is_lucky", sebbuild.poe_types.STAT_PHYS_DMG_LUCKY),
+        glob("regenerate_energy_shield_instead_of_life", sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES), glob("critical_strike_chance_cannot_be_rerolled", sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT),
+        glob("global_equipment_no_attribute_requirements", sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ), glob("global_skill_gems_no_attribute_requirements", sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ),
+        glob("critical_strikes_ignore_elemental_resistances", sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES),
+        glob("attack_hits_eventually_crit_with_critical_strike_multiplier_+%_final_per_failed_roll", sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS),
+        // Drawbacks.
+        glob("no_critical_strike_multiplier", sebbuild.poe_types.STAT_NO_CRIT_DMG_BONUS), glob("local_no_critical_strike_multiplier", sebbuild.poe_types.STAT_WEAPON_NO_CRIT_DMG_BONUS),
+        scaled("critical_strike_multiplier_is_250", sebbuild.poe_types.STAT_CRIT_DMG_BONUS_FIXED_PCT, 250.0),
+        glob("deal_no_elemental_damage", sebbuild.poe_types.STAT_DEAL_NO_ELE_DMG), glob("cannot_use_warcries", sebbuild.poe_types.STAT_CANNOT_USE_WARCRIES), glob("local_cannot_be_thrown", sebbuild.poe_types.STAT_CANNOT_USE_PROJ_ATTACKS),
+        glob("local_can_only_be_wielded_in_main_hand", sebbuild.poe_types.STAT_MAIN_HAND_ONLY), glob("maximum_chance_to_evade_is_50%", sebbuild.poe_types.STAT_EVADE_CHANCE_CAP_50),
+        scaled("override_weapon_base_critical_strike_chance", sebbuild.poe_types.STAT_WEAPON_BASE_CRIT_SET_PCT, 0.01),
+        glob("enemies_in_presence_physical_damage_%_to_gain_as_fire", sebbuild.poe_types.STAT_ENEMY_PHYS_AS_EXTRA_FIRE_PCT), glob("enemies_in_presence_non_skill_base_all_damage_%_to_gain_as_chaos", sebbuild.poe_types.STAT_ENEMY_EXTRA_CHAOS_PCT),
+        glob("cannot_inflict_elemental_ailments", sebbuild.poe_types.STAT_NO_ELE_AILMENTS), glob("unique_fire_damage_shocks", sebbuild.poe_types.STAT_NO_ELE_AILMENTS),
+        glob("unique_cold_damage_ignites", sebbuild.poe_types.STAT_NO_ELE_AILMENTS), glob("unique_lightning_damage_freezes", sebbuild.poe_types.STAT_NO_ELE_AILMENTS),
+        glob("unique_dagger_freeze_duration_+%_final", sebbuild.poe_types.STAT_FREEZE_DURATION_MORE_PCT),
+        glob("base_life_flasks_do_not_recover_life", sebbuild.poe_types.STAT_NO_LIFE_FLASK_RECOVERY), glob("life_flasks_do_not_recover_life", sebbuild.poe_types.STAT_NO_LIFE_FLASK_RECOVERY),
+        // Reverie's flasks work differently; nothing is credited for them.
+        glob("non_unique_life_flasks_always_applied_with_no_instant_recovery_only_to_you", sebbuild.poe_types.STAT_NO_LIFE_FLASK_RECOVERY),
+        glob("unique_take_damage_equal_to_%_of_maximum_life_inflicting_blood_loss_when_you_use_an_attack", sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_LIFE),
+        scaled("keystone_pain_attunement", sebbuild.poe_types.STAT_TREE_STAT_ENEMY_CRIT_DMG_MORE_PCT, 50.0),
+        glob("lose_x_life_when_you_use_skill", sebbuild.poe_types.STAT_LIFE_LOST_PER_SKILL_USE), glob("keystone_chaos_incarnate", sebbuild.poe_types.STAT_ATTACK_DMG_TO_CHAOS),
+        glob("base_skill_gain_life_cost_%_of_mana_cost", sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT),
+        // Counted as Life spent in full, before any mitigation of that damage.
+        glob("skills_deal_you_x%_of_mana_cost_as_physical_damage", sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT),
+        glob("attacks_base_mana_cost_+_%_of_maximum_mana", sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_MANA), glob("base_life_cost_+_with_non_channelling_spells_%_maximum_life", sebbuild.poe_types.STAT_SPELL_COST_PCT_MAX_LIFE),
+        glob("spells_cost_life_instead_of_mana_%", sebbuild.poe_types.STAT_SPELL_MANA_COST_TO_LIFE_PCT),
+        glob("skills_from_corrupted_gems_cost_life_instead_of_%_mana_cost", sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_CORRUPTED),
+        // Keywords.txt:3531-3545. Iron Grip's own bonus, Projectile Attack damage, is not credited.
+        glob("keystone_iron_grip", sebbuild.poe_types.STAT_NO_STR_LIFE), glob("keystone_iron_will", sebbuild.poe_types.STAT_NO_STR_LIFE), glob("keystone_iron_will", sebbuild.poe_types.STAT_SPELL_DMG_PER_2_STR),
+        glob("unique_body_armour_maximum_energy_shield_override_is_%_of_strength", sebbuild.poe_types.STAT_ES_IS_PCT_OF_STR), glob("converts_all_armour_to_evasion_rating", sebbuild.poe_types.STAT_ARMOUR_TO_EVASION_ALL),
+        glob("life_recovery_from_regeneration_is_not_applied", sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG), scaled("global_item_attribute_requirements_+%", sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT, -1.0),
+        glob("base_life_gained_on_enemy_death", sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT), glob("ignite_shock_chill_duration_+%", sebbuild.poe_types.STAT_IGNITE_DUR_INC),
+        glob("ignite_shock_chill_duration_+%", sebbuild.poe_types.STAT_SHOCK_DURATION_INC), glob("shock_duration_+%", sebbuild.poe_types.STAT_SHOCK_DURATION_INC),
+        // A 100% less multiplier. No roll can offset it, so it outweighs every increase.
+        scaled("coil_of_undoing_curse_magnitude_+%_final", sebbuild.poe_types.STAT_CURSE_MAG_INC, 1000.0),
+        // Keywords.txt:1572-1579: Dark Whispers cost Life, Mana and Energy Shield when they
+        // expire. They come only from Cursed enemies, so legality refuses Curse skills.
+        // A constant drain would be wrong: it keeps Leech running and so helps some builds.
+        glob("gain_dark_whispers_every_second_there_is_a_cursed_enemy_in_presence", sebbuild.poe_types.STAT_DARK_WHISPERS_ON_CURSE),
+        // "N% less", kept as a positive loss.
+        scaled("vivisection_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0), scaled("maximum_life_+%_final_from_caster_weapon_runic_ward_socketable", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0),
+        scaled("titan_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0), scaled("unique_jewel_reserved_blood_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0),
+        scaled("life_regeneration_rate_+%_final_from_zerips_serape", sebbuild.poe_types.STAT_LESS_LIFE_REGEN_RATE_PCT, -1.0),
+        // Other actors. Listed, and never read for the player.
+        glob("minion_maximum_life_+%", sebbuild.poe_types.STAT_MINION_INC_LIFE), glob("minion_damage_+%", sebbuild.poe_types.STAT_MINION_INC_DMG),
+        glob("minion_chaos_resistance_%", sebbuild.poe_types.STAT_MINION_CHAOS_RES), glob("minion_elemental_resistance_%", sebbuild.poe_types.STAT_MINION_ALL_ELE_RES),
+        glob("minion_movement_speed_+%", sebbuild.poe_types.STAT_MINION_INC_MS), glob("minion_additional_physical_damage_reduction_%", sebbuild.poe_types.STAT_MINION_PDR_PCT),
+        scaled("minion_life_regeneration_rate_per_minute_%", sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT, 1.0 / 60.0),
+        glob("minion_resummon_speed_+%", sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC),
+        glob("companion_maximum_life_+%", sebbuild.poe_types.STAT_COMPANION_INC_LIFE), glob("companion_elemental_resistance_%", sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES),
+        glob("companion_movement_speed_%", sebbuild.poe_types.STAT_COMPANION_INC_MS),
+    ]
+}
+
+// Benefits seen on gear only, read from real state or plain totals.
+fn gear_benefit_rows() -> Vec<StatRow> {
+    [
+        glob("local_life_gain_per_target", sebbuild.poe_types.STAT_WEAPON_LIFE_ON_HIT), glob("local_gain_X_rage_on_hit", sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT),
+        glob("local_elemental_penetration_%", sebbuild.poe_types.STAT_WEAPON_ELE_PEN), glob("local_poison_on_hit_%", sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE),
+        glob("chance_to_poison_on_hit_with_attacks_%", sebbuild.poe_types.STAT_POISON_CHANCE_PCT), glob("local_chance_to_bleed_on_hit_%", sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE),
+        glob("local_apply_X_armour_break_on_hit", sebbuild.poe_types.STAT_WEAPON_ARMOUR_BREAK), glob("base_chance_to_inflict_bleeding_%", sebbuild.poe_types.STAT_BLEED_CHANCE_PCT),
+        glob("minimum_added_fire_damage_vs_ignited_enemies", sebbuild.poe_types.STAT_FLAT_FIRE_VS_IGNITED_MIN),
+        glob("maximum_added_fire_damage_vs_ignited_enemies", sebbuild.poe_types.STAT_FLAT_FIRE_VS_IGNITED_MAX),
+        glob("minimum_added_cold_damage_vs_chilled_enemies", sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MIN),
+        glob("maximum_added_cold_damage_vs_chilled_enemies", sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MAX),
+        glob("global_minimum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MIN),
+        glob("global_maximum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MAX),
+        glob("base_curse_duration_+%", sebbuild.poe_types.STAT_CURSE_DURATION_INC),
+        glob("cold_damage_can_ignite", sebbuild.poe_types.STAT_COLD_ALSO_IGNITES),
+        // Ryslatha's Coil. The belt's own rolls.
+        glob("unique_ryslathas_coil_maximum_physical_attack_damage_+%_final", sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT),
+        scaled("unique_ryslathas_coil_minimum_physical_attack_damage_+%_final", sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT, -1.0),
+        glob("ignite_chance_+%", sebbuild.poe_types.STAT_FLAMMABILITY_MAG_INC), glob("base_ignite_effect_+%", sebbuild.poe_types.STAT_IGNITE_MAG_INC), glob("ailment_effect_+%", sebbuild.poe_types.STAT_AILMENT_MAG_INC),
+        glob("base_damaging_ailment_effect_+%", sebbuild.poe_types.STAT_DAMAGING_AILMENT_MAG_INC), glob("damaging_ailment_duration_+%", sebbuild.poe_types.STAT_DAMAGING_AILMENT_DUR_INC),
+        glob("ailment_chance_+%", sebbuild.poe_types.STAT_AILMENT_CHANCE_INC), glob("damaging_ailments_deal_damage_+%_faster", sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT), glob("faster_burn_%", sebbuild.poe_types.STAT_IGNITE_FASTER_PCT),
+        glob("damage_+%_per_enemy_elemental_ailment", sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),
+        glob("damage_+%_against_enemies_with_fully_broken_armour", sebbuild.poe_types.STAT_INC_DMG_VS_BROKEN_ARMOUR),
+        glob("damage_+%_to_rare_and_unique_enemies", sebbuild.poe_types.STAT_DMG_VS_RARE_UNIQUE), glob("damage_+%_when_on_low_life", sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE),
+        glob("attack_damage_+%_vs_maimed_enemies", sebbuild.poe_types.STAT_INC_DMG_VS_MAIMED), glob("number_of_additional_poison_stacks", sebbuild.poe_types.STAT_MAX_POISONS),
+        glob("chance_to_gain_1_more_frenzy_charge_%", sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT),
+        // Uniques, augments and weapon affixes.
+        scaled("onslaught_buff_duration_on_kill_ms", sebbuild.poe_types.STAT_KILL_ONSLAUGHT_S, 0.001),
+        glob("local_chance_to_gain_onslaught_on_killing_blow_%", sebbuild.poe_types.STAT_WEAPON_KILL_ONSLAUGHT_CHANCE), glob("base_should_have_onslaught_from_stat", sebbuild.poe_types.STAT_HAS_ONSLAUGHT),
+        glob("local_+%_weapon_range", sebbuild.poe_types.STAT_WEAPON_RANGE_PCT), scaled("melee_range_+_with_dagger", sebbuild.poe_types.STAT_MELEE_RANGE_DAGGER_M, 0.1),
+        scaled("elemental_penetration_can_go_down_to_override", sebbuild.poe_types.STAT_ELE_PEN_FLOOR_PCT, -50.0),
+        glob("global_chance_to_blind_on_hit_%", sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT), glob("local_chance_to_blind_on_hit_%", sebbuild.poe_types.STAT_WEAPON_BLIND_CHANCE),
+        glob("blind_effect_+%", sebbuild.poe_types.STAT_BLIND_EFFECT_INC), glob("enemies_in_presence_are_blinded", sebbuild.poe_types.STAT_BLIND_PRESENCE),
+        glob("enemies_in_presence_are_blinded_by_the_wendigo", sebbuild.poe_types.STAT_BLIND_PRESENCE), glob("blind_chilled_enemies_on_hit_%", sebbuild.poe_types.STAT_BLIND_CHILLED),
+        glob("blind_on_poison_inflicted", sebbuild.poe_types.STAT_BLIND_POISONED), glob("warcries_inflict_blind", sebbuild.poe_types.STAT_WARCRIES_BLIND),
+        glob("chill_duration_+%", sebbuild.poe_types.STAT_CHILL_DUR_INC), glob("ignite_shock_chill_duration_+%", sebbuild.poe_types.STAT_CHILL_DUR_INC),
+        glob("chill_effect_+%", sebbuild.poe_types.STAT_CHILL_MAG_INC), glob("base_debuff_slow_magnitude_+%", sebbuild.poe_types.STAT_SLOW_MAG_INC),
+        glob("enemies_you_pin_are_pacified", sebbuild.poe_types.STAT_PINNED_CANNOT_ACT), scaled("intimidate_enemy_on_block_for_duration_ms", sebbuild.poe_types.STAT_INTIMIDATE_BLOCKED_S, 0.001),
+        glob("intimidate_enemies_for_X_seconds_when_they_hit_you", sebbuild.poe_types.STAT_INTIMIDATE_WHO_HITS),
+        glob("enemies_blinded_by_you_cannot_inflict_damaging_ailments", sebbuild.poe_types.STAT_BLINDED_NO_AILMENTS),
+        glob("chance_to_intimidate_on_hit_%", sebbuild.poe_types.STAT_INTIMIDATE_CHANCE), glob("local_chance_to_intimidate_on_hit_%", sebbuild.poe_types.STAT_WEAPON_INTIMIDATE_CHANCE),
+        glob("local_minimum_added_cold_damage_per_player_level", sebbuild.poe_types.STAT_WEAPON_COLD_PER_LEVEL_MIN), glob("local_maximum_added_cold_damage_per_player_level", sebbuild.poe_types.STAT_WEAPON_COLD_PER_LEVEL_MAX),
+        glob("local_cold_penetration_%_vs_frozen_enemies", sebbuild.poe_types.STAT_COLD_PEN_VS_FROZEN),
+        glob("enemies_in_presence_gain_critical_weakness_every_second_for_seconds", sebbuild.poe_types.STAT_CRIT_WEAKNESS_PRESENCE_S),
+        glob("unique_damage_+%_vs_rare_or_unique_enemy_per_second_ever_in_presence_up_to_max", sebbuild.poe_types.STAT_PRESENCE_DMG_PER_S),
+        glob("enemies_in_presence_have_fire_resistance_%", sebbuild.poe_types.STAT_ENEMY_FIRE_RES_PRESENCE),
+        glob("sword_skill_gem_level_+", sebbuild.poe_types.STAT_SWORD_GEM_LV), glob("additive_spell_damage_modifiers_apply_to_attack_damage", sebbuild.poe_types.STAT_SPELL_DMG_TO_ATTACKS),
+        glob("local_hits_with_this_weapon_inflict_X_impales", sebbuild.poe_types.STAT_WEAPON_IMPALES), glob("local_hits_with_this_weapon_inflict_X_impales_against_frozen_enemies", sebbuild.poe_types.STAT_WEAPON_IMPALES_FROZEN),
+        glob("inflict_impale_X_times_on_critical_hit", sebbuild.poe_types.STAT_CRIT_IMPALES), glob("base_cold_damage_can_impale", sebbuild.poe_types.STAT_COLD_IMPALES),
+        glob("local_extract_up_to_X_additional_impale_stacks_on_hit", sebbuild.poe_types.STAT_WEAPON_EXTRA_EXTRACT),
+        glob("on_kill_effects_occur_twice", sebbuild.poe_types.STAT_ON_KILL_TWICE),
+        glob("hit_damage_immobilisation_multiplier_+%", sebbuild.poe_types.STAT_FREEZE_BUILDUP_INC), glob("hit_damage_immobilisation_multiplier_+%", sebbuild.poe_types.STAT_STUN_BUILDUP_INC),
+        glob("curse_effect_on_self_+%", sebbuild.poe_types.STAT_CURSE_EFFECT_ON_SELF), glob("immune_to_curses", sebbuild.poe_types.STAT_IMMUNE_TO_CURSES), scaled("you_are_cursed_with_despair", sebbuild.poe_types.STAT_SELF_DESPAIR, 49.0),
+        glob("movement_velocity_+%_per_frenzy_charge", sebbuild.poe_types.STAT_MOVE_SPEED_PER_FRENZY),
+        glob("overkill_damage_%_to_nearby_enemies", sebbuild.poe_types.STAT_OVERKILL_SPLASH),
+        // Only Frenzy Charges are limited by how fast they are gained. A random Charge is one in three.
+        glob("chance_to_gain_1_more_charge_%", sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT), scaled("chance_to_gain_1_more_random_charge_%", sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT, 1.0 / 3.0),
+        glob("base_armour_%_applies_to_chaos_damage", sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS), glob("ignore_armour_movement_penalties", sebbuild.poe_types.STAT_IGNORE_ARMOUR_MS_PENALTY),
+        glob("armour_break_amount_+%", sebbuild.poe_types.STAT_ARMOUR_BREAK_INC),
+        glob("physical_damage_prevented_recouped_as_life_%", sebbuild.poe_types.STAT_PHYS_PREVENTED_LIFE_RECOUP_PCT), glob("armour_+%_per_rage", sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE),
+        glob("gain_armour_equal_to_strength", sebbuild.poe_types.STAT_ARMOUR_PER_STR), glob("evasion_rating_%_to_gain_as_armour", sebbuild.poe_types.STAT_EV_AS_EXTRA_ARMOUR),
+        glob("gain_accuracy_rating_equal_to_intelligence", sebbuild.poe_types.STAT_ACC_EQUAL_TO_INT), glob("accuracy_rating_is_doubled", sebbuild.poe_types.STAT_ACC_DOUBLED),
+        glob("physical_hit_and_dot_damage_%_taken_as_fire", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE),
+        glob("override_maximum_damage_resistance_%", sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES),
+        glob("armour_increased_by_uncapped_fire_resistance", sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR),
+        glob("attack_added_physical_damage_%_of_maximum_life", sebbuild.poe_types.STAT_ADDED_PHYS_PCT_MAX_LIFE), glob("no_inherent_rage_loss", sebbuild.poe_types.STAT_NO_RAGE_LOSS),
+        glob("rage_effect_+%", sebbuild.poe_types.STAT_RAGE_EFFECT_INC), glob("lose_all_rage_on_reaching_maximum_rage", sebbuild.poe_types.STAT_LOSE_RAGE_AT_MAX),
+        glob("non_skill_base_fire_damage_%_to_convert_to_lightning", sebbuild.poe_types.STAT_FIRE_TO_LIGHT_PCT),
+        glob("non_skill_base_fire_damage_%_to_convert_to_cold", sebbuild.poe_types.STAT_FIRE_TO_COLD_PCT),
+        glob("non_skill_base_lightning_damage_%_to_convert_to_cold", sebbuild.poe_types.STAT_LIGHT_TO_COLD_PCT),
+        glob("non_skill_base_cold_damage_%_to_convert_to_lightning", sebbuild.poe_types.STAT_COLD_TO_LIGHT_PCT),
+        glob("dagger_critical_strike_chance_+%", sebbuild.poe_types.STAT_CRIT_CHANCE_DAGGER), glob("life_per_level", sebbuild.poe_types.STAT_LIFE_PER_LEVEL),
+        glob("maximum_life_+%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_LIFE_PCT_PER_CORRUPTED), glob("you_count_as_low_life", sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE),
+        glob("armour_break_physical_damage_%_dealt_as_armour_break_to_self", sebbuild.poe_types.STAT_OWN_ARMOUR_BROKEN),
+        glob("hits_against_self_have_armour_break_physical_damage_%_dealt_as_armour_break", sebbuild.poe_types.STAT_OWN_ARMOUR_BROKEN),
+        glob("base_deflection_rating_%_of_missing_armour", sebbuild.poe_types.STAT_DEFLECT_PCT_OF_MISSING_ARMOUR),
+        glob("energy_shield_increased_by_uncapped_cold_resistance", sebbuild.poe_types.STAT_UNCAPPED_COLD_RES_TO_ES), glob("evasion_rating_increased_by_uncapped_lightning_resistance", sebbuild.poe_types.STAT_UNCAPPED_LIGHT_RES_TO_EVASION),
+        glob("melee_splash", sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH), glob("critical_hit_damaging_ailment_effect_+%", sebbuild.poe_types.STAT_CRIT_DAMAGING_AILMENT_MAG_INC),
+        glob("surpassing_chance_%_to_extract_up_to_an_additional_impale_stack", sebbuild.poe_types.STAT_IMPALE_EXTRA_EXTRACT_CHANCE),
+        glob("ambushing_strikes_inflict_corrupted_blood_%_damage_dealt", sebbuild.poe_types.STAT_AMBUSH_CORRUPTED_BLOOD),
+        glob("display_trigger_impaling_blade_on_heavy_stun", sebbuild.poe_types.STAT_BLADE_ON_HEAVY_STUN), glob("display_trigger_flesh_chunks_on_kill", sebbuild.poe_types.STAT_FLESH_CHUNKS_ON_KILL),
+        glob("crits_have_culling_strike", sebbuild.poe_types.STAT_CRIT_STRIKES_CULL), glob("elemental_damage_reduction_%_from_evasion_rating", sebbuild.poe_types.STAT_EVASION_TO_ELE_DR),
+        glob("elemental_damage_taken_%_recouped_as_life", sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT), glob("local_culling_strike", sebbuild.poe_types.STAT_CULLING_STRIKE), glob("kill_enemy_on_hit_if_under_10%_life", sebbuild.poe_types.STAT_CULLING_STRIKE),
+        // Wave 2A W2-U1 reusable unique modifier families:
+        // 1. Thorns
+        glob("thorns_minimum_base_physical_damage", sebbuild.poe_types.STAT_THORNS_PHYS_MIN),
+        glob("thorns_maximum_base_physical_damage", sebbuild.poe_types.STAT_THORNS_PHYS_MAX),
+        glob("thorns_minimum_base_fire_damage", sebbuild.poe_types.STAT_THORNS_FIRE_MIN),
+        glob("thorns_maximum_base_fire_damage", sebbuild.poe_types.STAT_THORNS_FIRE_MAX),
+        glob("thorns_minimum_base_cold_damage", sebbuild.poe_types.STAT_THORNS_COLD_MIN),
+        glob("thorns_maximum_base_cold_damage", sebbuild.poe_types.STAT_THORNS_COLD_MAX),
+        glob("thorns_damage_+%", sebbuild.poe_types.STAT_THORNS_INC_DMG),
+        scaled("base_thorns_critical_strike_chance", sebbuild.poe_types.STAT_THORNS_CRIT_CHANCE, 0.01),
+        glob("thorns_proc_off_any_hit", sebbuild.poe_types.STAT_THORNS_ALL_HITS),
+        glob("melee_attack_deal_thorns_damage_chance_%_on_hit", sebbuild.poe_types.STAT_THORNS_MELEE_HIT_CHANCE),
+        scaled("base_life_leech_from_all_thorns_damage_permyriad", sebbuild.poe_types.STAT_THORNS_LIFE_LEECH, 0.01),
+        // 2. Recoup (mana, fire prevented as life, blocked as mana)
+        glob("damage_taken_goes_to_mana_%", sebbuild.poe_types.STAT_RECOUP_MANA_PCT),
+        glob("fire_damage_prevented_recouped_as_life_%", sebbuild.poe_types.STAT_FIRE_PREVENTED_LIFE_RECOUP_PCT),
+        glob("damage_blocked_%_recouped_as_mana", sebbuild.poe_types.STAT_BLOCKED_RECOUP_MANA_PCT),
+        // 3. Flat physical damage taken
+        glob("physical_attack_damage_taken_+", sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_ATTACK),
+        glob("physical_damage_taken_+", sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_HIT),
+        // 4. Additional curse limit
+        glob("number_of_additional_curses_allowed", sebbuild.poe_types.STAT_EXTRA_CURSE_LIMIT),
+        // 6. Projectile speed, extra projectiles, chains, pierce
+        glob("local_projectile_speed_+%", sebbuild.poe_types.STAT_PROJ_SPEED_INC),
+        glob("spell_skill_projectile_speed_+%", sebbuild.poe_types.STAT_SPELL_PROJ_SPEED_INC),
+        glob("chance_to_fire_1_additional_projectile_%_with_rollover", sebbuild.poe_types.STAT_EXTRA_PROJ_CHANCE_SURPASS),
+        glob("chance_to_fire_1_additional_projectile_%_with_rollover_with_bow_attacks", sebbuild.poe_types.STAT_BOW_EXTRA_PROJ_SURPASS),
+        glob("attacks_num_of_additional_chains", sebbuild.poe_types.STAT_ATTACK_EXTRA_CHAINS),
+        scaled("local_additional_attack_chain_chance_%", sebbuild.poe_types.STAT_ATTACK_EXTRA_CHAINS, 0.01),
+        glob("base_chance_to_pierce_%", sebbuild.poe_types.STAT_PROJ_PIERCE_CHANCE),
+        // 7. Ailment & slow immunities / reduced durations on you
+        glob("base_cannot_be_chilled", sebbuild.poe_types.STAT_CANNOT_BE_CHILLED),
+        glob("base_cannot_be_frozen", sebbuild.poe_types.STAT_CANNOT_BE_FROZEN),
+        glob("base_cannot_be_chilled_or_frozen", sebbuild.poe_types.STAT_CANNOT_BE_CHILLED),
+        glob("base_cannot_be_chilled_or_frozen", sebbuild.poe_types.STAT_CANNOT_BE_FROZEN),
+        glob("base_cannot_be_shocked", sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED),
+        glob("slows_have_no_potency_on_you", sebbuild.poe_types.STAT_UNAFFECTED_BY_SLOWS),
+        glob("base_self_chill_duration_-%", sebbuild.poe_types.STAT_REDUCED_CHILL_DUR_PCT),
+        glob("base_self_freeze_duration_-%", sebbuild.poe_types.STAT_REDUCED_FREEZE_DUR_PCT),
+        glob("base_self_shock_duration_-%", sebbuild.poe_types.STAT_REDUCED_SHOCK_DUR_PCT),
+        glob("base_gain_x_rage_on_hit", sebbuild.poe_types.STAT_RAGE_ON_HIT), glob("gain_x_rage_on_hit", sebbuild.poe_types.STAT_RAGE_ON_HIT),
+        scaled("local_chance_to_bleed_on_hit_25%", sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, 25.0), scaled("local_chance_to_bleed_on_hit_50%", sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, 50.0),
+        scaled("base_rage_regeneration_per_minute", sebbuild.poe_types.STAT_RAGE_REGEN_PER_S, 1.0 / 60.0),
+        // Coward's Legacy does not print a level. Despair.txt: -49% at gem level 20.
+        scaled("you_are_cursed_with_despair", sebbuild.poe_types.STAT_CHAOS_RES, -49.0),
+    ]
+}
+
+// Seen on passives. The simulator limits each key to the weapon, skill or item named.
+fn passive_rows() -> Vec<StatRow> {
+    [
+        glob("dagger_damage_+%", sebbuild.poe_types.STAT_INC_DAGGER), glob("sword_damage_+%", sebbuild.poe_types.STAT_INC_SWORD),
+        glob("damage_+%_with_two_handed_weapons", sebbuild.poe_types.STAT_INC_2H), glob("damage_+%_with_two_handed_melee_weapons", sebbuild.poe_types.STAT_INC_2H_MELEE),
+        glob("attack_area_of_effect_+%_while_wielding_quarterstaff", sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC),
+        glob("two_handed_melee_area_of_effect_+%", sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC),
+        glob("slam_skill_area_of_effect_+%", sebbuild.poe_types.STAT_SLAM_AOE_INC), glob("warcry_skill_area_of_effect_+%", sebbuild.poe_types.STAT_WARCRY_AOE_INC),
+        glob("warcry_monster_power_+%", sebbuild.poe_types.STAT_WARCRY_POWER_INC), glob("warcry_empowers_next_x_melee_attacks", sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER),
+        glob("area_of_effect_+%_with_herald_skills", sebbuild.poe_types.STAT_HERALD_AOE_INC),
+        scaled("additional_critical_strike_chance_permyriad_with_herald_skills", sebbuild.poe_types.STAT_HERALD_CRIT_CHANCE, 0.01),
+        glob("attack_and_cast_speed_+%_with_lightning_skills", sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC),
+        glob("skill_speed_+%_with_channelling_skills", sebbuild.poe_types.STAT_CHANNELLING_SKILL_SPEED),
+        glob("base_mana_cost_efficiency_+%_of_mark_skills", sebbuild.poe_types.STAT_MARK_MANA_COST_EFF),
+        glob("energy_shield_from_helmet_+%", sebbuild.poe_types.STAT_HELM_ES_PCT),
+        glob("shield_armour_evasion_energy_shield_+%", sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT),
+        glob("parried_magnitude_+%", sebbuild.poe_types.STAT_PARRIED_MAGNITUDE_INC), glob("parry_skill_effect_duration_+%", sebbuild.poe_types.STAT_PARRIED_DURATION_INC),
+        scaled("parry_duration_ms_+", sebbuild.poe_types.STAT_PARRIED_EXTRA_S, 0.001),
+        glob("boosted_skills_damage_+%", sebbuild.poe_types.STAT_BOOSTED_DMG_INC), glob("boosted_skills_area_of_effect_+%", sebbuild.poe_types.STAT_BOOSTED_AOE_INC),
+        glob("boosted_skills_%_chance_to_intimidate_on_hit", sebbuild.poe_types.STAT_BOOSTED_INTIMIDATE_CHANCE),
+        glob("effect_of_initimidate_applied_by_boosted_skills_+%", sebbuild.poe_types.STAT_BOOSTED_INTIMIDATE_EFFECT),
+        scaled("boosted_skills_grant_onslaught_on_killing_blow_for_x_ms", sebbuild.poe_types.STAT_BOOSTED_KILL_ONSLAUGHT_S, 0.001),
+        glob("ancestral_boosted_attack_damage_+%", sebbuild.poe_types.STAT_ANCESTRAL_BOOST_DMG_INC),
+        scaled("ascendancy_master_at_arms_strikes_are_vampirically_boosted_once_every_x_ms", sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_S, 0.001),
+        scaled("assassin_coin_mod_strikes_are_vampirically_boosted_once_every_6_sec", sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_ITEM_S, 6.0),
+        scaled("local_weapon_implicit_strikes_are_vampirically_boosted_once_every_x_ms", sebbuild.poe_types.STAT_VAMPIRIC_STRIKES_ITEM_S, 0.001),
+        scaled("ascendancy_master_at_arms_strikes_are_ancestral_boosted_once_every_x_ms", sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S, 0.001),
+        scaled("local_weapon_implicit_strikes_are_ancestral_boosted_once_every_x_ms", sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S, 0.001),
+        glob("active_skill_generates_X_glory_per_boosted_skill_use", sebbuild.poe_types.STAT_GLORY_PER_BOOSTED_USE),
+        glob("sand_disks_are_vampiric", sebbuild.poe_types.STAT_VAMPIRIC_SAND_DISKS), glob("sand_disk_area_of_effect_+%", sebbuild.poe_types.STAT_SAND_DISK_AOE_INC),
+    ]
+}
+
+@derive(Copy, Eq)
+pub struct LineOp {
+    pub slot: i8,      // which shown number, or -1 for a fixed value in `add`
+    pub mul: f64,
+    pub add: f64,
+    pub key: u16,
+    pub local: bool,
+}
+
+// What a wording changes, and what becomes of it if nothing is changed.
+pub struct LineRule {
+    pub ops: Vec<LineOp>,
+    pub outcome: Outcome,
+}
+
+@derive(Copy, Eq)
+pub struct Effect {
+    pub key: u16,
+    pub val: f64,
+    pub local: bool,
+}
+
+// The shown number for stat `i`, as a template: raw = shown * mul + add.
+fn raw_slot(w: Wording, i: u64) -> Option<LineOp> {
+    for k in 0u64..w.slots.len() {
+        let s = w.slots[k]
+        if s.stat == i.to_i32() { return if s.known { .Some(LineOp { slot: k.to_i8(), mul: s.mul, add: s.add, key: 0u16, local: false }) } else { .None } }
+    }
+    // Shown without a number: the value is the one the wording is limited to.
+    let fixed: f64 = 1.0
+    if i < w.limits.len() && !w.limits[i].not && w.limits[i].lo == w.limits[i].hi { fixed = w.limits[i].lo }
+        else if i < w.limits.len() && !w.limits[i].not && w.limits[i].lo > 0.0 { fixed = w.limits[i].lo }
+        else if w.limits.len() == 1u64 && w.limits[0].hi < 0.0 { fixed = w.limits[0].hi }
+        else if w.limits.len() > 1u64 { return .None }
+        else { for s in w.slots { if s.stat >= 0i32 { return .None } } }
+    // Later lines of one description repeat the stat their first line shows.
+    if w.line > 0u8 { return .None }
+    .Some(LineOp { slot: -1i8, mul: 0.0, add: fixed, key: 0u16, local: false })
+}
+
+// Ops of a sentence the grammar proved to hold for the character at all times.
+fn always_ops(c: Catalog, w: u64) -> Vec<LineOp> {
+    let m = c.means[w]
+    let out: Vec<LineOp> = []
+    if m.local || m.form == .More || c.scopes[m.scope.to_u64()] != (Scope { evidence: .GameText, ..Scope.new() }) { return out }
+    let word = c.desc.words[w]
+    let sign: f64 = if word.key.contains("#% reduced ") { -1.0 } else { 1.0 }
+    let shown: Vec<u64> = [k for k in 0u64..word.slots.len() if word.slots[k].stat >= 0i32]
+    for i in 0u64..m.keys.len() {
+        if m.keys[i] == NO_KEY { continue }
+        if m.form == .Flag { out.push(LineOp { slot: -1i8, mul: 0.0, add: 1.0, key: m.keys[i], local: false }); continue }
+        let at = if m.paired { i } else { 0u64 }
+        if at < shown.len() { out.push(LineOp { slot: shown[at].to_i8(), mul: sign, add: 0.0, key: m.keys[i], local: false }) }
+    }
+    out
+}
+
+fn rows_by_stat(d: Descriptions, mut unknown: Vec<str>) -> Vec<Vec<StatRow>> {
+    let out: Vec<Vec<StatRow>> = []
+    for _ in 0u64..d.stat_names.len() { out.push([]) }
+    for rows in [local_rows(), skill_rows(), state_rows(), character_rows(), gear_benefit_rows(), passive_rows()] {
+        for r in rows {
+            if d.stat_ids.lookup(r.name) is .Some(id) { out[id.to_u64()].push(r.clone()) } else { unknown.push(r.name.clone()) }
+        }
+    }
+    out
+}
+
+// Every effect of wording `w`, as templates over its shown numbers.
+fn compile_ops(c: Catalog, by_stat: [Vec<StatRow>], w: u64) -> Vec<LineOp> {
+    let out: Vec<LineOp> = []
+    let named = false
+    let stats = c.desc.descs[c.desc.words[w].desc.to_u64()].stats
+    for i in 0u64..stats.len() {
+        for r in by_stat[stats[i].to_u64()] {
+            named = true
+            let .Some(t) = raw_slot(c.desc.words[w], i) else { continue }
+            if t.slot < 0i8 && t.add == 0.0 { continue }
+            out.push(LineOp { slot: t.slot, mul: t.mul * r.unit, add: t.add * r.unit, key: r.key, local: r.local })
+        }
+    }
+    if named { out } else { always_ops(c, w) }
+}
+
+fn Catalog.effects_of(c: Catalog, wording: u32, vals: [(f64, f64)]) -> Vec<Effect> {
+    let out: Vec<Effect> = []
+    for o in c.rules[wording.to_u64()].ops {
+        let v: f64 = if o.slot < 0i8 { o.add } else { let x = vals[o.slot.to_u64()]; (if x.0 == x.1 { x.0 } else { (x.0 + x.1) * 0.5 }) * o.mul + o.add }
+        out.push(Effect { key: o.key, val: v, local: o.local })
+    }
+    out
+}
+
+fn same_effects(a: [Effect], b: [Effect]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0u64..a.len() { if a[i] != b[i] { return false } }
+    true
+}
+
+// Everything one displayed line changes. Empty when nothing of it is credited.
+// Each effect is a dense stat whose key already carries the line's scope.
+pub fn Catalog.line_effects(c: Catalog, line: str, class: ItemClass, table: Table) -> Vec<Effect> {
+    let f = fold_line(line)
+    let hits = c.wordings(f, class, table)
+    // One description may repeat a sentence for several values, so take the one
+    // that says something. Different stat ids count only when all do the same.
+    let out: Vec<Effect> = []
+    let from: u32 = 0
+    for h in hits {
+        let fx = c.effects_of(h, f.vals.view_of())
+        let desc = c.desc.words[h.to_u64()].desc
+        if out.is_empty() && (h == hits[0] || desc == from) { out = move fx; from = desc; continue }
+        if desc == from {
+            // The same words for an on and an off value mean the on value.
+            if fx.len() > 0u64 && fx[0].val > out[0].val { out = move fx }
+            continue
+        }
+        if !same_effects(out.view_of(), fx.view_of()) { return [] }
+    }
+    out
+}
+
+// What becomes of one displayed line. Several meanings count as the worst one.
+pub fn Catalog.line_outcome(c: Catalog, line: str, class: ItemClass, table: Table) -> Outcome {
+    if !c.line_effects(line, class, table).is_empty() { return .Consumed }
+    let f = fold_line(line)
+    let hits = c.wordings(f, class, table)
+    if hits.is_empty() { return c.states.declared(f.key) ?? .UnsupportedDrawback }
+    let worst: Outcome = .Harmless
+    for h in hits {
+        let o = c.rules[h.to_u64()].outcome
+        // Consumed elsewhere but not by this text means the text is ambiguous.
+        if o == .Consumed || o == .UnsupportedDrawback { return .UnsupportedDrawback }
+        if o == .UnsupportedBenefit { worst = o }
+    }
+    worst
+}

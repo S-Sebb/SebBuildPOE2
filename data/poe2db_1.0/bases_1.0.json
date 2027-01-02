@@ -116,7 +116,7 @@
     "Abyssal Signet": {
       "name": "Abyssal Signet",
       "item_class": "Rings",
-      "req_lv": 0,
+      "req_lv": 40,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -1647,7 +1647,7 @@
     "Attuned Wand": {
       "name": "Attuned Wand",
       "item_class": "Wands",
-      "req_lv": 0,
+      "req_lv": 2,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -2867,7 +2867,7 @@
     "Blunt Quiver": {
       "name": "Blunt Quiver",
       "item_class": "Quivers",
-      "req_lv": 32,
+      "req_lv": 33,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -3053,7 +3053,7 @@
     "Bone Wand": {
       "name": "Bone Wand",
       "item_class": "Wands",
-      "req_lv": 0,
+      "req_lv": 2,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -6928,7 +6928,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(20-30)% increased Charm Charges gained"
       ],
       "tags": [
@@ -9078,7 +9078,7 @@
     "Fine Belt": {
       "name": "Fine Belt",
       "item_class": "Belts",
-      "req_lv": 62,
+      "req_lv": 61,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -9092,7 +9092,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "Flasks gain (0.25-0.33) charges per Second"
       ],
       "tags": [
@@ -9868,7 +9868,7 @@
     "Fur Plate": {
       "name": "Fur Plate",
       "item_class": "Body Armours",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 10,
       "req_dex": 0,
       "req_int": 0,
@@ -10137,7 +10137,7 @@
     "Gauze Wraps": {
       "name": "Gauze Wraps",
       "item_class": "Gloves",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 0,
       "req_dex": 6,
       "req_int": 6,
@@ -10163,7 +10163,7 @@
     "Gelid Staff": {
       "name": "Gelid Staff",
       "item_class": "Staves",
-      "req_lv": 0,
+      "req_lv": 2,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -10780,7 +10780,7 @@
     "Golden Bracers": {
       "name": "Golden Bracers",
       "item_class": "Gloves",
-      "req_lv": 0,
+      "req_lv": 12,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -10957,7 +10957,7 @@
     "Golden Visage": {
       "name": "Golden Visage",
       "item_class": "Helmets",
-      "req_lv": 0,
+      "req_lv": 12,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -12203,7 +12203,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(20-30)% increased Stun Threshold"
       ],
       "tags": [
@@ -12703,7 +12703,7 @@
     "Hook Axe": {
       "name": "Hook Axe",
       "item_class": "One Hand Axes",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 9,
       "req_dex": 0,
       "req_int": 0,
@@ -14822,7 +14822,7 @@
     "Light Halberd": {
       "name": "Light Halberd",
       "item_class": "Two Hand Axes",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 9,
       "req_dex": 0,
       "req_int": 0,
@@ -14863,7 +14863,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(30-40)% increased Mana Recovery from Flasks"
       ],
       "tags": [
@@ -15005,7 +15005,7 @@
     "Loaded Belt": {
       "name": "Loaded Belt",
       "item_class": "Belts",
-      "req_lv": 65,
+      "req_lv": 60,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -15019,7 +15019,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "Grenade Skills have +1 Cooldown Use",
         "Ammunition Skills load (100-150)% increased number of Bolts"
       ],
@@ -15049,7 +15049,7 @@
       "socket_limit": 0,
       "implicit_lines": [
         "(15-20)% increased Charm Effect Duration",
-        "Has (1-3) Charm Slot"
+        "Has (1-2) Charm Slot"
       ],
       "tags": [
         "belt",
@@ -15062,7 +15062,7 @@
     "Long Quarterstaff": {
       "name": "Long Quarterstaff",
       "item_class": "Quarterstaves",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 0,
       "req_dex": 9,
       "req_int": 0,
@@ -15345,7 +15345,7 @@
       "socket_limit": 0,
       "implicit_lines": [
         "(10-15)% reduced Flask Charges used",
-        "Has (1-3) Charm Slot"
+        "Has (1-2) Charm Slot"
       ],
       "tags": [
         "belt",
@@ -16598,7 +16598,7 @@
     "Oak Greathammer": {
       "name": "Oak Greathammer",
       "item_class": "Two Hand Maces",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 11,
       "req_dex": 0,
       "req_int": 0,
@@ -17020,7 +17020,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(10-15)% reduced Charm Charges used"
       ],
       "tags": [
@@ -17686,7 +17686,7 @@
     "Pearlescent Amulet": {
       "name": "Pearlescent Amulet",
       "item_class": "Amulets",
-      "req_lv": 30,
+      "req_lv": 8,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -17793,7 +17793,7 @@
     "Penetrating Quiver": {
       "name": "Penetrating Quiver",
       "item_class": "Quivers",
-      "req_lv": 55,
+      "req_lv": 54,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -17898,7 +17898,7 @@
     "Permafrost Staff": {
       "name": "Permafrost Staff",
       "item_class": "Staves",
-      "req_lv": 75,
+      "req_lv": 65,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 114,
@@ -18146,7 +18146,7 @@
     "Plate Belt": {
       "name": "Plate Belt",
       "item_class": "Belts",
-      "req_lv": 24,
+      "req_lv": 25,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -18161,7 +18161,7 @@
       "socket_limit": 0,
       "implicit_lines": [
         "+(140-180) to Armour",
-        "Has (1-3) Charm Slot"
+        "Has (1-2) Charm Slot"
       ],
       "tags": [
         "belt",
@@ -18921,7 +18921,7 @@
     "Quilted Vest": {
       "name": "Quilted Vest",
       "item_class": "Body Armours",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 0,
       "req_dex": 10,
       "req_int": 0,
@@ -19151,7 +19151,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(30-40)% increased Life Recovery from Flasks"
       ],
       "tags": [
@@ -25508,7 +25508,7 @@
     "Runeforged Gauze Wraps": {
       "name": "Runeforged Gauze Wraps",
       "item_class": "Gloves",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 0,
       "req_dex": 6,
       "req_int": 6,
@@ -29747,7 +29747,7 @@
     "Runeforged Quilted Vest": {
       "name": "Runeforged Quilted Vest",
       "item_class": "Body Armours",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 0,
       "req_dex": 10,
       "req_int": 0,
@@ -37301,7 +37301,7 @@
     "Runemastered Heavy Belt": {
       "name": "Runemastered Heavy Belt",
       "item_class": "Belts",
-      "req_lv": 50,
+      "req_lv": 65,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -37315,7 +37315,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(20-30)% increased Stun Threshold",
         "(15-25)% Life Recovery from Flasks also applies to Runic Ward"
       ],
@@ -37419,8 +37419,8 @@
       "req_str": 67,
       "req_dex": 67,
       "req_int": 0,
-      "base_armour": 136.0,
-      "base_evasion": 124.0,
+      "base_armour": 232.0,
+      "base_evasion": 211.0,
       "base_es": 0.0,
       "base_block": 0.0,
       "phys_min": 0.0,
@@ -40339,12 +40339,12 @@
     "Runemastered Studded Boots": {
       "name": "Runemastered Studded Boots",
       "item_class": "Boots",
-      "req_lv": 40,
+      "req_lv": 48,
       "req_str": 0,
-      "req_dex": 54,
+      "req_dex": 65,
       "req_int": 0,
       "base_armour": 0.0,
-      "base_evasion": 113.0,
+      "base_evasion": 133.0,
       "base_es": 0.0,
       "base_block": 0.0,
       "phys_min": 0.0,
@@ -41141,7 +41141,7 @@
     "Runemastered Veridical Chain": {
       "name": "Runemastered Veridical Chain",
       "item_class": "Amulets",
-      "req_lv": 18,
+      "req_lv": 65,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -43777,7 +43777,7 @@
     "Smithing Hammer": {
       "name": "Smithing Hammer",
       "item_class": "One Hand Maces",
-      "req_lv": 0,
+      "req_lv": 4,
       "req_str": 11,
       "req_dex": 0,
       "req_int": 0,
@@ -44663,7 +44663,7 @@
     "Stalking Belt": {
       "name": "Stalking Belt",
       "item_class": "Belts",
-      "req_lv": 40,
+      "req_lv": 50,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -44904,7 +44904,7 @@
     "Stellar Amulet": {
       "name": "Stellar Amulet",
       "item_class": "Amulets",
-      "req_lv": 24,
+      "req_lv": 25,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -47335,7 +47335,7 @@
     "Two-Stone Ring": {
       "name": "Two-Stone Ring",
       "item_class": "Rings",
-      "req_lv": 0,
+      "req_lv": 35,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -47493,7 +47493,7 @@
     "Utility Belt": {
       "name": "Utility Belt",
       "item_class": "Belts",
-      "req_lv": 55,
+      "req_lv": 54,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -47507,7 +47507,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "20% of Flask Recovery applied Instantly"
       ],
       "tags": [
@@ -48005,7 +48005,7 @@
     "Veridical Chain": {
       "name": "Veridical Chain",
       "item_class": "Amulets",
-      "req_lv": 18,
+      "req_lv": 52,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -48186,7 +48186,7 @@
     "Visceral Quiver": {
       "name": "Visceral Quiver",
       "item_class": "Quivers",
-      "req_lv": 64,
+      "req_lv": 61,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -48264,7 +48264,7 @@
     "Volant Quiver": {
       "name": "Volant Quiver",
       "item_class": "Quivers",
-      "req_lv": 60,
+      "req_lv": 58,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -48320,7 +48320,7 @@
     "Voltaic Staff": {
       "name": "Voltaic Staff",
       "item_class": "Staves",
-      "req_lv": 0,
+      "req_lv": 2,
       "req_str": 0,
       "req_dex": 0,
       "req_int": 0,
@@ -49036,7 +49036,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(20-30)% increased Flask Charges gained"
       ],
       "tags": [

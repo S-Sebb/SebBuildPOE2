@@ -1,0 +1,148 @@
+namespace sebbuild.poe_optimizer
+
+priv fn path_run(path: u64, objective: f64, legal: bool, weapon: str) -> PathRun {
+    let sr = make_test_stage_result(8i32, "Mid", objective)
+    sr.sim.objective = objective
+    sr.sim.legal = legal
+    sr.state.items = [sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Normal, name: weapon.clone(), base_name: weapon.clone() }]
+    sr.state.char_lv = (objective * 10.0).to_i32()
+    PathRun { path, start: .Best, alternatives: [], outcome: StageOptOutcome {
+        stage_result: sr, archetype: "", elapsed_ms: 0u64, evals: 0u64, carried_forward: false,
+        basin_probes_run: 0i32, basin_probes_improved: 0i32, repair_passes_changed: 0i32, warnings: [],
+    } }
+}
+
+test "paths are judged on all their stages, stay different and never prefer an illegal one" {
+    let paths: Vec<ProgressionPath> = [ProgressionPath { value: 10.0 }, ProgressionPath { value: 8.0 }]
+    let runs: Vec<PathRun> = [
+        path_run(0u64, 11.0, true, "sword"), path_run(0u64, 10.9, true, "sword"),
+        path_run(1u64, 12.5, true, "axe"), path_run(1u64, 99.0, false, "mace"), path_run(0u64, 5.0, true, "bow"),
+    ]
+    let kept = keep_paths(extend_paths(no_tree(), sebbuild.poe_specs.maa_sword_spec().stages[7u64], paths.view_of(), runs.view_of()))
+    assert kept.len() == 3u64
+    // The second sword is better than the axe or bow path, but only a copy.
+    assert kept[0u64].value == 21.0 && kept[1u64].value == 20.5 && kept[2u64].value == 15.0
+    for p in kept.view_of() { assert p.outcomes.len() == 1u64 && p.outcomes[0u64].stage_result.sim.legal }
+
+    let stages = sebbuild.poe_specs.maa_sword_spec().stages
+    let trio: Vec<ProgressionPath> = [ProgressionPath {}, ProgressionPath {}, ProgressionPath {}]
+    assert path_jobs(stages[0u64], [ProgressionPath {}], false) == [(0u64, StageStart.Best)]
+    assert path_jobs(stages[9u64], [ProgressionPath {}], true) == [(0u64, StageStart.Best)]
+    for (at, free) in [(5u64, false), (7u64, false), (9u64, true)] {
+        let rebuilds = 0i32
+        for job in path_jobs(stages[at], trio.view_of(), false).view_of() { if job.1 == .Rebuild { rebuilds += 1i32 } }
+        assert rebuilds == (if free { 1i32 } else { 0i32 })
+        assert path_jobs(stages[at], trio.view_of(), false).len() == 5u64
+    }
+    // Only an act tries the other kind of off-hand, and only from a build that holds one.
+    trio[0u64].off_hand = .Some(false)
+    let act = path_jobs(stages[5u64], trio.view_of(), false)
+    assert act.len() == 6u64 && act[5u64] == (0u64, StageStart.OtherHand)
+    assert path_jobs(stages[7u64], trio.view_of(), false).len() == 5u64
+}
+
+test "one path stays with its clear attack until the last stage" {
+    let stages = sebbuild.poe_specs.chayula_dagger_spec().stages
+    let carried = path_run(0u64, 9.0, true, "dagger").outcome
+    carried.stage_result.state.primary_clear_skill = "Blade of Night"
+    let path = ProgressionPath { outcomes: [carried] }
+    let trio: Vec<ProgressionPath> = [path.clone(), path.clone(), path.clone()]
+    // Campaign stages permit one attack. Early opens the choice.
+    for job in path_jobs(stages[5u64], trio.view_of(), false).view_of() { assert job.1 != .KeepClear }
+    let early = path_jobs(stages[6u64], trio.view_of(), false)
+    assert early.len() == 5u64 && early[2u64] == (0u64, StageStart.KeepClear)
+    trio[1u64].keeps_clear = true
+    let mid = path_jobs(stages[7u64], trio.view_of(), false)
+    assert mid.len() == 5u64 && mid[1u64] == (1u64, StageStart.KeepClear)
+
+    let keeper = path_run(0u64, 1.0, true, "dagger")
+    keeper.start = .KeepClear
+    let runs: Vec<PathRun> = [
+        path_run(0u64, 12.0, true, "sword"), path_run(0u64, 11.0, true, "axe"), path_run(0u64, 10.0, true, "bow"), keeper.clone(),
+    ]
+    let kept = keep_paths(extend_paths(no_tree(), stages[7u64], [ProgressionPath {}], runs.view_of()))
+    assert kept.len() == 3u64 && kept[0u64].value == 12.0 && kept[2u64].keeps_clear
+    // Sharing its weapon with the keeper must not drop the best path.
+    let twins: Vec<PathRun> = [path_run(0u64, 12.0, true, "dagger"), path_run(0u64, 11.0, true, "axe"), path_run(0u64, 10.0, true, "bow"), keeper]
+    assert keep_paths(extend_paths(no_tree(), stages[7u64], [ProgressionPath {}], twins.view_of()))[0u64].value == 12.0
+}
+
+priv fn with_passives(move nodes: Vec<i32>) -> StageOptOutcome {
+    let o = path_run(0u64, 1.0, true, "sword").outcome
+    o.stage_result.state.shared_nodes = nodes
+    o
+}
+
+test "a path pays a little for each passive it refunds and buys again" {
+    let a = with_passives([1i32, 2i32])
+    let b = with_passives([1i32])
+    assert rebought_passives([a.clone(), b.clone(), with_passives([1i32, 2i32, 3i32])]) == 1u64
+    assert rebought_passives([a.clone(), a.clone(), with_passives([1i32, 3i32])]) == 0u64
+    assert rebought_passives([b, with_passives([2i32])]) == 0u64
+}
+
+test "a build that fixes its off hand is only offered and only accepts that kind" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let daggers = sebbuild.poe_specs.chayula_dagger_spec()
+        let swords = sebbuild.poe_specs.maa_sword_spec()
+        assert daggers.always_dual_wields() && !swords.always_dual_wields()
+        for stage in daggers.stages.view_of() {
+            let bases = sebbuild.poe_opt_gear_assembly.legal_offhand_bases_for_set(world.catalog, daggers, stage, "Daggers", false)
+            assert !bases.is_empty()
+            for b in bases { assert b.item_class == "Daggers" }
+            for it in sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+                world.catalog, world.items, world.uniques, daggers, stage, .Offhand1, false, false, 20i32) {
+                let .Some(base) = sebbuild.poe_catalog.get_base_def(world.catalog, it.base_name) else { assert false; return }
+                assert base.item_class == "Daggers"
+            }
+        }
+        let stage = swords.stages[7u64]
+        let free = sebbuild.poe_opt_gear_assembly.legal_offhand_bases_for_set(world.catalog, swords, stage, "One Hand Swords", false)
+        let shield = for b in free { if b.item_class == "Shields" { break true } } else { false }
+        assert shield
+    }
+}
+
+test "of runs that came to the same build only the first listed counts, whichever noted it first" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let runs = Vec.new<PathRun>()
+        for m in 1u64..5u64 {
+            let r = path_run(0u64, 10.0, true, "sword")
+            r.meter = m
+            runs.push(r)
+        }
+        // The third run got there before the first. The fourth never compared.
+        for (m, build) in [(3u64, 7u64), (2u64, 5u64), (1u64, 7u64)] { world.meters.hold(m, build) }
+        let kept = distinct_runs(world, runs.view_of())
+        assert [r.meter for r in kept.view_of()] == [1u64, 2u64, 4u64]
+        world.meters.clear_held()
+        assert distinct_runs(world, runs.view_of()).len() == 4u64
+
+        // Post-hold steps (e.g. `challenge_shared_primary`, pool alternatives) still read
+        // clear-skill constraints, so starts with distinct allowed/banned clear skills,
+        // off-hand, prior attacks, required keystones, or respec baselines stay distinct.
+        let base_stage = sebbuild.poe_specs.maa_sword_spec().stages[7u64]
+        let st = path_run(0u64, 10.0, true, "sword").outcome.stage_result.state
+        let p1 = make_test_stage_result(7i32, "Early", 9.0)
+        let p2 = make_test_stage_result(7i32, "Early", 8.0)
+        p2.state.shared_nodes = [1i32, 2i32]
+        let keep_stage = base_stage.clone()
+        keep_stage.allowed_clear_skills = ["Whirling Slash"]
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(keep_stage, .Some(p1.clone()), st)
+        let ban_stage = base_stage.clone()
+        ban_stage.banned_clear_skills = ["Whirling Slash"]
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(ban_stage, .Some(p1.clone()), st)
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(base_stage, .Some(p2.clone()), st)
+        let other_hand = base_stage.clone()
+        other_hand.off_hand = .NoWeapon
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(other_hand, .Some(p1.clone()), st)
+        let other_atk = base_stage.clone()
+        other_atk.previous_attacks = ["Whirling Slash"]
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(other_atk, .Some(p1.clone()), st)
+        let planned = base_stage.clone()
+        planned.required_keystones = [sebbuild.poe_types.KS_CHAOS_INOCULATION]
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(planned, .Some(p1.clone()), st)
+    }
+}

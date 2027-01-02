@@ -1,0 +1,93 @@
+// What a player has to get for a stage: what is new since the stage before. Guides name no prices.
+namespace sebbuild.poe_export
+
+priv fn same_lines(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> bool {
+    if a.affixes.len() != b.affixes.len() || a.unique_lines != b.unique_lines { return false }
+    for i in 0u64..a.affixes.len() { if a.affixes[i].text != b.affixes[i].text { return false } }
+    true
+}
+
+priv fn same_finish(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> bool {
+    a.augments == b.augments && a.anoint_name == b.anoint_name && a.quality == b.quality && a.catalyst == b.catalyst
+        && a.catalyst_quality == b.catalyst_quality && a.corrupted == b.corrupted && a.corrupted_implicit_lines == b.corrupted_implicit_lines
+        && a.socket_count == b.socket_count
+}
+
+@derive(Copy, Eq)
+enum ItemNews { Same, Finished, Rolled, New }
+
+// Every old item answers for one new item only: a second copy has to be bought.
+fn items_news(prev: sebbuild.poe_types.BuildState, st: sebbuild.poe_types.BuildState) -> Vec<ItemNews> {
+    let out = [ItemNews.New for _ in 0u64..st.items.len()]
+    let used = [false for _ in 0u64..prev.items.len()]
+    for found in [ItemNews.Same, ItemNews.Finished, ItemNews.Rolled] {
+        for i in 0u64..st.items.len() {
+            if out[i] != .New { continue }
+            let it = st.items[i]
+            for k in 0u64..prev.items.len() {
+                let old = prev.items[k]
+                if used[k] || old.base_name != it.base_name || old.rarity != it.rarity { continue }
+                let fits = match found {
+                    .Same => same_lines(old, it) && same_finish(old, it),
+                    .Finished => same_lines(old, it)
+                        && (!old.corrupted || (it.corrupted && old.corrupted_implicit_lines == it.corrupted_implicit_lines && old.socket_count == it.socket_count)),
+                    _ => it.rarity == .Unique && old.name == it.name,
+                }
+                if !fits { continue }
+                used[k] = true
+                out[i] = found
+                break
+            }
+        }
+    }
+    out
+}
+
+fn jewel_is_new(prev: sebbuild.poe_types.BuildState, jw: sebbuild.poe_types.JewelRecord) -> bool {
+    for old in prev.jewels {
+        if old.kind == jw.kind && old.name == jw.name && old.base_name == jw.base_name && old.mod_keys == jw.mod_keys && old.mod_vals == jw.mod_vals
+            && old.keystone_name == jw.keystone_name && old.skill_name == jw.skill_name && old.ring_name == jw.ring_name && old.seed == jw.seed
+            && old.corrupt_implicit_key == jw.corrupt_implicit_key && old.corrupt_implicit_val == jw.corrupt_implicit_val { return false }
+    }
+    true
+}
+
+const NEWS_COLOUR: str = "<rgb(255, 220, 110)>"
+
+// The first line of each item: new, kept or changed since the stage before.
+fn item_marks(prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState, zh: bool) -> Vec<str> {
+    let .Some(old) = prev else { return ["" for _ in 0u64..st.items.len()] }
+    [match n {
+        .Same => "$NEWS_COLOUR{${if zh { "沿用上階段" } else { "Kept from the last stage" }}}",
+        .Finished => "$NEWS_COLOUR{${if zh { "沿用上階段，只改品質、鑲嵌、塗油或汙染" } else { "Kept, only quality, sockets, anoint or corruption change" }}}",
+        .Rolled => "$NEWS_COLOUR{${if zh { "同一件傳奇，換數值更合適的" } else { "Same unique with other rolls" }}}",
+        .New => "$NEWS_COLOUR{${if zh { "新裝備" } else { "New" }}}",
+    } for n in items_news(old.state, st)]
+}
+
+fn jewel_marks(prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState, zh: bool) -> Map<i32, str> {
+    let out = Map.new<i32, str>()
+    let .Some(old) = prev else { return out }
+    for jw in st.jewels {
+        if jewel_is_new(old.state, jw) { out.insert(jw.socket_nid, "$NEWS_COLOUR{${if zh { "新珠寶" } else { "New" }}}") }
+    }
+    out
+}
+
+priv fn worn(st: sebbuild.poe_types.BuildState, name: str) -> Option<sebbuild.poe_types.EquippedSkill> {
+    for eq in st.skills { if eq.enabled && eq.name == name { return .Some(eq.clone()) } }
+    .None
+}
+
+// What changed about one gem. Its level rises in nearly every stage and stands next to its name.
+fn gem_mark(prev: Option<sebbuild.poe_types.UnifiedStageResult>, eq: sebbuild.poe_types.EquippedSkill,
+    locale: sebbuild.poe_types.ExportLocale, gem_db: sebbuild.poe_gems.GemDB, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let zh = locale == .ZhTw
+    let .Some(before) = prev else { return "" }
+    let stay = if eq.gem_lv != 1i32 || eq.granted_by_item || eq.granted_by_asc { "" } else if zh { "$NEWS_COLOUR{保持等級 1}\n" } else { "$NEWS_COLOUR{Keep at level 1}\n" }
+    let .Some(had) = worn(before.state, eq.name) else { return "$NEWS_COLOUR{${if zh { "新技能" } else { "New skill" }}}\n$stay" }
+    let names = [loc_support_name(name, locale, gem_db, dict) for name in eq.supports if !had.supports.contains(name)]
+    let list = std.text.join(names, if zh { "、" } else { ", " })
+    let down = if had.gem_lv <= eq.gem_lv { "" } else if zh { "$NEWS_COLOUR{等級比上階段低：}改用等級 ${eq.gem_lv} 的寶石\n" } else { "$NEWS_COLOUR{Lower level than before:} use a level ${eq.gem_lv} gem\n" }
+    if list.is_empty() { "$down$stay" } else if zh { "$down$stay$NEWS_COLOUR{新輔助：}$list\n" } else { "$down$stay$NEWS_COLOUR{New supports:} $list\n" }
+}

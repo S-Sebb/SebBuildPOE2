@@ -1,0 +1,1182 @@
+// Immutable BitSet88 passive-tree geometry index for PoE2 1.0 (`data/reference/tree-1.0.0.json`).
+// Precomputes exact Euclidean radius masks for:
+//   - All 60 regular non-sinister sockets x 4 circle radii + 4 Baryanic Leylines + 8 Controlled Metamorphosis rings
+//   - All 38 keystones x From Nothing Small (840.0) radius
+// W08 FIX: Classifies socket 11184 ("Zarokh's Gift") as a Sinister jewel socket.
+namespace sebbuild.poe_jewels
+
+priv struct RawTreeNode {
+    raw_id: i32,
+    name: str,
+    x: f64,
+    y: f64,
+    has_coords: bool,
+    has_asc: bool,
+    is_keystone: bool,
+    is_notable: bool,
+    is_jewel_socket: bool,
+    is_generic_attr: bool,
+    is_mastery: bool,
+    is_only_image: bool,
+    is_blighted: bool,
+    has_class_start: bool,
+    has_recipe: bool,
+    has_stats: bool,
+    has_sinister_text: bool,
+    has_unlock_constraint: bool,
+    unlock_asc: str,
+    unlock_req_raw: Vec<i32>,
+    neighbors_raw: Vec<i32>,
+}
+
+pub struct PassiveTreeGeometry {
+    pub node_count: u64,
+    pub idx_to_raw: Vec<i32>,
+    pub raw_to_idx: std.Map<i32, u64>,
+    pub xs: Vec<f64>,
+    pub ys: Vec<f64>,
+    pub names: Vec<str>,
+    pub adj_off: Vec<u64>,
+    pub adj_dst: Vec<u64>,
+
+    // Classification BitSet88 masks
+    pub regular_socket_mask: sebbuild.poe_types.BitSet88,
+    pub sinister_socket_mask: sebbuild.poe_types.BitSet88,
+    pub non_sinister_socket_mask: sebbuild.poe_types.BitSet88,
+    pub keystone_mask: sebbuild.poe_types.BitSet88,
+    pub anointable_notable_mask: sebbuild.poe_types.BitSet88,
+    pub blighted_notable_mask: sebbuild.poe_types.BitSet88,
+    pub small_mask: sebbuild.poe_types.BitSet88,
+    pub attr_mask: sebbuild.poe_types.BitSet88,
+    pub notable_mask: sebbuild.poe_types.BitSet88,
+    pub all_small_mask: sebbuild.poe_types.BitSet88,
+    pub all_attr_mask: sebbuild.poe_types.BitSet88,
+    pub all_notable_mask: sebbuild.poe_types.BitSet88,
+    pub constrained_mask: sebbuild.poe_types.BitSet88,
+    pub globally_excluded_mask: sebbuild.poe_types.BitSet88,
+    pub geo_socket_mask: sebbuild.poe_types.BitSet88,
+
+    // Keystone & notable lookup tables
+    pub keystone_raw_ids: Vec<i32>,
+    pub keystone_name_to_raw: std.Map<str, i32>,
+    pub keystone_lower_to_raw: std.Map<str, i32>,
+    pub keystone_raw_to_name: std.Map<i32, str>,
+    pub notable_name_to_raws: std.Map<str, Vec<i32>>,
+
+    // Unlock constraints for constrained nodes
+    pub unlock_asc: Vec<str>,
+    pub unlock_req_off: Vec<u64>,
+    pub unlock_req_idx: Vec<u64>,
+
+    // Precomputed immutable BitSet88 radius masks
+    pub non_sinister_socket_raw_ids: Vec<i32>,
+    pub socket_slot_map: std.Map<i32, u64>,
+    pub socket_circles: Vec<sebbuild.poe_types.BitSet88>,    // 60 * 4
+    pub socket_baryanic: Vec<sebbuild.poe_types.BitSet88>,   // 60 * 4
+    pub socket_cm_rings: Vec<sebbuild.poe_types.BitSet88>,   // 60 * 8
+    pub keystone_slot_map: std.Map<i32, u64>,
+    pub keystone_fn_masks: Vec<sebbuild.poe_types.BitSet88>, // 38
+}
+
+priv fn parse_digits_i32(s: str) -> Option<i32> {
+    if s.len() == 0u64 { return .None }
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if b < 48u8 || b > 57u8 { return .None }
+    }
+    try { .Some(std.num.parse_i32(s)?) } catch { std.Overflow { .. } => .None, std.Malformed { .. } => .None }
+
+}
+
+priv fn read_raw_id_array(mut c: std.json.Cursor, mut out: Vec<i32>) fails { std.json.Bad } {
+    loop {
+        match c.next_elem()? {
+            .Some(el) => {
+                match el.kind()? {
+                    .Str => {
+                        let s = el.as_str()?
+                        match parse_digits_i32(s) {
+                            .Some(id) => out.push(id),
+                            .None => {},
+                        }
+                    }
+                    .Number => {
+                        let v = el.as_i64()?
+                        out.push(v.to_i32())
+                    }
+                    _ => { let _ = el.raw()?; }
+                }
+            }
+            .None => break,
+        }
+    }
+}
+
+priv fn json_field_is_truthy(mut c: std.json.Cursor) -> bool fails { std.json.Bad } {
+    match c.kind()? {
+        .Null => { c.as_null()?; false }
+        .Bool => c.as_bool()?,
+        .Str => c.as_str()?.len() > 0u64,
+        .Number => c.as_f64()? != 0.0,
+        .Array => {
+            let any = false
+            loop {
+                match c.next_elem()? {
+                    .Some(_) => { any = true }
+                    .None => break,
+                }
+            }
+            any
+        }
+        .Object => {
+            let any = false
+            loop {
+                match c.next_field()? {
+                    .Some(_) => { any = true }
+                    .None => break,
+                }
+            }
+            any
+        }
+    }
+}
+
+priv fn parse_raw_tree_node(raw_id: i32, mut obj: std.json.Cursor) -> RawTreeNode fails { std.json.Bad } {
+    let name: str = ""
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let has_x = false
+    let has_y = false
+    let has_asc = false
+    let is_keystone = false
+    let is_notable = false
+    let is_jewel_socket = false
+    let is_generic_attr = false
+    let is_mastery = false
+    let is_only_image = false
+    let is_blighted = false
+    let has_class_start = false
+    let has_recipe = false
+    let has_stats = false
+    let has_sinister_text = false
+    let has_unlock_constraint = false
+    let unlock_asc: str = ""
+    let unlock_req_raw = Vec.new<i32>()
+    let neighbors_raw = Vec.new<i32>()
+
+    loop {
+        match obj.next_field()? {
+            .Some(f) => {
+                let k = f.key_str()?
+                let v = f.value
+                if k == "name" {
+                    match v.kind()? {
+                        .Str => {
+                            name = v.as_str()?
+                            if std.text.contains(std.text.ascii_lower_str(name), "sinister") {
+                                has_sinister_text = true
+                            }
+                        }
+                        _ => { let _ = v.raw()?; }
+                    }
+                } else if k == "x" {
+                    match v.kind()? {
+                        .Number => { x = v.as_f64()?; has_x = true }
+                        _ => { let _ = v.raw()?; }
+                    }
+                } else if k == "y" {
+                    match v.kind()? {
+                        .Number => { y = v.as_f64()?; has_y = true }
+                        _ => { let _ = v.raw()?; }
+                    }
+                } else if k == "ascendancyId" {
+                    has_asc = json_field_is_truthy(mut v)?
+                } else if k == "isKeystone" {
+                    is_keystone = match v.kind()? { .Bool => v.as_bool()?, _ => { let _ = v.raw()?; false } }
+                } else if k == "isNotable" {
+                    is_notable = match v.kind()? { .Bool => v.as_bool()?, _ => { let _ = v.raw()?; false } }
+                } else if k == "isJewelSocket" {
+                    is_jewel_socket = match v.kind()? { .Bool => v.as_bool()?, _ => { let _ = v.raw()?; false } }
+                } else if k == "isGenericAttribute" {
+                    is_generic_attr = match v.kind()? { .Bool => v.as_bool()?, _ => { let _ = v.raw()?; false } }
+                } else if k == "isMastery" {
+                    is_mastery = match v.kind()? { .Bool => v.as_bool()?, _ => { let _ = v.raw()?; false } }
+                } else if k == "isOnlyImage" {
+                    is_only_image = match v.kind()? { .Bool => v.as_bool()?, _ => { let _ = v.raw()?; false } }
+                } else if k == "isBlighted" {
+                    is_blighted = match v.kind()? { .Bool => v.as_bool()?, _ => { let _ = v.raw()?; false } }
+                } else if k == "classStartIndex" {
+                    has_class_start = match v.kind()? { .Null => { v.as_null()?; false }, _ => { let _ = v.raw()?; true } }
+                } else if k == "recipe" {
+                    has_recipe = json_field_is_truthy(mut v)?
+                } else if k == "stats" {
+                    match v.kind()? {
+                        .Array => {
+                            loop {
+                                match v.next_elem()? {
+                                    .Some(el) => {
+                                        has_stats = true
+                                        match el.kind()? {
+                                            .Str => {
+                                                let st = el.as_str()?
+                                                if std.text.contains(std.text.ascii_lower_str(st), "sinister") {
+                                                    has_sinister_text = true
+                                                }
+                                            }
+                                            _ => { let _ = el.raw()?; }
+                                        }
+                                    }
+                                    .None => break,
+                                }
+                            }
+                        }
+                        _ => { has_stats = json_field_is_truthy(mut v)? }
+                    }
+                } else if k == "in" || k == "out" {
+                    match v.kind()? {
+                        .Array => read_raw_id_array(mut v, mut neighbors_raw)?,
+                        _ => { let _ = v.raw()?; }
+                    }
+                } else if k == "unlockConstraint" {
+                    match v.kind()? {
+                        .Object => {
+                            loop {
+                                match v.next_field()? {
+                                    .Some(uf) => {
+                                        has_unlock_constraint = true
+                                        let uk = uf.key_str()?
+                                        let uv = uf.value
+                                        if uk == "ascendancy" {
+                                            match uv.kind()? {
+                                                .Str => { unlock_asc = uv.as_str()? }
+                                                _ => { let _ = uv.raw()?; }
+                                            }
+                                        } else if uk == "nodes" {
+                                            match uv.kind()? {
+                                                .Array => read_raw_id_array(mut uv, mut unlock_req_raw)?,
+                                                _ => { let _ = uv.raw()?; }
+                                            }
+                                        } else {
+                                            let _ = uv.raw()?
+                                        }
+                                    }
+                                    .None => break,
+                                }
+                            }
+                        }
+                        _ => { let _ = v.raw()?; }
+                    }
+                } else {
+                    let _ = v.raw()?
+                }
+            }
+            .None => break,
+        }
+    }
+
+    RawTreeNode {
+        raw_id: raw_id,
+        name: name,
+        x: x,
+        y: y,
+        has_coords: has_x && has_y,
+        has_asc: has_asc,
+        is_keystone: is_keystone,
+        is_notable: is_notable,
+        is_jewel_socket: is_jewel_socket,
+        is_generic_attr: is_generic_attr,
+        is_mastery: is_mastery,
+        is_only_image: is_only_image,
+        is_blighted: is_blighted,
+        has_class_start: has_class_start,
+        has_recipe: has_recipe,
+        has_stats: has_stats,
+        has_sinister_text: has_sinister_text,
+        has_unlock_constraint: has_unlock_constraint,
+        unlock_asc: unlock_asc,
+        unlock_req_raw: unlock_req_raw,
+        neighbors_raw: neighbors_raw,
+    }
+}
+
+priv fn build_annulus_mask(
+    center_idx: u64,
+    cx: f64,
+    cy: f64,
+    base_inner: f64,
+    base_outer: f64,
+    xs: [f64],
+    ys: [f64],
+    candidate_indices: [u64],
+) -> sebbuild.poe_types.BitSet88 {
+    let eff_in: f64 = base_inner * JEWEL_DISTANCE_MULTIPLIER_1_0
+    let eff_out: f64 = base_outer * JEWEL_DISTANCE_MULTIPLIER_1_0
+    let in_sq: f64 = eff_in * eff_in
+    let out_sq: f64 = eff_out * eff_out
+    let mask = sebbuild.poe_types.BitSet88.empty()
+    for idx in candidate_indices {
+        if idx == center_idx { continue }
+        let dx: f64 = xs[idx] - cx
+        let dy: f64 = ys[idx] - cy
+        let d2: f64 = dx * dx + dy * dy
+        if d2 >= in_sq && d2 <= out_sq {
+            mask.set(idx)
+        }
+    }
+    mask
+}
+
+// Parse `tree-1.0.0.json` bytes and precompute all immutable BitSet88 radius masks.
+pub fn PassiveTreeGeometry.from_json_bytes(bytes: [u8]) -> PassiveTreeGeometry fails { std.json.Bad } {
+    let root = std.json.Cursor.new(bytes)
+    let nodes_obj = root.field("nodes")?
+    let raw_nodes = Vec.new<RawTreeNode>()
+    loop {
+        match nodes_obj.next_field()? {
+            .Some(f) => {
+                let key = f.key_str()?
+                match parse_digits_i32(key) {
+                    .Some(raw_id) => {
+                        let fv = f.value; let nd = parse_raw_tree_node(raw_id, mut fv)?
+                        raw_nodes.push(nd)
+                    }
+                    .None => {
+                        let _ = f.value.raw()?
+                    }
+                }
+            }
+            .None => break,
+        }
+    }
+
+    // Sort deterministically by ascending numeric raw_id.
+    raw_nodes.sort_by_key({ n => n.raw_id })
+
+    let n = raw_nodes.len()
+    let idx_to_raw = Vec.with_capacity<i32>(n)
+    let raw_to_idx = std.Map.with_capacity<i32, u64>(n)
+    let xs = Vec.with_capacity<f64>(n)
+    let ys = Vec.with_capacity<f64>(n)
+    let names = Vec.with_capacity<str>(n)
+    let unlock_asc = Vec.with_capacity<str>(n)
+
+    for i in 0u64..n {
+        let rn = raw_nodes[i].clone()
+        idx_to_raw.push(rn.raw_id)
+        raw_to_idx.insert(rn.raw_id, i)
+        xs.push(rn.x)
+        ys.push(rn.y)
+        names.push(rn.name.clone())
+        unlock_asc.push(rn.unlock_asc.clone())
+    }
+
+    // Build undirected adjacency CSR + unlock constraint CSR
+    let adj_sets = Vec.with_capacity<Vec<u64>>(n)
+    for _ in 0u64..n {
+        adj_sets.push(Vec.new<u64>())
+    }
+    let unlock_req_off = Vec.with_capacity<u64>(n + 1u64)
+    let unlock_req_idx = Vec.new<u64>()
+    for i in 0u64..n {
+        unlock_req_off.push(unlock_req_idx.len())
+        let rn = raw_nodes[i].clone()
+        for req_r in rn.unlock_req_raw {
+            match raw_to_idx.lookup(req_r) {
+                .Some(ri) => unlock_req_idx.push(ri),
+                .None => {},
+            }
+        }
+        for nb_r in rn.neighbors_raw {
+            match raw_to_idx.lookup(nb_r) {
+                .Some(ni) => {
+                    adj_sets[i].push(ni)
+                    adj_sets[ni].push(i)
+                }
+                .None => {},
+            }
+        }
+    }
+    unlock_req_off.push(unlock_req_idx.len())
+
+    let adj_off = Vec.with_capacity<u64>(n + 1u64)
+    let adj_dst = Vec.new<u64>()
+    for i in 0u64..n {
+        adj_off.push(adj_dst.len())
+        let list = adj_sets[i].clone()
+        list.sort_by_key({ v => v })
+        let has_prev = false
+        let prev: u64 = 0u64
+        for v in list {
+            if !has_prev || v != prev {
+                adj_dst.push(v)
+                prev = v
+                has_prev = true
+            }
+        }
+    }
+    adj_off.push(adj_dst.len())
+
+    // Build BitSet88 classification masks & lookup maps
+    let regular_socket_mask = sebbuild.poe_types.BitSet88.empty()
+    let sinister_socket_mask = sebbuild.poe_types.BitSet88.empty()
+    let non_sinister_socket_mask = sebbuild.poe_types.BitSet88.empty()
+    let keystone_mask = sebbuild.poe_types.BitSet88.empty()
+    let anointable_notable_mask = sebbuild.poe_types.BitSet88.empty()
+    let blighted_notable_mask = sebbuild.poe_types.BitSet88.empty()
+    let small_mask = sebbuild.poe_types.BitSet88.empty()
+    let attr_mask = sebbuild.poe_types.BitSet88.empty()
+    let notable_mask = sebbuild.poe_types.BitSet88.empty()
+    let all_small_mask = sebbuild.poe_types.BitSet88.empty()
+    let all_attr_mask = sebbuild.poe_types.BitSet88.empty()
+    let all_notable_mask = sebbuild.poe_types.BitSet88.empty()
+    let constrained_mask = sebbuild.poe_types.BitSet88.empty()
+    let globally_excluded_mask = sebbuild.poe_types.BitSet88.empty()
+    let geo_socket_mask = sebbuild.poe_types.BitSet88.empty()
+
+    let keystone_raw_ids = Vec.new<i32>()
+    let keystone_name_to_raw = std.Map.new<str, i32>()
+    let keystone_lower_to_raw = std.Map.new<str, i32>()
+    let keystone_raw_to_name = std.Map.new<i32, str>()
+    let notable_name_to_raws = std.Map.new<str, Vec<i32>>()
+    let non_sinister_socket_raw_ids = Vec.new<i32>()
+    let geo_candidates = Vec.new<u64>()
+
+    for i in 0u64..n {
+        let rn = raw_nodes[i].clone()
+        let is_empty_orphan = rn.name.trim() == "" && !rn.has_stats && rn.neighbors_raw.len() == 0u64
+        let excluded = rn.has_asc || rn.is_mastery || rn.is_only_image || rn.is_blighted
+            || rn.has_class_start || is_empty_orphan
+        if excluded {
+            globally_excluded_mask.set(i)
+        }
+        if rn.has_unlock_constraint {
+            constrained_mask.set(i)
+        }
+
+        // Regular & Sinister sockets (W08 FIX: includes 11184 Zarokh's Gift in sinister_socket_mask)
+        if rn.is_jewel_socket && !rn.has_asc && rn.raw_id != ASCENDANCY_SOCKET_ID {
+            regular_socket_mask.set(i)
+            let is_sin = is_sinister_socket_id_const(rn.raw_id) || rn.has_sinister_text
+            if is_sin {
+                sinister_socket_mask.set(i)
+            } else {
+                non_sinister_socket_mask.set(i)
+                non_sinister_socket_raw_ids.push(rn.raw_id)
+            }
+        }
+
+        if rn.is_keystone {
+            keystone_mask.set(i)
+            keystone_raw_ids.push(rn.raw_id)
+            if rn.name != "" {
+                keystone_name_to_raw.insert(rn.name.clone(), rn.raw_id)
+                keystone_lower_to_raw.insert(sebbuild.poe_types.norm_key(rn.name), rn.raw_id)
+                keystone_raw_to_name.insert(rn.raw_id, rn.name.clone())
+            }
+        }
+
+        if rn.is_notable && !rn.has_asc && rn.has_recipe {
+            anointable_notable_mask.set(i)
+            if rn.is_blighted {
+                blighted_notable_mask.set(i)
+            }
+            if rn.name != "" {
+                let existing = notable_name_to_raws.lookup_str(rn.name) ?? Vec.new<i32>()
+                existing.push(rn.raw_id)
+                notable_name_to_raws.insert(rn.name.clone(), existing)
+            }
+        }
+
+        if rn.has_coords && !excluded {
+            geo_candidates.push(i)
+            if rn.is_keystone {
+                // Already in keystone_mask
+            } else if rn.is_jewel_socket {
+                if rn.raw_id != ASCENDANCY_SOCKET_ID && !is_sinister_socket_id_const(rn.raw_id) && !rn.has_sinister_text {
+                    geo_socket_mask.set(i)
+                }
+            } else if rn.is_notable {
+                all_notable_mask.set(i)
+                if !rn.has_unlock_constraint { notable_mask.set(i) }
+            } else if rn.is_generic_attr {
+                all_attr_mask.set(i)
+                if !rn.has_unlock_constraint { attr_mask.set(i) }
+            } else {
+                all_small_mask.set(i)
+                if !rn.has_unlock_constraint { small_mask.set(i) }
+            }
+        }
+    }
+
+    // Precompute immutable BitSet88 masks for all non-sinister regular sockets (60).
+    let n_sock = non_sinister_socket_raw_ids.len()
+    let socket_slot_map = std.Map.with_capacity<i32, u64>(n_sock)
+    let socket_circles = Vec.with_capacity<sebbuild.poe_types.BitSet88>(n_sock * 4u64)
+    let socket_baryanic = Vec.with_capacity<sebbuild.poe_types.BitSet88>(n_sock * 4u64)
+    let socket_cm_rings = Vec.with_capacity<sebbuild.poe_types.BitSet88>(n_sock * 8u64)
+
+    let radii: [CircleRadius; 4] = [.Small, .Medium, .Large, .VeryLarge]
+    let rings: [CmRing; 8] = [
+        .VerySmall, .Small, .MediumSmall, .Medium,
+        .MediumLarge, .Large, .VeryLarge, .Massive,
+    ]
+    let cand_view = geo_candidates.view_of()
+    let xs_view = xs.view_of()
+    let ys_view = ys.view_of()
+
+    for slot in 0u64..n_sock {
+        let sraw = non_sinister_socket_raw_ids[slot]
+        socket_slot_map.insert(sraw, slot)
+        let sidx = raw_to_idx.lookup(sraw) ?? 0u64
+        let cx: f64 = xs_view[sidx]
+        let cy: f64 = ys_view[sidx]
+        for r in radii {
+            let m = build_annulus_mask(sidx, cx, cy, 0.0, circle_base_outer(r), xs_view, ys_view, cand_view)
+            socket_circles.push(m)
+        }
+        for r in radii {
+            let m = build_annulus_mask(sidx, cx, cy, 0.0, baryanic_base_outer(r), xs_view, ys_view, cand_view)
+            socket_baryanic.push(m)
+        }
+        for rg in rings {
+            let bounds = cm_ring_base_bounds(rg)
+            let m = build_annulus_mask(sidx, cx, cy, bounds.0, bounds.1, xs_view, ys_view, cand_view)
+            socket_cm_rings.push(m)
+        }
+    }
+
+    // Precompute immutable BitSet88 From Nothing Small (840.0) masks for all 38 keystones.
+    let fn_type_mask = all_small_mask.or_with(all_attr_mask).or_with(all_notable_mask)
+    let n_ks = keystone_raw_ids.len()
+    let keystone_slot_map = std.Map.with_capacity<i32, u64>(n_ks)
+    let keystone_fn_masks = Vec.with_capacity<sebbuild.poe_types.BitSet88>(n_ks)
+    for k in 0u64..n_ks {
+        let kraw = keystone_raw_ids[k]
+        keystone_slot_map.insert(kraw, k)
+        let kidx = raw_to_idx.lookup(kraw) ?? 0u64
+        let kx: f64 = xs_view[kidx]
+        let ky: f64 = ys_view[kidx]
+        let m = build_annulus_mask(kidx, kx, ky, 0.0, circle_base_outer(.Small), xs_view, ys_view, cand_view)
+        keystone_fn_masks.push(m.and_with(fn_type_mask))
+    }
+
+    PassiveTreeGeometry {
+        node_count: n,
+        idx_to_raw: idx_to_raw,
+        raw_to_idx: raw_to_idx,
+        xs: xs,
+        ys: ys,
+        names: names,
+        adj_off: adj_off,
+        adj_dst: adj_dst,
+        regular_socket_mask: regular_socket_mask,
+        sinister_socket_mask: sinister_socket_mask,
+        non_sinister_socket_mask: non_sinister_socket_mask,
+        keystone_mask: keystone_mask,
+        anointable_notable_mask: anointable_notable_mask,
+        blighted_notable_mask: blighted_notable_mask,
+        small_mask: small_mask,
+        attr_mask: attr_mask,
+        notable_mask: notable_mask,
+        all_small_mask: all_small_mask,
+        all_attr_mask: all_attr_mask,
+        all_notable_mask: all_notable_mask,
+        constrained_mask: constrained_mask,
+        globally_excluded_mask: globally_excluded_mask,
+        geo_socket_mask: geo_socket_mask,
+        keystone_raw_ids: keystone_raw_ids,
+        keystone_name_to_raw: keystone_name_to_raw,
+        keystone_lower_to_raw: keystone_lower_to_raw,
+        keystone_raw_to_name: keystone_raw_to_name,
+        notable_name_to_raws: notable_name_to_raws,
+        unlock_asc: unlock_asc,
+        unlock_req_off: unlock_req_off,
+        unlock_req_idx: unlock_req_idx,
+        non_sinister_socket_raw_ids: non_sinister_socket_raw_ids,
+        socket_slot_map: socket_slot_map,
+        socket_circles: socket_circles,
+        socket_baryanic: socket_baryanic,
+        socket_cm_rings: socket_cm_rings,
+        keystone_slot_map: keystone_slot_map,
+        keystone_fn_masks: keystone_fn_masks,
+    }
+}
+
+pub fn PassiveTreeGeometry.from_file(path: str) -> PassiveTreeGeometry needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let bytes = std.sys.Fs.read(path)?
+    PassiveTreeGeometry.from_json_bytes(bytes.view_of())?
+}
+
+// ---------------------------------------------------------------------------
+// Fast Lookup & BitSet Helpers
+// ---------------------------------------------------------------------------
+
+pub fn PassiveTreeGeometry.idx_of(g: PassiveTreeGeometry, raw_id: i32) -> Option<u64> {
+    g.raw_to_idx.lookup(raw_id)
+}
+
+pub fn PassiveTreeGeometry.is_regular_jewel_socket(g: PassiveTreeGeometry, raw_id: i32) -> bool {
+    match g.raw_to_idx.lookup(raw_id) {
+        .Some(idx) => g.regular_socket_mask.has(idx),
+        .None => false,
+    }
+}
+
+// W08 FIX: Returns true for all 6 sinister sockets including 11184 (Zarokh's Gift).
+pub fn PassiveTreeGeometry.is_sinister_jewel_socket(g: PassiveTreeGeometry, raw_id: i32) -> bool {
+    match g.raw_to_idx.lookup(raw_id) {
+        .Some(idx) => g.sinister_socket_mask.has(idx),
+        .None => false,
+    }
+}
+
+pub fn PassiveTreeGeometry.is_non_sinister_regular_socket(g: PassiveTreeGeometry, raw_id: i32) -> bool {
+    match g.raw_to_idx.lookup(raw_id) {
+        .Some(idx) => g.non_sinister_socket_mask.has(idx),
+        .None => false,
+    }
+}
+
+pub fn PassiveTreeGeometry.is_small_passive(g: PassiveTreeGeometry, raw_id: i32) -> bool {
+    match g.raw_to_idx.lookup(raw_id) {
+        .Some(idx) => g.all_small_mask.has(idx),
+        .None => false,
+    }
+}
+
+pub fn PassiveTreeGeometry.is_attribute_passive(g: PassiveTreeGeometry, raw_id: i32) -> bool {
+    match g.raw_to_idx.lookup(raw_id) {
+        .Some(idx) => g.all_attr_mask.has(idx),
+        .None => false,
+    }
+}
+
+pub fn PassiveTreeGeometry.is_notable_passive(g: PassiveTreeGeometry, raw_id: i32) -> bool {
+    match g.raw_to_idx.lookup(raw_id) {
+        .Some(idx) => g.all_notable_mask.has(idx),
+        .None => false,
+    }
+}
+
+pub fn PassiveTreeGeometry.resolve_keystone_nid(g: PassiveTreeGeometry, name_or_nid: str) -> Option<i32> {
+    match parse_digits_i32(name_or_nid) {
+        .Some(rid) => {
+            match g.raw_to_idx.lookup(rid) {
+                .Some(idx) => { if g.keystone_mask.has(idx) { return .Some(rid) } }
+                .None => {},
+            }
+        }
+        .None => {},
+    }
+    match g.keystone_name_to_raw.lookup_str(name_or_nid) {
+        .Some(rid) => return .Some(rid),
+        .None => {},
+    }
+    g.keystone_lower_to_raw.lookup_str(sebbuild.poe_types.norm_key(name_or_nid))
+}
+
+pub fn PassiveTreeGeometry.canonical_keystone_name(g: PassiveTreeGeometry, name_or_nid: str) -> str {
+    match g.resolve_keystone_nid(name_or_nid) {
+        .Some(rid) => g.keystone_raw_to_name.lookup(rid) ?? name_or_nid.clone(),
+        .None => name_or_nid.clone(),
+    }
+}
+
+// Resolves an anointable notable name or numeric ID.
+// When `strict_ambiguous` is true, returns None for duplicate names (Devastation, Strike True).
+pub fn PassiveTreeGeometry.resolve_anointable_notable_nid(g: PassiveTreeGeometry, name_or_nid: str, strict_ambiguous: bool) -> Option<i32> {
+    match parse_digits_i32(name_or_nid) {
+        .Some(rid) => {
+            match g.raw_to_idx.lookup(rid) {
+                .Some(idx) => { if g.anointable_notable_mask.has(idx) { return .Some(rid) } }
+                .None => {},
+            }
+        }
+        .None => {},
+    }
+    match g.notable_name_to_raws.lookup_str(name_or_nid) {
+        .Some(nids) => {
+            if nids.len() == 0u64 { return .None }
+            if strict_ambiguous && nids.len() > 1u64 { return .None }
+            .Some(nids[0u64])
+        }
+        .None => .None,
+    }
+}
+
+pub fn PassiveTreeGeometry.is_ambiguous_notable_name(g: PassiveTreeGeometry, name: str) -> bool {
+    match g.notable_name_to_raws.lookup_str(name) {
+        .Some(nids) => nids.len() > 1u64,
+        .None => false,
+    }
+}
+
+pub fn PassiveTreeGeometry.raw_ids_to_mask(g: PassiveTreeGeometry, raw_ids: [i32]) -> sebbuild.poe_types.BitSet88 {
+    let m = sebbuild.poe_types.BitSet88.empty()
+    for r in raw_ids {
+        match g.raw_to_idx.lookup(r) {
+            .Some(idx) => m.set(idx),
+            .None => {},
+        }
+    }
+    m
+}
+
+pub fn PassiveTreeGeometry.mask_to_raw_ids(g: PassiveTreeGeometry, mask: sebbuild.poe_types.BitSet88) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for w in 0u64..sebbuild.poe_types.BITSET_WORDS {
+        let word = mask.words[w]
+        if word != 0u64 {
+            let base = w << 6u64
+            for bit in 0u64..64u64 {
+                if ((word >> bit) & 1u64) != 0u64 {
+                    let idx = base + bit
+                    if idx < g.node_count {
+                        out.push(g.idx_to_raw[idx])
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn satisfies_unlock_constraint(
+    g: PassiveTreeGeometry,
+    idx: u64,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+) -> bool {
+    let req_asc = g.unlock_asc[idx].clone()
+    if req_asc != "" && req_asc != asc_id {
+        return false
+    }
+    let start = g.unlock_req_off[idx]
+    let stop = g.unlock_req_off[idx + 1u64]
+    for p in start..stop {
+        let req_i = g.unlock_req_idx[p]
+        if !unlocked_req_mask.has(req_i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn filter_mask_constraints(
+    g: PassiveTreeGeometry,
+    raw_mask: sebbuild.poe_types.BitSet88,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    if has_eligible {
+        return raw_mask.and_with(eligible_mask)
+    }
+    let has_unlocks = asc_id != "" || unlocked_req_mask.count() > 0u64
+    let out = raw_mask.and_not(g.constrained_mask)
+    if !has_unlocks {
+        return out
+    }
+    let gated = raw_mask.and_with(g.constrained_mask)
+    for w in 0u64..sebbuild.poe_types.BITSET_WORDS {
+        let word = gated.words[w]
+        if word != 0u64 {
+            let base = w << 6u64
+            for bit in 0u64..64u64 {
+                if ((word >> bit) & 1u64) != 0u64 {
+                    let idx = base + bit
+                    if satisfies_unlock_constraint(g, idx, asc_id, unlocked_req_mask) {
+                        out.set(idx)
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn build_type_mask(
+    g: PassiveTreeGeometry,
+    include_small: bool,
+    include_attr: bool,
+    include_notable: bool,
+    include_keystone: bool,
+    include_socket: bool,
+) -> sebbuild.poe_types.BitSet88 {
+    let m = sebbuild.poe_types.BitSet88.empty()
+    if include_small { m = m.or_with(g.all_small_mask) }
+    if include_attr { m = m.or_with(g.all_attr_mask) }
+    if include_notable { m = m.or_with(g.all_notable_mask) }
+    if include_keystone { m = m.or_with(g.keystone_mask) }
+    if include_socket { m = m.or_with(g.geo_socket_mask) }
+    m
+}
+
+// Fast O(1) precomputed BitSet88 query for a regular socket circle (standard or Baryanic Leylines).
+pub fn PassiveTreeGeometry.nodes_in_circle_mask(
+    g: PassiveTreeGeometry,
+    socket_nid: i32,
+    radius: CircleRadius,
+    include_small: bool,
+    include_attr: bool,
+    include_notable: bool,
+    include_keystone: bool,
+    include_socket: bool,
+    baryanic_leylines: bool,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    if is_sinister_socket_id_const(socket_nid) || g.is_sinister_jewel_socket(socket_nid) {
+        return sebbuild.poe_types.BitSet88.empty()
+    }
+    let slot_opt = g.socket_slot_map.lookup(socket_nid)
+    let base_mask = match slot_opt {
+        .Some(slot) => {
+            let pos = slot * 4u64 + radius.index()
+            if baryanic_leylines { g.socket_baryanic[pos].clone() } else { g.socket_circles[pos].clone() }
+        }
+        .None => return sebbuild.poe_types.BitSet88.empty(),
+    }
+    let tmask = build_type_mask(g, include_small, include_attr, include_notable, include_keystone, include_socket)
+    filter_mask_constraints(g, base_mask.and_with(tmask), asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+}
+
+// Fast O(1) precomputed BitSet88 query for a Controlled Metamorphosis annular ring.
+pub fn PassiveTreeGeometry.nodes_in_ring_mask(
+    g: PassiveTreeGeometry,
+    socket_nid: i32,
+    ring: CmRing,
+    include_small: bool,
+    include_attr: bool,
+    include_notable: bool,
+    include_keystone: bool,
+    include_socket: bool,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    if is_sinister_socket_id_const(socket_nid) || g.is_sinister_jewel_socket(socket_nid) {
+        return sebbuild.poe_types.BitSet88.empty()
+    }
+    let slot_opt = g.socket_slot_map.lookup(socket_nid)
+    let base_mask = match slot_opt {
+        .Some(slot) => g.socket_cm_rings[slot * 8u64 + ring.index()].clone(),
+        .None => return sebbuild.poe_types.BitSet88.empty(),
+    }
+    let tmask = build_type_mask(g, include_small, include_attr, include_notable, include_keystone, include_socket)
+    filter_mask_constraints(g, base_mask.and_with(tmask), asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+}
+
+// Fast O(1) precomputed BitSet88 query for From Nothing Small (840.0) around a keystone.
+pub fn PassiveTreeGeometry.from_nothing_allocatable_mask(
+    g: PassiveTreeGeometry,
+    keystone_name_or_nid: str,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> Option<sebbuild.poe_types.BitSet88> {
+    let ks_raw = g.resolve_keystone_nid(keystone_name_or_nid)?
+    let slot = g.keystone_slot_map.lookup(ks_raw)?
+    let base_mask = g.keystone_fn_masks[slot].clone()
+    .Some(filter_mask_constraints(g, base_mask, asc_id, unlocked_req_mask, has_eligible, eligible_mask))
+}
+
+pub fn PassiveTreeGeometry.controlled_metamorphosis_allocatable_mask(
+    g: PassiveTreeGeometry,
+    socket_nid: i32,
+    ring_name: str,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> Option<sebbuild.poe_types.BitSet88> {
+    if !g.is_regular_jewel_socket(socket_nid) { return .None }
+    let rg = CmRing.from_str(ring_name)?
+    .Some(g.nodes_in_ring_mask(socket_nid, rg, true, true, true, false, false, asc_id, unlocked_req_mask, has_eligible, eligible_mask))
+}
+
+pub fn PassiveTreeGeometry.conquered_very_large_mask(
+    g: PassiveTreeGeometry,
+    socket_nid: i32,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    g.nodes_in_circle_mask(socket_nid, .VeryLarge, true, true, true, true, false, false, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+}
+
+// Single-pass helper computing Voices-unlocked Sinister sockets (eliminates duplicate Voices pass in validation).
+pub fn PassiveTreeGeometry.collect_voices_unlocked_sockets(
+    g: PassiveTreeGeometry,
+    base_mask: sebbuild.poe_types.BitSet88,
+    jewels: [Jewel],
+) -> (sebbuild.poe_types.BitSet88, Vec<str>) {
+    let unlocked = sebbuild.poe_types.BitSet88.empty()
+    let errors = Vec.new<str>()
+    for jw in jewels {
+        match jw {
+            .Voices(v) => {
+                if !is_valid_voices_variant(v.sinister_sockets) {
+                    errors.push("Voices sinister_sockets must be 2, 3, or 4")
+                    continue
+                }
+                if v.allocated_sinister_sockets.len() > 0u64 {
+                    if v.allocated_sinister_sockets.len() != v.sinister_sockets.to_u64() {
+                        errors.push("Voices allocated_sinister_sockets length must equal sinister_sockets")
+                        continue
+                    }
+                    let dup = false
+                    let bad_sin = false
+                    let seen = sebbuild.poe_types.BitSet88.empty()
+                    for sn in v.allocated_sinister_sockets {
+                        if !g.is_sinister_jewel_socket(sn) {
+                            bad_sin = true
+                        } else {
+                            let sidx = g.raw_to_idx.lookup(sn) ?? 0u64
+                            if seen.has(sidx) { dup = true }
+                            seen.set(sidx)
+                        }
+                    }
+                    if dup {
+                        errors.push("Voices allocated_sinister_sockets contains duplicate socket IDs")
+                        continue
+                    }
+                    if bad_sin {
+                        errors.push("Voices allocated_sinister_sockets entry is not a valid Sinister socket")
+                        continue
+                    }
+                }
+                if !g.is_regular_jewel_socket(v.socket_nid) || g.is_sinister_jewel_socket(v.socket_nid) {
+                    errors.push("Voices socket must be a non-Sinister regular jewel socket")
+                    continue
+                }
+                let host_idx = g.raw_to_idx.lookup(v.socket_nid)
+                match host_idx {
+                    .Some(hi) => {
+                        if !base_mask.has(hi) {
+                            errors.push("Voices socket is not allocated in base_tree_nodes")
+                            continue
+                        }
+                    }
+                    .None => {
+                        errors.push("Voices socket not found in passive tree")
+                        continue
+                    }
+                }
+                for sn in v.effective_sinister_sockets() {
+                    match g.raw_to_idx.lookup(sn) {
+                        .Some(si) => { if g.sinister_socket_mask.has(si) { unlocked.set(si) } }
+                        .None => {},
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    (unlocked, errors)
+}
+
+// Disconnected-node unlock helper using fast BitSet88 bitwise OR + Split Personality hub BFS.
+// Returns (unlocked_mask, free_point_mask, voices_unlocked_mask, errors).
+pub fn PassiveTreeGeometry.unlocked_nodes_for_loadout(
+    g: PassiveTreeGeometry,
+    base_mask: sebbuild.poe_types.BitSet88,
+    disc_mask: sebbuild.poe_types.BitSet88,
+    jewels: [Jewel],
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> (sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88, sebbuild.poe_types.BitSet88, Vec<str>) {
+    let voices_res = g.collect_voices_unlocked_sockets(base_mask, jewels)
+    let voices_unlocked = voices_res.0
+    let errors = voices_res.1
+    let unlocked = voices_unlocked.clone()
+    let free_points = voices_unlocked.clone()
+    let effective_host = base_mask.or_with(voices_unlocked)
+    let split_roots = Vec.new<u64>()
+
+    for jw in jewels {
+        match jw {
+            .FromNothing(fnj) => {
+                if !g.is_regular_jewel_socket(fnj.socket_nid) {
+                    errors.push("From Nothing socket is not a regular jewel socket")
+                    continue
+                }
+                let hi = g.raw_to_idx.lookup(fnj.socket_nid) ?? sebbuild.poe_types.MAX_NODES
+                if !effective_host.has(hi) {
+                    errors.push("From Nothing socket is not allocated in base_tree_nodes")
+                    continue
+                }
+                match g.from_nothing_allocatable_mask(fnj.keystone_name, asc_id, unlocked_req_mask, has_eligible, eligible_mask) {
+                    .Some(m) => { unlocked = unlocked.or_with(m) }
+                    .None => errors.push("Unknown From Nothing keystone"),
+                }
+            }
+            .ControlledMetamorphosis(cm) => {
+                if !g.is_regular_jewel_socket(cm.socket_nid) {
+                    errors.push("Controlled Metamorphosis socket is not a regular jewel socket")
+                    continue
+                }
+                let hi = g.raw_to_idx.lookup(cm.socket_nid) ?? sebbuild.poe_types.MAX_NODES
+                if !effective_host.has(hi) {
+                    errors.push("Controlled Metamorphosis socket is not allocated in base_tree_nodes")
+                    continue
+                }
+                match g.controlled_metamorphosis_allocatable_mask(cm.socket_nid, cm.ring_name, asc_id, unlocked_req_mask, has_eligible, eligible_mask) {
+                    .Some(m) => { unlocked = unlocked.or_with(m) }
+                    .None => errors.push("Unknown Controlled Metamorphosis ring_name"),
+                }
+            }
+            .SplitPersonality(sp) => {
+                if !g.is_regular_jewel_socket(sp.socket_nid) {
+                    errors.push("Split Personality socket is not a regular jewel socket")
+                    continue
+                }
+                let hi = g.raw_to_idx.lookup(sp.socket_nid) ?? sebbuild.poe_types.MAX_NODES
+                if !effective_host.has(hi) {
+                    errors.push("Split Personality socket is not allocated in base_tree_nodes")
+                    continue
+                }
+                match split_personality_class_root(sp.starting_class) {
+                    .Some(root_raw) => {
+                        match g.raw_to_idx.lookup(root_raw) {
+                            .Some(ri) => {
+                                split_roots.push(ri)
+                                free_points.set(ri)
+                            }
+                            .None => errors.push("Split Personality root node missing from tree"),
+                        }
+                    }
+                    .None => errors.push("Unknown Split Personality starting_class"),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Traverse connected subtrees growing outward from Split Personality starting hubs
+    if split_roots.len() > 0u64 {
+        let visited_sp = sebbuild.poe_types.BitSet88.empty()
+        let queue = Vec.new<u64>()
+        for ri in split_roots {
+            if !visited_sp.has(ri) {
+                visited_sp.set(ri)
+                queue.push(ri)
+            }
+            if disc_mask.has(ri) {
+                unlocked.set(ri)
+            }
+        }
+        let head: u64 = 0u64
+        while head < queue.len() {
+            let u = queue[head]
+            head = head + 1u64
+            let start = g.adj_off[u]
+            let stop = g.adj_off[u + 1u64]
+            for p in start..stop {
+                let nb = g.adj_dst[p]
+                if disc_mask.has(nb) && !visited_sp.has(nb) && !base_mask.has(nb) && !g.globally_excluded_mask.has(nb) {
+                    let allowed = if g.constrained_mask.has(nb) {
+                        if has_eligible {
+                            eligible_mask.has(nb)
+                        } else {
+                            satisfies_unlock_constraint(g, nb, asc_id, unlocked_req_mask)
+                        }
+                    } else {
+                        true
+                    }
+                    if allowed {
+                        visited_sp.set(nb)
+                        unlocked.set(nb)
+                        queue.push(nb)
+                    }
+                }
+            }
+        }
+    }
+
+    (unlocked, free_points, voices_unlocked, errors)
+}
+
+pub fn PassiveTreeGeometry.validate_disconnected_allocations(
+    g: PassiveTreeGeometry,
+    base_mask: sebbuild.poe_types.BitSet88,
+    disc_mask: sebbuild.poe_types.BitSet88,
+    unknown_disc_count: u64,
+    jewels: [Jewel],
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> DisconnectedAllocationReport {
+    let res = g.unlocked_nodes_for_loadout(base_mask, disc_mask, jewels, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+    let unlocked = res.0
+    let free_points = res.1
+    let errors = res.3
+
+    let overlap = disc_mask.and_with(base_mask)
+    if overlap.count() > 0u64 {
+        errors.push("Disconnected nodes already present in base_tree_nodes")
+    }
+    if unknown_disc_count > 0u64 {
+        errors.push("Unknown passive tree node IDs in disconnected_nodes")
+    }
+
+    let legal_disc = disc_mask.and_with(unlocked)
+    let illegal_disc = disc_mask.and_not(unlocked)
+    let chain_candidates = illegal_disc.and_not(overlap)
+    let chained = sebbuild.poe_types.BitSet88.empty()
+
+    if chain_candidates.count() > 0u64 {
+        let queue = Vec.new<u64>()
+        for w in 0u64..sebbuild.poe_types.BITSET_WORDS {
+            let word = legal_disc.words[w]
+            if word != 0u64 {
+                let base = w << 6u64
+                for bit in 0u64..64u64 {
+                    if ((word >> bit) & 1u64) != 0u64 {
+                        queue.push(base + bit)
+                    }
+                }
+            }
+        }
+        let head: u64 = 0u64
+        while head < queue.len() {
+            let u = queue[head]
+            head = head + 1u64
+            let start = g.adj_off[u]
+            let stop = g.adj_off[u + 1u64]
+            for p in start..stop {
+                let nb = g.adj_dst[p]
+                if chain_candidates.has(nb) && !chained.has(nb) {
+                    chained.set(nb)
+                    queue.push(nb)
+                }
+            }
+        }
+        if chained.count() > 0u64 {
+            errors.push("Illegal outward chaining from disconnected nodes")
+        }
+        let non_chained = chain_candidates.and_not(chained)
+        if non_chained.count() > 0u64 {
+            errors.push("Disconnected nodes not unlocked by any equipped From Nothing / Controlled Metamorphosis / Voices / Split Personality")
+        }
+    }
+
+    let point_cost = disc_mask.and_not(base_mask).and_not(free_points).count().to_i32()
+    DisconnectedAllocationReport {
+        valid: errors.len() == 0u64,
+        passive_point_cost: point_cost,
+        unlocked_mask: unlocked,
+        illegal_mask: illegal_disc,
+        chained_mask: chained,
+        errors: errors,
+    }
+}

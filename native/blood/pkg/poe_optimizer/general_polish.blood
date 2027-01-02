@@ -1,0 +1,1351 @@
+// One improvement pass over the whole loadout. Earlier phases score rare
+// affixes with fixed weights and revisit gear in the first round only, so a
+// finished build can still hold a single swap worth several percent. This
+// pass simulates every single legal change to the measured leader instead of
+// predicting its value, and repeats until a complete scan finds no gain.
+namespace sebbuild.poe_optimizer
+
+// Work bounds. Reaching one reports an incomplete scan, never a silent pass.
+priv const POLISH_MAX_ROUNDS: i32 = 16i32
+// Full replays per scan that may be rejected before the scan gives up.
+priv const POLISH_MAX_REPLAYS: u64 = 64u64
+// Campaign replays are short, and most upgrades of a build that must last run dry.
+priv const POLISH_MAX_LASTING_REPLAYS: u64 = 1024u64
+// The final check must reach the end of the list to say that nothing is left.
+// A later round finds the earlier replays in the pool and pays nothing for them.
+priv const POLISH_CERTIFY_REPLAYS: u64 = 256u64
+// Share of the remaining stage time for each further starting package.
+priv const POLISH_START_SHARE: f64 = 0.08
+// After a step, moves that lost by more than this wait for the next full scan.
+priv const POLISH_NEAR: f64 = 0.05
+// Objective units are log damage. Smaller gains do not pay for a replay.
+priv const POLISH_MIN_GAIN: f64 = 1e-3
+priv const POLISH_BLOCKED: u64 = 12u64
+priv const POLISH_PARTNERS: u64 = 48u64
+// A chunk caps how far a single parallel batch inside `score_linked_gems` can
+// overshoot a stage or fast-mode work deadline.
+priv const POLISH_LINK_CHUNK: u64 = 64u64
+// Work, not time: fast stages polish on every core, and time alone let this
+// one pass use more CPU than the other nine stages together.
+const FAST_POLISH_WORK_MS: u64 = 1000u64
+
+// A change relative to the incumbent: one item, one more gem or a new level.
+priv struct PolishMove {
+    item: Option<sebbuild.poe_types.LiteralItem> = .None,
+    // Whole-item changes can add or remove granted skills and pair limits.
+    whole: bool = false,
+    gem: Option<sebbuild.poe_types.EquippedSkill> = .None,
+    // The secondary gem that makes room for `gem`, or just goes.
+    drop: str = "",
+    // Fight with the gem `host` on these weapon sets instead.
+    sets: u8 = 0u8,
+    // Start or stop pressing the gem `host` on ordinary packs.
+    flip_packs: bool = false,
+    // Corrupt the gem `host` or keep it clean. Without a host: corrupt every gem.
+    flip_corrupt: bool = false,
+    skill: u64 = 0u64,
+    // Steps of one scan stack. An earlier item swap can remove a granted
+    // skill, so find the gem by name instead of trusting its position.
+    host: str = "",
+    level: i32 = 0i32,
+    // A weaker tier of an earlier move. Simulated only if that one is
+    // blocked: a top roll can cost more mana, attributes or currency.
+    stronger: Option<u64> = .None,
+}
+
+// Timelines stay in the worker. A scan holds only these numbers.
+@derive(Copy)
+priv struct PolishScore {
+    valid: bool = false,
+    better: bool = false,
+    blocked: bool = false,
+    objective: f64 = 0.0,
+    // Damage alone, using the objective's weights. Illegal trials have it too.
+    damage: f64 = 0.0,
+    cost: f64 = 0.0,
+    // Shortfalls a second change may repair.
+    res: bool = false,
+    attr: bool = false,
+    mana: bool = false,
+    life: bool = false,
+    budget: bool = false,
+    // Any other failed gate. Such a trial is never paired.
+    other: bool = false,
+}
+
+// Ranks the changes of a budget plan before all others.
+priv const PLANNED: f64 = 1e9
+
+// Moves of one scan that are made together.
+priv struct PolishStep { rank: f64, moves: Vec<u64> }
+
+@derive(Copy, Eq)
+enum PolishStop { NotRun, NoGain, NothingSurvived, TimeLimit, ReplayLimit, RoundLimit }
+
+fn polish_stop_text(s: PolishStop) -> str {
+    match s {
+        .NotRun => "not run",
+        .NoGain => "no legal change improves the build",
+        .NothingSurvived => "no improving change survived the full replay",
+        .TimeLimit => "stage time limit",
+        .ReplayLimit => "limit of rejected full replays",
+        .RoundLimit => "round limit",
+    }
+}
+
+// Floors fixed by the build the pass starts from, so several small steps
+// cannot add up to a trade that no single step would be allowed to make.
+// These are the limits try_gear_subsets applies to whole equipment subsets.
+// EHP has none beyond the stage's own minimum: the objective prices the rest.
+@derive(Copy)
+priv struct PolishFloor {
+    ehp: f64 = 0.0,
+    ele: f64,
+    // Comfort counts at every stage, not just where the gate is enforced.
+    fun: i32,
+    boss: f64 = 0.0,
+    clear: f64 = 0.0,
+}
+
+priv fn polish_floor(stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.SimResult) -> PolishFloor {
+    let f = PolishFloor {
+        ele: if stage.require_ele_res_cap { std.f64.min(min_ele_res_for_sim(r), 75.0) } else { -1e9 },
+        fun: std.num.min(r.fun_criteria_met, sebbuild.poe_mechanics.MIN_FUN_CRITERIA_MET) }
+    if stage.is_campaign() { f.boss = r.boss_dps; f.clear = r.clear_dps }
+    f
+}
+
+struct PolishOutcome {
+    state: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult,
+    improved: bool = false,
+    complete: bool = false,
+    evals: u64 = 0u64,
+    checked: i32 = 0i32,
+    rounds: i32 = 0i32,
+    stop: PolishStop = .NotRun,
+}
+
+priv fn polish_damage(r: sebbuild.poe_types.SimResult) -> f64 {
+    sebbuild.poe_mechanics.UNIFIED_BOSS_WEIGHT * std.f64.ln(std.f64.max(1.0, r.boss_dps))
+        + sebbuild.poe_mechanics.UNIFIED_CLEAR_WEIGHT * std.f64.ln(std.f64.max(1.0, r.clear_dps))
+        + sebbuild.poe_mechanics.UNIFIED_EXPEDITION_CLEAR_WEIGHT * std.f64.ln(std.f64.max(1.0, r.exp_clear_dps))
+}
+
+// Every ordinary affix the base can roll at the stage's roll quality. No
+// weights: rows the simulator does not read are the only ones left out.
+priv fn stage_affix_rows(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    it: sebbuild.poe_types.LiteralItem,
+) -> Vec<sebbuild.poe_types.ValidatedAffix> {
+    let out = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    let .Some(id) = world.items.find_base(it.base_name) else { return out }
+    let base = world.items.bases[id.to_u64()]
+    let weapon = is_weapon_item_class(base.item_class)
+    let table = mod_table_name_for_base(base)
+    let .Some(tid) = world.items.mod_table_by_name.lookup(table) else { return out }
+    for row in world.items.mod_tables[tid.to_u64()].rows.view_of() {
+        if row.drop_chance <= 0.0 || row.level > it.ilvl || row.level > stage.ilvl_cap { continue }
+        let values = roll_row_values(row, stage_roll_frac(stage))
+        let text = render_row_affix_text(row, values.view_of())
+        let ops = world.items.rules.line(text, sebbuild.poe_mods.ItemClass.from_name(base.item_class))
+        if !world.items.rules.any_read(ops.view_of()) { continue }
+        // Campaign, Early and Mid assume generic survival rolls outside the
+        // weapon (poe_items/roll_policy.blood). Apply that rule to each line.
+        if !weapon && !sebbuild.poe_items.validate_rare_item_policy(stage.tier, it.slot, it.name,
+            [text.clone()], [], false, stage.stage_num).is_empty() { continue }
+        let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+        for op in ops { if !op.is_local { stats.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val }) } }
+        out.push(sebbuild.poe_types.ValidatedAffix {
+            table: table.clone(), mod_name: row.mod_name.clone(), is_prefix: row.is_prefix, level: row.level,
+            families: row.family_names.clone(), values, text, affix_tier: row.affix_tier, stats,
+        })
+    }
+    // Best tier first, so the first legal roll of each kind is the strongest.
+    out.sort_by({ (a: sebbuild.poe_types.ValidatedAffix, b: sebbuild.poe_types.ValidatedAffix) -> std.Ordering =>
+        if a.affix_tier < b.affix_tier { .Less } else if a.affix_tier > b.affix_tier { .Greater } else { .Equal }
+    })
+    out
+}
+
+priv fn rare_policy_errors(stage: sebbuild.poe_types.StageSpec, weapon: bool, it: sebbuild.poe_types.LiteralItem) -> u64 {
+    sebbuild.poe_gear_synth.validate_rare_item_policy(stage.tier, stage.stage_num, weapon, false, it.affixes.view_of(), true,
+        sebbuild.poe_types.item_affix_room(it)).len()
+}
+
+priv const SUSTAIN_STAT_IDS: [u16; 16] = [
+    sebbuild.poe_types.STAT_PHYS_MANA_LEECH, sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH,
+    sebbuild.poe_types.STAT_MANA_REGEN_PCT, sebbuild.poe_types.STAT_MANA_FLAT, sebbuild.poe_types.STAT_MANA_PCT,
+    sebbuild.poe_types.STAT_MANA_COST_EFF, sebbuild.poe_types.STAT_COST_EFFICIENCY, sebbuild.poe_types.STAT_MANA_ON_KILL,
+    sebbuild.poe_types.STAT_MANA_ON_HIT, sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH,
+    sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, sebbuild.poe_types.STAT_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT,
+    sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL,
+]
+
+priv fn stat_is_sustain(id: u16) -> bool {
+    for sid in SUSTAIN_STAT_IDS { if id == sid { return true } }
+    false
+}
+
+priv fn affix_touches_sustain(a: sebbuild.poe_types.ValidatedAffix) -> bool {
+    for sd in a.stats.view_of() { if sd.val != 0.0 && stat_is_sustain(sd.id) { return true } }
+    false
+}
+
+// Replace, add or drop one ordinary affix. A corrupted rare with different
+// explicit rolls is a different purchase at its own price.
+priv fn append_affix_moves(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
+    sustain_only: bool = false,
+) {
+    if it.rarity != .Rare || it.is_sanctified
+        || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0 { return }
+    let rows = stage_affix_rows(world, stage, it)
+    if rows.is_empty() { return }
+    let .Some(id) = world.items.find_base(it.base_name) else { return }
+    let weapon = is_weapon_item_class(world.items.bases[id.to_u64()].item_class)
+    let allowed = rare_policy_errors(stage, weapon, it)
+    // An Orb of Sacrifice removed one affix, so such an item can neither
+    // regain it nor lose another. A dearer replacement was already on the
+    // parent, whose price the item carries.
+    let sacrificed = it.sacrifice_cost_floor_div > 0.0
+    let bare = it.clone()
+    bare.sacrifice_cost_floor_div = 0.0
+    let bare_cost = if sacrificed { sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, bare, stage.tier).0 } else { 0.0 }
+    for j in 0u64..(it.affixes.len() + (if sacrificed { 0u64 } else { 1u64 })) {
+        if j < it.affixes.len() && (it.affixes[j].is_desecrated || (it.affixes[j].is_essence && sacrificed) || it.affixes[j].tags.contains("fractured")) { continue }
+        let old_neg_sustain = j < it.affixes.len() && for sd in it.affixes[j].stats.view_of() {
+            if sd.val < 0.0 && stat_is_sustain(sd.id) { break true }
+        } else { false }
+        let rest = it.clone()
+        rest.affixes = []
+        for k in 0u64..it.affixes.len() { if k != j { rest.affixes.push(it.affixes[k].clone()) } }
+        if !sustain_only && j < it.affixes.len() && !rest.affixes.is_empty() && !sacrificed {
+            if finalize_item_preserving_ilvl(world.items, rest) is .Some(fin) { out.push(PolishMove { item: .Some(fin) }) }
+        }
+        let taken = Vec.new<str>()
+        for a in rest.affixes.view_of() { for f in a.families.view_of() { taken.push(sebbuild.poe_items.canonicalize_mod_family(f)) } }
+        let strongest = std.Map.new<str, u64>()
+        for row in rows.view_of() {
+            if j < it.affixes.len() && row.text == it.affixes[j].text { continue }
+            if sustain_only && !old_neg_sustain && !affix_touches_sustain(row) { continue }
+            let clash = for f in row.families.view_of() {
+                if taken.contains(sebbuild.poe_items.canonicalize_mod_family(f)) { break true }
+            } else { false }
+            if clash { continue }
+            let key = "${row.is_prefix}/${sebbuild.poe_items.normalize_mod_stat_signature(row.text)}"
+            let first = strongest.lookup(key)
+            if sustain_only && first is .Some(_) { continue }
+            let trial = rest.clone()
+            trial.affixes.push(row.clone())
+            // Campaign crafts predate this check. Never add a new violation.
+            if rare_policy_errors(stage, weapon, trial) > allowed { continue }
+            let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
+            if fin.req_lv > stage.char_lv { continue }
+            if sacrificed {
+                fin.sacrifice_cost_floor_div = 0.0
+                let dearer = sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, fin, stage.tier).0 - bare_cost
+                fin.sacrifice_cost_floor_div = it.sacrifice_cost_floor_div + std.f64.max(0.0, dearer)
+            }
+            if first is .None { strongest.insert(key, out.len()) }
+            out.push(PolishMove { item: .Some(fin), stronger: first })
+        }
+    }
+}
+
+// The general craft of a base spends its affixes on fixed weights and can
+// leave resistances out entirely. No single affix change repairs that, so
+// also craft each base for the two and three resistances the build lacks most.
+priv fn resistance_rares(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot, score: sebbuild.poe_types.SimResult, rares: [sebbuild.poe_types.LiteralItem],
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    match slot {
+        .Helmet | .Body | .Gloves | .Boots | .Amulet | .Ring1 | .Ring2 | .Belt => (),
+        _ => return out,
+    }
+    let a = score.def_ws1
+    let b = score.def_ws2
+    let lack: Vec<(f64, u64)> = [
+        (75.0 - std.f64.min(a.net_fire_res_pct, b.net_fire_res_pct), 0u64),
+        (75.0 - std.f64.min(a.net_cold_res_pct, b.net_cold_res_pct), 1u64),
+        (75.0 - std.f64.min(a.net_light_res_pct, b.net_light_res_pct), 2u64),
+    ]
+    lack.sort_by({ (x: (f64, u64), y: (f64, u64)) -> std.Ordering =>
+        if x.0 > y.0 { .Less } else if x.0 < y.0 { .Greater } else { .Equal }
+    })
+    if lack[0u64].0 <= 0.0 { return out }
+    for count in [2u64, 3u64] {
+        let need: [bool; 3] = [false; 3]
+        for i in 0u64..count { if lack[i].0 > 0.0 { need[lack[i].1] = true } }
+        if count == 3u64 && lack[2u64].0 <= 0.0 { break }
+        for r in rares {
+            if r.rarity != .Rare { continue }
+            let .Some(id) = world.items.find_base(r.base_name) else { continue }
+            if synth_rare_on_base(world.items, stage, slot, world.items.bases[id.to_u64()], r.quality, [], 0i32, "", 1i32, 0u16,
+                stage.min_item_rarity > 0.0, slot == .Body, false, false, need[0u64], need[1u64], need[2u64]) is .Some(fin) {
+                let seen = for o in out.view_of() { if o == fin { break true } } else { false }
+                if !seen { out.push(fin) }
+            }
+        }
+    }
+    out
+}
+
+// Every unique, each rare craft and each special craft for one slot. Every
+// entry competes with preset sockets and with the current item's sockets.
+priv fn append_slot_moves(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    it: sebbuild.poe_types.LiteralItem, score: sebbuild.poe_types.SimResult, mut out: Vec<PolishMove>,
+    sustain_only: bool = false,
+) {
+    let menu = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let rares = stage_rare_alternatives(world, spec, stage, st, it.slot, is_ci_active(st))
+    let parent = it.clone()
+    if it.rarity != .Rare {
+        for r in rares.view_of() { if r.rarity == .Rare && (parent.rarity != .Rare || r.req_lv > parent.req_lv) { parent = r.clone() } }
+    }
+    for s in stage_special_upgrades(world, stage, parent) { menu.push(s.clone()) }
+    for s in other_rare_upgrades(world, stage, st, parent) { menu.push(s.clone()) }
+    for r in resistance_rares(world, stage, it.slot, score, rares.view_of()) { menu.push(r.clone()) }
+    for r in rares { menu.push(r.clone()) }
+    gear_add_uniques_and_runes(world, spec, stage, st, it.slot, world.uniques.entries.len().to_i32(), mut menu)
+    let offered = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for m in menu {
+        for c in catalysed_like(world, stage, it, m) { offered.push(c.clone()) }
+    }
+    let old_aug_has_sustain = sustain_only && !it.augments.is_empty()
+    for m in offered {
+        if m.req_lv > stage.char_lv { continue }
+        if sustain_only && !old_aug_has_sustain && !adds_stat(m, it, SUSTAIN_STAT_IDS) { continue }
+        if !it.augments.is_empty() && m.augments != it.augments && m.augments.len() >= it.augments.len() {
+            let kept = m.clone()
+            kept.augments = it.augments.clone()
+            kept.augment_ids = []
+            let fits = for a in kept.augments.view_of() {
+                let .Some(aid) = world.items.find_augment_for_key(a) else { break false }
+                if !sebbuild.poe_opt_repairs.augment_legal_for_item(world.items, aid, kept, stage.char_lv) { break false }
+            } else { true }
+            if fits {
+                if finalize_item_preserving_ilvl(world.items, kept) is .Some(fin) {
+                    if !sustain_only || adds_stat(fin, it, SUSTAIN_STAT_IDS) {
+                        out.push(PolishMove { item: .Some(fin), whole: true })
+                    }
+                }
+            }
+        }
+        if !sustain_only || adds_stat(m, it, SUSTAIN_STAT_IDS) {
+            out.push(PolishMove { item: .Some(m.clone()), whole: true })
+        }
+    }
+}
+
+// The discrete sweep already tries every primary level. A secondary gem only
+// matters through its cost, requirements and limits, so neighbours suffice.
+priv fn append_gem_moves(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult, mut out: Vec<PolishMove>,
+) {
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i]
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc
+            || sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let host = world.gems.skills[id.to_u64()]
+        let low = sebbuild.poe_gems.skill_min_obtainable_level(host)
+        let cap = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage(host, stage.char_lv, stage.allow_corrupt_gem_21)
+        let primary = eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill
+        for lv in low..(cap + 1i32) {
+            if lv == eq.gem_lv || !sebbuild.poe_gems.skill_has_level_row(host, lv) { continue }
+            if !primary && lv != low && lv != cap && lv != eq.gem_lv - 1i32 && lv != eq.gem_lv + 1i32 { continue }
+            out.push(PolishMove { skill: i, host: st.skills[i].name.clone(), level: lv })
+        }
+    }
+    // New gear can free Spirit, attributes or currency for another gem.
+    let snap = build_eval_snapshot(world, spec, stage, st, score)
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+    let full = sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max
+    let sp = build_spirit_opt_ctx(world, spec, stage, st, snap, score, false)
+    let clear_sets = sebbuild.poe_sim.primary_weapon_mask(st, false)
+    for persistent in [true, false] {
+        for id in if persistent { sp.pool_skill_ids.view_of() } else { ctx.utility_skill_ids.view_of() } {
+            let sk = world.gems.skills[id.to_u64()]
+            if sk.is_triggered || sk.is_meta || sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), sk.name) { continue }
+            let masks = if persistent { [1u8, 2u8, 3u8].to_vec() }
+                else { sebbuild.poe_opt_skills_spirit.utility_ws_options(world.gems, sk, st, ctx) }
+            for mask in masks {
+                if sk.must_be_both_weapon_sets && mask != 3u8 { continue }
+                let made = if persistent { sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(st, sk, stage, mask, sp) }
+                    else { sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage,
+                        sebbuild.poe_opt_skills_spirit.role_for_utility(sk), mask, ctx) }
+                let .Some(eq) = made else { continue }
+                let first = eq.clone()
+                first.gem_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+                let cheaper = !persistent && first.gem_lv < eq.gem_lv
+                if !full {
+                    out.push(PolishMove { gem: .Some(eq.clone()) })
+                    if cheaper { out.push(PolishMove { gem: .Some(first.clone()), stronger: .Some(out.len() - 1u64) }) }
+                }
+                // A buff that drains can suit one attack only. Try it on a set
+                // of its own with the clear attack.
+                if persistent && !full && mask != 3u8 && clear_sets != mask && st.primary_clear_skill != st.primary_boss_skill {
+                    out.push(PolishMove { gem: .Some(eq.clone()), host: st.primary_clear_skill.clone(), sets: mask })
+                }
+                // A buff competes with the buffs that hold its Spirit, any
+                // gem with the others once every slot is taken.
+                for old in st.skills.view_of() {
+                    if !swappable_gem(st, old) { continue }
+                    let .Some(oid) = sebbuild.poe_gems.get_skill_by_name(world.gems, old.name) else { continue }
+                    let buff = sebbuild.poe_opt_skills_spirit.is_persistent_skill(world.gems.skills[oid.to_u64()])
+                    if (full || (persistent && buff)) && (persistent == buff || full) {
+                        out.push(PolishMove { gem: .Some(eq.clone()), drop: old.name.clone() })
+                        if cheaper { out.push(PolishMove { gem: .Some(first.clone()), drop: old.name.clone(), stronger: .Some(out.len() - 1u64) }) }
+                    }
+                }
+            }
+        }
+    }
+    // A gem on a set the character does not fight with does nothing. One button fewer can be
+    // worth more than what a gem adds.
+    let rewarded = sebbuild.poe_types.corrupted_gem_levels(st.items.view_of()) > 0.0
+    if rewarded { out.push(PolishMove { flip_corrupt: true }) }
+    let sources = 0i32
+    for eq in st.skills.view_of() { if eq.enabled && sebbuild.poe_mechanics.gives_frenzy(eq.name) { sources += 1i32 } }
+    for eq in st.skills.view_of() {
+        if swappable_gem(st, eq) { out.push(PolishMove { drop: eq.name.clone() }) }
+        // With two sources of charges, one can be left for waves and bosses.
+        if eq.enabled && (eq.off_packs || (sources > 1i32 && sebbuild.poe_mechanics.gives_frenzy(eq.name))) {
+            out.push(PolishMove { host: eq.name.clone(), flip_packs: true })
+        }
+        // Corrupted gems can gain levels and pay with Life. The price and the Life decide.
+        if eq.enabled && eq.gem_lv <= 20i32 && !eq.granted_by_item && !eq.granted_by_asc && (eq.corrupted || rewarded) {
+            out.push(PolishMove { host: eq.name.clone(), flip_corrupt: true })
+        }
+        if !swappable_gem(st, eq) && eq.name != st.primary_boss_skill && eq.name != st.primary_clear_skill { continue }
+        if eq.granted_by_item || eq.granted_by_asc { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        if world.gems.skills[id.to_u64()].must_be_both_weapon_sets { continue }
+        for sets in [1u8, 2u8, 3u8] { if sets != eq.weapon_sets_mask && eq.weapon_sets_mask != 4u8 { out.push(PolishMove { host: eq.name.clone(), sets }) } }
+    }
+}
+
+priv fn swappable_gem(st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    eq.enabled && !eq.granted_by_item && !eq.granted_by_asc && eq.name != st.primary_boss_skill && eq.name != st.primary_clear_skill
+        && !sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name)
+}
+
+priv fn polish_moves(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult,
+    try_corrupt: bool = true,
+) -> Vec<PolishMove> {
+    let out = Vec.new<PolishMove>()
+    for it in st.items.view_of() { append_item_moves(world, spec, stage, st, it, score, mut out, try_corrupt) }
+    append_gem_moves(world, spec, stage, st, score, mut out)
+    out
+}
+
+fn append_item_moves(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    it: sebbuild.poe_types.LiteralItem, score: sebbuild.poe_types.SimResult, mut out: Vec<PolishMove>,
+    try_corrupt: bool = true,
+    sustain_only: bool = false,
+) {
+    append_affix_moves(world, stage, it, mut out, sustain_only)
+    append_catalyst_moves(world, stage, it, mut out)
+    if try_corrupt && !sustain_only { append_corruption_moves(world, stage, st, it, mut out) }
+    append_slot_moves(world, spec, stage, st, it, score, mut out, sustain_only)
+    let sockets = Vec.new<sebbuild.poe_types.LiteralItem>()
+    priced_socket_alternatives(world, stage, st, it, mut sockets)
+    for s in sockets {
+        if !sustain_only || adds_stat(s, it, SUSTAIN_STAT_IDS) {
+            out.push(PolishMove { item: .Some(s.clone()) })
+        }
+    }
+}
+
+priv fn apply_polish_move(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, m: PolishMove,
+) -> Option<sebbuild.poe_types.BuildState> {
+    let .Some(item) = m.item else {
+        let t = st.clone()
+        if !m.drop.is_empty() {
+            let kept = Vec.new<sebbuild.poe_types.EquippedSkill>()
+            for s in t.skills.view_of() { if s.name != m.drop { kept.push(s.clone()) } }
+            if kept.len() == t.skills.len() { return .None }
+            t.skills = kept
+            if m.gem is .None { return .Some(t) }
+        }
+        if m.gem is .Some(eq) {
+            if sebbuild.poe_opt_skills_spirit.has_skill_named(t.skills.view_of(), eq.name) { return .None }
+            t.skills.push(eq.clone())
+            if m.sets == 0u8 { return .Some(t) }
+        }
+        if m.sets != 0u8 {
+            for i in 0u64..t.skills.len() { if t.skills[i].name == m.host { t.skills[i].weapon_sets_mask = m.sets; return .Some(t) } }
+            return .None
+        }
+        if m.flip_corrupt && m.host.is_empty() {
+            for i in 0u64..t.skills.len() {
+                if !t.skills[i].granted_by_item && !t.skills[i].granted_by_asc { t.skills[i].corrupted = true }
+            }
+            return .Some(t)
+        }
+        for i in 0u64..t.skills.len() {
+            if t.skills[i].name == m.host && m.flip_corrupt { t.skills[i].corrupted = !t.skills[i].corrupted; return .Some(t) }
+            if t.skills[i].name == m.host && m.flip_packs { t.skills[i].off_packs = !t.skills[i].off_packs; return .Some(t) }
+            if t.skills[i].name == m.host { t.skills[i].gem_lv = m.level; return .Some(t) }
+        }
+        return .None
+    }
+    let .Some(swapped) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+        world.catalog, st, [item.clone()], .None, [], .Some(world.uniques),
+    ) else { return .None }
+    let t = restore_asc_choices(st, swapped)
+    // Two changes, each fine alone, can bring the same limited Rune twice.
+    for i in 0u64..item.augments.len() {
+        let .Some(id) = world.items.find_augment_for_key(item.augments[i]) else { continue }
+        if sebbuild.poe_opt_repairs.aug_conflicts_limit(world.items, t.items.view_of(), id, item.slot, i.to_i32()) { return .None }
+    }
+    if m.whole {
+        let (fixed, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, t)
+        t = restore_asc_choices(t, fixed)
+    }
+    .Some(t)
+}
+
+priv fn score_polish_trial_cached(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, gear: sebbuild.poe_sim.PreparedGear,
+    cur: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor, spent: Spending,
+    t: sebbuild.poe_types.BuildState, mut memo: sebbuild.poe_sim.TimelineMemo,
+) -> PolishScore {
+    if !stage_primary_skills_allowed_opt(t, stage) || has_stale_supports(world.gems, t) { return PolishScore {} }
+    if sebbuild.poe_opt_repairs.boots_meet_floor(cur, stage) && !sebbuild.poe_opt_repairs.boots_meet_floor(t, stage) { return PolishScore {} }
+    if sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) is .Some(cap) {
+        let used = sebbuild.poe_opt_travel_gems.stage_used_rare_attr_points(t.items.view_of())
+        if used > cap && used > sebbuild.poe_opt_travel_gems.stage_used_rare_attr_points(cur.items.view_of()) { return PolishScore {} }
+    }
+    let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, t, stage)
+    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, t, gear, mut memo)
+    if spent.over() && !paid { r = unpriced(r); paid = spent.allows(paid, cost) }
+    let keep = polish_keeps(stage, cur, base, floor, t, r)
+    let s = PolishScore { valid: true, objective: r.objective, damage: polish_damage(r), cost }
+    s.better = paid && keep && is_strictly_better_for_stage(t, r, cur, base, stage, POLISH_MIN_GAIN)
+    // A resistance drop can cost more objective than its damage earns and
+    // still leave the trial legal. A second change may restore it.
+    let less_res = min_ele_res_for_sim(r) < std.f64.min(75.0, min_ele_res_for_sim(base)) - 1e-6
+    if paid && keep { s.res = !s.better && less_res; return s }
+    s.blocked = true
+    // violation_category_mask bits: 2 resistance, 4 attribute, 32 life drain, 64 budget.
+    let mask = if r.legal { 0u32 } else { sebbuild.poe_opt_repairs.violation_category_mask(r, false) }
+    s.budget = !paid
+    s.mana = mana_sustainable(base) && !mana_sustainable(r)
+    s.attr = (mask & 4u32) != 0u32
+    s.life = (mask & 32u32) != 0u32
+    s.res = less_res || (mask & 2u32) != 0u32 || (state_meets_chaos_res_floor(cur, base, stage) && !state_meets_chaos_res_floor(t, r, stage))
+    let unknown = for e in r.legality_errors.view_of() {
+        if e.ends_with(" OOM events") { continue }
+        let one = r.clone()
+        one.legality_errors = [e.clone()]
+        if (sebbuild.poe_opt_repairs.violation_category_mask(one, false) & ~102u32) != 0u32 { break true }
+    } else { false }
+    s.other = unknown || r.survival() < floor.ehp || r.boss_dps < floor.boss || r.clear_dps < floor.clear || (stage.meets_ehp_floor(base.survival()) && !stage.meets_ehp_floor(r.survival()))
+        || (base.item_rarity_pct >= stage.min_item_rarity - 0.5 && r.item_rarity_pct < stage.min_item_rarity - 0.5)
+        || r.fun_criteria_met < floor.fun
+    s
+}
+
+priv fn score_polish_trial(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, gear: sebbuild.poe_sim.PreparedGear,
+    cur: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor, spent: Spending,
+    t: sebbuild.poe_types.BuildState,
+) -> PolishScore {
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    score_polish_trial_cached(world, spec, stage, gear, cur, base, floor, spent, t, mut memo)
+}
+
+priv fn polish_move_group(m: PolishMove) -> i32 {
+    match m.item {
+        .Some(it) => it.slot.index().to_i32(),
+        .None => if m.gem is .Some(_) { 100i32 } else if !m.drop.is_empty() { 101i32 } else if m.flip_packs { 102i32 } else if m.flip_corrupt { 103i32 } else if m.sets != 0u8 { 104i32 } else { 105i32 },
+    }
+}
+
+priv fn res_lack_sig(score: sebbuild.poe_types.SimResult) -> u64 {
+    let a = score.def_ws1
+    let b = score.def_ws2
+    let lack: Vec<(f64, u64)> = [
+        (75.0 - std.f64.min(a.net_fire_res_pct, b.net_fire_res_pct), 0u64),
+        (75.0 - std.f64.min(a.net_cold_res_pct, b.net_cold_res_pct), 1u64),
+        (75.0 - std.f64.min(a.net_light_res_pct, b.net_light_res_pct), 2u64),
+    ]
+    lack.sort_by({ (x: (f64, u64), y: (f64, u64)) -> std.Ordering =>
+        if x.0 > y.0 { .Less } else if x.0 < y.0 { .Greater } else { .Equal }
+    })
+    let sig = 0u64
+    for i in 0u64..3u64 {
+        let pos_bit = if lack[i].0 > 0.0 { 1u64 } else { 0u64 }
+        sig = (sig << 3u64) | (lack[i].1 << 1u64) | pos_bit
+    }
+    sig
+}
+
+priv fn polish_chunks_grouped(ids: [u64], moves: [PolishMove], chunk_sz: u64) -> Vec<Vec<u64>> {
+    let tagged = Vec.with_capacity<(i32, u64)>(ids.len())
+    for k in 0u64..ids.len() {
+        tagged.push((polish_move_group(moves[ids[k]]), k))
+    }
+    tagged.sort_by({ (a: (i32, u64), b: (i32, u64)) -> std.Ordering =>
+        if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { .Equal }
+    })
+    let chunks = Vec.new<Vec<u64>>()
+    let at = 0u64
+    while at < tagged.len() {
+        let end = std.num.min(at + chunk_sz, tagged.len())
+        let c = Vec.with_capacity<u64>(end - at)
+        for p in at..end { c.push(tagged[p].1) }
+        chunks.push(c)
+        at = end
+    }
+    chunks
+}
+
+priv fn link_memo_key(st_fp: u64, spent_cost: f64, eq: sebbuild.poe_types.EquippedSkill, drop: str, sets: u8) -> str {
+    "${st_fp}|${spent_cost}|${eq.name}|${eq.gem_lv}|${eq.weapon_sets_mask}|${drop}|${sets}|${std.text.join(eq.supports, "+")}"
+}
+
+priv fn polish_keeps(
+    stage: sebbuild.poe_types.StageSpec, cur: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
+    floor: PolishFloor, t: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
+) -> bool {
+    discrete_keep_gates(stage, cur, base, t, r) && r.survival() >= floor.ehp - 1e-6
+        && min_ele_res_for_sim(r) >= floor.ele - 1e-4 && r.fun_criteria_met >= floor.fun
+        && r.boss_dps >= floor.boss && r.clear_dps >= floor.clear
+}
+
+priv fn adds_stat(next: sebbuild.poe_types.LiteralItem, old: sebbuild.poe_types.LiteralItem, ids: [u16]) -> bool {
+    for id in ids {
+        if sebbuild.poe_opt_repairs.item_global_stat(next, id) > sebbuild.poe_opt_repairs.item_global_stat(old, id) { return true }
+    }
+    false
+}
+
+// Could this second change supply everything the blocked trial lacks? The
+// joint simulation decides. This only avoids simulating unrelated pairs.
+priv fn polish_relieves(st: sebbuild.poe_types.BuildState, m: PolishMove, s: PolishScore, base_cost: f64, cap: f64, blocked: PolishScore) -> bool {
+    // Prices add up across slots, so the saving must cover the whole excess.
+    if blocked.budget && (s.cost >= base_cost || blocked.cost + s.cost - base_cost > cap + 1e-6) { return false }
+    let .Some(next) = m.item else {
+        return !blocked.res && !blocked.life && m.gem is .None && m.drop.is_empty() && m.sets == 0u8 && !m.flip_packs && !m.flip_corrupt && ((!blocked.attr && !blocked.mana) || m.level < st.skills[m.skill].gem_lv)
+    }
+    let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), next.slot) else { return false }
+    if blocked.res && !adds_stat(next, old, [sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES,
+        sebbuild.poe_types.STAT_LIGHT_RES, sebbuild.poe_types.STAT_ALL_ELE_RES, sebbuild.poe_types.STAT_CHAOS_RES]) { return false }
+    if blocked.attr && !adds_stat(next, old, [sebbuild.poe_types.STAT_STR, sebbuild.poe_types.STAT_DEX,
+        sebbuild.poe_types.STAT_INT, sebbuild.poe_types.STAT_ALL_ATTR]) { return false }
+    if blocked.life && next.slot != .LifeFlask1 && !adds_stat(next, old, [sebbuild.poe_types.STAT_PHYS_LIFE_LEECH,
+        sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, sebbuild.poe_types.STAT_PHYS_MANA_LEECH, sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH,
+        sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, sebbuild.poe_types.STAT_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT,
+        sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL]) { return false }
+    !blocked.mana || next.slot == .ManaFlask1 || adds_stat(next, old, [sebbuild.poe_types.STAT_PHYS_MANA_LEECH,
+        sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, sebbuild.poe_types.STAT_MANA_REGEN_PCT, sebbuild.poe_types.STAT_MANA_FLAT,
+        sebbuild.poe_types.STAT_MANA_PCT, sebbuild.poe_types.STAT_MANA_COST_EFF, sebbuild.poe_types.STAT_COST_EFFICIENCY,
+        sebbuild.poe_types.STAT_MANA_ON_KILL, sebbuild.poe_types.STAT_MANA_ON_HIT])
+}
+
+priv fn polish_key(m: PolishMove) -> str {
+    let .Some(it) = m.item else {
+        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.gem_lv}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}/${std.text.join(eq.supports, "+")}" } else if !m.drop.is_empty() { "drop/${m.drop}" } else if m.flip_packs { "packs/${m.host}" } else if m.flip_corrupt { "corrupt/${m.host}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
+    }
+    let key = "${it.slot.as_str()}/${it.name}/${it.base_name}/${it.catalyst}/${it.catalyst_quality}"
+    for a in it.affixes.view_of() { key = "${key}/${a.text}" }
+    for a in it.unique_lines.view_of() { key = "${key}/${a}" }
+    for a in it.corrupted_implicit_lines.view_of() { key = "${key}/${a}" }
+    for a in it.augments.view_of() { key = "${key}/${a}" }
+    key
+}
+
+priv fn same_target(a: PolishMove, b: PolishMove) -> bool {
+    match (a.item, b.item) {
+        (.Some(x), .Some(y)) => x.slot == y.slot,
+        (.None, .None) => a.gem.is_some() == b.gem.is_some() && a.sets == b.sets && a.skill == b.skill,
+        _ => false,
+    }
+}
+
+// Pair only the most valuable trials that fail for a repairable shortfall,
+// each with the cheapest suitable repairs by measured damage.
+priv fn polish_pairs(
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, base_cost: f64, cap: f64,
+    moves: [PolishMove], scores: [PolishScore],
+) -> Vec<(u64, u64)> {
+    let floor = polish_damage(base)
+    let order = Vec.new<u64>()
+    for i in 0u64..scores.len() { if scores[i].valid { order.push(i) } }
+    order.sort_by({ (a: u64, b: u64) -> std.Ordering =>
+        if scores[a].damage > scores[b].damage { .Less } else if scores[a].damage < scores[b].damage { .Greater } else { .Equal }
+    })
+    let picks = Vec.new<u64>()
+    for i in order.view_of() {
+        let s = scores[i]
+        if picks.len() == POLISH_BLOCKED || s.damage <= floor + POLISH_MIN_GAIN { break }
+        if s.better || s.other || !(s.res || s.attr || s.mana || s.life || s.budget) { continue }
+        // Two per target leave room for other slots.
+        let n = 0u64
+        for p in picks.view_of() { if same_target(moves[p], moves[i]) { n += 1u64 } }
+        if n < 2u64 { picks.push(i) }
+    }
+    let out = Vec.new<(u64, u64)>()
+    for b in picks {
+        let n = 0u64
+        for i in order.view_of() {
+            if n == POLISH_PARTNERS { break }
+            if same_target(moves[b], moves[i]) || !polish_relieves(st, moves[i], scores[i], base_cost, cap, scores[b]) { continue }
+            out.push((b, i))
+            n += 1u64
+        }
+    }
+    out
+}
+
+// Is trial `a` a better start for another support than trial `b`?
+priv fn better_link(a: PolishScore, b: PolishScore) -> bool {
+    if a.blocked != b.blocked { return b.blocked }
+    if a.blocked { a.damage > b.damage } else { a.objective > b.objective }
+}
+
+// A new gem comes without supports. Some only pay with one: a warcry costs the time of an
+// attack, which Raging Cry or Second Wind can win back. So every new gem that changes the
+// fight at all is scored again in its best place with each support it can hold, and then
+// with one more as long as that helps. Checks the stage deadline before each link round
+// and each evaluation chunk so it never blows past `--fast` or stage work budgets.
+priv fn score_linked_gems(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, gear: sebbuild.poe_sim.PreparedGear,
+    t0: StageTimer, deadline_ms: u64,
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor, spent: Spending,
+    mut link_memo: std.Map<str, PolishScore>,
+    mut moves: Vec<PolishMove>, mut scores: Vec<PolishScore>,
+) -> u64 needs { std.tasks.Tasks } {
+    if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { return 0u64 }
+    let without = std.Map.new<str, f64>()
+    without.insert("", polish_damage(base))
+    for i in 0u64..moves.len() {
+        if moves[i].gem is .None && !moves[i].drop.is_empty() && scores[i].valid { without.insert(moves[i].drop.clone(), scores[i].damage) }
+    }
+    let best = std.Map.new<str, u64>()
+    let names = Vec.new<str>()
+    for i in 0u64..moves.len() {
+        let .Some(eq) = moves[i].gem else { continue }
+        // No support brings missing attributes, resistances or currency.
+        let s = scores[i]
+        if !s.valid || s.attr || s.res || s.budget { continue }
+        let .Some(was) = without.lookup(moves[i].drop) else { continue }
+        if std.f64.abs(s.damage - was) < 1e-6 { continue }
+        match best.lookup(eq.name) {
+            .Some(b) => if better_link(s, scores[b]) { best.insert(eq.name.clone(), i) },
+            .None => { names.push(eq.name.clone()); best.insert(eq.name.clone(), i) },
+        }
+    }
+    // Pre-filter modeled obtainable supports for this stage once across all link rounds.
+    let compat_sups = Vec.new<str>()
+    for sup in world.gems.supports.view_of() {
+        if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+            || (sup.is_lineage && !stage.allow_lineage)
+            || (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier) {
+            continue
+        }
+        compat_sups.push(sup.name.clone())
+    }
+    let st_fp = sebbuild.poe_opt_io.state_fingerprint(st)
+    let tried = 0u64
+    for _ in 1i32..stage.max_links {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
+        let trials = Vec.new<PolishMove>()
+        let trial_keys = Vec.new<str>()
+        for name in names.view_of() {
+            let .Some(at) = best.lookup(name) else { continue }
+            let .Some(eq) = moves[at].gem else { continue }
+            for sup_name in compat_sups.view_of() {
+                let linked = eq.clone()
+                rotation_fit_links(world, stage, st, mut linked, [sup_name.clone()])
+                if linked.supports.len() == eq.supports.len() { continue }
+                let m = moves[at].clone()
+                m.gem = .Some(linked.clone())
+                m.stronger = .None
+                trial_keys.push(link_memo_key(st_fp, spent.cost, linked, m.drop, m.sets))
+                trials.push(m)
+            }
+        }
+        if trials.is_empty() { break }
+        let batch = Vec.filled<PolishScore>(trials.len(), PolishScore {})
+        let uncached = Vec.new<u64>()
+        for ti in 0u64..trials.len() {
+            match link_memo.lookup_str(trial_keys[ti]) {
+                .Some(hit) => { batch[ti] = hit },
+                .None => { uncached.push(ti) },
+            }
+        }
+        let start = 0u64
+        let cut = false
+        while start < uncached.len() {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { cut = true; break }
+            let end = std.num.min(start + POLISH_LINK_CHUNK, uncached.len())
+            let chunks = Vec.new<Vec<u64>>()
+            let c_at = start
+            while c_at < end {
+                let c_end = std.num.min(c_at + 16u64, end)
+                let c = Vec.with_capacity<u64>(c_end - c_at)
+                for p in c_at..c_end { c.push(uncached[p]) }
+                chunks.push(c)
+                c_at = c_end
+            }
+            let part_chunks = meter_map<Vec<u64>, Vec<PolishScore>>(world, stage, chunks.view_of(), |chunk| {
+                let local_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+                let out = Vec.with_capacity<PolishScore>(chunk.len())
+                for ti in chunk.view_of() {
+                    let s = match apply_polish_move(world, spec, stage, st, trials[ti]) {
+                        .Some(t) => score_polish_trial_cached(world, spec, stage, gear, st, base, floor, spent, t, mut local_memo),
+                        .None => PolishScore {},
+                    }
+                    out.push(s)
+                }
+                out
+            })
+            tried += end - start
+            for ci in 0u64..chunks.len() {
+                let chunk = chunks[ci]
+                let ps = part_chunks[ci]
+                for pi in 0u64..chunk.len() {
+                    let ti = chunk[pi]
+                    batch[ti] = ps[pi]
+                    link_memo.insert(trial_keys[ti].clone(), ps[pi])
+                }
+            }
+            start = end
+        }
+        let next = Vec.new<str>()
+        for i in 0u64..batch.len() {
+            let .Some(eq) = trials[i].gem else { continue }
+            let .Some(at) = best.lookup(eq.name) else { continue }
+            if !batch[i].valid || !better_link(batch[i], scores[at]) { continue }
+            // Keep only what beats every earlier trial of this gem: each step costs a full replay.
+            moves.push(trials[i].clone())
+            scores.push(batch[i])
+            best.insert(eq.name.clone(), moves.len() - 1u64)
+            if !next.contains(eq.name) { next.push(eq.name.clone()) }
+        }
+        if cut { break }
+        names = next
+    }
+    tried
+}
+
+// `accept` is the caller's final comparison on full replays. It sees the
+// current leader, because one pass can take several steps. Without `certify`
+// the pass stops before the last full scan and never reports completion.
+// The state after one step, if the quick score still calls it better than `st`.
+priv fn polish_step_cached(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    gear: sebbuild.poe_sim.PreparedGear, spent: Spending,
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor,
+    moves: [PolishMove], step: PolishStep, mut memo: sebbuild.poe_sim.TimelineMemo,
+) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> {
+    let trial = st.clone()
+    for i in step.moves.view_of() {
+        let .Some(next) = apply_polish_move(world, spec, stage, trial, moves[i]) else { return .None }
+        trial = next
+    }
+    let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
+    if !spent.allows(paid, cost)
+        || respec_exceeded_with_csr(prev, stage, trial, world.tree_bundle_for_class(spec.class_name).csr) { return .None }
+    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, trial, gear, mut memo)
+    let from = if spent.over() { unpriced(base) } else { base }
+    let fair = if spent.over() { unpriced(r) } else { r }
+    if !polish_keeps(stage, st, from, floor, trial, fair)
+        || !is_strictly_better_for_stage(trial, fair, st, from, stage, POLISH_MIN_GAIN) { return .None }
+    .Some((trial, r))
+}
+
+priv fn batch_next_polish_steps(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    gear: sebbuild.poe_sim.PreparedGear, spent: Spending,
+    cur_state: sebbuild.poe_types.BuildState, cur_score: sebbuild.poe_types.SimResult,
+    floor: PolishFloor, moves: [PolishMove], steps: [PolishStep],
+    start_l: u64, end_l: u64,
+) -> Vec<sebbuild.poe_types.BuildState> needs { std.tasks.Tasks } {
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    if start_l >= end_l { return out }
+    let later = [k for k in start_l..end_l]
+    let ready = meter_map<u64, Option<sebbuild.poe_types.BuildState>>(world, stage, later.view_of(), |k| {
+        let local_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        match polish_step_cached(world, spec, stage, prev, gear, spent, cur_state, cur_score, floor, moves, steps[k], mut local_memo) {
+            .Some((t, _)) => .Some(t),
+            .None => .None,
+        }
+    })
+    for t in ready { if t is .Some(t) { out.push(t.clone()) } }
+    out
+}
+
+priv fn apply_polish_steps_round(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: StageTimer, deadline_ms: u64, certify: bool,
+    gear: sebbuild.poe_sim.PreparedGear, spent: Spending, floor: PolishFloor,
+    moves: [PolishMove], steps: [PolishStep], mut out: PolishOutcome,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, Vec<sebbuild.poe_types.BuildState>) -> bool,
+) -> (bool, PolishStop) needs { std.tasks.Tasks } {
+    let rejected = 0u64
+    let streak = 0u64
+    let told = 0u64
+    let moved = false
+    let stop = PolishStop.NothingSurvived
+    let step_gear = gear.clone()
+    let step_spent = spent
+    let step_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    for at in 0u64..steps.len() {
+        if rejected == (if stage.must_last { POLISH_MAX_LASTING_REPLAYS } else if certify { POLISH_CERTIFY_REPLAYS } else { POLISH_MAX_REPLAYS }) {
+            stop = .ReplayLimit
+            break
+        }
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { stop = .TimeLimit; break }
+        if moved && step_spent.over() && steps[at].rank < 0.5 * PLANNED { break }
+        let .Some((trial, r)) = polish_step_cached(world, spec, stage, prev, step_gear, step_spent, out.state, out.score, floor, moves, steps[at], mut step_memo) else { continue }
+        out.evals += 1u64
+        let next = Vec.new<sebbuild.poe_types.BuildState>()
+        if streak >= 2u64 && at >= told {
+            let start_l = at + 1u64
+            told = std.num.min(start_l + std.num.min(streak * 2u64, 32u64), steps.len())
+            next = batch_next_polish_steps(world, spec, stage, prev, step_gear, step_spent, out.state, out.score, floor, moves, steps, start_l, told)
+        }
+        if accept(out.state, out.score, trial, r, next) {
+            out.state = trial
+            out.score = r
+            step_gear = sebbuild.poe_sim.prepare_gear(world, out.state)
+            step_spent = spending(world, out.state, stage)
+            step_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+            out.improved = true
+            moved = true
+            streak = 0u64
+            told = 0u64
+        } else { rejected += 1u64; streak += 1u64 }
+    }
+    (moved, stop)
+}
+
+priv fn polish_step(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor,
+    moves: [PolishMove], step: PolishStep,
+) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> {
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    let spent = spending(world, st, stage)
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    polish_step_cached(world, spec, stage, prev, gear, spent, st, base, floor, moves, step, mut memo)
+}
+
+fn run_general_polish(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: StageTimer, deadline_ms: u64, certify: bool,
+    in_st: sebbuild.poe_types.BuildState, in_res: sebbuild.poe_types.SimResult,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, Vec<sebbuild.poe_types.BuildState>) -> bool,
+) -> PolishOutcome needs { std.sys.Clock, std.tasks.Tasks } {
+    let lost = std.Map.new<str, f64>()
+    run_polish_rounds(world, spec, stage, prev, t0, deadline_ms, certify, true, mut lost, in_st, in_res, accept)
+}
+
+// Cross-slot state that can change another slot's legal moves (offhand bases depend on
+// main-hand weapon class; rune selection depends on body/armour defenses; unique exclusion
+// depends on equipped uniques; Giant's Blood / keystones depend on passives).
+priv fn cross_slot_move_sig(st: sebbuild.poe_types.BuildState) -> u64 {
+    let h = sebbuild.poe_opt_io.FNV_OFFSET_BASIS
+    let has_ele_to_chaos = false
+    for it in st.items.view_of() {
+        h = sebbuild.poe_opt_io.fnv1a_i32(h, it.slot.index().to_i32())
+        h = sebbuild.poe_opt_io.fnv1a_strs(h, it.augments.view_of())
+        if !has_ele_to_chaos {
+            for sd in it.global_stats.view_of() {
+                if sd.id == sebbuild.poe_types.STAT_ELE_TO_CHAOS_100 && sd.val > 0.0 {
+                    has_ele_to_chaos = true
+                    break
+                }
+            }
+        }
+        let is_cross = it.slot == .Weapon1 || it.slot == .Offhand1
+            || it.slot == .Weapon2 || it.slot == .Offhand2
+            || it.slot == .Weapon3 || it.slot == .Offhand3
+            || it.slot == .Body || it.rarity == .Unique
+        if is_cross {
+            h = sebbuild.poe_opt_io.fnv1a_str(h, "${it.slot.index()}|${it.rarity}|${it.name}|${it.base_name}|${it.corrupted}|")
+            h = sebbuild.poe_opt_io.fnv1a_strs(h, it.unique_lines.view_of())
+        }
+    }
+    h = sebbuild.poe_opt_io.fnv1a_bool(h, has_ele_to_chaos)
+    let has_itb = false
+    for sk in st.skills.view_of() {
+        if sk.enabled && sebbuild.poe_types.eq_norm_key(sk.name, "into the breach") {
+            has_itb = true
+            break
+        }
+    }
+    h = sebbuild.poe_opt_io.fnv1a_bool(h, has_itb)
+    h = sebbuild.poe_opt_io.fnv1a_i32s(h, st.shared_nodes.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_i32s(h, st.ws1_nodes.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_i32s(h, st.ws2_nodes.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_i32s(h, st.asc_nodes.view_of())
+    h
+}
+
+// `lost` holds what each change cost when it was last scored. A pass that is
+// not `full` at first only scores again what was close to an improvement.
+priv fn build_polish_moves_cached(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
+    try_corrupt: bool, can_reuse: bool,
+    mut slot_cache_item: std.Map<i32, sebbuild.poe_types.LiteralItem>,
+    mut slot_cache_moves: std.Map<i32, Vec<PolishMove>>,
+    mut slot_cache_keys: std.Map<i32, Vec<str>>,
+) -> (Vec<PolishMove>, Vec<str>) {
+    let moves = Vec.new<PolishMove>()
+    let keys = Vec.new<str>()
+    for it in st.items.view_of() {
+        let sidx = it.slot.index().to_i32()
+        let base_off = moves.len()
+        let reused = false
+        if can_reuse {
+            if slot_cache_item.lookup(sidx) is .Some(prev_it) {
+                if prev_it == it {
+                    match (slot_cache_moves.lookup(sidx), slot_cache_keys.lookup(sidx)) {
+                        (.Some(cm), .Some(ck)) => {
+                            for m in cm.view_of() {
+                                let mc = m.clone()
+                                mc.stronger = match m.stronger { .Some(top) => .Some(top + base_off), .None => .None }
+                                moves.push(mc)
+                            }
+                            for k in ck.view_of() { keys.push(k.clone()) }
+                            reused = true
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if !reused {
+            let sm = Vec.new<PolishMove>()
+            append_item_moves(world, spec, stage, st, it, base, mut sm, try_corrupt)
+            let sk = Vec.with_capacity<str>(sm.len())
+            for m in sm.view_of() { sk.push(polish_key(m)) }
+            for m in sm.view_of() {
+                let mc = m.clone()
+                mc.stronger = match m.stronger { .Some(top) => .Some(top + base_off), .None => .None }
+                moves.push(mc)
+            }
+            for k in sk.view_of() { keys.push(k.clone()) }
+            slot_cache_item.insert(sidx, it.clone())
+            slot_cache_moves.insert(sidx, sm)
+            slot_cache_keys.insert(sidx, sk)
+        }
+    }
+    let gm = Vec.new<PolishMove>()
+    append_gem_moves(world, spec, stage, st, base, mut gm)
+    let gm_off = moves.len()
+    for m in gm {
+        let mc = m.clone()
+        mc.stronger = match m.stronger { .Some(top) => .Some(top + gm_off), .None => .None }
+        keys.push(polish_key(mc))
+        moves.push(mc)
+    }
+    (moves, keys)
+}
+
+priv fn score_polish_move_batches(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, gear: sebbuild.poe_sim.PreparedGear,
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor, spent: Spending,
+    full: bool, moves: [PolishMove], keys: [str], mut lost: std.Map<str, f64>, mut scores: Vec<PolishScore>,
+) -> u64 needs { std.tasks.Tasks } {
+    let tried = 0u64
+    for weaker in [false, true] {
+        let ids = Vec.new<u64>()
+        for i in 0u64..moves.len() {
+            let wanted = match moves[i].stronger {
+                .Some(top) => weaker && scores[top].blocked && (scores[top].budget || scores[top].damage > polish_damage(base)),
+                .None => !weaker,
+            }
+            if wanted && (full || (lost.lookup(keys[i]) ?? 0.0) < POLISH_NEAR) { ids.push(i) }
+        }
+        let chunks = polish_chunks_grouped(ids.view_of(), moves, 16u64)
+        let batch_chunks = meter_map<Vec<u64>, Vec<PolishScore>>(world, stage, chunks.view_of(), |chunk| {
+            let local_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+            let out_c = Vec.with_capacity<PolishScore>(chunk.len())
+            for k in chunk.view_of() {
+                let i = ids[k]
+                let s = match apply_polish_move(world, spec, stage, st, moves[i]) {
+                    .Some(t) => score_polish_trial_cached(world, spec, stage, gear, st, base, floor, spent, t, mut local_memo),
+                    .None => PolishScore {},
+                }
+                out_c.push(s)
+            }
+            out_c
+        })
+        for ci in 0u64..chunks.len() {
+            let chunk = chunks[ci]
+            let bc = batch_chunks[ci]
+            for pi in 0u64..chunk.len() {
+                let k = chunk[pi]
+                let s = bc[pi]
+                scores[ids[k]] = s
+                lost.insert(keys[ids[k]].clone(), if !s.valid { 1.0 } else if s.blocked { polish_damage(base) - s.damage } else { base.objective - s.objective })
+            }
+        }
+        tried += ids.len()
+    }
+    tried
+}
+
+priv fn score_polish_pair_batches(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, gear: sebbuild.poe_sim.PreparedGear,
+    st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor, spent: Spending,
+    moves: [PolishMove], pairs: [(u64, u64)],
+) -> Vec<PolishScore> needs { std.tasks.Tasks } {
+    let pair_chunks = Vec.new<Vec<u64>>()
+    let p_at = 0u64
+    while p_at < pairs.len() {
+        let p_end = std.num.min(p_at + 16u64, pairs.len())
+        let pc = Vec.with_capacity<u64>(p_end - p_at)
+        for p in p_at..p_end { pc.push(p) }
+        pair_chunks.push(pc)
+        p_at = p_end
+    }
+    let pair_score_chunks = meter_map<Vec<u64>, Vec<PolishScore>>(world, stage, pair_chunks.view_of(), |chunk| {
+        let local_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+        let out_p = Vec.with_capacity<PolishScore>(chunk.len())
+        for i in chunk.view_of() {
+            let (a, b) = pairs[i]
+            let s = match apply_polish_move(world, spec, stage, st, moves[a]) {
+                .Some(half) => match apply_polish_move(world, spec, stage, half, moves[b]) {
+                    .Some(t) => score_polish_trial_cached(world, spec, stage, gear, st, base, floor, spent, t, mut local_memo),
+                    .None => PolishScore {},
+                },
+                .None => PolishScore {},
+            }
+            out_p.push(s)
+        }
+        out_p
+    })
+    let pair_scores = Vec.with_capacity<PolishScore>(pairs.len())
+    for pc in pair_score_chunks { for s in pc { pair_scores.push(s) } }
+    pair_scores
+}
+
+fn run_polish_rounds(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: StageTimer, deadline_ms: u64, certify: bool, full: bool, mut lost: std.Map<str, f64>,
+    in_st: sebbuild.poe_types.BuildState, in_res: sebbuild.poe_types.SimResult,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, Vec<sebbuild.poe_types.BuildState>) -> bool,
+) -> PolishOutcome needs { std.sys.Clock, std.tasks.Tasks } {
+    let full = full
+    let out = PolishOutcome { state: in_st.clone(), score: in_res.clone() }
+    let floor = polish_floor(stage, in_res)
+    let link_memo = std.Map.new<str, PolishScore>()
+    let try_corrupt = deadline_ms > FAST_POLISH_WORK_MS
+    let slot_cache_item = std.Map.new<i32, sebbuild.poe_types.LiteralItem>()
+    let slot_cache_moves = std.Map.new<i32, Vec<PolishMove>>()
+    let slot_cache_keys = std.Map.new<i32, Vec<str>>()
+    let cache_ci = false
+    let cache_lack = 0u64
+    let cache_cross = 0u64
+    let cache_valid = false
+    for round in 0i32..POLISH_MAX_ROUNDS {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.stop = .TimeLimit; return out }
+        out.rounds = round + 1i32
+        let st = out.state.clone()
+        let spent = spending(world, st, stage)
+        let base = if spent.over() { unpriced(out.score) } else { out.score.clone() }
+        let cur_ci = is_ci_active(st)
+        let cur_lack = res_lack_sig(base)
+        let cur_cross = cross_slot_move_sig(st)
+        let can_reuse = !full && cache_valid && cur_ci == cache_ci && cur_lack == cache_lack && cur_cross == cache_cross
+        let (moves, keys) = build_polish_moves_cached(
+            world, spec, stage, st, base, try_corrupt, can_reuse,
+            mut slot_cache_item, mut slot_cache_moves, mut slot_cache_keys,
+        )
+        cache_ci = cur_ci
+        cache_lack = cur_lack
+        cache_cross = cur_cross
+        cache_valid = true
+        let gear = sebbuild.poe_sim.prepare_gear(world, st)
+        let scores = Vec.filled<PolishScore>(moves.len(), PolishScore {})
+        let tried = score_polish_move_batches(
+            world, spec, stage, gear, st, base, floor, spent, full,
+            moves.view_of(), keys.view_of(), mut lost, mut scores,
+        )
+        if full && deadline_ms > FAST_POLISH_WORK_MS && remaining_stage_s(world, t0, deadline_ms) > 0.25 {
+            tried += score_linked_gems(world, spec, stage, gear, t0, deadline_ms, st, base, floor, spent, mut link_memo, mut moves, mut scores)
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.evals += tried; out.checked += tried.to_i32(); out.stop = .TimeLimit; return out }
+        }
+        let pairs = polish_pairs(st, base, spent.cost, spent.cap, moves.view_of(), scores.view_of())
+        let pair_scores = score_polish_pair_batches(world, spec, stage, gear, st, base, floor, spent, moves.view_of(), pairs.view_of())
+        out.evals += tried + pairs.len()
+        out.checked += (tried + pairs.len()).to_i32()
+        // Steps are one move or two. Rank both kinds together. Above the budget, the plan
+        // that gets below it comes first, and savings count.
+        let (price, plan) = budget_plan(moves.view_of(), scores.view_of(), base.objective, spent)
+        let steps = Vec.new<PolishStep>()
+        if plan.len() > 1u64 { steps.push(PolishStep { rank: std.f64.INFINITY, moves: plan.clone() }) }
+        for i in 0u64..scores.len() {
+            if scores[i].better {
+                let first = if plan.contains(i) { PLANNED } else { 0.0 }
+                steps.push(PolishStep { rank: first + scores[i].objective - price * (scores[i].cost - spent.cost), moves: [i] })
+            }
+        }
+        for i in 0u64..pair_scores.len() {
+            let s = pair_scores[i]
+            if s.better { steps.push(PolishStep { rank: s.objective - price * (s.cost - spent.cost), moves: [pairs[i].0, pairs[i].1] }) }
+        }
+        if steps.is_empty() {
+            if !full && certify { full = true; continue }
+            out.complete = full
+            out.stop = .NoGain
+            return out
+        }
+        steps.sort_by({ (a: PolishStep, b: PolishStep) -> std.Ordering =>
+            if a.rank > b.rank { .Less } else if a.rank < b.rank { .Greater } else { .Equal }
+        })
+        // Apply independent improvements from the same scan one after another,
+        // each checked against the leader it would actually replace.
+        let (moved, stop) = apply_polish_steps_round(world, spec, stage, prev, t0, deadline_ms, certify, gear, spent, floor, moves.view_of(), steps.view_of(), mut out, accept)
+        if !moved && !full && certify && stop == .NothingSurvived { full = true; continue }
+        if !moved {
+            out.complete = full && stop == .NothingSurvived
+            out.stop = stop
+            return out
+        }
+        full = false
+    }
+    out.stop = .RoundLimit
+    out
+}
+
+// A greedy pass ends near where it starts. Improve the measured leader and up
+// to two retained packages with different gear, then let the usual measured
+// ranking choose among everything that was replayed.
+//
+// Every replay also raises the damage reference that finalists must reach. A
+// leader that misses a gate, such as comfort, could push it out of reach of
+// every build that meets them all. Polish those first in that case, and the
+// leader itself only if none of them then qualifies.
+fn polish_measured_leaders(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: StageTimer, deadline_ms: u64, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    let evals = 0u64
+    let starts = Vec.new<sebbuild.poe_types.BuildState>()
+    let gated = stage.is_campaign()
+    let st_fp = sebbuild.poe_opt_io.state_fingerprint(st)
+    if !stage.is_campaign() {
+        let best = pool.keys.len()
+        for i in 0u64..pool.keys.len() {
+            if !stage_gates_met(pool.states[i], pool.measured[i], stage) { continue }
+            if sebbuild.poe_opt_io.state_fingerprint(pool.states[i]) == st_fp { gated = true }
+            if best == pool.keys.len() || pool.measured[i].objective > pool.measured[best].objective { best = i }
+        }
+        if !gated && best < pool.keys.len() { starts.push(pool.states[best].clone()) }
+        for start in next_stage_alternatives(pool, st, 6u64) {
+            if starts.len() == 2u64 { break }
+            let id_fp = sebbuild.poe_opt_io.state_fingerprint(start)
+            let fits = for i in 0u64..pool.keys.len() {
+                if sebbuild.poe_opt_io.state_fingerprint(pool.states[i]) == id_fp { break (best != i || gated) && stage_gates_met(start, pool.measured[i], stage) }
+            } else { false }
+            if fits { starts.push(start.clone()) }
+        }
+    }
+    if gated { evals += polish_leader(world, spec, bundle, kw, stage, prev, t0, deadline_ms, mut pool, mut st, mut score) }
+    for start in starts {
+        // Leave most of the stage for the tree and support certificates.
+        let slice = remaining_stage_s(world, t0, deadline_ms) * POLISH_START_SHARE
+        let limit = timer_elapsed_ms(world, t0) + (slice * 1000.0).to_u64()
+        let at = start.clone()
+        let base = eval_state(world, spec, stage, at)
+        evals += 1u64 + polish_leader(world, spec, bundle, kw, stage, prev, t0, limit, mut pool, mut at, mut base)
+    }
+    let (winner, rank) = measured_rank(world, spec, stage, mut pool)
+    if !gated && rank < 2i32 {
+        evals += polish_leader(world, spec, bundle, kw, stage, prev, t0, deadline_ms, mut pool, mut st, mut score)
+        let (next, value) = measured_rank(world, spec, stage, mut pool)
+        winner = next
+        rank = value
+    }
+    if !stage.is_campaign() && winner < pool.keys.len()
+        && sebbuild.poe_opt_io.state_fingerprint(pool.states[winner]) != sebbuild.poe_opt_io.state_fingerprint(st) {
+        st = pool.states[winner].clone()
+        score = eval_state(world, spec, stage, st)
+        evals += 1u64
+        pool.qualified = rank >= 2i32
+    }
+    evals
+}
+
+priv fn polish_leader(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: StageTimer, deadline_ms: u64, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    let cached_from_fp = 0u64
+    let cached_from_dead = 0u64
+    let has_cached_from = false
+    let o = run_general_polish(world, spec, stage, prev, t0, deadline_ms, false, st, score,
+        { from, base, trial, r, next =>
+            measure_batch(world, spec, next.view_of(), 2u64, mut pool)
+            let f_fp = sebbuild.poe_opt_io.state_fingerprint(from)
+            let from_dead = if has_cached_from && f_fp == cached_from_fp {
+                cached_from_dead
+            } else {
+                let d = dead_passive_count(world, spec, bundle, kw, from)
+                cached_from_fp = f_fp
+                cached_from_dead = d
+                has_cached_from = true
+                d
+            }
+            dead_passive_count(world, spec, bundle, kw, trial) <= from_dead
+                && measured_challenge(world, spec, stage, mut pool, from, base, trial, r) })
+    if o.improved { st = o.state; score = o.score }
+    o.evals
+}
+
+// A late gear change can strand passives after the last pruning step, for
+// example lightning nodes on a build that lost its lightning damage.
+fn dead_passive_count(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    st: sebbuild.poe_types.BuildState,
+) -> u64 {
+    let dead = clear_timeless_radius_from_dead_mask(world, bundle, st,
+        sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw, build_dead_arch_flags_for_state(world, spec, st)))
+    let n = 0u64
+    for nodes in [st.shared_nodes.clone(), st.ws1_nodes.clone(), st.ws2_nodes.clone(), st.ws3_nodes.clone()] {
+        for id in nodes.view_of() {
+            if bundle.raw_id_to_idx.lookup(id) is .Some(idx) { if is_dead_idx(dead, idx) { n += 1u64 } }
+        }
+    }
+    n
+}

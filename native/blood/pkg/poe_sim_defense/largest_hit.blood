@@ -1,0 +1,86 @@
+// The largest single hit a character survives, solved exactly.
+namespace sebbuild.poe_sim_defense
+
+// A reduction counts here only if it holds for any large hit at any moment: Armour, flat reduction,
+// "taken as" and permanent "damage taken". PoB2 (PhysicalMaximumHitTaken) also takes off what
+// Curses and Intimidate cost the enemy. We leave both out on purpose: the hit can come before the
+// debuff, or from outside your Presence. So ours is up to 10% lower there, more with such Curses.
+// Endurance Charges do nothing by themselves in PoE2, and Evade, Block and Deflect can all fail.
+struct LargestHit {
+    armour: [f64; 5],    // that counts against each part
+    flat_dr: f64,        // additional Physical Damage Reduction
+    max_phys_dr: f64,
+    res: [f64; 5],       // percent
+    taken: [f64; 5],     // multipliers of the damage taken
+    chaos_immune: bool,
+    life: f64,           // with the Mana that Mind over Matter spends next to it
+    energy_shield: f64,
+    guard: f64,          // Guard absorbs before Energy Shield and ES bypass (Keywords.txt:3252-3260)
+    ward: f64,           // Runic Ward absorbs fatal damage after Life drops to 1 (Keywords.txt:5974-5976)
+    bypass: f64,         // share of the damage that skips Energy Shield
+    ignore_light_res: bool = false, // Doryani's Prototype (uniques_1.0.json:2195-2200)
+    flat_phys_taken: f64 = 0.0,     // Flat Physical damage taken modifier applied after mitigation
+    pub ele_ward: f64 = 0.0,        // Sorcery Ward absorbs Elemental hit damage after shifting, before Life/ES (Sorcery_Ward.txt:65-88)
+}
+
+// CalcDefence.lua:455-489 (mitigation, Armour's share not rounded), 568-615 (Guard before ES/bypass,
+// Physical..Fire before Chaos), 617-640 (ES: Chaos first at 2x cost), and 689-705 (Runic Ward after Life drops to 1).
+priv fn LargestHit.survives(h: LargestHit, share: [f64; 5], raw: f64) -> bool {
+    let chaos = 0.0
+    let ele = 0.0
+    let phys = 0.0
+    for d in 0u64..5u64 {
+        let part = raw * share[d]
+        if part <= 0.0 || (d == 4u64 && h.chaos_immune) { continue }
+        let by_armour = if h.armour[d] > 0.0 { h.armour[d] / (h.armour[d] + ARMOUR_RATIO * part) } else { 0.0 }
+        let dr = if d == 0u64 { std.f64.clamp(by_armour + h.flat_dr, 0.0, h.max_phys_dr) } else { std.f64.min(by_armour, 0.90) }
+        let res = if d == 3u64 && h.ignore_light_res { 0.0 } else { h.res[d] }
+        let taken = part * std.f64.max(0.0, 1.0 - res / 100.0) * (1.0 - dr) * h.taken[d]
+        if d == 0u64 {
+            taken = std.f64.max(0.0, taken + h.flat_phys_taken)
+            phys = taken
+        } else if d == 4u64 {
+            chaos = taken
+        } else {
+            ele += taken
+        }
+    }
+    // Sorcery Ward (Sorcery_Ward.txt:65-88): absorbs Elemental hit damage only, after shifting, before Life/Mana/ES.
+    let ew_taken = std.f64.min(ele, std.f64.max(0.0, h.ele_ward))
+    let other = phys + (ele - ew_taken)
+    let guard_other = std.f64.min(other, h.guard)
+    let rem_other = other - guard_other
+    let guard_chaos = std.f64.min(chaos, h.guard - guard_other)
+    let rem_chaos = chaos - guard_chaos
+    let on_es = 1.0 - h.bypass
+    let es_chaos = std.f64.min(rem_chaos * on_es, h.energy_shield / 2.0)
+    let es_other = std.f64.min(rem_other * on_es, h.energy_shield - 2.0 * es_chaos)
+    rem_chaos - es_chaos + rem_other - es_other <= h.life + h.ward
+}
+
+fn LargestHit.solve(h: LargestHit, share: [f64; 5]) -> f64 {
+    let hi = std.f64.max(1.0, h.life + h.energy_shield + h.guard + h.ward + std.f64.max(0.0, h.ele_ward))
+    while h.survives(share, hi) {
+        hi = hi * 2.0
+        if hi > 1e15 { return std.f64.INFINITY }
+    }
+    let lo = 0.0
+    for _ in 0i32..100i32 {
+        let mid = 0.5 * (lo + hi)
+        if mid == lo || mid == hi { break }
+        if h.survives(share, mid) { lo = mid } else { hi = mid }
+    }
+    lo
+}
+
+/// `bare` for a hit in the middle of a fight that holds `rage`: "Every Rage also grants 1% increased
+/// physical Damage Taken" (poe2db.tw/us/Abyssus, uniques_1.0.json:7918) is a price the fight always
+/// has. PoB2 shows a character without Rage.
+pub fn extras_for_largest_hit(ws: sebbuild.poe_types.ResolvedWeaponSetStats, bare: DefenseExtras, rage: f64) -> DefenseExtras {
+    let ex = bare.clone()
+    if rage <= 0.0 || bare.rage_effect == 0.0 { return ex }
+    let per_rage = ws.stats.get(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE)
+    if per_rage == 0.0 { return ex }
+    ex.phys_dmg_taken_inc_pct += per_rage * rage * ex.rage_effect
+    ex
+}

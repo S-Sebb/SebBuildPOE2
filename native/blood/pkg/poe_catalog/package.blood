@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_catalog"
+    version: "0.1.0"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
+    ]
+}

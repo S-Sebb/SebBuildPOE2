@@ -1,0 +1,311 @@
+// Vendored PoB2 monster level 1..100 tables & unified enemy profiles.
+// Pure-Blood PoE2 1.0 monster stat tables and unified enemy profiles.
+namespace sebbuild.poe_mechanics
+
+// PoB2 `src/Data/Misc.lua:6` (`data.monsterEvasionTable`), index = monster level 1..100.
+pub const MONSTER_EVASION_TABLE: [i32; 100] = [
+    24i32, 30i32, 36i32, 43i32, 49i32, 56i32, 63i32, 70i32, 77i32, 84i32,
+    91i32, 98i32, 105i32, 113i32, 120i32, 128i32, 136i32, 144i32, 152i32, 160i32,
+    168i32, 176i32, 185i32, 193i32, 202i32, 211i32, 220i32, 229i32, 238i32, 247i32,
+    257i32, 266i32, 276i32, 286i32, 296i32, 306i32, 316i32, 326i32, 337i32, 347i32,
+    358i32, 369i32, 380i32, 391i32, 403i32, 414i32, 426i32, 438i32, 449i32, 462i32,
+    474i32, 486i32, 499i32, 511i32, 524i32, 537i32, 551i32, 564i32, 578i32, 591i32,
+    605i32, 619i32, 634i32, 648i32, 663i32, 677i32, 692i32, 708i32, 723i32, 738i32,
+    754i32, 770i32, 786i32, 803i32, 819i32, 836i32, 853i32, 870i32, 887i32, 905i32,
+    923i32, 941i32, 959i32, 977i32, 996i32, 1015i32, 1034i32, 1053i32, 1073i32, 1093i32,
+    1113i32, 1133i32, 1154i32, 1174i32, 1195i32, 1217i32, 1238i32, 1260i32, 1282i32, 1304i32,
+]
+
+// PoB2 `src/Data/Misc.lua:7` (`data.monsterAccuracyTable`), index = monster level 1..100.
+pub const MONSTER_ACCURACY_TABLE: [i32; 100] = [
+    32i32, 35i32, 39i32, 43i32, 48i32, 52i32, 57i32, 62i32, 67i32, 72i32,
+    78i32, 84i32, 90i32, 96i32, 103i32, 110i32, 117i32, 124i32, 132i32, 140i32,
+    149i32, 158i32, 167i32, 176i32, 186i32, 196i32, 207i32, 218i32, 230i32, 242i32,
+    254i32, 267i32, 281i32, 295i32, 309i32, 325i32, 340i32, 356i32, 373i32, 391i32,
+    409i32, 428i32, 447i32, 468i32, 489i32, 511i32, 533i32, 557i32, 581i32, 606i32,
+    632i32, 659i32, 688i32, 717i32, 747i32, 778i32, 810i32, 844i32, 878i32, 914i32,
+    951i32, 990i32, 1030i32, 1071i32, 1114i32, 1158i32, 1204i32, 1251i32, 1300i32, 1351i32,
+    1403i32, 1457i32, 1514i32, 1572i32, 1632i32, 1694i32, 1758i32, 1824i32, 1893i32, 1964i32,
+    2038i32, 2114i32, 2192i32, 2273i32, 2357i32, 2444i32, 2534i32, 2626i32, 2722i32, 2821i32,
+    2923i32, 3029i32, 3138i32, 3251i32, 3368i32, 3488i32, 3613i32, 3741i32, 3874i32, 4011i32,
+]
+
+// PoB2 `src/Data/Misc.lua:8` (`data.monsterLifeTable`), index = monster level 1..100.
+pub const MONSTER_LIFE_TABLE: [i32; 100] = [
+    15i32, 20i32, 24i32, 28i32, 33i32, 38i32, 45i32, 50i32, 58i32, 67i32,
+    78i32, 89i32, 103i32, 118i32, 134i32, 158i32, 178i32, 200i32, 224i32, 249i32,
+    276i32, 305i32, 335i32, 366i32, 400i32, 434i32, 472i32, 510i32, 551i32, 593i32,
+    637i32, 683i32, 731i32, 790i32, 853i32, 921i32, 995i32, 1074i32, 1160i32, 1253i32,
+    1353i32, 1462i32, 1578i32, 1705i32, 1841i32, 1967i32, 2101i32, 2244i32, 2395i32, 2556i32,
+    2726i32, 2909i32, 3102i32, 3307i32, 3525i32, 3756i32, 4002i32, 4264i32, 4540i32, 4834i32,
+    5147i32, 5478i32, 5829i32, 6203i32, 6555i32, 7079i32, 7646i32, 8257i32, 8918i32, 11148i32,
+    11984i32, 12882i32, 13849i32, 14887i32, 18609i32, 20005i32, 21505i32, 23118i32, 24852i32, 31065i32,
+    31997i32, 32956i32, 33945i32, 34963i32, 36012i32, 37093i32, 38206i32, 39352i32, 40532i32, 41748i32,
+    43001i32, 44291i32, 45619i32, 46988i32, 48398i32, 49850i32, 51345i32, 52885i32, 54472i32, 56106i32,
+]
+
+// PoB2 0.28 `src/Data/Misc.lua:10` (`data.monsterDamageTable`), index = monster level 1..100.
+pub const MONSTER_DAMAGE_TABLE: [f64; 100] = [
+    9.16, 10.26, 11.39, 12.57, 13.78, 15.03, 16.32, 17.65, 19.02, 20.44,
+    21.90, 23.41, 24.97, 26.57, 28.23, 29.93, 31.69, 33.50, 35.37, 37.29,
+    39.27, 41.31, 43.41, 45.57, 47.80, 50.09, 52.45, 54.88, 57.37, 59.94,
+    62.59, 65.31, 68.10, 70.98, 73.94, 76.98, 80.11, 83.32, 86.63, 90.02,
+    93.51, 97.10, 100.79, 104.57, 108.46, 112.46, 116.57, 120.78, 125.12, 129.56,
+    134.13, 138.82, 143.64, 148.58, 153.66, 158.87, 164.21, 169.70, 175.34, 181.12,
+    187.05, 193.14, 199.38, 205.79, 212.36, 219.11, 226.03, 233.12, 240.40, 247.86,
+    255.52, 263.37, 271.42, 279.68, 288.14, 296.82, 305.72, 314.84, 324.19, 333.78,
+    343.60, 353.67, 364.00, 374.58, 385.42, 396.53, 407.92, 419.58, 431.54, 443.79,
+    456.34, 469.20, 482.38, 495.87, 509.70, 523.86, 538.37, 553.23, 568.46, 584.05,
+]
+
+// PoB2 `src/Data/Misc.lua:12` (`data.monsterArmourTable`), index = monster level 1..100.
+pub const MONSTER_ARMOUR_TABLE: [i32; 100] = [
+    3i32, 6i32, 8i32, 10i32, 13i32, 16i32, 19i32, 22i32, 26i32, 30i32,
+    34i32, 39i32, 43i32, 49i32, 54i32, 60i32, 67i32, 73i32, 81i32, 89i32,
+    97i32, 106i32, 116i32, 126i32, 137i32, 149i32, 161i32, 174i32, 189i32, 204i32,
+    220i32, 237i32, 255i32, 274i32, 295i32, 317i32, 340i32, 364i32, 391i32, 418i32,
+    448i32, 479i32, 512i32, 547i32, 585i32, 624i32, 666i32, 711i32, 758i32, 808i32,
+    861i32, 917i32, 976i32, 1039i32, 1105i32, 1176i32, 1250i32, 1329i32, 1412i32, 1500i32,
+    1594i32, 1692i32, 1796i32, 1906i32, 2023i32, 2146i32, 2276i32, 2413i32, 2558i32, 2712i32,
+    2874i32, 3044i32, 3225i32, 3416i32, 3617i32, 3829i32, 4053i32, 4290i32, 4540i32, 4803i32,
+    5081i32, 5375i32, 5684i32, 6011i32, 6355i32, 6718i32, 7101i32, 7505i32, 7930i32, 8379i32,
+    8852i32, 9351i32, 9877i32, 10431i32, 11015i32, 11630i32, 12279i32, 12962i32, 13682i32, 14441i32,
+]
+
+// PoB2 `src/Data/Misc.lua:13` (`data.monsterAilmentThresholdTable`), index = monster level 1..100.
+pub const MONSTER_AILMENT_THRESHOLD_TABLE: [i32; 100] = [
+    15i32, 20i32, 24i32, 28i32, 34i32, 39i32, 46i32, 52i32, 60i32, 70i32,
+    81i32, 95i32, 110i32, 126i32, 144i32, 171i32, 193i32, 218i32, 245i32, 275i32,
+    306i32, 340i32, 376i32, 413i32, 455i32, 497i32, 543i32, 590i32, 641i32, 695i32,
+    752i32, 812i32, 874i32, 950i32, 1033i32, 1123i32, 1220i32, 1326i32, 1442i32, 1568i32,
+    1705i32, 1854i32, 2015i32, 2192i32, 2384i32, 2564i32, 2757i32, 2966i32, 3188i32, 3426i32,
+    3681i32, 3955i32, 4247i32, 4560i32, 4895i32, 5254i32, 5638i32, 6049i32, 6489i32, 6959i32,
+    7462i32, 8001i32, 8576i32, 9193i32, 9649i32, 10228i32, 10841i32, 11492i32, 12181i32, 18272i32,
+    19369i32, 20531i32, 21763i32, 23068i32, 34602i32, 36679i32, 38879i32, 41212i32, 43685i32, 65527i32,
+    68415i32, 71303i32, 74191i32, 77079i32, 79967i32, 82855i32, 85743i32, 88631i32, 91519i32, 94407i32,
+    97295i32, 100183i32, 103071i32, 105959i32, 108847i32, 111735i32, 114623i32, 117511i32, 120399i32, 123287i32,
+]
+
+// PoB2 `src/Data/Misc.lua:14` (`data.monsterPoiseThresholdTable`), index = monster level 1..100.
+pub const MONSTER_POISE_THRESHOLD_TABLE: [i32; 100] = [
+    30i32, 40i32, 48i32, 57i32, 67i32, 79i32, 93i32, 106i32, 122i32, 142i32,
+    165i32, 192i32, 220i32, 254i32, 290i32, 344i32, 390i32, 437i32, 488i32, 542i32,
+    599i32, 659i32, 724i32, 791i32, 862i32, 937i32, 1015i32, 1097i32, 1183i32, 1273i32,
+    1367i32, 1464i32, 1567i32, 1660i32, 1758i32, 1864i32, 1976i32, 2093i32, 2219i32, 2352i32,
+    2494i32, 2644i32, 2804i32, 2971i32, 3150i32, 3369i32, 3598i32, 3846i32, 4109i32, 4387i32,
+    4685i32, 5002i32, 5338i32, 5697i32, 6078i32, 6485i32, 6915i32, 7377i32, 7866i32, 8386i32,
+    8940i32, 9528i32, 10153i32, 10819i32, 26703i32, 28651i32, 30662i32, 32890i32, 35192i32, 53405i32,
+    57263i32, 61392i32, 65810i32, 70537i32, 106973i32, 114630i32, 122820i32, 131580i32, 140949i32, 213635i32,
+    225270i32, 236905i32, 248540i32, 260175i32, 271810i32, 283445i32, 295080i32, 306715i32, 318350i32, 329985i32,
+    341620i32, 353255i32, 364890i32, 376525i32, 388160i32, 399795i32, 411430i32, 423065i32, 434700i32, 446335i32,
+]
+
+// PoB2 `src/Data/Misc.lua:15` (`data.monsterLeechResistanceTable`), index = monster level 1..100.
+pub const MONSTER_LEECH_RESISTANCE_BPS: [i32; 100] = [
+    0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32,
+    0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32,
+    0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32,
+    248i32, 638i32, 987i32, 1416i32, 1835i32, 2246i32, 2634i32, 3013i32, 3384i32, 3742i32,
+    4077i32, 4405i32, 4717i32, 5022i32, 5307i32, 5453i32, 5601i32, 5749i32, 5892i32, 6038i32,
+    6178i32, 6314i32, 6453i32, 6586i32, 6718i32, 6848i32, 6973i32, 7097i32, 7218i32, 7336i32,
+    7453i32, 7565i32, 7674i32, 7781i32, 7884i32, 8003i32, 8119i32, 8227i32, 8332i32, 8432i32,
+    8528i32, 8619i32, 8706i32, 8789i32, 8867i32, 8942i32, 9013i32, 9080i32, 9144i32, 9204i32,
+    9262i32, 9316i32, 9367i32, 9415i32, 9460i32, 9502i32, 9542i32, 9579i32, 9613i32, 9645i32,
+    9675i32, 9703i32, 9729i32, 9752i32, 9775i32, 9795i32, 9814i32, 9831i32, 9847i32, 9861i32,
+]
+
+pub const POISE_MORE_MAP_BOSS: f64 = 18.78 // sebbuild.poe_types.lua_round_dec(6.0 * 3.13, 2)
+pub const POISE_MORE_PINNACLE: f64 = 56.28 // sebbuild.poe_types.lua_round_dec(6.0 * 9.38, 2)
+pub const UNIQUE_DEBUFF_LESS_MULT: f64 = 0.50
+pub const PINNACLE_ARMOUR_MEAN: f64 = 1.50
+pub const PINNACLE_EVASION_MEAN: f64 = 1.0 + 548.0 / 22.0 / 100.0
+pub const UBER_ARMOUR_MEAN: f64 = 1.25
+pub const UBER_EVASION_MEAN: f64 = 1.0 + 116.0 / 7.0 / 100.0
+pub const PINNACLE_BOSS_ELE_PEN_PCT: f64 = 3.0 // 15 / 5
+pub const UBER_BOSS_ELE_PEN_PCT: f64 = 8.0     // 40 / 5
+
+// Assumption: benchmarks for the tier 3 and the Uber Arbiter. poe2db.tw/us/Monster gives the Arbiter
+// 990% of a normal monster's Life, but not the bonuses of unique and endgame bosses.
+pub const SCENARIO_HP_ARBITER_T3: i64 = 5040000i64
+pub const SCENARIO_HP_UBER: i64 = 22600000i64
+
+@derive(Copy, Eq, Show)
+pub enum MonsterProfileName {
+    Clear,
+    Pob2MapBoss,
+    StandardBoss,
+    Pinnacle,
+    Uber,
+    ExpeditionBoss,
+}
+
+@derive(Eq)
+pub struct MonsterProfile {
+    pub profile: MonsterProfileName,
+    pub level: i32,
+    pub accuracy: i32,
+    pub evasion: i32,
+    pub armour: i32,
+    pub base_life: i32,
+    pub fire_res: f64,
+    pub cold_res: f64,
+    pub lightning_res: f64,
+    pub chaos_res: f64,
+    pub ailment_threshold: i32,
+    pub poise_threshold: i32,
+    pub poise_threshold_mult: f64,
+    pub leech_resistance: f64,
+    pub boss_curse_mult: f64 = 1.0,
+    pub exposure_effect_mult: f64 = 1.0,
+    pub slow_effect_mult: f64 = 1.0,
+    pub is_unique: bool = false,
+    pub ele_pen_vs_player_pct: f64 = 0.0,
+    pub damage_taken_mult: f64 = 1.0,
+}
+
+pub fn MonsterProfile.effective_poise_threshold(m: MonsterProfile) -> i64 {
+    sebbuild.poe_types.floor_f64(m.poise_threshold.to_f64() * m.poise_threshold_mult).to_i64()
+}
+
+pub fn clamp_monster_level(level: i32) -> u64 {
+    let lv = if level < 1i32 { 1i32 } else if level > 100i32 { 100i32 } else { level }
+    (lv - 1i32).to_u64()
+}
+
+pub fn monster_stats(level: i32, profile: MonsterProfileName) -> MonsterProfile {
+    let lv = if level < 1i32 { 1i32 } else if level > 100i32 { 100i32 } else { level }
+    let idx = (lv - 1i32).to_u64()
+    let acc = MONSTER_ACCURACY_TABLE[idx]
+    let ev = MONSTER_EVASION_TABLE[idx]
+    let arm = MONSTER_ARMOUR_TABLE[idx]
+    let life = MONSTER_LIFE_TABLE[idx]
+    let ail = MONSTER_AILMENT_THRESHOLD_TABLE[idx]
+    let poise = MONSTER_POISE_THRESHOLD_TABLE[idx]
+    let leech_res: f64 = MONSTER_LEECH_RESISTANCE_BPS[idx].to_f64() / 10000.0
+    let pin_ev = sebbuild.poe_types.lua_round(ev.to_f64() * PINNACLE_EVASION_MEAN).to_i32()
+    let pin_arm = sebbuild.poe_types.lua_round(arm.to_f64() * PINNACLE_ARMOUR_MEAN).to_i32()
+    let _ = sebbuild.poe_types.lua_round_dec(6.0 * 3.13, 2i32)
+
+    match profile {
+        .Clear => MonsterProfile {
+            profile: .Clear,
+            level: lv,
+            accuracy: acc,
+            evasion: ev,
+            armour: arm,
+            base_life: life,
+            fire_res: 0.0,
+            cold_res: 0.0,
+            lightning_res: 0.0,
+            chaos_res: 0.0,
+            ailment_threshold: ail,
+            poise_threshold: poise,
+            poise_threshold_mult: 1.0,
+            leech_resistance: leech_res,
+        },
+        .Pob2MapBoss => MonsterProfile {
+            profile: .Pob2MapBoss,
+            level: lv,
+            accuracy: acc,
+            evasion: ev,
+            armour: arm,
+            base_life: life,
+            fire_res: 0.30,
+            cold_res: 0.30,
+            lightning_res: 0.30,
+            chaos_res: 0.0,
+            ailment_threshold: ail,
+            poise_threshold: poise,
+            poise_threshold_mult: POISE_MORE_MAP_BOSS,
+            leech_resistance: leech_res,
+            boss_curse_mult: UNIQUE_DEBUFF_LESS_MULT,
+            exposure_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            slow_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            is_unique: true,
+        },
+        .StandardBoss => MonsterProfile {
+            profile: .StandardBoss,
+            level: lv,
+            accuracy: acc,
+            evasion: pin_ev,
+            armour: arm,
+            base_life: life,
+            fire_res: 0.50,
+            cold_res: 0.50,
+            lightning_res: 0.50,
+            chaos_res: 0.0,
+            ailment_threshold: ail,
+            poise_threshold: poise,
+            poise_threshold_mult: POISE_MORE_MAP_BOSS,
+            leech_resistance: leech_res,
+            boss_curse_mult: UNIQUE_DEBUFF_LESS_MULT,
+            exposure_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            slow_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            is_unique: true,
+        },
+        .Pinnacle => MonsterProfile {
+            profile: .Pinnacle,
+            level: lv,
+            accuracy: acc,
+            evasion: pin_ev,
+            armour: pin_arm,
+            base_life: life,
+            fire_res: 0.50,
+            cold_res: 0.50,
+            lightning_res: 0.50,
+            chaos_res: 0.0,
+            ailment_threshold: ail,
+            poise_threshold: poise,
+            poise_threshold_mult: POISE_MORE_PINNACLE,
+            leech_resistance: leech_res,
+            boss_curse_mult: UNIQUE_DEBUFF_LESS_MULT,
+            exposure_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            slow_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            is_unique: true,
+            ele_pen_vs_player_pct: PINNACLE_BOSS_ELE_PEN_PCT,
+        },
+        .Uber => MonsterProfile {
+            profile: .Uber,
+            level: lv,
+            accuracy: acc,
+            evasion: sebbuild.poe_types.lua_round(ev.to_f64() * UBER_EVASION_MEAN).to_i32(),
+            armour: sebbuild.poe_types.lua_round(arm.to_f64() * UBER_ARMOUR_MEAN).to_i32(),
+            base_life: life,
+            fire_res: 0.50,
+            cold_res: 0.50,
+            lightning_res: 0.50,
+            chaos_res: 0.0,
+            ailment_threshold: ail,
+            poise_threshold: poise,
+            poise_threshold_mult: POISE_MORE_PINNACLE,
+            leech_resistance: leech_res,
+            boss_curse_mult: UNIQUE_DEBUFF_LESS_MULT,
+            exposure_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            slow_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            is_unique: true,
+            ele_pen_vs_player_pct: UBER_BOSS_ELE_PEN_PCT,
+            damage_taken_mult: 0.30,
+        },
+        .ExpeditionBoss => MonsterProfile {
+            profile: .ExpeditionBoss,
+            level: lv,
+            accuracy: acc,
+            evasion: pin_ev,
+            armour: pin_arm,
+            base_life: life,
+            fire_res: 0.75,
+            cold_res: 0.75,
+            lightning_res: 0.75,
+            chaos_res: 0.50,
+            ailment_threshold: ail,
+            poise_threshold: poise,
+            poise_threshold_mult: POISE_MORE_PINNACLE,
+            leech_resistance: leech_res,
+            boss_curse_mult: UNIQUE_DEBUFF_LESS_MULT,
+            exposure_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            slow_effect_mult: UNIQUE_DEBUFF_LESS_MULT,
+            is_unique: true,
+            ele_pen_vs_player_pct: PINNACLE_BOSS_ELE_PEN_PCT,
+        },
+    }
+}

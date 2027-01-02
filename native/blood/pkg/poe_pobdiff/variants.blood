@@ -1,0 +1,385 @@
+// One-change-at-a-time variations of a saved stage. Every variant names the
+// reference it must be compared with: affixes and augments are measured against
+// an empty item in the same slot, tree nodes against the path before them, and
+// Spirit gems against the build without its Spirit skills. This isolates one
+// line per comparison and keeps full affix pools legal.
+namespace sebbuild.poe_pobdiff
+
+pub struct Variant {
+    pub key: str,
+    pub kind: str,
+    pub reference: str,
+    pub slot: str,
+    pub label: str,
+    pub lines: Vec<str>,
+    pub state: sebbuild.poe_types.BuildState,
+}
+
+pub struct VariantSet {
+    pub variants: Vec<Variant>,
+    // "kind|label|reason" for candidates that could not be compared.
+    pub skipped: Vec<str>,
+}
+
+
+fn swap_item(base: sebbuild.poe_types.BuildState, it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_types.BuildState {
+    let st = base.clone()
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for old in base.items.view_of() {
+        if old.slot != it.slot { items.push(old.clone()) }
+    }
+    items.push(it.clone())
+    st.items = items
+    st
+}
+
+fn drop_slot(base: sebbuild.poe_types.BuildState, slot: sebbuild.poe_types.ItemSlot) -> sebbuild.poe_types.BuildState {
+    let st = base.clone()
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for old in base.items.view_of() {
+        if old.slot != slot { items.push(old.clone()) }
+    }
+    st.items = items
+    st
+}
+
+fn finalize(world: sebbuild.poe_sim.WorldContext, it: sebbuild.poe_types.LiteralItem) -> Result<sebbuild.poe_types.LiteralItem, str> {
+    let tmp = it.clone()
+    try {
+        let fin = sebbuild.poe_items.finalize_item(world.items, mut tmp, 0i32, it.bonded_applied)?
+        fin.ilvl = it.ilvl
+        .Ok(fin)
+    } catch {
+        sebbuild.poe_items.ItemError { msg } => .Err(msg.clone()),
+    }
+}
+
+fn is_flask_or_charm(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .LifeFlask1 | .ManaFlask1 | .Charm1 | .Charm2 | .Charm3 => true,
+        _ => false,
+    }
+}
+
+// An item of the given base with no explicit modifiers.
+fn blank_item(slot: sebbuild.poe_types.ItemSlot, base_name: str, magic: bool, ilvl: i32, quality: i32) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: if magic { .Magic } else { .Rare },
+        name: if magic { base_name.clone() } else { "Probe ${base_name}" },
+        base_name: base_name.clone(),
+        ilvl: ilvl,
+        quality: quality,
+    }
+}
+
+// Mod text without its numbers. Tiers of one modifier share a parser path.
+fn line_shape(lines: [str]) -> str {
+    let b = std.bytes.Bytes.new()
+    for ln in lines {
+        for i in 0u64..ln.len() {
+            let c = ln.byte(i)
+            if (c < 48u8 || c > 57u8) && c != 46u8 { b.push_byte(c) }
+        }
+        b.push_byte(10u8)
+    }
+    b.to_str() ?? ""
+}
+
+fn plain(key: str, kind: str, reference: str, slot: str, label: str, lines: Vec<str>, state: sebbuild.poe_types.BuildState) -> Variant {
+    Variant {
+        key: key.clone(), kind: kind.clone(), reference: reference.clone(), slot: slot.clone(),
+        label: label.clone(), lines: lines.clone(), state: state.clone(),
+    }
+}
+
+fn add_uniques(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec, base: sebbuild.poe_types.BuildState, mut out: VariantSet) {
+    let slots: [sebbuild.poe_types.ItemSlot; 13] = [
+        .Weapon1, .Offhand1, .Body, .Helmet, .Gloves, .Boots, .Amulet, .Ring1, .Ring2, .Belt, .LifeFlask1, .ManaFlask1, .Charm1,
+    ]
+    for e in world.uniques.entries.view_of() {
+        if (e.flags & sebbuild.poe_uniques.UFLAG_IS_JEWEL) != 0u32 { continue }
+        if (e.flags & sebbuild.poe_uniques.UFLAG_MODELED_SAFE) == 0u32 {
+            out.skipped.push("unique|${e.name_en}|optimizer excludes it (not modelled safe)")
+            continue
+        }
+        let weapon = (e.flags & sebbuild.poe_uniques.UFLAG_IS_WEAPON) != 0u32
+        if weapon && !spec.allowed_weapon_classes.contains(e.item_class) {
+            out.skipped.push("unique|${e.name_en}|weapon class ${e.item_class} not used by this build")
+            continue
+        }
+        let placed = false
+        for slot in slots {
+            if (e.slot_mask & (1u32 << slot.index().to_u32())) == 0u32 { continue }
+            // Ring2 repeats Ring1. Test it only when Ring1 cannot hold the item.
+            if slot == .Ring2 && placed { continue }
+            if slot == .Offhand1 && weapon { continue }
+            let found = sebbuild.poe_uniques.synthesize_unique_variants(world.uniques, e.name_en, slot, stage, [], .None, 8i32, false)
+            for v in found.view_of() {
+                placed = true
+                let st = swap_item(base, v.item)
+                let two_hand = (e.flags & sebbuild.poe_uniques.UFLAG_IS_TWO_HAND) != 0u32
+                if weapon && two_hand { st = drop_slot(st, .Offhand1) }
+                let sl = slot.as_str()
+                let lines = v.item.implicit_lines_override.clone()
+                for ln in v.item.unique_lines.view_of() { lines.push(ln.clone()) }
+                out.variants.push(plain("unique:${sl}:${v.variant_id}", "unique", "base", sl, e.name_en, lines, st))
+            }
+        }
+        if !placed { out.skipped.push("unique|${e.name_en}|no legal variant at this stage") }
+    }
+}
+
+fn add_gear_mods(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, base: sebbuild.poe_types.BuildState, mut out: VariantSet) {
+    let shapes = Set.new<str>()
+    for worn in base.items.view_of() {
+        if worn.slot == .Ring2 || worn.slot == .Weapon3 || worn.slot == .Offhand3 || worn.slot == .Charm2 || worn.slot == .Charm3 { continue }
+        let .Some(bid) = world.items.find_base(worn.base_name) else { continue }
+        let bdef = world.items.bases[bid.to_u64()]
+        let magic = is_flask_or_charm(worn.slot)
+        let sl = worn.slot.as_str()
+        // Local modifiers only differ between weapons, armour and the rest.
+        let group = if magic { sl } else if sebbuild.poe_items.is_weapon_class(bdef.item_class) { "weapon" }
+            else if sebbuild.poe_items.is_armour_class(bdef.item_class) { "armour" } else { "jewellery" }
+        let empty = blank_item(worn.slot, worn.base_name, magic, stage.ilvl_cap, if magic { 0i32 } else { 20i32 })
+        let blank = match finalize(world, empty) {
+            .Ok(b) => b,
+            .Err(m) => { out.skipped.push("blank|${sl}|${m}"); continue },
+        }
+        let ref_key = "blank:${sl}"
+        out.variants.push(plain(ref_key, "blank", "base", sl, "empty ${worn.base_name}", [], swap_item(base, blank)))
+
+        // Highest rollable tier of each family, at its maximum roll.
+        for tbl in world.items.mod_tables.view_of() {
+            if !sebbuild.poe_items.validate_mod_table_for_base(tbl.name, bdef) { continue }
+            let best = Map.new<str, u64>()
+            let order = Vec.new<str>()
+            for ri in 0u64..tbl.rows.len() {
+                let row = tbl.rows[ri]
+                if row.level > stage.ilvl_cap { continue }
+                let fk = "${row.is_prefix}|${std.text.join(row.family_names, "+")}"
+                match best.lookup(fk) {
+                    .Some(prev) => { if row.level > tbl.rows[prev].level { best.insert(fk.clone(), ri) } },
+                    .None => { best.insert(fk.clone(), ri); order.push(fk) },
+                }
+            }
+            for fk in order.view_of() {
+                let .Some(ri) = best.lookup(fk) else { continue }
+                let row = tbl.rows[ri]
+                let aff: Result<sebbuild.poe_types.ValidatedAffix, str> = try {
+                    .Ok(sebbuild.poe_items.resolve_affix(world.items, tbl.name, row.mod_name, row.range_hi.view_of())?)
+                } catch {
+                    sebbuild.poe_items.ItemError { msg } => .Err(msg.clone()),
+                }
+                let a = match aff {
+                    .Ok(x) => x,
+                    .Err(m) => { out.skipped.push("affix|${sl} ${row.mod_name}|${m}"); continue },
+                }
+                if std.text.join(a.families, "+") != std.text.join(row.family_names, "+") {
+                    out.skipped.push("affix|${sl} ${row.mod_name}|ambiguous mod name in ${tbl.name}")
+                    continue
+                }
+                if !shapes.insert("${group}|${line_shape([a.text.clone()])}") { continue }
+                let it = empty.clone()
+                it.affixes.push(a.clone())
+                match finalize(world, it) {
+                    .Ok(fin) => out.variants.push(plain("affix:${sl}:${tbl.name}:${fk}", "affix", ref_key, sl, fk, [a.text.clone()], swap_item(base, fin))),
+                    .Err(m) => out.skipped.push("affix|${sl} ${row.mod_name}|${m}"),
+                }
+            }
+        }
+
+        if magic { continue }
+        let seen = Set.new<str>()
+        for ad in world.items.augments.view_of() {
+            if ad.usable_from() > stage.char_lv { continue }
+            let key = "${ad.name} (${ad.slot_type})"
+            if seen.contains(key) { continue }
+            seen.insert(key.clone())
+            let it = empty.clone()
+            it.socket_count = 1i32
+            it.augments = [key.clone()]
+            match finalize(world, it) {
+                .Ok(fin) => if shapes.insert("aug|${group}|${line_shape(ad.lines.view_of())}") { out.variants.push(plain("augment:${sl}:${key}", "augment", ref_key, sl, key, ad.lines.clone(), swap_item(base, fin))) },
+                .Err(m) => {
+                    // Expected for augments of other item classes.
+                    if !m.contains("not compatible") { out.skipped.push("augment|${sl} ${key}|${m}") }
+                },
+            }
+        }
+    }
+}
+
+// Every flask and charm base in place of the worn one.
+fn add_flask_bases(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, base: sebbuild.poe_types.BuildState, mut out: VariantSet) {
+    for b in world.items.bases.view_of() {
+        let slot: sebbuild.poe_types.ItemSlot = match b.item_class {
+            "Life Flasks" => .LifeFlask1,
+            "Mana Flasks" => .ManaFlask1,
+            "Charms" => .Charm1,
+            _ => continue,
+        }
+        if b.req_lv > stage.char_lv { continue }
+        let sl = slot.as_str()
+        match finalize(world, blank_item(slot, b.base_name, true, stage.ilvl_cap, 0i32)) {
+            .Ok(fin) => out.variants.push(plain("flask:${sl}:${b.base_name}", "flask_charm", "base", sl, b.base_name, b.implicit_lines.clone(), swap_item(base, fin))),
+            .Err(m) => out.skipped.push("flask_charm|${b.base_name}|${m}"),
+        }
+    }
+}
+
+fn is_spirit_skill(world: sebbuild.poe_sim.WorldContext, name: str) -> bool {
+    match sebbuild.poe_gems.get_skill_by_name(world.gems, name) {
+        .Some(id) => {
+            let s = world.gems.skills[id.to_u64()]
+            s.is_spirit || s.is_herald || s.is_banner || s.base_spirit > 0.0
+        },
+        .None => false,
+    }
+}
+
+fn add_spirit_gems(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, base: sebbuild.poe_types.BuildState, mut out: VariantSet) {
+    let bare = base.clone()
+    let kept = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for sk in base.skills.view_of() {
+        if !is_spirit_skill(world, sk.name) { kept.push(sk.clone()) }
+    }
+    bare.skills = kept
+    out.variants.push(plain("bare:spirit", "blank", "base", "", "no Spirit skills", [], bare))
+    let first = ""
+    for s in world.gems.skills.view_of() {
+        if !is_spirit_skill(world, s.name) { continue }
+        if !sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, s.name)
+            || sebbuild.poe_gems.skill_is_item_exclusive(s.name) || sebbuild.poe_gems.skill_is_ascendancy_exclusive(s.name) {
+            out.skipped.push("spirit_gem|${s.name}|granted by an item or ascendancy, or unobtainable")
+            continue
+        }
+        let lv = std.num.min(20i32, sebbuild.poe_gems.max_legal_gem_lv(s, stage.char_lv))
+        let eq = sebbuild.poe_types.EquippedSkill {
+            name: s.name.clone(), skill_id: s.id, gem_lv: lv, quality: 0i32,
+            role: if s.is_herald { "herald" } else if s.is_banner { "banner" } else { "spirit" },
+        }
+        let st = bare.clone()
+        st.skills.push(eq.clone())
+        let key = "spirit:${s.name}"
+        out.variants.push(plain(key, "spirit_gem", "bare:spirit", "", s.name, [], st))
+        let q = bare.clone()
+        let eq20 = eq.clone()
+        eq20.quality = 20i32
+        q.skills.push(eq20)
+        out.variants.push(plain("${key}:q20", "spirit_gem_quality", key, "", "${s.name} 20% quality", [], q))
+        // Supports that change reservation, each on its first compatible Spirit gem.
+        for sup in world.gems.supports.view_of() {
+            if sup.add_spirit.to_f64() == 0.0 && (sup.reservation_mult_pct == 0u16 || sup.reservation_mult_pct == 100u16) { continue }
+            let sup_key = "|${sup.name}|"
+            if first.contains(sup_key) { continue }
+            if !sebbuild.poe_gems.is_support_compatible(world.gems, s.id, sup.id) { continue }
+            first = "${first}${sup_key}"
+            let st2 = bare.clone()
+            let eq2 = eq.clone()
+            eq2.supports = [sup.name.clone()]
+            eq2.support_ids = [sup.id]
+            st2.skills.push(eq2)
+            out.variants.push(plain("support:${sup.name}", "spirit_support", key, "", "${sup.name} on ${s.name}", [], st2))
+        }
+    }
+}
+
+// Breadth-first from the allocated tree. Only nodes leading to a notable within
+// 3 steps or a keystone within 7 are kept. Each is compared with its parent.
+fn add_nodes(world: sebbuild.poe_sim.WorldContext, base: sebbuild.poe_types.BuildState, asc: bool, mut out: VariantSet) {
+    let tree = world.raw_tree
+    let depth = Map.new<i32, i32>()
+    let parent = Map.new<i32, i32>()
+    let queue = Vec.new<i32>()
+    let all_sets = Set.new<i32>()
+    for n in base.ws1_nodes.view_of() { all_sets.insert(n) }
+    for n in base.ws2_nodes.view_of() { all_sets.insert(n) }
+    for n in base.ws3_nodes.view_of() { all_sets.insert(n) }
+    for n in (if asc { base.asc_nodes } else { base.shared_nodes }).view_of() {
+        depth.insert(n, 0i32)
+        queue.push(n)
+    }
+    let asc_id = ""
+    if asc {
+        for n in base.asc_nodes.view_of() {
+            if tree.id_to_raw_idx.lookup(n) is .Some(ix) {
+                if !tree.nodes[ix.to_u64()].ascendancy_id.is_empty() { asc_id = tree.nodes[ix.to_u64()].ascendancy_id.clone() }
+            }
+        }
+    }
+    let head = 0u64
+    let wanted = Set.new<i32>()
+    let seq = Vec.new<i32>()
+    while head < queue.len() {
+        let cur = queue[head]
+        head = head + 1u64
+        let d = depth.lookup(cur) ?? 0i32
+        if d >= 7i32 { continue }
+        let .Some(ix) = tree.id_to_raw_idx.lookup(cur) else { continue }
+        let nbrs = tree.nodes[ix.to_u64()].out_ids.clone()
+        for n in tree.nodes[ix.to_u64()].in_ids.view_of() { nbrs.push(n) }
+        for nb in nbrs.view_of() {
+            if depth.contains(nb) || all_sets.contains(nb) { continue }
+            let .Some(nx) = tree.id_to_raw_idx.lookup(nb) else { continue }
+            let nd = tree.nodes[nx.to_u64()]
+            if nd.ascendancy_id != asc_id { continue }
+            if nd.is_mastery || nd.is_only_image || nd.is_class_start || nd.is_ascendancy_start || nd.is_jewel_socket || nd.has_unlock || nd.is_blighted { continue }
+            depth.insert(nb, d + 1i32)
+            parent.insert(nb, cur)
+            queue.push(nb)
+            seq.push(nb)
+            let near = if nd.is_keystone { true } else { nd.is_notable && (asc || d + 1i32 <= 3i32) }
+            if near {
+                let w = nb
+                while (depth.lookup(w) ?? 0i32) > 0i32 && !wanted.contains(w) {
+                    wanted.insert(w)
+                    w = parent.lookup(w) ?? 0i32
+                }
+            }
+        }
+    }
+    for n in seq.view_of() {
+        if !wanted.contains(n) { continue }
+        let .Some(nx) = tree.id_to_raw_idx.lookup(n) else { continue }
+        let nd = tree.nodes[nx.to_u64()]
+        let st = base.clone()
+        // A build has one free Weapon Mastery. Swap it instead of adding a second.
+        if sebbuild.poe_types.is_manifold_master_weapon_mastery_id(n) {
+            let kept = Vec.new<i32>()
+            for id in st.asc_nodes.view_of() { if !sebbuild.poe_types.is_manifold_master_weapon_mastery_id(id) { kept.push(id) } }
+            st.asc_nodes = kept
+        }
+        let w = n
+        while (depth.lookup(w) ?? 0i32) > 0i32 {
+            if asc { st.asc_nodes.push(w) } else { st.shared_nodes.push(w) }
+            if tree.id_to_raw_idx.lookup(w) is .Some(wx) {
+                if tree.nodes[wx.to_u64()].is_generic_attribute { st.travel_attrs.push((w, .Str)) }
+            }
+            w = parent.lookup(w) ?? 0i32
+        }
+        let par = parent.lookup(n) ?? 0i32
+        let reference = if (depth.lookup(par) ?? 0i32) > 0i32 { "node:${par}" } else { "base" }
+        let kind = if asc { "ascendancy" } else if nd.is_keystone { "keystone" } else if nd.is_notable { "notable" } else { "small_node" }
+        out.variants.push(plain("node:${n}", kind, reference, "", "${nd.name} [${n}]", nd.stats.clone(), st))
+    }
+}
+
+pub fn build_variants(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    base: sebbuild.poe_types.BuildState,
+    only_base: bool,
+) -> VariantSet {
+    let out = VariantSet { variants: [], skipped: [] }
+    out.variants.push(plain("base", "base", "", "", "saved stage", [], base))
+    if only_base { return out }
+    add_uniques(world, spec, stage, base, mut out)
+    add_gear_mods(world, stage, base, mut out)
+    add_flask_bases(world, stage, base, mut out)
+    add_spirit_gems(world, stage, base, mut out)
+    add_nodes(world, base, false, mut out)
+    add_nodes(world, base, true, mut out)
+    out
+}

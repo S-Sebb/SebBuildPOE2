@@ -1,0 +1,512 @@
+// Mace slam, strike, aftershock, fissure, jagged ground, heavy stun shockwave,
+// channel stage, and glory-fall geometry & timeline mechanics for all 17 non-totem
+// active Mace attack skills (Audit S1; Ancestral Warrior Totem is in W2B-SH1).
+//
+// Source: Priority 1 GGPK-extracted PoB2 0.28 Data/Skills/act_str.lua & other.lua.
+// Distances and radii convert GGPK tenths-of-a-metre to metres (10 -> 1.0 m).
+namespace sebbuild.poe_sim_timeline
+
+@derive(Copy, Eq)
+pub enum MaceSkillKind {
+    None,
+    MaceStrike,
+    Boneshatter,
+    Earthquake,
+    Earthshatter,
+    RollingSlam,
+    ArmourBreaker,
+    MoltenForge,
+    PerfectStrike,
+    LeapSlam,
+    VolcanicFissure,
+    ForgeHammer,
+    Sunder,
+    Stampede,
+    SuperchargedSlam,
+    HammerOfTheGods,
+    AnchorDrop,
+    StarbornOnslaught,
+}
+
+pub fn mace_skill_kind(skill: str) -> MaceSkillKind {
+    match sebbuild.poe_types.norm_key(skill) {
+        "mace strike" => .MaceStrike,
+        "boneshatter" => .Boneshatter,
+        "earthquake" => .Earthquake,
+        "earthshatter" => .Earthshatter,
+        "rolling slam" => .RollingSlam,
+        "armour breaker" => .ArmourBreaker,
+        "molten forge" => .MoltenForge,
+        "perfect strike" => .PerfectStrike,
+        "leap slam" => .LeapSlam,
+        "volcanic fissure" => .VolcanicFissure,
+        "forge hammer" => .ForgeHammer,
+        "sunder" => .Sunder,
+        "stampede" => .Stampede,
+        "supercharged slam" => .SuperchargedSlam,
+        "hammer of the gods" => .HammerOfTheGods,
+        "anchor drop" => .AnchorDrop,
+        "starborn onslaught" => .StarbornOnslaught,
+        _ => .None,
+    }
+}
+
+/// Mace melee swing geometry derived from GGPK `melee_conditional_step_distance`,
+/// `active_skill_base_area_of_effect_radius`, `attack_maximum_action_distance_+`,
+/// and `shield_charge_extra_distance` (10 GGPK units = 1.0 m).
+/// Assumption: angular arcs use the repo's existing arc constants (STAB/SLASH/SWATHE/AROUND)
+/// when GGPK does not expose an explicit cone angle.
+pub fn mace_swing_of(skill: str) -> Option<Swing> {
+    match mace_skill_kind(skill) {
+        .MaceStrike => .Some(Swing { range_m: 1.0, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        .Boneshatter => .Some(Swing { range_m: 1.7, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        .Earthquake => .Some(Swing { range_m: 1.4, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        .Earthshatter => .Some(Swing { range_m: 5.0, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        .RollingSlam => .Some(Swing { range_m: 1.5, arc_deg: SWATHE_ARC_DEG, ambush_arc_deg: SWATHE_ARC_DEG, dash_m: 2.0, ambush_dash_m: 2.0 }),
+        .ArmourBreaker => .Some(Swing { range_m: 1.7, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        .MoltenForge => .Some(Swing { range_m: 2.4, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        .PerfectStrike => .Some(Swing { range_m: 3.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        .LeapSlam => .Some(Swing { range_m: 2.5, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG, dash_m: 6.0, ambush_dash_m: 6.0 }),
+        .VolcanicFissure => .Some(Swing { range_m: 5.0, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        .ForgeHammer => .Some(Swing { range_m: 4.0, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG, dash_m: 4.0, ambush_dash_m: 4.0 }),
+        .Sunder => .Some(Swing { range_m: 5.4, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        .Stampede => .Some(Swing { range_m: 3.2, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG, dash_m: 5.3, ambush_dash_m: 5.3 }),
+        .SuperchargedSlam => .Some(Swing { range_m: 1.6, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        .HammerOfTheGods => .Some(Swing { range_m: 2.4, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        .AnchorDrop => .Some(Swing { range_m: 2.4, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        .StarbornOnslaught => .Some(Swing { range_m: 2.5, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG, dash_m: 6.0, ambush_dash_m: 6.0 }),
+        .None => .None,
+    }
+}
+
+/// Configuration for Mace-specific timed/secondary mechanics on `TimelineConfig`.
+@derive(Eq)
+pub struct MaceSlamConfig {
+    pub kind: MaceSkillKind = .None,
+    pub gem_lv: i32 = 20i32,
+    pub quality: i32 = 0i32,
+    pub is_unique_target: bool = false,
+    pub is_rare_or_unique: bool = false,
+    // Pre-evaluated expected secondary damage (scaled by caller relative to primary hit).
+    // Zero disables the timed secondary event so unrelated builds incur zero cost.
+    pub aftershock_dmg: f64 = 0.0,       // Earthquake detonation / Supercharged Slam / Stampede explosion
+    pub shockwave_dmg: f64 = 0.0,        // Boneshatter Heavy Stun / Sunder / Molten Forge Anvil
+    pub second_slam_dmg: f64 = 0.0,      // Rolling Slam second hit / Stampede end slam / Perfect Strike wave
+    pub star_fall_dmg: f64 = 0.0,        // Starborn Onslaught per-star hit
+    pub anchor_drop_dmg: f64 = 0.0,      // Tidebreaker Anchor Drop triggered on Heavy Stun
+    pub anchor_drop_cd_s: f64 = 2.0,     // GGPK AnchorDropPlayer cooldown = 2s
+    pub max_patches: i32 = 4i32,         // Earthquake jagged ground patch limit (2..4..8 + floor(0.1*Q))
+    pub max_fissures: i32 = 8i32,        // Volcanic Fissure / Starborn (8), Forge Hammer (10)
+    pub max_spikes: i32 = 9i32,          // Earthshatter spike limit (5..9..12)
+    pub supercharged_stages: i32 = 3i32, // Supercharged Slam stages (3 + floor(0.05*Q))
+    pub star_fall_count: i32 = 20i32,    // Starborn Onslaught explosions (20 + floor(0.2*Q))
+    pub detonation_s: f64 = 4.0,         // Earthquake base_skill_detonation_time = 4000ms
+    pub fissure_dur_s: f64 = 12.0,       // Volcanic Fissure / Forge Hammer duration
+    pub anvil_dur_s: f64 = 10.0,         // Molten Forge anvil duration
+    pub anvil_hit_limit: i32 = 6i32,     // Molten Forge anvil_hit_limit (6 + floor(0.1*Q))
+    pub glory_required: f64 = 20.0,      // Hammer of the Gods / Starborn Onslaught active_skill_requires_X_glory
+}
+
+/// Fixed-capacity ring/array state for active Mace patches, fissures, aftershocks,
+/// anvil hits, star falls, and heavy-stun-triggered Anchor Drop cooldowns.
+@derive(Eq)
+pub struct MaceSlamState {
+    // Active Earthquake / Stampede Jagged Ground detonation timestamps.
+    pub patch_len: i32 = 0i32,
+    pub patch_det_t: [f64; 16] = [1e9; 16],
+    // Active Volcanic Fissure / Forge Hammer / Starborn fissure expiry timestamps.
+    pub fissure_len: i32 = 0i32,
+    pub fissure_exp_t: [f64; 16] = [-1.0; 16],
+    // Active Earthshatter spike expiry timestamps.
+    pub spike_len: i32 = 0i32,
+    pub spike_exp_t: [f64; 16] = [-1.0; 16],
+    // Supercharged Slam chained aftershocks (0.25s spacing, growing +0.4m radius).
+    pub aftershock_len: i32 = 0i32,
+    pub aftershock_t: [f64; 8] = [1e9; 8],
+    pub aftershock_r: [f64; 8] = [0.0; 8],
+    // Starborn Onslaught falling stars (initial 0.3s, every 0.3s).
+    pub star_rem: i32 = 0i32,
+    pub star_next_t: f64 = 1e9,
+    // Molten Forge lodged anvil.
+    pub anvil_until: f64 = -1.0,
+    pub anvil_hits_rem: i32 = 0i32,
+    pub anvil_cd_until: f64 = -1.0,
+    // Heavy stun tracking for Boneshatter shockwave & Anchor Drop trigger.
+    pub stuns_seen: i32 = 0i32,
+    pub anchor_cd_until: f64 = -1.0,
+    // Glory counter for Hammer of the Gods / Starborn Onslaught.
+    pub glory: f64 = 0.0,
+    // Counters for verification and reporting.
+    pub aftershocks_fired: i32 = 0i32,
+    pub shockwaves_fired: i32 = 0i32,
+    pub second_slams_fired: i32 = 0i32,
+    pub stars_fired: i32 = 0i32,
+    pub anchors_fired: i32 = 0i32,
+    pub fissures_created: i32 = 0i32,
+    pub endurance_granted: i32 = 0i32,
+    pub total_mace_bonus_dmg: f64 = 0.0,
+}
+
+pub fn mace_is_enabled(cfg: MaceSlamConfig) -> bool {
+    cfg.kind != .None || cfg.anchor_drop_dmg > 0.0
+}
+
+/// GGPK Earthquake patch cap (2..4..8 + floor(0.1 * quality)).
+pub fn eq_effective_max_patches(base_max: i32, quality: i32) -> i32 {
+    std.num.clamp(base_max + quality / 10i32, 1i32, 16i32)
+}
+
+/// GGPK Supercharged Slam max stages (3 + floor(0.05 * quality)).
+pub fn supercharged_max_stages(base_stages: i32, quality: i32) -> i32 {
+    let b = if base_stages > 0i32 { base_stages } else { 3i32 }
+    std.num.clamp(b + quality / 20i32, 1i32, 8i32)
+}
+
+/// GGPK Boneshatter Endurance Charge grant by monster rarity.
+priv fn boneshatter_endurance_charges(is_unique: bool, is_rare: bool) -> i32 {
+    if is_unique { 3i32 } else if is_rare { 2i32 } else { 1i32 }
+}
+
+/// GGPK Boneshatter Shockwave damage multiplier (1.5x when created from Unique).
+pub fn boneshatter_shockwave_mult(is_unique: bool) -> f64 {
+    if is_unique { 1.50 } else { 1.00 }
+}
+
+/// GGPK Rolling Slam Second Slam damage multiplier (1.5x vs Heavy Stunned enemies).
+pub fn rolling_slam_second_mult(enemy_heavy_stunned: bool) -> f64 {
+    if enemy_heavy_stunned { 1.50 } else { 1.00 }
+}
+
+/// GGPK Leap Slam stun buildup bonus when consuming Fully Broken Armour (+500%).
+pub fn leap_slam_stun_mult(consumes_broken_armour: bool) -> f64 {
+    if consumes_broken_armour { 6.0 } else { 1.0 }
+}
+
+/// GGPK Leap Slam quality damage bonus vs Fully Broken Armour (+1% final per 1% Q).
+pub fn leap_slam_broken_armour_more(quality: i32, consumes_broken_armour: bool) -> f64 {
+    if consumes_broken_armour && quality > 0i32 { 1.0 + quality.to_f64() / 100.0 } else { 1.0 }
+}
+
+/// GGPK Sunder extra armour break magnitude (+25%).
+pub const SUNDER_EXTRA_ARMOUR_BREAK_MAG: f64 = 0.25
+
+/// GGPK Volcanic Fissure / Forge Hammer / Starborn aftershock damage multiplier (-40% final = 0.60x).
+pub const FISSURE_AFTERSHOCK_MULT: f64 = 0.60
+
+/// Expire old fissures and spikes up to time `t`.
+fn prune_mace_ground(mut ms: MaceSlamState, t: f64) {
+    let keep_f = 0i32
+    for i in 0i32..ms.fissure_len {
+        let u = i.to_u64()
+        if ms.fissure_exp_t[u] > t + 1e-9 {
+            ms.fissure_exp_t[keep_f.to_u64()] = ms.fissure_exp_t[u]
+            keep_f += 1i32
+        }
+    }
+    ms.fissure_len = keep_f
+
+    let keep_s = 0i32
+    for i in 0i32..ms.spike_len {
+        let u = i.to_u64()
+        if ms.spike_exp_t[u] > t + 1e-9 {
+            ms.spike_exp_t[keep_s.to_u64()] = ms.spike_exp_t[u]
+            keep_s += 1i32
+        }
+    }
+    ms.spike_len = keep_s
+}
+
+fn push_fissure(mut ms: MaceSlamState, t: f64, dur_s: f64, max_fissures: i32) -> bool {
+    prune_mace_ground(mut ms, t)
+    let cap = std.num.clamp(max_fissures, 1i32, 16i32)
+    if ms.fissure_len < cap {
+        ms.fissure_exp_t[ms.fissure_len.to_u64()] = t + dur_s
+        ms.fissure_len += 1i32
+        ms.fissures_created += 1i32
+        return true
+    }
+    false
+}
+
+/// Shatter all active Earthshatter Earthen Pillars (spikes) when a Warcry is performed.
+/// PoB2 0.28 GGPK Data/Skills/act_str.lua EarthshatterPlayer SS2(Explosion): 1.0m radius,
+/// +0.3% more damage per spike per 1% quality.
+pub fn on_mace_warcry(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    in_reach: bool,
+) -> i32 {
+    let mc = cfg.mace_cfg
+    if mc.kind != .Earthshatter { return 0i32 }
+    prune_mace_ground(mut st.mace, t)
+    let count = st.mace.spike_len
+    if count <= 0i32 { return 0i32 }
+    st.mace.spike_len = 0i32
+    if mc.shockwave_dmg > 0.0 && in_reach {
+        let q_mult = if mc.quality > 0i32 {
+            1.0 + 0.003 * mc.quality.to_f64() * count.to_f64()
+        } else {
+            1.0
+        }
+        let dmg = mc.shockwave_dmg * q_mult
+        for _ in 0i32..count {
+            apply_mace_bonus_hit(mut st, cfg, mut session, t, dmg, 1.0, in_reach)
+            st.mace.shockwaves_fired += 1i32
+        }
+    }
+    count
+}
+
+fn apply_mace_bonus_hit(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    damage: f64,
+    radius_m: f64,
+    in_reach: bool,
+) {
+    if damage <= 0.0 || !in_reach { return }
+    st.total_direct_dmg = st.total_direct_dmg + damage
+    st.mace.total_mace_bonus_dmg = st.mace.total_mace_bonus_dmg + damage
+    if !st.scenario.is_boss() {
+        st.mob_hp = st.mob_hp - damage
+        if radius_m > 0.0 {
+            blast_others(mut st, cfg, mut session, t, damage, radius_m)
+        }
+    }
+}
+
+/// Called once per primary Mace attack swing at time `t`.
+/// Queues Jagged Ground patches, Fissures, Spikes, Rolling Slam's second slam,
+/// Supercharged Slam's chained aftershocks, Molten Forge anvil shocks, Stampede
+/// explosions, or Starborn Onslaught falling stars.
+pub fn on_mace_swing(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    in_reach: bool,
+) {
+    let mc = cfg.mace_cfg
+    if mc.kind == .None { return }
+    prune_mace_ground(mut st.mace, t)
+    match mc.kind {
+        .Earthquake => {
+            // Cannot create Jagged Ground if already at maximum active patches.
+            let cap = eq_effective_max_patches(mc.max_patches, mc.quality)
+            if st.mace.patch_len < cap {
+                st.mace.patch_det_t[st.mace.patch_len.to_u64()] = t + mc.detonation_s
+                st.mace.patch_len += 1i32
+            }
+        }
+        .Earthshatter => {
+            let cap = std.num.clamp(mc.max_spikes, 1i32, 16i32)
+            if st.mace.spike_len < cap {
+                st.mace.spike_exp_t[st.mace.spike_len.to_u64()] = t + 8.0
+                st.mace.spike_len += 1i32
+            } else if cap > 0i32 {
+                // FIFO replacement when exceeding max spikes (PoE2 Earthshatter removes oldest pillar).
+                for i in 1i32..cap {
+                    st.mace.spike_exp_t[(i - 1i32).to_u64()] = st.mace.spike_exp_t[i.to_u64()]
+                }
+                st.mace.spike_exp_t[(cap - 1i32).to_u64()] = t + 8.0
+            }
+            let _ = push_fissure(mut st.mace, t, 8.0, mc.max_fissures)
+        }
+        .RollingSlam => {
+            if mc.second_slam_dmg > 0.0 && in_reach {
+                let hs = t < st.enemy_heavy_stun_until - 1e-9
+                let dmg = mc.second_slam_dmg * rolling_slam_second_mult(hs)
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, dmg, 1.8, in_reach)
+                st.mace.second_slams_fired += 1i32
+            }
+        }
+        .MoltenForge => {
+            if t >= st.mace.anvil_until - 1e-9 {
+                st.mace.anvil_until = t + mc.anvil_dur_s
+                st.mace.anvil_hits_rem = mc.anvil_hit_limit + mc.quality / 10i32
+            } else if st.mace.anvil_hits_rem > 0i32 && t >= st.mace.anvil_cd_until - 1e-9 {
+                st.mace.anvil_hits_rem -= 1i32
+                st.mace.anvil_cd_until = t + 0.30
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, mc.shockwave_dmg, 2.4, in_reach)
+                st.mace.shockwaves_fired += 1i32
+            }
+        }
+        .PerfectStrike => {
+            if mc.second_slam_dmg > 0.0 && in_reach {
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, mc.second_slam_dmg, 3.5, in_reach)
+                st.mace.second_slams_fired += 1i32
+            }
+        }
+        .VolcanicFissure => {
+            let f_dmg = mc.shockwave_dmg * FISSURE_AFTERSHOCK_MULT
+            if push_fissure(mut st.mace, t, mc.fissure_dur_s, mc.max_fissures) && f_dmg > 0.0 && in_reach {
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, f_dmg, 1.0, in_reach)
+                st.mace.shockwaves_fired += 1i32
+            }
+            // Branching fissures (2) stay within the max fissure cap.
+            if push_fissure(mut st.mace, t, mc.fissure_dur_s, mc.max_fissures) && f_dmg > 0.0 && in_reach {
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, f_dmg, 1.0, in_reach)
+                st.mace.shockwaves_fired += 1i32
+            }
+        }
+        .ForgeHammer => {
+            // Releases 5 Molten Fissures (up to max_fissures = 10); GGPK Fissures aftershock = -40% final.
+            let f_dmg = mc.shockwave_dmg * FISSURE_AFTERSHOCK_MULT
+            for _ in 0i32..5i32 {
+                if push_fissure(mut st.mace, t, 8.0, mc.max_fissures) && f_dmg > 0.0 && in_reach {
+                    apply_mace_bonus_hit(mut st, cfg, mut session, t, f_dmg, 1.0, in_reach)
+                    st.mace.shockwaves_fired += 1i32
+                }
+            }
+        }
+        .Sunder => {
+            if mc.shockwave_dmg > 0.0 && in_reach {
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, mc.shockwave_dmg, 1.2, in_reach)
+                st.mace.shockwaves_fired += 1i32
+            }
+        }
+        .Stampede => {
+            // End-of-charge Slam detonates nearby Jagged Ground (baseMultiplier 0.40).
+            if mc.second_slam_dmg > 0.0 && in_reach {
+                apply_mace_bonus_hit(mut st, cfg, mut session, t, mc.second_slam_dmg, 3.2, in_reach)
+                st.mace.second_slams_fired += 1i32
+            }
+            if st.mace.patch_len > 0i32 && mc.aftershock_dmg > 0.0 && in_reach {
+                let bursts = st.mace.patch_len
+                st.mace.patch_len = 0i32
+                for _ in 0i32..bursts {
+                    apply_mace_bonus_hit(mut st, cfg, mut session, t, mc.aftershock_dmg, 1.2, in_reach)
+                    st.mace.aftershocks_fired += 1i32
+                }
+            }
+            // Also leave a fresh patch from footsteps for the next Stampede.
+            if st.mace.patch_len < 16i32 {
+                st.mace.patch_det_t[st.mace.patch_len.to_u64()] = t + 6.0
+                st.mace.patch_len += 1i32
+            }
+        }
+        .SuperchargedSlam => {
+            // GGPK: 1 aftershock per extra stage, 0.25s delay, 1.2m + 0.4m per previous aftershock.
+            let stages = supercharged_max_stages(mc.supercharged_stages, mc.quality)
+            let count = std.num.clamp(stages - 1i32, 0i32, 8i32)
+            st.mace.aftershock_len = 0i32
+            for k in 0i32..count {
+                let u = k.to_u64()
+                st.mace.aftershock_t[u] = t + 0.25 * (k + 1i32).to_f64()
+                st.mace.aftershock_r[u] = 1.2 + 0.4 * k.to_f64()
+                st.mace.aftershock_len += 1i32
+            }
+        }
+        .StarbornOnslaught => {
+            // Impact releases 3 fissures (max 8) and queues 20 + floor(0.2*Q) Star Falls (0.3s start, 0.3s gap).
+            let f_dmg = mc.shockwave_dmg * FISSURE_AFTERSHOCK_MULT
+            for _ in 0i32..3i32 {
+                if push_fissure(mut st.mace, t, 8.0, mc.max_fissures) && f_dmg > 0.0 && in_reach {
+                    apply_mace_bonus_hit(mut st, cfg, mut session, t, f_dmg, 1.0, in_reach)
+                    st.mace.shockwaves_fired += 1i32
+                }
+            }
+            st.mace.star_rem = mc.star_fall_count + mc.quality / 5i32
+            st.mace.star_next_t = t + 0.30
+        }
+        _ => {}
+    }
+}
+
+/// Trigger any Heavy-Stun-reactive Mace effects (Boneshatter Shockwave + Endurance
+/// Charge grant; Tidebreaker Anchor Drop on Rare/Unique Heavy Stun) whenever
+/// `st.heavy_stun_count` advances.
+pub fn step_mace_heavy_stuns(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    in_reach: bool,
+) {
+    let mc = cfg.mace_cfg
+    if st.heavy_stun_count <= st.mace.stuns_seen { return }
+    let delta = st.heavy_stun_count - st.mace.stuns_seen
+    st.mace.stuns_seen = st.heavy_stun_count
+
+    if mc.kind == .Boneshatter {
+        let dmg = mc.shockwave_dmg * boneshatter_shockwave_mult(mc.is_unique_target)
+        for _ in 0i32..delta {
+            apply_mace_bonus_hit(mut st, cfg, mut session, t, dmg, 2.0, in_reach)
+            st.mace.shockwaves_fired += 1i32
+            st.mace.endurance_granted += boneshatter_endurance_charges(mc.is_unique_target, mc.is_rare_or_unique)
+        }
+    }
+    if mc.kind == .HammerOfTheGods {
+        st.mace.glory = std.f64.min(mc.glory_required, st.mace.glory + mc.glory_required * delta.to_f64())
+    }
+    // Tidebreaker: "Trigger Anchor Drop Skill when you Heavy Stun Rare and Unique Enemies" (2s CD).
+    if mc.anchor_drop_dmg > 0.0 && (mc.is_rare_or_unique || st.scenario.is_boss()) && t >= st.mace.anchor_cd_until - 1e-9 {
+        st.mace.anchor_cd_until = t + std.f64.max(0.1, mc.anchor_drop_cd_s)
+        apply_mace_bonus_hit(mut st, cfg, mut session, t, mc.anchor_drop_dmg, 2.4, in_reach)
+        st.mace.anchors_fired += 1i32
+    }
+}
+
+/// Advance all timed Mace effects (Earthquake detonations, Supercharged Slam aftershock
+/// chains, Starborn Onslaught Star Falls, Heavy Stun reactions) up to time `end`.
+pub fn step_mace_slams(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    _now: f64,
+    end: f64,
+    in_reach: bool,
+) {
+    let mc = cfg.mace_cfg
+    if !mace_is_enabled(mc) { return }
+    let limit = std.f64.min(end, cfg.dur_s) + 1e-9
+
+    step_mace_heavy_stuns(mut st, cfg, mut session, end, in_reach)
+    prune_mace_ground(mut st.mace, end)
+
+    // Earthquake Jagged Ground detonations (4.0s default).
+    if mc.kind == .Earthquake && st.mace.patch_len > 0i32 {
+        let keep = 0i32
+        for i in 0i32..st.mace.patch_len {
+            let u = i.to_u64()
+            if st.mace.patch_det_t[u] <= limit {
+                apply_mace_bonus_hit(mut st, cfg, mut session, st.mace.patch_det_t[u], mc.aftershock_dmg, 1.8, in_reach)
+                st.mace.aftershocks_fired += 1i32
+            } else {
+                st.mace.patch_det_t[keep.to_u64()] = st.mace.patch_det_t[u]
+                keep += 1i32
+            }
+        }
+        st.mace.patch_len = keep
+    }
+
+    // Supercharged Slam chained aftershocks (0.25s delay, expanding radius).
+    if st.mace.aftershock_len > 0i32 {
+        let keep = 0i32
+        for i in 0i32..st.mace.aftershock_len {
+            let u = i.to_u64()
+            if st.mace.aftershock_t[u] <= limit {
+                apply_mace_bonus_hit(mut st, cfg, mut session, st.mace.aftershock_t[u], mc.aftershock_dmg, st.mace.aftershock_r[u], in_reach)
+                st.mace.aftershocks_fired += 1i32
+            } else {
+                st.mace.aftershock_t[keep.to_u64()] = st.mace.aftershock_t[u]
+                st.mace.aftershock_r[keep.to_u64()] = st.mace.aftershock_r[u]
+                keep += 1i32
+            }
+        }
+        st.mace.aftershock_len = keep
+    }
+
+    // Starborn Onslaught Star Falls (0.3s cadence).
+    while st.mace.star_rem > 0i32 && st.mace.star_next_t <= limit {
+        let ft = st.mace.star_next_t
+        st.mace.star_next_t = ft + 0.30
+        st.mace.star_rem -= 1i32
+        apply_mace_bonus_hit(mut st, cfg, mut session, ft, mc.star_fall_dmg, 2.0, in_reach)
+        st.mace.stars_fired += 1i32
+    }
+}

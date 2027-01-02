@@ -1,0 +1,304 @@
+// The samples that score a campaign stage end before Mana or a Life drain runs
+// out, so the search can finish on a build that stops halfway through an area. Repair
+// such a build with the gear, runes, gem levels and links of its level. Flasks never count.
+namespace sebbuild.poe_optimizer
+
+// Changes in a row until a build lasts, and changes to win damage back after that.
+priv const LAST_STEPS: i32 = 5i32
+priv const LAST_REFINEMENTS: i32 = 4i32
+priv const LAST_WIDTH: u64 = 4u64
+// Counted simulation work for one stage. A repair usually needs a third of it.
+priv const LAST_WORK_MS: u64 = 15000u64
+// A support with a long cooldown saves Mana by leaving the character standing.
+priv const LAST_KEEP: f64 = 0.70
+priv const LAST_EHP: f64 = 0.85
+
+priv struct LastTrial {
+    state: sebbuild.poe_types.BuildState,
+    short: sebbuild.poe_types.SimResult,
+    gap: f64,
+    clear: f64,
+    score: f64,
+}
+
+// The stage's objective with the Clear a player gets instead of the sample's.
+priv fn lasting_score(r: sebbuild.poe_types.SimResult, clear: f64) -> f64 {
+    r.objective + sebbuild.poe_mechanics.UNIFIED_CLEAR_WEIGHT * (std.f64.ln(std.f64.max(1.0, clear)) - std.f64.ln(std.f64.max(1.0, r.clear_dps)))
+}
+
+priv fn pays_for_skills(next: sebbuild.poe_types.LiteralItem, old: sebbuild.poe_types.LiteralItem) -> bool {
+    adds_stat(next, old, [sebbuild.poe_types.STAT_PHYS_MANA_LEECH, sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH,
+        sebbuild.poe_types.STAT_MANA_REGEN_PCT, sebbuild.poe_types.STAT_MANA_FLAT, sebbuild.poe_types.STAT_MANA_PCT,
+        sebbuild.poe_types.STAT_MANA_COST_EFF, sebbuild.poe_types.STAT_COST_EFFICIENCY, sebbuild.poe_types.STAT_MANA_ON_KILL,
+        sebbuild.poe_types.STAT_MANA_ON_HIT, sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH,
+        sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, sebbuild.poe_types.STAT_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT,
+        sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL])
+}
+
+// Every single change that can make the clear attack cheaper or pay more of it back: on the
+// item at `part`, or after the last item on the gems.
+priv fn lasting_moves(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult, part: u64,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    if part < st.items.len() {
+        let moves = Vec.new<PolishMove>()
+        append_item_moves(world, spec, stage, st, st.items[part], score, mut moves, true, true)
+        let old = st.items[part]
+        for m in moves {
+            // A weaker roll of the same line only competes on price, which the campaign has no use for.
+            if m.stronger.is_some() || m.gem.is_some() || m.sets != 0u8 || m.flip_packs || m.flip_corrupt || !m.drop.is_empty() { continue }
+            if m.item is .Some(next) {
+                if !pays_for_skills(next, old) { continue }
+            }
+            if apply_polish_move(world, spec, stage, st, m) is .Some(t) { out.push(t) }
+        }
+        return out
+    }
+    // Gem level moves only (matches previous filtering, skipping full utility/spirit gem menu generation).
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i]
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc
+            || sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let host = world.gems.skills[id.to_u64()]
+        let low = sebbuild.poe_gems.skill_min_obtainable_level(host)
+        let cap = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage(host, stage.char_lv, stage.allow_corrupt_gem_21)
+        let primary = eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill
+        for lv in low..(cap + 1i32) {
+            if lv == eq.gem_lv || !sebbuild.poe_gems.skill_has_level_row(host, lv) { continue }
+            if !primary && lv != low && lv != cap && lv != eq.gem_lv - 1i32 && lv != eq.gem_lv + 1i32 { continue }
+            let t = st.clone()
+            t.skills[i].gem_lv = lv
+            out.push(t)
+        }
+    }
+    // Pre-filter modeled obtainable supports for this stage once.
+    let compat_sups = Vec.new<str>()
+    for sup in world.gems.supports.view_of() {
+        if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+            || (sup.is_lineage && !stage.allow_lineage)
+            || (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier) {
+            continue
+        }
+        compat_sups.push(sup.name.clone())
+    }
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i]
+        if !eq.enabled { continue }
+        // A buff can drain more than the build returns.
+        if swappable_gem(st, eq) {
+            let t = st.clone()
+            t.skills = [st.skills[k].clone() for k in 0u64..st.skills.len() if k != i]
+            out.push(t)
+        }
+        if eq.name != st.primary_clear_skill && eq.name != st.primary_boss_skill { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        for drop in 0u64..(eq.supports.len() + 1u64) {
+            let less = eq.clone()
+            less.skill_id = id
+            less.supports = [eq.supports[k].clone() for k in 0u64..eq.supports.len() if k != drop]
+            less.support_ids = sync_skill_support_ids(world.gems, less.supports.view_of())
+            if less.support_ids.len() != less.supports.len() { continue }
+            for sup_name in compat_sups.view_of() {
+                let linked = less.clone()
+                rotation_fit_links(world, stage, st, mut linked, [sup_name.clone()])
+                if linked.supports.len() == less.supports.len() || linked.supports == eq.supports { continue }
+                let t = st.clone()
+                t.skills[i] = linked
+                out.push(t)
+            }
+        }
+    }
+    out
+}
+
+// The rules every finished build obeys, and the floors of the build that is repaired.
+priv fn lasting_trial(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, floor: PolishFloor, dead: u64,
+    from: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, t: sebbuild.poe_types.BuildState,
+) -> Option<LastTrial> {
+    if !stage_primary_skills_allowed_opt(t, stage) || has_stale_supports(world.gems, t) || !stage_budget_ok(world.economy, t, stage)
+        || respec_exceeded_with_csr(prev, stage, t, bundle.csr) || !finalist_tree_ok(bundle, stage, t) { return .None }
+    if sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) is .Some(cap) {
+        let used = sebbuild.poe_opt_travel_gems.stage_used_rare_attr_points(t.items.view_of())
+        if used > cap && used > sebbuild.poe_opt_travel_gems.stage_used_rare_attr_points(from.items.view_of()) { return .None }
+    }
+    let r = eval_state(world, spec, stage, t)
+    sebbuild.poe_sim.enforce_final_skill_roles(stage, t, mut r)
+    let win_gap = sebbuild.poe_sim.campaign_window_gap(r)
+    // Allow stepping through intermediate OOM reductions when the starting build itself
+    // fails Mana sustain; `win_gap > 0.0` keeps such states in the search beam until
+    // every fight (boss, Clear, Expedition) and pack replay passes.
+    let gates_ok = if win_gap > 0.0 && !mana_sustainable(base) {
+        stage_non_mana_gates_met(t, r, stage)
+    } else {
+        stage_gates_met(t, r, stage)
+    }
+    if !gates_ok || !polish_keeps(stage, from, base, floor, t, r)
+        || dead_passive_count(world, spec, bundle, kw, t) > dead { return .None }
+    let (gap, clear) = sebbuild.poe_sim.campaign_start_gap(world, spec, stage, t)
+    .Some(LastTrial { state: t.clone(), gap: gap + win_gap, clear, score: lasting_score(r, clear), short: r })
+}
+
+priv fn push_distinct(mut out: Vec<LastTrial>, t: LastTrial) {
+    let key = sebbuild.poe_opt_io.state_fingerprint(t.state)
+    for o in out.view_of() { if sebbuild.poe_opt_io.state_fingerprint(o.state) == key { return } }
+    out.push(t.clone())
+}
+
+// Long replays run side by side, from the best score down.
+priv const LAST_BATCH: u64 = 8u64
+
+// Every single change to each of these builds that keeps the rules. Takes the best that
+// lasts and returns those that do not.
+priv fn lasting_scan(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, floor: PolishFloor, least_clear: f64, dead: u64,
+    from: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, beam: [LastTrial],
+    mut best: Option<LastTrial>, mut evals: u64,
+) -> Vec<LastTrial> needs { std.tasks.Tasks } {
+    let parts = Vec.new<(u64, u64)>()
+    for b in 0u64..beam.len() { for k in 0u64..(beam[b].state.items.len() + 1u64) { parts.push((b, k)) } }
+    let made = meter_map<(u64, u64), Vec<sebbuild.poe_types.BuildState>>(world, stage, parts.view_of(), |p|
+        lasting_moves(world, spec, stage, beam[p.0].state, beam[p.0].short, p.1))
+    let trials = Vec.new<sebbuild.poe_types.BuildState>()
+    for some in made.view_of() { for t in some.view_of() { trials.push(t.clone()) } }
+    evals += trials.len()
+    let results = meter_map<sebbuild.poe_types.BuildState, Option<LastTrial>>(world, stage, trials.view_of(), |t|
+        lasting_trial(world, spec, stage, bundle, kw, prev, floor, dead, from, base, t))
+    let out = Vec.new<LastTrial>()
+    let open = Vec.new<LastTrial>()
+    let bar = match best { .Some(b) => b.score + POLISH_MIN_GAIN, .None => -std.f64.INFINITY }
+    for o in results.view_of() {
+        let .Some(t) = o else { continue }
+        if t.gap > 0.0 { out.push(t.clone()) } else if t.clear >= least_clear && t.score > bar { open.push(t.clone()) }
+    }
+    open.sort_by({ (a: LastTrial, b: LastTrial) -> std.Ordering =>
+        if a.score > b.score { .Less } else if a.score < b.score { .Greater } else { .Equal }
+    })
+    // The first that passes is the best that does.
+    let at = 0u64
+    while at < open.len() {
+        let ids = [k for k in at..std.num.min(at + LAST_BATCH, open.len())]
+        let gaps = meter_map<u64, f64>(world, stage, ids.view_of(), |k| sebbuild.poe_sim.campaign_long_gap(world, spec, stage, open[k].state))
+        for k in 0u64..ids.len() {
+            let t = open[ids[k]].clone()
+            t.gap = gaps[k]
+            if t.gap <= 0.0 { best = .Some(t); return out }
+            out.push(t)
+        }
+        at += LAST_BATCH
+    }
+    out
+}
+
+// Repairs the finished build if it does not last, and returns its short score. From
+// then on the pool compares only builds that last, as `must_last` asks, so the rounds
+// that certify the repaired build cannot undo it.
+fn make_campaign_last(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, threads: u64, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState,
+) -> (Option<sebbuild.poe_types.SimResult>, u64) needs { std.tasks.Tasks } {
+    if !stage.is_campaign() { return (.None, 0u64) }
+    let score = eval_state(world, spec, stage, st)
+    if !score.legal { return (.None, 1u64) }
+    let (gap, clear) = sebbuild.poe_sim.campaign_shortfall(world, spec, stage, st)
+    gap += sebbuild.poe_sim.campaign_window_gap(score)
+    if gap <= 0.0 { return (.None, 2u64) }
+    let floor = polish_floor(stage, score)
+    floor.ehp = LAST_EHP * score.survival()
+    // Compare the Clear a player gets, not the one that the sample promises.
+    floor.boss = LAST_KEEP * score.boss_dps
+    floor.clear = 0.0
+    let least_clear = LAST_KEEP * clear
+    let dead = dead_passive_count(world, spec, bundle, kw, st)
+    let evals = 2u64
+    let work = WorkLimit.start(world, stage, LAST_WORK_MS)
+    let beam: Vec<LastTrial> = [LastTrial { state: st.clone(), short: score.clone(), gap, clear, score: lasting_score(score, clear) }]
+    let best: Option<LastTrial> = .None
+    let from = st.clone()
+    let nearest = gap
+    for _ in 0i32..LAST_STEPS {
+        if work.spent(world) { break }
+        let found = lasting_scan(world, spec, stage, bundle, kw, prev, floor, least_clear, dead, st, score, beam.view_of(), mut best, mut evals)
+        // Going on with the others once one lasts won at most 0.03 objective and took most
+        // of the time. The steps below and the final rounds win more.
+        if best is .Some(_) || found.is_empty() { break }
+        // Stop when another change no longer brings any build closer.
+        let least = std.f64.INFINITY
+        for t in found.view_of() { least = std.f64.min(least, t.gap) }
+        if least >= nearest - 1e-3 { break }
+        nearest = least
+        // Keep the builds closest to lasting and those that pay least for it.
+        let next = Vec.new<LastTrial>()
+        let prices: [f64; 2] = [0.05, 1.0]
+        for price in prices {
+            let order = [i for i in 0u64..found.len()]
+            order.sort_by({ (a: u64, b: u64) -> std.Ordering =>
+                let (x, y) = (price * found[a].score - found[a].gap, price * found[b].score - found[b].gap)
+                if x > y { .Less } else if x < y { .Greater } else { .Equal }
+            })
+            let wanted = next.len() + LAST_WIDTH / 2u64
+            for i in order {
+                if next.len() == wanted { break }
+                push_distinct(mut next, found[i])
+            }
+        }
+        beam = next
+    }
+    // It lasts. Win back what the repair cost, one change at a time.
+    for _ in 0i32..LAST_REFINEMENTS {
+        let .Some(b) = best.clone() else { break }
+        if work.spent(world) { break }
+        let _ = lasting_scan(world, spec, stage, bundle, kw, prev, floor, least_clear, dead, st, score, [b.clone()], mut best, mut evals)
+        if best is .Some(now) { if now.score <= b.score { break } }
+    }
+    let .Some(b) = best else {
+        // No repair within the floors. Another finalist that lasts takes its place.
+        let lasting = pool.clone()
+        require_lasting(world, spec, threads, mut lasting)
+        let strict = lasting.scoring_stage.clone()
+        let kept = score.clone()
+        if !reselect_measured(world, spec, strict, mut lasting, mut st, mut kept) || !kept.legal {
+            st = from
+            return (.None, evals)
+        }
+        pool = lasting
+        return (.Some(eval_state(world, spec, stage, st)), evals)
+    }
+    st = b.state.clone()
+    pool.states.push(st.clone())
+    require_lasting(world, spec, threads, mut pool)
+    (.Some(eval_state(world, spec, stage, st)), evals)
+}
+
+// Search starts compare their finished stages by objective. Put them on one scale:
+// the Clear a player gets. A build that runs dry is not legal and stays behind all others.
+fn score_lasting_result(stage: sebbuild.poe_types.StageSpec, measured: bool, mut r: sebbuild.poe_types.SimResult) {
+    if !stage.is_campaign() || !r.legal { return }
+    // The rounds after a repair already score the replayed Clear.
+    if !measured {
+        r.objective += sebbuild.poe_mechanics.UNIFIED_CLEAR_WEIGHT
+            * (std.f64.ln(std.f64.max(1.0, r.clear_dps)) - std.f64.ln(std.f64.max(1.0, r.searched_clear())))
+    }
+}
+
+// Measure what was retained so far again. Scores taken without the replays must not
+// meet scores taken with them.
+priv fn require_lasting(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, threads: u64, mut pool: FinalistPool,
+) needs { std.tasks.Tasks } {
+    let stage = pool.scoring_stage.clone()
+    stage.must_last = true
+    let fresh = FinalistPool { scoring_stage: stage, benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [],
+        prev: pool.prev.clone(), compare_mapping: pool.compare_mapping }
+    measure_batch(world, spec, pool.states.view_of(), threads, mut fresh)
+    pool = fresh
+}

@@ -1,0 +1,86 @@
+// Unit tests for all 47 PoE2 1.0.1 Elemental Active Spells in GemDB
+// (44 newly loaded from skills_spells_ele.blood + Comet, Lightning Bolt, Eye of Winter).
+namespace sebbuild.poe_gems
+
+test "W2B-SP1 all 47 elemental active spells load with exact GGPK Lv1-40 rows" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    let expected: [(str, u64, f64, f64, f64, f64); 19] = [
+        // (name, flat_dmg_type, L20_min, L20_max, L20_crit, cast_time_s)
+        ("Arc", 3u64, 31.0, 585.0, 9.0, 1.1),
+        ("Spark", 3u64, 11.0, 216.0, 9.0, 0.7),
+        ("Ball Lightning", 3u64, 6.0, 119.0, 9.0, 1.0),
+        ("Orb of Storms", 3u64, 14.0, 260.0, 10.0, 0.8),
+        ("Lightning Conduit", 3u64, 133.0, 398.0, 10.0, 2.4),
+        ("Lightning Warp", 3u64, 54.0, 1032.0, 11.0, 0.5),
+        ("Thunderstorm", 3u64, 5.0, 179.0, 9.0, 0.9),
+        ("Coiling Bolts", 0u64, 279.0, 418.0, 9.0, 1.0),
+        ("Valako's Charge", 3u64, 102.0, 1942.0, 9.0, 0.0),
+        ("Fireball", 1u64, 266.0, 399.0, 7.0, 1.2),
+        ("Firebolt", 1u64, 290.0, 435.0, 8.0, 0.9),
+        ("Flame Wall", 1u64, 181.0, 271.0, 5.0, 1.0),
+        ("Flameblast", 1u64, 244.0, 367.0, 8.0, 0.25),
+        ("Firestorm", 1u64, 133.0, 200.0, 7.0, 1.4),
+        ("Ember Fusillade", 1u64, 195.0, 293.0, 7.0, 0.4),
+        ("Incinerate", 1u64, 83.0, 124.0, 6.0, 0.25),
+        ("Frostbolt", 2u64, 144.0, 216.0, 12.0, 0.8),
+        ("Ice Nova", 2u64, 131.0, 196.0, 12.0, 1.0),
+        ("Frost Bomb", 2u64, 238.0, 358.0, 13.0, 0.8),
+    ]
+
+    for (name, dt, lo20, hi20, crit20, ct) in expected {
+        let id = get_skill_by_name(db, name) ?? 65535u16
+        assert id != 65535u16
+        let sk = db.skills[id.to_u64()]
+        assert sk.is_spell
+        assert sk.flat_damage_type == dt
+        assert approx_eq(sk.base_cast_time_s, ct, 0.001)
+        assert sk.levels.len() == 40u64
+        let r20 = get_skill_level_row(sk, 20i32) ?? sk.levels[0u64]
+        assert approx_eq(r20.flat_min, lo20, 0.5)
+        assert approx_eq(r20.flat_max, hi20, 0.5)
+        assert approx_eq(r20.crit_chance_pct, crit20, 0.01)
+        assert sk.levels[39u64].gem_lv == 40i32
+    }
+
+    // Verify all 44 newly added spells exist and reach Lv40
+    for name in ele_spell_names() {
+        let id = get_skill_by_name(db, name) ?? 65535u16
+        assert id != 65535u16
+        let sk = db.skills[id.to_u64()]
+        assert sk.levels.len() == 40u64
+        assert sk.levels[39u64].gem_lv == 40i32
+    }
+
+    // Verify existing 3 spells also present
+    for name in ["Comet", "Lightning Bolt", "Eye of Winter"] {
+        let id = get_skill_by_name(db, name) ?? 65535u16
+        assert id != 65535u16
+    }
+
+    // Verify staged channel parameters from GGPK
+    let fb = db.skills[(get_skill_by_name(db, "Flameblast") ?? 65535u16).to_u64()]
+    assert fb.max_stages == 10i32 && approx_eq(fb.more_per_stage, 0.75, 0.001)
+    let vol = db.skills[(get_skill_by_name(db, "Volcano") ?? 65535u16).to_u64()]
+    assert vol.max_stages == 4i32 && approx_eq(vol.more_per_stage, 1.50, 0.001)
+    let ci = db.skills[(get_skill_by_name(db, "Candlemaker's Incinerate") ?? 65535u16).to_u64()]
+    assert ci.max_stages == 8i32 && approx_eq(ci.more_per_stage, 0.30, 0.001)
+} }
+
+test "W2B-SP1 elemental spell support compatibility uses exact GGPK skillTypes" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    let arc = get_skill_by_name(db, "Arc") ?? 65535u16
+    let fireball = get_skill_by_name(db, "Fireball") ?? 65535u16
+    let frostbolt = get_skill_by_name(db, "Frostbolt") ?? 65535u16
+    let eow = get_skill_by_name(db, "Eye of Winter") ?? 65535u16
+    let eff = get_support_by_name(db, "Efficiency I") ?? 65535u16
+    let cd = get_support_by_name(db, "Controlled Destruction") ?? 65535u16
+    assert is_support_compatible(db, arc, eff)
+    assert is_support_compatible(db, arc, cd)
+    assert is_support_compatible(db, fireball, eff)
+    assert is_support_compatible(db, frostbolt, eff)
+    assert is_support_compatible(db, eow, cd)
+} }

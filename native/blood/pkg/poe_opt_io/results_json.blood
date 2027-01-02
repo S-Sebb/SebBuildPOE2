@@ -1,0 +1,2994 @@
+// Full JSON serializer & deserializer for unified_wave2_v2 results matching
+// builds/chayula_dagger_en/chayula_dagger_unified_results.json and
+// builds/maa_sword_zh_tw/maa_sword_unified_results.json.
+namespace sebbuild.poe_opt_io
+
+
+pub const UNIFIED_SCHEMA_VERSION: str = "unified_wave2_v2"
+
+pub struct StageOptimalityMeta {
+    pub stage_name: str,
+    pub baseline_score: f64,
+    pub checked_passive_1for1: i32,
+    pub checked_support_1swap: i32,
+    pub checked_support_2swap: i32,
+    pub checked_discrete: i32,
+    pub passive_audit_complete: bool,
+    pub support_audit_complete: bool,
+    pub discrete_audit_complete: bool,
+    pub support_2swap_audit_complete: bool,
+    pub locked_node_count: i32,
+    pub ws3_node_count: i32,
+    pub is_provably_local_optimum: bool,
+    pub fast_mode: bool = false,
+    pub improving_passive_swaps_json: str = "[]",
+    pub improving_support_swaps_json: str = "[]",
+    pub improving_discrete_swaps_json: str = "[]",
+    pub search_limits_hit: str = "",
+}
+
+@derive(Copy)
+pub struct StagePobEhpVerified {
+    pub ws1: f64,
+    pub ws2: f64,
+    pub min: f64,
+    pub passed: bool,
+}
+
+pub struct PobEhpVerificationMeta {
+    pub gameplay_sha256: str = "",
+    pub pob2_version: str = "",
+    pub ehp_unlucky_worst_of: i32 = 1i32,
+    pub enemy_profile: str = "",
+    pub late_min_inclusive: f64 = 15000.0,
+    pub chase_min_strict: f64 = 20000.0,
+    pub late_ehp: f64 = 0.0,
+    pub chase_ehp: f64 = 0.0,
+    pub has_thresholds: bool = false,
+    pub has_unrounded_total_ehp: bool = false,
+}
+
+pub struct StageSearchMeta {
+    pub mode: str,
+    pub seed: i64,
+    pub elapsed_s: f64,
+    pub selected_armour_archetype: str,
+    pub ws_point_cap: i32,
+    pub respec_from_prev: i32,
+}
+
+pub struct StageExtraMeta {
+    pub optimality_audit: Option<StageOptimalityMeta>,
+    pub search_metadata: StageSearchMeta,
+    pub pob2_version: str,
+    pub violations: Vec<str>,
+    pub flashy_score: f64,
+    pub flashy_effects: Vec<str>,
+    pub pob_ehp_verified: Option<StagePobEhpVerified> = .None,
+}
+
+pub struct LoadedResults {
+    pub results: sebbuild.poe_types.UnifiedBuildResults,
+    pub allowed_ascendancies: Vec<str>,
+    pub allowed_weapon_classes: Vec<str>,
+    pub dual_wield_allowed: bool,
+    pub default_armour_archetypes: Vec<str>,
+    pub locale: str,
+    pub export_locale: str,
+    pub results_path: str,
+    pub export_dir: str,
+    pub build_dir: str,
+    pub config_mode: str,
+    pub stage_specs: Vec<sebbuild.poe_types.StageSpec>,
+    pub stage_extras: Vec<StageExtraMeta>,
+    pub pob_ehp_verification: Option<PobEhpVerificationMeta> = .None,
+}
+
+// ---------------------------------------------------------------------------
+// JSON writer helpers
+// ---------------------------------------------------------------------------
+fn write_json_str(mut out: std.bytes.Bytes, s: str) {
+    std.json.push_str(mut out, s)
+}
+
+fn write_json_bool(mut out: std.bytes.Bytes, b: bool) {
+    if b { out.push_str("true") } else { out.push_str("false") }
+}
+
+fn write_json_i64(mut out: std.bytes.Bytes, v: i64) {
+    out.push_i64(v)
+}
+
+fn write_json_i32(mut out: std.bytes.Bytes, v: i32) {
+    out.push_i64(v.to_i64())
+}
+
+fn write_json_f64(mut out: std.bytes.Bytes, v: f64) {
+    if !std.f64.is_finite(v) {
+        out.push_str("0.0")
+    } else {
+        out.push_str(std.text.show<f64>(v))
+    }
+}
+
+fn write_json_opt_f64(mut out: std.bytes.Bytes, v: Option<f64>) {
+    match v {
+        .Some(x) => write_json_f64(mut out, x),
+        .None => out.push_str("null"),
+    }
+}
+
+fn write_json_opt_i32(mut out: std.bytes.Bytes, v: Option<i32>) {
+    match v {
+        .Some(x) => write_json_i32(mut out, x),
+        .None => out.push_str("null"),
+    }
+}
+
+fn write_json_str_array(mut out: std.bytes.Bytes, xs: [str]) {
+    out.push_byte(91u8) // '['
+    let n = xs.len()
+    for i in 0u64..n {
+        if i > 0u64 { out.push_byte(44u8) }
+        write_json_str(mut out, xs[i])
+    }
+    out.push_byte(93u8) // ']'
+}
+
+fn write_json_i32_str_array(mut out: std.bytes.Bytes, xs: [i32]) {
+    out.push_byte(91u8)
+    let n = xs.len()
+    for i in 0u64..n {
+        if i > 0u64 { out.push_byte(44u8) }
+        write_json_str(mut out, std.text.show<i32>(xs[i]))
+    }
+    out.push_byte(93u8)
+}
+
+fn write_json_i32_array(mut out: std.bytes.Bytes, xs: [i32]) {
+    out.push_byte(91u8)
+    let n = xs.len()
+    for i in 0u64..n {
+        if i > 0u64 { out.push_byte(44u8) }
+        write_json_i32(mut out, xs[i])
+    }
+    out.push_byte(93u8)
+}
+
+fn write_json_f64_array(mut out: std.bytes.Bytes, xs: [f64]) {
+    out.push_byte(91u8)
+    let n = xs.len()
+    for i in 0u64..n {
+        if i > 0u64 { out.push_byte(44u8) }
+        write_json_f64(mut out, xs[i])
+    }
+    out.push_byte(93u8)
+}
+
+fn write_json_kv_sep(mut out: std.bytes.Bytes, key: str, first: bool) {
+    if !first { out.push_byte(44u8) }
+    write_json_str(mut out, key)
+    out.push_byte(58u8)
+}
+
+// ---------------------------------------------------------------------------
+// JSON parser helpers (std.json.Cursor)
+// ---------------------------------------------------------------------------
+fn parse_strict_pos_i32(s: str) -> Option<i32> {
+    let bs = std.bytes.of_str(s)
+    if bs.len() == 0u64 { return .None }
+    for b in bs.view_of() {
+        if b < 48u8 || b > 57u8 { return .None }
+    }
+    let parsed = try { std.num.parse_i64(s)? } catch {
+        std.Malformed { .. } | std.Overflow => return .None,
+    }
+    if parsed <= 0i64 || parsed > 2147483647i64 { return .None }
+    .Some(parsed.to_i32())
+}
+
+fn parse_strict_stage_key(s: str, at: u64) -> i32 fails { std.json.Bad } {
+    match parse_strict_pos_i32(s) {
+        .Some(v) => v,
+        .None => fail std.json.Bad { at: at, expected: "positive integer stage key", found: .Missing },
+    }
+}
+
+fn write_json_cursor_raw_into(mut out: std.bytes.Bytes, c: std.json.Cursor) fails { std.json.Bad } {
+    match c.kind()? {
+        .Null => out.push_str("null"),
+        .Bool => write_json_bool(mut out, c.as_bool()?),
+        .Number => {
+            let as_int_ok = try {
+                let iv = c.as_i64()?
+                write_json_i64(mut out, iv)
+                true
+            } catch {
+                std.json.Bad { .. } => false,
+            }
+            if !as_int_ok {
+                write_json_f64(mut out, c.as_f64()?)
+            }
+        },
+        .Str => write_json_str(mut out, c.as_str()?),
+        .Array => {
+            out.push_byte(91u8)
+            let iter = c
+            let first = true
+            while true {
+                match iter.next_elem()? {
+                    .Some(el) => {
+                        if !first { out.push_byte(44u8) }
+                        first = false
+                        write_json_cursor_raw_into(mut out, el)?
+                    },
+                    .None => break,
+                }
+            }
+            out.push_byte(93u8)
+        },
+        .Object => {
+            out.push_byte(123u8)
+            let iter = c
+            let first = true
+            while true {
+                match iter.next_field()? {
+                    .Some(fld) => {
+                        write_json_kv_sep(mut out, fld.key_str()?, first)
+                        first = false
+                        write_json_cursor_raw_into(mut out, fld.value)?
+                    },
+                    .None => break,
+                }
+            }
+            out.push_byte(125u8)
+        },
+    }
+}
+
+fn opt_raw_json_array(c: std.json.Cursor, key: str) -> str fails { std.json.Bad } {
+    match c.opt_field(key)? {
+        .Some(sub) => {
+            if sub.kind()? == .Array {
+                let out = std.bytes.Bytes.with_capacity(64u64)
+                write_json_cursor_raw_into(mut out, sub)?
+                out.to_str() ?? "[]"
+            } else {
+                "[]"
+            }
+        },
+        .None => "[]",
+    }
+}
+
+fn parse_i32_from_str(s: str) -> i32 {
+    let parsed = try { std.num.parse_i64(s.trim())? } catch {
+        std.Malformed { .. } | std.Overflow => 0i64,
+    }
+    parsed.to_i32()
+}
+
+fn opt_str_or(c: std.json.Cursor, key: str, fb: str) -> str fails { std.json.Bad } {
+    c.opt_str(key)? ?? fb.clone()
+}
+
+fn opt_i32_or(c: std.json.Cursor, key: str, fb: i32) -> i32 fails { std.json.Bad } {
+    match c.opt_i64(key)? {
+        .Some(v) => v.to_i32(),
+        .None => fb,
+    }
+}
+
+fn opt_i32_any_or(c: std.json.Cursor, key: str, fb: i32) -> i32 fails { std.json.Bad } {
+    match c.opt_field(key)? {
+        .Some(sub) => {
+            let k = sub.kind()?
+            if k == .Number { sub.as_i64()?.to_i32() }
+            else if k == .Str { parse_i32_from_str(sub.as_str()?) }
+            else { fb }
+        },
+        .None => fb,
+    }
+}
+
+fn opt_f64_or(c: std.json.Cursor, key: str, fb: f64) -> f64 fails { std.json.Bad } {
+    c.opt_f64(key)? ?? fb
+}
+
+fn opt_bool_or(c: std.json.Cursor, key: str, fb: bool) -> bool fails { std.json.Bad } {
+    c.opt_bool(key)? ?? fb
+}
+
+fn parse_str_vec(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    let k = c.kind()?
+    if k != .Array { return out }
+    let iter = c
+    while true {
+        match iter.next_elem()? {
+            .Some(el) => {
+                if el.kind()? == .Str {
+                    out.push(el.as_str()?)
+                }
+            },
+            .None => break,
+        }
+    }
+    out
+}
+
+fn parse_i32_vec_from_any(c: std.json.Cursor) -> Vec<i32> fails { std.json.Bad } {
+    let out = Vec.new<i32>()
+    let k = c.kind()?
+    if k != .Array { return out }
+    let iter = c
+    while true {
+        match iter.next_elem()? {
+            .Some(el) => {
+                let ek = el.kind()?
+                if ek == .Number {
+                    out.push(el.as_i64()?.to_i32())
+                } else if ek == .Str {
+                    out.push(parse_i32_from_str(el.as_str()?))
+                }
+            },
+            .None => break,
+        }
+    }
+    out
+}
+
+fn parse_f64_vec(c: std.json.Cursor) -> Vec<f64> fails { std.json.Bad } {
+    let out = Vec.new<f64>()
+    let k = c.kind()?
+    if k != .Array { return out }
+    let iter = c
+    while true {
+        match iter.next_elem()? {
+            .Some(el) => {
+                if el.kind()? == .Number {
+                    out.push(el.as_f64()?)
+                }
+            },
+            .None => break,
+        }
+    }
+    out
+}
+
+fn parse_opt_str_vec(c: std.json.Cursor, key: str) -> Vec<str> fails { std.json.Bad } {
+    match c.opt_field(key)? {
+        .Some(sub) => parse_str_vec(sub)?,
+        .None => Vec.new<str>(),
+    }
+}
+
+fn parse_opt_i32_vec(c: std.json.Cursor, key: str) -> Vec<i32> fails { std.json.Bad } {
+    match c.opt_field(key)? {
+        .Some(sub) => parse_i32_vec_from_any(sub)?,
+        .None => Vec.new<i32>(),
+    }
+}
+
+fn parse_rarity(s: str) -> sebbuild.poe_types.ItemRarity {
+    let n = sebbuild.poe_types.norm_key(s)
+    match n {
+        "normal" => .Normal,
+        "magic" => .Magic,
+        "unique" => .Unique,
+        _ => .Rare,
+    }
+}
+
+fn rarity_title_str(r: sebbuild.poe_types.ItemRarity) -> str {
+    match r {
+        .Normal => "Normal",
+        .Magic => "Magic",
+        .Rare => "Rare",
+        .Unique => "Unique",
+    }
+}
+
+fn parse_travel_attr(s: str, at: u64) -> sebbuild.poe_types.TravelAttr fails { std.json.Bad } {
+    let n = sebbuild.poe_types.norm_key(s)
+    match n {
+        "str" | "strength" => .Str,
+        "dex" | "dexterity" => .Dex,
+        "int" | "intelligence" => .Int,
+        "dmg" | "damage" => .Dmg,
+        _ => fail std.json.Bad { at: at, expected: "travel attribute (str, dex, int, or dmg)", found: .Missing },
+    }
+}
+
+fn parse_jewel_kind(s: str) -> sebbuild.poe_types.JewelKind {
+    let n = sebbuild.poe_types.norm_key(s)
+    match n {
+        "from_nothing" => .FromNothing,
+        "controlled_metamorphosis" => .ControlledMetamorphosis,
+        "prism_of_belief" => .PrismOfBelief,
+        "flesh_crucible" => .FleshCrucible,
+        "megalomaniac" => .Megalomaniac,
+        "against_the_darkness" => .AgainstTheDarkness,
+        "heart_of_the_well" => .HeartOfTheWell,
+        "grand_spectrum" => .GrandSpectrum,
+        "the_adorned" => .TheAdorned,
+        "heroic_tragedy" => .HeroicTragedy,
+        "undying_hate" => .UndyingHate,
+        "voices" => .Voices,
+        "split_personality" => .SplitPersonality,
+        "pale_sovereigns_demand" => .PaleSovereignsDemand,
+        "time_lost" => .TimeLost,
+        _ => .StandardRare,
+    }
+}
+
+fn jewel_kind_str(k: sebbuild.poe_types.JewelKind) -> str {
+    match k {
+        .FromNothing => "from_nothing",
+        .ControlledMetamorphosis => "controlled_metamorphosis",
+        .PrismOfBelief => "prism_of_belief",
+        .FleshCrucible => "flesh_crucible",
+        .Megalomaniac => "megalomaniac",
+        .AgainstTheDarkness => "against_the_darkness",
+        .HeartOfTheWell => "heart_of_the_well",
+        .GrandSpectrum => "grand_spectrum",
+        .TheAdorned => "the_adorned",
+        .HeroicTragedy => "heroic_tragedy",
+        .UndyingHate => "undying_hate",
+        .Voices => "voices",
+        .SplitPersonality => "split_personality",
+        .PaleSovereignsDemand => "pale_sovereigns_demand",
+        .TimeLost => "time_lost",
+        .StandardRare => "standard_rare",
+    }
+}
+
+fn parse_slot_key(s: str) -> sebbuild.poe_types.ItemSlot {
+    match sebbuild.poe_types.ItemSlot.from_str(s) {
+        .Some(sl) => sl,
+        .None => match s {
+            "BodyArmour" | "BodyArmour1" => .Body,
+            "Helm1" | "Helmet1" => .Helmet,
+            "Gloves1" => .Gloves,
+            "Boots1" => .Boots,
+            "Amulet1" => .Amulet,
+            "Belt1" => .Belt,
+            "Weapon1Swap" => .Weapon2,
+            "Weapon2Swap" => .Offhand2,
+            "Weapon3" => .Weapon3,
+            "Offhand3" => .Offhand3,
+            "LifeFlask1" => .LifeFlask1,
+            "ManaFlask1" => .ManaFlask1,
+            "Charm1" => .Charm1,
+            "Charm2" => .Charm2,
+            "Charm3" => .Charm3,
+            "Ring1" => .Ring1,
+            "Ring2" => .Ring2,
+            "Weapon1" => .Weapon1,
+            "Weapon2" => .Weapon2,
+            "Offhand1" => .Offhand1,
+            "Offhand2" => .Offhand2,
+            _ => .Weapon1,
+        },
+    }
+}
+
+fn slot_to_unified_key(s: sebbuild.poe_types.ItemSlot) -> str {
+    match s {
+        .Body => "BodyArmour1",
+        .Helmet => "Helm1",
+        .Gloves => "Gloves1",
+        .Boots => "Boots1",
+        .Amulet => "Amulet1",
+        .Belt => "Belt1",
+        _ => s.as_str(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ConfigSummary (exact 10-key unified_wave2_v2 schema)
+// ---------------------------------------------------------------------------
+pub fn write_config_summary_into(mut out: std.bytes.Bytes, cfg: sebbuild.poe_types.OptimizerConfig, mode: str) {
+    let eff_mode = if mode.is_empty() {
+        if cfg.is_fast { "fast" } else { "full" }
+    } else {
+        mode.clone()
+    }
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "mode", true)
+    write_json_str(mut out, eff_mode)
+    write_json_kv_sep(mut out, "seed", false)
+    write_json_i64(mut out, cfg.seed)
+    write_json_kv_sep(mut out, "max_workers", false)
+    write_json_i32(mut out, cfg.max_workers)
+    write_json_kv_sep(mut out, "stage_time_budget_s", false)
+    write_json_f64(mut out, cfg.stage_time_budget_s)
+    write_json_kv_sep(mut out, "outer_rounds", false)
+    write_json_i32(mut out, cfg.outer_rounds)
+    write_json_kv_sep(mut out, "enable_ws_split", false)
+    write_json_bool(mut out, cfg.enable_ws_split)
+    write_json_kv_sep(mut out, "enable_2swap_supports", false)
+    write_json_bool(mut out, cfg.enable_2swap_supports)
+    write_json_kv_sep(mut out, "run_optimality_audit", false)
+    write_json_bool(mut out, cfg.run_optimality_audit)
+    write_json_kv_sep(mut out, "attr_safety_margin", false)
+    write_json_i32(mut out, cfg.attr_safety_margin)
+    write_json_kv_sep(mut out, "use_live_pob_feedback", false)
+    write_json_bool(mut out, cfg.use_live_pob_feedback)
+    out.push_byte(125u8)
+}
+
+pub fn serialize_config_summary(cfg: sebbuild.poe_types.OptimizerConfig, mode: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(256u64)
+    write_config_summary_into(mut out, cfg, mode)
+    out.to_str() ?? "{}"
+}
+
+pub fn parse_config_summary(c: std.json.Cursor) -> (sebbuild.poe_types.OptimizerConfig, str) fails { std.json.Bad } {
+    let mode = opt_str_or(c, "mode", "full")?
+    let is_fast = mode == "fast"
+    let cfg = sebbuild.poe_types.OptimizerConfig {
+        is_fast: is_fast,
+        seed: c.i64_or("seed", 20261226i64)?,
+        max_workers: opt_i32_or(c, "max_workers", 1i32)?,
+        stage_time_budget_s: opt_f64_or(c, "stage_time_budget_s", 85.0)?,
+        outer_rounds: opt_i32_or(c, "outer_rounds", 3i32)?,
+        enable_ws_split: opt_bool_or(c, "enable_ws_split", true)?,
+        enable_2swap_supports: opt_bool_or(c, "enable_2swap_supports", true)?,
+        run_optimality_audit: opt_bool_or(c, "run_optimality_audit", true)?,
+        attr_safety_margin: opt_i32_or(c, "attr_safety_margin", 12i32)?,
+        use_live_pob_feedback: opt_bool_or(c, "use_live_pob_feedback", true)?,
+        dp_iters: 4i32,
+        dp_max_real_evals: 64i32,
+        beam_rounds: 3i32,
+        polish_max_cycles: 3i32,
+    }
+    (cfg, mode)
+}
+
+// ---------------------------------------------------------------------------
+// CampaignChoices
+// ---------------------------------------------------------------------------
+fn write_campaign_choices_into(mut out: std.bytes.Bytes, cc: sebbuild.poe_types.CampaignChoices) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "clan_relic", true)
+    write_json_str(mut out, match cc.clan_relic { .CharmCharges => "kabala", .PresenceAoe => "sun" })
+    write_json_kv_sep(mut out, "venom_draught", false)
+    write_json_str(mut out, match cc.venom_draught {
+        .StunThreshold => "stone",
+        .EleAilmentThreshold => "body",
+        .ManaRegen => "mind",
+    })
+    write_json_kv_sep(mut out, "karui_lesson", false)
+    write_json_str(mut out, match cc.karui_lesson { .Kaom => "kaom", .Rakiata => "rakiata" })
+    write_json_kv_sep(mut out, "tattoo_ngamahu", false)
+    write_json_str(mut out, match cc.tattoo_ngamahu { .Res => "fire_res", .Attr => "str" })
+    write_json_kv_sep(mut out, "tattoo_tasalio", false)
+    write_json_str(mut out, match cc.tattoo_tasalio { .Res => "cold_res", .Attr => "int" })
+    write_json_kv_sep(mut out, "tattoo_tawhoa", false)
+    write_json_str(mut out, match cc.tattoo_hinekora { .Res => "light_res", .Attr => "dex" })
+    write_json_kv_sep(mut out, "goddess_of_justice", false)
+    write_json_str(mut out, match cc.goddess_of_justice { .FlaskLife => "life_flask", .FlaskMana => "mana_flask" })
+    out.push_byte(125u8)
+}
+
+fn parse_campaign_choices(c: std.json.Cursor) -> sebbuild.poe_types.CampaignChoices fails { std.json.Bad } {
+    let clan = match opt_str_or(c, "clan_relic", "kabala")? {
+        "sun" => sebbuild.poe_types.ClanRelicChoice.PresenceAoe,
+        _ => sebbuild.poe_types.ClanRelicChoice.CharmCharges,
+    }
+    let venom = match opt_str_or(c, "venom_draught", "stone")? {
+        "body" => sebbuild.poe_types.VenomDraughtChoice.EleAilmentThreshold,
+        "mind" => sebbuild.poe_types.VenomDraughtChoice.ManaRegen,
+        _ => sebbuild.poe_types.VenomDraughtChoice.StunThreshold,
+    }
+    let karui = match opt_str_or(c, "karui_lesson", "kaom")? {
+        "rakiata" => sebbuild.poe_types.KaruiLessonChoice.Rakiata,
+        _ => sebbuild.poe_types.KaruiLessonChoice.Kaom,
+    }
+    let ngam = match opt_str_or(c, "tattoo_ngamahu", "fire_res")? {
+        "str" | "attr" => sebbuild.poe_types.TattooChoice.Attr,
+        _ => sebbuild.poe_types.TattooChoice.Res,
+    }
+    let tasa = match opt_str_or(c, "tattoo_tasalio", "cold_res")? {
+        "int" | "attr" => sebbuild.poe_types.TattooChoice.Attr,
+        _ => sebbuild.poe_types.TattooChoice.Res,
+    }
+    let hine_raw = c.opt_str("tattoo_hinekora")? ?? (c.opt_str("tattoo_tawhoa")? ?? "light_res")
+    let hine = match hine_raw {
+        "dex" | "attr" => sebbuild.poe_types.TattooChoice.Attr,
+        _ => sebbuild.poe_types.TattooChoice.Res,
+    }
+    let god = match opt_str_or(c, "goddess_of_justice", "life_flask")? {
+        "mana_flask" => sebbuild.poe_types.GoddessChoice.FlaskMana,
+        _ => sebbuild.poe_types.GoddessChoice.FlaskLife,
+    }
+    sebbuild.poe_types.CampaignChoices {
+        clan_relic: clan,
+        venom_draught: venom,
+        tattoo_hinekora: hine,
+        tattoo_tasalio: tasa,
+        tattoo_ngamahu: ngam,
+        goddess_of_justice: god,
+        karui_lesson: karui,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// StageSpec
+// ---------------------------------------------------------------------------
+fn write_stage_spec_into(mut out: std.bytes.Bytes, sp: sebbuild.poe_types.StageSpec) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "stage_num", true); write_json_i32(mut out, sp.stage_num)
+    write_json_kv_sep(mut out, "name", false); write_json_str(mut out, sp.name)
+    write_json_kv_sep(mut out, "tier", false); write_json_str(mut out, sp.tier.as_str())
+    write_json_kv_sep(mut out, "char_lv", false); write_json_i32(mut out, sp.char_lv)
+    write_json_kv_sep(mut out, "passive_budget", false); write_json_i32(mut out, sp.passive_budget)
+    write_json_kv_sep(mut out, "asc_pts", false); write_json_i32(mut out, sp.asc_pts)
+    write_json_kv_sep(mut out, "ilvl_cap", false); write_json_i32(mut out, sp.ilvl_cap)
+    write_json_kv_sep(mut out, "max_support_tier", false); write_json_i32(mut out, sp.max_support_tier)
+    write_json_kv_sep(mut out, "allow_lineage", false); write_json_bool(mut out, sp.allow_lineage)
+    write_json_kv_sep(mut out, "max_links", false); write_json_i32(mut out, sp.max_links)
+    write_json_kv_sep(mut out, "budget_cap_div", false); write_json_opt_f64(mut out, sp.budget_cap_div)
+    write_json_kv_sep(mut out, "require_ele_res_cap", false); write_json_bool(mut out, sp.require_ele_res_cap)
+    write_json_kv_sep(mut out, "min_pob_ehp", false); write_json_f64(mut out, sp.min_pob_ehp)
+    write_json_kv_sep(mut out, "min_phys_hit", false); write_json_f64(mut out, sp.min_phys_hit)
+    write_json_kv_sep(mut out, "max_respec_from_prev", false); write_json_opt_i32(mut out, sp.max_respec_from_prev)
+    write_json_kv_sep(mut out, "target_pob_ehp", false); write_json_opt_f64(mut out, sp.target_pob_ehp)
+    write_json_kv_sep(mut out, "min_fun_criteria", false); write_json_i32(mut out, sp.min_fun_criteria)
+    write_json_kv_sep(mut out, "require_full_runes", false); write_json_bool(mut out, sp.require_full_runes)
+    write_json_kv_sep(mut out, "min_item_rarity", false); write_json_f64(mut out, sp.min_item_rarity)
+    write_json_kv_sep(mut out, "allowed_clear_skills", false); write_json_str_array(mut out, sp.allowed_clear_skills.view_of())
+    write_json_kv_sep(mut out, "banned_clear_skills", false); write_json_str_array(mut out, sp.banned_clear_skills.view_of())
+    write_json_kv_sep(mut out, "allowed_boss_skills", false); write_json_str_array(mut out, sp.allowed_boss_skills.view_of())
+    write_json_kv_sep(mut out, "banned_boss_skills", false); write_json_str_array(mut out, sp.banned_boss_skills.view_of())
+    write_json_kv_sep(mut out, "strict_ehp_floor", false); write_json_bool(mut out, sp.strict_ehp_floor)
+    write_json_kv_sep(mut out, "min_boots_ms", false); write_json_f64(mut out, sp.min_boots_ms)
+    write_json_kv_sep(mut out, "comfort_boots_ms", false); write_json_f64(mut out, sp.comfort_boots_ms)
+    write_json_kv_sep(mut out, "allow_corrupt_gem_21", false); write_json_bool(mut out, sp.allow_corrupt_gem_21)
+    write_json_kv_sep(mut out, "min_chaos_res_pct", false); write_json_f64(mut out, sp.min_chaos_res_pct)
+    write_json_kv_sep(mut out, "require_boss_recovery", false); write_json_bool(mut out, sp.require_boss_recovery)
+    write_json_kv_sep(mut out, "stage_budget_floor_s", false); write_json_f64(mut out, sp.stage_budget_floor_s)
+    out.push_byte(125u8)
+}
+
+fn parse_stage_spec(c: std.json.Cursor) -> sebbuild.poe_types.StageSpec fails { std.json.Bad } {
+    let tier_s = opt_str_or(c, "tier", "campaign")?
+    let tier = sebbuild.poe_types.StageTier.from_str(tier_s) ?? .Campaign
+    let bcap = c.opt_f64("budget_cap_div")?
+    let mres: Option<i32> = match c.opt_i64("max_respec_from_prev")? {
+        .Some(v) => .Some(v.to_i32()),
+        .None => .None,
+    }
+    let tehp = c.opt_f64("target_pob_ehp")?
+    sebbuild.poe_types.StageSpec {
+        stage_num: opt_i32_or(c, "stage_num", 1i32)?,
+        name: opt_str_or(c, "name", "")?,
+        tier: tier,
+        char_lv: opt_i32_or(c, "char_lv", 1i32)?,
+        passive_budget: opt_i32_or(c, "passive_budget", 0i32)?,
+        asc_pts: opt_i32_or(c, "asc_pts", 0i32)?,
+        ilvl_cap: opt_i32_or(c, "ilvl_cap", 82i32)?,
+        max_support_tier: opt_i32_or(c, "max_support_tier", 3i32)?,
+        allow_lineage: opt_bool_or(c, "allow_lineage", false)?,
+        max_links: opt_i32_or(c, "max_links", 6i32)?,
+        budget_cap_div: bcap,
+        require_ele_res_cap: opt_bool_or(c, "require_ele_res_cap", false)?,
+        min_pob_ehp: opt_f64_or(c, "min_pob_ehp", 0.0)?,
+        min_phys_hit: opt_f64_or(c, "min_phys_hit", 0.0)?,
+        max_respec_from_prev: mres,
+        target_pob_ehp: tehp,
+        min_fun_criteria: opt_i32_or(c, "min_fun_criteria", 0i32)?,
+        require_full_runes: opt_bool_or(c, "require_full_runes", false)?,
+        min_item_rarity: opt_f64_or(c, "min_item_rarity", 0.0)?,
+        allowed_clear_skills: parse_opt_str_vec(c, "allowed_clear_skills")?,
+        banned_clear_skills: parse_opt_str_vec(c, "banned_clear_skills")?,
+        allowed_boss_skills: parse_opt_str_vec(c, "allowed_boss_skills")?,
+        banned_boss_skills: parse_opt_str_vec(c, "banned_boss_skills")?,
+        strict_ehp_floor: opt_bool_or(c, "strict_ehp_floor", false)?,
+        min_boots_ms: opt_f64_or(c, "min_boots_ms", 0.0)?,
+        comfort_boots_ms: opt_f64_or(c, "comfort_boots_ms", 0.0)?,
+        allow_corrupt_gem_21: opt_bool_or(c, "allow_corrupt_gem_21", false)?,
+        min_chaos_res_pct: opt_f64_or(c, "min_chaos_res_pct", 0.0)?,
+        require_boss_recovery: opt_bool_or(c, "require_boss_recovery", false)?,
+        stage_budget_floor_s: opt_f64_or(c, "stage_budget_floor_s", 0.0)?,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// LiteralItem & ValidatedAffix
+// ---------------------------------------------------------------------------
+fn write_affix_into(mut out: std.bytes.Bytes, a: sebbuild.poe_types.ValidatedAffix) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "table", true); write_json_str(mut out, a.table)
+    write_json_kv_sep(mut out, "mod_name", false); write_json_str(mut out, a.mod_name)
+    write_json_kv_sep(mut out, "gen", false); write_json_str(mut out, if a.is_prefix { "P" } else { "S" })
+    write_json_kv_sep(mut out, "level", false); write_json_i32(mut out, a.level)
+    write_json_kv_sep(mut out, "families", false); write_json_str_array(mut out, a.families.view_of())
+    write_json_kv_sep(mut out, "values", false); write_json_f64_array(mut out, a.values.view_of())
+    write_json_kv_sep(mut out, "text", false); write_json_str(mut out, a.text)
+    write_json_kv_sep(mut out, "affix_tier", false); write_json_i32(mut out, a.affix_tier)
+    write_json_kv_sep(mut out, "is_desecrated", false); write_json_bool(mut out, a.is_desecrated)
+    write_json_kv_sep(mut out, "is_essence", false); write_json_bool(mut out, a.is_essence)
+    write_json_kv_sep(mut out, "tags", false); write_json_str_array(mut out, a.tags.view_of())
+    out.push_byte(125u8)
+}
+
+fn parse_affix(c: std.json.Cursor) -> sebbuild.poe_types.ValidatedAffix fails { std.json.Bad } {
+    let gen_s = opt_str_or(c, "gen", "P")?
+    let vals = match c.opt_field("values")? {
+        .Some(sub) => parse_f64_vec(sub)?,
+        .None => Vec.new<f64>(),
+    }
+    sebbuild.poe_types.ValidatedAffix {
+        table: opt_str_or(c, "table", "")?,
+        mod_name: opt_str_or(c, "mod_name", "")?,
+        is_prefix: gen_s == "P" || gen_s == "p",
+        level: opt_i32_or(c, "level", 1i32)?,
+        families: parse_opt_str_vec(c, "families")?,
+        values: vals,
+        text: opt_str_or(c, "text", "")?,
+        affix_tier: opt_i32_or(c, "affix_tier", 1i32)?,
+        is_desecrated: opt_bool_or(c, "is_desecrated", false)?,
+        is_essence: opt_bool_or(c, "is_essence", false)?,
+        tags: parse_opt_str_vec(c, "tags")?,
+        stats: Vec.new<sebbuild.poe_types.StatDelta>(),
+    }
+}
+
+pub fn write_item_into(mut out: std.bytes.Bytes, it: sebbuild.poe_types.LiteralItem) {
+    let sl_key = slot_to_unified_key(it.slot)
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "slot", true); write_json_str(mut out, sl_key)
+    write_json_kv_sep(mut out, "rarity", false); write_json_str(mut out, rarity_title_str(it.rarity))
+    write_json_kv_sep(mut out, "name", false); write_json_str(mut out, it.name)
+    write_json_kv_sep(mut out, "base_name", false); write_json_str(mut out, it.base_name)
+    write_json_kv_sep(mut out, "ilvl", false); write_json_i32(mut out, it.ilvl)
+    write_json_kv_sep(mut out, "quality", false); write_json_i32(mut out, it.quality)
+    if !it.catalyst.is_empty() {
+        write_json_kv_sep(mut out, "catalyst", false); write_json_str(mut out, it.catalyst)
+        write_json_kv_sep(mut out, "catalyst_quality", false); write_json_i32(mut out, it.catalyst_quality)
+    }
+    write_json_kv_sep(mut out, "socket_count", false); write_json_i32(mut out, it.socket_count)
+    write_json_kv_sep(mut out, "affixes", false)
+    out.push_byte(91u8)
+    let na = it.affixes.len()
+    for i in 0u64..na {
+        if i > 0u64 { out.push_byte(44u8) }
+        write_affix_into(mut out, it.affixes[i])
+    }
+    out.push_byte(93u8)
+    write_json_kv_sep(mut out, "unique_lines", false); write_json_str_array(mut out, it.unique_lines.view_of())
+    write_json_kv_sep(mut out, "augments", false); write_json_str_array(mut out, it.augments.view_of())
+    write_json_kv_sep(mut out, "computed_local", false)
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "phys_min", true); write_json_f64(mut out, it.local.phys_min)
+    write_json_kv_sep(mut out, "phys_max", false); write_json_f64(mut out, it.local.phys_max)
+    write_json_kv_sep(mut out, "fire_min", false); write_json_f64(mut out, it.local.fire_min)
+    write_json_kv_sep(mut out, "fire_max", false); write_json_f64(mut out, it.local.fire_max)
+    write_json_kv_sep(mut out, "cold_min", false); write_json_f64(mut out, it.local.cold_min)
+    write_json_kv_sep(mut out, "cold_max", false); write_json_f64(mut out, it.local.cold_max)
+    write_json_kv_sep(mut out, "light_min", false); write_json_f64(mut out, it.local.light_min)
+    write_json_kv_sep(mut out, "light_max", false); write_json_f64(mut out, it.local.light_max)
+    write_json_kv_sep(mut out, "chaos_min", false); write_json_f64(mut out, it.local.chaos_min)
+    write_json_kv_sep(mut out, "chaos_max", false); write_json_f64(mut out, it.local.chaos_max)
+    write_json_kv_sep(mut out, "aps", false); write_json_f64(mut out, it.local.aps)
+    write_json_kv_sep(mut out, "crit_pct", false); write_json_f64(mut out, it.local.crit_pct)
+    write_json_kv_sep(mut out, "armour", false); write_json_f64(mut out, it.local.armour)
+    write_json_kv_sep(mut out, "evasion", false); write_json_f64(mut out, it.local.evasion)
+    write_json_kv_sep(mut out, "es", false); write_json_f64(mut out, it.local.es)
+    write_json_kv_sep(mut out, "block_pct", false); write_json_f64(mut out, it.local.block_pct)
+    write_json_kv_sep(mut out, "ms_pen", false); write_json_f64(mut out, it.local.ms_pen)
+    write_json_kv_sep(mut out, "spirit", false); write_json_f64(mut out, it.local.spirit)
+    out.push_byte(125u8)
+    write_json_kv_sep(mut out, "computed_global", false)
+    out.push_byte(123u8)
+    let cg_ids = Vec.new<u16>()
+    let cg_vals = Vec.new<f64>()
+    for sd in it.global_stats.view_of() {
+        let sname = sebbuild.poe_types.stat_name_from_id(sd.id)
+        if sname.is_empty() { continue }
+        let found_idx: u64 = cg_ids.len()
+        for ci in 0u64..cg_ids.len() {
+            if cg_ids[ci] == sd.id {
+                found_idx = ci
+                break
+            }
+        }
+        if found_idx < cg_ids.len() {
+            cg_vals[found_idx] = cg_vals[found_idx] + sd.val
+        } else {
+            cg_ids.push(sd.id)
+            cg_vals.push(sd.val)
+        }
+    }
+    for ci in 0u64..cg_ids.len() {
+        let sname = sebbuild.poe_types.stat_name_from_id(cg_ids[ci])
+        write_json_kv_sep(mut out, sname, ci == 0u64)
+        write_json_f64(mut out, cg_vals[ci])
+    }
+    out.push_byte(125u8)
+    write_json_kv_sep(mut out, "req_lv", false); write_json_i32(mut out, it.req_lv)
+    write_json_kv_sep(mut out, "req_str", false); write_json_i32(mut out, it.req_str)
+    write_json_kv_sep(mut out, "req_dex", false); write_json_i32(mut out, it.req_dex)
+    write_json_kv_sep(mut out, "req_int", false); write_json_i32(mut out, it.req_int)
+    write_json_kv_sep(mut out, "anoint_node", false)
+    if it.anoint_node > 0i32 {
+        write_json_str(mut out, std.text.show<i32>(it.anoint_node))
+    } else {
+        out.push_str("null")
+    }
+    write_json_kv_sep(mut out, "anoint_name", false)
+    if it.anoint_name.is_empty() { out.push_str("null") } else { write_json_str(mut out, it.anoint_name) }
+    write_json_kv_sep(mut out, "implicit_lines_override", false)
+    if it.implicit_lines_override.is_empty() {
+        out.push_str("null")
+    } else {
+        write_json_str_array(mut out, it.implicit_lines_override.view_of())
+    }
+    write_json_kv_sep(mut out, "implicit_effects_override", false); out.push_str("null")
+    write_json_kv_sep(mut out, "notes", false); write_json_str(mut out, it.notes)
+    if it.sacrifice_cost_floor_div > 0.0 {
+        write_json_kv_sep(mut out, "sacrifice_cost_floor_div", false); write_json_f64(mut out, it.sacrifice_cost_floor_div)
+    }
+    write_json_kv_sep(mut out, "corrupted", false); write_json_bool(mut out, it.corrupted)
+    write_json_kv_sep(mut out, "corrupted_implicit_lines", false); write_json_str_array(mut out, it.corrupted_implicit_lines.view_of())
+    write_json_kv_sep(mut out, "is_corrupted", false); write_json_bool(mut out, it.corrupted)
+    write_json_kv_sep(mut out, "is_sanctified", false); write_json_bool(mut out, it.is_sanctified)
+    write_json_kv_sep(mut out, "bonded_applied", false); write_json_bool(mut out, it.bonded_applied)
+    out.push_byte(125u8)
+}
+
+pub fn serialize_item_json(it: sebbuild.poe_types.LiteralItem) -> str {
+    let out = std.bytes.Bytes.with_capacity(512u64)
+    write_item_into(mut out, it)
+    out.to_str() ?? "{}"
+}
+
+pub fn parse_item_json(slot_key: str, c: std.json.Cursor) -> sebbuild.poe_types.LiteralItem fails { std.json.Bad } {
+    let sl_s = opt_str_or(c, "slot", slot_key)?
+    let slot = parse_slot_key(sl_s)
+    let rarity = parse_rarity(opt_str_or(c, "rarity", "Rare")?)
+    let affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    match c.opt_field("affixes")? {
+        .Some(af) => {
+            if af.kind()? == .Array {
+                let iter = af
+                while true {
+                    match iter.next_elem()? {
+                        .Some(el) => {
+                            if el.kind()? == .Object {
+                                affixes.push(parse_affix(el)?)
+                            }
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+    let local = sebbuild.poe_types.LocalItemStats {}
+    match c.opt_field("computed_local")? {
+        .Some(lc) => {
+            if lc.kind()? == .Object {
+                let crit_pct = match lc.opt_f64("crit_chance")? {
+                    .Some(v) => v,
+                    .None => opt_f64_or(lc, "crit_pct", 0.0)?,
+                }
+                let block_pct = match lc.opt_f64("block")? {
+                    .Some(v) => v,
+                    .None => opt_f64_or(lc, "block_pct", 0.0)?,
+                }
+                local = sebbuild.poe_types.LocalItemStats {
+                    phys_min: opt_f64_or(lc, "phys_min", 0.0)?,
+                    phys_max: opt_f64_or(lc, "phys_max", 0.0)?,
+                    fire_min: opt_f64_or(lc, "fire_min", 0.0)?,
+                    fire_max: opt_f64_or(lc, "fire_max", 0.0)?,
+                    cold_min: opt_f64_or(lc, "cold_min", 0.0)?,
+                    cold_max: opt_f64_or(lc, "cold_max", 0.0)?,
+                    light_min: opt_f64_or(lc, "light_min", 0.0)?,
+                    light_max: opt_f64_or(lc, "light_max", 0.0)?,
+                    chaos_min: opt_f64_or(lc, "chaos_min", 0.0)?,
+                    chaos_max: opt_f64_or(lc, "chaos_max", 0.0)?,
+                    aps: opt_f64_or(lc, "aps", 0.0)?,
+                    crit_pct: crit_pct,
+                    armour: opt_f64_or(lc, "armour", 0.0)?,
+                    evasion: opt_f64_or(lc, "evasion", 0.0)?,
+                    es: opt_f64_or(lc, "es", 0.0)?,
+                    block_pct: block_pct,
+                    ms_pen: opt_f64_or(lc, "ms_pen", 0.0)?,
+                    spirit: opt_f64_or(lc, "spirit", 0.0)?,
+                }
+            }
+        },
+        .None => {},
+    }
+    let anoint_node = match c.opt_field("anoint_node")? {
+        .Some(an) => {
+            let ak = an.kind()?
+            if ak == .Number { an.as_i64()?.to_i32() }
+            else if ak == .Str { parse_i32_from_str(an.as_str()?) }
+            else { 0i32 }
+        },
+        .None => 0i32,
+    }
+    let corrupted = opt_bool_or(c, "corrupted", false)? || opt_bool_or(c, "is_corrupted", false)?
+    let global_stats = Vec.new<sebbuild.poe_types.StatDelta>()
+    match c.opt_field("computed_global")? {
+        .Some(gc) => {
+            if gc.kind()? == .Object {
+                let iter = gc
+                while true {
+                    match iter.next_field()? {
+                        .Some(fld) => {
+                            if fld.value.kind()? == .Number {
+                                let k_s = fld.key_str()?
+                                match sebbuild.poe_types.resolve_gear_stat_id(k_s) {
+                                    .Some(sid) => {
+                                        global_stats.push(sebbuild.poe_types.StatDelta { id: sid, val: fld.value.as_f64()? })
+                                    },
+                                    .None => {},
+                                }
+                            }
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+    let item = sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: rarity,
+        name: opt_str_or(c, "name", "")?,
+        base_name: opt_str_or(c, "base_name", "")?,
+        base_id: 0u16,
+        unique_id: -1i32,
+        ilvl: opt_i32_or(c, "ilvl", 1i32)?,
+        quality: opt_i32_or(c, "quality", 0i32)?,
+        catalyst: opt_str_or(c, "catalyst", "")?,
+        catalyst_quality: opt_i32_or(c, "catalyst_quality", 0i32)?,
+        socket_count: opt_i32_or(c, "socket_count", 0i32)?,
+        affixes: affixes,
+        unique_lines: parse_opt_str_vec(c, "unique_lines")?,
+        augments: parse_opt_str_vec(c, "augments")?,
+        augment_ids: Vec.new<u16>(),
+        local: local,
+        global_stats: global_stats,
+        req_lv: opt_i32_or(c, "req_lv", 1i32)?,
+        req_str: opt_i32_or(c, "req_str", 0i32)?,
+        req_dex: opt_i32_or(c, "req_dex", 0i32)?,
+        req_int: opt_i32_or(c, "req_int", 0i32)?,
+        anoint_node: anoint_node,
+        anoint_name: opt_str_or(c, "anoint_name", "")?,
+        implicit_lines_override: parse_opt_str_vec(c, "implicit_lines_override")?,
+        notes: opt_str_or(c, "notes", "")?,
+        sacrifice_cost_floor_div: opt_f64_or(c, "sacrifice_cost_floor_div", 0.0)?,
+        corrupted: corrupted,
+        corrupted_implicit_lines: parse_opt_str_vec(c, "corrupted_implicit_lines")?,
+        is_sanctified: opt_bool_or(c, "is_sanctified", false)?,
+        bonded_applied: opt_bool_or(c, "bonded_applied", false)?,
+        fingerprint: 0u64,
+        cost_div: 0.0,
+        price_source: .Unknown,
+    }
+    item.fingerprint = item_fingerprint(item)
+    item
+}
+
+// ---------------------------------------------------------------------------
+// EquippedSkill
+// ---------------------------------------------------------------------------
+fn write_skill_into(mut out: std.bytes.Bytes, sk: sebbuild.poe_types.EquippedSkill) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "name", true); write_json_str(mut out, sk.name)
+    write_json_kv_sep(mut out, "supports", false); write_json_str_array(mut out, sk.supports.view_of())
+    write_json_kv_sep(mut out, "gem_lv", false); write_json_i32(mut out, sk.gem_lv)
+    write_json_kv_sep(mut out, "quality", false); write_json_i32(mut out, sk.quality)
+    write_json_kv_sep(mut out, "weapon_sets", false)
+    let ws = Vec.new<i32>()
+    if (sk.weapon_sets_mask & 1u8) != 0u8 { ws.push(1i32) }
+    if (sk.weapon_sets_mask & 2u8) != 0u8 { ws.push(2i32) }
+    if (sk.weapon_sets_mask & 4u8) != 0u8 { ws.push(3i32) }
+    write_json_i32_array(mut out, ws.view_of())
+    write_json_kv_sep(mut out, "role", false); write_json_str(mut out, sk.role)
+    write_json_kv_sep(mut out, "enabled", false); write_json_bool(mut out, sk.enabled)
+    write_json_kv_sep(mut out, "granted_by_item", false); write_json_bool(mut out, sk.granted_by_item)
+    write_json_kv_sep(mut out, "is_ascendancy_granted", false); write_json_bool(mut out, sk.granted_by_asc)
+    if sk.distance_m >= 0.0 {
+        write_json_kv_sep(mut out, "distance_m", false); write_json_f64(mut out, sk.distance_m)
+    }
+    if !sk.triggered_by.is_empty() {
+        write_json_kv_sep(mut out, "triggered_by", false); write_json_str(mut out, sk.triggered_by)
+    }
+    if sk.off_packs { write_json_kv_sep(mut out, "off_packs", false); write_json_bool(mut out, true) }
+    if sk.corrupted { write_json_kv_sep(mut out, "corrupted", false); write_json_bool(mut out, true) }
+    out.push_byte(125u8)
+}
+
+fn parse_skill(c: std.json.Cursor) -> sebbuild.poe_types.EquippedSkill fails { std.json.Bad } {
+    let ws_mask = 0u8
+    match c.opt_field("weapon_sets")? {
+        .Some(wf) => {
+            if wf.kind()? == .Array {
+                let iter = wf
+                while true {
+                    match iter.next_elem()? {
+                        .Some(el) => {
+                            if el.kind()? == .Number {
+                                let w = el.as_i64()?.to_i32()
+                                if w == 1i32 { ws_mask = ws_mask | 1u8 }
+                                else if w == 2i32 { ws_mask = ws_mask | 2u8 }
+                                else if w == 3i32 { ws_mask = ws_mask | 4u8 }
+                            }
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => { ws_mask = 3u8 },
+    }
+    sebbuild.poe_types.EquippedSkill {
+        name: opt_str_or(c, "name", "")?,
+        skill_id: 0u16,
+        gem_lv: opt_i32_or(c, "gem_lv", 20i32)?,
+        quality: opt_i32_or(c, "quality", 0i32)?,
+        supports: parse_opt_str_vec(c, "supports")?,
+        support_ids: Vec.new<u16>(),
+        enabled: opt_bool_or(c, "enabled", true)?,
+        weapon_sets_mask: ws_mask,
+        role: opt_str_or(c, "role", "")?,
+        granted_by_item: opt_bool_or(c, "granted_by_item", false)?,
+        granted_by_asc: opt_bool_or(c, "is_ascendancy_granted", false)?,
+        triggered_by: opt_str_or(c, "triggered_by", opt_str_or(c, "trigger_parent", "")?)?,
+        distance_m: opt_f64_or(c, "distance_m", -1.0)?,
+        off_packs: opt_bool_or(c, "off_packs", false)?,
+        corrupted: opt_bool_or(c, "corrupted", false)?,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// JewelRecord
+// ---------------------------------------------------------------------------
+pub fn write_jewel_into(mut out: std.bytes.Bytes, jw: sebbuild.poe_types.JewelRecord) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "family", true); write_json_str(mut out, jewel_kind_str(jw.kind))
+    // "standard_rare" is the historical family discriminator, not the
+    // equipped rarity. Preserve old readers and derive rarity from affixes.
+    let rarity = if jw.kind != .StandardRare && jw.kind != .TimeLost { "Unique" }
+        else if (jw.is_corrupted || !jw.corrupt_implicit_key.is_empty()) && sebbuild.poe_jewels.classify_jewel_record_is_magic(jw) { "Magic" }
+        else { "Rare" }
+    write_json_kv_sep(mut out, "rarity", false); write_json_str(mut out, rarity)
+    write_json_kv_sep(mut out, "socket_nid", false); write_json_str(mut out, std.text.show<i32>(jw.socket_nid))
+    write_json_kv_sep(mut out, "name", false); write_json_str(mut out, jw.name)
+    write_json_kv_sep(mut out, "base_name", false); write_json_str(mut out, jw.base_name)
+    write_json_kv_sep(mut out, "is_corrupted", false); write_json_bool(mut out, jw.is_corrupted)
+    if !jw.keystone_name.is_empty() {
+        write_json_kv_sep(mut out, "keystone_name", false); write_json_str(mut out, jw.keystone_name)
+    }
+    if !jw.leader.is_empty() {
+        write_json_kv_sep(mut out, "leader", false); write_json_str(mut out, jw.leader)
+    }
+    if !jw.ring_name.is_empty() {
+        write_json_kv_sep(mut out, "ring_name", false); write_json_str(mut out, jw.ring_name)
+    }
+    if !jw.skill_name.is_empty() {
+        write_json_kv_sep(mut out, "skill_name", false); write_json_str(mut out, jw.skill_name)
+    }
+    if jw.seed != 0i32 {
+        write_json_kv_sep(mut out, "seed", false); write_json_i32(mut out, jw.seed)
+    }
+    if jw.level_bonus != 0i32 {
+        write_json_kv_sep(mut out, "level_bonus", false); write_json_i32(mut out, jw.level_bonus)
+    }
+    if !jw.penalty_type.is_empty() {
+        write_json_kv_sep(mut out, "penalty_type", false); write_json_str(mut out, jw.penalty_type)
+    }
+    if jw.penalty_pct != 0i32 {
+        write_json_kv_sep(mut out, "penalty_pct", false); write_json_i32(mut out, jw.penalty_pct)
+    }
+    if jw.ele_res_penalty != 0.0 {
+        write_json_kv_sep(mut out, "ele_res_penalty", false); write_json_f64(mut out, jw.ele_res_penalty)
+    }
+    if !jw.notables.is_empty() {
+        write_json_kv_sep(mut out, "notables", false); write_json_str_array(mut out, jw.notables.view_of())
+    }
+    if !jw.mod_targets.is_empty() {
+        write_json_kv_sep(mut out, "mod_targets", false); write_json_str_array(mut out, jw.mod_targets.view_of())
+    }
+    write_json_kv_sep(mut out, "mods", false)
+    out.push_byte(91u8)
+    let nm = jw.mod_keys.len()
+    for i in 0u64..nm {
+        if i > 0u64 { out.push_byte(44u8) }
+        out.push_byte(123u8)
+        write_json_kv_sep(mut out, "mod_key", true); write_json_str(mut out, jw.mod_keys[i])
+        write_json_kv_sep(mut out, "value", false)
+        let mv: f64 = if i < jw.mod_vals.len() { jw.mod_vals[i] } else { 0.0 }
+        write_json_f64(mut out, mv)
+        out.push_byte(125u8)
+    }
+    out.push_byte(93u8)
+    write_json_kv_sep(mut out, "corrupt_implicit", false)
+    if jw.corrupt_implicit_key.is_empty() {
+        out.push_str("null")
+    } else {
+        out.push_byte(123u8)
+        write_json_kv_sep(mut out, "mod_key", true); write_json_str(mut out, jw.corrupt_implicit_key)
+        write_json_kv_sep(mut out, "value", false); write_json_f64(mut out, jw.corrupt_implicit_val)
+        out.push_byte(125u8)
+    }
+    out.push_byte(125u8)
+}
+
+pub fn serialize_jewel_json(jw: sebbuild.poe_types.JewelRecord) -> str {
+    let out = std.bytes.Bytes.with_capacity(256u64)
+    write_jewel_into(mut out, jw)
+    out.to_str() ?? "{}"
+}
+
+fn jewel_mod_key(el: std.json.Cursor) -> str fails { std.json.Bad } {
+    match el.opt_str("stat_key")? {
+        .Some(sk) => if !sk.is_empty() { sk } else { opt_str_or(el, "mod_key", "")? },
+        .None => opt_str_or(el, "mod_key", "")?,
+    }
+}
+
+fn append_jewel_mod_array(mut keys: Vec<str>, mut vals: Vec<f64>, arr: std.json.Cursor) fails { std.json.Bad } {
+    if arr.kind()? != .Array { return }
+    let iter = arr
+    while true {
+        match iter.next_elem()? {
+            .Some(el) => {
+                if el.kind()? == .Object {
+                    let mk = jewel_mod_key(el)?
+                    if !mk.is_empty() {
+                        keys.push(mk)
+                        vals.push(opt_f64_or(el, "value", 0.0)?)
+                    }
+                }
+            },
+            .None => break,
+        }
+    }
+}
+
+pub fn parse_jewel_json(sock_key: str, c: std.json.Cursor) -> sebbuild.poe_types.JewelRecord fails { std.json.Bad } {
+    let fam_s = match c.opt_str("family")? {
+        .Some(f) => if !f.is_empty() { f } else { opt_str_or(c, "kind", "standard_rare")? },
+        .None => opt_str_or(c, "kind", "standard_rare")?,
+    }
+    let sn_s = opt_str_or(c, "socket_nid", sock_key)?
+    let base_name = match c.opt_str("base_name")? {
+        .Some(b) => if !b.is_empty() { b } else { opt_str_or(c, "base_type", "")? },
+        .None => opt_str_or(c, "base_type", "")?,
+    }
+    let mod_keys = Vec.new<str>()
+    let mod_vals = Vec.new<f64>()
+    match c.opt_field("prefixes")? {
+        .Some(sub) => append_jewel_mod_array(mut mod_keys, mut mod_vals, sub)?,
+        .None => {},
+    }
+    match c.opt_field("suffixes")? {
+        .Some(sub) => append_jewel_mod_array(mut mod_keys, mut mod_vals, sub)?,
+        .None => {},
+    }
+    match c.opt_field("mods")? {
+        .Some(sub) => append_jewel_mod_array(mut mod_keys, mut mod_vals, sub)?,
+        .None => {},
+    }
+    match c.opt_field("desecrated_mods")? {
+        .Some(sub) => append_jewel_mod_array(mut mod_keys, mut mod_vals, sub)?,
+        .None => {},
+    }
+    let ci_key = ""
+    let ci_val: f64 = 0.0
+    match c.opt_field("corrupt_implicit")? {
+        .Some(ci) => {
+            if ci.kind()? == .Object {
+                ci_key = jewel_mod_key(ci)?
+                ci_val = opt_f64_or(ci, "value", 0.0)?
+            }
+        },
+        .None => {},
+    }
+    let ele_res_pen: f64 = match c.opt_f64("all_ele_res_penalty")? {
+        .Some(v) => v,
+        .None => opt_f64_or(c, "ele_res_penalty", 0.0)?,
+    }
+    sebbuild.poe_types.JewelRecord {
+        kind: parse_jewel_kind(fam_s),
+        socket_nid: parse_i32_from_str(sn_s),
+        name: opt_str_or(c, "name", "")?,
+        base_name: base_name,
+        is_corrupted: opt_bool_or(c, "is_corrupted", false)?,
+        keystone_name: opt_str_or(c, "keystone_name", "")?,
+        leader: opt_str_or(c, "leader", "")?,
+        ring_name: opt_str_or(c, "ring_name", "")?,
+        skill_name: opt_str_or(c, "skill_name", "")?,
+        seed: opt_i32_or(c, "seed", 0i32)?,
+        level_bonus: opt_i32_or(c, "level_bonus", 0i32)?,
+        penalty_type: opt_str_or(c, "penalty_type", "")?,
+        penalty_pct: opt_i32_or(c, "penalty_pct", 0i32)?,
+        ele_res_penalty: ele_res_pen,
+        notables: parse_opt_str_vec(c, "notables")?,
+        mod_keys: mod_keys,
+        mod_vals: mod_vals,
+        mod_targets: parse_opt_str_vec(c, "mod_targets")?,
+        corrupt_implicit_key: ci_key,
+        corrupt_implicit_val: ci_val,
+        stats: Vec.new<sebbuild.poe_types.StatDelta>(),
+        cost_div: 0.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// BuildState
+// ---------------------------------------------------------------------------
+pub fn write_build_state_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "stage_num", true); write_json_i32(mut out, st.stage_num)
+    write_json_kv_sep(mut out, "stage_name", false); write_json_str(mut out, st.stage_name)
+    write_json_kv_sep(mut out, "ascendancy_id", false); write_json_str(mut out, st.ascendancy)
+    write_json_kv_sep(mut out, "asc_nodes", false); write_json_i32_str_array(mut out, st.asc_nodes.view_of())
+    write_json_kv_sep(mut out, "shared_nodes", false); write_json_i32_str_array(mut out, st.shared_nodes.view_of())
+    write_json_kv_sep(mut out, "ws1_nodes", false); write_json_i32_str_array(mut out, st.ws1_nodes.view_of())
+    write_json_kv_sep(mut out, "ws2_nodes", false); write_json_i32_str_array(mut out, st.ws2_nodes.view_of())
+    write_json_kv_sep(mut out, "ws3_nodes", false); write_json_i32_str_array(mut out, st.ws3_nodes.view_of())
+    write_json_kv_sep(mut out, "travel_map", false)
+    out.push_byte(123u8)
+    let nt = st.travel_attrs.len()
+    for i in 0u64..nt {
+        if i > 0u64 { out.push_byte(44u8) }
+        let ta = st.travel_attrs[i]
+        write_json_str(mut out, std.text.show<i32>(ta.0))
+        out.push_byte(58u8)
+        write_json_str(mut out, ta.1.as_str())
+    }
+    out.push_byte(125u8)
+    write_json_kv_sep(mut out, "disconnected_nodes", false); write_json_i32_str_array(mut out, st.disconnected_nodes.view_of())
+    write_json_kv_sep(mut out, "anoint_node", false)
+    let anoint_id = 0i32
+    for it in st.items {
+        if it.slot == .Amulet && it.anoint_node > 0i32 {
+            anoint_id = it.anoint_node
+        }
+    }
+    if anoint_id > 0i32 { write_json_str(mut out, std.text.show<i32>(anoint_id)) } else { out.push_str("null") }
+    write_json_kv_sep(mut out, "jewels", false)
+    out.push_byte(123u8)
+    let nj = st.jewels.len()
+    for i in 0u64..nj {
+        if i > 0u64 { out.push_byte(44u8) }
+        let jw = st.jewels[i]
+        write_json_str(mut out, std.text.show<i32>(jw.socket_nid))
+        out.push_byte(58u8)
+        write_jewel_into(mut out, jw)
+    }
+    out.push_byte(125u8)
+    write_json_kv_sep(mut out, "items", false)
+    out.push_byte(123u8)
+    let ni = st.items.len()
+    for i in 0u64..ni {
+        if i > 0u64 { out.push_byte(44u8) }
+        let it = st.items[i]
+        write_json_str(mut out, slot_to_unified_key(it.slot))
+        out.push_byte(58u8)
+        write_item_into(mut out, it)
+    }
+    out.push_byte(125u8)
+    write_json_kv_sep(mut out, "skills", false)
+    out.push_byte(91u8)
+    let ns = st.skills.len()
+    for i in 0u64..ns {
+        if i > 0u64 { out.push_byte(44u8) }
+        write_skill_into(mut out, st.skills[i])
+    }
+    out.push_byte(93u8)
+    write_json_kv_sep(mut out, "primary_boss_skill", false); write_json_str(mut out, st.primary_boss_skill)
+    write_json_kv_sep(mut out, "primary_clear_skill", false); write_json_str(mut out, st.primary_clear_skill)
+    write_json_kv_sep(mut out, "campaign_choices", false); write_campaign_choices_into(mut out, st.campaign_choices)
+    write_json_kv_sep(mut out, "asc_choices", false); write_asc_choices_into(mut out, st)
+    out.push_byte(125u8)
+}
+
+fn lucid_color_from_variant_id(vid: i32) -> str {
+    if vid == 26283i32 { "blue" }
+    else if vid == 56331i32 { "red" }
+    else if vid == 664i32 { "purple" }
+    else { "" }
+}
+
+fn lucid_variant_id_from_color(color: str) -> i32 {
+    let n = sebbuild.poe_types.norm_key(color)
+    if n == "blue" { 26283i32 }
+    else if n == "red" { 56331i32 }
+    else if n == "purple" { 664i32 }
+    else { 0i32 }
+}
+
+fn toc_ele_from_variant_id(vid: i32) -> str {
+    if vid == 63530i32 { "fire" }
+    else if vid == 48096i32 { "cold" }
+    else if vid == 53592i32 { "light" }
+    else { "" }
+}
+
+fn toc_variant_id_from_ele(ele: str) -> i32 {
+    let n = sebbuild.poe_types.norm_key(ele)
+    if n == "fire" { 63530i32 }
+    else if n == "cold" { 48096i32 }
+    else if n == "lightning" || n == "light" { 53592i32 }
+    else { 0i32 }
+}
+
+fn parse_json_variant_id(c: std.json.Cursor) -> i32 fails { std.json.Bad } {
+    let k = c.kind()?
+    if k == .Number { c.as_i64()?.to_i32() }
+    else if k == .Str { parse_i32_from_str(c.as_str()?) }
+    else { 0i32 }
+}
+
+fn parse_json_bool_any(c: std.json.Cursor) -> bool fails { std.json.Bad } {
+    let k = c.kind()?
+    if k == .Bool {
+        c.as_bool()?
+    } else if k == .Number {
+        c.as_i64()? != 0i64
+    } else if k == .Str {
+        let s = sebbuild.poe_types.norm_key(c.as_str()?)
+        s == "true" || s == "1" || s == "yes"
+    } else {
+        false
+    }
+}
+
+fn upsert_asc_choice(mut choices: Vec<(i32, i32)>, nid: i32, vid: i32) {
+    if nid <= 0i32 || vid <= 0i32 { return }
+    let n = choices.len()
+    for i in 0u64..n {
+        if choices[i].0 == nid {
+            choices[i] = (nid, vid)
+            return
+        }
+    }
+    choices.push((nid, vid))
+}
+
+fn sort_asc_choices(choices: [(i32, i32)]) -> Vec<(i32, i32)> {
+    let out = Vec.new<(i32, i32)>()
+    for p in choices {
+        upsert_asc_choice(mut out, p.0, p.1)
+    }
+    let n = out.len()
+    if n > 1u64 {
+        for i in 1u64..n {
+            let key = out[i]
+            let j = i
+            while j > 0u64 && out[j - 1u64].0 > key.0 {
+                out[j] = out[j - 1u64]
+                j = j - 1u64
+            }
+            out[j] = key
+        }
+    }
+    out
+}
+
+const NODE_MANIFOLD_MASTER: i32 = 50042i32
+// Priority-1 `data/reference/tree-1.0.0.json` & `data/reference/poe2db_tree_1.0_us.json:102955-102968`:
+// Augmented Flesh (DeliriumAnoint_AugmentedFlesh) grants "Grants 2 additional Skill Slots".
+const NODE_AUGMENTED_FLESH: i32 = 17696i32
+
+fn is_known_weapon_mastery_id(nid: i32) -> bool {
+    nid == 32805i32
+        || nid == 46444i32
+        || nid == 49122i32
+        || nid == 18378i32
+        || nid == 13437i32
+        || nid == 18262i32
+        || nid == 8478i32
+}
+
+fn i32_vec_contains(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+fn has_any_weapon_mastery(xs: [i32]) -> bool {
+    for x in xs {
+        if is_known_weapon_mastery_id(x) { return true }
+    }
+    false
+}
+
+struct ParsedAscChoices {
+    lucid_color: str,
+    toc_ele: str,
+    assume_surrounded: bool,
+    choices: Vec<(i32, i32)>,
+    ws1_mastery: i32,
+    ws2_mastery: i32,
+}
+
+fn hydrate_legacy_weapon_masteries(
+    mut asc_nodes: Vec<i32>,
+    mut ws1_nodes: Vec<i32>,
+    mut ws2_nodes: Vec<i32>,
+    ws3_nodes: [i32],
+    ws1_m: i32,
+    ws2_m: i32,
+) {
+    if !i32_vec_contains(asc_nodes.view_of(), NODE_MANIFOLD_MASTER) {
+        return
+    }
+    if ws1_m <= 0i32 && ws2_m <= 0i32 {
+        return
+    }
+    // Note: legacy snapshots carry a stale default ws3_mastery (e.g. "32805")
+    // even when WS3 has no passives, and neither committed maa_sword_1.0.xml
+    // nor poe_audit's XML parity check materializes ws3_mastery. Hydrate only
+    // ws1_mastery / ws2_mastery here without duplicating any mastery already
+    // stored in modern asc_nodes / ws*_nodes arrays.
+    if ws1_m > 0i32 && ws1_m == ws2_m {
+        if !has_any_weapon_mastery(asc_nodes.view_of())
+            && !has_any_weapon_mastery(ws1_nodes.view_of())
+            && !has_any_weapon_mastery(ws2_nodes.view_of())
+            && !has_any_weapon_mastery(ws3_nodes)
+        {
+            asc_nodes.push(ws1_m)
+        }
+        return
+    }
+    if ws1_m > 0i32
+        && !has_any_weapon_mastery(asc_nodes.view_of())
+        && !has_any_weapon_mastery(ws1_nodes.view_of())
+    {
+        ws1_nodes.push(ws1_m)
+    }
+    if ws2_m > 0i32
+        && !has_any_weapon_mastery(asc_nodes.view_of())
+        && !has_any_weapon_mastery(ws2_nodes.view_of())
+    {
+        ws2_nodes.push(ws2_m)
+    }
+}
+
+fn parse_asc_choices(c: std.json.Cursor) -> ParsedAscChoices fails { std.json.Bad } {
+    let lucid_explicit = ""
+    let lucid_from_id = ""
+    let toc_explicit = ""
+    let toc_from_id = ""
+    let assume_surrounded = false
+    let choices = Vec.new<(i32, i32)>()
+    let ws1_mastery = 0i32
+    let ws2_mastery = 0i32
+    let iter = c
+    while true {
+        match iter.next_field()? {
+            .Some(fld) => {
+                let k = fld.key_str()?
+                if k == "lucid_dreaming_color" {
+                    if fld.value.kind()? == .Str {
+                        lucid_explicit = sebbuild.poe_types.norm_key(fld.value.as_str()?)
+                    }
+                } else if k == "threads_of_chaos_element" || k == "threads_of_chaos_ele" {
+                    if fld.value.kind()? == .Str {
+                        toc_explicit = sebbuild.poe_types.norm_key(fld.value.as_str()?)
+                    }
+                } else if k == "assume_surrounded" {
+                    assume_surrounded = parse_json_bool_any(fld.value)?
+                } else if k == "ws1_mastery" {
+                    let vid = parse_json_variant_id(fld.value)?
+                    if is_known_weapon_mastery_id(vid) {
+                        ws1_mastery = vid
+                    }
+                } else if k == "ws2_mastery" {
+                    let vid = parse_json_variant_id(fld.value)?
+                    if is_known_weapon_mastery_id(vid) {
+                        ws2_mastery = vid
+                    }
+                } else {
+                    match parse_strict_pos_i32(k) {
+                        .Some(nid) => {
+                            let vid = parse_json_variant_id(fld.value)?
+                            if nid == 52395i32 {
+                                lucid_from_id = lucid_color_from_variant_id(vid)
+                            } else if nid == 3781i32 {
+                                toc_from_id = toc_ele_from_variant_id(vid)
+                            }
+                            if vid > 0i32 {
+                                upsert_asc_choice(mut choices, nid, vid)
+                            }
+                        },
+                        .None => {},
+                    }
+                }
+            },
+            .None => break,
+        }
+    }
+    let lucid_color = if !lucid_explicit.is_empty() { lucid_explicit } else { lucid_from_id }
+    let toc_ele = if !toc_explicit.is_empty() { toc_explicit } else { toc_from_id }
+    let has_3781 = false
+    let has_52395 = false
+    for p in choices.view_of() {
+        if p.0 == 3781i32 {
+            has_3781 = true
+        } else if p.0 == 52395i32 {
+            has_52395 = true
+        }
+    }
+    if !has_3781 && !toc_explicit.is_empty() {
+        let tid = toc_variant_id_from_ele(toc_explicit)
+        if tid > 0i32 {
+            upsert_asc_choice(mut choices, 3781i32, tid)
+        }
+    }
+    if !has_52395 && !lucid_explicit.is_empty() {
+        let lid = lucid_variant_id_from_color(lucid_explicit)
+        if lid > 0i32 {
+            upsert_asc_choice(mut choices, 52395i32, lid)
+        }
+    }
+    let sorted = sort_asc_choices(choices.view_of())
+    ParsedAscChoices {
+        lucid_color: lucid_color,
+        toc_ele: toc_ele,
+        assume_surrounded: assume_surrounded,
+        choices: sorted,
+        ws1_mastery: ws1_mastery,
+        ws2_mastery: ws2_mastery,
+    }
+}
+
+fn write_asc_choices_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState) {
+    out.push_byte(123u8)
+    let first = true
+    let sorted = sort_asc_choices(st.asc_choices.view_of())
+    let has_52395 = false
+    for p in sorted {
+        if p.0 == 52395i32 {
+            has_52395 = true
+        }
+    }
+    if !st.lucid_dreaming_color.is_empty() {
+        write_json_kv_sep(mut out, "lucid_dreaming_color", first)
+        write_json_str(mut out, st.lucid_dreaming_color)
+        first = false
+        if !has_52395 {
+            let lid = lucid_variant_id_from_color(st.lucid_dreaming_color)
+            if lid > 0i32 {
+                write_json_kv_sep(mut out, "52395", first)
+                write_json_i32(mut out, lid)
+            }
+        }
+    }
+    if !st.threads_of_chaos_ele.is_empty() {
+        write_json_kv_sep(mut out, "threads_of_chaos_element", first)
+        write_json_str(mut out, st.threads_of_chaos_ele)
+        first = false
+    }
+    if st.assume_surrounded {
+        write_json_kv_sep(mut out, "assume_surrounded", first)
+        write_json_bool(mut out, true)
+        first = false
+    }
+    for p in sorted {
+        write_json_kv_sep(mut out, std.text.show<i32>(p.0), first)
+        write_json_i32(mut out, p.1)
+        first = false
+    }
+    out.push_byte(125u8)
+}
+
+pub fn serialize_build_state_json(st: sebbuild.poe_types.BuildState) -> str {
+    let out = std.bytes.Bytes.with_capacity(4096u64)
+    write_build_state_into(mut out, st)
+    out.to_str() ?? "{}"
+}
+
+fn resolve_primary_skill_name(
+    skills: [sebbuild.poe_types.EquippedSkill],
+    hint: str,
+    primary_role: str,
+    fallback_role: str,
+) -> str {
+    if !sebbuild.poe_types.norm_key(hint).is_empty() {
+        return hint.clone()
+    }
+    for sk in skills {
+        if sk.enabled && sebbuild.poe_types.norm_key(sk.role) == primary_role {
+            return sk.name.clone()
+        }
+    }
+    for sk in skills {
+        if sk.enabled && sebbuild.poe_types.norm_key(sk.role) == fallback_role {
+            return sk.name.clone()
+        }
+    }
+    for sk in skills {
+        if sk.enabled && sebbuild.poe_types.norm_key(sk.role) == "both" {
+            return sk.name.clone()
+        }
+    }
+    ""
+}
+
+priv fn transition_cost(before: sebbuild.poe_types.BuildState, after: sebbuild.poe_types.BuildState) -> i32 {
+    sebbuild.poe_validators.measure_stage_respec_with_map(before, after, std.Map.new<i32, i32>()).respec_points
+}
+
+pub fn parse_build_state_json(
+    c: std.json.Cursor,
+    build_id: str,
+    class_name: str,
+    char_lv: i32,
+) -> sebbuild.poe_types.BuildState fails { std.json.Bad } {
+    let travel_attrs = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    match c.opt_field("travel_map")? {
+        .Some(tm) => {
+            if tm.kind()? == .Object {
+                let iter = tm
+                while true {
+                    match iter.next_field()? {
+                        .Some(fld) => {
+                            let nid = parse_i32_from_str(fld.key_str()?)
+                            if fld.value.kind()? == .Str {
+                                travel_attrs.push((nid, parse_travel_attr(fld.value.as_str()?, fld.value.offset())?))
+                            }
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    match c.opt_field("items")? {
+        .Some(im) => {
+            if im.kind()? == .Object {
+                let iter = im
+                while true {
+                    match iter.next_field()? {
+                        .Some(fld) => {
+                            if fld.value.kind()? == .Object {
+                                let item = parse_item_json(fld.key_str()?, fld.value)?
+                                // Older snapshots stored the anoint only on the state.
+                                // An explicit item null means it has been removed.
+                                if item.slot == .Amulet && fld.value.opt_field("anoint_node")? is .None {
+                                    item.anoint_node = opt_i32_any_or(c, "anoint_node", 0i32)?
+                                }
+                                items.push(item)
+                            }
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+    let skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    let primary_boss_hint = opt_str_or(c, "primary_boss_skill", "")?
+    let primary_clear_hint = opt_str_or(c, "primary_clear_skill", "")?
+    match c.opt_field("skills")? {
+        .Some(sk_arr) => {
+            if sk_arr.kind()? == .Array {
+                let iter = sk_arr
+                while true {
+                    match iter.next_elem()? {
+                        .Some(el) => {
+                            if el.kind()? == .Object {
+                                skills.push(parse_skill(el)?)
+                            }
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+    let primary_boss = resolve_primary_skill_name(skills.view_of(), primary_boss_hint, "primary_boss", "boss")
+    let primary_clear = resolve_primary_skill_name(skills.view_of(), primary_clear_hint, "primary_clear", "clear")
+    let jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+    match c.opt_field("jewels")? {
+        .Some(jm) => {
+            if jm.kind()? == .Object {
+                let iter = jm
+                while true {
+                    match iter.next_field()? {
+                        .Some(fld) => {
+                            if fld.value.kind()? == .Object {
+                                jewels.push(parse_jewel_json(fld.key_str()?, fld.value)?)
+                            }
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+    let cc = match c.opt_field("campaign_choices")? {
+        .Some(cc_cur) => if cc_cur.kind()? == .Object { parse_campaign_choices(cc_cur)? } else { sebbuild.poe_types.CampaignChoices {} },
+        .None => sebbuild.poe_types.CampaignChoices {},
+    }
+    let parsed_ac = match c.opt_field("asc_choices")? {
+        .Some(ac_cur) => if ac_cur.kind()? == .Object {
+            parse_asc_choices(ac_cur)?
+        } else {
+            ParsedAscChoices {
+                lucid_color: "",
+                toc_ele: "",
+                assume_surrounded: false,
+                choices: Vec.new<(i32, i32)>(),
+                ws1_mastery: 0i32,
+                ws2_mastery: 0i32,
+            }
+        },
+        .None => ParsedAscChoices {
+            lucid_color: "",
+            toc_ele: "",
+            assume_surrounded: false,
+            choices: Vec.new<(i32, i32)>(),
+            ws1_mastery: 0i32,
+            ws2_mastery: 0i32,
+        },
+    }
+    let ws1_nodes = parse_opt_i32_vec(c, "ws1_nodes")?
+    let ws2_nodes = parse_opt_i32_vec(c, "ws2_nodes")?
+    let ws3_nodes = parse_opt_i32_vec(c, "ws3_nodes")?
+    let asc_nodes = parse_opt_i32_vec(c, "asc_nodes")?
+    hydrate_legacy_weapon_masteries(
+        mut asc_nodes,
+        mut ws1_nodes,
+        mut ws2_nodes,
+        ws3_nodes.view_of(),
+        parsed_ac.ws1_mastery,
+        parsed_ac.ws2_mastery,
+    )
+    sebbuild.poe_types.BuildState {
+        build_id: build_id.clone(),
+        stage_num: opt_i32_or(c, "stage_num", 1i32)?,
+        stage_name: opt_str_or(c, "stage_name", "")?,
+        char_lv: char_lv,
+        class_name: class_name.clone(),
+        ascendancy: opt_str_or(c, "ascendancy_id", "")?,
+        shared_nodes: parse_opt_i32_vec(c, "shared_nodes")?,
+        ws1_nodes: ws1_nodes,
+        ws2_nodes: ws2_nodes,
+        ws3_nodes: ws3_nodes,
+        asc_nodes: asc_nodes,
+        disconnected_nodes: parse_opt_i32_vec(c, "disconnected_nodes")?,
+        travel_attrs: travel_attrs,
+        items: items,
+        skills: skills,
+        jewels: jewels,
+        campaign_choices: cc,
+        primary_boss_skill: primary_boss,
+        primary_clear_skill: primary_clear,
+        lucid_dreaming_color: parsed_ac.lucid_color,
+        threads_of_chaos_ele: parsed_ac.toc_ele,
+        assume_surrounded: parsed_ac.assume_surrounded,
+        asc_choices: parsed_ac.choices,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SimResult summary / OptimalityAudit / SearchMetadata
+// ---------------------------------------------------------------------------
+fn empty_timeline(dps: f64) -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps: dps, avg_hit: 0.0, hits_per_s: 0.0, total_damage: 0.0, duration_s: 0.0,
+        oom_events: 0i32, min_mana_pct: 100.0, min_life_pct: 100.0,
+        freeze_uptime: 0.0, shock_uptime: 0.0, ignite_uptime: 0.0, bleed_uptime: 0.0, blind_uptime: 0.0,
+    }
+}
+
+fn empty_defense(ehp: f64) -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 0.0, fire_max_hit: 0.0, cold_max_hit: 0.0, light_max_hit: 0.0,
+        ele_max_hit: 0.0, chaos_max_hit: 0.0, phys_ehp: ehp, ele_ehp: ehp,
+        chaos_ehp: ehp, total_ehp: ehp, effective_pool: ehp,
+    }
+}
+
+fn sum_item_stat(item: sebbuild.poe_types.LiteralItem, target_id: u16) -> f64 {
+    let total: f64 = 0.0
+    for sd in item.global_stats {
+        if sd.id == target_id {
+            total = total + sd.val
+        }
+    }
+    total
+}
+
+fn is_slot_for_ws(slot: sebbuild.poe_types.ItemSlot, ws: i32) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 => ws == 1i32,
+        .Weapon2 | .Offhand2 => ws == 2i32,
+        .Weapon3 | .Offhand3 => ws == 3i32,
+        _ => true,
+    }
+}
+
+// Computes net WS1 movement speed (%) from equipped items' computed_global
+// move_speed/inc_ms (stat id 508) plus local ms_pen (e.g. body armour penalty).
+fn compute_state_move_speed_pct(st: sebbuild.poe_types.BuildState) -> f64 {
+    let total: f64 = 0.0
+    for it in st.items {
+        if !is_slot_for_ws(it.slot, 1i32) { continue }
+        total = total + sum_item_stat(it, 508u16) + it.local.ms_pen
+    }
+    total
+}
+
+// Computes equipment Item Rarity (%) as minimum across active weapon sets,
+// matching the exporter's weapon-set minimum item rarity computation.
+fn compute_state_item_rarity_pct(st: sebbuild.poe_types.BuildState) -> f64 {
+    if st.items.is_empty() { return 0.0 }
+    let has_ws3 = for it in st.items {
+        if it.slot == .Weapon3 || it.slot == .Offhand3 {
+            break true
+        }
+    } else {
+        false
+    }
+    let max_ws: i32 = if has_ws3 { 3i32 } else { 2i32 }
+    let min_total: f64 = 0.0
+    let have_min = false
+    for ws in 1i32..(max_ws + 1i32) {
+        let total: f64 = 0.0
+        let ing_pct: f64 = 0.0
+        let has_gravebind = false
+        let has_wanderer = false
+        let r1_iir: f64 = 0.0
+        let r2_iir: f64 = 0.0
+        let r1_is_kalandra = false
+        let r2_is_kalandra = false
+        let has_r1 = false
+        let has_r2 = false
+        for it in st.items {
+            if !is_slot_for_ws(it.slot, ws) { continue }
+            if it.name == "Gravebind" { has_gravebind = true }
+            if it.name == "The Wanderer" { has_wanderer = true }
+            let item_iir: f64 = sum_item_stat(it, 394u16)
+            total = total + item_iir
+            if it.name == "Morior Invictus" && item_iir == 0.0 {
+                let per_sock: f64 = sum_item_stat(it, 395u16)
+                if per_sock > 0.0 {
+                    total = total + per_sock * it.augments.len().to_f64()
+                }
+            }
+            ing_pct = ing_pct + sum_item_stat(it, 385u16)
+            if it.slot == .Ring1 {
+                has_r1 = true
+                r1_iir = item_iir
+                r1_is_kalandra = it.name == "Kalandra's Touch"
+            } else if it.slot == .Ring2 {
+                has_r2 = true
+                r2_iir = item_iir
+                r2_is_kalandra = it.name == "Kalandra's Touch"
+            }
+        }
+        if has_r1 && has_r2 {
+            if r1_is_kalandra && !r2_is_kalandra && r1_iir == 0.0 {
+                total = total + r2_iir
+            } else if r2_is_kalandra && !r1_is_kalandra && r2_iir == 0.0 {
+                total = total + r1_iir
+            }
+        }
+        if ing_pct > 0.0 {
+            let scale_delta: f64 = ing_pct / 100.0
+            total = total + (r1_iir + r2_iir) * scale_delta
+        }
+        if has_gravebind { total = 20.0 }
+        if has_wanderer { total = 0.0 }
+        if !have_min || total < min_total {
+            min_total = total
+            have_min = true
+        }
+    }
+    if have_min { min_total } else { 0.0 }
+}
+
+// Masks include inputs above bit 53. Store decimal strings to survive
+// JSON readers that otherwise round integers through a double.
+priv fn manual_input_mask(c: std.json.Cursor, key: str) -> u64 fails { std.json.Bad } {
+    let raw = opt_str_or(c, key, "0")?
+    try {
+        std.text.parse_u64(raw)?
+    } catch {
+        std.Malformed { .. } => fail std.json.Bad { at: c.offset(), expected: "unsigned input mask", found: .Missing },
+        std.Overflow {} => fail std.json.Bad { at: c.offset(), expected: "64-bit input mask", found: .Missing },
+    }
+}
+
+fn parse_sim_summary(
+    c: std.json.Cursor,
+    fallback_ms: f64,
+    fallback_iir: f64,
+) -> (sebbuild.poe_types.SimResult, Vec<str>, f64, Vec<str>) fails { std.json.Bad } {
+    let violations = parse_opt_str_vec(c, "violations")?
+    let boss_dps: f64 = opt_f64_or(c, "boss_dps", 0.0)?
+    let clear_dps: f64 = opt_f64_or(c, "clear_dps", 0.0)?
+    let exp_dps: f64 = opt_f64_or(c, "expedition_dps", 0.0)?
+    let ehp_est: f64 = opt_f64_or(c, "pob_ehp_est", 0.0)?
+    let sim_ehp_ws1: f64 = match c.opt_f64("sim_ehp_ws1")? {
+        .Some(v) => v,
+        .None => ehp_est,
+    }
+    let sim_ehp_ws2: f64 = match c.opt_f64("sim_ehp_ws2")? {
+        .Some(v) => v,
+        .None => ehp_est,
+    }
+    let ehp_min: f64 = if sim_ehp_ws1 > 0.0 && sim_ehp_ws2 > 0.0 {
+        if sim_ehp_ws1 < sim_ehp_ws2 { sim_ehp_ws1 } else { sim_ehp_ws2 }
+    } else if ehp_est > 0.0 {
+        ehp_est
+    } else if sim_ehp_ws1 > 0.0 {
+        sim_ehp_ws1
+    } else {
+        sim_ehp_ws2
+    }
+    let move_speed_pct: f64 = match c.opt_f64("move_speed_pct")? {
+        .Some(v) => v,
+        .None => fallback_ms,
+    }
+    let item_rarity_pct: f64 = match c.opt_f64("item_rarity_pct")? {
+        .Some(v) => v,
+        .None => match c.opt_f64("equip_item_rarity_pct")? {
+            .Some(v2) => v2,
+            .None => fallback_iir,
+        },
+    }
+    let fun_score: f64 = opt_f64_or(c, "fun_score", 0.0)?
+    let fun_met = opt_i32_or(c, "fun_criteria_met", 0i32)?
+    let flashy_score: f64 = opt_f64_or(c, "flashy_score", 0.0)?
+    let flashy_effects = parse_opt_str_vec(c, "flashy_effects")?
+    let boss_mana_ok = opt_bool_or(c, "boss_mana_ok", true)?
+    let clear_mana_ok = opt_bool_or(c, "clear_mana_ok", true)?
+    let boss_life_ok = opt_bool_or(c, "boss_life_ok", true)?
+    let clear_life_ok = opt_bool_or(c, "clear_life_ok", true)?
+    let self_drain_ok = opt_bool_or(c, "self_drain_ok", true)?
+    let es_cost_ok = opt_bool_or(c, "es_cost_ok", true)?
+    let boss_tl = empty_timeline(boss_dps)
+    boss_tl.manual_seen = manual_input_mask(c, "boss_manual_seen")?
+    boss_tl.manual_repeated = manual_input_mask(c, "boss_manual_repeated")?
+    boss_tl.oom_events = if boss_mana_ok { 0i32 } else { 1i32 }
+    boss_tl.min_life_pct = if boss_life_ok { 100.0 } else { 0.0 }
+    boss_tl.life_ok = boss_life_ok
+    boss_tl.self_drain_ok = self_drain_ok
+    boss_tl.es_cost_ok = es_cost_ok
+    let exp_tl = empty_timeline(exp_dps)
+    exp_tl.oom_events = opt_i32_or(c, "expedition_oom_events", 0i32)?
+    let clear_tl = empty_timeline(clear_dps)
+    clear_tl.frenzy_wait_s = opt_f64_or(c, "clear_frenzy_wait_s", 0.0)?
+    clear_tl.min_ordinary_packs = opt_i32_or(c, "clear_min_ordinary_packs", 0i32)?
+    clear_tl.ordinary_duration_s = opt_f64_or(c, "clear_ordinary_duration_s", 0.0)?
+    clear_tl.manual_seen = manual_input_mask(c, "clear_manual_seen")?
+    clear_tl.peak_manual_utilities = opt_i32_or(c, "clear_peak_manual_utilities", -1i32)?
+    clear_tl.manual_repeated = manual_input_mask(c, "clear_manual_repeated")?
+    clear_tl.oom_events = if clear_mana_ok { 0i32 } else { 1i32 }
+    clear_tl.min_life_pct = if clear_life_ok { 100.0 } else { 0.0 }
+    clear_tl.life_ok = clear_life_ok
+    clear_tl.self_drain_ok = self_drain_ok
+    clear_tl.es_cost_ok = es_cost_ok
+    let def_ws1 = empty_defense(sim_ehp_ws1)
+    let def_ws2 = empty_defense(sim_ehp_ws2)
+    parse_res_obj_into(c, "ws1_res", mut def_ws1)?
+    parse_res_obj_into(c, "ws2_res", mut def_ws2)?
+    def_ws1.pob_view_ehp = opt_f64_or(c, "pob_view_ehp_ws1", 0.0)?
+    def_ws2.pob_view_ehp = opt_f64_or(c, "pob_view_ehp_ws2", 0.0)?
+    def_ws1.phys_max_hit = opt_f64_or(c, "phys_max_hit_ws1", 0.0)?
+    def_ws1.max_life = opt_f64_or(c, "max_life_ws1", 0.0)?
+    def_ws1.max_es = opt_f64_or(c, "max_es_ws1", 0.0)?
+    def_ws1.max_mana = opt_f64_or(c, "max_mana_ws1", 0.0)?
+    def_ws2.phys_max_hit = opt_f64_or(c, "phys_max_hit_ws2", 0.0)?
+    def_ws2.max_life = opt_f64_or(c, "max_life_ws2", 0.0)?
+    def_ws2.max_es = opt_f64_or(c, "max_es_ws2", 0.0)?
+    def_ws2.max_mana = opt_f64_or(c, "max_mana_ws2", 0.0)?
+    let opt_ws1_cap: Option<f64> = c.opt_f64("spirit_ws1_cap")?
+    let opt_ws1_used: Option<f64> = c.opt_f64("spirit_ws1_used")?
+    let opt_ws2_cap: Option<f64> = c.opt_f64("spirit_ws2_cap")?
+    let opt_ws2_used: Option<f64> = c.opt_f64("spirit_ws2_used")?
+    let has_ws1_cap: bool = opt_ws1_cap is .Some(_)
+    let has_ws1_used: bool = opt_ws1_used is .Some(_)
+    let has_ws2_cap: bool = opt_ws2_cap is .Some(_)
+    let has_ws2_used: bool = opt_ws2_used is .Some(_)
+    let has_ws_spirit: bool = has_ws1_cap || has_ws1_used || has_ws2_cap || has_ws2_used
+    let spirit_ws1_cap: f64 = opt_ws1_cap ?? (opt_ws2_cap ?? 0.0)
+    let spirit_ws1_used: f64 = opt_ws1_used ?? (opt_ws2_used ?? 0.0)
+    let spirit_ws2_cap: f64 = opt_ws2_cap ?? (opt_ws1_cap ?? 0.0)
+    let spirit_ws2_used: f64 = opt_ws2_used ?? (opt_ws1_used ?? 0.0)
+    let agg_spirit_total: f64 = if spirit_ws1_cap < spirit_ws2_cap { spirit_ws1_cap } else { spirit_ws2_cap }
+    let agg_spirit_reserved: f64 = if spirit_ws1_used > spirit_ws2_used { spirit_ws1_used } else { spirit_ws2_used }
+    let sim = sebbuild.poe_types.SimResult {
+        legal: opt_bool_or(c, "legal", true)?,
+        legality_errors: violations.clone(),
+        boss_dps: boss_dps,
+        clear_dps: clear_dps,
+        clear_window_dps: opt_f64_or(c, "clear_window_dps", 0.0)?,
+        sustain_warnings: parse_opt_str_vec(c, "sustain_warnings")?,
+        exp_clear_dps: exp_dps,
+        objective: opt_f64_or(c, "objective", 0.0)?,
+        effective_pool: ehp_est,
+        sim_ehp_ws1: sim_ehp_ws1,
+        sim_ehp_ws2: sim_ehp_ws2,
+        sim_ehp_min: ehp_min,
+        phys_hit: opt_f64_or(c, "phys_max_hit", 0.0)?,
+        move_speed_pct: move_speed_pct,
+        item_rarity_pct: item_rarity_pct,
+        spirit_total: agg_spirit_total,
+        spirit_reserved: agg_spirit_reserved,
+        spirit_total_ws1: spirit_ws1_cap,
+        spirit_reserved_ws1: spirit_ws1_used,
+        spirit_total_ws2: spirit_ws2_cap,
+        spirit_reserved_ws2: spirit_ws2_used,
+        has_ws_spirit: has_ws_spirit,
+        total_cost_div: 0.0,
+        fun_score: fun_score,
+        fun_criteria_met: fun_met,
+        boss_oom_events: if boss_mana_ok { 0i32 } else { 1i32 },
+        clear_oom_events: if clear_mana_ok { 0i32 } else { 1i32 },
+        boss_timeline: boss_tl,
+        clear_timeline: clear_tl,
+        exp_timeline: exp_tl,
+        def_ws1: def_ws1,
+        def_ws2: def_ws2,
+    }
+    (sim, violations, flashy_score, flashy_effects)
+}
+
+fn write_res_obj_into(mut out: std.bytes.Bytes, d: sebbuild.poe_types.DefenseSummary) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "fire", true); write_json_f64(mut out, d.net_fire_res_pct)
+    write_json_kv_sep(mut out, "cold", false); write_json_f64(mut out, d.net_cold_res_pct)
+    write_json_kv_sep(mut out, "light", false); write_json_f64(mut out, d.net_light_res_pct)
+    write_json_kv_sep(mut out, "chaos", false); write_json_f64(mut out, d.net_chaos_res_pct)
+    out.push_byte(125u8)
+}
+
+fn parse_res_obj_into(c: std.json.Cursor, key: str, mut d: sebbuild.poe_types.DefenseSummary) fails { std.json.Bad } {
+    match c.opt_field(key)? {
+        .Some(rc) => {
+            if rc.kind()? == .Object {
+                d.net_fire_res_pct = opt_f64_or(rc, "fire", 0.0)?
+                d.net_cold_res_pct = opt_f64_or(rc, "cold", 0.0)?
+                d.net_light_res_pct = opt_f64_or(rc, "light", 0.0)?
+                d.net_chaos_res_pct = opt_f64_or(rc, "chaos", 0.0)?
+            }
+        },
+        .None => {},
+    }
+}
+
+fn has_violation_substr(violations: [str], needle: str) -> bool {
+    for v in violations {
+        let lv = sebbuild.poe_types.norm_key(v)
+        if lv.contains(needle) {
+            return true
+        }
+    }
+    false
+}
+
+fn compute_skill_slots_max(st: sebbuild.poe_types.BuildState) -> i32 {
+    let unset_rings: i32 = 0i32
+    let has_augmented_flesh: bool = i32_vec_contains(st.shared_nodes.view_of(), NODE_AUGMENTED_FLESH)
+        || i32_vec_contains(st.ws1_nodes.view_of(), NODE_AUGMENTED_FLESH)
+        || i32_vec_contains(st.ws2_nodes.view_of(), NODE_AUGMENTED_FLESH)
+        || i32_vec_contains(st.ws3_nodes.view_of(), NODE_AUGMENTED_FLESH)
+        || i32_vec_contains(st.disconnected_nodes.view_of(), NODE_AUGMENTED_FLESH)
+    for it in st.items {
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_rings = unset_rings + 1i32
+        }
+        if it.slot == .Amulet && it.anoint_node == NODE_AUGMENTED_FLESH {
+            has_augmented_flesh = true
+        }
+    }
+    9i32 + unset_rings + (if has_augmented_flesh { 2i32 } else { 0i32 })
+}
+
+fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState, s: sebbuild.poe_types.SimResult, ex: StageExtraMeta) {
+    let slots_used: i32 = 0i32
+    for sk in st.skills {
+        if sebbuild.poe_types.uses_active_gem_slot(sk) {
+            slots_used = slots_used + 1i32
+        }
+    }
+    let ehp_est: f64 = if s.sim_ehp_min > 0.0 { s.sim_ehp_min } else { s.effective_pool }
+    let boss_mana_ok = s.boss_oom_events == 0i32 && s.boss_timeline.oom_events == 0i32
+    let clear_mana_ok = s.clear_oom_events == 0i32 && s.clear_timeline.oom_events == 0i32
+    let boss_life_ok = s.boss_timeline.life_ok
+        && s.boss_timeline.min_life_pct > 0.0
+        && !has_violation_substr(ex.violations.view_of(), "boss_life")
+        && !has_violation_substr(s.legality_errors.view_of(), "boss_life")
+        && !has_violation_substr(ex.violations.view_of(), "boss life")
+        && !has_violation_substr(s.legality_errors.view_of(), "boss life")
+    let clear_life_ok = s.clear_timeline.life_ok
+        && s.clear_timeline.min_life_pct > 0.0
+        && !has_violation_substr(ex.violations.view_of(), "clear_life")
+        && !has_violation_substr(s.legality_errors.view_of(), "clear_life")
+        && !has_violation_substr(ex.violations.view_of(), "clear life")
+        && !has_violation_substr(s.legality_errors.view_of(), "clear life")
+    let self_drain_ok = s.boss_timeline.self_drain_ok
+        && s.clear_timeline.self_drain_ok
+        && !has_violation_substr(ex.violations.view_of(), "self_drain")
+        && !has_violation_substr(s.legality_errors.view_of(), "self_drain")
+        && !has_violation_substr(ex.violations.view_of(), "self drain")
+        && !has_violation_substr(s.legality_errors.view_of(), "self drain")
+    let es_cost_ok = s.boss_timeline.es_cost_ok && s.clear_timeline.es_cost_ok
+    let use_ws_spirit: bool = s.has_ws_spirit
+        || s.spirit_total_ws1 != 0.0
+        || s.spirit_reserved_ws1 != 0.0
+        || s.spirit_total_ws2 != 0.0
+        || s.spirit_reserved_ws2 != 0.0
+    let spirit_ws1_cap: f64 = if use_ws_spirit { s.spirit_total_ws1 } else { s.spirit_total }
+    let spirit_ws1_used: f64 = if use_ws_spirit { s.spirit_reserved_ws1 } else { s.spirit_reserved }
+    let spirit_ws2_cap: f64 = if use_ws_spirit { s.spirit_total_ws2 } else { s.spirit_total }
+    let spirit_ws2_used: f64 = if use_ws_spirit { s.spirit_reserved_ws2 } else { s.spirit_reserved }
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "legal", true); write_json_bool(mut out, s.legal)
+    write_json_kv_sep(mut out, "violations", false); write_json_str_array(mut out, ex.violations.view_of())
+    write_json_kv_sep(mut out, "objective", false); write_json_f64(mut out, s.objective)
+    write_json_kv_sep(mut out, "pob_ehp_est", false); write_json_f64(mut out, ehp_est)
+    if s.sim_ehp_ws1 > 0.0 {
+        write_json_kv_sep(mut out, "sim_ehp_ws1", false); write_json_f64(mut out, s.sim_ehp_ws1)
+    }
+    if s.sim_ehp_ws2 > 0.0 {
+        write_json_kv_sep(mut out, "sim_ehp_ws2", false); write_json_f64(mut out, s.sim_ehp_ws2)
+    }
+    if s.phys_hit > 0.0 {
+        write_json_kv_sep(mut out, "phys_max_hit", false); write_json_f64(mut out, s.phys_hit)
+    }
+    if s.def_ws1.pob_view_ehp > 0.0 {
+        write_json_kv_sep(mut out, "pob_view_ehp_ws1", false); write_json_f64(mut out, s.def_ws1.pob_view_ehp)
+        write_json_kv_sep(mut out, "phys_max_hit_ws1", false); write_json_f64(mut out, s.def_ws1.phys_max_hit)
+        write_json_kv_sep(mut out, "max_life_ws1", false); write_json_f64(mut out, s.def_ws1.max_life)
+        write_json_kv_sep(mut out, "max_es_ws1", false); write_json_f64(mut out, s.def_ws1.max_es)
+        write_json_kv_sep(mut out, "max_mana_ws1", false); write_json_f64(mut out, s.def_ws1.max_mana)
+    }
+    if s.def_ws2.pob_view_ehp > 0.0 {
+        write_json_kv_sep(mut out, "pob_view_ehp_ws2", false); write_json_f64(mut out, s.def_ws2.pob_view_ehp)
+        write_json_kv_sep(mut out, "phys_max_hit_ws2", false); write_json_f64(mut out, s.def_ws2.phys_max_hit)
+        write_json_kv_sep(mut out, "max_life_ws2", false); write_json_f64(mut out, s.def_ws2.max_life)
+        write_json_kv_sep(mut out, "max_es_ws2", false); write_json_f64(mut out, s.def_ws2.max_es)
+        write_json_kv_sep(mut out, "max_mana_ws2", false); write_json_f64(mut out, s.def_ws2.max_mana)
+    }
+    write_json_kv_sep(mut out, "boss_dps", false); write_json_f64(mut out, s.boss_dps)
+    write_json_kv_sep(mut out, "clear_dps", false); write_json_f64(mut out, s.clear_dps)
+    if s.clear_window_dps > 0.0 {
+        write_json_kv_sep(mut out, "clear_window_dps", false); write_json_f64(mut out, s.clear_window_dps)
+    }
+    if !s.sustain_warnings.is_empty() {
+        write_json_kv_sep(mut out, "sustain_warnings", false); write_json_str_array(mut out, s.sustain_warnings.view_of())
+    }
+    write_json_kv_sep(mut out, "expedition_dps", false); write_json_f64(mut out, s.exp_clear_dps)
+    write_json_kv_sep(mut out, "boss_manual_seen", false); write_json_str(mut out, std.text.show<u64>(s.boss_timeline.manual_seen))
+    write_json_kv_sep(mut out, "boss_manual_repeated", false); write_json_str(mut out, std.text.show<u64>(s.boss_timeline.manual_repeated))
+    write_json_kv_sep(mut out, "clear_frenzy_wait_s", false); write_json_f64(mut out, s.clear_timeline.frenzy_wait_s)
+    write_json_kv_sep(mut out, "clear_min_ordinary_packs", false); write_json_i32(mut out, s.clear_timeline.min_ordinary_packs)
+    write_json_kv_sep(mut out, "clear_ordinary_duration_s", false); write_json_f64(mut out, s.clear_timeline.ordinary_duration_s)
+    write_json_kv_sep(mut out, "clear_manual_seen", false); write_json_str(mut out, std.text.show<u64>(s.clear_timeline.manual_seen))
+    write_json_kv_sep(mut out, "clear_peak_manual_utilities", false); write_json_i32(mut out, s.clear_timeline.peak_manual_utilities)
+    write_json_kv_sep(mut out, "clear_manual_repeated", false); write_json_str(mut out, std.text.show<u64>(s.clear_timeline.manual_repeated))
+    write_json_kv_sep(mut out, "expedition_oom_events", false); write_json_i32(mut out, s.exp_timeline.oom_events)
+    write_json_kv_sep(mut out, "boss_mana_ok", false); write_json_bool(mut out, boss_mana_ok)
+    write_json_kv_sep(mut out, "boss_life_ok", false); write_json_bool(mut out, boss_life_ok)
+    write_json_kv_sep(mut out, "clear_mana_ok", false); write_json_bool(mut out, clear_mana_ok)
+    write_json_kv_sep(mut out, "clear_life_ok", false); write_json_bool(mut out, clear_life_ok)
+    write_json_kv_sep(mut out, "self_drain_ok", false); write_json_bool(mut out, self_drain_ok)
+    write_json_kv_sep(mut out, "es_cost_ok", false); write_json_bool(mut out, es_cost_ok)
+    write_json_kv_sep(mut out, "spirit_ws1_used", false); write_json_f64(mut out, spirit_ws1_used)
+    write_json_kv_sep(mut out, "spirit_ws1_cap", false); write_json_f64(mut out, spirit_ws1_cap)
+    write_json_kv_sep(mut out, "spirit_ws2_used", false); write_json_f64(mut out, spirit_ws2_used)
+    write_json_kv_sep(mut out, "spirit_ws2_cap", false); write_json_f64(mut out, spirit_ws2_cap)
+    let skill_slots_max = compute_skill_slots_max(st)
+    write_json_kv_sep(mut out, "skill_slots_used", false); write_json_i32(mut out, slots_used)
+    write_json_kv_sep(mut out, "skill_slots_max", false); write_json_i32(mut out, skill_slots_max)
+    write_json_kv_sep(mut out, "ws1_res", false); write_res_obj_into(mut out, s.def_ws1)
+    write_json_kv_sep(mut out, "ws2_res", false); write_res_obj_into(mut out, s.def_ws2)
+    write_json_kv_sep(mut out, "fun_score", false); write_json_f64(mut out, s.fun_score)
+    write_json_kv_sep(mut out, "fun_criteria_met", false); write_json_i32(mut out, s.fun_criteria_met)
+    write_json_kv_sep(mut out, "flashy_score", false); write_json_f64(mut out, ex.flashy_score)
+    write_json_kv_sep(mut out, "flashy_effects", false); write_json_str_array(mut out, ex.flashy_effects.view_of())
+    write_json_kv_sep(mut out, "move_speed_pct", false); write_json_f64(mut out, s.move_speed_pct)
+    write_json_kv_sep(mut out, "item_rarity_pct", false); write_json_f64(mut out, s.item_rarity_pct)
+    out.push_byte(125u8)
+}
+
+fn parse_pob_ehp_verification(c: std.json.Cursor) -> Option<PobEhpVerificationMeta> fails { std.json.Bad } {
+    if c.kind()? != .Object { return .None }
+    let sha = opt_str_or(c, "gameplay_sha256", "")?
+    let ver = opt_str_or(c, "pob2_version", "")?
+    let unlucky = opt_i32_or(c, "ehp_unlucky_worst_of", 1i32)?
+    let prof = opt_str_or(c, "enemy_profile", "")?
+    let has_thresh = false
+    let late_min: f64 = 15000.0
+    let chase_min: f64 = 20000.0
+    match c.opt_field("thresholds")? {
+        .Some(tc) => {
+            if tc.kind()? == .Object {
+                has_thresh = true
+                late_min = opt_f64_or(tc, "late_min_inclusive", 15000.0)?
+                chase_min = opt_f64_or(tc, "chase_min_strict", 20000.0)?
+            }
+        },
+        .None => {},
+    }
+    let has_ehp = false
+    let late_ehp: f64 = 0.0
+    let chase_ehp: f64 = 0.0
+    match c.opt_field("unrounded_total_ehp")? {
+        .Some(ec) => {
+            if ec.kind()? == .Object {
+                has_ehp = true
+                late_ehp = opt_f64_or(ec, "late", 0.0)?
+                chase_ehp = opt_f64_or(ec, "chase", 0.0)?
+            }
+        },
+        .None => {},
+    }
+    if sha.is_empty() && ver.is_empty() && prof.is_empty() && !has_thresh && !has_ehp {
+        return .None
+    }
+    .Some(PobEhpVerificationMeta {
+        gameplay_sha256: sha,
+        pob2_version: ver,
+        ehp_unlucky_worst_of: unlucky,
+        enemy_profile: prof,
+        late_min_inclusive: late_min,
+        chase_min_strict: chase_min,
+        late_ehp: late_ehp,
+        chase_ehp: chase_ehp,
+        has_thresholds: has_thresh,
+        has_unrounded_total_ehp: has_ehp,
+    })
+}
+
+fn write_pob_ehp_verification_into(mut out: std.bytes.Bytes, v: PobEhpVerificationMeta) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "gameplay_sha256", true); write_json_str(mut out, v.gameplay_sha256)
+    write_json_kv_sep(mut out, "pob2_version", false); write_json_str(mut out, v.pob2_version)
+    write_json_kv_sep(mut out, "ehp_unlucky_worst_of", false); write_json_i32(mut out, v.ehp_unlucky_worst_of)
+    write_json_kv_sep(mut out, "enemy_profile", false); write_json_str(mut out, v.enemy_profile)
+    if v.has_thresholds {
+        write_json_kv_sep(mut out, "thresholds", false)
+        out.push_byte(123u8)
+        write_json_kv_sep(mut out, "late_min_inclusive", true); write_json_f64(mut out, v.late_min_inclusive)
+        write_json_kv_sep(mut out, "chase_min_strict", false); write_json_f64(mut out, v.chase_min_strict)
+        out.push_byte(125u8)
+    }
+    if v.has_unrounded_total_ehp {
+        write_json_kv_sep(mut out, "unrounded_total_ehp", false)
+        out.push_byte(123u8)
+        write_json_kv_sep(mut out, "late", true); write_json_f64(mut out, v.late_ehp)
+        write_json_kv_sep(mut out, "chase", false); write_json_f64(mut out, v.chase_ehp)
+        out.push_byte(125u8)
+    }
+    out.push_byte(125u8)
+}
+
+fn parse_stage_pob_ehp_verified(c: std.json.Cursor) -> StagePobEhpVerified fails { std.json.Bad } {
+    StagePobEhpVerified {
+        ws1: opt_f64_or(c, "ws1", 0.0)?,
+        ws2: opt_f64_or(c, "ws2", 0.0)?,
+        min: opt_f64_or(c, "min", 0.0)?,
+        passed: opt_bool_or(c, "passed", false)?,
+    }
+}
+
+fn write_stage_pob_ehp_verified_into(mut out: std.bytes.Bytes, pv: StagePobEhpVerified) {
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "ws1", true); write_json_f64(mut out, pv.ws1)
+    write_json_kv_sep(mut out, "ws2", false); write_json_f64(mut out, pv.ws2)
+    write_json_kv_sep(mut out, "min", false); write_json_f64(mut out, pv.min)
+    write_json_kv_sep(mut out, "passed", false); write_json_bool(mut out, pv.passed)
+    out.push_byte(125u8)
+}
+
+fn compute_stage_pob_ehp_verified(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    specs: [sebbuild.poe_types.StageSpec],
+) -> Option<StagePobEhpVerified> {
+    if sr.pob_ehp_ws1 <= 0.0 && sr.pob_ehp_ws2 <= 0.0 {
+        return .None
+    }
+    let both_positive = std.f64.is_finite(sr.pob_ehp_ws1)
+        && std.f64.is_finite(sr.pob_ehp_ws2)
+        && sr.pob_ehp_ws1 > 0.0
+        && sr.pob_ehp_ws2 > 0.0
+    let ehp_min: f64 = if both_positive {
+        if sr.pob_ehp_ws1 < sr.pob_ehp_ws2 { sr.pob_ehp_ws1 } else { sr.pob_ehp_ws2 }
+    } else {
+        0.0
+    }
+    let is_endgame = sr.tier != .Campaign || sr.stage_num >= 7i32
+    let passed = if !both_positive {
+        false
+    } else {
+        match find_stage_spec(specs, sr.stage_num) {
+            .Some(sp) => sp.meets_ehp_floor(ehp_min),
+            .None => if is_endgame { false } else { ehp_min > 0.0 },
+        }
+    }
+    .Some(StagePobEhpVerified {
+        ws1: sr.pob_ehp_ws1,
+        ws2: sr.pob_ehp_ws2,
+        min: ehp_min,
+        passed: passed,
+    })
+}
+
+fn parse_optimality_audit(c: std.json.Cursor) -> StageOptimalityMeta fails { std.json.Bad } {
+    StageOptimalityMeta {
+        stage_name: opt_str_or(c, "stage_name", "")?,
+        baseline_score: opt_f64_or(c, "baseline_score", 0.0)?,
+        checked_passive_1for1: opt_i32_or(c, "checked_passive_1for1", 0i32)?,
+        checked_support_1swap: opt_i32_or(c, "checked_support_1swap", 0i32)?,
+        checked_support_2swap: opt_i32_or(c, "checked_support_2swap", 0i32)?,
+        checked_discrete: opt_i32_or(c, "checked_discrete", 0i32)?,
+        passive_audit_complete: opt_bool_or(c, "passive_audit_complete", false)?,
+        support_audit_complete: opt_bool_or(c, "support_audit_complete", false)?,
+        discrete_audit_complete: opt_bool_or(c, "discrete_audit_complete", false)?,
+        support_2swap_audit_complete: opt_bool_or(c, "support_2swap_audit_complete", false)?,
+        locked_node_count: opt_i32_or(c, "locked_node_count", 0i32)?,
+        ws3_node_count: opt_i32_or(c, "ws3_node_count", 0i32)?,
+        is_provably_local_optimum: opt_bool_or(c, "is_provably_local_optimum", false)?,
+        fast_mode: opt_bool_or(c, "fast_mode", false)?,
+        improving_passive_swaps_json: opt_raw_json_array(c, "improving_passive_swaps")?,
+        improving_support_swaps_json: opt_raw_json_array(c, "improving_support_swaps")?,
+        improving_discrete_swaps_json: opt_raw_json_array(c, "improving_discrete_swaps")?,
+        search_limits_hit: opt_str_or(c, "search_limits_hit", "")?,
+    }
+}
+
+fn write_optimality_audit_into(mut out: std.bytes.Bytes, oa: StageOptimalityMeta) {
+    let imp_p = if oa.improving_passive_swaps_json.is_empty() { "[]" } else { oa.improving_passive_swaps_json }
+    let imp_s = if oa.improving_support_swaps_json.is_empty() { "[]" } else { oa.improving_support_swaps_json }
+    let imp_d = if oa.improving_discrete_swaps_json.is_empty() { "[]" } else { oa.improving_discrete_swaps_json }
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "stage_name", true); write_json_str(mut out, oa.stage_name)
+    write_json_kv_sep(mut out, "baseline_score", false); write_json_f64(mut out, oa.baseline_score)
+    write_json_kv_sep(mut out, "checked_passive_1for1", false); write_json_i32(mut out, oa.checked_passive_1for1)
+    write_json_kv_sep(mut out, "checked_support_1swap", false); write_json_i32(mut out, oa.checked_support_1swap)
+    write_json_kv_sep(mut out, "checked_support_2swap", false); write_json_i32(mut out, oa.checked_support_2swap)
+    write_json_kv_sep(mut out, "checked_discrete", false); write_json_i32(mut out, oa.checked_discrete)
+    write_json_kv_sep(mut out, "improving_passive_swaps", false); out.push_str(imp_p)
+    write_json_kv_sep(mut out, "improving_support_swaps", false); out.push_str(imp_s)
+    write_json_kv_sep(mut out, "improving_discrete_swaps", false); out.push_str(imp_d)
+    write_json_kv_sep(mut out, "passive_audit_complete", false); write_json_bool(mut out, oa.passive_audit_complete)
+    write_json_kv_sep(mut out, "support_audit_complete", false); write_json_bool(mut out, oa.support_audit_complete)
+    write_json_kv_sep(mut out, "locked_node_count", false); write_json_i32(mut out, oa.locked_node_count)
+    write_json_kv_sep(mut out, "discrete_audit_complete", false); write_json_bool(mut out, oa.discrete_audit_complete)
+    write_json_kv_sep(mut out, "support_2swap_audit_complete", false); write_json_bool(mut out, oa.support_2swap_audit_complete)
+    write_json_kv_sep(mut out, "ws3_node_count", false); write_json_i32(mut out, oa.ws3_node_count)
+    write_json_kv_sep(mut out, "is_provably_local_optimum", false); write_json_bool(mut out, oa.is_provably_local_optimum)
+    write_json_kv_sep(mut out, "fast_mode", false); write_json_bool(mut out, oa.fast_mode)
+    if !oa.search_limits_hit.is_empty() { write_json_kv_sep(mut out, "search_limits_hit", false); write_json_str(mut out, oa.search_limits_hit) }
+    out.push_byte(125u8)
+}
+
+fn find_stage_spec(specs: [sebbuild.poe_types.StageSpec], stage_num: i32) -> Option<sebbuild.poe_types.StageSpec> {
+    for sp in specs {
+        if sp.stage_num == stage_num {
+            return .Some(sp.clone())
+        }
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------
+// Public Load / Save APIs
+// ---------------------------------------------------------------------------
+
+// Fast raw loader: parses unified_wave2_v2 JSON directly with NO simulator re-evaluation.
+pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } {
+    let raw = std.bytes.of_str(json_text)
+    let root = std.json.Cursor.new(raw.view_of())
+    let schema_ver = opt_str_or(root, "schema_version", UNIFIED_SCHEMA_VERSION)?
+    let build_id = opt_str_or(root, "build_id", "")?
+    let display_name = opt_str_or(root, "display_name", "")?
+    let class_name = opt_str_or(root, "class_name", "")?
+    let tree_root = opt_i32_any_or(root, "tree_root", 0i32)?
+    let allowed_asc = parse_opt_str_vec(root, "allowed_ascendancies")?
+    let allowed_wpn = parse_opt_str_vec(root, "allowed_weapon_classes")?
+    let dual_wield = opt_bool_or(root, "dual_wield_allowed", false)?
+    let archs = parse_opt_str_vec(root, "default_armour_archetypes")?
+    let locale = opt_str_or(root, "locale", "en")?
+    let export_locale = opt_str_or(root, "export_locale", locale)?
+    let results_path = opt_str_or(root, "results_path", "")?
+    let export_dir = opt_str_or(root, "export_dir", "")?
+    let build_dir = opt_str_or(root, "build_dir", "")?
+
+    let stage_specs = Vec.new<sebbuild.poe_types.StageSpec>()
+    match root.opt_field("stage_specs")? {
+        .Some(ss) => {
+            if ss.kind()? == .Array {
+                let iter = ss
+                while true {
+                    match iter.next_elem()? {
+                        .Some(el) => {
+                            if el.kind()? == .Object {
+                                stage_specs.push(parse_stage_spec(el)?)
+                            }
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+
+    let (cfg, cfg_mode) = match root.opt_field("config_summary")? {
+        .Some(cs) => if cs.kind()? == .Object { parse_config_summary(cs)? } else { (sebbuild.poe_types.OptimizerConfig {}, "full") },
+        .None => (sebbuild.poe_types.OptimizerConfig {}, "full"),
+    }
+    let pob_ehp_ver: Option<PobEhpVerificationMeta> = match root.opt_field("pob_ehp_verification")? {
+        .Some(pv_c) => parse_pob_ehp_verification(pv_c)?,
+        .None => .None,
+    }
+
+    let stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    let extras = Vec.new<StageExtraMeta>()
+    match root.opt_field("stages")? {
+        .Some(sm) => {
+            if sm.kind()? == .Object {
+                let iter = sm
+                while true {
+                    match iter.next_field()? {
+                        .Some(fld) => {
+                            let s_cur = fld.value
+                            if s_cur.kind()? != .Object { continue }
+                            let key_snum = parse_strict_stage_key(fld.key_str()?, s_cur.offset())?
+                            let snum = match s_cur.opt_i64("stage_num")? {
+                                .Some(v) => {
+                                    let sv = v.to_i32()
+                                    if sv != key_snum {
+                                        fail std.json.Bad { at: s_cur.offset(), expected: "stage_num matching object key", found: .Missing }
+                                    }
+                                    sv
+                                },
+                                .None => key_snum,
+                            }
+                            for prev in stages.view_of() {
+                                if prev.stage_num == snum {
+                                    fail std.json.Bad { at: s_cur.offset(), expected: "unique stage_num", found: .Missing }
+                                }
+                            }
+                            let sname = opt_str_or(s_cur, "stage_name", "")?
+                            let pob_ws1: f64 = opt_f64_or(s_cur, "pob_ehp_ws1", 0.0)?
+                            let pob_ws2: f64 = opt_f64_or(s_cur, "pob_ehp_ws2", 0.0)?
+                            let pob_ehp_status_raw = opt_str_or(s_cur, "pob_ehp_status", "")?
+                            let pob_ver = opt_str_or(s_cur, "pob2_version", "")?
+                            let char_lv = 1i32
+                            let tier = sebbuild.poe_types.StageTier.Campaign
+                            match find_stage_spec(stage_specs.view_of(), snum) {
+                                .Some(sp) => {
+                                    char_lv = sp.char_lv
+                                    tier = sp.tier
+                                },
+                                .None => {},
+                            }
+                            let st = match s_cur.opt_field("state")? {
+                                .Some(st_c) => parse_build_state_json(st_c, build_id, class_name, char_lv)?,
+                                .None => fail std.json.Bad { at: s_cur.offset(), expected: "state object", found: .Missing },
+                            }
+                            let fallback_ms: f64 = compute_state_move_speed_pct(st)
+                            let fallback_iir: f64 = compute_state_item_rarity_pct(st)
+                            let (sim, violations, flashy_score, flashy_effects) = match s_cur.opt_field("sim_summary")? {
+                                .Some(sim_c) => parse_sim_summary(sim_c, fallback_ms, fallback_iir)?,
+                                .None => (
+                                    sebbuild.poe_types.SimResult {
+                                        legal: true, legality_errors: Vec.new<str>(),
+                                        boss_dps: 0.0, clear_dps: 0.0, exp_clear_dps: 0.0, objective: 0.0,
+                                        effective_pool: 0.0, sim_ehp_ws1: 0.0, sim_ehp_ws2: 0.0, sim_ehp_min: 0.0,
+                                        move_speed_pct: fallback_ms, item_rarity_pct: fallback_iir, spirit_total: 0.0, spirit_reserved: 0.0,
+                                        total_cost_div: 0.0, fun_score: 0.0, fun_criteria_met: 0i32,
+                                        boss_oom_events: 0i32, clear_oom_events: 0i32,
+                                        boss_timeline: empty_timeline(0.0),
+                                        clear_timeline: empty_timeline(0.0),
+                                        exp_timeline: empty_timeline(0.0),
+                                        def_ws1: empty_defense(0.0),
+                                        def_ws2: empty_defense(0.0),
+                                    },
+                                    Vec.new<str>(),
+                                    0.0f64,
+                                    Vec.new<str>(),
+                                ),
+                            }
+                            let oa_opt: Option<StageOptimalityMeta> = match s_cur.opt_field("optimality_audit")? {
+                                .Some(oa_c) => if oa_c.kind()? == .Object { .Some(parse_optimality_audit(oa_c)?) } else { .None },
+                                .None => .None,
+                            }
+                            let stage_pv_opt: Option<StagePobEhpVerified> = match s_cur.opt_field("pob_ehp_verified")? {
+                                .Some(pv_c) => if pv_c.kind()? == .Object { .Some(parse_stage_pob_ehp_verified(pv_c)?) } else { .None },
+                                .None => .None,
+                            }
+                            let pob_ehp_status = if !pob_ehp_status_raw.is_empty() {
+                                pob_ehp_status_raw
+                            } else {
+                                match stage_pv_opt {
+                                    .Some(pv) => if pv.passed { "verified" } else { "failed" },
+                                    .None => "",
+                                }
+                            }
+                            let benchmark: Option<sebbuild.poe_types.DamageBenchmark> = match s_cur.opt_field("observed_damage_benchmark")? {
+                                .Some(b) => .Some(sebbuild.poe_types.DamageBenchmark {
+                                    boss: opt_f64_or(b, "boss", 0.0)?,
+                                    clear: opt_f64_or(b, "clear", 0.0)?,
+                                    expedition: opt_f64_or(b, "expedition", 0.0)?,
+                                    samples: opt_i32_or(b, "samples", 0i32)?,
+                                }),
+                                .None => .None,
+                            }
+                            let starts: Option<sebbuild.poe_types.StartsBenchmark> = match s_cur.opt_field("all_starts_benchmark")? {
+                                .Some(b) => .Some(sebbuild.poe_types.StartsBenchmark {
+                                    best: sebbuild.poe_types.DamageBenchmark {
+                                        boss: opt_f64_or(b, "boss", 0.0)?,
+                                        clear: opt_f64_or(b, "clear", 0.0)?,
+                                        expedition: opt_f64_or(b, "expedition", 0.0)?,
+                                        samples: opt_i32_or(b, "samples", 0i32)?,
+                                    },
+                                    one_build_meets_all: opt_bool_or(b, "one_build_meets_all", false)?,
+                                }),
+                                .None => .None,
+                            }
+                            let pas_complete = match oa_opt { .Some(oa) => oa.passive_audit_complete, .None => false }
+                            let sup_complete = match oa_opt { .Some(oa) => oa.support_audit_complete, .None => false }
+                            let disc_complete = match oa_opt { .Some(oa) => oa.discrete_audit_complete, .None => false }
+                            let sup2_complete = match oa_opt { .Some(oa) => oa.support_2swap_audit_complete, .None => false }
+                            let is_local_opt = match oa_opt { .Some(oa) => oa.is_provably_local_optimum, .None => false }
+                            let chk_pas = match oa_opt { .Some(oa) => oa.checked_passive_1for1, .None => 0i32 }
+                            let chk_sup1 = match oa_opt { .Some(oa) => oa.checked_support_1swap, .None => 0i32 }
+                            let chk_sup2 = match oa_opt { .Some(oa) => oa.checked_support_2swap, .None => 0i32 }
+                            let chk_disc = match oa_opt { .Some(oa) => oa.checked_discrete, .None => 0i32 }
+                            let smeta = match s_cur.opt_field("search_metadata")? {
+                                .Some(md_c) => if md_c.kind()? == .Object {
+                                    StageSearchMeta {
+                                        mode: opt_str_or(md_c, "mode", cfg_mode)?,
+                                        seed: md_c.i64_or("seed", cfg.seed)?,
+                                        elapsed_s: opt_f64_or(md_c, "elapsed_s", 0.0)?,
+                                        selected_armour_archetype: opt_str_or(md_c, "selected_armour_archetype", "")?,
+                                        ws_point_cap: opt_i32_or(md_c, "ws_point_cap", 0i32)?,
+                                        respec_from_prev: opt_i32_or(md_c, "respec_from_prev", 0i32)?,
+                                    }
+                                } else {
+                                    StageSearchMeta { mode: cfg_mode.clone(), seed: cfg.seed, elapsed_s: 0.0, selected_armour_archetype: "", ws_point_cap: 0i32, respec_from_prev: 0i32 }
+                                },
+                                .None => StageSearchMeta { mode: cfg_mode.clone(), seed: cfg.seed, elapsed_s: 0.0, selected_armour_archetype: "", ws_point_cap: 0i32, respec_from_prev: 0i32 },
+                            }
+                            stages.push(sebbuild.poe_types.UnifiedStageResult {
+                                stage_num: snum,
+                                stage_name: sname,
+                                tier: tier,
+                                state: st,
+                                sim: sim,
+                                elapsed_s: smeta.elapsed_s,
+                                respec_from_prev: smeta.respec_from_prev,
+                                damage_benchmark: benchmark,
+                                starts_benchmark: starts,
+                                passive_audit_complete: pas_complete,
+                                support_audit_complete: sup_complete,
+                                pob_ehp_ws1: pob_ws1,
+                                pob_ehp_ws2: pob_ws2,
+                                checked_passive_1for1: chk_pas,
+                                checked_support_1swap: chk_sup1,
+                                checked_support_2swap: chk_sup2,
+                                checked_discrete: chk_disc,
+                                discrete_audit_complete: disc_complete,
+                                support_2swap_audit_complete: sup2_complete,
+                                is_provably_local_optimum: is_local_opt,
+                                selected_armour_archetype: smeta.selected_armour_archetype.clone(),
+                                ws_point_cap: smeta.ws_point_cap,
+                                pob_ehp_status: pob_ehp_status,
+                                search_limits_hit: match oa_opt { .Some(oa) => oa.search_limits_hit.clone(), .None => "" },
+                            })
+                            extras.push(StageExtraMeta {
+                                optimality_audit: oa_opt,
+                                search_metadata: smeta,
+                                pob2_version: pob_ver,
+                                violations: violations,
+                                flashy_score: flashy_score,
+                                flashy_effects: flashy_effects,
+                                pob_ehp_verified: stage_pv_opt,
+                            })
+                        },
+                        .None => break,
+                    }
+                }
+            }
+        },
+        .None => {},
+    }
+
+    // Sort stages and stage_extras in lockstep by ascending numeric stage_num.
+    let n_stages = stages.len()
+    if n_stages > 1u64 {
+        for i in 1u64..n_stages {
+            let key_sr = stages[i].clone()
+            let key_ex = extras[i].clone()
+            let j = i
+            while j > 0u64 && stages[j - 1u64].stage_num > key_sr.stage_num {
+                stages[j] = stages[j - 1u64].clone()
+                extras[j] = extras[j - 1u64].clone()
+                j = j - 1u64
+            }
+            stages[j] = key_sr
+            extras[j] = key_ex
+        }
+    }
+
+    // A partial file may not contain the predecessor. Preserve the saved
+    // value only then, and keep the two in-memory representations in sync.
+    for i in 1u64..n_stages {
+        if stages[i - 1u64].stage_num + 1i32 != stages[i].stage_num { continue }
+        let cost = transition_cost(stages[i - 1u64].state, stages[i].state)
+        stages[i].respec_from_prev = cost
+        extras[i].search_metadata.respec_from_prev = cost
+    }
+
+    LoadedResults {
+        results: sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: schema_ver,
+            build_id: build_id,
+            display_name: display_name,
+            class_name: class_name,
+            tree_root: tree_root,
+            config: cfg,
+            stages: stages,
+        },
+        allowed_ascendancies: allowed_asc,
+        allowed_weapon_classes: allowed_wpn,
+        dual_wield_allowed: dual_wield,
+        default_armour_archetypes: archs,
+        locale: locale,
+        export_locale: export_locale,
+        results_path: results_path,
+        export_dir: export_dir,
+        build_dir: build_dir,
+        config_mode: cfg_mode,
+        stage_specs: stage_specs,
+        stage_extras: extras,
+        pob_ehp_verification: pob_ehp_ver,
+    }
+}
+
+// Re-evaluated loader: parses JSON then refreshes each stage's SimResult via eval_fn.
+pub fn load_results_with_eval(
+    json_text: str,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+) -> LoadedResults fails { std.json.Bad } {
+    let loaded = load_results_raw(json_text)?
+    let n = loaded.results.stages.len()
+    for i in 0u64..n {
+        let fresh = eval_fn(loaded.results.stages[i].state)
+        loaded.results.stages[i].sim = fresh
+    }
+    loaded
+}
+
+pub fn load_results_file_raw(
+    path: str,
+) -> LoadedResults needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let text = std.sys.Fs.read_text(path)?
+    load_results_raw(text)?
+}
+
+pub fn serialize_results_json(loaded: LoadedResults) -> str {
+    let out = std.bytes.Bytes.with_capacity(65536u64)
+    let r = loaded.results
+    out.push_byte(123u8)
+    write_json_kv_sep(mut out, "schema_version", true); write_json_str(mut out, r.schema_version)
+    write_json_kv_sep(mut out, "build_id", false); write_json_str(mut out, r.build_id)
+    write_json_kv_sep(mut out, "display_name", false); write_json_str(mut out, r.display_name)
+    write_json_kv_sep(mut out, "class_name", false); write_json_str(mut out, r.class_name)
+    write_json_kv_sep(mut out, "tree_root", false); write_json_i32(mut out, r.tree_root)
+    write_json_kv_sep(mut out, "allowed_ascendancies", false); write_json_str_array(mut out, loaded.allowed_ascendancies.view_of())
+    write_json_kv_sep(mut out, "allowed_weapon_classes", false); write_json_str_array(mut out, loaded.allowed_weapon_classes.view_of())
+    write_json_kv_sep(mut out, "dual_wield_allowed", false); write_json_bool(mut out, loaded.dual_wield_allowed)
+    write_json_kv_sep(mut out, "default_armour_archetypes", false); write_json_str_array(mut out, loaded.default_armour_archetypes.view_of())
+    write_json_kv_sep(mut out, "locale", false); write_json_str(mut out, loaded.locale)
+    write_json_kv_sep(mut out, "export_locale", false); write_json_str(mut out, loaded.export_locale)
+    write_json_kv_sep(mut out, "results_path", false); write_json_str(mut out, loaded.results_path)
+    write_json_kv_sep(mut out, "export_dir", false); write_json_str(mut out, loaded.export_dir)
+    write_json_kv_sep(mut out, "build_dir", false); write_json_str(mut out, loaded.build_dir)
+    write_json_kv_sep(mut out, "stage_specs", false)
+    out.push_byte(91u8)
+    let nsp = loaded.stage_specs.len()
+    for i in 0u64..nsp {
+        if i > 0u64 { out.push_byte(44u8) }
+        write_stage_spec_into(mut out, loaded.stage_specs[i])
+    }
+    out.push_byte(93u8)
+    write_json_kv_sep(mut out, "config_summary", false)
+    write_config_summary_into(mut out, r.config, loaded.config_mode)
+    write_json_kv_sep(mut out, "pob_ehp_verification", false)
+    match loaded.pob_ehp_verification {
+        .Some(pv) => write_pob_ehp_verification_into(mut out, pv),
+        .None => out.push_str("{}"),
+    }
+    write_json_kv_sep(mut out, "stages", false)
+    out.push_byte(123u8)
+    let nst = r.stages.len()
+    for i in 0u64..nst {
+        if i > 0u64 { out.push_byte(44u8) }
+        let sr = r.stages[i]
+        let ex = if i < loaded.stage_extras.len() {
+            loaded.stage_extras[i].clone()
+        } else {
+            StageExtraMeta {
+                optimality_audit: .None,
+                search_metadata: StageSearchMeta {
+                    mode: loaded.config_mode.clone(),
+                    seed: r.config.seed,
+                    elapsed_s: sr.elapsed_s,
+                    selected_armour_archetype: sr.selected_armour_archetype.clone(),
+                    ws_point_cap: sr.ws_point_cap,
+                    respec_from_prev: sr.respec_from_prev,
+                },
+                pob2_version: "",
+                violations: sr.sim.legality_errors.clone(),
+                flashy_score: 0.0,
+                flashy_effects: Vec.new<str>(),
+                pob_ehp_verified: .None,
+            }
+        }
+        write_json_str(mut out, std.text.show<i32>(sr.stage_num))
+        out.push_byte(58u8)
+        out.push_byte(123u8)
+        write_json_kv_sep(mut out, "stage_num", true); write_json_i32(mut out, sr.stage_num)
+        write_json_kv_sep(mut out, "stage_name", false); write_json_str(mut out, sr.stage_name)
+        write_json_kv_sep(mut out, "state", false); write_build_state_into(mut out, sr.state)
+        write_json_kv_sep(mut out, "sim_summary", false); write_sim_summary_into(mut out, sr.state, sr.sim, ex)
+        let has_any_oa = sr.passive_audit_complete
+            || sr.support_audit_complete
+            || sr.discrete_audit_complete
+            || sr.support_2swap_audit_complete
+            || sr.is_provably_local_optimum
+            || sr.checked_passive_1for1 > 0i32
+            || sr.checked_support_1swap > 0i32
+            || sr.checked_support_2swap > 0i32
+            || sr.checked_discrete > 0i32
+            || r.config.run_optimality_audit
+        let synth_oa: Option<StageOptimalityMeta> = match ex.optimality_audit {
+            .Some(oa) => .Some(oa),
+            .None => {
+                if has_any_oa {
+                    .Some(StageOptimalityMeta {
+                        stage_name: sr.stage_name.clone(),
+                        baseline_score: sr.sim.objective,
+                        checked_passive_1for1: sr.checked_passive_1for1,
+                        checked_support_1swap: sr.checked_support_1swap,
+                        checked_support_2swap: sr.checked_support_2swap,
+                        checked_discrete: sr.checked_discrete,
+                        passive_audit_complete: sr.passive_audit_complete,
+                        support_audit_complete: sr.support_audit_complete,
+                        discrete_audit_complete: sr.discrete_audit_complete,
+                        support_2swap_audit_complete: sr.support_2swap_audit_complete,
+                        locked_node_count: 0i32,
+                        ws3_node_count: sr.state.ws3_nodes.len().to_i32(),
+                        is_provably_local_optimum: sr.is_provably_local_optimum,
+                        fast_mode: r.config.is_fast || ex.search_metadata.mode == "fast",
+                        search_limits_hit: sr.search_limits_hit.clone(),
+                    })
+                } else {
+                    .None
+                }
+            },
+        }
+        write_json_kv_sep(mut out, "optimality_audit", false)
+        match synth_oa {
+            .Some(oa) => write_optimality_audit_into(mut out, oa),
+            .None => out.push_str("null"),
+        }
+        let sel_arch = if !ex.search_metadata.selected_armour_archetype.is_empty() {
+            ex.search_metadata.selected_armour_archetype.clone()
+        } else {
+            sr.selected_armour_archetype.clone()
+        }
+        let ws_cap = if ex.search_metadata.ws_point_cap > 0i32 {
+            ex.search_metadata.ws_point_cap
+        } else {
+            sr.ws_point_cap
+        }
+        if sr.damage_benchmark is .Some(b) {
+            write_json_kv_sep(mut out, "observed_damage_benchmark", false)
+            out.push_byte(123u8)
+            write_json_kv_sep(mut out, "boss", true); write_json_f64(mut out, b.boss)
+            write_json_kv_sep(mut out, "clear", false); write_json_f64(mut out, b.clear)
+            write_json_kv_sep(mut out, "expedition", false); write_json_f64(mut out, b.expedition)
+            write_json_kv_sep(mut out, "samples", false); write_json_i32(mut out, b.samples)
+            out.push_byte(125u8)
+        }
+        if sr.starts_benchmark is .Some(s) {
+            write_json_kv_sep(mut out, "all_starts_benchmark", false)
+            out.push_byte(123u8)
+            write_json_kv_sep(mut out, "boss", true); write_json_f64(mut out, s.best.boss)
+            write_json_kv_sep(mut out, "clear", false); write_json_f64(mut out, s.best.clear)
+            write_json_kv_sep(mut out, "expedition", false); write_json_f64(mut out, s.best.expedition)
+            write_json_kv_sep(mut out, "samples", false); write_json_i32(mut out, s.best.samples)
+            write_json_kv_sep(mut out, "one_build_meets_all", false); write_json_bool(mut out, s.one_build_meets_all)
+            out.push_byte(125u8)
+        }
+        write_json_kv_sep(mut out, "search_metadata", false)
+        out.push_byte(123u8)
+        write_json_kv_sep(mut out, "mode", true); write_json_str(mut out, ex.search_metadata.mode)
+        write_json_kv_sep(mut out, "seed", false); write_json_i64(mut out, ex.search_metadata.seed)
+        write_json_kv_sep(mut out, "elapsed_s", false); write_json_f64(mut out, ex.search_metadata.elapsed_s)
+        write_json_kv_sep(mut out, "selected_armour_archetype", false); write_json_str(mut out, sel_arch)
+        write_json_kv_sep(mut out, "ws_point_cap", false); write_json_i32(mut out, ws_cap)
+        let cost = if i > 0u64 && r.stages[i - 1u64].stage_num + 1i32 == sr.stage_num {
+            transition_cost(r.stages[i - 1u64].state, sr.state)
+        } else { sr.respec_from_prev }
+        write_json_kv_sep(mut out, "respec_from_prev", false); write_json_i32(mut out, cost)
+        out.push_byte(125u8)
+        write_json_kv_sep(mut out, "pob_ehp_ws1", false); write_json_f64(mut out, sr.pob_ehp_ws1)
+        write_json_kv_sep(mut out, "pob_ehp_ws2", false); write_json_f64(mut out, sr.pob_ehp_ws2)
+        let pv_opt: Option<StagePobEhpVerified> = match ex.pob_ehp_verified {
+            .Some(pv) => .Some(pv),
+            .None => compute_stage_pob_ehp_verified(sr, loaded.stage_specs.view_of()),
+        }
+        let status_to_write = if !sr.pob_ehp_status.is_empty() {
+            sr.pob_ehp_status.clone()
+        } else {
+            match pv_opt {
+                .Some(pv) => if pv.passed { "verified" } else { "failed" },
+                .None => "skipped",
+            }
+        }
+        write_json_kv_sep(mut out, "pob_ehp_status", false); write_json_str(mut out, status_to_write)
+        match pv_opt {
+            .Some(pv) => {
+                write_json_kv_sep(mut out, "pob_ehp_verified", false)
+                write_stage_pob_ehp_verified_into(mut out, pv)
+            },
+            .None => {},
+        }
+        write_json_kv_sep(mut out, "pob2_version", false); write_json_str(mut out, ex.pob2_version)
+        out.push_byte(125u8)
+    }
+    out.push_byte(125u8)
+    out.push_byte(125u8)
+    out.to_str() ?? "{}"
+}
+
+pub fn serialize_unified_results(r: sebbuild.poe_types.UnifiedBuildResults) -> str {
+    let loaded = LoadedResults {
+        results: r.clone(),
+        allowed_ascendancies: Vec.new<str>(),
+        allowed_weapon_classes: Vec.new<str>(),
+        dual_wield_allowed: false,
+        default_armour_archetypes: Vec.new<str>(),
+        locale: "en",
+        export_locale: "en",
+        results_path: "",
+        export_dir: "",
+        build_dir: "",
+        config_mode: if r.config.is_fast { "fast" } else { "full" },
+        stage_specs: Vec.new<sebbuild.poe_types.StageSpec>(),
+        stage_extras: Vec.new<StageExtraMeta>(),
+    }
+    serialize_results_json(loaded)
+}
+
+pub fn serialize_results_json_with_spec(
+    r: sebbuild.poe_types.UnifiedBuildResults,
+    spec: sebbuild.poe_types.BuildSpec,
+) -> str {
+    let archs = Vec.new<str>()
+    if !spec.default_armour_archetype.is_empty() {
+        archs.push(spec.default_armour_archetype.clone())
+    }
+    let exp_loc = spec.export_locale.as_str()
+    let loaded = LoadedResults {
+        results: r.clone(),
+        allowed_ascendancies: spec.allowed_ascendancies.clone(),
+        allowed_weapon_classes: spec.allowed_weapon_classes.clone(),
+        dual_wield_allowed: spec.dual_wield_allowed,
+        default_armour_archetypes: archs,
+        locale: exp_loc.clone(),
+        export_locale: exp_loc,
+        results_path: "",
+        export_dir: spec.build_dir.clone(),
+        build_dir: spec.build_dir.clone(),
+        config_mode: if r.config.is_fast { "fast" } else { "full" },
+        stage_specs: spec.stages.clone(),
+        stage_extras: Vec.new<StageExtraMeta>(),
+    }
+    serialize_results_json(loaded)
+}
+
+fn cleanup_temp_file_strict(tmp: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    try {
+        std.sys.Fs.remove(tmp)?
+    } catch {
+        e => match e.kind {
+            .NotFound => {},
+            _ => fail e,
+        },
+    }
+}
+
+fn write_close_rename_temp_fd(
+    tmp: str,
+    dest: str,
+    move fd: std.os.Fd,
+    raw: [u8],
+) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let write_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.write_all(fd, raw)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    let close_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.close(move fd)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    if write_err is .Some(we) {
+        cleanup_temp_file_strict(tmp)?
+        fail we
+    }
+    if close_err is .Some(ce) {
+        cleanup_temp_file_strict(tmp)?
+        fail ce
+    }
+    let rename_err: Option<std.sys.IoError> = try {
+        std.sys.Fs.rename(tmp, dest)?
+        .None
+    } catch {
+        e => .Some(e),
+    }
+    if rename_err is .Some(re) {
+        cleanup_temp_file_strict(tmp)?
+        fail re
+    }
+}
+
+fn write_file_atomic(dest: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.bytes.of_str(content)
+    let (pid, seed) = std.sys.Fs.temp_seed(dest)
+    for attempt in 0u64..1024u64 {
+        let counter = seed + attempt
+        let candidate = "${dest}.tmp.${pid}.${counter}"
+        let opened: Result<std.os.Fd, std.sys.IoError> = try {
+            .Ok(std.sys.Fs.open(candidate, std.sys.OpenHow.CreateNew)?)
+        } catch {
+            e => .Err(e),
+        }
+        match opened {
+            .Ok(fd) => {
+                write_close_rename_temp_fd(candidate, dest, move fd, raw.view_of())?
+                return ()
+            }
+            .Err(e) => match e.kind {
+                .Exists => continue,
+                _ => fail e,
+            },
+        }
+    }
+    fail std.sys.IoError { kind: .Exists, path: dest.clone() }
+}
+
+pub fn save_results_file_with_spec(
+    path: str,
+    r: sebbuild.poe_types.UnifiedBuildResults,
+    spec: sebbuild.poe_types.BuildSpec,
+) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let text = serialize_results_json_with_spec(r, spec)
+    write_file_atomic(path, text)?
+}

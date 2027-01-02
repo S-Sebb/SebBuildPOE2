@@ -1,0 +1,583 @@
+// Skill gem slots, Lineage Limit-1, gemFamily exclusion, Spirit reservation legality
+// (including Lead me through Grace), and Limited-to-N augment / socketLimit validation.
+// Zero `std.Unsafe`, zero globals, pure Blood.
+namespace sebbuild.poe_validators
+
+// ---------------------------------------------------------------------------
+// 1. Skill Gem Slot Budget (9 base + Unset Rings + free ascendancy/item skills)
+// ---------------------------------------------------------------------------
+
+// PoB2 0.28 Modules/CalcSetup.lua:1026, and Data/Bases/ring.lua:97 for the Unset Ring.
+pub const BASE_SKILL_GEM_SLOTS: i32 = 9i32
+pub const ASCENDANCY_SKILL_MAX_LEVEL: i32 = 20i32
+pub const ASCENDANCY_SKILL_MAX_QUALITY: i32 = 0i32
+
+pub struct SkillSlotEntry {
+    pub name: str,
+    pub enabled: bool = true,
+    pub source: str = "",
+    pub is_granted_free: bool = false,
+    pub weapon_sets_mask: u8 = 3u8,
+}
+
+/// Check PoE2 1.0 skill gem slot cap: `BASE_SKILL_GEM_SLOTS + unset_ring_slots + extra_slots`.
+/// Ascendancy- and item-granted skills (`is_granted_free = true` or non-empty `source`) do not consume slots.
+pub fn validate_skill_gem_slot_budget(
+    skills: [SkillSlotEntry],
+    unset_ring_slots: i32,
+    extra_slots: i32,
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let bonus = (if unset_ring_slots > 0i32 { unset_ring_slots } else { 0i32 }) +
+                (if extra_slots > 0i32 { extra_slots } else { 0i32 })
+    let cap = BASE_SKILL_GEM_SLOTS + bonus
+    let used = 0i32
+    for sk in skills {
+        if !sk.enabled { continue }
+        if sk.is_granted_free { continue }
+        let src_norm = sebbuild.poe_types.norm_key(sk.source)
+        if src_norm == "ascendancy" || src_norm == "item" || src_norm == "weapon" || src_norm == "granted" {
+            continue
+        }
+        used = used + 1i32
+    }
+    if used > cap {
+        let b = sb_new()
+        sb_s(mut b, "Skill gem slots used (")
+        sb_i32(mut b, used)
+        sb_s(mut b, ") exceed cap ")
+        sb_i32(mut b, cap)
+        sb_s(mut b, " (base 9 + ")
+        sb_i32(mut b, bonus)
+        sb_s(mut b, " bonus)")
+        errors.push(sb_finish(b))
+    }
+    errors
+}
+
+// ---------------------------------------------------------------------------
+// 2. Lineage Limit-1 & gemFamily mutual exclusion per host
+// ---------------------------------------------------------------------------
+
+pub struct SupportGemSpec {
+    pub name: str,
+    pub category: str = "",
+    pub has_category: bool = false,
+    pub gem_families: Vec<str> = [],
+    pub is_lineage: bool = false,
+}
+
+pub struct SkillHostSpec {
+    pub name: str,
+    pub level: i32 = 20i32,
+    pub quality: i32 = 0i32,
+    pub supports: Vec<SupportGemSpec> = [],
+    pub is_ascendancy_granted: bool = false,
+    pub source: str = "",
+    pub enabled: bool = true,
+    pub uses_gemling_alt_quality: bool = false,
+}
+
+/// Strip trailing Roman numeral tier suffix (` I`, ` II`, ` III`, ` IV`, ` V`) for fallback family key.
+pub fn support_category_key(name: str, category: str, has_category: bool) -> str {
+    if has_category {
+        let c = sebbuild.poe_types.norm_key(category)
+        if c.len() > 0u64 {
+            return c
+        }
+    }
+    let norm = sebbuild.poe_types.norm_key(name)
+    let n = norm.len()
+    let cut = n
+    if n >= 4u64 && norm.byte(n - 4u64) == 32u8 && norm.byte(n - 3u64) == 105u8 && norm.byte(n - 2u64) == 105u8 && norm.byte(n - 1u64) == 105u8 {
+        cut = n - 4u64
+    } else if n >= 3u64 && norm.byte(n - 3u64) == 32u8 && norm.byte(n - 2u64) == 105u8 && (norm.byte(n - 1u64) == 105u8 || norm.byte(n - 1u64) == 118u8) {
+        cut = n - 3u64
+    } else if n >= 2u64 && norm.byte(n - 2u64) == 32u8 && (norm.byte(n - 1u64) == 105u8 || norm.byte(n - 1u64) == 118u8) {
+        cut = n - 2u64
+    }
+    if cut == n {
+        norm
+    } else {
+        let out = std.bytes.Bytes.with_capacity(cut)
+        for i in 0u64..cut {
+            out.push_byte(norm.byte(i))
+        }
+        out.to_str() ?? norm
+    }
+}
+
+pub fn is_unobtainable_lineage_1_0(name: str) -> bool {
+    let k = sebbuild.poe_types.norm_key(name)
+    k == "brutus' brain" ||
+    k == "catha's brilliance" ||
+    k == "atziri's call" ||
+    k == "dreamer's knell" ||
+    k == "styrn's anthem"
+}
+
+priv fn str_in_slice(needle: str, haystack: [str]) -> bool {
+    for h in haystack {
+        if sebbuild.poe_types.norm_key(h) == needle {
+            return true
+        }
+    }
+    false
+}
+
+/// Validate gem & support legality:
+/// - Ascendancy-granted skills capped at Lv20 / 0%Q
+/// - Non-Gemling altQualityStats rejection
+/// - Max `max_supports_per_host` (5) supports per host
+/// - Per-host `gemFamily` mutual exclusion (explicit `gem_families` or `category` or Roman-tier strip)
+/// - Lineage `Limit: max_lineage_count` (default 1) per distinct Lineage gem across enabled hosts
+/// - Reject unobtainable / DNT PoE2 1.0+ Lineage gems
+pub fn validate_gem_and_support_legality(
+    hosts: [SkillHostSpec],
+    is_gemling: bool,
+    extra_lineage_names: [str],
+    max_supports_per_host: i32,
+    max_lineage_count: i32,
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let lin_cap = if max_lineage_count >= 1i32 { max_lineage_count } else { 1i32 }
+    if max_lineage_count < 1i32 {
+        errors.push("max_lineage_count must be >= 1")
+        return errors
+    }
+    let lin_keys = Vec.new<str>()
+    let lin_counts = Vec.new<i32>()
+
+    for host in hosts {
+        if !host.enabled { continue }
+
+        if host.is_ascendancy_granted {
+            if host.level > ASCENDANCY_SKILL_MAX_LEVEL {
+                let b = sb_new()
+                sb_s(mut b, "Ascendancy-granted skill ")
+                sb_s(mut b, host.name)
+                sb_s(mut b, " level ")
+                sb_i32(mut b, host.level)
+                sb_s(mut b, " exceeds Lv")
+                sb_i32(mut b, ASCENDANCY_SKILL_MAX_LEVEL)
+                errors.push(sb_finish(b))
+            }
+            if host.quality != ASCENDANCY_SKILL_MAX_QUALITY {
+                let b = sb_new()
+                sb_s(mut b, "Ascendancy-granted skill ")
+                sb_s(mut b, host.name)
+                sb_s(mut b, " quality ")
+                sb_i32(mut b, host.quality)
+                sb_s(mut b, "% must be ")
+                sb_i32(mut b, ASCENDANCY_SKILL_MAX_QUALITY)
+                sb_s(mut b, "%")
+                errors.push(sb_finish(b))
+            }
+        }
+
+        if !is_gemling && host.uses_gemling_alt_quality {
+            let b = sb_new()
+            sb_s(mut b, "Skill ")
+            sb_s(mut b, host.name)
+            sb_s(mut b, " claims Gemling altQualityStats on a non-Gemling character")
+            errors.push(sb_finish(b))
+        }
+
+        if host.supports.len().to_i32() > max_supports_per_host {
+            let b = sb_new()
+            sb_s(mut b, "Skill ")
+            sb_s(mut b, host.name)
+            sb_s(mut b, " has ")
+            sb_u64(mut b, host.supports.len())
+            sb_s(mut b, " supports, exceeding max ")
+            sb_i32(mut b, max_supports_per_host)
+            errors.push(sb_finish(b))
+        }
+
+        let seen_fams = Vec.new<str>()
+        let seen_fam_holders = Vec.new<str>()
+
+        for sup in host.supports.view_of() {
+            let fams = Vec.new<str>()
+            if sup.gem_families.len() > 0u64 {
+                for raw_f in sup.gem_families.view_of() {
+                    let fk = sebbuild.poe_types.norm_key(raw_f)
+                    if fk.len() > 0u64 {
+                        fams.push(fk)
+                    }
+                }
+            } else {
+                fams.push(support_category_key(sup.name, sup.category, sup.has_category))
+            }
+
+            for fam in fams.view_of() {
+                let conflict_idx = -1i64
+                for fi in 0u64..seen_fams.len() {
+                    if seen_fams[fi] == fam {
+                        conflict_idx = fi.to_i64()
+                        break
+                    }
+                }
+                if conflict_idx >= 0i64 {
+                    let b = sb_new()
+                    sb_s(mut b, "Skill ")
+                    sb_s(mut b, host.name)
+                    sb_s(mut b, " sockets conflicting support family ")
+                    sb_s(mut b, fam)
+                    sb_s(mut b, ": ")
+                    sb_s(mut b, seen_fam_holders[conflict_idx.to_u64()])
+                    sb_s(mut b, " and ")
+                    sb_s(mut b, sup.name)
+                    errors.push(sb_finish(b))
+                } else {
+                    seen_fams.push(fam.clone())
+                    seen_fam_holders.push(sup.name.clone())
+                }
+            }
+
+            let sk = sebbuild.poe_types.norm_key(sup.name)
+            if is_unobtainable_lineage_1_0(sk) {
+                let b = sb_new()
+                sb_s(mut b, "Skill ")
+                sb_s(mut b, host.name)
+                sb_s(mut b, ": support ")
+                sb_s(mut b, sup.name)
+                sb_s(mut b, " is unobtainable in PoE2 1.0+")
+                errors.push(sb_finish(b))
+            }
+
+            let is_lin = sup.is_lineage || str_in_slice(sk, extra_lineage_names)
+            if is_lin {
+                let found_idx = -1i64
+                for li in 0u64..lin_keys.len() {
+                    if lin_keys[li] == sk {
+                        found_idx = li.to_i64()
+                        break
+                    }
+                }
+                let new_cnt = 1i32
+                if found_idx >= 0i64 {
+                    let ui = found_idx.to_u64()
+                    lin_counts[ui] = lin_counts[ui] + 1i32
+                    new_cnt = lin_counts[ui]
+                } else {
+                    lin_keys.push(sk)
+                    lin_counts.push(1i32)
+                }
+                if new_cnt > lin_cap {
+                    let b = sb_new()
+                    sb_s(mut b, "Lineage support ")
+                    sb_s(mut b, sup.name)
+                    sb_s(mut b, " exceeds max ")
+                    sb_i32(mut b, lin_cap)
+                    sb_s(mut b, " per character (count ")
+                    sb_i32(mut b, new_cnt)
+                    sb_s(mut b, ")")
+                    errors.push(sb_finish(b))
+                }
+            }
+        }
+    }
+    errors
+}
+
+// ---------------------------------------------------------------------------
+// 4. Limited-to-N Augments & PoE2 1.0 socketLimit hard caps
+// ---------------------------------------------------------------------------
+
+pub struct AugmentLimitEntry {
+    pub name: str,
+    pub limit: i32 = 1i32,
+    pub limit_group: str = "",
+}
+
+pub struct ItemAugmentSpec {
+    pub slot: str,
+    pub augments: Vec<str> = [],
+    pub item_class: str = "",
+    pub base_name: str = "",
+    pub is_bejewelled: bool = false,
+    pub max_sockets: i32 = -1i32,
+    pub allow_socket_override: bool = false,
+    pub weapon_sets_mask: u8 = 3u8,
+}
+
+pub fn normalize_item_class(item_class: str) -> str {
+    let k = sebbuild.poe_types.norm_key(item_class)
+    if k == "staves" { return "staff" }
+    if k == "quarterstaves" { return "quarterstaff" }
+    if k == "warstaves" { return "warstaff" }
+    if k == "foci" { return "focus" }
+    let n = k.len()
+    if n > 1u64 && k.byte(n - 1u64) == 115u8 && k != "gloves" && k != "boots" {
+        let out = std.bytes.Bytes.with_capacity(n - 1u64)
+        for i in 0u64..(n - 1u64) {
+            out.push_byte(k.byte(i))
+        }
+        let sing = out.to_str() ?? k
+        if lookup_exact_class_socket_limit(sing) >= 0i32 {
+            return sing
+        }
+    }
+    k
+}
+
+priv fn lookup_exact_class_socket_limit(k: str) -> i32 {
+    match k {
+        "two hand sword" | "two hand axe" | "two hand mace" | "bow" | "crossbow" |
+        "staff" | "quarterstaff" | "warstaff" | "talisman" | "trap" | "fishing rod" |
+        "body armour" => 4i32,
+        "one hand sword" | "one hand axe" | "one hand mace" | "claw" | "dagger" |
+        "flail" | "sceptre" | "spear" | "wand" | "helmet" | "gloves" | "glove" |
+        "boots" | "boot" | "shield" | "crest shield" | "targe" | "tower shield" |
+        "buckler" | "focus" => 3i32,
+        "amulet" | "ring" | "belt" | "quiver" | "charm" | "flask" | "mana flask" |
+        "life flask" | "jewel" | "prospero's coin" | "transcendent limb" => 0i32,
+        _ => -1i32,
+    }
+}
+
+/// Resolve PoE2 1.0 hard GGPK `socketLimit`: 4 (2H/Body), 3 (1H/Small Armour/Shield/Focus), 0 (Jewellery/etc.).
+pub fn lookup_base_socket_limit(item_class: str, slot: str) -> Option<i32> {
+    if item_class.len() > 0u64 {
+        let norm = normalize_item_class(item_class)
+        let lim = lookup_exact_class_socket_limit(norm)
+        if lim >= 0i32 {
+            return .Some(lim)
+        }
+    }
+    let sk = sebbuild.poe_types.norm_key(slot)
+    match sk {
+        "bodyarmour1" | "bodyarmour" | "body" => .Some(4i32),
+        "helm1" | "helmet" | "gloves1" | "gloves" | "boots1" | "boots" => .Some(3i32),
+        "amulet1" | "amulet" | "ring1" | "ring2" | "ring3" | "belt1" | "belt" => .Some(0i32),
+        _ => .None,
+    }
+}
+
+pub fn is_bejewelled_base(base_name: str, implicits: [str]) -> bool {
+    let bk = sebbuild.poe_types.norm_key(base_name)
+    if bk == "twilight longsword" || bk == "montante" || bk == "ornate longsword" || bk == "primordial blade" {
+        return true
+    }
+    for ln in implicits {
+        if sebbuild.poe_types.norm_key(ln) == "bejewelled" {
+            return true
+        }
+    }
+    false
+}
+
+/// Return `(ordinary_artificer_cap, corrupted_normal_base_cap, hard_socket_limit)`.
+/// Bejewelled bases always return `(0, 0, 0)`.
+pub fn get_augment_socket_caps(
+    item_class: str,
+    slot: str,
+    explicit_socket_override: i32,
+    base_name: str,
+    is_bejewelled: bool,
+) -> Option<(i32, i32, i32)> {
+    let empty_imp: [str; 0] = []
+    if is_bejewelled || is_bejewelled_base(base_name, empty_imp) {
+        return .Some((0i32, 0i32, 0i32))
+    }
+    let hard_opt = lookup_base_socket_limit(item_class, slot)
+    if explicit_socket_override > 0i32 {
+        let ov = explicit_socket_override
+        let norm_cls = normalize_item_class(item_class)
+        let grid_cap = match norm_cls {
+            "body armour" | "two hand sword" | "two hand axe" | "two hand mace" |
+            "bow" | "crossbow" | "staff" | "quarterstaff" | "warstaff" | "talisman" | "trap" => 6i32,
+            "helmet" | "gloves" | "glove" | "boots" | "boot" | "shield" |
+            "crest shield" | "targe" | "tower shield" | "buckler" | "focus" => 4i32,
+            "one hand sword" | "one hand axe" | "one hand mace" | "claw" | "dagger" |
+            "flail" | "sceptre" | "spear" | "wand" => 3i32,
+            _ => if ov > 1i32 { ov } else { 1i32 },
+        }
+        let max_g = if ov > grid_cap { ov } else { grid_cap }
+        let corrupted_ov = if ov < grid_cap {
+            if ov + 1i32 < max_g { ov + 1i32 } else { max_g }
+        } else {
+            ov
+        }
+        let hard_ov = if ov > corrupted_ov { ov } else { corrupted_ov }
+        return .Some((ov, corrupted_ov, hard_ov))
+    }
+    match hard_opt {
+        .None => .None,
+        .Some(hard_lim) => {
+            if hard_lim <= 0i32 {
+                .Some((0i32, 0i32, 0i32))
+            } else {
+                let ordinary = if hard_lim - 2i32 > 0i32 { hard_lim - 2i32 } else { 0i32 }
+                let corrupted_normal = if ordinary + 1i32 < hard_lim { ordinary + 1i32 } else { hard_lim }
+                .Some((ordinary, corrupted_normal, hard_lim))
+            }
+        }
+    }
+}
+
+priv fn canonical_augment_key(raw_name: str) -> str {
+    let trimmed = raw_name.trim()
+    let n = trimmed.len()
+    let cut = n
+    if n > 0u64 && trimmed.byte(n - 1u64) == 41u8 {
+        let i = n
+        while i > 0u64 {
+            i = i - 1u64
+            if trimmed.byte(i) == 40u8 {
+                cut = i
+                break
+            }
+        }
+    }
+    let slice_str = if cut == n {
+        trimmed.clone()
+    } else {
+        let buf = std.bytes.Bytes.with_capacity(cut)
+        for j in 0u64..cut {
+            buf.push_byte(trimmed.byte(j))
+        }
+        buf.to_str() ?? trimmed.clone()
+    }
+    sebbuild.poe_types.norm_key(slice_str)
+}
+
+/// Validate socket counts (4/3/0, Bejewelled 0) and `Limited to: N` augments (individual + shared groups).
+pub fn validate_limited_augments(
+    items: [ItemAugmentSpec],
+    weapon_sets: [u8],
+    limited_registry: [AugmentLimitEntry],
+) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let empty_imp: [str; 0] = []
+
+    // 1. Per-item socket-count legality
+    for item in items {
+        let base_lim_opt: Option<i32> = if item.is_bejewelled || is_bejewelled_base(item.base_name, empty_imp) {
+            .Some(0i32)
+        } else {
+            lookup_base_socket_limit(item.item_class, item.slot)
+        }
+
+        if item.max_sockets >= 0i32 {
+            match base_lim_opt {
+                .Some(base_lim) => {
+                    if !item.allow_socket_override && item.max_sockets > base_lim {
+                        let b = sb_new()
+                        sb_s(mut b, "Slot ")
+                        sb_s(mut b, item.slot)
+                        sb_s(mut b, ": max_sockets=")
+                        sb_i32(mut b, item.max_sockets)
+                        sb_s(mut b, " exceeds PoE2 1.0 base socketLimit ")
+                        sb_i32(mut b, base_lim)
+                        errors.push(sb_finish(b))
+                    }
+                }
+                .None => {}
+            }
+            if item.augments.len().to_i32() > item.max_sockets {
+                let b = sb_new()
+                sb_s(mut b, "Slot ")
+                sb_s(mut b, item.slot)
+                sb_s(mut b, ": ")
+                sb_u64(mut b, item.augments.len())
+                sb_s(mut b, " socketed augments exceed item max_sockets (")
+                sb_i32(mut b, item.max_sockets)
+                sb_s(mut b, ")")
+                errors.push(sb_finish(b))
+            }
+        } else {
+            match base_lim_opt {
+                .Some(base_lim) => {
+                    if item.augments.len().to_i32() > base_lim {
+                        let b = sb_new()
+                        sb_s(mut b, "Slot ")
+                        sb_s(mut b, item.slot)
+                        sb_s(mut b, ": ")
+                        sb_u64(mut b, item.augments.len())
+                        sb_s(mut b, " socketed augments exceed PoE2 1.0 base socketLimit ")
+                        sb_i32(mut b, base_lim)
+                        errors.push(sb_finish(b))
+                    }
+                }
+                .None => {}
+            }
+        }
+    }
+
+    // 2. Per-weapon-set Limited-to-N enforcement (individual + shared groups)
+    for ws in weapon_sets {
+        let bucket_keys = Vec.new<str>()
+        let bucket_limits = Vec.new<i32>()
+        let bucket_counts = Vec.new<i32>()
+        let bucket_is_group = Vec.new<bool>()
+
+        for item in items {
+            if !ws_in_mask(item.weapon_sets_mask, ws) { continue }
+            for raw_aug in item.augments.view_of() {
+                let key = canonical_augment_key(raw_aug)
+                let matched_idx = -1i64
+                for ri in 0u64..limited_registry.len() {
+                    if sebbuild.poe_types.norm_key(limited_registry[ri].name) == key {
+                        matched_idx = ri.to_i64()
+                        break
+                    }
+                }
+                if matched_idx < 0i64 { continue }
+                let entry = limited_registry[matched_idx.to_u64()]
+                let is_grp = entry.limit_group.len() > 0u64
+                let bkey = if is_grp {
+                    let bb = sb_new()
+                    sb_s(mut bb, "group:")
+                    sb_s(mut bb, sebbuild.poe_types.norm_key(entry.limit_group))
+                    sb_finish(bb)
+                } else {
+                    let bb = sb_new()
+                    sb_s(mut bb, "item:")
+                    sb_s(mut bb, key)
+                    sb_finish(bb)
+                }
+                let bi_found = -1i64
+                for bi in 0u64..bucket_keys.len() {
+                    if bucket_keys[bi] == bkey {
+                        bi_found = bi.to_i64()
+                        break
+                    }
+                }
+                if bi_found >= 0i64 {
+                    let ui = bi_found.to_u64()
+                    bucket_counts[ui] = bucket_counts[ui] + 1i32
+                } else {
+                    bucket_keys.push(bkey)
+                    bucket_limits.push(entry.limit)
+                    bucket_counts.push(1i32)
+                    bucket_is_group.push(is_grp)
+                }
+            }
+        }
+
+        for bi in 0u64..bucket_keys.len() {
+            let cnt = bucket_counts[bi]
+            let lim = bucket_limits[bi]
+            if cnt > lim {
+                let b = sb_new()
+                sb_s(mut b, "Weapon Set ")
+                sb_u8(mut b, ws)
+                sb_s(mut b, ": Limited to ")
+                sb_i32(mut b, lim)
+                if bucket_is_group[bi] {
+                    sb_s(mut b, " shared ")
+                } else {
+                    sb_s(mut b, " augment ")
+                }
+                sb_s(mut b, bucket_keys[bi])
+                sb_s(mut b, " exceeded (")
+                sb_i32(mut b, cnt)
+                sb_s(mut b, ")")
+                errors.push(sb_finish(b))
+            }
+        }
+    }
+    errors
+}

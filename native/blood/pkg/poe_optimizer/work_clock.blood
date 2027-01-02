@@ -1,0 +1,74 @@
+namespace sebbuild.poe_optimizer
+
+// The time of one stage run. A full search counts the simulation work on its
+// own meter, so its limits allow the same work on a busy machine as on an
+// idle one and never change the result. Meter 0, a stage on its own, is timed.
+@derive(Copy)
+pub struct StageTimer {
+    start_ns: u64,
+    meter: u64,
+    counted: bool,
+}
+
+fn clock_ns(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec) -> u64 {
+    if stage.meter == 0u64 { std.perf.now_ns() } else { world.meters.read(stage.meter) }
+}
+
+pub fn StageTimer.start(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec) -> StageTimer {
+    StageTimer { start_ns: clock_ns(world, stage), meter: stage.meter, counted: stage.meter != 0u64 }
+}
+
+/// Counts work even in a fast search, for a pass that could otherwise fill
+/// its time on every core.
+fn StageTimer.counted(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec) -> StageTimer {
+    StageTimer { start_ns: world.meters.read(stage.meter), meter: stage.meter, counted: true }
+}
+
+fn StageTimer.now_ns(t: StageTimer, world: sebbuild.poe_sim.WorldContext) -> u64 {
+    if t.counted { world.meters.read(t.meter) } else { std.perf.now_ns() }
+}
+
+pub fn timer_elapsed_ms(world: sebbuild.poe_sim.WorldContext, t: StageTimer) -> u64 {
+    (t.now_ns(world) - t.start_ns) / 1000000u64
+}
+
+pub fn remaining_stage_s(world: sebbuild.poe_sim.WorldContext, t0: StageTimer, deadline_ms: u64) -> f64 {
+    let el = timer_elapsed_ms(world, t0)
+    if el >= deadline_ms { 0.0 } else { (deadline_ms - el).to_f64() / 1000.0 }
+}
+
+// Workers only evaluate. They never read the time, and the total is complete
+// when they are done.
+// Evaluations differ widely in cost, so a free worker takes the next one
+// instead of owning a fixed share. Results keep the order of the items.
+fn meter_map<T: std.Shareable, U: std.Portable>(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, items: [T], f: |T| -> U from {},
+) -> Vec<U> needs { std.tasks.Tasks } {
+    world.meters.parallel(stage.meter, items.len())
+    let out = std.tasks.par_map_dynamic<T, U>(items, 1u64, f)
+    world.meters.serial(stage.meter)
+    out
+}
+
+// Enough for a stage that can be rescued at all. Five times as much only
+// makes the hopeless ones slower.
+const FAST_RESCUE_WORK_MS: u64 = 1000u64
+// The very last resort decides whether the stage has a playable build at all. Its own count
+// of evaluations usually ends it first.
+const LAST_RESCUE_WORK_MS: u64 = 10000u64
+
+// The simulation work the rescue steps of a stage may spend together.
+// Those walk large menus one build at a time, and no other limit sees them.
+@derive(Copy)
+struct WorkLimit {
+    timer: StageTimer,
+    limit_ms: u64,
+}
+
+fn WorkLimit.start(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, limit_ms: u64) -> WorkLimit {
+    WorkLimit { timer: StageTimer.counted(world, stage), limit_ms }
+}
+
+fn WorkLimit.spent(w: WorkLimit, world: sebbuild.poe_sim.WorldContext) -> bool {
+    timer_elapsed_ms(world, w.timer) >= w.limit_ms
+}

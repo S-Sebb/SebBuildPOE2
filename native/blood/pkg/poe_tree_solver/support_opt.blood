@@ -1,0 +1,663 @@
+// Exact 1-swap + 2-swap support gem optimizer, multi-skill fixed-point optimizer with
+// cross-skill Limit-1 Lineage transfer, and value-based skill-bar pruning.
+//
+//   - Non-Lineage multi-family supports (`family_count >= 2` or popcount across all 256 family bits > 1)
+//     that had 0 legal 1-swaps are ALWAYS included in Phase 2 `top_set` so simultaneous 2-swaps can discover them!
+//   - Accurate `eval_count` accounting: counts ONLY uncached evaluations with zero double-counting.
+//   - Explicit `EvalStatus { Ok(f64), Illegal, Timeout }`: timeouts NEVER poison the combo cache!
+namespace sebbuild.poe_tree_solver
+
+@derive(Copy, Eq)
+pub struct SupportCandidate {
+    pub id: u16,
+    pub family_mask: u64,
+    pub fam_mask_hi: u64 = 0u64,
+    pub fam_mask_w2: u64 = 0u64,
+    pub fam_mask_w3: u64 = 0u64,
+    pub family_count: u8 = 0u8,
+    pub lineage_id: u16 = 0u16,
+    pub is_lineage: bool = false,
+    pub obtainable: bool = true,
+    pub tier: u8 = 1u8,
+    pub min_level: u8 = 1u8,
+    pub req_level: u8 = 1u8,
+    pub compat_mask: u64 = 1u64,
+    pub cost_div: f64 = 0.0,
+}
+
+pub fn SupportCandidate.is_multi_family(c: SupportCandidate) -> bool {
+    if c.family_count >= 2u8 {
+        return true
+    }
+    let total = sebbuild.poe_types.popcount_u64(c.family_mask)
+        + sebbuild.poe_types.popcount_u64(c.fam_mask_hi)
+        + sebbuild.poe_types.popcount_u64(c.fam_mask_w2)
+        + sebbuild.poe_types.popcount_u64(c.fam_mask_w3)
+    total > 1u64
+}
+
+@derive(Copy)
+pub struct SkillSupportConfig {
+    pub max_sockets: i32 = 5i32,
+    pub min_sockets: i32 = 0i32,
+    pub enable_2swap: bool = true,
+    pub two_swap_top_m: i32 = 16i32,
+    pub max_rounds: i32 = 8i32,
+    pub tol: f64 = 1e-6,
+    pub allow_drop: bool = false,
+    pub allow_unobtainable: bool = false,
+}
+
+pub struct SupportSearchResult {
+    pub supports: Vec<u16>,
+    pub score: f64,
+    pub rounds: i32 = 0i32,
+    pub evals: i32 = 0i32,
+    pub swaps_1: i32 = 0i32,
+    pub swaps_2: i32 = 0i32,
+    pub timeouts: i32 = 0i32,
+    pub converged: bool = false,
+}
+
+priv fn find_cand_idx(catalog: [SupportCandidate], sup_id: u16) -> Option<u64> {
+    // GemDB is dense. Sparse solver callers still use the lookup below.
+    let idx = sup_id.to_u64()
+    if idx < catalog.len() && catalog[idx].id == sup_id { return .Some(idx) }
+    for i in 0u64..catalog.len() {
+        if catalog[i].id == sup_id {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn contains_u16(xs: [u16], v: u16) -> bool {
+    for x in xs {
+        if x == v { return true }
+    }
+    false
+}
+
+priv fn sort_u16_asc(mut v: Vec<u16>) {
+    let n = v.len()
+    for i in 1u64..n {
+        let key = v[i]
+        let j = i
+        while j > 0u64 && v[j - 1u64] > key {
+            v[j] = v[j - 1u64]
+            j = j - 1u64
+        }
+        v[j] = key
+    }
+}
+
+priv fn combo_hash_u16(sorted_ids: [u16]) -> u64 {
+    let h: u64 = 0xCBF29CE484222325u64
+    for x in sorted_ids {
+        h = std.u64.wrapping_mul(h ^ x.to_u64(), 0x100000001B3u64)
+    }
+    splitmix64(h)
+}
+
+priv fn slice_eq_u16(a: [u16], b: [u16]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0u64..a.len() {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+priv struct ComboCacheEntry {
+    key: Vec<u16>,
+    status: EvalStatus,
+}
+
+priv struct SupportComboCache {
+    buckets: Map<u64, Vec<ComboCacheEntry>>,
+    eval_count: i32,
+    timeouts: i32,
+}
+
+priv fn SupportComboCache.new() -> SupportComboCache {
+    SupportComboCache {
+        buckets: Map.new<u64, Vec<ComboCacheEntry>>(),
+        eval_count: 0i32,
+        timeouts: 0i32,
+    }
+}
+
+priv fn SupportComboCache.lookup(c: SupportComboCache, sorted_key: [u16]) -> Option<EvalStatus> {
+    let h = combo_hash_u16(sorted_key)
+    if c.buckets.get_view(h) is .Some(b) {
+        for i in 0u64..b.len() {
+            if slice_eq_u16(b[i].key.view_of(), sorted_key) {
+                return .Some(b[i].status)
+            }
+        }
+    }
+    .None
+}
+
+// Never caches EvalStatus.Timeout!
+priv fn SupportComboCache.store(mut c: SupportComboCache, sorted_key: [u16], status: EvalStatus) {
+    if status.is_timeout() {
+        c.timeouts = c.timeouts + 1i32
+        return
+    }
+    let h = combo_hash_u16(sorted_key)
+    let key_vec = Vec.with_capacity<u16>(sorted_key.len())
+    for x in sorted_key { key_vec.push(x) }
+    if c.buckets.index_of_opt(h) is .Some(bi) {
+        c.buckets.with_value_mut(bi) { mut vec =>
+            let found = for i in 0u64..vec.len() {
+                if slice_eq_u16(vec[i].key.view_of(), sorted_key) {
+                    vec[i].status = status
+                    break true
+                }
+            } else {
+                false
+            }
+            if !found {
+                vec.push(ComboCacheEntry { key: key_vec.clone(), status })
+            }
+        }
+    } else {
+        let v = Vec.new<ComboCacheEntry>()
+        v.push(ComboCacheEntry { key: key_vec, status })
+        let _ = c.buckets.put(h, v)
+    }
+}
+
+priv fn cache_support_batch(
+    mut cache: SupportComboCache,
+    combos: [Vec<u16>],
+    start: u64,
+    end: u64,
+    eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
+) -> bool {
+    let pending = Vec.new<Vec<u16>>()
+    for i in start..end {
+        let key = combos[i].clone()
+        sort_u16_asc(mut key)
+        if cache.lookup(key.view_of()) is .None { pending.push(combos[i].clone()) }
+    }
+    if !pending.is_empty() {
+        let scores = eval_batch(pending.view_of())
+        if scores.len() != pending.len() { return false }
+        for i in 0u64..pending.len() {
+            let key = pending[i].clone()
+            sort_u16_asc(mut key)
+            cache.store(key.view_of(), scores[i])
+            cache.eval_count = cache.eval_count + 1i32
+        }
+    }
+    true
+}
+
+priv fn eval_combo_cached(
+    mut cache: SupportComboCache,
+    combo: [u16],
+    eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
+) -> EvalStatus {
+    let key = Vec.with_capacity<u16>(combo.len())
+    for x in combo { key.push(x) }
+    sort_u16_asc(mut key)
+    if cache.lookup(key.view_of()) is .Some(st) {
+        return st
+    }
+    cache.eval_count = cache.eval_count + 1i32
+    let ordered = Vec.with_capacity<u16>(combo.len())
+    for id in combo { ordered.push(id) }
+    let statuses = eval_batch([ordered])
+    let st: EvalStatus = if statuses.len() == 1u64 { statuses[0u64] } else { .Timeout }
+    cache.store(key.view_of(), st)
+    st
+}
+
+pub fn is_support_combo_legal(
+    catalog: [SupportCandidate],
+    sups: [u16],
+    locked_ids: [u16],
+    used_lineage_elsewhere: [u16],
+    allow_unobtainable: bool,
+) -> bool {
+    // Check uniqueness.
+    for i in 0u64..sups.len() {
+        for j in (i + 1u64)..sups.len() {
+            if sups[i] == sups[j] { return false }
+        }
+    }
+    // Check locked supports present.
+    for lk in locked_ids {
+        if !contains_u16(sups, lk) { return false }
+    }
+    // Check O(1) 256-bit family bitmask exclusivity & Limit-1 Lineage uniqueness.
+    let used_fam_w0: u64 = 0u64
+    let used_fam_w1: u64 = 0u64
+    let used_fam_w2: u64 = 0u64
+    let used_fam_w3: u64 = 0u64
+    let seen_lin = Vec.new<u16>()
+    for sid in sups {
+        let .Some(ci) = find_cand_idx(catalog, sid) else {
+            return false
+        }
+        let c = catalog[ci]
+        if !allow_unobtainable && !c.obtainable {
+            return false
+        }
+        if c.is_lineage && c.lineage_id != 0u16 {
+            if contains_u16(used_lineage_elsewhere, c.lineage_id) { return false }
+            if contains_u16(seen_lin.view_of(), c.lineage_id) { return false }
+            seen_lin.push(c.lineage_id)
+        }
+        if (used_fam_w0 & c.family_mask) != 0u64
+            || (used_fam_w1 & c.fam_mask_hi) != 0u64
+            || (used_fam_w2 & c.fam_mask_w2) != 0u64
+            || (used_fam_w3 & c.fam_mask_w3) != 0u64
+        {
+            return false
+        }
+        used_fam_w0 = used_fam_w0 | c.family_mask
+        used_fam_w1 = used_fam_w1 | c.fam_mask_hi
+        used_fam_w2 = used_fam_w2 | c.fam_mask_w2
+        used_fam_w3 = used_fam_w3 | c.fam_mask_w3
+    }
+    true
+}
+
+priv fn beats_support_score(
+    cand_len: i32,
+    cand_sc: f64,
+    ref_len: i32,
+    ref_sc: f64,
+    ref_has_unob: bool,
+    min_sockets: i32,
+    margin: f64,
+) -> bool {
+    if ref_has_unob { return true }
+    let c_sat = if cand_len < min_sockets { cand_len } else { min_sockets }
+    let r_sat = if ref_len < min_sockets { ref_len } else { min_sockets }
+    if c_sat != r_sat { return c_sat > r_sat }
+    cand_sc > ref_sc + margin
+}
+
+pub fn optimize_skill_supports_2swap(
+    catalog: [SupportCandidate],
+    initial_supports: [u16],
+    candidate_pool: [u16],
+    locked_ids: [u16],
+    used_lineage_elsewhere: [u16],
+    cfg: SkillSupportConfig,
+    eval_fn: ([u16]) -> EvalStatus,
+) -> Option<SupportSearchResult> {
+    optimize_skill_supports_2swap_batch(catalog, initial_supports, candidate_pool, locked_ids, used_lineage_elsewhere, cfg,
+        { combos =>
+            let out = Vec.with_capacity<EvalStatus>(combos.len())
+            for combo in combos { out.push(eval_fn(combo.view_of())) }
+            out
+        },
+    )
+}
+
+pub fn optimize_skill_supports_2swap_batch(
+    catalog: [SupportCandidate],
+    initial_supports: [u16],
+    candidate_pool: [u16],
+    locked_ids: [u16],
+    used_lineage_elsewhere: [u16],
+    cfg: SkillSupportConfig,
+    eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
+) -> Option<SupportSearchResult> {
+    optimize_skill_supports_2swap_verified(catalog, initial_supports, candidate_pool, locked_ids,
+        used_lineage_elsewhere, cfg, eval_batch, { _ids, _next => true })
+}
+
+// The scored combinations that beat the current links. `accept` gets them with
+// its first question of a batch, so it can prepare its answers side by side.
+priv fn contenders(cache: SupportComboCache, batch: [Vec<u16>], beats: (i32, f64) -> bool) -> Vec<Vec<u16>> {
+    let out = Vec.new<Vec<u16>>()
+    for ids in batch {
+        let key = ids.clone()
+        sort_u16_asc(mut key)
+        if cache.lookup(key.view_of()) is .Some(.Ok(sc)) { if beats(ids.len().to_i32(), sc) { out.push(ids.clone()) } }
+    }
+    out
+}
+
+// Retain the complete one-swap ranking for pair generation even when a
+// higher-fidelity evaluation rejects a provisional winner.
+pub fn optimize_skill_supports_2swap_verified(
+    catalog: [SupportCandidate],
+    initial_supports: [u16],
+    candidate_pool: [u16],
+    locked_ids: [u16],
+    used_lineage_elsewhere: [u16],
+    cfg: SkillSupportConfig,
+    eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
+    accept: ([u16], [Vec<u16>]) -> bool,
+) -> Option<SupportSearchResult> {
+    // Deduplicate pool preserving order.
+    let pool = Vec.new<u16>()
+    for id in candidate_pool {
+        if !contains_u16(pool.view_of(), id) {
+            pool.push(id)
+        }
+    }
+    let cur = Vec.with_capacity<u16>(initial_supports.len())
+    for id in initial_supports { cur.push(id) }
+
+    let cur_has_unob = false
+    if !cfg.allow_unobtainable {
+        for sid in cur.view_of() {
+            if find_cand_idx(catalog, sid) is .Some(ci) {
+                if !catalog[ci].obtainable { cur_has_unob = true }
+            }
+        }
+    }
+
+    let cache = SupportComboCache.new()
+    let cur_score: f64 = SOLVER_NEG_INF
+    if cur_has_unob {
+        let repaired = Vec.new<u16>()
+        for sid in cur.view_of() {
+            if find_cand_idx(catalog, sid) is .Some(ci) {
+                if catalog[ci].obtainable { repaired.push(sid) }
+            }
+        }
+        let rep_st = eval_combo_cached(mut cache, repaired.view_of(), eval_batch)
+        match rep_st {
+            .Ok(sc) => {
+                cur = repaired
+                cur_score = sc
+                cur_has_unob = false
+            },
+            .Timeout => return .None,
+            .Illegal => {
+                let _base_st = eval_combo_cached(mut cache, cur.view_of(), eval_batch)
+                cur_score = SOLVER_NEG_INF
+            },
+        }
+    } else {
+        let base_st = eval_combo_cached(mut cache, cur.view_of(), eval_batch)
+        match base_st {
+            .Ok(sc) => { cur_score = sc },
+            .Timeout => return .None,
+            .Illegal => return .None,
+        }
+    }
+
+    let swaps_1: i32 = 0i32
+    let swaps_2: i32 = 0i32
+    let rounds: i32 = 0i32
+    let converged = false
+
+    for _r in 0i32..cfg.max_rounds {
+        rounds = rounds + 1i32
+        let mutable_idxs = Vec.new<u64>()
+        for i in 0u64..cur.len() {
+            if !contains_u16(locked_ids, cur[i]) {
+                mutable_idxs.push(i)
+            }
+        }
+
+        // Track per-pool-index best 1-swap score AND whether ANY legal 1-swap existed.
+        let pool_best_sc = Vec.filled<f64>(pool.len(), -1e18)
+        let pool_had_legal_1swap = Vec.filled<u8>(pool.len(), 0u8)
+
+        let best_1_ok = false
+        let best_1_sc: f64 = cur_score
+        let best_1_vec = Vec.new<u16>()
+
+        // Enumerate replacements first and additions last. All candidates
+        // use the same baseline until the entire one-swap pass ends.
+        let singles = Vec.new<Vec<u16>>()
+        let pool_indices = Vec.new<u64>()
+        let targets = mutable_idxs.clone()
+        if cur.len().to_i32() < cfg.max_sockets { targets.push(cur.len()) }
+        for mi in targets.view_of() {
+            for pi in 0u64..pool.len() {
+                let add_id = pool[pi]
+                if contains_u16(cur.view_of(), add_id) { continue }
+                let nxt = cur.clone()
+                if mi == cur.len() { nxt.push(add_id) } else { nxt[mi] = add_id }
+                if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) { continue }
+                pool_indices.push(pi)
+                singles.push(nxt)
+            }
+        }
+        let offset = 0u64
+        while offset < singles.len() {
+            let stop = std.num.min(offset + 64u64, singles.len())
+            if !cache_support_batch(mut cache, singles.view_of(), offset, stop, eval_batch) { return .None }
+            let asked = false
+            for i in offset..stop {
+                let pi = pool_indices[i]
+                let nxt = singles[i]
+                let key = nxt.clone()
+                sort_u16_asc(mut key)
+                if cache.lookup(key.view_of()) is .Some(.Ok(sc)) {
+                    // Family compatibility alone is insufficient. The simulator
+                    // can still reject every single replacement on this host.
+                    pool_had_legal_1swap[pi] = 1u8
+                    if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
+                    if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                        && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0)) {
+                        let next = if asked { [] } else {
+                            contenders(cache, singles.view_of()[offset..stop], { n, v => beats_support_score(n, v, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol) })
+                        }
+                        asked = true
+                        if accept(nxt.view_of(), next.view_of()) {
+                            best_1_ok = true
+                            best_1_sc = sc
+                            best_1_vec = nxt.clone()
+                        }
+                    }
+                }
+            }
+            if cache.timeouts > 0i32 { break }
+            offset = stop
+        }
+
+        // Phase 1c: optional drop.
+        if cfg.allow_drop && cur.len().to_i32() > cfg.min_sockets {
+            for mi in mutable_idxs.view_of() {
+                let nxt = Vec.with_capacity<u16>(cur.len() - 1u64)
+                for j in 0u64..cur.len() {
+                    if j != mi { nxt.push(cur[j]) }
+                }
+                if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                    continue
+                }
+                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_batch)
+                if st is .Ok(sc) {
+                    if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                        && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
+                        && accept(nxt.view_of(), [])
+                    {
+                        best_1_ok = true
+                        best_1_sc = sc
+                        best_1_vec = nxt
+                    }
+                }
+            }
+        }
+
+        if !best_1_ok && cache.timeouts > 0i32 { break }
+        if best_1_ok {
+            cur = best_1_vec
+            cur_score = best_1_sc
+            cur_has_unob = false
+            swaps_1 = swaps_1 + 1i32
+            continue
+        }
+
+        // Phase 2: Exact 2-swap!
+        let can_2swap = mutable_idxs.len() >= 2u64
+        let can_2add = cur.len().to_i32() + 2i32 <= cfg.max_sockets
+        let can_1d2a = cur.len().to_i32() + 1i32 <= cfg.max_sockets && mutable_idxs.len() >= 1u64
+        if !cfg.enable_2swap || !(can_2swap || can_2add || can_1d2a) {
+            converged = !cur_has_unob && cur.len().to_i32() >= cfg.min_sockets
+            break
+        }
+
+        // Rank available candidates by best 1-swap score desc, id asc.
+        let avail_pi = Vec.new<u64>()
+        for pi in 0u64..pool.len() {
+            if !contains_u16(cur.view_of(), pool[pi]) {
+                avail_pi.push(pi)
+            }
+        }
+        for i in 1u64..avail_pi.len() {
+            let api = avail_pi[i]
+            let asc = pool_best_sc[api]
+            let aid = pool[api]
+            let j = i
+            while j > 0u64 {
+                let bpi = avail_pi[j - 1u64]
+                let bsc = pool_best_sc[bpi]
+                let bid = pool[bpi]
+                if bsc < asc || (bsc == asc && bid > aid) {
+                    avail_pi[j] = bpi
+                    j = j - 1u64
+                } else {
+                    break
+                }
+            }
+            avail_pi[j] = api
+        }
+
+        let top_m: u64 = if cfg.two_swap_top_m > 2i32 { cfg.two_swap_top_m.to_u64() } else { 2u64 }
+        let top_cap = std.num.min(avail_pi.len(), top_m)
+        let top_set = Vec.new<u16>()
+        for i in 0u64..top_cap {
+            top_set.push(pool[avail_pi[i]])
+        }
+        // Always include:
+        //   (a) ALL Lineage supports in avail_pi, AND
+        //   (b) ALL non-Lineage multi-family supports that had 0 legal 1-swaps!
+        for pi in avail_pi {
+            let sid = pool[pi]
+            if contains_u16(top_set.view_of(), sid) { continue }
+            if find_cand_idx(catalog, sid) is .Some(ci) {
+                let c = catalog[ci]
+                let is_untested_multi = !c.is_lineage && c.is_multi_family() && pool_had_legal_1swap[pi] == 0u8
+                if c.is_lineage || is_untested_multi {
+                    top_set.push(sid)
+                }
+            }
+        }
+
+        let best_2_ok = false
+        let best_2_sc: f64 = cur_score
+        let best_2_vec = Vec.new<u16>()
+
+        let pairs = Vec.new<Vec<u16>>()
+        // 2a: Simultaneous 2-slot replace
+        if can_2swap {
+            for ai in 0u64..mutable_idxs.len() {
+                for aj in (ai + 1u64)..mutable_idxs.len() {
+                    let slot_i = mutable_idxs[ai]
+                    let slot_j = mutable_idxs[aj]
+                    for ti in 0u64..top_set.len() {
+                        for tj in (ti + 1u64)..top_set.len() {
+                            let nxt = cur.clone()
+                            nxt[slot_i] = top_set[ti]
+                            nxt[slot_j] = top_set[tj]
+                            if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                                continue
+                            }
+                            pairs.push(nxt)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2b: 2-add into empty sockets
+        if can_2add {
+            for ti in 0u64..top_set.len() {
+                for tj in (ti + 1u64)..top_set.len() {
+                    let nxt = cur.clone()
+                    nxt.push(top_set[ti])
+                    nxt.push(top_set[tj])
+                    if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                        continue
+                    }
+                    pairs.push(nxt)
+                }
+            }
+        }
+
+        // 2c: 1-drop + 2-add when 1 empty socket exists
+        if can_1d2a {
+            for mi in mutable_idxs.view_of() {
+                for ti in 0u64..top_set.len() {
+                    for tj in (ti + 1u64)..top_set.len() {
+                        let nxt = Vec.with_capacity<u16>(cur.len() + 1u64)
+                        for k in 0u64..cur.len() {
+                            if k != mi { nxt.push(cur[k]) }
+                        }
+                        nxt.push(top_set[ti])
+                        nxt.push(top_set[tj])
+                        if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
+                            continue
+                        }
+                        pairs.push(nxt)
+                    }
+                }
+            }
+        }
+
+        // Scores are independent within this round. Bound temporary build states
+        // and reduce in enumeration order to preserve deterministic tie breaks.
+        let start = 0u64
+        while start < pairs.len() {
+            let end = std.num.min(start + 64u64, pairs.len())
+            if !cache_support_batch(mut cache, pairs.view_of(), start, end, eval_batch) { return .None }
+            let asked = false
+            for i in start..end {
+                let nxt = pairs[i]
+                let key = nxt.clone()
+                sort_u16_asc(mut key)
+                if cache.lookup(key.view_of()) is .Some(.Ok(sc)) {
+                    if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                        && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0)) {
+                        let next = if asked { [] } else {
+                            contenders(cache, pairs.view_of()[start..end], { n, v => beats_support_score(n, v, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol) })
+                        }
+                        asked = true
+                        if accept(nxt.view_of(), next.view_of()) {
+                            best_2_ok = true
+                            best_2_sc = sc
+                            best_2_vec = nxt.clone()
+                        }
+                    }
+                }
+            }
+            if cache.timeouts > 0i32 { break }
+            start = end
+        }
+
+        if best_2_ok {
+            cur = best_2_vec
+            cur_score = best_2_sc
+            cur_has_unob = false
+            swaps_2 = swaps_2 + 1i32
+            continue
+        }
+
+        converged = !cur_has_unob && cur.len().to_i32() >= cfg.min_sockets
+        break
+    }
+
+    .Some(SupportSearchResult {
+        supports: cur,
+        score: cur_score,
+        rounds,
+        evals: cache.eval_count,
+        swaps_1,
+        swaps_2,
+        timeouts: cache.timeouts,
+        converged: converged && cache.timeouts == 0i32,
+    })
+}

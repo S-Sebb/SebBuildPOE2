@@ -1,0 +1,955 @@
+// Flux resistance swapping, Desecrated -> Essence -> Corrupted implicit layering,
+// and PoE2 1.0+ GGPK Flask/Charm synthesis in pure Blood.
+//
+// Fixes carried over cleanly into pure Blood:
+// - `synthesize_flux_res_swap` enforces `validate_rare_item_policy` AND
+//   strictly disallows silent tier upgrades in fallback (candidate tier must be >= old tier).
+// - Filters `spawnable == false` upgraded corrupted implicits & desecrated mods.
+// - Enforces Desecrated -> Essence -> Corrupted ordering so premature corruption never
+//   locks out Desecration or Essence crafts.
+namespace sebbuild.poe_gear_synth
+
+// ---------------------------------------------------------------------------
+// 1. Expedition Flux Resistance Swapping
+// ---------------------------------------------------------------------------
+
+@derive(Copy, Eq, Show)
+pub enum FluxRes {
+    Fire,
+    Cold,
+    Light,
+    Chaos,
+}
+
+pub fn FluxRes.label(r: FluxRes) -> str {
+    match r {
+        .Fire => "Fire Resistance",
+        .Cold => "Cold Resistance",
+        .Light => "Lightning Resistance",
+        .Chaos => "Chaos Resistance",
+    }
+}
+
+pub fn FluxRes.family(r: FluxRes) -> str {
+    match r {
+        .Fire => "FireResistance",
+        .Cold => "ColdResistance",
+        .Light => "LightningResistance",
+        .Chaos => "ChaosResistance",
+    }
+}
+
+pub fn FluxRes.flux_name(r: FluxRes) -> str {
+    match r {
+        .Fire => "Blazing Flux",
+        .Cold => "Chilling Flux",
+        .Light => "Crackling Flux",
+        .Chaos => "Void Flux",
+    }
+}
+
+priv fn str_contains(hay: str, needle: str) -> bool {
+    let hn = hay.len()
+    let nn = needle.len()
+    if nn == 0u64 { return true }
+    if nn > hn { return false }
+    let limit = hn - nn + 1u64
+    for i in 0u64..limit {
+        let ok = for j in 0u64..nn {
+            if hay.byte(i + j) != needle.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if ok { return true }
+    }
+    false
+}
+
+priv fn str_replace_once(hay: str, old_s: str, new_s: str) -> str {
+    let hn = hay.len()
+    let on = old_s.len()
+    if on == 0u64 || on > hn { return hay.clone() }
+    let limit = hn - on + 1u64
+    for i in 0u64..limit {
+        let ok = for j in 0u64..on {
+            if hay.byte(i + j) != old_s.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if ok {
+            let out = std.bytes.Bytes.with_capacity(hn + new_s.len())
+            for k in 0u64..i { out.push_byte(hay.byte(k)) }
+            out.push_str(new_s)
+            for k in (i + on)..hn { out.push_byte(hay.byte(k)) }
+            return out.to_str() ?? hay.clone()
+        }
+    }
+    hay.clone()
+}
+
+priv fn affix_has_family(aff: sebbuild.poe_types.ValidatedAffix, fam: str) -> bool {
+    let target = sebbuild.poe_types.norm_key(fam)
+    for f in aff.families {
+        if sebbuild.poe_types.norm_key(f) == target {
+            return true
+        }
+    }
+    false
+}
+
+priv fn cand_has_family(cand: AffixCand, fam: str) -> bool {
+    let target = sebbuild.poe_types.norm_key(fam)
+    for f in cand.families {
+        if sebbuild.poe_types.norm_key(f) == target {
+            return true
+        }
+    }
+    false
+}
+
+// 1:1 PoE2 1.0 Flux resistance swap.
+// Preserves Desecrated hybrid mods, prevents duplicate target res family, rejects
+// corrupted/sanctified/unmodifiable items, DISALLOWS silent tier upgrades in fallback
+// and validates the result via `validate_rare_item_policy`.
+pub fn synthesize_flux_res_swap(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [sebbuild.poe_types.StatDelta],
+    stage: sebbuild.poe_types.StageSpec,
+    target_res: FluxRes,
+    source_filter: Option<FluxRes>,
+    suffix_pool: [AffixCand],
+    is_weapon: bool,
+    allow_generic_attrs: bool,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    if item.rarity != .Rare || !item_is_modifiable(item) {
+        return .None
+    }
+    let tgt_fam = target_res.family()
+    let tgt_label = target_res.label()
+    let flux_name = target_res.flux_name()
+
+    // Refuse if target resistance family already exists anywhere on the item.
+    for aff in item.affixes {
+        if affix_has_family(aff, tgt_fam) {
+            return .None
+        }
+    }
+
+    // Find first eligible non-desecrated single elemental resistance suffix to swap.
+    let swap_idx = -1i32
+    let src_label = ""
+    for i in 0u64..item.affixes.len() {
+        let aff = item.affixes[i]
+        if aff.is_desecrated { continue }
+        if target_res == .Chaos && str_contains(aff.text, "and Chaos") { continue }
+        if str_contains(aff.text, "all Elemental") || str_contains(aff.text, "and ") {
+            continue
+        }
+        let matched = false
+        let m_label = ""
+        let fire_ok = match source_filter { .None => true, .Some(sf) => sf == .Fire }
+        let cold_ok = match source_filter { .None => true, .Some(sf) => sf == .Cold }
+        let light_ok = match source_filter { .None => true, .Some(sf) => sf == .Light }
+        if target_res != .Fire && fire_ok && str_contains(aff.text, "to Fire Resistance") {
+            matched = true
+            m_label = "Fire Resistance"
+        } else if target_res != .Cold && cold_ok && str_contains(aff.text, "to Cold Resistance") {
+            matched = true
+            m_label = "Cold Resistance"
+        } else if target_res != .Light && light_ok && str_contains(aff.text, "to Lightning Resistance") {
+            matched = true
+            m_label = "Lightning Resistance"
+        }
+        if matched {
+            swap_idx = i.to_i32()
+            src_label = m_label
+            break
+        }
+    }
+    if swap_idx < 0i32 {
+        return .None
+    }
+
+    let old_aff = item.affixes[swap_idx.to_u64()]
+    // Strictly disallow silent tier upgrades!
+    // Only consider target-res suffixes at or worse than `old_aff.affix_tier` (higher tier number = weaker).
+    let best_idx = -1i32
+    let best_tier = 9999i32
+    let best_val: f64 = -1e300
+    for ci in 0u64..suffix_pool.len() {
+        let cand = suffix_pool[ci]
+        if cand.is_prefix { continue }
+        if cand.level > stage.ilvl_cap { continue }
+        if !cand_has_family(cand, tgt_fam) { continue }
+        if str_contains(cand.text, "and ") { continue }
+        if cand.affix_tier < old_aff.affix_tier {
+            // Strictly forbid silent tier upgrade (e.g., T1 replacing T3).
+            continue
+        }
+        let cval: f64 = if cand.values.len() > 0u64 { cand.values[0] } else { 0.0 }
+        let better = if best_idx < 0i32 {
+            true
+        } else if cand.affix_tier < best_tier {
+            // Prefer exact match (closest tier >= old_aff.affix_tier).
+            true
+        } else if cand.affix_tier == best_tier && cval > best_val {
+            true
+        } else {
+            false
+        }
+        if better {
+            best_idx = ci.to_i32()
+            best_tier = cand.affix_tier
+            best_val = cval
+        }
+    }
+    if best_idx < 0i32 {
+        return .None
+    }
+
+    let pick = suffix_pool[best_idx.to_u64()]
+    let new_va = affix_cand_to_validated(pick)
+    new_va.is_desecrated = old_aff.is_desecrated
+    new_va.is_essence = old_aff.is_essence
+    if pick.affix_tier == old_aff.affix_tier && old_aff.text.len() > 0u64 && src_label.len() > 0u64 {
+        let replaced = str_replace_once(old_aff.text, src_label, tgt_label)
+        if replaced != old_aff.text && new_va.text.len() == 0u64 {
+            new_va.text = replaced
+        }
+    }
+
+    let trial = clone_literal_item(item)
+    trial.affixes[swap_idx.to_u64()] = new_va
+
+    // Enforce family exclusivity AND full `validate_rare_item_policy`.
+    if !check_affix_family_exclusivity(trial.affixes) {
+        return .None
+    }
+    let errs = validate_rare_item_policy(
+        stage.tier,
+        stage.stage_num,
+        is_weapon,
+        false,
+        trial.affixes,
+        allow_generic_attrs,
+        sebbuild.poe_types.item_affix_room(item),
+    )
+    if errs.len() > 0u64 {
+        return .None
+    }
+    let no_extra = Vec.new<sebbuild.poe_types.StatDelta>()
+    trial.global_stats = aggregate_item_global_stats(base_implicits, trial.affixes, no_extra)
+    let tag = "[flux_swap:${flux_name}]"
+    if !str_contains(trial.notes, tag) {
+        trial.notes = if trial.notes.len() == 0u64 { tag } else { "${trial.notes} ${tag}" }
+    }
+    .Some(trial)
+}
+
+// ---------------------------------------------------------------------------
+// 2. Desecrated -> Essence -> Corrupted Implicit Layering
+// ---------------------------------------------------------------------------
+
+pub struct SpecialModEntry {
+    pub id: str,
+    pub group: str,
+    pub is_prefix: bool,
+    pub level: i32,
+    pub affix_tier: i32,
+    pub spawnable: bool,
+    pub is_upgraded: bool,
+    pub is_desecrated: bool,
+    pub is_essence: bool,
+    pub is_high_ess: bool,
+    pub tier_class: str,     // "lesser", "normal", "greater", "perfect", etc.
+    pub text: str,
+    pub fam_mask_lo: u64,
+    pub fam_mask_hi: u64,
+    pub values: Vec<f64>,
+    pub stats: Vec<sebbuild.poe_types.StatDelta>,
+    pub score: f64,
+    pub des_cost: f64,
+    pub ess_cost: f64,
+}
+
+pub fn clone_special_mod(e: SpecialModEntry) -> SpecialModEntry {
+    let vals = Vec.with_capacity<f64>(e.values.len())
+    for v in e.values { vals.push(v) }
+    let sts = Vec.with_capacity<sebbuild.poe_types.StatDelta>(e.stats.len())
+    for sd in e.stats { sts.push(sd) }
+    SpecialModEntry {
+        id: e.id.clone(),
+        group: e.group.clone(),
+        is_prefix: e.is_prefix,
+        level: e.level,
+        affix_tier: e.affix_tier,
+        spawnable: e.spawnable,
+        is_upgraded: e.is_upgraded,
+        is_desecrated: e.is_desecrated,
+        is_essence: e.is_essence,
+        is_high_ess: e.is_high_ess,
+        tier_class: e.tier_class.clone(),
+        text: e.text.clone(),
+        fam_mask_lo: e.fam_mask_lo,
+        fam_mask_hi: e.fam_mask_hi,
+        values: vals,
+        stats: sts,
+        score: e.score,
+        des_cost: e.des_cost,
+        ess_cost: e.ess_cost,
+    }
+}
+
+pub fn validate_essence_policy(tier: sebbuild.poe_types.StageTier, tier_class: str) -> bool {
+    let tc = sebbuild.poe_types.norm_key(tier_class)
+    match tier {
+        .Campaign => false,
+        .Early => tc == "lesser" || tc == "normal",
+        .Mid => tc == "lesser" || tc == "normal" || tc == "greater",
+        .Late | .Chase => true,
+    }
+}
+
+pub fn validate_corruption_policy(is_flask_or_charm: bool, is_sanctified: bool) -> bool {
+    !is_flask_or_charm && !is_sanctified
+}
+
+priv fn build_rare_with_special_affix(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [sebbuild.poe_types.StatDelta],
+    entry: SpecialModEntry,
+    table_name: str,
+    replace_existing_desecrated: bool,
+    max_mods: i32,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let fams = Vec.new<str>()
+    fams.push(if entry.group.len() > 0u64 { entry.group.clone() } else { entry.id.clone() })
+    let vals = Vec.with_capacity<f64>(entry.values.len())
+    for v in entry.values { vals.push(v) }
+    let sts = Vec.with_capacity<sebbuild.poe_types.StatDelta>(entry.stats.len())
+    for sd in entry.stats { sts.push(sd) }
+    let new_va = sebbuild.poe_types.ValidatedAffix {
+        table: table_name.clone(),
+        mod_name: entry.id.clone(),
+        is_prefix: entry.is_prefix,
+        level: entry.level,
+        families: fams,
+        values: vals,
+        text: entry.text.clone(),
+        affix_tier: entry.affix_tier,
+        is_desecrated: entry.is_desecrated,
+        is_essence: entry.is_essence,
+        tags: Vec.new<str>(),
+        stats: sts,
+    }
+
+    let trial = clone_literal_item(item)
+    let replace_idx = -1i32
+    // https://poe2db.tw/us/Essence_of_Hysteria replaces one random
+    // modifier even on an unfinished rare. Probe a possible outcome, first
+    // replacing a conflicting family, otherwise an ordinary same-side mod.
+    if entry.is_essence && entry.tier_class == "Corrupted" {
+        for i in 0u64..trial.affixes.len() {
+            let a = trial.affixes[i]
+            if a.is_essence || a.is_desecrated || sebbuild.poe_types.is_bloodforged_affix(a) { continue }
+            if affix_has_family(a, entry.group) {
+                replace_idx = i.to_i32()
+                break
+            }
+            if replace_idx < 0i32 || a.is_prefix == entry.is_prefix { replace_idx = i.to_i32() }
+        }
+        if replace_idx < 0i32 { return .None }
+    }
+    if replace_existing_desecrated {
+        for i in 0u64..trial.affixes.len() {
+            if trial.affixes[i].is_desecrated {
+                replace_idx = i.to_i32()
+                break
+            }
+        }
+    }
+    // A second Bloodmark is not allowed, so a new one takes the place of the old.
+    if sebbuild.poe_types.is_bloodforged_affix(new_va) {
+        for i in 0u64..trial.affixes.len() {
+            if sebbuild.poe_types.is_bloodforged_affix(trial.affixes[i]) { replace_idx = i.to_i32() }
+        }
+    }
+    if replace_idx >= 0i32 {
+        trial.affixes[replace_idx.to_u64()] = new_va
+    } else if trial.affixes.len().to_i32() < max_mods {
+        // Count prefixes/suffixes; if side is full, replace last affix on the same side.
+        let side_cnt = 0i32
+        let last_same = -1i32
+        for i in 0u64..trial.affixes.len() {
+            if trial.affixes[i].is_prefix == entry.is_prefix {
+                side_cnt = side_cnt + 1i32
+                if !trial.affixes[i].is_essence && !trial.affixes[i].is_desecrated && !sebbuild.poe_types.is_bloodforged_affix(trial.affixes[i]) {
+                    last_same = i.to_i32()
+                }
+            }
+        }
+        let room = sebbuild.poe_types.item_affix_room(item)
+        if side_cnt < (if entry.is_prefix { room.prefixes } else { room.suffixes }) {
+            trial.affixes.push(new_va)
+        } else if last_same >= 0i32 {
+            trial.affixes[last_same.to_u64()] = new_va
+        } else {
+            return .None
+        }
+    } else {
+        // Item full: replace last non-special affix on the same side.
+        let victim = -1i32
+        for i in 0u64..trial.affixes.len() {
+            let a = trial.affixes[i]
+            if a.is_prefix == entry.is_prefix && !a.is_desecrated && !a.is_essence && !sebbuild.poe_types.is_bloodforged_affix(a) {
+                victim = i.to_i32()
+            }
+        }
+        if victim < 0i32 {
+            return .None
+        }
+        trial.affixes[victim.to_u64()] = new_va
+    }
+
+    if !check_affix_family_exclusivity(trial.affixes) {
+        return .None
+    }
+    let no_extra = Vec.new<sebbuild.poe_types.StatDelta>()
+    trial.global_stats = aggregate_item_global_stats(base_implicits, trial.affixes, no_extra)
+    .Some(trial)
+}
+
+/// The item with one birthed or Bloodforged affix more, as if it had been made with it. The affix
+/// takes a free place or that of an ordinary one. None when the tier's rules for rares forbid it.
+pub fn synthesize_with_affix(
+    item: sebbuild.poe_types.LiteralItem, base_implicits: [sebbuild.poe_types.StatDelta],
+    stage: sebbuild.poe_types.StageSpec, table_name: str, entry: SpecialModEntry, is_weapon: bool,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    if item.rarity != .Rare || !item_is_modifiable(item) || !desecrated_allowed_in_tier(stage.tier) { return .None }
+    let room = sebbuild.poe_types.item_affix_room(item)
+    let .Some(up) = build_rare_with_special_affix(item, base_implicits, entry, table_name, false, max_mods_in(stage.tier, is_weapon, room)) else { return .None }
+    if !validate_rare_item_policy(stage.tier, stage.stage_num, is_weapon, false, up.affixes, false, room).is_empty() { return .None }
+    .Some(up)
+}
+
+priv fn sort_special_desc(mut mods: Vec<SpecialModEntry>) {
+    let n = mods.len()
+    for i in 1u64..n {
+        let cur = clone_special_mod(mods[i])
+        let j = i
+        while j > 0u64 && mods[j - 1u64].score < cur.score {
+            mods[j] = clone_special_mod(mods[j - 1u64])
+            j = j - 1u64
+        }
+        mods[j] = cur
+    }
+}
+
+pub fn synthesize_desecrated_upgrade(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [sebbuild.poe_types.StatDelta],
+    stage: sebbuild.poe_types.StageSpec,
+    table_name: str,
+    desecrated_mods: [SpecialModEntry],
+    is_weapon: bool,
+    allow_generic_attrs: bool,
+    remaining_budget_div: Option<f64>,
+    top_k: u64,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if item.rarity != .Rare || top_k == 0u64 || !item_is_modifiable(item) {
+        return out
+    }
+    if !desecrated_allowed_in_tier(stage.tier) {
+        return out
+    }
+    let eff_cap = item_budget_cap(stage.tier, remaining_budget_div)
+    let cands = Vec.new<SpecialModEntry>()
+    for e in desecrated_mods {
+        if !e.spawnable || !e.is_desecrated { continue }
+        if e.level > stage.ilvl_cap || e.score <= 0.0 { continue }
+        cands.push(clone_special_mod(e))
+    }
+    sort_special_desc(mut cands)
+    let max_mods = max_mods_in(stage.tier, is_weapon, sebbuild.poe_types.item_affix_room(item))
+    for e in cands {
+        let up_opt = build_rare_with_special_affix(item, base_implicits, e, table_name, true, max_mods)
+        match up_opt {
+            .None => continue,
+            .Some(up) => {
+                if validate_desecrated_affix_policy(stage.tier, up.affixes).len() > 0u64 {
+                    continue
+                }
+                if validate_rare_item_policy(
+                    stage.tier,
+                    stage.stage_num,
+                    is_weapon,
+                    false,
+                    up.affixes,
+                    allow_generic_attrs,
+                    sebbuild.poe_types.item_affix_room(item),
+                ).len() > 0u64 {
+                    continue
+                }
+                let est_cost = item.cost_div + e.des_cost
+                match eff_cap {
+                    .Some(cap) => {
+                        if est_cost > cap + 1e-6 { continue }
+                    },
+                    .None => {},
+                }
+                up.cost_div = est_cost
+                out.push(up)
+                if out.len() >= top_k { break }
+            },
+        }
+    }
+    out
+}
+
+pub fn synthesize_essence_upgrade(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [sebbuild.poe_types.StatDelta],
+    stage: sebbuild.poe_types.StageSpec,
+    table_name: str,
+    essence_mods: [SpecialModEntry],
+    is_weapon: bool,
+    allow_generic_attrs: bool,
+    remaining_budget_div: Option<f64>,
+    top_k: u64,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if item.rarity != .Rare || top_k == 0u64 || !item_is_modifiable(item) {
+        return out
+    }
+    let eff_cap = item_budget_cap(stage.tier, remaining_budget_div)
+    let cands = Vec.new<SpecialModEntry>()
+    for e in essence_mods {
+        if !e.spawnable || !e.is_essence { continue }
+        if !validate_essence_policy(stage.tier, e.tier_class) { continue }
+        if e.level > stage.ilvl_cap || e.score <= 0.0 { continue }
+        cands.push(clone_special_mod(e))
+    }
+    sort_special_desc(mut cands)
+    let max_mods = max_mods_in(stage.tier, is_weapon, sebbuild.poe_types.item_affix_room(item))
+    for e in cands {
+        let up_opt = build_rare_with_special_affix(item, base_implicits, e, table_name, false, max_mods)
+        match up_opt {
+            .None => continue,
+            .Some(up) => {
+                if validate_desecrated_affix_policy(stage.tier, up.affixes).len() > 0u64 {
+                    continue
+                }
+                if validate_rare_item_policy(
+                    stage.tier,
+                    stage.stage_num,
+                    is_weapon,
+                    false,
+                    up.affixes,
+                    allow_generic_attrs,
+                    sebbuild.poe_types.item_affix_room(item),
+                ).len() > 0u64 {
+                    continue
+                }
+                let est_cost = item.cost_div + e.ess_cost
+                match eff_cap {
+                    .Some(cap) => {
+                        if est_cost > cap + 1e-6 { continue }
+                    },
+                    .None => {},
+                }
+                up.cost_div = est_cost
+                out.push(up)
+                if out.len() >= top_k { break }
+            },
+        }
+    }
+    out
+}
+
+pub fn synthesize_corrupted_implicit_upgrade(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [sebbuild.poe_types.StatDelta],
+    stage: sebbuild.poe_types.StageSpec,
+    corrupted_implicits: [SpecialModEntry],
+    is_flask_or_charm: bool,
+    remaining_budget_div: Option<f64>,
+    top_k: u64,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if top_k == 0u64 || !item_is_modifiable(item) {
+        return out
+    }
+    if !validate_corruption_policy(is_flask_or_charm, item.is_sanctified) {
+        return out
+    }
+    let eff_cap = item_budget_cap(stage.tier, remaining_budget_div)
+    let cands = Vec.new<SpecialModEntry>()
+    for e in corrupted_implicits {
+        // Sacrifice requires an already-corrupted rare and removal of
+        // one modifier. Never mix upgraded effects into ordinary rolls.
+        if e.is_upgraded { continue }
+        if !e.spawnable || e.level > stage.ilvl_cap || e.score <= 0.0 { continue }
+        cands.push(clone_special_mod(e))
+    }
+    sort_special_desc(mut cands)
+
+    for e in cands {
+        let tot_cost = estimate_corrupted_cost_div(item.cost_div, false, e.is_upgraded)
+        match eff_cap {
+            .Some(cap) => {
+                if tot_cost > cap + 1e-6 { continue }
+            },
+            .None => {},
+        }
+        let trial = clone_literal_item(item)
+        trial.corrupted = true
+        let clines = Vec.new<str>()
+        clines.push(e.text.clone())
+        trial.corrupted_implicit_lines = clines
+        trial.global_stats = aggregate_item_global_stats(base_implicits, trial.affixes, e.stats)
+        trial.cost_div = tot_cost
+        out.push(trial)
+        if out.len() >= top_k { break }
+    }
+    out
+}
+
+priv fn item_layer_dedup_key(it: sebbuild.poe_types.LiteralItem) -> u64 {
+    let h: u64 = 14695981039346656037u64
+    let p: u64 = 1099511628211u64
+    h = fnv_str(h, p, it.base_name)
+    h = (h ^ (if it.corrupted { 1u64 } else { 0u64 })).wrapping_mul(p)
+    // Order-independent hash sum across affix texts so permutation duplicates collide cleanly.
+    let af_sum: u64 = 0u64
+    for a in it.affixes {
+        af_sum = af_sum.wrapping_add(fnv_str(14695981039346656037u64, p, a.text))
+    }
+    h = (h ^ af_sum).wrapping_mul(p)
+    for cl in it.corrupted_implicit_lines {
+        h = fnv_str(h, p, cl)
+    }
+    h
+}
+
+priv fn fnv_str(h_in: u64, prime: u64, s: str) -> u64 {
+    let h = h_in
+    for i in 0u64..s.len() {
+        h = (h ^ s.byte(i).to_u64()).wrapping_mul(prime)
+    }
+    h
+}
+
+// Strict Desecrated -> Essence -> Corrupted layering pipeline so premature corruption
+// never locks out Desecration or Essence crafts.
+pub fn synthesize_combined_special_upgrades(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [sebbuild.poe_types.StatDelta],
+    stage: sebbuild.poe_types.StageSpec,
+    table_name: str,
+    desecrated_mods: [SpecialModEntry],
+    essence_mods: [SpecialModEntry],
+    corrupted_implicits: [SpecialModEntry],
+    is_weapon: bool,
+    allow_generic_attrs: bool,
+    remaining_budget_div: Option<f64>,
+    top_k: u64,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if item.rarity != .Rare || top_k == 0u64 || !item_is_modifiable(item) {
+        return out
+    }
+    let seen = Vec.new<u64>()
+
+    let des_list = synthesize_desecrated_upgrade(
+        item, base_implicits, stage, table_name, desecrated_mods, is_weapon, allow_generic_attrs, remaining_budget_div, 2u64,
+    )
+    let ess_list = synthesize_essence_upgrade(
+        item, base_implicits, stage, table_name, essence_mods, is_weapon, allow_generic_attrs, remaining_budget_div, 2u64,
+    )
+    // Layer 1: Desecrated alone
+    for d_it in des_list {
+        push_unique_item(mut out, mut seen, d_it)
+    }
+    // Layer 2: Essence alone
+    for e_it in ess_list {
+        push_unique_item(mut out, mut seen, e_it)
+    }
+    // Layer 3: Desecrated + Essence together (strictly BEFORE corruption!)
+    let combo_list = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for d_it in des_list {
+        let nested = synthesize_essence_upgrade(
+            d_it, base_implicits, stage, table_name, essence_mods, is_weapon, allow_generic_attrs, remaining_budget_div, 2u64,
+        )
+        for de_it in nested {
+            combo_list.push(clone_literal_item(de_it))
+            push_unique_item(mut out, mut seen, de_it)
+        }
+    }
+    // Layer 4: Corrupted implicit on top of base + Desecrated + Essence + Desecrated+Essence
+    let corr_parents = Vec.new<sebbuild.poe_types.LiteralItem>()
+    corr_parents.push(clone_literal_item(item))
+    if combo_list.len() > 0u64 { corr_parents.push(clone_literal_item(combo_list[0])) }
+    if des_list.len() > 0u64 { corr_parents.push(clone_literal_item(des_list[0])) }
+    if ess_list.len() > 0u64 { corr_parents.push(clone_literal_item(ess_list[0])) }
+    for parent in corr_parents {
+        let c_list = synthesize_corrupted_implicit_upgrade(
+            parent,
+            base_implicits,
+            stage,
+            corrupted_implicits,
+            false,
+            remaining_budget_div,
+            2u64,
+        )
+        for c_it in c_list {
+            push_unique_item(mut out, mut seen, c_it)
+        }
+    }
+
+    if out.len() > top_k {
+        let trimmed = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(top_k)
+        for i in 0u64..top_k {
+            trimmed.push(clone_literal_item(out[i]))
+        }
+        return trimmed
+    }
+    out
+}
+
+priv fn push_unique_item(
+    mut out: Vec<sebbuild.poe_types.LiteralItem>,
+    mut seen: Vec<u64>,
+    it: sebbuild.poe_types.LiteralItem,
+) {
+    let k = item_layer_dedup_key(it)
+    for sk in seen {
+        if sk == k { return }
+    }
+    seen.push(k)
+    out.push(clone_literal_item(it))
+}
+
+// ---------------------------------------------------------------------------
+// 3. PoE2 1.0+ GGPK Flask & Charm Synthesis
+// ---------------------------------------------------------------------------
+// Verified against `data/poe2db_1.0/bases_1.0.json` and `data/poe2db_1.0/special_mods_1.0.json`:
+// - Ultimate Life Flask: req_lv=60, item_class="Life Flasks"
+// - Ultimate Mana Flask: req_lv=60, item_class="Mana Flasks"
+// - Seething (`FlaskFullInstantRecovery1`): Prefix, level=42, group="FlaskFullInstantRecovery",
+//   lines=["50% reduced Amount Recovered", "Instant Recovery"], spawnable=true
+// - Thawing Charm: req_lv=12, "Used when you become Frozen"
+// - Stone Charm: req_lv=8, "Used when you become Stunned"
+// - Grounding Charm: req_lv=32, "Used when you become Shocked"
+// - Staunching Charm: req_lv=18, "Used when you start Bleeding"
+
+pub fn validate_flask_charm_policy(
+    is_charm: bool,
+    affixes: [sebbuild.poe_types.ValidatedAffix],
+    quality: i32,
+) -> bool {
+    if is_charm && quality != 0i32 {
+        return false
+    }
+    let n_p = 0i32
+    let n_s = 0i32
+    for a in affixes {
+        if a.is_prefix { n_p = n_p + 1i32 } else { n_s = n_s + 1i32 }
+        if a.is_desecrated || a.is_essence { return false }
+    }
+    n_p <= 1i32 && n_s <= 1i32 && check_affix_family_exclusivity(affixes)
+}
+
+// Synthesize top `top_k` Magic Flask/Charm items (strict 1P/1S cap, Charm `quality=0`, Flask `quality=20`).
+pub fn synthesize_optimal_flask_or_charm(
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    bases: [sebbuild.poe_types.BaseItemDef],
+    mod_pool: [SpecialModEntry],
+    top_k: u64,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if top_k == 0u64 { return out }
+    let is_charm = match slot {
+        .Charm1 | .Charm2 | .Charm3 => true,
+        .LifeFlask1 | .ManaFlask1 => false,
+        _ => return out,
+    }
+    let quality = if is_charm { 0i32 } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
+    let table_name = match slot {
+        .LifeFlask1 => "Life_Flasks",
+        .ManaFlask1 => "Mana_Flasks",
+        _ => "Charms",
+    }
+
+    let prefixes = Vec.new<SpecialModEntry>()
+    let suffixes = Vec.new<SpecialModEntry>()
+    for e in mod_pool {
+        if !e.spawnable || e.level > stage.ilvl_cap { continue }
+        if e.is_prefix {
+            prefixes.push(clone_special_mod(e))
+        } else {
+            suffixes.push(clone_special_mod(e))
+        }
+    }
+    sort_special_desc(mut prefixes)
+    sort_special_desc(mut suffixes)
+    let top_p = dedup_top_by_group(prefixes, 3u64)
+    let top_s = dedup_top_by_group(suffixes, 3u64)
+
+    let allow_pair = rare_max_mods(stage.tier, false) >= 2i32
+    let scored_items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let scored_vals = Vec.new<f64>()
+    for b in bases {
+        if b.req_lv > stage.char_lv { continue }
+        if allow_pair && top_p.len() > 0u64 && top_s.len() > 0u64 {
+            for p in top_p {
+                for s in top_s {
+                    let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(2u64)
+                    affs.push(special_to_validated(p, table_name))
+                    affs.push(special_to_validated(s, table_name))
+                    if !validate_flask_charm_policy(is_charm, affs, quality) { continue }
+                    let it = finalize_magic_flask_charm(slot, b, stage, quality, affs)
+                    scored_items.push(it)
+                    scored_vals.push(p.score + s.score + b.req_lv.to_f64() * 0.01)
+                }
+            }
+        } else if top_p.len() > 0u64 || top_s.len() > 0u64 {
+            for p in top_p {
+                let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(1u64)
+                affs.push(special_to_validated(p, table_name))
+                if !validate_flask_charm_policy(is_charm, affs, quality) { continue }
+                let it = finalize_magic_flask_charm(slot, b, stage, quality, affs)
+                scored_items.push(it)
+                scored_vals.push(p.score + b.req_lv.to_f64() * 0.01)
+            }
+            if !allow_pair || top_p.len() == 0u64 {
+                for s in top_s {
+                    let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(1u64)
+                    affs.push(special_to_validated(s, table_name))
+                    if !validate_flask_charm_policy(is_charm, affs, quality) { continue }
+                    let it = finalize_magic_flask_charm(slot, b, stage, quality, affs)
+                    scored_items.push(it)
+                    scored_vals.push(s.score + b.req_lv.to_f64() * 0.01)
+                }
+            }
+        } else {
+            let affs = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+            let it = finalize_magic_flask_charm(slot, b, stage, quality, affs)
+            scored_items.push(it)
+            scored_vals.push(b.req_lv.to_f64() * 0.01)
+        }
+    }
+
+    // Select top_k items by descending score.
+    let used = Vec.filled<u8>(scored_items.len(), 0u8)
+    for _k in 0u64..top_k {
+        let best_i = -1i32
+        let best_v: f64 = -1e300
+        for i in 0u64..scored_items.len() {
+            if used[i] == 0u8 && scored_vals[i] > best_v {
+                best_v = scored_vals[i]
+                best_i = i.to_i32()
+            }
+        }
+        if best_i < 0i32 { break }
+        used[best_i.to_u64()] = 1u8
+        out.push(clone_literal_item(scored_items[best_i.to_u64()]))
+    }
+    out
+}
+
+priv fn dedup_top_by_group(mods: [SpecialModEntry], limit: u64) -> Vec<SpecialModEntry> {
+    let out = Vec.new<SpecialModEntry>()
+    let seen = Vec.new<str>()
+    for e in mods {
+        let g = if e.group.len() > 0u64 { e.group.clone() } else { e.id.clone() }
+        let dup = for sg in seen {
+            if sg == g { break true }
+        } else {
+            false
+        }
+        if dup { continue }
+        seen.push(g)
+        out.push(clone_special_mod(e))
+        if out.len() >= limit { break }
+    }
+    out
+}
+
+priv fn special_to_validated(e: SpecialModEntry, table_name: str) -> sebbuild.poe_types.ValidatedAffix {
+    let fams = Vec.new<str>()
+    fams.push(if e.group.len() > 0u64 { e.group.clone() } else { e.id.clone() })
+    let vals = Vec.with_capacity<f64>(e.values.len())
+    for v in e.values { vals.push(v) }
+    let sts = Vec.with_capacity<sebbuild.poe_types.StatDelta>(e.stats.len())
+    for sd in e.stats { sts.push(sd) }
+    sebbuild.poe_types.ValidatedAffix {
+        table: table_name.clone(),
+        mod_name: e.id.clone(),
+        is_prefix: e.is_prefix,
+        level: e.level,
+        families: fams,
+        values: vals,
+        text: e.text.clone(),
+        affix_tier: e.affix_tier,
+        is_desecrated: false,
+        is_essence: false,
+        tags: Vec.new<str>(),
+        stats: sts,
+    }
+}
+
+priv fn finalize_magic_flask_charm(
+    slot: sebbuild.poe_types.ItemSlot,
+    b: sebbuild.poe_types.BaseItemDef,
+    stage: sebbuild.poe_types.StageSpec,
+    quality: i32,
+    affs: Vec<sebbuild.poe_types.ValidatedAffix>,
+) -> sebbuild.poe_types.LiteralItem {
+    let max_lv = b.req_lv
+    for a in affs {
+        if a.level > max_lv { max_lv = a.level }
+    }
+    let eff_ilvl = if max_lv < stage.ilvl_cap { max_lv } else { stage.ilvl_cap }
+    let no_extra = Vec.new<sebbuild.poe_types.StatDelta>()
+    let glob = aggregate_item_global_stats(b.implicit_effects, affs, no_extra)
+    let ilines = Vec.with_capacity<str>(b.implicit_lines.len())
+    for s in b.implicit_lines { ilines.push(s.clone()) }
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Magic,
+        name: "Synthesized ${b.base_name}",
+        base_name: b.base_name.clone(),
+        base_id: b.id,
+        unique_id: -1i32,
+        ilvl: eff_ilvl,
+        quality: quality,
+        socket_count: 0i32,
+        affixes: affs.clone(),
+        unique_lines: Vec.new<str>(),
+        augments: Vec.new<str>(),
+        augment_ids: Vec.new<u16>(),
+        local: sebbuild.poe_types.LocalItemStats {},
+        global_stats: glob,
+        req_lv: b.req_lv,
+        req_str: 0i32,
+        req_dex: 0i32,
+        req_int: 0i32,
+        anoint_node: 0i32,
+        anoint_name: "",
+        implicit_lines_override: ilines,
+        notes: "",
+        corrupted: false,
+        corrupted_implicit_lines: Vec.new<str>(),
+        is_sanctified: false,
+        bonded_applied: false,
+        fingerprint: 0u64,
+        cost_div: 0.0,
+        price_source: .Unknown,
+    }
+}

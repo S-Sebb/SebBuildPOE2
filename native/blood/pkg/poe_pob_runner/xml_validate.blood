@@ -1,0 +1,1742 @@
+// Strict PoB2 v0.28.0+ XML parser-differential and anti-inflation validator.
+// Pure Blood PoB2 XML validation core.
+namespace sebbuild.poe_pob_runner
+
+pub const EXPECTED_STAGE_COUNT: i32 = 10i32
+
+pub struct PobError {
+    pub kind: str,
+    pub message: str,
+}
+
+pub fn pob_validation_error(msg: str) -> PobError {
+    PobError { kind: "validation", message: msg.clone() }
+}
+
+pub fn pob_dependency_error(msg: str) -> PobError {
+    PobError { kind: "dependency", message: msg.clone() }
+}
+
+pub fn pob_runtime_error(msg: str) -> PobError {
+    PobError { kind: "runtime", message: msg.clone() }
+}
+
+pub struct XmlAttr {
+    pub name: str,
+    pub value: str,
+}
+
+pub struct XmlElem {
+    pub tag: str,
+    pub attrs: Vec<XmlAttr>,
+    pub text: str,
+    pub children: Vec<XmlElem>,
+}
+
+pub struct StagePlan {
+    pub tier: str,
+    pub spec_index: i32,
+    pub item_set_id: i32,
+    pub skill_set_id: i32,
+    pub config_set_id: i32,
+    pub level: i32,
+    pub title: str,
+    pub quest_inputs: Vec<str>,
+    pub stage_num: i32 = 0i32,
+    pub quest_nodes: Vec<(i32, i32)> = [],
+}
+
+pub struct PackPlan {
+    pub expected_main_socket_group: i32,
+    pub config_set_count: i32,
+    pub expected_stage_count: i32,
+    pub stages: Vec<StagePlan>,
+    pub verify_warnings: bool = false,
+}
+
+// `effects[i]` is the tree option of `node_id` that matches `allowed[i]`.
+priv struct QuestWhitelistEntry {
+    name: str,
+    allowed: Vec<str>,
+    node_id: i32,
+    effects: Vec<i32>,
+}
+
+priv struct QuestWhitelist {
+    entries: Vec<QuestWhitelistEntry>,
+}
+
+pub fn is_finite_f64(x: f64) -> bool {
+    x == x && x != (1.0 / 0.0) && x != (-1.0 / 0.0)
+}
+
+priv fn ascii_lower_byte(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+pub fn ascii_lower(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    for i in 0u64..n {
+        out.push_byte(ascii_lower_byte(s.byte(i)))
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn is_ws_byte(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+priv fn is_digit_byte(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+priv fn is_ident_byte(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) ||
+    (b >= 97u8 && b <= 122u8) ||
+    (b >= 48u8 && b <= 57u8) ||
+    b == 95u8
+}
+
+pub fn is_xml_ident(s: str) -> bool {
+    let n = s.len()
+    if n == 0u64 {
+        return false
+    }
+    for i in 0u64..n {
+        if !is_ident_byte(s.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn str_slice(s: str, start: u64, end: u64) -> str {
+    if end <= start || start >= s.len() {
+        return ""
+    }
+    let e = if end > s.len() { s.len() } else { end }
+    let out = std.bytes.Bytes.with_capacity(e - start)
+    for i in start..e {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+priv fn starts_with_at(s: str, pos: u64, prefix: str) -> bool {
+    let pn = prefix.len()
+    if pos + pn > s.len() {
+        return false
+    }
+    for i in 0u64..pn {
+        if s.byte(pos + i) != prefix.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn find_substr_from(s: str, start: u64, needle: str) -> Option<u64> {
+    let sn = s.len()
+    let nn = needle.len()
+    if nn == 0u64 {
+        return .Some(start)
+    }
+    if start + nn > sn {
+        return .None
+    }
+    let limit = sn - nn + 1u64
+    for i in start..limit {
+        if starts_with_at(s, i, needle) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn str_starts_with(s: str, prefix: str) -> bool {
+    starts_with_at(s, 0u64, prefix)
+}
+
+priv fn str_contains(s: str, needle: str) -> bool {
+    find_substr_from(s, 0u64, needle) is .Some(_)
+}
+
+priv fn collapse_ws(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let in_ws = false
+    let started = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if is_ws_byte(b) {
+            if started {
+                in_ws = true
+            }
+        } else {
+            if in_ws {
+                out.push_byte(32u8)
+                in_ws = false
+            }
+            out.push_byte(b)
+            started = true
+        }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn vec_contains_str(xs: Vec<str>, target: str) -> bool {
+    for i in 0u64..xs.len() {
+        if xs[i] == target {
+            return true
+        }
+    }
+    false
+}
+
+priv fn vec_contains_i32(xs: Vec<i32>, target: i32) -> bool {
+    for i in 0u64..xs.len() {
+        if xs[i] == target {
+            return true
+        }
+    }
+    false
+}
+
+priv fn sort_strs(xs: Vec<str>) -> Vec<str> {
+    let out = xs.clone()
+    let n = out.len()
+    for i in 0u64..n {
+        let j = i
+        while j > 0u64 && out[j - 1u64] > out[j] {
+            let tmp = out[j - 1u64].clone()
+            out[j - 1u64] = out[j].clone()
+            out[j] = tmp
+            j = j - 1u64
+        }
+    }
+    out
+}
+
+pub fn meets_ehp_floor(tier: str, total_ehp: f64) -> bool fails { PobError } {
+    let t = ascii_lower(tier.trim())
+    let floor_val: f64 = match t {
+        "act1" | "act2" | "act3" | "act4" | "act5" | "act6" => 0.0,
+        "early" => sebbuild.poe_types.StageTier.Early.min_ehp(),
+        "mid" => sebbuild.poe_types.StageTier.Mid.min_ehp(),
+        "late" => sebbuild.poe_types.StageTier.Late.min_ehp(),
+        "chase" => sebbuild.poe_types.StageTier.Chase.min_ehp(),
+        _ => fail pob_validation_error("Unknown EHP tier '${tier}'; expected one of early, mid, late, chase"),
+    }
+    if !is_finite_f64(total_ehp) || total_ehp <= 0.0 {
+        return false
+    }
+    if t == "chase" {
+        total_ehp > floor_val
+    } else {
+        total_ehp >= floor_val
+    }
+}
+
+pub fn parse_strict_i32(
+    raw: Option<str>,
+    field_name: str,
+    has_min: bool,
+    min_value: i32,
+    has_max: bool,
+    max_value: i32,
+) -> i32 fails { PobError } {
+    let s = match raw {
+        .Some(v) => v.trim(),
+        .None => fail pob_validation_error("Missing required integer attribute ${field_name}"),
+    }
+    if s.len() == 0u64 {
+        fail pob_validation_error("Missing required integer attribute ${field_name}")
+    }
+    let idx = 0u64
+    let neg = false
+    if s.byte(0u64) == 45u8 {
+        neg = true
+        idx = 1u64
+    } else if s.byte(0u64) == 43u8 {
+        idx = 1u64
+    }
+    if idx >= s.len() {
+        fail pob_validation_error("Invalid integer attribute ${field_name}='${s}'")
+    }
+    let acc = 0i64
+    while idx < s.len() {
+        let b = s.byte(idx)
+        if !is_digit_byte(b) {
+            fail pob_validation_error("Invalid integer attribute ${field_name}='${s}'")
+        }
+        acc = acc * 10i64 + (b - 48u8).to_i64()
+        if acc > 2147483648i64 {
+            fail pob_validation_error("Integer overflow for attribute ${field_name}='${s}'")
+        }
+        idx = idx + 1u64
+    }
+    let signed = if neg { -acc } else { acc }
+    if signed < -2147483648i64 || signed > 2147483647i64 {
+        fail pob_validation_error("Integer out of i32 range for attribute ${field_name}")
+    }
+    let val = signed.to_i32()
+    if has_min && val < min_value {
+        fail pob_validation_error("Attribute ${field_name} must be >= ${min_value}")
+    }
+    if has_max && val > max_value {
+        fail pob_validation_error("Attribute ${field_name} must be <= ${max_value}")
+    }
+    val
+}
+
+pub fn parse_strict_f64(raw: Option<str>, field_name: str) -> f64 fails { PobError } {
+    let s = match raw {
+        .Some(v) => v.trim(),
+        .None => fail pob_validation_error("Missing numeric attribute for ${field_name}"),
+    }
+    if s.len() == 0u64 {
+        fail pob_validation_error("Missing numeric attribute for ${field_name}")
+    }
+    let lower = ascii_lower(s)
+    if lower == "nan" || lower == "+nan" || lower == "-nan" ||
+       lower == "inf" || lower == "+inf" || lower == "-inf" ||
+       lower == "infinity" || lower == "+infinity" || lower == "-infinity" {
+        fail pob_validation_error("Nonfinite numeric attribute for ${field_name}='${s}'")
+    }
+    let val: f64 = try {
+        std.num.parse_f64(s)?
+    } catch {
+        _ => fail pob_validation_error("Invalid numeric attribute for ${field_name}='${s}'"),
+    }
+    if !is_finite_f64(val) {
+        fail pob_validation_error("Nonfinite numeric attribute for ${field_name}='${s}'")
+    }
+    val
+}
+
+// Strip optional UTF-8 BOM + leading XML 1.0 declaration.
+// ^\ufeff?\s*<\?xml\s+version=(?:"1\.0"|'1\.0')
+// (?:\s+encoding=(?:"[^"<>?]+"|'[^'<>?]+'))?
+// (?:\s+standalone=(?:"(?:yes|no)"|'(?:yes|no)'))?\s*\?>
+priv fn skip_optional_xml_decl(xml_text: str) -> u64 {
+    let n = xml_text.len()
+    let pos = 0u64
+    if n >= 3u64 && xml_text.byte(0u64) == 0xEFu8 && xml_text.byte(1u64) == 0xBBu8 && xml_text.byte(2u64) == 0xBFu8 {
+        pos = 3u64
+    }
+    while pos < n && is_ws_byte(xml_text.byte(pos)) {
+        pos = pos + 1u64
+    }
+    if !starts_with_at(xml_text, pos, "<?xml") {
+        return 0u64
+    }
+    let i = pos + 5u64
+    if i >= n || !is_ws_byte(xml_text.byte(i)) {
+        return 0u64
+    }
+    while i < n && is_ws_byte(xml_text.byte(i)) {
+        i = i + 1u64
+    }
+    if starts_with_at(xml_text, i, "version=\"1.0\"") || starts_with_at(xml_text, i, "version='1.0'") {
+        i = i + 13u64
+    } else {
+        return 0u64
+    }
+    // Optional encoding="..." or encoding='...' (non-empty, forbidding <, >, ? and matching quote)
+    if i < n && is_ws_byte(xml_text.byte(i)) {
+        let j = i
+        while j < n && is_ws_byte(xml_text.byte(j)) {
+            j = j + 1u64
+        }
+        if starts_with_at(xml_text, j, "encoding=") {
+            let k = j + 9u64
+            if k >= n {
+                return 0u64
+            }
+            let q = xml_text.byte(k)
+            if q != 34u8 && q != 39u8 {
+                return 0u64
+            }
+            k = k + 1u64
+            let val_len = 0u64
+            while k < n && xml_text.byte(k) != q {
+                let b = xml_text.byte(k)
+                if b == 60u8 || b == 62u8 || b == 63u8 {
+                    return 0u64
+                }
+                val_len = val_len + 1u64
+                k = k + 1u64
+            }
+            if val_len == 0u64 || k >= n || xml_text.byte(k) != q {
+                return 0u64
+            }
+            i = k + 1u64
+        }
+    }
+    // Optional standalone="yes"|"no" or standalone='yes'|'no'
+    if i < n && is_ws_byte(xml_text.byte(i)) {
+        let j = i
+        while j < n && is_ws_byte(xml_text.byte(j)) {
+            j = j + 1u64
+        }
+        if starts_with_at(xml_text, j, "standalone=") {
+            let k = j + 11u64
+            if starts_with_at(xml_text, k, "\"yes\"") || starts_with_at(xml_text, k, "'yes'") {
+                i = k + 5u64
+            } else if starts_with_at(xml_text, k, "\"no\"") || starts_with_at(xml_text, k, "'no'") {
+                i = k + 4u64
+            } else {
+                return 0u64
+            }
+        }
+    }
+    while i < n && is_ws_byte(xml_text.byte(i)) {
+        i = i + 1u64
+    }
+    if !starts_with_at(xml_text, i, "?>") {
+        return 0u64
+    }
+    i + 2u64
+}
+
+// Reject raw XML constructs that Blood XML and PoB2 runtime/lua/xml.lua parse differently.
+pub fn reject_xml_parser_differentials(xml_text: str) fails { PobError } {
+    let start = skip_optional_xml_decl(xml_text)
+    if find_substr_from(xml_text, start, "<?") is .Some(_) {
+        fail pob_validation_error("Non-declaration processing instructions ('<?') are forbidden in PoB2 XML")
+    }
+    let idx = start
+    let n = xml_text.len()
+    while idx < n {
+        let pos_opt = find_substr_from(xml_text, idx, "<!")
+        let pos = match pos_opt {
+            .Some(p) => p,
+            .None => break,
+        }
+        if starts_with_at(xml_text, pos, "<!--") {
+            let end_opt = find_substr_from(xml_text, pos + 4u64, "-->")
+            match end_opt {
+                .Some(e) => { idx = e + 3u64 },
+                .None => fail pob_validation_error("Unterminated XML comment"),
+            }
+        } else {
+            let end_snip = if pos + 20u64 < n { pos + 20u64 } else { n }
+            let snip = str_slice(xml_text, pos, end_snip)
+            fail pob_validation_error(
+                "Unsupported XML declaration/directive '${snip}' (DOCTYPE/ENTITY/CDATA are forbidden)"
+            )
+        }
+    }
+}
+
+priv fn xml_decode_entities(raw: str) -> str {
+    let n = raw.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let b = raw.byte(i)
+        if b == 38u8 {
+            if starts_with_at(raw, i, "&amp;") {
+                out.push_byte(38u8)
+                i = i + 5u64
+            } else if starts_with_at(raw, i, "&lt;") {
+                out.push_byte(60u8)
+                i = i + 4u64
+            } else if starts_with_at(raw, i, "&gt;") {
+                out.push_byte(62u8)
+                i = i + 4u64
+            } else if starts_with_at(raw, i, "&quot;") {
+                out.push_byte(34u8)
+                i = i + 6u64
+            } else if starts_with_at(raw, i, "&apos;") {
+                out.push_byte(39u8)
+                i = i + 6u64
+            } else if starts_with_at(raw, i, "&#10;") || starts_with_at(raw, i, "&#x0A;") || starts_with_at(raw, i, "&#x0a;") {
+                out.push_byte(10u8)
+                let step = if raw.byte(i + 2u64) == 120u8 { 6u64 } else { 5u64 }
+                i = i + step
+            } else if starts_with_at(raw, i, "&#09;") || starts_with_at(raw, i, "&#x09;") {
+                out.push_byte(9u8)
+                i = i + 6u64
+            } else if starts_with_at(raw, i, "&#9;") {
+                out.push_byte(9u8)
+                i = i + 4u64
+            } else if starts_with_at(raw, i, "&#13;") || starts_with_at(raw, i, "&#x0D;") || starts_with_at(raw, i, "&#x0d;") {
+                out.push_byte(13u8)
+                let step = if raw.byte(i + 2u64) == 120u8 { 6u64 } else { 5u64 }
+                i = i + step
+            } else {
+                out.push_byte(b)
+                i = i + 1u64
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? raw.clone()
+}
+
+// Attribute-scoped preservation: escape literal `\n` and `\t` ONLY inside quoted XML attribute values
+// (leaving element text and document formatting outside attributes completely untouched).
+pub fn escape_attr_multiline_entities(xml_text: str) -> str {
+    let n = xml_text.len()
+    let out = std.bytes.Bytes.with_capacity(n + 64u64)
+    let in_tag = false
+    let quote: u8 = 0u8
+    let i = 0u64
+    while i < n {
+        if !in_tag && starts_with_at(xml_text, i, "<!--") {
+            let end_opt = find_substr_from(xml_text, i + 4u64, "-->")
+            let end_pos = match end_opt {
+                .Some(e) => e + 3u64,
+                .None => n,
+            }
+            for j in i..end_pos {
+                out.push_byte(xml_text.byte(j))
+            }
+            i = end_pos
+            continue
+        }
+        let b = xml_text.byte(i)
+        if quote != 0u8 {
+            if b == quote {
+                quote = 0u8
+                out.push_byte(b)
+            } else if b == 10u8 {
+                out.push_str("&#10;")
+            } else if b == 9u8 {
+                out.push_str("&#9;")
+            } else {
+                out.push_byte(b)
+            }
+        } else if in_tag {
+            if b == 34u8 || b == 39u8 {
+                quote = b
+                out.push_byte(b)
+            } else if b == 62u8 {
+                in_tag = false
+                out.push_byte(b)
+            } else {
+                out.push_byte(b)
+            }
+        } else {
+            if b == 60u8 {
+                in_tag = true
+            }
+            out.push_byte(b)
+        }
+        i = i + 1u64
+    }
+    out.to_str() ?? xml_text.clone()
+}
+
+// Narrowly restore literal `\n` and `\t` ONLY inside quest `<Input ... name="quest..." string="...">` attributes.
+pub fn restore_pob2_quest_multiline_entities(xml_text: str) -> str {
+    let n = xml_text.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        if starts_with_at(xml_text, i, "<Input") && i + 6u64 < n && is_ws_byte(xml_text.byte(i + 6u64)) {
+            let tag_end_opt = find_tag_close(xml_text, i + 6u64)
+            let tag_end = match tag_end_opt {
+                .Some(e) => e,
+                .None => {
+                    out.push_byte(xml_text.byte(i))
+                    i = i + 1u64
+                    continue
+                }
+            }
+            let tag_text = str_slice(xml_text, i, tag_end + 1u64)
+            if str_contains(tag_text, "name=\"quest") || str_contains(tag_text, "name='quest") {
+                out.push_str(restore_string_attr_entities(tag_text))
+            } else {
+                out.push_str(tag_text)
+            }
+            i = tag_end + 1u64
+        } else {
+            out.push_byte(xml_text.byte(i))
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? xml_text.clone()
+}
+
+priv fn find_tag_close(s: str, start: u64) -> Option<u64> {
+    let n = s.len()
+    let quote: u8 = 0u8
+    let i = start
+    while i < n {
+        let b = s.byte(i)
+        if quote != 0u8 {
+            if b == quote {
+                quote = 0u8
+            }
+        } else if b == 34u8 || b == 39u8 {
+            quote = b
+        } else if b == 62u8 {
+            return .Some(i)
+        }
+        i = i + 1u64
+    }
+    .None
+}
+
+priv fn restore_string_attr_entities(tag_text: str) -> str {
+    let n = tag_text.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        if starts_with_at(tag_text, i, "string=\"") || starts_with_at(tag_text, i, "string='") {
+            let q = tag_text.byte(i + 7u64)
+            out.push_str("string=")
+            out.push_byte(q)
+            let j = i + 8u64
+            while j < n && tag_text.byte(j) != q {
+                if starts_with_at(tag_text, j, "&#10;") {
+                    out.push_byte(10u8)
+                    j = j + 5u64
+                } else if starts_with_at(tag_text, j, "&#x0A;") || starts_with_at(tag_text, j, "&#x0a;") {
+                    out.push_byte(10u8)
+                    j = j + 6u64
+                } else if starts_with_at(tag_text, j, "&#09;") || starts_with_at(tag_text, j, "&#x09;") {
+                    out.push_byte(9u8)
+                    j = j + 6u64
+                } else if starts_with_at(tag_text, j, "&#9;") {
+                    out.push_byte(9u8)
+                    j = j + 4u64
+                } else {
+                    out.push_byte(tag_text.byte(j))
+                    j = j + 1u64
+                }
+            }
+            if j < n {
+                out.push_byte(q)
+                i = j + 1u64
+            } else {
+                i = j
+            }
+        } else {
+            out.push_byte(tag_text.byte(i))
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? tag_text.clone()
+}
+
+// Strict recursive-descent XML parser for PoB2 XML.
+// Validates `[A-Za-z0-9_]+` identifiers on every tag and attribute name.
+pub fn parse_xml(xml_text: str) -> XmlElem fails { PobError } {
+    reject_xml_parser_differentials(xml_text)?
+    let pos = skip_optional_xml_decl(xml_text)
+    let n = xml_text.len()
+    while pos < n {
+        while pos < n && is_ws_byte(xml_text.byte(pos)) {
+            pos = pos + 1u64
+        }
+        if starts_with_at(xml_text, pos, "<!--") {
+            let end_opt = find_substr_from(xml_text, pos + 4u64, "-->")
+            pos = match end_opt {
+                .Some(e) => e + 3u64,
+                .None => fail pob_validation_error("Unterminated XML comment"),
+            }
+        } else {
+            break
+        }
+    }
+    if pos >= n || xml_text.byte(pos) != 60u8 {
+        fail pob_validation_error("Malformed PoB2 XML: missing root element")
+    }
+    let (elem, next_pos) = parse_elem(xml_text, pos)?
+    let p = next_pos
+    while p < n {
+        while p < n && is_ws_byte(xml_text.byte(p)) {
+            p = p + 1u64
+        }
+        if p < n && starts_with_at(xml_text, p, "<!--") {
+            let end_opt = find_substr_from(xml_text, p + 4u64, "-->")
+            p = match end_opt {
+                .Some(e) => e + 3u64,
+                .None => fail pob_validation_error("Unterminated XML comment"),
+            }
+        } else if p < n {
+            fail pob_validation_error("Malformed PoB2 XML: unexpected trailing content after root element")
+        }
+    }
+    elem
+}
+
+priv fn parse_elem(s: str, start: u64) -> (XmlElem, u64) fails { PobError } {
+    let n = s.len()
+    let pos = start + 1u64
+    let tag_start = pos
+    while pos < n && !is_ws_byte(s.byte(pos)) && s.byte(pos) != 62u8 && s.byte(pos) != 47u8 {
+        pos = pos + 1u64
+    }
+    let tag = str_slice(s, tag_start, pos)
+    if !is_xml_ident(tag) {
+        fail pob_validation_error("Unsupported XML tag name <${tag}> (only [A-Za-z0-9_] identifiers are allowed)")
+    }
+    let attrs = Vec.new<XmlAttr>()
+    let self_closing = false
+    while pos < n {
+        while pos < n && is_ws_byte(s.byte(pos)) {
+            pos = pos + 1u64
+        }
+        if pos >= n {
+            fail pob_validation_error("Malformed PoB2 XML: unterminated start tag <${tag}>")
+        }
+        if s.byte(pos) == 62u8 {
+            pos = pos + 1u64
+            break
+        }
+        if starts_with_at(s, pos, "/>") {
+            self_closing = true
+            pos = pos + 2u64
+            break
+        }
+        let an_start = pos
+        while pos < n && !is_ws_byte(s.byte(pos)) && s.byte(pos) != 61u8 && s.byte(pos) != 62u8 {
+            pos = pos + 1u64
+        }
+        let attr_name = str_slice(s, an_start, pos)
+        if !is_xml_ident(attr_name) {
+            fail pob_validation_error(
+                "Unsupported XML attribute name '${attr_name}' on <${tag}> (only [A-Za-z0-9_] identifiers are allowed)"
+            )
+        }
+        while pos < n && is_ws_byte(s.byte(pos)) {
+            pos = pos + 1u64
+        }
+        if pos >= n || s.byte(pos) != 61u8 {
+            fail pob_validation_error("Malformed PoB2 XML: expected '=' after attribute '${attr_name}'")
+        }
+        pos = pos + 1u64
+        while pos < n && is_ws_byte(s.byte(pos)) {
+            pos = pos + 1u64
+        }
+        if pos >= n || (s.byte(pos) != 34u8 && s.byte(pos) != 39u8) {
+            fail pob_validation_error("Malformed PoB2 XML: expected quoted value for attribute '${attr_name}'")
+        }
+        let quote = s.byte(pos)
+        pos = pos + 1u64
+        let val_start = pos
+        while pos < n && s.byte(pos) != quote {
+            pos = pos + 1u64
+        }
+        if pos >= n {
+            fail pob_validation_error("Malformed PoB2 XML: unterminated attribute value for '${attr_name}'")
+        }
+        let raw_val = str_slice(s, val_start, pos)
+        pos = pos + 1u64
+        attrs.push(XmlAttr { name: attr_name, value: xml_decode_entities(raw_val) })
+    }
+    if self_closing {
+        return (XmlElem { tag: tag, attrs: attrs, text: "", children: Vec.new<XmlElem>() }, pos)
+    }
+    let children = Vec.new<XmlElem>()
+    let text_buf = std.bytes.Bytes.new()
+    while pos < n {
+        if starts_with_at(s, pos, "<!--") {
+            let end_opt = find_substr_from(s, pos + 4u64, "-->")
+            pos = match end_opt {
+                .Some(e) => e + 3u64,
+                .None => fail pob_validation_error("Unterminated XML comment"),
+            }
+        } else if starts_with_at(s, pos, "</") {
+            pos = pos + 2u64
+            let close_start = pos
+            while pos < n && !is_ws_byte(s.byte(pos)) && s.byte(pos) != 62u8 {
+                pos = pos + 1u64
+            }
+            let close_tag = str_slice(s, close_start, pos)
+            if close_tag != tag {
+                fail pob_validation_error("Malformed PoB2 XML: mismatched closing tag </${close_tag}> for <${tag}>")
+            }
+            while pos < n && is_ws_byte(s.byte(pos)) {
+                pos = pos + 1u64
+            }
+            if pos >= n || s.byte(pos) != 62u8 {
+                fail pob_validation_error("Malformed PoB2 XML: unterminated closing tag </${tag}>")
+            }
+            pos = pos + 1u64
+            let txt = xml_decode_entities(text_buf.to_str() ?? "")
+            return (XmlElem { tag: tag, attrs: attrs, text: txt, children: children }, pos)
+        } else if s.byte(pos) == 60u8 {
+            let (child, next_p) = parse_elem(s, pos)?
+            children.push(child)
+            pos = next_p
+        } else {
+            text_buf.push_byte(s.byte(pos))
+            pos = pos + 1u64
+        }
+    }
+    fail pob_validation_error("Malformed PoB2 XML: unclosed element <${tag}>")
+}
+
+pub fn elem_get_attr(el: XmlElem, name: str) -> Option<str> {
+    for i in 0u64..el.attrs.len() {
+        if el.attrs[i].name == name {
+            return .Some(el.attrs[i].value.clone())
+        }
+    }
+    .None
+}
+
+pub fn elem_has_attr(el: XmlElem, name: str) -> bool {
+    elem_get_attr(el, name) is .Some(_)
+}
+
+pub fn elem_set_attr(mut el: XmlElem, name: str, value: str) {
+    for i in 0u64..el.attrs.len() {
+        if el.attrs[i].name == name {
+            el.attrs[i].value = value.clone()
+            return
+        }
+    }
+    el.attrs.push(XmlAttr { name: name.clone(), value: value.clone() })
+}
+
+pub fn elem_remove_attr(mut el: XmlElem, name: str) {
+    let keep = Vec.new<XmlAttr>()
+    for i in 0u64..el.attrs.len() {
+        if el.attrs[i].name != name {
+            keep.push(el.attrs[i].clone())
+        }
+    }
+    el.attrs = keep
+}
+
+pub fn elem_find_child(el: XmlElem, tag: str) -> Option<XmlElem> {
+    for i in 0u64..el.children.len() {
+        if el.children[i].tag == tag {
+            return .Some(el.children[i].clone())
+        }
+    }
+    .None
+}
+
+pub fn elem_findall(el: XmlElem, tag: str) -> Vec<XmlElem> {
+    let out = Vec.new<XmlElem>()
+    for i in 0u64..el.children.len() {
+        if el.children[i].tag == tag {
+            out.push(el.children[i].clone())
+        }
+    }
+    out
+}
+
+pub fn serialize_xml(el: XmlElem) -> str {
+    let buf = std.bytes.Bytes.with_capacity(256u64)
+    write_xml_elem(el, mut buf)
+    buf.to_str() ?? ""
+}
+
+priv fn write_xml_elem(el: XmlElem, mut buf: std.bytes.Bytes) {
+    buf.push_byte(60u8)
+    buf.push_str(el.tag)
+    for i in 0u64..el.attrs.len() {
+        buf.push_byte(32u8)
+        buf.push_str(el.attrs[i].name)
+        buf.push_str("=\"")
+        buf.push_str(sebbuild.poe_types.xml_escape(el.attrs[i].value))
+        buf.push_byte(34u8)
+    }
+    if el.children.len() == 0u64 && el.text.len() == 0u64 {
+        buf.push_str("/>")
+        return
+    }
+    buf.push_byte(62u8)
+    if el.text.len() > 0u64 {
+        buf.push_str(sebbuild.poe_types.xml_escape(el.text))
+    }
+    for i in 0u64..el.children.len() {
+        write_xml_elem(el.children[i], mut buf)
+    }
+    buf.push_str("</")
+    buf.push_str(el.tag)
+    buf.push_byte(62u8)
+}
+
+priv fn is_allowed_top_level_section(tag: str) -> bool {
+    tag == "Build" || tag == "Tree" || tag == "Items" || tag == "Skills" ||
+    tag == "Config" || tag == "Notes" || tag == "Party" || tag == "Calcs" ||
+    tag == "TreeView" || tag == "Import"
+}
+
+priv fn is_legacy_calcs_prefix(name: str) -> bool {
+    str_starts_with(name, "Cond_") ||
+    str_starts_with(name, "CondBuff_") ||
+    str_starts_with(name, "CondEff_") ||
+    str_starts_with(name, "buff_") ||
+    str_starts_with(name, "effective_")
+}
+
+priv fn is_quest_prefix(name: str) -> bool {
+    str_starts_with(name, "questAct ") || str_starts_with(name, "questInterlude ")
+}
+
+priv fn build_quest_whitelist() -> QuestWhitelist {
+    let entries = Vec.new<QuestWhitelistEntry>()
+    let e1 = Vec.new<str>()
+    e1.push(collapse_ws("30% increased Charm Effect Duration\n\t+1 Charm Slot"))
+    e1.push(collapse_ws("30% increased Charm Charges Gained\n\t+1 Charm Slot"))
+    entries.push(QuestWhitelistEntry { name: "questAct 2Valley of the TitansMedallion", allowed: e1, node_id: 22820i32, effects: [53229i32, 59392i32] })
+
+    let e2 = Vec.new<str>()
+    e2.push("25% increased Stun Threshold")
+    e2.push("30% increased Elemental Ailment Threshold")
+    e2.push("25% increased Mana Regeneration Rate")
+    entries.push(QuestWhitelistEntry { name: "questAct 3Venom CryptsVenom Draught", allowed: e2, node_id: 52660i32, effects: [51539i32, 1322i32, 23584i32] })
+
+    let e3 = Vec.new<str>()
+    e3.push(collapse_ws("+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"))
+    e3.push("30% increased Global Armour, Evasion and Energy Shield")
+    entries.push(QuestWhitelistEntry { name: "questAct 4Eye of HinekoraTribal Medicine", allowed: e3, node_id: 61963i32, effects: [28333i32, 53541i32] })
+
+    let e4 = Vec.new<str>()
+    e4.push("+5 to Strength")
+    e4.push("+5% to Fire Resistance")
+    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadNgamahu's Test", allowed: e4, node_id: 7855i32, effects: [28411i32, 47471i32] })
+
+    let e5 = Vec.new<str>()
+    e5.push("+5 to Intelligence")
+    e5.push("+5% to Cold Resistance")
+    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadTasalio's Test", allowed: e5, node_id: 61559i32, effects: [29191i32, 37405i32] })
+
+    let e6 = Vec.new<str>()
+    e6.push("+5 to Dexterity")
+    e6.push("+5% to Lightning Resistance")
+    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadTawhoa's Test", allowed: e6, node_id: 30762i32, effects: [27836i32, 24890i32] })
+
+    let e7 = Vec.new<str>()
+    e7.push("30% increased Life Recovery from Flasks")
+    e7.push("30% increased Mana Recovery from Flasks")
+    entries.push(QuestWhitelistEntry { name: "questAct 4Abandoned PrisonGoddess of Justice", allowed: e7, node_id: 64768i32, effects: [37114i32, 57480i32] })
+
+    QuestWhitelist { entries: entries }
+}
+
+priv fn check_quest_value(wl: QuestWhitelist, name: str, raw_val: str) -> bool {
+    let norm = collapse_ws(raw_val)
+    for i in 0u64..wl.entries.len() {
+        if wl.entries[i].name == name {
+            return vec_contains_str(wl.entries[i].allowed, norm)
+        }
+    }
+    true
+}
+
+// Quest nodes and options from PoB2 0.28 TreeData/1_0/tree.lua (isQuestReward).
+// The act is when Quest_us.txt and campaign_choices.blood grant the reward.
+// Expedition Boons (7753, 44745, 57906) are optional, so an export never has them.
+priv fn quest_node_min_act(nid: i32) -> Option<i32> {
+    match nid {
+        14354i32 | 17386i32 | 34570i32 => .Some(1i32),
+        49308i32 | 22820i32 => .Some(2i32),
+        46213i32 | 49123i32 | 52660i32 => .Some(3i32),
+        9654i32 | 7855i32 | 30762i32 | 61559i32 | 61963i32 | 64768i32 => .Some(4i32),
+        48343i32 | 55625i32 => .Some(5i32),
+        7753i32 | 44745i32 | 57906i32 => .Some(99i32),
+        _ => .None,
+    }
+}
+
+// Quest inputs of one ConfigSet, as the tree options they stand for.
+priv fn config_quest_choices(config_opt: Option<XmlElem>, cfg_id: i32, wl: QuestWhitelist) -> Vec<(i32, i32)> {
+    let out = Vec.new<(i32, i32)>()
+    let .Some(config_el) = config_opt else { return out }
+    let container = config_el.clone()
+    for cset in elem_findall(config_el, "ConfigSet") {
+        if (elem_get_attr(cset, "id") ?? "1").trim() == "${cfg_id}" { container = cset.clone() }
+    }
+    for input in elem_findall(container, "Input") {
+        let name = elem_get_attr(input, "name") ?? ""
+        let value = collapse_ws(elem_get_attr(input, "string") ?? "")
+        for entry in wl.entries {
+            if entry.name != name { continue }
+            for i in 0u64..entry.allowed.len() {
+                if entry.allowed[i] == value { out.push((entry.node_id, entry.effects[i])) }
+            }
+        }
+    }
+    out
+}
+
+// PoB2 0.27+ takes campaign rewards from the tree, so check them as strictly as
+// config inputs: right act, exactly one known option, and no disagreement with
+// the quest inputs read by older versions. Fixed rewards return effect 0.
+priv fn validate_quest_nodes(
+    spec_el: XmlElem, label: str, act_num: Option<i32>, wl: QuestWhitelist, config_choices: Vec<(i32, i32)>,
+) -> Vec<(i32, i32)> fails { PobError } {
+    let picked = Vec.new<(i32, i32)>()
+    for ov in elem_findall(spec_el, "Overrides") {
+        for vo in elem_findall(ov, "VariantOverride") {
+            let nid = parse_strict_i32(elem_get_attr(vo, "nodeId"), "VariantOverride/@nodeId", true, 1i32, false, 0i32)?
+            let eff = parse_strict_i32(elem_get_attr(vo, "effectId"), "VariantOverride/@effectId", true, 1i32, false, 0i32)?
+            picked.push((nid, eff))
+        }
+    }
+    let out = Vec.new<(i32, i32)>()
+    for raw in std.text.split(elem_get_attr(spec_el, "nodes") ?? "", ",") {
+        if raw.trim().is_empty() { continue }
+        let nid = parse_strict_i32(.Some(raw.clone()), "Spec/@nodes", true, 0i32, false, 0i32)?
+        let .Some(min_act) = quest_node_min_act(nid) else { continue }
+        if min_act > (act_num ?? 6i32) {
+            fail pob_validation_error("${label}: quest reward node ${nid} is not available at this stage")
+        }
+        let effect = 0i32
+        for entry in wl.entries {
+            if entry.node_id != nid { continue }
+            let count = 0u64
+            for (pn, pe) in picked {
+                if pn == nid { count = count + 1u64; effect = pe }
+            }
+            if count != 1u64 || !vec_contains_i32(entry.effects, effect) {
+                fail pob_validation_error("${label}: quest reward node ${nid} must select exactly one known option")
+            }
+        }
+        out.push((nid, effect))
+    }
+    for (cn, ce) in config_choices {
+        let matched = false
+        for (n, e) in out { if n == cn && e == ce { matched = true } }
+        if !matched {
+            fail pob_validation_error("${label}: quest reward node ${cn} does not select the option chosen in Config")
+        }
+    }
+    out
+}
+
+priv fn require_unique_section(root: XmlElem, tag: str, required: bool) -> Option<XmlElem> fails { PobError } {
+    let matches = elem_findall(root, tag)
+    if matches.len() > 1u64 {
+        fail pob_validation_error("PoB2 XML contains duplicate <${tag}> sections")
+    }
+    if matches.len() == 0u64 {
+        if required {
+            fail pob_validation_error("PoB2 XML missing <${tag}> section")
+        }
+        return .None
+    }
+    .Some(matches[0].clone())
+}
+
+priv fn has_only_attrs(el: XmlElem, a: str, b: str) -> bool {
+    if el.attrs.len() != 2u64 {
+        return false
+    }
+    elem_has_attr(el, a) && elem_has_attr(el, b)
+}
+
+priv fn extract_act_from_title(title: str) -> Option<i32> {
+    let trimmed = title.trim()
+    let tn = trimmed.len()
+    if tn >= 2u64 {
+        let b0 = trimmed.byte(0u64)
+        let b1 = trimmed.byte(1u64)
+        if b0 >= 49u8 && b0 <= 54u8 && b1 == 95u8 {
+            return .Some((b0 - 48u8).to_i32())
+        }
+    }
+    let low = ascii_lower(trimmed)
+    let n = low.len()
+    let i = 0u64
+    while i + 3u64 < n {
+        if low.byte(i) == 97u8 && low.byte(i + 1u64) == 99u8 && low.byte(i + 2u64) == 116u8 {
+            let prev_ok = i == 0u64 || !is_ident_byte(low.byte(i - 1u64))
+            if prev_ok {
+                let j = i + 3u64
+                while j < n && is_ws_byte(low.byte(j)) {
+                    j = j + 1u64
+                }
+                if j < n && low.byte(j) >= 49u8 && low.byte(j) <= 54u8 {
+                    let act = (low.byte(j) - 48u8).to_i32()
+                    let next_idx = j + 1u64
+                    let next_ok = next_idx == n || !is_ident_byte(low.byte(next_idx))
+                    if next_ok {
+                        return .Some(act)
+                    }
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    .None
+}
+
+priv fn expected_resistance_penalty(act_num: Option<i32>) -> f64 {
+    match act_num {
+        .None => -60.0,
+        .Some(a) => match a {
+            1i32 => 0.0,
+            2i32 => -10.0,
+            3i32 => -20.0,
+            4i32 => -30.0,
+            5i32 => -40.0,
+            6i32 => -50.0,
+            _ => -60.0,
+        },
+    }
+}
+
+priv fn validate_config_container(container: XmlElem, label: str, wl: QuestWhitelist, title: str) -> Vec<str> fails { PobError } {
+    let quest_inputs = Vec.new<str>()
+    for i in 0u64..container.children.len() {
+        let child = container.children[i]
+        if child.tag == "CustomModifierBlock" {
+            let enabled_raw = ascii_lower((elem_get_attr(child, "enabled") ?? "true").trim())
+            if enabled_raw != "false" && child.text.trim().len() > 0u64 && child.text.trim() != sebbuild.poe_types.POB_OFF_HAND_RULE {
+                fail pob_validation_error("${label}: enabled <CustomModifierBlock> is forbidden (no config inflation)")
+            }
+            continue
+        }
+        if child.tag == "Placeholder" {
+            let ph_name = match elem_get_attr(child, "name") {
+                .Some(v) if v.len() > 0u64 => v,
+                _ => fail pob_validation_error("${label}: <Placeholder> element missing name attribute"),
+            }
+            if elem_has_attr(child, "string") {
+                fail pob_validation_error(
+                    "${label}: string <Placeholder name='${ph_name}'> is forbidden (ConfigTab.lua:941 writes string placeholders into ConfigTab input)"
+                )
+            }
+            if !has_only_attrs(child, "name", "number") {
+                fail pob_validation_error("${label}: <Placeholder name='${ph_name}'> must only specify 'name' and 'number'")
+            }
+            let _ = parse_strict_f64(elem_get_attr(child, "number"), "${label}:Placeholder(${ph_name})")?
+            continue
+        }
+        if child.tag != "Input" {
+            fail pob_validation_error("${label}: unexpected child element <${child.tag}> inside config container")
+        }
+        let name = match elem_get_attr(child, "name") {
+            .Some(v) if v.len() > 0u64 => v,
+            _ => fail pob_validation_error("${label}: <Input> element missing name attribute"),
+        }
+        if name == "resistancePenalty" {
+            if !has_only_attrs(child, "name", "number") {
+                fail pob_validation_error("${label}: resistancePenalty must only specify 'number'")
+            }
+            let val = parse_strict_f64(elem_get_attr(child, "number"), "${label}:resistancePenalty")?
+            let act_num = extract_act_from_title(title)
+            let expected = expected_resistance_penalty(act_num)
+            if val != expected {
+                match act_num {
+                    .Some(a) => fail pob_validation_error(
+                        "${label}: resistancePenalty is invalid; expected Act ${a} penalty ${expected}"
+                    ),
+                    .None => fail pob_validation_error(
+                        "${label}: resistancePenalty is invalid; expected Endgame -60"
+                    ),
+                }
+            }
+            continue
+        }
+        if name == "enemyIsBoss" {
+            if !has_only_attrs(child, "name", "string") {
+                fail pob_validation_error("${label}: enemyIsBoss must only specify 'string'")
+            }
+            let boss = elem_get_attr(child, "string") ?? ""
+            if boss != "Pinnacle" {
+                fail pob_validation_error("${label}: enemyIsBoss='${boss}' is invalid; expected 'Pinnacle'")
+            }
+            continue
+        }
+        if name == "EHPUnluckyWorstOf" {
+            if !has_only_attrs(child, "name", "number") {
+                fail pob_validation_error("${label}: EHPUnluckyWorstOf must only specify 'number'")
+            }
+            let val = parse_strict_f64(elem_get_attr(child, "number"), "${label}:EHPUnluckyWorstOf")?
+            if val != 1.0 {
+                fail pob_validation_error("${label}: EHPUnluckyWorstOf is invalid; expected Average luck (1)")
+            }
+            continue
+        }
+        if name == "enemyDamageType" {
+            if !has_only_attrs(child, "name", "string") {
+                fail pob_validation_error("${label}: enemyDamageType must only specify 'string'")
+            }
+            let dt = elem_get_attr(child, "string") ?? ""
+            if dt != "Average" {
+                fail pob_validation_error("${label}: enemyDamageType='${dt}' is invalid; expected 'Average'")
+            }
+            continue
+        }
+        if name == "presetBossSkills" {
+            if !has_only_attrs(child, "name", "string") {
+                fail pob_validation_error("${label}: presetBossSkills must only specify 'string'")
+            }
+            let bs = elem_get_attr(child, "string") ?? ""
+            if bs != "None" {
+                fail pob_validation_error("${label}: presetBossSkills='${bs}' is invalid; expected 'None'")
+            }
+            continue
+        }
+        if is_quest_prefix(name) {
+            let has_str = elem_has_attr(child, "string")
+            let has_bool = elem_has_attr(child, "boolean")
+            if !has_str && !has_bool {
+                fail pob_validation_error("${label}: quest input '${name}' must specify 'string' or 'boolean'")
+            }
+            if elem_has_attr(child, "number") {
+                fail pob_validation_error("${label}: quest input '${name}' must not specify 'number'")
+            }
+            if has_str {
+                let raw_qv = elem_get_attr(child, "string") ?? ""
+                if !check_quest_value(wl, name, raw_qv) {
+                    fail pob_validation_error("${label}: disallowed quest reward value for '${name}': '${raw_qv}'")
+                }
+            }
+            quest_inputs.push(name)
+            continue
+        }
+        fail pob_validation_error(
+            "${label}: disallowed PoB2 config input '${name}' (no config inflation; only default Average luck Pinnacle, resistancePenalty=-60, and native campaign quest rewards are permitted)"
+        )
+    }
+    quest_inputs
+}
+
+// Extract `Lv<N>` from a spec title string (matching `\bLv\s*(\d+)\b`).
+pub fn extract_level_from_title(title: str) -> Option<i32> {
+    let n = title.len()
+    let i = 0u64
+    while i + 2u64 < n {
+        if title.byte(i) == 76u8 && title.byte(i + 1u64) == 118u8 {
+            let prev_ok = i == 0u64 || !is_ident_byte(title.byte(i - 1u64))
+            if prev_ok {
+                let j = i + 2u64
+                while j < n && is_ws_byte(title.byte(j)) {
+                    j = j + 1u64
+                }
+                let d_start = j
+                let acc = 0i64
+                while j < n && is_digit_byte(title.byte(j)) {
+                    acc = acc * 10i64 + (title.byte(j) - 48u8).to_i64()
+                    j = j + 1u64
+                }
+                if j > d_start {
+                    let next_ok = j == n || !is_ident_byte(title.byte(j))
+                    if next_ok && acc >= 0i64 && acc <= 2147483647i64 {
+                        return .Some(acc.to_i32())
+                    }
+                }
+            }
+        }
+        i = i + 1u64
+    }
+    .None
+}
+
+priv fn contains_word(haystack_lower: str, word: str) -> bool {
+    let wn = word.len()
+    let hn = haystack_lower.len()
+    if wn == 0u64 || wn > hn {
+        return false
+    }
+    let pos = 0u64
+    while pos + wn <= hn {
+        match find_substr_from(haystack_lower, pos, word) {
+            .Some(idx) => {
+                let left_ok = idx == 0u64 || !is_ident_byte(haystack_lower.byte(idx - 1u64))
+                let right_idx = idx + wn
+                let right_ok = right_idx == hn || !is_ident_byte(haystack_lower.byte(right_idx))
+                if left_ok && right_ok {
+                    return true
+                }
+                pos = idx + 1u64
+            },
+            .None => return false,
+        }
+    }
+    false
+}
+
+priv struct TargetStage {
+    tier: str,
+    stage_idx: i32,
+}
+
+priv struct TitleCfgEntry {
+    title: str,
+    cfg_id: i32,
+    quest_inputs: Vec<str>,
+}
+
+priv fn find_title_cfg(entries: Vec<TitleCfgEntry>, title: str) -> Option<(i32, Vec<str>)> {
+    for i in 0u64..entries.len() {
+        if entries[i].title == title {
+            return .Some((entries[i].cfg_id, entries[i].quest_inputs.clone()))
+        }
+    }
+    .None
+}
+
+priv fn find_i32_index(xs: Vec<i32>, target: i32) -> Option<u64> {
+    for i in 0u64..xs.len() {
+        if xs[i] == target {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn parse_and_validate_xml(
+    xml_text: str,
+    allow_partial_pack: bool,
+    include_early_mid: bool,
+) -> PackPlan fails { PobError } {
+    parse_stage_plan(xml_text, allow_partial_pack, include_early_mid, false)?
+}
+
+// Export verification covers every loadout, including campaign-only partial packs.
+pub fn parse_export_plan(xml_text: str, allow_partial_pack: bool) -> PackPlan fails { PobError } {
+    parse_stage_plan(xml_text, allow_partial_pack, true, true)?
+}
+
+priv fn parse_stage_plan(
+    xml_text: str, allow_partial_pack: bool, include_early_mid: bool, verify_all: bool,
+) -> PackPlan fails { PobError } {
+    if xml_text.trim().len() == 0u64 {
+        fail pob_validation_error("PoB2 XML text must be a non-empty string")
+    }
+    let root = parse_xml(xml_text)?
+    if root.tag != "PathOfBuilding2" {
+        fail pob_validation_error("Unexpected PoB2 XML root tag <${root.tag}>; expected <PathOfBuilding2>")
+    }
+    for i in 0u64..root.children.len() {
+        let ct = root.children[i].tag
+        if !is_allowed_top_level_section(ct) {
+            fail pob_validation_error("Unsupported top-level section <${ct}> in PoB2 XML")
+        }
+    }
+
+    let build_el = match require_unique_section(root, "Build", true)? {
+        .Some(e) => e,
+        .None => fail pob_validation_error("PoB2 XML missing <Build> section"),
+    }
+    let tree_el = match require_unique_section(root, "Tree", true)? {
+        .Some(e) => e,
+        .None => fail pob_validation_error("PoB2 XML missing <Tree> section"),
+    }
+    let items_el = match require_unique_section(root, "Items", true)? {
+        .Some(e) => e,
+        .None => fail pob_validation_error("PoB2 XML missing <Items> section"),
+    }
+    let skills_el = match require_unique_section(root, "Skills", true)? {
+        .Some(e) => e,
+        .None => fail pob_validation_error("PoB2 XML missing <Skills> section"),
+    }
+    let config_opt = require_unique_section(root, "Config", false)?
+    let party_opt = require_unique_section(root, "Party", false)?
+    let calcs_opt = require_unique_section(root, "Calcs", false)?
+
+    match party_opt {
+        .Some(party_el) => {
+            for i in 0u64..party_el.children.len() {
+                let ch = party_el.children[i]
+                if ch.tag == "ImportedBuffs" && ch.text.trim().len() > 0u64 {
+                    let bn = elem_get_attr(ch, "name") ?? ""
+                    fail pob_validation_error("Party/<ImportedBuffs name='${bn}'> is forbidden (no config inflation)")
+                }
+            }
+        },
+        .None => {},
+    }
+
+    match calcs_opt {
+        .Some(calcs_el) => {
+            let cinputs = elem_findall(calcs_el, "Input")
+            for i in 0u64..cinputs.len() {
+                let cname = elem_get_attr(cinputs[i], "name") ?? ""
+                if is_legacy_calcs_prefix(cname) {
+                    fail pob_validation_error("Calcs/<Input name='${cname}'> legacy config override is forbidden")
+                }
+            }
+        },
+        .None => {},
+    }
+
+    let build_level = parse_strict_i32(elem_get_attr(build_el, "level"), "Build/@level", true, 1i32, true, 100i32)?
+    let raw_skill_idx = elem_get_attr(build_el, "mainSkillIndex")
+    let raw_main_group = elem_get_attr(build_el, "mainSocketGroup")
+    let exported_main_group = match (raw_skill_idx, raw_main_group) {
+        (.Some(si), .Some(mg)) => {
+            let g1 = parse_strict_i32(.Some(si), "Build/@mainSkillIndex", true, 1i32, false, 0i32)?
+            let g2 = parse_strict_i32(.Some(mg), "Build/@mainSocketGroup", true, 1i32, false, 0i32)?
+            if g1 != g2 {
+                fail pob_validation_error("Conflicting Build/@mainSkillIndex and Build/@mainSocketGroup")
+            }
+            g1
+        },
+        (.Some(si), .None) => parse_strict_i32(.Some(si), "Build/@mainSkillIndex", true, 1i32, false, 0i32)?,
+        (.None, .Some(mg)) => parse_strict_i32(.Some(mg), "Build/@mainSocketGroup", true, 1i32, false, 0i32)?,
+        (.None, .None) => 1i32,
+    }
+
+    let specs = elem_findall(tree_el, "Spec")
+    let item_sets = elem_findall(items_el, "ItemSet")
+    let skill_sets = elem_findall(skills_el, "SkillSet")
+    let stage_count = specs.len().to_i32()
+
+    if allow_partial_pack {
+        if stage_count < 1i32 {
+            fail pob_validation_error("Expected at least 1 <Spec> stage, found 0")
+        }
+        if item_sets.len().to_i32() != stage_count {
+            fail pob_validation_error("ItemSet stage count does not match Spec count")
+        }
+        if skill_sets.len().to_i32() != stage_count {
+            fail pob_validation_error("SkillSet stage count does not match Spec count")
+        }
+    } else {
+        if stage_count != EXPECTED_STAGE_COUNT {
+            fail pob_validation_error("Expected 10 <Spec> stages")
+        }
+        if item_sets.len().to_i32() != EXPECTED_STAGE_COUNT {
+            fail pob_validation_error("Expected 10 <ItemSet> stages")
+        }
+        if skill_sets.len().to_i32() != EXPECTED_STAGE_COUNT {
+            fail pob_validation_error("Expected 10 <SkillSet> stages")
+        }
+    }
+
+    if elem_findall(items_el, "Slot").len() > 0u64 {
+        fail pob_validation_error("Mixed <Items> form is forbidden: direct <Slot> siblings alongside <ItemSet>")
+    }
+    if elem_findall(skills_el, "Skill").len() > 0u64 {
+        fail pob_validation_error("Mixed <Skills> form is forbidden: direct <Skill> siblings alongside <SkillSet>")
+    }
+
+    let item_set_ids = Vec.new<i32>()
+    for i in 0u64..item_sets.len() {
+        let iid = parse_strict_i32(
+            elem_get_attr(item_sets[i], "id"),
+            "ItemSet/@id",
+            true,
+            1i32,
+            false,
+            0i32,
+        )?
+        if vec_contains_i32(item_set_ids, iid) {
+            fail pob_validation_error("Duplicate <ItemSet id=${iid}>")
+        }
+        item_set_ids.push(iid)
+    }
+
+    let skill_set_ids = Vec.new<i32>()
+    for i in 0u64..skill_sets.len() {
+        let sid = parse_strict_i32(
+            elem_get_attr(skill_sets[i], "id"),
+            "SkillSet/@id",
+            true,
+            1i32,
+            false,
+            0i32,
+        )?
+        if vec_contains_i32(skill_set_ids, sid) {
+            fail pob_validation_error("Duplicate <SkillSet id=${sid}>")
+        }
+        skill_set_ids.push(sid)
+    }
+
+    let active_spec: i32 = -1i32
+    if elem_has_attr(tree_el, "activeSpec") {
+        active_spec = parse_strict_i32(
+            elem_get_attr(tree_el, "activeSpec"),
+            "Tree/@activeSpec",
+            true,
+            1i32,
+            true,
+            stage_count,
+        )?
+    }
+
+    let active_item_pos: i32 = -1i32
+    if elem_has_attr(items_el, "activeItemSet") {
+        let aid = parse_strict_i32(elem_get_attr(items_el, "activeItemSet"), "Items/@activeItemSet", true, 1i32, false, 0i32)?
+        match find_i32_index(item_set_ids, aid) {
+            .Some(idx) => { active_item_pos = (idx + 1u64).to_i32() },
+            .None => fail pob_validation_error("Items/@activeItemSet does not match any <ItemSet id>"),
+        }
+    }
+
+    let active_skill_pos: i32 = -1i32
+    if elem_has_attr(skills_el, "activeSkillSet") {
+        let sid = parse_strict_i32(elem_get_attr(skills_el, "activeSkillSet"), "Skills/@activeSkillSet", true, 1i32, false, 0i32)?
+        match find_i32_index(skill_set_ids, sid) {
+            .Some(idx) => { active_skill_pos = (idx + 1u64).to_i32() },
+            .None => fail pob_validation_error("Skills/@activeSkillSet does not match any <SkillSet id>"),
+        }
+    }
+
+    let ref_pos: i32 = -1i32
+    if active_spec > 0i32 { ref_pos = active_spec }
+    if active_item_pos > 0i32 {
+        if ref_pos > 0i32 && ref_pos != active_item_pos {
+            fail pob_validation_error("Mismatched active stage selections across <Tree>, <Items>, and <Skills>")
+        }
+        ref_pos = active_item_pos
+    }
+    if active_skill_pos > 0i32 {
+        if ref_pos > 0i32 && ref_pos != active_skill_pos {
+            fail pob_validation_error("Mismatched active stage selections across <Tree>, <Items>, and <Skills>")
+        }
+        ref_pos = active_skill_pos
+    }
+    let active_pos = if ref_pos > 0i32 { ref_pos } else { 1i32 }
+    let active_spec_title = (elem_get_attr(specs[(active_pos - 1i32).to_u64()], "title") ?? "").trim()
+    match extract_level_from_title(active_spec_title) {
+        .Some(lv) if lv != build_level => {
+            fail pob_validation_error(
+                "Active stage title specifies Lv${lv}, which disagrees with Build/@level=${build_level}"
+            )
+        },
+        _ => {},
+    }
+
+    let active_skill_groups = elem_findall(skill_sets[(active_pos - 1i32).to_u64()], "Skill")
+    if exported_main_group > active_skill_groups.len().to_i32() {
+        fail pob_validation_error("Active stage cannot honor exported mainSocketGroup=${exported_main_group}")
+    }
+
+    let target_stages = Vec.new<TargetStage>()
+    if allow_partial_pack && stage_count != EXPECTED_STAGE_COUNT {
+        let early_count = 0i32
+        let mid_count = 0i32
+        let late_count = 0i32
+        let chase_count = 0i32
+        for i in 0u64..specs.len() {
+            let t_raw = (elem_get_attr(specs[i], "title") ?? "").trim()
+            let t_low = ascii_lower(t_raw)
+            let hits = Vec.new<str>()
+            if contains_word(t_low, "early") { hits.push("early") }
+            if contains_word(t_low, "mid") { hits.push("mid") }
+            if contains_word(t_low, "late") { hits.push("late") }
+            if contains_word(t_low, "chase") { hits.push("chase") }
+            if hits.len() > 1u64 {
+                fail pob_validation_error("Partial pack stage title '${t_raw}' ambiguously matches multiple tiers")
+            }
+            if verify_all && hits.len() == 0u64 {
+                let .Some(act) = extract_act_from_title(t_raw) else {
+                    fail pob_validation_error("Unknown export stage '${t_raw}'")
+                }
+                target_stages.push(TargetStage { tier: "act${act}", stage_idx: (i + 1u64).to_i32() })
+            }
+            if hits.len() == 1u64 {
+                let tn = hits[0].clone()
+                if tn == "early" {
+                    early_count = early_count + 1i32
+                    if early_count > 1i32 { fail pob_validation_error("Partial pack tier 'early' matched multiple stages") }
+                } else if tn == "mid" {
+                    mid_count = mid_count + 1i32
+                    if mid_count > 1i32 { fail pob_validation_error("Partial pack tier 'mid' matched multiple stages") }
+                } else if tn == "late" {
+                    late_count = late_count + 1i32
+                    if late_count > 1i32 { fail pob_validation_error("Partial pack tier 'late' matched multiple stages") }
+                } else {
+                    chase_count = chase_count + 1i32
+                    if chase_count > 1i32 { fail pob_validation_error("Partial pack tier 'chase' matched multiple stages") }
+                }
+                target_stages.push(TargetStage { tier: tn, stage_idx: (i + 1u64).to_i32() })
+            }
+        }
+    } else {
+        if verify_all {
+            for act in 1i32..7i32 {
+                target_stages.push(TargetStage { tier: "act${act}", stage_idx: act })
+            }
+        }
+        if include_early_mid {
+            target_stages.push(TargetStage { tier: "early", stage_idx: 7i32 })
+            target_stages.push(TargetStage { tier: "mid", stage_idx: 8i32 })
+        }
+        target_stages.push(TargetStage { tier: "late", stage_idx: 9i32 })
+        target_stages.push(TargetStage { tier: "chase", stage_idx: 10i32 })
+    }
+
+    // Precompute quest whitelist once per validation call.
+    let wl = build_quest_whitelist()
+    let config_set_count = 1i32
+    let stage_cfg_ids = Vec.filled<i32>(stage_count.to_u64() + 1u64, 1i32)
+    let stage_q_inputs = Vec.new<Vec<str>>()
+    for _ in 0u64..(stage_count.to_u64() + 1u64) {
+        stage_q_inputs.push(Vec.new<str>())
+    }
+
+    match config_opt {
+        .None => {},
+        .Some(config_el) => {
+            let config_sets = Vec.new<XmlElem>()
+            let non_config_sets = Vec.new<XmlElem>()
+            for i in 0u64..config_el.children.len() {
+                if config_el.children[i].tag == "ConfigSet" {
+                    config_sets.push(config_el.children[i].clone())
+                } else {
+                    non_config_sets.push(config_el.children[i].clone())
+                }
+            }
+            if config_sets.len() > 0u64 && non_config_sets.len() > 0u64 {
+                fail pob_validation_error(
+                    "Mixed <Config> form is forbidden: found non-<ConfigSet> sibling element(s) alongside <ConfigSet>"
+                )
+            }
+            if config_sets.len() == 0u64 {
+                let q_inputs = validate_config_container(config_el, "Config", wl, "")?
+                for i in 0u64..target_stages.len() {
+                    let sidx = target_stages[i].stage_idx.to_u64()
+                    stage_cfg_ids[sidx] = 1i32
+                    stage_q_inputs[sidx] = q_inputs.clone()
+                }
+            } else if config_sets.len() == 1u64 {
+                let cid_raw = elem_get_attr(config_sets[0], "id") ?? "1"
+                let cid = parse_strict_i32(.Some(cid_raw), "ConfigSet[1]/@id", true, 1i32, false, 0i32)?
+                if elem_has_attr(config_el, "activeConfigSet") {
+                    let active_cid = parse_strict_i32(
+                        elem_get_attr(config_el, "activeConfigSet"),
+                        "Config/@activeConfigSet",
+                        true,
+                        1i32,
+                        false,
+                        0i32,
+                    )?
+                    if active_cid != cid {
+                        fail pob_validation_error("Config/@activeConfigSet does not match ConfigSet/@id")
+                    }
+                }
+                let ctitle = (elem_get_attr(config_sets[0], "title") ?? "").trim()
+                let q_inputs = validate_config_container(config_sets[0], "ConfigSet(id=${cid})", wl, ctitle)?
+                for i in 0u64..target_stages.len() {
+                    let sidx = target_stages[i].stage_idx.to_u64()
+                    stage_cfg_ids[sidx] = cid
+                    stage_q_inputs[sidx] = q_inputs.clone()
+                }
+            } else if config_sets.len().to_i32() == stage_count {
+                config_set_count = stage_count
+                let cfg_ids = Vec.new<i32>()
+                let title_entries = Vec.new<TitleCfgEntry>()
+                for i in 0u64..config_sets.len() {
+                    let cset = config_sets[i]
+                    let cid = parse_strict_i32(elem_get_attr(cset, "id"), "ConfigSet/@id", true, 1i32, false, 0i32)?
+                    if vec_contains_i32(cfg_ids, cid) {
+                        fail pob_validation_error("Duplicate <ConfigSet id=${cid}>")
+                    }
+                    cfg_ids.push(cid)
+                    let ctitle = (elem_get_attr(cset, "title") ?? "").trim()
+                    if ctitle.len() == 0u64 {
+                        fail pob_validation_error("ConfigSet in multi-ConfigSet pack is missing required title")
+                    }
+                    if find_title_cfg(title_entries, ctitle) is .Some(_) {
+                        fail pob_validation_error("Duplicate ConfigSet title '${ctitle}'")
+                    }
+                    let q_inputs = validate_config_container(cset, "ConfigSet(title='${ctitle}')", wl, ctitle)?
+                    title_entries.push(TitleCfgEntry { title: ctitle, cfg_id: cid, quest_inputs: q_inputs })
+                }
+                if elem_has_attr(config_el, "activeConfigSet") {
+                    let active_cid = parse_strict_i32(
+                        elem_get_attr(config_el, "activeConfigSet"),
+                        "Config/@activeConfigSet",
+                        true,
+                        1i32,
+                        false,
+                        0i32,
+                    )?
+                    if !vec_contains_i32(cfg_ids, active_cid) {
+                        fail pob_validation_error("Config/@activeConfigSet does not match any <ConfigSet id>")
+                    }
+                    match find_title_cfg(title_entries, active_spec_title) {
+                        .Some((mcid, _)) if mcid != active_cid => {
+                            fail pob_validation_error("Config/@activeConfigSet disagrees with active stage named ConfigSet")
+                        },
+                        _ => {},
+                    }
+                }
+                for i in 0u64..target_stages.len() {
+                    let sidx = target_stages[i].stage_idx.to_u64()
+                    let st_title = (elem_get_attr(specs[sidx - 1u64], "title") ?? "").trim()
+                    match find_title_cfg(title_entries, st_title) {
+                        .Some((mcid, mqs)) => {
+                            stage_cfg_ids[sidx] = mcid
+                            stage_q_inputs[sidx] = mqs
+                        },
+                        .None => fail pob_validation_error(
+                            "Multi-ConfigSet pack has no <ConfigSet> matching stage title '${st_title}'"
+                        ),
+                    }
+                }
+            } else {
+                fail pob_validation_error("Expected 1 or stage_count <ConfigSet> elements")
+            }
+        },
+    }
+
+    let stages = Vec.new<StagePlan>()
+    for i in 0u64..target_stages.len() {
+        let ts = target_stages[i]
+        let sidx = ts.stage_idx.to_u64()
+        let spec_el = specs[sidx - 1u64]
+        let iset_el = item_sets[sidx - 1u64]
+        let sset_el = skill_sets[sidx - 1u64]
+
+        let spec_title = (elem_get_attr(spec_el, "title") ?? "").trim()
+        if verify_all && ts.tier.starts_with("act") {
+            let act = extract_act_from_title(spec_title) ?? 0i32
+            if ts.tier != "act${act}" { fail pob_validation_error("Invalid campaign title '${spec_title}'") }
+            for prev in stages {
+                if prev.tier == ts.tier { fail pob_validation_error("Duplicate campaign tier '${ts.tier}'") }
+            }
+        }
+        let iset_title = (elem_get_attr(iset_el, "title") ?? "").trim()
+        let sset_title = (elem_get_attr(sset_el, "title") ?? "").trim()
+        if spec_title.len() == 0u64 {
+            fail pob_validation_error("Stage ${ts.stage_idx} (${ts.tier}) <Spec> is missing required title with stage level")
+        }
+        if iset_title.len() > 0u64 && iset_title != spec_title {
+            fail pob_validation_error("Stage ${ts.stage_idx} (${ts.tier}) title mismatch between Spec and ItemSet")
+        }
+        if sset_title.len() > 0u64 && sset_title != spec_title {
+            fail pob_validation_error("Stage ${ts.stage_idx} (${ts.tier}) title mismatch between Spec and SkillSet")
+        }
+        let stage_level = match extract_level_from_title(spec_title) {
+            .Some(lv) => lv,
+            .None => fail pob_validation_error("Stage ${ts.stage_idx} (${ts.tier}) title missing explicit stage level"),
+        }
+        if stage_level < 1i32 || stage_level > 100i32 {
+            fail pob_validation_error("Stage ${ts.stage_idx} (${ts.tier}) level out of range 1..100")
+        }
+        let skill_groups = elem_findall(sset_el, "Skill")
+        if exported_main_group > skill_groups.len().to_i32() {
+            fail pob_validation_error("Stage ${ts.stage_idx} cannot honor exported mainSocketGroup")
+        }
+        let main_skill_el = skill_groups[(exported_main_group - 1i32).to_u64()]
+        if ascii_lower((elem_get_attr(main_skill_el, "enabled") ?? "true").trim()) == "false" {
+            fail pob_validation_error("Stage ${ts.stage_idx} (${ts.tier}) exported mainSocketGroup is disabled")
+        }
+        let quest_nodes = validate_quest_nodes(
+            spec_el, "Spec(title='${spec_title}')", extract_act_from_title(spec_title), wl,
+            config_quest_choices(config_opt, stage_cfg_ids[sidx], wl),
+        )?
+        stages.push(StagePlan {
+            tier: ts.tier.clone(),
+            spec_index: ts.stage_idx,
+            item_set_id: item_set_ids[sidx - 1u64],
+            skill_set_id: skill_set_ids[sidx - 1u64],
+            config_set_id: stage_cfg_ids[sidx],
+            level: stage_level,
+            title: spec_title,
+            quest_inputs: sort_strs(stage_q_inputs[sidx]),
+            stage_num: ts.stage_idx,
+            quest_nodes: quest_nodes,
+        })
+    }
+
+    PackPlan {
+        expected_main_socket_group: exported_main_group,
+        config_set_count: config_set_count,
+        expected_stage_count: stage_count,
+        stages: stages,
+        verify_warnings: verify_all,
+    }
+}

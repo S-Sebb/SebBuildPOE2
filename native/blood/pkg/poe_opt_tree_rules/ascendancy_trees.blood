@@ -1,0 +1,1295 @@
+// Ascendancy subtree enumeration (with precomputed parent -> MC-option adjacency),
+// variant-effect selection enumeration, granted skill extraction, stage respec counting,
+// remaining travel flips, and effective passive budget.
+// Zero `std.Unsafe`, zero globals, pure Blood.
+namespace sebbuild.poe_opt_tree_rules
+
+// ---------------------------------------------------------------------------
+// 1. Extra Ascendancy Tree Metadata (MC parents/options, isFree, variantEffects)
+// ---------------------------------------------------------------------------
+
+pub struct AscVariantEffect {
+    pub effect_id: i32,
+    pub granted_skill: str,
+    pub stats: Vec<str>,
+}
+
+/// Precomputed ascendancy metadata parsed directly from `tree-1.0.0.json`,
+/// including O(1) parent -> multiple-choice-option adjacency.
+pub struct AscTreeMeta {
+    pub mc_parent_to_options: std.Map<i32, Vec<i32>>,
+    pub mc_options: std.Map<i32, bool>,
+    pub free_nodes: std.Map<i32, bool>,
+    pub variant_effects: std.Map<i32, Vec<AscVariantEffect>>,
+    pub variant_node_ids: Vec<i32>,
+}
+
+pub fn AscTreeMeta.empty() -> AscTreeMeta {
+    AscTreeMeta {
+        mc_parent_to_options: std.Map.new<i32, Vec<i32>>(),
+        mc_options: std.Map.new<i32, bool>(),
+        free_nodes: std.Map.new<i32, bool>(),
+        variant_effects: std.Map.new<i32, Vec<AscVariantEffect>>(),
+        variant_node_ids: Vec.new<i32>(),
+    }
+}
+
+priv fn parse_ascii_id(bs: [u8]) -> i32 {
+    let n = bs.len()
+    if n == 0u64 {
+        return -1i32
+    }
+    let acc: i64 = 0i64
+    for i in 0u64..n {
+        let b = bs[i]
+        if b < 48u8 || b > 57u8 {
+            return -1i32
+        }
+        acc = acc * 10i64 + (b - 48u8).to_i64()
+    }
+    acc.to_i32()
+}
+
+priv fn parse_id_cur(c: std.json.Cursor) -> i32 fails { std.json.Bad } {
+    let k = c.kind()?
+    if k == .Number {
+        return c.as_i64()?.to_i32()
+    }
+    if k == .Str {
+        let s = c.as_str()?
+        let n = s.len()
+        if n == 0u64 {
+            return -1i32
+        }
+        let acc: i64 = 0i64
+        for i in 0u64..n {
+            let b = s.byte(i)
+            if b < 48u8 || b > 57u8 {
+                return -1i32
+            }
+            acc = acc * 10i64 + (b - 48u8).to_i64()
+        }
+        return acc.to_i32()
+    }
+    -1i32
+}
+
+priv fn parse_str_array(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    let it = c
+    while it.next_elem()? is .Some(elem) {
+        if elem.kind()? == .Str {
+            out.push(elem.as_str()?)
+        }
+    }
+    out
+}
+
+priv fn parse_granted_skill_name_obj(c: std.json.Cursor) -> str fails { std.json.Bad } {
+    let base_type = ""
+    let type_line = ""
+    let name = ""
+    let it = c
+    while it.next_field()? is .Some(f) {
+        if f.key_eq("baseType") && f.value.kind()? == .Str {
+            base_type = f.value.as_str()?
+        } else if f.key_eq("typeLine") && f.value.kind()? == .Str {
+            type_line = f.value.as_str()?
+        } else if f.key_eq("name") && f.value.kind()? == .Str {
+            name = f.value.as_str()?
+        }
+    }
+    if base_type.trim().len() > 0u64 {
+        base_type.trim().clone()
+    } else if type_line.trim().len() > 0u64 {
+        type_line.trim().clone()
+    } else {
+        name.trim().clone()
+    }
+}
+
+priv fn parse_variant_effects_array(c: std.json.Cursor) -> Vec<AscVariantEffect> fails { std.json.Bad } {
+    let out = Vec.new<AscVariantEffect>()
+    let it = c
+    while it.next_elem()? is .Some(elem) {
+        if elem.kind()? == .Object {
+            let eff_id = -1i32
+            let granted_skill = ""
+            let stats = Vec.new<str>()
+            let fi = elem
+            while fi.next_field()? is .Some(f) {
+                if f.key_eq("effect") {
+                    eff_id = parse_id_cur(f.value)?
+                } else if f.key_eq("grantedSkill") && f.value.kind()? == .Object {
+                    granted_skill = parse_granted_skill_name_obj(f.value)?
+                } else if f.key_eq("stats") && f.value.kind()? == .Array {
+                    stats = parse_str_array(f.value)?
+                }
+            }
+            if eff_id >= 0i32 {
+                out.push(AscVariantEffect { effect_id: eff_id, granted_skill, stats })
+            }
+        }
+    }
+    out
+}
+
+priv fn push_unique_i32_vec(mut xs: Vec<i32>, val: i32) {
+    if !contains_i32(xs.view_of(), val) {
+        xs.push(val)
+    }
+}
+
+/// Stream-parse `isMultipleChoice`, `isMultipleChoiceOption`, `isFree`, and `variantEffects`
+/// from `tree-1.0.0.json` bytes and build precomputed parent -> MC-option adjacency.
+pub fn parse_asc_tree_meta_bytes(
+    src: [u8],
+    raw: sebbuild.poe_tree_data.RawTreeData,
+) -> AscTreeMeta fails { std.json.Bad } {
+    let mc_parents = std.Map.new<i32, bool>()
+    let mc_parent_ids = Vec.new<i32>()
+    let mc_options = std.Map.new<i32, bool>()
+    let mc_option_ids = Vec.new<i32>()
+    let free_nodes = std.Map.new<i32, bool>()
+    let variant_effects = std.Map.new<i32, Vec<AscVariantEffect>>()
+    let variant_node_ids = Vec.new<i32>()
+
+    let root = std.json.Cursor.new(src)
+    if root.kind()? == .Object {
+        let top = root
+        while top.next_field()? is .Some(tf) {
+            if tf.key_eq("nodes") && tf.value.kind()? == .Object {
+                let nit = tf.value
+                while nit.next_field()? is .Some(nf) {
+                    let nid = parse_ascii_id(nf.key_raw)
+                    if nid < 0i32 || nf.value.kind()? != .Object {
+                        continue
+                    }
+                    let is_mc = false
+                    let is_mco = false
+                    let is_free = false
+                    let ves = Vec.new<AscVariantEffect>()
+                    let fi = nf.value
+                    while fi.next_field()? is .Some(f) {
+                        if f.key_eq("isMultipleChoice") && f.value.kind()? == .Bool {
+                            is_mc = f.value.as_bool()?
+                        } else if f.key_eq("isMultipleChoiceOption") && f.value.kind()? == .Bool {
+                            is_mco = f.value.as_bool()?
+                        } else if f.key_eq("isFree") && f.value.kind()? == .Bool {
+                            is_free = f.value.as_bool()?
+                        } else if f.key_eq("variantEffects") && f.value.kind()? == .Array {
+                            ves = parse_variant_effects_array(f.value)?
+                        }
+                    }
+                    if is_mc {
+                        mc_parents.insert(nid, true)
+                        mc_parent_ids.push(nid)
+                    }
+                    if is_mco {
+                        mc_options.insert(nid, true)
+                        mc_option_ids.push(nid)
+                    }
+                    if is_free {
+                        free_nodes.insert(nid, true)
+                    }
+                    if ves.len() > 0u64 {
+                        variant_effects.insert(nid, ves)
+                        variant_node_ids.push(nid)
+                    }
+                }
+            }
+        }
+    }
+
+    // Build precomputed parent -> MC-option adjacency once (mirrors `_asc_node_multiple_choice_options`).
+    let mc_parent_to_options = std.Map.new<i32, Vec<i32>>()
+    for pid in mc_parent_ids.view_of() {
+        let opts = Vec.new<i32>()
+        let p_out = Vec.new<i32>()
+        match raw.id_to_raw_idx.lookup(pid) {
+            .Some(pri) => {
+                let pnd = raw.nodes[pri.to_u64()]
+                for oid in pnd.out_ids.view_of() {
+                    p_out.push(oid)
+                }
+            }
+            .None => {}
+        }
+        for oid in mc_option_ids.view_of() {
+            let linked = contains_i32(p_out.view_of(), oid)
+            if !linked {
+                match raw.id_to_raw_idx.lookup(oid) {
+                    .Some(ori) => {
+                        let ond = raw.nodes[ori.to_u64()]
+                        if contains_i32(ond.in_ids.view_of(), pid) || contains_i32(ond.out_ids.view_of(), pid) {
+                            linked = true
+                        }
+                    }
+                    .None => {}
+                }
+            }
+            if linked {
+                push_unique_i32_vec(mut opts, oid)
+            }
+        }
+        opts.sort()
+        mc_parent_to_options.insert(pid, opts)
+    }
+    variant_node_ids.sort()
+
+    AscTreeMeta {
+        mc_parent_to_options,
+        mc_options,
+        free_nodes,
+        variant_effects,
+        variant_node_ids,
+    }
+}
+
+pub fn load_asc_tree_meta(
+    path: str,
+    raw: sebbuild.poe_tree_data.RawTreeData,
+) -> AscTreeMeta needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let bytes = std.sys.Fs.read(path)?
+    parse_asc_tree_meta_bytes(bytes.view_of(), raw)?
+}
+
+/// O(1) lookup of precomputed multiple-choice options for ascendancy parent `parent_raw_id`.
+pub fn asc_mc_options(meta: AscTreeMeta, parent_raw_id: i32) -> Vec<i32> {
+    match meta.mc_parent_to_options.lookup(parent_raw_id) {
+        .Some(v) => v.clone(),
+        .None => Vec.new<i32>(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Paid Ascendancy Point Count & Effective Passive Budget
+// ---------------------------------------------------------------------------
+
+/// Count ONLY paid ascendancy nodes (skips `isAscendancyStart`, `isFree`, `Weapon Mastery:` free nodes,
+/// and `isMultipleChoiceOption`). Mirrors `sim.paid_ascendancy_point_count`.
+pub fn paid_ascendancy_point_count(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_nodes: [i32],
+) -> i32 {
+    let seen = std.Map.new<i32, bool>()
+    let paid = 0i32
+    for nid in asc_nodes {
+        if seen.contains(nid) {
+            continue
+        }
+        seen.insert(nid, true)
+        match raw.id_to_raw_idx.lookup(nid) {
+            .None => {
+                paid = paid + 1i32
+            }
+            .Some(ri) => {
+                let nd = raw.nodes[ri.to_u64()]
+                if nd.is_ascendancy_start
+                    || meta.free_nodes.contains(nid)
+                    || is_weapon_mastery_raw_node(nd)
+                    || meta.mc_options.contains(nid)
+                {
+                    continue
+                }
+                paid = paid + 1i32
+            }
+        }
+    }
+    paid
+}
+
+// ---------------------------------------------------------------------------
+// 2b. Manifold Master (50042) Free Weapon Mastery Helpers
+// ---------------------------------------------------------------------------
+
+/// Free Weapon Mastery selections granted per weapon set when `Manifold Master` (`50042`) is allocated.
+/// Verified against `data/poe2db_1.0/Master_at_Arms.txt:49-54` and `data/reference/tree-1.0.0.json` node `50042`:
+/// "Gain an additional Weapon Set / Select 1 free Weapon Mastery for each Weapon Set".
+pub const MANIFOLD_MASTER_FREE_MASTERIES_PER_WS: i32 = 1i32
+
+/// True iff `nid` is one of the 7 free `Manifold Master` (`50042`) Weapon Mastery raw node IDs.
+pub fn is_weapon_mastery_raw_id(nid: i32) -> bool {
+    sebbuild.poe_types.is_manifold_master_weapon_mastery_id(nid)
+}
+
+/// Count free Weapon Mastery nodes in `ws_nodes` (at most 1 free Weapon Mastery per WS total
+/// across `asc_nodes` + `ws_k_nodes` when `Manifold Master` `50042` is allocated).
+pub fn count_free_wm_for_ws_nodes(asc_nodes: [i32], ws_nodes: [i32]) -> u64 {
+    if !contains_i32(asc_nodes, NODE_MANIFOLD_MASTER) {
+        return 0u64
+    }
+    for an in asc_nodes {
+        if is_weapon_mastery_raw_id(an) {
+            return 0u64
+        }
+    }
+    for nid in ws_nodes {
+        if is_weapon_mastery_raw_id(nid) {
+            return 1u64
+        }
+    }
+    0u64
+}
+
+/// Count unique paid nodes in `ws_nodes`, deducting the free `Manifold Master` (`50042`)
+/// Weapon Mastery allowance for that weapon set.
+pub fn paid_ws_node_count(asc_nodes: [i32], ws_nodes: [i32]) -> u64 {
+    let seen = std.Map.new<i32, bool>()
+    for nid in ws_nodes {
+        seen.insert(nid, true)
+    }
+    let raw_cnt = seen.len()
+    let free_wm = count_free_wm_for_ws_nodes(asc_nodes, ws_nodes)
+    if raw_cnt > free_wm { raw_cnt - free_wm } else { 0u64 }
+}
+
+priv fn paid_ws_total_count(
+    asc_nodes: [i32],
+    shared_nodes: [i32],
+    ws_nodes: [i32],
+    disconnected_nodes: [i32],
+) -> u64 {
+    let seen = std.Map.new<i32, bool>()
+    for nid in shared_nodes { seen.insert(nid, true) }
+    for nid in ws_nodes { seen.insert(nid, true) }
+    for nid in disconnected_nodes { seen.insert(nid, true) }
+    let raw_cnt = seen.len()
+    let free_wm = count_free_wm_for_ws_nodes(asc_nodes, ws_nodes)
+    if raw_cnt > free_wm { raw_cnt - free_wm } else { 0u64 }
+}
+
+/// Count total paid passive skill points spent across active weapon sets on `st`
+/// (`max` over WS1, WS2, and WS3 when present), deducting free `Manifold Master` (`50042`)
+/// Weapon Masteries (1 free per WS total across `asc_nodes` + `ws_k_nodes`).
+pub fn paid_passive_spent_count(st: sebbuild.poe_types.BuildState) -> u64 {
+    let p1 = paid_ws_total_count(
+        st.asc_nodes.view_of(),
+        st.shared_nodes.view_of(),
+        st.ws1_nodes.view_of(),
+        st.disconnected_nodes.view_of(),
+    )
+    let p2 = paid_ws_total_count(
+        st.asc_nodes.view_of(),
+        st.shared_nodes.view_of(),
+        st.ws2_nodes.view_of(),
+        st.disconnected_nodes.view_of(),
+    )
+    let mx = if p1 > p2 { p1 } else { p2 }
+    if st.ws3_nodes.len() > 0u64 {
+        let p3 = paid_ws_total_count(
+            st.asc_nodes.view_of(),
+            st.shared_nodes.view_of(),
+            st.ws3_nodes.view_of(),
+            st.disconnected_nodes.view_of(),
+        )
+        if p3 > mx { mx = p3 }
+    }
+    mx
+}
+
+/// True iff `nd` is an ascendancy `Weapon Mastery:` node (free, unlocked by `Manifold Master` `50042`).
+pub fn is_weapon_mastery_raw_node(nd: sebbuild.poe_tree_data.RawTreeNode) -> bool {
+    nd.ascendancy_id.len() > 0u64 && str_starts_with(nd.name, "Weapon Mastery:")
+}
+
+/// Sorted raw IDs of free `Weapon Mastery:` nodes directly unlocked by `Manifold Master` (`50042`)
+/// when `NODE_MANIFOLD_MASTER` is present in `asc_nodes`, otherwise empty.
+/// Per `data/poe2db_1.0/Master_at_Arms.txt:49-54` and `data/reference/tree-1.0.0.json`, none of the
+/// 7 `Duelist1` Weapon Mastery nodes are restricted to a specific weapon class; each Weapon Set may
+/// pick any 1 free Weapon Mastery without spending ascendancy points.
+pub fn manifold_master_weapon_mastery_ids(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    asc_nodes: [i32],
+) -> Vec<i32> {
+    if !contains_i32(asc_nodes, NODE_MANIFOLD_MASTER) {
+        return Vec.new<i32>()
+    }
+    let out = Vec.new<i32>()
+    match raw.id_to_raw_idx.lookup(NODE_MANIFOLD_MASTER) {
+        .Some(mm_ri) => {
+            let mm_nd = raw.nodes[mm_ri.to_u64()]
+            for cid in mm_nd.out_ids.view_of() {
+                match raw.id_to_raw_idx.lookup(cid) {
+                    .Some(cri) => {
+                        let cnd = raw.nodes[cri.to_u64()]
+                        if is_weapon_mastery_raw_node(cnd) {
+                            push_unique_i32_vec(mut out, cnd.raw_id)
+                        }
+                    }
+                    .None => {}
+                }
+            }
+        }
+        .None => {}
+    }
+    out.sort()
+    out
+}
+
+/// Free Weapon Mastery allowance `(per_ws_limit, allowed_free_raw_ids)` for `asc_nodes`.
+/// Returns `(1, ids)` when `Manifold Master` (`50042`) is allocated and `ids` are marked `isFree`
+/// in `meta`, otherwise `(0, [])`.
+pub fn manifold_master_free_mastery_allowance(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_nodes: [i32],
+) -> (i32, Vec<i32>) {
+    let all_ids = manifold_master_weapon_mastery_ids(raw, asc_nodes)
+    if all_ids.len() == 0u64 {
+        return (0i32, all_ids)
+    }
+    let free_ids = Vec.with_capacity<i32>(all_ids.len())
+    for nid in all_ids.view_of() {
+        if meta.free_nodes.contains(nid) {
+            free_ids.push(nid)
+        }
+    }
+    let per_ws = if free_ids.len() > 0u64 { MANIFOLD_MASTER_FREE_MASTERIES_PER_WS } else { 0i32 }
+    (per_ws, free_ids)
+}
+
+/// Effective passive budget = `base_budget + sum(grantedPassivePoints on unique allocated asc_nodes)`.
+/// Mirrors `sim.effective_passive_budget` / `optimizer._eff_passive_budget`.
+pub fn eff_passive_budget_raw(
+    base_budget: i32,
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    asc_nodes: [i32],
+) -> i32 {
+    let seen = std.Map.new<i32, bool>()
+    let extra = 0i32
+    for nid in asc_nodes {
+        if seen.contains(nid) {
+            continue
+        }
+        seen.insert(nid, true)
+        match raw.id_to_raw_idx.lookup(nid) {
+            .Some(ri) => {
+                let nd = raw.nodes[ri.to_u64()]
+                extra = extra + nd.granted_passive_points
+            }
+            .None => {}
+        }
+    }
+    base_budget + extra
+}
+
+pub fn eff_passive_budget(
+    stage: sebbuild.poe_types.StageSpec,
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    asc_nodes: [i32],
+) -> i32 {
+    eff_passive_budget_raw(stage.passive_budget, raw, asc_nodes)
+}
+
+// ---------------------------------------------------------------------------
+// 3. Variant Effects & Granted Skill Helpers
+// ---------------------------------------------------------------------------
+
+pub fn variant_effect_skill_name(ve: AscVariantEffect) -> Option<str> {
+    if ve.granted_skill.trim().len() > 0u64 {
+        return .Some(ve.granted_skill.trim().clone())
+    }
+    for st in ve.stats.view_of() {
+        match extract_granted_skill_from_stat_line(st) {
+            .Some(nm) => return .Some(nm),
+            .None => {}
+        }
+    }
+    .None
+}
+
+priv fn lookup_variant_choice(vmap: [(i32, i32)], nid: i32) -> Option<i32> {
+    for pair in vmap {
+        if pair.0 == nid {
+            return .Some(pair.1)
+        }
+    }
+    .None
+}
+
+priv fn push_unique_str(mut xs: Vec<str>, s: str) {
+    for x in xs.view_of() {
+        if x == s {
+            return
+        }
+    }
+    xs.push(s.clone())
+}
+
+priv fn push_unique_node_skill(mut xs: Vec<(i32, str)>, nid: i32, s: str) {
+    for x in xs.view_of() {
+        if x.0 == nid && x.1 == s {
+            return
+        }
+    }
+    xs.push((nid, s.clone()))
+}
+
+/// Return `(granting_node_id, granted_skill_name)` pairs for `asc_nodes` and optional variant effects.
+/// For nodes with mutually exclusive `variant_effects`, grants ONLY the selected variant when
+/// `variant_effects` contains an entry for that node (or none if that effect ID is unmatched),
+/// and at most one deterministic default variant (`opts[0]`) when omitted.
+pub fn asc_node_granted_skills_by_node(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_nodes: [i32],
+    variant_effects: [(i32, i32)],
+) -> Vec<(i32, str)> {
+    let out = Vec.new<(i32, str)>()
+    for nid in asc_nodes {
+        match raw.id_to_raw_idx.lookup(nid) {
+            .Some(ri) => {
+                let nd = raw.nodes[ri.to_u64()]
+                for ln in nd.stats.view_of() {
+                    match extract_granted_skill_from_stat_line(ln) {
+                        .Some(nm) => push_unique_node_skill(mut out, nid, nm),
+                        .None => {}
+                    }
+                }
+                if nd.granted_skill_name.trim().len() > 0u64 {
+                    push_unique_node_skill(mut out, nid, nd.granted_skill_name.trim().clone())
+                }
+            }
+            .None => {}
+        }
+        match meta.variant_effects.lookup(nid) {
+            .Some(opts) => {
+                if opts.len() > 0u64 {
+                    match lookup_variant_choice(variant_effects, nid) {
+                        .Some(c) => {
+                            for ve in opts.view_of() {
+                                if ve.effect_id == c {
+                                    match variant_effect_skill_name(ve) {
+                                        .Some(nm) => push_unique_node_skill(mut out, nid, nm),
+                                        .None => {}
+                                    }
+                                    break
+                                }
+                            }
+                        }
+                        .None => {
+                            match variant_effect_skill_name(opts[0u64]) {
+                                .Some(nm) => push_unique_node_skill(mut out, nid, nm),
+                                .None => {}
+                            }
+                        }
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+    out
+}
+
+/// Return ascendancy-granted skill names selected by `asc_nodes` and optional variant effects.
+/// For nodes with mutually exclusive `variant_effects`, grants ONLY the selected variant when
+/// specified, or at most one deterministic default variant (`opts[0]`) when omitted.
+pub fn asc_node_granted_skills(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_nodes: [i32],
+    variant_effects: [(i32, i32)],
+) -> Vec<str> {
+    let pairs = asc_node_granted_skills_by_node(raw, meta, asc_nodes, variant_effects)
+    let out = Vec.new<str>()
+    for pair in pairs.view_of() {
+        push_unique_str(mut out, pair.1)
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 4. Connected Ascendancy Subtree Enumeration (`_ascendancy_subtrees`)
+// ---------------------------------------------------------------------------
+
+priv fn clone_slice_i32(xs: [i32]) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(xs.len())
+    for x in xs {
+        out.push(x)
+    }
+    out
+}
+
+priv fn sort_dedup_i32(xs: Vec<i32>) -> Vec<i32> {
+    if xs.len() <= 1u64 {
+        return xs.clone()
+    }
+    let tmp = xs.clone()
+    tmp.sort()
+    let out = Vec.with_capacity<i32>(tmp.len())
+    let prev = tmp[0u64]
+    out.push(prev)
+    for i in 1u64..tmp.len() {
+        let v = tmp[i]
+        if v != prev {
+            out.push(v)
+            prev = v
+        }
+    }
+    out
+}
+
+priv fn vec_i32_eq(a: [i32], b: [i32]) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0u64..a.len() {
+        if a[i] != b[i] {
+            return false
+        }
+    }
+    true
+}
+
+priv fn vec_i32_cmp_lex(a: [i32], b: [i32]) -> i32 {
+    let min_l = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0u64..min_l {
+        if a[i] < b[i] { return -1i32 }
+        if a[i] > b[i] { return 1i32 }
+    }
+    if a.len() < b.len() { -1i32 } else if a.len() > b.len() { 1i32 } else { 0i32 }
+}
+
+priv fn union_sorted_i32(a: [i32], b: [i32]) -> Vec<i32> {
+    let out = Vec.with_capacity<i32>(a.len() + b.len())
+    let i = 0u64
+    let j = 0u64
+    while i < a.len() && j < b.len() {
+        if a[i] < b[j] {
+            out.push(a[i])
+            i = i + 1u64
+        } else if b[j] < a[i] {
+            out.push(b[j])
+            j = j + 1u64
+        } else {
+            out.push(a[i])
+            i = i + 1u64
+            j = j + 1u64
+        }
+    }
+    while i < a.len() {
+        out.push(a[i])
+        i = i + 1u64
+    }
+    while j < b.len() {
+        out.push(b[j])
+        j = j + 1u64
+    }
+    out
+}
+
+priv fn list_contains_vec_i32(hay: [Vec<i32>], target: [i32]) -> bool {
+    for item in hay {
+        if vec_i32_eq(item.view_of(), target) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn count_notables(raw: sebbuild.poe_tree_data.RawTreeData, nodes: [i32]) -> i32 {
+    let c = 0i32
+    for nid in nodes {
+        match raw.id_to_raw_idx.lookup(nid) {
+            .Some(ri) => {
+                if raw.nodes[ri.to_u64()].is_notable {
+                    c = c + 1i32
+                }
+            }
+            .None => {}
+        }
+    }
+    c
+}
+
+priv fn count_non_mco(meta: AscTreeMeta, nodes: [i32]) -> i32 {
+    let c = 0i32
+    for nid in nodes {
+        if !meta.mc_options.contains(nid) {
+            c = c + 1i32
+        }
+    }
+    c
+}
+
+/// Rank-sort key for `ascendancy_subtrees` output ordering.
+priv fn subtree_out_before(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    a: [i32],
+    b: [i32],
+) -> bool {
+    let pa = paid_ascendancy_point_count(raw, meta, a)
+    let pb = paid_ascendancy_point_count(raw, meta, b)
+    if pa != pb { return pa > pb }
+    let na = count_notables(raw, a)
+    let nb = count_notables(raw, b)
+    if na != nb { return na > nb }
+    let ma = count_non_mco(meta, a)
+    let mb = count_non_mco(meta, b)
+    if ma != mb { return ma > mb }
+    if a.len() != b.len() { return a.len() > b.len() }
+    vec_i32_cmp_lex(a, b) < 0i32
+}
+
+priv fn path_before(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    a: [i32],
+    b: [i32],
+) -> bool {
+    let pa = paid_ascendancy_point_count(raw, meta, a)
+    let pb = paid_ascendancy_point_count(raw, meta, b)
+    if pa != pb { return pa < pb }
+    if a.len() != b.len() { return a.len() < b.len() }
+    vec_i32_cmp_lex(a, b) < 0i32
+}
+
+priv fn asc_dfs_expand(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    start: i32,
+    adj: std.Map<i32, Vec<i32>>,
+    paths: [Vec<i32>],
+    max_pts: i32,
+    max_raw: u64,
+    chosen: [i32],
+    idx: u64,
+    mut raw_sets: Vec<Vec<i32>>,
+    mut was_truncated: bool,
+) {
+    if raw_sets.len() >= max_raw {
+        was_truncated = true
+        return
+    }
+    let used = paid_ascendancy_point_count(raw, meta, chosen)
+    if used >= max_pts {
+        if chosen.len() > 0u64 && !list_contains_vec_i32(raw_sets.view_of(), chosen) {
+            raw_sets.push(clone_slice_i32(chosen))
+        }
+        return
+    }
+    let progressed = false
+    let max_u_len = (max_pts * 2i32 + 6i32).to_u64()
+    for j in idx..paths.len() {
+        let u = union_sorted_i32(chosen, paths[j].view_of())
+        if u.len() == chosen.len() {
+            continue
+        }
+        if u.len() > max_u_len {
+            if paid_ascendancy_point_count(raw, meta, u.view_of()) <= max_pts {
+                was_truncated = true
+            }
+            continue
+        }
+        if paid_ascendancy_point_count(raw, meta, u.view_of()) <= max_pts {
+            if raw_sets.len() >= max_raw {
+                was_truncated = true
+                return
+            }
+            progressed = true
+            asc_dfs_expand(raw, meta, start, adj, paths, max_pts, max_raw, u.view_of(), j + 1u64, mut raw_sets, mut was_truncated)
+            if was_truncated {
+                return
+            }
+        }
+    }
+    if !progressed && chosen.len() > 0u64 {
+        let cs = clone_slice_i32(chosen)
+        let fill_iters = (max_pts * 2i32).to_u64()
+        let fill_stopped = for _ in 0u64..fill_iters {
+            if paid_ascendancy_point_count(raw, meta, cs.view_of()) >= max_pts {
+                break true
+            }
+            // Collect frontier from `cs | {start}` excluding `cs`, `start`, and MC options.
+            let fr = Vec.new<i32>()
+            match adj.lookup(start) {
+                .Some(nbs) => {
+                    for nb in nbs.view_of() {
+                        if nb != start && !contains_i32(cs.view_of(), nb) && !meta.mc_options.contains(nb) {
+                            push_unique_i32_vec(mut fr, nb)
+                        }
+                    }
+                }
+                .None => {}
+            }
+            for u in cs.view_of() {
+                match adj.lookup(u) {
+                    .Some(nbs) => {
+                        for nb in nbs.view_of() {
+                            if nb != start && !contains_i32(cs.view_of(), nb) && !meta.mc_options.contains(nb) {
+                                push_unique_i32_vec(mut fr, nb)
+                            }
+                        }
+                    }
+                    .None => {}
+                }
+            }
+            if fr.len() == 0u64 {
+                break true
+            }
+            // Sort frontier: notables first, then ascending raw ID.
+            for a_i in 0u64..fr.len() {
+                let best = a_i
+                for b_i in (a_i + 1u64)..fr.len() {
+                    let va = fr[best]
+                    let vb = fr[b_i]
+                    let na = match raw.id_to_raw_idx.lookup(va) { .Some(r) => raw.nodes[r.to_u64()].is_notable, .None => false }
+                    let nb = match raw.id_to_raw_idx.lookup(vb) { .Some(r) => raw.nodes[r.to_u64()].is_notable, .None => false }
+                    let better = if na != nb { nb } else { vb < va }
+                    if better {
+                        best = b_i
+                    }
+                }
+                if best != a_i {
+                    let tmp = fr[a_i]
+                    fr[a_i] = fr[best]
+                    fr[best] = tmp
+                }
+            }
+            let added = for pick in fr.view_of() {
+                let cand = union_sorted_i32(cs.view_of(), [pick])
+                if paid_ascendancy_point_count(raw, meta, cand.view_of()) <= max_pts {
+                    cs = cand
+                    break true
+                }
+            } else {
+                false
+            }
+            if !added {
+                break true
+            }
+        } else {
+            false
+        }
+        if !fill_stopped && paid_ascendancy_point_count(raw, meta, cs.view_of()) < max_pts {
+            was_truncated = true
+        }
+        if cs.len() > 0u64 && paid_ascendancy_point_count(raw, meta, cs.view_of()) > 0i32 {
+            if !list_contains_vec_i32(raw_sets.view_of(), cs.view_of()) {
+                raw_sets.push(cs)
+            }
+        }
+    }
+}
+
+/// Enumerate distinct high-value connected ascendancy subtrees of `<= max_pts` paid points.
+/// Uses precomputed `meta.mc_parent_to_options` adjacency to emit strictly one MC sibling per variant.
+pub fn ascendancy_subtrees(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_id: str,
+    max_pts: i32,
+    only_unmodeled_skill_ids: [i32],
+) -> Vec<Vec<i32>> {
+    let (subs, _was_truncated) = ascendancy_subtrees_with_status(
+        raw,
+        meta,
+        asc_id,
+        max_pts,
+        only_unmodeled_skill_ids,
+    )
+    subs
+}
+
+/// Enumerate distinct high-value connected ascendancy subtrees of `<= max_pts` paid points,
+/// also returning `was_truncated == true` whenever any intermediate or final cap truncated candidates.
+pub fn ascendancy_subtrees_with_status(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_id: str,
+    max_pts: i32,
+    only_unmodeled_skill_ids: [i32],
+) -> (Vec<Vec<i32>>, bool) {
+    let path_cap: u64 = if max_pts * 8i32 > 32i32 { (max_pts * 8i32).to_u64() } else { 32u64 }
+    ascendancy_subtrees_with_limits(
+        raw,
+        meta,
+        asc_id,
+        max_pts,
+        only_unmodeled_skill_ids,
+        path_cap,
+        160u64,
+        128u64,
+    )
+}
+
+priv fn collect_shortest_paths_to(
+    start: i32,
+    cur: i32,
+    adj: std.Map<i32, Vec<i32>>,
+    dist: std.Map<i32, i32>,
+    path_rev: [i32],
+    max_paths: u64,
+    mut out: Vec<Vec<i32>>,
+) {
+    if out.len() >= max_paths {
+        return
+    }
+    if cur == start {
+        let p = Vec.new<i32>()
+        let k = path_rev.len()
+        while k > 0u64 {
+            k = k - 1u64
+            if path_rev[k] != start {
+                p.push(path_rev[k])
+            }
+        }
+        out.push(p)
+        return
+    }
+    let cur_d = match dist.lookup(cur) {
+        .Some(d) => d,
+        .None => return,
+    }
+    match adj.lookup(cur) {
+        .Some(nbs) => {
+            for nb in nbs.view_of() {
+                if out.len() >= max_paths {
+                    return
+                }
+                match dist.lookup(nb) {
+                    .Some(nd) => {
+                        if nd + 1i32 == cur_d {
+                            let next_rev = clone_slice_i32(path_rev)
+                            next_rev.push(nb)
+                            collect_shortest_paths_to(start, nb, adj, dist, next_rev.view_of(), max_paths, mut out)
+                        }
+                    }
+                    .None => {}
+                }
+            }
+        }
+        .None => {}
+    }
+}
+
+priv fn ascendancy_subtrees_with_limits(
+    raw: sebbuild.poe_tree_data.RawTreeData,
+    meta: AscTreeMeta,
+    asc_id: str,
+    max_pts: i32,
+    only_unmodeled_skill_ids: [i32],
+    path_cap: u64,
+    max_raw: u64,
+    max_subtrees: u64,
+) -> (Vec<Vec<i32>>, bool) {
+    let empty_ret = Vec.new<Vec<i32>>()
+    empty_ret.push(Vec.new<i32>())
+    if asc_id.len() == 0u64 || max_pts <= 0i32 {
+        return (empty_ret, false)
+    }
+
+    let anode_ids = Vec.new<i32>()
+    let start = -1i32
+    let excl = std.Map.new<i32, bool>()
+
+    for idx in 0u64..raw.nodes.len() {
+        let nd = raw.nodes[idx]
+        if nd.ascendancy_id != asc_id {
+            continue
+        }
+        anode_ids.push(nd.raw_id)
+        if nd.is_ascendancy_start {
+            start = nd.raw_id
+        }
+        // Weapon Mastery nodes are free per-Weapon-Set picks unlocked by Manifold Master (50042);
+        // keep them out of the 8-point shared ascendancy subtree enumeration and query them via
+        // `manifold_master_weapon_mastery_ids` / `manifold_master_free_mastery_allowance`.
+        let is_excl = is_weapon_mastery_raw_node(nd)
+            || meta.mc_options.contains(nd.raw_id)
+        if !is_excl && nd.is_notable {
+            if contains_i32(only_unmodeled_skill_ids, nd.raw_id) {
+                is_excl = true
+            } else if nd.stats.len() > 0u64 {
+                let sb = std.bytes.Bytes.new()
+                let first = true
+                for s in nd.stats.view_of() {
+                    if !first {
+                        sb.push_byte(32u8)
+                    }
+                    sb.push_str(s)
+                    first = false
+                }
+                if is_static_dead_asc_blob(to_ascii_lower(sb.to_str() ?? "")) {
+                    is_excl = true
+                }
+            }
+        }
+        if is_excl {
+            excl.insert(nd.raw_id, true)
+        }
+    }
+
+    if start < 0i32 {
+        return (empty_ret, false)
+    }
+
+    let valid_set = std.Map.new<i32, bool>()
+    for nid in anode_ids.view_of() {
+        if !excl.contains(nid) {
+            valid_set.insert(nid, true)
+        }
+    }
+
+    let adj = std.Map.new<i32, Vec<i32>>()
+    for nid in anode_ids.view_of() {
+        if excl.contains(nid) {
+            continue
+        }
+        let ri = (raw.id_to_raw_idx.lookup(nid) ?? 0i32).to_u64()
+        let nd = raw.nodes[ri]
+        let nbs = Vec.new<i32>()
+        for nb in nd.in_ids.view_of() {
+            if nb != nid && valid_set.contains(nb) {
+                nbs.push(nb)
+            }
+        }
+        for nb in nd.out_ids.view_of() {
+            if nb != nid && valid_set.contains(nb) {
+                nbs.push(nb)
+            }
+        }
+        adj.insert(nid, sort_dedup_i32(nbs))
+    }
+
+    // Distance-layered BFS from start over non-excluded ascendancy nodes so multi-parent
+    // diamond bridges (e.g. two distinct shortest paths to the same notable) are all preserved.
+    let dist = std.Map.new<i32, i32>()
+    dist.insert(start, 0i32)
+    let dq = Vec.new<i32>()
+    dq.push(start)
+    let head = 0u64
+    while head < dq.len() {
+        let u = dq[head]
+        let du = dist.lookup(u) ?? 0i32
+        head = head + 1u64
+        match adj.lookup(u) {
+            .Some(nbs) => {
+                for nb in nbs.view_of() {
+                    if !dist.contains(nb) {
+                        dist.insert(nb, du + 1i32)
+                        dq.push(nb)
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+
+    let paths = Vec.new<Vec<i32>>()
+    let per_notable_path_cap: u64 = 16u64
+    for nid in anode_ids.view_of() {
+        if excl.contains(nid) || nid == start || !dist.contains(nid) {
+            continue
+        }
+        let ri = (raw.id_to_raw_idx.lookup(nid) ?? 0i32).to_u64()
+        if !raw.nodes[ri].is_notable {
+            continue
+        }
+        let target_paths = Vec.new<Vec<i32>>()
+        let start_rev: [i32; 1] = [nid]
+        collect_shortest_paths_to(start, nid, adj, dist, start_rev, per_notable_path_cap, mut target_paths)
+        for p in target_paths.view_of() {
+            if paid_ascendancy_point_count(raw, meta, p.view_of()) <= max_pts
+                && !list_contains_vec_i32(paths.view_of(), p.view_of())
+            {
+                paths.push(p.clone())
+            }
+        }
+    }
+    // Sort paths by (paid_count, len, lex).
+    for i in 0u64..paths.len() {
+        let best = i
+        for j in (i + 1u64)..paths.len() {
+            if path_before(raw, meta, paths[j].view_of(), paths[best].view_of()) {
+                best = j
+            }
+        }
+        if best != i {
+            let tmp = paths[i].clone()
+            paths[i] = paths[best].clone()
+            paths[best] = tmp
+        }
+    }
+    let was_truncated = false
+    while paths.len() > path_cap {
+        let _ = paths.pop() ?? Vec.new<i32>()
+        was_truncated = true
+    }
+
+    let raw_sets = Vec.new<Vec<i32>>()
+    let empty_chosen: [i32; 0] = []
+    asc_dfs_expand(raw, meta, start, adj, paths.view_of(), max_pts, max_raw, empty_chosen, 0u64, mut raw_sets, mut was_truncated)
+    if raw_sets.len() == 0u64 {
+        return (empty_ret, was_truncated)
+    }
+
+    // Expand MC option variants using precomputed parent -> option adjacency (strictly 1 sibling per variant).
+    let out = Vec.new<Vec<i32>>()
+    for cs in raw_sets.view_of() {
+        let base_chosen = sort_dedup_i32(cs)
+        let scan_nodes = base_chosen.clone()
+        let choice_lists = Vec.new<Vec<i32>>()
+        for n in scan_nodes.view_of() {
+            let opts = asc_mc_options(meta, n)
+            if opts.len() == 0u64 {
+                continue
+            }
+            // Strip any pre-existing MC options of parent `n`.
+            let filtered = Vec.with_capacity<i32>(base_chosen.len())
+            for x in base_chosen.view_of() {
+                if !contains_i32(opts.view_of(), x) {
+                    filtered.push(x)
+                }
+            }
+            base_chosen = filtered
+            choice_lists.push(opts)
+        }
+        if choice_lists.len() == 0u64 {
+            if !list_contains_vec_i32(out.view_of(), base_chosen.view_of()) {
+                out.push(base_chosen)
+            }
+        } else {
+            let combos = Vec.new<Vec<i32>>()
+            combos.push(Vec.new<i32>())
+            for ci in 0u64..choice_lists.len() {
+                let opts = choice_lists[ci].view_of()
+                let next_combos = Vec.new<Vec<i32>>()
+                let opt_lim = if opts.len() < 6u64 { opts.len() } else { 6u64 }
+                if opts.len() > opt_lim {
+                    was_truncated = true
+                }
+                let hit_combo_cap = false
+                for base_c in combos.view_of() {
+                    for oi in 0u64..opt_lim {
+                        if next_combos.len() >= 32u64 {
+                            hit_combo_cap = true
+                            was_truncated = true
+                            break
+                        }
+                        let nc = base_c.clone()
+                        nc.push(opts[oi])
+                        next_combos.push(nc)
+                    }
+                    if hit_combo_cap {
+                        break
+                    }
+                }
+                combos = next_combos
+                if combos.len() >= 32u64 {
+                    if ci + 1u64 < choice_lists.len() {
+                        was_truncated = true
+                    }
+                    break
+                }
+            }
+            for extra in combos.view_of() {
+                let cand = sort_dedup_i32(union_sorted_i32(base_chosen.view_of(), extra.view_of()))
+                if paid_ascendancy_point_count(raw, meta, cand.view_of()) <= max_pts {
+                    if !list_contains_vec_i32(out.view_of(), cand.view_of()) {
+                        out.push(cand)
+                    }
+                }
+            }
+        }
+    }
+
+    // Sort output deterministically and cap at `max_subtrees`.
+    for i in 0u64..out.len() {
+        let best = i
+        for j in (i + 1u64)..out.len() {
+            if subtree_out_before(raw, meta, out[j].view_of(), out[best].view_of()) {
+                best = j
+            }
+        }
+        if best != i {
+            let tmp = out[i].clone()
+            out[i] = out[best].clone()
+            out[best] = tmp
+        }
+    }
+    while out.len() > max_subtrees {
+        let _ = out.pop() ?? Vec.new<i32>()
+        was_truncated = true
+    }
+    if out.len() == 0u64 { (empty_ret, was_truncated) } else { (out, was_truncated) }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Stage Respec Accounting & Remaining Travel Flips
+// ---------------------------------------------------------------------------
+
+/// Total stage respec points between two tree splits (wrapping `poe_validators.measure_stage_respec`
+/// plus retained `ws3`/`disconnected` transfers).
+pub fn total_stage_respec(
+    prev_shared: sebbuild.poe_types.BitSet88,
+    prev_ws1: sebbuild.poe_types.BitSet88,
+    prev_ws2: sebbuild.poe_types.BitSet88,
+    prev_ws3: sebbuild.poe_types.BitSet88,
+    prev_disc: sebbuild.poe_types.BitSet88,
+    prev_asc: sebbuild.poe_types.BitSet88,
+    prev_travel: [(i32, sebbuild.poe_types.TravelAttr)],
+    cur_shared: sebbuild.poe_types.BitSet88,
+    cur_ws1: sebbuild.poe_types.BitSet88,
+    cur_ws2: sebbuild.poe_types.BitSet88,
+    cur_ws3: sebbuild.poe_types.BitSet88,
+    cur_disc: sebbuild.poe_types.BitSet88,
+    cur_asc: sebbuild.poe_types.BitSet88,
+    cur_travel: [(i32, sebbuild.poe_types.TravelAttr)],
+) -> i32 {
+    let p_all = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(prev_shared, prev_ws1),
+        sebbuild.poe_types.BitSet88.or_with(prev_ws2, sebbuild.poe_types.BitSet88.or_with(prev_ws3, prev_disc)),
+    )
+    let c_all = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(cur_shared, cur_ws1),
+        sebbuild.poe_types.BitSet88.or_with(cur_ws2, sebbuild.poe_types.BitSet88.or_with(cur_ws3, cur_disc)),
+    )
+    let rep = sebbuild.poe_validators.measure_stage_respec(
+        p_all,
+        c_all,
+        prev_travel,
+        cur_travel,
+        prev_ws1,
+        prev_ws2,
+        prev_ws3,
+        cur_ws1,
+        cur_ws2,
+        cur_ws3,
+        prev_asc,
+        cur_asc,
+    )
+    // Also count retained nodes whose disconnected membership changed without already being counted.
+    let kept = sebbuild.poe_types.BitSet88.and_with(p_all, c_all)
+    let disc_diff = sebbuild.poe_types.BitSet88.and_with(
+        kept,
+        sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_types.BitSet88.and_not(prev_disc, cur_disc),
+            sebbuild.poe_types.BitSet88.and_not(cur_disc, prev_disc),
+        ),
+    )
+    let p_sh_only = sebbuild.poe_types.BitSet88.and_not(
+        sebbuild.poe_types.BitSet88.and_not(kept, prev_ws1),
+        sebbuild.poe_types.BitSet88.or_with(prev_ws2, prev_ws3),
+    )
+    let c_sh_only = sebbuild.poe_types.BitSet88.and_not(
+        sebbuild.poe_types.BitSet88.and_not(kept, cur_ws1),
+        sebbuild.poe_types.BitSet88.or_with(cur_ws2, cur_ws3),
+    )
+    let already_ws = sebbuild.poe_types.BitSet88.or_with(
+        sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_types.BitSet88.and_not(p_sh_only, c_sh_only),
+            sebbuild.poe_types.BitSet88.and_not(c_sh_only, p_sh_only),
+        ),
+        sebbuild.poe_types.BitSet88.or_with(
+            sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.and_with(kept, prev_ws3), cur_ws3),
+            sebbuild.poe_types.BitSet88.and_not(sebbuild.poe_types.BitSet88.and_with(kept, cur_ws3), prev_ws3),
+        ),
+    )
+    let extra_disc = sebbuild.poe_types.BitSet88.count(sebbuild.poe_types.BitSet88.and_not(disc_diff, already_ws)).to_i32()
+    rep.respec_points + extra_disc
+}

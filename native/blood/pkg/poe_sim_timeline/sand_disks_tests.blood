@@ -1,0 +1,66 @@
+namespace sebbuild.poe_sim_timeline
+
+priv fn disk_fight(dune: bool, blast: bool) -> (TimelineState, TimelineConfig, sebbuild.combat_sim.CombatSession) {
+    let cfg = make_base_cfg(.Boss, 30.0)
+    cfg.monster_armour = 1000.0
+    let st = TimelineState.new(cfg)
+    if dune { st.util.dune_disk = SandDisk { damage: 10.0, damage_broken: 15.0, lasts_s: 1.5, radius_m: 2.0, armour_break: 250.0 } }
+    if blast { st.util.sb_disk = SandDisk { damage: 1.0, damage_broken: 1.0, lasts_s: 10.0, radius_m: 3.0 } }
+    (st, cfg, sebbuild.combat_sim.CombatSession.new(cfg.session_cfg))
+}
+
+test "Sand of the Dunes hits every 0.15 seconds after a Heavy Stun, breaks Armour and lengthens Sandblast" {
+    let (st, cfg, session) = disk_fight(true, true)
+    st.util.sb_disk.start(0.0)
+    step_sand_disks(mut st, cfg, mut session, 0.0, 0.5, true)
+    assert st.total_direct_dmg == 3.0    // only Sandblast until an enemy is Heavy Stunned
+    st.util.sb_disk.next_t = 1e9
+    notify_heavy_stun_at(mut st, 1.0, 3.0)
+    // Created while Sandblast runs: 10% more duration for each metre of its radius.
+    assert std.f64.abs(st.util.sb_disk.until - 12.0) < 1e-9
+    step_sand_disks(mut st, cfg, mut session, 1.0, 9.0, true)
+    // Ten hits in 1.5 seconds. The fourth breaks the last of 1000 Armour.
+    assert std.f64.abs(st.total_direct_dmg - 3.0 - 4.0 * 10.0 - 6.0 * 15.0) < 1e-6
+    for _ in 0i32..9i32 { leave_sand_disk(mut st, 2.0) }
+    assert std.f64.abs(st.util.sb_disk.until - 20.0) < 1e-9    // at most 100% more
+}
+
+test "a Sand Disk with no enemy in reach wastes its hits, and a Vampiric one Leeches" {
+    let (st, cfg, session) = disk_fight(true, false)
+    notify_heavy_stun_at(mut st, 0.0, 3.0)
+    step_sand_disks(mut st, cfg, mut session, 0.0, 0.75, false)
+    assert st.total_direct_dmg == 0.0 && !st.is_leeching_active
+    st.util.dune_disk.leech = 0.30
+    st.util.dune_disk.leechable = 10.0
+    session.spend_self_dmg(0.0, 50.0)
+    step_sand_disks(mut st, cfg, mut session, 0.75, 0.9, true)
+    assert st.total_direct_dmg == 10.0 && st.is_leeching_active
+}
+
+test "with Zerphi's Infamy Sandblast needs 150 Glory and also gains it from Life spent on other skills" {
+    let (st, cfg, _) = disk_fight(false, true)
+    st.util.has_sb = true
+    st.util.sb_zerphi_req = 50.0
+    credit_sandblast_glory(mut st, 0.0, 120.0)
+    assert st.util.glory_sb == 120.0
+    credit_zerphi_spend(mut st, cfg, 400.0, .Primary)
+    assert std.f64.abs(st.util.glory_sb - 140.0) < 1e-9
+    st.util.sb_disk.start(0.0)    // no Glory while the disk is active
+    credit_zerphi_spend(mut st, cfg, 400.0, .Primary)
+    assert std.f64.abs(st.util.glory_sb - 140.0) < 1e-9
+}
+
+test "vampiric sand disk spawns 4s blood pool at 537 phys dps and applies disk ailment dps" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.init_utilities.sb_disk = SandDisk {
+        damage: 100.0, damage_broken: 100.0, lasts_s: 1.0, radius_m: 3.0,
+        vampiric: true, blood_pool_dps: BLOOD_POOL_DPS_LV20, ailment_dps: 50.0,
+    }
+    let st = TimelineState.new(cfg.clone())
+    st.util.sb_disk.start(0.0)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    step_sand_disks(mut st, cfg, mut session, 0.0, 6.0, true)
+    // Blood pool lasts 4.0s after disk expires at t=1.0 -> 537 * 4 = 2148.0, plus disk ailment dps.
+    assert st.util.sb_disk.blood_pool_until == 5.0
+    assert st.total_non_ailment_dot_dmg >= 2148.0 - 1e-6
+}

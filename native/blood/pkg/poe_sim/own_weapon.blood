@@ -1,0 +1,46 @@
+// A weapon's own chance to inflict Bleeding or Poison counts for its own hits only
+// (local_chance_to_bleed_on_hit_%, local_poison_on_hit_%: "Local" in Vipers_Pledge.txt:272), so
+// the Ailment scales from the damage of that weapon. Everything else here hits with the mean of both.
+namespace sebbuild.poe_sim
+
+pub struct OwnAilment {
+    pub chance: f64 = 0.0, // per hit, mean of both weapons
+    pub size: f64 = 1.0,   // of an inflicted one, over what the mean hit would inflict
+}
+
+fn ailment_source(t: sebbuild.poe_sim_hit.SkillHitTemplate, with_chaos: bool) -> f64 {
+    let h = sebbuild.poe_sim_hit.evaluate_template_hit(t, sebbuild.poe_sim_hit.HitDynState.default())
+    (h.pre_mit[0u64] + (if with_chaos { h.pre_mit[4u64] } else { 0.0 })) * h.crit_mult
+}
+
+/// `shared` is the chance every hit has and `own` that of each weapon, in percent. `inc_m` raises both.
+fn own_ailment(
+    ws: sebbuild.poe_types.ResolvedWeaponSetStats, tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
+    shared: f64, own: [f64; 2], inc_m: f64, with_chaos: bool,
+) -> OwnAilment {
+    let p = [0.0f64; 2]
+    for i in 0u64..2u64 { p[i] = std.f64.clamp((shared + (if tpl.is_attack { own[i] } else { 0.0 })) / 100.0 * inc_m, 0.0, 1.0) }
+    if !ws.is_dual_wield { return OwnAilment { chance: p[0] } }
+    let chance = (p[0] + p[1]) / 2.0
+    if p[0] == p[1] || ws.hands[0] == ws.hands[1] { return OwnAilment { chance } }
+    let mean = ailment_source(tpl, with_chaos)
+    if mean <= 0.0 { return OwnAilment { chance } }
+    let sum = 0.0
+    for i in 0u64..2u64 {
+        if p[i] <= 0.0 { continue }
+        let t = tpl.clone()
+        let hand = ws.hands[i]
+        for k in 0u64..5u64 {
+            t.b_min[k] = std.f64.max(0.0, t.b_min[k] + (hand.min[k] - ws.weapon_min[k]) * t.ad_scale)
+            t.b_max[k] = std.f64.max(t.b_min[k], t.b_max[k] + (hand.max[k] - ws.weapon_max[k]) * t.ad_scale)
+        }
+        // Some lines set the base Critical Hit chance of every weapon.
+        if t.base_crit_raw > 0.0 && t.base_crit_pct == std.f64.max(5.0, ws.weapon_crit_pct) {
+            t.base_crit_pct = std.f64.max(5.0, hand.crit_pct)
+            t.base_crit_raw = std.f64.clamp((t.base_crit_pct + t.global_base_crit_flat) / 100.0
+                * std.f64.max(0.0, 1.0 + t.crit_chance_inc_sum / 100.0) * t.base_more_crit, 0.0, 1.0)
+        }
+        sum += p[i] * ailment_source(t, with_chaos)
+    }
+    OwnAilment { chance, size: sum / (2.0 * chance * mean) }
+}

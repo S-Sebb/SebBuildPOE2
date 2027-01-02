@@ -1,0 +1,11 @@
+Package {
+    name: "sebbuild.poe_uniques"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "sebbuild.poe_types", source: .Path { path: "../poe_types" } }
+        Dep { name: "sebbuild.poe_items", source: .Path { path: "../poe_items" }, caps: [.Fs] }
+        Dep { name: "sebbuild.poe_mods", caps: [.Fs] }
+    ]
+    caps: [.Fs]
+    test_caps: [.Fs]
+}

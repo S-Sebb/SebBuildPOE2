@@ -1,0 +1,224 @@
+namespace sebbuild.poe_sim_defense
+
+priv fn largest(life: f64, es: f64, mana: f64, ward: f64, armour: f64, stats: [(u16, f64)], ex: DefenseExtras) -> f64 {
+    let ws = make_test_ws_stats(life, es, mana, armour, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    for (id, v) in stats { ws.stats.set(id, v) }
+    let with_ward = ex.clone()
+    with_ward.runic_ward_max = ward
+    compute_defense_for_ws_with(ws, 82i32, false, with_ward).phys_max_hit
+}
+
+test "the largest Physical hit is the one PoB2 0.28 finds" {
+    // PhysicalMaximumHitTaken of finished builds, without what Intimidate takes off the enemy.
+    let none = DefenseExtras {}
+    let plain: [(u16, f64)] = []
+    assert std.f64.abs(largest(1364.0, 2102.0, 0.0, 25.0, 26293.0, plain, none) - 5242.0) < 2.0
+    assert std.f64.abs(largest(1567.0, 12.0, 0.0, 169.0, 10904.0, plain, none) - 2507.0) < 2.0
+    let mom: [(u16, f64)] = [(sebbuild.poe_types.STAT_MOM_PCT, 16.0)]
+    assert std.f64.abs(largest(1781.0, 562.0, 529.0, 97.0, 2457.0, mom, none) - 3006.0) < 2.0
+}
+
+test "flat reduction, damage taken and bypass enter the largest hit before Armour does" {
+    let none = DefenseExtras {}
+    let plain: [(u16, f64)] = []
+    // Without Armour each has a closed form.
+    assert std.f64.abs(largest(2000.0, 0.0, 0.0, 0.0, 0.0, [(sebbuild.poe_types.STAT_PHYS_DR_PCT, 20.0)], none) - 2500.0) < 0.01
+    // 10% of the damage skips 30000 Energy Shield, and Ward still absorbs its own amount.
+    assert std.f64.abs(largest(1000.0, 30000.0, 0.0, 500.0, 0.0, plain, DefenseExtras { damage_bypasses_es_frac: 0.1 }) - 15000.0) < 0.1
+    // Armour stops less of a larger hit, so 20% less damage taken is worth less than 25% more hit.
+    let base = largest(2000.0, 0.0, 0.0, 0.0, 20000.0, plain, none)
+    let less = largest(2000.0, 0.0, 0.0, 0.0, 20000.0, plain, DefenseExtras { dmg_taken_red_pct: 20.0 })
+    let taken = less * (1.0 - 20000.0 / (20000.0 + 10.0 * less)) * 0.8
+    assert less > base && less < 1.25 * base && std.f64.abs(taken - 2000.0) < 0.01
+    // Abyssus: 30 Rage of 1.5 times the effect is 45% increased physical damage taken (physical only).
+    let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws.stats.set(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE, 1.0)
+    let raging = extras_for_largest_hit(ws, DefenseExtras { rage_effect: 1.5 }, 30.0)
+    assert std.f64.abs(compute_defense_for_ws_with(ws, 82i32, false, raging).phys_max_hit - 2000.0 / 1.45) < 0.01
+    // When 50% of Physical is shifted to Fire (75% Fire res), Abyssus scales only the 50% Physical part:
+    // taken per 1 raw = 0.5 * 1.45 + 0.5 * 0.25 = 0.85 => max hit = 2000 / 0.85.
+    let ws_shift = ws.clone()
+    ws_shift.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE, 50.0)
+    let raging_shift = extras_for_largest_hit(ws_shift, DefenseExtras { rage_effect: 1.5 }, 30.0)
+    assert std.f64.abs(compute_defense_for_ws_with(ws_shift, 82i32, false, raging_shift).phys_max_hit - 2000.0 / 0.85) < 0.05
+    // Combat Abyssus does not penalize pure Fire max hit.
+    let ab_cbt = DefenseExtras { bare_pob: false, has_abyssus: true, combat_rage: 30.0, rage_effect: 1.0 }
+    let no_ab = DefenseExtras { bare_pob: false }
+    let d_ab = compute_defense_for_ws_with(ws, 82i32, false, ab_cbt)
+    let d_no = compute_defense_for_ws_with(ws, 82i32, false, no_ab)
+    assert std.f64.abs(d_ab.fire_max_hit - d_no.fire_max_hit) < 1e-6
+    assert d_ab.phys_max_hit < d_no.phys_max_hit
+}
+
+test "Doryani's Prototype with Phys taken as Lightning uses exact LargestHit solver" {
+    let dp = DefenseExtras { has_doryanis_prototype: true }
+    // 50% Phys taken as Lightning with 20% flat additional PDR and no Armour:
+    // Lightning res (-200% vs +75%) must not affect damage taken; flat PDR still reduces the 50% Phys part.
+    // Taken per 1 raw Phys = 0.5 * (1 - 0.20) + 0.5 * 1.0 = 0.90 => max hit = 2000 / 0.90.
+    let stats_neg: [(u16, f64)] = [
+        (sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT, 50.0),
+        (sebbuild.poe_types.STAT_PHYS_DR_PCT, 20.0),
+    ]
+    let ws_neg = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, 0u64)
+    let ws_pos = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    for (id, v) in stats_neg {
+        ws_neg.stats.set(id, v)
+        ws_pos.stats.set(id, v)
+    }
+    let mh_neg = compute_defense_for_ws_with(ws_neg, 82i32, false, dp.clone()).phys_max_hit
+    let mh_pos = compute_defense_for_ws_with(ws_pos, 82i32, false, dp.clone()).phys_max_hit
+    assert std.f64.abs(mh_neg - 2000.0 / 0.90) < 0.05
+    assert std.f64.abs(mh_neg - mh_pos) < 1e-6
+
+    // Exact pool ordering with Chaos shift + ES bypass: 50% Light + 50% Chaos, 0% Chaos res,
+    // 1000 Life, 1000 ES, 20% bypass => ES absorbs Chaos first at 2x cost.
+    // 0.5 * 0.8 = 0.4*raw Chaos hits ES (costing 0.8*raw ES), 0.5 * 0.8 = 0.4*raw Light hits ES (min(0.4*raw, 1000 - 0.8*raw)).
+    // At raw = 1250: ES is fully consumed by Chaos (1000), Light (500) + bypass (250) = 750 < 1000.
+    // Above 1250: entire raw goes past ES into Life except 500 worth of Chaos? No:
+    // es_chaos = 500 => 0.4*raw >= 500 => raw >= 1250; then es_other = 0; life loss = (0.5*raw - 500) + 0.5*raw = raw - 500 = 1000 => raw = 1500.
+    let ws_pool = make_test_ws_stats(1000.0, 1000.0, 0.0, 0.0, 0.0, 75.0, 75.0, -100.0, 0.0, 0u64)
+    ws_pool.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT, 50.0)
+    ws_pool.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS, 50.0)
+    let dp_bp = DefenseExtras { has_doryanis_prototype: true, damage_bypasses_es_frac: 0.2 }
+    let mh_pool = compute_defense_for_ws_with(ws_pool, 82i32, false, dp_bp).phys_max_hit
+    assert std.f64.abs(mh_pool - 1500.0) < 0.05
+}
+
+test "Doryani's Prototype Fire, Lightning and Chaos hits use exact LargestHit solver" {
+    // Pure unshifted Lightning hit with negative Lightning res (-200% vs +75%) and 100% Armour-to-Light:
+    // closed-form quadratic matches PoB2 0.28 exactly and ignores Lightning res.
+    let dp = DefenseExtras { has_doryanis_prototype: true }
+    let ws_l_neg = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, -200.0, 0.0, 0u64)
+    ws_l_neg.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, 100.0)
+    let ws_l_pos = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_l_pos.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, 100.0)
+    let expected_l = 2000.0 + 0.5 * (std.f64.sqrt(20000000.0) - 2000.0)
+    let dl_neg = compute_defense_for_ws_with(ws_l_neg, 82i32, true, dp.clone())
+    let dl_pos = compute_defense_for_ws_with(ws_l_pos, 82i32, true, dp.clone())
+    assert std.f64.abs(dl_neg.light_max_hit - expected_l) < 0.05
+    assert std.f64.abs(dl_neg.light_max_hit - dl_pos.light_max_hit) < 1e-6
+
+    // Lightning hit with 10% ES bypass and Runic Ward (Ward is not bypassed):
+    // 1000 Life, 30000 ES, 500 Ward, 10% bypass => 0.1*raw = 1000 + 500 => raw = 15000.
+    let ws_l_bp = make_test_ws_stats(1000.0, 30000.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, 0u64)
+    let dp_l_bp = DefenseExtras { has_doryanis_prototype: true, damage_bypasses_es_frac: 0.1, runic_ward_max: 500.0 }
+    let dl_bp = compute_defense_for_ws_with(ws_l_bp, 82i32, false, dp_l_bp)
+    assert std.f64.abs(dl_bp.light_max_hit - 15000.0) < 0.1
+
+    // Fire hit with 50% shifted to Lightning (negative Lightning res) + 50% Fire @ 75% res:
+    // taken per 1 raw Fire = 0.5 * 0.25 + 0.5 * 1.0 = 0.625 => max hit = 2000 / 0.625 = 3200.
+    let ws_f_neg = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, 0u64)
+    let ws_f_pos = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let dp_f = dp.clone()
+    dp_f.conv[8u64] = 0.5 // Fire (row 1) -> Lightning (col 3)
+    let df_neg = compute_defense_for_ws_with(ws_f_neg, 82i32, false, dp_f.clone())
+    let df_pos = compute_defense_for_ws_with(ws_f_pos, 82i32, false, dp_f.clone())
+    assert std.f64.abs(df_neg.fire_max_hit - 3200.0) < 0.05
+    assert std.f64.abs(df_neg.fire_max_hit - df_pos.fire_max_hit) < 1e-6
+
+    // Chaos hit with 50% Chaos shifted to Lightning (negative Lightning res), exact Chaos-first 2x ES ordering:
+    // 1000 Life, 1000 ES, 0% Chaos res, 20% bypass => es_chaos = 500 (uses all 1000 ES at 2x cost),
+    // remaining = (0.5*raw - 500) + 0.5*raw = raw - 500 = 1000 => raw = 1500.
+    let ws_ch = make_test_ws_stats(1000.0, 1000.0, 0.0, 0.0, 0.0, 75.0, 75.0, -100.0, 0.0, 0u64)
+    let dp_ch = DefenseExtras { has_doryanis_prototype: true, damage_bypasses_es_frac: 0.2 }
+    dp_ch.conv[23u64] = 0.5 // Chaos (row 4) -> Lightning (col 3)
+    let dch = compute_defense_for_ws_with(ws_ch, 82i32, false, dp_ch)
+    assert std.f64.abs(dch.chaos_max_hit - 1500.0) < 0.05
+
+    // Phys shifted 50% to Lightning + 50% Chaos with CI: Chaos part is immune, Lightning ignores -200% res => 2000 / 0.5 = 4000.
+    let ws_ci = make_test_ws_stats(1.0, 1999.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, sebbuild.poe_types.KF_CI)
+    ws_ci.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT, 50.0)
+    ws_ci.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS, 50.0)
+    let d_ci = compute_defense_for_ws_with(ws_ci, 82i32, false, dp.clone())
+    assert std.f64.abs(d_ci.phys_max_hit - 4000.0) < 0.05
+    assert std.f64.is_infinite(d_ci.chaos_max_hit)
+
+    // Chaos shifted 50% to Lightning with CI: Chaos part is immune, Lightning ignores -200% res => 2000 / 0.5 = 4000.
+    let ws_ci_ch = make_test_ws_stats(1.0, 1999.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, sebbuild.poe_types.KF_CI)
+    let dp_ci_ch = dp.clone()
+    dp_ci_ch.conv[23u64] = 0.5 // Chaos (row 4) -> Lightning (col 3)
+    let d_ci_ch = compute_defense_for_ws_with(ws_ci_ch, 82i32, false, dp_ci_ch)
+    assert std.f64.abs(d_ci_ch.chaos_max_hit - 4000.0) < 0.05
+}
+
+test "exact threshold boundary solves to at least the exact pool and does not truncate" {
+    let none = DefenseExtras {}
+    let plain: [(u16, f64)] = []
+    let exact = largest(2000.0, 0.0, 0.0, 0.0, 0.0, plain, none)
+    assert exact >= 2000.0
+    assert exact.to_i64() == 2000i64
+    let exact_ward = largest(1500.0, 0.0, 0.0, 500.0, 0.0, plain, none)
+    assert exact_ward >= 2000.0
+    assert exact_ward.to_i64() == 2000i64
+    let exact_pdr = largest(2000.0, 0.0, 0.0, 0.0, 0.0, [(sebbuild.poe_types.STAT_PHYS_DR_PCT, 20.0)], none)
+    assert exact_pdr >= 2500.0
+    assert exact_pdr.to_i64() == 2500i64
+    let exact_shift = largest(1250.0, 0.0, 0.0, 0.0, 0.0, [(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE, 50.0)], none)
+    assert exact_shift >= 2000.0
+    assert exact_shift.to_i64() == 2000i64
+}
+
+test "Guard absorbs before ES bypass while Runic Ward absorbs fatal damage after ES bypass" {
+    // 1000 Life, 30000 ES, 10% ES bypass, 0 Armour:
+    // - 500 Runic Ward (after ES bypass): 0.1 * raw <= 1000 + 500 => raw = 15000.
+    // - 500 Guard (before ES bypass): 0.1 * (raw - 500) <= 1000 => raw = 10500.
+    let ws = make_test_ws_stats(1000.0, 30000.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ward_mh = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.1,
+        runic_ward_max: 500.0,
+    }).phys_max_hit
+    let guard_mh = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.1,
+        guard_amount: 500.0,
+    }).phys_max_hit
+    assert std.f64.abs(ward_mh - 15000.0) < 0.01
+    assert std.f64.abs(guard_mh - 10500.0) < 0.01
+    // Without ES bypass, Guard and Runic Ward both add directly to the pool: 1000 + 30000 + 500 = 31500.
+    let guard_no_bp = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        guard_amount: 500.0,
+    }).phys_max_hit
+    assert std.f64.abs(guard_no_bp - 31500.0) < 0.01
+}
+
+test "BUG-CORE-005 non-physical and non-Doryani max hits use exact LargestHit pool ordering" {
+    // 1000 Life, 30000 ES, 0% all res, 10% ES bypass, 0 Armour:
+    // - 500 Runic Ward (after ES bypass): 0.1 * raw <= 1000 + 500 => raw = 15000.
+    // - 500 Guard (before ES bypass): 0.1 * (raw - 500) <= 1000 => raw = 10500.
+    let ws = make_test_ws_stats(1000.0, 30000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0u64)
+    let d_ward = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.1,
+        runic_ward_max: 500.0,
+    })
+    let d_guard = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.1,
+        guard_amount: 500.0,
+    })
+    assert std.f64.abs(d_ward.fire_max_hit - 15000.0) < 0.05
+    assert std.f64.abs(d_ward.cold_max_hit - 15000.0) < 0.05
+    assert std.f64.abs(d_ward.light_max_hit - 15000.0) < 0.05
+    assert std.f64.abs(d_ward.chaos_max_hit - 15000.0) < 0.05
+    assert std.f64.abs(d_guard.fire_max_hit - 10500.0) < 0.05
+    assert std.f64.abs(d_guard.cold_max_hit - 10500.0) < 0.05
+    assert std.f64.abs(d_guard.light_max_hit - 10500.0) < 0.05
+    assert std.f64.abs(d_guard.chaos_max_hit - 10500.0) < 0.05
+    assert d_ward.ele_ehp > d_guard.ele_ehp
+    assert d_ward.chaos_ehp > d_guard.chaos_ehp
+
+    // Chaos hit with 50% Chaos shifted to Fire (0% res), 1000 Life, 1000 ES, 500 Guard, 20% bypass:
+    // Guard absorbs Fire (other) before Chaos; then ES absorbs Chaos first at 2x cost (500 Chaos uses 1000 ES).
+    // At raw = 2000: other=1000 (Guard->500), chaos=1000 (ES->500); rem=500+500=1000 == Life.
+    let ws_ch = make_test_ws_stats(1000.0, 1000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0u64)
+    let ex_ch_guard = DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.2,
+        guard_amount: 500.0,
+    }
+    ex_ch_guard.conv[21u64] = 0.5 // Chaos (row 4) -> Fire (col 1)
+    let d_ch_guard = compute_defense_for_ws_with(ws_ch, 82i32, false, ex_ch_guard)
+    assert std.f64.abs(d_ch_guard.chaos_max_hit - 2000.0) < 0.05
+}

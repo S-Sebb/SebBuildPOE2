@@ -1,0 +1,318 @@
+// Zero-regex template-normalized parser for Pale Sovereign's Demand affinity bonus lines.
+// Maps PoE2 1.0+ bonus lines (from `data/poe2db_1.0/uniques_1.0.json`) directly to
+// `sebbuild.poe_types.STAT_*` IDs and matching `poe_jewels` stat keys (zero deps on `poe_items`).
+namespace sebbuild.poe_jewels
+
+pub struct PaleSovereignStatDelta {
+    pub ids: Vec<u16>,
+    pub keys: Vec<str>,
+    pub vals: Vec<f64>,
+    pub parsed: bool,
+}
+
+priv fn psd_is_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+priv fn psd_is_space(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+priv fn psd_to_lower_ascii(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+priv fn psd_slice(s: str, start: u64, end_excl: u64) -> str {
+    let n = s.len()
+    let a = if start < n { start } else { n }
+    let b = if end_excl < n { end_excl } else { n }
+    if b <= a { return "" }
+    let out = std.bytes.Bytes.with_capacity(b - a)
+    for i in a..b {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+// Normalize ASCII casing, UTF-8 dashes/apostrophes, whitespace, and numeric tokens -> `#`.
+// Returns `(template, extracted_numbers)`.
+priv fn normalize_psd_line(raw: str) -> (str, Vec<f64>) {
+    let s = raw.trim()
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let nums = Vec.new<f64>()
+    let prev_space = true
+    let i = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if psd_is_digit(b) {
+            let j = i
+            while j < n && psd_is_digit(s.byte(j)) {
+                j = j + 1u64
+            }
+            if j + 1u64 < n && s.byte(j) == 46u8 && psd_is_digit(s.byte(j + 1u64)) {
+                j = j + 1u64
+                while j < n && psd_is_digit(s.byte(j)) {
+                    j = j + 1u64
+                }
+            }
+            let tok = psd_slice(s, i, j)
+            let parsed_v: Option<f64> = try {
+                let v = std.num.parse_f64(tok)?
+                if std.f64.is_finite(v) { .Some(v) } else { .None }
+            } catch {
+                std.Malformed => .None
+            }
+            match parsed_v {
+                .Some(v) => nums.push(v),
+                .None => {},
+            }
+            out.push_byte(35u8)
+            prev_space = false
+            i = j
+        } else if b == 0xE2u8 && i + 2u64 < n && s.byte(i + 1u64) == 0x80u8 &&
+                  (s.byte(i + 2u64) == 0x93u8 || s.byte(i + 2u64) == 0x94u8) {
+            out.push_byte(45u8)
+            prev_space = false
+            i = i + 3u64
+        } else if b == 0xE2u8 && i + 2u64 < n && s.byte(i + 1u64) == 0x80u8 && s.byte(i + 2u64) == 0x99u8 {
+            out.push_byte(39u8)
+            prev_space = false
+            i = i + 3u64
+        } else if psd_is_space(b) {
+            if !prev_space {
+                out.push_byte(32u8)
+                prev_space = true
+            }
+            i = i + 1u64
+        } else {
+            out.push_byte(psd_to_lower_ascii(b))
+            prev_space = false
+            i = i + 1u64
+        }
+    }
+    let tmpl = (out.to_str() ?? "").trim()
+    (tmpl, nums)
+}
+
+priv fn psd_push(mut ids: Vec<u16>, mut keys: Vec<str>, mut vals: Vec<f64>, id: u16, key: str, val: f64) {
+    ids.push(id)
+    keys.push(key.clone())
+    vals.push(val)
+}
+
+priv fn psd_single(id: u16, key: str, val: f64) -> PaleSovereignStatDelta {
+    let ids = Vec.new<u16>()
+    let keys = Vec.new<str>()
+    let vals = Vec.new<f64>()
+    psd_push(mut ids, mut keys, mut vals, id, key, val)
+    PaleSovereignStatDelta { ids: ids, keys: keys, vals: vals, parsed: true }
+}
+
+priv fn psd_empty() -> PaleSovereignStatDelta {
+    PaleSovereignStatDelta { ids: Vec.new<u16>(), keys: Vec.new<str>(), vals: Vec.new<f64>(), parsed: false }
+}
+
+// Parse a single Pale Sovereign's Demand bonus line into StatId + key + value triples.
+// Covers all 191 unconditional numeric/boolean templates (355 / 485 PoE2 1.0+ bonus lines).
+pub fn parse_pale_sovereign_stat_line(line: str) -> PaleSovereignStatDelta {
+    let norm = normalize_psd_line(line)
+    let tmpl = norm.0
+    let nums = norm.1
+    if tmpl == "" { return psd_empty() }
+    let n0: f64 = if nums.len() > 0u64 { nums[0u64] } else { 0.0 }
+    match tmpl {
+        "#% chance that if you would gain rage on hit, you instead gain up to your maximum rage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INSTANT_MAX_RAGE_CHANCE_PCT, "instant_max_rage_chance_pct", n0) } else { psd_empty() },
+        "#% chance to build an additional combo on hit" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_COMBO_EXTRA_GAIN_CHANCE, "combo_extra_gain_chance", n0) } else { psd_empty() },
+        "#% chance to poison on hit" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_POISON_CHANCE_PCT, "poison_chance_pct", n0) } else { psd_empty() },
+        "#% faster curse activation" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT, "faster_curse_activation_pct", n0) } else { psd_empty() },
+        "#% faster start of energy shield recharge" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START, "es_recharge_delay_faster_pct", n0) } else { psd_empty() },
+        "#% increased accuracy rating" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ACC_PCT, "acc_inc", n0) } else { psd_empty() },
+        "#% increased amount of life leeched" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_LIFE_LEECHED, "inc_life_leeched", n0) } else { psd_empty() },
+        "#% increased amount of mana leeched" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_MANA_LEECHED, "inc_mana_leeched", n0) } else { psd_empty() },
+        "#% increased area of effect for attacks" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ATTACK_AOE_INC, "attack_aoe_inc", n0) } else { psd_empty() },
+        "#% increased area of effect of curses" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CURSE_AOE_INC, "curse_aoe_inc", n0) } else { psd_empty() },
+        "#% increased armour" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ARMOUR_PCT, "inc_armour", n0) } else { psd_empty() },
+        "#% increased armour from equipped body armour" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT, "armour_body_armour", n0) } else { psd_empty() },
+        "#% increased attack and cast speed with fire skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_FIRE_SKILL_SPEED, "inc_fire_skill_speed", n0) } else { psd_empty() },
+        "#% increased attack and cast speed with lightning skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_LIGHT_SKILL_SPEED, "inc_light_skill_speed", n0) } else { psd_empty() },
+        "#% increased attack damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_ATTACK, "inc_attack_dmg", n0) } else { psd_empty() },
+        "#% increased attack speed" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ATTACK_SPEED, "inc_as", n0) } else { psd_empty() },
+        "#% increased bleeding duration" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_BLEED_DURATION_INC, "bleed_dur_inc", n0) } else { psd_empty() },
+        "#% increased blind effect" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_BLIND_EFFECT_INC, "blind_effect_inc", n0) } else { psd_empty() },
+        "#% increased block chance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_BLOCK, "inc_block", n0) } else { psd_empty() },
+        "#% increased cast speed" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CAST_SPEED, "cast_speed", n0) } else { psd_empty() },
+        "#% increased chance to inflict ailments" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC, "ailment_chance_inc", n0) } else { psd_empty() },
+        "#% increased chance to shock" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC, "shock_chance_inc", n0) } else { psd_empty() },
+        "#% increased chill duration on enemies" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CHILL_DUR_INC, "chill_dur_inc", n0) } else { psd_empty() },
+        "#% increased cold damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_COLD, "inc_cold", n0) } else { psd_empty() },
+        "#% increased cooldown recovery rate" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CDR_INC, "cdr_inc", n0) } else { psd_empty() },
+        "#% increased cost efficiency of attacks" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY, "attack_cost_efficiency", n0) } else { psd_empty() },
+        "#% increased cost efficiency of spells" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY, "spell_cost_efficiency", n0) } else { psd_empty() },
+        "#% increased critical damage bonus" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CRIT_DMG_BONUS, "inc_crit_dmg", n0) } else { psd_empty() },
+        "#% increased critical damage bonus with ambushing skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CRIT_MULTI_AMBUSHING, "crit_multi_ambushing", n0) } else { psd_empty() },
+        "#% increased critical hit chance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CRIT_CHANCE_INC, "inc_crit", n0) } else { psd_empty() },
+        "#% increased critical hit chance with ambushing skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CC_AMBUSH, "cc_ambush", n0) } else { psd_empty() },
+        "#% increased culling strike threshold" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CULLING_STRIKE_THRESHOLD_INC, "culling_strike_threshold_inc", n0) } else { psd_empty() },
+        "#% increased curse magnitudes" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CURSE_MAG_INC, "curse_mag_inc", n0) } else { psd_empty() },
+        "#% increased damage with bone skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_BONE_DMG, "inc_bone_dmg", n0) } else { psd_empty() },
+        "#% increased damage with plant skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_PLANT_DMG, "inc_plant_dmg", n0) } else { psd_empty() },
+        "#% increased decay inflicted" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_DECAY_INC, "decay_inc", n0) } else { psd_empty() },
+        "#% increased deflection rating" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_DEFLECT_RATING_INC, "deflect_rating_inc", n0) } else { psd_empty() },
+        "#% increased duration of damaging ailments on enemies" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_DAMAGING_AILMENT_DUR_INC, "damaging_ailment_dur_inc", n0) } else { psd_empty() },
+        "#% increased effect of fully broken armour" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FULLY_BROKEN_ARMOUR_EFFECT_INC, "fully_broken_armour_effect_inc", n0) } else { psd_empty() },
+        "#% increased effect of your mark skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MARK_EFFECT_INC, "mark_effect_inc", n0) } else { psd_empty() },
+        "#% increased elemental ailment threshold" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ELE_AILMENT_THRESHOLD_INC, "ele_ailment_threshold_inc", n0) } else { psd_empty() },
+        "#% increased elemental resistances" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_ELE_RES_PCT, "inc_ele_res_pct", n0) } else { psd_empty() },
+        "#% increased energy shield from equipped body armour" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_BODY_ES_PCT, "es_body_armour", n0) } else { psd_empty() },
+        "#% increased energy shield recharge rate" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ES_RECHARGE_RATE_INC, "es_recharge_rate_inc", n0) } else { psd_empty() },
+        "#% increased evasion rating" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EVASION_PCT, "inc_evasion", n0) } else { psd_empty() },
+        "#% increased evasion rating from equipped body armour" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_BODY_EV_PCT, "evasion_body_armour", n0) } else { psd_empty() },
+        "#% increased fire damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_FIRE, "inc_fire", n0) } else { psd_empty() },
+        "#% increased freeze buildup" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FREEZE_BUILDUP_INC, "freeze_buildup_inc", n0) } else { psd_empty() },
+        "#% increased freeze duration on enemies" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FREEZE_DUR_INC, "freeze_dur_inc", n0) } else { psd_empty() },
+        "#% increased global physical damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_PHYS, "inc_phys", n0) } else { psd_empty() },
+        "#% increased ignite duration on enemies" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_IGNITE_DUR_INC, "ignite_dur_inc", n0) } else { psd_empty() },
+        "#% increased impale magnitude" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_IMPALE_MAG_INC, "impale_mag_inc", n0) } else { psd_empty() },
+        "#% increased life cost efficiency" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIFE_COST_EFF, "life_cost_efficiency", n0) } else { psd_empty() },
+        "#% increased life flask charges gained" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED, "life_flask_charges_gained", n0) } else { psd_empty() },
+        "#% increased life recovery from flasks" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC, "flask_life_rec_inc", n0) } else { psd_empty() },
+        "#% increased life regeneration rate" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE, "inc_life_regen_rate", n0) } else { psd_empty() },
+        "#% increased lightning damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_LIGHT, "inc_light", n0) } else { psd_empty() },
+        "#% increased magnitude of bleeding you inflict" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_BLEED_MAG, "inc_bleed_mag", n0) } else { psd_empty() },
+        "#% increased magnitude of chill you inflict" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CHILL_MAG_INC, "chill_mag_inc", n0) } else { psd_empty() },
+        "#% increased magnitude of poison you inflict" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_POISON_MAG_INC, "poison_mag_inc", n0) } else { psd_empty() },
+        "#% increased magnitude of shock you inflict" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SHOCK_MAG_INC, "shock_mag_inc", n0) } else { psd_empty() },
+        "#% increased mana cost efficiency" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_COST_EFF, "mana_cost_efficiency", n0) } else { psd_empty() },
+        "#% increased mana cost efficiency of curses" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC, "curse_mana_cost_eff_inc", n0) } else { psd_empty() },
+        "#% increased mana flask charges gained" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED, "mana_flask_charges_gained", n0) } else { psd_empty() },
+        "#% increased mana recovery from flasks" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FLASK_MANA_REC_INC, "flask_mana_rec_inc", n0) } else { psd_empty() },
+        "#% increased mana recovery rate" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_RECOVERY_RATE_INC, "mana_recovery_rate_inc", n0) } else { psd_empty() },
+        "#% increased mana regeneration rate" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_REGEN_PCT, "mana_regen_pct", n0) } else { psd_empty() },
+        "#% increased maximum energy shield" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ES_PCT, "inc_es", n0) } else { psd_empty() },
+        "#% increased maximum life" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIFE_PCT, "inc_life", n0) } else { psd_empty() },
+        "#% increased maximum mana" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_PCT, "inc_mana", n0) } else { psd_empty() },
+        "#% increased movement speed" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MOVE_SPEED, "inc_ms", n0) } else { psd_empty() },
+        "#% increased pin buildup" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_PIN_BUILDUP_INC, "pin_buildup_inc", n0) } else { psd_empty() },
+        "#% increased pin duration" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_PIN_DUR_INC, "pin_dur_inc", n0) } else { psd_empty() },
+        "#% increased poison duration" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_POISON_DUR_INC, "poison_dur_inc", n0) } else { psd_empty() },
+        "#% increased presence area of effect" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_PRESENCE_AOE_INC, "presence_aoe_inc", n0) } else { psd_empty() },
+        "#% increased projectile speed for spell skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SPELL_PROJ_SPEED_INC, "spell_proj_speed_inc", n0) } else { psd_empty() },
+        "#% increased reservation efficiency of aura skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_AURA_RESERVATION_EFF_INC, "aura_reservation_eff_inc", n0) } else { psd_empty() },
+        "#% increased reservation efficiency of companion skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_COMPANION_RESERVATION_EFF_INC, "companion_reservation_eff_inc", n0) } else { psd_empty() },
+        "#% increased reservation efficiency of minion skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_RESERVATION_EFF_INC, "minion_reservation_eff_inc", n0) } else { psd_empty() },
+        "#% increased skill effect duration" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SKILL_DUR_INC, "skill_dur_inc", n0) } else { psd_empty() },
+        "#% increased skill speed" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SKILL_SPEED, "inc_skill_speed", n0) } else { psd_empty() },
+        "#% increased spell area damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_SPELL_AREA_DMG, "inc_spell_area_dmg", n0) } else { psd_empty() },
+        "#% increased spell damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_SPELL, "inc_spell", n0) } else { psd_empty() },
+        "#% increased stun buildup" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_STUN_BUILDUP_INC, "stun_buildup_inc", n0) } else { psd_empty() },
+        "#% increased stun threshold" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_STUN_THRESHOLD_INC, "stun_threshold_inc", n0) } else { psd_empty() },
+        "#% increased total power counted by warcries" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_WARCRY_POWER_INC, "warcry_power_inc", n0) } else { psd_empty() },
+        "#% increased withered magnitude" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_WITHER_MAG_INC, "withered_mag_inc", n0) } else { psd_empty() },
+        "#% of damage is taken from mana before life" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MOM_PCT, "mom_pct", n0) } else { psd_empty() },
+        "#% of damage taken recouped as life" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, "recoup_life_pct", n0) } else { psd_empty() },
+        "#% of damage taken recouped as mana" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_RECOUP_MANA_PCT, "recoup_mana_pct", n0) } else { psd_empty() },
+        "#% of elemental damage taken recouped as energy shield" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ELE_RECOUP_ES_PCT, "ele_recoup_es_pct", n0) } else { psd_empty() },
+        "#% of physical damage from hits taken as chaos damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS, "phys_taken_as_chaos", n0) } else { psd_empty() },
+        "#% of physical damage from hits taken as damage of a random element" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_RANDOM_ELE_PCT, "phys_taken_as_random_ele_pct", n0) } else { psd_empty() },
+        "#% of physical damage prevented recouped as life" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_PHYS_PREVENTED_LIFE_RECOUP_PCT, "phys_prevented_life_recoup_pct", n0) } else { psd_empty() },
+        "#% of physical damage taken recouped as energy shield" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_PHYS_RECOUP_ES_PCT, "phys_recoup_es_pct", n0) } else { psd_empty() },
+        "#% of spell mana cost converted to life cost" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SPELL_MANA_COST_TO_LIFE_PCT, "spell_mana_cost_to_life_pct", n0) } else { psd_empty() },
+        "#% reduced duration of ailments on you" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_AILMENT_DUR_PCT, "reduced_ailment_dur_pct", n0) } else { psd_empty() },
+        "#% reduced duration of bleeding on you" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT, "reduced_bleed_dur_pct", n0) } else { psd_empty() },
+        "#% reduced effect of chill on you" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_CHILL_EFFECT_PCT, "reduced_chill_effect_pct", n0) } else { psd_empty() },
+        "#% reduced effect of curses on you" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_CURSE_EFFECT_ON_YOU_PCT, "reduced_curse_effect_on_you_pct", n0) } else { psd_empty() },
+        "#% reduced effect of shock on you" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_SHOCK_EFFECT_PCT, "reduced_shock_effect_pct", n0) } else { psd_empty() },
+        "#% reduced freeze duration on you" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_FREEZE_DUR_PCT, "reduced_freeze_dur_pct", n0) } else { psd_empty() },
+        "#% reduced magnitude of ignite on you" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_IGNITE_EFFECT_PCT, "reduced_ignite_effect_pct", n0) } else { psd_empty() },
+        "#% reduced slowing potency of debuffs on you" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_SLOW_POTENCY_PCT, "reduced_slow_potency_pct", n0) } else { psd_empty() },
+        "+# metres to melee strike range" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M, "melee_strike_range_m", n0) } else { psd_empty() },
+        "+# to armour" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ARMOUR_FLAT, "global_flat_ar", n0) } else { psd_empty() },
+        "+# to evasion rating" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EVASION_FLAT, "global_flat_ev", n0) } else { psd_empty() },
+        "+# to level of all attack skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ATTACK_GEM_LV, "attack_gem_lv", n0) } else { psd_empty() },
+        "+# to level of all aura skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_AURA_GEM_LV, "aura_gem_lv", n0) } else { psd_empty() },
+        "+# to level of all chaos skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CHAOS_GEM_LV, "chaos_gem_lv", n0) } else { psd_empty() },
+        "+# to level of all cold skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_COLD_GEM_LV, "cold_gem_lv", n0) } else { psd_empty() },
+        "+# to level of all curse skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CURSE_GEM_LV, "curse_gem_lv", n0) } else { psd_empty() },
+        "+# to level of all fire skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FIRE_GEM_LV, "fire_gem_lv", n0) } else { psd_empty() },
+        "+# to level of all lightning skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIGHTNING_GEM_LV, "lightning_gem_lv", n0) } else { psd_empty() },
+        "+# to level of all physical skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_PHYSICAL_GEM_LV, "physical_gem_lv", n0) } else { psd_empty() },
+        "+# to level of all spell skills" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SPELL_GEM_LV, "spell_gem_lv", n0) } else { psd_empty() },
+        "+# to maximum cold infusions" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_COLD_INFUSIONS, "max_cold_infusions", n0) } else { psd_empty() },
+        "+# to maximum energy shield" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ES_FLAT, "global_flat_es", n0) } else { psd_empty() },
+        "+# to maximum fire infusions" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_FIRE_INFUSIONS, "max_fire_infusions", n0) } else { psd_empty() },
+        "+# to maximum life" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIFE_FLAT, "flat_life", n0) } else { psd_empty() },
+        "+# to maximum lightning infusions" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_LIGHT_INFUSIONS, "max_light_infusions", n0) } else { psd_empty() },
+        "+# to maximum mana" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_FLAT, "flat_mana", n0) } else { psd_empty() },
+        "+# to maximum rage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_RAGE, "max_rage", n0) } else { psd_empty() },
+        "+# to stun threshold" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT, "stun_threshold_flat", n0) } else { psd_empty() },
+        "+#% of armour also applies to chaos damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS, "armour_to_chaos", n0) } else { psd_empty() },
+        "+#% of armour also applies to elemental damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ARMOUR_TO_ELE, "armour_to_ele", n0) } else { psd_empty() },
+        "+#% to all elemental resistances" => if nums.len() == 1u64 { let ids = Vec.new<u16>(); let keys = Vec.new<str>(); let vals = Vec.new<f64>(); psd_push(mut ids, mut keys, mut vals, sebbuild.poe_types.STAT_COLD_RES, "cold_res", n0); psd_push(mut ids, mut keys, mut vals, sebbuild.poe_types.STAT_FIRE_RES, "fire_res", n0); psd_push(mut ids, mut keys, mut vals, sebbuild.poe_types.STAT_LIGHT_RES, "light_res", n0); PaleSovereignStatDelta { ids: ids, keys: keys, vals: vals, parsed: true } } else { psd_empty() },
+        "+#% to all maximum resistances" => if nums.len() == 1u64 { let ids = Vec.new<u16>(); let keys = Vec.new<str>(); let vals = Vec.new<f64>(); psd_push(mut ids, mut keys, mut vals, sebbuild.poe_types.STAT_MAX_CHAOS_RES, "max_chaos_res", n0); psd_push(mut ids, mut keys, mut vals, sebbuild.poe_types.STAT_MAX_COLD_RES, "max_cold_res", n0); psd_push(mut ids, mut keys, mut vals, sebbuild.poe_types.STAT_MAX_FIRE_RES, "max_fire_res", n0); psd_push(mut ids, mut keys, mut vals, sebbuild.poe_types.STAT_MAX_LIGHT_RES, "max_light_res", n0); PaleSovereignStatDelta { ids: ids, keys: keys, vals: vals, parsed: true } } else { psd_empty() },
+        "+#% to chaos resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CHAOS_RES, "chaos_res", n0) } else { psd_empty() },
+        "+#% to cold resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_COLD_RES, "cold_res", n0) } else { psd_empty() },
+        "+#% to critical hit chance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT, "global_base_crit_flat", n0) } else { psd_empty() },
+        "+#% to fire resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FIRE_RES, "fire_res", n0) } else { psd_empty() },
+        "+#% to lightning resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIGHT_RES, "light_res", n0) } else { psd_empty() },
+        "+#% to maximum block chance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_BLOCK_PCT, "max_block_pct", n0) } else { psd_empty() },
+        "+#% to maximum chaos resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_CHAOS_RES, "max_chaos_res", n0) } else { psd_empty() },
+        "+#% to maximum cold resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_COLD_RES, "max_cold_res", n0) } else { psd_empty() },
+        "+#% to maximum fire resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_FIRE_RES, "max_fire_res", n0) } else { psd_empty() },
+        "+#% to maximum lightning resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_LIGHT_RES, "max_light_res", n0) } else { psd_empty() },
+        "add #% of maximum energy shield to your ailment threshold" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD, "es_to_ailment_threshold", n0) } else { psd_empty() },
+        "add #% of maximum energy shield to your stun threshold" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ES_TO_STUN_THRESHOLD, "es_to_stun_threshold", n0) } else { psd_empty() },
+        "allies in your presence have +#% to all elemental resistances" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ALLY_ALL_ELE_RES, "ally_all_ele_res", n0) } else { psd_empty() },
+        "aura skills have #% increased magnitudes" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_AURA_MAG_INC, "aura_mag_inc", n0) } else { psd_empty() },
+        "bleeding you inflict deals damage #% faster" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_BLEED_FASTER_PCT, "bleed_faster_pct", n0) } else { psd_empty() },
+        "break #% increased armour" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_ARMOUR_BREAK_INC, "armour_break_inc", n0) } else { psd_empty() },
+        "buffs on you expire #% slower" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SLOWER_BUFF_EXPIRY_PCT, "slower_buff_expiry_pct", n0) } else { psd_empty() },
+        "companions have #% increased maximum life" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_COMPANION_INC_LIFE, "companion_inc_life", n0) } else { psd_empty() },
+        "companions have #% increased movement speed" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_COMPANION_INC_MS, "companion_inc_ms", n0) } else { psd_empty() },
+        "companions have +#% to all elemental resistances" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES, "companion_all_ele_res", n0) } else { psd_empty() },
+        "curse skills have #% increased cast speed" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC, "curse_cast_speed_inc", n0) } else { psd_empty() },
+        "damaging ailments deal damage #% faster" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT, "damaging_ailment_faster_pct", n0) } else { psd_empty() },
+        "debuffs on you expire #% faster" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_FASTER_DEBUFF_EXPIRY_PCT, "faster_debuff_expiry_pct", n0) } else { psd_empty() },
+        "empowered attacks deal #% increased damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_EMPOWERED, "inc_empowered_dmg", n0) } else { psd_empty() },
+        "empowered attacks gain #% of damage as extra physical damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EMPOWERED_EXTRA_PHYS_PCT, "empowered_extra_phys_pct", n0) } else { psd_empty() },
+        "gain # rage on hit" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_RAGE_ON_HIT, "rage_on_hit", n0) } else { psd_empty() },
+        "gain #% of damage as extra chaos damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EXTRA_CHAOS, "extra_chaos", n0) } else { psd_empty() },
+        "gain #% of damage as extra cold damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EXTRA_COLD, "extra_cold", n0) } else { psd_empty() },
+        "gain #% of damage as extra fire damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EXTRA_FIRE, "extra_fire", n0) } else { psd_empty() },
+        "gain #% of damage as extra lightning damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EXTRA_LIGHT, "extra_light", n0) } else { psd_empty() },
+        "gain #% of damage as extra physical damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EXTRA_PHYS, "extra_phys", n0) } else { psd_empty() },
+        "gain deflection rating equal to #% of evasion rating" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_EV_TO_DEFLECT, "ev_to_deflection_pct", n0) } else { psd_empty() },
+        "hits against you have #% reduced critical damage bonus" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, "reduced_crit_dmg_taken", n0) } else { psd_empty() },
+        "hits ignore enemy cold resistance" => psd_single(sebbuild.poe_types.STAT_IGNORE_ENEMY_COLD_RES, "ignore_enemy_cold_res", 1.0),
+        "hits ignore enemy fire resistance" => psd_single(sebbuild.poe_types.STAT_IGNORE_ENEMY_FIRE_RES, "ignore_enemy_fire_res", 1.0),
+        "hits ignore enemy lightning resistance" => psd_single(sebbuild.poe_types.STAT_IGNORE_ENEMY_LIGHT_RES, "ignore_enemy_light_res", 1.0),
+        "ignites you inflict deal damage #% faster" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_IGNITE_FASTER_PCT, "ignite_faster_pct", n0) } else { psd_empty() },
+        "ignore all movement penalties from armour" => psd_single(sebbuild.poe_types.STAT_IGNORE_ARMOUR_MS_PEN, "ignore_armour_ms_pen", 1.0),
+        "leech life #% faster" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIFE_LEECH_SPEED_PCT, "life_leech_speed_pct", n0) } else { psd_empty() },
+        "leech mana #% faster" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_LEECH_SPEED_PCT, "mana_leech_speed_pct", n0) } else { psd_empty() },
+        "life flasks gain # charges per second" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S, "life_flask_charges_per_s", n0) } else { psd_empty() },
+        "mana flasks gain # charges per second" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S, "mana_flask_charges_per_s", n0) } else { psd_empty() },
+        "meta skills gain #% increased energy" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_META_ENERGY_GAIN_INC, "meta_energy_gain_inc", n0) } else { psd_empty() },
+        "minions deal #% increased damage" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_INC_DMG, "minion_inc_dmg", n0) } else { psd_empty() },
+        "minions have #% additional physical damage reduction" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_PDR_PCT, "minion_pdr_pct", n0) } else { psd_empty() },
+        "minions have #% increased maximum life" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_INC_LIFE, "minion_inc_life", n0) } else { psd_empty() },
+        "minions have #% increased movement speed" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_INC_MS, "minion_inc_ms", n0) } else { psd_empty() },
+        "minions have +#% to all elemental resistances" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_ALL_ELE_RES, "minion_all_ele_res", n0) } else { psd_empty() },
+        "minions have +#% to chaos resistance" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_CHAOS_RES, "minion_chaos_res", n0) } else { psd_empty() },
+        "minions regenerate #% of maximum life per second" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT, "minion_life_regen_pct", n0) } else { psd_empty() },
+        "minions revive #% faster" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC, "minion_revive_speed_inc", n0) } else { psd_empty() },
+        "opening blows have #% increased critical damage bonus" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_OPENING_BLOW_CRIT_MULTI, "opening_blow_crit_multi", n0) } else { psd_empty() },
+        "prevent +#% of damage from deflected hits" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT, "deflection_dmg_prevented_pct", n0) } else { psd_empty() },
+        "recover #% of maximum life on kill" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL, "recover_life_on_kill", n0) } else { psd_empty() },
+        "recover #% of maximum mana on kill" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MANA_ON_KILL_PCT, "mana_on_kill_pct", n0) } else { psd_empty() },
+        "regenerate #% of maximum life per second" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_LIFE_REGEN_PCT, "life_regen_pct", n0) } else { psd_empty() },
+        "skills deal #% increased damage per combo consumed" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_INC_DMG_PER_COMBO_CONSUMED, "inc_dmg_per_combo_consumed", n0) } else { psd_empty() },
+        "spell skills have #% increased area of effect" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_SPELL_AOE_INC, "spell_aoe_inc", n0) } else { psd_empty() },
+        "targets can be affected by +# of your poisons at the same time" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_POISONS, "max_poisons", n0) } else { psd_empty() },
+        "warcries empower an additional attack" => psd_single(sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER, "warcry_extra_empower", 1.0),
+        "warcry skills have #% increased area of effect" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_WARCRY_AOE_INC, "warcry_aoe_inc", n0) } else { psd_empty() },
+        "you can apply +# maximum impales on targets" => if nums.len() == 1u64 { psd_single(sebbuild.poe_types.STAT_MAX_IMPALES, "max_impales", n0) } else { psd_empty() },
+        "you can apply an additional curse" => psd_single(sebbuild.poe_types.STAT_EXTRA_CURSE_LIMIT, "extra_curse_limit", 1.0),
+        _ => psd_empty(),
+    }
+}

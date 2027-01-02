@@ -1,0 +1,84 @@
+// Load and resolve cost, next to the live path doing the same job.
+namespace sebbuild.poe_mods_shadow
+
+fn now() -> f64 needs { std.sys.Clock } { std.sys.Clock.now().to_f64() / 1000.0 }
+
+// A plausible full loadout: 60 rare affixes on ten items and 110 passives.
+pub fn bench(k: Corpus, root: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let dir = std.path.join(root, "data/poe2db_1.0")
+    let t0 = now()
+    let d = sebbuild.poe_mods.Descriptions.load(dir)?
+    let t1 = now()
+    let states = sebbuild.poe_mods.LineStates.load(dir)?
+    let c = sebbuild.poe_mods.Catalog.build(move d, sebbuild.poe_mods.SkillTypes.from_gems(k.gems), move states)
+    let t2 = now()
+
+    let picked: Vec<Line> = []
+    let affixes: u64 = 0
+    let nodes: u64 = 0
+    for i in 0u64..k.lines.len() {
+        let l = k.lines[i]
+        if l.kind == "affix" && i % 97u64 == 0u64 && affixes < 60u64 && l.class != .Jewel { affixes += 1; picked.push(l.clone()) }
+        if l.kind == "passive" && i % 31u64 == 0u64 && nodes < 160u64 { nodes += 1; picked.push(l.clone()) }
+    }
+    // Text to numbers, every line in the datamine.
+    let t3 = now()
+    let old_ops: u64 = 0
+    for l in k.lines { let (ops, _) = today(k, l, []); old_ops += ops.len() }
+    let t4 = now()
+    let new_ops: u64 = 0
+    for l in k.lines {
+        let out: Vec<sebbuild.poe_mods.Modifier> = []
+        let _ = c.lower_line(l.text, l.class, if l.kind == "passive" { .Passive } else { .Item }, 0u16, mut out)
+        new_ops += out.len()
+    }
+    let t5 = now()
+
+    // Numbers to one dense block, as an evaluation would.
+    let mods: Vec<sebbuild.poe_mods.Modifier> = []
+    let deltas: Vec<sebbuild.poe_types.StatDelta> = []
+    for l in picked {
+        let _ = c.lower_line(l.text, l.class, if l.kind == "passive" { .Passive } else { .Item }, 0u16, mut mods)
+        let (ops, _) = today(k, l, [])
+        for o in ops { deltas.push(o) }
+    }
+    let s = k.gems.skills[0u64]
+    let ctx = sebbuild.poe_mods.Context.of_skill(s, 1u32, 1u32, 0u64, std.u64.MAX)
+    let rounds: u64 = 20000
+    let sink: f64 = 0.0
+    let t6 = now()
+    for i in 0u64..rounds { let j = c.judge(ctx); sink = sink + j.mult[i % j.mult.len()] }
+    let t7 = now()
+    let j = c.judge(ctx)
+    let r = sebbuild.poe_mods.Resolved.new()
+    for i in 0u64..rounds {
+        r.stats.clear()
+        r.more.clear()
+        r.add(c, j, mods.view_of(), 1u8)
+        sink = sink + r.stats.vals[i % 900u64]
+    }
+    let t8 = now()
+    let b = sebbuild.poe_types.StatBlock.new()
+    for i in 0u64..rounds {
+        b.clear()
+        b.apply_deltas(deltas.view_of(), 1.0)
+        sink = sink + b.vals[i % 900u64]
+    }
+    let t9 = now()
+    let swap = mods.view_of()[0u64..6u64]
+    for i in 0u64..rounds { r.remove(c, j, swap, 1u8); r.add(c, j, swap, 1u8); sink = sink + r.stats.vals[i % 900u64] }
+    let t10 = now()
+    let n = rounds.to_f64()
+    let rows: Vec<str> = [
+        "read descriptions\t${(t1 - t0) / 1000.0} ms",
+        "build catalogue (${c.scopes.len()} scopes)\t${(t2 - t1) / 1000.0} ms",
+        "parse ${k.lines.len()} lines today\t${(t4 - t3) / 1000.0} ms\t$old_ops",
+        "lower ${k.lines.len()} lines typed\t${(t5 - t4) / 1000.0} ms\t$new_ops",
+        "judge every scope for one skill\t${(t7 - t6) / n} us",
+        "resolve ${mods.len()} modifiers\t${(t8 - t7) / n} us",
+        "apply ${deltas.len()} deltas today\t${(t9 - t8) / n} us",
+        "swap 6 modifiers out and in\t${(t10 - t9) / n} us",
+        "checksum\t$sink",
+    ]
+    std.text.join(rows, "\n")
+}

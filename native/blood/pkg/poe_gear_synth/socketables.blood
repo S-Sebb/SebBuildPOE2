@@ -1,0 +1,32 @@
+// Global PoE2 1.0+ socketable optimizer with O(1) `[u64; 4]` Limit-1 bitset
+// (covers all 226 Limit-1 IDs in 0..255 with zero heap allocations per swap).
+namespace sebbuild.poe_gear_synth
+
+pub const MAX_LIMIT_IDS: u64 = 256u64
+
+// O(1) 256-bit Limit-1 occupancy bitset covering all 226 PoE2 1.0+ limit IDs.
+@derive(Copy, Eq)
+pub struct LimitBitSet256 {
+    pub words: [u64; 4],
+}
+
+pub fn LimitBitSet256.empty() -> LimitBitSet256 {
+    LimitBitSet256 { words: [0u64; 4] }
+}
+
+pub fn LimitBitSet256.set(mut b: LimitBitSet256, id: u16) {
+    let idx = id.to_u64()
+    if idx < MAX_LIMIT_IDS {
+        let w = idx >> 6u64
+        let bit = idx & 63u64
+        b.words[w] = b.words[w] | (1u64 << bit)
+    }
+}
+
+pub fn LimitBitSet256.has(b: LimitBitSet256, id: u16) -> bool {
+    let idx = id.to_u64()
+    if idx >= MAX_LIMIT_IDS { return false }
+    let w = idx >> 6u64
+    let bit = idx & 63u64
+    ((b.words[w] >> bit) & 1u64) != 0u64
+}

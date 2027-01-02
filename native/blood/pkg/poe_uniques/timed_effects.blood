@@ -1,0 +1,64 @@
+// Uniques whose effect runs on a trigger or a timer, which no stat can express.
+// Everything else a unique does is read from its own lines through poe_mods.
+namespace sebbuild.poe_uniques
+
+fn fx(id: u16, val: f64) -> sebbuild.poe_types.StatDelta { sebbuild.poe_types.StatDelta { id: id, val: val } }
+
+// Average effect while mapping, or against a boss.
+pub fn timed_effects(name: str, mapping: bool) -> Vec<sebbuild.poe_types.StatDelta> {
+    // Onslaught (Keywords.txt): 20% increased Skill Speed, 10% increased Movement Speed.
+    if name == "Thrillsteel" { return [fx(sebbuild.poe_types.STAT_SKILL_SPEED, 20.0), fx(sebbuild.poe_types.STAT_MOVE_SPEED, 10.0)] }
+    if !mapping { return [] }
+    match name {
+        // Tailwind on Critical Hit, up 80% of the time.
+        "The Black Insignia" => [fx(sebbuild.poe_types.STAT_SKILL_SPEED, 8.0), fx(sebbuild.poe_types.STAT_MOVE_SPEED, 8.0), fx(sebbuild.poe_types.STAT_EVASION_PCT, 12.0)],
+        // Soul Eater from Open Weaknesses.
+        "The Master's Reach" => [fx(sebbuild.poe_types.STAT_SKILL_SPEED, 20.0)],
+        // Arcane Surge after a Mana Flask, up 80% of the time.
+        "Midnight Braid" => [fx(sebbuild.poe_types.STAT_CAST_SPEED, 12.0), fx(sebbuild.poe_types.STAT_MANA_REGEN_PCT, 16.0)],
+        // Engage applies Parried half of the time.
+        "Greentusk" => [fx(sebbuild.poe_types.STAT_GREENTUSK_PARRY_ENGAGE, 0.5)],
+        _ => [],
+    }
+}
+
+// Uniques poe_sim_stats handles by name.
+pub fn is_legacy_sim_handled(name: str) -> bool {
+    match name {
+        "Abyssus"
+        | "Atziri's Disdain"
+        | "Atziri's Splendour"
+        | "Blood Price"
+        | "Cloak of Defiance"
+        | "Cloak of Flame"
+        | "Constricting Command"
+        | "Darkness Enthroned"
+        | "Ghostwrithe"
+        | "Hand of Wisdom and Action"
+        | "Headhunter"
+        | "Hinekora's Sight"
+        | "Ingenuity"
+        | "Kalandra's Touch"
+        | "Kaom's Heart"
+        | "Lightning Coil"
+        | "Loreweave"
+        | "Mageblood"
+        | "Maligaro's Virtuosity"
+        | "Ming's Heart"
+        | "Morior Invictus"
+        | "Original Sin"
+        | "Oro's Sacrifice"
+        | "Pillar of the Caged God"
+        | "Ryslatha's Coil"
+        | "Skin of the Loyal"
+        | "Soul Tether"
+        | "Temporalis"
+        | "The Brass Dome"
+        | "The Everlasting Gaze"
+        | "Ventor's Gamble"
+        | "Widowhail"
+        | "Xoph's Blood"
+        | "Yoke of Suffering" => true,
+        _ => false,
+    }
+}

@@ -1,0 +1,664 @@
+// Core types, constants, and result structs for PoE2 1.0 jewel geometry, evaluation, and validation.
+namespace sebbuild.poe_jewels
+
+// ---------------------------------------------------------------------------
+// PoE2 1.0 Geometry Constants
+// ---------------------------------------------------------------------------
+
+// PoE2 1.0 applies a 30% jewel radius reduction relative to the 1.20x tree coordinate scale:
+// 1.20 * 0.70 = 0.84 (verified against GGG `keystonesInRadius` at Medium 966.0 and PoB2 1.0).
+pub const JEWEL_DISTANCE_MULTIPLIER_1_0: f64 = 0.84
+
+// Ascendancy jewel socket in `tree-1.0.0.json` (17788 = Witch3 Crystalline Phylactery).
+pub const ASCENDANCY_SOCKET_ID: i32 = 17788i32
+
+// Exact 5 core Sinister Jewel Sockets ordered by official slot ID (`voices_jewel_slot1..5`).
+pub const SINISTER_JEWEL_SOCKET_ORDER: [i32; 5] = [62152i32, 26178i32, 23960i32, 39087i32, 3367i32]
+
+pub fn is_sinister_socket_id_const(raw_id: i32) -> bool {
+    raw_id == 62152i32
+        || raw_id == 26178i32
+        || raw_id == 23960i32
+        || raw_id == 39087i32
+        || raw_id == 3367i32
+        || raw_id == 11184i32
+}
+
+pub fn is_core_sinister_socket_id(raw_id: i32) -> bool {
+    raw_id == 62152i32
+        || raw_id == 26178i32
+        || raw_id == 23960i32
+        || raw_id == 39087i32
+        || raw_id == 3367i32
+}
+
+// ---------------------------------------------------------------------------
+// Circle Radii & Controlled Metamorphosis Rings
+// ---------------------------------------------------------------------------
+
+@derive(Copy, Eq, Show)
+pub enum CircleRadius {
+    Small,
+    Medium,
+    Large,
+    VeryLarge,
+}
+
+pub fn CircleRadius.index(r: CircleRadius) -> u64 {
+    match r {
+        .Small => 0u64,
+        .Medium => 1u64,
+        .Large => 2u64,
+        .VeryLarge => 3u64,
+    }
+}
+
+pub fn CircleRadius.from_str(s: str) -> Option<CircleRadius> {
+    match s {
+        "small" => .Some(.Small),
+        "medium" => .Some(.Medium),
+        "large" => .Some(.Large),
+        "very_large" => .Some(.VeryLarge),
+        _ => .None,
+    }
+}
+
+pub fn circle_base_outer(r: CircleRadius) -> f64 {
+    match r {
+        .Small => 1000.0,
+        .Medium => 1150.0,
+        .Large => 1300.0,
+        .VeryLarge => 1500.0,
+    }
+}
+
+pub fn baryanic_base_outer(r: CircleRadius) -> f64 {
+    match r {
+        .Small => 1400.0,
+        .Medium => 1610.0,
+        .Large => 1820.0,
+        .VeryLarge => 2100.0,
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum CmRing {
+    VerySmall,
+    Small,
+    MediumSmall,
+    Medium,
+    MediumLarge,
+    Large,
+    VeryLarge,
+    Massive,
+}
+
+pub fn CmRing.index(r: CmRing) -> u64 {
+    match r {
+        .VerySmall => 0u64,
+        .Small => 1u64,
+        .MediumSmall => 2u64,
+        .Medium => 3u64,
+        .MediumLarge => 4u64,
+        .Large => 5u64,
+        .VeryLarge => 6u64,
+        .Massive => 7u64,
+    }
+}
+
+pub fn CmRing.from_str(s: str) -> Option<CmRing> {
+    match s {
+        "very_small" => .Some(.VerySmall),
+        "small" => .Some(.Small),
+        "medium_small" => .Some(.MediumSmall),
+        "medium" => .Some(.Medium),
+        "medium_large" => .Some(.MediumLarge),
+        "large" => .Some(.Large),
+        "very_large" => .Some(.VeryLarge),
+        "massive" => .Some(.Massive),
+        _ => .None,
+    }
+}
+
+pub fn cm_ring_base_bounds(r: CmRing) -> (f64, f64) {
+    match r {
+        .VerySmall => (650.0, 950.0),
+        .Small => (800.0, 1100.0),
+        .MediumSmall => (950.0, 1250.0),
+        .Medium => (1100.0, 1400.0),
+        .MediumLarge => (1250.0, 1550.0),
+        .Large => (1400.0, 1700.0),
+        .VeryLarge => (1650.0, 1950.0),
+        .Massive => (1800.0, 2100.0),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Jewel Family Constants
+// ---------------------------------------------------------------------------
+
+pub const GRAND_TIME_LOST_SMALL_EFFECT_PENALTY_PCT: f64 = -25.0
+pub const TIME_LOST_EFFECT_MIN: f64 = 16.0
+pub const TIME_LOST_EFFECT_MAX: f64 = 24.0
+pub const CM_ELE_RES_MIN: f64 = -20.0
+pub const CM_ELE_RES_MAX: f64 = -5.0
+pub const PRISM_LEVEL_MIN: i32 = 1i32
+pub const PRISM_LEVEL_MAX: i32 = 3i32
+pub const GRAND_SPECTRUM_LIMIT: i32 = 3i32
+pub const THE_ADORNED_EFFECT_MIN: f64 = 13.0
+pub const THE_ADORNED_EFFECT_MAX: f64 = 127.0
+pub const THE_ADORNED_RARE_EFFECT_MIN: f64 = 3.0
+pub const THE_ADORNED_RARE_EFFECT_MAX: f64 = 29.0
+pub const THE_ADORNED_PENALTY_MIN: f64 = -30.0
+pub const THE_ADORNED_PENALTY_MAX: f64 = 30.0
+pub const HEROIC_TRAGEDY_SEED_MIN: i32 = 100i32
+pub const HEROIC_TRAGEDY_SEED_MAX: i32 = 8000i32
+pub const UNDYING_HATE_SEED_MIN: i32 = 79i32
+pub const UNDYING_HATE_SEED_MAX: i32 = 30977i32
+pub const UNDYING_HATE_MAX_DESECRATIONS: u64 = 4u64
+pub const MIN_VERIFIED_JEWEL_LISTINGS: i32 = 1i32
+
+// Exact 6 starting-hub node IDs from `data/reference/tree-1.0.0.json` (`classStartIndex`).
+pub fn split_personality_class_root(starting_class: str) -> Option<i32> {
+    match starting_class {
+        "Warrior" => .Some(47175i32),
+        "Ranger" => .Some(50459i32),
+        "Sorceress" => .Some(54447i32),
+        "Mercenary" => .Some(50986i32),
+        "Templar" => .Some(61525i32),
+        "Shadow" => .Some(44683i32),
+        _ => .None,
+    }
+}
+
+pub fn is_valid_time_lost_base(base_type: str) -> bool {
+    base_type == "Emerald" || base_type == "Ruby" || base_type == "Sapphire" || base_type == "Diamond"
+}
+
+pub fn is_valid_standard_rare_base(base_type: str) -> bool {
+    base_type == "Emerald" || base_type == "Ruby" || base_type == "Sapphire"
+}
+
+pub fn is_valid_time_lost_radius(radius_tier: str) -> bool {
+    radius_tier == "small" || radius_tier == "medium" || radius_tier == "large"
+}
+
+pub fn is_valid_voices_variant(sinister_sockets: i32) -> bool {
+    sinister_sockets == 2i32 || sinister_sockets == 3i32 || sinister_sockets == 4i32
+}
+
+// ---------------------------------------------------------------------------
+// Roll & Mod Value Structs
+// ---------------------------------------------------------------------------
+
+pub struct CorruptImplicit {
+    pub key: str,
+    pub value: f64,
+}
+
+pub struct TimeLostGrant {
+    pub target: str,           // "small" or "notable"
+    pub affix_type: str,       // "prefix" or "suffix"
+    pub stat_key: str,
+    pub value: f64,
+    pub mod_family: str = "",
+    pub is_desecrated: bool = false,
+}
+
+pub struct KeyValRoll {
+    pub mod_key: str,
+    pub value: f64,
+}
+
+pub struct RareJewelMod {
+    pub affix_type: str,       // "prefix" or "suffix"
+    pub stat_key: str,
+    pub value: f64,
+    pub roll_quality: f64 = 0.65,
+}
+
+// ---------------------------------------------------------------------------
+// All 16 PoE2 1.0 Jewel Family Structs
+// ---------------------------------------------------------------------------
+
+pub struct FromNothingJewel {
+    pub keystone_name: str,
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct ControlledMetamorphosisJewel {
+    pub ring_name: str,
+    pub all_ele_res_penalty: f64,
+    pub socket_nid: i32,
+    pub chaos_res_penalty: f64 = 0.0,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct TimeLostJewel {
+    pub base_type: str,        // "Emerald" | "Ruby" | "Sapphire" | "Diamond"
+    pub socket_nid: i32,
+    pub radius_tier: str = "small",
+    pub small_effect_pct: f64 = 0.0,
+    pub notable_effect_pct: f64 = 0.0,
+    pub small_grants: Vec<TimeLostGrant> = [],
+    pub notable_grants: Vec<TimeLostGrant> = [],
+    pub desecrated_mod: Option<TimeLostGrant> = .None,
+    pub has_liquid_contempt_fracture: bool = false,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+    // W08 FIX: Supports corrupted Time-Lost jewels for The Adorned scaling (excluding Potency/Supremacy).
+    pub is_corrupted: bool = false,
+}
+
+pub fn TimeLostJewel.net_small_effect_pct(j: TimeLostJewel) -> f64 {
+    let penalty: f64 = if j.radius_tier == "large" { GRAND_TIME_LOST_SMALL_EFFECT_PENALTY_PCT } else { 0.0 }
+    j.small_effect_pct + penalty
+}
+
+pub fn TimeLostJewel.net_notable_effect_pct(j: TimeLostJewel) -> f64 {
+    j.notable_effect_pct
+}
+
+pub fn TimeLostJewel.prefix_count(j: TimeLostJewel) -> i32 {
+    let c = if j.radius_tier == "medium" || j.radius_tier == "large" { 1i32 } else { 0i32 }
+    for g in j.small_grants {
+        if g.affix_type == "prefix" { c = c + 1i32 }
+    }
+    for g in j.notable_grants {
+        if g.affix_type == "prefix" { c = c + 1i32 }
+    }
+    match j.desecrated_mod {
+        .Some(dm) => { if dm.affix_type == "prefix" { c = c + 1i32 } }
+        .None => {}
+    }
+    c
+}
+
+pub fn TimeLostJewel.suffix_count(j: TimeLostJewel) -> i32 {
+    let c = 0i32
+    if j.small_effect_pct > 0.0 { c = c + 1i32 }
+    if j.notable_effect_pct > 0.0 { c = c + 1i32 }
+    for g in j.small_grants {
+        if g.affix_type == "suffix" { c = c + 1i32 }
+    }
+    for g in j.notable_grants {
+        if g.affix_type == "suffix" { c = c + 1i32 }
+    }
+    match j.desecrated_mod {
+        .Some(dm) => { if dm.affix_type == "suffix" { c = c + 1i32 } }
+        .None => {}
+    }
+    c
+}
+
+pub fn TimeLostJewel.total_explicit_mods(j: TimeLostJewel) -> i32 {
+    j.prefix_count() + j.suffix_count()
+}
+
+pub struct PrismOfBeliefJewel {
+    pub skill_name: str,
+    pub level_bonus: i32,
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct FleshCrucibleJewel {
+    pub keystone_name: str,
+    pub penalty_type: str,
+    pub penalty_pct: f64,
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct MegalomaniacJewel {
+    pub notables: Vec<str>,
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct AgainstTheDarknessJewel {
+    pub mods: Vec<KeyValRoll>,
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct HeartOfTheWellJewel {
+    pub prefixes: Vec<KeyValRoll>,
+    pub suffixes: Vec<KeyValRoll>,
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct GrandSpectrumJewel {
+    pub variant: str,          // "ruby" | "emerald" | "sapphire"
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct TheAdornedJewel {
+    pub socket_nid: i32,
+    pub effect_pct: f64 = 0.0,
+    pub is_cultivated: bool = false,
+    pub rare_effect_pct: f64 = 0.0,
+    pub cultivated_penalty_key: str = "",
+    pub cultivated_penalty_value: f64 = 0.0,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct HeroicTragedyJewel {
+    pub leader: str,           // "Vorana" | "Medved" | "Olroth"
+    pub seed: i32,
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct UndyingHateJewel {
+    pub leader: str,           // "Amanamu" | "Kulemak" | "Kurgal" | "Tecrod" | "Ulaman"
+    pub seed: i32,
+    pub socket_nid: i32,
+    pub desecrated_mods: Vec<KeyValRoll> = [],
+    pub override_names: Vec<str> = [],
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct VoicesJewel {
+    pub sinister_sockets: i32, // 2 | 3 | 4
+    pub socket_nid: i32,
+    pub allocated_sinister_sockets: Vec<i32> = [],
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub fn VoicesJewel.effective_sinister_sockets(j: VoicesJewel) -> Vec<i32> {
+    if j.allocated_sinister_sockets.len() > 0u64 {
+        return j.allocated_sinister_sockets.clone()
+    }
+    let out = Vec.new<i32>()
+    let n = if j.sinister_sockets < 0i32 {
+        0u64
+    } else if j.sinister_sockets > 5i32 {
+        5u64
+    } else {
+        j.sinister_sockets.to_u64()
+    }
+    for i in 0u64..n {
+        out.push(SINISTER_JEWEL_SOCKET_ORDER[i])
+    }
+    out
+}
+
+pub struct SplitPersonalityJewel {
+    pub starting_class: str,
+    pub socket_nid: i32,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct PaleSovereignsDemandJewel {
+    pub lesser_affinity: str,
+    pub moderate_affinity: str,
+    pub socket_nid: i32,
+    pub greater_affinity: str = "",
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+}
+
+pub struct StandardRareJewel {
+    pub base_type: str,        // "Emerald" | "Ruby" | "Sapphire"
+    pub socket_nid: i32,
+    pub mods: Vec<RareJewelMod> = [],
+    pub has_liquid_contempt_fracture: bool = false,
+    pub corrupt_implicit: Option<CorruptImplicit> = .None,
+    pub is_corrupted: bool = false,
+}
+
+// Tagged union over all 16 PoE2 1.0 jewel kinds.
+pub enum Jewel {
+    FromNothing(FromNothingJewel),
+    ControlledMetamorphosis(ControlledMetamorphosisJewel),
+    PrismOfBelief(PrismOfBeliefJewel),
+    FleshCrucible(FleshCrucibleJewel),
+    Megalomaniac(MegalomaniacJewel),
+    AgainstTheDarkness(AgainstTheDarknessJewel),
+    HeartOfTheWell(HeartOfTheWellJewel),
+    GrandSpectrum(GrandSpectrumJewel),
+    TheAdorned(TheAdornedJewel),
+    HeroicTragedy(HeroicTragedyJewel),
+    UndyingHate(UndyingHateJewel),
+    Voices(VoicesJewel),
+    SplitPersonality(SplitPersonalityJewel),
+    PaleSovereignsDemand(PaleSovereignsDemandJewel),
+    TimeLost(TimeLostJewel),
+    StandardRare(StandardRareJewel),
+}
+
+pub fn Jewel.kind(j: Jewel) -> sebbuild.poe_types.JewelKind {
+    match j {
+        .FromNothing(_) => .FromNothing,
+        .ControlledMetamorphosis(_) => .ControlledMetamorphosis,
+        .PrismOfBelief(_) => .PrismOfBelief,
+        .FleshCrucible(_) => .FleshCrucible,
+        .Megalomaniac(_) => .Megalomaniac,
+        .AgainstTheDarkness(_) => .AgainstTheDarkness,
+        .HeartOfTheWell(_) => .HeartOfTheWell,
+        .GrandSpectrum(_) => .GrandSpectrum,
+        .TheAdorned(_) => .TheAdorned,
+        .HeroicTragedy(_) => .HeroicTragedy,
+        .UndyingHate(_) => .UndyingHate,
+        .Voices(_) => .Voices,
+        .SplitPersonality(_) => .SplitPersonality,
+        .PaleSovereignsDemand(_) => .PaleSovereignsDemand,
+        .TimeLost(_) => .TimeLost,
+        .StandardRare(_) => .StandardRare,
+    }
+}
+
+pub fn Jewel.family(j: Jewel) -> str {
+    match j {
+        .FromNothing(_) => "from_nothing",
+        .ControlledMetamorphosis(_) => "controlled_metamorphosis",
+        .PrismOfBelief(_) => "prism_of_belief",
+        .FleshCrucible(_) => "flesh_crucible",
+        .Megalomaniac(_) => "megalomaniac",
+        .AgainstTheDarkness(_) => "against_the_darkness",
+        .HeartOfTheWell(_) => "heart_of_the_well",
+        .GrandSpectrum(_) => "grand_spectrum",
+        .TheAdorned(_) => "the_adorned",
+        .HeroicTragedy(_) => "heroic_tragedy",
+        .UndyingHate(_) => "undying_hate",
+        .Voices(_) => "voices",
+        .SplitPersonality(_) => "split_personality",
+        .PaleSovereignsDemand(_) => "pale_sovereigns_demand",
+        .TimeLost(_) => "time_lost",
+        .StandardRare(_) => "standard_rare",
+    }
+}
+
+pub fn Jewel.socket_nid(j: Jewel) -> i32 {
+    match j {
+        .FromNothing(x) => x.socket_nid,
+        .ControlledMetamorphosis(x) => x.socket_nid,
+        .PrismOfBelief(x) => x.socket_nid,
+        .FleshCrucible(x) => x.socket_nid,
+        .Megalomaniac(x) => x.socket_nid,
+        .AgainstTheDarkness(x) => x.socket_nid,
+        .HeartOfTheWell(x) => x.socket_nid,
+        .GrandSpectrum(x) => x.socket_nid,
+        .TheAdorned(x) => x.socket_nid,
+        .HeroicTragedy(x) => x.socket_nid,
+        .UndyingHate(x) => x.socket_nid,
+        .Voices(x) => x.socket_nid,
+        .SplitPersonality(x) => x.socket_nid,
+        .PaleSovereignsDemand(x) => x.socket_nid,
+        .TimeLost(x) => x.socket_nid,
+        .StandardRare(x) => x.socket_nid,
+    }
+}
+
+// Returns 0 for unlimited (TimeLost, StandardRare), 3 for GrandSpectrum, 1 for all other Uniques.
+pub fn Jewel.unique_limit(j: Jewel) -> i32 {
+    match j {
+        .TimeLost(_) | .StandardRare(_) => 0i32,
+        .GrandSpectrum(_) => GRAND_SPECTRUM_LIMIT,
+        _ => 1i32,
+    }
+}
+
+pub fn Jewel.limited_to_group(j: Jewel) -> str {
+    match j {
+        .HeroicTragedy(_) | .UndyingHate(_) => "Historic",
+        _ => "",
+    }
+}
+
+pub fn Jewel.allows_corrupt_implicit(j: Jewel) -> bool {
+    match j {
+        .FromNothing(_) | .PrismOfBelief(_) | .FleshCrucible(_) | .Megalomaniac(_)
+        | .TheAdorned(_) | .Voices(_) | .SplitPersonality(_) => false,
+        _ => true,
+    }
+}
+
+pub fn Jewel.corrupt_implicit(j: Jewel) -> Option<CorruptImplicit> {
+    match j {
+        .FromNothing(x) => x.corrupt_implicit.clone(),
+        .ControlledMetamorphosis(x) => x.corrupt_implicit.clone(),
+        .PrismOfBelief(x) => x.corrupt_implicit.clone(),
+        .FleshCrucible(x) => x.corrupt_implicit.clone(),
+        .Megalomaniac(x) => x.corrupt_implicit.clone(),
+        .AgainstTheDarkness(x) => x.corrupt_implicit.clone(),
+        .HeartOfTheWell(x) => x.corrupt_implicit.clone(),
+        .GrandSpectrum(x) => x.corrupt_implicit.clone(),
+        .TheAdorned(x) => x.corrupt_implicit.clone(),
+        .HeroicTragedy(x) => x.corrupt_implicit.clone(),
+        .UndyingHate(x) => x.corrupt_implicit.clone(),
+        .Voices(x) => x.corrupt_implicit.clone(),
+        .SplitPersonality(x) => x.corrupt_implicit.clone(),
+        .PaleSovereignsDemand(x) => x.corrupt_implicit.clone(),
+        .TimeLost(x) => x.corrupt_implicit.clone(),
+        .StandardRare(x) => x.corrupt_implicit.clone(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Evaluation & Validation Result Structs
+// ---------------------------------------------------------------------------
+
+pub struct DisconnectedAllocationReport {
+    pub valid: bool,
+    pub passive_point_cost: i32,
+    pub unlocked_mask: sebbuild.poe_types.BitSet88,
+    pub illegal_mask: sebbuild.poe_types.BitSet88,
+    pub chained_mask: sebbuild.poe_types.BitSet88,
+    pub errors: Vec<str>,
+}
+
+pub struct TimeLostEvaluation {
+    pub small_count: i32,
+    pub notable_count: i32,
+    pub small_mask: sebbuild.poe_types.BitSet88,
+    pub notable_mask: sebbuild.poe_types.BitSet88,
+    pub net_small_effect_pct: f64,
+    pub net_notable_effect_pct: f64,
+    pub scaled_stats: std.Map<str, f64>,
+    pub grant_stats: std.Map<str, f64>,
+    pub total_stats: std.Map<str, f64>,
+}
+
+pub struct AgainstTheDarknessEvaluation {
+    pub small_count: i32,
+    pub notable_count: i32,
+    pub small_mask: sebbuild.poe_types.BitSet88,
+    pub notable_mask: sebbuild.poe_types.BitSet88,
+    pub stats: std.Map<str, f64>,
+}
+
+pub struct MegalomaniacEvaluation {
+    pub newly_granted_nids: Vec<i32>,
+    pub duplicate_nids: Vec<i32>,
+    pub newly_granted_names: Vec<str>,
+    pub duplicate_names: Vec<str>,
+    pub stats: std.Map<str, f64>,
+}
+
+pub struct HeroicTragedyEvaluation {
+    pub leader: str,
+    pub seed: i32,
+    pub break_value: i32,
+    pub small_mask: sebbuild.poe_types.BitSet88,
+    pub attr_mask: sebbuild.poe_types.BitSet88,
+    pub notable_mask: sebbuild.poe_types.BitSet88,
+    pub keystone_mask: sebbuild.poe_types.BitSet88,
+    pub converted_keystone: str,
+    pub replaced_notables: std.Map<i32, str>,
+    pub stats: std.Map<str, f64>,
+}
+
+pub struct UndyingHateEvaluation {
+    pub leader: str,
+    pub seed: i32,
+    pub break_value: i32,
+    pub small_mask: sebbuild.poe_types.BitSet88,
+    pub attr_mask: sebbuild.poe_types.BitSet88,
+    pub notable_mask: sebbuild.poe_types.BitSet88,
+    pub keystone_mask: sebbuild.poe_types.BitSet88,
+    pub converted_keystone: str,
+    pub total_tribute: i32,
+    pub replaced_notables: std.Map<i32, str>,
+    pub override_placements: std.Map<i32, str>,
+    pub stats: std.Map<str, f64>,
+}
+
+pub struct VoicesEvaluation {
+    pub sinister_sockets: i32,
+    pub socket_nid: i32,
+    pub unlocked_socket_nids: Vec<i32>,
+}
+
+pub struct AffinityItem {
+    pub slot: str,
+    pub item_class: str,
+    pub tags: Vec<str>,
+}
+
+pub struct PaleSovereignEvaluation {
+    pub tag_counts: std.Map<str, i32>,
+    pub active_bonus_lines: Vec<str>,
+    pub stats: std.Map<str, f64>,
+    pub unparsed_bonus_lines: Vec<str>,
+}
+
+pub struct JewelEvalOutput {
+    pub stats: std.Map<str, f64>,
+    pub deltas: Vec<sebbuild.poe_types.StatDelta>,
+    pub unmapped_stats: Vec<(str, f64)>,
+    pub granted_keystones: Vec<str> = [],
+    pub skill_level_bonuses: Vec<(str, i32)> = [],
+}
+
+pub struct JewelLoadoutEvalResult {
+    pub output: JewelEvalOutput,
+    pub suppressed_node_ids: Vec<i32>,
+    pub granted_keystone_names: Vec<str>,
+    pub conquered_keystone_ids: Vec<i32>,
+}
+
+pub struct JewelLoadoutValidation {
+    pub valid: bool,
+    pub tier: str,
+    pub total_price_div: f64,
+    pub per_jewel_prices: Vec<f64>,
+    pub errors: Vec<str>,
+    pub disconnected_report: Option<DisconnectedAllocationReport>,
+}
+
+pub fn add_stat(mut m: std.Map<str, f64>, key: str, delta: f64) {
+    if delta == 0.0 { return }
+    let prev: f64 = m.lookup_str(key) ?? 0.0
+    m.insert(key.clone(), prev + delta)
+}
+
+pub fn is_bad_real(v: f64) -> bool {
+    !std.f64.is_finite(v)
+}
+
+pub fn is_integer_f64(v: f64) -> bool {
+    std.f64.is_finite(v) && sebbuild.poe_types.trunc_f64(v) == v
+}

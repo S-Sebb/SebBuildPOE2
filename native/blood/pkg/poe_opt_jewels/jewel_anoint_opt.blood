@@ -1,0 +1,2756 @@
+// Joint multi-socket jewel optimization (with sequential fallback preserving live `base_st_s`
+// stats and shared `TimelessSeedCache`) and anointable notable sweep optimization.
+namespace sebbuild.poe_opt_jewels
+
+// ---------------------------------------------------------------------------
+// Optimization Context & Telemetry
+// ---------------------------------------------------------------------------
+
+pub struct JewelOptContext {
+    pub stage: sebbuild.poe_types.StageSpec,
+    pub config: sebbuild.poe_types.OptimizerConfig,
+    pub geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    pub csr: sebbuild.poe_types.TreeGraphCSR,
+    pub raw_to_idx: std.Map<i32, i32>,
+    pub root_raw: i32,
+    pub econ_db: sebbuild.poe_economy.EconomyDb,
+    pub td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    pub affinities_opt: Option<std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>>,
+    pub market_evidence: std.Map<str, sebbuild.poe_jewels.ExactRollMarketEvidence>,
+    pub eff_passive_budget: i32,
+    pub dead_nodes: std.Set<i32>,
+    pub has_mana_leech_source: bool = false,
+    pub node_weights: Option<std.Map<i32, f64>>,
+    pub joint_assign: i32 = -1i32, // <0 auto, 0 sequential only, 1 force joint
+    pub base_non_jewel_cost_div: f64 = 0.0,
+    pub base_non_anoint_cost_div: f64 = 0.0,
+}
+
+@derive(Copy)
+pub struct JewelOptStats {
+    pub joint_solved: bool = false,
+    pub used_fallback: bool = false,
+    pub seed_cache_hits: u64 = 0u64,
+    pub seed_cache_misses: u64 = 0u64,
+    pub eval_count: u64 = 0u64,
+}
+
+pub struct AnointCandidate {
+    pub raw_id: i32,
+    pub name: str,
+    pub cost_div: f64,
+    pub prior: f64,
+}
+
+// ---------------------------------------------------------------------------
+// Internal Socket Candidate & Joint Branch-and-Bound Solver
+// ---------------------------------------------------------------------------
+
+priv struct ScoredSocketCand {
+    jewel: sebbuild.poe_jewels.Jewel,
+    disc_nodes: Vec<i32>,
+    delta_val: f64,
+    total_val: f64,
+    cost_div: f64,
+    limit_mask: (u64, u64),
+    gs_flag: i32,
+    res_df: f64,
+    res_dc: f64,
+    res_dl: f64,
+    sim_res: sebbuild.poe_types.SimResult,
+    state: sebbuild.poe_types.BuildState,
+}
+
+priv struct JointSolution {
+    indices: Vec<u64>,
+    total_delta: f64,
+    total_cost: f64,
+}
+
+priv fn estimate_single_jewel_cost(
+    jw: sebbuild.poe_jewels.Jewel,
+    ctx: JewelOptContext,
+) -> f64 {
+    let rec = jewel_to_record(jw, ctx.geom)
+    sebbuild.poe_economy.estimate_jewel_cost_div(ctx.econ_db, rec, ctx.stage.tier).div
+}
+
+priv fn estimate_loadout_jewel_cost(
+    jewels: [sebbuild.poe_jewels.Jewel],
+    ctx: JewelOptContext,
+) -> f64 {
+    let total: f64 = 0.0
+    for jw in jewels {
+        total = total + estimate_single_jewel_cost(jw, ctx)
+    }
+    total
+}
+
+priv fn budget_cap_for_jewels(ctx: JewelOptContext) -> Option<f64> {
+    match ctx.stage.budget_cap_div {
+        .Some(cap) => .Some(cap - ctx.base_non_jewel_cost_div),
+        .None => .None,
+    }
+}
+
+priv fn budget_ok(cost_div: f64, cap_opt: Option<f64>) -> bool {
+    match cap_opt {
+        .Some(cap) => cost_div <= cap + 1e-6,
+        .None => true,
+    }
+}
+
+priv fn validate_candidate_loadout(
+    base_state: sebbuild.poe_types.BuildState,
+    cand: sebbuild.poe_jewels.Jewel,
+    socket_nid: i32,
+    disc_nodes: [i32],
+    ctx: JewelOptContext,
+) -> bool {
+    let jws = Vec.new<sebbuild.poe_jewels.Jewel>()
+    let replaced = false
+    for rec in base_state.jewels {
+        if rec.socket_nid == socket_nid {
+            jws.push(cand.clone())
+            replaced = true
+        } else {
+            match jewel_record_to_jewel(rec) {
+                .Some(oj) => jws.push(oj),
+                .None => {}
+            }
+        }
+    }
+    if !replaced {
+        jws.push(cand.clone())
+    }
+    let alloc_arr = collect_all_alloc_raw_sorted_vec(base_state)
+    let alloc_mask = ctx.geom.raw_ids_to_mask(alloc_arr.view_of())
+    let disc_mask = ctx.geom.raw_ids_to_mask(disc_nodes)
+    let eb = sebbuild.poe_types.BitSet88.empty()
+    let lv = sebbuild.poe_jewels.validate_jewel_loadout(
+        jws.view_of(),
+        ctx.stage.tier.as_str(),
+        alloc_mask,
+        disc_mask,
+        0u64,
+        ctx.geom,
+        ctx.td_opt,
+        ctx.affinities_opt,
+        base_state.ascendancy,
+        eb,
+        false,
+        eb,
+        true,
+        ctx.market_evidence,
+    )
+    lv.valid
+}
+
+priv fn set_jewel_on_state(
+    base_state: sebbuild.poe_types.BuildState,
+    socket_nid: i32,
+    jw: sebbuild.poe_jewels.Jewel,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+) -> sebbuild.poe_types.BuildState {
+    let tr = clone_build_state(base_state)
+    let new_recs = Vec.new<sebbuild.poe_types.JewelRecord>()
+    let replaced = false
+    for rec in base_state.jewels {
+        if rec.socket_nid == socket_nid {
+            new_recs.push(jewel_to_record(jw, geom))
+            replaced = true
+        } else {
+            new_recs.push(rec.clone())
+        }
+    }
+    if !replaced {
+        new_recs.push(jewel_to_record(jw, geom))
+    }
+    tr.jewels = new_recs
+    tr
+}
+
+priv fn socket_allocated_notable_density(
+    socket_nid: i32,
+    alloc_mask: sebbuild.poe_types.BitSet88,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+) -> i32 {
+    let eb = sebbuild.poe_types.BitSet88.empty()
+    let in_r = geom.nodes_in_circle_mask(
+        socket_nid, .Small, false, false, true, false, false, false, "", eb, false, eb,
+    )
+    in_r.and_with(alloc_mask).count().to_i32()
+}
+
+// ---------------------------------------------------------------------------
+// Standard Rare Jewel Candidate Builder
+// ---------------------------------------------------------------------------
+
+priv fn build_rare_jewel_candidates_for_socket(
+    base_state: sebbuild.poe_types.BuildState,
+    socket_nid: i32,
+    max_mods: i32,
+    roll_q: f64,
+    is_full: bool,
+    worth: std.Map<str, f64>,
+    adorned: bool,
+    ctx: JewelOptContext,
+) -> Vec<sebbuild.poe_jewels.Jewel> {
+    let out = Vec.new<sebbuild.poe_jewels.Jewel>()
+    let seen = std.Set.new<str>()
+
+    let bases: [str; 3] = ["Ruby", "Emerald", "Sapphire"]
+    for bi in 0u64..3u64 {
+        let bt = bases[bi].clone()
+        let (p_mods, s_mods) = ranked_rare_mods(bt, roll_q, worth)
+
+        // Always emit a cheap 1-mod jewel so tight whole-build budgets stay feasible!
+        if p_mods.len() > 0u64 {
+            let j1: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                base_type: bt.clone(),
+                socket_nid: socket_nid,
+                mods: [p_mods[0].clone()],
+            })
+            let k1 = jewel_key(j1)
+            if !seen.contains(k1) && validate_candidate_loadout(base_state, j1, socket_nid, [], ctx) {
+                seen.insert(k1)
+                out.push(j1)
+            }
+        }
+        if s_mods.len() > 0u64 {
+            let j1s: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                base_type: bt.clone(),
+                socket_nid: socket_nid,
+                mods: [s_mods[0].clone()],
+            })
+            let k1s = jewel_key(j1s)
+            if !seen.contains(k1s) && validate_candidate_loadout(base_state, j1s, socket_nid, [], ctx) {
+                seen.insert(k1s)
+                out.push(j1s)
+            }
+        }
+        if max_mods >= 2i32 && p_mods.len() > 0u64 && s_mods.len() > 0u64 {
+            let j2: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                base_type: bt.clone(),
+                socket_nid: socket_nid,
+                mods: [p_mods[0].clone(), s_mods[0].clone()],
+            })
+            // The_Adorned.txt:42-53,357-363. Only corrupted Magic partners
+            // receive the ordinary jewel's effect. Keep the clean roll too.
+            if adorned {
+                let partner: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                    base_type: bt.clone(), socket_nid: socket_nid, is_corrupted: true,
+                    mods: [p_mods[0].clone(), s_mods[0].clone()],
+                })
+                if validate_candidate_loadout(base_state, partner, socket_nid, [], ctx) {
+                    out.push(partner)
+                }
+            }
+            let k2 = jewel_key(j2)
+            if !seen.contains(k2) && validate_candidate_loadout(base_state, j2, socket_nid, [], ctx) {
+                seen.insert(k2)
+                out.push(j2)
+            }
+        }
+        if max_mods >= 3i32 && p_mods.len() >= 2u64 && s_mods.len() >= 1u64 {
+            let j3: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                base_type: bt.clone(),
+                socket_nid: socket_nid,
+                mods: [p_mods[0].clone(), p_mods[1].clone(), s_mods[0].clone()],
+            })
+            let k3 = jewel_key(j3)
+            if !seen.contains(k3) && validate_candidate_loadout(base_state, j3, socket_nid, [], ctx) {
+                seen.insert(k3)
+                out.push(j3)
+            }
+        }
+        // The second suffix too: a faster attack can cross the mana sustainability boundary
+        // that one modifier on its own does not reach.
+        if is_full && max_mods >= 2i32 && p_mods.len() >= 2u64 && s_mods.len() >= 2u64 {
+            let sets = Vec.new<Vec<sebbuild.poe_jewels.RareJewelMod>>()
+            if max_mods == 2i32 {
+                sets.push([p_mods[0].clone(), s_mods[1].clone()])
+            } else {
+                sets.push([p_mods[0].clone(), p_mods[1].clone(), s_mods[1].clone()])
+                sets.push([p_mods[0].clone(), s_mods[0].clone(), s_mods[1].clone()])
+            }
+            for mods in sets {
+                let alt: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                    base_type: bt.clone(), socket_nid: socket_nid, mods: mods.clone(),
+                })
+                let key = jewel_key(alt)
+                if !seen.contains(key) && validate_candidate_loadout(base_state, alt, socket_nid, [], ctx) {
+                    seen.insert(key)
+                    out.push(alt)
+                }
+            }
+        }
+        if max_mods >= 4i32 && is_full && p_mods.len() >= 2u64 && s_mods.len() >= 2u64 {
+            let j4: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                base_type: bt.clone(),
+                socket_nid: socket_nid,
+                mods: [p_mods[0].clone(), p_mods[1].clone(), s_mods[0].clone(), s_mods[1].clone()],
+            })
+            let k4 = jewel_key(j4)
+            if !seen.contains(k4) && validate_candidate_loadout(base_state, j4, socket_nid, [], ctx) {
+                seen.insert(k4)
+                out.push(j4)
+            }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Bounded Branch-and-Bound Multi-Socket Joint MMKP Solver
+// Enforces Limit-1 family bitmasks, Historic mutual exclusion, Grand Spectrum
+// Limit-3 cap, disconnected-node uniqueness, respec trim cap, res slack, and budget cap.
+// ---------------------------------------------------------------------------
+
+priv fn mask128_or(a: (u64, u64), b: (u64, u64)) -> (u64, u64) {
+    (a.0 | b.0, a.1 | b.1)
+}
+
+priv fn mask128_overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
+    (a.0 & b.0) != 0u64 || (a.1 & b.1) != 0u64
+}
+
+priv fn register_bit(mut reg: std.Map<str, (u64, u64)>, tag: str) -> Option<(u64, u64)> {
+    match reg.lookup_str(tag) {
+        .Some(b) => .Some(b),
+        .None => {
+            let idx = reg.len()
+            if idx < 64u64 {
+                let b: (u64, u64) = (1u64 << idx, 0u64)
+                reg.insert(tag.clone(), b)
+                .Some(b)
+            } else if idx < 128u64 {
+                let b: (u64, u64) = (0u64, 1u64 << (idx - 64u64))
+                reg.insert(tag.clone(), b)
+                .Some(b)
+            } else {
+                .None
+            }
+        }
+    }
+}
+
+priv fn insert_joint_sol(
+    mut top: Vec<JointSolution>,
+    cand: JointSolution,
+    top_k: u64,
+) {
+    let pos = top.len()
+    for i in 0u64..top.len() {
+        if cand.total_delta > top[i].total_delta + 1e-9 {
+            pos = i
+            break
+        }
+    }
+    if pos >= top_k {
+        return
+    }
+    top.push(cand.clone())
+    let j = top.len() - 1u64
+    while j > pos {
+        let tmp = top[j - 1u64].clone()
+        top[j - 1u64] = top[j].clone()
+        top[j] = tmp
+        j = j - 1u64
+    }
+    if top.len() > top_k {
+        let popped = try {
+            let _ = top.pop()?
+            true
+        } catch {
+            std.NotFound { .. } => false,
+        }
+        assert popped
+    }
+}
+
+priv fn mmkp_dfs(
+    depth: u64,
+    groups: [Vec<ScoredSocketCand>],
+    suffix_max: [f64],
+    mut cur_indices: Vec<u64>,
+    cur_val: f64,
+    cur_cost: f64,
+    cur_mask: (u64, u64),
+    cur_disc: i32,
+    cur_gs: i32,
+    cur_nf: f64,
+    cur_nc: f64,
+    cur_nl: f64,
+    cost_cap_opt: Option<f64>,
+    max_disc: i32,
+    max_nf: f64,
+    max_nc: f64,
+    max_nl: f64,
+    top_k: u64,
+    mut nodes_visited: u64,
+    node_limit: u64,
+    mut out: Vec<JointSolution>,
+) {
+    if nodes_visited >= node_limit {
+        return
+    }
+    nodes_visited = nodes_visited + 1u64
+
+    let n_groups = groups.len()
+    if depth == n_groups {
+        insert_joint_sol(
+            mut out,
+            JointSolution {
+                indices: cur_indices.clone(),
+                total_delta: cur_val,
+                total_cost: cur_cost,
+            },
+            top_k,
+        )
+        return
+    }
+
+    if out.len() >= top_k && cur_val + suffix_max[depth] <= out[top_k - 1u64].total_delta + 1e-9 {
+        return
+    }
+
+    let grp = groups[depth]
+    for ci in 0u64..grp.len() {
+        let c = grp[ci]
+        if mask128_overlaps(cur_mask, c.limit_mask) { continue }
+        let next_disc = cur_disc + c.disc_nodes.len().to_i32()
+        if next_disc > max_disc { continue }
+        let next_gs = cur_gs + c.gs_flag
+        if next_gs > sebbuild.poe_jewels.GRAND_SPECTRUM_LIMIT { continue }
+        let next_cost = cur_cost + c.cost_div
+        if !budget_ok(next_cost, cost_cap_opt) { continue }
+        let next_nf = cur_nf - c.res_df
+        let next_nc = cur_nc - c.res_dc
+        let next_nl = cur_nl - c.res_dl
+        if next_nf > max_nf || next_nc > max_nc || next_nl > max_nl { continue }
+
+        cur_indices.push(ci)
+        mmkp_dfs(
+            depth + 1u64, groups, suffix_max, mut cur_indices,
+            cur_val + c.delta_val, next_cost, mask128_or(cur_mask, c.limit_mask),
+            next_disc, next_gs, next_nf, next_nc, next_nl,
+            cost_cap_opt, max_disc, max_nf, max_nc, max_nl,
+            top_k, mut nodes_visited, node_limit, mut out,
+        )
+        let popped = try {
+            let _ = cur_indices.pop()?
+            true
+        } catch {
+            std.NotFound { .. } => false,
+        }
+        assert popped
+    }
+}
+
+priv fn solve_joint_jewel_assignment(
+    groups: [Vec<ScoredSocketCand>],
+    cost_cap_opt: Option<f64>,
+    max_disc: i32,
+    max_nf: f64,
+    max_nc: f64,
+    max_nl: f64,
+    top_k: u64,
+    node_limit: u64,
+) -> Vec<JointSolution> {
+    let n = groups.len()
+    let out = Vec.new<JointSolution>()
+    if n == 0u64 {
+        return out
+    }
+    let suffix_max = Vec.filled<f64>(n + 1u64, 0.0)
+    let i = n
+    while i > 0u64 {
+        i = i - 1u64
+        let best_g: f64 = -1e30
+        for c in groups[i] {
+            if c.delta_val > best_g { best_g = c.delta_val }
+        }
+        suffix_max[i] = suffix_max[i + 1u64] + (if best_g > -1e29 { best_g } else { 0.0 })
+    }
+    let idxs = Vec.with_capacity<u64>(n)
+    let visited: u64 = 0u64
+    mmkp_dfs(
+        0u64, groups, suffix_max.view_of(), mut idxs,
+        0.0, 0.0, (0u64, 0u64), 0i32, 0i32, 0.0, 0.0, 0.0,
+        cost_cap_opt, max_disc, max_nf, max_nc, max_nl,
+        top_k, mut visited, node_limit, mut out,
+    )
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Per-Socket Candidate Evaluation Helper (uses shared `TimelessSeedCache`)
+// ---------------------------------------------------------------------------
+
+priv struct PendingSocketCand {
+    jewel: sebbuild.poe_jewels.Jewel,
+    disc_nodes: Vec<i32>,
+    cost_div: f64,
+    gs_flag: i32,
+    res_df: f64,
+    res_dc: f64,
+    res_dl: f64,
+    state: sebbuild.poe_types.BuildState,
+}
+
+priv fn score_candidates_for_socket_batch(
+    base_st_s: sebbuild.poe_types.BuildState,
+    base_res_s: sebbuild.poe_types.SimResult,
+    old_jewels: [sebbuild.poe_types.JewelRecord],
+    socket_nid: i32,
+    used_fams: std.Set<str>,
+    max_mods: i32,
+    roll_q: f64,
+    is_full: bool,
+    ctx: JewelOptContext,
+    node_weights: std.Map<i32, f64>,
+    worth: std.Map<str, f64>,
+    mut seed_cache: TimelessSeedCache,
+    mut eval_count: u64,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
+) -> Vec<ScoredSocketCand> {
+    let base_val = eval_build_score(base_res_s, ctx.stage)
+    let seen = std.Set.new<str>()
+    let pending = Vec.new<PendingSocketCand>()
+
+    // 1. Preserve any valid pre-existing jewel for this socket.
+    for orec in old_jewels {
+        if orec.socket_nid != socket_nid { continue }
+        match jewel_record_to_jewel(orec) {
+            .Some(ojw) => {
+                if ojw.family() == "from_nothing" || ojw.family() == "controlled_metamorphosis" {
+                    continue
+                }
+                if !validate_candidate_loadout(base_st_s, ojw, socket_nid, [], ctx) {
+                    continue
+                }
+                let kk = "${jewel_key(ojw)}|disc="
+                if seen.insert(kk) {
+                    let tr = set_jewel_on_state(base_st_s, socket_nid, ojw, ctx.geom)
+                    let rd = jewel_res_delta(ojw)
+                    pending.push(PendingSocketCand {
+                        jewel: ojw.clone(),
+                        disc_nodes: Vec.new<i32>(),
+                        cost_div: estimate_single_jewel_cost(ojw, ctx),
+                        gs_flag: if ojw.family() == "grand_spectrum" { 1i32 } else { 0i32 },
+                        res_df: rd.0,
+                        res_dc: rd.1,
+                        res_dl: rd.2,
+                        state: tr,
+                    })
+                }
+            }
+            .None => {}
+        }
+    }
+
+    // 3. Unique jewel candidates (using shared `seed_cache` & live `base_st_s`!).
+    let u_batch = if ctx.stage.allows_uniques() {
+        build_unique_jewel_candidates(
+            base_st_s, socket_nid, ctx.stage.tier, roll_q, used_fams, is_full,
+            ctx.geom, ctx.csr, ctx.raw_to_idx, ctx.root_raw,
+            ctx.td_opt, ctx.affinities_opt, mut seed_cache, node_weights,
+            ctx.eff_passive_budget, ctx.stage.max_respec_from_prev,
+            worth, ctx.dead_nodes, ctx.market_evidence,
+        )
+    } else {
+        UniqueJewelCandidateBatch { jewels: [], fn_plans: [] }
+    }
+    let adorned = used_fams.contains("the_adorned") || for jewel in u_batch.jewels {
+        if jewel.family() == "the_adorned" { break true }
+    } else { false }
+    // 2. Standard Rare jewel candidates (including cheap 1-mod for tight budgets).
+    let rare_cands = build_rare_jewel_candidates_for_socket(base_st_s, socket_nid, max_mods, roll_q, is_full, worth, adorned, ctx)
+    for rjw in rare_cands {
+        let kk = "${jewel_key(rjw)}|disc="
+        if !seen.insert(kk) { continue }
+        let tr = set_jewel_on_state(base_st_s, socket_nid, rjw, ctx.geom)
+        let rd = jewel_res_delta(rjw)
+        pending.push(PendingSocketCand {
+            jewel: rjw.clone(),
+            disc_nodes: Vec.new<i32>(),
+            cost_div: estimate_single_jewel_cost(rjw, ctx),
+            gs_flag: 0i32,
+            res_df: rd.0,
+            res_dc: rd.1,
+            res_dl: rd.2,
+            state: tr,
+        })
+    }
+
+    for ujw in u_batch.jewels {
+        match ujw {
+            .FromNothing(fnj) => {
+                for plan in u_batch.fn_plans {
+                    if plan.socket_nid != socket_nid || plan.is_cm || plan.plan_key != fnj.keystone_name {
+                        continue
+                    }
+                    let kk = "${jewel_key(ujw)}|disc="
+                    for dn in plan.disc_nodes { kk = "${kk}${dn}," }
+                    if !seen.insert(kk) { continue }
+                    pending.push(PendingSocketCand {
+                        jewel: ujw.clone(),
+                        disc_nodes: plan.disc_nodes.clone(),
+                        cost_div: estimate_single_jewel_cost(ujw, ctx),
+                        gs_flag: 0i32,
+                        res_df: 0.0,
+                        res_dc: 0.0,
+                        res_dl: 0.0,
+                        state: clone_build_state(plan.state),
+                    })
+                }
+            }
+            .ControlledMetamorphosis(cmj) => {
+                let target_k = "cm:${cmj.ring_name}"
+                for plan in u_batch.fn_plans {
+                    if plan.socket_nid != socket_nid || !plan.is_cm || plan.plan_key != target_k {
+                        continue
+                    }
+                    let kk = "${jewel_key(ujw)}|disc="
+                    for dn in plan.disc_nodes { kk = "${kk}${dn}," }
+                    if !seen.insert(kk) { continue }
+                    let rd = jewel_res_delta(ujw)
+                    pending.push(PendingSocketCand {
+                        jewel: ujw.clone(),
+                        disc_nodes: plan.disc_nodes.clone(),
+                        cost_div: estimate_single_jewel_cost(ujw, ctx),
+                        gs_flag: 0i32,
+                        res_df: rd.0,
+                        res_dc: rd.1,
+                        res_dl: rd.2,
+                        state: clone_build_state(plan.state),
+                    })
+                }
+            }
+            _ => {
+                if !validate_candidate_loadout(base_st_s, ujw, socket_nid, [], ctx) {
+                    continue
+                }
+                let kk = "${jewel_key(ujw)}|disc="
+                if !seen.insert(kk) { continue }
+                let tr = set_jewel_on_state(base_st_s, socket_nid, ujw, ctx.geom)
+                let rd = jewel_res_delta(ujw)
+                pending.push(PendingSocketCand {
+                    jewel: ujw.clone(),
+                    disc_nodes: Vec.new<i32>(),
+                    cost_div: estimate_single_jewel_cost(ujw, ctx),
+                    gs_flag: if ujw.family() == "grand_spectrum" { 1i32 } else { 0i32 },
+                    res_df: rd.0,
+                    res_dc: rd.1,
+                    res_dl: rd.2,
+                    state: tr,
+                })
+            }
+        }
+    }
+
+    let out = Vec.with_capacity<ScoredSocketCand>(pending.len())
+    if pending.is_empty() { return out }
+    let states = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending.len())
+    for p in pending.view_of() {
+        states.push(clone_build_state(p.state))
+    }
+    let results = batch_eval_fn(states)
+    eval_count = eval_count + pending.len()
+    for i in 0u64..pending.len() {
+        let p = pending[i]
+        let r = results[i]
+        let tv = eval_build_score(r, ctx.stage)
+        out.push(ScoredSocketCand {
+            jewel: p.jewel.clone(),
+            disc_nodes: p.disc_nodes.clone(),
+            delta_val: tv - base_val,
+            total_val: tv,
+            cost_div: p.cost_div,
+            limit_mask: (0u64, 0u64),
+            gs_flag: p.gs_flag,
+            res_df: p.res_df,
+            res_dc: p.res_dc,
+            res_dl: p.res_dl,
+            sim_res: r.clone(),
+            state: p.state.clone(),
+        })
+    }
+    out
+}
+
+/// The rare jewel worth most to the build, on any base, with the rolls and the number of
+/// modifiers the stage may have. A placeholder is a little worse, so that it can be replaced.
+pub fn best_rare_jewel(
+    stage: sebbuild.poe_types.StageSpec, worth: std.Map<str, f64>, socket_nid: i32, placeholder: bool,
+) -> Option<sebbuild.poe_jewels.Jewel> {
+    let (limit, q) = jewel_budget_for_stage(stage, placeholder)
+    let best = 0.0
+    let out: Option<sebbuild.poe_jewels.Jewel> = .None
+    for base in ["Ruby", "Emerald", "Sapphire"] {
+        let (pre, suf) = ranked_rare_mods(base, q, worth)
+        let pool = Vec.new<(f64, sebbuild.poe_jewels.RareJewelMod)>()
+        // A rare jewel holds two prefixes and two suffixes.
+        for side in [pre.view_of(), suf.view_of()] {
+            for i in 0u64..std.num.min(2u64, side.len()) { pool.push((-worth_of(worth, side[i].stat_key, side[i].value), side[i].clone())) }
+        }
+        pool.sort_by_key({ x => x.0 })
+        let mods = Vec.new<sebbuild.poe_jewels.RareJewelMod>()
+        let total = 0.0
+        for m in pool {
+            if mods.len().to_i32() >= limit || m.0 >= 0.0 { break }
+            total = total - m.0
+            mods.push(m.1.clone())
+        }
+        if total <= best { continue }
+        best = total
+        out = .Some(.StandardRare(sebbuild.poe_jewels.StandardRareJewel { base_type: base.clone(), socket_nid: socket_nid, mods: mods }))
+    }
+    out
+}
+
+// One modifier, the one worth most on any base.
+priv fn make_placeholder_jewel(
+    stage: sebbuild.poe_types.StageSpec, socket_nid: i32, worth: std.Map<str, f64>,
+) -> sebbuild.poe_jewels.Jewel {
+    let (_, q) = jewel_budget_for_stage(stage, true)
+    let best_w = -1.0
+    let best = sebbuild.poe_jewels.StandardRareJewel { base_type: "Ruby", socket_nid: socket_nid, mods: [] }
+    for base in ["Ruby", "Emerald", "Sapphire"] {
+        let (pre, suf) = ranked_rare_mods(base, q, worth)
+        for m in [pre[0].clone(), suf[0].clone()] {
+            let w = worth_of(worth, m.stat_key, m.value)
+            if w > best_w {
+                best_w = w
+                best = sebbuild.poe_jewels.StandardRareJewel { base_type: base.clone(), socket_nid: socket_nid, mods: [m.clone()] }
+            }
+        }
+    }
+    .StandardRare(best)
+}
+
+// ---------------------------------------------------------------------------
+// 5. `optimize_jewels`
+// Joint multi-socket assignment respecting Limit-1, Historic exclusion,
+// Megalomaniac obtainability, budget cap, and sequential fallback keeping live
+// `base_st_s` stats & reusing `TimelessSeedCache` across joint -> fallback!
+// ---------------------------------------------------------------------------
+
+/// Batched variant of `optimize_jewels`: shares a single `sid -> worth` Jacobian memo
+/// across `compute_live_jewel_node_weights` and `measure_stat_worth`, reuses baseline
+/// results when unchanged, reuses socket-0's scored candidates on sequential fallback,
+/// and evaluates candidate sets via `batch_eval_fn`.
+pub fn optimize_jewels_batch(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, JewelOptStats) {
+    let stats = JewelOptStats {}
+    let alloc_arr = collect_all_alloc_raw_sorted_vec(state)
+    let alloc_mask = ctx.geom.raw_ids_to_mask(alloc_arr.view_of())
+
+    let raw_sockets = Vec.new<i32>()
+    for nid in alloc_arr {
+        if ctx.geom.is_regular_jewel_socket(nid) && !ctx.geom.is_sinister_jewel_socket(nid) {
+            raw_sockets.push(nid)
+        }
+    }
+    if raw_sockets.len() == 0u64 {
+        let st0 = clone_build_state(state)
+        st0.jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+        let r0 = batch_eval_fn([clone_build_state(st0)])[0u64].clone()
+        stats.eval_count = stats.eval_count + 1u64
+        return (st0, r0, stats)
+    }
+
+    // Sort sockets by notable density descending, then socket nid ascending.
+    let dens_pairs = Vec.new<(i32, i32)>()
+    let max_dens = 0i32
+    let dens_map = std.Map.new<i32, i32>()
+    for sid in raw_sockets {
+        let d = socket_allocated_notable_density(sid, alloc_mask, ctx.geom)
+        if d > max_dens { max_dens = d }
+        dens_map.insert(sid, d)
+        dens_pairs.push((-d, sid))
+    }
+    dens_pairs.sort_by_key({ x => x.0 })
+    let sockets = Vec.with_capacity<i32>(dens_pairs.len())
+    for p in dens_pairs { sockets.push(p.1) }
+
+    let jb = jewel_budget_for_stage(ctx.stage, false)
+    let cap_mods = if ctx.stage.tier == .Chase { 4i32 } else if !ctx.stage.is_campaign() { 3i32 } else { 1i32 }
+    let mm = if jb.0 < 1i32 { 1i32 } else if jb.0 > cap_mods { cap_mods } else { jb.0 }
+    let rq = jb.1
+    let is_full = !ctx.config.is_fast
+    let min_fun = ctx.stage.min_fun_criteria
+    let jewel_cost_cap = budget_cap_for_jewels(ctx)
+
+    let orig_st = clone_build_state(state)
+    let orig_j_cost: f64 = 0.0
+    for r in orig_st.jewels {
+        match jewel_record_to_jewel(r) {
+            .Some(jw) => { orig_j_cost = orig_j_cost + estimate_single_jewel_cost(jw, ctx) }
+            .None => {}
+        }
+    }
+
+    let cur_st = clone_build_state(state)
+    cur_st.jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+    cur_st.disconnected_nodes = Vec.new<i32>()
+    let same_base = orig_st.jewels.is_empty() && orig_st.disconnected_nodes.is_empty()
+    let (orig_res, cur_res) = if same_base {
+        let r0 = batch_eval_fn([clone_build_state(cur_st)])[0u64].clone()
+        stats.eval_count = stats.eval_count + 1u64
+        (r0.clone(), r0)
+    } else {
+        let base_rs = batch_eval_fn([clone_build_state(orig_st), clone_build_state(cur_st)])
+        stats.eval_count = stats.eval_count + 2u64
+        (base_rs[0u64].clone(), base_rs[1u64].clone())
+    }
+
+    // Separate Jacobian memos for node weights (max passive mag / 10) vs jewel stat worth (jewel roll mag)
+    // so nonlinear scaling and legality thresholds never conflate different probe magnitudes.
+    let node_sid_memo = std.Map.new<i32, f64>()
+
+    // Precompute live node weights once, reusing `cur_res` (no 3rd baseline eval!).
+    let live_weights = match ctx.node_weights {
+        .Some(w) => w.clone(),
+        .None => {
+            if ctx.config.is_fast {
+                node_weights_fallback(ctx.csr)
+            } else {
+                let lw_evals = 0u64
+                compute_live_jewel_node_weights_batch(
+                    cur_st, cur_res, ctx.csr, ctx.raw_to_idx, mut node_sid_memo, mut lw_evals,
+                    batch_eval_fn, [], ctx.stage.ehp_curve(),
+                )
+            }
+        }
+    }
+
+    let jewel_sid_memo = std.Map.new<i32, f64>()
+    let worth = measure_stat_worth_batch(cur_st, cur_res, ctx.stage, mut stats.eval_count, mut jewel_sid_memo, batch_eval_fn)
+
+    // Shared TimelessSeedCache across joint -> sequential fallback (W21 perf fix!).
+    let seed_cache = TimelessSeedCache.new()
+    // Retain socket-0's scored candidates from the joint pass so sequential fallback
+    // does not re-evaluate identical candidates against the identical `cur_st`.
+    let sock0_scored: Option<Vec<ScoredSocketCand>> = .None
+
+    let use_joint = if ctx.joint_assign < 0i32 {
+        is_full && sockets.len() >= 2u64 && !ctx.stage.is_campaign()
+    } else {
+        ctx.joint_assign > 0i32 && sockets.len() >= 2u64
+    }
+
+    if use_joint {
+        let shortlists = Vec.new<Vec<ScoredSocketCand>>()
+        let bit_reg = std.Map.new<str, (u64, u64)>()
+        let all_ok = true
+        let gs_sap_socks = 0i32
+
+        for s_pos in 0u64..sockets.len() {
+            let sid = sockets[s_pos]
+            let empty_used = std.Set.new<str>()
+            let scored_s = score_candidates_for_socket_batch(
+                cur_st, cur_res, orig_st.jewels.view_of(), sid, empty_used,
+                mm, rq, is_full, ctx, live_weights, worth, mut seed_cache,
+                mut stats.eval_count, batch_eval_fn,
+            )
+            if s_pos == 0u64 {
+                sock0_scored = .Some(scored_s.clone())
+            }
+            if scored_s.len() == 0u64 {
+                all_ok = false
+                break
+            }
+            let sock_dens = dens_map.lookup(sid) ?? 0i32
+            // Sort by legality desc, then density-biased score desc.
+            let ranked = Vec.new<(f64, u64)>()
+            for idx in 0u64..scored_s.len() {
+                let c = scored_s[idx]
+                let leg_b: f64 = if c.sim_res.legal { 1e9 } else { 0.0 }
+                let bias: f64 = if max_dens > 0i32 {
+                    match c.jewel {
+                        .AgainstTheDarkness(_) | .TimeLost(_) => 1e-4 * (sock_dens.to_f64() / max_dens.to_f64()),
+                        .HeartOfTheWell(_) => -1e-4 * (sock_dens.to_f64() / max_dens.to_f64()),
+                        _ => 0.0,
+                    }
+                } else { 0.0 }
+                ranked.push((-(leg_b + c.total_val + bias), idx))
+            }
+            ranked.sort_by_key({ x => x.0 })
+
+            let short_s = Vec.new<ScoredSocketCand>()
+            let seen_sk = std.Set.new<str>()
+            let fam_counts = std.Map.new<str, i32>()
+            let non_lim_cnt = 0i32
+            let kept_partner = false
+            let cheapest_rare_opt: Option<ScoredSocketCand> = .None
+            let has_gs_sap = false
+
+            for rpair in ranked {
+                let c = scored_s[rpair.1]
+                let fam = c.jewel.family()
+                if fam == "grand_spectrum" {
+                    match c.jewel {
+                        .GrandSpectrum(gs) => {
+                            if gs.variant == "sapphire" { has_gs_sap = true }
+                        }
+                        _ => {}
+                    }
+                }
+                if fam == "standard_rare" {
+                    match cheapest_rare_opt {
+                        .None => { cheapest_rare_opt = .Some(c.clone()) }
+                        .Some(prev_r) => {
+                            if c.cost_div < prev_r.cost_div - 1e-9 || (std.f64.abs(c.cost_div - prev_r.cost_div) <= 1e-9 && c.total_val > prev_r.total_val) {
+                                cheapest_rare_opt = .Some(c.clone())
+                            }
+                        }
+                    }
+                }
+                let is_lim1 = c.jewel.unique_limit() == 1i32
+                let keep = false
+                let partner = match c.jewel {
+                    .StandardRare(j) => sebbuild.poe_jewels.is_corrupted_magic_rare_jewel(j),
+                    _ => false,
+                }
+                if partner {
+                    keep = !kept_partner
+                    kept_partner = true
+                } else if !is_lim1 {
+                    if non_lim_cnt < 4i32 {
+                        keep = true
+                        non_lim_cnt = non_lim_cnt + 1i32
+                    }
+                } else {
+                    let lim_cap = if fam == "from_nothing"
+                        || fam == "controlled_metamorphosis"
+                        || fam == "against_the_darkness"
+                        || fam == "heart_of_the_well"
+                    { 2i32 } else { 1i32 }
+                    let fc = fam_counts.lookup_str(fam) ?? 0i32
+                    if fc < lim_cap {
+                        keep = true
+                        fam_counts.insert(fam.clone(), fc + 1i32)
+                    }
+                }
+                if keep {
+                    let kk = "${jewel_key(c.jewel)}|disc="
+                    for dn in c.disc_nodes { kk = "${kk}${dn}," }
+                    if seen_sk.insert(kk) {
+                        let mask: (u64, u64) = (0u64, 0u64)
+                        let mask_ok = true
+                        if is_lim1 {
+                            match register_bit(mut bit_reg, "fam:${fam}") {
+                                .Some(b) => { mask = mask128_or(mask, b) }
+                                .None => { mask_ok = false }
+                            }
+                        }
+                        if mask_ok && (fam == "heroic_tragedy" || fam == "undying_hate") {
+                            match register_bit(mut bit_reg, "limit:historic") {
+                                .Some(b) => { mask = mask128_or(mask, b) }
+                                .None => { mask_ok = false }
+                            }
+                        }
+                        if mask_ok {
+                            for dn in c.disc_nodes {
+                                match register_bit(mut bit_reg, "disc:${dn}") {
+                                    .Some(b) => { mask = mask128_or(mask, b) }
+                                    .None => {
+                                        mask_ok = false
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                        if mask_ok {
+                            let copy_c = c.clone()
+                            copy_c.limit_mask = mask
+                            short_s.push(copy_c)
+                        }
+                    }
+                }
+            }
+
+            // Retain cheapest legal StandardRareJewel so tight whole-build budgets stay feasible.
+            match cheapest_rare_opt {
+                .Some(ch_r) => {
+                    let kk = "${jewel_key(ch_r.jewel)}|disc="
+                    if seen_sk.insert(kk) {
+                        short_s.push(ch_r)
+                    }
+                }
+                .None => {}
+            }
+            if has_gs_sap { gs_sap_socks = gs_sap_socks + 1i32 }
+            if short_s.len() == 0u64 {
+                all_ok = false
+                break
+            }
+            shortlists.push(short_s)
+        }
+
+        if all_ok && shortlists.len() == sockets.len() {
+            let max_disc = match ctx.stage.max_respec_from_prev {
+                .Some(mr) => mr,
+                .None => {
+                    let d2 = sockets.len().to_i32() * 2i32
+                    if d2 > 4i32 { d2 } else { 4i32 }
+                }
+            }
+            let cur_f: f64 = if cur_res.def_ws1.net_fire_res_pct < cur_res.def_ws2.net_fire_res_pct {
+                cur_res.def_ws1.net_fire_res_pct
+            } else {
+                cur_res.def_ws2.net_fire_res_pct
+            }
+            let cur_c: f64 = if cur_res.def_ws1.net_cold_res_pct < cur_res.def_ws2.net_cold_res_pct {
+                cur_res.def_ws1.net_cold_res_pct
+            } else {
+                cur_res.def_ws2.net_cold_res_pct
+            }
+            let cur_l: f64 = if cur_res.def_ws1.net_light_res_pct < cur_res.def_ws2.net_light_res_pct {
+                cur_res.def_ws1.net_light_res_pct
+            } else {
+                cur_res.def_ws2.net_light_res_pct
+            }
+            let res_slack: f64 = if gs_sap_socks >= 3i32 { 36.0 } else if gs_sap_socks == 2i32 { 12.0 } else { 10.0 }
+            let sols = solve_joint_jewel_assignment(
+                shortlists.view_of(), jewel_cost_cap, max_disc,
+                if ctx.stage.require_ele_res_cap { cur_f - 75.0 + res_slack } else { 1e6 },
+                if ctx.stage.require_ele_res_cap { cur_c - 75.0 + res_slack } else { 1e6 },
+                if ctx.stage.require_ele_res_cap { cur_l - 75.0 + res_slack } else { 1e6 },
+                12u64, 50000u64,
+            )
+
+            // Independent scores cannot see The Adorned's cross-socket bonus.
+            // Submit a complete set to the same loadout, price and sim checks.
+            let paired = Vec.new<Vec<ScoredSocketCand>>()
+            let original = Vec.new<Vec<u64>>()
+            for group in shortlists {
+                let subset = Vec.new<ScoredSocketCand>()
+                let indices = Vec.new<u64>()
+                for ci in 0u64..group.len() {
+                    let eligible = match group[ci].jewel {
+                        .TheAdorned(_) => true,
+                        .StandardRare(j) => sebbuild.poe_jewels.is_corrupted_magic_rare_jewel(j),
+                        _ => false,
+                    }
+                    if eligible {
+                        subset.push(group[ci].clone())
+                        indices.push(ci)
+                    }
+                }
+                if subset.is_empty() { break }
+                paired.push(subset)
+                original.push(indices)
+            }
+            if paired.len() == shortlists.len() {
+                let combos = solve_joint_jewel_assignment(
+                    paired.view_of(), jewel_cost_cap, max_disc,
+                    if ctx.stage.require_ele_res_cap { cur_f - 75.0 + res_slack } else { 1e6 },
+                    if ctx.stage.require_ele_res_cap { cur_c - 75.0 + res_slack } else { 1e6 },
+                    if ctx.stage.require_ele_res_cap { cur_l - 75.0 + res_slack } else { 1e6 },
+                    paired.len() + 1u64, 50000u64,
+                )
+                for combo in combos {
+                    let mapped = Vec.new<u64>()
+                    let anchor = false
+                    for si in 0u64..combo.indices.len() {
+                        let ci = original[si][combo.indices[si]]
+                        mapped.push(ci)
+                        if shortlists[si][ci].jewel.family() == "the_adorned" { anchor = true }
+                    }
+                    if anchor { sols.push(JointSolution { indices: mapped, total_delta: combo.total_delta, total_cost: combo.total_cost }) }
+                }
+            }
+
+            let has_best_j = false
+            let best_j_st = clone_build_state(cur_st)
+            let best_j_res = cur_res.clone()
+            let eb = sebbuild.poe_types.BitSet88.empty()
+            let disc_jws = Vec.new<(i32, sebbuild.poe_jewels.Jewel, Vec<i32>)>()
+            let all_jws = Vec.new<sebbuild.poe_jewels.Jewel>()
+
+            let joint_cands = Vec.new<sebbuild.poe_types.BuildState>()
+            for sol in sols {
+                let cand_j = clone_build_state(cur_st)
+                cand_j.jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+                cand_j.disconnected_nodes = Vec.new<i32>()
+                disc_jws.clear()
+
+                for g_idx in 0u64..sol.indices.len() {
+                    let c = shortlists[g_idx][sol.indices[g_idx]]
+                    let sid_p = c.jewel.socket_nid()
+                    if (c.jewel.family() == "from_nothing" || c.jewel.family() == "controlled_metamorphosis") && c.disc_nodes.len() > 0u64 {
+                        disc_jws.push((sid_p, c.jewel.clone(), c.disc_nodes.clone()))
+                    } else {
+                        cand_j.jewels.push(jewel_to_record(c.jewel, ctx.geom))
+                    }
+                }
+
+                let disc_ok = for dp in disc_jws {
+                    match apply_from_nothing_allocation(
+                        cand_j, dp.1, dp.0, dp.2.view_of(),
+                        ctx.geom, ctx.csr, ctx.raw_to_idx, ctx.root_raw,
+                        live_weights, ctx.eff_passive_budget, ctx.stage.tier,
+                        ctx.stage.max_respec_from_prev,
+                        ctx.td_opt, ctx.affinities_opt, ctx.market_evidence,
+                    ) {
+                        .Some(next_st) => { cand_j = next_st }
+                        .None => break false,
+                    }
+                } else { true }
+                if !disc_ok { continue }
+
+                all_jws.clear()
+                for r in cand_j.jewels {
+                    match jewel_record_to_jewel(r) {
+                        .Some(jw) => all_jws.push(jw),
+                        .None => {}
+                    }
+                }
+                let c_alloc_arr = collect_all_alloc_raw_sorted_vec(cand_j)
+                let c_alloc_mask = ctx.geom.raw_ids_to_mask(c_alloc_arr.view_of())
+                let c_disc_mask = ctx.geom.raw_ids_to_mask(cand_j.disconnected_nodes.view_of())
+                let lv = sebbuild.poe_jewels.validate_jewel_loadout(
+                    all_jws.view_of(), ctx.stage.tier.as_str(), c_alloc_mask, c_disc_mask, 0u64,
+                    ctx.geom, ctx.td_opt, ctx.affinities_opt, cand_j.ascendancy,
+                    eb, false, eb, true, ctx.market_evidence,
+                )
+                if !lv.valid { continue }
+                let tot_jc = estimate_loadout_jewel_cost(all_jws.view_of(), ctx)
+                if !budget_ok(tot_jc, jewel_cost_cap) { continue }
+                joint_cands.push(cand_j)
+            }
+            if !joint_cands.is_empty() {
+                let eval_inputs = Vec.with_capacity<sebbuild.poe_types.BuildState>(joint_cands.len())
+                for jc in joint_cands.view_of() {
+                    eval_inputs.push(clone_build_state(jc))
+                }
+                let joint_res = batch_eval_fn(eval_inputs)
+                stats.eval_count = stats.eval_count + joint_cands.len()
+                for ji in 0u64..joint_cands.len() {
+                    let r_j = joint_res[ji].clone()
+                    if !has_best_j || is_result_strictly_better(r_j, best_j_res, 1e-6, min_fun) {
+                        has_best_j = true
+                        best_j_st = joint_cands[ji].clone()
+                        best_j_res = r_j
+                    }
+                }
+            }
+
+            if has_best_j && ((!cur_res.legal && best_j_res.legal) || ((best_j_res.legal || !cur_res.legal) && is_result_strictly_better(best_j_res, cur_res, 1e-6, min_fun))) {
+                cur_st = best_j_st
+                cur_res = best_j_res.clone()
+                stats.joint_solved = true
+            }
+        }
+    }
+
+    // Sequential fallback keeping LIVE `base_st_s` (`cur_st`) stats, reusing socket-0's
+    // scored list from the joint pass, and sharing `seed_cache`!
+    if !stats.joint_solved {
+        stats.used_fallback = true
+        for s_pos in 0u64..sockets.len() {
+            let sid = sockets[s_pos]
+            let scored_sock = if s_pos == 0u64 && sock0_scored is .Some(cached0) {
+                cached0.clone()
+            } else {
+                let used_fam = std.Set.new<str>()
+                for rec in cur_st.jewels {
+                    if rec.socket_nid == sid { continue }
+                    match jewel_record_to_jewel(rec) {
+                        .Some(oj) => {
+                            let fam = oj.family()
+                            if oj.unique_limit() == 1i32 {
+                                used_fam.insert(fam.clone())
+                            }
+                            if fam == "heroic_tragedy" || fam == "undying_hate" {
+                                used_fam.insert("heroic_tragedy")
+                                used_fam.insert("undying_hate")
+                            }
+                        }
+                        .None => {}
+                    }
+                }
+                score_candidates_for_socket_batch(
+                    cur_st, cur_res, orig_st.jewels.view_of(), sid, used_fam,
+                    mm, rq, is_full, ctx, live_weights, worth, mut seed_cache,
+                    mut stats.eval_count, batch_eval_fn,
+                )
+            }
+            if scored_sock.len() == 0u64 { continue }
+
+            let has_existing = false
+            for rec in cur_st.jewels {
+                if rec.socket_nid == sid { has_existing = true }
+            }
+            let cur_j_cost: f64 = 0.0
+            for rec in cur_st.jewels {
+                match jewel_record_to_jewel(rec) {
+                    .Some(jw) => { cur_j_cost = cur_j_cost + estimate_single_jewel_cost(jw, ctx) }
+                    .None => {}
+                }
+            }
+            let best_bud_ok = budget_ok(cur_j_cost, jewel_cost_cap)
+            let best_bud_tot = cur_j_cost
+            let has_pick = false
+            let best_st_sock = clone_build_state(cur_st)
+            let best_r = cur_res.clone()
+            let best_val: f64 = -1e30
+
+            for c in scored_sock {
+                let ev_cost: f64 = 0.0
+                for rec in c.state.jewels {
+                    match jewel_record_to_jewel(rec) {
+                        .Some(jw) => { ev_cost = ev_cost + estimate_single_jewel_cost(jw, ctx) }
+                        .None => {}
+                    }
+                }
+                let ev_bud_ok = budget_ok(ev_cost, jewel_cost_cap)
+                if best_bud_ok && !ev_bud_ok {
+                    continue
+                }
+                if !best_bud_ok && ev_cost > best_bud_tot + 1e-6 {
+                    continue
+                }
+                let cost_improved = (!best_bud_ok) && (ev_bud_ok || ev_cost < best_bud_tot - 1e-6)
+                let better = cost_improved
+                    || is_result_strictly_better(c.sim_res, best_r, 1e-6, min_fun)
+                    || (c.total_val > best_val + 1e-9 && !c.sim_res.legal && !best_r.legal)
+                if !has_existing && !has_pick {
+                    better = true
+                }
+                if better && (c.sim_res.legal || !best_r.legal) {
+                    has_pick = true
+                    best_st_sock = c.state.clone()
+                    best_r = c.sim_res.clone()
+                    best_val = c.total_val
+                    best_bud_ok = ev_bud_ok
+                    best_bud_tot = ev_cost
+                }
+            }
+            if has_pick {
+                cur_st = best_st_sock
+                cur_res = best_r
+            }
+        }
+    }
+
+    // Fill any unfilled sockets with roll-valid placeholders if budget allows.
+    if cur_st.jewels.len() < sockets.len() {
+        let filled = std.Set.new<i32>()
+        let cur_ph_cost: f64 = 0.0
+        for rec in cur_st.jewels {
+            filled.insert(rec.socket_nid)
+            match jewel_record_to_jewel(rec) {
+                .Some(jw) => { cur_ph_cost = cur_ph_cost + estimate_single_jewel_cost(jw, ctx) }
+                .None => {}
+            }
+        }
+        let added_ph = false
+        for sid in sockets {
+            if !filled.contains(sid) {
+                let ph = make_placeholder_jewel(ctx.stage, sid, worth)
+                let ph_cost = estimate_single_jewel_cost(ph, ctx)
+                if budget_ok(cur_ph_cost + ph_cost, jewel_cost_cap) {
+                    cur_st.jewels.push(jewel_to_record(ph, ctx.geom))
+                    cur_ph_cost = cur_ph_cost + ph_cost
+                    added_ph = true
+                }
+            }
+        }
+        if added_ph {
+            cur_res = batch_eval_fn([clone_build_state(cur_st)])[0u64].clone()
+            stats.eval_count = stats.eval_count + 1u64
+        }
+    }
+
+    stats.seed_cache_hits = seed_cache.hits
+    stats.seed_cache_misses = seed_cache.misses
+
+    // Rollback guard if incoming legal jewel loadout is strictly better and budget-acceptable.
+    let orig_bud_ok = budget_ok(orig_j_cost, jewel_cost_cap)
+    let cur_j_cost_fin: f64 = 0.0
+    for rec in cur_st.jewels {
+        match jewel_record_to_jewel(rec) {
+            .Some(jw) => { cur_j_cost_fin = cur_j_cost_fin + estimate_single_jewel_cost(jw, ctx) }
+            .None => {}
+        }
+    }
+    let cur_bud_ok_fin = budget_ok(cur_j_cost_fin, jewel_cost_cap)
+    let orig_bud_acc = orig_bud_ok || (!cur_bud_ok_fin && orig_j_cost <= cur_j_cost_fin + 1e-6)
+    if orig_res.legal && orig_bud_acc && (!cur_res.legal || is_result_strictly_better(orig_res, cur_res, 1e-6, min_fun)) {
+        return (orig_st, orig_res, stats)
+    }
+    (cur_st, cur_res.clone(), stats)
+}
+
+pub fn optimize_jewels(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, JewelOptStats) {
+    optimize_jewels_batch(state, ctx, |states| {
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(states.len())
+        for s in states { out.push(eval_fn(s)) }
+        out
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 6. `optimize_anoint`
+// Sweeps anointable notables respecting budget cap, `"cannot be anointed"`,
+// tree deduplication (never anoint an already-allocated notable!), and Cradle of Blood.
+// ---------------------------------------------------------------------------
+
+priv fn find_amulet_index(st: sebbuild.poe_types.BuildState) -> Option<u64> {
+    for i in 0u64..st.items.len() {
+        if st.items[i].slot == .Amulet {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn set_amulet_anoint(
+    base_state: sebbuild.poe_types.BuildState,
+    am_idx: u64,
+    notable_nid: i32,
+    notable_name: str,
+) -> sebbuild.poe_types.BuildState {
+    let tr = clone_build_state(base_state)
+    let am = tr.items[am_idx].clone()
+    am.anoint_node = notable_nid
+    am.anoint_name = notable_name.clone()
+    tr.items[am_idx] = am
+    tr
+}
+
+priv fn anoint_prior_score(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    node_weights: std.Map<i32, f64>,
+) -> f64 {
+    match node_weights.lookup(raw_id) {
+        .Some(w) => {
+            if w != 0.0 { return w }
+        }
+        .None => {}
+    }
+    match raw_to_idx.lookup(raw_id) {
+        .Some(idx) => {
+            let sb = csr.stat_off[idx.to_u64()].to_u64()
+            let se = csr.stat_off[idx.to_u64() + 1u64].to_u64()
+            let sum: f64 = 0.0
+            for si in sb..se {
+                sum = sum + std.f64.abs(csr.stat_vals[si])
+            }
+            sum
+        }
+        .None => 0.0,
+    }
+}
+
+priv fn is_mana_flask_notable_stat(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED
+        || sid == sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S
+        || sid == sebbuild.poe_types.STAT_MANA_FLASK_GUARD_PCT
+        || sid == sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT
+        || sid == sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S
+}
+
+priv fn notable_has_mana_flask_stat(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+) -> bool {
+    match raw_to_idx.lookup(raw_id) {
+        .Some(idx) => {
+            if idx < 0i32 || idx >= csr.n { return false }
+            let sb = csr.stat_off[idx.to_u64()].to_u64()
+            let se = csr.stat_off[idx.to_u64() + 1u64].to_u64()
+            for si in sb..se {
+                if is_mana_flask_notable_stat(csr.stat_ids[si]) {
+                    return true
+                }
+            }
+            false
+        }
+        .None => false,
+    }
+}
+
+priv fn is_ancestral_boost_support_name(name: str) -> bool {
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "ahuana's aid"
+        || low == "ancestral advantage"
+        || low == "ancestral aid"
+        || low == "ancestral call i"
+        || low == "ancestral call ii"
+        || low == "ancestral crescendo"
+        || low == "ancestral inferno"
+        || low == "fist of war i"
+        || low == "fist of war ii"
+        || low == "fist of war iii"
+        || low == "ngamahu's fire"
+}
+
+priv fn is_ancestral_boost_unique_name(name: str) -> bool {
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "riptide"
+        || low == "ashcaller"
+        || low == "ako's answer"
+        || low == "surge of the tide"
+}
+
+priv fn state_has_attack_ancestral_boost(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    // Priority-1 datamined attack Ancestral Boost granters:
+    // - Passive tree (data/reference/tree-1.0.0.json): 3762 (Ancestral Empowerment),
+    //   4331 (Guided Hand). Kaom's Blessing (3663) boosts Fire Spells ONLY and is excluded.
+    // - Skill gem (data/poe2db_1.0/Ancestral_Cry.txt): enabled Ancestral Cry boosts
+    //   Melee Strikes and Slams.
+    if alloc.contains(3762i32) || alloc.contains(4331i32) {
+        return true
+    }
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if sebbuild.poe_tree_data.to_lower_ascii(eq.name.trim()) == "ancestral cry" {
+            return true
+        }
+        for sup in eq.supports {
+            if is_ancestral_boost_support_name(sup) {
+                return true
+            }
+        }
+    }
+    for it in state.items {
+        if is_ancestral_boost_unique_name(it.name) {
+            return true
+        }
+        for ul in it.unique_lines {
+            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
+            if sebbuild.poe_tree_data.contains_sub(ulow, "is ancestrally boosted")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "are ancestrally boosted")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "become ancestrally boosted")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "becomes ancestrally boosted")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_equipped_quiver(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items {
+        if it.slot == .Offhand1 || it.slot == .Offhand2 || it.slot == .Offhand3 {
+            let low = sebbuild.poe_tree_data.to_lower_ascii(it.base_name)
+            if sebbuild.poe_tree_data.contains_sub(low, "quiver") {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv const WPN_NONE: u32 = 0u32
+priv const WPN_BOW: u32 = 1u32
+priv const WPN_CROSSBOW: u32 = 2u32
+priv const WPN_QUARTERSTAFF: u32 = 4u32
+priv const WPN_MACE: u32 = 8u32
+priv const WPN_AXE: u32 = 16u32
+priv const WPN_CLAW: u32 = 32u32
+priv const WPN_SPEAR: u32 = 64u32
+priv const WPN_FLAIL: u32 = 128u32
+priv const WPN_WAND: u32 = 256u32
+priv const WPN_STAFF: u32 = 512u32
+priv const WPN_SCEPTRE: u32 = 1024u32
+priv const WPN_SWORD: u32 = 2048u32
+priv const WPN_DAGGER: u32 = 4096u32
+priv const WPN_TALISMAN: u32 = 8192u32
+
+priv fn has_last_word(low: str, word: str) -> bool {
+    low == word || sebbuild.poe_tree_data.ends_with_sub(low, " ${word}")
+}
+
+priv fn classify_weapon_base_mask(base_name: str) -> u32 {
+    let low = sebbuild.poe_tree_data.to_lower_ascii(base_name.trim())
+    if low == "" {
+        return WPN_NONE
+    }
+    // Verified against all 1,823 bases (442 weapons) in data/poe2db_1.0/bases_1.0.json (0 mismatches).
+    if sebbuild.poe_tree_data.contains_sub(low, "crossbow")
+        || has_last_word(low, "cannon")
+        || has_last_word(low, "instrument")
+    {
+        return WPN_CROSSBOW
+    }
+    if has_last_word(low, "bow")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greatbow")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "shortbow")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "warbow")
+    {
+        return WPN_BOW
+    }
+    if sebbuild.poe_tree_data.contains_sub(low, "quarterstaff") {
+        return WPN_QUARTERSTAFF
+    }
+    if has_last_word(low, "mace")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greatmace")
+        || has_last_word(low, "club")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greatclub")
+        || has_last_word(low, "hammer")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greathammer")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "forgehammer")
+        || has_last_word(low, "maul")
+        || has_last_word(low, "sledge")
+        || has_last_word(low, "pick")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "warpick")
+        || has_last_word(low, "star")
+    {
+        return WPN_MACE
+    }
+    if has_last_word(low, "axe")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greataxe")
+        || has_last_word(low, "cleaver")
+        || has_last_word(low, "hatchet")
+        || has_last_word(low, "glaive")
+        || has_last_word(low, "halberd")
+    {
+        return WPN_AXE
+    }
+    if has_last_word(low, "claw") {
+        return WPN_CLAW
+    }
+    if has_last_word(low, "spear") {
+        return WPN_SPEAR
+    }
+    if has_last_word(low, "flail") {
+        return WPN_FLAIL
+    }
+    if has_last_word(low, "wand") || has_last_word(low, "fork") {
+        return WPN_WAND
+    }
+    if has_last_word(low, "staff") || has_last_word(low, "oar") {
+        return WPN_STAFF
+    }
+    if has_last_word(low, "sceptre") {
+        return WPN_SCEPTRE
+    }
+    if has_last_word(low, "dagger")
+        || has_last_word(low, "dirk")
+        || has_last_word(low, "knife")
+        || has_last_word(low, "kris")
+        || has_last_word(low, "shank")
+        || has_last_word(low, "cinquedea")
+        || has_last_word(low, "breaker")
+        || has_last_word(low, "piercer")
+        || sebbuild.poe_tree_data.contains_sub(low, "ethereal blade")
+        || sebbuild.poe_tree_data.contains_sub(low, "hexed blade")
+    {
+        return WPN_DAGGER
+    }
+    if has_last_word(low, "sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "broadsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "greatsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "longsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "shortsword")
+        || has_last_word(low, "blade")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "keyblade")
+        || has_last_word(low, "cutlass")
+        || has_last_word(low, "falchion")
+        || has_last_word(low, "kopis")
+        || has_last_word(low, "machete")
+        || has_last_word(low, "messer")
+        || has_last_word(low, "sabre")
+        || has_last_word(low, "scimitar")
+        || has_last_word(low, "claymore")
+        || has_last_word(low, "flamberge")
+        || has_last_word(low, "khanda")
+        || has_last_word(low, "montante")
+    {
+        return WPN_SWORD
+    }
+    if has_last_word(low, "talisman") {
+        return WPN_TALISMAN
+    }
+    WPN_NONE
+}
+
+priv fn state_equipped_weapon_mask(state: sebbuild.poe_types.BuildState) -> u32 {
+    let mask = WPN_NONE
+    for it in state.items {
+        if it.slot == .Weapon1
+            || it.slot == .Weapon2
+            || it.slot == .Weapon3
+            || it.slot == .Offhand1
+            || it.slot == .Offhand2
+            || it.slot == .Offhand3
+        {
+            mask = mask | classify_weapon_base_mask(it.base_name)
+        }
+    }
+    mask
+}
+
+priv fn anoint_required_weapon_mask(raw_id: i32) -> u32 {
+    // Priority-1 exhaustive scan of all 958 anointable notables in data/reference/tree-1.0.0.json.
+    // Includes arrow-only notables (requiring Bow) and weapon-class notables that also carry
+    // minor secondary generic lines (e.g. Martial Artistry 2113 has +25 Dexterity,
+    // One with the River 34316 has +30% Magnitude of Daze, Stopping Power 55449 has Ignite speed).
+    // Arrow-only (Bow)
+    if raw_id == 11526i32 || raw_id == 7651i32 { return WPN_BOW }
+    // Bow
+    if raw_id == 60764i32 || raw_id == 33542i32 { return WPN_BOW }
+    // Crossbow / Bolt / Reload / Ammunition
+    if raw_id == 14602i32
+        || raw_id == 55449i32
+        || raw_id == 64119i32
+        || raw_id == 7062i32
+        || raw_id == 33887i32
+        || raw_id == 6178i32
+        || raw_id == 53683i32
+    {
+        return WPN_CROSSBOW
+    }
+    // Quarterstaff
+    if raw_id == 2113i32 || raw_id == 37514i32 || raw_id == 9444i32 || raw_id == 34316i32 {
+        return WPN_QUARTERSTAFF
+    }
+    // Mace
+    if raw_id == 13980i32 || raw_id == 2645i32 { return WPN_MACE }
+    // Spear
+    if raw_id == 13895i32 || raw_id == 61112i32 || raw_id == 10265i32 || raw_id == 9227i32 {
+        return WPN_SPEAR
+    }
+    // Sword
+    if raw_id == 27290i32 || raw_id == 46565i32 || raw_id == 59263i32 { return WPN_SWORD }
+    // Dagger
+    if raw_id == 56366i32 || raw_id == 4423i32 || raw_id == 62001i32 { return WPN_DAGGER }
+    WPN_NONE
+}
+
+priv const KS_RESONANCE: i32 = 25520i32
+priv const NODE_CRANIAL_IMPACT: i32 = 63451i32
+priv const NODE_DEFENSIVE_STYLES: i32 = 57008i32
+priv const CHOICE_DEFENSIVE_STYLES_FRENZY: i32 = 25284i32
+
+priv fn is_frenzy_charge_consumer_notable(raw_id: i32) -> bool {
+    // Priority-1 exhaustive scan of all 958 anointable notables in data/reference/tree-1.0.0.json
+    // referencing Frenzy Charges (includes The Frenzied Bear 34543 despite its secondary +10 Str).
+    raw_id == 24753i32
+        || raw_id == 63255i32
+        || raw_id == 10201i32
+        || raw_id == 34543i32
+        || raw_id == 40270i32
+        || raw_id == 53835i32
+        || raw_id == 29530i32
+        || raw_id == 24344i32
+        || raw_id == 21537i32
+}
+
+priv fn is_frenzy_charge_count_or_duration_notable(raw_id: i32) -> bool {
+    // Priority-1 data/reference/tree-1.0.0.json + data/poe2db_1.0/Keywords.txt:1714:
+    // Charges grant no inherent benefits, so pure Frenzy duration, +max Frenzy, and
+    // extra-charge-on-gain passives require BOTH Frenzy generation AND a Frenzy payoff.
+    raw_id == 63255i32 // Savagery: 20% chance when you gain a Frenzy Charge to gain an additional
+        || raw_id == 21537i32 // Fervour: +1 to Maximum Frenzy Charges
+        || raw_id == 26228i32 // Prize of the Hunt: 10% chance to gain up to max Frenzy Charges
+        || raw_id == 37336i32 // Avidity: 50% chance when you gain a Frenzy Charge to gain an additional
+        || raw_id == 13341i32 // Frenzy Charge Duration (20%)
+        || raw_id == 18451i32 // Frenzy Charge Duration (20%)
+        || raw_id == 56841i32 // Frenzy Charge Duration (20%)
+        || raw_id == 34747i32 // Frenzy Charge Duration (20%)
+        || raw_id == 151i32 // Frenzy Charge Duration (20%)
+        || raw_id == 6274i32 // Frenzy Charge Duration (20%)
+        || raw_id == 24210i32 // Frenzy Charge Duration (20%)
+        || raw_id == 26932i32 // Frenzy Charge Duration (20%)
+        || raw_id == 41873i32 // Frenzy Charge Duration (20%)
+        || raw_id == 55995i32 // Frenzy Charge Duration (20%)
+        || raw_id == 57970i32 // Frenzy Charge Duration (20%)
+        || raw_id == 24295i32 // Frenzy Charge Duration (25%)
+        || raw_id == 35801i32 // Frenzy Charge Duration (25%)
+        || raw_id == 4681i32 // Gain Maximum Frenzy Charges on Gaining Frenzy Charge (2%)
+        || raw_id == 25058i32 // Gain Maximum Frenzy Charges on Gaining Frenzy Charge (2%)
+        || raw_id == 48828i32 // Gain Maximum Frenzy Charges on Gaining Frenzy Charge (2%)
+}
+
+priv fn is_frenzy_count_or_duration_stat(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT
+        || sid == sebbuild.poe_types.STAT_FRENZY_EXTRA_GAIN_CHANCE
+        || sid == sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES
+}
+
+priv fn is_frenzy_charge_stat(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_EXTRA_COLD_CONSUMED_FRENZY
+        || sid == sebbuild.poe_types.STAT_EXTRA_FIRE_CONSUMED_FRENZY
+        || sid == sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT
+        || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_CONSUMED_FRENZY
+        || sid == sebbuild.poe_types.STAT_FRENZY_DMG_8S
+        || sid == sebbuild.poe_types.STAT_FRENZY_EXTRA_GAIN_CHANCE
+        || sid == sebbuild.poe_types.STAT_FRENZY_SPEED_8S
+        || sid == sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES
+        || sid == sebbuild.poe_types.STAT_MOVE_SPEED_PER_FRENZY
+        || sid == sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT_FRENZY_RECENT
+}
+
+priv fn skill_has_support_lower(supports: [str], target_low: str) -> bool {
+    for sup in supports {
+        if sebbuild.poe_tree_data.to_lower_ascii(sup.trim()) == target_low {
+            return true
+        }
+    }
+    false
+}
+
+priv fn base_grants_parry_implicit(base_name: str) -> bool {
+    // Verified against all 1,823 bases in data/poe2db_1.0/bases_1.0.json.
+    let low = sebbuild.poe_tree_data.to_lower_ascii(base_name.trim())
+    if low == "" { return false }
+    if sebbuild.poe_tree_data.contains_sub(low, "buckler")
+        || has_last_word(low, "targe")
+        || low == "venerable defender"
+        || sebbuild.poe_tree_data.contains_sub(low, "parrying dagger")
+        || sebbuild.poe_tree_data.contains_sub(low, "balanced longsword")
+        || sebbuild.poe_tree_data.contains_sub(low, "flourished longsword")
+    {
+        return true
+    }
+    if sebbuild.poe_tree_data.ends_with_sub(low, "golden blade")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "temporal blade")
+    {
+        return false
+    }
+    has_last_word(low, "broadsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "charred shortsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "commander sword")
+        || has_last_word(low, "cutlass")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "dark blade")
+        || has_last_word(low, "falchion")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "gothic sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "imperial sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "kalguuran shortsword")
+        || has_last_word(low, "kopis")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "mortuary sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "runic shortsword")
+        || has_last_word(low, "sabre")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "sanctuary sword")
+        || has_last_word(low, "scimitar")
+        || has_last_word(low, "shortsword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "sickle sword")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "slaughter blade")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "treasured blade")
+        || sebbuild.poe_tree_data.ends_with_sub(low, "vampiric sword")
+        || has_last_word(low, "machete")
+        || has_last_word(low, "messer")
+}
+
+priv fn state_has_parry_source(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        let low = sebbuild.poe_tree_data.to_lower_ascii(eq.name.trim())
+        // Frenzied Riposte 1.0.0: "Supported Skills cannot apply Parried".
+        if (low == "parry" || low == "arcane parry")
+            && !skill_has_support_lower(eq.supports.view_of(), "frenzied riposte")
+        {
+            return true
+        }
+    }
+    for it in state.items {
+        let is_wpn_or_oh = it.slot == .Weapon1
+            || it.slot == .Weapon2
+            || it.slot == .Weapon3
+            || it.slot == .Offhand1
+            || it.slot == .Offhand2
+            || it.slot == .Offhand3
+        if is_wpn_or_oh {
+            if base_grants_parry_implicit(it.base_name) {
+                return true
+            }
+            for imp in it.implicit_lines_override {
+                let ilow = sebbuild.poe_tree_data.to_lower_ascii(imp)
+                if sebbuild.poe_tree_data.contains_sub(ilow, "grants skill: parry")
+                    || sebbuild.poe_tree_data.contains_sub(ilow, "applies parried")
+                    || sebbuild.poe_tree_data.contains_sub(ilow, "inflict parried")
+                {
+                    return true
+                }
+            }
+        }
+        for ul in it.unique_lines {
+            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
+            if sebbuild.poe_tree_data.contains_sub(ulow, "grants skill: parry")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "applies parried")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "inflict parried")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_resonance(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    // Priority-1 data/reference/tree-1.0.0.json node 25520 (Resonance):
+    //   Gain Power Charges instead of Frenzy Charges
+    //   Gain Frenzy Charges instead of Endurance Charges
+    //   Gain Endurance Charges instead of Power Charges
+    if alloc.contains(KS_RESONANCE) {
+        return true
+    }
+    for jw in state.jewels {
+        if jw.kind == .FleshCrucible && jw.keystone_name == "Resonance" {
+            return true
+        }
+    }
+    for it in state.items {
+        if it.anoint_node == KS_RESONANCE {
+            return true
+        }
+    }
+    false
+}
+
+priv fn unique_line_grants_numeric_charge(ulow: str, suffix: str) -> bool {
+    // Matches "gain/gains/grant/grants <N> <suffix>" for positive decimal integer <N>
+    // (e.g. "gain 1 frenzy charge", "gain 2 frenzy charges", "gain 1 endurance charge").
+    let prefixes: [str; 4] = ["gain ", "gains ", "grant ", "grants "]
+    let hn = ulow.len()
+    let sn = suffix.len()
+    for p in prefixes {
+        let pn = p.len()
+        let pos: u64 = 0u64
+        while sebbuild.poe_tree_data.find_sub(ulow, p, pos) is .Some(idx) {
+            if idx > 0u64 {
+                let prev = ulow.byte(idx - 1u64)
+                if prev >= 97u8 && prev <= 122u8 {
+                    pos = idx + 1u64
+                    continue
+                }
+            }
+            let num_start = idx + pn
+            let j = num_start
+            let saw_nonzero = false
+            while j < hn {
+                let b = ulow.byte(j)
+                if b >= 48u8 && b <= 57u8 {
+                    if b > 48u8 {
+                        saw_nonzero = true
+                    }
+                    j = j + 1u64
+                } else {
+                    break
+                }
+            }
+            if j > num_start && saw_nonzero && j + sn <= hn {
+                let ok = true
+                let k: u64 = 0u64
+                while k < sn {
+                    if ulow.byte(j + k) != suffix.byte(k) {
+                        ok = false
+                        break
+                    }
+                    k = k + 1u64
+                }
+                if ok {
+                    return true
+                }
+            }
+            pos = idx + 1u64
+        }
+    }
+    false
+}
+
+priv fn slice_ascii_str(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let hi = if end < n { end } else { n }
+    if start >= hi {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(hi - start)
+    let i = start
+    while i < hi {
+        out.push_byte(s.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? ""
+}
+
+priv fn parse_augment_name_and_slot(aug_raw: str) -> (str, str) {
+    let norm = sebbuild.poe_types.norm_key(aug_raw)
+    let n = norm.len()
+    if n >= 3u64 && norm.byte(n - 1u64) == 41u8 {
+        let lp = n - 1u64
+        while lp > 0u64 {
+            let idx = lp - 1u64
+            if norm.byte(idx) == 40u8 {
+                let base = slice_ascii_str(norm, 0u64, idx).trim()
+                let suffix = slice_ascii_str(norm, idx + 1u64, n - 1u64).trim()
+                return (base, suffix)
+            }
+            lp = idx
+        }
+    }
+    (norm, "")
+}
+
+priv fn line_grants_charge_kind(raw_line: str, kind: str) -> bool {
+    let ulow = sebbuild.poe_tree_data.to_lower_ascii(raw_line)
+    let article = if kind == "endurance" { "an" } else { "a" }
+    if sebbuild.poe_tree_data.contains_sub(ulow, "when you gain")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "if you would gain")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "additional ${kind}")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "consumed ${article} ${kind}")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "spent ${article} ${kind}")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "maximum ${kind}")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "per ${kind} charge")
+    {
+        return false
+    }
+    let singular_phrase = "${article} ${kind} charge"
+    let plural_phrase = "${kind} charges"
+    let verbs: [str; 4] = ["grant ", "grants ", "gain ", "gains "]
+    for v in verbs {
+        let cand_s = "${v}${singular_phrase}"
+        let cand_p = "${v}${plural_phrase}"
+        let pos: u64 = 0u64
+        while sebbuild.poe_tree_data.find_sub(ulow, cand_s, pos) is .Some(idx) {
+            if idx == 0u64 || ulow.byte(idx - 1u64) < 97u8 || ulow.byte(idx - 1u64) > 122u8 {
+                return true
+            }
+            pos = idx + 1u64
+        }
+        let pos_p: u64 = 0u64
+        while sebbuild.poe_tree_data.find_sub(ulow, cand_p, pos_p) is .Some(idx) {
+            if idx == 0u64 || ulow.byte(idx - 1u64) < 97u8 || ulow.byte(idx - 1u64) > 122u8 {
+                return true
+            }
+            pos_p = idx + 1u64
+        }
+    }
+    unique_line_grants_numeric_charge(ulow, " ${kind} charge")
+}
+
+priv fn augment_grants_charge_kind(
+    aug_raw: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    kind: str,
+) -> bool {
+    if line_grants_charge_kind(aug_raw, kind) {
+        return true
+    }
+    let parsed = parse_augment_name_and_slot(aug_raw)
+    let base_name = parsed.0
+    let slot_suffix = parsed.1
+    // Exhaustive Priority-1 scan of all 318 augments in data/poe2db_1.0/augments_1.0.json:
+    // the only augment that directly grants Endurance, Frenzy, or Power Charges is
+    // "Emergent Protection" (lines 9450-9464) socketed in a helmet:
+    //   "Gain 1 Endurance Charge on reaching Low Life, only once every 2 seconds"
+    // Its gloves (Banners regen) and boots (Guard after Sprinting) variants do not grant charges.
+    // All other charge-related augments (Soul Cores of Assault/Endurance/Power, Idols of
+    // Oak/Alira/Kraityn/Eramir, Ancient Rune of Prowess, Saqawal's Rune of the Sky, Legacies of
+    // Kingsguard/Adonia's Ego) are conditional on-gain, ally-share, duration, max, or consumed mods.
+    if kind == "endurance" && base_name == "emergent protection" && slot == .Helmet {
+        return slot_suffix == "" || slot_suffix == "helmet" || slot_suffix == "helmets"
+    }
+    false
+}
+
+priv fn item_grants_charge_kind(it: sebbuild.poe_types.LiteralItem, kind: str) -> bool {
+    for ul in it.unique_lines {
+        if line_grants_charge_kind(ul, kind) {
+            return true
+        }
+    }
+    for imp in it.implicit_lines_override {
+        if line_grants_charge_kind(imp, kind) {
+            return true
+        }
+    }
+    for cimp in it.corrupted_implicit_lines {
+        if line_grants_charge_kind(cimp, kind) {
+            return true
+        }
+    }
+    for aug in it.augments {
+        if augment_grants_charge_kind(aug, it.slot, kind) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_frenzy_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    let has_parry = state_has_parry_source(state)
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        // Priority-1 data/poe2db_1.0/supports_1.0.1.json:17069-17073 (Ferocity):
+        // "Supported Skills cannot generate Frenzy Charges" (skill_cannot_generate_frenzy_charges).
+        if skill_has_support_lower(eq.supports.view_of(), "ferocity") {
+            continue
+        }
+        if sebbuild.poe_mechanics.gives_frenzy(eq.name) {
+            return true
+        }
+        // Priority-1 supports_1.0.1.json:
+        // - Frenzied Riposte (lines 18657-18683): Consumes Parried Debuff on Hit to grant
+        //   1 Frenzy Charge, and in 1.0.0 cannot apply Parried itself (requires a Parry source).
+        // - Frenzied Slicing (line 18685+): Grants 1 Frenzy Charge on Dismembering.
+        if has_parry && skill_has_support_lower(eq.supports.view_of(), "frenzied riposte") {
+            return true
+        }
+        if skill_has_support_lower(eq.supports.view_of(), "frenzied slicing") {
+            return true
+        }
+    }
+    // Master at Arms Defensive Styles (57008) variant 25284:
+    // "Deflecting grants a Frenzy Charge if you haven't Deflected Recently".
+    let has_57008 = alloc.contains(NODE_DEFENSIVE_STYLES)
+    if !has_57008 {
+        for an in state.asc_nodes {
+            if an == NODE_DEFENSIVE_STYLES {
+                has_57008 = true
+                break
+            }
+        }
+    }
+    if has_57008 {
+        for ac in state.asc_choices {
+            if ac.0 == NODE_DEFENSIVE_STYLES && ac.1 == CHOICE_DEFENSIVE_STYLES_FRENZY {
+                return true
+            }
+        }
+    }
+    for it in state.items {
+        if item_grants_charge_kind(it, "frenzy") {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_endurance_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    // Priority-1 tree-1.0.0.json node 63451 (Cranial Impact):
+    // "Gain an Endurance Charge when you Heavy Stun a Rare or Unique Enemy".
+    if alloc.contains(NODE_CRANIAL_IMPACT) {
+        return true
+    }
+    for it in state.items {
+        if it.anoint_node == NODE_CRANIAL_IMPACT {
+            return true
+        }
+    }
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if sebbuild.poe_mechanics.gives_endurance(eq.name) {
+            return true
+        }
+        for sup in eq.supports {
+            if sebbuild.poe_mechanics.support_gives_endurance(sup) {
+                return true
+            }
+        }
+    }
+    for it in state.items {
+        if item_grants_charge_kind(it, "endurance") {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_power_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+) -> bool {
+    for it in state.items {
+        if item_grants_charge_kind(it, "power") {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_frenzy_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    // Under Resonance (25520, data/reference/tree-1.0.0.json):
+    //   Gain Power Charges instead of Frenzy Charges
+    //   Gain Frenzy Charges instead of Endurance Charges
+    //   Gain Endurance Charges instead of Power Charges
+    if state_has_resonance(state, alloc) {
+        state_has_raw_endurance_charge_generator(state, alloc)
+    } else {
+        state_has_raw_frenzy_charge_generator(state, alloc)
+    }
+}
+
+priv fn state_has_power_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    if state_has_resonance(state, alloc) {
+        state_has_raw_frenzy_charge_generator(state, alloc)
+    } else {
+        state_has_raw_power_charge_generator(state)
+    }
+}
+
+priv fn state_has_endurance_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    if state_has_resonance(state, alloc) {
+        state_has_raw_power_charge_generator(state)
+    } else {
+        state_has_raw_endurance_charge_generator(state, alloc)
+    }
+}
+
+priv fn state_has_frenzy_payoff(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if sebbuild.poe_mechanics.profits_from_frenzy(eq.name) {
+            return true
+        }
+        for sup in eq.supports {
+            if sebbuild.poe_mechanics.support_profits_from_frenzy(sup) {
+                return true
+            }
+        }
+    }
+    for nid in alloc.items_view() {
+        if sebbuild.poe_mechanics.passive_profits_from_frenzy(nid) {
+            return true
+        }
+    }
+    for it in state.items {
+        for ul in it.unique_lines {
+            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
+            if !sebbuild.poe_tree_data.contains_sub(ulow, "frenzy charge") {
+                continue
+            }
+            if sebbuild.poe_tree_data.contains_sub(ulow, "per frenzy charge")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "consumed a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "consume a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "consume all frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "spent a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "spend a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "while you have a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "if you have a frenzy")
+                || sebbuild.poe_tree_data.contains_sub(ulow, "when you consume a frenzy")
+            {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn is_fragment_skill_name(name: str) -> bool {
+    // Priority-1: data/poe2db_1.0/Scattered_Fragments.txt Supported Gem list.
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "escape shot"
+        || low == "ice-tipped arrows"
+        || low == "shard of winter"
+        || low == "shred"
+        || low == "fragments of the past"
+        || low == "bloodmoon crystals"
+        || low == "freezing trap"
+        || low == "ice fragments"
+}
+
+priv fn state_uses_fragment_skill(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if is_fragment_skill_name(eq.name) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_invocation_skill_name(name: str) -> bool {
+    // Priority-1 exhaustive scan of Invocation-tagged skills across:
+    // - data/poe2db_1.0/Spirit_Gems.txt (lines 156-164, 621-635, 965-973, 1069-1075)
+    // - data/poe2db_1.0/Reapers_Invocation.txt:256 (gem tag list includes Invocation)
+    // - data/poe2db_1.0/bases_1.0.json (lines 14385, 14404, 18544, 18548)
+    // Note: Cast on Critical / Cast on Elemental Ailment / etc. do NOT carry the Invocation tag
+    // (Cast_on_Critical.txt:160, Cast_on_Elemental_Ailment.txt:164).
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "barrier invocation"
+        || low == "elemental invocation"
+        || low == "feral invocation"
+        || low == "reaper's invocation"
+}
+
+priv fn state_has_invocation_skill(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if is_invocation_skill_name(eq.name) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_invocation_only_notable(raw_id: i32) -> bool {
+    // Priority-1 exhaustive scan of all 5,631 nodes in data/reference/tree-1.0.0.json
+    // (cross-checked with data/reference/poe2db_tree_1.0_us.json):
+    // - 29288 (Deadly Invocations): "[Invoke|Invocation] [Spell|Spells] have 50% increased
+    //   [CriticalDamageBonus|Critical Damage Bonus]" (parsed as generic STAT_CRIT_MULTI by
+    //   poe_tree_data/stat_parser.blood:2966).
+    // - 24491 (Invocated Echoes): "[Invoke|Invocated] [Spell|Spells] have 40% chance to consume
+    //   half as much [Energy]".
+    // - 338 (Invocated Limit): "[Invoke|Invocated] skills have 30% increased Maximum [Energy]".
+    // Intentionally excluded:
+    // - 51934 (Invocated Efficiency): grants general Mana Cost Efficiency and buffs all Triggered
+    //   Spells, not only Invocation skills.
+    // - 31433 (Catalysis): Elemental Attack damage + Phys taken as random Ele (not Invocation).
+    raw_id == 29288i32 || raw_id == 24491i32 || raw_id == 338i32
+}
+
+// Passives carry these, and nothing in the simulator reads them
+// (line_outcomes_1.0.json, unread_passive_stats). Alone they are a wasted anoint.
+const UNREAD_STATS: [u16; 13] = [
+    sebbuild.poe_types.STAT_COMPANION_INC_LIFE, sebbuild.poe_types.STAT_MINION_INC_LIFE, sebbuild.poe_types.STAT_SPELL_AOE_INC,
+    sebbuild.poe_types.STAT_MINION_ALL_ELE_RES, sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC, sebbuild.poe_types.STAT_MINION_INC_DMG,
+    sebbuild.poe_types.STAT_FASTER_DEBUFF_EXPIRY_PCT, sebbuild.poe_types.STAT_MINION_CHAOS_RES, sebbuild.poe_types.STAT_AURA_MAG_INC,
+    sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_EXPOSURE_EFFECT_INC, sebbuild.poe_types.STAT_PIN_BUILDUP_INC,
+    sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES,
+]
+
+priv fn is_dead_anoint_stat_for_loadout_with_payoff(
+    sid: u16,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    equipped_wpn_mask: u32,
+    has_frenzy_gen: bool,
+    has_frenzy_payoff: bool,
+) -> bool {
+    for u in UNREAD_STATS { if u == sid { return true } }
+    if !has_attack_anc_boost && sid == sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT {
+        return true
+    }
+    if !has_equipped_quiver && sid == sebbuild.poe_types.STAT_WIDOWHAIL_QUIVER_EFF_PCT {
+        return true
+    }
+    if (equipped_wpn_mask & WPN_BOW) == 0u32 && sid == sebbuild.poe_types.STAT_INC_BOW {
+        return true
+    }
+    if (equipped_wpn_mask & WPN_DAGGER) == 0u32
+        && (sid == sebbuild.poe_types.STAT_INC_DAGGER
+            || sid == sebbuild.poe_types.STAT_TREE_STAT_DAGGER_PROJ_DOUBLE_CHANCE)
+    {
+        return true
+    }
+    if (equipped_wpn_mask & WPN_SWORD) == 0u32 && sid == sebbuild.poe_types.STAT_INC_SWORD {
+        return true
+    }
+    if !has_frenzy_gen && is_frenzy_charge_stat(sid) {
+        return true
+    }
+    if !(has_frenzy_gen && has_frenzy_payoff) && is_frenzy_count_or_duration_stat(sid) {
+        return true
+    }
+    false
+}
+
+priv fn is_dead_anoint_notable_for_loadout_full(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    equipped_wpn_mask: u32,
+    has_fragment_skill: bool,
+    has_frenzy_gen: bool,
+    has_frenzy_payoff: bool,
+    has_invocation_skill: bool,
+) -> bool {
+    // Datamined pure conditional notables:
+    // 5410 (Channelled Heritage): Ancestrally Boosted Attack AoE only.
+    // 30341 (Master Fletching), 30132 (Wrapped Quiver): Equipped Quiver bonuses only.
+    // 32094 (Congelation): Fragment Skills only.
+    if !has_attack_anc_boost && raw_id == 5410i32 {
+        return true
+    }
+    // 30341 (Master Fletching) and 30132 (Wrapped Quiver) are gated explicitly on an
+    // equipped quiver before the empty-stat check because poe_tree_data/stat_parser.blood
+    // does not yet emit STAT_WIDOWHAIL_QUIVER_EFF_PCT for Equipped Quiver bonus lines.
+    if raw_id == 30341i32 || raw_id == 30132i32 {
+        return !has_equipped_quiver
+    }
+    if !has_fragment_skill && raw_id == 32094i32 {
+        return true
+    }
+    // Gate Invocation-only notables (29288 Deadly Invocations, 24491 Invocated Echoes,
+    // 338 Invocated Limit) when no Invocation-tagged skill is enabled.
+    if !has_invocation_skill && is_invocation_only_notable(raw_id) {
+        return true
+    }
+    // Gate arrow-only (e.g. Sniper 11526, Pierce the Heart 7651) and weapon-class-specific
+    // notables (e.g. Martial Artistry 2113) before the stat-by-stat check so secondary lines
+    // like "+25 to Dexterity" never keep a dead weapon anoint alive.
+    let req_wpn = anoint_required_weapon_mask(raw_id)
+    if req_wpn != WPN_NONE && (equipped_wpn_mask & req_wpn) == 0u32 {
+        return true
+    }
+    // Gate Frenzy-Charge-only consumer notables (e.g. Savagery 63255, The Frenzied Bear 34543)
+    // when the build has no Frenzy Charge generator.
+    if !has_frenzy_gen && is_frenzy_charge_consumer_notable(raw_id) {
+        return true
+    }
+    // Gate pure Frenzy count/duration/extra-gain notables (e.g. Savagery 63255, Fervour 21537,
+    // Frenzy Charge Duration 13341/18451/56841) unless the build also has a Frenzy payoff.
+    if !(has_frenzy_gen && has_frenzy_payoff) && is_frenzy_charge_count_or_duration_notable(raw_id) {
+        return true
+    }
+    // Frenetic only counts after a Frenzy Charge was consumed, so something must consume them.
+    if raw_id == 40270i32 && !(has_frenzy_gen && has_frenzy_payoff) { return true }
+    match raw_to_idx.lookup(raw_id) {
+        .Some(idx) => {
+            if idx < 0i32 || idx >= csr.n { return true }
+            let sb = csr.stat_off[idx.to_u64()].to_u64()
+            let se = csr.stat_off[idx.to_u64() + 1u64].to_u64()
+            if se <= sb {
+                return true
+            }
+            for si in sb..se {
+                if !is_dead_anoint_stat_for_loadout_with_payoff(
+                    csr.stat_ids[si], has_attack_anc_boost, has_equipped_quiver,
+                    equipped_wpn_mask, has_frenzy_gen, has_frenzy_payoff,
+                ) {
+                    return false
+                }
+            }
+            true
+        }
+        .None => true,
+    }
+}
+
+priv fn is_dead_anoint_notable_for_loadout_with_payoff(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    equipped_wpn_mask: u32,
+    has_fragment_skill: bool,
+    has_frenzy_gen: bool,
+    has_frenzy_payoff: bool,
+) -> bool {
+    is_dead_anoint_notable_for_loadout_full(
+        raw_id, csr, raw_to_idx,
+        has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
+        has_fragment_skill, has_frenzy_gen, has_frenzy_payoff, false,
+    )
+}
+
+priv fn is_dead_anoint_notable_for_loadout(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    equipped_wpn_mask: u32,
+    has_fragment_skill: bool,
+    has_frenzy_gen: bool,
+) -> bool {
+    is_dead_anoint_notable_for_loadout_with_payoff(
+        raw_id, csr, raw_to_idx,
+        has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
+        has_fragment_skill, has_frenzy_gen, false,
+    )
+}
+
+priv fn is_dead_anoint_notable(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    has_bow: bool,
+    has_fragment_skill: bool,
+) -> bool {
+    let wmask = if has_bow { WPN_BOW } else { WPN_NONE }
+    is_dead_anoint_notable_for_loadout_with_payoff(
+        raw_id, csr, raw_to_idx,
+        has_attack_anc_boost, has_equipped_quiver, wmask, has_fragment_skill, false, false,
+    )
+}
+
+pub fn collect_anoint_candidates(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+) -> Vec<AnointCandidate> {
+    collect_anoints_for_mana(state, ctx, false, false)
+}
+
+priv fn tight_mana(tl: sebbuild.poe_types.TimelineReport) -> bool {
+    tl.oom_events > 0i32 || (tl.duration_s > 0.0 && tl.min_mana_pct < 25.0)
+}
+
+priv fn anoints_for_result(
+    state: sebbuild.poe_types.BuildState, ctx: JewelOptContext, res: sebbuild.poe_types.SimResult,
+) -> Vec<AnointCandidate> {
+    let clear = tight_mana(res.clear_timeline) || res.clear_oom_events > 0i32
+    let wave = tight_mana(res.exp_timeline)
+    let tight = ctx.config.is_fast && (clear || wave || tight_mana(res.boss_timeline) || res.boss_oom_events > 0i32)
+        && !is_state_has_blood_magic(state)
+    let kills = (clear && res.clear_timeline.targets_killed > 0i32)
+        || (wave && res.exp_timeline.targets_killed > 0i32)
+    collect_anoints_for_mana(state, ctx, tight, kills)
+}
+
+priv fn collect_anoints_for_mana(
+    state: sebbuild.poe_types.BuildState, ctx: JewelOptContext, tight: bool, kills: bool,
+) -> Vec<AnointCandidate> {
+    let out = Vec.new<AnointCandidate>()
+    let am_idx = match find_amulet_index(state) {
+        .Some(i) => i,
+        .None => return out,
+    }
+    let alloc = collect_all_alloc_with_disc_set(state)
+    let has_attack_anc_boost = state_has_attack_ancestral_boost(state, alloc)
+    let has_equipped_quiver = state_has_equipped_quiver(state)
+    let equipped_wpn_mask = state_equipped_weapon_mask(state)
+    let has_fragment_skill = state_uses_fragment_skill(state)
+    let has_invocation_skill = state_has_invocation_skill(state)
+    let has_frenzy_gen = state_has_frenzy_charge_generator(state, alloc)
+    let has_frenzy_payoff = has_frenzy_gen && state_has_frenzy_payoff(state, alloc)
+    let has_cradle = false
+    for it in state.items {
+        if it.name == "Cradle of Blood" {
+            has_cradle = true
+        }
+    }
+    let nw = match ctx.node_weights {
+        .Some(w) => w.clone(),
+        .None => node_weights_fallback(ctx.csr),
+    }
+
+    let seen = std.Set.new<i32>()
+    let ranked = Vec.new<(f64, AnointCandidate)>()
+    let anoint_nids = ctx.geom.mask_to_raw_ids(ctx.geom.anointable_notable_mask)
+    for nid in anoint_nids {
+        if alloc.contains(nid)
+            || ctx.dead_nodes.contains(nid)
+            || nid == sebbuild.poe_types.BANNED_PASSIVE
+            || is_dead_anoint_notable_for_loadout_full(
+                nid, ctx.csr, ctx.raw_to_idx,
+                has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
+                has_fragment_skill, has_frenzy_gen, has_frenzy_payoff,
+                has_invocation_skill,
+            )
+        {
+            continue
+        }
+        if !seen.insert(nid) { continue }
+        let nm = match ctx.raw_to_idx.lookup(nid) {
+            .Some(idx) => {
+                let cname = ctx.csr.names[idx.to_u64()].clone()
+                if cname != "" { cname } else { "${nid}" }
+            }
+            .None => {
+                match ctx.geom.idx_of(nid) {
+                    .Some(gi) => {
+                        let gname = ctx.geom.names[gi].clone()
+                        if gname != "" { gname } else { "${nid}" }
+                    }
+                    .None => "${nid}",
+                }
+            }
+        }
+        if has_cradle && notable_has_mana_flask_stat(nid, ctx.csr, ctx.raw_to_idx) {
+            continue
+        }
+        let cost = sebbuild.poe_economy.estimate_anoint_cost_div(ctx.econ_db, nm, ctx.stage.tier).div
+        let pr = anoint_prior_score(nid, ctx.csr, ctx.raw_to_idx, nw)
+        ranked.push((-pr, AnointCandidate { raw_id: nid, name: nm, cost_div: cost, prior: pr }))
+    }
+
+    // Always retain the currently equipped anoint for baseline comparison unless dead.
+    let existing_nid = state.items[am_idx].anoint_node
+    let existing_nm = state.items[am_idx].anoint_name.clone()
+    if existing_nid > 0i32
+        && !seen.contains(existing_nid)
+        && !ctx.dead_nodes.contains(existing_nid)
+        && !is_dead_anoint_notable_for_loadout_full(
+            existing_nid, ctx.csr, ctx.raw_to_idx,
+            has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
+            has_fragment_skill, has_frenzy_gen, has_frenzy_payoff,
+            has_invocation_skill,
+        )
+    {
+        let nm = if existing_nm != "" { existing_nm } else { "${existing_nid}" }
+        let cost = sebbuild.poe_economy.estimate_anoint_cost_div(ctx.econ_db, nm, ctx.stage.tier).div
+        let pr = anoint_prior_score(existing_nid, ctx.csr, ctx.raw_to_idx, nw)
+        ranked.push((-pr, AnointCandidate { raw_id: existing_nid, name: nm, cost_div: cost, prior: pr }))
+    }
+
+    ranked.sort_by_key({ x => x.0 })
+    let cap: u64 = if ctx.config.is_fast && ranked.len() > 64u64 { 64u64 } else { ranked.len() }
+    let kept = std.Set.new<i32>()
+    for i in 0u64..cap {
+        kept.insert(ranked[i].1.raw_id)
+        out.push(ranked[i].1.clone())
+    }
+    // Preserve the normal top 64 and try the strongest eligible source per
+    // recovery stat. This only adds probes. The simulator decides the winner.
+    if tight && cap < ranked.len() {
+        // Laviangas_Spirits.txt:59-63 and resolve_stats.blood lav_rate.
+        let passive = false
+        let blocked = has_cradle
+        for it in state.items.view_of() {
+            if it.slot == .ManaFlask1 && it.name == "Lavianga's Spirits" { passive = true }
+            if it.name == "Indigon" { blocked = true }
+        }
+        let budget: Option<f64> = match ctx.stage.budget_cap_div {
+            .Some(limit) => .Some(limit - ctx.base_non_anoint_cost_div), .None => .None,
+        }
+        let best = std.Map.new<u16, (f64, u64)>()
+        for i in 0u64..ranked.len() {
+            if !budget_ok(ranked[i].1.cost_div, budget) { continue }
+            let .Some(idx) = ctx.raw_to_idx.lookup(ranked[i].1.raw_id) else { continue }
+            for j in ctx.csr.stat_off[idx.to_u64()].to_u64()..ctx.csr.stat_off[idx.to_u64() + 1u64].to_u64() {
+                let id = ctx.csr.stat_ids[j]
+                let value = ctx.csr.stat_vals[j]
+                let useful = match id {
+                    sebbuild.poe_types.STAT_MANA_ON_KILL_PCT | sebbuild.poe_types.STAT_MANA_ON_KILL => kills,
+                    sebbuild.poe_types.STAT_INC_MANA_LEECHED | sebbuild.poe_types.STAT_MANA_LEECH_SPEED_PCT => ctx.has_mana_leech_source,
+                    sebbuild.poe_types.STAT_FLASK_MANA_REC_INC | sebbuild.poe_types.STAT_CELESTIAL_CONCOCTION => passive && !blocked,
+                    sebbuild.poe_types.STAT_MANA_REGEN_PCT | sebbuild.poe_types.STAT_COST_EFFICIENCY
+                    | sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY | sebbuild.poe_types.STAT_MANA_COST_EFF
+                    | sebbuild.poe_types.STAT_PHYS_MANA_LEECH | sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH => true,
+                    _ => false,
+                }
+                if !useful || value <= 0.0 { continue }
+                if best.lookup(id) is .Some(old) && old.0 >= value { continue }
+                best.insert(id, (value, i))
+            }
+        }
+        let extra = std.Set.new<u64>()
+        for id in best.keys() {
+            if best.lookup(id) is .Some(choice) { extra.insert(choice.1) }
+        }
+        for i in cap..ranked.len() {
+            if extra.contains(i) && kept.insert(ranked[i].1.raw_id) { out.push(ranked[i].1.clone()) }
+        }
+    }
+    if ctx.config.is_fast && existing_nid > 0i32 && !kept.contains(existing_nid) {
+        for r in ranked {
+            if r.1.raw_id == existing_nid {
+                out.push(r.1.clone())
+                break
+            }
+        }
+    }
+    out
+}
+
+/// Batched variant of `optimize_anoint` evaluating all affordable anoint candidates
+/// in a single `batch_eval_fn` call with deterministic fold order.
+pub fn optimize_anoint_batch(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+    batch_eval_fn: |Vec<sebbuild.poe_types.BuildState>| -> Vec<sebbuild.poe_types.SimResult> from {},
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let base_res = batch_eval_fn([clone_build_state(state)])[0u64].clone()
+    let evals = 1u64
+    if ctx.stage.is_campaign() {
+        return (clone_build_state(state), base_res, evals)
+    }
+    let am_idx = match find_amulet_index(state) {
+        .Some(i) => i,
+        .None => return (clone_build_state(state), base_res, evals),
+    }
+    for ln in state.items[am_idx].unique_lines {
+        if sebbuild.poe_tree_data.contains_sub(sebbuild.poe_tree_data.to_lower_ascii(ln), "cannot be anointed") {
+            return (clone_build_state(state), base_res, evals)
+        }
+    }
+
+    let cands = anoints_for_result(state, ctx, base_res)
+    let min_fun = ctx.stage.min_fun_criteria
+    let best_st = clone_build_state(state)
+    let best_res = base_res.clone()
+    let best_val = eval_build_score(base_res, ctx.stage)
+
+    let anoint_cap_opt: Option<f64> = match ctx.stage.budget_cap_div {
+        .Some(cap) => .Some(cap - ctx.base_non_anoint_cost_div),
+        .None => .None,
+    }
+    let cur_anoint_cost: f64 = if state.items[am_idx].anoint_name != "" {
+        sebbuild.poe_economy.estimate_anoint_cost_div(ctx.econ_db, state.items[am_idx].anoint_name, ctx.stage.tier).div
+    } else {
+        0.0
+    }
+    let best_bud_ok = budget_ok(cur_anoint_cost, anoint_cap_opt)
+    let best_bud_tot = cur_anoint_cost
+
+    // Collect every candidate that could possibly improve over the baseline budget state,
+    // evaluate in one batch, then fold deterministically in exact original order.
+    let pending_cands = Vec.new<(AnointCandidate, bool, sebbuild.poe_types.BuildState)>()
+    for cand in cands {
+        let ok_a = budget_ok(cand.cost_div, anoint_cap_opt)
+        if best_bud_ok && !ok_a {
+            continue
+        }
+        if !best_bud_ok && cand.cost_div > best_bud_tot + 1e-6 {
+            continue
+        }
+        let tr = set_amulet_anoint(state, am_idx, cand.raw_id, cand.name)
+        pending_cands.push((cand.clone(), ok_a, tr))
+    }
+    if pending_cands.is_empty() {
+        return (best_st, best_res.clone(), evals)
+    }
+    let eval_states = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending_cands.len())
+    for pc in pending_cands.view_of() {
+        eval_states.push(clone_build_state(pc.2))
+    }
+    let eval_results = batch_eval_fn(eval_states)
+    evals = evals + pending_cands.len()
+
+    for i in 0u64..pending_cands.len() {
+        let cand = pending_cands[i].0
+        let ok_a = pending_cands[i].1
+        if best_bud_ok && !ok_a {
+            continue
+        }
+        if !best_bud_ok && cand.cost_div > best_bud_tot + 1e-6 {
+            continue
+        }
+        let r = eval_results[i].clone()
+        let val_a = eval_build_score(r, ctx.stage)
+        let cost_improved = (!best_bud_ok) && (r.legal || !best_res.legal) && (ok_a || cand.cost_div < best_bud_tot - 1e-6)
+        if cost_improved
+            || is_result_strictly_better(r, best_res, 1e-5, min_fun)
+            || (r.legal == best_res.legal
+                && r.fun_criteria_met >= best_res.fun_criteria_met
+                && (r.legal || r.legality_errors.len() <= best_res.legality_errors.len())
+                && val_a > best_val + 1e-6)
+        {
+            best_val = val_a
+            best_st = pending_cands[i].2.clone()
+            best_res = r
+            best_bud_ok = ok_a
+            best_bud_tot = cand.cost_div
+        }
+    }
+
+    (best_st, best_res.clone(), evals)
+}
+
+/// Parallel variant of `optimize_anoint` using `std.tasks.par_map_dynamic`.
+pub fn optimize_anoint_par(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+    eval_fn: |sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult from {},
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.tasks.Tasks } {
+    let base_res = eval_fn(clone_build_state(state))
+    let evals = 1u64
+    if ctx.stage.is_campaign() {
+        return (clone_build_state(state), base_res, evals)
+    }
+    let am_idx = match find_amulet_index(state) {
+        .Some(i) => i,
+        .None => return (clone_build_state(state), base_res, evals),
+    }
+    for ln in state.items[am_idx].unique_lines {
+        if sebbuild.poe_tree_data.contains_sub(sebbuild.poe_tree_data.to_lower_ascii(ln), "cannot be anointed") {
+            return (clone_build_state(state), base_res, evals)
+        }
+    }
+    let cands = anoints_for_result(state, ctx, base_res)
+    let min_fun = ctx.stage.min_fun_criteria
+    let best_st = clone_build_state(state)
+    let best_res = base_res.clone()
+    let best_val = eval_build_score(base_res, ctx.stage)
+    let anoint_cap_opt: Option<f64> = match ctx.stage.budget_cap_div {
+        .Some(cap) => .Some(cap - ctx.base_non_anoint_cost_div),
+        .None => .None,
+    }
+    let cur_anoint_cost: f64 = if state.items[am_idx].anoint_name != "" {
+        sebbuild.poe_economy.estimate_anoint_cost_div(ctx.econ_db, state.items[am_idx].anoint_name, ctx.stage.tier).div
+    } else {
+        0.0
+    }
+    let best_bud_ok = budget_ok(cur_anoint_cost, anoint_cap_opt)
+    let best_bud_tot = cur_anoint_cost
+    let pending_cands = Vec.new<(AnointCandidate, bool, sebbuild.poe_types.BuildState)>()
+    for cand in cands {
+        let ok_a = budget_ok(cand.cost_div, anoint_cap_opt)
+        if best_bud_ok && !ok_a { continue }
+        if !best_bud_ok && cand.cost_div > best_bud_tot + 1e-6 { continue }
+        let tr = set_amulet_anoint(state, am_idx, cand.raw_id, cand.name)
+        pending_cands.push((cand.clone(), ok_a, tr))
+    }
+    if pending_cands.is_empty() {
+        return (best_st, best_res.clone(), evals)
+    }
+    let eval_states = Vec.with_capacity<sebbuild.poe_types.BuildState>(pending_cands.len())
+    for pc in pending_cands.view_of() {
+        eval_states.push(clone_build_state(pc.2))
+    }
+    let eval_results = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(eval_states.view_of(), 4u64, eval_fn)
+    evals = evals + pending_cands.len()
+    for i in 0u64..pending_cands.len() {
+        let cand = pending_cands[i].0
+        let ok_a = pending_cands[i].1
+        if best_bud_ok && !ok_a { continue }
+        if !best_bud_ok && cand.cost_div > best_bud_tot + 1e-6 { continue }
+        let r = eval_results[i].clone()
+        let val_a = eval_build_score(r, ctx.stage)
+        let cost_improved = (!best_bud_ok) && (r.legal || !best_res.legal) && (ok_a || cand.cost_div < best_bud_tot - 1e-6)
+        if cost_improved
+            || is_result_strictly_better(r, best_res, 1e-5, min_fun)
+            || (r.legal == best_res.legal
+                && r.fun_criteria_met >= best_res.fun_criteria_met
+                && (r.legal || r.legality_errors.len() <= best_res.legality_errors.len())
+                && val_a > best_val + 1e-6)
+        {
+            best_val = val_a
+            best_st = pending_cands[i].2.clone()
+            best_res = r
+            best_bud_ok = ok_a
+            best_bud_tot = cand.cost_div
+        }
+    }
+    (best_st, best_res.clone(), evals)
+}
+
+pub fn optimize_anoint(
+    state: sebbuild.poe_types.BuildState,
+    ctx: JewelOptContext,
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    optimize_anoint_batch(state, ctx, |states| {
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(states.len())
+        for s in states { out.push(eval_fn(s)) }
+        out
+    })
+}

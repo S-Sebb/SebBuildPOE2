@@ -1,0 +1,232 @@
+// Unit tests for sebbuild.poe_specs.
+namespace sebbuild.poe_specs
+
+test "default 10 stages match canonical PoE2 1.0 budgets and floors" {
+    let stages = make_default_stages(8i32)
+    assert stages.len() == 10u64
+
+    // Campaign passive budgets: 19, 35, 55, 69, 79, 88
+    let exp_pbud = [19i32, 35i32, 55i32, 69i32, 79i32, 88i32, 98i32, 108i32, 118i32, 121i32]
+    let exp_ilvl = [15i32, 31i32, 45i32, 53i32, 60i32, 64i32, 75i32, 82i32, 82i32, 82i32]
+    for i in 0u64..10u64 {
+        assert stages[i].stage_num == (i + 1u64).to_i32()
+        assert stages[i].passive_budget == exp_pbud[i]
+        assert stages[i].ilvl_cap == exp_ilvl[i]
+    }
+
+    assert stages[6u64].budget_cap_div == .Some(5.0)
+    assert stages[7u64].budget_cap_div == .Some(6.0)
+    assert stages[8u64].budget_cap_div == .Some(25.0)
+    assert stages[9u64].budget_cap_div == .Some(sebbuild.poe_types.MIRROR_DIV)
+    for i in 0u64..6u64 { assert !stages[i].allow_lineage }
+    assert stages[6u64].allow_lineage && stages[7u64].allow_lineage
+    assert stages[8u64].allow_lineage && stages[9u64].allow_lineage
+
+    // Boots MS floors: Act 1-2 = 0, Act 3-Mid = 10, Late-Chase = 20
+    assert stages[0u64].min_boots_ms == 0.0
+    assert stages[1u64].min_boots_ms == 0.0
+    assert stages[2u64].min_boots_ms == 10.0
+    assert stages[6u64].min_boots_ms == 10.0
+    assert stages[7u64].min_boots_ms == 10.0
+    assert stages[8u64].min_boots_ms == 20.0
+    assert stages[9u64].min_boots_ms == 20.0
+
+    // Endgame EHP floors: 6000 / 9000 / 15000 / >20000
+    assert stages[6u64].min_pob_ehp == 6000.0
+    assert !stages[6u64].strict_ehp_floor
+    assert stages[7u64].min_pob_ehp == 9000.0
+    assert stages[8u64].min_pob_ehp == 15000.0
+    assert !stages[8u64].strict_ehp_floor
+    assert sebbuild.poe_types.StageSpec.meets_ehp_floor(stages[8u64], 15000.0)
+    assert stages[9u64].min_pob_ehp == 20000.0
+    assert stages[9u64].strict_ehp_floor
+    assert !sebbuild.poe_types.StageSpec.meets_ehp_floor(stages[9u64], 20000.0)
+    assert sebbuild.poe_types.StageSpec.meets_ehp_floor(stages[9u64], 20000.1)
+
+    // Chaos res, rarity, stage budget floors
+    assert stages[8u64].min_chaos_res_pct == 30.0
+    assert stages[9u64].min_chaos_res_pct == 50.0
+    assert stages[8u64].min_item_rarity == 30.0
+    assert stages[9u64].min_item_rarity == 100.0
+    assert stages[8u64].stage_budget_floor_s == 90.0
+    assert stages[9u64].stage_budget_floor_s == 125.0
+    assert !stages[8u64].allow_corrupt_gem_21
+    assert stages[9u64].allow_corrupt_gem_21
+
+    // Respec limits
+    assert stages[0u64].max_respec_from_prev is .None
+    assert stages[1u64].max_respec_from_prev == .Some(0i32)
+    assert stages[5u64].max_respec_from_prev == .Some(0i32)
+    assert stages[6u64].max_respec_from_prev is .None
+    assert stages[7u64].max_respec_from_prev == .Some(10i32)
+    assert stages[8u64].max_respec_from_prev == .Some(10i32)
+    assert stages[9u64].max_respec_from_prev is .None
+
+    // Override early_asc_pts
+    let custom_early = make_default_stages(6i32)
+    assert custom_early[6u64].asc_pts == 6i32
+}
+
+test "chayula_dagger and maa_sword specs have 10 stages and proper restrictions" {
+    let ch = chayula_dagger_spec()
+    assert ch.build_id == "chayula_dagger"
+    assert ch.class_name == "Monk"
+    assert ch.tree_root == 44683i32
+    assert ch.export_locale == .En
+    assert ch.stages.len() == 10u64
+    assert ch.stages[0u64].banned_clear_skills[0u64] == "Shadow Assault"
+    assert ch.stages[9u64].banned_clear_skills[0u64] == "Shadow Assault"
+    for i in 0u64..ch.stages.len() {
+        let stage = ch.stages[i]
+        assert stage.banned_clear_skills == ["Shadow Assault", "Dagger Stab"]
+        assert stage.banned_boss_skills.is_empty()
+        assert stage.allowed_boss_skills.is_empty()
+        if i < 6u64 {
+            assert stage.allowed_clear_skills.len() == 1u64
+            assert stage.allowed_clear_skills[0u64] == "Blade of Night"
+        } else {
+            assert stage.allowed_clear_skills.is_empty()
+        }
+    }
+
+    let maa = maa_sword_spec()
+    assert maa.build_id == "maa_sword"
+    assert maa.class_name == "Duelist"
+    assert maa.tree_root == 50986i32
+    assert maa.export_locale == .ZhTw
+    assert maa.stages.len() == 10u64
+    assert maa.stages[0u64].allowed_clear_skills.len() == 0u64
+    assert maa.stages[1u64].allowed_clear_skills[0u64] == "Cyclone"
+    assert maa.stages[7u64].allowed_clear_skills[0u64] == "Cyclone"
+    assert maa.stages[8u64].allowed_clear_skills.len() == 2u64
+    assert maa.stages[8u64].allowed_clear_skills[0u64] == "Eviscerate"
+    assert maa.stages[8u64].allowed_clear_skills[1u64] == "Infernal Step"
+    assert maa.stages[9u64].allowed_clear_skills.len() == 2u64
+    assert maa.stages[9u64].allowed_clear_skills[0u64] == "Eviscerate"
+    assert maa.stages[9u64].allowed_clear_skills[1u64] == "Infernal Step"
+    for stage in maa.stages.view_of() {
+        if stage.stage_num <= 8i32 {
+            assert stage.allowed_boss_skills.is_empty()
+        } else {
+            assert stage.allowed_boss_skills.len() == 1u64
+            assert stage.allowed_boss_skills[0u64] == "Eviscerate"
+        }
+    }
+
+    let ids = all_build_spec_ids()
+    assert ids.len() == 2u64
+    assert get_build_spec("CHAYULA_DAGGER") is .Some(_)
+    assert get_build_spec("maa_sword") is .Some(_)
+    assert get_build_spec("nonexistent") is .None
+
+    let st9 = find_stage_by_num(maa, 9i32)
+    assert st9 is .Some(_)
+    let st_chase = find_stage_by_name(ch, "CHASE")
+    assert st_chase is .Some(_)
+}
+
+test "build_ring_pair_group kalandra reflection and limit masks" {
+    let r1 = Vec.new<MmkpCandidate>()
+    r1.push(MmkpCandidate {
+        cand_id: "RareRing",
+        group_idx: 0i32,
+        value: 100.0,
+        cost: 10.0,
+        resources: [-20.0, 5.0],
+        limit_mask: 1u64,
+        payload_a: 0i32,
+        payload_b: -1i32,
+    })
+    r1.push(MmkpCandidate {
+        cand_id: "Kalandra",
+        group_idx: 0i32,
+        value: 0.0,
+        cost: 25.0,
+        resources: [0.0, 0.0],
+        limit_mask: 2u64,
+        payload_a: 1i32,
+        payload_b: -1i32,
+    })
+    let r2 = Vec.new<MmkpCandidate>()
+    r2.push(MmkpCandidate {
+        cand_id: "RareRingDupLimit",
+        group_idx: 1i32,
+        value: 50.0,
+        cost: 5.0,
+        resources: [-10.0, 2.0],
+        limit_mask: 1u64,
+        payload_a: 0i32,
+        payload_b: -1i32,
+    })
+    r2.push(MmkpCandidate {
+        cand_id: "Kalandra2",
+        group_idx: 1i32,
+        value: 0.0,
+        cost: 25.0,
+        resources: [0.0, 0.0],
+        limit_mask: 4u64,
+        payload_a: 1i32,
+        payload_b: -1i32,
+    })
+    let paired = build_ring_pair_group(r1, r2, [false, true], [false, true], 1i32)
+    // Legal pairs:
+    // - (RareRing, RareRingDupLimit): EXCLUDED by overlapping limit_mask=1
+    // - (RareRing, Kalandra2): INCLUDED, reflected dim0 => 2*-20=-40, dim1 summed => 5+0=5, val=200, cost=35
+    // - (Kalandra, RareRingDupLimit): INCLUDED, reflected dim0 => 2*-10=-20, dim1 summed => 0+2=2, val=100, cost=30
+    // - (Kalandra, Kalandra2): EXCLUDED double-Kalandra
+    assert paired.len() == 2u64
+    assert paired[0u64].cand_id == "RareRing+Kalandra2"
+    assert paired[0u64].value == 200.0
+    assert paired[0u64].cost == 35.0
+    assert paired[0u64].resources[0u64] == -40.0
+    assert paired[0u64].resources[1u64] == 5.0
+    assert paired[0u64].limit_mask == 5u64
+    assert paired[1u64].cand_id == "Kalandra+RareRingDupLimit"
+    assert paired[1u64].value == 100.0
+    assert paired[1u64].cost == 30.0
+    assert paired[1u64].resources[0u64] == -20.0
+    assert paired[1u64].resources[1u64] == 2.0
+}
+
+test "solve_mmkp_mheu_native and solve_mmkp_topk_native solve constrained instance" {
+    let g0 = Vec.new<MmkpCandidate>()
+    g0.push(MmkpCandidate { cand_id: "a0", group_idx: 0i32, value: 10.0, cost: 2.0, resources: [3.0], limit_mask: 0u64, payload_a: 0i32, payload_b: -1i32 })
+    g0.push(MmkpCandidate { cand_id: "a1", group_idx: 0i32, value: 30.0, cost: 8.0, resources: [6.0], limit_mask: 1u64, payload_a: 1i32, payload_b: -1i32 })
+
+    let g1 = Vec.new<MmkpCandidate>()
+    g1.push(MmkpCandidate { cand_id: "b0", group_idx: 1i32, value: 20.0, cost: 4.0, resources: [4.0], limit_mask: 0u64, payload_a: 0i32, payload_b: -1i32 })
+    g1.push(MmkpCandidate { cand_id: "b1", group_idx: 1i32, value: 40.0, cost: 5.0, resources: [5.0], limit_mask: 1u64, payload_a: 1i32, payload_b: -1i32 })
+
+    let groups = Vec.new<Vec<MmkpCandidate>>()
+    groups.push(g0)
+    groups.push(g1)
+
+    let mheu = solve_mmkp_mheu_native(groups, [10.0], true, 12.0, 100i32)
+    match mheu {
+        .Some(sol) => {
+            assert sol.feasible
+            // (a0, b1) gives value=50, cost=7, res=8 (conflict-free)
+            assert sol.value == 50.0
+            assert sol.indices[0u64] == 0i32
+            assert sol.indices[1u64] == 1i32
+        },
+        .None => assert false,
+    }
+
+    let topk = solve_mmkp_topk_native(groups, [10.0], true, 12.0, 3i32, 1i32, 10000i32)
+    assert topk.len() >= 2u64
+    assert topk[0u64].value == 50.0
+    assert topk[1u64].value == 50.0 || topk[1u64].value == 30.0
+}
+
+test "EHP alone does not pass a stage when one Physical hit is too large" {
+    let stages = default_stages()
+    let want = [0.0f64, 0.0, 0.0, 0.0, 0.0, 0.0, 2000.0, 2500.0, 4500.0, 6500.0]
+    for i in 0u64..stages.len() { assert stages[i].min_phys_hit == want[i] }
+    let late = stages[8u64]
+    assert !late.hit_as_ehp(4500.0).is_finite()
+    // Half of the hit counts like half of the EHP the stage asks for, and more hit is always better.
+    assert std.f64.abs(late.hit_as_ehp(2250.0) - 7500.0) < 1e-6
+    assert late.hit_as_ehp(2250.0) < late.hit_as_ehp(4499.0) && late.hit_as_ehp(4499.0) < late.min_pob_ehp
+    assert !stages[0u64].hit_as_ehp(1.0).is_finite()
+}

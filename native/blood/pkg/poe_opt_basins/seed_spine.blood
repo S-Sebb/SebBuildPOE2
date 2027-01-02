@@ -1,0 +1,583 @@
+// Stage selection parsing, initial legal seed state creation, and Act 6 + Early
+// campaign target spine lookahead weights.
+namespace sebbuild.poe_opt_basins
+
+// ---------------------------------------------------------------------------
+// Stage selection CSV parser (`--stages`)
+// ---------------------------------------------------------------------------
+
+priv fn vec_has_i32_s(xs: [i32], v: i32) -> bool {
+    for x in xs {
+        if x == v {
+            return true
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// Initial legal seed state creation (`make_seed_state`)
+// ---------------------------------------------------------------------------
+pub struct SeedStateResult {
+    pub state: sebbuild.poe_types.BuildState,
+    pub selected_archetype: str,
+    pub weapon_style: str,
+    pub ci_es_mode: bool,
+    pub dual_wield: bool,
+}
+
+priv fn is_bejewelled_base_name(base_name: str) -> bool {
+    // Priority-1 PoE2 1.0 (`data/poe2db_1.0/Bejewelled.txt:38`,
+    // `data/poe2db_1.0/Two_Hand_Swords.txt:227-351`): Bejewelled items have 0 augment sockets.
+    let k = sebbuild.poe_types.norm_key(base_name)
+    k == "twilight longsword"
+        || k == "montante"
+        || k == "ornate longsword"
+        || k == "primordial blade"
+}
+
+priv fn is_bejewelled_base_def(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    if is_bejewelled_base_name(b.base_name) {
+        return true
+    }
+    for ln in b.implicit_lines.view_of() {
+        if std.text.contains(sebbuild.poe_types.norm_key(ln), "bejewelled") {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_bejewelled_base_in_catalog(
+    cat: sebbuild.poe_catalog.Catalog,
+    base: sebbuild.poe_types.BaseItemDef,
+) -> bool {
+    if is_bejewelled_base_def(base) {
+        return true
+    }
+    if cat.base_id_by_name.lookup(base.base_name) is .Some(idx) {
+        let i = idx.to_u64()
+        if i < cat.bases.len() && is_bejewelled_base_def(cat.bases[i]) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn default_socket_count_for_base(
+    slot: sebbuild.poe_types.ItemSlot,
+    b: sebbuild.poe_types.BaseItemDef,
+) -> i32 {
+    if is_bejewelled_base_def(b) {
+        return 0i32
+    }
+    match slot {
+        .Body => 2i32,
+        .Weapon1 | .Weapon2 => 2i32,
+        .Helmet | .Gloves | .Boots => 1i32,
+        _ => 0i32,
+    }
+}
+
+priv fn make_base_item_shell(
+    slot: sebbuild.poe_types.ItemSlot,
+    b: sebbuild.poe_types.BaseItemDef,
+    stage: sebbuild.poe_types.StageSpec,
+    label: str,
+) -> sebbuild.poe_types.LiteralItem {
+    let q = if stage.tier == .Campaign { 0i32 } else { 20i32 }
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: .Rare,
+        name: label.clone(),
+        base_name: b.base_name.clone(),
+        base_id: b.id,
+        unique_id: -1i32,
+        ilvl: stage.ilvl_cap,
+        quality: q,
+        socket_count: default_socket_count_for_base(slot, b),
+        local: sebbuild.poe_types.LocalItemStats {
+            phys_min: b.phys_min,
+            phys_max: b.phys_max,
+            fire_min: b.fire_min,
+            fire_max: b.fire_max,
+            cold_min: b.cold_min,
+            cold_max: b.cold_max,
+            light_min: b.light_min,
+            light_max: b.light_max,
+            chaos_min: b.chaos_min,
+            chaos_max: b.chaos_max,
+            aps: b.base_aps,
+            crit_pct: b.base_crit,
+            armour: b.base_armour,
+            evasion: b.base_evasion,
+            es: b.base_es,
+            block_pct: b.base_block,
+            ms_pen: b.base_ms_pen,
+        },
+        req_lv: b.req_lv,
+        req_str: b.req_str,
+        req_dex: b.req_dex,
+        req_int: b.req_int,
+    }
+}
+
+priv fn make_armour_shell_for_slot(
+    cat: sebbuild.poe_catalog.Catalog,
+    slot: sebbuild.poe_types.ItemSlot,
+    slot_key: str,
+    arch: str,
+    stage: sebbuild.poe_types.StageSpec,
+    label: str,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let bases = sebbuild.poe_catalog.legal_armour_bases(cat, slot_key, arch, stage.ilvl_cap)
+    if bases.len() == 0u64 {
+        return .None
+    }
+    .Some(make_base_item_shell(slot, bases[0u64], stage, label))
+}
+
+priv fn infer_prev_weapon_style(
+    prev_w1: Option<sebbuild.poe_types.LiteralItem>,
+    stage: sebbuild.poe_types.StageSpec,
+) -> str {
+    let is_high = stage.tier == .Late || stage.tier == .Chase
+    if !is_high {
+        return "phys_crit"
+    }
+    let .Some(w) = prev_w1 else {
+        return "phys_crit"
+    }
+    let pdps: f64 = (w.local.phys_min + w.local.phys_max) * 0.5 * w.local.aps
+    let edps: f64 = (
+        w.local.fire_min + w.local.fire_max
+        + w.local.cold_min + w.local.cold_max
+        + w.local.light_min + w.local.light_max
+    ) * 0.5 * w.local.aps
+    if edps > pdps { "tri_ele_crit" } else { "phys_crit" }
+}
+
+priv fn is_dw_equipped(cat: sebbuild.poe_catalog.Catalog, state: sebbuild.poe_types.BuildState) -> bool {
+    let .Some(w1) = find_item_in_slot(state, .Weapon1) else { return false }
+    let .Some(oh1) = find_item_in_slot(state, .Offhand1) else { return false }
+    let w1_cls = item_weapon_class(cat, w1)
+    let oh1_cls = item_weapon_class(cat, oh1)
+    is_one_hand_weapon_class(w1_cls) && is_one_hand_weapon_class(oh1_cls)
+}
+
+priv fn is_free_asc_node(nid: i32) -> bool {
+    // Datamined PoE2 1.0.0 non-paid ascendancy nodes from `data/reference/tree-1.0.0.json`:
+    // 36 `isAscendancyStart` roots, 10 `isFree` grants, and 5 `isMultipleChoiceOption` nodes.
+    // Matches `poe_opt_tree_rules.paid_ascendancy_point_count`.
+    match nid {
+        // isAscendancyStart (36)
+        74i32 | 950i32 | 1583i32 | 5162i32 | 5852i32 | 7120i32 | 8305i32 | 9994i32 | 10889i32
+        | 11495i32 | 16732i32 | 22147i32 | 23710i32 | 24665i32 | 26353i32 | 28429i32 | 32534i32
+        | 32699i32 | 33812i32 | 35535i32 | 35715i32 | 36252i32 | 36365i32 | 39383i32 | 40721i32
+        | 41736i32 | 42761i32 | 45406i32 | 46990i32 | 50198i32 | 51916i32 | 54579i32 | 55536i32
+        | 59822i32 | 62386i32 | 63493i32
+        // isFree (10)
+        | 8415i32 | 8478i32 | 9988i32 | 13437i32 | 18262i32 | 18378i32 | 28254i32 | 32805i32
+        | 46444i32 | 49122i32
+        // isMultipleChoiceOption (5)
+        | 37i32 | 1718i32 | 12795i32 | 49874i32 | 57253i32 => true,
+        _ => false,
+    }
+}
+
+priv fn paid_asc_count_approx(asc_nodes: [i32]) -> i32 {
+    // Only unique non-root, non-free ascendancy nodes count against `stage.asc_pts`.
+    let seen = Vec.new<i32>()
+    let paid = 0i32
+    for nid in asc_nodes {
+        if vec_has_i32_s(seen.view_of(), nid) {
+            continue
+        }
+        seen.push(nid)
+        if !is_free_asc_node(nid) {
+            paid = paid + 1i32
+        }
+    }
+    paid
+}
+
+priv fn is_weapon_mastery_node_id(nid: i32) -> bool {
+    // Verified against `data/reference/tree-1.0.0.json`: the 7 `isFree: true`
+    // Weapon Mastery children of `Manifold Master` (50042).
+    match nid {
+        8478i32 | 13437i32 | 18262i32 | 18378i32 | 32805i32 | 46444i32 | 49122i32 => true,
+        _ => false,
+    }
+}
+
+priv fn slice_has_weapon_mastery(xs: [i32]) -> bool {
+    for nid in xs {
+        if is_weapon_mastery_node_id(nid) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn asc_bonus_passive_points(asc_nodes: [i32]) -> i32 {
+    // Verified against `data/reference/tree-1.0.0.json` `grantedPassivePoints` across unique
+    // allocated ascendancy nodes (mirrors `poe_opt_tree_rules.eff_passive_budget_raw`).
+    let seen = Vec.new<i32>()
+    let bonus = 0i32
+    for nid in asc_nodes {
+        if vec_has_i32_s(seen.view_of(), nid) {
+            continue
+        }
+        seen.push(nid)
+        let grant = match nid {
+            57253i32 | 12795i32 => 4i32,
+            11335i32 | 47190i32 | 34463i32 | 12183i32 | 36676i32 => 1i32,
+            _ => 0i32,
+        }
+        bonus = bonus + grant
+    }
+    bonus
+}
+
+priv fn trim_ws_nodes_to_budget(
+    base_nodes: [i32],
+    ws_nodes: [i32],
+    avail_paid: u64,
+    allow_free_wm: bool,
+) -> Vec<i32> {
+    // Keeps at most 1 free Weapon Mastery (when Manifold Master 50042 is allocated and no WM
+    // already occupies that free slot in `asc_nodes`) plus up to `avail_paid` unique paid nodes,
+    // trimming only excess trailing/leaf paid nodes instead of wiping the whole weapon-set slice.
+    let kept = Vec.with_capacity<i32>(ws_nodes.len())
+    let paid_used = 0u64
+    let free_wm_used = false
+    for nid in ws_nodes {
+        if vec_has_i32_s(kept.view_of(), nid) {
+            continue
+        }
+        if vec_has_i32_s(base_nodes, nid) {
+            kept.push(nid)
+            continue
+        }
+        if allow_free_wm && !free_wm_used && is_weapon_mastery_node_id(nid) {
+            free_wm_used = true
+            kept.push(nid)
+            continue
+        }
+        if paid_used < avail_paid {
+            paid_used = paid_used + 1u64
+            kept.push(nid)
+        }
+    }
+    kept
+}
+
+priv fn state_has_any_passive_node(state: sebbuild.poe_types.BuildState, nid: i32) -> bool {
+    state_has_node(state.shared_nodes.view_of(), nid)
+        || state_has_node(state.ws1_nodes.view_of(), nid)
+        || state_has_node(state.ws2_nodes.view_of(), nid)
+        || state_has_node(state.ws3_nodes.view_of(), nid)
+        || state_has_node(state.disconnected_nodes.view_of(), nid)
+}
+
+priv fn clone_build_state_for_seed(
+    src: sebbuild.poe_types.BuildState,
+    build_id: str,
+    stage_num: i32,
+    stage_name: str,
+    char_lv: i32,
+    class_name: str,
+    ascendancy: str,
+    items: Vec<sebbuild.poe_types.LiteralItem>,
+    skills: Vec<sebbuild.poe_types.EquippedSkill>,
+) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: build_id.clone(),
+        stage_num: stage_num,
+        stage_name: stage_name.clone(),
+        char_lv: char_lv,
+        class_name: class_name.clone(),
+        ascendancy: ascendancy.clone(),
+        shared_nodes: src.shared_nodes.clone(),
+        ws1_nodes: src.ws1_nodes.clone(),
+        ws2_nodes: src.ws2_nodes.clone(),
+        ws3_nodes: src.ws3_nodes.clone(),
+        asc_nodes: src.asc_nodes.clone(),
+        disconnected_nodes: src.disconnected_nodes.clone(),
+        travel_attrs: src.travel_attrs.clone(),
+        items: items.clone(),
+        skills: skills.clone(),
+        jewels: src.jewels.clone(),
+        campaign_choices: src.campaign_choices,
+        primary_boss_skill: src.primary_boss_skill.clone(),
+        primary_clear_skill: src.primary_clear_skill.clone(),
+        lucid_dreaming_color: src.lucid_dreaming_color.clone(),
+        threads_of_chaos_ele: src.threads_of_chaos_ele.clone(),
+        assume_surrounded: src.assume_surrounded,
+        asc_choices: src.asc_choices.clone(),
+    }
+}
+
+priv fn carried_item_fits(stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem) -> bool {
+    let price_ok = match stage.budget_cap_div { .Some(cap) => it.cost_div <= cap, .None => true }
+    price_ok && it.req_lv <= stage.char_lv
+}
+
+/// Construct an initial legal `BuildState` seed for `stage`, carrying forward valid
+/// archetype, CI mode, build-defining unique rings/helms, ascendancy, passives, jewels,
+/// and campaign choices from `prev_result` without violating stage caps.
+pub fn make_seed_state(
+    cat: sebbuild.poe_catalog.Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_result: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+) -> Option<SeedStateResult> {
+    let _ = cfg
+    let weaps = sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage)
+    if weaps.len() == 0u64 {
+        return .None
+    }
+
+    let arch = if spec.default_armour_archetype.len() > 0u64 {
+        spec.default_armour_archetype.clone()
+    } else {
+        "ev_es"
+    }
+    let prev_w1: Option<sebbuild.poe_types.LiteralItem> = .None
+    let seed_dw = spec.always_dual_wields()
+    let seed_ci = stage.required_keystones.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION)
+    let seed_wbase = weaps[0u64].clone()
+    let seed_asc = ""
+    let carry_ring2: Option<sebbuild.poe_types.LiteralItem> = .None
+    let carry_helm: Option<sebbuild.poe_types.LiteralItem> = .None
+    let anoint_node = 0i32
+    let anoint_name = ""
+
+    if prev_result is .Some(prev) {
+        let ps = prev.state
+        prev_w1 = find_item_in_slot(ps, .Weapon1)
+        seed_dw = spec.dual_wield_allowed && (seed_dw || is_dw_equipped(cat, ps)) && !is_two_hand_weapon_class(seed_wbase.item_class)
+        seed_ci = seed_ci || state_is_ci(ps)
+
+        // Respec-locked weapon class continuity from previous stage
+        if stage.max_respec_from_prev is .Some(_) {
+            if prev_w1 is .Some(pw1) {
+                let prev_cls = item_weapon_class(cat, pw1)
+                if prev_cls.len() > 0u64 && prev_cls != seed_wbase.item_class {
+                    for i in 0u64..weaps.len() {
+                        if weaps[i].item_class == prev_cls {
+                            seed_wbase = weaps[i].clone()
+                            seed_dw = spec.dual_wield_allowed
+                                && (spec.always_dual_wields() || is_dw_equipped(cat, ps))
+                                && !is_two_hand_weapon_class(seed_wbase.item_class)
+                            break
+                        }
+                    }
+                }
+            }
+        }
+
+        // Carry forward legal ele-to-chaos Ring2 and surrounded Helmet
+        if find_item_in_slot(ps, .Ring2) is .Some(r2) {
+            if r2.rarity == .Unique
+                && item_stat_val(r2, sebbuild.poe_types.STAT_ELE_TO_CHAOS_100) >= 1.0
+                && carried_item_fits(stage, r2)
+            {
+                carry_ring2 = .Some(r2.clone())
+            }
+        }
+        if find_item_in_slot(ps, .Helmet) is .Some(h1) {
+            if h1.rarity == .Unique
+                && item_stat_val(h1, sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) >= 1.0
+                && carried_item_fits(stage, h1)
+            {
+                carry_helm = .Some(h1.clone())
+            }
+        }
+        if find_item_in_slot(ps, .Amulet) is .Some(am) {
+            anoint_node = am.anoint_node
+            anoint_name = am.anoint_name.clone()
+        }
+
+        // Carry forward ascendancy if stage grants ascendancy points
+        if stage.asc_pts > 0i32 && ps.ascendancy.len() > 0u64 {
+            seed_asc = ps.ascendancy.clone()
+        }
+    }
+
+    if seed_asc.len() == 0u64 && stage.asc_pts > 0i32 && spec.allowed_ascendancies.len() > 0u64 {
+        seed_asc = spec.allowed_ascendancies[0u64].clone()
+    }
+
+    let seed_wstyle = infer_prev_weapon_style(prev_w1, stage)
+    let item_arch = if seed_ci && !arch.contains("es") { "ev_es" } else { arch.clone() }
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    items.push(make_base_item_shell(.Weapon1, seed_wbase, stage, "Seed Weapon 1"))
+    if seed_dw {
+        items.push(make_base_item_shell(.Offhand1, seed_wbase, stage, "Seed Offhand 1"))
+    }
+    if make_armour_shell_for_slot(cat, .Body, "Body", item_arch, stage, "Seed Body Armour") is .Some(it) {
+        items.push(it)
+    }
+    if carry_helm is .Some(ch) {
+        items.push(ch)
+    } else if make_armour_shell_for_slot(cat, .Helmet, "Helmet", item_arch, stage, "Seed Helmet") is .Some(it) {
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Gloves, "Gloves", item_arch, stage, "Seed Gloves") is .Some(it) {
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Boots, "Boots", item_arch, stage, "Seed Boots") is .Some(it) {
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Amulet, "Amulet", "any", stage, "Seed Amulet") is .Some(it) {
+        it.anoint_node = anoint_node
+        it.anoint_name = anoint_name
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Ring1, "Ring1", "any", stage, "Seed Ring 1") is .Some(it) {
+        items.push(it)
+    }
+    if carry_ring2 is .Some(cr2) {
+        items.push(cr2)
+    } else if make_armour_shell_for_slot(cat, .Ring2, "Ring2", "any", stage, "Seed Ring 2") is .Some(it) {
+        items.push(it)
+    }
+    if make_armour_shell_for_slot(cat, .Belt, "Belt", "any", stage, "Seed Belt") is .Some(it) {
+        items.push(it)
+    }
+
+    let state = match prev_result {
+        .Some(prev) => {
+            let ps = prev.state
+            let carried = clone_build_state_for_seed(
+                ps,
+                spec.build_id,
+                stage.stage_num,
+                stage.name,
+                stage.char_lv,
+                spec.class_name,
+                seed_asc,
+                items,
+                [],
+            )
+            // Prune illegal ascendancy allocations (and dependent asc_choices)
+            if stage.asc_pts <= 0i32
+                || ps.ascendancy.len() == 0u64
+                || paid_asc_count_approx(carried.asc_nodes.view_of()) > stage.asc_pts
+            {
+                carried.asc_nodes = []
+                carried.asc_choices = []
+            }
+            // Prune over-budget passive allocations while honoring ascendancy bonus passive points
+            // and free `Manifold Master` (50042) Weapon Masteries (at most 1 free WM per WS across
+            // `asc_nodes` + `ws_k_nodes`). Trim only excess trailing paid leaf nodes on a WS instead
+            // of wiping the entire weapon-set slice.
+            let base_budget_i32 = if stage.passive_budget > 0i32 { stage.passive_budget } else { 0i32 }
+            let bonus_pts_i32 = if base_budget_i32 > 0i32 {
+                asc_bonus_passive_points(carried.asc_nodes.view_of())
+            } else {
+                0i32
+            }
+            let eff_budget = (base_budget_i32 + bonus_pts_i32).to_u64()
+            if carried.shared_nodes.len() > eff_budget {
+                carried.shared_nodes = []
+                carried.ws1_nodes = []
+                carried.ws2_nodes = []
+                carried.ws3_nodes = []
+                carried.disconnected_nodes = []
+            } else {
+                if carried.shared_nodes.len() + carried.disconnected_nodes.len() > eff_budget {
+                    carried.disconnected_nodes = []
+                }
+                let base_nodes = Vec.with_capacity<i32>(
+                    carried.shared_nodes.len() + carried.disconnected_nodes.len(),
+                )
+                for nid in carried.shared_nodes.view_of() {
+                    if !vec_has_i32_s(base_nodes.view_of(), nid) {
+                        base_nodes.push(nid)
+                    }
+                }
+                for nid in carried.disconnected_nodes.view_of() {
+                    if !vec_has_i32_s(base_nodes.view_of(), nid) {
+                        base_nodes.push(nid)
+                    }
+                }
+                let base_len = base_nodes.len()
+                let avail_for_ws = if eff_budget > base_len { eff_budget - base_len } else { 0u64 }
+                let has_mm = vec_has_i32_s(
+                    carried.asc_nodes.view_of(),
+                    sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER,
+                )
+                let shared_has_wm = has_mm && slice_has_weapon_mastery(carried.asc_nodes.view_of())
+                let allow_ws_free_wm = has_mm && !shared_has_wm
+                carried.ws1_nodes = trim_ws_nodes_to_budget(
+                    base_nodes.view_of(),
+                    carried.ws1_nodes.view_of(),
+                    avail_for_ws,
+                    allow_ws_free_wm,
+                )
+                carried.ws2_nodes = trim_ws_nodes_to_budget(
+                    base_nodes.view_of(),
+                    carried.ws2_nodes.view_of(),
+                    avail_for_ws,
+                    allow_ws_free_wm,
+                )
+                carried.ws3_nodes = trim_ws_nodes_to_budget(
+                    base_nodes.view_of(),
+                    carried.ws3_nodes.view_of(),
+                    avail_for_ws,
+                    allow_ws_free_wm,
+                )
+            }
+            // Keep travel_attrs and jewels belonging to ANY kept passive node across
+            // shared/ws1/ws2/ws3/disconnected.
+            let kept_travel = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+            for i in 0u64..carried.travel_attrs.len() {
+                let ta = carried.travel_attrs[i]
+                if state_has_any_passive_node(carried, ta.0) {
+                    kept_travel.push(ta)
+                }
+            }
+            carried.travel_attrs = kept_travel
+            let kept_jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+            for i in 0u64..carried.jewels.len() {
+                let jw = carried.jewels[i]
+                if state_has_any_passive_node(carried, jw.socket_nid) {
+                    kept_jewels.push(jw.clone())
+                }
+            }
+            carried.jewels = kept_jewels
+            carried
+        },
+        .None => sebbuild.poe_types.BuildState {
+            build_id: spec.build_id.clone(),
+            stage_num: stage.stage_num,
+            stage_name: stage.name.clone(),
+            char_lv: stage.char_lv,
+            class_name: spec.class_name.clone(),
+            ascendancy: seed_asc,
+            shared_nodes: [],
+            ws1_nodes: [],
+            ws2_nodes: [],
+            ws3_nodes: [],
+            asc_nodes: [],
+            disconnected_nodes: [],
+            travel_attrs: [],
+            items: items,
+            skills: [],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "",
+            primary_clear_skill: "",
+        },
+    }
+    .Some(SeedStateResult {
+        state: state,
+        selected_archetype: item_arch,
+        weapon_style: seed_wstyle,
+        ci_es_mode: seed_ci,
+        dual_wield: seed_dw,
+    })
+}

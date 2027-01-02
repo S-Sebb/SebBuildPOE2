@@ -1,0 +1,2697 @@
+// Comprehensive integration and unit tests for sebbuild.poe_gems.
+// Loads real data/poe2db_1.0/ and verifies:
+//   - 662 supports, 90 Lineage, 88 obtainable Lineage, 11 DNT excluded
+//   - 130 active/spirit/meta skills with level tables, skill types, and Supported By bitsets
+//   - W06 Bug #1: reservation_multiplier_pct defaults to 100 when omitted/null
+//   - W14 Bug #1: support_additional_fissures_damage_+%_final routes to global more_damage
+//   - Exact unit conversions (ms->s, per_min->per_s, dm->m, permyriad->pct)
+//   - Stoicism 20% cap, Adhesive Grenades II 10%/s cap 40%, Double Barrel reload inversion
+//   - Canonical sorted family_ids: [u16; 2] across all 400 unique gemFamily IDs
+//   - zh_tw_dictionary_1.0.json lookups (supports, lineage_supports, granted_skills)
+//   - O(1) bitset compatibility (Shadow Assault, Cyclone, Eviscerate, Herald of Chayula)
+//   - Family conflict bitset [u64; 7], Lineage Limit-1, fixed-point add_skill_types pass
+namespace sebbuild.poe_gems
+
+fn path_exists(p: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(p)? } catch { std.sys.IoError { .. } => false }
+}
+
+fn find_poe2db_dir() -> str needs { std.sys.Fs } {
+    if path_exists("../../data/poe2db_1.0/supports_1.0.1.json") {
+        return "../../data/poe2db_1.0"
+    }
+    if path_exists("../../../data/poe2db_1.0/supports_1.0.1.json") {
+        return "../../../data/poe2db_1.0"
+    }
+    if path_exists("data/poe2db_1.0/supports_1.0.1.json") {
+        return "data/poe2db_1.0"
+    }
+    "../../data/poe2db_1.0"
+}
+
+fn approx_eq(a: f64, b: f64, eps: f64) -> bool {
+    let d: f64 = a - b
+    let ad: f64 = if d < 0.0 { 0.0 - d } else { d }
+    ad <= eps
+}
+
+test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Supports & Lineage counts
+    assert db.supports.len() == 662u64
+    assert db.lineage_count == 90u64
+    assert db.obtainable_lineage_count == 88u64
+    assert db.lineage_json_count == 90u64
+    assert db.dnt_excluded_count == 11u64
+
+    // Active / spirit / meta skills (all .txt + Wave 2A/2B GGPK supplemental & granted skills)
+    assert db.skills.len() == 445u64
+
+    // Families & SkillTypes fit in fixed bitsets
+    assert db.families.len() == 400u64
+    assert db.families.len() <= FAM_BITSET_CAP
+    assert db.skill_types.len() <= 256u64
+    assert db.skill_types.len() > 150u64
+
+    // Excluded unobtainable Lineage supports
+    let bb_id = get_support_by_name(db, "Brutus' Brain") ?? 65535u16
+    assert bb_id != 65535u16
+    assert db.supports[bb_id.to_u64()].is_lineage
+    assert !db.supports[bb_id.to_u64()].obtainable_in_101
+
+    let cb_id = get_support_by_name(db, "Catha's Brilliance") ?? 65535u16
+    assert cb_id != 65535u16
+    assert db.supports[cb_id.to_u64()].is_lineage
+    assert !db.supports[cb_id.to_u64()].obtainable_in_101
+
+    // Metadata ID index lookup
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah_meta = db.supports[ah_id.to_u64()].metadata_id.clone()
+    let ah_by_mid = get_support_by_meta_id(db, ah_meta) ?? 65535u16
+    assert ah_by_mid == ah_id
+
+    // zh_TW dictionary lookups
+    assert db.zh_tw_supports.len() >= 570u64
+    assert db.zh_tw_lineage.len() == 90u64
+    assert db.zh_tw_granted_skills.len() >= 250u64
+    assert get_support_zh_tw(db, "Abiding Hex") == "永久咒術"
+    assert get_support_zh_tw(db, "Ahn's Citadel") == "漢恩的城塞"
+    assert !get_skill_zh_tw(db, "Ancestral Cry").is_empty()
+} }
+
+test "bugfix W06 #1 reservation_mult defaults to 100 and preserves explicit" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Omitted/null -> must default to 100 (NOT 0!)
+    let ah = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert db.supports[ah.to_u64()].reservation_mult_pct == 100u16
+    let up = get_support_by_name(db, "Upheaval") ?? 65535u16
+    assert db.supports[up.to_u64()].reservation_mult_pct == 100u16
+
+    // Explicit non-100 preserved
+    let hm = get_support_by_name(db, "Hulking Minions") ?? 65535u16
+    assert db.supports[hm.to_u64()].reservation_mult_pct == 130u16
+
+    // Zero reservation_mult_pct must NEVER occur across all 662 supports
+    for sup in db.supports {
+        assert sup.reservation_mult_pct > 0u16
+    }
+} }
+
+test "bugfix W14 #1 Upheaval and Seismic Upheaval route to global more_damage" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    let up_id = get_support_by_name(db, "Upheaval") ?? 65535u16
+    let up = db.supports[up_id.to_u64()]
+    assert approx_eq(up.more_damage, 0.80, 0.0001)
+    assert approx_eq(up.more_hit_damage, 1.0, 0.0001)
+    assert approx_eq(db.support_mech[up_id.to_u64()].more_skill_speed, 0.80, 0.0001)
+    assert up.sim_modeled
+
+    let su_id = get_support_by_name(db, "Seismic Upheaval") ?? 65535u16
+    let su = db.supports[su_id.to_u64()]
+    assert approx_eq(su.more_damage, 0.60, 0.0001)
+    assert approx_eq(su.more_hit_damage, 1.0, 0.0001)
+    assert su.sim_modeled
+} }
+
+test "support unit conversions and special caps" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Stoicism I/II: cap is 20% (not legacy 30%)
+    let st1 = get_support_by_name(db, "Stoicism I") ?? 65535u16
+    assert approx_eq(db.support_mech[st1.to_u64()].stoicism_more_dmg_per_s, 0.04, 0.0001)
+    assert approx_eq(db.support_mech[st1.to_u64()].stoicism_more_dmg_cap, 0.20, 0.0001)
+    let st2 = get_support_by_name(db, "Stoicism II") ?? 65535u16
+    assert approx_eq(db.support_mech[st2.to_u64()].stoicism_more_dmg_per_s, 0.05, 0.0001)
+    assert approx_eq(db.support_mech[st2.to_u64()].stoicism_more_dmg_cap, 0.20, 0.0001)
+
+    // Life Leech I / Mana Leech: permyriad -> pct (/100)
+    let ll1 = get_support_by_name(db, "Life Leech I") ?? 65535u16
+    assert approx_eq(db.support_mech[ll1.to_u64()].phys_life_leech_pct, 12.0, 0.0001)
+    let ml = get_support_by_name(db, "Mana Leech") ?? 65535u16
+    assert approx_eq(db.support_mech[ml.to_u64()].phys_mana_leech_pct, 8.0, 0.0001)
+
+    // Hulking Minions: Gigantic flag set
+    let hm = get_support_by_name(db, "Hulking Minions") ?? 65535u16
+    assert db.support_mech[hm.to_u64()].has_flag(SMFLAG_MINIONS_GIGANTIC)
+
+    // Explicit-only supports: Scattered Fragments
+    let sf = get_support_by_name(db, "Scattered Fragments") ?? 65535u16
+    assert approx_eq(db.support_mech[sf.to_u64()].more_proj_speed, 1.30, 0.0001)
+
+    // Canonical sorted family_ids invariant across all 662 supports
+    for sup in db.supports {
+        if sup.family_count == 2u8 {
+            assert sup.family_ids[0] <= sup.family_ids[1]
+            assert sup.family_ids[1].to_u64() < db.families.len()
+        } else if sup.family_count == 1u8 {
+            assert sup.family_ids[0].to_u64() < db.families.len()
+            assert sup.family_ids[1] == 0xFFFFu16
+        } else {
+            assert sup.family_count == 0u8
+        }
+    }
+} }
+
+test "active skills parsed and target compatibility checks" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    let sa = get_skill_by_name(db, "Shadow Assault") ?? 65535u16
+    let cy = get_skill_by_name(db, "Cyclone") ?? 65535u16
+    let ev = get_skill_by_name(db, "Eviscerate") ?? 65535u16
+    let hc = get_skill_by_name(db, "Herald of Chayula") ?? 65535u16
+
+    assert sa != 65535u16
+    assert cy != 65535u16
+    assert ev != 65535u16
+    assert hc != 65535u16
+
+    // Basic metadata parsed from .txt cards
+    assert db.skills[sa.to_u64()].is_attack
+    assert db.skills[sa.to_u64()].is_melee
+    assert approx_eq(db.skills[sa.to_u64()].attack_speed_mult, 1.10, 0.001)
+    assert db.skills[sa.to_u64()].levels.len() >= 10u64
+    assert db.skill_compat[sa.to_u64()].supported_by.count() >= 250u64
+
+    assert approx_eq(db.skills[cy.to_u64()].attack_speed_mult, 3.30, 0.001)
+    assert db.skill_compat[cy.to_u64()].supported_by.count() >= 250u64
+
+    assert approx_eq(db.skills[ev.to_u64()].attack_speed_mult, 1.40, 0.001)
+    assert db.skill_compat[ev.to_u64()].supported_by.count() >= 240u64
+
+    assert db.skills[hc.to_u64()].is_herald
+    assert db.skill_compat[hc.to_u64()].supported_by.count() >= 200u64
+
+    // Supplemental GGPK skills present
+    assert (get_skill_by_name(db, "Enfeeble") ?? 65535u16) != 65535u16
+    assert (get_skill_by_name(db, "Temporal Chains") ?? 65535u16) != 65535u16
+    assert (get_skill_by_name(db, "Eye of Winter") ?? 65535u16) != 65535u16
+
+    let brut1 = get_support_by_name(db, "Brutality I") ?? 65535u16
+    let brut2 = get_support_by_name(db, "Brutality II") ?? 65535u16
+    let fw = get_support_by_name(db, "Find Weakness") ?? 65535u16
+    let cresc1 = get_support_by_name(db, "Crescendo I") ?? 65535u16
+    let hs = get_support_by_name(db, "Heavy Swing") ?? 65535u16
+    let echo = get_support_by_name(db, "Spell Echo") ?? 65535u16
+    let up = get_support_by_name(db, "Upheaval") ?? 65535u16
+    let dialla = get_support_by_name(db, "Dialla's Desire") ?? 65535u16
+    let uruk = get_support_by_name(db, "Uruk's Smelting") ?? 65535u16
+    let br_brain = get_support_by_name(db, "Brutus' Brain") ?? 65535u16
+    let conc = get_support_by_name(db, "Concentrated Area") ?? 65535u16
+    let vit1 = get_support_by_name(db, "Vitality I") ?? 65535u16
+    let cla1 = get_support_by_name(db, "Clarity I") ?? 65535u16
+
+    // Shadow Assault compatibility
+    assert is_support_compatible(db, sa, brut1)
+    assert is_support_compatible(db, sa, fw)
+    assert is_support_compatible(db, sa, cresc1)
+    assert is_support_compatible(db, sa, hs)
+    assert !is_support_compatible(db, sa, echo)
+    assert !is_support_compatible(db, sa, up)
+    assert is_support_compatible(db, sa, dialla)
+    assert is_support_compatible(db, sa, uruk)
+    assert !is_support_compatible(db, sa, br_brain)
+    assert is_support_compatible(db, sa, conc)
+    assert !is_support_compatible(db, sa, vit1)
+    assert !is_support_compatible(db, sa, cla1)
+
+    // Cyclone compatibility
+    assert is_support_compatible(db, cy, brut1)
+    assert is_support_compatible(db, cy, fw)
+    assert !is_support_compatible(db, cy, cresc1)
+    assert is_support_compatible(db, cy, hs)
+    assert !is_support_compatible(db, cy, echo)
+    assert is_support_compatible(db, cy, dialla)
+    assert is_support_compatible(db, cy, uruk)
+    assert !is_support_compatible(db, cy, vit1)
+
+    // Eviscerate compatibility
+    assert is_support_compatible(db, ev, brut1)
+    assert is_support_compatible(db, ev, fw)
+    assert !is_support_compatible(db, ev, cresc1)
+    assert is_support_compatible(db, ev, hs)
+    assert !is_support_compatible(db, ev, echo)
+    assert is_support_compatible(db, ev, dialla)
+    assert is_support_compatible(db, ev, uruk)
+    assert !is_support_compatible(db, ev, vit1)
+
+    // Herald of Chayula compatibility
+    assert is_support_compatible(db, hc, brut1)
+    assert is_support_compatible(db, hc, fw)
+    assert !is_support_compatible(db, hc, cresc1)
+    assert !is_support_compatible(db, hc, hs)
+    assert !is_support_compatible(db, hc, echo)
+    assert is_support_compatible(db, hc, dialla)
+    assert is_support_compatible(db, hc, uruk)
+    assert is_support_compatible(db, hc, conc)
+    assert is_support_compatible(db, hc, vit1)
+    assert is_support_compatible(db, hc, cla1)
+
+    // Group validation: legal group
+    let ok_grp = validate_support_group(db, sa, [brut1, fw, cresc1, hs])
+    assert ok_grp.ok
+
+    // Group validation: family conflict (Brutality I + Brutality II)
+    let fam_grp = validate_support_group(db, sa, [brut1, brut2])
+    assert !fam_grp.ok
+
+    // Keywords.txt:5010-5014. Worldcutter can link two different Lineage supports.
+    let worldcutter = get_skill_by_name(db, "Worldcutter") ?? 65535u16
+    let silas = get_support_by_name(db, "Silas' Hunger") ?? 65535u16
+    let atalui = get_support_by_name(db, "Atalui's Bloodletting") ?? 65535u16
+    assert validate_support_group(db, worldcutter, [silas, atalui]).ok
+    assert !validate_support_group(db, worldcutter, [silas, silas]).ok
+
+    // Host compatibility still applies to distinct Lineage supports.
+    let ahn = get_support_by_name(db, "Ailith's Chimes") ?? 65535u16
+    let arb = get_support_by_name(db, "Arakaali's Lust") ?? 65535u16
+    let lin_grp = validate_support_group(db, sa, [ahn, arb])
+    assert !lin_grp.ok
+
+    // Global attr requirements calculation
+    let (rs, rd, ri) = calc_global_support_reqs(db, [brut1, fw])
+    assert rs + rd + ri > 0u32
+
+    // Reverse supported_skills check (Scattered Fragments -> Escape Shot)
+    let esc = get_skill_by_name(db, "Escape Shot") ?? 65535u16
+    let sf = get_support_by_name(db, "Scattered Fragments") ?? 65535u16
+    if esc != 65535u16 && sf != 65535u16 {
+        assert is_support_compatible(db, esc, sf)
+        assert !is_support_compatible(db, sa, sf)
+    }
+
+    // All loaded skills have valid dense ids, non-empty names, non-empty level tables, and types
+    let n_skills = db.skills.len()
+    assert n_skills == 445u64
+    for i in 0u64..n_skills {
+        let sk = db.skills[i]
+        assert sk.id.to_u64() == i
+        assert !sk.name.is_empty()
+        assert sk.levels.len() > 0u64
+        assert sk.attack_speed_mult > 0.0
+    }
+
+    // Fixed-point add_skill_types propagation runs cleanly and is monotone
+    let base_st = db.skills[sa.to_u64()].skill_types
+    let eff_st = compute_effective_host_types(db, sa, [brut1, fw, cresc1])
+    assert (eff_st.words[0] & base_st.words[0]) == base_st.words[0]
+    assert (eff_st.words[1] & base_st.words[1]) == base_st.words[1]
+    assert (eff_st.words[2] & base_st.words[2]) == base_st.words[2]
+    assert (eff_st.words[3] & base_st.words[3]) == base_st.words[3]
+} }
+
+test "eval_skill_type_rpn boolean logic" {
+    let st = sebbuild.poe_types.SkillTypeSet.empty()
+    st.set(1u8)
+    st.set(3u8)
+
+    // 1 AND 3 -> true
+    let e1: [u16; 3] = [1u16, 3u16, RPN_AND]
+    assert eval_skill_type_rpn(e1, st)
+
+    // 1 AND 2 -> false
+    let e2: [u16; 3] = [1u16, 2u16, RPN_AND]
+    assert !eval_skill_type_rpn(e2, st)
+
+    // 2 OR 3 -> true
+    let e3: [u16; 3] = [2u16, 3u16, RPN_OR]
+    assert eval_skill_type_rpn(e3, st)
+
+    // 2 NOT -> true
+    let e4: [u16; 2] = [2u16, RPN_NOT]
+    assert eval_skill_type_rpn(e4, st)
+
+    // 1 3 OR NOT -> false
+    let e5: [u16; 4] = [1u16, 3u16, RPN_OR, RPN_NOT]
+    assert !eval_skill_type_rpn(e5, st)
+
+    // Multiple leftover items on stack are OR'd (CalcTools.lua semantics)
+    let e6: [u16; 2] = [2u16, 3u16]
+    assert eval_skill_type_rpn(e6, st)
+}
+
+test "W4-02 constant_stats folding for Concentrated Area, Close Combat, Crescendo, Overabundance, Dauntless, Hit and Run" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // supports_1.0.1.json:31326-31339,31380-31395
+    let duration = get_support_by_name(db, "Prolonged Duration II") ?? 65535u16
+    assert duration != 65535u16 && db.supports[duration.to_u64()].sim_modeled
+    assert approx_eq(db.supports[duration.to_u64()].more_duration, 1.35, 0.0001)
+
+    // A saved Worldcutter bar must remain searchable in both certification sweeps.
+    for name in ["Silas' Hunger", "Atalui's Bloodletting", "Burgeon II", "Pure Brutality", "Close Combat II"] {
+        let id = get_support_by_name(db, name) ?? 65535u16
+        assert id != 65535u16 && db.supports[id.to_u64()].sim_modeled
+    }
+
+    // Concentrated Area: +30% more Area Damage (scoped), -50% less AoE
+    let conc_id = get_support_by_name(db, "Concentrated Area") ?? 65535u16
+    assert conc_id != 65535u16
+    let conc = db.supports[conc_id.to_u64()]
+    let conc_mp = db.support_mech[conc_id.to_u64()]
+    assert conc.sim_modeled
+    assert approx_eq(conc.more_damage, 1.0, 0.0001)
+    assert approx_eq(conc.more_aoe, 0.50, 0.0001)
+    assert approx_eq(conc_mp.more_area_dmg, 1.30, 0.0001)
+
+    // Close Combat I / II: 20% / 30% max more attack damage from distance
+    let cc1_id = get_support_by_name(db, "Close Combat I") ?? 65535u16
+    let cc2_id = get_support_by_name(db, "Close Combat II") ?? 65535u16
+    assert db.supports[cc1_id.to_u64()].sim_modeled
+    assert db.supports[cc2_id.to_u64()].sim_modeled
+    assert approx_eq(db.support_mech[cc1_id.to_u64()].close_combat_max_more, 0.20, 0.0001)
+    assert approx_eq(db.support_mech[cc2_id.to_u64()].close_combat_max_more, 0.30, 0.0001)
+
+    // Crescendo I / II: double final strike flag + 25% non-final inc AS on II
+    let cr1_id = get_support_by_name(db, "Crescendo I") ?? 65535u16
+    let cr2_id = get_support_by_name(db, "Crescendo II") ?? 65535u16
+    assert db.supports[cr1_id.to_u64()].sim_modeled
+    assert db.supports[cr2_id.to_u64()].sim_modeled
+    assert db.support_mech[cr1_id.to_u64()].has_flag(SMFLAG_CRESCENDO_DOUBLE_FINAL)
+    assert db.support_mech[cr2_id.to_u64()].has_flag(SMFLAG_CRESCENDO_DOUBLE_FINAL)
+    assert approx_eq(db.support_mech[cr1_id.to_u64()].crescendo_non_final_inc_as, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[cr2_id.to_u64()].crescendo_non_final_inc_as, 0.25, 0.0001)
+
+    // Overabundance I / II / III
+    let oa1_id = get_support_by_name(db, "Overabundance I") ?? 65535u16
+    let oa2_id = get_support_by_name(db, "Overabundance II") ?? 65535u16
+    let oa3_id = get_support_by_name(db, "Overabundance III") ?? 65535u16
+    assert db.supports[oa1_id.to_u64()].sim_modeled
+    assert db.supports[oa2_id.to_u64()].sim_modeled
+    assert !db.supports[oa3_id.to_u64()].obtainable_in_101
+    assert db.support_mech[oa1_id.to_u64()].extra_limit == 1i32
+    assert approx_eq(db.supports[oa1_id.to_u64()].more_duration, 0.50, 0.0001)
+    assert db.support_mech[oa2_id.to_u64()].extra_limit == 1i32
+    assert approx_eq(db.supports[oa2_id.to_u64()].more_duration, 0.60, 0.0001)
+    assert approx_eq(db.support_mech[oa3_id.to_u64()].limit_mult, 2.0, 0.0001)
+    assert db.support_mech[oa3_id.to_u64()].has_flag(SMFLAG_SELF_CURSE_ON_USE)
+
+    // Dauntless: 1.5s stationary req, 3%/250ms, cap 45%
+    let dl_id = get_support_by_name(db, "Dauntless") ?? 65535u16
+    assert !db.supports[dl_id.to_u64()].obtainable_in_101
+    assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_stationary_req_s, 1.5, 0.0001)
+    assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_more_dmg_per_250ms, 0.03, 0.0001)
+    assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_more_dmg_cap, 0.45, 0.0001)
+
+    // Hit and Run: 40% more skill speed gated on 10m movement
+    let hr_id = get_support_by_name(db, "Hit and Run") ?? 65535u16
+    assert db.supports[hr_id.to_u64()].sim_modeled
+    assert approx_eq(db.support_mech[hr_id.to_u64()].hit_and_run_more_speed, 0.40, 0.0001)
+    assert approx_eq(db.support_mech[hr_id.to_u64()].unusable_until_moved_m, 10.0, 0.0001)
+} }
+
+test "W4-02 active skill Lv 1..40 scaling and secondary damage" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Shadow Assault: Lv 5..40 (36 rows), primary AD% & Shade Dash extra_val
+    let sa_id = get_skill_by_name(db, "Shadow Assault") ?? 65535u16
+    let sa = db.skills[sa_id.to_u64()]
+    assert sa.levels.len() == 36u64
+    assert max_legal_gem_lv(sa, 90i32) == 20i32
+
+    let sa5 = get_skill_level_row(sa, 5i32) ?? sa.levels[0]
+    assert sa5.gem_lv == 5i32
+    assert approx_eq(sa5.attack_dmg_pct, 57.0, 0.001)
+    assert approx_eq(sa5.extra_val, 128.0, 0.001)
+
+    let sa20 = get_skill_level_row(sa, 20i32) ?? sa.levels[0]
+    assert sa20.gem_lv == 20i32
+    assert approx_eq(sa20.attack_dmg_pct, 125.0, 0.001)
+    assert approx_eq(sa20.extra_val, 281.0, 0.001)
+
+    let sa25 = get_skill_level_row(sa, 25i32) ?? sa.levels[0]
+    assert sa25.gem_lv == 25i32
+    assert sa25.req_str == sa20.req_str
+    assert sa25.req_dex == sa20.req_dex
+    assert sa25.req_int == sa20.req_int
+    assert approx_eq(sa25.attack_dmg_pct, 159.0, 0.001)
+    assert approx_eq(sa25.extra_val, 358.0, 0.001)
+
+    let sa30 = get_skill_level_row(sa, 30i32) ?? sa.levels[0]
+    assert sa30.gem_lv == 30i32
+    assert approx_eq(sa30.attack_dmg_pct, 203.0, 0.001)
+    assert approx_eq(sa30.extra_val, 457.0, 0.001)
+
+    let sa40 = get_skill_level_row(sa, 40i32) ?? sa.levels[0]
+    assert sa40.gem_lv == 40i32
+    assert approx_eq(sa40.attack_dmg_pct, 331.0, 0.001)
+    assert approx_eq(sa40.extra_val, 745.0, 0.001)
+
+    // Blade of Night: Lv 3..40 (38 rows), Grasp explosion extra_val
+    let bon = db.skills[(get_skill_by_name(db, "Blade of Night") ?? 65535u16).to_u64()]
+    assert bon.levels.len() == 38u64
+    let bon20 = get_skill_level_row(bon, 20i32) ?? bon.levels[0]
+    assert approx_eq(bon20.attack_dmg_pct, 172.0, 0.001)
+    assert approx_eq(bon20.extra_val, 102.0, 0.001)
+    let bon30 = get_skill_level_row(bon, 30i32) ?? bon.levels[0]
+    assert approx_eq(bon30.attack_dmg_pct, 279.0, 0.001)
+    assert approx_eq(bon30.extra_val, 215.0, 0.001)
+
+    // Worldcutter: Lv 11..40 (30 rows), Sand-Enhanced extra_val
+    let wc = db.skills[(get_skill_by_name(db, "Worldcutter") ?? 65535u16).to_u64()]
+    assert wc.levels.len() == 30u64
+    let wc20 = get_skill_level_row(wc, 20i32) ?? wc.levels[0]
+    assert approx_eq(wc20.attack_dmg_pct, 333.0, 0.001)
+    assert approx_eq(wc20.extra_val, 37.0, 0.001)
+    let wc30 = get_skill_level_row(wc, 30i32) ?? wc.levels[0]
+    assert approx_eq(wc30.attack_dmg_pct, 635.0, 0.001)
+    assert approx_eq(wc30.extra_val, 61.0, 0.001)
+
+    // Eviscerate, Cyclone, Whirling Blades reach Lv 40 with exact values
+    let ev = db.skills[(get_skill_by_name(db, "Eviscerate") ?? 65535u16).to_u64()]
+    assert ev.levels.len() == 30u64
+    assert approx_eq((get_skill_level_row(ev, 20i32) ?? ev.levels[0]).attack_dmg_pct, 265.0, 0.001)
+    assert approx_eq((get_skill_level_row(ev, 30i32) ?? ev.levels[0]).attack_dmg_pct, 559.0, 0.001)
+
+    let cy = db.skills[(get_skill_by_name(db, "Cyclone") ?? 65535u16).to_u64()]
+    assert cy.levels.len() == 34u64
+    assert approx_eq((get_skill_level_row(cy, 20i32) ?? cy.levels[0]).attack_dmg_pct, 72.0, 0.001)
+    assert approx_eq((get_skill_level_row(cy, 30i32) ?? cy.levels[0]).attack_dmg_pct, 117.0, 0.001)
+
+    let wb = db.skills[(get_skill_by_name(db, "Whirling Blades") ?? 65535u16).to_u64()]
+    assert wb.levels.len() == 34u64
+    assert approx_eq((get_skill_level_row(wb, 20i32) ?? wb.levels[0]).attack_dmg_pct, 87.0, 0.001)
+    assert approx_eq((get_skill_level_row(wb, 30i32) ?? wb.levels[0]).attack_dmg_pct, 131.0, 0.001)
+
+    // All 120 .txt skills plus supplemental Eye of Winter, Mace, Martial, Ele, and Chaos/Phys/Utility/Trap skills reach Lv 40.
+    let lv40_count = 0u64
+    for sk in db.skills {
+        if sk.levels.len() > 0u64 && sk.levels[sk.levels.len() - 1u64].gem_lv == 40i32 {
+            lv40_count = lv40_count + 1u64
+        }
+    }
+    assert lv40_count == 293u64
+} }
+
+test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    let coc = get_skill_by_name(db, "Cast on Critical") ?? 65535u16
+    let comet = get_skill_by_name(db, "Comet") ?? 65535u16
+    assert coc != 65535u16
+    assert comet != 65535u16
+    assert db.skill_compat[coc.to_u64()].is_trigger_spell_meta_host
+
+    let eff1 = get_support_by_name(db, "Efficiency I") ?? 65535u16
+
+    let banner = get_skill_by_name(db, "War Banner") ?? 65535u16
+    let duration = get_support_by_name(db, "Prolonged Duration II") ?? 65535u16
+    assert validate_support_group(db, banner, [duration]).ok
+    for eff in [eff1, get_support_by_name(db, "Efficiency II") ?? 65535u16,
+        get_support_by_name(db, "Lifetap") ?? 65535u16, get_support_by_name(db, "Atalui's Bloodletting") ?? 65535u16] {
+        assert !is_support_compatible(db, banner, eff)
+        assert !validate_support_group(db, banner, [duration, eff]).ok
+        assert is_support_compatible(db, comet, eff)
+    }
+
+} }
+
+test "W6-05 SupportEffect carries all 11 typed multiplier and mechanic fields" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Concentrated Area -> more_area_dmg = 1.30
+    let conc_id = get_support_by_name(db, "Concentrated Area") ?? 65535u16
+    assert conc_id != 65535u16
+    let conc = db.supports[conc_id.to_u64()]
+    assert approx_eq(conc.more_area_dmg, 1.30, 0.0001)
+    assert approx_eq(conc.more_aoe, 0.50, 0.0001)
+
+    // Close Combat I / II -> close_combat_max_more = 0.20 / 0.30
+    let cc1 = db.supports[(get_support_by_name(db, "Close Combat I") ?? 65535u16).to_u64()]
+    let cc2 = db.supports[(get_support_by_name(db, "Close Combat II") ?? 65535u16).to_u64()]
+    assert approx_eq(cc1.close_combat_max_more, 0.20, 0.0001)
+    assert approx_eq(cc2.close_combat_max_more, 0.30, 0.0001)
+
+    // Crescendo I / II -> crescendo_non_final_inc_as = 0.0 / 0.25
+    let cr1 = db.supports[(get_support_by_name(db, "Crescendo I") ?? 65535u16).to_u64()]
+    let cr2 = db.supports[(get_support_by_name(db, "Crescendo II") ?? 65535u16).to_u64()]
+    assert approx_eq(cr1.crescendo_non_final_inc_as, 0.0, 0.0001)
+    assert approx_eq(cr2.crescendo_non_final_inc_as, 0.25, 0.0001)
+
+    // Hit and Run -> hit_and_run_more_speed = 0.40
+    let hr = db.supports[(get_support_by_name(db, "Hit and Run") ?? 65535u16).to_u64()]
+    assert approx_eq(hr.hit_and_run_more_speed, 0.40, 0.0001)
+
+    // Deadly Poison I / II -> more_poison_mag = 1.75 / 2.00
+    let dp1 = db.supports[(get_support_by_name(db, "Deadly Poison I") ?? 65535u16).to_u64()]
+    let dp2 = db.supports[(get_support_by_name(db, "Deadly Poison II") ?? 65535u16).to_u64()]
+    assert approx_eq(dp1.more_poison_mag, 1.75, 0.0001)
+    assert approx_eq(dp2.more_poison_mag, 2.00, 0.0001)
+
+    // Deep Cuts I / II -> more_bleed_mag = 1.75 / 2.00
+    let dc1 = db.supports[(get_support_by_name(db, "Deep Cuts I") ?? 65535u16).to_u64()]
+    let dc2 = db.supports[(get_support_by_name(db, "Deep Cuts II") ?? 65535u16).to_u64()]
+    assert approx_eq(dc1.more_bleed_mag, 1.75, 0.0001)
+    assert approx_eq(dc2.more_bleed_mag, 2.00, 0.0001)
+
+    // Searing Flame I / II / III & Scouring Flame -> more_ignite_mag
+    let sf1 = db.supports[(get_support_by_name(db, "Searing Flame I") ?? 65535u16).to_u64()]
+    let sf2 = db.supports[(get_support_by_name(db, "Searing Flame II") ?? 65535u16).to_u64()]
+    let sf3 = db.supports[(get_support_by_name(db, "Searing Flame III") ?? 65535u16).to_u64()]
+    let scf = db.supports[(get_support_by_name(db, "Scouring Flame") ?? 65535u16).to_u64()]
+    assert approx_eq(sf1.more_ignite_mag, 1.50, 0.0001)
+    assert approx_eq(sf2.more_ignite_mag, 1.75, 0.0001)
+    assert approx_eq(sf3.more_ignite_mag, 2.50, 0.0001)
+    assert approx_eq(scf.more_ignite_mag, 1.50, 0.0001)
+
+    // Brutality I / II -> more_ele_dmg = 0.50; Elemental Focus -> more_ele_dmg = 1.25
+    let br1 = db.supports[(get_support_by_name(db, "Brutality I") ?? 65535u16).to_u64()]
+    let br2 = db.supports[(get_support_by_name(db, "Brutality II") ?? 65535u16).to_u64()]
+    let ef = db.supports[(get_support_by_name(db, "Elemental Focus") ?? 65535u16).to_u64()]
+    assert approx_eq(br1.more_ele_dmg, 0.50, 0.0001)
+    assert approx_eq(br2.more_ele_dmg, 0.50, 0.0001)
+    assert approx_eq(ef.more_ele_dmg, 1.25, 0.0001)
+
+    // Pure Brutality -> more_phys_dmg = 1.30
+    let pb = db.supports[(get_support_by_name(db, "Pure Brutality") ?? 65535u16).to_u64()]
+    assert approx_eq(pb.more_phys_dmg, 1.30, 0.0001)
+
+    // Heavy Swing (W18A-02) -> phys-only more_phys_dmg = 1.35, more_melee_dmg = 1.0, more_attack_speed = 0.90
+    let hs = db.supports[(get_support_by_name(db, "Heavy Swing") ?? 65535u16).to_u64()]
+    assert approx_eq(hs.more_melee_dmg, 1.0, 0.0001)
+    assert approx_eq(hs.more_phys_dmg, 1.35, 0.0001)
+    assert approx_eq(hs.more_attack_speed, 0.90, 0.0001)
+
+    // Chaos Attunement -> all-damage gain_all_as_chaos_pct = 20.0 (NOT phys-only extra_phys_as[4])
+    let ca_id = get_support_by_name(db, "Chaos Attunement") ?? 65535u16
+    let ca = db.supports[ca_id.to_u64()]
+    let ca_mp = db.support_mech[ca_id.to_u64()]
+    assert approx_eq(ca.extra_phys_as[4], 0.0, 0.0001)
+    assert approx_eq(ca.more_chaos_dmg, 1.0, 0.0001)
+    assert approx_eq(ca_mp.gain_all_as_chaos_pct, 20.0, 0.0001)
+    assert approx_eq(ca_mp.gain_extra_chaos, 0.0, 0.0001)
+
+    // Sanity: default neutral values preserved on unrelated support (Abiding Hex)
+    let ah = db.supports[(get_support_by_name(db, "Abiding Hex") ?? 65535u16).to_u64()]
+    assert approx_eq(ah.more_area_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.more_melee_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.more_poison_mag, 1.0, 0.0001)
+    assert approx_eq(ah.more_bleed_mag, 1.0, 0.0001)
+    assert approx_eq(ah.more_ignite_mag, 1.0, 0.0001)
+    assert approx_eq(ah.more_ele_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.more_phys_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.more_chaos_dmg, 1.0, 0.0001)
+    assert approx_eq(ah.close_combat_max_more, 0.0, 0.0001)
+    assert approx_eq(ah.hit_and_run_more_speed, 0.0, 0.0001)
+    assert approx_eq(ah.crescendo_non_final_inc_as, 0.0, 0.0001)
+} }
+
+test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priority-1 datamine (W7-09)" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+    let wc_daggers = 1u32 << 0u32
+    let wc_1hs = 1u32 << 2u32
+    let wc_2hs = 1u32 << 3u32
+    let wc_qstaff = 1u32 << 8u32
+    let wc_bows = 1u32 << 11u32
+    let wc_xbows = 1u32 << 12u32
+    let wc_talismans = 1u32 << 16u32
+    let wc_melee = (1u32 << 11u32) - 1u32
+    let wc_martial = wc_melee | wc_bows | wc_xbows
+
+    // Swords (1H or 2H)
+    for name in ["Eviscerate", "Slicing Winds", "Cyclone", "Bloodied Blade", "Rain of Steel", "Rending Dash", "Sand Scour", "Sandblast", "Seething Metal"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == (wc_1hs | wc_2hs)
+        assert !sk.requires_dual_wield
+    }
+
+    // Two Hand Swords only
+    for name in ["Infernal Step", "Blade Plunge", "Fangs of Agnar", "Worldcutter"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_2hs
+        assert !sk.requires_dual_wield
+    }
+
+    // One Hand Swords: Sword Slash (not DW) vs Gladiator's Prowess (DW required)
+    let sw_slash = db.skills[(get_skill_by_name(db, "Sword Slash") ?? 65535u16).to_u64()]
+    assert sw_slash.weapon_class_mask == wc_1hs
+    assert !sw_slash.requires_dual_wield
+
+    let glad = db.skills[(get_skill_by_name(db, "Gladiator's Prowess") ?? 65535u16).to_u64()]
+    assert glad.weapon_class_mask == wc_1hs
+    assert glad.requires_dual_wield
+
+    // Daggers: non-DW vs Duplicity (DW required)
+    for name in ["Shadow Assault", "Whirling Blades", "Blade of Night", "Dagger Stab", "Shroud", "Viper Strike"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_daggers
+        assert !sk.requires_dual_wield
+    }
+    let dup = db.skills[(get_skill_by_name(db, "Duplicity") ?? 65535u16).to_u64()]
+    assert dup.weapon_class_mask == wc_daggers
+    assert dup.requires_dual_wield
+
+    // Bows
+    let la = db.skills[(get_skill_by_name(db, "Lightning Arrow") ?? 65535u16).to_u64()]
+    assert la.weapon_class_mask == wc_bows
+    assert !la.requires_dual_wield
+
+    // Quarterstaves (multi-line Requires:)
+    for name in ["Hand of Chayula", "Mantra of Destruction"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_qstaff
+        assert !sk.requires_dual_wield
+    }
+
+    // Any non-Talisman Melee Martial Weapon (must match WC_MELEE_MASK, NOT WC_TALISMANS)
+    for name in ["Conduit of the Stormy Seas", "Forge of the Molten One", "Hollow Resonance", "Tempest of the Snowy Peaks"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_melee
+        assert (sk.weapon_class_mask & wc_talismans) == 0u32
+        assert !sk.requires_dual_wield
+    }
+
+    // Any Martial Weapon (including multi-line Requires:)
+    // https://poe2db.tw/us/Herald_of_Plague (1.0.1) requires Any Martial Weapon.
+    for name in ["Herald of Ash", "Herald of Blood", "Herald of Chayula", "Herald of Ice", "Herald of Plague", "Herald of Thunder", "Wind Dancer", "Void Illusion"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.weapon_class_mask == wc_martial
+        assert !sk.requires_dual_wield
+    }
+
+    // Aggregate sanity counts across loaded SkillSpecs
+    let restricted_count = 0u64
+    let dw_count = 0u64
+    for sk in db.skills {
+        if sk.weapon_class_mask != 0u32 {
+            restricted_count = restricted_count + 1u64
+        }
+        if sk.requires_dual_wield {
+            dw_count = dw_count + 1u64
+        }
+    }
+    assert restricted_count == 202u64
+    assert dw_count == 2u64
+} }
+
+test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable supports flagged" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Cyclone: DW 2 hits, 35% less DW AS, cost/s, moves while using, channelled
+    let cy = db.skills[(get_skill_by_name(db, "Cyclone") ?? 65535u16).to_u64()]
+    assert approx_eq(cy.dw_hits_per_swing, 2.0, 0.0001)
+    assert approx_eq(cy.dw_as_mult, 0.65, 0.0001)
+    assert cy.is_cost_per_second
+    assert cy.moves_while_using
+    assert cy.is_channelled
+    assert cy.clear_delivery == "aoe"
+
+    // Worldcutter: exact GGPK attack time override 2.666s, max 3 stages, 150% more per additional stage
+    let wc = db.skills[(get_skill_by_name(db, "Worldcutter") ?? 65535u16).to_u64()]
+    assert approx_eq(wc.attack_time_override_s, 2.666, 0.0001)
+    assert wc.max_stages == 3i32
+    assert approx_eq(wc.more_per_stage, 1.5, 0.0001)
+
+    // Blade of Night: 30% more AS while dual wielding (normal strikes stay 1 hit/swing)
+    let bon = db.skills[(get_skill_by_name(db, "Blade of Night") ?? 65535u16).to_u64()]
+    assert approx_eq(bon.dw_as_mult, 1.3, 0.0001)
+    assert approx_eq(bon.dw_hits_per_swing, 1.0, 0.0001)
+
+    // Shadow Assault, Perforate, Haemorrhage: lossless 3-strike DW combo encoding
+    let sa = db.skills[(get_skill_by_name(db, "Shadow Assault") ?? 65535u16).to_u64()]
+    assert sa.dw_combo_hits == 212i32
+    assert sa.clear_delivery == "dash_echo"
+    let perf = db.skills[(get_skill_by_name(db, "Perforate") ?? 65535u16).to_u64()]
+    assert perf.dw_combo_hits == 122i32
+    let haem = db.skills[(get_skill_by_name(db, "Haemorrhage") ?? 65535u16).to_u64()]
+    assert haem.dw_combo_hits == 212i32
+    assert approx_eq(perf.dw_dmg_mult, 0.8, 0.0001) && approx_eq(haem.dw_dmg_mult, 0.8, 0.0001)
+    assert approx_eq(bon.dw_ambush_mult, 0.65, 0.0001) && sa.dw_ambush_mult == 0.0
+
+    // Bloodied Blade / Sand Scour: additional attack time + DW 2 hits
+    let bb_sk = db.skills[(get_skill_by_name(db, "Bloodied Blade") ?? 65535u16).to_u64()]
+    assert approx_eq(bb_sk.additional_attack_time_s, 0.5, 0.0001)
+    assert approx_eq(bb_sk.dw_hits_per_swing, 3.0, 0.0001)
+    let ss_sk = db.skills[(get_skill_by_name(db, "Sand Scour") ?? 65535u16).to_u64()]
+    assert approx_eq(ss_sk.additional_attack_time_s, 0.25, 0.0001)
+    assert approx_eq(ss_sk.dw_hits_per_swing, 2.0, 0.0001)
+
+    // Charged Slash, Fangs of Agnar, Whirling Blades, Viper Strike
+    let cs = db.skills[(get_skill_by_name(db, "Charged Slash") ?? 65535u16).to_u64()]
+    assert approx_eq(cs.dw_hits_per_swing, 2.0, 0.0001)
+    let foa = db.skills[(get_skill_by_name(db, "Fangs of Agnar") ?? 65535u16).to_u64()]
+    assert approx_eq(foa.dw_hits_per_swing, 1.0, 0.0001)
+    assert approx_eq(foa.dw_as_mult, 1.0, 0.0001)
+    assert foa.max_stages == 0i32
+    let wb = db.skills[(get_skill_by_name(db, "Whirling Blades") ?? 65535u16).to_u64()]
+    assert wb.throw.count[0u64] == 20.0 && wb.throw.dw_more == 1.35 && wb.throw.same_target
+    assert approx_eq(wb.additional_attack_time_s, 0.6, 0.0001)
+    let vs = db.skills[(get_skill_by_name(db, "Viper Strike") ?? 65535u16).to_u64()]
+    assert approx_eq(vs.dw_hits_per_swing, 2.0, 0.0001)
+    assert approx_eq(vs.dw_dmg_mult, 0.7, 0.0001)
+
+    // Eviscerate & Infernal Step: sequential_chain delivery & splash multipliers
+    let ev = db.skills[(get_skill_by_name(db, "Eviscerate") ?? 65535u16).to_u64()]
+    assert ev.clear_delivery == "sequential_chain"
+    assert ev.dw_hits_per_swing == 2.0 && ev.dw_as_mult == 1.0
+    assert approx_eq(ev.chain_splash_mult, 1.25, 0.0001)
+    let inf_s = db.skills[(get_skill_by_name(db, "Infernal Step") ?? 65535u16).to_u64()]
+    assert inf_s.clear_delivery == "sequential_chain"
+    assert approx_eq(inf_s.chain_splash_mult, 1.35, 0.0001)
+
+    // Blade Plunge, Blade Vortex, Cobra Lash, Liberator's Chariot
+    let bp = db.skills[(get_skill_by_name(db, "Blade Plunge") ?? 65535u16).to_u64()]
+    assert bp.is_cost_per_second
+    assert approx_eq(bp.dw_hits_per_swing, 2.0, 0.0001)
+    let bv = db.skills[(get_skill_by_name(db, "Blade Vortex") ?? 65535u16).to_u64()]
+    assert bv.is_cost_per_second
+    assert approx_eq(bv.dw_as_mult, 1.3, 0.0001)
+    let cl = db.skills[(get_skill_by_name(db, "Cobra Lash") ?? 65535u16).to_u64()]
+    assert approx_eq(cl.dw_as_mult, 1.3, 0.0001)
+    assert cl.cannot_poison && sebbuild.poe_types.at_gem_level(cl.throw.chains_if_poisoned, 20i32) == 6.0
+    let se = db.skills[(get_skill_by_name(db, "Shadow Extraction") ?? 65535u16).to_u64()]
+    assert se.hits_per_use == 2.0 && se.dw_hits_per_swing == 3.0
+    let vb = db.skills[(get_skill_by_name(db, "Viper's Bite") ?? 65535u16).to_u64()]
+    let vb20 = get_skill_level_row(vb, 20i32) ?? vb.levels[0]
+    assert vb.dw_hits_per_swing == 2.0 && vb20.attack_dmg_pct == 312.0 && vb20.extra_val == 218.0
+    let lc = db.skills[(get_skill_by_name(db, "Liberator's Chariot") ?? 65535u16).to_u64()]
+    assert lc.is_cost_per_second
+    assert lc.is_banner
+    assert approx_eq(lc.attack_time_override_s, 0.50, 0.0001)
+
+    // Banner skills
+    for name in ["War Banner", "Defiance Banner", "Dread Banner", "Liberator's Chariot"] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.is_banner
+    }
+
+    // Meta skills (matching Type: Meta in Priority-1 poe2db_1.0 + Wave 2A W2-S2 GGPK Meta gems)
+    for name in [
+        "Blasphemy", "Cast on Critical", "Cast on Elemental Ailment", "Cast on Dodge",
+        "Barrier Invocation", "Elemental Invocation", "Feral Invocation",
+        "Ezomyte Standard", "Hand of Chayula", "Projected Mirage",
+        "Reaper's Invocation", "Summon Squire",
+    ] {
+        let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert sk.is_meta
+    }
+
+    // Aggregate SkillSpec counts across all loaded skills
+    let dw2_cnt = 0u64
+    let banner_cnt = 0u64
+    let meta_cnt = 0u64
+    let cps_cnt = 0u64
+    for sk in db.skills {
+        if sk.dw_hits_per_swing > 1.5 { dw2_cnt = dw2_cnt + 1u64 }
+        if sk.is_banner { banner_cnt = banner_cnt + 1u64 }
+        if sk.is_meta { meta_cnt = meta_cnt + 1u64 }
+        if sk.is_cost_per_second { cps_cnt = cps_cnt + 1u64 }
+    }
+    // Not Sword Slash and the thrown weapons: only the parts they set off use both.
+    assert dw2_cnt == 27u64
+    assert banner_cnt == 4u64
+    assert meta_cnt == 20u64
+    assert cps_cnt == 21u64
+
+    // Wave 2A Shard W2-S2: verify all 13 newly loaded defensive Spirit & Meta gems
+    let w2_specs: [(str, f64, f64, bool); 13] = [
+        ("Arctic Armour", 30.0, 0.25, false),
+        ("Convalescence", 30.0, 0.0, false),
+        ("Iron Ward", 30.0, 0.0, false),
+        ("Lingering Illusion", 30.0, 0.0, false),
+        ("Briarpatch", 30.0, 0.0, false),
+        ("Scrap Collector", 30.0, 0.0, false),
+        ("Shard Scavenger", 30.0, 0.0, false),
+        ("Trail of Caltrops", 30.0, 0.0, false),
+        ("Cast on Dodge", 100.0, 0.0, true),
+        ("Barrier Invocation", 30.0, 0.2, true),
+        ("Elemental Invocation", 60.0, 0.2, true),
+        ("Feral Invocation", 60.0, 0.2, false),
+        ("Projected Mirage", 60.0, 0.0, false),
+    ]
+    for (gname, exp_sp, exp_cd, exp_spell_meta) in w2_specs {
+        let .Some(gid) = get_skill_by_name(db, gname) else {
+            assert false
+            return ()
+        }
+        let g = db.skills[gid.to_u64()]
+        assert g.base_spirit == exp_sp
+        assert std.f64.abs(g.cooldown_s - exp_cd) < 1e-6
+        assert is_trigger_spell_meta_host(g.name) == exp_spell_meta
+        assert g.is_persistent
+    }
+    let .Some(aa_id) = get_skill_by_name(db, "Arctic Armour") else { assert false; return () }
+    let aa = db.skills[aa_id.to_u64()]
+    assert aa.levels[0u64].flat_min == 10.0 && aa.levels[0u64].flat_max == 14.0
+    assert aa.levels[16u64].flat_min == 164.0 && aa.levels[16u64].flat_max == 246.0
+
+    // SupportEffect Wave 8 fields: Rakiata's Flow, Daresso's Passion, Abundant Remnants I/II, Harmonic Remnants I, Remnant Resonance
+    let rf_id = get_support_by_name(db, "Rakiata's Flow") ?? 65535u16
+    assert db.supports[rf_id.to_u64()].invert_enemy_ele_res
+    assert db.supports[rf_id.to_u64()].sim_modeled
+
+    let dp_id = get_support_by_name(db, "Daresso's Passion") ?? 65535u16
+    // War_Banner.txt:556-561 splits “Supports” from the rest of the card.
+    let war_banner = get_skill_by_name(db, "War Banner") ?? 65535u16
+    assert db.skill_compat[war_banner.to_u64()].supported_by.has(dp_id)
+    assert validate_support_group(db, war_banner, [dp_id]).ok
+    assert approx_eq(db.supports[dp_id.to_u64()].banner_glory_mult, 0.5, 0.0001)
+    assert db.supports[dp_id.to_u64()].sim_modeled
+
+    let ar1_id = get_support_by_name(db, "Abundant Remnants I") ?? 65535u16
+    let ar2_id = get_support_by_name(db, "Abundant Remnants II") ?? 65535u16
+    assert approx_eq(db.supports[ar1_id.to_u64()].remnant_extra_chance, 0.25, 0.0001)
+    assert approx_eq(db.supports[ar2_id.to_u64()].remnant_extra_chance, 0.35, 0.0001)
+    assert db.supports[ar1_id.to_u64()].sim_modeled
+    assert db.supports[ar2_id.to_u64()].sim_modeled
+
+    let hr1_id = get_support_by_name(db, "Harmonic Remnants I") ?? 65535u16
+    assert approx_eq(db.support_mech[hr1_id.to_u64()].remnant_pickup_inc, 0.40, 0.0001)
+    let rr_id = get_support_by_name(db, "Remnant Resonance") ?? 65535u16
+    assert approx_eq(db.support_mech[rr_id.to_u64()].remnant_effect_inc, 0.40, 0.0001)
+
+    // Defaults remain neutral on unrelated support (Abiding Hex)
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert approx_eq(db.supports[ah_id.to_u64()].banner_glory_mult, 1.0, 0.0001)
+    assert approx_eq(db.supports[ah_id.to_u64()].remnant_extra_chance, 0.0, 0.0001)
+    assert !db.supports[ah_id.to_u64()].invert_enemy_ele_res
+
+    // All 81 unobtainable supports (including Brutus' Brain and Catha's Brilliance) flagged false
+    let unob_count = 0u64
+    let saw_brutus = false
+    let saw_catha = false
+    for sup in db.supports {
+        if !sup.obtainable_in_101 {
+            unob_count = unob_count + 1u64
+            if sup.name == "Brutus' Brain" { saw_brutus = true }
+            if sup.name == "Catha's Brilliance" { saw_catha = true }
+        }
+    }
+    assert unob_count == 81u64
+    assert saw_brutus
+    assert saw_catha
+} }
+
+test "W12-01 Elemental Focus blanket elemental ailment flag and support leech fields" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Elemental Focus ("cannot_inflict_elemental_ailments") blocks all elemental ailments
+    // including Chill and Electrocution via SMFLAG_CANNOT_ELE_AILMENTS.
+    let ef_id = get_support_by_name(db, "Elemental Focus") ?? 65535u16
+    assert ef_id != 65535u16
+    let ef_mp = db.support_mech[ef_id.to_u64()]
+    assert ef_mp.has_flag(SMFLAG_CANNOT_ELE_AILMENTS)
+    assert ef_mp.has_flag(SMFLAG_CANNOT_FREEZE)
+    assert ef_mp.has_flag(SMFLAG_CANNOT_IGNITE)
+    assert ef_mp.has_flag(SMFLAG_CANNOT_SHOCK)
+    assert db.supports[ef_id.to_u64()].sim_modeled
+
+    // Elemental Confluence also carries "cannot_inflict_elemental_ailments".
+    let ea_id = get_support_by_name(db, "Elemental Confluence") ?? 65535u16
+    assert ea_id != 65535u16
+    let ea_mp = db.support_mech[ea_id.to_u64()]
+    assert ea_mp.has_flag(SMFLAG_CANNOT_ELE_AILMENTS)
+    assert ea_mp.has_flag(SMFLAG_CANNOT_FREEZE)
+    assert ea_mp.has_flag(SMFLAG_CANNOT_IGNITE)
+    assert ea_mp.has_flag(SMFLAG_CANNOT_SHOCK)
+
+    // Elemental Discharge carries "active_skill_never_freeze_shock_ignite" only
+    // ("Cannot inflict Freeze, Shock or Ignite"), NOT the blanket elemental-ailment flag.
+    let ed_id = get_support_by_name(db, "Elemental Discharge") ?? 65535u16
+    assert ed_id != 65535u16
+    let ed_mp = db.support_mech[ed_id.to_u64()]
+    assert !ed_mp.has_flag(SMFLAG_CANNOT_ELE_AILMENTS)
+    assert ed_mp.has_flag(SMFLAG_CANNOT_FREEZE)
+    assert ed_mp.has_flag(SMFLAG_CANNOT_IGNITE)
+    assert ed_mp.has_flag(SMFLAG_CANNOT_SHOCK)
+
+    // Support leech fields stored in percentage points (0..100, permyriad / 100.0).
+    let ll1_id = get_support_by_name(db, "Life Leech I") ?? 65535u16
+    let ll2_id = get_support_by_name(db, "Life Leech II") ?? 65535u16
+    let ll3_id = get_support_by_name(db, "Life Leech III") ?? 65535u16
+    let ml_id = get_support_by_name(db, "Mana Leech") ?? 65535u16
+    assert approx_eq(db.support_mech[ll1_id.to_u64()].phys_life_leech_pct, 12.0, 0.0001)
+    assert approx_eq(db.support_mech[ll2_id.to_u64()].phys_life_leech_pct, 16.0, 0.0001)
+    assert approx_eq(db.support_mech[ll3_id.to_u64()].phys_life_leech_pct, 16.0, 0.0001)
+    assert approx_eq(db.support_mech[ml_id.to_u64()].phys_mana_leech_pct, 8.0, 0.0001)
+    assert approx_eq(db.support_mech[ll1_id.to_u64()].phys_mana_leech_pct, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[ml_id.to_u64()].phys_life_leech_pct, 0.0, 0.0001)
+    assert approx_eq(ef_mp.phys_life_leech_pct, 0.0, 0.0001)
+    assert approx_eq(ef_mp.phys_mana_leech_pct, 0.0, 0.0001)
+} }
+
+test "W16A-02 skill acquisition provenance, min obtainable level, and conditional support flags" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Minimum obtainable level & absence of fake Lv 1-3 rows
+    let je = db.skills[(get_skill_by_name(db, "Jagged Edge") ?? 65535u16).to_u64()]
+    assert skill_min_obtainable_level(je) == 4i32
+    assert !skill_has_level_row(je, 1i32)
+    assert !skill_has_level_row(je, 3i32)
+    assert skill_has_level_row(je, 4i32)
+
+    let wb = db.skills[(get_skill_by_name(db, "War Banner") ?? 65535u16).to_u64()]
+    assert skill_min_obtainable_level(wb) == 4i32
+    assert !skill_has_level_row(wb, 1i32)
+    assert !skill_has_level_row(wb, 3i32)
+    assert skill_has_level_row(wb, 4i32)
+
+    let at = db.skills[(get_skill_by_name(db, "Attrition") ?? 65535u16).to_u64()]
+    assert skill_min_obtainable_level(at) == 4i32
+    assert !skill_has_level_row(at, 1i32)
+    assert !skill_has_level_row(at, 3i32)
+    assert skill_has_level_row(at, 4i32)
+
+    let dbn = db.skills[(get_skill_by_name(db, "Defiance Banner") ?? 65535u16).to_u64()]
+    assert skill_min_obtainable_level(dbn) == 8i32
+    assert !skill_has_level_row(dbn, 1i32)
+    assert !skill_has_level_row(dbn, 7i32)
+    assert skill_has_level_row(dbn, 8i32)
+
+    // Item-exclusive skills & granting unique metadata
+    assert skill_is_item_exclusive("Fangs of Agnar")
+    assert skill_granting_unique_name("Fangs of Agnar") == "Agnar"
+    assert skill_item_granted_level("Fangs of Agnar") == 3i32
+
+    assert skill_is_item_exclusive("Infernal Step")
+    assert skill_granting_unique_name("Infernal Step") == "Oro's Sacrifice"
+    assert skill_item_granted_level("Infernal Step") == 13i32
+
+    assert skill_is_item_exclusive("Batwing Brume")
+    assert skill_granting_unique_name("Batwing Brume") == "Belmund's Bane"
+    assert skill_item_granted_level("Batwing Brume") == 18i32
+
+    assert skill_is_item_exclusive("Curtain Call")
+    assert skill_granting_unique_name("Curtain Call") == "Fidelio"
+    assert skill_item_granted_level("Curtain Call") == 13i32
+
+    assert skill_is_item_exclusive("Parry")
+    assert skill_granting_unique_name("Parry") == ""
+    assert skill_item_granted_level("Parry") == 0i32
+    assert !skill_is_item_exclusive("Eviscerate")
+    assert skill_granting_unique_name("Eviscerate") == ""
+
+    // All 15 base-item-granted skills (Sceptres/Staves/Wands) are obtainable & item-exclusive
+    // while keeping skill_granting_unique_name == "".
+    for name in [
+        "Purity of Fire", "Purity of Ice", "Purity of Lightning",
+        "Discipline", "Malice", "Feast of Flesh", "Decompose",
+        "Chaos Bolt", "Firebolt", "Power Siphon", "Bone Blast",
+        "Soulrend", "Mana Drain", "Freezing Shards", "Solar Orb",
+    ] {
+        assert skill_is_base_item_granted(name)
+        assert skill_is_item_exclusive(name)
+        assert skill_is_obtainable_in_poe2_1_0(db, name)
+        assert skill_granting_unique_name(name) == ""
+    }
+    // Living Bomb is a normal Tier 3 Uncut Skill Gem (Data/Gems.lua:8874-8897), not base-item-granted.
+    assert skill_is_obtainable_in_poe2_1_0(db, "Living Bomb")
+    assert !skill_is_base_item_granted("Living Bomb")
+    assert !skill_is_item_exclusive("Living Bomb")
+
+    // Ascendancy-exclusive skills & granting node IDs (tree-1.0.0.json)
+    assert skill_is_ascendancy_exclusive("Herald of Chayula")
+    assert skill_granting_asc_node("Herald of Chayula") == 34817i32
+    assert skill_is_ascendancy_exclusive("Into the Breach")
+    assert skill_granting_asc_node("Into the Breach") == 50098i32
+    assert skill_is_ascendancy_exclusive("Archon of Chayula")
+    assert skill_granting_asc_node("Archon of Chayula") == 34567i32
+    assert skill_is_ascendancy_exclusive("Blades of the Blackguard")
+    assert skill_granting_asc_node("Blades of the Blackguard") == 30726i32
+    assert !skill_is_ascendancy_exclusive("Seething Metal")
+    assert skill_granting_asc_node("Seething Metal") == 0i32
+    assert !skill_is_ascendancy_exclusive("Bloodhound's Mark")
+    assert skill_granting_asc_node("Bloodhound's Mark") == 0i32
+
+    // Conditional support flags & drawbacks on SupportMechParams
+    let zi_id = get_support_by_name(db, "Zerphi's Infamy") ?? 65535u16
+    assert zi_id != 65535u16
+    let zi_mp = db.support_mech[zi_id.to_u64()]
+    assert approx_eq(zi_mp.zerphi_glory_req, 50.0, 0.0001)
+    assert zi_mp.has_flag(SMFLAG_ZERPHI_GLORY)
+
+    let hr_id = get_support_by_name(db, "Hit and Run") ?? 65535u16
+    assert hr_id != 65535u16
+    let hr_mp = db.support_mech[hr_id.to_u64()]
+    assert approx_eq(hr_mp.hit_and_run_move_m, 10.0, 0.0001)
+    assert approx_eq(hr_mp.unusable_until_moved_m, 10.0, 0.0001)
+
+    let dl_id = get_support_by_name(db, "Dauntless") ?? 65535u16
+    assert dl_id != 65535u16
+    let dl_mp = db.support_mech[dl_id.to_u64()]
+    assert approx_eq(dl_mp.req_stationary_s, 1.5, 0.0001)
+    assert approx_eq(dl_mp.dauntless_stationary_req_s, 1.5, 0.0001)
+
+    let oa3_id = get_support_by_name(db, "Overabundance III") ?? 65535u16
+    assert oa3_id != 65535u16
+    assert db.support_mech[oa3_id.to_u64()].has_flag(SMFLAG_SELF_CURSE_ON_USE)
+
+    let pb_id = get_support_by_name(db, "Pure Brutality") ?? 65535u16
+    assert pb_id != 65535u16
+    let pb_mp = db.support_mech[pb_id.to_u64()]
+    assert pb_mp.has_flag(SMFLAG_NO_ELE_DMG)
+    assert pb_mp.has_flag(SMFLAG_NO_CHAOS_DMG)
+
+    // Hit and Run & Dauntless rejected on skills with existing usage conditions (Eviscerate, Archon of Chayula)
+    let ev = get_skill_by_name(db, "Eviscerate") ?? 65535u16
+    let ac = get_skill_by_name(db, "Archon of Chayula") ?? 65535u16
+    let sa = get_skill_by_name(db, "Shadow Assault") ?? 65535u16
+    assert !is_support_compatible(db, ev, hr_id)
+    assert !is_support_compatible(db, ev, dl_id)
+    assert !is_support_compatible(db, ac, hr_id)
+    assert !validate_support_group(db, sa, [hr_id, dl_id]).ok
+
+    // Echoing Cry shares skill_unusable_until_moved_X_distance but must NOT set hit_and_run_move_m
+    let ec_id = get_support_by_name(db, "Echoing Cry") ?? 65535u16
+    assert ec_id != 65535u16
+    assert approx_eq(db.support_mech[ec_id.to_u64()].hit_and_run_move_m, 0.0, 0.0001)
+} }
+
+test "W17A-03 default weapon attacks, auto-granted levels, and support mechanic params" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Weapon-granted default attacks (verified in data/poe2db_1.0/)
+    assert skill_is_default_weapon_attack("Dagger Stab")
+    assert skill_is_default_weapon_attack("dagger stab")
+    assert skill_is_default_weapon_attack("Sword Slash")
+    assert skill_is_default_weapon_attack("Axe Slash")
+    assert skill_is_default_weapon_attack("Mace Strike")
+    assert skill_is_default_weapon_attack("Claw Stab")
+    assert skill_is_default_weapon_attack("Quarterstaff Strike")
+    assert skill_is_default_weapon_attack("Flail Strike")
+    assert skill_is_default_weapon_attack("Spear Stab")
+    assert skill_is_default_weapon_attack("Spear Throw")
+    assert skill_is_default_weapon_attack("Bow Shot")
+    assert skill_is_default_weapon_attack("Crossbow Shot")
+    assert skill_is_default_weapon_attack("Parry")
+    // Non-default skills and names absent from PoE2 1.0 poe2db_1.0
+    assert !skill_is_default_weapon_attack("Shadow Assault")
+    assert !skill_is_default_weapon_attack("Eviscerate")
+    assert !skill_is_default_weapon_attack("Cyclone")
+    assert !skill_is_default_weapon_attack("Punch")
+    assert !skill_is_default_weapon_attack("Staff Strike")
+    assert !skill_is_default_weapon_attack("Wand Shot")
+    assert !skill_is_default_weapon_attack("Sceptre Strike")
+
+    // Character-level auto-granted skill levels across char_lv 16..98
+    let itb = db.skills[(get_skill_by_name(db, "Into the Breach") ?? 65535u16).to_u64()]
+    assert skill_auto_granted_level(itb, 16i32) == 5i32
+    assert skill_auto_granted_level(itb, 54i32) == 13i32
+    assert skill_auto_granted_level(itb, 60i32) == 14i32
+    assert skill_auto_granted_level(itb, 65i32) == 15i32
+    assert skill_auto_granted_level(itb, 76i32) == 17i32
+    assert skill_auto_granted_level(itb, 85i32) == 19i32
+    assert skill_auto_granted_level(itb, 95i32) == 20i32
+    assert skill_auto_granted_level(itb, 98i32) == 20i32
+
+    let hc = db.skills[(get_skill_by_name(db, "Herald of Chayula") ?? 65535u16).to_u64()]
+    assert skill_auto_granted_level(hc, 16i32) == 5i32
+    assert skill_auto_granted_level(hc, 54i32) == 13i32
+    assert skill_auto_granted_level(hc, 60i32) == 14i32
+    assert skill_auto_granted_level(hc, 65i32) == 15i32
+    assert skill_auto_granted_level(hc, 76i32) == 17i32
+    assert skill_auto_granted_level(hc, 85i32) == 19i32
+    assert skill_auto_granted_level(hc, 95i32) == 20i32
+    assert skill_auto_granted_level(hc, 98i32) == 20i32
+
+    let ds = db.skills[(get_skill_by_name(db, "Dagger Stab") ?? 65535u16).to_u64()]
+    assert skill_auto_granted_level(ds, 16i32) == 5i32
+    assert skill_auto_granted_level(ds, 54i32) == 13i32
+    assert skill_auto_granted_level(ds, 60i32) == 14i32
+    assert skill_auto_granted_level(ds, 65i32) == 15i32
+    assert skill_auto_granted_level(ds, 76i32) == 17i32
+    assert skill_auto_granted_level(ds, 85i32) == 19i32
+    assert skill_auto_granted_level(ds, 95i32) == 20i32
+    assert skill_auto_granted_level(ds, 98i32) == 20i32
+
+    // Empty levels fallback -> 1; below-all-rows fallback -> lowest row gem_lv
+    let empty_sk = itb.clone()
+    empty_sk.levels = []
+    assert skill_auto_granted_level(empty_sk, 50i32) == 1i32
+    let je = db.skills[(get_skill_by_name(db, "Jagged Edge") ?? 65535u16).to_u64()]
+    assert skill_auto_granted_level(je, 1i32) == 4i32
+
+    // Atziri's Impatience: lose 25% max Life/Mana/ES on use + 100% inc CDR
+    let ai_id = get_support_by_name(db, "Atziri's Impatience") ?? 65535u16
+    assert ai_id != 65535u16
+    let ai_mp = db.support_mech[ai_id.to_u64()]
+    assert approx_eq(ai_mp.lose_max_life_mana_es_pct_on_use, 25.0, 0.0001)
+    assert approx_eq(ai_mp.inc_cdr, 1.0, 0.0001)
+    assert db.supports[ai_id.to_u64()].sim_modeled
+
+    // Dialla's Desire: +5% quality (not +10%) and +1 level
+    let dd_id = get_support_by_name(db, "Dialla's Desire") ?? 65535u16
+    assert dd_id != 65535u16
+    let dd_mp = db.support_mech[dd_id.to_u64()]
+    assert dd_mp.gem_quality_bonus == 5i32
+    assert dd_mp.gem_lv_bonus == 1i32
+    assert db.supports[dd_id.to_u64()].sim_modeled
+
+    // Stoicism I / II: 4.0 / 5.0 per second, 20.0 cap pct (plus existing fraction fields)
+    let st1_id = get_support_by_name(db, "Stoicism I") ?? 65535u16
+    let st2_id = get_support_by_name(db, "Stoicism II") ?? 65535u16
+    assert st1_id != 65535u16
+    assert st2_id != 65535u16
+    let st1_mp = db.support_mech[st1_id.to_u64()]
+    let st2_mp = db.support_mech[st2_id.to_u64()]
+    assert approx_eq(st1_mp.stoicism_more_per_s, 4.0, 0.0001)
+    assert approx_eq(st1_mp.stoicism_cap_pct, 20.0, 0.0001)
+    assert approx_eq(st2_mp.stoicism_more_per_s, 5.0, 0.0001)
+    assert approx_eq(st2_mp.stoicism_cap_pct, 20.0, 0.0001)
+    assert approx_eq(st1_mp.stoicism_more_dmg_per_s, 0.04, 0.0001)
+    assert approx_eq(st1_mp.stoicism_more_dmg_cap, 0.20, 0.0001)
+    assert approx_eq(st2_mp.stoicism_more_dmg_per_s, 0.05, 0.0001)
+    assert approx_eq(st2_mp.stoicism_more_dmg_cap, 0.20, 0.0001)
+
+    // Rakiata's Flow: invert_res_empowered_only == true (1.0 rework)
+    let rf_id = get_support_by_name(db, "Rakiata's Flow") ?? 65535u16
+    assert rf_id != 65535u16
+    assert db.support_mech[rf_id.to_u64()].invert_res_empowered_only
+    assert db.supports[rf_id.to_u64()].invert_enemy_ele_res
+
+    // Remnant Resonance: 5.0s delay + 40% inc effect (and Remnant Potency III: 3.0s)
+    let rr_id = get_support_by_name(db, "Remnant Resonance") ?? 65535u16
+    assert rr_id != 65535u16
+    let rr_mp = db.support_mech[rr_id.to_u64()]
+    assert approx_eq(rr_mp.remnant_delay_s, 5.0, 0.0001)
+    assert approx_eq(rr_mp.remnant_effect_inc, 0.40, 0.0001)
+    let rp3_id = get_support_by_name(db, "Remnant Potency III") ?? 65535u16
+    assert rp3_id != 65535u16
+    assert approx_eq(db.support_mech[rp3_id.to_u64()].remnant_delay_s, 3.0, 0.0001)
+
+    // Close Combat I/II & Deliberation verified accurate
+    let cc1_id = get_support_by_name(db, "Close Combat I") ?? 65535u16
+    let cc2_id = get_support_by_name(db, "Close Combat II") ?? 65535u16
+    assert approx_eq(db.support_mech[cc1_id.to_u64()].close_combat_max_more, 0.20, 0.0001)
+    assert approx_eq(db.support_mech[cc2_id.to_u64()].close_combat_max_more, 0.30, 0.0001)
+    let delib_id = get_support_by_name(db, "Deliberation") ?? 65535u16
+    assert delib_id != 65535u16
+    assert approx_eq(db.support_mech[delib_id.to_u64()].more_ms_penalty_while_using, 0.30, 0.0001)
+    assert approx_eq(db.supports[delib_id.to_u64()].more_damage, 1.20, 0.0001)
+
+    // Unrelated support keeps neutral defaults
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.lose_max_life_mana_es_pct_on_use, 0.0, 0.0001)
+    assert ah_mp.gem_quality_bonus == 0i32
+    assert approx_eq(ah_mp.stoicism_more_per_s, 0.0, 0.0001)
+    assert approx_eq(ah_mp.stoicism_cap_pct, 0.0, 0.0001)
+    assert !ah_mp.invert_res_empowered_only
+    assert approx_eq(ah_mp.remnant_delay_s, 0.0, 0.0001)
+} }
+
+test "W18A-02 Heavy Swing phys-only + less AS, Charge Profusion I/II, Spell Echo, Unleash, Overabundance I" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Heavy Swing (Heavy_Swing.txt:45-47, supports_1.0.1.json):
+    // 35% more Melee Physical Damage (NOT generic more_melee_dmg) and 10% less Attack Speed
+    let hs_id = get_support_by_name(db, "Heavy Swing") ?? 65535u16
+    assert hs_id != 65535u16
+    let hs = db.supports[hs_id.to_u64()]
+    assert approx_eq(hs.more_melee_dmg, 1.0, 0.0001)
+    assert approx_eq(hs.more_phys_dmg, 1.35, 0.0001)
+    assert approx_eq(hs.more_attack_speed, 0.90, 0.0001)
+    assert hs.sim_modeled
+
+    // Charge Profusion I (Charge_Profusion_I.txt:52-61): 30% extra charge chance
+    let cp1_id = get_support_by_name(db, "Charge Profusion I") ?? 65535u16
+    assert cp1_id != 65535u16
+    let cp1_mp = db.support_mech[cp1_id.to_u64()]
+    assert approx_eq(cp1_mp.extra_charge_chance_pct, 30.0, 0.0001)
+    assert approx_eq(cp1_mp.random_extra_charge_chance_pct, 0.0, 0.0001)
+
+    // Charge Profusion II: 30% extra charge chance + 15% random extra charge chance
+    let cp2_id = get_support_by_name(db, "Charge Profusion II") ?? 65535u16
+    assert cp2_id != 65535u16
+    let cp2_mp = db.support_mech[cp2_id.to_u64()]
+    assert approx_eq(cp2_mp.extra_charge_chance_pct, 30.0, 0.0001)
+    assert approx_eq(cp2_mp.random_extra_charge_chance_pct, 15.0, 0.0001)
+
+    // Spell Echo (Spell_Echo.txt): 1 echo cascade, 30% less cast speed (0.70), 40% inc echoed AoE
+    let se_id = get_support_by_name(db, "Spell Echo") ?? 65535u16
+    assert se_id != 65535u16
+    let se = db.supports[se_id.to_u64()]
+    let se_mp = db.support_mech[se_id.to_u64()]
+    assert se_mp.spell_echo_cascades == 1i32
+    assert approx_eq(se.more_cast_speed, 0.70, 0.0001)
+    assert se.sim_modeled
+
+    // Unleash (Unleash.txt): 2 max seals, 1 repeat/seal, 200% cast time interval (2.0), 50% less repeat dmg (0.50)
+    let un_id = get_support_by_name(db, "Unleash") ?? 65535u16
+    assert un_id != 65535u16
+    let un_mp = db.support_mech[un_id.to_u64()]
+    assert un_mp.unleash_max_seals == 2i32
+    assert un_mp.unleash_repeats_per_seal == 1i32
+    assert approx_eq(un_mp.unleash_seal_interval_cast_mult, 2.0, 0.0001)
+    assert approx_eq(un_mp.unleash_repeat_dmg_mult, 0.50, 0.0001)
+    assert db.supports[un_id.to_u64()].sim_modeled
+
+    // Overabundance I (supports_1.0.1.json): +1 Limit, 50% less Skill Effect Duration (0.50)
+    let oa1_id = get_support_by_name(db, "Overabundance I") ?? 65535u16
+    assert oa1_id != 65535u16
+    assert db.support_mech[oa1_id.to_u64()].extra_limit == 1i32
+    assert approx_eq(db.supports[oa1_id.to_u64()].more_duration, 0.50, 0.0001)
+    assert db.supports[oa1_id.to_u64()].sim_modeled
+
+    // Unrelated support keeps neutral charge defaults
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.extra_charge_chance_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.random_extra_charge_chance_pct, 0.0, 0.0001)
+} }
+
+test "W19A-02 active-gem provenance excludes obsolete Flammability and accepts Elemental Weakness" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Flammability was merged into Elemental Weakness in 0.3.0 (Elemental_Weakness.txt:455)
+    // and lacks Tier: / From /1 Uncut Skill Gem in Flammability.txt.
+    assert skill_is_obsolete_or_unused("Flammability")
+    assert skill_is_obsolete_or_unused("Hypothermia")
+    assert skill_is_obsolete_or_unused("Conductivity")
+    assert skill_is_obsolete_or_unused("Bolstered Bulwark")
+    assert !skill_has_positive_provenance(db, "Flammability")
+    assert !skill_is_obtainable_in_poe2_1_0(db, "Flammability")
+    assert !skill_is_obtainable_in_poe2_1_0(db, "Bolstered Bulwark")
+
+    let fl_id = get_skill_by_name(db, "Flammability") ?? 65535u16
+    assert fl_id != 65535u16
+    assert skill_min_obtainable_level(db.skills[fl_id.to_u64()]) == 999i32
+
+    // Elemental Weakness IS obtainable as a Tier 7 Uncut Skill Gem (min Lv 7).
+    assert !skill_is_obsolete_or_unused("Elemental Weakness")
+    assert skill_has_positive_provenance(db, "Elemental Weakness")
+    assert skill_is_obtainable_in_poe2_1_0(db, "Elemental Weakness")
+    let ew_id = get_skill_by_name(db, "Elemental Weakness") ?? 65535u16
+    assert ew_id != 65535u16
+    assert db.skill_compat[ew_id.to_u64()].gem_tier == 7u8
+    assert skill_min_obtainable_level(db.skills[ew_id.to_u64()]) == 7i32
+} }
+
+test "W19A-02 inherent active-skill phys conversions and Rending Dash Lv17 row" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Charged Slash: Converts 75% of Physical damage to Lightning damage (Charged_Slash.txt:50-57)
+    let (cs_f, cs_c, cs_l, cs_ch) = skill_inherent_phys_conv(db, "Charged Slash")
+    assert approx_eq(cs_f, 0.0, 0.0001)
+    assert approx_eq(cs_c, 0.0, 0.0001)
+    assert approx_eq(cs_l, 0.75, 0.0001)
+    assert approx_eq(cs_ch, 0.0, 0.0001)
+
+    // Other Priority-1 primary-card conversions
+    let (bc_f, bc_c, bc_l, bc_ch) = skill_inherent_phys_conv(db, "Blade Conduit")
+    assert approx_eq(bc_f, 0.0, 0.0001)
+    assert approx_eq(bc_c, 0.0, 0.0001)
+    assert approx_eq(bc_l, 1.0, 0.0001)
+    assert approx_eq(bc_ch, 0.0, 0.0001)
+
+    let (fa_f, fa_c, fa_l, fa_ch) = skill_inherent_phys_conv(db, "Fangs of Agnar")
+    assert approx_eq(fa_f, 0.0, 0.0001)
+    assert approx_eq(fa_c, 0.70, 0.0001)
+    assert approx_eq(fa_l, 0.0, 0.0001)
+    assert approx_eq(fa_ch, 0.0, 0.0001)
+
+    let (hc_f, hc_c, hc_l, hc_ch) = skill_inherent_phys_conv(db, "Hand of Chayula")
+    assert approx_eq(hc_f, 0.0, 0.0001)
+    assert approx_eq(hc_c, 0.0, 0.0001)
+    assert approx_eq(hc_l, 0.0, 0.0001)
+    assert approx_eq(hc_ch, 0.73, 0.0001)
+
+    let (la_f, la_c, la_l, la_ch) = skill_inherent_phys_conv(db, "Lightning Arrow")
+    assert approx_eq(la_f, 0.0, 0.0001)
+    assert approx_eq(la_c, 0.0, 0.0001)
+    assert approx_eq(la_l, 0.80, 0.0001)
+    assert approx_eq(la_ch, 0.0, 0.0001)
+
+    let (ac_f, ac_c, ac_l, ac_ch) = skill_inherent_phys_conv(db, "Ancestral Cry")
+    assert approx_eq(ac_f, 1.0, 0.0001)
+    assert approx_eq(ac_c, 0.0, 0.0001)
+    assert approx_eq(ac_l, 0.0, 0.0001)
+    assert approx_eq(ac_ch, 0.0, 0.0001)
+
+    // Non-converting skill stays zero
+    let (rd_f, rd_c, rd_l, rd_ch) = skill_inherent_phys_conv(db, "Rending Dash")
+    assert approx_eq(rd_f, 0.0, 0.0001)
+    assert approx_eq(rd_c, 0.0, 0.0001)
+    assert approx_eq(rd_l, 0.0, 0.0001)
+    assert approx_eq(rd_ch, 0.0, 0.0001)
+
+    // Rending Dash exact Lv-17 row: 180% AD, 72 mana (Rending_Dash.txt)
+    let rd_id = get_skill_by_name(db, "Rending Dash") ?? 65535u16
+    assert rd_id != 65535u16
+    let .Some(lv17) = get_skill_level_row(db.skills[rd_id.to_u64()], 17i32) else {
+        assert false
+        return
+    }
+    assert approx_eq(lv17.attack_dmg_pct, 180.0, 0.0001)
+    assert approx_eq(lv17.mana_cost, 72.0, 0.0001)
+} }
+
+test "W22A-03 Wind Blades support parses apply_x_wind_blade_stacks_on_hit" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Wind Blades (supports_1.0.1.json:43963-43988, Wind_Blades.txt:61-76,100-106):
+    // constant_stats = [["apply_x_wind_blade_stacks_on_hit", 1.0]], cost_multiplier_pct = 120,
+    // support_req_dex = 5, tier = 5, obtainable_in_101 = true.
+    let wb_id = get_support_by_name(db, "Wind Blades") ?? 65535u16
+    assert wb_id != 65535u16
+    let wb = db.supports[wb_id.to_u64()]
+    let wb_mp = db.support_mech[wb_id.to_u64()]
+    assert wb.obtainable_in_101
+    assert wb.tier == 5u8
+    assert wb.cost_mult_pct == 120u16
+    assert wb.req_dex == 5u8
+    assert wb_mp.wind_blade_stacks_on_hit == 1i32
+    assert wb.sim_modeled
+
+    // Unrelated support keeps neutral default
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    assert db.support_mech[ah_id.to_u64()].wind_blade_stacks_on_hit == 0i32
+} }
+
+fn find_stat_delta(sup: sebbuild.poe_types.SupportEffect, id: u16) -> f64 {
+    for d in sup.stat_deltas {
+        if d.id == id {
+            return d.val
+        }
+    }
+    0.0
+}
+
+test "W26A-02 R22 Brutality, Attunements, Chaos Attunement, Open Wound, Swift Affliction, Shock, Ignite, Acute Affliction" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // 1. Brutality I / II: Gain 25%/30% of ALL Damage as Extra Phys + 50% less Elemental
+    let br1_id = get_support_by_name(db, "Brutality I") ?? 65535u16
+    let br2_id = get_support_by_name(db, "Brutality II") ?? 65535u16
+    assert br1_id != 65535u16
+    assert br2_id != 65535u16
+    let br1 = db.supports[br1_id.to_u64()]
+    let br2 = db.supports[br2_id.to_u64()]
+    let br1_mp = db.support_mech[br1_id.to_u64()]
+    let br2_mp = db.support_mech[br2_id.to_u64()]
+    assert approx_eq(br1_mp.gain_all_as_phys_pct, 25.0, 0.0001)
+    assert approx_eq(br2_mp.gain_all_as_phys_pct, 30.0, 0.0001)
+    assert approx_eq(br1.more_ele_dmg, 0.50, 0.0001)
+    assert approx_eq(br2.more_ele_dmg, 0.50, 0.0001)
+    assert approx_eq(find_stat_delta(br1, sebbuild.poe_types.STAT_EXTRA_PHYS), 25.0, 0.0001)
+    assert approx_eq(find_stat_delta(br2, sebbuild.poe_types.STAT_EXTRA_PHYS), 30.0, 0.0001)
+    assert br1.sim_modeled
+    assert br2.sim_modeled
+
+    // 2. Fire / Cold / Lightning Attunement: 25% all-dmg gain + 50% less non-matching ele
+    let fa_id = get_support_by_name(db, "Fire Attunement") ?? 65535u16
+    let coa_id = get_support_by_name(db, "Cold Attunement") ?? 65535u16
+    let la_id = get_support_by_name(db, "Lightning Attunement") ?? 65535u16
+    assert fa_id != 65535u16
+    assert coa_id != 65535u16
+    assert la_id != 65535u16
+    let fa_mp = db.support_mech[fa_id.to_u64()]
+    let coa_mp = db.support_mech[coa_id.to_u64()]
+    let la_mp = db.support_mech[la_id.to_u64()]
+    assert approx_eq(fa_mp.gain_all_as_fire_pct, 25.0, 0.0001)
+    assert approx_eq(fa_mp.more_non_fire_mult, 0.50, 0.0001)
+    assert approx_eq(fa_mp.more_non_cold_mult, 1.0, 0.0001)
+    assert approx_eq(fa_mp.more_non_light_mult, 1.0, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[fa_id.to_u64()], sebbuild.poe_types.STAT_EXTRA_FIRE), 25.0, 0.0001)
+    assert approx_eq(coa_mp.gain_all_as_cold_pct, 25.0, 0.0001)
+    assert approx_eq(coa_mp.more_non_cold_mult, 0.50, 0.0001)
+    assert approx_eq(coa_mp.more_non_fire_mult, 1.0, 0.0001)
+    assert approx_eq(coa_mp.more_non_light_mult, 1.0, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[coa_id.to_u64()], sebbuild.poe_types.STAT_EXTRA_COLD), 25.0, 0.0001)
+    assert approx_eq(la_mp.gain_all_as_light_pct, 25.0, 0.0001)
+    assert approx_eq(la_mp.more_non_light_mult, 0.50, 0.0001)
+    assert approx_eq(la_mp.more_non_fire_mult, 1.0, 0.0001)
+    assert approx_eq(la_mp.more_non_cold_mult, 1.0, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[la_id.to_u64()], sebbuild.poe_types.STAT_EXTRA_LIGHT), 25.0, 0.0001)
+
+    // 3. Chaos Attunement (20% all->chaos) & Extraction (35% all->chaos) vs Uul-Netol's Embrace (40% phys->chaos)
+    let ca_id = get_support_by_name(db, "Chaos Attunement") ?? 65535u16
+    let ex_id = get_support_by_name(db, "Extraction") ?? 65535u16
+    let un_id = get_support_by_name(db, "Uul-Netol's Embrace") ?? 65535u16
+    assert ca_id != 65535u16
+    assert ex_id != 65535u16
+    assert un_id != 65535u16
+    let ca = db.supports[ca_id.to_u64()]
+    let ca_mp = db.support_mech[ca_id.to_u64()]
+    assert approx_eq(ca_mp.gain_all_as_chaos_pct, 20.0, 0.0001)
+    assert approx_eq(ca_mp.gain_extra_chaos, 0.0, 0.0001)
+    assert approx_eq(ca.extra_phys_as[4], 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ca, sebbuild.poe_types.STAT_EXTRA_CHAOS), 20.0, 0.0001)
+    assert approx_eq(find_stat_delta(ca, sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS), 0.0, 0.0001)
+    let ex = db.supports[ex_id.to_u64()]
+    let ex_mp = db.support_mech[ex_id.to_u64()]
+    assert approx_eq(ex_mp.gain_all_as_chaos_pct, 35.0, 0.0001)
+    assert approx_eq(ex.extra_phys_as[4], 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ex, sebbuild.poe_types.STAT_EXTRA_CHAOS), 35.0, 0.0001)
+    let un = db.supports[un_id.to_u64()]
+    let un_mp = db.support_mech[un_id.to_u64()]
+    assert approx_eq(un_mp.gain_all_as_chaos_pct, 0.0, 0.0001)
+    assert approx_eq(un_mp.gain_extra_chaos, 0.40, 0.0001)
+    assert approx_eq(un.extra_phys_as[4], 0.40, 0.0001)
+    assert approx_eq(find_stat_delta(un, sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS), 40.0, 0.0001)
+    assert approx_eq(find_stat_delta(un, sebbuild.poe_types.STAT_EXTRA_CHAOS), 0.0, 0.0001)
+
+    // 4. Open Wound & Open Wound II
+    let ow1_id = get_support_by_name(db, "Open Wound") ?? 65535u16
+    let ow2_id = get_support_by_name(db, "Open Wound II") ?? 65535u16
+    assert ow1_id != 65535u16
+    assert ow2_id != 65535u16
+    let ow1_mp = db.support_mech[ow1_id.to_u64()]
+    let ow2_mp = db.support_mech[ow2_id.to_u64()]
+    assert approx_eq(ow1_mp.open_wound_phys_taken_pct, 15.0, 0.0001)
+    assert approx_eq(ow1_mp.bleed_dur_inc_pct, 0.0, 0.0001)
+    assert approx_eq(ow1_mp.bleed_duration_inc, 0.0, 0.0001)
+    assert approx_eq(ow2_mp.open_wound_phys_taken_pct, 15.0, 0.0001)
+    assert approx_eq(ow2_mp.bleed_dur_inc_pct, 15.0, 0.0001)
+    assert approx_eq(ow2_mp.bleed_duration_inc, 0.15, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[ow2_id.to_u64()], sebbuild.poe_types.STAT_BLEED_DURATION_INC), 15.0, 0.0001)
+    assert db.supports[ow1_id.to_u64()].sim_modeled
+    assert db.supports[ow2_id.to_u64()].sim_modeled
+
+    // 5. Swift Affliction I & II (damaging ailment mag + dur)
+    let sa1_id = get_support_by_name(db, "Swift Affliction I") ?? 65535u16
+    let sa2_id = get_support_by_name(db, "Swift Affliction II") ?? 65535u16
+    assert sa1_id != 65535u16
+    assert sa2_id != 65535u16
+    let sa1_mp = db.support_mech[sa1_id.to_u64()]
+    let sa2_mp = db.support_mech[sa2_id.to_u64()]
+    assert approx_eq(sa1_mp.more_damaging_ailment_mag_mult, 1.30, 0.0001)
+    assert approx_eq(sa1_mp.more_damaging_ailment_dur_mult, 0.80, 0.0001)
+    assert approx_eq(sa1_mp.more_dot_dmg, 1.30, 0.0001)
+    assert !sa1_mp.requires_non_ailment_dot
+    assert approx_eq(sa2_mp.more_damaging_ailment_mag_mult, 1.30, 0.0001)
+    assert approx_eq(sa2_mp.more_damaging_ailment_dur_mult, 0.90, 0.0001)
+    assert approx_eq(sa2_mp.more_dot_dmg, 1.30, 0.0001)
+    assert approx_eq(sa2_mp.more_ailment_mag, 1.30, 0.0001)
+    assert approx_eq(db.supports[sa2_id.to_u64()].more_duration, 0.90, 0.0001)
+    assert !sa2_mp.requires_non_ailment_dot
+
+    // 6. Shock, Lasting Shock, Amplification, Overamplification, Ignite I-III, Searing Flame I
+    let shk_id = get_support_by_name(db, "Shock") ?? 65535u16
+    let lshk_id = get_support_by_name(db, "Lasting Shock") ?? 65535u16
+    let amp_id = get_support_by_name(db, "Amplification") ?? 65535u16
+    let oamp_id = get_support_by_name(db, "Overamplification") ?? 65535u16
+    let ign1_id = get_support_by_name(db, "Ignite I") ?? 65535u16
+    let ign2_id = get_support_by_name(db, "Ignite II") ?? 65535u16
+    let ign3_id = get_support_by_name(db, "Ignite III") ?? 65535u16
+    let sf1_id = get_support_by_name(db, "Searing Flame I") ?? 65535u16
+    assert shk_id != 65535u16
+    assert lshk_id != 65535u16
+    assert amp_id != 65535u16
+    assert oamp_id != 65535u16
+    assert ign1_id != 65535u16
+    assert ign2_id != 65535u16
+    assert ign3_id != 65535u16
+    assert sf1_id != 65535u16
+    assert approx_eq(db.support_mech[shk_id.to_u64()].more_shock_chance, 1.0, 0.0001)
+    assert approx_eq(db.support_mech[shk_id.to_u64()].more_shock_chance_mult, 2.0, 0.0001)
+    assert approx_eq(db.support_mech[lshk_id.to_u64()].more_shock_chance_mult, 0.70, 0.0001)
+    assert approx_eq(db.support_mech[amp_id.to_u64()].inc_shock_mag, 0.30, 0.0001)
+    assert approx_eq(db.support_mech[amp_id.to_u64()].inc_shock_mag_pct, 30.0, 0.0001)
+    assert approx_eq(find_stat_delta(db.supports[amp_id.to_u64()], sebbuild.poe_types.STAT_SHOCK_MAG_INC), 30.0, 0.0001)
+    assert approx_eq(db.support_mech[oamp_id.to_u64()].inc_shock_mag_pct, 50.0, 0.0001)
+    assert approx_eq(db.support_mech[ign1_id.to_u64()].more_ignite_chance, 0.30, 0.0001)
+    assert approx_eq(db.support_mech[ign1_id.to_u64()].more_flammability_mag_mult, 1.30, 0.0001)
+    assert approx_eq(db.support_mech[ign1_id.to_u64()].ignite_faster_pct, 20.0, 0.0001)
+    assert approx_eq(db.support_mech[ign2_id.to_u64()].more_flammability_mag_mult, 1.40, 0.0001)
+    assert approx_eq(db.support_mech[ign3_id.to_u64()].more_flammability_mag_mult, 1.50, 0.0001)
+    assert approx_eq(db.support_mech[sf1_id.to_u64()].more_ignite_mag, 1.50, 0.0001)
+    assert approx_eq(db.supports[sf1_id.to_u64()].more_ignite_mag, 1.50, 0.0001)
+    assert approx_eq(db.supports[sf1_id.to_u64()].more_hit_damage, 0.90, 0.0001)
+
+    // 7. Acute Affliction & strictly non-ailment DoT supports (never add generic hit damage)
+    let aa_id = get_support_by_name(db, "Acute Affliction") ?? 65535u16
+    let acr_id = get_support_by_name(db, "Acrimony") ?? 65535u16
+    let der_id = get_support_by_name(db, "Derange") ?? 65535u16
+    let ia_id = get_support_by_name(db, "Intense Agony") ?? 65535u16
+    let da_id = get_support_by_name(db, "Drain Ailments") ?? 65535u16
+    assert aa_id != 65535u16
+    assert acr_id != 65535u16
+    assert der_id != 65535u16
+    assert ia_id != 65535u16
+    assert da_id != 65535u16
+    let aa = db.supports[aa_id.to_u64()]
+    let aa_mp = db.support_mech[aa_id.to_u64()]
+    assert aa_mp.requires_non_ailment_dot
+    assert approx_eq(aa_mp.more_damaging_ailment_dur_mult, 0.70, 0.0001)
+    assert approx_eq(aa.more_duration, 0.70, 0.0001)
+    assert approx_eq(aa.more_damage, 1.0, 0.0001)
+    assert approx_eq(aa.more_hit_damage, 1.0, 0.0001)
+    assert approx_eq(aa_mp.more_dot_dmg, 1.0, 0.0001)
+    assert approx_eq(aa_mp.more_damaging_ailment_mag_mult, 1.0, 0.0001)
+    assert db.support_mech[acr_id.to_u64()].requires_non_ailment_dot
+    assert db.support_mech[der_id.to_u64()].requires_non_ailment_dot
+    assert db.support_mech[ia_id.to_u64()].requires_non_ailment_dot
+    assert db.support_mech[da_id.to_u64()].requires_non_ailment_dot
+
+    // Neutral defaults on unrelated support
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.gain_all_as_phys_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.gain_all_as_fire_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.gain_all_as_cold_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.gain_all_as_light_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.gain_all_as_chaos_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.more_non_fire_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.more_non_cold_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.more_non_light_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.open_wound_phys_taken_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.bleed_dur_inc_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.more_damaging_ailment_mag_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.more_shock_chance_mult, 1.0, 0.0001)
+    assert approx_eq(ah_mp.inc_shock_mag_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.more_flammability_mag_mult, 1.0, 0.0001)
+    assert !ah_mp.requires_non_ailment_dot
+} }
+
+test "W27A-02 Rage I, Rage II, and Rage III parse rage_on_melee_hit and inc_atk_spd_below_max_rage_pct" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Rage I (supports_1.0.1.json): 3 Rage on Melee Hit, tier 1, +5 Str, no AS bonus below max Rage.
+    let r1_id = get_support_by_name(db, "Rage I") ?? 65535u16
+    assert r1_id != 65535u16
+    let r1 = db.supports[r1_id.to_u64()]
+    let r1_mp = db.support_mech[r1_id.to_u64()]
+    assert r1.sim_modeled
+    assert r1.obtainable_in_101
+    assert r1.tier == 1u8
+    assert r1.req_str == 5u8
+    assert approx_eq(r1_mp.rage_on_melee_hit, 3.0, 0.0001)
+    assert approx_eq(r1_mp.inc_atk_spd_below_max_rage_pct, 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(r1, sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT), 3.0, 0.0001)
+    assert approx_eq(r1.inc_attack_speed, 0.0, 0.0001)
+    assert approx_eq(r1.more_attack_speed, 1.0, 0.0001)
+    assert approx_eq(r1.more_damage, 1.0, 0.0001)
+
+    // Rage II (supports_1.0.1.json): 5 Rage on Melee Hit, tier 4, +5 Str, no AS bonus below max Rage.
+    let r2_id = get_support_by_name(db, "Rage II") ?? 65535u16
+    assert r2_id != 65535u16
+    let r2 = db.supports[r2_id.to_u64()]
+    let r2_mp = db.support_mech[r2_id.to_u64()]
+    assert r2.sim_modeled
+    assert r2.obtainable_in_101
+    assert r2.tier == 4u8
+    assert r2.req_str == 5u8
+    assert approx_eq(r2_mp.rage_on_melee_hit, 5.0, 0.0001)
+    assert approx_eq(r2_mp.inc_atk_spd_below_max_rage_pct, 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(r2, sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT), 5.0, 0.0001)
+    assert approx_eq(r2.inc_attack_speed, 0.0, 0.0001)
+    assert approx_eq(r2.more_attack_speed, 1.0, 0.0001)
+    assert approx_eq(r2.more_damage, 1.0, 0.0001)
+
+    // Rage III (Rage_III.txt:45-47, supports_1.0.1.json:32349-32361):
+    // 5 Rage on Melee Hit + 10% increased Attack speed while not at maximum Rage.
+    let r3_id = get_support_by_name(db, "Rage III") ?? 65535u16
+    assert r3_id != 65535u16
+    let r3 = db.supports[r3_id.to_u64()]
+    let r3_mp = db.support_mech[r3_id.to_u64()]
+    assert r3.sim_modeled
+    assert r3.obtainable_in_101
+    assert r3.tier == 5u8
+    assert r3.req_str == 5u8
+    assert approx_eq(r3_mp.rage_on_melee_hit, 5.0, 0.0001)
+    assert approx_eq(r3_mp.inc_atk_spd_below_max_rage_pct, 10.0, 0.0001)
+    assert approx_eq(find_stat_delta(r3, sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT), 5.0, 0.0001)
+    // Conditional AS must NOT leak into unconditional inc_attack_speed / more_attack_speed.
+    assert approx_eq(r3.inc_attack_speed, 0.0, 0.0001)
+    assert approx_eq(r3.more_attack_speed, 1.0, 0.0001)
+    assert approx_eq(r3.more_damage, 1.0, 0.0001)
+
+    // Unrelated support keeps neutral defaults.
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah = db.supports[ah_id.to_u64()]
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.rage_on_melee_hit, 0.0, 0.0001)
+    assert approx_eq(ah_mp.inc_atk_spd_below_max_rage_pct, 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ah, sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT), 0.0, 0.0001)
+} }
+
+test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration defaults" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Eternal Flame I (supports_1.0.1.json:15715-15731): 75% increased Ignite Duration on Enemies (5.0s -> 8.75s).
+    let ef1_id = get_support_by_name(db, "Eternal Flame I") ?? 65535u16
+    assert ef1_id != 65535u16
+    let ef1 = db.supports[ef1_id.to_u64()]
+    let ef1_mp = db.support_mech[ef1_id.to_u64()]
+    assert ef1.obtainable_in_101 && ef1.sim_modeled
+    assert approx_eq(ef1_mp.inc_ignite_duration_pct, 75.0, 0.0001)
+    assert approx_eq(find_stat_delta(ef1, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 75.0, 0.0001)
+    assert approx_eq(5.0 * (1.0 + ef1_mp.inc_ignite_duration_pct / 100.0), 8.75, 0.0001)
+    // Must NOT leak into generic skill duration or damaging ailment more duration.
+    assert approx_eq(ef1.more_duration, 1.0, 0.0001)
+    assert approx_eq(ef1_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
+    assert approx_eq(ef1_mp.more_flammability_mag_mult, 1.0, 0.0001)
+
+    // Eternal Flame II (supports_1.0.1.json:15777-15789): 100% increased Ignite Duration on Enemies (5.0s -> 10.0s).
+    let ef2_id = get_support_by_name(db, "Eternal Flame II") ?? 65535u16
+    assert ef2_id != 65535u16
+    let ef2 = db.supports[ef2_id.to_u64()]
+    let ef2_mp = db.support_mech[ef2_id.to_u64()]
+    assert ef2.obtainable_in_101 && ef2.sim_modeled
+    assert approx_eq(ef2_mp.inc_ignite_duration_pct, 100.0, 0.0001)
+    assert approx_eq(find_stat_delta(ef2, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 100.0, 0.0001)
+    assert approx_eq(5.0 * (1.0 + ef2_mp.inc_ignite_duration_pct / 100.0), 10.0, 0.0001)
+    assert approx_eq(ef2.more_duration, 1.0, 0.0001)
+    assert approx_eq(ef2_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
+
+    // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162): refresh-on-crit is simulated directly and must not leak into ignite duration.
+    let inf_id = get_support_by_name(db, "Inferno") ?? 65535u16
+    assert inf_id != 65535u16
+    let inf = db.supports[inf_id.to_u64()]
+    let inf_mp = db.support_mech[inf_id.to_u64()]
+    assert inf.obtainable_in_101 && inf.sim_modeled
+    assert approx_eq(inf_mp.refresh_ignite_on_crit_chance, 0.20, 0.0001)
+    assert approx_eq(inf_mp.inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(inf, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
+
+    // Cool Headed (supports_1.0.1.json:10035-10046): 50% less Ignite duration ON SELF must NOT leak into enemy ignite duration.
+    let ch_id = get_support_by_name(db, "Cool Headed") ?? 65535u16
+    assert ch_id != 65535u16
+    let ch = db.supports[ch_id.to_u64()]
+    let ch_mp = db.support_mech[ch_id.to_u64()]
+    assert approx_eq(ch_mp.inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(ch.more_duration, 1.0, 0.0001)
+    assert approx_eq(ch_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
+    assert approx_eq(find_stat_delta(ch, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
+
+    // Searing Flame I, Wildfire, Fiery Death keep neutral ignite-duration fields.
+    let sf1_id = get_support_by_name(db, "Searing Flame I") ?? 65535u16
+    let wf_id = get_support_by_name(db, "Wildfire") ?? 65535u16
+    let fd_id = get_support_by_name(db, "Fiery Death") ?? 65535u16
+    assert sf1_id != 65535u16
+    assert wf_id != 65535u16
+    assert fd_id != 65535u16
+    assert approx_eq(db.support_mech[sf1_id.to_u64()].inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[wf_id.to_u64()].inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[fd_id.to_u64()].inc_ignite_duration_pct, 0.0, 0.0001)
+
+    // Unrelated support keeps neutral defaults.
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah = db.supports[ah_id.to_u64()]
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.inc_ignite_duration_pct, 0.0, 0.0001)
+    assert approx_eq(find_stat_delta(ah, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
+} }
+
+test "W30A-02 R26 Second Wind III life recovery and Uul-Netol's Embrace chaos armour break" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Second Wind III (supports_1.0.1.json:36160-36228, Second_Wind_III.txt):
+    // 40% less Cooldown Recovery Rate + 1% max Life recovery per second of cooldown on use.
+    let sw3_id = get_support_by_name(db, "Second Wind III") ?? 65535u16
+    assert sw3_id != 65535u16
+    let sw3 = db.supports[sw3_id.to_u64()]
+    let sw3_mp = db.support_mech[sw3_id.to_u64()]
+    assert sw3.obtainable_in_101
+    assert sw3.sim_modeled
+    assert approx_eq(sw3_mp.life_recovery_pct_per_sec_cd, 1.0, 0.0001)
+    assert approx_eq(sw3_mp.more_cdr, 0.60, 0.0001)
+    assert approx_eq(sw3_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+
+    // Second Wind I and II do NOT grant life recovery on cooldown use.
+    let sw1_id = get_support_by_name(db, "Second Wind I") ?? 65535u16
+    let sw2_id = get_support_by_name(db, "Second Wind II") ?? 65535u16
+    assert sw1_id != 65535u16
+    assert sw2_id != 65535u16
+    assert approx_eq(db.support_mech[sw1_id.to_u64()].life_recovery_pct_per_sec_cd, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[sw2_id.to_u64()].life_recovery_pct_per_sec_cd, 0.0, 0.0001)
+
+    // Uul-Netol's Embrace (supports_1.0.1.json:42440-42500):
+    // 40% of Physical Damage as Extra Chaos Damage + Break Armour equal to 5% of Chaos Damage dealt.
+    let un_id = get_support_by_name(db, "Uul-Netol's Embrace") ?? 65535u16
+    assert un_id != 65535u16
+    let un = db.supports[un_id.to_u64()]
+    let un_mp = db.support_mech[un_id.to_u64()]
+    assert un.obtainable_in_101
+    assert un.sim_modeled
+    assert approx_eq(un_mp.armour_break_pct_of_chaos_dmg, 5.0, 0.0001)
+    assert approx_eq(un_mp.gain_extra_chaos, 0.40, 0.0001)
+    assert approx_eq(un.extra_phys_as[4], 0.40, 0.0001)
+    assert approx_eq(find_stat_delta(un, sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS), 40.0, 0.0001)
+    assert approx_eq(un_mp.life_recovery_pct_per_sec_cd, 0.0, 0.0001)
+
+    // Physical-damage conditional armour break supports must NOT leak into chaos armour break.
+    let ba_id = get_support_by_name(db, "Brittle Armour") ?? 65535u16
+    let sf_id = get_support_by_name(db, "Styrn's Ferocity") ?? 65535u16
+    assert ba_id != 65535u16
+    assert sf_id != 65535u16
+    assert approx_eq(db.support_mech[ba_id.to_u64()].armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[sf_id.to_u64()].armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+
+    // Unrelated support keeps neutral defaults.
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.life_recovery_pct_per_sec_cd, 0.0, 0.0001)
+    assert approx_eq(ah_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+
+    // Confirm across all 662 supports that only Second Wind III and Uul-Netol's Embrace populate these fields.
+    let life_cd_count = 0u64
+    let chaos_ab_count = 0u64
+    for mp in db.support_mech {
+        if mp.life_recovery_pct_per_sec_cd > 0.0 {
+            life_cd_count = life_cd_count + 1u64
+        }
+        if mp.armour_break_pct_of_chaos_dmg > 0.0 {
+            chaos_ab_count = chaos_ab_count + 1u64
+        }
+    }
+    assert life_cd_count == 1u64
+    assert chaos_ab_count == 1u64
+} }
+
+test "W31A-02 R27 Brittle Armour, Corrosion, and Einhar's Beastrite support parsing" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Brittle Armour (supports_1.0.1.json:6036-6055):
+    // freeze_applies_%_physical_damage_taken_as_armour_break = 100.0
+    // + ggpk_stats fully_broken_armour_and_sundered_armour_you_inflict_also_applies_to_cold_damage.
+    let ba_id = get_support_by_name(db, "Brittle Armour") ?? 65535u16
+    assert ba_id != 65535u16
+    let ba = db.supports[ba_id.to_u64()]
+    let ba_mp = db.support_mech[ba_id.to_u64()]
+    assert ba.obtainable_in_101
+    assert ba.sim_modeled
+    assert approx_eq(ba_mp.freeze_phys_dmg_as_armour_break_pct, 100.0, 0.0001)
+    assert approx_eq(ba_mp.poison_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(ba_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+    assert !ba_mp.can_only_damage_low_life
+    assert ba_mp.has_flag(SMFLAG_ARMOUR_BREAK_COLD)
+
+    // Corrosion (Corrosion.txt:75,126-129, supports_1.0.1.json:10273-10289):
+    // PoE2 1.0.0: armour_break_for_%_of_poison_damage_over_poison_duration = 30.0 (previously 80%).
+    let co_id = get_support_by_name(db, "Corrosion") ?? 65535u16
+    assert co_id != 65535u16
+    let co = db.supports[co_id.to_u64()]
+    let co_mp = db.support_mech[co_id.to_u64()]
+    assert co.obtainable_in_101
+    assert co.sim_modeled
+    assert approx_eq(co_mp.poison_dmg_as_armour_break_pct, 30.0, 0.0001)
+    assert approx_eq(co_mp.freeze_phys_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(co_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+    assert !co_mp.can_only_damage_low_life
+
+    // Einhar's Beastrite (supports_1.0.1.json:14089-14112):
+    // ggpk_stats can_only_damage_low_life_enemies -> can_only_damage_low_life = true.
+    let eb_id = get_support_by_name(db, "Einhar's Beastrite") ?? 65535u16
+    assert eb_id != 65535u16
+    let eb = db.supports[eb_id.to_u64()]
+    let eb_mp = db.support_mech[eb_id.to_u64()]
+    assert eb.obtainable_in_101
+    assert eb.sim_modeled
+    assert eb_mp.can_only_damage_low_life
+    assert approx_eq(eb_mp.freeze_phys_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(eb_mp.poison_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(eb_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+
+    // Uul-Netol's Embrace stays percentage 5.0 (matching 100.0 and 30.0).
+    let un_id = get_support_by_name(db, "Uul-Netol's Embrace") ?? 65535u16
+    assert un_id != 65535u16
+    let un_mp = db.support_mech[un_id.to_u64()]
+    assert approx_eq(un_mp.armour_break_pct_of_chaos_dmg, 5.0, 0.0001)
+    assert approx_eq(un_mp.freeze_phys_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(un_mp.poison_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert !un_mp.can_only_damage_low_life
+
+    // Unrelated support keeps neutral defaults.
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.freeze_phys_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.poison_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert !ah_mp.can_only_damage_low_life
+
+    // Confirm across all 662 supports that only the exact target supports populate these fields.
+    let freeze_ab_count = 0u64
+    let poison_ab_count = 0u64
+    let low_life_only_count = 0u64
+    for mp in db.support_mech {
+        if mp.freeze_phys_dmg_as_armour_break_pct > 0.0 {
+            freeze_ab_count = freeze_ab_count + 1u64
+        }
+        if mp.poison_dmg_as_armour_break_pct > 0.0 {
+            poison_ab_count = poison_ab_count + 1u64
+        }
+        if mp.can_only_damage_low_life {
+            low_life_only_count = low_life_only_count + 1u64
+        }
+    }
+    assert freeze_ab_count == 1u64
+    assert poison_ab_count == 1u64
+    assert low_life_only_count == 1u64
+} }
+
+test "peer grants cannot mask cooldown, usage or Glory conflicts in either order" { provide { std.sys.Host } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let host = get_skill_by_name(db, "Engage") ?? 65535u16
+    assert validate_named_support_group(db, host, ["Rapid Attacks II", "Zerphi's Infamy", "Sevira's Devotion", "Hit and Run", "Concentrated Area"]).ok
+    assert validate_named_support_group(db, host, ["Hit and Run", "Zerphi's Infamy"]).ok
+    for name in ["Hit and Run"] {
+        assert validate_named_support_group(db, host, [name.clone()]).ok
+        assert !validate_named_support_group(db, host, [name.clone(), "Hourglass"]).ok
+        assert !validate_named_support_group(db, host, ["Hourglass", name.clone()]).ok
+    }
+    assert validate_named_support_group(db, host, ["Hourglass"]).ok
+    assert !validate_named_support_group(db, host, ["Dauntless", "Hit and Run"]).ok
+    assert !validate_named_support_group(db, host, ["Hit and Run", "Dauntless"]).ok
+    assert validate_named_support_group(db, host, ["Meginord's Pride"]).ok
+    assert !validate_named_support_group(db, host, ["Meginord's Pride", "Zerphi's Infamy"]).ok
+    assert !validate_named_support_group(db, host, ["Zerphi's Infamy", "Meginord's Pride"]).ok
+} }
+
+// poe2db.tw/us/Cast_on_Critical, "Supported By /37", read 2027-01-01.
+// The pages leave out supports that take "any Skill". Upwelling is not obtainable in 1.0.1.
+test "a trigger meta gem itself is supported by exactly the supports the game lists" {
+    provide { std.sys.Host } {
+        let db = load_gem_db("../../data/poe2db_1.0")?
+        let listed: Vec<str> = [
+            "Vitality I", "Vitality II", "Herbalism I", "Herbalism II", "Cannibalism I", "Cannibalism II", "Thornskin I", "Thornskin II", "Direstrike I",
+            "Direstrike II", "Cool Headed", "Uhtred's Exodus", "Uhtred's Omen", "Uhtred's Augury", "Precision I", "Precision II", "Warm Blooded",
+            "Clarity I", "Clarity II", "Energy Retention", "Boundless Energy I", "Boundless Energy II", "Fluke", "Ixchel's Torment", "Mysticism I",
+            "Mysticism II", "Strong Hearted", "Atziri's Communion", "Atmospheric Mana", "Puppet Master I",
+            "Puppet Master II", "Her Declaration", "Seraph's Heart", "Arbiter's Reach", "Healing Runes",
+        ]
+        let .Some(host) = get_skill_by_name(db, "Cast on Critical") else { assert false; return () }
+        let wrong: Vec<str> = []
+        for i in 0u64..db.supports.len() {
+            let s = db.supports[i].name.clone()
+            let want = listed.contains(s) || s == "Dialla's Desire" || s == "Uruk's Smelting"
+            if support_reaches_meta_skill(db, host, i.to_u16()) != want { wrong.push(s) }
+        }
+        assert std.text.join(wrong, ", ") == ""
+    }
+}
+
+test "supports that read the state of the fight are offered with their card's numbers" {
+    provide { std.sys.SystemFs } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let cards: [(str, f64); 5] = [("Immolate", 0.30), ("Blazing Critical", 0.15), ("Charge Inhibitor", 0.15), ("Overpowering Fury", 0.25), ("Culling Strike II", 0.20)]
+    for (name, want) in cards {
+        let id = (get_support_by_name(db, name) ?? 65535u16).to_u64()
+        assert db.supports[id].sim_modeled
+        let m = db.support_mech[id]
+        assert approx_eq(m.gain_fire_vs_ignited + m.gain_fire_after_crit + m.more_with_charge + m.overpowering_fury_extra_phys + m.cull_threshold_inc, want, 1e-9)
+    }
+    }
+}
+
+test "no Curse is free to cast" {
+    provide { std.sys.SystemFs } {
+        let db = load_gem_db(find_poe2db_dir())?
+        for name in ["Enfeeble", "Temporal Chains", "Despair", "Vulnerability", "Elemental Weakness"] {
+            let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+            for row in sk.levels {
+                assert row.mana_cost > 0.0
+                if row.gem_lv == 20i32 { assert approx_eq(row.mana_cost, 178.0, 1e-9) }
+            }
+        }
+    }
+}
+
+test "supports that trigger attacks or spend the target's state are offered" {
+    provide { std.sys.SystemFs } {
+    let db = load_gem_db(find_poe2db_dir())?
+    for name in ["Innervate", "Biting Frost I", "Biting Frost II", "Garukhan's Resolve", "Impaling Blade I", "Impaling Blade III", "Armour Implosion", "Direstrike I", "Direstrike II"] {
+        let id = (get_support_by_name(db, name) ?? 65535u16).to_u64()
+        assert db.supports[id].sim_modeled
+        let m = db.support_mech[id]
+        match name {
+            "Innervate" => { assert m.gain_light_after_shock == 0.25 && m.more_shock_chance_mult == 0.5 },
+            "Biting Frost I" => { assert m.more_consuming_freeze == 0.40 && !m.consumed_freeze_chills },
+            "Biting Frost II" => { assert m.more_consuming_freeze == 0.40 && m.consumed_freeze_chills },
+            "Garukhan's Resolve" => { assert m.bifurcates_crits && m.combo_cost == 12i32 },
+            "Armour Implosion" => { assert m.triggers_implosion && m.has_flag(SMFLAG_CANNOT_BREAK_ARMOUR) },
+            "Direstrike I" => { assert m.inc_attack_dmg_on_low_life == 0.5 },
+            "Direstrike II" => { assert m.inc_attack_dmg_on_low_life == 0.7 },
+            _ => { assert m.triggers_impaling_blade },
+        }
+    }
+    }
+}
+
+test "The parts of a charge rotation are found from skill types" {
+    provide { std.sys.SystemFs } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let found = ["", "", "", ""]
+    for sk in db.skills.view_of() {
+        if !skill_is_obtainable_in_poe2_1_0(db, sk.name) { continue }
+        if needs_frenzy(db, sk.name) { found[0u64] = "${found[0u64]}${sk.name};" }
+        if opens_with_charges(db, sk.name) { found[1u64] = "${found[1u64]}${sk.name};" }
+        if refills_from_parry(db, sk.name) { found[2u64] = "${found[2u64]}${sk.name};" }
+        if hides_while_travelling(db, sk.name) { found[3u64] = "${found[3u64]}${sk.name};" }
+    }
+    assert found == ["Eviscerate;Wind Serpent's Fury;", "Rending Dash;Disengage;", "Engage;Disengage;", "Shroud;"]
+    }
+}
+
+test "Withering Presence, Cloak of Darkness, and Scavenged Plating load with exact stats and supports" {
+    provide { std.sys.SystemFs } {
+        let db = load_gem_db(find_poe2db_dir())?
+        let reqs: [(str, f64); 3] = [("Withering Presence", 30.0), ("Cloak of Darkness", 60.0), ("Scavenged Plating", 30.0)]
+        for (name, spirit) in reqs {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.is_persistent && sk.is_spirit
+            assert approx_eq(sk.base_spirit, spirit, 1e-9)
+            for sup_name in ["Vitality I", "Clarity I", "Cannibalism I", "Atziri's Communion", "Her Declaration"] {
+                let sup_id = get_support_by_name(db, sup_name) ?? 65535u16
+                assert sup_id != 65535u16
+                assert is_support_compatible(db, sid, sup_id)
+            }
+        }
+        let wp_id = get_skill_by_name(db, "Withering Presence") ?? 65535u16
+        let sp_id = get_skill_by_name(db, "Scavenged Plating") ?? 65535u16
+        let pd2 = get_support_by_name(db, "Prolonged Duration II") ?? 65535u16
+        let cm = get_support_by_name(db, "Chaos Mastery") ?? 65535u16
+        let pm = get_support_by_name(db, "Physical Mastery") ?? 65535u16
+        let dd = get_support_by_name(db, "Dialla's Desire") ?? 65535u16
+        assert pd2 != 65535u16 && cm != 65535u16 && pm != 65535u16 && dd != 65535u16
+        assert is_support_compatible(db, wp_id, pd2)
+        assert is_support_compatible(db, wp_id, cm)
+        assert is_support_compatible(db, wp_id, dd)
+        assert is_support_compatible(db, sp_id, pd2)
+        assert is_support_compatible(db, sp_id, pm)
+        assert is_support_compatible(db, sp_id, dd)
+    }
+}
+
+test "W2-R2 exposure, conditional crit, distance, ailment, and channeling supports parse and pass support_outcomes" {
+    provide { std.sys.SystemFs } {
+        let dir = find_poe2db_dir()
+        let db = load_gem_db(dir)?
+        let fe = db.support_mech[(get_support_by_name(db, "Fire Exposure") ?? 0u16).to_u64()]
+        let ce = db.support_mech[(get_support_by_name(db, "Cold Exposure") ?? 0u16).to_u64()]
+        let le = db.support_mech[(get_support_by_name(db, "Lightning Exposure") ?? 0u16).to_u64()]
+        let ec = db.support_mech[(get_support_by_name(db, "Exposing Cry") ?? 0u16).to_u64()]
+        let pe = db.support_mech[(get_support_by_name(db, "Potent Exposure") ?? 0u16).to_u64()]
+        assert approx_eq(fe.exposure_on_ignite_s, 8.0, 1e-6)
+        assert approx_eq(ce.exposure_on_freeze_s, 8.0, 1e-6)
+        assert approx_eq(le.exposure_on_shock_s, 8.0, 1e-6)
+        assert approx_eq(ec.exposure_on_hit_s, 5.0, 1e-6)
+        assert approx_eq(pe.exposure_effect_inc, 0.30, 1e-6)
+
+        let fw = db.support_mech[(get_support_by_name(db, "Find Weakness") ?? 0u16).to_u64()]
+        assert fw.crit_weakness_on_full_life == 5i32
+        let ha2 = db.support_mech[(get_support_by_name(db, "Heightened Accuracy II") ?? 0u16).to_u64()]
+        assert ha2.has_flag(SMFLAG_ALWAYS_HIT_FULL_LIFE)
+        assert approx_eq(ha2.more_accuracy, 0.50, 1e-6)
+
+        let ls1 = db.support_mech[(get_support_by_name(db, "Longshot I") ?? 0u16).to_u64()]
+        let ls2 = db.support_mech[(get_support_by_name(db, "Longshot II") ?? 0u16).to_u64()]
+        assert approx_eq(ls1.longshot_max_more, 0.25, 1e-6)
+        assert approx_eq(ls2.longshot_max_more, 0.35, 1e-6)
+
+        let br1 = db.support_mech[(get_support_by_name(db, "Brink I") ?? 0u16).to_u64()]
+        let br2 = db.support_mech[(get_support_by_name(db, "Brink II") ?? 0u16).to_u64()]
+        assert br1.has_flag(SMFLAG_BRINK_NO_STUN) && approx_eq(br1.more_stun_buildup, 1.30, 1e-6)
+        assert br2.has_flag(SMFLAG_BRINK_NO_STUN) && approx_eq(br2.more_stun_buildup, 1.50, 1e-6)
+        let om = db.support_mech[(get_support_by_name(db, "Opening Move") ?? 0u16).to_u64()]
+        assert om.has_flag(SMFLAG_DAZE_FULL_LIFE)
+        let sd = db.support_mech[(get_support_by_name(db, "Sitting Duck") ?? 0u16).to_u64()]
+        assert approx_eq(sd.sitting_duck_pin_pct, 20.0, 1e-6)
+
+        let ff = db.support_mech[(get_support_by_name(db, "Frostfire") ?? 0u16).to_u64()]
+        assert ff.has_flag(SMFLAG_FROSTFIRE_CONSUME) && ff.has_flag(SMFLAG_CANNOT_FREEZE)
+        assert approx_eq(ff.frostfire_ignite_vs_frozen_more, 0.25, 1e-6)
+        assert approx_eq(ff.frostfire_ignite_per_consume_more, 0.25, 1e-6)
+        let inf = db.support_mech[(get_support_by_name(db, "Inferno") ?? 0u16).to_u64()]
+        assert approx_eq(inf.refresh_ignite_on_crit_chance, 0.20, 1e-6)
+        let pr = db.support_mech[(get_support_by_name(db, "Prolonged Electrocution") ?? 0u16).to_u64()]
+        assert approx_eq(pr.electrocute_dur_mult, 1.25, 1e-6)
+        assert approx_eq(pr.jolt_light_taken_pct, 5.0, 1e-6)
+
+        let oc = db.support_mech[(get_support_by_name(db, "Overchannel") ?? 0u16).to_u64()]
+        assert approx_eq(oc.overchannel_after_s, 1.5, 1e-6)
+        assert approx_eq(oc.overchannel_more_dmg, 0.15, 1e-6)
+        let st1 = db.support_mech[(get_support_by_name(db, "Steadfast I") ?? 0u16).to_u64()]
+        let st2 = db.support_mech[(get_support_by_name(db, "Steadfast II") ?? 0u16).to_u64()]
+        assert approx_eq(st1.steadfast_stun_thresh_more, 1.50, 1e-6)
+        assert approx_eq(st1.steadfast_ailment_thresh_more, 1.00, 1e-6)
+        assert approx_eq(st2.steadfast_stun_thresh_more, 1.50, 1e-6)
+        assert approx_eq(st2.steadfast_ailment_thresh_more, 2.00, 1e-6)
+
+        for name in [
+            "Fire Exposure", "Cold Exposure", "Lightning Exposure", "Exposing Cry", "Potent Exposure",
+            "Find Weakness", "Heightened Accuracy II", "Longshot I", "Longshot II",
+            "Brink I", "Brink II", "Opening Move", "Sitting Duck",
+            "Frostfire", "Inferno", "Prolonged Electrocution",
+            "Overchannel", "Steadfast I", "Steadfast II",
+        ] {
+            let sid = (get_support_by_name(db, name) ?? 65535u16).to_u64()
+            assert sid != 65535u64
+            assert db.supports[sid].sim_modeled
+        }
+    }
+}
+
+test "W2-R1 regular and persistent spirit supports parse exact Priority-1 stats" {
+    provide { std.sys.Host } {
+        let db = load_gem_db(find_poe2db_dir())?
+
+        let acr_id = get_support_by_name(db, "Acrimony") ?? 65535u16
+        assert acr_id != 65535u16
+        let acr = db.support_mech[acr_id.to_u64()]
+        assert approx_eq(acr.more_dot_dmg, 1.20, 0.0001)
+        assert acr.has_flag(SMFLAG_NON_AILMENT_DOT_NO_REGEN)
+
+        let der_id = get_support_by_name(db, "Derange") ?? 65535u16
+        assert der_id != 65535u16
+        let der = db.support_mech[der_id.to_u64()]
+        assert approx_eq(der.more_dot_dmg, 1.30, 0.0001)
+        assert approx_eq(der.extra_es_cost_pct_of_mana, 1.0, 0.0001)
+
+        let as_id = get_support_by_name(db, "Arcane Surge") ?? 65535u16
+        assert as_id != 65535u16
+        let as_mp = db.support_mech[as_id.to_u64()]
+        assert approx_eq(as_mp.arcane_surge_mana_threshold_pct, 0.40, 0.0001)
+        assert approx_eq(as_mp.arcane_surge_dur_s, 8.0, 0.0001)
+
+        let d2_id = get_support_by_name(db, "Dismember II") ?? 65535u16
+        assert d2_id != 65535u16
+        let d2 = db.support_mech[d2_id.to_u64()]
+        assert approx_eq(d2.chunks_on_slice_chance, 1.0, 0.0001)
+        assert approx_eq(d2.chunks_on_windblade_chance, 0.10, 0.0001)
+
+        let m1_id = get_support_by_name(db, "Mysticism I") ?? 65535u16
+        let m2_id = get_support_by_name(db, "Mysticism II") ?? 65535u16
+        assert m1_id != 65535u16 && m2_id != 65535u16
+        let m1 = db.support_mech[m1_id.to_u64()]
+        let m2 = db.support_mech[m2_id.to_u64()]
+        assert m1.has_flag(SMFLAG_MYSTICISM_FULL_ES) && approx_eq(m1.mysticism_linger_s, 0.25, 0.0001)
+        assert approx_eq(m1.mysticism_effect_inc, 0.0, 0.0001)
+        assert m2.has_flag(SMFLAG_MYSTICISM_FULL_ES) && approx_eq(m2.mysticism_linger_s, 0.25, 0.0001)
+        assert approx_eq(m2.mysticism_effect_inc, 0.35, 0.0001)
+
+        let p1 = db.support_mech[(get_support_by_name(db, "Pursuit I") ?? 65535u16).to_u64()]
+        let p3 = db.support_mech[(get_support_by_name(db, "Pursuit III") ?? 65535u16).to_u64()]
+        assert p1.has_flag(SMFLAG_ZERO_PROJ_DMG) && approx_eq(p1.proj_hit_buff_more_melee, 0.20, 0.0001) && approx_eq(p1.proj_hit_buff_window_s, 8.0, 0.0001)
+        assert p3.has_flag(SMFLAG_ZERO_PROJ_DMG) && approx_eq(p3.proj_hit_buff_more_melee, 0.35, 0.0001) && approx_eq(p3.proj_hit_buff_window_s, 4.0, 0.0001)
+
+        let r1 = db.support_mech[(get_support_by_name(db, "Retreat I") ?? 65535u16).to_u64()]
+        let r3 = db.support_mech[(get_support_by_name(db, "Retreat III") ?? 65535u16).to_u64()]
+        assert r1.has_flag(SMFLAG_ZERO_MELEE_DMG) && approx_eq(r1.melee_hit_buff_more_proj, 0.20, 0.0001) && approx_eq(r1.melee_hit_buff_window_s, 8.0, 0.0001)
+        assert r3.has_flag(SMFLAG_ZERO_MELEE_DMG) && approx_eq(r3.melee_hit_buff_more_proj, 0.35, 0.0001) && approx_eq(r3.melee_hit_buff_window_s, 4.0, 0.0001)
+    }
+}
+
+test "w2-s3 GGPK supplemental warcries marks curses and travel skills load cleanly" {
+    provide { std.sys.Host } {
+        let db = load_gem_db(find_poe2db_dir())?
+        let fort = get_skill_by_name(db, "Fortifying Cry") ?? 65535u16
+        assert fort != 65535u16 && db.skills[fort.to_u64()].is_warcry
+        assert approx_eq(db.skills[fort.to_u64()].cooldown_s, 8.0, 1e-9)
+        let vmark = get_skill_by_name(db, "Voltaic Mark") ?? 65535u16
+        assert vmark != 65535u16 && db.skills[vmark.to_u64()].is_mark
+        assert approx_eq(db.skills[vmark.to_u64()].cooldown_s, 0.5, 1e-9)
+        let dom = get_skill_by_name(db, "Dominate") ?? 65535u16
+        assert dom != 65535u16 && db.skills[dom.to_u64()].is_curse
+        let rep = get_skill_by_name(db, "Repulsion") ?? 65535u16
+        assert rep != 65535u16 && db.skills[rep.to_u64()].is_curse
+        let sblink = get_skill_by_name(db, "Sand Blink") ?? 65535u16
+        assert sblink != 65535u16 && db.skills[sblink.to_u64()].is_travel
+        let sstep = get_skill_by_name(db, "Shadowstep") ?? 65535u16
+        assert sstep != 65535u16 && db.skills[sstep.to_u64()].is_travel
+        let dpath = get_skill_by_name(db, "Dreamer's Path") ?? 65535u16
+        assert dpath != 65535u16 && db.skills[dpath.to_u64()].is_travel
+        let rtemp = get_skill_by_name(db, "Runic Tempering") ?? 65535u16
+        assert rtemp != 65535u16 && db.skills[rtemp.to_u64()].is_channelled
+    }
+}
+
+test "Wave 2A S1 offensive and resource Spirit gems load with exact GGPK reservations and min levels" {
+    provide { std.sys.Host } {
+        let dir = find_poe2db_dir()
+        let db = load_gem_db(dir)?
+
+        let am = db.skills[(get_skill_by_name(db, "Archmage") ?? 65535u16).to_u64()]
+        assert am.is_spirit && am.is_persistent && am.base_spirit == 100.0
+        assert am.levels[0u64].gem_lv == 14i32
+
+        let sf = db.skills[(get_skill_by_name(db, "Savage Fury") ?? 65535u16).to_u64()]
+        assert sf.is_spirit && sf.is_persistent && sf.base_spirit == 30.0
+        assert sf.levels[0u64].gem_lv == 4i32
+
+        let pb = db.skills[(get_skill_by_name(db, "Plague Bearer") ?? 65535u16).to_u64()]
+        assert pb.is_spirit && pb.is_persistent && pb.base_spirit == 30.0
+        assert pb.levels[0u64].gem_lv == 4i32
+
+        let se = db.skills[(get_skill_by_name(db, "Siphon Elements") ?? 65535u16).to_u64()]
+        assert se.is_spirit && se.is_persistent && se.base_spirit == 30.0
+        assert se.levels[0u64].gem_lv == 8i32
+
+        let er = db.skills[(get_skill_by_name(db, "Eternal Rage") ?? 65535u16).to_u64()]
+        assert er.is_spirit && er.is_persistent && er.base_spirit == 100.0
+        assert er.must_be_both_weapon_sets
+    }
+}
+
+test "W2B-M2: all 41 Quarterstaff, Spear, and Shield active melee skills loaded with GGPK data" {
+    provide { std.sys.Host } {
+        let dir = find_poe2db_dir()
+        let db = load_gem_db(dir)?
+        assert db.skills.len() >= 171u64
+
+        let qstaffs = [
+            "Quarterstaff Strike", "Falling Thunder", "Flicker Strike", "Frozen Locus",
+            "Gathering Storm", "Glacial Cascade", "Ice Strike", "Killing Palm",
+            "Shattering Palm", "Siphoning Strike", "Staggering Palm", "Storm Wave",
+            "Tempest Bell", "Tempest Flurry", "Vaulting Impact", "Wave of Frost",
+            "Whirling Assault", "Wind Blast", "Crushing Fear", "Redirection",
+            "Hand of Chayula",
+        ]
+        for name in qstaffs {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.weapon_class_mask == WC_QUARTERSTAVES
+            assert sk.is_attack && sk.is_melee
+            assert sk.levels.len() >= 28u64
+        }
+
+        let spears = [
+            "Spear Stab", "Blood Hunt", "Cull The Weak", "Disengage",
+            "Elemental Sundering", "Fangs of Frost", "Primal Strikes", "Rake",
+            "Rapid Assault", "Spearfield", "Tasalio's Charge", "Thunderous Leap",
+            "Whirling Slash", "Wind Serpent's Fury",
+        ]
+        for name in spears {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.weapon_class_mask == WC_SPEARS
+            // Tasalio's Charge omits SkillType.Melee in raw GGPK (Strike/Spear dash)
+            assert sk.is_attack && (sk.is_melee || name == "Tasalio's Charge")
+            assert sk.levels.len() >= 28u64
+        }
+
+        let shields = [
+            "Parry", "Raise Shield", "Resonating Shield", "Shield Charge",
+            "Shield Wall", "Soaring Midnight",
+        ]
+        for name in shields {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.is_attack && sk.weapon_class_mask == 0u32
+            assert sk.levels.len() >= 34u64
+        }
+
+        // Exact inherent physical conversions
+        assert approx_eq(skill_inherent_phys_conv(db, "Falling Thunder").2, 0.60, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Frozen Locus").1, 1.00, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Glacial Cascade").1, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Ice Strike").1, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Shattering Palm").1, 0.60, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Storm Wave").2, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Tempest Flurry").2, 0.60, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Wave of Frost").1, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Crushing Fear").3, 0.50, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Hand of Chayula").3, 0.73, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Elemental Sundering").1, 1.00, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Fangs of Frost").1, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Primal Strikes").2, 0.40, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Tasalio's Charge").1, 0.40, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Thunderous Leap").2, 0.70, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Soaring Midnight").1, 0.50, 0.0001)
+
+        // Timings, cooldowns, cost-per-second, Tempest Bell Shockwave extra_val
+        let gs = db.skills[(get_skill_by_name(db, "Gathering Storm") ?? 65535u16).to_u64()]
+        assert gs.is_cost_per_second && approx_eq(gs.additional_attack_time_s, 0.8, 0.0001)
+        let rs = db.skills[(get_skill_by_name(db, "Resonating Shield") ?? 65535u16).to_u64()]
+        assert rs.is_cost_per_second && approx_eq(rs.attack_time_override_s, 0.8, 0.0001)
+        let sc = db.skills[(get_skill_by_name(db, "Shield Charge") ?? 65535u16).to_u64()]
+        assert sc.is_cost_per_second && approx_eq(sc.attack_time_override_s, 0.6, 0.0001)
+        let dis = db.skills[(get_skill_by_name(db, "Disengage") ?? 65535u16).to_u64()]
+        assert approx_eq(dis.cooldown_s, 1.5, 0.0001)
+        let tb = db.skills[(get_skill_by_name(db, "Tempest Bell") ?? 65535u16).to_u64()]
+        assert approx_eq(tb.cooldown_s, 0.5, 0.0001)
+        let .Some(tb15) = get_skill_level_row(tb, 15i32) else { assert false; return }
+        assert tb15.extra_val > 0.0
+        let sm = db.skills[(get_skill_by_name(db, "Soaring Midnight") ?? 65535u16).to_u64()]
+        assert approx_eq(sm.cooldown_s, 4.0, 0.0001) && approx_eq(sm.attack_time_override_s, 1.0, 0.0001)
+
+        // Classification helpers & Hand of Chayula meta bonuses
+        assert is_martial_shield_skill_name("Parry") && is_parrying_shield_skill_name("Parry")
+        assert !is_armoured_shield_skill_name("Parry")
+        assert is_armoured_shield_skill_name("Shield Charge") && is_armoured_shield_skill_name("Raise Shield")
+        assert is_palm_skill_name("Hand of Chayula") && is_palm_skill_name("Killing Palm")
+        assert is_spear_bleed_skill_name("Rake") && is_spear_bleed_skill_name("Blood Hunt")
+        let (cd_inc, mk_inc) = hand_of_chayula_meta_bonuses(20i32, 20i32)
+        assert approx_eq(cd_inc, 120.0, 0.0001)
+        assert approx_eq(mk_inc, 39.0, 0.0001)
+    }
+}
+
+test "W2B-R1 loads all 63 Bow Crossbow and Ranged Attack skills with GGPK stats" {
+    provide { std.sys.Host } {
+        let db = load_gem_db(find_poe2db_dir())?
+        let expected: [str; 63] = [
+            // Bows (23)
+            "Blazing Vortex", "Bow Shot", "Detonating Arrow", "Electrocuting Arrow",
+            "Escape Shot", "Freezing Salvo", "Gas Arrow", "Ice Shot",
+            "Lightning Arrow", "Lightning Rod", "Magnetic Salvo", "Perfect Squall",
+            "Phantasmal Arrow", "Poisonburst Arrow", "Rain of Arrows", "Shockchain Arrow",
+            "Snipe", "Spiral Volley", "Stormcaller Arrow", "Tornado Shot",
+            "Toxic Domain", "Toxic Growth", "Vine Arrow",
+            // Crossbows (27)
+            "Armour Piercing Rounds", "Cluster Grenade", "Crossbow Shot", "Explosive Grenade",
+            "Explosive Shot", "Flash Grenade", "Fragmentation Rounds", "Galvanic Rounds",
+            "Gas Grenade", "Glacial Bolt", "Graven Stakes", "Grenade",
+            "Hailstorm Rounds", "High Velocity Rounds", "Ice Shards", "Incendiary Shot",
+            "Kinetic Overload", "Oil Grenade", "Permafrost Bolts", "Plasma Blast",
+            "Rapid Shot", "Requiem", "Shockburst Shards", "Siege Cascade",
+            "Stormblast Bolts", "Sulphite Grenade", "Voltaic Grenade",
+            // Other Ranged Attacks (13, Elemental Expression owned by W2B-G1)
+            "Dart Traps", "Explosive Spear", "Flesh Chunks", "Glacial Lance",
+            "Ice Fragments", "Lightning Spear", "Molten Shower", "Spear Throw",
+            "Spear of Solaris", "Storm Lance", "Trail of Caltrops", "Twister",
+            "Whirlwind Lance",
+        ]
+        for nm in expected {
+            let sid = get_skill_by_name(db, nm) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.levels.len() >= 20u64
+        }
+
+        // Verify exact GGPK values on representative skills across all archetypes.
+        let bow = db.skills[(get_skill_by_name(db, "Ice Shot") ?? 65535u16).to_u64()]
+        assert bow.weapon_class_mask == (1u32 << 11u32)
+        assert approx_eq(bow.attack_speed_mult, 0.90, 0.0001)
+        assert approx_eq(bow.levels[19u64].attack_dmg_pct, 344.0, 0.01)
+        let (_, ic, _, _) = skill_inherent_phys_conv(db, "Ice Shot")
+        assert approx_eq(ic, 0.80, 0.0001)
+
+        let ap = db.skills[(get_skill_by_name(db, "Armour Piercing Rounds") ?? 65535u16).to_u64()]
+        assert ap.weapon_class_mask == (1u32 << 12u32)
+        assert approx_eq(ap.attack_speed_mult, 4.25, 0.0001)
+        assert approx_eq(ap.levels[0u64].extra_val, 12.0, 0.01)
+        assert approx_eq(ap.levels[19u64].extra_val, 21.0, 0.01)
+        assert approx_eq(ap.levels[19u64].attack_dmg_pct, 91.0, 0.01)
+
+        let eg = db.skills[(get_skill_by_name(db, "Explosive Grenade") ?? 65535u16).to_u64()]
+        assert eg.weapon_class_mask == (1u32 << 12u32)
+        assert approx_eq(eg.cooldown_s, 5.0, 0.0001)
+        assert approx_eq(eg.levels[19u64].attack_dmg_pct, 878.0, 0.01)
+        assert approx_eq(eg.levels[0u64].extra_val, 3.0, 0.0001)
+        let (eg_f, _, _, _) = skill_inherent_phys_conv(db, "Explosive Grenade")
+        assert approx_eq(eg_f, 0.80, 0.0001)
+
+        let pb = db.skills[(get_skill_by_name(db, "Plasma Blast") ?? 65535u16).to_u64()]
+        assert approx_eq(pb.additional_attack_time_s, 2.0, 0.0001)
+        assert approx_eq(pb.levels[19u64].attack_dmg_pct, 3389.0, 0.01)
+
+        let sn = db.skills[(get_skill_by_name(db, "Snipe") ?? 65535u16).to_u64()]
+        assert sn.is_cost_per_second
+        assert sn.is_channelled
+        assert approx_eq(sn.levels[19u64].mana_cost, 3557.0 / 60.0, 0.01)
+
+        let ls = db.skills[(get_skill_by_name(db, "Lightning Spear") ?? 65535u16).to_u64()]
+        assert ls.weapon_class_mask == (1u32 << 9u32)
+        assert approx_eq(ls.attack_speed_mult, 0.60, 0.0001)
+        assert approx_eq(ls.levels[19u64].attack_dmg_pct, 343.0, 0.01)
+        let (_, _, ls_l, _) = skill_inherent_phys_conv(db, "Lightning Spear")
+        assert approx_eq(ls_l, 0.80, 0.0001)
+
+        let toc = db.skills[(get_skill_by_name(db, "Trail of Caltrops") ?? 65535u16).to_u64()]
+        assert toc.is_persistent && toc.is_spirit
+        assert approx_eq(toc.base_spirit, 30.0, 0.0001)
+    }
+}
+
+test "W2B-SP2 loads all 62 Chaos, Phys, Utility spells and Traps with exact Lv 1-40 GGPK stats" {
+    provide { std.sys.Host } {
+        let dir = find_poe2db_dir()
+        let db = load_gem_db(dir)?
+
+        let required: [str; 62] = [
+            "Essence Drain", "Contagion", "Hexblast", "Soulrend", "Chaos Bolt", "Profane Ritual",
+            "Decompose", "Wither", "Soul Extraction", "Inevitable Agony", "Chayula's Grasp",
+            "Into The Shadows", "Fungal Terrain", "Bitter Dead",
+            "Bone Blast", "Bone Cage", "Bonestorm", "Exsanguinate", "Reap", "Detonate Dead",
+            "Detonate Living", "Volatile Dead", "Entangle", "Thrashing Vines", "Crushing Earth",
+            "Bloodmoon Crystals", "Arohongui's Bloodmoon", "Enervating Nova", "Grim Pillars",
+            "Unleash", "Sigil of Power", "Temporal Rift", "Time Freeze", "Time Snap", "Power Siphon",
+            "Mana Drain", "Mana Battery", "Consecrate", "Barrage", "Animus Exchange", "Convalescence",
+            "Encase in Jade", "Hollow Shell", "Pinnacle of Power", "Reflection", "Rite of Restoration",
+            "Runic Reprieve", "Eternal Screams", "Abyssal Apparition", "Dancing Mirages",
+            "Contingency Plan", "Detonate", "Black Powder Blitz",
+            "Fire Trap", "Freezing Trap", "Poison Trap", "Electrocution Trap", "Shrapnel Trap",
+            "Cluster Trap", "Concussive Trap", "Null Trap", "Weaver's Trap",
+        ]
+        for nm in required {
+            let sid = get_skill_by_name(db, nm) ?? 65535u16
+            assert sid != 65535u16
+            assert db.skills[sid.to_u64()].levels.len() == 40u64
+        }
+
+        // Exact Lv20 Chaos DoT spells (PoB2 0.28 act_int.lua)
+        let ed = db.skills[(get_skill_by_name(db, "Essence Drain") ?? 65535u16).to_u64()]
+        assert ed.is_spell && ed.flat_damage_type == 4u64 && approx_eq(ed.base_cast_time_s, 0.8, 1e-9)
+        let ed20 = get_skill_level_row(ed, 20i32) ?? ed.levels[0]
+        assert approx_eq(ed20.flat_min, 138.0, 1e-6) && approx_eq(ed20.flat_max, 257.0, 1e-6)
+        assert approx_eq(ed20.extra_val, 27288.0 / 60.0, 0.01)
+        assert approx_eq(ed20.mana_cost, 57.0, 1e-6) && approx_eq(ed20.crit_chance_pct, 7.0, 1e-6)
+
+        let cont = db.skills[(get_skill_by_name(db, "Contagion") ?? 65535u16).to_u64()]
+        let cont20 = get_skill_level_row(cont, 20i32) ?? cont.levels[0]
+        assert approx_eq(cont20.extra_val, 5635.0 / 60.0, 0.01)
+
+        // Exact Lv20 Bone/Phys spells
+        let bc = db.skills[(get_skill_by_name(db, "Bone Cage") ?? 65535u16).to_u64()]
+        let bc20 = get_skill_level_row(bc, 20i32) ?? bc.levels[0]
+        assert bc.is_spell && bc.flat_damage_type == 0u64
+        assert approx_eq(bc20.flat_min, 347.0, 1e-6) && approx_eq(bc20.flat_max, 521.0, 1e-6)
+        assert approx_eq(bc20.crit_chance_pct, 15.0, 1e-6)
+
+        let exs = db.skills[(get_skill_by_name(db, "Exsanguinate") ?? 65535u16).to_u64()]
+        let exs20 = get_skill_level_row(exs, 20i32) ?? exs.levels[0]
+        assert approx_eq(exs20.flat_min, 223.0, 1e-6) && approx_eq(exs20.extra_val, 200.0, 1e-6)
+
+        // Exact Utility buffs & Traps (baseMultiplier * 100 + inherent conversion)
+        let sop = db.skills[(get_skill_by_name(db, "Sigil of Power") ?? 65535u16).to_u64()]
+        assert sop.max_stages == 4i32 && approx_eq((get_skill_level_row(sop, 20i32) ?? sop.levels[0]).extra_val, 14.0, 1e-6)
+
+        let conv = db.skills[(get_skill_by_name(db, "Convalescence") ?? 65535u16).to_u64()]
+        assert conv.is_spirit && conv.is_persistent && approx_eq(conv.base_spirit, 30.0, 1e-6)
+
+        let ft_id = get_skill_by_name(db, "Fire Trap") ?? 65535u16
+        let ft = db.skills[ft_id.to_u64()]
+        assert ft.is_attack && approx_eq(ft.cooldown_s, 6.0, 1e-6)
+        assert approx_eq((get_skill_level_row(ft, 20i32) ?? ft.levels[0]).attack_dmg_pct, 449.0, 1e-6)
+        assert approx_eq(db.skill_compat[ft_id.to_u64()].phys_to_fire, 1.0, 1e-6)
+
+        let nt_id = get_skill_by_name(db, "Null Trap") ?? 65535u16
+        assert approx_eq(db.skill_compat[nt_id.to_u64()].phys_to_chaos, 1.0, 1e-6)
+        assert approx_eq((get_skill_level_row(db.skills[nt_id.to_u64()], 20i32) ?? db.skills[nt_id.to_u64()].levels[0]).attack_dmg_pct, 453.0, 1e-6)
+    }
+}
+
+test "all 54 Shapeshift, Totem, Offering, and Minion skills load exact GGPK tables" {
+    provide { std.sys.SystemFs } {
+        let db = load_gem_db(find_poe2db_dir())?
+        let shapeshift_names: [str; 20] = [
+            "Maul", "Shred", "Rend", "Pounce", "Cross Slash", "Devour",
+            "Furious Slam", "Fury of the Mountain", "Lunar Assault", "Lunar Blessing",
+            "Molten Crash", "Rampage", "Wing Blast", "Flame Breath", "Oil Barrage",
+            "Rolling Magma", "Walking Calamity", "Arctic Howl", "Ferocious Roar",
+            "Demon Form",
+        ]
+        for name in shapeshift_names {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            assert is_shapeshift_skill(name)
+            assert skill_is_obtainable_in_poe2_1_0(db, name)
+            let sk = db.skills[sid.to_u64()]
+            assert sk.levels.len() == 20u64
+        }
+        assert shapeshift_form_of("Maul") == "bear"
+        assert shapeshift_form_of("Lunar Assault") == "wolf"
+        assert shapeshift_form_of("Flame Breath") == "wyvern"
+        assert shapeshift_form_of("Demon Form") == "demon"
+
+        // Spot-check exact GGPK values: Demon Form
+        let df_id = get_skill_by_name(db, "Demon Form") ?? 65535u16
+        let df = db.skills[df_id.to_u64()]
+        assert approx_eq(df.cooldown_s, 15.0, 1e-6)
+        assert approx_eq(df.levels[0u64].flat_min, 12.0, 1e-6)
+        assert approx_eq(df.levels[0u64].extra_val, 48.0, 1e-6)
+        assert approx_eq(df.levels[19u64].flat_min, 25.0, 1e-6)
+        assert approx_eq(df.levels[19u64].extra_val, 1112.0, 1e-6)
+
+        // Spot-check Maul weapon mask includes Talismans and lv1/lv20 baseMultiplier
+        let maul_id = get_skill_by_name(db, "Maul") ?? 65535u16
+        let maul = db.skills[maul_id.to_u64()]
+        assert (maul.weapon_class_mask & WC_TALISMANS) != 0u32
+        assert approx_eq(maul.levels[0u64].attack_dmg_pct, 80.0, 1e-6)
+        assert approx_eq(maul.levels[19u64].attack_dmg_pct, 290.0, 1e-6)
+
+        // Fury of the Mountain is channelled mana/sec
+        let fotm_id = get_skill_by_name(db, "Fury of the Mountain") ?? 65535u16
+        let fotm = db.skills[fotm_id.to_u64()]
+        assert fotm.is_cost_per_second
+        assert approx_eq(fotm.levels[0u64].mana_cost, 444.0 / 60.0, 1e-4)
+
+        // All 9 Totems
+        let totem_names: [str; 9] = [
+            "Ancestral Warrior Totem", "Shockwave Totem", "Artillery Ballista",
+            "Siege Ballista", "Dark Effigy", "Burning Effigy", "Mortar Cannon",
+            "Spell Totem", "Izaro's Prototype",
+        ]
+        for name in totem_names {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            assert is_totem_skill_name(name)
+            assert skill_is_obtainable_in_poe2_1_0(db, name)
+        }
+        let swt_id = get_skill_by_name(db, "Shockwave Totem") ?? 65535u16
+        let swt = db.skills[swt_id.to_u64()]
+        assert approx_eq(swt.attack_speed_mult, 0.5, 1e-6)
+        assert approx_eq(swt.levels[0u64].attack_dmg_pct, 25.0, 1e-6)
+        assert approx_eq(swt.levels[19u64].attack_dmg_pct, 66.0, 1e-6)
+        let de_id = get_skill_by_name(db, "Dark Effigy") ?? 65535u16
+        let de = db.skills[de_id.to_u64()]
+        assert de.flat_damage_type == 4u64
+        assert approx_eq(de.levels[19u64].flat_min, 69.0, 1e-6)
+        assert approx_eq(de.levels[19u64].flat_max, 128.0, 1e-6)
+
+        // All 3 Offerings
+        let offering_names: [str; 3] = ["Bone Offering", "Pain Offering", "Soul Offering"]
+        for name in offering_names {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            assert is_offering_skill(name)
+        }
+        let po_id = get_skill_by_name(db, "Pain Offering") ?? 65535u16
+        let po = db.skills[po_id.to_u64()]
+        assert approx_eq(po.levels[0u64].flat_min, 20.0, 1e-6)
+        assert approx_eq(po.levels[19u64].extra_val, 58.0, 1e-6)
+        let so_id = get_skill_by_name(db, "Soul Offering") ?? 65535u16
+        let so = db.skills[so_id.to_u64()]
+        assert approx_eq(so.levels[19u64].extra_val, 77.0, 1e-6)
+
+        // All 22 Core Minion & Companion skills
+        let minion_names: [str; 22] = [
+            "Skeletal Warrior", "Skeletal Sniper", "Skeletal Arsonist",
+            "Skeletal Frost Mage", "Skeletal Storm Mage", "Skeletal Reaver",
+            "Skeletal Cleric", "Skeletal Brute", "Raging Spirits", "Raise Zombie",
+            "Raise Husk", "Unearth", "Ravenous Swarm", "Wolf Pack",
+            "Werewolf Pack", "Summon Infernal Hound", "Rhoa Mount", "Grim Feast",
+            "Sacrifice", "Cast on Minion Death", "Tame Beast", "Manifest Weapon",
+        ]
+        for name in minion_names {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            assert is_minion_skill_name(name)
+        }
+        let sw_id = get_skill_by_name(db, "Skeletal Warrior") ?? 65535u16
+        let sw = db.skills[sw_id.to_u64()]
+        assert sw.is_persistent && sw.is_spirit
+        assert approx_eq(sw.levels[0u64].spirit_cost, 60.0, 1e-6)
+        assert approx_eq(sw.levels[19u64].spirit_cost, 20.0, 1e-6)
+        let gf_id = get_skill_by_name(db, "Grim Feast") ?? 65535u16
+        let gf = db.skills[gf_id.to_u64()]
+        assert approx_eq(gf.base_spirit, 30.0, 1e-6)
+        assert approx_eq(gf.levels[1u64].spirit_cost, 30.0, 1e-6)
+    }
+}
+
+test "pure shapeshift_totem_minion_skills verifies all 54 GGPK entries without Fs" {
+    let entries = shapeshift_totem_minion_skills()
+    assert entries.len() == 54u64
+    let seen = Set.new<str>()
+    let ss_n = 0u64
+    let tt_n = 0u64
+    let of_n = 0u64
+    let mn_n = 0u64
+    for e in entries.view_of() {
+        let nk = sebbuild.poe_types.norm_key(e.spec.name)
+        assert !seen.contains(nk)
+        seen.insert(nk)
+        assert e.spec.levels.len() == 20u64
+        if is_shapeshift_skill(e.spec.name) { ss_n = ss_n + 1u64 }
+        if is_totem_skill_name(e.spec.name) { tt_n = tt_n + 1u64 }
+        if is_offering_skill(e.spec.name) { of_n = of_n + 1u64 }
+        if is_minion_skill_name(e.spec.name) { mn_n = mn_n + 1u64 }
+    }
+    assert ss_n == 20u64
+    assert tt_n == 9u64
+    assert of_n == 3u64
+    assert mn_n == 22u64
+    assert shapeshift_form_of("Maul") == "bear"
+    assert shapeshift_form_of("Pounce") == "wolf"
+    assert shapeshift_form_of("Rend") == "wyvern"
+    assert shapeshift_form_of("Demon Form") == "demon"
+}
+
+test "Wave 3B Fix3B-1 regressions: martial add_time, shapeshift 100%, traps AoE, ele crit, Lv40 tables" {
+    // BUG3B-M-002: direct martial_supplemental_skills() retains GGPK additionalAttackTime
+    let martial = martial_supplemental_skills()
+    let expected_add_time: [(str, f64); 8] = [
+        ("Gathering Storm", 0.8), ("Vaulting Impact", 1.0), ("Whirling Assault", 1.5),
+        ("Blood Hunt", 0.15), ("Disengage", 0.2), ("Rake", 0.4),
+        ("Tasalio's Charge", 0.15), ("Thunderous Leap", 1.1),
+    ]
+    let matched_add = 0u64
+    for m in martial.view_of() {
+        for (en, et) in expected_add_time {
+            if m.spec.name == en {
+                assert approx_eq(m.spec.additional_attack_time_s, et, 0.0001)
+                matched_add = matched_add + 1u64
+            }
+        }
+    }
+    assert matched_add == 8u64
+
+    // BUG3B-SHG-004 & BUG3B-SHG-009: default 100% baseMultiplier holes and Grim Feast lv1 Spirit
+    let shg = shapeshift_totem_minion_skills()
+    for e in shg.view_of() {
+        if e.spec.name == "Pounce" { assert approx_eq(e.spec.levels[0u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Cross Slash" { assert approx_eq(e.spec.levels[5u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Devour" { assert approx_eq(e.spec.levels[5u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Furious Slam" { assert approx_eq(e.spec.levels[4u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Rolling Magma" { assert approx_eq(e.spec.levels[4u64].attack_dmg_pct, 100.0, 0.001) }
+        if e.spec.name == "Grim Feast" { assert approx_eq(e.spec.levels[0u64].spirit_cost, 30.0, 0.001) }
+    }
+
+    // BUG3B-SP-008 & BUG3B-SP-013: damaging traps have Area+Hit (not Triggered), Meta Weaver's Trap stays non-AoE, cooldown curves preserved
+    let sp2 = ggpk_chaos_phys_utility_spells_and_traps()
+    let traps_checked = 0u64
+    let cds_checked = 0u64
+    for s in sp2.view_of() {
+        match s.spec.name {
+            "Fire Trap" | "Freezing Trap" | "Poison Trap" | "Electrocution Trap"
+            | "Shrapnel Trap" | "Null Trap" => {
+                assert s.spec.is_aoe && !s.spec.is_triggered
+                assert has_type_norm(s.raw_skill_types.view_of(), "hit")
+                traps_checked = traps_checked + 1u64
+            }
+            "Cluster Trap" | "Concussive Trap" => {
+                assert s.spec.is_aoe && s.spec.is_projectile && !s.spec.is_triggered
+                assert has_type_norm(s.raw_skill_types.view_of(), "hit")
+                traps_checked = traps_checked + 1u64
+            }
+            "Weaver's Trap" => {
+                assert !s.spec.is_aoe && s.spec.is_meta
+                traps_checked = traps_checked + 1u64
+            }
+            "Temporal Rift" | "Dancing Mirages" => {
+                assert approx_eq(s.spec.cooldown_s, 5.1, 0.001)
+                assert approx_eq(s.spec.levels[0u64].extra_val, 7.0, 0.001)
+                assert approx_eq(s.spec.levels[19u64].extra_val, 5.1, 0.001)
+                assert approx_eq(s.spec.levels[39u64].extra_val, 3.6, 0.001)
+                cds_checked = cds_checked + 1u64
+            }
+            "Time Freeze" => {
+                assert approx_eq(s.spec.cooldown_s, 55.5, 0.001)
+                assert approx_eq(s.spec.levels[0u64].extra_val, 65.0, 0.001)
+                assert approx_eq(s.spec.levels[39u64].extra_val, 48.0, 0.001)
+                cds_checked = cds_checked + 1u64
+            }
+            "Time Snap" => {
+                assert approx_eq(s.spec.cooldown_s, 32.4, 0.001)
+                assert approx_eq(s.spec.levels[0u64].extra_val, 40.0, 0.001)
+                assert approx_eq(s.spec.levels[39u64].extra_val, 26.4, 0.001)
+                cds_checked = cds_checked + 1u64
+            }
+            _ => {}
+        }
+    }
+    assert traps_checked == 9u64
+    assert cds_checked == 4u64
+
+    // BUG3B-SP-012: parent buff/reservation skills have 0% crit chance
+    let ele = ggpk_elemental_spells()
+    let ele_checked = 0u64
+    for s in ele.view_of() {
+        if s.spec.name == "Frostflame" || s.spec.name == "Blessing of Lunaris" || s.spec.name == "The Stars Answer" {
+            assert approx_eq(s.spec.levels[0u64].crit_chance_pct, 0.0, 0.001)
+            assert approx_eq(s.spec.levels[19u64].crit_chance_pct, 0.0, 0.001)
+            assert approx_eq(s.spec.levels[39u64].crit_chance_pct, 0.0, 0.001)
+            ele_checked = ele_checked + 1u64
+        }
+    }
+    assert ele_checked == 3u64
+
+    // BUG3B-S1-009 & BUG3B-RG-007 & BUG3B-RG-009: single Trail of Caltrops owner & Kinetic Overload ManaPerMinute flag
+    let ranged = Vec.new<ParsedSkillFile>()
+    append_ranged_skills(mut ranged)
+    for r in ranged.view_of() {
+        assert r.spec.name != "Trail of Caltrops"
+        if r.spec.name == "Kinetic Overload" {
+            assert r.spec.is_cost_per_second
+        }
+    }
+
+    // BUG3B-S2-006 & BUG3B-S2-012: W2-S3 supplemental tables extend to Lv 40 and Runic Tempering castTime = 1.125
+    let supp = ggpk_supplemental_skills()
+    let s2_checked = 0u64
+    for s in supp.view_of() {
+        match s.spec.name {
+            "Fortifying Cry" => {
+                assert s.spec.levels.len() == 32u64
+                assert s.spec.levels[31u64].gem_lv == 40i32
+                assert approx_eq(s.spec.levels[31u64].extra_val, 270.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Voltaic Mark" => {
+                assert s.spec.levels.len() == 34u64
+                assert approx_eq(s.spec.levels[33u64].extra_val, 45.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Dominate" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.levels[20u64].extra_val, -50.0, 0.001)
+                assert approx_eq(s.spec.levels[39u64].extra_val, -60.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Repulsion" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.levels[39u64].extra_val, 100.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Sand Blink" | "Shadowstep" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.levels[39u64].extra_val, 55.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Dreamer's Path" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.levels[39u64].flat_min, 9275.0, 0.001)
+                assert approx_eq(s.spec.levels[39u64].flat_max, 13913.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            "Runic Tempering" => {
+                assert s.spec.levels.len() == 40u64
+                assert approx_eq(s.spec.base_cast_time_s, 1.125, 0.001)
+                assert approx_eq(s.spec.levels[39u64].mana_cost, 4596.0 / 60.0, 0.001)
+                s2_checked = s2_checked + 1u64
+            }
+            _ => {}
+        }
+    }
+    assert s2_checked == 8u64
+}

@@ -1,0 +1,38 @@
+// Thin definitions per kind of source. Each says only what is special about that
+// kind and lowers the rest to the shared `Modifier`. They read the existing
+// structs (SkillSpec, SupportEffect, BaseItemDef, LiteralItem, RawTreeNode).
+namespace sebbuild.poe_mods
+
+// Which of a loadout's weapon sets a slot is active in.
+pub fn slot_sets(s: sebbuild.poe_types.ItemSlot) -> u8 {
+    match s {
+        .Weapon1 | .Offhand1 => 1u8,
+        .Weapon2 | .Offhand2 => 2u8,
+        .Weapon3 | .Offhand3 => 4u8,
+        _ => 7u8,
+    }
+}
+
+pub struct Lowered {
+    pub mods: Vec<Modifier>,
+    pub unread: Vec<str>,   // lines that gave no modifier, for reports
+}
+
+pub fn Lowered.new() -> Lowered { Lowered { mods: [], unread: [] } }
+
+// A support's stats by id, as the game grants them. Compatibility stays in
+// poe_gems/compat.blood, which already evaluates the game's own expressions.
+// These modifiers reach only the supported skill: resolve them with its group.
+pub fn Catalog.lower_support(c: Catalog, stats: [(str, f64)], source: u16) -> Lowered {
+    let out = Lowered.new()
+    for s in stats {
+        if c.lower_stat(s.0, s.1, source) is .Some(m) { out.mods.push(m) } else { out.unread.push(s.0.clone()) }
+    }
+    out
+}
+
+// The context for one skill used with the given equipped classes. Conditions not
+// listed as on or off stay unknown.
+pub fn Context.of_skill(s: sebbuild.poe_types.SkillSpec, hits_with: u32, wields: u32, on: u64, off: u64) -> Context {
+    Context { skill: s.skill_types, weapons: hits_with, wields: wields, on: on, off: off }
+}

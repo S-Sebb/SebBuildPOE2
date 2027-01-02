@@ -1,0 +1,1428 @@
+// Verified PoE2 1.0 jewel modifier pools, tier budgets, and stat-key mapping.
+// Generated verbatim from PoE2 1.0+ datamine tables in `data/poe2db_1.0/mods_json/`.
+namespace sebbuild.poe_jewels
+
+pub struct AgainstTheDarknessModSpec {
+    pub key: str,
+    pub target: str,
+    pub stat_key: str,
+    pub min_val: f64,
+    pub max_val: f64,
+    pub market_tier: str,
+}
+
+pub struct HeartOfTheWellModSpec {
+    pub key: str,
+    pub affix_type: str,
+    pub min_val: f64,
+    pub max_val: f64,
+    pub market_tier: str,
+}
+
+pub struct UndyingHateDesecratedSpec {
+    pub key: str,
+    pub target: str,
+    pub stat_key: str,
+    pub min_val: f64,
+    pub max_val: f64,
+}
+
+pub struct CultivatedPenaltySpec {
+    pub key: str,
+    pub stat_key: str,
+    pub sign: f64,
+}
+
+pub struct RareJewelPoolSpec {
+    pub stat_key: str,
+    pub affix_type: str,
+    pub mod_family: str,
+    pub min_val: f64,
+    pub max_val: f64,
+}
+
+pub struct TimeLostPoolSpec {
+    pub stat_key: str,
+    pub target: str,           // "small" | "notable"
+    pub affix_type: str,       // "prefix" | "suffix"
+    pub mod_family: str,
+    pub min_val: f64,
+    pub max_val: f64,
+    pub is_desecrated: bool,
+}
+
+
+pub struct PaleSovereignAffinitySpec {
+    pub name: str,
+    pub tier: str,
+    pub tag: str,
+    pub bonuses: Vec<str>,
+}
+
+// Grand Spectrum (Limit: 3)
+pub fn grand_spectrum_stat(variant: str) -> Option<(str, f64)> {
+    match variant {
+        "emerald" => .Some(("inc_spirit", 2.0)),
+        "ruby" => .Some(("inc_life", 2.0)),
+        "sapphire" => .Some(("all_ele_res", 6.0)),
+        _ => .None,
+    }
+}
+
+// The Adorned cultivated penalty pool (9 exact mods)
+pub fn adorned_cultivated_penalty(key: str) -> Option<CultivatedPenaltySpec> {
+    match key {
+        "flat_max_es" => .Some(CultivatedPenaltySpec { key: "flat_max_es", stat_key: "global_flat_es", sign: 1.0 }),
+        "reduced_armour" => .Some(CultivatedPenaltySpec { key: "reduced_armour", stat_key: "inc_armour", sign: -1.0 }),
+        "reduced_chaos_dmg" => .Some(CultivatedPenaltySpec { key: "reduced_chaos_dmg", stat_key: "inc_chaos", sign: -1.0 }),
+        "reduced_cold_dmg" => .Some(CultivatedPenaltySpec { key: "reduced_cold_dmg", stat_key: "inc_cold", sign: -1.0 }),
+        "reduced_evasion" => .Some(CultivatedPenaltySpec { key: "reduced_evasion", stat_key: "inc_evasion", sign: -1.0 }),
+        "reduced_fire_dmg" => .Some(CultivatedPenaltySpec { key: "reduced_fire_dmg", stat_key: "inc_fire", sign: -1.0 }),
+        "reduced_global_phys_dmg" => .Some(CultivatedPenaltySpec { key: "reduced_global_phys_dmg", stat_key: "inc_phys", sign: -1.0 }),
+        "reduced_lightning_dmg" => .Some(CultivatedPenaltySpec { key: "reduced_lightning_dmg", stat_key: "inc_light", sign: -1.0 }),
+        "reduced_minion_dmg" => .Some(CultivatedPenaltySpec { key: "reduced_minion_dmg", stat_key: "minion_inc_dmg", sign: -1.0 }),
+        _ => .None,
+    }
+}
+
+// Heroic Tragedy leaders (3)
+pub fn heroic_tragedy_keystone(leader: str) -> Option<str> {
+    match leader {
+        "Medved" => .Some("Circular Teachings"),
+        "Olroth" => .Some("Knightly Tenets"),
+        "Vorana" => .Some("Black Scythe Training"),
+        _ => .None,
+    }
+}
+
+// Undying Hate leaders (5)
+pub fn undying_hate_keystone(leader: str) -> Option<str> {
+    match leader {
+        "Amanamu" => .Some("Sacrifice of Flesh"),
+        "Kulemak" => .Some("Sacrifice of Loyalty"),
+        "Kurgal" => .Some("Sacrifice of Mind"),
+        "Tecrod" => .Some("Sacrifice of Blood"),
+        "Ulaman" => .Some("Sacrifice of Sight"),
+        _ => .None,
+    }
+}
+
+// Undying Hate desecrated modifiers (18 exact mods)
+pub fn undying_hate_desecrated_spec(key: str) -> Option<UndyingHateDesecratedSpec> {
+    match key {
+        "attr_all_attributes" => .Some(UndyingHateDesecratedSpec { key: "attr_all_attributes", target: "attribute", stat_key: "all_attributes", min_val: 2.0, max_val: 3.0 }),
+        "attr_dexterity" => .Some(UndyingHateDesecratedSpec { key: "attr_dexterity", target: "attribute", stat_key: "dex", min_val: 4.0, max_val: 8.0 }),
+        "attr_intelligence" => .Some(UndyingHateDesecratedSpec { key: "attr_intelligence", target: "attribute", stat_key: "int", min_val: 4.0, max_val: 8.0 }),
+        "attr_strength" => .Some(UndyingHateDesecratedSpec { key: "attr_strength", target: "attribute", stat_key: "str", min_val: 4.0, max_val: 8.0 }),
+        "attr_tribute" => .Some(UndyingHateDesecratedSpec { key: "attr_tribute", target: "attribute", stat_key: "tribute", min_val: 2.0, max_val: 5.0 }),
+        "small_armour" => .Some(UndyingHateDesecratedSpec { key: "small_armour", target: "small", stat_key: "inc_armour", min_val: 2.0, max_val: 4.0 }),
+        "small_attack_damage" => .Some(UndyingHateDesecratedSpec { key: "small_attack_damage", target: "small", stat_key: "inc_attack", min_val: 3.0, max_val: 5.0 }),
+        "small_chaos_damage" => .Some(UndyingHateDesecratedSpec { key: "small_chaos_damage", target: "small", stat_key: "inc_chaos", min_val: 3.0, max_val: 5.0 }),
+        "small_ele_ailment_threshold" => .Some(UndyingHateDesecratedSpec { key: "small_ele_ailment_threshold", target: "small", stat_key: "ele_ailment_threshold_inc", min_val: 3.0, max_val: 6.0 }),
+        "small_elemental_damage" => .Some(UndyingHateDesecratedSpec { key: "small_elemental_damage", target: "small", stat_key: "inc_ele", min_val: 3.0, max_val: 5.0 }),
+        "small_energy_shield" => .Some(UndyingHateDesecratedSpec { key: "small_energy_shield", target: "small", stat_key: "inc_es", min_val: 2.0, max_val: 4.0 }),
+        "small_evasion" => .Some(UndyingHateDesecratedSpec { key: "small_evasion", target: "small", stat_key: "inc_evasion", min_val: 2.0, max_val: 4.0 }),
+        "small_life_regen_rate" => .Some(UndyingHateDesecratedSpec { key: "small_life_regen_rate", target: "small", stat_key: "life_regen_rate_inc", min_val: 2.0, max_val: 3.0 }),
+        "small_mana_regen_rate" => .Some(UndyingHateDesecratedSpec { key: "small_mana_regen_rate", target: "small", stat_key: "mana_regen_pct", min_val: 2.0, max_val: 3.0 }),
+        "small_minion_damage" => .Some(UndyingHateDesecratedSpec { key: "small_minion_damage", target: "small", stat_key: "minion_inc_dmg", min_val: 3.0, max_val: 5.0 }),
+        "small_physical_damage" => .Some(UndyingHateDesecratedSpec { key: "small_physical_damage", target: "small", stat_key: "inc_phys", min_val: 3.0, max_val: 5.0 }),
+        "small_spell_damage" => .Some(UndyingHateDesecratedSpec { key: "small_spell_damage", target: "small", stat_key: "inc_spell", min_val: 3.0, max_val: 5.0 }),
+        "small_stun_threshold" => .Some(UndyingHateDesecratedSpec { key: "small_stun_threshold", target: "small", stat_key: "stun_threshold_inc", min_val: 3.0, max_val: 6.0 }),
+        _ => .None,
+    }
+}
+
+// Flesh Crucible penalties (6)
+pub fn flesh_crucible_penalty_bounds(key: str) -> Option<(f64, f64)> {
+    match key {
+        "less_damage" => .Some((10.0, 20.0)),
+        "less_defences" => .Some((10.0, 20.0)),
+        "less_life" => .Some((10.0, 20.0)),
+        "less_mana" => .Some((10.0, 20.0)),
+        "less_ms" => .Some((10.0, 20.0)),
+        "less_spirit" => .Some((10.0, 20.0)),
+        _ => .None,
+    }
+}
+
+pub fn is_keystone_universal_dump_stat(keystone_name: str, penalty_type: str) -> bool {
+    match keystone_name {
+        "Blood Magic" => penalty_type == "less_mana",
+        "Chaos Inoculation" => penalty_type == "less_life",
+        "Embrace the Night" => penalty_type == "less_spirit",
+        _ => false,
+    }
+}
+
+// Vaal Orb Corrupted Jewel Enchantments (11)
+pub fn corrupted_implicit_bounds(key: str) -> Option<(f64, f64)> {
+    match key {
+        "cannot_be_blinded" => .Some((1.0, 1.0)),
+        "cannot_be_hindered" => .Some((1.0, 1.0)),
+        "chaos_res" => .Some((3.0, 7.0)),
+        "cold_res" => .Some((5.0, 10.0)),
+        "corrupted_blood_immunity" => .Some((1.0, 1.0)),
+        "dexterity" => .Some((4.0, 6.0)),
+        "fire_res" => .Some((5.0, 10.0)),
+        "immune_maim" => .Some((1.0, 1.0)),
+        "intelligence" => .Some((4.0, 6.0)),
+        "lightning_res" => .Some((5.0, 10.0)),
+        "strength" => .Some((4.0, 6.0)),
+        _ => .None,
+    }
+}
+
+// W08 FIX: Boolean corrupted implicits MUST NEVER be multiplied by The Adorned.
+pub fn is_boolean_corrupt_implicit(key: str) -> bool {
+    match key {
+        "immune_maim" => true,
+        "cannot_be_hindered" => true,
+        "corrupted_blood_immunity" => true,
+        "cannot_be_blinded" => true,
+        _ => false,
+    }
+}
+
+// Against the Darkness active 1.0 mods (21)
+pub fn against_the_darkness_spec(key: str) -> Option<AgainstTheDarknessModSpec> {
+    match key {
+        "notable_extra_chaos" => .Some(AgainstTheDarknessModSpec { key: "notable_extra_chaos", target: "notable", stat_key: "gain_extra_chaos_pct", min_val: 2.0, max_val: 4.0, market_tier: "bis" }),
+        "notable_extra_cold" => .Some(AgainstTheDarknessModSpec { key: "notable_extra_cold", target: "notable", stat_key: "gain_extra_cold_pct", min_val: 2.0, max_val: 4.0, market_tier: "bis" }),
+        "notable_extra_fire" => .Some(AgainstTheDarknessModSpec { key: "notable_extra_fire", target: "notable", stat_key: "gain_extra_fire_pct", min_val: 2.0, max_val: 4.0, market_tier: "bis" }),
+        "notable_extra_lightning" => .Some(AgainstTheDarknessModSpec { key: "notable_extra_lightning", target: "notable", stat_key: "gain_extra_lightning_pct", min_val: 2.0, max_val: 4.0, market_tier: "bis" }),
+        "notable_max_chaos_res" => .Some(AgainstTheDarknessModSpec { key: "notable_max_chaos_res", target: "notable", stat_key: "max_chaos_res", min_val: 1.0, max_val: 1.0, market_tier: "high" }),
+        "notable_max_cold_res" => .Some(AgainstTheDarknessModSpec { key: "notable_max_cold_res", target: "notable", stat_key: "max_cold_res", min_val: 1.0, max_val: 1.0, market_tier: "high" }),
+        "notable_max_fire_res" => .Some(AgainstTheDarknessModSpec { key: "notable_max_fire_res", target: "notable", stat_key: "max_fire_res", min_val: 1.0, max_val: 1.0, market_tier: "high" }),
+        "notable_max_lightning_res" => .Some(AgainstTheDarknessModSpec { key: "notable_max_lightning_res", target: "notable", stat_key: "max_lightning_res", min_val: 1.0, max_val: 1.0, market_tier: "high" }),
+        "notable_pct_dex" => .Some(AgainstTheDarknessModSpec { key: "notable_pct_dex", target: "notable", stat_key: "inc_dex_pct", min_val: 2.0, max_val: 3.0, market_tier: "high" }),
+        "notable_pct_int" => .Some(AgainstTheDarknessModSpec { key: "notable_pct_int", target: "notable", stat_key: "inc_int_pct", min_val: 2.0, max_val: 3.0, market_tier: "high" }),
+        "notable_pct_str" => .Some(AgainstTheDarknessModSpec { key: "notable_pct_str", target: "notable", stat_key: "inc_str_pct", min_val: 2.0, max_val: 3.0, market_tier: "high" }),
+        "notable_spirit" => .Some(AgainstTheDarknessModSpec { key: "notable_spirit", target: "notable", stat_key: "flat_spirit", min_val: 6.0, max_val: 8.0, market_tier: "bis" }),
+        "small_chaos_res" => .Some(AgainstTheDarknessModSpec { key: "small_chaos_res", target: "small", stat_key: "chaos_res", min_val: 2.0, max_val: 3.0, market_tier: "mid" }),
+        "small_cold_res" => .Some(AgainstTheDarknessModSpec { key: "small_cold_res", target: "small", stat_key: "cold_res", min_val: 2.0, max_val: 4.0, market_tier: "mid" }),
+        "small_fire_res" => .Some(AgainstTheDarknessModSpec { key: "small_fire_res", target: "small", stat_key: "fire_res", min_val: 2.0, max_val: 4.0, market_tier: "mid" }),
+        "small_flat_life" => .Some(AgainstTheDarknessModSpec { key: "small_flat_life", target: "small", stat_key: "flat_life", min_val: 8.0, max_val: 8.0, market_tier: "mid" }),
+        "small_flat_mana" => .Some(AgainstTheDarknessModSpec { key: "small_flat_mana", target: "small", stat_key: "flat_mana", min_val: 8.0, max_val: 8.0, market_tier: "mid" }),
+        "small_lightning_res" => .Some(AgainstTheDarknessModSpec { key: "small_lightning_res", target: "small", stat_key: "lightning_res", min_val: 2.0, max_val: 4.0, market_tier: "mid" }),
+        "small_reduced_freeze_dur" => .Some(AgainstTheDarknessModSpec { key: "small_reduced_freeze_dur", target: "small", stat_key: "reduced_freeze_duration_pct", min_val: 4.0, max_val: 6.0, market_tier: "low" }),
+        "small_reduced_ignite_dur" => .Some(AgainstTheDarknessModSpec { key: "small_reduced_ignite_dur", target: "small", stat_key: "reduced_ignite_duration_pct", min_val: 4.0, max_val: 6.0, market_tier: "low" }),
+        "small_reduced_shock_dur" => .Some(AgainstTheDarknessModSpec { key: "small_reduced_shock_dur", target: "small", stat_key: "reduced_shock_duration_pct", min_val: 4.0, max_val: 6.0, market_tier: "low" }),
+        _ => .None,
+    }
+}
+
+// Heart of the Well shared ModFamily exclusions
+pub fn hotw_mod_family(key: str) -> str {
+    match key {
+        "cooldown_recovery" => "GlobalCooldownRecovery",
+        "cooldown_recovery_suffix" => "GlobalCooldownRecovery",
+        "skill_effect_duration" => "SkillEffectDuration",
+        "skill_effect_duration_suffix" => "SkillEffectDuration",
+        _ => "",
+    }
+}
+
+// Heart of the Well prefixes (35)
+pub fn hotw_prefix_spec(key: str) -> Option<HeartOfTheWellModSpec> {
+    match key {
+        "aggravate_bleeding_chance" => .Some(HeartOfTheWellModSpec { key: "aggravate_bleeding_chance", affix_type: "prefix", min_val: 5.0, max_val: 10.0, market_tier: "mid" }),
+        "all_max_ele_res" => .Some(HeartOfTheWellModSpec { key: "all_max_ele_res", affix_type: "prefix", min_val: 1.0, max_val: 1.0, market_tier: "bis" }),
+        "armour_body_armour" => .Some(HeartOfTheWellModSpec { key: "armour_body_armour", affix_type: "prefix", min_val: 40.0, max_val: 60.0, market_tier: "high" }),
+        "attack_speed_presence" => .Some(HeartOfTheWellModSpec { key: "attack_speed_presence", affix_type: "prefix", min_val: 5.0, max_val: 8.0, market_tier: "bis" }),
+        "charm_effect" => .Some(HeartOfTheWellModSpec { key: "charm_effect", affix_type: "prefix", min_val: 15.0, max_val: 25.0, market_tier: "low" }),
+        "charm_free_trigger_chance" => .Some(HeartOfTheWellModSpec { key: "charm_free_trigger_chance", affix_type: "prefix", min_val: 10.0, max_val: 15.0, market_tier: "low" }),
+        "charm_recover_mana" => .Some(HeartOfTheWellModSpec { key: "charm_recover_mana", affix_type: "prefix", min_val: 5.0, max_val: 10.0, market_tier: "low" }),
+        "cooldown_recovery" => .Some(HeartOfTheWellModSpec { key: "cooldown_recovery", affix_type: "prefix", min_val: 10.0, max_val: 18.0, market_tier: "high" }),
+        "culling_strike_threshold" => .Some(HeartOfTheWellModSpec { key: "culling_strike_threshold", affix_type: "prefix", min_val: 15.0, max_val: 25.0, market_tier: "mid" }),
+        "damage_companion_presence" => .Some(HeartOfTheWellModSpec { key: "damage_companion_presence", affix_type: "prefix", min_val: 15.0, max_val: 25.0, market_tier: "mid" }),
+        "es_body_armour" => .Some(HeartOfTheWellModSpec { key: "es_body_armour", affix_type: "prefix", min_val: 40.0, max_val: 60.0, market_tier: "bis" }),
+        "evasion_body_armour" => .Some(HeartOfTheWellModSpec { key: "evasion_body_armour", affix_type: "prefix", min_val: 40.0, max_val: 60.0, market_tier: "high" }),
+        "exposure_effect" => .Some(HeartOfTheWellModSpec { key: "exposure_effect", affix_type: "prefix", min_val: 15.0, max_val: 25.0, market_tier: "high" }),
+        "extra_chaos" => .Some(HeartOfTheWellModSpec { key: "extra_chaos", affix_type: "prefix", min_val: 7.0, max_val: 13.0, market_tier: "bis" }),
+        "extra_cold" => .Some(HeartOfTheWellModSpec { key: "extra_cold", affix_type: "prefix", min_val: 9.0, max_val: 15.0, market_tier: "bis" }),
+        "extra_fire" => .Some(HeartOfTheWellModSpec { key: "extra_fire", affix_type: "prefix", min_val: 9.0, max_val: 15.0, market_tier: "bis" }),
+        "extra_lightning" => .Some(HeartOfTheWellModSpec { key: "extra_lightning", affix_type: "prefix", min_val: 9.0, max_val: 15.0, market_tier: "bis" }),
+        "ice_crystal_life" => .Some(HeartOfTheWellModSpec { key: "ice_crystal_life", affix_type: "prefix", min_val: 40.0, max_val: 60.0, market_tier: "low" }),
+        "instant_leech" => .Some(HeartOfTheWellModSpec { key: "instant_leech", affix_type: "prefix", min_val: 8.0, max_val: 15.0, market_tier: "bis" }),
+        "life_regen_after_flask" => .Some(HeartOfTheWellModSpec { key: "life_regen_after_flask", affix_type: "prefix", min_val: 1.0, max_val: 1.5, market_tier: "mid" }),
+        "lightning_lucky" => .Some(HeartOfTheWellModSpec { key: "lightning_lucky", affix_type: "prefix", min_val: 15.0, max_val: 25.0, market_tier: "bis" }),
+        "mana_cost_efficiency" => .Some(HeartOfTheWellModSpec { key: "mana_cost_efficiency", affix_type: "prefix", min_val: 8.0, max_val: 16.0, market_tier: "high" }),
+        "mana_regen_moving" => .Some(HeartOfTheWellModSpec { key: "mana_regen_moving", affix_type: "prefix", min_val: 20.0, max_val: 30.0, market_tier: "mid" }),
+        "minions_life_as_extra_es" => .Some(HeartOfTheWellModSpec { key: "minions_life_as_extra_es", affix_type: "prefix", min_val: 10.0, max_val: 15.0, market_tier: "mid" }),
+        "minions_life_regen" => .Some(HeartOfTheWellModSpec { key: "minions_life_regen", affix_type: "prefix", min_val: 1.0, max_val: 3.0, market_tier: "low" }),
+        "minions_revive_speed" => .Some(HeartOfTheWellModSpec { key: "minions_revive_speed", affix_type: "prefix", min_val: 5.0, max_val: 10.0, market_tier: "low" }),
+        "phys_prevented_recouped_life" => .Some(HeartOfTheWellModSpec { key: "phys_prevented_recouped_life", affix_type: "prefix", min_val: 5.0, max_val: 10.0, market_tier: "mid" }),
+        "phys_thorns_from_body_armour" => .Some(HeartOfTheWellModSpec { key: "phys_thorns_from_body_armour", affix_type: "prefix", min_val: 4.0, max_val: 6.0, market_tier: "low" }),
+        "recoup_speed" => .Some(HeartOfTheWellModSpec { key: "recoup_speed", affix_type: "prefix", min_val: 8.0, max_val: 14.0, market_tier: "mid" }),
+        "recover_life_on_poisoned_kill" => .Some(HeartOfTheWellModSpec { key: "recover_life_on_poisoned_kill", affix_type: "prefix", min_val: 2.0, max_val: 4.0, market_tier: "low" }),
+        "skill_effect_duration" => .Some(HeartOfTheWellModSpec { key: "skill_effect_duration", affix_type: "prefix", min_val: 10.0, max_val: 15.0, market_tier: "mid" }),
+        "skill_speed" => .Some(HeartOfTheWellModSpec { key: "skill_speed", affix_type: "prefix", min_val: 4.0, max_val: 8.0, market_tier: "bis" }),
+        "surpassing_pierce_chance" => .Some(HeartOfTheWellModSpec { key: "surpassing_pierce_chance", affix_type: "prefix", min_val: 30.0, max_val: 50.0, market_tier: "mid" }),
+        "thorns_crit_chance" => .Some(HeartOfTheWellModSpec { key: "thorns_crit_chance", affix_type: "prefix", min_val: 2.0, max_val: 4.0, market_tier: "low" }),
+        "trigger_refund_half_energy" => .Some(HeartOfTheWellModSpec { key: "trigger_refund_half_energy", affix_type: "prefix", min_val: 6.0, max_val: 12.0, market_tier: "high" }),
+        _ => .None,
+    }
+}
+
+// Heart of the Well suffixes (38)
+pub fn hotw_suffix_spec(key: str) -> Option<HeartOfTheWellModSpec> {
+    match key {
+        "ailment_chance" => .Some(HeartOfTheWellModSpec { key: "ailment_chance", affix_type: "suffix", min_val: 4.0, max_val: 8.0, market_tier: "mid" }),
+        "attack_speed" => .Some(HeartOfTheWellModSpec { key: "attack_speed", affix_type: "suffix", min_val: 2.0, max_val: 3.0, market_tier: "bis" }),
+        "bleed_chance" => .Some(HeartOfTheWellModSpec { key: "bleed_chance", affix_type: "suffix", min_val: 5.0, max_val: 10.0, market_tier: "mid" }),
+        "cast_speed" => .Some(HeartOfTheWellModSpec { key: "cast_speed", affix_type: "suffix", min_val: 2.0, max_val: 3.0, market_tier: "bis" }),
+        "cooldown_recovery_suffix" => .Some(HeartOfTheWellModSpec { key: "cooldown_recovery_suffix", affix_type: "suffix", min_val: 2.0, max_val: 3.0, market_tier: "high" }),
+        "crit_chance" => .Some(HeartOfTheWellModSpec { key: "crit_chance", affix_type: "suffix", min_val: 4.0, max_val: 8.0, market_tier: "bis" }),
+        "crit_damage_bonus" => .Some(HeartOfTheWellModSpec { key: "crit_damage_bonus", affix_type: "suffix", min_val: 6.0, max_val: 12.0, market_tier: "bis" }),
+        "damage_recouped_as_life" => .Some(HeartOfTheWellModSpec { key: "damage_recouped_as_life", affix_type: "suffix", min_val: 2.0, max_val: 3.0, market_tier: "mid" }),
+        "damage_taken_from_mana" => .Some(HeartOfTheWellModSpec { key: "damage_taken_from_mana", affix_type: "suffix", min_val: 2.0, max_val: 3.0, market_tier: "high" }),
+        "damaging_ailments_faster" => .Some(HeartOfTheWellModSpec { key: "damaging_ailments_faster", affix_type: "suffix", min_val: 2.0, max_val: 4.0, market_tier: "high" }),
+        "debuffs_expire_faster" => .Some(HeartOfTheWellModSpec { key: "debuffs_expire_faster", affix_type: "suffix", min_val: 4.0, max_val: 8.0, market_tier: "mid" }),
+        "ele_ailment_threshold" => .Some(HeartOfTheWellModSpec { key: "ele_ailment_threshold", affix_type: "suffix", min_val: 6.0, max_val: 12.0, market_tier: "mid" }),
+        "es_to_ailment_threshold" => .Some(HeartOfTheWellModSpec { key: "es_to_ailment_threshold", affix_type: "suffix", min_val: 4.0, max_val: 10.0, market_tier: "high" }),
+        "es_to_stun_threshold" => .Some(HeartOfTheWellModSpec { key: "es_to_stun_threshold", affix_type: "suffix", min_val: 4.0, max_val: 10.0, market_tier: "high" }),
+        "flask_charges_gained" => .Some(HeartOfTheWellModSpec { key: "flask_charges_gained", affix_type: "suffix", min_val: 4.0, max_val: 8.0, market_tier: "low" }),
+        "flask_duration" => .Some(HeartOfTheWellModSpec { key: "flask_duration", affix_type: "suffix", min_val: 4.0, max_val: 8.0, market_tier: "low" }),
+        "life_regen_rate" => .Some(HeartOfTheWellModSpec { key: "life_regen_rate", affix_type: "suffix", min_val: 6.0, max_val: 12.0, market_tier: "mid" }),
+        "mana_cost_converted_to_life" => .Some(HeartOfTheWellModSpec { key: "mana_cost_converted_to_life", affix_type: "suffix", min_val: 2.0, max_val: 3.0, market_tier: "mid" }),
+        "mana_regen_rate" => .Some(HeartOfTheWellModSpec { key: "mana_regen_rate", affix_type: "suffix", min_val: 4.0, max_val: 8.0, market_tier: "mid" }),
+        "max_cold_res" => .Some(HeartOfTheWellModSpec { key: "max_cold_res", affix_type: "suffix", min_val: 1.0, max_val: 1.0, market_tier: "bis" }),
+        "max_fire_res" => .Some(HeartOfTheWellModSpec { key: "max_fire_res", affix_type: "suffix", min_val: 1.0, max_val: 1.0, market_tier: "bis" }),
+        "max_lightning_res" => .Some(HeartOfTheWellModSpec { key: "max_lightning_res", affix_type: "suffix", min_val: 1.0, max_val: 1.0, market_tier: "bis" }),
+        "minions_all_ele_res" => .Some(HeartOfTheWellModSpec { key: "minions_all_ele_res", affix_type: "suffix", min_val: 3.0, max_val: 4.0, market_tier: "low" }),
+        "minions_attack_cast_speed" => .Some(HeartOfTheWellModSpec { key: "minions_attack_cast_speed", affix_type: "suffix", min_val: 2.0, max_val: 3.0, market_tier: "mid" }),
+        "minions_crit_chance" => .Some(HeartOfTheWellModSpec { key: "minions_crit_chance", affix_type: "suffix", min_val: 6.0, max_val: 12.0, market_tier: "mid" }),
+        "minions_pdr" => .Some(HeartOfTheWellModSpec { key: "minions_pdr", affix_type: "suffix", min_val: 3.0, max_val: 12.0, market_tier: "low" }),
+        "movement_speed" => .Some(HeartOfTheWellModSpec { key: "movement_speed", affix_type: "suffix", min_val: 1.0, max_val: 2.0, market_tier: "bis" }),
+        "poison_chance" => .Some(HeartOfTheWellModSpec { key: "poison_chance", affix_type: "suffix", min_val: 5.0, max_val: 10.0, market_tier: "mid" }),
+        "rage_on_melee_hit" => .Some(HeartOfTheWellModSpec { key: "rage_on_melee_hit", affix_type: "suffix", min_val: 1.0, max_val: 1.0, market_tier: "bis" }),
+        "rage_when_hit" => .Some(HeartOfTheWellModSpec { key: "rage_when_hit", affix_type: "suffix", min_val: 1.0, max_val: 2.0, market_tier: "mid" }),
+        "recover_life_on_kill" => .Some(HeartOfTheWellModSpec { key: "recover_life_on_kill", affix_type: "suffix", min_val: 1.0, max_val: 2.0, market_tier: "high" }),
+        "recover_mana_on_kill" => .Some(HeartOfTheWellModSpec { key: "recover_mana_on_kill", affix_type: "suffix", min_val: 1.0, max_val: 2.0, market_tier: "high" }),
+        "reduced_slow_potency" => .Some(HeartOfTheWellModSpec { key: "reduced_slow_potency", affix_type: "suffix", min_val: 5.0, max_val: 10.0, market_tier: "mid" }),
+        "skill_effect_duration_suffix" => .Some(HeartOfTheWellModSpec { key: "skill_effect_duration_suffix", affix_type: "suffix", min_val: 3.0, max_val: 8.0, market_tier: "low" }),
+        "spell_crit_chance" => .Some(HeartOfTheWellModSpec { key: "spell_crit_chance", affix_type: "suffix", min_val: 4.0, max_val: 8.0, market_tier: "bis" }),
+        "spell_crit_damage_bonus" => .Some(HeartOfTheWellModSpec { key: "spell_crit_damage_bonus", affix_type: "suffix", min_val: 6.0, max_val: 12.0, market_tier: "bis" }),
+        "stun_buildup" => .Some(HeartOfTheWellModSpec { key: "stun_buildup", affix_type: "suffix", min_val: 6.0, max_val: 12.0, market_tier: "low" }),
+        "stun_threshold" => .Some(HeartOfTheWellModSpec { key: "stun_threshold", affix_type: "suffix", min_val: 5.0, max_val: 10.0, market_tier: "mid" }),
+        _ => .None,
+    }
+}
+
+pub fn hotw_output_stat_key(key: str) -> str {
+    match key {
+        "ailment_chance" => "ailment_chance_inc",
+        "culling_strike_threshold" => "culling_strike_threshold_inc",
+        "damage_recouped_as_life" => "recoup_life_pct",
+        "debuffs_expire_faster" => "faster_debuff_expiry_pct",
+        "ele_ailment_threshold" => "ele_ailment_threshold_inc",
+        "minions_all_ele_res" => "minion_all_ele_res",
+        "minions_attack_cast_speed" => "minion_attack_speed",
+        "minions_pdr" => "minion_pdr_pct",
+        "poison_chance" => "poison_chance_pct",
+        "recoup_speed" => "recoup_speed_inc",
+        "recover_mana_on_kill" => "mana_on_kill_pct",
+        "reduced_slow_potency" => "reduced_slow_potency_pct",
+        "spell_crit_chance" => "spell_crit_chance_inc",
+        "spell_crit_damage_bonus" => "spell_crit_dmg_bonus",
+        "stun_buildup" => "stun_buildup_inc",
+        "stun_threshold" => "stun_threshold_inc",
+        _ => key.clone(),
+    }
+}
+
+// Standard Rare Jewel stat key aliases (39)
+pub fn canonical_rare_jewel_stat_key(raw_key: str) -> str {
+    let k = sebbuild.poe_types.norm_key(raw_key)
+    match k {
+        "attack_speed" => "inc_as",
+        "blind_effect" => "blind_effect_inc",
+        "crit_multi" => "inc_crit_dmg",
+        "curse_aoe" => "curse_aoe_inc",
+        "curse_mag" => "curse_mag_inc",
+        "es_pct" => "inc_es",
+        "evasion_pct" => "inc_evasion",
+        "faster_curse_activation" => "faster_curse_activation_pct",
+        "faster_debuff_expiry" => "faster_debuff_expiry_pct",
+        "faster_es_start" => "faster_es_recharge_start",
+        "flask_life_recovery" => "flask_life_rec_inc",
+        "freeze_buildup" => "freeze_buildup_inc",
+        "ignite_mag" => "ignite_mag_inc",
+        "impale_mag" => "impale_mag_inc",
+        "inc_armour_break" => "armour_break_inc",
+        "inc_bleed_dur" => "bleed_duration_inc",
+        "inc_cast_speed" => "cast_speed",
+        "inc_ele_ailment_threshold" => "ele_ailment_threshold_inc",
+        "inc_herald_dmg" => "herald_dmg_inc",
+        "inc_minion_dmg" => "minion_inc_dmg",
+        "inc_presence_aoe" => "presence_aoe_inc",
+        "inc_proj_speed" => "proj_speed_inc",
+        "inc_stun_threshold" => "stun_threshold_inc",
+        "life_on_kill_pct" => "recover_life_on_kill",
+        "life_recoup" => "recoup_life_pct",
+        "mark_effect" => "mark_effect_inc",
+        "meta_energy_gain" => "meta_energy_gain_inc",
+        "minion_pdr" => "minion_pdr_pct",
+        "minion_speed" => "minion_attack_speed",
+        "pin_buildup" => "pin_buildup_inc",
+        "poison_mag" => "poison_mag_inc",
+        "reduced_slow_potency" => "reduced_slow_potency_pct",
+        "sand_disk_aoe" => "sand_disk_aoe_inc",
+        "sand_disk_travel_dist" => "sand_disk_travel_distance_inc",
+        "shade_duration" => "shade_dur_inc",
+        "shock_mag" => "shock_mag_inc",
+        "skill_duration" => "skill_dur_inc",
+        "stun_buildup" => "stun_buildup_inc",
+        "withered_mag" => "wither_mag_inc",
+        _ => k,
+    }
+}
+
+// Standard Rare Emerald PoE2DB 1.0 mod pool (76 entries)
+priv fn std_rare_emerald_spec(canonical_key: str) -> Option<RareJewelPoolSpec> {
+    match canonical_key {
+        "ailment_chance_inc" => .Some(RareJewelPoolSpec { stat_key: "ailment_chance_inc", affix_type: "suffix", mod_family: "AilmentChance", min_val: 8.0000, max_val: 12.0000 }),
+        "ailment_mag" => .Some(RareJewelPoolSpec { stat_key: "ailment_mag", affix_type: "prefix", mod_family: "AilmentEffect", min_val: 8.0000, max_val: 12.0000 }),
+        "blind_effect_inc" => .Some(RareJewelPoolSpec { stat_key: "blind_effect_inc", affix_type: "prefix", mod_family: "BlindEffect", min_val: 6.0000, max_val: 9.0000 }),
+        "bow_acc_inc" => .Some(RareJewelPoolSpec { stat_key: "bow_acc_inc", affix_type: "prefix", mod_family: "SpecificWeaponAccuracy", min_val: 8.0000, max_val: 12.0000 }),
+        "cdr" => .Some(RareJewelPoolSpec { stat_key: "cdr", affix_type: "suffix", mod_family: "CooldownRecovery", min_val: 3.0000, max_val: 5.0000 }),
+        "chain_from_terrain_chance" => .Some(RareJewelPoolSpec { stat_key: "chain_from_terrain_chance", affix_type: "suffix", mod_family: "ChainFromTerrain", min_val: 3.0000, max_val: 5.0000 }),
+        "charm_charges_gained" => .Some(RareJewelPoolSpec { stat_key: "charm_charges_gained", affix_type: "suffix", mod_family: "CharmChargesGained", min_val: 8.0000, max_val: 12.0000 }),
+        "charm_duration" => .Some(RareJewelPoolSpec { stat_key: "charm_duration", affix_type: "suffix", mod_family: "CharmDuration", min_val: 8.0000, max_val: 12.0000 }),
+        "crit_ailment_mag" => .Some(RareJewelPoolSpec { stat_key: "crit_ailment_mag", affix_type: "prefix", mod_family: "CriticalAilmentEffect", min_val: 12.0000, max_val: 18.0000 }),
+        "crossbow_reload_speed" => .Some(RareJewelPoolSpec { stat_key: "crossbow_reload_speed", affix_type: "suffix", mod_family: "CrossbowReloadSpeed", min_val: 10.0000, max_val: 15.0000 }),
+        "damaging_ailment_duration" => .Some(RareJewelPoolSpec { stat_key: "damaging_ailment_duration", affix_type: "suffix", mod_family: "DamagingAilmentDuration", min_val: 6.0000, max_val: 9.0000 }),
+        "ele_ailment_duration" => .Some(RareJewelPoolSpec { stat_key: "ele_ailment_duration", affix_type: "suffix", mod_family: "ElementalAilmentDuration", min_val: 6.0000, max_val: 9.0000 }),
+        "ele_ailment_threshold_inc" => .Some(RareJewelPoolSpec { stat_key: "ele_ailment_threshold_inc", affix_type: "suffix", mod_family: "AilmentThreshold", min_val: 12.0000, max_val: 18.0000 }),
+        "faster_ailment_dmg" => .Some(RareJewelPoolSpec { stat_key: "faster_ailment_dmg", affix_type: "suffix", mod_family: "FasterAilmentDamage", min_val: 4.0000, max_val: 6.0000 }),
+        "faster_debuff_expiry_pct" => .Some(RareJewelPoolSpec { stat_key: "faster_debuff_expiry_pct", affix_type: "suffix", mod_family: "DebuffTime", min_val: 6.0000, max_val: 9.0000 }),
+        "flask_charges_gained" => .Some(RareJewelPoolSpec { stat_key: "flask_charges_gained", affix_type: "suffix", mod_family: "BeltFlaskChargesGained", min_val: 6.0000, max_val: 9.0000 }),
+        "flask_duration" => .Some(RareJewelPoolSpec { stat_key: "flask_duration", affix_type: "suffix", mod_family: "FlaskDuration", min_val: 6.0000, max_val: 9.0000 }),
+        "flask_life_rec_inc" => .Some(RareJewelPoolSpec { stat_key: "flask_life_rec_inc", affix_type: "suffix", mod_family: "FlaskLifeRecovery", min_val: 8.0000, max_val: 12.0000 }),
+        "flask_mana_recovery" => .Some(RareJewelPoolSpec { stat_key: "flask_mana_recovery", affix_type: "suffix", mod_family: "FlaskManaRecovery", min_val: 8.0000, max_val: 12.0000 }),
+        "fork_extra_proj_chance" => .Some(RareJewelPoolSpec { stat_key: "fork_extra_proj_chance", affix_type: "suffix", mod_family: "ForkingProjectiles", min_val: 10.0000, max_val: 15.0000 }),
+        "hazard_rearm_chance" => .Some(RareJewelPoolSpec { stat_key: "hazard_rearm_chance", affix_type: "suffix", mod_family: "HazardRearmChance", min_val: 4.0000, max_val: 6.0000 }),
+        "herald_dmg_inc" => .Some(RareJewelPoolSpec { stat_key: "herald_dmg_inc", affix_type: "prefix", mod_family: "HeraldDamage", min_val: 16.0000, max_val: 24.0000 }),
+        "impale_mag_inc" => .Some(RareJewelPoolSpec { stat_key: "impale_mag_inc", affix_type: "prefix", mod_family: "ImpaleEffect", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_acc" => .Some(RareJewelPoolSpec { stat_key: "inc_acc", affix_type: "prefix", mod_family: "IncreasedAccuracyPercent", min_val: 6.0000, max_val: 9.0000 }),
+        "inc_ambush" => .Some(RareJewelPoolSpec { stat_key: "inc_ambush", affix_type: "prefix", mod_family: "AmbushDamage", min_val: 10.0000, max_val: 15.0000 }),
+        "inc_as" => .Some(RareJewelPoolSpec { stat_key: "inc_as", affix_type: "suffix", mod_family: "IncreasedAttackSpeed", min_val: 2.0000, max_val: 4.0000 }),
+        "inc_attack" => .Some(RareJewelPoolSpec { stat_key: "inc_attack", affix_type: "prefix", mod_family: "AttackDamage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_bow" => .Some(RareJewelPoolSpec { stat_key: "inc_bow", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 9.0000, max_val: 12.0000 }),
+        "inc_companion_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_companion_dmg", affix_type: "prefix", mod_family: "CompanionDamage", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_companion_life" => .Some(RareJewelPoolSpec { stat_key: "inc_companion_life", affix_type: "prefix", mod_family: "CompanionLife", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_crit_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_crit_dmg", affix_type: "suffix", mod_family: "CriticalStrikeMultiplier", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_crossbow" => .Some(RareJewelPoolSpec { stat_key: "inc_crossbow", affix_type: "prefix", mod_family: "CrossbowDamage", min_val: 9.0000, max_val: 12.0000 }),
+        "inc_dmg_active_charm" => .Some(RareJewelPoolSpec { stat_key: "inc_dmg_active_charm", affix_type: "prefix", mod_family: "CharmDamageWhileUsing", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_dmg_vs_rare_unique" => .Some(RareJewelPoolSpec { stat_key: "inc_dmg_vs_rare_unique", affix_type: "prefix", mod_family: "DamageVsRareOrUnique", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_ele" => .Some(RareJewelPoolSpec { stat_key: "inc_ele", affix_type: "prefix", mod_family: "ElementalDamagePercent", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_evasion" => .Some(RareJewelPoolSpec { stat_key: "inc_evasion", affix_type: "prefix", mod_family: "EvasionRatingPercent", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_fragment_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_fragment_dmg", affix_type: "prefix", mod_family: "HazardRearmChance", min_val: 10.0000, max_val: 15.0000 }),
+        "inc_hazard_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_hazard_dmg", affix_type: "prefix", mod_family: "HazardDamage", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_light" => .Some(RareJewelPoolSpec { stat_key: "inc_light", affix_type: "prefix", mod_family: "LightningDamagePercentage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_mana_leeched" => .Some(RareJewelPoolSpec { stat_key: "inc_mana_leeched", affix_type: "suffix", mod_family: "ManaLeechAmount", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_melee_dmg_recent_proj" => .Some(RareJewelPoolSpec { stat_key: "inc_melee_dmg_recent_proj", affix_type: "prefix", mod_family: "MeleeDamageIfProjectileHitRecently", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_ms" => .Some(RareJewelPoolSpec { stat_key: "inc_ms", affix_type: "suffix", mod_family: "MovementVelocity", min_val: 1.0000, max_val: 2.0000 }),
+        "inc_parry_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_parry_dmg", affix_type: "prefix", mod_family: "AllDamage", min_val: 16.0000, max_val: 24.0000 }),
+        "inc_plant_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_plant_dmg", affix_type: "prefix", mod_family: "DamageForm", min_val: 5.0000, max_val: 15.0000 }),
+        "inc_proj" => .Some(RareJewelPoolSpec { stat_key: "inc_proj", affix_type: "prefix", mod_family: "ProjectileDamage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_proj_dmg_recent_melee" => .Some(RareJewelPoolSpec { stat_key: "inc_proj_dmg_recent_melee", affix_type: "prefix", mod_family: "ProjectileDamageIfMeleeHitRecently", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_quarterstaff" => .Some(RareJewelPoolSpec { stat_key: "inc_quarterstaff", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 9.0000, max_val: 12.0000 }),
+        "inc_quiver_bonuses" => .Some(RareJewelPoolSpec { stat_key: "inc_quiver_bonuses", affix_type: "prefix", mod_family: "EquipmentModifierEffect", min_val: 4.0000, max_val: 6.0000 }),
+        "inc_spear" => .Some(RareJewelPoolSpec { stat_key: "inc_spear", affix_type: "prefix", mod_family: "SpearDamage", min_val: 9.0000, max_val: 12.0000 }),
+        "life_flask_charges_gained" => .Some(RareJewelPoolSpec { stat_key: "life_flask_charges_gained", affix_type: "suffix", mod_family: "FlaskChargeGenerationPercent", min_val: 12.0000, max_val: 18.0000 }),
+        "mana_flask_charges_gained" => .Some(RareJewelPoolSpec { stat_key: "mana_flask_charges_gained", affix_type: "suffix", mod_family: "FlaskChargeGenerationPercent", min_val: 12.0000, max_val: 18.0000 }),
+        "mark_duration" => .Some(RareJewelPoolSpec { stat_key: "mark_duration", affix_type: "suffix", mod_family: "MarkDuration", min_val: 20.0000, max_val: 30.0000 }),
+        "mark_effect_inc" => .Some(RareJewelPoolSpec { stat_key: "mark_effect_inc", affix_type: "prefix", mod_family: "CurseEffectiveness", min_val: 4.0000, max_val: 8.0000 }),
+        "mark_use_speed" => .Some(RareJewelPoolSpec { stat_key: "mark_use_speed", affix_type: "suffix", mod_family: "CurseCastSpeed", min_val: 8.0000, max_val: 12.0000 }),
+        "max_impales" => .Some(RareJewelPoolSpec { stat_key: "max_impales", affix_type: "suffix", mod_family: "AdditionalMaximumImpale", min_val: 1.0000, max_val: 2.0000 }),
+        "max_light_res" => .Some(RareJewelPoolSpec { stat_key: "max_light_res", affix_type: "suffix", mod_family: "MaximumLightningResistance", min_val: 1.0000, max_val: 1.0000 }),
+        "parried_debuff_duration" => .Some(RareJewelPoolSpec { stat_key: "parried_debuff_duration", affix_type: "suffix", mod_family: "ParriedDebuff", min_val: 10.0000, max_val: 15.0000 }),
+        "pen_light" => .Some(RareJewelPoolSpec { stat_key: "pen_light", affix_type: "prefix", mod_family: "LightningResistancePenetration", min_val: 6.0000, max_val: 9.0000 }),
+        "pin_buildup_inc" => .Some(RareJewelPoolSpec { stat_key: "pin_buildup_inc", affix_type: "suffix", mod_family: "PinBuildup", min_val: 12.0000, max_val: 18.0000 }),
+        "poison_duration" => .Some(RareJewelPoolSpec { stat_key: "poison_duration", affix_type: "suffix", mod_family: "PoisonDuration", min_val: 6.0000, max_val: 9.0000 }),
+        "poison_mag_inc" => .Some(RareJewelPoolSpec { stat_key: "poison_mag_inc", affix_type: "prefix", mod_family: "PoisonEffect", min_val: 8.0000, max_val: 12.0000 }),
+        "proj_speed_inc" => .Some(RareJewelPoolSpec { stat_key: "proj_speed_inc", affix_type: "prefix", mod_family: "ProjectileSpeed", min_val: 4.0000, max_val: 8.0000 }),
+        "quarterstaff_freeze_buildup" => .Some(RareJewelPoolSpec { stat_key: "quarterstaff_freeze_buildup", affix_type: "suffix", mod_family: "QuarterstaffFreezeBuildup", min_val: 12.0000, max_val: 18.0000 }),
+        "reduced_slow_potency_pct" => .Some(RareJewelPoolSpec { stat_key: "reduced_slow_potency_pct", affix_type: "suffix", mod_family: "SlowPotency", min_val: 6.0000, max_val: 6.0000 }),
+        "sand_disk_aoe_inc" => .Some(RareJewelPoolSpec { stat_key: "sand_disk_aoe_inc", affix_type: "suffix", mod_family: "SanddiskArea", min_val: 4.0000, max_val: 6.0000 }),
+        "sand_disk_travel_distance_inc" => .Some(RareJewelPoolSpec { stat_key: "sand_disk_travel_distance_inc", affix_type: "suffix", mod_family: "SanddiskTravelDistance", min_val: 4.0000, max_val: 6.0000 }),
+        "shade_dur_inc" => .Some(RareJewelPoolSpec { stat_key: "shade_dur_inc", affix_type: "suffix", mod_family: "ShadeDuration", min_val: 10.0000, max_val: 15.0000 }),
+        "shade_life" => .Some(RareJewelPoolSpec { stat_key: "shade_life", affix_type: "suffix", mod_family: "ShadeLife", min_val: 10.0000, max_val: 15.0000 }),
+        "shock_chance_inc" => .Some(RareJewelPoolSpec { stat_key: "shock_chance_inc", affix_type: "suffix", mod_family: "ShockChanceIncrease", min_val: 12.0000, max_val: 18.0000 }),
+        "shock_duration" => .Some(RareJewelPoolSpec { stat_key: "shock_duration", affix_type: "suffix", mod_family: "ShockDuration", min_val: 16.0000, max_val: 24.0000 }),
+        "shock_mag_inc" => .Some(RareJewelPoolSpec { stat_key: "shock_mag_inc", affix_type: "prefix", mod_family: "ShockEffect", min_val: 10.0000, max_val: 15.0000 }),
+        "stun_threshold_during_parry" => .Some(RareJewelPoolSpec { stat_key: "stun_threshold_during_parry", affix_type: "suffix", mod_family: "StunThresholdDuringParry", min_val: 16.0000, max_val: 24.0000 }),
+        "stun_threshold_no_recent_stun" => .Some(RareJewelPoolSpec { stat_key: "stun_threshold_no_recent_stun", affix_type: "suffix", mod_family: "IncreasedStunThresholdIfNoRecentStun", min_val: 16.0000, max_val: 24.0000 }),
+        "surpassing_chance_impale_extract" => .Some(RareJewelPoolSpec { stat_key: "surpassing_chance_impale_extract", affix_type: "prefix", mod_family: "ImpaleSurpassingChanceExtraction", min_val: 6.0000, max_val: 10.0000 }),
+        "surpassing_chance_pierce" => .Some(RareJewelPoolSpec { stat_key: "surpassing_chance_pierce", affix_type: "suffix", mod_family: "ChanceToPierce", min_val: 12.0000, max_val: 18.0000 }),
+        "trap_cdr" => .Some(RareJewelPoolSpec { stat_key: "trap_cdr", affix_type: "suffix", mod_family: "TrapCooldownRecovery", min_val: 6.0000, max_val: 10.0000 }),
+        _ => .None,
+    }
+}
+
+// Standard Rare Ruby PoE2DB 1.0 mod pool (53 entries)
+priv fn std_rare_ruby_spec(canonical_key: str) -> Option<RareJewelPoolSpec> {
+    match canonical_key {
+        "armour_break_inc" => .Some(RareJewelPoolSpec { stat_key: "armour_break_inc", affix_type: "prefix", mod_family: "ArmourBreak", min_val: 8.0000, max_val: 12.0000 }),
+        "bleed_duration_inc" => .Some(RareJewelPoolSpec { stat_key: "bleed_duration_inc", affix_type: "suffix", mod_family: "BleedDuration", min_val: 6.0000, max_val: 9.0000 }),
+        "crit_ailment_mag" => .Some(RareJewelPoolSpec { stat_key: "crit_ailment_mag", affix_type: "prefix", mod_family: "CriticalAilmentEffect", min_val: 12.0000, max_val: 18.0000 }),
+        "ignite_mag_inc" => .Some(RareJewelPoolSpec { stat_key: "ignite_mag_inc", affix_type: "prefix", mod_family: "IgniteEffect", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_aoe" => .Some(RareJewelPoolSpec { stat_key: "inc_aoe", affix_type: "prefix", mod_family: "AreaOfEffect", min_val: 4.0000, max_val: 6.0000 }),
+        "inc_armour" => .Some(RareJewelPoolSpec { stat_key: "inc_armour", affix_type: "prefix", mod_family: "IncreasedPhysicalDamageReductionRatingPercent", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_armour_break_dur" => .Some(RareJewelPoolSpec { stat_key: "inc_armour_break_dur", affix_type: "suffix", mod_family: "ArmourBreakDuration", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_attack" => .Some(RareJewelPoolSpec { stat_key: "inc_attack", affix_type: "prefix", mod_family: "AttackDamage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_banner_aoe" => .Some(RareJewelPoolSpec { stat_key: "inc_banner_aoe", affix_type: "prefix", mod_family: "BannerArea", min_val: 9.0000, max_val: 12.0000 }),
+        "inc_banner_duration" => .Some(RareJewelPoolSpec { stat_key: "inc_banner_duration", affix_type: "suffix", mod_family: "BannerDuration", min_val: 16.0000, max_val: 24.0000 }),
+        "inc_banner_glory" => .Some(RareJewelPoolSpec { stat_key: "inc_banner_glory", affix_type: "suffix", mod_family: "BannerValourGained", min_val: 14.0000, max_val: 21.0000 }),
+        "inc_bleed_mag" => .Some(RareJewelPoolSpec { stat_key: "inc_bleed_mag", affix_type: "prefix", mod_family: "BleedingDamage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_block" => .Some(RareJewelPoolSpec { stat_key: "inc_block", affix_type: "prefix", mod_family: "IncreasedBlockChance", min_val: 4.0000, max_val: 6.0000 }),
+        "inc_crit_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_crit_dmg", affix_type: "suffix", mod_family: "CriticalStrikeMultiplier", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_dmg_shapeshifted" => .Some(RareJewelPoolSpec { stat_key: "inc_dmg_shapeshifted", affix_type: "prefix", mod_family: "DamageForm", min_val: 5.0000, max_val: 15.0000 }),
+        "inc_dmg_vs_armour_broken" => .Some(RareJewelPoolSpec { stat_key: "inc_dmg_vs_armour_broken", affix_type: "prefix", mod_family: "DamagevsArmourBrokenEnemies", min_val: 16.0000, max_val: 24.0000 }),
+        "inc_ele" => .Some(RareJewelPoolSpec { stat_key: "inc_ele", affix_type: "prefix", mod_family: "ElementalDamagePercent", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_empowered" => .Some(RareJewelPoolSpec { stat_key: "inc_empowered", affix_type: "prefix", mod_family: "ExertedAttackDamage", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_fire" => .Some(RareJewelPoolSpec { stat_key: "inc_fire", affix_type: "prefix", mod_family: "FireDamagePercentage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_flammability_mag" => .Some(RareJewelPoolSpec { stat_key: "inc_flammability_mag", affix_type: "suffix", mod_family: "IgniteChanceIncrease", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_knockback_dist" => .Some(RareJewelPoolSpec { stat_key: "inc_knockback_dist", affix_type: "suffix", mod_family: "Knockback", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_life_leeched" => .Some(RareJewelPoolSpec { stat_key: "inc_life_leeched", affix_type: "suffix", mod_family: "LifeLeech", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_life_regen_rate" => .Some(RareJewelPoolSpec { stat_key: "inc_life_regen_rate", affix_type: "suffix", mod_family: "LifeRegenerationRate", min_val: 6.0000, max_val: 9.0000 }),
+        "inc_mace" => .Some(RareJewelPoolSpec { stat_key: "inc_mace", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 9.0000, max_val: 12.0000 }),
+        "inc_melee" => .Some(RareJewelPoolSpec { stat_key: "inc_melee", affix_type: "prefix", mod_family: "MeleeDamage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_phys" => .Some(RareJewelPoolSpec { stat_key: "inc_phys", affix_type: "prefix", mod_family: "PhysicalDamagePercent", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_plant_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_plant_dmg", affix_type: "prefix", mod_family: "DamageForm", min_val: 5.0000, max_val: 15.0000 }),
+        "inc_shield_defences" => .Some(RareJewelPoolSpec { stat_key: "inc_shield_defences", affix_type: "prefix", mod_family: "ShieldArmourIncrease", min_val: 20.0000, max_val: 30.0000 }),
+        "inc_sword" => .Some(RareJewelPoolSpec { stat_key: "inc_sword", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 9.0000, max_val: 12.0000 }),
+        "inc_thorns_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_thorns_dmg", affix_type: "prefix", mod_family: "Thorns", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_totem_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_totem_dmg", affix_type: "prefix", mod_family: "TotemDamage", min_val: 12.0000, max_val: 16.0000 }),
+        "inc_totem_life" => .Some(RareJewelPoolSpec { stat_key: "inc_totem_life", affix_type: "prefix", mod_family: "IncreasedTotemLife", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_totem_placement_speed" => .Some(RareJewelPoolSpec { stat_key: "inc_totem_placement_speed", affix_type: "suffix", mod_family: "SummonTotemCastSpeed", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_warcry_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_warcry_dmg", affix_type: "prefix", mod_family: "WarcryDamage", min_val: 12.0000, max_val: 18.0000 }),
+        "mace_stun_buildup" => .Some(RareJewelPoolSpec { stat_key: "mace_stun_buildup", affix_type: "suffix", mod_family: "MaceStun", min_val: 16.0000, max_val: 24.0000 }),
+        "mana_cost_to_life_pct" => .Some(RareJewelPoolSpec { stat_key: "mana_cost_to_life_pct", affix_type: "suffix", mod_family: "LifeCost", min_val: 4.0000, max_val: 6.0000 }),
+        "max_fire_res" => .Some(RareJewelPoolSpec { stat_key: "max_fire_res", affix_type: "suffix", mod_family: "MaximumFireResist", min_val: 1.0000, max_val: 1.0000 }),
+        "max_rage" => .Some(RareJewelPoolSpec { stat_key: "max_rage", affix_type: "prefix", mod_family: "MaximumRage", min_val: 1.0000, max_val: 2.0000 }),
+        "minion_aoe" => .Some(RareJewelPoolSpec { stat_key: "minion_aoe", affix_type: "prefix", mod_family: "MinionAreaOfEffect", min_val: 5.0000, max_val: 8.0000 }),
+        "minion_life" => .Some(RareJewelPoolSpec { stat_key: "minion_life", affix_type: "prefix", mod_family: "MinionLife", min_val: 8.0000, max_val: 12.0000 }),
+        "minion_pdr_pct" => .Some(RareJewelPoolSpec { stat_key: "minion_pdr_pct", affix_type: "suffix", mod_family: "MinionPhysicalDamageReduction", min_val: 9.0000, max_val: 12.0000 }),
+        "pen_fire" => .Some(RareJewelPoolSpec { stat_key: "pen_fire", affix_type: "prefix", mod_family: "FireResistancePenetration", min_val: 6.0000, max_val: 9.0000 }),
+        "presence_aoe_inc" => .Some(RareJewelPoolSpec { stat_key: "presence_aoe_inc", affix_type: "prefix", mod_family: "PresenceRadius", min_val: 16.0000, max_val: 24.0000 }),
+        "rage_on_melee_hit" => .Some(RareJewelPoolSpec { stat_key: "rage_on_melee_hit", affix_type: "suffix", mod_family: "RageOnHit", min_val: 1.0000, max_val: 1.0000 }),
+        "rage_when_hit" => .Some(RareJewelPoolSpec { stat_key: "rage_when_hit", affix_type: "suffix", mod_family: "GainRage", min_val: 1.0000, max_val: 3.0000 }),
+        "sand_disk_aoe_inc" => .Some(RareJewelPoolSpec { stat_key: "sand_disk_aoe_inc", affix_type: "suffix", mod_family: "SanddiskArea", min_val: 4.0000, max_val: 6.0000 }),
+        "sand_disk_travel_distance_inc" => .Some(RareJewelPoolSpec { stat_key: "sand_disk_travel_distance_inc", affix_type: "suffix", mod_family: "SanddiskTravelDistance", min_val: 4.0000, max_val: 6.0000 }),
+        "skill_dur_inc" => .Some(RareJewelPoolSpec { stat_key: "skill_dur_inc", affix_type: "suffix", mod_family: "SkillEffectDuration", min_val: 6.0000, max_val: 9.0000 }),
+        "stun_buildup_inc" => .Some(RareJewelPoolSpec { stat_key: "stun_buildup_inc", affix_type: "suffix", mod_family: "StunDamageIncrease", min_val: 12.0000, max_val: 18.0000 }),
+        "stun_threshold_inc" => .Some(RareJewelPoolSpec { stat_key: "stun_threshold_inc", affix_type: "suffix", mod_family: "IncreasedStunThreshold", min_val: 9.0000, max_val: 12.0000 }),
+        "surpassing_chance_fissure" => .Some(RareJewelPoolSpec { stat_key: "surpassing_chance_fissure", affix_type: "suffix", mod_family: "SurpassingChanceFissure", min_val: 6.0000, max_val: 10.0000 }),
+        "warcry_cdr" => .Some(RareJewelPoolSpec { stat_key: "warcry_cdr", affix_type: "suffix", mod_family: "WarcryCooldownSpeed", min_val: 8.0000, max_val: 12.0000 }),
+        "warcry_speed" => .Some(RareJewelPoolSpec { stat_key: "warcry_speed", affix_type: "suffix", mod_family: "WarcrySpeed", min_val: 12.0000, max_val: 18.0000 }),
+        _ => .None,
+    }
+}
+
+// Standard Rare Sapphire PoE2DB 1.0 mod pool (60 entries)
+priv fn std_rare_sapphire_spec(canonical_key: str) -> Option<RareJewelPoolSpec> {
+    match canonical_key {
+        "ailment_chance_inc" => .Some(RareJewelPoolSpec { stat_key: "ailment_chance_inc", affix_type: "suffix", mod_family: "AilmentChance", min_val: 8.0000, max_val: 12.0000 }),
+        "ailment_mag" => .Some(RareJewelPoolSpec { stat_key: "ailment_mag", affix_type: "prefix", mod_family: "AilmentEffect", min_val: 8.0000, max_val: 12.0000 }),
+        "cast_speed" => .Some(RareJewelPoolSpec { stat_key: "cast_speed", affix_type: "suffix", mod_family: "IncreasedCastSpeed", min_val: 2.0000, max_val: 4.0000 }),
+        "chill_duration" => .Some(RareJewelPoolSpec { stat_key: "chill_duration", affix_type: "suffix", mod_family: "IncreasedChillDuration", min_val: 16.0000, max_val: 24.0000 }),
+        "crit_ailment_mag" => .Some(RareJewelPoolSpec { stat_key: "crit_ailment_mag", affix_type: "prefix", mod_family: "CriticalAilmentEffect", min_val: 12.0000, max_val: 18.0000 }),
+        "curse_aoe_inc" => .Some(RareJewelPoolSpec { stat_key: "curse_aoe_inc", affix_type: "prefix", mod_family: "CurseAreaOfEffect", min_val: 8.0000, max_val: 12.0000 }),
+        "curse_duration" => .Some(RareJewelPoolSpec { stat_key: "curse_duration", affix_type: "suffix", mod_family: "BaseCurseDuration", min_val: 16.0000, max_val: 24.0000 }),
+        "curse_mag_inc" => .Some(RareJewelPoolSpec { stat_key: "curse_mag_inc", affix_type: "prefix", mod_family: "CurseEffectiveness", min_val: 2.0000, max_val: 4.0000 }),
+        "damaging_ailment_duration" => .Some(RareJewelPoolSpec { stat_key: "damaging_ailment_duration", affix_type: "suffix", mod_family: "DamagingAilmentDuration", min_val: 6.0000, max_val: 9.0000 }),
+        "es_to_ailment_threshold" => .Some(RareJewelPoolSpec { stat_key: "es_to_ailment_threshold", affix_type: "suffix", mod_family: "AilmentThresholdfromEnergyShield", min_val: 8.0000, max_val: 12.0000 }),
+        "es_to_stun_threshold" => .Some(RareJewelPoolSpec { stat_key: "es_to_stun_threshold", affix_type: "suffix", mod_family: "StunThresholdfromEnergyShield", min_val: 8.0000, max_val: 12.0000 }),
+        "faster_ailment_dmg" => .Some(RareJewelPoolSpec { stat_key: "faster_ailment_dmg", affix_type: "suffix", mod_family: "FasterAilmentDamage", min_val: 4.0000, max_val: 6.0000 }),
+        "faster_curse_activation_pct" => .Some(RareJewelPoolSpec { stat_key: "faster_curse_activation_pct", affix_type: "suffix", mod_family: "CurseDelay", min_val: 8.0000, max_val: 8.0000 }),
+        "faster_debuff_expiry_pct" => .Some(RareJewelPoolSpec { stat_key: "faster_debuff_expiry_pct", affix_type: "suffix", mod_family: "DebuffTime", min_val: 6.0000, max_val: 9.0000 }),
+        "faster_es_recharge_start" => .Some(RareJewelPoolSpec { stat_key: "faster_es_recharge_start", affix_type: "prefix", mod_family: "EnergyShieldDelay", min_val: 10.0000, max_val: 15.0000 }),
+        "freeze_buildup_inc" => .Some(RareJewelPoolSpec { stat_key: "freeze_buildup_inc", affix_type: "suffix", mod_family: "FreezeDamageIncrease", min_val: 12.0000, max_val: 18.0000 }),
+        "freeze_threshold" => .Some(RareJewelPoolSpec { stat_key: "freeze_threshold", affix_type: "suffix", mod_family: "FreezeThreshold", min_val: 20.0000, max_val: 30.0000 }),
+        "hazard_rearm_chance" => .Some(RareJewelPoolSpec { stat_key: "hazard_rearm_chance", affix_type: "suffix", mod_family: "HazardRearmChance", min_val: 4.0000, max_val: 6.0000 }),
+        "ignite_mag_inc" => .Some(RareJewelPoolSpec { stat_key: "ignite_mag_inc", affix_type: "prefix", mod_family: "IgniteEffect", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_aoe" => .Some(RareJewelPoolSpec { stat_key: "inc_aoe", affix_type: "prefix", mod_family: "AreaOfEffect", min_val: 4.0000, max_val: 6.0000 }),
+        "inc_chaos" => .Some(RareJewelPoolSpec { stat_key: "inc_chaos", affix_type: "prefix", mod_family: "IncreasedChaosDamage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_cold" => .Some(RareJewelPoolSpec { stat_key: "inc_cold", affix_type: "prefix", mod_family: "ColdDamagePercentage", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_crit_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_crit_dmg", affix_type: "suffix", mod_family: "CriticalStrikeMultiplier", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_dagger" => .Some(RareJewelPoolSpec { stat_key: "inc_dagger", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 9.0000, max_val: 12.0000 }),
+        "inc_dmg_recent_corpse" => .Some(RareJewelPoolSpec { stat_key: "inc_dmg_recent_corpse", affix_type: "prefix", mod_family: "AllDamage", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_dmg_shapeshifted" => .Some(RareJewelPoolSpec { stat_key: "inc_dmg_shapeshifted", affix_type: "prefix", mod_family: "DamageForm", min_val: 5.0000, max_val: 15.0000 }),
+        "inc_ele" => .Some(RareJewelPoolSpec { stat_key: "inc_ele", affix_type: "prefix", mod_family: "ElementalDamagePercent", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_es" => .Some(RareJewelPoolSpec { stat_key: "inc_es", affix_type: "prefix", mod_family: "EnergyShieldPercent", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_flammability_mag" => .Some(RareJewelPoolSpec { stat_key: "inc_flammability_mag", affix_type: "suffix", mod_family: "IgniteChanceIncrease", min_val: 12.0000, max_val: 18.0000 }),
+        "inc_focus_es" => .Some(RareJewelPoolSpec { stat_key: "inc_focus_es", affix_type: "prefix", mod_family: "FocusEnergyShield", min_val: 32.0000, max_val: 48.0000 }),
+        "inc_fragment_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_fragment_dmg", affix_type: "prefix", mod_family: "HazardRearmChance", min_val: 10.0000, max_val: 15.0000 }),
+        "inc_plant_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_plant_dmg", affix_type: "prefix", mod_family: "DamageForm", min_val: 5.0000, max_val: 15.0000 }),
+        "inc_spell" => .Some(RareJewelPoolSpec { stat_key: "inc_spell", affix_type: "prefix", mod_family: "WeaponCasterDamagePrefix", min_val: 8.0000, max_val: 12.0000 }),
+        "inc_trap_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_trap_dmg", affix_type: "prefix", mod_family: "TrapDamage", min_val: 9.0000, max_val: 12.0000 }),
+        "inc_triggered_spell_dmg" => .Some(RareJewelPoolSpec { stat_key: "inc_triggered_spell_dmg", affix_type: "prefix", mod_family: "DamageWithTriggeredSpells", min_val: 12.0000, max_val: 16.0000 }),
+        "mana_on_kill_pct" => .Some(RareJewelPoolSpec { stat_key: "mana_on_kill_pct", affix_type: "suffix", mod_family: "ManaGainedOnKillPercentage", min_val: 1.0000, max_val: 2.0000 }),
+        "mana_regen_pct" => .Some(RareJewelPoolSpec { stat_key: "mana_regen_pct", affix_type: "suffix", mod_family: "ManaRegeneration", min_val: 8.0000, max_val: 12.0000 }),
+        "max_cold_res" => .Some(RareJewelPoolSpec { stat_key: "max_cold_res", affix_type: "suffix", mod_family: "MaximumColdResist", min_val: 1.0000, max_val: 1.0000 }),
+        "meta_energy_gain_inc" => .Some(RareJewelPoolSpec { stat_key: "meta_energy_gain_inc", affix_type: "suffix", mod_family: "Energy", min_val: 4.0000, max_val: 8.0000 }),
+        "minion_attack_speed" => .Some(RareJewelPoolSpec { stat_key: "minion_attack_speed", affix_type: "suffix", mod_family: "MinionAttackSpeedAndCastSpeed", min_val: 2.0000, max_val: 4.0000 }),
+        "minion_chaos_res" => .Some(RareJewelPoolSpec { stat_key: "minion_chaos_res", affix_type: "suffix", mod_family: "MinionChaosResistance", min_val: 8.0000, max_val: 12.0000 }),
+        "minion_crit_dmg" => .Some(RareJewelPoolSpec { stat_key: "minion_crit_dmg", affix_type: "suffix", mod_family: "MinionCriticalStrikeMultiplier", min_val: 16.0000, max_val: 24.0000 }),
+        "minion_ele_res" => .Some(RareJewelPoolSpec { stat_key: "minion_ele_res", affix_type: "suffix", mod_family: "MinionElementalResistances", min_val: 6.0000, max_val: 9.0000 }),
+        "minion_inc_dmg" => .Some(RareJewelPoolSpec { stat_key: "minion_inc_dmg", affix_type: "prefix", mod_family: "MinionDamage", min_val: 8.0000, max_val: 12.0000 }),
+        "mom_pct" => .Some(RareJewelPoolSpec { stat_key: "mom_pct", affix_type: "suffix", mod_family: "DamageRemovedFromManaBeforeLife", min_val: 6.0000, max_val: 6.0000 }),
+        "offering_duration" => .Some(RareJewelPoolSpec { stat_key: "offering_duration", affix_type: "suffix", mod_family: "OfferingDuration", min_val: 16.0000, max_val: 24.0000 }),
+        "offering_life" => .Some(RareJewelPoolSpec { stat_key: "offering_life", affix_type: "prefix", mod_family: "OfferingLife", min_val: 16.0000, max_val: 24.0000 }),
+        "pen_cold" => .Some(RareJewelPoolSpec { stat_key: "pen_cold", affix_type: "prefix", mod_family: "ColdResistancePenetration", min_val: 6.0000, max_val: 9.0000 }),
+        "presence_aoe_inc" => .Some(RareJewelPoolSpec { stat_key: "presence_aoe_inc", affix_type: "prefix", mod_family: "PresenceRadius", min_val: 16.0000, max_val: 24.0000 }),
+        "quarterstaff_freeze_buildup" => .Some(RareJewelPoolSpec { stat_key: "quarterstaff_freeze_buildup", affix_type: "suffix", mod_family: "QuarterstaffFreezeBuildup", min_val: 12.0000, max_val: 18.0000 }),
+        "recoup_life_pct" => .Some(RareJewelPoolSpec { stat_key: "recoup_life_pct", affix_type: "suffix", mod_family: "DamageTakenGainedAsLife", min_val: 2.0000, max_val: 3.0000 }),
+        "recover_life_on_kill" => .Some(RareJewelPoolSpec { stat_key: "recover_life_on_kill", affix_type: "suffix", mod_family: "MaximumLifeOnKillPercent", min_val: 1.0000, max_val: 2.0000 }),
+        "shade_dur_inc" => .Some(RareJewelPoolSpec { stat_key: "shade_dur_inc", affix_type: "suffix", mod_family: "ShadeDuration", min_val: 10.0000, max_val: 15.0000 }),
+        "shade_life" => .Some(RareJewelPoolSpec { stat_key: "shade_life", affix_type: "suffix", mod_family: "ShadeLife", min_val: 10.0000, max_val: 15.0000 }),
+        "shock_chance_inc" => .Some(RareJewelPoolSpec { stat_key: "shock_chance_inc", affix_type: "suffix", mod_family: "ShockChanceIncrease", min_val: 12.0000, max_val: 18.0000 }),
+        "shock_duration" => .Some(RareJewelPoolSpec { stat_key: "shock_duration", affix_type: "suffix", mod_family: "ShockDuration", min_val: 16.0000, max_val: 24.0000 }),
+        "shock_mag_inc" => .Some(RareJewelPoolSpec { stat_key: "shock_mag_inc", affix_type: "prefix", mod_family: "ShockEffect", min_val: 10.0000, max_val: 15.0000 }),
+        "skill_dur_inc" => .Some(RareJewelPoolSpec { stat_key: "skill_dur_inc", affix_type: "suffix", mod_family: "SkillEffectDuration", min_val: 6.0000, max_val: 9.0000 }),
+        "trap_cdr" => .Some(RareJewelPoolSpec { stat_key: "trap_cdr", affix_type: "suffix", mod_family: "TrapCooldownRecovery", min_val: 6.0000, max_val: 10.0000 }),
+        "wither_mag_inc" => .Some(RareJewelPoolSpec { stat_key: "wither_mag_inc", affix_type: "prefix", mod_family: "WitheredEffect", min_val: 6.0000, max_val: 9.0000 }),
+        _ => .None,
+    }
+}
+
+pub fn standard_rare_pool_spec(base_type: str, stat_key: str) -> Option<RareJewelPoolSpec> {
+    let ck = canonical_rare_jewel_stat_key(stat_key)
+    match base_type {
+        "Emerald" => std_rare_emerald_spec(ck),
+        "Ruby" => std_rare_ruby_spec(ck),
+        "Sapphire" => std_rare_sapphire_spec(ck),
+        _ => .None,
+    }
+}
+
+priv fn canonical_time_lost_desecrated_key(raw_key: str) -> str {
+    let k = sebbuild.poe_types.norm_key(raw_key)
+    match k {
+        "charm_charges_per_s" => "charm_charges_per_second",
+        "life_flask_charges_per_second" => "life_flask_charges_per_s",
+        "mana_flask_charges_per_second" => "mana_flask_charges_per_s",
+        "life_regen_pct" => "regenerate_life",
+        "recoup_life_pct" | "life_recoup" => "damage_recoup_life",
+        "recoup_mana_pct" | "mana_recoup" => "damage_recoup_mana",
+        "inc_life" | "life_pct" => "life",
+        "inc_mana" | "mana" => "mana_pct",
+        _ => k,
+    }
+}
+
+// Time-Lost desecrated PoE2DB 1.0 mod pool (12 entries, identical across all 4 bases; all target notable)
+priv fn time_lost_desecrated_spec(canonical_key: str) -> Option<TimeLostPoolSpec> {
+    match canonical_key {
+        "armour_evasion_energy_shield" => .Some(TimeLostPoolSpec { stat_key: "armour_evasion_energy_shield", target: "notable", affix_type: "prefix", mod_family: "AbyssRadiusJewelMod", min_val: 2.0000, max_val: 3.0000, is_desecrated: true }),
+        "charm_charges_per_second" => .Some(TimeLostPoolSpec { stat_key: "charm_charges_per_second", target: "notable", affix_type: "suffix", mod_family: "AbyssRadiusJewelMod", min_val: 0.1000, max_val: 0.1000, is_desecrated: true }),
+        "damage_recoup_life" => .Some(TimeLostPoolSpec { stat_key: "damage_recoup_life", target: "notable", affix_type: "prefix", mod_family: "AbyssRadiusJewelMod", min_val: 1.0000, max_val: 1.0000, is_desecrated: true }),
+        "damage_recoup_mana" => .Some(TimeLostPoolSpec { stat_key: "damage_recoup_mana", target: "notable", affix_type: "prefix", mod_family: "AbyssRadiusJewelMod", min_val: 1.0000, max_val: 1.0000, is_desecrated: true }),
+        "hit_critical" => .Some(TimeLostPoolSpec { stat_key: "hit_critical", target: "notable", affix_type: "suffix", mod_family: "AbyssRadiusJewelMod", min_val: 3.0000, max_val: 5.0000, is_desecrated: true }),
+        "life" => .Some(TimeLostPoolSpec { stat_key: "life", target: "notable", affix_type: "prefix", mod_family: "AbyssRadiusJewelMod", min_val: 1.0000, max_val: 1.0000, is_desecrated: true }),
+        "life_flask_charges_per_s" => .Some(TimeLostPoolSpec { stat_key: "life_flask_charges_per_s", target: "notable", affix_type: "suffix", mod_family: "AbyssRadiusJewelMod", min_val: 0.1000, max_val: 0.1000, is_desecrated: true }),
+        "mana_cost_efficiency" => .Some(TimeLostPoolSpec { stat_key: "mana_cost_efficiency", target: "notable", affix_type: "suffix", mod_family: "AbyssRadiusJewelMod", min_val: 2.0000, max_val: 3.0000, is_desecrated: true }),
+        "mana_flask_charges_per_s" => .Some(TimeLostPoolSpec { stat_key: "mana_flask_charges_per_s", target: "notable", affix_type: "suffix", mod_family: "AbyssRadiusJewelMod", min_val: 0.1000, max_val: 0.1000, is_desecrated: true }),
+        "mana_pct" => .Some(TimeLostPoolSpec { stat_key: "mana_pct", target: "notable", affix_type: "prefix", mod_family: "AbyssRadiusJewelMod", min_val: 1.0000, max_val: 1.0000, is_desecrated: true }),
+        "mom_pct" => .Some(TimeLostPoolSpec { stat_key: "mom_pct", target: "notable", affix_type: "prefix", mod_family: "AbyssRadiusJewelMod", min_val: 1.0000, max_val: 1.0000, is_desecrated: true }),
+        "regenerate_life" => .Some(TimeLostPoolSpec { stat_key: "regenerate_life", target: "notable", affix_type: "suffix", mod_family: "AbyssRadiusJewelMod", min_val: 0.1000, max_val: 0.1500, is_desecrated: true }),
+        _ => .None,
+    }
+}
+
+// Time-Lost Emerald PoE2DB 1.0 grant mod pool (74 entries)
+priv fn time_lost_emerald_spec(canonical_key: str) -> Option<TimeLostPoolSpec> {
+    match canonical_key {
+        "ailment_chance_inc" => .Some(TimeLostPoolSpec { stat_key: "ailment_chance_inc", target: "notable", affix_type: "suffix", mod_family: "AilmentChance", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "ailment_mag" => .Some(TimeLostPoolSpec { stat_key: "ailment_mag", target: "notable", affix_type: "prefix", mod_family: "AilmentEffect", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "blind_effect_inc" => .Some(TimeLostPoolSpec { stat_key: "blind_effect_inc", target: "notable", affix_type: "prefix", mod_family: "BlindEffect", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "bow_acc_inc" => .Some(TimeLostPoolSpec { stat_key: "bow_acc_inc", target: "small", affix_type: "prefix", mod_family: "SpecificWeaponAccuracy", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "cdr" => .Some(TimeLostPoolSpec { stat_key: "cdr", target: "notable", affix_type: "suffix", mod_family: "CooldownRecovery", min_val: 1.0000, max_val: 3.0000, is_desecrated: false }),
+        "chain_from_terrain_chance" => .Some(TimeLostPoolSpec { stat_key: "chain_from_terrain_chance", target: "notable", affix_type: "suffix", mod_family: "ChainFromTerrain", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "charm_charges_gained" => .Some(TimeLostPoolSpec { stat_key: "charm_charges_gained", target: "notable", affix_type: "suffix", mod_family: "CharmChargesGained", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "charm_duration" => .Some(TimeLostPoolSpec { stat_key: "charm_duration", target: "small", affix_type: "suffix", mod_family: "CharmDuration", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "crit_ailment_mag" => .Some(TimeLostPoolSpec { stat_key: "crit_ailment_mag", target: "notable", affix_type: "prefix", mod_family: "CriticalAilmentEffect", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "crossbow_reload_speed" => .Some(TimeLostPoolSpec { stat_key: "crossbow_reload_speed", target: "notable", affix_type: "suffix", mod_family: "CrossbowReloadSpeed", min_val: 5.0000, max_val: 7.0000, is_desecrated: false }),
+        "damaging_ailment_duration" => .Some(TimeLostPoolSpec { stat_key: "damaging_ailment_duration", target: "notable", affix_type: "suffix", mod_family: "DamagingAilmentDuration", min_val: 4.0000, max_val: 5.0000, is_desecrated: false }),
+        "ele_ailment_duration" => .Some(TimeLostPoolSpec { stat_key: "ele_ailment_duration", target: "notable", affix_type: "suffix", mod_family: "ElementalAilmentDuration", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "ele_ailment_threshold_inc" => .Some(TimeLostPoolSpec { stat_key: "ele_ailment_threshold_inc", target: "small", affix_type: "suffix", mod_family: "AilmentThreshold", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "faster_ailment_dmg" => .Some(TimeLostPoolSpec { stat_key: "faster_ailment_dmg", target: "notable", affix_type: "suffix", mod_family: "FasterAilmentDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "faster_debuff_expiry_pct" => .Some(TimeLostPoolSpec { stat_key: "faster_debuff_expiry_pct", target: "notable", affix_type: "suffix", mod_family: "DebuffTime", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "flask_charges_gained" => .Some(TimeLostPoolSpec { stat_key: "flask_charges_gained", target: "notable", affix_type: "suffix", mod_family: "BeltFlaskChargesGained", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "flask_duration" => .Some(TimeLostPoolSpec { stat_key: "flask_duration", target: "small", affix_type: "suffix", mod_family: "FlaskDuration", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "flask_life_rec_inc" => .Some(TimeLostPoolSpec { stat_key: "flask_life_rec_inc", target: "small", affix_type: "suffix", mod_family: "FlaskLifeRecovery", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "flask_mana_recovery" => .Some(TimeLostPoolSpec { stat_key: "flask_mana_recovery", target: "small", affix_type: "suffix", mod_family: "FlaskManaRecovery", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "fork_extra_proj_chance" => .Some(TimeLostPoolSpec { stat_key: "fork_extra_proj_chance", target: "notable", affix_type: "suffix", mod_family: "ForkingProjectiles", min_val: 5.0000, max_val: 7.0000, is_desecrated: false }),
+        "hazard_rearm_chance" => .Some(TimeLostPoolSpec { stat_key: "hazard_rearm_chance", target: "notable", affix_type: "suffix", mod_family: "HazardRearmChance", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "herald_dmg_inc" => .Some(TimeLostPoolSpec { stat_key: "herald_dmg_inc", target: "small", affix_type: "prefix", mod_family: "HeraldDamage", min_val: 2.0000, max_val: 4.0000, is_desecrated: false }),
+        "impale_mag_inc" => .Some(TimeLostPoolSpec { stat_key: "impale_mag_inc", target: "small", affix_type: "prefix", mod_family: "ImpaleEffect", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_acc" => .Some(TimeLostPoolSpec { stat_key: "inc_acc", target: "small", affix_type: "prefix", mod_family: "IncreasedAccuracyPercent", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_ambush" => .Some(TimeLostPoolSpec { stat_key: "inc_ambush", target: "small", affix_type: "prefix", mod_family: "AmbushDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_as" => .Some(TimeLostPoolSpec { stat_key: "inc_as", target: "notable", affix_type: "suffix", mod_family: "IncreasedAttackSpeed", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_attack" => .Some(TimeLostPoolSpec { stat_key: "inc_attack", target: "small", affix_type: "prefix", mod_family: "AttackDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_bow" => .Some(TimeLostPoolSpec { stat_key: "inc_bow", target: "small", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_companion_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_companion_dmg", target: "small", affix_type: "prefix", mod_family: "CompanionDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_companion_life" => .Some(TimeLostPoolSpec { stat_key: "inc_companion_life", target: "small", affix_type: "prefix", mod_family: "CompanionLife", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_crit_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_crit_dmg", target: "notable", affix_type: "suffix", mod_family: "CriticalStrikeMultiplier", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "inc_crossbow" => .Some(TimeLostPoolSpec { stat_key: "inc_crossbow", target: "small", affix_type: "prefix", mod_family: "CrossbowDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_dmg_active_charm" => .Some(TimeLostPoolSpec { stat_key: "inc_dmg_active_charm", target: "small", affix_type: "prefix", mod_family: "CharmDamageWhileUsing", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_dmg_vs_rare_unique" => .Some(TimeLostPoolSpec { stat_key: "inc_dmg_vs_rare_unique", target: "small", affix_type: "prefix", mod_family: "DamageVsRareOrUnique", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_ele" => .Some(TimeLostPoolSpec { stat_key: "inc_ele", target: "small", affix_type: "prefix", mod_family: "ElementalDamagePercent", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_evasion" => .Some(TimeLostPoolSpec { stat_key: "inc_evasion", target: "small", affix_type: "prefix", mod_family: "EvasionRatingPercent", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_fragment_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_fragment_dmg", target: "small", affix_type: "prefix", mod_family: "HazardRearmChance", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_hazard_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_hazard_dmg", target: "small", affix_type: "prefix", mod_family: "HazardDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_light" => .Some(TimeLostPoolSpec { stat_key: "inc_light", target: "small", affix_type: "prefix", mod_family: "LightningDamagePercentage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_mana_leeched" => .Some(TimeLostPoolSpec { stat_key: "inc_mana_leeched", target: "small", affix_type: "suffix", mod_family: "ManaLeechAmount", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_melee_dmg_recent_proj" => .Some(TimeLostPoolSpec { stat_key: "inc_melee_dmg_recent_proj", target: "small", affix_type: "prefix", mod_family: "MeleeDamageIfProjectileHitRecently", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_ms" => .Some(TimeLostPoolSpec { stat_key: "inc_ms", target: "notable", affix_type: "suffix", mod_family: "MovementVelocity", min_val: 1.0000, max_val: 1.0000, is_desecrated: false }),
+        "inc_parry_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_parry_dmg", target: "small", affix_type: "prefix", mod_family: "AllDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_plant_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_plant_dmg", target: "small", affix_type: "prefix", mod_family: "DamageForm", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_proj" => .Some(TimeLostPoolSpec { stat_key: "inc_proj", target: "small", affix_type: "prefix", mod_family: "ProjectileDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_proj_dmg_recent_melee" => .Some(TimeLostPoolSpec { stat_key: "inc_proj_dmg_recent_melee", target: "small", affix_type: "prefix", mod_family: "ProjectileDamageIfMeleeHitRecently", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_quarterstaff" => .Some(TimeLostPoolSpec { stat_key: "inc_quarterstaff", target: "small", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_quiver_bonuses" => .Some(TimeLostPoolSpec { stat_key: "inc_quiver_bonuses", target: "notable", affix_type: "prefix", mod_family: "EquipmentModifierEffect", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_spear" => .Some(TimeLostPoolSpec { stat_key: "inc_spear", target: "small", affix_type: "prefix", mod_family: "SpearDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "life_flask_charges_gained" => .Some(TimeLostPoolSpec { stat_key: "life_flask_charges_gained", target: "notable", affix_type: "suffix", mod_family: "FlaskChargeGenerationPercent", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "mana_flask_charges_gained" => .Some(TimeLostPoolSpec { stat_key: "mana_flask_charges_gained", target: "notable", affix_type: "suffix", mod_family: "FlaskChargeGenerationPercent", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "mark_duration" => .Some(TimeLostPoolSpec { stat_key: "mark_duration", target: "small", affix_type: "suffix", mod_family: "MarkDuration", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "mark_effect_inc" => .Some(TimeLostPoolSpec { stat_key: "mark_effect_inc", target: "notable", affix_type: "prefix", mod_family: "CurseEffectiveness", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "mark_use_speed" => .Some(TimeLostPoolSpec { stat_key: "mark_use_speed", target: "small", affix_type: "suffix", mod_family: "CurseCastSpeed", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "parried_debuff_duration" => .Some(TimeLostPoolSpec { stat_key: "parried_debuff_duration", target: "notable", affix_type: "suffix", mod_family: "ParriedDebuff", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "pen_light" => .Some(TimeLostPoolSpec { stat_key: "pen_light", target: "small", affix_type: "prefix", mod_family: "LightningResistancePenetration", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "pin_buildup_inc" => .Some(TimeLostPoolSpec { stat_key: "pin_buildup_inc", target: "notable", affix_type: "suffix", mod_family: "PinBuildup", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "poison_duration" => .Some(TimeLostPoolSpec { stat_key: "poison_duration", target: "notable", affix_type: "suffix", mod_family: "PoisonDuration", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "poison_mag_inc" => .Some(TimeLostPoolSpec { stat_key: "poison_mag_inc", target: "notable", affix_type: "prefix", mod_family: "PoisonEffect", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "proj_speed_inc" => .Some(TimeLostPoolSpec { stat_key: "proj_speed_inc", target: "notable", affix_type: "prefix", mod_family: "ProjectileSpeed", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "quarterstaff_freeze_buildup" => .Some(TimeLostPoolSpec { stat_key: "quarterstaff_freeze_buildup", target: "notable", affix_type: "suffix", mod_family: "QuarterstaffFreezeBuildup", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "reduced_slow_potency_pct" => .Some(TimeLostPoolSpec { stat_key: "reduced_slow_potency_pct", target: "notable", affix_type: "suffix", mod_family: "SlowPotency", min_val: 2.0000, max_val: 5.0000, is_desecrated: false }),
+        "sand_disk_aoe_inc" => .Some(TimeLostPoolSpec { stat_key: "sand_disk_aoe_inc", target: "notable", affix_type: "suffix", mod_family: "SanddiskArea", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "sand_disk_travel_distance_inc" => .Some(TimeLostPoolSpec { stat_key: "sand_disk_travel_distance_inc", target: "notable", affix_type: "suffix", mod_family: "SanddiskTravelDistance", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "shade_dur_inc" => .Some(TimeLostPoolSpec { stat_key: "shade_dur_inc", target: "small", affix_type: "suffix", mod_family: "ShadeDuration", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "shade_life" => .Some(TimeLostPoolSpec { stat_key: "shade_life", target: "small", affix_type: "suffix", mod_family: "ShadeLife", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "shock_chance_inc" => .Some(TimeLostPoolSpec { stat_key: "shock_chance_inc", target: "small", affix_type: "suffix", mod_family: "ShockChanceIncrease", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "shock_duration" => .Some(TimeLostPoolSpec { stat_key: "shock_duration", target: "small", affix_type: "suffix", mod_family: "ShockDuration", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "shock_mag_inc" => .Some(TimeLostPoolSpec { stat_key: "shock_mag_inc", target: "notable", affix_type: "prefix", mod_family: "ShockEffect", min_val: 5.0000, max_val: 7.0000, is_desecrated: false }),
+        "stun_threshold_during_parry" => .Some(TimeLostPoolSpec { stat_key: "stun_threshold_during_parry", target: "notable", affix_type: "suffix", mod_family: "StunThresholdDuringParry", min_val: 8.0000, max_val: 12.0000, is_desecrated: false }),
+        "stun_threshold_no_recent_stun" => .Some(TimeLostPoolSpec { stat_key: "stun_threshold_no_recent_stun", target: "small", affix_type: "suffix", mod_family: "IncreasedStunThresholdIfNoRecentStun", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "surpassing_chance_impale_extract" => .Some(TimeLostPoolSpec { stat_key: "surpassing_chance_impale_extract", target: "notable", affix_type: "suffix", mod_family: "ImpaleSurpassingChanceExtraction", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "surpassing_chance_pierce" => .Some(TimeLostPoolSpec { stat_key: "surpassing_chance_pierce", target: "notable", affix_type: "suffix", mod_family: "ChanceToPierce", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "trap_cdr" => .Some(TimeLostPoolSpec { stat_key: "trap_cdr", target: "notable", affix_type: "suffix", mod_family: "TrapCooldownRecovery", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        _ => .None,
+    }
+}
+
+// Time-Lost Ruby PoE2DB 1.0 grant mod pool (52 entries)
+priv fn time_lost_ruby_spec(canonical_key: str) -> Option<TimeLostPoolSpec> {
+    match canonical_key {
+        "armour_break_inc" => .Some(TimeLostPoolSpec { stat_key: "armour_break_inc", target: "small", affix_type: "prefix", mod_family: "ArmourBreak", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "bleed_duration_inc" => .Some(TimeLostPoolSpec { stat_key: "bleed_duration_inc", target: "notable", affix_type: "suffix", mod_family: "BleedDuration", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "crit_ailment_mag" => .Some(TimeLostPoolSpec { stat_key: "crit_ailment_mag", target: "notable", affix_type: "prefix", mod_family: "CriticalAilmentEffect", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "ignite_mag_inc" => .Some(TimeLostPoolSpec { stat_key: "ignite_mag_inc", target: "notable", affix_type: "prefix", mod_family: "IgniteEffect", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "inc_aoe" => .Some(TimeLostPoolSpec { stat_key: "inc_aoe", target: "notable", affix_type: "prefix", mod_family: "AreaOfEffect", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_armour" => .Some(TimeLostPoolSpec { stat_key: "inc_armour", target: "small", affix_type: "prefix", mod_family: "IncreasedPhysicalDamageReductionRatingPercent", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_armour_break_dur" => .Some(TimeLostPoolSpec { stat_key: "inc_armour_break_dur", target: "notable", affix_type: "suffix", mod_family: "ArmourBreakDuration", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "inc_attack" => .Some(TimeLostPoolSpec { stat_key: "inc_attack", target: "small", affix_type: "prefix", mod_family: "AttackDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_banner_aoe" => .Some(TimeLostPoolSpec { stat_key: "inc_banner_aoe", target: "small", affix_type: "prefix", mod_family: "BannerArea", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_banner_duration" => .Some(TimeLostPoolSpec { stat_key: "inc_banner_duration", target: "small", affix_type: "suffix", mod_family: "BannerDuration", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "inc_banner_glory" => .Some(TimeLostPoolSpec { stat_key: "inc_banner_glory", target: "notable", affix_type: "suffix", mod_family: "BannerValourGained", min_val: 8.0000, max_val: 12.0000, is_desecrated: false }),
+        "inc_bleed_mag" => .Some(TimeLostPoolSpec { stat_key: "inc_bleed_mag", target: "notable", affix_type: "prefix", mod_family: "BleedingDamage", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "inc_block" => .Some(TimeLostPoolSpec { stat_key: "inc_block", target: "notable", affix_type: "prefix", mod_family: "IncreasedBlockChance", min_val: 1.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_crit_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_crit_dmg", target: "notable", affix_type: "suffix", mod_family: "CriticalStrikeMultiplier", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "inc_dmg_shapeshifted" => .Some(TimeLostPoolSpec { stat_key: "inc_dmg_shapeshifted", target: "small", affix_type: "prefix", mod_family: "DamageForm", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_dmg_vs_armour_broken" => .Some(TimeLostPoolSpec { stat_key: "inc_dmg_vs_armour_broken", target: "small", affix_type: "prefix", mod_family: "DamagevsArmourBrokenEnemies", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "inc_ele" => .Some(TimeLostPoolSpec { stat_key: "inc_ele", target: "small", affix_type: "prefix", mod_family: "ElementalDamagePercent", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_empowered" => .Some(TimeLostPoolSpec { stat_key: "inc_empowered", target: "small", affix_type: "prefix", mod_family: "ExertedAttackDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_fire" => .Some(TimeLostPoolSpec { stat_key: "inc_fire", target: "small", affix_type: "prefix", mod_family: "FireDamagePercentage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_flammability_mag" => .Some(TimeLostPoolSpec { stat_key: "inc_flammability_mag", target: "small", affix_type: "suffix", mod_family: "IgniteChanceIncrease", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_knockback_dist" => .Some(TimeLostPoolSpec { stat_key: "inc_knockback_dist", target: "notable", affix_type: "suffix", mod_family: "Knockback", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "inc_life_leeched" => .Some(TimeLostPoolSpec { stat_key: "inc_life_leeched", target: "small", affix_type: "suffix", mod_family: "LifeLeech", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_life_regen_rate" => .Some(TimeLostPoolSpec { stat_key: "inc_life_regen_rate", target: "notable", affix_type: "suffix", mod_family: "LifeRegenerationRate", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "inc_mace" => .Some(TimeLostPoolSpec { stat_key: "inc_mace", target: "small", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_melee" => .Some(TimeLostPoolSpec { stat_key: "inc_melee", target: "small", affix_type: "prefix", mod_family: "MeleeDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_phys" => .Some(TimeLostPoolSpec { stat_key: "inc_phys", target: "small", affix_type: "prefix", mod_family: "PhysicalDamagePercent", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_plant_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_plant_dmg", target: "small", affix_type: "prefix", mod_family: "DamageForm", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_shield_defences" => .Some(TimeLostPoolSpec { stat_key: "inc_shield_defences", target: "notable", affix_type: "prefix", mod_family: "ShieldArmourIncrease", min_val: 9.0000, max_val: 14.0000, is_desecrated: false }),
+        "inc_sword" => .Some(TimeLostPoolSpec { stat_key: "inc_sword", target: "small", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_thorns_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_thorns_dmg", target: "small", affix_type: "prefix", mod_family: "Thorns", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_totem_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_totem_dmg", target: "small", affix_type: "prefix", mod_family: "TotemDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_totem_life" => .Some(TimeLostPoolSpec { stat_key: "inc_totem_life", target: "small", affix_type: "prefix", mod_family: "IncreasedTotemLife", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_totem_placement_speed" => .Some(TimeLostPoolSpec { stat_key: "inc_totem_placement_speed", target: "small", affix_type: "suffix", mod_family: "SummonTotemCastSpeed", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_warcry_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_warcry_dmg", target: "small", affix_type: "prefix", mod_family: "WarcryDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "mace_stun_buildup" => .Some(TimeLostPoolSpec { stat_key: "mace_stun_buildup", target: "notable", affix_type: "suffix", mod_family: "MaceStun", min_val: 8.0000, max_val: 12.0000, is_desecrated: false }),
+        "mana_cost_to_life_pct" => .Some(TimeLostPoolSpec { stat_key: "mana_cost_to_life_pct", target: "notable", affix_type: "suffix", mod_family: "LifeCost", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "max_rage" => .Some(TimeLostPoolSpec { stat_key: "max_rage", target: "notable", affix_type: "prefix", mod_family: "MaximumRage", min_val: 1.0000, max_val: 1.0000, is_desecrated: false }),
+        "minion_aoe" => .Some(TimeLostPoolSpec { stat_key: "minion_aoe", target: "notable", affix_type: "prefix", mod_family: "MinionAreaOfEffect", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "minion_life" => .Some(TimeLostPoolSpec { stat_key: "minion_life", target: "small", affix_type: "prefix", mod_family: "MinionLife", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "minion_pdr_pct" => .Some(TimeLostPoolSpec { stat_key: "minion_pdr_pct", target: "small", affix_type: "suffix", mod_family: "MinionPhysicalDamageReduction", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "pen_fire" => .Some(TimeLostPoolSpec { stat_key: "pen_fire", target: "small", affix_type: "prefix", mod_family: "FireResistancePenetration", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "presence_aoe_inc" => .Some(TimeLostPoolSpec { stat_key: "presence_aoe_inc", target: "notable", affix_type: "prefix", mod_family: "PresenceRadius", min_val: 8.0000, max_val: 12.0000, is_desecrated: false }),
+        "rage_on_melee_hit" => .Some(TimeLostPoolSpec { stat_key: "rage_on_melee_hit", target: "notable", affix_type: "suffix", mod_family: "RageOnHit", min_val: 1.0000, max_val: 1.0000, is_desecrated: false }),
+        "rage_when_hit" => .Some(TimeLostPoolSpec { stat_key: "rage_when_hit", target: "notable", affix_type: "suffix", mod_family: "GainRage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "sand_disk_aoe_inc" => .Some(TimeLostPoolSpec { stat_key: "sand_disk_aoe_inc", target: "notable", affix_type: "suffix", mod_family: "SanddiskArea", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "sand_disk_travel_distance_inc" => .Some(TimeLostPoolSpec { stat_key: "sand_disk_travel_distance_inc", target: "notable", affix_type: "suffix", mod_family: "SanddiskTravelDistance", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "skill_dur_inc" => .Some(TimeLostPoolSpec { stat_key: "skill_dur_inc", target: "notable", affix_type: "suffix", mod_family: "SkillEffectDuration", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "stun_buildup_inc" => .Some(TimeLostPoolSpec { stat_key: "stun_buildup_inc", target: "notable", affix_type: "suffix", mod_family: "StunDamageIncrease", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "stun_threshold_inc" => .Some(TimeLostPoolSpec { stat_key: "stun_threshold_inc", target: "small", affix_type: "suffix", mod_family: "IncreasedStunThreshold", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "surpassing_chance_fissure" => .Some(TimeLostPoolSpec { stat_key: "surpassing_chance_fissure", target: "notable", affix_type: "suffix", mod_family: "SurpassingChanceFissure", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "warcry_cdr" => .Some(TimeLostPoolSpec { stat_key: "warcry_cdr", target: "notable", affix_type: "suffix", mod_family: "WarcryCooldownSpeed", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "warcry_speed" => .Some(TimeLostPoolSpec { stat_key: "warcry_speed", target: "small", affix_type: "suffix", mod_family: "WarcrySpeed", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        _ => .None,
+    }
+}
+
+// Time-Lost Sapphire PoE2DB 1.0 grant mod pool (59 entries)
+priv fn time_lost_sapphire_spec(canonical_key: str) -> Option<TimeLostPoolSpec> {
+    match canonical_key {
+        "ailment_chance_inc" => .Some(TimeLostPoolSpec { stat_key: "ailment_chance_inc", target: "notable", affix_type: "suffix", mod_family: "AilmentChance", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "ailment_mag" => .Some(TimeLostPoolSpec { stat_key: "ailment_mag", target: "notable", affix_type: "prefix", mod_family: "AilmentEffect", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "cast_speed" => .Some(TimeLostPoolSpec { stat_key: "cast_speed", target: "notable", affix_type: "suffix", mod_family: "IncreasedCastSpeed", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "chill_duration" => .Some(TimeLostPoolSpec { stat_key: "chill_duration", target: "notable", affix_type: "suffix", mod_family: "IncreasedChillDuration", min_val: 8.0000, max_val: 12.0000, is_desecrated: false }),
+        "crit_ailment_mag" => .Some(TimeLostPoolSpec { stat_key: "crit_ailment_mag", target: "notable", affix_type: "prefix", mod_family: "CriticalAilmentEffect", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "curse_aoe_inc" => .Some(TimeLostPoolSpec { stat_key: "curse_aoe_inc", target: "notable", affix_type: "prefix", mod_family: "CurseAreaOfEffect", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "curse_duration" => .Some(TimeLostPoolSpec { stat_key: "curse_duration", target: "small", affix_type: "suffix", mod_family: "BaseCurseDuration", min_val: 2.0000, max_val: 4.0000, is_desecrated: false }),
+        "curse_mag_inc" => .Some(TimeLostPoolSpec { stat_key: "curse_mag_inc", target: "notable", affix_type: "prefix", mod_family: "CurseEffectiveness", min_val: 1.0000, max_val: 1.0000, is_desecrated: false }),
+        "damaging_ailment_duration" => .Some(TimeLostPoolSpec { stat_key: "damaging_ailment_duration", target: "notable", affix_type: "suffix", mod_family: "DamagingAilmentDuration", min_val: 4.0000, max_val: 5.0000, is_desecrated: false }),
+        "es_to_ailment_threshold" => .Some(TimeLostPoolSpec { stat_key: "es_to_ailment_threshold", target: "small", affix_type: "suffix", mod_family: "AilmentThresholdfromEnergyShield", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "es_to_stun_threshold" => .Some(TimeLostPoolSpec { stat_key: "es_to_stun_threshold", target: "small", affix_type: "suffix", mod_family: "StunThresholdfromEnergyShield", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "faster_ailment_dmg" => .Some(TimeLostPoolSpec { stat_key: "faster_ailment_dmg", target: "notable", affix_type: "suffix", mod_family: "FasterAilmentDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "faster_debuff_expiry_pct" => .Some(TimeLostPoolSpec { stat_key: "faster_debuff_expiry_pct", target: "notable", affix_type: "suffix", mod_family: "DebuffTime", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "faster_es_recharge_start" => .Some(TimeLostPoolSpec { stat_key: "faster_es_recharge_start", target: "notable", affix_type: "prefix", mod_family: "EnergyShieldDelay", min_val: 5.0000, max_val: 7.0000, is_desecrated: false }),
+        "freeze_buildup_inc" => .Some(TimeLostPoolSpec { stat_key: "freeze_buildup_inc", target: "notable", affix_type: "suffix", mod_family: "FreezeDamageIncrease", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "freeze_threshold" => .Some(TimeLostPoolSpec { stat_key: "freeze_threshold", target: "small", affix_type: "suffix", mod_family: "FreezeThreshold", min_val: 2.0000, max_val: 4.0000, is_desecrated: false }),
+        "hazard_rearm_chance" => .Some(TimeLostPoolSpec { stat_key: "hazard_rearm_chance", target: "notable", affix_type: "suffix", mod_family: "HazardRearmChance", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "ignite_mag_inc" => .Some(TimeLostPoolSpec { stat_key: "ignite_mag_inc", target: "notable", affix_type: "prefix", mod_family: "IgniteEffect", min_val: 4.0000, max_val: 6.0000, is_desecrated: false }),
+        "inc_aoe" => .Some(TimeLostPoolSpec { stat_key: "inc_aoe", target: "notable", affix_type: "prefix", mod_family: "AreaOfEffect", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_chaos" => .Some(TimeLostPoolSpec { stat_key: "inc_chaos", target: "small", affix_type: "prefix", mod_family: "IncreasedChaosDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_cold" => .Some(TimeLostPoolSpec { stat_key: "inc_cold", target: "small", affix_type: "prefix", mod_family: "ColdDamagePercentage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_crit_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_crit_dmg", target: "notable", affix_type: "suffix", mod_family: "CriticalStrikeMultiplier", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "inc_dagger" => .Some(TimeLostPoolSpec { stat_key: "inc_dagger", target: "small", affix_type: "prefix", mod_family: "SpecificWeaponDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_dmg_recent_corpse" => .Some(TimeLostPoolSpec { stat_key: "inc_dmg_recent_corpse", target: "small", affix_type: "prefix", mod_family: "AllDamage", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_dmg_shapeshifted" => .Some(TimeLostPoolSpec { stat_key: "inc_dmg_shapeshifted", target: "small", affix_type: "prefix", mod_family: "DamageForm", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_ele" => .Some(TimeLostPoolSpec { stat_key: "inc_ele", target: "small", affix_type: "prefix", mod_family: "ElementalDamagePercent", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_es" => .Some(TimeLostPoolSpec { stat_key: "inc_es", target: "small", affix_type: "prefix", mod_family: "EnergyShieldPercent", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_flammability_mag" => .Some(TimeLostPoolSpec { stat_key: "inc_flammability_mag", target: "small", affix_type: "suffix", mod_family: "IgniteChanceIncrease", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_focus_es" => .Some(TimeLostPoolSpec { stat_key: "inc_focus_es", target: "notable", affix_type: "prefix", mod_family: "FocusEnergyShield", min_val: 16.0000, max_val: 24.0000, is_desecrated: false }),
+        "inc_fragment_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_fragment_dmg", target: "small", affix_type: "prefix", mod_family: "HazardRearmChance", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "inc_plant_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_plant_dmg", target: "small", affix_type: "prefix", mod_family: "DamageForm", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_spell" => .Some(TimeLostPoolSpec { stat_key: "inc_spell", target: "small", affix_type: "prefix", mod_family: "WeaponCasterDamagePrefix", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_trap_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_trap_dmg", target: "small", affix_type: "prefix", mod_family: "TrapDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "inc_triggered_spell_dmg" => .Some(TimeLostPoolSpec { stat_key: "inc_triggered_spell_dmg", target: "small", affix_type: "prefix", mod_family: "DamageWithTriggeredSpells", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "mana_on_kill_pct" => .Some(TimeLostPoolSpec { stat_key: "mana_on_kill_pct", target: "notable", affix_type: "suffix", mod_family: "ManaGainedOnKillPercentage", min_val: 1.0000, max_val: 1.0000, is_desecrated: false }),
+        "mana_regen_pct" => .Some(TimeLostPoolSpec { stat_key: "mana_regen_pct", target: "small", affix_type: "suffix", mod_family: "ManaRegeneration", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "meta_energy_gain_inc" => .Some(TimeLostPoolSpec { stat_key: "meta_energy_gain_inc", target: "notable", affix_type: "suffix", mod_family: "Energy", min_val: 2.0000, max_val: 4.0000, is_desecrated: false }),
+        "minion_attack_speed" => .Some(TimeLostPoolSpec { stat_key: "minion_attack_speed", target: "notable", affix_type: "suffix", mod_family: "MinionAttackSpeedAndCastSpeed", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "minion_chaos_res" => .Some(TimeLostPoolSpec { stat_key: "minion_chaos_res", target: "small", affix_type: "suffix", mod_family: "MinionChaosResistance", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "minion_crit_chance" => .Some(TimeLostPoolSpec { stat_key: "minion_crit_chance", target: "notable", affix_type: "suffix", mod_family: "MinionCriticalStrikeChance", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "minion_crit_dmg" => .Some(TimeLostPoolSpec { stat_key: "minion_crit_dmg", target: "notable", affix_type: "suffix", mod_family: "MinionCriticalStrikeMultiplier", min_val: 8.0000, max_val: 12.0000, is_desecrated: false }),
+        "minion_ele_res" => .Some(TimeLostPoolSpec { stat_key: "minion_ele_res", target: "small", affix_type: "suffix", mod_family: "MinionElementalResistances", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "minion_inc_dmg" => .Some(TimeLostPoolSpec { stat_key: "minion_inc_dmg", target: "small", affix_type: "prefix", mod_family: "MinionDamage", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "mom_pct" => .Some(TimeLostPoolSpec { stat_key: "mom_pct", target: "notable", affix_type: "suffix", mod_family: "DamageRemovedFromManaBeforeLife", min_val: 1.0000, max_val: 1.0000, is_desecrated: false }),
+        "offering_duration" => .Some(TimeLostPoolSpec { stat_key: "offering_duration", target: "notable", affix_type: "suffix", mod_family: "OfferingDuration", min_val: 8.0000, max_val: 12.0000, is_desecrated: false }),
+        "offering_life" => .Some(TimeLostPoolSpec { stat_key: "offering_life", target: "small", affix_type: "prefix", mod_family: "OfferingLife", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "pen_cold" => .Some(TimeLostPoolSpec { stat_key: "pen_cold", target: "small", affix_type: "prefix", mod_family: "ColdResistancePenetration", min_val: 1.0000, max_val: 2.0000, is_desecrated: false }),
+        "presence_aoe_inc" => .Some(TimeLostPoolSpec { stat_key: "presence_aoe_inc", target: "notable", affix_type: "prefix", mod_family: "PresenceRadius", min_val: 8.0000, max_val: 12.0000, is_desecrated: false }),
+        "quarterstaff_freeze_buildup" => .Some(TimeLostPoolSpec { stat_key: "quarterstaff_freeze_buildup", target: "notable", affix_type: "suffix", mod_family: "QuarterstaffFreezeBuildup", min_val: 6.0000, max_val: 9.0000, is_desecrated: false }),
+        "recoup_life_pct" => .Some(TimeLostPoolSpec { stat_key: "recoup_life_pct", target: "notable", affix_type: "suffix", mod_family: "DamageTakenGainedAsLife", min_val: 1.0000, max_val: 1.0000, is_desecrated: false }),
+        "recover_life_on_kill" => .Some(TimeLostPoolSpec { stat_key: "recover_life_on_kill", target: "notable", affix_type: "suffix", mod_family: "MaximumLifeOnKillPercent", min_val: 1.0000, max_val: 1.0000, is_desecrated: false }),
+        "shade_dur_inc" => .Some(TimeLostPoolSpec { stat_key: "shade_dur_inc", target: "small", affix_type: "suffix", mod_family: "ShadeDuration", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "shade_life" => .Some(TimeLostPoolSpec { stat_key: "shade_life", target: "small", affix_type: "suffix", mod_family: "ShadeLife", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "shock_chance_inc" => .Some(TimeLostPoolSpec { stat_key: "shock_chance_inc", target: "small", affix_type: "suffix", mod_family: "ShockChanceIncrease", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "shock_duration" => .Some(TimeLostPoolSpec { stat_key: "shock_duration", target: "small", affix_type: "suffix", mod_family: "ShockDuration", min_val: 2.0000, max_val: 3.0000, is_desecrated: false }),
+        "shock_mag_inc" => .Some(TimeLostPoolSpec { stat_key: "shock_mag_inc", target: "notable", affix_type: "prefix", mod_family: "ShockEffect", min_val: 5.0000, max_val: 7.0000, is_desecrated: false }),
+        "skill_dur_inc" => .Some(TimeLostPoolSpec { stat_key: "skill_dur_inc", target: "notable", affix_type: "suffix", mod_family: "SkillEffectDuration", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        "trap_cdr" => .Some(TimeLostPoolSpec { stat_key: "trap_cdr", target: "notable", affix_type: "suffix", mod_family: "TrapCooldownRecovery", min_val: 3.0000, max_val: 4.0000, is_desecrated: false }),
+        "wither_mag_inc" => .Some(TimeLostPoolSpec { stat_key: "wither_mag_inc", target: "notable", affix_type: "prefix", mod_family: "WitheredEffect", min_val: 3.0000, max_val: 5.0000, is_desecrated: false }),
+        _ => .None,
+    }
+}
+
+pub fn time_lost_pool_spec(
+    base_type: str,
+    target: str,
+    stat_key: str,
+    is_desecrated: bool,
+) -> Option<TimeLostPoolSpec> {
+    if !is_valid_time_lost_base(base_type) {
+        return .None
+    }
+    if is_desecrated {
+        if target != "notable" {
+            return .None
+        }
+        let dk = canonical_time_lost_desecrated_key(stat_key)
+        return time_lost_desecrated_spec(dk)
+    }
+    if target != "small" && target != "notable" {
+        return .None
+    }
+    let ck = canonical_rare_jewel_stat_key(stat_key)
+    let raw_spec: Option<TimeLostPoolSpec> = match base_type {
+        "Emerald" => time_lost_emerald_spec(ck),
+        "Ruby" => time_lost_ruby_spec(ck),
+        "Sapphire" => time_lost_sapphire_spec(ck),
+        "Diamond" => match time_lost_emerald_spec(ck) {
+            .Some(s) => .Some(s),
+            .None => match time_lost_ruby_spec(ck) {
+                .Some(s) => .Some(s),
+                .None => time_lost_sapphire_spec(ck),
+            },
+        },
+        _ => .None,
+    }
+    match raw_spec {
+        .Some(sp) => if sp.target == target { .Some(sp) } else { .None },
+        .None => .None,
+    }
+}
+
+
+pub fn is_default_ultra_meta_keystone(s: str) -> bool {
+    match s {
+        "Chaos Inoculation" => true,
+        "Mind Over Matter" => true,
+        "Resonance" => true,
+        _ => false,
+    }
+}
+
+pub fn is_default_meta_keystone(s: str) -> bool {
+    match s {
+        "Blood Magic" => true,
+        "Chaos Inoculation" => true,
+        "Eldritch Battery" => true,
+        "Giant's Blood" => true,
+        "Mind Over Matter" => true,
+        "Pain Attunement" => true,
+        "Resonance" => true,
+        "Zealot's Oath" => true,
+        _ => false,
+    }
+}
+
+pub fn is_default_mid_keystone(s: str) -> bool {
+    match s {
+        "Avatar of Fire" => true,
+        "Elemental Equilibrium" => true,
+        "Eternal Youth" => true,
+        "Glancing Blows" => true,
+        "Hollow Palm Technique" => true,
+        "Iron Reflexes" => true,
+        "Resolute Technique" => true,
+        "Unwavering Stance" => true,
+        "Vaal Pact" => true,
+        "Whispers of Doom" => true,
+        _ => false,
+    }
+}
+
+pub fn is_default_meta_skill(s: str) -> bool {
+    match s {
+        "Archmage" => true,
+        "Blade Vortex" => true,
+        "Cast on Critical" => true,
+        "Cast on Freeze" => true,
+        "Charged Staff" => true,
+        "Comet" => true,
+        "Cyclone" => true,
+        "Detonate Dead" => true,
+        "Explosive Shot" => true,
+        "Flicker Strike" => true,
+        "Gas Arrow" => true,
+        "Grim Feast" => true,
+        "Herald of Ice" => true,
+        "Herald of Thunder" => true,
+        "Ice Strike" => true,
+        "Lightning Arrow" => true,
+        "Lightning Conduit" => true,
+        "Shockburst Shards" => true,
+        "Spark" => true,
+        "Storm Wave" => true,
+        "Tempest Flurry" => true,
+        "Viper Strike" => true,
+        "Whirling Blades" => true,
+        _ => false,
+    }
+}
+
+pub fn is_default_meta_notable(s: str) -> bool {
+    match s {
+        "Acceleration" => true,
+        "Barbaric Strength" => true,
+        "Blood Rush" => true,
+        "Breaking Point" => true,
+        "Cooked" => true,
+        "Direct Approach" => true,
+        "Drenched" => true,
+        "Enhanced Reflexes" => true,
+        "Escape Strategy" => true,
+        "Heavy Frost" => true,
+        "Jack of all Trades" => true,
+        "Killer Instinct" => true,
+        "Lightning Rod" => true,
+        "Master Fletching" => true,
+        "Patient Barrier" => true,
+        "Polymathy" => true,
+        "Pure Power" => true,
+        "Shattering" => true,
+        "Sniper" => true,
+        "Spaghettification" => true,
+        "Spectral Ward" => true,
+        "Stormcharged" => true,
+        "Subterfuge Mask" => true,
+        "Titanic" => true,
+        "Wild Storm" => true,
+        _ => false,
+    }
+}
+
+// PoE2 1.0 active & spirit skill names (319 entries).
+// W08 FIX: Explicitly excludes "Solar Orb" per Prism_of_Belief.txt:246.
+pub fn is_prism_of_belief_valid_skill(skill_name: str) -> bool {
+    let k = sebbuild.poe_types.norm_key(skill_name)
+    if k == "solar orb" { return false }
+    match k {
+        "alchemist's boon" => true,
+        "ancestral cry" => true,
+        "ancestral warrior totem" => true,
+        "arc" => true,
+        "arcane parry" => true,
+        "archmage" => true,
+        "archon of chayula" => true,
+        "arctic armour" => true,
+        "arctic howl" => true,
+        "armour breaker" => true,
+        "armour piercing rounds" => true,
+        "artillery ballista" => true,
+        "assassin's mark" => true,
+        "attrition" => true,
+        "ball lightning" => true,
+        "barkskin" => true,
+        "barrage" => true,
+        "barrier invocation" => true,
+        "batwing brume" => true,
+        "berserk" => true,
+        "blade conduit" => true,
+        "blade plunge" => true,
+        "blade vortex" => true,
+        "blade of night" => true,
+        "blades of the blackguard" => true,
+        "blasphemy" => true,
+        "blink" => true,
+        "blood hunt" => true,
+        "blood rage" => true,
+        "bloodhound's mark" => true,
+        "bloodied blade" => true,
+        "bone cage" => true,
+        "bone offering" => true,
+        "boneshatter" => true,
+        "bonestorm" => true,
+        "briarpatch" => true,
+        "buried blade" => true,
+        "cast on critical" => true,
+        "cast on dodge" => true,
+        "cast on elemental ailment" => true,
+        "cast on freeze" => true,
+        "cast on ignite" => true,
+        "cast on minion death" => true,
+        "cast on shock" => true,
+        "charge regulation" => true,
+        "charged slash" => true,
+        "charged staff" => true,
+        "cloak of darkness" => true,
+        "cluster grenade" => true,
+        "cluster trap" => true,
+        "cobra lash" => true,
+        "combat frenzy" => true,
+        "comet" => true,
+        "companion: {0}" => true,
+        "concussive trap" => true,
+        "conductivity" => true,
+        "conduit of the stormy seas" => true,
+        "contagion" => true,
+        "contingency plan" => true,
+        "convalescence" => true,
+        "cross slash" => true,
+        "cull the weak" => true,
+        "curtain call" => true,
+        "cyclone" => true,
+        "dark effigy" => true,
+        "defiance banner" => true,
+        "despair" => true,
+        "detonate" => true,
+        "detonate dead" => true,
+        "detonating arrow" => true,
+        "devour" => true,
+        "disengage" => true,
+        "dread banner" => true,
+        "duplicity" => true,
+        "earthquake" => true,
+        "earthrend" => true,
+        "earthshatter" => true,
+        "echoing strikes" => true,
+        "eclipse" => true,
+        "electrocuting arrow" => true,
+        "electrocution trap" => true,
+        "elemental conflux" => true,
+        "elemental invocation" => true,
+        "elemental sundering" => true,
+        "elemental weakness" => true,
+        "ember fusillade" => true,
+        "emergency reload" => true,
+        "enfeeble" => true,
+        "engage" => true,
+        "entangle" => true,
+        "escape shot" => true,
+        "essence drain" => true,
+        "eternal rage" => true,
+        "ethereal knives" => true,
+        "eviscerate" => true,
+        "explosive grenade" => true,
+        "explosive shot" => true,
+        "explosive spear" => true,
+        "eye of winter" => true,
+        "ezomyte standard" => true,
+        "falling thunder" => true,
+        "fangs of agnar" => true,
+        "fangs of frost" => true,
+        "feral invocation" => true,
+        "ferocious roar" => true,
+        "fire trap" => true,
+        "fireball" => true,
+        "firestorm" => true,
+        "flame breath" => true,
+        "flame wall" => true,
+        "flameblast" => true,
+        "flamewalker" => true,
+        "flammability" => true,
+        "flash grenade" => true,
+        "flicker strike" => true,
+        "forge hammer" => true,
+        "fortifying cry" => true,
+        "fragmentation rounds" => true,
+        "freezing mark" => true,
+        "freezing salvo" => true,
+        "freezing trap" => true,
+        "frost bomb" => true,
+        "frost darts" => true,
+        "frost wall" => true,
+        "frostbolt" => true,
+        "frozen locus" => true,
+        "furious slam" => true,
+        "fury of the mountain" => true,
+        "galvanic rounds" => true,
+        "gas arrow" => true,
+        "gas grenade" => true,
+        "gathering storm" => true,
+        "ghost dance" => true,
+        "glacial bolt" => true,
+        "glacial cascade" => true,
+        "glacial lance" => true,
+        "gladiator's prowess" => true,
+        "grim bargain" => true,
+        "grim feast" => true,
+        "haemorrhage" => true,
+        "hailstorm rounds" => true,
+        "hammer of the gods" => true,
+        "hand of chayula" => true,
+        "herald of ash" => true,
+        "herald of blood" => true,
+        "herald of chayula" => true,
+        "herald of ice" => true,
+        "herald of plague" => true,
+        "herald of thunder" => true,
+        "hexblast" => true,
+        "high velocity rounds" => true,
+        "honourbound blade" => true,
+        "hypothermia" => true,
+        "ice nova" => true,
+        "ice shards" => true,
+        "ice shot" => true,
+        "ice strike" => true,
+        "ice-tipped arrows" => true,
+        "idle hands" => true,
+        "incendiary shot" => true,
+        "incinerate" => true,
+        "infernal cry" => true,
+        "infernal step" => true,
+        "intimidate" => true,
+        "iron ward" => true,
+        "jagged edge" => true,
+        "kalguuran standard" => true,
+        "karui standard" => true,
+        "killing palm" => true,
+        "leap slam" => true,
+        "liberator's chariot" => true,
+        "lightning arrow" => true,
+        "lightning bolt" => true,
+        "lightning conduit" => true,
+        "lightning rod" => true,
+        "lightning spear" => true,
+        "lightning warp" => true,
+        "lingering illusion" => true,
+        "living bomb" => true,
+        "lunar assault" => true,
+        "lunar blessing" => true,
+        "magma barrier" => true,
+        "magnetic salvo" => true,
+        "mana remnants" => true,
+        "mana tempest" => true,
+        "mantra of destruction" => true,
+        "maraketh standard" => true,
+        "molten blast" => true,
+        "molten forge" => true,
+        "mortar cannon" => true,
+        "nightmare" => true,
+        "null trap" => true,
+        "oil barrage" => true,
+        "oil grenade" => true,
+        "orb of storms" => true,
+        "overwhelming presence" => true,
+        "pain offering" => true,
+        "perfect strike" => true,
+        "perforate" => true,
+        "permafrost bolts" => true,
+        "pestilent volley" => true,
+        "plague bearer" => true,
+        "plasma blast" => true,
+        "poison trap" => true,
+        "poisonburst arrow" => true,
+        "pounce" => true,
+        "primal strikes" => true,
+        "profane ritual" => true,
+        "projected mirage" => true,
+        "raging spirits" => true,
+        "rain of arrows" => true,
+        "rain of steel" => true,
+        "raise zombie" => true,
+        "rake" => true,
+        "rampage" => true,
+        "rapid assault" => true,
+        "rapid shot" => true,
+        "ravenous swarm" => true,
+        "reaper's invocation" => true,
+        "rending dash" => true,
+        "resonating shield" => true,
+        "rhoa mount" => true,
+        "rolling magma" => true,
+        "rolling slam" => true,
+        "sacrifice" => true,
+        "sand scour" => true,
+        "sandblast" => true,
+        "savage fury" => true,
+        "scavenged plating" => true,
+        "scrap collector" => true,
+        "seething metal" => true,
+        "seismic cry" => true,
+        "shadow assault" => true,
+        "shadow extraction" => true,
+        "shard scavenger" => true,
+        "shattering palm" => true,
+        "shield charge" => true,
+        "shield wall" => true,
+        "shock and awe" => true,
+        "shockburst shards" => true,
+        "shockchain arrow" => true,
+        "shockwave totem" => true,
+        "shroud" => true,
+        "siege ballista" => true,
+        "siege cascade" => true,
+        "siphon elements" => true,
+        "siphoning strike" => true,
+        "skeletal arsonist" => true,
+        "skeletal brute" => true,
+        "skeletal cleric" => true,
+        "skeletal frost mage" => true,
+        "skeletal reaver" => true,
+        "skeletal sniper" => true,
+        "skeletal storm mage" => true,
+        "skewer" => true,
+        "slicing winds" => true,
+        "snap" => true,
+        "snipe" => true,
+        "sniper's mark" => true,
+        "soul extraction" => true,
+        "soul offering" => true,
+        "spark" => true,
+        "spear of solaris" => true,
+        "spearfield" => true,
+        "spectre: {0}" => true,
+        "spell totem" => true,
+        "spiral volley" => true,
+        "spirits of solerai" => true,
+        "staggering palm" => true,
+        "stampede" => true,
+        "storm lance" => true,
+        "storm wave" => true,
+        "stormblast bolts" => true,
+        "stormcaller arrow" => true,
+        "sunder" => true,
+        "supercharged slam" => true,
+        "tempest bell" => true,
+        "tempest flurry" => true,
+        "tempest of the snowy peaks" => true,
+        "temporal chains" => true,
+        "thrashing vines" => true,
+        "thunderous leap" => true,
+        "thunderstorm" => true,
+        "time of need" => true,
+        "tornado" => true,
+        "tornado shot" => true,
+        "toxic domain" => true,
+        "toxic growth" => true,
+        "trail of caltrops" => true,
+        "trinity" => true,
+        "twister" => true,
+        "unearth" => true,
+        "unleash" => true,
+        "vaal standard" => true,
+        "vaulting impact" => true,
+        "vine arrow" => true,
+        "viper strike" => true,
+        "viper's bite" => true,
+        "volcanic fissure" => true,
+        "volcano" => true,
+        "voltaic grenade" => true,
+        "voltaic mark" => true,
+        "vulnerability" => true,
+        "walking calamity" => true,
+        "war banner" => true,
+        "wave of frost" => true,
+        "weaver's trap" => true,
+        "whirling assault" => true,
+        "whirling blades" => true,
+        "whirling slash" => true,
+        "whirlwind lance" => true,
+        "whispers of the damned" => true,
+        "wind blast" => true,
+        "wind dancer" => true,
+        "wind serpent's fury" => true,
+        "wing blast" => true,
+        "withering presence" => true,
+        "wolf pack" => true,
+        "worldcutter" => true,
+        _ => false,
+    }
+}
+
+// Map jewel stat keys to canonical `sebbuild.poe_types` StatId (with jewel-specific aliases).
+pub fn resolve_jewel_stat_id(stat_key: str) -> Option<u16> {
+    match stat_key {
+        "flesh_crucible_less_life" => return .Some(sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE),
+        "flesh_crucible_less_mana" => return .Some(sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MANA),
+        "flesh_crucible_less_defences" => return .Some(sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_DEF),
+        "flesh_crucible_less_ms" => return .Some(sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_MS),
+        "less_spirit" => return .Some(sebbuild.poe_types.STAT_TREE_STAT_LESS_SPIRIT),
+        _ => {},
+    }
+    match sebbuild.poe_types.stat_id_from_name(stat_key) {
+        .Some(id) => return .Some(id),
+        .None => {},
+    }
+    match sebbuild.poe_types.resolve_gear_stat_id(stat_key) {
+        .Some(id) => return .Some(id),
+        .None => {},
+    }
+    let alias: str = match stat_key {
+        "charm_effect" => "charm_effect_pct",
+        "exposure_effect" => "exposure_effect_inc",
+        "extra_charm_slots" => "charm_slots_delta",
+        "glory_gen_pct" => "glory_gen_inc",
+        "light_res" => "lightning_res",
+        "max_light_res" => "max_lightning_res",
+        "phys_prevented_recouped_life" => "phys_prevented_life_recoup_pct",
+        "reduced_freeze_duration_pct" => "reduced_freeze_dur_pct",
+        "reduced_ignite_duration_pct" => "reduced_ignite_dur_pct",
+        "reduced_shock_duration_pct" => "reduced_shock_dur_pct",
+        "remnant_effect_pct" => "remnant_effect_inc",
+        "stun_threshold" => "stun_threshold_inc",
+        "warcry_cdr_pct" => "warcry_cdr",
+        "warcry_extra_empowered_attack" => "warcry_extra_empower",
+        _ => "",
+    }
+    if alias != "" {
+        match sebbuild.poe_types.stat_id_from_name(alias) {
+            .Some(id) => return .Some(id),
+            .None => {},
+        }
+        return sebbuild.poe_types.resolve_gear_stat_id(alias)
+    }
+    .None
+}
+
+// Convert a string->f64 stat map into Vec<poe_types.StatDelta> + unmapped list.
+// Expands `all_attributes` into `str`, `dex`, `int` automatically.
+pub fn stat_map_to_eval_output(stats: std.Map<str, f64>) -> JewelEvalOutput {
+    let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
+    let unmapped = Vec.new<(str, f64)>()
+    let entries = stats.entries()
+    for e in entries {
+        let k = e.0
+        let v = e.1
+        if v == 0.0 { continue }
+        if k == "all_attributes" {
+            let sid = sebbuild.poe_types.stat_id_from_name("str")
+            let did = sebbuild.poe_types.stat_id_from_name("dex")
+            let iid = sebbuild.poe_types.stat_id_from_name("int")
+            match sid { .Some(id) => deltas.push(sebbuild.poe_types.StatDelta { id: id, val: v }), .None => {} }
+            match did { .Some(id) => deltas.push(sebbuild.poe_types.StatDelta { id: id, val: v }), .None => {} }
+            match iid { .Some(id) => deltas.push(sebbuild.poe_types.StatDelta { id: id, val: v }), .None => {} }
+            continue
+        }
+        match resolve_jewel_stat_id(k) {
+            .Some(id) => deltas.push(sebbuild.poe_types.StatDelta { id: id, val: v }),
+            .None => unmapped.push((k.clone(), v)),
+        }
+    }
+    JewelEvalOutput { stats: stats.clone(), deltas: deltas, unmapped_stats: unmapped }
+}
+
+pub fn apply_eval_to_stat_block(eval: JewelEvalOutput, mut sb: sebbuild.poe_types.StatBlock) {
+    sb.apply_deltas(eval.deltas.view_of(), 1.0)
+}
+
+// Load all 97 `Pale Sovereign's Demand` affinity specs from `uniques_1.0.json` bytes.
+pub fn load_pale_sovereign_affinities_bytes(bytes: [u8]) -> std.Map<str, PaleSovereignAffinitySpec> fails { std.json.Bad } {
+    let root = std.json.Cursor.new(bytes)
+    let uniques = root.field("uniques")?
+    let psd = uniques.field("Pale Sovereign's Demand")?
+    let affs = psd.field("affinities_ggpk")?
+    let out = std.Map.new<str, PaleSovereignAffinitySpec>()
+    loop {
+        match affs.next_field()? {
+            .Some(f) => {
+                let fk = f.key_str()?
+                let v = f.value
+                let raw_name = v.str_or("name", fk)?
+                let name = sebbuild.poe_types.norm_key(raw_name)
+                let tier = sebbuild.poe_types.norm_key(v.str_or("tier", "")?)
+                let tag = sebbuild.poe_types.norm_key(v.str_or("tag", "")?)
+                let bonuses = Vec.new<str>()
+                match v.opt_field("bonuses")? {
+                    .Some(arr_v) => {
+                        let arr = arr_v
+                        loop {
+                            match arr.next_elem()? {
+                                .Some(el) => {
+                                    let b = el.as_str()?.trim()
+                                    if b != "" { bonuses.push(b) }
+                                }
+                                .None => break,
+                            }
+                        }
+                    }
+                    .None => {},
+                }
+                out.insert(name.clone(), PaleSovereignAffinitySpec { name: name, tier: tier, tag: tag, bonuses: bonuses })
+            }
+            .None => break,
+        }
+    }
+    out
+}
+
+pub fn load_pale_sovereign_affinities_file(path: str) -> std.Map<str, PaleSovereignAffinitySpec> needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let bytes = std.sys.Fs.read(path)?
+    load_pale_sovereign_affinities_bytes(bytes.view_of())?
+}

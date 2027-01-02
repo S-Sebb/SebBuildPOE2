@@ -1,0 +1,2459 @@
+// Flat POD state structs and fixed/bounded buffers for pure-Blood PoE2 1.0 timeline simulation.
+// Zero dynamic map/string churn, zero `std.Unsafe`, no `Copy` on structs > 64B.
+namespace sebbuild.poe_sim_timeline
+
+pub const MAX_SHADES: u64 = 16u64
+pub const MAX_IMPALES: u64 = 20u64
+pub const MAX_JAGGED_SHARDS: u64 = 45u64
+pub const MAX_CRIT_EVENTS: u64 = 128u64
+pub const MAX_ARCHON_TORNS: u64 = 8u64
+
+// Activated skill bitmask flags (zero string allocations on the hot loop).
+pub const ACT_HOI: u64 = 1u64 << 0u64
+pub const ACT_HOT: u64 = 1u64 << 1u64
+pub const ACT_HOA: u64 = 1u64 << 2u64
+pub const ACT_HOB: u64 = 1u64 << 3u64
+pub const ACT_HOC: u64 = 1u64 << 4u64
+pub const ACT_ENGAGE: u64 = 1u64 << 5u64
+pub const ACT_SHROUD: u64 = 1u64 << 6u64
+pub const ACT_ECLIPSE: u64 = 1u64 << 7u64
+pub const ACT_AMARK: u64 = 1u64 << 8u64
+pub const ACT_FMARK: u64 = 1u64 << 9u64
+pub const ACT_SMARK: u64 = 1u64 << 10u64
+pub const ACT_INFERNAL_CRY: u64 = 1u64 << 11u64
+pub const ACT_WARCRY: u64 = 1u64 << 12u64
+pub const ACT_SHOCKED_GROUND: u64 = 1u64 << 13u64
+pub const ACT_SLICING_WINDS: u64 = 1u64 << 14u64
+pub const ACT_ECHOING_STRIKES: u64 = 1u64 << 15u64
+pub const ACT_SHOCK_AND_AWE: u64 = 1u64 << 16u64
+pub const ACT_BLOOD_RAGE: u64 = 1u64 << 17u64
+pub const ACT_NIGHTMARE: u64 = 1u64 << 18u64
+pub const ACT_BATWING_BRUME: u64 = 1u64 << 19u64
+pub const ACT_SKEWER: u64 = 1u64 << 20u64
+pub const ACT_ARCHON: u64 = 1u64 << 21u64
+pub const ACT_WAR_BANNER: u64 = 1u64 << 22u64
+pub const ACT_DEFIANCE_BANNER: u64 = 1u64 << 23u64
+pub const ACT_DREAD_BANNER: u64 = 1u64 << 24u64
+pub const ACT_SANDBLAST: u64 = 1u64 << 25u64
+pub const ACT_BLACKGUARD: u64 = 1u64 << 26u64
+pub const ACT_VIPER_STRIKE: u64 = 1u64 << 27u64
+pub const ACT_SEETHING_METAL: u64 = 1u64 << 28u64
+pub const ACT_CURSE: u64 = 1u64 << 29u64
+pub const ACT_GRASP_DARKNESS: u64 = 1u64 << 30u64
+pub const ACT_SEISMIC_CRY: u64 = 1u64 << 31u64
+// Single-copy Lineage support. Only a paid activation sets this bit.
+pub const ACT_ZERPHI: u64 = 1u64 << 39u64
+pub const ACT_INTIMIDATE: u64 = 1u64 << 32u64
+pub const ACT_CHARGED_BOLTS: u64 = 1u64 << 37u64
+pub const ACT_AMBUSH_DASH: u64 = 1u64 << 38u64
+pub const ACT_BEHEAD: u64 = 1u64 << 34u64
+pub const ACT_ARMOUR_EXPLOSION: u64 = 1u64 << 35u64
+pub const ACT_VOLATILE_SHADES: u64 = 1u64 << 36u64
+pub const ACT_FATE_LINK: u64 = 1u64 << 33u64
+pub const ACT_ANCESTRAL_CRY: u64 = 1u64 << 40u64
+pub const ACT_FORTIFYING_CRY: u64 = 1u64 << 41u64
+pub const ACT_BMARK: u64 = 1u64 << 42u64
+pub const ACT_VMARK: u64 = 1u64 << 43u64
+
+// Rising Tempest elemental skill type bitmask.
+pub const ELE_BIT_FIRE: u8 = 1u8
+pub const ELE_BIT_COLD: u8 = 2u8
+pub const ELE_BIT_LIGHT: u8 = 4u8
+
+// Hit source classification bitmask for declarative triggers and W19 Herald of Ash gate.
+pub const HIT_FLAG_ATTACK: u32 = 1u32 << 0u32
+pub const HIT_FLAG_HERALD: u32 = 1u32 << 1u32
+pub const HIT_FLAG_MELEE: u32 = 1u32 << 2u32
+pub const HIT_FLAG_STRIKE: u32 = 1u32 << 3u32
+pub const HIT_FLAG_SLAM: u32 = 1u32 << 4u32
+pub const HIT_FLAG_PROJECTILE: u32 = 1u32 << 5u32
+pub const HIT_FLAG_AREA: u32 = 1u32 << 6u32
+pub const HIT_FLAG_SPELL: u32 = 1u32 << 7u32
+pub const HIT_FLAG_NO_DAMAGE: u32 = 1u32 << 8u32
+pub const HIT_FLAG_CANNOT_GEN_FC: u32 = 1u32 << 9u32
+pub const HIT_FLAG_IS_VIPER_STRIKE: u32 = 1u32 << 10u32
+pub const HIT_FLAG_CAN_ELE_AIL: u32 = 1u32 << 11u32
+pub const HIT_FLAG_CAN_SHOCK: u32 = 1u32 << 12u32
+pub const HIT_FLAG_CAN_IGNITE: u32 = 1u32 << 13u32
+pub const HIT_FLAG_CAN_POISON: u32 = 1u32 << 14u32
+pub const HIT_FLAG_WAIVE_MANA: u32 = 1u32 << 15u32
+pub const HIT_FLAG_COST_PER_S: u32 = 1u32 << 16u32
+pub const HIT_FLAG_CHANNEL_KEEP: u32 = 1u32 << 17u32
+pub const HIT_FLAG_RESET_STOIC: u32 = 1u32 << 18u32
+pub const HIT_FLAG_SEQ_CHAIN: u32 = 1u32 << 19u32
+pub const HIT_FLAG_OPEN_WOUND: u32 = 1u32 << 20u32
+pub const HIT_FLAG_SWORD_EQUIPPED: u32 = 1u32 << 21u32
+pub const HIT_FLAG_DAGGER_EQUIPPED: u32 = 1u32 << 22u32
+pub const HIT_FLAG_HAS_EONYRS: u32 = 1u32 << 23u32
+pub const HIT_FLAG_OISINS_OATH: u32 = 1u32 << 24u32
+pub const HIT_FLAG_SAP_NIGHTMARES: u32 = 1u32 << 25u32
+pub const HIT_FLAG_HAS_BHATAIR: u32 = 1u32 << 26u32
+pub const HIT_FLAG_IS_PRIMARY: u32 = 1u32 << 27u32
+pub const HIT_FLAG_NO_DOT: u32 = 1u32 << 28u32
+pub const HIT_FLAG_CAN_PIN: u32 = 1u32 << 29u32
+
+@derive(Copy, Eq, Show)
+pub enum ScenarioKind {
+    Boss,
+    Clear,
+    ExpeditionClear,
+}
+
+pub fn ScenarioKind.is_boss(k: ScenarioKind) -> bool {
+    match k {
+        .Boss => true,
+        .Clear | .ExpeditionClear => false,
+    }
+}
+
+pub fn ScenarioKind.is_expedition(k: ScenarioKind) -> bool {
+    match k {
+        .ExpeditionClear => true,
+        .Boss | .Clear => false,
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum MarkKind {
+    None,
+    AssassinsMark,
+    FreezingMark,
+    SnipersMark,
+}
+
+@derive(Copy)
+pub struct ActiveShade {
+    pub explosion_dmg: f64 = 0.0,
+    pub remaining_s: f64,
+    pub is_demon: bool,
+}
+
+@derive(Copy)
+pub struct ImpaleStack {
+    pub stored_phys: f64,
+}
+
+@derive(Copy)
+pub struct WitherStack {
+    pub expiry_t: f64,
+}
+
+@derive(Copy)
+pub struct CritProbEvent {
+    pub t: f64,
+    pub q_no_crit: f64,
+}
+
+// ---------------------------------------------------------------------------
+// Herald configuration (all 5 PoE2 1.0 Heralds)
+// ---------------------------------------------------------------------------
+@derive(Eq)
+pub struct HeraldConfig {
+    pub archon_effect: f64 = 1.0,
+    pub plague: sebbuild.poe_types.PlagueSpread = sebbuild.poe_types.PlagueSpread {},
+    pub has_hoi: bool,
+    pub hoi_total_dmg: f64,
+    pub hoi_cold_dmg: f64,
+
+    pub has_hot: bool,
+    pub hot_bolt_count: i32,
+    pub hot_total_dmg: f64,
+    pub hot_light_dmg: f64,
+
+    pub has_hoa: bool,
+    pub hoa_overkill_pct: f64,
+    pub hoa_quality: f64,
+    pub hoa_fire_res: f64,
+    pub hoa_no_ele_dmg: bool,
+
+    pub has_hob: bool,
+    pub hob_quality: f64,
+    pub hob_aof: bool,
+    pub hob_no_ele_dmg: bool,
+    pub hob_rp_v: f64,
+    pub hob_crit_avg: f64,
+    pub hob_armour: f64,
+    pub hob_aof_fire_crit_m: f64,
+    pub hob_aof_base_fm: f64,
+
+    pub has_hoc: bool,
+    pub hoc_decay_per_hit: f64,
+    pub hoc_aof: bool,
+    pub hoc_zeroed: bool,
+    pub hoc_hi: f64,
+    pub hoc_hm_core: f64,
+    pub hoc_extra_chaos: f64,
+    pub hoc_purple_slope: f64,
+    pub hoc_crit_avg: f64,
+    pub hoc_crit_chance: f64,
+    pub hoc_eff_cdb: f64,
+    pub hoc_crit_ignores_res: bool,
+    pub hoc_fire_res: f64,
+    pub hoc_fire_pen: f64,
+    pub pen_floor: f64 = 0.0,
+    pub zero_ele_res_in_presence: bool = false,
+    pub hoc_ignore_fire_res: bool,
+    pub hoc_chaos_res: f64,
+    pub hoc_ele_to_chaos_100: bool,
+    pub hoc_wb_exposure_pct: f64,
+    pub hoc_boss_cast_as: f64,
+    pub hoc_dw_as_mult: f64 = 0.0,
+    pub dw_zerphi_req: f64 = 0.0,
+    // Separate elemental gained-as-extra scaling & mitigation for Herald of Chayula
+    // (Keywords.txt:2637-2650: gained extra elemental scales with its own type's
+    // modifiers and enemy elemental res, NEVER with Chaos increases or Withered).
+    // `hoc_extra_*_pct` are percentage points (e.g. 30.0 = 30%).
+    // `hoc_*_scale_mult` default to 0.0 (interpreted as 1.0 when unset).
+    pub hoc_extra_fire_pct: f64 = 0.0,
+    pub hoc_extra_cold_pct: f64 = 0.0,
+    pub hoc_extra_light_pct: f64 = 0.0,
+    pub hoc_fire_scale_mult: f64 = 0.0,
+    pub hoc_cold_scale_mult: f64 = 0.0,
+    pub hoc_light_scale_mult: f64 = 0.0,
+    pub hoc_cold_res: f64 = 0.0,
+    pub hoc_light_res: f64 = 0.0,
+    pub hoc_cold_pen: f64 = 0.0,
+    pub hoc_light_pen: f64 = 0.0,
+    // R21 Chayula 3 #1: Crashing Wave (34168) increased damage % gated by recent crit within 8.0s.
+    pub hoc_crashing_wave_inc_pct: f64 = 0.0,
+    // R21 Chayula 3 #3: Ratio scaling extra Chaos from Purple Flames on Herald of Thunder bolts.
+    pub hot_chaos_scale: f64 = 1.0,
+    // R22 Code 2 #9: Herald of Ash more Magnitude of Ignite multiplier (e.g. Searing Flame I = 1.50).
+    pub hoa_more_ignite_mag: f64 = 1.0,
+    // R22 Chayula 3 #2: Elemental-only more multiplier already baked into `hot_total_dmg`
+    // (e.g. Elemental Focus 1.25 * Elemental Armament II 1.25 = 1.5625) so Purple Flame
+    // extra Chaos does NOT inherit elemental-only `more` multipliers.
+    pub hot_ele_only_more_mult: f64 = 1.0,
+    // R22 MAA 3 #3: Scaling multiplier for Herald of Blood's scalable base physical attack damage
+    // (never applied to the unscalable Blood Loss explosion fraction).
+    pub hob_base_phys_scale: f64 = 1.0,
+    // Damage of other types gained for each point of `hob_rp_v`, increases and resistances included.
+    pub hob_extra: f64 = 0.0,
+    // Supports of Herald of Chayula on its own damage type, and Physical gained per Decay.
+    pub hoc_chaos_more: f64 = 1.0,
+    pub hoc_extra_phys: f64 = 0.0,
+    pub hoc_wither_per_threshold: f64 = 0.0,
+    // R23 Chayula 3 #1: Pre-gain extra Chaos damage added per Purple Flame stack on
+    // Herald of Thunder bolts (computed independently for HoT by `poe_sim`).
+    pub hot_chaos_per_purple_flame_dmg: f64 = 0.0,
+    // R24 Code 2 #2: Herald of Ash Ignite duration in seconds (e.g. 8.75s with Eternal Flame I).
+    pub hoa_ignite_dur_s: f64 = 5.0,
+    // R25 Code 2 #5: Herald of Ash Ignite faster-damage multiplier (e.g. 1.2 with Ignite I).
+    pub hoa_ignite_faster_mult: f64 = 1.0,
+    // R24 Code 2 #3 & Chayula 3 #4: Baseline %inc already baked into `hot_chaos_per_purple_flame_dmg`,
+    // conditional Crashing Wave (34168) / Killer Instinct (56453) %inc, and dynamic flame effect multiplier.
+    pub hot_chaos_base_inc_pct: f64 = 0.0,
+    pub hot_crashing_wave_inc_pct: f64 = 0.0,
+    pub hot_killer_instinct_inc_pct: f64 = 0.0,
+    pub hot_flame_eff_mult: f64 = 1.0,
+}
+
+pub fn HeraldConfig.empty() -> HeraldConfig {
+    HeraldConfig {
+        has_hoi: false,
+        hoi_total_dmg: 0.0,
+        hoi_cold_dmg: 0.0,
+        has_hot: false,
+        hot_bolt_count: 0i32,
+        hot_total_dmg: 0.0,
+        hot_light_dmg: 0.0,
+        has_hoa: false,
+        hoa_overkill_pct: 49.0,
+        hoa_quality: 0.0,
+        hoa_fire_res: 0.0,
+        hoa_no_ele_dmg: false,
+        has_hob: false,
+        hob_quality: 0.0,
+        hob_aof: false,
+        hob_no_ele_dmg: false,
+        hob_rp_v: 0.0,
+        hob_crit_avg: 1.0,
+        hob_armour: 0.0,
+        hob_aof_fire_crit_m: 1.0,
+        hob_aof_base_fm: 1.0,
+        has_hoc: false,
+        hoc_decay_per_hit: 108.0,
+        hoc_aof: false,
+        hoc_zeroed: false,
+        hoc_hi: 1.0,
+        hoc_hm_core: 1.0,
+        hoc_extra_chaos: 0.0,
+        hoc_purple_slope: 0.07,
+        hoc_crit_avg: 1.0,
+        hoc_crit_chance: 0.0,
+        hoc_eff_cdb: 1.0,
+        hoc_crit_ignores_res: false,
+        hoc_fire_res: 0.0,
+        hoc_fire_pen: 0.0,
+        hoc_ignore_fire_res: false,
+        hoc_chaos_res: 0.0,
+        hoc_ele_to_chaos_100: false,
+        hoc_wb_exposure_pct: 0.0,
+        hoc_boss_cast_as: 1.0,
+        hoa_more_ignite_mag: 1.0,
+        hot_ele_only_more_mult: 1.0,
+        hob_base_phys_scale: 1.0,
+        hot_chaos_per_purple_flame_dmg: 0.0,
+        hoa_ignite_dur_s: 5.0,
+        hoa_ignite_faster_mult: 1.0,
+        hot_chaos_base_inc_pct: 0.0,
+        hot_crashing_wave_inc_pct: 0.0,
+        hot_killer_instinct_inc_pct: 0.0,
+        hot_flame_eff_mult: 1.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Curse & Warcry entries (flat bounded arrays, zero heap allocation)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq)
+pub struct CooldownCharges {
+    pub max_uses: i32 = 1i32,
+    pub charges: i32 = -1i32,
+    pub recharge_t: f64 = 0.0,
+}
+
+pub fn CooldownCharges.ready(mut cc: CooldownCharges, t: f64, cd_s: f64, next_t: f64) -> bool {
+    let max_c: i32 = std.num.max(1i32, cc.max_uses)
+    if max_c <= 1i32 {
+        return t >= next_t - 1e-9
+    }
+    if cc.charges < 0i32 || cc.recharge_t <= 0.0 {
+        cc.charges = max_c
+        cc.recharge_t = 0.0
+    } else if cc.charges < max_c && t >= cc.recharge_t - 1e-9 {
+        let cd: f64 = std.f64.max(1e-6, cd_s)
+        while cc.charges < max_c && t >= cc.recharge_t - 1e-9 {
+            cc.charges = cc.charges + 1i32
+            cc.recharge_t = cc.recharge_t + cd
+        }
+        if cc.charges >= max_c {
+            cc.recharge_t = 0.0
+        }
+    }
+    cc.charges > 0i32
+}
+
+pub fn CooldownCharges.consume(mut cc: CooldownCharges, t: f64, cd_s: f64) -> f64 {
+    let max_c: i32 = std.num.max(1i32, cc.max_uses)
+    if max_c <= 1i32 {
+        return t + cd_s
+    }
+    if cc.charges < 0i32 {
+        cc.charges = max_c
+    }
+    cc.charges = std.num.max(0i32, cc.charges - 1i32)
+    if cc.recharge_t <= 0.0 {
+        cc.recharge_t = t + cd_s
+    }
+    if cc.charges > 0i32 { t } else { cc.recharge_t }
+}
+
+@derive(Eq)
+pub struct CurseEntry {
+    pub cooldown_until: f64 = 0.0,
+    pub cooldown_s: f64 = 0.0,
+    pub cd: CooldownCharges = CooldownCharges {},
+    pub chaos_res_delta: f64 = 0.0,
+    pub ele_res_delta: f64 = 0.0,
+    pub armour_reduction_flat: f64 = 0.0,
+    pub less_damage: f64 = 0.0,        // share of the damage cursed enemies no longer deal
+    pub slow: f64 = 0.0,               // share of the actions they no longer take
+    pub max_target_level: i32 = 0i32,
+    pub reflected: bool = false,       // ignores the Curse limit and curses you too (Atziri's Allure)
+    pub active: bool,
+    pub is_aura: bool,
+    pub is_triggered: bool,
+    pub trig_coea: bool,
+    pub ele_mask: u8,
+    pub life_es_loss_pct: f64 = 0.0,   // of the maximum, per use
+    pub cast_s: f64,
+    pub mana_cost: f64,
+    pub delay_s: f64,
+    pub dur_s: f64,
+    pub active_from: f64,
+    pub active_until: f64,
+    pub pending_from: f64,
+    pub pending_until: f64,
+    pub next_cast_t: f64,
+}
+
+pub fn CurseEntry.empty() -> CurseEntry {
+    CurseEntry {
+        active: false,
+        is_aura: false,
+        is_triggered: false,
+        trig_coea: false,
+        ele_mask: 0u8,
+        cast_s: 0.5,
+        mana_cost: 0.0,
+        delay_s: 0.0,
+        dur_s: 8.0,
+        active_from: 1e9,
+        active_until: -1.0,
+        pending_from: 1e9,
+        pending_until: -1.0,
+        next_cast_t: 0.0,
+    }
+}
+
+@derive(Eq)
+pub struct WarcryEntry {
+    pub active: bool,
+    pub ele_mask: u8,
+    pub does_not_break_stealth: bool,
+    pub use_s: f64,
+    pub mana_cost: f64,
+    pub life_cost: f64 = 0.0,
+    pub cd_s: f64,
+    pub dur_m: f64,
+    pub cry: CryTraits = CryTraits {},
+    pub run: CryRun = CryRun {},
+    pub requires_glory: f64,
+    pub glory_cur: f64,
+    pub last_zerphi_t: f64 = 0.0,
+    pub active_until_zerphi: f64 = 0.0,
+    pub intimidate_dur_s: f64,
+    pub intimidate_sw_dmg: f64,
+    pub intimidate_sw_max_t: i32,
+    pub empower_extra_chaos: f64,
+    pub fate_link_dur_s: f64,
+    pub fate_link_share: f64,
+    pub empower_slam_aftershock: bool,
+    pub seismic_aftershock_mult: f64 = 0.70,
+    pub has_slam_skill: bool,
+    pub ancestral_extra_strikes: i32 = 0i32,
+    pub ancestral_fire_conv: f64 = 0.0,
+    pub ancestral_dur_s: f64 = 0.0,
+    pub ancestral_fire_more_mult: f64 = 1.0,
+    pub fortifying_guard_per_5_mp: f64 = 0.0,
+    pub fortifying_guard_more_mult: f64 = 1.0,
+    pub fortifying_dur_s: f64 = 0.0,
+    pub next_t: f64,
+    pub cd: CooldownCharges = CooldownCharges {},
+    // R26 Code 2 #5: Second Wind III life recovery (% of max Life per second of cooldown).
+    pub life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub paquate: bool = false,
+    pub paquate_uses: [f64; 3] = [-100.0; 3],
+    pub paquate_gem_lv: i32 = 20i32,
+    pub vruun_aftermath: bool = false,
+    pub olroth_extra_empowers: i32 = 0i32,
+}
+
+pub fn WarcryEntry.empty() -> WarcryEntry {
+    WarcryEntry {
+        active: false,
+        ele_mask: 0u8,
+        does_not_break_stealth: false,
+        use_s: 0.5,
+        mana_cost: 0.0,
+        cd_s: 4.0,
+        dur_m: 1.0,
+        requires_glory: 0.0,
+        glory_cur: 0.0,
+        intimidate_dur_s: 0.0,
+        intimidate_sw_dmg: 0.0,
+        intimidate_sw_max_t: 1i32,
+        empower_extra_chaos: 0.0,
+        fate_link_dur_s: 0.0,
+        fate_link_share: 0.0,
+        empower_slam_aftershock: false,
+        has_slam_skill: false,
+        next_t: 0.0,
+        life_rec_pct_per_sec_cd: 0.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Utility skill configuration & live state
+// ---------------------------------------------------------------------------
+@derive(Eq)
+pub struct UtilitySkillState {
+    pub culmination_rate: [f64; 4] = [0.0; 4],
+    pub practiced_combo: [bool; 4] = [false; 4],
+    pub combo_ailith: [bool; 4] = [false; 4],
+    pub combo_vruun: [bool; 4] = [false; 4],
+    pub engage_swaps_weapon: bool = false,
+    pub engage_hit_chance: f64 = 1.0,
+    pub skewer_hit_chance: f64 = 1.0,
+    pub rd_hit_chance: f64 = 1.0,
+    pub enabled: bool,
+
+    // WS3 Dual Greentusk Engage
+    pub has_engage_ws3: bool,
+    pub engage_parry_capable: bool,
+    pub engage_keeps_parried: bool,
+    pub engage_blocks_frenzy: bool = false,
+    pub engage_hit_acc: f64 = 0.0,
+    pub engage_reach_m: f64 = 2.1, // weapon range and Engage's own 0.8 m
+    pub frenzy_to_power: bool = false,
+    pub engage_dual_wield: bool,
+    pub engage_eff_gem_lv: i32,
+    pub engage_hit_dmg: f64,
+    pub engage_atk_time_s: f64,
+    /// Independent Engage average hit damage (`> 0.0` replaces proxy `engage_hit_dmg`).
+    pub engage_impale: UtilityImpale = UtilityImpale {},
+    pub rd_impale: UtilityImpale = UtilityImpale {},
+    pub skewer_impale: UtilityImpale = UtilityImpale {},
+    pub engage_own_avg_hit: f64 = 0.0,
+    pub engage_boost: BoostedEngage = BoostedEngage {},
+    pub glory_per_boosted_use: f64 = 0.0,   // For Honour
+    /// Independent Engage attack time in seconds (`> 0.0` replaces `engage_atk_time_s`).
+    pub engage_own_atk_time_s: f64 = 0.0,
+    /// Independent Engage Heavy Stun buildup per execution (`Engage.txt:45-55,65-66`).
+    pub engage_own_stun_buildup: f64 = 0.0,
+    pub engage_mana_cost: f64,
+    pub engage_life_cost: f64,
+    pub engage_meginord: bool = false,
+    pub engage_zerphi_req: f64 = 0.0,
+    pub engage_move_req: f64 = 0.0,
+    pub engage_stationary_req: f64 = 0.0,
+    pub engage_zerphi: f64 = 0.0,
+    pub last_engage_zerphi_t: f64 = 0.0,
+    pub engage_moved_m: f64 = 0.0,
+    pub engage_cd_s: f64,
+    pub engage_cd: CooldownCharges = CooldownCharges {},
+    pub engage_extra_fc_pct: f64,
+    pub engage_waive_mana: bool,
+    pub parried_s: f64,
+    pub parried_more: f64,
+    pub ws3_engage_done: bool,
+    pub ws3_engage_parried: bool,
+    pub next_engage_t: f64,
+    pub parried_until: f64,
+    pub boosts: Boosts = Boosts {},
+    pub gear: GearEvents = GearEvents {},
+    pub blind: Blinder = Blinder {},
+    pub hampered: Hampered = Hampered {},
+    pub primary_req_fc: i32,
+    pub primary_attack: bool = false,
+    pub primary_mana_s: f64 = 0.0,        // what its latest use asks a second
+    pub primary_life_s: f64 = 0.0,
+    pub primary_damage_s: f64 = 0.0,     // to one enemy of a pack that is not Parried
+    pub parried_target: i32 = -1i32,     // its number in the packs
+    pub has_charge_regulation: bool,
+
+    // Marks (mutually exclusive)
+    pub active_mark: MarkKind,
+    pub has_amark: bool,
+    pub am_is_triggered: bool,
+    pub am_trig_coea: bool,
+    pub am_cast_s: f64,
+    pub am_mana: f64,
+    pub am_dur_s: f64,
+    pub am_cd_s: f64,
+    pub am_cd: CooldownCharges = CooldownCharges {},
+    pub am_marked_until: f64,
+    pub am_cw_until: f64,
+    pub am_immob_buildup_inc: f64 = 0.0,
+    pub am_extra_acts: i32 = 0i32,
+    pub am_extra_acts_rem: i32 = 0i32,
+    pub next_amark_t: f64,
+    pub mark_atziri_loss_pct: f64 = 0.0,
+
+    pub has_fmark: bool,
+    pub fm_cast_s: f64,
+    pub fm_mana: f64,
+    pub fm_dur_s: f64,
+    pub fm_cd_s: f64,
+    pub fm_cd: CooldownCharges = CooldownCharges {},
+    pub fmark_target_until: f64,
+    pub fmark_buff_until: f64,
+    pub fmark_buff_dur_s: f64 = 10.0,
+    pub fmark_dur_mult: f64 = 1.0,
+    pub fm_extra_acts: i32 = 0i32,
+    pub fm_extra_acts_rem: i32 = 0i32,
+    pub next_fmark_t: f64,
+
+    pub has_smark: bool,
+    pub sm_cast_s: f64,
+    pub sm_mana: f64,
+    pub sm_dur_s: f64,
+    pub sm_cd_s: f64,
+    pub sm_cd: CooldownCharges = CooldownCharges {},
+    pub sm_extra_acts: i32,
+    pub sm_extra_fc_pct: f64,
+    pub smark_crit_dmg_bonus_pct: f64 = 0.0,
+    pub smark_target_until: f64,
+    pub smark_crit_acc: f64,
+    pub smark_uses_left: i32,
+    pub next_smark_t: f64,
+
+    // Darkness / Shades / Shroud / Eclipse / Grim Bargain
+    pub has_shade_sys: bool,
+    pub has_grim_bargain: bool,
+    pub grim_bargain_inc_mult: f64,
+    pub has_shroud: bool,
+    pub shroud_has_conceal: bool,
+    pub shroud_atk_time_s: f64,
+    pub shroud_mana: f64,
+    pub shroud_cd_s: f64,
+    pub shroud_shade_dur_s: f64,
+    pub shroud_explosion_dmg: f64 = 0.0,
+    pub next_shroud_t: f64,
+    pub ambush_pending: bool,
+    pub shroud_ambush_more_pct: f64 = 0.0,
+    pub shroud_atziri_loss_pct: f64 = 0.0,
+    // R25 Chayula 3 #1 & #2: Shroud hit/Blind parameters & Second Wind extra cooldown uses.
+    pub shroud_hit_dmg: f64 = 0.0,
+    pub shroud_blind_dur_s: f64 = 4.0,
+    pub shroud_max_charges: i32 = 1i32,
+    // R26 Code 2 #2, #3, #5: Shroud Heavy Stun (phys/stun mult), Bleeding (pre-mit phys), Second Wind III life recovery.
+    pub shroud_phys_hit_dmg: f64 = 0.0,
+    pub shroud_phys_pre_mit_dmg: f64 = 0.0,
+    pub shroud_stun_buildup_mult: f64 = 1.0,
+    pub shroud_life_rec_pct_per_sec_cd: f64 = 0.0,
+
+    pub has_eclipse: bool,
+    pub ecl_cast_s: f64,
+    pub ecl_mana: f64,
+    pub ecl_grace_s: f64,
+    pub ecl_base_drain_s: f64,
+    pub ecl_retain_pct: i32,
+    pub eclipse_active: bool,
+    pub eclipse_t: f64,
+    pub eclipse_cycles: i32,
+    pub glory_eclipse: f64,
+
+    // Infernal Cry
+    pub ic_zerphi_req: f64 = 0.0,
+    pub ic_zerphi: f64 = 0.0,
+    pub last_ic_zerphi_t: f64 = 0.0,
+    pub has_infernal_cry: bool,
+    pub has_no_warcries: bool,
+    pub ic_use_s: f64,
+    pub ic_mana: f64,
+    pub ic_cd_s: f64,
+    pub ic_cd: CooldownCharges = CooldownCharges {},
+    pub ic_life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub ic_cry: CryTraits = CryTraits {},
+    pub ic_run: CryRun = CryRun {},
+    pub ic_paquate: bool = false,
+    pub ic_paquate_uses: [f64; 3] = [-100.0; 3],
+    pub ic_paquate_gem_lv: i32 = 20i32,
+    pub ic_vruun_aftermath: bool = false,
+    pub ic_olroth_extra_empowers: i32 = 0i32,
+    pub has_ice_crystals: bool = false,
+    pub has_ice_fragments: bool = false,
+    pub ic_combust_on_death_pct: f64 = 0.0,
+    pub ic_combust_base_hit_dmg: f64 = 0.0,
+    pub ic_corpse_power: f64 = 1.0,
+    pub ic_destabilised_until: f64 = -1.0,
+    pub ic_extra_fire_pct: f64 = 0.0,
+    pub empowered_left: i32,
+    pub next_warcry_t: f64,
+    pub wc_atziri_loss_pct: f64 = 0.0,
+    pub curse_atziri_loss_pct: f64 = 0.0,
+
+    // Declarative warcry & curse tables
+    pub curse_count: i32,
+    pub curses: [CurseEntry; 8],
+    pub warcry_count: i32,
+    pub warcries: [WarcryEntry; 8],
+
+    // Shocked Ground opener
+    pub has_sg: bool,
+    pub sg_hit_dmg: f64,
+    pub sg_hits_per_swing: f64,
+    pub sg_atk_time_s: f64,
+    pub sg_mana: f64,
+    pub sg_life_cost: f64,
+    pub sg_waive_mana: bool,
+    pub sg_dur_s: f64,
+    pub sg_cd_s: f64,
+    pub sg_cd: CooldownCharges = CooldownCharges {},
+    pub sg_ele_mask: u8,
+    pub shocked_ground_until: f64,
+    pub next_sg_t: f64,
+
+    // Slicing Winds & Wind Blades
+    pub has_sw: bool,
+    pub sw_mana: f64,
+    pub sw_supports: UseSupports = UseSupports {},
+    pub echo_supports: UseSupports = UseSupports {},
+    pub sw_keep_q: f64,
+    pub sw_dur_mult: f64,
+    pub sw_cd_s: f64,
+    pub sw_cd: CooldownCharges = CooldownCharges {},
+    pub sw_wave_dmg: f64,
+    pub sw_fc_stacks: i32,
+    pub sw_until: f64,
+    pub next_sw_t: f64,
+    pub fc_keep_acc: f64,
+    pub wind_blades_len: i32,
+    pub wind_blades: [f64; 16],
+    pub wind_blades_flush_t: f64,
+    pub sw_added_phys_per_fc: f64 = 0.0,
+    pub sw_added_phys_min_per_fc: f64 = 0.0,
+    pub sw_added_phys_max_per_fc: f64 = 0.0,
+    pub sw_life_cost: f64 = 0.0,
+    pub sw_shockwave_pre_mit_phys: f64 = 0.0,
+    pub sw_wave_pre_mit_phys_post_crit: f64 = 0.0,
+    pub sw_wave_hit_chance: f64 = 1.0,
+
+    // Echoing Strikes (W19 quality scaling: +0.5% more afterimage dmg/q, +1% CDR/q)
+    pub has_echo_strikes: bool,
+    pub echo_mana: f64,
+    pub echo_base_cd_s: f64,
+    pub echo_cd: CooldownCharges = CooldownCharges {},
+    pub echo_cdr_inc: f64,
+    pub echo_quality: f64,
+    pub echo_afterimages: i32,
+    pub next_echo_t: f64,
+
+    // Shock and Awe
+    pub has_saa: bool,
+    pub saa_mana: f64,
+    pub saa_dur_s: f64,
+    pub saa_cd_s: f64,
+    pub saa_cd: CooldownCharges = CooldownCharges {},
+    pub saa_gem_lv: i32 = 20i32,
+    pub saa_glory_per_shock: f64,
+    pub saa_bolt_dmg: f64,
+    pub saa_until: f64,
+    pub saa_bolt_next_t: f64,
+    pub next_saa_t: f64,
+    pub glory_saa: f64,
+    pub saa_prev_shock_cnt: i32,
+
+    // Blood Rage
+    pub has_br: bool,
+    pub br_life_cost: f64,
+    pub br_cd_s: f64,
+    pub br_cd: CooldownCharges = CooldownCharges {},
+    pub br_extra_fc_q: f64,
+    pub br_recent_inc_pct: f64 = 0.0,
+    pub br_recent_until: f64 = -1.0,
+    pub br_fc_frac: f64,
+    pub br_cd_until: f64,
+
+    // Nightmare (transforms regular shades -> Demon Shades)
+    pub has_nm: bool,
+    pub nm_mana: f64,
+    pub nm_life: f64 = 0.0,
+    pub nm_dur_s: f64,
+    pub nm_whip_dmg: f64,
+    pub nm_whip_interval_s: f64,
+    pub nm_until: f64,
+    pub next_demon_t: f64,
+    pub glory_nm: f64,
+    pub demon_shades: i32,
+
+    // Batwing Brume (4s CD travel + 12s/18s Storm, Limit 2, Layer B Evasion)
+    pub has_bw: bool,
+    pub bw_storm_dmg: f64,
+    pub bw_atk_time_s: f64,
+    pub bw_mana: f64,
+    pub bw_life_cost: f64,
+    pub bw_dur_s: f64,
+    pub bw_cd_s: f64,
+    pub bw_life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub bw_more_ev: f64,
+    pub bw_storm_len: i32,
+    pub bw_storms: [f64; 4],
+    pub bw_next_tick_t: f64,
+    pub bw_ev_uptime_s: f64,
+    pub next_bw_t: f64,
+
+    // Skewer (boss only; Travel skill; Priority-1 Skewer.txt:44-52)
+    pub has_skewer: bool,
+    pub skewer_dmg: f64,
+    pub skewer_atk_time_s: f64,
+    pub skewer_mana: f64,
+    pub skewer_life_cost: f64,
+    pub skewer_cd_s: f64,
+    pub skewer_cd: CooldownCharges = CooldownCharges {},
+    pub skewer_weakness_pct: f64,
+    pub skewer_meg_req: f64,
+    pub skewer_meg_glory: f64,
+    pub skewer_rf_more: f64 = 1.0,
+    pub skewer_rf_cost: f64,
+    pub skewer_rf_free_ch: f64,
+    pub weakness_rem: f64,
+    pub next_skewer_t: f64,
+    pub skewer_own_hit_dmg: f64 = 0.0,
+    pub skewer_own_mana_cost: f64 = 0.0,
+    pub skewer_own_life_cost: f64 = 0.0,
+    pub skewer_dual_wield: bool = false,
+    pub weakness_immune: bool = false,
+    pub skewer_zerphi_glory_req: f64 = 0.0,
+    pub skewer_zerphi_glory: f64 = 0.0,
+    pub skewer_requires_move_m: f64 = 0.0,
+    pub skewer_crit_chance: f64 = 0.0,
+    pub skewer_crit_mult: f64 = 1.0,
+    pub skewer_inevitable_crit_mult: f64 = 1.0,
+    pub skewer_post_phys: f64 = 0.0,
+    pub skewer_life_leech_pct: f64 = 0.0,
+    pub skewer_life_leech_persist_at_full_life: bool = false,
+    pub skewer_mana_leech_pct: f64 = 0.0,
+    pub skewer_life_leech_elig_override: f64 = -1.0,
+    // R24 MAA 3 #1: Optional Heavy Stun buildup multiplier for Skewer utility hits.
+    pub skewer_stun_buildup_mult: f64 = 1.0,
+    // R26 Code 2 #5 & MAA 3 #3: Skewer Second Wind III life recovery & Uul-Netol's Embrace Chaos Armour Break.
+    pub skewer_life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub skewer_chaos_dmg: f64 = 0.0,
+    pub skewer_ab_chaos_pct: f64 = 0.0,
+    pub skewer_ab_mult: f64 = 1.0,
+
+    // Archon of Chayula
+    pub has_archon: bool,
+    pub archon_dur_mult: f64,
+    pub archon_cw_hit_dmg: f64,
+    pub archon_cw_hit_chance: f64 = 1.0,
+    pub archon_until: f64,
+    pub archon_rec_until: f64,
+    pub next_chayula_will_t: f64,
+    pub glory_archon: f64,
+    pub archon_torn_len: i32,
+    pub archon_torns: [f64; 8],
+
+    // Banners
+    pub has_wb: bool,
+    pub wb_glory_req: f64,
+    pub wb_dur_s: f64,
+    pub wb_until: f64,
+    pub glory_wb: f64,
+
+    pub has_db: bool,
+    pub db_glory_req: f64,
+    pub db_dur_s: f64,
+    pub db_until: f64,
+    pub glory_db: f64,
+
+    pub has_drb: bool,
+    pub drb_glory_req: f64,
+    pub drb_dur_s: f64,
+    pub drb_until: f64,
+    pub glory_drb: f64,
+    pub max_active_banners: i32 = 1i32,
+
+    // Sandblast
+    pub has_sb: bool,
+    pub sb_cast_s: f64,
+    pub sb_mana: f64,
+    pub sb_life: f64 = 0.0,
+    pub sb_cd_s: f64,
+    pub sb_cd: CooldownCharges = CooldownCharges {},
+    pub sb_disk: SandDisk = SandDisk {},
+    pub sb_zerphi_req: f64 = 0.0,   // Glory that Zerphi's Infamy adds to the 100
+    pub last_sb_zerphi_t: f64 = 0.0,
+    pub dune_disk: SandDisk = SandDisk {},   // Sand of the Dunes
+    pub next_sb_t: f64,
+    pub glory_sb: f64,
+
+    // Declarative attack-triggered skill state
+    pub intimidate_until: f64,
+    pub intimidate_sw_left: i32,
+    pub intimidate_sw_dmg: f64,
+    pub intimidate_sw_max_t: i32,
+
+    pub wc_chaos_empowered_left: i32,
+    pub wc_chaos_extra: f64,
+    pub fate_link_until: f64,
+    pub fate_link_share: f64,
+    pub fate_link_mask: u32 = 0u32,
+    pub fate_link_pack: i32 = -1i32,
+
+    pub seismic_slam_left: i32,
+    pub seismic_aftershock_mult: f64 = 0.70,
+    pub ancestral_until: f64 = -1.0,
+    pub ancestral_extra_strikes: i32 = 0i32,
+    pub ancestral_fire_more_mult: f64 = 1.0,
+    pub ancestral_fire_conv: f64 = 0.0,
+    pub fortifying_until: f64 = -1.0,
+    pub fortifying_guard: f64 = 0.0,
+    pub fortifying_empowered_left: i32 = 0i32,
+    pub has_bmark: bool = false,
+    pub bmark_until: f64 = -1.0,
+    pub bmark_next_t: f64 = 0.0,
+    pub bmark_mana: f64 = 0.0,
+    pub bmark_cd_s: f64 = 0.5,
+    pub bmark_dur_s: f64 = 8.0,
+    pub bmark_explosion_pct: f64 = 0.05,
+    pub has_vmark: bool = false,
+    pub vmark_until: f64 = -1.0,
+    pub vmark_next_t: f64 = 0.0,
+    pub vmark_mana: f64 = 0.0,
+    pub vmark_cd_s: f64 = 0.5,
+    pub vmark_dur_s: f64 = 8.0,
+    pub vmark_elec_inc: f64 = 0.0,
+    pub vmark_buff_until: f64 = -1.0,
+    pub vmark_buff_dur_s: f64 = 10.0,
+    pub vmark_gain_light: f64 = 0.30,
+
+    pub has_botb: bool,
+    pub botb_dmg: f64,
+    pub botb_charges: i32,
+    pub botb_next_recharge_t: f64,
+    pub botb_own_hit_dmg: f64 = 0.0,
+    pub botb_slam_area_m2: f64 = 0.0,
+
+    pub has_viper_strike: bool,
+    pub vs_burst_count: i32,
+    pub vs_burst_left: i32,
+    pub vs_burst_dmg: f64,
+    pub vs_burst_poison_dmg: f64 = 0.0,
+    pub vs_burst_poison_dur: f64 = 0.0,
+    pub vs_burst_poison_pending_dps: f64 = 0.0,
+    pub vs_burst_poison_pending_dur: f64 = 0.0,
+    pub vs_burst_poison_pending_n: i32 = 0i32,
+    // R25 Code 2 #3: Poison-specific support magnitude multiplier (e.g. Deadly Poison I = 1.75).
+    pub vb_poison_mag_mult: f64 = 1.0,
+
+    // Blood of the Arena (Blood_of_the_Arena.txt:45-51; Keywords.txt:3915-3921)
+    // bota_leech_pct is in percentage points (e.g. 25.0..35.0 = 25%..35%).
+    pub has_blood_of_arena: bool = false,
+    pub bota_leech_pct: f64 = 0.0,
+    pub bota_extra_loss: f64 = 0.0,
+    // Weapon Mastery: Conviction (13437) extra Blood Loss leech % on killing hits.
+    pub extra_blood_loss_kill_leech_pct: f64 = 0.0,
+
+    pub has_seething_metal: bool,
+    pub sm_dmg: f64,
+    pub next_sm_t: f64,
+    pub sm_has_buried_blade_source: bool = false,
+    pub sm_buried_blades: i32 = 0i32,
+    pub sm_floating_swords: i32 = 0i32,
+    pub sm_max_floating_swords: i32 = 6i32,
+    pub sm_own_hit_dmg: f64 = 0.0,
+    pub sm_ready_stance_active: bool = false,
+
+    // Jagged Edge extraction shards (Jagged_Edge.txt:34-75)
+    pub has_jagged_edge: bool = false,
+    pub je_gem_lv: i32 = 4i32,
+    pub je_shard_dur_s: f64 = 8.0,
+    pub je_max_shards: i32 = 5i32,
+
+    // Worldcutter Blood Ground / Sandstorm (Worldcutter.txt:50-90)
+    pub wc_blood_ground_dps: f64 = 0.0,
+    pub wc_sandstorm_hit_dmg: f64 = 0.0,
+    pub wc_blood_ground_until: f64 = -1.0,
+    pub wc_sandstorm_until: f64 = -1.0,
+    pub wc_sandstorm_next_tick_t: f64 = 1e9,
+
+    // Frenzy generators
+    pub has_ctw_spear: bool,
+    pub ctw_extra_fc_pct: f64,
+    pub has_rd_sword: bool,
+    pub rd_cd_s: f64,
+    pub rd_cd: CooldownCharges = CooldownCharges {},
+    pub rd_extra_fc_pct: f64,
+    pub next_rd_frenzy_t: f64,
+    pub rd_zerphi: f64 = 0.0,
+    pub last_rd_zerphi_t: f64 = 0.0,
+    pub rd_meginord: bool = false,
+    pub rd_zerphi_req: f64 = 0.0,
+    pub rd_blocks_frenzy: bool = false,
+    pub rd_own_hit_dmg: f64 = 0.0,
+    pub rd_half_width_m: f64 = 0.0,
+    // Engage's explosion around a Parried enemy, as a share of the attack's own damage.
+    pub engage_blast: f64 = 0.0,
+    pub engage_blast_m: f64 = 0.0,
+    pub rd_own_attack_time_s: f64 = 0.0,
+    pub rd_own_mana_cost: f64 = 0.0,
+    pub rd_own_life_cost: f64 = 0.0,
+    pub rd_atziri_loss_pct: f64 = 0.0,
+    pub has_cfrenzy: bool,
+    pub cf_cd_s: f64,
+    pub cf_cd: CooldownCharges = CooldownCharges {},
+    pub cf_extra_fc_pct: f64,
+    pub cf_extra_charge_chance: f64 = 0.0,
+    pub cf_extra_charge_pct: f64 = 0.0,
+    pub cf_random_charge_pct: f64 = 0.0,
+    pub mark_extra_charge_pct: f64 = 0.0,
+    pub mark_random_charge_pct: f64 = 0.0,
+    pub last_cf_t: f64,
+    pub base_extra_fc_pct: f64,
+}
+
+pub fn UtilitySkillState.empty() -> UtilitySkillState {
+    UtilitySkillState {
+        enabled: false,
+        has_engage_ws3: false,
+        engage_parry_capable: false,
+        engage_keeps_parried: false,
+        engage_dual_wield: false,
+        engage_eff_gem_lv: 1i32,
+        engage_hit_dmg: 0.0,
+        engage_atk_time_s: 0.5,
+        engage_mana_cost: 0.0,
+        engage_life_cost: 0.0,
+        engage_cd_s: 0.0,
+        engage_extra_fc_pct: 0.0,
+        engage_waive_mana: false,
+        parried_s: 2.0,
+        parried_more: 0.5,
+        ws3_engage_done: false,
+        ws3_engage_parried: false,
+        next_engage_t: 0.0,
+        parried_until: -1.0,
+        primary_req_fc: 0i32,
+        has_charge_regulation: false,
+        active_mark: .None,
+        has_amark: false,
+        am_is_triggered: false,
+        am_trig_coea: false,
+        am_cast_s: 0.5,
+        am_mana: 0.0,
+        am_dur_s: 4.0,
+        am_cd_s: 4.0,
+        am_marked_until: -1.0,
+        am_cw_until: -1.0,
+        next_amark_t: 0.0,
+        has_fmark: false,
+        fm_cast_s: 0.5,
+        fm_mana: 0.0,
+        fm_dur_s: 8.0,
+        fm_cd_s: 4.0,
+        fmark_target_until: -1.0,
+        fmark_buff_until: -1.0,
+        next_fmark_t: 0.0,
+        has_smark: false,
+        sm_cast_s: 0.5,
+        sm_mana: 0.0,
+        sm_dur_s: 8.0,
+        sm_cd_s: 6.0,
+        sm_extra_acts: 0i32,
+        sm_extra_fc_pct: 0.0,
+        smark_target_until: -1.0,
+        smark_crit_acc: 0.0,
+        smark_uses_left: 0i32,
+        next_smark_t: 0.0,
+        has_shade_sys: false,
+        has_grim_bargain: false,
+        grim_bargain_inc_mult: 1.0,
+        has_shroud: false,
+        shroud_has_conceal: false,
+        shroud_atk_time_s: 0.75,
+        shroud_mana: 0.0,
+        shroud_cd_s: 9.0,
+        shroud_shade_dur_s: 6.0,
+        next_shroud_t: 0.0,
+        ambush_pending: false,
+        shroud_hit_dmg: 0.0,
+        shroud_blind_dur_s: 4.0,
+        shroud_max_charges: 1i32,
+        shroud_phys_hit_dmg: 0.0,
+        shroud_phys_pre_mit_dmg: 0.0,
+        shroud_stun_buildup_mult: 1.0,
+        shroud_life_rec_pct_per_sec_cd: 0.0,
+        has_eclipse: false,
+        ecl_cast_s: 0.6,
+        ecl_mana: 0.0,
+        ecl_grace_s: 4.0,
+        ecl_base_drain_s: 5.0,
+        ecl_retain_pct: 0i32,
+        eclipse_active: false,
+        eclipse_t: 0.0,
+        eclipse_cycles: 0i32,
+        glory_eclipse: 0.0,
+        has_infernal_cry: false,
+        has_no_warcries: false,
+        ic_use_s: 0.8,
+        ic_mana: 0.0,
+        ic_cd_s: 8.0,
+        ic_life_rec_pct_per_sec_cd: 0.0,
+        empowered_left: 0i32,
+        next_warcry_t: 0.0,
+        curse_count: 0i32,
+        curses: [
+            CurseEntry.empty(), CurseEntry.empty(), CurseEntry.empty(), CurseEntry.empty(),
+            CurseEntry.empty(), CurseEntry.empty(), CurseEntry.empty(), CurseEntry.empty(),
+        ],
+        warcry_count: 0i32,
+        warcries: [
+            WarcryEntry.empty(), WarcryEntry.empty(), WarcryEntry.empty(), WarcryEntry.empty(),
+            WarcryEntry.empty(), WarcryEntry.empty(), WarcryEntry.empty(), WarcryEntry.empty(),
+        ],
+        has_sg: false,
+        sg_hit_dmg: 0.0,
+        sg_hits_per_swing: 1.0,
+        sg_atk_time_s: 0.5,
+        sg_mana: 0.0,
+        sg_life_cost: 0.0,
+        sg_waive_mana: false,
+        sg_dur_s: 4.0,
+        sg_cd_s: 4.0,
+        sg_ele_mask: ELE_BIT_LIGHT,
+        shocked_ground_until: -1.0,
+        next_sg_t: 0.0,
+        has_sw: false,
+        sw_mana: 0.0,
+        sw_keep_q: 0.0,
+        sw_dur_mult: 1.0,
+        sw_cd_s: 0.0,
+        sw_wave_dmg: 0.0,
+        sw_fc_stacks: 0i32,
+        sw_until: -1.0,
+        next_sw_t: 0.0,
+        fc_keep_acc: 0.0,
+        wind_blades_len: 0i32,
+        wind_blades: [0.0; 16],
+        wind_blades_flush_t: 1e9,
+        has_echo_strikes: false,
+        echo_mana: 0.0,
+        echo_base_cd_s: 9.0,
+        echo_cdr_inc: 0.0,
+        echo_quality: 0.0,
+        echo_afterimages: 0i32,
+        next_echo_t: 0.0,
+        has_saa: false,
+        saa_mana: 0.0,
+        saa_dur_s: 10.0,
+        saa_cd_s: 0.0,
+        saa_glory_per_shock: 5.0,
+        saa_bolt_dmg: 0.0,
+        saa_until: -1.0,
+        saa_bolt_next_t: -1.0,
+        next_saa_t: 0.0,
+        glory_saa: 0.0,
+        saa_prev_shock_cnt: 0i32,
+        has_br: false,
+        br_life_cost: 0.0,
+        br_cd_s: 8.0,
+        br_extra_fc_q: 0.0,
+        br_fc_frac: 0.0,
+        br_cd_until: 0.0,
+        has_nm: false,
+        nm_mana: 0.0,
+        nm_dur_s: 8.0,
+        nm_whip_dmg: 0.0,
+        nm_whip_interval_s: 0.5,
+        nm_until: -1.0,
+        next_demon_t: 1e9,
+        glory_nm: 0.0,
+        demon_shades: 0i32,
+        has_bw: false,
+        bw_storm_dmg: 0.0,
+        bw_atk_time_s: 0.5,
+        bw_mana: 0.0,
+        bw_life_cost: 0.0,
+        bw_dur_s: 12.0,
+        bw_cd_s: 4.0,
+        bw_life_rec_pct_per_sec_cd: 0.0,
+        bw_more_ev: 0.20,
+        bw_storm_len: 0i32,
+        bw_storms: [0.0; 4],
+        bw_next_tick_t: 1e9,
+        bw_ev_uptime_s: 0.0,
+        next_bw_t: 0.0,
+        has_skewer: false,
+        skewer_dmg: 0.0,
+        skewer_atk_time_s: 0.5,
+        skewer_mana: 0.0,
+        skewer_life_cost: 0.0,
+        skewer_cd_s: 15.0,
+        skewer_weakness_pct: 8.0,
+        skewer_meg_req: 0.0,
+        skewer_meg_glory: 0.0,
+        skewer_rf_cost: 0.0,
+        skewer_rf_free_ch: 0.0,
+        weakness_rem: 0.0,
+        next_skewer_t: 0.0,
+        skewer_stun_buildup_mult: 1.0,
+        skewer_life_rec_pct_per_sec_cd: 0.0,
+        skewer_chaos_dmg: 0.0,
+        skewer_ab_chaos_pct: 0.0,
+        skewer_ab_mult: 1.0,
+        has_archon: false,
+        archon_dur_mult: 1.0,
+        archon_cw_hit_dmg: 0.0,
+        archon_until: -1.0,
+        archon_rec_until: -1.0,
+        next_chayula_will_t: 1e9,
+        glory_archon: 0.0,
+        archon_torn_len: 0i32,
+        archon_torns: [0.0; 8],
+        has_wb: false,
+        wb_glory_req: 100.0,
+        wb_dur_s: 10.0,
+        wb_until: -1.0,
+        glory_wb: 0.0,
+        has_db: false,
+        db_glory_req: 100.0,
+        db_dur_s: 10.0,
+        db_until: -1.0,
+        glory_db: 0.0,
+        has_drb: false,
+        drb_glory_req: 100.0,
+        drb_dur_s: 10.0,
+        drb_until: -1.0,
+        glory_drb: 0.0,
+        has_sb: false,
+        sb_cast_s: 0.75,
+        sb_mana: 0.0,
+        sb_cd_s: 0.0,
+        next_sb_t: 0.0,
+        glory_sb: 0.0,
+        intimidate_until: -1.0,
+        intimidate_sw_left: 0i32,
+        intimidate_sw_dmg: 0.0,
+        intimidate_sw_max_t: 1i32,
+        wc_chaos_empowered_left: 0i32,
+        wc_chaos_extra: 0.0,
+        fate_link_until: -1.0,
+        fate_link_share: 0.0,
+        fate_link_mask: 0u32,
+        fate_link_pack: -1i32,
+        seismic_slam_left: 0i32,
+        has_botb: false,
+        botb_dmg: 0.0,
+        botb_charges: 5i32,
+        botb_next_recharge_t: 1e9,
+        has_viper_strike: false,
+        vs_burst_count: 0i32,
+        vs_burst_left: 0i32,
+        vs_burst_dmg: 0.0,
+        vb_poison_mag_mult: 1.0,
+        has_seething_metal: false,
+        sm_dmg: 0.0,
+        next_sm_t: 0.0,
+        has_ctw_spear: false,
+        ctw_extra_fc_pct: 0.0,
+        has_rd_sword: false,
+        rd_cd_s: 4.0,
+        rd_extra_fc_pct: 0.0,
+        next_rd_frenzy_t: 0.0,
+        has_cfrenzy: false,
+        cf_cd_s: 6.0,
+        cf_extra_fc_pct: 0.0,
+        last_cf_t: -100.0,
+        base_extra_fc_pct: 0.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Per-step hit evaluation output (returned by `hit_fn` callback)
+// ---------------------------------------------------------------------------
+pub struct HitEvalOutput {
+    pub clash: f64 = 1.0,
+    // Execute: more damage against a target on Low Life, and whether this hit has it.
+    pub low_life_more: f64 = 1.0,
+    pub met_low_life: bool = false,
+    pub nova_damage: f64 = 0.0,
+    pub nova_life: f64 = 0.0,
+    pub nova_cd_s: f64 = 0.0,
+    pub medved_blocked: bool = false,
+    pub medved_cost: f64 = 0.0,
+    pub flags: u32,
+    pub attack_time_s: f64,
+    pub n_hits: i32,
+    pub seq_strikes: i32,
+    pub echo_div: f64,
+    pub pre_phys: f64,
+    pub pre_chaos: f64,
+    pub post_phys: f64,
+    pub post_cold: f64,
+    pub post_fire: f64,
+    pub post_light: f64,
+    pub post_chaos: f64,
+    pub crit_chance: f64,
+    pub crit_mult: f64,
+    pub hit_chance: f64,
+    pub mana_cost: f64,
+    pub life_cost: f64,
+    pub es_cost: f64,
+    pub ward_cost: f64,
+    pub enemy_taken_mult: f64,
+    pub aoe_cov: f64,
+    pub base_pack_mult: f64,
+    pub chain_splash_mult: f64,
+    pub extra_projectiles: i32,
+    pub extra_chains: i32,
+    pub projectiles_fork: bool,
+    pub fork_dmg_mult: f64 = 1.0,
+    pub pierce_chance_pct: f64 = 0.0,
+    pub always_pierce: bool = false,
+    pub pierce_after_dmg_mult: f64 = 1.0,
+    pub pierce_per_target_dmg_mult: f64 = 1.0,
+    pub terrain_chain_chance_pct: f64 = 0.0,
+    pub wildshards_nova_chance_pct: f64 = 0.0,
+    pub projectiles_nova: bool = false,
+    pub eff_gem_lv: i32,
+    pub gem_min_lv: i32,
+    pub poisoned_extra_chains_lo: f64,
+    pub poisoned_extra_chains_hi: f64,
+    pub eff_shock_val: f64,
+    pub more_ignite_mag: f64,
+    pub ignite_faster_pct: f64,
+    pub more_ailment_mag: f64,
+    pub poison_chance: f64,
+    pub poison_res_mult: f64,
+    pub poison_mag_mult: f64,
+    pub poison_dur_base: f64,
+    pub poison_faster_per_rage: f64,
+    pub poison_faster_pct: f64 = 0.0,
+    pub poison_max_stacks: i32,
+    pub more_freeze_buildup: f64,
+    pub shock_chance_mult: f64,
+    pub bleed_faster_mult: f64,
+    pub extract_count: i32 = 0i32,
+    pub physical: sebbuild.poe_types.PhysicalContact = sebbuild.poe_types.PhysicalContact {},
+    pub new_impales: i32,
+    pub impale_mag: f64,
+    pub wither_on_hit_chance: f64,
+    pub wither_per_threshold: f64 = 0.0,
+    pub life_bounty: f64 = 1.0,
+    pub mana_bounty: f64 = 1.0,
+    pub blighted_wither_chance: f64,
+    pub moh_flat_per_hit: f64,
+    pub loh_flat_per_hit: f64,
+    pub eff_ml_pct: f64,
+    pub eff_ll_pct: f64,
+    pub rage_effect_mult: f64 = 1.0,
+    pub rage_on_hit: f64,
+    pub rage_on_bleeding_hit: f64 = 0.0,
+    pub phys_more_vs_bleeding: f64 = 0.0,
+    pub consumes_broken_armour: bool = false,
+    pub consumed_freezes: f64 = 0.0,
+    pub chained_more: f64 = 1.0,
+    pub grasp_exp_mult: f64,
+    pub ele_mask: u8,
+    pub ail_flags: i32,
+    pub ail_source_skill_id: i32,
+    pub coc_trig: bool,
+    pub coea_trig: bool,
+    pub self_phys_mana_scale: f64,
+    pub self_cb_scale: f64,
+    pub ab_flat_per_ail_hit: f64,
+    pub ab_frozen_phys_pct: f64 = 0.0,
+    pub ab_poison_pct: f64 = 0.0,
+    pub ab_chaos_pct: f64,
+    pub ab_frz_pct: f64,
+    pub ab_elec_pct: f64,
+    pub ab_mult: f64,
+    pub cannot_break_armour: bool,
+    pub is_cost_per_second: bool = false,
+    pub can_electrocute: bool = false,
+    pub shock_on_electrocute: bool = false,
+    pub pre_fire: f64 = 0.0,
+    pub pre_mit_cold: f64 = 0.0,
+    pub pre_mit_light: f64 = 0.0,
+    pub pre_mit_fire: f64 = 0.0,
+    pub pre_mit_igniting_cold: f64 = 0.0, // Cold damage that also ignites
+    pub pre_mit_chaos: f64 = 0.0,
+    pub pre_mit_phys_post_crit: f64 = 0.0,
+    pub heavy_stun_proc: bool = false,
+    pub can_pin: bool = false,
+    pub pin_proc: bool = false,
+    pub pin_buildup: f64 = 0.0,
+    pub enemy_dot_taken_mult: f64 = 1.0,
+    pub life_leech_elig_override: f64 = -1.0,
+    // R23 MAA 3 #1: Optional per-hit Heavy Stun buildup multiplier & direct override.
+    pub stun_buildup_mult: f64 = 1.0,
+    pub stun_buildup_override: f64 = 0.0,
+    // R24 Code 2 #2: Per-hit increased Ignite duration % (e.g. 75.0 for Eternal Flame I, 100.0 for II).
+    pub ignite_dur_inc_pct: f64 = 0.0,
+}
+
+pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> HitEvalOutput {
+    HitEvalOutput {
+        flags: HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_STRIKE,
+        attack_time_s: atk_time_s,
+        n_hits: 1i32,
+        seq_strikes: 1i32,
+        echo_div: 1.0,
+        pre_phys: dmg,
+        pre_chaos: 0.0,
+        post_phys: dmg,
+        post_cold: 0.0,
+        post_fire: 0.0,
+        post_light: 0.0,
+        post_chaos: 0.0,
+        crit_chance: 0.0,
+        crit_mult: 1.0,
+        hit_chance: 1.0,
+        mana_cost,
+        life_cost: 0.0,
+        es_cost: 0.0,
+        ward_cost: 0.0,
+        enemy_taken_mult: 1.0,
+        aoe_cov: 1.0,
+        base_pack_mult: 1.5,
+        chain_splash_mult: 1.0,
+        extra_projectiles: 0i32,
+        extra_chains: 0i32,
+        projectiles_fork: false,
+        eff_gem_lv: 20i32,
+        gem_min_lv: 1i32,
+        poisoned_extra_chains_lo: 0.0,
+        poisoned_extra_chains_hi: 0.0,
+        eff_shock_val: 0.20,
+        more_ignite_mag: 1.0,
+        ignite_faster_pct: 0.0,
+        more_ailment_mag: 1.0,
+        poison_chance: 0.0,
+        poison_res_mult: 1.0,
+        poison_mag_mult: 1.0,
+        poison_dur_base: 2.0,
+        poison_faster_per_rage: 0.0,
+        poison_max_stacks: 1i32,
+        more_freeze_buildup: 1.0,
+        shock_chance_mult: 1.0,
+        bleed_faster_mult: 1.0,
+        new_impales: 0i32,
+        impale_mag: 1.0,
+        wither_on_hit_chance: 0.0,
+        blighted_wither_chance: 0.0,
+        moh_flat_per_hit: 0.0,
+        loh_flat_per_hit: 0.0,
+        eff_ml_pct: 0.0,
+        eff_ll_pct: 0.0,
+        rage_on_hit: 0.0,
+        grasp_exp_mult: 0.0,
+        ele_mask: 0u8,
+        ail_flags: 0i32,
+        ail_source_skill_id: 0i32,
+        coc_trig: false,
+        coea_trig: false,
+        self_phys_mana_scale: 0.0,
+        self_cb_scale: 0.0,
+        ab_flat_per_ail_hit: 0.0,
+        ab_chaos_pct: 0.0,
+        ab_frz_pct: 0.0,
+        ab_elec_pct: 0.0,
+        ab_mult: 1.0,
+        cannot_break_armour: false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Top-level TimelineConfig, TimelineState, and Reports
+// ---------------------------------------------------------------------------
+// Per-link effects are scoped to the skill that spends the resource.
+@derive(Copy, Eq)
+pub struct UseSupports {
+    pub impales_on_hit: bool = false,
+    pub practiced_combo: bool = false,
+    pub cannot_extract: bool = false,
+    pub extra_extract: i32 = 0i32,
+    pub ailith: bool = false,
+    pub vruun: bool = false,
+    pub culmination_pct: u8 = 0u8,
+    pub rising_tempest: bool = false,
+    pub rage_cost: f64 = 0.0,
+    pub rage_free_chance: f64 = 0.0,
+    pub rage_more: f64 = 1.0,
+    pub keep_chance: f64 = 0.0,
+    pub double_chance: f64 = 0.0,
+    pub frenzy_more_speed: f64 = 0.0,
+    pub combo_cost: i32 = 0i32,
+    pub cadence_more: f64 = 0.0,
+    pub cadence_max: i32 = 0i32,
+    pub cadence_uses: i32 = 0i32,
+    pub cadence_lock_s: f64 = 0.0,
+}
+
+pub fn UseSupports.can_spend_rage(s: UseSupports, rage: f64) -> bool {
+    s.rage_cost > 0.0 && rage >= s.rage_cost
+}
+
+// An attack that a support triggers. It has the weapon and the character's damage, but
+// neither the main skill's multiplier nor its supports.
+@derive(Copy, Eq)
+pub struct TriggeredHit {
+    pub damage: f64 = 0.0,
+    pub reach_m: f64 = 0.0,
+    pub impale: f64 = 0.0,   // stored by each Impale it inflicts
+    pub hit_chance: f64 = 0.0,
+}
+
+// What the main skill's supports add while the fight is in some state.
+@derive(Copy, Eq)
+pub struct StateGains {
+    pub fire_vs_ignited: f64 = 0.0,
+    // Attacks for 5 s after a Critical Hit (Blazing Critical).
+    pub fire_after_crit: f64 = 0.0,
+    // For 5 s after a Shock or Electrocution (Innervate).
+    pub light_after_shock: f64 = 0.0,
+    pub more_consuming_freeze: f64 = 0.0,
+    pub consumed_freeze_chills: bool = false,
+    pub implosion: TriggeredHit = TriggeredHit {},
+    pub blade: TriggeredHit = TriggeredHit {},
+    pub blade_cd_s: f64 = 0.0,
+    pub blade_impales: i32 = 0i32,
+    pub stun_blade: TriggeredHit = TriggeredHit {}, // from a weapon, on each Heavy Stun
+    pub stun_blade_cd_s: f64 = 0.0,
+    pub flesh_chunk: f64 = 0.0, // damage of the chunk each kill drops
+    pub chunks_on_windblade: f64 = 0.0, // Dismember II: chance per Wind Blade activation
+    pub phys_after_stun: f64 = 0.0,
+    pub phys_after_stun_s: f64 = 0.0,
+    pub more_with_charge: f64 = 0.0,
+    pub culls: bool = false,
+    pub cull_threshold_inc: f64 = 0.0,
+}
+
+// The chance that none of the recent hits Shocked.
+@derive(Copy)
+pub struct ShockLog {
+    at: [f64; 64] = [-100.0; 64],
+    none: [f64; 64] = [1.0; 64],
+    next: u64 = 0u64,
+}
+
+fn ShockLog.add(mut s: ShockLog, t: f64, chance: f64) {
+    if chance <= 0.0 { return }
+    // One slot each 0.1 s, so 64 slots always hold more than the last 5 s.
+    let last = (s.next + 63u64) % 64u64
+    if t - s.at[last] < 0.1 { s.none[last] = s.none[last] * (1.0 - chance); return }
+    s.at[s.next] = t
+    s.none[s.next] = 1.0 - chance
+    s.next = (s.next + 1u64) % 64u64
+}
+
+pub fn ShockLog.within(s: ShockLog, t: f64, window: f64) -> f64 {
+    let none = 1.0
+    for i in 0u64..64u64 { if s.at[i] >= t - window - 1e-9 { none = none * s.none[i] } }
+    std.f64.clamp(1.0 - none, 0.0, 1.0)
+}
+
+@derive(Eq)
+pub struct TimelineConfig {
+    pub gains: StateGains = StateGains {},
+    pub replay: PackReplay = PackReplay {},
+    pub volley: Volley = Volley {},
+    pub ranged_ammo: RangedAmmoSpec = RangedAmmoSpec {},
+    pub reload_speed_inc_pct: f64 = 0.0,
+    pub reload_speed_more: f64 = 1.0,
+    pub spell_delivery: SpellDeliverySpec = SpellDeliverySpec {},
+    pub orbit: OrbitSkill = OrbitSkill {},
+    // Damage of one bite of Viper's Bite's serpent per damage of its stab. 0: no serpent.
+    pub serpent_ratio: f64 = 0.0,
+    pub primary_combo_slot: u64 = COMBO_MAIN,
+    pub primary_supports: UseSupports = UseSupports {},
+    pub primary_arakaali: bool = false,
+    pub primary_khatal: bool = false,
+    pub mrem_khatal: bool = false,
+    pub primary_medved: bool = false,
+    pub primary_meginord: bool = false,
+    pub primary_sustained: bool = false,
+    pub primary_prototype: bool = false,
+    pub primary_vruun: bool = false,
+    pub primary_ferocity: bool = false,
+    pub primary_ferocity_ab_pct: f64 = 0.10,
+    pub primary_paquate: bool = false,
+    // Wave 2A Shard W2-L1 Lineage Support timeline configuration.
+    pub primary_uruk: bool = false,
+    pub primary_sundered_on_hit: bool = false,
+    pub primary_morrigan: bool = false,
+    pub morrigan_gem_lv: i32 = 20i32,
+    pub primary_sevira_malice: bool = false,
+    pub sevira_malice_cb_pct: f64 = 0.0,
+    pub primary_solerai_spite: bool = false,
+    pub primary_greatwolf_cb: bool = false,
+    pub greatwolf_cb_frac: f64 = 0.0,
+    pub primary_eonyr: bool = false,
+    pub eonyr_light_res: f64 = 0.0,
+    pub charge_duration_inc_pct: f64 = 0.0,
+    pub max_pc: i32 = 3i32,
+    pub max_ec: i32 = 3i32,
+    pub procs: SupportProcConfig = SupportProcConfig {},
+    pub charge_reg_interval_s: f64 = 10.0,
+    pub armour_break_dur_inc_pct: f64 = 0.0,
+    pub perforate_drill_ratio: f64 = 0.0,
+    pub perforate_drill_hit_ratio: f64 = 0.0,
+    pub mana_regen_not_low_bonus_s: f64 = 0.0,
+    pub mana_cost_eff_low_mana_pct: f64 = 0.0,
+    pub mana_cost_eff_base_denom: f64 = 1.0,
+    pub scenario: ScenarioKind,
+    pub dur_s: f64,
+    pub is_campaign: bool,
+    pub monster_base_life: f64,
+    pub pack_hp: f64,
+    pub boss_max_hp: f64,
+    pub monster_armour: f64,
+    pub monster_poise: f64,
+    pub monster_light_res: f64,
+    pub monster_power: f64,
+    pub max_life: f64,
+    pub max_mana: f64,
+    pub max_es: f64,
+    pub es_recovery_cap: f64 = -1.0,
+    pub max_ward: f64,
+    pub max_rage: f64,
+    pub max_fc: i32,
+    pub max_darkness: f64,
+    pub initial_darkness: f64 = 0.0,
+    pub damage_to_mana_frac: f64 = 0.0,
+    pub chaos_inoculation: bool,
+    pub blood_magic: bool,
+    pub non_regen_mana_lock: bool,
+    pub has_life_drain: bool,
+    pub primary_mana_waived: bool,
+    pub es_drain_ok: bool,
+    pub es_regen_s: f64,
+    pub base_kill_degen_s: f64,
+    pub eternal_rage_per_s: f64,
+    pub rage_delay_s: f64,
+    pub life_on_kill_net: f64,
+    pub mana_on_kill: f64,
+    /// Fractional maximum Mana recovered on kill (e.g. 0.02 = 2% from Siphon).
+    pub mana_on_kill_pct: f64 = 0.0,
+    pub mana_on_remnant_pct: f64 = 0.0,
+    pub mrem_per_globe: f64,
+    pub has_mrem: bool,
+    pub blood_price_pct: f64,
+    pub boss_life_reserved_pct: f64,
+    pub skill_dur_mult: f64,
+    /// Withered magnitude increased in percentage points (50.0 = +50%, matching `STAT_WITHER_MAG_INC` and `poe_sim_hit`).
+    pub wither_mag_inc: f64,
+    pub has_wither: bool,
+    pub wp_interval_s: f64 = 0.0,
+    pub wp_dur_s: f64 = 0.0,
+    pub wp_in_presence: bool = false,
+    pub blasphemy_in_presence: bool = true,
+    pub yoke_dur_mult: f64,
+    pub wc_blood_dps: f64,
+    pub blood_ground_until: f64,
+    pub primary_shade_limit: i32,
+    pub shade_exp_hit_dmg: f64,
+    pub primary_behead: bool = false,
+    pub primary_maim: bool = false,
+    pub armour_explosion_dmg: f64 = 0.0,
+    pub max_steps: i32,
+    pub session_cfg: sebbuild.combat_sim.CombatSessionConfigC,
+    pub heralds: HeraldConfig,
+    pub init_utilities: UtilitySkillState,
+    // W6-03 parity fields (all defaulted so existing struct literals stay valid & bit-identical)
+    pub move_speed_pct: f64 = 0.0,
+    pub ms_pen_saved: f64 = 0.0,
+    pub w_cov: f64 = 1.0,
+    pub has_defiance_banner: bool = false,
+    pub use_ms_cov: bool = false,
+    pub dw_hits_per_swing: f64 = 1.0,
+    pub dw_combo_hits: [f64; 4] = [1.0, 1.0, 1.0, 1.0],
+    pub dw_combo_len: i32 = 0i32,
+    pub strike_times: [f64; 4] = [1.0; 4],
+    // Share of walking speed while channelling a skill that moves. 0: it cannot.
+    pub channel_walk: f64 = 0.0,
+    pub sa_enabled: bool = false,
+    pub sa_rat: f64 = 0.0,
+    pub sa_shade_limit: i32 = 3i32,
+    pub sa_shade_dur_s: f64 = 6.0,
+    pub sa_double_final: bool = false,
+    pub sa_dw_w: f64 = 1.0,
+    pub sa_shade_crit_weakness_on_hit: f64 = 0.0,
+    pub has_into_the_breach: bool = false,
+    pub itb_spawn_rate_s: f64 = 1.0330578512396695,
+    // Share of Flames collected without walking, what each metre walked adds, and the
+    // most a straight path can reach. See poe_sim_timeline.flame_pickup.
+    pub itb_pickup_frac: f64 = 0.12456747404844290,
+    pub itb_pickup_per_m: f64 = 0.0,
+    pub itb_pickup_max: f64 = 1.0,
+    pub itb_purple_frac: f64 = 0.3333333333333333,
+    /// Explicit Red/Blue Flame spawn fractions (Lucid Dreaming Red = `(1.0, 0.0)`, Blue = `(0.0, 1.0)`).
+    /// When both are `< 0.0`, falls back to legacy `0.5 * (1.0 - itb_purple_frac)`.
+    pub itb_red_frac: f64 = -1.0,
+    pub itb_blue_frac: f64 = -1.0,
+    /// Total Flame/Remnant effect multiplier for Red & Blue Flames of Chayula
+    /// (`1.0 + gem_eff_pct/100.0 + rem_eff_pct/100.0`; e.g. Lv 20 Q0 = `1.50` -> 30% leech).
+    /// When `1.0` (default), falls back to legacy `st.remnant_effect_mult`.
+    /// When `!= 1.0`, applied directly without double-applying `st.remnant_effect_mult`.
+    pub itb_flame_effect_mult: f64 = 1.0,
+    pub itb_purple_buff_dur_s: f64 = 8.0,
+    pub itb_purple_per_stack: f64 = 0.105,
+    /// Wind Blades support stacks inflicted per qualifying Attack Hit (`Wind_Blades.txt:61-76`),
+    /// independent of Slicing Winds.
+    pub wind_blade_stacks_on_hit: i32 = 0i32,
+    pub ele_to_chaos_100: bool = false,
+    pub threads_of_chaos_ele: u8 = 0u8,
+    // W8-04 parity fields (defaulted so existing struct literals stay 100% compatible)
+    pub eviscerate_charge_strikes: bool = false,
+    pub eviscerate_quality: f64 = 0.0,
+    pub is_sequential_chain: bool = false,
+    pub moves_while_using: bool = false,
+    // W12-06 primary skill cooldown gating (0.0 = no cooldown limit)
+    pub primary_cooldown_s: f64 = 0.0,
+    pub primary_max_uses: i32 = 1i32,
+    // W14-04 Ignite DoT fire resistance (no hit penetration) & Withering Disintegration gate
+    pub enemy_fire_res: f64 = 0.0,
+    pub has_withering_disintegration: bool = false,
+    // W16A-04 mechanical gates & drawbacks (defaulted so existing literals stay compatible)
+    pub primary_hit_and_run_move_m: f64 = 0.0,
+    pub primary_zerphi_glory_req: f64 = 0.0,
+    pub primary_req_stationary_s: f64 = 0.0,
+    pub primary_overabundance_self_curse: bool = false,
+    // Ngamahu's Fire: Supported Fire Spells consume an Endurance Charge to become Ancestrally Boosted.
+    pub primary_ngamahu: bool = false,
+    pub is_infernal_step: bool = false,
+    pub infernal_step_self_fire_per_flame: f64 = 0.0,
+    pub infernal_step_more_per_flame: f64 = 0.15,
+    pub infernal_step_oro_extra_fire_per_flame: f64 = 0.0,
+    /// Priority-1 `Sacrificial_Flame.txt:52` / `Keywords.txt:7113`: Maximum 3 Sacrificial Flame.
+    pub infernal_step_max_flames: i32 = 3i32,
+    // Round-13 timeline fairness fields (defaulted for backward compatibility)
+    pub remnant_delay_s: f64 = 0.0,
+    pub remnant_inc_effect_pct: f64 = 0.0,
+    pub primary_ms_penalty_while_using: f64 = 0.0,
+    // Wave-18A parity fields (defaulted for backward compatibility)
+    pub gemling_alt_quality: bool = false,
+    pub clear_target_life: f64 = 0.0,
+    // Round-15 boss dodge/reposition (0.0 disables, preserving deterministic unit tests)
+    pub boss_reposition_interval_s: f64 = 0.0,
+    pub boss_reposition_dur_s: f64 = 0.35,
+    // Clear and Expedition: longest time between two Dodge Rolls (0.0 disables).
+    pub dodge_interval_s: f64 = 0.0,
+    // Wave-24B parity fields (defaulted for backward compatibility)
+    pub is_attack: bool = true,
+    pub inevitable_crit_dmg_mult: f64 = 1.0,
+    pub hit_life_leech_persist_at_full_life: bool = false,
+    // Wave-26B Round-22 parity fields (defaulted for backward compatibility)
+    // Open Wound / Open Wound II (`supports_1.0.1.json:28428-28511`): +% increased phys dmg taken while bleeding from supported skill.
+    pub open_wound_phys_taken_pct: f64 = 0.0,
+    // Swift Affliction II (`Swift_Affliction_II.txt:53-67`): damaging ailment duration multiplier (Bleed, Ignite, Poison).
+    pub damaging_ailment_dur_mult: f64 = 1.0,
+    // Soul Tether (`Soul_Tether.txt:68-76`): continuous 5% max ES/s drain + excess life leech routed to ES.
+    pub soul_tether_active: bool = false,
+    pub es_drain_per_sec: f64 = 0.0,
+    // Rage on Ignite (node 14205, `tree-1.0.0.json`, `Keywords.txt:555-561`): Rage granted on igniting attack hit (0.5s CD).
+    pub rage_on_ignite: f64 = 0.0,
+    // Wave-27B Round-23 parity fields (defaulted for backward compatibility)
+    // R23 Code 1 #5: Necromantic Conduit (26085) continuous Mana loss per second (e.g. 0.05 * max_mana).
+    pub mana_loss_per_sec: f64 = 0.0,
+    // R23 Code 2 #2: Rage III conditional increased Attack Speed % while below max Rage (`Rage_III.txt:45-47`).
+    pub rage_iii_as_below_max_pct: f64 = 0.0,
+    pub rage_iii_base_inc_as_pct: f64 = 0.0,
+    // R23 MAA 3 #1: Incremental Heavy Stun threshold, buildup per direct dmg, duration, and post-stun immunity.
+    pub heavy_stun_threshold: f64 = 0.0,
+    pub stun_buildup_per_direct_dmg: f64 = 0.0,
+    pub heavy_stun_dur_s: f64 = 3.0,
+    pub heavy_stun_immunity_s: f64 = 0.0,
+    // Exposure, conditional crit/distance/control & ailment supports (W2-R2).
+    pub exposure_on_ignite_s: f64 = 0.0,
+    pub exposure_on_freeze_s: f64 = 0.0,
+    pub exposure_on_shock_s: f64 = 0.0,
+    pub exposure_on_hit_s: f64 = 0.0,
+    pub exposure_effect_inc: f64 = 0.0,
+    pub crit_weakness_on_full_life: i32 = 0i32,
+    pub daze_full_life: bool = false,
+    pub brink_no_stun: bool = false,
+    pub sitting_duck_pin_pct: f64 = 0.0,
+    pub frostfire_ignite_vs_frozen_more: f64 = 0.0,
+    pub frostfire_ignite_per_consume_more: f64 = 0.0,
+    pub frostfire_consume: bool = false,
+    pub refresh_ignite_on_crit_chance: f64 = 0.0,
+    pub electrocute_dur_mult: f64 = 1.0,
+    pub jolt_light_taken_pct: f64 = 0.0,
+    // Wave-28B Round-24 parity fields (defaulted for backward compatibility)
+    // R24 Chayula 3 #2 & #3: Dynamic Harness the Elements (12611) & Vile Wounds (30695) hit scaling.
+    pub harness_elements_pct_per_ail: f64 = 0.0,
+    pub on_kills: KillBonus = KillBonus {},
+    pub lines: LiveLines = LiveLines {},
+    pub walk_per_frenzy: f64 = 0.0,     // increased Movement Speed per Frenzy Charge held
+    pub has_charms: bool = false,
+    pub charms: [sebbuild.poe_types.Charm; 3] = [sebbuild.poe_types.Charm {}; 3],
+    pub reads_target_ailments: bool = false,   // fills TimelineState.target_ailments
+    pub counts_as_low_life: bool = false,
+    pub lose_rage_at_max: bool = false,
+    pub culling_strike: bool = false,
+    pub crit_strikes_cull: bool = false,
+    pub ambush_corrupted_blood: f64 = 0.0, // share of the damage of Ambushing hits
+    // Increased Elemental Damage if you have Ignited, Chilled, Shocked an enemy Recently.
+    pub ele_inc_if_recent: [f64; 3] = [0.0, 0.0, 0.0],
+    pub strike_splash: bool = false,               // the primary skill is a Strike that splashes
+    pub extra_extract_chance: f64 = 0.0,           // Impales per extracting hit, may exceed 1
+    pub crit_damaging_ailment_mag_pct: f64 = 0.0,
+    pub warcry_rage_per_empower: f64 = 0.0, // a Warcry spends all Rage, one more Attack per this much
+    pub vile_wounds_inc_pct: f64 = 0.0,
+    pub hit_base_inc_dmg_pct: f64 = 0.0,
+    // Wave-29B Round-25 parity fields (defaulted for backward compatibility)
+    // R25 MAA 3 #2: Dread Longsword "Intimidate enemies in your Presence on kill" (4.0s duration).
+    pub intimidate_on_kill: bool = false,
+    // Wave-30B Round-26 parity fields (defaulted for backward compatibility)
+    // R26 Chayula 3 #2 & MAA 3 #2: Harmonic Generator crit Shock mag & Charged Slash more Shock chance.
+    pub shock_duration_mult: f64 = 1.0,
+    pub freeze_duration_mult: f64 = 1.0,
+    pub shock_chance_more_mult: f64 = 1.0,
+    pub shock_mag_inc: f64 = 0.0,
+    pub shock_mag_crit_inc: f64 = 0.0,
+    // Wave 2A W2-R1 regular & persistent spirit support dynamics
+    pub non_ailment_dot_mult: f64 = 1.0,
+    pub non_ailment_dot_suppresses_regen: bool = false,
+    pub primary_sacrifice_life_pct: f64 = 0.0,
+    pub more_attack_per_ele_ailment: f64 = 0.0,
+    pub more_spell_dmg_above_90pct_mana: f64 = 0.0,
+    pub proj_hit_buff_more_melee: f64 = 0.0,
+    pub proj_hit_buff_window_s: f64 = 0.0,
+    pub melee_hit_buff_more_proj: f64 = 0.0,
+    pub melee_hit_buff_window_s: f64 = 0.0,
+    pub arcane_surge_mana_threshold_pct: f64 = 0.0,
+    pub arcane_surge_dur_s: f64 = 0.0,
+    pub arcane_surge_effect_mult: f64 = 1.0,
+    pub base_inc_cast_speed_pct: f64 = 0.0,
+    pub has_mysticism: bool = false,
+    pub mysticism_effect_inc: f64 = 0.0,
+    pub mysticism_linger_s: f64 = 0.0,
+    pub is_spell: bool = false,
+    pub is_melee: bool = false,
+    pub is_proj: bool = false,
+    // Wave 2A Shard W2-U3 (Blackflame & Cospri's Will)
+    pub ignite_deals_chaos: bool = false,
+    pub enemy_chaos_res: f64 = 0.0,
+    pub wither_increases_fire_hit: bool = false,
+    pub wither_no_expire_on_ignited: bool = false,
+    pub wither_infinite_duration: bool = false,
+    // Wave 2A S1 offensive/resource Spirit buffs (defaulted for backward compatibility)
+    pub attrition_cull_s: f64 = 0.0,
+    pub pb_storage_rate: f64 = 0.0,
+    pub pb_max_stored: f64 = 0.0,
+    pub siphon_infusion_chance: f64 = 0.0,
+    pub mace_cfg: MaceSlamConfig = MaceSlamConfig {},
+    /// Wave 2B SP2: non-ailment spell DoT, corpse detonation, utility buff & trap configuration.
+    pub spell_dot: SpellDotConfig = SpellDotConfig {},
+    pub totem_minion: TotemMinionConfig = TotemMinionConfig.empty(),
+}
+
+@derive(Copy, Eq)
+pub struct UtilityImpale {
+    pub physical: sebbuild.poe_types.PhysicalContact = sebbuild.poe_types.PhysicalContact {},
+    pub stored: f64 = 0.0,
+    pub limit: i32 = 0i32,
+}
+
+@derive(Copy)
+priv struct NearbyWound {
+    target: i32,
+    start: f64,
+    chance: f64,
+}
+
+pub struct TimelineState {
+    nearby_wounds: Vec<NearbyWound> = Vec.new<NearbyWound>(),
+    pub next_nova_t: f64 = 0.0,
+    pub nova_hit_acc: f64 = 0.0,
+    pub life_before_use: f64 = -1.0,
+    pub pack_travel_s: f64 = 0.0,
+    pub sample: SampleStart = SampleStart {},
+    pub last_spin: SwingHit = SwingHit {},
+    orbit: Orbit = Orbit {},
+    /// Wave 2B SP2: non-ailment spell DoT, Decay, Ritual, and Trap detonation state.
+    pub spell_dot_st: SpellDotState = SpellDotState {},
+    walk_stop_m: f64 = 0.0,         // walk this near instead of into the main attack's reach
+    between_packs_m: f64 = 0.0,     // the way covered from pack to pack
+    pub shrouded_pack: i32 = 0i32, // the pack whose approach already had its chance to use Shroud
+    pub engage_uses: i32 = 0i32,
+    // Paid utility inputs per encounter, independent of weapon-set assignment.
+    pub manual_seen: u64 = 0u64,
+    pub manual_repeated: u64 = 0u64,
+    pub eviscerate_uses: i32 = 0i32,
+    remnant_mana_acc: f64 = 0.0,
+    pub frenzy_wait_s: f64 = 0.0,
+    pub eviscerate_spent: bool = false,
+    pub eviscerate_refilled: bool = false,
+    pub eviscerate_sustained: bool = false,
+    pub self_low_life: bool = false,
+    pub not_low_mana: bool = false,
+    pub shocks: ShockLog = ShockLog {},
+    pub spell_state: SpellDeliveryState = SpellDeliveryState {},
+    pub next_blade_t: f64 = 0.0,
+    pub next_stun_blade_t: f64 = 0.0,
+    pub stuns_bladed: i32 = 0i32,
+    pub chunk_at: [f64; 10] = [0.0; 10],     // when chunks burst, oldest first
+    pub chunk_kill: [i32; 10] = [0i32; 10],  // the kill that dropped each
+    pub chunks_len: i32 = 0i32,
+    pub chunk_uses: f64 = 5.0,
+    pub chunk_uses_t: f64 = 0.0,
+    pub wb_chunk_acc: f64 = 0.0,
+    // Wave 2A W2-R1 dynamic support states
+    pub arcane_surge_mana_acc: f64 = 0.0,
+    pub arcane_surge_until: f64 = -1.0,
+    pub mysticism_linger_until: f64 = -1.0,
+    pub last_melee_hit_t: f64 = -100.0,
+    pub last_proj_attack_hit_t: f64 = -100.0,
+    pub freezes_left: f64 = 1.0,
+    pub stun_gain_until: f64 = -1.0,
+    // What the last use of several Strikes did to its target, without Clash. 0 for one hit.
+    pub neutral_use_dmg: f64 = 0.0,
+    // Ignited, Chilled, Shocked, Bleeding, Poisoned: the chance before the next hit.
+    pub target_ailments: [f64; 5] = [0.0; 5],
+    pub extract_acc: f64 = 0.0,
+    pub extra_extract: i32 = 0i32,   // Impales the next hit extracts on top of one
+    pub plague_eligible_poisons: f64 = 0.0,
+    pub pb_stored: f64 = 0.0,
+    pub pb_novas_released: i32 = 0i32,
+    pub pb_nova_dmg_dealt: f64 = 0.0,
+    pub siphon_infusions_exp: f64 = 0.0,
+    pub attrition_culled: bool = false,
+    pub primary_hits: f64 = 0.0,
+    pub culmination: [Culmination; 4] = [Culmination {}; 4],
+    pub cadence: CadenceState = CadenceState {},
+    pub frenzy_duration_s: f64 = 15.0,
+    pub frenzy_until: f64 = -1.0,
+    pub next_charge_reg_t: f64 = 10.0,
+    pub partial_break_until: f64 = -1.0,
+    pub corrosion_from_t: f64 = 0.0,
+    pub corrosion_until: f64 = -1.0,
+    pub perforate_idx: i32 = 0i32,
+    // Preserve per-skill decay clocks when the per-monster cooldown resets.
+    pub previous_target_glory_t: [f64; 6] = [0.0; 6],
+    pub last_saa_glory_t: f64 = -100.0,
+    pub last_nm_glory_t: f64 = 0.0,
+    pub last_eclipse_glory_t: f64 = 0.0,
+    pub last_zerphi_glory_t: f64 = 0.0,
+    pub last_sk_zerphi_glory_t: f64 = 0.0,
+    pub dw_zerphi: f64 = 0.0,
+    pub last_dw_zerphi_t: f64 = 0.0,
+    pub last_sb_glory_t: f64 = -10.0,
+    pub glory_decay_t: f64 = 0.0,
+    pub t: f64,
+    pub scenario: ScenarioKind,
+    pub steps_run: i32,
+
+    pub mob_hp: f64,
+    pub nearby_damage: [f64; 10] = [0.0; 10],
+    near: [NearEnemy; 10] = [NearEnemy {}; 10],
+    volley_hits: [f64; 10] = [0.0; 10],
+    pub ranged_ammo: RangedAmmoState = RangedAmmoState {},
+    foes: Foes = Foes {},
+    // Where the character stands among them, and the pack it is in.
+    stand_x: f64 = 0.0,
+    stand_y: f64 = 0.0,
+    entered: i32 = -1i32,
+    dashed: bool = false,
+    burst_damage: f64 = 0.0,
+    // The swing that just killed its target also hit the next one.
+    struck_next_t: f64 = -1.0,
+    pub mob_bl: f64,
+    pub mob_decay: f64,
+    pub boss_dmg_acc: f64,
+    pub target_corrupted_blood: f64 = 0.0,
+    pub crit_cull_chance: f64 = 0.0, // that the last use has a critical hit, if those cull
+    pub corrupted_blood: f64 = 0.0,
+    pub corrupted_blood_s: f64 = 0.0,      // summed over time
+    pub life_before: f64 = -1.0,
+    pub life_s: f64 = 0.0,
+    pub settled_t: f64 = 0.0,
+    pub weakened: Weakened = Weakened {},
+    pub pools_t: f64 = 0.0,
+    // What a hit meets, in points, at the last moment settled and summed over time.
+    pub pools_before: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: -1.0 },
+    pub pools_s: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: 0.0, mana: 0.0, es: 0.0 },
+    // The second being summed, and the one in which the pools together held least.
+    pub second_s: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: 0.0, mana: 0.0, es: 0.0 },
+    pub second_len: f64 = 0.0,
+    pub low_pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: -1.0 },
+    // Most Energy Shield and Mana held in the last third of the fight.
+    pub late_es: f64 = 0.0,
+    pub late_mana: f64 = 0.0,
+    // Mana times seconds, and seconds, in each third of a pack replay.
+    pub mana_thirds: [f64; 3] = [0.0; 3],
+    pub thirds_s: [f64; 3] = [0.0; 3],
+    pub corrupted_blood_excess: f64 = 0.0, // excess Life recovery used so far
+    pub boss_spawn_t: f64,
+    pub boss_decay: f64,
+    pub last_pack_kill_t: f64,
+    // When the last kills happened, neighbours included. See `recent_kills`.
+    kill_times: [f64; 10] = [-100.0; 10],
+    moments: Moments = Moments {},
+    kill_count: u64 = 0u64,
+    pub charms: CharmsState = CharmsState {},
+    // Chance that the target bleeds, and that a kill of the past 4 seconds did.
+    target_bleeds: f64 = 0.0,
+    bleeding_kill_t: f64 = -100.0,
+    bleeding_kill_p: f64 = 0.0,
+    pub packs_killed: i32,
+    pub replay_marks: u8 = 0u8,
+
+    pub shade_pack_procs: i32 = 0i32,
+    pub shade_pack_damage: f64 = 0.0,
+    pub total_direct_dmg: f64,
+    pub total_bleed_dmg: f64,
+    pub total_herald_dmg: f64,
+    pub total_non_ailment_dot_dmg: f64,
+    pub total_poison_dmg: f64,
+    pub totem_minion: TotemMinionState = TotemMinionState.empty(),
+
+    pub rage: f64,
+    pub max_rage_reached: f64,
+    pub last_rage_t: f64,
+    pub frenzy: i32,
+    pub frenzy_extra_acc: f64,
+    pub eviscerate_fc_keep_acc: f64 = 0.0,
+    pub power_charges: i32 = 0i32,
+    pub power_until: f64 = -1.0,
+    pub endurance_charges: i32 = 0i32,
+    pub endurance_frac: f64 = 0.0,
+    pub endurance_until: f64 = -1.0,
+    pub procs: SupportProcState = SupportProcState {},
+
+    pub darkness_cur: f64,
+    pub stoicism_t: f64,
+    pub continuous_channel_s: f64,
+    pub active_shock_val: f64,
+    pub last_sh_len_mag: i32,
+
+    pub meta_energy: f64,
+    pub coc_energy: f64,
+    pub coea_energy: f64,
+
+    pub es_cost_total: f64,
+    pub es_self_dmg_total: f64,
+    pub es_pool_rem: f64,
+    pub es_cost_failed: bool,
+    pub ward_cost_failed: bool,
+
+    pub armour_break_acc: f64,
+    pub armour_broken_until: f64,
+    pub maimed_until: f64 = -1.0,
+    pub electrocute_acc: f64 = 0.0,
+    pub electrocute_until: f64 = -1.0,
+    pub electrocute_shock_val: f64 = 0.0,
+    pub electrocute_shock_uptime_s: f64 = 0.0,
+    pub pin_acc: f64 = 0.0,
+    pub pin_until: f64 = -1.0,
+
+    pub hot_bolts: i32,
+    pub hot_bolt_acc: f64 = 0.0,
+    pub hot_hit_acc: f64 = 0.0,
+    pub impales_inflicted: i32,
+    pub impales_extracted: i32,
+
+    pub step_enemy_taken_mult: f64,
+    pub step_archon_on: bool,
+    pub step_wither_mult: f64,
+    pub step_eff_purple: f64,
+    pub step_banner_on: bool,
+    pub step_att_m: f64,
+    pub step_ele_res_delta: f64,
+    pub step_chaos_res_delta: f64,
+    pub step_armour_reduction_flat: f64 = 0.0,
+
+    pub wither_mult_area: f64,
+    pub eff_purple_area: f64,
+    pub att_m_area: f64,
+    pub dw_steps: i32,
+
+    pub archon_active_s: f64,
+    pub wb_active_s: f64,
+    pub defiance_banner_active_s: f64 = 0.0,
+    pub drb_active_s: f64 = 0.0,
+    pub fmark_active_s: f64,
+    pub frenzy_uptime_s: f64,
+    pub shocked_ground_uptime_s: f64,
+    pub breach_area: f64,
+    pub max_self_life_last_q_pct: f64,
+
+    // Probability-weighted recent crit tracking (W19 Grim Bargain fix)
+    pub last_crit_t: f64 = -999.0,
+    pub crit_head: u64,
+    pub crit_len: u64,
+    pub crit_events: [CritProbEvent; 128],
+
+    // Rising Tempest recent elemental skill timestamps (fire, cold, light)
+    pub recent_ele_t: [f64; 3],
+
+    // Fixed/bounded buffers (zero heap churn)
+    pub shades_len: i32,
+    pub shades: [ActiveShade; 16],
+    pub impales_len: i32,
+    pub impales: [ImpaleStack; 20],
+    pub withers_len: i32,
+    pub withers: [WitherStack; 16],
+    pub wither_hit_acc: f64,
+    pub wp_next_t: f64 = -1.0,
+    pub full_armour_breaks: i32 = 0i32,
+    pub darkness_consumed: f64 = 0.0,
+
+    pub mana_rem_exp: f64,
+    pub next_mrem_t: f64,
+
+    pub activated_mask: u64,
+    // Per-Herald dealt damage and kills indexed 0=HoI, 1=HoT, 2=HoA, 3=HoB, 4=HoC (matches ACT_HOI..ACT_HOC).
+    pub herald_dmg_by: [f64; 5] = [0.0; 5],
+    pub herald_kills_by: [i32; 5] = [0i32; 5],
+    pub explosion_kills: i32 = 0i32,
+    pub suppress_shroud_reset: bool = false,
+    pub util: UtilitySkillState,
+    pub dw_combo_idx: i32,
+    pub sa_combo_idx: i32,
+    pub purple_flames: f64,
+    // W16A-04 runtime state (defaulted for compatibility)
+    pub hit_and_run_rem_m: f64 = 0.0,
+    pub zerphi_glory: f64 = 0.0,
+    pub meginord_glory: f64 = 0.0,
+    pub last_meginord_t: f64 = -100.0,
+    pub paquate_uses: [f64; 3] = [-100.0; 3],
+    pub stationary_s: f64 = 0.0,
+    pub self_curse_until: f64 = -1.0,
+    pub self_curse_active_s: f64 = 0.0,
+    pub sacrificial_flames: i32 = 0i32,
+    pub sacrificial_flame_until: f64 = -1.0,
+    // Round-13 runtime state (defaulted for backward compatibility)
+    pub stoicism_s: f64 = 0.0,
+    pub remnant_collected_len: i32 = 0i32,
+    // Keep pending and active Flames together for the full delay + buff duration.
+    pub remnant_collected_t: [f64; 64] = [-100.0; 64],
+    pub remnant_next: u64 = 0u64,
+    // Separate collection timestamps for Khatal's Rejuvenation so unsupported
+    // remnant skills (e.g. Mana Remnants) do not grant Khatal stacks.
+    pub khatal_collected_len: i32 = 0i32,
+    pub khatal_collected_t: [f64; 64] = [-100.0; 64],
+    pub khatal_next: u64 = 0u64,
+    pub itb_khatal_acc: f64 = 0.0,
+    pub remnant_effect_mult: f64 = 1.0,
+    pub je_shards_len: i32 = 0i32,
+    pub je_shards_exp: [f64; 45] = [-1.0; 45],
+    // Wave-18A runtime state (defaulted for backward compatibility)
+    pub last_war_banner_glory_t: f64 = -10.0,
+    pub last_def_banner_glory_t: f64 = -10.0,
+    pub last_dread_banner_glory_t: f64 = -10.0,
+    pub last_archon_glory_t: f64 = -10.0,
+    pub target_max_life: f64 = 0.0,
+    pub cur_target_max_life: f64 = 0.0,
+    pub remnant_bonus_inc_eff_pct: f64 = 0.0,
+    pub itb_remnant_acc: f64 = 0.0,
+    pub itb_purple_last_t: f64 = 0.0,
+    // Round-15 runtime state (defaulted for backward compatibility)
+    pub sa_cw_len: i32 = 0i32,
+    pub sa_cw_exp: [f64; 10] = [-1.0; 10],
+    pub sa_cw_acc: f64 = 0.0,
+    pub next_boss_reposition_t: f64 = -1.0,
+    // Round-16 runtime state (defaulted for backward compatibility)
+    pub enemy_heavy_stun_until: f64 = -1.0,
+    pub enemy_frozen_until: f64 = -1.0,
+    pub enemy_last_frozen_at: f64 = -1.0,
+    pub enemy_chilled_until: f64 = -1.0,
+    pub enemy_chill: f64 = 0.0,
+    pub chill_struck_t: f64 = -1.0,
+    // Round-17 runtime state (defaulted for backward compatibility)
+    pub skewer_moved_m: f64 = 0.0,
+    pub walked_m: f64 = 0.0,
+    // Wave-22A runtime state (defaulted for backward compatibility)
+    pub enemy_stun_buildup: f64 = 0.0,
+    pub stun_hardened: sebbuild.combat_sim.Hardened = sebbuild.combat_sim.Hardened {},
+    pub electrocute_hardened: sebbuild.combat_sim.Hardened = sebbuild.combat_sim.Hardened {},
+    pub pin_hardened: sebbuild.combat_sim.Hardened = sebbuild.combat_sim.Hardened {},
+    // Wave 2A Shard W2-L1 Lineage Support runtime state.
+    pub uruk_breaks: i32 = 0i32,
+    pub sundered_armour_until: f64 = -1.0,
+    pub pack_spawn_t: f64 = 0.0,
+    pub morrigan_ward_until: f64 = -1.0,
+    pub morrigan_cd_until: f64 = -1.0,
+    pub morrigan_guard_val: f64 = 0.0,
+    pub morrigan_active_s: f64 = 0.0,
+    pub morrigan_thorns_dmg: f64 = 0.0,
+    pub fortifying_active_s: f64 = 0.0,
+    pub total_mana_spent: f64 = 0.0,
+    pub demonflame_degen_area: f64 = 0.0,
+    pub fire_exp_acc: f64 = 0.0,
+    pub light_exp_acc: f64 = 0.0,
+    pub solerai_orbs_until: [f64; 3] = [-1.0; 3],
+    pub solerai_next_charge_t: f64 = -1.0,
+    pub solerai_ignite_dps: f64 = 0.0,
+    pub eonyr_explosions: i32 = 0i32,
+    /// True while at least one unexpired active Life or Mana leech instance exists at `st.t`.
+    /// Read by `poe_sim`'s `hit_fn` for conditional "while Leeching" modifiers.
+    pub is_leeching_active: bool = false,
+    pub life_leech_until: f64 = -1.0,
+    pub life_leech_persist_until: f64 = -1.0,
+    pub mana_leech_until: f64 = -1.0,
+    // Wave-23A runtime state (defaulted for backward compatibility)
+    pub itb_rb_delay_head: i32 = 0i32,
+    pub itb_rb_delay_len: i32 = 0i32,
+    pub itb_rb_delay_t: [f64; 128] = [-100.0; 128],
+    pub itb_rb_delay_rb: [f64; 128] = [0.0; 128],
+    // Wave-24B runtime state (defaulted for backward compatibility)
+    pub itb_red_accum: f64 = 0.0,
+    pub itb_blue_accum: f64 = 0.0,
+    pub step_purple_slope: f64 = 0.0,
+    pub purple_add_area: f64 = 0.0,
+    pub pending_sw_wave_dmg: f64 = 0.0,
+    // Wave-26B Round-22 runtime state (defaulted for backward compatibility)
+    pub open_wound_bleed_until: f64 = -1.0,
+    pub es_drain_failed: bool = false,
+    pub soul_tether_es_leech_total: f64 = 0.0,
+    pub soul_tether_drain_total: f64 = 0.0,
+    pub soul_tether_leech_rate: f64 = 0.0,
+    pub soul_tether_leech_until: f64 = -1.0,
+    // Wave-27B Round-23 runtime state (defaulted for backward compatibility)
+    pub enemy_heavy_stun_immune_until: f64 = -1.0,
+    pub heavy_stun_count: i32 = 0i32,
+    pub last_bleed_dmg_dealt: f64 = 0.0,
+    // Wave-29B Round-25 runtime state (defaulted for backward compatibility)
+    pub shroud_charges: i32 = -1i32,
+    pub shroud_recharge_t: f64 = 0.0,
+    pub enemy_blinded_until: f64 = -1.0,
+    pub bleed_until: f64 = -1.0,
+    // Exposure, Daze, Sitting Duck & Jolt target debuffs (W2-R2).
+    pub enemy_exposure_until: f64 = -1.0,
+    pub enemy_exposure_pct: f64 = 0.0,
+    pub enemy_dazed_until: f64 = -1.0,
+    pub sitting_duck_until: f64 = -1.0,
+    pub sitting_duck_pct: f64 = 0.0,
+    pub jolt_elec_start_t: f64 = -1.0,
+    pub jolt_elec_end_t: f64 = -1.0,
+    pub jolt_expire_t: f64 = -1.0,
+    pub jolt_pct_per_stack: f64 = 0.0,
+    pub jolt_stacks_carried: i32 = 0i32,
+    // Bhatair's Vengeance 15s buff triggered when the supported skill Freezes a target.
+    pub bhatair_until: f64 = -1.0,
+    pub bhatair_rage_snapshot: f64 = 0.0,
+    pub mace: MaceSlamState = MaceSlamState {},
+}
+
+// Darkness.txt:102–107 and https://poe2db.tw/us/Darkness. Gains take
+// precedence over the other resource only on overflow. Use the larger
+// existing limit as the shared envelope, never add the two maxima or
+// increase either resource's own cap.
+// "Lose all Rage on reaching Maximum Rage" (Hateforge, Caged Mammoth).
+fn rage_after_gain(rage: f64, cap: f64, lose_at_max: bool) -> f64 {
+    if rage < cap - 1e-9 { rage } else if lose_at_max { 0.0 } else { cap }
+}
+
+fn gain_rage(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
+    if amount <= 0.0 { return }
+    st.max_rage_reached = std.f64.max(st.max_rage_reached, std.f64.min(rage_cap(st, cfg), st.rage + amount))
+    st.rage = rage_after_gain(st.rage + amount, rage_cap(st, cfg), cfg.lose_rage_at_max)
+    let room = std.f64.max(cfg.max_darkness, rage_cap(st, cfg)) - st.rage
+    st.darkness_cur = std.f64.min(st.darkness_cur, room)
+}
+
+fn gain_darkness(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
+    if amount <= 0.0 { return }
+    st.darkness_cur = std.f64.min(cfg.max_darkness, st.darkness_cur + amount)
+    let room = std.f64.max(cfg.max_darkness, rage_cap(st, cfg)) - st.darkness_cur
+    st.rage = std.f64.min(st.rage, room)
+}
+
+// Scarred Faith (49547): "You cannot Recover Energy Shield to above Armour". Energy Shield only
+// ever fills by recovering, so a fight starts with no more than that either.
+pub fn reachable_es(cfg: TimelineConfig) -> f64 {
+    if cfg.es_recovery_cap >= 0.0 { std.f64.min(cfg.max_es, cfg.es_recovery_cap) } else { cfg.max_es }
+}
+
+pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
+    let pack_hp = std.f64.max(1.0, cfg.pack_hp)
+    let init_target_life = if cfg.replay.size() > 0i32 { pack_life(cfg, 0i32) } else if cfg.clear_target_life > 0.0 {
+        cfg.clear_target_life
+    } else {
+        pack_hp
+    }
+    TimelineState {
+        foes: foes_of_pack(cfg, 0i32, 0.0),
+        t: 0.0,
+        frenzy_duration_s: std.f64.max(0.0, 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0)),
+        next_charge_reg_t: std.f64.max(0.1, cfg.charge_reg_interval_s),
+        scenario: cfg.scenario,
+        steps_run: 0i32,
+        mob_hp: init_target_life,
+        target_max_life: init_target_life,
+        cur_target_max_life: init_target_life,
+        mob_bl: 0.0,
+        mob_decay: 0.0,
+        boss_dmg_acc: 0.0,
+        boss_spawn_t: 0.0,
+        boss_decay: 0.0,
+        last_pack_kill_t: 0.0,
+        packs_killed: 0i32,
+        total_direct_dmg: 0.0,
+        total_bleed_dmg: 0.0,
+        total_herald_dmg: 0.0,
+        total_non_ailment_dot_dmg: 0.0,
+        total_poison_dmg: 0.0,
+        rage: 0.0,
+        max_rage_reached: 0.0,
+        last_rage_t: -100.0,
+        frenzy: 0i32,
+        frenzy_extra_acc: 0.0,
+        darkness_cur: std.f64.clamp(cfg.initial_darkness, 0.0, cfg.max_darkness),
+        stoicism_t: 0.0,
+        continuous_channel_s: 0.0,
+        active_shock_val: 0.0,
+        last_sh_len_mag: 0i32,
+        meta_energy: 0.0,
+        coc_energy: 0.0,
+        coea_energy: 0.0,
+        es_cost_total: 0.0,
+        es_self_dmg_total: 0.0,
+        es_pool_rem: reachable_es(cfg),
+        es_cost_failed: false,
+        ward_cost_failed: false,
+        armour_break_acc: 0.0,
+        armour_broken_until: -1.0,
+        hot_bolts: 0i32,
+        impales_inflicted: 0i32,
+        impales_extracted: 0i32,
+        step_enemy_taken_mult: 1.0,
+        step_archon_on: false,
+        step_wither_mult: 1.0,
+        step_eff_purple: 0.0,
+        step_banner_on: false,
+        step_att_m: 1.0,
+        step_ele_res_delta: 0.0,
+        step_chaos_res_delta: 0.0,
+        wither_mult_area: 0.0,
+        eff_purple_area: 0.0,
+        att_m_area: 0.0,
+        dw_steps: 0i32,
+        archon_active_s: 0.0,
+        wb_active_s: 0.0,
+        fmark_active_s: 0.0,
+        frenzy_uptime_s: 0.0,
+        shocked_ground_uptime_s: 0.0,
+        breach_area: 0.0,
+        max_self_life_last_q_pct: 0.0,
+        last_crit_t: -999.0,
+        crit_head: 0u64,
+        crit_len: 0u64,
+        crit_events: [CritProbEvent { t: -100.0, q_no_crit: 1.0 }; 128],
+        recent_ele_t: [-100.0, -100.0, -100.0],
+        shades_len: 0i32,
+        shades: [ActiveShade { remaining_s: 0.0, is_demon: false }; 16],
+        impales_len: 0i32,
+        impales: [ImpaleStack { stored_phys: 0.0 }; 20],
+        withers_len: 0i32,
+        withers: [WitherStack { expiry_t: -1.0 }; 16],
+        wither_hit_acc: 0.0,
+        mana_rem_exp: 0.0,
+        next_mrem_t: 0.0,
+        activated_mask: 0u64,
+        util: cfg.init_utilities.clone(),
+        dw_combo_idx: 0i32,
+        sa_combo_idx: 0i32,
+        purple_flames: 0.0,
+        next_boss_reposition_t: if cfg.boss_reposition_interval_s > 0.0 {
+            cfg.boss_reposition_interval_s
+        } else {
+            -1.0
+        },
+    }
+}
+
+@derive(Copy)
+pub struct SustainCheckReport {
+    pub mana_ok: bool,
+    pub life_ok: bool,
+    pub self_drain_ok: bool,
+    pub es_cost_ok: bool,
+    pub ward_cost_ok: bool,
+    pub es_drain_ok: bool = true,
+    pub es_pool_end: f64 = 0.0,
+    pub soul_tether_es_leech_total: f64 = 0.0,
+    pub steady_60pack_ok: bool,
+    pub fast_pack_ok: bool,
+    pub mana_energy_residual: f64,
+    pub life_energy_residual: f64,
+    pub self_life_min_pct: f64,
+    pub mana_oom_events: i32,
+    pub life_oom_events: i32,
+    pub packs_simulated: i32,
+}
+
+@derive(Copy)
+pub struct HocContextFlags {
+    pub archon_on: bool,
+    pub banner_on: bool,
+}
+
+@derive(Copy)
+pub struct HeraldStepFlags {
+    pub life_bounty: f64 = 1.0,
+    pub mana_bounty: f64 = 1.0,
+    pub can_gain_frenzy: bool,
+    pub can_inflict_decay: bool,
+    pub can_trigger_hoa: bool,
+    pub no_dot: bool,
+    pub strike_esc_step: f64 = 0.0,
+    pub strike_count: i32 = 0i32,
+    pub hit_chance: f64 = 1.0,
+    pub phys_hit_dmg: f64 = 0.0,
+    pub ledger_t: f64 = -1.0,
+    // R26 Code 2 #1: Shroud killing an enemy must NOT reset Shroud's own cooldown (`Shroud.txt:449-450`).
+    pub suppress_shroud_cd_reset: bool = false,
+    pub ambush_kill: bool = false,
+    pub splash_radius: f64 = 0.0,
+    pub swing: SwingHit = SwingHit {},
+    // More damage that only the target takes, not the others the same hit reaches.
+    pub target_more: f64 = 1.0,
+}
+
+@derive(Copy)
+pub struct TriggerStepFlags {
+    pub is_ambush: bool,
+    pub archon_on: bool,
+    pub defer_wind_blade_flush: bool = false,
+}
+
+pub struct TimelineReport {
+    pub engage_uses: i32 = 0i32,
+    // Paid utility inputs per encounter, independent of weapon-set assignment.
+    pub manual_seen: u64 = 0u64,
+    pub manual_repeated: u64 = 0u64,
+    pub eviscerate_uses: i32 = 0i32,
+    pub frenzy_wait_s: f64 = 0.0,
+    pub eviscerate_sustained: bool = false,
+    pub plague_eligible_poisons: f64 = 0.0,
+    pub pb_novas_released: i32 = 0i32,
+    pub pb_nova_dmg_dealt: f64 = 0.0,
+    pub siphon_infusions_exp: f64 = 0.0,
+    pub attrition_culled: bool = false,
+    pub primary_hits: f64 = 0.0,
+    pub scenario: ScenarioKind,
+    pub mana_settles: bool = true,
+    pub mana_means: [f64; 3] = [0.0; 3],   // % of maximum Mana in each third of a pack replay
+    pub dur_s: f64,
+    pub steps_run: i32,
+    pub packs_killed: i32,
+    pub replay_marks: u8 = 0u8,
+    pub total_dps: f64,
+    pub direct_dps: f64,
+    pub dot_dps: f64,
+    pub bleed_dps: f64,
+    pub ignite_dps: f64,
+    pub poison_dps: f64,
+    pub non_ailment_dot_dps: f64,
+    pub shade_pack_procs: i32 = 0i32,
+    pub shade_pack_damage: f64 = 0.0,
+    pub herald_dps: f64,
+    pub impales_inflicted: i32,
+    pub impales_extracted: i32,
+    pub freeze_uptime: f64,
+    pub chill_uptime: f64,
+    pub shock_uptime: f64,
+    pub ignite_uptime: f64,
+    pub archon_uptime: f64,
+    pub banner_uptime: f64,
+    pub defiance_banner_uptime: f64 = 0.0,
+    pub drb_uptime: f64 = 0.0,
+    pub fmark_uptime: f64,
+    pub frenzy_uptime: f64,
+    pub max_rage_reached: f64,
+    pub ws3_engage_parried: bool,
+    pub mana_ok: bool,
+    pub life_ok: bool,
+    pub self_drain_ok: bool,
+    pub es_cost_ok: bool,
+    pub ward_cost_ok: bool,
+    pub es_drain_ok: bool = true,
+    pub es_pool_end: f64 = 0.0,
+    pub soul_tether_es_leech_total: f64 = 0.0,
+    pub self_life_min_pct: f64,
+    pub corrupted_blood: f64 = 0.0, // averages over the replay
+    pub life: f64 = 0.0,
+    pub excess_life_s: f64 = 0.0,
+    pub pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools {},
+    pub low_pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools {},
+    pub charm_cover: sebbuild.poe_types.CharmCover = sebbuild.poe_types.CharmCover {},
+    pub charm_uses: [i32; 3] = [0i32; 3],
+    pub fault: sebbuild.poe_types.PoolFault = .None,
+    pub weakness: sebbuild.poe_types.EnemyWeakness = sebbuild.poe_types.EnemyWeakness {},
+    pub mana_report: sebbuild.combat_sim.LedgerReportC,
+    pub life_report: sebbuild.combat_sim.LedgerReportC,
+    pub self_life_report: sebbuild.combat_sim.LedgerReportC,
+    pub activated_mask: u64,
+    pub batwing_ev_mult: f64,
+    pub self_curse_uptime: f64 = 0.0,
+    pub full_armour_breaks: i32 = 0i32,
+    pub darkness_consumed: f64 = 0.0,
+    pub totem_dps: f64 = 0.0,
+    pub minion_dps: f64 = 0.0,
+    pub demonflame_degen_s: f64 = 0.0,
+    pub demonflame_stacks_end: i32 = 0i32,
+    pub soul_offering_spell_inc_pct: f64 = 0.0,
+    pub morrigan_guard_uptime: f64 = 0.0,
+    pub morrigan_guard_value: f64 = 0.0,
+    pub morrigan_thorns_dps: f64 = 0.0,
+    pub fortifying_guard_uptime: f64 = 0.0,
+    pub fortifying_guard_value: f64 = 0.0,
+    pub mana_spent_per_s: f64 = 0.0,
+}

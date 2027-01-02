@@ -1,0 +1,3965 @@
+// Comprehensive unit & regression tests for `sebbuild.poe_opt_skills_spirit`.
+// Covers:
+//   - sup_static_rank (unmodeled=-1, boss AoE, attack/spell gating, Defy, Zarokh)
+//   - shortlist_supports (bitset compat, Lineage gating, mastery preservation, mana/Defy, attr diversity)
+//   - fill_primary_supports (family exclusion, Lineage Limit-1)
+//   - rebalance_lineage_supports (moves & swaps Limit-1 Lineage support across skills)
+//   - optimize_spirit_and_persistent_supports (FIX W21: attached persistent-support Spirit + res_eff in Step B4 & Step C!)
+//   - fill_persistent_spirit_supports (FIX W21: res_eff discount & reservation_mult_pct inflation)
+//   - optimize_secondary_skill_supports (FIX W21 #12: illegal-incumbent acceptance & 1-for-1 swaps on full secondary skills)
+//   - optimize_ascendancy, optimize_active_skills, prune_dead_zero_spirit_skills, post_spirit_util_competition, seed_utility_supports
+namespace sebbuild.poe_opt_skills_spirit
+
+priv fn mk_stage(tier: sebbuild.poe_types.StageTier, max_links: i32, allow_lineage: bool, asc_pts: i32) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: 8i32,
+        name: "endgame",
+        tier,
+        char_lv: 95i32,
+        passive_budget: 100i32,
+        asc_pts,
+        ilvl_cap: 82i32,
+        max_support_tier: 3i32,
+        allow_lineage,
+        max_links,
+        budget_cap_div: .None,
+        require_ele_res_cap: true,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+        target_pob_ehp: .None,
+        min_fun_criteria: 0i32,
+        require_full_runes: false,
+        min_item_rarity: 0.0,
+        allowed_clear_skills: [],
+        banned_clear_skills: [],
+        allowed_boss_skills: [],
+        banned_boss_skills: [],
+        strict_ehp_floor: false,
+        min_boots_ms: 0.0,
+        comfort_boots_ms: 0.0,
+        allow_corrupt_gem_21: false,
+        min_chaos_res_pct: 0.0,
+        require_boss_recovery: false,
+        stage_budget_floor_s: 0.0,
+    }
+}
+
+priv fn mk_empty_timeline(dps: f64) -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps,
+        avg_hit: dps,
+        hits_per_s: 1.0,
+        total_damage: dps * 10.0,
+        duration_s: 10.0,
+        oom_events: 0i32,
+        min_mana_pct: 50.0,
+        min_life_pct: 100.0,
+        freeze_uptime: 0.0,
+        shock_uptime: 0.0,
+        ignite_uptime: 0.0,
+        bleed_uptime: 0.0,
+        blind_uptime: 0.0,
+    }
+}
+
+priv fn mk_empty_def() -> sebbuild.poe_types.DefenseSummary {
+    sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 5000.0,
+        fire_max_hit: 5000.0,
+        cold_max_hit: 5000.0,
+        light_max_hit: 5000.0,
+        ele_max_hit: 5000.0,
+        chaos_max_hit: 5000.0,
+        phys_ehp: 10000.0,
+        ele_ehp: 10000.0,
+        chaos_ehp: 10000.0,
+        total_ehp: 10000.0,
+        effective_pool: 4000.0,
+    }
+}
+
+priv fn mk_sim(legal: bool, err_count: i32, objective: f64, fun_met: i32) -> sebbuild.poe_types.SimResult {
+    let errs: Vec<str> = []
+    for _ in 0i32..err_count {
+        errs.push("legality error")
+    }
+    sebbuild.poe_types.SimResult {
+        legal,
+        legality_errors: errs,
+        boss_dps: std.f64.max(1.0, 100.0 + objective * 10.0),
+        clear_dps: std.f64.max(1.0, 100.0 + objective * 10.0),
+        exp_clear_dps: std.f64.max(1.0, 100.0 + objective * 10.0),
+        objective,
+        effective_pool: 4000.0,
+        sim_ehp_ws1: 10000.0,
+        sim_ehp_ws2: 10000.0,
+        sim_ehp_min: 10000.0,
+        move_speed_pct: 30.0,
+        item_rarity_pct: 0.0,
+        spirit_total: 100.0,
+        spirit_reserved: 0.0,
+        total_cost_div: 0.0,
+        fun_score: fun_met.to_f64(),
+        fun_criteria_met: fun_met,
+        boss_oom_events: 0i32,
+        clear_oom_events: 0i32,
+        boss_timeline: mk_empty_timeline(100.0),
+        clear_timeline: mk_empty_timeline(100.0),
+        exp_timeline: mk_empty_timeline(100.0),
+        def_ws1: mk_empty_def(),
+        def_ws2: mk_empty_def(),
+    }
+}
+
+priv fn mk_skill(
+    id: u16,
+    name: str,
+    is_attack: bool,
+    is_spell: bool,
+    is_aoe: bool,
+    is_spirit: bool,
+    is_herald: bool,
+    is_warcry: bool,
+    base_spirit: f64,
+    cooldown_s: f64,
+) -> sebbuild.poe_types.SkillSpec {
+    let lv_row = sebbuild.poe_types.SkillLevelRow {
+        gem_lv: 20i32,
+        req_lv: 10i32,
+        req_str: 0i32,
+        req_dex: 0i32,
+        req_int: 0i32,
+        attack_dmg_pct: 100.0,
+        flat_min: 10.0,
+        flat_max: 20.0,
+        mana_cost: 10.0,
+        spirit_cost: base_spirit,
+        crit_chance_pct: 5.0,
+        extra_val: 0.0,
+    }
+    sebbuild.poe_types.SkillSpec {
+        id,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: name.clone(),
+        gem_class: "",
+        is_attack,
+        is_spell,
+        is_melee: is_attack,
+        is_projectile: false,
+        is_aoe,
+        is_spirit,
+        is_triggered: false,
+        is_warcry,
+        is_curse: false,
+        is_mark: false,
+        is_herald,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.7,
+        cooldown_s,
+        base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: [lv_row],
+    }
+}
+
+priv fn mk_sup(
+    id: u16,
+    name: str,
+    tier: u8,
+    is_lineage: bool,
+    sim_modeled: bool,
+    fam0: u16,
+    more_damage: f64,
+    more_aoe: f64,
+    more_duration: f64,
+    add_spirit: u16,
+    res_mult_pct: u16,
+    req_str: u8,
+    req_dex: u8,
+    req_int: u8,
+) -> sebbuild.poe_types.SupportEffect {
+    let fcount: u8 = if fam0 != 0xFFFFu16 { 1u8 } else { 0u8 }
+    sebbuild.poe_types.SupportEffect {
+        id,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: name.clone(),
+        tier,
+        req_level: 1u8,
+        cost_mult_pct: 100u16,
+        reservation_mult_pct: res_mult_pct,
+        add_spirit,
+        req_str,
+        req_dex,
+        req_int,
+        is_lineage,
+        obtainable_in_101: true,
+        sim_modeled,
+        family_ids: [fam0, 0xFFFFu16],
+        family_count: fcount,
+        more_damage,
+        more_hit_damage: 1.0,
+        more_ailment_damage: 1.0,
+        more_attack_speed: 1.0,
+        more_cast_speed: 1.0,
+        more_crit_chance: 1.0,
+        more_crit_damage: 1.0,
+        more_aoe,
+        more_duration,
+        inc_damage: 0.0,
+        inc_attack_speed: 0.0,
+        inc_aoe: 0.0,
+        flat_crit_chance: 0.0,
+        extra_phys_as: [0.0, 0.0, 0.0, 0.0, 0.0],
+        stat_deltas: [],
+    }
+}
+
+priv fn mk_sup_compat() -> sebbuild.poe_gems.SupportCompatMeta {
+    sebbuild.poe_gems.SupportCompatMeta {
+        require_rpn: [],
+        exclude_rpn: [],
+        add_skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        has_supported_hosts: false,
+        supported_host_ids: [],
+        ignore_minion_types: false,
+        is_unrestricted: true,
+        is_diallas: false,
+        is_breachlords_rift: false,
+        is_magnetic_remnants: false,
+        is_triggered_excluded: false,
+        has_host_level_req: false,
+    }
+}
+
+priv fn mk_skill_compat(all_sups: sebbuild.poe_gems.SupportBitSet704) -> sebbuild.poe_gems.SkillCompatMeta {
+    sebbuild.poe_gems.SkillCompatMeta {
+        supported_by: all_sups.clone(),
+        has_supported_by: true,
+        level_row_count: 1u16,
+        is_trigger_spell_meta_host: false,
+        is_blasphemy_curse: false,
+        brittle_armour_sup_id: 0xFFFFu16,
+        remnant_potency_sup_id: 0xFFFFu16,
+    }
+}
+
+priv fn mk_db(
+    skills: Vec<sebbuild.poe_types.SkillSpec>,
+    skill_compat: Vec<sebbuild.poe_gems.SkillCompatMeta>,
+    supports: Vec<sebbuild.poe_types.SupportEffect>,
+    support_mech: Vec<sebbuild.poe_gems.SupportMechParams>,
+    support_compat: Vec<sebbuild.poe_gems.SupportCompatMeta>,
+) -> sebbuild.poe_gems.GemDB {
+    let sk_map: Map<str, u16> = Map.new<str, u16>()
+    for i in 0u64..skills.len() {
+        sk_map.insert(sebbuild.poe_types.norm_key(skills[i].name), skills[i].id)
+    }
+    let su_map: Map<str, u16> = Map.new<str, u16>()
+    let su_meta: Map<str, u16> = Map.new<str, u16>()
+    for i in 0u64..supports.len() {
+        su_map.insert(sebbuild.poe_types.norm_key(supports[i].name), supports[i].id)
+        su_meta.insert(supports[i].metadata_id.clone(), supports[i].id)
+    }
+    sebbuild.poe_gems.GemDB {
+        skills: skills.clone(),
+        skill_compat: skill_compat.clone(),
+        skill_by_norm: sk_map,
+        supports: supports.clone(),
+        support_mech: support_mech.clone(),
+        support_compat: support_compat.clone(),
+        support_by_norm: su_map,
+        support_by_meta_id: su_meta,
+        lineage_count: 0u64,
+        obtainable_lineage_count: 0u64,
+        lineage_json_count: 0u64,
+        dnt_excluded_count: 0u64,
+        skill_types: sebbuild.poe_gems.SkillTypeRegistry.new(),
+        families: sebbuild.poe_gems.FamilyRegistry.build_sorted([]),
+        zh_tw_supports: Map.new<str, str>(),
+        zh_tw_lineage: Map.new<str, str>(),
+        zh_tw_granted_skills: Map.new<str, str>(),
+    }
+}
+
+priv fn mk_all_bits(n: u64) -> sebbuild.poe_gems.SupportBitSet704 {
+    let b = sebbuild.poe_gems.SupportBitSet704.empty()
+    for i in 0u64..n {
+        b.set(i.to_u16())
+    }
+    b
+}
+
+priv fn mk_state(skills: Vec<sebbuild.poe_types.EquippedSkill>) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "test",
+        stage_num: 8i32,
+        stage_name: "endgame",
+        char_lv: 95i32,
+        class_name: "Monk",
+        ascendancy: "Invoker",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: skills.clone(),
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "BossStrike",
+        primary_clear_skill: "ClearStrike",
+    }
+}
+
+priv fn mk_eq(
+    id: u16,
+    name: str,
+    role: str,
+    ws_mask: u8,
+    sups: Vec<str>,
+    sids: Vec<u16>,
+) -> sebbuild.poe_types.EquippedSkill {
+    sebbuild.poe_types.EquippedSkill {
+        name: name.clone(),
+        skill_id: id,
+        gem_lv: 20i32,
+        quality: 20i32,
+        supports: sups.clone(),
+        support_ids: sids.clone(),
+        enabled: true,
+        weapon_sets_mask: ws_mask,
+        role: role.clone(),
+        granted_by_item: false,
+        granted_by_asc: false,
+    }
+}
+
+priv fn build_fixture_db() -> sebbuild.poe_gems.GemDB {
+    let sk0 = mk_skill(0u16, "BossStrike", true, false, true, false, false, false, 0.0, 0.0)
+    let sk1 = mk_skill(1u16, "ClearStrike", true, false, true, false, false, false, 0.0, 0.0)
+    let sk2 = mk_skill(2u16, "WeakStrike", true, false, false, false, false, false, 0.0, 0.0)
+    let sk3 = mk_skill(3u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+    let sk4 = mk_skill(4u16, "Berserk", false, false, false, true, false, false, 60.0, 0.0)
+    let sk5 = mk_skill(5u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sk6 = mk_skill(6u16, "ShockCry", true, false, true, false, false, true, 0.0, 4.0)
+    let sk7 = mk_skill(7u16, "AscBuff", false, false, false, false, false, false, 0.0, 0.0)
+
+    // Supports:
+    // 0: Concentrated Area (fam 0, more_dmg 1.40, more_aoe 0.50)
+    // 1: Melee Physical Damage (fam 1, more_dmg 1.30)
+    // 2: Melee Physical Damage II (fam 1 - conflicts with #1!, more_dmg 1.45)
+    // 3: Zarokh's Refrain (lineage, fam 2, more_dmg 1.50)
+    // 4: Unmodeled Support (sim_modeled=false, fam 3)
+    // 5: Efficiency I (fam 4, more_dmg 1.0, cost_mult 70)
+    // 6: Defy II (fam 5, more_dmg 1.10)
+    // 7: Mastery +1 Lv (fam 6, gem_lv_bonus=1)
+    // 8: Persistency (fam 7, more_duration 1.40)
+    // 9: ShockAmp (fam 8, inc_shock_mag 0.35)
+    // 10: ReflectShock (fam 8, inc_shock_mag 0.90, SMFLAG_REFLECT_SHOCK_SELF)
+    // 11: CooldownSup (fam 9, inc_cdr 0.30)
+    // 12: Vitality PS (persistent +20 spirit, fam 10)
+    // 13: Heavy PS (persistent +20 spirit, res_mult 125%, fam 11)
+    // 14: FillerWeak (fam 12, more_dmg 1.02)
+    // 15: DexReqSup (fam 13, req_dex=10, more_dmg 1.05)
+    // 16: StrReqSup (fam 14, req_str=10, more_dmg 1.05)
+    // 17: IntReqSup (fam 15, req_int=10, more_dmg 1.05)
+    let sups: Vec<sebbuild.poe_types.SupportEffect> = []
+    let mechs: Vec<sebbuild.poe_gems.SupportMechParams> = []
+    let scomps: Vec<sebbuild.poe_gems.SupportCompatMeta> = []
+
+    sups.push(mk_sup(0u16, "Concentrated Area", 1u8, false, true, 0u16, 1.40, 0.50, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(1u16, "Melee Phys I", 1u8, false, true, 1u16, 1.30, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(2u16, "Melee Phys II", 2u8, false, true, 1u16, 1.45, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(3u16, "Zarokh's Refrain", 3u8, true, true, 2u16, 1.50, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { cooldown_s: 6.0 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(4u16, "UnmodeledSup", 3u8, false, false, 3u16, 9.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    let eff_sup = mk_sup(5u16, "Efficiency I", 1u8, false, true, 4u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    eff_sup.cost_mult_pct = 70u16
+    sups.push(eff_sup)
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(6u16, "Defy II", 2u8, false, true, 5u16, 1.10, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { lucky_when_surrounded: true })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(7u16, "Spell Mastery", 2u8, false, true, 6u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { gem_lv_bonus: 1i32 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(8u16, "Persistency", 1u8, false, true, 7u16, 1.0, 1.0, 1.40, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(9u16, "ShockAmp", 1u8, false, true, 8u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { inc_shock_mag: 0.35 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(10u16, "ReflectShock", 1u8, false, true, 8u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { flags: sebbuild.poe_gems.SMFLAG_REFLECT_SHOCK_SELF, inc_shock_mag: 0.90 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(11u16, "CooldownSup", 1u8, false, true, 9u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { inc_cdr: 0.30 })
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(12u16, "Clarity PS", 1u8, false, true, 10u16, 1.0, 1.0, 1.0, 20u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(13u16, "Heavy PS", 1u8, false, true, 11u16, 1.0, 1.0, 1.0, 20u16, 125u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(14u16, "FillerWeak", 1u8, false, true, 12u16, 1.02, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(15u16, "DexReqSup", 1u8, false, true, 13u16, 1.05, 1.0, 1.0, 0u16, 100u16, 0u8, 10u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(16u16, "StrReqSup", 1u8, false, true, 14u16, 1.05, 1.0, 1.0, 0u16, 100u16, 10u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    sups.push(mk_sup(17u16, "IntReqSup", 1u8, false, true, 15u16, 1.05, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 10u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    // Make support #4 (Unmodeled) still in bitset; make support #1 incompatible with sk6 (ShockCry) via bitset!
+    let all18 = mk_all_bits(18u64)
+    let cry_bits = mk_all_bits(18u64)
+    // Remove bit 1 (Melee Phys I) from ShockCry's supported_by bitset to test bitset gating.
+    cry_bits.words[0] = cry_bits.words[0] & ((1u64 << 1u64) ^ std.u64.MAX)
+
+    let skills: Vec<sebbuild.poe_types.SkillSpec> = [sk0, sk1, sk2, sk3, sk4, sk5, sk6, sk7]
+    let sk_compats: Vec<sebbuild.poe_gems.SkillCompatMeta> = [
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(all18.clone()),
+        mk_skill_compat(cry_bits),
+        mk_skill_compat(all18),
+    ]
+    mk_db(skills, sk_compats, sups, mechs, scomps)
+}
+
+test "sup_static_rank gates unmodeled, boss AoE and Surrounded links" {
+    let db = build_fixture_db()
+    let boss_sk = db.skills[0]
+    // Unmodeled must always return -1.0
+    assert(sup_static_rank(db.supports[4], db.support_mech[4], .Some(boss_sk.clone()), true, false, false) == -1.0)
+    // Concentrated Area must not lose score for -50% AoE on boss
+    let conc_boss = sup_static_rank(db.supports[0], db.support_mech[0], .Some(boss_sk.clone()), true, false, false)
+    let conc_clr = sup_static_rank(db.supports[0], db.support_mech[0], .Some(boss_sk.clone()), false, false, false)
+    assert(conc_boss > conc_clr)
+    // A link that acts only while Surrounded (Defy II) ranks higher then
+    let defy_idle = sup_static_rank(db.supports[6], db.support_mech[6], .Some(boss_sk.clone()), true, false, false)
+    let defy_surr = sup_static_rank(db.supports[6], db.support_mech[6], .Some(boss_sk.clone()), true, true, true)
+    assert(defy_surr > defy_idle + 0.4)
+}
+
+test "shortlist_supports uses bitset compat, filters unmodeled, keeps mastery and Defy" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let all_ids: Vec<u16> = []
+    for i in 0u64..db.supports.len() { all_ids.push(i.to_u16()) }
+
+    // On ShockCry (id=6), support #1 is masked OUT by SupportedBy bitset!
+    let sl = shortlist_supports(db, 6u16, all_ids.view_of(), [], stg, true, true, true, 3i32, 1i32, true, ctx)
+    assert(!contains_u16(sl.view_of(), 1u16))  // bitset excluded
+    assert(!contains_u16(sl.view_of(), 4u16))  // unmodeled excluded
+    assert(contains_u16(sl.view_of(), 7u16))   // +1 gem level mastery preserved
+    assert(contains_u16(sl.view_of(), 3u16))   // 1 lineage included
+    assert(contains_u16(sl.view_of(), 5u16))   // efficiency fallback kept
+    assert(contains_u16(sl.view_of(), 6u16))   // Defy II kept when surrounded+tight
+    assert(contains_u16(sl.view_of(), 15u16))  // DEX diversity kept
+    assert(contains_u16(sl.view_of(), 16u16))  // STR diversity kept
+    assert(contains_u16(sl.view_of(), 17u16))  // INT diversity kept
+}
+
+test "fill_primary_supports enforces family exclusion and lets the score judge Concentrated Area on clear" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32) // max_sups = 3, no lineage
+    let ctx = SkillOptContext {}
+    let skills: Vec<sebbuild.poe_types.EquippedSkill> = [
+        mk_eq(0u16, "BossStrike", "boss", 2u8, [], []),
+        mk_eq(1u16, "ClearStrike", "clear", 1u8, [], []),
+    ]
+    let st0 = mk_state(skills)
+    let (out_st, _) = fill_primary_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 0.0
+        for eq in st.skills.view_of() {
+            for sn in eq.supports.view_of() {
+                if sn == "Concentrated Area" { obj = obj + 10.0 }
+                else if sn == "Melee Phys II" { obj = obj + 8.0 }
+                else if sn == "Melee Phys I" { obj = obj + 5.0 }
+                else if sn == "Defy II" { obj = obj + 2.0 }
+                else { obj = obj + 0.5 }
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    // BossStrike should pick Concentrated Area + Melee Phys II (NOT Melee Phys I — same family 1!).
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Melee Phys II"))
+    assert(!contains_str(out_st.skills[0].supports.view_of(), "Melee Phys I"))
+    assert(contains_str(out_st.skills[1].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_st.skills[1].supports.view_of(), "Melee Phys II"))
+}
+
+test "fill_primary_supports fills supports on incoming illegal state without worsening violations" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 3i32, false, 8i32) // max_sups = 2, no lineage
+    let ctx = SkillOptContext {}
+    let skills: Vec<sebbuild.poe_types.EquippedSkill> = [
+        mk_eq(0u16, "BossStrike", "boss", 2u8, [], []),
+    ]
+    let st0 = mk_state(skills)
+    let (out_st, out_res) = fill_primary_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        let errs: i32 = 2i32
+        for sn in st.skills[0].supports.view_of() {
+            if sn == "Concentrated Area" { obj = obj + 10.0 }
+            else if sn == "Melee Phys II" { obj = obj + 8.0 }
+            else if sn == "Defy II" { obj = obj + 50.0; errs = 3i32 }
+        }
+        mk_sim(false, errs, obj, 0i32)
+    })
+    assert(out_st.skills[0].supports.len() == 2u64)
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Melee Phys II"))
+    assert(!contains_str(out_st.skills[0].supports.view_of(), "Defy II"))
+    assert(out_res.legality_errors.len() == 2u64)
+    assert(out_res.objective > 18.0)
+}
+
+test "rebalance_lineage_supports moves Limit-1 lineage gem to higher-value skill" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 3i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let skills: Vec<sebbuild.poe_types.EquippedSkill> = [
+        mk_eq(0u16, "BossStrike", "boss", 2u8, ["Melee Phys II"], [2u16]),
+        mk_eq(1u16, "ClearStrike", "clear", 1u8, ["Zarokh's Refrain"], [3u16]),
+    ]
+    let st0 = mk_state(skills)
+    let (out_st, out_res) = rebalance_lineage_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if contains_str(st.skills[0].supports.view_of(), "Zarokh's Refrain") {
+            obj = obj + 20.0
+        }
+        if contains_str(st.skills[1].supports.view_of(), "Melee Phys II") {
+            obj = obj + 5.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Zarokh's Refrain"))
+    assert(!contains_str(out_st.skills[1].supports.view_of(), "Zarokh's Refrain"))
+    assert(contains_str(out_st.skills[1].supports.view_of(), "Melee Phys II"))
+    assert(out_res.objective > 25.0)
+}
+
+test "FIX W21: persistent support Spirit delta accounts for spirit_res_eff and res_mult" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    // Herald of Ice (base 30 Spirit) with +100% spirit_res_eff -> reserves 15 Spirit.
+    // Clarity PS adds +20 raw Spirit -> at +100% res_eff, effective delta is ONLY +10 (30+20)/2 - 30/2 = 25-15 = 10!
+    let herald = mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], [])
+    let d_eff100 = persistent_support_spirit_delta(db, herald, 12u16, 100.0, 0.0, 0.0)
+    assert(d_eff100 == 10i32)
+    // Heavy PS adds +20 raw Spirit AND 125% res_mult -> (30+20)*1.25 = 63 vs base 30 -> delta is +33 (NOT +20!).
+    let d_heavy = persistent_support_spirit_delta(db, herald, 13u16, 0.0, 0.0, 0.0)
+    assert(d_heavy == 33i32)
+
+    // Case 1: Only 12 Spirit remaining (total=27, herald=15), +100% res_eff.
+    // Clarity PS (raw 20, effective 10 <= 12) MUST be attached!
+    let st1 = mk_state([mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], [])])
+    let ctx1 = SpiritOptContext {
+        spirit_total_ws1: 27i32,
+        spirit_total_ws2: 27i32,
+        base_res_eff_pct: 100.0,
+        pool_skill_ids: [3u16],
+        persistent_sup_ids: [12u16],
+    }
+    let (out1, _) = fill_persistent_spirit_supports(st1, stg, db, ctx1, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if contains_str(eq.supports.view_of(), "Clarity PS") { obj = obj + 5.0 }
+            if contains_str(eq.supports.view_of(), "Heavy PS") { obj = obj + 9.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out1.skills[0].supports.view_of(), "Clarity PS"))
+
+    // Case 2: 22 Spirit remaining (total=52, herald=30), 0% res_eff.
+    // Heavy PS (raw 20, but effective delta 33 > 22 due to 125% res_mult!) MUST be rejected!
+    let ctx2 = SpiritOptContext {
+        spirit_total_ws1: 52i32,
+        spirit_total_ws2: 52i32,
+        base_res_eff_pct: 0.0,
+        pool_skill_ids: [3u16],
+        persistent_sup_ids: [13u16],
+    }
+    let (out2, _) = fill_persistent_spirit_supports(st1, stg, db, ctx2, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if contains_str(eq.supports.view_of(), "Clarity PS") { obj = obj + 5.0 }
+            if contains_str(eq.supports.view_of(), "Heavy PS") { obj = obj + 9.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out2.skills[0].supports.view_of(), "Heavy PS"))
+}
+
+test "FIX W21: Step B4 frees exact attached persistent-support Spirit when splitting WS1/WS2" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    // Herald of Ice (30) + Clarity PS (+20) = 50 Spirit on WS1+WS2.
+    // Berserk costs 60 Spirit. Total Spirit = 60 -> rem = 10.
+    // Without W21 fix, raw base freed = 30 -> 10 + 30 = 40 < 60 (misses Berserk!).
+    // WITH W21 fix, exact freed = 50 -> 10 + 50 = 60 >= 60 (discovers WS1 Herald / WS2 Berserk split!).
+    let st0 = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 2u8, [], []),
+        mk_eq(3u16, "Herald of Ice", "herald", 3u8, ["Clarity PS"], [12u16]),
+    ])
+    let ctx = SpiritOptContext {
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [3u16, 4u16],
+        persistent_sup_ids: [12u16],
+        is_fast: false,
+    }
+    let (out_st, out_res) = optimize_spirit_and_persistent_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if eq.name == "Herald of Ice" && (eq.weapon_sets_mask & 1u8) != 0u8 {
+                obj = obj + 2.0
+            }
+            if eq.name == "Berserk" && (eq.weapon_sets_mask & 2u8) != 0u8 {
+                obj = obj + 10.0
+            }
+            if contains_str(eq.supports.view_of(), "Clarity PS") {
+                obj = obj + 1.0
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(out_st.skills.view_of(), "Berserk"))
+    assert(spirit_legal_for_ctx(db, out_st.skills.view_of(), ctx))
+    assert(out_res.objective >= 11.0)
+}
+
+test "FIX W21 #12: secondary supports improve illegal incumbent and 1-for-1 swap when full" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 3i32, false, 8i32) // max_sups = 2
+    let ctx = SkillOptContext {}
+
+    // Subcase A: incoming state is illegal (2 errors), adding ShockAmp reduces errors to 1.
+    let st_ill = mk_state([mk_eq(6u16, "ShockCry", "warcry", 3u8, [], [])])
+    let (out_ill, res_ill) = optimize_secondary_skill_supports(st_ill, stg, db, ctx, { st =>
+        if contains_str(st.skills[0].supports.view_of(), "ShockAmp") {
+            return mk_sim(false, 1i32, 3.0, 0i32)
+        }
+        mk_sim(false, 2i32, 1.0, 0i32)
+    })
+    assert(contains_str(out_ill.skills[0].supports.view_of(), "ShockAmp"))
+    assert(res_ill.legality_errors.len() == 1u64)
+
+    // Subcase B: already-full secondary skill (2/2 supports) swaps FillerWeak -> Defy II.
+    let st_full = mk_state([
+        mk_eq(6u16, "ShockCry", "warcry", 3u8, ["FillerWeak", "Efficiency I"], [14u16, 5u16]),
+    ])
+    let (out_full, res_full) = optimize_secondary_skill_supports(st_full, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        for sn in st.skills[0].supports.view_of() {
+            if sn == "Defy II" { obj = obj + 15.0 }
+            else if sn == "Efficiency I" { obj = obj + 6.0 }
+            else if sn == "FillerWeak" { obj = obj + 1.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_full.skills[0].supports.len() == 2u64)
+    assert(contains_str(out_full.skills[0].supports.view_of(), "Defy II"))
+    assert(!contains_str(out_full.skills[0].supports.view_of(), "FillerWeak"))
+    assert(res_full.objective > 20.0)
+}
+
+test "optimize_ascendancy, seed_utility_supports, prune_dead, and post_spirit_util_competition" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let sk_ctx = SkillOptContext {
+        skill_slots_max: 2i32,
+        utility_skill_ids: [6u16],
+        duration_skill_ids: [6u16],
+        shock_ground_skill_ids: [6u16],
+        cdr_utility_skill_ids: [6u16],
+    }
+
+    // 1. seed_utility_supports picks Persistency, ShockAmp (skipping ReflectShock!), and CooldownSup.
+    let (u_ids, u_names) = seed_utility_supports(db, db.skills[6], stg, 200i32, 200i32, 200i32, 3i32, sk_ctx)
+    assert(u_ids.len() == 3u64)
+    assert(contains_str(u_names.view_of(), "Persistency"))
+    assert(contains_str(u_names.view_of(), "ShockAmp"))
+    assert(!contains_str(u_names.view_of(), "ReflectShock"))
+    assert(contains_str(u_names.view_of(), "CooldownSup"))
+
+    // 2. optimize_ascendancy selects stronger subtree and adds granted 0-Spirit skill at Lv<=20 / 0%Q.
+    let st_asc = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    let sub1 = AscSubtree { ascendancy: "Invoker", nodes: [100i32, 101i32], granted_skills: [], required_skill_by_node: [] }
+    let sub2 = AscSubtree { ascendancy: "Acolyte", nodes: [200i32, 201i32], granted_skills: ["AscBuff"], required_skill_by_node: [] }
+    let asc_ctx = AscOptContext { allowed_ascendancies: ["Invoker", "Acolyte"], start_node_ids: [100i32, 200i32] }
+    let (asc_out, _) = optimize_ascendancy(st_asc, stg, db, [sub1, sub2], asc_ctx, { st =>
+        if st.ascendancy == "Acolyte" { return mk_sim(true, 0i32, 12.0, 0i32) }
+        mk_sim(true, 0i32, 4.0, 0i32)
+    })
+    assert(asc_out.ascendancy == "Acolyte")
+    assert(has_skill_named(asc_out.skills.view_of(), "AscBuff"))
+    assert(asc_out.skills[1].quality == 0i32)
+    assert(asc_out.skills[1].gem_lv <= 20i32)
+
+    // 3. prune_dead_zero_spirit_skills drops dead WeakStrike without dropping BossStrike.
+    let st_pr = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 3u8, [], []),
+        mk_eq(2u16, "WeakStrike", "utility", 3u8, [], []),
+    ])
+    let (pr_out, _) = prune_dead_zero_spirit_skills(st_pr, db, [], [], 0i32, { _st =>
+        mk_sim(true, 0i32, 5.0, 0i32)
+    })
+    assert(pr_out.skills.len() == 1u64)
+    assert(pr_out.skills[0].name == "BossStrike")
+
+    // 4. Wave 22l post_spirit_util_competition displaces weaker Spirit gem (Herald) with ShockCry.
+    let st_pu = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 3u8, [], []),
+        mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], []),
+    ])
+    let (pu_out, pu_res) = post_spirit_util_competition(st_pu, stg, db, sk_ctx, { st =>
+        if has_skill_named(st.skills.view_of(), "ShockCry") {
+            return mk_sim(true, 0i32, 10.0, 0i32)
+        }
+        mk_sim(true, 0i32, 5.0, 0i32)
+    })
+    assert(has_skill_named(pu_out.skills.view_of(), "ShockCry"))
+    assert(!has_skill_named(pu_out.skills.view_of(), "Herald of Ice"))
+    assert(pu_res.objective > 9.0)
+}
+
+test "optimize_active_skills pairs distinct boss and clear skills and honors bans" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    stg.banned_clear_skills = ["WeakStrike"]
+    let ctx = SkillOptContext {
+        skill_slots_max: 4i32,
+        eligible_skill_ids: [0u16, 1u16, 2u16],
+        utility_skill_ids: [6u16],
+        duration_skill_ids: [6u16],
+    }
+    let st0 = mk_state([mk_eq(2u16, "WeakStrike", "boss", 3u8, [], [])])
+    let (out_st, out_res) = optimize_active_skills(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if eq.name == "BossStrike" && (eq.weapon_sets_mask & 2u8) != 0u8 { obj = obj + 12.0 }
+            if eq.name == "ClearStrike" && (eq.weapon_sets_mask & 1u8) != 0u8 { obj = obj + 9.0 }
+            if eq.name == "ShockCry" { obj = obj + 3.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_st.primary_boss_skill == "BossStrike")
+    assert(out_st.primary_clear_skill == "ClearStrike")
+    assert(has_skill_named(out_st.skills.view_of(), "ShockCry"))
+    assert(out_res.objective >= 24.0)
+}
+
+test "optimize_spirit repairs over-reservation (Step 0) and drops zero-gain skills (Step D)" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    // Incoming state over-reserves: Herald (30) + Clarity PS (20) + Berserk (60) = 110 > 60.
+    // Step 0 must strip Clarity PS or drop Herald so Spirit becomes legal!
+    let st_over = mk_state([
+        mk_eq(3u16, "Herald of Ice", "herald", 3u8, ["Clarity PS"], [12u16]),
+        mk_eq(4u16, "Berserk", "spirit", 3u8, [], []),
+        mk_eq(5u16, "Ghost Dance", "spirit", 3u8, [], []),
+    ])
+    let ctx = SpiritOptContext {
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [3u16, 4u16, 5u16],
+        persistent_sup_ids: [12u16],
+    }
+    let (out_st, _) = optimize_spirit_and_persistent_supports(st_over, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        for eq in st.skills.view_of() {
+            if eq.name == "Berserk" { obj = obj + 10.0 }
+        }
+        mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), SpiritOptContext { spirit_total_ws1: 60i32, spirit_total_ws2: 60i32 }), 0i32, obj, 0i32)
+    })
+    assert(spirit_legal_for_ctx(db, out_st.skills.view_of(), ctx))
+    assert(has_skill_named(out_st.skills.view_of(), "Berserk"))
+    // Ghost Dance adds 0 objective and isn't CI-protected, so Step D drops it.
+    assert(!has_skill_named(out_st.skills.view_of(), "Ghost Dance"))
+}
+
+test "W8-11: banner role in make_spirit_eq/role_for_utility and is_meta in default Spirit pool" {
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let ctx = SpiritOptContext {
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+    }
+    let banner_sk = mk_skill(0u16, "War Banner", false, false, true, true, false, false, 30.0, 0.0)
+    banner_sk.is_banner = true
+    assert(role_for_utility(banner_sk) == "banner")
+
+    let meta_sk = mk_skill(1u16, "Cast on Shock", false, false, false, false, false, false, 0.0, 0.0)
+    meta_sk.is_meta = true
+    let all1 = mk_all_bits(1u64)
+    let db = mk_db(
+        [banner_sk, meta_sk],
+        [mk_skill_compat(all1.clone()), mk_skill_compat(all1)],
+        [],
+        [],
+        [],
+    )
+    // Empty pool_skill_ids triggers default Spirit pool which must include is_meta.
+    let st0 = mk_state([])
+    let (out_st, _) = optimize_spirit_and_persistent_supports(st0, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if has_skill_named(st.skills.view_of(), "Cast on Shock") {
+            obj = obj + 10.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(out_st.skills.view_of(), "Cast on Shock"))
+}
+
+test "W8-11: fill_persistent_spirit_supports s_gain sustain acceptance and tie-breaker" {
+    let db = build_fixture_db()
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let st0 = mk_state([mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], [])])
+    let ctx = SpiritOptContext {
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        pool_skill_ids: [3u16],
+        persistent_sup_ids: [12u16, 13u16],
+    }
+    let (out_st, out_res) = fill_persistent_spirit_supports(st0, stg, db, ctx, { st =>
+        let r = mk_sim(true, 0i32, 10.0, 0i32)
+        if contains_str(st.skills[0].supports.view_of(), "Clarity PS") {
+            r.boss_timeline.min_mana_pct = 85.0
+        } else if contains_str(st.skills[0].supports.view_of(), "Heavy PS") {
+            r.boss_timeline.min_mana_pct = 55.0
+        }
+        r
+    })
+    assert(contains_str(out_st.skills[0].supports.view_of(), "Clarity PS"))
+    assert(out_res.boss_timeline.min_mana_pct > 80.0)
+}
+
+test "W8-11: accept_secondary_cand preserves min_fun progress when cv == rv" {
+    let cand_fun = mk_sim(false, 2i32, 1.0, 2i32)
+    let ref_obj = mk_sim(false, 2i32, 99.0, 1i32)
+    assert(accept_secondary_cand(cand_fun, ref_obj, false, 2i32))
+    assert(!accept_secondary_cand(ref_obj, cand_fun, false, 2i32))
+    // When min_fun == 0, objective comparison applies as before.
+    assert(!accept_secondary_cand(cand_fun, ref_obj, false, 0i32))
+    assert(accept_secondary_cand(ref_obj, cand_fun, false, 0i32))
+}
+
+test "W8-11: rebalance_lineage_supports enforces attr reqs and dst lineage budget" {
+    let base_db = build_fixture_db()
+    let sups = base_db.supports.clone()
+    let mechs = base_db.support_mech.clone()
+    let scomps = base_db.support_compat.clone()
+    // Make support #16 (StrReqSup) require 150 STR, and add an expensive lineage gem #18.
+    sups[16].req_str = 150u8
+    sups.push(mk_sup(18u16, "ExpensiveLin", 3u8, true, true, 16u16, 1.20, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+    let all19 = mk_all_bits(19u64)
+    let sk_compats: Vec<sebbuild.poe_gems.SkillCompatMeta> = []
+    for _ in 0u64..base_db.skills.len() {
+        sk_compats.push(mk_skill_compat(all19.clone()))
+    }
+    let db = mk_db(base_db.skills.clone(), sk_compats, sups, mechs, scomps)
+    let stg = mk_stage(.Late, 2i32, true, 8i32) // max_sups = 1 so ClearStrike is full and must use Case B swap
+    let ctx = SkillOptContext {
+        avs: 50i32,
+        avd: 50i32,
+        avi: 50i32,
+        max_budget_div: 5.0,
+        lineage_price_by_id: [(18u16, 100.0)],
+    }
+    // StrReqSup (req_str=150 > avs=50) must NOT be swapped onto BossStrike!
+    let st_attr = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 2u8, ["Zarokh's Refrain"], [3u16]),
+        mk_eq(1u16, "ClearStrike", "clear", 1u8, ["StrReqSup"], [16u16]),
+    ])
+    let (out_attr, _) = rebalance_lineage_supports(st_attr, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if contains_str(st.skills[0].supports.view_of(), "StrReqSup") { obj = obj + 50.0 }
+        if contains_str(st.skills[1].supports.view_of(), "Zarokh's Refrain") { obj = obj + 20.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_attr.skills[0].supports.view_of(), "StrReqSup"))
+
+    // Over-budget dst_sup lineage gem #18 must prevent swapping onto ClearStrike's slot.
+    let st_bud = mk_state([
+        mk_eq(0u16, "BossStrike", "boss", 2u8, ["Zarokh's Refrain"], [3u16]),
+        mk_eq(1u16, "ClearStrike", "clear", 1u8, ["ExpensiveLin"], [18u16]),
+    ])
+    let (out_bud, _) = rebalance_lineage_supports(st_bud, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if contains_str(st.skills[1].supports.view_of(), "Zarokh's Refrain") { obj = obj + 50.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_bud.skills[0].supports.view_of(), "Zarokh's Refrain"))
+}
+
+test "W8-11: sup_static_rank folds more_phys_dmg, more_area_dmg, and more_melee_dmg" {
+    let melee_aoe_sk = mk_skill(0u16, "Slam", true, false, true, false, false, false, 0.0, 0.0)
+    let spell_sk = mk_skill(1u16, "Spark", false, true, false, false, false, false, 0.0, 0.0)
+    let base_sup = mk_sup(0u16, "Base", 1u8, false, true, 0u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let boosted = mk_sup(1u16, "Boosted", 1u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    boosted.more_phys_dmg = 1.30
+    boosted.more_area_dmg = 1.25
+    boosted.more_melee_dmg = 1.35
+    let mp = sebbuild.poe_gems.SupportMechParams {}
+
+    let r_base = sup_static_rank(base_sup, mp, .Some(melee_aoe_sk.clone()), true, false, false)
+    let r_boost_ma = sup_static_rank(boosted, mp, .Some(melee_aoe_sk), true, false, false)
+    let r_boost_sp = sup_static_rank(boosted, mp, .Some(spell_sk), true, false, false)
+    // On melee AoE skill: +0.30 + 0.25 + 0.35 = +0.90 over base.
+    assert(std.f64.abs((r_boost_ma - r_base) - 0.90) < 1e-6)
+    // On non-melee non-AoE spell: only more_phys_dmg (+0.30) applies.
+    assert(std.f64.abs((r_boost_sp - r_base) - 0.30) < 1e-6)
+}
+
+test "W8-11: secondary optimizer preserves ailment enablers and bypasses shortlist for Heralds" {
+    let sups: Vec<sebbuild.poe_types.SupportEffect> = []
+    let mechs: Vec<sebbuild.poe_gems.SupportMechParams> = []
+    let scomps: Vec<sebbuild.poe_gems.SupportCompatMeta> = []
+    // Add 15 high-damage filler supports so fast shortlist cap (12) would normally drop low-rank gems.
+    for i in 0u64..15u64 {
+        sups.push(mk_sup(i.to_u16(), "Filler", 1u8, false, true, i.to_u16(), 2.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+        mechs.push(sebbuild.poe_gems.SupportMechParams {})
+        scomps.push(mk_sup_compat())
+    }
+    // 15: low-rank ailment/CC enabler (Shock)
+    sups.push(mk_sup(15u16, "ShockEnabler", 1u8, false, true, 15u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams { more_shock_chance: 0.5 })
+    scomps.push(mk_sup_compat())
+    // 16: low-rank non-ailment gem (only seen when Herald bypasses shortlisting)
+    sups.push(mk_sup(16u16, "PlainUtility", 1u8, false, true, 16u16, 0.90, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
+    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    scomps.push(mk_sup_compat())
+
+    let sk_cry = mk_skill(0u16, "ShockCry", true, false, true, false, false, true, 0.0, 4.0)
+    let sk_her = mk_skill(1u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+    let all17 = mk_all_bits(17u64)
+    let db = mk_db(
+        [sk_cry, sk_her],
+        [mk_skill_compat(all17.clone()), mk_skill_compat(all17)],
+        sups,
+        mechs,
+        scomps,
+    )
+    let stg = mk_stage(.Late, 2i32, false, 8i32) // max_sups = 1
+    let ctx = SkillOptContext { is_fast: true }
+
+    let st_cry = mk_state([mk_eq(0u16, "ShockCry", "warcry", 3u8, [], [])])
+    let (out_cry, _) = optimize_secondary_skill_supports(st_cry, stg, db, ctx, { st =>
+        let obj: f64 = if contains_str(st.skills[0].supports.view_of(), "ShockEnabler") { 50.0 } else { 1.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_cry.skills[0].supports.view_of(), "ShockEnabler"))
+
+    let st_her = mk_state([mk_eq(1u16, "Herald of Ice", "herald", 3u8, [], [])])
+    let (out_her, _) = optimize_secondary_skill_supports(st_her, stg, db, ctx, { st =>
+        let obj: f64 = if contains_str(st.skills[0].supports.view_of(), "PlainUtility") { 50.0 } else { 1.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_her.skills[0].supports.view_of(), "PlainUtility"))
+}
+
+test "W8-11: sorted_skill_id_sig deduplicates Step B swap signatures" {
+    let e0 = mk_eq(3u16, "Herald of Ice", "herald", 3u8, [], [])
+    let e1 = mk_eq(4u16, "Berserk", "spirit", 3u8, [], [])
+    let e2 = mk_eq(5u16, "Ghost Dance", "spirit", 3u8, [], [])
+    let sig_a = sorted_skill_id_sig([e1.clone(), e0.clone(), e2.clone()])
+    let sig_b = sorted_skill_id_sig([e2, e1, e0])
+    assert(sig_a.len() == 3u64)
+    assert(sig_a[0] == 3u16 && sig_a[1] == 4u16 && sig_a[2] == 5u16)
+    assert(sig_seen([sig_a], sig_b.view_of()))
+}
+
+priv fn eval_fangs_high(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult {
+    let obj: f64 = 1.0
+    for eq in st.skills.view_of() {
+        if eq.name == "Fangs of Agnar" { obj = obj + 100.0 }
+        else if eq.name == "Cyclone" { obj = obj + 20.0 }
+        else if eq.name == "Worldcutter" { obj = obj + 30.0 }
+        else if eq.name == "Eviscerate" { obj = obj + 15.0 }
+        else if eq.name == "Infernal Step" { obj = obj + 12.0 }
+    }
+    mk_sim(true, 0i32, obj, 0i32)
+}
+
+test "W9-10: maa_sword Act 1..Chase selects allowed boss and non-empty clear skills" {
+    let sk_fangs = mk_skill(0u16, "Fangs of Agnar", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_cyc = mk_skill(1u16, "Cyclone", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_evisc = mk_skill(2u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_inf = mk_skill(3u16, "Infernal Step", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_wc = mk_skill(4u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let all1 = mk_all_bits(1u64)
+    let sup = mk_sup(0u16, "Filler", 1u8, false, true, 0u16, 1.10, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let db = mk_db(
+        [sk_fangs, sk_cyc, sk_evisc, sk_inf, sk_wc],
+        [
+            mk_skill_compat(all1.clone()),
+            mk_skill_compat(all1.clone()),
+            mk_skill_compat(all1.clone()),
+            mk_skill_compat(all1.clone()),
+            mk_skill_compat(all1),
+        ],
+        [sup],
+        [sebbuild.poe_gems.SupportMechParams {}],
+        [mk_sup_compat()],
+    )
+    let ctx = SkillOptContext {
+        skill_slots_max: 4i32,
+        eligible_skill_ids: [0u16, 1u16, 2u16, 3u16, 4u16],
+        is_fast: true,
+    }
+
+    // Incoming bad state: only Fangs of Agnar with empty primary_clear_skill.
+    let st_init = sebbuild.poe_types.BuildState {
+        build_id: "maa_sword",
+        stage_num: 1i32,
+        stage_name: "Act 1",
+        char_lv: 16i32,
+        class_name: "Duelist",
+        ascendancy: "Duelist1",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills: [mk_eq(0u16, "Fangs of Agnar", "boss", 3u8, [], [])],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Fangs of Agnar",
+        primary_clear_skill: "",
+    }
+
+    // Act 1: no allowlists, must populate non-empty clear skill and role="both" when solo.
+    let stg1 = mk_stage(.Campaign, 3i32, false, 0i32)
+    stg1.stage_num = 1i32
+    let (out1, _) = optimize_active_skills(st_init, stg1, db, ctx, eval_fangs_high)
+    assert(out1.primary_boss_skill.len() > 0u64)
+    assert(out1.primary_clear_skill.len() > 0u64)
+    if out1.primary_boss_skill == out1.primary_clear_skill {
+        assert(out1.skills[0].role == "both")
+    }
+
+    // Act 2..Mid (stages 2..8): allowed_clear_skills = ["Cyclone"] (disallows Fangs of Agnar as clear).
+    for snum in 2i32..9i32 {
+        let stg = mk_stage(if snum <= 6i32 { .Campaign } else { .Mid }, 4i32, false, 6i32)
+        stg.stage_num = snum
+        stg.allowed_clear_skills = ["Cyclone"]
+        let (out_s, _) = optimize_active_skills(st_init, stg, db, ctx, eval_fangs_high)
+        assert(out_s.primary_clear_skill == "Cyclone")
+        assert(has_skill_named(out_s.skills.view_of(), "Cyclone"))
+        assert(out_s.primary_boss_skill.len() > 0u64)
+        if out_s.primary_boss_skill == out_s.primary_clear_skill {
+            assert(out_s.skills[0].role == "both")
+        }
+    }
+
+    // Late & Chase (stages 9..10): disjoint boss/clear allowlists.
+    for snum in 9i32..11i32 {
+        let stg = mk_stage(if snum == 9i32 { .Late } else { .Chase }, 6i32, true, 8i32)
+        stg.stage_num = snum
+        stg.allowed_boss_skills = ["Worldcutter"]
+        stg.allowed_clear_skills = ["Eviscerate", "Infernal Step"]
+        let (out_e, _) = optimize_active_skills(st_init, stg, db, ctx, eval_fangs_high)
+        assert(out_e.primary_boss_skill == "Worldcutter")
+        assert(out_e.primary_clear_skill == "Eviscerate" || out_e.primary_clear_skill == "Infernal Step")
+    }
+}
+
+test "W9-10: paid_asc_count and optimize_ascendancy upgrade Duelist1 4 -> 6 -> 8 pts" {
+    let db = build_fixture_db()
+    // Duelist1 real node IDs from poe2db_tree_1.0_us.json:
+    //   start: 62386 (Master at Arms)
+    //   paid:  45394, 30726, 27144, 34566 (4 pts); + 34463, 50042 (6 pts); + 42459, 635 (8 pts)
+    //   MC option (0 pts): 49874 (Karui Artefacts)
+    //   isFree (0 pts): 8478 (Weapon Mastery: Malice)
+    let n4: Vec<i32> = [62386i32, 45394i32, 30726i32, 27144i32, 34566i32, 49874i32]
+    let n6: Vec<i32> = [45394i32, 30726i32, 27144i32, 34566i32, 49874i32, 34463i32, 50042i32, 8478i32]
+    let n8: Vec<i32> = [45394i32, 30726i32, 27144i32, 34566i32, 49874i32, 34463i32, 50042i32, 8478i32, 42459i32, 635i32]
+    let n6_dup: Vec<i32> = [45394i32, 45394i32, 30726i32, 27144i32, 34566i32, 49874i32, 34463i32, 50042i32, 8478i32]
+
+    assert(paid_asc_count(n4.view_of(), [62386i32]) == 4i32)
+    assert(paid_asc_count(n6.view_of(), [62386i32]) == 6i32)
+    assert(paid_asc_count(n6_dup.view_of(), [62386i32]) == 6i32)
+    assert(paid_asc_count(n8.view_of(), [62386i32]) == 8i32)
+    // Also works when caller passes empty start_node_ids (uses datamined start/free/MC table).
+    assert(paid_asc_count(n4.view_of(), []) == 4i32)
+
+    let sub4 = AscSubtree { ascendancy: "Duelist1", nodes: n4.clone(), granted_skills: [], required_skill_by_node: [] }
+    let sub6 = AscSubtree { ascendancy: "Duelist1", nodes: n6.clone(), granted_skills: [], required_skill_by_node: [] }
+    let sub8 = AscSubtree { ascendancy: "Duelist1", nodes: n8.clone(), granted_skills: [], required_skill_by_node: [] }
+
+    // Act 5 (4 pts) -> Act 6 (6 pts, respec locked = 0, prev includes start 62386 while sub6 omits it).
+    let st5 = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st5.class_name = "Duelist"
+    st5.ascendancy = "Duelist1"
+    st5.asc_nodes = n4.clone()
+    let stg6 = mk_stage(.Campaign, 5i32, false, 6i32)
+    stg6.stage_num = 6i32
+    stg6.max_respec_from_prev = .Some(0i32)
+    let ctx6 = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        prev_ascendancy: "Duelist1",
+        prev_asc_nodes: n4,
+        has_prev: true,
+        max_subtrees_fast: 1i32,
+    }
+    // Eval gives LOWER objective to 6/8-pt subtrees to prove optimize_ascendancy strictly prefers full asc_pts.
+    let (out6, _) = optimize_ascendancy(st5, stg6, db, [sub4, sub6.clone()], ctx6, { st =>
+        let pts = paid_asc_count(st.asc_nodes.view_of(), [62386i32])
+        mk_sim(true, 0i32, 20.0 - pts.to_f64(), 0i32)
+    })
+    assert(out6.ascendancy == "Duelist1")
+    assert(paid_asc_count(out6.asc_nodes.view_of(), [62386i32]) == 6i32)
+
+    // Act 6 (6 pts) -> Early/Late/Chase (8 pts, max_subtrees_fast = 1 with sub6 before sub8).
+    let stg8 = mk_stage(.Late, 6i32, true, 8i32)
+    stg8.stage_num = 9i32
+    stg8.max_respec_from_prev = .None
+    let ctx8 = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        prev_ascendancy: "Duelist1",
+        prev_asc_nodes: n6,
+        has_prev: true,
+        max_subtrees_fast: 1i32,
+    }
+    let (out8, _) = optimize_ascendancy(out6, stg8, db, [sub6, sub8], ctx8, { st =>
+        let pts = paid_asc_count(st.asc_nodes.view_of(), [62386i32])
+        mk_sim(true, 0i32, 20.0 - pts.to_f64(), 0i32)
+    })
+    assert(out8.ascendancy == "Duelist1")
+    assert(paid_asc_count(out8.asc_nodes.view_of(), [62386i32]) == 8i32)
+}
+
+test "W11-11: clone_build_state preserves lucid_dreaming_color, threads_of_chaos_ele, and assume_surrounded" {
+    let st = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st.lucid_dreaming_color = "purple"
+    st.threads_of_chaos_ele = "cold"
+    st.assume_surrounded = true
+
+    let cloned = clone_build_state(st)
+    assert(cloned.lucid_dreaming_color == "purple")
+    assert(cloned.threads_of_chaos_ele == "cold")
+    assert(cloned.assume_surrounded == true)
+}
+
+test "W12-16: clone_build_state_with preserves asc_choices and optimize_ascendancy enumerates mutually exclusive Formative Years variants" {
+    // 1. clone_build_state_with (and clone_build_state) preserves asc_choices.
+    let st_c = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st_c.asc_choices = [(30726i32, 49529i32), (635i32, 19993i32)]
+    let cl_with = clone_build_state_with(
+        st_c, "Duelist1", [62386i32, 30726i32], st_c.skills.view_of(),
+        "BossStrike", "ClearStrike",
+    )
+    assert(cl_with.asc_choices.len() == 2u64)
+    assert(cl_with.asc_choices[0].0 == 30726i32 && cl_with.asc_choices[0].1 == 49529i32)
+    assert(cl_with.asc_choices[1].0 == 635i32 && cl_with.asc_choices[1].1 == 19993i32)
+    let cl_same = clone_build_state(st_c)
+    assert(cl_same.asc_choices.len() == 2u64)
+    assert(cl_same.asc_choices[0].1 == 49529i32)
+
+    // 2. Fixture DB including all three Formative Years mutually exclusive skills (0-Spirit).
+    let sk_bb = mk_skill(0u16, "Blades of the Blackguard", true, false, false, false, false, false, 0.0, 0.5)
+    let sk_ba = mk_skill(1u16, "Blood of the Arena", false, false, false, false, false, false, 0.0, 0.0)
+    let sk_sd = mk_skill(2u16, "Sand of the Dunes", true, false, false, false, false, false, 0.0, 0.0)
+    let sk_fsh = mk_skill(3u16, "Fire Spell on Hit", false, true, false, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db_fy = mk_db(
+        [sk_bb, sk_ba, sk_sd, sk_fsh],
+        [c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+
+    // Start with stale Blades of the Blackguard (granted_by_asc=true) to confirm switching drops it.
+    let stale_bb = sebbuild.poe_types.EquippedSkill {
+        name: "Blades of the Blackguard",
+        skill_id: 0u16,
+        gem_lv: 18i32,
+        quality: 0i32,
+        supports: [],
+        support_ids: [],
+        enabled: true,
+        weapon_sets_mask: 3u8,
+        role: "utility",
+        granted_by_item: false,
+        granted_by_asc: true,
+    }
+    let st_fy = mk_state([stale_bb])
+    st_fy.class_name = "Duelist"
+    st_fy.ascendancy = "Duelist1"
+    st_fy.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st_fy.asc_choices = [(30726i32, 19496i32)]
+
+    // Subtree passes ALL three Formative Years skills and tags them under nodes[0] (62386),
+    // mirroring current poe_optimizer/config.blood input.
+    let sub_fy = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 45394i32, 30726i32],
+        granted_skills: ["Blades of the Blackguard", "Blood of the Arena", "Sand of the Dunes"],
+        required_skill_by_node: [
+            (62386i32, "Blades of the Blackguard"),
+            (62386i32, "Blood of the Arena"),
+            (62386i32, "Sand of the Dunes"),
+        ],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+    let seen_variants: Vec<i32> = []
+    let eval_calls: i32 = 0i32
+    let (asc_out, asc_res) = optimize_ascendancy(st_fy, stg, db_fy, [sub_fy], ctx, { st =>
+        let has_bb = has_skill_named(st.skills.view_of(), "Blades of the Blackguard")
+        let has_ba = has_skill_named(st.skills.view_of(), "Blood of the Arena")
+        let has_sd = has_skill_named(st.skills.view_of(), "Sand of the Dunes")
+        let fy_cnt: i32 = (if has_bb { 1i32 } else { 0i32 })
+            + (if has_ba { 1i32 } else { 0i32 })
+            + (if has_sd { 1i32 } else { 0i32 })
+        // NEVER grant multiple mutually exclusive Formative Years skills simultaneously.
+        assert(fy_cnt == 1i32)
+        assert(st.asc_choices.len() == 1u64)
+        assert(st.asc_choices[0].0 == 30726i32)
+        if eval_calls > 0i32 {
+            seen_variants.push(st.asc_choices[0].1)
+        }
+        eval_calls = eval_calls + 1i32
+        let obj: f64 = if has_ba { 30.0 } else if has_sd { 20.0 } else { 10.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_i32(seen_variants.view_of(), 19496i32))
+    assert(contains_i32(seen_variants.view_of(), 49529i32))
+    assert(contains_i32(seen_variants.view_of(), 52303i32))
+    assert(asc_res.objective > 29.0)
+    assert(asc_out.asc_choices.len() == 1u64)
+    assert(asc_out.asc_choices[0].0 == 30726i32 && asc_out.asc_choices[0].1 == 49529i32)
+    assert(has_skill_named(asc_out.skills.view_of(), "Blood of the Arena"))
+    assert(!has_skill_named(asc_out.skills.view_of(), "Blades of the Blackguard"))
+    assert(!has_skill_named(asc_out.skills.view_of(), "Sand of the Dunes"))
+
+    // 3. resolve_required_skill_by_node remaps nodes[0] to actual granting nodes and drops unchosen variants.
+    let remapped = resolve_required_skill_by_node(
+        [62386i32, 45394i32, 30726i32, 635i32, 22541i32],
+        [
+            (62386i32, "Blades of the Blackguard"),
+            (62386i32, "Blood of the Arena"),
+            (62386i32, "Sand of the Dunes"),
+            (62386i32, "Tempest of the Snowy Peaks"),
+            (62386i32, "Forge of the Molten One"),
+            (62386i32, "Fire Spell on Hit"),
+        ],
+        [(30726i32, 49529i32), (635i32, 19993i32)],
+    )
+    assert(remapped.len() == 3u64)
+    assert(remapped[0].0 == 30726i32 && remapped[0].1 == "Blood of the Arena")
+    assert(remapped[1].0 == 635i32 && remapped[1].1 == "Tempest of the Snowy Peaks")
+    assert(remapped[2].0 == 22541i32 && remapped[2].1 == "Fire Spell on Hit")
+
+    // 4. stage.asc_pts == 0 clears asc_choices alongside asc_nodes.
+    let stg0 = mk_stage(.Campaign, 1i32, false, 0i32)
+    let (cleared_out, _) = optimize_ascendancy(asc_out, stg0, db_fy, [], ctx, { _st =>
+        mk_sim(true, 0i32, 1.0, 0i32)
+    })
+    assert(cleared_out.asc_nodes.len() == 0u64)
+    assert(cleared_out.asc_choices.len() == 0u64)
+}
+
+priv fn mk_skill_with_levels(
+    id: u16,
+    name: str,
+    is_attack: bool,
+    is_spirit: bool,
+    is_herald: bool,
+    base_spirit: f64,
+    levels: Vec<sebbuild.poe_types.SkillLevelRow>,
+) -> sebbuild.poe_types.SkillSpec {
+    sebbuild.poe_types.SkillSpec {
+        id,
+        name: name.clone(),
+        name_zh_tw: "",
+        metadata_id: name.clone(),
+        gem_class: "",
+        is_attack,
+        is_spell: false,
+        is_melee: is_attack,
+        is_projectile: false,
+        is_aoe: true,
+        is_spirit,
+        is_triggered: false,
+        is_warcry: false,
+        is_curse: false,
+        is_mark: false,
+        is_herald,
+        is_channelled: false,
+        is_travel: false,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: false,
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.7,
+        cooldown_s: 0.0,
+        base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: levels.clone(),
+    }
+}
+
+priv fn mk_lv_row(gem_lv: i32, req_lv: i32, req_str: i32, req_dex: i32, req_int: i32, spirit_cost: f64) -> sebbuild.poe_types.SkillLevelRow {
+    sebbuild.poe_types.SkillLevelRow {
+        gem_lv,
+        req_lv,
+        req_str,
+        req_dex,
+        req_int,
+        attack_dmg_pct: 100.0,
+        flat_min: 10.0,
+        flat_max: 20.0,
+        mana_cost: 10.0,
+        spirit_cost,
+        crit_chance_pct: 5.0,
+        extra_val: 0.0,
+    }
+}
+
+priv fn mk_item(name: str, base_name: str, slot: sebbuild.poe_types.ItemSlot, unique_lines: Vec<str>) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot,
+        rarity: .Unique,
+        name: name.clone(),
+        base_name: base_name.clone(),
+        unique_lines: unique_lines.clone(),
+    }
+}
+
+test "W16A-05: Herald of Chayula and asc-exclusive skills gated by exact node/variant" {
+    let sk_hc = mk_skill(0u16, "Herald of Chayula", false, false, true, true, true, false, 0.0, 0.0)
+    let sk_itb = mk_skill(1u16, "Into the Breach", false, false, false, true, false, false, 0.0, 0.0)
+    let sk_arch = mk_skill(2u16, "Archon of Chayula", false, false, false, true, false, false, 0.0, 0.0)
+    let sk_botb = mk_skill(3u16, "Blades of the Blackguard", true, false, true, false, false, false, 0.0, 0.5)
+    let sk_hoi = mk_skill(4u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db(
+        [sk_hc, sk_itb, sk_arch, sk_botb, sk_hoi],
+        [c0.clone(), c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+    let stg = mk_stage(.Chase, 6i32, true, 8i32)
+    stg.allow_corrupt_gem_21 = true
+    let sp_ctx = SpiritOptContext {
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        pool_skill_ids: [0u16, 1u16, 2u16, 4u16],
+    }
+
+    // Without node 34817 (Herald of the Dreamer), 50098 (Waking Dream), or 34567 (Archon of Chayula),
+    // none of those skills may be selected or retained from an incoming bad state.
+    let st_no_asc = mk_state([
+        mk_eq(0u16, "Herald of Chayula", "herald", 3u8, [], []),
+    ])
+    st_no_asc.asc_nodes = []
+    let (out_no_asc, _) = optimize_spirit_and_persistent_supports(st_no_asc, stg, db, sp_ctx, { st =>
+        let obj: f64 = 1.0
+        if has_skill_named(st.skills.view_of(), "Herald of Chayula") { obj = obj + 100.0 }
+        if has_skill_named(st.skills.view_of(), "Into the Breach") { obj = obj + 50.0 }
+        if has_skill_named(st.skills.view_of(), "Archon of Chayula") { obj = obj + 40.0 }
+        if has_skill_named(st.skills.view_of(), "Herald of Ice") { obj = obj + 5.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(out_no_asc.skills.view_of(), "Herald of Chayula"))
+    assert(!has_skill_named(out_no_asc.skills.view_of(), "Into the Breach"))
+    assert(!has_skill_named(out_no_asc.skills.view_of(), "Archon of Chayula"))
+    assert(has_skill_named(out_no_asc.skills.view_of(), "Herald of Ice"))
+
+    // Blades of the Blackguard requires BOTH node 30726 AND variant 19496.
+    let sk_ctx = SkillOptContext {}
+    let st_wrong_var = mk_state([])
+    st_wrong_var.asc_nodes = [30726i32]
+    st_wrong_var.asc_choices = [(30726i32, 49529i32)]
+    assert(try_make_equipped_for_state(st_wrong_var, db.skills[3], stg, "utility", 3u8, sk_ctx) is .None)
+    let st_ok_var = mk_state([])
+    st_ok_var.asc_nodes = [30726i32]
+    st_ok_var.asc_choices = [(30726i32, 19496i32)]
+    let botb_opt = try_make_equipped_for_state(st_ok_var, db.skills[3], stg, "utility", 3u8, sk_ctx)
+    assert(botb_opt is .Some(_))
+    if botb_opt is .Some(botb_eq) {
+        assert(botb_eq.granted_by_asc == true)
+        assert(botb_eq.quality == 0i32)
+        assert(botb_eq.gem_lv <= 20i32)
+    }
+
+    // With node 34817 allocated, Herald of Chayula is allowed and locked to granted_by_asc=true, Q=0, Lv<=20.
+    let st_with_34817 = mk_state([])
+    st_with_34817.asc_nodes = [34817i32]
+    let (out_with, _) = optimize_spirit_and_persistent_supports(st_with_34817, stg, db, sp_ctx, { st =>
+        let obj: f64 = 1.0
+        if has_skill_named(st.skills.view_of(), "Herald of Chayula") { obj = obj + 100.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(out_with.skills.view_of(), "Herald of Chayula"))
+    let hc_eq = out_with.skills[0]
+    assert(hc_eq.name == "Herald of Chayula")
+    assert(hc_eq.granted_by_asc == true)
+    assert(hc_eq.quality == 0i32)
+    assert(hc_eq.gem_lv <= 20i32)
+}
+
+test "W16A-05: never fabricate nonexistent Lv-1 War Banner, Attrition, Defiance Banner, or Jagged Edge" {
+    let sk_wb = mk_skill_with_levels(0u16, "War Banner", false, true, false, 30.0, [
+        mk_lv_row(4i32, 10i32, 13i32, 13i32, 0i32, 30.0),
+        mk_lv_row(20i32, 90i32, 86i32, 86i32, 0i32, 30.0),
+    ])
+    sk_wb.is_banner = true
+    let sk_att = mk_skill_with_levels(1u16, "Attrition", false, true, false, 30.0, [
+        mk_lv_row(4i32, 10i32, 13i32, 13i32, 0i32, 30.0),
+    ])
+    let sk_db = mk_skill_with_levels(2u16, "Defiance Banner", false, true, false, 30.0, [
+        mk_lv_row(8i32, 26i32, 28i32, 28i32, 0i32, 30.0),
+    ])
+    sk_db.is_banner = true
+    let sk_je = mk_skill_with_levels(3u16, "Jagged Edge", false, true, false, 30.0, [
+        mk_lv_row(4i32, 10i32, 0i32, 13i32, 13i32, 30.0),
+    ])
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db(
+        [sk_wb, sk_att, sk_db, sk_je],
+        [c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+    let stg_low = mk_stage(.Campaign, 3i32, false, 0i32)
+    stg_low.char_lv = 8i32
+
+    // Below minimum char level (Lv 8 < 10 / 26): all four must return 0 (unavailable), never 1.
+    for i in 0u64..4u64 {
+        assert(max_attr_fitting_gem_lv(db.skills[i], stg_low, 100i32, 100i32, 100i32, false, false) == 0i32)
+    }
+
+    // Above char level (Lv 30) but below minimum attribute requirements (STR=10, DEX=10, INT=10):
+    // all four must still return 0 (unavailable), never 1, and never be added to Spirit bar.
+    let stg_mid = mk_stage(.Campaign, 3i32, false, 0i32)
+    stg_mid.char_lv = 30i32
+    let sp_low_attr = SpiritOptContext {
+        avs: 10i32,
+        avd: 10i32,
+        avi: 10i32,
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        pool_skill_ids: [0u16, 1u16, 2u16, 3u16],
+    }
+    let st0 = mk_state([])
+    for i in 0u64..4u64 {
+        assert(max_attr_fitting_gem_lv(db.skills[i], stg_mid, 10i32, 10i32, 10i32, false, false) == 0i32)
+        assert(try_make_spirit_eq_for_state(st0, db.skills[i], stg_mid, 3u8, sp_low_attr) is .None)
+    }
+    let (out_none, _) = optimize_spirit_and_persistent_supports(st0, stg_mid, db, sp_low_attr, { st =>
+        mk_sim(true, 0i32, 1.0 + st.skills.len().to_f64() * 10.0, 0i32)
+    })
+    assert(out_none.skills.len() == 0u64)
+
+    // When attributes meet minimum real rows (STR=30, DEX=30, INT=15, char_lv=30), exact min rows fit!
+    assert(max_attr_fitting_gem_lv(db.skills[0], stg_mid, 30i32, 30i32, 15i32, false, false) == 4i32)
+    assert(max_attr_fitting_gem_lv(db.skills[1], stg_mid, 30i32, 30i32, 15i32, false, false) == 4i32)
+    assert(max_attr_fitting_gem_lv(db.skills[2], stg_mid, 30i32, 30i32, 15i32, false, false) == 8i32)
+    assert(max_attr_fitting_gem_lv(db.skills[3], stg_mid, 30i32, 30i32, 15i32, false, false) == 4i32)
+}
+
+test "W16A-05: Fangs of Agnar and Infernal Step require Agnar / Oro's Sacrifice at exact level and 0%Q" {
+    let sk_fangs = mk_skill(0u16, "Fangs of Agnar", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_inf = mk_skill(1u16, "Infernal Step", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_cyc = mk_skill(2u16, "Cyclone", true, false, true, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_fangs, sk_inf, sk_cyc], [c0.clone(), c0.clone(), c0], [], [], [])
+
+    let stg = mk_stage(.Chase, 6i32, true, 8i32)
+    stg.allow_corrupt_gem_21 = true
+    let ctx = SkillOptContext {
+        skill_slots_max: 4i32,
+        eligible_skill_ids: [0u16, 1u16, 2u16],
+        is_fast: true,
+    }
+
+    // Without Agnar or Oro's Sacrifice, neither skill may be selected even with huge eval bonus.
+    let st_bare = mk_state([])
+    let (out_bare, _) = optimize_active_skills(st_bare, stg, db, ctx, { st =>
+        let obj: f64 = 1.0
+        if has_skill_named(st.skills.view_of(), "Fangs of Agnar") { obj = obj + 500.0 }
+        if has_skill_named(st.skills.view_of(), "Infernal Step") { obj = obj + 400.0 }
+        if has_skill_named(st.skills.view_of(), "Cyclone") { obj = obj + 10.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(out_bare.skills.view_of(), "Fangs of Agnar"))
+    assert(!has_skill_named(out_bare.skills.view_of(), "Infernal Step"))
+    assert(has_skill_named(out_bare.skills.view_of(), "Cyclone"))
+
+    // With Agnar on Weapon1 -> Fangs of Agnar granted at exact Lv 3, Q=0, granted_by_item=true (WS1 only).
+    let st_agnar = mk_state([])
+    st_agnar.items = [mk_item("Agnar", "Vampiric Longsword", .Weapon1, ["Grants Skill: Level 3 Fangs of Agnar"])]
+    assert(try_make_equipped_for_state(st_agnar, db.skills[0], stg, "both", 2u8, ctx) is .None)
+    assert(try_make_equipped_for_state(st_agnar, db.skills[0], stg, "both", 3u8, ctx) is .None)
+    let foa_opt = try_make_equipped_for_state(st_agnar, db.skills[0], stg, "both", 1u8, ctx)
+    assert(foa_opt is .Some(_))
+    if foa_opt is .Some(foa_eq) {
+        assert(foa_eq.granted_by_item == true)
+        assert(foa_eq.gem_lv == 3i32)
+        assert(foa_eq.quality == 0i32)
+    }
+
+    // With Oro's Sacrifice on Weapon2 -> Infernal Step granted at exact Lv 13, Q=0, granted_by_item=true (WS2 only).
+    let st_oro = mk_state([])
+    st_oro.items = [mk_item("Oro's Sacrifice", "Twilight Longsword", .Weapon2, ["Grants Skill: Level 13 Infernal Step"])]
+    assert(try_make_equipped_for_state(st_oro, db.skills[1], stg, "both", 1u8, ctx) is .None)
+    let inf_opt = try_make_equipped_for_state(st_oro, db.skills[1], stg, "both", 2u8, ctx)
+    assert(inf_opt is .Some(_))
+    if inf_opt is .Some(inf_eq) {
+        assert(inf_eq.granted_by_item == true)
+        assert(inf_eq.gem_lv == 13i32)
+        assert(inf_eq.quality == 0i32)
+    }
+}
+
+test "W16A-05: Formative Years breaks objective ties away from dead Slam-only Blades of the Blackguard on Strike builds" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_bb = mk_skill(1u16, "Blades of the Blackguard", true, false, false, false, false, false, 0.0, 0.5)
+    let sk_ba = mk_skill(2u16, "Blood of the Arena", false, false, false, false, false, false, 0.0, 0.0)
+    let sk_sd = mk_skill(3u16, "Sand of the Dunes", true, false, false, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc, sk_bb, sk_ba, sk_sd], [c0.clone(), c0.clone(), c0.clone(), c0], [], [], [])
+
+    let st = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st.class_name = "Duelist"
+    st.ascendancy = "Duelist1"
+    st.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st.asc_choices = [(30726i32, 19496i32)]
+    st.primary_boss_skill = "Worldcutter"
+    st.primary_clear_skill = "Worldcutter"
+
+    let sub = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 45394i32, 30726i32],
+        granted_skills: ["Blades of the Blackguard", "Blood of the Arena", "Sand of the Dunes"],
+        required_skill_by_node: [
+            (62386i32, "Blades of the Blackguard"),
+            (62386i32, "Blood of the Arena"),
+            (62386i32, "Sand of the Dunes"),
+        ],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+    let (out_st, _) = optimize_ascendancy(st, stg, db, [sub], ctx, { _st =>
+        mk_sim(true, 0i32, 10.0, 0i32)
+    })
+    assert(out_st.asc_choices.len() == 1u64)
+    assert(out_st.asc_choices[0].0 == 30726i32)
+    assert(out_st.asc_choices[0].1 != 19496i32)
+    assert(!has_skill_named(out_st.skills.view_of(), "Blades of the Blackguard"))
+}
+
+test "W17A-12: Dagger Stab locked to Q=0 and auto-level <= 20; Into the Breach auto-levels with char_lv" {
+    let default_names: Vec<str> = [
+        "Dagger Stab", "Sword Slash", "Mace Strike", "Quarterstaff Strike", "Spear Stab",
+        "Bow Shot", "Crossbow Shot", "Flail Strike", "Axe Slash", "Claw Stab", "Spear Throw", "Parry",
+    ]
+    for nm in default_names.view_of() {
+        assert(is_default_weapon_attack_name(nm))
+    }
+    assert(is_default_weapon_attack_name("  dagger stab "))
+    for nm in ["Staff Strike", "Wand Shot", "Sceptre Strike"] { assert !is_default_weapon_attack_name(nm) }
+    assert skill_slots_used([sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", enabled: true }, sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", enabled: true }]) == 1i32
+    assert(!is_default_weapon_attack_name("Cyclone"))
+
+    let sk_ds = mk_skill_with_levels(0u16, "Dagger Stab", true, false, false, 0.0, [
+        mk_lv_row(1i32, 1i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(14i32, 58i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(18i32, 78i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(20i32, 90i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(21i32, 90i32, 0i32, 0i32, 0i32, 0.0),
+    ])
+    let sk_itb = mk_skill_with_levels(1u16, "Into the Breach", false, false, false, 0.0, [
+        mk_lv_row(1i32, 1i32, 0i32, 0i32, 0i32, 0.0),
+        mk_lv_row(10i32, 36i32, 90i32, 90i32, 90i32, 0.0),
+        mk_lv_row(16i32, 66i32, 150i32, 150i32, 150i32, 0.0),
+        mk_lv_row(20i32, 90i32, 200i32, 200i32, 200i32, 0.0),
+        mk_lv_row(21i32, 90i32, 200i32, 200i32, 200i32, 0.0),
+    ])
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_ds, sk_itb], [c0.clone(), c0], [], [], [])
+
+    let stg_95 = mk_stage(.Chase, 6i32, true, 4i32)
+    stg_95.char_lv = 95i32
+    stg_95.allow_corrupt_gem_21 = true
+
+    let stg_60 = mk_stage(.Campaign, 4i32, false, 4i32)
+    stg_60.char_lv = 60i32
+
+    let stg_70 = mk_stage(.Early, 4i32, false, 4i32)
+    stg_70.char_lv = 70i32
+
+    let ctx = SkillOptContext { avs: 10i32, avd: 10i32, avi: 10i32 }
+    let sp_ctx = SpiritOptContext { avs: 10i32, avd: 10i32, avi: 10i32, spirit_total_ws1: 100i32, spirit_total_ws2: 100i32 }
+
+    let st_base = mk_state([])
+    st_base.asc_nodes = [50098i32]
+
+    // Dagger Stab: even with allow_corrupt_gem_21=true and Chase tier, Q==0 and gem_lv<=20.
+    let ds_eq_opt = try_make_equipped_for_state(st_base, db.skills[0], stg_95, "both", 3u8, ctx)
+    assert(ds_eq_opt is .Some(_))
+    if ds_eq_opt is .Some(ds_eq) {
+        assert(ds_eq.gem_lv == 20i32)
+        assert(ds_eq.quality == 0i32)
+    }
+    let ds_sp_opt = try_make_spirit_eq_for_state(st_base, db.skills[0], stg_95, 3u8, sp_ctx)
+    assert(ds_sp_opt is .Some(_))
+    if ds_sp_opt is .Some(ds_sp) {
+        assert(ds_sp.gem_lv == 20i32)
+        assert(ds_sp.quality == 0i32)
+    }
+
+    // Into the Breach auto-levels by char_lv (ignoring high attrs and corrupted 21 row).
+    assert(auto_granted_level_for_char_lv(db.skills[1], 60i32) == 10i32)
+    assert(auto_granted_level_for_char_lv(db.skills[1], 70i32) == 16i32)
+    assert(auto_granted_level_for_char_lv(db.skills[1], 95i32) == 20i32)
+
+    let itb_eq_opt = try_make_equipped_for_state(st_base, db.skills[1], stg_70, "utility", 3u8, ctx)
+    assert(itb_eq_opt is .Some(_))
+    if itb_eq_opt is .Some(itb_eq) {
+        assert(itb_eq.granted_by_asc == true)
+        assert(itb_eq.gem_lv == 16i32)
+        assert(itb_eq.quality == 0i32)
+    }
+
+    // optimize_ascendancy normalizes stale Dagger Stab (Lv21 Q20 -> Lv14 Q0) and grants Into the Breach at Lv10 Q0.
+    let stale_ds = mk_eq(0u16, "Dagger Stab", "both", 3u8, [], [])
+    stale_ds.gem_lv = 21i32
+    stale_ds.quality = 20i32
+    let st_asc = mk_state([stale_ds])
+    st_asc.class_name = "Monk"
+    st_asc.ascendancy = "Monk3"
+    st_asc.asc_nodes = []
+    let sub = AscSubtree {
+        ascendancy: "Monk3",
+        nodes: [50098i32],
+        granted_skills: ["Into the Breach"],
+        required_skill_by_node: [(50098i32, "Into the Breach")],
+    }
+    let asc_ctx = AscOptContext {
+        allowed_ascendancies: ["Monk3"],
+        start_node_ids: [],
+        max_subtrees_fast: 8i32,
+    }
+    let (out_asc, _) = optimize_ascendancy(st_asc, stg_60, db, [sub.clone()], asc_ctx, { _st =>
+        mk_sim(true, 0i32, 10.0, 0i32)
+    })
+    assert(out_asc.skills.len() == 2u64)
+    assert(out_asc.skills[0].name == "Dagger Stab")
+    assert(out_asc.skills[0].gem_lv == 14i32)
+    assert(out_asc.skills[0].quality == 0i32)
+    assert(out_asc.skills[1].name == "Into the Breach")
+    assert(out_asc.skills[1].granted_by_asc == true)
+    assert(out_asc.skills[1].gem_lv == 10i32)
+    assert(out_asc.skills[1].quality == 0i32)
+
+    // Existing stale Into the Breach (Lv21 Q20) is also re-leveled to char_lv=70 (Lv16 Q0).
+    let stale_itb = mk_eq(1u16, "Into the Breach", "utility", 3u8, [], [])
+    stale_itb.gem_lv = 21i32
+    stale_itb.quality = 20i32
+    stale_itb.granted_by_asc = true
+    let st_asc2 = mk_state([stale_itb])
+    st_asc2.class_name = "Monk"
+    st_asc2.ascendancy = "Monk3"
+    st_asc2.asc_nodes = []
+    let (out_asc2, _) = optimize_ascendancy(st_asc2, stg_70, db, [sub], asc_ctx, { _st =>
+        mk_sim(true, 0i32, 10.0, 0i32)
+    })
+    assert(out_asc2.skills.len() == 1u64)
+    assert(out_asc2.skills[0].name == "Into the Breach")
+    assert(out_asc2.skills[0].granted_by_asc == true)
+    assert(out_asc2.skills[0].gem_lv == 16i32)
+    assert(out_asc2.skills[0].quality == 0i32)
+}
+
+test "W17A-12: Formative Years never picks dead Slam-only Blades of the Blackguard on Strike builds even with higher noisy objective" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_bb = mk_skill(1u16, "Blades of the Blackguard", true, false, false, false, false, false, 0.0, 0.5)
+    let sk_ba = mk_skill(2u16, "Blood of the Arena", false, false, false, false, false, false, 0.0, 0.0)
+    let sk_sd = mk_skill(3u16, "Sand of the Dunes", true, false, false, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc, sk_bb, sk_ba, sk_sd], [c0.clone(), c0.clone(), c0.clone(), c0], [], [], [])
+
+    let st = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st.class_name = "Duelist"
+    st.ascendancy = "Duelist1"
+    st.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st.asc_choices = [(30726i32, 19496i32)]
+    st.primary_boss_skill = "Worldcutter"
+    st.primary_clear_skill = "Worldcutter"
+
+    let sub = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 45394i32, 30726i32],
+        granted_skills: ["Blades of the Blackguard", "Blood of the Arena", "Sand of the Dunes"],
+        required_skill_by_node: [
+            (62386i32, "Blades of the Blackguard"),
+            (62386i32, "Blood of the Arena"),
+            (62386i32, "Sand of the Dunes"),
+        ],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+    let (out_st, _) = optimize_ascendancy(st, stg, db, [sub], ctx, { s =>
+        let obj: f64 = if has_skill_named(s.skills.view_of(), "Blades of the Blackguard") {
+            150.0
+        } else if has_skill_named(s.skills.view_of(), "Sand of the Dunes") {
+            100.5
+        } else {
+            100.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_st.asc_choices.len() == 1u64)
+    assert(out_st.asc_choices[0].0 == 30726i32)
+    assert(out_st.asc_choices[0].1 == 52303i32)
+    assert(!has_skill_named(out_st.skills.view_of(), "Blades of the Blackguard"))
+    assert(has_skill_named(out_st.skills.view_of(), "Sand of the Dunes"))
+}
+
+// ---------------------------------------------------------------------------
+// W19A-13 regression tests
+// ---------------------------------------------------------------------------
+
+test "W19A-13: obsolete PoE2 0.x curses are excluded and replaced by Elemental Weakness" {
+    assert(is_obsolete_skill_1_0("Flammability"))
+    assert(is_obsolete_skill_1_0("Hypothermia"))
+    assert(is_obsolete_skill_1_0("Conductivity"))
+    assert(!is_obsolete_skill_1_0("Elemental Weakness"))
+    assert(obsolete_skill_replacement_1_0("Flammability") == "Elemental Weakness")
+    assert(obsolete_skill_replacement_1_0("Hypothermia") == "Elemental Weakness")
+    assert(obsolete_skill_replacement_1_0("Conductivity") == "Elemental Weakness")
+    assert(obsolete_skill_replacement_1_0("Elemental Weakness") == "")
+
+    let sk_ev = mk_skill(0u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_fl = mk_skill(1u16, "Flammability", false, true, true, false, false, false, 0.0, 0.0)
+    sk_fl.is_curse = true
+    let sk_hy = mk_skill(2u16, "Hypothermia", false, true, true, false, false, false, 0.0, 0.0)
+    sk_hy.is_curse = true
+    let sk_co = mk_skill(3u16, "Conductivity", false, true, true, false, false, false, 0.0, 0.0)
+    sk_co.is_curse = true
+    let sk_ew = mk_skill(4u16, "Elemental Weakness", false, true, true, false, false, false, 0.0, 0.0)
+    sk_ew.is_curse = true
+    sk_ew.levels = [sebbuild.poe_types.SkillLevelRow {
+        gem_lv: 7i32,
+        req_lv: 22i32,
+        req_str: 0i32,
+        req_dex: 0i32,
+        req_int: 41i32,
+        attack_dmg_pct: 0.0,
+        flat_min: 0.0,
+        flat_max: 0.0,
+        mana_cost: 76.0,
+        spirit_cost: 0.0,
+        crit_chance_pct: 0.0,
+        extra_val: 0.0,
+    }]
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db(
+        [sk_ev, sk_fl, sk_hy, sk_co, sk_ew],
+        [c0.clone(), c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+
+    let st = mk_state([mk_eq(0u16, "Eviscerate", "both", 3u8, [], [])])
+    st.primary_boss_skill = "Eviscerate"
+    st.primary_clear_skill = "Eviscerate"
+    assert(!resolve_skill_provenance(st, "Flammability", 3u8).0)
+    assert(!resolve_skill_provenance(st, "Hypothermia", 3u8).0)
+    assert(!resolve_skill_provenance(st, "Conductivity", 3u8).0)
+    assert(resolve_skill_provenance(st, "Elemental Weakness", 3u8).0)
+
+    // At char_lv 95, all 3 obsolete curses sanitize to a single Elemental Weakness ID (4).
+    let san_hi = sanitize_utility_skill_ids(db, [1u16, 2u16, 3u16], 95i32)
+    assert(san_hi.len() == 1u64 && san_hi[0] == 4u16)
+    // Below Elemental Weakness min req_lv 22, nothing is emitted.
+    let san_lo = sanitize_utility_skill_ids(db, [1u16, 2u16, 3u16], 20i32)
+    assert(san_lo.len() == 0u64)
+
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 9i32,
+        is_fast: false,
+        eligible_skill_ids: [0u16, 1u16, 2u16, 3u16, 4u16],
+        utility_skill_ids: [1u16, 2u16, 3u16],
+    }
+    let (act_st, _) = optimize_active_skills(st, stg, db, ctx.clone(), { s =>
+        let obj: f64 = 100.0
+        if has_skill_named(s.skills.view_of(), "Flammability") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Hypothermia") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Conductivity") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Elemental Weakness") { obj = 120.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(act_st.skills.view_of(), "Flammability"))
+    assert(!has_skill_named(act_st.skills.view_of(), "Hypothermia"))
+    assert(!has_skill_named(act_st.skills.view_of(), "Conductivity"))
+    assert(has_skill_named(act_st.skills.view_of(), "Elemental Weakness"))
+
+    let (post_st, _) = post_spirit_util_competition(st, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        if has_skill_named(s.skills.view_of(), "Flammability") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Hypothermia") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Conductivity") { obj = 500.0 }
+        else if has_skill_named(s.skills.view_of(), "Elemental Weakness") { obj = 120.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(post_st.skills.view_of(), "Flammability"))
+    assert(!has_skill_named(post_st.skills.view_of(), "Hypothermia"))
+    assert(!has_skill_named(post_st.skills.view_of(), "Conductivity"))
+    assert(has_skill_named(post_st.skills.view_of(), "Elemental Weakness"))
+}
+
+test "W19A-13: Formative Years 30726 -> 49529 preserves Blood of the Arena through active and spirit optimization" {
+    let sk_ev = mk_skill(0u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_ba = mk_skill(1u16, "Blood of the Arena", false, false, false, true, false, false, 0.0, 0.0)
+    let sk_bb = mk_skill(2u16, "Blades of the Blackguard", true, false, false, false, false, false, 0.0, 0.5)
+    let sk_hoa = mk_skill(3u16, "Herald of Ash", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_wd = mk_skill(4u16, "Wind Dancer", false, false, true, true, false, false, 30.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db(
+        [sk_ev, sk_ba, sk_bb, sk_hoa, sk_wd],
+        [c0.clone(), c0.clone(), c0.clone(), c0.clone(), c0],
+        [], [], [],
+    )
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+
+    // 1. Reconcile restores missing Blood of the Arena and drops stale Blades of the Blackguard.
+    let stale_bb = mk_eq(2u16, "Blades of the Blackguard", "utility", 3u8, [], [])
+    stale_bb.granted_by_asc = true
+    let st_miss = mk_state([
+        mk_eq(0u16, "Eviscerate", "both", 3u8, [], []),
+        stale_bb,
+    ])
+    st_miss.class_name = "Duelist"
+    st_miss.ascendancy = "Duelist1"
+    st_miss.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st_miss.asc_choices = [(30726i32, 49529i32)]
+    st_miss.primary_boss_skill = "Eviscerate"
+    st_miss.primary_clear_skill = "Eviscerate"
+
+    let rec1 = reconcile_asc_granted_skills(st_miss, stg, db)
+    assert(has_skill_named(rec1.skills.view_of(), "Blood of the Arena"))
+    assert(!has_skill_named(rec1.skills.view_of(), "Blades of the Blackguard"))
+    let ba_idx: u64 = 0u64
+    let found_ba = false
+    for i in 0u64..rec1.skills.len() {
+        if rec1.skills[i].name == "Blood of the Arena" {
+            ba_idx = i
+            found_ba = true
+        }
+    }
+    assert(found_ba)
+    assert(rec1.skills[ba_idx].granted_by_asc == true)
+    assert(rec1.skills[ba_idx].enabled == true)
+    assert(rec1.skills[ba_idx].quality == 0i32)
+
+    // Idempotent second call.
+    let rec2 = reconcile_asc_granted_skills(rec1, stg, db)
+    assert(rec2.skills.len() == rec1.skills.len())
+    assert(has_skill_named(rec2.skills.view_of(), "Blood of the Arena"))
+
+    // 2. optimize_active_skills preserves Blood of the Arena even when paid skill slots are tight.
+    let st_tight = mk_state([
+        mk_eq(0u16, "Eviscerate", "both", 3u8, [], []),
+        mk_eq(3u16, "Herald of Ash", "herald", 3u8, [], []),
+        mk_eq(1u16, "Blood of the Arena", "spirit", 3u8, [], []),
+    ])
+    st_tight.class_name = "Duelist"
+    st_tight.ascendancy = "Duelist1"
+    st_tight.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st_tight.asc_choices = [(30726i32, 49529i32)]
+    st_tight.primary_boss_skill = "Eviscerate"
+    st_tight.primary_clear_skill = "Eviscerate"
+
+    let sk_ctx = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 2i32,
+        is_fast: false,
+        eligible_skill_ids: [0u16],
+        utility_skill_ids: [],
+    }
+    let (act_st, _) = optimize_active_skills(st_tight, stg, db, sk_ctx, { _s =>
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(has_skill_named(act_st.skills.view_of(), "Blood of the Arena"))
+    assert(skill_slots_used(act_st.skills.view_of()) <= 2i32)
+
+    // 3. optimize_spirit_and_persistent_supports preserves Blood of the Arena even if initially missing.
+    let st_sp_in = mk_state([
+        mk_eq(0u16, "Eviscerate", "both", 3u8, [], []),
+        mk_eq(3u16, "Herald of Ash", "herald", 3u8, [], []),
+    ])
+    st_sp_in.class_name = "Duelist"
+    st_sp_in.ascendancy = "Duelist1"
+    st_sp_in.asc_nodes = [62386i32, 45394i32, 30726i32]
+    st_sp_in.asc_choices = [(30726i32, 49529i32)]
+    st_sp_in.primary_boss_skill = "Eviscerate"
+    st_sp_in.primary_clear_skill = "Eviscerate"
+    let sp_ctx = SpiritOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 3i32,
+        is_fast: false,
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [3u16, 4u16],
+    }
+    let (sp_st, _) = optimize_spirit_and_persistent_supports(st_sp_in, stg, db, sp_ctx, { s =>
+        let obj: f64 = 100.0
+        if has_skill_named(s.skills.view_of(), "Wind Dancer") { obj = obj + 20.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(sp_st.skills.view_of(), "Blood of the Arena"))
+    assert(has_skill_named(sp_st.skills.view_of(), "Wind Dancer"))
+}
+
+test "W19A-13: fill_primary_supports uses bounded pair and beam-triple additions when greedy stalls" {
+    let sk_ev = mk_skill(0u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let s_pm = mk_sup(0u16, "Physical Mastery", 1u8, false, true, 10u16, 1.15, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_ma = mk_sup(1u16, "Magnified Area II", 2u8, false, true, 11u16, 1.0, 1.35, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_hs = mk_sup(2u16, "Heavy Swing", 1u8, false, true, 12u16, 1.35, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_pb = mk_sup(3u16, "Pure Brutality", 1u8, false, true, 13u16, 1.35, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_cc = mk_sup(4u16, "Close Combat II", 2u8, false, true, 14u16, 1.30, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_f1 = mk_sup(5u16, "Filler One", 1u8, false, true, 15u16, 1.05, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_f2 = mk_sup(6u16, "Filler Two", 1u8, false, true, 16u16, 1.04, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_f3 = mk_sup(7u16, "Heavy Swing Alt", 1u8, false, true, 12u16, 1.34, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+
+    let sc = mk_skill_compat(mk_all_bits(8u64))
+    let mp = sebbuild.poe_gems.SupportMechParams {}
+    let cp = mk_sup_compat()
+    let db = mk_db(
+        [sk_ev],
+        [sc],
+        [s_pm, s_ma, s_hs, s_pb, s_cc, s_f1, s_f2, s_f3],
+        [mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp.clone(), mp],
+        [cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp],
+    )
+    let stg = mk_stage(.Late, 6i32, false, 4i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+
+    // Case A: pair synergy (any 1 dips below 100.0; pair HS+PB hits 140.0; then CC hits 173.2).
+    let st_a = mk_state([mk_eq(0u16, "Eviscerate", "both", 3u8, ["Physical Mastery", "Magnified Area II"], [0u16, 1u16])])
+    st_a.primary_boss_skill = "Eviscerate"
+    st_a.primary_clear_skill = "Eviscerate"
+    let (out_a, res_a) = fill_primary_supports(st_a, stg, db, ctx.clone(), { s =>
+        let sups = s.skills[0].supports.view_of()
+        let has_hs = contains_str(sups, "Heavy Swing")
+        let has_pb = contains_str(sups, "Pure Brutality")
+        let has_cc = contains_str(sups, "Close Combat II")
+        let obj: f64 = if has_hs && has_pb && has_cc {
+            173.2
+        } else if has_hs && has_pb {
+            140.0
+        } else if sups.len() == 2u64 {
+            100.0
+        } else if has_hs || has_pb || has_cc {
+            99.0
+        } else {
+            95.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_a.skills[0].supports.len() == 5u64)
+    assert(contains_str(out_a.skills[0].supports.view_of(), "Heavy Swing"))
+    assert(contains_str(out_a.skills[0].supports.view_of(), "Pure Brutality"))
+    assert(contains_str(out_a.skills[0].supports.view_of(), "Close Combat II"))
+    // Family 12 conflict: Heavy Swing Alt must never be co-socketed with Heavy Swing.
+    assert(!contains_str(out_a.skills[0].supports.view_of(), "Heavy Swing Alt"))
+    assert(res_a.objective > 173.0)
+
+    // Case B: triple-only synergy (any 1 dips to 99.0, any 2 dip to 99.5, only all 3 jump to 173.2).
+    let st_b = mk_state([mk_eq(0u16, "Eviscerate", "both", 3u8, ["Physical Mastery", "Magnified Area II"], [0u16, 1u16])])
+    st_b.primary_boss_skill = "Eviscerate"
+    st_b.primary_clear_skill = "Eviscerate"
+    let (out_b, res_b) = fill_primary_supports(st_b, stg, db, ctx, { s =>
+        let sups = s.skills[0].supports.view_of()
+        let has_hs = contains_str(sups, "Heavy Swing")
+        let has_pb = contains_str(sups, "Pure Brutality")
+        let has_cc = contains_str(sups, "Close Combat II")
+        let cnt: i32 = (if has_hs { 1i32 } else { 0i32 })
+            + (if has_pb { 1i32 } else { 0i32 })
+            + (if has_cc { 1i32 } else { 0i32 })
+        let obj: f64 = if has_hs && has_pb && has_cc {
+            173.2
+        } else if sups.len() == 2u64 {
+            100.0
+        } else if cnt == 2i32 {
+            99.5
+        } else if cnt == 1i32 {
+            99.0
+        } else {
+            94.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_b.skills[0].supports.len() == 5u64)
+    assert(contains_str(out_b.skills[0].supports.view_of(), "Heavy Swing"))
+    assert(contains_str(out_b.skills[0].supports.view_of(), "Pure Brutality"))
+    assert(contains_str(out_b.skills[0].supports.view_of(), "Close Combat II"))
+    assert(!contains_str(out_b.skills[0].supports.view_of(), "Heavy Swing Alt"))
+    assert(res_b.objective > 173.0)
+}
+
+test "W21A-09: primary attack eligibility rejects Seething Metal and buff/triggered skills while keeping direct attacks" {
+    let reg = sebbuild.poe_gems.SkillTypeRegistry.new()
+    let t_persistent = reg.intern("Persistent").to_u8()
+    let t_buff = reg.intern("Buff").to_u8()
+    let t_aura = reg.intern("Aura").to_u8()
+    let t_guard = reg.intern("Guard").to_u8()
+    let t_hasres = reg.intern("HasReservation").to_u8()
+    let t_triggered = reg.intern("Triggered").to_u8()
+
+    let sk_seething = mk_skill(0u16, "Seething Metal", true, false, true, true, false, false, 30.0, 0.0)
+    sk_seething.skill_types.set(t_persistent)
+    sk_seething.skill_types.set(t_buff)
+    sk_seething.skill_types.set(t_hasres)
+
+    let sk_perforate = mk_skill(1u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_engage = mk_skill(2u16, "Engage", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_cyclone = mk_skill(3u16, "Cyclone", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_worldcutter = mk_skill(4u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_eviscerate = mk_skill(5u16, "Eviscerate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_infernal_step = mk_skill(6u16, "Infernal Step", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_charged_slash = mk_skill(7u16, "Charged Slash", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_sword_slash = mk_skill(8u16, "Sword Slash", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_shadow_assault = mk_skill(9u16, "Shadow Assault", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_dagger_stab = mk_skill(10u16, "Dagger Stab", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_rending_dash = mk_skill(11u16, "Rending Dash", true, false, true, false, false, false, 0.0, 4.0)
+    sk_rending_dash.is_travel = true
+
+    let sk_blood_arena = mk_skill(12u16, "Blood of the Arena", false, false, false, false, false, false, 0.0, 0.0)
+    let sk_into_breach = mk_skill(13u16, "Into the Breach", false, false, false, false, false, false, 0.0, 0.0)
+    let sk_wind_dancer = mk_skill(14u16, "Wind Dancer", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_ghost_dance = mk_skill(15u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_attrition = mk_skill(16u16, "Attrition", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_slicing_winds = mk_skill(17u16, "Slicing Winds", false, true, false, false, false, false, 0.0, 0.0)
+    let sk_ancestral_cry = mk_skill(18u16, "Ancestral Cry", false, false, true, false, false, true, 0.0, 4.0)
+    let sk_herald_ash = mk_skill(19u16, "Herald of Ash", true, false, true, true, true, false, 30.0, 0.0)
+    let sk_war_banner = mk_skill(20u16, "War Banner", false, false, true, true, false, false, 30.0, 0.0)
+    sk_war_banner.is_banner = true
+    let sk_custom_buff_atk = mk_skill(21u16, "Synthetic Buff Strike", true, false, true, false, false, false, 0.0, 0.0)
+    sk_custom_buff_atk.skill_types.set(t_buff)
+    let sk_custom_guard_atk = mk_skill(22u16, "Synthetic Guard Strike", true, false, true, false, false, false, 0.0, 0.0)
+    sk_custom_guard_atk.skill_types.set(t_guard)
+    let sk_custom_aura_atk = mk_skill(23u16, "Synthetic Aura Strike", true, false, true, false, false, false, 0.0, 0.0)
+    sk_custom_aura_atk.skill_types.set(t_aura)
+    let sk_custom_trig_atk = mk_skill(24u16, "Synthetic Trigger Strike", true, false, true, false, false, false, 0.0, 0.0)
+    sk_custom_trig_atk.skill_types.set(t_triggered)
+    let sk_custom_persist_atk = mk_skill(25u16, "Synthetic Persistent Strike", true, false, true, false, false, false, 0.0, 0.0)
+    sk_custom_persist_atk.skill_types.set(t_persistent)
+    let sk_custom_meta_atk = mk_skill(26u16, "Synthetic Meta Strike", true, false, true, false, false, false, 0.0, 0.0)
+    sk_custom_meta_atk.is_meta = true
+    let sk_custom_herald = mk_skill(27u16, "Herald of Storms", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_hollow_focus = mk_skill(28u16, "Hollow Focus", true, false, true, false, false, false, 0.0, 0.0)
+    sk_hollow_focus.skill_types.set(t_persistent)
+    sk_hollow_focus.skill_types.set(t_buff)
+    sk_hollow_focus.skill_types.set(t_hasres)
+
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let all_skills: Vec<sebbuild.poe_types.SkillSpec> = [
+        sk_seething, sk_perforate, sk_engage, sk_cyclone, sk_worldcutter,
+        sk_eviscerate, sk_infernal_step, sk_charged_slash, sk_sword_slash,
+        sk_shadow_assault, sk_dagger_stab, sk_rending_dash,
+        sk_blood_arena, sk_into_breach, sk_wind_dancer, sk_ghost_dance,
+        sk_attrition, sk_slicing_winds, sk_ancestral_cry, sk_herald_ash,
+        sk_war_banner, sk_custom_buff_atk, sk_custom_guard_atk,
+        sk_custom_aura_atk, sk_custom_trig_atk, sk_custom_persist_atk,
+        sk_custom_meta_atk, sk_custom_herald, sk_hollow_focus,
+    ]
+    let all_compats: Vec<sebbuild.poe_gems.SkillCompatMeta> = []
+    for _ in 0u64..all_skills.len() {
+        all_compats.push(c0.clone())
+    }
+    let db = mk_db(all_skills, all_compats, [], [], [])
+    db.skill_types = reg
+
+    // Direct sword & dagger attacks are eligible.
+    let eligible_names: [str; 11] = [
+        "Perforate", "Engage", "Cyclone", "Worldcutter", "Eviscerate",
+        "Infernal Step", "Charged Slash", "Sword Slash", "Shadow Assault",
+        "Dagger Stab", "Rending Dash",
+    ]
+    for nm in eligible_names {
+        assert(is_skill_eligible_as_primary_attack(db, nm))
+    }
+
+    // Persistent, buff, triggered, banner, herald, warcry, guard, aura, meta, and unknown skills are rejected.
+    let rejected_names: [str; 19] = [
+        "Seething Metal", "Blood of the Arena", "Into the Breach", "Wind Dancer",
+        "Ghost Dance", "Attrition", "Slicing Winds", "Ancestral Cry",
+        "Herald of Ash", "War Banner", "Synthetic Buff Strike",
+        "Synthetic Guard Strike", "Synthetic Aura Strike", "Synthetic Trigger Strike",
+        "Synthetic Persistent Strike", "Synthetic Meta Strike", "Herald of Storms",
+        "Hollow Focus", "Nonexistent Skill",
+    ]
+    for nm in rejected_names {
+        assert(!is_skill_eligible_as_primary_attack(db, nm))
+    }
+
+    // `is_skill_eligible_as_primary_attack_def` also rejects Seething Metal even if flags are cleared.
+    let fake_seething = mk_skill(99u16, "Seething Metal", true, false, true, false, false, false, 0.0, 0.0)
+    assert(!is_skill_eligible_as_primary_attack_def(fake_seething))
+    // Duplicity.txt:13-19 waits for an incoming hit, despite being an attack.
+    let stance = mk_skill(99u16, "Duplicity", true, false, false, false, false, false, 0.0, 0.0)
+    assert(!is_skill_eligible_as_primary_attack_def(stance))
+    assert(is_skill_eligible_as_primary_attack_def(db.skills[1]))
+    assert(is_skill_eligible_as_primary_attack_def(db.skills[10]))
+
+    // optimize_active_skills must never select Seething Metal even if incumbent & artificially highest objective.
+    let stg = mk_stage(.Late, 4i32, false, 0i32)
+    stg.allowed_boss_skills = ["Seething Metal", "Perforate"]
+    stg.allowed_clear_skills = ["Seething Metal", "Perforate"]
+    let st0 = mk_state([
+        mk_eq(0u16, "Seething Metal", "both", 3u8, [], []),
+        mk_eq(1u16, "Perforate", "utility", 3u8, [], []),
+    ])
+    st0.primary_boss_skill = "Seething Metal"
+    st0.primary_clear_skill = "Seething Metal"
+    let ctx = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 4i32,
+        is_fast: false,
+        eligible_skill_ids: [0u16, 1u16],
+        utility_skill_ids: [],
+    }
+    let (out_st, _) = optimize_active_skills(st0, stg, db, ctx, { s =>
+        let obj: f64 = if s.primary_boss_skill == "Seething Metal" { 9999.0 } else { 100.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_st.primary_boss_skill == "Perforate")
+    assert(out_st.primary_clear_skill == "Perforate")
+}
+
+test "W22A-09: normalize_primary_skills_for_stage enforces banned and allowed skill lists" {
+    let sk_sa = mk_skill(0u16, "Shadow Assault", true, false, false, false, false, false, 0.0, 0.0)
+    let sk_ds = mk_skill(1u16, "Dagger Stab", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_sh = mk_skill(2u16, "SharedSlash", true, false, true, false, false, false, 0.0, 0.0)
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db(
+        [sk_sa, sk_ds, sk_sh],
+        [sc.clone(), sc.clone(), sc],
+        [],
+        [],
+        [],
+    )
+
+    // 1. Stale primary_clear_skill banned for clear must re-select Dagger Stab (clear), keeping Shadow Assault for boss.
+    let stg = mk_stage(.Early, 3i32, false, 0i32)
+    stg.banned_clear_skills = ["Shadow Assault"]
+    let st = mk_state([
+        mk_eq(0u16, "Shadow Assault", "boss", 3u8, [], []),
+        mk_eq(1u16, "Dagger Stab", "clear", 3u8, [], []),
+    ])
+    st.primary_boss_skill = "Shadow Assault"
+    st.primary_clear_skill = "Shadow Assault"
+    let out = normalize_primary_skills_for_stage(st, stg, db)
+    assert(out.primary_boss_skill == "Shadow Assault")
+    assert(out.primary_clear_skill == "Dagger Stab")
+
+    // 2. Fallback prefers role "clear" over an earlier "both" skill.
+    let st_pref = mk_state([
+        mk_eq(0u16, "Shadow Assault", "boss", 3u8, [], []),
+        mk_eq(2u16, "SharedSlash", "both", 3u8, [], []),
+        mk_eq(1u16, "Dagger Stab", "clear", 3u8, [], []),
+    ])
+    st_pref.primary_boss_skill = "Shadow Assault"
+    st_pref.primary_clear_skill = "Shadow Assault"
+    let out_pref = normalize_primary_skills_for_stage(st_pref, stg, db)
+    assert(out_pref.primary_boss_skill == "Shadow Assault")
+    assert(out_pref.primary_clear_skill == "Dagger Stab")
+
+    // 3. allowed_boss_skills re-selects allowed skill and promotes shared boss+clear role to "both".
+    let stg_allow = mk_stage(.Early, 3i32, false, 0i32)
+    stg_allow.allowed_boss_skills = ["Dagger Stab"]
+    stg_allow.banned_clear_skills = ["Shadow Assault"]
+    let st_allow = mk_state([
+        mk_eq(0u16, "Shadow Assault", "boss", 3u8, [], []),
+        mk_eq(1u16, "Dagger Stab", "clear", 3u8, [], []),
+    ])
+    st_allow.primary_boss_skill = "Shadow Assault"
+    st_allow.primary_clear_skill = "Shadow Assault"
+    let out_allow = normalize_primary_skills_for_stage(st_allow, stg_allow, db)
+    assert(out_allow.primary_boss_skill == "Dagger Stab")
+    assert(out_allow.primary_clear_skill == "Dagger Stab")
+    assert(out_allow.skills[1].role == "both")
+}
+
+test "W24B-04: Act 3 selects and retains Wind Dancer (30 Spirit) within 20/60 -> 50/60 Spirit cap" {
+    let sk_atk = mk_skill(0u16, "Shadow Assault", true, false, false, false, false, false, 0.0, 0.0)
+    let sk_buf = mk_skill(1u16, "ActiveBuff", false, false, false, true, false, false, 20.0, 0.0)
+    let sk_wd = mk_skill(2u16, "Wind Dancer", false, false, true, true, false, false, 30.0, 0.0)
+    let sk_gd = mk_skill(3u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db(
+        [sk_atk, sk_buf, sk_wd, sk_gd],
+        [sc.clone(), sc.clone(), sc.clone(), sc],
+        [],
+        [],
+        [],
+    )
+    let stg = mk_stage(.Campaign, 3i32, false, 2i32)
+    stg.stage_num = 3i32
+    stg.name = "act_3"
+    stg.char_lv = 36i32
+
+    // Case 1: Wind Dancer not yet equipped, 20/60 Spirit used, 30 Spirit Wind Dancer raises
+    // objective 8.413 -> 8.424 strictly within remaining 40 Spirit.
+    let st_missing = mk_state([
+        mk_eq(0u16, "Shadow Assault", "both", 3u8, [], []),
+        mk_eq(1u16, "ActiveBuff", "spirit", 3u8, [], []),
+    ])
+    let sp_ctx = SpiritOptContext {
+        avs: 60i32,
+        avd: 60i32,
+        avi: 60i32,
+        skill_slots_max: 9i32,
+        is_fast: false,
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [1u16, 2u16],
+    }
+    let (out1, res1) = optimize_spirit_and_persistent_supports(st_missing, stg, db, sp_ctx, { st =>
+        let obj: f64 = 7.413
+        let ehp: f64 = 10000.0
+        if has_skill_named(st.skills.view_of(), "ActiveBuff") {
+            obj = obj + 1.0
+        }
+        if has_skill_named(st.skills.view_of(), "Wind Dancer") {
+            obj = obj + 0.011
+            ehp = 11200.0
+        }
+        let r = mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), sp_ctx), 0i32, obj, 0i32)
+        r.sim_ehp_min = ehp
+        r
+    })
+    assert(has_skill_named(out1.skills.view_of(), "ActiveBuff"))
+    assert(has_skill_named(out1.skills.view_of(), "Wind Dancer"))
+    assert(ws_total_spirit_reserved(db, out1.skills.view_of(), 1u8, 0.0, 0.0, 0.0) == 50i32)
+    assert(ws_total_spirit_reserved(db, out1.skills.view_of(), 2u8, 0.0, 0.0, 0.0) == 50i32)
+    assert(std.f64.abs(res1.objective - 8.424) < 1e-6)
+
+    // Case 2: Wind Dancer carried over from Act 2 while omitted from `pool_skill_ids` and entering
+    // slightly over-reserved (20 + 30 + 30 = 80/60): must survive/be re-added at 50/60 Spirit.
+    let st_carried = mk_state([
+        mk_eq(0u16, "Shadow Assault", "both", 3u8, [], []),
+        mk_eq(1u16, "ActiveBuff", "spirit", 3u8, [], []),
+        mk_eq(2u16, "Wind Dancer", "spirit", 3u8, [], []),
+        mk_eq(3u16, "Ghost Dance", "spirit", 3u8, [], []),
+    ])
+    let sp_ctx_omit = SpiritOptContext {
+        avs: 60i32,
+        avd: 60i32,
+        avi: 60i32,
+        skill_slots_max: 9i32,
+        is_fast: false,
+        spirit_total_ws1: 60i32,
+        spirit_total_ws2: 60i32,
+        pool_skill_ids: [1u16],
+    }
+    let (out2, res2) = optimize_spirit_and_persistent_supports(st_carried, stg, db, sp_ctx_omit, { st =>
+        let obj: f64 = 7.413
+        let ehp: f64 = 10000.0
+        if has_skill_named(st.skills.view_of(), "ActiveBuff") {
+            obj = obj + 1.0
+        }
+        if has_skill_named(st.skills.view_of(), "Wind Dancer") {
+            obj = obj + 0.011
+            ehp = 11200.0
+        }
+        let r = mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), sp_ctx_omit), 0i32, obj, 0i32)
+        r.sim_ehp_min = ehp
+        r
+    })
+    assert(spirit_legal_for_ctx(db, out2.skills.view_of(), sp_ctx_omit))
+    assert(has_skill_named(out2.skills.view_of(), "ActiveBuff"))
+    assert(has_skill_named(out2.skills.view_of(), "Wind Dancer"))
+    assert(!has_skill_named(out2.skills.view_of(), "Ghost Dance"))
+    assert(ws_total_spirit_reserved(db, out2.skills.view_of(), 1u8, 0.0, 0.0, 0.0) == 50i32)
+    assert(std.f64.abs(res2.objective - 8.424) < 1e-6)
+
+    // Case 3: Pure defensive Spirit buff with a small positive objective gain (0.001 < old 0.003 tol)
+    // must still be selected when Spirit is available.
+    let (out3, res3) = optimize_spirit_and_persistent_supports(st_missing, stg, db, sp_ctx, { st =>
+        let obj: f64 = 7.413
+        if has_skill_named(st.skills.view_of(), "ActiveBuff") {
+            obj = obj + 1.0
+        }
+        if has_skill_named(st.skills.view_of(), "Wind Dancer") {
+            obj = obj + 0.001
+        }
+        mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), sp_ctx), 0i32, obj, 0i32)
+    })
+    assert(has_skill_named(out3.skills.view_of(), "ActiveBuff"))
+    assert(has_skill_named(out3.skills.view_of(), "Wind Dancer"))
+    assert(std.f64.abs(res3.objective - 8.414) < 1e-6)
+
+    // Case 4: Asymmetric WS1/WS2 where WS1+WS2 is illegal for Wind Dancer, while WS1-only is legal.
+    let (out4, res4) = optimize_spirit_and_persistent_supports(st_missing, stg, db, sp_ctx, { st =>
+        let obj: f64 = 7.413
+        let legal: bool = spirit_legal_for_ctx(db, st.skills.view_of(), sp_ctx)
+        for eq in st.skills.view_of() {
+            if eq.name == "ActiveBuff" {
+                obj = obj + 1.0
+            }
+            if eq.name == "Wind Dancer" {
+                if (eq.weapon_sets_mask & 2u8) != 0u8 {
+                    legal = false
+                } else {
+                    obj = obj + 0.011
+                }
+            }
+        }
+        mk_sim(legal, 0i32, obj, 0i32)
+    })
+    assert(res4.legal)
+    assert(has_skill_named(out4.skills.view_of(), "Wind Dancer"))
+    assert(ws_total_spirit_reserved(db, out4.skills.view_of(), 1u8, 0.0, 0.0, 0.0) == 50i32)
+    assert(ws_total_spirit_reserved(db, out4.skills.view_of(), 2u8, 0.0, 0.0, 0.0) == 20i32)
+    assert(std.f64.abs(res4.objective - 8.424) < 1e-6)
+}
+
+test "W25A-09: Manifold Master + Weapon3 evaluates and picks WS3-only Lightning Arrow (mask 4u8) in solo and paired search" {
+    let sk_dag = mk_skill(0u16, "DaggerSlash", true, false, false, false, false, false, 0.0, 0.0)
+    sk_dag.weapon_class_mask = sebbuild.poe_catalog.WC_DAGGERS
+    let sk_la = mk_skill(1u16, "Lightning Arrow", true, false, true, false, false, false, 0.0, 0.0)
+    sk_la.weapon_class_mask = sebbuild.poe_catalog.WC_BOWS
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db([sk_dag, sk_la], [sc.clone(), sc], [], [], [])
+
+    let w1 = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D1", base_name: "Glass Shank" }
+    let w2 = sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "D2", base_name: "Glass Shank" }
+    let w3 = sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "B3", base_name: "Shortbow" }
+
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let st = mk_state([mk_eq(0u16, "DaggerSlash", "both", 3u8, [], [])])
+    st.ascendancy = "Master at Arms"
+    st.asc_nodes = [50042i32]
+    st.items = [w1, w2, w3]
+
+    // Fast mode with ws1_weapon_mask = WC_DAGGERS: Lightning Arrow only legal on WS3 (4u8).
+    let ctx_fast = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 9i32,
+        is_fast: true,
+        ws1_weapon_mask: sebbuild.poe_catalog.WC_DAGGERS,
+        eligible_skill_ids: [0u16, 1u16],
+    }
+
+    // 1. Solo search picks WS3-only Lightning Arrow (mask == 4u8) when it out-damages DaggerSlash.
+    let (out_solo, res_solo) = optimize_active_skills(st, stg, db, ctx_fast, { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "DaggerSlash" {
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1000.0 > b_dps { b_dps = 1000.0 }
+                if is_clear_role(eq.role) && 1000.0 > c_dps { c_dps = 1000.0 }
+            } else if eq.name == "Lightning Arrow" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 5000.0 > b_dps { b_dps = 5000.0 }
+                if is_clear_role(eq.role) && 8000.0 > c_dps { c_dps = 8000.0 }
+            }
+        }
+        let obj: f64 = if legal { b_dps + c_dps } else { 0.0 }
+        let r = mk_sim(legal, 0i32, obj, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_solo.legal)
+    assert(out_solo.primary_boss_skill == "Lightning Arrow")
+    assert(out_solo.primary_clear_skill == "Lightning Arrow")
+    let la_solo_mask: u8 = 0u8
+    for eq in out_solo.skills.view_of() {
+        if eq.name == "Lightning Arrow" { la_solo_mask = eq.weapon_sets_mask }
+    }
+    assert(la_solo_mask == 4u8)
+
+    // 2. Paired search in fast mode pairs DaggerSlash (boss, WS1/WS2) with Lightning Arrow (clear, WS3 4u8).
+    let (out_pair, res_pair) = optimize_active_skills(st, stg, db, ctx_fast, { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "DaggerSlash" {
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 6000.0 > b_dps { b_dps = 6000.0 }
+                if is_clear_role(eq.role) && 800.0 > c_dps { c_dps = 800.0 }
+            } else if eq.name == "Lightning Arrow" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1500.0 > b_dps { b_dps = 1500.0 }
+                if is_clear_role(eq.role) && 9000.0 > c_dps { c_dps = 9000.0 }
+            }
+        }
+        let obj: f64 = if legal { b_dps + c_dps } else { 0.0 }
+        let r = mk_sim(legal, 0i32, obj, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_pair.legal)
+    assert(out_pair.primary_boss_skill == "DaggerSlash")
+    assert(out_pair.primary_clear_skill == "Lightning Arrow")
+    let la_pair_mask: u8 = 0u8
+    let dag_pair_mask: u8 = 0u8
+    for eq in out_pair.skills.view_of() {
+        if eq.name == "Lightning Arrow" { la_pair_mask = eq.weapon_sets_mask }
+        if eq.name == "DaggerSlash" { dag_pair_mask = eq.weapon_sets_mask }
+    }
+    assert(la_pair_mask == 4u8)
+    assert(dag_pair_mask != 0u8 && (dag_pair_mask & 4u8) == 0u8)
+
+    // 3. Even when ctx.ws1_weapon_mask == 0u32, probing discovers WS3-only mask 4u8.
+    let ctx_no_hint = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 9i32,
+        is_fast: true,
+        ws1_weapon_mask: 0u32,
+        eligible_skill_ids: [0u16, 1u16],
+    }
+    let (out_probe, res_probe) = optimize_active_skills(st, stg, db, ctx_no_hint, { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "DaggerSlash" {
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1000.0 > b_dps { b_dps = 1000.0 }
+                if is_clear_role(eq.role) && 1000.0 > c_dps { c_dps = 1000.0 }
+            } else if eq.name == "Lightning Arrow" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 5000.0 > b_dps { b_dps = 5000.0 }
+                if is_clear_role(eq.role) && 8000.0 > c_dps { c_dps = 8000.0 }
+            }
+        }
+        let r = mk_sim(legal, 0i32, if legal { b_dps + c_dps } else { 0.0 }, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_probe.legal)
+    assert(out_probe.primary_boss_skill == "Lightning Arrow")
+    let la_probe_mask: u8 = 0u8
+    for eq in out_probe.skills.view_of() {
+        if eq.name == "Lightning Arrow" { la_probe_mask = eq.weapon_sets_mask }
+    }
+    assert(la_probe_mask == 4u8)
+
+    // 4. Without Manifold Master (50042), mask 4u8 is not selected.
+    let st_no_mm = mk_state([mk_eq(0u16, "DaggerSlash", "both", 3u8, [], [])])
+    st_no_mm.items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "D1", base_name: "Glass Shank" },
+        sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "D2", base_name: "Glass Shank" },
+        sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "B3", base_name: "Shortbow" },
+    ]
+    let (out_no_mm, _) = optimize_active_skills(st_no_mm, stg, db, ctx_fast, { s =>
+        let legal: bool = true
+        let dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if eq.name == "DaggerSlash" { dps = dps + 1000.0 }
+            if eq.name == "Lightning Arrow" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                dps = dps + 9000.0
+            }
+        }
+        let r = mk_sim(legal, 0i32, if legal { dps } else { 0.0 }, 0i32)
+        r.boss_dps = if legal { dps } else { 0.0 }
+        r.clear_dps = if legal { dps } else { 0.0 }
+        r
+    })
+    assert(out_no_mm.primary_boss_skill == "DaggerSlash")
+}
+
+test "W25A-09: Zerphi's Infamy excluded without Life-spending mechanism, allowed with Blood Magic or Lifetap" {
+    let sk_main = mk_skill(0u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_util = mk_skill(1u16, "DaggerSlash", true, false, false, false, false, false, 0.0, 0.0)
+    let sup_zi = mk_sup(0u16, "Zerphi's Infamy", 1u8, true, true, 10u16, 1.50, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    let sup_dmg = mk_sup(1u16, "HeavyStrikeSup", 1u8, false, true, 1u16, 1.25, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    let sup_lt = mk_sup(2u16, "Lifetap", 1u8, false, true, 2u16, 1.0, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    let mp_zi = sebbuild.poe_gems.SupportMechParams { zerphi_glory_req: 50.0 }
+    let mp_empty = sebbuild.poe_gems.SupportMechParams {}
+    let bits = mk_all_bits(3u64)
+    let sc = mk_skill_compat(bits)
+    let uc = mk_sup_compat()
+    let db = mk_db(
+        [sk_main, sk_util],
+        [sc.clone(), sc],
+        [sup_zi, sup_dmg, sup_lt],
+        [mp_zi, mp_empty.clone(), mp_empty],
+        [uc.clone(), uc.clone(), uc],
+    )
+    let stg = mk_stage(.Late, 3i32, true, 8i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+
+    // 1. Pure-Mana build: Zerphi's Infamy MUST be excluded in fill_primary_supports,
+    //    optimize_secondary_skill_supports, and rebalance_lineage_supports.
+    let st_mana = mk_state([
+        mk_eq(0u16, "Perforate", "both", 3u8, [], []),
+        mk_eq(1u16, "DaggerSlash", "utility", 3u8, [], []),
+    ])
+    st_mana.primary_boss_skill = "Perforate"
+    st_mana.primary_clear_skill = "Perforate"
+    let (out_mana_p, _) = fill_primary_supports(st_mana, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[0].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_mana_p.skills[0].supports.view_of(), "Zerphi's Infamy"))
+    assert(contains_str(out_mana_p.skills[0].supports.view_of(), "HeavyStrikeSup"))
+
+    let (out_mana_s, _) = optimize_secondary_skill_supports(st_mana, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[1].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_mana_s.skills[1].supports.view_of(), "Zerphi's Infamy"))
+
+    let st_reb = mk_state([
+        mk_eq(0u16, "Perforate", "both", 3u8, ["Zerphi's Infamy"], [0u16]),
+        mk_eq(1u16, "DaggerSlash", "utility", 3u8, [], []),
+    ])
+    let (out_reb, _) = rebalance_lineage_supports(st_reb, stg, db, ctx, { s =>
+        let obj: f64 = if contains_str(s.skills[1].supports.view_of(), "Zerphi's Infamy") { 999.0 } else { 100.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_reb.skills[1].supports.view_of(), "Zerphi's Infamy"))
+
+    // 2. Blood Magic (51749) present: Zerphi's Infamy IS allowed.
+    let st_bm = mk_state([mk_eq(0u16, "Perforate", "both", 3u8, [], [])])
+    st_bm.shared_nodes = [sebbuild.poe_types.KS_BLOOD_MAGIC]
+    st_bm.primary_boss_skill = "Perforate"
+    st_bm.primary_clear_skill = "Perforate"
+    let (out_bm, _) = fill_primary_supports(st_bm, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[0].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_bm.skills[0].supports.view_of(), "Zerphi's Infamy"))
+
+    // 3. Lifetap on ANOTHER skill: allowed on Perforate, still excluded on the Lifetap skill itself.
+    let st_lt = mk_state([
+        mk_eq(0u16, "Perforate", "both", 3u8, [], []),
+        mk_eq(1u16, "DaggerSlash", "utility", 3u8, ["Lifetap"], [2u16]),
+    ])
+    st_lt.primary_boss_skill = "Perforate"
+    st_lt.primary_clear_skill = "Perforate"
+    assert(state_has_life_spend_for_skill(st_lt, db, 0i64))
+    assert(!state_has_life_spend_for_skill(st_lt, db, 1i64))
+    let (out_lt, _) = fill_primary_supports(st_lt, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[0].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_lt.skills[0].supports.view_of(), "Zerphi's Infamy"))
+    let (out_lt_sec, _) = optimize_secondary_skill_supports(st_lt, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for sup_nm in s.skills[1].supports.view_of() {
+            if sup_nm == "Zerphi's Infamy" { obj = obj + 500.0 }
+            if sup_nm == "HeavyStrikeSup" { obj = obj + 25.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_lt_sec.skills[1].supports.view_of(), "Zerphi's Infamy"))
+}
+
+test "R22 Code 3 #2: alternate-set dual wielding keeps Gladiator's Prowess eligible on WS2 and WS3" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let sword_1h_name: str = ""
+    let sword_2h_name: str = ""
+    let dagger_name: str = ""
+    let shield_name: str = ""
+    for b in cat.bases.view_of() {
+        if b.item_class == "One Hand Swords" && sword_1h_name.is_empty() { sword_1h_name = b.base_name.clone() }
+        if b.item_class == "Two Hand Swords" && sword_2h_name.is_empty() { sword_2h_name = b.base_name.clone() }
+        if b.item_class == "Daggers" && dagger_name.is_empty() { dagger_name = b.base_name.clone() }
+        if b.item_class == "Shields" && shield_name.is_empty() { shield_name = b.base_name.clone() }
+    }
+    assert(!sword_1h_name.is_empty())
+    assert(!sword_2h_name.is_empty())
+    assert(!dagger_name.is_empty())
+    assert(!shield_name.is_empty())
+
+    let sk_2h = mk_skill(0u16, "Cleave2H", true, false, true, false, false, false, 0.0, 0.0)
+    sk_2h.weapon_class_mask = sebbuild.poe_catalog.WC_TWO_HAND_SWORDS
+    let sk_glad = mk_skill(1u16, "Gladiator's Prowess", true, false, true, false, false, false, 0.0, 0.0)
+    sk_glad.weapon_class_mask = sebbuild.poe_catalog.WC_ONE_HAND_SWORDS
+    sk_glad.requires_dual_wield = true
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db([sk_2h, sk_glad.clone()], [sc.clone(), sc], [], [], [])
+
+    let w1_2h = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "GS1", base_name: sword_2h_name }
+    let w2_s1 = sebbuild.poe_types.LiteralItem { slot: .Weapon2, rarity: .Rare, name: "S2a", base_name: sword_1h_name.clone() }
+    let o2_s2 = sebbuild.poe_types.LiteralItem { slot: .Offhand2, rarity: .Rare, name: "S2b", base_name: sword_1h_name.clone() }
+    let o2_sh = sebbuild.poe_types.LiteralItem {
+        slot: .Offhand2,
+        rarity: .Rare,
+        name: "Sh2",
+        base_name: shield_name,
+        local: sebbuild.poe_types.LocalItemStats { block_pct: 25.0, armour: 150.0 },
+    }
+    let w3_s1 = sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Rare, name: "S3a", base_name: sword_1h_name.clone() }
+    let o3_s2 = sebbuild.poe_types.LiteralItem { slot: .Offhand3, rarity: .Rare, name: "S3b", base_name: sword_1h_name }
+
+    // 1. Exact catalog-backed checks per weapon set.
+    let items_ws2_dw: Vec<sebbuild.poe_types.LiteralItem> = [w1_2h.clone(), w2_s1.clone(), o2_s2]
+
+    // 2. optimize_active_skills with 2H sword on WS1 (has_offhand1=false, ws1_is_dw=false)
+    //    and Dual 1H swords on WS2 keeps Gladiator's Prowess eligible and selects it on WS2 (2u8).
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let st_ws2 = mk_state([mk_eq(0u16, "Cleave2H", "both", 1u8, [], [])])
+    st_ws2.items = items_ws2_dw
+    let ctx_ws2 = SkillOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        skill_slots_max: 9i32,
+        is_fast: true,
+        dual_wield_allowed: true,
+        has_offhand1: false,
+        has_offhand3: false,
+        ws1_weapon_mask: sebbuild.poe_catalog.WC_TWO_HAND_SWORDS,
+        ws1_is_dw: false,
+        eligible_skill_ids: [0u16, 1u16],
+    }
+    let (out_ws2, res_ws2) = optimize_active_skills(st_ws2, stg, db, ctx_ws2.clone(), { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "Cleave2H" {
+                if (eq.weapon_sets_mask & 2u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1200.0 > b_dps { b_dps = 1200.0 }
+                if is_clear_role(eq.role) && 4500.0 > c_dps { c_dps = 4500.0 }
+            } else if eq.name == "Gladiator's Prowess" {
+                if (eq.weapon_sets_mask & 1u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 8000.0 > b_dps { b_dps = 8000.0 }
+                if is_clear_role(eq.role) && 1000.0 > c_dps { c_dps = 1000.0 }
+            }
+        }
+        let obj: f64 = if legal { b_dps + c_dps } else { 0.0 }
+        let r = mk_sim(legal, 0i32, obj, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_ws2.legal)
+    assert(out_ws2.primary_boss_skill == "Gladiator's Prowess")
+    assert(out_ws2.primary_clear_skill == "Cleave2H")
+    let gp_mask_ws2: u8 = 0u8
+    for eq in out_ws2.skills.view_of() {
+        if eq.name == "Gladiator's Prowess" { gp_mask_ws2 = eq.weapon_sets_mask }
+    }
+    assert(gp_mask_ws2 == 2u8)
+
+    // 3. With 2H sword on WS1 and Sword+Shield on WS2, Gladiator's Prowess is discarded.
+    let st_sh = mk_state([mk_eq(0u16, "Cleave2H", "both", 1u8, [], [])])
+    st_sh.items = [w1_2h.clone(), w2_s1, o2_sh]
+    let (out_sh, _) = optimize_active_skills(st_sh, stg, db, ctx_ws2.clone(), { s =>
+        let legal: bool = true
+        let obj: f64 = 1000.0
+        for eq in s.skills.view_of() {
+            if eq.name == "Gladiator's Prowess" {
+                legal = true
+                obj = 99999.0
+            }
+        }
+        mk_sim(legal, 0i32, obj, 0i32)
+    })
+    assert(!has_skill_named(out_sh.skills.view_of(), "Gladiator's Prowess"))
+
+    // 4. With Manifold Master (50042) + Dual 1H swords on WS3, Gladiator's Prowess is evaluated on WS3 (4u8).
+    let st_ws3 = mk_state([mk_eq(0u16, "Cleave2H", "both", 1u8, [], [])])
+    st_ws3.ascendancy = "Master at Arms"
+    st_ws3.asc_nodes = [50042i32]
+    st_ws3.items = [w1_2h, w3_s1, o3_s2]
+    let (out_ws3, res_ws3) = optimize_active_skills(st_ws3, stg, db, ctx_ws2, { s =>
+        let legal: bool = true
+        let b_dps: f64 = 0.0
+        let c_dps: f64 = 0.0
+        for eq in s.skills.view_of() {
+            if !eq.enabled { continue }
+            if eq.name == "Cleave2H" {
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 1000.0 > b_dps { b_dps = 1000.0 }
+                if is_clear_role(eq.role) && 1000.0 > c_dps { c_dps = 1000.0 }
+            } else if eq.name == "Gladiator's Prowess" {
+                if (eq.weapon_sets_mask & 3u8) != 0u8 { legal = false }
+                if is_boss_role(eq.role) && 9000.0 > b_dps { b_dps = 9000.0 }
+                if is_clear_role(eq.role) && 9000.0 > c_dps { c_dps = 9000.0 }
+            }
+        }
+        let obj: f64 = if legal { b_dps + c_dps } else { 0.0 }
+        let r = mk_sim(legal, 0i32, obj, 0i32)
+        r.boss_dps = if legal { b_dps } else { 0.0 }
+        r.clear_dps = if legal { c_dps } else { 0.0 }
+        r
+    })
+    assert(res_ws3.legal)
+    assert(out_ws3.primary_boss_skill == "Gladiator's Prowess")
+    let gp_mask_ws3: u8 = 0u8
+    for eq in out_ws3.skills.view_of() {
+        if eq.name == "Gladiator's Prowess" { gp_mask_ws3 = eq.weapon_sets_mask }
+    }
+    assert(gp_mask_ws3 == 4u8)
+} }
+
+test "R22 Chayula 1 #3 & 2 #1: Acute Affliction excluded & stripped on Herald of Thunder, valid supports kept, zero-gain filler rejected" {
+    let sk_types = sebbuild.poe_gems.SkillTypeRegistry.new()
+    let dot_tid = sk_types.intern("DamageOverTime").to_u8()
+    let dot_set = sebbuild.poe_types.SkillTypeSet.empty()
+    dot_set.set(dot_tid)
+
+    let sk_hot = mk_skill(0u16, "Herald of Thunder", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_hoi = mk_skill(1u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_hoa = mk_skill(2u16, "Herald of Ash", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_hob = mk_skill(3u16, "Herald of Blood", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_atk = mk_skill(4u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_dot = mk_skill(5u16, "Blood Boil", false, false, true, true, false, false, 0.0, 0.0)
+    sk_dot.skill_types = dot_set
+
+    let sup_aa = mk_sup(0u16, "Acute Affliction", 5u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    let sup_ef = mk_sup(1u16, "Elemental Focus", 3u8, false, true, 2u16, 1.25, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+    let sup_lm = mk_sup(2u16, "Lightning Mastery", 5u8, false, true, 3u16, 1.15, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+    let sup_ep = mk_sup(3u16, "Elemental Penetration", 3u8, false, true, 4u16, 1.18, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+    let sup_zero = mk_sup(4u16, "ZeroGainFiller", 1u8, false, true, 5u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    let sup_acr = mk_sup(5u16, "Acrimony", 3u8, false, true, 6u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+
+    let mp_non_ail = sebbuild.poe_gems.SupportMechParams { requires_non_ailment_dot: true }
+    let mp_empty = sebbuild.poe_gems.SupportMechParams {}
+
+    let bits = mk_all_bits(6u64)
+    let sc = mk_skill_compat(bits)
+    let uc = mk_sup_compat()
+    let db = mk_db(
+        [sk_hot, sk_hoi, sk_hoa, sk_hob, sk_atk, sk_dot],
+        [sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc],
+        [sup_aa, sup_ef, sup_lm, sup_ep, sup_zero, sup_acr],
+        [mp_non_ail.clone(), mp_empty.clone(), mp_empty.clone(), mp_empty.clone(), mp_empty, mp_non_ail],
+        [uc.clone(), uc.clone(), uc.clone(), uc.clone(), uc.clone(), uc],
+    )
+    db.skill_types = sk_types
+
+    // 1. Shared predicate excludes requires_non_ailment_dot supports on all Heralds & hit-only attacks,
+    //    allows them on DoT hosts, and keeps valid Herald of Thunder supports admitted.
+    for hi in 0u16..5u16 {
+        assert(is_support_excluded_for_host_skill(db, hi, 0u16))
+        assert(is_support_excluded_for_host_skill(db, hi, 5u16))
+    }
+    assert(!is_support_excluded_for_host_skill(db, 5u16, 0u16))
+    assert(!is_support_excluded_for_host_skill(db, 5u16, 5u16))
+    assert(!is_support_excluded_for_host_skill(db, 0u16, 1u16))
+    assert(!is_support_excluded_for_host_skill(db, 0u16, 2u16))
+    assert(!is_support_excluded_for_host_skill(db, 0u16, 3u16))
+
+    let stg = mk_stage(.Late, 5i32, false, 8i32)
+    stg.max_support_tier = 5i32
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+
+    // 2. shortlist_supports excludes Acute Affliction even if present in current_ids.
+    let sl = shortlist_supports(db, 0u16, [0u16, 1u16, 2u16, 3u16, 4u16, 5u16], [0u16], stg, true, false, false, 10i32, 0i32, false, ctx)
+    assert(!contains_u16(sl.view_of(), 0u16))
+    assert(!contains_u16(sl.view_of(), 5u16))
+    assert(contains_u16(sl.view_of(), 1u16))
+    assert(contains_u16(sl.view_of(), 2u16))
+    assert(contains_u16(sl.view_of(), 3u16))
+
+    // 3. optimize_secondary_skill_supports strips pre-socketed Acute Affliction, keeps valid
+    //    supports, and never sockets ZeroGainFiller (0 objective/DPS/EHP/utility gain).
+    let st_hot = mk_state([
+        mk_eq(0u16, "Herald of Thunder", "herald", 3u8, ["Acute Affliction"], [0u16]),
+    ])
+    let (out_hot, _) = optimize_secondary_skill_supports(st_hot, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for nm in s.skills[0].supports.view_of() {
+            if nm == "Acute Affliction" { obj = obj + 500.0 }
+            else if nm == "Elemental Focus" { obj = obj + 25.0 }
+            else if nm == "Lightning Mastery" { obj = obj + 15.0 }
+            else if nm == "Elemental Penetration" { obj = obj + 18.0 }
+            else if nm == "Acrimony" { obj = obj + 300.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_hot.skills[0].supports.view_of(), "Acute Affliction"))
+    assert(!contains_str(out_hot.skills[0].supports.view_of(), "Acrimony"))
+    assert(!contains_str(out_hot.skills[0].supports.view_of(), "ZeroGainFiller"))
+    assert(contains_str(out_hot.skills[0].supports.view_of(), "Elemental Focus"))
+    assert(contains_str(out_hot.skills[0].supports.view_of(), "Lightning Mastery"))
+    assert(contains_str(out_hot.skills[0].supports.view_of(), "Elemental Penetration"))
+    assert(out_hot.skills[0].supports.len() == 3u64)
+
+    // 4. Pre-socketed Acute Affliction is stripped even when no replacement support improves objective.
+    let st_strip = mk_state([
+        mk_eq(0u16, "Herald of Thunder", "herald", 3u8, ["Acute Affliction"], [0u16]),
+    ])
+    let (out_strip, _) = optimize_secondary_skill_supports(st_strip, stg, db, ctx, { _s =>
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(out_strip.skills[0].supports.len() == 0u64)
+
+    // 5. optimize_spirit_and_persistent_supports also strips pre-socketed Acute Affliction
+    //    and refuses to socket zero-gain filler supports.
+    let sp_ctx = SpiritOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        pool_skill_ids: [0u16],
+        persistent_sup_ids: [4u16],
+    }
+    let (out_sp, _) = optimize_spirit_and_persistent_supports(st_strip, stg, db, sp_ctx, { s =>
+        let obj: f64 = 100.0
+        if has_skill_named(s.skills.view_of(), "Herald of Thunder") {
+            obj = obj + 50.0
+            for nm in s.skills[0].supports.view_of() {
+                if nm == "Acute Affliction" { obj = obj + 500.0 }
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_sp.skills.len() == 1u64)
+    assert(!contains_str(out_sp.skills[0].supports.view_of(), "Acute Affliction"))
+    assert(!contains_str(out_sp.skills[0].supports.view_of(), "ZeroGainFiller"))
+}
+
+// ---------------------------------------------------------------------------
+// W27B-04 regression tests (R23 MAA 1 #4: Defensive Styles 57008)
+// ---------------------------------------------------------------------------
+
+test "W27B-04: Defensive Styles 57008 enumerates all 3 variants and avoids Restraint without Rage gen" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc], [c0], [], [], [])
+
+    // 1. enumerate_asc_variant_combos returns all 3 variants with 25284 first and 60964 last.
+    let combos = enumerate_asc_variant_combos([62386i32, 1276i32, 57008i32], 27u64)
+    assert(combos.len() == 3u64)
+    assert(combos[0].len() == 1u64 && combos[0][0].0 == 57008i32 && combos[0][0].1 == 25284i32)
+    assert(combos[1].len() == 1u64 && combos[1][0].0 == 57008i32 && combos[1][0].1 == 14514i32)
+    assert(combos[2].len() == 1u64 && combos[2][0].0 == 57008i32 && combos[2][0].1 == 60964i32)
+
+    let sub = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 1276i32, 57008i32],
+        granted_skills: [],
+        required_skill_by_node: [],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+
+    // 2. Without Rage gen and tied scores, all 3 variants are evaluated and 25284 wins (even from stale 60964).
+    let st_stale = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_stale.class_name = "Duelist"
+    st_stale.ascendancy = "Duelist1"
+    st_stale.asc_nodes = [62386i32, 1276i32, 57008i32]
+    st_stale.asc_choices = [(57008i32, 60964i32)]
+    let seen: Vec<i32> = []
+    let eval_idx: i32 = 0i32
+    let (out_tie, _) = optimize_ascendancy(st_stale, stg, db, [sub.clone()], ctx, { s =>
+        if eval_idx > 0i32 && s.asc_choices.len() == 1u64 && s.asc_choices[0].0 == 57008i32 {
+            seen.push(s.asc_choices[0].1)
+        }
+        eval_idx = eval_idx + 1i32
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(contains_i32(seen.view_of(), 25284i32))
+    assert(contains_i32(seen.view_of(), 14514i32))
+    assert(contains_i32(seen.view_of(), 60964i32))
+    assert(out_tie.asc_choices.len() == 1u64)
+    assert(out_tie.asc_choices[0].0 == 57008i32 && out_tie.asc_choices[0].1 == 25284i32)
+
+    // 3. Without Rage gen, if Overleech (14514) scores higher than Deflect (25284), 14514 wins cleanly.
+    let st_ol = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_ol.class_name = "Duelist"
+    st_ol.ascendancy = "Duelist1"
+    st_ol.asc_nodes = [62386i32, 1276i32, 57008i32]
+    let (out_ol, _) = optimize_ascendancy(st_ol, stg, db, [sub], ctx, { s =>
+        let obj: f64 = if s.asc_choices.len() == 1u64 && s.asc_choices[0].1 == 14514i32 {
+            110.0
+        } else {
+            100.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_ol.asc_choices.len() == 1u64)
+    assert(out_ol.asc_choices[0].0 == 57008i32 && out_ol.asc_choices[0].1 == 14514i32)
+
+    // 4. With Rage generation excluded by Rageforged II (spender only), 60964 still loses ties.
+    let st_rf = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, ["Rageforged II"], [])])
+    st_rf.class_name = "Duelist"
+    st_rf.ascendancy = "Duelist1"
+    st_rf.asc_nodes = [62386i32, 1276i32, 57008i32]
+    st_rf.asc_choices = [(57008i32, 60964i32)]
+    let (out_rf, _) = optimize_ascendancy(st_rf, stg, db, [AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 1276i32, 57008i32],
+        granted_skills: [],
+        required_skill_by_node: [],
+    }], ctx, { _s =>
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(out_rf.asc_choices.len() == 1u64)
+    assert(out_rf.asc_choices[0].1 == 25284i32)
+}
+
+test "W27B-04: Defensive Styles 57008 allows Restraint 60964 when Rage generation is present and scores higher" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_er = mk_skill(1u16, "Eternal Rage", false, true, false, false, false, false, 100.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc, sk_er], [c0.clone(), c0], [], [], [])
+    let sub = AscSubtree {
+        ascendancy: "Duelist1",
+        nodes: [62386i32, 1276i32, 57008i32],
+        granted_skills: [],
+        required_skill_by_node: [],
+    }
+    let stg = mk_stage(.Late, 4i32, false, 4i32)
+    let ctx = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        max_subtrees_fast: 8i32,
+    }
+
+    // 1. Rage generation via Rage I support -> 60964 can be selected when it scores higher.
+    let st_sup = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, ["Rage I"], [])])
+    st_sup.class_name = "Duelist"
+    st_sup.ascendancy = "Duelist1"
+    st_sup.asc_nodes = [62386i32, 1276i32, 57008i32]
+    assert(state_has_rage_generation(st_sup, db))
+    let (out_sup, _) = optimize_ascendancy(st_sup, stg, db, [sub.clone()], ctx, { s =>
+        let obj: f64 = if s.asc_choices.len() == 1u64 && s.asc_choices[0].1 == 60964i32 {
+            125.0
+        } else {
+            100.0
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(out_sup.asc_choices.len() == 1u64)
+    assert(out_sup.asc_choices[0].0 == 57008i32 && out_sup.asc_choices[0].1 == 60964i32)
+
+    // 2. Rage generation via Eternal Rage spirit skill.
+    let st_er = mk_state([
+        mk_eq(0u16, "Worldcutter", "both", 3u8, [], []),
+        mk_eq(1u16, "Eternal Rage", "spirit", 3u8, [], []),
+    ])
+    assert(state_has_rage_generation(st_er, db))
+
+    // 3. Rage generation via passive node (589: Rage on Melee Hit) and item global_stats.
+    let st_node = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    assert(!state_has_rage_generation(st_node, db))
+    st_node.shared_nodes = [589i32]
+    assert(state_has_rage_generation(st_node, db))
+
+    let st_item = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_item.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Gloves,
+        rarity: .Rare,
+        name: "Rage Gloves",
+        base_name: "Gauntlets",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RAGE_ON_HIT, val: 2.0 }],
+    }]
+    assert(state_has_rage_generation(st_item, db))
+
+    let st_uniq = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_uniq.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Rage Helm",
+        base_name: "Greathelm",
+        unique_lines: ["Gain 3 Rage when Hit by an Enemy"],
+    }]
+    assert(state_has_rage_generation(st_uniq, db))
+
+    // 4. Even with Rage gen, a tie on scores still prefers unconditional 25284 over Restraint 60964.
+    let (out_rage_tie, _) = optimize_ascendancy(st_sup, stg, db, [sub], ctx, { _s =>
+        mk_sim(true, 0i32, 100.0, 0i32)
+    })
+    assert(out_rage_tie.asc_choices.len() == 1u64)
+    assert(out_rage_tie.asc_choices[0].1 == 25284i32)
+}
+
+test "W28A-07: R24 Code 3 #4 — amulet anoint and jewel-granted notables count as Rage generation" {
+    let sk_wc = mk_skill(0u16, "Worldcutter", true, false, true, false, false, false, 0.0, 0.0)
+    let c0 = mk_skill_compat(mk_all_bits(0u64))
+    let db = mk_db([sk_wc], [c0], [], [], [])
+
+    // 1. Amulet anointing 54937 (Vengeful Fury: Gain 5 Rage when Hit) with no other Rage source.
+    let st_anoint = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_anoint.class_name = "Duelist"
+    st_anoint.ascendancy = "Duelist1"
+    st_anoint.asc_nodes = [62386i32, 1276i32, 57008i32]
+    st_anoint.asc_choices = [(57008i32, 60964i32)]
+    assert(is_dead_restraint_choice(st_anoint, db))
+    st_anoint.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Rare,
+        name: "Vengeful Amulet",
+        base_name: "Jade Amulet",
+        anoint_node: 54937i32,
+        anoint_name: "Vengeful Fury",
+    }]
+    assert(state_has_rage_generation(st_anoint, db))
+    assert(!is_dead_restraint_choice(st_anoint, db))
+
+    // 2. Non-Rage anoint does NOT unlock Restraint.
+    let st_other_anoint = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_other_anoint.asc_choices = [(57008i32, 60964i32)]
+    st_other_anoint.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Rare,
+        name: "Other Amulet",
+        base_name: "Jade Amulet",
+        anoint_node: 17696i32,
+        anoint_name: "Augmented Flesh",
+    }]
+    assert(!state_has_rage_generation(st_other_anoint, db))
+    assert(is_dead_restraint_choice(st_other_anoint, db))
+
+    // 3. Disconnected node from From Nothing / Controlled Metamorphosis counts.
+    let st_disc = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_disc.asc_choices = [(57008i32, 60964i32)]
+    st_disc.disconnected_nodes = [54937i32]
+    assert(state_has_rage_generation(st_disc, db))
+    assert(!is_dead_restraint_choice(st_disc, db))
+
+    // 4. Megalomaniac granting notable by name or numeric ID counts (and non-Rage does not).
+    let st_mega_name = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_mega_name.asc_choices = [(57008i32, 60964i32)]
+    st_mega_name.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .Megalomaniac,
+        socket_nid: 26725i32,
+        name: "Megalomaniac",
+        base_name: "Diamond",
+        notables: ["Vengeful Fury", "Pure Power"],
+    }]
+    assert(state_has_rage_generation(st_mega_name, db))
+    assert(!is_dead_restraint_choice(st_mega_name, db))
+
+    let st_mega_id = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_mega_id.asc_choices = [(57008i32, 60964i32)]
+    st_mega_id.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .Megalomaniac,
+        socket_nid: 26725i32,
+        name: "Megalomaniac",
+        base_name: "Diamond",
+        notables: ["54937", "Pure Power"],
+    }]
+    assert(state_has_rage_generation(st_mega_id, db))
+    assert(!is_dead_restraint_choice(st_mega_id, db))
+
+    let st_mega_none = mk_state([mk_eq(0u16, "Worldcutter", "both", 3u8, [], [])])
+    st_mega_none.asc_choices = [(57008i32, 60964i32)]
+    st_mega_none.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .Megalomaniac,
+        socket_nid: 26725i32,
+        name: "Megalomaniac",
+        base_name: "Diamond",
+        notables: ["Pure Power", "Cooked"],
+    }]
+    assert(!state_has_rage_generation(st_mega_none, db))
+    assert(is_dead_restraint_choice(st_mega_none, db))
+}
+
+test "W28A-07: R24 MAA 1 #2 — Ghost Dance and non-hitting Spirit buffs exclude Uruk's Smelting and hit-only supports" {
+    let sk_gd = mk_skill(0u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_cf = mk_skill(1u16, "Combat Frenzy", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_perf = mk_skill(2u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_wd = mk_skill(3u16, "Wind Dancer", false, false, true, true, false, false, 30.0, 0.0)
+    let sk_hoi = mk_skill(4u16, "Herald of Ice", false, false, true, true, true, false, 30.0, 0.0)
+
+    let s_uruk = mk_sup(0u16, "Uruk's Smelting", 3u8, true, true, 1u16, 1.40, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_be = mk_sup(1u16, "Break Endurance", 2u8, false, true, 2u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_br = mk_sup(2u16, "Breachlord's Rift", 3u8, true, true, 3u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_ad = mk_sup(3u16, "Armour Demolisher II", 3u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_sf = mk_sup(4u16, "Scattered Fragments", 1u8, false, true, 4u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+    let s_prec = mk_sup(5u16, "Precision I", 1u8, false, true, 5u16, 1.0, 1.0, 1.0, 10u16, 100u16, 0u8, 0u8, 0u8)
+    let s_clar = mk_sup(6u16, "Clarity I", 1u8, false, true, 6u16, 1.0, 1.0, 1.0, 10u16, 100u16, 0u8, 0u8, 0u8)
+    let s_cdr = mk_sup(7u16, "Cooldown Recovery I", 3u8, false, true, 7u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8)
+
+    let sc = mk_skill_compat(mk_all_bits(8u64))
+    let mp0 = sebbuild.poe_gems.SupportMechParams {}
+    let mp_ab = sebbuild.poe_gems.SupportMechParams { more_armour_break: 1.70 }
+    let cp = mk_sup_compat()
+    let db = mk_db(
+        [sk_gd, sk_cf, sk_perf, sk_wd, sk_hoi],
+        [sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc],
+        [s_uruk, s_be, s_br, s_ad, s_sf, s_prec, s_clar, s_cdr],
+        [mp_ab.clone(), mp0.clone(), mp0.clone(), mp_ab, mp0.clone(), mp0.clone(), mp0.clone(), mp0],
+        [cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp],
+    )
+
+    // 1. Ghost Dance and Combat Frenzy reject Uruk's Smelting & hit/armour-break supports, keep utility supports.
+    for hi in [0u16, 1u16] {
+        for bad_sid in [0u16, 1u16, 2u16, 3u16, 4u16] {
+            assert(is_support_excluded_for_host_skill(db, hi, bad_sid))
+        }
+        for good_sid in [5u16, 6u16, 7u16] {
+            assert(!is_support_excluded_for_host_skill(db, hi, good_sid))
+        }
+    }
+    // 2. Attack / hitting skills (Perforate, Wind Dancer, Herald of Ice) remain eligible for Uruk's Smelting.
+    for hi in [2u16, 3u16, 4u16] {
+        assert(!is_support_excluded_for_host_skill(db, hi, 0u16))
+    }
+
+    // 3. shortlist_supports excludes Uruk's Smelting on Ghost Dance.
+    let stg = mk_stage(.Late, 4i32, true, 0i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+    let sl = shortlist_supports(db, 0u16, [0u16, 1u16, 2u16, 3u16, 4u16, 7u16], [], stg, true, false, false, 10i32, 4i32, false, ctx)
+    assert(!contains_u16(sl.view_of(), 0u16))
+    assert(!contains_u16(sl.view_of(), 1u16))
+    assert(!contains_u16(sl.view_of(), 2u16))
+    assert(!contains_u16(sl.view_of(), 3u16))
+    assert(!contains_u16(sl.view_of(), 4u16))
+    assert(contains_u16(sl.view_of(), 7u16))
+
+    // 4. optimize_secondary_skill_supports strips pre-socketed Uruk's Smelting from Ghost Dance and never re-adds it.
+    let st_gd = mk_state([
+        mk_eq(0u16, "Ghost Dance", "spirit", 3u8, ["Uruk's Smelting"], [0u16]),
+    ])
+    let (out_gd, _) = optimize_secondary_skill_supports(st_gd, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for nm in s.skills[0].supports.view_of() {
+            if nm == "Uruk's Smelting" || nm == "Break Endurance" || nm == "Breachlord's Rift" {
+                obj = obj + 500.0
+            } else if nm == "Cooldown Recovery I" {
+                obj = obj + 15.0
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_gd.skills[0].supports.view_of(), "Uruk's Smelting"))
+    assert(!contains_str(out_gd.skills[0].supports.view_of(), "Break Endurance"))
+    assert(!contains_str(out_gd.skills[0].supports.view_of(), "Breachlord's Rift"))
+    assert(contains_str(out_gd.skills[0].supports.view_of(), "Cooldown Recovery I"))
+
+    // 5. rebalance_lineage_supports never moves Uruk's Smelting from Perforate onto Ghost Dance.
+    let st_lin = mk_state([
+        mk_eq(2u16, "Perforate", "both", 3u8, ["Uruk's Smelting"], [0u16]),
+        mk_eq(0u16, "Ghost Dance", "spirit", 3u8, [], []),
+    ])
+    st_lin.primary_boss_skill = "Perforate"
+    st_lin.primary_clear_skill = "Perforate"
+    let (out_lin, _) = rebalance_lineage_supports(st_lin, stg, db, ctx, { s =>
+        let obj: f64 = if contains_str(s.skills[1].supports.view_of(), "Uruk's Smelting") { 999.0 } else { 100.0 }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(contains_str(out_lin.skills[0].supports.view_of(), "Uruk's Smelting"))
+    assert(!contains_str(out_lin.skills[1].supports.view_of(), "Uruk's Smelting"))
+
+    // 6. optimize_spirit_and_persistent_supports strips pre-socketed Uruk's Smelting from Ghost Dance.
+    let sp_ctx = SpiritOptContext {
+        avs: 200i32,
+        avd: 200i32,
+        avi: 200i32,
+        spirit_total_ws1: 100i32,
+        spirit_total_ws2: 100i32,
+        persistent_sup_ids: [5u16, 6u16],
+    }
+    let st_sp = mk_state([
+        mk_eq(0u16, "Ghost Dance", "spirit", 3u8, ["Uruk's Smelting"], [0u16]),
+    ])
+    let (out_sp, _) = optimize_spirit_and_persistent_supports(st_sp, stg, db, sp_ctx, { s =>
+        let obj: f64 = 100.0
+        for eq in s.skills.view_of() {
+            if eq.name == "Ghost Dance" {
+                obj = obj + 20.0
+                for nm in eq.supports.view_of() {
+                    if nm == "Uruk's Smelting" { obj = obj + 500.0 }
+                    else if nm == "Precision I" { obj = obj + 10.0 }
+                }
+            }
+        }
+        mk_sim(spirit_legal_for_ctx(db, s.skills.view_of(), sp_ctx), 0i32, obj, 0i32)
+    })
+    assert(out_sp.skills.len() == 1u64)
+    assert(out_sp.skills[0].name == "Ghost Dance")
+    assert(!contains_str(out_sp.skills[0].supports.view_of(), "Uruk's Smelting"))
+    assert(contains_str(out_sp.skills[0].supports.view_of(), "Precision I"))
+}
+
+test "W29A-04: Act 5 -> Act 6 zero-respec upgrade skips free Weapon Mastery 13437 and allocates 6/6 paid asc pts" {
+    let db = build_fixture_db()
+    // Duelist1 real node IDs from data/reference/tree-1.0.0.json:
+    //   start: 62386 (Master at Arms)
+    //   paid Act 5 (4 pts): 45394, 30726, 27144, 50042 (Manifold Master)
+    //   free WM from 50042: 13437 (Weapon Mastery: Conviction)
+    //   paid Act 6 (6 pts): + 34463, 34566 (note: sub6 omits free WM 13437, matching ascendancy_trees.blood:1212-1216)
+    let prev_n4: Vec<i32> = [62386i32, 45394i32, 30726i32, 27144i32, 50042i32, 13437i32]
+    let sub4_nodes: Vec<i32> = [45394i32, 30726i32, 27144i32, 50042i32]
+    let sub6_nodes: Vec<i32> = [45394i32, 30726i32, 27144i32, 50042i32, 34463i32, 34566i32]
+    let sub6_dropped_mm_nodes: Vec<i32> = [45394i32, 30726i32, 27144i32, 34566i32, 34463i32, 42459i32]
+
+    assert(paid_asc_count(prev_n4.view_of(), [62386i32]) == 4i32)
+    assert(paid_asc_count(sub6_nodes.view_of(), [62386i32]) == 6i32)
+    // asc_respec_count ignores free WM 13437 when omitted from candidate subtree.
+    assert(asc_respec_count(sub4_nodes.view_of(), sub6_nodes.view_of(), "Duelist1", "Duelist1") == 0i32)
+    assert(asc_respec_count([45394i32, 30726i32, 27144i32, 50042i32, 13437i32], sub6_nodes.view_of(), "Duelist1", "Duelist1") == 0i32)
+    // Dropping paid Manifold Master (50042) still counts as 1 respec.
+    assert(asc_respec_count([45394i32, 30726i32, 27144i32, 50042i32, 13437i32], sub6_dropped_mm_nodes.view_of(), "Duelist1", "Duelist1") == 1i32)
+
+    let st5 = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
+    st5.class_name = "Duelist"
+    st5.ascendancy = "Duelist1"
+    st5.asc_nodes = prev_n4.clone()
+    let stg6 = mk_stage(.Campaign, 5i32, false, 6i32)
+    stg6.stage_num = 6i32
+    stg6.max_respec_from_prev = .Some(0i32)
+    let ctx6 = AscOptContext {
+        allowed_ascendancies: ["Duelist1"],
+        start_node_ids: [62386i32],
+        prev_ascendancy: "Duelist1",
+        prev_asc_nodes: prev_n4,
+        has_prev: true,
+        max_subtrees_fast: 8i32,
+    }
+    let sub4 = AscSubtree { ascendancy: "Duelist1", nodes: sub4_nodes, granted_skills: [], required_skill_by_node: [] }
+    let sub6 = AscSubtree { ascendancy: "Duelist1", nodes: sub6_nodes, granted_skills: [], required_skill_by_node: [] }
+    let sub6_drop = AscSubtree { ascendancy: "Duelist1", nodes: sub6_dropped_mm_nodes, granted_skills: [], required_skill_by_node: [] }
+
+    // Even if sub6_drop has a higher objective, zero-respec must reject it (drops paid 50042),
+    // accept sub6 (only omits free 13437), allocate 6/6 paid pts, AND preserve free WM 13437.
+    let (out6, _) = optimize_ascendancy(st5, stg6, db, [sub4, sub6_drop, sub6], ctx6, { st =>
+        let pts = paid_asc_count(st.asc_nodes.view_of(), [62386i32])
+        let bonus: f64 = if contains_i32(st.asc_nodes.view_of(), 42459i32) { 999.0 } else { 10.0 }
+        mk_sim(true, 0i32, bonus + pts.to_f64(), 0i32)
+    })
+    assert(out6.ascendancy == "Duelist1")
+    assert(paid_asc_count(out6.asc_nodes.view_of(), [62386i32]) == 6i32)
+    assert(contains_i32(out6.asc_nodes.view_of(), 50042i32))
+    assert(contains_i32(out6.asc_nodes.view_of(), 34463i32))
+    assert(contains_i32(out6.asc_nodes.view_of(), 34566i32))
+    assert(contains_i32(out6.asc_nodes.view_of(), 13437i32))
+    assert(!contains_i32(out6.asc_nodes.view_of(), 42459i32))
+}
+
+test "W29A-04: Deadly Poison and Deep Cuts are not ailment enablers and are excluded on Herald of Ash and Skewer without ailment chance" {
+    let reg = sebbuild.poe_gems.SkillTypeRegistry.new()
+    let t_hit = reg.intern("Hit")
+    let t_phys = reg.intern("Physical")
+    let t_fire = reg.intern("Fire")
+    let t_light = reg.intern("Lightning")
+    let t_chaos = reg.intern("Chaos")
+
+    let sk_hoa = mk_skill(0u16, "Herald of Ash", false, false, true, true, true, false, 30.0, 0.0)
+    sk_hoa.skill_types.set(t_hit.to_u8())
+    sk_hoa.skill_types.set(t_fire.to_u8())
+
+    let sk_skewer = mk_skill(1u16, "Skewer", true, false, false, false, false, false, 0.0, 0.0)
+    sk_skewer.skill_types.set(t_hit.to_u8())
+    sk_skewer.skill_types.set(t_phys.to_u8())
+
+    let sk_viper = mk_skill(2u16, "Viper Strike", true, false, true, false, false, false, 0.0, 0.0)
+    sk_viper.skill_types.set(t_hit.to_u8())
+    sk_viper.skill_types.set(t_chaos.to_u8())
+
+    let sk_perf = mk_skill(3u16, "Perforate", true, false, true, false, false, false, 0.0, 0.0)
+    sk_perf.skill_types.set(t_hit.to_u8())
+    sk_perf.skill_types.set(t_phys.to_u8())
+
+    let sk_hot = mk_skill(4u16, "Herald of Thunder", false, false, true, true, true, false, 30.0, 0.0)
+    sk_hot.skill_types.set(t_hit.to_u8())
+    sk_hot.skill_types.set(t_light.to_u8())
+
+    let s_dp1 = mk_sup(0u16, "Deadly Poison I", 2u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    s_dp1.more_hit_damage = 0.75
+    s_dp1.more_poison_mag = 1.75
+    let s_dp2 = mk_sup(1u16, "Deadly Poison II", 4u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    s_dp2.more_hit_damage = 0.70
+    s_dp2.more_poison_mag = 2.00
+    let s_dc1 = mk_sup(2u16, "Deep Cuts I", 3u8, false, true, 2u16, 1.0, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    s_dc1.more_hit_damage = 0.75
+    s_dc1.more_bleed_mag = 1.75
+    let s_dc2 = mk_sup(3u16, "Deep Cuts II", 5u8, false, true, 2u16, 1.0, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    s_dc2.more_hit_damage = 0.70
+    s_dc2.more_bleed_mag = 2.00
+    let s_p1 = mk_sup(4u16, "Poison I", 1u8, false, true, 3u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    let s_lac = mk_sup(5u16, "Lacerate", 1u8, false, true, 4u16, 1.0, 1.0, 1.0, 0u16, 100u16, 5u8, 0u8, 0u8)
+    let s_rap = mk_sup(6u16, "Rapid Attacks I", 1u8, false, true, 5u16, 1.0, 1.25, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+
+    let mp0 = sebbuild.poe_gems.SupportMechParams {}
+    let mp_dp1 = sebbuild.poe_gems.SupportMechParams { more_poison_mag: 1.75 }
+    let mp_dp2 = sebbuild.poe_gems.SupportMechParams { more_poison_mag: 2.00 }
+    let mp_p1 = sebbuild.poe_gems.SupportMechParams { poison_chance_pct: 40.0 }
+    let mp_lac = sebbuild.poe_gems.SupportMechParams { bleed_chance_pct: 50.0 }
+
+    let sc = mk_skill_compat(mk_all_bits(7u64))
+    let cp = mk_sup_compat()
+    let db = mk_db(
+        [sk_hoa, sk_skewer, sk_viper, sk_perf, sk_hot],
+        [sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc],
+        [s_dp1.clone(), s_dp2.clone(), s_dc1.clone(), s_dc2.clone(), s_p1.clone(), s_lac.clone(), s_rap],
+        [mp_dp1.clone(), mp_dp2.clone(), mp0.clone(), mp0.clone(), mp_p1.clone(), mp_lac.clone(), mp0.clone()],
+        [cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp.clone(), cp],
+    )
+    db.skill_types = reg
+
+    // 1. Deadly Poison I/II and Deep Cuts I/II are NOT ailment enablers.
+    assert(!is_ailment_cc_enabler(s_dp1, mp_dp1))
+    assert(!is_ailment_cc_enabler(s_dp2, mp_dp2))
+    assert(!is_ailment_cc_enabler(s_dc1, mp0.clone()))
+    assert(!is_ailment_cc_enabler(s_dc2, mp0))
+    // Actual chance-granting supports remain ailment enablers.
+    assert(is_ailment_cc_enabler(s_p1, mp_p1))
+    assert(is_ailment_cc_enabler(s_lac, mp_lac))
+
+    // 2. Herald of Ash excludes Deadly Poison I/II, Deep Cuts I/II, Poison I, and Lacerate.
+    for bad_sid in [0u16, 1u16, 2u16, 3u16, 4u16, 5u16] {
+        assert(is_support_excluded_for_host_skill(db, 0u16, bad_sid))
+    }
+    assert(!is_support_excluded_for_host_skill(db, 0u16, 6u16))
+
+    // 3. optimize_secondary_skill_supports strips & never equips Deadly Poison/Deep Cuts on Herald of Ash or Skewer.
+    let stg = mk_stage(.Late, 5i32, true, 0i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+    let st_sec = mk_state([
+        mk_eq(0u16, "Herald of Ash", "herald", 3u8, ["Deep Cuts I", "Deadly Poison II"], [2u16, 1u16]),
+        mk_eq(1u16, "Skewer", "utility", 3u8, ["Deadly Poison I", "Deep Cuts II"], [0u16, 3u16]),
+    ])
+    let (out_sec, _) = optimize_secondary_skill_supports(st_sec, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for eq in s.skills.view_of() {
+            for nm in eq.supports.view_of() {
+                if nm == "Deadly Poison I" || nm == "Deadly Poison II" || nm == "Deep Cuts I" || nm == "Deep Cuts II" {
+                    obj = obj + 500.0
+                } else if nm == "Rapid Attacks I" {
+                    obj = obj + 20.0
+                }
+            }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    for nm in ["Deadly Poison I", "Deadly Poison II", "Deep Cuts I", "Deep Cuts II"] {
+        assert(!contains_str(out_sec.skills[0].supports.view_of(), nm))
+        assert(!contains_str(out_sec.skills[1].supports.view_of(), nm))
+    }
+    assert(contains_str(out_sec.skills[0].supports.view_of(), "Rapid Attacks I"))
+    assert(contains_str(out_sec.skills[1].supports.view_of(), "Rapid Attacks I"))
+
+    // 4. Positive controls: inherent poison/bleed skills, linked chance supports, and global chance allow them.
+    let st_viper = mk_state([mk_eq(2u16, "Viper Strike", "boss", 3u8, [], [])])
+    assert(!is_support_excluded_for_skill_state(st_viper, db, 0i64, 0u16))
+    assert(!is_support_excluded_for_skill_state(st_viper, db, 0i64, 1u16))
+    let st_skewer_p = mk_state([mk_eq(1u16, "Skewer", "utility", 3u8, ["Poison I"], [4u16])])
+    assert(!is_support_excluded_for_skill_state(st_skewer_p, db, 0i64, 0u16))
+    assert(is_support_excluded_for_skill_state(st_skewer_p, db, 0i64, 2u16))
+
+    let st_perf = mk_state([mk_eq(3u16, "Perforate", "boss", 3u8, [], [])])
+    assert(!is_support_excluded_for_skill_state(st_perf, db, 0i64, 2u16))
+    assert(!is_support_excluded_for_skill_state(st_perf, db, 0i64, 3u16))
+    let st_skewer_b = mk_state([mk_eq(1u16, "Skewer", "utility", 3u8, ["Lacerate"], [5u16])])
+    assert(!is_support_excluded_for_skill_state(st_skewer_b, db, 0i64, 2u16))
+    assert(is_support_excluded_for_skill_state(st_skewer_b, db, 0i64, 0u16))
+
+    // Global bleed chance enables Deep Cuts on Physical Hit Skewer, but NOT on non-Physical Herald of Thunder.
+    let st_global_bleed = mk_state([
+        mk_eq(1u16, "Skewer", "utility", 3u8, [], []),
+        mk_eq(4u16, "Herald of Thunder", "herald", 3u8, [], []),
+    ])
+    st_global_bleed.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 26725i32,
+        name: "Bleed Jewel",
+        base_name: "Ruby",
+        stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLEED_CHANCE, val: 25.0 }],
+    }]
+    assert(!is_support_excluded_for_skill_state(st_global_bleed, db, 0i64, 2u16))
+    assert(is_support_excluded_for_skill_state(st_global_bleed, db, 1i64, 2u16))
+
+    // Global poison chance enables Deadly Poison on Skewer, but NOT on Herald of Ash.
+    let st_global_poison = mk_state([
+        mk_eq(1u16, "Skewer", "utility", 3u8, [], []),
+        mk_eq(0u16, "Herald of Ash", "herald", 3u8, [], []),
+    ])
+    st_global_poison.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare,
+        socket_nid: 26725i32,
+        name: "Poison Jewel",
+        base_name: "Emerald",
+        stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_POISON_CHANCE_PCT, val: 25.0 }],
+    }]
+    assert(!is_support_excluded_for_skill_state(st_global_poison, db, 0i64, 0u16))
+    assert(is_support_excluded_for_skill_state(st_global_poison, db, 1i64, 0u16))
+}
+
+test "W30A-08: is_support_mechanically_valid_for_skill unifies Deep Cuts, Deadly Poison, Derange, and host exclusions" {
+    // 1. Deep Cuts I/II are always rejected on Herald of Ash (overkill Ignite only), even if bleed flag is true.
+    assert(!is_support_mechanically_valid_for_skill("Herald of Ash", "Deep Cuts I", true, true, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Herald of Ash", "Deep Cuts II", true, true, false, false))
+    assert(!is_support_mechanically_valid_for_skill("herald of ash", "  deep cuts ii ", false, true, false, false))
+    // On a non-Herald-of-Ash hit skill, Deep Cuts I/II depend on bleed source.
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Deep Cuts II", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Deep Cuts II", false, true, false, false))
+
+    // 2. Deadly Poison I/II/III are rejected on Skewer without poison source, allowed with poison source.
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison I", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison II", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison III", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison I", true, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison II", true, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison III", true, false, false, false))
+    // Herald of Ash still unconditionally rejects Deadly Poison even if poison flag is true.
+    assert(!is_support_mechanically_valid_for_skill("Herald of Ash", "Deadly Poison II", true, true, false, false))
+
+    // 3. Derange (supports_1.0.1.json: +100% Mana Cost as Extra ES Cost, 30% more non-Ailment DoT,
+    //    no spell or hit damage bonus) is rejected whenever skill_has_non_ailment_dot == false,
+    //    including on Skewer and hit-only spells, and allowed when skill_has_non_ailment_dot == true.
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Derange", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Derange", true, true, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Arc", "Derange", false, false, false, true))
+    assert(is_support_mechanically_valid_for_skill("Essence Drain", "Derange", false, false, true, true))
+    assert(is_support_mechanically_valid_for_skill("Contagion", "Derange", false, false, true, true))
+    assert(is_support_mechanically_valid_for_skill("Blood Boil", "Derange", false, false, true, false))
+
+    // 4. Other non-ailment DoT supports and spell-restricted DoT supports.
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Acute Affliction", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Acrimony", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Blood Boil", "Acute Affliction", false, false, true, false))
+    assert(!is_support_mechanically_valid_for_skill("Blood Boil", "Drain Ailments", false, false, true, false))
+    assert(is_support_mechanically_valid_for_skill("Essence Drain", "Drain Ailments", false, false, true, true))
+    assert(!is_support_mechanically_valid_for_skill("Essence Drain", "Intense Agony", false, false, false, true))
+    assert(is_support_mechanically_valid_for_skill("Essence Drain", "Intense Agony", false, false, true, true))
+
+    // 5. Ghost Dance excludes Uruk's Smelting. No support is banned on a banner by name.
+    assert(!is_support_mechanically_valid_for_skill("Ghost Dance", "Uruk's Smelting", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Uruk's Smelting", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("War Banner", "Concentrated Area", false, false, false, false))
+
+    // 6. optimize_secondary_skill_supports strips Derange from Skewer even with default SupportMechParams
+    //    (both resolved id and unresolved support_id fallback).
+    let reg = sebbuild.poe_gems.SkillTypeRegistry.new()
+    let t_hit = reg.intern("Hit")
+    let t_phys = reg.intern("Physical")
+    let t_dot = reg.intern("DamageOverTime")
+    let t_spell = reg.intern("Spell")
+
+    let sk_skewer = mk_skill(0u16, "Skewer", true, false, false, false, false, false, 0.0, 0.0)
+    sk_skewer.skill_types.set(t_hit.to_u8())
+    sk_skewer.skill_types.set(t_phys.to_u8())
+    let sk_dot_spell = mk_skill(1u16, "Essence Drain", false, true, false, false, false, false, 0.0, 0.0)
+    sk_dot_spell.skill_types.set(t_dot.to_u8())
+    sk_dot_spell.skill_types.set(t_spell.to_u8())
+
+    let s_derange = mk_sup(0u16, "Derange", 4u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+    let s_rap = mk_sup(1u16, "Rapid Attacks I", 1u8, false, true, 2u16, 1.0, 1.25, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    let mp0 = sebbuild.poe_gems.SupportMechParams {}
+    let sc = mk_skill_compat(mk_all_bits(2u64))
+    let cp = mk_sup_compat()
+    let db = mk_db(
+        [sk_skewer, sk_dot_spell],
+        [sc.clone(), sc],
+        [s_derange, s_rap],
+        [mp0.clone(), mp0],
+        [cp.clone(), cp],
+    )
+    db.skill_types = reg.clone()
+
+    assert(is_support_excluded_for_host_skill(db, 0u16, 0u16))
+    assert(!is_support_excluded_for_host_skill(db, 1u16, 0u16))
+
+    let stg = mk_stage(.Late, 5i32, true, 0i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+    let st_sec = mk_state([
+        mk_eq(0u16, "Skewer", "utility", 3u8, ["Derange"], [0u16]),
+    ])
+    let (out_sec, _) = optimize_secondary_skill_supports(st_sec, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for nm in s.skills[0].supports.view_of() {
+            if nm == "Derange" { obj = obj + 500.0 }
+            else if nm == "Rapid Attacks I" { obj = obj + 20.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_sec.skills[0].supports.view_of(), "Derange"))
+    assert(contains_str(out_sec.skills[0].supports.view_of(), "Rapid Attacks I"))
+
+    let db_unres = mk_db(
+        [mk_skill(0u16, "Skewer", true, false, false, false, false, false, 0.0, 0.0)],
+        [mk_skill_compat(mk_all_bits(1u64))],
+        [mk_sup(0u16, "Rapid Attacks I", 1u8, false, true, 2u16, 1.0, 1.25, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)],
+        [sebbuild.poe_gems.SupportMechParams {}],
+        [mk_sup_compat()],
+    )
+    db_unres.skill_types = reg
+    let st_unres = mk_state([
+        mk_eq(0u16, "Skewer", "utility", 3u8, ["Derange", "Deadly Poison II"], []),
+    ])
+    let (out_unres, _) = optimize_secondary_skill_supports(st_unres, stg, db_unres, ctx, { s =>
+        let obj: f64 = 100.0
+        for nm in s.skills[0].supports.view_of() {
+            if nm == "Derange" || nm == "Deadly Poison II" { obj = obj + 500.0 }
+            else if nm == "Rapid Attacks I" { obj = obj + 20.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_unres.skills[0].supports.view_of(), "Derange"))
+    assert(!contains_str(out_unres.skills[0].supports.view_of(), "Deadly Poison II"))
+    assert(contains_str(out_unres.skills[0].supports.view_of(), "Rapid Attacks I"))
+}
+
+test "R27 Herald support eligibility follows the proposed links and weapon set" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let st = mk_state([])
+    let ice = sebbuild.poe_types.EquippedSkill { name: "Herald of Ice", weapon_sets_mask: 1u8 }
+    let thunder = sebbuild.poe_types.EquippedSkill { name: "Herald of Thunder" }
+    let blood = sebbuild.poe_types.EquippedSkill { name: "Herald of Blood" }
+    let ele = sebbuild.poe_gems.get_support_by_name(db, "Electrocute") ?? 65535u16
+    let amp = sebbuild.poe_gems.get_support_by_name(db, "Overamplification") ?? 65535u16
+    let att = sebbuild.poe_gems.get_support_by_name(db, "Lightning Attunement") ?? 65535u16
+    let focus = sebbuild.poe_gems.get_support_by_name(db, "Elemental Focus") ?? 65535u16
+    let demo = sebbuild.poe_gems.get_support_by_name(db, "Armour Demolisher II") ?? 65535u16
+    let ab = sebbuild.poe_gems.get_support_by_name(db, "Armour Break II") ?? 65535u16
+    assert !herald_group_allowed(db, st, ice, [ele])
+    assert herald_group_allowed(db, st, thunder, [ele])
+    assert !herald_group_allowed(db, st, thunder, [amp])
+    assert !herald_group_allowed(db, st, thunder, [ele, focus])
+    assert herald_group_allowed(db, st, ice, [att, ele, amp])
+    assert !herald_group_allowed(db, st, blood, [demo])
+    assert herald_group_allowed(db, st, blood, [demo, ab])
+    assert !herald_group_allowed(db, st, ice, [demo, ab])
+    st.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2, name: "Storm Dagger", base_name: "Storm Dagger", rarity: .Normal,
+        local: sebbuild.poe_types.LocalItemStats { light_max: 25.8 },
+    })
+    assert !herald_group_allowed(db, st, ice, [ele])
+    ice.weapon_sets_mask = 2u8
+    assert herald_group_allowed(db, st, ice, [ele])
+    st.asc_nodes = [39640i32, 58704i32]
+    assert herald_group_allowed(db, st, blood, [amp, demo])
+    st.items[0u64].anoint_node = 7809i32
+    assert herald_group_allowed(db, st, blood, [ele])
+    st.items[0u64].anoint_node = 7275i32
+    assert !herald_group_allowed(db, st, blood, [ele])
+}
+
+test "Explicit primary spells remain reachable alongside attacks and respect role bans" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    // Comet.txt:41-53, 248-259 (1.0 history).
+    let spell = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, "Comet") ?? 65535u16).to_u64()]
+    assert !is_primary_candidate([], [], db, spell, stage, ctx, false)
+    stage.allowed_boss_skills = ["Comet"]
+    stage.allowed_clear_skills = ["Blade of Night"]
+    assert is_primary_candidate([], [], db, spell, stage, ctx, false)
+    stage.banned_boss_skills = ["Comet"]
+    assert !is_primary_candidate([], [], db, spell, stage, ctx, true)
+}
+
+test "Active search separates direct attacks, triggered effects and persistent skills on real cards" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let st = mk_state([])
+    for name in ["Blade of Night", "Hand of Chayula"] {
+        let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert is_primary_candidate([], [], db, sk, stage, ctx, false)
+        assert try_make_equipped_for_state(st, sk, stage, "both", 3u8, ctx) is .Some(_)
+    }
+    for name in ["Nightmare", "Rain of Steel", "Sandblast", "Duplicity", "Buried Blade", "Cast on Critical"] {
+        let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert !is_primary_candidate([], [], db, sk, stage, ctx, false)
+    }
+    for name in ["Idle Hands", "Into the Breach", "Blasphemy", "Void Illusion"] {
+        let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert is_persistent_skill(sk)
+        assert !is_utility_candidate(db, sk)
+    }
+    assert sebbuild.poe_gems.get_skill_by_name(db, "Sectioned Bracers") is .None
+    assert !resolve_skill_provenance(st, "Idle Hands", 3u8).0
+    for name in ["Archon of Chayula", "Blood Rage", "Bloodied Blade", "Echoing Strikes",
+        "Eclipse", "Engage", "Gladiator's Prowess", "Nightmare", "Rain of Steel", "Sandblast"] {
+        let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert is_utility_candidate(db, sk)
+    }
+    let engage = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, "Engage") ?? 65535u16).to_u64()]
+    assert utility_ws_options(db, engage, st, ctx).is_empty()
+    st.items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword" },
+        sebbuild.poe_types.LiteralItem { slot: .Offhand3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword" },
+    ]
+    ctx.has_offhand3 = true
+    assert utility_ws_options(db, engage, st, ctx).is_empty()
+    st.asc_nodes = [50042i32]
+    let third = utility_ws_options(db, engage, st, ctx)
+    assert third.len() == 1u64 && third[0] == 4u8
+}
+
+test "Active search tries Blade of Night and free persistent grants even at zero Spirit" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 1i32, false, 8i32)
+    let blade = sebbuild.poe_gems.get_skill_by_name(db, "Blade of Night") ?? 65535u16
+    let other = sebbuild.poe_gems.get_skill_by_name(db, "Viper Strike") ?? 65535u16
+    let eclipse = sebbuild.poe_gems.get_skill_by_name(db, "Eclipse") ?? 65535u16
+    let ctx = SkillOptContext { eligible_skill_ids: [other, blade, eclipse], utility_skill_ids: [eclipse], restrict_skill_pool: true }
+    let (out, _) = optimize_active_skills(mk_state([]), stage, db, ctx, { st =>
+        let score: f64 = if st.primary_boss_skill == "Blade of Night" && st.primary_clear_skill == "Blade of Night" { 2.0 } else { 1.0 }
+        for eq in st.skills.view_of() {
+            if eq.name == "Eclipse" && eq.weapon_sets_mask == 2u8 { score = score + 0.5 }
+        }
+        mk_sim(true, 0i32, score, 0i32)
+    })
+    assert out.primary_boss_skill == "Blade of Night" && out.primary_clear_skill == "Blade of Night"
+    assert has_skill_named(out.skills.view_of(), "Eclipse")
+    let idle = sebbuild.poe_gems.get_skill_by_name(db, "Idle Hands") ?? 65535u16
+    let sp = SpiritOptContext { pool_skill_ids: [idle], spirit_total_ws1: 0i32, spirit_total_ws2: 0i32 }
+    out.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Gloves, rarity: .Unique, name: "Idle Hands", base_name: "Sectioned Bracers",
+    }]
+    let (full, _) = optimize_spirit_and_persistent_supports(out, stage, db, sp, { st =>
+        let score = if has_skill_named(st.skills.view_of(), "Idle Hands") { 2.0 } else { 1.0 }
+        mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), sp), 0i32, score, 0i32)
+    })
+    assert has_skill_named(full.skills.view_of(), "Idle Hands")
+    assert ws_total_spirit_reserved(db, full.skills.view_of(), 1u8, 0.0, 0.0, 0.0) == 0i32
+    for eq in full.skills.view_of() {
+        if eq.name == "Idle Hands" { assert eq.granted_by_item && eq.gem_lv == 8i32 }
+    }
+}
+
+test "Tangmazu is searchable on Summon Squire only on a Lineage stage" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let host = sebbuild.poe_gems.get_skill_by_name(db, "Summon Squire") ?? 65535u16
+    let id = sebbuild.poe_gems.get_support_by_name(db, "Tangmazu's Thurible") ?? 65535u16
+    assert is_persistent_skill(db.skills[host.to_u64()])
+    let meta = sebbuild.poe_gems.get_skill_by_name(db, "Cast on Critical") ?? 65535u16
+    assert shortlist_supports(db, meta, [id], [], stage, false, false, false, 4i32, 4i32, false, ctx).is_empty()
+    let eq = sebbuild.poe_types.EquippedSkill { name: "Summon Squire", supports: ["Tangmazu's Thurible"] }
+    assert skill_effective_spirit_cost(db, eq, 0.0, 0.0, 0.0) == 30i32
+    let linked = shortlist_supports(db, host, [id], [], stage, false, false, false, 4i32, 4i32, false, ctx)
+    assert contains_u16(linked.view_of(), id)
+    stage.allow_lineage = false
+    assert shortlist_supports(db, host, [id], [], stage, false, false, false, 4i32, 4i32, false, ctx).is_empty()
+}
+
+test "Vilenta is a modeled Eye of Winter candidate and cannot be linked on Worldcutter" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let eye = sebbuild.poe_gems.get_skill_by_name(db, "Eye of Winter") ?? 65535u16
+    let attack = sebbuild.poe_gems.get_skill_by_name(db, "Worldcutter") ?? 65535u16
+    let id = sebbuild.poe_gems.get_support_by_name(db, "Vilenta's Propulsion") ?? 65535u16
+    let pool = shortlist_supports(db, eye, [id], [], stage, true, false, false, 4i32, 4i32, false, ctx)
+    assert contains_u16(pool.view_of(), id)
+    assert shortlist_supports(db, attack, [id], [], stage, true, false, false, 4i32, 4i32, false, ctx).is_empty()
+}
+
+test "Ailment support effects reach the eligible attack pool without creating a poison source" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let host = sebbuild.poe_gems.get_skill_by_name(db, "Dagger Stab") ?? 65535u16
+    let ids = Vec.new<u16>()
+    for name in ["Shock", "Lasting Shock", "Deep Freeze", "Escalating Poison", "Bloodthirst"] {
+        ids.push(sebbuild.poe_gems.get_support_by_name(db, name) ?? 65535u16)
+    }
+    let pool = shortlist_supports(db, host, ids.view_of(), [], stage, true, false, false, 5i32, 0i32, false, SkillOptContext {})
+    assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Bloodthirst", false, false, false, false)
+    assert is_support_mechanically_valid_for_skill("Dagger Stab", "Bloodthirst", false, true, false, false)
+    assert db.support_mech[ids[4u64].to_u64()].rage_on_bleeding_hit == 6.0
+    let all_ids: Vec<u16> = []
+    for i in 0u64..db.supports.len() { all_ids.push(i.to_u16()) }
+    let fast = shortlist_supports(db, host, all_ids.view_of(), [], stage, true, false, false, 12i32, 4i32, false, SkillOptContext {})
+    let tier4 = stage.clone()
+    tier4.max_support_tier = 4i32
+    let expanded = shortlist_supports(db, host, all_ids.view_of(), [], tier4, true, false, false, 12i32, 4i32, false, SkillOptContext {})
+    for name in ["Impale", "Excision", "Practiced Combo"] {
+        let support = sebbuild.poe_gems.get_support_by_name(db, name) ?? 65535u16
+        assert contains_u16(expanded.view_of(), support)
+        assert contains_u16(fast.view_of(), support) == (db.supports[support.to_u64()].tier <= 3u8)
+    }
+    assert contains_u16(fast.view_of(), ids[3u64])
+    assert contains_u16(fast.view_of(), ids[4u64])
+    let touch = sebbuild.poe_gems.get_support_by_name(db, "Withering Touch") ?? 65535u16
+    assert contains_u16(fast.view_of(), touch)
+    assert db.support_mech[touch.to_u64()].wither_per_threshold == 1.75
+    assert db.supports[touch.to_u64()].more_damage == 1.0
+    let clear = shortlist_supports(db, host, all_ids.view_of(), [], stage, false, false, false, 12i32, 4i32, false, SkillOptContext {})
+    for name in ["Life Bounty", "Mana Bounty"] {
+        let sid = sebbuild.poe_gems.get_support_by_name(db, name) ?? 65535u16
+        // poe2wiki: removed in 0.3.0. Existing gems keep their rules.
+        assert !contains_u16(clear.view_of(), sid)
+        let mp = db.support_mech[sid.to_u64()]
+        assert mp.life_bounty == (if name == "Life Bounty" { 2.0 } else { 1.0 })
+        assert mp.mana_bounty == (if name == "Mana Bounty" { 2.0 } else { 1.0 })
+    }
+    for id in ids { assert contains_u16(pool.view_of(), id) }
+    assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", false, false, false, false)
+    assert is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", true, false, false, false)
+}
+
+test "Active search refits the strongest bare clear outside the sustainable shortlist" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Late, 2i32, false, 8i32)
+    stage.max_support_tier = 4i32
+    stage.allowed_boss_skills = ["Shadow Assault"]
+    stage.banned_clear_skills = ["Shadow Assault", "Dagger Stab"]
+    let ctx = SkillOptContext { restrict_skill_pool: true }
+    // Fill the full five-place shortlist with other eligible, payable attacks.
+    let base = mk_state([])
+    for sk in db.skills.view_of() {
+        if sk.name == "Shadow Assault" || sk.name == "Blade of Night" || is_obsolete_skill_1_0(sk.name) { continue }
+        if !is_primary_candidate([], [], db, sk, stage, ctx, false) { continue }
+        if try_make_equipped_for_state(base, sk, stage, "both", 3u8, ctx) is .None { continue }
+        ctx.eligible_skill_ids.push(sk.id)
+        if ctx.eligible_skill_ids.len() == 5u64 { break }
+    }
+    assert ctx.eligible_skill_ids.len() == 5u64
+    for name in ["Shadow Assault", "Blade of Night"] {
+        ctx.eligible_skill_ids.push(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16)
+    }
+    let leech = sebbuild.poe_gems.get_support_by_name(db, "Mana Leech") ?? 65535u16
+    let spell = sebbuild.poe_gems.get_skill_by_name(db, "Comet") ?? 65535u16
+    assert leech != 65535u16 && spell != 65535u16
+    assert !sebbuild.poe_gems.validate_support_group(db, spell, [leech]).ok
+    for (payment, paired, links) in [("Efficiency II", false, 2i32), ("Mana Leech", false, 2i32),
+        ("Mana Leech", true, 2i32), ("Mana Leech", true, 3i32)] {
+        stage.max_links = links
+        for fast in [true, false] {
+            ctx.is_fast = fast
+            let (out, result) = optimize_active_skills(mk_state([]), stage, db, ctx, { st =>
+                if st.primary_clear_skill != "Blade of Night" { return mk_sim(true, 0i32, 1.0, 0i32) }
+                let paid = st.primary_boss_skill == "Shadow Assault" && st.skills[1u64].supports.contains(payment)
+                    && (!paired || st.skills[1u64].supports.contains("Efficiency II"))
+                let r = mk_sim(paid, if paid { 0i32 } else { 1i32 }, if paid { 10.0 } else { 0.0 }, 0i32)
+                r.clear_dps = 5000.0
+                if !paid {
+                    if paired { r.exp_timeline.oom_events = 1i32 } else { r.clear_oom_events = 1i32 }
+                }
+                r
+            })
+            assert result.legal && result.clear_oom_events == 0i32
+            if paired && links == 2i32 {
+                assert out.primary_clear_skill != "Blade of Night"
+                continue
+            }
+            if paired { assert out.skills[1u64].supports == ["Mana Leech", "Efficiency II"] }
+            assert out.primary_clear_skill == "Blade of Night" && out.primary_boss_skill == "Shadow Assault"
+            assert out.skills[1u64].supports.contains(payment)
+        }
+    }
+}
+
+test "prune_dead_zero_spirit_skills prunes zero-value persistent buffs and disabled skills while preserving contributing ones" {
+    let sk_boss = mk_skill(0u16, "BossStrike", true, false, true, false, false, false, 0.0, 0.0)
+    let sk_ton = mk_skill(1u16, "Time of Need", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_hot = mk_skill(2u16, "Herald of Thunder", false, false, true, true, true, false, 30.0, 0.0)
+    let sk_gd = mk_skill(3u16, "Ghost Dance", false, false, false, true, false, false, 30.0, 0.0)
+    let sk_wd = mk_skill(4u16, "Wind Dancer", false, false, true, true, false, false, 30.0, 0.0)
+    let sk_brs = mk_skill(5u16, "Berserk", false, false, false, true, false, false, 60.0, 0.0)
+    let sk_mb = mk_skill(6u16, "Magma Barrier", false, false, true, true, false, false, 30.0, 0.0)
+    let sk_ba = mk_skill(7u16, "Blood of the Arena", false, false, false, true, false, false, 0.0, 0.0)
+    let sc = mk_skill_compat(sebbuild.poe_gems.SupportBitSet704.empty())
+    let db = mk_db(
+        [sk_boss, sk_ton, sk_hot, sk_gd, sk_wd, sk_brs, sk_mb, sk_ba],
+        [sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc.clone(), sc],
+        [],
+        [],
+        [],
+    )
+
+    // Case 1: unused WS2 Time of Need (0%), active-set Herald of Thunder (0%),
+    // disabled Berserk (enabled=false), zero-value Blood of the Arena (granted_by_asc=true),
+    // active-set Ghost Dance (+500 sim_ehp_min, tied objective),
+    // active-set Wind Dancer (+200 phys_hit, tied objective),
+    // active-set Magma Barrier (+100 clear_dps, tied objective).
+    let disabled_brs = mk_eq(5u16, "Berserk", "spirit", 3u8, [], [])
+    disabled_brs.enabled = false
+    let asc_ba = mk_eq(7u16, "Blood of the Arena", "spirit", 3u8, [], [])
+    asc_ba.granted_by_asc = true
+    let item_mb = mk_eq(6u16, "Magma Barrier", "spirit", 3u8, [], [])
+    let st = mk_state([
+        mk_eq(0u16, "BossStrike", "both", 1u8, [], []),
+        mk_eq(1u16, "Time of Need", "spirit", 2u8, [], []),
+        mk_eq(2u16, "Herald of Thunder", "herald", 3u8, [], []),
+        mk_eq(3u16, "Ghost Dance", "spirit", 3u8, [], []),
+        mk_eq(4u16, "Wind Dancer", "spirit", 3u8, [], []),
+        disabled_brs,
+        item_mb,
+        asc_ba,
+    ])
+    st.primary_boss_skill = "BossStrike"
+    st.primary_clear_skill = "BossStrike"
+
+    let (pruned, _) = prune_dead_zero_spirit_skills(st, db, [], [], 0i32, { s =>
+        let r = mk_sim(true, 0i32, 10.0, 0i32)
+        if has_skill_named(s.skills.view_of(), "Ghost Dance") {
+            r.sim_ehp_min = 10500.0
+        }
+        r.phys_hit = if has_skill_named(s.skills.view_of(), "Wind Dancer") { 5200.0 } else { 5000.0 }
+        if has_skill_named(s.skills.view_of(), "Magma Barrier") {
+            r.clear_dps = r.clear_dps + 100.0
+        }
+        r
+    })
+    assert(has_skill_named(pruned.skills.view_of(), "BossStrike"))
+    assert(has_skill_named(pruned.skills.view_of(), "Ghost Dance"))
+    assert(has_skill_named(pruned.skills.view_of(), "Wind Dancer"))
+    assert(has_skill_named(pruned.skills.view_of(), "Magma Barrier"))
+    assert(has_skill_named(pruned.skills.view_of(), "Blood of the Arena"))
+    assert(!has_skill_named(pruned.skills.view_of(), "Time of Need"))
+    assert(!has_skill_named(pruned.skills.view_of(), "Herald of Thunder"))
+    assert(!has_skill_named(pruned.skills.view_of(), "Berserk"))
+
+    // Case 2: disabled travel skill is pruned, while enabled travel and item-granted skills are kept.
+    let dis_tr = mk_eq(5u16, "Berserk", "travel", 3u8, [], [])
+    dis_tr.enabled = false
+    let en_item = mk_eq(1u16, "Time of Need", "spirit", 2u8, [], [])
+    en_item.granted_by_item = true
+    let st2 = mk_state([
+        mk_eq(0u16, "BossStrike", "both", 1u8, [], []),
+        dis_tr,
+        en_item,
+    ])
+    st2.primary_boss_skill = "BossStrike"
+    st2.primary_clear_skill = "BossStrike"
+    let (pruned2, _) = prune_dead_zero_spirit_skills(st2, db, [], [], 0i32, { _s =>
+        mk_sim(true, 0i32, 10.0, 0i32)
+    })
+    assert(has_skill_named(pruned2.skills.view_of(), "BossStrike"))
+    assert(has_skill_named(pruned2.skills.view_of(), "Time of Need"))
+    assert(!has_skill_named(pruned2.skills.view_of(), "Berserk"))
+
+    // Case 3: persistent buff that prevents sustain warnings is preserved even on tied objective.
+    let st3 = mk_state([
+        mk_eq(0u16, "BossStrike", "both", 1u8, [], []),
+        mk_eq(1u16, "Time of Need", "spirit", 3u8, [], []),
+        mk_eq(2u16, "Herald of Thunder", "herald", 3u8, [], []),
+    ])
+    st3.primary_boss_skill = "BossStrike"
+    st3.primary_clear_skill = "BossStrike"
+    let (pruned3, _) = prune_dead_zero_spirit_skills(st3, db, [], [], 0i32, { s =>
+        let r = mk_sim(true, 0i32, 10.0, 0i32)
+        if !has_skill_named(s.skills.view_of(), "Time of Need") {
+            r.sustain_warnings = ["low recovery"]
+        }
+        r
+    })
+    assert(has_skill_named(pruned3.skills.view_of(), "Time of Need"))
+    assert(!has_skill_named(pruned3.skills.view_of(), "Herald of Thunder"))
+
+    // Case 4: optimize_spirit_and_persistent_supports Step D preserves a persistent buff
+    // that contributes phys_hit even on tied objective, while dropping a 0%-value buff.
+    let stg = mk_stage(.Late, 4i32, false, 8i32)
+    let sp_ctx = SpiritOptContext {
+        spirit_total_ws1: 120i32,
+        spirit_total_ws2: 120i32,
+        pool_skill_ids: [1u16, 4u16],
+    }
+    let st4 = mk_state([
+        mk_eq(0u16, "BossStrike", "both", 1u8, [], []),
+        mk_eq(1u16, "Time of Need", "spirit", 2u8, [], []),
+        mk_eq(4u16, "Wind Dancer", "spirit", 3u8, [], []),
+    ])
+    st4.primary_boss_skill = "BossStrike"
+    st4.primary_clear_skill = "BossStrike"
+    let (sp_out, _) = optimize_spirit_and_persistent_supports(st4, stg, db, sp_ctx, { s =>
+        let r = mk_sim(spirit_legal_for_ctx(db, s.skills.view_of(), sp_ctx), 0i32, 10.0, 0i32)
+        r.phys_hit = if has_skill_named(s.skills.view_of(), "Wind Dancer") { 5200.0 } else { 5000.0 }
+        r
+    })
+    assert(has_skill_named(sp_out.skills.view_of(), "Wind Dancer"))
+    assert(!has_skill_named(sp_out.skills.view_of(), "Time of Need"))
+}

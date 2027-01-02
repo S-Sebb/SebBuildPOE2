@@ -1,0 +1,211 @@
+// What currency can do to a finished rare. Each way gives items that the search simulates like
+// any other. Nothing here ranks a modifier.
+//
+// Not simulated or searched: the skills of Lament, Portent and Absent Amulets, the two random
+// Notables of Distorted and Twisted Amulets, Refined Catalysts on jewels, sanctifying with an Omen
+// of Sanctification, and the attack speed "while missing Runic Ward" of an Alloy.
+namespace sebbuild.poe_optimizer
+
+// The crafted modifiers no ordinary affix gives: Perfect and Corrupted Essences and Alloys
+// (crafted_mods_1.0.json, special_mods_1.0.json). An item holds one (Keywords.txt:6108), so
+// a new one replaces the old. The other essences give ordinary affixes, which
+// `append_affix_moves` tries already.
+priv fn crafted_upgrades(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, item: sebbuild.poe_types.LiteralItem,
+    base: sebbuild.poe_types.BaseItemDef, table: str, tags: [str],
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let slot = essence_slot_for_base(base.item_class, tags)
+    if slot.is_empty() { return out }
+    let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
+    let weapon = is_weapon_item_class(base.item_class)
+    let plain = item.clone()
+    plain.affixes = []
+    for a in item.affixes { if !a.is_essence { plain.affixes.push(a.clone()) } }
+    // With its Rune the item keeps the crafted modifier it has and takes a second.
+    let starts: Vec<sebbuild.poe_types.LiteralItem> = [plain.clone()]
+    if plain.affixes.len() + 1u64 == item.affixes.len() {
+        if sebbuild.poe_types.has_rune(item.augments.view_of(), sebbuild.poe_types.CRAFT_RUNE) { starts.push(item.clone()) }
+        for it in with_rune(world, stage, item, sebbuild.poe_types.CRAFT_RUNE) { starts.push(it.clone()) }
+    }
+    let cap = std.num.min(item.ilvl, stage.ilvl_cap)
+    for e in world.items.special_mods.essences.view_of() {
+        if e.tier_class != "Perfect" && e.tier_class != "Corrupted" && e.tier_class != "Alloy" { continue }
+        if !sebbuild.poe_gear_synth.validate_essence_policy(stage.tier, e.tier_class) { continue }
+        for sm in e.slot_mods.view_of() {
+            if sm.slot != slot || !sm.resolved || (sm.affix != "Prefix" && sm.affix != "Suffix") || sm.level <= 0i32 || sm.level > cap { continue }
+            let m = sebbuild.poe_items.SpecialModEntry {
+                id: e.name.clone(), name: e.name.clone(), affix: sm.affix.clone(), level: sm.level,
+                group_name: sm.group_name.clone(), family_id: sm.family_id, tag: "", category: "", mod_type: "",
+                lines: sm.lines.clone(), tag_mask: 0u64, spawnable: true,
+            }
+            if !does_something(world, class, m) { continue }
+            let r = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, sm.affix == "Prefix", 1.0)
+            let crafted = sebbuild.poe_types.ValidatedAffix {
+                table: table.clone(), mod_name: e.name.clone(), is_prefix: r.is_prefix, level: sm.level, families: [r.group.clone()],
+                values: r.values.clone(), text: r.text.clone(), is_essence: true, tags: sm.tags.clone(), stats: r.stats.clone(),
+            }
+            for start in starts.view_of() {
+                let same = for a in start.affixes.view_of() { if a.mod_name == e.name { break true } } else { false }
+                if same { continue }
+                let more = start.clone()
+                more.affixes.push(crafted.clone())
+                if rare_policy_errors(stage, weapon, more) == 0u64 { out.push(more); continue }
+                // No room, so it takes the place of an ordinary affix. Which one is for the simulation.
+                for i in 0u64..start.affixes.len() {
+                    if start.affixes[i].is_desecrated || start.affixes[i].is_essence || start.affixes[i].tags.contains("fractured") { continue }
+                    let trial = start.clone()
+                    trial.affixes[i] = crafted.clone()
+                    if rare_policy_errors(stage, weapon, trial) == 0u64 { out.push(trial) }
+                }
+            }
+        }
+    }
+    out
+}
+
+// The same item with another Catalyst, or with none when `name` is empty.
+priv fn with_catalyst(
+    world: sebbuild.poe_sim.WorldContext, it: sebbuild.poe_types.LiteralItem, name: str, quality: i32,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let t = it.clone()
+    t.catalyst = name.clone()
+    t.catalyst_quality = quality
+    if it.slot == .Body && !name.is_empty() { t.quality = 0i32 }
+    finalize_item_preserving_ilvl(world.items, t)
+}
+
+priv fn catalyst_allowed(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem) -> bool {
+    if stage.is_campaign() || it.is_sanctified || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0 { return false }
+    let .Some(id) = world.items.find_base(it.base_name) else { return false }
+    sebbuild.poe_items.takes_catalyst(world.items.bases[id.to_u64()])
+}
+
+// Every Catalyst that raises something on this ring or amulet, in steps of 10% because a
+// dear one may pay off at half, and the item without any. A corrupted item with another
+// Catalyst is a different purchase, as with its affixes.
+priv fn append_catalyst_moves(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
+) {
+    if !catalyst_allowed(world, stage, it) { return }
+    for name in sebbuild.poe_items.CATALYSTS {
+        if !sebbuild.poe_items.catalyst_helps(world.items, it, name) { continue }
+        let q = 0i32
+        while q < sebbuild.poe_types.MAX_ITEM_QUALITY {
+            q = std.num.min(q + 10i32, sebbuild.poe_types.MAX_ITEM_QUALITY)
+            if name == it.catalyst && q == it.catalyst_quality { continue }
+            if with_catalyst(world, it, name, q) is .Some(fin) { out.push(PolishMove { item: .Some(fin) }) }
+        }
+    }
+    if !it.catalyst.is_empty() {
+        if with_catalyst(world, it, "", 0i32) is .Some(fin) { out.push(PolishMove { item: .Some(fin) }) }
+    }
+}
+
+// Another item for the place of `it`, which has a Catalyst. Compared without one, the other
+// would lose what it gets in the next step.
+priv fn catalysed_like(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem, other: sebbuild.poe_types.LiteralItem,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out: Vec<sebbuild.poe_types.LiteralItem> = [other.clone()]
+    if it.catalyst.is_empty() || !catalyst_allowed(world, stage, other) { return out }
+    let quality = it.catalyst_quality
+    let same = sebbuild.poe_items.catalyst_helps(world.items, other, it.catalyst)
+    for name in sebbuild.poe_items.CATALYSTS {
+        let fits = if same { name == it.catalyst } else { sebbuild.poe_items.catalyst_helps(world.items, other, name) }
+        if !fits { continue }
+        if name == other.catalyst && quality == other.catalyst_quality { continue }
+        if with_catalyst(world, other, name, quality) is .Some(fin) { out.push(fin) }
+    }
+    out
+}
+
+// The same item with `rune` in place of each Rune it has, or in a free socket.
+priv fn with_rune(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, item: sebbuild.poe_types.LiteralItem, rune: str,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let .Some(id) = world.items.find_augment_for_key(rune) else { return out }
+    if sebbuild.poe_types.has_rune(item.augments.view_of(), rune) || !sebbuild.poe_opt_repairs.augment_legal_for_item(world.items, id, item, stage.char_lv) { return out }
+    let free = item.socket_count > item.augments.len().to_i32()
+    for i in 0u64..(if free { item.augments.len() + 1u64 } else { item.augments.len() }) {
+        // These Runes only matter with the modifier they make room for. Keep both.
+        if i < item.augments.len() && (i > 0u64 && item.augments[i] == item.augments[i - 1u64]
+            || sebbuild.poe_types.has_rune([item.augments[i].clone()], sebbuild.poe_types.SUFFIX_RUNE) || sebbuild.poe_types.has_rune([item.augments[i].clone()], sebbuild.poe_types.CRAFT_RUNE)) { continue }
+        let t = item.clone()
+        if i < t.augments.len() { t.augments[i] = rune.clone() } else { t.augments.push(rune.clone()) }
+        t.augment_ids = []
+        out.push(t)
+    }
+    out
+}
+
+// The same item with more room for Prefixes or for Suffixes: a ring or amulet on another
+// base, or anything with the Rune for a Suffix. One affix fills the new place, and another
+// gives way where that is needed, because the base or the Rune alone is always worse.
+priv fn other_room_items(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, item: sebbuild.poe_types.LiteralItem, class: str,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let starts = with_rune(world, stage, item, sebbuild.poe_types.SUFFIX_RUNE)
+    // Only the Genesis Tree gives its affixes, on bases of its own.
+    let born = for a in item.affixes { if sebbuild.poe_types.is_birthed_affix(a) { break true } } else { false }
+    for (name, _, _) in sebbuild.poe_types.ROOM_BASES {
+        let .Some(id) = world.items.base_by_name.lookup(name) else { continue }
+        if born || name == item.base_name || world.items.bases[id.to_u64()].item_class != class { continue }
+        let t = item.clone()
+        t.base_name = name.clone()
+        t.base_id = id
+        t.implicit_lines_override = []
+        starts.push(t)
+    }
+    if starts.is_empty() { return out }
+    let now = sebbuild.poe_types.item_affix_room(item)
+    let weapon = is_weapon_item_class(class)
+    let rows = stage_affix_rows(world, stage, item)
+    let row_keys = Vec.with_capacity<str>(rows.len())
+    let row_fams = Vec.with_capacity<Vec<str>>(rows.len())
+    for row in rows.view_of() {
+        row_keys.push(sebbuild.poe_items.normalize_mod_stat_signature(row.text))
+        let fams = Vec.with_capacity<str>(row.families.len())
+        for f in row.families.view_of() {
+            fams.push(sebbuild.poe_items.canonicalize_mod_family(f))
+        }
+        row_fams.push(fams)
+    }
+    for start in starts.view_of() {
+        let room = sebbuild.poe_types.item_affix_room(start)
+        let gain_prefix = room.prefixes > now.prefixes
+        let gain_suffix = room.suffixes > now.suffixes
+        if !gain_prefix && !gain_suffix { continue }
+        for drop in 0u64..=item.affixes.len() {
+            if drop < item.affixes.len() && (item.affixes[drop].is_desecrated || item.affixes[drop].tags.contains("fractured")) { continue }
+            let rest = start.clone()
+            rest.affixes = []
+            let taken = std.Set.new<str>()
+            for k in 0u64..item.affixes.len() {
+                if k == drop { continue }
+                rest.affixes.push(item.affixes[k].clone())
+                for f in item.affixes[k].families.view_of() { taken.insert(sebbuild.poe_items.canonicalize_mod_family(f)) }
+            }
+            let done = std.Set.new<str>()
+            for ri in 0u64..rows.len() {
+                let row = rows[ri]
+                // Only the side that gains room. The other needs no new base.
+                if (if row.is_prefix { !gain_prefix } else { !gain_suffix }) { continue }
+                let key = row_keys[ri]
+                if done.contains(key) { continue }
+                let clash = for f in row_fams[ri].view_of() { if taken.contains(f) { break true } } else { false }
+                if clash { continue }
+                let trial = rest.clone()
+                trial.affixes.push(row.clone())
+                if rare_policy_errors(stage, weapon, trial) > 0u64 { continue }
+                let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
+                if fin.req_lv > stage.char_lv { continue }
+                done.insert(key.clone())
+                out.push(fin)
+            }
+        }
+    }
+    out
+}

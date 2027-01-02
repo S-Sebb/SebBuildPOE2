@@ -1,0 +1,279 @@
+// Everything resolved once at load: stat names to numbers, descriptions to rules,
+// rules to scopes. After this only integers are read.
+namespace sebbuild.poe_mods
+
+@derive(Copy, Eq)
+pub struct StatDef {
+    pub form: Form = .Add,
+    pub keys: [u16; 4] = [0xFFFFu16; 4],  // dense StatBlock entries this stat feeds
+    pub unit: f64 = 1.0,                  // dense value = raw value * unit
+    pub scope: u16 = 0u16,                // 0 is always the unproven scope
+    pub local: bool = false,
+    pub seen: bool = false,
+    pub paired: bool = false,             // one key per stat, as in "min to max"
+    pub carried: bool = false,            // `keys` already carry the scope, so it is not judged again
+    pub up: Outcome = .UnsupportedDrawback,    // for a positive raw value
+    pub down: Outcome = .UnsupportedDrawback,  // for a negative one
+}
+
+pub fn StatDef.outcome(d: StatDef, val: f64) -> Outcome { if val < 0.0 { d.down } else if val == 0.0 { .Harmless } else { d.up } }
+
+// Reports only. Never read while resolving.
+pub struct SourceText {
+    pub owner: str,
+    pub line: str,
+}
+
+pub struct Catalog {
+    pub types: SkillTypes,
+    pub desc: Descriptions,
+    pub defs: Vec<StatDef>,      // by stat id
+    pub means: Vec<StatDef>,     // by wording: what that exact line says
+    pub rules: Vec<LineRule>,    // by wording: its effects, and its outcome
+    pub states: LineStates,
+    pub unknown: Vec<str>,       // stats consumed.blood names but the data lacks
+    pub scopes: Vec<Scope>,
+    pub left: Vec<str>,          // by stat id: the text a scope could not account for
+    pub sources: Vec<SourceText>,
+    pub missing_types: Vec<str>,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Match {
+    Exact,      // one description
+    Alias,      // several stat ids that mean the same thing here
+    Ambiguous,  // several meanings; no modifier is produced
+    None,       // no description
+    NoValue,    // description found, a raw value is not recoverable from the text
+}
+
+fn Catalog.scope_id(mut c: Catalog, s: Scope) -> u16 {
+    for i in 0u64..c.scopes.len() { if c.scopes[i] == s { return i.to_u16() } }
+    c.scopes.push(s)
+    (c.scopes.len() - 1u64).to_u16()
+}
+
+// The wording that shows stat `i`: the first one with its number, else the first.
+fn defining_word(d: Descriptions, desc: Description, id: u32, i: u64) -> u64 {
+    let w = desc.first.to_u64()
+    while w < d.words.len() && d.words[w].desc == id {
+        for s in d.words[w].slots { if s.stat == i.to_i32() { return w } }
+        w += 1
+    }
+    desc.first.to_u64()
+}
+
+// The game stores some stats per minute, in hundredths or with the sign turned
+// round ("#% reduced" shown for a positive raw value). The wording says which.
+fn unit_of(w: Wording, i: u64) -> f64 {
+    for s in w.slots {
+        if s.stat != i.to_i32() || !s.known || s.mul == 0.0 { continue }
+        let down = w.key.contains("#% reduced ") || w.key.contains("#% less ")
+        return (if down { -1.0 } else { 1.0 }) / s.mul
+    }
+    1.0
+}
+
+// A bullet under "... have:" is scoped by its header, which the line alone lacks.
+fn under_header(d: Descriptions, w: u64) -> bool {
+    for back in 1u64..=d.words[w].line.to_u64() {
+        if back <= w && d.words[w - back].key.ends_with(":") { return true }
+    }
+    false
+}
+
+fn rule_at(g: Grammar, d: Descriptions, w: u64) -> Rule {
+    let r = read_rule(g, d.words[w].key, d.words[w].slots.view_of())
+    if under_header(d, w) { r.scope.evidence = .Unproven; r.left = d.words[w].key.clone() }
+    r
+}
+
+pub fn Catalog.build(move desc: Descriptions, move types: SkillTypes, move states: LineStates) -> Catalog {
+    let g = Grammar.new(types)
+    let n = desc.stat_names.len()
+    let c = Catalog {
+        types: move types, desc: move desc, defs: Vec.filled(n, StatDef {}), means: [], rules: [], states: move states, unknown: [], scopes: [Scope.new()],
+        left: Vec.filled(n, ""), sources: [], missing_types: g.missing.clone(),
+    }
+    for w in 0u64..c.desc.words.len() {
+        let r = rule_at(g, c.desc, w)
+        let id = c.scope_id(r.scope)
+        let first = c.desc.descs[c.desc.words[w].desc.to_u64()].stats[0]
+        c.means.push(StatDef { form: r.form, keys: r.keys, scope: id, local: c.desc.stat_names[first.to_u64()].starts_with("local_"), seen: true, paired: r.paired })
+    }
+    for di in 0u64..c.desc.descs.len() {
+        let stats = c.desc.descs[di].stats.clone()
+        for i in 0u64..stats.len() {
+            let sid = stats[i].to_u64()
+            // The item table comes first; a later table restates the same stat.
+            if c.defs[sid].seen { continue }
+            let w = defining_word(c.desc, c.desc.descs[di], di.to_u32(), i)
+            if w >= c.desc.words.len() { continue }
+            let r = rule_at(g, c.desc, w)
+            // A second stat of an unpaired sentence has no meaning we can name.
+            let named = r.paired || i == 0u64
+            let keys = if r.paired { one(if i < 2u64 { r.keys[i] } else { NO_KEY }) } else if named { r.keys } else { one(NO_KEY) }
+            let scope = if named { r.scope } else { Scope { evidence: .Unproven, ..r.scope } }
+            let id = c.scope_id(scope)
+            c.left[sid] = if named { r.left.clone() } else { c.desc.words[w].key.clone() }
+            c.defs[sid] = StatDef { form: r.form, keys: keys, unit: unit_of(c.desc.words[w], i), scope: id, local: c.desc.stat_names[sid].starts_with("local_"), seen: true }
+        }
+    }
+    c.decide(g)
+    c
+}
+
+// Gives every wording and stat its effects and its outcome.
+fn Catalog.decide(mut c: Catalog, g: Grammar) {
+    let unknown: Vec<str> = []
+    let by_stat = rows_by_stat(c.desc, mut unknown)
+    c.unknown = move unknown
+    for w in 0u64..c.desc.words.len() {
+        let ops: Vec<LineOp> = if c.desc.descs[c.desc.words[w].desc.to_u64()].table == .Gem { [] } else { compile_ops(c, by_stat.view_of(), w) }
+        let outcome = c.judge_wording(g, w, ops.view_of())
+        c.rules.push(LineRule { ops: move ops, outcome: outcome })
+    }
+    let done: Vec<bool> = Vec.filled(c.defs.len(), false)
+    for d in 0u64..c.desc.descs.len() {
+        let stats = c.desc.descs[d].stats.clone()
+        for i in 0u64..stats.len() {
+            let id = stats[i].to_u64()
+            if done[id] { continue }
+            done[id] = true
+            let rows = by_stat[id]
+            if !rows.is_empty() && !rows[0].local {
+                let keys = one(NO_KEY)
+                for k in 0u64..rows.len() { keys[k] = rows[k].key }
+                c.defs[id].keys = keys
+                c.defs[id].unit = rows[0].unit
+                c.defs[id].form = .Add
+                c.defs[id].carried = true
+            }
+            c.defs[id].up = c.stat_outcome(d, i, true)
+            c.defs[id].down = c.stat_outcome(d, i, false)
+        }
+    }
+}
+
+pub fn Catalog.empty() -> Catalog {
+    Catalog {
+        types: SkillTypes { reg: sebbuild.poe_gems.SkillTypeRegistry.new() }, desc: Descriptions.empty(), defs: [], means: [], rules: [], states: LineStates.empty(), unknown: [],
+        scopes: [Scope.new()], left: [], sources: [], missing_types: [],
+    }
+}
+
+pub fn Catalog.load(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> Catalog needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let d = Descriptions.load(poe2db_dir)?
+    let s = LineStates.load(poe2db_dir)?
+    Catalog.build(move d, SkillTypes.from_gems(gems), move s)
+}
+
+pub fn Catalog.proven(c: Catalog, stat: u16) -> bool {
+    c.scopes[c.defs[stat.to_u64()].scope.to_u64()].evidence != .Unproven
+}
+
+// Two wordings of one line mean the same when they feed the same dense stats, the
+// same way, under the same scope. Unproven ones are never the same.
+fn same_meaning(c: Catalog, a: u32, b: u32) -> bool {
+    if first_stat(c, a) == first_stat(c, b) { return true }
+    let m = c.means[a.to_u64()]
+    c.scopes[m.scope.to_u64()].evidence != .Unproven && m == c.means[b.to_u64()]
+}
+
+fn first_stat(c: Catalog, w: u32) -> u16 { c.desc.descs[c.desc.words[w.to_u64()].desc.to_u64()].stats[0] }
+
+// Keeps the `local_` twin on the item classes that use it, and the other elsewhere.
+fn choose_local(c: Catalog, move hits: Vec<u32>, class: ItemClass) -> Vec<u32> {
+    let has_local = false
+    let has_global = false
+    for h in hits { if c.defs[first_stat(c, h).to_u64()].local { has_local = true } else { has_global = true } }
+    if !has_local || !has_global { return move hits }
+    let want: Option<bool> = .None
+    for h in hits {
+        let s = first_stat(c, h)
+        // PoB2 0.28 Data/ModItem.lua and ModCorrupted.lua (game exports): only
+        // Sceptres roll LocalIncreasedSpiritPercent, only shields the local block.
+        let name = c.desc.stat_names[s.to_u64()]
+        if name == "local_spirit_+%" { want = .Some(class == .Sceptre); continue }
+        if name == "local_block_chance_+%" { want = .Some(class == .Shield || class == .Buckler); continue }
+        if name == "local_chance_to_intimidate_on_hit_%" { want = .Some((class.bit() & WEAPONS) != 0u32); continue }
+        for r in c.desc.local_rules {
+            if r.stat != s { continue }
+            let weapon = (class.bit() & WEAPONS) != 0u32
+            if weapon && r.weapon_mixed { return move hits }
+            want = .Some(if weapon { r.weapon } else if (class.bit() & ARMOUR_PIECES) != 0u32 { r.armour } else { false })
+        }
+    }
+    let .Some(local) = want else { return move hits }
+    [h for h in hits if c.defs[first_stat(c, h).to_u64()].local == local]
+}
+
+// The wordings a displayed line can be, narrowed to one table and to the local or
+// global twin its item class uses. Several remain when the text alone cannot tell.
+pub fn Catalog.wordings(c: Catalog, f: Folded, class: ItemClass, table: Table) -> Vec<u32> {
+    let all = c.desc.candidates(f)
+    let hits: Vec<u32> = []
+    for h in all {
+        // `virtual_` stats are totals the game derives, `monster_` stats belong to
+        // enemies. Nothing a player owns grants either.
+        let name = c.desc.stat_names[first_stat(c, h).to_u64()]
+        if !name.starts_with("virtual_") && !name.starts_with("monster_") { hits.push(h) }
+    }
+    if hits.len() == 0u64 { return hits }
+    // A whole description beats one line of a longer one.
+    let whole = [h for h in hits if c.desc.words[h.to_u64()].lines == 1u8]
+    if whole.len() > 0u64 { hits = move whole }
+    // A passive's own table overrides the common one.
+    let own = [h for h in hits if c.desc.descs[c.desc.words[h.to_u64()].desc.to_u64()].table == table]
+    if table != .Item && own.len() > 0u64 { hits = move own } else {
+        hits = [h for h in hits if c.desc.descs[c.desc.words[h.to_u64()].desc.to_u64()].table == .Item]
+        if hits.len() == 0u64 { return hits }
+    }
+    choose_local(c, move hits, class)
+}
+
+// One displayed line to its modifiers. `table` is the wording set to read first.
+pub fn Catalog.lower_line(c: Catalog, line: str, class: ItemClass, table: Table, source: u16, mut out: Vec<Modifier>) -> Match {
+    let f = fold_line(line)
+    let hits = c.wordings(f, class, table)
+    if hits.len() == 0u64 { return .None }
+    for h in hits { if !same_meaning(c, hits[0], h) { return .Ambiguous } }
+    // Some stats change meaning with their value. Prefer one that always says this.
+    let pick = hits[0]
+    for h in hits { if c.defs[first_stat(c, h).to_u64()].keys == c.means[h.to_u64()].keys { pick = h; break } }
+    let w = c.desc.words[pick.to_u64()]
+    let stats = c.desc.descs[w.desc.to_u64()].stats
+    let missing = false
+    for i in 0u64..stats.len() {
+        let d = c.defs[stats[i].to_u64()]
+        if w.raw(f.vals.view_of(), i) is .Some(v) {
+            out.push(Modifier { val: v, stat: stats[i], scope: d.scope, source: source, local: d.local })
+        } else { missing = true }
+    }
+    if missing { .NoValue } else if hits.len() > 1u64 && first_stat(c, hits[0]) != first_stat(c, hits[1]) { .Alias } else { .Exact }
+}
+
+// A stat id granted directly, as gems and supports do. `extra` narrows it to the
+// skills its source reaches.
+pub fn Catalog.lower_stat(c: Catalog, name: str, val: f64, source: u16) -> Option<Modifier> {
+    let .Some(id) = c.desc.stat_ids.lookup(name) else { return .None }
+    let d = c.defs[id.to_u64()]
+    .Some(Modifier { val: val, stat: id, scope: d.scope, source: source, local: d.local })
+}
+
+@derive(Copy, Eq, Show)
+pub enum RadiusTarget {
+    Notable,
+    Small,
+}
+
+// Radius jewels grant a stat to passives in range, not to the character. Returns
+// which passives, and the line they gain.
+pub fn split_radius(line: str) -> Option<(RadiusTarget, str)> {
+    let text = plain(line).to_str() ?? ""
+    let heads: [(str, RadiusTarget); 2] = [
+        ("notable passive skills in radius also grant ", .Notable), ("small passive skills in radius also grant ", .Small),
+    ]
+    for h in heads { if text.starts_with(h.0) { return .Some((h.1, text[h.0.len()..text.len()].clone())) } }
+    .None
+}

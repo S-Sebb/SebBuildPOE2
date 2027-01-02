@@ -1,0 +1,129 @@
+// Sand Disks that act on their own: the one Sandblast keeps around the character
+// (Sandblast.txt:120-150) and the one Sand of the Dunes leaves where it Heavy Stuns an enemy
+// (Sand_of_the_Dunes.txt:30-46).
+//
+// Assumption: Zerphi's Infamy adds its 50 Glory to the 100 of Sandblast, because both use the same
+// stat. Expiring Vampiric disks leave a Blood Pool (537 Physical DPS for 4 seconds at Lv 20, Blood Ground).
+namespace sebbuild.poe_sim_timeline
+
+const DISK_TICK_S: f64 = 0.15
+const DUNE_GROWTH: f64 = 1.5      // "up to 150% more area of effect over their base duration"
+pub const BLOOD_POOL_DUR_S: f64 = 4.0
+pub const BLOOD_POOL_DPS_LV20: f64 = 537.0
+
+@derive(Copy, Eq)
+pub struct SandDisk {
+    // Expected damage of one hit, and with Fully Broken Armour.
+    pub damage: f64 = 0.0,
+    pub damage_broken: f64 = 0.0,
+    // Of it, what Life Leech counts.
+    pub leechable: f64 = 0.0,
+    pub leechable_broken: f64 = 0.0,
+    pub leech: f64 = 0.0,
+    pub armour_break: f64 = 0.0,
+    pub radius_m: f64 = 0.0,
+    pub lasts_s: f64 = 0.0,
+    pub from: f64 = -1.0,
+    pub until: f64 = -1.0,
+    pub next_t: f64 = 1e9,
+    // Extra time Sandblast has gained from other Sand Disks, as a share of its duration.
+    pub extended: f64 = 0.0,
+    // Vampiric disk expiring Blood Pool (537 phys DPS for 4s at Lv 20, Blood Ground) and disk ailments.
+    pub vampiric: bool = false,
+    pub blood_pool_dps: f64 = 0.0,
+    pub blood_pool_until: f64 = -1.0,
+    pub blood_pool_done_t: f64 = -1.0,
+    pub ailment_dps: f64 = 0.0,
+}
+
+fn SandDisk.start(mut d: SandDisk, t: f64) {
+    d.from = t
+    d.until = t + d.lasts_s
+    d.next_t = t + DISK_TICK_S
+    d.extended = 0.0
+}
+
+// Sand of the Dunes. A disk created while Sandblast runs makes that one last longer:
+// 10% per metre of radius, up to 100%.
+fn leave_sand_disk(mut st: TimelineState, t: f64) {
+    if st.util.dune_disk.damage <= 0.0 { return }
+    st.util.dune_disk.start(t)
+    if t >= st.util.sb_disk.until { return }
+    let more = std.f64.min(1.0 - st.util.sb_disk.extended, 0.10 * st.util.dune_disk.radius_m)
+    st.util.sb_disk.extended = st.util.sb_disk.extended + more
+    st.util.sb_disk.until = st.util.sb_disk.until + more * st.util.sb_disk.lasts_s
+}
+
+// Let both disks hit up to `end`. Without an enemy in reach the hits are lost.
+fn step_sand_disks(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, now: f64, end: f64, in_reach: bool,
+) {
+    if st.util.sb_disk.damage > 0.0 {
+        let blast = st.util.sb_disk
+        run_disk(mut st, cfg, mut session, mut blast, now, end, in_reach, false)
+        st.util.sb_disk = blast
+    }
+    if st.util.dune_disk.damage > 0.0 {
+        let dune = st.util.dune_disk
+        run_disk(mut st, cfg, mut session, mut dune, now, end, in_reach, true)
+        st.util.dune_disk = dune
+    }
+}
+
+fn run_disk(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
+    mut d: SandDisk, now: f64, end: f64, in_reach: bool, at_target: bool,
+) {
+    if d.damage <= 0.0 { return }
+    let last = std.f64.min(std.f64.min(end, cfg.dur_s), d.until) + 1e-9
+    while d.next_t <= last {
+        let t = d.next_t
+        d.next_t = t + DISK_TICK_S
+        if !in_reach { continue }
+        let broken = t < st.armour_broken_until - 1e-9
+        let more = if boss_is_parried(st, t) { 1.0 + st.util.parried_more } else { 1.0 }
+        let damage = more * (if broken { d.damage_broken } else { d.damage })
+        let radius = if at_target { d.radius_m * std.f64.sqrt(1.0 + DUNE_GROWTH * std.f64.min(1.0, (t - d.from) / d.lasts_s)) } else { d.radius_m }
+        st.total_direct_dmg = st.total_direct_dmg + damage
+        if d.ailment_dps > 0.0 {
+            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + d.ailment_dps * DISK_TICK_S
+        }
+        if !st.scenario.is_boss() {
+            st.mob_hp = st.mob_hp - damage * pack_parried_more(st, t)
+            if at_target { blast_others(mut st, cfg, mut session, now, damage, radius) }
+            else { blast_around_player(mut st, cfg, mut session, now, damage, radius) }
+        }
+        apply_armour_break(mut st, cfg, d.armour_break, t)
+        leech_from_hit(mut st, cfg, mut session, now, damage, more * (if broken { d.leechable_broken } else { d.leechable }), d.leech)
+    }
+    // Expiring Vampiric disk leaves a 4s Blood Pool (Blood Ground, 537 phys DPS at Lv 20).
+    if d.vampiric && d.blood_pool_dps > 0.0 && d.until > 0.0 && end >= d.until - 1e-9 && d.blood_pool_until < d.until {
+        d.blood_pool_until = d.until + BLOOD_POOL_DUR_S
+        d.blood_pool_done_t = d.until
+    }
+    if d.blood_pool_until > 0.0 && end > d.blood_pool_done_t {
+        let pool_end = std.f64.min(std.f64.min(end, cfg.dur_s), d.blood_pool_until)
+        let pool_dt = std.f64.max(0.0, pool_end - d.blood_pool_done_t)
+        d.blood_pool_done_t = pool_end
+        if pool_dt > 0.0 && in_reach {
+            let pool_dmg = d.blood_pool_dps * pool_dt
+            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + pool_dmg
+            if !st.scenario.is_boss() {
+                st.mob_hp = st.mob_hp - pool_dmg
+                blast_around_player(mut st, cfg, mut session, now, pool_dmg, d.radius_m)
+            }
+        }
+    }
+}
+
+fn blast_around_player(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, damage: f64, radius: f64,
+) {
+    let n = cfg.replay.size()
+    if n == 0i32 { return }
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    for j in (aim + 1i32)..n {
+        if distance(st.stand_x, st.stand_y, st.foes.x[j.to_u64()], st.foes.y[j.to_u64()]) <= radius { let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j) }
+    }
+}

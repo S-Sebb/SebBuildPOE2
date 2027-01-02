@@ -1,0 +1,150 @@
+// Comprehensive unit tests for Wave 2A Shard W2-S2 Meta Trigger gems & Blasphemy presence.
+namespace sebbuild.poe_sim_timeline
+
+test "Meta trigger base spirit, cooldowns, and damage multipliers match GGPK" {
+    assert meta_base_spirit(.CastOnCritical) == 100.0
+    assert meta_base_spirit(.CastOnElementalAilment) == 100.0
+    assert meta_base_spirit(.CastOnDodge) == 100.0
+    assert meta_base_spirit(.BarrierInvocation) == 30.0
+    assert meta_base_spirit(.ElementalInvocation) == 60.0
+    assert meta_base_spirit(.FeralInvocation) == 60.0
+    assert meta_base_spirit(.ReapersInvocation) == 30.0
+    assert meta_base_spirit(.ProjectedMirage) == 60.0
+
+    assert meta_triggered_damage_mult(.CastOnCritical) == 0.80
+    assert meta_triggered_damage_mult(.ProjectedMirage) == 0.70
+    assert meta_triggered_damage_mult(.CastOnElementalAilment) == 1.0
+
+    assert meta_cooldown_s(.BarrierInvocation) == 0.2
+    assert meta_cooldown_s(.ElementalInvocation) == 0.2
+    assert meta_cooldown_s(.FeralInvocation) == 0.2
+    assert meta_cooldown_s(.ReapersInvocation) == 0.2
+    assert meta_cooldown_s(.ProjectedMirage) == 10.0
+}
+
+test "Meta trigger energy formula uses 10 Energy per 0.1s base cast time and exact GGPK gains" {
+    assert std.f64.abs(meta_energy_cost_for_cast_time(0.5) - 50.0) < 1e-6
+    assert std.f64.abs(meta_energy_cost_for_cast_time(1.0) - 100.0) < 1e-6
+    assert std.f64.abs(meta_energy_cost_for_cast_time(1.5) - 150.0) < 1e-6
+
+    // Cast on Critical Lv20: +57% energy generated, 1 Energy/Power on Crit, -20% dmg
+    let coc = simulate_meta_trigger(.CastOnCritical, MetaTriggerInputs {
+        gem_lv: 20i32,
+        total_socketed_cast_time_s: 1.0,
+        socketed_avg_hit_dmg: 1000.0,
+        socketed_mana_cost: 50.0,
+        available_mana_per_s: 1000.0,
+        monster_power: meta_monster_power(.Unique), // 20.0 boss
+        crits_per_s: 5.0,
+        crit_ailment_thresh_ratio: 1.0,
+    })
+    assert std.f64.abs(coc.energy_per_s - 5.0 * 20.0 * 1.57) < 1e-6
+    assert std.f64.abs(coc.raw_triggers_per_s - 1.57) < 1e-6
+    assert !coc.mana_limited
+    assert std.f64.abs(coc.triggered_dps - 1.57 * 800.0) < 1e-4
+
+    // Mana cost gating clamps trigger rate when mana sustain is insufficient
+    let coc_oom = simulate_meta_trigger(.CastOnCritical, MetaTriggerInputs {
+        gem_lv: 20i32,
+        total_socketed_cast_time_s: 1.0,
+        socketed_avg_hit_dmg: 1000.0,
+        socketed_mana_cost: 100.0,
+        available_mana_per_s: 50.0,
+        monster_power: 20.0,
+        crits_per_s: 5.0,
+    })
+    assert coc_oom.mana_limited
+    assert std.f64.abs(coc_oom.triggers_per_s - 0.5) < 1e-6
+    assert std.f64.abs(coc_oom.triggered_dps - 400.0) < 1e-4
+}
+
+test "Cast on Elemental Ailment, Cast on Dodge, Invocations, and Projected Mirage simulate GGPK rates" {
+    // CoEA Lv20 Q20: +57% + 15% = +72% energy generated; Freeze = 10 E/pwr, Ignite = 1 E/pwr, Shock = 1 E/pwr
+    let coea = simulate_meta_trigger(.CastOnElementalAilment, MetaTriggerInputs {
+        gem_lv: 20i32,
+        quality: 20.0,
+        total_socketed_cast_time_s: 1.0,
+        socketed_avg_hit_dmg: 500.0,
+        monster_power: 10.0,
+        freezes_per_s: 1.0,
+        ignites_per_s: 2.0,
+        ignite_ailment_thresh_ratio: 0.5,
+        shocks_per_s: 1.0,
+    })
+    // Base = 1*10*10 + 2*10*0.5 + 1*10*1 = 100 + 10 + 10 = 120 * 1.72 = 206.4
+    assert std.f64.abs(coea.energy_per_s - 206.4) < 1e-5
+
+    // Cast on Dodge Lv20: 2 Energy per unit travelled, +57% energy generated
+    let cod = simulate_meta_trigger(.CastOnDodge, MetaTriggerInputs {
+        gem_lv: 20i32,
+        total_socketed_cast_time_s: 1.0,
+        dodge_units_per_s: 25.0,
+    })
+    assert std.f64.abs(cod.energy_per_s - 50.0 * 1.57) < 1e-5
+
+    // Barrier Invocation Lv20: 1 Energy per 10 ES dmg taken, max energy 500
+    let bi = simulate_meta_trigger(.BarrierInvocation, MetaTriggerInputs {
+        gem_lv: 20i32,
+        es_dmg_taken_per_s: 500.0,
+        total_socketed_cast_time_s: 1.0,
+    })
+    assert bi.max_energy == 500.0
+    assert std.f64.abs(bi.energy_per_s - 50.0 * 1.57) < 1e-5
+
+    // Elemental Invocation Lv20 Q20: max energy 500 + 100 = 600, +68% energy generated
+    let ei = simulate_meta_trigger(.ElementalInvocation, MetaTriggerInputs {
+        gem_lv: 20i32,
+        quality: 20.0,
+        monster_power: 5.0,
+        freezes_per_s: 2.0,
+    })
+    assert std.f64.abs(ei.max_energy - 600.0) < 1e-6
+    assert std.f64.abs(ei.energy_per_s - 100.0 * 1.68) < 1e-5
+
+    // Feral Invocation Lv20: 1 Energy per 20 Mana spent
+    let fi = simulate_meta_trigger(.FeralInvocation, MetaTriggerInputs {
+        gem_lv: 20i32,
+        mana_spent_per_s: 400.0,
+    })
+    assert std.f64.abs(fi.energy_per_s - 20.0 * 1.57) < 1e-5
+
+    // Reaper's Invocation Lv20: 30 Energy per monster Power on Melee Kill
+    let ri = simulate_meta_trigger(.ReapersInvocation, MetaTriggerInputs {
+        gem_lv: 20i32,
+        monster_power: 1.0,
+        melee_kills_per_s: 2.0,
+    })
+    assert std.f64.abs(ri.energy_per_s - 60.0 * 1.57) < 1e-5
+
+    // Projected Mirage Lv20: 10s CD, 6.0s duration, 60% uptime, 0.70x dmg
+    let pm = simulate_meta_trigger(.ProjectedMirage, MetaTriggerInputs {
+        gem_lv: 20i32,
+        mirage_dodge_rate_s: 1.0,
+        mirage_attack_dps: 10000.0,
+    })
+    assert std.f64.abs(pm.triggered_dps - 0.6 * 10000.0 * 0.70) < 1e-3
+}
+
+test "Blasphemy aura checks Presence radius in Clear/Exp while remaining active on Boss" {
+    let u = UtilitySkillState.empty()
+    let c = CurseEntry.empty()
+    c.active = true
+    c.is_aura = true
+    c.chaos_res_delta = -30.0
+    u.curses[0u64] = c
+    u.curse_count = 1i32
+
+    let cfg_out = make_base_cfg(.Clear, 12.0)
+    cfg_out.blasphemy_in_presence = false
+    let cfg_in = make_base_cfg(.Clear, 12.0)
+    cfg_in.blasphemy_in_presence = true
+
+    let st_clear = TimelineState.new(cfg_out.clone())
+    assert !blasphemy_aura_active(cfg_out, st_clear)
+    assert blasphemy_aura_active(cfg_in, st_clear)
+    assert active_curse_chaos_res_delta_with_aura(u, 0.0, false) == 0.0
+    assert active_curse_chaos_res_delta_with_aura(u, 0.0, true) == -30.0
+
+    let st_boss = TimelineState.new(make_base_cfg(.Boss, 12.0))
+    assert blasphemy_aura_active(cfg_out, st_boss)
+}

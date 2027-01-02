@@ -1,0 +1,735 @@
+// Priority-1 PoE2 1.0+ Offensive & Resource Spirit Gem scaling tables, config struct,
+// and resolution helpers (Wave 2A S1).
+// Sources verified against `data/poe2db_1.0/*.txt` (including Version history) and
+// PoB2 GGPK `src/Data/Skills/act_{str,dex,int}.lua`.
+namespace sebbuild.poe_sim
+
+// ---------------------------------------------------------------------------
+// 1. Trinity (`Trinity.txt` + `act_int.lua:22546`)
+// ---------------------------------------------------------------------------
+pub const TRINITY_LOSS_PER_HIT: f64 = 3.0
+pub const TRINITY_DECAY_DELAY_S: f64 = 8.0
+pub const TRINITY_LOSS_PER_S: f64 = 10.0
+
+// Exact GGPK `trinity_damage_+%_final_to_grant_per_50_resonance` (per 30 Affinity in 0.2.0g+/1.0)
+// for gem levels 1..40 (Lv14=3%, Lv20=6%, Lv40=10%).
+pub fn trinity_more_per_30(gem_lv: i32) -> f64 {
+    let tbl: [f64; 40] = [
+        1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 4.0, 4.0, 5.0, 5.0, 6.0,
+        6.0, 6.0, 7.0, 7.0, 7.0, 7.0, 8.0, 8.0, 8.0, 8.0,
+        8.0, 8.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 10.0, 10.0,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()] / 100.0
+}
+
+// Exact GGPK `trinity_resonance_to_grant` for gem levels 1..40 (Lv14=10, Lv20=13, Lv40=17).
+pub fn trinity_affinity_gain_per_hit(gem_lv: i32) -> f64 {
+    let tbl: [f64; 40] = [
+        5.0, 5.0, 6.0, 6.0, 7.0, 7.0, 8.0, 8.0, 9.0, 9.0,
+        10.0, 10.0, 10.0, 10.0, 11.0, 11.0, 12.0, 12.0, 13.0, 13.0,
+        14.0, 14.0, 14.0, 14.0, 15.0, 15.0, 15.0, 15.0, 16.0, 16.0,
+        16.0, 16.0, 16.0, 16.0, 16.0, 17.0, 17.0, 17.0, 17.0, 17.0,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
+// Normal quality: +0.75%/Q increased Skill Speed while total Affinity >= 250 (+15% at 20Q).
+pub fn trinity_q_speed_inc(quality: f64, gemling_alt_q: bool) -> f64 {
+    if gemling_alt_q { return 0.0 }
+    0.0075 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// Alt quality (Gemling 14429): +1%/Q Physical converted to random Element (20% at 20Q).
+pub fn trinity_alt_phys_to_random_ele(quality: f64, gemling_alt_q: bool) -> f64 {
+    if !gemling_alt_q { return 0.0 }
+    std.f64.clamp(quality, 0.0, 30.0) / 100.0
+}
+
+// ---------------------------------------------------------------------------
+// 2. Elemental Conflux (`Elemental_Conflux.txt` + `act_int.lua:5809`)
+// ---------------------------------------------------------------------------
+// Exact GGPK `skill_elemental_conflux_active_element_damage_+%_final` for Lv 1..40
+// (Lv1=40%, Lv14=53%, Lv20=59%, Lv30=69%, Lv40=74%).
+// Normal quality: +0.5%/Q (+10% at 20Q).
+pub fn elemental_conflux_more_frac(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let tbl: [f64; 40] = [
+        40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 48.0, 49.0,
+        50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0,
+        60.0, 61.0, 62.0, 63.0, 64.0, 65.0, 66.0, 67.0, 68.0, 69.0,
+        69.0, 70.0, 70.0, 71.0, 71.0, 72.0, 72.0, 73.0, 73.0, 74.0,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    let q_bonus: f64 = if gemling_alt_q { 0.0 } else { 0.5 * std.f64.clamp(quality, 0.0, 30.0) }
+    (tbl[idx.to_u64()] + q_bonus) / 100.0
+}
+
+// Base 8.0s rotation interval; Gemling alt quality adds +0.20s/Q (+4.0s at 20Q).
+// Note: `hit_eval.blood` applies `1.0 + ec_more_frac / 3.0` as the exact stationary
+// expectation of i.i.d. uniform Fire/Cold/Lightning rerolls every `ec_interval_s`
+// (`Elemental_Conflux.txt:15`: same Element may repeat). The helpers below expose
+// explicit `ec_interval_s`-driven cycle phase and finite-window rotation shares.
+pub fn elemental_conflux_interval_s(quality: f64, gemling_alt_q: bool) -> f64 {
+    8.0 + (if gemling_alt_q { 0.20 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 })
+}
+
+// Deterministic cycle element index (0=Fire, 1=Cold, 2=Lightning) at fight time `t_s`.
+pub fn elemental_conflux_active_element(t_s: f64, ec_interval_s: f64) -> i32 {
+    let iv: f64 = std.f64.max(0.5, ec_interval_s)
+    let phase: i32 = std.f64.floor(std.f64.max(0.0, t_s) / iv).to_i32()
+    phase % 3i32
+}
+
+// Time-averaged more-damage fraction `[fire, cold, light]` over `[0, fight_dur_s]`
+// cycling across Fire/Cold/Lightning every `ec_interval_s` seconds.
+// Falls back to the exact stationary expectation `[m/3, m/3, m/3]` when `fight_dur_s <= 0.0`.
+pub fn elemental_conflux_rotation_more_by_ele(ec_more_frac: f64, ec_interval_s: f64, fight_dur_s: f64) -> [f64; 3] {
+    let m: f64 = std.f64.max(0.0, ec_more_frac)
+    if m <= 0.0 || fight_dur_s <= 0.0 {
+        let eq: f64 = m / 3.0
+        return [eq, eq, eq]
+    }
+    let iv: f64 = std.f64.max(0.5, ec_interval_s)
+    let shares: [f64; 3] = [0.0, 0.0, 0.0]
+    let rem: f64 = fight_dur_s
+    let idx: i32 = 0i32
+    while rem > 1e-12 {
+        let take: f64 = std.f64.min(rem, iv)
+        let ele: u64 = (idx % 3i32).to_u64()
+        shares[ele] = shares[ele] + take
+        rem = rem - take
+        idx = idx + 1i32
+    }
+    [
+        m * (shares[0u64] / fight_dur_s),
+        m * (shares[1u64] / fight_dur_s),
+        m * (shares[2u64] / fight_dur_s),
+    ]
+}
+
+// ---------------------------------------------------------------------------
+// 3. Overwhelming Presence (`Overwhelming_Presence.txt` + `act_str.lua:15004`)
+// ---------------------------------------------------------------------------
+// Exact GGPK multiplier on enemy Stun Threshold (Lv1=15%, Lv8=19%, Lv20=25%, Lv40=35%).
+// Normal quality: +0.75%/Q Aura Effect (+15% at 20Q). Capped at 90% reduction (0.2.0g).
+pub fn overwhelming_presence_stun_mult(gem_lv: i32, quality: f64, aura_eff_inc_pct: f64, gemling_alt_q: bool) -> f64 {
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let base_pct: f64 = (15i32 + lv / 2i32).to_f64()
+    let q_eff: f64 = if gemling_alt_q { 0.0 } else { 0.75 * std.f64.clamp(quality, 0.0, 30.0) }
+    let eff: f64 = std.f64.max(0.0, 1.0 + (aura_eff_inc_pct + q_eff) / 100.0)
+    let red: f64 = std.f64.clamp((base_pct / 100.0) * eff, 0.0, 0.90)
+    1.0 - red
+}
+
+// Exact GGPK multiplier on enemy Elemental Ailment Threshold (Lv1=15%, Lv8=18%, Lv20=24%, Lv40=34%).
+pub fn overwhelming_presence_ailment_mult(gem_lv: i32, quality: f64, aura_eff_inc_pct: f64, gemling_alt_q: bool) -> f64 {
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let base_pct: f64 = (15i32 + (lv - 1i32) / 2i32).to_f64()
+    let q_eff: f64 = if gemling_alt_q { 0.0 } else { 0.75 * std.f64.clamp(quality, 0.0, 30.0) }
+    let eff: f64 = std.f64.max(0.0, 1.0 + (aura_eff_inc_pct + q_eff) / 100.0)
+    let red: f64 = std.f64.clamp((base_pct / 100.0) * eff, 0.0, 0.90)
+    1.0 - red
+}
+
+// ---------------------------------------------------------------------------
+// 4. Archmage (`act_int.lua:163`)
+// ---------------------------------------------------------------------------
+// Constant 4% of damage gained as extra Lightning per 100 max Mana for Non-Channelling Spells.
+// Alt quality: +0.05%/Q per 100 max Mana (+1% at 20Q). Normal quality is +0.5%/Q res eff.
+pub fn archmage_extra_light_frac(max_mana: f64, quality: f64, gemling_alt_q: bool) -> f64 {
+    if max_mana <= 0.0 { return 0.0 }
+    let per_100: f64 = 0.04 + (if gemling_alt_q { 0.0005 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 })
+    per_100 * (max_mana / 100.0)
+}
+
+// Exact GGPK `archmage_max_mana_permyriad_to_add_to_non_channelled_spell_mana_cost`:
+// Lv1=800 (8.0%), Lv14=670 (6.7%), Lv20=610 (6.1%), Lv40=410 (4.1%).
+// Alt quality: +10 permyriad per Q (+200 = +2.0% at 20Q).
+pub fn archmage_extra_mana_cost(gem_lv: i32, max_mana: f64, quality: f64, gemling_alt_q: bool) -> f64 {
+    if max_mana <= 0.0 { return 0.0 }
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let permyriad: f64 = std.f64.max(
+        0.0,
+        (800i32 - 10i32 * (lv - 1i32)).to_f64()
+            + (if gemling_alt_q { 10.0 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 }),
+    )
+    (permyriad / 10000.0) * max_mana
+}
+
+// ---------------------------------------------------------------------------
+// 5. Eternal Rage (`act_str.lua:4840` — 100 Spirit, ReserveInAllSets)
+// ---------------------------------------------------------------------------
+// Exact GGPK `ceaseless_rage_base_rage_regeneration_per_minute`:
+// 15 * lv per minute (Lv14=210/min=3.5/s, Lv20=300/min=5.0/s, Lv40=600/min=10.0/s).
+// Normal quality: +1.5/min per Q (+30/min = +0.5/s at 20Q).
+pub fn eternal_rage_regen_per_s(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let q_min: f64 = if gemling_alt_q { 0.0 } else { 1.5 * std.f64.clamp(quality, 0.0, 30.0) }
+    (15.0 * lv.to_f64() + q_min) / 60.0
+}
+
+// Alt quality (Gemling 14429): +0.75%/Q Spirit reservation efficiency (+15% at 20Q).
+pub fn eternal_rage_alt_res_eff(quality: f64, gemling_alt_q: bool) -> f64 {
+    if !gemling_alt_q { return 0.0 }
+    0.0075 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// ---------------------------------------------------------------------------
+// 6. Savage Fury (`act_str.lua:16497` + `SavageFuryActivePlayer:16609`)
+// ---------------------------------------------------------------------------
+pub const SAVAGE_FURY_MAX_ENERGY: f64 = 20.0
+pub const SAVAGE_FURY_DURATION_PER_FURY_S: f64 = 0.5 // 10.0s max at 20 Fury (poe2db.tw/us/Savage_Fury)
+pub const SAVAGE_FURY_LIFE_DEGEN_PCT_PER_S: f64 = 3.0 // 180%/min nonlethal
+pub const SAVAGE_FURY_ONSLAUGHT_SPEED_INC: f64 = 0.20
+
+// Exact GGPK `wild_beast_damage_+%_final` for Lv 1..40 (Lv1=20%, Lv14=26%, Lv20=29%, Lv40=39%).
+// Normal quality: +0.25%/Q (+5% at 20Q). Applies while shapeshifted (Talisman).
+pub fn savage_fury_more_dmg_frac(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let tbl: [f64; 40] = [
+        20.0, 20.0, 21.0, 21.0, 22.0, 22.0, 22.0, 23.0, 23.0, 24.0,
+        24.0, 25.0, 25.0, 26.0, 26.0, 27.0, 27.0, 28.0, 28.0, 29.0,
+        30.0, 30.0, 31.0, 31.0, 32.0, 33.0, 33.0, 34.0, 35.0, 35.0,
+        36.0, 36.0, 36.0, 37.0, 37.0, 38.0, 38.0, 38.0, 39.0, 39.0,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    let q_bonus: f64 = if gemling_alt_q { 0.0 } else { 0.25 * std.f64.clamp(quality, 0.0, 30.0) }
+    (tbl[idx.to_u64()] + q_bonus) / 100.0
+}
+
+pub fn savage_fury_fury_per_hit(quality: f64, gemling_alt_q: bool) -> f64 {
+    1.0 + (if gemling_alt_q { 0.05 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 })
+}
+
+pub fn savage_fury_life_degen_per_s(max_life: f64) -> f64 {
+    std.f64.max(0.0, max_life) * (SAVAGE_FURY_LIFE_DEGEN_PCT_PER_S / 100.0)
+}
+
+// Steady-state frenzy uptime from Fury buildup: cannot gain Fury while in a frenzy
+// (`Uhtreds_Augury.txt:472`), building up to `SAVAGE_FURY_MAX_ENERGY` (20) at
+// `fury_per_hit * hit_rate_s` per second and spending `SAVAGE_FURY_DURATION_PER_FURY_S`
+// (0.5s) per Fury active (10s max).
+pub fn savage_fury_uptime(fury_per_hit: f64, hit_rate_s: f64) -> f64 {
+    let rate: f64 = std.f64.max(0.0, fury_per_hit) * std.f64.max(0.0, hit_rate_s)
+    if rate <= 0.0 { return 0.0 }
+    let t_build: f64 = SAVAGE_FURY_MAX_ENERGY / rate
+    let t_active: f64 = SAVAGE_FURY_MAX_ENERGY * SAVAGE_FURY_DURATION_PER_FURY_S
+    std.f64.clamp(t_active / (t_build + t_active), 0.0, 1.0)
+}
+
+// ---------------------------------------------------------------------------
+// 7. Plague Bearer (`act_dex.lua:5494` + `PlagueBearerNovaPlayer:5620`)
+// ---------------------------------------------------------------------------
+// Exact GGPK `plague_bearer_maximum_stored_poison_damage` for Lv 1..40.
+pub fn plague_bearer_max_stored(gem_lv: i32) -> f64 {
+    let tbl: [f64; 40] = [
+        65.0, 116.0, 195.0, 296.0, 432.0, 602.0, 828.0, 1124.0, 1497.0, 1980.0,
+        2589.0, 3359.0, 4335.0, 5555.0, 7092.0, 9029.0, 11451.0, 14457.0, 18213.0, 22886.0,
+        23858.0, 25868.0, 29481.0, 33951.0, 39480.0, 41454.0, 43526.0, 45702.0, 47988.0, 50388.0,
+        52905.0, 55551.0, 58329.0, 61245.0, 64308.0, 67524.0, 70901.0, 74445.0, 78167.0, 82074.0,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
+// 6% base storage rate; normal quality +0.1%/Q (8% at 20Q).
+pub fn plague_bearer_storage_rate(quality: f64, gemling_alt_q: bool) -> f64 {
+    0.06 + (if gemling_alt_q { 0.0 } else { 0.001 * std.f64.clamp(quality, 0.0, 30.0) })
+}
+
+// Alt quality (Gemling 14429): +2.5%/Q Poison effect vs non-poisoned enemies (+50% at 20Q).
+pub fn plague_bearer_alt_poison_eff_vs_non_poisoned(quality: f64, gemling_alt_q: bool) -> f64 {
+    if !gemling_alt_q { return 0.0 }
+    2.5 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// ---------------------------------------------------------------------------
+// 8. Attrition completion (`act_str.lua:1186`)
+// ---------------------------------------------------------------------------
+// Exact GGPK `skill_attrition_culling_strike_at_x_or_more_stacks`:
+// Lv1=40, Lv2=40, Lv3=39, Lv4=39, ..., Lv20=31, Lv21=30, ..., Lv40=21.
+// Normal quality: -0.25s/Q (-5.0s at 20Q -> 26.0s at Lv20 20Q).
+pub fn attrition_cull_threshold_s(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let base_s: f64 = (40i32 - (lv - 1i32) / 2i32).to_f64()
+    let q_red: f64 = if gemling_alt_q { 0.0 } else { 0.25 * std.f64.clamp(quality, 0.0, 30.0) }
+    std.f64.max(1.0, base_s - q_red)
+}
+
+// ---------------------------------------------------------------------------
+// 9. Mana Remnants completion (`act_int.lua:15639`)
+// ---------------------------------------------------------------------------
+// Exact GGPK `mana_remnants_mana_gain_per_globe` for Lv 1..40 (Lv4=47, Lv20=281, Lv40=738).
+// Normal quality: +2 mana/globe per Q (+40 at 20Q).
+pub fn mana_remnants_per_globe(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let tbl: [f64; 40] = [
+        28.0, 32.0, 39.0, 47.0, 55.0, 68.0, 80.0, 92.0, 105.0, 120.0,
+        135.0, 151.0, 169.0, 186.0, 205.0, 224.0, 231.0, 251.0, 271.0, 281.0,
+        302.0, 325.0, 348.0, 371.0, 394.0, 417.0, 440.0, 463.0, 486.0, 509.0,
+        532.0, 555.0, 578.0, 601.0, 624.0, 647.0, 670.0, 693.0, 716.0, 738.0,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    let q_bonus: f64 = if gemling_alt_q { 0.0 } else { 2.0 * std.f64.clamp(quality, 0.0, 30.0) }
+    tbl[idx.to_u64()] + q_bonus
+}
+
+// Alt quality (Gemling 14429): +2%/Q global mana regeneration rate (+40% at 20Q).
+pub fn mana_remnants_alt_mana_regen_pct(quality: f64, gemling_alt_q: bool) -> f64 {
+    if !gemling_alt_q { return 0.0 }
+    2.0 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// ---------------------------------------------------------------------------
+// 10. Alchemist's Boon (`Alchemists_Boon.txt` + `act_dex.lua:9`)
+// ---------------------------------------------------------------------------
+// Exact GGPK `skill_alchemists_boon_generate_x_charges_for_any_flask_per_minute`:
+// 20 + lv per min (Lv4=24=0.40/s, Lv20=40=0.6667/s, Lv40=60=1.00/s).
+// Normal quality: +0.3/min per Q (+6/min = +0.10/s at 20Q).
+pub fn alchemists_boon_charges_per_s(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let q_min: f64 = if gemling_alt_q { 0.0 } else { 0.3 * std.f64.clamp(quality, 0.0, 30.0) }
+    (20.0 + lv.to_f64() + q_min) / 60.0
+}
+
+// Alt quality (Gemling 14429): +0.6%/Q atk speed during Life Flask / cast speed during Mana Flask.
+pub fn alchemists_boon_alt_speed_pct(quality: f64, gemling_alt_q: bool) -> f64 {
+    if !gemling_alt_q { return 0.0 }
+    0.6 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// ---------------------------------------------------------------------------
+// 11. Siphon Elements (`act_int.lua:18295`) + Charge Reg / Grim Bargain / Seething Metal
+// ---------------------------------------------------------------------------
+// Constant 5% chance to spawn elemental Infusion Remnant on Freeze/Ignite/Shock.
+// Normal quality: +0.1%/Q each (7% at 20Q).
+pub fn siphon_elements_infusion_chance_pct(quality: f64, gemling_alt_q: bool) -> f64 {
+    5.0 + (if gemling_alt_q { 0.0 } else { 0.1 * std.f64.clamp(quality, 0.0, 30.0) })
+}
+
+// Exact GGPK `remnant_pickup_range_+%`: (lv - 1) * 2 (Lv8=14%, Lv20=38%, Lv40=78%).
+// Alt quality: +1.5%/Q (+30% at 20Q).
+pub fn siphon_elements_pickup_range_inc_pct(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let q_bonus: f64 = if gemling_alt_q { 1.5 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 }
+    ((lv - 1i32) * 2i32).to_f64() + q_bonus
+}
+
+// Exact GGPK `charge_mastery_armour_evasion_energy_shield_+%_final_with_endurance_charges`:
+// Lv1=15, Lv14=18, Lv15-18=19, Lv19-20=20, ..., Lv40=25.
+pub fn charge_reg_endurance_more_def_pct(gem_lv: i32) -> f64 {
+    let tbl: [f64; 40] = [
+        15.0, 15.0, 16.0, 16.0, 16.0, 16.0, 17.0, 17.0, 17.0, 17.0,
+        18.0, 18.0, 18.0, 18.0, 19.0, 19.0, 19.0, 19.0, 20.0, 20.0,
+        20.0, 20.0, 21.0, 21.0, 21.0, 21.0, 22.0, 22.0, 22.0, 22.0,
+        23.0, 23.0, 23.0, 23.0, 24.0, 24.0, 24.0, 24.0, 25.0, 25.0,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
+pub fn charge_reg_alt_dmg_per_charge_pct(quality: f64, gemling_alt_q: bool) -> f64 {
+    if !gemling_alt_q { return 0.0 }
+    0.1 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// Exact GGPK `skill_buff_grants_skills_count_as_consuming_darkness_amount_+%`:
+// lv + 2 (Lv8=10%, Lv20=22%, Lv40=42%). Normal quality: +0.25%/Q (+5% at 20Q).
+pub fn grim_bargain_darkness_consumed_inc_pct(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let q_bonus: f64 = if gemling_alt_q { 0.0 } else { 0.25 * std.f64.clamp(quality, 0.0, 30.0) }
+    (lv + 2i32).to_f64() + q_bonus
+}
+
+// Alt quality (Gemling 14429): +1%/Q crit chance while not at maximum Darkness (+20% at 20Q).
+pub fn grim_bargain_alt_crit_pct(quality: f64, gemling_alt_q: bool) -> f64 {
+    if !gemling_alt_q { return 0.0 }
+    std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// Exact GGPK `SeethingMetalProjectilePlayer` baseMultiplier (Lv 1..40).
+pub fn seething_metal_proj_mult(gem_lv: i32) -> f64 {
+    let tbl: [f64; 40] = [
+        0.80, 0.88, 0.97, 1.07, 1.16, 1.26, 1.36, 1.45, 1.54, 1.64,
+        1.75, 1.87, 1.99, 2.13, 2.28, 2.44, 2.62, 2.82, 3.03, 3.27,
+        3.52, 3.79, 4.08, 4.40, 4.74, 5.11, 5.50, 5.93, 6.38, 6.88,
+        7.41, 7.98, 8.60, 9.26, 9.98, 10.75, 11.58, 12.48, 13.44, 14.48,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
+pub fn seething_metal_duration_s(gem_lv: i32) -> f64 {
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    if lv <= 7i32 { 12.0 }
+    else if lv <= 11i32 { 14.0 }
+    else if lv <= 15i32 { 16.0 }
+    else { 18.0 }
+}
+
+pub fn seething_metal_interval_s(cdr_rate: f64, quality: f64, gemling_alt_q: bool) -> f64 {
+    let alt_cdr: f64 = if gemling_alt_q { 0.015 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 }
+    2.0 / std.f64.max(0.10, cdr_rate + alt_cdr)
+}
+
+// ---------------------------------------------------------------------------
+// Aggregated config struct embedded cleanly inside `TimelineRunFlags` & `StepCtx`
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq)
+pub struct SpiritBuffConfig {
+    // Trinity
+    pub has_trinity: bool = false,
+    pub trinity_more_per_30: f64 = 0.0,
+    pub trinity_q_speed_inc: f64 = 0.0,
+    pub trinity_alt_phys_to_ele: f64 = 0.0,
+    // Elemental Conflux
+    pub has_elemental_conflux: bool = false,
+    pub ec_more_frac: f64 = 0.0,
+    pub ec_interval_s: f64 = 8.0,
+    // Overwhelming Presence
+    pub has_overwhelming_presence: bool = false,
+    pub op_stun_mult: f64 = 1.0,
+    pub op_ailment_mult: f64 = 1.0,
+    // Archmage
+    pub has_archmage: bool = false,
+    pub archmage_gem_lv: i32 = 14i32,
+    pub archmage_quality: f64 = 0.0,
+    pub archmage_extra_light_frac: f64 = 0.0,
+    pub archmage_extra_mana_cost: f64 = 0.0,
+    // Eternal Rage
+    pub has_eternal_rage: bool = false,
+    pub eternal_rage_per_s: f64 = 0.0,
+    pub eternal_rage_alt_res_eff: f64 = 0.0,
+    // Savage Fury
+    pub has_savage_fury: bool = false,
+    pub sf_more_dmg_frac: f64 = 0.0,
+    pub sf_has_talisman: bool = false,
+    pub sf_fury_per_hit: f64 = 0.0,
+    pub sf_uptime: f64 = 0.0,
+    pub sf_life_degen_pct_s: f64 = 0.0,
+    // Plague Bearer
+    pub has_plague_bearer: bool = false,
+    pub pb_storage_rate: f64 = 0.0,
+    pub pb_max_stored: f64 = 0.0,
+    pub pb_alt_poison_eff_pct: f64 = 0.0,
+    // Attrition cull
+    pub attrition_cull_s: f64 = 0.0,
+    // Mana Remnants
+    pub has_mrem: bool = false,
+    pub mrem_per_globe: f64 = 0.0,
+    pub mrem_khatal: bool = false,
+    // Alchemist's Boon
+    pub has_alchemists_boon: bool = false,
+    pub ab_charges_per_s: f64 = 0.0,
+    pub ab_alt_speed_pct: f64 = 0.0,
+    // Siphon Elements
+    pub has_siphon_elements: bool = false,
+    pub siphon_infusion_chance: f64 = 0.0,
+    pub siphon_pickup_range_inc_pct: f64 = 0.0,
+    // Charge Regulation completion
+    pub charge_reg_gem_lv: i32 = 14i32,
+    pub charge_reg_end_more_def_pct: f64 = 0.0,
+    pub charge_reg_alt_dmg_per_charge_pct: f64 = 0.0,
+    // Grim Bargain completion
+    pub has_grim_bargain: bool = false,
+    pub gb_darkness_consumed_inc_pct: f64 = 0.0,
+    pub gb_alt_crit_pct: f64 = 0.0,
+}
+
+pub fn merge_spirit_buff_config(a: SpiritBuffConfig, b: SpiritBuffConfig) -> SpiritBuffConfig {
+    let out = a
+    if b.has_trinity && (!out.has_trinity || b.trinity_more_per_30 > out.trinity_more_per_30 || b.trinity_q_speed_inc > out.trinity_q_speed_inc || b.trinity_alt_phys_to_ele > out.trinity_alt_phys_to_ele) {
+        out.has_trinity = true
+        out.trinity_more_per_30 = std.f64.max(out.trinity_more_per_30, b.trinity_more_per_30)
+        out.trinity_q_speed_inc = std.f64.max(out.trinity_q_speed_inc, b.trinity_q_speed_inc)
+        out.trinity_alt_phys_to_ele = std.f64.max(out.trinity_alt_phys_to_ele, b.trinity_alt_phys_to_ele)
+    }
+    if b.has_elemental_conflux && (!out.has_elemental_conflux || b.ec_more_frac > out.ec_more_frac || (b.ec_more_frac == out.ec_more_frac && b.ec_interval_s > out.ec_interval_s)) {
+        out.has_elemental_conflux = true
+        out.ec_more_frac = b.ec_more_frac
+        out.ec_interval_s = std.f64.max(0.5, b.ec_interval_s)
+    }
+    if b.has_overwhelming_presence {
+        out.has_overwhelming_presence = true
+        out.op_stun_mult = std.f64.min(out.op_stun_mult, b.op_stun_mult)
+        out.op_ailment_mult = std.f64.min(out.op_ailment_mult, b.op_ailment_mult)
+    }
+    if b.has_archmage && (!out.has_archmage || b.archmage_gem_lv > out.archmage_gem_lv || b.archmage_extra_light_frac > out.archmage_extra_light_frac) {
+        out.has_archmage = true
+        out.archmage_gem_lv = b.archmage_gem_lv
+        out.archmage_quality = b.archmage_quality
+        out.archmage_extra_light_frac = b.archmage_extra_light_frac
+        out.archmage_extra_mana_cost = b.archmage_extra_mana_cost
+    }
+    if b.has_eternal_rage {
+        out.has_eternal_rage = true
+        out.eternal_rage_per_s = std.f64.max(out.eternal_rage_per_s, b.eternal_rage_per_s)
+        out.eternal_rage_alt_res_eff = std.f64.max(out.eternal_rage_alt_res_eff, b.eternal_rage_alt_res_eff)
+    }
+    if b.has_savage_fury {
+        out.has_savage_fury = true
+        out.sf_more_dmg_frac = std.f64.max(out.sf_more_dmg_frac, b.sf_more_dmg_frac)
+        out.sf_has_talisman = out.sf_has_talisman || b.sf_has_talisman
+        out.sf_fury_per_hit = std.f64.max(out.sf_fury_per_hit, b.sf_fury_per_hit)
+        out.sf_uptime = std.f64.max(out.sf_uptime, b.sf_uptime)
+        out.sf_life_degen_pct_s = std.f64.max(out.sf_life_degen_pct_s, b.sf_life_degen_pct_s)
+    }
+    if b.has_plague_bearer {
+        out.has_plague_bearer = true
+        out.pb_storage_rate = std.f64.max(out.pb_storage_rate, b.pb_storage_rate)
+        out.pb_max_stored = std.f64.max(out.pb_max_stored, b.pb_max_stored)
+        out.pb_alt_poison_eff_pct = std.f64.max(out.pb_alt_poison_eff_pct, b.pb_alt_poison_eff_pct)
+    }
+    if b.attrition_cull_s > 0.0 && (out.attrition_cull_s <= 0.0 || b.attrition_cull_s < out.attrition_cull_s) {
+        out.attrition_cull_s = b.attrition_cull_s
+    }
+    if b.has_mrem {
+        out.has_mrem = true
+        out.mrem_per_globe = std.f64.max(out.mrem_per_globe, b.mrem_per_globe)
+        out.mrem_khatal = out.mrem_khatal || b.mrem_khatal
+    }
+    if b.has_alchemists_boon {
+        out.has_alchemists_boon = true
+        out.ab_charges_per_s = std.f64.max(out.ab_charges_per_s, b.ab_charges_per_s)
+        out.ab_alt_speed_pct = std.f64.max(out.ab_alt_speed_pct, b.ab_alt_speed_pct)
+    }
+    if b.has_siphon_elements {
+        out.has_siphon_elements = true
+        out.siphon_infusion_chance = std.f64.max(out.siphon_infusion_chance, b.siphon_infusion_chance)
+        out.siphon_pickup_range_inc_pct = std.f64.max(out.siphon_pickup_range_inc_pct, b.siphon_pickup_range_inc_pct)
+    }
+    if b.charge_reg_end_more_def_pct > out.charge_reg_end_more_def_pct || b.charge_reg_alt_dmg_per_charge_pct > out.charge_reg_alt_dmg_per_charge_pct {
+        out.charge_reg_gem_lv = std.num.max(out.charge_reg_gem_lv, b.charge_reg_gem_lv)
+        out.charge_reg_end_more_def_pct = std.f64.max(out.charge_reg_end_more_def_pct, b.charge_reg_end_more_def_pct)
+        out.charge_reg_alt_dmg_per_charge_pct = std.f64.max(out.charge_reg_alt_dmg_per_charge_pct, b.charge_reg_alt_dmg_per_charge_pct)
+    }
+    if b.has_grim_bargain {
+        out.has_grim_bargain = true
+        out.gb_darkness_consumed_inc_pct = std.f64.max(out.gb_darkness_consumed_inc_pct, b.gb_darkness_consumed_inc_pct)
+        out.gb_alt_crit_pct = std.f64.max(out.gb_alt_crit_pct, b.gb_alt_crit_pct)
+    }
+    out
+}
+
+// Compute effective `(trinity_more_per_30, trinity_q_speed_inc)` for `build_template_opts`.
+priv fn resolve_trinity_for_opts(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    gemling_alt_q: bool,
+) -> (f64, f64) {
+    let mask: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
+    let best_more: f64 = 0.0
+    let best_q_spd: f64 = 0.0
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & mask) == 0u8 { continue }
+        if !eq_norm_ascii(sk.name, "trinity") { continue }
+        let eff_lv: i32 = match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
+            .Some(sid) => sebbuild.poe_sim_hit.effective_gem_lv(ws_stats, world.gems.skills[sid.to_u64()], sk),
+            .None => std.num.clamp(sk.gem_lv, 14i32, 40i32),
+        }
+        best_more = std.f64.max(best_more, trinity_more_per_30(eff_lv))
+        best_q_spd = std.f64.max(best_q_spd, trinity_q_speed_inc(sk.quality.to_f64(), gemling_alt_q))
+    }
+    (best_more, best_q_spd)
+}
+
+priv fn resolve_trinity_for_opts_guarded(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    gemling_alt_q: bool,
+    has_trinity: bool,
+) -> (f64, f64) {
+    if !has_trinity { return (0.0, 0.0) }
+    resolve_trinity_for_opts(world, state, ws, ws_stats, gemling_alt_q)
+}
+
+// Compute effective Archmage added flat mana cost for a Non-Channelling Spell in `build_template_opts`.
+priv fn resolve_archmage_mana_cost_for_opts(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    gemling_alt_q: bool,
+) -> f64 {
+    if !sk_spec.is_spell || sk_spec.is_channelled { return 0.0 }
+    let mask: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
+    let best_cost: f64 = 0.0
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & mask) == 0u8 { continue }
+        if !eq_norm_ascii(sk.name, "archmage") { continue }
+        let eff_lv: i32 = match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
+            .Some(sid) => sebbuild.poe_sim_hit.effective_gem_lv(ws_stats, world.gems.skills[sid.to_u64()], sk),
+            .None => std.num.clamp(sk.gem_lv, 14i32, 40i32),
+        }
+        best_cost = std.f64.max(best_cost, archmage_extra_mana_cost(eff_lv, ws_stats.max_mana, sk.quality.to_f64(), gemling_alt_q))
+    }
+    best_cost
+}
+
+priv fn resolve_archmage_mana_cost_for_opts_guarded(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    gemling_alt_q: bool,
+    has_archmage: bool,
+) -> f64 {
+    if !has_archmage { return 0.0 }
+    resolve_archmage_mana_cost_for_opts(world, state, ws, ws_stats, sk_spec, gemling_alt_q)
+}
+
+// Pre-resolution stat deltas granted by persistent Spirit buffs (Alchemist's Boon flask charges/s,
+// Mana Remnants alt-Q mana regen, and Savage Fury uptime-weighted nonlethal 3%/s life degen when a
+// Talisman is equipped). Feeds directly into `resolve_stats.blood`.
+priv fn append_offensive_spirit_deltas(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    mut deltas: Vec<sebbuild.poe_types.StatDelta>,
+) {
+    let mask: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
+    let alt_q: bool = has_allocated_node_for_ws(state, ws, 14429i32)
+    let ab_cps: f64 = 0.0
+    let mrem_alt_mr: f64 = 0.0
+    let has_sf: bool = false
+    let sf_fury_per_hit: f64 = 0.0
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & mask) == 0u8 { continue }
+        let is_ab = eq_norm_ascii(sk.name, "alchemist's boon")
+        let is_mr = !is_ab && alt_q && eq_norm_ascii(sk.name, "mana remnants")
+        let is_sf = !is_ab && !is_mr && eq_norm_ascii(sk.name, "savage fury")
+        if !is_ab && !is_mr && !is_sf { continue }
+        let eff_lv: i32 = std.num.clamp(sk.gem_lv, 1i32, 40i32)
+        let eff_q: f64 = std.f64.clamp(sk.quality.to_f64(), 0.0, 30.0)
+        if is_ab {
+            let lv_use = std.num.max(4i32, eff_lv)
+            ab_cps = std.f64.max(ab_cps, alchemists_boon_charges_per_s(lv_use, eff_q, alt_q))
+        } else if is_mr {
+            mrem_alt_mr = std.f64.max(mrem_alt_mr, mana_remnants_alt_mana_regen_pct(eff_q, true))
+        } else if is_sf {
+            has_sf = true
+            sf_fury_per_hit = std.f64.max(sf_fury_per_hit, savage_fury_fury_per_hit(eff_q, alt_q))
+        }
+    }
+    if ab_cps == 0.0 && mrem_alt_mr == 0.0 && !has_sf { return }
+    let sf_degen_pct_s: f64 = 0.0
+    if has_sf {
+        let talisman_aps: f64 = 0.0
+        for it in state.items.view_of() {
+            if !is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) || !is_weapon_slot(it.slot) { continue }
+            match world.items.find_base(it.base_name) {
+                .Some(bid) => {
+                    let base = world.items.bases[bid.to_u64()]
+                    if base.item_class == "Talismans" || base.item_class == "Talisman" {
+                        let w_aps: f64 = if it.local.aps > 0.0 { it.local.aps } else { base.base_aps }
+                        talisman_aps = std.f64.max(talisman_aps, w_aps)
+                    }
+                },
+                .None => {},
+            }
+        }
+        if talisman_aps > 0.0 {
+            let sf_up: f64 = savage_fury_uptime(sf_fury_per_hit, talisman_aps)
+            sf_degen_pct_s = savage_fury_life_degen_per_s(100.0) * sf_up
+        }
+    }
+    add_nz_delta(mut deltas, sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND, ab_cps)
+    add_nz_delta(mut deltas, sebbuild.poe_types.STAT_MANA_REGEN_PCT, mrem_alt_mr)
+    // Nonlethal life loss (`resolve_stats.blood:383` clamps net regen >= 0.0).
+    add_nz_delta(mut deltas, sebbuild.poe_types.STAT_LIFE_REGEN_PCT, -sf_degen_pct_s)
+}
+
+// Record a single Spirit skill into `sb` during `scan_timeline_run_flags_for_ws`.
+priv fn record_offensive_spirit_buff(
+    mut sb: SpiritBuffConfig,
+    sn: str,
+    eff_lv: i32,
+    eff_q: f64,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    aura_eff_inc_pct: f64,
+    gemling_alt_q: bool,
+    has_talisman: bool,
+    supports: [str],
+) {
+    if sn == "trinity" {
+        sb.has_trinity = true
+        sb.trinity_more_per_30 = std.f64.max(sb.trinity_more_per_30, trinity_more_per_30(eff_lv))
+        sb.trinity_q_speed_inc = std.f64.max(sb.trinity_q_speed_inc, trinity_q_speed_inc(eff_q, gemling_alt_q))
+        // Recorded on SpiritBuffConfig rather than emitted as biased Fire/Cold deltas
+        // because `stat_keys.blood` has no `STAT_BASE_DMG_TO_LIGHT_PCT`.
+        sb.trinity_alt_phys_to_ele = std.f64.max(sb.trinity_alt_phys_to_ele, trinity_alt_phys_to_random_ele(eff_q, gemling_alt_q))
+    } else if sn == "elemental conflux" {
+        sb.has_elemental_conflux = true
+        let ec_m = elemental_conflux_more_frac(eff_lv, eff_q, gemling_alt_q)
+        let ec_iv = std.f64.max(0.5, elemental_conflux_interval_s(eff_q, gemling_alt_q))
+        if ec_m > sb.ec_more_frac || (ec_m == sb.ec_more_frac && ec_iv > sb.ec_interval_s) {
+            sb.ec_more_frac = ec_m
+            sb.ec_interval_s = ec_iv
+        }
+    } else if sn == "overwhelming presence" {
+        sb.has_overwhelming_presence = true
+        sb.op_stun_mult = std.f64.min(sb.op_stun_mult, overwhelming_presence_stun_mult(eff_lv, eff_q, aura_eff_inc_pct, gemling_alt_q))
+        sb.op_ailment_mult = std.f64.min(sb.op_ailment_mult, overwhelming_presence_ailment_mult(eff_lv, eff_q, aura_eff_inc_pct, gemling_alt_q))
+    } else if sn == "archmage" {
+        sb.has_archmage = true
+        sb.archmage_gem_lv = std.num.max(sb.archmage_gem_lv, eff_lv)
+        sb.archmage_quality = eff_q
+        sb.archmage_extra_light_frac = std.f64.max(sb.archmage_extra_light_frac, archmage_extra_light_frac(ws_stats.max_mana, eff_q, gemling_alt_q))
+        sb.archmage_extra_mana_cost = std.f64.max(sb.archmage_extra_mana_cost, archmage_extra_mana_cost(eff_lv, ws_stats.max_mana, eff_q, gemling_alt_q))
+    } else if sn == "eternal rage" {
+        sb.has_eternal_rage = true
+        sb.eternal_rage_per_s = std.f64.max(sb.eternal_rage_per_s, eternal_rage_regen_per_s(eff_lv, eff_q, gemling_alt_q))
+        // Local reservation efficiency is already applied per-skill in `poe_sim_defense/spirit.blood`.
+        sb.eternal_rage_alt_res_eff = std.f64.max(sb.eternal_rage_alt_res_eff, eternal_rage_alt_res_eff(eff_q, gemling_alt_q))
+    } else if sn == "savage fury" {
+        let fury_per_hit: f64 = savage_fury_fury_per_hit(eff_q, gemling_alt_q)
+        let sf_up: f64 = if has_talisman { savage_fury_uptime(fury_per_hit, std.f64.max(0.0, ws_stats.weapon_aps)) } else { 0.0 }
+        sb.has_savage_fury = true
+        sb.sf_has_talisman = sb.sf_has_talisman || has_talisman
+        sb.sf_fury_per_hit = std.f64.max(sb.sf_fury_per_hit, fury_per_hit)
+        sb.sf_uptime = std.f64.max(sb.sf_uptime, sf_up)
+        sb.sf_more_dmg_frac = std.f64.max(sb.sf_more_dmg_frac, savage_fury_more_dmg_frac(eff_lv, eff_q, gemling_alt_q) * sf_up)
+        sb.sf_life_degen_pct_s = std.f64.max(sb.sf_life_degen_pct_s, if has_talisman { savage_fury_life_degen_per_s(100.0) * sf_up } else { 0.0 })
+    } else if sn == "plague bearer" {
+        sb.has_plague_bearer = true
+        sb.pb_storage_rate = std.f64.max(sb.pb_storage_rate, plague_bearer_storage_rate(eff_q, gemling_alt_q))
+        sb.pb_max_stored = std.f64.max(sb.pb_max_stored, plague_bearer_max_stored(eff_lv))
+        // Applies only vs non-poisoned targets; stored here instead of unconditional `STAT_POISON_MAG_INC`.
+        sb.pb_alt_poison_eff_pct = std.f64.max(sb.pb_alt_poison_eff_pct, plague_bearer_alt_poison_eff_vs_non_poisoned(eff_q, gemling_alt_q))
+    } else if sn == "attrition" {
+        let cull_s = attrition_cull_threshold_s(eff_lv, eff_q, gemling_alt_q)
+        if sb.attrition_cull_s <= 0.0 || cull_s < sb.attrition_cull_s {
+            sb.attrition_cull_s = cull_s
+        }
+    } else if sn == "mana remnants" {
+        sb.has_mrem = true
+        sb.mrem_per_globe = std.f64.max(sb.mrem_per_globe, mana_remnants_per_globe(eff_lv, eff_q, gemling_alt_q))
+        for link in supports {
+            if link == "Khatal's Rejuvenation" { sb.mrem_khatal = true }
+        }
+    } else if sn == "alchemist's boon" {
+        sb.has_alchemists_boon = true
+        sb.ab_charges_per_s = std.f64.max(sb.ab_charges_per_s, alchemists_boon_charges_per_s(eff_lv, eff_q, gemling_alt_q))
+        // Conditional on active Life/Mana Flask; stored here instead of unconditional attack/cast speed.
+        sb.ab_alt_speed_pct = std.f64.max(sb.ab_alt_speed_pct, alchemists_boon_alt_speed_pct(eff_q, gemling_alt_q))
+    } else if sn == "siphon elements" {
+        sb.has_siphon_elements = true
+        sb.siphon_infusion_chance = std.f64.max(sb.siphon_infusion_chance, siphon_elements_infusion_chance_pct(eff_q, gemling_alt_q) / 100.0)
+        sb.siphon_pickup_range_inc_pct = std.f64.max(sb.siphon_pickup_range_inc_pct, siphon_elements_pickup_range_inc_pct(eff_lv, eff_q, gemling_alt_q))
+    } else if sn == "charge regulation" {
+        sb.charge_reg_gem_lv = std.num.max(sb.charge_reg_gem_lv, eff_lv)
+        sb.charge_reg_end_more_def_pct = std.f64.max(sb.charge_reg_end_more_def_pct, charge_reg_endurance_more_def_pct(eff_lv))
+        // Scales with live active Charge count; stored here instead of unconditional `STAT_INC_GENERIC_DMG`.
+        sb.charge_reg_alt_dmg_per_charge_pct = std.f64.max(sb.charge_reg_alt_dmg_per_charge_pct, charge_reg_alt_dmg_per_charge_pct(eff_q, gemling_alt_q))
+    } else if sn == "grim bargain" {
+        sb.has_grim_bargain = true
+        sb.gb_darkness_consumed_inc_pct = std.f64.max(sb.gb_darkness_consumed_inc_pct, grim_bargain_darkness_consumed_inc_pct(eff_lv, eff_q, gemling_alt_q))
+        sb.gb_alt_crit_pct = std.f64.max(sb.gb_alt_crit_pct, grim_bargain_alt_crit_pct(eff_q, gemling_alt_q))
+    }
+}

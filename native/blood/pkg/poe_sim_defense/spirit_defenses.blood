@@ -1,0 +1,622 @@
+// Pure-Blood Priority-1 PoE2 1.0+ mechanics for defensive Spirit gems:
+//   Arctic Armour, Convalescence, Iron Ward, Lingering Illusion, Wind Dancer (Gale Force),
+//   Magma Barrier (Magma Spray + Endurance Charge on block), Cloak of Darkness (timed Guard window),
+//   Scavenged Plating (dynamic stack timer + flat physical Thorns), Barkskin, Time of Need,
+//   Briarpatch, Scrap Collector, Shard Scavenger, Trail of Caltrops, and Arcane Parry.
+//
+// All tables verified directly against PoB2 0.28 GGPK `src/Data/Skills/*.lua` and
+// `data/poe2db_1.0/*.txt` (including 1.0.0 Version History).
+namespace sebbuild.poe_sim_defense
+
+// ---------------------------------------------------------------------------
+// Piecewise interpolation helper over GGPK anchor levels [1, 4, 8, 14, 20, 30, 40]
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+priv fn interp_ggpk_anchors(gem_lv: i32, vals: [f64; 7]) -> f64 {
+    let lvs: [i32; 7] = [1i32, 4i32, 8i32, 14i32, 20i32, 30i32, 40i32]
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    for i in 0u64..6u64 {
+        let a = lvs[i]
+        let b = lvs[i + 1u64]
+        if lv <= b {
+            if lv <= a {
+                return vals[i]
+            }
+            let t = (lv - a).to_f64() / (b - a).to_f64()
+            return vals[i] + (vals[i + 1u64] - vals[i]) * t
+        }
+    }
+    vals[6u64]
+}
+
+@budget(max_heap_allocs: 0)
+priv fn interp_ggpk_log(gem_lv: i32, vals: [f64; 7]) -> f64 {
+    let lvs: [i32; 7] = [1i32, 4i32, 8i32, 14i32, 20i32, 30i32, 40i32]
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    for i in 0u64..6u64 {
+        let a = lvs[i]
+        let b = lvs[i + 1u64]
+        if lv <= b {
+            if lv <= a {
+                return vals[i]
+            }
+            let va = std.f64.max(1e-6, vals[i])
+            let vb = std.f64.max(1e-6, vals[i + 1u64])
+            let t = (lv - a).to_f64() / (b - a).to_f64()
+            return va * std.f64.pow(vb / va, t)
+        }
+    }
+    vals[6u64]
+}
+
+// ---------------------------------------------------------------------------
+// 1. Arctic Armour (act_int.lua:288-412, ArcticArmourPlayer)
+//    30 Spirit, 0.25s CD, gains ice stages over time; melee hits consume 1 stage
+//    to burst Cold Spell damage with 200% more Freeze buildup and 300% more Chill effect.
+// ---------------------------------------------------------------------------
+priv const ARCTIC_ARMOUR_COLD_MIN: [f64; 40] = [
+    3.0, 5.0, 7.0, 10.0, 13.0, 16.0, 20.0, 24.0, 29.0, 34.0,
+    41.0, 48.0, 57.0, 66.0, 77.0, 90.0, 105.0, 122.0, 141.0, 164.0,
+    190.0, 220.0, 255.0, 295.0, 342.0, 397.0, 460.0, 534.0, 621.0, 722.0,
+    841.0, 980.0, 1144.0, 1336.0, 1563.0, 1830.0, 2146.0, 2521.0, 2965.0, 3493.0,
+]
+
+priv const ARCTIC_ARMOUR_COLD_MAX: [f64; 40] = [
+    5.0, 7.0, 11.0, 14.0, 19.0, 24.0, 29.0, 36.0, 43.0, 52.0,
+    61.0, 72.0, 85.0, 99.0, 116.0, 135.0, 157.0, 183.0, 212.0, 246.0,
+    285.0, 330.0, 382.0, 443.0, 513.0, 595.0, 690.0, 802.0, 932.0, 1083.0,
+    1261.0, 1470.0, 1715.0, 2004.0, 2344.0, 2745.0, 3220.0, 3781.0, 4448.0, 5239.0,
+]
+
+@budget(max_heap_allocs: 0)
+pub fn arctic_armour_max_stages(gem_lv: i32, quality: f64) -> i32 {
+    let base: i32 = interp_ggpk_anchors(gem_lv, [2.0, 3.0, 3.0, 4.0, 5.0, 6.0, 8.0]).to_i32()
+    let q_add: i32 = std.f64.floor(std.f64.clamp(quality, 0.0, 30.0) * 0.05 + 1e-9).to_i32()
+    base + q_add
+}
+
+@budget(max_heap_allocs: 0)
+pub fn arctic_armour_gain_interval_s(gem_lv: i32) -> f64 {
+    interp_ggpk_anchors(gem_lv, [1.250, 1.125, 1.025, 0.875, 0.725, 0.475, 0.225])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn arctic_armour_cold_dmg(gem_lv: i32) -> (f64, f64) {
+    let idx = (std.num.clamp(gem_lv, 1i32, 40i32) - 1i32).to_u64()
+    (ARCTIC_ARMOUR_COLD_MIN[idx], ARCTIC_ARMOUR_COLD_MAX[idx])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn arctic_armour_alt_q_armour_pct_per_stage(quality: f64) -> f64 {
+    0.25 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+@derive(Copy)
+pub struct ArcticArmourOutcome {
+    pub avg_stages: f64 = 0.0,
+    pub procs_per_s: f64 = 0.0,
+    pub cold_dps: f64 = 0.0,
+    pub freeze_mult: f64 = 3.0,
+    pub chill_effect_mult: f64 = 4.0,
+}
+
+@budget(max_heap_allocs: 0)
+pub fn arctic_armour_outcome(
+    gem_lv: i32,
+    quality: f64,
+    melee_hits_taken_per_s: f64,
+    stationary_frac: f64,
+) -> ArcticArmourOutcome {
+    let max_st = arctic_armour_max_stages(gem_lv, quality).to_f64()
+    let gain_s = std.f64.max(0.225, arctic_armour_gain_interval_s(gem_lv))
+    let gen_rate = std.f64.clamp(stationary_frac, 0.0, 1.0) / gain_s
+    let cd_cap = 4.0 // 0.25s cooldown
+    let procs_s = std.f64.min(cd_cap, std.f64.min(std.f64.max(0.0, melee_hits_taken_per_s), gen_rate))
+    let avg_st = if gen_rate > melee_hits_taken_per_s { max_st } else { max_st * (gen_rate / std.f64.max(1e-6, melee_hits_taken_per_s)) }
+    let (lo, hi) = arctic_armour_cold_dmg(gem_lv)
+    let avg_hit = 0.5 * (lo + hi)
+    ArcticArmourOutcome {
+        avg_stages: std.f64.clamp(avg_st, 0.0, max_st),
+        procs_per_s: procs_s,
+        cold_dps: procs_s * avg_hit,
+        freeze_mult: 3.0,       // constantStats: +200% final freeze multiplier
+        chill_effect_mult: 4.0, // constantStats: +300% final chill effect
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Convalescence (act_int.lua:4077-4310, ConvalescenceActivePlayer)
+//    30 Spirit, ReserveInAllSets, 30s CD (does not recover during buff),
+//    instantly starts ES Recharge and prevents interruption for 3.0s..4.7s.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn convalescence_duration_s(gem_lv: i32, quality: f64, dur_mult: f64) -> f64 {
+    let base_s = interp_ggpk_anchors(gem_lv, [3.00, 3.15, 3.35, 3.65, 3.95, 4.45, 4.70])
+    let q_s = 0.025 * std.f64.clamp(quality, 0.0, 30.0)
+    (base_s + q_s) * std.f64.max(0.1, dur_mult)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn convalescence_cooldown_s(cdr_rate: f64, gemling_alt_q: bool, quality: f64) -> f64 {
+    let q_cdr = if gemling_alt_q { 0.015 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 }
+    30.0 / std.f64.max(0.25, cdr_rate + q_cdr)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn convalescence_es_recovery_per_s(
+    max_es: f64,
+    es_recharge_per_s: f64,
+    gem_lv: i32,
+    quality: f64,
+    dur_mult: f64,
+    cdr_rate: f64,
+    gemling_alt_q: bool,
+) -> f64 {
+    if max_es <= 0.0 || es_recharge_per_s <= 0.0 {
+        return 0.0
+    }
+    let dur_s = convalescence_duration_s(gem_lv, quality, dur_mult)
+    let cd_s = convalescence_cooldown_s(cdr_rate, gemling_alt_q, quality)
+    let cycle_s = std.f64.max(0.1, dur_s + cd_s)
+    std.f64.min(max_es, es_recharge_per_s * dur_s) / cycle_s
+}
+
+// ---------------------------------------------------------------------------
+// 3. Iron Ward (act_str.lua:7981-8212, IronWardNovaPlayer)
+//    30 Spirit, stores 100%..880% of mitigated Physical damage up to 65..82074,
+//    releases as Physical Nova with 200% more Stun (+2.5%/Q).
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn iron_ward_max_stored_phys(gem_lv: i32) -> f64 {
+    interp_ggpk_log(gem_lv, [65.0, 296.0, 1124.0, 5555.0, 22886.0, 50388.0, 82074.0])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn iron_ward_store_frac(gem_lv: i32) -> f64 {
+    interp_ggpk_anchors(gem_lv, [1.00, 1.60, 2.40, 3.60, 4.80, 6.80, 8.80])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn iron_ward_nova_damage(
+    mitigated_phys_per_hit: f64,
+    hits_taken_per_s: f64,
+    release_interval_s: f64,
+    gem_lv: i32,
+) -> f64 {
+    if mitigated_phys_per_hit <= 0.0 || hits_taken_per_s <= 0.0 || release_interval_s <= 0.0 {
+        return 0.0
+    }
+    let stored = mitigated_phys_per_hit * iron_ward_store_frac(gem_lv) * hits_taken_per_s * release_interval_s
+    std.f64.min(iron_ward_max_stored_phys(gem_lv), std.f64.max(0.0, stored))
+}
+
+@budget(max_heap_allocs: 0)
+pub fn iron_ward_nova_stun_mult(quality: f64) -> f64 {
+    3.0 + 0.025 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// ---------------------------------------------------------------------------
+// 4. Lingering Illusion (act_int.lua:15032-15260, LingeringIllusionSpawnPlayer)
+//    30 Spirit, spawns 3s illusion (1% max Life) on Dodge Roll; drops Power Charge
+//    Remnant on death with 0%..156% (+1%/Q) chance for an additional remnant.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn lingering_illusion_duration_s() -> f64 { 3.0 }
+
+@budget(max_heap_allocs: 0)
+pub fn lingering_illusion_clone_life_frac() -> f64 { 0.01 }
+
+@budget(max_heap_allocs: 0)
+pub fn lingering_illusion_extra_remnant_chance(gem_lv: i32, quality: f64) -> f64 {
+    let base_pct = interp_ggpk_anchors(gem_lv, [0.0, 12.0, 28.0, 52.0, 76.0, 116.0, 156.0])
+    (base_pct + std.f64.clamp(quality, 0.0, 30.0)) / 100.0
+}
+
+@budget(max_heap_allocs: 0)
+pub fn lingering_illusion_power_charges_per_dodge(gem_lv: i32, quality: f64) -> f64 {
+    1.0 + std.f64.max(0.0, lingering_illusion_extra_remnant_chance(gem_lv, quality))
+}
+
+// ---------------------------------------------------------------------------
+// 5. Wind Dancer — Gale Force (Wind_Dancer.txt:1-67,230-232; act_dex.lua:11181)
+//    1.0.0 rework: 40% more damage per Stage lost (NOT 50%), non-melee AoE attack,
+//    0.25s CD, Knockback, 1.6m (+0.02m/Q) base radius, 100% more AoE per stage lost.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn wind_dancer_gale_force_ad_frac(gem_lv: i32) -> f64 {
+    // Wind_Dancer.txt Level Effect /37 (0.4.0+ values verified in 1.0.0 dump).
+    let tbl: [f64; 37] = [
+        0.20, 0.22, 0.24, 0.27, 0.29, 0.31, 0.34, 0.36, 0.39, 0.41,
+        0.44, 0.47, 0.50, 0.53, 0.57, 0.61, 0.66, 0.70, 0.76, 0.82,
+        0.88, 0.95, 1.02, 1.10, 1.18, 1.28, 1.38, 1.48, 1.60, 1.72,
+        1.85, 2.00, 2.15, 2.32, 2.49, 2.69, 2.90,
+    ]
+    let lv = std.num.clamp(gem_lv, 1i32, 40i32)
+    if lv <= 37i32 {
+        return tbl[(lv - 1i32).to_u64()]
+    }
+    // Extrapolate Lv 38..40 gently matching GGPK Lv40 = 3.62
+    interp_ggpk_log(lv, [0.20, 0.27, 0.36, 0.53, 0.82, 1.72, 3.62])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn wind_dancer_gale_force_hit_mult(
+    gem_lv: i32,
+    stages_lost: f64,
+    gemling_alt_q: bool,
+    quality: f64,
+) -> f64 {
+    let st = std.f64.clamp(stages_lost, 0.0, 3.0)
+    // 1.0.0 version history (Wind_Dancer.txt:231): 40% more damage per stage (previously 50%).
+    let alt_q_per_stage = if gemling_alt_q { 0.02 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 }
+    wind_dancer_gale_force_ad_frac(gem_lv) * (1.0 + (0.40 + alt_q_per_stage) * st)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn wind_dancer_gale_force_radius_m(stages_lost: f64, quality: f64) -> f64 {
+    let st = std.f64.clamp(stages_lost, 0.0, 3.0)
+    let base_r = 1.6 + 0.02 * std.f64.clamp(quality, 0.0, 30.0)
+    base_r * std.f64.sqrt(1.0 + 1.0 * st)
+}
+
+@derive(Copy)
+pub struct GaleForceOutcome {
+    pub ad_mult: f64 = 0.0,
+    pub radius_m: f64 = 1.6,
+    pub knockback_mult: f64 = 1.0,
+    pub is_melee: bool = false,
+    pub cooldown_s: f64 = 0.25,
+    pub triggers_per_s: f64 = 0.0,
+    pub dps: f64 = 0.0,
+}
+
+@budget(max_heap_allocs: 0)
+pub fn wind_dancer_gale_force_outcome(
+    gem_lv: i32,
+    avg_stages: f64,
+    weapon_avg_hit: f64,
+    hits_taken_per_s: f64,
+    gemling_alt_q: bool,
+    quality: f64,
+) -> GaleForceOutcome {
+    let st = std.f64.clamp(avg_stages, 0.0, 3.0)
+    let ad_mult = wind_dancer_gale_force_hit_mult(gem_lv, st, gemling_alt_q, quality)
+    let r_m = wind_dancer_gale_force_radius_m(st, quality)
+    let kb = 1.0 + 0.25 * st
+    let stage_gen_rate = 1.0 / std.f64.max(0.82, 1.52 - 0.02 * std.num.clamp(gem_lv, 1i32, 30i32).to_f64())
+    let trig_s = if st >= 0.05 && hits_taken_per_s > 0.0 {
+        std.f64.min(4.0, std.f64.min(hits_taken_per_s, stage_gen_rate))
+    } else {
+        0.0
+    }
+    GaleForceOutcome {
+        ad_mult: ad_mult,
+        radius_m: r_m,
+        knockback_mult: kb,
+        is_melee: false, // 1.0.0: attack_is_not_melee_override
+        cooldown_s: 0.25,
+        triggers_per_s: trig_s,
+        dps: trig_s * std.f64.max(0.0, weapon_avg_hit) * ad_mult,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Magma Barrier — Magma Spray (act_str.lua:13542-13799)
+//    30 Spirit, +25% (+0.25%/Q) inc Block, 4.0s imbuement interval (CDR applies),
+//    next Block triggers Magma Spray (5-7 Fire per 15 Shield AR & EV) + 1 Endurance Charge.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn magma_barrier_interval_s(cdr_rate: f64) -> f64 {
+    4.0 / std.f64.max(0.25, cdr_rate)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn magma_spray_ad_frac(gem_lv: i32) -> f64 {
+    interp_ggpk_log(gem_lv, [1.70, 2.27, 3.09, 4.53, 6.94, 14.61, 30.77])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn magma_spray_base_fire_dmg(gem_lv: i32, shield_armour: f64, shield_evasion: f64) -> (f64, f64) {
+    let base_lo = interp_ggpk_anchors(gem_lv, [4.0, 13.0, 30.0, 63.0, 103.0, 190.0, 299.0])
+    let base_hi = interp_ggpk_anchors(gem_lv, [6.0, 20.0, 45.0, 94.0, 155.0, 284.0, 449.0])
+    let per_15 = (std.f64.max(0.0, shield_armour) + std.f64.max(0.0, shield_evasion)) / 15.0
+    (base_lo + 5.0 * per_15, base_hi + 7.0 * per_15)
+}
+
+@derive(Copy)
+pub struct MagmaBarrierOutcome {
+    pub interval_s: f64 = 4.0,
+    pub triggers_per_s: f64 = 0.0,
+    pub avg_fire_hit: f64 = 0.0,
+    pub fire_dps: f64 = 0.0,
+    pub endurance_charges_per_s: f64 = 0.0,
+}
+
+@budget(max_heap_allocs: 0)
+pub fn magma_barrier_outcome(
+    gem_lv: i32,
+    shield_armour: f64,
+    shield_evasion: f64,
+    blocks_per_s: f64,
+    cdr_rate: f64,
+) -> MagmaBarrierOutcome {
+    let interval_s = magma_barrier_interval_s(cdr_rate)
+    let trig_s = std.f64.min(1.0 / std.f64.max(0.1, interval_s), std.f64.max(0.0, blocks_per_s))
+    let (lo, hi) = magma_spray_base_fire_dmg(gem_lv, shield_armour, shield_evasion)
+    let hit = 0.5 * (lo + hi) * magma_spray_ad_frac(gem_lv)
+    MagmaBarrierOutcome {
+        interval_s: interval_s,
+        triggers_per_s: trig_s,
+        avg_fire_hit: hit,
+        fire_dps: trig_s * hit,
+        endurance_charges_per_s: trig_s,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 7. Cloak of Darkness (Cloak_of_Darkness.txt:40-100, act_int.lua:25471-25582)
+//    60 Spirit; Guard = (4..42) * Darkness consumed, lasting 4.0s per event.
+// ---------------------------------------------------------------------------
+pub const CLOAK_OF_DARKNESS_DURATION_S: f64 = 4.0
+
+@budget(max_heap_allocs: 0)
+pub fn cloak_of_darkness_guard_window(
+    darkness_consumed_total: f64,
+    max_darkness: f64,
+    fight_dur_s: f64,
+    guard_per_darkness: f64,
+    max_life: f64,
+) -> f64 {
+    if guard_per_darkness <= 0.0 || max_darkness <= 0.0 || max_life <= 0.0 {
+        return 0.0
+    }
+    let cap_guard = 0.50 * max_life
+    if darkness_consumed_total <= 0.0 || fight_dur_s <= 0.0 {
+        return 0.0
+    }
+    // Estimate number of distinct consumption events from total Darkness consumed vs pool size.
+    let events = std.f64.max(1.0, darkness_consumed_total / max_darkness)
+    let avg_dark_per_event = std.f64.min(max_darkness, darkness_consumed_total / events)
+    let uptime = std.f64.clamp((events * CLOAK_OF_DARKNESS_DURATION_S) / fight_dur_s, 0.0, 1.0)
+    std.f64.min(cap_guard, avg_dark_per_event * guard_per_darkness) * uptime
+}
+
+// ---------------------------------------------------------------------------
+// 8. Scavenged Plating (Scavenged_Plating.txt:1-80,277-285; act_str.lua:16741-16875)
+//    30 Spirit; 4% more Armour/stack (max 10), 8s (+0.1s/Q) duration,
+//    Normal=1, Magic=2, Rare=5, Unique/Boss=10 stacks, flat physical Thorns per stack.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn scavenged_plating_duration_s(quality: f64, dur_mult: f64) -> f64 {
+    (8.0 + 0.10 * std.f64.clamp(quality, 0.0, 30.0)) * std.f64.max(0.1, dur_mult)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn scavenged_plating_thorns_per_stack(gem_lv: i32) -> (f64, f64) {
+    let lo = interp_ggpk_anchors(gem_lv, [2.0, 6.0, 12.0, 26.0, 43.0, 78.0, 124.0])
+    let hi = interp_ggpk_anchors(gem_lv, [2.0, 8.0, 19.0, 39.0, 64.0, 118.0, 186.0])
+    (lo, hi)
+}
+
+@derive(Copy)
+pub enum ScavengedRarity {
+    Normal,
+    Magic,
+    Rare,
+    Unique,
+}
+
+@budget(max_heap_allocs: 0)
+pub fn scavenged_plating_stacks_for_rarity(rarity: ScavengedRarity) -> i32 {
+    match rarity {
+        .Unique => 10i32,
+        .Rare => 5i32,
+        .Magic => 2i32,
+        .Normal => 1i32,
+    }
+}
+
+@budget(max_heap_allocs: 0)
+pub fn scavenged_plating_effective_stacks(
+    full_armour_breaks: i32,
+    fight_dur_s: f64,
+    dur_s: f64,
+    is_boss: bool,
+) -> f64 {
+    if full_armour_breaks <= 0i32 || fight_dur_s <= 0.0 || dur_s <= 0.0 {
+        return 0.0
+    }
+    let break_rate = full_armour_breaks.to_f64() / fight_dur_s
+    let stacks_per_break = if is_boss { 10.0 } else { 2.5 }
+    // Each break grants `stacks_per_break` for `dur_s` seconds, capped at 10 stacks total.
+    let active_frac = std.f64.clamp(break_rate * dur_s, 0.0, 1.0)
+    if is_boss {
+        10.0 * active_frac
+    } else {
+        std.f64.min(10.0, stacks_per_break * std.f64.max(active_frac, break_rate * dur_s))
+    }
+}
+
+@budget(max_heap_allocs: 0)
+pub fn scavenged_plating_thorns_phys(gem_lv: i32, stacks: f64) -> (f64, f64) {
+    let st = std.f64.clamp(stacks, 0.0, 10.0)
+    let (lo, hi) = scavenged_plating_thorns_per_stack(gem_lv)
+    (lo * st, hi * st)
+}
+
+// ---------------------------------------------------------------------------
+// 9. Barkskin (act_str.lua:1317-1432, BarkskinPlayer)
+//    30 Spirit, 6s base duration, gains 43%..82% (+0.75%/Q) of ES lost to hits as Armour,
+//    capped at Item Armour on equipped armour items.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn barkskin_es_lost_pct(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let base_pct = interp_ggpk_anchors(gem_lv, [43.0, 46.0, 50.0, 56.0, 62.0, 72.0, 82.0])
+    let q_add = if gemling_alt_q { 0.0 } else { 0.75 * std.f64.clamp(quality, 0.0, 30.0) }
+    base_pct + q_add
+}
+
+@budget(max_heap_allocs: 0)
+pub fn barkskin_duration_s(quality: f64, gemling_alt_q: bool, dur_mult: f64) -> f64 {
+    let alt_q_mult = if gemling_alt_q { 1.0 + 0.01 * std.f64.clamp(quality, 0.0, 30.0) } else { 1.0 }
+    6.0 * alt_q_mult * std.f64.max(0.1, dur_mult)
+}
+
+// ---------------------------------------------------------------------------
+// 10. Time of Need (Time_of_Need.txt:1-60, act_str.lua:19725-19846)
+//     30 Spirit, repeats every 10.0s..6.1s (CDR applies), heals 17..2763 (+2/Q) Life,
+//     removes Curses and Elemental Ailments on each blessing burst.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn time_of_need_interval_s(gem_lv: i32, cdr_rate: f64) -> f64 {
+    let base_s = interp_ggpk_anchors(gem_lv, [10.0, 9.7, 9.3, 8.7, 8.1, 7.1, 6.1])
+    base_s / std.f64.max(0.25, cdr_rate)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn time_of_need_heal_amount(gem_lv: i32, quality: f64) -> f64 {
+    let base = interp_ggpk_log(gem_lv, [17.0, 49.0, 117.0, 301.0, 628.0, 1516.0, 2763.0])
+    base + 2.0 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn time_of_need_cleanses_per_min(gem_lv: i32, cdr_rate: f64) -> f64 {
+    60.0 / std.f64.max(0.5, time_of_need_interval_s(gem_lv, cdr_rate))
+}
+
+@budget(max_heap_allocs: 0)
+pub fn time_of_need_alt_q_regen_inc_pct(quality: f64) -> f64 {
+    std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// ---------------------------------------------------------------------------
+// 11. Briarpatch (act_str.lua:2014-2139, BriarpatchPlayer)
+//     30 Spirit, stores 1% of Phys Attack dmg dealt up to 9..3424, 6s ground patch,
+//     8s creation delay, 3.0m radius, Thorns dmg mods apply to Spell dmg.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn briarpatch_max_stored_phys(gem_lv: i32) -> f64 {
+    interp_ggpk_log(gem_lv, [9.0, 20.0, 46.0, 115.0, 256.0, 916.0, 3424.0])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn briarpatch_store_frac() -> f64 { 0.01 }
+
+@budget(max_heap_allocs: 0)
+pub fn briarpatch_ground_delay_s() -> f64 { 8.0 }
+
+@budget(max_heap_allocs: 0)
+pub fn briarpatch_ground_duration_s() -> f64 { 6.0 }
+
+@budget(max_heap_allocs: 0)
+pub fn briarpatch_hinder_chance_pct(quality: f64) -> f64 {
+    0.25 * std.f64.clamp(quality, 0.0, 30.0)
+}
+
+// ---------------------------------------------------------------------------
+// 12. Scrap Collector (act_int.lua:30239-30355, ScrapCollectorPlayer)
+//     30 Spirit, 47%..105% (+0.75%/Q alt) Scrap Remnant chance on Trap/Grenade detonate,
+//     4 scraps -> 1 Ordnance, +1 max Ordnance at Lv14+ (+0.05/Q).
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn scrap_collector_remnant_chance_pct(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    let base_pct = interp_ggpk_anchors(gem_lv, [47.0, 53.0, 61.0, 73.0, 85.0, 95.0, 105.0])
+    let q_add = if gemling_alt_q { 0.75 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 }
+    base_pct + q_add
+}
+
+@budget(max_heap_allocs: 0)
+pub fn scrap_collector_max_ordnance_bonus(gem_lv: i32, quality: f64) -> i32 {
+    let base: i32 = if gem_lv >= 14i32 { 1i32 } else { 0i32 }
+    base + std.f64.floor(std.f64.clamp(quality, 0.0, 30.0) * 0.05 + 1e-9).to_i32()
+}
+
+@budget(max_heap_allocs: 0)
+pub fn scrap_collector_ordnance_from_detonations(
+    detonations: f64,
+    gem_lv: i32,
+    quality: f64,
+    gemling_alt_q: bool,
+) -> f64 {
+    let ch = scrap_collector_remnant_chance_pct(gem_lv, quality, gemling_alt_q) / 100.0
+    std.f64.max(0.0, detonations) * ch / 4.0
+}
+
+// ---------------------------------------------------------------------------
+// 13. Shard Scavenger (act_str.lua:17013-17133, ShardScavengerPlayer)
+//     30 Spirit, Crossbow; cooldown 7.0s..5.3s, buff duration 3.0s (+1%/Q alt).
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn shard_scavenger_cooldown_s(gem_lv: i32) -> f64 {
+    interp_ggpk_anchors(gem_lv, [7.00, 6.85, 6.65, 6.35, 6.05, 5.55, 5.30])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn shard_scavenger_buff_duration_s(quality: f64, gemling_alt_q: bool, dur_mult: f64) -> f64 {
+    let alt_q_mult = if gemling_alt_q { 1.0 + 0.01 * std.f64.clamp(quality, 0.0, 30.0) } else { 1.0 }
+    3.0 * alt_q_mult * std.f64.max(0.1, dur_mult)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn shard_scavenger_no_bolt_uptime(
+    consume_interval_s: f64,
+    gem_lv: i32,
+    quality: f64,
+    gemling_alt_q: bool,
+    dur_mult: f64,
+) -> f64 {
+    let cd = shard_scavenger_cooldown_s(gem_lv)
+    let dur = shard_scavenger_buff_duration_s(quality, gemling_alt_q, dur_mult)
+    let period = std.f64.max(cd, std.f64.max(0.1, consume_interval_s))
+    std.f64.clamp(dur / period, 0.0, 1.0)
+}
+
+// ---------------------------------------------------------------------------
+// 14. Trail of Caltrops (act_dex.lua:9857-10108, TriggeredTrailOfCaltropsPlayer)
+//     30 Spirit, 3 caltrops on Dodge or Travel Skill (max 20 + 0.25/Q), Maim on hit.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn trail_of_caltrops_ad_frac(gem_lv: i32) -> f64 {
+    interp_ggpk_log(gem_lv, [0.35, 0.47, 0.64, 0.93, 1.43, 3.01, 6.33])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn trail_of_caltrops_base_phys(gem_lv: i32) -> (f64, f64) {
+    let lo = interp_ggpk_anchors(gem_lv, [6.0, 20.0, 46.0, 96.0, 159.0, 291.0, 460.0])
+    let hi = interp_ggpk_anchors(gem_lv, [9.0, 31.0, 70.0, 144.0, 238.0, 437.0, 690.0])
+    (lo, hi)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn trail_of_caltrops_max_active(quality: f64) -> i32 {
+    20i32 + std.f64.floor(std.f64.clamp(quality, 0.0, 30.0) * 0.25 + 1e-9).to_i32()
+}
+
+// ---------------------------------------------------------------------------
+// 15. Arcane Parry — Arcane Wave (act_str.lua:21592-21834, ArcaneParryExplosionPlayer)
+//     30 Spirit, 4.0s imbuement interval (CDR applies, +1.5%/Q alt), 4.0m wave radius,
+//     applies Parried Debuff and 6%..12% (+0.10%/Q) Physical Attack Mana Leech for 4s.
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn arcane_parry_interval_s(cdr_rate: f64, gemling_alt_q: bool, quality: f64) -> f64 {
+    let q_cdr = if gemling_alt_q { 0.015 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 }
+    4.0 / std.f64.max(0.25, cdr_rate + q_cdr)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn arcane_wave_ad_frac(gem_lv: i32) -> f64 {
+    interp_ggpk_log(gem_lv, [1.10, 1.45, 1.95, 2.74, 3.98, 7.59, 14.47])
+}
+
+@budget(max_heap_allocs: 0)
+pub fn arcane_wave_base_phys(gem_lv: i32) -> (f64, f64) {
+    let lo = interp_ggpk_anchors(gem_lv, [3.0, 12.0, 27.0, 57.0, 94.0, 172.0, 272.0])
+    let hi = interp_ggpk_anchors(gem_lv, [5.0, 18.0, 41.0, 85.0, 141.0, 259.0, 408.0])
+    (lo, hi)
+}
+
+@budget(max_heap_allocs: 0)
+pub fn arcane_wave_mana_leech_pct(gem_lv: i32, quality: f64) -> f64 {
+    let base_pct = interp_ggpk_anchors(gem_lv, [6.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0])
+    base_pct + 0.10 * std.f64.clamp(quality, 0.0, 30.0)
+}

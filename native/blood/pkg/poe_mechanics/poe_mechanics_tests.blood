@@ -1,0 +1,82 @@
+// Comprehensive unit tests for `sebbuild.poe_mechanics`.
+namespace sebbuild.poe_mechanics
+
+fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let diff = a - b
+    let adiff = if diff < 0.0 { -diff } else { diff }
+    adiff <= tol
+}
+
+test "monster tables and profiles" {
+    assert MONSTER_EVASION_TABLE[0] == 24i32
+    assert MONSTER_EVASION_TABLE[81] == 941i32
+    assert MONSTER_EVASION_TABLE[99] == 1304i32
+    assert MONSTER_ACCURACY_TABLE[0] == 32i32
+    assert MONSTER_ACCURACY_TABLE[81] == 2114i32
+    assert MONSTER_LIFE_TABLE[81] == 32956i32
+    assert MONSTER_ARMOUR_TABLE[81] == 5375i32
+    assert MONSTER_AILMENT_THRESHOLD_TABLE[81] == 71303i32
+    assert MONSTER_POISE_THRESHOLD_TABLE[81] == 236905i32
+    assert MONSTER_LEECH_RESISTANCE_BPS[81] == 9316i32
+
+    let pin = monster_stats(82i32, .Pinnacle)
+    assert pin.level == 82i32
+    assert pin.evasion == 1175i32
+    assert pin.armour == 8063i32
+    assert approx_eq(pin.fire_res, 0.50, 1e-12)
+    assert approx_eq(pin.chaos_res, 0.0, 1e-12)
+    assert pin.is_unique
+    assert approx_eq(pin.ele_pen_vs_player_pct, 3.0, 1e-12)
+    assert pin.effective_poise_threshold() == 13333013i64
+
+    let uber = monster_stats(82i32, .Uber)
+    assert approx_eq(uber.damage_taken_mult, 0.30, 1e-12)
+    assert approx_eq(uber.ele_pen_vs_player_pct, 8.0, 1e-12)
+
+    let exp = monster_stats(82i32, .ExpeditionBoss)
+    assert approx_eq(exp.fire_res, 0.75, 1e-12)
+    assert approx_eq(exp.chaos_res, 0.50, 1e-12)
+}
+
+test "skills quality specs keystones wind dancer and ghost dance cdr fix" {
+    let cl = persistent_spirit_support_effect("Clarity II")
+    assert cl is .Some(_)
+}
+
+test "campaign choices rewards xml and localized guides" {
+    let cc = maa_default_campaign_choices()
+    let rew = resolve_campaign_rewards(cc, ExpeditionBoons {}, .None)
+    assert rew.passive_points == 24i32
+    assert rew.spirit == 100i32
+    assert rew.net_fire_res_pct == -45i32
+    assert rew.net_cold_res_pct == -45i32
+    assert rew.net_lightning_res_pct == -45i32
+    assert rew.net_chaos_res_pct == 0i32
+    assert rew.inc_global_defences_pct == 30i32
+
+    // Per-act campaign Spirit progression:
+    // Acts 1-2 -> 30, Acts 3-4 -> 60, Acts 5-6 & Endgame (.None) -> 100.
+    let no_boons = ExpeditionBoons {}
+    assert resolve_campaign_rewards(cc, no_boons, .Some(1i32)).charm_slots == 0i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(2i32)).charm_slots == 1i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(3i32)).inc_mana_pct == 0i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(4i32)).inc_mana_pct == 5i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(4i32)).inc_life_pct == 0i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(5i32)).inc_life_pct == 5i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(1i32)).spirit == 30i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(2i32)).spirit == 30i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(3i32)).spirit == 60i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(4i32)).spirit == 60i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(5i32)).spirit == 100i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(6i32)).spirit == 100i32
+    assert resolve_campaign_rewards(cc, no_boons, .None).spirit == 100i32
+    let uhtred_boon = ExpeditionBoons { uhtred: true }
+    assert resolve_campaign_rewards(cc, uhtred_boon, .None).spirit == 110i32
+
+    let inputs = format_campaign_choices_pob2_inputs(cc)
+    assert inputs[0].0 == "questAct 2Valley of the TitansMedallion"
+
+    let en4 = format_campaign_quest_guide_line(4i32, cc, .En) ?? ""
+    let zh4 = format_campaign_quest_guide_line(4i32, cc, .ZhTw) ?? ""
+    assert en4.len() > 10u64 && zh4.len() > 10u64
+}

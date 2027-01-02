@@ -1,0 +1,26 @@
+Package {
+    name: "sebbuild.poe_sim"
+    version: "0.1.0"
+    caps: [.Fs]
+    test_caps: [.Fs, .Env, .Stdio, .Process, .Net, .Clock, .Random, .Tty, .Db, .Scheduler]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.combat_sim" }
+        Dep { name: "sebbuild.poe_mechanics" }
+        Dep { name: "sebbuild.poe_tree_data" }
+        Dep { name: "sebbuild.poe_mods", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_economy" }
+        Dep { name: "sebbuild.poe_jewels" }
+        Dep { name: "sebbuild.poe_validators" }
+        Dep { name: "sebbuild.poe_uniques", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_catalog", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_sim_stats" }
+        Dep { name: "sebbuild.poe_sim_hit" }
+        Dep { name: "sebbuild.poe_sim_timeline" }
+        Dep { name: "sebbuild.poe_sim_defense" }
+        Dep { name: "sebbuild.poe_opt_gear_assembly", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_opt_io" }
+    ]
+}

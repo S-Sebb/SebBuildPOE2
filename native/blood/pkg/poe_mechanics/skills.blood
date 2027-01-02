@@ -1,0 +1,52 @@
+// Skill quality specs (all 18), keystone exclusions, persistent Spirit supports.
+// Pure-Blood PoE2 1.0 skill quality specs, keystone exclusions, and persistent buff formulas.
+namespace sebbuild.poe_mechanics
+
+// ===========================================================================
+// 14. Persistent Spirit Supports
+// ===========================================================================
+
+@derive(Copy, Eq)
+pub struct PersistentSpiritSupportEffect {
+    pub spirit: f64,
+    pub mana_regen_inc_pct: f64,
+    pub life_regen_pct_s: f64,
+    pub life_on_kill_pct: f64,
+    pub life_flask_rec_inc_pct: f64,
+    pub accuracy_inc_pct: f64,
+    pub shock_dur_on_self_mult: f64 = 1.0,
+    pub freeze_dur_on_self_mult: f64 = 1.0,
+    pub thorns_dmg_inc_pct: f64 = 0.0,
+}
+
+pub fn persistent_spirit_support_effect(name: str) -> Option<PersistentSpiritSupportEffect> {
+    match name {
+        "Clarity I" => .Some(PersistentSpiritSupportEffect { spirit: 10.0, mana_regen_inc_pct: 30.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Clarity II" => .Some(PersistentSpiritSupportEffect { spirit: 20.0, mana_regen_inc_pct: 50.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Vitality I" => .Some(PersistentSpiritSupportEffect { spirit: 20.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 1.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Vitality II" => .Some(PersistentSpiritSupportEffect { spirit: 40.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 2.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Cannibalism I" => .Some(PersistentSpiritSupportEffect { spirit: 15.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 2.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Cannibalism II" => .Some(PersistentSpiritSupportEffect { spirit: 30.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 3.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Herbalism I" => .Some(PersistentSpiritSupportEffect { spirit: 15.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 30.0, accuracy_inc_pct: 0.0 }),
+        "Herbalism II" => .Some(PersistentSpiritSupportEffect { spirit: 30.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 50.0, accuracy_inc_pct: 0.0 }),
+        "Precision I" => .Some(PersistentSpiritSupportEffect { spirit: 10.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 30.0 }),
+        "Precision II" => .Some(PersistentSpiritSupportEffect { spirit: 20.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 50.0 }),
+        "Strong Hearted" => .Some(PersistentSpiritSupportEffect { spirit: 15.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0, shock_dur_on_self_mult: 0.50 }),
+        "Warm Blooded" => .Some(PersistentSpiritSupportEffect { spirit: 15.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0, freeze_dur_on_self_mult: 0.50 }),
+        "Thornskin I" => .Some(PersistentSpiritSupportEffect { spirit: 20.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0, thorns_dmg_inc_pct: 40.0 }),
+        "Thornskin II" => .Some(PersistentSpiritSupportEffect { spirit: 40.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0, thorns_dmg_inc_pct: 70.0 }),
+        _ => .None,
+    }
+}
+
+/// An equipped skill that gives back Life or Energy Shield all the time, itself or through a
+/// link (Ghost_Dance.txt:15-19, Time_of_Need.txt:67-85, Vitality_I.txt:82). It matters between
+/// hits, which a fight without lost Life does not show.
+pub fn recovers_steadily(eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    match sebbuild.poe_types.norm_key(eq.name) {
+        "ghost dance" | "time of need" => { return true },
+        _ => {},
+    }
+    for sup in eq.supports { if persistent_spirit_support_effect(sup) is .Some(e) { if e.life_regen_pct_s > 0.0 { return true } } }
+    false
+}

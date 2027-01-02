@@ -1,0 +1,1060 @@
+// Pillar 1 — Mechanics, Legality & Priority-1 Invariants.
+namespace sebbuild.poe_audit_core
+
+pub const MAX_SKILL_SLOTS: i32 = 9i32
+
+fn classify_sim_violation(msg: str) -> str {
+    if msg.contains("Res ") && msg.contains("< 75%") {
+        "ELE_RES_UNCAP"
+    } else if msg.contains("ilvl ") && msg.contains("ilvl_cap") {
+        "ILVL_EXCEEDED"
+    } else if msg.contains("Spirit over-reserved") {
+        "SPIRIT_OVERRESERVED"
+    } else if msg.contains("attributes (") {
+        "ATTR_DEFICIT"
+    } else if msg.contains("self-life drain") {
+        "SELF_DRAIN_FAIL"
+    } else {
+        "SIM_VIOLATION"
+    }
+}
+
+fn find_support_info(meta: [SupportAuditInfo], name: str) -> Option<SupportAuditInfo> {
+    let key = sebbuild.poe_types.norm_key(name)
+    for m in meta {
+        if sebbuild.poe_types.norm_key(m.name) == key {
+            return .Some(m.clone())
+        }
+    }
+    .None
+}
+
+fn check_lineage_and_families(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    meta: [SupportAuditInfo],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    // Track Limit-1 Lineage supports across all enabled skills.
+    let lineage_names = Vec.new<str>()
+    let lineage_holders = Vec.new<str>()
+
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        // Track gem_family conflicts within this single skill.
+        let fam_names = Vec.new<str>()
+        let fam_sups = Vec.new<str>()
+        for sn in sk.supports {
+            match find_support_info(meta, sn) {
+                .Some(info) => {
+                    if info.is_lineage {
+                        let key = sebbuild.poe_types.norm_key(sn)
+                        let found_idx = -1i32
+                        for i in 0u64..lineage_names.len() {
+                            if lineage_names[i] == key {
+                                found_idx = i.to_i32()
+                                break
+                            }
+                        }
+                        if found_idx >= 0i32 {
+                            push_finding(
+                                mut findings,
+                                1i32,
+                                .Critical,
+                                sname,
+                                "DUPLICATE_LIMIT1_LINEAGE",
+                                "Limit-1 Lineage support '$sn' equipped on multiple skills: ${lineage_holders[found_idx.to_u64()]}, ${sk.name}",
+                            )
+                        } else {
+                            lineage_names.push(key)
+                            lineage_holders.push(sk.name.clone())
+                        }
+                    }
+                    if !info.gem_family.is_empty() {
+                        let fkey = sebbuild.poe_types.norm_key(info.gem_family)
+                        let f_idx = -1i32
+                        for i in 0u64..fam_names.len() {
+                            if fam_names[i] == fkey {
+                                f_idx = i.to_i32()
+                                break
+                            }
+                        }
+                        if f_idx >= 0i32 {
+                            push_finding(
+                                mut findings,
+                                1i32,
+                                .Critical,
+                                sname,
+                                "LINEAGE_FAMILY_CONFLICT",
+                                "Support gem family '${info.gem_family}' conflict within skill '${sk.name}': ${fam_sups[f_idx.to_u64()]}, $sn",
+                            )
+                        } else {
+                            fam_names.push(fkey)
+                            fam_sups.push(sn.clone())
+                        }
+                    }
+                },
+                .None => {},
+            }
+        }
+    }
+}
+
+fn check_campaign_choice_drift(
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if stages.len() < 2u64 { return }
+    let seen_vd = false
+    let vd0: sebbuild.poe_types.VenomDraughtChoice = .StunThreshold
+    let vd_stage: str = ""
+    let seen_a4 = false
+    let kl0: sebbuild.poe_types.KaruiLessonChoice = .Kaom
+    let ng0: sebbuild.poe_types.TattooChoice = .Res
+    let ta0: sebbuild.poe_types.TattooChoice = .Res
+    let hi0: sebbuild.poe_types.TattooChoice = .Res
+    let a4_stage: str = ""
+
+    for i in 0u64..stages.len() {
+        let snum = stages[i].stage_num
+        let sname = stages[i].stage_name
+        let cc = stages[i].state.campaign_choices
+        // Venom Draught (Act 3 Venom Crypts) is permanent once earned in stage_num >= 3.
+        if snum >= 3i32 {
+            if !seen_vd {
+                seen_vd = true
+                vd0 = cc.venom_draught
+                vd_stage = sname.clone()
+            } else if cc.venom_draught != vd0 {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    "Pack",
+                    "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                    "Stage $sname mutated permanent campaign choice 'venom_draught' relative to $vd_stage",
+                )
+            }
+        }
+        // Karui Lesson and Halls of the Dead tattoos are permanent once earned in stage_num >= 4.
+        // Swappable shrine choices (clan_relic, goddess_of_justice) are intentionally ignored.
+        if snum >= 4i32 {
+            if !seen_a4 {
+                seen_a4 = true
+                kl0 = cc.karui_lesson
+                ng0 = cc.tattoo_ngamahu
+                ta0 = cc.tattoo_tasalio
+                hi0 = cc.tattoo_hinekora
+                a4_stage = sname.clone()
+            } else {
+                if cc.karui_lesson != kl0 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        "Pack",
+                        "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                        "Stage $sname mutated permanent campaign choice 'karui_lesson' relative to $a4_stage",
+                    )
+                }
+                if cc.tattoo_ngamahu != ng0 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        "Pack",
+                        "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                        "Stage $sname mutated permanent campaign choice 'tattoo_ngamahu' relative to $a4_stage",
+                    )
+                }
+                if cc.tattoo_tasalio != ta0 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        "Pack",
+                        "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                        "Stage $sname mutated permanent campaign choice 'tattoo_tasalio' relative to $a4_stage",
+                    )
+                }
+                if cc.tattoo_hinekora != hi0 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        "Pack",
+                        "PERMANENT_CAMPAIGN_CHOICE_DRIFT",
+                        "Stage $sname mutated permanent campaign choice 'tattoo_hinekora' relative to $a4_stage",
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn str_slice_p1(s: str, start: u64, end: u64) -> str {
+    let lo = if start > s.len() { s.len() } else { start }
+    let hi = if end > s.len() { s.len() } else { end }
+    if hi <= lo { return "" }
+    let out = std.bytes.Bytes.with_capacity(hi - lo)
+    for i in lo..hi {
+        out.push_byte(s.byte(i))
+    }
+    out.to_str() ?? ""
+}
+
+fn find_substr_p1(hay: str, needle: str) -> Option<u64> {
+    let hlen = hay.len()
+    let nlen = needle.len()
+    if nlen == 0u64 { return .Some(0u64) }
+    if nlen > hlen { return .None }
+    let limit = hlen - nlen + 1u64
+    for i in 0u64..limit {
+        let ok = for j in 0u64..nlen {
+            if hay.byte(i + j) != needle.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if ok { return .Some(i) }
+    }
+    .None
+}
+
+fn is_ascii_digit_p1(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+fn strip_leading_level_prefix_p1(raw: str) -> str {
+    let s = raw.trim()
+    if s.starts_with("level ") {
+        let i = 6u64
+        while i < s.len() && is_ascii_digit_p1(s.byte(i)) {
+            i = i + 1u64
+        }
+        if i > 6u64 {
+            return str_slice_p1(s, i, s.len()).trim()
+        }
+    }
+    s
+}
+
+fn strip_skill_line_tail_p1(raw: str) -> str {
+    let s = raw.trim()
+    let end = s.len()
+    match find_substr_p1(s, " while ") {
+        .Some(pos) => { if pos < end { end = pos } },
+        .None => {},
+    }
+    match find_substr_p1(s, " (") {
+        .Some(pos) => { if pos < end { end = pos } },
+        .None => {},
+    }
+    match find_substr_p1(s, ",") {
+        .Some(pos) => { if pos < end { end = pos } },
+        .None => {},
+    }
+    str_slice_p1(s, 0u64, end).trim()
+}
+
+fn line_grants_skill_p1(line: str, sk_low: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(line)
+    let raw_after = match find_substr_p1(low, "grants skill:") {
+        .Some(pos) => str_slice_p1(low, pos + 13u64, low.len()),
+        .None => match find_substr_p1(low, "grants level ") {
+            .Some(pos) => str_slice_p1(low, pos + 7u64, low.len()),
+            .None => return false,
+        },
+    }
+    let after = strip_leading_level_prefix_p1(raw_after)
+    if after == sk_low { return true }
+    strip_skill_line_tail_p1(after) == sk_low
+}
+
+// Keep in sync with sebbuild.poe_gems.skill_granting_unique_name (poe_audit_core depends only on poe_types).
+fn known_granting_unique_low_p1(sk_low: str) -> str {
+    match sk_low {
+        "fangs of agnar" => "agnar",
+        "infernal step" => "oro's sacrifice",
+        "batwing brume" => "belmund's bane",
+        "curtain call" => "fidelio",
+        "lightning bolt" => "voltaic staff",
+        "idle hands" | "sectioned bracers" => "sectioned bracers",
+        "flamewalker" => "birth of fury",
+        "arctic cyclone" => "shiversting",
+        "thundergod's wrath" => "mjölner",
+        "icestorm" => "the whispering ice",
+        "bursting fen toad" => "murkshaft",
+        _ => "",
+    }
+}
+
+fn has_equipped_item_granting_skill(items: [sebbuild.poe_types.LiteralItem], skill_name: str) -> bool {
+    let sk_low = sebbuild.poe_types.norm_key(skill_name)
+    if sk_low.is_empty() { return false }
+    let grant_uniq_low = known_granting_unique_low_p1(sk_low)
+    for it in items {
+        if !grant_uniq_low.is_empty() {
+            let it_nk = sebbuild.poe_types.norm_key(it.name)
+            let base_nk = sebbuild.poe_types.norm_key(it.base_name)
+            if it_nk == grant_uniq_low || base_nk == grant_uniq_low {
+                return true
+            }
+        }
+        for ul in it.unique_lines {
+            if line_grants_skill_p1(ul, sk_low) {
+                return true
+            }
+        }
+        for il in it.implicit_lines_override {
+            if line_grants_skill_p1(il, sk_low) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+fn contains_stage_num(stages: [sebbuild.poe_types.UnifiedStageResult], snum: i32) -> bool {
+    for s in stages {
+        if s.stage_num == snum { return true }
+    }
+    false
+}
+
+fn sort_stages_by_num(mut stages: Vec<sebbuild.poe_types.UnifiedStageResult>) {
+    let n = stages.len()
+    if n < 2u64 { return }
+    for i in 1u64..n {
+        let key = stages[i].clone()
+        let j = i
+        while j > 0u64 && stages[j - 1u64].stage_num > key.stage_num {
+            let prev = stages[j - 1u64].clone()
+            stages[j] = prev
+            j = j - 1u64
+        }
+        stages[j] = key
+    }
+}
+
+fn merge_campaign_baseline_stages(
+    audited: [sebbuild.poe_types.UnifiedStageResult],
+    contexts: [StageAuditContext],
+) -> Vec<sebbuild.poe_types.UnifiedStageResult> {
+    let merged = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
+    for sr in audited {
+        merged.push(sr.clone())
+    }
+    for ctx in contexts {
+        for es in ctx.earlier_stages {
+            if !contains_stage_num(merged.view_of(), es.stage_num) {
+                merged.push(es.clone())
+            }
+        }
+        match ctx.prev_stage {
+            .Some(p) => {
+                if !contains_stage_num(merged.view_of(), p.stage_num) {
+                    merged.push(p.clone())
+                }
+            },
+            .None => {},
+        }
+    }
+    sort_stages_by_num(mut merged)
+    merged
+}
+
+pub fn effective_skill_slot_cap(st: sebbuild.poe_types.BuildState) -> i32 {
+    let unset_ring_count = 0i32
+    for it in st.items {
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_ring_count = unset_ring_count + 1i32
+        }
+    }
+    MAX_SKILL_SLOTS + unset_ring_count
+}
+
+fn has_skill_provenance_finding(
+    findings: [sebbuild.poe_types.AuditFinding],
+    sname: str,
+    code: str,
+    skill_name: str,
+) -> bool {
+    let needle = "'$skill_name'"
+    for f in findings {
+        if f.stage == sname && f.code == code && f.message.contains(needle) {
+            return true
+        }
+    }
+    false
+}
+
+fn audit_pillar_1_legality_inner(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    ctx: StageAuditContext,
+    check_baseline_drift: bool,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let st = sr.state
+    let sim = sr.sim
+    let sname = sr.stage_name
+
+    // 1.0 Baseline campaign-choice continuity when called directly with earlier_stages / prev_stage
+    if check_baseline_drift && (!ctx.earlier_stages.is_empty() || ctx.prev_stage is .Some(_)) {
+        let baseline = merge_campaign_baseline_stages([sr.clone()], [ctx.clone()])
+        check_campaign_choice_drift(baseline.view_of(), mut findings)
+    }
+
+    // 1.1 Simulator legality & violations
+    if !sim.legal || !sim.legality_errors.is_empty() {
+        if sim.legality_errors.is_empty() {
+            push_finding(mut findings, 1i32, .Critical, sname, "SIM_VIOLATION", "sim.legal is false")
+        } else {
+            for vmsg in sim.legality_errors {
+                push_finding(mut findings, 1i32, .Critical, sname, classify_sim_violation(vmsg), vmsg)
+            }
+        }
+    }
+
+    // 1.2 Skill slot cap (9 non-granted enabled skill slots + 1 per equipped Unset Ring; verified ascendancy/item-granted skills are free)
+    let enabled_slots = 0i32
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        let caller_unverified_item = sk.granted_by_item
+            && is_skill_grant_unverified(
+                ctx.unverified_item_grant,
+                ctx.unverified_item_skills.view_of(),
+                sk.name,
+            )
+        let verified_item_grant = if sk.granted_by_item && !caller_unverified_item {
+            has_equipped_item_granting_skill(st.items.view_of(), sk.name)
+        } else {
+            false
+        }
+        if sk.granted_by_item && !verified_item_grant {
+            if !has_skill_provenance_finding(findings.view_of(), sname, "UNVERIFIED_ITEM_GRANT", sk.name)
+                && !has_skill_provenance_finding(findings.view_of(), sname, "MISSING_GRANTING_UNIQUE", sk.name)
+            {
+                let item_msg = if caller_unverified_item {
+                    "Skill '${sk.name}' has granted_by_item=true without a verified granting item equipped on active weapon set(s)"
+                } else {
+                    "Skill '${sk.name}' has granted_by_item=true without a granting item equipped"
+                }
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "UNVERIFIED_ITEM_GRANT",
+                    item_msg,
+                )
+            }
+        }
+        let caller_unverified_asc = sk.granted_by_asc
+            && is_skill_grant_unverified(
+                ctx.unverified_ascendancy_grant,
+                ctx.unverified_ascendancy_skills.view_of(),
+                sk.name,
+            )
+        let verified_asc_grant = sk.granted_by_asc && !caller_unverified_asc
+        if caller_unverified_asc {
+            if !has_skill_provenance_finding(findings.view_of(), sname, "UNVERIFIED_ASCENDANCY_GRANT", sk.name)
+                && !has_skill_provenance_finding(findings.view_of(), sname, "MISSING_GRANTING_ASCENDANCY", sk.name)
+            {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "UNVERIFIED_ASCENDANCY_GRANT",
+                    "Skill '${sk.name}' has granted_by_asc=true without a verified allocated granting ascendancy node and matching variant",
+                )
+            }
+        }
+        if !verified_asc_grant && !verified_item_grant && !sebbuild.poe_types.skill_is_default_weapon_attack(sk.name) {
+            enabled_slots = enabled_slots + 1i32
+        }
+    }
+    let skill_slot_cap = effective_skill_slot_cap(st)
+    let unset_ring_count = skill_slot_cap - MAX_SKILL_SLOTS
+    if enabled_slots > skill_slot_cap {
+        let cap_msg = if unset_ring_count > 0i32 {
+            "Enabled skill slots ($enabled_slots) exceed maximum $skill_slot_cap ($MAX_SKILL_SLOTS + $unset_ring_count Unset Ring)"
+        } else {
+            "Enabled skill slots ($enabled_slots) exceed maximum $skill_slot_cap"
+        }
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "SKILL_SLOTS_EXCEEDED",
+            cap_msg,
+        )
+    }
+
+    // 1.3 Lineage Limit-1 & support gem_family conflicts
+    check_lineage_and_families(st, sname, ctx.support_meta.view_of(), mut findings)
+
+    // 1.4 Spirit over-reservation check (independent per-WS when available; catch 0-cap overflow too)
+    if sim.has_ws_spirit {
+        if sim.spirit_reserved_ws1 > sim.spirit_total_ws1 + 1e-6 {
+            push_finding(
+                mut findings,
+                1i32,
+                .Critical,
+                sname,
+                "SPIRIT_OVERRESERVED",
+                "WS1 Spirit over-reserved: ${sim.spirit_reserved_ws1} > cap ${sim.spirit_total_ws1}",
+            )
+        }
+        if sim.spirit_reserved_ws2 > sim.spirit_total_ws2 + 1e-6 {
+            push_finding(
+                mut findings,
+                1i32,
+                .Critical,
+                sname,
+                "SPIRIT_OVERRESERVED",
+                "WS2 Spirit over-reserved: ${sim.spirit_reserved_ws2} > cap ${sim.spirit_total_ws2}",
+            )
+        }
+    } else if sim.spirit_reserved > sim.spirit_total + 1e-6 {
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "SPIRIT_OVERRESERVED",
+            "Spirit over-reserved: ${sim.spirit_reserved} > cap ${sim.spirit_total}",
+        )
+    }
+
+    // 1.5 Attribute requirements. Meeting one exactly is enough, so no reserve is asked for.
+    if ctx.attr_margin_min < 0i32 {
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "ATTR_DEFICIT",
+            "Attribute requirement deficit (margin ${ctx.attr_margin_min})",
+        )
+    }
+
+    // 1.6 Stage spec gates: ilvl cap, ele res cap, budget gates, skill allow/ban, rarity floor
+    match ctx.stage_spec {
+        .Some(sp) => {
+            if sp.require_ele_res_cap {
+                if ctx.ws1_fire_res < 75.0 - 1e-6 || ctx.ws1_cold_res < 75.0 - 1e-6 || ctx.ws1_light_res < 75.0 - 1e-6 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        sname,
+                        "ELE_RES_BELOW_75",
+                        "WS1 elemental resistance below 75% hard floor (F=${ctx.ws1_fire_res}, C=${ctx.ws1_cold_res}, L=${ctx.ws1_light_res})",
+                    )
+                }
+                if ctx.ws2_fire_res < 75.0 - 1e-6 || ctx.ws2_cold_res < 75.0 - 1e-6 || ctx.ws2_light_res < 75.0 - 1e-6 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        sname,
+                        "ELE_RES_BELOW_75",
+                        "WS2 elemental resistance below 75% hard floor (F=${ctx.ws2_fire_res}, C=${ctx.ws2_cold_res}, L=${ctx.ws2_light_res})",
+                    )
+                }
+            }
+            for it in st.items {
+                if it.ilvl > sp.ilvl_cap {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        sname,
+                        "ITEM_ILVL_CAP",
+                        "${it.slot.as_str()} (${it.name}) ilvl=${it.ilvl} exceeds $sname ilvl_cap=${sp.ilvl_cap}",
+                    )
+                }
+                if it.rarity == .Rare && it.affixes.len().to_i32() > sebbuild.poe_types.item_affix_room(it).total() {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        sname,
+                        "ROLL_POLICY_RARE",
+                        "${it.slot.as_str()} (${it.name}) has ${it.affixes.len()} affixes (> ${sebbuild.poe_types.item_affix_room(it).total()} max)",
+                    )
+                }
+                if it.rarity == .Rare {
+                    for a in it.affixes {
+                        if a.affix_tier < 0i32 || a.affix_tier > 12i32 {
+                            push_finding(
+                                mut findings,
+                                1i32,
+                                .Critical,
+                                sname,
+                                "ROLL_POLICY_RARE",
+                                "${it.slot.as_str()} (${it.name}) affix '${a.mod_name}' has invalid tier ${a.affix_tier}",
+                            )
+                        }
+                    }
+                }
+                if it.is_sanctified && it.corrupted {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        sname,
+                        "SANCTIFICATION_POLICY_VIOLATION",
+                        "${it.slot.as_str()} (${it.name}) cannot be both corrupted and sanctified",
+                    )
+                }
+            }
+            // Budget gates
+            match sp.budget_cap_div {
+                .Some(bcap) => {
+                    if ctx.whole_build_cost_div > bcap + 1e-6 {
+                        push_finding(
+                            mut findings,
+                            1i32,
+                            .Critical,
+                            sname,
+                            "WHOLE_BUILD_BUDGET_EXCEEDED",
+                            "$sname whole-build cost ${ctx.whole_build_cost_div} div > budget_cap_div $bcap",
+                        )
+                    }
+                },
+                .None => {},
+            }
+            // Item rarity floor
+            if sp.min_item_rarity > 0.0 && ctx.equip_item_rarity_pct + 1e-6 < sp.min_item_rarity {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "ITEM_RARITY_BELOW_FLOOR",
+                    "$sname Equipment Item Rarity ${ctx.equip_item_rarity_pct}% < floor ${sp.min_item_rarity}%",
+                )
+            }
+            // Allowed / banned clear & boss skills
+            if !sp.allowed_clear_skills.is_empty() && !sebbuild.poe_types.skill_listed(sp.allowed_clear_skills.view_of(), st.primary_clear_skill) {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "DISALLOWED_CLEAR_SKILL",
+                    "$sname main clear skill '${st.primary_clear_skill}' is not in allowed_clear_skills",
+                )
+            }
+            if sebbuild.poe_types.skill_listed(sp.banned_clear_skills.view_of(), st.primary_clear_skill) {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "DISALLOWED_CLEAR_SKILL",
+                    "$sname main clear skill '${st.primary_clear_skill}' is banned",
+                )
+            }
+            if !sp.allowed_boss_skills.is_empty() && !sebbuild.poe_types.skill_listed(sp.allowed_boss_skills.view_of(), st.primary_boss_skill) {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "DISALLOWED_BOSS_SKILL",
+                    "$sname main boss skill '${st.primary_boss_skill}' is not in allowed_boss_skills",
+                )
+            }
+            if sebbuild.poe_types.skill_listed(sp.banned_boss_skills.view_of(), st.primary_boss_skill) {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "DISALLOWED_BOSS_SKILL",
+                    "$sname main boss skill '${st.primary_boss_skill}' is banned",
+                )
+            }
+        },
+        .None => {
+            // Still enforce rare affix count even without StageSpec.
+            for it in st.items {
+                if it.rarity == .Rare && it.affixes.len().to_i32() > sebbuild.poe_types.item_affix_room(it).total() {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        sname,
+                        "ROLL_POLICY_RARE",
+                        "${it.slot.as_str()} (${it.name}) has ${it.affixes.len()} affixes (> ${sebbuild.poe_types.item_affix_room(it).total()} max)",
+                    )
+                }
+            }
+        },
+    }
+
+    // 1.7 CI fatal checks
+    if ctx.has_ci_ws1 && ctx.max_es_ws1 <= 0.0 {
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "CI_NO_ES",
+            "$sname allocates Chaos Inoculation on WS1 with 0 maximum Energy Shield",
+        )
+    }
+    if ctx.has_ci_ws2 && ctx.max_es_ws2 <= 0.0 {
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "CI_NO_ES",
+            "$sname allocates Chaos Inoculation on WS2 with 0 maximum Energy Shield",
+        )
+    }
+    if sr.tier == .Late || sr.tier == .Chase {
+        if ctx.has_ci_ws2 {
+            if !ctx.has_boss_es_recovery {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .High,
+                    sname,
+                    "ZERO_BOSS_ES_RECOVERY",
+                    "$sname (CI) has zero continuous boss ES recovery",
+                )
+            }
+        } else if !ctx.has_boss_life_recovery {
+            push_finding(
+                mut findings,
+                1i32,
+                .High,
+                sname,
+                "ZERO_BOSS_LIFE_RECOVERY",
+                "$sname has zero valid continuous boss Life/ES recovery",
+            )
+        }
+    }
+
+    // 1.8 Self-drain unsustainable
+    if !ctx.self_drain_ok {
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "SELF_DRAIN_UNSUSTAINABLE",
+            "Self-life drain fails without flasks",
+        )
+    }
+
+    // 1.9 Weapon set passive point cap
+    if ctx.ws_point_cap > 0i32 {
+        let paid1 = paid_ws_node_count(st, st.ws1_nodes.view_of(), ctx.paid_ws1_count)
+        let paid2 = paid_ws_node_count(st, st.ws2_nodes.view_of(), ctx.paid_ws2_count)
+        let paid3 = paid_ws_node_count(st, st.ws3_nodes.view_of(), ctx.paid_ws3_count)
+        if paid1 > ctx.ws_point_cap || paid2 > ctx.ws_point_cap || paid3 > ctx.ws_point_cap {
+            push_finding(
+                mut findings,
+                1i32,
+                .Critical,
+                sname,
+                "WS_CAP_EXCEEDED",
+                "Weapon Set specialization points exceed $sname cap ${ctx.ws_point_cap}",
+            )
+        }
+    }
+
+    // 1.10 must_be_both_weapon_sets enforcement
+    if ctx.has_must_be_both_ws_violation {
+        push_finding(
+            mut findings,
+            1i32,
+            .High,
+            sname,
+            "MUST_BE_BOTH_WEAPON_SETS",
+            "${ctx.must_be_both_ws_skill} must be active in both Weapon Sets",
+        )
+    }
+}
+
+pub fn audit_pillar_1_legality(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    ctx: StageAuditContext,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    audit_pillar_1_legality_inner(sr, ctx, true, mut findings)
+}
+
+pub fn audit_pillar_1_pack_invariants(
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    check_campaign_choice_drift(stages, mut findings)
+}
+
+// ---------------------------------------------------------------------------
+// Additive Pillar 1 CRITICAL / HIGH / MEDIUM / LOW invariant helpers
+// ---------------------------------------------------------------------------
+
+fn ascii_lower_p1(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? ""
+}
+
+fn find_item_in_slot(items: [sebbuild.poe_types.LiteralItem], slot: sebbuild.poe_types.ItemSlot) -> Option<sebbuild.poe_types.LiteralItem> {
+    for it in items {
+        if it.slot == slot {
+            return .Some(it.clone())
+        }
+    }
+    .None
+}
+
+fn jewel_kind_limit_one_key(k: sebbuild.poe_types.JewelKind) -> str {
+    match k {
+        .FromNothing => "FromNothing",
+        .ControlledMetamorphosis => "ControlledMetamorphosis",
+        .PrismOfBelief => "PrismOfBelief",
+        .FleshCrucible => "FleshCrucible",
+        .Megalomaniac => "Megalomaniac",
+        .AgainstTheDarkness => "AgainstTheDarkness",
+        .HeartOfTheWell => "HeartOfTheWell",
+        .TheAdorned => "TheAdorned",
+        .HeroicTragedy => "HeroicTragedy",
+        .UndyingHate => "UndyingHate",
+        .Voices => "Voices",
+        .SplitPersonality => "SplitPersonality",
+        .PaleSovereignsDemand => "PaleSovereignsDemand",
+        .GrandSpectrum | .TimeLost | .StandardRare => "",
+    }
+}
+
+pub fn check_jewel_loadout_rules(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    max_sockets: i32,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if st.jewels.is_empty() { return }
+    if max_sockets > 0i32 && st.jewels.len().to_i32() > max_sockets {
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "JEWEL_LOADOUT_ILLEGAL",
+            "Equipped jewel count (${st.jewels.len()}) exceeds socket cap $max_sockets",
+        )
+    }
+    let alloc = Vec.new<i32>()
+    for n in st.shared_nodes { if !i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    for n in st.ws1_nodes { if !i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    for n in st.ws2_nodes { if !i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    for n in st.ws3_nodes { if !i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    for n in st.disconnected_nodes { if !i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+
+    let seen_sockets = Vec.new<i32>()
+    let seen_limit1 = Vec.new<str>()
+    let gs_count = 0i32
+    let has_heroic = false
+    let has_undying = false
+    for jw in st.jewels {
+        if !i32_vec_contains(alloc.view_of(), jw.socket_nid) {
+            push_finding(
+                mut findings,
+                1i32,
+                .Critical,
+                sname,
+                "JEWEL_LOADOUT_ILLEGAL",
+                "${jw.name}: socket ${jw.socket_nid} is not allocated in passive tree",
+            )
+        } else if i32_vec_contains(seen_sockets.view_of(), jw.socket_nid) {
+            push_finding(
+                mut findings,
+                1i32,
+                .Critical,
+                sname,
+                "JEWEL_LOADOUT_ILLEGAL",
+                "Duplicate jewel socket ${jw.socket_nid} (${jw.name})",
+            )
+        } else {
+            seen_sockets.push(jw.socket_nid)
+        }
+        if jw.kind == .GrandSpectrum {
+            gs_count = gs_count + 1i32
+        }
+        if jw.kind == .HeroicTragedy { has_heroic = true }
+        if jw.kind == .UndyingHate { has_undying = true }
+        let lkey = jewel_kind_limit_one_key(jw.kind)
+        if !lkey.is_empty() {
+            if str_vec_contains(seen_limit1.view_of(), lkey) {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "JEWEL_LOADOUT_ILLEGAL",
+                    "Unique jewel family '$lkey' exceeds Limit: 1",
+                )
+            } else {
+                seen_limit1.push(lkey)
+            }
+        }
+    }
+    if gs_count > 3i32 {
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "JEWEL_LOADOUT_ILLEGAL",
+            "Grand Spectrum exceeds Limit: 3 ($gs_count equipped)",
+        )
+    }
+    if has_heroic && has_undying {
+        push_finding(
+            mut findings,
+            1i32,
+            .Critical,
+            sname,
+            "JEWEL_LOADOUT_ILLEGAL",
+            "Mutual exclusion violation: Heroic Tragedy and Undying Hate cannot both be equipped",
+        )
+    }
+}
+
+pub fn check_affix_family_collisions(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    for it in st.items {
+        if it.rarity != .Rare { continue }
+        let seen_fams = Vec.new<str>()
+        let seen_mods = Vec.new<str>()
+        for a in it.affixes {
+            let affix_fams = Vec.new<str>()
+            for raw_fam in a.families {
+                let fk = sebbuild.poe_types.norm_key(raw_fam)
+                if fk.is_empty() || str_vec_contains(affix_fams.view_of(), fk) { continue }
+                affix_fams.push(fk.clone())
+                let idx = -1i32
+                for i in 0u64..seen_fams.len() {
+                    if seen_fams[i] == fk {
+                        idx = i.to_i32()
+                        break
+                    }
+                }
+                if idx >= 0i32 {
+                    push_finding(
+                        mut findings,
+                        1i32,
+                        .Critical,
+                        sname,
+                        "AFFIX_FAMILY_COLLISION",
+                        "${it.slot.as_str()} (${it.name}): duplicate affix family '$raw_fam' on '${seen_mods[idx.to_u64()]}' and '${a.mod_name}'",
+                    )
+                } else {
+                    seen_fams.push(fk)
+                    seen_mods.push(a.mod_name.clone())
+                }
+            }
+        }
+    }
+}
+
+fn is_unobtainable_lineage_name(name: str, extra_unobtainable: [str]) -> bool {
+    let nk = sebbuild.poe_types.norm_key(name)
+    // Verified PoE2 1.0+ unobtainable lineage support gems.
+    if nk == "brutus' brain" || nk == "catha's brilliance" {
+        return true
+    }
+    for ex in extra_unobtainable {
+        if sebbuild.poe_types.norm_key(ex) == nk {
+            return true
+        }
+    }
+    false
+}
+
+pub fn check_unobtainable_lineage_supports(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    extra_unobtainable: [str],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        for sn in sk.supports {
+            if is_unobtainable_lineage_name(sn, extra_unobtainable) {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .Critical,
+                    sname,
+                    "UNOBTAINABLE_LINEAGE",
+                    "${sk.name} uses unobtainable PoE2 1.0 Lineage support '$sn'",
+                )
+            }
+        }
+    }
+}
+
+pub fn check_boots_missing_ms(
+    st: sebbuild.poe_types.BuildState,
+    sname: str,
+    boots_ms_pct: f64,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    match find_item_in_slot(st.items.view_of(), .Boots) {
+        .None => {},
+        .Some(boots) => {
+            if boots.rarity != .Rare { return }
+            let has_ms = boots_ms_pct > 0.0
+            if !has_ms {
+                for sd in boots.global_stats {
+                    if sd.id == sebbuild.poe_types.STAT_MOVE_SPEED && sd.val > 0.0 {
+                        has_ms = true
+                        break
+                    }
+                }
+            }
+            if !has_ms {
+                for a in boots.affixes {
+                    let tl = ascii_lower_p1(a.text)
+                    if tl.contains("movement speed") && !a.values.is_empty() && a.values[0u64] > 0.0 {
+                        has_ms = true
+                        break
+                    }
+                }
+            }
+            if !has_ms {
+                push_finding(
+                    mut findings,
+                    1i32,
+                    .High,
+                    sname,
+                    "BOOTS_MISSING_MS",
+                    "Boots (${boots.base_name}) has 0% Movement Speed affix",
+                )
+            }
+        },
+    }
+}

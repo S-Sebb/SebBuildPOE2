@@ -1,0 +1,1025 @@
+// Shared domain structs across all SebBuildPOE2 Blood packages.
+namespace sebbuild.poe_types
+
+/// Exact 7 datamined free `Weapon Mastery:` child node IDs of `Manifold Master` (`50042`)
+/// from `data/reference/tree-1.0.0.json` (`Duelist1`).
+pub const MANIFOLD_MASTER_WEAPON_MASTERY_IDS: [i32; 7] = [
+    8478i32,  // Weapon Mastery: Malice
+    13437i32, // Weapon Mastery: Conviction
+    18262i32, // Weapon Mastery: Consideration
+    18378i32, // Weapon Mastery: Bombardment
+    32805i32, // Weapon Mastery: Ruin
+    46444i32, // Weapon Mastery: Determination
+    49122i32, // Weapon Mastery: Pinpoint
+]
+
+pub fn is_manifold_master_weapon_mastery_id(nid: i32) -> bool {
+    for id in MANIFOLD_MASTER_WEAPON_MASTERY_IDS {
+        if id == nid { return true }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// 7-Choice PoE2 1.0+ Permanent Campaign Rewards (closed enums)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq, Show)
+pub enum ClanRelicChoice { CharmCharges, PresenceAoe }
+
+@derive(Copy, Eq, Show)
+pub enum VenomDraughtChoice { StunThreshold, EleAilmentThreshold, ManaRegen }
+
+@derive(Copy, Eq, Show)
+pub enum TattooChoice { Attr, Res }
+
+@derive(Copy, Eq, Show)
+pub enum GoddessChoice { FlaskLife, FlaskMana }
+
+@derive(Copy, Eq, Show)
+pub enum KaruiLessonChoice { Kaom, Rakiata }
+
+@derive(Copy, Eq, Show)
+pub struct CampaignChoices {
+    pub clan_relic: ClanRelicChoice = .CharmCharges,
+    pub venom_draught: VenomDraughtChoice = .StunThreshold,
+    pub tattoo_hinekora: TattooChoice = .Res,
+    pub tattoo_tasalio: TattooChoice = .Res,
+    pub tattoo_ngamahu: TattooChoice = .Res,
+    pub goddess_of_justice: GoddessChoice = .FlaskLife,
+    pub karui_lesson: KaruiLessonChoice = .Kaom,
+}
+
+// ---------------------------------------------------------------------------
+// Stage & Build Specifications
+// ---------------------------------------------------------------------------
+// Best damage observed among qualifying same-stage alternatives. This is
+// evidence from the search, never a claim of a global optimum.
+@derive(Copy, Eq)
+pub struct DamageBenchmark {
+    pub boss: f64 = 0.0,
+    pub clear: f64 = 0.0,
+    pub expedition: f64 = 0.0,
+    pub samples: i32 = 0i32,
+}
+
+pub fn DamageBenchmark.observe(mut b: DamageBenchmark, r: SimResult) {
+    if !r.legal || !r.boss_dps.is_finite() || !r.clear_dps.is_finite() || !r.exp_clear_dps.is_finite()
+        || r.boss_dps <= 0.0 || r.clear_dps <= 0.0 || r.exp_clear_dps <= 0.0 { return }
+    b.boss = std.f64.max(b.boss, r.boss_dps)
+    b.clear = std.f64.max(b.clear, r.clear_dps)
+    b.expedition = std.f64.max(b.expedition, r.exp_clear_dps)
+    b.samples = b.samples + 1i32
+}
+
+// The best finished builds over all search starts of a stage, and whether one
+// of them alone reaches every balance floor they set together.
+@derive(Copy, Eq)
+pub struct StartsBenchmark {
+    pub best: DamageBenchmark,
+    pub one_build_meets_all: bool = false,
+}
+
+// The Clear that the search compared, which is what a benchmark holds.
+pub fn SimResult.searched_clear(r: SimResult) -> f64 {
+    if r.clear_window_dps > 0.0 { r.clear_window_dps } else { r.clear_dps }
+}
+
+pub fn DamageBenchmark.accepts(b: DamageBenchmark, r: SimResult) -> bool {
+    let clear = r.searched_clear()
+    b.samples > 0i32 && b.boss > 0.0 && b.clear > 0.0 && b.expedition > 0.0
+        && r.boss_dps.is_finite() && r.boss_dps >= DAMAGE_FLOOR_FRAC * b.boss
+        && clear.is_finite() && clear >= DAMAGE_FLOOR_FRAC * b.clear
+        && r.exp_clear_dps.is_finite() && r.exp_clear_dps >= DAMAGE_FLOOR_FRAC * b.expedition
+}
+
+@derive(Copy, Eq, Show)
+pub enum OffHandRule { Any, Weapon, NoWeapon }
+
+pub struct StageSpec {
+    // Campaign: reject a finalist whose Mana or Life does not last, and score the
+    // replayed Clear. Endgame stages always do both.
+    pub must_last: bool = false,
+    pub damage_benchmark: Option<DamageBenchmark> = .None,
+    pub stage_num: i32,
+    pub name: str,
+    pub tier: StageTier,
+    pub char_lv: i32,
+    pub passive_budget: i32,
+    pub asc_pts: i32,
+    pub ilvl_cap: i32,
+    pub max_support_tier: i32,
+    pub allow_lineage: bool,
+    pub max_links: i32,
+    pub budget_cap_div: Option<f64>,
+    pub require_ele_res_cap: bool,
+    pub min_pob_ehp: f64,
+    // The largest Physical hit both weapon sets must survive, 0 for no minimum.
+    pub min_phys_hit: f64 = 0.0,
+    pub max_respec_from_prev: Option<i32>,
+    pub target_pob_ehp: Option<f64> = .None,
+    pub min_fun_criteria: i32 = 0i32,
+    pub require_full_runes: bool = false,
+    pub min_item_rarity: f64 = 0.0,
+    pub allowed_clear_skills: Vec<str> = [],
+    pub banned_clear_skills: Vec<str> = [],
+    pub allowed_boss_skills: Vec<str> = [],
+    pub banned_boss_skills: Vec<str> = [],
+    pub strict_ehp_floor: bool = false,
+    pub min_boots_ms: f64 = 0.0,
+    pub comfort_boots_ms: f64 = 0.0,
+    pub allow_corrupt_gem_21: bool = false,
+    pub min_chaos_res_pct: f64 = 0.0,
+    pub require_boss_recovery: bool = false,
+    pub stage_budget_floor_s: f64 = 0.0,
+    // Boss and clear attacks of the stage before, set while a progression is
+    // searched. Empty for the first stage or a build on its own.
+    pub previous_attacks: Vec<str> = [],
+    // What one search start must hold in the off hand of Weapon Set 1.
+    pub off_hand: OffHandRule = .Any,
+    // Keystones one search start is built around. Empty for specs and saved builds.
+    pub required_keystones: Vec<i32> = [],
+    // Which of the world's work meters this stage run is counted on.
+    pub meter: u64 = 0u64,
+}
+
+pub fn StageSpec.is_campaign(s: StageSpec) -> bool {
+    s.tier == .Campaign
+}
+
+pub fn StageSpec.meets_ehp_floor(s: StageSpec, total_ehp: f64) -> bool {
+    if s.min_pob_ehp <= 0.0 { return true }
+    if !std.f64.is_finite(total_ehp) || total_ehp <= 0.0 { return false }
+    if s.strict_ehp_floor { total_ehp > s.min_pob_ehp } else { total_ehp >= s.min_pob_ehp }
+}
+
+/// A Physical hit below the stage minimum, written as the EHP that misses its own
+/// minimum by the same share. Searches that lift `survival` then lift whichever of the two is short.
+/// For comparison with the minimums, the medians of 664 saved public PoB2 files are 1,956, 2,866,
+/// 4,334 and 6,406 at level 65-79, 80-89, 90-94 and 95-100. Some characters are in there twice.
+pub fn StageSpec.hit_as_ehp(s: StageSpec, phys_hit: f64) -> f64 {
+    if s.min_phys_hit <= 0.0 || phys_hit >= s.min_phys_hit { return std.f64.INFINITY }
+    std.f64.max(1.0, s.min_pob_ehp * std.f64.max(0.0, phys_hit) / s.min_phys_hit)
+}
+
+/// EHP, held down while the largest Physical hit is too small. It meets the EHP minimum of the
+/// stage only if both minimums are met.
+pub fn SimResult.survival(r: SimResult) -> f64 { std.f64.min(r.sim_ehp_min, r.hit_cap) }
+
+/// Chance in percent for an enemy attack that lands to inflict Bleeding and Poison, on a
+/// map with one modifier for each. https://poe2db.tw/us/Waystones, the middle of each group's range.
+/// Assumption: every endgame map has these two, because no source gives their frequency, and the
+/// waystones of Early, Mid, Late and Chase are of the low, middle, top and uber group.
+pub fn StageSpec.map_ailments(s: StageSpec) -> (f64, f64) {
+    if s.is_campaign() { return (0.0, 0.0) }
+    match s.stage_num {
+        7i32 => (7.5, 16.0),
+        8i32 => (12.5, 23.0),
+        9i32 => (17.5, 30.0),
+        _ => (22.5, 37.0),
+    }
+}
+
+pub struct BuildSpec {
+    pub build_id: str,
+    pub display_name: str,
+    pub class_name: str,
+    pub tree_root: i32,
+    pub allowed_ascendancies: Vec<str>,
+    pub allowed_weapon_classes: Vec<str>,
+    pub dual_wield_allowed: bool,
+    // Item classes the off hand may hold in any weapon set. Empty for no limit.
+    pub off_hand_classes: Vec<str> = [],
+    // Every set that holds a weapon must fill its off hand as well.
+    pub off_hand_required: bool = false,
+    pub default_armour_archetype: str,
+    pub export_locale: ExportLocale,
+    pub build_dir: str,
+    pub pob_stem: str,
+    pub stage_file_prefix: str,
+    pub stages: Vec<StageSpec>,
+}
+
+pub fn BuildSpec.off_hand_allows(s: BuildSpec, item_class: str) -> bool {
+    s.off_hand_classes.is_empty() || s.off_hand_classes.contains(item_class)
+}
+
+/// Whether the build always fights with a weapon in each hand.
+pub fn BuildSpec.always_dual_wields(s: BuildSpec) -> bool {
+    if !s.off_hand_required || s.off_hand_classes.is_empty() { return false }
+    for c in s.off_hand_classes { if !s.allowed_weapon_classes.contains(c) { return false } }
+    true
+}
+
+// ---------------------------------------------------------------------------
+// Items, Affixes, Augments, Bases
+// ---------------------------------------------------------------------------
+@derive(Eq)
+pub struct ValidatedAffix {
+    pub table: str,
+    pub mod_name: str,
+    pub is_prefix: bool,
+    pub level: i32,
+    pub families: Vec<str>,
+    pub values: Vec<f64>,
+    pub text: str,
+    pub affix_tier: i32 = 1i32,
+    pub is_desecrated: bool = false,
+    pub is_essence: bool = false,
+    pub tags: Vec<str> = [],
+    pub stats: Vec<StatDelta> = [],
+}
+
+pub struct BaseItemDef {
+    pub id: u16,
+    pub base_name: str,
+    pub item_class: str,
+    pub req_lv: i32,
+    pub req_str: i32,
+    pub req_dex: i32,
+    pub req_int: i32,
+    pub base_armour: f64,
+    pub base_evasion: f64,
+    pub base_es: f64,
+    pub base_block: f64,
+    pub base_ms_pen: f64,
+    pub phys_min: f64,
+    pub phys_max: f64,
+    pub fire_min: f64,
+    pub fire_max: f64,
+    pub cold_min: f64,
+    pub cold_max: f64,
+    pub light_min: f64,
+    pub light_max: f64,
+    pub chaos_min: f64,
+    pub chaos_max: f64,
+    pub base_crit: f64,
+    pub base_aps: f64,
+    pub implicit_lines: Vec<str>,
+    pub implicit_effects: Vec<StatDelta>,
+}
+
+@derive(Eq)
+pub struct LocalItemStats {
+    pub phys_min: f64 = 0.0,
+    pub phys_max: f64 = 0.0,
+    pub fire_min: f64 = 0.0,
+    pub fire_max: f64 = 0.0,
+    pub cold_min: f64 = 0.0,
+    pub cold_max: f64 = 0.0,
+    pub light_min: f64 = 0.0,
+    pub light_max: f64 = 0.0,
+    pub chaos_min: f64 = 0.0,
+    pub chaos_max: f64 = 0.0,
+    pub aps: f64 = 0.0,
+    pub crit_pct: f64 = 0.0,
+    pub armour: f64 = 0.0,
+    pub evasion: f64 = 0.0,
+    pub es: f64 = 0.0,
+    pub is_focus: bool = false,
+    pub block_pct: f64 = 0.0,
+    pub ms_pen: f64 = 0.0,
+    pub spirit: f64 = 0.0,
+}
+
+@derive(Eq)
+pub struct LiteralItem {
+    pub slot: ItemSlot,
+    pub rarity: ItemRarity,
+    pub name: str,
+    pub base_name: str,
+    pub base_id: u16 = 0u16,
+    pub unique_id: i32 = -1i32,
+    pub ilvl: i32 = 82i32,
+    pub quality: i32 = 20i32,
+    // A Catalyst's name and the quality it gave ("Flesh", 20). Rings and amulets have no
+    // other quality, whatever `quality` says.
+    pub catalyst: str = "",
+    pub catalyst_quality: i32 = 0i32,
+    pub socket_count: i32 = 0i32,
+    pub affixes: Vec<ValidatedAffix> = [],
+    pub unique_lines: Vec<str> = [],
+    pub augments: Vec<str> = [],
+    pub augment_ids: Vec<u16> = [],
+    pub local: LocalItemStats = LocalItemStats {},
+    pub global_stats: Vec<StatDelta> = [],
+    pub req_lv: i32 = 1i32,
+    pub req_str: i32 = 0i32,
+    pub req_dex: i32 = 0i32,
+    pub req_int: i32 = 0i32,
+    pub anoint_node: i32 = 0i32,
+    pub anoint_name: str = "",
+    pub implicit_lines_override: Vec<str> = [],
+    pub notes: str = "",
+    pub corrupted: bool = false,
+    pub corrupted_implicit_lines: Vec<str> = [],
+    // A sacrifice removes an affix. Keep the price of the original
+    // corrupted parent plus the orb when repricing the resulting item.
+    pub sacrifice_cost_floor_div: f64 = 0.0,
+    pub is_sanctified: bool = false,
+    pub bonded_applied: bool = false,
+    pub fingerprint: u64 = 0u64,
+    pub cost_div: f64 = 0.0,
+    pub price_source: PriceSource = .Unknown,
+}
+
+// ---------------------------------------------------------------------------
+// Skills, Supports & Jewels
+// ---------------------------------------------------------------------------
+@derive(Eq)
+pub struct SkillLevelRow {
+    pub gem_lv: i32,
+    pub req_lv: i32,
+    pub req_str: i32,
+    pub req_dex: i32,
+    pub req_int: i32,
+    pub attack_dmg_pct: f64,
+    pub flat_min: f64,
+    pub flat_max: f64,
+    pub mana_cost: f64,
+    pub spirit_cost: f64,
+    pub crit_chance_pct: f64,
+    pub extra_val: f64,
+}
+
+// How the projectiles of an attack leave, and what each of them may hit
+// (skill_parts_1.0.json). Values by gem level hold one entry if they never change.
+@derive(Eq)
+pub struct ThrowSpec {
+    pub count: Vec<f64> = Vec.new<f64>(),
+    pub spread_deg: f64 = 0.0,
+    pub dw_more: f64 = 1.0,
+    pub per_darkness: f64 = 0.0,
+    pub same_target: bool = false,
+    pub chains_if_poisoned: Vec<f64> = Vec.new<f64>(),
+    pub cannot_chain: bool = false,
+    pub spreads_poison: bool = false,
+    pub blast_m: f64 = 0.0,
+    pub blast_if_poisoned_m: f64 = 0.0,
+}
+
+pub fn at_gem_level(values: Vec<f64>, gem_lv: i32) -> f64 {
+    if values.is_empty() { return 0.0 }
+    values[std.num.clamp(gem_lv - 1i32, 0i32, values.len().to_i32() - 1i32).to_u64()]
+}
+
+pub struct SkillSpec {
+    // Index of the primary level-row flat range in the five hit damage channels.
+    pub flat_damage_type: u64 = 0u64,
+    pub id: u16,
+    pub name: str,
+    pub name_zh_tw: str,
+    pub metadata_id: str,
+    pub gem_class: str,
+    pub is_attack: bool,
+    pub is_spell: bool,
+    pub is_melee: bool,
+    pub is_projectile: bool,
+    pub is_aoe: bool,
+    // The main part of the skill deals Area Damage. Eviscerate has an area, but its
+    // Strikes do not (skill_parts_1.0.json).
+    pub area_damage: bool = true,
+    pub is_spirit: bool,
+    pub is_persistent: bool = false,
+    pub is_triggered: bool,
+    pub is_warcry: bool,
+    pub is_curse: bool,
+    pub is_mark: bool,
+    pub is_herald: bool,
+    pub is_channelled: bool,
+    pub is_travel: bool,
+    pub requires_dual_wield: bool,
+    pub must_be_both_weapon_sets: bool,
+    pub attack_speed_mult: f64,
+    pub base_cast_time_s: f64,
+    pub cooldown_s: f64,
+    pub base_spirit: f64,
+    pub tags_mask: u64,
+    pub skill_types: SkillTypeSet,
+    pub weapon_class_mask: u32,
+    pub levels: Vec<SkillLevelRow>,
+    // Hits of one use on the same target, with one weapon and while Dual Wielding.
+    pub hits_per_use: f64 = 1.0,
+    pub dw_hits_per_swing: f64 = 1.0,
+    pub throw: ThrowSpec = ThrowSpec {},
+    pub cannot_poison: bool = false,
+    pub dw_as_mult: f64 = 1.0,
+    pub dw_dmg_mult: f64 = 1.0,
+    // Hits per strike of a combo, as digits: 122 is one hit, then two and two.
+    pub dw_combo_hits: i32 = 1i32,
+    // Length of each strike of a combo, in attacks at the skill's own speed.
+    pub strike_times: [f64; 3] = [1.0; 3],
+    pub dw_strike_times: [f64; 3] = [1.0; 3],
+    pub more_attack_speed: f64 = 1.0,
+    // Movement Speed while using it, in percent. 0 when nothing slows it.
+    pub move_speed_while_using: f64 = 0.0,
+    // Ambushing with both weapons at once: the damage of each hit. 0 means one weapon.
+    pub dw_ambush_mult: f64 = 0.0,
+    pub attack_time_override_s: f64 = 0.0,
+    pub additional_attack_time_s: f64 = 0.0,
+    pub max_stages: i32 = 0i32,
+    pub more_per_stage: f64 = 0.0,
+    pub is_cost_per_second: bool = false,
+    pub is_banner: bool = false,
+    pub is_meta: bool = false,
+    pub moves_while_using: bool = false,
+    pub clear_delivery: str = "",
+    pub chain_splash_mult: f64 = 1.0,
+    pub base_pack_mult: f64 = 0.0,
+}
+
+pub struct SupportEffect {
+    pub id: u16,
+    pub name: str,
+    pub name_zh_tw: str,
+    pub metadata_id: str,
+    pub tier: u8,
+    pub req_level: u8,
+    pub cost_mult_pct: u16,
+    pub reservation_mult_pct: u16,
+    pub add_spirit: u16,
+    pub req_str: u8,
+    pub req_dex: u8,
+    pub req_int: u8,
+    pub is_lineage: bool,
+    pub obtainable_in_101: bool,
+    pub sim_modeled: bool,
+    // The card says "Cannot Support Skills which reserve Spirit".
+    pub refuses_spirit_skills: bool = false,
+    pub family_ids: [u16; 2],
+    pub family_count: u8,
+    pub more_damage: f64,
+    pub more_hit_damage: f64,
+    pub more_ailment_damage: f64,
+    pub more_attack_speed: f64,
+    pub more_cast_speed: f64,
+    pub inc_crit_bonus_pct: f64 = 0.0,
+    pub more_max_phys: f64 = 1.0,
+    pub more_vs_low_life: f64 = 1.0,
+    pub more_on_low_life: f64 = 1.0,
+    pub costs_life: bool = false,
+    pub more_crit_chance: f64,
+    pub more_crit_damage: f64,
+    pub more_aoe: f64,
+    pub more_duration: f64,
+    pub inc_damage: f64,
+    pub inc_attack_speed: f64,
+    pub inc_aoe: f64,
+    pub flat_crit_chance: f64,
+    pub extra_phys_as: [f64; 5],
+    pub stat_deltas: Vec<StatDelta>,
+    pub more_area_dmg: f64 = 1.0,
+    pub more_melee_dmg: f64 = 1.0,
+    pub more_poison_mag: f64 = 1.0,
+    pub more_bleed_mag: f64 = 1.0,
+    pub more_ignite_mag: f64 = 1.0,
+    pub more_ele_dmg: f64 = 1.0,
+    pub more_phys_dmg: f64 = 1.0,
+    pub more_chaos_dmg: f64 = 1.0,
+    // Fire, Cold, Lightning. The Attunements halve the other two.
+    pub more_by_element: [f64; 3] = [1.0; 3],
+    pub close_combat_max_more: f64 = 0.0,
+    pub hit_and_run_more_speed: f64 = 0.0,
+    pub crescendo_non_final_inc_as: f64 = 0.0,
+    pub banner_glory_mult: f64 = 1.0,
+    pub remnant_extra_chance: f64 = 0.0,
+    pub invert_enemy_ele_res: bool = false,
+}
+
+pub struct EquippedSkill {
+    pub name: str,
+    pub skill_id: u16 = 0u16,
+    pub gem_lv: i32 = 20i32,
+    pub quality: i32 = 20i32,
+    pub supports: Vec<str> = [],
+    pub support_ids: Vec<u16> = [],
+    pub enabled: bool = true,
+    pub weapon_sets_mask: u8 = 3u8, // bit0=WS1, bit1=WS2, bit2=WS3
+    pub role: str = "",             // "primary_boss", "primary_clear", "spirit", "utility", etc.
+    pub granted_by_item: bool = false,
+    pub granted_by_asc: bool = false,
+    pub triggered_by: str = "",
+    pub distance_m: f64 = -1.0,
+    // Kept for waves and bosses: the player does not press it on ordinary packs.
+    pub off_packs: bool = false,
+    // The player corrupted this gem, which gear can reward.
+    pub corrupted: bool = false,
+}
+
+// Is this a Corrupted gem? Level 21 only comes from corruption. Below that the build says so:
+// corruption can also hurt, as it lets some gear turn Mana costs into Life costs.
+// Skills from items, the Ascendancy and weapons have no gem.
+pub fn gem_is_corrupted(eq: EquippedSkill) -> bool {
+    if eq.granted_by_item || eq.granted_by_asc || skill_is_default_weapon_attack(eq.name) { return false }
+    eq.gem_lv > 20i32 || eq.corrupted
+}
+
+// Levels the equipped items give to corrupted gems.
+pub fn corrupted_gem_levels(items: [LiteralItem]) -> f64 {
+    let n: f64 = 0.0
+    for it in items {
+        for d in it.global_stats.view_of() { if d.id == STAT_CORRUPTED_GEM_LV { n += d.val } }
+    }
+    n
+}
+
+pub struct JewelRecord {
+    pub kind: JewelKind,
+    pub socket_nid: i32,
+    pub name: str,
+    pub base_name: str,
+    pub is_corrupted: bool = false,
+    pub keystone_name: str = "",
+    pub leader: str = "",
+    pub ring_name: str = "",
+    pub skill_name: str = "",
+    pub seed: i32 = 0i32,
+    pub level_bonus: i32 = 0i32,
+    pub penalty_type: str = "",
+    pub penalty_pct: i32 = 0i32,
+    pub ele_res_penalty: f64 = 0.0,
+    pub notables: Vec<str> = [],
+    pub mod_keys: Vec<str> = [],
+    pub mod_vals: Vec<f64> = [],
+    pub mod_targets: Vec<str> = [],
+    pub corrupt_implicit_key: str = "",
+    pub corrupt_implicit_val: f64 = 0.0,
+    pub stats: Vec<StatDelta> = [],
+    pub cost_div: f64 = 0.0,
+}
+
+// ---------------------------------------------------------------------------
+// Passive Tree CSR
+// ---------------------------------------------------------------------------
+
+pub struct TreeGraphCSR {
+    pub n: i32,
+    pub root_idx: i32,
+    pub adj_off: Vec<i32>,
+    pub adj_dst: Vec<i32>,
+    pub raw_ids: Vec<i32>,
+    pub flags: Vec<u8>,
+    pub xs: Vec<f64>,
+    pub ys: Vec<f64>,
+    pub unlock_node: Vec<i32>,
+    pub unlock_off: Vec<i32>,
+    pub unlock_req: Vec<i32>,
+    // Per-node sparse StatDelta CSR
+    pub stat_off: Vec<i32>,
+    pub stat_ids: Vec<u16>,
+    pub stat_vals: Vec<f64>,
+    // Per entry: which loadout condition it needs. 0, or an empty list, needs none.
+    pub stat_gate: Vec<u8> = [],
+    pub names: Vec<str>,
+}
+
+// ---------------------------------------------------------------------------
+// BuildState, Sim & Optimizer Results
+// ---------------------------------------------------------------------------
+pub struct BuildState {
+    pub build_id: str,
+    pub stage_num: i32,
+    pub stage_name: str,
+    pub char_lv: i32,
+    pub class_name: str,
+    pub ascendancy: str,
+    pub shared_nodes: Vec<i32>,
+    pub ws1_nodes: Vec<i32>,
+    pub ws2_nodes: Vec<i32>,
+    pub ws3_nodes: Vec<i32>,
+    pub asc_nodes: Vec<i32>,
+    pub disconnected_nodes: Vec<i32>,
+    pub travel_attrs: Vec<(i32, TravelAttr)>,
+    pub items: Vec<LiteralItem>,
+    pub skills: Vec<EquippedSkill>,
+    pub jewels: Vec<JewelRecord>,
+    pub campaign_choices: CampaignChoices,
+    pub primary_boss_skill: str,
+    pub primary_clear_skill: str,
+    pub lucid_dreaming_color: str = "",
+    pub threads_of_chaos_ele: str = "",
+    pub assume_surrounded: bool = false,
+    pub asc_choices: Vec<(i32, i32)> = [],
+}
+
+// What passives for one kind of skill give this skill beyond the shared stats of
+// its weapon set, or take back when only the set's primary skill qualifies.
+@derive(Copy)
+pub struct SkillDelta {
+    pub skill_id: u16,
+    pub id: u16,
+    pub val: f64,
+}
+
+/// One weapon of the set. The set itself has the mean of both.
+@derive(Copy, Eq)
+pub struct WeaponHand {
+    pub min: [f64; 5] = [0.0; 5],
+    pub max: [f64; 5] = [0.0; 5],
+    pub crit_pct: f64 = 0.0,
+    pub bleed_pct: f64 = 0.0,
+    pub poison_pct: f64 = 0.0,
+}
+
+pub struct ResolvedWeaponSetStats {
+    pub weapon_set: u8,
+    pub by_skill: Vec<SkillDelta> = [],
+    pub str_val: f64,
+    pub dex_val: f64,
+    pub int_val: f64,
+    pub max_life: f64,
+    pub max_mana: f64,
+    pub max_es: f64,
+    pub armour: f64,
+    pub evasion: f64,
+    pub combat_leech_armour: f64 = 0.0,
+    pub combat_leech_evasion: f64 = 0.0,
+    pub combat_block: f64 = 0.0, // part of block_pct that PoB2 does not count
+    pub mana_block: f64 = 0.0, // part of block_uncapped that needs full Mana
+    pub block_uncapped: f64 = 0.0,
+    pub block_mult: f64 = 1.0, // increases to Block, already in both
+    pub block_pct: f64,
+    pub deflect_pct: f64,
+    pub res: [f64; 5],
+    pub max_res: [f64; 5],
+    pub spirit_total: f64,
+    pub spirit_reserved: f64,
+    pub move_speed_pct: f64,
+    pub item_rarity_pct: f64,
+    pub accuracy: f64,
+    pub keystone_flags: u64,
+    pub is_dual_wield: bool,
+    pub weapon_aps: f64,
+    pub weapon_crit_pct: f64,
+    pub weapon_min: [f64; 5],
+    pub weapon_max: [f64; 5],
+    pub hands: [WeaponHand; 2] = [WeaponHand {}; 2],
+    pub stats: StatBlock,
+}
+
+// Reapply armour to the combined physical contact, without scaling
+// extracted damage by the attack's critical or repeat multipliers.
+@derive(Copy, Eq)
+pub struct PhysicalContact {
+    pub base: f64 = 0.0,
+    pub armour: f64 = 0.0,
+    pub broken: bool = false,
+    pub pdr: f64 = 0.0,
+    pub taken: f64 = 1.0,
+    pub blocked: bool = false,
+}
+
+@derive(Eq)
+pub struct HitBreakdown {
+    pub physical_contact: PhysicalContact = PhysicalContact {},
+    pub nova_damage: f64 = 0.0,
+    pub nova_life: f64 = 0.0,
+    pub nova_cd_s: f64 = 0.0,
+    pub medved_blocked: bool = false,
+    pub medved_cost: f64 = 0.0,
+    pub pre_mit: [f64; 5],
+    pub post_mit: [f64; 5],
+    pub total_post_mit: f64,
+    pub crit_chance: f64,
+    pub crit_mult: f64,
+    pub hit_chance: f64,
+    pub attack_time_s: f64,
+    pub mana_cost: f64,
+    pub life_cost: f64,
+    pub es_cost: f64,
+    pub cooldown_s: f64,
+    pub is_cost_per_second: bool,
+    pub lucky_phys_applied: bool,
+    pub ele_to_chaos_converted: bool,
+}
+
+@derive(Eq)
+pub struct PlagueSpread {
+    pub targets_per_poison: i32 = 0i32,
+    pub base_radius_m: f64 = 0.0,
+    pub hinder_chance_pct: f64 = 0.0,
+    pub more_area_pct: f64 = 0.0,
+    pub expected_eligible_poisons: f64 = 0.0,
+}
+
+/// Why a fight cannot be kept up. Always fatal, whatever the EHP.
+@derive(Eq, Copy)
+pub enum PoolFault { None, LifeOut, LifeFalls, EsUnpaid, EsFalls, EsDrained, WardUnpaid }
+
+pub fn PoolFault.words(f: PoolFault) -> str {
+    match f {
+        .None => "",
+        .LifeOut => "its own costs, drains or damage to itself take the last Life",
+        .LifeFalls => "Life keeps falling, because costs, drains and damage to itself take more than comes back",
+        .EsUnpaid => "a cost is higher than the Energy Shield that is left",
+        .EsFalls => "Energy Shield keeps falling, because costs and damage to itself take more than comes back",
+        .EsDrained => "a drain or damage to itself empties the Energy Shield",
+        .WardUnpaid => "a skill costs Runic Ward, which fights do not track",
+    }
+}
+
+/// What a hit meets at the same moment, pools as a share of their own maximum.
+@derive(Eq)
+pub struct HitPools {
+    pub life: f64 = 1.0, // of unreserved Life, after what Corrupted Blood doubles
+    pub mana: f64 = 1.0,
+    pub es: f64 = 1.0,
+    pub rage: f64 = 0.0, // in points, only averaged over a whole replay
+}
+
+/// What is left of the attacks of the enemies around you, averaged over a fight. 1 = untouched.
+@derive(Eq, Copy)
+pub struct EnemyWeakness {
+    pub accuracy: f64 = 1.0,          // Blind
+    pub blinded: f64 = 0.0,           // share of the enemies, averaged over time
+    pub intimidated: f64 = 0.0,       // times of the plain Intimidate: 1 = all enemies, all the time
+    pub cursed_damage: f64 = 1.0, // damage after Curses, which PoB2 counts as well
+    pub pace: f64 = 1.0,          // attacks per second
+}
+
+@derive(Eq)
+pub struct TimelineReport {
+    pub weakness: EnemyWeakness = EnemyWeakness {},
+    pub shade_pack_procs: i32 = 0i32,
+    pub shade_pack_damage: f64 = 0.0,
+    pub targets_killed: i32 = 0i32,
+    pub replay_marks: u8 = 0u8,
+    pub mana_settles: bool = true,
+    pub mana_spent_per_s: f64 = 0.0,
+    pub ward_cost_ok: bool = true,
+    pub engage_uses: i32 = 0i32,
+    // Paid utility inputs per encounter, independent of weapon-set assignment.
+    pub activated_mask: u64 = 0u64,
+    pub manual_seen: u64 = 0u64,
+    pub manual_repeated: u64 = 0u64,
+    pub peak_manual_utilities: i32 = -1i32,
+    pub eviscerate_uses: i32 = 0i32,
+    pub frenzy_wait_s: f64 = 0.0,
+    pub min_ordinary_packs: i32 = 0i32,
+    pub ordinary_duration_s: f64 = 0.0,
+    pub eviscerate_sustained: bool = false,
+    pub plague: PlagueSpread = PlagueSpread {},
+    pub dps: f64,
+    pub avg_hit: f64,
+    pub hits_per_s: f64,
+    pub total_damage: f64,
+    pub duration_s: f64,
+    pub oom_events: i32,
+    pub min_mana_pct: f64,
+    pub min_life_pct: f64,
+    pub life_pct: f64 = 100.0,          // average, of unreserved Life
+    pub corrupted_blood_pct: f64 = 0.0, // average, of maximum Life
+    pub pools: HitPools = HitPools {},     // average over the replay
+    pub low_pools: HitPools = HitPools {}, // in its worst second
+    pub charm_cover: CharmCover = CharmCover {},
+    pub charm_uses: [i32; 3] = [0i32; 3],
+    pub fault: PoolFault = .None,
+    pub excess_life_pct_s: f64 = 0.0,   // recovered beyond full, of maximum Life
+    pub freeze_uptime: f64,
+    pub shock_uptime: f64,
+    pub ignite_uptime: f64,
+    pub bleed_uptime: f64,
+    pub blind_uptime: f64,
+    pub life_ok: bool = true,
+    pub self_drain_ok: bool = true,
+    pub es_cost_ok: bool = true,
+    pub full_armour_breaks: i32 = 0i32,
+    pub darkness_consumed: f64 = 0.0,
+}
+
+@derive(Eq)
+pub struct DefenseSummary {
+    pub phys_max_hit: f64,
+    pub fire_max_hit: f64,
+    pub cold_max_hit: f64,
+    pub light_max_hit: f64,
+    pub ele_max_hit: f64,
+    pub chaos_max_hit: f64,
+    pub phys_ehp: f64,
+    pub ele_ehp: f64,
+    pub chaos_ehp: f64,
+    pub total_ehp: f64,
+    pub effective_pool: f64,
+    pub net_fire_res_pct: f64 = 0.0,
+    pub net_cold_res_pct: f64 = 0.0,
+    pub net_light_res_pct: f64 = 0.0,
+    pub net_chaos_res_pct: f64 = 0.0,
+    // The TotalEHP PoB2 should show for the exported file: full Life, against its Pinnacle Boss at
+    // every stage. The EHP floor starts from what skill costs leave of Life and Mana instead.
+    pub pob_view_ehp: f64 = 0.0,
+    // Maximum Life, Energy Shield and Mana, which the exported file shows. Life is 0 when nobody measured them.
+    pub max_life: f64 = 0.0,
+    pub max_es: f64 = 0.0,
+    pub max_mana: f64 = 0.0,
+}
+
+// Per-host modifiers, separate from the player's own defences and DPS.
+pub struct CompanionModifiers {
+    pub skill_index: u64,
+    pub skill: str,
+    pub weapon_set: u8,
+    pub added_evasion: f64,
+    pub added_deflection: f64,
+    pub damage_mult: f64,
+    pub max_life_mult: f64,
+    pub increased_size_pct: f64,
+}
+
+pub struct ProjectileSpeed {
+    pub skill_index: u64,
+    pub skill: str,
+    pub weapon_set: u8,
+    pub from_cast_speed_pct: f64,
+    pub speed_mult: f64,
+    pub metres_per_second: Option<f64> = .None,
+}
+
+pub struct SimResult {
+    pub projectile_speeds: Vec<ProjectileSpeed> = [],
+    pub companion_modifiers: Vec<CompanionModifiers> = [],
+    pub legal: bool,
+    pub legality_errors: Vec<str>,
+    pub boss_dps: f64,
+    pub clear_dps: f64,
+    // Clear of the search's sample, when `clear_dps` comes from replays the
+    // search did not score. 0 when both are the same.
+    pub clear_window_dps: f64 = 0.0,
+    // Replays this stage does not sustain although that does not make it illegal.
+    pub sustain_warnings: Vec<str> = [],
+    pub exp_clear_dps: f64,
+    pub objective: f64,
+    pub effective_pool: f64,
+    pub sim_ehp_ws1: f64,
+    pub sim_ehp_ws2: f64,
+    pub sim_ehp_min: f64,
+    // The largest Physical hit that the weaker weapon set survives.
+    pub phys_hit: f64 = 0.0,
+    // That hit as EHP while it misses the minimum of the stage (`StageSpec.hit_as_ehp`).
+    pub hit_cap: f64 = std.f64.INFINITY,
+    // EHP in the worst second of any replay.
+    pub low_ehp: f64 = 0.0,
+    // EHP of weapon sets 1 and 2 with the buffs of a fight. Only the objective uses it.
+    pub fight_ehp: [f64; 2] = [0.0; 2],
+    pub move_speed_pct: f64,
+    pub item_rarity_pct: f64,
+    pub spirit_total: f64,
+    pub spirit_reserved: f64,
+    pub spirit_total_ws1: f64 = 0.0,
+    pub spirit_reserved_ws1: f64 = 0.0,
+    pub spirit_total_ws2: f64 = 0.0,
+    pub spirit_reserved_ws2: f64 = 0.0,
+    pub has_ws_spirit: bool = false,
+    pub total_cost_div: f64,
+    pub fun_score: f64,
+    pub fun_criteria_met: i32,
+    pub boss_oom_events: i32,
+    pub clear_oom_events: i32,
+    pub boss_timeline: TimelineReport,
+    pub clear_timeline: TimelineReport,
+    pub exp_timeline: TimelineReport,
+    pub def_ws1: DefenseSummary,
+    pub def_ws2: DefenseSummary,
+    // Ascendancy points the stage has earned and this build leaves unused.
+    // Only set on fully measured builds.
+    pub unspent_asc: i32 = 0i32,
+}
+
+@derive(Copy, Eq)
+pub struct OptimizerConfig {
+    pub is_fast: bool = false,
+    pub seed: i64 = 20261226i64,
+    pub max_workers: i32 = 1i32,
+    pub stage_time_budget_s: f64 = 85.0,
+    pub outer_rounds: i32 = 3i32,
+    pub enable_ws_split: bool = true,
+    pub enable_2swap_supports: bool = true,
+    pub run_optimality_audit: bool = true,
+    pub attr_safety_margin: i32 = 12i32,
+    pub use_live_pob_feedback: bool = true,
+    pub dp_iters: i32 = 4i32,
+    pub dp_max_real_evals: i32 = 64i32,
+    pub beam_rounds: i32 = 3i32,
+    pub polish_max_cycles: i32 = 3i32,
+    // Predict passive swaps before simulating them. Never for a final audit.
+    pub screen_swaps: bool = false,
+}
+
+pub fn OptimizerConfig.fast() -> OptimizerConfig {
+    OptimizerConfig {
+        is_fast: true,
+        screen_swaps: true,
+        seed: 20261226i64,
+        max_workers: 1i32,
+        stage_time_budget_s: 0.0,
+        outer_rounds: 1i32,
+        enable_ws_split: false,
+        enable_2swap_supports: false,
+        run_optimality_audit: true,
+        attr_safety_margin: 10i32,
+        use_live_pob_feedback: false,
+        dp_iters: 1i32,
+        dp_max_real_evals: 2i32,
+        beam_rounds: 1i32,
+        polish_max_cycles: 1i32,
+    }
+}
+
+pub fn OptimizerConfig.full(max_workers: i32) -> OptimizerConfig {
+    OptimizerConfig {
+        is_fast: false,
+        seed: 20261226i64,
+        max_workers: if max_workers > 0i32 { max_workers } else { 1i32 },
+        stage_time_budget_s: 85.0,
+        outer_rounds: 3i32,
+        enable_ws_split: true,
+        enable_2swap_supports: true,
+        run_optimality_audit: true,
+        attr_safety_margin: 12i32,
+        use_live_pob_feedback: true,
+        dp_iters: 4i32,
+        dp_max_real_evals: 64i32,
+        beam_rounds: 3i32,
+        polish_max_cycles: 3i32,
+    }
+}
+
+pub struct AuditFinding {
+    pub pillar: i32,
+    pub stage: str,
+    pub severity: AuditSeverity,
+    pub code: str,
+    pub message: str,
+}
+
+pub struct UnifiedAuditReport {
+    pub passed: bool,
+    pub findings: Vec<AuditFinding>,
+    pub critical_count: i32,
+    pub high_count: i32,
+    pub medium_count: i32,
+    pub low_count: i32,
+    pub info_count: i32,
+}
+
+pub struct UnifiedStageResult {
+    pub damage_benchmark: Option<DamageBenchmark> = .None,
+    pub starts_benchmark: Option<StartsBenchmark> = .None,
+    pub stage_num: i32,
+    pub stage_name: str,
+    pub tier: StageTier,
+    pub state: BuildState,
+    pub sim: SimResult,
+    pub elapsed_s: f64,
+    pub respec_from_prev: i32,
+    pub passive_audit_complete: bool,
+    pub support_audit_complete: bool = false,
+    pub pob_ehp_ws1: f64 = 0.0,
+    pub pob_ehp_ws2: f64 = 0.0,
+    pub checked_passive_1for1: i32 = 0i32,
+    pub checked_support_1swap: i32 = 0i32,
+    pub checked_support_2swap: i32 = 0i32,
+    pub checked_discrete: i32 = 0i32,
+    pub discrete_audit_complete: bool = false,
+    pub support_2swap_audit_complete: bool = false,
+    pub is_provably_local_optimum: bool = false,
+    pub selected_armour_archetype: str = "",
+    pub ws_point_cap: i32 = 0i32,
+    pub pob_ehp_status: str = "",
+    // Searches that stopped at their limit instead of running out of ideas.
+    pub search_limits_hit: str = "",
+}
+
+pub struct UnifiedBuildResults {
+    pub schema_version: str,
+    pub build_id: str,
+    pub display_name: str,
+    pub class_name: str,
+    pub tree_root: i32,
+    pub config: OptimizerConfig,
+    pub stages: Vec<UnifiedStageResult>,
+}
+
+/// Signed flat grants before attribute multipliers. Greymake scales with character level.
+pub fn item_attr_grants(it: LiteralItem, char_lv: i32) -> (f64, f64, f64) {
+    let s: f64 = 0.0
+    let d: f64 = 0.0
+    let i: f64 = 0.0
+    for sd in it.global_stats.view_of() {
+        if sd.id == STAT_STR {
+            s = s + sd.val
+        } else if sd.id == STAT_DEX {
+            d = d + sd.val
+        } else if sd.id == STAT_INT {
+            i = i + sd.val
+        } else if sd.id == STAT_ALL_ATTR || sd.id == STAT_ALL_ATTR_PER_LEVEL {
+            let value = if sd.id == STAT_ALL_ATTR { sd.val } else { sd.val * char_lv.to_f64() }
+            s = s + value
+            d = d + value
+            i = i + value
+        }
+    }
+    (s, d, i)
+}
+
+pub fn TimelineReport.recurring_inputs(tl: TimelineReport) -> i32 {
+    1i32 + (if tl.peak_manual_utilities >= 0i32 { tl.peak_manual_utilities } else { popcount_u64(tl.manual_repeated).to_i32() })
+}

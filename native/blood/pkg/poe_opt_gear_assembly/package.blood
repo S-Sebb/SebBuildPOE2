@@ -1,0 +1,18 @@
+Package {
+    name: "sebbuild.poe_opt_gear_assembly"
+    version: "0.1.0"
+    caps: [.Fs]
+    test_caps: [.Fs, .Env, .Stdio]
+    deps: [
+        Dep { name: "sebbuild.poe_types" },
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] },
+        Dep { name: "sebbuild.poe_mods", caps: [.Fs] },
+        Dep { name: "sebbuild.poe_economy", caps: [.Fs] },
+        Dep { name: "sebbuild.poe_catalog", caps: [.Fs] },
+        Dep { name: "sebbuild.poe_uniques", caps: [.Fs] },
+        Dep { name: "sebbuild.poe_gear_synth" },
+        Dep { name: "sebbuild.poe_mechanics" },
+        Dep { name: "sebbuild.poe_validators" },
+        Dep { name: "sebbuild.poe_opt_io" },
+    ]
+}

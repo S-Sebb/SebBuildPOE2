@@ -1,0 +1,237 @@
+// Passive tree lines, lowered once at load. Each keeps the part of its scope that
+// depends on the loadout as a gate: the weapons held, a shield, the kind of skill.
+// The simulator judges the gates per weapon set, so a passive for dual wielding
+// never helps a set that holds one weapon.
+namespace sebbuild.poe_mods
+
+// Conditions a loadout answers by itself. Any other condition is a combat state:
+// those lines need a dedicated stat, or they give nothing.
+pub const LOADOUT_CONDS: u64 = 0x1E000u64 // DualWielding HoldingShield HoldingFocus Shapeshifted
+
+// A dense stat the simulator applies only to some skills, weapons or items. It
+// answers for `holds`, so a line stored there is not gated on that part again.
+struct Home {
+    of: u16,
+    stat: u16,
+    holds: Scope,
+}
+
+// Derived from consumed.blood: where the grammar reads "generic damage, attacks
+// only" and the table says INC_ATTACK, the same holds for "attack damage while
+// Dual Wielding", which then only needs a gate for dual wielding.
+fn homes(c: Catalog) -> Vec<Home> {
+    let by_weapon: Vec<Home> = []
+    let by_kind: Vec<Home> = []
+    let last: Vec<Home> = []
+    let attack = c.types.set_of("Attack") ?? sebbuild.poe_types.SkillTypeSet.empty()
+    let spell = c.types.set_of("Spell") ?? sebbuild.poe_types.SkillTypeSet.empty()
+    for w in 0u64..c.desc.words.len() {
+        let m = c.means[w]
+        let s = c.scopes[m.scope.to_u64()]
+        let ops = c.rules[w].ops
+        if ops.is_empty() || m.local || (m.form != .Add && m.form != .Increased) { continue }
+        if c.desc.descs[c.desc.words[w].desc.to_u64()].table == .Gem { continue }
+        if s != (Scope { evidence: s.evidence, affects: .Player, all_types: s.all_types, weapons: s.weapons, wields: s.wields, from_items: s.from_items, ..Scope.new() }) { continue }
+        if s.evidence == .Unproven { continue }
+        let keys = [k for k in m.keys if k != NO_KEY]
+        // A shield's three defences are one stat.
+        if ops.len() != keys.len() && (ops.len() != 1u64 || s.from_items == 0u32) { continue }
+        for i in 0u64..keys.len() {
+            let o = ops[if ops.len() == 1u64 { 0u64 } else { i }]
+            let h = Home { of: keys[i], stat: o.key, holds: s }
+            if o.local || (o.key == keys[i] && s == (Scope { evidence: s.evidence, ..Scope.new() })) { continue }
+            if s.weapons != 0u32 || s.wields != 0u32 { by_weapon.push(h) }
+                else if same_types(s.all_types, attack) || same_types(s.all_types, spell) { last.push(h) }
+                else { by_kind.push(h) }
+        }
+    }
+    // The first match wins: narrow kinds come before Attack and Spell.
+    for h in by_kind { by_weapon.push(h.clone()) }
+    for h in last { by_weapon.push(h.clone()) }
+    by_weapon
+}
+
+// Two names for one stat. The simulator and optimizer use the second for passives.
+fn passive_key(key: u16) -> u16 {
+    match key {
+        sebbuild.poe_types.STAT_CRIT_DMG_BONUS => sebbuild.poe_types.STAT_CRIT_MULTI,
+        sebbuild.poe_types.STAT_ES_RECHARGE_RATE_INC => sebbuild.poe_types.STAT_ES_RECHARGE_RATE,
+        sebbuild.poe_types.STAT_BLEED_DURATION_INC => sebbuild.poe_types.STAT_INC_BLEED_DUR,
+        sebbuild.poe_types.STAT_MANA_RECOVERY_RATE_INC => sebbuild.poe_types.STAT_MANA_RECOVERY_INC,
+        sebbuild.poe_types.STAT_FLASK_LIFE_REC_RATE_INC => sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC,
+        sebbuild.poe_types.STAT_INC_PROJECTILE => sebbuild.poe_types.STAT_INC_PROJ,
+        _ => key,
+    }
+}
+
+fn same_types(a: sebbuild.poe_types.SkillTypeSet, b: sebbuild.poe_types.SkillTypeSet) -> bool { !lacks(a, b) && !lacks(b, a) }
+
+fn without(a: sebbuild.poe_types.SkillTypeSet, b: sebbuild.poe_types.SkillTypeSet) -> sebbuild.poe_types.SkillTypeSet {
+    let m = std.u64.MAX
+    sebbuild.poe_types.SkillTypeSet { words: [
+        a.words[0] & (b.words[0] ^ m), a.words[1] & (b.words[1] ^ m), a.words[2] & (b.words[2] ^ m), a.words[3] & (b.words[3] ^ m),
+    ] }
+}
+
+// Where a stat with this scope is stored, and what still has to be checked.
+fn place(list: [Home], key: u16, s: Scope) -> Option<(u16, Scope)> {
+    for h in list {
+        if h.of != key || lacks(s.all_types, h.holds.all_types) || h.holds.from_items != s.from_items { continue }
+        if h.holds.weapons != 0u32 && h.holds.weapons != s.weapons { continue }
+        if h.holds.wields != 0u32 && h.holds.wields != s.wields { continue }
+        let rest = Scope { all_types: without(s.all_types, h.holds.all_types), from_items: 0u32, ..s }
+        if h.holds.weapons != 0u32 { rest.weapons = 0u32 }
+        if h.holds.wields != 0u32 { rest.wields = 0u32 }
+        return .Some((h.stat, rest))
+    }
+    if s.from_items != 0u32 { return .None }
+    .Some((key, s))
+}
+
+pub struct Gates {
+    pub scopes: Vec<Scope>,   // gate 0 is always open
+}
+
+fn Gates.id(mut g: Gates, s: Scope) -> u8 {
+    for i in 0u64..g.scopes.len() { if g.scopes[i] == s { return i.to_u8() } }
+    g.scopes.push(s)
+    (g.scopes.len() - 1u64).to_u8()
+}
+
+// Three elemental resistances are one stat in the tree solver's tables.
+fn is_all_res(keys: [u16; 4]) -> bool {
+    keys[0] == sebbuild.poe_types.STAT_FIRE_RES && keys[1] == sebbuild.poe_types.STAT_COLD_RES && keys[2] == sebbuild.poe_types.STAT_LIGHT_RES
+}
+
+// A line whose stats need nothing from the loadout, or carry their own limit.
+fn read_plain(c: Catalog, line: str) -> Option<sebbuild.poe_tree_data.PassiveLine> {
+    let fx = c.line_effects(line, .Other, .Passive)
+    if fx.is_empty() { return .None }
+    // Switches have dedicated rules in the tree reader, which know their exceptions.
+    for h in c.wordings(fold_line(line), .Other, .Passive) { if c.means[h.to_u64()].form == .Flag { return .None } }
+    let keys = [e.key for e in fx]
+    let all_res = keys == [sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES, sebbuild.poe_types.STAT_LIGHT_RES]
+    let out = sebbuild.poe_tree_data.PassiveLine { stats: [], complete: true, gate: 0u8 }
+    for e in fx {
+        if e.local { return .None }
+        let id = if all_res { sebbuild.poe_types.STAT_ALL_ELE_RES } else { passive_key(e.key) }
+        out.stats.push(sebbuild.poe_tree_data.PassiveStat { id: id, val: exact(e.val), gate: 0u8 })
+        if all_res { break }
+    }
+    .Some(out)
+}
+
+fn read_line(c: Catalog, list: [Home], line: str, mut gates: Gates) -> Option<sebbuild.poe_tree_data.PassiveLine> {
+    if read_plain(c, line) is .Some(p) { return .Some(p) }
+    let mods: Vec<Modifier> = []
+    let m = c.lower_line(line, .Other, .Passive, 0u16, mut mods)
+    if (m != .Exact && m != .Alias) || mods.len() == 0u64 { return .None }
+    let out = sebbuild.poe_tree_data.PassiveLine { stats: [], complete: true, gate: 0u8 }
+    for x in mods {
+        let d = c.defs[x.stat.to_u64()]
+        let s = c.scopes[d.scope.to_u64()]
+        if s.evidence == .Unproven { return .None }
+        if s.affects != .Player { continue }
+        let held = Scope { evidence: .GameText, weapons: s.weapons, wields: s.wields, needs: s.needs & LOADOUT_CONDS, ..Scope.new() }
+        out.gate = gates.id(held)
+        let state = (s.needs & (LOADOUT_CONDS ^ std.u64.MAX)) != 0u64 || s.forbids != 0u64 || s.per != .One || s.deals != DEALS_ANY
+        let named = d.keys[0] != NO_KEY
+        // Left to the rules for dedicated stats, which still respect the gate.
+        if state || !named || (d.form != .Add && d.form != .Increased) { out.complete = false; continue }
+        let keys = if is_all_res(d.keys) { one(sebbuild.poe_types.STAT_ALL_ELE_RES) } else { d.keys }
+        let v = exact(x.val * d.unit)
+        for k in keys {
+            if k == NO_KEY { continue }
+            let .Some(p) = place(list, k, s) else { continue }
+            let stat = sebbuild.poe_tree_data.PassiveStat { id: passive_key(p.0), val: v, gate: gates.id(p.1) }
+            // A shield's three defences are one stat here.
+            let twice = for e in out.stats { if e.id == stat.id { break true } } else { false }
+            if !twice { out.stats.push(stat) }
+        }
+    }
+    if !out.complete { out.stats.clear() }
+    .Some(out)
+}
+
+// Reads every line of the tree once and attaches the result to it.
+pub fn read_passives(c: Catalog, mut raw: sebbuild.poe_tree_data.RawTreeData) -> Gates {
+    let list = homes(c)
+    let gates = Gates { scopes: [Scope { evidence: .GameText, ..Scope.new() }] }
+    let lines = Map.new<str, sebbuild.poe_tree_data.PassiveLine>()
+    for i in 0u64..raw.nodes.len() + raw.skill_overrides.len() {
+        let stats = if i < raw.nodes.len() { raw.nodes[i].stats.view_of() } else { raw.skill_overrides[i - raw.nodes.len()].stats.view_of() }
+        for s in stats {
+            for l in sebbuild.poe_tree_data.split_stat_clauses(s) {
+                if lines.contains(l) { continue }
+                if read_line(c, list.view_of(), l, mut gates) is .Some(p) { lines.insert(l.clone(), p.clone()) }
+            }
+        }
+    }
+    raw.lines = .Some(lines)
+    gates
+}
+
+// What one weapon set holds and uses. `skills` is what every damaging skill there
+// has in common and `any` what at least one has, so a passive for one kind of
+// skill counts only when it reaches them all.
+pub struct Held {
+    pub weapons: Vec<ItemClass>,
+    pub offhand: u32,
+    pub skills: sebbuild.poe_types.SkillTypeSet,
+    pub any: sebbuild.poe_types.SkillTypeSet,
+}
+
+pub fn Gates.open(g: Gates, h: Held) -> Vec<bool> { [is_open(s, h) for s in g.scopes] }
+
+fn is_open(s: Scope, h: Held) -> bool {
+    let wields = h.offhand
+    for w in h.weapons { wields = wields | w.bit() }
+    let on: u64 = 0u64
+    if h.weapons.len() >= 2u64 { on = on | Cond.DualWielding.bit() }
+    if (h.offhand & (ItemClass.Shield.bit() | ItemClass.Buckler.bit())) != 0u32 { on = on | Cond.HoldingShield.bit() }
+    if (h.offhand & ItemClass.Focus.bit()) != 0u32 { on = on | Cond.HoldingFocus.bit() }
+    let known = Cond.DualWielding.bit() | Cond.HoldingShield.bit() | Cond.HoldingFocus.bit()
+    // Either hand may strike, so a weapon type has to match both.
+    let hands = s.weapons == 0u32 || h.weapons.len() > 0u64 && (for w in h.weapons { if (w.bit() & s.weapons) == 0u32 { break false } } else { true })
+    hands && !overlaps(h.any, s.no_types)
+        && applies(s, Context { skill: h.skills, weapons: s.weapons, wields: wields, on: on, off: known & (on ^ std.u64.MAX) }) == .Yes
+}
+
+// Whether a gate can differ between two skills of one weapon set.
+pub fn Gates.by_skill(g: Gates, gate: u8) -> bool {
+    let none = sebbuild.poe_types.SkillTypeSet.empty()
+    let s = g.scopes[gate.to_u64()]
+    s.all_types != none || s.any_types != none || s.no_types != none
+}
+
+// One stat of an allocated passive that depends on the weapon or the skill.
+@derive(Copy)
+pub struct GatedStat {
+    pub id: u16,
+    pub val: f64,
+    pub gate: u8,
+}
+
+// What skill `id` gets differently from the shared stats, which were judged by `shared`.
+pub fn Gates.difference(g: Gates, stats: [GatedStat], shared: Held, skill: Held, id: u16, mut out: Vec<sebbuild.poe_types.SkillDelta>) {
+    // Passives name few different kinds of skill, often in runs.
+    let last: i32 = -1i32
+    let has = false
+    let want = false
+    for s in stats {
+        if s.gate.to_i32() != last {
+            last = s.gate.to_i32()
+            has = is_open(g.scopes[s.gate.to_u64()], shared)
+            want = is_open(g.scopes[s.gate.to_u64()], skill)
+        }
+        if has != want { out.push(sebbuild.poe_types.SkillDelta { skill_id: id, id: s.id, val: if has { -s.val } else { s.val } }) }
+    }
+}
+
+// The tree as the simulator reads it. Everything that loads a tree for its stats
+// uses this, so no caller sees passives without their typed lines.
+pub fn load_passive_tree(c: Catalog, tree_path: str) -> (sebbuild.poe_tree_data.RawTreeData, Gates) needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree(tree_path)?
+    let gates = read_passives(c, mut raw)
+    (raw, gates)
+}

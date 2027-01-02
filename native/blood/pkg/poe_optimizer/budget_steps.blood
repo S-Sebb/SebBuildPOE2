@@ -1,0 +1,72 @@
+// How the improvement pass brings a build above the stage's budget back under it:
+// step by step, giving up what loses least for each Divine it saves.
+namespace sebbuild.poe_optimizer
+
+@derive(Copy)
+struct Spending { cost: f64, cap: f64 }
+
+fn spending(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState, stage: sebbuild.poe_types.StageSpec) -> Spending {
+    let (_, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, st, stage)
+    Spending { cost, cap: stage.budget_cap_div ?? sebbuild.poe_economy.tier_total_build_cap_div(stage.tier) ?? std.f64.INFINITY }
+}
+
+fn Spending.over(s: Spending) -> bool { s.cost > s.cap + 1e-6 }
+
+// A change must fit the budget. Above the cap already, it must at least be cheaper.
+fn Spending.allows(s: Spending, paid: bool, cost: f64) -> bool { paid || (s.over() && cost < s.cost - 1e-6) }
+
+// The evaluator's two price errors. Passive and ascendancy points spent beyond the stage
+// "budget" are no price.
+fn is_price_error(e: str) -> bool { e.starts_with("total build cost ") || e == "Build cost exceeds stage budget cap" }
+
+// The same result without its price errors, to compare builds on everything else.
+fn unpriced(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {
+    let out = r.clone()
+    let kept = Vec.new<str>()
+    for e in r.legality_errors.view_of() {
+        if !is_price_error(e) { kept.push(e.clone()) }
+    }
+    // compute_stage_objective_full takes 2 off for each error.
+    out.objective += 2.0 * (r.legality_errors.len() - kept.len()).to_f64()
+    out.legal = kept.is_empty()
+    out.legality_errors = kept
+    out
+}
+
+// The best change for each target when a Divine is worth `price` of the objective.
+priv fn plan_at(groups: [Vec<u64>], scores: [PolishScore], base: f64, spent: Spending, price: f64) -> (Vec<u64>, f64) {
+    let plan = Vec.new<u64>()
+    let cost = spent.cost
+    for g in groups {
+        let best: Option<u64> = .None
+        let high = 1e-9
+        for i in g.view_of() {
+            let net = scores[i].objective - base - price * (scores[i].cost - spent.cost)
+            if net > high { high = net; best = .Some(i) }
+        }
+        if best is .Some(i) { plan.push(i); cost += scores[i].cost - spent.cost }
+    }
+    (plan, cost)
+}
+
+// The lowest price of a Divine at which the best changes of all targets fit the
+// budget together, with those changes. Empty for a build within its budget.
+fn budget_plan(moves: [PolishMove], scores: [PolishScore], base: f64, spent: Spending) -> (f64, Vec<u64>) {
+    if !spent.over() { return (0.0, []) }
+    let groups = Vec.new<Vec<u64>>()
+    for i in 0u64..moves.len() {
+        if !scores[i].better { continue }
+        let at: Option<u64> = for g in 0u64..groups.len() { if same_target(moves[groups[g][0u64]], moves[i]) { break Option.Some(g) } } else { Option.None }
+        if at is .Some(g) { groups[g].push(i) } else { groups.push([i]) }
+    }
+    let (free, total) = plan_at(groups.view_of(), scores, base, spent, 0.0)
+    if total <= spent.cap + 1e-6 { return (0.0, free) }
+    let low: f64 = 0.0
+    let high: f64 = 1e-6
+    while high < 1e6 && plan_at(groups.view_of(), scores, base, spent, high).1 > spent.cap + 1e-6 { low = high; high *= 4.0 }
+    for _ in 0i32..40i32 {
+        let mid = 0.5 * (low + high)
+        if plan_at(groups.view_of(), scores, base, spent, mid).1 > spent.cap + 1e-6 { low = mid } else { high = mid }
+    }
+    (high, plan_at(groups.view_of(), scores, base, spent, high).0)
+}

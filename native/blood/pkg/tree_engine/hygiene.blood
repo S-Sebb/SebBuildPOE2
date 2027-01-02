@@ -1,4 +1,4 @@
-// Exact native Blood v0.0.28 port of `exact_tree_solver.repair_tree_hygiene`.
+// Repairs a passive tree: unmet unlocks, dead ends and needless travel passives.
 // Operates on dense CSR passive graph with zero `std.Unsafe`, zero lint suppressions,
 // single-threaded, zero-global, and 100% fork-safe.
 namespace sebbuild.tree_engine
@@ -413,7 +413,7 @@ priv fn check_or_audit_hygiene(
         let has_na = false
         let has_im = false
         if disconnected && tin[a] == 0i32 {
-            // Unreachable component check (exact match to `tree_audit.py`).
+            // Unreachable component check.
             comp_st = comp_st + 1i32
             stamp_box[0u64] = comp_st
             bfs_q.clear()
@@ -872,7 +872,7 @@ priv fn clean_hygiene_and_unlocks(
 }
 
 /// Exact repair of a passive tree allocation into a legal, connected, exact-budget,
-/// zero-Attribute-bloat node list matching `exact_tree_solver.repair_tree_hygiene`.
+/// zero-Attribute-bloat node list.
 /// Returns number of nodes written to `out_nodes` (sorted by `nid_key`), or `-1` if infeasible.
 pub fn repair_tree_hygiene(
     n_i32: i32,

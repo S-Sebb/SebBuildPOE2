@@ -1,0 +1,536 @@
+// Core types, StatMergeMode, local stat IDs, tag masks, and ItemDatabase for sebbuild.poe_items.
+namespace sebbuild.poe_items
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+@derive(Show)
+pub struct ItemError {
+    pub msg: str,
+}
+
+pub fn item_err(msg: str) -> ItemError {
+    ItemError { msg: msg.clone() }
+}
+
+// ---------------------------------------------------------------------------
+// Explicit stat merge mode
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq, Show)
+pub enum StatMergeMode {
+    Add,
+    Max,
+    Min,
+    FlagOr,
+}
+
+pub fn stat_merge_mode(id: u16) -> StatMergeMode {
+    if id == sebbuild.poe_types.STAT_CANNOT_BE_IGNITED ||
+       id == sebbuild.poe_types.STAT_CANNOT_BE_CHILLED ||
+       id == sebbuild.poe_types.STAT_CANNOT_BE_FROZEN ||
+       id == sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED ||
+       id == sebbuild.poe_types.STAT_UNAFFECTED_BY_SLOWS ||
+       id == sebbuild.poe_types.STAT_THORNS_ALL_HITS ||
+       id == sebbuild.poe_types.STAT_CANNOT_BE_LIGHT_STUNNED ||
+       id == sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT ||
+       id == sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS ||
+       id == sebbuild.poe_types.STAT_SOUL_TETHER ||
+       id == sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES ||
+       id == sebbuild.poe_types.STAT_INFINITE_SHADES ||
+       id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ ||
+       id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ ||
+       id == sebbuild.poe_types.STAT_AVATAR_OF_FIRE ||
+       id == sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG ||
+       id == sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG ||
+       id == sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION ||
+       id == sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY ||
+       id == sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE ||
+       id == sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES ||
+       id == sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD ||
+       id == sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN ||
+       id == sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE ||
+       id == sebbuild.poe_types.STAT_AUGMENT_ALSO_BODY ||
+       id == sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG ||
+       id == sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG ||
+       id == sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG ||
+       id == sebbuild.poe_types.STAT_NO_SPIRIT ||
+       id == sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES ||
+       id == sebbuild.poe_types.STAT_EX_CANNOT_HAVE_ES_FLAG ||
+       id == sebbuild.poe_types.STAT_EX_CANNOT_EVADE_FLAG ||
+       id == sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG {
+        .FlagOr
+    } else if id == sebbuild.poe_types.STAT_BLOOD_PRICE_PCT ||
+              id == sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT ||
+              id == sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT ||
+              id == sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS ||
+              id == sebbuild.poe_types.STAT_FIRE_EXTRA_PER_BLOCK_PCT {
+        .Max
+    } else if id == sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT {
+        .Min
+    } else {
+        .Add
+    }
+}
+
+pub fn apply_stat_merge(mut vals: Vec<f64>, id: u16, v: f64, mode: StatMergeMode) {
+    if !std.f64.is_finite(v) {
+        return
+    }
+    let idx = id.to_u64()
+    if idx >= vals.len() {
+        return
+    }
+    let cur: f64 = vals[idx]
+    match mode {
+        .Add => { vals[idx] = cur + v }
+        .Max => { vals[idx] = if v > cur { v } else { cur } }
+        .Min => {
+            if cur == 0.0 || v < cur {
+                vals[idx] = v
+            }
+        }
+        .FlagOr => {
+            if v > 0.0 {
+                vals[idx] = 1.0
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Local & item-internal stat IDs (distinct from canonical poe_types.STAT_*)
+// Returned with is_local=true from ItemRules.line.
+// ---------------------------------------------------------------------------
+pub const LOCAL_STAT_PHYS_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_PHYS_MIN
+pub const LOCAL_STAT_PHYS_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_PHYS_MAX
+pub const LOCAL_STAT_PHYS_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_PHYS_PCT
+pub const LOCAL_STAT_FIRE_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_FIRE_MIN
+pub const LOCAL_STAT_FIRE_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_FIRE_MAX
+pub const LOCAL_STAT_FIRE_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_FIRE_PCT
+pub const LOCAL_STAT_COLD_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_COLD_MIN
+pub const LOCAL_STAT_COLD_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_COLD_MAX
+pub const LOCAL_STAT_COLD_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_COLD_PCT
+pub const LOCAL_STAT_LIGHT_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_LIGHT_MIN
+pub const LOCAL_STAT_LIGHT_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_LIGHT_MAX
+pub const LOCAL_STAT_LIGHT_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_LIGHT_PCT
+pub const LOCAL_STAT_CHAOS_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_CHAOS_MIN
+pub const LOCAL_STAT_CHAOS_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_CHAOS_MAX
+pub const LOCAL_STAT_ELE_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_ELE_PCT
+pub const LOCAL_STAT_APS_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_APS_PCT
+pub const LOCAL_STAT_CRIT_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_CRIT_FLAT
+pub const LOCAL_STAT_CRIT_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_CRIT_PCT
+pub const LOCAL_STAT_AR_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_AR_FLAT
+pub const LOCAL_STAT_AR_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_AR_PCT
+pub const LOCAL_STAT_EV_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_EV_FLAT
+pub const LOCAL_STAT_EV_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_EV_PCT
+pub const LOCAL_STAT_ES_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_ES_FLAT
+pub const LOCAL_STAT_ES_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_ES_PCT
+pub const LOCAL_STAT_BLOCK_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_BLOCK_PCT
+pub const LOCAL_STAT_SPIRIT_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_SPIRIT_FLAT
+pub const LOCAL_STAT_NO_PHYS_DMG: u16 = sebbuild.poe_mods.LOCAL_STAT_NO_PHYS_DMG
+pub const LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE: u16 = sebbuild.poe_mods.LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE
+pub const LOCAL_STAT_ALL_ATTRS_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_ALL_ATTRS_PER_SOCKET
+pub const LOCAL_STAT_ALL_ELE_RES_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_ALL_ELE_RES_PER_SOCKET
+pub const LOCAL_STAT_LIFE_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_LIFE_PER_SOCKET
+pub const LOCAL_STAT_MANA_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_MANA_PER_SOCKET
+pub const LOCAL_STAT_CHAOS_RES_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_CHAOS_RES_PER_SOCKET
+pub const LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET
+pub const LOCAL_STAT_LIFE_REGEN_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_LIFE_REGEN_PER_SOCKET
+pub const LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET
+pub const LOCAL_STAT_SPIRIT_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_SPIRIT_PER_SOCKET
+pub const LOCAL_STAT_STUN_THRESH_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_STUN_THRESH_PER_SOCKET
+pub const LOCAL_STAT_NO_ATTR_REQ: u16 = sebbuild.poe_mods.LOCAL_STAT_NO_ATTR_REQ
+pub const LOCAL_REQ_TO_STR: u16 = sebbuild.poe_mods.LOCAL_REQ_TO_STR
+pub const LOCAL_REQ_TO_DEX: u16 = sebbuild.poe_mods.LOCAL_REQ_TO_DEX
+pub const LOCAL_REQ_TO_INT: u16 = sebbuild.poe_mods.LOCAL_REQ_TO_INT
+pub const LOCAL_STAT_NO_SPIRIT: u16 = sebbuild.poe_mods.LOCAL_STAT_NO_SPIRIT
+
+// Item-internal flag / non-StatBlock meta IDs (stored in ItemMetaFlags during finalize)
+pub const FLAG_BLOOD_MAGIC: u64 = 1u64 << 0u64
+pub const FLAG_CANNOT_BE_BLINDED: u64 = 1u64 << 1u64
+pub const FLAG_INEVITABLE_ATTACK_CRITS: u64 = 1u64 << 2u64
+pub const FLAG_SOUL_TETHER: u64 = 1u64 << 3u64
+pub const FLAG_KALANDRAS_TOUCH: u64 = 1u64 << 4u64
+pub const FLAG_LAVIANGAS_SPIRITS: u64 = 1u64 << 5u64
+pub const FLAG_CRIT_IGNORES_ELE_RES: u64 = 1u64 << 6u64
+pub const FLAG_ONLY_SOUL_CORES: u64 = 1u64 << 10u64
+pub const FLAG_USE_BONDED_MODS: u64 = 1u64 << 11u64
+pub const FLAG_NO_ATTR_REQS: u64 = 1u64 << 12u64
+pub const FLAG_BEJEWELLED: u64 = 1u64 << 13u64
+pub const FLAG_NO_PHYS_DMG: u64 = 1u64 << 15u64
+pub const FLAG_ONLY_RUNES: u64 = 1u64 << 16u64
+
+// Additional-augment-slot bitmask (e.g. Atziri's Splendour)
+pub const ADD_SLOT_HELMET: u16 = 1u16 << 0u16
+pub const ADD_SLOT_GLOVES: u16 = 1u16 << 1u16
+pub const ADD_SLOT_BOOTS: u16 = 1u16 << 2u16
+pub const ADD_SLOT_SHIELD: u16 = 1u16 << 3u16
+pub const ADD_SLOT_BODY: u16 = 1u16 << 4u16
+pub const ADD_SLOT_FOCUS: u16 = 1u16 << 5u16
+pub const ADD_SLOT_WEAPON: u16 = 1u16 << 6u16
+
+// ---------------------------------------------------------------------------
+// Affix tag bitmask constants (for fast filtering & scoring)
+// ---------------------------------------------------------------------------
+pub const TAG_DMG: u64 = 1u64 << 0u64
+pub const TAG_PHYS: u64 = 1u64 << 1u64
+pub const TAG_FIRE: u64 = 1u64 << 2u64
+pub const TAG_COLD: u64 = 1u64 << 3u64
+pub const TAG_LIGHT: u64 = 1u64 << 4u64
+pub const TAG_CHAOS: u64 = 1u64 << 5u64
+pub const TAG_CRIT: u64 = 1u64 << 6u64
+pub const TAG_SPEED: u64 = 1u64 << 7u64
+pub const TAG_LIFE: u64 = 1u64 << 8u64
+pub const TAG_MANA: u64 = 1u64 << 9u64
+pub const TAG_DEFENCE: u64 = 1u64 << 10u64
+pub const TAG_RES: u64 = 1u64 << 11u64
+pub const TAG_ATTR: u64 = 1u64 << 12u64
+pub const TAG_GEM: u64 = 1u64 << 13u64
+pub const TAG_CASTER: u64 = 1u64 << 14u64
+pub const TAG_MINION: u64 = 1u64 << 15u64
+pub const TAG_FLASK: u64 = 1u64 << 16u64
+pub const TAG_AILMENT: u64 = 1u64 << 17u64
+pub const TAG_ACC: u64 = 1u64 << 18u64
+pub const TAG_SPIRIT: u64 = 1u64 << 19u64
+pub const TAG_LEECH: u64 = 1u64 << 20u64
+pub const TAG_MS: u64 = 1u64 << 21u64
+pub const TAG_RARITY: u64 = 1u64 << 22u64
+pub const TAG_STUN: u64 = 1u64 << 23u64
+pub const TAG_ATTACK: u64 = 1u64 << 24u64
+pub const TAG_CHARM: u64 = 1u64 << 25u64
+pub const TAG_ARMOUR: u64 = 1u64 << 26u64
+pub const TAG_EVASION: u64 = 1u64 << 27u64
+pub const TAG_ES: u64 = 1u64 << 28u64
+pub const TAG_BLOCK: u64 = 1u64 << 29u64
+
+// ---------------------------------------------------------------------------
+// Parsed mod op (zero-regex output of mod_parser.blood)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq)
+pub struct ModOp {
+    pub is_local: bool,
+    pub stat_id: u16,
+    pub mode: StatMergeMode,
+    pub val: f64,
+}
+
+pub fn ModOp.local(stat_id: u16, val: f64) -> ModOp {
+    ModOp { is_local: true, stat_id: stat_id, mode: .Add, val: val }
+}
+
+pub fn ModOp.global(stat_id: u16, val: f64) -> ModOp {
+    ModOp { is_local: false, stat_id: stat_id, mode: stat_merge_mode(stat_id), val: val }
+}
+
+// ---------------------------------------------------------------------------
+// Item class predicates
+// ---------------------------------------------------------------------------
+pub fn is_weapon_class(cls: str) -> bool {
+    match cls {
+        "Two Hand Swords" | "One Hand Swords" | "Daggers" | "Claws" |
+        "One Hand Axes" | "Two Hand Axes" | "One Hand Maces" | "Two Hand Maces" |
+        "Spears" | "Quarterstaves" | "Bows" | "Crossbows" | "Flails" |
+        "Wands" | "Staves" | "Sceptres" | "Talismans" => true,
+        _ => false,
+    }
+}
+
+pub fn is_two_hand_weapon_class(cls: str) -> bool {
+    match cls {
+        "Two Hand Swords" | "Two Hand Axes" | "Two Hand Maces" |
+        "Quarterstaves" | "Bows" | "Crossbows" | "Staves" | "Talismans" => true,
+        _ => false,
+    }
+}
+
+pub fn is_caster_weapon_class(cls: str) -> bool {
+    match cls {
+        "Wands" | "Staves" | "Sceptres" => true,
+        _ => false,
+    }
+}
+
+pub fn is_martial_weapon_class(cls: str) -> bool {
+    is_weapon_class(cls) && !is_caster_weapon_class(cls)
+}
+
+pub fn is_shield_class(cls: str) -> bool {
+    match cls {
+        "Shields" | "Tower Shields" | "Bucklers" | "Targes" | "Crest Shields" => true,
+        _ => false,
+    }
+}
+
+pub fn is_armour_class(cls: str) -> bool {
+    match cls {
+        "Body Armours" | "Helmets" | "Gloves" | "Boots" |
+        "Shields" | "Tower Shields" | "Bucklers" | "Targes" | "Crest Shields" |
+        "Foci" => true,
+        _ => false,
+    }
+}
+
+pub fn is_flask_class(cls: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(cls)
+    low == "flask" || low == "flasks" || low == "life flasks" ||
+    low == "mana flasks" || low == "utility flasks"
+}
+
+pub fn is_charm_class(cls: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(cls)
+    low == "charm" || low == "charms"
+}
+
+pub fn is_armour_subslot(slot_type: str) -> bool {
+    match slot_type {
+        "armour" | "body" | "body armour" | "helmet" | "gloves" | "boots" |
+        "shield" | "tower shield" | "buckler" | "targe" | "crest shield" | "focus" => true,
+        _ => false,
+    }
+}
+
+pub fn is_weapon_subslot(slot_type: str) -> bool {
+    match slot_type {
+        "weapon" | "caster" | "bow" | "crossbow" | "dagger" | "claw" | "flail" |
+        "one hand mace" | "one hand sword" | "one hand axe" |
+        "two hand mace" | "two hand sword" | "two hand axe" |
+        "sword" | "quarterstaff" | "spear" | "talisman" |
+        "wand" | "staff" | "sceptre" => true,
+        _ => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Database structs (bases, augments, mods_json, special_mods)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq)
+pub struct BaseMeta {
+    pub base_ward: f64 = 0.0,
+    pub socket_limit: i32,
+    pub tags_mask: u64,
+}
+
+pub struct AugmentSlotData {
+    pub id: u16,
+    pub name: str,
+    pub slot_type: str,
+    pub aug_type: str,
+    pub limit: i32,
+    pub limit_id: u16,
+    pub limit_id_name: str,
+    pub local_mod: bool,
+    pub level_req: i32,
+    pub can_socket_in_unique: bool,
+    pub lines: Vec<str>,
+    pub bonded_lines: Vec<str>,
+    pub local_effects: Vec<ModOp>,
+    pub global_effects: Vec<ModOp>,
+    pub unparsed_count: i32,
+    // First line whose drawback is not simulated. Such an augment is unusable.
+    pub unsupported_line: str = "",
+    // Lowest area level it drops in, often far above the level that can use it.
+    pub drop_level: i32 = 0i32,
+}
+
+// The level from which a player can own and use it. A base's required level plays both
+// parts for gear; an augment has one number for each.
+pub fn AugmentSlotData.usable_from(a: AugmentSlotData) -> i32 {
+    std.num.max(a.level_req, a.drop_level)
+}
+
+pub struct AffixRow {
+    pub table_id: u16,
+    pub mod_name: str,
+    pub is_prefix: bool,
+    pub level: i32,
+    pub affix_tier: i32,
+    pub drop_chance: f64,
+    pub raw_html: str,
+    pub clean_template: str,
+    pub family_ids: Vec<u16>,
+    pub family_names: Vec<str>,
+    pub tag_mask: u64,
+    pub range_lo: Vec<f64>,
+    pub range_hi: Vec<f64>,
+}
+
+pub struct ModTable {
+    pub id: u16,
+    pub name: str,
+    pub rows: Vec<AffixRow>,
+    pub by_name: std.Map<str, u32>,
+}
+
+pub struct SpecialModEntry {
+    pub spawn_weights: Vec<(str, i32)> = [],
+    pub id: str,
+    pub name: str,
+    pub affix: str,
+    pub level: i32,
+    pub group_name: str,
+    pub family_id: u16,
+    pub tag: str,
+    pub category: str,
+    pub mod_type: str,
+    pub lines: Vec<str>,
+    pub tag_mask: u64,
+    pub spawnable: bool,
+    pub tier: i32 = 1i32,     // only birthed affixes come in tiers, 1 is the best
+    pub vials: Vec<str> = [], // the Bloodvials that can give a Bloodforged affix
+}
+
+pub struct EssenceSlotMod {
+    pub slot: str,
+    pub mod_id: str,
+    pub affix: str,
+    pub group_name: str,
+    pub family_id: u16,
+    pub lines: Vec<str>,
+    pub resolved: bool,
+    pub level: i32 = 0i32,    // the modifier's own level, which is not the essence's
+    pub tags: Vec<str> = [],
+}
+
+pub struct EssenceDef {
+    pub id: str,
+    pub name: str,
+    pub essence_type: str,
+    pub tier_class: str,
+    pub tier_level: i32,
+    pub slot_mods: Vec<EssenceSlotMod>,
+}
+
+pub struct SpecialModsDb {
+    pub desecrated_mods: Vec<SpecialModEntry>,
+    pub desecrated_jewel_mods: Vec<SpecialModEntry>,
+    pub corrupted_implicits: Vec<SpecialModEntry>,
+    pub upgraded_corrupted_implicits: Vec<SpecialModEntry>,
+    pub essences: Vec<EssenceDef>,
+    pub flask_mods: Vec<SpecialModEntry>,
+    pub charm_mods: Vec<SpecialModEntry>,
+    pub jewel_mods: Vec<SpecialModEntry>,
+    pub birthed_mods: Vec<SpecialModEntry> = [],  // only on rings and belts from the Genesis Tree
+    pub bloodforged_mods: Vec<SpecialModEntry> = [],
+}
+
+pub fn SpecialModsDb.empty() -> SpecialModsDb {
+    SpecialModsDb {
+        desecrated_mods: [],
+        desecrated_jewel_mods: [],
+        corrupted_implicits: [],
+        upgraded_corrupted_implicits: [],
+        essences: [],
+        flask_mods: [],
+        charm_mods: [],
+        jewel_mods: [],
+    }
+}
+
+pub struct ItemDatabase {
+    pub base_spawn_tags: Vec<Vec<str>> = [],
+    pub bases: Vec<sebbuild.poe_types.BaseItemDef>,
+    pub base_meta: Vec<BaseMeta>,
+    pub base_by_name: std.Map<str, u16>,
+    pub base_by_norm: std.Map<str, u16>,
+    pub augments: Vec<AugmentSlotData>,
+    pub augment_by_key: std.Map<str, u16>,
+    pub augment_by_name_slot: std.Map<str, u16>,
+    pub augment_by_name: std.Map<str, u16>,
+    pub unique_augment_count: u64,
+    pub limit_id_names: Vec<str>,
+    pub limit_id_by_name: std.Map<str, u16>,
+    pub mod_tables: Vec<ModTable>,
+    pub mod_table_by_name: std.Map<str, u16>,
+    pub total_affix_rows: u64,
+    pub family_names: Vec<str>,
+    pub family_id_by_name: std.Map<str, u16>,
+    pub special_mods: SpecialModsDb,
+    pub rules: ItemRules = ItemRules.empty(),
+    pub line_tags: LineTags = LineTags.empty(),
+    pub unique_innate_sockets: std.Map<str, i32> = std.Map.new<str, i32>(),
+}
+
+pub fn ItemDatabase.empty() -> ItemDatabase {
+    ItemDatabase {
+        bases: [],
+        base_meta: [],
+        base_by_name: std.Map.new<str, u16>(),
+        base_by_norm: std.Map.new<str, u16>(),
+        augments: [],
+        augment_by_key: std.Map.new<str, u16>(),
+        augment_by_name_slot: std.Map.new<str, u16>(),
+        augment_by_name: std.Map.new<str, u16>(),
+        unique_augment_count: 0u64,
+        limit_id_names: [],
+        limit_id_by_name: std.Map.new<str, u16>(),
+        mod_tables: [],
+        mod_table_by_name: std.Map.new<str, u16>(),
+        total_affix_rows: 0u64,
+        family_names: [],
+        family_id_by_name: std.Map.new<str, u16>(),
+        special_mods: SpecialModsDb.empty(),
+    }
+}
+
+pub fn ItemDatabase.intern_family(mut db: ItemDatabase, raw_fam: str) -> u16 {
+    let canon = canonicalize_mod_family(raw_fam)
+    if canon.len() == 0u64 {
+        return 0u16
+    }
+    match db.family_id_by_name.lookup_str(canon) {
+        .Some(id) => id,
+        .None => {
+            let id = (db.family_names.len() + 1u64).to_u16()
+            db.family_names.push(canon.clone())
+            db.family_id_by_name.insert(canon, id)
+            id
+        }
+    }
+}
+
+pub fn ItemDatabase.intern_limit_id(mut db: ItemDatabase, raw_limit: str) -> u16 {
+    let key = raw_limit.trim()
+    if key.len() == 0u64 {
+        return 0u16
+    }
+    match db.limit_id_by_name.lookup_str(key) {
+        .Some(id) => id,
+        .None => {
+            let id = (db.limit_id_names.len() + 1u64).to_u16()
+            db.limit_id_names.push(key.clone())
+            db.limit_id_by_name.insert(key, id)
+            id
+        }
+    }
+}
+
+// Use the datamined tag, not the name prefix. E.g. bases_1.0.json:36109
+// hides Runemastered Destroyer Mitts, while Runeforged Destroyer Mitts
+// and Runemastered Guarded Helm remain ordinary candidates.
+pub fn ItemDatabase.hidden_base(db: ItemDatabase, id: u16) -> bool {
+    id.to_u64() < db.base_spawn_tags.len() && db.base_spawn_tags[id.to_u64()].contains("hidden")
+}
+
+pub fn ItemDatabase.find_base(db: ItemDatabase, name: str) -> Option<u16> {
+    match db.base_by_name.lookup_str(name) {
+        .Some(id) => .Some(id),
+        .None => db.base_by_norm.lookup_str(sebbuild.poe_types.norm_key(name)),
+    }
+}
+
+pub fn ItemDatabase.get_base(db: ItemDatabase, id: u16) -> Option<sebbuild.poe_types.BaseItemDef> {
+    let idx = id.to_u64()
+    if idx < db.bases.len() {
+        .Some(db.bases[idx].clone())
+    } else {
+        .None
+    }
+}
+
+pub fn ItemDatabase.find_augment_for_key(db: ItemDatabase, key: str) -> Option<u16> {
+    let norm = sebbuild.poe_types.norm_key(key)
+    match db.augment_by_key.lookup_str(norm) {
+        .Some(id) => .Some(id),
+        .None => db.augment_by_name.lookup_str(norm),
+    }
+}

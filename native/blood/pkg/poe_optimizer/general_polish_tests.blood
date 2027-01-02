@@ -1,0 +1,122 @@
+namespace sebbuild.poe_optimizer
+
+// Start from one committed Chase build. Its gear predates this pass.
+priv fn polish_fixture(world: sebbuild.poe_sim.WorldContext, root: str, spec: sebbuild.poe_types.BuildSpec, k: u64,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.UnifiedStageResult) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+    let st = published_state(world, loaded.results.stages[k].state)
+    if spec.stages[k].tier == .Campaign { st = trim_campaign_non_uniques(world, st) }
+    (st, loaded.results.stages[k - 1u64].clone())
+}
+
+test "affix moves cover damage rolls that the fixed craft weights ignore" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        for (k, damage_allowed) in [(6u64, false), (7u64, false), (8u64, true), (9u64, true)] {
+            let stage = spec.stages[k]
+            let ring = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Rare, name: "Ring", base_name: "Prismatic Ring", ilvl: stage.ilvl_cap }
+            let rows = stage_affix_rows(world, stage, ring)
+            let life = false
+            let flat = false
+            for row in rows.view_of() {
+                if row.text.ends_with("to maximum Life") { life = true }
+                if row.text.ends_with("Fire damage to Attacks") { flat = true }
+                assert row.level <= stage.ilvl_cap
+            }
+            // Early and Mid keep the generic survival rule for ordinary rares.
+            assert life && flat == damage_allowed
+            let moves = Vec.new<PolishMove>()
+            append_affix_moves(world, stage, ring, mut moves)
+            assert !moves.is_empty()
+            for m in moves.view_of() {
+                let .Some(it) = m.item else { assert false; return }
+                assert it.affixes.len() == 1u64 && rare_policy_errors(stage, false, it) == 0u64
+            }
+        }
+    }
+}
+
+@timeout(ms: 240000)
+test "general polish improves a leader, keeps its floors and then reports a complete scan" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        // Act 3 is small enough to settle quickly and has a legal start.
+        let stage = spec.stages[2u64]
+        let (st, prev) = polish_fixture(world, root, spec, 2u64)?
+        let base = eval_state(world, spec, stage, st)
+        assert base.legal
+        let t0 = StageTimer.counted(world, stage)
+        let o = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, st, base, { _from, _at, _trial, _r, _next => true })
+        assert o.improved && o.complete && o.score.legal && o.score.objective > base.objective
+        assert o.score.boss_dps >= base.boss_dps && o.score.clear_dps >= base.clear_dps
+        assert stage_budget_ok(world.economy, o.state, stage) && !respec_exceeded(.Some(prev.clone()), stage, o.state)
+        let again = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, o.state, o.score, { _from, _at, _trial, _r, _next => true })
+        assert again.complete && !again.improved
+        // Rejected by the full comparison: unchanged, yet still exhausted.
+        let kept = run_general_polish(world, spec, stage, .Some(prev.clone()), t0, 25000u64, true, st, base, { _from, _at, _trial, _r, _next => false })
+        assert !kept.improved && sebbuild.poe_opt_io.serialize_build_state_json(kept.state) == sebbuild.poe_opt_io.serialize_build_state_json(st)
+        // Out of time is an incomplete scan with its reason.
+        let late = run_general_polish(world, spec, stage, .Some(prev), t0, 0u64, true, st, base, { _from, _at, _trial, _r, _next => true })
+        assert !late.complete && !late.improved && late.stop == .TimeLimit
+    }
+}
+
+test "a repair pair must cover the whole budget excess and the missing stat" {
+    provide { std.sys.Host } {
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let st = sebbuild.poe_opt_io.load_results_file_raw("${find_repo_root()}/${spec.build_dir}/${spec.pob_stem}")?.results.stages[2u64].state.clone()
+        st.items = [sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Rare, name: "Ring", base_name: "Prismatic Ring" }]
+        let res = st.items[0u64].clone()
+        res.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 30.0 }]
+        let plain = PolishMove { item: .Some(st.items[0u64].clone()) }
+        let fire = PolishMove { item: .Some(res) }
+        let over = PolishScore { valid: true, blocked: true, budget: true, cost: 27.0 }
+        assert polish_relieves(st, plain, PolishScore { valid: true, cost: 22.0 }, 24.0, 25.0, over)
+        assert !polish_relieves(st, plain, PolishScore { valid: true, cost: 23.0 }, 24.0, 25.0, over)
+        let cold = PolishScore { valid: true, blocked: true, res: true, cost: 24.0 }
+        assert polish_relieves(st, fire, PolishScore { valid: true, cost: 24.0 }, 24.0, 25.0, cold)
+        assert !polish_relieves(st, plain, PolishScore { valid: true, cost: 24.0 }, 24.0, 25.0, cold)
+        over.res = true
+        assert !polish_relieves(st, fire, PolishScore { valid: true, cost: 24.0 }, 24.0, 25.0, over)
+    }
+}
+
+test "the pass crafts for missing resistances, trades gems and moves a gem to another set" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[6u64].clone()
+        let score = make_test_stage_result(7i32, "Early", 10.0).sim
+        score.def_ws1.net_fire_res_pct = 75.0
+        score.def_ws1.net_cold_res_pct = 0.0
+        score.def_ws1.net_light_res_pct = 10.0
+        score.def_ws2 = score.def_ws1.clone()
+        let st = make_test_stage_result(7i32, "Early", 10.0).state
+        let bases = stage_rare_alternatives(world, spec, stage, st, .Helmet, false)
+        let crafts = resistance_rares(world, stage, .Helmet, score, bases.view_of())
+        assert !crafts.is_empty()
+        for it in crafts.view_of() {
+            assert sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_COLD_RES) > 0.0
+            assert sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_LIGHT_RES) > 0.0
+        }
+        score.def_ws1.net_cold_res_pct = 75.0
+        score.def_ws1.net_light_res_pct = 75.0
+        score.def_ws2 = score.def_ws1.clone()
+        assert resistance_rares(world, stage, .Helmet, score, bases.view_of()).is_empty()
+
+        st.primary_clear_skill = "Cyclone"
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cyclone", gem_lv: 10i32, weapon_sets_mask: 2u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Ash", gem_lv: 10i32, weapon_sets_mask: 2u8 },
+        ]
+        let buff = sebbuild.poe_types.EquippedSkill { name: "Berserk", gem_lv: 14i32, weapon_sets_mask: 1u8 }
+        let m = PolishMove { gem: .Some(buff), drop: "Herald of Ash", host: "Cyclone", sets: 1u8 }
+        let .Some(t) = apply_polish_move(world, spec, stage, st, m) else { assert false; return }
+        assert t.skills.len() == 2u64 && t.skills[0u64].weapon_sets_mask == 1u8 && t.skills[1u64].name == "Berserk"
+        // A gem that an earlier step already removed or added is not a move.
+        assert apply_polish_move(world, spec, stage, t, m) is .None
+    }
+}

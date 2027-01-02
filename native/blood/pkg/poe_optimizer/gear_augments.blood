@@ -1,0 +1,110 @@
+namespace sebbuild.poe_optimizer
+
+// Runes and Soul Cores can be replaced in a corrupted item too (poe2wiki.net/wiki/Corrupted,
+// Mechanics).
+priv fn takes_augments(it: sebbuild.poe_types.LiteralItem) -> bool {
+    !it.is_sanctified && sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) <= 0.0
+}
+
+// Probe each priced, modeled slot row once per distinct socket it can
+// displace. Identical sockets (e.g. six copies of one core) are equivalent.
+// The full slot pass handles pricing, simulations and incumbent retention.
+priv fn priced_socket_alternatives(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, it: sebbuild.poe_types.LiteralItem,
+    mut out: Vec<sebbuild.poe_types.LiteralItem>, append_only: bool = false,
+) {
+    if stage.stage_num < 2i32 || !takes_augments(it) { return }
+    // A corrupted item without an implicit got another socket instead.
+    let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, it, it.corrupted && it.corrupted_implicit_lines.is_empty())
+    if cap <= 0i32 || it.augments.len().to_i32() > cap { return }
+    let sockets = Vec.new<u64>()
+    if append_only {
+        if it.augments.len().to_i32() < cap { sockets.push(it.augments.len()) }
+        else { return }
+    } else {
+        let seen = Vec.new<str>()
+        for i in 0u64..it.augments.len() {
+            if seen.contains(it.augments[i]) { continue }
+            seen.push(it.augments[i].clone())
+            sockets.push(i)
+        }
+        if it.augments.len().to_i32() < cap { sockets.push(it.augments.len()) }
+    }
+    for ad in world.items.augments.view_of() {
+        if ad.unparsed_count != 0i32 || (ad.global_effects.is_empty() && ad.local_effects.is_empty()) { continue }
+        if it.corrupted && binds_to_socket(world, ad.id) { continue }
+        if !sebbuild.poe_opt_repairs.augment_legal_for_item(world.items, ad.id, it, stage.char_lv) { continue }
+        let price = sebbuild.poe_economy.estimate_socketable_cost_div(world.economy, ad.name)
+        if price.source != .Live || price.div <= 0.0 { continue }
+        // Bare names may resolve to the weapon effect of an armour rune.
+        let key = "${ad.name} (${ad.slot_type})"
+        for i in sockets.view_of() {
+            if i < it.augments.len() {
+                let (base, _) = parse_augment_name_and_slot_opt(it.augments[i])
+                if base == sebbuild.poe_types.norm_key(ad.name) { continue }
+            }
+            if sebbuild.poe_opt_repairs.aug_conflicts_limit(world.items, st.items.view_of(), ad.id, it.slot, i.to_i32()) { continue }
+            let trial = it.clone()
+            if i == trial.augments.len() { trial.augments.push(key.clone()) }
+            else { trial.augments[i] = key.clone() }
+            trial.augment_ids = []
+            let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
+            if i < fin.augment_ids.len() && fin.augment_ids[i] == ad.id { out.push(fin) }
+        }
+    }
+}
+
+// Native seed bonuses can satisfy a resistance cap the pinned reader
+// cannot see (e.g. Firedancer, timeless_passives_1.0.json:138-143).
+// The reader can also floor a scaled Mageblood legacy below the game value.
+priv fn pinned_res_gap(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> Option<u64> {
+    if !stage.require_ele_res_cap { return .None }
+    let timeless = for j in st.jewels.view_of() {
+        if j.kind == .HeroicTragedy || j.kind == .UndyingHate { break true }
+    } else { false }
+    if !timeless && sebbuild.poe_sim.pinned_bismuth_loss(st) <= 0.0 { return .None }
+    let res = sebbuild.poe_sim.pinned_pob_elemental_res(world, st, stage)
+    for i in 0u64..3u64 { if res[i] < 75.0 - 1e-6 { return .Some(i) } }
+    .None
+}
+
+priv fn append_pinned_res_repairs(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, gap: u64, mut out: Vec<sebbuild.poe_types.BuildState>,
+) {
+    let elem = if gap == 0u64 { "fire" } else if gap == 1u64 { "cold" } else { "light" }
+    for it in st.items.view_of() {
+        if !takes_augments(it) { continue }
+        let .Some(bdef) = sebbuild.poe_catalog.get_base_def(world.catalog, it.base_name) else { continue }
+        let add_mask = if it.rarity != .Rare {
+            sebbuild.poe_items.parse_additional_augment_slot_mask(it.unique_lines.view_of())
+        } else {
+            0u16
+        }
+        let keys = sebbuild.poe_opt_gear_assembly.query_res_augments(
+            world.items, world.economy, elem, bdef.item_class, stage.char_lv,
+            sebbuild.poe_opt_gear_assembly.AugmentQueryFilter {
+                is_rare: it.rarity == .Rare,
+                is_corrupted: it.corrupted,
+                require_live_price: true,
+                add_mask: add_mask,
+            },
+        )
+        if keys.is_empty() { continue }
+        let seen = Vec.new<str>()
+        for i in 0u64..it.augments.len() {
+            if seen.contains(it.augments[i]) { continue }
+            seen.push(it.augments[i].clone())
+            for key in keys.view_of() {
+                let .Some(fin) = gear_rune_variant(world.items, stage, st, it, key, i) else { continue }
+                let trial = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, fin)
+                if !stage_budget_ok(world.economy, trial, stage) || !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) { continue }
+                if pinned_res_gap(world, stage, trial) is .None { out.push(trial); break }
+            }
+        }
+    }
+}

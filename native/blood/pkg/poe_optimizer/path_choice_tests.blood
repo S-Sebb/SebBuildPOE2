@@ -1,0 +1,84 @@
+namespace sebbuild.poe_optimizer
+
+fn no_tree() -> sebbuild.poe_types.TreeGraphCSR {
+    sebbuild.poe_types.TreeGraphCSR {
+        n: 0i32, root_idx: 0i32, adj_off: [0i32], adj_dst: [], raw_ids: [], flags: [], xs: [], ys: [],
+        unlock_node: [], unlock_off: [], unlock_req: [], stat_off: [0i32], stat_ids: [], stat_vals: [], names: [],
+    }
+}
+
+priv fn finished(stage: i32, path: u64, objective: f64, damage: (f64, f64, f64), nodes: Vec<i32>) -> PathRun {
+    let sr = make_test_stage_result(stage, "${stage}", objective)
+    sr.sim.boss_dps = damage.0
+    sr.sim.clear_dps = damage.1
+    sr.sim.exp_clear_dps = damage.2
+    sr.state.shared_nodes = nodes.clone()
+    PathRun { path, start: .Best, alternatives: [], outcome: StageOptOutcome {
+        stage_result: sr, archetype: "", elapsed_ms: 0u64, evals: 0u64, carried_forward: false,
+        basin_probes_run: 0i32, basin_probes_improved: 0i32, repair_passes_changed: 0i32, warnings: [],
+    } }
+}
+
+priv fn kept_path(run: PathRun) -> ProgressionPath {
+    ProgressionPath { outcomes: [run.outcome.clone()], value: run.outcome.stage_result.sim.objective }
+}
+
+test "parts of different paths combine exactly where the respec limit and quest rewards allow it" {
+    let stages = sebbuild.poe_specs.chayula_dagger_spec().stages
+    let even: (f64, f64, f64) = (100.0, 100.0, 100.0)
+    let better: (f64, f64, f64) = (200.0, 200.0, 200.0)
+    let many: Vec<i32> = [1i32, 2i32, 3i32, 4i32, 5i32, 6i32, 7i32, 8i32, 9i32, 10i32, 11i32]
+    // The best Chase grew on the path with the weaker Late.
+    let paths: Vec<ProgressionPath> = [kept_path(finished(9i32, 0u64, 14.0, even, many.clone())), kept_path(finished(9i32, 1u64, 13.0, even, []))]
+    let runs: Vec<PathRun> = [finished(10i32, 0u64, 14.5, better, many.clone()), finished(10i32, 1u64, 15.0, better, [])]
+    let best = keep_paths(extend_paths(no_tree(), stages[9u64], paths.view_of(), runs.view_of()))[0u64]
+    assert best.value == 29.0
+    assert best.outcomes[0u64].stage_result.sim.objective == 14.0 && best.outcomes[1u64].stage_result.sim.objective == 15.0
+
+    // A permanent quest reward ties the last stage to its own path.
+    runs[1u64].outcome.stage_result.state.campaign_choices.karui_lesson = .Rakiata
+    assert keep_paths(extend_paths(no_tree(), stages[9u64], paths.view_of(), runs.view_of()))[0u64].value == 28.5
+
+    // From Mid to Late eleven refunds are one too many, and ten are not.
+    let limits: Vec<(u64, f64)> = [(11u64, 27.0), (10u64, 28.0)]
+    for (count, value) in limits.view_of() {
+        let nodes: Vec<i32> = [many[i] for i in 0u64..count]
+        let mids: Vec<ProgressionPath> = [kept_path(finished(8i32, 0u64, 13.0, even, nodes)), kept_path(finished(8i32, 1u64, 12.0, even, []))]
+        let lates: Vec<PathRun> = [finished(9i32, 1u64, 15.0, better, [])]
+        assert extend_paths(no_tree(), stages[8u64], mids.view_of(), lates.view_of())[0u64].value == value
+    }
+}
+
+test "limits come before balance, balance before the sum, and a build that misses a limit sets no floor" {
+    let stage = sebbuild.poe_specs.chayula_dagger_spec().stages[8u64]
+    let one: Vec<ProgressionPath> = [ProgressionPath {}]
+    let balanced = finished(9i32, 0u64, 13.0, (100.0, 80.0, 80.0), [])
+    let lopsided = finished(9i32, 0u64, 14.0, (100.0, 100.0, 50.0), [1i32])
+    let runs: Vec<PathRun> = [lopsided, balanced]
+    assert keep_paths(extend_paths(no_tree(), stage, one.view_of(), runs.view_of()))[0u64].value == 13.0
+
+    // 80 is far below 75% of 1000, but that build is not one to measure against.
+    let unplayable = finished(9i32, 0u64, 20.0, (1000.0, 1000.0, 1000.0), [2i32])
+    unplayable.limits_met = false
+    runs.push(unplayable)
+    let kept = keep_paths(extend_paths(no_tree(), stage, one.view_of(), runs.view_of()))
+    assert kept[0u64].value == 13.0 && kept[0u64].shortfall == 0.0
+    // The Expedition floor is 75% of 80, and the lopsided build has 50.
+    let short = balance_shortfall(finished_reference(runs.view_of()), runs[0u64].outcome.stage_result.sim)
+    assert std.f64.abs(short - std.f64.ln(60.0 / 50.0)) < 1e-9
+}
+
+test "a stage that follows another build pays for the attacks that build did not use" {
+    let stage = sebbuild.poe_specs.chayula_dagger_spec().stages[9u64]
+    let a = finished(9i32, 0u64, 14.0, (100.0, 100.0, 100.0), [])
+    let b = finished(9i32, 1u64, 13.0, (100.0, 100.0, 100.0), [])
+    a.outcome.stage_result.state.primary_boss_skill = "A"
+    a.outcome.stage_result.state.primary_clear_skill = "A"
+    b.outcome.stage_result.state.primary_boss_skill = "B"
+    b.outcome.stage_result.state.primary_clear_skill = "B"
+    let next = finished(10i32, 1u64, 15.0, (200.0, 200.0, 200.0), [])
+    next.outcome.stage_result.state.primary_boss_skill = "B"
+    next.outcome.stage_result.state.primary_clear_skill = "B"
+    let moved = extend_paths(no_tree(), stage, [kept_path(a), kept_path(b)], [next])[0u64]
+    assert std.f64.abs(moved.value - (29.0 - sebbuild.poe_sim_defense.NEW_ATTACK_COST)) < 1e-9
+}

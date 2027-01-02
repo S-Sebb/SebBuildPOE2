@@ -1,0 +1,69 @@
+// Displayed gear lines as item operations. All meaning comes from poe_mods.
+namespace sebbuild.poe_items
+
+pub struct ItemRules {
+    pub catalog: sebbuild.poe_mods.Catalog,
+}
+
+pub fn ItemRules.empty() -> ItemRules { ItemRules { catalog: sebbuild.poe_mods.Catalog.empty() } }
+
+pub fn ItemRules.is_empty(r: ItemRules) -> bool { r.catalog.desc.descs.is_empty() }
+
+pub fn ItemRules.load(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> ItemRules needs { std.sys.Fs } fails { ItemError } {
+    ItemRules { catalog: try { sebbuild.poe_mods.Catalog.load(poe2db_dir, gems)? } catch { _ => fail io_err("read stat descriptions", poe2db_dir) } }
+}
+
+fn ItemRules.one(r: ItemRules, line: str, class: sebbuild.poe_mods.ItemClass) -> Vec<ModOp> {
+    [if e.local { ModOp.local(e.key, e.val) } else { ModOp.global(e.key, e.val) } for e in r.catalog.line_effects(line, class, .Item)]
+}
+
+// Whether the simulator reads any of these.
+pub fn ItemRules.any_read(r: ItemRules, ops: [ModOp]) -> bool {
+    for o in ops { if o.is_local || !r.catalog.states.is_unread(o.stat_id) { return true } }
+    false
+}
+
+// Lines that make this item, rune, affix or implicit unusable.
+pub fn ItemRules.blocking_lines(r: ItemRules, lines: [str], item_name: str) -> Vec<str> { blocking_lines(r.catalog.states, lines, item_name) }
+
+pub fn blocking_lines(s: sebbuild.poe_mods.LineStates, lines: [str], item_name: str) -> Vec<str> {
+    let all: Vec<str> = []
+    for raw in lines { for l in split_mod_lines(raw) { all.push(l.clone()) } }
+    s.blocking(all.view_of(), item_name)
+}
+
+// Everything one displayed line changes. Empty when nothing of it is credited.
+pub fn ItemRules.line(r: ItemRules, line: str, class: sebbuild.poe_mods.ItemClass) -> Vec<ModOp> {
+    let out: Vec<ModOp> = []
+    for raw in split_mod_lines(clean_mod_html(line)) {
+        // Our own note about innate sockets; the game has no such line.
+        if raw.ends_with(" Augment Sockets (Hidden)") {
+            let n = extract_numbers(raw)
+            if n.len() == 1u64 { out.push(ModOp.local(LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE, n[0])) }
+            continue
+        }
+        // "Mageblood Legacy (Diamond): 75% increased ..." is a label before a line.
+        let sub = raw.clone()
+        if raw.starts_with("Mageblood Legacy (") { let at = raw.find("): ") ?? 0u64; if at > 0u64 { sub = raw[at + 3u64..raw.len()].clone() } }
+        // Scraped variant cards print "(80 - 110) % increased Armour".
+        if sub.contains(" % ") { sub = sub.replace(" % ", "% ") }
+        // Mageblood's Ruby, Sapphire and Topaz Legacies (uniques_1.0.json:18236-18340)
+        // print two stats on one line.
+        let parts: Vec<str> = if sub.contains("% to ") && sub.contains(" Resistance and +") { sub.split(" and ") } else { [sub] }
+        for p in parts { for op in r.one(p, class) { out.push(op) } }
+    }
+    out
+}
+
+// A representative class where the data names only "weapon" or "armour".
+pub fn class_of_subslot(slot: str) -> sebbuild.poe_mods.ItemClass {
+    match slot {
+        // augments_1.0.json names the three kinds of shield, and its Block chance is local.
+        "shield" | "targe" | "crest shield" | "tower shield" => { return .Shield },
+        "buckler" => { return .Buckler },
+        "sceptre" => { return .Sceptre },
+        "focus" => { return .Focus },
+        _ => {},
+    }
+    if is_weapon_subslot(slot) { .Dagger } else if is_armour_subslot(slot) { .BodyArmour } else { .Other }
+}

@@ -1,0 +1,8 @@
+Package {
+    name: "sebbuild.poe_gems"
+    version: "0.1.0"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+    ]
+}

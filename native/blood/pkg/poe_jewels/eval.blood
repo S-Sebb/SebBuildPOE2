@@ -1,0 +1,1204 @@
+// Complete PoE2 1.0 jewel effect evaluation for all 16 jewel kinds.
+// Outputs both `std.Map<str, f64>` and `Vec<poe_types.StatDelta>` / `StatBlock`.
+namespace sebbuild.poe_jewels
+
+// ---------------------------------------------------------------------------
+// High-precision Time-Lost Scaling (PoB2 `ModStore.lua:106-116`)
+// ---------------------------------------------------------------------------
+
+priv fn is_tl_high_prec_2(stat_key: str) -> bool {
+    match stat_key {
+        "life_regen_pct" | "mana_regen_pct_max" | "es_regen_pct_max"
+        | "life_degen_pct" | "es_degen_pct" | "mana_degen_pct"
+        | "base_crit" | "base_crit_chance" | "crit_flat"
+        | "life_leech_pct" | "mana_leech_pct" | "es_leech_pct"
+        | "phys_life_leech" | "phys_mana_leech" | "ele_life_leech" | "ele_mana_leech" => true,
+        _ => false,
+    }
+}
+
+priv fn is_tl_high_prec_1(stat_key: str) -> bool {
+    match stat_key {
+        "life_regen" | "flat_life_regen" | "life_regen_flat"
+        | "mana_regen" | "flat_mana_regen"
+        | "es_regen" | "flat_es_regen"
+        | "rage_regen" | "rage_regen_s"
+        | "life_degen" | "mana_degen" | "es_degen" => true,
+        _ => false,
+    }
+}
+
+pub fn scale_time_lost_stat_value(value: f64, scale: f64, stat_key: str) -> f64 {
+    let eff_scale: f64 = if scale < 0.0 { 0.0 } else { scale }
+    if value == 0.0 || eff_scale == 1.0 { return value }
+    if eff_scale == 0.0 { return 0.0 }
+    let prec = if is_tl_high_prec_2(stat_key) {
+        2i32
+    } else if is_tl_high_prec_1(stat_key) {
+        1i32
+    } else if !is_integer_f64(value) {
+        1i32
+    } else {
+        0i32
+    }
+    if prec > 0i32 {
+        let p = sebbuild.poe_types.pow10_f64(prec)
+        let scaled = sebbuild.poe_types.lua_round_dec(value * eff_scale * p, 4i32)
+        sebbuild.poe_types.floor_f64(scaled) / p
+    } else {
+        let scaled = sebbuild.poe_types.lua_round_dec(value * eff_scale, 2i32)
+        sebbuild.poe_types.trunc_f64(scaled)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Corrupted Magic / Rare Classifiers (for The Adorned & shared export reuse)
+// ---------------------------------------------------------------------------
+
+// Priority-1 PoE2 1.0 rule (`data/poe2db_1.0/The_Adorned.txt:44-53,80-89,354-362`):
+// Magic jewels have 1-2 explicit mods with <= 1 prefix AND <= 1 suffix;
+// 2 prefixes, 2 suffixes, or >= 3 explicit mods is Rare.
+pub fn classify_affix_rarity_is_magic(n_prefix: i32, n_suffix: i32, total_mods: i32) -> bool {
+    total_mods >= 1i32 && total_mods <= 2i32 && n_prefix <= 1i32 && n_suffix <= 1i32
+}
+
+pub fn classify_standard_rare_is_magic(j: StandardRareJewel) -> bool {
+    let n = j.mods.len().to_i32()
+    if n < 1i32 || n > 2i32 { return false }
+    let p = 0i32
+    let s = 0i32
+    for m in j.mods {
+        if m.affix_type == "prefix" {
+            p = p + 1i32
+        } else if m.affix_type == "suffix" {
+            s = s + 1i32
+        } else {
+            return false
+        }
+    }
+    classify_affix_rarity_is_magic(p, s, n)
+}
+
+pub fn classify_time_lost_is_magic(j: TimeLostJewel) -> bool {
+    classify_affix_rarity_is_magic(j.prefix_count(), j.suffix_count(), j.total_explicit_mods())
+}
+
+priv fn jewel_ascii_lower(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+priv fn jewel_is_plain_norm(s: str) -> bool {
+    let n = s.len()
+    let prev_space = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 32u8 {
+            if prev_space { return false }
+            prev_space = true
+        } else if b < 33u8 || b > 126u8 {
+            return false
+        } else {
+            prev_space = false
+        }
+    }
+    true
+}
+
+priv fn jewel_eq_norm_ci(s: str, lower_lit: str) -> bool {
+    let n = s.len()
+    if n == 0u64 { return lower_lit.is_empty() }
+    if s.byte(0u64) == 32u8 || s.byte(n - 1u64) == 32u8 || !jewel_is_plain_norm(s) {
+        return sebbuild.poe_types.norm_key(s) == lower_lit
+    }
+    if n != lower_lit.len() { return false }
+    for i in 0u64..n {
+        if jewel_ascii_lower(s.byte(i)) != lower_lit.byte(i) { return false }
+    }
+    true
+}
+
+priv fn jewel_eq_norm_ci_pair(a: str, b: str) -> bool {
+    let na = a.len()
+    let nb = b.len()
+    if na == 0u64 && nb == 0u64 { return true }
+    let a_plain = na > 0u64 && a.byte(0u64) != 32u8 && a.byte(na - 1u64) != 32u8 && jewel_is_plain_norm(a)
+    let b_plain = nb > 0u64 && b.byte(0u64) != 32u8 && b.byte(nb - 1u64) != 32u8 && jewel_is_plain_norm(b)
+    if !a_plain || !b_plain {
+        return sebbuild.poe_types.norm_key(a) == sebbuild.poe_types.norm_key(b)
+    }
+    if na != nb { return false }
+    for i in 0u64..na {
+        if jewel_ascii_lower(a.byte(i)) != jewel_ascii_lower(b.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn jewel_contains_norm_ci(s: str, lower_needle: str) -> bool {
+    if !jewel_is_plain_norm(s) {
+        return sebbuild.poe_types.norm_key(s).contains(lower_needle)
+    }
+    let n = s.len()
+    let wn = lower_needle.len()
+    if wn == 0u64 { return true }
+    if wn > n { return false }
+    let first = lower_needle.byte(0u64)
+    let limit = n - wn
+    let i = 0u64
+    while i <= limit {
+        if jewel_ascii_lower(s.byte(i)) == first {
+            let ok = true
+            for j in 1u64..wn {
+                if jewel_ascii_lower(s.byte(i + j)) != lower_needle.byte(j) {
+                    ok = false
+                    break
+                }
+            }
+            if ok { return true }
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+priv fn normalize_jewel_record_base(raw_base: str) -> str {
+    let trimmed = raw_base.trim()
+    if jewel_is_plain_norm(trimmed) {
+        let off = 0u64
+        if trimmed.len() >= 10u64 {
+            let pref = "time-lost "
+            let is_tl = true
+            for j in 0u64..10u64 {
+                if jewel_ascii_lower(trimmed.byte(j)) != pref.byte(j) {
+                    is_tl = false
+                    break
+                }
+            }
+            if is_tl {
+                off = 10u64
+                while off < trimmed.len() && trimmed.byte(off) == 32u8 {
+                    off = off + 1u64
+                }
+            }
+        }
+        let s = trimmed[off..trimmed.len()]
+        if jewel_eq_norm_ci(s, "emerald") { return "Emerald" }
+        if jewel_eq_norm_ci(s, "ruby") { return "Ruby" }
+        if jewel_eq_norm_ci(s, "sapphire") { return "Sapphire" }
+        if jewel_eq_norm_ci(s, "diamond") { return "Diamond" }
+        return ""
+    }
+    let low = sebbuild.poe_types.norm_key(raw_base)
+    let stripped = if low.starts_with("time-lost ") {
+        low[10u64..low.len()].trim()
+    } else {
+        low
+    }
+    match stripped {
+        "emerald" => "Emerald",
+        "ruby" => "Ruby",
+        "sapphire" => "Sapphire",
+        "diamond" => "Diamond",
+        _ => "",
+    }
+}
+
+priv fn time_lost_ring_upgrades_radius(ring_name: str) -> bool {
+    jewel_eq_norm_ci(ring_name, "medium")
+        || jewel_eq_norm_ci(ring_name, "greater")
+        || jewel_eq_norm_ci(ring_name, "large")
+        || jewel_eq_norm_ci(ring_name, "grand")
+}
+
+// Shared affix-aware Magic vs Rare classifier over `poe_types.JewelRecord`
+// for both StandardRare and TimeLost jewels (returns `false` for Uniques or unknown mods).
+pub fn classify_jewel_record_is_magic(jw: sebbuild.poe_types.JewelRecord) -> bool {
+    match jw.kind {
+        .StandardRare => {
+            let base = normalize_jewel_record_base(jw.base_name)
+            if !is_valid_standard_rare_base(base) { return false }
+            let n = jw.mod_keys.len().to_i32()
+            if n < 1i32 || n > 2i32 { return false }
+            let p = 0i32
+            let s = 0i32
+            for k in jw.mod_keys {
+                match standard_rare_pool_spec(base, k) {
+                    .Some(sp) => {
+                        if sp.affix_type == "prefix" {
+                            p = p + 1i32
+                        } else if sp.affix_type == "suffix" {
+                            s = s + 1i32
+                        } else {
+                            return false
+                        }
+                    }
+                    .None => return false,
+                }
+            }
+            classify_affix_rarity_is_magic(p, s, n)
+        }
+        .TimeLost => {
+            let base = normalize_jewel_record_base(jw.base_name)
+            if !is_valid_time_lost_base(base) { return false }
+            let has_radius_prefix = time_lost_ring_upgrades_radius(jw.ring_name)
+            let p = 0i32
+            let s = 0i32
+            let n = jw.mod_keys.len()
+            for i in 0u64..n {
+                let raw_k = jw.mod_keys[i].clone()
+                if raw_k == "radius_medium" || raw_k == "radius_large" {
+                    has_radius_prefix = true
+                    continue
+                }
+                if raw_k == "small_effect_pct" || raw_k == "notable_effect_pct" {
+                    s = s + 1i32
+                    continue
+                }
+                let is_des = false
+                let tgt = ""
+                let key = if raw_k.starts_with("notable:") {
+                    tgt = "notable"
+                    if i < jw.mod_targets.len() && jewel_eq_norm_ci(jw.mod_targets[i], "desecrated") {
+                        is_des = true
+                    }
+                    raw_k[8u64..raw_k.len()].clone()
+                } else if raw_k.starts_with("small:") {
+                    tgt = "small"
+                    raw_k[6u64..raw_k.len()].clone()
+                } else {
+                    if i < jw.mod_targets.len() {
+                        let mt = jw.mod_targets[i]
+                        if jewel_eq_norm_ci(mt, "desecrated") {
+                            tgt = "notable"
+                            is_des = true
+                        } else if jewel_eq_norm_ci(mt, "notable") {
+                            tgt = "notable"
+                        } else if jewel_eq_norm_ci(mt, "small") {
+                            tgt = "small"
+                        }
+                    }
+                    raw_k.clone()
+                }
+                let spec_opt: Option<TimeLostPoolSpec> = if is_des {
+                    time_lost_pool_spec(base, "notable", key, true)
+                } else if tgt != "" {
+                    time_lost_pool_spec(base, tgt, key, false)
+                } else {
+                    match time_lost_pool_spec(base, "notable", key, false) {
+                        .Some(sp) => .Some(sp),
+                        .None => match time_lost_pool_spec(base, "small", key, false) {
+                            .Some(sp) => .Some(sp),
+                            .None => time_lost_pool_spec(base, "notable", key, true),
+                        },
+                    }
+                }
+                match spec_opt {
+                    .Some(sp) => {
+                        if sp.affix_type == "prefix" {
+                            p = p + 1i32
+                        } else if sp.affix_type == "suffix" {
+                            s = s + 1i32
+                        } else {
+                            return false
+                        }
+                    }
+                    .None => return false,
+                }
+            }
+            if has_radius_prefix {
+                p = p + 1i32
+            }
+            classify_affix_rarity_is_magic(p, s, p + s)
+        }
+        _ => false,
+    }
+}
+
+pub fn is_corrupted_magic_rare_jewel(j: StandardRareJewel) -> bool {
+    j.is_corrupted && classify_standard_rare_is_magic(j)
+}
+
+pub fn is_corrupted_rare_jewel(j: StandardRareJewel) -> bool {
+    j.is_corrupted && j.mods.len() >= 1u64 && !is_corrupted_magic_rare_jewel(j)
+}
+
+// W08 FIX: Corrupted Time-Lost Magic/Rare classification for The Adorned scaling.
+pub fn is_corrupted_magic_time_lost(j: TimeLostJewel) -> bool {
+    j.is_corrupted && classify_time_lost_is_magic(j)
+}
+
+pub fn is_corrupted_rare_time_lost(j: TimeLostJewel) -> bool {
+    j.is_corrupted && j.total_explicit_mods() >= 1i32 && !is_corrupted_magic_time_lost(j)
+}
+
+pub fn evaluate_the_adorned_multiplier(jewels: [Jewel]) -> f64 {
+    for j in jewels {
+        match j {
+            .TheAdorned(ta) => {
+                if ta.is_cultivated { return 1.0 }
+                return 1.0 + ta.effect_pct / 100.0
+            }
+            _ => {}
+        }
+    }
+    1.0
+}
+
+pub fn evaluate_the_adorned_rare_multiplier(jewels: [Jewel]) -> f64 {
+    for j in jewels {
+        match j {
+            .TheAdorned(ta) => {
+                if !ta.is_cultivated { return 1.0 }
+                return 1.0 + ta.rare_effect_pct / 100.0
+            }
+            _ => {}
+        }
+    }
+    1.0
+}
+
+pub fn evaluate_the_adorned_cultivated_penalty(j: TheAdornedJewel) -> std.Map<str, f64> {
+    let out = std.Map.new<str, f64>()
+    if !j.is_cultivated || j.cultivated_penalty_key == "" { return out }
+    match adorned_cultivated_penalty(j.cultivated_penalty_key) {
+        .Some(spec) => {
+            let delta: f64 = spec.sign * j.cultivated_penalty_value
+            if delta != 0.0 { out.insert(spec.stat_key.clone(), delta) }
+        }
+        .None => {}
+    }
+    out
+}
+
+// W08 FIX: Helper that NEVER multiplies boolean corrupt implicits by The Adorned.
+// A line scaled by The Adorned stays whole if it was: 99% more of 11% is 21%
+// (ModStore.lua:82-119 and the game's integer stats).
+priv fn scaled_line(value: f64, mult: f64) -> f64 {
+    let v = value * mult
+    if mult == 1.0 || std.f64.floor(value) != value { return v }
+    if v < 0.0 { -std.f64.floor(-v + 1e-6) } else { std.f64.floor(v + 1e-6) }
+}
+
+priv fn apply_corrupt_implicit(mut totals: std.Map<str, f64>, imp_opt: Option<CorruptImplicit>, mult: f64) {
+    match imp_opt {
+        .Some(ci) => {
+            let eff_mult: f64 = if is_boolean_corrupt_implicit(ci.key) { 1.0 } else { mult }
+            add_stat(mut totals, ci.key, scaled_line(ci.value, eff_mult))
+        }
+        .None => {}
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Per-Family Evaluators
+// ---------------------------------------------------------------------------
+
+pub fn evaluate_grand_spectrum(jewels: [Jewel]) -> (std.Map<str, f64>, bool) {
+    let totals = std.Map.new<str, f64>()
+    let count = 0i32
+    for j in jewels {
+        match j {
+            .GrandSpectrum(_) => { count = count + 1i32 }
+            _ => {}
+        }
+    }
+    if count == 0i32 { return (totals, true) }
+    if count > GRAND_SPECTRUM_LIMIT { return (totals, false) }
+    let cf: f64 = count.to_f64()
+    for j in jewels {
+        match j {
+            .GrandSpectrum(gs) => {
+                match grand_spectrum_stat(gs.variant) {
+                    .Some(pair) => add_stat(mut totals, pair.0, pair.1 * cf),
+                    .None => return (totals, false),
+                }
+            }
+            _ => {}
+        }
+    }
+    (totals, true)
+}
+
+pub fn evaluate_heart_of_the_well(j: HeartOfTheWellJewel) -> std.Map<str, f64> {
+    let totals = std.Map.new<str, f64>()
+    for r in j.prefixes {
+        match hotw_prefix_spec(r.mod_key) {
+            .Some(_) => add_stat(mut totals, hotw_output_stat_key(r.mod_key), r.value),
+            .None => {}
+        }
+    }
+    for r in j.suffixes {
+        match hotw_suffix_spec(r.mod_key) {
+            .Some(_) => add_stat(mut totals, hotw_output_stat_key(r.mod_key), r.value),
+            .None => {}
+        }
+    }
+    totals
+}
+
+// Evaluates Time-Lost Jewel effects.
+// W08 FIX: Accepts `adorned_mult` (default 1.0) which applies ONLY to grant/desecrated mods
+// (NEVER to Potency `small_effect_pct` or Supremacy `notable_effect_pct` effect mods!).
+pub fn evaluate_time_lost_effects(
+    j: TimeLostJewel,
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    geom: PassiveTreeGeometry,
+    baryanic_leylines: bool,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+    adorned_mult: f64,
+    node_stats: std.Map<i32, Vec<(str, f64)>>,
+) -> TimeLostEvaluation {
+    let net_small_pct = j.net_small_effect_pct()
+    let net_notable_pct = j.net_notable_effect_pct()
+    let scaled = std.Map.new<str, f64>()
+    let grants = std.Map.new<str, f64>()
+    let totals = std.Map.new<str, f64>()
+
+    if is_sinister_socket_id_const(j.socket_nid)
+        || geom.is_sinister_jewel_socket(j.socket_nid)
+        || !is_valid_time_lost_base(j.base_type)
+        || !is_valid_time_lost_radius(j.radius_tier)
+    {
+        return TimeLostEvaluation {
+            small_count: 0i32,
+            notable_count: 0i32,
+            small_mask: sebbuild.poe_types.BitSet88.empty(),
+            notable_mask: sebbuild.poe_types.BitSet88.empty(),
+            net_small_effect_pct: net_small_pct,
+            net_notable_effect_pct: net_notable_pct,
+            scaled_stats: scaled,
+            grant_stats: grants,
+            total_stats: totals,
+        }
+    }
+
+    let rad = match CircleRadius.from_str(j.radius_tier) {
+        .Some(r) => r,
+        .None => return TimeLostEvaluation {
+            small_count: 0i32,
+            notable_count: 0i32,
+            small_mask: sebbuild.poe_types.BitSet88.empty(),
+            notable_mask: sebbuild.poe_types.BitSet88.empty(),
+            net_small_effect_pct: net_small_pct,
+            net_notable_effect_pct: net_notable_pct,
+            scaled_stats: scaled,
+            grant_stats: grants,
+            total_stats: totals,
+        },
+    }
+    let in_rad = geom.nodes_in_circle_mask(
+        j.socket_nid, rad, true, false, true, false, false,
+        baryanic_leylines, asc_id, unlocked_req_mask, has_eligible, eligible_mask,
+    )
+    let small_mask = in_rad.and_with(allocated_mask).and_with(geom.all_small_mask)
+    let notable_mask = in_rad.and_with(allocated_mask).and_with(geom.all_notable_mask)
+    let small_count = small_mask.count().to_i32()
+    let notable_count = notable_mask.count().to_i32()
+
+    // Potency / Supremacy scales are NEVER multiplied by The Adorned (W08 FIX).
+    let small_scale: f64 = 1.0 + net_small_pct / 100.0
+    let eff_small_scale: f64 = if small_scale < 0.0 { 0.0 } else { small_scale }
+    let notable_scale: f64 = 1.0 + net_notable_pct / 100.0
+    let eff_notable_scale: f64 = if notable_scale < 0.0 { 0.0 } else { notable_scale }
+
+    if eff_small_scale != 1.0 {
+        for raw_nid in geom.mask_to_raw_ids(small_mask) {
+            match node_stats.lookup(raw_nid) {
+                .Some(pairs) => {
+                    for kv in pairs {
+                        let d: f64 = scale_time_lost_stat_value(kv.1, eff_small_scale, kv.0) - kv.1
+                        if d != 0.0 { add_stat(mut scaled, kv.0, d) }
+                    }
+                }
+                .None => {}
+            }
+        }
+    }
+    if eff_notable_scale != 1.0 {
+        for raw_nid in geom.mask_to_raw_ids(notable_mask) {
+            match node_stats.lookup(raw_nid) {
+                .Some(pairs) => {
+                    for kv in pairs {
+                        let d: f64 = scale_time_lost_stat_value(kv.1, eff_notable_scale, kv.0) - kv.1
+                        if d != 0.0 { add_stat(mut scaled, kv.0, d) }
+                    }
+                }
+                .None => {}
+            }
+        }
+    }
+
+    // Grant & desecrated mods scale by The Adorned when TimeLostJewel.is_corrupted == true.
+    let g_mult: f64 = if adorned_mult > 0.0 { adorned_mult } else { 1.0 }
+    if small_count > 0i32 {
+        let sc_f: f64 = small_count.to_f64()
+        for g in j.small_grants {
+            if g.target == "small" {
+                let per_node = scale_time_lost_stat_value(g.value * g_mult, eff_small_scale, g.stat_key)
+                if per_node != 0.0 { add_stat(mut grants, g.stat_key, per_node * sc_f) }
+            }
+        }
+    }
+    if notable_count > 0i32 {
+        let nc_f: f64 = notable_count.to_f64()
+        for g in j.notable_grants {
+            if g.target == "notable" {
+                let per_node = scale_time_lost_stat_value(g.value * g_mult, eff_notable_scale, g.stat_key)
+                if per_node != 0.0 { add_stat(mut grants, g.stat_key, per_node * nc_f) }
+            }
+        }
+    }
+    match j.desecrated_mod {
+        .Some(dm) => {
+            if dm.target == "small" && small_count > 0i32 {
+                let per_node = scale_time_lost_stat_value(dm.value * g_mult, eff_small_scale, dm.stat_key)
+                if per_node != 0.0 { add_stat(mut grants, dm.stat_key, per_node * small_count.to_f64()) }
+            } else if dm.target == "notable" && notable_count > 0i32 {
+                let per_node = scale_time_lost_stat_value(dm.value * g_mult, eff_notable_scale, dm.stat_key)
+                if per_node != 0.0 { add_stat(mut grants, dm.stat_key, per_node * notable_count.to_f64()) }
+            }
+        }
+        .None => {}
+    }
+
+    for e in scaled.entries() { add_stat(mut totals, e.0, sebbuild.poe_types.lua_round_dec(e.1, 6i32)) }
+    for e in grants.entries() { add_stat(mut totals, e.0, sebbuild.poe_types.lua_round_dec(e.1, 6i32)) }
+
+    TimeLostEvaluation {
+        small_count: small_count,
+        notable_count: notable_count,
+        small_mask: small_mask,
+        notable_mask: notable_mask,
+        net_small_effect_pct: net_small_pct,
+        net_notable_effect_pct: net_notable_pct,
+        scaled_stats: scaled,
+        grant_stats: grants,
+        total_stats: totals,
+    }
+}
+
+pub fn evaluate_against_the_darkness(
+    j: AgainstTheDarknessJewel,
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    geom: PassiveTreeGeometry,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> AgainstTheDarknessEvaluation {
+    let in_rad = geom.nodes_in_circle_mask(
+        j.socket_nid, .Small, true, false, true, false, false,
+        false, asc_id, unlocked_req_mask, has_eligible, eligible_mask,
+    )
+    let small_mask = in_rad.and_with(allocated_mask).and_with(geom.all_small_mask)
+    let notable_mask = in_rad.and_with(allocated_mask).and_with(geom.all_notable_mask)
+    let small_count = small_mask.count().to_i32()
+    let notable_count = notable_mask.count().to_i32()
+    let totals = std.Map.new<str, f64>()
+    for r in j.mods {
+        match against_the_darkness_spec(r.mod_key) {
+            .Some(spec) => {
+                let mult = if spec.target == "small" { small_count } else { notable_count }
+                if mult > 0i32 {
+                    add_stat(mut totals, spec.stat_key, r.value * mult.to_f64())
+                }
+            }
+            .None => {}
+        }
+    }
+    AgainstTheDarknessEvaluation {
+        small_count: small_count,
+        notable_count: notable_count,
+        small_mask: small_mask,
+        notable_mask: notable_mask,
+        stats: totals,
+    }
+}
+
+pub fn evaluate_megalomaniac(
+    j: MegalomaniacJewel,
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    geom: PassiveTreeGeometry,
+    amulet_anoint: str,
+    node_stats: std.Map<i32, Vec<(str, f64)>>,
+) -> MegalomaniacEvaluation {
+    let taken_nids = std.Set.new<i32>()
+    let alloc_notables = allocated_mask.and_with(geom.all_notable_mask)
+    for nid in geom.mask_to_raw_ids(alloc_notables) {
+        taken_nids.insert(nid)
+    }
+    if amulet_anoint != "" {
+        for part in amulet_anoint.split("|") {
+            let trimmed = part.trim()
+            if trimmed.is_empty() { continue }
+            match geom.resolve_anointable_notable_nid(trimmed, false) {
+                .Some(anid) => { taken_nids.insert(anid) }
+                .None => {}
+            }
+        }
+    }
+    let newly_nids = Vec.new<i32>()
+    let dup_nids = Vec.new<i32>()
+    let newly_names = Vec.new<str>()
+    let dup_names = Vec.new<str>()
+    let seen = std.Set.new<i32>()
+    let stats = std.Map.new<str, f64>()
+
+    for entry in j.notables {
+        match geom.resolve_anointable_notable_nid(entry, false) {
+            .Some(nid) => {
+                let idx = geom.raw_to_idx.lookup(nid) ?? 0u64
+                let nm = if idx < geom.names.len() { geom.names[idx].clone() } else { entry.clone() }
+                if taken_nids.contains(nid) || seen.contains(nid) {
+                    dup_nids.push(nid)
+                    dup_names.push(nm)
+                } else {
+                    seen.insert(nid)
+                    newly_nids.push(nid)
+                    newly_names.push(nm)
+                    match node_stats.lookup(nid) {
+                        .Some(pairs) => {
+                            for kv in pairs { add_stat(mut stats, kv.0, kv.1) }
+                        }
+                        .None => {}
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+    MegalomaniacEvaluation {
+        newly_granted_nids: newly_nids,
+        duplicate_nids: dup_nids,
+        newly_granted_names: newly_names,
+        duplicate_names: dup_names,
+        stats: stats,
+    }
+}
+
+pub fn evaluate_heroic_tragedy(
+    j: HeroicTragedyJewel,
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    geom: PassiveTreeGeometry,
+    td: TimelessData,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> HeroicTragedyEvaluation {
+    let in_rad = geom.conquered_very_large_mask(j.socket_nid, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+    let conq = in_rad.and_with(allocated_mask)
+    let small_mask = conq.and_with(geom.all_small_mask)
+    let attr_mask = conq.and_with(geom.all_attr_mask)
+    let notable_mask = conq.and_with(geom.all_notable_mask)
+    let ks_mask = conq.and_with(geom.keystone_mask)
+    let converted_ks: str = if ks_mask.count() > 0u64 {
+        heroic_tragedy_keystone(j.leader) ?? ""
+    } else {
+        ""
+    }
+    let notable_nids = geom.mask_to_raw_ids(notable_mask)
+    let empty_ov = Vec.new<str>()
+    let seed_res = td.evaluate_timeless_seed_names(
+        "heroic_tragedy", j.socket_nid, j.seed, notable_nids.view_of(),
+        0i32, 0i32, 0i32, empty_ov.view_of(),
+    )
+    HeroicTragedyEvaluation {
+        leader: j.leader.clone(),
+        seed: j.seed,
+        break_value: seed_res.break_value,
+        small_mask: small_mask,
+        attr_mask: attr_mask,
+        notable_mask: notable_mask,
+        keystone_mask: ks_mask,
+        converted_keystone: converted_ks,
+        replaced_notables: seed_res.replaced_names,
+        stats: seed_res.stats,
+    }
+}
+
+pub fn evaluate_undying_hate(
+    j: UndyingHateJewel,
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    geom: PassiveTreeGeometry,
+    td: TimelessData,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> UndyingHateEvaluation {
+    let in_rad = geom.conquered_very_large_mask(j.socket_nid, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+    let conq = in_rad.and_with(allocated_mask)
+    let small_mask = conq.and_with(geom.all_small_mask)
+    let attr_mask = conq.and_with(geom.all_attr_mask)
+    let notable_mask = conq.and_with(geom.all_notable_mask)
+    let ks_mask = conq.and_with(geom.keystone_mask)
+    let converted_ks: str = if ks_mask.count() > 0u64 {
+        undying_hate_keystone(j.leader) ?? ""
+    } else {
+        ""
+    }
+    let n_small = small_mask.count().to_i32()
+    let n_attr = attr_mask.count().to_i32()
+
+    let totals = std.Map.new<str, f64>()
+    let extra_trib = 0i32
+    for r in j.desecrated_mods {
+        match undying_hate_desecrated_spec(r.mod_key) {
+            .Some(spec) => {
+                let mult = if spec.target == "attribute" { n_attr } else { n_small }
+                if mult > 0i32 {
+                    let val: f64 = r.value * mult.to_f64()
+                    if spec.stat_key == "tribute" {
+                        extra_trib = extra_trib + val.to_i32()
+                    } else if spec.stat_key == "all_attributes" {
+                        add_stat(mut totals, "str", val)
+                        add_stat(mut totals, "dex", val)
+                        add_stat(mut totals, "int", val)
+                    } else {
+                        add_stat(mut totals, spec.stat_key, val)
+                    }
+                }
+            }
+            .None => {}
+        }
+    }
+
+    let notable_nids = geom.mask_to_raw_ids(notable_mask)
+    let seed_res = td.evaluate_timeless_seed_names(
+        "undying_hate", j.socket_nid, j.seed, notable_nids.view_of(),
+        n_small, n_attr, extra_trib, j.override_names.view_of(),
+    )
+    for e in seed_res.stats.entries() { add_stat(mut totals, e.0, e.1) }
+
+    UndyingHateEvaluation {
+        leader: j.leader.clone(),
+        seed: j.seed,
+        break_value: seed_res.break_value,
+        small_mask: small_mask,
+        attr_mask: attr_mask,
+        notable_mask: notable_mask,
+        keystone_mask: ks_mask,
+        converted_keystone: converted_ks,
+        total_tribute: seed_res.total_tribute,
+        replaced_notables: seed_res.replaced_names,
+        override_placements: seed_res.override_names,
+        stats: totals,
+    }
+}
+
+pub fn evaluate_voices(j: VoicesJewel, geom: PassiveTreeGeometry) -> VoicesEvaluation {
+    let unlocked = Vec.new<i32>()
+    for sn in j.effective_sinister_sockets() {
+        if geom.is_sinister_jewel_socket(sn) {
+            unlocked.push(sn)
+        }
+    }
+    VoicesEvaluation {
+        sinister_sockets: j.sinister_sockets,
+        socket_nid: j.socket_nid,
+        unlocked_socket_nids: unlocked,
+    }
+}
+
+pub fn count_affinity_items(equipped_items: [AffinityItem], tag: str) -> i32 {
+    let count = 0i32
+    for item in equipped_items {
+        if jewel_contains_norm_ci(item.slot, "flask")
+            || jewel_contains_norm_ci(item.slot, "charm")
+            || jewel_contains_norm_ci(item.slot, "jewel")
+        {
+            continue
+        }
+        if jewel_contains_norm_ci(item.item_class, "flask")
+            || jewel_contains_norm_ci(item.item_class, "charm")
+            || jewel_contains_norm_ci(item.item_class, "jewel")
+        {
+            continue
+        }
+        let matched = for t in item.tags {
+            if jewel_eq_norm_ci_pair(t, tag) { break true }
+        } else { false }
+        if matched { count = count + 1i32 }
+    }
+    count
+}
+
+pub fn evaluate_pale_sovereigns_demand(
+    j: PaleSovereignsDemandJewel,
+    equipped_items: [AffinityItem],
+    affinities: std.Map<str, PaleSovereignAffinitySpec>,
+) -> PaleSovereignEvaluation {
+    let tag_counts = std.Map.new<str, i32>()
+    let active_lines = Vec.new<str>()
+    let stats = std.Map.new<str, f64>()
+    let unparsed = Vec.new<str>()
+
+    let aff_names = Vec.new<str>()
+    aff_names.push(j.lesser_affinity.clone())
+    aff_names.push(j.moderate_affinity.clone())
+    if j.greater_affinity != "" { aff_names.push(j.greater_affinity.clone()) }
+
+    for raw_name in aff_names {
+        let key = sebbuild.poe_types.norm_key(raw_name)
+        match affinities.lookup_str(key) {
+            .Some(spec) => {
+                let cnt = match tag_counts.lookup_str(spec.tag) {
+                    .Some(c) => c,
+                    .None => {
+                        let c = count_affinity_items(equipped_items, spec.tag)
+                        tag_counts.insert(spec.tag.clone(), c)
+                        c
+                    }
+                }
+                let n_bon = spec.bonuses.len().to_i32()
+                let n_active = if cnt < n_bon { cnt } else { n_bon }
+                for i in 0u64..n_active.to_u64() {
+                    let line = spec.bonuses[i].clone()
+                    active_lines.push(line.clone())
+                    let pd = parse_pale_sovereign_stat_line(line)
+                    if pd.parsed {
+                        for k in 0u64..pd.keys.len() {
+                            add_stat(mut stats, pd.keys[k], pd.vals[k])
+                        }
+                    } else {
+                        let td = parse_timeless_stat_line(line)
+                        if td.parsed && td.per_tribute_denom == 0i32 && td.min_tribute == 0i32 {
+                            for k in 0u64..td.keys.len() {
+                                add_stat(mut stats, td.keys[k], td.vals[k])
+                            }
+                        } else {
+                            unparsed.push(line)
+                        }
+                    }
+                }
+            }
+            .None => unparsed.push(raw_name.clone()),
+        }
+    }
+
+    PaleSovereignEvaluation {
+        tag_counts: tag_counts,
+        active_bonus_lines: active_lines,
+        stats: stats,
+        unparsed_bonus_lines: unparsed,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Flesh Crucible & Prism of Belief Direct Helpers
+// ---------------------------------------------------------------------------
+
+// Clamped multiplicative factor `1.0 - penalty_pct / 100.0` in `[0.0, 1.0]`.
+pub fn flesh_crucible_less_multiplier(penalty_pct: f64) -> f64 {
+    let m: f64 = 1.0 - penalty_pct / 100.0
+    if m < 0.0 {
+        0.0
+    } else if m > 1.0 {
+        1.0
+    } else {
+        m
+    }
+}
+
+priv fn mul_stat(mut m: std.Map<str, f64>, key: str, factor: f64) {
+    let prev: f64 = m.lookup_str(key) ?? 1.0
+    m.insert(key.clone(), prev * factor)
+}
+
+priv fn push_unique_str(mut out: Vec<str>, val: str) {
+    if val == "" { return }
+    for existing in out.view_of() {
+        if existing == val { return }
+    }
+    out.push(val.clone())
+}
+
+priv fn push_unique_i32(mut out: Vec<i32>, val: i32) {
+    for existing in out.view_of() {
+        if existing == val { return }
+    }
+    out.push(val)
+}
+
+priv fn add_skill_bonus(mut bonuses: Vec<(str, i32)>, skill: str, delta: i32) {
+    if skill == "" || delta == 0i32 { return }
+    for i in 0u64..bonuses.len() {
+        if bonuses[i].0 == skill {
+            let prev = bonuses[i].1
+            bonuses[i] = (bonuses[i].0.clone(), prev + delta)
+            return
+        }
+    }
+    bonuses.push((skill.clone(), delta))
+}
+
+priv fn apply_flesh_crucible_penalty(mut totals: std.Map<str, f64>, penalty_type: str, penalty_pct: f64) {
+    if penalty_type == "" || penalty_pct == 0.0 { return }
+    let mult: f64 = flesh_crucible_less_multiplier(penalty_pct)
+    if jewel_eq_norm_ci(penalty_type, "less_life") {
+        mul_stat(mut totals, "flesh_crucible_less_life", mult)
+    } else if jewel_eq_norm_ci(penalty_type, "less_mana") {
+        mul_stat(mut totals, "flesh_crucible_less_mana", mult)
+    } else if jewel_eq_norm_ci(penalty_type, "less_defences") {
+        mul_stat(mut totals, "flesh_crucible_less_defences", mult)
+    } else if jewel_eq_norm_ci(penalty_type, "less_ms") {
+        mul_stat(mut totals, "flesh_crucible_less_ms", mult)
+    } else if jewel_eq_norm_ci(penalty_type, "less_spirit") {
+        if penalty_pct > 0.0 {
+            add_stat(mut totals, "less_spirit", penalty_pct)
+        }
+    } else if jewel_eq_norm_ci(penalty_type, "less_damage") {
+        mul_stat(mut totals, "flesh_crucible_less_damage", mult)
+    }
+}
+
+// Extract normalized skill name -> total `+level` bonus from valid `.PrismOfBelief` jewels.
+// Excludes `"solar orb"` and unknown skill names per `Prism_of_Belief.txt` 0.5.0.
+pub fn extract_prism_skill_bonuses(jewels: [sebbuild.poe_types.JewelRecord]) -> std.Map<str, i32> {
+    let out = std.Map.new<str, i32>()
+    for jr in jewels {
+        if jr.kind != .PrismOfBelief { continue }
+        if !is_prism_of_belief_valid_skill(jr.skill_name) { continue }
+        if jr.level_bonus == 0i32 { continue }
+        let sk = sebbuild.poe_types.norm_key(jr.skill_name)
+        let prev: i32 = out.lookup_str(sk) ?? 0i32
+        out.insert(sk, prev + jr.level_bonus)
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Unified Loadout Evaluator (All 16 Jewel Kinds -> StatDelta / StatBlock)
+// ---------------------------------------------------------------------------
+
+pub fn aggregate_jewel_loadout_detailed(
+    jewels: [Jewel],
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    geom: PassiveTreeGeometry,
+    td_opt: Option<TimelessData>,
+    equipped_items: [AffinityItem],
+    affinities: std.Map<str, PaleSovereignAffinitySpec>,
+    node_stats: std.Map<i32, Vec<(str, f64)>>,
+    amulet_anoint: str,
+    baryanic_leylines: bool,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> JewelLoadoutEvalResult {
+    let totals = std.Map.new<str, f64>()
+    let granted_keystones = Vec.new<str>()
+    let suppressed_node_ids = Vec.new<i32>()
+    let conquered_keystone_ids = Vec.new<i32>()
+    let skill_bonuses = Vec.new<(str, i32)>()
+    let adorned_mult = evaluate_the_adorned_multiplier(jewels)
+    let adorned_rare_mult = evaluate_the_adorned_rare_multiplier(jewels)
+
+    let gs_res = evaluate_grand_spectrum(jewels)
+    if gs_res.1 {
+        for e in gs_res.0.entries() { add_stat(mut totals, e.0, e.1) }
+    }
+
+    for jw in jewels {
+        match jw {
+            .FromNothing(x) => {
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .ControlledMetamorphosis(x) => {
+                add_stat(mut totals, "all_ele_res", x.all_ele_res_penalty)
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .PrismOfBelief(x) => {
+                if is_prism_of_belief_valid_skill(x.skill_name) {
+                    let norm_sk = sebbuild.poe_types.norm_key(x.skill_name)
+                    let sk = "prism_skill_lv_${norm_sk}"
+                    add_stat(mut totals, sk, x.level_bonus.to_f64())
+                    add_skill_bonus(mut skill_bonuses, norm_sk, x.level_bonus)
+                }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .FleshCrucible(x) => {
+                let ks_name = x.keystone_name.trim()
+                if ks_name != "" {
+                    push_unique_str(mut granted_keystones, geom.canonical_keystone_name(ks_name))
+                }
+                apply_flesh_crucible_penalty(mut totals, x.penalty_type, x.penalty_pct)
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .Megalomaniac(x) => {
+                let ev = evaluate_megalomaniac(x, allocated_mask, geom, amulet_anoint, node_stats)
+                for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .AgainstTheDarkness(x) => {
+                let ev = evaluate_against_the_darkness(x, allocated_mask, geom, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+                for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .HeartOfTheWell(x) => {
+                let st = evaluate_heart_of_the_well(x)
+                for e in st.entries() { add_stat(mut totals, e.0, e.1) }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .GrandSpectrum(x) => {
+                // Count-scaled totals already added above; apply corrupt implicit only.
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .TheAdorned(x) => {
+                let pen = evaluate_the_adorned_cultivated_penalty(x)
+                for e in pen.entries() { add_stat(mut totals, e.0, e.1) }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .HeroicTragedy(x) => {
+                match td_opt {
+                    .Some(td) => {
+                        let ev = evaluate_heroic_tragedy(x, allocated_mask, geom, td, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+                        for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                        for e in ev.replaced_notables.entries() {
+                            push_unique_i32(mut suppressed_node_ids, e.0)
+                        }
+                        for ks_nid in geom.mask_to_raw_ids(ev.keystone_mask) {
+                            push_unique_i32(mut suppressed_node_ids, ks_nid)
+                            push_unique_i32(mut conquered_keystone_ids, ks_nid)
+                        }
+                        if ev.converted_keystone != "" {
+                            push_unique_str(mut granted_keystones, ev.converted_keystone)
+                        }
+                    }
+                    .None => {}
+                }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .UndyingHate(x) => {
+                match td_opt {
+                    .Some(td) => {
+                        let ev = evaluate_undying_hate(x, allocated_mask, geom, td, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
+                        for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                        // LegionPassives.lua:1785-1789,10477-10498 and PassiveSpec.lua:2014-2020:
+                        // Abyssal small nodes become +5 Tribute. Attribute nodes keep
+                        // their original effect and add +3. Both feed seed_res above.
+                        for nid in geom.mask_to_raw_ids(ev.small_mask) {
+                            push_unique_i32(mut suppressed_node_ids, nid)
+                        }
+                        for e in ev.replaced_notables.entries() {
+                            push_unique_i32(mut suppressed_node_ids, e.0)
+                        }
+                        for e in ev.override_placements.entries() {
+                            push_unique_i32(mut suppressed_node_ids, e.0)
+                        }
+                        for ks_nid in geom.mask_to_raw_ids(ev.keystone_mask) {
+                            push_unique_i32(mut suppressed_node_ids, ks_nid)
+                            push_unique_i32(mut conquered_keystone_ids, ks_nid)
+                        }
+                        if ev.converted_keystone != "" {
+                            push_unique_str(mut granted_keystones, ev.converted_keystone)
+                        }
+                    }
+                    .None => {}
+                }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .Voices(x) => {
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .SplitPersonality(x) => {
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .PaleSovereignsDemand(x) => {
+                if equipped_items.len() > 0u64 {
+                    let ev = evaluate_pale_sovereigns_demand(x, equipped_items, affinities)
+                    for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, 1.0)
+            }
+            .TimeLost(x) => {
+                // W08 FIX: Corrupted Time-Lost jewels receive The Adorned scaling on grants & numeric corrupt implicits
+                // (NEVER on Potency/Supremacy effect mods, and NEVER on boolean corrupt implicits!).
+                let mult: f64 = if is_sinister_socket_id_const(x.socket_nid) || geom.is_sinister_jewel_socket(x.socket_nid) {
+                    1.0
+                } else if is_corrupted_magic_time_lost(x) {
+                    adorned_mult
+                } else if is_corrupted_rare_time_lost(x) {
+                    adorned_rare_mult
+                } else {
+                    1.0
+                }
+                let ev = evaluate_time_lost_effects(
+                    x, allocated_mask, geom, baryanic_leylines,
+                    asc_id, unlocked_req_mask, has_eligible, eligible_mask,
+                    mult, node_stats,
+                )
+                for e in ev.total_stats.entries() { add_stat(mut totals, e.0, e.1) }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, mult)
+            }
+            .StandardRare(x) => {
+                let mult: f64 = if is_sinister_socket_id_const(x.socket_nid) || geom.is_sinister_jewel_socket(x.socket_nid) {
+                    1.0
+                } else if is_corrupted_magic_rare_jewel(x) {
+                    adorned_mult
+                } else if is_corrupted_rare_jewel(x) {
+                    adorned_rare_mult
+                } else {
+                    1.0
+                }
+                for m in x.mods {
+                    let ck = canonical_rare_jewel_stat_key(m.stat_key)
+                    add_stat(mut totals, ck, scaled_line(m.value, mult))
+                }
+                apply_corrupt_implicit(mut totals, x.corrupt_implicit, mult)
+            }
+        }
+    }
+
+    suppressed_node_ids.sort_by_key({ x => x })
+    conquered_keystone_ids.sort_by_key({ x => x })
+    let eval_out = stat_map_to_eval_output(totals)
+    let granted_keystone_names = granted_keystones.clone()
+    JewelLoadoutEvalResult {
+        output: JewelEvalOutput {
+            stats: eval_out.stats,
+            deltas: eval_out.deltas,
+            unmapped_stats: eval_out.unmapped_stats,
+            granted_keystones: granted_keystones,
+            skill_level_bonuses: skill_bonuses,
+        },
+        suppressed_node_ids: suppressed_node_ids,
+        granted_keystone_names: granted_keystone_names,
+        conquered_keystone_ids: conquered_keystone_ids,
+    }
+}
+
+pub fn aggregate_jewel_loadout_stats(
+    jewels: [Jewel],
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    geom: PassiveTreeGeometry,
+    td_opt: Option<TimelessData>,
+    equipped_items: [AffinityItem],
+    affinities: std.Map<str, PaleSovereignAffinitySpec>,
+    node_stats: std.Map<i32, Vec<(str, f64)>>,
+    amulet_anoint: str,
+    baryanic_leylines: bool,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> JewelEvalOutput {
+    aggregate_jewel_loadout_detailed(
+        jewels,
+        allocated_mask,
+        geom,
+        td_opt,
+        equipped_items,
+        affinities,
+        node_stats,
+        amulet_anoint,
+        baryanic_leylines,
+        asc_id,
+        unlocked_req_mask,
+        has_eligible,
+        eligible_mask,
+    ).output
+}

@@ -1,0 +1,1720 @@
+{
+ "source": "PathOfBuilding-PoE2 0.28.0 generated Data/ModBloodmarked.lua; poe2db.tw/us/Bloodmarks",
+ "price_source": "Currency Exchange values on poe2db.tw/us/Bloodvial_of_Komaki, _Eldra, _Rithva and _Sevira, 2027-01-02",
+ "vial_prices_div": {
+  "Bloodvial of Komaki": 1.08,
+  "Bloodvial of Eldra": 1.37,
+  "Bloodvial of Rithva": 0.0552,
+  "Bloodvial of Sevira": 0.2532
+ },
+ "bloodforged_mods": [
+  {
+   "id": "ConquerorsTrapExtractAdditionalImpale1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ImpaleSurpassingChanceExtraction",
+   "weight_key": [
+    "trap",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(25-40)% Surpassing chance to extract an additional Impale"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsMarakethRingWindSkillLevel1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GlobalIncreaseWindSkillGemLevel",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+1 to Level of all Wind Skill Gems"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsMarakethRingEnemyStormElementalResistance1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "EnemyElementalResistanceInStorms",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Enemies in your Storms have -(25-15)% to all Elemental Resistances"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsMarakethRingSkillSpeedInStorm1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "SkillSpeedWhileInYourStorms",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-12)% increased Skill Speed while in Storm Skills you use yourself"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsMarakethRingBreakArmourOnStun1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ArmourBreakOnStun",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Break (10-25)% of Armour on Heavy Stunning an Enemy"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsMarakethRingReservationEfficiency1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ReservationEfficiency",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(5-10)% increased Reservation Efficiency of Skills"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletUnleash1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsUnleash",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Unleash"
+   ],
+   "vials": [
+    "Bloodvial of Rithva",
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletImpurty1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsImpurity",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Impurity"
+   ],
+   "vials": [
+    "Bloodvial of Rithva",
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletSpellslinger1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsSpellslinger",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Spellslinger"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletSigilOfPower1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsSigilOfPower",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Sigil of Power"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletBloodGroundBoost1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "VorticesCanBeBoostedByBloodGround",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Skills which can be boosted by Elemental Ground Surfaces can",
+    "also be Boosted by Blood Ground"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletOpeningStrikeLeech1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "OpeningStrikeLifeLeech",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Opening Blows Leech 30% of Physical Attack Damage as Life"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletBlindOnWarcry1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "BlindOnWarcry",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Warcries inflict Blind"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletGainDarknessChaosSkills1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GainDarknessOnHitWithChaosSkills",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Gain 1 Darkness on Hit with Chaos Skills"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsAmuletWarcrySkillLevels1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GlobalIncreaseWarcrySkillGemLevel",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(2-3) to Level of all Warcry Skill Gems"
+   ],
+   "vials": [
+    "Bloodvial of Rithva"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsHelmetVampireShrines1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ShrinesBecomeVampireShrines",
+   "weight_key": [
+    "helmet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Shrine Buffs you gain become Vampiric Shrine Buffs"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsHelmetReducedCurseDuration1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "CurseDuration",
+   "weight_key": [
+    "helmet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Curse Skills have (-50-30)% reduced Skill Effect Duration"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsHelmetGainGloryOnWarcry1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GloryOnWarcry",
+   "weight_key": [
+    "helmet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Skills generate (3-5) Glory when you Warcry"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsShieldFociAdditionalTotem1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "AdditionalTotems",
+   "weight_key": [
+    "shield",
+    "focus",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "+1 to maximum number of Summoned Totems"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsShieldFociCooldownRecovery1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GlobalCooldownRecovery",
+   "weight_key": [
+    "shield",
+    "focus",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "(20-30)% increased Cooldown Recovery Rate"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsShieldMaxBlock1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "MaximumBlockChance",
+   "weight_key": [
+    "shield",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(2-4)% to maximum Block chance"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsShieldFociReducedCritDamageTaken1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "EnemyCriticalMultiplier",
+   "weight_key": [
+    "shield",
+    "focus",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Hits against you have (75-100)% reduced Critical Damage Bonus"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsDaggerEngulfInDarknessChaosSkills1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "EngulfInDarknessOnHitWithChaosSkills",
+   "weight_key": [
+    "dagger",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Engulf In Darkness on Hit with Chaos Skills"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsDaggerAmbushingCorruptedBlood1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "CorruptedBloodFromAmbushGlobal",
+   "weight_key": [
+    "dagger",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Ambushing Hits inflict Corrupted Blood equal to (30-50)% of Damage"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsSwordVampiricSandDisks1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "VampiricSandDisks",
+   "weight_key": [
+    "one_hand_weapon",
+    "sword",
+    "default"
+   ],
+   "weight_val": [
+    0,
+    1,
+    0
+   ],
+   "lines": [
+    "Your Sand Disks are Vampiric",
+    "Trigger Blood Pool when your Sand Disks expire"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsSpearCorruptedBlood1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "LocalPhysicalDamageInflictsCorruptedBlood",
+   "weight_key": [
+    "spear",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Inflicts Corrupted Blood equal to (25-35)% of Physical Hit Damage"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsCasterPhysicalSpellsInflictBleed1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "PhysicalSpellsInflictBleed",
+   "weight_key": [
+    "wand",
+    "staff",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Physical Spell Hits inflict Bleeding"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsTalismanAllFormsLunarBlessing1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "TalismanAllFormsLunarBlessing",
+   "weight_key": [
+    "talisman",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Lunar Blessing remains active in Bear and Wyvern Forms"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsTalismanAllFormsWalkingCalamity1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "TalismanAllFormsWalkingCalamity",
+   "weight_key": [
+    "talisman",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Walking Calamity remains active in Werewolf and Wyvern Forms"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsMeleeStrikesSplash1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "MeleeSplash",
+   "weight_key": [
+    "mace",
+    "talisman",
+    "sword",
+    "spear",
+    "warstaff",
+    "dagger"
+   ],
+   "weight_val": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Strikes deal Splash Damage"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsMaceSlamsInflictImpales1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "LocalSlamsInflictImpales",
+   "weight_key": [
+    "mace",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Impales (1-2) time on Hit with Slam Skills"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsCrossbowMergingProjectiles1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "MergingDoubleProjectiles",
+   "weight_key": [
+    "crossbow",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(15-25)% chance to double Projectiles of Merging Skills"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsCrossbowLastBoltBleeds1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "CrossbowLastBoltBleeds",
+   "weight_key": [
+    "crossbow",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "The final bolt of Crossbow Attacks inflicts Bleeding on Hit"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBowPoisonOnHit1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ChanceToPoisonWithAttacks",
+   "weight_key": [
+    "bow",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Always Poison on Hit with Attacks"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBowNaturesArchonOnOvergrow1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ChanceToGainNaturesArchon",
+   "weight_key": [
+    "bow",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(20-30)% chance to gain Nature's Archon when your Plants Overgrow"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBowAttacksRepeat1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "AttackRepeatChance",
+   "weight_key": [
+    "bow",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Repeatable Attacks have (15-25)% chance to Repeat an additional time"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsQuarterstaffFreezeConsumption1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "AdditionalFreezeConsumption",
+   "weight_key": [
+    "warstaff",
+    "trap",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Freeze you inflict can be Consumed +1 times before being removed"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsQuarterstaffDazeOnHitChance1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "DazeBuildup",
+   "weight_key": [
+    "warstaff",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-20)% chance to Daze on Hit"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBodyArmourWitheringPresence1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsWitheringPresence",
+   "weight_key": [
+    "body_armour",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Withering Presence"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBodyArmourHeartOfIce1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsHeartOfIce",
+   "weight_key": [
+    "body_armour",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Heart of Ice"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBodyArmourImmuneToCorruptedBlood1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "CorruptedBloodImmunity",
+   "weight_key": [
+    "body_armour",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Corrupted Blood cannot be inflicted on you"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBodyArmourAvoidArmourBreak1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ArmourBreakTaken",
+   "weight_key": [
+    "shield",
+    "focus",
+    "helmet",
+    "gloves",
+    "boots",
+    "str_dex_int_armour",
+    "str_int_armour",
+    "str_dex_armour",
+    "str_armour",
+    "default"
+   ],
+   "weight_val": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "100% reduced Armour Break taken"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBodyArmourDexAppliesToEle1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "AssassinCoinSustainablePractices",
+   "weight_key": [
+    "shield",
+    "focus",
+    "helmet",
+    "gloves",
+    "boots",
+    "str_dex_int_armour",
+    "dex_int_armour",
+    "str_dex_armour",
+    "dex_armour",
+    "default"
+   ],
+   "weight_val": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "(10-15)% of Evasion Rating also grants Elemental Damage reduction"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBodyArmourManaRecoupFromEle1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ElementalDamageRecoupedAsMana",
+   "weight_key": [
+    "shield",
+    "focus",
+    "helmet",
+    "gloves",
+    "boots",
+    "str_dex_int_armour",
+    "dex_int_armour",
+    "str_int_armour",
+    "int_armour",
+    "default"
+   ],
+   "weight_val": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "(15-20)% of Elemental Damage taken Recouped as Life"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBodyArmourGainLifeAsEnergyShield1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "MaximumEnergyShieldAsPercentageOfLife",
+   "weight_key": [
+    "body_armour",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Gain (5-10)% of maximum Life as Extra maximum Energy Shield"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGlovesPinConsumption1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "PinConsumptionVsRareAndUnique",
+   "weight_key": [
+    "gloves",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Pinned you inflict on Rare or Unique targets can be Consumed +1 time before being removed"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGlovesCriticalCullingStrike1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "CullingStrikeOnCriticalHit",
+   "weight_key": [
+    "gloves",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Critical Strikes have Culling Strike"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGlovesApplyHauntedOnBlind1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ApplyHauntedOnBlind",
+   "weight_key": [
+    "gloves",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Inflict Haunted for 6 seconds on Blinding an enemy"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGlovesBlindEffect1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "BlindEffect",
+   "weight_key": [
+    "gloves",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(40-50)% increased Blind Effect"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBootsDecompose1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsDecompose",
+   "weight_key": [
+    "boots",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Decompose"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBootsImmuneToChill1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ImmuneToChill",
+   "weight_key": [
+    "boots",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Immune to Chill"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBootsImmuneToFreeze1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "CannotBeFrozen",
+   "weight_key": [
+    "boots",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Cannot be Frozen"
+   ],
+   "vials": [
+    "Bloodvial of Eldra"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsSceptrePuppetMasterEffect1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "PuppeteerEffect",
+   "weight_key": [
+    "sceptre",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(20-30)% increased Effect of Puppet Master"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsSceptreAlliesGainRage1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "AlliesGainRage",
+   "weight_key": [
+    "sceptre",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Allies in your Presence Regenerate 3 Rage per second if you have gained Rage Recently"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBeltPurityOfFire1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsPurityOfFire",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Purity of Fire"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBeltPurityOfIce1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsPurityOfice",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Purity of Ice"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBeltPurityOfLightning1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "ConquerorsPurityOfLightning",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Grants Skill: Purity of Lightning"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBeltLeftRingEffect1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "IncreasedLeftRingBonuses",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(15-20)% increased bonuses gained from left Equipped Ring"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBeltRightRingEffect1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "IncreasedRightRingBonuses",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(15-20)% increased bonuses gained from right Equipped Ring"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBeltMagebloodLegacy1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "UniqueMagesLegacy01",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Legacy of (1-14)"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBeltGrantsTriggerBloodNovaOnUsingLifeFlask1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerBloodNovaOnUsingLifeFlask",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Blood Nova when you use a Life Flask"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsBeltAdditionalCharmSlot1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GlobalAdditionalCharm",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+1 Charm Slot"
+   ],
+   "vials": [
+    "Bloodvial of Sevira"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsTriggerToxicPustuleOnPoison1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerToxicPustuleOnPoison",
+   "weight_key": [
+    "dagger",
+    "bow",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Toxic Pustule when you Poison an enemy"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsTriggerFleshChunksOnKill1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerFleshChunksOnKill",
+   "weight_key": [
+    "sword",
+    "talisman",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Flesh Chunks on kill"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsTriggerImpalingBladeOnHeavyStun1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerImpalingBladeOnHeavyStun",
+   "weight_key": [
+    "dagger",
+    "sword",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Impaling Blade when you Heavy Stun an enemy"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsTriggerIceFragmentsOnHitVsFrozenEnemy1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerIceFragmentsOnHitVsFrozenEnemy",
+   "weight_key": [
+    "spear",
+    "crossbow",
+    "warstaff",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Ice Fragments when you Hit a Frozen enemy"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsTriggerElementalDischargeOnConsumeIgnite1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerElementalDischargeOnConsumeIgnite",
+   "weight_key": [
+    "wand",
+    "staff",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Elemental Discharge when you Consume Ignite"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsTriggerBoneShrapnelOnPin1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerBoneShrapnelOnPin",
+   "weight_key": [
+    "wand",
+    "staff",
+    "default"
+   ],
+   "weight_val": [
+    0,
+    0,
+    0
+   ],
+   "lines": [
+    "Trigger Bone Shrapnel when Pinning an enemy"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsTriggerAcceleratedGrowthOnDrench1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerAcceleratedGrowthOnDrench",
+   "weight_key": [
+    "staff",
+    "wand",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Accelerated Growth when you Drench an enemy"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsSpendPowerChargeToTriggerMoonbeamOnHit1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsSpendPowerChargeToTriggerMoonbeamOnHit",
+   "weight_key": [
+    "warstaff",
+    "spear",
+    "talisman",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Spend a Power Charge if able when you Hit an enemy to Trigger Moonbeams"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsSpendEnduranceChargeToTriggerCraterOnSlamLanding1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsSpendEnduranceChargeToTriggerCraterOnSlamLanding",
+   "weight_key": [
+    "mace",
+    "talisman",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Spend an Endurance Charge if able when you Slam to Trigger Crater"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsSpendFrenzyChargeToTriggerBuriedBladeOnHit1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsSpendFrenzyChargeToTriggerBuriedBladeOnHit",
+   "weight_key": [
+    "sword",
+    "dagger",
+    "spear",
+    "default"
+   ],
+   "weight_val": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "lines": [
+    "Spend a Frenzy Charge if able when Hitting an enemy to Trigger Buried Blade"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "ConquerorsGrantsTriggerSkitteringStoneOnSlam1",
+   "affix": "Suffix",
+   "name": "of Blood",
+   "level": 65,
+   "group": "GrantsTriggerSkitteringStoneOnSlam",
+   "weight_key": [
+    "mace",
+    "talisman",
+    "warstaff",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    1,
+    1,
+    0
+   ],
+   "lines": [
+    "Trigger Skittering Stone on Slam"
+   ],
+   "vials": [
+    "Bloodvial of Komaki"
+   ],
+   "spawnable": true
+  }
+ ]
+}

@@ -1,0 +1,59 @@
+// Which charges a gem gives or uses. The datamined skill types say that a skill generates
+// charges but not which kind, so the kinds are written down here, once for every user.
+namespace sebbuild.poe_mechanics
+
+pub fn gives_frenzy(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "rending dash" | "combat frenzy" | "sniper's mark" | "engage" | "disengage" | "blood rage"
+        | "cull the weak" | "mist raven" => true,
+        _ => false,
+    }
+}
+
+pub fn gives_endurance(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "boneshatter" | "magma barrier" => true,
+        _ => false,
+    }
+}
+
+pub fn support_gives_endurance(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "enduring impact i" | "enduring impact ii" | "perfected endurance" | "armour break"
+        | "armour break ii" | "armour break iii" | "break endurance" => true,
+        _ => false,
+    }
+}
+
+pub fn profits_from_frenzy(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "barrage" | "bloodied blade" | "charge regulation" | "echoing strikes" | "eviscerate"
+        | "explosive spear" | "glacial lance" | "gladiator's prowess" | "lightning spear"
+        | "rain of arrows" | "sand scour" | "slicing winds" | "spear throw" | "spiral volley"
+        | "storm lance" | "whirlwind lance" | "wind serpent's fury" => true,
+        _ => false,
+    }
+}
+
+pub fn support_profits_from_frenzy(name: str) -> bool {
+    match sebbuild.poe_types.norm_key(name) {
+        "ferocity" | "quench" | "lunar bombardment" => true,
+        _ => false,
+    }
+}
+
+pub fn passive_profits_from_frenzy(raw_id: i32) -> bool {
+    raw_id == 24753i32 // Combat Prowess
+        || raw_id == 10201i32 // Short Temper
+        || raw_id == 34543i32 // The Frenzied Bear
+        || raw_id == 40270i32 // Frenetic
+        || raw_id == 53835i32 // Lunaris' Despair
+        || raw_id == 29530i32 // Solaris' Wrath
+        || raw_id == 24344i32 // Viridi's Will
+        || raw_id == 23508i32 // Thrilling Chase
+        || raw_id == 27078i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 35604i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 11472i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 19880i32 // Damage if Consumed Frenzy Charge
+        || raw_id == 59390i32 // Damage if Consumed Frenzy Charge
+}

@@ -1,0 +1,4181 @@
+{
+ "source": "PathOfBuilding-PoE2 0.28.0 generated Data/ModVeiled.lua and Data/ModItem.lua; poe2db.tw/us/The_Genesis_Tree",
+ "otherworldly_mods": [
+  {
+   "id": "GenesisTreeAmuletColdDamageAsPortionOfDamage",
+   "affix": "Prefix",
+   "name": "Tul's",
+   "level": 1,
+   "group": "ColdDamageAsPortionOfDamage",
+   "tag": "amulet",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Gain (10-20)% of Physical Damage as Extra Cold Damage"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeAmuletAnaemiaOnHit",
+   "affix": "Prefix",
+   "name": "Uul-Netol's",
+   "level": 1,
+   "group": "AnaemiaOnHit",
+   "tag": "amulet",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Inflict Anaemia on Hit, increasing additional Life Loss from Corrupted Blood by (2-3)%"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeFireSpellBaseCriticalChance",
+   "affix": "Suffix",
+   "name": "of Xoph",
+   "level": 1,
+   "group": "FireSpellBaseCriticalChance",
+   "tag": "amulet",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(4-5)% to Fire Spell Critical Hit Chance"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeAdditionalMaximumSeals",
+   "affix": "Suffix",
+   "name": "of Esh",
+   "level": 1,
+   "group": "AdditionalMaximumSeals",
+   "tag": "amulet",
+   "weight_key": [
+    "amulet",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Sealed Skills have +1 to maximum Seals"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltMinionAdditionalProjectileChance",
+   "affix": "Suffix",
+   "name": "of Scattering",
+   "level": 1,
+   "group": "MinionAdditionalProjectileChance",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have +(50-100)% Surpassing chance to fire an additional Projectile"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingMaximumElementalInfusion",
+   "affix": "Suffix",
+   "name": "of Amplification",
+   "level": 1,
+   "group": "MaximumElementalInfusion",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+1 to maximum number of Elemental Infusions"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltSealGainFrequency",
+   "affix": "Suffix",
+   "name": "of Expectation",
+   "level": 1,
+   "group": "SealGainFrequency",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Sealed Skills have (21-35)% increased Seal gain frequency"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingOfferingEffect",
+   "affix": "Prefix",
+   "name": "Dedicated",
+   "level": 1,
+   "group": "OfferingEffect",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Offering Skills have (23-30)% increased Buff effect"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingTemporaryMinionLimit",
+   "affix": "Suffix",
+   "name": "of Multitudes",
+   "level": 1,
+   "group": "TemporaryMinionLimit",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Temporary Minion Skills have +1 to Limit of Minions summoned"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingMinionArmourBreak",
+   "affix": "Prefix",
+   "name": "Scratching",
+   "level": 1,
+   "group": "MinionArmourBreak",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions Break Armour equal to (2-4)% of Physical damage dealt"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingMinionAilmentMagnitude",
+   "affix": "Prefix",
+   "name": "Contaminating",
+   "level": 1,
+   "group": "MinionDamagingAilments",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (35-45)% increased Magnitude of Damaging Ailments"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingCommandSkillSpeed",
+   "affix": "Suffix",
+   "name": "of Punctuality",
+   "level": 1,
+   "group": "MinionCommandSkillSpeed",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (20-30)% increased Skill Speed with Command Skills"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingMinionCooldownRecovery",
+   "affix": "Suffix",
+   "name": "of Invigoration",
+   "level": 1,
+   "group": "MinionCooldownRecoveryRate",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (21-29)% increased Cooldown Recovery Rate"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingMinionPuppetMaster",
+   "affix": "Suffix",
+   "name": "of the Cabal",
+   "level": 1,
+   "group": "MinionGainPuppetMasterOnCommand",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(40-50)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingSpellDamageAsExtraLightning",
+   "affix": "Prefix",
+   "name": "Storm Chaser's",
+   "level": 1,
+   "group": "SpellDamageGainedAsLightning",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Gain (8-12)% of Damage as Extra Lightning Damage with Spells"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingSpellDamageAsExtraFire",
+   "affix": "Prefix",
+   "name": "Fire Breather's",
+   "level": 1,
+   "group": "SpellDamageGainedAsFire",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Gain (8-12)% of Damage as Extra Fire Damage with Spells"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingSpellDamageAsExtraCold",
+   "affix": "Prefix",
+   "name": "Tempest Rider's",
+   "level": 1,
+   "group": "SpellDamageGainedAsCold",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Gain (8-12)% of Damage as Extra Cold Damage with Spells"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingSpellDamageAsExtraChaos",
+   "affix": "Prefix",
+   "name": "Soul Stealer's",
+   "level": 1,
+   "group": "SpellDamageGainedAsChaos",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spells Gain (8-12)% of Damage as extra Chaos Damage"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingDamageTakenFromManaBeforeLife",
+   "affix": "Prefix",
+   "name": "Burdensome",
+   "level": 1,
+   "group": "DamageRemovedFromManaBeforeLife",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(8-12)% of Damage is taken from Mana before Life"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingExposureEffect",
+   "affix": "Suffix",
+   "name": "of Drenching",
+   "level": 1,
+   "group": "ElementalExposureEffect",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(25-35)% increased Exposure Effect"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingMaximumInvocationEnergy",
+   "affix": "Suffix",
+   "name": "of Vastness",
+   "level": 1,
+   "group": "InvocationMaximumEnergy",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Invocated skills have (25-35)% increased Maximum Energy"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeRingSpellImpaleEffect",
+   "affix": "Suffix",
+   "name": "of Lancing",
+   "level": 1,
+   "group": "SpellImpaleEffect",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(20-30)% increased Magnitude of Impales inflicted with Spells"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltFireDamageIfFireInfusionCollectedLast8Seconds",
+   "affix": "Prefix",
+   "name": "Erupting",
+   "level": 1,
+   "group": "FireDamageIfFireInfusionCollectedLast8Seconds",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(41-59)% increased Fire Damage if you've collected a Fire Infusion in the past 8 seconds"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltLightningDamageIfLightningInfusionCollectedLast8Seconds",
+   "affix": "Prefix",
+   "name": "Energising",
+   "level": 1,
+   "group": "LightningDamageIfLightningInfusionCollectedLast8Seconds",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(41-59)% increased Lightning Damage if you've collected a Lightning Infusion in the past 8 seconds"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltColdDamageIfColdInfusionCollectedLast8Seconds",
+   "affix": "Prefix",
+   "name": "Glacial",
+   "level": 1,
+   "group": "ColdDamageIfColdInfusionCollectedLast8Seconds",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(41-59)% increased Cold Damage if you've collected a Cold Infusion in the past 8 seconds"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltArchonEffect",
+   "affix": "Prefix",
+   "name": "Unshackling",
+   "level": 1,
+   "group": "ArchonEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(20-39)% increased effect of Archon Buffs on you"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltChanceToNotConsumeInfusionIfLostArchonPast6Seconds",
+   "affix": "Suffix",
+   "name": "of Reverberation",
+   "level": 1,
+   "group": "ChanceToNotConsumeInfusionIfLostArchonPast6Seconds",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Skills have (40-50)% chance to not remove Elemental Infusions but still count as consuming them if you've lost an Archon Buff in the past 6 seconds"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltSpellElementalAilmentMagnitude",
+   "affix": "Suffix",
+   "name": "of Imbuing",
+   "level": 1,
+   "group": "SpellElementalAilmentMagnitude",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(30-40)% increased Magnitude of Elemental Ailments you inflict with Spells"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltArchonDuration",
+   "affix": "Suffix",
+   "name": "of Exertion",
+   "level": 1,
+   "group": "ArchonDuration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(40-50)% increased Archon Buff duration"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltArchonUndeathOnOfferingUse",
+   "affix": "Suffix",
+   "name": "of Unending",
+   "level": 1,
+   "group": "ArchonUndeathOnOfferingUse",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(35-50)% chance to gain Archon of Undeath when you create an Offering"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltMinionDamagePerDifferentCommandSkillUsedLast15Seconds",
+   "affix": "Prefix",
+   "name": "Instructor's",
+   "level": 1,
+   "group": "MinionDamagePerDifferentCommandSkillUsedLast15Seconds",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(7-12)% increased Minion Damage per different Command Skill used in the past 15 seconds"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltMinionsGiganticRevivedRecently",
+   "affix": "Prefix",
+   "name": "Monstrous",
+   "level": 1,
+   "group": "MinionsGiganticRevivedRecently",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Your Minions are Gigantic if they have Revived Recently"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltDamageRemovedFromSpectres",
+   "affix": "Prefix",
+   "name": "Underling's",
+   "level": 1,
+   "group": "DamageRemovedFromSpectres",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "5% of Damage from Hits is taken from your Spectres' Life before you"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltMinionReservationEfficiency",
+   "affix": "Suffix",
+   "name": "of Coherence",
+   "level": 1,
+   "group": "MinionReservationEfficiency",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(7-10)% increased Reservation Efficiency of Minion Skills"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltMinionMeleeSplash",
+   "affix": "Suffix",
+   "name": "of Ravaging",
+   "level": 1,
+   "group": "MinionMeleeSplash",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions' Strikes have Melee Splash"
+   ],
+   "spawnable": true
+  },
+  {
+   "id": "GenesisTreeBeltMinionDuration",
+   "affix": "Suffix",
+   "name": "of Binding",
+   "level": 1,
+   "group": "MinionDuration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(35-49)% increased Minion Duration"
+   ],
+   "spawnable": true
+  }
+ ],
+ "birthed_mods": [
+  {
+   "id": "IncreasedEnergyShield1",
+   "affix": "Prefix",
+   "name": "Shining",
+   "level": 1,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(8-14) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 10
+  },
+  {
+   "id": "IncreasedEnergyShield2",
+   "affix": "Prefix",
+   "name": "Glimmering",
+   "level": 11,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(15-20) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 9
+  },
+  {
+   "id": "IncreasedEnergyShield3",
+   "affix": "Prefix",
+   "name": "Glittering",
+   "level": 16,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(21-24) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 8
+  },
+  {
+   "id": "IncreasedEnergyShield4",
+   "affix": "Prefix",
+   "name": "Glowing",
+   "level": 25,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(25-33) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 7
+  },
+  {
+   "id": "IncreasedEnergyShield5",
+   "affix": "Prefix",
+   "name": "Radiating",
+   "level": 33,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(34-41) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 6
+  },
+  {
+   "id": "IncreasedEnergyShield6",
+   "affix": "Prefix",
+   "name": "Pulsing",
+   "level": 46,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(42-51) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "IncreasedEnergyShield7",
+   "affix": "Prefix",
+   "name": "Blazing",
+   "level": 54,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(52-61) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "IncreasedEnergyShield8",
+   "affix": "Prefix",
+   "name": "Dazzling",
+   "level": 65,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(62-70) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "IncreasedEnergyShield9",
+   "affix": "Prefix",
+   "name": "Scintillating",
+   "level": 70,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(71-79) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "IncreasedEnergyShield10",
+   "affix": "Prefix",
+   "name": "Incandescent",
+   "level": 80,
+   "group": "EnergyShield",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+(80-89) to maximum Energy Shield"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "ManaRegeneration1",
+   "affix": "Suffix",
+   "name": "of Excitement",
+   "level": 1,
+   "group": "ManaRegeneration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-19)% increased Mana Regeneration Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 6
+  },
+  {
+   "id": "ManaRegeneration2",
+   "affix": "Suffix",
+   "name": "of Joy",
+   "level": 18,
+   "group": "ManaRegeneration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(20-29)% increased Mana Regeneration Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "ManaRegeneration3",
+   "affix": "Suffix",
+   "name": "of Elation",
+   "level": 29,
+   "group": "ManaRegeneration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(30-39)% increased Mana Regeneration Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "ManaRegeneration4",
+   "affix": "Suffix",
+   "name": "of Bliss",
+   "level": 42,
+   "group": "ManaRegeneration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(40-49)% increased Mana Regeneration Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "ManaRegeneration5",
+   "affix": "Suffix",
+   "name": "of Euphoria",
+   "level": 55,
+   "group": "ManaRegeneration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(50-59)% increased Mana Regeneration Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "ManaRegeneration6",
+   "affix": "Suffix",
+   "name": "of Nirvana",
+   "level": 79,
+   "group": "ManaRegeneration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(60-69)% increased Mana Regeneration Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "MinionDamage1",
+   "affix": "Prefix",
+   "name": "Hustler's",
+   "level": 13,
+   "group": "MinionDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (7-9)% increased Damage"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 8
+  },
+  {
+   "id": "MinionDamage2",
+   "affix": "Prefix",
+   "name": "Conniver's",
+   "level": 26,
+   "group": "MinionDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (10-12)% increased Damage"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 7
+  },
+  {
+   "id": "MinionDamage3",
+   "affix": "Prefix",
+   "name": "Schemer's",
+   "level": 33,
+   "group": "MinionDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (13-15)% increased Damage"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 6
+  },
+  {
+   "id": "MinionDamage4",
+   "affix": "Prefix",
+   "name": "Plotter's",
+   "level": 46,
+   "group": "MinionDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (16-18)% increased Damage"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionDamage5",
+   "affix": "Prefix",
+   "name": "Conspirator's",
+   "level": 54,
+   "group": "MinionDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (19-21)% increased Damage"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionDamage6",
+   "affix": "Prefix",
+   "name": "Exploiter's",
+   "level": 65,
+   "group": "MinionDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (22-24)% increased Damage"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionDamage7",
+   "affix": "Prefix",
+   "name": "Manipulator's",
+   "level": 70,
+   "group": "MinionDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (25-27)% increased Damage"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionDamage8",
+   "affix": "Prefix",
+   "name": "Puppeteer's",
+   "level": 82,
+   "group": "MinionDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (28-31)% increased Damage"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionMovementSpeed1",
+   "affix": "Suffix",
+   "name": "of Persuasion",
+   "level": 27,
+   "group": "MinionMovementSpeed",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (5-7)% increased Movement Speed"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionMovementSpeed2",
+   "affix": "Suffix",
+   "name": "of Pressure",
+   "level": 48,
+   "group": "MinionMovementSpeed",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (8-10)% increased Movement Speed"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionMovementSpeed3",
+   "affix": "Suffix",
+   "name": "of Coercion",
+   "level": 68,
+   "group": "MinionMovementSpeed",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (11-13)% increased Movement Speed"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionMovementSpeed4",
+   "affix": "Suffix",
+   "name": "of Compulsion",
+   "level": 77,
+   "group": "MinionMovementSpeed",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (14-16)% increased Movement Speed"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionElementalResistance1",
+   "affix": "Suffix",
+   "name": "of Numbness",
+   "level": 22,
+   "group": "MinionElementalResistance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have +(7-9)% to all Elemental Resistances"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 6
+  },
+  {
+   "id": "MinionElementalResistance2",
+   "affix": "Suffix",
+   "name": "of Dullness",
+   "level": 38,
+   "group": "MinionElementalResistance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have +(10-12)% to all Elemental Resistances"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionElementalResistance3",
+   "affix": "Suffix",
+   "name": "of Desensitisation",
+   "level": 49,
+   "group": "MinionElementalResistance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have +(14-16)% to all Elemental Resistances"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionElementalResistance4",
+   "affix": "Suffix",
+   "name": "of Conditioning",
+   "level": 57,
+   "group": "MinionElementalResistance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have +(17-19)% to all Elemental Resistances"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionElementalResistance5",
+   "affix": "Suffix",
+   "name": "of Acclimatisation",
+   "level": 66,
+   "group": "MinionElementalResistance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have +(20-22)% to all Elemental Resistances"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionElementalResistance6",
+   "affix": "Suffix",
+   "name": "of Adaptation",
+   "level": 73,
+   "group": "MinionElementalResistance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have +(23-25)% to all Elemental Resistances"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionAttackSpeedAndCastSpeed1",
+   "affix": "Suffix",
+   "name": "of Guidance",
+   "level": 31,
+   "group": "MinionAttackSpeedAndCastSpeed",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (3-4)% increased Attack and Cast Speed"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionAttackSpeedAndCastSpeed2",
+   "affix": "Suffix",
+   "name": "of Direction",
+   "level": 53,
+   "group": "MinionAttackSpeedAndCastSpeed",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (5-6)% increased Attack and Cast Speed"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionAttackSpeedAndCastSpeed3",
+   "affix": "Suffix",
+   "name": "of Management",
+   "level": 69,
+   "group": "MinionAttackSpeedAndCastSpeed",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (7-8)% increased Attack and Cast Speed"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionAttackSpeedAndCastSpeed4",
+   "affix": "Suffix",
+   "name": "of Control",
+   "level": 80,
+   "group": "MinionAttackSpeedAndCastSpeed",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (9-10)% increased Attack and Cast Speed"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionCriticalStrikeChanceRing1",
+   "affix": "Suffix",
+   "name": "of Pricking",
+   "level": 18,
+   "group": "MinionCriticalStrikeChanceIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (5-12)% increased Critical Hit Chance"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 6
+  },
+  {
+   "id": "MinionCriticalStrikeChanceRing2",
+   "affix": "Suffix",
+   "name": "of Stinging",
+   "level": 32,
+   "group": "MinionCriticalStrikeChanceIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (13-20)% increased Critical Hit Chance"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionCriticalStrikeChanceRing3",
+   "affix": "Suffix",
+   "name": "of Gouging",
+   "level": 45,
+   "group": "MinionCriticalStrikeChanceIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (21-28)% increased Critical Hit Chance"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionCriticalStrikeChanceRing4",
+   "affix": "Suffix",
+   "name": "of Puncturing",
+   "level": 58,
+   "group": "MinionCriticalStrikeChanceIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (29-36)% increased Critical Hit Chance"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionCriticalStrikeChanceRing5",
+   "affix": "Suffix",
+   "name": "of Lacinating",
+   "level": 70,
+   "group": "MinionCriticalStrikeChanceIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (37-44)% increased Critical Hit Chance"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionCriticalStrikeChanceRing6",
+   "affix": "Suffix",
+   "name": "of Piercing",
+   "level": 81,
+   "group": "MinionCriticalStrikeChanceIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (45-52)% increased Critical Hit Chance"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionCriticalStrikeMultiplierRing1",
+   "affix": "Suffix",
+   "name": "of Quashing",
+   "level": 17,
+   "group": "MinionCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (6-10)% increased Critical Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 6
+  },
+  {
+   "id": "MinionCriticalStrikeMultiplierRing2",
+   "affix": "Suffix",
+   "name": "of Purging",
+   "level": 30,
+   "group": "MinionCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (11-15)% increased Critical Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionCriticalStrikeMultiplierRing3",
+   "affix": "Suffix",
+   "name": "of Elimination",
+   "level": 44,
+   "group": "MinionCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (16-20)% increased Critical Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionCriticalStrikeMultiplierRing4",
+   "affix": "Suffix",
+   "name": "of Devastation",
+   "level": 57,
+   "group": "MinionCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (21-25)% increased Critical Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionCriticalStrikeMultiplierRing5",
+   "affix": "Suffix",
+   "name": "of Eradication",
+   "level": 69,
+   "group": "MinionCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (26-30)% increased Critical Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionCriticalStrikeMultiplierRing6",
+   "affix": "Suffix",
+   "name": "of Extinction",
+   "level": 80,
+   "group": "MinionCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (31-35)% increased Critical Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionLifeRing1",
+   "affix": "Prefix",
+   "name": "Bearing",
+   "level": 18,
+   "group": "MinionLife",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (7-10)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 6
+  },
+  {
+   "id": "MinionLifeRing1",
+   "affix": "Prefix",
+   "name": "Bearing",
+   "level": 18,
+   "group": "MinionLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (7-10)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 6
+  },
+  {
+   "id": "MinionLifeRing2",
+   "affix": "Prefix",
+   "name": "Bracing",
+   "level": 29,
+   "group": "MinionLife",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (11-14)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionLifeRing2",
+   "affix": "Prefix",
+   "name": "Bracing",
+   "level": 29,
+   "group": "MinionLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (11-14)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionLifeRing3",
+   "affix": "Prefix",
+   "name": "Toughening",
+   "level": 41,
+   "group": "MinionLife",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (15-18)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionLifeRing3",
+   "affix": "Prefix",
+   "name": "Toughening",
+   "level": 41,
+   "group": "MinionLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (15-18)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionLifeRing4",
+   "affix": "Prefix",
+   "name": "Reinforcing",
+   "level": 52,
+   "group": "MinionLife",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (19-22)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionLifeRing4",
+   "affix": "Prefix",
+   "name": "Reinforcing",
+   "level": 52,
+   "group": "MinionLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (19-22)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionLifeRing5",
+   "affix": "Prefix",
+   "name": "Bolstering",
+   "level": 67,
+   "group": "MinionLife",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (23-26)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionLifeRing5",
+   "affix": "Prefix",
+   "name": "Bolstering",
+   "level": 67,
+   "group": "MinionLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (23-26)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionLifeRing6",
+   "affix": "Prefix",
+   "name": "Fortifying",
+   "level": 75,
+   "group": "MinionLife",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (27-30)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionLifeRing6",
+   "affix": "Prefix",
+   "name": "Fortifying",
+   "level": 75,
+   "group": "MinionLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (27-30)% increased maximum Life"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionReviveSpeed1",
+   "affix": "Prefix",
+   "name": "Stirring",
+   "level": 24,
+   "group": "MinionReviveSpeed",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions Revive (1-2)% faster"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionReviveSpeed2",
+   "affix": "Prefix",
+   "name": "Rousing",
+   "level": 45,
+   "group": "MinionReviveSpeed",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions Revive (3-5)% faster"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionReviveSpeed3",
+   "affix": "Prefix",
+   "name": "Waking",
+   "level": 63,
+   "group": "MinionReviveSpeed",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions Revive (7-9)% faster"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionReviveSpeed4",
+   "affix": "Prefix",
+   "name": "Restless",
+   "level": 76,
+   "group": "MinionReviveSpeed",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions Revive (10-12)% faster"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionCommandSkillDamage1",
+   "affix": "Prefix",
+   "name": "Guide's",
+   "level": 18,
+   "group": "MinionCommandSkillDamage",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (13-20)% increased Damage with Command Skills"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 6
+  },
+  {
+   "id": "MinionCommandSkillDamage2",
+   "affix": "Prefix",
+   "name": "Lookout's",
+   "level": 35,
+   "group": "MinionCommandSkillDamage",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (21-28)% increased Damage with Command Skills"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionCommandSkillDamage3",
+   "affix": "Prefix",
+   "name": "Watcher's",
+   "level": 44,
+   "group": "MinionCommandSkillDamage",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (29-36)% increased Damage with Command Skills"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionCommandSkillDamage4",
+   "affix": "Prefix",
+   "name": "Sentry's",
+   "level": 52,
+   "group": "MinionCommandSkillDamage",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (37-44)% increased Damage with Command Skills"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionCommandSkillDamage5",
+   "affix": "Prefix",
+   "name": "Shepherd's",
+   "level": 63,
+   "group": "MinionCommandSkillDamage",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (45-52)% increased Damage with Command Skills"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionCommandSkillDamage6",
+   "affix": "Prefix",
+   "name": "Custodian's",
+   "level": 81,
+   "group": "MinionCommandSkillDamage",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions deal (53-61)% increased Damage with Command Skills"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionGemLevelBelt1",
+   "affix": "Suffix",
+   "name": "of the Taskmaster",
+   "level": 36,
+   "group": "GlobalIncreaseMinionSpellSkillGemLevel",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+1 to Level of all Minion Skills"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionGemLevelBelt2",
+   "affix": "Suffix",
+   "name": "of the Despot",
+   "level": 64,
+   "group": "GlobalIncreaseMinionSpellSkillGemLevel",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+2 to Level of all Minion Skills"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionImmobilisationBuildup1",
+   "affix": "Suffix",
+   "name": "of Clutching",
+   "level": 16,
+   "group": "MinionImmobilisationBuildup",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (20-25)% increased Immobilisation buildup"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 6
+  },
+  {
+   "id": "MinionImmobilisationBuildup2",
+   "affix": "Suffix",
+   "name": "of Grasping",
+   "level": 34,
+   "group": "MinionImmobilisationBuildup",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (26-31)% increased Immobilisation buildup"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionImmobilisationBuildup3",
+   "affix": "Suffix",
+   "name": "of Gripping",
+   "level": 48,
+   "group": "MinionImmobilisationBuildup",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (32-37)% increased Immobilisation buildup"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionImmobilisationBuildup4",
+   "affix": "Suffix",
+   "name": "of Snaring",
+   "level": 56,
+   "group": "MinionImmobilisationBuildup",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (38-43)% increased Immobilisation buildup"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionImmobilisationBuildup5",
+   "affix": "Suffix",
+   "name": "of Grappling",
+   "level": 65,
+   "group": "MinionImmobilisationBuildup",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (44-49)% increased Immobilisation buildup"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionImmobilisationBuildup6",
+   "affix": "Suffix",
+   "name": "of Seizing",
+   "level": 74,
+   "group": "MinionImmobilisationBuildup",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (50-55)% increased Immobilisation buildup"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "OfferingDuration1",
+   "affix": "Suffix",
+   "name": "of Tradition",
+   "level": 15,
+   "group": "OfferingDuration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Offering Skills have (6-15)% increased Duration"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "OfferingDuration2",
+   "affix": "Suffix",
+   "name": "of Observance",
+   "level": 29,
+   "group": "OfferingDuration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Offering Skills have (16-25)% increased Duration"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "OfferingDuration3",
+   "affix": "Suffix",
+   "name": "of the Rite",
+   "level": 47,
+   "group": "OfferingDuration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Offering Skills have (26-35)% increased Duration"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "OfferingDuration4",
+   "affix": "Suffix",
+   "name": "of Ceremony",
+   "level": 68,
+   "group": "OfferingDuration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Offering Skills have (36-45)% increased Duration"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "OfferingDuration5",
+   "affix": "Suffix",
+   "name": "of Liturgy",
+   "level": 79,
+   "group": "OfferingDuration",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Offering Skills have (46-55)% increased Duration"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "MinionAreaOfEffect1",
+   "affix": "Suffix",
+   "name": "of Scurrying",
+   "level": 23,
+   "group": "MinionAreaOfEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (5-8)% increased Area of Effect"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 5
+  },
+  {
+   "id": "MinionAreaOfEffect2",
+   "affix": "Suffix",
+   "name": "of Bustling",
+   "level": 36,
+   "group": "MinionAreaOfEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (9-12)% increased Area of Effect"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 4
+  },
+  {
+   "id": "MinionAreaOfEffect3",
+   "affix": "Suffix",
+   "name": "of Trampling",
+   "level": 49,
+   "group": "MinionAreaOfEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (13-16)% increased Area of Effect"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 3
+  },
+  {
+   "id": "MinionAreaOfEffect4",
+   "affix": "Suffix",
+   "name": "of Storming",
+   "level": 61,
+   "group": "MinionAreaOfEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (17-20)% increased Area of Effect"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 2
+  },
+  {
+   "id": "MinionAreaOfEffect5",
+   "affix": "Suffix",
+   "name": "of Stampeding",
+   "level": 73,
+   "group": "MinionAreaOfEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Minions have (21-24)% increased Area of Effect"
+   ],
+   "spawnable": true,
+   "type": "minion",
+   "tier": 1
+  },
+  {
+   "id": "SpellDamageRing1",
+   "affix": "Prefix",
+   "name": "Apprentice's",
+   "level": 9,
+   "group": "SpellDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(6-9)% increased Spell Damage"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 8
+  },
+  {
+   "id": "SpellDamageRing2",
+   "affix": "Prefix",
+   "name": "Adept's",
+   "level": 20,
+   "group": "SpellDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-13)% increased Spell Damage"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 7
+  },
+  {
+   "id": "SpellDamageRing3",
+   "affix": "Prefix",
+   "name": "Scholar's",
+   "level": 31,
+   "group": "SpellDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(14-17)% increased Spell Damage"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 6
+  },
+  {
+   "id": "SpellDamageRing4",
+   "affix": "Prefix",
+   "name": "Professor's",
+   "level": 46,
+   "group": "SpellDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(18-21)% increased Spell Damage"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "SpellDamageRing5",
+   "affix": "Prefix",
+   "name": "Occultist's",
+   "level": 55,
+   "group": "SpellDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(22-25)% increased Spell Damage"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "SpellDamageRing6",
+   "affix": "Prefix",
+   "name": "Incanter's",
+   "level": 63,
+   "group": "SpellDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(26-29)% increased Spell Damage"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "SpellDamageRing7",
+   "affix": "Prefix",
+   "name": "Glyphic",
+   "level": 71,
+   "group": "SpellDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(30-34)% increased Spell Damage"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "SpellDamageRing8",
+   "affix": "Prefix",
+   "name": "Runic",
+   "level": 82,
+   "group": "SpellDamage",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(35-39)% increased Spell Damage"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "SpellCostEfficiency1",
+   "affix": "Prefix",
+   "name": "Thoughtful",
+   "level": 12,
+   "group": "SpellManaCostEfficiency",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(7-9)% increased Mana Cost Efficiency of Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 6
+  },
+  {
+   "id": "SpellCostEfficiency2",
+   "affix": "Prefix",
+   "name": "Considerate",
+   "level": 29,
+   "group": "SpellManaCostEfficiency",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-12)% increased Mana Cost Efficiency of Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "SpellCostEfficiency3",
+   "affix": "Prefix",
+   "name": "Prudent",
+   "level": 42,
+   "group": "SpellManaCostEfficiency",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(13-15)% increased Mana Cost Efficiency of Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "SpellCostEfficiency4",
+   "affix": "Prefix",
+   "name": "Astute",
+   "level": 53,
+   "group": "SpellManaCostEfficiency",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(16-18)% increased Mana Cost Efficiency of Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "SpellCostEfficiency5",
+   "affix": "Prefix",
+   "name": "Sagacious",
+   "level": 64,
+   "group": "SpellManaCostEfficiency",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(19-22)% increased Mana Cost Efficiency of Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "SpellCostEfficiency6",
+   "affix": "Prefix",
+   "name": "Calculating",
+   "level": 77,
+   "group": "SpellManaCostEfficiency",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(23-26)% increased Mana Cost Efficiency of Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "ArcaneSurgeEffect1",
+   "affix": "Prefix",
+   "name": "Eager",
+   "level": 24,
+   "group": "ArcaneSurgeEffect",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(12-18)% increased effect of Arcane Surge on you"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "ArcaneSurgeEffect2",
+   "affix": "Prefix",
+   "name": "Enthusiastic",
+   "level": 47,
+   "group": "ArcaneSurgeEffect",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(19-25)% increased effect of Arcane Surge on you"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "ArcaneSurgeEffect3",
+   "affix": "Prefix",
+   "name": "Spirited",
+   "level": 61,
+   "group": "ArcaneSurgeEffect",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(26-32)% increased effect of Arcane Surge on you"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "ArcaneSurgeEffect4",
+   "affix": "Prefix",
+   "name": "Passionate",
+   "level": 79,
+   "group": "ArcaneSurgeEffect",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(33-39)% increased effect of Arcane Surge on you"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "SpellCriticalStrikeChanceRing1",
+   "affix": "Suffix",
+   "name": "of Menace",
+   "level": 18,
+   "group": "SpellCriticalStrikeChance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(7-9)% increased Critical Hit Chance for Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 6
+  },
+  {
+   "id": "SpellCriticalStrikeChanceRing2",
+   "affix": "Suffix",
+   "name": "of Havoc",
+   "level": 32,
+   "group": "SpellCriticalStrikeChance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-12)% increased Critical Hit Chance for Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "SpellCriticalStrikeChanceRing3",
+   "affix": "Suffix",
+   "name": "of Disaster",
+   "level": 45,
+   "group": "SpellCriticalStrikeChance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(13-15)% increased Critical Hit Chance for Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "SpellCriticalStrikeChanceRing4",
+   "affix": "Suffix",
+   "name": "of Calamity",
+   "level": 58,
+   "group": "SpellCriticalStrikeChance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(16-18)% increased Critical Hit Chance for Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "SpellCriticalStrikeChanceRing5",
+   "affix": "Suffix",
+   "name": "of Ruin",
+   "level": 70,
+   "group": "SpellCriticalStrikeChance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(19-21)% increased Critical Hit Chance for Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "SpellCriticalStrikeChanceRing6",
+   "affix": "Suffix",
+   "name": "of Unmaking",
+   "level": 81,
+   "group": "SpellCriticalStrikeChance",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(22-25)% increased Critical Hit Chance for Spells"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "SpellCriticalStrikeMultiplierRing1",
+   "affix": "Suffix",
+   "name": "of Ire",
+   "level": 17,
+   "group": "SpellCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(8-10)% increased Critical Spell Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 6
+  },
+  {
+   "id": "SpellCriticalStrikeMultiplierRing2",
+   "affix": "Suffix",
+   "name": "of Anger",
+   "level": 30,
+   "group": "SpellCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(11-13)% increased Critical Spell Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "SpellCriticalStrikeMultiplierRing3",
+   "affix": "Suffix",
+   "name": "of Rage",
+   "level": 44,
+   "group": "SpellCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(14-17)% increased Critical Spell Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "SpellCriticalStrikeMultiplierRing4",
+   "affix": "Suffix",
+   "name": "of Fury",
+   "level": 57,
+   "group": "SpellCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(18-21)% increased Critical Spell Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "SpellCriticalStrikeMultiplierRing5",
+   "affix": "Suffix",
+   "name": "of Ferocity",
+   "level": 69,
+   "group": "SpellCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(22-25)% increased Critical Spell Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "SpellCriticalStrikeMultiplierRing6",
+   "affix": "Suffix",
+   "name": "of Destruction",
+   "level": 80,
+   "group": "SpellCriticalStrikeMultiplier",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(26-29)% increased Critical Spell Damage Bonus"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "SpellDamageDuringManaFlaskEffect1",
+   "affix": "Prefix",
+   "name": "Activating",
+   "level": 12,
+   "group": "SpellDamageDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(20-25)% increased Spell Damage during any Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 6
+  },
+  {
+   "id": "SpellDamageDuringManaFlaskEffect2",
+   "affix": "Prefix",
+   "name": "Stimulating",
+   "level": 26,
+   "group": "SpellDamageDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(26-31)% increased Spell Damage during any Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "SpellDamageDuringManaFlaskEffect3",
+   "affix": "Prefix",
+   "name": "Awakening",
+   "level": 39,
+   "group": "SpellDamageDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(32-37)% increased Spell Damage during any Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "SpellDamageDuringManaFlaskEffect4",
+   "affix": "Prefix",
+   "name": "Elevating",
+   "level": 53,
+   "group": "SpellDamageDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(38-43)% increased Spell Damage during any Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "SpellDamageDuringManaFlaskEffect5",
+   "affix": "Prefix",
+   "name": "Energising",
+   "level": 67,
+   "group": "SpellDamageDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(44-49)% increased Spell Damage during any Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "SpellDamageDuringManaFlaskEffect6",
+   "affix": "Prefix",
+   "name": "Exhilarating",
+   "level": 80,
+   "group": "SpellDamageDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(50-55)% increased Spell Damage during any Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "DamageRemovedFromManaBeforeLife1",
+   "affix": "Prefix",
+   "name": "Taxing",
+   "level": 23,
+   "group": "DamageRemovedFromManaBeforeLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(4-6)% of Damage is taken from Mana before Life"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "DamageRemovedFromManaBeforeLife2",
+   "affix": "Prefix",
+   "name": "Draining",
+   "level": 39,
+   "group": "DamageRemovedFromManaBeforeLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(7-9)% of Damage is taken from Mana before Life"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "DamageRemovedFromManaBeforeLife3",
+   "affix": "Prefix",
+   "name": "Exhausting",
+   "level": 52,
+   "group": "DamageRemovedFromManaBeforeLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-12)% of Damage is taken from Mana before Life"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "DamageRemovedFromManaBeforeLife4",
+   "affix": "Prefix",
+   "name": "Enervating",
+   "level": 77,
+   "group": "DamageRemovedFromManaBeforeLife",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(13-15)% of Damage is taken from Mana before Life"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "RemnantGrantEffectTwiceChance1",
+   "affix": "Suffix",
+   "name": "of Accumulation",
+   "level": 24,
+   "group": "RemnantGrantEffectTwiceChance",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(4-6)% chance for Remnants you pick up to count as picking up an additional Remnant"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "RemnantGrantEffectTwiceChance2",
+   "affix": "Suffix",
+   "name": "of Proliferation",
+   "level": 37,
+   "group": "RemnantGrantEffectTwiceChance",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(7-9)% chance for Remnants you pick up to count as picking up an additional Remnant"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "RemnantGrantEffectTwiceChance3",
+   "affix": "Suffix",
+   "name": "of Expansion",
+   "level": 49,
+   "group": "RemnantGrantEffectTwiceChance",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-12)% chance for Remnants you pick up to count as picking up an additional Remnant"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "RemnantGrantEffectTwiceChance4",
+   "affix": "Suffix",
+   "name": "of Magnification",
+   "level": 61,
+   "group": "RemnantGrantEffectTwiceChance",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(13-14)% chance for Remnants you pick up to count as picking up an additional Remnant"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "RemnantGrantEffectTwiceChance5",
+   "affix": "Suffix",
+   "name": "of Multiplication",
+   "level": 73,
+   "group": "RemnantGrantEffectTwiceChance",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(15-16)% chance for Remnants you pick up to count as picking up an additional Remnant"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "CastSpeedDuringManaFlaskEffect1",
+   "affix": "Suffix",
+   "name": "of Hurrying",
+   "level": 22,
+   "group": "CastSpeedDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(8-10)% increased Cast Speed during any Mana Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "CastSpeedDuringManaFlaskEffect2",
+   "affix": "Suffix",
+   "name": "of Quickening",
+   "level": 41,
+   "group": "CastSpeedDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(11-13)% increased Cast Speed during any Mana Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "CastSpeedDuringManaFlaskEffect3",
+   "affix": "Suffix",
+   "name": "of Hastening",
+   "level": 59,
+   "group": "CastSpeedDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(14-16)% increased Cast Speed during any Mana Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "CastSpeedDuringManaFlaskEffect4",
+   "affix": "Suffix",
+   "name": "of Accelerating",
+   "level": 76,
+   "group": "CastSpeedDuringManaFlaskEffect",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(17-19)% increased Cast Speed during any Mana Flask Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "CurseEffectiveness1",
+   "affix": "Prefix",
+   "name": "Hexing",
+   "level": 31,
+   "group": "CurseEffectiveness",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(2-3)% increased Curse Magnitudes"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "CurseEffectiveness2",
+   "affix": "Prefix",
+   "name": "Condemning",
+   "level": 47,
+   "group": "CurseEffectiveness",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(4-6)% increased Curse Magnitudes"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "CurseEffectiveness3",
+   "affix": "Prefix",
+   "name": "Maledicting",
+   "level": 61,
+   "group": "CurseEffectiveness",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(7-9)% increased Curse Magnitudes"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "CurseEffectiveness4",
+   "affix": "Prefix",
+   "name": "Dooming",
+   "level": 77,
+   "group": "CurseEffectiveness",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "(10-12)% increased Curse Magnitudes"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "GlobalIncreaseSpellSkillGemLevel1",
+   "affix": "Suffix",
+   "name": "of Jordan",
+   "level": 45,
+   "group": "GlobalIncreaseSpellSkillGemLevel",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "+1 to Level of all Spell Skills"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "SpellAreaOfEffectPercent1",
+   "affix": "Suffix",
+   "name": "of Analysis",
+   "level": 23,
+   "group": "SpellAreaOfEffectPercent",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spell Skills have (6-8)% increased Area of Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "SpellAreaOfEffectPercent2",
+   "affix": "Suffix",
+   "name": "of Experimentation",
+   "level": 48,
+   "group": "SpellAreaOfEffectPercent",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spell Skills have (9-11)% increased Area of Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "SpellAreaOfEffectPercent3",
+   "affix": "Suffix",
+   "name": "of Understanding",
+   "level": 69,
+   "group": "SpellAreaOfEffectPercent",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spell Skills have (12-14)% increased Area of Effect"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "RemnantPickupRadiusIncrease1",
+   "affix": "Suffix",
+   "name": "of Receiving",
+   "level": 26,
+   "group": "RemnantPickupRadiusIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Remnants can be collected from (12-19)% further away"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "RemnantPickupRadiusIncrease2",
+   "affix": "Suffix",
+   "name": "of Collecting",
+   "level": 38,
+   "group": "RemnantPickupRadiusIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Remnants can be collected from (20-27)% further away"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "RemnantPickupRadiusIncrease3",
+   "affix": "Suffix",
+   "name": "of Amassing",
+   "level": 51,
+   "group": "RemnantPickupRadiusIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Remnants can be collected from (28-35)% further away"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "RemnantPickupRadiusIncrease4",
+   "affix": "Suffix",
+   "name": "of Absorbing",
+   "level": 64,
+   "group": "RemnantPickupRadiusIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Remnants can be collected from (36-43)% further away"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "RemnantPickupRadiusIncrease5",
+   "affix": "Suffix",
+   "name": "of Engulfing",
+   "level": 76,
+   "group": "RemnantPickupRadiusIncrease",
+   "tag": "ring",
+   "weight_key": [
+    "ring",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Remnants can be collected from (44-51)% further away"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  },
+  {
+   "id": "SpellCooldownRecovery1",
+   "affix": "Prefix",
+   "name": "Imaginative",
+   "level": 12,
+   "group": "SpellCooldownRecovery",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spells have (2-4)% increased Cooldown Recovery Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 5
+  },
+  {
+   "id": "SpellCooldownRecovery2",
+   "affix": "Prefix",
+   "name": "Inventive",
+   "level": 28,
+   "group": "SpellCooldownRecovery",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spells have (6-10)% increased Cooldown Recovery Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 4
+  },
+  {
+   "id": "SpellCooldownRecovery3",
+   "affix": "Prefix",
+   "name": "Pioneering",
+   "level": 41,
+   "group": "SpellCooldownRecovery",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spells have (11-15)% increased Cooldown Recovery Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 3
+  },
+  {
+   "id": "SpellCooldownRecovery4",
+   "affix": "Prefix",
+   "name": "Trailblazing",
+   "level": 59,
+   "group": "SpellCooldownRecovery",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spells have (16-20)% increased Cooldown Recovery Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 2
+  },
+  {
+   "id": "SpellCooldownRecovery5",
+   "affix": "Prefix",
+   "name": "Ingenious",
+   "level": 74,
+   "group": "SpellCooldownRecovery",
+   "tag": "belt",
+   "weight_key": [
+    "belt",
+    "default"
+   ],
+   "weight_val": [
+    1,
+    0
+   ],
+   "lines": [
+    "Spells have (21-25)% increased Cooldown Recovery Rate"
+   ],
+   "spawnable": true,
+   "type": "caster",
+   "tier": 1
+  }
+ ]
+}

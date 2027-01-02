@@ -1,0 +1,46 @@
+namespace sebbuild.poe_sim_defense
+
+test "W2-U1 thorns retaliation DPS, life leech, and LargestHit flat phys taken" {
+    let ws = make_test_ws_stats(1000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    assert thorns_average_hit(ws) == 0.0
+    assert thorns_retaliation_dps(ws, 0.0, 1.0) == 0.0
+
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_PHYS_MIN, 20.0)
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_PHYS_MAX, 40.0)
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_FIRE_MIN, 10.0)
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_FIRE_MAX, 10.0)
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_INC_DMG, 50.0)
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_CRIT_CHANCE, 20.0)
+    // Avg base = 30 + 10 = 40; * 1.5 inc = 60; * 1.2 crit = 72
+    assert std.f64.abs(thorns_average_hit(ws) - 72.0) < 1e-9
+
+    let base_dps = thorns_retaliation_dps(ws, 0.0, 0.0)
+    assert base_dps > 0.0
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_ALL_HITS, 1.0)
+    let all_hits_dps = thorns_retaliation_dps(ws, 0.0, 0.0)
+    assert all_hits_dps > base_dps
+
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_MELEE_HIT_CHANCE, 25.0)
+    assert thorns_retaliation_dps(ws, 0.0, 2.0) > all_hits_dps
+
+    ws.stats.add(sebbuild.poe_types.STAT_THORNS_LIFE_LEECH, 10.0)
+    assert thorns_life_leech_per_s(ws, 0.0) > 0.0
+
+    let base_h = LargestHit {
+        armour: [0.0; 5],
+        flat_dr: 0.0,
+        max_phys_dr: 0.90,
+        res: [0.0; 5],
+        taken: [1.0; 5],
+        chaos_immune: false,
+        life: 100.0,
+        energy_shield: 0.0,
+        guard: 0.0,
+        ward: 0.0,
+        bypass: 0.0,
+    }
+    let reduced_h = LargestHit { flat_phys_taken: -10.0, ..base_h }
+    let share: [f64; 5] = [1.0, 0.0, 0.0, 0.0, 0.0]
+    assert std.f64.abs(base_h.solve(share) - 100.0) < 1e-6
+    assert std.f64.abs(reduced_h.solve(share) - 110.0) < 1e-6
+}

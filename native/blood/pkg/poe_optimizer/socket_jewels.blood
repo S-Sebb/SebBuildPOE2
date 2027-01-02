@@ -1,0 +1,75 @@
+// The rare jewel a trial puts into an empty socket. Its modifiers are those measured to do most
+// for the build, once for a whole search, because a tree search tries thousands of sockets.
+namespace sebbuild.poe_optimizer
+
+fn has_empty_socket(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> bool {
+    for raw in st.shared_nodes.view_of() {
+        if !world.jewel_geom.is_non_sinister_regular_socket(raw) { continue }
+        let filled = for jw in st.jewels.view_of() { if jw.socket_nid == raw { break true } } else { false }
+        if !filled { return true }
+    }
+    false
+}
+
+/// The jewel, to be moved to its socket. `finished` asks for as many modifiers as the stage may have.
+/// Uses `PreparedGear` and a shared `TimelineMemo` across all stat-worth probes.
+fn socket_filler(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, finished: bool, mut evals: u64,
+) -> Option<sebbuild.poe_types.JewelRecord> {
+    if stage.stage_num == 1i32 { return .None }
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    let now = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, st, gear, mut memo)
+    evals += 1u64
+    let by_id = std.Map.new<i32, f64>()
+    let worth = sebbuild.poe_opt_jewels.measure_stat_worth_batch(st, now, stage, mut evals, mut by_id, |probes| {
+        let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(probes.len())
+        for p in probes.view_of() {
+            out.push(sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, p, gear, mut memo))
+        }
+        out
+    })
+    let .Some(jewel) = sebbuild.poe_opt_jewels.best_rare_jewel(stage, worth, 0i32, !finished) else { return .None }
+    .Some(sebbuild.poe_opt_jewels.jewel_to_record(jewel, world.jewel_geom))
+}
+
+/// Parallel variant of `socket_filler` for callers holding `std.tasks.Tasks`.
+fn socket_filler_par(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, finished: bool, mut evals: u64,
+) -> Option<sebbuild.poe_types.JewelRecord> needs { std.tasks.Tasks } {
+    if stage.stage_num == 1i32 { return .None }
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    let base_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+    let now = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, st, gear, mut base_memo)
+    evals += 1u64
+    let by_id = std.Map.new<i32, f64>()
+    let worth = sebbuild.poe_opt_jewels.measure_stat_worth_batch(st, now, stage, mut evals, mut by_id, |probes| {
+        let n = probes.len()
+        let chunk = 8u64
+        let n_chunks = (n + chunk - 1u64) / chunk
+        let ranges = Vec.with_capacity<(u64, u64)>(n_chunks)
+        let s = 0u64
+        while s < n {
+            let e = std.num.min(s + chunk, n)
+            ranges.push((s, e))
+            s = e
+        }
+        let parts = std.tasks.par_map_dynamic<(u64, u64), Vec<sebbuild.poe_types.SimResult>>(ranges.view_of(), 1u64, |rng| {
+            let local_memo = sebbuild.poe_sim.TimelineMemo { capacity: sebbuild.poe_sim.SHARED_FIGHTS }
+            let out = Vec.with_capacity<sebbuild.poe_types.SimResult>(rng.1 - rng.0)
+            for i in rng.0..rng.1 {
+                out.push(sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, probes[i], gear, mut local_memo))
+            }
+            out
+        })
+        let flat = Vec.with_capacity<sebbuild.poe_types.SimResult>(n)
+        for p in parts {
+            for r in p { flat.push(r.clone()) }
+        }
+        flat
+    })
+    let .Some(jewel) = sebbuild.poe_opt_jewels.best_rare_jewel(stage, worth, 0i32, !finished) else { return .None }
+    .Some(sebbuild.poe_opt_jewels.jewel_to_record(jewel, world.jewel_geom))
+}

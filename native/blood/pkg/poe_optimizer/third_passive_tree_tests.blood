@@ -1,0 +1,36 @@
+namespace sebbuild.poe_optimizer
+
+test "Manifold Master fills an empty third passive tree without a third weapon" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let stage = spec.stages[7u64].clone()
+        stage.passive_budget = 3i32
+        let st = make_test_stage_result(8i32, "Mid", 1.0).state
+        st.class_name = spec.class_name.clone()
+        st.items = []
+        st.shared_nodes = [59779i32, 59915i32]
+        st.ws1_nodes = [97i32]
+        st.ws2_nodes = [2455i32]
+        st.ws3_nodes = []
+        st.asc_nodes = [50042i32, 13437i32]
+        assert !stage_has_ws3(st) && build_tree_split_state(bundle, st).has_ws3
+        assert passive_min_paid_count(world.raw_tree, st) == 2u64
+        assert !finalist_tree_ok(bundle, stage, st)
+        let kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let ci = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+        let ci_idx = bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) ?? -1i32
+        let (out, _, changed, _) = run_final_passive_refill(
+            world, bundle, kw, ci, ci_idx, spec, stage, .None, false, st, eval_state(world, spec, stage, st),
+        )
+        assert changed && finalist_tree_ok(bundle, stage, out)
+        assert passive_min_paid_count(world.raw_tree, out) == 3u64
+        assert passive_spent_paid_count(world.raw_tree, out) == 3u64
+        assert out.ws3_nodes == [11311i32]
+        st.asc_nodes = []
+        assert !has_third_passive_tree(st)
+        assert passive_min_paid_count(world.raw_tree, st) == 3u64
+        assert finalist_tree_ok(bundle, stage, st)
+    }
+}

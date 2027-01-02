@@ -1,0 +1,2021 @@
+// PoB2 item text renderer, augment scaling, and all-16-family jewel formatter.
+namespace sebbuild.poe_export_core
+
+pub fn fmt_num_compact(val: f64) -> str {
+    let rounded = sebbuild.poe_types.lua_round(val).to_f64()
+    let diff = if val > rounded { val - rounded } else { rounded - val }
+    if diff < 0.000001 {
+        let out = std.bytes.Bytes.with_capacity(16u64)
+        out.push_i64(sebbuild.poe_types.lua_round(val))
+        return out.to_str() ?? "0"
+    }
+    // Round to 2 decimal places and strip trailing zeroes
+    let r2 = sebbuild.poe_types.lua_round_dec(val, 2i32)
+    let neg = r2 < 0.0
+    let abs_v = if neg { -r2 } else { r2 }
+    let scaled = sebbuild.poe_types.lua_round(abs_v * 100.0)
+    let whole = scaled / 100i64
+    let frac = scaled % 100i64
+    let out = std.bytes.Bytes.with_capacity(16u64)
+    if neg { out.push_byte(45u8) }
+    out.push_i64(whole)
+    if frac != 0i64 {
+        out.push_byte(46u8)
+        let d1 = frac / 10i64
+        let d2 = frac % 10i64
+        out.push_byte((48i64 + d1).to_u8())
+        if d2 != 0i64 {
+            out.push_byte((48i64 + d2).to_u8())
+        }
+    }
+    out.to_str() ?? "0"
+}
+
+// build_unified_mageblood stores four rolls followed by one simulator stat per
+// distinct roll. PoB CalcPerform.lua:1778-1808 grants those effects from the
+// rolls themselves. Match exact generated stats (uniques_1.0.json:18236-18340)
+// so unrelated explicits and older effect-only saves remain visible.
+fn mageblood_roll_stat(roll: str, mult: f64) -> str {
+    match roll {
+        "Legacy of Amethyst" => "+${fmt_num_compact(45.0 * mult)}% to Chaos Resistance",
+        "Legacy of Basalt" => "${fmt_num_compact(150.0 * mult)}% increased Armour",
+        "Legacy of Bismuth" => "+${fmt_num_compact(45.0 * mult)}% to all Elemental Resistances",
+        "Legacy of Diamond" => "${fmt_num_compact(75.0 * mult)}% increased Critical Hit Chance",
+        "Legacy of Gold" => "${fmt_num_compact(45.0 * mult)}% increased Rarity of Items found",
+        "Legacy of Granite" => "+${fmt_num_compact(2000.0 * mult)} to Armour",
+        "Legacy of Jade" => "+${fmt_num_compact(2000.0 * mult)} to Evasion Rating",
+        "Legacy of Quicksilver" => "${fmt_num_compact(30.0 * mult)}% increased Movement Speed",
+        "Legacy of Ruby" => "+${fmt_num_compact(60.0 * mult)}% to Fire Resistance and +${fmt_num_compact(5.0 * mult)}% to Maximum Fire Resistance",
+        "Legacy of Sapphire" => "+${fmt_num_compact(60.0 * mult)}% to Cold Resistance and +${fmt_num_compact(5.0 * mult)}% to Maximum Cold Resistance",
+        "Legacy of Silver" => "${fmt_num_compact(30.0 * mult)}% increased Skill Speed",
+        "Legacy of Stibnite" => "${fmt_num_compact(150.0 * mult)}% increased Evasion Rating",
+        "Legacy of Sulphur" => "${fmt_num_compact(60.0 * mult)}% increased Damage, and makes the area within 2.5 metres of you Consecrated Ground while you're stationary",
+        "Legacy of Topaz" => "+${fmt_num_compact(60.0 * mult)}% to Lightning Resistance and +${fmt_num_compact(5.0 * mult)}% to Maximum Lightning Resistance",
+        _ => "",
+    }
+}
+
+pub fn mageblood_derived_indices(item: sebbuild.poe_types.LiteralItem) -> Vec<u64> {
+    let derived = Vec.new<u64>()
+    if item.slot != .Belt || item.rarity != .Unique || item.name != "Mageblood" ||
+       item.unique_lines.len() < 6u64 { return derived }
+    let rolls = Vec.new<str>()
+    for i in 0u64..4u64 {
+        let roll = item.unique_lines[i]
+        if !roll.starts_with("Legacy of ") { return derived }
+        if !rolls.contains(roll) { rolls.push(roll.clone()) }
+    }
+    let end = 4u64 + rolls.len()
+    if item.unique_lines.len() <= end ||
+       item.unique_lines[end] != "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have" {
+        return derived
+    }
+    let mult = 1.0 + (4u64 - rolls.len()).to_f64() * 0.4
+    for i in 0u64..rolls.len() {
+        let stat = mageblood_roll_stat(rolls[i], mult)
+        if !stat.is_empty() && stat == item.unique_lines[i + 4u64] {
+            derived.push(i + 4u64)
+        }
+    }
+    derived
+}
+
+fn ends_with_word_ci(before_low: str, word: str) -> bool {
+    let b = before_low.trim()
+    if !b.ends_with(word) { return false }
+    let blen = b.len()
+    let wlen = word.len()
+    if blen == wlen { return true }
+    let prev = b.byte(blen - wlen - 1u64)
+    // Not preceded by ASCII letter/digit/underscore
+    !((prev >= 97u8 && prev <= 122u8) || is_ascii_digit(prev) || prev == 95u8)
+}
+
+fn starts_with_word_ci(after_low: str, word: str) -> bool {
+    let a = after_low.trim()
+    if !a.starts_with(word) { return false }
+    let alen = a.len()
+    let wlen = word.len()
+    if alen == wlen { return true }
+    let next = a.byte(wlen)
+    !((next >= 97u8 && next <= 122u8) || is_ascii_digit(next) || next == 95u8)
+}
+
+fn should_skip_aug_scale(before_raw: str, after_raw: str) -> bool {
+    // Only skip when there is trailing whitespace before the token (matching \s+$)
+    if before_raw.len() > 0u64 && is_ascii_ws(before_raw.byte(before_raw.len() - 1u64)) {
+        let bl = ascii_lower_str(before_raw)
+        if ends_with_word_ci(bl, "per") ||
+           ends_with_word_ci(bl, "for") ||
+           ends_with_word_ci(bl, "every") ||
+           ends_with_word_ci(bl, "within") ||
+           ends_with_word_ci(bl, "lasts") ||
+           ends_with_word_ci(bl, "after") ||
+           ends_with_word_ci(bl, "level") ||
+           ends_with_word_ci(bl, "up to") ||
+           ends_with_word_ci(bl, "up to a maximum of") ||
+           ends_with_word_ci(bl, "up to a total of") ||
+           ends_with_word_ci(bl, "up to maximum of") ||
+           ends_with_word_ci(bl, "up to total of") ||
+           ends_with_word_ci(bl, "spending") ||
+           ends_with_word_ci(bl, "after spending") ||
+           ends_with_word_ci(bl, "spending a total of") ||
+           ends_with_word_ci(bl, "after spending a total of") ||
+           ends_with_word_ci(bl, "expending") ||
+           ends_with_word_ci(bl, "after expending") ||
+           ends_with_word_ci(bl, "expending a total of") ||
+           ends_with_word_ci(bl, "after expending a total of") {
+            return true
+        }
+    }
+    let al = ascii_lower_str(after_raw)
+    if starts_with_word_ci(al, "second") ||
+       starts_with_word_ci(al, "seconds") ||
+       starts_with_word_ci(al, "minute") ||
+       starts_with_word_ci(al, "minutes") ||
+       starts_with_word_ci(al, "hour") ||
+       starts_with_word_ci(al, "hours") ||
+       starts_with_word_ci(al, "metre") ||
+       starts_with_word_ci(al, "metres") ||
+       starts_with_word_ci(al, "meter") ||
+       starts_with_word_ci(al, "meters") ||
+       starts_with_word_ci(al, "ms") ||
+       starts_with_word_ci(al, "additional projectile") ||
+       starts_with_word_ci(al, "additional projectiles") ||
+       starts_with_word_ci(al, "additional arrow") ||
+       starts_with_word_ci(al, "additional arrows") ||
+       starts_with_word_ci(al, "additional bolt") ||
+       starts_with_word_ci(al, "additional bolts") ||
+       starts_with_word_ci(al, "additional crafted modifier") ||
+       starts_with_word_ci(al, "additional crafted modifiers") {
+        return true
+    }
+    let a_trim = al.trim()
+    if a_trim.starts_with("mana, no more than once") ||
+       a_trim.starts_with("life, no more than once") ||
+       a_trim.starts_with("energy shield, no more than once") ||
+       a_trim.starts_with("rage, no more than once") ||
+       a_trim.starts_with("combo, no more than once") ||
+       a_trim.starts_with("runic ward, no more than once") {
+        return true
+    }
+    false
+}
+
+pub fn scale_augment_line_by_eff(aug_clean: str, eff_mult: f64) -> str {
+    let n = aug_clean.len()
+    let out = std.bytes.Bytes.with_capacity(n + 16u64)
+    let i = 0u64
+    while i < n {
+        if is_ascii_digit(aug_clean.byte(i)) {
+            let start = i
+            let has_dot = false
+            while i < n && is_ascii_digit(aug_clean.byte(i)) { i = i + 1u64 }
+            if i < n && aug_clean.byte(i) == 46u8 && i + 1u64 < n && is_ascii_digit(aug_clean.byte(i + 1u64)) {
+                has_dot = true
+                i = i + 1u64
+                while i < n && is_ascii_digit(aug_clean.byte(i)) { i = i + 1u64 }
+            }
+            let tok = aug_clean[start..i]
+            let before = aug_clean[0u64..start]
+            let after = aug_clean[i..n]
+            if should_skip_aug_scale(before, after) {
+                out.push_str(tok)
+            } else {
+                let val = try { std.num.parse_f64(tok)? } catch { std.Malformed { .. } => 0.0 }
+                if has_dot {
+                    out.push_str(fmt_num_compact(val * eff_mult))
+                } else {
+                    let scaled = sebbuild.poe_types.floor_f64(val * eff_mult + 0.000000001).to_i64()
+                    out.push_i64(scaled)
+                }
+            }
+        } else {
+            out.push_byte(aug_clean.byte(i))
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? aug_clean.clone()
+}
+
+fn push_unique_str(mut xs: Vec<str>, s: str) {
+    if !xs.contains(s) {
+        xs.push(s.clone())
+    }
+}
+
+// Ventor's Gamble rolls across zero (uniques_1.0.json:16830-16836).
+// PoB ignores unsigned positive resistance values, e.g. "24% to Fire Resistance".
+pub fn signed_pob_resistance(line: str) -> str {
+    let n = 0u64
+    let positive = false
+    while n < line.len() && is_ascii_digit(line.byte(n)) {
+        if line.byte(n) != 48u8 { positive = true }
+        n = n + 1u64
+    }
+    if !positive { return line.clone() }
+    match line[n..line.len()] {
+        "% to Fire Resistance" | "% to Cold Resistance" | "% to Lightning Resistance" => "+$line",
+        _ => line.clone(),
+    }
+}
+
+fn emit_explicit_line(
+    raw_ln: str,
+    is_desecrated: bool,
+    mark: str,
+    mut lines: Vec<str>,
+    mut trailing: Vec<str>,
+) {
+    let clean = raw_ln.trim()
+    if clean.is_empty() || is_hidden_datamine_line(clean) {
+        return ()
+    }
+    if clean == "Corrupted" || clean == "Sanctified" {
+        push_unique_str(mut trailing, clean)
+        return ()
+    }
+    // PoB2 v0.28.0 parses raw stat lines directly and silently ignores "Mageblood Legacy (...): " prefixes
+    let processed = if clean.starts_with("Mageblood Legacy (") {
+        let sep_opt: Option<u64> = try { .Some(clean.find("): ")?) } catch { std.NotFound { .. } => .None }
+        if sep_opt is .Some(idx) {
+            clean[(idx + 3u64)..clean.len()].trim()
+        } else {
+            clean
+        }
+    } else {
+        clean
+    }
+    let final_ln = if is_desecrated && !processed.starts_with("{desecrated}") {
+        "{desecrated}${processed}"
+    } else {
+        processed
+    }
+    lines.push("$mark$final_ln")
+}
+
+// PoB2 reads the game's tags of a line from "{tags:life,mana}" before it (Classes/Item.lua:1054-1070).
+fn tag_mark(tags: std.Map<str, Vec<str>>, modifier: str) -> str {
+    match tags.lookup_str(modifier) {
+        .Some(t) => if t.is_empty() { "" } else { "{tags:${std.text.join(t, ",")}}" },
+        .None => "",
+    }
+}
+
+fn is_bejewelled_line(raw_ln: str) -> bool {
+    let clean = raw_ln.trim()
+    let stripped = if clean.starts_with("{desecrated}") {
+        clean[12u64..clean.len()].trim()
+    } else {
+        clean
+    }
+    let low = ascii_lower_str(stripped)
+    low == "bejewelled" || low.starts_with("bejewelled (")
+}
+
+// Priority-1 datamine (data/poe2db_1.0/Bejewelled.txt:38, Two_Hand_Swords.txt:227-351):
+// Bejewelled items have Jewel Sockets and cannot gain Augment Sockets.
+fn is_bejewelled_item(item: sebbuild.poe_types.LiteralItem, base_implicits: [str]) -> bool {
+    let bk = sebbuild.poe_types.norm_key(item.base_name)
+    if bk == "twilight longsword" || bk == "montante" || bk == "ornate longsword" || bk == "primordial blade" {
+        return true
+    }
+    for ln in base_implicits {
+        if is_bejewelled_line(ln) { return true }
+    }
+    for ln in item.implicit_lines_override {
+        if is_bejewelled_line(ln) { return true }
+    }
+    for ln in item.corrupted_implicit_lines {
+        if is_bejewelled_line(ln) { return true }
+    }
+    for affix in item.affixes {
+        for ln in affix.text.lines() {
+            if is_bejewelled_line(ln) { return true }
+        }
+    }
+    for ln in item.unique_lines {
+        if is_bejewelled_line(ln) { return true }
+    }
+    false
+}
+
+// Gloves.txt:2372-2413 lists Fists of Stone after Secured Wraps.
+// bases_1.0.json:42626-42643 confirms the latter has no implicits.
+// Old overrides can contain the joined hidden rows. Apply the same filter
+// as XML parity before counting lines or localizing the build tooltip.
+fn visible_item_implicits(item: sebbuild.poe_types.LiteralItem, base: [str]) -> Vec<str> {
+    let source = if item.implicit_lines_override.is_empty() { base } else { item.implicit_lines_override.view_of() }
+    let out = Vec.new<str>()
+    for line in source {
+        if !line.trim().is_empty() && !is_hidden_datamine_line(line) { out.push(line.clone()) }
+    }
+    out
+}
+
+// How PoB2 marks a line that a socketed augment gives.
+pub const RUNE_MARK: str = "{enchant}{rune}"
+
+// "Iron Rune (weapon)" -> "Iron Rune": the part in brackets is ours, PoB2 knows the name only.
+pub fn augment_display_name(name: str) -> str {
+    let t = name.trim()
+    if !t.ends_with(")") { return t }
+    let at: Option<u64> = try { .Some(t.find(" (")?) } catch { std.NotFound { .. } => .None }
+    match at { .Some(i) => t[0u64..i].clone(), .None => t.clone() }
+}
+
+pub fn format_unified_pob_item_with_effs(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [str],
+    augment_texts: [str],
+    augment_eff_mults: [f64],
+    tags: std.Map<str, Vec<str>>,
+) -> str {
+    let lines = Vec.new<str>()
+    lines.push("Rarity: ${item.rarity.as_str()}")
+    lines.push(item.name.clone())
+    lines.push(item.base_name.clone())
+    if item.quality > 0i32 {
+        let qbuf = std.bytes.Bytes.with_capacity(16u64)
+        qbuf.push_str("Quality: ")
+        qbuf.push_i64(item.quality.to_i64())
+        lines.push(qbuf.to_str() ?? "Quality: 0")
+    }
+    // PoB2 raises the lines with a fitting tag itself (Classes/Item.lua:15-31, 1018-1025, 1203).
+    if !item.catalyst.is_empty() {
+        lines.push("Catalyst: ${item.catalyst}")
+        lines.push("CatalystQuality: ${item.catalyst_quality}")
+    }
+    let aug_len = item.augments.len().to_i32()
+    let sock_count = if aug_len == 0i32 && is_bejewelled_item(item, base_implicits) {
+        0i32
+    } else if aug_len > item.socket_count {
+        aug_len
+    } else {
+        item.socket_count
+    }
+    if sock_count > 0i32 {
+        let sbuf = std.bytes.Bytes.with_capacity(32u64)
+        sbuf.push_str("Sockets: ")
+        for i in 0i32..sock_count {
+            if i > 0i32 { sbuf.push_byte(32u8) }
+            sbuf.push_byte(83u8) // 'S'
+        }
+        lines.push(sbuf.to_str() ?? "Sockets: S")
+        // PoB2 counts filled sockets and builds their effects from these names
+        // (Classes/Item.lua:1497-1530, 2354-2430; Modules/CalcSetup.lua:1595-1619).
+        for i in 0i32..sock_count {
+            lines.push(if i < aug_len { "Rune: ${augment_display_name(item.augments[i.to_u64()])}" } else { "Rune: None" })
+        }
+    }
+    let ibuf = std.bytes.Bytes.with_capacity(20u64)
+    ibuf.push_str("Item Level: ")
+    ibuf.push_i64(item.ilvl.to_i64())
+    lines.push(ibuf.to_str() ?? "Item Level: 1")
+
+    let imps = visible_item_implicits(item, base_implicits)
+    if !item.anoint_name.is_empty() {
+        let alloc_line = "Allocates ${item.anoint_name}"
+        let alloc_low = ascii_lower_str(alloc_line)
+        let found = for existing in imps {
+            if ascii_lower_str(existing.trim()) == alloc_low {
+                break true
+            }
+        } else { false }
+        if !found {
+            imps.push(alloc_line)
+        }
+    }
+    for c_imp in item.corrupted_implicit_lines {
+        let c_clean = c_imp.trim()
+        if !c_clean.is_empty() && !is_hidden_datamine_line(c_clean) && !imps.contains(c_clean) {
+            imps.push(c_clean)
+        }
+    }
+
+    // In the place and with the marks PoB2 gives them itself (Classes/Item.lua:2150, 2318).
+    let runes = Vec.new<str>()
+    let aug_n = augment_texts.len()
+    for ai in 0u64..aug_n {
+        let aug_txt = augment_texts[ai]
+        let eff_mult = if ai < augment_eff_mults.len() { augment_eff_mults[ai] } else { 1.0 }
+        let alines = aug_txt.lines()
+        for aug_line in alines {
+            let aug_clean = aug_line.trim()
+            if !aug_clean.is_empty() {
+                let low = ascii_lower_str(aug_clean)
+                let scaled = if eff_mult != 1.0 &&
+                                !is_hidden_datamine_line(aug_clean) &&
+                                !low.starts_with("grants ") &&
+                                !low.starts_with("only ") &&
+                                !low.starts_with("limited ") {
+                    scale_augment_line_by_eff(aug_clean, eff_mult)
+                } else {
+                    aug_clean
+                }
+                runes.push("$RUNE_MARK$scaled")
+            }
+        }
+    }
+
+    let imp_hdr = std.bytes.Bytes.with_capacity(16u64)
+    imp_hdr.push_str("Implicits: ")
+    imp_hdr.push_u64(runes.len() + imps.len())
+    lines.push(imp_hdr.to_str() ?? "Implicits: 0")
+    for r in runes {
+        lines.push(r.clone())
+    }
+    for imp in imps {
+        lines.push("${tag_mark(tags, imp)}$imp")
+    }
+
+    let trailing = Vec.new<str>()
+    for affix in item.affixes {
+        let aff_lines = affix.text.lines()
+        // PoB2 0.28 ItemsTab.lua:3777: "Bloodmarked mods are always fractured".
+        let fractured = if sebbuild.poe_types.is_bloodforged_affix(affix) { "{fractured}" } else { "" }
+        let mark = "$fractured${tag_mark(tags, affix.text)}"
+        for ln in aff_lines {
+            emit_explicit_line(ln, affix.is_desecrated, mark, mut lines, mut trailing)
+        }
+    }
+    let derived = mageblood_derived_indices(item)
+    for i in 0u64..item.unique_lines.len() {
+        if derived.contains(i) { continue }
+        emit_explicit_line(signed_pob_resistance(item.unique_lines[i]), false, tag_mark(tags, item.unique_lines[i]), mut lines, mut trailing)
+    }
+
+    if item.corrupted {
+        push_unique_str(mut trailing, "Corrupted")
+    }
+    if item.is_sanctified {
+        push_unique_str(mut trailing, "Sanctified")
+    }
+    for t in trailing {
+        lines.push(t.clone())
+    }
+    std.text.join(lines, "\n")
+}
+
+pub fn format_unified_pob_item(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [str],
+    augment_texts: [str],
+    augment_eff_mult: f64,
+) -> str {
+    let effs = Vec.new<f64>()
+    for _ in 0u64..augment_texts.len() {
+        effs.push(augment_eff_mult)
+    }
+    format_unified_pob_item_with_effs(item, base_implicits, augment_texts, effs.view_of(), std.Map.new<str, Vec<str>>())
+}
+
+pub fn format_unified_pob_item_simple(item: sebbuild.poe_types.LiteralItem) -> str {
+    let empty_imps = Vec.new<str>()
+    let empty_augs = Vec.new<str>()
+    format_unified_pob_item(item, empty_imps.view_of(), empty_augs.view_of(), 1.0)
+}
+
+// ---------------------------------------------------------------------------
+// Jewel Formatting (all 16 PoE2 1.0+ JewelKind families)
+// ---------------------------------------------------------------------------
+
+pub fn ring_display_name(ring: str) -> str {
+    match ring {
+        "very_small" => "Very Small",
+        "small" => "Small",
+        "medium_small" => "Medium-Small",
+        "medium" => "Medium",
+        "medium_large" => "Medium-Large",
+        "large" => "Large",
+        "very_large" => "Very Large",
+        "massive" => "Massive",
+        _ => ring.clone(),
+    }
+}
+
+fn flesh_crucible_penalty_label(pen: str) -> str {
+    match pen {
+        "less_damage" => "Damage",
+        "less_defences" => "Global Defences",
+        "less_life" => "Maximum Life",
+        "less_mana" => "Maximum Mana",
+        "less_ms" => "Movement Speed",
+        "less_spirit" => "Maximum Spirit",
+        _ => pen.clone(),
+    }
+}
+
+// Priority-1 datamine: data/poe2db_1.0/The_Adorned.txt:73-132, uniques_1.0.json:29543-29553
+// Matches poe_jewels/pools.blood:68-80 (sign: -1.0 for reduced_*, +1.0 for flat_max_es).
+fn format_adorned_penalty_line(pen_key: str, pen_val: i32) -> str {
+    let v = fmt_num_compact(pen_val.to_f64())
+    match pen_key {
+        "reduced_global_phys_dmg" => "${v}% reduced Global Physical Damage",
+        "reduced_fire_dmg" => "${v}% reduced Fire Damage",
+        "reduced_cold_dmg" => "${v}% reduced Cold Damage",
+        "reduced_lightning_dmg" => "${v}% reduced Lightning Damage",
+        "reduced_chaos_dmg" => "${v}% reduced Chaos Damage",
+        "reduced_armour" => "${v}% reduced Armour",
+        "reduced_evasion" => "${v}% reduced Evasion Rating",
+        "flat_max_es" => if pen_val > 0i32 {
+            "+${v} to maximum Energy Shield"
+        } else {
+            "${v} to maximum Energy Shield"
+        },
+        "reduced_minion_dmg" => "Minions deal ${v}% reduced Damage",
+        _ => "${pen_key}: ${v}",
+    }
+}
+
+pub fn format_corrupt_implicit_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    match key {
+        "strength" => "+${v} to Strength",
+        "dexterity" => "+${v} to Dexterity",
+        "intelligence" => "+${v} to Intelligence",
+        "fire_res" => "+${v}% to Fire Resistance",
+        "cold_res" => "+${v}% to Cold Resistance",
+        "lightning_res" => "+${v}% to Lightning Resistance",
+        "chaos_res" => "+${v}% to Chaos Resistance",
+        "immune_maim" => "You cannot be Maimed",
+        "cannot_be_hindered" => "You cannot be Hindered",
+        "corrupted_blood_immunity" => "Corrupted Blood cannot be inflicted on you",
+        "cannot_be_blinded" => "You cannot be Blinded",
+        _ => "${key}: ${v}",
+    }
+}
+
+fn is_time_lost_notable_only_key(key: str) -> bool {
+    match key {
+        "ailment_chance_inc" | "ailment_mag" | "armour_evasion_energy_shield" |
+        "bleed_duration_inc" | "inc_bleed_dur" | "blind_effect_inc" | "blind_effect" |
+        "cast_speed" | "inc_cast_speed" | "cdr" | "chain_from_terrain_chance" |
+        "charm_charges_gained" | "charm_charges_per_second" | "charm_charges_per_s" |
+        "chill_duration" | "crit_ailment_mag" | "crossbow_reload_speed" |
+        "curse_aoe_inc" | "curse_aoe" | "curse_mag_inc" | "curse_mag" |
+        "damage_recoup_life" | "damage_recoup_mana" | "damaging_ailment_duration" |
+        "ele_ailment_duration" | "faster_ailment_dmg" | "faster_debuff_expiry_pct" |
+        "faster_debuff_expiry" | "faster_es_recharge_start" | "faster_es_start" |
+        "flask_charges_gained" | "fork_extra_proj_chance" | "freeze_buildup_inc" |
+        "freeze_buildup" | "hazard_rearm_chance" | "hit_critical" | "ignite_mag_inc" |
+        "ignite_mag" | "inc_aoe" | "area_of_effect" | "inc_armour_break_dur" |
+        "inc_as" | "attack_speed" | "inc_banner_glory" | "inc_bleed_mag" | "inc_block" |
+        "inc_crit_dmg" | "crit_multi" | "critical_damage" | "inc_focus_es" |
+        "inc_knockback_dist" | "inc_life" | "inc_life_regen_rate" | "inc_mana" | "inc_ms" |
+        "inc_quiver_bonuses" | "inc_shield_defences" | "life" | "life_flask_charges_gained" |
+        "life_flask_charges_per_s" | "life_flask_charges_per_second" | "life_pct" |
+        "life_regen_pct" | "mace_stun_buildup" | "mana" | "mana_cost_efficiency" |
+        "mana_cost_to_life_pct" | "mana_flask_charges_gained" | "mana_flask_charges_per_s" |
+        "mana_flask_charges_per_second" | "mana_on_kill_pct" | "mana_pct" | "mana_recoup" |
+        "mark_effect_inc" | "mark_effect" | "max_rage" | "meta_energy_gain_inc" |
+        "meta_energy_gain" | "minion_aoe" | "minion_attack_speed" | "minion_crit_chance" |
+        "minion_speed" | "minion_crit_dmg" | "mom_pct" | "offering_duration" |
+        "parried_debuff_duration" | "pin_buildup_inc" | "pin_buildup" | "poison_duration" |
+        "poison_mag_inc" | "poison_mag" | "presence_aoe_inc" | "inc_presence_aoe" |
+        "proj_speed_inc" | "inc_proj_speed" | "quarterstaff_freeze_buildup" |
+        "rage_on_melee_hit" | "rage_when_hit" | "recoup_life_pct" | "life_recoup" |
+        "recoup_mana_pct" | "recover_life_on_kill" | "life_on_kill_pct" |
+        "reduced_slow_potency_pct" | "reduced_slow_potency" | "regenerate_life" |
+        "sand_disk_aoe_inc" | "sand_disk_aoe" | "sand_disk_travel_distance_inc" |
+        "sand_disk_travel_dist" | "shock_mag_inc" | "shock_mag" | "skill_dur_inc" |
+        "skill_duration" | "stun_buildup_inc" | "stun_buildup" |
+        "stun_threshold_during_parry" | "surpassing_chance_fissure" |
+        "surpassing_chance_impale_extract" | "surpassing_chance_pierce" | "trap_cdr" |
+        "warcry_cdr" | "wither_mag_inc" | "withered_mag" => true,
+        _ => false,
+    }
+}
+
+pub fn format_rare_mod_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    match key {
+        "ailment_chance_inc" => "${v}% increased chance to inflict Ailments",
+        "ailment_mag" => "${v}% increased Magnitude of Ailments you inflict",
+        "armour_break_inc" | "inc_armour_break" => "Break ${v}% increased Armour",
+        "armour_evasion_energy_shield" => "${v}% increased Global Armour, Evasion and Energy Shield",
+        "armour_pct" | "inc_armour" => "${v}% increased Armour",
+        "attack_speed" | "inc_as" => "${v}% increased Attack Speed",
+        "bleed_duration_inc" | "inc_bleed_dur" => "${v}% increased Bleeding Duration",
+        "blind_effect_inc" | "blind_effect" => "${v}% increased Blind Effect",
+        "bow_acc_inc" => "${v}% increased Accuracy Rating with Bows",
+        "cast_speed" | "inc_cast_speed" => "${v}% increased Cast Speed",
+        "cdr" => "${v}% increased Cooldown Recovery Rate",
+        "chain_from_terrain_chance" => "Projectiles have ${v}% chance to Chain an additional time from terrain",
+        "charm_charges_gained" => "${v}% increased Charm Charges gained",
+        "charm_charges_per_second" | "charm_charges_per_s" => "Charms gain ${v} charges per Second",
+        "charm_duration" => "${v}% increased Charm Effect Duration",
+        "chill_duration" => "${v}% increased Chill Duration on Enemies",
+        "crit_ailment_mag" => "${v}% increased Magnitude of Damaging Ailments you inflict with Critical Hits",
+        "crit_chance_inc" | "crit_chance" => "${v}% increased Critical Hit Chance",
+        "crit_multi" | "critical_damage" | "inc_crit_dmg" => "${v}% increased Critical Damage Bonus",
+        "crossbow_reload_speed" => "${v}% increased Crossbow Reload speed",
+        "curse_aoe_inc" | "curse_aoe" => "${v}% increased Area of Effect of Curses",
+        "curse_duration" => "${v}% increased Curse Duration",
+        "curse_mag_inc" | "curse_mag" => "${v}% increased Magnitude of your Curses",
+        "damaging_ailment_duration" => "${v}% increased Duration of Damaging Ailments on Enemies",
+        "ele_ailment_duration" => "${v}% increased Duration of Ignite, Shock and Chill on Enemies",
+        "ele_ailment_threshold_inc" | "inc_ele_ailment_threshold" => "${v}% increased Elemental Ailment Threshold",
+        "es_pct" | "energy_shield" | "inc_es" => "${v}% increased maximum Energy Shield",
+        "es_to_ailment_threshold" => "Add ${v}% of maximum Energy Shield to your Ailment Threshold",
+        "es_to_stun_threshold" => "Add ${v}% of maximum Energy Shield to your Stun Threshold",
+        "evasion_pct" | "evasion" | "inc_evasion" => "${v}% increased Evasion Rating",
+        "faster_ailment_dmg" => "Damaging Ailments deal damage ${v}% faster",
+        "faster_curse_activation_pct" | "faster_curse_activation" => "${v}% faster Curse Activation",
+        "faster_debuff_expiry_pct" | "faster_debuff_expiry" => "Debuffs on you expire ${v}% faster",
+        "faster_es_recharge_start" | "faster_es_start" => "${v}% faster start of Energy Shield Recharge",
+        "flask_charges_gained" => "${v}% increased Flask Charges gained",
+        "flask_duration" => "${v}% increased Flask Effect Duration",
+        "flask_life_rec_inc" | "flask_life_recovery" => "${v}% increased Life Recovery from Flasks",
+        "flask_life_rec_rate_inc" => "${v}% increased Flask Life Recovery rate",
+        "flask_mana_rec_inc" | "flask_mana_recovery" => "${v}% increased Mana Recovery from Flasks",
+        "flask_mana_rec_rate_inc" => "${v}% increased Flask Mana Recovery rate",
+        "flask_recovery_rate_inc" => "${v}% increased Recovery rate",
+        "fork_extra_proj_chance" => "Projectiles have ${v}% chance for an additional Projectile when Forking",
+        "freeze_buildup_inc" | "freeze_buildup" => "${v}% increased Freeze Buildup",
+        "freeze_threshold" => "${v}% increased Freeze Threshold",
+        "hazard_rearm_chance" => "Hazards have ${v}% Surpassing Chance to Rearm",
+        "herald_dmg_inc" | "inc_herald_dmg" => "Herald Skills deal ${v}% increased Damage",
+        "hit_critical" => "Hits have ${v}% reduced Critical Hit Chance against you",
+        "ignite_mag_inc" | "ignite_mag" => "${v}% increased Ignite Magnitude",
+        "impale_mag_inc" | "impale_mag" => "${v}% increased Impale Magnitude",
+        "inc_acc" => "${v}% increased Accuracy Rating",
+        "inc_ambush" => "${v}% increased Damage with Ambushing Skills",
+        "inc_aoe" | "area_of_effect" => "${v}% increased Area of Effect",
+        "inc_armour_break_dur" => "${v}% increased Armour Break Duration",
+        "inc_attack" => "${v}% increased Attack Damage",
+        "inc_banner_aoe" => "Banner Skills have ${v}% increased Area of Effect",
+        "inc_banner_duration" => "Banner Skills have ${v}% increased Duration",
+        "inc_banner_glory" => "${v}% increased Glory generation for Banner Skills",
+        "inc_bleed_mag" => "${v}% increased Magnitude of Bleeding you inflict",
+        "inc_block" => "${v}% increased Block chance",
+        "inc_bow" => "${v}% increased Damage with Bows",
+        "inc_chaos" => "${v}% increased Chaos Damage",
+        "inc_cold" => "${v}% increased Cold Damage",
+        "inc_companion_dmg" => "Companions deal ${v}% increased Damage",
+        "inc_companion_life" => "Companions have ${v}% increased maximum Life",
+        "inc_crossbow" => "${v}% increased Damage with Crossbows",
+        "inc_dagger" | "damage_dagger" => "${v}% increased Damage with Daggers",
+        "inc_dmg_active_charm" => "${v}% increased Damage while you have an active Charm",
+        "inc_dmg_recent_corpse" => "${v}% increased Damage if you have Consumed a Corpse Recently",
+        "inc_dmg_shapeshifted" => "${v}% increased Damage while Shapeshifted",
+        "inc_dmg_vs_armour_broken" => "${v}% increased Damage against Enemies with Fully Broken Armour",
+        "inc_dmg_vs_rare_unique" => "${v}% increased Damage with Hits against Rare and Unique Enemies",
+        "inc_ele" | "elemental_damage" => "${v}% increased Elemental Damage",
+        "inc_empowered" => "Empowered Attacks deal ${v}% increased Damage",
+        "inc_fire" => "${v}% increased Fire Damage",
+        "inc_flammability_mag" => "${v}% increased Flammability Magnitude",
+        "inc_focus_es" => "${v}% increased Energy Shield from Equipped Focus",
+        "inc_fragment_dmg" => "Fragment Skills deal ${v}% increased Damage",
+        "inc_hazard_dmg" => "${v}% increased Hazard Damage",
+        "inc_knockback_dist" => "${v}% increased Knockback Distance",
+        "inc_life_leeched" => "${v}% increased amount of Life Leeched",
+        "inc_life_regen_rate" => "${v}% increased Life Regeneration rate",
+        "inc_light" => "${v}% increased Lightning Damage",
+        "inc_mace" => "${v}% increased Damage with Maces",
+        "inc_mana_leeched" => "${v}% increased amount of Mana Leeched",
+        "inc_melee" => "${v}% increased Melee Damage",
+        "inc_melee_dmg_recent_proj" => "${v}% increased Melee Damage if you've dealt a Projectile Attack Hit in the past eight seconds",
+        "inc_ms" => "${v}% increased Movement Speed",
+        "inc_parry_dmg" => "${v}% increased Parry Damage",
+        "inc_phys" => "${v}% increased Global Physical Damage",
+        "inc_plant_dmg" => "${v}% increased Damage with Plant Skills",
+        "inc_proj" => "${v}% increased Projectile Damage",
+        "inc_proj_dmg_recent_melee" => "${v}% increased Projectile Damage if you've dealt a Melee Hit in the past eight seconds",
+        "inc_quarterstaff" => "${v}% increased Damage with Quarterstaves",
+        "inc_quiver_bonuses" => "${v}% increased bonuses gained from Equipped Quiver",
+        "inc_shield_defences" => "${v}% increased Armour, Evasion and Energy Shield from Equipped Shield",
+        "inc_spear" => "${v}% increased Damage with Spears",
+        "inc_spell" => "${v}% increased Spell Damage",
+        "inc_sword" => "${v}% increased Damage with Swords",
+        "inc_thorns_dmg" => "${v}% increased Thorns damage",
+        "inc_totem_dmg" => "${v}% increased Totem Damage",
+        "inc_totem_life" => "${v}% increased Totem Life",
+        "inc_totem_placement_speed" => "${v}% increased Totem Placement speed",
+        "inc_trap_dmg" => "${v}% increased Trap Damage",
+        "inc_triggered_spell_dmg" => "Triggered Spells deal ${v}% increased Spell Damage",
+        "inc_two_hand" => "${v}% increased Damage with Two Handed Weapons",
+        "inc_warcry_dmg" => "${v}% increased Damage with Warcries",
+        "life" | "inc_life" | "life_pct" => "${v}% increased maximum Life",
+        "life_flask_charges_gained" => "${v}% increased Life Flask Charges gained",
+        "life_flask_charges_per_s" | "life_flask_charges_per_second" => "Life Flasks gain ${v} charges per Second",
+        "mace_stun_buildup" => "${v}% increased Stun Buildup with Maces",
+        "mana_cost_efficiency" => "${v}% increased Mana Cost Efficiency",
+        "mana_cost_to_life_pct" => "${v}% of Skill Mana Costs Converted to Life Costs",
+        "mana_flask_charges_gained" => "${v}% increased Mana Flask Charges gained",
+        "mana_flask_charges_per_s" | "mana_flask_charges_per_second" => "Mana Flasks gain ${v} charges per Second",
+        "mana_on_kill_pct" => "Recover ${v}% of maximum Mana on Kill",
+        "mana_pct" | "inc_mana" | "mana" => "${v}% increased maximum Mana",
+        "mana_regen_pct" => "${v}% increased Mana Regeneration Rate",
+        "mark_duration" => "Mark Skills have ${v}% increased Skill Effect Duration",
+        "mark_effect_inc" | "mark_effect" => "${v}% increased Effect of your Mark Skills",
+        "mark_use_speed" => "Mark Skills have ${v}% increased Use Speed",
+        "max_chaos_res" => "+${v}% to Maximum Chaos Resistance",
+        "max_cold_res" => "+${v}% to Maximum Cold Resistance",
+        "max_fire_res" => "+${v}% to Maximum Fire Resistance",
+        "max_impales" => "You can apply +${v} Maximum Impales on targets",
+        "max_light_res" => "+${v}% to Maximum Lightning Resistance",
+        "max_rage" => "+${v} to Maximum Rage",
+        "meta_energy_gain_inc" | "meta_energy_gain" => "Meta Skills gain ${v}% increased Energy",
+        "minion_aoe" => "Minions have ${v}% increased Area of Effect",
+        "minion_attack_speed" | "minion_speed" => "Minions have ${v}% increased Attack and Cast Speed",
+        "minion_chaos_res" => "Minions have +${v}% to Chaos Resistance",
+        "minion_crit_chance" => "Minions have ${v}% increased Critical Hit Chance",
+        "minion_crit_dmg" => "Minions have ${v}% increased Critical Damage Bonus",
+        "minion_ele_res" => "Minions have +${v}% to all Elemental Resistances",
+        "minion_inc_dmg" | "inc_minion_dmg" => "Minions deal ${v}% increased Damage",
+        "minion_life" => "Minions have ${v}% increased maximum Life",
+        "minion_pdr_pct" | "minion_pdr" => "Minions have ${v}% additional Physical Damage Reduction",
+        "mom_pct" => "${v}% of Damage is taken from Mana before Life",
+        "offering_duration" => "Offering Skills have ${v}% increased Duration",
+        "offering_life" => "Offerings have ${v}% increased Maximum Life",
+        "parried_debuff_duration" => "${v}% increased Parried Debuff Duration",
+        "pen_cold" => "Damage Penetrates ${v}% Cold Resistance",
+        "pen_fire" => "Damage Penetrates ${v}% Fire Resistance",
+        "pen_light" => "Damage Penetrates ${v}% Lightning Resistance",
+        "pin_buildup_inc" | "pin_buildup" => "${v}% increased Pin Buildup",
+        "poison_duration" => "${v}% increased Poison Duration",
+        "poison_mag_inc" | "poison_mag" => "${v}% increased Magnitude of Poison you inflict",
+        "presence_aoe_inc" | "inc_presence_aoe" => "${v}% increased Presence Area of Effect",
+        "proj_speed_inc" | "inc_proj_speed" => "${v}% increased Projectile Speed",
+        "quarterstaff_freeze_buildup" => "${v}% increased Freeze Buildup with Quarterstaves",
+        "rage_on_melee_hit" => "Gain ${v} Rage on Melee Hit",
+        "rage_when_hit" => "Gain ${v} Rage when Hit by an Enemy",
+        "recoup_life_pct" | "life_recoup" | "damage_recoup_life" => "${v}% of Damage taken Recouped as Life",
+        "recoup_mana_pct" | "mana_recoup" | "damage_recoup_mana" => "${v}% of Damage taken Recouped as Mana",
+        "recover_life_on_kill" | "life_on_kill_pct" => "Recover ${v}% of maximum Life on Kill",
+        "reduced_slow_potency_pct" | "reduced_slow_potency" => "${v}% reduced Slowing Potency of Debuffs on You",
+        "regenerate_life" | "life_regen_pct" => "Regenerate ${v}% of maximum Life per second",
+        "sand_disk_aoe_inc" | "sand_disk_aoe" => "Sand Disks have ${v}% increased Area of Effect",
+        "sand_disk_travel_distance_inc" | "sand_disk_travel_dist" => "Sand Disks have ${v}% increased Travel Distance",
+        "shade_dur_inc" | "shade_duration" => "${v}% increased Shade duration",
+        "shade_life" => "Shades have ${v}% increased maximum Life",
+        "shock_chance_inc" => "${v}% increased chance to Shock",
+        "shock_duration" => "${v}% increased Shock Duration",
+        "shock_mag_inc" | "shock_mag" => "${v}% increased Magnitude of Shock you inflict",
+        "skill_dur_inc" | "skill_duration" => "${v}% increased Skill Effect Duration",
+        "skill_speed" => "${v}% increased Skill Speed",
+        "stun_buildup_inc" | "stun_buildup" => "${v}% increased Stun Buildup",
+        "stun_threshold_during_parry" => "${v}% increased Stun Threshold while Parrying",
+        "stun_threshold_inc" | "inc_stun_threshold" => "${v}% increased Stun Threshold",
+        "stun_threshold_no_recent_stun" => "${v}% increased Stun Threshold if you haven't been Stunned Recently",
+        "surpassing_chance_fissure" => "${v}% Surpassing Chance to create an additional Fissure",
+        "surpassing_chance_impale_extract" => "${v}% Surpassing chance to extract an additional Impale",
+        "surpassing_chance_pierce" => "+${v}% Surpassing chance to Pierce a target",
+        "trap_cdr" => "${v}% increased Cooldown Recovery Rate for throwing Traps",
+        "warcry_cdr" => "${v}% increased Warcry Cooldown Recovery Rate",
+        "warcry_speed" => "${v}% increased Warcry Speed",
+        "wither_mag_inc" | "withered_mag" => "${v}% increased Withered Magnitude",
+        _ => "${key} +${v}",
+    }
+}
+
+fn push_imps_section(mut lines: Vec<str>, imps: [str]) {
+    let hdr = std.bytes.Bytes.with_capacity(16u64)
+    hdr.push_str("Implicits: ")
+    hdr.push_u64(imps.len())
+    lines.push(hdr.to_str() ?? "Implicits: 0")
+    for imp in imps {
+        lines.push(imp.clone())
+    }
+}
+
+pub fn normalize_time_lost_base_name(base_name: str) -> str {
+    let trimmed = base_name.trim()
+    if trimmed.is_empty() {
+        return "Time-Lost Ruby"
+    }
+    let low = ascii_lower_str(trimmed)
+    if low == "ruby" || low == "time-lost ruby" {
+        return "Time-Lost Ruby"
+    }
+    if low == "emerald" || low == "time-lost emerald" {
+        return "Time-Lost Emerald"
+    }
+    if low == "sapphire" || low == "time-lost sapphire" {
+        return "Time-Lost Sapphire"
+    }
+    if low == "diamond" || low == "time-lost diamond" {
+        return "Time-Lost Diamond"
+    }
+    if low.starts_with("time-lost ") {
+        return trimmed.clone()
+    }
+    trimmed.clone()
+}
+
+pub fn time_lost_radius_lines(ring_name: str, mod_keys: [str]) -> Vec<str> {
+    let rl = ascii_lower_str(ring_name.trim())
+    let has_large = rl == "large" || rl == "grand"
+    let has_medium = rl == "medium" || rl == "greater"
+    for k in mod_keys {
+        if k == "radius_large" {
+            has_large = true
+        } else if k == "radius_medium" {
+            has_medium = true
+        }
+    }
+    let out = Vec.new<str>()
+    if has_large {
+        // Priority-1 datamine (data/poe2db_1.0/mods_json/Time-Lost_*.json "Grand"):
+        out.push("Upgrades Radius to Large")
+        out.push("25% reduced Effect of Small Passive Skills in Radius")
+    } else if has_medium {
+        // Priority-1 datamine (data/poe2db_1.0/mods_json/Time-Lost_*.json "Greater"):
+        out.push("Upgrades Radius to Medium")
+    }
+    out
+}
+
+fn clamp_jewel_ilvl(ilvl: i32) -> i32 {
+    if ilvl <= 0i32 {
+        80i32
+    } else if ilvl > 82i32 {
+        82i32
+    } else {
+        ilvl
+    }
+}
+
+fn format_jewel_ilvl_line(ilvl: i32) -> str {
+    let eff = clamp_jewel_ilvl(ilvl)
+    let ibuf = std.bytes.Bytes.with_capacity(20u64)
+    ibuf.push_str("Item Level: ")
+    ibuf.push_i64(eff.to_i64())
+    ibuf.to_str() ?? "Item Level: 80"
+}
+
+pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix: str) -> str {
+    format_pob2_jewel_inner(jewel, rare_name_prefix, 80i32)
+}
+
+pub fn format_pob2_jewel_with_ilvl(jewel: sebbuild.poe_types.JewelRecord, ilvl: i32) -> str {
+    format_pob2_jewel_inner(jewel, "Rare", ilvl)
+}
+
+// Priority-1 datamine: data/poe2db_1.0/Heart_of_the_Well.txt (all 35 prefixes + 38 suffixes)
+// and poe_jewels/pools.blood (hotw_prefix_spec, hotw_suffix_spec, hotw_output_stat_key).
+pub fn format_heart_of_the_well_mod_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    let k = sebbuild.poe_types.norm_key(key)
+    match k {
+        // Prefixes (35)
+        "aggravate_bleeding_chance" => "${v}% chance to Aggravate Bleeding on targets you Hit with Attacks",
+        "all_max_ele_res" => "+${v}% to all Maximum Elemental Resistances",
+        "armour_body_armour" => "${v}% increased Armour from Equipped Body Armour",
+        "attack_speed_presence" => "${v}% increased Attack Speed while a Rare or Unique Enemy is in your Presence",
+        "charm_effect" => "Charms applied to you have ${v}% increased Effect",
+        "charm_free_trigger_chance" => "${v}% chance when a Charm is used to use another Charm without consuming Charges",
+        "charm_recover_mana" => "Recover ${v}% of maximum Mana when a Charm is used",
+        "cooldown_recovery" | "cooldown_recovery_suffix" => "${v}% increased Cooldown Recovery Rate",
+        "culling_strike_threshold" | "culling_strike_threshold_inc" => "${v}% increased Culling Strike Threshold",
+        "damage_companion_presence" => "${v}% increased Damage while your Companion is in your Presence",
+        "es_body_armour" => "${v}% increased Energy Shield from Equipped Body Armour",
+        "evasion_body_armour" => "${v}% increased Evasion Rating from Equipped Body Armour",
+        "exposure_effect" => "${v}% increased Exposure Effect",
+        "extra_chaos" => "Gain ${v}% of Damage as Extra Chaos Damage",
+        "extra_cold" => "Gain ${v}% of Damage as Extra Cold Damage",
+        "extra_fire" => "Gain ${v}% of Damage as Extra Fire Damage",
+        "extra_lightning" | "extra_light" => "Gain ${v}% of Damage as Extra Lightning Damage",
+        "ice_crystal_life" => "${v}% increased Ice Crystal Life",
+        "instant_leech" => "${v}% of Leech is Instant",
+        "life_regen_after_flask" => "Regenerate ${v}% of maximum Life per Second if you've used a Life Flask in the past 10 seconds",
+        "lightning_lucky" => "${v}% chance for Lightning Damage with Hits to be Lucky",
+        "mana_cost_efficiency" => "${v}% increased Mana Cost Efficiency",
+        "mana_regen_moving" => "${v}% increased Mana Regeneration Rate while moving",
+        "minions_life_as_extra_es" => "Minions gain ${v}% of their maximum Life as Extra maximum Energy Shield",
+        "minions_life_regen" => "Minions Regenerate ${v}% of maximum Life per second",
+        "minions_revive_speed" => "Minions Revive ${v}% faster",
+        "phys_prevented_recouped_life" => "${v}% of Physical Damage prevented Recouped as Life",
+        "phys_thorns_from_body_armour" => "Gain Physical Thorns damage equal to ${v}% of Item Armour on Equipped Body Armour",
+        "recoup_speed" | "recoup_speed_inc" => "${v}% increased speed of Recoup Effects",
+        "recover_life_on_poisoned_kill" => "Recover ${v}% of maximum Life on Killing a Poisoned Enemy",
+        "skill_effect_duration" | "skill_effect_duration_suffix" => "${v}% increased Skill Effect Duration",
+        "skill_speed" => "${v}% increased Skill Speed",
+        "surpassing_pierce_chance" => "+${v}% Surpassing chance to Pierce a target",
+        "thorns_crit_chance" => "+${v}% to Thorns Critical Hit Chance",
+        "trigger_refund_half_energy" => "${v}% chance for Trigger skills to refund half of Energy Spent",
+        // Suffixes (38, excluding cooldown_recovery_suffix & skill_effect_duration_suffix grouped above)
+        "ailment_chance" | "ailment_chance_inc" => "${v}% increased chance to inflict Ailments",
+        "attack_speed" => "${v}% increased Attack Speed",
+        "bleed_chance" => "${v}% chance to inflict Bleeding",
+        "cast_speed" => "${v}% increased Cast Speed",
+        "crit_chance" => "${v}% increased Critical Hit Chance",
+        "crit_damage_bonus" => "${v}% increased Critical Damage Bonus",
+        "damage_recouped_as_life" | "recoup_life_pct" => "${v}% of Damage taken Recouped as Life",
+        "damage_taken_from_mana" => "${v}% of Damage is taken from Mana before Life",
+        "damaging_ailments_faster" => "Damaging Ailments deal damage ${v}% faster",
+        "debuffs_expire_faster" | "faster_debuff_expiry_pct" => "Debuffs on you expire ${v}% faster",
+        "ele_ailment_threshold" | "ele_ailment_threshold_inc" => "${v}% increased Elemental Ailment Threshold",
+        "es_to_ailment_threshold" => "Add ${v}% of maximum Energy Shield to your Ailment Threshold",
+        "es_to_stun_threshold" => "Add ${v}% of maximum Energy Shield to your Stun Threshold",
+        "flask_charges_gained" => "${v}% increased Flask Charges gained",
+        "flask_duration" => "${v}% increased Flask Effect Duration",
+        "life_regen_rate" => "${v}% increased Life Regeneration rate",
+        "mana_cost_converted_to_life" => "${v}% of Skill Mana Costs Converted to Life Costs",
+        "mana_regen_rate" => "${v}% increased Mana Regeneration Rate",
+        "max_cold_res" => "+${v}% to Maximum Cold Resistance",
+        "max_fire_res" => "+${v}% to Maximum Fire Resistance",
+        "max_lightning_res" => "+${v}% to Maximum Lightning Resistance",
+        "minions_all_ele_res" | "minion_all_ele_res" => "Minions have +${v}% to all Elemental Resistances",
+        "minions_attack_cast_speed" | "minion_attack_speed" => "Minions have ${v}% increased Attack and Cast Speed",
+        "minions_crit_chance" => "Minions have ${v}% increased Critical Hit Chance",
+        "minions_pdr" | "minion_pdr_pct" => "Minions have ${v}% additional Physical Damage Reduction",
+        "movement_speed" => "${v}% increased Movement Speed",
+        "poison_chance" | "poison_chance_pct" => "${v}% chance to Poison on Hit",
+        "rage_on_melee_hit" => "Gain ${v} Rage on Melee Hit",
+        "rage_when_hit" => "Gain ${v} Rage when Hit by an Enemy",
+        "recover_life_on_kill" => "Recover ${v}% of maximum Life on Kill",
+        "recover_mana_on_kill" | "mana_on_kill_pct" => "Recover ${v}% of maximum Mana on Kill",
+        "reduced_slow_potency" | "reduced_slow_potency_pct" => "${v}% reduced Slowing Potency of Debuffs on You",
+        "spell_crit_chance" | "spell_crit_chance_inc" => "${v}% increased Critical Hit Chance for Spells",
+        "spell_crit_damage_bonus" | "spell_crit_dmg_bonus" => "${v}% increased Critical Spell Damage Bonus",
+        "stun_buildup" | "stun_buildup_inc" => "${v}% increased Stun Buildup",
+        "stun_threshold" | "stun_threshold_inc" => "${v}% increased Stun Threshold",
+        _ => format_rare_mod_line(key, val),
+    }
+}
+
+pub fn format_against_the_darkness_mod_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    match key {
+        "notable_extra_chaos" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Chaos Damage",
+        "notable_extra_cold" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Cold Damage",
+        "notable_extra_fire" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Fire Damage",
+        "notable_extra_lightning" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Lightning Damage",
+        "notable_max_chaos_res" => "Notable Passive Skills in Radius also grant +${v}% to Maximum Chaos Resistance",
+        "notable_max_cold_res" => "Notable Passive Skills in Radius also grant +${v}% to Maximum Cold Resistance",
+        "notable_max_fire_res" => "Notable Passive Skills in Radius also grant +${v}% to Maximum Fire Resistance",
+        "notable_max_lightning_res" => "Notable Passive Skills in Radius also grant +${v}% to Maximum Lightning Resistance",
+        "notable_pct_dex" => "Notable Passive Skills in Radius also grant ${v}% increased Dexterity",
+        "notable_pct_int" => "Notable Passive Skills in Radius also grant ${v}% increased Intelligence",
+        "notable_pct_str" => "Notable Passive Skills in Radius also grant ${v}% increased Strength",
+        "notable_spirit" => "Notable Passive Skills in Radius also grant +${v} to Spirit",
+        "small_chaos_res" => "Small Passive Skills in Radius also grant +${v}% to Chaos Resistance",
+        "small_cold_res" => "Small Passive Skills in Radius also grant +${v}% to Cold Resistance",
+        "small_fire_res" => "Small Passive Skills in Radius also grant +${v}% to Fire Resistance",
+        "small_flat_life" => "Small Passive Skills in Radius also grant +${v} to maximum Life",
+        "small_flat_mana" => "Small Passive Skills in Radius also grant +${v} to maximum Mana",
+        "small_lightning_res" => "Small Passive Skills in Radius also grant +${v}% to Lightning Resistance",
+        "small_reduced_freeze_dur" => "Small Passive Skills in Radius also grant ${v}% reduced Freeze Duration on you",
+        "small_reduced_ignite_dur" => "Small Passive Skills in Radius also grant ${v}% reduced Ignite Duration on you",
+        "small_reduced_shock_dur" => "Small Passive Skills in Radius also grant ${v}% reduced Shock duration on you",
+        _ => format_rare_mod_line(key, val),
+    }
+}
+
+// Priority-1 datamine: live https://poe2db.tw/us/Undying_Hate (Undying Hate Desecrated Modifiers),
+// data/poe2db_1.0/uniques_1.0.json:29772-29789, data/poe2db_1.0/special_mods_1.0.json:8651-9076,
+// and all 18 pool keys in poe_jewels/pools.blood:119-136.
+pub fn format_undying_hate_mod_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    let k = sebbuild.poe_types.norm_key(key)
+    match k {
+        "attr_all_attributes" => "Conquered Attribute Passive Skills also grant +${v} to all Attributes",
+        "attr_dexterity" => "Conquered Attribute Passive Skills also grant +${v} to Dexterity",
+        "attr_intelligence" => "Conquered Attribute Passive Skills also grant +${v} to Intelligence",
+        "attr_strength" => "Conquered Attribute Passive Skills also grant +${v} to Strength",
+        "attr_tribute" => "Conquered Attribute Passive Skills also grant +${v} to Tribute",
+        "small_armour" => "Conquered Small Passive Skills also grant ${v}% increased Armour",
+        "small_attack_damage" => "Conquered Small Passive Skills also grant ${v}% increased Attack damage",
+        "small_chaos_damage" => "Conquered Small Passive Skills also grant ${v}% increased Chaos damage",
+        "small_ele_ailment_threshold" => "Conquered Small Passive Skills also grant ${v}% increased Elemental Ailment Threshold",
+        "small_elemental_damage" => "Conquered Small Passive Skills also grant ${v}% increased Elemental Damage",
+        "small_energy_shield" => "Conquered Small Passive Skills also grant ${v}% increased Energy Shield",
+        "small_evasion" => "Conquered Small Passive Skills also grant ${v}% increased Evasion Rating",
+        "small_life_regen_rate" => "Conquered Small Passive Skills also grant ${v}% increased Life Regeneration rate",
+        "small_mana_regen_rate" => "Conquered Small Passive Skills also grant ${v}% increased Mana Regeneration rate",
+        "small_minion_damage" => "Conquered Small Passive Skills also grant Minions deal ${v}% increased damage",
+        "small_physical_damage" => "Conquered Small Passive Skills also grant ${v}% increased Physical damage",
+        "small_spell_damage" => "Conquered Small Passive Skills also grant ${v}% increased Spell damage",
+        "small_stun_threshold" => "Conquered Small Passive Skills also grant ${v}% increased Stun Threshold",
+        _ => format_rare_mod_line(key, val),
+    }
+}
+
+// Priority-1 datamine: data/poe2db_1.0/mods_json/{Emerald,Ruby,Sapphire}.json,
+// Time-Lost_{Emerald,Ruby,Sapphire,Diamond}.json, Time-Lost_*_desecrated.json.
+// Mirrors poe_jewels/pools.blood:307-351 & eval.blood:58-89 without adding a package dep.
+fn canonical_jewel_affix_key(raw_key: str) -> str {
+    let k = sebbuild.poe_types.norm_key(raw_key)
+    match k {
+        "area_of_effect" => "inc_aoe",
+        "armour_pct" => "inc_armour",
+        "attack_speed" => "inc_as",
+        "blind_effect" => "blind_effect_inc",
+        "crit_multi" => "inc_crit_dmg",
+        "critical_damage" => "inc_crit_dmg",
+        "curse_aoe" => "curse_aoe_inc",
+        "curse_mag" => "curse_mag_inc",
+        "damage_dagger" => "inc_dagger",
+        "elemental_damage" => "inc_ele",
+        "energy_shield" => "inc_es",
+        "es_pct" => "inc_es",
+        "evasion" => "inc_evasion",
+        "evasion_pct" => "inc_evasion",
+        "faster_curse_activation" => "faster_curse_activation_pct",
+        "faster_debuff_expiry" => "faster_debuff_expiry_pct",
+        "faster_es_start" => "faster_es_recharge_start",
+        "flask_life_recovery" => "flask_life_rec_inc",
+        "flask_mana_rec_inc" => "flask_mana_recovery",
+        "freeze_buildup" => "freeze_buildup_inc",
+        "ignite_mag" => "ignite_mag_inc",
+        "impale_mag" => "impale_mag_inc",
+        "inc_armour_break" => "armour_break_inc",
+        "inc_bleed_dur" => "bleed_duration_inc",
+        "inc_cast_speed" => "cast_speed",
+        "inc_ele_ailment_threshold" => "ele_ailment_threshold_inc",
+        "inc_herald_dmg" => "herald_dmg_inc",
+        "inc_minion_dmg" => "minion_inc_dmg",
+        "inc_presence_aoe" => "presence_aoe_inc",
+        "inc_proj_speed" => "proj_speed_inc",
+        "inc_stun_threshold" => "stun_threshold_inc",
+        "life_on_kill_pct" => "recover_life_on_kill",
+        "life_recoup" => "recoup_life_pct",
+        "mark_effect" => "mark_effect_inc",
+        "meta_energy_gain" => "meta_energy_gain_inc",
+        "minion_pdr" => "minion_pdr_pct",
+        "minion_speed" => "minion_attack_speed",
+        "pin_buildup" => "pin_buildup_inc",
+        "poison_mag" => "poison_mag_inc",
+        "reduced_slow_potency" => "reduced_slow_potency_pct",
+        "sand_disk_aoe" => "sand_disk_aoe_inc",
+        "sand_disk_travel_dist" => "sand_disk_travel_distance_inc",
+        "shade_duration" => "shade_dur_inc",
+        "shock_mag" => "shock_mag_inc",
+        "skill_duration" => "skill_dur_inc",
+        "stun_buildup" => "stun_buildup_inc",
+        "withered_mag" => "wither_mag_inc",
+        _ => k,
+    }
+}
+
+fn jewel_mod_affix_type(raw_key: str, is_time_lost: bool) -> str {
+    let trimmed = ascii_lower_str(raw_key.trim())
+    let stripped = if is_time_lost && trimmed.starts_with("notable:") {
+        trimmed[8u64..trimmed.len()].clone()
+    } else if is_time_lost && trimmed.starts_with("small:") {
+        trimmed[6u64..trimmed.len()].clone()
+    } else {
+        trimmed.clone()
+    }
+    let ck = canonical_jewel_affix_key(stripped)
+    if is_time_lost {
+        match ck {
+            "radius_medium" | "radius_large" => return "prefix",
+            "small_effect_pct" | "notable_effect_pct" => return "suffix",
+            // Time-Lost_Emerald.json: ModGenerationTypeID=2 (vs Emerald.json: ModGenerationTypeID=1)
+            "surpassing_chance_impale_extract" => return "suffix",
+            // Time-Lost_*_desecrated.json (8 active keys from poe_opt_jewels)
+            "armour_evasion_energy_shield" | "damage_recoup_mana" | "damage_recoup_life"
+            | "mana_pct" | "life" => return "prefix",
+            "mana_cost_efficiency" | "hit_critical" | "regenerate_life" => return "suffix",
+            _ => {}
+        }
+    }
+    match ck {
+        // 75 canonical Standard Rare prefixes (Emerald/Ruby/Sapphire; 0 cross-base conflicts)
+        "ailment_mag" | "armour_break_inc" | "blind_effect_inc" | "bow_acc_inc"
+        | "crit_ailment_mag" | "curse_aoe_inc" | "curse_mag_inc" | "faster_es_recharge_start"
+        | "herald_dmg_inc" | "ignite_mag_inc" | "impale_mag_inc" | "inc_acc"
+        | "inc_ambush" | "inc_aoe" | "inc_armour" | "inc_attack"
+        | "inc_banner_aoe" | "inc_bleed_mag" | "inc_block" | "inc_bow"
+        | "inc_chaos" | "inc_cold" | "inc_companion_dmg" | "inc_companion_life"
+        | "inc_crossbow" | "inc_dagger" | "inc_dmg_active_charm" | "inc_dmg_recent_corpse"
+        | "inc_dmg_shapeshifted" | "inc_dmg_vs_armour_broken" | "inc_dmg_vs_rare_unique" | "inc_ele"
+        | "inc_empowered" | "inc_es" | "inc_evasion" | "inc_fire"
+        | "inc_focus_es" | "inc_fragment_dmg" | "inc_hazard_dmg" | "inc_light"
+        | "inc_mace" | "inc_melee" | "inc_melee_dmg_recent_proj" | "inc_parry_dmg"
+        | "inc_phys" | "inc_plant_dmg" | "inc_proj" | "inc_proj_dmg_recent_melee"
+        | "inc_quarterstaff" | "inc_quiver_bonuses" | "inc_shield_defences" | "inc_spear"
+        | "inc_spell" | "inc_sword" | "inc_thorns_dmg" | "inc_totem_dmg"
+        | "inc_totem_life" | "inc_trap_dmg" | "inc_triggered_spell_dmg" | "inc_warcry_dmg"
+        | "mark_effect_inc" | "max_rage" | "minion_aoe" | "minion_inc_dmg"
+        | "minion_life" | "offering_life" | "pen_cold" | "pen_fire"
+        | "pen_light" | "poison_mag_inc" | "presence_aoe_inc" | "proj_speed_inc"
+        | "shock_mag_inc" | "surpassing_chance_impale_extract" | "wither_mag_inc" => "prefix",
+        // 83 canonical Standard Rare suffixes (Emerald/Ruby/Sapphire; 0 cross-base conflicts)
+        "ailment_chance_inc" | "bleed_duration_inc" | "cast_speed" | "cdr"
+        | "chain_from_terrain_chance" | "charm_charges_gained" | "charm_duration" | "chill_duration"
+        | "crossbow_reload_speed" | "curse_duration" | "damaging_ailment_duration" | "ele_ailment_duration"
+        | "ele_ailment_threshold_inc" | "es_to_ailment_threshold" | "es_to_stun_threshold" | "faster_ailment_dmg"
+        | "faster_curse_activation_pct" | "faster_debuff_expiry_pct" | "flask_charges_gained" | "flask_duration"
+        | "flask_life_rec_inc" | "flask_mana_recovery" | "fork_extra_proj_chance" | "freeze_buildup_inc"
+        | "freeze_threshold" | "hazard_rearm_chance" | "inc_armour_break_dur" | "inc_as"
+        | "inc_banner_duration" | "inc_banner_glory" | "inc_crit_dmg" | "inc_flammability_mag"
+        | "inc_knockback_dist" | "inc_life_leeched" | "inc_life_regen_rate" | "inc_mana_leeched"
+        | "inc_ms" | "inc_totem_placement_speed" | "life_flask_charges_gained" | "mace_stun_buildup"
+        | "mana_cost_to_life_pct" | "mana_flask_charges_gained" | "mana_on_kill_pct" | "mana_regen_pct"
+        | "mark_duration" | "mark_use_speed" | "max_cold_res" | "max_fire_res"
+        | "max_impales" | "max_light_res" | "meta_energy_gain_inc" | "minion_attack_speed"
+        | "minion_chaos_res" | "minion_crit_dmg" | "minion_ele_res" | "minion_pdr_pct"
+        | "mom_pct" | "offering_duration" | "parried_debuff_duration" | "pin_buildup_inc"
+        | "poison_duration" | "quarterstaff_freeze_buildup" | "rage_on_melee_hit" | "rage_when_hit"
+        | "recoup_life_pct" | "recover_life_on_kill" | "reduced_slow_potency_pct" | "sand_disk_aoe_inc"
+        | "sand_disk_travel_distance_inc" | "shade_dur_inc" | "shade_life" | "shock_chance_inc"
+        | "shock_duration" | "skill_dur_inc" | "stun_buildup_inc" | "stun_threshold_during_parry"
+        | "stun_threshold_inc" | "stun_threshold_no_recent_stun" | "surpassing_chance_fissure" | "surpassing_chance_pierce"
+        | "trap_cdr" | "warcry_cdr" | "warcry_speed" => "suffix",
+        _ => "",
+    }
+}
+
+fn classify_standard_rare_is_magic(jewel: sebbuild.poe_types.JewelRecord, is_corrupted_eff: bool) -> bool {
+    if !is_corrupted_eff { return false }
+    let n = jewel.mod_keys.len()
+    if n < 1u64 || n > 2u64 { return false }
+    let p = 0i32
+    let s = 0i32
+    for k in jewel.mod_keys {
+        let af = jewel_mod_affix_type(k, false)
+        if af == "prefix" {
+            p = p + 1i32
+        } else if af == "suffix" {
+            s = s + 1i32
+        } else {
+            return false
+        }
+    }
+    p <= 1i32 && s <= 1i32
+}
+
+fn classify_time_lost_is_magic(jewel: sebbuild.poe_types.JewelRecord, is_corrupted_eff: bool) -> bool {
+    if !is_corrupted_eff { return false }
+    let rl = ascii_lower_str(jewel.ring_name.trim())
+    let has_radius_mod = rl == "medium" || rl == "greater" || rl == "large" || rl == "grand"
+    let p = 0i32
+    let s = 0i32
+    let mcount = jewel.mod_keys.len()
+    for i in 0u64..mcount {
+        let k = jewel.mod_keys[i]
+        if k == "radius_medium" || k == "radius_large" {
+            has_radius_mod = true
+            continue
+        }
+        let raw_tgt = if i < jewel.mod_targets.len() { ascii_lower_str(jewel.mod_targets[i].trim()) } else { "" }
+        if raw_tgt == "desecrated" {
+            return false
+        }
+        let af = jewel_mod_affix_type(k, true)
+        if af == "prefix" {
+            p = p + 1i32
+        } else if af == "suffix" {
+            s = s + 1i32
+        } else {
+            return false
+        }
+    }
+    if has_radius_mod {
+        p = p + 1i32
+    }
+    let total = p + s
+    total >= 1i32 && total <= 2i32 && p <= 1i32 && s <= 1i32
+}
+
+fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix: str, ilvl: i32) -> str {
+    let imps = Vec.new<str>()
+    if !jewel.corrupt_implicit_key.is_empty() {
+        imps.push(format_corrupt_implicit_line(jewel.corrupt_implicit_key, jewel.corrupt_implicit_val))
+    }
+    let has_imp = imps.len() > 0u64
+    let lines = Vec.new<str>()
+
+    match jewel.kind {
+        .FromNothing => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("From Nothing")
+            lines.push("Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            lines.push("Radius: Small")
+            push_imps_section(mut lines, imps.view_of())
+            lines.push("Passives in Radius of ${jewel.keystone_name} can be Allocated without being connected to your tree")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .ControlledMetamorphosis => {
+            let rlbl = ring_display_name(jewel.ring_name)
+            lines.push("Rarity: UNIQUE")
+            lines.push("Controlled Metamorphosis")
+            lines.push("Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            lines.push("Radius: Variable")
+            push_imps_section(mut lines, imps.view_of())
+            lines.push("Only affects Passives in ${rlbl} Ring")
+            lines.push("Passives in Radius can be Allocated without being connected to your tree")
+            lines.push("${fmt_num_compact(jewel.ele_res_penalty)}% to all Elemental Resistances")
+            lines.push("Limited to: 1")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .TimeLost => {
+            let base_name = normalize_time_lost_base_name(jewel.base_name)
+            let title = if jewel.name.is_empty() { base_name.clone() } else { jewel.name.clone() }
+            let is_corrupted_eff = has_imp || jewel.is_corrupted
+            let is_magic = classify_time_lost_is_magic(jewel, is_corrupted_eff)
+            lines.push(if is_magic { "Rarity: MAGIC" } else { "Rarity: RARE" })
+            lines.push(title)
+            lines.push(base_name)
+            lines.push(format_jewel_ilvl_line(ilvl))
+            lines.push("Radius: Small")
+            push_imps_section(mut lines, imps.view_of())
+            let radius_lines = time_lost_radius_lines(jewel.ring_name, jewel.mod_keys.view_of())
+            for rln in radius_lines {
+                lines.push(rln.clone())
+            }
+            let mcount = jewel.mod_keys.len()
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                if k == "radius_medium" || k == "radius_large" {
+                    continue
+                }
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                let raw_tgt = if i < jewel.mod_targets.len() { ascii_lower_str(jewel.mod_targets[i].trim()) } else { "" }
+                if k == "small_effect_pct" {
+                    lines.push("${fmt_num_compact(v)}% increased Effect of Small Passive Skills in Radius")
+                } else if k == "notable_effect_pct" {
+                    lines.push("${fmt_num_compact(v)}% increased Effect of Notable Passive Skills in Radius")
+                } else if k.starts_with("notable:") {
+                    lines.push("Notable Passive Skills in Radius also grant ${format_rare_mod_line(k[8u64..k.len()], v)}")
+                } else if k.starts_with("small:") {
+                    lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k[6u64..k.len()], v)}")
+                } else if raw_tgt == "notable" {
+                    lines.push("Notable Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                } else if raw_tgt == "desecrated" {
+                    lines.push("{desecrated}Notable Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                } else if raw_tgt == "small" {
+                    lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                } else if is_time_lost_notable_only_key(k) {
+                    lines.push("Notable Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                } else {
+                    lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                }
+            }
+            if is_corrupted_eff { lines.push("Corrupted") }
+        }
+        .PrismOfBelief => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Prism of Belief")
+            lines.push("Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            let bbuf = std.bytes.Bytes.with_capacity(64u64)
+            bbuf.push_byte(43u8)
+            bbuf.push_i64(jewel.level_bonus.to_i64())
+            bbuf.push_str(" to Level of all ")
+            bbuf.push_str(jewel.skill_name)
+            bbuf.push_str(" Skills")
+            lines.push(bbuf.to_str() ?? "+1 to Level of all Skills")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .FleshCrucible => {
+            let pen_lbl = flesh_crucible_penalty_label(jewel.penalty_type)
+            lines.push("Rarity: UNIQUE")
+            lines.push("Flesh Crucible")
+            lines.push("Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            lines.push("Allocates ${jewel.keystone_name}")
+            let pbuf = std.bytes.Bytes.with_capacity(32u64)
+            pbuf.push_i64(jewel.penalty_pct.to_i64())
+            pbuf.push_str("% less ")
+            pbuf.push_str(pen_lbl)
+            lines.push(pbuf.to_str() ?? "0% less Damage")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .Megalomaniac => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Megalomaniac")
+            lines.push("Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            for nt in jewel.notables {
+                lines.push("Allocates ${nt}")
+            }
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .AgainstTheDarkness => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Against the Darkness")
+            lines.push("Time-Lost Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            lines.push("Radius: Small")
+            push_imps_section(mut lines, imps.view_of())
+            let mcount = jewel.mod_keys.len()
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                lines.push(format_against_the_darkness_mod_line(k, v))
+            }
+            lines.push("Limited to: 1")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .HeartOfTheWell => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Heart of the Well")
+            lines.push("Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            let mcount = jewel.mod_keys.len()
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                lines.push(format_heart_of_the_well_mod_line(k, v))
+            }
+            lines.push("Limited to: 1")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .GrandSpectrum => {
+            let b_raw = if jewel.base_name.is_empty() { "Ruby" } else { jewel.base_name.clone() }
+            let b_low = ascii_lower_str(b_raw)
+            let gs_line = if b_low == "emerald" {
+                "2% increased Spirit per socketed Grand Spectrum"
+            } else if b_low == "sapphire" {
+                "+6% to all Elemental Resistances per socketed Grand Spectrum"
+            } else {
+                "2% increased Maximum Life per socketed Grand Spectrum"
+            }
+            let gs_base = if b_low == "emerald" { "Emerald" } else if b_low == "sapphire" { "Sapphire" } else { "Ruby" }
+            lines.push("Rarity: UNIQUE")
+            lines.push("Grand Spectrum")
+            lines.push(gs_base)
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            lines.push(gs_line)
+            lines.push("Limited to: 3")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .TheAdorned => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("The Adorned")
+            lines.push("Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            let is_cult_by_val = jewel.mod_vals.len() >= 2u64 && jewel.mod_vals[1] > 0.0
+            let is_cult = is_cult_by_val || jewel.penalty_type == "cultivated"
+            if is_cult {
+                let v = if is_cult_by_val {
+                    fmt_num_compact(jewel.mod_vals[1])
+                } else if jewel.mod_vals.len() > 0u64 {
+                    fmt_num_compact(jewel.mod_vals[0])
+                } else {
+                    "50"
+                }
+                lines.push("${v}% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+                if !jewel.penalty_type.is_empty() && jewel.penalty_type != "cultivated" {
+                    lines.push(format_adorned_penalty_line(jewel.penalty_type, jewel.penalty_pct))
+                }
+                lines.push("Limited to: 1")
+                lines.push("Corrupted")
+                lines.push("Cultivated")
+            } else {
+                let v = if jewel.mod_vals.len() > 0u64 { fmt_num_compact(jewel.mod_vals[0]) } else { "50" }
+                lines.push("${v}% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels")
+                lines.push("Limited to: 1")
+                lines.push("Corrupted")
+            }
+        }
+        .HeroicTragedy => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Heroic Tragedy")
+            lines.push("Timeless Jewel")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            lines.push("Radius: Very Large")
+            push_imps_section(mut lines, imps.view_of())
+            let leader = if !jewel.leader.is_empty() {
+                jewel.leader.clone()
+            } else if !jewel.keystone_name.is_empty() {
+                jewel.keystone_name.clone()
+            } else {
+                "Vorana"
+            }
+            let sbuf = std.bytes.Bytes.with_capacity(64u64)
+            sbuf.push_str("Remembrancing ")
+            sbuf.push_i64(jewel.seed.to_i64())
+            sbuf.push_str(" songworthy deeds by the line of ")
+            sbuf.push_str(leader)
+            lines.push(sbuf.to_str() ?? "Remembrancing 0 songworthy deeds")
+            lines.push("Passives in radius are Conquered by the Kalguur")
+            lines.push("Historic")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .UndyingHate => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Undying Hate")
+            lines.push("Timeless Jewel")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            lines.push("Radius: Very Large")
+            push_imps_section(mut lines, imps.view_of())
+            let leader = if !jewel.leader.is_empty() {
+                jewel.leader.clone()
+            } else if !jewel.keystone_name.is_empty() {
+                jewel.keystone_name.clone()
+            } else {
+                "Amanamu"
+            }
+            let sbuf = std.bytes.Bytes.with_capacity(64u64)
+            sbuf.push_str("Glorifying the defilement of ")
+            sbuf.push_i64(jewel.seed.to_i64())
+            sbuf.push_str(" souls in tribute to ")
+            sbuf.push_str(leader)
+            lines.push(sbuf.to_str() ?? "Glorifying the defilement of 0 souls")
+            lines.push("Passives in radius are Conquered by the Abyssals")
+            let mcount = jewel.mod_keys.len()
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                lines.push(format_undying_hate_mod_line(k, v))
+            }
+            lines.push("Desecration makes this item unstable")
+            lines.push("Historic")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .Voices => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Voices")
+            lines.push("Sapphire")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            let scount = if jewel.level_bonus > 0i32 { jewel.level_bonus } else { 3i32 }
+            let vbuf = std.bytes.Bytes.with_capacity(48u64)
+            vbuf.push_str("Allocates ")
+            vbuf.push_i64(scount.to_i64())
+            vbuf.push_str(" Sinister Jewel sockets")
+            lines.push(vbuf.to_str() ?? "Allocates 3 Sinister Jewel sockets")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .SplitPersonality => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Split Personality")
+            lines.push("Ruby")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            let cls = if !jewel.keystone_name.is_empty() {
+                jewel.keystone_name.clone()
+            } else if !jewel.skill_name.is_empty() {
+                jewel.skill_name.clone()
+            } else {
+                ""
+            }
+            if !cls.is_empty() {
+                lines.push("Can Allocate Passive Skills from the ${cls}'s starting point")
+            }
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .PaleSovereignsDemand => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Pale Sovereign's Demand")
+            lines.push("Diamond")
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            for aff in jewel.notables {
+                lines.push("Grants ${aff}")
+            }
+            lines.push("Limited to: 1")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .StandardRare => {
+            let base = if jewel.base_name.is_empty() { "Emerald" } else { jewel.base_name.clone() }
+            let mcount = jewel.mod_keys.len()
+            let is_corrupted_eff = has_imp || jewel.is_corrupted
+            let is_magic = classify_standard_rare_is_magic(jewel, is_corrupted_eff)
+            lines.push(if is_magic { "Rarity: MAGIC" } else { "Rarity: RARE" })
+            // The_Adorned.txt:61-89,354-362 distinguishes corrupted Magic
+            // and Rare sockets. Keep the display name aligned with Rarity.
+            let prefix = if !is_magic { rare_name_prefix } else if rare_name_prefix == "稀有" { "魔法" } else { "Magic" }
+            lines.push("${prefix} ${base}")
+            lines.push(base)
+            lines.push(format_jewel_ilvl_line(ilvl))
+            push_imps_section(mut lines, imps.view_of())
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                lines.push(format_rare_mod_line(k, v))
+            }
+            if is_corrupted_eff { lines.push("Corrupted") }
+        }
+    }
+
+    // PoB2 reads the limit only above the implicit count (Classes/Item.lua).
+    let limits = [ln.clone() for ln in lines if ln.starts_with("Limited to: ")]
+    let out = Vec.new<str>()
+    for ln in lines {
+        if ln.starts_with("Implicits: ") { for l in limits { out.push(l.clone()) } }
+        if !ln.starts_with("Limited to: ") { out.push(ln.clone()) }
+    }
+    std.text.join(out, "\n")
+}
+
+fn ring_size_zh(ring: str) -> str {
+    match ring {
+        "Very Small" => "極小",
+        "Small" => "小",
+        "Medium-Small" => "中小",
+        "Medium" => "中",
+        "Medium-Large" => "中大",
+        "Large" => "大",
+        "Very Large" => "極大",
+        "Massive" => "巨大",
+        _ => ring.clone(),
+    }
+}
+
+// Priority-1 datamine: all 97 Pale Sovereign's Demand affinities verified against
+// data/poe2db_1.0/Pale_Sovereigns_Demand.txt and https://poe2db.tw/tw/Pale_Sovereigns_Demand.
+fn loc_pale_sovereign_affinity_zh(name: str) -> Option<str> {
+    let low = ascii_lower_str(name.trim())
+    match low {
+        "lesser molten affinity" => .Some("低階熔火親和"),
+        "lesser glacial affinity" => .Some("低階冰川親和"),
+        "lesser fulmination affinity" => .Some("低階雷鳴親和"),
+        "lesser entropy affinity" => .Some("低階熵滅親和"),
+        "lesser impact affinity" => .Some("低階衝擊親和"),
+        "lesser leadership affinity" => .Some("低階領導親和"),
+        "lesser vitae affinity" => .Some("低階生命親和"),
+        "lesser anima affinity" => .Some("低階靈魂親和"),
+        "lesser resilience affinity" => .Some("低階韌性親和"),
+        "lesser elusion affinity" => .Some("低階閃避親和"),
+        "lesser aegis affinity" => .Some("低階神盾親和"),
+        "lesser menace affinity" => .Some("低階威脅親和"),
+        "lesser agility affinity" => .Some("低階敏捷親和"),
+        "lesser influence affinity" => .Some("低階影響親和"),
+        "lesser assault affinity" => .Some("低階突襲親和"),
+        "lesser arcana affinity" => .Some("低階奧術親和"),
+        "lesser defiance affinity" => .Some("低階不屈親和"),
+        "lesser wasting affinity" => .Some("低階凋零親和"),
+        "lesser bewitchment affinity" => .Some("低階巫幻親和"),
+        "moderate molten affinity" => .Some("中階熔火親和"),
+        "moderate scorching affinity" => .Some("中階灼熱親和"),
+        "moderate infernal affinity" => .Some("中階煉獄親和"),
+        "moderate glacial affinity" => .Some("中階冰川親和"),
+        "moderate arctic affinity" => .Some("中階極地親和"),
+        "moderate gelid affinity" => .Some("中階冰冷親和"),
+        "moderate fulmination affinity" => .Some("中階雷鳴親和"),
+        "moderate static affinity" => .Some("中階靜電親和"),
+        "moderate charged affinity" => .Some("中階充能親和"),
+        "moderate entropy affinity" => .Some("中階熵滅親和"),
+        "moderate viscera affinity" => .Some("中階內臟親和"),
+        "moderate lancing affinity" => .Some("中階貫穿親和"),
+        "moderate subdual affinity" => .Some("中階制服親和"),
+        "moderate crushing affinity" => .Some("中階粉碎親和"),
+        "moderate osteomancy affinity" => .Some("中階骨術親和"),
+        "moderate root affinity" => .Some("中階根源親和"),
+        "moderate leadership affinity" => .Some("中階領導親和"),
+        "moderate horde affinity" => .Some("中階群體親和"),
+        "moderate bond affinity" => .Some("中階羈絆親和"),
+        "moderate adjuration affinity" => .Some("中階懇求親和"),
+        "moderate vitae affinity" => .Some("中階生命親和"),
+        "moderate thirst affinity" => .Some("中階渴望親和"),
+        "moderate hunger affinity" => .Some("中階飢餓親和"),
+        "moderate sanguimancy affinity" => .Some("中階血術親和"),
+        "moderate anima affinity" => .Some("中階靈魂親和"),
+        "moderate welling affinity" => .Some("中階湧動親和"),
+        "moderate satiety affinity" => .Some("中階飽足親和"),
+        "moderate resilience affinity" => .Some("中階韌性親和"),
+        "moderate elusion affinity" => .Some("中階閃避親和"),
+        "moderate aegis affinity" => .Some("中階神盾親和"),
+        "moderate initiative affinity" => .Some("中階先手親和"),
+        "moderate marksman affinity" => .Some("中階射手親和"),
+        "moderate reaper affinity" => .Some("中階收割親和"),
+        "moderate skulking affinity" => .Some("中階潛行親和"),
+        "moderate agility affinity" => .Some("中階敏捷親和"),
+        "moderate tumble affinity" => .Some("中階翻滾親和"),
+        "moderate alacrity affinity" => .Some("中階迅捷親和"),
+        "moderate influence affinity" => .Some("中階影響親和"),
+        "moderate vigour affinity" => .Some("中階活力親和"),
+        "moderate morale affinity" => .Some("中階士氣親和"),
+        "moderate enhancement affinity" => .Some("中階強化親和"),
+        "moderate bastion affinity" => .Some("中階堡壘親和"),
+        "moderate berserk affinity" => .Some("中階狂暴親和"),
+        "moderate flow affinity" => .Some("中階流動親和"),
+        "moderate boast affinity" => .Some("中階誇耀親和"),
+        "moderate monument affinity" => .Some("中階豐碑親和"),
+        "moderate siege affinity" => .Some("中階攻城親和"),
+        "moderate slinger affinity" => .Some("中階投擲親和"),
+        "moderate idolatry affinity" => .Some("中階偶像親和"),
+        "moderate principle affinity" => .Some("中階原則親和"),
+        "moderate dispersion affinity" => .Some("中階消散親和"),
+        "moderate insulation affinity" => .Some("中階絕緣親和"),
+        "moderate conduction affinity" => .Some("中階傳導親和"),
+        "moderate order affinity" => .Some("中階秩序親和"),
+        "moderate virulence affinity" => .Some("中階劇毒親和"),
+        "moderate anemia affinity" => .Some("中階貧血親和"),
+        "moderate bewitchment affinity" => .Some("中階巫幻親和"),
+        "moderate ruination affinity" => .Some("中階毀滅親和"),
+        "moderate liturgy affinity" => .Some("中階禮儀親和"),
+        "greater molten affinity" => .Some("高階熔火親和"),
+        "greater glacial affinity" => .Some("高階冰川親和"),
+        "greater fulmination affinity" => .Some("高階雷鳴親和"),
+        "greater entropy affinity" => .Some("高階熵滅親和"),
+        "greater impact affinity" => .Some("高階衝擊親和"),
+        "greater leadership affinity" => .Some("高階領導親和"),
+        "greater vitae affinity" => .Some("高階生命親和"),
+        "greater anima affinity" => .Some("高階靈魂親和"),
+        "greater resilience affinity" => .Some("高階韌性親和"),
+        "greater elusion affinity" => .Some("高階閃避親和"),
+        "greater aegis affinity" => .Some("高階神盾親和"),
+        "greater menace affinity" => .Some("高階威脅親和"),
+        "greater agility affinity" => .Some("高階敏捷親和"),
+        "greater influence affinity" => .Some("高階影響親和"),
+        "greater assault affinity" => .Some("高階突襲親和"),
+        "greater arcana affinity" => .Some("高階奧術親和"),
+        "greater defiance affinity" => .Some("高階不屈親和"),
+        "greater wasting affinity" => .Some("高階凋零親和"),
+        "greater bewitchment affinity" => .Some("高階巫幻親和"),
+        _ => .None,
+    }
+}
+
+fn split_leading_number_tok(s: str) -> Option<(str, str)> {
+    let n = s.len()
+    if n == 0u64 { return .None }
+    let i = 0u64
+    if s.byte(0u64) == 45u8 {
+        i = 1u64
+    }
+    let has_digit = false
+    while i < n && is_ascii_digit(s.byte(i)) {
+        has_digit = true
+        i = i + 1u64
+    }
+    if i < n && s.byte(i) == 46u8 {
+        let dot_i = i
+        i = i + 1u64
+        while i < n && is_ascii_digit(s.byte(i)) {
+            has_digit = true
+            i = i + 1u64
+        }
+        if i == dot_i + 1u64 {
+            i = dot_i
+        }
+    }
+    if !has_digit { return .None }
+    .Some((s[0u64..i].clone(), s[i..n].clone()))
+}
+
+fn loc_undying_hate_attr_clause_zh(rest: str) -> Option<str> {
+    if !rest.starts_with("+") { return .None }
+    let after_plus = rest[1u64..rest.len()]
+    if split_leading_number_tok(after_plus) is .Some((num, tail)) {
+        let t_low = ascii_lower_str(tail)
+        return match t_low {
+            " to all attributes" => .Some("被征服的能力值天賦也會賦予+${num}全部能力值"),
+            " to dexterity" => .Some("被征服的能力值天賦也會賦予+${num}敏捷"),
+            " to intelligence" => .Some("被征服的能力值天賦也會賦予+${num}智慧"),
+            " to strength" => .Some("被征服的能力值天賦也會賦予+${num}力量"),
+            " to tribute" => .Some("被征服的能力值天賦技能也會賦予+${num}貢禮"),
+            _ => .None,
+        }
+    }
+    .None
+}
+
+fn loc_undying_hate_small_clause_zh(rest: str) -> Option<str> {
+    let r_low = ascii_lower_str(rest)
+    if r_low.starts_with("minions deal ") {
+        let after = rest["Minions deal ".len()..rest.len()]
+        if split_leading_number_tok(after) is .Some((num, tail)) {
+            if ascii_lower_str(tail) == "% increased damage" {
+                return .Some("被征服的小型天賦也會賦予召喚物增加${num}%造成的傷害")
+            }
+        }
+        return .None
+    }
+    if split_leading_number_tok(rest) is .Some((num, tail)) {
+        let t_low = ascii_lower_str(tail)
+        return match t_low {
+            "% increased armour" => .Some("被征服的小型天賦也會賦予增加${num}%護甲值"),
+            "% increased attack damage" => .Some("被征服的小型天賦也會賦予增加${num}%攻擊傷害"),
+            "% increased chaos damage" => .Some("被征服的小型天賦也會賦予增加${num}%混沌傷害"),
+            "% increased elemental ailment threshold" => .Some("被征服的小型天賦也會賦予增加${num}%元素異常狀態門檻"),
+            "% increased elemental damage" => .Some("被征服的小型天賦也會賦予增加${num}%元素傷害"),
+            "% increased energy shield" => .Some("被征服的小型天賦也會賦予增加${num}%能量護盾"),
+            "% increased evasion rating" => .Some("被征服的小型天賦也會賦予增加${num}%閃避值"),
+            "% increased life regeneration rate" => .Some("被征服的小型天賦也會賦予增加${num}%生命回復率"),
+            "% increased mana regeneration rate" => .Some("被征服的小型天賦也會賦予增加${num}%魔力回復率"),
+            "% increased physical damage" => .Some("被征服的小型天賦也會賦予增加${num}%物理傷害"),
+            "% increased spell damage" => .Some("被征服的小型天賦也會賦予增加${num}%法術傷害"),
+            "% increased stun threshold" => .Some("被征服的小型天賦也會賦予增加${num}%暈眩門檻"),
+            _ => .None,
+        }
+    }
+    .None
+}
+
+fn translate_jewel_note_line(line: str, locale: sebbuild.poe_types.ExportLocale, dict: ZhTwDict) -> str {
+    if locale != .ZhTw {
+        return line.clone()
+    }
+    let s = line.trim()
+    if s.is_empty() {
+        return ""
+    }
+    // Exact well-known jewel lines
+    if s == "Corrupted" { return "已汙染" }
+    if s == "Sanctified" { return "已聖化" }
+    if s == "Radius: Small" { return "範圍：小" }
+    if s == "Radius: Medium" { return "範圍：中" }
+    if s == "Radius: Large" { return "範圍：大" }
+    if s == "Radius: Very Large" { return "範圍：極大" }
+    if s == "Radius: Variable" { return "範圍：可變" }
+    if s == "Upgrades Radius to Medium" { return "升級範圍至中" }
+    if s == "Upgrades Radius to Large" { return "升級範圍至大" }
+    if s == "Upgrades Radius to Very Large" { return "將範圍升級至非常大" }
+    if s == "Passives in Radius can be Allocated without being connected to your tree" {
+        return "範圍內的天賦不需連線即可配置"
+    }
+    // Direct ZhTwDict exact lookups
+    if dict.uniques.lookup(s) is .Some(v) { return v }
+    if dict.bases.lookup(s) is .Some(v) { return v }
+    if dict.notables.lookup(s) is .Some(v) { return v }
+    if dict.keystones.lookup(s) is .Some(v) { return v }
+    if dict.supports.lookup(s) is .Some(v) { return v }
+    if dict.lineage_supports.lookup(s) is .Some(v) { return v }
+    if dict.augments.lookup(s) is .Some(v) { return v }
+    if dict.granted_skills.lookup(s) is .Some(v) { return v }
+    // Mod template translation
+    if dict.loc_via_mod_templates(s) is .Some(v) { return v }
+    // Prefix/suffix helpers for localized jewel note lines
+    if s.starts_with("Allocates ") {
+        let nm = s[10u64..s.len()].trim()
+        let loc_nm = dict.loc_anoint(nm, locale)
+        let final_nm = if loc_nm == nm { dict.loc_keystone(nm, locale) } else { loc_nm }
+        return "配置 ${final_nm}"
+    }
+    if s.starts_with("Grants ") {
+        let nm = s[7u64..s.len()].trim()
+        if loc_pale_sovereign_affinity_zh(nm) is .Some(tw_aff) {
+            return "賦予 ${tw_aff}"
+        }
+        let loc_sk = dict.loc_skill(nm, locale)
+        let final_nm = if loc_sk == nm { dict.loc_anoint(nm, locale) } else { loc_sk }
+        return "賦予 ${final_nm}"
+    }
+    if s.starts_with("Passives in Radius of ") && s.ends_with(" can be Allocated without being connected to your tree") {
+        let pfx = "Passives in Radius of ".len()
+        let sfx = " can be Allocated without being connected to your tree".len()
+        if s.len() > pfx + sfx {
+            let tgt = s[pfx..(s.len() - sfx)].trim()
+            if ascii_lower_str(tgt) == "passive skill" {
+                return "範圍內的天賦不需連線即可配置"
+            }
+            return "${dict.loc_keystone(tgt, locale)} 範圍內的天賦不需連線即可配置"
+        }
+    }
+    if s.starts_with("Only affects Passives in ") && s.ends_with(" Ring") {
+        let pfx = "Only affects Passives in ".len()
+        let sfx = " Ring".len()
+        if s.len() > pfx + sfx {
+            let ring = s[pfx..(s.len() - sfx)].trim()
+            return "僅影響${ring_size_zh(ring)}環內的天賦"
+        }
+    }
+    if s.starts_with("{desecrated}") {
+        let rest = s[12u64..s.len()].trim()
+        return "{褻瀆}${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Conquered Attribute Passive Skills also grant ") {
+        let rest = s["Conquered Attribute Passive Skills also grant ".len()..s.len()].trim()
+        if loc_undying_hate_attr_clause_zh(rest) is .Some(tw) {
+            return tw
+        }
+        return "被征服的能力值天賦也會賦予${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Conquered Small Passive Skills also grant ") {
+        let rest = s["Conquered Small Passive Skills also grant ".len()..s.len()].trim()
+        if loc_undying_hate_small_clause_zh(rest) is .Some(tw) {
+            return tw
+        }
+        return "被征服的小型天賦也會賦予${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Conquered Notable Passive Skills also grant ") {
+        let rest = s["Conquered Notable Passive Skills also grant ".len()..s.len()].trim()
+        return "被征服的核心天賦也會賦予${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Small Passive Skills in Radius also grant ") {
+        let rest = s["Small Passive Skills in Radius also grant ".len()..s.len()].trim()
+        return "範圍內小型天賦額外賦予：${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Notable Passive Skills in Radius also grant ") {
+        let rest = s["Notable Passive Skills in Radius also grant ".len()..s.len()].trim()
+        return "範圍內核心天賦額外賦予：${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Allocated via From Nothing (") && s.ends_with(")") {
+        let pfx = "Allocated via From Nothing (".len()
+        if s.len() > pfx + 1u64 {
+            let ks = s[pfx..(s.len() - 1u64)].trim()
+            return "透過${dict.loc_unique("From Nothing", locale)}（${dict.loc_keystone(ks, locale)}）配置"
+        }
+    }
+    if s.starts_with("Allocated via Controlled Metamorphosis (") && s.ends_with(" Ring)") {
+        let pfx = "Allocated via Controlled Metamorphosis (".len()
+        let sfx = " Ring)".len()
+        if s.len() > pfx + sfx {
+            let ring = s[pfx..(s.len() - sfx)].trim()
+            return "透過${dict.loc_unique("Controlled Metamorphosis", locale)}（${ring_size_zh(ring)}環）配置"
+        }
+    }
+    if s.starts_with("Greater ") {
+        let rest = s[8u64..s.len()].trim()
+        return "高階${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    if s.starts_with("Grand ") {
+        let rest = s[6u64..s.len()].trim()
+        return "宏偉${translate_jewel_note_line(rest, locale, dict)}"
+    }
+    s
+}
+
+pub fn format_build_jewel_note(
+    jewel: sebbuild.poe_types.JewelRecord,
+    rare_name_prefix: str,
+    locale: sebbuild.poe_types.ExportLocale,
+    dict: ZhTwDict,
+) -> (Option<str>, str) {
+    let pob_lines = format_pob2_jewel(jewel, rare_name_prefix).lines()
+    if pob_lines.len() < 3u64 {
+        return (.None, "")
+    }
+    let rarity = pob_lines[0].replace("Rarity: ", "").trim()
+    let name = pob_lines[1].trim()
+    let base = pob_lines[2].trim()
+    let imp_idx = 0u64
+    let n = pob_lines.len()
+    for i in 0u64..n {
+        if pob_lines[i].starts_with("Implicits:") {
+            imp_idx = i
+            break
+        }
+    }
+    let body = Vec.new<str>()
+    for i in (imp_idx + 1u64)..n {
+        let ln = pob_lines[i].clone()
+        if !ln.starts_with("Limited to:") {
+            let translated = translate_jewel_note_line(ln, locale, dict)
+            body.push(translated)
+        }
+    }
+    let is_unique = rarity == "UNIQUE"
+    let disp_name = if is_unique { dict.loc_unique(name, locale) } else { name.clone() }
+    let disp_base = dict.loc_base(base, locale)
+    let u_lbl = if locale == .ZhTw { "傳奇珠寶：" } else { "UNIQUE JEWEL:" }
+    let r_lbl = if locale == .ZhTw { "珠寶：" } else { "JEWEL:" }
+    let header = if is_unique {
+        "<orange>{${u_lbl}} ${disp_name} (${disp_base})"
+    } else {
+        "<green>{${r_lbl}} ${disp_name} (${disp_base})"
+    }
+    let uname: Option<str> = if is_unique { .Some(name) } else { .None }
+    if body.len() > 0u64 {
+        (uname, "${header}\n${std.text.join(body, "\n")}")
+    } else {
+        (uname, header)
+    }
+}
+
+pub fn collapse_counted_names(names: [str]) -> Vec<str> {
+    let keys = Vec.new<str>()
+    let counts = Vec.new<i32>()
+    for nm in names {
+        let found = for i in 0u64..keys.len() {
+            if keys[i] == nm {
+                counts[i] = counts[i] + 1i32
+                break true
+            }
+        } else { false }
+        if !found {
+            keys.push(nm.clone())
+            counts.push(1i32)
+        }
+    }
+    let out = Vec.new<str>()
+    for i in 0u64..keys.len() {
+        if counts[i] > 1i32 {
+            out.push("${keys[i]} x${counts[i]}")
+        } else {
+            out.push(keys[i].clone())
+        }
+    }
+    out
+}
+
+pub fn item_slot_tooltip(
+    it: sebbuild.poe_types.LiteralItem,
+    base_implicits: [str],
+    locale: sebbuild.poe_types.ExportLocale,
+    dict: ZhTwDict,
+) -> str {
+    let raw_imps = visible_item_implicits(it, base_implicits)
+    for c_imp in it.corrupted_implicit_lines {
+        let c_clean = c_imp.trim()
+        if !c_clean.is_empty() && !is_hidden_datamine_line(c_clean) && !raw_imps.contains(c_clean) {
+            raw_imps.push(c_clean)
+        }
+    }
+
+    let trailing = Vec.new<str>()
+    let lines_exp = Vec.new<str>()
+
+    for affix in it.affixes {
+        let aff_lines = affix.text.lines()
+        for raw_ln in aff_lines {
+            let clean = raw_ln.trim()
+            if clean.is_empty() || is_hidden_datamine_line(clean) { continue }
+            if clean == "Corrupted" || clean == "Sanctified" {
+                push_unique_str(mut trailing, clean)
+                continue
+            }
+            let has_des = affix.is_desecrated || clean.starts_with("{desecrated}")
+            let stripped = if clean.starts_with("{desecrated}") {
+                clean[12u64..clean.len()].trim()
+            } else {
+                clean
+            }
+            if stripped == "Corrupted" || stripped == "Sanctified" {
+                push_unique_str(mut trailing, stripped)
+                continue
+            }
+            let loc = if locale == .ZhTw { dict.loc_via_mod_templates(stripped) ?? stripped } else { stripped }
+            if has_des {
+                let dtag = if locale == .ZhTw { "{褻瀆}" } else { "{desecrated}" }
+                lines_exp.push(if loc.starts_with(dtag) { loc } else { "${dtag}${loc}" })
+            } else {
+                lines_exp.push(loc)
+            }
+        }
+    }
+    for raw_ln in it.unique_lines {
+        let clean = signed_pob_resistance(raw_ln.trim())
+        if clean.is_empty() || is_hidden_datamine_line(clean) { continue }
+        if clean == "Corrupted" || clean == "Sanctified" {
+            push_unique_str(mut trailing, clean)
+            continue
+        }
+        let loc = if locale == .ZhTw { dict.loc_via_mod_templates(clean) ?? clean } else { clean }
+        lines_exp.push(loc)
+    }
+    if it.corrupted { push_unique_str(mut trailing, "Corrupted") }
+    if it.is_sanctified { push_unique_str(mut trailing, "Sanctified") }
+
+    let parts = Vec.new<str>()
+    let is_unique = it.rarity == .Unique
+    if locale == .ZhTw {
+        let disp = if is_unique { dict.loc_unique(it.name, locale) } else { dict.loc_base(it.base_name, locale) }
+        let hdr = if is_unique {
+            "<orange>{傳奇：}${disp}"
+        } else {
+            let ib = std.bytes.Bytes.with_capacity(16u64)
+            ib.push_i64(it.ilvl.to_i64())
+            "<green>{基底：}${disp}（物品等級 ${ib.to_str() ?? "1"}）"
+        }
+        parts.push(hdr)
+    } else {
+        let hdr = if is_unique {
+            "<orange>{Unique:} ${it.name} (${it.base_name})"
+        } else {
+            let ib = std.bytes.Bytes.with_capacity(16u64)
+            ib.push_i64(it.ilvl.to_i64())
+            "<green>{Base:} ${it.base_name} (iLvl ${ib.to_str() ?? "1"})"
+        }
+        parts.push(hdr)
+    }
+    for ln in raw_imps {
+        let loc = if locale == .ZhTw { dict.loc_via_mod_templates(ln) ?? ln.clone() } else { ln.clone() }
+        parts.push(loc)
+    }
+    for ln in lines_exp { parts.push(ln.clone()) }
+    if !it.catalyst.is_empty() {
+        let name = loc_catalyst(it.catalyst, locale)
+        parts.push(if locale == .ZhTw { "催化劑：${name}（品質 ${it.catalyst_quality}%）" } else { "Catalyst: ${name} (${it.catalyst_quality}% quality)" })
+    }
+    if !it.anoint_name.is_empty() {
+        if locale == .ZhTw {
+            parts.push("塗油：${dict.loc_anoint(it.anoint_name, locale)}")
+        } else {
+            parts.push("Anoint: ${it.anoint_name}")
+        }
+    }
+    if it.augments.len() > 0u64 {
+        let al = Vec.new<str>()
+        for a in it.augments {
+            al.push(if locale == .ZhTw { dict.loc_rune(a, locale) } else { augment_display_name(a) })
+        }
+        let grouped = collapse_counted_names(al.view_of())
+        if locale == .ZhTw {
+            parts.push("鑲嵌：${std.text.join(grouped, "、")}")
+        } else {
+            parts.push("Sockets: ${std.text.join(grouped, ", ")}")
+        }
+    }
+    for t in trailing {
+        if locale == .ZhTw {
+            parts.push(if t == "Corrupted" { "已汙染" } else if t == "Sanctified" { "已聖化" } else { t.clone() })
+        } else {
+            parts.push(t.clone())
+        }
+    }
+    std.text.join(parts, "\n")
+}

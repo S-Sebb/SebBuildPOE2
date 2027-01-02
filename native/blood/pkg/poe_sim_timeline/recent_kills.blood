@@ -1,0 +1,95 @@
+// "If you've Killed Recently" and "per Enemy killed Recently". Recently is the past 4 seconds
+// (Keywords.txt:569-570). Only kills of the replay itself count, never an assumed rate.
+namespace sebbuild.poe_sim_timeline
+
+const RECENTLY_S: f64 = 4.0
+
+@derive(Copy, Eq)
+pub struct KillBonus {
+    pub damage: f64 = 0.0,
+    pub damage_bleeding: f64 = 0.0,     // after killing a Bleeding enemy
+    pub speed: f64 = 0.0,
+    pub speed_each: f64 = 0.0,
+    pub speed_cap: f64 = 0.0,
+    pub area: f64 = 0.0,
+    pub area_each: f64 = 0.0,
+    pub area_cap: f64 = 0.0,
+    pub area_base: f64 = 1.0,           // 1 + the other increases of Area of Effect
+    pub walk: f64 = 0.0,
+}
+
+fn TimelineState.note_kill(mut st: TimelineState, t: f64, bleeding: f64) {
+    st.kill_times[st.kill_count % 10u64] = t
+    st.kill_count += 1u64
+    if bleeding <= 0.0 { return }
+    let held = if t - st.bleeding_kill_t < RECENTLY_S { st.bleeding_kill_p } else { 0.0 }
+    st.bleeding_kill_t = t
+    st.bleeding_kill_p = std.f64.max(held, bleeding)
+}
+
+// Up to 10, where every bonus per kill has reached its cap. A boss is not a kill.
+fn TimelineState.recent_kills(st: TimelineState, t: f64) -> i32 {
+    if st.scenario.is_boss() { return 0i32 }
+    let n = 0i32
+    for k in st.kill_times { if k <= t + 1e-9 && t - k < RECENTLY_S { n += 1i32 } }
+    n
+}
+
+priv fn per_kill(flat: f64, each: f64, cap: f64, kills: i32) -> f64 {
+    if kills == 0i32 { 0.0 } else { flat + std.f64.min(cap, each * kills.to_f64()) }
+}
+
+fn kill_damage_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    let b = cfg.on_kills
+    let spirit = if cfg.has_charms { st.spirit(cfg.charms, t).damage } else { 0.0 }
+    if b.damage == 0.0 && b.damage_bleeding == 0.0 || st.recent_kills(t) == 0i32 { return spirit }
+    spirit + b.damage + (if t - st.bleeding_kill_t < RECENTLY_S { b.damage_bleeding * st.bleeding_kill_p } else { 0.0 })
+}
+
+// The attack's speed now, over the speed without Rage III and without kills.
+fn live_speed_mult(st: TimelineState, cfg: TimelineConfig, t: f64, rage: f64, attack: bool, melee: bool) -> f64 {
+    cfg.replay.tune.speed * own_speed_mult(st, cfg, t, rage, attack, melee)
+}
+
+priv fn own_speed_mult(st: TimelineState, cfg: TimelineConfig, t: f64, rage: f64, attack: bool, melee: bool) -> f64 {
+    let b = cfg.on_kills
+    // Arcane Surge (Keywords.txt:2378-2380): +15% increased Cast Speed (scaled by effect) while active.
+    if !attack {
+        if t < st.arcane_surge_until - 1e-9 && cfg.arcane_surge_effect_mult > 0.0 {
+            let base_c = std.f64.max(0.05, 1.0 + cfg.base_inc_cast_speed_pct / 100.0)
+            return 1.0 + (15.0 * cfg.arcane_surge_effect_mult) / 100.0 / base_c
+        }
+        return 1.0
+    }
+    let rage_iii = if melee { rage_iii_speed_mult(cfg, rage) } else { 1.0 }
+    let onslaught: f64 = (if st.has_onslaught(t) { 20.0 } else { 0.0 }) + (if cfg.has_charms { st.spirit(cfg.charms, t).speed } else { 0.0 })
+    if b.speed == 0.0 && b.speed_each == 0.0 && onslaught == 0.0 { return rage_iii }
+    // Both join the other increases.
+    let base = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
+    rage_iii + (onslaught + per_kill(b.speed, b.speed_each, b.speed_cap, st.recent_kills(t))) / 100.0 / base
+}
+
+// The replay's distances with the Area of Effect of this moment. Heavy Blade is for Sword
+// Skills and a Boost for its own use, so only `area` reaches the Heralds.
+fn live_replay(st: TimelineState, cfg: TimelineConfig, t: f64) -> PackReplay {
+    let b = cfg.on_kills
+    let p = cfg.replay
+    let boosted = st.util.boosts.area()
+    if b.area == 0.0 && b.area_each == 0.0 && boosted == 0.0 { return p }
+    let kills = st.recent_kills(t)
+    if kills == 0i32 && boosted == 0.0 { return p }
+    let base = std.f64.max(0.05, b.area_base)
+    p.scale_radii(p.radius_scale * std.f64.sqrt(1.0 + (boosted + per_kill(b.area, b.area_each, b.area_cap, kills)) / 100.0 / base))
+    if kills == 0i32 { return p }
+    let herald = std.f64.sqrt(1.0 + b.area / 100.0 / base)
+    p.hob_radius = p.hob_radius * herald
+    p.hoi_radius = p.hoi_radius * herald
+    p.hoc_radius = p.hoc_radius * herald
+    p
+}
+
+fn walk_speed_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    cfg.move_speed_pct + cfg.replay.tune.walk_pct + (if st.has_onslaught(t) { 10.0 } else { 0.0 }) + cfg.walk_per_frenzy * st.frenzy.to_f64()
+        + (if cfg.has_charms { st.spirit(cfg.charms, t).walk } else { 0.0 })
+        + (if cfg.on_kills.walk == 0.0 || st.recent_kills(t) == 0i32 { 0.0 } else { cfg.on_kills.walk })
+}

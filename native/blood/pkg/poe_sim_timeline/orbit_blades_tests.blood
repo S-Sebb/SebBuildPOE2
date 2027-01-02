@@ -1,0 +1,64 @@
+namespace sebbuild.poe_sim_timeline
+
+priv fn orbit_fight(scenario: ScenarioKind, gem_lv: i32) -> (TimelineState, TimelineConfig, sebbuild.combat_sim.CombatSession, HitEvalOutput) {
+    let cfg = make_base_cfg(scenario, 60.0)
+    cfg.replay.layout = if scenario.is_boss() { .Off } else { .Standard }
+    cfg.replay.set_swing("blade vortex", 1.4, 0.0)
+    cfg.monster_base_life = 1e9
+    cfg.orbit = orbit_skill(gem_lv, 0.0, false)
+    let st = TimelineState.new(cfg)
+    let hit = HitEvalOutput.simple_phys(0.1, 30.0, 10.0)
+    hit.hit_chance = 1.0
+    hit.extract_count = 1i32
+    hit.post_phys = 10.0
+    (st, cfg, sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone()), hit)
+}
+
+test "Blade Vortex makes blades only from Impaled targets, and each hits as often as the gem says" {
+    // Blade_Vortex.txt: 7 to 9 hits from level 11 to 20, 2 more with 20% quality.
+    assert orbit_skill(11i32, 0.0, false).hits == 7.0 && orbit_skill(20i32, 0.0, false).hits == 9.0
+    assert orbit_skill(20i32, 20.0, false).hits == 11.0
+    assert std.f64.abs(orbit_skill(20i32, 20.0, true).more_each - 1.3) < 1e-9
+
+    let (st, cfg, session, hit) = orbit_fight(.Boss, 11i32)
+    assert !extract_blade(mut st, cfg, hit, 0.0)
+    store_impales(mut st, 100.0, 3i32, 1.0)
+    assert extract_blade(mut st, cfg, hit, 0.0)
+    hit.extract_count = 2i32
+    assert extract_blade(mut st, cfg, hit, 0.0)
+    // One blade of the weight of one hit, one of two. No weapon turns while nothing is channelled.
+    step_orbit(mut st, cfg, mut session, 0.0, 1.0, true, false)
+    assert std.f64.abs(st.total_direct_dmg - 1.5 * 10.0 * 3.0) < 1e-6
+    step_orbit(mut st, cfg, mut session, 1.0, 20.0, true, false)
+    assert std.f64.abs(st.total_direct_dmg - 7.0 * 10.0 * 3.0) < 1e-6
+    // All used up. Only the weapon is left, and only while channelling.
+    step_orbit(mut st, cfg, mut session, 20.0, 22.0, true, false)
+    assert std.f64.abs(st.total_direct_dmg - 7.0 * 10.0 * 3.0) < 1e-6
+    step_orbit(mut st, cfg, mut session, 22.0, 24.0, true, true)
+    assert std.f64.abs(st.total_direct_dmg - 7.0 * 10.0 * 3.0 - 3.0 * 10.0) < 1e-6
+}
+
+test "orbiting blades hit everyone near the character in a pack" {
+    let (st, cfg, session, hit) = orbit_fight(.Clear, 11i32)
+    st.stand_x = 0.0
+    st.stand_y = 0.0
+    store_impales(mut st, 100.0, 1i32, 1.0)
+    assert extract_blade(mut st, cfg, hit, 0.0)
+    step_orbit(mut st, cfg, mut session, 0.0, 1.0, true, false)
+    let reached = 0i32
+    for j in 1u64..10u64 {
+        let near = distance(0.0, 0.0, st.foes.x[j], st.foes.y[j]) <= 2.2
+        assert near == (st.nearby_damage[j] > 0.0)
+        if near { reached += 1i32 }
+    }
+    assert reached >= 3i32
+}
+
+test "blade vortex supports spectral electrified and poisoned blade multipliers" {
+    assert std.f64.abs((OrbitBlade {}).dmg_mult() - 1.0) < 1e-9
+    assert std.f64.abs((OrbitBlade { spectral: true }).dmg_mult() - 1.5) < 1e-9
+    assert std.f64.abs((OrbitBlade { electrified: true }).dmg_mult() - 1.5) < 1e-9
+    assert std.f64.abs((OrbitBlade { spectral: true, electrified: true }).dmg_mult() - 2.0) < 1e-9
+    assert std.f64.abs(orbit_blade_poison_mult(false) - 1.0) < 1e-9
+    assert std.f64.abs(orbit_blade_poison_mult(true) - 6.0) < 1e-9
+}

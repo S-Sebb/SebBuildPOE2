@@ -1,0 +1,484 @@
+// Spirit reservation & capacity ledger (skill reservation entries and raw spirit ledger).
+namespace sebbuild.poe_sim_defense
+
+priv fn lua_round_sp(x: f64) -> i32 {
+    std.f64.floor(x + 0.5).to_i32()
+}
+
+priv fn lua_round_dec2(x: f64) -> f64 {
+    std.f64.floor(x * 100.0 + 0.5) / 100.0
+}
+
+priv fn lua_floor_dec4(x: f64) -> f64 {
+    std.f64.floor(x * 10000.0 + 1e-12) / 10000.0
+}
+
+priv fn round9(x: f64) -> f64 {
+    std.f64.floor(x * 1e9 + 0.5) / 1e9
+}
+
+pub struct SpiritSkillResInput {
+    pub name: str,
+    pub base_spirit: f64 = 0.0,
+    pub extra_spirit: f64 = 0.0,
+    pub res_mult: f64 = 1.0,
+    pub inc_res: f64 = 0.0,
+    pub more_res: f64 = 1.0,
+    pub inc_eff: f64 = 0.0,
+    pub more_eff: f64 = 1.0,
+    pub quality: f64 = 0.0,
+    pub quality_res_eff_per_q: f64 = 0.0,
+    pub alt_quality: bool = false,
+    pub alt_quality_res_eff_per_q: f64 = 0.0,
+    pub is_persistent: bool = false,
+    pub is_persistent_buff: bool = false,
+    pub is_curse: bool = false,
+    pub is_blasphemy: bool = false,
+    pub is_meta_trigger: bool = false,
+    pub has_atziri_communion: bool = false,
+    pub trigger_parent: str = "",
+    pub bound_to_blasphemy: bool = false,
+    pub bound_to_meta: bool = false,
+    pub curse_res_mult: f64 = 1.0,
+    pub weapon_sets_mask: u8 = 3u8,
+    pub enabled: bool = true,
+}
+
+pub struct SpiritReservationEntry {
+    pub name: str,
+    pub base_spirit: f64,
+    pub extra_spirit: f64,
+    pub res_mult: f64,
+    pub inc_res: f64,
+    pub more_res: f64,
+    pub inc_eff: f64,
+    pub more_eff: f64,
+    pub reserved_spirit: i32,
+    pub is_life_reserved: bool,
+    pub is_persistent_buff: bool = false,
+}
+
+pub struct SpiritLedger {
+    pub campaign_spirit: i32,
+    pub equipment_spirit_effective: i32,
+    pub jewel_item_spirit_effective: i32,
+    pub passive_area_spirit: i32,
+    pub grace_body_spirit: i32,
+    pub stripped_item_spirit: i32,
+    pub less_spirit_mult: f64,
+    pub total_capacity: i32,
+    pub entries: Vec<SpiritReservationEntry>,
+    pub total_reserved: i32,
+    pub unreserved_spirit: i32,
+    pub life_reserved_pct: f64,
+    pub is_legal: bool,
+}
+
+/// Exact PoB2 `CalcDefence.lua:202-268` flat Spirit reserved by a persistent skill.
+/// Support-gem *cost* (Mana) multipliers never touch Spirit reservation.
+pub fn host_spirit_reservation(
+    base: f64,
+    extra: f64,
+    res_mult: f64,
+    inc_res: f64,
+    more_res: f64,
+    inc_eff: f64,
+    more_eff: f64,
+) -> i32 {
+    let flat: f64 = (base + extra) * lua_floor_dec4(res_mult)
+    if !(more_res > 0.0 && inc_res > -100.0 && flat > 0.0) {
+        return 0i32
+    }
+    // PoB2 CalcDefence.lua:285 clamps efficiency at -100%; clamp the divisor above 0
+    // so a positive reservation becomes prohibitively expensive instead of 0 (free).
+    let eff_denom: f64 = std.f64.max(1e-4, 1.0 + std.f64.max(inc_eff, -100.0) / 100.0)
+    let more_eff_denom: f64 = std.f64.max(0.01, more_eff)
+    let raw: f64 = flat * (100.0 + inc_res) / 100.0 * more_res / eff_denom / more_eff_denom
+    let r: i32 = lua_round_sp(std.f64.min(raw, 1000000.0))
+    if r > 0i32 { r } else { 0i32 }
+}
+
+priv fn host_life_reservation_pct(
+    base: f64,
+    extra: f64,
+    res_mult: f64,
+    inc_res: f64,
+    more_res: f64,
+) -> f64 {
+    let flat_pct: f64 = 0.66 * (base + extra) * lua_floor_dec4(res_mult)
+    if !(more_res > 0.0 && inc_res > -100.0 && flat_pct > 0.0) {
+        return 0.0
+    }
+    let raw: f64 = flat_pct * (100.0 + inc_res) / 100.0 * more_res
+    let r: f64 = lua_round_dec2(raw)
+    if r > 0.0 { r } else { 0.0 }
+}
+
+/// Single source of truth for Spirit & `Atziri's Communion` Life reservations on weapon set `ws` (1, 2, or 3).
+/// Handles Blasphemy curse binding (60 Spirit per socketed curse per `Blasphemy.txt:68-78`;
+/// 0 Spirit when no curses are bound, never capturing independent self-cast or CoC/CoEA curses),
+/// persistent Spirit support multipliers & flat additions, and `Atziri's Communion` (0.66%/Spirit Life reserved).
+/// Returns `(entries, life_reserved_pct, global_res_eff_bonus_pct, less_res_eff_pct)`.
+pub fn resolve_skill_reservation_entries(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    skill_inputs: [SpiritSkillResInput],
+    base_eff_pct: f64,
+    global_res_eff_bonus_pct: f64,
+    less_res_eff_pct: f64,
+) -> (Vec<SpiritReservationEntry>, f64, f64, f64) {
+    let ws_bit: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
+    let _ = state.stage_num
+
+    let out: Vec<SpiritReservationEntry> = []
+    let life_reserved_pct: f64 = 0.0
+    let n: u64 = skill_inputs.len()
+    for i in 0u64..n {
+        let sk = skill_inputs[i]
+        if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 {
+            continue
+        }
+        if sk.base_spirit <= 0.0 && !sk.is_persistent && !sk.is_blasphemy {
+            continue
+        }
+        if sk.base_spirit <= 0.0 && sk.extra_spirit <= 0.0 && !sk.is_blasphemy {
+            continue
+        }
+        // Gemling alternate quality replaces normal quality reservation efficiency instead of stacking.
+        let q_eff_rate: f64 = if sk.alt_quality {
+            sk.alt_quality_res_eff_per_q
+        } else {
+            sk.quality_res_eff_per_q
+        }
+        let q_res_eff: f64 = q_eff_rate * std.f64.max(0.0, sk.quality) * 100.0
+        let eff: f64 = base_eff_pct + sk.inc_eff + q_res_eff
+        let base_res: f64 = sk.base_spirit
+        if sk.is_blasphemy || sk.name == "Blasphemy" {
+            let curse_res_sum: f64 = 0.0
+            for j in 0u64..n {
+                let csk = skill_inputs[j]
+                if !csk.enabled || (csk.weapon_sets_mask & ws_bit) == 0u8 || !csk.is_curse {
+                    continue
+                }
+                let is_bl_c: bool = csk.bound_to_blasphemy
+                    || csk.trigger_parent == "Blasphemy"
+                    || csk.trigger_parent == "blasphemy"
+                if is_bl_c {
+                    let crm: f64 = if csk.curse_res_mult > 0.0 { csk.curse_res_mult } else { 1.0 }
+                    curse_res_sum = curse_res_sum + 60.0 * crm
+                }
+            }
+            base_res = curse_res_sum
+        }
+        let scaled_base: f64 = base_res * sk.res_mult
+        let scaled_ex: f64 = sk.extra_spirit * sk.res_mult
+        if sk.has_atziri_communion {
+            // Atziri's Communion: converts base Spirit reservation into % max Life reserved at 0.66%/Spirit;
+            // inc_res/more_res still apply (PoB2 CalcDefence.lua:275-296), while Spirit reservation
+            // efficiency never applies to Life reservation.
+            life_reserved_pct = life_reserved_pct + host_life_reservation_pct(scaled_base, scaled_ex, 1.0, sk.inc_res, sk.more_res)
+            out.push(SpiritReservationEntry {
+                name: sk.name.clone(),
+                base_spirit: scaled_base,
+                extra_spirit: scaled_ex,
+                res_mult: 1.0,
+                inc_res: sk.inc_res,
+                more_res: sk.more_res,
+                inc_eff: 0.0,
+                more_eff: 1.0,
+                reserved_spirit: 0i32,
+                is_life_reserved: true,
+                is_persistent_buff: sk.is_persistent_buff,
+            })
+            continue
+        }
+        out.push(SpiritReservationEntry {
+            name: sk.name.clone(),
+            base_spirit: scaled_base,
+            extra_spirit: scaled_ex,
+            res_mult: 1.0,
+            inc_res: sk.inc_res,
+            more_res: sk.more_res,
+            inc_eff: eff,
+            more_eff: sk.more_eff,
+            reserved_spirit: 0i32,
+            is_life_reserved: false,
+            is_persistent_buff: sk.is_persistent_buff,
+        })
+    }
+    (out, life_reserved_pct, global_res_eff_bonus_pct, less_res_eff_pct)
+}
+
+/// Compute exact Spirit capacity & reservation ledger with optional persistent-buff modifiers:
+/// `has_solid_plan` (`A Solid Plan`, node `15044`: Persistent Buff Skills have 50% less Reservation)
+/// and `buff_res_eff_pct` (`Prism Guardian`: 1% increased Spirit Reservation Efficiency of Buff Skills
+/// per 100 Maximum Life).
+pub fn compute_spirit_ledger_with_buff_mods(
+    campaign_spirit: i32,
+    equipment_flat_spirit: f64,
+    jewel_item_flat_spirit: f64,
+    passive_area_spirit: f64,
+    lead_me_through_grace: bool,
+    body_local_evasion: f64,
+    body_local_es: f64,
+    global_inc_res_eff_pct: f64,
+    less_spirit_pct: f64,
+    inc_spirit_pct: f64,
+    has_no_spirit: bool,
+    no_spirit_from_equipment: bool,
+    has_spirit_set: bool,
+    spirit_set_val: f64,
+    less_spirit_res_eff_pct: f64,
+    entries_in: [SpiritReservationEntry],
+    life_reserved_pct: f64,
+    has_solid_plan: bool,
+    buff_res_eff_pct: f64,
+) -> SpiritLedger {
+    let eff_eq_in: f64 = if no_spirit_from_equipment && !lead_me_through_grace {
+        0.0
+    } else {
+        equipment_flat_spirit
+    }
+    let stripped: i32 = 0i32
+    let eq_eff: i32 = 0i32
+    let jwl_eff: i32 = 0i32
+    let grace_sp: i32 = 0i32
+    let area_sp: i32 = 0i32
+    let less_mult: f64 = 1.0
+    let total_cap: i32 = 0i32
+    let camp_out: i32 = campaign_spirit
+
+    if has_no_spirit {
+        stripped = std.f64.floor(std.f64.max(0.0, equipment_flat_spirit) + std.f64.max(0.0, jewel_item_flat_spirit)).to_i32()
+        less_mult = 0.0
+        total_cap = 0i32
+    } else if has_spirit_set {
+        let cap_s: i32 = std.f64.floor(std.f64.max(0.0, spirit_set_val)).to_i32()
+        camp_out = 0i32
+        total_cap = cap_s
+    } else {
+        if lead_me_through_grace {
+            stripped = std.f64.floor(std.f64.max(0.0, equipment_flat_spirit) + std.f64.max(0.0, jewel_item_flat_spirit)).to_i32()
+            grace_sp = std.f64.floor(std.f64.max(0.0, body_local_evasion) / 20.0).to_i32()
+                + std.f64.floor(std.f64.max(0.0, body_local_es) / 8.0).to_i32()
+        } else {
+            eq_eff = std.f64.floor(std.f64.max(0.0, eff_eq_in)).to_i32()
+            jwl_eff = std.f64.floor(std.f64.max(0.0, jewel_item_flat_spirit)).to_i32()
+        }
+        area_sp = std.f64.floor(std.f64.max(0.0, passive_area_spirit)).to_i32()
+        let raw_cap: f64 = (campaign_spirit + eq_eff + jwl_eff + area_sp + grace_sp).to_f64()
+        less_mult = std.f64.max(0.0, 1.0 - less_spirit_pct / 100.0)
+        let inc_mult: f64 = std.f64.max(0.0, 1.0 + inc_spirit_pct / 100.0)
+        let floored: i32 = std.f64.floor(round9(raw_cap * inc_mult * less_mult)).to_i32()
+        total_cap = if floored > 0i32 { floored } else { 0i32 }
+    }
+
+    let res_eff_more_mult: f64 = std.f64.max(0.01, 1.0 - less_spirit_res_eff_pct / 100.0)
+    let resolved_entries: Vec<SpiritReservationEntry> = []
+    let tot_res: i32 = 0i32
+    let has_life_entries: bool = false
+    let life_res_from_entries: f64 = 0.0
+    for i in 0u64..entries_in.len() {
+        let e = entries_in[i]
+        if e.is_life_reserved {
+            has_life_entries = true
+            let solid_plan_mult: f64 = if e.is_persistent_buff && has_solid_plan { 0.5 } else { 1.0 }
+            life_res_from_entries = life_res_from_entries + host_life_reservation_pct(
+                e.base_spirit,
+                e.extra_spirit,
+                e.res_mult,
+                e.inc_res,
+                e.more_res * solid_plan_mult,
+            )
+            resolved_entries.push(SpiritReservationEntry {
+                name: e.name.clone(),
+                base_spirit: e.base_spirit,
+                extra_spirit: e.extra_spirit,
+                res_mult: e.res_mult,
+                inc_res: e.inc_res,
+                more_res: e.more_res,
+                inc_eff: 0.0,
+                more_eff: 1.0,
+                reserved_spirit: 0i32,
+                is_life_reserved: true,
+                is_persistent_buff: e.is_persistent_buff,
+            })
+            continue
+        }
+        let solid_plan_mult: f64 = if e.is_persistent_buff && has_solid_plan { 0.5 } else { 1.0 }
+        let buff_eff: f64 = if e.is_persistent_buff { buff_res_eff_pct } else { 0.0 }
+        let cost: i32 = host_spirit_reservation(
+            e.base_spirit,
+            e.extra_spirit,
+            e.res_mult,
+            e.inc_res,
+            e.more_res * solid_plan_mult,
+            e.inc_eff + global_inc_res_eff_pct + buff_eff,
+            e.more_eff * res_eff_more_mult,
+        )
+        tot_res = tot_res + cost
+        resolved_entries.push(SpiritReservationEntry {
+            name: e.name.clone(),
+            base_spirit: e.base_spirit,
+            extra_spirit: e.extra_spirit,
+            res_mult: e.res_mult,
+            inc_res: e.inc_res,
+            more_res: e.more_res,
+            inc_eff: e.inc_eff,
+            more_eff: e.more_eff,
+            reserved_spirit: cost,
+            is_life_reserved: false,
+            is_persistent_buff: e.is_persistent_buff,
+        })
+    }
+    let unres: i32 = total_cap - tot_res
+    SpiritLedger {
+        campaign_spirit: camp_out,
+        equipment_spirit_effective: eq_eff,
+        jewel_item_spirit_effective: jwl_eff,
+        passive_area_spirit: area_sp,
+        grace_body_spirit: grace_sp,
+        stripped_item_spirit: stripped,
+        less_spirit_mult: less_mult,
+        total_capacity: total_cap,
+        entries: resolved_entries,
+        total_reserved: tot_res,
+        unreserved_spirit: unres,
+        life_reserved_pct: if has_life_entries { life_res_from_entries } else { life_reserved_pct },
+        is_legal: tot_res <= total_cap,
+    }
+}
+
+/// Compute exact Spirit capacity & reservation ledger (handles `Lead me through Grace`,
+/// `has_no_spirit`, `no_spirit_from_equipment`, `spirit_set`, `less_spirit_pct`, `inc_spirit_pct`,
+/// and `less_spirit_res_eff_pct`).
+pub fn compute_spirit_ledger_raw(
+    campaign_spirit: i32,
+    equipment_flat_spirit: f64,
+    jewel_item_flat_spirit: f64,
+    passive_area_spirit: f64,
+    lead_me_through_grace: bool,
+    body_local_evasion: f64,
+    body_local_es: f64,
+    global_inc_res_eff_pct: f64,
+    less_spirit_pct: f64,
+    inc_spirit_pct: f64,
+    has_no_spirit: bool,
+    no_spirit_from_equipment: bool,
+    has_spirit_set: bool,
+    spirit_set_val: f64,
+    less_spirit_res_eff_pct: f64,
+    entries_in: [SpiritReservationEntry],
+    life_reserved_pct: f64,
+) -> SpiritLedger {
+    compute_spirit_ledger_with_buff_mods(
+        campaign_spirit,
+        equipment_flat_spirit,
+        jewel_item_flat_spirit,
+        passive_area_spirit,
+        lead_me_through_grace,
+        body_local_evasion,
+        body_local_es,
+        global_inc_res_eff_pct,
+        less_spirit_pct,
+        inc_spirit_pct,
+        has_no_spirit,
+        no_spirit_from_equipment,
+        has_spirit_set,
+        spirit_set_val,
+        less_spirit_res_eff_pct,
+        entries_in,
+        life_reserved_pct,
+        false,
+        0.0,
+    )
+}
+
+/// Convenience helper resolving skill entries and computing the full `SpiritLedger` for one weapon set
+/// with `A Solid Plan` and `Prism Guardian` persistent-buff reservation modifiers.
+pub fn compute_spirit_ledger_for_ws_with_buffs(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    skill_inputs: [SpiritSkillResInput],
+    campaign_spirit: i32,
+    equipment_flat_spirit: f64,
+    jewel_item_flat_spirit: f64,
+    passive_area_spirit: f64,
+    lead_me_through_grace: bool,
+    body_local_evasion: f64,
+    body_local_es: f64,
+    base_eff_pct: f64,
+    global_res_eff_bonus_pct: f64,
+    less_spirit_pct: f64,
+    inc_spirit_pct: f64,
+    has_no_spirit: bool,
+    less_spirit_res_eff_pct: f64,
+    has_solid_plan: bool,
+    buff_res_eff_pct: f64,
+) -> SpiritLedger {
+    let (entries, life_res_pct, glob_eff, less_eff) = resolve_skill_reservation_entries(
+        state, ws, skill_inputs, base_eff_pct, global_res_eff_bonus_pct, less_spirit_res_eff_pct,
+    )
+    compute_spirit_ledger_with_buff_mods(
+        campaign_spirit,
+        equipment_flat_spirit,
+        jewel_item_flat_spirit,
+        passive_area_spirit,
+        lead_me_through_grace,
+        body_local_evasion,
+        body_local_es,
+        glob_eff,
+        less_spirit_pct,
+        inc_spirit_pct,
+        has_no_spirit,
+        false,
+        false,
+        0.0,
+        less_eff,
+        entries.view_of(),
+        life_res_pct,
+        has_solid_plan,
+        buff_res_eff_pct,
+    )
+}
+
+/// Convenience helper resolving skill entries and computing the full `SpiritLedger` for one weapon set.
+pub fn compute_spirit_ledger_for_ws(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    skill_inputs: [SpiritSkillResInput],
+    campaign_spirit: i32,
+    equipment_flat_spirit: f64,
+    jewel_item_flat_spirit: f64,
+    passive_area_spirit: f64,
+    lead_me_through_grace: bool,
+    body_local_evasion: f64,
+    body_local_es: f64,
+    base_eff_pct: f64,
+    global_res_eff_bonus_pct: f64,
+    less_spirit_pct: f64,
+    inc_spirit_pct: f64,
+    has_no_spirit: bool,
+    less_spirit_res_eff_pct: f64,
+) -> SpiritLedger {
+    compute_spirit_ledger_for_ws_with_buffs(
+        state,
+        ws,
+        skill_inputs,
+        campaign_spirit,
+        equipment_flat_spirit,
+        jewel_item_flat_spirit,
+        passive_area_spirit,
+        lead_me_through_grace,
+        body_local_evasion,
+        body_local_es,
+        base_eff_pct,
+        global_res_eff_bonus_pct,
+        less_spirit_pct,
+        inc_spirit_pct,
+        has_no_spirit,
+        less_spirit_res_eff_pct,
+        false,
+        0.0,
+    )
+}

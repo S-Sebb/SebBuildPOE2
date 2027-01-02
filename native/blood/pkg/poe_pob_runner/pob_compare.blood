@@ -1,0 +1,575 @@
+// Read-only, matched-config PoB2 comparisons of complete single-loadout XML exports.
+// Pure Blood PoB2 single-loadout comparison runner.
+// Fixes:
+//   - attribute-scoped `\n\t` preservation (does not rewrite outside attributes)
+//   - Explicit missing `<Config>` / `<ConfigSet>` error handling instead of panic
+//   - Finiteness checks on all 4 metrics (`TotalDPS`, `TotalEHP`, `minAttributeMargin`, `SpiritUnreserved`)
+namespace sebbuild.poe_pob_runner
+
+pub fn compare_lua_script() -> str {
+    let b = std.bytes.Bytes.with_capacity(4096u64)
+    b.push_str("local arg = {arg[1],arg[2],arg[3],arg[4],arg[5]}\n")
+    b.push_str("dofile(\"HeadlessWrapper.lua\")\n")
+    b.push_str("local json = require(\"dkjson\")\n")
+    b.push_str("local f = assert(io.open(arg[1], \"rb\"))\n")
+    b.push_str("loadBuildFromXML(f:read(\"*a\"), \"Benchmark\")\nf:close()\n")
+    b.push_str("assert(not __mainObject__.promptMsg, tostring(__mainObject__.promptMsg))\n")
+    b.push_str("build.configTab:BuildModList()\nbuild.buildFlag = true\nrunCallback(\"OnFrame\")\n")
+    b.push_str("local env, out = build.calcsTab.mainEnv, build.calcsTab.mainOutput\n")
+    b.push_str("local skill = env.player.mainSkill\n")
+    b.push_str("assert(skill.activeEffect.grantedEffect.name == arg[3], \"unexpected skill\")\n")
+    b.push_str("assert(skill.socketGroup == build.skillsTab.socketGroupList[tonumber(arg[4])], \"unexpected group\")\n")
+    b.push_str("assert(env.weaponSet == tonumber(arg[5]), \"unexpected weapon set\")\n")
+    b.push_str("if arg[3] == \"Shadow Assault\" or arg[3] == \"Blade of Night\" or arg[3] == \"Whirling Blades\" then\n")
+    b.push_str("    assert(env.player.weaponData1.type == \"Dagger\", \"expected a dagger in the active main hand\")\nend\n")
+    b.push_str("assert(env.configInput.enemyIsBoss == \"Pinnacle\" and env.configInput.resistancePenalty == -60)\n")
+    b.push_str("assert((env.configInput.EHPUnluckyWorstOf or 1) == 1)\n")
+    b.push_str("local missing = {}\n")
+    b.push_str("for slot, data in pairs(build.itemsTab.activeItemSet) do\n")
+    b.push_str("    local item = type(data) == \"table\" and build.itemsTab.items[data.selItemId]\n")
+    b.push_str("    if item then\n")
+    b.push_str("        for _, field in ipairs({\"explicitModLines\",\"implicitModLines\",\"enchantModLines\",\"runeModLines\"}) do\n")
+    b.push_str("            for _, mod in ipairs(item[field] or {}) do\n")
+    b.push_str("                if (mod.extra and mod.extra ~= \"\") or (mod.modList and #mod.modList == 0) then\n")
+    b.push_str("                    table.insert(missing, slot .. \": \" .. tostring(mod.line))\n")
+    b.push_str("                end\n            end\n        end\n    end\nend\n")
+    b.push_str("table.sort(missing)\n")
+    b.push_str("local result = { AverageDamage=out.AverageDamage, Speed=out.Speed, AreaOfEffectMod=out.AreaOfEffectMod,\n")
+    b.push_str("    AreaOfEffectRadiusMetres=out.AreaOfEffectRadiusMetres, level=build.characterLevel, weaponSet=env.weaponSet, possibleUnparsedMods=missing,\n")
+    b.push_str("    TotalDPS=out.TotalDPS, TotalEHP=out.TotalEHP, SpiritUnreserved=out.SpiritUnreserved,\n")
+    b.push_str("    minAttributeMargin=math.min(out.Str-out.ReqStr, out.Dex-out.ReqDex, out.Int-out.ReqInt) }\n")
+    b.push_str("if arg[3] == \"Cyclone\" then\n")
+    b.push_str("    result.walkSpeedPct = (out.MovementSpeedMod - 1) * 100\n")
+    b.push_str("    if out.MovementSpeedWhileUsingSkill then result.spinSpeedPct = (out.MovementSpeedWhileUsingSkill - 1) * 100 end\n")
+    b.push_str("    local list, cfg = skill.skillModList, skill.skillCfg\n")
+    b.push_str("    result.areaIncreasedPct = list:Sum(\"INC\", cfg, \"AreaOfEffect\", \"AreaOfEffectPrimary\")\n")
+    b.push_str("    result.areaMoreMultiplier = list:More(cfg, \"AreaOfEffect\", \"AreaOfEffectPrimary\")\nend\n")
+    b.push_str("if arg[3] == \"Shadow Assault\" then\n")
+    b.push_str("    local group = skill.socketGroup\n    group.mainActiveSkill = 2\n    build.buildFlag = true\n    runCallback(\"OnFrame\")\n")
+    b.push_str("    local dash = build.calcsTab.mainEnv.player.mainSkill\n")
+    b.push_str("    if dash.socketGroup == group and dash.activeEffect.grantedEffect.name == \"Shade Dash\" then\n")
+    b.push_str("        result.shadeDashAverageDamage = build.calcsTab.mainOutput.AverageDamage\n    end\nend\n")
+    b.push_str("local dest = assert(io.open(arg[2], \"wb\"))\nassert(dest:write(json.encode(result)))\nassert(dest:close())\n")
+    b.to_str() ?? ""
+}
+
+pub struct PreparedCompareXml {
+    pub xml: str,
+    pub main_socket_group: i32,
+    pub weapon_set: i32,
+}
+
+pub struct CompareMetrics {
+    pub source: str,
+    pub normalized_sha256: str,
+    pub total_dps: f64,
+    pub total_ehp: f64,
+    pub min_attribute_margin: f64,
+    pub spirit_unreserved: f64,
+    pub requirements_met: bool,
+    pub raw_json: str,
+}
+
+pub fn is_dagger_skill(skill: str) -> bool {
+    skill == "Shadow Assault" || skill == "Blade of Night" || skill == "Whirling Blades"
+}
+
+priv fn is_ws_split_skill(skill: str) -> bool {
+    skill == "Cyclone" || skill == "Eviscerate" || skill == "Infernal Step" ||
+    skill == "Rending Dash" || skill == "Worldcutter" || is_dagger_skill(skill)
+}
+
+priv fn weapon_slot_suffix(ws: i32) -> str {
+    if ws == 1i32 { "" } else if ws == 2i32 { " Swap" } else { " Set 3" }
+}
+
+// attribute-scoped `\n\t` preservation when parsing XML for compare.
+pub fn parse_compare_xml(xml_text: str) -> XmlElem fails { PobError } {
+    reject_xml_parser_differentials(xml_text)?
+    let escaped = escape_attr_multiline_entities(xml_text)
+    parse_xml(escaped)?
+}
+
+// Explicit error when `<Config>` or `<ConfigSet>` is missing instead of panicking.
+pub fn extract_pinnacle_config(own_root: XmlElem) -> XmlElem fails { PobError } {
+    let config = match elem_find_child(own_root, "Config") {
+        .Some(c) => c,
+        .None => fail pob_validation_error("Missing required <Config> section in own build XML"),
+    }
+    let settings_idx: i64 = -1i64
+    for i in 0u64..config.children.len() {
+        if config.children[i].tag == "ConfigSet" {
+            settings_idx = i.to_i64()
+            break
+        }
+    }
+    if settings_idx < 0i64 {
+        fail pob_validation_error("Missing required <ConfigSet> inside <Config> section")
+    }
+    let si = settings_idx.to_u64()
+    let settings = config.children[si].clone()
+    let kept = Vec.new<XmlElem>()
+    for i in 0u64..settings.children.len() {
+        let ch = settings.children[i]
+        let nm = elem_get_attr(ch, "name") ?? ""
+        if nm != "enemyIsBoss" {
+            kept.push(ch.clone())
+        }
+    }
+    let attrs = Vec.new<XmlAttr>()
+    attrs.push(XmlAttr { name: "name", value: "enemyIsBoss" })
+    attrs.push(XmlAttr { name: "string", value: "Pinnacle" })
+    kept.push(XmlElem {
+        tag: "Input",
+        attrs: attrs,
+        text: "",
+        children: Vec.new<XmlElem>(),
+    })
+    settings.children = kept
+    config.children[si] = settings
+    config
+}
+
+priv fn has_equipped_weapon(items_set: XmlElem, valid_ids: Vec<str>, ws: i32, hand: i32) -> bool {
+    let target_name = "Weapon ${hand}${weapon_slot_suffix(ws)}"
+    for i in 0u64..items_set.children.len() {
+        let ch = items_set.children[i]
+        if ch.tag == "Slot" && (elem_get_attr(ch, "name") ?? "") == target_name {
+            let iid = elem_get_attr(ch, "itemId") ?? ""
+            for j in 0u64..valid_ids.len() {
+                if valid_ids[j] == iid {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn group_has_gem(group: XmlElem, skill: str) -> bool {
+    for i in 0u64..group.children.len() {
+        let ch = group.children[i]
+        if ch.tag == "Gem" && (elem_get_attr(ch, "nameSpec") ?? "") == skill {
+            return true
+        }
+    }
+    false
+}
+
+priv fn replace_root_child(mut root: XmlElem, tag: str, new_child: XmlElem) {
+    for i in 0u64..root.children.len() {
+        if root.children[i].tag == tag {
+            root.children[i] = new_child.clone()
+            return
+        }
+    }
+}
+
+pub fn own_build_path_for_skill(skill: str) -> str {
+    if is_dagger_skill(skill) {
+        "builds/chayula_dagger_en/pob2/chayula_dagger_1.0.xml"
+    } else {
+        "builds/maa_sword_zh_tw/pob2/maa_sword_1.0.xml"
+    }
+}
+
+pub fn resolve_compare_path(repo_root: str, path: str) -> str {
+    if !str_starts_with(path, "builds/") || repo_root.len() == 0u64 || repo_root == "." {
+        return path.clone()
+    }
+    let end = repo_root.len()
+    while end > 1u64 && repo_root.byte(end - 1u64) == 47u8 {
+        end = end - 1u64
+    }
+    let root = if end == repo_root.len() {
+        repo_root.clone()
+    } else {
+        str_slice(repo_root, 0u64, end)
+    }
+    if root == "/" {
+        "/${path}"
+    } else {
+        "${root}/${path}"
+    }
+}
+
+pub fn prepare_compare_xml(
+    xml_text: str,
+    skill: str,
+    config: XmlElem,
+    stage: Option<i32>,
+) -> PreparedCompareXml fails { PobError } {
+    let stage_level_opt: Option<str> = match stage {
+        .Some(9i32) => .Some("95"),
+        .Some(10i32) => .Some("98"),
+        .Some(st) => fail pob_validation_error("Unknown compare stage '${st}'; expected 9 (late) or 10 (chase)"),
+        .None => .None,
+    }
+    let root = parse_compare_xml(xml_text)?
+    let expected_count = match stage { .Some(_) => 10u64, .None => 1u64 }
+
+    let section_tags = ["Tree", "Items", "Skills"]
+    let entry_tags = ["Spec", "ItemSet", "SkillSet"]
+    let active_attrs = ["activeSpec", "activeItemSet", "activeSkillSet"]
+
+    for s in 0u64..3u64 {
+        let stag = section_tags[s]
+        let etag = entry_tags[s]
+        let aattr = active_attrs[s]
+        let parent = match elem_find_child(root, stag) {
+            .Some(p) => p,
+            .None => fail pob_validation_error("Missing required XML section <${stag}>"),
+        }
+        let entries = elem_findall(parent, etag)
+        if entries.len() != expected_count {
+            fail pob_validation_error("Unexpected ${etag} count. Supply a single-loadout public XML.")
+        }
+        let sel_idx = match stage {
+            .Some(st) => (st - 1i32).to_u64(),
+            .None => 0u64,
+        }
+        let selected = entries[sel_idx].clone()
+        if etag != "Spec" {
+            elem_set_attr(mut selected, "id", "1")
+        }
+        let new_children = Vec.new<XmlElem>()
+        for i in 0u64..parent.children.len() {
+            if parent.children[i].tag != etag {
+                new_children.push(parent.children[i].clone())
+            }
+        }
+        new_children.push(selected)
+        parent.children = new_children
+        elem_set_attr(mut parent, aattr, "1")
+        replace_root_child(mut root, stag, parent)
+    }
+
+    let build_el = match elem_find_child(root, "Build") {
+        .Some(b) => b,
+        .None => fail pob_validation_error("Missing required XML section <Build>"),
+    }
+    match stage_level_opt {
+        .Some(lv_str) => elem_set_attr(mut build_el, "level", lv_str),
+        .None => {},
+    }
+    build_el.children = Vec.new<XmlElem>()
+
+    let kept_root = Vec.new<XmlElem>()
+    for i in 0u64..root.children.len() {
+        let ct = root.children[i].tag
+        if ct == "Build" || ct == "Items" || ct == "Skills" || ct == "Tree" {
+            kept_root.push(root.children[i].clone())
+        }
+    }
+    kept_root.push(config.clone())
+    root.children = kept_root
+
+    let skills_el = match elem_find_child(root, "Skills") {
+        .Some(e) => e,
+        .None => fail pob_validation_error("Missing <Skills>"),
+    }
+    let skill_set = match elem_find_child(skills_el, "SkillSet") {
+        .Some(e) => e,
+        .None => fail pob_validation_error("Missing <SkillSet>"),
+    }
+    let match_count = 0i32
+    let match_index = 0i32
+    let match_group_pos: u64 = 0u64
+    let sg_num = 0i32
+    for i in 0u64..skill_set.children.len() {
+        let ch = skill_set.children[i]
+        if ch.tag == "Skill" {
+            sg_num = sg_num + 1i32
+            let en = (elem_get_attr(ch, "enabled") ?? "true") != "false"
+            if en && group_has_gem(ch, skill) {
+                match_count = match_count + 1i32
+                match_index = sg_num
+                match_group_pos = i
+            }
+        }
+    }
+    if match_count != 1i32 {
+        fail pob_validation_error("Expected one enabled ${skill} group, found ${match_count}")
+    }
+    let group = skill_set.children[match_group_pos].clone()
+    elem_set_attr(mut group, "mainActiveSkill", "1")
+    skill_set.children[match_group_pos] = group.clone()
+    replace_root_child(mut skills_el, "SkillSet", skill_set)
+    replace_root_child(mut root, "Skills", skills_el)
+
+    elem_remove_attr(mut build_el, "mainSkillIndex")
+    elem_set_attr(mut build_el, "mainSocketGroup", "${match_index}")
+    elem_set_attr(mut build_el, "characterLevelAutoMode", "false")
+    replace_root_child(mut root, "Build", build_el)
+
+    let items_el = match elem_find_child(root, "Items") {
+        .Some(e) => e,
+        .None => fail pob_validation_error("Missing <Items>"),
+    }
+    let item_set = match elem_find_child(items_el, "ItemSet") {
+        .Some(e) => e,
+        .None => fail pob_validation_error("Missing <ItemSet>"),
+    }
+    let default_ws = if (elem_get_attr(item_set, "useSecondWeaponSet") ?? "false") == "true" { "2" } else { "1" }
+    let raw_ws = elem_get_attr(item_set, "weaponSet") ?? default_ws
+    let weapon = parse_strict_i32(.Some(raw_ws), "ItemSet/@weaponSet", true, 1i32, true, 3i32)?
+
+    if stage is .Some(_) && is_ws_split_skill(skill) {
+        if (elem_get_attr(group, "set1") ?? "") == "true" {
+            weapon = 1i32
+        } else if (elem_get_attr(group, "set2") ?? "") == "true" {
+            weapon = 2i32
+        } else if (elem_get_attr(group, "set3") ?? "") == "true" {
+            weapon = 3i32
+        }
+    }
+
+    let valid_ids = Vec.new<str>()
+    let raw_items = elem_findall(items_el, "Item")
+    for i in 0u64..raw_items.len() {
+        match elem_get_attr(raw_items[i], "id") {
+            .Some(id) if id != "0" && id.len() > 0u64 => valid_ids.push(id),
+            _ => {},
+        }
+    }
+
+    let active_ws_attr = "set${weapon}"
+    if stage is .None && (elem_get_attr(group, active_ws_attr) ?? "") == "false" {
+        let choices = Vec.new<i32>()
+        for n in 1i32..4i32 {
+            let attr_n = "set${n}"
+            if (elem_get_attr(group, attr_n) ?? "") == "true" && has_equipped_weapon(item_set, valid_ids, n, 1i32) {
+                choices.push(n)
+            }
+        }
+        if choices.len() != 1u64 {
+            fail pob_validation_error("No unambiguous enabled weapon set for ${skill}")
+        }
+        weapon = choices[0]
+    }
+
+    match stage {
+        .Some(st) => {
+            let max_hand = if is_dagger_skill(skill) { 2i32 } else { 1i32 }
+            for hand in 1i32..(max_hand + 1i32) {
+                if !has_equipped_weapon(item_set, valid_ids, weapon, hand) {
+                    fail pob_validation_error(
+                        "${skill} has no equipped Weapon ${hand}${weapon_slot_suffix(weapon)} at stage ${st}"
+                    )
+                }
+            }
+        },
+        .None => {},
+    }
+
+    let check_attr = "set${weapon}"
+    if (elem_get_attr(group, check_attr) ?? "") == "false" {
+        fail pob_validation_error("Skill disabled on selected weapon set")
+    }
+
+    let second_str = if weapon == 2i32 { "true" } else { "false" }
+    elem_set_attr(mut item_set, "weaponSet", "${weapon}")
+    elem_set_attr(mut item_set, "useSecondWeaponSet", second_str)
+    elem_set_attr(mut items_el, "weaponSet", "${weapon}")
+    elem_set_attr(mut items_el, "useSecondWeaponSet", second_str)
+    replace_root_child(mut items_el, "ItemSet", item_set)
+    replace_root_child(mut root, "Items", items_el)
+
+    let serialized = restore_pob2_quest_multiline_entities(serialize_xml(root))
+    PreparedCompareXml {
+        xml: serialized,
+        main_socket_group: match_index,
+        weapon_set: weapon,
+    }
+}
+
+priv fn require_finite_metric(obj: std.json.Value, key: str, source_name: str) -> f64 fails { PobError } {
+    let val_opt = match obj.get_view(key) {
+        .Some(v) => v.as_f64(),
+        .None => fail pob_validation_error("Missing metric '${key}' for ${source_name}"),
+    }
+    let val = match val_opt {
+        .Some(f) => f,
+        .None => fail pob_validation_error("Missing or non-numeric metric '${key}' for ${source_name}"),
+    }
+    // Enforce finiteness on ALL 4 metrics (TotalDPS, TotalEHP, minAttributeMargin, SpiritUnreserved).
+    if !is_finite_f64(val) {
+        fail pob_validation_error("Nonfinite metric '${key}' for ${source_name}")
+    }
+    val
+}
+
+pub fn validate_compare_metrics(
+    row_json: str,
+    source_name: str,
+    normalized_sha256: str,
+) -> CompareMetrics fails { PobError } {
+    let obj = try {
+        std.json.Value.parse(row_json)?
+    } catch {
+        _ => fail pob_runtime_error("${source_name} produced invalid JSON from PoB2 replay"),
+    }
+    if !obj.is_object() {
+        fail pob_runtime_error("${source_name} produced non-object JSON from PoB2 replay")
+    }
+    let total_dps = require_finite_metric(obj, "TotalDPS", source_name)?
+    let total_ehp = require_finite_metric(obj, "TotalEHP", source_name)?
+    let min_attr_margin = require_finite_metric(obj, "minAttributeMargin", source_name)?
+    let spirit_unreserved = require_finite_metric(obj, "SpiritUnreserved", source_name)?
+    if total_dps <= 0.0 || total_ehp <= 0.0 {
+        fail pob_validation_error("Invalid non-positive measurements for ${source_name}")
+    }
+    let req_met = min_attr_margin >= 0.0 && spirit_unreserved >= 0.0
+    CompareMetrics {
+        source: source_name.clone(),
+        normalized_sha256: normalized_sha256.clone(),
+        total_dps: total_dps,
+        total_ehp: total_ehp,
+        min_attribute_margin: min_attr_margin,
+        spirit_unreserved: spirit_unreserved,
+        requirements_met: req_met,
+        raw_json: row_json.clone(),
+    }
+}
+
+pub fn encode_compare_summary(
+    skill: str,
+    tier: str,
+    published: CompareMetrics,
+    references: Vec<CompareMetrics>,
+) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("skill", skill)
+    w.field_str("tier", tier)
+    w.field_str("configuration", "Pinnacle, Average luck, local quest settings, original levels")
+    w.key("published")
+    write_compare_metric_obj(mut w, skill, published)
+    w.key("references")
+    w.begin_array()
+    for i in 0u64..references.len() {
+        write_compare_metric_obj(mut w, skill, references[i])
+    }
+    w.end_array()
+    w.end_object()
+    w.finish()
+}
+
+priv fn write_compare_metric_obj(mut w: std.json.Writer, skill: str, m: CompareMetrics) {
+    w.begin_object()
+    w.field_str("source", m.source)
+    w.field_str("normalized_sha256", m.normalized_sha256)
+    if skill != "Worldcutter" {
+        w.field_f64("TotalDPS", m.total_dps)
+    }
+    w.field_f64("TotalEHP", m.total_ehp)
+    w.field_f64("minAttributeMargin", m.min_attribute_margin)
+    w.field_f64("SpiritUnreserved", m.spirit_unreserved)
+    w.field_bool("requirementsMet", m.requirements_met)
+    w.end_object()
+}
+
+priv fn measure_one_compare_with_env(
+    runtime: Pob2Runtime,
+    scratch_root: str,
+    skill: str,
+    config: XmlElem,
+    path: str,
+    stage: Option<i32>,
+    cmd_env: Vec<str>,
+) -> CompareMetrics needs { std.sys.Fs, std.sys.Process } fails { PobError } {
+    let raw_text = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        _ => fail pob_runtime_error("Failed to read XML '${path}'"),
+    }
+    let prep = prepare_compare_xml(raw_text, skill, config, stage)?
+    let sha = sebbuild.poe_types.sha256_hex(std.bytes.of_str(prep.xml).view_of())
+    let flavor = std.path.host_flavor()
+    let run_dir = create_unique_scratch_subdir(scratch_root, "compare-${sha}")?
+    let res: Result<CompareMetrics, PobError> = try {
+        let script_path = std.path.join_in(flavor, run_dir, "run.lua")
+        let xml_path = std.path.join_in(flavor, run_dir, "build.xml")
+        let out_path = std.path.join_in(flavor, run_dir, "out.json")
+        write_scratch_file(script_path, compare_lua_script(), "compare Lua script")?
+        write_scratch_file(xml_path, prep.xml, "compare build XML")?
+        let args = Vec.new<str>()
+        args.push(xml_path)
+        args.push(out_path.clone())
+        args.push(skill.clone())
+        args.push("${prep.main_socket_group}")
+        args.push("${prep.weapon_set}")
+        let _ = run_oneshot_lua_with_env(runtime, script_path, args, cmd_env)?
+        let result_json = try {
+            std.sys.Fs.read_text(out_path)?
+        } catch {
+            std.sys.IoError { kind, path: ep } => fail pob_runtime_error(
+                "Missing output JSON from PoB2 compare replay for ${path}: ${io_kind_label(kind)} (${ep})"
+            ),
+            std.Malformed { .. } => fail pob_runtime_error(
+                "Invalid UTF-8 output JSON from PoB2 compare replay for ${path}"
+            ),
+        }
+        let fname = try {
+            std.path.file_name_in(flavor, path)?
+        } catch {
+            std.NotFound { .. } => path.clone(),
+        }
+        .Ok(validate_compare_metrics(result_json, fname, sha)?)
+    } catch {
+        e => .Err(e),
+    }
+    cleanup_scratch_subdir(run_dir)
+    match res {
+        .Ok(m) => m,
+        .Err(e) => fail e,
+    }
+}
+
+priv fn measure_one_compare(
+    runtime: Pob2Runtime,
+    scratch_root: str,
+    skill: str,
+    config: XmlElem,
+    path: str,
+    stage: Option<i32>,
+) -> CompareMetrics needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { PobError } {
+    let cmd_env = snapshot_cmd_env(runtime.lua_path)
+    measure_one_compare_with_env(runtime, scratch_root, skill, config, path, stage, cmd_env)?
+}
+
+// Explicit `repo_root` variant of `compare` that resolves relative `builds/...`
+// own and reference XML paths against `repo_root`.
+pub fn compare_with_repo_root(
+    repo_root: str,
+    skill: str,
+    tier: str,
+    xml_paths: Vec<str>,
+) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { PobError } {
+    let stage = if tier == "late" {
+        9i32
+    } else if tier == "chase" {
+        10i32
+    } else {
+        fail pob_validation_error("Unknown compare tier '${tier}'; expected 'late' or 'chase'")
+    }
+    let own = resolve_compare_path(repo_root, own_build_path_for_skill(skill))
+    let own_text = try {
+        std.sys.Fs.read_text(own)?
+    } catch {
+        _ => fail pob_runtime_error("Failed to read own build XML '${own}'"),
+    }
+    let own_root = parse_compare_xml(own_text)?
+    let config = extract_pinnacle_config(own_root)?
+    let runtime = resolve_pob2_runtime()?
+    let scratch_root = resolve_scratch_root()?
+
+    let published = measure_one_compare(runtime, scratch_root, skill, config, own, .Some(stage))?
+    let refs = Vec.with_capacity<CompareMetrics>(xml_paths.len())
+    for i in 0u64..xml_paths.len() {
+        let ref_path = resolve_compare_path(repo_root, xml_paths[i])
+        let m = measure_one_compare(runtime, scratch_root, skill, config, ref_path, .None)?
+        refs.push(m)
+    }
+    encode_compare_summary(skill, tier, published, refs)
+}

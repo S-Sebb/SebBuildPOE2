@@ -1,0 +1,91 @@
+namespace sebbuild.poe_sim
+
+fn refused(world: WorldContext, state: sebbuild.poe_types.BuildState) -> str {
+    let errors: Vec<str> = []
+    refuse_costly_passives(world, state, mut errors)
+    std.text.join(errors, " / ")
+}
+
+fn pressed(name: str) -> sebbuild.poe_types.EquippedSkill {
+    sebbuild.poe_types.EquippedSkill { name: name.clone(), gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8, role: "utility" }
+}
+
+test "a passive is refused only when the build has what its ignored drawback refers to" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        st.skills = [pressed("Dagger Stab")]
+        st.primary_boss_skill = "Dagger Stab"
+        st.primary_clear_skill = "Dagger Stab"
+        st.shared_nodes = [52191i32, 55208i32, 8483i32]
+        assert refused(world, st) == ""
+
+        // Event Horizon: a primary Chaos Skill pays in the timeline, another one would not.
+        st.skills = [pressed("Dagger Stab"), pressed("Viper Strike")]
+        assert refused(world, st) == "Event Horizon: unsupported drawback: Lose 3% of maximum Life and Energy Shield when you use a Chaos Skill"
+        st.primary_clear_skill = "Viper Strike"
+        assert refused(world, st) == ""
+        assert event_horizon_type(world, st, 1u8) >= 0i32
+
+        // Conduit always matters, also from an anoint or a jewel. Resonance is simulated.
+        st.shared_nodes = []
+        st.items = [sebbuild.poe_types.LiteralItem { slot: .Amulet, rarity: .Rare, name: "A", base_name: "Amber Amulet", anoint_node: 33979i32 }]
+        assert refused(world, st).starts_with("Conduit: unsupported drawback: ")
+        st.items = []
+        st.jewels = [sebbuild.poe_types.JewelRecord { kind: .FleshCrucible, socket_nid: 1i32, name: "Flesh Crucible", base_name: "Ruby", keystone_name: "Conduit" }]
+        assert refused(world, st).starts_with("Conduit: unsupported drawback: ")
+        st.jewels[0].keystone_name = "Resonance"
+        assert refused(world, st) == ""
+    }
+}
+
+test "Keystones that change how Life, Mana and Energy Shield fall are refused by name" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        st.asc_nodes = [30904i32]
+        assert refused(world, st).starts_with("Harmony Within: unsupported drawback: ")
+        st.asc_nodes = [28431i32]
+        assert refused(world, st) == "Eternal Life: unsupported drawback: Your Life cannot change while you have Energy Shield"
+        // Chaos Inoculation is simulated.
+        st.asc_nodes = []
+        st.shared_nodes = [56349i32]
+        assert refused(world, st) == ""
+    }
+}
+
+test "Sand in the Eyes blinds the player only when the build inflicts Blind" {
+    let st = mk_test_state_w14b(90i32)
+    let stats = sebbuild.poe_types.StatBlock.new()
+    st.shared_nodes = [25619i32]
+    assert self_blind_mult(st, 1u8, stats) == 1.0
+    stats.set(sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT, 5.0)
+    assert self_blind_mult(st, 1u8, stats) == 0.8
+    st.shared_nodes = []
+    assert self_blind_mult(st, 1u8, stats) == 1.0
+}
+
+fn herald_damage(st: sebbuild.poe_types.BuildState, ws: u8) -> [f64; 3] {
+    let d: Vec<sebbuild.poe_types.StatDelta> = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_DMG_WHILE_HERALD, val: 12.0 },
+    ]
+    append_herald_damage(st, ws, mut d)
+    let out: [f64; 3] = [0.0, 0.0, 0.0]
+    for x in d {
+        if x.id == sebbuild.poe_types.STAT_INC_FIRE { out[0] += x.val }
+        if x.id == sebbuild.poe_types.STAT_INC_COLD { out[1] += x.val }
+        if x.id == sebbuild.poe_types.STAT_INC_GENERIC_DMG { out[2] += x.val }
+    }
+    out
+}
+
+test "Herald damage passives count only on the weapon set that reserves the Herald" {
+    let st = mk_test_state_w14b(90i32)
+    let ash = pressed("Herald of Ash")
+    ash.weapon_sets_mask = 1u8
+    st.skills = [ash]
+    assert herald_damage(st, 1u8) == [40.0, 0.0, 12.0]
+    assert herald_damage(st, 2u8) == [0.0, 0.0, 0.0]
+}

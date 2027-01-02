@@ -1,0 +1,107 @@
+// What the game's skill tables say about the main damaging part of each attack.
+// Card wording changes between patches ("separately" came to Perforate in 1.0.1),
+// so the number of hits never depends on it.
+namespace sebbuild.poe_gems
+
+struct SkillParts {
+    // An "AoE" tag alone does not say so: Eviscerate's Strikes and Herald of
+    // Thunder's Bolts are not Area Damage.
+    area_damage: bool = false,
+    hits: f64 = 1.0,
+    cannot_poison: bool = false,
+    throw: sebbuild.poe_types.ThrowSpec = sebbuild.poe_types.ThrowSpec {},
+    // While Dual Wielding. Assumption: a use that hits with both weapons takes their mean time, like
+    // one that alternates and like PoB2 0.28 (CalcOffence.lua:3439).
+    dw_hits: f64 = 1.0,
+    dw_speed: f64 = 1.0,
+    dw_damage: f64 = 1.0,
+    dw_steps: i32 = 1i32,
+    dw_ambush: f64 = 0.0,
+    more_speed: f64 = 1.0,
+    added_time_s: f64 = 0.0,
+    move_speed: f64 = 0.0,
+    strike_times: [f64; 3] = [1.0; 3],
+    dw_strike_times: [f64; 3] = [1.0; 3],
+}
+
+fn three_times(c: std.json.Cursor, key: str, other: [f64; 3]) -> [f64; 3] fails { std.json.Bad } {
+    let out = other
+    if c.opt_field(key)? is .Some(list) {
+        let xs = list
+        for i in 0u64..3u64 { if xs.next_elem()? is .Some(x) { out[i] = x.as_f64()? } }
+    }
+    out
+}
+
+fn more_of(c: std.json.Cursor, key: str) -> f64 fails { std.json.Bad } { 1.0 + (c.opt_f64(key)? ?? 0.0) / 100.0 }
+
+fn numbers(c: std.json.Cursor, key: str) -> Vec<f64> fails { std.json.Bad } {
+    let out = Vec.new<f64>()
+    if c.opt_field(key)? is .Some(list) {
+        let xs = list
+        while xs.next_elem()? is .Some(x) { out.push(x.as_f64()?) }
+    }
+    out
+}
+
+fn read_throw(c: std.json.Cursor) -> sebbuild.poe_types.ThrowSpec fails { std.json.Bad } {
+    let .Some(v) = c.opt_field("volley")? else { return sebbuild.poe_types.ThrowSpec {} }
+    sebbuild.poe_types.ThrowSpec {
+        count: numbers(v, "count")?,
+        spread_deg: v.opt_f64("spread")? ?? 0.0,
+        dw_more: more_of(v, "dual_wield_more")?,
+        per_darkness: v.opt_f64("per_darkness")? ?? 0.0,
+        same_target: v.bool_or("same_target", false)?,
+        chains_if_poisoned: numbers(v, "chains_if_poisoned")?,
+        cannot_chain: v.bool_or("cannot_chain", false)?,
+        spreads_poison: v.bool_or("spreads_poison", false)?,
+        blast_m: (v.opt_f64("blast")? ?? 0.0) / 10.0,
+        blast_if_poisoned_m: (v.opt_f64("blast_if_poisoned")? ?? 0.0) / 10.0,
+    }
+}
+
+fn read_skill_parts(mut parts: std.json.Cursor) -> Option<SkillParts> fails { std.json.Bad } {
+    let .Some(main) = parts.next_elem()? else { return .None }
+    let out = SkillParts {
+        area_damage: main.bool_or("area_damage", false)?,
+        cannot_poison: main.bool_or("cannot_poison", false)?,
+        throw: read_throw(main)?,
+        hits: main.opt_f64("base_hits")? ?? 1.0,
+        dw_hits: (main.opt_f64("base_hits")? ?? 1.0) * (if main.bool_or("both_weapons_hit", false)? { 2.0 } else { 1.0 }) + (main.opt_f64("dual_wield_extra_hits")? ?? 0.0),
+        dw_speed: more_of(main, "dual_wield_speed")?,
+        dw_damage: more_of(main, "dual_wield_damage")?,
+        more_speed: more_of(main, "more_speed")?,
+        added_time_s: main.opt_f64("added_attack_time")? ?? 0.0,
+        move_speed: main.opt_f64("move_speed")? ?? 0.0,
+        strike_times: three_times(main, "strike_times", [1.0; 3])?,
+    }
+    out.dw_strike_times = three_times(main, "dual_wield_strike_times", out.strike_times)?
+    if main.opt_f64("ambush_dual_wield_damage")? is .Some(_) { out.dw_ambush = more_of(main, "ambush_dual_wield_damage")? }
+    let steps = main.str_or("both_weapons_steps", "")?
+    let final_strike = false
+    while parts.next_elem()? is .Some(p) {
+        let name = p.str_or("part", "")?
+        let both = p.bool_or("both_weapons_hit", false)?
+        if name == "Final Strike" && both { final_strike = true }
+        if name == "Ambushing" && both { out.dw_ambush = more_of(p, "dual_wield_damage")? }
+    }
+    // Every such combo has three strikes.
+    if !steps.is_empty() {
+        out.dw_steps = (if steps.contains("1") { 200i32 } else { 100i32 })
+            + (if steps.contains("2") { 20i32 } else { 10i32 })
+            + (if steps.contains("3") || final_strike { 2i32 } else { 1i32 })
+    }
+    .Some(out)
+}
+
+/// By normalised skill name.
+fn load_skill_parts(poe2db_dir: str) -> Map<str, SkillParts> needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let out = Map.new<str, SkillParts>()
+    let raw = std.sys.Fs.read(std.path.join(poe2db_dir, "skill_parts_1.0.json"))?
+    let skills = std.json.Cursor.new(raw.view_of()).field("skills")?
+    while skills.next_field()? is .Some(s) {
+        let c = s.value
+        if read_skill_parts(mut c)? is .Some(p) { out.insert(sebbuild.poe_types.norm_key(s.key_str()?), p) }
+    }
+    out
+}

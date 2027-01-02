@@ -1,0 +1,199 @@
+namespace sebbuild.poe_opt_gear_assembly
+
+// top_k counts distinct names. Keep all cards for each accepted name. Pair
+// restrictions involving the other hand are checked at swap time.
+// Collapses Mageblood's 1,470 legacy combinations to the single canonical
+// variant by default; use `legal_unique_items_for_stage_with_legacy_belts`
+// when sweeping all legacy belt combinations explicitly (e.g. belt polish).
+pub fn legal_unique_items_for_stage(
+    cat: sebbuild.poe_catalog.Catalog,
+    db: sebbuild.poe_items.ItemDatabase,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool,
+    ele_to_chaos_active: bool,
+    top_k: i32,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    search_unique_items(cat, db, udb, spec, stage, slot, ci_active, ele_to_chaos_active, top_k, "", false)
+}
+
+/// Same as `legal_unique_items_for_stage`, except expands all 1,470 Mageblood
+/// legacy combinations when `top_k >= udb.entries.len()`. Intended solely for
+/// explicit belt-variant polishing (`polish_belt_variants`) and catalog tests.
+pub fn legal_unique_items_for_stage_with_legacy_belts(
+    cat: sebbuild.poe_catalog.Catalog,
+    db: sebbuild.poe_items.ItemDatabase,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool,
+    ele_to_chaos_active: bool,
+    top_k: i32,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    search_unique_items(cat, db, udb, spec, stage, slot, ci_active, ele_to_chaos_active, top_k, "", true)
+}
+
+/// The legal versions of every unique with a line that holds `text`,
+/// in the data's order. Looking up the line first keeps this far cheaper than a full sweep.
+pub fn legal_uniques_with_line(
+    cat: sebbuild.poe_catalog.Catalog, db: sebbuild.poe_items.ItemDatabase, udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec, slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool, text: str,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if !stage.allows_uniques() { return out }
+    let matched = Vec.new<str>()
+    for e in udb.entries.view_of() {
+        let found = for l in e.explicit_lines.view_of() { if std.text.contains(l, text) { break true } }
+            else { for l in e.implicit_lines.view_of() { if std.text.contains(l, text) { break true } } else { false } }
+        if found { matched.push(e.name_en.clone()) }
+    }
+    if matched.is_empty() { return out }
+    let mask = 0u32
+    for cls in spec.allowed_weapon_classes {
+        mask = mask | sebbuild.poe_uniques.weapon_class_bit(cls)
+    }
+    let flags = sebbuild.poe_uniques.PrescreenFlags { ci_active: ci_active, ele_to_chaos_active: false }
+    let weights = Vec.new<sebbuild.poe_uniques.StatWeight>()
+    let ids = sebbuild.poe_uniques.prescreen_priced_uniques(udb, slot, stage, mask, weights.view_of(),
+        udb.entries.len().to_i32(), flags, stage.budget_cap_div, cat.unique_market_prices)
+    for req_name in matched.view_of() {
+        for it in search_unique_items_with_ids(cat, db, udb, spec, stage, slot, ci_active, ids.view_of(), udb.entries.len().to_i32(), req_name, false) {
+            out.push(it.clone())
+        }
+    }
+    out
+}
+
+pub fn lines_disable_ele_res(lines: [str]) -> bool {
+    for ln in lines {
+        if sebbuild.poe_types.norm_key(ln).trim() == "you have no elemental resistances" {
+            return true
+        }
+    }
+    false
+}
+
+pub fn item_disables_ele_res(it: sebbuild.poe_types.LiteralItem) -> bool {
+    it.rarity == .Unique && lines_disable_ele_res(it.unique_lines.view_of())
+}
+
+fn search_unique_items(
+    cat: sebbuild.poe_catalog.Catalog,
+    db: sebbuild.poe_items.ItemDatabase,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool,
+    ele_to_chaos_active: bool,
+    top_k: i32,
+    requested: str,
+    expand_legacy_belts: bool = false,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    if top_k <= 0i32 || !stage.allows_uniques() { return Vec.new<sebbuild.poe_types.LiteralItem>() }
+    let mask = 0u32
+    for cls in spec.allowed_weapon_classes {
+        mask = mask | sebbuild.poe_uniques.weapon_class_bit(cls)
+    }
+    let flags = sebbuild.poe_uniques.PrescreenFlags { ci_active: ci_active, ele_to_chaos_active: ele_to_chaos_active }
+    let weights = Vec.new<sebbuild.poe_uniques.StatWeight>()
+    let ids = sebbuild.poe_uniques.prescreen_priced_uniques(udb, slot, stage, mask, weights.view_of(),
+        udb.entries.len().to_i32(), flags, stage.budget_cap_div, cat.unique_market_prices)
+    search_unique_items_with_ids(cat, db, udb, spec, stage, slot, ci_active, ids.view_of(), top_k, requested, expand_legacy_belts)
+}
+
+fn search_unique_items_with_ids(
+    cat: sebbuild.poe_catalog.Catalog,
+    db: sebbuild.poe_items.ItemDatabase,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool,
+    ids: [u16],
+    top_k: i32,
+    requested: str,
+    expand_legacy_belts: bool,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if top_k <= 0i32 || !stage.allows_uniques() { return out }
+    let weights = Vec.new<sebbuild.poe_uniques.StatWeight>()
+    let names = 0i32
+    for id in ids {
+        if names >= top_k { break }
+        let .Some(e) = udb.get_entry_view(id) else { continue }
+        if !requested.is_empty() && e.name_en != requested { continue }
+        if cat.banned_uniques.contains_str(e.name_en) { continue }
+        if (slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3) && !spec.off_hand_allows(e.item_class) { continue }
+        if e.slot_str == "Weapon1" {
+            if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(e.item_class) { continue }
+            if slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3 {
+                if !spec.dual_wield_allowed || (e.flags & sebbuild.poe_uniques.UFLAG_NO_DUAL_WIELD) != 0u32 { continue }
+            }
+        }
+        if e.item_class == "Quivers" && !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains("Bows") { continue }
+        let price = sebbuild.poe_catalog.unique_price_div(cat, e.name_en, e.market_price_div)
+        if price <= 0.0 || !std.f64.is_finite(price) { continue }
+        let before = out.len()
+        let variants = if e.name_en == "Mageblood" && !(expand_legacy_belts && top_k >= udb.entries.len().to_i32()) {
+            // Single canonical 1-duplicate balanced Mageblood (ele res + crit + rarity)
+            // so generic Belt sweeps avoid expanding all 1,470 legacy combinations.
+            // Callers performing explicit legacy belt polish use `legal_unique_items_for_stage_with_legacy_belts`.
+            let mb_v = Vec.new<sebbuild.poe_uniques.UniqueVariant>()
+            let legs: [str; 4] = ["Bismuth", "Bismuth", "Diamond", "Gold"]
+            if build_unified_mageblood(udb, stage.tier, slot, legs) is .Some(mb) {
+                mb_v.push(sebbuild.poe_uniques.UniqueVariant {
+                    item: mb,
+                    price_div: price,
+                    variant_id: "mageblood_chase_canonical",
+                    roll_pos: 0.60,
+                    sensitivity: "high_roll_dependent",
+                    legacies: ["Bismuth", "Bismuth", "Diamond", "Gold"],
+                    n_duplicates: 1i32,
+                    duplicate_effect_pct: sebbuild.poe_uniques.MAGEBLOOD_DUPLICATE_EFFECT_CAP,
+                    charm_slots: sebbuild.poe_uniques.MAGEBLOOD_CHARM_SLOTS_CAP,
+                    is_corrupted: false,
+                })
+            }
+            mb_v
+        } else {
+            let variant_cap = if e.name_en == "Mageblood" { 2147483647i32 }
+                else { std.num.max(3i32, e.cards.len().to_i32()) }
+            sebbuild.poe_uniques.synthesize_unique_variants(udb, e.name_en, slot, stage,
+                weights.view_of(), .None, variant_cap, ci_active)
+        }
+        for v in variants {
+            let raw = if !v.legacies.is_empty() {
+                let .Some(mb) = build_unified_mageblood(udb, stage.tier, slot, v.legacies.view_of()) else { continue }
+                mb
+            } else { v.item.clone() }
+            // Only equipped gloves can transform (tree-1.0.0.json,
+            // Martial Artist 39595). Never buy an ephemeral base.
+            if cat.ephemeral_bases.contains_str(raw.base_name) { continue }
+            let cost = if v.legacies.is_empty() { price } else { std.f64.max(price, v.price_div) }
+            if stage.budget_cap_div is .Some(cap) {
+                if cost > cap + 0.000001 { continue }
+            }
+            if !sebbuild.poe_items.validate_unique_variant_policy(stage.tier, e.name_en,
+                e.price_sensitivity, [v.roll_pos]).is_empty() { continue }
+            raw.cost_div = cost
+            raw.price_source = .Table
+            let req = raw.req_lv
+            let finalized: Option<sebbuild.poe_types.LiteralItem> = try {
+                .Some(sebbuild.poe_items.finalize_item(db, mut raw, req, false)?)
+            } catch {
+                sebbuild.poe_items.ItemError { .. } => .None,
+            }
+            if finalized is .Some(it) {
+                if it.req_lv > stage.char_lv || (stage.is_campaign() && it.req_lv > stage.ilvl_cap) { continue }
+                out.push(it)
+            }
+        }
+        if out.len() > before { names = names + 1i32 }
+    }
+    out
+}

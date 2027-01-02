@@ -4,6 +4,7 @@
   "augments": {
     "Hayoxi's Soul Core of Heatproofing": {
       "name": "Hayoxi's Soul Core of Heatproofing",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "SoulCore",
@@ -21,6 +22,7 @@
     },
     "Zalatl's Soul Core of Insulation": {
       "name": "Zalatl's Soul Core of Insulation",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "SoulCore",
@@ -38,6 +40,7 @@
     },
     "Topotante's Soul Core of Dampening": {
       "name": "Topotante's Soul Core of Dampening",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "SoulCore",
@@ -55,6 +58,7 @@
     },
     "Atmohua's Soul Core of Retreat": {
       "name": "Atmohua's Soul Core of Retreat",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "SoulCore",
@@ -84,6 +88,7 @@
     },
     "Quipolatl's Soul Core of Flow": {
       "name": "Quipolatl's Soul Core of Flow",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "SoulCore",
@@ -102,6 +107,7 @@
     },
     "Tzamoto's Soul Core of Ferocity": {
       "name": "Tzamoto's Soul Core of Ferocity",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "SoulCore",
@@ -119,6 +125,7 @@
     },
     "Uromoti's Soul Core of Attenuation": {
       "name": "Uromoti's Soul Core of Attenuation",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "SoulCore",
@@ -137,6 +144,7 @@
     },
     "Opiloti's Soul Core of Assault": {
       "name": "Opiloti's Soul Core of Assault",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -178,6 +186,7 @@
     },
     "Guatelitzi's Soul Core of Endurance": {
       "name": "Guatelitzi's Soul Core of Endurance",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -219,6 +228,7 @@
     },
     "Xopec's Soul Core of Power": {
       "name": "Xopec's Soul Core of Power",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -260,6 +270,7 @@
     },
     "Estazunti's Soul Core of Convalescence": {
       "name": "Estazunti's Soul Core of Convalescence",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "SoulCore",
@@ -289,6 +300,7 @@
     },
     "Tacati's Soul Core of Affliction": {
       "name": "Tacati's Soul Core of Affliction",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "SoulCore",
@@ -306,6 +318,7 @@
     },
     "Cholotl's Soul Core of War": {
       "name": "Cholotl's Soul Core of War",
+      "drop_level": 65,
       "slots": {
         "bow": {
           "type": "SoulCore",
@@ -323,6 +336,7 @@
     },
     "Citaqualotl's Soul Core of Foulness": {
       "name": "Citaqualotl's Soul Core of Foulness",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -340,6 +354,7 @@
     },
     "Xipocado's Soul Core of Dominion": {
       "name": "Xipocado's Soul Core of Dominion",
+      "drop_level": 65,
       "slots": {
         "wand": {
           "type": "SoulCore",
@@ -381,6 +396,7 @@
     },
     "Jiquani's Soul Core of Automation": {
       "name": "Jiquani's Soul Core of Automation",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -410,6 +426,7 @@
     },
     "Jiquani's Soul Core of Malediction": {
       "name": "Jiquani's Soul Core of Malediction",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -439,6 +456,7 @@
     },
     "Jiquani's Soul Core of Targeting": {
       "name": "Jiquani's Soul Core of Targeting",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -468,6 +486,7 @@
     },
     "Jiquani's Soul Core of Rallying": {
       "name": "Jiquani's Soul Core of Rallying",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -497,6 +516,7 @@
     },
     "Jiquani's Soul Core of Radiance": {
       "name": "Jiquani's Soul Core of Radiance",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -526,6 +546,7 @@
     },
     "Jiquani's Soul Core of Severing": {
       "name": "Jiquani's Soul Core of Severing",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -555,6 +576,7 @@
     },
     "Jiquani's Soul Core of Rippling": {
       "name": "Jiquani's Soul Core of Rippling",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -584,6 +606,7 @@
     },
     "Jiquani's Soul Core of Quaking": {
       "name": "Jiquani's Soul Core of Quaking",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -613,6 +636,7 @@
     },
     "Jiquani's Soul Core of Munitions": {
       "name": "Jiquani's Soul Core of Munitions",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -642,6 +666,7 @@
     },
     "Jiquani's Soul Core of Snares": {
       "name": "Jiquani's Soul Core of Snares",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -671,6 +696,7 @@
     },
     "Jiquani's Soul Core of Abundance": {
       "name": "Jiquani's Soul Core of Abundance",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -700,6 +726,7 @@
     },
     "Jiquani's Soul Core of Squalls": {
       "name": "Jiquani's Soul Core of Squalls",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -729,6 +756,7 @@
     },
     "Jiquani's Soul Core of Thundering": {
       "name": "Jiquani's Soul Core of Thundering",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -758,6 +786,7 @@
     },
     "Atziri's Soul Core of Devotion": {
       "name": "Atziri's Soul Core of Devotion",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "SoulCore",
@@ -776,6 +805,7 @@
     },
     "Atziri's Soul Core of Vitality": {
       "name": "Atziri's Soul Core of Vitality",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "SoulCore",
@@ -794,6 +824,7 @@
     },
     "Atziri's Soul Core of Alacrity": {
       "name": "Atziri's Soul Core of Alacrity",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "SoulCore",
@@ -812,6 +843,7 @@
     },
     "Atziri's Soul Core of Inoculation": {
       "name": "Atziri's Soul Core of Inoculation",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "SoulCore",
@@ -830,6 +862,7 @@
     },
     "Soul Core of Vizoma": {
       "name": "Soul Core of Vizoma",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -871,6 +904,7 @@
     },
     "Soul Core of Tacati": {
       "name": "Soul Core of Tacati",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -900,6 +934,7 @@
     },
     "Soul Core of Opiloti": {
       "name": "Soul Core of Opiloti",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -929,6 +964,7 @@
     },
     "Soul Core of Jiquani": {
       "name": "Soul Core of Jiquani",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -958,6 +994,7 @@
     },
     "Soul Core of Zalatl": {
       "name": "Soul Core of Zalatl",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -987,6 +1024,7 @@
     },
     "Soul Core of Citaqualotl": {
       "name": "Soul Core of Citaqualotl",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1016,6 +1054,7 @@
     },
     "Soul Core of Puhuarte": {
       "name": "Soul Core of Puhuarte",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1045,6 +1084,7 @@
     },
     "Soul Core of Tzamoto": {
       "name": "Soul Core of Tzamoto",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1074,6 +1114,7 @@
     },
     "Soul Core of Xopec": {
       "name": "Soul Core of Xopec",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1103,6 +1144,7 @@
     },
     "Soul Core of Azcapa": {
       "name": "Soul Core of Azcapa",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1132,6 +1174,7 @@
     },
     "Soul Core of Topotante": {
       "name": "Soul Core of Topotante",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1161,6 +1204,7 @@
     },
     "Soul Core of Quipolatl": {
       "name": "Soul Core of Quipolatl",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1190,6 +1234,7 @@
     },
     "Soul Core of Ticaba": {
       "name": "Soul Core of Ticaba",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1267,6 +1312,7 @@
     },
     "Soul Core of Atmohua": {
       "name": "Soul Core of Atmohua",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1296,6 +1342,7 @@
     },
     "Soul Core of Cholotl": {
       "name": "Soul Core of Cholotl",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1325,6 +1372,7 @@
     },
     "Soul Core of Zantipi": {
       "name": "Soul Core of Zantipi",
+      "drop_level": 35,
       "slots": {
         "weapon": {
           "type": "SoulCore",
@@ -1354,6 +1402,7 @@
     },
     "Guatelitzi's Thesis": {
       "name": "Guatelitzi's Thesis",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "SoulCore",
@@ -1396,6 +1445,7 @@
     },
     "Citaqualotl's Thesis": {
       "name": "Citaqualotl's Thesis",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "SoulCore",
@@ -1437,6 +1487,7 @@
     },
     "Jiquani's Thesis": {
       "name": "Jiquani's Thesis",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "SoulCore",
@@ -1480,6 +1531,7 @@
     },
     "Quipolatl's Thesis": {
       "name": "Quipolatl's Thesis",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "SoulCore",
@@ -1521,6 +1573,7 @@
     },
     "Amanamu's Gaze": {
       "name": "Amanamu's Gaze",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "AbyssalEye",
@@ -1563,6 +1616,7 @@
     },
     "Kurgal's Gaze": {
       "name": "Kurgal's Gaze",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "AbyssalEye",
@@ -1604,6 +1658,7 @@
     },
     "Tecrod's Gaze": {
       "name": "Tecrod's Gaze",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "AbyssalEye",
@@ -1645,6 +1700,7 @@
     },
     "Ulaman's Gaze": {
       "name": "Ulaman's Gaze",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "AbyssalEye",
@@ -1686,6 +1742,7 @@
     },
     "Desert Rune": {
       "name": "Desert Rune",
+      "drop_level": 31,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -1748,6 +1805,7 @@
     },
     "Glacial Rune": {
       "name": "Glacial Rune",
+      "drop_level": 31,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -1810,6 +1868,7 @@
     },
     "Storm Rune": {
       "name": "Storm Rune",
+      "drop_level": 31,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -1872,6 +1931,7 @@
     },
     "Iron Rune": {
       "name": "Iron Rune",
+      "drop_level": 31,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -1934,6 +1994,7 @@
     },
     "Body Rune": {
       "name": "Body Rune",
+      "drop_level": 37,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -1996,6 +2057,7 @@
     },
     "Mind Rune": {
       "name": "Mind Rune",
+      "drop_level": 37,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2058,6 +2120,7 @@
     },
     "Rebirth Rune": {
       "name": "Rebirth Rune",
+      "drop_level": 45,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2120,6 +2183,7 @@
     },
     "Inspiration Rune": {
       "name": "Inspiration Rune",
+      "drop_level": 45,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2182,6 +2246,7 @@
     },
     "Stone Rune": {
       "name": "Stone Rune",
+      "drop_level": 41,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2244,6 +2309,7 @@
     },
     "Vision Rune": {
       "name": "Vision Rune",
+      "drop_level": 41,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2306,6 +2372,7 @@
     },
     "Lesser Desert Rune": {
       "name": "Lesser Desert Rune",
+      "drop_level": 5,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2368,6 +2435,7 @@
     },
     "Lesser Glacial Rune": {
       "name": "Lesser Glacial Rune",
+      "drop_level": 5,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2430,6 +2498,7 @@
     },
     "Lesser Storm Rune": {
       "name": "Lesser Storm Rune",
+      "drop_level": 5,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2492,6 +2561,7 @@
     },
     "Lesser Iron Rune": {
       "name": "Lesser Iron Rune",
+      "drop_level": 5,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2554,6 +2624,7 @@
     },
     "Lesser Body Rune": {
       "name": "Lesser Body Rune",
+      "drop_level": 11,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2616,6 +2687,7 @@
     },
     "Lesser Mind Rune": {
       "name": "Lesser Mind Rune",
+      "drop_level": 11,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2678,6 +2750,7 @@
     },
     "Lesser Rebirth Rune": {
       "name": "Lesser Rebirth Rune",
+      "drop_level": 21,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2740,6 +2813,7 @@
     },
     "Lesser Inspiration Rune": {
       "name": "Lesser Inspiration Rune",
+      "drop_level": 21,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2802,6 +2876,7 @@
     },
     "Lesser Stone Rune": {
       "name": "Lesser Stone Rune",
+      "drop_level": 16,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2864,6 +2939,7 @@
     },
     "Lesser Vision Rune": {
       "name": "Lesser Vision Rune",
+      "drop_level": 16,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2926,6 +3002,7 @@
     },
     "Greater Desert Rune": {
       "name": "Greater Desert Rune",
+      "drop_level": 52,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -2988,6 +3065,7 @@
     },
     "Greater Glacial Rune": {
       "name": "Greater Glacial Rune",
+      "drop_level": 52,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3050,6 +3128,7 @@
     },
     "Greater Storm Rune": {
       "name": "Greater Storm Rune",
+      "drop_level": 52,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3112,6 +3191,7 @@
     },
     "Greater Iron Rune": {
       "name": "Greater Iron Rune",
+      "drop_level": 52,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3174,6 +3254,7 @@
     },
     "Greater Body Rune": {
       "name": "Greater Body Rune",
+      "drop_level": 57,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3236,6 +3317,7 @@
     },
     "Greater Mind Rune": {
       "name": "Greater Mind Rune",
+      "drop_level": 57,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3298,6 +3380,7 @@
     },
     "Greater Rebirth Rune": {
       "name": "Greater Rebirth Rune",
+      "drop_level": 62,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3360,6 +3443,7 @@
     },
     "Greater Inspiration Rune": {
       "name": "Greater Inspiration Rune",
+      "drop_level": 62,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3422,6 +3506,7 @@
     },
     "Greater Stone Rune": {
       "name": "Greater Stone Rune",
+      "drop_level": 59,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3484,6 +3569,7 @@
     },
     "Greater Vision Rune": {
       "name": "Greater Vision Rune",
+      "drop_level": 59,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3546,6 +3632,7 @@
     },
     "Perfect Desert Rune": {
       "name": "Perfect Desert Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3608,6 +3695,7 @@
     },
     "Perfect Glacial Rune": {
       "name": "Perfect Glacial Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3670,6 +3758,7 @@
     },
     "Perfect Storm Rune": {
       "name": "Perfect Storm Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3732,6 +3821,7 @@
     },
     "Perfect Iron Rune": {
       "name": "Perfect Iron Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3794,6 +3884,7 @@
     },
     "Perfect Body Rune": {
       "name": "Perfect Body Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3856,6 +3947,7 @@
     },
     "Perfect Mind Rune": {
       "name": "Perfect Mind Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3918,6 +4010,7 @@
     },
     "Perfect Rebirth Rune": {
       "name": "Perfect Rebirth Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -3980,6 +4073,7 @@
     },
     "Perfect Inspiration Rune": {
       "name": "Perfect Inspiration Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4042,6 +4136,7 @@
     },
     "Perfect Stone Rune": {
       "name": "Perfect Stone Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4104,6 +4199,7 @@
     },
     "Perfect Vision Rune": {
       "name": "Perfect Vision Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4166,6 +4262,7 @@
     },
     "Lesser Robust Rune": {
       "name": "Lesser Robust Rune",
+      "drop_level": 5,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4237,6 +4334,7 @@
     },
     "Robust Rune": {
       "name": "Robust Rune",
+      "drop_level": 31,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4308,6 +4406,7 @@
     },
     "Greater Robust Rune": {
       "name": "Greater Robust Rune",
+      "drop_level": 52,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4379,6 +4478,7 @@
     },
     "Perfect Robust Rune": {
       "name": "Perfect Robust Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4450,6 +4550,7 @@
     },
     "Lesser Adept Rune": {
       "name": "Lesser Adept Rune",
+      "drop_level": 5,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4521,6 +4622,7 @@
     },
     "Adept Rune": {
       "name": "Adept Rune",
+      "drop_level": 31,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4592,6 +4694,7 @@
     },
     "Greater Adept Rune": {
       "name": "Greater Adept Rune",
+      "drop_level": 52,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4663,6 +4766,7 @@
     },
     "Perfect Adept Rune": {
       "name": "Perfect Adept Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4734,6 +4838,7 @@
     },
     "Lesser Resolve Rune": {
       "name": "Lesser Resolve Rune",
+      "drop_level": 5,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4805,6 +4910,7 @@
     },
     "Resolve Rune": {
       "name": "Resolve Rune",
+      "drop_level": 31,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4876,6 +4982,7 @@
     },
     "Greater Resolve Rune": {
       "name": "Greater Resolve Rune",
+      "drop_level": 52,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -4947,6 +5054,7 @@
     },
     "Perfect Resolve Rune": {
       "name": "Perfect Resolve Rune",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5018,6 +5126,7 @@
     },
     "Lesser Tempered Rune": {
       "name": "Lesser Tempered Rune",
+      "drop_level": 5,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5047,6 +5156,7 @@
     },
     "Tempered Rune": {
       "name": "Tempered Rune",
+      "drop_level": 31,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5076,6 +5186,7 @@
     },
     "Greater Tempered Rune": {
       "name": "Greater Tempered Rune",
+      "drop_level": 52,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5105,6 +5216,7 @@
     },
     "Greater Rune of Leadership": {
       "name": "Greater Rune of Leadership",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5138,6 +5250,7 @@
     },
     "Greater Rune of Tithing": {
       "name": "Greater Rune of Tithing",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5171,6 +5284,7 @@
     },
     "Greater Rune of Alacrity": {
       "name": "Greater Rune of Alacrity",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5204,6 +5318,7 @@
     },
     "Greater Rune of Nobility": {
       "name": "Greater Rune of Nobility",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5237,6 +5352,7 @@
     },
     "Hedgewitch Assandra's Rune of Wisdom": {
       "name": "Hedgewitch Assandra's Rune of Wisdom",
+      "drop_level": 65,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -5270,6 +5386,7 @@
     },
     "Saqawal's Rune of the Sky": {
       "name": "Saqawal's Rune of the Sky",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5319,6 +5436,7 @@
     },
     "Fenumus' Rune of Agony": {
       "name": "Fenumus' Rune of Agony",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5366,6 +5484,7 @@
     },
     "Farrul's Rune of Grace": {
       "name": "Farrul's Rune of Grace",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -5385,6 +5504,7 @@
     },
     "Farrul's Rune of the Chase": {
       "name": "Farrul's Rune of the Chase",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -5404,6 +5524,7 @@
     },
     "Craiceann's Rune of Warding": {
       "name": "Craiceann's Rune of Warding",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -5423,6 +5544,7 @@
     },
     "Saqawal's Rune of Memory": {
       "name": "Saqawal's Rune of Memory",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -5442,6 +5564,7 @@
     },
     "Saqawal's Rune of Erosion": {
       "name": "Saqawal's Rune of Erosion",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -5461,6 +5584,7 @@
     },
     "Farrul's Rune of the Hunt": {
       "name": "Farrul's Rune of the Hunt",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5480,6 +5604,7 @@
     },
     "Craiceann's Rune of Recovery": {
       "name": "Craiceann's Rune of Recovery",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -5500,6 +5625,7 @@
     },
     "Courtesan Mannan's Rune of Cruelty": {
       "name": "Courtesan Mannan's Rune of Cruelty",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -5519,6 +5645,7 @@
     },
     "Thane Grannell's Rune of Mastery": {
       "name": "Thane Grannell's Rune of Mastery",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -5538,6 +5665,7 @@
     },
     "Fenumus' Rune of Spinning": {
       "name": "Fenumus' Rune of Spinning",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -5557,6 +5685,7 @@
     },
     "Countess Seske's Rune of Archery": {
       "name": "Countess Seske's Rune of Archery",
+      "drop_level": 65,
       "slots": {
         "bow": {
           "type": "Rune",
@@ -5576,6 +5705,7 @@
     },
     "Thane Girt's Rune of Wildness": {
       "name": "Thane Girt's Rune of Wildness",
+      "drop_level": 65,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -5609,6 +5739,7 @@
     },
     "Fenumus' Rune of Draining": {
       "name": "Fenumus' Rune of Draining",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -5628,6 +5759,7 @@
     },
     "Thane Myrk's Rune of Summer": {
       "name": "Thane Myrk's Rune of Summer",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5647,6 +5779,7 @@
     },
     "Lady Hestra's Rune of Winter": {
       "name": "Lady Hestra's Rune of Winter",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5666,6 +5799,7 @@
     },
     "Thane Leld's Rune of Spring": {
       "name": "Thane Leld's Rune of Spring",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5685,6 +5819,7 @@
     },
     "The Greatwolf's Rune of Claws": {
       "name": "The Greatwolf's Rune of Claws",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -5704,6 +5839,7 @@
     },
     "The Greatwolf's Rune of Willpower": {
       "name": "The Greatwolf's Rune of Willpower",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -5723,6 +5859,7 @@
     },
     "Masterwork Rune": {
       "name": "Masterwork Rune",
+      "drop_level": 37,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5764,6 +5901,7 @@
     },
     "Lesser Ward Rune": {
       "name": "Lesser Ward Rune",
+      "drop_level": 5,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5783,6 +5921,7 @@
     },
     "Ward Rune": {
       "name": "Ward Rune",
+      "drop_level": 31,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5802,6 +5941,7 @@
     },
     "Greater Ward Rune": {
       "name": "Greater Ward Rune",
+      "drop_level": 52,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5821,6 +5961,7 @@
     },
     "Perfect Ward Rune": {
       "name": "Perfect Ward Rune",
+      "drop_level": 65,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5840,6 +5981,7 @@
     },
     "Lesser Charging Rune": {
       "name": "Lesser Charging Rune",
+      "drop_level": 5,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5859,6 +6001,7 @@
     },
     "Charging Rune": {
       "name": "Charging Rune",
+      "drop_level": 31,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5878,6 +6021,7 @@
     },
     "Greater Charging Rune": {
       "name": "Greater Charging Rune",
+      "drop_level": 52,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5897,6 +6041,7 @@
     },
     "Perfect Charging Rune": {
       "name": "Perfect Charging Rune",
+      "drop_level": 65,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5916,6 +6061,7 @@
     },
     "Warding Rune of Reinforcement": {
       "name": "Warding Rune of Reinforcement",
+      "drop_level": 15,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5935,6 +6081,7 @@
     },
     "Warding Rune of Protection": {
       "name": "Warding Rune of Protection",
+      "drop_level": 15,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -5954,6 +6101,7 @@
     },
     "Warding Rune of Disintegration": {
       "name": "Warding Rune of Disintegration",
+      "drop_level": 15,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -5973,6 +6121,7 @@
     },
     "Warding Rune of Desperation": {
       "name": "Warding Rune of Desperation",
+      "drop_level": 15,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -6006,6 +6155,7 @@
     },
     "Warding Rune of Symbiosis": {
       "name": "Warding Rune of Symbiosis",
+      "drop_level": 30,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -6025,6 +6175,7 @@
     },
     "Warding Rune of Courage": {
       "name": "Warding Rune of Courage",
+      "drop_level": 15,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -6044,6 +6195,7 @@
     },
     "Warding Rune of Stability": {
       "name": "Warding Rune of Stability",
+      "drop_level": 30,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -6105,6 +6257,7 @@
     },
     "Warding Rune of Glancing": {
       "name": "Warding Rune of Glancing",
+      "drop_level": 30,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -6124,6 +6277,7 @@
     },
     "Warding Rune of Heart": {
       "name": "Warding Rune of Heart",
+      "drop_level": 30,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -6143,6 +6297,7 @@
     },
     "Warding Rune of Nourishment": {
       "name": "Warding Rune of Nourishment",
+      "drop_level": 15,
       "slots": {
         "armour": {
           "type": "Rune",
@@ -6162,6 +6317,7 @@
     },
     "Warding Rune of Annihilation": {
       "name": "Warding Rune of Annihilation",
+      "drop_level": 30,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -6181,6 +6337,7 @@
     },
     "Warding Rune of Armature": {
       "name": "Warding Rune of Armature",
+      "drop_level": 45,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -6200,6 +6357,7 @@
     },
     "Warding Rune of Obsession": {
       "name": "Warding Rune of Obsession",
+      "drop_level": 45,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -6220,6 +6378,7 @@
     },
     "Warding Rune of Equinox": {
       "name": "Warding Rune of Equinox",
+      "drop_level": 45,
       "slots": {
         "caster": {
           "type": "Rune",
@@ -6240,6 +6399,7 @@
     },
     "Warding Rune of Salvaging": {
       "name": "Warding Rune of Salvaging",
+      "drop_level": 30,
       "slots": {
         "sceptre": {
           "type": "Rune",
@@ -6259,6 +6419,7 @@
     },
     "Warding Rune of Bodyguards": {
       "name": "Warding Rune of Bodyguards",
+      "drop_level": 45,
       "slots": {
         "sceptre": {
           "type": "Rune",
@@ -6279,6 +6440,7 @@
     },
     "Warding Rune of Hollowing": {
       "name": "Warding Rune of Hollowing",
+      "drop_level": 45,
       "slots": {
         "caster": {
           "type": "Rune",
@@ -6299,6 +6461,7 @@
     },
     "Passion of Aldur": {
       "name": "Passion of Aldur",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -6332,6 +6495,7 @@
     },
     "Breath of Aldur": {
       "name": "Breath of Aldur",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -6365,6 +6529,7 @@
     },
     "Ire of Aldur": {
       "name": "Ire of Aldur",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -6398,6 +6563,7 @@
     },
     "Betrayal of Aldur": {
       "name": "Betrayal of Aldur",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -6431,6 +6597,7 @@
     },
     "Ancient Rune of Splinters": {
       "name": "Ancient Rune of Splinters",
+      "drop_level": 12,
       "slots": {
         "bow": {
           "type": "Rune",
@@ -6450,6 +6617,7 @@
     },
     "Ancient Rune of Dueling": {
       "name": "Ancient Rune of Dueling",
+      "drop_level": 12,
       "slots": {
         "buckler": {
           "type": "Rune",
@@ -6483,6 +6651,7 @@
     },
     "Ancient Rune of the Titan": {
       "name": "Ancient Rune of the Titan",
+      "drop_level": 12,
       "slots": {
         "two hand mace": {
           "type": "Rune",
@@ -6502,6 +6671,7 @@
     },
     "Ancient Rune of Shattering": {
       "name": "Ancient Rune of Shattering",
+      "drop_level": 12,
       "slots": {
         "one hand mace": {
           "type": "Rune",
@@ -6521,6 +6691,7 @@
     },
     "Ancient Rune of Prowess": {
       "name": "Ancient Rune of Prowess",
+      "drop_level": 12,
       "slots": {
         "spear": {
           "type": "Rune",
@@ -6540,6 +6711,7 @@
     },
     "Ancient Rune of Control": {
       "name": "Ancient Rune of Control",
+      "drop_level": 12,
       "slots": {
         "quarterstaff": {
           "type": "Rune",
@@ -6559,6 +6731,7 @@
     },
     "Ancient Rune of Discovery": {
       "name": "Ancient Rune of Discovery",
+      "drop_level": 12,
       "slots": {
         "staff": {
           "type": "Rune",
@@ -6578,6 +6751,7 @@
     },
     "Ancient Rune of Decay": {
       "name": "Ancient Rune of Decay",
+      "drop_level": 12,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -6597,6 +6771,7 @@
     },
     "Ancient Rune of Witchcraft": {
       "name": "Ancient Rune of Witchcraft",
+      "drop_level": 12,
       "slots": {
         "focus": {
           "type": "Rune",
@@ -6616,6 +6791,7 @@
     },
     "Ancient Rune of the Horde": {
       "name": "Ancient Rune of the Horde",
+      "drop_level": 12,
       "slots": {
         "sceptre": {
           "type": "Rune",
@@ -6635,6 +6811,7 @@
     },
     "Ancient Rune of Animosity": {
       "name": "Ancient Rune of Animosity",
+      "drop_level": 12,
       "slots": {
         "talisman": {
           "type": "Rune",
@@ -6654,6 +6831,7 @@
     },
     "Ancient Rune of Detonation": {
       "name": "Ancient Rune of Detonation",
+      "drop_level": 12,
       "slots": {
         "crossbow": {
           "type": "Rune",
@@ -6673,6 +6851,7 @@
     },
     "Ancient Rune of Retaliation": {
       "name": "Ancient Rune of Retaliation",
+      "drop_level": 12,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -6734,6 +6913,7 @@
     },
     "Rune of Vitality": {
       "name": "Rune of Vitality",
+      "drop_level": 15,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -6823,6 +7003,7 @@
     },
     "Rune of the Hunt": {
       "name": "Rune of the Hunt",
+      "drop_level": 15,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -6856,6 +7037,7 @@
     },
     "Rune of Liberation": {
       "name": "Rune of Liberation",
+      "drop_level": 15,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -6903,6 +7085,7 @@
     },
     "Rune of Culmination": {
       "name": "Rune of Culmination",
+      "drop_level": 15,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -6950,6 +7133,7 @@
     },
     "Rune of Renown": {
       "name": "Rune of Renown",
+      "drop_level": 15,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -6983,6 +7167,7 @@
     },
     "Rune of Accumulation": {
       "name": "Rune of Accumulation",
+      "drop_level": 15,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -7046,6 +7231,7 @@
     },
     "Rune of Foundations": {
       "name": "Rune of Foundations",
+      "drop_level": 15,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7068,6 +7254,7 @@
     },
     "Rune of the Prism": {
       "name": "Rune of the Prism",
+      "drop_level": 15,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7088,6 +7275,7 @@
     },
     "Rune of the Blossom": {
       "name": "Rune of the Blossom",
+      "drop_level": 15,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7108,6 +7296,7 @@
     },
     "Rune of Consistency": {
       "name": "Rune of Consistency",
+      "drop_level": 15,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7142,6 +7331,7 @@
     },
     "Rune of Reach": {
       "name": "Rune of Reach",
+      "drop_level": 15,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7191,6 +7381,7 @@
     },
     "Rune of Vital Flame": {
       "name": "Rune of Vital Flame",
+      "drop_level": 15,
       "slots": {
         "one hand mace": {
           "type": "Rune",
@@ -7241,6 +7432,7 @@
     },
     "Rune of Confrontation": {
       "name": "Rune of Confrontation",
+      "drop_level": 15,
       "slots": {
         "quarterstaff": {
           "type": "Rune",
@@ -7276,6 +7468,7 @@
     },
     "Ancient Rune of Extraction": {
       "name": "Ancient Rune of Extraction",
+      "drop_level": 12,
       "slots": {
         "dagger": {
           "type": "Rune",
@@ -7295,6 +7488,7 @@
     },
     "Ancient Rune of Blades": {
       "name": "Ancient Rune of Blades",
+      "drop_level": 12,
       "slots": {
         "sword": {
           "type": "Rune",
@@ -7314,6 +7508,7 @@
     },
     "Ancient Rune of Mechanism": {
       "name": "Ancient Rune of Mechanism",
+      "drop_level": 12,
       "slots": {
         "trap": {
           "type": "Rune",
@@ -7333,6 +7528,7 @@
     },
     "Serle's Triumph": {
       "name": "Serle's Triumph",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -7374,6 +7570,7 @@
     },
     "Cadigan's Epiphany": {
       "name": "Cadigan's Epiphany",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -7391,6 +7588,7 @@
     },
     "Astrid's Creativity": {
       "name": "Astrid's Creativity",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -7432,6 +7630,7 @@
     },
     "Uhtred's Sidereus": {
       "name": "Uhtred's Sidereus",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -7451,6 +7650,7 @@
     },
     "Kolr's Hunt": {
       "name": "Kolr's Hunt",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -7470,6 +7670,7 @@
     },
     "Vorana's Carnage": {
       "name": "Vorana's Carnage",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7489,6 +7690,7 @@
     },
     "Thrud's Might": {
       "name": "Thrud's Might",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -7522,6 +7724,7 @@
     },
     "Medved's Tending": {
       "name": "Medved's Tending",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7542,6 +7745,7 @@
     },
     "Katla's Gloom": {
       "name": "Katla's Gloom",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -7561,6 +7765,7 @@
     },
     "Aldur's Legacy": {
       "name": "Aldur's Legacy",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Rune",
@@ -7602,6 +7807,7 @@
     },
     "Legacy of Bramblejack": {
       "name": "Legacy of Bramblejack",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7621,6 +7827,7 @@
     },
     "Legacy of Blackbraid": {
       "name": "Legacy of Blackbraid",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7640,6 +7847,7 @@
     },
     "Legacy of Edyrn's Tusks": {
       "name": "Legacy of Edyrn's Tusks",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7659,6 +7867,7 @@
     },
     "Legacy of Kingsguard": {
       "name": "Legacy of Kingsguard",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7678,6 +7887,7 @@
     },
     "Legacy of Bristleboar": {
       "name": "Legacy of Bristleboar",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7698,6 +7908,7 @@
     },
     "Legacy of Foxshade": {
       "name": "Legacy of Foxshade",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7718,6 +7929,7 @@
     },
     "Legacy of Ashrend": {
       "name": "Legacy of Ashrend",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7738,6 +7950,7 @@
     },
     "Legacy of Briskwrap": {
       "name": "Legacy of Briskwrap",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7757,6 +7970,7 @@
     },
     "Legacy of The Unleashed": {
       "name": "Legacy of The Unleashed",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -7776,6 +7990,7 @@
     },
     "Legacy of Horns of Brynden": {
       "name": "Legacy of Horns of Brynden",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7796,6 +8011,7 @@
     },
     "Legacy of Wings of Caelyn": {
       "name": "Legacy of Wings of Caelyn",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7816,6 +8032,7 @@
     },
     "Legacy of Ezomyte Peak": {
       "name": "Legacy of Ezomyte Peak",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7836,6 +8053,7 @@
     },
     "Legacy of Deidbell": {
       "name": "Legacy of Deidbell",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7855,6 +8073,7 @@
     },
     "Legacy of Elevore": {
       "name": "Legacy of Elevore",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7874,6 +8093,7 @@
     },
     "Legacy of Starkonja's Head": {
       "name": "Legacy of Starkonja's Head",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7894,6 +8114,7 @@
     },
     "Legacy of Crown of Thorns": {
       "name": "Legacy of Crown of Thorns",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7913,6 +8134,7 @@
     },
     "Legacy of Greymake": {
       "name": "Legacy of Greymake",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7932,6 +8154,7 @@
     },
     "Legacy of Erian's Cobble": {
       "name": "Legacy of Erian's Cobble",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7960,6 +8183,7 @@
     },
     "Legacy of The Smiling Knight": {
       "name": "Legacy of The Smiling Knight",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7979,6 +8203,7 @@
     },
     "Legacy of The Vile Knight": {
       "name": "Legacy of The Vile Knight",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -7998,6 +8223,7 @@
     },
     "Legacy of Northpaw": {
       "name": "Legacy of Northpaw",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -8017,6 +8243,7 @@
     },
     "Legacy of Candlemaker": {
       "name": "Legacy of Candlemaker",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -8037,6 +8264,7 @@
     },
     "Legacy of Deathblow": {
       "name": "Legacy of Deathblow",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -8056,6 +8284,7 @@
     },
     "Legacy of Legionstride": {
       "name": "Legacy of Legionstride",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -8075,6 +8304,7 @@
     },
     "Legacy of Trampletoe": {
       "name": "Legacy of Trampletoe",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -8094,6 +8324,7 @@
     },
     "Legacy of Briarpatch": {
       "name": "Legacy of Briarpatch",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -8113,6 +8344,7 @@
     },
     "Legacy of Bushwhack": {
       "name": "Legacy of Bushwhack",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -8132,6 +8364,7 @@
     },
     "Legacy of Wanderlust": {
       "name": "Legacy of Wanderlust",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -8151,6 +8384,7 @@
     },
     "Legacy of The Knight-errant": {
       "name": "Legacy of The Knight-errant",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -8170,6 +8404,7 @@
     },
     "Legacy of Obern's Bastion": {
       "name": "Legacy of Obern's Bastion",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Rune",
@@ -8190,6 +8425,7 @@
     },
     "Legacy of Dionadair": {
       "name": "Legacy of Dionadair",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -8251,6 +8487,7 @@
     },
     "Legacy of Wulfsbane": {
       "name": "Legacy of Wulfsbane",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -8312,6 +8549,7 @@
     },
     "Legacy of Chernobog's Pillar": {
       "name": "Legacy of Chernobog's Pillar",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -8373,6 +8611,7 @@
     },
     "Legacy of Alkem Eira": {
       "name": "Legacy of Alkem Eira",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -8434,6 +8673,7 @@
     },
     "Legacy of Oaksworn": {
       "name": "Legacy of Oaksworn",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -8495,6 +8735,7 @@
     },
     "Legacy of Dunkelhalt": {
       "name": "Legacy of Dunkelhalt",
+      "drop_level": 65,
       "slots": {
         "buckler": {
           "type": "Rune",
@@ -8514,6 +8755,7 @@
     },
     "Legacy of Rondel de Ezo": {
       "name": "Legacy of Rondel de Ezo",
+      "drop_level": 65,
       "slots": {
         "buckler": {
           "type": "Rune",
@@ -8533,6 +8775,7 @@
     },
     "Legacy of Brynhand's Mark": {
       "name": "Legacy of Brynhand's Mark",
+      "drop_level": 65,
       "slots": {
         "one hand mace": {
           "type": "Rune",
@@ -8552,6 +8795,7 @@
     },
     "Legacy of Trenchtimbre": {
       "name": "Legacy of Trenchtimbre",
+      "drop_level": 65,
       "slots": {
         "one hand mace": {
           "type": "Rune",
@@ -8571,6 +8815,7 @@
     },
     "Legacy of Mjolner": {
       "name": "Legacy of Mjolner",
+      "drop_level": 65,
       "slots": {
         "one hand mace": {
           "type": "Rune",
@@ -8591,6 +8836,7 @@
     },
     "Legacy of Twisted Empyrean": {
       "name": "Legacy of Twisted Empyrean",
+      "drop_level": 65,
       "slots": {
         "two hand mace": {
           "type": "Rune",
@@ -8610,6 +8856,7 @@
     },
     "Legacy of Hoghunt": {
       "name": "Legacy of Hoghunt",
+      "drop_level": 65,
       "slots": {
         "two hand mace": {
           "type": "Rune",
@@ -8630,6 +8877,7 @@
     },
     "Legacy of Hrimnor's Hymn": {
       "name": "Legacy of Hrimnor's Hymn",
+      "drop_level": 65,
       "slots": {
         "two hand mace": {
           "type": "Rune",
@@ -8649,6 +8897,7 @@
     },
     "Legacy of Brain Rattler": {
       "name": "Legacy of Brain Rattler",
+      "drop_level": 65,
       "slots": {
         "two hand mace": {
           "type": "Rune",
@@ -8668,6 +8917,7 @@
     },
     "Legacy of Lifesprig": {
       "name": "Legacy of Lifesprig",
+      "drop_level": 65,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -8687,6 +8937,7 @@
     },
     "Legacy of Duality": {
       "name": "Legacy of Duality",
+      "drop_level": 65,
       "slots": {
         "quarterstaff": {
           "type": "Rune",
@@ -8706,6 +8957,7 @@
     },
     "Legacy of Tyranny's Grip": {
       "name": "Legacy of Tyranny's Grip",
+      "drop_level": 65,
       "slots": {
         "spear": {
           "type": "Rune",
@@ -8725,6 +8977,7 @@
     },
     "Legacy of The Sentry": {
       "name": "Legacy of The Sentry",
+      "drop_level": 65,
       "slots": {
         "quarterstaff": {
           "type": "Rune",
@@ -8745,6 +8998,7 @@
     },
     "Legacy of Adonia's Ego": {
       "name": "Legacy of Adonia's Ego",
+      "drop_level": 65,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -8764,6 +9018,7 @@
     },
     "Legacy of Cursecarver": {
       "name": "Legacy of Cursecarver",
+      "drop_level": 65,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -8783,6 +9038,7 @@
     },
     "Legacy of Dusk Vigil": {
       "name": "Legacy of Dusk Vigil",
+      "drop_level": 65,
       "slots": {
         "staff": {
           "type": "Rune",
@@ -8802,6 +9058,7 @@
     },
     "Legacy of The Blood Thorn": {
       "name": "Legacy of The Blood Thorn",
+      "drop_level": 65,
       "slots": {
         "quarterstaff": {
           "type": "Rune",
@@ -8821,6 +9078,7 @@
     },
     "Legacy of Quill Rain": {
       "name": "Legacy of Quill Rain",
+      "drop_level": 65,
       "slots": {
         "bow": {
           "type": "Rune",
@@ -8841,6 +9099,7 @@
     },
     "Legacy of Ironbound": {
       "name": "Legacy of Ironbound",
+      "drop_level": 65,
       "slots": {
         "bow": {
           "type": "Rune",
@@ -8860,6 +9119,7 @@
     },
     "Legacy of Amor Mandragora": {
       "name": "Legacy of Amor Mandragora",
+      "drop_level": 65,
       "slots": {
         "talisman": {
           "type": "Rune",
@@ -8879,6 +9139,7 @@
     },
     "Legacy of Spiteful Floret": {
       "name": "Legacy of Spiteful Floret",
+      "drop_level": 65,
       "slots": {
         "talisman": {
           "type": "Rune",
@@ -8898,6 +9159,7 @@
     },
     "Legacy of Svalinn": {
       "name": "Legacy of Svalinn",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -8963,6 +9225,7 @@
     },
     "Legacy of Keeper of the Arc": {
       "name": "Legacy of Keeper of the Arc",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -8982,6 +9245,7 @@
     },
     "Legacy of Olrovasara": {
       "name": "Legacy of Olrovasara",
+      "drop_level": 65,
       "slots": {
         "one hand mace": {
           "type": "Rune",
@@ -9002,6 +9266,7 @@
     },
     "Legacy of Eyes of the Runefather": {
       "name": "Legacy of Eyes of the Runefather",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -9063,6 +9328,7 @@
     },
     "Legacy of Serle's Grit": {
       "name": "Legacy of Serle's Grit",
+      "drop_level": 65,
       "slots": {
         "one hand mace": {
           "type": "Rune",
@@ -9082,6 +9348,7 @@
     },
     "Legacy of Runeseeker's Call": {
       "name": "Legacy of Runeseeker's Call",
+      "drop_level": 65,
       "slots": {
         "wand": {
           "type": "Rune",
@@ -9101,6 +9368,7 @@
     },
     "Legacy of Facebreaker": {
       "name": "Legacy of Facebreaker",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Rune",
@@ -9120,6 +9388,7 @@
     },
     "Legacy of Winter's Bite": {
       "name": "Legacy of Winter's Bite",
+      "drop_level": 65,
       "slots": {
         "dagger": {
           "type": "Rune",
@@ -9139,6 +9408,7 @@
     },
     "Legacy of Shiversting": {
       "name": "Legacy of Shiversting",
+      "drop_level": 65,
       "slots": {
         "two hand sword": {
           "type": "Rune",
@@ -9158,6 +9428,7 @@
     },
     "Legacy of Greentusk": {
       "name": "Legacy of Greentusk",
+      "drop_level": 65,
       "slots": {
         "one hand sword": {
           "type": "Rune",
@@ -9177,6 +9448,7 @@
     },
     "Legacy of Bluetongue": {
       "name": "Legacy of Bluetongue",
+      "drop_level": 65,
       "slots": {
         "one hand sword": {
           "type": "Rune",
@@ -9196,6 +9468,7 @@
     },
     "Legacy of Redbeak": {
       "name": "Legacy of Redbeak",
+      "drop_level": 65,
       "slots": {
         "one hand sword": {
           "type": "Rune",
@@ -9215,6 +9488,7 @@
     },
     "Legacy of Aegis Aurora": {
       "name": "Legacy of Aegis Aurora",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Rune",
@@ -9276,6 +9550,7 @@
     },
     "Legacy of The Fallen Formation": {
       "name": "Legacy of The Fallen Formation",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -9296,6 +9571,7 @@
     },
     "Legacy of Seske's Spoon": {
       "name": "Legacy of Seske's Spoon",
+      "drop_level": 65,
       "slots": {
         "dagger": {
           "type": "Rune",
@@ -9315,6 +9591,7 @@
     },
     "Legacy of Ervig's Cane": {
       "name": "Legacy of Ervig's Cane",
+      "drop_level": 65,
       "slots": {
         "staff": {
           "type": "Rune",
@@ -9334,6 +9611,7 @@
     },
     "Legacy of Gatecrasher": {
       "name": "Legacy of Gatecrasher",
+      "drop_level": 65,
       "slots": {
         "crossbow": {
           "type": "Rune",
@@ -9353,6 +9631,7 @@
     },
     "Emergent Vigour": {
       "name": "Emergent Vigour",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -9401,6 +9680,7 @@
     },
     "Emergent Possibility": {
       "name": "Emergent Possibility",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Rune",
@@ -9449,6 +9729,7 @@
     },
     "Emergent Protection": {
       "name": "Emergent Protection",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -9496,6 +9777,7 @@
     },
     "Emergent Instinct": {
       "name": "Emergent Instinct",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Rune",
@@ -9543,6 +9825,7 @@
     },
     "Idol of Sirrius": {
       "name": "Idol of Sirrius",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Idol",
@@ -9576,6 +9859,7 @@
     },
     "Idol of Thruldana": {
       "name": "Idol of Thruldana",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Idol",
@@ -9610,6 +9894,7 @@
     },
     "Idol of Grold": {
       "name": "Idol of Grold",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Idol",
@@ -9643,6 +9928,7 @@
     },
     "Idol of Eeshta": {
       "name": "Idol of Eeshta",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -9676,6 +9962,7 @@
     },
     "Idol of Egrin": {
       "name": "Idol of Egrin",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -9709,6 +9996,7 @@
     },
     "Idol of Maxarius": {
       "name": "Idol of Maxarius",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Idol",
@@ -9742,6 +10030,7 @@
     },
     "Idol of Ralakesh": {
       "name": "Idol of Ralakesh",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -9775,6 +10064,7 @@
     },
     "Snake Idol": {
       "name": "Snake Idol",
+      "drop_level": 35,
       "slots": {
         "gloves": {
           "type": "Idol",
@@ -9808,6 +10098,7 @@
     },
     "Primate Idol": {
       "name": "Primate Idol",
+      "drop_level": 35,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -9841,6 +10132,7 @@
     },
     "Owl Idol": {
       "name": "Owl Idol",
+      "drop_level": 35,
       "slots": {
         "focus": {
           "type": "Idol",
@@ -9874,6 +10166,7 @@
     },
     "Cat Idol": {
       "name": "Cat Idol",
+      "drop_level": 35,
       "slots": {
         "gloves": {
           "type": "Idol",
@@ -9907,6 +10200,7 @@
     },
     "Wolf Idol": {
       "name": "Wolf Idol",
+      "drop_level": 35,
       "slots": {
         "gloves": {
           "type": "Idol",
@@ -9940,6 +10234,7 @@
     },
     "Stag Idol": {
       "name": "Stag Idol",
+      "drop_level": 35,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -9973,6 +10268,7 @@
     },
     "Boar Idol": {
       "name": "Boar Idol",
+      "drop_level": 35,
       "slots": {
         "gloves": {
           "type": "Idol",
@@ -10006,6 +10302,7 @@
     },
     "Bear Idol": {
       "name": "Bear Idol",
+      "drop_level": 35,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -10039,6 +10336,7 @@
     },
     "Ox Idol": {
       "name": "Ox Idol",
+      "drop_level": 35,
       "slots": {
         "targe": {
           "type": "Idol",
@@ -10114,6 +10412,7 @@
     },
     "Rabbit Idol": {
       "name": "Rabbit Idol",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Idol",
@@ -10147,6 +10446,7 @@
     },
     "Fox Idol": {
       "name": "Fox Idol",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Idol",
@@ -10180,6 +10480,7 @@
     },
     "Idol of Greust": {
       "name": "Idol of Greust",
+      "drop_level": 65,
       "slots": {
         "buckler": {
           "type": "Idol",
@@ -10255,6 +10556,7 @@
     },
     "Idol of Yeena": {
       "name": "Idol of Yeena",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Idol",
@@ -10288,6 +10590,7 @@
     },
     "Idol of Eramir": {
       "name": "Idol of Eramir",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Idol",
@@ -10321,6 +10624,7 @@
     },
     "Idol of Oak": {
       "name": "Idol of Oak",
+      "drop_level": 65,
       "slots": {
         "boots": {
           "type": "Idol",
@@ -10354,6 +10658,7 @@
     },
     "Idol of Alira": {
       "name": "Idol of Alira",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -10387,6 +10692,7 @@
     },
     "Idol of Kraityn": {
       "name": "Idol of Kraityn",
+      "drop_level": 65,
       "slots": {
         "gloves": {
           "type": "Idol",
@@ -10420,6 +10726,7 @@
     },
     "Idol of Silk": {
       "name": "Idol of Silk",
+      "drop_level": 65,
       "slots": {
         "targe": {
           "type": "Idol",
@@ -10496,6 +10803,7 @@
     },
     "Idol of the Sycophant": {
       "name": "Idol of the Sycophant",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Idol",
@@ -10565,6 +10873,7 @@
     },
     "Idol of the Martyr": {
       "name": "Idol of the Martyr",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Idol",
@@ -10634,6 +10943,7 @@
     },
     "Idol of the Pharisee": {
       "name": "Idol of the Pharisee",
+      "drop_level": 65,
       "slots": {
         "weapon": {
           "type": "Idol",
@@ -10703,6 +11013,7 @@
     },
     "Panther Idol": {
       "name": "Panther Idol",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Idol",
@@ -10736,6 +11047,7 @@
     },
     "Hawk Idol": {
       "name": "Hawk Idol",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Idol",
@@ -10769,6 +11081,7 @@
     },
     "Stoat Idol": {
       "name": "Stoat Idol",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Idol",
@@ -10802,6 +11115,7 @@
     },
     "Carved Cunning": {
       "name": "Carved Cunning",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -10850,6 +11164,7 @@
     },
     "Carved Majesty": {
       "name": "Carved Majesty",
+      "drop_level": 65,
       "slots": {
         "body armour": {
           "type": "Idol",
@@ -10897,6 +11212,7 @@
     },
     "Carved Mischief": {
       "name": "Carved Mischief",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -10944,6 +11260,7 @@
     },
     "Carved Tenacity": {
       "name": "Carved Tenacity",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "Idol",
@@ -10991,6 +11308,7 @@
     },
     "Raven-Touched Shard": {
       "name": "Raven-Touched Shard",
+      "drop_level": 65,
       "slots": {
         "helmet": {
           "type": "CongealedMist",

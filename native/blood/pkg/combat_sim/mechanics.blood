@@ -1,17 +1,46 @@
-// Exact PoE2 1.0 mechanics constants and formulas mirroring `src/sebbuild_poe2/core/mechanics.py`.
+// Exact PoE2 1.0 mechanics constants and formulas for `sebbuild.combat_sim`.
 namespace sebbuild.combat_sim
 
+// Keywords.txt:416.
 pub const LEECH_HIT_DAMAGE_CAP: f64 = 40000.0
 pub const BLEED_BASE_DPS_FRAC: f64 = 0.3
 pub const BLEED_AGGRAVATED_MULT: f64 = 2.0
 pub const BLEED_DURATION_MONSTER_S: f64 = 8.0
 pub const FREEZE_DMG_SCALE: f64 = 2.1
+pub const HEAVY_STUN_DMG_SCALE: f64 = 0.58
+pub const ELECTROCUTE_DMG_SCALE: f64 = 1.7
+pub const PIN_DMG_SCALE: f64 = 4.2
+// For how long each Freeze, Heavy Stun, Electrocution and Pin makes the next of its kind harder.
+pub const FREEZE_HARDER_S: f64 = 14.0
+pub const HEAVY_STUN_HARDER_S: f64 = 16.5
+pub const ELECTROCUTE_HARDER_S: f64 = 15.0
+pub const PIN_HARDER_S: f64 = 13.0
+
+// Game constants of PoB2 0.28, Data/Misc.lua:50-71: each time adds 500% to the threshold, and
+// those that still last add up (Modules/CalcTriggers.lua:178-216, for Freeze).
+@derive(Copy, Eq)
+pub struct Hardened { ends: [f64; 6] = [-1.0; 6] }
+
+pub fn Hardened.threshold(h: Hardened, t: f64) -> f64 {
+    let n = 1.0
+    for e in h.ends { if e > t + 1e-9 { n += 5.0 } }
+    n
+}
+
+pub fn Hardened.add(mut h: Hardened, until: f64) {
+    let oldest = 0u64
+    for i in 1u64..6u64 { if h.ends[i] < h.ends[oldest] { oldest = i } }
+    h.ends[oldest] = until
+}
 pub const CHILL_EFF_FRAC: f64 = 1.0
 pub const CHILL_MIN_MAG: f64 = 0.3
+pub const CHILL_MAX_MAG: f64 = 0.5      // Keywords.txt:188-204
 pub const SHOCK_CHANCE_MULT: f64 = 0.25
 pub const IGNITE_CHANCE_MULT: f64 = 0.2
 pub const FLAM_DUR_S: f64 = 8.0
-pub const BLIND_BASE_DURATION_S: f64 = 4.0
+pub const ARMOUR_RATIO: f64 = 10.0
+pub const PLAYER_MAX_PHYS_DR: f64 = 0.90
+pub const BASE_DEFLECT_DR: f64 = 0.40
 
 // Exact PoB2 `monsterLeechResistanceTable` in basis points (levels 1..100).
 priv const MONSTER_LEECH_RES_BPS: [i32; 100] = [
@@ -32,31 +61,8 @@ pub fn monster_leech_resistance(monster_level: i32) -> f64 {
     MONSTER_LEECH_RES_BPS[(lv - 1i32).to_u64()].to_f64() / 10000.0
 }
 
-pub fn leech_hit_amount(
-    total_hit: f64,
-    eligible_hit: f64,
-    leech_pct: f64,
-    leech_amount_mult: f64,
-    monster_level: i32,
-) -> f64 {
-    if total_hit <= 0.0 || eligible_hit <= 0.0 || leech_pct <= 0.0 {
-        return 0.0
-    }
-    let share = std.f64.min(1.0, eligible_hit / total_hit)
-    let leechable = std.f64.min(LEECH_HIT_DAMAGE_CAP, total_hit) * share
-    let res_mod = std.f64.max(0.0, 1.0 - monster_leech_resistance(monster_level))
-    leechable * leech_pct * leech_amount_mult * res_mod
-}
-
 pub const MONSTER_MAX_PHYS_DR: f64 = 0.75
 pub const FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC: f64 = 0.25
-
-pub fn armour_mitigation(armour: f64, hit_dmg: f64) -> f64 {
-    if armour <= 0.0 || hit_dmg <= 0.0 {
-        return 0.0
-    }
-    std.f64.clamp(armour / (armour + ARMOUR_RATIO * hit_dmg), 0.0, 0.90)
-}
 
 pub fn armour_reduction_signed(armour: f64, raw_hit: f64, max_dr: f64) -> f64 {
     if std.f64.is_nan(armour) || std.f64.is_nan(raw_hit) || std.f64.is_nan(max_dr) {
@@ -81,6 +87,27 @@ pub fn enemy_armour_reduction(enemy_armour: f64, phys_hit: f64, fully_broken: bo
     armour_reduction_signed(enemy_armour, std.f64.max(0.0, phys_hit), MONSTER_MAX_PHYS_DR)
 }
 
+/// Mean Physical damage of a hit after enemy Armour. Armour stops less of a bigger hit, so a
+/// Critical Hit is reduced on its own. `crit_avg` is the mean damage multiplier of normal and
+/// Critical Hits, `flat` is damage that does not crit, `delta` is added to the reduction.
+pub fn phys_after_armour(
+    hit: f64, flat: f64, crit_chance: f64, crit_avg: f64, enemy_armour: f64, fully_broken: bool, delta: f64,
+) -> f64 {
+    if !(crit_chance > 0.0 && crit_chance < 1.0) {
+        let all = hit * crit_avg + flat
+        return all * (1.0 - enemy_armour_reduction(enemy_armour, all, fully_broken) - delta)
+    }
+    let normal = hit + flat
+    let crit = hit * (crit_avg - (1.0 - crit_chance)) / crit_chance + flat
+    (1.0 - crit_chance) * normal * (1.0 - enemy_armour_reduction(enemy_armour, normal, fully_broken) - delta)
+        + crit_chance * crit * (1.0 - enemy_armour_reduction(enemy_armour, crit, fully_broken) - delta)
+}
+
+// Penetration stops at 0%, or at the floor an item names.
+pub fn penetrated_res(enemy_res: f64, pen: f64, floor: f64) -> f64 {
+    if enemy_res > floor { std.f64.max(enemy_res - std.f64.max(0.0, pen), floor) } else { enemy_res }
+}
+
 pub fn effective_penetration_res(enemy_res: f64, pen: f64) -> f64 {
     if std.f64.is_nan(enemy_res) || std.f64.is_nan(pen) {
         return enemy_res + pen
@@ -100,4 +127,33 @@ pub fn lucky_range_expected(min_val: f64, max_val: f64, mode: i32) -> f64 {
     } else {
         (min_val + max_val) / 2.0
     }
+}
+
+priv fn mech_lua_round(x: f64) -> i64 {
+    std.f64.floor(x + 0.5).to_i64()
+}
+
+pub fn player_evade_chance(evasion: f64, enemy_accuracy: f64) -> f64 {
+    if std.f64.is_nan(evasion) || std.f64.is_nan(enemy_accuracy) {
+        return 0.0 / 0.0
+    }
+    let hit_pct: i64 = if enemy_accuracy < 0.0 {
+        5i64
+    } else {
+        let denom = evasion + 4.0 * enemy_accuracy
+        if denom <= 0.0 {
+            if evasion > 0.0 { 5i64 } else { 100i64 }
+        } else {
+            let raw = (1.0 - (0.95 * evasion) / denom) * 100.0
+            let r = mech_lua_round(raw)
+            if r > 100i64 {
+                100i64
+            } else if r < 5i64 {
+                5i64
+            } else {
+                r
+            }
+        }
+    }
+    (100i64 - hit_pct).to_f64() / 100.0
 }

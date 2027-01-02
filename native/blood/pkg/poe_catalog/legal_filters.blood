@@ -1,0 +1,729 @@
+// Pure legal skill, weapon base, armour base, and unique item filters for `sebbuild.poe_catalog`.
+// `legal_skills_for_spec` properly honors `requires_dual_wield`.
+namespace sebbuild.poe_catalog
+
+// ---------------------------------------------------------------------------
+// Weapon class bitmask helpers (matches `SkillSpec.weapon_class_mask: u32`)
+// ---------------------------------------------------------------------------
+pub const WC_DAGGERS: u32 = 1u32 << 0u32
+pub const WC_CLAWS: u32 = 1u32 << 1u32
+pub const WC_ONE_HAND_SWORDS: u32 = 1u32 << 2u32
+pub const WC_TWO_HAND_SWORDS: u32 = 1u32 << 3u32
+pub const WC_ONE_HAND_AXES: u32 = 1u32 << 4u32
+pub const WC_TWO_HAND_AXES: u32 = 1u32 << 5u32
+pub const WC_ONE_HAND_MACES: u32 = 1u32 << 6u32
+pub const WC_TWO_HAND_MACES: u32 = 1u32 << 7u32
+pub const WC_QUARTERSTAVES: u32 = 1u32 << 8u32
+pub const WC_SPEARS: u32 = 1u32 << 9u32
+pub const WC_FLAILS: u32 = 1u32 << 10u32
+pub const WC_BOWS: u32 = 1u32 << 11u32
+pub const WC_CROSSBOWS: u32 = 1u32 << 12u32
+pub const WC_WANDS: u32 = 1u32 << 13u32
+pub const WC_STAVES: u32 = 1u32 << 14u32
+pub const WC_SCEPTRES: u32 = 1u32 << 15u32
+pub const WC_TALISMANS: u32 = 1u32 << 16u32
+
+pub const WC_MELEE_MASK: u32 = WC_DAGGERS | WC_CLAWS
+    | WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS
+    | WC_ONE_HAND_AXES | WC_TWO_HAND_AXES
+    | WC_ONE_HAND_MACES | WC_TWO_HAND_MACES
+    | WC_QUARTERSTAVES | WC_SPEARS | WC_FLAILS
+
+pub const WC_MARTIAL_MASK: u32 = WC_MELEE_MASK | WC_BOWS | WC_CROSSBOWS
+
+pub fn weapon_class_bit(cls_name: str) -> u32 {
+    match cls_name {
+        "Daggers" | "Dagger" => WC_DAGGERS,
+        "Claws" | "Claw" => WC_CLAWS,
+        "One Hand Swords" | "One Hand Sword" => WC_ONE_HAND_SWORDS,
+        "Two Hand Swords" | "Two Hand Sword" => WC_TWO_HAND_SWORDS,
+        "One Hand Axes" | "One Hand Axe" => WC_ONE_HAND_AXES,
+        "Two Hand Axes" | "Two Hand Axe" => WC_TWO_HAND_AXES,
+        "One Hand Maces" | "One Hand Mace" => WC_ONE_HAND_MACES,
+        "Two Hand Maces" | "Two Hand Mace" => WC_TWO_HAND_MACES,
+        "Quarterstaves" | "Quarterstaff" => WC_QUARTERSTAVES,
+        "Spears" | "Spear" => WC_SPEARS,
+        "Flails" | "Flail" => WC_FLAILS,
+        "Bows" | "Bow" => WC_BOWS,
+        "Crossbows" | "Crossbow" => WC_CROSSBOWS,
+        "Wands" | "Wand" => WC_WANDS,
+        "Staves" | "Staff" => WC_STAVES,
+        "Sceptres" | "Sceptre" => WC_SCEPTRES,
+        "Talismans" | "Talisman" => WC_TALISMANS,
+        "Shields" | "Shield" | "Bucklers" | "Buckler"
+        | "Parrying Shields" | "Parrying Shield"
+        | "Foci" | "Focus" | "Quivers" | "Quiver" => 0u32,
+        _ => 0u32,
+    }
+}
+
+pub fn weapon_class_mask(classes: [str]) -> u32 {
+    let m = 0u32
+    for c in classes {
+        m = m | weapon_class_bit(c)
+    }
+    m
+}
+
+/// Marker emitted in `equipped_ws_weapon_profile`'s class list when a Dagger is
+/// paired with a Parrying Shield (Buckler or Parry-granting Targe), allowing
+/// `skill_weapon_requirements_ok` to accept `Duplicity` without altering existing
+/// public function signatures. `weapon_class_bit(PARRYING_SHIELD_CLASS) == 0u32`.
+pub const PARRYING_SHIELD_CLASS: str = "Parrying Shields"
+
+/// Marker emitted in `equipped_ws_weapon_profile`'s class list when an Armoured Shield
+/// (`Shields` item class: Tower Shield, Crest Shield, Targe; excludes Bucklers) is equipped.
+/// `weapon_class_bit(ARMOURED_SHIELD_CLASS) == 0u32`.
+pub const ARMOURED_SHIELD_CLASS: str = "Armoured Shields"
+
+/// Marker emitted in `equipped_ws_weapon_profile`'s class list when any shield
+/// (`Shields` or `Bucklers`) is equipped. `weapon_class_bit(ANY_SHIELD_CLASS) == 0u32`.
+pub const ANY_SHIELD_CLASS: str = "Any Shields"
+
+/// Marker emitted in `equipped_ws_weapon_profile`'s class list when dual-wielding
+/// two different weapon classes (e.g. One Hand Sword + Dagger), allowing
+/// `skill_weapon_requirements_ok` to reject matched-pair `"Dual <Class>"` skills
+/// without altering existing public function signatures or breaking
+/// `legal_skills_for_spec` (where `spec.allowed_weapon_classes` lists permissible
+/// classes rather than a single MH+OH loadout).
+/// `weapon_class_bit(MIXED_DUAL_WIELD_CLASS) == 0u32`.
+pub const MIXED_DUAL_WIELD_CLASS: str = "Mixed Dual Wield"
+
+pub struct WeaponProfile {
+    pub weapon_classes: Vec<str> = [],
+    pub is_dual_wield: bool = false,
+    pub has_dagger: bool = false,
+    pub has_parrying_shield: bool = false,
+    pub has_armoured_shield: bool = false,
+    pub has_any_shield: bool = false,
+    pub dual_daggers: bool = false,
+    pub dual_swords: bool = false,
+    pub is_matched_dual_wield: bool = false,
+}
+
+priv fn item_base_index(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> Option<u64> {
+    let bid_u64 = it.base_id.to_u64()
+    if bid_u64 < cat.bases.len() {
+        let b = cat.bases[bid_u64]
+        if b.base_name == it.base_name {
+            return .Some(bid_u64)
+        }
+    }
+    if bid_u64 > 0u64 && bid_u64 <= cat.bases.len() {
+        let b = cat.bases[bid_u64 - 1u64]
+        if b.base_name == it.base_name {
+            return .Some(bid_u64 - 1u64)
+        }
+    }
+    let found_id: Option<u16> = try {
+        .Some(cat.base_id_by_name.get_str(it.base_name)?)
+    } catch {
+        std.NotFound { .. } => .None,
+    }
+    match found_id {
+        .Some(id) => {
+            let idx = id.to_u64()
+            if idx < cat.bases.len() && cat.bases[idx].base_name == it.base_name {
+                return .Some(idx)
+            }
+            if idx > 0u64 && idx <= cat.bases.len() && cat.bases[idx - 1u64].base_name == it.base_name {
+                return .Some(idx - 1u64)
+            }
+            .None
+        }
+        .None => {
+            let nk = sebbuild.poe_types.norm_key(it.base_name)
+            for i in 0u64..cat.bases.len() {
+                if sebbuild.poe_types.norm_key(cat.bases[i].base_name) == nk {
+                    return .Some(i)
+                }
+            }
+            .None
+        }
+    }
+}
+
+priv fn item_base_class(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> str {
+    match item_base_index(cat, it) {
+        .Some(idx) => cat.bases[idx].item_class.clone(),
+        .None => "",
+    }
+}
+
+priv fn base_grants_parry(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    for ln in b.implicit_lines {
+        let nk = sebbuild.poe_types.norm_key(ln)
+        if nk == "grants skill: parry" || std.text.starts_with(nk, "grants skill: parry ") {
+            return true
+        }
+    }
+    false
+}
+
+/// Priority-1 PoE2 1.0+ Parrying Shield check (`data/poe2db_1.0/Keywords.txt:1356-1367`,
+/// `data/poe2db_1.0/bases_1.0.json`): Bucklers and Parry-granting Targes. Excludes
+/// Tower Shields, Crest Shields, Raise-Shield-only variants (e.g. `Runemastered Venerable Defender`),
+/// Foci, Quivers, and `Parrying Dagger` (item_class `Daggers`).
+pub fn is_parrying_shield_base(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    if b.item_class == "Bucklers" || b.item_class == "Buckler" {
+        return true
+    }
+    if b.item_class == "Shields" || b.item_class == "Shield" {
+        return base_grants_parry(b)
+    }
+    false
+}
+
+/// Priority-1 PoE2 1.0+ Armoured Shield check (`data/poe2db_1.0/bases_1.0.json`,
+/// PoB2 0.28 `Data/Skills/act_str.lua`): Tower Shields, Crest Shields, and Targes
+/// (`item_class == "Shields"`). Excludes Bucklers, Foci, and Quivers.
+pub fn is_armoured_shield_base(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    b.item_class == "Shields" || b.item_class == "Shield"
+}
+
+/// Priority-1 PoE2 1.0+ Any Shield check: Armoured Shields or Bucklers.
+pub fn is_any_shield_base(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    is_armoured_shield_base(b) || b.item_class == "Bucklers" || b.item_class == "Buckler"
+}
+
+/// Derive a structured `WeaponProfile` for a given weapon set (`ws = 1u8`, `2u8`, or `3u8`),
+/// falling back to WS1 when WS2/WS3 has neither a mainhand nor an offhand item.
+pub fn equipped_weapon_profile(
+    cat: Catalog,
+    items: [sebbuild.poe_types.LiteralItem],
+    ws: u8,
+) -> WeaponProfile {
+    let mh_slot = if ws == 2u8 {
+        sebbuild.poe_types.ItemSlot.Weapon2
+    } else if ws == 3u8 {
+        sebbuild.poe_types.ItemSlot.Weapon3
+    } else {
+        sebbuild.poe_types.ItemSlot.Weapon1
+    }
+    let oh_slot = if ws == 2u8 {
+        sebbuild.poe_types.ItemSlot.Offhand2
+    } else if ws == 3u8 {
+        sebbuild.poe_types.ItemSlot.Offhand3
+    } else {
+        sebbuild.poe_types.ItemSlot.Offhand1
+    }
+    let mh_cls = ""
+    let oh_cls = ""
+    let mh1_cls = ""
+    let oh1_cls = ""
+    let oh_parry = false
+    let oh1_parry = false
+    let oh_armoured = false
+    let oh1_armoured = false
+    let oh_any_shield = false
+    let oh1_any_shield = false
+    for it in items {
+        if it.slot == mh_slot {
+            mh_cls = item_base_class(cat, it)
+        } else if it.slot == oh_slot {
+            if item_base_index(cat, it) is .Some(idx) {
+                oh_cls = cat.bases[idx].item_class.clone()
+                oh_parry = is_parrying_shield_base(cat.bases[idx])
+                oh_armoured = is_armoured_shield_base(cat.bases[idx])
+                oh_any_shield = is_any_shield_base(cat.bases[idx])
+            }
+        }
+        if it.slot == sebbuild.poe_types.ItemSlot.Weapon1 {
+            mh1_cls = item_base_class(cat, it)
+        } else if it.slot == sebbuild.poe_types.ItemSlot.Offhand1 {
+            if item_base_index(cat, it) is .Some(idx) {
+                oh1_cls = cat.bases[idx].item_class.clone()
+                oh1_parry = is_parrying_shield_base(cat.bases[idx])
+                oh1_armoured = is_armoured_shield_base(cat.bases[idx])
+                oh1_any_shield = is_any_shield_base(cat.bases[idx])
+            }
+        }
+    }
+    if (ws == 2u8 || ws == 3u8) && mh_cls.is_empty() && oh_cls.is_empty() {
+        mh_cls = mh1_cls
+        oh_cls = oh1_cls
+        oh_parry = oh1_parry
+        oh_armoured = oh1_armoured
+        oh_any_shield = oh1_any_shield
+    }
+    let classes = Vec.new<str>()
+    let mh_bit = weapon_class_bit(mh_cls)
+    let oh_bit = weapon_class_bit(oh_cls)
+    if mh_bit != 0u32 {
+        classes.push(mh_cls)
+    }
+    if oh_bit != 0u32 && (oh_bit & mh_bit) == 0u32 {
+        classes.push(oh_cls)
+    }
+    let is_dw = mh_bit != 0u32 && oh_bit != 0u32
+    let is_matched_dw = is_dw && mh_bit == oh_bit
+    WeaponProfile {
+        weapon_classes: move classes,
+        is_dual_wield: is_dw,
+        has_dagger: mh_bit == WC_DAGGERS || oh_bit == WC_DAGGERS,
+        has_parrying_shield: oh_parry,
+        has_armoured_shield: oh_armoured,
+        has_any_shield: oh_any_shield,
+        dual_daggers: is_dw && mh_bit == WC_DAGGERS && oh_bit == WC_DAGGERS,
+        dual_swords: is_dw && mh_bit == WC_ONE_HAND_SWORDS && oh_bit == WC_ONE_HAND_SWORDS,
+        is_matched_dual_wield: is_matched_dw,
+    }
+}
+
+/// Derive the equipped weapon class list and true dual-wield status for a given
+/// weapon set (`ws = 1u8`, `2u8`, or `3u8`), falling back to WS1 when WS2/WS3 has no weapons.
+/// Shields / Foci / Bucklers / Quivers have `weapon_class_bit == 0u32` and are NEVER
+/// treated as a dual-wield offhand weapon.
+/// When a Dagger is paired with a Parrying Shield (Buckler or Parry-granting Targe),
+/// `PARRYING_SHIELD_CLASS` (bitmask `0u32`) is appended so `skill_weapon_requirements_ok`
+/// accepts `Duplicity` without breaking existing public signatures.
+/// When two different weapon classes are dual-wielded, `MIXED_DUAL_WIELD_CLASS`
+/// (bitmask `0u32`) is appended so `skill_weapon_requirements_ok` rejects matched-pair
+/// `"Dual <Class>"` requirements (Gladiator's Prowess, Cyclone's Dual Swords option,
+/// Duplicity's Dual Daggers option).
+pub fn equipped_ws_weapon_profile(
+    cat: Catalog,
+    items: [sebbuild.poe_types.LiteralItem],
+    ws: u8,
+) -> (Vec<str>, bool) {
+    let prof = equipped_weapon_profile(cat, items, ws)
+    let classes = prof.weapon_classes
+    if prof.has_dagger && prof.has_parrying_shield {
+        classes.push(PARRYING_SHIELD_CLASS.clone())
+    }
+    if prof.is_dual_wield && !prof.is_matched_dual_wield {
+        classes.push(MIXED_DUAL_WIELD_CLASS.clone())
+    }
+    (classes, prof.is_dual_wield)
+}
+
+priv fn is_single_weapon_class(mask: u32) -> bool {
+    mask != 0u32 && (mask & (mask - 1u32)) == 0u32
+}
+
+priv fn allowed_is_mixed_dual_wield(allowed: [str]) -> bool {
+    for c in allowed {
+        if c == MIXED_DUAL_WIELD_CLASS {
+            return true
+        }
+    }
+    false
+}
+
+priv fn has_matched_dual_wield(
+    allowed: [str],
+    allowed_mask: u32,
+    is_dual_wield: bool,
+    allow_multi_class_spec: bool,
+) -> bool {
+    if !is_dual_wield || allowed_is_mixed_dual_wield(allowed) {
+        return false
+    }
+    allow_multi_class_spec || is_single_weapon_class(allowed_mask)
+}
+
+// Priority-1 PoE2 1.0+ weapon-class requirements for active skill gems.
+// Fallback used when `SkillSpec.weapon_class_mask == 0u32` (currently `poe_gems`
+// does not populate `weapon_class_mask` during gem loading).
+// Verified against `data/poe2db_1.0/*.txt`.
+priv fn known_skill_weapon_mask(name: str) -> u32 {
+    match name {
+        // Any Martial Weapon
+        "Archon of Chayula" | "Blades of the Blackguard" | "Bloodstalker"
+        | "Eclipse" | "Herald of Ash" | "Herald of Blood"
+        | "Herald of Chayula" | "Herald of Ice" | "Herald of Thunder"
+        | "Void Illusion" | "Wind Dancer" => WC_MARTIAL_MASK,
+
+        // Any Melee Martial Weapon
+        "Ancestral Cry" | "Buried Blade" | "Hollow Focus"
+        | "Jagged Edge" => WC_MELEE_MASK,
+
+        // Bows
+        "Lightning Arrow" => WC_BOWS,
+
+        // Daggers
+        "Batwing Brume" | "Blade Vortex" | "Blade of Night"
+        | "Cobra Lash" | "Dagger Stab" | "Duplicity"
+        | "Ethereal Knives" | "Nightmare" | "Pestilent Volley"
+        | "Shadow Assault" | "Shadow Extraction" | "Shroud"
+        | "Viper Strike" | "Viper's Bite" | "Whirling Blades" => WC_DAGGERS,
+
+        // One Hand Swords
+        "Gladiator's Prowess" => WC_ONE_HAND_SWORDS,
+        // Sword_Slash.txt:53,2828,4215 and poe2db.tw/us/<skill> (the
+        // Requires lines for each default attack and its weapon variants).
+        "Sword Slash" => WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS,
+        "Axe Slash" => WC_ONE_HAND_AXES | WC_TWO_HAND_AXES,
+        "Mace Strike" => WC_ONE_HAND_MACES | WC_TWO_HAND_MACES,
+        "Claw Stab" => WC_CLAWS,
+        "Quarterstaff Strike" => WC_QUARTERSTAVES,
+        "Flail Strike" => WC_FLAILS,
+        "Spear Stab" | "Spear Throw" => WC_SPEARS,
+        "Bow Shot" => WC_BOWS,
+        // Crossbows
+        "Crossbow Shot" | "Shard Scavenger" => WC_CROSSBOWS,
+
+        // Bow, Crossbow, or Spear
+        "Projected Mirage" => WC_BOWS | WC_CROSSBOWS | WC_SPEARS,
+
+        // Quarterstaves
+        "Crushing Fear" | "Falling Thunder" | "Flicker Strike"
+        | "Frozen Locus" | "Gathering Storm" | "Glacial Cascade"
+        | "Hand of Chayula" | "Ice Strike" | "Killing Palm"
+        | "Mantra of Destruction" | "Redirection" | "Shattering Palm"
+        | "Siphoning Strike" | "Staggering Palm" | "Storm Wave"
+        | "Tempest Bell" | "Tempest Flurry" | "Vaulting Impact"
+        | "Wave of Frost" | "Whirling Assault" | "Wind Blast" => WC_QUARTERSTAVES,
+
+        // Spears
+        "Blood Hunt" | "Cull The Weak" | "Disengage"
+        | "Elemental Sundering" | "Fangs of Frost" | "Primal Strikes"
+        | "Rake" | "Rapid Assault" | "Spearfield"
+        | "Tasalio's Charge" | "Thunderous Leap" | "Whirling Slash"
+        | "Wind Serpent's Fury" => WC_SPEARS,
+
+        // Talismans
+        "Conduit of the Stormy Seas" | "Feral Invocation"
+        | "Forge of the Molten One" | "Hollow Resonance"
+        | "Savage Fury" | "Tempest of the Snowy Peaks" => WC_TALISMANS,
+
+        // One Hand Swords or Two Hand Swords
+        "Blade Conduit" | "Bloodied Blade" | "Charged Slash"
+        | "Cyclone" | "Earthrend" | "Echoing Strikes"
+        | "Engage" | "Eviscerate" | "Haemorrhage"
+        | "Perforate" | "Rain of Steel" | "Rending Dash"
+        | "Sand Scour" | "Sandblast" | "Seething Metal"
+        | "Shock and Awe" | "Skewer" | "Slicing Winds" => {
+            WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS
+        }
+
+        // Two Hand Swords
+        "Blade Plunge" | "Fangs of Agnar" | "Infernal Step"
+        | "Worldcutter" => WC_TWO_HAND_SWORDS,
+
+        _ => 0u32,
+    }
+}
+
+priv fn known_skill_requires_dual_wield(name: str) -> bool {
+    match name {
+        "Gladiator's Prowess" => true,
+        _ => false,
+    }
+}
+
+priv fn known_skill_dual_wield_only_mask(name: str) -> u32 {
+    match name {
+        // Cyclone: `Requires: Dual Swords , Two Hand Sword`
+        "Cyclone" => WC_ONE_HAND_SWORDS,
+        _ => 0u32,
+    }
+}
+
+priv fn allowed_has_parrying_shield(allowed: [str]) -> bool {
+    for c in allowed {
+        if c == PARRYING_SHIELD_CLASS || c == "Parrying Shield"
+            || c == "Bucklers" || c == "Buckler"
+            || c == "Targes" || c == "Targe"
+        {
+            return true
+        }
+    }
+    false
+}
+
+priv fn allowed_has_armoured_shield(allowed: [str]) -> bool {
+    for c in allowed {
+        if c == ARMOURED_SHIELD_CLASS || c == "Armoured Shield"
+            || c == "Shields" || c == "Shield"
+            || c == "Targes" || c == "Targe"
+        {
+            return true
+        }
+    }
+    false
+}
+
+priv fn allowed_has_any_shield(allowed: [str]) -> bool {
+    allowed_has_armoured_shield(allowed) || allowed_has_parrying_shield(allowed)
+        || for c in allowed {
+            if c == ANY_SHIELD_CLASS || c == "Any Shield" {
+                break true
+            }
+        } else { false }
+}
+
+pub fn skill_matches_weapon_profile(
+    skill: sebbuild.poe_types.SkillSpec,
+    profile: WeaponProfile,
+) -> bool {
+    if skill.name == "Duplicity" {
+        // Priority-1 `data/poe2db_1.0/Duplicity.txt:12-14`: Dagger & Parrying Shield , Dual Daggers.
+        // Overrides `skill.requires_dual_wield` (which `poe_gems` sets to `true`).
+        return profile.dual_daggers || (profile.has_dagger && profile.has_parrying_shield)
+    }
+    if skill.name == "Parry" {
+        return profile.has_parrying_shield
+    }
+    if skill.name == "Raise Shield" || skill.name == "Resonating Shield"
+        || skill.name == "Shield Charge" || skill.name == "Shield Wall" {
+        return profile.has_armoured_shield
+    }
+    if skill.name == "Soaring Midnight" {
+        return profile.has_any_shield
+    }
+    skill_weapon_requirements_ok(skill, profile.weapon_classes.view_of(), profile.is_dual_wield)
+}
+
+priv fn skill_weapon_requirements_ok_inner(
+    skill: sebbuild.poe_types.SkillSpec,
+    allowed: [str],
+    is_dual_wield: bool,
+    allow_multi_class_spec: bool,
+) -> bool {
+    let allowed_mask = weapon_class_mask(allowed)
+    let matched_dw = has_matched_dual_wield(allowed, allowed_mask, is_dual_wield, allow_multi_class_spec)
+    if skill.name == "Duplicity" {
+        // Priority-1 `data/poe2db_1.0/Duplicity.txt:12-14`: Dagger & Parrying Shield , Dual Daggers.
+        // Must run before `skill.requires_dual_wield` so `poe_gems`-loaded `Duplicity` accepts
+        // Dagger + Parrying Shield (`PARRYING_SHIELD_CLASS` / Buckler / Targe).
+        // Mixed dual-wield (e.g. Sword + Dagger) does NOT satisfy Dual Daggers.
+        let has_dagger = (allowed_mask & WC_DAGGERS) != 0u32
+        return has_dagger && (matched_dw || allowed_has_parrying_shield(allowed))
+    }
+    if skill.name == "Parry" {
+        return allowed_has_parrying_shield(allowed)
+    }
+    if skill.name == "Raise Shield" || skill.name == "Resonating Shield"
+        || skill.name == "Shield Charge" || skill.name == "Shield Wall" {
+        return allowed_has_armoured_shield(allowed)
+    }
+    if skill.name == "Soaring Midnight" {
+        return allowed_has_any_shield(allowed)
+    }
+    // Honor `requires_dual_wield` directly (and known DW-only skills when loader leaves it false).
+    let needs_dw = skill.requires_dual_wield || known_skill_requires_dual_wield(skill.name)
+    if needs_dw && !is_dual_wield {
+        return false
+    }
+    let eff_mask = if skill.weapon_class_mask != 0u32 {
+        skill.weapon_class_mask
+    } else {
+        known_skill_weapon_mask(skill.name)
+    }
+    if eff_mask == 0u32 {
+        return true
+    }
+    // FIX R22 Code 3 #1: class-restricted dual-wield-only skills (e.g. Gladiator's Prowess
+    // `Requires: Dual Swords`) require BOTH mainhand and offhand weapons to match that class.
+    if needs_dw && !matched_dw {
+        return false
+    }
+    let dw_only = known_skill_dual_wield_only_mask(skill.name)
+    if !matched_dw && dw_only != 0u32 {
+        allowed_mask = allowed_mask & (dw_only ^ std.u32.MAX)
+    }
+    (eff_mask & allowed_mask) != 0u32
+}
+
+pub fn skill_weapon_requirements_ok(
+    skill: sebbuild.poe_types.SkillSpec,
+    allowed: [str],
+    is_dual_wield: bool,
+) -> bool {
+    skill_weapon_requirements_ok_inner(skill, allowed, is_dual_wield, false)
+}
+
+pub fn skill_min_req_lv(skill: sebbuild.poe_types.SkillSpec) -> i32 {
+    if skill.levels.len() == 0u64 {
+        return 1i32
+    }
+    let best = skill.levels[0].req_lv
+    for i in 1u64..skill.levels.len() {
+        let lv = skill.levels[i].req_lv
+        if lv < best {
+            best = lv
+        }
+    }
+    best
+}
+
+// Return ALL legal skills matching `spec.allowed_weapon_classes`, `stage.char_lv`,
+// `ascendancy` (or `spec.allowed_ascendancies`), and `spec.dual_wield_allowed`.
+// Strictly honors `sk.requires_dual_wield`!
+pub fn legal_skills_for_spec(
+    cat: Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    ascendancy: str,
+    skills: [sebbuild.poe_types.SkillSpec],
+) -> Vec<sebbuild.poe_types.SkillSpec> {
+    let allowed_ascs = std.Set.new<str>()
+    if ascendancy.len() > 0u64 {
+        allowed_ascs.insert(ascendancy.clone())
+    } else {
+        for a in spec.allowed_ascendancies {
+            allowed_ascs.insert(a.clone())
+        }
+    }
+    let out = Vec.new<sebbuild.poe_types.SkillSpec>()
+    for sk in skills {
+        if ascendancy_owner(cat, sk.name) is .Some(owner) {
+            if !allowed_ascs.contains_str(owner) {
+                continue
+            }
+        }
+        if skill_min_req_lv(sk) > stage.char_lv {
+            continue
+        }
+        if !skill_weapon_requirements_ok_inner(sk, spec.allowed_weapon_classes.view_of(), spec.dual_wield_allowed, true) {
+            continue
+        }
+        out.push(sk.clone())
+    }
+    out.sort_by({ (a: sebbuild.poe_types.SkillSpec, b: sebbuild.poe_types.SkillSpec) -> std.Ordering =>
+        let la = skill_min_req_lv(a)
+        let lb = skill_min_req_lv(b)
+        if la < lb { .Less }
+        else if la > lb { .Greater }
+        else { std.text.cmp(a.name, b.name) }
+    })
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Legal weapon bases (pre-sorted best-DPS-first from `Catalog`)
+// ---------------------------------------------------------------------------
+pub fn legal_weapon_bases(
+    cat: Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let max_lv = std.num.min(stage.ilvl_cap, stage.char_lv)
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    // Match gear_synth.all_legal_bases_for_slot. Low-level bases can still
+    // have valuable implicits, high attack speed or affordable requirements.
+    for cls in cat.weapon_bases_by_class.keys() {
+        if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(cls) { continue }
+        let .Some(ids) = cat.weapon_bases_by_class.get_view_str(cls) else { continue }
+        for id in ids {
+            let b = cat.bases[id.to_u64()]
+            if b.req_lv <= max_lv { out.push(b.clone()) }
+        }
+    }
+    out.sort_by({ (a: sebbuild.poe_types.BaseItemDef, b: sebbuild.poe_types.BaseItemDef) -> std.Ordering =>
+        let da = weapon_base_avg_hit_dps(a)
+        let db = weapon_base_avg_hit_dps(b)
+        if da > db { .Less }
+        else if da < db { .Greater }
+        else if a.req_lv > b.req_lv { .Less }
+        else if a.req_lv < b.req_lv { .Greater }
+        else { std.text.cmp(b.base_name, a.base_name) }
+    })
+    // Bounded callers take only the front of this list. Keep the DPS leader
+    // first, then represent every allowed class and the speed/crit outliers.
+    if out.len() < 2u64 { return out }
+    let leaders = std.Set.new<str>()
+    let selected = Vec.filled<u8>(out.len(), 0u8)
+    let diverse = Vec.with_capacity<sebbuild.poe_types.BaseItemDef>(out.len())
+    let crit = 0u64
+    let speed = 0u64
+    for i in 0u64..out.len() {
+        let b = out[i]
+        if !leaders.contains_str(b.item_class) {
+            leaders.insert(b.item_class.clone())
+            diverse.push(b.clone())
+            selected[i] = 1u8
+        }
+        if b.base_crit > out[crit].base_crit { crit = i }
+        if b.base_aps > out[speed].base_aps { speed = i }
+    }
+    for i in [crit, speed] {
+        if selected[i] == 0u8 {
+            diverse.push(out[i].clone())
+            selected[i] = 1u8
+        }
+    }
+    for i in 0u64..out.len() {
+        if selected[i] == 0u8 { diverse.push(out[i].clone()) }
+    }
+    diverse
+}
+
+// ---------------------------------------------------------------------------
+// Legal armour bases (uses pre-sorted `Catalog.armour_bases_by_slot_arch`)
+// ---------------------------------------------------------------------------
+pub fn slot_to_item_class(slot: str) -> str {
+    match slot {
+        "Body" | "BodyArmour" | "BodyArmour1" | "Body Armour" => "Body Armours",
+        "Helm" | "Helm1" | "Helmet" => "Helmets",
+        "Gloves" | "Gloves1" => "Gloves",
+        "Boots" | "Boots1" => "Boots",
+        "Amulet" | "Amulet1" => "Amulets",
+        "Ring" | "Ring1" | "Ring2" | "Ring 1" | "Ring 2" => "Rings",
+        "Belt" | "Belt1" => "Belts",
+        _ => slot.clone(),
+    }
+}
+
+priv fn collect_armour_bucket(
+    cat: Catalog,
+    cls: str,
+    arch: str,
+    max_ilvl: i32,
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let key = std.text.concat(cls, std.text.concat("|", arch))
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    let .Some(ids) = cat.armour_bases_by_slot_arch.get_view_str(key) else {
+        return out
+    }
+    for id in ids {
+        let b = cat.bases[id.to_u64()]
+        if b.req_lv <= max_ilvl {
+            out.push(b.clone())
+        }
+    }
+    out
+}
+
+pub fn legal_armour_bases(
+    cat: Catalog,
+    slot: str,
+    archetype: str,
+    max_ilvl: i32,
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let cls = slot_to_item_class(slot)
+    let arch = match sebbuild.poe_types.norm_key(archetype) {
+        "str" => "ar", "dex" => "ev", "int" => "es",
+        "str_int" => "ar_es", "str_dex" => "ar_ev", "dex_int" => "ev_es",
+        other => other.clone(),
+    }
+    let matched = collect_armour_bucket(cat, cls, arch, max_ilvl)
+    if matched.len() > 0u64 {
+        return matched
+    }
+    if arch == "es" {
+        let any_b = collect_armour_bucket(cat, cls, "any", max_ilvl)
+        let es_b = Vec.new<sebbuild.poe_types.BaseItemDef>()
+        for b in any_b {
+            if b.base_es > 0.0 {
+                es_b.push(b.clone())
+            }
+        }
+        if es_b.len() > 0u64 {
+            return es_b
+        }
+    }
+    if std.text.contains(arch, "_") {
+        let parts = std.text.split(arch, "_")
+        let idx = parts.len()
+        while idx > 0u64 {
+            idx = idx - 1u64
+            let comp = collect_armour_bucket(cat, cls, parts[idx], max_ilvl)
+            if comp.len() > 0u64 {
+                return comp
+            }
+        }
+    }
+    collect_armour_bucket(cat, cls, "any", max_ilvl)
+}

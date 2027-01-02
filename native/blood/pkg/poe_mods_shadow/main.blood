@@ -1,0 +1,227 @@
+namespace sebbuild.poe_mods_shadow
+
+fn names_of(c: sebbuild.poe_mods.Catalog, mods: [sebbuild.poe_mods.Modifier]) -> str {
+    std.text.join([c.desc.stat_names[m.stat.to_u64()].clone() for m in mods], " ")
+}
+
+fn key_names(ops: [sebbuild.poe_types.StatDelta]) -> str { std.text.join([sebbuild.poe_types.stat_name_from_id(o.id) for o in ops], " ") }
+
+fn typed_keys(c: sebbuild.poe_mods.Catalog, mods: [sebbuild.poe_mods.Modifier]) -> str {
+    let out: Vec<str> = []
+    for m in mods { for key in c.defs[m.stat.to_u64()].keys { if key != sebbuild.poe_mods.NO_KEY { out.push(sebbuild.poe_types.stat_name_from_id(key)) } } }
+    std.text.join(out, " ")
+}
+
+fn coverage(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rows: Vec<str> = ["kind\towner\tclass\tmatch\tproven\tstats\tleft\ttext\tscope\ttoday_keys\ttyped_keys"]
+    for l in k.lines {
+        let mods: Vec<sebbuild.poe_mods.Modifier> = []
+        if l.text.starts_with("Grants Skill") { rows.push("${l.kind}\t${l.owner}\t${l.class}\tGrant\ttrue\t\t\t${l.text}"); continue }
+        let text = if sebbuild.poe_mods.split_radius(l.text) is .Some(r) { r.1 } else { l.text.clone() }
+        let m = k.catalog.lower_line(text, l.class, if l.kind == "passive" { .Passive } else { .Item }, 0u16, mut mods)
+        let proven = mods.len() > 0u64
+        let left = ""
+        for x in mods { if !k.catalog.proven(x.stat) { proven = false; left = k.catalog.left[x.stat.to_u64()].clone() } }
+        rows.push("${l.kind}\t${l.owner}\t${l.class}\t$m\t$proven\t${names_of(k.catalog, mods.view_of())}\t$left\t${l.text}\t${if mods.len() > 0u64 { describe(k, mods[0].scope) } else { "" }}\t${key_names(today(k, l, []).0)}\t${typed_keys(k.catalog, mods.view_of())}")
+    }
+    std.sys.write_text(std.path.join(out, "coverage.tsv"), std.text.join(rows, "\n"))?
+    let con: Vec<str> = ["owner\twhat\tloaded\tdata"]
+    for s in k.gems.skills { for c in sebbuild.poe_mods.skill_conflicts(s, k.catalog.types) { con.push("skill ${c.owner}\t${c.what}\t${c.loaded}\t${c.data}") } }
+    for i in 0u64..k.items.base_spawn_tags.len() {
+        for c in sebbuild.poe_mods.base_conflicts(k.items.bases[i], k.items.base_spawn_tags[i].view_of()) { con.push("base ${c.owner}\t${c.what}\t${c.loaded}\t${c.data}") }
+    }
+    for t in k.catalog.missing_types { con.push("missing type $t\t\t\t") }
+    std.sys.write_text(std.path.join(out, "conflicts.tsv"), std.text.join(con, "\n"))?
+}
+
+// What the live parsers turn a line into: character-wide deltas, and whether any
+// part was local to the item.
+fn today(k: Corpus, l: Line, open: [bool]) -> (Vec<sebbuild.poe_types.StatDelta>, bool) {
+    if l.kind == "passive" {
+        let one: Vec<str> = [l.text.clone()]
+        let p = sebbuild.poe_tree_data.parse_node_lines(.Notable, l.owner[l.owner.find(" ") ?? 0u64..l.owner.len()].trim(), one.view_of(), sebbuild.poe_tree_data.ArchetypeMask.all(), k.tree.lines)
+        let kept = [p.deltas[i] for i in 0u64..p.deltas.len() if sebbuild.poe_tree_data.gate_open(open, p.gates[i])]
+        return (kept, false)
+    }
+    let out: Vec<sebbuild.poe_types.StatDelta> = []
+    let local = false
+    for o in k.items.rules.line(l.text, l.class) {
+        if o.is_local { local = true } else { out.push(sebbuild.poe_types.StatDelta { id: o.stat_id, val: o.val }) }
+    }
+    (out, local)
+}
+
+fn differs(a: f64, b: f64) -> bool { std.f64.abs(a - b) > 0.000001 * (1.0 + std.f64.abs(a) + std.f64.abs(b)) }
+
+// One row per distinct line, skill and kind of difference.
+fn compare(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let cases = make_cases(k)
+    let rows: Vec<str> = ["kind\towner\tclass\tmatch\tproven\tcase\twhat\ttoday\ttyped\ttoday_keys\ttyped_stats\tverdicts\tleft\tlines\ttext"]
+    let seen = Map.new<str, u64>()
+    for l in k.lines { let key = "${l.kind == "passive"}|${l.class}|${l.text}"; let n = seen.lookup(key) ?? 0u64; seen.insert(key, n + 1u64) }
+    let done = Set.new<str>()
+    for l in k.lines {
+        let key = "${l.kind == "passive"}|${l.class}|${l.text}"
+        if done.contains(key) || sebbuild.poe_mods.split_radius(l.text) is .Some(_) || l.text.starts_with("Grants Skill") { continue }
+        done.insert(key.clone())
+        let mods: Vec<sebbuild.poe_mods.Modifier> = []
+        let m = k.catalog.lower_line(l.text, l.class, if l.kind == "passive" { .Passive } else { .Item }, 0u16, mut mods)
+        let proven = mods.len() > 0u64
+        let left = ""
+        let typed_local = false
+        for x in mods {
+            if !k.catalog.proven(x.stat) { proven = false; left = k.catalog.left[x.stat.to_u64()].clone() }
+            if x.local { typed_local = true }
+        }
+        let (ops, was_local) = today(k, l, [])
+        let keys = std.text.join(["${sebbuild.poe_types.stat_name_from_id(d.id)}=${d.val}" for d in ops], " ")
+        let tail = "$keys\t${names_of(k.catalog, mods.view_of())}"
+        let n = seen.lookup(key) ?? 1u64
+        let head = "${l.kind}\t${l.owner}\t${l.class}\t$m\t$proven"
+        if proven && was_local != typed_local { rows.push("$head\t-\tlocal\t$was_local\t$typed_local\t$tail\t\t$left\t$n\t${l.text}") }
+        for ci in 0u64..cases.len() {
+            let c = cases[ci]
+            let a = credit_today(c, today(k, l, c.open.view_of()).0.view_of())
+            let b = credit_typed(c, k.catalog, mods.view_of())
+            let vs = std.text.join(["${c.judged.verdict[x.scope.to_u64()]}" for x in mods], " ")
+            if differs(a.dps, b.dps) { rows.push("$head\t${c.name}\tdps\t${a.dps}\t${b.dps}\t$tail\t$vs\t$left\t$n\t${l.text}") }
+            for i in 0u64..PLAIN.len() {
+                if differs(a.plain[i], b.plain[i]) {
+                    rows.push("$head\t${c.name}\t${sebbuild.poe_types.stat_name_from_id(PLAIN[i])}\t${a.plain[i]}\t${b.plain[i]}\t$tail\t$vs\t$left\t$n\t${l.text}")
+                }
+            }
+        }
+    }
+    std.sys.write_text(std.path.join(out, "shadow.tsv"), std.text.join(rows, "\n"))?
+}
+
+// Every obtainable support on every probe skill it may support.
+fn supports(k: Corpus, root: str, out: str) needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let raw = std.sys.Fs.read(std.path.join(root, "data/poe2db_1.0/supports_1.0.1.json"))?
+    let list = std.json.Cursor.new(raw.view_of()).field("supports")?
+    let cases = make_cases(k)
+    let rows: Vec<str> = ["support\tcase\ttoday\ttyped\tproven\tstats\tleft"]
+    let iter = list
+    let total: u64 = 0
+    let known: u64 = 0
+    let sure: u64 = 0
+    while iter.next_elem()? is .Some(e) {
+        let name = e.str_or("name", "")?
+        let .Some(id) = sebbuild.poe_gems.get_support_by_name(k.gems, name) else { continue }
+        let sup = k.gems.supports[id.to_u64()]
+        if !sup.obtainable_in_101 { continue }
+        let stats: Vec<(str, f64)> = []
+        if e.opt_field("constant_stats")? is .Some(arr) {
+            let a = arr
+            while a.next_elem()? is .Some(pair) {
+                let p = pair
+                let .Some(n) = p.next_elem()? else { continue }
+                let .Some(v) = p.next_elem()? else { continue }
+                stats.push((n.as_str()?, v.as_f64()?))
+            }
+        }
+        for x in stats {
+            total += 1
+            if k.catalog.desc.stat_ids.lookup(x.0) is .Some(sid) { known += 1; if k.catalog.proven(sid) { sure += 1 } }
+        }
+        let low = k.catalog.lower_support(stats.view_of(), 0u16)
+        let proven = low.unread.len() == 0u64
+        let left = ""
+        for m in low.mods { if !k.catalog.proven(m.stat) { proven = false; left = k.catalog.left[m.stat.to_u64()].clone() } }
+        for ci in 0u64..cases.len() {
+            let c = cases[ci]
+            if !sebbuild.poe_gems.is_support_compatible(k.gems, c.skill.id, id) { continue }
+            let a = damage_with(c, base_stats(), sup) / c.base
+            let b = credit_typed(c, k.catalog, low.mods.view_of()).dps
+            if differs(a, b) { rows.push("$name\t${c.name}\t$a\t$b\t$proven\t${std.text.join(["${s.0}=${s.1}" for s in stats], " ")}\t$left") }
+        }
+    }
+    rows.push("# $total stats on obtainable supports, $known known ids, $sure with a proven scope")
+    std.sys.write_text(std.path.join(out, "supports.tsv"), std.text.join(rows, "\n"))?
+}
+
+// What becomes of every passive line: read whole, filled in by a dedicated rule, or
+// neither, next to its declared outcome.
+fn passives(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rows: Vec<str> = ["nodes\tread\toutcome\tdeclared\tkey\tstats\tgated\texample\towner"]
+    let seen = Map.new<str, u64>()
+    let first: Vec<u64> = []
+    let count: Vec<u64> = []
+    for i in 0u64..k.lines.len() {
+        if k.lines[i].kind != "passive" { continue }
+        let key = sebbuild.poe_mods.line_key(k.lines[i].text)
+        if seen.lookup(key) is .Some(at) { count[at] += 1u64; continue }
+        seen.insert(key, first.len())
+        first.push(i)
+        count.push(1u64)
+    }
+    for n in 0u64..first.len() {
+        let l = k.lines[first[n]]
+        let key = sebbuild.poe_mods.line_key(l.text)
+        let typed: Option<sebbuild.poe_tree_data.PassiveLine> = match k.tree.lines { .Some(m) => m.get_cloned(l.text), .None => .None }
+        let whole = if typed is .Some(t) { t.complete } else { false }
+        let gated = if typed is .Some(t) { t.gate != 0u8 || (for s in t.stats { if s.gate != 0u8 { break true } } else { false }) } else { false }
+        let declared = match k.catalog.states.declared(key) { .Some(o) => "$o", .None => "" }
+        let stats = today(k, l, []).0
+        let outcome = match k.catalog.passive_outcome(l.text, stats.view_of()) { .Some(o) => "$o", .None => "UNDECLARED" }
+        rows.push("${count[n]}\t${if whole { "typed" } else { "rules" }}\t$outcome\t$declared\t$key\t${key_names(stats)}\t$gated\t${l.text}\t${l.owner}")
+    }
+    std.sys.write_text(std.path.join(out, "passives.tsv"), std.text.join(rows, "\n"))?
+}
+
+// Every item line with the ops it yields, for before/after comparison.
+fn dump_items(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rows: Vec<str> = []
+    for l in k.lines {
+        if l.kind == "passive" { continue }
+        let txt = std.text.join(["${if o.is_local { "L${o.stat_id}" } else { sebbuild.poe_types.stat_name_from_id(o.stat_id) }}=${std.f64.round(o.val * 10000.0) / 10000.0}" for o in k.items.rules.line(l.text, l.class)], " ")
+        rows.push("${l.kind}\t${l.owner}\t${l.class}\t${l.text}\t$txt")
+    }
+    std.sys.write_text(std.path.join(out, "dump.tsv"), std.text.join(rows, "\n"))?
+}
+
+// Every wording and every stat id with its outcome.
+fn outcomes(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = k.catalog
+    let rows: Vec<str> = []
+    for w in 0u64..c.rules.len() {
+        let word = c.desc.words[w]
+        let d = c.desc.descs[word.desc.to_u64()]
+        rows.push("${d.table}\t${c.rules[w].outcome}\t${word.key}\t${c.desc.stat_names[d.stats[0].to_u64()]}\t${c.states.by_key.lookup(word.key) is .Some(_)}")
+    }
+    std.sys.write_text(std.path.join(out, "outcomes.tsv"), std.text.join(rows, "\n"))?
+    let seen: Vec<str> = []
+    for l in k.lines { seen.push("${l.kind}\t${l.owner}\t${c.line_outcome(l.text, l.class, if l.kind == "passive" { .Passive } else { .Item })}\t${l.text}") }
+    std.sys.write_text(std.path.join(out, "line_outcomes.tsv"), std.text.join(seen, "\n"))?
+}
+
+// Uniques the loader refuses, with the line responsible.
+fn refused(k: Corpus, root: str, out: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_items.ItemError } {
+    let db = sebbuild.poe_uniques.load_unique_db(std.path.join(root, "data/poe2db_1.0"))?
+    let rows: Vec<str> = []
+    for u in db.entries { for l in u.unsupported_lines { rows.push("${u.name_en}\t${u.item_class}\t$l") } }
+    std.sys.write_text(std.path.join(out, "refused.tsv"), std.text.join(rows, "\n"))?
+    std.sys.write_text(std.path.join(out, "flags.tsv"), std.text.join(["${u.name_en}\t${u.flags}" for u in db.entries], "\n"))?
+}
+
+fn run(root: str, out: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_items.ItemError } {
+    let k = Corpus.load(root)?
+    std.sys.Stdio.write_out("${bench(k, root)?}\n")?
+    dump_items(k, out)?
+    outcomes(k, out)?
+    refused(k, root, out)?
+    coverage(k, out)?
+    passives(k, out)?
+    compare(k, out)?
+    supports(k, root, out)?
+    std.sys.Stdio.write_out("${k.lines.len()} lines, ${k.catalog.scopes.len()} scopes\n")?
+}
+
+// poe_mods_shadow <repo root> <output dir>
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        if a.len() < 2u64 { return 2u8 }
+        try { run(a[0], a[1])?; 0u8 } catch { _ => { std.sys.Stdio.eprintln("shadow: cannot read the datamine or write the report"); 1u8 } }
+    }
+}

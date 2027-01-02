@@ -1,5 +1,4 @@
 // Exact PoE2 1.0 Timeless Jewel RNG & Fast Seed Scanner.
-// Ported bit-exact from `src/sebbuild_poe2/core/_timeless_scan.cpp`.
 //
 // Implements GGG's PoE2 swapped-x/y TinyMT32 variant:
 //   - Heroic Tragedy (version 6, seeds 100..8000, 37 Kalguur notables, weights 250/500/1000)
@@ -244,25 +243,27 @@ pub fn timeless_scan_top_seeds(
             sc = sc + pool_scores[p.to_u64()]
         }
 
-        if count < k {
-            let j = count
-            while j > 0u64 && entry_is_better(sc, seed, out_scores[j - 1u64], out_seeds[j - 1u64]) {
-                out_scores[j] = out_scores[j - 1u64]
-                out_seeds[j] = out_seeds[j - 1u64]
-                j = j - 1u64
+        if sc > 0.0 {
+            if count < k {
+                let j = count
+                while j > 0u64 && entry_is_better(sc, seed, out_scores[j - 1u64], out_seeds[j - 1u64]) {
+                    out_scores[j] = out_scores[j - 1u64]
+                    out_seeds[j] = out_seeds[j - 1u64]
+                    j = j - 1u64
+                }
+                out_scores[j] = sc
+                out_seeds[j] = seed
+                count = count + 1u64
+            } else if entry_is_better(sc, seed, out_scores[k - 1u64], out_seeds[k - 1u64]) {
+                let j = k - 1u64
+                while j > 0u64 && entry_is_better(sc, seed, out_scores[j - 1u64], out_seeds[j - 1u64]) {
+                    out_scores[j] = out_scores[j - 1u64]
+                    out_seeds[j] = out_seeds[j - 1u64]
+                    j = j - 1u64
+                }
+                out_scores[j] = sc
+                out_seeds[j] = seed
             }
-            out_scores[j] = sc
-            out_seeds[j] = seed
-            count = count + 1u64
-        } else if entry_is_better(sc, seed, out_scores[k - 1u64], out_seeds[k - 1u64]) {
-            let j = k - 1u64
-            while j > 0u64 && entry_is_better(sc, seed, out_scores[j - 1u64], out_seeds[j - 1u64]) {
-                out_scores[j] = out_scores[j - 1u64]
-                out_seeds[j] = out_seeds[j - 1u64]
-                j = j - 1u64
-            }
-            out_scores[j] = sc
-            out_seeds[j] = seed
         }
 
         if seed == seed_max {

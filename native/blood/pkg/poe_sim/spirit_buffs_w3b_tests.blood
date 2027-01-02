@@ -1,0 +1,149 @@
+// Regression tests for Wave 3B Shard Fix3B-10 (`spirit_buffs.blood`):
+// - BUG3B-S1-005: Elemental Conflux `ec_interval_s` phase/window rotation & merge tie-break
+// - BUG3B-S1-006: Savage Fury Fury-buildup uptime gating & 3%/s nonlethal life degen delta
+// - BUG3B-S1-007: Gemling 14429 alt quality helpers wired into `record_offensive_spirit_buff`
+namespace sebbuild.poe_sim
+
+test "W3B-S1-005 Elemental Conflux interval drives cycle phase, finite rotation, and merge" {
+    assert elemental_conflux_active_element(0.0, 8.0) == 0i32
+    assert elemental_conflux_active_element(7.9, 8.0) == 0i32
+    assert elemental_conflux_active_element(8.0, 8.0) == 1i32
+    assert elemental_conflux_active_element(16.0, 8.0) == 2i32
+    assert elemental_conflux_active_element(24.0, 8.0) == 0i32
+    // Gemling alt quality 20Q -> 12s interval keeps Fire active at t=10s.
+    assert elemental_conflux_active_element(10.0, 12.0) == 0i32
+    assert elemental_conflux_active_element(12.0, 12.0) == 1i32
+
+    // Exact 3-interval rotation yields stationary m/3 per element.
+    let full = elemental_conflux_rotation_more_by_ele(0.60, 8.0, 24.0)
+    assert std.f64.abs(full[0u64] - 0.20) < 1e-9
+    assert std.f64.abs(full[1u64] - 0.20) < 1e-9
+    assert std.f64.abs(full[2u64] - 0.20) < 1e-9
+
+    // 12s fight with 8s interval spends 8/12 on Fire, 4/12 on Cold, 0 on Lightning.
+    let short_8 = elemental_conflux_rotation_more_by_ele(0.60, 8.0, 12.0)
+    assert std.f64.abs(short_8[0u64] - 0.40) < 1e-9
+    assert std.f64.abs(short_8[1u64] - 0.20) < 1e-9
+    assert std.f64.abs(short_8[2u64] - 0.0) < 1e-9
+
+    // Same 12s fight with 12s alt-Q interval spends 100% on Fire.
+    let short_12 = elemental_conflux_rotation_more_by_ele(0.60, 12.0, 12.0)
+    assert std.f64.abs(short_12[0u64] - 0.60) < 1e-9
+    assert std.f64.abs(short_12[1u64] - 0.0) < 1e-9
+    assert std.f64.abs(short_12[2u64] - 0.0) < 1e-9
+
+    // Fallback when fight duration <= 0 returns stationary expectation.
+    let stat = elemental_conflux_rotation_more_by_ele(0.60, 8.0, 0.0)
+    assert std.f64.abs(stat[0u64] - 0.20) < 1e-9
+
+    // Merge prefers longer ec_interval_s when ec_more_frac ties.
+    let a = SpiritBuffConfig { has_elemental_conflux: true, ec_more_frac: 0.59, ec_interval_s: 8.0 }
+    let b = SpiritBuffConfig { has_elemental_conflux: true, ec_more_frac: 0.59, ec_interval_s: 12.0 }
+    let m = merge_spirit_buff_config(a, b)
+    assert std.f64.abs(m.ec_interval_s - 12.0) < 1e-9
+}
+
+test "W3B-S1-006 Savage Fury gates bonus on Fury uptime and emits nonlethal life degen" {
+    assert savage_fury_uptime(1.0, 0.0) == 0.0
+    assert savage_fury_uptime(0.0, 2.0) == 0.0
+    assert std.f64.abs(savage_fury_uptime(1.0, 1.0) - (1.0 / 3.0)) < 1e-9
+    assert std.f64.abs(savage_fury_uptime(1.0, 2.0) - 0.5) < 1e-9
+    assert std.f64.abs(savage_fury_uptime(2.0, 2.0) - (2.0 / 3.0)) < 1e-9
+
+    let ws = mk_test_ws_stats_w14b()
+    ws.weapon_aps = 2.0
+    let sb = SpiritBuffConfig {}
+    // Without Talisman: no damage bonus and no degen.
+    record_offensive_spirit_buff(mut sb, "savage fury", 20i32, 0.0, ws, 0.0, false, false, [])
+    assert sb.has_savage_fury && !sb.sf_has_talisman
+    assert sb.sf_uptime == 0.0
+    assert sb.sf_more_dmg_frac == 0.0
+    assert sb.sf_life_degen_pct_s == 0.0
+
+    // With Talisman at 2.0 APS, 0Q normal (1 fury/hit -> 50% uptime):
+    // 29% * 0.5 = 14.5% more dmg, 3%/s * 0.5 = 1.5%/s life degen.
+    record_offensive_spirit_buff(mut sb, "savage fury", 20i32, 0.0, ws, 0.0, false, true, [])
+    assert sb.sf_has_talisman
+    assert std.f64.abs(sb.sf_fury_per_hit - 1.0) < 1e-9
+    assert std.f64.abs(sb.sf_uptime - 0.5) < 1e-9
+    assert std.f64.abs(sb.sf_more_dmg_frac - 0.145) < 1e-9
+    assert std.f64.abs(sb.sf_life_degen_pct_s - 1.5) < 1e-9
+
+    // Alt quality 20Q (2 fury/hit -> 2/3 uptime): 29% * 2/3 more dmg, 3%/s * 2/3 = 2%/s degen.
+    let sb_alt = SpiritBuffConfig {}
+    record_offensive_spirit_buff(mut sb_alt, "savage fury", 20i32, 20.0, ws, 0.0, true, true, [])
+    assert std.f64.abs(sb_alt.sf_fury_per_hit - 2.0) < 1e-9
+    assert std.f64.abs(sb_alt.sf_uptime - (2.0 / 3.0)) < 1e-9
+    assert std.f64.abs(sb_alt.sf_more_dmg_frac - 0.29 * (2.0 / 3.0)) < 1e-9
+    assert std.f64.abs(sb_alt.sf_life_degen_pct_s - 2.0) < 1e-9
+
+    // `append_offensive_spirit_deltas` emits `-3%/s * uptime` only when a Talisman is equipped.
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let state = mk_test_state_w14b(95i32)
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Savage Fury", gem_lv: 20i32, quality: 20i32, role: "spirit", weapon_sets_mask: 1u8 },
+        ]
+        state.shared_nodes = [14429i32]
+        let no_tal_deltas = Vec.new<sebbuild.poe_types.StatDelta>()
+        append_offensive_spirit_deltas(world, state, 1u8, mut no_tal_deltas)
+        let saw_degen_no_tal = false
+        for d in no_tal_deltas {
+            if d.id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT { saw_degen_no_tal = true }
+        }
+        assert !saw_degen_no_tal
+
+        // Equip a real Talisman base from the loaded item DB.
+        let tal_base = ""
+        for b in world.items.bases.view_of() {
+            if b.item_class == "Talismans" || b.item_class == "Talisman" {
+                tal_base = b.base_name.clone()
+                break
+            }
+        }
+        assert !tal_base.is_empty()
+        let tal_it = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1,
+            rarity: .Rare,
+            name: "Test Talisman",
+            base_name: tal_base,
+        }
+        tal_it.local.aps = 2.0
+        state.items = [tal_it]
+        let tal_deltas = Vec.new<sebbuild.poe_types.StatDelta>()
+        append_offensive_spirit_deltas(world, state, 1u8, mut tal_deltas)
+        let degen_val = 0.0
+        for d in tal_deltas {
+            if d.id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT { degen_val = degen_val + d.val }
+        }
+        assert std.f64.abs(degen_val - (-2.0)) < 1e-9
+    }
+}
+
+test "W3B-S1-007 record_offensive_spirit_buff wires all Gemling 14429 alt quality helpers" {
+    let ws = mk_test_ws_stats_w14b()
+    let sb_norm = SpiritBuffConfig {}
+    let sb_alt = SpiritBuffConfig {}
+    for sn in ["trinity", "eternal rage", "plague bearer", "alchemist's boon", "charge regulation"] {
+        record_offensive_spirit_buff(mut sb_norm, sn, 20i32, 20.0, ws, 0.0, false, false, [])
+        record_offensive_spirit_buff(mut sb_alt, sn, 20i32, 20.0, ws, 0.0, true, false, [])
+    }
+    assert sb_norm.trinity_alt_phys_to_ele == 0.0
+    assert sb_norm.eternal_rage_alt_res_eff == 0.0
+    assert sb_norm.pb_alt_poison_eff_pct == 0.0
+    assert sb_norm.ab_alt_speed_pct == 0.0
+    assert sb_norm.charge_reg_alt_dmg_per_charge_pct == 0.0
+
+    assert std.f64.abs(sb_alt.trinity_alt_phys_to_ele - 0.20) < 1e-9
+    assert std.f64.abs(sb_alt.eternal_rage_alt_res_eff - 0.15) < 1e-9
+    assert std.f64.abs(sb_alt.pb_alt_poison_eff_pct - 50.0) < 1e-9
+    assert std.f64.abs(sb_alt.ab_alt_speed_pct - 12.0) < 1e-9
+    assert std.f64.abs(sb_alt.charge_reg_alt_dmg_per_charge_pct - 2.0) < 1e-9
+
+    let merged = merge_spirit_buff_config(sb_norm, sb_alt)
+    assert std.f64.abs(merged.trinity_alt_phys_to_ele - 0.20) < 1e-9
+    assert std.f64.abs(merged.eternal_rage_alt_res_eff - 0.15) < 1e-9
+    assert std.f64.abs(merged.pb_alt_poison_eff_pct - 50.0) < 1e-9
+    assert std.f64.abs(merged.ab_alt_speed_pct - 12.0) < 1e-9
+    assert std.f64.abs(merged.charge_reg_alt_dmg_per_charge_pct - 2.0) < 1e-9
+}

@@ -1,0 +1,94 @@
+namespace sebbuild.poe_gems
+
+test "W2B-G1: all ascendancy and item granted skills load with Priority-1 GGPK levels" {
+    provide { std.sys.SystemFs } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Unloaded ascendancy-granted skills added in skills_granted.blood
+    for name in [
+        "Temper Weapon", "Time Freeze", "Time Snap", "Life Remnants", "Supporting Fire",
+    ] {
+        assert get_skill_by_name(db, name) is .Some(_)
+    }
+
+    // Registered item-granted skills (all 8)
+    for name in [
+        "Fangs of Agnar", "Infernal Step", "Batwing Brume", "Curtain Call",
+        "Lightning Bolt", "Idle Hands", "Flamewalker", "Arctic Cyclone",
+    ] {
+        assert get_skill_by_name(db, name) is .Some(_)
+    }
+
+    // Top unregistered item-granted skills (all 19)
+    for name in [
+        "Purity of Fire", "Purity of Ice", "Purity of Lightning",
+        "Discipline", "Malice", "Feast of Flesh", "Thundergod's Wrath", "Decompose",
+        "Chaos Bolt", "Firebolt", "Power Siphon", "Bone Blast", "Soulrend",
+        "Mana Drain", "Freezing Shards", "Icestorm", "Solar Orb", "Living Bomb",
+        "Bursting Fen Toad",
+    ] {
+        assert get_skill_by_name(db, name) is .Some(_)
+    }
+
+    // Spot-check exact Priority-1 GGPK level rows
+    let ac = db.skills[(get_skill_by_name(db, "Arctic Cyclone") ?? 65535u16).to_u64()]
+    assert approx_eq(ac.attack_speed_mult, 3.30, 0.001)
+    assert approx_eq(ac.base_cast_time_s, 1.0, 0.001)
+    assert ac.weapon_class_mask == WC_TWO_HAND_SWORDS
+    let tw = db.skills[(get_skill_by_name(db, "Temper Weapon") ?? 65535u16).to_u64()]
+    assert tw.weapon_class_mask == WC_MELEE_MASK
+    let .Some(ac_lv2) = get_skill_level_row(ac, 2i32) else { assert false; return }
+    assert approx_eq(ac_lv2.attack_dmg_pct, 20.0, 0.001)
+    assert approx_eq(ac_lv2.extra_val, 24.0, 0.001)
+
+    let pof = db.skills[(get_skill_by_name(db, "Purity of Fire") ?? 65535u16).to_u64()]
+    let .Some(pof_lv1) = get_skill_level_row(pof, 1i32) else { assert false; return }
+    let .Some(pof_lv20) = get_skill_level_row(pof, 20i32) else { assert false; return }
+    assert approx_eq(pof_lv1.extra_val, 22.0, 0.001)
+    assert approx_eq(pof_lv20.extra_val, 41.0, 0.001)
+
+    let disc = db.skills[(get_skill_by_name(db, "Discipline") ?? 65535u16).to_u64()]
+    let .Some(disc_lv1) = get_skill_level_row(disc, 1i32) else { assert false; return }
+    let .Some(disc_lv20) = get_skill_level_row(disc, 20i32) else { assert false; return }
+    assert approx_eq(disc_lv1.extra_val, 18.0, 0.001)
+    assert approx_eq(disc_lv20.extra_val, 328.0, 0.001)
+
+    let ice = db.skills[(get_skill_by_name(db, "Icestorm") ?? 65535u16).to_u64()]
+    let .Some(ice_lv17) = get_skill_level_row(ice, 17i32) else { assert false; return }
+    assert approx_eq(ice_lv17.flat_min, 63.0, 0.001)
+    assert approx_eq(ice_lv17.flat_max, 94.0, 0.001)
+    assert approx_eq(ice_lv17.crit_chance_pct, 11.0, 0.001)
+
+    // Single-unique-exclusive mappings
+    assert skill_granting_unique_name("Arctic Cyclone") == "Shiversting"
+    assert skill_item_granted_level("Arctic Cyclone") == 2i32
+    assert skill_granting_unique_name("Thundergod's Wrath") == "Mjölner"
+    assert skill_item_granted_level("Thundergod's Wrath") == 14i32
+    assert skill_granting_unique_name("Icestorm") == "The Whispering Ice"
+    assert skill_item_granted_level("Icestorm") == 17i32
+    assert skill_granting_unique_name("Bursting Fen Toad") == "Murkshaft"
+    assert skill_item_granted_level("Bursting Fen Toad") == 10i32
+
+    // Base-granted / multi-source skills must NOT be falsely locked to one unique
+    // (Shrine Sceptres grant Purity of Fire/Ice/Lightning in Data/Bases/sceptre.lua:60-92),
+    // yet MUST have positive PoE2 1.0 provenance via skill_is_base_item_granted / skill_is_item_exclusive.
+    for name in [
+        "Purity of Fire", "Purity of Ice", "Purity of Lightning",
+        "Discipline", "Malice", "Feast of Flesh", "Decompose",
+        "Chaos Bolt", "Firebolt", "Power Siphon", "Bone Blast",
+        "Soulrend", "Mana Drain", "Freezing Shards", "Solar Orb",
+    ] {
+        assert skill_is_base_item_granted(name)
+        assert skill_is_item_exclusive(name)
+        assert skill_is_obtainable_in_poe2_1_0(db, name)
+        assert skill_granting_unique_name(name) == ""
+    }
+    // Living Bomb is a normal Tier 3 Uncut Skill Gem (Data/Gems.lua:8874-8897), not base-item-granted.
+    assert skill_is_obtainable_in_poe2_1_0(db, "Living Bomb")
+    assert !skill_is_base_item_granted("Living Bomb")
+    assert !skill_is_item_exclusive("Living Bomb")
+    assert !skill_is_base_item_granted("Icestorm")
+    assert !skill_is_base_item_granted("Eviscerate")
+    }
+}

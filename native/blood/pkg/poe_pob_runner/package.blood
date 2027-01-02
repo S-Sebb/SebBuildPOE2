@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_pob_runner"
+    version: "0.1.0"
+    caps: [.Fs, .Env, .Process]
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+    ]
+}
