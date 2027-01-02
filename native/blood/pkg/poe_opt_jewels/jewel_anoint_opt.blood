@@ -1554,10 +1554,6 @@ priv fn state_equipped_weapon_mask(state: sebbuild.poe_types.BuildState) -> u32 
     mask
 }
 
-priv fn state_has_bow(state: sebbuild.poe_types.BuildState) -> bool {
-    (state_equipped_weapon_mask(state) & WPN_BOW) != 0u32
-}
-
 priv fn anoint_required_weapon_mask(raw_id: i32) -> u32 {
     // Priority-1 exhaustive scan of all 958 anointable notables in data/reference/tree-1.0.0.json.
     // Includes arrow-only notables (requiring Bow) and weapon-class notables that also carry
@@ -2232,28 +2228,6 @@ priv fn is_dead_anoint_stat_for_loadout_with_payoff(
         return true
     }
     false
-}
-
-priv fn is_dead_anoint_stat_for_loadout(
-    sid: u16,
-    has_attack_anc_boost: bool,
-    has_equipped_quiver: bool,
-    equipped_wpn_mask: u32,
-    has_frenzy_gen: bool,
-) -> bool {
-    is_dead_anoint_stat_for_loadout_with_payoff(
-        sid, has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask, has_frenzy_gen, false,
-    )
-}
-
-priv fn is_dead_anoint_stat(
-    sid: u16,
-    has_attack_anc_boost: bool,
-    has_equipped_quiver: bool,
-    has_bow: bool,
-) -> bool {
-    let wmask = if has_bow { WPN_BOW } else { WPN_NONE }
-    is_dead_anoint_stat_for_loadout_with_payoff(sid, has_attack_anc_boost, has_equipped_quiver, wmask, false, false)
 }
 
 priv fn is_dead_anoint_notable_for_loadout_full(

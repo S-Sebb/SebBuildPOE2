@@ -1055,11 +1055,6 @@ pub fn is_state_has_blood_magic(st: sebbuild.poe_types.BuildState) -> bool {
     false
 }
 
-pub fn is_state_has_mom(st: sebbuild.poe_types.BuildState) -> bool {
-    let alloc = collect_all_alloc_with_disc_set(st)
-    alloc.contains(sebbuild.poe_types.KS_MIND_OVER_MATTER)
-}
-
 pub fn soft_target_ehp_bonus(res: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec) -> f64 {
     match stage.target_pob_ehp {
         .Some(tgt) => {
