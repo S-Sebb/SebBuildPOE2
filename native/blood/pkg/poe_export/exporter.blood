@@ -1767,17 +1767,21 @@ fn stage_change_guide(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.
     stage_change_guide_with_ehp(prev, sr, zh, .None, .None)
 }
 
+// Quest_us.txt:127-131,569-571 and Quest_tw.txt:545-547.
+fn spirit_chest_note(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult, zh: bool) -> str {
+    if prev.stage_num != 2i32 || sr.stage_num != 3i32 || chest_spirit(prev.state) <= chest_spirit(sr.state)
+        || !((sr.sim.spirit_total_ws1 > 0.0 && sr.sim.spirit_reserved_ws1 > sr.sim.spirit_total_ws1 - 30.0)
+            || (sr.sim.spirit_total_ws2 > 0.0 && sr.sim.spirit_reserved_ws2 > sr.sim.spirit_total_ws2 - 30.0)) { return "" }
+    if zh { "先保留第 2 章加精魂的胸甲。在阿札克泥沼擊敗沼澤女巫．尹娜杜克並使用傑洛特顱骨取得 30 精魂後，再換第 3 章胸甲" } else { "Keep the Act 2 Spirit chest until you defeat Ignagduk in the Azak Bog and use the Gemrot Skull for 30 Spirit, then switch to the Act 3 chest" }
+}
+
 fn stage_change_guide_with_ehp(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult,
     zh: bool, old_measured: Option<(f64, f64)>, new_measured: Option<(f64, f64)>) -> str {
     let notes = Vec.new<str>()
     let level = shadow_level_change(prev.state, sr.state, zh)
     if !level.is_empty() { notes.push(level) }
-    // Quest_us.txt:127-131,569-571 and Quest_tw.txt:545-547.
-    if prev.stage_num == 2i32 && sr.stage_num == 3i32 && chest_spirit(prev.state) > chest_spirit(sr.state)
-        && ((sr.sim.spirit_total_ws1 > 0.0 && sr.sim.spirit_reserved_ws1 > sr.sim.spirit_total_ws1 - 30.0)
-            || (sr.sim.spirit_total_ws2 > 0.0 && sr.sim.spirit_reserved_ws2 > sr.sim.spirit_total_ws2 - 30.0)) {
-        notes.push(if zh { "先保留第 2 章加精魂的胸甲。在阿札克泥沼擊敗沼澤女巫．尹娜杜克並使用傑洛特顱骨取得 30 精魂後，再換第 3 章胸甲" } else { "Keep the Act 2 Spirit chest until you defeat Ignagduk in the Azak Bog and use the Gemrot Skull for 30 Spirit, then switch to the Act 3 chest" })
-    }
+    let chest = spirit_chest_note(prev, sr, zh)
+    if !chest.is_empty() { notes.push(chest) }
     if prev.stage_num + 1i32 == sr.stage_num && sr.stage_num >= 7i32 {
         let drops = Vec.new<str>()
         for bit in [1u8, 2u8] {
@@ -1980,6 +1984,8 @@ fn state_derived_description_with_items_and_tree(
 
     // Only risks the player can act on. PoB Notes carry the mechanics.
     let cautions = Vec.new<str>()
+    let chest = if prev is .Some(old) { spirit_chest_note(old, sr, is_zh) } else { "" }
+    if !chest.is_empty() { cautions.push(chest) }
     let dry = dry_caution(facts, is_zh)
     if !dry.is_empty() { cautions.push(dry) }
     for eq in st.skills {
