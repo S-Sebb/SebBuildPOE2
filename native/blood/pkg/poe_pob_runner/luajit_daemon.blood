@@ -8,7 +8,6 @@ namespace sebbuild.poe_pob_runner
 pub const ENV_POB2_SRC: str = "SEBBUILD_POB2_SRC"
 pub const ENV_LUAJIT: str = "SEBBUILD_LUAJIT"
 pub const ENV_SCRATCH_DIR: str = "SEBBUILD_SCRATCH_DIR"
-pub const ENV_DISABLE_DAEMON: str = "SEBBUILD_DISABLE_POB_DAEMON"
 
 pub const DAEMON_READY_SENTINEL: str = "__SEBBUILD_DAEMON_READY__"
 pub const DAEMON_RESP_PREFIX: str = "__SEBBUILD_RESP__ "
@@ -202,25 +201,6 @@ pub fn lua_runner_script() -> str {
     b.to_str() ?? ""
 }
 
-pub fn lua_batch_runner_script() -> str {
-    let b = std.bytes.Bytes.with_capacity(8192u64)
-    b.push_str("local manifestPath = arg[1]\nlocal outPath = arg[2]\n")
-    b.push_str("if not manifestPath or not outPath then os.exit(1) end\n")
-    b.push_str(lua_core_script())
-    b.push_str("local manifest = dkjson.decode(readFile(manifestPath))\n")
-    b.push_str("if type(manifest) ~= \"table\" then error(\"Invalid batch manifest JSON\") end\n")
-    b.push_str("local batchResults = {}\n")
-    b.push_str("for idx, item in ipairs(manifest) do\n")
-    b.push_str("    local xmlText = readFile(item.xmlPath)\n")
-    b.push_str("    local plan = dkjson.decode(readFile(item.specPath))\n")
-    b.push_str("    local ok, res = pcall(evalOne, xmlText, plan)\n")
-    b.push_str("    if ok then batchResults[idx] = { ok = true, stages = res }\n")
-    b.push_str("    elseif type(res) == \"table\" and res.kind == \"validation\" then batchResults[idx] = { ok = false, kind = \"validation\", error = res.message }\n")
-    b.push_str("    else batchResults[idx] = { ok = false, kind = \"runtime\", error = tostring(res) } end\n")
-    b.push_str("end\nwriteJson(outPath, { ok = true, results = batchResults })\n")
-    b.to_str() ?? ""
-}
-
 pub fn lua_daemon_runner_script() -> str {
     let b = std.bytes.Bytes.with_capacity(8192u64)
     b.push_str(lua_core_script())
@@ -287,56 +267,6 @@ pub struct DaemonManifestItem {
 pub struct DaemonAck {
     pub ok: bool,
     pub error_msg: str,
-}
-
-pub struct ResponseCacheEntry {
-    pub key: str,
-    pub json_body: str,
-}
-
-pub struct ResponseCache {
-    pub entries: Vec<ResponseCacheEntry>,
-}
-
-pub fn response_cache_new() -> ResponseCache {
-    ResponseCache { entries: Vec.new<ResponseCacheEntry>() }
-}
-
-pub fn cache_key_for_xml(xml_text: str, plan_json: str) -> str {
-    let combined = "${xml_text}\n---\n${plan_json}"
-    let raw = std.bytes.of_str(combined)
-    sebbuild.poe_types.sha256_hex(raw.view_of())
-}
-
-pub fn response_cache_get(cache: ResponseCache, key: str) -> Option<str> {
-    for i in 0u64..cache.entries.len() {
-        if cache.entries[i].key == key {
-            return .Some(cache.entries[i].json_body.clone())
-        }
-    }
-    .None
-}
-
-pub fn response_cache_put(mut cache: ResponseCache, key: str, json_body: str) {
-    for i in 0u64..cache.entries.len() {
-        if cache.entries[i].key == key {
-            cache.entries[i].json_body = json_body.clone()
-            return
-        }
-    }
-    cache.entries.push(ResponseCacheEntry { key: key.clone(), json_body: json_body.clone() })
-}
-
-pub fn is_daemon_disabled_value(raw: str) -> bool {
-    let v = ascii_lower(raw.trim())
-    v == "1" || v == "true" || v == "yes" || v == "on"
-}
-
-pub fn daemon_disabled() -> bool needs { std.sys.Env } {
-    match std.sys.Env.var(ENV_DISABLE_DAEMON) {
-        .Some(v) => is_daemon_disabled_value(v),
-        .None => false,
-    }
 }
 
 pub fn is_tmp_path(p: str) -> bool {
@@ -1295,19 +1225,6 @@ pub fn run_daemon_batch(
         std.sys.IoError { .. } => false,
     }
     acks
-}
-
-// Persistent daemon request using `std.sys.spawn_io`; evicts & aborts child on `ack.ok == false`.
-pub fn run_daemon_request(
-    runtime: Pob2Runtime,
-    runner_script_path: str,
-    items: Vec<DaemonManifestItem>,
-    out_path: str,
-) -> DaemonAck needs { std.sys.Process, std.sys.Env } fails { PobError } {
-    let reqs = Vec.with_capacity<DaemonBatchRequest>(1u64)
-    reqs.push(DaemonBatchRequest { items: items.clone(), out_path: out_path.clone() })
-    let acks = run_daemon_batch(runtime, runner_script_path, reqs)?
-    acks[0].clone()
 }
 
 priv fn find_str_pos(haystack: str, needle: str) -> Option<u64> {

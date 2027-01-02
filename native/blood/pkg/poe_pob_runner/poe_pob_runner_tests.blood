@@ -218,20 +218,8 @@ test "luajit_daemon env checks, cache, GetLoadoutByName, and ack.ok=false evicti
     let ok_dir = validate_scratch_dir_path("/var/lib/sebbuild/scratch/pob-ehp")?
     assert ok_dir == "/var/lib/sebbuild/scratch/pob-ehp"
 
-    assert is_daemon_disabled_value("1")
-    assert is_daemon_disabled_value("TRUE")
-    assert is_daemon_disabled_value(" yes ")
-    assert !is_daemon_disabled_value("0")
-
     let lp = build_lua_path("/opt/pob2/src", "/custom/?.lua;;")
     assert lp.len() > 20u64
-
-    let cache = response_cache_new()
-    let k = cache_key_for_xml("<xml/>", "{}")
-    assert k.len() == 64u64
-    assert response_cache_get(cache, k) is .None
-    response_cache_put(mut cache, k, "{\"ok\":true}")
-    assert (response_cache_get(cache, k) ?? "") == "{\"ok\":true}"
 
     let sess = daemon_session_new()
     sess.active = true
