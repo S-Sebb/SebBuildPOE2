@@ -447,6 +447,11 @@ priv fn apply_polish_move(
         world.catalog, st, [item.clone()], .None, [], .Some(world.uniques),
     ) else { return .None }
     let t = restore_asc_choices(st, swapped)
+    // Two changes, each fine alone, can bring the same limited Rune twice.
+    for i in 0u64..item.augments.len() {
+        let .Some(id) = world.items.find_augment_for_key(item.augments[i]) else { continue }
+        if sebbuild.poe_opt_repairs.aug_conflicts_limit(world.items, t.items.view_of(), id, item.slot, i.to_i32()) { return .None }
+    }
     if m.whole {
         let (fixed, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, t)
         t = restore_asc_choices(t, fixed)

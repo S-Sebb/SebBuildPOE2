@@ -21,7 +21,7 @@ priv fn crafted_upgrades(
     // With its Rune the item keeps the crafted modifier it has and takes a second.
     let starts: Vec<sebbuild.poe_types.LiteralItem> = [plain.clone()]
     if plain.affixes.len() + 1u64 == item.affixes.len() {
-        if item.augments.contains(sebbuild.poe_types.CRAFT_RUNE) { starts.push(item.clone()) }
+        if sebbuild.poe_types.has_rune(item.augments.view_of(), sebbuild.poe_types.CRAFT_RUNE) { starts.push(item.clone()) }
         for it in with_rune(world, stage, item, sebbuild.poe_types.CRAFT_RUNE) { starts.push(it.clone()) }
     }
     let cap = std.num.min(item.ilvl, stage.ilvl_cap)
@@ -147,12 +147,12 @@ priv fn with_rune(
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     let .Some(id) = world.items.find_augment_for_key(rune) else { return out }
-    if item.augments.contains(rune) || !sebbuild.poe_opt_repairs.augment_legal_for_item(world.items, id, item, stage.char_lv) { return out }
+    if sebbuild.poe_types.has_rune(item.augments.view_of(), rune) || !sebbuild.poe_opt_repairs.augment_legal_for_item(world.items, id, item, stage.char_lv) { return out }
     let free = item.socket_count > item.augments.len().to_i32()
     for i in 0u64..(if free { item.augments.len() + 1u64 } else { item.augments.len() }) {
         // These Runes only matter with the modifier they make room for. Keep both.
         if i < item.augments.len() && (i > 0u64 && item.augments[i] == item.augments[i - 1u64]
-            || item.augments[i] == sebbuild.poe_types.SUFFIX_RUNE || item.augments[i] == sebbuild.poe_types.CRAFT_RUNE) { continue }
+            || sebbuild.poe_types.has_rune([item.augments[i].clone()], sebbuild.poe_types.SUFFIX_RUNE) || sebbuild.poe_types.has_rune([item.augments[i].clone()], sebbuild.poe_types.CRAFT_RUNE)) { continue }
         let t = item.clone()
         if i < t.augments.len() { t.augments[i] = rune.clone() } else { t.augments.push(rune.clone()) }
         t.augment_ids = []

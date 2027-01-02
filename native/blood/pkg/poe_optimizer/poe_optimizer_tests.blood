@@ -1395,6 +1395,13 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
             assert finalize_item_preserving_ilvl(world.items, without) is .None
         }
         assert suffix && second
+        // "Limited to: 1" counts over both hands, not over another weapon set.
+        let left = sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "A", base_name: "A", augments: [sebbuild.poe_types.SUFFIX_RUNE] }
+        let right = left.clone()
+        right.slot = .Offhand1
+        assert sebbuild.poe_types.room_runes_conflict([left.clone(), right.clone()])
+        right.slot = .Offhand2
+        assert !sebbuild.poe_types.room_runes_conflict([left.clone(), right.clone()])
         assert crafts.contains_str("Perfect Essence of Abrasion") && crafts.contains_str("Perfect Essence of Battle") && crafts.contains_str("Sovereign Alloy")
         for it in other_rare_upgrades(world, spec.stages[7u64], st, blade[0]) { for a in it.affixes { assert !a.is_essence } }
         // Bases with room for another Prefix or Suffix, at their price, and never in the campaign.

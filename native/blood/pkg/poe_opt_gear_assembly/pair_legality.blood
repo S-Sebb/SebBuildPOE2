@@ -298,6 +298,7 @@ pub fn apply_multi_slot_swap_with_uniques(
         synced.slot = upd.slot
         upsert_item(mut new_items, synced)
     }
+    if sebbuild.poe_types.room_runes_conflict(new_items.view_of()) { return .None }
 
     let allow_gb_ws = compute_allow_gb_ws(base_state, new_items.view_of())
 
