@@ -1,0 +1,31 @@
+namespace sebbuild.poe_optimizer
+
+test "a finished unique can be corrupted, and a corrupted item can still change its Runes" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64].clone()
+        let uniques = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+            world.catalog, world.items, world.uniques, spec, stage, .Gloves, false, false, 1000i32)
+        let st = sebbuild.poe_opt_io.load_results_file_raw("${find_repo_root()}/${spec.build_dir}/${spec.pob_stem}")?.results.stages[9u64].state.clone()
+        let tried = false
+        for it in uniques.view_of() {
+            let moves = Vec.new<PolishMove>()
+            append_corruption_moves(world, stage, it, mut moves)
+            for m in moves.view_of() {
+                let .Some(made) = m.item else { assert false; return }
+                if made.corrupted_implicit_lines[0] != "+1 to Level of all Melee Skills" { continue }
+                assert made.corrupted && made.name == it.name
+                let before = sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_MELEE_GEM_LV)
+                assert sebbuild.poe_opt_repairs.item_global_stat(made, sebbuild.poe_types.STAT_MELEE_GEM_LV) == before + 1.0
+                st.items = [made.clone()]
+                let runes = Vec.new<sebbuild.poe_types.LiteralItem>()
+                priced_socket_alternatives(world, stage, st, made, mut runes)
+                if runes.is_empty() { continue }
+                for r in runes.view_of() { assert r.corrupted && r.corrupted_implicit_lines == made.corrupted_implicit_lines }
+                tried = true
+            }
+        }
+        assert tried
+    }
+}

@@ -1,0 +1,36 @@
+// What a Vaal Orb can add to an item that is finished otherwise, uniques included. Every implicit
+// the base can get is simulated. Nothing here ranks them.
+//
+// Corruption comes last, so a corrupted item with another implicit is a different purchase at
+// its own price, as with its affixes.
+//
+// Not searched: a second corruption (Architects_Orb.txt), and the extra socket a Vaal Orb can
+// add, which has no price yet (poe_economy/pricing.blood prices a corruption by its implicit).
+namespace sebbuild.poe_optimizer
+
+priv fn append_corruption_moves(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
+) {
+    if stage.is_campaign() || it.is_sanctified || it.sacrifice_cost_floor_div > 0.0 || it.corrupted_implicit_lines.len() > 1u64
+        || (it.corrupted && it.corrupted_implicit_lines.is_empty())
+        || (it.rarity != .Rare && it.rarity != .Unique)
+        || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0 { return }
+    let .Some(id) = world.items.find_base(it.base_name) else { return }
+    if id.to_u64() >= world.items.base_spawn_tags.len() { return }
+    let base = world.items.bases[id.to_u64()]
+    // special_mods_1.0.json, rules.corruptibility.
+    if base.item_class.contains("Flask") || base.item_class.contains("Charm") { return }
+    let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
+    let tags = world.items.base_spawn_tags[id.to_u64()].view_of()
+    let cap = std.num.min(it.ilvl, stage.ilvl_cap)
+    for m in world.items.special_mods.corrupted_implicits.view_of() {
+        if m.level > cap || m.lines.len() != 1u64 || !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) || !does_something(world, class, m) { continue }
+        let roll = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, false, 1.0)
+        if it.corrupted && it.corrupted_implicit_lines[0] == roll.text { continue }
+        let t = it.clone()
+        t.corrupted = true
+        t.corrupted_implicit_lines = [roll.text.clone()]
+        let .Some(fin) = finalize_item_preserving_ilvl(world.items, t) else { continue }
+        if fin.req_lv <= stage.char_lv { out.push(PolishMove { item: .Some(fin) }) }
+    }
+}
