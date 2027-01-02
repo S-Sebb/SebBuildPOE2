@@ -450,3 +450,41 @@ test "overlevel affixes cannot crowd wearable tiers out of a bounded beam" {
     let chosen = beam_select_affixes(gear, [], [high, low], cfg)
     assert chosen.len() == 1u64 && chosen[0u64].mod_name == "Low"
 }
+
+test "campaign rare and flask synthesis cap non-uniques at 1 mod" {
+    assert rare_max_mods(.Campaign, false) == 1i32
+    assert rare_max_mods(.Campaign, true) == 1i32
+
+    let base = sebbuild.poe_types.BaseItemDef {
+        id: 1u16, base_name: "Lesser Life Flask", item_class: "Life Flasks", req_lv: 1i32,
+        req_str: 0i32, req_dex: 0i32, req_int: 0i32, base_armour: 0.0, base_evasion: 0.0,
+        base_es: 0.0, base_block: 0.0, base_ms_pen: 0.0, phys_min: 0.0, phys_max: 0.0,
+        fire_min: 0.0, fire_max: 0.0, cold_min: 0.0, cold_max: 0.0, light_min: 0.0,
+        light_max: 0.0, chaos_min: 0.0, chaos_max: 0.0, base_aps: 0.0, base_crit: 0.0,
+        implicit_lines: [], implicit_effects: [],
+    }
+    let p_mod = SpecialModEntry {
+        id: "P1", group: "FlaskRecovery", is_prefix: true, level: 1i32, affix_tier: 1i32,
+        spawnable: true, is_upgraded: false, is_desecrated: false, is_essence: false,
+        is_high_ess: false, tier_class: "", text: "30% increased Amount Recovered",
+        fam_mask_lo: 1u64, fam_mask_hi: 0u64, values: [30.0], stats: [], score: 10.0,
+        des_cost: 0.0, ess_cost: 0.0,
+    }
+    let s_mod = SpecialModEntry {
+        id: "S1", group: "FlaskCharges", is_prefix: false, level: 1i32, affix_tier: 1i32,
+        spawnable: true, is_upgraded: false, is_desecrated: false, is_essence: false,
+        is_high_ess: false, tier_class: "", text: "20% reduced Charges per use",
+        fam_mask_lo: 2u64, fam_mask_hi: 0u64, values: [20.0], stats: [], score: 8.0,
+        des_cost: 0.0, ess_cost: 0.0,
+    }
+    let camp = mk_stage(.Campaign, 1i32, 15i32)
+    let c_out = synthesize_optimal_flask_or_charm(.LifeFlask1, camp, [base.clone()], [p_mod.clone(), s_mod.clone()], 2u64)
+    assert c_out.len() == 2u64
+    for it in c_out { assert it.affixes.len() == 1u64 }
+    assert c_out[0u64].affixes[0u64].mod_name == "P1"
+    assert c_out[1u64].affixes[0u64].mod_name == "S1"
+
+    let early = mk_stage(.Early, 7i32, 75i32)
+    let e_out = synthesize_optimal_flask_or_charm(.LifeFlask1, early, [base], [p_mod, s_mod], 1u64)
+    assert e_out.len() == 1u64 && e_out[0u64].affixes.len() == 2u64
+}

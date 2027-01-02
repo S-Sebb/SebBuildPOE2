@@ -86,13 +86,13 @@ test "the pass crafts for missing resistances, trades gems and moves a gem to an
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
         let spec = sebbuild.poe_specs.maa_sword_spec()
-        let stage = spec.stages[5u64].clone()
-        let score = make_test_stage_result(6i32, "Act 6", 10.0).sim
+        let stage = spec.stages[6u64].clone()
+        let score = make_test_stage_result(7i32, "Early", 10.0).sim
         score.def_ws1.net_fire_res_pct = 75.0
         score.def_ws1.net_cold_res_pct = 0.0
         score.def_ws1.net_light_res_pct = 10.0
         score.def_ws2 = score.def_ws1.clone()
-        let st = make_test_stage_result(6i32, "Act 6", 10.0).state
+        let st = make_test_stage_result(7i32, "Early", 10.0).state
         let bases = stage_rare_alternatives(world, spec, stage, st, .Helmet, false)
         let crafts = resistance_rares(world, stage, .Helmet, score, bases.view_of())
         assert !crafts.is_empty()

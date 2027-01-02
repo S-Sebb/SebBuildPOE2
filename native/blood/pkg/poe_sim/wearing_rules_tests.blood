@@ -48,3 +48,66 @@ test "one limited Augment per weapon set in use, and every item in its own slot"
         assert wearing_errors(world, stage, st).is_empty()
     }
 }
+
+priv fn mk_test_affix(name: str, is_prefix: bool) -> sebbuild.poe_types.ValidatedAffix {
+    sebbuild.poe_types.ValidatedAffix {
+        table: "Rings", mod_name: name.clone(), is_prefix: is_prefix, level: 1i32,
+        families: [name.clone()], values: [1.0], text: name.clone(),
+    }
+}
+
+test "campaign forbids uniques in Acts 1-3, allows them from Act 4, and caps non-uniques at 1 mod" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let uniq = sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Unique, name: "Original Sin", base_name: "Amethyst Ring",
+        }
+        let ujewel = sebbuild.poe_types.JewelRecord {
+            kind: .PrismOfBelief, socket_nid: 1i32, name: "Prism of Belief", base_name: "Diamond",
+        }
+        let rjewel = sebbuild.poe_types.JewelRecord {
+            kind: .StandardRare, socket_nid: 1i32, name: "Ruby", base_name: "Ruby",
+        }
+        let two_mod = worn(.Ring1, "Iron Ring", [])
+        two_mod.affixes = [mk_test_affix("A", true), mk_test_affix("B", false)]
+        let one_mod = worn(.Ring1, "Iron Ring", [])
+        one_mod.affixes = [mk_test_affix("A", true)]
+
+        for act in 1i32..7i32 {
+            let stage = mk_test_stage_w14b(60i32, false)
+            stage.tier = .Campaign
+            stage.stage_num = act
+            let st = mk_test_state_w14b(60i32)
+            st.skills = []
+
+            // Unique item: forbidden in Acts 1-3, allowed in Acts 4-6.
+            st.items = [uniq.clone()]
+            let u_errs = wearing_errors(world, stage, st)
+            if act < 4i32 {
+                assert u_errs.len() == 1u64 && u_errs[0].contains("before Act 4")
+            } else {
+                assert u_errs.is_empty()
+            }
+
+            // Unique jewel: forbidden in Acts 1-3, allowed in Acts 4-6. Standard rare allowed always.
+            st.items = []
+            st.jewels = [ujewel.clone()]
+            let j_errs = wearing_errors(world, stage, st)
+            if act < 4i32 {
+                assert j_errs.len() == 1u64 && j_errs[0].contains("Unique Jewel")
+            } else {
+                assert j_errs.is_empty()
+            }
+            st.jewels = [rjewel.clone()]
+            assert wearing_errors(world, stage, st).is_empty()
+            st.jewels = []
+
+            // Non-unique mod cap: 2 mods rejected across Acts 1-6, 1 mod allowed.
+            st.items = [two_mod.clone()]
+            let m2_errs = wearing_errors(world, stage, st)
+            assert m2_errs.len() == 1u64 && m2_errs[0].contains("non-unique campaign")
+            st.items = [one_mod.clone()]
+            assert wearing_errors(world, stage, st).is_empty()
+        }
+    }
+}
