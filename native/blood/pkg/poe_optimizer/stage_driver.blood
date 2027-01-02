@@ -370,6 +370,24 @@ fn build_initial_seed_and_carry(
                 cands.push(cf_runes)
             }
 
+            // A unique bought earlier can lose to this stage's rare, or take money from something
+            // better. Try the carried build without each one, and without all of them.
+            let plain = clone_build_state(cf_raw_s)
+            let swaps = 0u64
+            for i in 0u64..cf_raw_s.items.len() {
+                if cf_raw_s.items[i].rarity != .Unique { continue }
+                for rep in base_st.items.view_of() {
+                    if rep.slot != cf_raw_s.items[i].slot || rep.rarity == .Unique { continue }
+                    let one = clone_build_state(cf_raw_s)
+                    one.items[i] = sebbuild.poe_gear_synth.clone_literal_item(rep)
+                    plain.items[i] = sebbuild.poe_gear_synth.clone_literal_item(rep)
+                    cands.push(ensure_default_weapon_skill(world, spec, stage, one))
+                    swaps += 1u64
+                    break
+                }
+            }
+            if swaps > 1u64 { cands.push(ensure_default_weapon_skill(world, spec, stage, plain)) }
+
             // Candidate 3: carry previous tree/asc/skills/jewels with freshly assembled stage-tier gear.
             let cf_upg = clone_build_state(cf_raw_s)
             if !base_st.items.is_empty() {
@@ -382,24 +400,48 @@ fn build_initial_seed_and_carry(
 
     let results = eval_states_maybe_par(world, spec, stage, cands.view_of(), opts.threads)
     evals = evals + results.len()
+    // Later steps refuse trials over the budget, so a start over it would be stuck.
+    for ci in 0u64..cands.len() {
+        let alts = build_budget_unique_alt_cands(world, stage, cands[ci])
+        let paid = sebbuild.poe_opt_repairs.repair_whole_build_budget(
+            world.items, world.economy, cands[ci], results[ci], stage, alts.view_of(), 0u32, 0u32,
+            { s => eval_state(world, spec, stage, s) },
+        )
+        evals = evals + paid.evals.to_u64()
+        if paid.changed {
+            cands[ci] = paid.state
+            results[ci] = paid.sim
+        }
+    }
 
     let csr_seed = world.tree_bundle_for_class(spec.class_name).csr
     let best_st = clone_build_state(cands[0u64])
     let best_res = results[0u64].clone()
     let best_respec_ok = !respec_exceeded_with_csr(prev_opt, stage, best_st, csr_seed)
+    let best_paid = stage_budget_ok(world.economy, best_st, stage)
     if opts.start == .Rebuild && best_respec_ok { return (best_st, best_res, arch, wstyle, false, evals) }
     if (opts.start == .FreshGear || opts.start == .OtherHand) && results.len() > 1u64 {
         // The last carried candidate is the one with new gear.
         let at = results.len() - 1u64
         return (clone_build_state(cands[at]), results[at].clone(), arch, wstyle, true, evals)
     }
+    // Compare the starts in bases they can wear now. Otherwise a much better weapon loses only
+    // because its attributes, which the next steps supply, are still missing.
+    let (rank_st, rank_res, _, e_fit) = fit_item_bases_to_attrs(world, spec, stage, best_st, best_res)
+    evals = evals + e_fit
     for ci in 1u64..results.len() {
-        let cf_res = results[ci].clone()
+        let (fit_st, fit_res, _, fit_ev) = fit_item_bases_to_attrs(world, spec, stage, cands[ci], results[ci])
+        evals = evals + fit_ev
         let cf_respec_ok = !respec_exceeded_with_csr(prev_opt, stage, cands[ci], csr_seed)
-        if cf_respec_ok && (!best_respec_ok || is_strictly_better_for_stage(cands[ci], cf_res, best_st, best_res, stage, 1e-7)) {
+        let cf_paid = stage_budget_ok(world.economy, cands[ci], stage)
+        if cf_respec_ok && (!best_respec_ok || (cf_paid && !best_paid)
+            || (cf_paid == best_paid && is_strictly_better_for_stage(fit_st, fit_res, rank_st, rank_res, stage, 1e-7))) {
             best_st = clone_build_state(cands[ci])
-            best_res = cf_res
+            best_res = results[ci].clone()
+            rank_st = fit_st
+            rank_res = fit_res
             best_respec_ok = true
+            best_paid = cf_paid
             carried = true
         }
     }
