@@ -5927,3 +5927,11 @@ test "gains during a burst: Wind Dancer, Ghost Dance and Block" {
     // Recoup over 8 s: half of it has arrived when the damage has lasted 8 s.
     assert recoup_arrived(8.0, 8.0) == 0.5 && recoup_arrived(2.0, 8.0) == 0.125 && recoup_arrived(16.0, 8.0) == 0.75
 }
+
+test "Each Freeze adds 500% to the threshold of the next for 14 seconds, and they add up" {
+    let h = Hardened {}
+    assert h.threshold(0.0) == 1.0
+    h.add(14.0)
+    h.add(20.0)
+    assert h.threshold(13.9) == 11.0 && h.threshold(14.0) == 6.0 && h.threshold(20.0) == 1.0
+}

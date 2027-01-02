@@ -6,6 +6,31 @@ pub const BLEED_BASE_DPS_FRAC: f64 = 0.3
 pub const BLEED_AGGRAVATED_MULT: f64 = 2.0
 pub const BLEED_DURATION_MONSTER_S: f64 = 8.0
 pub const FREEZE_DMG_SCALE: f64 = 2.1
+pub const HEAVY_STUN_DMG_SCALE: f64 = 0.58
+pub const ELECTROCUTE_DMG_SCALE: f64 = 1.7
+pub const PIN_DMG_SCALE: f64 = 4.2
+// For how long each Freeze, Heavy Stun, Electrocution and Pin makes the next of its kind harder.
+pub const FREEZE_HARDER_S: f64 = 14.0
+pub const HEAVY_STUN_HARDER_S: f64 = 16.5
+pub const ELECTROCUTE_HARDER_S: f64 = 15.0
+pub const PIN_HARDER_S: f64 = 13.0
+
+// Game constants of PoB2 0.28, Data/Misc.lua:50-71: each time adds 500% to the threshold, and
+// those that still last add up (Modules/CalcTriggers.lua:178-216, for Freeze).
+@derive(Copy, Eq)
+pub struct Hardened { ends: [f64; 6] = [-1.0; 6] }
+
+pub fn Hardened.threshold(h: Hardened, t: f64) -> f64 {
+    let n = 1.0
+    for e in h.ends { if e > t + 1e-9 { n += 5.0 } }
+    n
+}
+
+pub fn Hardened.add(mut h: Hardened, until: f64) {
+    let oldest = 0u64
+    for i in 1u64..6u64 { if h.ends[i] < h.ends[oldest] { oldest = i } }
+    h.ends[oldest] = until
+}
 pub const CHILL_EFF_FRAC: f64 = 1.0
 pub const CHILL_MIN_MAG: f64 = 0.3
 pub const SHOCK_CHANCE_MULT: f64 = 0.25

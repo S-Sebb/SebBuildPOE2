@@ -2305,10 +2305,11 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         let elec_proc: bool = false
         if hit.can_electrocute && ail_l > 0.0 && cfg.monster_poise > 0.0 && t >= st.electrocute_until - 1e-9 {
-            st.electrocute_acc = st.electrocute_acc + ail_l * eff_ail_hits_total * am_immob_m
+            st.electrocute_acc += ail_l * eff_ail_hits_total * am_immob_m * sebbuild.combat_sim.ELECTROCUTE_DMG_SCALE / st.electrocute_hardened.threshold(t)
             if st.electrocute_acc >= cfg.monster_poise - 1e-9 {
                 st.electrocute_acc = 0.0
                 st.electrocute_until = t + 5.0
+                st.electrocute_hardened.add(t + sebbuild.combat_sim.ELECTROCUTE_HARDER_S)
                 elec_proc = true
                 if cfg.gains.light_after_shock > 0.0 { st.shocks.add(t, 1.0) }
             }
@@ -2318,10 +2319,11 @@ pub fn simulate_timeline_with_ctx<C>(
         if !pin_proc && (hit.can_pin || has_u32(fl, HIT_FLAG_CAN_PIN)) && cfg.monster_poise > 0.0 && t >= st.pin_until - 1e-9 {
             let p_gain: f64 = if hit.pin_buildup > 0.0 { hit.pin_buildup } else { h_pp }
             if p_gain > 0.0 {
-                st.pin_acc = st.pin_acc + p_gain * eff_ail_hits_total * am_immob_m
+                st.pin_acc += p_gain * eff_ail_hits_total * am_immob_m * sebbuild.combat_sim.PIN_DMG_SCALE / st.pin_hardened.threshold(t)
                 if st.pin_acc >= cfg.monster_poise - 1e-9 {
                     st.pin_acc = 0.0
-                    st.pin_until = t + 4.0
+                    st.pin_until = t + 3.0        // Keywords.txt:787
+                    st.pin_hardened.add(t + sebbuild.combat_sim.PIN_HARDER_S)
                     pin_proc = true
                 }
             }

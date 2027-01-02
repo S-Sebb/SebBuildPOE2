@@ -1888,6 +1888,9 @@ pub struct TimelineState {
     pub skewer_moved_m: f64 = 0.0,
     // Wave-22A runtime state (defaulted for backward compatibility)
     pub enemy_stun_buildup: f64 = 0.0,
+    pub stun_hardened: sebbuild.combat_sim.Hardened = sebbuild.combat_sim.Hardened {},
+    pub electrocute_hardened: sebbuild.combat_sim.Hardened = sebbuild.combat_sim.Hardened {},
+    pub pin_hardened: sebbuild.combat_sim.Hardened = sebbuild.combat_sim.Hardened {},
     /// True while at least one unexpired active Life or Mana leech instance exists at `st.t`.
     /// Read by `poe_sim`'s `hit_fn` for conditional "while Leeching" modifiers.
     pub is_leeching_active: bool = false,

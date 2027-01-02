@@ -1761,7 +1761,7 @@ priv fn hit_am_immob_buildup(_st: TimelineState, t: f64, _amb: bool) -> HitEvalO
 
 test "W14-04 Assassin's Mark immob buildup inc boosts Electrocute buildup" {
     let cfg_no = make_base_cfg(.Boss, 1.0)
-    cfg_no.monster_poise = 1000.0
+    cfg_no.monster_poise = 1000.0 * sebbuild.combat_sim.ELECTROCUTE_DMG_SCALE
     cfg_no.init_utilities.am_marked_until = 4.0
     cfg_no.init_utilities.am_immob_buildup_inc = 0.0
     cfg_no.init_utilities.has_cfrenzy = true
@@ -1769,7 +1769,7 @@ test "W14-04 Assassin's Mark immob buildup inc boosts Electrocute buildup" {
     let rep_no = simulate_timeline(cfg_no, hit_am_immob_buildup)
 
     let cfg_inc = make_base_cfg(.Boss, 1.0)
-    cfg_inc.monster_poise = 1000.0
+    cfg_inc.monster_poise = 1000.0 * sebbuild.combat_sim.ELECTROCUTE_DMG_SCALE
     cfg_inc.init_utilities.am_marked_until = 4.0
     cfg_inc.init_utilities.am_immob_buildup_inc = 35.0
     cfg_inc.init_utilities.has_cfrenzy = true
@@ -4540,7 +4540,7 @@ test "W22A-06-3 Wind Blades support triggers without Slicing Winds and stacks mu
 
 test "W22A-06-4 Engage independent avg hit, attack time, and Heavy Stun buildup" {
     let cfg = make_base_cfg(.Boss, 10.0)
-    cfg.monster_poise = 200.0
+    cfg.monster_poise = 200.0 * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
     cfg.init_utilities.enabled = true
     cfg.init_utilities.has_engage_ws3 = true
     cfg.init_utilities.engage_parry_capable = true
@@ -6350,14 +6350,14 @@ priv fn hit_w27b_heavy_stun(st: TimelineState, t: f64, _amb: bool) -> HitEvalOut
         assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
     } else {
         assert st.heavy_stun_count == 1i32
-        assert std.f64.abs(st.enemy_stun_buildup - 300.0) < 1e-6
+        assert std.f64.abs(st.enemy_stun_buildup - 50.0) < 1e-6
     }
     HitEvalOutput.simple_phys(1.0, 300.0, 0.0)
 }
 
 test "w27b r23 #9 heavy stun builds incrementally from new direct dmg and resets cleanly" {
     let cfg = make_base_cfg(.Boss, 7.0)
-    cfg.heavy_stun_threshold = 500.0
+    cfg.heavy_stun_threshold = 500.0 * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
     cfg.stun_buildup_per_direct_dmg = 1.0
     cfg.heavy_stun_dur_s = 3.0
     cfg.heavy_stun_immunity_s = 1.0
@@ -6365,8 +6365,7 @@ test "w27b r23 #9 heavy stun builds incrementally from new direct dmg and resets
     //   t=0.0: buildup 300 (< 500) -> no stun
     //   t=1.0: buildup 600 >= 500 -> Heavy Stun #1, reset buildup=0, stun until 4.0, immune until 5.0
     //   t=2.0..4.0: ignored during stun/immunity -> buildup stays 0
-    //   t=5.0: buildup 300 (< 500) -> no stun
-    //   t=6.0: buildup 600 >= 500 -> Heavy Stun #2, reset buildup=0, stun until 9.0, immune until 10.0
+    //   t=5.0, 6.0: the threshold is six times as high until 17.5 -> buildup 50, then 100
     let st = TimelineState.new(cfg.clone())
     assert !apply_heavy_stun_buildup(mut st, cfg.clone(), 0.0, 300.0)
     assert std.f64.abs(st.enemy_stun_buildup - 300.0) < 1e-6
@@ -6383,16 +6382,17 @@ test "w27b r23 #9 heavy stun builds incrementally from new direct dmg and resets
     assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
 
     assert !apply_heavy_stun_buildup(mut st, cfg.clone(), 5.0, 300.0)
-    assert std.f64.abs(st.enemy_stun_buildup - 300.0) < 1e-6
+    assert !apply_heavy_stun_buildup(mut st, cfg.clone(), 6.0, 300.0)
+    assert std.f64.abs(st.enemy_stun_buildup - 100.0) < 1e-6
     assert st.heavy_stun_count == 1i32
 
-    assert apply_heavy_stun_buildup(mut st, cfg.clone(), 6.0, 300.0)
+    assert apply_heavy_stun_buildup(mut st, cfg.clone(), 17.5, 400.0)
     assert st.heavy_stun_count == 2i32
     assert std.f64.abs(st.enemy_stun_buildup) < 1e-9
 
     // End-to-end driver run verifies simulate_timeline accumulates incrementally with zero carryover.
     let cfg_sim = make_base_cfg(.Boss, 7.0)
-    cfg_sim.heavy_stun_threshold = 500.0
+    cfg_sim.heavy_stun_threshold = 500.0 * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
     cfg_sim.stun_buildup_per_direct_dmg = 1.0
     cfg_sim.heavy_stun_dur_s = 3.0
     cfg_sim.heavy_stun_immunity_s = 1.0
@@ -6630,7 +6630,7 @@ test "w28b r24 #4 herald of ice explosion chill persists after target death clea
 test "w28b r24 #5 skewer utility contributes heavy stun buildup" {
     let cfg = make_base_cfg(.Boss, 10.0)
     cfg.boss_max_hp = 100000.0
-    cfg.heavy_stun_threshold = 1000.0
+    cfg.heavy_stun_threshold = 1000.0 * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
     cfg.stun_buildup_per_direct_dmg = 1.0
     cfg.heavy_stun_dur_s = 3.0
     cfg.init_utilities.enabled = true
@@ -6650,7 +6650,7 @@ test "w28b r24 #5 skewer utility contributes heavy stun buildup" {
 
     // When Skewer buildup crosses threshold, it triggers Heavy Stun and clears weakness_immune.
     let cfg2 = cfg.clone()
-    cfg2.heavy_stun_threshold = 450.0
+    cfg2.heavy_stun_threshold = 450.0 * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
     let st2 = TimelineState.new(cfg2.clone())
     let s2 = sebbuild.combat_sim.CombatSession.new(cfg2.session_cfg)
     assert step_utility_casts_session(mut st2, cfg2.clone(), mut s2)

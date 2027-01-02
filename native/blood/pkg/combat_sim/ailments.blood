@@ -159,6 +159,7 @@ priv struct BleedPair {
 }
 
 priv struct AilState {
+    refreeze: Hardened
     unb_fury: f64
     freeze_buildup: f64
     freeze_count: i32
@@ -250,6 +251,7 @@ priv fn new_ail_state() -> AilState {
         unb_fury: 0.0,
         freeze_buildup: 0.0,
         freeze_count: 0i32,
+        refreeze: Hardened {},
         ss_freezes: 0i32,
         last_freeze_t: -100.0,
         freeze_start_t: -100.0,
@@ -997,11 +999,7 @@ priv fn apply_hit_group_state(
 
     // 1. Freeze buildup
     if (f & FLAG_CAN_FREEZE) != 0i32 && ev.t >= st.freeze_until_t && per_cold > 0.0 {
-        if ev.t - st.last_freeze_t > 30.0 {
-            st.freeze_count = 0i32
-        }
-        let diminish = std.f64.min(std.f64.pow(1.5, st.freeze_count.to_f64()), 4.0)
-        let eff_th = std.f64.floor(cfg.poise_threshold * (cfg.boss_poise_mult * diminish))
+        let eff_th = std.f64.floor(cfg.poise_threshold * cfg.boss_poise_mult) * st.refreeze.threshold(ev.t)
         let step_frac = if eff_th > 0.0 {
             FREEZE_DMG_SCALE * (per_cold * n_h) * eff_fbm / eff_th
         } else {
@@ -1012,6 +1010,7 @@ priv fn apply_hit_group_state(
             if st.freeze_buildup >= 1.0 {
                 st.freeze_buildup = 0.0
                 st.freeze_count = st.freeze_count + 1i32
+                st.refreeze.add(ev.t + FREEZE_HARDER_S)
                 if in_steady {
                     st.ss_freezes = st.ss_freezes + 1i32
                 }
@@ -1204,6 +1203,7 @@ priv fn clear_target_ailments_state(mut st: AilState, t: f64) {
     st.flam_events.clear()
     st.freeze_buildup = 0.0
     st.freeze_count = 0i32
+    st.refreeze = Hardened {}
     st.last_freeze_t = -100.0
     st.freeze_start_t = -100.0
     st.frozen_by_player = false

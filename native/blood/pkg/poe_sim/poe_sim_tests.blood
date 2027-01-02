@@ -3988,7 +3988,7 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
     assert out_hs_hi.stun_buildup_override > 0.0
     assert std.f64.abs(out_hs_hi.stun_buildup_mult - 1.0) < 1e-9
     let hs_tl_inc = tl_cfg_w20b.clone()
-    hs_tl_inc.heavy_stun_threshold = 500.0
+    hs_tl_inc.heavy_stun_threshold = 500.0 * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
     hs_tl_inc.heavy_stun_dur_s = 3.0
     let st_hs_inc = sebbuild.poe_sim_timeline.TimelineState.new(hs_tl_inc.clone())
     assert !sebbuild.poe_sim_timeline.apply_heavy_stun_buildup(mut st_hs_inc, hs_tl_inc.clone(), 0.0, 200.0)
@@ -4455,7 +4455,7 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         assert !out_st2.heavy_stun_proc
         assert out_st2.stun_buildup_mult > out_st1.stun_buildup_mult * 1.99
         let hs_eng_cfg = tl_cfg_w21b.clone()
-        hs_eng_cfg.heavy_stun_threshold = 1000.0
+        hs_eng_cfg.heavy_stun_threshold = 1000.0 * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
         hs_eng_cfg.heavy_stun_dur_s = 3.0
         let st_e1 = sebbuild.poe_sim_timeline.TimelineState.new(hs_eng_cfg.clone())
         let st_e2 = sebbuild.poe_sim_timeline.TimelineState.new(hs_eng_cfg.clone())

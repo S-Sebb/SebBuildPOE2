@@ -349,6 +349,7 @@ pub fn notify_heavy_stun_at(mut st: TimelineState, t: f64, dur_s: f64) {
     st.util.weakness_immune = false
     st.enemy_stun_buildup = 0.0
     st.heavy_stun_count = st.heavy_stun_count + 1i32
+    st.stun_hardened.add(t + sebbuild.combat_sim.HEAVY_STUN_HARDER_S)
     let d: f64 = if dur_s > 0.0 { dur_s } else { 3.0 }
     st.enemy_heavy_stun_until = std.f64.max(st.enemy_heavy_stun_until, t + d)
     leave_sand_disk(mut st, t)
@@ -376,8 +377,8 @@ pub fn apply_heavy_stun_buildup(
     if thresh <= 0.0 {
         return false
     }
-    st.enemy_stun_buildup = st.enemy_stun_buildup + gain
-    if st.enemy_stun_buildup >= thresh - 1e-9 {
+    st.enemy_stun_buildup += gain / st.stun_hardened.threshold(t)
+    if st.enemy_stun_buildup * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE >= thresh - 1e-9 {
         let dur_s: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
         notify_heavy_stun_at(mut st, t, dur_s)
         if cfg.heavy_stun_immunity_s > 0.0 {

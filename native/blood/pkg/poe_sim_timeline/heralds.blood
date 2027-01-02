@@ -1169,6 +1169,9 @@ fn apply_heralds_from_query(
     st.enemy_heavy_stun_until = -1.0
     st.enemy_heavy_stun_immune_until = -1.0
     st.enemy_stun_buildup = 0.0
+    st.stun_hardened = sebbuild.combat_sim.Hardened {}
+    st.electrocute_hardened = sebbuild.combat_sim.Hardened {}
+    st.pin_hardened = sebbuild.combat_sim.Hardened {}
     st.heavy_stun_count = 0i32
     st.stuns_bladed = 0i32
     st.enemy_frozen_until = -1.0
