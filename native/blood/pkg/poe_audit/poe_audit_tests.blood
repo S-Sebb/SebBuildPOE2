@@ -1441,8 +1441,8 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
         let sw_opt: Option<sebbuild.poe_sim.WorldContext> = .None
         let sw_tried = false
         let s6_sp = sebbuild.poe_specs.find_stage_by_num(ch_spec, 6i32)
-        let unused_cnt = compute_unused_gem_links(st_unlinked, ch_spec, s6_sp, res, mut sw_opt, mut sw_tried)
-        assert unused_cnt >= 1i32
+        let unused_cnt = compute_unused_gem_links(st_unlinked, ch_spec, s6_sp, res, mut sw_opt, mut sw_tried).len()
+        assert unused_cnt >= 1u64
 
         // 9. allow_unverified_pob_ehp == false fails closed with POB_EHP_UNVERIFIED on endgame stage lacking live PoB2 EHP
         let ma_no_ehp = ma_loaded.results.clone()

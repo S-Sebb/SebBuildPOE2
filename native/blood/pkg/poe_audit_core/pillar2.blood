@@ -227,14 +227,14 @@ pub fn audit_pillar_2_optimality(
     }
 
     // 2.4 Unused gem links
-    if ctx.unused_gem_links > 0i32 {
+    if !ctx.unused_gem_links.is_empty() {
         push_finding(
             mut findings,
             2i32,
             .High,
             sname,
             "UNUSED_GEM_LINK",
-            "Found ${ctx.unused_gem_links} unused active gem link(s) with strictly improving legal support",
+            "An open gem link has a legal support that improves the build: ${std.text.join(ctx.unused_gem_links, ", ")}",
         )
     }
 

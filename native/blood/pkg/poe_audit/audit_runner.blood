@@ -4312,14 +4312,14 @@ fn compute_unused_gem_links(
     res: AuditResources,
     mut sim_world_opt: Option<sebbuild.poe_sim.WorldContext>,
     mut sim_world_tried: bool,
-) -> i32 needs { std.tasks.Tasks, std.sys.Fs } {
-    if !res.has_gems { return 0i32 }
+) -> Vec<str> needs { std.tasks.Tasks, std.sys.Fs } {
+    if !res.has_gems { return [] }
     let sp = match sp_opt {
         .Some(s) => s,
-        .None => return 0i32,
+        .None => return [],
     }
     let max_sups = if sp.max_links > 1i32 { sp.max_links - 1i32 } else { 0i32 }
-    if max_sups <= 0i32 { return 0i32 }
+    if max_sups <= 0i32 { return [] }
 
     // First collect structurally legal candidate supports for every under-linked core skill.
     let skill_cands = Vec.new<(u64, Vec<str>)>()
@@ -4368,17 +4368,17 @@ fn compute_unused_gem_links(
             .None => {},
         }
     }
-    if skill_cands.is_empty() { return 0i32 }
+    if skill_cands.is_empty() { return [] }
 
     // Audit C #18: evaluate each candidate support addition via actual poe_sim.evaluate_build_state.
     // Count a link as unused ONLY when a candidate is strictly legal AND strictly improves objective.
     match res.sim_world {
-        .Some(world) => count_unused_gem_links_with_world(world, spec, sp, st, skill_cands.view_of()),
+        .Some(world) => unused_gem_links_with_world(world, spec, sp, st, skill_cands.view_of()),
         .None => {
             try_load_sim_world_once(res.repo_root, mut sim_world_opt, mut sim_world_tried)
             match sim_world_opt {
-                .Some(world) => count_unused_gem_links_with_world(world, spec, sp, st, skill_cands.view_of()),
-                .None => 0i32,
+                .Some(world) => unused_gem_links_with_world(world, spec, sp, st, skill_cands.view_of()),
+                .None => [],
             }
         },
     }
@@ -4427,13 +4427,14 @@ priv fn lasting_objective(
     if r.legal { .Some(r.objective) } else { .None }
 }
 
-priv fn count_unused_gem_links_with_world(
+// "skill + support" for each open link, with the first support found that helps.
+priv fn unused_gem_links_with_world(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     sp: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
     skill_cands: [(u64, Vec<str>)],
-) -> i32 needs { std.tasks.Tasks } {
+) -> Vec<str> needs { std.tasks.Tasks } {
     let base_res = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, st)
     // Compare legal endgame finalists on the same layouts as selection. A link
     // can change pack timing enough to reverse the short score in either direction.
@@ -4444,7 +4445,7 @@ priv fn count_unused_gem_links_with_world(
     let measured = !sp.is_campaign() && baseline.legal
     let objective = if measured { baseline.objective } else { base_res.objective }
     let lasting = lasting_bar(world, spec, sp, st, base_res)
-    let unused = 0i32
+    let unused = Vec.new<str>()
     for (sk_idx, cands) in skill_cands {
         // Each probe starts from the original loadout. Bound temporary state
         // and stop at the first batch containing a legal improvement. Any one
@@ -4465,25 +4466,25 @@ priv fn count_unused_gem_links_with_world(
                 indices.push(next)
                 next = next + stride
             }
-            let results = std.tasks.par_map<u64, bool>(indices.view_of(), |first| {
+            let results = std.tasks.par_map<u64, Option<u64>>(indices.view_of(), |first| {
                 let memo = sebbuild.poe_sim.TimelineMemo { capacity: 48u64 }
                 for i in first..std.num.min(first + stride, end) {
                     let trial = st.clone()
                     trial.skills[sk_idx].supports.push(cands[i].clone())
                     if measured {
-                        if sebbuild.poe_sim.beats_finalist(world, spec, sp, trial, objective + 1e-6, mut memo) { return true }
+                        if sebbuild.poe_sim.beats_finalist(world, spec, sp, trial, objective + 1e-6, mut memo) { return .Some(i) }
                         continue
                     }
                     let r = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, trial)
                     if !r.legal || r.objective <= objective + 1e-6 { continue }
-                    let .Some(bar) = lasting else { return true }
-                    if (lasting_objective(world, spec, sp, trial, r) ?? bar) > bar + 1e-6 { return true }
+                    let .Some(bar) = lasting else { return .Some(i) }
+                    if (lasting_objective(world, spec, sp, trial, r) ?? bar) > bar + 1e-6 { return .Some(i) }
                 }
-                false
+                .None
             })
-            let improved = results.contains(true)
-            if improved {
-                unused = unused + 1i32
+            let found = for r in results { if r is .Some(i) { break r } } else { .None }
+            if found is .Some(i) {
+                unused.push("${st.skills[sk_idx].name} + ${cands[i]}")
                 break
             }
             start = end
