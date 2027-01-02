@@ -853,17 +853,30 @@ pub fn repair_whole_build_budget(
                 }
                 if it.rarity != .Unique && sebbuild.poe_economy.runeforging_cost_div(econ_db, it.base_name) > small {
                     let cur_base_opt = item_db.find_base(it.base_name)
-                    let stripped = if it.base_name.starts_with("Runemastered ") {
-                        it.base_name[13u64..it.base_name.len()]
-                    } else if it.base_name.starts_with("Runeforged ") {
-                        it.base_name[11u64..it.base_name.len()]
+                    let cur_base_def: Option<sebbuild.poe_types.BaseItemDef> = match cur_base_opt {
+                        .Some(cid) => item_db.get_base(cid),
+                        .None => .None,
+                    }
+                    let nk = sebbuild.poe_types.norm_key(it.base_name)
+                    let stripped = if nk.starts_with("runemastered ") {
+                        nk[13u64..nk.len()]
+                    } else if nk.starts_with("runeforged ") {
+                        nk[11u64..nk.len()]
                     } else { "" }
                     let picked_base: Option<str> = if stripped.len() > 0u64 {
                         match item_db.find_base(stripped) {
                             .Some(bid) => {
                                 if !item_db.hidden_base(bid) {
                                     match item_db.get_base(bid) {
-                                        .Some(b) => if b.req_lv <= stage.char_lv && sebbuild.poe_economy.runeforging_cost_div(econ_db, b.base_name) <= 0.0 { .Some(b.base_name.clone()) } else { .None },
+                                        .Some(b) => {
+                                            let attrs_ok = match cur_base_def {
+                                                .Some(cb) => b.req_str <= cb.req_str && b.req_dex <= cb.req_dex && b.req_int <= cb.req_int,
+                                                .None => true,
+                                            }
+                                            if attrs_ok && b.req_lv <= stage.char_lv && sebbuild.poe_economy.runeforging_cost_div(econ_db, b.base_name) <= 0.0 {
+                                                .Some(b.base_name.clone())
+                                            } else { .None }
+                                        },
                                         .None => .None,
                                     }
                                 } else { .None }
@@ -874,26 +887,21 @@ pub fn repair_whole_build_budget(
                     let fallback_base: Option<str> = match picked_base {
                         .Some(nm) => .Some(nm),
                         .None => {
-                            match cur_base_opt {
-                                .Some(cid) => {
-                                    match item_db.get_base(cid) {
-                                        .Some(cb) => {
-                                            let best_nm = ""
-                                            let best_lv = -1i32
-                                            for bi in 0u64..item_db.bases.len() {
-                                                let b = item_db.bases[bi]
-                                                if item_db.hidden_base(b.id) || b.item_class != cb.item_class { continue }
-                                                if b.req_lv > stage.char_lv || b.req_str > cb.req_str || b.req_dex > cb.req_dex || b.req_int > cb.req_int { continue }
-                                                if sebbuild.poe_economy.runeforging_cost_div(econ_db, b.base_name) > 0.0 { continue }
-                                                if b.req_lv > best_lv {
-                                                    best_lv = b.req_lv
-                                                    best_nm = b.base_name.clone()
-                                                }
-                                            }
-                                            if best_nm.len() > 0u64 { .Some(best_nm) } else { .None }
-                                        },
-                                        .None => .None,
+                            match cur_base_def {
+                                .Some(cb) => {
+                                    let best_nm = ""
+                                    let best_lv = -1i32
+                                    for bi in 0u64..item_db.bases.len() {
+                                        let b = item_db.bases[bi]
+                                        if item_db.hidden_base(b.id) || b.item_class != cb.item_class { continue }
+                                        if b.req_lv > stage.char_lv || b.req_str > cb.req_str || b.req_dex > cb.req_dex || b.req_int > cb.req_int { continue }
+                                        if sebbuild.poe_economy.runeforging_cost_div(econ_db, b.base_name) > 0.0 { continue }
+                                        if b.req_lv > best_lv {
+                                            best_lv = b.req_lv
+                                            best_nm = b.base_name.clone()
+                                        }
                                     }
+                                    if best_nm.len() > 0u64 { .Some(best_nm) } else { .None }
                                 },
                                 .None => .None,
                             }
