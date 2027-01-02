@@ -2557,13 +2557,16 @@ pub fn simulate_timeline_with_ctx<C>(
                 // as walked distance. Infernal_Step.txt:46-54 grants distinct strikes.
                 let strikes = if consumed_fc > 0i32 { charge_strikes } else { per_use_nh }
                 let crossed = false
+                let group = st.packs_killed / cfg.replay.size()
                 for j in 0i32..strikes {
                     // Each strike teleports to any enemy of this pack in its zone.
                     if st.packs_killed % cfg.replay.size() != 0i32
                         && in_strike_zone(st, cfg, st.packs_killed - packs_before_step) { st.pack_travel_s = 0.0 }
-                    if st.pack_travel_s > 0.0 {
+                    // The zone can span the whole gap, which then takes no walk but is still crossed.
+                    if st.pack_travel_s > 0.0 || st.packs_killed / cfg.replay.size() != group {
                         if consumed_fc == 0i32 || crossed || !eviscerate_reaches_next(live_replay(st, cfg, t), st.packs_killed - packs_before_step) { break }
                         crossed = true
+                        group = st.packs_killed / cfg.replay.size()
                         st.pack_travel_s = 0.0
                     }
                     let dmg = if consumed_fc > 0i32 {

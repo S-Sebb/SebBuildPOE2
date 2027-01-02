@@ -7745,6 +7745,15 @@ test "Eviscerate extends only into the reachable adjacent pack using actual targ
     cfg.replay.radius_scale = 0.8
     let isolated = simulate_timeline(cfg, hit_eviscerate)
     assert isolated.packs_killed == 10i32
+    // The zone spans the whole 3.5 m between groups of a wave, which is still a crossing.
+    // Splash kills faster than planned and leaves strikes over for another group.
+    cfg.strike_splash = true
+    cfg.replay.radius_scale = 1.5
+    cfg.replay.layout = .Runic
+    let wave = simulate_timeline(cfg, hit_eviscerate)
+    assert wave.packs_killed > 10i32 && wave.packs_killed <= 20i32
+    cfg.replay.one_group_per_use = true
+    assert simulate_timeline(cfg, hit_eviscerate).packs_killed == 10i32
 }
 
 test "Measured explosions respect spacing, live target HP and pack boundaries" {
