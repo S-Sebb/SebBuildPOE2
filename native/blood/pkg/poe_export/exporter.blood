@@ -2789,6 +2789,12 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
     if s == "This item gains bonuses from Socketed Soul Cores as though it was also a [Random socketable equipment type]" {
         return "此物品也會視為[隨機可鑲嵌的裝備類型]，獲得已鑲嵌靈魂核心的加成"
     }
+    // https://poe2db.tw/tw/Atziris_Splendour
+    let also = "This item gains bonuses from Socketed Soul Cores as though it was also "
+    if s.starts_with(also) {
+        let kind = match s[also.len()..s.len()] { "a Helmet" => "頭盔", "Gloves" => "手套", "Boots" => "鞋子", "a Shield" => "盾牌", _ => "" }
+        if !kind.is_empty() { return "此物品同時獲得鑲嵌的靈魂核心鑲嵌於${kind}的效果" }
+    }
     if s == "- 1.5 seconds to Minion Revival timer when you cast Bunkerbuster" {
         return "施放突圍時，召喚物的復活倒數時間縮短 1.5 秒"
     }
