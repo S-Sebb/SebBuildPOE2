@@ -632,6 +632,7 @@ fn write_stage_spec_into(mut out: std.bytes.Bytes, sp: sebbuild.poe_types.StageS
     write_json_kv_sep(mut out, "budget_cap_div", false); write_json_opt_f64(mut out, sp.budget_cap_div)
     write_json_kv_sep(mut out, "require_ele_res_cap", false); write_json_bool(mut out, sp.require_ele_res_cap)
     write_json_kv_sep(mut out, "min_pob_ehp", false); write_json_f64(mut out, sp.min_pob_ehp)
+    write_json_kv_sep(mut out, "min_phys_hit", false); write_json_f64(mut out, sp.min_phys_hit)
     write_json_kv_sep(mut out, "max_respec_from_prev", false); write_json_opt_i32(mut out, sp.max_respec_from_prev)
     write_json_kv_sep(mut out, "target_pob_ehp", false); write_json_opt_f64(mut out, sp.target_pob_ehp)
     write_json_kv_sep(mut out, "min_fun_criteria", false); write_json_i32(mut out, sp.min_fun_criteria)
@@ -674,6 +675,7 @@ fn parse_stage_spec(c: std.json.Cursor) -> sebbuild.poe_types.StageSpec fails { 
         budget_cap_div: bcap,
         require_ele_res_cap: opt_bool_or(c, "require_ele_res_cap", false)?,
         min_pob_ehp: opt_f64_or(c, "min_pob_ehp", 0.0)?,
+        min_phys_hit: opt_f64_or(c, "min_phys_hit", 0.0)?,
         max_respec_from_prev: mres,
         target_pob_ehp: tehp,
         min_fun_criteria: opt_i32_or(c, "min_fun_criteria", 0i32)?,
@@ -2014,6 +2016,7 @@ fn parse_sim_summary(
         sim_ehp_ws1: sim_ehp_ws1,
         sim_ehp_ws2: sim_ehp_ws2,
         sim_ehp_min: ehp_min,
+        phys_hit: opt_f64_or(c, "phys_max_hit", 0.0)?,
         move_speed_pct: move_speed_pct,
         item_rarity_pct: item_rarity_pct,
         spirit_total: agg_spirit_total,
@@ -2136,6 +2139,9 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     }
     if s.sim_ehp_ws2 > 0.0 {
         write_json_kv_sep(mut out, "sim_ehp_ws2", false); write_json_f64(mut out, s.sim_ehp_ws2)
+    }
+    if s.phys_hit > 0.0 {
+        write_json_kv_sep(mut out, "phys_max_hit", false); write_json_f64(mut out, s.phys_hit)
     }
     write_json_kv_sep(mut out, "boss_dps", false); write_json_f64(mut out, s.boss_dps)
     write_json_kv_sep(mut out, "clear_dps", false); write_json_f64(mut out, s.clear_dps)

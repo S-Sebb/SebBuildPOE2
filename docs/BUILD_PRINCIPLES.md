@@ -27,6 +27,7 @@ These are the only project limits on top of the game's own rules. Do not add ano
 | Rare items | Plain up to Mid: few mods, middling rolls, and weapons with only added damage and increased Physical Damage. Late: up to `5` mods, none top-tier. Chase: open, with up to `2` top-tier mods per item. |
 | Lineage supports | From Early on, when the budget allows. Level `21` gems only at Chase. |
 | Minimum EHP | Early `6,000`, Mid `9,000`, Late `15,000`, Chase `20,000`. |
+| Largest Physical hit | Checked next to EHP, because EHP also counts avoided hits (owner, 2027-01-02). Both weapon sets survive at least `2,000` at Early, `2,500` at Mid, `4,500` at Late and `6,500` at Chase. No minimum in the acts. |
 | Elemental resistance | No target up to Mid: resistance counts only through the EHP it gives. At Late and Chase every element reaches its `75%` cap. |
 | Worst second | When costs, drains or damage to itself lower the pools for a moment, EHP stays at or above half of the stage minimum. The acts use a fixed value per act. |
 | Chaos resistance | At least `30%` at Late and `50%` at Chase. No minimum with `Chaos Inoculation`. |

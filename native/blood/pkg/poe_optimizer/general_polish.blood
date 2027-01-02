@@ -509,7 +509,7 @@ priv fn score_polish_trial(
         one.legality_errors = [e.clone()]
         if (sebbuild.poe_opt_repairs.violation_category_mask(one, false) & ~102u32) != 0u32 { break true }
     } else { false }
-    s.other = unknown || r.sim_ehp_min < floor.ehp || r.boss_dps < floor.boss || r.clear_dps < floor.clear || (stage.meets_ehp_floor(base.sim_ehp_min) && !stage.meets_ehp_floor(r.sim_ehp_min))
+    s.other = unknown || r.survival() < floor.ehp || r.boss_dps < floor.boss || r.clear_dps < floor.clear || (stage.meets_ehp_floor(base.survival()) && !stage.meets_ehp_floor(r.survival()))
         || (base.item_rarity_pct >= stage.min_item_rarity - 0.5 && r.item_rarity_pct < stage.min_item_rarity - 0.5)
         || r.fun_criteria_met < floor.fun
     s
@@ -519,7 +519,7 @@ priv fn polish_keeps(
     stage: sebbuild.poe_types.StageSpec, cur: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
     floor: PolishFloor, t: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
 ) -> bool {
-    discrete_keep_gates(stage, cur, base, t, r) && r.sim_ehp_min >= floor.ehp - 1e-6
+    discrete_keep_gates(stage, cur, base, t, r) && r.survival() >= floor.ehp - 1e-6
         && min_ele_res_for_sim(r) >= floor.ele - 1e-4 && r.fun_criteria_met >= floor.fun
         && r.boss_dps >= floor.boss && r.clear_dps >= floor.clear
 }

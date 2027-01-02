@@ -315,6 +315,7 @@ pub fn run_sim_command_ex(
             push_f64_or_zero(mut w, "sim_ehp_ws1", sim.sim_ehp_ws1)
             push_f64_or_zero(mut w, "sim_ehp_ws2", sim.sim_ehp_ws2)
             push_f64_or_zero(mut w, "sim_ehp_min", sim.sim_ehp_min)
+            push_f64_or_zero(mut w, "phys_hit", sim.phys_hit)
             push_f64_or_zero(mut w, "fight_ehp_ws1", sim.fight_ehp[0])
             push_f64_or_zero(mut w, "fight_ehp_ws2", sim.fight_ehp[1])
             w.key("charm_uses")

@@ -493,9 +493,9 @@ pub fn NicheArchive.ranked_entries(a: NicheArchive, limit: u64) -> Vec<EliteEntr
             .Less
         } else if x.objective < y.objective {
             .Greater
-        } else if x.sim.sim_ehp_min > y.sim.sim_ehp_min {
+        } else if x.sim.survival() > y.sim.survival() {
             .Less
-        } else if x.sim.sim_ehp_min < y.sim.sim_ehp_min {
+        } else if x.sim.survival() < y.sim.survival() {
             .Greater
         } else if x.sim.boss_dps > y.sim.boss_dps {
             .Less
@@ -636,12 +636,12 @@ pub fn compute_repairable_bridge_deficit(
             phi = phi + iir_def / 15.0
         }
     }
-    if stage.min_pob_ehp > 0.0 && !sebbuild.poe_types.StageSpec.meets_ehp_floor(stage, sim.sim_ehp_min) {
-        if !std.f64.is_finite(sim.sim_ehp_min) {
+    if stage.min_pob_ehp > 0.0 && !sebbuild.poe_types.StageSpec.meets_ehp_floor(stage, sim.survival()) {
+        if !std.f64.is_finite(sim.survival()) {
             return BridgeDeficitResult { repairable_only: false, phi: std.f64.INFINITY }
         }
         let ehp_denom: f64 = max_f64(1000.0, 0.25 * stage.min_pob_ehp)
-        phi = phi + max_f64(0.001, (stage.min_pob_ehp - sim.sim_ehp_min) / ehp_denom)
+        phi = phi + max_f64(0.001, (stage.min_pob_ehp - sim.survival()) / ehp_denom)
     }
     if has_mana_unsust {
         phi = phi + 1.0

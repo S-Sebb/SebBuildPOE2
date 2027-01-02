@@ -10,7 +10,7 @@ pub struct WorthScale {
 // Where the stage asks for EHP, its price follows the distance to the floor.
 pub fn worth_scale(br: sebbuild.poe_types.SimResult, curve: Option<sebbuild.poe_types.EhpCurve>) -> WorthScale {
     match curve {
-        .Some(c) => WorthScale { pool: 0.0, ehp: c.price(br.sim_ehp_min) },
+        .Some(c) => WorthScale { pool: 0.0, ehp: c.price(br.survival()) },
         .None => WorthScale { pool: 0.25, ehp: 0.10 },
     }
 }
@@ -36,7 +36,7 @@ pub fn probe_stat_worth(
         + UNIFIED_CLEAR_WEIGHT * log_delta(rp.clear_dps, br.clear_dps)
         + UNIFIED_EXPEDITION_CLEAR_WEIGHT * log_delta(rp.exp_clear_dps, br.exp_clear_dps)
         + scale.pool * log_delta(rp.effective_pool, br.effective_pool)
-        + scale.ehp * log_delta(rp.sim_ehp_min, br.sim_ehp_min)
+        + scale.ehp * log_delta(rp.survival(), br.survival())
         + 0.30 * d_mana
     ) / delta
 }

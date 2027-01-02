@@ -208,7 +208,7 @@ pub fn stage_gates_met(
     if !state_meets_chaos_res_floor(st, r, stage) {
         return false
     }
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(r.sim_ehp_min) {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(r.survival()) {
         return false
     }
     if stage.min_item_rarity > 0.0 && r.item_rarity_pct < stage.min_item_rarity - 0.5 {
@@ -279,10 +279,10 @@ priv fn feasibility_order(
         if std.f64.abs(c-b) > 1e-4 { return .Some(c > b) }
     }
     if stage.min_pob_ehp > 0.0 {
-        let c = stage.meets_ehp_floor(cand.sim_ehp_min)
-        let b = stage.meets_ehp_floor(best.sim_ehp_min)
+        let c = stage.meets_ehp_floor(cand.survival())
+        let b = stage.meets_ehp_floor(best.survival())
         if c != b { return .Some(c) }
-        if !c && std.f64.abs(cand.sim_ehp_min - best.sim_ehp_min) > 1e-4 { return .Some(cand.sim_ehp_min > best.sim_ehp_min) }
+        if !c && std.f64.abs(cand.survival() - best.survival()) > 1e-4 { return .Some(cand.survival() > best.survival()) }
     }
     let cm = std.num.min(stage.min_fun_criteria, cand.fun_criteria_met)
     let bm = std.num.min(stage.min_fun_criteria, best.fun_criteria_met)
@@ -328,7 +328,7 @@ priv fn state_feasibility_order(
             if !meets { return .Some(false) }
             if stage.min_item_rarity > 0.0 && best.item_rarity_pct >= stage.min_item_rarity - 0.5
                 && cand.item_rarity_pct < stage.min_item_rarity - 0.5 { return .Some(false) }
-            if stage.meets_ehp_floor(best.sim_ehp_min) && !stage.meets_ehp_floor(cand.sim_ehp_min) { return .Some(false) }
+            if stage.meets_ehp_floor(best.survival()) && !stage.meets_ehp_floor(cand.survival()) { return .Some(false) }
             if state_meets_chaos_res_floor(best_st, best, stage) && !state_meets_chaos_res_floor(cand_st, cand, stage) { return .Some(false) }
             return .Some(cand.fun_criteria_met >= std.num.min(best.fun_criteria_met, stage.min_fun_criteria) && mana_sustainable(cand) && (!damage_qualified(stage, best) || damage_qualified(stage, cand)))
         }
@@ -3784,7 +3784,7 @@ pub fn eval_metrics_from_sim(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_tr
         clear: if r.clear_dps > 1.0 { r.clear_dps } else { 1.0 },
         exp_clear: if r.exp_clear_dps > 1.0 { r.exp_clear_dps } else { 1.0 },
         pool: if r.effective_pool > 1.0 { r.effective_pool } else { 1.0 },
-        ehp: if r.sim_ehp_min > 1.0 { r.sim_ehp_min } else { 1.0 },
+        ehp: if r.survival() > 1.0 { r.survival() } else { 1.0 },
         // The Python tree Jacobian weights each scenario's remaining
         // mana fraction by 0.5. A constant here erased all mana sensitivity.
         mana: 0.005 * (r.boss_timeline.min_mana_pct + r.clear_timeline.min_mana_pct

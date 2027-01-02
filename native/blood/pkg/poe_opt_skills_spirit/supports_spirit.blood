@@ -2751,7 +2751,7 @@ pub fn optimize_spirit_and_persistent_supports(
             }
             let r_c = eval_fn(clone_build_state(cand))
             let same_leg = r_c.legal == best_res.legal && r_c.legality_errors.len() <= best_res.legality_errors.len()
-            let keeps_ehp = r_c.sim_ehp_min >= best_res.sim_ehp_min - 1.0
+            let keeps_ehp = r_c.survival() >= best_res.survival() - 1.0
             let better = (r_c.legal && !best_res.legal)
                 || r_c.legality_errors.len() < best_res.legality_errors.len()
                 || (same_leg && keeps_ehp && r_c.objective >= best_res.objective - 1e-6 && r_c.fun_criteria_met >= best_res.fun_criteria_met)

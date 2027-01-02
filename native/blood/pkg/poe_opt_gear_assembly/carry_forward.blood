@@ -11,7 +11,7 @@ pub fn soft_target_ehp_bonus(res: sebbuild.poe_types.SimResult, stage: sebbuild.
         .None => 0.0,
         .Some(tgt) => {
             if tgt <= 0.0 { return 0.0 }
-            let eff_ehp: f64 = if res.sim_ehp_min > 500.0 { res.sim_ehp_min } else { 500.0 }
+            let eff_ehp: f64 = if res.survival() > 500.0 { res.survival() } else { 500.0 }
             let ratio: f64 = eff_ehp / tgt
             let lg: f64 = std.f64.ln(ratio)
             if lg < 0.0 { 0.12 * lg } else { 0.0 }
@@ -56,7 +56,7 @@ pub fn free_search_score(
     ehp_bonus_weight: f64,
     rarity_weight: f64,
 ) -> f64 {
-    let ehp_floor: f64 = if res.sim_ehp_min > 500.0 { res.sim_ehp_min } else { 500.0 }
+    let ehp_floor: f64 = if res.survival() > 500.0 { res.survival() } else { 500.0 }
     let ehp_b: f64 = if ehp_bonus_weight > 0.0 { ehp_bonus_weight * std.f64.ln(ehp_floor) } else { 0.0 }
     let soft_ehp: f64 = soft_target_ehp_bonus(res, stage)
     let missing_fun: i32 = if stage.min_fun_criteria > res.fun_criteria_met {
@@ -119,6 +119,8 @@ fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimRe
         sim_ehp_ws1: r.sim_ehp_ws1,
         sim_ehp_ws2: r.sim_ehp_ws2,
         sim_ehp_min: r.sim_ehp_min,
+        phys_hit: r.phys_hit,
+        hit_cap: r.hit_cap,
         move_speed_pct: r.move_speed_pct,
         item_rarity_pct: r.item_rarity_pct,
         spirit_total: r.spirit_total,

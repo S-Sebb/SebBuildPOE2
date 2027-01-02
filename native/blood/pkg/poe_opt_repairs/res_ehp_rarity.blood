@@ -681,7 +681,7 @@ pub fn repair_ehp_floor(
     rebuild_rare_fn: |sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem, u16, [str]| -> Option<sebbuild.poe_types.LiteralItem> from {},
     rare_ehp_fn: |sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem, bool| -> Option<sebbuild.poe_types.LiteralItem> from {},
 ) -> RepairOutcome {
-    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(sim_res.sim_ehp_min) {
+    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(sim_res.survival()) {
         return RepairOutcome {
             state: clone_build_state(state),
             sim: clone_sim_result(sim_res),
@@ -713,7 +713,7 @@ pub fn repair_ehp_floor(
                 item_db, econ_db, cur_st, cur_sim, stage, rcfg, pinned_mask, flux_suffix_pool, eval_fn, rebuild_rare_fn
             )
             evals = evals + rr.evals
-            if rr.changed && rr.sim.sim_ehp_min > cur_sim.sim_ehp_min + RES_EPS &&
+            if rr.changed && rr.sim.survival() > cur_sim.survival() + RES_EPS &&
                count_non_matching_viols(rr.sim, "ehp") <= count_non_matching_viols(cur_sim, "ehp") &&
                non_matching_viols_subset(rr.sim, cur_sim, "ehp") {
                 cur_st = rr.state
@@ -723,7 +723,7 @@ pub fn repair_ehp_floor(
         }
     }
 
-    if stage.meets_ehp_floor(cur_sim.sim_ehp_min) {
+    if stage.meets_ehp_floor(cur_sim.survival()) {
         return RepairOutcome { state: cur_st, sim: cur_sim, changed: changed, evals: evals }
     }
 
@@ -732,10 +732,10 @@ pub fn repair_ehp_floor(
         .Body, .Offhand1, .Helmet, .Boots, .Gloves, .Belt, .Amulet, .Ring1, .Ring2,
     ]
     for _pass in 0i32..2i32 {
-        if stage.meets_ehp_floor(cur_sim.sim_ehp_min) { break }
-        let prev_ehp: f64 = cur_sim.sim_ehp_min
+        if stage.meets_ehp_floor(cur_sim.survival()) { break }
+        let prev_ehp: f64 = cur_sim.survival()
         for sl in ehp_slots {
-            if stage.meets_ehp_floor(cur_sim.sim_ehp_min) { break }
+            if stage.meets_ehp_floor(cur_sim.survival()) { break }
             if is_slot_pinned(pinned_mask, sl) { continue }
             let .Some(cur_it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
             let elig = cur_it.rarity == .Rare || (cur_it.rarity == .Unique && !is_protected_flagship_unique(cur_it.name))
@@ -756,30 +756,30 @@ pub fn repair_ehp_floor(
             if min_iir > 0.0 && cur_sim.item_rarity_pct >= min_iir - RES_EPS && r_c.item_rarity_pct < min_iir - RES_EPS {
                 continue
             }
-            let accept = (r_c.legal && !cur_sim.legal) || (r_c.sim_ehp_min > cur_sim.sim_ehp_min + RES_EPS)
+            let accept = (r_c.legal && !cur_sim.legal) || (r_c.survival() > cur_sim.survival() + RES_EPS)
             if accept {
                 cur_st = trial
                 cur_sim = r_c
                 changed = true
             }
         }
-        if cur_sim.sim_ehp_min <= prev_ehp + RES_EPS { break }
+        if cur_sim.survival() <= prev_ehp + RES_EPS { break }
     }
 
-    if stage.meets_ehp_floor(cur_sim.sim_ehp_min) {
+    if stage.meets_ehp_floor(cur_sim.survival()) {
         return RepairOutcome { state: cur_st, sim: cur_sim, changed: changed, evals: evals }
     }
 
     // Step 2b: Data-driven defensive socketables from ItemDatabase on non-res/non-MS sockets.
     let arm_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Body, .Helmet, .Boots, .Gloves]
     for sl in arm_slots {
-        if stage.meets_ehp_floor(cur_sim.sim_ehp_min) { break }
+        if stage.meets_ehp_floor(cur_sim.survival()) { break }
         if is_slot_pinned(pinned_mask, sl) { continue }
         let .Some(it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
         if it.rarity != .Rare || it.augments.len() == 0u64 { continue }
         let def_cands = discover_defensive_socketables(item_db, it, stage.char_lv, 6u64)
         for tgt_aug in def_cands {
-            if stage.meets_ehp_floor(cur_sim.sim_ehp_min) { break }
+            if stage.meets_ehp_floor(cur_sim.survival()) { break }
             let it_c = sebbuild.poe_gear_synth.clone_literal_item(it)
             let sl_chg = false
             for ai in 0u64..it_c.augments.len() {
@@ -808,7 +808,7 @@ pub fn repair_ehp_floor(
             evals = evals + 1i32
             let cur_ne = count_non_matching_viols(cur_sim, "ehp")
             let cand_ne = count_non_matching_viols(r_c, "ehp")
-            if cand_ne <= cur_ne && non_matching_viols_subset(r_c, cur_sim, "ehp") && ((r_c.legal && !cur_sim.legal) || r_c.sim_ehp_min > cur_sim.sim_ehp_min + RES_EPS) {
+            if cand_ne <= cur_ne && non_matching_viols_subset(r_c, cur_sim, "ehp") && ((r_c.legal && !cur_sim.legal) || r_c.survival() > cur_sim.survival() + RES_EPS) {
                 cur_st = trial
                 cur_sim = r_c
                 changed = true

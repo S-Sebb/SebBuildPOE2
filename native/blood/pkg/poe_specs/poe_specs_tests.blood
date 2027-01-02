@@ -325,3 +325,15 @@ test "build_intel rune compensation, cadence, and WS1-scoped invariants" {
     let clean_findings = diff_build_invariants(inp_clean)
     assert clean_findings.len() == 0u64
 }
+
+test "EHP alone does not pass a stage when one Physical hit is too large" {
+    let stages = default_stages()
+    let want = [0.0f64, 0.0, 0.0, 0.0, 0.0, 0.0, 2000.0, 2500.0, 4500.0, 6500.0]
+    for i in 0u64..stages.len() { assert stages[i].min_phys_hit == want[i] }
+    let late = stages[8u64]
+    assert !late.hit_as_ehp(4500.0).is_finite()
+    // Half of the hit counts like half of the EHP the stage asks for, and more hit is always better.
+    assert std.f64.abs(late.hit_as_ehp(2250.0) - 7500.0) < 1e-6
+    assert late.hit_as_ehp(2250.0) < late.hit_as_ehp(4499.0) && late.hit_as_ehp(4499.0) < late.min_pob_ehp
+    assert !stages[0u64].hit_as_ehp(1.0).is_finite()
+}

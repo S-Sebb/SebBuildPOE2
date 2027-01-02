@@ -40,7 +40,7 @@ priv fn gear_branch(
         attr, ele,
         if state_meets_chaos_res_floor(st, r, stage) { 0.0 } else { stage.min_chaos_res_pct - min_net_chaos_res_pct(r) },
         std.f64.max(0.0, stage.min_item_rarity - r.item_rarity_pct),
-        if stage.meets_ehp_floor(r.sim_ehp_min) { 0.0 } else { std.f64.max(0.0, stage.min_pob_ehp - r.sim_ehp_min) },
+        if stage.meets_ehp_floor(r.survival()) { 0.0 } else { std.f64.max(0.0, stage.min_pob_ehp - r.survival()) },
     ]
     let grants = Vec.new<str>()
     for item in st.items.view_of() {
@@ -305,7 +305,7 @@ priv fn fit_weapon_transition(
     let evals = n + m + 2u64
     if respec_exceeded_with_csr(prev, stage, trial, bundle.csr) || !stage_budget_ok(world.economy, trial, stage) { return evals }
     out.push(trial.clone())
-    if stage.meets_ehp_floor(r.sim_ehp_min) { return evals }
+    if stage.meets_ehp_floor(r.survival()) { return evals }
     // Ring implicits can close a residual life/ES gap without sacrificing
     // the fitted armour. Compare both slots and retain one complete fit.
     let fit: Option<sebbuild.poe_types.BuildState> = .None
@@ -665,9 +665,9 @@ priv fn fit_ehp_sockets(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult,
     mut out: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 {
-    if stage.is_campaign() || stage.min_pob_ehp <= 0.0 || score.sim_ehp_min >= stage.min_pob_ehp * 1.01 { return 0u64 }
+    if stage.is_campaign() || stage.min_pob_ehp <= 0.0 || score.survival() >= stage.min_pob_ehp * 1.01 { return 0u64 }
     let evals = 0u64
-    let high = score.sim_ehp_min
+    let high = score.survival()
     let cheapest = 1e30
     let strongest: Option<sebbuild.poe_types.BuildState> = .None
     let saving: Option<sebbuild.poe_types.BuildState> = .None
@@ -681,12 +681,12 @@ priv fn fit_ehp_sockets(
             if !paid { continue }
             let r = eval_state(world, spec, stage, alt)
             evals += 1u64
-            if !stage_gates_met(alt, r, stage) || r.sim_ehp_min <= score.sim_ehp_min { continue }
-            if r.sim_ehp_min > high {
-                high = r.sim_ehp_min
+            if !stage_gates_met(alt, r, stage) || r.survival() <= score.survival() { continue }
+            if r.survival() > high {
+                high = r.survival()
                 strongest = .Some(alt.clone())
             }
-            if cost < cheapest && r.sim_ehp_min >= stage.min_pob_ehp * 1.01 {
+            if cost < cheapest && r.survival() >= stage.min_pob_ehp * 1.01 {
                 cheapest = cost
                 saving = .Some(alt)
             }
@@ -799,7 +799,7 @@ priv fn fund_defensive_refit(
             let trial = fit_defensive_rolls(world, stage, t, score)
             let r = eval_state(world, spec, stage, trial)
             evals += 1u64
-            if !stage.meets_ehp_floor(r.sim_ehp_min) || r.move_speed_pct + 1e-6 < stage.min_boots_ms
+            if !stage.meets_ehp_floor(r.survival()) || r.move_speed_pct + 1e-6 < stage.min_boots_ms
                 || !state_meets_chaos_res_floor(trial, r, stage) || r.item_rarity_pct < stage.min_item_rarity - 0.5 { continue }
             if !mana_sustainable(r) {
                 evals += fit_refill_cost(world, spec, stage, trial, mut pool)
@@ -817,7 +817,7 @@ priv fn recover_defensive_frontier(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     score: sebbuild.poe_types.SimResult, work: WorkLimit, mut pool: FinalistPool,
 ) -> u64 {
-    if stage.is_campaign() || (stage.meets_ehp_floor(score.sim_ehp_min)
+    if stage.is_campaign() || (stage.meets_ehp_floor(score.survival())
         && score.move_speed_pct + 1e-6 >= stage.min_boots_ms && sebbuild.poe_opt_repairs.boots_meet_floor(st, stage)) { return 0u64 }
     let evals = 0u64
     let roots = Vec.new<sebbuild.poe_types.BuildState>()
@@ -842,7 +842,7 @@ priv fn recover_defensive_frontier(
                 }
             }
         }
-        options.push(BootFit { ehp: r.sim_ehp_min, cost, missing, speed: r.move_speed_pct })
+        options.push(BootFit { ehp: r.survival(), cost, missing, speed: r.move_speed_pct })
         viable.push(item.clone())
     }
     for i in defensive_boot_indices(options.view_of()) {
@@ -871,7 +871,7 @@ priv fn recover_defensive_frontier(
             if !stage_budget_ok(world.economy, t, stage) { continue }
             let r = eval_state(world, spec, stage, t)
             evals += 1u64
-            if !stage.meets_ehp_floor(r.sim_ehp_min) || r.move_speed_pct + 1e-6 < stage.min_boots_ms
+            if !stage.meets_ehp_floor(r.survival()) || r.move_speed_pct + 1e-6 < stage.min_boots_ms
                 || r.fun_criteria_met < stage.min_fun_criteria { continue }
             if !r.legal && compute_min_attr_margin_from_ws(world.gems, t,
                 resolve_active_ws_stats_for_state(world, spec, stage, t).view_of()) < 0i32 { continue }

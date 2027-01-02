@@ -1062,7 +1062,7 @@ fn improve_weapon_set_trees(
                 let r = eval_state(world, spec, stage, cand)
                 evals = evals + 1u64
                 if !r.legal || r.objective <= best_r.objective + 1e-5
-                    || (stage.meets_ehp_floor(res.sim_ehp_min) && !stage.meets_ehp_floor(r.sim_ehp_min))
+                    || (stage.meets_ehp_floor(res.survival()) && !stage.meets_ehp_floor(r.survival()))
                     || (state_meets_chaos_res_floor(st, res, stage) && !state_meets_chaos_res_floor(cand, r, stage))
                     || (res.fun_criteria_met >= stage.min_fun_criteria && r.fun_criteria_met < stage.min_fun_criteria)
                     || (res.item_rarity_pct >= stage.min_item_rarity - 0.5 && r.item_rarity_pct < stage.min_item_rarity - 0.5)
@@ -2435,7 +2435,7 @@ fn run_gear_and_unique_phase(
             }
             // Fast mode has one repair pass. It may not afford to undo a
             // swap that deepens an EHP shortfall to gain another floor.
-            if cfg.is_fast && !stage.meets_ehp_floor(cur_res.sim_ehp_min) && r.sim_ehp_min < cur_res.sim_ehp_min { continue }
+            if cfg.is_fast && !stage.meets_ehp_floor(cur_res.survival()) && r.survival() < cur_res.survival() { continue }
             let (cand_ok_b, _bt, _bbd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, batch_states[bi], stage)
             if (!cur_ok_b || cand_ok_b) && is_strictly_better_for_stage(batch_states[bi], r, cur_st, cur_res, stage, 1e-7) {
                 let (rv_st, rv_chg) = revalidate_skills_for_equipped_weapons(world, spec, stage, batch_states[bi])
@@ -2560,7 +2560,7 @@ fn run_gear_and_unique_phase(
                                 let tr_st = restore_asc_choices(cur_st, tr_rv)
                                 let tr_res = eval_state(world, spec, stage, tr_st)
                                 evals = evals + 1u64
-                                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(tr_res.sim_ehp_min)
+                                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(tr_res.survival())
                                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || tr_res.item_rarity_pct >= stage.min_item_rarity - 0.5
                                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(tr_st, tr_res, stage)
                                 if keep_ehp && keep_iir && keep_ch
@@ -2795,7 +2795,7 @@ priv fn run_ele_res_deficit_repair_pass(
                     let cand_min_r = min_ele_res_for_sim(r_cand)
                     let ok_leg = !cur_res.legal || r_cand.legal
                     let ok_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r_cand.fun_criteria_met >= stage.min_fun_criteria
-                    let ok_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r_cand.sim_ehp_min)
+                    let ok_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r_cand.survival())
                     if ok_leg && ok_fun && ok_ehp && cand_min_r > cur_min_r + 1.0 {
                         cur_st = restore_asc_choices(cur_st, cand)
                         cur_res = r_cand
@@ -2890,7 +2890,7 @@ priv fn try_body_base_ehp_upgrade_with_travel(
     let fun_ok_bb = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r_bb.fun_criteria_met >= stage.min_fun_criteria
     let iir_ok_bb = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r_bb.item_rarity_pct >= stage.min_item_rarity - 0.5
     let leg_ok_bb = r_bb.legal || (!cur_res.legal && r_bb.legality_errors.len() <= cur_res.legality_errors.len())
-    if sp_ok_bb && ch_ok_bb && fun_ok_bb && iir_ok_bb && leg_ok_bb && r_bb.sim_ehp_min > cur_res.sim_ehp_min + 1.0 {
+    if sp_ok_bb && ch_ok_bb && fun_ok_bb && iir_ok_bb && leg_ok_bb && r_bb.survival() > cur_res.survival() + 1.0 {
         (cand_bb_tr, r_bb, true, evals)
     } else {
         (clone_build_state(cur_st), clone_sim_result(cur_res), false, evals)
@@ -3155,7 +3155,7 @@ fn run_final_repairs_phase(
 
     // 5c-bis. Direct defensive rare upgrades on Body/Helm/Gloves/Boots/Belt/Ring/Amulet
     // when sim_ehp_min is still below stage.min_pob_ehp.
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) {
         let (st_def, res_def, def_chg, def_ev) = run_defensive_ehp_upgrade_pass(
             world, spec, stage, cur_st, cur_res,
         )
@@ -3170,7 +3170,7 @@ fn run_final_repairs_phase(
     // 5c-bis-travel. If still below EHP floor on a rare Body Armour, try upgrading to the
     // highest-EHP Body Armour base WITH travel-node attribute replanning (so e.g. Ornate Ringmail
     // req_str=45 / req_int=45 isn't rejected for lacking 1-2 travel-node INT flips).
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) {
         let (bb_st, bb_res, bb_chg, bb_ev) = try_body_base_ehp_upgrade_with_travel(
             world, bundle, spec, stage, cfg, prev_opt, res_cfg, flux_pool.view_of(), cur_st, cur_res,
         )
@@ -3184,7 +3184,7 @@ fn run_final_repairs_phase(
 
     // 5c-ter. If EHP is still below floor because jewels consume too much of the stage budget,
     // shed the most expensive jewel(s) one at a time until defensive rare upgrades clear the floor.
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) {
         let (st_jh, res_jh, jh_chg, jh_ev) = trim_jewels_for_ehp_headroom(
             world, spec, stage, cur_st, cur_res,
         )
@@ -3214,7 +3214,7 @@ fn run_final_repairs_phase(
     // 5c-quinquies. Defensive passive-tree EHP polish when gear upgrades alone still fall short
     // of `stage.min_pob_ehp` (swaps non-articulation shared nodes to higher-EHP frontier nodes
     // without discarding primary weapon identity or collapsing Boss/Clear DPS).
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) {
         let dead_arch_ehp = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(
             kw_table, build_dead_arch_flags_for_state(world, spec, cur_st),
         )
@@ -3311,7 +3311,7 @@ fn run_final_repairs_phase(
             let rc_res = eval_state(world, spec, stage, rc_st)
             evals = evals + 1u64
             let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || rc_res.item_rarity_pct >= stage.min_item_rarity - 0.5
-            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(rc_res.sim_ehp_min)
+            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(rc_res.survival())
             let accepted = if rc_res.legal && !cur_res.legal {
                 true
             } else if rc_res.legal && cur_res.legal && keep_iir && keep_ehp {
@@ -3480,7 +3480,7 @@ fn run_final_repairs_phase(
 
     // 5h-post. Attribute / gem-level suffix swaps in 5g/5h can evict a resistance suffix;
     // re-run defensive EHP & Chaos Res recovery if either dipped below the stage floor.
-    let ehp_dipped = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min)
+    let ehp_dipped = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival())
     let chaos_dipped = !state_meets_chaos_res_floor(cur_st, cur_res, stage)
     if ehp_dipped || chaos_dipped {
         let (st_def2, res_def2, def2_chg, def2_ev) = run_defensive_ehp_upgrade_pass(
@@ -3543,8 +3543,8 @@ fn run_final_repairs_phase(
         )
         evals = evals + dr2_ev
         let ok_dr2_ehp = stage.min_pob_ehp <= 0.0
-            || (stage.meets_ehp_floor(cur_res.sim_ehp_min) && stage.meets_ehp_floor(dr2_res.sim_ehp_min))
-            || (!stage.meets_ehp_floor(cur_res.sim_ehp_min) && dr2_res.sim_ehp_min >= cur_res.sim_ehp_min - 1.0)
+            || (stage.meets_ehp_floor(cur_res.survival()) && stage.meets_ehp_floor(dr2_res.survival()))
+            || (!stage.meets_ehp_floor(cur_res.survival()) && dr2_res.survival() >= cur_res.survival() - 1.0)
         if dr2_chg && (!cur_res.legal || dr2_res.legal) && ok_dr2_ehp {
             cur_st = restore_asc_choices(cur_st, dr2_st)
             cur_res = dr2_res
@@ -5002,7 +5002,7 @@ fn restore_prev_skills_for_locked_dead_passives(
                 let keep_leg = !cur_res.legal || r.legal
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_spirit = cur_res.spirit_reserved > cur_res.spirit_total + 1e-3 || r.spirit_reserved <= r.spirit_total + 1e-3
                 if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir && keep_spirit {
@@ -5108,7 +5108,7 @@ fn prune_dead_archetype_leaves(
         let keep_leg = !cur_res.legal || r.legal
         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, r, stage)
         let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
         if keep_leg && keep_ch && keep_fun && keep_ehp {
             cur_st = cand_rec
             cur_res = r
@@ -5659,7 +5659,7 @@ fn run_final_passive_refill(
             let keep_leg = !cur_res.legal || r.legal
             let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
             let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
             let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
             if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir
                 && (passive_min_paid_count(world.raw_tree, cand) > passive_min_paid_count(world.raw_tree, cur_st)
@@ -5709,7 +5709,7 @@ fn run_final_passive_refill(
                 let keep_leg = !cur_res.legal || r.legal
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                 if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir {
                     .Some((cand, r))
@@ -5748,7 +5748,7 @@ fn run_final_passive_refill(
                 let keep_leg = !cur_res.legal || r.legal
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                 if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir {
                     .Some((cand, r))
@@ -5840,7 +5840,7 @@ fn run_final_passive_refill(
                 let keep_leg = !cur_res.legal || r.legal
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                 if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir {
                     if !found_rel || csp > best_rel_spent || (csp == best_rel_spent && r.objective > best_rel_res.objective + 1e-7) {
@@ -5960,7 +5960,7 @@ fn run_final_passive_refill(
                     let keep_leg = !cur_res.legal || r.legal
                     let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                     let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
                     let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                     if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir {
                         // The two primary timelines can tie on every WS3
@@ -6142,7 +6142,7 @@ fn run_final_passive_refill(
                         let keep_leg = !cur_res.legal || r.legal
                         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                         let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
                         let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                         if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir {
                             if !found_lr || r.objective > best_lr_res.objective + 1e-7 {
@@ -6305,7 +6305,7 @@ priv fn replace_stray_attr_leaves(
                     let keep_leg = !cur_res.legal || r.legal
                     let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                     let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
                     let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                     let obj_tol = if is_fast {
                         0.01
@@ -7122,7 +7122,7 @@ priv fn run_defensive_passive_ehp_pass(
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
-    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.survival()) {
         return (cur_st, cur_res, false, 0u64)
     }
     let csr = bundle.csr
@@ -7135,7 +7135,7 @@ priv fn run_defensive_passive_ehp_pass(
     let evals = 0u64
     let any_changed = false
     for _step in 0i32..24i32 {
-        if stage.meets_ehp_floor(cur_res.sim_ehp_min) || evals >= max_evals {
+        if stage.meets_ehp_floor(cur_res.survival()) || evals >= max_evals {
             break
         }
         let alloc_mask = Vec.filled<u8>(n, 0u8)
@@ -7188,7 +7188,7 @@ priv fn run_defensive_passive_ehp_pass(
                 world, spec, stage, cur_st, cur_res, 0u8, -1i32, add_raw,
             )
             evals = evals + 1u64
-            let gain = probe_sim.sim_ehp_min - cur_res.sim_ehp_min
+            let gain = probe_sim.survival() - cur_res.survival()
             if gain > 0.5 || top_add_idx.len() < 6u64 {
                 top_add_idx.push(add_idx)
                 top_add_ehp.push(gain)
@@ -7225,7 +7225,7 @@ priv fn run_defensive_passive_ehp_pass(
                 world, spec, stage, cur_st, cur_res, 0u8, rem_raw, -1i32,
             )
             evals = evals + 1u64
-            let rem_ehp = probe_sim.sim_ehp_min
+            let rem_ehp = probe_sim.survival()
             top_rem_idx.push(rem_idx)
             top_rem_ehp.push(rem_ehp)
             let k = top_rem_idx.len() - 1u64
@@ -7246,7 +7246,7 @@ priv fn run_defensive_passive_ehp_pass(
 
         let best_st = clone_build_state(cur_st)
         let best_res = clone_sim_result(cur_res)
-        let best_ehp = cur_res.sim_ehp_min
+        let best_ehp = cur_res.survival()
         let improved = false
         for rem_idx in top_rem_idx.view_of() {
             if evals >= max_evals { break }
@@ -7276,8 +7276,8 @@ priv fn run_defensive_passive_ehp_pass(
                 if state_meets_chaos_res_floor(cur_st, cur_res, stage) && !state_meets_chaos_res_floor(cand_rec, next_sim, stage) { continue }
                 if stage.min_fun_criteria > 0i32 && cur_res.fun_criteria_met >= stage.min_fun_criteria && next_sim.fun_criteria_met < stage.min_fun_criteria { continue }
                 if (init_boss > 0.0 && next_sim.boss_dps < init_boss * 0.45) || (init_clear > 0.0 && next_sim.clear_dps < init_clear * 0.45) { continue }
-                if next_sim.sim_ehp_min > best_ehp + 1.0 || (next_sim.legal && !best_res.legal) {
-                    best_ehp = next_sim.sim_ehp_min
+                if next_sim.survival() > best_ehp + 1.0 || (next_sim.legal && !best_res.legal) {
+                    best_ehp = next_sim.survival()
                     best_st = cand_rec
                     best_res = next_sim
                     improved = true
@@ -7531,7 +7531,7 @@ fn run_fast_passive_coordinate_descent(
                 evals = evals + 1u64
                 checked = checked + 1i32
                 let d_obj = next_sim.objective - cur_res.objective
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(next_sim.survival())
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, next_sim, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
@@ -7607,7 +7607,7 @@ fn run_fast_passive_coordinate_descent(
                 evals = evals + 1u64
                 checked = checked + 1i32
                 let d_obj = next_sim.objective - cur_res.objective
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(next_sim.survival())
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, next_sim, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
@@ -7740,7 +7740,7 @@ fn run_fast_support_coordinate_descent(
                         evals = evals + 1u64
                         checked = checked + 1i32
                         let d_obj = next_sim.objective - cur_res.objective
-                        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(next_sim.survival())
                         let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_st_a, next_sim, stage)
                         let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
@@ -7814,7 +7814,7 @@ fn run_fast_support_coordinate_descent(
                         )
                         evals = evals + 1u64
                         checked = checked + 1i32
-                        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                        let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(next_sim.survival())
                         let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cur_st, next_sim, stage)
                         let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
@@ -8134,7 +8134,7 @@ priv fn run_full_passive_swap_sweep_ex_verified(
                 evals_this_pass = evals_this_pass + 1i32
                 if improved && first_improvement { continue }
                 let d_obj = next_sim.objective - cur_res.objective
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(next_sim.survival())
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, next_sim, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
@@ -9032,7 +9032,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                             }
                             evals = evals + 1u64
                             checked = checked + 1i32
-                            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(next_sim.survival())
                             let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                             let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_st_a, next_sim, stage)
                             let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
@@ -9159,7 +9159,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                             }
                             evals = evals + 1u64
                             checked = checked + 1i32
-                            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(next_sim.sim_ehp_min)
+                            let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(next_sim.survival())
                             let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                             let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cur_st, next_sim, stage)
                             let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
@@ -9372,7 +9372,7 @@ priv fn support_trial_status(
     cand: sebbuild.poe_types.BuildState,
     r: sebbuild.poe_types.SimResult,
 ) -> sebbuild.poe_tree_solver.EvalStatus {
-    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
     let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
     let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
     let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
@@ -10153,7 +10153,7 @@ priv fn discrete_keep_gates(
     cand_st: sebbuild.poe_types.BuildState,
     cand_res: sebbuild.poe_types.SimResult,
 ) -> bool {
-    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(cand_res.sim_ehp_min)
+    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(cand_res.survival())
     let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || cand_res.item_rarity_pct >= stage.min_item_rarity - 0.5
     let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_st, cand_res, stage)
     let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || cand_res.fun_criteria_met >= stage.min_fun_criteria
@@ -10619,7 +10619,7 @@ priv fn try_two_leaf_release_refill(
                 let keep_leg = !cur_res.legal || r.legal
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r.survival())
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                 if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir {
                     if !found || csp > best_spent || (csp == best_spent && r.objective > best_res.objective + 1e-7) {
@@ -11740,7 +11740,7 @@ priv fn post_canon_improves_or_tie_breaks_supports(
     if cur_res.legal && !fn_res.legal {
         return false
     }
-    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(fn_res.sim_ehp_min)
+    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(fn_res.survival())
     let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || fn_res.item_rarity_pct >= stage.min_item_rarity - 0.5
     let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(fn_st, fn_res, stage)
     let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || fn_res.fun_criteria_met >= stage.min_fun_criteria
@@ -11764,7 +11764,7 @@ priv fn run_ehp_floor_recovery_pass(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
-    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(in_res.sim_ehp_min) {
+    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(in_res.survival()) {
         return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
     }
     let cur_st = clone_build_state(in_st)
@@ -11785,7 +11785,7 @@ priv fn run_ehp_floor_recovery_pass(
     evals = evals + r_ehp.evals.to_u64()
     if r_ehp.changed
         && !respec_exceeded_with_csr(prev_opt, stage, r_ehp.state, bundle.csr)
-        && ((r_ehp.sim.legal && !cur_res.legal) || r_ehp.sim.sim_ehp_min > cur_res.sim_ehp_min + 1.0)
+        && ((r_ehp.sim.legal && !cur_res.legal) || r_ehp.sim.survival() > cur_res.survival() + 1.0)
     {
         cur_st = restore_asc_choices(cur_st, r_ehp.state)
         cur_res = r_ehp.sim
@@ -11793,14 +11793,14 @@ priv fn run_ehp_floor_recovery_pass(
     }
 
     // 2. Defensive rare upgrades (including non-flagship offensive unique swaps + runes + shield).
-    if !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if !stage.meets_ehp_floor(cur_res.survival()) {
         let (st_def, res_def, def_chg, def_ev) = run_defensive_ehp_upgrade_pass(
             world, spec, stage, cur_st, cur_res,
         )
         evals = evals + def_ev
         if def_chg
             && !respec_exceeded_with_csr(prev_opt, stage, st_def, bundle.csr)
-            && ((res_def.legal && !cur_res.legal) || res_def.sim_ehp_min > cur_res.sim_ehp_min + 1.0)
+            && ((res_def.legal && !cur_res.legal) || res_def.survival() > cur_res.survival() + 1.0)
         {
             cur_st = restore_asc_choices(cur_st, st_def)
             cur_res = res_def
@@ -11809,7 +11809,7 @@ priv fn run_ehp_floor_recovery_pass(
     }
 
     // 3. Body armour base upgrade with travel-node replanning (skip expensive multi-slot deep searches in fast mode).
-    if !cfg.is_fast && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if !cfg.is_fast && !stage.meets_ehp_floor(cur_res.survival()) {
         let res_cfg_rec = sebbuild.poe_opt_repairs.ResRepairConfig {
             base_target_res: target_ele,
             extra_fire: 0.0,
@@ -11824,7 +11824,7 @@ priv fn run_ehp_floor_recovery_pass(
         evals = evals + bb_ev
         if bb_chg
             && !respec_exceeded_with_csr(prev_opt, stage, bb_st, bundle.csr)
-            && ((bb_res.legal && !cur_res.legal) || bb_res.sim_ehp_min > cur_res.sim_ehp_min + 1.0)
+            && ((bb_res.legal && !cur_res.legal) || bb_res.survival() > cur_res.survival() + 1.0)
         {
             cur_st = restore_asc_choices(cur_st, bb_st)
             cur_res = bb_res
@@ -11833,7 +11833,7 @@ priv fn run_ehp_floor_recovery_pass(
     }
 
     // 4. Re-evaluate ascendancy defensive variant choices (e.g. Defensive Styles 57008).
-    if !cfg.is_fast && !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !cur_st.asc_nodes.is_empty() {
+    if !cfg.is_fast && !stage.meets_ehp_floor(cur_res.survival()) && !cur_st.asc_nodes.is_empty() {
         let combos = sebbuild.poe_opt_skills_spirit.enumerate_asc_variant_combos(
             cur_st.asc_nodes.view_of(), 27u64,
         )
@@ -11850,7 +11850,7 @@ priv fn run_ehp_floor_recovery_pass(
                 let better_a = (r_a.legal && !best_a_res.legal)
                     || (r_a.legal == best_a_res.legal
                         && r_a.legality_errors.len() <= best_a_res.legality_errors.len()
-                        && r_a.sim_ehp_min > best_a_res.sim_ehp_min + 1.0)
+                        && r_a.survival() > best_a_res.survival() + 1.0)
                 if better_a {
                     best_a_st = cand_a
                     best_a_res = r_a
@@ -11866,14 +11866,14 @@ priv fn run_ehp_floor_recovery_pass(
     }
 
     // 5. Shed expensive jewels for EHP budget headroom if still below floor.
-    if !cfg.is_fast && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if !cfg.is_fast && !stage.meets_ehp_floor(cur_res.survival()) {
         let (st_jh, res_jh, jh_chg, jh_ev) = trim_jewels_for_ehp_headroom(
             world, spec, stage, cur_st, cur_res,
         )
         evals = evals + jh_ev
         if jh_chg
             && !respec_exceeded_with_csr(prev_opt, stage, st_jh, bundle.csr)
-            && ((res_jh.legal && !cur_res.legal) || res_jh.sim_ehp_min > cur_res.sim_ehp_min + 1.0)
+            && ((res_jh.legal && !cur_res.legal) || res_jh.survival() > cur_res.survival() + 1.0)
         {
             cur_st = restore_asc_choices(cur_st, st_jh)
             cur_res = res_jh
@@ -11890,7 +11890,7 @@ priv fn run_ehp_floor_recovery_pass(
         if dr_chg
             && !respec_exceeded_with_csr(prev_opt, stage, dr_st, bundle.csr)
             && (!cur_res.legal || dr_res.legal)
-            && (dr_res.sim_ehp_min >= cur_res.sim_ehp_min - 1.0 || stage.meets_ehp_floor(dr_res.sim_ehp_min))
+            && (dr_res.survival() >= cur_res.survival() - 1.0 || stage.meets_ehp_floor(dr_res.survival()))
         {
             cur_st = restore_asc_choices(cur_st, dr_st)
             cur_res = dr_res
@@ -11999,7 +11999,7 @@ fn trim_unused_rotation(
         evals = evals + 1u64
         if !discrete_keep_gates(stage, st, res, cand, r) || r.fun_criteria_met < res.fun_criteria_met
             || r.boss_dps < res.boss_dps || r.clear_dps < res.clear_dps || r.exp_clear_dps < res.exp_clear_dps
-            || r.sim_ehp_min < res.sim_ehp_min || r.move_speed_pct < res.move_speed_pct
+            || r.survival() < res.survival() || r.move_speed_pct < res.move_speed_pct
             || ((clear | boss) & 1u8 != 0u8 && r.def_ws1 != res.def_ws1)
             || ((clear | boss) & 2u8 != 0u8 && r.def_ws2 != res.def_ws2)
             || (!keeps_utility_recovery(r.boss_timeline, res.boss_timeline)
@@ -12861,7 +12861,7 @@ priv fn fit_pack_utilities(
 priv fn pack_gear_ok(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
 ) -> bool {
-    r.legal && stage.meets_ehp_floor(r.sim_ehp_min) && state_meets_chaos_res_floor(st, r, stage)
+    r.legal && stage.meets_ehp_floor(r.survival()) && state_meets_chaos_res_floor(st, r, stage)
         && r.item_rarity_pct >= stage.min_item_rarity - 0.5 && sebbuild.poe_opt_repairs.boots_meet_floor(st, stage)
         && pinned_res_gap(world, stage, st) is .None
 }
@@ -12913,7 +12913,7 @@ priv fn rescue_pack_clear(
                 if !stage_budget_ok(world.economy, t, stage) { continue }
                 let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
                 evals += 1u64
-                if r.clear_timeline.dps <= high || !r.legal || !stage.meets_ehp_floor(r.sim_ehp_min) { continue }
+                if r.clear_timeline.dps <= high || !r.legal || !stage.meets_ehp_floor(r.survival()) { continue }
                 if shared && !pack_gear_ok(world, stage, t, r) { continue }
                 high = r.clear_timeline.dps
                 current = t
@@ -13099,7 +13099,7 @@ priv fn challenge_mobility_gear(
         trials.push(direct.clone())
         // If the displaced rune was needed, relocate it to another legal
         // socket. The original socket no longer counts toward its limit.
-        if !r.legal || !stage.meets_ehp_floor(r.sim_ehp_min) || !state_meets_chaos_res_floor(direct, r, stage) {
+        if !r.legal || !stage.meets_ehp_floor(r.survival()) || !state_meets_chaos_res_floor(direct, r, stage) {
             for displaced in old.augments {
                 if boots.augments.contains(displaced) { continue }
                 for it in direct.items {
@@ -13117,7 +13117,7 @@ priv fn challenge_mobility_gear(
                 evals += 1u64
                 eval_state(world, spec, stage, t)
             }
-            if result.move_speed_pct < 45.0 || !stage.meets_ehp_floor(result.sim_ehp_min)
+            if result.move_speed_pct < 45.0 || !stage.meets_ehp_floor(result.survival())
                 || !state_meets_chaos_res_floor(t, result, stage) || !sebbuild.poe_opt_repairs.boots_meet_floor(t, stage) { continue }
             if !found || is_strictly_better_for_stage(t, result, best, best_score, stage, 1e-7) {
                 found = true
@@ -13804,7 +13804,7 @@ priv fn optimize_stage_from_seed(
 
         // Fast mode runs one repair pass. Keep the budget free for a missing
         // EHP floor and fit optional jewels and anoints after the repairs.
-        fit_jewels_late = cfg.is_fast && _r == rounds - 1i32 && !stage.meets_ehp_floor(cur_res.sim_ehp_min)
+        fit_jewels_late = cfg.is_fast && _r == rounds - 1i32 && !stage.meets_ehp_floor(cur_res.survival())
         if fit_jewels_late { continue }
         // Phase 4: Jewels & Amulet Anoint (guarded against dual Boss+Clear DPS regression vs prev_opt / severe gutting).
         let (s4, r4, e4) = run_jewels_and_anoint_phase(
@@ -13995,7 +13995,7 @@ priv fn optimize_stage_from_seed(
         }
         total_evals += frontier.add(world, spec, stage, mb_st)
         let keep_iir_mb = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || mb.best_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
-        let keep_ehp_mb = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(mb.best_sim.sim_ehp_min)
+        let keep_ehp_mb = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(mb.best_sim.survival())
         let ele_floor_mb = ele_res_continuity_target_floor(stage)
         let keep_ele_mb = ele_floor_mb <= 0.0
             || min_ele_res_for_sim(cur_res) < ele_floor_mb - 0.5
@@ -14141,7 +14141,7 @@ priv fn optimize_stage_from_seed(
         }
     }
     // Dedicated EHP floor recovery BEFORE Phase 7 so certification starts from a legal state.
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) {
         let (ehp_pre_st, ehp_pre_res, ehp_pre_chg, ehp_pre_ev) = run_ehp_floor_recovery_pass(
             world, bundle, spec, stage, cfg, prev_opt, cur_st, cur_res,
         )
@@ -15160,13 +15160,13 @@ priv fn optimize_stage_from_seed(
         }
     }
     // Post-Phase-7 EHP floor recovery if still illegal due to EHP deficit before falling back to best_legal_st.
-    if !out_res.legal && stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(out_res.sim_ehp_min) {
+    if !out_res.legal && stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(out_res.survival()) {
         let (ehp_fin_st, ehp_fin_res, ehp_fin_chg, ehp_fin_ev) = run_ehp_floor_recovery_pass(
             world, bundle, spec, stage, cfg, prev_opt, out_st, out_res,
         )
         total_evals = total_evals + ehp_fin_ev
         if ehp_fin_chg && !respec_exceeded_with_csr(prev_opt, stage, ehp_fin_st, bundle.csr)
-            && (ehp_fin_res.legal || ehp_fin_res.sim_ehp_min > out_res.sim_ehp_min + 1.0) {
+            && (ehp_fin_res.legal || ehp_fin_res.survival() > out_res.survival() + 1.0) {
             out_st = ehp_fin_st
             out_res = ehp_fin_res
             post_p7_mutated = true
@@ -15481,7 +15481,7 @@ priv fn polish_belt_variants(
         for i in 0u64..scores.len() {
             let st = states[start + i]
             let r = scores[i]
-            if !stage.meets_ehp_floor(r.sim_ehp_min) && r.boss_dps > best_r.boss_dps
+            if !stage.meets_ehp_floor(r.survival()) && r.boss_dps > best_r.boss_dps
                 && r.item_rarity_pct >= stage.min_item_rarity - 0.5 && mana_sustainable(r)
                 && r.legality_errors.len() <= 1u64 {
                 blocked.push((start + i, r.objective))
@@ -15787,7 +15787,7 @@ priv fn polish_endgame_loadout(
                 r = mr
                 ev = ev + me
             }
-            if !stage.meets_ehp_floor(r.sim_ehp_min) && ehp_trials < 2i32
+            if !stage.meets_ehp_floor(r.survival()) && ehp_trials < 2i32
                 && r.boss_dps > best_r.boss_dps && remaining_stage_s(world, t0, dl) > 1.5
             {
                 ehp_trials = ehp_trials + 1i32

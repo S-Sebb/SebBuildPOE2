@@ -6,6 +6,12 @@ pub const MID_EHP_FLOOR: f64 = 9000.0
 pub const LATE_EHP_FLOOR: f64 = 15000.0
 pub const CHASE_EHP_FLOOR: f64 = 20000.0
 
+// The largest Physical hit both weapon sets must survive, set by the owner (G-DEF-07).
+pub const EARLY_PHYS_HIT: f64 = 2000.0
+pub const MID_PHYS_HIT: f64 = 2500.0
+pub const LATE_PHYS_HIT: f64 = 4500.0
+pub const CHASE_PHYS_HIT: f64 = 6500.0
+
 pub const EARLY_EHP_TARGET: f64 = 7500.0
 pub const MID_EHP_TARGET: f64 = 11000.0
 pub const LATE_EHP_TARGET: f64 = 17500.0
@@ -171,6 +177,13 @@ priv fn make_endgame_stage(
         budget_cap_div: tier.total_build_cap_div(),
         require_ele_res_cap: require_ele_res_cap,
         min_pob_ehp: min_pob_ehp,
+        min_phys_hit: match tier {
+            .Campaign => 0.0,
+            .Early => EARLY_PHYS_HIT,
+            .Mid => MID_PHYS_HIT,
+            .Late => LATE_PHYS_HIT,
+            .Chase => CHASE_PHYS_HIT,
+        },
         max_respec_from_prev: stage_respec_limit(stage_num),
         target_pob_ehp: .Some(target_pob_ehp),
         min_fun_criteria: if is_late_or_chase { MIN_FUN_CRITERIA_MET } else { 0i32 },

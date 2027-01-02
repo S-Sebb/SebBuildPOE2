@@ -776,8 +776,8 @@ priv fn accept_chaos_trial_cand(
         return (false, trial, clone_sim_result(r_tr))
     }
     if stage.min_pob_ehp > 0.0
-        && stage.meets_ehp_floor(base_res.sim_ehp_min)
-        && !stage.meets_ehp_floor(r_tr.sim_ehp_min)
+        && stage.meets_ehp_floor(base_res.survival())
+        && !stage.meets_ehp_floor(r_tr.survival())
     {
         return (false, trial, clone_sim_result(r_tr))
     }
@@ -798,7 +798,7 @@ priv fn accept_chaos_trial_cand(
     let tr_c = std.f64.min(stage.min_chaos_res_pct, tr_ch)
     let better = (r_tr.legal && !base_res.legal)
         || tr_c > cur_c + 0.1
-        || (tr_c >= cur_c - 1e-4 && r_tr.sim_ehp_min > base_res.sim_ehp_min + 1.0 && tr_ch > cur_ch + 0.1)
+        || (tr_c >= cur_c - 1e-4 && r_tr.survival() > base_res.survival() + 1.0 && tr_ch > cur_ch + 0.1)
     (better, trial, clone_sim_result(r_tr))
 }
 
@@ -1996,7 +1996,7 @@ pub fn run_iir_fallback_upgrade_pass(
                     }
                     // Preserve legality/EHP floor when already met — retry defensive EHP upgrade at most
                     // twice per pass if a big IIR upgrade temporarily dipped EHP below stage.min_pob_ehp.
-                    if def_retries < 2i32 && stage.min_pob_ehp > 0.0 && stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.meets_ehp_floor(r_c.sim_ehp_min) {
+                    if def_retries < 2i32 && stage.min_pob_ehp > 0.0 && stage.meets_ehp_floor(cur_res.survival()) && !stage.meets_ehp_floor(r_c.survival()) {
                         def_retries = def_retries + 1i32
                         let (st_e, res_e, chg_e, ev_e) = run_defensive_ehp_upgrade_pass(
                             world, spec, stage, trial, r_c,
@@ -2011,7 +2011,7 @@ pub fn run_iir_fallback_upgrade_pass(
                     if cur_res.legal && !r_c.legal {
                         continue
                     }
-                    if stage.min_pob_ehp > 0.0 && stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.meets_ehp_floor(r_c.sim_ehp_min) {
+                    if stage.min_pob_ehp > 0.0 && stage.meets_ehp_floor(cur_res.survival()) && !stage.meets_ehp_floor(r_c.survival()) {
                         continue
                     }
                     if state_meets_chaos_res_floor(cur_st, cur_res, stage) && !state_meets_chaos_res_floor(trial, r_c, stage) {
@@ -2100,7 +2100,7 @@ pub fn run_iir_fallback_upgrade_pass(
                 if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r_c.spirit_reserved > r_c.spirit_total + 1e-3 {
                     continue
                 }
-                if stage.min_pob_ehp > 0.0 && stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.meets_ehp_floor(r_c.sim_ehp_min) {
+                if stage.min_pob_ehp > 0.0 && stage.meets_ehp_floor(cur_res.survival()) && !stage.meets_ehp_floor(r_c.survival()) {
                     continue
                 }
                 if state_meets_chaos_res_floor(cur_st, cur_res, stage) && !state_meets_chaos_res_floor(trial, r_c, stage) {
@@ -2392,7 +2392,7 @@ pub fn fit_item_bases_to_attrs(
             && attr_fits_with_margin(av_i, adj_req_i, 1i32)
             && eq_reqs_ok
             && r_tr.legal
-            && (stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r_tr.sim_ehp_min))
+            && (stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r_tr.survival()))
         if (r_tr.legal && !cur_res.legal)
             || r_tr.legality_errors.len() < cur_res.legality_errors.len()
             || fixed_zero_margin
@@ -2608,7 +2608,7 @@ pub fn run_defensive_ehp_upgrade_pass(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
-    let ehp_needed = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(in_res.sim_ehp_min)
+    let ehp_needed = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(in_res.survival())
     let chaos_needed = !state_meets_chaos_res_floor(in_st, in_res, stage)
     if !ehp_needed && !chaos_needed {
         return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
@@ -2634,7 +2634,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             changed = true
         }
     }
-    if (stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.sim_ehp_min))
+    if (stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.survival()))
         && state_meets_chaos_res_floor(cur_st, cur_res, stage)
     {
         return (cur_st, cur_res, changed, evals)
@@ -2713,7 +2713,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                         let r_sh = eval_state(world, spec, stage, trial_sh)
                         evals = evals + 1u64
                         let sp_ok = !(cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r_sh.spirit_reserved > r_sh.spirit_total + 1e-3)
-                        if sp_ok && ((r_sh.sim_ehp_min > cur_res.sim_ehp_min + 1.0 && r_sh.legality_errors.len() <= cur_res.legality_errors.len()) || (r_sh.legal && !cur_res.legal)) {
+                        if sp_ok && ((r_sh.survival() > cur_res.survival() + 1.0 && r_sh.legality_errors.len() <= cur_res.legality_errors.len()) || (r_sh.legal && !cur_res.legal)) {
                             cur_st = trial_sh
                             cur_res = r_sh
                             changed = true
@@ -2726,7 +2726,7 @@ pub fn run_defensive_ehp_upgrade_pass(
 
     // 0b. If wielding a 2H Weapon1 and still below EHP floor while spec allows a 1H weapon
     // class (e.g. One Hand Swords), try transitioning to a legal 1H weapon + Shield for Offhand1.
-    if !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !has_off1 && shields {
+    if !stage.meets_ehp_floor(cur_res.survival()) && !has_off1 && shields {
         let w1_is_2h = match sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), .Weapon1) {
             .Some(w1) => match world.items.find_base(w1.base_name) {
                 .Some(wid) => sebbuild.poe_items.is_two_hand_weapon_class(world.items.bases[wid.to_u64()].item_class),
@@ -2837,7 +2837,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                                 && (cur_res.clear_dps <= 0.0 || r2.clear_dps >= cur_res.clear_dps * 0.25)
                             let keep_ch2 = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(trial2, r2, stage)
                             let keep_fun2 = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r2.fun_criteria_met >= stage.min_fun_criteria
-                            if sp_ok2 && dps_ok2 && keep_ch2 && keep_fun2 && ((r2.sim_ehp_min > cur_res.sim_ehp_min + 1.0 && r2.legality_errors.len() <= cur_res.legality_errors.len()) || (r2.legal && !cur_res.legal)) {
+                            if sp_ok2 && dps_ok2 && keep_ch2 && keep_fun2 && ((r2.survival() > cur_res.survival() + 1.0 && r2.legality_errors.len() <= cur_res.legality_errors.len()) || (r2.legal && !cur_res.legal)) {
                                 cur_st = trial2
                                 cur_res = r2
                                 changed = true
@@ -2851,12 +2851,12 @@ pub fn run_defensive_ehp_upgrade_pass(
     }
 
     for _pass in 0i32..2i32 {
-        let def_ehp_ok = stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.sim_ehp_min)
+        let def_ehp_ok = stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.survival())
         let def_ch_ok = state_meets_chaos_res_floor(cur_st, cur_res, stage)
         if def_ehp_ok && def_ch_ok { break }
         let pass_chg = false
         for sl in slots {
-            let s_ehp_ok = stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.sim_ehp_min)
+            let s_ehp_ok = stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(cur_res.survival())
             let s_ch_ok = state_meets_chaos_res_floor(cur_st, cur_res, stage)
             if s_ehp_ok && s_ch_ok { break }
             let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl) else { continue }
@@ -2903,7 +2903,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 true
             } else {
                 let tnr = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(trial, act_opt)
-                !stage.meets_ehp_floor(r_c.sim_ehp_min) && (tnr.fire < 72.0 || tnr.cold < 72.0 || tnr.light < 72.0)
+                !stage.meets_ehp_floor(r_c.survival()) && (tnr.fire < 72.0 || tnr.cold < 72.0 || tnr.light < 72.0)
             }
             if need_res_fix {
                 let rcfg = sebbuild.poe_opt_repairs.ResRepairConfig {
@@ -2941,7 +2941,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             let cur_ch_c = std.f64.min(stage.min_chaos_res_pct, min_net_chaos_res_pct(cur_res))
             let tr_ch_c = std.f64.min(stage.min_chaos_res_pct, min_net_chaos_res_pct(r_c))
             let ch_gain = !ci_on && stage.min_chaos_res_pct > 0.0 && tr_ch_c > cur_ch_c + 0.5 && r_c.legality_errors.len() <= cur_res.legality_errors.len()
-            if (r_c.sim_ehp_min > cur_res.sim_ehp_min + 0.5 && r_c.legality_errors.len() <= cur_res.legality_errors.len())
+            if (r_c.survival() > cur_res.survival() + 0.5 && r_c.legality_errors.len() <= cur_res.legality_errors.len())
                 || ch_gain
                 || (r_c.legal && !cur_res.legal)
             {
@@ -2964,7 +2964,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             std.f64.min(cur_res.def_ws1.net_light_res_pct, cur_res.def_ws2.net_light_res_pct),
         ),
     )
-    let need_rune_ehp = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min)
+    let need_rune_ehp = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival())
     let need_rune_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage)
     let need_rune_ele = target_ele_rune > 0.0 && init_worst_ele < target_ele_rune - 0.5
     if (need_rune_ehp || need_rune_ch || need_rune_ele) && stage.stage_num >= 2i32 {
@@ -2975,7 +2975,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             let nl = std.f64.min(cur_res.def_ws1.net_light_res_pct, cur_res.def_ws2.net_light_res_pct)
             let worst_e = if nf <= nc && nf <= nl { "fire" } else if nc <= nl { "cold" } else { "light" }
             let worst_v = std.f64.min(nf, std.f64.min(nc, nl))
-            let still_ehp = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min)
+            let still_ehp = stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival())
             let still_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage)
             let still_ele = target_ele_rune > 0.0 && worst_v < target_ele_rune - 0.5
             if !still_ehp && !still_ch && !still_ele { break }
@@ -3060,7 +3060,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                         let ele_imp = still_ele
                             && target_ele_rune > 0.0
                             && std.f64.min(target_ele_rune, c_worst) > std.f64.min(target_ele_rune, b_worst) + 0.5
-                        if r_c.sim_ehp_min > best_res.sim_ehp_min + 0.1 || ch_imp || ele_imp || (r_c.legal && !best_res.legal) {
+                        if r_c.survival() > best_res.survival() + 0.1 || ch_imp || ele_imp || (r_c.legal && !best_res.legal) {
                             best_st = restore_asc_choices(cur_st, trial)
                             best_res = r_c
                             step_ok = true
@@ -3081,13 +3081,13 @@ pub fn run_defensive_ehp_upgrade_pass(
     // If still below EHP floor, screen legal defensive Body/Helmet uniques from the
     // stage catalog (pure in-memory unique materialization + finalize_item, zero hardcoded names),
     // re-capping elemental resistances as needed while preserving Boss/Clear DPS >= 50%.
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.is_campaign() {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) && !stage.is_campaign() {
         let def_u_slots: [sebbuild.poe_types.ItemSlot; 2] = [.Body, .Helmet]
         let per_slot_cap_u = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
         let init_boss_u = cur_res.boss_dps
         let init_clear_u = cur_res.clear_dps
         for usl in def_u_slots {
-            if stage.meets_ehp_floor(cur_res.sim_ehp_min) { break }
+            if stage.meets_ehp_floor(cur_res.survival()) { break }
             let cur_u_opt = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), usl)
             let is_prot = match cur_u_opt {
                 .Some(cit) => cit.rarity == .Unique && sebbuild.poe_opt_repairs.is_protected_flagship_unique(cit.name),
@@ -3174,7 +3174,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 if stage.min_fun_criteria > 0i32 && cur_res.fun_criteria_met >= stage.min_fun_criteria && r_u.fun_criteria_met < stage.min_fun_criteria { continue }
                 if r_u.legality_errors.len() > cur_res.legality_errors.len() { continue }
                 if (init_boss_u > 0.0 && r_u.boss_dps < init_boss_u * 0.50) || (init_clear_u > 0.0 && r_u.clear_dps < init_clear_u * 0.50) { continue }
-                if r_u.sim_ehp_min > best_u_res.sim_ehp_min + 1.0 || (r_u.legal && !best_u_res.legal) {
+                if r_u.survival() > best_u_res.survival() + 1.0 || (r_u.legal && !best_u_res.legal) {
                     best_u_st = restore_asc_choices(cur_st, trial_u)
                     best_u_res = r_u
                     found_u = true
@@ -3191,14 +3191,14 @@ pub fn run_defensive_ehp_upgrade_pass(
     // 4. If still below EHP floor on endgame stages, try hybrid defensive Body/Helm bases
     // (AR+EV / AR+ES / EV+ES) and defensive Spirit auras (Wind Dancer / Ghost Dance / Defiance Banner)
     // so 2H builds that cannot equip an offhand shield still clear the hard EHP floor cleanly.
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.is_campaign() {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) && !stage.is_campaign() {
         let def_base_slots: [sebbuild.poe_types.ItemSlot; 2] = [.Body, .Helmet]
         let (av_s4, av_d4, av_i4) = min_ws_attrs_from_snap(build_eval_snapshot(world, spec, stage, cur_st, cur_res))
         let max_lv4 = if stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
         let qual4 = 20i32
         let empty_a4: [str; 0] = []
         for bsl in def_base_slots {
-            if stage.meets_ehp_floor(cur_res.sim_ehp_min) { break }
+            if stage.meets_ehp_floor(cur_res.survival()) { break }
             let .Some(cur_bi_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), bsl) else { continue }
             if cur_bi_it.rarity == .Unique && sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_bi_it.name) {
                 continue
@@ -3242,7 +3242,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             let cur_sp4 = sebbuild.poe_opt_repairs.item_global_stat(cur_bi_it, sebbuild.poe_types.STAT_SPIRIT)
             let keep_sp4 = cur_sp4 > 0.0 && (cur_res.spirit_total - cur_res.spirit_reserved) < cur_sp4 + 0.5
             for cbi in cand_bidxs {
-                if cbi < 0i32 || stage.meets_ehp_floor(cur_res.sim_ehp_min) { continue }
+                if cbi < 0i32 || stage.meets_ehp_floor(cur_res.survival()) { continue }
                 let bdef = world.items.bases[cbi.to_u64()]
                 let .Some(new_it) = synth_rare_on_base(
                     world.items, stage, bsl, bdef, qual4, empty_a4,
@@ -3270,7 +3270,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r4.spirit_reserved > r4.spirit_total + 1e-3 { continue }
                 if state_meets_chaos_res_floor(cur_st, cur_res, stage) && !state_meets_chaos_res_floor(trial4, r4, stage) { continue }
                 if r4.legality_errors.len() > cur_res.legality_errors.len() { continue }
-                if r4.sim_ehp_min > cur_res.sim_ehp_min + 1.0 || (r4.legal && !cur_res.legal) {
+                if r4.survival() > cur_res.survival() + 1.0 || (r4.legal && !cur_res.legal) {
                     cur_st = restore_asc_choices(cur_st, trial4)
                     cur_res = r4
                     changed = true
@@ -3282,11 +3282,11 @@ pub fn run_defensive_ehp_upgrade_pass(
     // 5. If still below EHP floor on endgame stages, try enabling a defensive Spirit buff
     // (Wind Dancer / Ghost Dance / Defiance Banner), swapping out a non-essential offensive
     // Spirit skill if Spirit capacity is tight.
-    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.is_campaign() {
+    if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(cur_res.survival()) && !stage.is_campaign() {
         let def_spirit_names: [str; 3] = ["Wind Dancer", "Ghost Dance", "Defiance Banner"]
         let (av_s5, av_d5, av_i5) = min_ws_attrs_from_snap(build_eval_snapshot(world, spec, stage, cur_st, cur_res))
         for dnm in def_spirit_names {
-            if stage.meets_ehp_floor(cur_res.sim_ehp_min) { break }
+            if stage.meets_ehp_floor(cur_res.survival()) { break }
             let .Some(did) = sebbuild.poe_gems.get_skill_by_name(world.gems, dnm) else { continue }
             let dsk = world.gems.skills[did.to_u64()]
             let already_on = false
@@ -3355,7 +3355,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 if r5.spirit_reserved > r5.spirit_total + 1e-3 { continue }
                 if r5.legality_errors.len() > cur_res.legality_errors.len() { continue }
                 if (init_b5 > 0.0 && r5.boss_dps < init_b5 * 0.35) || (init_c5 > 0.0 && r5.clear_dps < init_c5 * 0.35) { continue }
-                if r5.sim_ehp_min > best_sp_res.sim_ehp_min + 1.0 || (r5.legal && !best_sp_res.legal) {
+                if r5.survival() > best_sp_res.survival() + 1.0 || (r5.legal && !best_sp_res.legal) {
                     best_sp_st = trial5
                     best_sp_res = r5
                     found_sp = true
@@ -3566,7 +3566,7 @@ fn trim_jewels_for_ehp_headroom(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
-    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(in_res.sim_ehp_min) || in_st.jewels.is_empty() {
+    if stage.min_pob_ehp <= 0.0 || stage.meets_ehp_floor(in_res.survival()) || in_st.jewels.is_empty() {
         return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
     }
     let cap_opt: Option<f64> = match stage.budget_cap_div {
@@ -3584,7 +3584,7 @@ fn trim_jewels_for_ehp_headroom(
     // Trim up to 7 expensive jewels one at a time, retrying res + EHP rare upgrades each step,
     // stopping immediately once the stage EHP floor is met.
     for _step in 0i32..8i32 {
-        if stage.meets_ehp_floor(cur_res.sim_ehp_min) || cur_st.jewels.is_empty() {
+        if stage.meets_ehp_floor(cur_res.survival()) || cur_st.jewels.is_empty() {
             break
         }
         let .Some(di) = find_most_expensive_jewel_idx(world.economy, cur_st.jewels.view_of(), stage.tier, 0.05, !cur_st.disconnected_nodes.is_empty()) else {
@@ -3614,11 +3614,11 @@ fn trim_jewels_for_ehp_headroom(
         cur_st = next_st
         cur_res = next_res
         changed = true
-        if stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+        if stage.meets_ehp_floor(cur_res.survival()) {
             break
         }
     }
-    if changed && (cur_res.sim_ehp_min > in_res.sim_ehp_min + 1.0 || (cur_res.legal && !in_res.legal)) {
+    if changed && (cur_res.survival() > in_res.survival() + 1.0 || (cur_res.legal && !in_res.legal)) {
         (cur_st, cur_res, true, evals)
     } else {
         (clone_build_state(in_st), clone_sim_result(in_res), false, evals)
@@ -3658,8 +3658,8 @@ priv fn accept_fun_trial(
         return false
     }
     if stage.min_pob_ehp > 0.0
-        && stage.meets_ehp_floor(base_res.sim_ehp_min)
-        && !stage.meets_ehp_floor(r_tr.sim_ehp_min)
+        && stage.meets_ehp_floor(base_res.survival())
+        && !stage.meets_ehp_floor(r_tr.survival())
     {
         return false
     }

@@ -277,6 +277,17 @@ pub fn audit_pillar_3_playfeel(
                     )
                 }
             }
+            // 3.6b The largest Physical hit, which EHP hides behind avoidance (G-DEF-07).
+            if sp.min_phys_hit > 0.0 && sim.phys_hit < sp.min_phys_hit {
+                push_finding(
+                    mut findings,
+                    3i32,
+                    .Critical,
+                    sname,
+                    "PHYS_HIT_BELOW_FLOOR",
+                    "The largest Physical hit survived is ${sim.phys_hit.to_i64()}, $sname needs ${sp.min_phys_hit.to_i64()}",
+                )
+            }
             // 3.7 Monotonic respec & campaign ascendancy continuity
             match (prev_sr, sp.max_respec_from_prev) {
                 (.Some(prev), .Some(max_res)) => {

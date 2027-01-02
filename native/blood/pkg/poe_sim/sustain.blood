@@ -112,11 +112,13 @@ pub struct LayoutScores {
     pub ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
     pub fight_ehp: [f64; 2] = [std.f64.INFINITY, std.f64.INFINITY],
     pub low_ehp: f64 = std.f64.INFINITY,
+    pub phys_hit: f64 = std.f64.INFINITY,
 }
 
 pub fn LayoutScores.defend(mut m: LayoutScores, c: SustainCase, r: sebbuild.poe_types.SimResult) {
     if !c.scored { return }
     m.ehp = [std.f64.min(m.ehp[0u64], r.sim_ehp_ws1), std.f64.min(m.ehp[1u64], r.sim_ehp_ws2)]
+    m.phys_hit = std.f64.min(m.phys_hit, r.phys_hit)
     m.fight_ehp = [std.f64.min(m.fight_ehp[0u64], r.fight_ehp[0u64]), std.f64.min(m.fight_ehp[1u64], r.fight_ehp[1u64])]
     m.low_ehp = std.f64.min(m.low_ehp, r.low_ehp)
 }
@@ -174,7 +176,7 @@ priv fn first_sustain_failure(
         measured.observe(c, tl)
         if !c.passes(tl) { return .Some(c.failure(tl)) }
         measured.defend(c, result)
-        if c.scored && !stage.meets_ehp_floor(result.sim_ehp_min) {
+        if c.scored && !stage.meets_ehp_floor(result.survival()) {
             return .Some("EHP below stage floor in the ${c.name} pack replay: ${result.sim_ehp_min.to_i64()}, because costs, drains or damage to itself keep what protects it low")
         }
     }
@@ -199,7 +201,7 @@ pub fn beats_finalist(
         replay.fail_fast = true
         let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), replay, .None, mut memo)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
-        if !c.passes(tl) || !stage.meets_ehp_floor(result.sim_ehp_min) { return false }
+        if !c.passes(tl) || !stage.meets_ehp_floor(result.survival()) { return false }
         measured.observe(c, tl)
         measured.defend(c, result)
     }
@@ -322,11 +324,11 @@ priv fn layout_gap(tl: sebbuild.poe_types.TimelineReport) -> f64 {
 // the search for a playable build, so every step towards one has to show.
 pub fn SustainCase.gap(c: SustainCase, stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.SimResult) -> f64 {
     let tl = if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
-    let tough = !c.scored || stage.meets_ehp_floor(r.sim_ehp_min)
+    let tough = !c.scored || stage.meets_ehp_floor(r.survival())
     if tough && c.passes(tl) { return 0.0 }
     let goal = (c.replay.goal() * c.replay.size()).to_f64()
     layout_gap(tl) + std.f64.max(0.0, 1.0 - tl.targets_killed.to_f64() / goal)
-        + (if tough { 0.0 } else { 0.05 + 1.0 - r.sim_ehp_min / stage.min_pob_ehp })
+        + (if tough { 0.0 } else { 0.05 + 1.0 - r.survival() / stage.min_pob_ehp })
         + (if tl.mana_settles { 0.0 } else { 0.1 }) + (if tl.es_cost_ok && tl.ward_cost_ok { 0.0 } else { 0.5 })
 }
 
@@ -465,6 +467,8 @@ priv fn measure_hydrated_layouts(
     sim.sim_ehp_ws1 = std.f64.min(sim.sim_ehp_ws1, measured.ehp[0u64])
     sim.sim_ehp_ws2 = std.f64.min(sim.sim_ehp_ws2, measured.ehp[1u64])
     sim.sim_ehp_min = std.f64.min(sim.sim_ehp_ws1, sim.sim_ehp_ws2)
+    sim.phys_hit = std.f64.min(sim.phys_hit, measured.phys_hit)
+    sim.hit_cap = stage.hit_as_ehp(sim.phys_hit)
     sim.fight_ehp = [std.f64.min(sim.fight_ehp[0u64], measured.fight_ehp[0u64]), std.f64.min(sim.fight_ehp[1u64], measured.fight_ehp[1u64])]
     sim.low_ehp = std.f64.min(sim.low_ehp, measured.low_ehp)
     sim.clear_dps = measured.clear

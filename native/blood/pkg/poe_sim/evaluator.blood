@@ -13508,11 +13508,18 @@ priv fn evaluate_ordered_windows(
     let cbt_ehp_ws1 = std.f64.INFINITY
     let cbt_ehp_ws2 = std.f64.INFINITY
     let low_ehp = std.f64.INFINITY
+    let phys_hit: f64 = std.f64.min(def_ws1.phys_max_hit, def_ws2.phys_max_hit)
     for k in 0u64..fights.len() {
         if k > 0u64 && fights[k] == fights[k - 1u64] { continue }
         let (mean, low, cover) = fights[k]
         set_pools(mut hurt_ws1, ws1_stats, mean)
         set_pools(mut hurt_ws2, ws2_stats, mean)
+        if stage.min_phys_hit > 0.0 {
+            phys_hit = std.f64.min(phys_hit, std.f64.min(
+                sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws1, def_lv, false, ex1_bare).phys_max_hit,
+                sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws2, def_lv, true, ex2_bare).phys_max_hit,
+            ))
+        }
         ehp_ws1 = std.f64.min(ehp_ws1, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))
         ehp_ws2 = std.f64.min(ehp_ws2, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false))
         ex1_cbt.life_at_rest = mean.life > 0.999
@@ -13533,6 +13540,7 @@ priv fn evaluate_ordered_windows(
         cbt_ehp_ws1 = std.f64.min(cbt_ehp_ws1, m.fight_ehp[0u64])
         cbt_ehp_ws2 = std.f64.min(cbt_ehp_ws2, m.fight_ehp[1u64])
         low_ehp = std.f64.min(low_ehp, m.low_ehp)
+        phys_hit = std.f64.min(phys_hit, m.phys_hit)
     }
     let ehp_min: f64 = std.f64.min(ehp_ws1, ehp_ws2)
     low_ehp = std.f64.min(low_ehp, ehp_min)
@@ -13587,6 +13595,10 @@ priv fn evaluate_ordered_windows(
         errors.push(he.clone())
     }
     refuse_costly_passives(world, state, mut errors)
+    if stage.min_phys_hit > 0.0 && phys_hit < stage.min_phys_hit {
+        // Named after EHP, so that every step repairing survival recognises it.
+        errors.push("EHP hides a weakness to big hits: the largest Physical hit survived is ${phys_hit.to_i64()}, the stage needs ${stage.min_phys_hit.to_i64()}")
+    }
     if low_ehp < stage.worst_second_floor(ehp_min) {
         errors.push("EHP falls to ${low_ehp.to_i64()} in the worst second of a fight, needs ${stage.worst_second_floor(ehp_min).to_i64()}: costs, drains or damage to itself empty what protects it")
     }
@@ -13741,7 +13753,7 @@ priv fn evaluate_ordered_windows(
         || (need_ws3_ev && (flags_ws3.cannot_use_charms || has_allocated_node_for_ws(eff_state_ws3, 3u8, 25100i32)))
 
     let obj: f64 = sebbuild.poe_sim_defense.compute_stage_objective_full(
-        stage, boss_tl.dps, clear_score, wave_score, ehp_min, def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
+        stage, boss_tl.dps, clear_score, wave_score, std.f64.min(ehp_min, stage.hit_as_ehp(phys_hit)), def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
     )
 
     sebbuild.poe_types.SimResult {
@@ -13757,6 +13769,8 @@ priv fn evaluate_ordered_windows(
         sim_ehp_ws1: ehp_ws1,
         sim_ehp_ws2: ehp_ws2,
         sim_ehp_min: ehp_min,
+        phys_hit,
+        hit_cap: stage.hit_as_ehp(phys_hit),
         fight_ehp: [cbt_ehp_ws1, cbt_ehp_ws2],
         low_ehp,
         move_speed_pct: move_speed,

@@ -1063,10 +1063,10 @@ pub fn is_state_has_mom(st: sebbuild.poe_types.BuildState) -> bool {
 pub fn soft_target_ehp_bonus(res: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec) -> f64 {
     match stage.target_pob_ehp {
         .Some(tgt) => {
-            if tgt <= 0.0 || res.sim_ehp_min <= 0.0 {
+            if tgt <= 0.0 || res.survival() <= 0.0 {
                 return 0.0
             }
-            let ratio: f64 = res.sim_ehp_min / tgt
+            let ratio: f64 = res.survival() / tgt
             let clamped: f64 = if ratio > 1.0 { 1.0 } else { ratio }
             0.05 * clamped
         }

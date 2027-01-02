@@ -287,7 +287,7 @@ fn measured_priority(stage: sebbuild.poe_types.StageSpec, reference: sebbuild.po
 // Nothing is lost on damage, comfort, defences or cost. Transitive.
 fn result_covers(a: sebbuild.poe_types.SimResult, b: sebbuild.poe_types.SimResult) -> bool {
     a.boss_dps >= b.boss_dps && a.clear_dps >= b.clear_dps && a.exp_clear_dps >= b.exp_clear_dps
-        && a.fun_criteria_met >= b.fun_criteria_met && a.sim_ehp_min >= b.sim_ehp_min
+        && a.fun_criteria_met >= b.fun_criteria_met && a.survival() >= b.survival()
         && a.total_cost_div <= b.total_cost_div
 }
 
@@ -490,7 +490,7 @@ fn diverse_seeds(
                 2u64 => r.exp_clear_dps,
                 3u64 => r.boss_dps,
                 4u64 => r.clear_dps,
-                5u64 => r.sim_ehp_min,
+                5u64 => r.survival(),
                 _ => r.objective,
             }
             if best == ids.len() || kinds[j] < kinds[best] || (kinds[j] == kinds[best] && (value > high
@@ -696,7 +696,7 @@ fn next_stage_alternatives(pool: FinalistPool, chosen: sebbuild.poe_types.BuildS
                 2u64 => r.boss_dps,
                 3u64 => r.clear_dps,
                 4u64 => r.exp_clear_dps,
-                _ => r.sim_ehp_min,
+                _ => r.survival(),
             }
             if best == pool.keys.len() || value > high || (value == high && r.objective > pool.measured[best].objective) {
                 best = j

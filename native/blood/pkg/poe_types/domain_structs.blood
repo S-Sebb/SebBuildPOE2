@@ -115,6 +115,8 @@ pub struct StageSpec {
     pub budget_cap_div: Option<f64>,
     pub require_ele_res_cap: bool,
     pub min_pob_ehp: f64,
+    // The largest Physical hit both weapon sets must survive, 0 for no minimum (G-DEF-07).
+    pub min_phys_hit: f64 = 0.0,
     pub max_respec_from_prev: Option<i32>,
     pub target_pob_ehp: Option<f64> = .None,
     pub min_fun_criteria: i32 = 0i32,
@@ -149,6 +151,17 @@ pub fn StageSpec.meets_ehp_floor(s: StageSpec, total_ehp: f64) -> bool {
     if !std.f64.is_finite(total_ehp) || total_ehp <= 0.0 { return false }
     if s.strict_ehp_floor { total_ehp > s.min_pob_ehp } else { total_ehp >= s.min_pob_ehp }
 }
+
+/// G-DEF-07. A Physical hit below the stage minimum, written as the EHP that misses its own
+/// minimum by the same share. Searches that lift `survival` then lift whichever of the two is short.
+pub fn StageSpec.hit_as_ehp(s: StageSpec, phys_hit: f64) -> f64 {
+    if s.min_phys_hit <= 0.0 || phys_hit >= s.min_phys_hit { return std.f64.INFINITY }
+    std.f64.max(1.0, s.min_pob_ehp * std.f64.max(0.0, phys_hit) / s.min_phys_hit)
+}
+
+/// EHP, held down while the largest Physical hit is too small. It meets the EHP minimum of the
+/// stage only if both minimums are met.
+pub fn SimResult.survival(r: SimResult) -> f64 { std.f64.min(r.sim_ehp_min, r.hit_cap) }
 
 /// G-MECH-18. Chance in percent for an enemy attack that lands to inflict Bleeding and Poison, on a
 /// map with one modifier for each. https://poe2db.tw/us/Waystones, the middle of each group's range.
@@ -843,6 +856,10 @@ pub struct SimResult {
     pub sim_ehp_ws1: f64,
     pub sim_ehp_ws2: f64,
     pub sim_ehp_min: f64,
+    // The largest Physical hit that the weaker weapon set survives.
+    pub phys_hit: f64 = 0.0,
+    // That hit as EHP while it misses the minimum of the stage (`StageSpec.hit_as_ehp`).
+    pub hit_cap: f64 = std.f64.INFINITY,
     // EHP in the worst second of any replay.
     pub low_ehp: f64 = 0.0,
     // EHP of weapon sets 1 and 2 with the buffs of a fight. Only the objective uses it.

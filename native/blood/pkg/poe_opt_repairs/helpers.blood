@@ -121,6 +121,8 @@ pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.S
         sim_ehp_ws1: r.sim_ehp_ws1,
         sim_ehp_ws2: r.sim_ehp_ws2,
         sim_ehp_min: r.sim_ehp_min,
+        phys_hit: r.phys_hit,
+        hit_cap: r.hit_cap,
         move_speed_pct: r.move_speed_pct,
         item_rarity_pct: r.item_rarity_pct,
         spirit_total: r.spirit_total,
@@ -1040,7 +1042,7 @@ pub fn free_search_score(
         sc = sc - 10.0 * r.legality_errors.len().to_f64()
     }
     if stage.min_pob_ehp > 0.0 && ehp_bonus_weight > 0.0 {
-        let ratio: f64 = r.sim_ehp_min / stage.min_pob_ehp
+        let ratio: f64 = r.survival() / stage.min_pob_ehp
         let clamped: f64 = if ratio < 0.0 { 0.0 } else if ratio > 2.0 { 2.0 } else { ratio }
         sc = sc + ehp_bonus_weight * clamped
     }

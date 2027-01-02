@@ -33,7 +33,7 @@ priv fn pair_worth(r: sebbuild.poe_types.SimResult) -> f64 { capped_worth(r, std
 
 // The same, where EHP beyond `enough` is worth nothing more.
 priv fn capped_worth(r: sebbuild.poe_types.SimResult, enough: f64) -> f64 {
-    polish_damage(r) + std.f64.ln(1.0 + std.f64.min(enough, r.sim_ehp_min))
+    polish_damage(r) + std.f64.ln(1.0 + std.f64.min(enough, r.survival()))
 }
 
 priv fn pair_trials(
