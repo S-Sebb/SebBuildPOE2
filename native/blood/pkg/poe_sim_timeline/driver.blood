@@ -750,14 +750,9 @@ priv fn advance_idle_step(
             idle_non_ail_dmg = st.util.wc_blood_ground_dps * idle_wither_dot * dot_m_idle * bg_dt
             st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + idle_non_ail_dmg
         }
+        // `tick_spell_dots` already applies `cfg.non_ailment_dot_mult`.
         let sd_dot_idle: f64 = tick_spell_dots(cfg, mut st, t, t_next, idle_wither_dot)
-        if dot_m_idle != 1.0 && sd_dot_idle > 0.0 {
-            let sd_delta_idle: f64 = sd_dot_idle * (dot_m_idle - 1.0)
-            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + sd_delta_idle
-            idle_non_ail_dmg = idle_non_ail_dmg + sd_dot_idle + sd_delta_idle
-        } else {
-            idle_non_ail_dmg = idle_non_ail_dmg + sd_dot_idle
-        }
+        idle_non_ail_dmg = idle_non_ail_dmg + sd_dot_idle
     }
     let idle_ss_dmg: f64 = 0.0
     if st.util.wc_sandstorm_hit_dmg > 0.0 && t < st.util.wc_sandstorm_until {
@@ -2126,7 +2121,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if weakness_mult != 1.0 && cycle_dmg > 0.0 {
             cycle_dmg = cycle_dmg * weakness_mult
         }
-        if cfg.ambush_corrupted_blood > 0.0 && !no_damage && (is_ambush || !cfg.primary_sevira_malice) {
+        if (cfg.ambush_corrupted_blood > 0.0 || st.target_corrupted_blood > 0.0) && !no_damage && (is_ambush || st.target_corrupted_blood > 0.0 || !cfg.primary_sevira_malice) {
             let extra = corrupted_blood_loss(mut st, cfg, st_dmg, is_ambush)
             st_dmg += extra
             cycle_dmg += extra
@@ -3052,10 +3047,8 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             if spell_dot_has_activity(cfg.spell_dot) {
                 apply_spell_dot_on_cast(cfg, mut st, t, cycle_dmg, enemy_taken_mult, wither_dot_mult)
-                let sd_dot: f64 = tick_spell_dots(cfg, mut st, t, t_next, wither_dot_mult)
-                if dot_m != 1.0 && sd_dot > 0.0 {
-                    st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + sd_dot * (dot_m - 1.0)
-                }
+                // `tick_spell_dots` already applies `cfg.non_ailment_dot_mult`.
+                let _ = tick_spell_dots(cfg, mut st, t, t_next, wither_dot_mult)
             }
         }
 

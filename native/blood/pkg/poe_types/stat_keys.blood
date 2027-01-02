@@ -1081,7 +1081,7 @@ pub const STAT_REDUCED_FREEZE_DUR_PCT: u16 = 567u16
 pub const STAT_REDUCED_IGNITE_DUR_PCT: u16 = 976u16
 pub const STAT_REDUCED_IGNITE_EFFECT_PCT: u16 = 1574u16
 pub const STAT_REDUCED_SHOCK_DUR_PCT: u16 = 568u16
-pub const STAT_REDUCED_SHOCK_EFFECT_PCT: u16 = 1577u16
+pub const STAT_REDUCED_SHOCK_EFFECT_PCT: u16 = 713u16
 pub const STAT_REDUCED_SLOW_POTENCY_PCT: u16 = 1578u16
 pub const STAT_SKILL_QUALITY_BONUS: u16 = 1595u16
 pub const STAT_SLOWER_BUFF_EXPIRY_PCT: u16 = 1598u16
@@ -1693,7 +1693,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         1574u16 => "reduced_ignite_effect_pct",
         575u16 => "reduced_poison_dur_pct",
         568u16 => "reduced_shock_dur_pct",
-        1577u16 => "reduced_shock_effect_pct",
+        713u16 => "reduced_shock_effect_pct",
         1578u16 => "reduced_slow_potency_pct",
         579u16 => "remnant_effect_inc",
         580u16 => "remnant_pickup_range_inc",
@@ -2701,7 +2701,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "reduced_ignite_effect_pct" => .Some(1574u16),
         "reduced_poison_dur_pct" => .Some(575u16),
         "reduced_shock_dur_pct" => .Some(568u16),
-        "reduced_shock_effect_pct" => .Some(1577u16),
+        "reduced_shock_effect_pct" => .Some(713u16),
         "reduced_slow_potency_pct" => .Some(1578u16),
         "remnant_effect_inc" => .Some(579u16),
         "remnant_pickup_range_inc" => .Some(580u16),
@@ -3515,7 +3515,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "reduced_ignite_effect_pct" => .Some(1574u16),
         "reduced_poison_dur_pct" => .Some(575u16),
         "reduced_shock_dur_pct" => .Some(568u16),
-        "reduced_shock_effect_pct" => .Some(1577u16),
+        "reduced_shock_effect_pct" => .Some(713u16),
         "reduced_slow_potency_pct" => .Some(1578u16),
         "remnant_effect_inc" => .Some(579u16),
         "remnant_pickup_range_inc" => .Some(580u16),

@@ -3479,7 +3479,8 @@ priv fn build_template_opts(
     opts.skill_conv_phys_light = sc_l
     opts.skill_conv_phys_chaos = sc_ch
     // Wave 2A Shard W2-U3 bespoke combat uniques (`[0:250]`)
-    let bespoke_ab = sebbuild.poe_uniques.extract_bespoke_ab_effects(state.items.view_of(), active_tpl_its.view_of())
+    let nt_active_tpl: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
+    let bespoke_ab = sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(state.items.view_of(), active_tpl_its.view_of(), nt_active_tpl)
     let df_gft = sebbuild.poe_uniques.bespoke_doomfletch_extra_gft(bespoke_ab, sk_spec.is_attack)
     if df_gft > 0.0 {
         opts.has_extra_gft = true
@@ -3589,7 +3590,8 @@ priv fn apply_bespoke_ab_to_ws_stats_ex(
     mut ws_sk: sebbuild.poe_types.ResolvedWeaponSetStats,
 ) {
     let idxs = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
-    let fx = sebbuild.poe_uniques.extract_bespoke_ab_effects(state.items.view_of(), idxs.view_of())
+    let nt_active_ab: bool = is_necromantic_talisman_active(state, ws)
+    let fx = sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(state.items.view_of(), idxs.view_of(), nt_active_ab)
     let (br_min, br_max) = sebbuild.poe_uniques.bespoke_brutus_added_fire(fx, sk_spec.is_attack, ws_sk.str_val)
     if br_min > 0.0 || br_max > 0.0 {
         ws_sk.stats.add(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN, br_min)
@@ -5880,7 +5882,11 @@ priv fn scan_timeline_run_flags_for_ws(
         has_wither_away: has_allocated_node_for_ws(state, ws, 44373i32),
         has_blighted_blade: has_allocated_node_for_ws(state, ws, 4423i32),
         has_withering_disintegration: has_allocated_node_for_ws(state, ws, 59451i32),
-        bespoke_ab: sebbuild.poe_uniques.extract_bespoke_ab_effects(state.items.view_of(), sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws).view_of()),
+        bespoke_ab: sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(
+            state.items.view_of(),
+            sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws).view_of(),
+            is_necromantic_talisman_active(state, ws),
+        ),
         has_blood_price: has_bp,
         has_oros_sacrifice: has_oro,
         has_impale_source: has_imp_src,
@@ -9785,7 +9791,7 @@ priv fn run_template_timeline_impl(
                 _ => 0.0,
             },
             shockwave_dmg: match mace_kind {
-                .Boneshatter | .Earthshatter | .MoltenForge | .Sunder => sec_dmg,
+                .Boneshatter | .Earthshatter | .MoltenForge | .Sunder | .ForgeHammer | .VolcanicFissure | .StarbornOnslaught => sec_dmg,
                 _ => 0.0,
             },
             second_slam_dmg: match mace_kind {
@@ -9856,10 +9862,11 @@ priv fn run_template_timeline_impl(
         reload_speed_more: std.f64.max(0.1, sup_meta.reload_speed_more_mult),
         spell_delivery: sebbuild.poe_sim_timeline.spell_delivery_for(sk_low, eff_gem_lv, eq_skill.quality + sup_meta.gem_quality_bonus, sebbuild.poe_sim_timeline.SpellDeliveryFlags { gemling_alt_quality: rflags.gemling_alt_quality }, est_shock_pct, num_ele_grounds),
         spell_dot: if !tpl.is_attack || sk_low.contains("trap") {
-            sebbuild.poe_sim_timeline.spell_dot_config_for_skill(
+            sebbuild.poe_sim_timeline.spell_dot_config_for_skill_at_area(
                 eq_skill.name,
                 tpl.row_extra_val,
                 dot_spell_dmg_mult,
+                enemy.level,
             )
         } else { sebbuild.poe_sim_timeline.SpellDotConfig {} },
         orbit: if sk_low == "blade vortex" {
@@ -11806,7 +11813,7 @@ priv fn build_defense_extras_for_ws(
     }
     let has_mf_eq: bool = false
     let active_def_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
-    let bespoke_def = sebbuild.poe_uniques.extract_bespoke_ab_effects(state.items.view_of(), active_def_its.view_of())
+    let bespoke_def = sebbuild.poe_uniques.extract_bespoke_ab_effects_ex(state.items.view_of(), active_def_its.view_of(), nt_active_def)
     ex.defiance_of_destiny_pct = bespoke_def.defiance_of_destiny_pct
     ex.apep_ele_as_chaos_pct = bespoke_def.apep_ele_as_chaos_pct
     ex.daressos_defiance = bespoke_def.daressos_defiance
@@ -15705,6 +15712,8 @@ priv fn evaluate_ordered_windows(
     let dc_ws2_dur = 0.0
     let b_crit_est = 0.0
     let c_crit_est = 0.0
+    let b_ele_share = 0.0
+    let c_ele_share = 0.0
     let b_ws_used = 2u8
     let c_ws_used = 1u8
     let boss_demon_degen_s: f64 = 0.0
@@ -15757,6 +15766,10 @@ priv fn evaluate_ordered_windows(
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec_tpl, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             b_ws_used = b_ws
             b_crit_est = std.f64.clamp((b_tpl.row_crit_pct / 100.0) * (1.0 + b_tpl.crit_chance_inc_sum / 100.0) * b_tpl.base_more_crit, 0.0, 1.0)
+            let b_hb_share = sebbuild.poe_sim_hit.evaluate_template_hit(b_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+            if b_hb_share.total_post_mit > 0.0 {
+                b_ele_share = std.f64.clamp((b_hb_share.post_mit[1u64] + b_hb_share.post_mit[2u64] + b_hb_share.post_mit[3u64]) / b_hb_share.total_post_mit, 0.0, 1.0)
+            }
             // Audit A #19: `hit_template.blood:1600-1601` already divides `cooldown_s` by `cdr_rate`
             // (which includes `extra_more_cdr_mult`). Do NOT divide a second time here!
             let b_tl_flags = populate_utility_own_hits(
@@ -15906,6 +15919,12 @@ priv fn evaluate_ordered_windows(
             let ws_c_sk = apply_support_meta_to_ws_stats(c_stats, c_spec_tpl.id, c_meta)
             apply_bespoke_ab_to_ws_stats(c_eff_state, c_ws, c_spec, mut ws_c_sk)
             let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_c_sk, c_spec_tpl, eq_c, c_sups.view_of(), clear_enemy, c_opts)
+            c_ws_used = c_ws
+            c_crit_est = std.f64.clamp((c_tpl.row_crit_pct / 100.0) * (1.0 + c_tpl.crit_chance_inc_sum / 100.0) * c_tpl.base_more_crit, 0.0, 1.0)
+            let c_hb_share = sebbuild.poe_sim_hit.evaluate_template_hit(c_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+            if c_hb_share.total_post_mit > 0.0 {
+                c_ele_share = std.f64.clamp((c_hb_share.post_mit[1u64] + c_hb_share.post_mit[2u64] + c_hb_share.post_mit[3u64]) / c_hb_share.total_post_mit, 0.0, 1.0)
+            }
             let c_tl_flags = populate_utility_own_hits(
                 world, c_eff_state, c_ws, clear_enemy, false, c_spec, c_meta, c_stats, c_flags,
                 c_jwl.prism_skill_bonuses, c_tl_flags_pre,
@@ -16210,6 +16229,12 @@ priv fn evaluate_ordered_windows(
     }
     ex1_cbt.reflect_shock_to_self = tl_flags_ws1.reflect_shock_to_self
     ex2_cbt.reflect_shock_to_self = tl_flags_ws2.reflect_shock_to_self
+    if tl_flags_ws1.has_kalisa {
+        ex1_cbt.kalisa_pacify_mit = sebbuild.poe_sim_timeline.kalisa_pacify_mitigation(tl_flags_ws1.kalisa_curse_dur_s, b_ws_used == 1u8)
+    }
+    if tl_flags_ws2.has_kalisa {
+        ex2_cbt.kalisa_pacify_mit = sebbuild.poe_sim_timeline.kalisa_pacify_mitigation(tl_flags_ws2.kalisa_curse_dur_s, b_ws_used == 2u8)
+    }
     let gs_ws1 = collect_granted_skills_for_ws(eff_state_ws1, 1u8)
     let gs_ws2 = collect_granted_skills_for_ws(eff_state_ws2, 2u8)
     // BUG3B-SHG-005: Apply always-on granted defenses to bare/largest_hit extras, and match real boss/clear weapon sets.
@@ -16390,9 +16415,9 @@ priv fn evaluate_ordered_windows(
     // scores for final ranking, fun, exported DPS and the observed floors.
     let gs_boss = if b_ws_used == 1u8 { gs_ws1 } else if b_ws_used == 3u8 { collect_granted_skills_for_ws(eff_state_ws3, 3u8) } else { gs_ws2 }
     let gs_clear = if c_ws_used == 2u8 { gs_ws2 } else if c_ws_used == 3u8 { collect_granted_skills_for_ws(eff_state_ws3, 3u8) } else { gs_ws1 }
-    let boss_dps_out: f64 = boss_tl.dps + granted_skills_bonus_dps(gs_boss, boss_tl.dps, boss_tl.hits_per_s, b_crit_est, true, boss_max_hp)
+    let boss_dps_out: f64 = boss_tl.dps + granted_skills_bonus_dps_with_ele_share(gs_boss, boss_tl.dps, boss_tl.hits_per_s, b_crit_est, true, boss_max_hp, b_ele_share)
     let clear_score_raw = match measured { .Some(m) => m.clear, .None => clear_tl.dps }
-    let clear_score: f64 = clear_score_raw + granted_skills_bonus_dps(gs_clear, clear_score_raw, clear_tl.hits_per_s, c_crit_est, false, clear_mob_hp)
+    let clear_score: f64 = clear_score_raw + granted_skills_bonus_dps_with_ele_share(gs_clear, clear_score_raw, clear_tl.hits_per_s, c_crit_est, false, clear_mob_hp, c_ele_share)
     let wave_score = match measured { .Some(m) => m.wave, .None => exp_tl.dps }
     // 11. Fun / comfort criteria (`evaluate_fun_and_flashy_with`) with explicit ACT_* -> FUN_* mask translation (Audit A #41).
     let move_speed: f64 = std.f64.min(ws1_stats.move_speed_pct, ws2_stats.move_speed_pct)
