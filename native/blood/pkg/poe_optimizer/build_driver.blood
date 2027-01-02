@@ -406,6 +406,7 @@ struct PathRun {
     alternatives: Vec<sebbuild.poe_types.BuildState>,
     off_hand: Option<bool> = .None,
     limits_met: bool = true,
+    meter: u64 = 0u64,
 }
 
 // The best build of one stage can lead into a much weaker next one: its gear
@@ -423,6 +424,7 @@ fn optimize_progression(
         let jobs = path_jobs(stage, paths.view_of(), opts.fast)
         // With one kind of off hand there is no other to try.
         if spec.always_dual_wields() { jobs = [(p, s) for (p, s) in jobs.view_of() if s != .OtherHand] }
+        world.meters.clear_held()
         let runs = if jobs.len() > 1u64 {
             let all = Vec.new<u64>()
             for i in 0u64..jobs.len() { all.push(i) }
@@ -444,14 +446,20 @@ fn optimize_progression(
             one.push(run_path_stage(world, asc_meta, spec, stage, paths[0u64], 0u64, jobs[0u64].1, 1u64, warm, opts))
             one
         }
-        if show_prog && runs.len() > 1u64 {
+        let multi = runs.len() > 1u64
+        if show_prog && multi {
             for r in runs.view_of() {
+                if world.meters.held_before(r.meter) {
+                    emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: came to the build of an earlier start, dropped work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
+                    continue
+                }
                 let m = r.outcome.stage_result.sim
                 emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: obj=${m.objective} | ${format_stage_metrics(m)} | legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
             }
         }
+        runs = distinct_runs(world, runs.view_of())
         paths = keep_paths(extend_paths(world.tree_bundle_for_class(spec.class_name).csr, stage, paths.view_of(), runs.view_of()))
-        if show_prog && runs.len() > 1u64 {
+        if show_prog && multi {
             for p in paths.view_of() {
                 emit_progress_stderr("[${spec.build_id}]   ${stage.name} kept: sum=${p.value} illegal=${p.illegal} missed=${p.missed} below_floors=${p.shortfall}")
             }
@@ -518,7 +526,7 @@ priv fn run_path_stage(
     outcome.counted_ms = counted
     let off_hand = sebbuild.poe_sim.off_hand_weapon(world, outcome.stage_result.state)
     let limits_met = stage_limits_met(world, stage, outcome.stage_result)
-    PathRun { path: index, start, outcome, alternatives, off_hand, limits_met }
+    PathRun { path: index, start, outcome, alternatives, off_hand, limits_met, meter }
 }
 
 // Paths are sorted best first, and all go on. The best one is also tried with

@@ -14,10 +14,12 @@ priv const SHARED_BY: u64 = 5u64
 pub struct WorkMeters {
     spent: Vec<std.sync.Atomic<u64>>,
     share: Vec<std.sync.Atomic<u64>>,
+    // The build each stage run held at the point where the runs compare theirs.
+    held: Vec<std.sync.Atomic<u64>>,
 }
 
 pub fn WorkMeters.new() -> WorkMeters {
-    WorkMeters { spent: Vec.zeroed_atomic_u64(METERS), share: Vec.zeroed_atomic_u64(METERS) }
+    WorkMeters { spent: Vec.zeroed_atomic_u64(METERS), share: Vec.zeroed_atomic_u64(METERS), held: Vec.zeroed_atomic_u64(METERS) }
 }
 
 fn WorkMeters.evaluated(w: WorkMeters, meter: u64, steps: u64) {
@@ -41,4 +43,22 @@ pub fn WorkMeters.parallel(w: WorkMeters, meter: u64, jobs: u64) {
 
 pub fn WorkMeters.serial(w: WorkMeters, meter: u64) {
     if meter < METERS { w.share[meter].store(1u64, .Relaxed) }
+}
+
+/// Forget the builds of the stage before.
+pub fn WorkMeters.clear_held(w: WorkMeters) {
+    for m in 0u64..METERS { w.held[m].store(0u64, .Relaxed) }
+}
+
+pub fn WorkMeters.hold(w: WorkMeters, meter: u64, build: u64) {
+    if meter > 0u64 && meter < METERS { w.held[meter].store(if build == 0u64 { 1u64 } else { build }, .Relaxed) }
+}
+
+/// Whether a run listed before this one has held the same build.
+pub fn WorkMeters.held_before(w: WorkMeters, meter: u64) -> bool {
+    if meter == 0u64 || meter >= METERS { return false }
+    let own = w.held[meter].load(.Relaxed)
+    if own == 0u64 { return false }
+    for m in 1u64..meter { if w.held[m].load(.Relaxed) == own { return true } }
+    false
 }

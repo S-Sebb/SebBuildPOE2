@@ -13027,6 +13027,7 @@ fn challenge_final_loadout(
     // checks it left open. The count is only a safety stop:
     // at 16 rounds it ended Chase unpolished with time left.
     for _round in 0i32..256i32 {
+        if world.meters.held_before(stage.meter) { return total_evals }
         if stage.is_campaign() {
             let before = sebbuild.poe_opt_io.serialize_build_state_json(out_st)
             total_evals += challenge_campaign_levels(world, spec, stage, mut pool, mut out_st, mut measured)
@@ -13385,7 +13386,7 @@ priv fn optimize_stage_from_seed(
 
     // --seed-from-results may supply a same-stage loadout as well as a predecessor.
     // Recompute all metrics and certificates. The preceding stage still controls respec limits.
-    if opts.seed_from_results && warm is .Some(saved) {
+    if opts.seed_from_results && (opts.start == .Best || opts.start == .KeepClear) && warm is .Some(saved) {
         if saved.stage_num == stage.stage_num && saved.state.stage_num == stage.stage_num
             && saved.state.build_id == spec.build_id && saved.state.class_name == spec.class_name
         {
@@ -13395,7 +13396,8 @@ priv fn optimize_stage_from_seed(
             let score = eval_state(world, spec, stage, candidate)
             total_evals = total_evals + 1u64
             frontier.retain(candidate, score)
-            if score.legal && stage_budget_ok(world.economy, candidate, stage)
+            if score.legal && stage_primary_skills_allowed_opt(candidate, stage)
+                && stage_budget_ok(world.economy, candidate, stage)
                 && !respec_exceeded_with_csr(prev_opt, stage, candidate, bundle.csr)
                 && (!cur_res.legal || best_legal_should_take_with_margin(world, spec, stage, candidate, score, cur_st, cur_res, 1e-7))
             {
@@ -14183,6 +14185,8 @@ priv fn optimize_stage_from_seed(
             total_evals += mapping.len()
         }
     }
+    note_held_build(world, stage, prev_opt, cur_st)
+    if world.meters.held_before(stage.meter) { return stopped_outcome(world, stage, t0, total_evals, cur_st, cur_res) }
     // P7 probes fight samples. Only compare their measured finalist
     // against the measured reference after the final replay.
     let search_floor = sebbuild.poe_types.DamageBenchmark {}
@@ -14426,6 +14430,8 @@ priv fn optimize_stage_from_seed(
         discrete_audit_ok = discrete_verified
         if discrete_verified { improving_discrete = 0i32 }
         for _conv in 0i32..16i32 {
+            // Another run may have noted the same build a little later than this one.
+            if world.meters.held_before(stage.meter) { return stopped_outcome(world, stage, t0, total_evals, cur_st, cur_res) }
             let rem_round_s = remaining_stage_s(world, t0, deadline_ms)
             if rem_round_s <= 0.25 { break }
             let any_changed = false
@@ -14978,6 +14984,7 @@ priv fn optimize_stage_from_seed(
             mut discrete_audit_ok, mut discrete_settled,
         )
     }
+    if world.meters.held_before(stage.meter) { return stopped_outcome(world, stage, t0, total_evals, out_st, out_res) }
     let short_floor = stage.damage_benchmark
     let short = out_res.clone()
     stage.damage_benchmark = .None

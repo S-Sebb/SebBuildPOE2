@@ -1,0 +1,51 @@
+// Starts of one stage that have come to the same build.
+//
+// From there they search the same neighbours and, as measured, end the same. Each run notes the build it
+// holds once its attacks, links and gear have competed, before the long certification. Of
+// equal ones only the run listed first counts. A later one stops as soon as it sees that,
+// and is dropped even if it finished first, so the timing never changes a result.
+namespace sebbuild.poe_optimizer
+
+fn held_build_key(
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+) -> u64 {
+    let h = sebbuild.poe_opt_io.fnv1a_str(sebbuild.poe_opt_io.FNV_OFFSET_BASIS,
+        sebbuild.poe_opt_io.serialize_build_state_json(st))
+    h = sebbuild.poe_opt_io.fnv1a_strs(h, stage.previous_attacks.view_of())
+    h = sebbuild.poe_opt_io.fnv1a_str(h, "${stage.off_hand}")
+    if stage.max_respec_from_prev is .Some(_) && prev_opt is .Some(prev) {
+        h = sebbuild.poe_opt_io.fnv1a_str(h, sebbuild.poe_opt_io.serialize_build_state_json(prev.state))
+    }
+    if h == 0u64 { 1u64 } else { h }
+}
+
+fn note_held_build(
+    world: sebbuild.poe_sim.WorldContext,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+) {
+    world.meters.hold(stage.meter, held_build_key(stage, prev_opt, st))
+}
+
+// What a stopped run returns. `distinct_runs` removes it.
+fn stopped_outcome(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, t0: StageTimer, evals: u64,
+    st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
+) -> StageOptOutcome {
+    StageOptOutcome {
+        stage_result: sebbuild.poe_types.UnifiedStageResult {
+            stage_num: stage.stage_num, stage_name: stage.name.clone(), tier: stage.tier, state: st.clone(), sim: r.clone(),
+            elapsed_s: 0.0, respec_from_prev: 0i32, passive_audit_complete: false,
+        },
+        archetype: "", elapsed_ms: timer_elapsed_ms(world, t0), evals, carried_forward: false,
+        basin_probes_run: 0i32, basin_probes_improved: 0i32, repair_passes_changed: 0i32, warnings: [],
+    }
+}
+
+// Read only when every run of the stage is done.
+fn distinct_runs(world: sebbuild.poe_sim.WorldContext, runs: [PathRun]) -> Vec<PathRun> {
+    [r.clone() for r in runs if !world.meters.held_before(r.meter)]
+}

@@ -103,3 +103,39 @@ test "a build that fixes its off hand is only offered and only accepts that kind
         assert shield
     }
 }
+
+test "of runs that came to the same build only the first listed counts, whichever noted it first" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let runs = Vec.new<PathRun>()
+        for m in 1u64..5u64 {
+            let r = path_run(0u64, 10.0, true, "sword")
+            r.meter = m
+            runs.push(r)
+        }
+        // The third run got there before the first. The fourth never compared.
+        for (m, build) in [(3u64, 7u64), (2u64, 5u64), (1u64, 7u64)] { world.meters.hold(m, build) }
+        let kept = distinct_runs(world, runs.view_of())
+        assert [r.meter for r in kept.view_of()] == [1u64, 2u64, 4u64]
+        world.meters.clear_held()
+        assert distinct_runs(world, runs.view_of()).len() == 4u64
+
+        // Same build and constraints match even when KeepClear narrows clear skills;
+        // different off-hand, prior attacks, or respec baseline stay distinct.
+        let base_stage = sebbuild.poe_specs.maa_sword_spec().stages[7u64]
+        let st = path_run(0u64, 10.0, true, "sword").outcome.stage_result.state
+        let p1 = make_test_stage_result(7i32, "Early", 9.0)
+        let p2 = make_test_stage_result(7i32, "Early", 8.0)
+        p2.state.shared_nodes = [1i32, 2i32]
+        let keep_stage = base_stage.clone()
+        keep_stage.allowed_clear_skills = ["Whirling Slash"]
+        assert held_build_key(base_stage, .Some(p1.clone()), st) == held_build_key(keep_stage, .Some(p1.clone()), st)
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(base_stage, .Some(p2.clone()), st)
+        let other_hand = base_stage.clone()
+        other_hand.off_hand = .NoWeapon
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(other_hand, .Some(p1.clone()), st)
+        let other_atk = base_stage.clone()
+        other_atk.previous_attacks = ["Whirling Slash"]
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(other_atk, .Some(p1.clone()), st)
+    }
+}
