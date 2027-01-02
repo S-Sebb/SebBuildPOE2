@@ -170,7 +170,7 @@ pub fn beats_finalist(
     if !r.legal { return false }
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let measured = LayoutScores {}
-    for c in sustain_cases(spec.build_id) {
+    for c in sustain_cases() {
         if !c.scored { continue }
         let replay = c.replay
         replay.fail_fast = true
