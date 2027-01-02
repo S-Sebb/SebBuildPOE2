@@ -22,6 +22,7 @@ These are the only project limits on top of the game's own rules. Do not add ano
 | Flasks | A life or mana flask may never have to be pressed. `Lavianga's Spirits` is fine, because it needs no press. |
 | Budget | Whole build, with no extra cap per slot or for jewels: Acts 1–6 `0.5`, Early `5`, Mid `6`, Late `25` Divine, Chase `1` Mirror of Kalandra (`2,648` Divine in the market snapshot of 2026-12-28; owner, 2027-01-02). |
 | Uniques, jewels, keystones | No label for the earliest stage. Budget, level, attributes and the effect on the build decide, also in the acts, where unique and Time-Lost jewels and corrupted items are allowed. |
+| Quality | At most `20%` on every piece of equipment, Catalysts on rings and amulets included (owner, 2027-01-02). |
 | Rolls | Uniques get middling rolls in earlier stages, some special jewel values are capped before Chase, sanctified items only at Chase, stronger Essences unlock by stage. |
 | Rare items | Plain up to Mid: few mods, middling rolls, and weapons with only added damage and increased Physical Damage. Late: up to `5` mods, none top-tier. Chase: open, with up to `2` top-tier mods per item. |
 | Lineage supports | From Early on, when the budget allows. Level `21` gems only at Chase. |
