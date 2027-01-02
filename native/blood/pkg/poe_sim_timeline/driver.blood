@@ -497,7 +497,7 @@ priv fn advance_idle_step(
     let no_dot: bool = has_u32(fl, HIT_FLAG_NO_DOT)
     st.continuous_channel_s = 0.0
     if is_moving {
-        let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+        let eff_ms_m_s: f64 = WALK_M_S * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
         st.util.engage_moved_m = st.util.engage_moved_m + eff_ms_m_s * idle_dt
         st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * idle_dt
         st.stationary_s = 0.0
@@ -754,7 +754,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     if session.try_mana_cost(st.t, transit_hit.mana_cost * due, false) {
                         let _ = finish_utility_cast_session(mut st, cfg, mut session, spin, transit_hit.mana_cost * due, transit_hit.life_cost * due, false, false)
                         st.continuous_channel_s += spin
-                        let speed = 4.0 * std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
+                        let speed = WALK_M_S * std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
                         spin_towards(mut st, cfg, mut session, speed * cfg.channel_walk * spin, spin / one)
                         st.pack_travel_s = std.f64.max(0.0, needed - spin * cfg.channel_walk)
                         st.steps_run = st.steps_run + 1i32
@@ -881,7 +881,7 @@ pub fn simulate_timeline_with_ctx<C>(
             let remaining = st.util.engage_move_req - st.util.engage_moved_m
             let walk = st.util.has_engage_ws3 && remaining > 1e-9
             if walk {
-                let speed = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+                let speed = WALK_M_S * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
                 idle_dt = std.f64.min(idle_dt, remaining / speed)
             }
             if st.util.next_engage_t > t + 1e-9 {
@@ -914,9 +914,9 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Hit and Run mandatory movement repositioning (`Hit_and_Run.txt:45-48`):
-        // Supported skill is unusable after use until the player moves 10m at 3.8 m/s base walk speed.
+        // Supported skill is unusable after use until the player moves 10 m.
         if cfg.primary_hit_and_run_move_m > 0.0 && st.hit_and_run_rem_m > 1e-9 {
-            let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+            let eff_ms_m_s: f64 = WALK_M_S * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
             let reposition_dt: f64 = st.hit_and_run_rem_m / eff_ms_m_s
             let walk_dt: f64 = std.f64.min(std.f64.min(reposition_dt, 0.25), cfg.dur_s - t)
             if walk_dt <= 1e-12 {
@@ -2396,7 +2396,7 @@ pub fn simulate_timeline_with_ctx<C>(
             advance_stoicism(mut st, cfg, dt)
         }
         if cfg.moves_while_using {
-            let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+            let eff_ms_m_s: f64 = WALK_M_S * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
             st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * dt
             st.stationary_s = 0.0
         } else {
@@ -2436,7 +2436,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 met_low_life: hit.met_low_life,
             }
             if cfg.channel_walk > 0.0 {
-                let speed = 4.0 * std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
+                let speed = WALK_M_S * std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
                 drift(mut st, cfg, speed * cfg.channel_walk * dt)
                 st.last_spin = sweep
             }

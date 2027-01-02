@@ -2345,16 +2345,16 @@ test "W16A-04 Hit and Run forces 10m movement repositioning downtime between use
     let base_rep = simulate_timeline(base_cfg, hit_100_05)
     assert std.f64.abs(base_rep.direct_dps - 200.0) < 1e-6
 
-    // At 0% MS, 3.8 m/s base speed -> 10m walk = 2.6316s between every 0.5s attack.
-    // Over 10.0s: hits at t=0.0, 3.1316, 6.2632, 9.3947 -> exactly 4 hits (400 dmg, 40 DPS).
-    let hr_cfg = make_base_cfg(.Boss, 10.0)
+    // At 0% MS, 3.7 m/s base speed -> 10 m walk = 2.7027 s between every 0.5 s attack.
+    // Over 10.5 s: hits at t=0.0, 3.2027, 6.4054, 9.6081 -> exactly 4 whole hits (400 dmg).
+    let hr_cfg = make_base_cfg(.Boss, 10.5)
     hr_cfg.primary_hit_and_run_move_m = 10.0
     hr_cfg.move_speed_pct = 0.0
     let hr_rep = simulate_timeline(hr_cfg, hit_100_05)
-    assert std.f64.abs(hr_rep.direct_dps * 10.0 - 400.0) < 1e-6
+    assert std.f64.abs(hr_rep.direct_dps * 10.5 - 400.0) < 1e-6
     assert hr_rep.direct_dps < 0.25 * base_rep.direct_dps
 
-    // Higher movement speed shortens repositioning downtime (50% MS -> 5.7 m/s -> 1.754s -> 5 hits).
+    // Higher movement speed shortens repositioning downtime (50% MS -> 5.55 m/s -> 1.802 s -> 5 hits).
     let hr_fast = make_base_cfg(.Boss, 10.0)
     hr_fast.primary_hit_and_run_move_m = 10.0
     hr_fast.move_speed_pct = 50.0
@@ -7532,7 +7532,7 @@ test "Eviscerate waits for real Engage walks and cannot bootstrap Zerphi from it
     let walk = simulate_timeline(cfg, hit_eviscerate)
     assert walk.engage_uses == 2i32 && walk.eviscerate_uses == 2i32
     assert walk.manual_seen == ACT_ENGAGE && walk.manual_repeated == ACT_ENGAGE
-    assert std.f64.abs(walk.frenzy_wait_s - 20.0 / 3.8) < 1e-6
+    assert std.f64.abs(walk.frenzy_wait_s - 20.0 / WALK_M_S) < 1e-6
     cfg.init_utilities.engage_zerphi_req = 50.0
     let blocked = simulate_timeline(cfg, hit_eviscerate_costed)
     assert blocked.engage_uses == 0i32 && blocked.eviscerate_uses == 0i32
@@ -7603,7 +7603,7 @@ test "Engage on a pack first walks from Eviscerate's zone into its own short rea
     let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
     assert step_utility_casts_session(mut st, cfg, mut session)
     // 6 m of zone against 2.1 m of reach, at 4 m/s.
-    assert st.engage_uses == 0i32 && std.f64.abs(st.pack_travel_s - 3.9 / 4.0) < 1e-9
+    assert st.engage_uses == 0i32 && std.f64.abs(st.pack_travel_s - 3.9 / WALK_M_S) < 1e-9
     st.pack_travel_s = 0.0
     assert step_utility_casts_session(mut st, cfg, mut session)
     assert st.engage_uses == 1i32 && st.frenzy == 3i32
@@ -7865,8 +7865,8 @@ test "Dagger replay charges unassisted strikes for gaps and preserves pack trans
     let walk = pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
     assert walk > 0.0 && pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, true) == 0.0
     // To the next pack, 6 m away here, an Ambush dashes 6.8 m minus the weapon's own reach.
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, false) - 6.0 / 3.8) < 1e-9
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, true) - 0.6 / 3.8) < 1e-9
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, false) - 6.0 / WALK_M_S) < 1e-9
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, true) - 0.6 / WALK_M_S) < 1e-9
     cfg.replay.set_swing("blade of night", 1.4, 0.0)
     let blade = pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
     assert blade > 0.0 && blade < walk
@@ -7879,7 +7879,7 @@ test "Dagger replay charges unassisted strikes for gaps and preserves pack trans
     cfg.replay.set_swing("viper strike", 1.4, 0.0)
     let viper = pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, false)
     assert pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
-    assert std.f64.abs(viper - (11.0 - 6.8 + cfg.replay.weapon_m) / 3.8) < 1e-9
+    assert std.f64.abs(viper - (11.0 - 6.8 + cfg.replay.weapon_m) / WALK_M_S) < 1e-9
 }
 
 test "A swing hits the enemies in its reach and arc, a single-target strike only its target" {
@@ -8089,9 +8089,9 @@ test "No skill pays for its own movement twice" {
     // Inside them it never stops spinning.
     let spin = simulate_timeline(cfg, hit_spin)
     let n = cfg.replay.size()
-    let gaps = (spin.packs_killed / n).to_f64() * 6.0 / 3.8
+    let gaps = (spin.packs_killed / n).to_f64() * 6.0 / WALK_M_S
     assert spin.packs_killed > 5i32 * n
-    assert std.f64.abs(spin.dur_s - spin.mana_report.total_spent / 10.0 - gaps) < 6.0 / 3.8 + 1e-6
+    assert std.f64.abs(spin.dur_s - spin.mana_report.total_spent / 10.0 - gaps) < 6.0 / WALK_M_S + 1e-6
     // Moving while it hits leaves less to cover afterwards.
     cfg.channel_walk = 0.01
     let slow = simulate_timeline(cfg, hit_spin)
@@ -8115,14 +8115,14 @@ test "No skill pays for its own movement twice" {
     // in its zone, and starts on the next pack from the zone's edge.
     cfg.replay.set_swing("perforate", 1.0, 0.0)
     assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) > 0.0
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - 6.0 / 3.8) < 1e-9
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - 6.0 / WALK_M_S) < 1e-9
     cfg.replay.set_swing("eviscerate", 1.0, 0.0)
     assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) == 0.0
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - (6.0 - 5.0) / 3.8) < 1e-9
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - (6.0 - 5.0) / WALK_M_S) < 1e-9
     // Infernal Step stays within its pack.
     cfg.replay.set_swing("infernal step", 1.0, 0.0)
     assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) == 0.0
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - 6.0 / 3.8) < 1e-9
+    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - 6.0 / WALK_M_S) < 1e-9
 }
 
 test "Shroud replaces only interpack walks with paid casts and immediate Ambush" {
@@ -8143,11 +8143,11 @@ test "Shroud replaces only interpack walks with paid casts and immediate Ambush"
     let dash = simulate_timeline(cfg, hit_clear_overkill)
     assert dash.packs_killed == 600i32 && (dash.activated_mask & ACT_AMBUSH_DASH) != 0u64
     assert std.f64.abs(dash.mana_report.total_spent - 9000.0 - 59.0 * 12.0) < 1e-6
-    assert std.f64.abs(dash.dur_s - walk.dur_s - 59.0 * (0.75 - 4.5 / 3.8)) < 1e-6
+    assert std.f64.abs(dash.dur_s - walk.dur_s - 59.0 * (0.75 - 4.5 / WALK_M_S)) < 1e-6
     cfg.replay.reset = .Never
     let once = simulate_timeline(cfg, hit_clear_overkill)
     assert std.f64.abs(once.mana_report.total_spent - 9012.0) < 1e-6
-    assert std.f64.abs(once.dur_s - walk.dur_s - 0.75 + 4.5 / 3.8) < 1e-6
+    assert std.f64.abs(once.dur_s - walk.dur_s - 0.75 + 4.5 / WALK_M_S) < 1e-6
     cfg.init_utilities.shroud_mana = 99999.0
     let skip = simulate_timeline(cfg, hit_clear_overkill)
     assert skip.mana_report.oom_events == 0i32 && skip.dur_s == walk.dur_s

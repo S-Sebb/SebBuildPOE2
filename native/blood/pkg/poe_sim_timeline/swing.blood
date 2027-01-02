@@ -140,7 +140,7 @@ fn walk_to_reach_s(st: TimelineState, cfg: TimelineConfig, reach: f64) -> f64 {
     if n == 0i32 { return 0.0 }
     let (u, v) = pack_position(cfg.replay.layout, (st.packs_killed % n).to_u64())
     let speed = std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
-    std.f64.max(0.0, distance(st.stand_x, st.stand_y, u, v) - reach) / (4.0 * speed)
+    std.f64.max(0.0, distance(st.stand_x, st.stand_y, u, v) - reach) / (WALK_M_S * speed)
 }
 
 fn stand_within(mut st: TimelineState, cfg: TimelineConfig, reach: f64) {

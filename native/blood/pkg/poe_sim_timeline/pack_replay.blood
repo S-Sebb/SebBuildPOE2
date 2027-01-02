@@ -103,6 +103,10 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
     cfg.monster_base_life * mult * life_spread(kills)
 }
 
+// Metres per second without any bonus: `base_speed` 37 in the game's character constants
+// (PoB2 0.28 Data/Misc.lua:384, `PlayerMovementSpeed` in Modules/Data.lua:304), 10 units to a metre.
+pub const WALK_M_S: f64 = 3.7
+
 // Metres to walk from a finished pack until the next one is in weapon range.
 // maa_sword/engine.py:17634-17676 (cb585a6f^) names these distances for its dense,
 // chained, sparse and wave encounters. No source gives the spacing on real maps.
@@ -126,7 +130,7 @@ fn dash_over_gap_m(p: PackReplay, ambush: bool) -> f64 {
 // Seconds to walk the gap when `covered` metres of it are crossed some other way.
 fn gap_walk_s(p: PackReplay, speed_pct: f64, covered: f64) -> f64 {
     let speed = std.f64.max(0.5, 1.0 + speed_pct / 100.0)
-    std.f64.max(0.0, p.gap_m() - covered) / (3.8 * speed)
+    std.f64.max(0.0, p.gap_m() - covered) / (WALK_M_S * speed)
 }
 
 // One paid movement interval after a complete pack, never concurrent with an attack.
@@ -139,7 +143,7 @@ priv fn pack_travel(p: PackReplay, speed_pct: f64, kills: i32, x: f64, y: f64, a
     let (u, v) = pack_position(p.layout, k)
     let reach = std.f64.max(std.f64.max(p.reach_m, p.swing.dash_m), p.strike_zone_m(0i32))
     if ambush { reach = std.f64.max(reach, p.ambush_reach_m) }
-    std.f64.max(0.0, distance(x, y, u, v) - reach) / (4.0 * speed)
+    std.f64.max(0.0, distance(x, y, u, v) - reach) / (WALK_M_S * speed)
 }
 
 // Eviscerate.txt:49-60,253-257. The benchmark permits one adjacent
