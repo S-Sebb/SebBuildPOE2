@@ -3503,6 +3503,8 @@ V	lightning damage from hits does not contribute to shock chance		#|#	0/1
 D	s	chill_prevention_ms_when_chilled
 V	you cannot be chilled for # second after being chilled	0:1000:0	1000|1000	0/1
 V	you cannot be chilled for # seconds after being chilled	0:1000:0	1|#	0/1
+D	s	base_immune_to_chill
+V	immune to chill		#|#	0/1
 D	s	freeze_prevention_ms_when_frozen
 V	you cannot be frozen for # second after being frozen	0:1000:0	1000|1000	0/1
 V	you cannot be frozen for # seconds after being frozen	0:1000:0	1|#	0/1
@@ -4998,6 +5000,9 @@ D	s	apply_debilitate_on_hit_while_emerald_sapphire_socketed
 V	debilitate enemies on hit while you have an emerald and a sapphire socketed in your tree		#|#	0/1
 D	s	apply_exposure_on_hit_while_ruby_emerald_socketed
 V	inflict elemental exposure on hit while you have a ruby and an emerald socketed in your tree		#|#	0/1
+D	s	apply_haunted_for_x_ms_on_blind
+V	inflict haunted for # second on blinding an enemy	0:1000:0	1000|1000	0/1
+V	inflict haunted for # seconds on blinding an enemy	0:1000:0	#|#	0/1
 D	s	arcane_surge_effect_on_self_+%_per_10%_missing_mana
 V	#% increased effect of arcane surge on you per ten percent missing mana	0:1:0	1|#	0/1
 D	s	arcane_surge_mana_regen_modifier_on_you_applies_to_life_regen_instead
@@ -5514,6 +5519,8 @@ D	s	base_life_leech_from_all_spell_damage_permyriad
 V	#% of spell damage leeched as life	0:100:0	#|#	0/1
 D	s	base_life_leech_from_all_thorns_damage_permyriad
 V	#% of thorns damage leeched as life	0:100:0	#|#	0/1
+D	s	base_life_leech_from_physical_attack_damage_permyriad_on_opening_strike
+V	opening blows leech #% of physical attack damage as life	0:100:0	1|#	0/1
 D	s	base_life_leech_from_physical_attack_damage_permyriad_vs_ignited_enemies
 V	leech #% of physical attack damage as life against ignited enemies	0:100:0	1|#	0/1
 D	s	base_life_recharges_like_energy_shield
@@ -6337,6 +6344,8 @@ V	bolts pierce # additional targets	0:1:0	2|#	0/1
 D	s	crossbow_damage_+%_per_ammo_type_fired_in_past_10_seconds
 V	#% increased damage with crossbows for each type of ammunition fired in the past # seconds	0:1:0 =10	1|#	0/1
 V	#% reduced damage with crossbows for each type of ammunition fired in the past # seconds	0:-1:0 =10	#|-1	0/1
+D	s	crossbow_final_bolt_inflicts_bleed
+V	the final bolt of crossbow attacks inflicts bleeding on hit		1|1	0/1
 D	s	crowd_control_effects_are_triggered_at_%_poise_threshold_instead
 V	immobilise enemies at #% buildup instead of #%	0:1:0 =100	#|#	0/1
 D	s	culling_strike_enemies_on_block
@@ -6656,6 +6665,22 @@ D	s	display_reforged_currency_hash_6
 V	#	0:?	#|#	0/1
 D	s	display_reforged_currency_hash_7
 V	#	0:?	#|#	0/1
+D	s	display_trigger_accelerated_growth_on_drench
+V	trigger accelerated growth when you drench an enemy		#|#	0/1
+D	s	display_trigger_blood_nova_on_using_life_flask
+V	trigger blood nova when you use a life flask		#|#	0/1
+D	s	display_trigger_bone_shrapnel_on_pin
+V	trigger bone shrapnel when pinning an enemy		#|#	0/1
+D	s	display_trigger_flesh_chunks_on_kill
+V	trigger flesh chunks on kill		#|#	0/1
+D	s	display_trigger_ice_fragments_on_hit_vs_frozen_enemy
+V	trigger ice fragments when you hit a frozen enemy		#|#	0/1
+D	s	display_trigger_impaling_blade_on_heavy_stun
+V	trigger impaling blade when you heavy stun an enemy		#|#	0/1
+D	s	display_trigger_skittering_stone_on_slam
+V	trigger skittering stone on slam		#|#	0/1
+D	s	display_trigger_toxic_pustule_on_poison
+V	trigger toxic pustule when you poison an enemy		#|#	0/1
 D	s	distance_scaled_accuracy_rating_penalty_+%
 V	#% increased penalty to accuracy rating at range	0:1:0	1|#	0/1
 V	#% reduced penalty to accuracy rating at range	0:-1:0	-99|-1	0/1
@@ -6714,8 +6739,12 @@ D	s	dummy_display_conquerors_purity_of_lightning
 V	grants skill: purity of lightning		1|1	0/1
 D	s	dummy_display_conquerors_sigil_of_power
 V	grants skill: sigil of power		1|1	0/1
+D	s	dummy_display_conquerors_spellslinger
+V	grants skill: spellslinger		1|1	0/1
 D	s	dummy_display_conquerors_unleash
 V	grants skill: unleash		1|1	0/1
+D	s	dummy_display_conquerors_withering_presence
+V	grants skill: withering presence		1|1	0/1
 D	s	dummy_display_is_obliterated
 V	dnt-unused obliterated ##	=233763	#|#	0/1
 D	s	dummy_display_stat_bejewelled_base
@@ -6913,6 +6942,8 @@ D	s	enemies_in_presence_physical_damage_%_to_gain_as_fire
 V	enemies in your presence gain #% of their physical damage as extra fire damage	0:1:0	1|#	0/1
 D	s	enemies_in_your_presence_with_abyssal_wasting_have_doubled_power
 V	targets affected by abyssal wasting in your presence have double power		#|#	0/1
+D	s	enemies_in_your_storms_have_resist_all_elements_%
+V	enemies in your storms have #% to all elemental resistances	0:1:0	#|#	0/1
 D	s	enemies_intimidated_x_seconds_when_immobilised
 V	enemies are intimidated for # seconds when you immobilise them	0:1:0	#|#	0/1
 D	s	enemies_killed_while_afflicted_by_abyssal_wasting_grant_+%_flask_charges
@@ -7263,6 +7294,8 @@ V	gain a random charge on reaching maximum rage, no more than once every # secon
 D	s	gain_1_verisium_infusion_every_X_seconds
 V	every second, gain a verisium infusion		1|1	0/1
 V	every # seconds, gain a verisium infusion	0:1:0	2|#	0/1
+D	s	gain_X_darkness_on_hit_with_chaos_skills
+V	gain # darkness on hit with chaos skills	0:1:0	#|#	0/1
 D	s	gain_X_druidic_prowess_on_heavy_stunning_rare_or_unique_enemy
 V	gain # druidic prowess when you heavy stun a rare or unique enemy	0:1:0	#|#	0/1
 D	s	gain_X_glory_every_2_seconds_per_rare_unique_monster_in_presence
@@ -8422,6 +8455,8 @@ V	hits with this weapon penetrate infinite cold resistance of chilled monsters		
 D	s	local_ignite_effect_+%
 V	#% increased magnitude of ignite inflicted with this weapon	0:1:0	1|#	0/1
 V	#% reduced magnitude of ignite inflicted with this weapon	0:-1:0	#|-1	0/1
+D	s	local_inflict_%_of_physical_damage_as_corrupted_blood_on_hit
+V	inflicts corrupted blood equal to #% of physical hit damage	0:1:0	#|#	0/1
 D	s	local_inflict_exposure_on_hit_%_chance
 V	attacks with this weapon have #% chance to inflict exposure	0:1:0	1|99	0/1
 V	attacks with this weapon inflict exposure		100|#	0/1
@@ -8556,6 +8591,9 @@ V	nova spells have #% more area of effect	0:1:0	1|#	0/1
 V	nova spells have #% less area of effect	0:-1:0	#|-1	0/1
 D	s	local_shield_double_stun_threshold_while_active_blocking
 V	stun threshold is doubled while blocking		#|#	0/1
+D	s	local_slams_inflict_X_impales
+V	impales # time on hit with slam skills	0:1:0	1|1	0/1
+V	impales # times on hit with slam skills	0:1:0	2|#	0/1
 D	s	local_socketable_%_maximum_weapon_damage_to_gain_as_maximum_ward
 V	gain maximum runic ward equal to #% of this weapon's maximum damage	0:1:0	#|#	0/1
 D	s	local_socketed_augments_have_no_effect
@@ -8681,6 +8719,8 @@ D	s	low_life_threshold_%_override
 V	you are considered on low life while at #% of maximum life or below instead	0:1:0	#|#	0/1
 D	s	low_mana_threshold_%_override
 V	you are considered on low mana while at #% of maximum mana or below instead	0:1:0	#|#	0/1
+D	s	lunar_blessing_is_allowed_in_wyvern_and_bear_form
+V	lunar blessing remains active in bear and wyvern forms		1|1	0/1
 D	s	mace_hit_damage_stun_multiplier_+%
 V	#% increased stun buildup with maces	0:1:0	1|#	0/1
 V	#% reduced stun buildup with maces	0:-1:0	#|-1	0/1
@@ -9493,6 +9533,8 @@ D	s	physical_damage_with_plant_skills_can_pin
 V	physical damage with plant skills is pinning		#|#	0/1
 D	s	physical_spell_damage_can_pin_on_critical_hit
 V	physical spell critical hits build pin		#|#	0/1
+D	s	physical_spells_inflict_bleed
+V	physical spell hits inflict bleeding		1|1	0/1
 D	s	pin_almost_pinned_enemies
 V	pin enemies which are primed for pinning		#|#	0/1
 D	s	pin_duration_+%
@@ -9500,6 +9542,9 @@ V	#% increased pin duration	0:1:0	1|#	0/1
 V	#% reduced pin duration	0:-1:0	#|-1	0/1
 D	s	pin_stops_enemies
 V	pinned enemies cannot perform actions		1|#	0/1
+D	s	pinned_consumptions_+_vs_rare_or_unique_enemies
+V	pinned you inflict on rare or unique targets can be consumed # time before being removed	0:1:0	1|1	0/1
+V	pinned you inflict on rare or unique targets can be consumed # times before being removed	0:1:0	2|#	0/1
 D	s	pinned_enemies_cannot_crit
 V	enemies pinned by you cannot deal critical hits		#|#	0/1
 D	s	pinned_enemies_have_damage_+%
@@ -9919,6 +9964,8 @@ V	your sand disks deal #% more damage against frozen enemies	0:1:0	#|#	0/1
 D	s	sand_disk_movement_speed_+%
 V	#% increased sand disk travel distance	0:1:0	1|#	0/1
 V	#% reduced sand disk travel distance	0:-1:0	#|-1	0/1
+D	s	sand_disks_are_vampiric
+V	your sand disks are vampiric		#|#	0/1
 D	s	seal_gain_frequency_+%
 V	sealed skills have #% increased seal gain frequency	0:1:0	1|#	0/1
 V	sealed skills have #% reduced seal gain frequency	0:-1:0	#|-1	0/1
@@ -10001,6 +10048,8 @@ V	#% reduced effect of shock on you	0:-1:0	#|-1	0/1
 D	s	shocked_enemies_explode_for_%_life_as_lightning_damage
 V	shocked enemies you kill explode, dealing #% of	0:1:0	1|#	0/2
 V	their life as lightning damage which cannot shock		1|#	1/2
+D	s	shrine_buffs_on_self_are_replaced_with_vampiric_shrine_buffs
+V	shrine buffs you gain become vampiric shrine buffs		1|#	0/1
 D	s	sigil_damage_+%_per_10_devotion
 V	#% increased brand damage per # devotion	0:1:0 =10	1|#	0/1
 V	#% reduced brand damage per # devotion	0:-1:0 =10	#|-1	0/1
@@ -10047,6 +10096,9 @@ V	#% reduced skill speed for each corrupted item equipped	0:-1:0	#|-1	0/1
 D	s	skill_speed_+%_while_at_maximum_rage
 V	#% increased skill speed while at maximum rage	0:1:0	1|#	0/1
 V	#% reduced skill speed while at maximum rage	0:-1:0	#|-1	0/1
+D	s	skill_speed_+%_while_in_storm_skills_you_use_yourself
+V	#% increased skill speed while in storm skills you use yourself	0:1:0	1|#	0/1
+V	#% reduced skill speed while in storm skills you use yourself	0:-1:0	#|-1	0/1
 D	s	skill_speed_+%_while_on_full_mana
 V	#% increased skill speed while on full mana	0:1:0	1|#	0/1
 V	#% reduced skill speed while on full mana	0:-1:0	#|-1	0/1
@@ -10059,6 +10111,9 @@ V	#% reduced skill speed while shapeshifted	0:-1:0	#|-1	0/1
 D	s	skill_speed_+%_with_channelling_skills
 V	#% increased skill speed with channelling skills	0:1:0	1|#	0/1
 V	#% reduced skill speed with channelling skills	0:1:0	#|-1	0/1
+D	s	skills_boosted_by_elemental_ground_effects_can_also_be_boosted_by_blood_ground
+V	skills which can be boosted by elemental ground surfaces can		1|#	0/2
+V	also be boosted by blood ground		1|#	1/2
 D	s	skills_cost_divinity_instead_of_mana_or_life
 V	skills cost divinity instead of mana or life		#|#	0/1
 D	s	skills_count_as_consuming_darkness_amount_+%
@@ -10242,6 +10297,12 @@ V	spells you cast remove #% of your maximum life from a nearby	0:1:0	#|# #|#	0/2
 V	minion to deal #% more damage	1:1:0	#|# #|#	1/2
 D	s	spells_trigger_raise_husk_when_they_kill_a_nearby_minion
 V	trigger raise husk if a minion is killed this way		#|#	0/1
+D	s	spend_endurance_charge_to_trigger_crater_on_slam_landing
+V	spend an endurance charge if able when you slam to trigger crater		#|#	0/1
+D	s	spend_frenzy_charge_to_trigger_buried_blade_on_hit
+V	spend a frenzy charge if able when hitting an enemy to trigger buried blade		#|#	0/1
+D	s	spend_power_charge_to_trigger_moonbeam_on_hit
+V	spend a power charge if able when you hit an enemy to trigger moonbeams		#|#	0/1
 D	s	spirit_+%_per_equipped_corrupted_item
 V	#% increased spirit for each corrupted item equipped	0:1:0	1|#	0/1
 V	#% reduced spirit for each corrupted item equipped	0:-1:0	#|-1	0/1
@@ -10431,8 +10492,12 @@ V	poison you inflict with travel skills is reflected to you if you		#|#	0/2
 V	have fewer than # poisons on you	=5	#|#	1/2
 D	s	trigger_anchor_drop_on_heavy_stunning_rare_or_unique_enemy
 V	trigger anchor drop skill when you heavy stun rare and unique enemies		#|#	0/1
+D	s	trigger_elemental_discharge_on_consume_ignite
+V	trigger elemental discharge when you consume ignite		#|#	0/1
 D	s	trigger_elemental_storm_on_crit
 V	trigger elemental storm on critical hit with spells		#|#	0/1
+D	s	trigger_engulfed_in_darkness_on_hit_with_chaos_skills
+V	trigger engulf in darkness on hit with chaos skills		#|#	0/1
 D	s	trigger_eternal_screams_on_applying_pin
 V	trigger eternal screams when you pin a target		#|#	0/1
 D	s	trigger_geyser_on_flask_use
@@ -10606,6 +10671,8 @@ V	#% chance to gain volatility on kill	0:1:0	1|99	0/1
 V	gain volatility on kill		100|#	0/1
 D	s	vulnerability_no_reservation
 V	vulnerability has no reservation if cast as an aura		#|#	0/1
+D	s	walking_calamity_is_allowed_in_wolf_and_wyvern_form
+V	walking calamity remains active in werewolf and wyvern forms		1|1	0/1
 D	s	warbringer_overbreak_armour
 V	you can break enemy armour to below #	=0	#|#	0/1
 D	s	warcries_bypass_cooldown
@@ -10614,6 +10681,8 @@ D	s	warcries_debilitate_enemies_for_1_second
 V	warcries debilitate enemies		#|#	0/1
 D	s	warcries_have_minimum_10_power
 V	warcries have a minimum of # power	=10	#|#	0/1
+D	s	warcries_inflict_blind
+V	warcries inflict blind		#|#	0/1
 D	s	warcries_knock_back_enemies
 V	warcries knock back and interrupt enemies in a smaller area		#|#	0/1
 D	s	warcry_buff_effect_+%
@@ -10834,6 +10903,8 @@ D	s	mana_flasks_gain_X_charges_per_power_charge_consumed_every_8_seconds
 V	consume all power charges every # seconds to cause mana flasks to gain # flask charges per power charge consumed	=8 0:1:0	1|#	0/1
 D	s	primordial_jewel_count
 V	primordial		#|#	0/1
+D	s	sand_disk_trigger_blood_ground_on_end
+V	trigger blood pool when your sand disks expire		#|#	0/1
 D	s	soul_core_cannot_roll_no_outcome_with_corruption
 V	corrupting will always result in change		1|#	0/1
 D	s	unique_jewel_conquerors_demand_lesser_affinity_selection

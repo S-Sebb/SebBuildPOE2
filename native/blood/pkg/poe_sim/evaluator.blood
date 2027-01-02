@@ -5978,6 +5978,8 @@ priv fn bears_corrupted_blood(state: sebbuild.poe_types.BuildState) -> bool {
         if sebbuild.poe_types.norm_key(j.corrupt_implicit_key) == "corrupted_blood_immunity" && j.corrupt_implicit_val > 0.0 { return false }
     }
     for it in state.items.view_of() {
+        // A Bloodforged suffix of body armour.
+        for a in it.affixes.view_of() { if sebbuild.poe_types.norm_key(a.text).contains("corrupted blood cannot be inflicted on you") { return false } }
         for lines in [it.unique_lines.clone(), it.corrupted_implicit_lines.clone(), it.implicit_lines_override.clone()] {
             for l in lines.view_of() { if sebbuild.poe_types.norm_key(l).contains("corrupted blood cannot be inflicted on you") { return false } }
         }

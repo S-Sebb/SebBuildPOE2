@@ -608,6 +608,36 @@ fn otherworldly_extra(db: EconomyDb, a: sebbuild.poe_types.ValidatedAffix) -> f6
     if a.mod_name.starts_with("GenesisTree") { db.abyss_prices.lookup("altered collarbone") ?? 1.0 } else { 0.0 }
 }
 
+fn can_have(tags: [str], m: BloodforgedOdds) -> bool {
+    for w in m.weights {
+        if w.0 == "default" { return w.1 > 0.0 }
+        for t in tags { if t == w.0 { return w.1 > 0.0 } }
+    }
+    false
+}
+
+/// What one Bloodforged affix costs on top of the item. The mark turns into any affix the vial
+/// can give this base, and an item takes only one, so one needs as many bases and vials as there
+/// are outcomes before finishing the item that got it. All outcomes count as equally likely,
+/// because the game data only says which are possible. 0 if the base cannot have it.
+pub fn bloodforged_cost_div(db: EconomyDb, base_name: str, item_class: str, mod_name: str) -> f64 {
+    let pre = sebbuild.poe_types.BLOODFORGED_PREFIX
+    let id = if mod_name.starts_with(pre) { mod_name[pre.len()..mod_name.len()] } else { mod_name }
+    let .Some(tags) = db.base_tags.lookup(sebbuild.poe_types.norm_key(base_name)) else { return 0.0 }
+    let best = 0.0
+    for m in db.bloodforged {
+        if m.id != id || !can_have(tags.view_of(), m) { continue }
+        for vial in m.vials {
+            if !sebbuild.poe_types.bloodvial_fits(vial, item_class) { continue }
+            let price = db.bloodvial_prices.lookup(vial) ?? 0.0
+            let outcomes: f64 = 0.0
+            for other in db.bloodforged { if other.vials.contains(vial) && can_have(tags.view_of(), other) { outcomes += 1.0 } }
+            if best <= 0.0 || price * outcomes < best { best = price * outcomes }
+        }
+    }
+    best
+}
+
 // Return (total_rare_div, special_mod_surcharge_div).
 pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.LiteralItem, tier: sebbuild.poe_types.StageTier) -> (f64, f64) {
     if tier == .Campaign || item.rarity == .Normal {
@@ -656,6 +686,10 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
         let n_aff = 0i32
         let n_t2 = 0i32
         for a in item.affixes {
+            if sebbuild.poe_types.is_bloodforged_affix(a) {
+                des_cost += bloodforged_cost_div(db, item.base_name, item_class, a.mod_name)
+                continue
+            }
             let (bucket, _) = classify_rare_affix(a.text, is_weapon)
             if bucket >= 1i32 {
                 total_syn_incl_special = total_syn_incl_special + 1i32
@@ -701,6 +735,10 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
         let n_core_all = 0i32
 
         for a in item.affixes {
+            if sebbuild.poe_types.is_bloodforged_affix(a) {
+                des_cost += bloodforged_cost_div(db, item.base_name, item_class, a.mod_name)
+                continue
+            }
             let (bucket, is_local_dps) = classify_rare_affix(a.text, is_weapon)
             if bucket >= 1i32 {
                 total_syn_incl_special = total_syn_incl_special + 1i32

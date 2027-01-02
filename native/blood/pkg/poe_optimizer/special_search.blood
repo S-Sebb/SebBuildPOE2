@@ -158,8 +158,8 @@ priv fn worth_trying(st: sebbuild.poe_types.BuildState, m: sebbuild.poe_items.Sp
 }
 
 // Every desecrated affix that `stage_special_upgrades` leaves out, one at a time, and the
-// affixes of rings and belts from the Genesis Tree. That function keeps the two best by a
-// fixed order, which knows nothing about the build.
+// affixes of rings and belts from the Genesis Tree, and every Bloodforged affix. That function
+// keeps the two best by a fixed order, which knows nothing about the build.
 priv fn other_rare_upgrades(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState, finished: sebbuild.poe_types.LiteralItem,
@@ -204,11 +204,18 @@ priv fn other_rare_upgrades(
                 let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, m.affix == "Prefix", 1.0)
                 entry.id = "${sebbuild.poe_types.BIRTHED_PREFIX}${m.id}"
                 entry.affix_tier = m.tier
-                let .Some(up) = sebbuild.poe_gear_synth.synthesize_birthed_upgrade(item, base.implicit_effects.view_of(), stage, table, entry) else { continue }
+                let .Some(up) = sebbuild.poe_gear_synth.synthesize_with_affix(item, base.implicit_effects.view_of(), stage, table, entry, false) else { continue }
                 done.push(key)
                 out.push(up)
             }
         }
+    }
+    for m in world.items.special_mods.bloodforged_mods.view_of() {
+        if m.level > cap || !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) || !does_something(world, class, m) { continue }
+        if !(for v in m.vials { if sebbuild.poe_types.bloodvial_fits(v, base.item_class) { break true } } else { false }) { continue }
+        let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, false, 1.0)
+        entry.id = "${sebbuild.poe_types.BLOODFORGED_PREFIX}${m.id}"
+        if sebbuild.poe_gear_synth.synthesize_with_affix(item, base.implicit_effects.view_of(), stage, table, entry, sebbuild.poe_items.is_weapon_class(base.item_class)) is .Some(up) { out.push(up) }
     }
     if finished.corrupted {
         for i in 0u64..out.len() {
@@ -221,6 +228,8 @@ priv fn other_rare_upgrades(
 
 priv fn does_something(world: sebbuild.poe_sim.WorldContext, class: sebbuild.poe_mods.ItemClass, m: sebbuild.poe_items.SpecialModEntry) -> bool {
     for l in m.lines { if world.items.rules.any_read(world.items.rules.line(l, class).view_of()) { return true } }
+    // Read by the simulator itself, not through a stat.
+    for l in m.lines { if sebbuild.poe_types.norm_key(l).contains("corrupted blood cannot be inflicted on you") { return true } }
     false
 }
 
@@ -258,7 +267,7 @@ priv fn sacrifice_outcomes(
             if !does_something(world, class, m) { continue }
             for victim in 0u64..parent.affixes.len() {
                 let lost = parent.affixes[victim]
-                if lost.is_essence || lost.is_desecrated || lost.tags.contains("fractured") { continue }
+                if lost.is_essence || lost.is_desecrated || lost.tags.contains("fractured") || sebbuild.poe_types.is_bloodforged_affix(lost) { continue }
                 let trial = parent.clone()
                 trial.affixes = []
                 for i in 0u64..parent.affixes.len() {

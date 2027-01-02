@@ -310,6 +310,7 @@ def our_lines(data):
         "augments_1.0",
         "special_mods_1.0",
         "genesis_mods_1.0",
+        "bloodforged_mods_1.0",
     ):
         yield from strings(json.load(open(p + f + ".json")))
     for f in glob.glob(p + "mods_json/*.json"):

@@ -698,6 +698,7 @@ fn read_special_mod_list(mut db: ItemDatabase, arr: std.json.Cursor) -> Vec<Spec
                     tag_mask: tmask,
                     spawnable: spawnable,
                     tier: obj.i64_or("tier", 1i64)?.to_i32(),
+                    vials: match obj.opt_field("vials")? { .Some(v) => read_str_vec(v)?, .None => [] },
                 })
             }
             .None => { break }
@@ -863,6 +864,16 @@ fn load_genesis_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } 
     }
 }
 
+fn load_bloodforged_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read bloodforged_mods_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        db.special_mods.bloodforged_mods = read_special_mod_list(mut db, root.field("bloodforged_mods")?)?
+    } catch {
+        e => fail json_err("bloodforged_mods_1.0.json", e)
+    }
+}
+
 // `gems` supplies the skill types, so scopes here match the loaded skills.
 pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
     let db = ItemDatabase.empty()
@@ -873,6 +884,7 @@ pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -
     load_all_mod_tables_into(mut db, std.path.join(poe2db_dir, "mods_json"))?
     load_special_mods_into(mut db, std.path.join(poe2db_dir, "special_mods_1.0.json"))?
     load_genesis_mods_into(mut db, std.path.join(poe2db_dir, "genesis_mods_1.0.json"))?
+    load_bloodforged_mods_into(mut db, std.path.join(poe2db_dir, "bloodforged_mods_1.0.json"))?
     block_unsupported_lines(mut db)
     db
 }
@@ -893,6 +905,9 @@ fn block_unsupported_lines(mut db: ItemDatabase) {
     }
     for i in 0u64..db.special_mods.birthed_mods.len() {
         if !first_blocking(db.rules, db.special_mods.birthed_mods[i].lines.view_of()).is_empty() { db.special_mods.birthed_mods[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.bloodforged_mods.len() {
+        if !first_blocking(db.rules, db.special_mods.bloodforged_mods[i].lines.view_of()).is_empty() { db.special_mods.bloodforged_mods[i].spawnable = false }
     }
     for i in 0u64..db.special_mods.corrupted_implicits.len() {
         if !first_blocking(db.rules, db.special_mods.corrupted_implicits[i].lines.view_of()).is_empty() { db.special_mods.corrupted_implicits[i].spawnable = false }

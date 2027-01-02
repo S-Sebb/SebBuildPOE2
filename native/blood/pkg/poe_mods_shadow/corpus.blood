@@ -72,6 +72,7 @@ pub fn Corpus.load(root: str) -> Corpus needs { std.sys.Fs } fails { std.sys.IoE
     let sp = items.special_mods
     for m in sp.desecrated_mods { for l in m.lines { add(mut out, "special", m.id, slot_class(m.tag), l) } }
     for m in sp.birthed_mods { for l in m.lines { add(mut out, "special", m.id, slot_class(m.tag), l) } }
+    for m in sp.bloodforged_mods { for l in m.lines { add(mut out, "special", m.id, .Other, l) } }
     for m in sp.desecrated_jewel_mods { for l in m.lines { add(mut out, "special", m.id, .Jewel, l) } }
     for m in sp.corrupted_implicits { for l in m.lines { add(mut out, "special", m.id, slot_class(m.tag), l) } }
     for m in sp.upgraded_corrupted_implicits { for l in m.lines { add(mut out, "special", m.id, slot_class(m.tag), l) } }

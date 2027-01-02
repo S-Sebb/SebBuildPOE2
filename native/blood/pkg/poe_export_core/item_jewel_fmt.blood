@@ -373,8 +373,10 @@ pub fn format_unified_pob_item_with_effs(
     let trailing = Vec.new<str>()
     for affix in item.affixes {
         let aff_lines = affix.text.lines()
+        // PoB2 0.28 ItemsTab.lua:3777: "Bloodmarked mods are always fractured".
+        let fractured = sebbuild.poe_types.is_bloodforged_affix(affix)
         for ln in aff_lines {
-            emit_explicit_line(ln, affix.is_desecrated, mut lines, mut trailing)
+            emit_explicit_line(if fractured && !ln.trim().is_empty() { "{fractured}${ln.trim()}" } else { ln }, affix.is_desecrated, mut lines, mut trailing)
         }
     }
     let derived = mageblood_derived_indices(item)

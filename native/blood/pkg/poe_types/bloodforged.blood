@@ -1,0 +1,27 @@
+namespace sebbuild.poe_types
+
+// Bloodforged Modifiers (Keywords.txt:7605-7609, poe2db.tw/us/Bloodmarks). A Bloodvial puts a
+// Bloodmark in place of one suffix, and reforging turns it into one of these.
+pub const BLOODFORGED_PREFIX: str = "Bloodforged:"
+
+pub fn is_bloodforged_affix(a: ValidatedAffix) -> bool { a.mod_name.starts_with(BLOODFORGED_PREFIX) }
+
+/// "An item may only have a single Bloodmark."
+pub fn too_many_bloodforged(affixes: [ValidatedAffix]) -> bool {
+    let n = 0i32
+    for a in affixes { if is_bloodforged_affix(a) { n += 1i32 } }
+    n > 1i32
+}
+
+/// The cards of the four vials. One body armour counts as a ring for affixes, but no vial for
+/// rings can be used on it.
+pub fn bloodvial_fits(vial: str, item_class: str) -> bool {
+    let jewellery = item_class == "Rings" || item_class == "Amulets" || item_class == "Belts"
+    match vial {
+        "Bloodvial of Rithva" => item_class == "Rings" || item_class == "Amulets",
+        "Bloodvial of Sevira" => item_class == "Belts" || item_class == "Amulets",
+        "Bloodvial of Eldra" => !jewellery || item_class == "Belts",
+        "Bloodvial of Komaki" => !jewellery,
+        _ => false,
+    }
+}

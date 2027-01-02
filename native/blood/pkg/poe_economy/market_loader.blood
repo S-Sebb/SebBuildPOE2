@@ -33,7 +33,17 @@ pub struct EconomyDb {
     pub desecrated_core_div: f64,
     pub desecrated_premium_div: f64,
     pub corrupted_implicits: Vec<CorruptedImplicitEntry>,
+    pub bloodforged: Vec<BloodforgedOdds> = [],
+    pub bloodvial_prices: Map<str, f64> = Map.new<str, f64>(),
+    pub base_tags: Map<str, Vec<str>> = Map.new<str, Vec<str>>(),
     pub geom: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+}
+
+/// One Bloodforged affix: its vials, and the ordered item tags of which the first match decides.
+pub struct BloodforgedOdds {
+    pub id: str,
+    pub vials: Vec<str>,
+    pub weights: Vec<(str, f64)>,
 }
 
 pub fn EconomyDb.empty() -> EconomyDb {
@@ -629,6 +639,33 @@ fn load_lineage_supports_into(path: str, mut db: EconomyDb) needs { std.sys.Fs }
     }
 }
 
+fn read_strs(obj: std.json.Cursor, key: str) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    if obj.opt_field(key)? is .Some(arr) {
+        let cur = arr
+        while cur.next_elem()? is .Some(e) { out.push(e.as_str()?) }
+    }
+    out
+}
+
+fn load_bloodforged_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if !(std.sys.Fs.exists(path)?) { return }
+    let bytes = std.bytes.of_str(std.sys.Fs.read_text(path)?)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let prices = root.field("vial_prices_div")?
+    while prices.next_field()? is .Some(f) { db.bloodvial_prices.insert(f.key_str()?, f.value.as_f64()?) }
+    let mods = root.field("bloodforged_mods")?
+    while mods.next_elem()? is .Some(m) {
+        let odds = BloodforgedOdds { id: m.str_or("id", "")?, vials: read_strs(m, "vials")?, weights: [] }
+        let vals = m.field("weight_val")?
+        for k in read_strs(m, "weight_key")? {
+            let .Some(v) = vals.next_elem()? else { break }
+            odds.weights.push((k.clone(), v.as_f64()?))
+        }
+        db.bloodforged.push(odds)
+    }
+}
+
 fn load_bases_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     if !(std.sys.Fs.exists(path)?) {
         return
@@ -646,6 +683,7 @@ fn load_bases_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fails { st
                         .Some(ic) => {
                             if ic.len() > 0u64 {
                                 db.base_item_classes.insert(sebbuild.poe_types.norm_key(k_raw), ic)
+                                db.base_tags.insert(sebbuild.poe_types.norm_key(k_raw), read_strs(f.value, "tags")?)
                             }
                         },
                         .None => {},
@@ -757,6 +795,7 @@ pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails 
     load_bases_into(bases_path, mut db)?
     let spec_path = std.path.join(poe2db_dir, "special_mods_1.0.json")
     load_special_mods_into(spec_path, mut db)?
+    load_bloodforged_into(std.path.join(poe2db_dir, "bloodforged_mods_1.0.json"), mut db)?
     let tree_path = std.path.join(poe2db_dir, "../reference/tree-1.0.0.json")
     if std.sys.Fs.exists(tree_path)? {
         db.geom = .Some(sebbuild.poe_jewels.PassiveTreeGeometry.from_file(tree_path)?)

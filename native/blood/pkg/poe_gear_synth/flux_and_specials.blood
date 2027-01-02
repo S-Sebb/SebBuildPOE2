@@ -364,7 +364,7 @@ priv fn build_rare_with_special_affix(
     if entry.is_essence && entry.tier_class == "Corrupted" {
         for i in 0u64..trial.affixes.len() {
             let a = trial.affixes[i]
-            if a.is_essence || a.is_desecrated { continue }
+            if a.is_essence || a.is_desecrated || sebbuild.poe_types.is_bloodforged_affix(a) { continue }
             if affix_has_family(a, entry.group) {
                 replace_idx = i.to_i32()
                 break
@@ -381,6 +381,12 @@ priv fn build_rare_with_special_affix(
             }
         }
     }
+    // A second Bloodmark is not allowed, so a new one takes the place of the old.
+    if sebbuild.poe_types.is_bloodforged_affix(new_va) {
+        for i in 0u64..trial.affixes.len() {
+            if sebbuild.poe_types.is_bloodforged_affix(trial.affixes[i]) { replace_idx = i.to_i32() }
+        }
+    }
     if replace_idx >= 0i32 {
         trial.affixes[replace_idx.to_u64()] = new_va
     } else if trial.affixes.len().to_i32() < max_mods {
@@ -390,7 +396,7 @@ priv fn build_rare_with_special_affix(
         for i in 0u64..trial.affixes.len() {
             if trial.affixes[i].is_prefix == entry.is_prefix {
                 side_cnt = side_cnt + 1i32
-                if !trial.affixes[i].is_essence && !trial.affixes[i].is_desecrated {
+                if !trial.affixes[i].is_essence && !trial.affixes[i].is_desecrated && !sebbuild.poe_types.is_bloodforged_affix(trial.affixes[i]) {
                     last_same = i.to_i32()
                 }
             }
@@ -407,7 +413,7 @@ priv fn build_rare_with_special_affix(
         let victim = -1i32
         for i in 0u64..trial.affixes.len() {
             let a = trial.affixes[i]
-            if a.is_prefix == entry.is_prefix && !a.is_desecrated && !a.is_essence {
+            if a.is_prefix == entry.is_prefix && !a.is_desecrated && !a.is_essence && !sebbuild.poe_types.is_bloodforged_affix(a) {
                 victim = i.to_i32()
             }
         }
@@ -425,15 +431,15 @@ priv fn build_rare_with_special_affix(
     .Some(trial)
 }
 
-/// The item as the Genesis Tree could have born it, with one more of its own affixes. It takes
-/// a free place or that of an ordinary affix. None when the tier's rules for rares forbid it.
-pub fn synthesize_birthed_upgrade(
+/// The item with one birthed or Bloodforged affix more, as if it had been made with it. The affix
+/// takes a free place or that of an ordinary one. None when the tier's rules for rares forbid it.
+pub fn synthesize_with_affix(
     item: sebbuild.poe_types.LiteralItem, base_implicits: [sebbuild.poe_types.StatDelta],
-    stage: sebbuild.poe_types.StageSpec, table_name: str, entry: SpecialModEntry,
+    stage: sebbuild.poe_types.StageSpec, table_name: str, entry: SpecialModEntry, is_weapon: bool,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
     if item.rarity != .Rare || !item_is_modifiable(item) || !desecrated_allowed_in_tier(stage.tier) { return .None }
-    let .Some(up) = build_rare_with_special_affix(item, base_implicits, entry, table_name, false, rare_max_mods(stage.tier, false)) else { return .None }
-    if !validate_rare_item_policy(stage.tier, stage.stage_num, false, false, up.affixes, false).is_empty() { return .None }
+    let .Some(up) = build_rare_with_special_affix(item, base_implicits, entry, table_name, false, rare_max_mods(stage.tier, is_weapon)) else { return .None }
+    if !validate_rare_item_policy(stage.tier, stage.stage_num, is_weapon, false, up.affixes, false).is_empty() { return .None }
     .Some(up)
 }
 

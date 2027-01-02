@@ -1393,6 +1393,18 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         for a in ring.affixes { if sebbuild.poe_types.is_birthed_affix(a) { three.push(a.clone()); three.push(a.clone()) } }
         assert sebbuild.poe_types.too_many_birthed(three.view_of()) && !sebbuild.poe_types.too_many_birthed(ring.affixes.view_of())
         assert other_rare_upgrades(world, spec.stages[0], collector, rings[0]).is_empty()
+        // A Bloodforged suffix costs its vials and bases, and a second one takes the place of the first.
+        let bled: Option<sebbuild.poe_types.LiteralItem> = .None
+        for it in found { for a in it.affixes { if sebbuild.poe_types.is_bloodforged_affix(a) { assert !a.is_prefix && a.level == 65i32; bled = .Some(it.clone()) } } }
+        let .Some(marked) = bled else { fail sebbuild.poe_items.ItemError { msg: "no Bloodforged ring" } }
+        let ordinary = marked.clone()
+        ordinary.affixes = []
+        for a in marked.affixes { if !sebbuild.poe_types.is_bloodforged_affix(a) { ordinary.affixes.push(a.clone()) } }
+        assert marked.cost_div > sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, ordinary, stage.tier).0 + 0.2
+        for it in other_rare_upgrades(world, stage, collector, marked) { assert !sebbuild.poe_types.too_many_bloodforged(it.affixes.view_of()) }
+        let two = marked.affixes.clone()
+        for a in marked.affixes { if sebbuild.poe_types.is_bloodforged_affix(a) { two.push(a.clone()) } }
+        assert sebbuild.poe_types.too_many_bloodforged(two.view_of())
         let special = stage_special_upgrades(world, stage, rings[0])
         let des = false
         let ess = false
