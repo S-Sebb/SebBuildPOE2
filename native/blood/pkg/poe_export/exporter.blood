@@ -5252,8 +5252,16 @@ fn build_stage_build_doc_full_with_variants_and_tree(
     // Build inventory slots (all 17 slots + base implicits + WS3 tooltips + mirrored WS2 + baseline flask/charm)
     let mirror_ws2 = state_uses_weapon_set_2_split(st)
     let has_bm = state_has_blood_magic(st, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
+    let prev_canon: Option<sebbuild.poe_types.UnifiedStageResult> = match prev {
+        .Some(p) => {
+            let pc = p.clone()
+            pc.state = canonicalize_state_anoint_names(p.state, raw_tree)
+            .Some(pc)
+        },
+        .None => .None,
+    }
     let inv_slots = build_stage_inventory_slots_with_items_and_bm(st.items.view_of(), stage_spec, item_db_opt, loc, zh_dict, mirror_ws2, has_bm,
-        item_marks(prev, st, loc == .ZhTw).view_of(), facts.measured && !facts.dry_mana_boss && !facts.dry_mana_packs)
+        item_marks(prev_canon, st, loc == .ZhTw).view_of(), facts.measured && !facts.dry_mana_boss && !facts.dry_mana_packs)
     // Karui Artefacts (49874): a Mana Flask also grants Guard for 4 seconds.
     if has_bm && st.asc_nodes.contains(49874i32) {
         for i in 0u64..inv_slots.len() {
