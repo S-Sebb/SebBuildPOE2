@@ -60,7 +60,7 @@ test "mapping screen credits partial rare damage but cannot certify sustain or o
         wave.targets_killed = 0i32
         wave.hits_per_s = 1.0
         wave.oom_events = 0i32
-        wave.min_mana_pct = 50.0
+        wave.min_mana_pct = 1.0
         wave.life_ok = true
         wave.self_drain_ok = true
         wave.es_cost_ok = true
@@ -68,7 +68,7 @@ test "mapping screen credits partial rare damage but cannot certify sustain or o
         wave.dps = 5000.0
         assert mapping_progress(wave) == 5000.0
         assert !sebbuild.poe_sim.sustain_cases()[27u64].passes(wave)
-        wave.min_mana_pct = 49.9
+        wave.oom_events = 1i32
         assert mapping_progress(wave) == 0.0
 
         let better = probe.clone()

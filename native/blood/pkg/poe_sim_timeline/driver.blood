@@ -154,6 +154,12 @@ fn settle_pools(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.co
     st.second_len = 0.0
 }
 
+// Mana that still comes back to full in the last third of a pack replay dipped and settled.
+// A steady loss no longer does, however much is left at the end (ASSUMPTIONS.md G-CLR-01).
+fn mana_settles(st: TimelineState, cfg: TimelineConfig) -> bool {
+    cfg.blood_magic || cfg.replay.goal() == 0i32 || st.late_mana >= 0.99 * cfg.max_mana
+}
+
 // Life recovered beyond the maximum removes Corrupted Blood (Keywords.txt:2420).
 // Keep the average of it and of Life, which is what a hit taken at any moment meets.
 priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession) {
@@ -162,11 +168,12 @@ priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuil
     st.corrupted_blood = std.f64.max(0.0, before - (excess - st.corrupted_blood_excess))
     st.corrupted_blood_excess = excess
     let dt = st.t - st.settled_t
-    let (life, _) = session.current_pools()
+    let (life, mana) = session.current_pools()
     settle_pools(mut st, cfg, session)
     let goal = cfg.replay.goal() * cfg.replay.size()
     let late = if goal > 0i32 { 3i32 * st.packs_killed >= 2i32 * goal } else { 3.0 * st.t >= 2.0 * cfg.dur_s }
     if late && st.es_pool_rem > st.late_es { st.late_es = st.es_pool_rem }
+    if late && mana > st.late_mana { st.late_mana = mana }
     st.corrupted_blood_s += 0.5 * (before + st.corrupted_blood) * dt
     st.life_s += 0.5 * ((if st.life_before < 0.0 { life } else { st.life_before }) + life) * dt
     st.life_before = life
@@ -348,6 +355,7 @@ priv fn build_report(
         eviscerate_sustained: st.eviscerate_sustained,
         packs_killed: resolved,
         replay_marks: st.replay_marks,
+        mana_settles: mana_settles(st, cfg),
         total_dps: damage / dur_s,
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,
         dot_dps: bp_mult * tot_dot / dur_s,

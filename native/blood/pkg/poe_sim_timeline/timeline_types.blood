@@ -1696,8 +1696,9 @@ pub struct TimelineState {
     pub second_s: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: 0.0, mana: 0.0, es: 0.0 },
     pub second_len: f64 = 0.0,
     pub low_pools: sebbuild.poe_types.HitPools = sebbuild.poe_types.HitPools { life: -1.0 },
-    // Most Energy Shield held in the last third of the fight.
+    // Most Energy Shield and Mana held in the last third of the fight.
     pub late_es: f64 = 0.0,
+    pub late_mana: f64 = 0.0,
     pub corrupted_blood_excess: f64 = 0.0, // excess Life recovery used so far
     pub boss_spawn_t: f64,
     pub boss_decay: f64,
@@ -2073,6 +2074,7 @@ pub struct TimelineReport {
     pub plague_eligible_poisons: f64 = 0.0,
     pub primary_hits: f64 = 0.0,
     pub scenario: ScenarioKind,
+    pub mana_settles: bool = true,
     pub dur_s: f64,
     pub steps_run: i32,
     pub packs_killed: i32,

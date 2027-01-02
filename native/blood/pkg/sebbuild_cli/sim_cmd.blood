@@ -225,6 +225,7 @@ pub fn run_sim_command_ex(
                         push_f64_or_zero(mut w, "primary_hits_per_s", tl.hits_per_s)
                         push_f64_or_zero(mut w, "frenzy_wait_s", tl.frenzy_wait_s)
                         push_f64_or_zero(mut w, "min_mana_pct", tl.min_mana_pct)
+                        w.field_bool("mana_settles", tl.mana_settles)
                         push_f64_or_zero(mut w, "min_life_pct", tl.min_life_pct)
                         push_f64_or_zero(mut w, "duration_s", tl.duration_s)
                         w.field_bool("life_ok", tl.life_ok && tl.self_drain_ok)

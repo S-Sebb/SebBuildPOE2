@@ -734,7 +734,7 @@ const RESCUE_FINALISTS: u64 = 2u64
 priv fn sustain_progress(tl: sebbuild.poe_types.TimelineReport) -> f64 {
     let pays = tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok
     (if pays { 1000.0 } else { 0.0 }) + (if tl.oom_events == 0i32 { 500.0 } else { 0.0 })
-        + std.f64.min(50.0, tl.min_mana_pct) + std.num.min(400i32, tl.targets_killed).to_f64()
+        + (if tl.mana_settles { 100.0 } else { 0.0 }) + tl.min_mana_pct + std.num.min(400i32, tl.targets_killed).to_f64()
 }
 
 // The damage search may leave only loadouts that run out of Mana or drain their own
@@ -964,7 +964,7 @@ priv fn refine_charge_rotation(
 // Early resource failure must never rank as a fast finish. These observations
 // are local to nomination and never populate the measured finalist cache.
 priv fn mapping_progress(t: sebbuild.poe_types.TimelineReport) -> f64 {
-    if t.hits_per_s <= 0.0 || t.oom_events > 0i32 || t.min_mana_pct < 50.0
+    if t.hits_per_s <= 0.0 || t.oom_events > 0i32
         || !t.life_ok || !t.self_drain_ok || !t.es_cost_ok || !t.ward_cost_ok { return 0.0 }
     t.dps
 }

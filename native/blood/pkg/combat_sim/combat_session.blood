@@ -1229,8 +1229,7 @@ pub fn CombatSession.archive_dead_target(mut s: CombatSession, t: f64) {
 // uptimes. Check exact ledgers without recomputing target DoTs each step.
 pub fn CombatSession.failed_replay_floor(s: CombatSession) -> bool {
     let dead = if s.same_life { s.life.oom_events } else { s.self_life.oom_events }
-    (!s.blood_magic && (s.mana.oom_events > 0i32 || s.mana.min_pool < 0.50 * s.mana.pool_max))
-        || dead > 0i32
+    (!s.blood_magic && s.mana.oom_events > 0i32) || dead > 0i32
 }
 
 pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {

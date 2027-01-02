@@ -8422,6 +8422,7 @@ priv fn run_template_timeline_impl(
     rep.low_pools = pool_shares(trep.low_pools, l_max, m_max, ws_stats.max_es)
     rep.activated_mask = trep.activated_mask
     rep.replay_marks = trep.replay_marks
+    rep.mana_settles = trep.mana_settles
     rep.ward_cost_ok = trep.ward_cost_ok
     rep.engage_uses = trep.engage_uses
     rep.manual_seen = trep.manual_seen
