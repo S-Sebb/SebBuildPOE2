@@ -8550,12 +8550,11 @@ fn csr_raw_id_safe(csr: sebbuild.poe_types.TreeGraphCSR, idx: i32) -> i32 {
 
 // Keywords.txt:2594-2600, Culmination_II.txt:45-48,
 // Vruuns_Inevitability.txt:58-87 and Ailiths_Chimes.txt:45-47.
-// Engage on a dedicated swap cannot retain Combo from either primary.
+// A skill the character swaps to another set for cannot keep Combo from either primary.
 // This is a rotation restriction, not global gem incompatibility.
 priv fn swap_loses_combo(st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill) -> bool {
-    eq.enabled && eq.name == "Engage" && eq.weapon_sets_mask == 4u8
-        && sebbuild.poe_sim.primary_weapon_mask(st, false) != 4u8
-        && sebbuild.poe_sim.primary_weapon_mask(st, true) != 4u8
+    let fights = sebbuild.poe_sim.primary_weapon_mask(st, false) | sebbuild.poe_sim.primary_weapon_mask(st, true)
+    eq.enabled && fights != 0u8 && (eq.weapon_sets_mask & fights) == 0u8
 }
 
 priv fn uses_swap_combo(name: str) -> bool {

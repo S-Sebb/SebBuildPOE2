@@ -1,0 +1,107 @@
+// The number of a weapon set means nothing in the game. Keywords.txt:4485: a skill uses the
+// active set if it can, or swaps to the set it needs by itself. So an evaluation first puts
+// the sets in a fixed order by what they do: 1 clears, 2 fights the boss, 3 is swapped to.
+namespace sebbuild.poe_sim
+
+const MANIFOLD_MASTER: i32 = 50042i32   // Master_at_Arms.txt:52-54, the third set
+
+priv fn set_of(slot: sebbuild.poe_types.ItemSlot) -> u64 {
+    match slot {
+        .Weapon1 | .Offhand1 => 1u64,
+        .Weapon2 | .Offhand2 => 2u64,
+        .Weapon3 | .Offhand3 => 3u64,
+        _ => 0u64,
+    }
+}
+
+priv fn moved(slot: sebbuild.poe_types.ItemSlot, to: [u8; 4]) -> sebbuild.poe_types.ItemSlot {
+    let n = set_of(slot)
+    if n == 0u64 { return slot }
+    let main = slot == .Weapon1 || slot == .Weapon2 || slot == .Weapon3
+    match to[n] {
+        1u8 => if main { .Weapon1 } else { .Offhand1 },
+        2u8 => if main { .Weapon2 } else { .Offhand2 },
+        _ => if main { .Weapon3 } else { .Offhand3 },
+    }
+}
+
+/// Where each set goes: element `n` is the new number of set `n`. Without Manifold Master
+/// there is no third set, and whatever sits there stays for the legality check to find.
+fn weapon_set_order(state: sebbuild.poe_types.BuildState) -> [u8; 4] {
+    let same: [u8; 4] = [0u8, 1u8, 2u8, 3u8]
+    let held: [bool; 4] = [false; 4]
+    for it in state.items.view_of() { held[set_of(it.slot)] = true }
+    let last = if state.asc_nodes.contains(MANIFOLD_MASTER) { 3u64 } else { 2u64 }
+    let .Some(clear_eq) = find_primary_skill(state, "clear", state.primary_clear_skill) else { return same }
+    let .Some(boss_eq) = find_primary_skill(state, "boss", state.primary_boss_skill) else { return same }
+    let clear = for n in 1u64..(last + 1u64) {
+        if held[n] && (clear_eq.weapon_sets_mask >> (n.to_u8() - 1u8)) & 1u8 != 0u8 { break n }
+    } else { return same }
+    // An empty set fights with the weapons of the clearing set, and with its own passives.
+    let boss = clear
+    for want_held in [false, true] {
+        let pick = for n in 1u64..(last + 1u64) {
+            if n != clear && held[n] == want_held && (boss_eq.weapon_sets_mask >> (n.to_u8() - 1u8)) & 1u8 != 0u8 { break n }
+        } else { continue }
+        boss = pick
+    }
+    let to: [u8; 4] = [0u8, 0u8, 0u8, 3u8]
+    to[clear] = 1u8
+    if boss != clear { to[boss] = 2u8 }
+    // Of the sets nobody fights with, the one that holds weapons comes last.
+    let next = if boss != clear { 3u8 } else { 2u8 }
+    for want_held in [false, true] {
+        for n in 1u64..(last + 1u64) {
+            if n == clear || n == boss || held[n] != want_held { continue }
+            to[n] = next
+            next += 1u8
+        }
+    }
+    to
+}
+
+fn in_weapon_set_order(state: sebbuild.poe_types.BuildState, to: [u8; 4]) -> sebbuild.poe_types.BuildState {
+    let out = state.clone()
+    for i in 0u64..out.items.len() { out.items[i].slot = moved(out.items[i].slot, to) }
+    for i in 0u64..out.skills.len() {
+        let mask = 0u8
+        for n in 1u8..4u8 {
+            if (state.skills[i].weapon_sets_mask >> (n - 1u8)) & 1u8 != 0u8 { mask = mask | (1u8 << (to[n.to_u64()] - 1u8)) }
+        }
+        out.skills[i].weapon_sets_mask = mask
+    }
+    let nodes = [state.ws1_nodes.clone(), state.ws2_nodes.clone(), state.ws3_nodes.clone()]
+    for n in 1u64..4u64 {
+        match to[n] {
+            1u8 => out.ws1_nodes = nodes[n - 1u64].clone(),
+            2u8 => out.ws2_nodes = nodes[n - 1u64].clone(),
+            _ => out.ws3_nodes = nodes[n - 1u64].clone(),
+        }
+    }
+    out
+}
+
+/// The set Engage is used from while the character fights on `ws`: one whose two weapons
+/// parry for it if there is one, or else the active one. 0 if it cannot be used.
+fn engage_set(state: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill, ws: u8) -> u8 {
+    let active = (eq.weapon_sets_mask >> (ws - 1u8)) & 1u8 != 0u8
+    let third = state.asc_nodes.contains(MANIFOLD_MASTER)
+    for n in [ws, 1u8, 2u8, 3u8] {
+        if (n == 3u8 && !third) || (eq.weapon_sets_mask >> (n - 1u8)) & 1u8 == 0u8 { continue }
+        let keeps = false
+        let applies = false
+        for it in state.items.view_of() {
+            if set_of(it.slot) != n.to_u64() { continue }
+            if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 { keeps = sebbuild.poe_types.keeps_parried(it) }
+            else { applies = sebbuild.poe_types.applies_parried(it) }
+        }
+        if keeps && applies { return n }
+    }
+    if active { return ws }
+    // Any other set that holds something.
+    for n in [3u8, 2u8, 1u8] {
+        if (n == 3u8 && !third) || (eq.weapon_sets_mask >> (n - 1u8)) & 1u8 == 0u8 { continue }
+        for it in state.items.view_of() { if set_of(it.slot) == n.to_u64() { return n } }
+    }
+    0u8
+}

@@ -269,3 +269,15 @@ pub fn support_group_copies(eq: EquippedSkill) -> i32 {
 pub fn uses_active_gem_slot(eq: EquippedSkill) -> bool {
     eq.enabled && !eq.granted_by_asc && !eq.granted_by_item && !skill_is_default_weapon_attack(eq.name)
 }
+
+/// Greentusk.txt:54-56. Either text can stand in a line of its own or inside a longer one.
+/// In the off hand, this weapon's Engage applies Parried.
+pub fn applies_parried(it: LiteralItem) -> bool { has_line_with(it, "applies parried on hit") }
+
+/// In the main hand, this weapon's hits consume Parried without removing it.
+pub fn keeps_parried(it: LiteralItem) -> bool { has_line_with(it, "do not remove the parried debuff") }
+
+priv fn has_line_with(it: LiteralItem, text: str) -> bool {
+    for line in it.unique_lines { if std.text.contains(norm_key(line), text) { return true } }
+    false
+}

@@ -5013,12 +5013,11 @@ priv fn scan_timeline_run_flags_for_ws(
         }
     }
     // Audit A #24: Filter enabled skills strictly by active weapon set mask,
-    // except WS3 cross-set weapon-swap `Engage` when Manifold Master (50042) is allocated.
-    let has_manifold_master = has_allocated_node_for_ws(state, ws, 50042i32)
+    // except Engage, which the character can swap to another set for.
     for sk in state.skills.view_of() {
         let sn = sebbuild.poe_types.norm_key(sk.name)
-        let is_ws3_engage_swap = sk.enabled && sn == "engage" && has_manifold_master && (sk.weapon_sets_mask & 4u8) != 0u8
-        if !sk.enabled || ((sk.weapon_sets_mask & ws_bit) == 0u8 && !is_ws3_engage_swap) { continue }
+        let eng_ws = if sk.enabled && sn == "engage" { engage_set(state, sk, ws) } else { 0u8 }
+        if !sk.enabled || ((sk.weapon_sets_mask & ws_bit) == 0u8 && eng_ws == 0u8) { continue }
         let eff_lv: i32 = sk.gem_lv + prism_bonus_for_skill(prism_bonuses, sk.name)
         let sup_curse_inc: f64 = 0.0
         let sup_curse_delay: f64 = 1.0
@@ -5543,40 +5542,24 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.shroud_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
         } else if sn == "engage" {
             // Priority-1 `Greentusk.txt:54-62` & `Engage.txt:44-60`:
-            // Off-hand Greentusk applies Parried on Engage hit; Main-hand Greentusk keeps Parried
+            // One off hand applies Parried on Engage's hit, one main hand keeps Parried
             // and counts hits as Consuming Parried (granting 1/2/3 Frenzy Charges at lv 1/8/16+).
-            let eng_mh_slot: sebbuild.poe_types.ItemSlot = if is_ws3_engage_swap {
-                .Weapon3
-            } else if ws == 2u8 {
-                .Weapon2
-            } else if ws == 3u8 {
-                .Weapon3
-            } else {
-                .Weapon1
-            }
-            let eng_oh_slot: sebbuild.poe_types.ItemSlot = if is_ws3_engage_swap {
-                .Offhand3
-            } else if ws == 2u8 {
-                .Offhand2
-            } else if ws == 3u8 {
-                .Offhand3
-            } else {
-                .Offhand1
-            }
+            let eng_mh_slot: sebbuild.poe_types.ItemSlot = match eng_ws { 1u8 => .Weapon1, 2u8 => .Weapon2, _ => .Weapon3 }
+            let eng_oh_slot: sebbuild.poe_types.ItemSlot = match eng_ws { 1u8 => .Offhand1, 2u8 => .Offhand2, _ => .Offhand3 }
             let mh_present = false
             let oh_present = false
-            let mh_greentusk = false
-            let oh_greentusk = false
+            let keeps = false
+            let applies = false
             for it in state.items.view_of() {
                 if it.slot == eng_mh_slot {
                     mh_present = true
-                    if sebbuild.poe_types.norm_key(it.name) == "greentusk" {
-                        mh_greentusk = true
+                    if sebbuild.poe_types.keeps_parried(it) {
+                        keeps = true
                     }
                 } else if it.slot == eng_oh_slot {
                     oh_present = true
-                    if sebbuild.poe_types.norm_key(it.name) == "greentusk" {
-                        oh_greentusk = true
+                    if sebbuild.poe_types.applies_parried(it) {
+                        applies = true
                     }
                 }
             }
@@ -5587,12 +5570,11 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.ailith
             rf.practiced_combo[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.practiced_combo
             rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.vruun
-            rf.engage_swaps_weapon = is_ws3_engage_swap && ws != 3u8
-            rf.engage_parry_capable = oh_greentusk
+            rf.engage_swaps_weapon = eng_ws != ws
+            rf.engage_parry_capable = applies
             rf.ancestral_advantage = sup_ancestral_advantage
-            rf.engage_keeps_parried = mh_greentusk
+            rf.engage_keeps_parried = keeps
             // Engage.txt:688 (Ferocity), Keywords.txt:2568-2580 (Resonance).
-            let eng_ws = if is_ws3_engage_swap { 3u8 } else { ws }
             rf.engage_blocks_frenzy = use_supports.frenzy_more_speed > 0.0 || has_resonance_on_ws(state, eng_ws)
             rf.engage_dual_wield = mh_present && oh_present
             rf.engage_eff_gem_lv = eff_lv
@@ -8907,16 +8889,10 @@ priv fn find_enabled_engage_on_ws(
     state: sebbuild.poe_types.BuildState,
     ws: u8,
 ) -> Option<(sebbuild.poe_types.EquippedSkill, u8)> {
-    let ws_bit: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
-    let has_mm: bool = has_allocated_node_for_ws(state, ws, 50042i32)
     for sk in state.skills.view_of() {
         if !sk.enabled || sebbuild.poe_types.norm_key(sk.name) != "engage" { continue }
-        if (sk.weapon_sets_mask & ws_bit) != 0u8 {
-            return .Some((sk.clone(), ws))
-        }
-        if has_mm && (sk.weapon_sets_mask & 4u8) != 0u8 {
-            return .Some((sk.clone(), 3u8))
-        }
+        let from = engage_set(state, sk, ws)
+        if from != 0u8 { return .Some((sk.clone(), from)) }
     }
     .None
 }
@@ -9085,15 +9061,16 @@ priv fn set_engage_area(
     rf.engage_blast_m = rf.engage_blast_m * p.reach_m / std.f64.max(0.1, p.weapon_m)
 }
 
-priv fn populate_engage_ws3_override(
+// What Engage does when the character swaps to another set for it, with that set's stats.
+priv fn populate_engage_override(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
     ws: u8,
     enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
     is_boss: bool,
-    ws3_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
-    ws3_flags: TreeExtraFlags,
-    ws3_prism_bonuses: std.Map<str, i32>,
+    from_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    from_flags: TreeExtraFlags,
+    from_prism_bonuses: std.Map<str, i32>,
     mut rf: TimelineRunFlags,
 ) {
     if !rf.has_engage_ws3 || rf.engage_own_avg_hit > 0.0 {
@@ -9101,16 +9078,16 @@ priv fn populate_engage_ws3_override(
     }
     match find_enabled_engage_on_ws(state, ws) {
         .Some((eng_eq, eng_ws)) => {
-            if eng_ws == 3u8 {
+            if eng_ws == from_stats.weapon_set && eng_ws != ws {
                 let (d, t_s, stun_b, m, l, chance, level, stored) = build_engage_own_metrics(
-                    world, state, 3u8, enemy, is_boss, eng_eq, ws3_stats, ws3_flags, ws3_prism_bonuses,
+                    world, state, eng_ws, enemy, is_boss, eng_eq, from_stats, from_flags, from_prism_bonuses,
                 )
-                let ws3_cdr = ws3_stats.stats.get(sebbuild.poe_types.STAT_CDR_INC) / 100.0
-                rf.engage_cd_s = rf.engage_cd_base / std.f64.max(0.10, (1.0 + ws3_cdr + rf.engage_cdr_inc) * rf.engage_cdr_more)
-                rf.engage_dual_wield = ws3_stats.is_dual_wield
-                set_engage_blast(mut rf, world, eng_eq, level, ws3_stats.is_dual_wield)
-                set_engage_area(mut rf, world, state, 3u8, eng_eq, ws3_stats, is_boss)
-                set_parried(mut rf, ws3_stats)
+                let from_cdr = from_stats.stats.get(sebbuild.poe_types.STAT_CDR_INC) / 100.0
+                rf.engage_cd_s = rf.engage_cd_base / std.f64.max(0.10, (1.0 + from_cdr + rf.engage_cdr_inc) * rf.engage_cdr_more)
+                rf.engage_dual_wield = from_stats.is_dual_wield
+                set_engage_blast(mut rf, world, eng_eq, level, from_stats.is_dual_wield)
+                set_engage_area(mut rf, world, state, eng_ws, eng_eq, from_stats, is_boss)
+                set_parried(mut rf, from_stats)
                 rf.engage_hit_chance = chance
                 rf.engage_eff_gem_lv = level
                 rf.engage_impale = stored
@@ -13012,6 +12989,45 @@ priv fn evaluate_hydrated_windows(
     replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
     mut memo: TimelineMemo, screen_mapping: bool,
 ) -> sebbuild.poe_types.SimResult {
+    let to = weapon_set_order(state)
+    if to == [0u8, 1u8, 2u8, 3u8] {
+        return evaluate_ordered_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo, screen_mapping)
+    }
+    // The build's own numbers hold outside: EHP measured earlier comes in and goes out under them.
+    // A third set has no numbers of its own.
+    let renumbered = to[1u64] == 2u8 || to[2u64] == 1u8
+    let before = measured
+    if measured is .Some(m) {
+        if renumbered {
+            let other = m
+            other.ehp = [m.ehp[1u64], m.ehp[0u64]]
+            other.fight_ehp = [m.fight_ehp[1u64], m.fight_ehp[0u64]]
+            before = .Some(other)
+        }
+    }
+    let r = evaluate_ordered_windows(world, spec, stage, in_weapon_set_order(state, to), hydrate_errors, replay, before, mut memo, screen_mapping)
+    if renumbered {
+        r.fight_ehp = [r.fight_ehp[1u64], r.fight_ehp[0u64]]
+        let first = r.def_ws1.clone()
+        r.def_ws1 = r.def_ws2.clone()
+        r.def_ws2 = first
+        let (ehp, total, used) = (r.sim_ehp_ws1, r.spirit_total_ws1, r.spirit_reserved_ws1)
+        r.sim_ehp_ws1 = r.sim_ehp_ws2
+        r.sim_ehp_ws2 = ehp
+        r.spirit_total_ws1 = r.spirit_total_ws2
+        r.spirit_total_ws2 = total
+        r.spirit_reserved_ws1 = r.spirit_reserved_ws2
+        r.spirit_reserved_ws2 = used
+    }
+    r
+}
+
+priv fn evaluate_ordered_windows(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
+    replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
+    mut memo: TimelineMemo, screen_mapping: bool,
+) -> sebbuild.poe_types.SimResult {
     // 1. Jewel evaluation & campaign reward deltas (Audit A #38-#40).
     let jewel_eval_ws1 = collect_jewel_eval(world, state, 1u8)
     let jewel_eval_ws2 = if same_jewel_inputs(state) { jewel_eval_ws1.clone() }
@@ -13266,11 +13282,10 @@ priv fn evaluate_hydrated_windows(
                 world, b_eff_state, b_ws, boss_enemy, true, b_spec, b_meta, b_stats, b_flags,
                 b_jwl.prism_skill_bonuses, b_tl_flags_pre,
             )
+            populate_engage_override(world, eff_state_ws1, b_ws, boss_enemy, true, ws1_stats, flags_ws1, jewel_eval_ws1.prism_skill_bonuses, mut b_tl_flags)
+            populate_engage_override(world, eff_state_ws2, b_ws, boss_enemy, true, ws2_stats, flags_ws2, jewel_eval_ws2.prism_skill_bonuses, mut b_tl_flags)
             if need_ws3_ev {
-                populate_engage_ws3_override(
-                    world, eff_state_ws3, b_ws, boss_enemy, true, ws3_stats, flags_ws3,
-                    jewel_eval_ws3.prism_skill_bonuses, mut b_tl_flags,
-                )
+                populate_engage_override(world, eff_state_ws3, b_ws, boss_enemy, true, ws3_stats, flags_ws3, jewel_eval_ws3.prism_skill_bonuses, mut b_tl_flags)
             }
             b_tl_flags.no_dot = b_flags.no_dot || b_tl_flags.has_withering_disintegration
             b_tl_flags.no_rage_effect = b_flags.no_rage_effect
@@ -13361,11 +13376,10 @@ priv fn evaluate_hydrated_windows(
                 world, c_eff_state, c_ws, clear_enemy, false, c_spec, c_meta, c_stats, c_flags,
                 c_jwl.prism_skill_bonuses, c_tl_flags_pre,
             )
+            populate_engage_override(world, eff_state_ws1, c_ws, clear_enemy, false, ws1_stats, flags_ws1, jewel_eval_ws1.prism_skill_bonuses, mut c_tl_flags)
+            populate_engage_override(world, eff_state_ws2, c_ws, clear_enemy, false, ws2_stats, flags_ws2, jewel_eval_ws2.prism_skill_bonuses, mut c_tl_flags)
             if need_ws3_ev {
-                populate_engage_ws3_override(
-                    world, eff_state_ws3, c_ws, clear_enemy, false, ws3_stats, flags_ws3,
-                    jewel_eval_ws3.prism_skill_bonuses, mut c_tl_flags,
-                )
+                populate_engage_override(world, eff_state_ws3, c_ws, clear_enemy, false, ws3_stats, flags_ws3, jewel_eval_ws3.prism_skill_bonuses, mut c_tl_flags)
             }
             if !replay.is_wave() { c_tl_flags.replay = replay }
             c_tl_flags.no_dot = c_flags.no_dot || c_tl_flags.has_withering_disintegration
@@ -13446,11 +13460,10 @@ priv fn evaluate_hydrated_windows(
                 world, c_eff_state, c_ws, exp_enemy, false, c_spec, c_meta, c_stats, c_flags,
                 c_jwl.prism_skill_bonuses, c_tl_flags_pre,
             )
+            populate_engage_override(world, eff_state_ws1, c_ws, exp_enemy, false, ws1_stats, flags_ws1, jewel_eval_ws1.prism_skill_bonuses, mut e_tl_flags)
+            populate_engage_override(world, eff_state_ws2, c_ws, exp_enemy, false, ws2_stats, flags_ws2, jewel_eval_ws2.prism_skill_bonuses, mut e_tl_flags)
             if need_ws3_ev {
-                populate_engage_ws3_override(
-                    world, eff_state_ws3, c_ws, exp_enemy, false, ws3_stats, flags_ws3,
-                    jewel_eval_ws3.prism_skill_bonuses, mut e_tl_flags,
-                )
+                populate_engage_override(world, eff_state_ws3, c_ws, exp_enemy, false, ws3_stats, flags_ws3, jewel_eval_ws3.prism_skill_bonuses, mut e_tl_flags)
             }
             if screen_mapping {
                 e_tl_flags.replay = replay

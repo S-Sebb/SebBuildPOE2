@@ -486,3 +486,11 @@ test "w31a stat_keys 886..896 roundtrip" {
     assert s.get(STAT_MANA_REGEN_PCT_NOT_LOW_MANA) == 20.0
     assert s.get(896u16) == 25.0
 }
+
+test "Parry weapons are known by their lines, in one sentence or three" {
+    let one = LiteralItem { slot: .Offhand3, rarity: .Unique, name: "A", base_name: "B",
+        unique_lines: ["Engage applies Parried on Hit while in Off-hand Hits do not remove the Parried Debuff while in your Main Hand"] }
+    assert applies_parried(one) && keeps_parried(one)
+    one.unique_lines = ["Engage applies Parried on Hit while in Off-hand"]
+    assert applies_parried(one) && !keeps_parried(one)
+}

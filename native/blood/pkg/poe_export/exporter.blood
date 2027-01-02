@@ -1579,9 +1579,12 @@ fn measured_guide(sr: sebbuild.poe_types.UnifiedStageResult, sword: bool, zh: bo
         tips.push(if zh { "14 等前打王也用匕首刺擊，符合需求後再換潛影突襲" }
             else { "Before level 14, use Dagger Stab for bosses too. Switch to Shadow Assault once you meet its requirements" })
     }
-    let refill = false
+    // The set the character swaps to for Frenzy Charges, if no main attack fights there.
+    let fights = sebbuild.poe_sim.primary_weapon_mask(st, false) | sebbuild.poe_sim.primary_weapon_mask(st, true)
+    let refill = ""
     for eq in st.skills {
-        if eq.enabled && eq.name == "Engage" && (eq.weapon_sets_mask & 4u8) != 0u8 { refill = true }
+        if !eq.enabled || eq.name != "Engage" || (eq.weapon_sets_mask & fights) != 0u8 { continue }
+        refill = if (eq.weapon_sets_mask & 4u8) != 0u8 { "III" } else if (eq.weapon_sets_mask & 2u8) != 0u8 { "II" } else { "I" }
     }
     for eq in st.skills {
         if !eq.enabled || !eq.triggered_by.is_empty() { continue }
@@ -1592,7 +1595,7 @@ fn measured_guide(sr: sebbuild.poe_types.UnifiedStageResult, sword: bool, zh: bo
                 if !other.enabled || other.name == eq.name || (other.weapon_sets_mask & eq.weapon_sets_mask) == 0u8 { continue }
                 let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(db, other.name) else { continue }
                 if !db.skills[sid.to_u64()].skill_types.has(strike) { continue }
-                let swap = if !refill { "" } else if zh { "，包含切至套裝 III 補球" } else { ", including a Set III refill" }
+                let swap = if refill.is_empty() { "" } else if zh { "，包含切至套裝 ${refill} 補球" } else { ", including a Set ${refill} refill" }
                 tips.push(if zh { "任何武器切換都會清空所有連擊${swap}" } else { "Any weapon swap loses all accumulated Combo${swap}" })
                 if skill_has_support_norm(eq, "ailith's chimes") {
                     tips.push(if zh { "消耗連擊時艾里絲的管鐘給予一顆暴擊球，不能補充狂怒球" }

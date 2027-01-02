@@ -2165,11 +2165,15 @@ pub fn utility_ws_options(
     let mask = if sk.id.to_u64() < ctx.utility_ws_masks.len() {
         ctx.utility_ws_masks[sk.id.to_u64()]
     } else { 7u8 }
-    // The parry setup uses a dedicated third weapon set, including Engage
-    // (Engage.txt:49,373,381). Never invent a set or its offhand.
+    // The parry setup needs a weapon in each hand, including Engage (Engage.txt:49,373,381),
+    // on whichever set has them. Never invent a set or its offhand.
     if has_skill_type_name(db, sk, "skillconsumesparried") {
-        if (mask & 4u8) != 0u8 && ctx.has_offhand3 && has_manifold_master_and_ws3(state) { return [4u8] }
-        return []
+        let out = Vec.new<u8>()
+        for (bit, hand) in [(4u8, sebbuild.poe_types.ItemSlot.Offhand3), (2u8, .Offhand2), (1u8, .Offhand1)] {
+            if (mask & bit) == 0u8 || (bit == 4u8 && !has_manifold_master_and_ws3(state)) { continue }
+            for it in state.items.view_of() { if it.slot == hand { out.push(bit); break } }
+        }
+        return out
     }
     if sk.name == "Eviscerate" {
         if (mask & 1u8) != 0u8 && state.primary_clear_skill == "Infernal Step" { return [1u8] }
