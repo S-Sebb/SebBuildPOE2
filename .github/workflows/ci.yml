@@ -13,32 +13,37 @@ env:
   BLOOD_VERSION: "0.0.28"
 
 jobs:
-  verify:
+  # The optimizer's tests take about as long as all others together. Every
+  # package not named in the matrix belongs to "rest", so none can be missed.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        packages: [pkg/poe_optimizer, rest]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/blood
 
-      - name: Install clang and lld
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld
+      - name: Test
+        working-directory: native/blood
+        env:
+          BLOOD_CC: clang
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          if [ "$PACKAGES" = rest ]; then
+            PACKAGES="$(sed -n 's/^ *"\(pkg\/[^"]*\)",*$/\1/p' workspace.blood | grep -vx pkg/poe_optimizer)"
+          fi
+          # shellcheck disable=SC2086
+          blood --db "$RUNNER_TEMP/blood-db" test --release --slowest 15 $PACKAGES
 
-      - name: Cache Blood toolchain
-        id: cache-blood
-        uses: actions/cache@v4
-        with:
-          path: ~/.blood
-          key: blood-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/blood
 
-      - name: Install Blood ${{ env.BLOOD_VERSION }}
-        if: steps.cache-blood.outputs.cache-hit != 'true'
-        run: curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${{ env.BLOOD_VERSION }}" --root "$HOME/.blood"
-
-      - name: Add Blood to PATH
-        run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-
-      - name: Verify Blood version
-        run: blood --version | grep -F "${{ env.BLOOD_VERSION }}"
-
-      - name: Check, lint, test, and build release CLI
+      - name: Check, lint, and build release CLI
         working-directory: native/blood
         env:
           BLOOD_CC: clang
@@ -46,8 +51,6 @@ jobs:
           DB="$RUNNER_TEMP/blood-db"
           blood --db "$DB" check
           blood --db "$DB" lint
-          # Each audit uses its own task pool. Run timing-sensitive tests serially.
-          BLOOD_JOBS=1 blood --db "$DB" test --release
           blood --db "$DB" build pkg/sebbuild_cli --release --emit exe --opt 3 --lto thin -o "$RUNNER_TEMP/sebbuild-cli"
 
       - name: Smoke test sebbuild CLI
@@ -233,3 +236,11 @@ jobs:
           test "$PART_AUD_RC" -eq 1
           check_frozen_audit chayula_dagger 9 <<< "$PART_AUD_JSON"
           echo "OK: isolated partial offline export + standalone audit-only (stages_audited=2) passed for chayula_dagger"
+
+  # One result for everything above.
+  verify:
+    needs: [test, cli]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }} ${{ needs.cli.result }}" = "success success"
