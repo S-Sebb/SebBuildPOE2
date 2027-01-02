@@ -10660,14 +10660,15 @@ fn run_discrete_polish_sweep(
 priv fn equipped_weapon_refits(
     world: sebbuild.poe_sim.WorldContext,
     stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
     st: sebbuild.poe_types.BuildState,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
-    let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Weapon1) else { return [] }
+    let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), slot) else { return [] }
     if old.rarity != .Rare { return [] }
     let ci = is_ci_active(st)
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     for mode in [4i32, ATTACK_CRIT_PROFILE] {
-        let .Some(w) = synth_weapon_profile(world.items, stage, .Weapon1, old.base_name, [], ci, mode) else { continue }
+        let .Some(w) = synth_weapon_profile(world.items, stage, slot, old.base_name, [], ci, mode) else { continue }
         let items = Vec.new<sebbuild.poe_types.LiteralItem>()
         items.push(w)
         sebbuild.poe_opt_gear_assembly.apply_stage_runes(
@@ -11080,7 +11081,7 @@ priv fn run_discrete_polish_sweep_verified(
     }
 
     if !is_fast && !timed_out && (stage.tier == .Late || stage.tier == .Chase) {
-        for weapon in equipped_weapon_refits(world, stage, cur_st) {
+        for weapon in equipped_weapon_refits(world, stage, .Weapon1, cur_st) {
             if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { timed_out = true; break }
             let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, .Weapon1, weapon)
             if !stage_budget_ok(world.economy, trial, stage) { continue }
@@ -12866,7 +12867,7 @@ priv fn rescue_pack_clear(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, work: WorkLimit, mut pool: FinalistPool,
 ) -> u64 {
-    if stage.is_campaign() || (st.primary_clear_skill != "Cyclone" && st.primary_clear_skill != "Eviscerate") { return 0u64 }
+    if stage.is_campaign() { return 0u64 }
     let evals = 0u64
     let high = 0.0
     let failed = for c in sebbuild.poe_sim.sustain_cases(stage) {
@@ -12874,7 +12875,7 @@ priv fn rescue_pack_clear(
         let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, c.replay)
         evals += 1u64
         if r.clear_timeline.targets_killed < c.replay.size() {
-            if sebbuild.poe_gems.needs_frenzy(world.gems, st.primary_clear_skill) { high = r.clear_timeline.dps }
+            high = r.clear_timeline.dps
             break c.clone()
         }
     } else { return evals }
@@ -12962,8 +12963,9 @@ priv fn rescue_pack_clear(
 }
 
 // Coverage DPS alone cannot establish a kill on a single Runic target.
-// Search complete Cyclone groups alongside weapon refits and affordable
-// gem levels. A single socket swap can leave every variant below one kill.
+// When the clear attack kills nobody in a wave, search complete groups for it alongside
+// weapon refits and affordable gem levels. A single socket swap can leave every variant
+// below one kill.
 priv fn append_clear_link_repairs(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -12973,7 +12975,6 @@ priv fn append_clear_link_repairs(
     mut finalists: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 needs { std.tasks.Tasks } {
     if stage.is_campaign() || !stage_primary_skills_allowed_opt(st, stage) { return 0u64 }
-    if spec.build_id != "maa_sword" || st.primary_clear_skill != "Cyclone" { return 0u64 }
     let pos: Option<u64> = for j in 0u64..st.skills.len() {
         if st.skills[j].enabled && st.skills[j].name == st.primary_clear_skill { break .Some(j) }
     } else { .None }
@@ -13027,7 +13028,8 @@ priv fn append_clear_link_repairs(
     let cap = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage_by_name(
         world.gems, eq.name, stage.char_lv, stage.allow_corrupt_gem_21,
     ) ?? eq.gem_lv
-    let fits = equipped_weapon_refits(world, stage, st)
+    let slot = if sebbuild.poe_sim.primary_weapon_mask(st, false) == 2u8 { sebbuild.poe_types.ItemSlot.Weapon2 } else { sebbuild.poe_types.ItemSlot.Weapon1 }
+    let fits = equipped_weapon_refits(world, stage, slot, st)
     for bar in bars {
         for lv in eq.gem_lv..(cap + 1i32) {
             let upgraded = bar.clone()
@@ -13035,7 +13037,7 @@ priv fn append_clear_link_repairs(
             upgraded.skills[i].quality = 20i32
             if stage_budget_ok(world.economy, upgraded, stage) { finalists.push(upgraded.clone()) }
             for weapon in fits.view_of() {
-                let trial = sebbuild.poe_opt_repairs.with_item_replaced(upgraded, .Weapon1, weapon)
+                let trial = sebbuild.poe_opt_repairs.with_item_replaced(upgraded, slot, weapon)
                 if stage_budget_ok(world.economy, trial, stage) { finalists.push(trial) }
             }
         }
