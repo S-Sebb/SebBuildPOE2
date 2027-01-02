@@ -15207,7 +15207,7 @@ priv fn polish_belt_variants(
             let r = scores[i]
             if !stage.meets_ehp_floor(r.survival()) && r.boss_dps > best_r.boss_dps
                 && r.item_rarity_pct >= stage.min_item_rarity - 0.5 && mana_sustainable(r)
-                && r.legality_errors.len() <= 1u64 {
+                && only_survival_missing(r) {
                 blocked.push((start + i, r.objective))
             }
             if r.objective > best_r.objective && stage_gates_met(st, r, stage)

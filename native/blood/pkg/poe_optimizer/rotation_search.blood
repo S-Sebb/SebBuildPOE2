@@ -797,7 +797,7 @@ priv fn Rescue.play(
         let stop = std.num.min(start + RESCUE_BATCH, trials.len())
         let played = meter_map<sebbuild.poe_types.BuildState, (f64, f64, u64)>(world, stage, trials[start..stop], |t| {
             let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
-            if !r.legal && (stage.meets_ehp_floor(r.survival()) || r.legality_errors.len() > 1u64) { return (std.f64.INFINITY, 0.0, 1u64) }
+            if !r.legal && (stage.meets_ehp_floor(r.survival()) || !only_survival_missing(r)) { return (std.f64.INFINITY, 0.0, 1u64) }
             let dps = if failed.replay.is_wave() { r.exp_timeline.dps } else { r.clear_timeline.dps }
             let gap = failed.gap(stage, r)
             if gap > 0.0 { return (gap + left, dps, 1u64) }

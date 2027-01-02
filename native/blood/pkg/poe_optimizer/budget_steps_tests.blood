@@ -25,3 +25,12 @@ test "a build above its budget still has to respect its passive points" {
     r.legality_errors = ["total build cost 7.5 Div exceeds early budget cap 5.0 Div"]
     assert unpriced(r).legal
 }
+
+test "a build short of EHP and of its largest Physical hit misses nothing else" {
+    let r = make_test_stage_result(7i32, "Early", 1.0).sim
+    r.legal = false
+    r.legality_errors = ["EHP below stage floor", "EHP hides a weakness to big hits: the largest Physical hit survived is 6000, the stage needs 6500"]
+    assert only_survival_missing(r)
+    r.legality_errors.push("WS1 spirit over budget")
+    assert !only_survival_missing(r)
+}

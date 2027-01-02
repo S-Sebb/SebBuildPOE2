@@ -232,6 +232,12 @@ priv fn primary_runs(r: sebbuild.poe_types.SimResult) -> bool {
     true
 }
 
+// Too little EHP can show as up to three errors: the minimum, the largest Physical hit and the
+// worst second of a fight.
+fn only_survival_missing(r: sebbuild.poe_types.SimResult) -> bool {
+    !r.legal && sebbuild.poe_opt_repairs.count_non_matching_viols(r, "ehp") == 0i32
+}
+
 // An illegal build has no objective. Its damage still tells a search which of two equally
 // flawed builds is nearer to working, such as a main attack that waits less for its charges.
 fn search_progress(r: sebbuild.poe_types.SimResult) -> f64 {
