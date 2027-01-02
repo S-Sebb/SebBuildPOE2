@@ -2056,12 +2056,6 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     } else {
         1.0
     }
-    let base_pack_mult: f64 = if name == "Viper Strike" {
-        1.15
-    } else {
-        0.0
-    }
-
     let spec = sebbuild.poe_types.SkillSpec {
         flat_damage_type: match name {
             "Comet" => 2u64,
@@ -2107,7 +2101,6 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         moves_while_using: moves_while_using,
         clear_delivery: clear_delivery,
         chain_splash_mult: chain_splash_mult,
-        base_pack_mult: base_pack_mult,
     }
     let (is_uncut_gem, is_dnt_unused) = parse_from_provenance(txt)
     let gem_tier = parse_gem_tier(txt)

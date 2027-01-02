@@ -802,7 +802,6 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     assert wb.throw.count[0u64] == 20.0 && wb.throw.dw_more == 1.35 && wb.throw.same_target
     assert approx_eq(wb.additional_attack_time_s, 0.6, 0.0001)
     let vs = db.skills[(get_skill_by_name(db, "Viper Strike") ?? 65535u16).to_u64()]
-    assert approx_eq(vs.base_pack_mult, 1.15, 0.0001)
     assert approx_eq(vs.dw_hits_per_swing, 2.0, 0.0001)
     assert approx_eq(vs.dw_dmg_mult, 0.7, 0.0001)
 
