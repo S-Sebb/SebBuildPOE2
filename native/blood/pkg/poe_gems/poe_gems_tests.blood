@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (120 .txt + 11 GGPK supplemental = 131)
-    assert db.skills.len() == 131u64
+    // Active / spirit / meta skills (120 .txt + 24 GGPK supplemental = 144)
+    assert db.skills.len() == 144u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -288,9 +288,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 131 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 144 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 131u64
+    assert n_skills == 144u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -693,7 +693,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
             dw_count = dw_count + 1u64
         }
     }
-    assert restricted_count == 62u64
+    assert restricted_count == 65u64
     assert dw_count == 2u64
 } }
 
@@ -789,13 +789,18 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
         assert sk.is_banner
     }
 
-    // Meta skills (matching Type: Meta in Priority-1 poe2db_1.0)
-    for name in ["Blasphemy", "Cast on Critical", "Cast on Elemental Ailment", "Ezomyte Standard", "Hand of Chayula", "Reaper's Invocation", "Summon Squire"] {
+    // Meta skills (matching Type: Meta in Priority-1 poe2db_1.0 + Wave 2A W2-S2 GGPK Meta gems)
+    for name in [
+        "Blasphemy", "Cast on Critical", "Cast on Elemental Ailment", "Cast on Dodge",
+        "Barrier Invocation", "Elemental Invocation", "Feral Invocation",
+        "Ezomyte Standard", "Hand of Chayula", "Projected Mirage",
+        "Reaper's Invocation", "Summon Squire",
+    ] {
         let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
         assert sk.is_meta
     }
 
-    // Aggregate SkillSpec counts across all 131 skills
+    // Aggregate SkillSpec counts across all loaded skills
     let dw2_cnt = 0u64
     let banner_cnt = 0u64
     let meta_cnt = 0u64
@@ -809,8 +814,40 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     // Not Sword Slash and the thrown weapons: only the parts they set off use both.
     assert dw2_cnt == 14u64
     assert banner_cnt == 4u64
-    assert meta_cnt == 7u64
+    assert meta_cnt == 12u64
     assert cps_cnt == 4u64
+
+    // Wave 2A Shard W2-S2: verify all 13 newly loaded defensive Spirit & Meta gems
+    let w2_specs: [(str, f64, f64, bool); 13] = [
+        ("Arctic Armour", 30.0, 0.25, false),
+        ("Convalescence", 30.0, 0.0, false),
+        ("Iron Ward", 30.0, 0.0, false),
+        ("Lingering Illusion", 30.0, 0.0, false),
+        ("Briarpatch", 30.0, 0.0, false),
+        ("Scrap Collector", 30.0, 0.0, false),
+        ("Shard Scavenger", 30.0, 0.0, false),
+        ("Trail of Caltrops", 30.0, 0.0, false),
+        ("Cast on Dodge", 100.0, 0.0, true),
+        ("Barrier Invocation", 30.0, 0.2, true),
+        ("Elemental Invocation", 60.0, 0.2, true),
+        ("Feral Invocation", 60.0, 0.2, false),
+        ("Projected Mirage", 60.0, 0.0, false),
+    ]
+    for (gname, exp_sp, exp_cd, exp_spell_meta) in w2_specs {
+        let .Some(gid) = get_skill_by_name(db, gname) else {
+            assert false
+            return ()
+        }
+        let g = db.skills[gid.to_u64()]
+        assert g.base_spirit == exp_sp
+        assert std.f64.abs(g.cooldown_s - exp_cd) < 1e-6
+        assert is_trigger_spell_meta_host(g.name) == exp_spell_meta
+        assert g.is_persistent
+    }
+    let .Some(aa_id) = get_skill_by_name(db, "Arctic Armour") else { assert false; return () }
+    let aa = db.skills[aa_id.to_u64()]
+    assert aa.levels[0u64].flat_min == 10.0 && aa.levels[0u64].flat_max == 14.0
+    assert aa.levels[16u64].flat_min == 164.0 && aa.levels[16u64].flat_max == 246.0
 
     // SupportEffect Wave 8 fields: Rakiata's Flow, Daresso's Passion, Abundant Remnants I/II, Harmonic Remnants I, Remnant Resonance
     let rf_id = get_support_by_name(db, "Rakiata's Flow") ?? 65535u16

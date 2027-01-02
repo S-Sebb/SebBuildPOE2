@@ -203,7 +203,12 @@ pub fn eval_skill_type_rpn(expr: [u16], host_types: sebbuild.poe_types.SkillType
 }
 
 pub fn is_trigger_spell_meta_host(name: str) -> bool {
-    name == "Cast on Critical" || name == "Cast on Elemental Ailment" || name == "Reaper's Invocation"
+    name == "Cast on Critical"
+        || name == "Cast on Elemental Ailment"
+        || name == "Cast on Dodge"
+        || name == "Barrier Invocation"
+        || name == "Elemental Invocation"
+        || name == "Reaper's Invocation"
 }
 
 pub fn is_blasphemy_socketable_curse(name: str) -> bool {

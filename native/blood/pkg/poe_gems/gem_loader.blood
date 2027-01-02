@@ -1784,6 +1784,118 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         "arbiter's reach", "healing runes",
     ]
     out.push(plague)
+
+    // --- Wave 2A Shard W2-S2: Defensive Spirit Gems & Meta Trigger Gems (Priority-1 GGPK) ---
+    // Arctic Armour (act_int.lua:288-412): 30 Spirit, CD 0.25s, Int, Spell+Cold+Hit+GainsStages.
+    let arctic = make_supplemental_skill(
+        "Arctic Armour", "Metadata/Items/Gems/SkillGemArcticArmour", "Spirit Gems", 4i32, 30.0, 0i32, 0i32, 1i32,
+        ["Spell", "Buff", "HasReservation", "Cold", "OngoingSkill", "Persistent", "Hit", "Sustained", "GainsStages", "Cooldown", "AttackInPlace"],
+    )
+    arctic.spec.cooldown_s = 0.25
+    arctic.spec.flat_damage_type = 2u64
+    let aa_cold_lv4_20: [(f64, f64); 17] = [
+        (10.0, 14.0), (13.0, 19.0), (16.0, 24.0), (20.0, 29.0),
+        (24.0, 36.0), (29.0, 43.0), (34.0, 52.0), (41.0, 61.0),
+        (48.0, 72.0), (57.0, 85.0), (66.0, 99.0), (77.0, 116.0),
+        (90.0, 135.0), (105.0, 157.0), (122.0, 183.0), (141.0, 212.0),
+        (164.0, 246.0),
+    ]
+    for i in 0u64..aa_cold_lv4_20.len() {
+        if i < arctic.spec.levels.len() {
+            let (lo, hi) = aa_cold_lv4_20[i]
+            arctic.spec.levels[i].flat_min = lo
+            arctic.spec.levels[i].flat_max = hi
+            arctic.spec.levels[i].crit_chance_pct = 11.0
+        }
+    }
+    out.push(arctic)
+
+    // Convalescence (act_int.lua:4077-4186): 30 Spirit, Int, ReserveInAllSets.
+    out.push(make_supplemental_skill(
+        "Convalescence", "Metadata/Items/Gem/SkillGemConvalescence", "Spirit Gems", 4i32, 30.0, 0i32, 0i32, 1i32,
+        ["Buff", "OngoingSkill", "HasReservation", "Persistent", "ReserveInAllSets", "AttackInPlace"],
+    ))
+
+    // Iron Ward (act_str.lua:7981-8092): 30 Spirit, Str.
+    out.push(make_supplemental_skill(
+        "Iron Ward", "Metadata/Items/Gem/SkillGemIronWard", "Spirit Gems", 4i32, 30.0, 1i32, 0i32, 0i32,
+        ["Buff", "OngoingSkill", "HasReservation", "Persistent", "AttackInPlace"],
+    ))
+
+    // Lingering Illusion (act_int.lua:15032-15142): 30 Spirit, Dex+Int.
+    out.push(make_supplemental_skill(
+        "Lingering Illusion", "Metadata/Items/Gems/SkillGemLingeringIllusion", "Spirit Gems", 8i32, 30.0, 0i32, 2i32, 2i32,
+        ["HasReservation", "OngoingSkill", "Persistent", "Buff", "GeneratesCharges", "Duration", "GeneratesRemnants"],
+    ))
+
+    // Briarpatch (act_str.lua:2014-2139): 30 Spirit, Str+Int.
+    let briar = make_supplemental_skill(
+        "Briarpatch", "Metadata/Items/Gems/SkillGemBriarpatch", "Spirit Gems", 4i32, 30.0, 2i32, 0i32, 2i32,
+        ["Buff", "OngoingSkill", "HasReservation", "Persistent", "AttackInPlace", "Physical", "Limit", "Plant", "Spell", "Area", "AreaSpell", "Duration", "CreatesGroundEffect", "Sustained", "Hit"],
+    )
+    for i in 0u64..briar.spec.levels.len() {
+        briar.spec.levels[i].crit_chance_pct = 10.0
+    }
+    out.push(briar)
+
+    // Scrap Collector (act_int.lua:30239-30355): 30 Spirit, Dex+Int.
+    out.push(make_supplemental_skill(
+        "Scrap Collector", "Metadata/Items/Gem/SkillGemScrapCollector", "Spirit Gems", 4i32, 30.0, 0i32, 2i32, 2i32,
+        ["Buff", "HasReservation", "TotemCastsAlone", "OngoingSkill", "Persistent", "GeneratesRemnants", "AttackInPlace"],
+    ))
+
+    // Shard Scavenger (act_str.lua:17013-17133): 30 Spirit, Str+Dex, Crossbow only.
+    let shard = make_supplemental_skill(
+        "Shard Scavenger", "Metadata/Items/Gem/SkillGemShardScavenger", "Spirit Gems", 8i32, 30.0, 2i32, 2i32, 0i32,
+        ["OngoingSkill", "HasReservation", "Buff", "Persistent", "Cold", "Lightning", "Physical", "Fire", "Duration", "AttackInPlace"],
+    )
+    shard.spec.weapon_class_mask = WC_CROSSBOWS
+    out.push(shard)
+
+    // Trail of Caltrops (act_dex.lua:9857-9972): 30 Spirit, Dex.
+    out.push(make_supplemental_skill(
+        "Trail of Caltrops", "Metadata/Items/Gems/SkillGemTrailOfCaltrops", "Spirit Gems", 8i32, 30.0, 0i32, 1i32, 0i32,
+        ["HasReservation", "OngoingSkill", "Persistent", "Buff", "GeneratesEnergy", "TriggersOtherSkill", "AttackInPlace"],
+    ))
+
+    // Cast on Dodge (act_int.lua:2295-2411): 100 Spirit, Dex+Int, Meta trigger.
+    out.push(make_supplemental_skill(
+        "Cast on Dodge", "Metadata/Items/Gems/SkillGemCastOnDodge", "Spirit Gems", 14i32, 100.0, 0i32, 2i32, 2i32,
+        ["HasReservation", "OngoingSkill", "Meta", "Persistent", "Buff", "GeneratesEnergy", "TriggersOtherSkill"],
+    ))
+
+    // Barrier Invocation (act_int.lua:720-834): 30 Spirit, CD 0.2s, Dex+Int, Meta Invocation.
+    let bar_inv = make_supplemental_skill(
+        "Barrier Invocation", "Metadata/Items/Gems/SkillGemBarrierInvocation", "Spirit Gems", 8i32, 30.0, 0i32, 2i32, 2i32,
+        ["HasReservation", "OngoingSkill", "Meta", "Persistent", "Buff", "Invocation", "GeneratesEnergy", "TriggersOtherSkill", "Cooldown"],
+    )
+    bar_inv.spec.cooldown_s = 0.2
+    out.push(bar_inv)
+
+    // Elemental Invocation (act_int.lua:5932-6048): 60 Spirit, CD 0.2s, Dex+Int, Meta Invocation.
+    let ele_inv = make_supplemental_skill(
+        "Elemental Invocation", "Metadata/Items/Gem/SkillGemElementalInvocation", "Spirit Gems", 8i32, 60.0, 0i32, 2i32, 2i32,
+        ["HasReservation", "OngoingSkill", "Meta", "Persistent", "Buff", "Invocation", "Fire", "Cold", "Lightning", "GeneratesEnergy", "TriggersOtherSkill", "AttackInPlace", "Cooldown"],
+    )
+    ele_inv.spec.cooldown_s = 0.2
+    out.push(ele_inv)
+
+    // Feral Invocation (act_str.lua:5109-5230): 60 Spirit, CD 0.2s, Str+Int, Talisman, Meta Invocation.
+    let feral_inv = make_supplemental_skill(
+        "Feral Invocation", "Metadata/Items/Gem/SkillGemFeralInvocation", "Spirit Gems", 14i32, 60.0, 2i32, 0i32, 2i32,
+        ["HasReservation", "OngoingSkill", "Meta", "Persistent", "Buff", "Invocation", "GeneratesEnergy", "TriggersOtherSkill", "AttackInPlace", "Cooldown"],
+    )
+    feral_inv.spec.cooldown_s = 0.2
+    feral_inv.spec.weapon_class_mask = WC_TALISMANS
+    out.push(feral_inv)
+
+    // Projected Mirage (act_dex.lua:4929-5043): 60 Spirit, Dex, Bow/Crossbow/Spear, Meta.
+    let pm = make_supplemental_skill(
+        "Projected Mirage", "Metadata/Items/Gem/SkillGemMirageArcher", "Spirit Gems", 8i32, 60.0, 0i32, 1i32, 0i32,
+        ["Buff", "Meta", "HasReservation", "OngoingSkill", "Persistent", "AttackInPlace"],
+    )
+    pm.spec.weapon_class_mask = WC_BOWS | WC_CROSSBOWS | WC_SPEARS
+    out.push(pm)
     out
 }
 

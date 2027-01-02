@@ -325,14 +325,19 @@ priv fn known_skill_weapon_mask(name: str) -> u32 {
         "Flail Strike" => WC_FLAILS,
         "Spear Stab" | "Spear Throw" => WC_SPEARS,
         "Bow Shot" => WC_BOWS,
-        "Crossbow Shot" => WC_CROSSBOWS,
+        // Crossbows
+        "Crossbow Shot" | "Shard Scavenger" => WC_CROSSBOWS,
+
+        // Bow, Crossbow, or Spear
+        "Projected Mirage" => WC_BOWS | WC_CROSSBOWS | WC_SPEARS,
 
         // Quarterstaves
         "Hand of Chayula" | "Mantra of Destruction" => WC_QUARTERSTAVES,
 
         // Talismans
-        "Conduit of the Stormy Seas" | "Forge of the Molten One"
-        | "Hollow Resonance" | "Tempest of the Snowy Peaks" => WC_TALISMANS,
+        "Conduit of the Stormy Seas" | "Feral Invocation"
+        | "Forge of the Molten One" | "Hollow Resonance"
+        | "Tempest of the Snowy Peaks" => WC_TALISMANS,
 
         // One Hand Swords or Two Hand Swords
         "Blade Conduit" | "Bloodied Blade" | "Charged Slash"

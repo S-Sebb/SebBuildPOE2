@@ -1,0 +1,318 @@
+// Pure-Blood Priority-1 PoE2 1.0+ Meta Trigger gem simulation engine:
+//   Cast on Critical, Cast on Elemental Ailment, Cast on Dodge,
+//   Barrier Invocation, Elemental Invocation, Feral Invocation,
+//   Reaper's Invocation, and Projected Mirage.
+//
+// All energy costs, gain rates, level scaling, cooldowns, and damage multipliers
+// verified directly against PoB2 0.28 GGPK `src/Data/Skills/*.lua` and
+// `data/poe2db_1.0/*.txt` (including 1.0.0 Version History).
+namespace sebbuild.poe_sim_timeline
+
+@derive(Copy)
+pub enum MetaTriggerKind {
+    CastOnCritical,
+    CastOnElementalAilment,
+    CastOnDodge,
+    BarrierInvocation,
+    ElementalInvocation,
+    FeralInvocation,
+    ReapersInvocation,
+    ProjectedMirage,
+}
+
+pub fn meta_trigger_kind_by_name(name: str) -> Option<MetaTriggerKind> {
+    match sebbuild.poe_types.norm_key(name) {
+        "cast on critical" => .Some(.CastOnCritical),
+        "cast on elemental ailment" => .Some(.CastOnElementalAilment),
+        "cast on dodge" => .Some(.CastOnDodge),
+        "barrier invocation" => .Some(.BarrierInvocation),
+        "elemental invocation" => .Some(.ElementalInvocation),
+        "feral invocation" => .Some(.FeralInvocation),
+        "reaper's invocation" => .Some(.ReapersInvocation),
+        "projected mirage" => .Some(.ProjectedMirage),
+        _ => .None,
+    }
+}
+
+pub fn is_meta_trigger_name(name: str) -> bool {
+    meta_trigger_kind_by_name(name) is .Some(_)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn interp_meta_anchors(gem_lv: i32, vals: [f64; 7]) -> f64 {
+    let lvs: [i32; 7] = [1i32, 4i32, 8i32, 14i32, 20i32, 30i32, 40i32]
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    for i in 0u64..6u64 {
+        let a = lvs[i]
+        let b = lvs[i + 1u64]
+        if lv <= b {
+            if lv <= a {
+                return vals[i]
+            }
+            let t = (lv - a).to_f64() / (b - a).to_f64()
+            return vals[i] + (vals[i + 1u64] - vals[i]) * t
+        }
+    }
+    vals[6u64]
+}
+
+// ---------------------------------------------------------------------------
+// Spirit reservation & damage multiplier metadata (GGPK exact)
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn meta_base_spirit(kind: MetaTriggerKind) -> f64 {
+    match kind {
+        .CastOnCritical | .CastOnElementalAilment | .CastOnDodge => 100.0,
+        .ElementalInvocation | .FeralInvocation | .ProjectedMirage => 60.0,
+        .BarrierInvocation | .ReapersInvocation => 30.0,
+    }
+}
+
+@budget(max_heap_allocs: 0)
+pub fn meta_cooldown_s(kind: MetaTriggerKind) -> f64 {
+    match kind {
+        .BarrierInvocation | .ElementalInvocation | .FeralInvocation | .ReapersInvocation => 0.2,
+        .ProjectedMirage => 10.0,
+        _ => 0.0,
+    }
+}
+
+@budget(max_heap_allocs: 0)
+pub fn meta_triggered_damage_mult(kind: MetaTriggerKind) -> f64 {
+    match kind {
+        // SupportMetaCastOnCritPlayer: trigger_meta_gem_damage_+%_final = -20
+        .CastOnCritical => 0.80,
+        // SupportMirageArcherPlayer: support_lingering_mirage_damage_+%_final = -30
+        .ProjectedMirage => 0.70,
+        _ => 1.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Energy generation bonus (`energy_generated_+%`) & Maximum Energy formulas
+// ---------------------------------------------------------------------------
+@budget(max_heap_allocs: 0)
+pub fn meta_energy_generated_inc_pct(
+    kind: MetaTriggerKind,
+    gem_lv: i32,
+    quality: f64,
+    gemling_alt_q: bool,
+) -> f64 {
+    let q = std.f64.clamp(quality, 0.0, 30.0)
+    match kind {
+        .ProjectedMirage => 0.0,
+        .ElementalInvocation => {
+            // act_int.lua:6036-6042: Lv 1=0, 4=11, 8=25, 14=47, 20=68, 30=104, 40=140
+            interp_meta_anchors(gem_lv, [0.0, 11.0, 25.0, 47.0, 68.0, 104.0, 140.0])
+        },
+        .CastOnCritical | .CastOnDodge => {
+            // Normal Q gives reservation efficiency, not energy generated.
+            interp_meta_anchors(gem_lv, [0.0, 9.0, 21.0, 39.0, 57.0, 87.0, 117.0])
+        },
+        .CastOnElementalAilment | .BarrierInvocation => {
+            let q_add = if gemling_alt_q { 0.0 } else { 0.75 * q }
+            interp_meta_anchors(gem_lv, [0.0, 9.0, 21.0, 39.0, 57.0, 87.0, 117.0]) + q_add
+        },
+        .FeralInvocation | .ReapersInvocation => {
+            let q_add = if gemling_alt_q { 0.0 } else { 1.00 * q }
+            interp_meta_anchors(gem_lv, [0.0, 9.0, 21.0, 39.0, 57.0, 87.0, 117.0]) + q_add
+        },
+    }
+}
+
+/// Exact GGPK formula: 1 Energy per 10ms of total base cast/attack time
+/// (`generic_ongoing_trigger_1_maximum_energy_per_Xms_total_cast_time = 10`),
+/// i.e. 10 Energy per 0.1s = 100 Energy per 1.0s of socketed base time.
+@budget(max_heap_allocs: 0)
+pub fn meta_energy_cost_for_cast_time(total_base_cast_time_s: f64) -> f64 {
+    std.f64.max(10.0, 100.0 * std.f64.max(0.1, total_base_cast_time_s))
+}
+
+/// Maximum Energy pool capacity (ongoing triggers = sum of socketed skill costs;
+/// Invocations = 500 base, Elemental Invocation +5/Q normal quality).
+@budget(max_heap_allocs: 0)
+pub fn meta_max_energy(
+    kind: MetaTriggerKind,
+    total_socketed_cast_time_s: f64,
+    quality: f64,
+    gemling_alt_q: bool,
+) -> f64 {
+    let q = std.f64.clamp(quality, 0.0, 30.0)
+    match kind {
+        .ElementalInvocation => 500.0 + (if gemling_alt_q { 0.0 } else { 5.0 * q }),
+        .BarrierInvocation | .FeralInvocation | .ReapersInvocation => 500.0,
+        .CastOnCritical | .CastOnElementalAilment | .CastOnDodge => {
+            meta_energy_cost_for_cast_time(total_socketed_cast_time_s)
+        },
+        .ProjectedMirage => 0.0,
+    }
+}
+
+/// Projected Mirage active duration (`MirageArcherSpawnPlayer`, act_dex.lua:5163-5284).
+/// Lv 1=5.05s, 4=5.20s, 8=5.40s, 14=5.70s, 20=6.00s, 30=6.50s, 40=7.00s (+50ms/Q).
+@budget(max_heap_allocs: 0)
+pub fn projected_mirage_duration_s(gem_lv: i32, quality: f64, dur_mult: f64) -> f64 {
+    let base_s = interp_meta_anchors(gem_lv, [5.05, 5.20, 5.40, 5.70, 6.00, 6.50, 7.00])
+    let q_s = 0.05 * std.f64.clamp(quality, 0.0, 30.0)
+    (base_s + q_s) * std.f64.max(0.1, dur_mult)
+}
+
+@derive(Copy)
+pub enum MetaEnemyRarity {
+    Normal,
+    Magic,
+    Rare,
+    Unique,
+}
+
+@budget(max_heap_allocs: 0)
+pub fn meta_monster_power(rarity: MetaEnemyRarity) -> f64 {
+    match rarity {
+        .Unique => 20.0,
+        .Rare => 5.0,
+        .Magic => 2.0,
+        .Normal => 1.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Per-second event inputs & full Meta trigger simulation output
+// ---------------------------------------------------------------------------
+pub struct MetaTriggerInputs {
+    pub gem_lv: i32 = 20i32,
+    pub quality: f64 = 0.0,
+    pub gemling_alt_q: bool = false,
+    pub extra_energy_inc_pct: f64 = 0.0,
+    pub total_socketed_cast_time_s: f64 = 1.0,
+    pub socketed_avg_hit_dmg: f64 = 0.0,
+    pub socketed_mana_cost: f64 = 0.0,
+    pub available_mana_per_s: f64 = 1e9,
+    pub monster_power: f64 = 1.0,
+    pub crits_per_s: f64 = 0.0,
+    pub crit_ailment_thresh_ratio: f64 = 1.0,
+    pub ignites_per_s: f64 = 0.0,
+    pub ignite_ailment_thresh_ratio: f64 = 1.0,
+    pub shocks_per_s: f64 = 0.0,
+    pub freezes_per_s: f64 = 0.0,
+    pub dodge_units_per_s: f64 = 0.0,
+    pub es_dmg_taken_per_s: f64 = 0.0,
+    pub mana_spent_per_s: f64 = 0.0,
+    pub melee_kills_per_s: f64 = 0.0,
+    pub mirage_dodge_rate_s: f64 = 0.0,
+    pub mirage_attack_dps: f64 = 0.0,
+    pub mirage_dur_mult: f64 = 1.0,
+    pub cdr_rate: f64 = 1.0,
+}
+
+pub struct MetaTriggerResult {
+    pub spirit_cost: f64 = 0.0,
+    pub energy_per_s: f64 = 0.0,
+    pub max_energy: f64 = 0.0,
+    pub energy_cost_per_trigger: f64 = 0.0,
+    pub raw_triggers_per_s: f64 = 0.0,
+    pub triggers_per_s: f64 = 0.0,
+    pub mana_limited: bool = false,
+    pub mana_spent_per_s: f64 = 0.0,
+    pub dmg_mult: f64 = 1.0,
+    pub triggered_dps: f64 = 0.0,
+}
+
+/// Evaluate exact PoE2 1.0 Meta Trigger Energy generation, trigger cadence,
+/// cooldown clamping, mana-cost gating, and expected triggered Spell/Attack DPS.
+@budget(max_heap_allocs: 0)
+pub fn simulate_meta_trigger(kind: MetaTriggerKind, inp: MetaTriggerInputs) -> MetaTriggerResult {
+    let spirit = meta_base_spirit(kind)
+    let dmg_mult = meta_triggered_damage_mult(kind)
+    if kind is .ProjectedMirage {
+        let cd_s = 10.0 / std.f64.max(0.25, inp.cdr_rate)
+        let dur_s = projected_mirage_duration_s(inp.gem_lv, inp.quality, inp.mirage_dur_mult)
+        let trigger_rate = std.f64.min(1.0 / std.f64.max(0.1, cd_s), std.f64.max(0.0, inp.mirage_dodge_rate_s))
+        let uptime = std.f64.clamp(trigger_rate * dur_s, 0.0, 1.0)
+        return MetaTriggerResult {
+            spirit_cost: spirit,
+            energy_per_s: 0.0,
+            max_energy: 0.0,
+            energy_cost_per_trigger: 0.0,
+            raw_triggers_per_s: trigger_rate,
+            triggers_per_s: trigger_rate,
+            mana_limited: false,
+            mana_spent_per_s: 0.0,
+            dmg_mult: dmg_mult,
+            triggered_dps: uptime * std.f64.max(0.0, inp.mirage_attack_dps) * dmg_mult,
+        }
+    }
+
+    let inc_pct = meta_energy_generated_inc_pct(kind, inp.gem_lv, inp.quality, inp.gemling_alt_q)
+        + inp.extra_energy_inc_pct
+    let energy_mult = std.f64.max(0.0, 1.0 + inc_pct / 100.0)
+    let pwr = std.f64.max(0.0, inp.monster_power)
+
+    // Base energy/s directly from GGPK centienergy constants (100 centienergy = 1 Energy).
+    let base_energy_s: f64 = match kind {
+        .CastOnCritical => {
+            // 100 centienergy = 1 Energy per monster Power on Crit * (hit dmg / ailment threshold ratio)
+            std.f64.max(0.0, inp.crits_per_s) * pwr * 1.0 * std.f64.max(0.0, inp.crit_ailment_thresh_ratio)
+        },
+        .CastOnElementalAilment | .ElementalInvocation => {
+            // 100 centienergy Ignite (scaled by ignite/threshold), 100 Shock, 1000 (10) Freeze
+            let ig = std.f64.max(0.0, inp.ignites_per_s) * pwr * 1.0 * std.f64.max(0.0, inp.ignite_ailment_thresh_ratio)
+            let sh = std.f64.max(0.0, inp.shocks_per_s) * pwr * 1.0
+            let fr = std.f64.max(0.0, inp.freezes_per_s) * pwr * 10.0
+            ig + sh + fr
+        },
+        .CastOnDodge => {
+            // 200 centienergy = 2 Energy per unit travelled while dodge rolling
+            std.f64.max(0.0, inp.dodge_units_per_s) * 2.0
+        },
+        .BarrierInvocation => {
+            // 1 Energy per 10 ES damage taken when hit
+            std.f64.max(0.0, inp.es_dmg_taken_per_s) / 10.0
+        },
+        .FeralInvocation => {
+            // 1 Energy per 20 Mana spent
+            std.f64.max(0.0, inp.mana_spent_per_s) / 20.0
+        },
+        .ReapersInvocation => {
+            // 3000 centienergy = 30 Energy per monster Power on Melee Kill
+            std.f64.max(0.0, inp.melee_kills_per_s) * pwr * 30.0
+        },
+        .ProjectedMirage => 0.0,
+    }
+
+    let energy_s = base_energy_s * energy_mult
+    let max_e = meta_max_energy(kind, inp.total_socketed_cast_time_s, inp.quality, inp.gemling_alt_q)
+    let cost_e = meta_energy_cost_for_cast_time(inp.total_socketed_cast_time_s)
+    let raw_rate = if cost_e > 0.0 { energy_s / cost_e } else { 0.0 }
+    let cd_s = meta_cooldown_s(kind)
+    // Invocations can burst multiple casts per activation (consuming banked Energy up to max_e);
+    // sustained throughput is capped by `energy_s / cost_e` (and 1 cast/cd_s for non-burst).
+    let cd_cap = if cd_s > 0.0 {
+        let burst_per_cd = std.f64.max(1.0, max_e / std.f64.max(1.0, cost_e))
+        burst_per_cd / (cd_s / std.f64.max(0.25, inp.cdr_rate))
+    } else {
+        raw_rate
+    }
+    let after_cd = std.f64.min(raw_rate, cd_cap)
+
+    // Enforce Mana cost of triggered Spells/Attacks!
+    let mana_cost = std.f64.max(0.0, inp.socketed_mana_cost)
+    let eff_rate = after_cd
+    let mana_limited = false
+    if mana_cost > 0.0 && after_cd * mana_cost > std.f64.max(0.0, inp.available_mana_per_s) {
+        eff_rate = std.f64.max(0.0, inp.available_mana_per_s) / mana_cost
+        mana_limited = true
+    }
+
+    MetaTriggerResult {
+        spirit_cost: spirit,
+        energy_per_s: energy_s,
+        max_energy: max_e,
+        energy_cost_per_trigger: cost_e,
+        raw_triggers_per_s: raw_rate,
+        triggers_per_s: eff_rate,
+        mana_limited: mana_limited,
+        mana_spent_per_s: eff_rate * mana_cost,
+        dmg_mult: dmg_mult,
+        triggered_dps: eff_rate * std.f64.max(0.0, inp.socketed_avg_hit_dmg) * dmg_mult,
+    }
+}

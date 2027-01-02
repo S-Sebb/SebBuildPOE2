@@ -4841,6 +4841,11 @@ pub struct TimelineRunFlags {
     pub weapon_impales_frozen: [i32; 2] = [0i32; 2],
     pub has_oros_sacrifice: bool = false,
     pub has_barkskin: bool = false,
+    pub barkskin_gem_lv: i32 = 8i32,
+    pub barkskin_quality: f64 = 0.0,
+    pub has_convalescence: bool = false,
+    pub conv_gem_lv: i32 = 4i32,
+    pub conv_quality: f64 = 0.0,
     pub has_echoing_strikes: bool = false,
     pub has_volatility: bool = false,
     pub eclipse_lv: i32 = 0i32,
@@ -5828,6 +5833,12 @@ priv fn scan_timeline_run_flags_for_ws(
             }
         } else if sn == "barkskin" {
             rf.has_barkskin = true
+            rf.barkskin_gem_lv = eff_lv
+            rf.barkskin_quality = std.f64.clamp(eff_q, 0.0, 30.0)
+        } else if sn == "convalescence" {
+            rf.has_convalescence = true
+            rf.conv_gem_lv = eff_lv
+            rf.conv_quality = std.f64.clamp(eff_q, 0.0, 30.0)
         } else if sn == "echoing strikes" {
             // Audit A #28: `Echoing_Strikes.txt:44-66` — Cost 39-78 Mana, CD 11.20-9.00s (Lv 9-20).
             rf.has_echoing_strikes = true
@@ -6188,6 +6199,16 @@ priv fn scan_timeline_run_flags(
         rf1.sp_quality = rf2.sp_quality
     }
     rf1.has_scavenged_plating = rf1.has_scavenged_plating || rf2.has_scavenged_plating
+    if rf2.has_barkskin && (!rf1.has_barkskin || rf2.barkskin_gem_lv > rf1.barkskin_gem_lv || rf2.barkskin_quality > rf1.barkskin_quality) {
+        rf1.barkskin_gem_lv = rf2.barkskin_gem_lv
+        rf1.barkskin_quality = rf2.barkskin_quality
+    }
+    rf1.has_barkskin = rf1.has_barkskin || rf2.has_barkskin
+    if rf2.has_convalescence && (!rf1.has_convalescence || rf2.conv_gem_lv > rf1.conv_gem_lv || rf2.conv_quality > rf1.conv_quality) {
+        rf1.conv_gem_lv = rf2.conv_gem_lv
+        rf1.conv_quality = rf2.conv_quality
+    }
+    rf1.has_convalescence = rf1.has_convalescence || rf2.has_convalescence
     rf1.has_berserk = rf1.has_berserk || rf2.has_berserk
     rf1.has_into_the_breach = rf1.has_into_the_breach || rf2.has_into_the_breach
     rf1.itb_khatal = rf1.itb_khatal || rf2.itb_khatal
@@ -8787,6 +8808,7 @@ priv fn run_template_timeline_impl(
         wp_dur_s: rflags.wp_dur_s,
         // Keywords.txt:1729: default Presence radius is 4m, scaled by Presence AoE modifiers.
         wp_in_presence: rflags.weapon_range_m <= 4.0 * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0)),
+        blasphemy_in_presence: rflags.weapon_range_m <= 4.0 * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0)),
         yoke_dur_mult: 1.0,
         wc_blood_dps: 0.0,
         blood_ground_until: -1.0,
@@ -9137,6 +9159,23 @@ priv fn skill_is_persistent_buff(
         || sk_low == "defiance banner"
         || sk_low == "dread banner"
         || sk_low == "archon of chayula"
+        || sk_low == "arctic armour"
+        || sk_low == "convalescence"
+        || sk_low == "iron ward"
+        || sk_low == "lingering illusion"
+        || sk_low == "briarpatch"
+        || sk_low == "scrap collector"
+        || sk_low == "shard scavenger"
+        || sk_low == "trail of caltrops"
+        || sk_low == "arcane parry"
+        || sk_low == "cast on critical"
+        || sk_low == "cast on elemental ailment"
+        || sk_low == "cast on dodge"
+        || sk_low == "barrier invocation"
+        || sk_low == "elemental invocation"
+        || sk_low == "feral invocation"
+        || sk_low == "reaper's invocation"
+        || sk_low == "projected mirage"
 }
 
 priv fn skill_projectile_component_active(
@@ -10393,12 +10432,23 @@ priv fn build_defense_extras_for_ws(
         ex.has_dread_banner = rf.has_dread_banner
         ex.has_charge_regulation_endurance = rf.has_charge_reg
         if rf.has_barkskin && ws_stats.max_es > 0.0 && ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) > 0.0 {
-            ex.barkskin_es_lost_frac = 0.50
+            let bs_pct: f64 = sebbuild.poe_sim_defense.barkskin_es_lost_pct(rf.barkskin_gem_lv, rf.barkskin_quality, rf.gemling_alt_quality)
+            ex.barkskin_es_lost_frac = bs_pct / 100.0
+            ex.barkskin_lv = rf.barkskin_gem_lv
+            ex.barkskin_quality = rf.barkskin_quality
+        }
+        if rf.has_convalescence && ws_stats.max_es > 0.0 {
+            ex.has_convalescence = true
+            let es_rech_s: f64 = ws_stats.max_es * 0.125 * std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_ES_RECHARGE_RATE_INC) / 100.0)
+            ex.convalescence_es_per_s = sebbuild.poe_sim_defense.convalescence_es_recovery_per_s(
+                ws_stats.max_es, es_rech_s, rf.conv_gem_lv, rf.conv_quality, 1.0, 1.0, rf.gemling_alt_quality,
+            )
         }
         if rf.has_scavenged_plating {
             // Priority-1 `Scavenged_Plating.txt` (0.3.0): 4% more Armour per stack at all levels;
             // Gemling alt quality adds +0.05%/Q per stack (`act_str.lua:16751-16753`).
             ex.scavenged_plating_more_ar_per_stack = 0.04 + (if rf.gemling_alt_quality { 0.0005 * rf.sp_quality } else { 0.0 })
+            ex.scavenged_plating_lv = rf.sp_gem_lv
             // Strictly gated on actual full Armour Breaks observed on the evaluated timeline (below).
             ex.scavenged_plating_can_break_armour = false
         }
@@ -10534,7 +10584,8 @@ priv fn compute_build_spirit(
     for sk0 in state.skills.view_of() {
         if !sk0.enabled || (sk0.weapon_sets_mask & ws_bit) == 0u8 { continue }
         let n0 = sebbuild.poe_types.norm_key(sk0.name)
-        if n0 == "cast on critical" || n0 == "cast on elemental ailment" {
+        if n0 == "cast on critical" || n0 == "cast on elemental ailment" || n0 == "cast on dodge"
+            || n0 == "barrier invocation" || n0 == "elemental invocation" || n0 == "reaper's invocation" {
             if meta_parent_name.is_empty() {
                 meta_parent_name = sk0.name.clone()
             }
@@ -10567,7 +10618,7 @@ priv fn compute_build_spirit(
         let role = sebbuild.poe_types.norm_key(sk.role)
         let sk_low = sebbuild.poe_types.norm_key(sk.name)
         let is_blasphemy: bool = sk_low == "blasphemy"
-        let is_meta_trig: bool = sk_low == "cast on critical" || sk_low == "cast on elemental ailment"
+        let is_meta_trig: bool = sebbuild.poe_sim_timeline.is_meta_trigger_name(sk_low)
         let is_meta_skill: bool = is_meta_trig
         let is_curse: bool = role == "curse"
         let is_herald_sk: bool = role == "herald" || sk_low.starts_with("herald of ")
@@ -10646,7 +10697,7 @@ priv fn compute_build_spirit(
             if sup_low == "blasphemy" {
                 sup_bound_blasphemy = true
             }
-            if sup_low == "cast on critical" || sup_low == "cast on elemental ailment" {
+            if sebbuild.poe_sim_timeline.is_meta_trigger_name(sup_low) {
                 sup_bound_meta = true
             }
             match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
@@ -14119,8 +14170,16 @@ priv fn evaluate_ordered_windows(
     let max_rage_ws2: f64 = 0.0
     let ab_ws1 = false
     let ab_ws2 = false
+    let ab_ws1_cnt = 0i32
+    let ab_ws2_cnt = 0i32
+    let ab_ws1_dur = 0.0
+    let ab_ws2_dur = 0.0
     let dc_ws1 = false
     let dc_ws2 = false
+    let dc_ws1_tot = 0.0
+    let dc_ws2_tot = 0.0
+    let dc_ws1_dur = 0.0
+    let dc_ws2_dur = 0.0
 
     match find_primary_skill(state, "boss", state.primary_boss_skill) {
         .Some(eq_b_raw) => {
@@ -14224,8 +14283,16 @@ priv fn evaluate_ordered_windows(
                 if db_b > db_up_ws1 { db_up_ws1 = db_b }
                 if drb_b > drb_up_ws1 { drb_up_ws1 = drb_b }
                 if mr_b > max_rage_ws1 { max_rage_ws1 = mr_b }
-                if rep.full_armour_breaks > 0i32 { ab_ws1 = true }
-                if rep.darkness_consumed > 0.0 { dc_ws1 = true }
+                if rep.full_armour_breaks > 0i32 {
+                    ab_ws1 = true
+                    ab_ws1_cnt = ab_ws1_cnt + rep.full_armour_breaks
+                    ab_ws1_dur = ab_ws1_dur + boss_dur_s
+                }
+                if rep.darkness_consumed > 0.0 {
+                    dc_ws1 = true
+                    dc_ws1_tot = dc_ws1_tot + rep.darkness_consumed
+                    dc_ws1_dur = dc_ws1_dur + boss_dur_s
+                }
             } else if b_ws == 2u8 {
                 pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, b_stats, b_spec)
                 boss_presence_ws2 = b_tpl.presence_intimidate
@@ -14235,8 +14302,16 @@ priv fn evaluate_ordered_windows(
                 if db_b > db_up_ws2 { db_up_ws2 = db_b }
                 if drb_b > drb_up_ws2 { drb_up_ws2 = drb_b }
                 if mr_b > max_rage_ws2 { max_rage_ws2 = mr_b }
-                if rep.full_armour_breaks > 0i32 { ab_ws2 = true }
-                if rep.darkness_consumed > 0.0 { dc_ws2 = true }
+                if rep.full_armour_breaks > 0i32 {
+                    ab_ws2 = true
+                    ab_ws2_cnt = ab_ws2_cnt + rep.full_armour_breaks
+                    ab_ws2_dur = ab_ws2_dur + boss_dur_s
+                }
+                if rep.darkness_consumed > 0.0 {
+                    dc_ws2 = true
+                    dc_ws2_tot = dc_ws2_tot + rep.darkness_consumed
+                    dc_ws2_dur = dc_ws2_dur + boss_dur_s
+                }
             }
             }
         },
@@ -14370,8 +14445,16 @@ priv fn evaluate_ordered_windows(
                 if db_c > db_up_ws1 { db_up_ws1 = db_c }
                 if drb_c > drb_up_ws1 { drb_up_ws1 = drb_c }
                 if mr_c > max_rage_ws1 { max_rage_ws1 = mr_c }
-                if rep_c.full_armour_breaks > 0i32 { ab_ws1 = true }
-                if rep_c.darkness_consumed > 0.0 { dc_ws1 = true }
+                if rep_c.full_armour_breaks > 0i32 {
+                    ab_ws1 = true
+                    ab_ws1_cnt = ab_ws1_cnt + rep_c.full_armour_breaks
+                    ab_ws1_dur = ab_ws1_dur + clear_dur_s
+                }
+                if rep_c.darkness_consumed > 0.0 {
+                    dc_ws1 = true
+                    dc_ws1_tot = dc_ws1_tot + rep_c.darkness_consumed
+                    dc_ws1_dur = dc_ws1_dur + clear_dur_s
+                }
             } else if c_ws == 2u8 {
                 pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, c_stats, c_spec)
                 hit_ws2 = hit_ws2 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
@@ -14380,8 +14463,16 @@ priv fn evaluate_ordered_windows(
                 if db_c > db_up_ws2 { db_up_ws2 = db_c }
                 if drb_c > drb_up_ws2 { drb_up_ws2 = drb_c }
                 if mr_c > max_rage_ws2 { max_rage_ws2 = mr_c }
-                if rep_c.full_armour_breaks > 0i32 { ab_ws2 = true }
-                if rep_c.darkness_consumed > 0.0 { dc_ws2 = true }
+                if rep_c.full_armour_breaks > 0i32 {
+                    ab_ws2 = true
+                    ab_ws2_cnt = ab_ws2_cnt + rep_c.full_armour_breaks
+                    ab_ws2_dur = ab_ws2_dur + clear_dur_s
+                }
+                if rep_c.darkness_consumed > 0.0 {
+                    dc_ws2 = true
+                    dc_ws2_tot = dc_ws2_tot + rep_c.darkness_consumed
+                    dc_ws2_dur = dc_ws2_dur + clear_dur_s
+                }
             }
 
             let e_opts = build_template_opts(world, c_eff_state, c_spec, c_ws, false, true, c_flags, c_stats, c_meta)
@@ -14424,16 +14515,32 @@ priv fn evaluate_ordered_windows(
                 if db_e > db_up_ws1 { db_up_ws1 = db_e }
                 if drb_e > drb_up_ws1 { drb_up_ws1 = drb_e }
                 if mr_e > max_rage_ws1 { max_rage_ws1 = mr_e }
-                if rep_e.full_armour_breaks > 0i32 { ab_ws1 = true }
-                if rep_e.darkness_consumed > 0.0 { dc_ws1 = true }
+                if rep_e.full_armour_breaks > 0i32 {
+                    ab_ws1 = true
+                    ab_ws1_cnt = ab_ws1_cnt + rep_e.full_armour_breaks
+                    ab_ws1_dur = ab_ws1_dur + exp_dur_s
+                }
+                if rep_e.darkness_consumed > 0.0 {
+                    dc_ws1 = true
+                    dc_ws1_tot = dc_ws1_tot + rep_e.darkness_consumed
+                    dc_ws1_dur = dc_ws1_dur + exp_dur_s
+                }
             } else if c_ws == 2u8 {
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_e)
                 if wb_e > wb_up_ws2 { wb_up_ws2 = wb_e }
                 if db_e > db_up_ws2 { db_up_ws2 = db_e }
                 if drb_e > drb_up_ws2 { drb_up_ws2 = drb_e }
                 if mr_e > max_rage_ws2 { max_rage_ws2 = mr_e }
-                if rep_e.full_armour_breaks > 0i32 { ab_ws2 = true }
-                if rep_e.darkness_consumed > 0.0 { dc_ws2 = true }
+                if rep_e.full_armour_breaks > 0i32 {
+                    ab_ws2 = true
+                    ab_ws2_cnt = ab_ws2_cnt + rep_e.full_armour_breaks
+                    ab_ws2_dur = ab_ws2_dur + exp_dur_s
+                }
+                if rep_e.darkness_consumed > 0.0 {
+                    dc_ws2 = true
+                    dc_ws2_tot = dc_ws2_tot + rep_e.darkness_consumed
+                    dc_ws2_dur = dc_ws2_dur + exp_dur_s
+                }
             }
             }
         },
@@ -14503,8 +14610,24 @@ priv fn evaluate_ordered_windows(
     ex2_cbt.dread_banner_uptime = drb_up_ws2
     ex1_cbt.scavenged_plating_can_break_armour = tl_flags_ws1.has_scavenged_plating && ab_ws1
     ex2_cbt.scavenged_plating_can_break_armour = tl_flags_ws2.has_scavenged_plating && ab_ws2
+    if ex1_cbt.scavenged_plating_can_break_armour && ab_ws1_dur > 0.0 {
+        let sp_dur1: f64 = sebbuild.poe_sim_defense.scavenged_plating_duration_s(tl_flags_ws1.sp_quality, 1.0)
+        ex1_cbt.scavenged_plating_stacks_override = sebbuild.poe_sim_defense.scavenged_plating_effective_stacks(ab_ws1_cnt, ab_ws1_dur, sp_dur1, false)
+    }
+    if ex2_cbt.scavenged_plating_can_break_armour && ab_ws2_dur > 0.0 {
+        let sp_dur2: f64 = sebbuild.poe_sim_defense.scavenged_plating_duration_s(tl_flags_ws2.sp_quality, 1.0)
+        ex2_cbt.scavenged_plating_stacks_override = sebbuild.poe_sim_defense.scavenged_plating_effective_stacks(ab_ws2_cnt, ab_ws2_dur, sp_dur2, true)
+    }
     ex1_cbt.has_cloak_of_darkness_skill = tl_flags_ws1.has_cloak_of_darkness && dc_ws1 && ex1_cbt.max_darkness > 0.0
     ex2_cbt.has_cloak_of_darkness_skill = tl_flags_ws2.has_cloak_of_darkness && dc_ws2 && ex2_cbt.max_darkness > 0.0
+    if ex1_cbt.has_cloak_of_darkness_skill && dc_ws1_dur > 0.0 {
+        ex1_cbt.cloak_of_darkness_consumed_total = dc_ws1_tot
+        ex1_cbt.cloak_of_darkness_fight_dur_s = dc_ws1_dur
+    }
+    if ex2_cbt.has_cloak_of_darkness_skill && dc_ws2_dur > 0.0 {
+        ex2_cbt.cloak_of_darkness_consumed_total = dc_ws2_tot
+        ex2_cbt.cloak_of_darkness_fight_dur_s = dc_ws2_dur
+    }
     // Refraction I/II (`supports_1.0.1.json`): Refractive Plating grants Deflection Rating from
     // Evasion and Armour applying to Elemental Hits while inside a supported placed Banner's aura.
     ex1_cbt.armour_to_ele_pct += std.f64.max(

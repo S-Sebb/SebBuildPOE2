@@ -867,9 +867,10 @@ pub fn simulate_timeline_with_ctx<C>(
 
         let t: f64 = st.t
         // Recompute after casts and before hit evaluation, including expiry gaps.
-        st.step_chaos_res_delta = active_curse_chaos_res_delta(st.util, t)
-        st.step_ele_res_delta = active_curse_ele_res_delta(st.util, t)
-        st.step_armour_reduction_flat = active_curse_armour_reduction_flat(st.util, t)
+        let allow_blasphemy: bool = blasphemy_aura_active(cfg, st)
+        st.step_chaos_res_delta = active_curse_chaos_res_delta_with_aura(st.util, t, allow_blasphemy)
+        st.step_ele_res_delta = active_curse_ele_res_delta_with_aura(st.util, t, allow_blasphemy)
+        st.step_armour_reduction_flat = active_curse_armour_reduction_flat_with_aura(st.util, t, allow_blasphemy)
         // Periodic boss dodge/reposition (resets Stoicism & Dauntless stationary timer).
         if is_boss && cfg.boss_reposition_interval_s > 0.0 && st.next_boss_reposition_t > 0.0 && t >= st.next_boss_reposition_t - 1e-9 {
             let rep_dur: f64 = std.f64.max(0.05, cfg.boss_reposition_dur_s)

@@ -163,7 +163,11 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
     for i in 0i32..st.util.curse_count {
         let c = st.util.curses[i.to_u64()]
         if !c.active || (c.less_damage <= 0.0 && c.slow <= 0.0) { continue }
-        let on = if c.is_aura { 1.0 } else { covered(a, b, c.active_from, c.active_until) }
+        let on = if c.is_aura {
+            if blasphemy_aura_active(cfg, st) { 1.0 } else { 0.0 }
+        } else {
+            covered(a, b, c.active_from, c.active_until)
+        }
         damage = damage * (1.0 - on * c.less_damage)
         cursed_pace = cursed_pace * (1.0 - std.f64.min(1.0, on * c.slow * st.util.hampered.slow_magnitude))
     }

@@ -140,10 +140,20 @@ pub struct DefenseExtras {
     pub dread_banner_uptime: f64 = -1.0,
     pub scavenged_plating_more_ar_per_stack: f64 = 0.0,
     pub scavenged_plating_can_break_armour: bool = false,
+    // Dynamic stack timer & Thorns metadata (< 0 means fallback to static 5/8 stacks).
+    pub scavenged_plating_stacks_override: f64 = -1.0,
+    pub scavenged_plating_lv: i32 = 0i32,
     pub barkskin_es_lost_frac: f64 = 0.0,
+    pub barkskin_lv: i32 = 0i32,
+    pub barkskin_quality: f64 = 0.0,
     pub cloak_of_darkness_guard_per_darkness: f64 = 0.0,
     pub max_darkness: f64 = 0.0,
     pub has_cloak_of_darkness_skill: bool = false,
+    // Timed Guard window inputs from actual timeline darkness_consumed events (< 0 = legacy 0.50 fallback).
+    pub cloak_of_darkness_consumed_total: f64 = -1.0,
+    pub cloak_of_darkness_fight_dur_s: f64 = 0.0,
+    pub has_convalescence: bool = false,
+    pub convalescence_es_per_s: f64 = 0.0,
     pub has_shield: bool = false,
     pub stone_of_lazhwar_block_pct: f64 = 0.0,
     pub has_charge_regulation_endurance: bool = false,
@@ -1688,7 +1698,13 @@ pub fn estimate_combat_ehp_for_ws_full(
         add_max_res = add_max_res + 4.0 * dr_up
     }
     if ex.scavenged_plating_more_ar_per_stack > 0.0 && ex.scavenged_plating_can_break_armour {
-        let stacks: f64 = if is_boss_ws { 5.0 } else { 8.0 }
+        let stacks: f64 = if ex.scavenged_plating_stacks_override >= 0.0 {
+            std.f64.clamp(ex.scavenged_plating_stacks_override, 0.0, 10.0)
+        } else if is_boss_ws {
+            5.0
+        } else {
+            8.0
+        }
         ar_mult = ar_mult * (1.0 + ex.scavenged_plating_more_ar_per_stack * stacks)
     }
     if ex.barkskin_es_lost_frac > 0.0 && ws_stats.max_es > 0.0 {
@@ -1708,10 +1724,20 @@ pub fn estimate_combat_ehp_for_ws_full(
         es_mult = es_mult * cr_d
     }
     if ex.cloak_of_darkness_guard_per_darkness > 0.0 && ex.has_cloak_of_darkness_skill {
-        let cod_guard: f64 = std.f64.min(
-            0.50 * ws_stats.max_life,
-            ex.max_darkness * ex.cloak_of_darkness_guard_per_darkness * 0.50,
-        )
+        let cod_guard: f64 = if ex.cloak_of_darkness_consumed_total >= 0.0 && ex.cloak_of_darkness_fight_dur_s > 0.0 {
+            cloak_of_darkness_guard_window(
+                ex.cloak_of_darkness_consumed_total,
+                ex.max_darkness,
+                ex.cloak_of_darkness_fight_dur_s,
+                ex.cloak_of_darkness_guard_per_darkness,
+                ws_stats.max_life,
+            )
+        } else {
+            std.f64.min(
+                0.50 * ws_stats.max_life,
+                ex.max_darkness * ex.cloak_of_darkness_guard_per_darkness * 0.50,
+            )
+        }
         add_guard = add_guard + std.f64.max(0.0, cod_guard)
     }
 

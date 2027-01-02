@@ -1484,6 +1484,7 @@ pub struct TimelineConfig {
     pub wp_interval_s: f64 = 0.0,
     pub wp_dur_s: f64 = 0.0,
     pub wp_in_presence: bool = false,
+    pub blasphemy_in_presence: bool = true,
     pub yoke_dur_mult: f64,
     pub wc_blood_dps: f64,
     pub blood_ground_until: f64,
