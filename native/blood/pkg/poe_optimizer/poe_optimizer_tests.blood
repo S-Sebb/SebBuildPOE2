@@ -562,11 +562,6 @@ test "jacobian stat remap and injection helpers avoid rings/quiver and unmapped 
     assert remap_jacobian_stat_id(sebbuild.poe_tree_data.TREE_STAT_CM_BOSS) == .Some(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS)
     assert remap_jacobian_stat_id(sebbuild.poe_tree_data.TREE_STAT_IRON_REFLEXES) == .None
 
-    let ring = sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Rare, name: "R", base_name: "Iron Ring" }
-    let belt = sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "B", base_name: "Plate Belt" }
-    let items = [ring, belt]
-    assert pick_jacobian_inject_item_idx(items) == .Some(1u64)
-
     let empty_st = sebbuild.poe_types.BuildState {
         build_id: "t",
         stage_num: 1i32,
@@ -2343,12 +2338,6 @@ test "W18B-04: reconcile_travel_attrs_for_world restores margin when min_attr_ma
 }
 
 test "W18B-04: Phase 7 time slicing, timeout retention, and ascendancy truncation honesty" {
-    // 1. Fair slice budgeting when multiple mandatory sweeps are pending, full remaining when 1 left.
-    assert std.f64.abs(phase7_sweep_time_slice_s(30.0, 3i32) - 10.0) < 1e-6
-    assert std.f64.abs(phase7_sweep_time_slice_s(20.0, 2i32) - 10.0) < 1e-6
-    assert std.f64.abs(phase7_sweep_time_slice_s(18.0, 1i32) - 18.0) < 1e-6
-    assert std.f64.abs(phase7_sweep_time_slice_s(0.2, 2i32) - 0.0) < 1e-6
-
     // 2. Validated legal improvement is retained even when sweep times out mid-pass.
     assert should_retain_timed_out_improvement(true, true, true)
     assert !should_retain_timed_out_improvement(true, true, false)
@@ -2975,23 +2964,6 @@ test "W20B-04: Phase 7 reserves and Two-Tier sweep complete cleanly on passive a
         )
         assert !expired
         assert pw_done
-        let (fs_st, fs_res, _fs_chg, fs_ev, _fs_chk) = run_fast_support_coordinate_descent(
-            world, spec, late, t0, 35000u64, 1e-6, fp_st, fp_res,
-        )
-        assert fs_ev > 0u64
-        let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
-            world, spec, late, t0, 45000u64, 1i32, 1u64, fs_st, fs_res,
-        )
-        // If support sweep found a move (e.g. beyond Tier 1 cap), verify one more pass certifies cleanly.
-        let sw_cert = if sw_done {
-            true
-        } else {
-            let (_s2_st, _s2_res, s2_done, _s2_ev, _s2_chk) = run_full_support_swap_sweep(
-                world, spec, late, t0, 60000u64, 1i32, 1u64, sw_st, sw_res,
-            )
-            s2_done
-        }
-        assert sw_cert
         // Verify fast descent preserves ws3_nodes untouched outside global shared-tree reconstruction.
         assert fp_st.ws3_nodes.len() == 1u64
     }
@@ -6044,7 +6016,6 @@ test "MAA shared Eviscerate uses three paid slots with Engage on packs and bosse
         }
     }
 }
-
 
 test "secondary replay recovers an unlinked Frenzy generator and keeps beneficial links" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {

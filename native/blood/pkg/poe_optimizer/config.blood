@@ -36,21 +36,6 @@ pub enum StageStart {
     OtherHand,
 }
 
-pub fn OptimizeOptions.default() -> OptimizeOptions {
-    OptimizeOptions {
-        fast: false,
-        seed_from_results: false,
-        skip_pob_ehp: false,
-        no_upload: true,
-        stage_filter: .None,
-        progress_verbose: false,
-        threads: 4u64,
-        out_dir: .None,
-        stage_filters: Vec.new<i32>(),
-        results_json_override: "",
-    }
-}
-
 pub fn OptimizeOptions.fast_opts() -> OptimizeOptions {
     OptimizeOptions {
         fast: true,
@@ -160,10 +145,6 @@ pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.S
     out.def_ws2.net_light_res_pct = r.def_ws2.net_light_res_pct
     out.def_ws2.net_chaos_res_pct = r.def_ws2.net_chaos_res_pct
     out
-}
-
-pub fn is_finite_pos(x: f64) -> bool {
-    std.f64.is_finite(x) && x > 0.0
 }
 
 pub fn min_net_chaos_res_pct(r: sebbuild.poe_types.SimResult) -> f64 {
@@ -876,23 +857,6 @@ pub fn is_node_in_slice(xs: [i32], target: i32) -> bool {
         if x == target { return true }
     }
     false
-}
-
-pub fn push_unique_i32(mut xs: Vec<i32>, val: i32) {
-    if is_node_in_slice(xs.view_of(), val) {
-        return
-    }
-    xs.push(val)
-}
-
-pub fn count_asc_respec(prev_asc: [i32], cur_asc: [i32]) -> i32 {
-    let removed = 0i32
-    for p in prev_asc {
-        if !is_node_in_slice(cur_asc, p) {
-            removed = removed + 1i32
-        }
-    }
-    removed
 }
 
 pub fn total_stage_respec_with_csr(
@@ -2204,22 +2168,6 @@ pub fn collect_skill_only_asc_required_skills(
         }
     }
     out
-}
-
-pub fn state_has_enabled_skill_named(
-    state: sebbuild.poe_types.BuildState,
-    skill_name: str,
-) -> bool {
-    let target = sebbuild.poe_types.norm_key(skill_name)
-    if target.is_empty() {
-        return false
-    }
-    for eq in state.skills.view_of() {
-        if eq.enabled && sebbuild.poe_types.norm_key(eq.name) == target {
-            return true
-        }
-    }
-    false
 }
 
 /// Returns true if any allocated ascendancy node in `asc_nodes` is a skill-only notable
@@ -3667,22 +3615,6 @@ pub fn build_dead_arch_flags_for_state(
     flags
 }
 
-pub fn build_dead_arch_flags(
-    spec: sebbuild.poe_types.BuildSpec,
-    state: sebbuild.poe_types.BuildState,
-) -> sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags {
-    let flags = sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags.empty()
-    let classes = spec.allowed_weapon_classes.clone()
-    flags.has_frenzy_gen = state_has_frenzy_gen(state)
-    flags.has_frenzy_payoff = state_has_frenzy_payoff(state)
-    flags.has_power_charge = state_has_power_charge_gen(state)
-    flags.has_endurance_charge = state_has_endurance_charge_gen(state)
-    sebbuild.poe_opt_tree_rules.apply_weapon_classes_to_flags(
-        mut flags, classes.view_of(), spec.dual_wield_allowed, false, false,
-    )
-    flags
-}
-
 pub fn build_jewel_opt_ctx_with_table(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -3798,21 +3730,6 @@ pub fn eval_metrics_from_sim(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_tr
         mana: 0.005 * (r.boss_timeline.min_mana_pct + r.clear_timeline.min_mana_pct
             + r.exp_timeline.min_mana_pct),
     }
-}
-
-// Pick an item slot that is not amplified by Ingenuity (rings) or Widowhail (quiver)
-// so injected single-stat Jacobian perturbations reflect true 1.0x tree deltas.
-pub fn pick_jacobian_inject_item_idx(items: [sebbuild.poe_types.LiteralItem]) -> Option<u64> {
-    if items.is_empty() {
-        return .None
-    }
-    for i in 0u64..items.len() {
-        match items[i].slot {
-            .Belt | .Boots | .Gloves | .Helmet | .Body | .Amulet => return .Some(i),
-            _ => (),
-        }
-    }
-    .Some(0u64)
 }
 
 pub fn inject_stat_delta_on_state(
@@ -4184,23 +4101,5 @@ pub fn build_rare_attr_suffix_state_with_db(
                 sebbuild.poe_opt_travel_gems.apply_attr_suffix_from_db(req, item_db)
             } else { .None }
         },
-    )
-}
-
-pub fn build_rare_attr_suffix_state(
-    stage: sebbuild.poe_types.StageSpec,
-    st: sebbuild.poe_types.BuildState,
-    cur_attrs: (i32, i32, i32),
-    req_attrs: (i32, i32, i32),
-) -> Option<sebbuild.poe_types.BuildState> {
-    let empty_pin: [sebbuild.poe_types.ItemSlot; 0] = []
-    sebbuild.poe_opt_travel_gems.allocate_generic_rare_attr_suffixes(
-        st,
-        stage,
-        req_attrs,
-        cur_attrs,
-        true,
-        empty_pin,
-        { req => sebbuild.poe_opt_travel_gems.apply_attr_suffix_preserving_prefixes(req) },
     )
 }
