@@ -189,6 +189,7 @@ fn splash_from(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
     t: f64, damage: f64, radius: f64, origin: i32, wound: f64,
 ) -> f64 {
+    st.explosion_kills = 0i32
     if damage <= 0.0 { return 0.0 }
     let n = cfg.replay.size()
     if n == 0i32 { return damage }
@@ -222,11 +223,20 @@ fn hurt_nearby(
     st.nearby_damage[idx] = std.f64.min(life, st.nearby_damage[idx] + damage)
     let dealt = std.f64.min(left, damage)
     if st.nearby_damage[idx] < life { return (dealt, false) }
+    st.explosion_kills = st.explosion_kills + 1i32
     recover_kill(cfg, mut session, t, target)
     st.note_kill(t, 0.0)
     drop_flesh_chunk(mut st, cfg, t, target)
     st.util.gear.killed(t, false)
     st.charm_kill(cfg, mut session, target)
+    // Shroud.txt:83-85: "Killing an enemy resets this Skill's Cooldown if it has no uses available
+    // and you are not in Stealth" (excluding Shroud's own kills per 1.0.0C, Shroud.txt:449-450).
+    reset_shroud_on_kill(mut st, cfg, t, false, st.suppress_shroud_reset)
+    // Dread Longsword (Two_Hand_Swords.txt:254,330): "Intimidate enemies in your Presence on kill".
+    if cfg.intimidate_on_kill {
+        st.util.intimidate_until = std.f64.max(st.util.intimidate_until, t + 4.0)
+        for j in 0u64..10u64 { st.near[j].intimidated_until = std.f64.max(st.near[j].intimidated_until, t + 4.0) }
+    }
     let blast = if t < st.near[idx].grasp_until { st.near[idx].grasp } else { 0.0 }
     st.near[idx] = NearEnemy {}
     if blast > 0.0 {

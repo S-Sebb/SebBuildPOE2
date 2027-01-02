@@ -549,6 +549,26 @@ pub fn step_herald_effects_session(
         b_dps, dt, n_hits, grasp_exp_dmg, step_flags)
 }
 
+priv fn reset_shroud_on_kill(mut st: TimelineState, cfg: TimelineConfig, t: f64, ambush_kill: bool, suppress: bool) {
+    // Shroud resets CD on kill when on cooldown and not in Stealth (`Shroud.txt:83-85`).
+    // `Shroud.txt:449-450` (1.0.0C): Killing an enemy with Shroud itself must NOT reset its cooldown.
+    if cfg.replay.reset != .Never && !suppress && st.util.has_shroud && !st.util.ambush_pending {
+        let reset_bit = if ambush_kill { MARK_AMBUSH_RESET } else { MARK_OTHER_RESET }
+        let sh_max_c: i32 = std.num.max(1i32, st.util.shroud_max_charges)
+        if sh_max_c > 1i32 {
+            if st.shroud_charges == 0i32 {
+                st.shroud_charges = 1i32
+                st.shroud_recharge_t = t + st.util.shroud_cd_s
+                st.replay_marks = st.replay_marks | reset_bit
+                st.util.next_shroud_t = t
+            }
+        } else if st.util.next_shroud_t > t {
+            st.replay_marks = st.replay_marks | reset_bit
+            st.util.next_shroud_t = t
+        }
+    }
+}
+
 fn apply_heralds_from_query(
     mut st: TimelineState,
     cfg: TimelineConfig,
@@ -587,7 +607,12 @@ fn apply_heralds_from_query(
     // reflect remaining HP at the instant of the hit (before any future interval DoT).
     // Keywords.txt:5730-5737: an additional Hit to the enemies around the one struck.
     if step_flags.splash_radius > 0.0 { gain_from_splash(st, cfg, mut session, t, step_flags.swing.gain, step_flags.splash_radius) }
-    if step_flags.splash_radius > 0.0 { let _ = splash_from(mut st, cfg, mut session, t, single_target_dmg, step_flags.splash_radius, st.packs_killed, 0.0) }
+    if step_flags.splash_radius > 0.0 {
+        let prev_sup_sh: bool = st.suppress_shroud_reset
+        st.suppress_shroud_reset = step_flags.suppress_shroud_cd_reset
+        let _ = splash_from(mut st, cfg, mut session, t, single_target_dmg, step_flags.splash_radius, st.packs_killed, 0.0)
+        st.suppress_shroud_reset = prev_sup_sh
+    }
     swing_through(mut st, cfg, mut session, t, step_flags.swing)
     let target_dmg = single_target_dmg * step_flags.target_more
     let target_hit_dmg = single_hit_dmg * step_flags.target_more
@@ -695,8 +720,15 @@ fn apply_heralds_from_query(
             st.total_herald_dmg = st.total_herald_dmg + hot_dmg
             let hp_before_hot: f64 = st.mob_hp
             st.mob_hp = st.mob_hp - hot_dmg
+            let hot_dealt: f64 = if cfg.replay.size() > 0i32 {
+                std.f64.min(std.f64.max(0.0, hp_before_hot), hot_dmg)
+            } else {
+                hot_dmg
+            }
+            st.herald_dmg_by[1u64] = st.herald_dmg_by[1u64] + hot_dealt
             if hot_dmg > 0.0 && hp_before_hot > 0.0 && st.mob_hp <= 0.0 {
                 hot_bolt_killed = true
+                st.herald_kills_by[1u64] = st.herald_kills_by[1u64] + 1i32
             }
             if hot_dmg > 0.0 { st.activated_mask = st.activated_mask | ACT_HOT }
             let ht_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
@@ -828,11 +860,17 @@ fn apply_heralds_from_query(
     // Overkill is damage a Hit has already dealt, so nothing scales it again.
     if direct_hit_killed && st.util.gear.overkill_share > 0.0 {
         let over = st.util.gear.overkill_share * killing_overkill(hp_before, target_hit_dmg, target_dmg, n_hits, step_flags)
+        let prev_sup_sh: bool = st.suppress_shroud_reset
+        st.suppress_shroud_reset = step_flags.suppress_shroud_cd_reset
         let _ = splash_from(mut st, cfg, mut session, t_led, over, OVERKILL_SPLASH_M, st.packs_killed - 1i32, 0.0)
+        st.suppress_shroud_reset = prev_sup_sh
     }
     // Blade_of_Night.txt:48-55,128-159,486-492.
     if grasp_exp_dmg > 0.0 && cfg.replay.size() > 0i32 {
+        let prev_sup_sh: bool = st.suppress_shroud_reset
+        st.suppress_shroud_reset = step_flags.suppress_shroud_cd_reset
         let _ = pack_explosion(mut st, cfg, mut session, t_led, grasp_exp_dmg, 1.8 * live_replay(st, cfg, t_led).radius_scale)
+        st.suppress_shroud_reset = prev_sup_sh
     }
     if cfg.mrem_per_globe > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
         let no_ch: f64 = if chill_now { 0.0 } else { 1.0 }
@@ -851,23 +889,7 @@ fn apply_heralds_from_query(
         let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.ctw_extra_fc_pct)
     }
 
-    // Shroud resets CD on kill when on cooldown and not in Stealth (`Shroud.txt:39`).
-    // R26 Code 2 #1 (`Shroud.txt:449-450`, 1.0.0C): Killing an enemy with Shroud itself must NOT reset its cooldown.
-    if cfg.replay.reset != .Never && !step_flags.suppress_shroud_cd_reset && st.util.has_shroud && !st.util.ambush_pending {
-        let reset_bit = if step_flags.ambush_kill { MARK_AMBUSH_RESET } else { MARK_OTHER_RESET }
-        let sh_max_c: i32 = std.num.max(1i32, st.util.shroud_max_charges)
-        if sh_max_c > 1i32 {
-            if st.shroud_charges == 0i32 {
-                st.shroud_charges = 1i32
-                st.shroud_recharge_t = t + st.util.shroud_cd_s
-                st.replay_marks = st.replay_marks | reset_bit
-                st.util.next_shroud_t = t
-            }
-        } else if st.util.next_shroud_t > t {
-            st.replay_marks = st.replay_marks | reset_bit
-            st.util.next_shroud_t = t
-        }
-    }
+    reset_shroud_on_kill(mut st, cfg, t, step_flags.ambush_kill, step_flags.suppress_shroud_cd_reset)
 
     // Infernal Cry Combust-on-death explosion in Clear/Expedition strictly while destabilised
     // (Infernal_Cry.txt:50-56,69-75,313-315): weapon-attack Fire hit scaled by corpse Power.
@@ -909,9 +931,14 @@ fn apply_heralds_from_query(
             mut_phys_pre = hob_base_phys
         }
         // Herald_of_Blood.txt:121-129,395-407.
+        let prev_sup_sh: bool = st.suppress_shroud_reset
+        st.suppress_shroud_reset = step_flags.suppress_shroud_cd_reset
         mut_hd = pack_explosion(mut st, cfg, mut session, t_led, mut_hd, live_replay(st, cfg, t_led).hob_radius)
+        st.suppress_shroud_reset = prev_sup_sh
         if mut_hd <= 0.0 { mut_phys_pre = 0.0 }
         st.total_herald_dmg = st.total_herald_dmg + mut_hd
+        st.herald_dmg_by[3u64] = st.herald_dmg_by[3u64] + mut_hd
+        st.herald_kills_by[3u64] = st.herald_kills_by[3u64] + st.explosion_kills
         if mut_hd > 0.0 { st.activated_mask = st.activated_mask | ACT_HOB }
         let hb_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
             | sebbuild.combat_sim.FLAG_CAN_FREEZE
@@ -984,8 +1011,13 @@ fn apply_heralds_from_query(
             st.step_chaos_res_delta,
         )
         // Herald_of_Chayula.txt:78-99,306-316.
+        let prev_sup_sh: bool = st.suppress_shroud_reset
+        st.suppress_shroud_reset = step_flags.suppress_shroud_cd_reset
         let hc_dmg = pack_explosion(mut st, cfg, mut session, t_led, hc_parts.0, live_replay(st, cfg, t_led).hoc_radius)
+        st.suppress_shroud_reset = prev_sup_sh
         st.total_herald_dmg = st.total_herald_dmg + hc_dmg * hc_overlap
+        st.herald_dmg_by[4u64] = st.herald_dmg_by[4u64] + hc_dmg * hc_overlap
+        st.herald_kills_by[4u64] = st.herald_kills_by[4u64] + st.explosion_kills
         if hc_dmg * hc_overlap > 0.0 { st.activated_mask = st.activated_mask | ACT_HOC }
         // R21 Chayula 3 #2: Ordinary Lightning damage in HoC explosions contributes to Shock
         // even WITHOUT Threads of Chaos; ELE_BIT_LIGHT unlocks Chaos contributing to Shock.
@@ -1002,8 +1034,13 @@ fn apply_heralds_from_query(
     // AFTER `clear_target_ailments(t_death)` so dead-target cleanup does not erase Chill on surviving enemies.
     let hoi_shatter: bool = attack_hit_kill && hc.has_hoi && frozen_now && hc.hoi_total_dmg > 0.0
     if hoi_shatter {
+        let prev_sup_sh: bool = st.suppress_shroud_reset
+        st.suppress_shroud_reset = step_flags.suppress_shroud_cd_reset
         let actual = pack_explosion(mut st, cfg, mut session, t_led, hc.hoi_total_dmg, live_replay(st, cfg, t_led).hoi_radius)
+        st.suppress_shroud_reset = prev_sup_sh
         st.total_herald_dmg = st.total_herald_dmg + actual
+        st.herald_dmg_by[0u64] = st.herald_dmg_by[0u64] + actual
+        st.herald_kills_by[0u64] = st.herald_kills_by[0u64] + st.explosion_kills
         if actual > 0.0 { st.activated_mask = st.activated_mask | ACT_HOI }
     }
 
@@ -1121,6 +1158,7 @@ fn apply_heralds_from_query(
             let hoa_dps: f64 = 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m * hoa_ign_mag * hoa_ign_fast
             if hoa_dps > 0.0 {
                 let hoa_ign_dur: f64 = std.f64.max(0.1, hc.hoa_ignite_dur_s)
+                st.herald_dmg_by[2u64] = st.herald_dmg_by[2u64] + hoa_dps * hoa_ign_dur
                 st.activated_mask = st.activated_mask | ACT_HOA
                 session.push_ignite(t_death, t_death + hoa_ign_dur, hoa_dps)
             }

@@ -8784,3 +8784,165 @@ test "Mana lasts if it levels off low or pays for ten maps in a row, and a loss 
         assert lasts == lasting
     }
 }
+
+test "herald kills reset shroud and trigger generic on-kill effects without skill-specific credit" {
+    // 1. HoT bolt kill on a Rare monster (`pack_power == 5.0` at index 0):
+    //    resets Shroud CD, triggers generic life/mana on kill, onslaught_s, and intimidate_on_kill,
+    //    while keeping Behead II, weapon-hit onslaught_chance, and life_bounty/mana_bounty gated off.
+    let cfg = make_base_cfg(.Clear, 30.0)
+    cfg.replay.layout = .Standard
+    cfg.replay.reset = .BreakOnUse
+    cfg.monster_base_life = 100.0
+    cfg.pack_hp = 100.0
+    cfg.life_on_kill_net = 25.0
+    cfg.mana_on_kill = 15.0
+    cfg.intimidate_on_kill = true
+    cfg.primary_behead = true
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_cd_s = 12.0
+    cfg.init_utilities.shroud_max_charges = 1i32
+    cfg.init_utilities.gear.onslaught_s = 4.0
+    cfg.init_utilities.gear.onslaught_chance = 1.0
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_bolt_count = 3i32
+    cfg.heralds.hot_total_dmg = 500.0
+    cfg.heralds.hot_light_dmg = 500.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 500.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.life_cfg.pct_regen_per_s = 0.0
+    cfg.session_cfg.mana_cfg.pool_max = 1000.0
+    cfg.session_cfg.mana_cfg.start_pool = 500.0
+    cfg.session_cfg.mana_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.mana_cfg.pct_regen_per_s = 0.0
+    let test_flask = sebbuild.combat_sim.RecoveryFlask {
+        amount: 100.0, duration: 2.0, capacity: 10.0, cost: 10.0, instant_fraction: 1.0,
+    }
+    cfg.session_cfg.life_cfg.flask = test_flask
+    cfg.session_cfg.mana_cfg.flask = test_flask
+    let st = TimelineState.new(cfg.clone())
+    st.t = 2.0
+    st.mob_hp = 100.0
+    st.hot_bolts = 2i32
+    st.util.next_shroud_t = 14.0
+    st.util.ambush_pending = false
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    let fl = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: true,
+        hit_chance: 1.0,
+        life_bounty: 2.0,
+        mana_bounty: 2.0,
+    }
+    // Primary hit deals 40 (target survives at 60), HoT bolt deals 500 and kills it.
+    step_herald_effects_session(mut st, cfg.clone(), mut s, 40.0, 40.0, 0.0, 0.0, 1i32, 0.0, fl)
+    assert st.packs_killed == 1i32
+    assert st.herald_kills_by[1u64] == 1i32
+    // Shroud CD reset (`Shroud.txt:83-85`) & Dread Longsword intimidate_on_kill (`Two_Hand_Swords.txt:254`).
+    assert std.f64.abs(st.util.next_shroud_t - 2.0) < 1e-9
+    assert std.f64.abs(st.util.intimidate_until - 6.0) < 1e-9
+    // Generic onslaught_s granted; weapon-hit onslaught_chance NOT consumed (onslaught_acc stays 0).
+    assert std.f64.abs(st.util.gear.onslaught_until - 6.0) < 1e-9
+    assert std.f64.abs(st.util.gear.onslaught_acc) < 1e-9
+    // Behead II (`Behead_II.txt:45-46`) stays gated on supported Strike kills.
+    assert (st.activated_mask & ACT_BEHEAD) == 0u64
+    // Generic life/mana on kill granted (+25 life, +15 mana), while life_bounty / mana_bounty
+    // (`supports_1.0.1.json`) stay gated on supported-skill hits (Rare grants 5 charges < 10 cost, no +100 flask heal).
+    let (l_after, m_after) = s.current_pools()
+    assert std.f64.abs(l_after - 525.0) < 1e-9
+    assert std.f64.abs(m_after - 515.0) < 1e-9
+
+    // 2. Herald explosion kill via `pack_explosion` / `hurt_nearby` resets Shroud CD,
+    //    applies intimidate_on_kill, and respects suppress_shroud_reset=true.
+    let cfg_ex = make_base_cfg(.Clear, 30.0)
+    cfg_ex.replay.layout = .Standard
+    cfg_ex.replay.reset = .BreakOnUse
+    cfg_ex.monster_base_life = 100.0
+    cfg_ex.intimidate_on_kill = true
+    cfg_ex.init_utilities.has_shroud = true
+    cfg_ex.init_utilities.shroud_cd_s = 12.0
+    cfg_ex.init_utilities.shroud_max_charges = 1i32
+    cfg_ex.init_utilities.gear.onslaught_s = 4.0
+    let st_ex = TimelineState.new(cfg_ex.clone())
+    st_ex.t = 3.0
+    st_ex.packs_killed = 1i32
+    st_ex.util.next_shroud_t = 15.0
+    st_ex.util.ambush_pending = false
+    let s_ex = sebbuild.combat_sim.CombatSession.new(cfg_ex.session_cfg.clone())
+    let dealt = pack_explosion(mut st_ex, cfg_ex.clone(), mut s_ex, 3.0, 500.0, 2.0)
+    assert dealt > 0.0
+    assert st_ex.explosion_kills >= 1i32
+    assert std.f64.abs(st_ex.util.next_shroud_t - 3.0) < 1e-9
+    assert std.f64.abs(st_ex.util.intimidate_until - 7.0) < 1e-9
+    assert std.f64.abs(st_ex.util.gear.onslaught_until - 7.0) < 1e-9
+
+    let st_sup = TimelineState.new(cfg_ex.clone())
+    st_sup.t = 3.0
+    st_sup.packs_killed = 1i32
+    st_sup.util.next_shroud_t = 15.0
+    st_sup.util.ambush_pending = false
+    st_sup.suppress_shroud_reset = true
+    let s_sup = sebbuild.combat_sim.CombatSession.new(cfg_ex.session_cfg.clone())
+    let _ = pack_explosion(mut st_sup, cfg_ex.clone(), mut s_sup, 3.0, 500.0, 2.0)
+    assert std.f64.abs(st_sup.util.next_shroud_t - 15.0) < 1e-9
+}
+
+test "crippled herald dealing negligible damage with zero kills does not set ACT_HOT or ACT_HOC" {
+    // Simulated HoT [Pure Brutality, Relentless Stun]: 0.05 dmg per bolt against 1000 HP mobs.
+    let cfg_weak = make_base_cfg(.Clear, 20.0)
+    cfg_weak.replay.layout = .Standard
+    cfg_weak.replay.packs = 2i32
+    cfg_weak.monster_base_life = 1000.0
+    cfg_weak.pack_hp = 1000.0
+    cfg_weak.heralds.has_hot = true
+    cfg_weak.heralds.hot_bolt_count = 3i32
+    cfg_weak.heralds.hot_total_dmg = 0.05
+    cfg_weak.heralds.hot_light_dmg = 0.0
+    cfg_weak.init_utilities.shocked_ground_until = 999.0
+    let rep_weak = simulate_timeline_with_ctx(
+        cfg_weak,
+        TestHitCtx { base_dmg: 25000.0, atk_time_s: 0.5, mana_cost: 0.0, poison_chance: 0.0 },
+        hit_with_ctx,
+    )
+    assert (rep_weak.activated_mask & ACT_HOT) == 0u64
+
+    // Real working HoT: 100 dmg per bolt against 1000 HP mobs (well above 1% of total damage).
+    let cfg_real = cfg_weak.clone()
+    cfg_real.heralds.hot_total_dmg = 100.0
+    cfg_real.heralds.hot_light_dmg = 100.0
+    let rep_real = simulate_timeline_with_ctx(
+        cfg_real,
+        TestHitCtx { base_dmg: 600.0, atk_time_s: 0.5, mana_cost: 0.0, poison_chance: 0.0 },
+        hit_with_ctx,
+    )
+    assert (rep_real.activated_mask & ACT_HOT) != 0u64
+
+    // Crippled HoC dealing <0.1% damage with 0 kills also fails ACT_HOC.
+    let cfg_hoc_weak = make_base_cfg(.Clear, 20.0)
+    cfg_hoc_weak.replay.layout = .Standard
+    cfg_hoc_weak.replay.packs = 2i32
+    cfg_hoc_weak.monster_base_life = 1000.0
+    cfg_hoc_weak.pack_hp = 1000.0
+    cfg_hoc_weak.heralds.has_hoc = true
+    cfg_hoc_weak.heralds.hoc_decay_per_hit = 0.05
+    let rep_hoc_weak = simulate_timeline_with_ctx(
+        cfg_hoc_weak,
+        TestHitCtx { base_dmg: 25000.0, atk_time_s: 0.5, mana_cost: 0.0, poison_chance: 0.0 },
+        hit_with_ctx,
+    )
+    assert (rep_hoc_weak.activated_mask & ACT_HOC) == 0u64
+}
+
+test "jagged edge shard buffer holds up to level 40 plus quality without capping at 23" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    let st = TimelineState.new(cfg)
+    for _ in 0i32..43i32 {
+        push_jagged_shard(mut st, 12.0, 43i32)
+    }
+    assert count_active_jagged_shards(st, 0.0) == 43i32
+    push_jagged_shard(mut st, 14.0, 43i32)
+    assert count_active_jagged_shards(st, 0.0) == 43i32
+    assert count_active_jagged_shards(st, 13.0) == 1i32
+}

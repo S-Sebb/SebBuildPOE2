@@ -295,6 +295,7 @@ priv fn build_report(
         )
         if bonus > 0.0 {
             if cfg.heralds.dw_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
+            st.herald_dmg_by[4u64] = st.herald_dmg_by[4u64] + bonus
             st.activated_mask = st.activated_mask | ACT_HOC
         }
         bonus
@@ -392,6 +393,20 @@ priv fn build_report(
             if st.nearby_damage[k] > 0.0 && st.nearby_damage[k] >= pack_life(cfg, pack + k.to_i32()) { resolved = resolved + 1i32 }
         }
     }
+    // Gate Herald activation flags (bits 0..4, ACT_HOI..ACT_HOC) on meaningful contribution:
+    // at least 1 monster killed by that Herald or at least 1.0% of total fight damage.
+    let out_mask: u64 = st.activated_mask
+    let tot_fight_dmg: f64 = if cfg.replay.size() > 0i32 { damage } else { st.total_direct_dmg + tot_dot + tot_herald }
+    for h_i in 0u64..5u64 {
+        let bit: u64 = 1u64 << h_i
+        if (out_mask & bit) != 0u64 {
+            let meaningful: bool = st.herald_kills_by[h_i] >= 1i32
+                || (tot_fight_dmg > 0.0 && st.herald_dmg_by[h_i] >= 0.01 * tot_fight_dmg)
+            if !meaningful {
+                out_mask = out_mask & ~bit
+            }
+        }
+    }
     TimelineReport {
         scenario: st.scenario,
         dur_s,
@@ -453,7 +468,7 @@ priv fn build_report(
         mana_report: m_rep,
         life_report: l_rep,
         self_life_report: sl_rep,
-        activated_mask: st.activated_mask,
+        activated_mask: out_mask,
         batwing_ev_mult: bw_ev_mult,
         self_curse_uptime: std.f64.min(1.0, st.self_curse_active_s / dur_s),
     }

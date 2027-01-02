@@ -4,6 +4,7 @@ namespace sebbuild.poe_sim_timeline
 
 pub const MAX_SHADES: u64 = 16u64
 pub const MAX_IMPALES: u64 = 20u64
+pub const MAX_JAGGED_SHARDS: u64 = 45u64
 pub const MAX_CRIT_EVENTS: u64 = 128u64
 pub const MAX_ARCHON_TORNS: u64 = 8u64
 
@@ -1837,6 +1838,11 @@ pub struct TimelineState {
     pub next_mrem_t: f64,
 
     pub activated_mask: u64,
+    // Per-Herald dealt damage and kills indexed 0=HoI, 1=HoT, 2=HoA, 3=HoB, 4=HoC (matches ACT_HOI..ACT_HOC).
+    pub herald_dmg_by: [f64; 5] = [0.0; 5],
+    pub herald_kills_by: [i32; 5] = [0i32; 5],
+    pub explosion_kills: i32 = 0i32,
+    pub suppress_shroud_reset: bool = false,
     pub util: UtilitySkillState,
     pub dw_combo_idx: i32,
     pub sa_combo_idx: i32,
@@ -1866,7 +1872,7 @@ pub struct TimelineState {
     pub itb_khatal_acc: f64 = 0.0,
     pub remnant_effect_mult: f64 = 1.0,
     pub je_shards_len: i32 = 0i32,
-    pub je_shards_exp: [f64; 23] = [-1.0; 23],
+    pub je_shards_exp: [f64; 45] = [-1.0; 45],
     // Wave-18A runtime state (defaulted for backward compatibility)
     pub last_war_banner_glory_t: f64 = -10.0,
     pub last_def_banner_glory_t: f64 = -10.0,
