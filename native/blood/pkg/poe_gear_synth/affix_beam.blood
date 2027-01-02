@@ -523,8 +523,11 @@ pub fn estimate_rare_cands_cost_div(
             } else {
                 a.entry.pts
             }
-            base_pts = base_pts + p
-            if a.affix_tier <= 1i32 { n_t1 = n_t1 + 1i32 }
+            // As in poe_economy: an Essence or a desecration is paid for, not a lucky top roll.
+            if !a.is_essence && !a.is_desecrated {
+                base_pts = base_pts + p
+                if a.affix_tier <= 1i32 { n_t1 = n_t1 + 1i32 }
+            }
             if a.is_local_dps { local_dps = local_dps + 1i32 }
             if is_amulet {
                 if (a.flags & sebbuild.gear_engine.FLAG_AMU_SKILLS) != 0i32 { has_amu_skills = true }

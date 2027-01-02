@@ -593,6 +593,12 @@ fn t1_mult_for(n_t1: i32) -> f64 {
     else { 6.0 }
 }
 
+// Essences, Alloys, desecration and the Genesis Tree give a modifier with a single tier, which reads
+// as tier 1. It is paid for below and not a lucky roll of the item.
+fn bought_modifier(a: sebbuild.poe_types.ValidatedAffix) -> bool {
+    a.is_essence || a.is_desecrated || sebbuild.poe_types.is_birthed_affix(a)
+}
+
 // An otherworldly affix needs an Altered Collarbone on top of the work of any desecration
 // (market_snapshot_1.0.json, abyss). Assumption: birthed affixes have no market price. They cost what a
 // desecrated one of the same kind costs, which is unverified.
@@ -754,10 +760,10 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
                 if is_hi { has_high_ess = true }
             }
 
-            base_pts_sum = base_pts_sum + affix_pts(bucket, a.affix_tier)
+            if !bought_modifier(a) { base_pts_sum = base_pts_sum + affix_pts(bucket, a.affix_tier) }
             if bucket >= 1i32 { n_syn_all = n_syn_all + 1i32 }
             if bucket == 1i32 { n_core_all = n_core_all + 1i32 }
-            if a.affix_tier <= 1i32 { n_t1_all = n_t1_all + 1i32 }
+            if a.affix_tier <= 1i32 && !bought_modifier(a) { n_t1_all = n_t1_all + 1i32 }
             if is_local_dps { local_dps_count = local_dps_count + 1i32 }
 
             let low_t = collapse_ws(sebbuild.poe_types.norm_key(a.text))
