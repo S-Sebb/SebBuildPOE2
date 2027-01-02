@@ -117,7 +117,6 @@ pub struct FunEvalExtras {
     // Per-skill bitmasks indexed by position in `state.skills` (bits 0..63):
     pub persistent_mask: u64 = 0u64,
     pub herald_mask: u64 = 0u64,
-    pub triggered_mask: u64 = 0u64,
     pub travel_mask: u64 = 0u64,
     // Real computed metrics (`< 0.0` falls back to heuristic defaults):
     pub clear_herald_verified: Option<bool> = .None,

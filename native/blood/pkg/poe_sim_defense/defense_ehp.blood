@@ -745,149 +745,6 @@ priv fn compute_typed_defense_max_hits(
     }
 }
 
-priv fn doryani_survives(
-    raw_h: f64,
-    eff_sh: [f64; 5],
-    dp_pool: f64,
-    ch_pool_dp: f64,
-    dp_ar_light: f64,
-    ar_fire_dp: f64,
-    ar_cold_dp: f64,
-    ar_chaos_dp: f64,
-    dp_ar_phys: f64,
-    pdr_cap_d: f64,
-    net_fire_res: f64,
-    net_cold_res: f64,
-    net_chaos_res: f64,
-    is_ci: bool,
-    phys_taken_m: f64,
-    ele_taken_m: f64,
-    chaos_taken_m: f64,
-    phys_curse_m: f64,
-    ecrit_m: f64,
-) -> bool {
-    let non_ch: f64 = 0.0
-    let fl: f64 = eff_sh[3u64]
-    if fl > 0.0 {
-        let lh: f64 = raw_h * fl
-        let ldr: f64 = if dp_ar_light > 0.0 && lh > 0.0 {
-            std.f64.min(0.90, dp_ar_light / (dp_ar_light + ARMOUR_RATIO * std.f64.max(1e-9, lh)))
-        } else {
-            0.0
-        }
-        non_ch = non_ch + lh * (1.0 - ldr) * ele_taken_m * ecrit_m
-    }
-    let ff: f64 = eff_sh[1u64]
-    if ff > 0.0 {
-        let fh: f64 = raw_h * ff
-        let fdr: f64 = if ar_fire_dp > 0.0 && fh > 0.0 {
-            std.f64.min(0.90, ar_fire_dp / (ar_fire_dp + ARMOUR_RATIO * std.f64.max(1e-9, fh)))
-        } else {
-            0.0
-        }
-        non_ch = non_ch + fh * (1.0 - fdr) * std.f64.max(0.0, 1.0 - net_fire_res / 100.0) * ele_taken_m * ecrit_m
-    }
-    let fc: f64 = eff_sh[2u64]
-    if fc > 0.0 {
-        let ch: f64 = raw_h * fc
-        let cdr: f64 = if ar_cold_dp > 0.0 && ch > 0.0 {
-            std.f64.min(0.90, ar_cold_dp / (ar_cold_dp + ARMOUR_RATIO * std.f64.max(1e-9, ch)))
-        } else {
-            0.0
-        }
-        non_ch = non_ch + ch * (1.0 - cdr) * std.f64.max(0.0, 1.0 - net_cold_res / 100.0) * ele_taken_m * ecrit_m
-    }
-    let fp: f64 = eff_sh[0u64]
-    if fp > 0.0 {
-        let ph: f64 = raw_h * fp
-        let pdr: f64 = if dp_ar_phys > 0.0 && ph > 0.0 {
-            std.f64.min(pdr_cap_d, dp_ar_phys / (dp_ar_phys + ARMOUR_RATIO * std.f64.max(1e-9, ph)))
-        } else {
-            0.0
-        }
-        non_ch = non_ch + ph * (1.0 - pdr) * phys_taken_m * ecrit_m * phys_curse_m
-    }
-    let ch_t: f64 = 0.0
-    let fch: f64 = eff_sh[4u64]
-    if fch > 0.0 && !is_ci {
-        let chh: f64 = raw_h * fch
-        let chdr: f64 = if ar_chaos_dp > 0.0 && chh > 0.0 {
-            std.f64.min(0.90, ar_chaos_dp / (ar_chaos_dp + ARMOUR_RATIO * std.f64.max(1e-9, chh)))
-        } else {
-            0.0
-        }
-        ch_t = chh * (1.0 - chdr) * std.f64.max(0.0, 1.0 - net_chaos_res / 100.0) * chaos_taken_m * ecrit_m
-    }
-    (non_ch / std.f64.max(1e-9, dp_pool) + ch_t / ch_pool_dp) < 1.0
-}
-
-priv fn solve_doryani_mh_src(
-    src_dt: u64,
-    mat: [f64; 25],
-    dp_pool: f64,
-    ch_pool_dp: f64,
-    dp_ar_light: f64,
-    ar_fire_dp: f64,
-    ar_cold_dp: f64,
-    ar_chaos_dp: f64,
-    dp_ar_phys: f64,
-    pdr_cap_d: f64,
-    net_fire_res: f64,
-    net_cold_res: f64,
-    net_chaos_res: f64,
-    is_ci: bool,
-    phys_taken_m: f64,
-    ele_taken_m: f64,
-    chaos_taken_m: f64,
-    phys_curse_m: f64,
-    ecrit_m: f64,
-) -> (bool, f64) {
-    let eff_sh: [f64; 5] = normalized_row(mat, src_dt)
-    let has_out: bool = false
-    for d in 0u64..5u64 {
-        if d != src_dt && eff_sh[d] > 0.0 {
-            has_out = true
-        }
-    }
-    if src_dt != 3u64 && eff_sh[3u64] <= 0.0 {
-        return (false, 0.0)
-    }
-    // Pure unshifted Lightning hit: exact closed-form PoE2 armour quadratic (capped at 90% DR).
-    if src_dt == 3u64 && !has_out {
-        let p_eff: f64 = dp_pool / std.f64.max(1e-9, ele_taken_m * ecrit_m)
-        let quad: f64 = p_eff + 0.5 * (std.f64.sqrt(p_eff * p_eff + 0.4 * p_eff * dp_ar_light) - p_eff)
-        return (true, std.f64.min(10.0 * p_eff, quad))
-    }
-    let hi: f64 = std.f64.max(dp_pool, 1.0)
-    while doryani_survives(
-        hi, eff_sh, dp_pool, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, dp_ar_phys,
-        pdr_cap_d, net_fire_res, net_cold_res, net_chaos_res, is_ci,
-        phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
-    ) {
-        hi = hi * 2.0
-        if hi > 1e15 {
-            return (true, 1.0 / 0.0)
-        }
-    }
-    let lo: f64 = 0.0
-    for _ in 0i32..100i32 {
-        let mid: f64 = 0.5 * (lo + hi)
-        if doryani_survives(
-            mid, eff_sh, dp_pool, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, dp_ar_phys,
-            pdr_cap_d, net_fire_res, net_cold_res, net_chaos_res, is_ci,
-            phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
-        ) {
-            lo = mid
-        } else {
-            hi = mid
-        }
-        if hi - lo <= 1e-6 * std.f64.max(1.0, hi) {
-            break
-        }
-    }
-    (true, lo)
-}
-
 priv fn resolved_deflection_rating(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, eff_ev: f64, eff_armour: f64,
 ) -> f64 {
@@ -1199,8 +1056,6 @@ pub fn compute_defense_for_ws_with(
         }
     }
 
-    // The item's own line already gives the 100% (uniques_1.0.json, Doryani's Prototype).
-    let dp_ar_light: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_light_pct) / 100.0) + ele_extra
     let pdr_cap_d: f64 = std.f64.clamp(ex.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
 
     if !bare {
@@ -1209,64 +1064,8 @@ pub fn compute_defense_for_ws_with(
         }
     }
 
-    // Doryani's Prototype Lightning Res override with armour quadratic / bisection across non-Physical shifted sources.
-    // Physical hits always use the exact LargestHit bisection solver (retaining flat PDR and exact pool ordering).
-    let has_nf: bool = false
-    let nf_mh: f64 = 0.0
-    let has_nc: bool = false
-    let nc_mh: f64 = 0.0
-    let has_nl: bool = false
-    let nl_mh: f64 = 0.0
-    let has_nch: bool = false
-    let nch_mh: f64 = 0.0
-    if ex.has_doryanis_prototype {
-        let ar_fire_dp: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_fire_pct) / 100.0) + ele_extra
-        let ar_cold_dp: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_cold_pct) / 100.0) + ele_extra
-        let ar_chaos_dp: f64 = std.f64.max(0.0, eff_armour * ar_to_chaos_pct / 100.0)
-        let ch_pool_dp: f64 = std.f64.max(1e-9, ch_pool_val)
-        let (ok_f, vf) = solve_doryani_mh_src(
-            1u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
-            pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
-            phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
-        )
-        if ok_f {
-            has_nf = true
-            nf_mh = vf * em_s
-        }
-        let (ok_c, vc) = solve_doryani_mh_src(
-            2u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
-            pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
-            phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
-        )
-        if ok_c {
-            has_nc = true
-            nc_mh = vc * em_s
-        }
-        let (ok_l, vl) = solve_doryani_mh_src(
-            3u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
-            pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
-            phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
-        )
-        if ok_l {
-            has_nl = true
-            nl_mh = vl * em_s
-        }
-        if !is_ci {
-            let (ok_ch, vch) = solve_doryani_mh_src(
-                4u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
-                pdr_cap_d, net_fire, net_cold, net_chaos, is_ci,
-                phys_taken_m, ele_taken_m, chaos_taken_m, phys_curse_m, ecrit_m,
-            )
-            if ok_ch {
-                has_nch = true
-                nch_mh = vch * cm_s
-            }
-        }
-    }
-
     let arm = eff_armour * (1.0 + base_inp.armour_defence_inc)
-    let phys = LargestHit {
-        share: normalized_row(mat, 0u64),
+    let hit = LargestHit {
         armour: [
             phys_armour * (1.0 + base_inp.armour_defence_inc),
             arm * (tot_ar_ele_pct + ar_to_fire_pct) / 100.0 + ele_extra,
@@ -1285,7 +1084,38 @@ pub fn compute_defense_for_ws_with(
         bypass,
         ignore_light_res: ex.has_doryanis_prototype,
     }
-    let p_mh: f64 = phys.solve() * pm_s
+    // Physical hits always use the exact LargestHit bisection solver (retaining flat PDR and exact pool ordering).
+    let p_mh: f64 = hit.solve(normalized_row(mat, 0u64)) * pm_s
+    // Doryani's Prototype Lightning Res override uses the same exact LargestHit solver for Lightning and any
+    // non-Physical hit shifted partially or wholly to Lightning.
+    let has_nf: bool = false
+    let nf_mh: f64 = 0.0
+    let has_nc: bool = false
+    let nc_mh: f64 = 0.0
+    let has_nl: bool = false
+    let nl_mh: f64 = 0.0
+    let has_nch: bool = false
+    let nch_mh: f64 = 0.0
+    if ex.has_doryanis_prototype {
+        let sh_f: [f64; 5] = normalized_row(mat, 1u64)
+        if sh_f[3u64] > 0.0 {
+            has_nf = true
+            nf_mh = hit.solve(sh_f) * em_s
+        }
+        let sh_c: [f64; 5] = normalized_row(mat, 2u64)
+        if sh_c[3u64] > 0.0 {
+            has_nc = true
+            nc_mh = hit.solve(sh_c) * em_s
+        }
+        let sh_l: [f64; 5] = normalized_row(mat, 3u64)
+        has_nl = true
+        nl_mh = hit.solve(sh_l) * em_s
+        let sh_ch: [f64; 5] = normalized_row(mat, 4u64)
+        if sh_ch[3u64] > 0.0 {
+            has_nch = true
+            nch_mh = hit.solve(sh_ch) * cm_s
+        }
+    }
     let f_mh: f64 = if has_nf { nf_mh } else { out.fire_max_hit * es_s * em_s }
     let c_mh: f64 = if has_nc { nc_mh } else { out.cold_max_hit * es_s * em_s }
     let l_mh: f64 = if has_nl { nl_mh } else { out.light_max_hit * es_s * em_s }

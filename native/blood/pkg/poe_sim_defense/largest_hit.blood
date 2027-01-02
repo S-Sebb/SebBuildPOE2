@@ -1,4 +1,4 @@
-// The largest single Physical hit a character survives, solved exactly.
+// The largest single hit a character survives, solved exactly.
 namespace sebbuild.poe_sim_defense
 
 // A reduction counts here only if it holds for any large hit at any moment: Armour, flat reduction,
@@ -7,7 +7,6 @@ namespace sebbuild.poe_sim_defense
 // debuff, or from outside your Presence. So ours is up to 10% lower there, more with such Curses.
 // Endurance Charges do nothing by themselves in PoE2, and Evade, Block and Deflect can all fail.
 struct LargestHit {
-    share: [f64; 5],     // of the hit taken as Physical, Fire, Cold, Lightning, Chaos
     armour: [f64; 5],    // that counts against each part
     flat_dr: f64,        // additional Physical Damage Reduction
     max_phys_dr: f64,
@@ -23,11 +22,11 @@ struct LargestHit {
 
 // CalcDefence.lua:455-489 (mitigation, Armour's share not rounded) and 606-640 (pools: Chaos first,
 // and it costs twice the Energy Shield).
-priv fn LargestHit.survives(h: LargestHit, raw: f64) -> bool {
+priv fn LargestHit.survives(h: LargestHit, share: [f64; 5], raw: f64) -> bool {
     let chaos = 0.0
     let other = 0.0
     for d in 0u64..5u64 {
-        let part = raw * h.share[d]
+        let part = raw * share[d]
         if part <= 0.0 || (d == 4u64 && h.chaos_immune) { continue }
         let by_armour = if h.armour[d] > 0.0 { h.armour[d] / (h.armour[d] + ARMOUR_RATIO * part) } else { 0.0 }
         let dr = if d == 0u64 { std.f64.clamp(by_armour + h.flat_dr, 0.0, h.max_phys_dr) } else { std.f64.min(by_armour, 0.90) }
@@ -41,16 +40,16 @@ priv fn LargestHit.survives(h: LargestHit, raw: f64) -> bool {
     chaos - es_chaos + other - es_other < h.life + h.first
 }
 
-fn LargestHit.solve(h: LargestHit) -> f64 {
+fn LargestHit.solve(h: LargestHit, share: [f64; 5]) -> f64 {
     let hi = std.f64.max(1.0, h.life + h.energy_shield + h.first)
-    while h.survives(hi) {
+    while h.survives(share, hi) {
         hi = hi * 2.0
         if hi > 1e15 { return std.f64.INFINITY }
     }
     let lo = 0.0
     for _ in 0i32..100i32 {
         let mid = 0.5 * (lo + hi)
-        if h.survives(mid) { lo = mid } else { hi = mid }
+        if h.survives(share, mid) { lo = mid } else { hi = mid }
         if hi - lo <= 1e-12 * hi { break }
     }
     lo

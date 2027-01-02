@@ -83,3 +83,60 @@ test "Doryani's Prototype with Phys taken as Lightning uses exact LargestHit sol
     let mh_pool = compute_defense_for_ws_with(ws_pool, 82i32, false, dp_bp).phys_max_hit
     assert std.f64.abs(mh_pool - 1500.0) < 0.05
 }
+
+test "Doryani's Prototype Fire, Lightning and Chaos hits use exact LargestHit solver" {
+    // Pure unshifted Lightning hit with negative Lightning res (-200% vs +75%) and 100% Armour-to-Light:
+    // closed-form quadratic matches PoB2 0.28 exactly and ignores Lightning res.
+    let dp = DefenseExtras { has_doryanis_prototype: true }
+    let ws_l_neg = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, -200.0, 0.0, 0u64)
+    ws_l_neg.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, 100.0)
+    let ws_l_pos = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_l_pos.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, 100.0)
+    let expected_l = 2000.0 + 0.5 * (std.f64.sqrt(20000000.0) - 2000.0)
+    let dl_neg = compute_defense_for_ws_with(ws_l_neg, 82i32, true, dp.clone())
+    let dl_pos = compute_defense_for_ws_with(ws_l_pos, 82i32, true, dp.clone())
+    assert std.f64.abs(dl_neg.light_max_hit - expected_l) < 0.05
+    assert std.f64.abs(dl_neg.light_max_hit - dl_pos.light_max_hit) < 1e-6
+
+    // Lightning hit with 10% ES bypass and Runic Ward (Ward is not bypassed):
+    // 1000 Life, 30000 ES, 500 Ward, 10% bypass => 0.1*raw = 1000 + 500 => raw = 15000.
+    let ws_l_bp = make_test_ws_stats(1000.0, 30000.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, 0u64)
+    let dp_l_bp = DefenseExtras { has_doryanis_prototype: true, damage_bypasses_es_frac: 0.1, runic_ward_max: 500.0 }
+    let dl_bp = compute_defense_for_ws_with(ws_l_bp, 82i32, false, dp_l_bp)
+    assert std.f64.abs(dl_bp.light_max_hit - 15000.0) < 0.1
+
+    // Fire hit with 50% shifted to Lightning (negative Lightning res) + 50% Fire @ 75% res:
+    // taken per 1 raw Fire = 0.5 * 0.25 + 0.5 * 1.0 = 0.625 => max hit = 2000 / 0.625 = 3200.
+    let ws_f_neg = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, 0u64)
+    let ws_f_pos = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let dp_f = dp.clone()
+    dp_f.conv[8u64] = 0.5 // Fire (row 1) -> Lightning (col 3)
+    let df_neg = compute_defense_for_ws_with(ws_f_neg, 82i32, false, dp_f.clone())
+    let df_pos = compute_defense_for_ws_with(ws_f_pos, 82i32, false, dp_f.clone())
+    assert std.f64.abs(df_neg.fire_max_hit - 3200.0) < 0.05
+    assert std.f64.abs(df_neg.fire_max_hit - df_pos.fire_max_hit) < 1e-6
+
+    // Chaos hit with 50% Chaos shifted to Lightning (negative Lightning res), exact Chaos-first 2x ES ordering:
+    // 1000 Life, 1000 ES, 0% Chaos res, 20% bypass => es_chaos = 500 (uses all 1000 ES at 2x cost),
+    // remaining = (0.5*raw - 500) + 0.5*raw = raw - 500 = 1000 => raw = 1500.
+    let ws_ch = make_test_ws_stats(1000.0, 1000.0, 0.0, 0.0, 0.0, 75.0, 75.0, -100.0, 0.0, 0u64)
+    let dp_ch = DefenseExtras { has_doryanis_prototype: true, damage_bypasses_es_frac: 0.2 }
+    dp_ch.conv[23u64] = 0.5 // Chaos (row 4) -> Lightning (col 3)
+    let dch = compute_defense_for_ws_with(ws_ch, 82i32, false, dp_ch)
+    assert std.f64.abs(dch.chaos_max_hit - 1500.0) < 0.05
+
+    // Phys shifted 50% to Lightning + 50% Chaos with CI: Chaos part is immune, Lightning ignores -200% res => 2000 / 0.5 = 4000.
+    let ws_ci = make_test_ws_stats(1.0, 1999.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, sebbuild.poe_types.KF_CI)
+    ws_ci.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT, 50.0)
+    ws_ci.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS, 50.0)
+    let d_ci = compute_defense_for_ws_with(ws_ci, 82i32, false, dp.clone())
+    assert std.f64.abs(d_ci.phys_max_hit - 4000.0) < 0.05
+    assert std.f64.is_infinite(d_ci.chaos_max_hit)
+
+    // Chaos shifted 50% to Lightning with CI: Chaos part is immune, Lightning ignores -200% res => 2000 / 0.5 = 4000.
+    let ws_ci_ch = make_test_ws_stats(1.0, 1999.0, 0.0, 0.0, 0.0, 75.0, 75.0, -200.0, 0.0, sebbuild.poe_types.KF_CI)
+    let dp_ci_ch = dp.clone()
+    dp_ci_ch.conv[23u64] = 0.5 // Chaos (row 4) -> Lightning (col 3)
+    let d_ci_ch = compute_defense_for_ws_with(ws_ci_ch, 82i32, false, dp_ci_ch)
+    assert std.f64.abs(d_ci_ch.chaos_max_hit - 4000.0) < 0.05
+}

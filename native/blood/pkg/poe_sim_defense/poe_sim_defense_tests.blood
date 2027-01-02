@@ -666,7 +666,6 @@ test "fun_eval excludes persistent herald triggered skills and accepts real trav
     let fex_good = FunEvalExtras {
         persistent_mask: 1u64 << 1u64,
         herald_mask: 1u64 << 2u64,
-        triggered_mask: 1u64 << 3u64,
         clear_radius_m_override: 5.5,
         atk_travel_m_override: 6.5,
         blink_cd_s_override: 1.5,
@@ -681,7 +680,6 @@ test "fun_eval excludes persistent herald triggered skills and accepts real trav
     let fex_slow = FunEvalExtras {
         persistent_mask: 1u64 << 1u64,
         herald_mask: 1u64 << 2u64,
-        triggered_mask: 1u64 << 3u64,
         clear_radius_m_override: 1.5,
         atk_travel_m_override: 2.0,
         blink_cd_s_override: 4.0,
