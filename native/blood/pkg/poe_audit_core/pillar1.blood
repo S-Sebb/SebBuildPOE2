@@ -526,8 +526,7 @@ fn audit_pillar_1_legality_inner(
         )
     }
 
-    // 1.5 Attribute safety margins
-    let min_safe_buf = if sr.tier == .Campaign { 5i32 } else { 10i32 }
+    // 1.5 Attribute requirements. Meeting one exactly is enough, so no reserve is asked for.
     if ctx.attr_margin_min < 0i32 {
         push_finding(
             mut findings,
@@ -536,24 +535,6 @@ fn audit_pillar_1_legality_inner(
             sname,
             "ATTR_DEFICIT",
             "Attribute requirement deficit (margin ${ctx.attr_margin_min})",
-        )
-    } else if ctx.attr_margin_min == 0i32 {
-        push_finding(
-            mut findings,
-            1i32,
-            .High,
-            sname,
-            "ZERO_ATTR_MARGIN",
-            "Attributes have zero safety margin (margin == 0)",
-        )
-    } else if ctx.attr_margin_min < min_safe_buf {
-        push_finding(
-            mut findings,
-            1i32,
-            .Medium,
-            sname,
-            "THIN_ATTR_MARGIN",
-            "Attribute margin is thin (+${ctx.attr_margin_min} < +$min_safe_buf)",
         )
     }
 

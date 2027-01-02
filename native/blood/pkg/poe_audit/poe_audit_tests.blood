@@ -127,7 +127,6 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         // W23 Bug #5: explicit En locale must NEVER trigger UNLOCALIZED_ZH_TW.
         assert !has_finding_code(ch_rep.findings.view_of(), "UNLOCALIZED_ZH_TW")
         assert has_finding_code(ch_rep.findings.view_of(), "EXPOSURE_OVERCAP_LOW")
-        assert has_finding_code(ch_rep.findings.view_of(), "THIN_ATTR_MARGIN")
         assert !has_finding_code(ch_rep.findings.view_of(), "INVALID_POB_LINK")
         assert !has_finding_code(ch_rep.findings.view_of(), "BANNED_UNIQUE_EQUIPPED")
         assert !has_finding_code(ch_rep.findings.view_of(), "DEAD_ARCHETYPE_PASSIVE")
@@ -360,7 +359,7 @@ test "W7-03 un-stubbed context checks fire on violations" {
         let empty_nids: [i32; 0] = []
         let (ov_k, ov_t) = build_class_override_maps(res.raw_tree, "Monk")
 
-        // 1. ATTR_DEFICIT, ZERO_ATTR_MARGIN, THIN_ATTR_MARGIN via real attr_margin_min
+        // 1. ATTR_DEFICIT via real attr_margin_min
         let bad_req_item = sebbuild.poe_types.LiteralItem {
             slot: .Body,
             rarity: .Rare,
@@ -394,7 +393,7 @@ test "W7-03 un-stubbed context checks fire on violations" {
         assert has_finding_code(rep_def.findings.view_of(), "ZERO_BOSS_LIFE_RECOVERY")
         assert has_finding_code(rep_def.findings.view_of(), "LOW_EXP_CLEAR_DPS")
 
-        // 2. ZERO_ATTR_MARGIN when Monk base STR (7) == req_str (7), and THIN_ATTR_MARGIN when req_str (4) -> +3
+        // 2. Margin 0 when Monk base STR (7) == req_str (7), and +3 when req_str (4)
         let zero_req_item = sebbuild.poe_types.LiteralItem {
             slot: .Gloves, rarity: .Rare, name: "Exact Gloves", base_name: "War Wraps", req_str: 7i32,
         }
