@@ -2663,6 +2663,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.impales_len = 0i32
                 session.end_festering_wounds(t_next)
                 st.boss_spawn_t = t_next
+                st.util.parried_until = -1.0
             }
         }
 

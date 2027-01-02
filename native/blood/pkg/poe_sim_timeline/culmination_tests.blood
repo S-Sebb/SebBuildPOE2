@@ -75,3 +75,19 @@ test "Practiced Combo credits only landed strikes from a different linked source
     let _ = melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 3.0, 2.0)
     assert st.culmination[COMBO_MAIN].available(3.0) == 5i32
 }
+
+test "a Parried boss takes more from helper attacks until it recovers" {
+    let cfg = make_base_cfg(.Boss, 15.0)
+    let st = TimelineState.new(cfg.clone())
+    assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 1.0, 0.0) == 1.0
+    st.util.parried_until = 3.0
+    st.util.parried_more = 0.6
+    assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 1.0, 0.0) == 1.6
+    // Engage ends the debuff itself unless Greentusk is in the main hand.
+    assert melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 1.0, 0.0) == 1.0
+    st.util.engage_keeps_parried = true
+    assert melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 1.0, 0.0) == 1.6
+    assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 3.0, 0.0) == 1.0
+    st.scenario = .Clear
+    assert !target_is_parried(st, 1.0)
+}

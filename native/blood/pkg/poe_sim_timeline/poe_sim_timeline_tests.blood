@@ -4530,7 +4530,8 @@ test "W22A-06-4 Engage independent avg hit, attack time, and Heavy Stun buildup"
     // Second Engage refill: 120 + 120 = 240 >= 200 -> triggers Heavy Stun, clears weakness_immune, resets buildup.
     st.frenzy = 0i32
     assert step_utility_casts_session(mut st, cfg.clone(), mut s)
-    assert std.f64.abs(st.total_direct_dmg - 620.0) < 1e-6
+    // The first one left the boss Parried, and Greentusk keeps it so: 310 + 310 * 1.5.
+    assert std.f64.abs(st.total_direct_dmg - 775.0) < 1e-6
     assert !st.util.weakness_immune
     assert st.enemy_heavy_stun_until > st.t
     assert st.enemy_stun_buildup == 0.0

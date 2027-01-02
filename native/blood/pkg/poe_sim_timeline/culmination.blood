@@ -64,16 +64,28 @@ priv fn spend_combo(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f6
     spent
 }
 
+// Engage Parries the one enemy it stabs. In a pack that is rarely the next one hit, so only
+// a boss is counted.
+pub fn target_is_parried(st: TimelineState, t: f64) -> bool { st.scenario.is_boss() && t < st.util.parried_until - 1e-9 }
+
+// Whether half of both pools is left after an attack that only helps the next ones.
+fn can_spare(cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession, mana: f64, life: f64) -> bool {
+    let (life_left, mana_left) = session.current_pools()
+    (mana <= 0.0 || mana_left - session.effective_mana_cost(mana) >= 0.5 * cfg.max_mana) && (life <= 0.0 || life_left - life >= 0.5 * cfg.max_life)
+}
+
 priv fn melee_utility_multiplier(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f64, hits: f64) -> f64 {
+    // Without Greentusk in the main hand, Engage itself ends the debuff.
+    let parried = if target_is_parried(st, t) && (slot != COMBO_ENGAGE || st.util.engage_keeps_parried) { 1.0 + st.util.parried_more } else { 1.0 }
     if slot == COMBO_ENGAGE && st.util.engage_swaps_weapon {
         st.culmination = [Culmination {}; 4]
-        return 1.0
+        return parried
     }
     let ailith = st.util.combo_ailith[slot]
     let spent = spend_combo(mut st, cfg, slot, t, ailith)
     let mult = 1.0 + st.util.culmination_rate[slot] * spent.to_f64()
     credit_other_melee(mut st, cfg, slot, t, hits)
-    mult
+    mult * parried
 }
 
 // supports_1.0.1.json:34753-34820. Include this cast in its own hit,

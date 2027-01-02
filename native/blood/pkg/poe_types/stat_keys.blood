@@ -2,7 +2,7 @@
 namespace sebbuild.poe_types
 
 pub const CANONICAL_STAT_COUNT: u64 = 659u64
-pub const STAT_BLOCK_CAP: u64 = 960u64
+pub const STAT_BLOCK_CAP: u64 = 992u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
@@ -818,6 +818,10 @@ pub const STAT_FREEZE_DURATION_MORE_PCT: u16 = 132u16
 // Plaguefinger. Also The Three Dragons, whose swapped ailments are not credited.
 pub const STAT_NO_ELE_AILMENTS: u16 = 59u16
 pub const STAT_SHIELD_DEFENCES_PCT: u16 = 959u16
+// Keywords.txt:4144-4152, Parried.
+pub const STAT_PARRIED_MAGNITUDE_INC: u16 = 960u16
+pub const STAT_PARRIED_DURATION_INC: u16 = 961u16
+pub const STAT_PARRIED_EXTRA_S: u16 = 962u16
 // Passives whose condition the simulator decides.
 pub const STAT_INC_COLD_HERALD_OF_ICE: u16 = 612u16
 pub const STAT_INC_FIRE_HERALD_OF_ASH: u16 = 594u16

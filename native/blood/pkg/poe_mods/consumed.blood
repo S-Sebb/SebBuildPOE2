@@ -362,6 +362,8 @@ fn passive_rows() -> Vec<StatRow> {
         glob("base_mana_cost_efficiency_+%_of_mark_skills", sebbuild.poe_types.STAT_MARK_MANA_COST_EFF),
         glob("energy_shield_from_helmet_+%", sebbuild.poe_types.STAT_HELM_ES_PCT),
         glob("shield_armour_evasion_energy_shield_+%", sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT),
+        glob("parried_magnitude_+%", sebbuild.poe_types.STAT_PARRIED_MAGNITUDE_INC), glob("parry_skill_effect_duration_+%", sebbuild.poe_types.STAT_PARRIED_DURATION_INC),
+        scaled("parry_duration_ms_+", sebbuild.poe_types.STAT_PARRIED_EXTRA_S, 0.001),
     ]
 }
 

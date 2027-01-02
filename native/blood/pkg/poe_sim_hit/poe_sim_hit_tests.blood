@@ -1619,6 +1619,11 @@ test "W6-04 War Banner Freezing Mark Purple Flames Attrition and Enemy Intimidat
     assert approx_eq(bh_ai.pre_mit[DT_PHYS], 120.0, 1e-9)
     assert approx_eq(bh_ai.post_mit[DT_PHYS], 132.0, 1e-9)
 
+    // Parried: 50% more Attack damage taken, on top of Intimidate. Spells get nothing.
+    ds_ai.parried_more = 0.5
+    assert approx_eq(evaluate_template_hit(tpl, ds_ai).post_mit[DT_PHYS], 198.0, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_sp, ds_ai).post_mit[DT_PHYS], 132.0, 1e-9)
+
     // Combined War Banner + Freezing Mark + Purple Flames + Attrition + Enemy Intimidated
     let ds_all = HitDynState.default()
     ds_all.war_banner_active = true

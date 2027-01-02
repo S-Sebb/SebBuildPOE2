@@ -44,6 +44,7 @@ pub struct HitDynState {
     pub enemy_maimed: bool,
     pub enemy_armour_broken: bool,
     pub enemy_intimidated: bool,
+    pub parried_more: f64 = 0.0,   // more Attack damage taken while Parried
     pub enemy_cursed: bool,
     pub enemy_heavy_stunned: bool,
     pub enemy_shocked_mult: f64,
@@ -719,7 +720,8 @@ priv fn evaluate_hit_with_medved_stacks(
     let eff_mon_armour: f64 = std.f64.max(0.0, tpl.enemy_armour - std.f64.max(0.0, dyn_state.enemy_armour_reduction_flat))
     let pdr_delta: f64 = (if tpl.has_styrns_ferocity && tpl.is_attack && tpl.has_shield { -0.15 } else { 0.0 })
         + tpl.enemy_pdr_delta_pct / 100.0
-    let eff_echo_mult: f64 = unleash_echo_mult(tpl, atk_time)
+    // More damage taken counts after every defence, like another hit of the same size.
+    let eff_echo_mult: f64 = unleash_echo_mult(tpl, atk_time) * (if tpl.is_attack { 1.0 + dyn_state.parried_more } else { 1.0 })
     let defy_lk_w: f64 = if dyn_state.all_damage_lucky {
         1.0
     } else if tpl.lucky_hits_while_surrounded && surrounded {
