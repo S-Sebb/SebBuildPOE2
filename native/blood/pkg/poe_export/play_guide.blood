@@ -197,7 +197,7 @@ fn play_row(
 
 // Into_the_Breach.txt:45-55. The simulator assumes the flames are collected.
 // Lucid Dreaming (52395) can turn every flame one colour.
-fn flames_row(st: sebbuild.poe_types.BuildState, zh: bool, needed: str = "") -> str {
+fn flames_row(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
     let active = false
     for eq in st.skills { if eq.enabled && eq.name == "Into the Breach" { active = true } }
     if !active { return "" }
@@ -211,8 +211,7 @@ fn flames_row(st: sebbuild.poe_types.BuildState, zh: bool, needed: str = "") -> 
         56331i32 => if zh { "生命" } else { "Life" },
         _ => if zh { "傷害、生命和魔力" } else { "damage, Life and Mana" },
     }
-    let why = if needed.is_empty() { "" } else if zh { "。沒撿就會${match needed { "Mana" => "缺魔力", "Life" => "撐不住生命消耗", _ => "缺魔力，生命也撐不住" }}" } else { ". Without them you run out of ${needed}" }
-    if zh { "走過身邊的火焰，可獲得${gives}${why}" } else { "Walk over the flames around you: they give ${gives}${why}" }
+    if zh { "走過身邊的火焰，可獲得${gives}" } else { "Walk over the flames around you: they give ${gives}" }
 }
 
 // A hand-used skill that no replay pressed. Say so next to its name.
@@ -314,7 +313,6 @@ fn ascendancy_change(
 fn respec_row(
     sr: sebbuild.poe_types.UnifiedStageResult, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     raw_tree: sebbuild.poe_tree_data.RawTreeData, locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict,
-    own_first: str = "",
 ) -> str {
     let zh = locale == .ZhTw
     if sr.respec_from_prev <= 0i32 { return "" }
@@ -341,7 +339,6 @@ fn respec_row(
         let names = std.text.join(first, if zh { "、" } else { " and " })
         parts.push(if zh { "先裝上珠寶：${names}" } else { "Socket this jewel first: ${names}" })
     }
-    if !own_first.is_empty() { parts.push(own_first.clone()) }
     std.text.join(parts, if zh { "。" } else { ". " })
 }
 

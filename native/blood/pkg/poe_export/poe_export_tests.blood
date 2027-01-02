@@ -4414,35 +4414,6 @@ test "A Glory skill is named with its own source, and a banner never asks a movi
     }
 }
 
-test "Keep names an item line only when a stage cannot pay without it" {
-    provide { std.sys.Host } {
-        let root = find_repo_root()?
-        let world = sebbuild.poe_sim.load_world_context(root)?
-        let spec = sebbuild.poe_specs.maa_sword_spec()
-        let sr = sebbuild.poe_opt_io.load_results_file_raw(std.path.join(root, "builds/maa_sword_zh_tw/maa_sword_unified_results.json"))?.results.stages[1u64]
-        let stage = find_stage_spec_for_res(spec, sr)
-        // Judged without the shortcuts and shared fights of the trials.
-        let before = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, sr.state)
-        sebbuild.poe_sim.measure_mapping(world, spec, stage, sr.state, mut before)
-        let trials = stage_trials(world, sr.state)
-        for k in paying_lines(world, spec, stage, sr.state, before, mut trials) {
-            let st = sr.state.clone()
-            for i in 0u64..st.items.len() {
-                if st.items[i].slot != k.slot { continue }
-                if k.is_augment { st.items[i].augments = [a.clone() for a in st.items[i].augments if a != k.text]; st.items[i].augment_ids = [] }
-                else { st.items[i].affixes = [a.clone() for a in st.items[i].affixes if a.text != k.text] }
-            }
-            let after = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
-            sebbuild.poe_sim.measure_mapping(world, spec, stage, st, mut after)
-            assert resource_failures(after, k.mana) > resource_failures(before, k.mana)
-        }
-        let dict = sebbuild.poe_export_core.ZhTwDict.empty()
-        let facts = GuideFacts { keep: [KeepLine { slot: .Weapon1, text: "Mind Rune (weapon)", is_augment: true, mana: true }] }
-        assert keep_row(facts, .En, dict) == "Mind Rune (weapon). Without it you run out of Mana"
-        assert keep_row(GuideFacts {}, .En, dict).is_empty()
-    }
-}
-
 test "Expedition decides about a press only by running out of Mana or Life" {
     let was = make_stub_stage_result(8i32, "Mid", .Mid).sim
     was.boss_dps = 100.0

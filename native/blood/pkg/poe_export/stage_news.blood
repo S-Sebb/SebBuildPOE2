@@ -94,33 +94,6 @@ priv fn item_label(it: sebbuild.poe_types.LiteralItem, locale: sebbuild.poe_type
     if it.rarity == .Unique { dict.loc_unique(it.name, locale) } else if locale == .ZhTw { localize_zh_tw_base_fallback(it.base_name, dict) } else { it.base_name.clone() }
 }
 
-// Worn and needed: the guide calls the others optional.
-priv fn used(sr: sebbuild.poe_types.UnifiedStageResult, name: str, gem_db: sebbuild.poe_gems.GemDB) -> bool {
-    if worn(sr.state, name) is .Some(eq) { !is_spare(sr, eq, gem_db) } else { false }
-}
-
-// The stage's own row: which skills come and go and how much gear changes.
-fn news_row(prev: Option<sebbuild.poe_types.UnifiedStageResult>, sr: sebbuild.poe_types.UnifiedStageResult,
-    locale: sebbuild.poe_types.ExportLocale, gem_db: sebbuild.poe_gems.GemDB, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
-    let zh = locale == .ZhTw
-    let comma = if zh { "、" } else { ", " }
-    let parts = Vec.new<str>()
-    if prev is .Some(old) {
-        let add = [loc_skill_name(eq.name, locale, gem_db, dict) for eq in sr.state.skills if eq.enabled && !used(old, eq.name, gem_db) && used(sr, eq.name, gem_db)]
-        let drop = [loc_skill_name(eq.name, locale, gem_db, dict) for eq in old.state.skills if eq.enabled && worn(sr.state, eq.name) is .None && used(old, eq.name, gem_db)]
-        if !add.is_empty() { parts.push(if zh { "加入${std.text.join(add, comma)}" } else { "Add ${std.text.join(add, comma)}" }) }
-        if !drop.is_empty() { parts.push(if zh { "拿掉${std.text.join(drop, comma)}" } else { "Drop ${std.text.join(drop, comma)}" }) }
-        let fresh = 0u64
-        for n in items_news(old.state, sr.state) { if n == .New || n == .Rolled { fresh += 1u64 } }
-        let jewels = 0u64
-        for jw in sr.state.jewels { if jewel_is_new(old.state, jw) { jewels += 1u64 } }
-        let n = sr.state.items.len()
-        let stones = if jewels == 0u64 { "" } else if zh { "和 ${jewels} 顆珠寶" } else if jewels == 1u64 { " and 1 jewel" } else { " and ${jewels} jewels" }
-        if fresh + jewels > 0u64 { parts.push(if zh { "換 ${fresh} 件裝備$stones" } else { "${fresh} of ${n} items$stones are new" }) }
-    }
-    std.text.join(parts, if zh { "。" } else { ". " })
-}
-
 // "Set III (Greentusk x2)": the weapons of a set, where the sets hold different ones.
 fn set_weapons(st: sebbuild.poe_types.BuildState, set: u64, locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
     let names = Vec.new<str>()

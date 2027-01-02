@@ -7691,7 +7691,7 @@ pub fn export_unified_build(
         for i in 0u64..sorted_results.stages.len() {
             let sr = sorted_results.stages[i]
             if !has_recorded_presses(sr) { continue }
-            facts[i] = measure_guide_facts(world, spec, sr, if i > 0u64 { .Some(sorted_results.stages[i - 1u64].clone()) } else { .None })
+            facts[i] = measure_guide_facts(world, spec, sr)
             sorted_results.stages[i] = with_useful_presses(sr, facts[i])
         }
     }
