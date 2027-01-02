@@ -301,7 +301,7 @@ fn ascendancy_change(
     let sep = if zh { "、" } else { " and " }
     if !drop.is_empty() { parts.push("${if zh { "退掉" } else { "refund " }}${std.text.join(drop, sep)}") }
     if !take.is_empty() { parts.push("${if zh { "改點" } else { "take " }}${std.text.join(take, sep)}") }
-    if !edit.is_empty() { parts.push(if zh { "${std.text.join(edit, sep)}改選另一項" } else { "pick another option in ${std.text.join(edit, sep)}" }) }
+    if !edit.is_empty() { parts.push(if zh { "${std.text.join(edit, sep)}改選另一項（見天賦樹）" } else { "pick another option in ${std.text.join(edit, sep)} (see the tree)" }) }
     if parts.is_empty() {
         return if refunded || unnamed { if zh { "昇華天賦也有變動" } else { "Some Ascendancy points move too" } } else { "" }
     }
@@ -391,6 +391,12 @@ fn res_caution(
 fn is_spare(sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
     let fights = fighting_sets(sr.state) | 4u8
     (fights & 3u8) != 0u8 && (guide_mask(sr.state, eq) & fights) == 0u8 || !unpressed_note(sr, eq, false, gem_db).is_empty()
+}
+
+fn spare_mark(sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill, zh: bool, gem_db: sebbuild.poe_gems.GemDB) -> str {
+    if !is_spare(sr, eq, gem_db) { return "" }
+    if sebbuild.poe_types.norm_key(eq.role) == "travel" { return if zh { "<orange>{可不裝：}僅供移動\n" } else { "<orange>{Optional:} for movement only\n" } }
+    if zh { "<orange>{可不裝：}這階段的戰鬥用不到\n" } else { "<orange>{Optional:} no fight of this stage uses it\n" }
 }
 
 // A multiple-choice Ascendancy node with no recorded option counts for nothing

@@ -5204,7 +5204,7 @@ fn build_stage_build_doc_full_with_variants_and_tree(
             id: sk_id,
             level_interval_lo: sk_req_lv,
             level_interval_hi: 100i32,
-            additional_text: "${if !is_spare(stage_res, eq, gem_db) { "" } else if loc == .ZhTw { "<orange>{可不裝：}這階段的戰鬥用不到\n" } else { "<orange>{Optional:} no fight of this stage uses it\n" }}${gem_mark(prev, eq, facts.prices, loc, gem_db, zh_dict)}${skill_tooltip(shown, loc, gem_db, zh_dict)}",
+            additional_text: "${spare_mark(stage_res, eq, loc == .ZhTw, gem_db)}${gem_mark(prev, eq, facts.prices, loc, gem_db, zh_dict)}${skill_tooltip(shown, loc, gem_db, zh_dict)}",
             support_skills: sup_entries,
         })
     }

@@ -144,8 +144,10 @@ fn gem_mark(prev: Option<sebbuild.poe_types.UnifiedStageResult>, eq: sebbuild.po
     }
     let list = std.text.join(names, if zh { "、" } else { ", " })
     let colon = if list.is_empty() { "" } else if zh { "：" } else { ":" }
+    let lower = if old is .Some(had) { had.gem_lv > eq.gem_lv } else { false }
+    let down = if !lower { "" } else if zh { "$NEWS_COLOUR{等級比上階段低：}改用等級 ${eq.gem_lv} 的寶石\n" } else { "$NEWS_COLOUR{Lower level than before:} use a level ${eq.gem_lv} gem\n" }
     if old is .None { return "$NEWS_COLOUR{${if zh { "新技能" } else { "New skill" }}$colon}${if zh || list.is_empty() { "" } else { " " }}$list\n" }
-    if list.is_empty() { "" } else if zh { "$NEWS_COLOUR{新輔助：}$list\n" } else { "$NEWS_COLOUR{New supports:} $list\n" }
+    if list.is_empty() { down } else if zh { "$down$NEWS_COLOUR{新輔助：}$list\n" } else { "$down$NEWS_COLOUR{New supports:} $list\n" }
 }
 
 priv fn item_label(it: sebbuild.poe_types.LiteralItem, locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
