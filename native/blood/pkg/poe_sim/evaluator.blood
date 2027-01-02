@@ -5982,6 +5982,12 @@ priv fn target_life_share(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineSt
 
 // Can Corrupted Blood stay on the player? Wildwood Persistence (62804), a jewel's corruption
 // and item lines make them immune.
+// A key is never longer than its line.
+priv fn stops_corrupted_blood(line: str) -> bool {
+    let text = "corrupted blood cannot be inflicted on you"
+    line.len() >= text.len() && sebbuild.poe_types.norm_key(line).contains(text)
+}
+
 priv fn bears_corrupted_blood(state: sebbuild.poe_types.BuildState) -> bool {
     if state.shared_nodes.contains(62804i32) { return false }
     for j in state.jewels.view_of() {
@@ -5989,10 +5995,10 @@ priv fn bears_corrupted_blood(state: sebbuild.poe_types.BuildState) -> bool {
     }
     for it in state.items.view_of() {
         // A Bloodforged suffix of body armour.
-        for a in it.affixes.view_of() { if sebbuild.poe_types.norm_key(a.text).contains("corrupted blood cannot be inflicted on you") { return false } }
-        for lines in [it.unique_lines.clone(), it.corrupted_implicit_lines.clone(), it.implicit_lines_override.clone()] {
-            for l in lines.view_of() { if sebbuild.poe_types.norm_key(l).contains("corrupted blood cannot be inflicted on you") { return false } }
-        }
+        for a in it.affixes.view_of() { if stops_corrupted_blood(a.text) { return false } }
+        for l in it.unique_lines.view_of() { if stops_corrupted_blood(l) { return false } }
+        for l in it.corrupted_implicit_lines.view_of() { if stops_corrupted_blood(l) { return false } }
+        for l in it.implicit_lines_override.view_of() { if stops_corrupted_blood(l) { return false } }
     }
     true
 }

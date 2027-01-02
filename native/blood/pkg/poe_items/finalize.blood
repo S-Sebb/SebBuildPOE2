@@ -537,7 +537,7 @@ fn find_compatible_augment_id(db: ItemDatabase, key: str, item_class: str, add_m
                 return .Some(id)
             }
         }
-        .None => {}
+        .None => return .None, // No augment has this name.
     }
     // Full scan across slots matching name (rare, only multi-slot Soul Cores with unusual base class)
     for i in 0u64..db.augments.len() {
