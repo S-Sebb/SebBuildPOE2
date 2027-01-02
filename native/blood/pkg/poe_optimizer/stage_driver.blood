@@ -2802,36 +2802,46 @@ priv fn run_ele_res_deficit_repair_pass(
             } else {
                 "lightning"
             }
-            let rune_name = sebbuild.poe_opt_gear_assembly.res_rune_for_level(want_ele, stage.char_lv)
-            if rune_name.is_empty() { break }
             let arm_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Body, .Helmet, .Gloves, .Boots]
             let swapped_r = false
             for asl in arm_slots {
                 let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), asl) else { continue }
                 if cur_it.rarity != .Rare || cur_it.augments.is_empty() { continue }
-                for ai in 0u64..cur_it.augments.len() {
-                    if cur_it.augments[ai] == rune_name { continue }
-                    let trial_it = sebbuild.poe_gear_synth.clone_literal_item(cur_it)
-                    trial_it.augments[ai] = rune_name.clone()
-                    trial_it.augment_ids = []
-                    let .Some(adj_it) = finalize_item_preserving_ilvl(world.items, trial_it) else { continue }
-                    let cand = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, asl, adj_it)
-                    if !stage_budget_ok(world.economy, cand, stage) { continue }
-                    let r_cand = eval_state(world, spec, stage, cand)
-                    evals = evals + 1u64
-                    let cur_min_r = std.f64.min(sf, std.f64.min(sc, sl))
-                    let cand_min_r = min_ele_res_for_sim(r_cand)
-                    let ok_leg = !cur_res.legal || r_cand.legal
-                    let ok_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r_cand.fun_criteria_met >= stage.min_fun_criteria
-                    let ok_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r_cand.survival())
-                    let gains = if stage.require_ele_res_cap { cand_min_r > cur_min_r + 1.0 } else { r_cand.objective > cur_res.objective + 1e-7 }
-                    if ok_leg && ok_fun && ok_ehp && gains {
-                        cur_st = restore_asc_choices(cur_st, cand)
-                        cur_res = r_cand
-                        changed = true
-                        swapped_r = true
-                        break
+                let .Some(bdef) = sebbuild.poe_catalog.get_base_def(world.catalog, cur_it.base_name) else { continue }
+                let res_cands = sebbuild.poe_opt_gear_assembly.query_res_augments(
+                    world.items, world.economy, want_ele, bdef.item_class, stage.char_lv,
+                    sebbuild.poe_opt_gear_assembly.AugmentQueryFilter {
+                        is_rare: true,
+                        is_corrupted: cur_it.corrupted,
+                        require_live_price: true,
+                    },
+                )
+                for rune_name in res_cands.view_of() {
+                    for ai in 0u64..cur_it.augments.len() {
+                        if cur_it.augments[ai] == rune_name { continue }
+                        let trial_it = sebbuild.poe_gear_synth.clone_literal_item(cur_it)
+                        trial_it.augments[ai] = rune_name.clone()
+                        trial_it.augment_ids = []
+                        let .Some(adj_it) = finalize_item_preserving_ilvl(world.items, trial_it) else { continue }
+                        let cand = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, asl, adj_it)
+                        if !stage_budget_ok(world.economy, cand, stage) { continue }
+                        let r_cand = eval_state(world, spec, stage, cand)
+                        evals = evals + 1u64
+                        let cur_min_r = std.f64.min(sf, std.f64.min(sc, sl))
+                        let cand_min_r = min_ele_res_for_sim(r_cand)
+                        let ok_leg = !cur_res.legal || r_cand.legal
+                        let ok_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r_cand.fun_criteria_met >= stage.min_fun_criteria
+                        let ok_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.survival()) || stage.meets_ehp_floor(r_cand.survival())
+                        let gains = if stage.require_ele_res_cap { cand_min_r > cur_min_r + 1.0 } else { r_cand.objective > cur_res.objective + 1e-7 }
+                        if ok_leg && ok_fun && ok_ehp && gains {
+                            cur_st = restore_asc_choices(cur_st, cand)
+                            cur_res = r_cand
+                            changed = true
+                            swapped_r = true
+                            break
+                        }
                     }
+                    if swapped_r { break }
                 }
                 if swapped_r { break }
             }

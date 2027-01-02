@@ -113,30 +113,30 @@ priv fn make_synthetic_item_db() -> sebbuild.poe_items.ItemDatabase {
 
     // Fallback weapon rune
     db.augments.push(sebbuild.poe_items.AugmentSlotData {
-        id: 3u16, name: RUNE_RG, slot_type: "weapon", aug_type: "Rune",
+        id: 3u16, name: "Greater Iron Rune (Weapon)", slot_type: "weapon", aug_type: "Rune",
         limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: true, level_req: 30i32,
         can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
     })
-    db.augment_by_key.insert(sebbuild.poe_types.norm_key(RUNE_RG), 3u16)
-    db.augment_by_name.insert(sebbuild.poe_types.norm_key(RUNE_RG), 3u16)
+    db.augment_by_key.insert(sebbuild.poe_types.norm_key("Greater Iron Rune (Weapon)"), 3u16)
+    db.augment_by_name.insert(sebbuild.poe_types.norm_key("Greater Iron Rune (Weapon)"), 3u16)
 
     // Limit-1 weapon rune
     db.augments.push(sebbuild.poe_items.AugmentSlotData {
-        id: 4u16, name: RUNE_SAQ, slot_type: "weapon", aug_type: "Rune",
+        id: 4u16, name: "Saqawal's Rune of the Sky", slot_type: "weapon", aug_type: "Rune",
         limit: 1i32, limit_id: 12u16, limit_id_name: "saqawal", local_mod: false, level_req: 50i32,
         can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
     })
-    db.augment_by_key.insert(sebbuild.poe_types.norm_key(RUNE_SAQ), 4u16)
-    db.augment_by_name.insert(sebbuild.poe_types.norm_key(RUNE_SAQ), 4u16)
+    db.augment_by_key.insert(sebbuild.poe_types.norm_key("Saqawal's Rune of the Sky"), 4u16)
+    db.augment_by_name.insert(sebbuild.poe_types.norm_key("Saqawal's Rune of the Sky"), 4u16)
 
     // Fallback armour rune
     db.augments.push(sebbuild.poe_items.AugmentSlotData {
-        id: 5u16, name: RUNE_RE, slot_type: "armour", aug_type: "Rune",
+        id: 5u16, name: "Greater Iron Rune (EV/ES)", slot_type: "armour", aug_type: "Rune",
         limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: true, level_req: 30i32,
         can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
     })
-    db.augment_by_key.insert(sebbuild.poe_types.norm_key(RUNE_RE), 5u16)
-    db.augment_by_name.insert(sebbuild.poe_types.norm_key(RUNE_RE), 5u16)
+    db.augment_by_key.insert(sebbuild.poe_types.norm_key("Greater Iron Rune (EV/ES)"), 5u16)
+    db.augment_by_name.insert(sebbuild.poe_types.norm_key("Greater Iron Rune (EV/ES)"), 5u16)
     db
 }
 
@@ -259,10 +259,19 @@ test "data-driven augment queries and res rune level tiers" {
         assert false
     }
 
-    assert res_rune_for_level("fire", 10i32) == RUNE_LRD
-    assert res_rune_for_level("fire", 35i32) == RUNE_DR
-    assert res_rune_for_level("cold", 54i32) == RUNE_GC
-    assert res_rune_for_level("light", 65i32) == RUNE_RS
+    let real_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+    let real_econ = sebbuild.poe_economy.EconomyDb.empty()
+    real_econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Lesser Desert Rune"), 0.003)
+    real_econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Desert Rune"), 0.005)
+    real_econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Greater Glacial Rune"), 0.002)
+    real_econ.socketable_prices.insert(sebbuild.poe_economy.normalize_augment_name("Perfect Storm Rune"), 1.8)
+    let live_rare = AugmentQueryFilter { is_rare: true, require_live_price: true }
+    assert best_res_augment_for_level(real_db, real_econ, "fire", "Body Armours", 10i32, live_rare) == .Some("Lesser Desert Rune (Armour)")
+    assert best_res_augment_for_level(real_db, real_econ, "fire", "Body Armours", 35i32, live_rare) == .Some("Desert Rune (Armour)")
+    assert best_res_augment_for_level(real_db, real_econ, "cold", "Body Armours", 54i32, live_rare) == .Some("Greater Glacial Rune (Armour)")
+    assert best_res_augment_for_level(real_db, real_econ, "light", "Body Armours", 65i32, live_rare) == .Some("Perfect Storm Rune (Armour)")
+    assert !query_defence_augments(real_db, real_econ, "Body Armours", 65i32, AugmentQueryFilter { is_rare: true }).is_empty()
+    assert query_defence_augments(real_db, real_econ, "Body Armours", 65i32, live_rare).is_empty()
 }
 
 // ---------------------------------------------------------------------------
@@ -437,19 +446,19 @@ test "W8-10 fix: Act 1 guard uses stage_num == 1, Mageblood validates legacies, 
     //    stage_num == 2 with char_lv == 12 reaches the < 15 campaign preset branch.
     let db_low = make_synthetic_item_db()
     db_low.augments.push(sebbuild.poe_items.AugmentSlotData {
-        id: 6u16, name: RUNE_LGB, slot_type: "armour", aug_type: "Rune",
+        id: 6u16, name: "Lesser Body Rune (Armour)", slot_type: "armour", aug_type: "Rune",
         limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 1i32,
         can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
     })
-    db_low.augment_by_key.insert(sebbuild.poe_types.norm_key(RUNE_LGB), 6u16)
-    db_low.augment_by_name.insert(sebbuild.poe_types.norm_key(RUNE_LGB), 6u16)
+    db_low.augment_by_key.insert(sebbuild.poe_types.norm_key("Lesser Body Rune (Armour)"), 6u16)
+    db_low.augment_by_name.insert(sebbuild.poe_types.norm_key("Lesser Body Rune (Armour)"), 6u16)
     db_low.augments.push(sebbuild.poe_items.AugmentSlotData {
-        id: 7u16, name: RUNE_LRE, slot_type: "armour", aug_type: "Rune",
+        id: 7u16, name: "Lesser Iron Rune (Armour)", slot_type: "armour", aug_type: "Rune",
         limit: 0i32, limit_id: 0u16, limit_id_name: "", local_mod: false, level_req: 1i32,
         can_socket_in_unique: true, lines: [], bonded_lines: [], local_effects: [], global_effects: [], unparsed_count: 0i32,
     })
-    db_low.augment_by_key.insert(sebbuild.poe_types.norm_key(RUNE_LRE), 7u16)
-    db_low.augment_by_name.insert(sebbuild.poe_types.norm_key(RUNE_LRE), 7u16)
+    db_low.augment_by_key.insert(sebbuild.poe_types.norm_key("Lesser Iron Rune (Armour)"), 7u16)
+    db_low.augment_by_name.insert(sebbuild.poe_types.norm_key("Lesser Iron Rune (Armour)"), 7u16)
 
     let act1 = make_stage(1i32, "Act 1", .Campaign, 12i32, 16i32, .None)
     let act2_low = make_stage(2i32, "Act 2", .Campaign, 12i32, 16i32, .None)
@@ -1007,7 +1016,7 @@ test "W25A-06 clears stale socket_count and augments on Bejewelled zero-socket i
     let rare_bj_aug = sebbuild.poe_types.LiteralItem {
         slot: .Weapon1, rarity: .Rare, name: "Stale Bejewelled Aug", base_name: "Twilight Longsword",
         ilvl: 82i32, quality: 20i32, socket_count: 2i32,
-        augments: [RUNE_RW, RUNE_RW], req_lv: 54i32,
+        augments: ["Iron Rune (Weapon)", "Iron Rune (Weapon)"], req_lv: 54i32,
     }
     // 3. Unique Bejewelled 2H sword (Oro's Sacrifice) with stale socket_count=2 and stale augments
     //    even when fill_all_unique_sockets is false.
@@ -1018,7 +1027,7 @@ test "W25A-06 clears stale socket_count and augments on Bejewelled zero-socket i
     assert oro_opt is .Some(_)
     if oro_opt is .Some(oro) {
         oro.socket_count = 2i32
-        oro.augments = [RUNE_RW, RUNE_RW]
+        oro.augments = ["Iron Rune (Weapon)", "Iron Rune (Weapon)"]
         items.push(oro)
     }
 

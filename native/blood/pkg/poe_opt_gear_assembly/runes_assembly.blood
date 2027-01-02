@@ -3,45 +3,6 @@
 // full stage gear assembly, weapon base ranking, and rare augment carry/fill.
 namespace sebbuild.poe_opt_gear_assembly
 
-// ---------------------------------------------------------------------------
-// Deprecated compatibility rune name constants.
-// Unused inside `runes_assembly.blood`'s data-driven selection logic; kept
-// only for callers outside `poe_opt_gear_assembly` (`repair_callbacks.blood`,
-// `gear_augments.blood`, `stage_driver.blood`, `poe_optimizer_tests.blood`).
-// ---------------------------------------------------------------------------
-pub const RUNE_LRW: str = "Lesser Iron Rune (Weapon)"
-pub const RUNE_LGB: str = "Lesser Body Rune (Armour)"
-pub const RUNE_LRE: str = "Lesser Iron Rune (Armour)"
-pub const RUNE_LRD: str = "Lesser Desert Rune (Armour)"
-pub const RUNE_LRC: str = "Lesser Glacial Rune (Armour)"
-pub const RUNE_LRS: str = "Lesser Storm Rune (Armour)"
-pub const RUNE_BR: str = "Body Rune (Armour)"
-pub const RUNE_IRA: str = "Iron Rune (Armour)"
-pub const RUNE_DR: str = "Desert Rune (Armour)"
-pub const RUNE_CR: str = "Glacial Rune (Armour)"
-pub const RUNE_SR: str = "Storm Rune (Armour)"
-pub const RUNE_RW: str = "Iron Rune (Weapon)"
-pub const RUNE_RG: str = "Greater Iron Rune (Weapon)"
-pub const RUNE_RP: str = "Perfect Iron Rune (Weapon)"
-pub const RUNE_RE: str = "Greater Iron Rune (EV/ES)"
-pub const RUNE_RA: str = "Perfect Iron Rune (Armour)"
-pub const RUNE_GB: str = "Greater Body Rune"
-pub const RUNE_PB: str = "Perfect Body Rune"
-pub const RUNE_GA: str = "Greater Iron Rune (Armour)"
-pub const RUNE_GD: str = "Greater Desert Rune (Armour)"
-pub const RUNE_GC: str = "Greater Glacial Rune (Armour)"
-pub const RUNE_GS: str = "Greater Storm Rune (Armour)"
-pub const RUNE_RD: str = "Perfect Desert Rune"
-pub const RUNE_RC: str = "Perfect Glacial Rune"
-pub const RUNE_RS: str = "Perfect Storm Rune"
-pub const RUNE_ST: str = "Soul Core of Tacati"
-pub const RUNE_IS: str = "Idol of Sirrius"
-pub const RUNE_FC: str = "Farrul's Rune of the Chase"
-pub const RUNE_PES: str = "Perfect Iron Rune (EV/ES)"
-pub const RUNE_SAQ: str = "Saqawal's Rune of the Sky"
-pub const RUNE_FEN: str = "Fenumus' Rune of Agony"
-pub const RUNE_GG: str = "Greater Glacial Rune (Weapon)"
-
 // Game-rule name: Raven-Touched Shard binds to the socket and cannot be added
 // to a corrupted item (matches `corruption_search.blood:binds_to_socket`).
 const AUG_RAVEN_TOUCHED_SHARD: str = "Raven-Touched Shard"
@@ -51,26 +12,6 @@ pub const MAGIC_MB_PREFIX: str = "Mageblood ["
 // ---------------------------------------------------------------------------
 // Augment Slot & Level Compatibility Helpers
 // ---------------------------------------------------------------------------
-// Each tier from the area level it starts to drop in (augments_1.0.json drop_level).
-pub fn res_rune_for_level(elem: str, char_lv: i32) -> str {
-    let e = sebbuild.poe_types.norm_key(elem)
-    if e == "fire" {
-        if char_lv >= 65i32 { RUNE_RD }
-        else if char_lv >= 52i32 { RUNE_GD }
-        else if char_lv >= 31i32 { RUNE_DR }
-        else { RUNE_LRD }
-    } else if e == "cold" {
-        if char_lv >= 65i32 { RUNE_RC }
-        else if char_lv >= 52i32 { RUNE_GC }
-        else if char_lv >= 31i32 { RUNE_CR }
-        else { RUNE_LRC }
-    } else {
-        if char_lv >= 65i32 { RUNE_RS }
-        else if char_lv >= 52i32 { RUNE_GS }
-        else if char_lv >= 31i32 { RUNE_SR }
-        else { RUNE_LRS }
-    }
-}
 
 fn is_armour_subslot_ga(st: str) -> bool {
     st == "armour" || st == "body" || st == "body armour" || st == "helmet" ||
@@ -462,7 +403,164 @@ priv struct RankedAugCand {
     id: u16,
 }
 
-priv fn query_augment_candidates(
+// O(1) live snapshot price lookup — avoids `estimate_socketable_cost_div`'s
+// `dearest(db.socketable_prices)` full-map scan on unpriced augments.
+fn lookup_live_socketable_price(econ: sebbuild.poe_economy.EconomyDb, aug_name: str) -> Option<f64> {
+    let norm = sebbuild.poe_economy.normalize_augment_name(aug_name)
+    if norm.len() == 0u64 { return .None }
+    econ.socketable_prices.lookup(norm)
+}
+
+fn augment_positive_stat_sum(
+    a: sebbuild.poe_items.AugmentSlotData,
+    stat_ids: [u16],
+    want_local: bool,
+) -> f64 {
+    let sum: f64 = 0.0
+    let ops = if want_local { a.local_effects.view_of() } else { a.global_effects.view_of() }
+    for op in ops {
+        if op.val <= 0.0 { continue }
+        for sid in stat_ids {
+            if op.stat_id == sid {
+                sum = sum + op.val
+                break
+            }
+        }
+    }
+    sum
+}
+
+@derive(Copy)
+pub struct AugmentQueryFilter {
+    pub want_local: bool = false,
+    pub is_rare: bool = true,
+    pub is_corrupted: bool = false,
+    pub require_live_price: bool = false,
+    pub add_mask: u16 = 0u16,
+}
+
+/// Query augments in `db.augments` granting a positive value for any stat in `stat_ids`
+/// (global when `!filter.want_local`, local when `filter.want_local`), filtered by `usable_from() <= char_lv`,
+/// slot compatibility, unique/corrupted bans, clean parsing, and optional live snapshot price.
+/// Ranked by stat sum descending, live cost ascending, usable_from ascending, unlimited first.
+pub fn query_augments_by_stats(
+    db: sebbuild.poe_items.ItemDatabase,
+    econ: sebbuild.poe_economy.EconomyDb,
+    stat_ids: [u16],
+    item_class: str,
+    char_lv: i32,
+    filter: AugmentQueryFilter,
+) -> Vec<str> {
+    let ranked = Vec.new<RankedAugCand>()
+    for a in db.augments {
+        if a.unparsed_count != 0i32 || !a.unsupported_line.is_empty() { continue }
+        if a.usable_from() > char_lv { continue }
+        if !augment_slot_compatible(a.slot_type, item_class, filter.add_mask) { continue }
+        if !filter.is_rare && !a.can_socket_in_unique { continue }
+        if filter.is_corrupted && (!a.can_socket_in_unique || a.name == AUG_RAVEN_TOUCHED_SHARD) { continue }
+        let sc = augment_positive_stat_sum(a, stat_ids, filter.want_local)
+        if sc <= 0.0 { continue }
+        let live_opt = lookup_live_socketable_price(econ, a.name)
+        let cost_div: f64 = match live_opt {
+            .Some(p) => if p > 0.0 { p } else { if filter.require_live_price { continue } else { 0.0 } },
+            .None => if filter.require_live_price { continue } else { 0.0 },
+        }
+        ranked.push(RankedAugCand {
+            key: augment_slot_key(db, a),
+            score: sc,
+            usable_from: a.usable_from(),
+            cost_div: cost_div,
+            is_limited: a.limit > 0i32 && a.limit < 99i32,
+            id: a.id,
+        })
+    }
+    ranked.sort_by({ (a: RankedAugCand, b: RankedAugCand) -> std.Ordering =>
+        if a.score > b.score + 1e-9 { return .Less }
+        if b.score > a.score + 1e-9 { return .Greater }
+        if a.cost_div < b.cost_div - 1e-9 { return .Less }
+        if a.cost_div > b.cost_div + 1e-9 { return .Greater }
+        if a.usable_from < b.usable_from { return .Less }
+        if a.usable_from > b.usable_from { return .Greater }
+        if !a.is_limited && b.is_limited { return .Less }
+        if a.is_limited && !b.is_limited { return .Greater }
+        if a.id < b.id { .Less } else if a.id > b.id { .Greater } else { .Equal }
+    })
+    let seen = std.Set.new<str>()
+    let out = Vec.with_capacity<str>(ranked.len())
+    for c in ranked {
+        if !seen.contains(c.key) {
+            seen.insert(c.key.clone())
+            out.push(c.key.clone())
+        }
+    }
+    out
+}
+
+pub fn query_augments_by_stat(
+    db: sebbuild.poe_items.ItemDatabase,
+    econ: sebbuild.poe_economy.EconomyDb,
+    stat_id: u16,
+    item_class: str,
+    char_lv: i32,
+    filter: AugmentQueryFilter,
+) -> Vec<str> {
+    let ids: [u16; 1] = [stat_id]
+    query_augments_by_stats(db, econ, ids, item_class, char_lv, filter)
+}
+
+pub fn res_stat_id_for_elem(elem: str) -> Option<u16> {
+    let e = sebbuild.poe_types.norm_key(elem)
+    if e == "fire" { .Some(sebbuild.poe_types.STAT_FIRE_RES) }
+    else if e == "cold" { .Some(sebbuild.poe_types.STAT_COLD_RES) }
+    else if e == "light" || e == "lightning" { .Some(sebbuild.poe_types.STAT_LIGHT_RES) }
+    else if e == "chaos" { .Some(sebbuild.poe_types.STAT_CHAOS_RES) }
+    else { .None }
+}
+
+pub fn query_res_augments(
+    db: sebbuild.poe_items.ItemDatabase,
+    econ: sebbuild.poe_economy.EconomyDb,
+    elem: str,
+    item_class: str,
+    char_lv: i32,
+    filter: AugmentQueryFilter,
+) -> Vec<str> {
+    let .Some(sid) = res_stat_id_for_elem(elem) else { return [] }
+    let f = filter
+    f.want_local = false
+    query_augments_by_stat(db, econ, sid, item_class, char_lv, f)
+}
+
+pub fn best_res_augment_for_level(
+    db: sebbuild.poe_items.ItemDatabase,
+    econ: sebbuild.poe_economy.EconomyDb,
+    elem: str,
+    item_class: str,
+    char_lv: i32,
+    filter: AugmentQueryFilter,
+) -> Option<str> {
+    let cands = query_res_augments(db, econ, elem, item_class, char_lv, filter)
+    if cands.is_empty() { .None } else { .Some(cands[0u64].clone()) }
+}
+
+pub fn query_defence_augments(
+    db: sebbuild.poe_items.ItemDatabase,
+    econ: sebbuild.poe_economy.EconomyDb,
+    item_class: str,
+    char_lv: i32,
+    filter: AugmentQueryFilter,
+) -> Vec<str> {
+    let ids: [u16; 3] = [
+        sebbuild.poe_items.LOCAL_STAT_AR_PCT,
+        sebbuild.poe_items.LOCAL_STAT_EV_PCT,
+        sebbuild.poe_items.LOCAL_STAT_ES_PCT,
+    ]
+    let f = filter
+    f.want_local = true
+    query_augments_by_stats(db, econ, ids, item_class, char_lv, f)
+}
+
+priv fn query_augment_candidates_ranked(
     db: sebbuild.poe_items.ItemDatabase,
     econ: sebbuild.poe_economy.EconomyDb,
     bdef: sebbuild.poe_types.BaseItemDef,
@@ -473,7 +571,7 @@ priv fn query_augment_candidates(
     is_corrupted: bool,
     only_sc: bool,
     add_mask: u16,
-) -> Vec<str> {
+) -> Vec<RankedAugCand> {
     let is_campaign = stage.is_campaign()
     let is_ele_wstyle = cfg.weapon_style == "tri_ele_crit" || cfg.weapon_style == "ele_as_crit"
     let tri_ele = !is_campaign && (stage.tier == .Late || stage.tier == .Chase) && is_ele_wstyle
@@ -487,11 +585,12 @@ priv fn query_augment_candidates(
         if only_sc && !is_soul_core_augment(a) { continue }
         if !is_rare && !a.can_socket_in_unique { continue }
         if is_corrupted && (!a.can_socket_in_unique || a.name == AUG_RAVEN_TOUCHED_SHARD) { continue }
-        let ic = sebbuild.poe_economy.estimate_socketable_cost_div(econ, a.name)
+        let live_opt = lookup_live_socketable_price(econ, a.name)
+        let live_cost: f64 = live_opt ?? 0.0
         // Budget guard for rares: avoid blowing a large share of the stage cap on one socket.
         // (`only_sc` and non-rare uniques run exact cumulative cap checks in `apply_stage_runes`.)
-        if is_rare && ic.source == .Live && stage_cap_opt is .Some(cap) {
-            if ic.div > cap * 0.15 + 1e-6 { continue }
+        if is_rare && live_opt is .Some(p) && stage_cap_opt is .Some(cap) {
+            if p > cap * 0.15 + 1e-6 { continue }
         }
         let sc = score_augment_for_item(a, bdef, slot, cfg, tri_ele)
         let is_lim = a.limit > 0i32 && a.limit < 99i32
@@ -499,7 +598,7 @@ priv fn query_augment_candidates(
             key: augment_slot_key(db, a),
             score: sc,
             usable_from: a.usable_from(),
-            cost_div: if ic.source == .Live { ic.div } else { 0.0 },
+            cost_div: live_cost,
             is_limited: is_lim,
             id: a.id,
         })
@@ -517,11 +616,33 @@ priv fn query_augment_candidates(
         if a.id < b.id { .Less } else if a.id > b.id { .Greater } else { .Equal }
     })
 
+    let seen = std.Set.new<str>()
+    let out = Vec.with_capacity<RankedAugCand>(ranked.len())
+    for c in ranked {
+        if !seen.contains(c.key) {
+            seen.insert(c.key.clone())
+            out.push(c.clone())
+        }
+    }
+    out
+}
+
+priv fn query_augment_candidates(
+    db: sebbuild.poe_items.ItemDatabase,
+    econ: sebbuild.poe_economy.EconomyDb,
+    bdef: sebbuild.poe_types.BaseItemDef,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: ApplyRunesConfig,
+    is_rare: bool,
+    is_corrupted: bool,
+    only_sc: bool,
+    add_mask: u16,
+) -> Vec<str> {
+    let ranked = query_augment_candidates_ranked(db, econ, bdef, slot, stage, cfg, is_rare, is_corrupted, only_sc, add_mask)
     let out = Vec.with_capacity<str>(ranked.len())
     for c in ranked {
-        if !out.contains(c.key) {
-            out.push(c.key.clone())
-        }
+        out.push(c.key.clone())
     }
     out
 }
@@ -848,7 +969,7 @@ pub fn apply_stage_runes(
         let ws_mask = slot_ws_mask(it.slot)
         let exp_lines = if !is_rare { item_explicit_lines(it) } else { Vec.new<str>() }
         let add_mask = if !is_rare { sebbuild.poe_items.parse_additional_augment_slot_mask(exp_lines.view_of()) } else { 0u16 }
-        let desired = query_augment_candidates(db, econ, bdef, it.slot, stage, cfg, is_rare, it.corrupted, only_sc, add_mask)
+        let desired = query_augment_candidates_ranked(db, econ, bdef, it.slot, stage, cfg, is_rare, it.corrupted, only_sc, add_mask)
 
         let chosen = Vec.new<str>()
         if !is_rare {
@@ -869,10 +990,9 @@ pub fn apply_stage_runes(
             let compat_lim_cost = Vec.new<f64>()
             let compat_lim_id = Vec.new<u16>()
 
-            for sc_name in desired {
-                if !rune_allowed_on(db, sc_name, bdef.item_class, stage.char_lv, add_mask) { continue }
-                let .Some(aid) = find_augment_for_item(db, sc_name, bdef.item_class, add_mask) else { continue }
-                let ad = db.augments[aid.to_u64()]
+            for cand in desired {
+                let ad = db.augments[cand.id.to_u64()]
+                let sc_name = cand.key
                 if ad.usable_from() > stage.char_lv { continue }
                 if ad.unparsed_count != 0i32 || !ad.unsupported_line.is_empty() { continue }
                 if !is_rare && !ad.can_socket_in_unique { continue }
@@ -983,10 +1103,10 @@ pub fn apply_stage_runes(
             } else {
                 0.0
             }
-            for rune_name in desired {
+            for cand in desired {
                 if chosen.len().to_i32() >= cap { break }
-                let .Some(aid) = find_augment_for_item(db, rune_name, bdef.item_class, add_mask) else { continue }
-                let ad = db.augments[aid.to_u64()]
+                let rune_name = cand.key
+                let ad = db.augments[cand.id.to_u64()]
                 if ad.usable_from() > stage.char_lv { continue }
                 if ad.unparsed_count != 0i32 || !ad.unsupported_line.is_empty() { continue }
                 if it.corrupted && (!ad.can_socket_in_unique || ad.name == AUG_RAVEN_TOUCHED_SHARD) { continue }

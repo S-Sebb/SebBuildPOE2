@@ -880,50 +880,49 @@ pub fn run_chaos_res_repair_pass(
         }
     }
 
-    // Step 3: Armour rune swap to Soul Core of Tacati (Chaos Res) within budget.
+    // Step 3: Armour augment swap to live-priced Chaos Res augment within budget.
     if !state_meets_chaos_res_floor(cur_st, cur_res, stage) && stage.stage_num >= 2i32 {
         let armour_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Body, .Helmet, .Gloves, .Boots]
-        let want_rune = sebbuild.poe_opt_gear_assembly.RUNE_ST
-        let aug_ok = for a in world.items.augments.view_of() {
-            if a.name == want_rune || a.name.starts_with("${want_rune} (") {
-                break a.usable_from() <= stage.char_lv
-            }
-        } else {
-            false
-        }
-        if aug_ok {
-            for _step in 0i32..6i32 {
-                if state_meets_chaos_res_floor(cur_st, cur_res, stage) { break }
-                let best_found = false
-                let best_st = clone_build_state(cur_st)
-                let best_res = clone_sim_result(cur_res)
-                for asl in armour_slots {
-                    let .Some(it0) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), asl) else { continue }
-                    if it0.augments.is_empty() || it0.rarity == .Unique { continue }
-                    for ai in 0u64..it0.augments.len() {
-                        if it0.augments[ai] == want_rune { continue }
-                        let cand_it = sebbuild.poe_gear_synth.clone_literal_item(it0)
-                        cand_it.augments[ai] = want_rune.clone()
-                        cand_it.augment_ids = []
-                        let .Some(fin_cand) = finalize_item_preserving_ilvl(world.items, cand_it) else { continue }
-                        let trial = restore_asc_choices(cur_st, sebbuild.poe_opt_repairs.with_item_replaced(cur_st, asl, fin_cand))
-                        let r_tr = eval_state(world, spec, stage, trial)
-                        evals = evals + 1u64
-                        let (ok_acc, acc_st, acc_res) = accept_chaos_trial_cand(world, stage, trial, r_tr, best_st, best_res)
-                        if ok_acc {
-                            best_st = acc_st
-                            best_res = acc_res
-                            best_found = true
-                        }
+        for _step in 0i32..6i32 {
+            if state_meets_chaos_res_floor(cur_st, cur_res, stage) { break }
+            let best_found = false
+            let best_st = clone_build_state(cur_st)
+            let best_res = clone_sim_result(cur_res)
+            for asl in armour_slots {
+                let .Some(it0) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), asl) else { continue }
+                if it0.augments.is_empty() || it0.rarity == .Unique { continue }
+                let .Some(bdef) = sebbuild.poe_catalog.get_base_def(world.catalog, it0.base_name) else { continue }
+                let .Some(want_rune) = sebbuild.poe_opt_gear_assembly.best_res_augment_for_level(
+                    world.items, world.economy, "chaos", bdef.item_class, stage.char_lv,
+                    sebbuild.poe_opt_gear_assembly.AugmentQueryFilter {
+                        is_rare: true,
+                        is_corrupted: it0.corrupted,
+                        require_live_price: true,
+                    },
+                ) else { continue }
+                for ai in 0u64..it0.augments.len() {
+                    if it0.augments[ai] == want_rune { continue }
+                    let cand_it = sebbuild.poe_gear_synth.clone_literal_item(it0)
+                    cand_it.augments[ai] = want_rune.clone()
+                    cand_it.augment_ids = []
+                    let .Some(fin_cand) = finalize_item_preserving_ilvl(world.items, cand_it) else { continue }
+                    let trial = restore_asc_choices(cur_st, sebbuild.poe_opt_repairs.with_item_replaced(cur_st, asl, fin_cand))
+                    let r_tr = eval_state(world, spec, stage, trial)
+                    evals = evals + 1u64
+                    let (ok_acc, acc_st, acc_res) = accept_chaos_trial_cand(world, stage, trial, r_tr, best_st, best_res)
+                    if ok_acc {
+                        best_st = acc_st
+                        best_res = acc_res
+                        best_found = true
                     }
                 }
-                if best_found {
-                    cur_st = best_st
-                    cur_res = best_res
-                    changed = true
-                } else {
-                    break
-                }
+            }
+            if best_found {
+                cur_st = best_st
+                cur_res = best_res
+                changed = true
+            } else {
+                break
             }
         }
     }
@@ -2579,47 +2578,47 @@ pub fn run_defensive_ehp_upgrade_pass(
             let still_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage)
             let still_ele = stage.require_ele_res_cap && worst_v < 74.5
             if !still_ehp && !still_ch && !still_ele { break }
-            let cand_runes = Vec.new<str>()
-            if worst_v < 74.5 {
-                cand_runes.push(sebbuild.poe_opt_gear_assembly.res_rune_for_level(worst_e, stage.char_lv))
-                if worst_e == "fire" {
-                    cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_GD.clone())
-                    cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_DR.clone())
-                } else if worst_e == "cold" {
-                    cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_GC.clone())
-                    cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_CR.clone())
-                } else {
-                    cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_GS.clone())
-                    cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_SR.clone())
-                }
-            }
-            if !ci_on {
-                cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_PB.clone())
-                cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_GB.clone())
-                cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_BR.clone())
-                cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_ST.clone())
-            }
-            cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_PES.clone())
-            cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_RA.clone())
-            cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_RE.clone())
-            cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_GA.clone())
-            cand_runes.push(sebbuild.poe_opt_gear_assembly.RUNE_IRA.clone())
-
             let best_st = clone_build_state(cur_st)
             let best_res = clone_sim_result(cur_res)
             let step_ok = false
             for asl in armour_slots {
                 let .Some(it0) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), asl) else { continue }
                 if it0.augments.is_empty() || it0.rarity == .Unique { continue }
-                for want_rune in cand_runes.view_of() {
-                    let aug_ok = for a in world.items.augments.view_of() {
-                        if a.name == want_rune || want_rune.starts_with("${a.name} (") || a.name.starts_with("${want_rune} (") {
-                            break a.usable_from() <= stage.char_lv
-                        }
-                    } else {
-                        false
+                let .Some(bdef) = sebbuild.poe_catalog.get_base_def(world.catalog, it0.base_name) else { continue }
+                let qf = sebbuild.poe_opt_gear_assembly.AugmentQueryFilter {
+                    is_rare: true,
+                    is_corrupted: it0.corrupted,
+                    require_live_price: true,
+                }
+                let cand_runes = Vec.new<str>()
+                if worst_v < 74.5 {
+                    for rn in sebbuild.poe_opt_gear_assembly.query_res_augments(
+                        world.items, world.economy, worst_e, bdef.item_class, stage.char_lv, qf,
+                    ) {
+                        if !cand_runes.contains(rn) { cand_runes.push(rn.clone()) }
                     }
-                    if !aug_ok { continue }
+                }
+                if !ci_on {
+                    for rn in sebbuild.poe_opt_gear_assembly.query_augments_by_stat(
+                        world.items, world.economy, sebbuild.poe_types.STAT_LIFE_FLAT,
+                        bdef.item_class, stage.char_lv, qf,
+                    ) {
+                        if !cand_runes.contains(rn) { cand_runes.push(rn.clone()) }
+                    }
+                    if still_ch {
+                        for rn in sebbuild.poe_opt_gear_assembly.query_res_augments(
+                            world.items, world.economy, "chaos", bdef.item_class, stage.char_lv, qf,
+                        ) {
+                            if !cand_runes.contains(rn) { cand_runes.push(rn.clone()) }
+                        }
+                    }
+                }
+                for rn in sebbuild.poe_opt_gear_assembly.query_defence_augments(
+                    world.items, world.economy, bdef.item_class, stage.char_lv, qf,
+                ) {
+                    if !cand_runes.contains(rn) { cand_runes.push(rn.clone()) }
+                }
+                for want_rune in cand_runes.view_of() {
                     for ai in 0u64..it0.augments.len() {
                         if it0.augments[ai] == want_rune { continue }
                         let cand_it = sebbuild.poe_gear_synth.clone_literal_item(it0)
