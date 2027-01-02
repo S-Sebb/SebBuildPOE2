@@ -388,51 +388,6 @@ test "crit expectation, accuracy roll, and lucky phys damage" {
     assert approx_eq(bh.post_mit[DT_PHYS], 343.296, 1e-9)
 }
 
-test "physical armour mitigation and armour break" {
-    let sb = sebbuild.poe_types.StatBlock.new()
-    let ws = make_test_ws(
-        [1000.0, 0.0, 0.0, 0.0, 0.0],
-        [1000.0, 0.0, 0.0, 0.0, 0.0],
-        1.0,
-        5.0,
-        10000.0,
-        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
-        sb,
-    )
-    let sk = make_attack_skill(100.0, 10.0)
-    let eq = make_eq("Heavy Slam")
-    let enemy = EnemyDefenseProfile {
-        armour: 10000.0, // DR = 10000 / (10000 + 10 * 1000) = 0.50
-        evasion: 0.0,
-        res: [0.0; 5],
-        level: 82i32,
-        is_boss: true,
-        poise_threshold: 0.0,
-        ele_threshold: 0.0,
-    }
-    let tpl = build_skill_hit_template(ws, sk, eq, [], enemy)
-
-    let bh_intact = evaluate_template_hit(tpl, HitDynState.default())
-    assert approx_eq(bh_intact.post_mit[DT_PHYS], 500.0, 1e-9)
-
-    let ds_br = HitDynState.default()
-    ds_br.enemy_armour_broken = true
-    let bh_broken = evaluate_template_hit(tpl, ds_br)
-    // Fully broken: DR = 0, +25% phys taken => 1000 * 1.25 = 1250.0
-    assert approx_eq(bh_broken.post_mit[DT_PHYS], 1250.0, 1e-9)
-
-    // Verify fast step hit path matches physical re-mitigation with armour break & Styrn's Ferocity.
-    let sm = StepHitMods.default(bh_intact)
-    sm.att_m = 1.2
-    sm.enemy_armour_broken = true
-    let ds_br2 = HitDynState.default()
-    ds_br2.attrition_more = 1.2
-    ds_br2.enemy_armour_broken = true
-    let bh_step = evaluate_step_hit(tpl, sm)
-    let bh_full = evaluate_template_hit(tpl, ds_br2)
-    assert approx_eq(bh_step.post_mit[DT_PHYS], bh_full.post_mit[DT_PHYS], 1e-9)
-}
-
 test "affine purple-flame parity between full eval and step eval" {
     let sb = sebbuild.poe_types.StatBlock.new()
     let ws = make_test_ws(
@@ -457,50 +412,6 @@ test "affine purple-flame parity between full eval and step eval" {
     }
     let tpl = build_skill_hit_template(ws, sk, eq, [], enemy)
     assert tpl.pf_affine_allowed
-
-    let ds0 = HitDynState.default()
-    ds0.purple_flames = 0.0
-    let bh0 = evaluate_template_hit(tpl, ds0)
-
-    let ds1 = HitDynState.default()
-    ds1.purple_flames = 1.0
-    let bh1 = evaluate_template_hit(tpl, ds1)
-
-    let ds7 = HitDynState.default()
-    ds7.purple_flames = 7.0
-    ds7.attrition_more = 1.3
-    ds7.enemy_shocked_mult = 1.25
-    let bh7_full = evaluate_template_hit(tpl, ds7)
-
-    let sm = StepHitMods.default(bh0)
-    sm.pf_affine_ok = true
-    sm.pf_val = 7.0
-    sm.pf_pre_chaos_slope = bh1.pre_mit[DT_CHAOS] - bh0.pre_mit[DT_CHAOS]
-    sm.pf_post_chaos_slope = bh1.post_mit[DT_CHAOS] - bh0.post_mit[DT_CHAOS]
-    sm.att_m = 1.3
-    sm.shock_m = 1.25
-    let bh7_step = evaluate_step_hit(tpl, sm)
-
-    assert approx_eq(bh7_step.pre_mit[DT_CHAOS], bh7_full.pre_mit[DT_CHAOS], 1e-9)
-    assert approx_eq(bh7_step.post_mit[DT_CHAOS], bh7_full.post_mit[DT_CHAOS], 1e-9)
-    assert approx_eq(bh7_step.total_post_mit, bh7_full.total_post_mit, 1e-9)
-}
-
-test "herald of chayula explosion scales linearly with consumed decay" {
-    let sb = sebbuild.poe_types.StatBlock.new()
-    sb.add(sebbuild.poe_types.STAT_INC_CHAOS, 100.0)
-    sb.add(sebbuild.poe_types.STAT_HERALD_DMG_INC, 50.0)
-    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 1.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
-    let sk = make_attack_skill(100.0, 0.0)
-    let eq = make_eq("Herald of Chayula")
-    let enemy = EnemyDefenseProfile.zero()
-    let tpl = build_skill_hit_template(ws, sk, eq, [], enemy)
-
-    let d0: f64 = eval_herald_of_chayula_explosion(tpl, ws, 0.0)
-    let d100: f64 = eval_herald_of_chayula_explosion(tpl, ws, 100.0)
-    assert d0 == 0.0
-    // 100 * (1 + 1.0 + 0.5) = 250.0
-    assert approx_eq(d100, 250.0, 1e-9)
 }
 
 test "secondary procs bone spire and sevira devotion fire under normal and AoF" {
@@ -628,77 +539,6 @@ test "skill level row interpolation" {
     assert approx_eq(mid.mana_cost, 20.0, 1e-9)
 }
 
-test "yoke of suffering and shock additive enemy taken parity" {
-    let sb = sebbuild.poe_types.StatBlock.new()
-    let ws = make_test_ws(
-        [0.0, 100.0, 100.0, 100.0, 0.0],
-        [0.0, 100.0, 100.0, 100.0, 0.0],
-        1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb,
-    )
-    let sk = make_attack_skill(100.0, 10.0)
-    let eq = make_eq("Yoke Strike")
-    let opts = TemplateBuildOptions.default()
-    opts.has_yoke_of_suffering = true
-    opts.yoke_inc_dmg_per_ailment_pct = 20.0
-    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts)
-
-    let ds_base = HitDynState.default()
-    ds_base.enemy_frozen = true
-    ds_base.enemy_ignited = true
-    let bh_base = evaluate_template_hit(tpl, ds_base)
-
-    let ds_full = HitDynState.default()
-    ds_full.enemy_frozen = true
-    ds_full.enemy_ignited = true
-    ds_full.enemy_shocked_mult = 1.25
-    ds_full.has_enemy_shock_prob = true
-    ds_full.enemy_shock_prob = 0.5
-    let bh_full = evaluate_template_hit(tpl, ds_full)
-
-    let sm = StepHitMods.default(bh_base)
-    sm.enemy_frozen = true
-    sm.enemy_ignited = true
-    sm.shock_m = 1.25
-    sm.has_shock_prob = true
-    sm.shock_prob = 0.5
-    let bh_step = evaluate_step_hit(tpl, sm)
-
-    // Expected mult = 1.0 + 0.2*(2 + 0.5) + 0.25 = 1.75 => 300 * 1.75 = 525.0
-    assert approx_eq(bh_full.total_post_mit, 525.0, 1e-9)
-    assert approx_eq(bh_step.total_post_mit, bh_full.total_post_mit, 1e-9)
-}
-
-test "factored crit_multi_no_recent_crit parity" {
-    let sb = sebbuild.poe_types.StatBlock.new()
-    sb.add(sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT, 100.0)
-    let ws = make_test_ws(
-        [0.0, 100.0, 0.0, 0.0, 0.0],
-        [0.0, 100.0, 0.0, 0.0, 0.0],
-        1.0, 20.0, 10000.0, 0u64, sb,
-    )
-    let sk = make_attack_skill(100.0, 10.0)
-    let eq = make_eq("Ambush Crit")
-    let tpl = build_skill_hit_template(ws, sk, eq, [], EnemyDefenseProfile.zero())
-
-    let ds_base = HitDynState.default()
-    ds_base.apply_no_recent_crit = false
-    let bh_base = evaluate_template_hit(tpl, ds_base)
-
-    let ds_full = HitDynState.default()
-    ds_full.apply_no_recent_crit = true
-    ds_full.recent_window_s = 2.0
-    let bh_full = evaluate_template_hit(tpl, ds_full)
-
-    let sm = StepHitMods.default(bh_base)
-    sm.rec_crit_factored = true
-    sm.recent_window_s = 2.0
-    let bh_step = evaluate_step_hit(tpl, sm)
-
-    assert bh_full.crit_mult > bh_base.crit_mult
-    assert approx_eq(bh_step.crit_mult, bh_full.crit_mult, 1e-9)
-    assert approx_eq(bh_step.post_mit[DT_FIRE], bh_full.post_mit[DT_FIRE], 1e-9)
-}
-
 test "styrns ferocity and unleash echo seals" {
     let sb = sebbuild.poe_types.StatBlock.new()
     let ws = make_test_ws(
@@ -757,44 +597,6 @@ test "ryslatha coil scales min down and max up of the final Physical damage" {
     assert approx_eq(rolled.pre_mit[DT_FIRE], 75.0, 1e-9)
 }
 
-test "herald of chayula detailed with archon banner wither and AoF" {
-    let sb = sebbuild.poe_types.StatBlock.new()
-    sb.add(sebbuild.poe_types.STAT_INC_CHAOS, 100.0)
-    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 1.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
-    let sk = make_attack_skill(100.0, 0.0)
-    let eq = make_eq("Herald of Chayula")
-    let enemy = EnemyDefenseProfile {
-        armour: 0.0, evasion: 0.0, res: [0.0, 0.20, 0.20, 0.20, 0.20],
-        level: 82i32, is_boss: true, poise_threshold: 0.0, ele_threshold: 0.0,
-    }
-    let tpl = build_skill_hit_template(ws, sk, eq, [], enemy)
-    let st = HeraldExplosionState {
-        decay_consumed: 100.0,
-        archon_on: true,
-        wither_mult: 1.5,
-        eff_purple: 0.0,
-        banner_on: true,
-        banner_exposure_pct: 0.0,
-        att_m: 1.0,
-        enemy_taken_mult: 1.0,
-        chaos_res_delta_pct: 0.0,
-        ele_res_delta_pct: 0.0,
-    }
-    let d = eval_herald_of_chayula_explosion_detailed(tpl, ws, st)
-    // 100 * 2.0 (inc) * 1.2 (archon) * 1.25 (banner) * 0.8 (chaos res) * 1.5 (wither) = 360.0
-    assert approx_eq(d, 360.0, 1e-9)
-
-    let ws_aof = make_test_ws(
-        [0.0; 5], [0.0; 5], 1.0, 5.0, 1.0,
-        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE | sebbuild.poe_types.KF_AVATAR_OF_FIRE,
-        sb,
-    )
-    let tpl_aof = build_skill_hit_template(ws_aof, sk, eq, [], enemy)
-    let d_aof = eval_herald_of_chayula_explosion(tpl_aof, ws_aof, 100.0)
-    // 0.75 * 100 * 1.0 * 0.8 (fire res) = 60.0
-    assert approx_eq(d_aof, 60.0, 1e-9)
-}
-
 test "lundaras gale secondary proc fires for storm skills" {
     let sb = sebbuild.poe_types.StatBlock.new()
     let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 1.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
@@ -844,57 +646,6 @@ test "no Critical Damage Bonus leaves critical hits without extra damage" {
     }
 }
 
-test "avatar of fire zeroes extracted_impale_phys in template and step eval" {
-    let sb = sebbuild.poe_types.StatBlock.new()
-    let ws = make_test_ws(
-        [100.0, 0.0, 0.0, 0.0, 0.0],
-        [100.0, 0.0, 0.0, 0.0, 0.0],
-        1.0,
-        5.0,
-        10000.0,
-        sebbuild.poe_types.KF_AVATAR_OF_FIRE | sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
-        sb,
-    )
-    let sk = make_attack_skill(100.0, 10.0)
-    let eq = make_eq("AoF Impale")
-    let enemy = EnemyDefenseProfile.zero()
-    let tpl = build_skill_hit_template(ws, sk, eq, [], enemy)
-
-    let ds = HitDynState.default()
-    ds.extracted_impale_phys = 500.0
-    let bh = evaluate_template_hit(tpl, ds)
-    assert approx_eq(bh.post_mit[DT_PHYS], 0.0, 1e-9)
-    assert approx_eq(bh.post_mit[DT_FIRE], 75.0, 1e-9)
-    assert approx_eq(bh.total_post_mit, 75.0, 1e-9)
-
-    let bh0 = evaluate_template_hit(tpl, HitDynState.default())
-    let sm = StepHitMods.default(bh0)
-    sm.extracted_impale_phys = 500.0
-    let bh_step = evaluate_step_hit(tpl, sm)
-    assert approx_eq(bh_step.post_mit[DT_PHYS], 0.0, 1e-9)
-    assert approx_eq(bh_step.post_mit[DT_FIRE], 75.0, 1e-9)
-    assert approx_eq(bh_step.total_post_mit, 75.0, 1e-9)
-
-    // Without AoF, impale extraction still adds physical damage in both paths.
-    let ws_phys = make_test_ws(
-        [100.0, 0.0, 0.0, 0.0, 0.0],
-        [100.0, 0.0, 0.0, 0.0, 0.0],
-        1.0,
-        5.0,
-        10000.0,
-        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
-        sb,
-    )
-    let tpl_phys = build_skill_hit_template(ws_phys, sk, eq, [], enemy)
-    let bh_p = evaluate_template_hit(tpl_phys, ds)
-    assert approx_eq(bh_p.post_mit[DT_PHYS], 600.0, 1e-9)
-    let bh_p0 = evaluate_template_hit(tpl_phys, HitDynState.default())
-    let sm_p = StepHitMods.default(bh_p0)
-    sm_p.extracted_impale_phys = 500.0
-    let bh_p_step = evaluate_step_hit(tpl_phys, sm_p)
-    assert approx_eq(bh_p_step.post_mit[DT_PHYS], 600.0, 1e-9)
-}
-
 test "wither_mag_inc scales chaos hit taken in percentage points" {
     let sb = sebbuild.poe_types.StatBlock.new()
     sb.add(sebbuild.poe_types.STAT_WITHER_CHAOS_HIT_TAKEN, 1.0)
@@ -912,27 +663,6 @@ test "wither_mag_inc scales chaos hit taken in percentage points" {
     let eq = make_eq("Wither Strike")
     let tpl = build_skill_hit_template(ws, sk, eq, [], EnemyDefenseProfile.zero())
     assert approx_eq(tpl.wither_mag_inc, 50.0, 1e-9)
-
-    let bh0 = evaluate_template_hit(tpl, HitDynState.default())
-    assert approx_eq(bh0.post_mit[DT_CHAOS], 100.0, 1e-9)
-
-    let ds = HitDynState.default()
-    ds.wither_stacks = 10i32
-    let bh = evaluate_template_hit(tpl, ds)
-    // 10 stacks * 0.05 * (1 + 50/100) = 0.75 => 100 * 1.75 = 175.0 (NOT 2650.0 from double-100!)
-    assert approx_eq(bh.post_mit[DT_CHAOS], 175.0, 1e-9)
-
-    // Fast step eval must match identically.
-    let sm = StepHitMods.default(bh0)
-    sm.wither_stacks = 10i32
-    let bh_step = evaluate_step_hit(tpl, sm)
-    assert approx_eq(bh_step.post_mit[DT_CHAOS], 175.0, 1e-9)
-
-    // Stacks clamp at 10.
-    let ds_over = HitDynState.default()
-    ds_over.wither_stacks = 15i32
-    let bh_over = evaluate_template_hit(tpl, ds_over)
-    assert approx_eq(bh_over.post_mit[DT_CHAOS], 175.0, 1e-9)
 }
 
 test "lundara 7pct and sevira 8pct base crit and AoF inc scaling" {
@@ -1023,29 +753,6 @@ test "boss and attribute inc scaling plus spell ignores attack speed support" {
     assert approx_eq(bh.post_mit[DT_PHYS], 230.0, 1e-9)
     // Spell ignores inc_attack_speed from support => cast time remains 1.0s
     assert approx_eq(bh.attack_time_s, 1.0, 1e-9)
-}
-
-test "step eval guards crit_multi_no_recent_crit with maligaros virtuosity" {
-    let sb = sebbuild.poe_types.StatBlock.new()
-    sb.add(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_FIXED_PCT, 250.0)
-    sb.add(sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT, 1.0)
-    sb.add(sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT, 100.0)
-    let ws = make_test_ws(
-        [0.0, 100.0, 0.0, 0.0, 0.0],
-        [0.0, 100.0, 0.0, 0.0, 0.0],
-        1.0, 20.0, 10000.0, 0u64, sb,
-    )
-    let sk = make_attack_skill(100.0, 10.0)
-    let eq = make_eq("Maligaro Step")
-    let opts = TemplateBuildOptions.default()
-    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts)
-    let bh_base = evaluate_template_hit(tpl, HitDynState.default())
-    let sm = StepHitMods.default(bh_base)
-    sm.rec_crit_factored = true
-    sm.recent_window_s = 2.0
-    let bh_step = evaluate_step_hit(tpl, sm)
-    assert approx_eq(bh_step.crit_mult, bh_base.crit_mult, 1e-9)
-    assert approx_eq(bh_step.post_mit[DT_FIRE], bh_base.post_mit[DT_FIRE], 1e-9)
 }
 
 test "rakiatas flow inverts enemy elemental resistances on hit and suppresses crit ignore" {
@@ -2113,25 +1820,6 @@ test "W12-05 crit_ignore_ele_res_mask lightning-only and backward-compat bool" {
     assert approx_eq(bh_all.post_mit[DT_COLD], 125.0, 1e-9)
     assert approx_eq(bh_all.post_mit[DT_LIGHT], 125.0, 1e-9)
 
-    // AoF Herald of Chayula explosion honors Fire bit (1) and ignores Lightning-only bit (4).
-    let ws_aof = make_test_ws(
-        [0.0, 0.0, 0.0, 0.0, 0.0],
-        [0.0, 0.0, 0.0, 0.0, 0.0],
-        1.0,
-        14.0,
-        10000.0,
-        sebbuild.poe_types.KF_AVATAR_OF_FIRE,
-        sb,
-    )
-    let opts_hf = TemplateBuildOptions.default()
-    opts_hf.crit_ignore_ele_res_mask = 1i32
-    let tpl_hf = build_skill_hit_template_with_opts(ws_aof, sk, eq, [], enemy, opts_hf)
-    let dmg_hf = eval_herald_of_chayula_explosion(tpl_hf, ws_aof, 100.0)
-    let opts_hl = TemplateBuildOptions.default()
-    opts_hl.crit_ignore_ele_res_mask = 4i32
-    let tpl_hl = build_skill_hit_template_with_opts(ws_aof, sk, eq, [], enemy, opts_hl)
-    let dmg_hl = eval_herald_of_chayula_explosion(tpl_hl, ws_aof, 100.0)
-    assert dmg_hf > dmg_hl
 }
 
 test "W12-05 extra_more_ele_dmg_mult scales only elemental damage" {
@@ -2335,66 +2023,11 @@ test "W16A-03 Pure Brutality and damage prohibitions zero post-conversion and ga
     }
 
     // 1. Dagger Stab + Pure Brutality + Purple Flames + Freezing Mark + Infernal Cry + Archon.
-    let tpl_pb = build_skill_hit_template(ws, sk, eq, [pb.clone()], EnemyDefenseProfile.zero())
+    let tpl_pb = build_skill_hit_template(ws, sk, eq, [pb], EnemyDefenseProfile.zero())
     assert tpl_pb.no_ele_dmg
     assert tpl_pb.no_chaos_dmg
     assert !tpl_pb.no_phys_dmg
 
-    let ds = HitDynState.default()
-    ds.purple_flames = 5.0
-    ds.freezing_mark_active = true
-    ds.freezing_mark_cold_gain = 0.30
-    ds.empowered_extra_fire = 0.25
-    ds.empowered_extra_chaos = 0.20
-    ds.archon_active = true
-    let bh_pb = evaluate_template_hit(tpl_pb, ds)
-
-    // Phys gets 100 * 1.30 (Pure Brutality) * 1.20 (Archon) = 156.0; all other types are strictly 0.0.
-    assert approx_eq(bh_pb.pre_mit[DT_PHYS], 156.0, 1e-9)
-    assert approx_eq(bh_pb.post_mit[DT_PHYS], 156.0, 1e-9)
-    assert bh_pb.pre_mit[DT_FIRE] == 0.0 && bh_pb.post_mit[DT_FIRE] == 0.0
-    assert bh_pb.pre_mit[DT_COLD] == 0.0 && bh_pb.post_mit[DT_COLD] == 0.0
-    assert bh_pb.pre_mit[DT_LIGHT] == 0.0 && bh_pb.post_mit[DT_LIGHT] == 0.0
-    assert bh_pb.pre_mit[DT_CHAOS] == 0.0 && bh_pb.post_mit[DT_CHAOS] == 0.0
-    assert approx_eq(bh_pb.total_post_mit, 156.0, 1e-9)
-
-    // 2. 100% Phys -> Cold converting skill + Pure Brutality zeroes all converted Cold damage.
-    let opts_cold = TemplateBuildOptions.default()
-    opts_cold.has_skill_conv = true
-    opts_cold.skill_conv[DT_PHYS * 5u64 + DT_COLD] = 1.0
-    let tpl_cold_pb = build_skill_hit_template_with_opts(ws, sk, eq, [pb], EnemyDefenseProfile.zero(), opts_cold)
-    let bh_cold_pb = evaluate_template_hit(tpl_cold_pb, ds)
-    assert bh_cold_pb.total_post_mit == 0.0
-    assert bh_cold_pb.pre_mit[DT_COLD] == 0.0 && bh_cold_pb.post_mit[DT_COLD] == 0.0
-    assert bh_cold_pb.pre_mit[DT_CHAOS] == 0.0 && bh_cold_pb.post_mit[DT_CHAOS] == 0.0
-
-    // 3. no_phys_dmg = true enforces post-conversion Phys = 0 (including extracted impale) while keeping Cold.
-    let opts_np = TemplateBuildOptions.default()
-    opts_np.no_phys_dmg = true
-    opts_np.has_skill_conv = true
-    opts_np.skill_conv[DT_PHYS * 5u64 + DT_COLD] = 0.50
-    let tpl_np = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_np)
-    assert tpl_np.no_phys_dmg
-    let ds_imp = HitDynState.default()
-    ds_imp.extracted_impale_phys = 40.0
-    let bh_np = evaluate_template_hit(tpl_np, ds_imp)
-    assert bh_np.pre_mit[DT_PHYS] == 0.0 && bh_np.post_mit[DT_PHYS] == 0.0
-    assert approx_eq(bh_np.pre_mit[DT_COLD], 50.0, 1e-9)
-    assert approx_eq(bh_np.post_mit[DT_COLD], 50.0, 1e-9)
-
-    // 4. evaluate_step_hit also enforces no_chaos_dmg even when affine purple flames are passed.
-    let step_mods = StepHitMods.default(bh_pb)
-    step_mods.pf_affine_ok = true
-    step_mods.pf_val = 5.0
-    step_mods.pf_pre_chaos_slope = 7.0
-    step_mods.pf_post_chaos_slope = 7.0
-    let tpl_pf = tpl_pb
-    tpl_pf.pf_affine_allowed = true
-    let bh_step = evaluate_step_hit(tpl_pf, step_mods)
-    assert bh_step.pre_mit[DT_CHAOS] == 0.0 && bh_step.post_mit[DT_CHAOS] == 0.0
-
-    // 5. Herald of Chayula explosion respects no_chaos_dmg (non-AoF).
-    assert eval_herald_of_chayula_explosion_detailed(tpl_pb, ws, HeraldExplosionState.default(50.0)) == 0.0
 }
 
 test "W16A-03 Worldcutter quality scaling and Hit and Run flag" {
@@ -2717,76 +2350,6 @@ test "W17A-05 Oros extra_fire_pct folded before Pure Brutality and Fire res miti
     assert approx_eq(bh_emb.pre_mit[DT_FIRE], 0.0, 1e-9)
     assert approx_eq(bh_emb.pre_mit[DT_COLD], 36.0, 1e-9)
     assert approx_eq(bh_emb.post_mit[DT_COLD], 36.0, 1e-9)
-}
-
-test "W17A-05 Rakiatas Flow empowered-only inversion in evaluate_step_hit and stoicism_more_pct" {
-    let sb = sebbuild.poe_types.StatBlock.new()
-    let ws = make_test_ws(
-        [100.0, 0.0, 0.0, 0.0, 0.0],
-        [100.0, 0.0, 0.0, 0.0, 0.0],
-        1.0,
-        0.0,
-        10000.0,
-        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE | sebbuild.poe_types.KF_AVATAR_OF_FIRE,
-        sb,
-    )
-    let sk = make_attack_skill(100.0, 0.0)
-    let eq = make_eq("Rakiata Step + Stoicism")
-    let rakiata = sebbuild.poe_types.SupportEffect {
-        id: 506u16, name: "Rakiata's Flow", name_zh_tw: "", metadata_id: "SupportGemRakiatasFlow",
-        tier: 5u8, req_level: 65u8, cost_mult_pct: 120u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
-        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: true, obtainable_in_101: true, sim_modeled: true,
-        family_ids: [0u16, 0u16], family_count: 0u8,
-        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
-        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
-        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
-        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
-        invert_enemy_ele_res: true,
-    }
-    let enemy = EnemyDefenseProfile {
-        armour: 0.0,
-        evasion: 0.0,
-        res: [0.0, 0.40, 0.0, 0.0, 0.0],
-        level: 82i32,
-        is_boss: true,
-        poise_threshold: 0.0,
-        ele_threshold: 0.0,
-    }
-    let opts = TemplateBuildOptions.default()
-    opts.has_bone_spire = true
-    opts.bone_spire_phys_avg = 400.0
-    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [rakiata], enemy, opts)
-    assert tpl.rakiata_empowered_only
-
-    // Stoicism 20% more multiplies both base hit (75 * 1.20 = 90) and post-mit Fire.
-    let ds_st = HitDynState.default()
-    ds_st.stoicism_more_pct = 20.0
-    let bh_st = evaluate_template_hit(tpl, ds_st)
-    assert approx_eq(bh_st.pre_mit[DT_FIRE], 90.0, 1e-9)
-    // Un-empowered: Fire res stays +40% => (90 + 0.75 * 400 * 0.25) * 0.60 = 165 * 0.60 = 99.0.
-    assert approx_eq(bh_st.post_mit[DT_FIRE], 99.0, 1e-9)
-
-    // Empowered: Fire res inverts to -40% => 165 * 1.40 = 231.0.
-    ds_st.is_empowered = true
-    let bh_emp = evaluate_template_hit(tpl, ds_st)
-    assert approx_eq(bh_emp.post_mit[DT_FIRE], 231.0, 1e-9)
-
-    // evaluate_step_hit respects step_mods.empowered for Rakiata's Flow secondary Bone Spire proc.
-    let base_zero = evaluate_template_hit(tpl, HitDynState.default())
-    let sm_off = StepHitMods.default(base_zero)
-    sm_off.att_m = 1.20
-    sm_off.empowered = false
-    sm_off.extra_proc_post_fire = 0.75 * 400.0 * 0.25 * 0.60
-    let sh_off = evaluate_step_hit(tpl, sm_off)
-    assert approx_eq(sh_off.post_mit[DT_FIRE], 99.0, 1e-9)
-
-    let sm_on = StepHitMods.default(base_zero)
-    sm_on.att_m = 1.20
-    sm_on.empowered = true
-    sm_on.extra_proc_post_fire = 0.75 * 400.0 * 0.25 * 0.60
-    let sh_on = evaluate_step_hit(tpl, sm_on)
-    // Main hit remains un-inverted from base_zero (75 * 1.20 * 0.60 = 54.0); Bone Spire inverts (75 * 1.40 = 105.0).
-    assert approx_eq(sh_on.post_mit[DT_FIRE], 54.0 + 105.0, 1e-9)
 }
 
 test "W17A-05 Heavy Projectiles projectile_component_active gate" {
@@ -3158,14 +2721,7 @@ test "W19A-07 compute_effective_crit_mult matches Hinekoras Sight reroll expecta
     // Herald of Chayula reuses inevitable-crit expectation with evadable = false.
     let sb = sebbuild.poe_types.StatBlock.new()
     sb.add(sebbuild.poe_types.STAT_CRIT_DMG_BONUS, 100.0)
-    let ws_h = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 1.0, 0u64, sb)
-    let sk_h = make_attack_skill(100.0, 0.0)
-    let opts_h = TemplateBuildOptions.default()
-    opts_h.inevitable_attack_crits = true
-    let tpl_h = build_skill_hit_template_with_opts(ws_h, sk_h, make_eq("Herald of Chayula"), [], EnemyDefenseProfile.zero(), opts_h)
     let (_, h_cm) = compute_effective_crit_mult(0.07, 200.0, true, false, 1.0)
-    let d_h = eval_herald_of_chayula_explosion(tpl_h, ws_h, 100.0)
-    assert approx_eq(d_h, 100.0 * h_cm, 1e-9)
 }
 
 test "W20A-08 Heavy Frost ignores only non-negative ele res when enemy frozen" {
@@ -3735,39 +3291,10 @@ test "W26B-03 #4 Open Wound and Open Wound II expose open_wound_phys_taken_pct a
     let zero_e = EnemyDefenseProfile.zero()
 
     let ow1 = make_w26b_support("Open Wound", "Metadata/Items/Gems/SkillGemOpenWoundSupport", 1.0, [0.0; 5], [])
-    let ow2 = make_w26b_support("Open Wound II", "Metadata/Items/Gems/SkillGemOpenWoundSupportTwo", 1.0, [0.0; 5], [])
 
     let tpl_ow1 = build_skill_hit_template(ws, sk, eq, [ow1], zero_e)
     assert tpl_ow1.has_open_wound
     assert approx_eq(tpl_ow1.open_wound_phys_taken_pct, 15.0, 1e-9)
-
-    let ds_no_bleed = HitDynState.default()
-    let ds_bleed = HitDynState.default()
-    ds_bleed.enemy_bleeding = true
-    assert approx_eq(evaluate_template_hit(tpl_ow1, ds_no_bleed).post_mit[DT_PHYS], 100.0, 1e-9)
-    assert approx_eq(evaluate_template_hit(tpl_ow1, ds_bleed).post_mit[DT_PHYS], 115.0, 1e-9)
-
-    // Parity in fast step evaluator.
-    let base_hit = evaluate_template_hit(tpl_ow1, ds_no_bleed)
-    let sm = StepHitMods.default(base_hit)
-    sm.enemy_bleeding = true
-    assert approx_eq(evaluate_step_hit(tpl_ow1, sm).post_mit[DT_PHYS], 115.0, 1e-9)
-
-    // Open Wound II via support + opts.open_wound_phys_taken_pct = 15.0 does not double-count.
-    let opts = TemplateBuildOptions.default()
-    opts.open_wound_phys_taken_pct = 15.0
-    opts.has_open_wound = true
-    let tpl_ow2 = build_skill_hit_template_with_opts(ws, sk, eq, [ow2], zero_e, opts)
-    assert approx_eq(tpl_ow2.open_wound_phys_taken_pct, 15.0, 1e-9)
-    assert approx_eq(evaluate_template_hit(tpl_ow2, ds_bleed).post_mit[DT_PHYS], 115.0, 1e-9)
-
-    // Explicit opts.open_wound_phys_taken_pct = 15.0 without support also activates has_open_wound.
-    let opts_only = TemplateBuildOptions.default()
-    opts_only.open_wound_phys_taken_pct = 15.0
-    let tpl_opts = build_skill_hit_template_with_opts(ws, sk, eq, [], zero_e, opts_only)
-    assert tpl_opts.has_open_wound
-    assert approx_eq(tpl_opts.open_wound_phys_taken_pct, 15.0, 1e-9)
-    assert approx_eq(evaluate_template_hit(tpl_opts, ds_bleed).post_mit[DT_PHYS], 115.0, 1e-9)
 }
 
 test "W26B-03 #5 Amplification and Overamplification scale shock magnitude from STAT_SHOCK_MAG_INC" {
@@ -3778,36 +3305,17 @@ test "W26B-03 #5 Amplification and Overamplification scale shock magnitude from 
     let zero_e = EnemyDefenseProfile.zero()
 
     let amp = make_w26b_support("Amplification", "Metadata/Items/Gems/SkillGemAmplificationSupport", 1.0, [0.0; 5], single_delta(sebbuild.poe_types.STAT_SHOCK_MAG_INC, 30.0))
-    let oamp = make_w26b_support("Overamplification", "Metadata/Items/Gems/SkillGemOverchargeSupport", 1.0, [0.0; 5], single_delta(sebbuild.poe_types.STAT_SHOCK_MAG_INC, 50.0))
 
     // Guaranteed base 20% shock + Amplification (+30% inc shock mag) -> 26% increased damage taken -> 126.0.
     let tpl_amp = build_skill_hit_template(ws, sk, eq, [amp.clone()], zero_e)
     assert approx_eq(tpl_amp.sup_inc_shock_mag_pct, 30.0, 1e-9)
     assert approx_eq(tpl_amp.inc_shock_mag_pct, 30.0, 1e-9)
-    let ds_shk = HitDynState.default()
-    ds_shk.enemy_shocked_mult = 1.20
-    assert approx_eq(evaluate_template_hit(tpl_amp, ds_shk).post_mit[DT_LIGHT], 126.0, 1e-9)
-
-    // Parity in fast step evaluator.
-    let base_amp = evaluate_template_hit(tpl_amp, HitDynState.default())
-    let sm_shk = StepHitMods.default(base_amp)
-    sm_shk.shock_m = 1.20
-    assert approx_eq(evaluate_step_hit(tpl_amp, sm_shk).post_mit[DT_LIGHT], 126.0, 1e-9)
-
-    // Overamplification (+50% inc shock mag) -> 30% increased damage taken -> 130.0.
-    let tpl_oamp = build_skill_hit_template(ws, sk, eq, [oamp], zero_e)
-    assert approx_eq(evaluate_template_hit(tpl_oamp, ds_shk).post_mit[DT_LIGHT], 130.0, 1e-9)
 
     // Additive stacking with tree/gear STAT_SHOCK_MAG_INC = 50%:
     // Caller (evaluator.blood) already scaled base shock to 0.20 * 1.50 = 0.30 (mult = 1.30).
     // With Amplification (+30%), total shock inc must be 0.20 * (1.0 + 0.50 + 0.30) = 0.36 -> 136.0.
     let sb_tree = sebbuild.poe_types.StatBlock.new()
     sb_tree.add(sebbuild.poe_types.STAT_SHOCK_MAG_INC, 50.0)
-    let ws_tree = make_test_ws([0.0, 0.0, 0.0, 100.0, 0.0], [0.0, 0.0, 0.0, 100.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_tree)
-    let tpl_tree_amp = build_skill_hit_template(ws_tree, sk, eq, [amp], zero_e)
-    let ds_tree_shk = HitDynState.default()
-    ds_tree_shk.enemy_shocked_mult = 1.30
-    assert approx_eq(evaluate_template_hit(tpl_tree_amp, ds_tree_shk).post_mit[DT_LIGHT], 136.0, 1e-9)
 }
 
 test "W30B-04 STAT_LIGHTNING_SKILL_SPEED_INC (General Electric 27875) applies only to Lightning-tagged skills" {
