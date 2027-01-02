@@ -1766,7 +1766,8 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
             }
         }
     }
-    assert names == 487i32 && available + blocked + unpriced == names && cards == 16i32
+    // 9 Spirits of Rite of Passage and 5 Curses of Cursecarver, besides the 16 cards of the data.
+    assert names == 487i32 && available + blocked + unpriced == names && cards == 30i32
 
     let act = make_stage(1i32, "Act 1", .Campaign, 10i32, 15i32, .Some(0.25))
     let gloves = search_unique_items(cat, db, udb, spec, act, .Gloves, false, false, 1i32, "Caged Mammoth")

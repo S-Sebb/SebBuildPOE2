@@ -375,3 +375,20 @@ test "W8-19: Blood Price Priority-1 1.0.0 stats and UFLAG_CI_FATAL" {
     }
 }
 
+
+test "A unique with a placeholder line is offered once for each line of its pool" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        for (name, want) in [("Rite of Passage", "Possessed by Spirit Of The Owl"), ("Cursecarver", "Despair Skills")] {
+            let .Some(e) = db.get_entry_view(db.get_id(name) ?? 65535u16) else { assert false; return }
+            let found = false
+            for card in e.cards {
+                for l in card.explicits {
+                    assert !l.contains("[")
+                    if l.contains(want) { found = true }
+                }
+            }
+            assert found
+        }
+    }
+}

@@ -396,6 +396,31 @@ fn read_cards(mut c: std.json.Cursor) -> Vec<UniqueCard> fails { std.json.Bad } 
     cards
 }
 
+// A line with a placeholder, like "+4 to Level of [Random Curse] Skills", drops as one of the
+// lines of the item's pool, so each of them is an item of its own.
+fn placeholder_cards(implicits: [str], explicits: [str], pool: [str]) -> Vec<UniqueCard> {
+    let out = Vec.new<UniqueCard>()
+    for i in 0u64..explicits.len() {
+        let line = explicits[i]
+        let open = line.find("[") ?? line.len()
+        let close = line.find("]") ?? 0u64
+        if close < open { continue }
+        let head = line[0u64..open]
+        let tail = line[close + 1u64..line.len()]
+        if head.trim().is_empty() && tail.trim().is_empty() { continue }
+        for option in pool {
+            if option.len() <= head.len() + tail.len() || !option.starts_with(head) || !option.ends_with(tail) { continue }
+            let lines = Vec.new<str>()
+            for k in 0u64..explicits.len() { lines.push(if k == i { option.clone() } else { explicits[k].clone() }) }
+            let imps = Vec.new<str>()
+            for l in implicits { imps.push(l.clone()) }
+            out.push(UniqueCard { index: out.len().to_i32(), req_lv: 0i32, implicits: imps, explicits: lines })
+        }
+        if !out.is_empty() { break }
+    }
+    out
+}
+
 fn read_f64_array(mut c: std.json.Cursor) -> Vec<f64> fails { std.json.Bad } {
     let out = Vec.new<f64>()
     if c.kind()? != .Array {
@@ -577,6 +602,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                 let implicit_lines = Vec.new<str>()
                 let cards = Vec.new<UniqueCard>()
                 let explicit_lines = Vec.new<str>()
+                let random_pool = Vec.new<str>()
                 while obj.next_field()? is .Some(ef) {
                     let cv_ef = ef.value
                     if ef.key_eq("name_en") { name_en = read_json_str(mut cv_ef)? }
@@ -593,6 +619,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                     else if ef.key_eq("implicit_lines") { implicit_lines = read_str_array(mut cv_ef)? }
                     else if ef.key_eq("variant_cards") { cards = read_cards(mut cv_ef)? }
                     else if ef.key_eq("explicit_lines") { explicit_lines = read_str_array(mut cv_ef)? }
+                    else if ef.key_eq("random_mod_pool") { random_pool = read_str_array(mut cv_ef)? }
                     else if ef.key_eq("bespoke_spec") && cv_ef.kind()? == .Object && key_name == "Mageblood" {
                         let bs = cv_ef
                         while bs.next_field()? is .Some(bf) {
@@ -608,6 +635,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                     }
                 }
 
+                if cards.is_empty() { cards = placeholder_cards(implicit_lines.view_of(), explicit_lines.view_of(), random_pool.view_of()) }
                 let uid = db.entries.len().to_u16()
                 let flags = 0u32
                 let is_jewel = (item_class == "Jewels")
