@@ -14696,7 +14696,7 @@ priv fn optimize_stage_from_seed(
         total_evals += challenge_boss_attacks(world, spec, stage, cur_st, cur_res, opts.threads, mut package)
         let pairs_from = package.len()
         total_evals += challenge_permitted_pairs(world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cur_st,
-            arch, wstyle, t0, deadline_ms, mut package)
+            next_stage_alternatives(pool, cur_st, 2u64).view_of(), arch, wstyle, t0, deadline_ms, mut package)
         if !package.is_empty() {
             benchmark_finalists(world, spec, stage, prev_opt, bundle, package.view_of(), frontier,
                 opts.threads, mut cur_st, mut cur_res, mut pool)

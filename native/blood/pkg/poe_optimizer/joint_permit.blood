@@ -46,6 +46,30 @@ priv fn main_weapon_set(st: sebbuild.poe_types.BuildState) -> i32 {
     if second && sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Weapon2) is .Some(_) { 2i32 } else { 1i32 }
 }
 
+// The same build without the weapons nobody fights with. They cost as much as the pair would.
+// A set without weapons of its own uses those of the first.
+priv fn without_idle_set(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    let t = st.clone()
+    t.items = []
+    for it in st.items.view_of() {
+        let kept = it.clone()
+        match it.slot {
+            .Weapon1 | .Offhand1 => continue,
+            .Weapon2 => { kept.slot = .Weapon1 },
+            .Offhand2 => { kept.slot = .Offhand1 },
+            _ => {},
+        }
+        t.items.push(kept)
+    }
+    t
+}
+
+priv fn push_roots(st: sebbuild.poe_types.BuildState, mut roots: Vec<(sebbuild.poe_types.BuildState, i32)>) {
+    let set = main_weapon_set(st)
+    roots.push((st.clone(), set))
+    if set == 2i32 { roots.push((without_idle_set(st), 1i32)) }
+}
+
 priv fn pairs_permitted(st: sebbuild.poe_types.BuildState, set: i32) -> bool {
     (sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(st, st.items.view_of()) & (if set == 2i32 { 2u8 } else { 1u8 })) != 0u8
 }
@@ -345,7 +369,7 @@ fn fit_permitted_pairs(
     kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable, ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32,
     spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState,
-    arch: str, style: str, t0: StageTimer, deadline_ms: u64, mut done: Vec<PairTrial>,
+    others: [sebbuild.poe_types.BuildState], arch: str, style: str, t0: StageTimer, deadline_ms: u64, mut done: Vec<PairTrial>,
 ) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
     if stage.is_campaign() || !spec.dual_wield_allowed { return 0u64 }
     let possible = for cls in spec.allowed_weapon_classes.view_of() {
@@ -354,38 +378,45 @@ fn fit_permitted_pairs(
     if !possible { return 0u64 }
     let late = stage.tier == .Late || stage.tier == .Chase
     let clock = PairClock { work: WorkLimit.start(world, stage, if late { PAIR_WORK_MS } else { PAIR_WORK_EARLY_MS }), t0, deadline_ms }
-    let set = main_weapon_set(st)
+    // Other finished builds of the stage wear other gear. What one cannot afford next to a
+    // second weapon, such as its unique items, another never had.
+    let roots: Vec<(sebbuild.poe_types.BuildState, i32)> = []
+    push_roots(st, mut roots)
+    for root in others { push_roots(root, mut roots) }
+    let limit = if late { PAIR_WORK_MS } else { PAIR_WORK_EARLY_MS }
     let evals = 0u64
-    let jobs = Vec.new<PairJob>()
-    for host in with_pair_permission(world, bundle, spec, stage, st, set).view_of() {
-        if clock.over(world) { break }
-        let keep = Vec.new<i32>()
-        for n in host.shared_nodes.view_of() { if !st.shared_nodes.contains(n) { keep.push(n) } }
-        let pairs = permitted_pairs(world, spec, stage, host, set)
-        if pairs.is_empty() { continue }
-        let tried = pair_trials(world, spec, stage, pairs.view_of())
-        evals += tried.len()
-        for shield in [false, true] {
-            let kind = Vec.new<PairTrial>()
-            let off = if set == 2i32 { sebbuild.poe_types.ItemSlot.Offhand2 } else { sebbuild.poe_types.ItemSlot.Offhand1 }
-            for t in tried.view_of() {
-                let .Some(o) = sebbuild.poe_opt_repairs.get_item_clone(t.state.items.view_of(), off) else { continue }
-                if sebbuild.poe_items.is_weapon_class(pair_class(world, o)) != shield { kind.push(t.clone()) }
+    for (root, set) in roots.view_of() {
+        // Leave most of the allowance for polishing.
+        if clock.over(world) || timer_elapsed_ms(world, clock.work.timer) * 5u64 > limit * 2u64 { break }
+        let jobs = Vec.new<PairJob>()
+        for host in with_pair_permission(world, bundle, spec, stage, root, set).view_of() {
+            let keep = Vec.new<i32>()
+            for n in host.shared_nodes.view_of() { if !root.shared_nodes.contains(n) { keep.push(n) } }
+            let pairs = permitted_pairs(world, spec, stage, host, set)
+            if pairs.is_empty() { continue }
+            let tried = pair_trials(world, spec, stage, pairs.view_of())
+            evals += tried.len()
+            for shield in [false, true] {
+                let kind = Vec.new<PairTrial>()
+                let off = if set == 2i32 { sebbuild.poe_types.ItemSlot.Offhand2 } else { sebbuild.poe_types.ItemSlot.Offhand1 }
+                for t in tried.view_of() {
+                    let .Some(o) = sebbuild.poe_opt_repairs.get_item_clone(t.state.items.view_of(), off) else { continue }
+                    if sebbuild.poe_items.is_weapon_class(pair_class(world, o)) != shield { kind.push(t.clone()) }
+                }
+                for i in pair_leaders(world, spec, stage, kind.view_of()).view_of() { jobs.push(PairJob { state: kind[i].state.clone(), keep: keep.clone() }) }
             }
-            for i in pair_leaders(world, spec, stage, kind.view_of()).view_of() { jobs.push(PairJob { state: kind[i].state.clone(), keep: keep.clone() }) }
         }
-    }
-    if clock.over(world) { return evals }
-    let fits = meter_map<PairJob, (Option<PairTrial>, u64)>(world, stage, jobs.view_of(), |job| {
-        let t = job.state.clone()
-        let n = 0u64
-        if !pay_for_route(world, bundle, spec, stage, prev, job.keep.view_of(), mut t, mut n) { return (.None, n) }
-        let (fit, m) = repair_pair(world, bundle, kw, ci_incompat, ci_idx, spec, stage, prev, t, arch, style)
-        (.Some(fit), n + m)
-    })
-    for f in fits.view_of() {
-        evals += f.1
-        if f.0 is .Some(fit) { if wears_permitted_pair(world, fit.state, set) { done.push(fit.clone()) } }
+        let fits = meter_map<PairJob, (Option<PairTrial>, u64)>(world, stage, jobs.view_of(), |job| {
+            let t = job.state.clone()
+            let n = 0u64
+            if !pay_for_route(world, bundle, spec, stage, prev, job.keep.view_of(), mut t, mut n) { return (.None, n) }
+            let (fit, m) = repair_pair(world, bundle, kw, ci_incompat, ci_idx, spec, stage, prev, t, arch, style)
+            (.Some(fit), n + m)
+        })
+        for f in fits.view_of() {
+            evals += f.1
+            if f.0 is .Some(fit) { if wears_permitted_pair(world, fit.state, set) { done.push(fit.clone()) } }
+        }
     }
     rank_pairs(mut done)
     // The build they come from has been polished and they have not. Spend what is left of the
@@ -399,14 +430,13 @@ fn fit_permitted_pairs(
             if sebbuild.poe_opt_io.serialize_build_state_json(other.state) != sebbuild.poe_opt_io.serialize_build_state_json(fit.state) { starts.push(other) }
         }
     }
-    let limit = if late { PAIR_WORK_MS } else { PAIR_WORK_EARLY_MS }
     let ends = Vec.new<PairTrial>()
     for i in 0u64..starts.len() {
         if clock.over(world) { break }
         let used = timer_elapsed_ms(world, clock.work.timer)
         let until = used + (limit - std.num.min(limit, used)) / (starts.len() - i)
         let o = run_general_polish(world, spec, stage, prev, clock.work.timer, until, false, starts[i].state, starts[i].score,
-            { from, _base, trial, _r => wears_permitted_pair(world, trial, set) && (sebbuild.poe_sim.final_sustain_ok(world, spec, stage, trial) || !sebbuild.poe_sim.final_sustain_ok(world, spec, stage, from)) })
+            { from, _base, trial, _r => wears_permitted_pair(world, trial, main_weapon_set(trial)) && (sebbuild.poe_sim.final_sustain_ok(world, spec, stage, trial) || !sebbuild.poe_sim.final_sustain_ok(world, spec, stage, from)) })
         evals += o.evals
         if sebbuild.poe_sim.final_sustain_ok(world, spec, stage, o.state) { ends.push(PairTrial { state: o.state, score: o.score }) }
     }
@@ -429,10 +459,10 @@ fn challenge_permitted_pairs(
     kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable, ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32,
     spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     prev: Option<sebbuild.poe_types.UnifiedStageResult>, st: sebbuild.poe_types.BuildState,
-    arch: str, style: str, t0: StageTimer, deadline_ms: u64, mut out: Vec<sebbuild.poe_types.BuildState>,
+    others: [sebbuild.poe_types.BuildState], arch: str, style: str, t0: StageTimer, deadline_ms: u64, mut out: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
     let done = Vec.new<PairTrial>()
-    let evals = fit_permitted_pairs(world, bundle, kw, ci_incompat, ci_idx, spec, stage, prev, st, arch, style, t0, deadline_ms, mut done)
+    let evals = fit_permitted_pairs(world, bundle, kw, ci_incompat, ci_idx, spec, stage, prev, st, others, arch, style, t0, deadline_ms, mut done)
     let added = 0u64
     for fit in done.view_of() {
         if added >= PAIR_STATES { break }
