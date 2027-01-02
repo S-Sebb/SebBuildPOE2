@@ -4198,3 +4198,57 @@ test "W2B-R1 Bow Crossbow Grenade and Ranged Spear hit templates match GGPK scal
     assert approx_eq(h_ls.pre_mit[DT_LIGHT], 343.0 * 0.80, 1e-5)
     assert approx_eq(h_ls.attack_time_s, 1.0 / (1.5 * 0.60), 1e-6)
 }
+
+test "W2B-SP2 Chaos/Phys spell hits and Trap conversion hit templates" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 7.0, 10000.0, 0u64, sb)
+    let opts = TemplateBuildOptions.default()
+
+    // Chaos spell (Essence Drain Lv20): flat_damage_type = 4 (Chaos), 138-257 base hit.
+    let ed_sk = make_attack_skill(0.0, 0.0)
+    ed_sk.name = "Essence Drain"
+    ed_sk.is_attack = false
+    ed_sk.is_spell = true
+    ed_sk.flat_damage_type = DT_CHAOS
+    ed_sk.base_cast_time_s = 0.8
+    ed_sk.levels[0].flat_min = 138.0
+    ed_sk.levels[0].flat_max = 257.0
+    ed_sk.levels[0].crit_chance_pct = 7.0
+    let ed_tpl = build_skill_hit_template_with_opts(ws, ed_sk, make_eq("Essence Drain"), [], EnemyDefenseProfile.zero(), opts)
+    let ed_hit = evaluate_template_hit(ed_tpl, HitDynState.default())
+    assert ed_hit.pre_mit[DT_CHAOS] > 190.0 && ed_hit.pre_mit[DT_PHYS] == 0.0
+
+    // Phys Bone spell (Bone Cage Lv20): flat_damage_type = 0 (Phys), 347-521 base hit.
+    let bc_sk = make_attack_skill(0.0, 0.0)
+    bc_sk.name = "Bone Cage"
+    bc_sk.is_attack = false
+    bc_sk.is_spell = true
+    bc_sk.flat_damage_type = DT_PHYS
+    bc_sk.base_cast_time_s = 1.0
+    bc_sk.levels[0].flat_min = 347.0
+    bc_sk.levels[0].flat_max = 521.0
+    bc_sk.levels[0].crit_chance_pct = 15.0
+    let bc_tpl = build_skill_hit_template_with_opts(ws, bc_sk, make_eq("Bone Cage"), [], EnemyDefenseProfile.zero(), opts)
+    let bc_hit = evaluate_template_hit(bc_tpl, HitDynState.default())
+    assert bc_hit.pre_mit[DT_PHYS] > 430.0 && bc_hit.pre_mit[DT_CHAOS] == 0.0
+
+    // Fire Trap Lv20: 449% attack damage, 100% Phys -> Fire conversion.
+    let ft_sk = make_attack_skill(449.0, 0.0)
+    ft_sk.name = "Fire Trap"
+    let ft_opts = TemplateBuildOptions.default()
+    ft_opts.skill_conv_phys_fire = 1.0
+    let ft_tpl = build_skill_hit_template_with_opts(ws, ft_sk, make_eq("Fire Trap"), [], EnemyDefenseProfile.zero(), ft_opts)
+    let ft_hit = evaluate_template_hit(ft_tpl, HitDynState.default())
+    assert approx_eq(ft_hit.pre_mit[DT_FIRE], 449.0, 1e-6)
+    assert approx_eq(ft_hit.pre_mit[DT_PHYS], 0.0, 1e-6)
+
+    // Null Trap Lv20: 453% attack damage, 100% Phys -> Chaos conversion.
+    let nt_sk = make_attack_skill(453.0, 0.0)
+    nt_sk.name = "Null Trap"
+    let nt_opts = TemplateBuildOptions.default()
+    nt_opts.skill_conv_phys_chaos = 1.0
+    let nt_tpl = build_skill_hit_template_with_opts(ws, nt_sk, make_eq("Null Trap"), [], EnemyDefenseProfile.zero(), nt_opts)
+    let nt_hit = evaluate_template_hit(nt_tpl, HitDynState.default())
+    assert approx_eq(nt_hit.pre_mit[DT_CHAOS], 453.0, 1e-6)
+    assert approx_eq(nt_hit.pre_mit[DT_PHYS], 0.0, 1e-6)
+}

@@ -9646,3 +9646,27 @@ test "W2B-R1 poe_sim resolves Bow Crossbow Grenade and Spear skills with ranged 
         assert lr_ammo.rod_chains == 8i32 && std.f64.abs(lr_ammo.rod_duration_s - 20.0) < 1e-9
     }
 }
+
+test "W2B-SP2 evaluator wires SpellDotConfig for Essence Drain, Sigil of Power, and Traps" {
+    provide { std.sys.Host } {
+        let poe2db_dir = sebbuild.poe_gems.find_poe2db_dir()
+        let db = sebbuild.poe_gems.load_gem_db(poe2db_dir)?
+        let ed_id = sebbuild.poe_gems.get_skill_by_name(db, "Essence Drain") ?? 65535u16
+        assert ed_id != 65535u16
+        let ed20 = sebbuild.poe_gems.get_skill_level_row(db.skills[ed_id.to_u64()], 20i32) ?? db.skills[ed_id.to_u64()].levels[0]
+        let sd_ed = sebbuild.poe_sim_timeline.spell_dot_config_for_skill("Essence Drain", ed20.extra_val, 1.5)
+        assert sd_ed.dot_kind == sebbuild.poe_sim_timeline.DOT_KIND_CHAOS_ED
+        assert sd_ed.dot_is_chaos && sd_ed.dot_applies_decay
+        assert std.f64.abs(sd_ed.dot_base_dps - 27288.0 / 60.0) < 0.01
+
+        let sop_id = sebbuild.poe_gems.get_skill_by_name(db, "Sigil of Power") ?? 65535u16
+        assert sop_id != 65535u16
+        let sop20 = sebbuild.poe_gems.get_skill_level_row(db.skills[sop_id.to_u64()], 20i32) ?? db.skills[sop_id.to_u64()].levels[0]
+        assert std.f64.abs(sebbuild.poe_sim_timeline.sigil_of_power_mult(4i32, sop20.extra_val) - 1.56) < 1e-9
+
+        let ft_id = sebbuild.poe_gems.get_skill_by_name(db, "Fire Trap") ?? 65535u16
+        assert ft_id != 65535u16
+        let sd_ft = sebbuild.poe_sim_timeline.spell_dot_config_for_skill("Fire Trap", 150.0, 1.0)
+        assert sd_ft.is_trap
+    }
+}

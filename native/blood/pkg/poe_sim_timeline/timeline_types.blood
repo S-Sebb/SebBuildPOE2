@@ -1795,6 +1795,8 @@ pub struct TimelineConfig {
     pub pb_max_stored: f64 = 0.0,
     pub siphon_infusion_chance: f64 = 0.0,
     pub mace_cfg: MaceSlamConfig = MaceSlamConfig {},
+    /// Wave 2B SP2: non-ailment spell DoT, corpse detonation, utility buff & trap configuration.
+    pub spell_dot: SpellDotConfig = SpellDotConfig {},
 }
 
 @derive(Copy, Eq)
@@ -1820,6 +1822,8 @@ pub struct TimelineState {
     pub sample: SampleStart = SampleStart {},
     pub last_spin: SwingHit = SwingHit {},
     orbit: Orbit = Orbit {},
+    /// Wave 2B SP2: non-ailment spell DoT, Decay, Ritual, and Trap detonation state.
+    pub spell_dot_st: SpellDotState = SpellDotState {},
     walk_stop_m: f64 = 0.0,         // walk this near instead of into the main attack's reach
     between_packs_m: f64 = 0.0,     // the way covered from pack to pack
     pub shrouded_pack: i32 = 0i32, // the pack whose approach already had its chance to use Shroud

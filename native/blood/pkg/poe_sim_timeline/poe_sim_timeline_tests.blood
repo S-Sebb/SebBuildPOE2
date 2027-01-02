@@ -9536,3 +9536,80 @@ test "W2B-M2: martial_attacks swing geometry and mechanics for all 41 skills" {
     assert spear_blood_hunt_explosion_bonus(false, 100.0, 50.0) == 0.0
     assert std.f64.abs(spear_blood_hunt_explosion_bonus(true, 100.0, 50.0) - 25.0) < 1e-9
 }
+
+test "W2B-SP2 non-ailment spell DoTs, Decay consumption, Corrupted Blood, Corpse Detonation, Utility buffs, and Traps" {
+    // 1. Essence Drain (Chaos DoT, 454.8/s, 4.0s, scales with Wither & Spell Damage)
+    let cfg_ed = make_base_cfg(.Boss, 4.0)
+    cfg_ed.spell_dot = spell_dot_config_for_skill("Essence Drain", 454.8, 1.5)
+    let st_ed = TimelineState.new(cfg_ed.clone())
+    apply_spell_dot_on_cast(cfg_ed, mut st_ed, 0.0, 200.0, 1.0, 1.0)
+    assert st_ed.spell_dot_st.decay_until > 3.9
+    let ed_acc = tick_spell_dots(cfg_ed, mut st_ed, 0.0, 4.0, 1.2)
+    assert std.f64.abs(ed_acc - 454.8 * 1.5 * 1.2 * 4.0) < 0.1
+    assert std.f64.abs(st_ed.total_non_ailment_dot_dmg - ed_acc) < 0.1
+
+    // 2. Soulrend consumes Decay for 10x base DoT burst
+    let cfg_sr = make_base_cfg(.Boss, 2.0)
+    cfg_sr.spell_dot = spell_dot_config_for_skill("Soulrend", 101.07, 1.0)
+    let st_sr_no = TimelineState.new(cfg_sr.clone())
+    apply_spell_dot_on_cast(cfg_sr, mut st_sr_no, 0.0, 70.0, 1.0, 1.0)
+    let sr_no = tick_spell_dots(cfg_sr, mut st_sr_no, 0.0, 0.8, 1.0)
+    let st_sr_dec = TimelineState.new(cfg_sr.clone())
+    st_sr_dec.spell_dot_st.decay_until = 5.0
+    apply_spell_dot_on_cast(cfg_sr, mut st_sr_dec, 0.0, 70.0, 1.0, 1.0)
+    assert st_sr_dec.spell_dot_st.decay_until < 0.0 // consumed
+    let sr_dec = tick_spell_dots(cfg_sr, mut st_sr_dec, 0.0, 0.8, 1.0)
+    assert std.f64.abs(sr_dec - sr_no * 10.0) < 0.1
+
+    // 3. Exsanguinate Corrupted Blood stacks up to 10 (200% of hit damage)
+    let cfg_ex = make_base_cfg(.Boss, 2.0)
+    cfg_ex.spell_dot = spell_dot_config_for_skill("Exsanguinate", 200.0, 1.0)
+    let st_ex = TimelineState.new(cfg_ex.clone())
+    for _ in 0i32..12i32 {
+        apply_spell_dot_on_cast(cfg_ex, mut st_ex, 0.0, 100.0, 1.0, 1.0)
+    }
+    assert st_ex.spell_dot_st.slots[0].stacks == 10i32
+    assert std.f64.abs(active_spell_dot_dps(st_ex, 0.5, 1.0) - 2000.0) < 0.1
+
+    // 4. Profane Ritual grants Power Charge count on cast & stacks up to 5
+    let cfg_pr = make_base_cfg(.Boss, 2.0)
+    cfg_pr.spell_dot = spell_dot_config_for_skill("Profane Ritual", 652.17, 1.0)
+    let st_pr = TimelineState.new(cfg_pr.clone())
+    apply_spell_dot_on_cast(cfg_pr, mut st_pr, 0.0, 0.0, 1.0, 1.0)
+    apply_spell_dot_on_cast(cfg_pr, mut st_pr, 0.1, 0.0, 1.0, 1.0)
+    assert st_pr.spell_dot_st.ritual_power_charges == 2i32
+    assert st_pr.spell_dot_st.slots[0].stacks == 2i32
+
+    // 5. Corpse Explosion (Detonate Dead 107‰) & Bloodmoon Crystals (90‰ remaining bleed)
+    let cfg_dd = make_base_cfg(.Boss, 2.0)
+    cfg_dd.spell_dot = spell_dot_config_for_skill("Detonate Dead", 107.0, 1.0)
+    let st_dd = TimelineState.new(cfg_dd.clone())
+    apply_spell_dot_on_cast(cfg_dd, mut st_dd, 0.0, 180.0, 1.0, 1.0)
+    assert std.f64.abs(st_dd.spell_dot_st.total_corpse_det_dmg - 1070.0) < 0.1
+
+    assert std.f64.abs(bloodmoon_crystals_dmg(10000.0, 90.0, 1.0) - 900.0) < 0.1
+
+    // 6. Traps: Freezing Trap (arming delay + 8 secondary explosions) & Poison Trap gas cloud
+    let cfg_fr = make_base_cfg(.Boss, 2.0)
+    cfg_fr.spell_dot = spell_dot_config_for_skill("Freezing Trap", 8.0, 1.0)
+    let st_fr = TimelineState.new(cfg_fr.clone())
+    apply_spell_dot_on_cast(cfg_fr, mut st_fr, 0.0, 100.0, 1.0, 1.0)
+    assert st_fr.spell_dot_st.total_trap_det_dmg == 0.0
+    let _ = tick_spell_dots(cfg_fr, mut st_fr, 0.0, 0.1, 1.0)
+    assert st_fr.spell_dot_st.total_trap_det_dmg == 0.0
+    let _ = tick_spell_dots(cfg_fr, mut st_fr, 0.1, 0.3, 1.0)
+    assert std.f64.abs(st_fr.spell_dot_st.total_trap_det_dmg - 100.0 * (1.0 + 8.0 * 0.35)) < 0.1
+
+    let cfg_pt = make_base_cfg(.Boss, 4.0)
+    cfg_pt.spell_dot = spell_dot_config_for_skill("Poison Trap", 8.0, 1.0)
+    cfg_pt.spell_dot.trap_gas_dot_dps = 250.0
+    let st_pt = TimelineState.new(cfg_pt.clone())
+    apply_spell_dot_on_cast(cfg_pt, mut st_pt, 0.0, 100.0, 1.0, 1.0)
+    let pt_dot = tick_spell_dots(cfg_pt, mut st_pt, 0.0, 2.0, 1.2)
+    assert std.f64.abs(pt_dot - 250.0 * 1.2 * 2.0) < 0.1
+
+    // 7. Utility buffs: Sigil of Power (max 4 stages) & Pinnacle of Power (15% per Power Charge)
+    assert std.f64.abs(sigil_of_power_mult(4i32, 14.0) - 1.56) < 1e-9
+    assert std.f64.abs(sigil_of_power_mult(9i32, 14.0) - 1.56) < 1e-9 // capped at 4
+    assert std.f64.abs(pinnacle_of_power_mult(3i32) - 1.45) < 1e-9
+}

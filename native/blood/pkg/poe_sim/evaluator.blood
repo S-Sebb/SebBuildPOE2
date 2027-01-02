@@ -9637,6 +9637,13 @@ priv fn run_template_timeline_impl(
         volley: volley,
         ranged_ammo: sebbuild.poe_sim_timeline.ranged_ammo_spec_for(sk_low, eff_gem_lv),
         spell_delivery: sebbuild.poe_sim_timeline.spell_delivery_for(sk_low, eff_gem_lv, eq_skill.quality + sup_meta.gem_quality_bonus, sebbuild.poe_sim_timeline.SpellDeliveryFlags { gemling_alt_quality: rflags.gemling_alt_quality }, 0.0, 0i32),
+        spell_dot: if !tpl.is_attack || sk_low.contains("trap") {
+            sebbuild.poe_sim_timeline.spell_dot_config_for_skill(
+                eq_skill.name,
+                tpl.row_extra_val,
+                (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_SPELL) / 100.0) * sup_meta.extra_more_dmg_mult,
+            )
+        } else { sebbuild.poe_sim_timeline.SpellDotConfig {} },
         orbit: if sk_low == "blade vortex" {
             sebbuild.poe_sim_timeline.orbit_skill(eff_gem_lv, std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64()), rflags.gemling_alt_quality)
         } else { sebbuild.poe_sim_timeline.OrbitSkill {} },

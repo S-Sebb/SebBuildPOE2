@@ -636,6 +636,7 @@ priv fn advance_idle_step(
             idle_non_ail_dmg = st.util.wc_blood_ground_dps * idle_wither_dot * dot_m * bg_dt
             st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + idle_non_ail_dmg
         }
+        idle_non_ail_dmg = idle_non_ail_dmg + tick_spell_dots(cfg, mut st, t, t_next, idle_wither_dot)
     }
     let idle_ss_dmg: f64 = 0.0
     if st.util.wc_sandstorm_hit_dmg > 0.0 && t < st.util.wc_sandstorm_until {
@@ -2782,6 +2783,10 @@ pub fn simulate_timeline_with_ctx<C>(
                 let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
                 let dot_m: f64 = if cfg.non_ailment_dot_mult > 0.0 { cfg.non_ailment_dot_mult } else { 1.0 }
                 st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.util.wc_blood_ground_dps * wither_dot_mult * dot_m * bg_dt
+            }
+            if spell_dot_has_activity(cfg.spell_dot) {
+                apply_spell_dot_on_cast(cfg, mut st, t, cycle_dmg, enemy_taken_mult, wither_dot_mult)
+                let _ = tick_spell_dots(cfg, mut st, t, t_next, wither_dot_mult)
             }
         }
 

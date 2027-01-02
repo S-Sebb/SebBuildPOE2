@@ -1,0 +1,470 @@
+// Wave 2B Shard W2B-SP2: Non-ailment Spell DoT, Corpse Detonation, Utility Buff & Trap timeline mechanics.
+// Grounded in Priority-1 PoE2 1.0.1 GGPK tables (PathOfBuilding-PoE2 v0.28):
+//   - Essence Drain (act_int.lua): 4.0s base duration, Chaos DoT, applies Decay, spell_damage_modifiers_apply_to_skill_dot.
+//   - Contagion (act_int.lua): 5.0s base duration, Chaos DoT, applies Decay, spell_damage_modifiers_apply_to_skill_dot.
+//   - Soulrend (act_int.lua): 0.8s base duration, Chaos DoT, consumes Decay for 10x base DoT.
+//   - Profane Ritual (act_int.lua): 2.0s base duration, Chaos DoT, max 5 rituals, grants Power Charge on completion.
+//   - Soul Extraction (act_int.lua): channelled Chaos DoT, consumes Decay for 10x base DoT.
+//   - Fungal Terrain (act_int.lua): 4.0s spore cloud Physical DoT, spell_damage_modifiers_apply_to_skill_dot.
+//   - Bitter Dead (other.lua): 10.0s rune Cold DoT, spell_damage_modifiers_apply_to_skill_dot.
+//   - Exsanguinate (act_int.lua): 1.0s Corrupted Blood Physical DoT (200% of hit damage), stacks up to 10.
+//   - Decompose / Detonate Dead / Detonate Living: monster-life permillage corpse explosion.
+//   - Bloodmoon Crystals (other.lua): permillage of remaining Bleed damage as Physical hit damage.
+//   - Traps (Fire, Freezing, Poison, Electrocution, Shrapnel, Cluster, Concussive, Null): arm delay + trigger + secondary explosions/gas cloud.
+//   - Utility buffs: Sigil of Power (max 4 stages), Pinnacle of Power (+15% more Ele per Power Charge), Mana Battery, Rite of Restoration.
+namespace sebbuild.poe_sim_timeline
+
+pub const DOT_KIND_NONE: u8 = 0u8
+pub const DOT_KIND_CHAOS_ED: u8 = 1u8
+pub const DOT_KIND_CHAOS_CONTAGION: u8 = 2u8
+pub const DOT_KIND_CHAOS_SOULREND: u8 = 3u8
+pub const DOT_KIND_CHAOS_PROFANE: u8 = 4u8
+pub const DOT_KIND_CHAOS_SOUL_EXTRACT: u8 = 5u8
+pub const DOT_KIND_PHYS_SPORE: u8 = 6u8
+pub const DOT_KIND_COLD_RUNE: u8 = 7u8
+pub const DOT_KIND_PHYS_CORRUPTED_BLOOD: u8 = 8u8
+
+@derive(Copy, Eq)
+pub struct SpellDotSlot {
+    pub kind: u8 = 0u8,
+    pub is_chaos: bool = false,
+    pub dps: f64 = 0.0,
+    pub expiry_t: f64 = -1.0,
+    pub stacks: i32 = 0i32,
+}
+
+@derive(Eq)
+pub struct SpellDotConfig {
+    pub dot_kind: u8 = 0u8,
+    pub dot_base_dps: f64 = 0.0,
+    pub dot_duration_s: f64 = 0.0,
+    pub dot_spell_dmg_mult: f64 = 1.0,
+    pub dot_is_chaos: bool = false,
+    pub dot_max_stacks: i32 = 1i32,
+    pub dot_applies_decay: bool = false,
+    pub dot_consumes_decay_mult: f64 = 0.0,
+    pub corrupted_blood_pct_of_hit: f64 = 0.0,
+    pub corpse_life_permillage: f64 = 0.0,
+    pub corpse_ref_life: f64 = 0.0,
+    pub corpse_is_chaos: bool = false,
+    pub bleed_detonate_permillage: f64 = 0.0,
+    pub is_trap: bool = false,
+    pub trap_arm_delay_s: f64 = 0.25,
+    pub trap_secondary_hits: i32 = 0i32,
+    pub trap_secondary_dmg_mult: f64 = 0.0,
+    pub trap_gas_dot_dps: f64 = 0.0,
+    pub trap_gas_duration_s: f64 = 0.0,
+    pub sigil_of_power_stages: i32 = 0i32,
+    pub sigil_of_power_pct_per_stage: f64 = 0.0,
+    pub pinnacle_power_charges: i32 = 0i32,
+    pub mana_battery_gain_light_pct: f64 = 0.0,
+    pub unleash_spell_seals: i32 = 0i32,
+}
+
+@derive(Eq)
+pub struct SpellDotState {
+    pub slots: [SpellDotSlot; 8] = [SpellDotSlot {}; 8],
+    pub decay_until: f64 = -1.0,
+    pub ritual_power_charges: i32 = 0i32,
+    pub trap_pending_t: [f64; 8] = [-1.0; 8],
+    pub trap_pending_dmg: [f64; 8] = [0.0; 8],
+    pub trap_pending_len: i32 = 0i32,
+    pub trap_gas_dps: f64 = 0.0,
+    pub trap_gas_until: f64 = -1.0,
+    pub total_corpse_det_dmg: f64 = 0.0,
+    pub total_trap_det_dmg: f64 = 0.0,
+    pub total_bleed_det_dmg: f64 = 0.0,
+}
+
+/// Sigil of Power spell damage more-multiplier: max 4 stages (act_int.lua `circle_of_power_max_stages = 4`).
+pub fn sigil_of_power_mult(stages: i32, pct_per_stage: f64) -> f64 {
+    let s = std.num.clamp(stages, 0i32, 4i32)
+    if s <= 0i32 || pct_per_stage <= 0.0 {
+        return 1.0
+    }
+    1.0 + s.to_f64() * (pct_per_stage / 100.0)
+}
+
+/// Pinnacle of Power elemental damage more-multiplier: 15% per Power Charge consumed (other.lua).
+pub fn pinnacle_of_power_mult(power_charges: i32) -> f64 {
+    if power_charges <= 0i32 {
+        return 1.0
+    }
+    1.0 + power_charges.to_f64() * 0.15
+}
+
+/// Corpse explosion base hit damage from monster max life and skill permillage (e.g. DD 107‰, DL 142‰, Decompose 100‰).
+pub fn corpse_explosion_dmg(corpse_life: f64, permillage: f64, taken_mult: f64) -> f64 {
+    if corpse_life <= 0.0 || permillage <= 0.0 {
+        return 0.0
+    }
+    corpse_life * (permillage / 1000.0) * std.f64.max(0.0, taken_mult)
+}
+
+/// Bloodmoon Crystals physical hit damage from remaining Bleed damage and permillage (other.lua: 90‰ at Lv20).
+pub fn bloodmoon_crystals_dmg(remaining_bleed_dmg: f64, permillage: f64, taken_mult: f64) -> f64 {
+    if remaining_bleed_dmg <= 0.0 || permillage <= 0.0 {
+        return 0.0
+    }
+    remaining_bleed_dmg * (permillage / 1000.0) * std.f64.max(0.0, taken_mult)
+}
+
+/// Build a canonical `SpellDotConfig` from a W2B-SP2 skill name and its Lv row `extra_val`.
+pub fn spell_dot_config_for_skill(name: str, extra_val: f64, spell_dmg_mult: f64) -> SpellDotConfig {
+    let nk = sebbuild.poe_types.norm_key(name)
+    let sd = if spell_dmg_mult > 0.0 { spell_dmg_mult } else { 1.0 }
+    if nk == "essence drain" {
+        SpellDotConfig {
+            dot_kind: DOT_KIND_CHAOS_ED,
+            dot_base_dps: extra_val,
+            dot_duration_s: 4.0,
+            dot_spell_dmg_mult: sd,
+            dot_is_chaos: true,
+            dot_max_stacks: 1i32,
+            dot_applies_decay: true,
+        }
+    } else if nk == "contagion" {
+        SpellDotConfig {
+            dot_kind: DOT_KIND_CHAOS_CONTAGION,
+            dot_base_dps: extra_val,
+            dot_duration_s: 5.0,
+            dot_spell_dmg_mult: sd,
+            dot_is_chaos: true,
+            dot_max_stacks: 1i32,
+            dot_applies_decay: true,
+        }
+    } else if nk == "soulrend" {
+        SpellDotConfig {
+            dot_kind: DOT_KIND_CHAOS_SOULREND,
+            dot_base_dps: extra_val,
+            dot_duration_s: 0.8,
+            dot_spell_dmg_mult: sd,
+            dot_is_chaos: true,
+            dot_max_stacks: 1i32,
+            dot_consumes_decay_mult: 10.0,
+        }
+    } else if nk == "profane ritual" {
+        SpellDotConfig {
+            dot_kind: DOT_KIND_CHAOS_PROFANE,
+            dot_base_dps: extra_val,
+            dot_duration_s: 2.0,
+            dot_spell_dmg_mult: sd,
+            dot_is_chaos: true,
+            dot_max_stacks: 5i32,
+            dot_applies_decay: true,
+        }
+    } else if nk == "soul extraction" {
+        SpellDotConfig {
+            dot_kind: DOT_KIND_CHAOS_SOUL_EXTRACT,
+            dot_base_dps: extra_val,
+            dot_duration_s: 1.0,
+            dot_spell_dmg_mult: sd,
+            dot_is_chaos: true,
+            dot_max_stacks: 1i32,
+            dot_consumes_decay_mult: 10.0,
+        }
+    } else if nk == "fungal terrain" {
+        SpellDotConfig {
+            dot_kind: DOT_KIND_PHYS_SPORE,
+            dot_base_dps: extra_val,
+            dot_duration_s: 4.0,
+            dot_spell_dmg_mult: sd,
+            dot_is_chaos: false,
+            dot_max_stacks: 1i32,
+        }
+    } else if nk == "bitter dead" {
+        SpellDotConfig {
+            dot_kind: DOT_KIND_COLD_RUNE,
+            dot_base_dps: extra_val,
+            dot_duration_s: 10.0,
+            dot_spell_dmg_mult: sd,
+            dot_is_chaos: false,
+            dot_max_stacks: 1i32,
+        }
+    } else if nk == "exsanguinate" {
+        SpellDotConfig {
+            dot_kind: DOT_KIND_PHYS_CORRUPTED_BLOOD,
+            dot_base_dps: 0.0,
+            dot_duration_s: 1.0,
+            dot_spell_dmg_mult: sd,
+            dot_is_chaos: false,
+            dot_max_stacks: 10i32,
+            corrupted_blood_pct_of_hit: if extra_val > 0.0 { extra_val } else { 200.0 },
+        }
+    } else if nk == "detonate dead" || nk == "detonate living" {
+        SpellDotConfig {
+            corpse_life_permillage: extra_val,
+            corpse_ref_life: 10000.0,
+            corpse_is_chaos: false,
+        }
+    } else if nk == "decompose" {
+        SpellDotConfig {
+            corpse_life_permillage: if extra_val > 0.0 { extra_val } else { 100.0 },
+            corpse_ref_life: 10000.0,
+            corpse_is_chaos: true,
+        }
+    } else if nk == "bloodmoon crystals" {
+        SpellDotConfig {
+            bleed_detonate_permillage: extra_val,
+        }
+    } else if nk == "freezing trap" {
+        SpellDotConfig {
+            is_trap: true,
+            trap_arm_delay_s: 0.25,
+            trap_secondary_hits: std.num.max(0i32, extra_val.to_i32()),
+            trap_secondary_dmg_mult: 0.35,
+        }
+    } else if nk == "cluster trap" {
+        SpellDotConfig {
+            is_trap: true,
+            trap_arm_delay_s: 0.25,
+            trap_secondary_hits: 15i32,
+            trap_secondary_dmg_mult: 0.20,
+        }
+    } else if nk == "poison trap" {
+        SpellDotConfig {
+            is_trap: true,
+            trap_arm_delay_s: 0.25,
+            trap_gas_duration_s: 8.0,
+        }
+    } else if nk == "fire trap" || nk == "electrocution trap" || nk == "shrapnel trap" || nk == "concussive trap" || nk == "null trap" {
+        SpellDotConfig {
+            is_trap: true,
+            trap_arm_delay_s: 0.25,
+        }
+    } else if nk == "sigil of power" {
+        SpellDotConfig {
+            sigil_of_power_stages: 4i32,
+            sigil_of_power_pct_per_stage: extra_val,
+        }
+    } else if nk == "pinnacle of power" {
+        SpellDotConfig {
+            pinnacle_power_charges: 3i32,
+        }
+    } else if nk == "mana battery" {
+        SpellDotConfig {
+            mana_battery_gain_light_pct: extra_val,
+        }
+    } else if nk == "unleash" {
+        SpellDotConfig {
+            unleash_spell_seals: 2i32,
+        }
+    } else {
+        SpellDotConfig {}
+    }
+}
+
+pub fn spell_dot_has_activity(sd: SpellDotConfig) -> bool {
+    sd.dot_kind != DOT_KIND_NONE
+        || sd.corpse_life_permillage > 0.0
+        || sd.bleed_detonate_permillage > 0.0
+        || sd.is_trap
+        || sd.trap_gas_dot_dps > 0.0
+}
+
+priv fn upsert_dot_slot(mut sds: SpellDotState, kind: u8, is_chaos: bool, dps: f64, expiry_t: f64, max_stacks: i32, additive_stack: bool) {
+    if kind == DOT_KIND_NONE || dps <= 0.0 {
+        return
+    }
+    let free_idx: i32 = -1i32
+    for i in 0i32..8i32 {
+        let u = i.to_u64()
+        if sds.slots[u].kind == kind {
+            if additive_stack {
+                let next_stacks = std.num.min(std.num.max(1i32, max_stacks), sds.slots[u].stacks + 1i32)
+                sds.slots[u].dps = if next_stacks == sds.slots[u].stacks {
+                    std.f64.max(sds.slots[u].dps, dps * next_stacks.to_f64())
+                } else {
+                    sds.slots[u].dps + dps
+                }
+                sds.slots[u].stacks = next_stacks
+            } else {
+                sds.slots[u].dps = std.f64.max(sds.slots[u].dps, dps)
+                sds.slots[u].stacks = 1i32
+            }
+            sds.slots[u].is_chaos = is_chaos
+            sds.slots[u].expiry_t = std.f64.max(sds.slots[u].expiry_t, expiry_t)
+            return
+        }
+        if free_idx < 0i32 && (sds.slots[u].kind == DOT_KIND_NONE || sds.slots[u].expiry_t <= 0.0) {
+            free_idx = i
+        }
+    }
+    if free_idx >= 0i32 {
+        let u = free_idx.to_u64()
+        sds.slots[u] = SpellDotSlot {
+            kind: kind,
+            is_chaos: is_chaos,
+            dps: dps,
+            expiry_t: expiry_t,
+            stacks: 1i32,
+        }
+    }
+}
+
+/// Apply non-ailment spell DoTs, Corpse/Bleed detonations, or queue a thrown Trap trigger at time `t`.
+pub fn apply_spell_dot_on_cast(
+    cfg: TimelineConfig,
+    mut st: TimelineState,
+    t: f64,
+    hit_dmg: f64,
+    enemy_taken_mult: f64,
+    wither_dot_mult: f64,
+) {
+    let sd = cfg.spell_dot
+    if !spell_dot_has_activity(sd) {
+        return
+    }
+    let eff_taken = std.f64.max(0.0, enemy_taken_mult)
+    // 1. Non-ailment Spell DoT application / Decay interaction
+    if sd.dot_kind != DOT_KIND_NONE && sd.dot_duration_s > 0.0 {
+        let mut_dps: f64 = if sd.dot_kind == DOT_KIND_PHYS_CORRUPTED_BLOOD {
+            std.f64.max(0.0, hit_dmg) * (sd.corrupted_blood_pct_of_hit / 100.0) * eff_taken
+        } else {
+            sd.dot_base_dps * sd.dot_spell_dmg_mult * eff_taken
+        }
+        if sd.dot_consumes_decay_mult > 1.0 && st.spell_dot_st.decay_until > t {
+            mut_dps = mut_dps * sd.dot_consumes_decay_mult
+            st.spell_dot_st.decay_until = -1.0
+        }
+        if sd.dot_applies_decay {
+            st.spell_dot_st.decay_until = std.f64.max(st.spell_dot_st.decay_until, t + sd.dot_duration_s)
+        }
+        if sd.dot_kind == DOT_KIND_CHAOS_PROFANE {
+            st.spell_dot_st.ritual_power_charges = st.spell_dot_st.ritual_power_charges + 1i32
+        }
+        let stacks_add = sd.dot_max_stacks > 1i32
+        upsert_dot_slot(
+            mut st.spell_dot_st,
+            sd.dot_kind,
+            sd.dot_is_chaos,
+            mut_dps,
+            t + sd.dot_duration_s,
+            sd.dot_max_stacks,
+            stacks_add,
+        )
+    }
+    // 2. Corpse Explosion (Detonate Dead, Detonate Living, Decompose)
+    if sd.corpse_life_permillage > 0.0 && sd.corpse_ref_life > 0.0 {
+        let c_mult = if sd.corpse_is_chaos { eff_taken * wither_dot_mult } else { eff_taken }
+        let ce = corpse_explosion_dmg(sd.corpse_ref_life, sd.corpse_life_permillage, c_mult)
+        st.spell_dot_st.total_corpse_det_dmg = st.spell_dot_st.total_corpse_det_dmg + ce
+        st.total_direct_dmg = st.total_direct_dmg + ce
+    }
+    // 3. Bleed-remaining detonation (Bloodmoon Crystals)
+    if sd.bleed_detonate_permillage > 0.0 && st.bleed_until > t {
+        let rem_s = std.f64.max(0.0, st.bleed_until - t)
+        let rem_bleed_dmg = st.mob_bl * rem_s
+        let bd = bloodmoon_crystals_dmg(rem_bleed_dmg, sd.bleed_detonate_permillage, eff_taken)
+        st.spell_dot_st.total_bleed_det_dmg = st.spell_dot_st.total_bleed_det_dmg + bd
+        st.total_direct_dmg = st.total_direct_dmg + bd
+    }
+    // 4. Trap throw -> armed detonation queue + optional expanding Poison gas cloud
+    if sd.is_trap {
+        let sec_mult = 1.0 + sd.trap_secondary_hits.to_f64() * sd.trap_secondary_dmg_mult
+        let det_dmg = std.f64.max(0.0, hit_dmg) * sec_mult
+        let trig_t = t + std.f64.max(0.0, sd.trap_arm_delay_s)
+        if st.spell_dot_st.trap_pending_len < 8i32 {
+            let idx = st.spell_dot_st.trap_pending_len.to_u64()
+            st.spell_dot_st.trap_pending_t[idx] = trig_t
+            st.spell_dot_st.trap_pending_dmg[idx] = det_dmg
+            st.spell_dot_st.trap_pending_len = st.spell_dot_st.trap_pending_len + 1i32
+        } else {
+            st.spell_dot_st.total_trap_det_dmg = st.spell_dot_st.total_trap_det_dmg + det_dmg
+            st.total_direct_dmg = st.total_direct_dmg + det_dmg
+        }
+        if sd.trap_gas_dot_dps > 0.0 && sd.trap_gas_duration_s > 0.0 {
+            st.spell_dot_st.trap_gas_dps = std.f64.max(st.spell_dot_st.trap_gas_dps, sd.trap_gas_dot_dps * eff_taken)
+            st.spell_dot_st.trap_gas_until = std.f64.max(st.spell_dot_st.trap_gas_until, trig_t + sd.trap_gas_duration_s)
+        }
+    }
+}
+
+/// Integrate active non-ailment spell DoTs, Poison Trap gas cloud, and armed Trap detonations across `[t, t_next]`.
+/// Returns total non-ailment DoT damage accrued during this interval (already added to `st.total_non_ailment_dot_dmg`).
+pub fn tick_spell_dots(
+    cfg: TimelineConfig,
+    mut st: TimelineState,
+    t: f64,
+    t_next: f64,
+    wither_dot_mult: f64,
+) -> f64 {
+    if !spell_dot_has_activity(cfg.spell_dot) && st.spell_dot_st.trap_pending_len == 0i32 && st.spell_dot_st.trap_gas_dps <= 0.0 {
+        return 0.0
+    }
+    if t_next <= t {
+        return 0.0
+    }
+    let acc_dot: f64 = 0.0
+    // 1. Tick all active non-ailment spell DoT slots
+    for i in 0u64..8u64 {
+        let sl = st.spell_dot_st.slots[i]
+        if sl.kind == DOT_KIND_NONE || sl.dps <= 0.0 {
+            continue
+        }
+        if sl.expiry_t <= t {
+            st.spell_dot_st.slots[i] = SpellDotSlot {}
+            continue
+        }
+        let dt = std.f64.max(0.0, std.f64.min(t_next, sl.expiry_t) - t)
+        if dt > 0.0 {
+            let wm = if sl.is_chaos { wither_dot_mult } else { 1.0 }
+            let dmg = sl.dps * wm * dt
+            acc_dot = acc_dot + dmg
+        }
+        if sl.expiry_t <= t_next + 1e-9 {
+            st.spell_dot_st.slots[i] = SpellDotSlot {}
+        }
+    }
+    // 2. Tick Poison Trap expanding gas cloud
+    if st.spell_dot_st.trap_gas_dps > 0.0 && st.spell_dot_st.trap_gas_until > t {
+        let dt = std.f64.max(0.0, std.f64.min(t_next, st.spell_dot_st.trap_gas_until) - t)
+        if dt > 0.0 {
+            acc_dot = acc_dot + st.spell_dot_st.trap_gas_dps * wither_dot_mult * dt
+        }
+        if st.spell_dot_st.trap_gas_until <= t_next + 1e-9 {
+            st.spell_dot_st.trap_gas_dps = 0.0
+            st.spell_dot_st.trap_gas_until = -1.0
+        }
+    }
+    if acc_dot > 0.0 {
+        st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + acc_dot
+    }
+    // 3. Detonate armed traps whose trigger time falls in [t, t_next]
+    if st.spell_dot_st.trap_pending_len > 0i32 {
+        let write_i: i32 = 0i32
+        let n = st.spell_dot_st.trap_pending_len
+        for read_i in 0i32..n {
+            let ru = read_i.to_u64()
+            let tt = st.spell_dot_st.trap_pending_t[ru]
+            let td = st.spell_dot_st.trap_pending_dmg[ru]
+            if tt <= t_next + 1e-9 {
+                st.spell_dot_st.total_trap_det_dmg = st.spell_dot_st.total_trap_det_dmg + td
+                st.total_direct_dmg = st.total_direct_dmg + td
+            } else {
+                let wu = write_i.to_u64()
+                st.spell_dot_st.trap_pending_t[wu] = tt
+                st.spell_dot_st.trap_pending_dmg[wu] = td
+                write_i = write_i + 1i32
+            }
+        }
+        st.spell_dot_st.trap_pending_len = write_i
+    }
+    acc_dot
+}
+
+/// Instantaneous combined non-ailment spell DoT DPS active at time `t`.
+pub fn active_spell_dot_dps(st: TimelineState, t: f64, wither_dot_mult: f64) -> f64 {
+    let total: f64 = 0.0
+    for i in 0u64..8u64 {
+        let sl = st.spell_dot_st.slots[i]
+        if sl.kind != DOT_KIND_NONE && sl.expiry_t > t && sl.dps > 0.0 {
+            let wm = if sl.is_chaos { wither_dot_mult } else { 1.0 }
+            total = total + sl.dps * wm
+        }
+    }
+    if st.spell_dot_st.trap_gas_dps > 0.0 && st.spell_dot_st.trap_gas_until > t {
+        total = total + st.spell_dot_st.trap_gas_dps * wither_dot_mult
+    }
+    total
+}

@@ -2030,6 +2030,7 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     for ms in martial_supplemental_skills() {
         out.push(ms.clone())
     }
+    for sp in ggpk_chaos_phys_utility_spells_and_traps() { out.push(sp.clone()) }
     out
 }
 
@@ -2486,14 +2487,15 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     filenames.sort()
 
     let parsed_skills = Vec.new<ParsedSkillFile>()
-    let seen_skill_norm = Set.new<str>()
+    let txt_skill_norm = Set.new<str>()
+    let supp_idx_by_norm = Map.new<str, u64>()
     for fn_name in filenames {
         let full = std.path.join(poe2db_dir, fn_name)
         let txt = std.sys.Fs.read_text(full)?
         if parse_skill_txt(txt) is .Some(ps) {
             let nk = sebbuild.poe_types.norm_key(ps.spec.name)
-            if !seen_skill_norm.contains(nk) {
-                seen_skill_norm.insert(nk)
+            if !txt_skill_norm.contains(nk) {
+                txt_skill_norm.insert(nk)
                 parsed_skills.push(move ps)
             }
         }
@@ -2503,8 +2505,15 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     for ps in ggpk_elemental_spells() { supp_skills.push(ps.clone()) }
     for ps in supp_skills {
         let nk = sebbuild.poe_types.norm_key(ps.spec.name)
-        if !seen_skill_norm.contains(nk) {
-            seen_skill_norm.insert(nk)
+        if txt_skill_norm.contains(nk) {
+            continue
+        }
+        if supp_idx_by_norm.lookup(nk) is .Some(existing_idx) {
+            if ps.spec.levels.len() > parsed_skills[existing_idx].spec.levels.len() {
+                parsed_skills[existing_idx] = ps.clone()
+            }
+        } else {
+            supp_idx_by_norm.insert(nk, parsed_skills.len())
             parsed_skills.push(ps.clone())
         }
     }

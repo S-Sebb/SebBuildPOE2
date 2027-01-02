@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (274 + 44 ele spells = 318)
-    assert db.skills.len() == 318u64
+    // Active / spirit / meta skills (318 + 61 new W2B-SP2 = 379; Convalescence upgraded in-place to 40 levels)
+    assert db.skills.len() == 379u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -288,9 +288,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 318 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 379 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 318u64
+    assert n_skills == 379u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -483,14 +483,14 @@ test "W4-02 active skill Lv 1..40 scaling and secondary damage" { provide { std.
     assert approx_eq((get_skill_level_row(wb, 20i32) ?? wb.levels[0]).attack_dmg_pct, 87.0, 0.001)
     assert approx_eq((get_skill_level_row(wb, 30i32) ?? wb.levels[0]).attack_dmg_pct, 131.0, 0.001)
 
-    // All 120 .txt skills plus supplemental Eye of Winter, Mace, Martial, and Ele spells reach Lv 40.
+    // All 120 .txt skills plus supplemental Eye of Winter, Mace, Martial, Ele, and Chaos/Phys/Utility/Trap skills reach Lv 40.
     let lv40_count = 0u64
     for sk in db.skills {
         if sk.levels.len() > 0u64 && sk.levels[sk.levels.len() - 1u64].gem_lv == 40i32 {
             lv40_count = lv40_count + 1u64
         }
     }
-    assert lv40_count == 222u64
+    assert lv40_count == 284u64
 } }
 
 test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std.sys.Host } {
@@ -2321,5 +2321,73 @@ test "W2B-R1 loads all 63 Bow Crossbow and Ranged Attack skills with GGPK stats"
         let toc = db.skills[(get_skill_by_name(db, "Trail of Caltrops") ?? 65535u16).to_u64()]
         assert toc.is_persistent && toc.is_spirit
         assert approx_eq(toc.base_spirit, 30.0, 0.0001)
+    }
+}
+
+test "W2B-SP2 loads all 62 Chaos, Phys, Utility spells and Traps with exact Lv 1-40 GGPK stats" {
+    provide { std.sys.Host } {
+        let dir = find_poe2db_dir()
+        let db = load_gem_db(dir)?
+
+        let required: [str; 62] = [
+            "Essence Drain", "Contagion", "Hexblast", "Soulrend", "Chaos Bolt", "Profane Ritual",
+            "Decompose", "Wither", "Soul Extraction", "Inevitable Agony", "Chayula's Grasp",
+            "Into The Shadows", "Fungal Terrain", "Bitter Dead",
+            "Bone Blast", "Bone Cage", "Bonestorm", "Exsanguinate", "Reap", "Detonate Dead",
+            "Detonate Living", "Volatile Dead", "Entangle", "Thrashing Vines", "Crushing Earth",
+            "Bloodmoon Crystals", "Arohongui's Bloodmoon", "Enervating Nova", "Grim Pillars",
+            "Unleash", "Sigil of Power", "Temporal Rift", "Time Freeze", "Time Snap", "Power Siphon",
+            "Mana Drain", "Mana Battery", "Consecrate", "Barrage", "Animus Exchange", "Convalescence",
+            "Encase in Jade", "Hollow Shell", "Pinnacle of Power", "Reflection", "Rite of Restoration",
+            "Runic Reprieve", "Eternal Screams", "Abyssal Apparition", "Dancing Mirages",
+            "Contingency Plan", "Detonate", "Black Powder Blitz",
+            "Fire Trap", "Freezing Trap", "Poison Trap", "Electrocution Trap", "Shrapnel Trap",
+            "Cluster Trap", "Concussive Trap", "Null Trap", "Weaver's Trap",
+        ]
+        for nm in required {
+            let sid = get_skill_by_name(db, nm) ?? 65535u16
+            assert sid != 65535u16
+            assert db.skills[sid.to_u64()].levels.len() == 40u64
+        }
+
+        // Exact Lv20 Chaos DoT spells (PoB2 0.28 act_int.lua)
+        let ed = db.skills[(get_skill_by_name(db, "Essence Drain") ?? 65535u16).to_u64()]
+        assert ed.is_spell && ed.flat_damage_type == 4u64 && approx_eq(ed.base_cast_time_s, 0.8, 1e-9)
+        let ed20 = get_skill_level_row(ed, 20i32) ?? ed.levels[0]
+        assert approx_eq(ed20.flat_min, 138.0, 1e-6) && approx_eq(ed20.flat_max, 257.0, 1e-6)
+        assert approx_eq(ed20.extra_val, 27288.0 / 60.0, 0.01)
+        assert approx_eq(ed20.mana_cost, 57.0, 1e-6) && approx_eq(ed20.crit_chance_pct, 7.0, 1e-6)
+
+        let cont = db.skills[(get_skill_by_name(db, "Contagion") ?? 65535u16).to_u64()]
+        let cont20 = get_skill_level_row(cont, 20i32) ?? cont.levels[0]
+        assert approx_eq(cont20.extra_val, 5635.0 / 60.0, 0.01)
+
+        // Exact Lv20 Bone/Phys spells
+        let bc = db.skills[(get_skill_by_name(db, "Bone Cage") ?? 65535u16).to_u64()]
+        let bc20 = get_skill_level_row(bc, 20i32) ?? bc.levels[0]
+        assert bc.is_spell && bc.flat_damage_type == 0u64
+        assert approx_eq(bc20.flat_min, 347.0, 1e-6) && approx_eq(bc20.flat_max, 521.0, 1e-6)
+        assert approx_eq(bc20.crit_chance_pct, 15.0, 1e-6)
+
+        let exs = db.skills[(get_skill_by_name(db, "Exsanguinate") ?? 65535u16).to_u64()]
+        let exs20 = get_skill_level_row(exs, 20i32) ?? exs.levels[0]
+        assert approx_eq(exs20.flat_min, 223.0, 1e-6) && approx_eq(exs20.extra_val, 200.0, 1e-6)
+
+        // Exact Utility buffs & Traps (baseMultiplier * 100 + inherent conversion)
+        let sop = db.skills[(get_skill_by_name(db, "Sigil of Power") ?? 65535u16).to_u64()]
+        assert sop.max_stages == 4i32 && approx_eq((get_skill_level_row(sop, 20i32) ?? sop.levels[0]).extra_val, 14.0, 1e-6)
+
+        let conv = db.skills[(get_skill_by_name(db, "Convalescence") ?? 65535u16).to_u64()]
+        assert conv.is_spirit && conv.is_persistent && approx_eq(conv.base_spirit, 30.0, 1e-6)
+
+        let ft_id = get_skill_by_name(db, "Fire Trap") ?? 65535u16
+        let ft = db.skills[ft_id.to_u64()]
+        assert ft.is_attack && approx_eq(ft.cooldown_s, 6.0, 1e-6)
+        assert approx_eq((get_skill_level_row(ft, 20i32) ?? ft.levels[0]).attack_dmg_pct, 449.0, 1e-6)
+        assert approx_eq(db.skill_compat[ft_id.to_u64()].phys_to_fire, 1.0, 1e-6)
+
+        let nt_id = get_skill_by_name(db, "Null Trap") ?? 65535u16
+        assert approx_eq(db.skill_compat[nt_id.to_u64()].phys_to_chaos, 1.0, 1e-6)
+        assert approx_eq((get_skill_level_row(db.skills[nt_id.to_u64()], 20i32) ?? db.skills[nt_id.to_u64()].levels[0]).attack_dmg_pct, 453.0, 1e-6)
     }
 }

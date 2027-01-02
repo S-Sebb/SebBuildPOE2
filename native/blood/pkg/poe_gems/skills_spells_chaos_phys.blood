@@ -1,0 +1,2195 @@
+// Wave 2B Shard W2B-SP2: Chaos, Physical, Bone, Plant, Corpse, Utility/Buff/Meta Active Spells & Traps.
+// Exact Priority-1 PoE2 1.0.1 GGPK tables extracted from PathOfBuilding-PoE2 v0.28:
+//   Data/Skills/act_int.lua, act_dex.lua, act_str.lua, other.lua, sup_int.lua, and Data/Gems.lua.
+//
+// Level-row conventions:
+//   - Spell hits store exact Lv 1-40 [flat_min, flat_max] with flat_damage_type (0=Phys,1=Fire,2=Cold,3=Light,4=Chaos).
+//   - Non-ailment DoT spells store exact Lv 1-40 DoT DPS (base_*_damage_to_deal_per_minute / 60.0) in extra_val.
+//   - Corpse/bleed detonators store monster-life / bleed permillage in extra_val.
+//   - Utility buffs (Sigil of Power, Rite of Restoration, Mana Battery, Pinnacle of Power) store per-stage/charge % in extra_val.
+//   - Traps store ThrowPlayer cooldown/mana and triggered sub-skill baseMultiplier*100 in attack_dmg_pct plus inherent phys conversion.
+namespace sebbuild.poe_gems
+
+fn build_sp2_levels(
+    ms: i32,
+    md: i32,
+    mi: i32,
+    dmg_pct: [f64; 40],
+    flat_min: [f64; 40],
+    flat_max: [f64; 40],
+    mana_cost: [f64; 40],
+    spirit_cost: [f64; 40],
+    crit_pct: [f64; 40],
+    extra_val: [f64; 40],
+) -> Vec<sebbuild.poe_types.SkillLevelRow> {
+    let rows = Vec.with_capacity<sebbuild.poe_types.SkillLevelRow>(40u64)
+    for i in 0u64..40u64 {
+        let lv = (i + 1u64).to_i32()
+        let rs = if ms == 1i32 { gem_single_attr(lv) } else if ms == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        let rd = if md == 1i32 { gem_single_attr(lv) } else if md == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        let ri = if mi == 1i32 { gem_single_attr(lv) } else if mi == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        rows.push(sebbuild.poe_types.SkillLevelRow {
+            gem_lv: lv,
+            req_lv: gem_req_lv(lv),
+            req_str: rs,
+            req_dex: rd,
+            req_int: ri,
+            attack_dmg_pct: dmg_pct[i],
+            flat_min: flat_min[i],
+            flat_max: flat_max[i],
+            mana_cost: mana_cost[i],
+            spirit_cost: spirit_cost[i],
+            crit_chance_pct: crit_pct[i],
+            extra_val: extra_val[i],
+        })
+    }
+    rows
+}
+
+priv fn make_sp2_skill(
+    move name: str,
+    move meta_id: str,
+    move gem_class: str,
+    tier: u8,
+    is_uncut: bool,
+    base_spirit: f64,
+    flat_dt: u64,
+    cast_time_s: f64,
+    cooldown_s: f64,
+    as_mult: f64,
+    wmask: u32,
+    is_cost_per_s: bool,
+    max_stages: i32,
+    more_per_stage: f64,
+    move clear_delivery: str,
+    p2f: f64,
+    p2c: f64,
+    p2l: f64,
+    p2ch: f64,
+    move raw_types: Vec<str>,
+    move levels: Vec<sebbuild.poe_types.SkillLevelRow>,
+) -> ParsedSkillFile {
+    let is_attack = has_type_norm(raw_types.view_of(), "attack")
+    let is_spell = has_type_norm(raw_types.view_of(), "spell")
+    let is_melee = has_type_norm(raw_types.view_of(), "melee")
+    let is_proj = has_type_norm(raw_types.view_of(), "projectile")
+    let is_aoe = has_type_norm(raw_types.view_of(), "area") || has_type_norm(raw_types.view_of(), "areaspell")
+    let is_spirit = base_spirit > 0.0 || gem_class == "Spirit Gems"
+    let is_triggered = has_type_norm(raw_types.view_of(), "triggered")
+    let is_warcry = has_type_norm(raw_types.view_of(), "warcry")
+    let is_curse = has_type_norm(raw_types.view_of(), "appliescurse")
+    let is_mark = has_type_norm(raw_types.view_of(), "mark")
+    let is_herald = has_type_norm(raw_types.view_of(), "herald")
+    let is_channelled = has_type_norm(raw_types.view_of(), "channel") || has_type_norm(raw_types.view_of(), "channelled")
+    let is_travel = has_type_norm(raw_types.view_of(), "travel")
+    let is_banner = has_type_norm(raw_types.view_of(), "banner")
+    let is_meta = has_type_norm(raw_types.view_of(), "meta")
+    let spec = sebbuild.poe_types.SkillSpec {
+        flat_damage_type: flat_dt,
+        id: 0u16,
+        name: name,
+        name_zh_tw: "",
+        metadata_id: meta_id,
+        gem_class: gem_class,
+        is_attack: is_attack,
+        is_spell: is_spell,
+        is_melee: is_melee,
+        is_projectile: is_proj,
+        is_aoe: is_aoe,
+        is_spirit: is_spirit,
+        is_persistent: has_type_norm(raw_types.view_of(), "persistent"),
+        is_triggered: is_triggered,
+        is_warcry: is_warcry,
+        is_curse: is_curse,
+        is_mark: is_mark,
+        is_herald: is_herald,
+        is_channelled: is_channelled,
+        is_travel: is_travel,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: has_type_norm(raw_types.view_of(), "reserveinallsets"),
+        attack_speed_mult: as_mult,
+        base_cast_time_s: cast_time_s,
+        cooldown_s: cooldown_s,
+        base_spirit: base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: wmask,
+        levels: levels,
+        max_stages: max_stages,
+        more_per_stage: more_per_stage,
+        is_cost_per_second: is_cost_per_s,
+        is_banner: is_banner,
+        is_meta: is_meta,
+        clear_delivery: clear_delivery,
+    }
+    ParsedSkillFile {
+        spec: spec,
+        raw_skill_types: raw_types,
+        raw_supported_by: Vec.new<str>(),
+        is_uncut_gem: is_uncut,
+        gem_tier: tier,
+        is_dnt_unused: false,
+        phys_to_fire: p2f,
+        phys_to_cold: p2c,
+        phys_to_light: p2l,
+        phys_to_chaos: p2ch,
+    }
+}
+
+fn zeros40() -> [f64; 40] { [0.0; 40] }
+fn fill40(v: f64) -> [f64; 40] { [v; 40] }
+
+fn sp2_essence_drain() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        5.0, 6.0, 8.0, 11.0, 14.0, 17.0, 21.0, 25.0, 29.0, 34.0,
+        40.0, 47.0, 54.0, 62.0, 71.0, 82.0, 93.0, 107.0, 121.0, 138.0,
+        157.0, 179.0, 203.0, 230.0, 262.0, 297.0, 338.0, 383.0, 436.0, 495.0,
+        563.0, 641.0, 730.0, 832.0, 948.0, 1082.0, 1236.0, 1413.0, 1617.0, 1852.0,
+    ],
+        [
+        9.0, 12.0, 16.0, 20.0, 26.0, 32.0, 38.0, 46.0, 55.0, 64.0,
+        75.0, 87.0, 100.0, 115.0, 133.0, 152.0, 173.0, 198.0, 226.0, 257.0,
+        292.0, 332.0, 377.0, 428.0, 486.0, 552.0, 627.0, 712.0, 809.0, 920.0,
+        1046.0, 1190.0, 1355.0, 1545.0, 1761.0, 2010.0, 2296.0, 2624.0, 3003.0, 3440.0,
+    ],
+        [
+        5.0, 6.0, 7.0, 8.0, 10.0, 11.0, 13.0, 15.0, 17.0, 19.0,
+        22.0, 24.0, 27.0, 30.0, 34.0, 38.0, 42.0, 46.0, 51.0, 57.0,
+        63.0, 69.0, 76.0, 83.0, 92.0, 101.0, 110.0, 121.0, 133.0, 145.0,
+        158.0, 173.0, 189.0, 206.0, 225.0, 245.0, 267.0, 291.0, 316.0, 344.0,
+    ],
+        zeros40(),
+        fill40(7.0),
+        [
+        7.7667, 11.35, 16.5333, 22.55, 29.5, 37.5333, 46.85, 57.6333, 70.1333, 84.6333,
+        101.4667, 121.0333, 143.7833, 170.3, 201.2, 237.3, 279.4833, 328.8833, 386.8, 454.8,
+        534.75, 628.9, 739.95, 871.15, 1026.4, 1210.4167, 1428.9167, 1688.8, 1998.4667, 2368.0833,
+        2810.0833, 3339.6167, 3975.2167, 4739.5833, 5660.55, 6772.4, 8117.3333, 9747.4667, 11727.2667, 14136.65,
+    ],
+    )
+    make_sp2_skill(
+        "Essence Drain",
+        "Metadata/Items/Gems/SkillGemEssenceDrain",
+        "Skill Gems",
+        3u8, true, 0.0,
+        4u64, 0.8, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Projectile", "ProjectilesFromUser", "Duration", "Totemable", "Multicastable", "DamageOverTime", "Chaos", "Hit", "Triggerable", "Unleashable", "UsableWhileMoving", "AppliesDecay"],
+        lv,
+    )
+}
+
+fn sp2_contagion() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        8.0, 9.0, 11.0, 13.0, 15.0, 17.0, 19.0, 22.0, 25.0, 28.0,
+        32.0, 36.0, 40.0, 45.0, 50.0, 55.0, 61.0, 68.0, 75.0, 83.0,
+        92.0, 101.0, 112.0, 123.0, 135.0, 148.0, 162.0, 178.0, 195.0, 213.0,
+        233.0, 254.0, 278.0, 303.0, 330.0, 360.0, 392.0, 427.0, 464.0, 505.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        1.95, 2.8167, 4.0833, 5.5333, 7.1833, 9.0667, 11.2333, 13.7, 16.5167, 19.7333,
+        23.4167, 27.6333, 32.4833, 38.0333, 44.4, 51.7167, 60.1333, 69.8333, 81.0167, 93.9167,
+        108.8167, 126.0667, 146.05, 169.2333, 196.15, 227.45, 263.9167, 306.4333, 356.1, 414.1667,
+        482.2, 561.9833, 655.7333, 766.0167, 896.0, 1049.4, 1230.7333, 1445.4667, 1700.1167, 2002.6333,
+    ],
+    )
+    make_sp2_skill(
+        "Contagion",
+        "Metadata/Items/Gems/SkillGemContagion",
+        "Skill Gems",
+        1u8, true, 0.0,
+        4u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Area", "Duration", "Totemable", "DamageOverTime", "Chaos", "Multicastable", "Triggerable", "DegenOnlySpellDamage", "Unleashable", "AreaSpell", "UsableWhileMoving", "AppliesDecay"],
+        lv,
+    )
+}
+
+fn sp2_hexblast() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        7.0, 10.0, 14.0, 18.0, 23.0, 28.0, 35.0, 42.0, 50.0, 59.0,
+        69.0, 80.0, 94.0, 109.0, 126.0, 146.0, 168.0, 193.0, 222.0, 256.0,
+        294.0, 337.0, 388.0, 445.0, 511.0, 587.0, 675.0, 777.0, 894.0, 1030.0,
+        1187.0, 1369.0, 1581.0, 1827.0, 2114.0, 2449.0, 2840.0, 3298.0, 3835.0, 4464.0,
+    ],
+        [
+        14.0, 19.0, 26.0, 34.0, 42.0, 53.0, 64.0, 77.0, 92.0, 109.0,
+        128.0, 149.0, 174.0, 202.0, 234.0, 270.0, 312.0, 359.0, 413.0, 475.0,
+        546.0, 627.0, 720.0, 827.0, 949.0, 1091.0, 1254.0, 1442.0, 1660.0, 1912.0,
+        2204.0, 2542.0, 2936.0, 3393.0, 3927.0, 4549.0, 5275.0, 6125.0, 7121.0, 8290.0,
+    ],
+        [
+        12.0, 14.0, 17.0, 20.0, 23.0, 26.0, 30.0, 34.0, 38.0, 43.0,
+        49.0, 55.0, 61.0, 68.0, 76.0, 84.0, 94.0, 104.0, 115.0, 127.0,
+        140.0, 154.0, 170.0, 187.0, 205.0, 225.0, 247.0, 270.0, 296.0, 324.0,
+        354.0, 387.0, 422.0, 460.0, 502.0, 547.0, 596.0, 649.0, 706.0, 768.0,
+    ],
+        zeros40(),
+        fill40(7.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Hexblast",
+        "Metadata/Items/Gems/SkillGemHexblast",
+        "Skill Gems",
+        11u8, true, 0.0,
+        4u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Chaos", "Totemable", "Multicastable", "Triggerable", "Unleashable", "AreaSpell", "Cascadable", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_soulrend() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        2.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 9.0, 10.0, 12.0,
+        14.0, 16.0, 19.0, 22.0, 25.0, 29.0, 33.0, 38.0, 43.0, 49.0,
+        55.0, 63.0, 72.0, 81.0, 92.0, 105.0, 119.0, 135.0, 154.0, 175.0,
+        199.0, 226.0, 258.0, 294.0, 335.0, 382.0, 436.0, 499.0, 571.0, 654.0,
+    ],
+        [
+        3.0, 4.0, 6.0, 7.0, 9.0, 11.0, 14.0, 16.0, 19.0, 23.0,
+        26.0, 31.0, 35.0, 41.0, 47.0, 54.0, 61.0, 70.0, 80.0, 91.0,
+        103.0, 117.0, 133.0, 151.0, 172.0, 195.0, 221.0, 251.0, 286.0, 325.0,
+        369.0, 420.0, 478.0, 545.0, 622.0, 709.0, 810.0, 926.0, 1060.0, 1214.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(7.0),
+        [
+        1.7333, 2.5167, 3.6833, 5.0167, 6.55, 8.35, 10.4167, 12.8167, 15.5833, 18.8167,
+        22.55, 26.9, 31.95, 37.85, 44.7167, 52.7333, 62.1167, 73.0833, 85.95, 101.0667,
+        118.8333, 139.75, 164.4333, 193.5833, 228.0833, 268.9833, 317.5333, 375.2833, 444.1, 526.2333,
+        624.4667, 742.1333, 883.3833, 1053.2333, 1257.9, 1504.9833, 1803.85, 2166.1, 2606.05, 3141.4833,
+    ],
+    )
+    make_sp2_skill(
+        "Soulrend",
+        "Metadata/Items/Gems/SkillGemSoulrend",
+        "Skill Gems",
+        1u8, true, 0.0,
+        4u64, 0.8, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Duration", "Projectile", "DamageOverTime", "Hit", "Chaos", "Multicastable", "Triggerable", "Totemable", "Unleashable", "ProjectilesFromUser", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_chaos_bolt() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        5.0, 7.0, 10.0, 14.0, 18.0, 22.0, 27.0, 33.0, 41.0, 48.0,
+        58.0, 68.0, 78.0, 90.0, 103.0, 118.0, 135.0, 154.0, 176.0, 200.0,
+        227.0, 259.0, 294.0, 334.0, 379.0, 430.0, 488.0, 555.0, 630.0, 717.0,
+        815.0, 928.0, 1056.0, 1203.0, 1372.0, 1566.0, 1789.0, 2045.0, 2340.0, 2680.0,
+    ],
+        [
+        9.0, 13.0, 19.0, 25.0, 32.0, 41.0, 51.0, 62.0, 75.0, 91.0,
+        108.0, 125.0, 145.0, 167.0, 192.0, 220.0, 251.0, 286.0, 326.0, 371.0,
+        422.0, 480.0, 545.0, 619.0, 703.0, 799.0, 907.0, 1030.0, 1171.0, 1331.0,
+        1514.0, 1723.0, 1961.0, 2235.0, 2549.0, 2908.0, 3322.0, 3798.0, 4346.0, 4978.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(7.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Chaos Bolt",
+        "Metadata/Items/Gems/SkillGemChaosbolt",
+        "Skill Gems",
+        1u8, true, 0.0,
+        4u64, 0.75, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Projectile", "ProjectilesFromUser", "Spell", "Hit", "Totemable", "Multicastable", "Triggerable", "Chaos", "Unleashable", "Invokable", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_profane_ritual() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        6.0, 7.0, 8.0, 10.0, 11.0, 13.0, 15.0, 17.0, 19.0, 22.0,
+        25.0, 28.0, 31.0, 35.0, 39.0, 43.0, 48.0, 53.0, 59.0, 65.0,
+        71.0, 79.0, 87.0, 95.0, 105.0, 115.0, 126.0, 138.0, 151.0, 166.0,
+        181.0, 198.0, 216.0, 236.0, 257.0, 280.0, 305.0, 332.0, 361.0, 393.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        13.4833, 19.6167, 28.3833, 38.4333, 49.9, 63.0167, 77.9833, 95.1, 114.6667, 137.0333,
+        162.6333, 191.95, 225.5333, 264.0667, 308.3, 359.1333, 417.6, 484.95, 562.5667, 652.1667,
+        755.7, 875.5, 1014.2667, 1175.2167, 1362.1667, 1579.5667, 1832.7667, 2128.05, 2472.8833, 2876.2,
+        3348.6, 3902.7167, 4553.6833, 5319.6, 6222.1833, 7287.4667, 8546.7833, 10037.9167, 11806.3667, 13907.2,
+    ],
+    )
+    make_sp2_skill(
+        "Profane Ritual",
+        "Metadata/Items/Gems/SkillGemProfaneRitual",
+        "Skill Gems",
+        7u8, true, 0.0,
+        4u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Chaos", "Duration", "Area", "DamageOverTime", "Multicastable", "Cascadable", "Triggerable", "DegenOnlySpellDamage", "Unleashable", "AreaSpell", "UsableWhileMoving", "TargetsDestructibleCorpses", "Limit", "GeneratesCharges", "CreatesGroundRune", "AppliesDecay"],
+        lv,
+    )
+}
+
+fn sp2_decompose() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        9.0, 13.0, 18.0, 24.0, 31.0, 39.0, 49.0, 60.0, 73.0, 89.0,
+        107.0, 125.0, 146.0, 170.0, 196.0, 227.0, 262.0, 301.0, 347.0, 398.0,
+        458.0, 526.0, 604.0, 694.0, 797.0, 916.0, 1052.0, 1210.0, 1393.0, 1604.0,
+        1849.0, 2133.0, 2464.0, 2848.0, 3295.0, 3817.0, 4427.0, 5140.0, 5976.0, 6957.0,
+    ],
+        [
+        14.0, 19.0, 27.0, 36.0, 46.0, 59.0, 73.0, 91.0, 110.0, 133.0,
+        161.0, 188.0, 219.0, 254.0, 295.0, 340.0, 392.0, 452.0, 520.0, 598.0,
+        687.0, 789.0, 906.0, 1040.0, 1195.0, 1373.0, 1579.0, 1816.0, 2090.0, 2407.0,
+        2774.0, 3200.0, 3695.0, 4271.0, 4943.0, 5725.0, 6640.0, 7710.0, 8964.0, 10435.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        fill40(100.0),
+    )
+    make_sp2_skill(
+        "Decompose",
+        "Metadata/Items/Gems/SkillGemCorpseCloud",
+        "Skill Gems",
+        1u8, true, 0.0,
+        1u64, 0.8, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Totemable", "AreaSpell", "Chaos", "UsableWhileMoving", "Duration", "CreatesGroundEffect", "Limit", "TargetsDestructibleCorpses", "Fire", "Triggerable", "CreatesGasCloud"],
+        lv,
+    )
+}
+
+fn sp2_wither() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Wither",
+        "Metadata/Items/Gems/SkillGemWither",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.25, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Area", "Duration", "Totemable", "Chaos", "Channel", "AreaSpell"],
+        lv,
+    )
+}
+
+fn sp2_soul_extraction() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        12.7, 14.6833, 16.8167, 19.1, 21.55, 24.1667, 26.9833, 29.9667, 33.1667, 36.5833,
+        40.2333, 44.1167, 48.2667, 52.6833, 57.3667, 62.3667, 67.7, 73.35, 79.3667, 85.75,
+        92.5333, 99.7333, 107.3667, 115.4833, 124.0833, 133.2, 142.8667, 153.1167, 163.9667, 175.45,
+        187.6167, 200.5, 214.1333, 228.5667, 243.8167, 259.95, 277.0167, 295.05, 314.1167, 334.2667,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        2.5833, 3.7833, 5.5167, 7.5167, 9.8333, 12.5167, 15.6167, 19.2167, 23.3833, 28.2167,
+        33.8167, 40.35, 47.9333, 56.7667, 67.0667, 79.1, 93.1667, 109.6333, 128.9333, 151.6,
+        178.25, 209.6333, 246.65, 290.3833, 342.1333, 403.4667, 476.3, 562.9333, 666.15, 789.3667,
+        936.7, 1113.2, 1325.0667, 1579.8667, 1886.85, 2257.4667, 2705.7833, 3249.15, 3909.0833, 4712.2167,
+    ],
+    )
+    make_sp2_skill(
+        "Soul Extraction",
+        "Metadata/Items/Gems/SkillGemSoulExtraction",
+        "Skill Gems",
+        11u8, true, 0.0,
+        4u64, 0.5, 0.0, 1.0, 0u32,
+        true, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Totemable", "Chaos", "Channel", "Area", "AreaSpell", "Duration", "UsableWhileMoving", "Sustained", "DamageOverTime", "DegenOnlySpellDamage"],
+        lv,
+    )
+}
+
+fn sp2_inevitable_agony() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        41.0, 46.0, 52.0, 57.0, 63.0, 69.0, 76.0, 82.0, 89.0, 96.0,
+        103.0, 110.0, 118.0, 126.0, 134.0, 142.0, 151.0, 160.0, 169.0, 178.0,
+        188.0, 198.0, 208.0, 219.0, 230.0, 241.0, 253.0, 265.0, 277.0, 289.0,
+        302.0, 316.0, 329.0, 344.0, 358.0, 373.0, 388.0, 404.0, 420.0, 437.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Inevitable Agony",
+        "Metadata/Items/Gems/SkillGemInevitableAgony",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.7, 2.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Area", "Duration", "Totemable", "Multicastable", "Triggerable", "Cascadable", "Unleashable", "AreaSpell", "UsableWhileMoving", "Cooldown"],
+        lv,
+    )
+}
+
+fn sp2_chayulas_grasp() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        [
+        14.0, 18.0, 25.0, 33.0, 42.0, 52.0, 63.0, 76.0, 90.0, 106.0,
+        125.0, 146.0, 170.0, 198.0, 229.0, 265.0, 305.0, 351.0, 404.0, 465.0,
+        534.0, 614.0, 705.0, 809.0, 930.0, 1068.0, 1228.0, 1412.0, 1625.0, 1872.0,
+        2158.0, 2489.0, 2874.0, 3322.0, 3844.0, 4453.0, 5165.0, 5997.0, 6972.0, 8116.0,
+    ],
+        [
+        25.0, 34.0, 47.0, 61.0, 77.0, 96.0, 117.0, 140.0, 167.0, 198.0,
+        232.0, 272.0, 317.0, 367.0, 425.0, 491.0, 567.0, 653.0, 751.0, 863.0,
+        992.0, 1139.0, 1309.0, 1503.0, 1726.0, 1984.0, 2280.0, 2623.0, 3018.0, 3476.0,
+        4007.0, 4623.0, 5338.0, 6170.0, 7139.0, 8270.0, 9591.0, 11137.0, 12948.0, 15073.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        5.0, 6.5, 9.0, 11.5, 15.0, 18.5, 22.5, 27.0, 32.5, 38.0,
+        45.0, 52.5, 61.0, 71.0, 81.5, 94.5, 109.0, 125.5, 144.5, 166.0,
+        191.0, 219.0, 251.5, 289.0, 332.0, 381.5, 438.5, 504.0, 580.5, 668.5,
+        770.5, 889.0, 1026.5, 1186.5, 1373.0, 1590.0, 1844.5, 2141.5, 2490.0, 2898.5,
+    ],
+    )
+    make_sp2_skill(
+        "Chayula's Grasp",
+        "Metadata/Items/Gems/SkillGemChayulasGrasp",
+        "Skill Gems",
+        1u8, true, 0.0,
+        4u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Area", "Hit", "Physical", "Chaos", "Cascadable", "Unleashable", "AreaSpell", "Hazard", "Duration"],
+        lv,
+    )
+}
+
+fn sp2_into_the_shadows() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Into The Shadows",
+        "Metadata/Items/Gems/SkillGemIntoTheShadows",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.0, 8.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Area", "Duration", "GrantsStealth", "Cooldown", "CreatesShades", "Triggered", "InbuiltTrigger", "Triggerable", "DoesNotBreakStealth", "Limit"],
+        lv,
+    )
+}
+
+fn sp2_fungal_terrain() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        5.0, 7.0, 10.0, 13.0, 17.0, 22.0, 27.0, 33.0, 40.0, 47.0,
+        56.0, 66.0, 78.0, 91.0, 107.0, 124.0, 144.0, 168.0, 194.0, 225.0,
+        261.0, 303.0, 351.0, 406.0, 471.0, 546.0, 633.0, 735.0, 855.0, 994.0,
+        1157.0, 1349.0, 1574.0, 1838.0, 2150.0, 2519.0, 2954.0, 3469.0, 4080.0, 4806.0,
+    ],
+        [
+        7.0, 10.0, 15.0, 20.0, 26.0, 33.0, 40.0, 49.0, 59.0, 71.0,
+        84.0, 100.0, 117.0, 137.0, 160.0, 186.0, 216.0, 251.0, 292.0, 338.0,
+        392.0, 454.0, 526.0, 609.0, 706.0, 819.0, 950.0, 1103.0, 1282.0, 1491.0,
+        1736.0, 2023.0, 2361.0, 2758.0, 3226.0, 3778.0, 4431.0, 5204.0, 6120.0, 7209.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        6.4833, 9.4167, 13.6333, 18.45, 23.95, 30.25, 37.4333, 45.65, 55.0333, 65.7833,
+        78.0667, 92.1333, 108.2667, 126.75, 147.9833, 172.3833, 200.45, 232.7667, 270.0333, 313.05,
+        362.7333, 420.2333, 486.85, 564.1, 653.8333, 758.2, 879.7333, 1021.4667, 1186.9833, 1380.5833,
+        1607.3333, 1873.3, 2185.7667, 2553.4167, 2986.65, 3497.9833, 4102.4667, 4818.2, 5667.05, 6675.45,
+    ],
+    )
+    make_sp2_skill(
+        "Fungal Terrain",
+        "Metadata/Items/Gems/SkillGemFungalTerrain",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Hazard", "DamageOverTime", "Physical", "AreaSpell", "Duration", "Limit"],
+        lv,
+    )
+}
+
+fn sp2_bitter_dead() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        [
+        50.0, 72.0, 105.0, 142.0, 184.0, 232.0, 287.0, 351.0, 423.0, 505.0,
+        600.0, 708.0, 831.0, 973.0, 1137.0, 1324.0, 1539.0, 1788.0, 2074.0, 2404.0,
+        2786.0, 3227.0, 3739.0, 4332.0, 5021.0, 5823.0, 6756.0, 7845.0, 9116.0, 10603.0,
+        12344.0, 14387.0, 16787.0, 19610.0, 22937.0, 26865.0, 31507.0, 37004.0, 43523.0, 51268.0,
+    ],
+        [
+        75.0, 108.0, 157.0, 212.0, 276.0, 348.0, 431.0, 526.0, 634.0, 758.0,
+        899.0, 1061.0, 1247.0, 1460.0, 1705.0, 1986.0, 2309.0, 2682.0, 3111.0, 3606.0,
+        4179.0, 4841.0, 5608.0, 6498.0, 7532.0, 8734.0, 10134.0, 11767.0, 13674.0, 15904.0,
+        18516.0, 21580.0, 25180.0, 29415.0, 34406.0, 40297.0, 47260.0, 55506.0, 65284.0, 76901.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        6.4833, 8.75, 11.9667, 15.65, 19.8, 24.5333, 29.9, 35.9833, 42.8833, 50.7,
+        59.6, 69.7, 81.1667, 94.2333, 109.0833, 126.0167, 145.3333, 167.3833, 192.5667, 221.3667,
+        254.35, 292.15, 335.5167, 385.35, 442.65, 508.6167, 584.6833, 672.4833, 773.95, 891.3667,
+        1027.4167, 1185.2667, 1368.6667, 1582.0167, 1830.5667, 2120.5333, 2459.2833, 2855.6, 3319.95, 3864.7667,
+    ],
+    )
+    make_sp2_skill(
+        "Bitter Dead",
+        "Metadata/Items/Gems/SkillGemBitterDead",
+        "Skill Gems",
+        1u8, true, 0.0,
+        2u64, 0.75, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Totemable", "Multicastable", "Triggerable", "Cold", "Cascadable", "Unleashable", "AreaSpell", "UsableWhileMoving", "TargetsDestructibleCorpses", "Duration"],
+        lv,
+    )
+}
+
+fn sp2_bone_blast() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        5.0, 7.0, 10.0, 14.0, 18.0, 23.0, 28.0, 35.0, 43.0, 52.0,
+        61.0, 71.0, 83.0, 96.0, 112.0, 129.0, 149.0, 171.0, 197.0, 226.0,
+        260.0, 299.0, 343.0, 394.0, 453.0, 520.0, 598.0, 688.0, 791.0, 911.0,
+        1050.0, 1212.0, 1399.0, 1617.0, 1872.0, 2168.0, 2514.0, 2920.0, 3394.0, 3951.0,
+    ],
+        [
+        8.0, 11.0, 16.0, 21.0, 27.0, 34.0, 43.0, 52.0, 64.0, 78.0,
+        91.0, 107.0, 124.0, 145.0, 167.0, 193.0, 223.0, 257.0, 295.0, 339.0,
+        390.0, 448.0, 515.0, 591.0, 679.0, 780.0, 897.0, 1031.0, 1187.0, 1367.0,
+        1576.0, 1818.0, 2099.0, 2426.0, 2807.0, 3252.0, 3772.0, 4379.0, 5091.0, 5927.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(14.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Bone Blast",
+        "Metadata/Items/Gems/SkillGemBoneBlast",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.75, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Duration", "Area", "Physical", "Unleashable", "UsableWhileMoving", "Hit", "Cascadable", "CreatesGroundRune", "Necrotic", "Bone"],
+        lv,
+    )
+}
+
+fn sp2_bone_cage() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        10.0, 14.0, 19.0, 25.0, 31.0, 39.0, 47.0, 56.0, 67.0, 80.0,
+        94.0, 109.0, 127.0, 148.0, 171.0, 198.0, 228.0, 263.0, 302.0, 347.0,
+        399.0, 459.0, 527.0, 605.0, 695.0, 798.0, 918.0, 1056.0, 1215.0, 1399.0,
+        1613.0, 1860.0, 2148.0, 2483.0, 2873.0, 3328.0, 3860.0, 4482.0, 5211.0, 6066.0,
+    ],
+        [
+        15.0, 21.0, 28.0, 37.0, 47.0, 58.0, 70.0, 85.0, 101.0, 119.0,
+        140.0, 164.0, 191.0, 222.0, 257.0, 297.0, 342.0, 394.0, 453.0, 521.0,
+        599.0, 688.0, 790.0, 907.0, 1042.0, 1197.0, 1377.0, 1583.0, 1822.0, 2099.0,
+        2419.0, 2791.0, 3222.0, 3725.0, 4310.0, 4993.0, 5790.0, 6723.0, 7816.0, 9099.0,
+    ],
+        [
+        7.0, 9.0, 10.0, 12.0, 14.0, 16.0, 19.0, 21.0, 24.0, 27.0,
+        31.0, 34.0, 39.0, 43.0, 48.0, 53.0, 59.0, 66.0, 73.0, 80.0,
+        89.0, 98.0, 107.0, 118.0, 130.0, 143.0, 156.0, 171.0, 187.0, 205.0,
+        224.0, 245.0, 267.0, 292.0, 318.0, 347.0, 378.0, 411.0, 447.0, 487.0,
+    ],
+        zeros40(),
+        fill40(15.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Bone Cage",
+        "Metadata/Items/Gems/SkillGemBoneCage",
+        "Skill Gems",
+        3u8, true, 0.0,
+        0u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Duration", "Area", "Physical", "Unleashable", "Nova", "UsableWhileMoving", "Hit", "Triggerable", "Cascadable", "Necrotic", "Totemable", "Bone"],
+        lv,
+    )
+}
+
+fn sp2_bonestorm() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        4.0, 6.0, 8.0, 10.0, 13.0, 16.0, 19.0, 23.0, 27.0, 31.0,
+        36.0, 42.0, 48.0, 55.0, 63.0, 71.0, 81.0, 91.0, 103.0, 116.0,
+        131.0, 148.0, 166.0, 187.0, 210.0, 236.0, 264.0, 297.0, 333.0, 374.0,
+        421.0, 473.0, 531.0, 597.0, 672.0, 756.0, 851.0, 959.0, 1082.0, 1220.0,
+    ],
+        [
+        7.0, 9.0, 12.0, 16.0, 20.0, 24.0, 29.0, 34.0, 40.0, 47.0,
+        55.0, 63.0, 72.0, 83.0, 94.0, 107.0, 121.0, 137.0, 155.0, 175.0,
+        197.0, 221.0, 249.0, 280.0, 315.0, 353.0, 397.0, 445.0, 500.0, 562.0,
+        631.0, 709.0, 797.0, 896.0, 1008.0, 1134.0, 1277.0, 1439.0, 1623.0, 1831.0,
+    ],
+        [
+        5.9167, 7.0, 8.1833, 9.5167, 10.9667, 12.5667, 14.35, 16.2833, 18.4333, 20.7667,
+        23.35, 26.1667, 29.25, 32.6333, 36.3333, 40.3667, 44.7833, 49.6, 54.85, 60.5667,
+        66.8, 73.5833, 80.9833, 89.0167, 97.75, 107.25, 117.5833, 128.8, 140.9667, 154.1833,
+        168.5167, 184.05, 200.9, 219.1667, 238.9667, 260.4, 283.6167, 308.7667, 335.9667, 365.4,
+    ],
+        zeros40(),
+        fill40(15.0),
+        [
+        4.0, 6.0, 7.5, 10.0, 12.5, 15.0, 18.5, 22.0, 26.0, 30.0,
+        35.0, 40.0, 46.5, 52.5, 60.0, 68.5, 77.5, 87.5, 99.0, 111.5,
+        126.0, 141.5, 159.0, 179.0, 201.0, 226.0, 254.0, 285.0, 320.0, 359.0,
+        403.5, 453.5, 510.0, 573.0, 645.0, 725.5, 817.0, 920.5, 1037.5, 1171.0,
+    ],
+    )
+    make_sp2_skill(
+        "Bonestorm",
+        "Metadata/Items/Gems/SkillGemBonestorm",
+        "Skill Gems",
+        5u8, true, 0.0,
+        0u64, 0.125, 0.0, 1.0, 0u32,
+        true, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Channel", "Projectile", "Physical", "UsableWhileMoving", "Area", "ConsumesCharges", "Hit", "SkillConsumesPowerChargesOnUse", "Necrotic", "Totemable", "Bone"],
+        lv,
+    )
+}
+
+fn sp2_exsanguinate() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        [
+        7.0, 9.0, 12.0, 16.0, 20.0, 25.0, 30.0, 36.0, 43.0, 51.0,
+        60.0, 70.0, 82.0, 95.0, 110.0, 127.0, 146.0, 169.0, 194.0, 223.0,
+        256.0, 294.0, 338.0, 388.0, 446.0, 513.0, 589.0, 678.0, 780.0, 898.0,
+        1036.0, 1195.0, 1380.0, 1595.0, 1845.0, 2138.0, 2479.0, 2878.0, 3347.0, 3896.0,
+    ],
+        [
+        10.0, 13.0, 18.0, 24.0, 30.0, 37.0, 45.0, 54.0, 65.0, 77.0,
+        90.0, 105.0, 123.0, 142.0, 165.0, 191.0, 220.0, 253.0, 291.0, 335.0,
+        385.0, 442.0, 507.0, 583.0, 669.0, 769.0, 884.0, 1017.0, 1170.0, 1348.0,
+        1553.0, 1792.0, 2069.0, 2392.0, 2768.0, 3206.0, 3718.0, 4318.0, 5020.0, 5844.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(15.0),
+        fill40(200.0),
+    )
+    make_sp2_skill(
+        "Exsanguinate",
+        "Metadata/Items/Gems/SkillGemExsanguinate",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Totemable", "Chains", "Multicastable", "Triggerable", "Physical", "Unleashable", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_reap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        11.0, 15.0, 21.0, 27.0, 35.0, 44.0, 55.0, 66.0, 81.0, 97.0,
+        116.0, 135.0, 156.0, 180.0, 206.0, 236.0, 270.0, 308.0, 351.0, 400.0,
+        454.0, 516.0, 587.0, 666.0, 757.0, 859.0, 976.0, 1108.0, 1259.0, 1432.0,
+        1628.0, 1853.0, 2110.0, 2404.0, 2741.0, 3129.0, 3573.0, 4085.0, 4675.0, 5354.0,
+    ],
+        [
+        16.0, 22.0, 31.0, 41.0, 52.0, 66.0, 82.0, 100.0, 121.0, 146.0,
+        174.0, 202.0, 234.0, 269.0, 309.0, 354.0, 405.0, 462.0, 527.0, 599.0,
+        682.0, 775.0, 880.0, 999.0, 1135.0, 1289.0, 1464.0, 1663.0, 1889.0, 2148.0,
+        2443.0, 2779.0, 3165.0, 3606.0, 4112.0, 4693.0, 5360.0, 6128.0, 7012.0, 8031.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(14.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Reap",
+        "Metadata/Items/Gems/SkillGemReap",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 1.2, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Physical", "Area", "AreaSpell", "Duration", "Totemable", "Multicastable", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_detonate_dead() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        19.0, 21.0, 24.0, 28.0, 32.0, 36.0, 41.0, 46.0, 51.0, 57.0,
+        64.0, 70.0, 78.0, 85.0, 94.0, 103.0, 112.0, 123.0, 134.0, 145.0,
+        158.0, 172.0, 186.0, 202.0, 218.0, 236.0, 255.0, 276.0, 298.0, 322.0,
+        347.0, 374.0, 403.0, 435.0, 468.0, 504.0, 543.0, 585.0, 629.0, 678.0,
+    ],
+        [
+        28.0, 32.0, 37.0, 42.0, 48.0, 55.0, 62.0, 69.0, 77.0, 86.0,
+        95.0, 106.0, 116.0, 128.0, 141.0, 154.0, 168.0, 184.0, 200.0, 218.0,
+        237.0, 257.0, 279.0, 303.0, 328.0, 354.0, 383.0, 414.0, 447.0, 482.0,
+        520.0, 561.0, 605.0, 652.0, 702.0, 756.0, 814.0, 877.0, 944.0, 1016.0,
+    ],
+        [
+        9.0, 11.0, 13.0, 15.0, 18.0, 20.0, 23.0, 26.0, 30.0, 34.0,
+        38.0, 42.0, 48.0, 53.0, 59.0, 66.0, 73.0, 81.0, 89.0, 99.0,
+        109.0, 120.0, 132.0, 146.0, 160.0, 175.0, 192.0, 211.0, 231.0, 252.0,
+        276.0, 301.0, 329.0, 359.0, 392.0, 427.0, 465.0, 506.0, 551.0, 599.0,
+    ],
+        zeros40(),
+        fill40(8.0),
+        [
+        50.0, 53.0, 56.0, 59.0, 62.0, 65.0, 68.0, 71.0, 74.0, 77.0,
+        80.0, 83.0, 86.0, 89.0, 92.0, 95.0, 98.0, 101.0, 104.0, 107.0,
+        110.0, 113.0, 116.0, 119.0, 122.0, 125.0, 128.0, 131.0, 134.0, 137.0,
+        138.0, 140.0, 141.0, 143.0, 144.0, 146.0, 147.0, 149.0, 150.0, 152.0,
+    ],
+    )
+    make_sp2_skill(
+        "Detonate Dead",
+        "Metadata/Items/Gems/SkillGemDetonateDead",
+        "Skill Gems",
+        7u8, true, 0.0,
+        1u64, 0.8, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Totemable", "Multicastable", "Triggerable", "Fire", "Cascadable", "TargetsDestructibleCorpses", "Unleashable", "AreaSpell", "Physical", "UsableWhileMoving", "Detonator"],
+        lv,
+    )
+}
+
+fn sp2_detonate_living() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        [
+        28.0, 32.0, 37.0, 42.0, 48.0, 54.0, 61.0, 68.0, 75.0, 82.0,
+        90.0, 98.0, 107.0, 116.0, 125.0, 135.0, 145.0, 155.0, 166.0, 177.0,
+        188.0, 200.0, 212.0, 224.0, 237.0, 250.0, 264.0, 277.0, 291.0, 306.0,
+        321.0, 336.0, 352.0, 367.0, 384.0, 400.0, 417.0, 434.0, 452.0, 470.0,
+    ],
+        [
+        42.0, 48.0, 55.0, 63.0, 72.0, 81.0, 91.0, 101.0, 112.0, 123.0,
+        135.0, 148.0, 160.0, 174.0, 188.0, 202.0, 217.0, 233.0, 249.0, 265.0,
+        282.0, 300.0, 318.0, 336.0, 356.0, 375.0, 395.0, 416.0, 437.0, 459.0,
+        481.0, 504.0, 527.0, 551.0, 575.0, 600.0, 626.0, 652.0, 678.0, 705.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(12.0),
+        [
+        66.0, 70.0, 74.0, 78.0, 82.0, 86.0, 90.0, 94.0, 98.0, 102.0,
+        106.0, 110.0, 114.0, 118.0, 122.0, 126.0, 130.0, 134.0, 138.0, 142.0,
+        146.0, 150.0, 154.0, 158.0, 162.0, 166.0, 170.0, 174.0, 178.0, 182.0,
+        184.0, 186.0, 188.0, 190.0, 192.0, 194.0, 196.0, 198.0, 200.0, 202.0,
+    ],
+    )
+    make_sp2_skill(
+        "Detonate Living",
+        "Metadata/Items/Gems/SkillGemDetonateLiving",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.65, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Totemable", "Multicastable", "Triggerable", "Cascadable", "Unleashable", "AreaSpell", "Physical", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_volatile_dead() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        4.0, 5.0, 7.0, 9.0, 12.0, 15.0, 18.0, 23.0, 27.0, 33.0,
+        39.0, 46.0, 53.0, 62.0, 72.0, 83.0, 96.0, 110.0, 127.0, 146.0,
+        167.0, 192.0, 221.0, 253.0, 291.0, 334.0, 384.0, 442.0, 509.0, 586.0,
+        676.0, 779.0, 900.0, 1040.0, 1204.0, 1394.0, 1617.0, 1878.0, 2183.0, 2541.0,
+    ],
+        [
+        6.0, 8.0, 11.0, 14.0, 18.0, 23.0, 28.0, 34.0, 41.0, 49.0,
+        59.0, 69.0, 80.0, 93.0, 108.0, 124.0, 143.0, 165.0, 190.0, 218.0,
+        251.0, 288.0, 331.0, 380.0, 437.0, 502.0, 577.0, 663.0, 763.0, 879.0,
+        1013.0, 1169.0, 1350.0, 1561.0, 1806.0, 2092.0, 2426.0, 2817.0, 3275.0, 3812.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(7.0),
+        [
+        3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0,
+        12.5, 13.5, 15.0, 16.0, 17.5, 18.5, 20.0, 21.5, 23.0, 24.5,
+        26.0, 27.5, 29.5, 31.0, 33.0, 35.0, 36.5, 38.5, 40.5, 42.5,
+        44.5, 46.5, 49.0, 51.0, 53.5, 55.5, 58.0, 60.0, 62.5, 65.0,
+    ],
+    )
+    make_sp2_skill(
+        "Volatile Dead",
+        "Metadata/Items/Gems/SkillGemVolatileDead",
+        "Skill Gems",
+        1u8, true, 0.0,
+        1u64, 0.8, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Totemable", "Multicastable", "Triggerable", "Fire", "Cascadable", "Unleashable", "AreaSpell", "UsableWhileMoving", "TargetsDestructibleCorpses", "Duration"],
+        lv,
+    )
+}
+
+fn sp2_entangle() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        2i32, 0i32, 2i32,
+        zeros40(),
+        [
+        4.0, 5.0, 7.0, 9.0, 11.0, 14.0, 17.0, 20.0, 24.0, 28.0,
+        32.0, 38.0, 44.0, 50.0, 58.0, 66.0, 75.0, 86.0, 98.0, 111.0,
+        127.0, 144.0, 164.0, 186.0, 211.0, 240.0, 272.0, 309.0, 351.0, 400.0,
+        454.0, 517.0, 589.0, 671.0, 765.0, 873.0, 997.0, 1140.0, 1305.0, 1494.0,
+    ],
+        [
+        6.0, 8.0, 10.0, 13.0, 17.0, 21.0, 25.0, 30.0, 36.0, 42.0,
+        49.0, 57.0, 65.0, 75.0, 86.0, 99.0, 113.0, 129.0, 147.0, 167.0,
+        190.0, 216.0, 246.0, 279.0, 317.0, 360.0, 408.0, 464.0, 527.0, 599.0,
+        682.0, 776.0, 883.0, 1006.0, 1148.0, 1310.0, 1496.0, 1710.0, 1957.0, 2241.0,
+    ],
+        [
+        9.0, 11.0, 12.0, 15.0, 17.0, 19.0, 22.0, 25.0, 29.0, 32.0,
+        36.0, 41.0, 46.0, 51.0, 57.0, 63.0, 70.0, 78.0, 86.0, 95.0,
+        105.0, 116.0, 127.0, 140.0, 154.0, 169.0, 185.0, 203.0, 222.0, 243.0,
+        266.0, 290.0, 317.0, 346.0, 377.0, 411.0, 448.0, 487.0, 530.0, 577.0,
+    ],
+        zeros40(),
+        fill40(10.0),
+        [
+        1.0, 1.5, 2.0, 2.5, 3.5, 4.0, 5.0, 6.0, 7.0, 8.5,
+        10.0, 11.5, 13.5, 15.0, 17.5, 20.0, 23.5, 27.5, 31.0, 36.0,
+        41.0, 47.5, 54.0, 62.5, 71.5, 82.5, 95.0, 109.0, 125.0, 144.5,
+        166.5, 192.0, 221.5, 256.5, 296.5, 343.5, 398.5, 462.5, 537.5, 626.0,
+    ],
+    )
+    make_sp2_skill(
+        "Entangle",
+        "Metadata/Items/Gems/SkillGemEntangle",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.9, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Physical", "Unleashable", "Area", "Duration", "Limit", "UsableWhileMoving", "Sustained", "CreatesFissure", "Hit", "Plant", "Triggerable", "Totemable", "Nature"],
+        lv,
+    )
+}
+
+fn sp2_thrashing_vines() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        2i32, 0i32, 2i32,
+        zeros40(),
+        [
+        5.0, 7.0, 10.0, 13.0, 16.0, 20.0, 24.0, 29.0, 34.0, 39.0,
+        46.0, 53.0, 61.0, 70.0, 80.0, 91.0, 103.0, 117.0, 133.0, 151.0,
+        170.0, 192.0, 217.0, 245.0, 276.0, 312.0, 352.0, 397.0, 447.0, 505.0,
+        570.0, 643.0, 727.0, 821.0, 929.0, 1051.0, 1190.0, 1348.0, 1529.0, 1735.0,
+    ],
+        [
+        8.0, 11.0, 15.0, 19.0, 24.0, 30.0, 36.0, 43.0, 51.0, 59.0,
+        69.0, 79.0, 91.0, 105.0, 120.0, 136.0, 155.0, 176.0, 200.0, 226.0,
+        255.0, 289.0, 326.0, 368.0, 415.0, 468.0, 527.0, 595.0, 671.0, 757.0,
+        855.0, 965.0, 1090.0, 1232.0, 1393.0, 1576.0, 1785.0, 2022.0, 2293.0, 2602.0,
+    ],
+        [
+        14.0, 17.0, 20.0, 23.0, 27.0, 31.0, 36.0, 41.0, 46.0, 52.0,
+        58.0, 65.0, 73.0, 82.0, 91.0, 101.0, 112.0, 124.0, 138.0, 152.0,
+        168.0, 185.0, 203.0, 224.0, 246.0, 270.0, 296.0, 324.0, 354.0, 388.0,
+        424.0, 463.0, 505.0, 551.0, 601.0, 655.0, 714.0, 777.0, 846.0, 920.0,
+    ],
+        zeros40(),
+        fill40(10.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Thrashing Vines",
+        "Metadata/Items/Gems/SkillGemThrashingVines",
+        "Skill Gems",
+        9u8, true, 0.0,
+        0u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Totemable", "AreaSpell", "Sustained", "GamepadDeflectable", "Cascadable", "Plant", "Physical", "Duration", "Limit", "Triggerable", "Nature"],
+        lv,
+    )
+}
+
+fn sp2_crushing_earth() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        8.0, 12.0, 17.0, 23.0, 30.0, 38.0, 47.0, 57.0, 69.0, 82.0,
+        97.0, 115.0, 135.0, 158.0, 185.0, 215.0, 250.0, 291.0, 337.0, 391.0,
+        453.0, 524.0, 608.0, 704.0, 816.0, 946.0, 1098.0, 1275.0, 1481.0, 1723.0,
+        2006.0, 2338.0, 2728.0, 3187.0, 3727.0, 4365.0, 5120.0, 6013.0, 7072.0, 8331.0,
+    ],
+        [
+        12.0, 18.0, 26.0, 35.0, 45.0, 57.0, 70.0, 85.0, 103.0, 123.0,
+        146.0, 172.0, 203.0, 237.0, 277.0, 323.0, 375.0, 436.0, 506.0, 586.0,
+        679.0, 787.0, 911.0, 1056.0, 1224.0, 1419.0, 1647.0, 1912.0, 2222.0, 2584.0,
+        3009.0, 3507.0, 4092.0, 4780.0, 5591.0, 6548.0, 7680.0, 9020.0, 10609.0, 12496.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(15.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Crushing Earth",
+        "Metadata/Items/Gems/SkillGemCrushingEarth",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 1.0, 0.0, 1.0, 0u32,
+        false, 4i32, 0.5, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Physical", "AreaSpell", "Duration", "Channel", "GainsStages", "Projectile", "ProjectileNoCollision"],
+        lv,
+    )
+}
+
+fn sp2_bloodmoon_crystals() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        71.0, 72.0, 73.0, 74.0, 75.0, 76.0, 77.0, 78.0, 79.0, 80.0,
+        81.0, 82.0, 83.0, 84.0, 85.0, 86.0, 87.0, 88.0, 89.0, 90.0,
+        91.0, 92.0, 93.0, 94.0, 95.0, 96.0, 97.0, 98.0, 99.0, 100.0,
+        101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0, 110.0,
+    ],
+    )
+    make_sp2_skill(
+        "Bloodmoon Crystals",
+        "Metadata/Items/Gems/SkillGemTriggeredBloodMoonCrystal",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 1.0, 0.33, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Triggerable", "Triggered", "InbuiltTrigger", "Spell", "Hit", "Area", "Physical", "AttackInPlace", "Fragment", "DetonatesAfterTime", "Projectile", "Cooldown", "ProjectileNoCollision"],
+        lv,
+    )
+}
+
+fn sp2_arohonguis_bloodmoon() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        30.0, 40.0, 54.0, 71.0, 90.0, 111.0, 134.0, 161.0, 191.0, 226.0,
+        264.0, 308.0, 357.0, 413.0, 476.0, 548.0, 629.0, 721.0, 825.0, 944.0,
+        1079.0, 1233.0, 1408.0, 1608.0, 1837.0, 2098.0, 2398.0, 2740.0, 3134.0, 3586.0,
+        4106.0, 4704.0, 5394.0, 6190.0, 7111.0, 8176.0, 9410.0, 10842.0, 12505.0, 14439.0,
+    ],
+        [
+        44.0, 60.0, 82.0, 106.0, 134.0, 166.0, 201.0, 242.0, 287.0, 338.0,
+        396.0, 462.0, 536.0, 619.0, 714.0, 821.0, 943.0, 1081.0, 1238.0, 1416.0,
+        1619.0, 1849.0, 2112.0, 2413.0, 2755.0, 3147.0, 3596.0, 4111.0, 4701.0, 5379.0,
+        6158.0, 7056.0, 8091.0, 9286.0, 10666.0, 12264.0, 14115.0, 16262.0, 18757.0, 21659.0,
+    ],
+        [
+        3.0, 4.0, 5.0, 5.0, 6.0, 7.0, 8.0, 10.0, 11.0, 12.0,
+        14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 27.0, 30.0, 33.0, 37.0,
+        41.0, 45.0, 49.0, 54.0, 60.0, 66.0, 72.0, 79.0, 86.0, 94.0,
+        103.0, 113.0, 123.0, 135.0, 147.0, 160.0, 174.0, 190.0, 206.0, 225.0,
+    ],
+        zeros40(),
+        fill40(13.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Arohongui's Bloodmoon",
+        "Metadata/Items/Gems/SkillGemArohonguiBloodMoon",
+        "Skill Gems",
+        1u8, true, 0.0,
+        2u64, 0.4, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Cold", "Physical", "Projectile", "Duration", "Unleashable", "UsableWhileMoving", "Area", "AreaSpell", "Triggerable", "Totemable", "CreatesGroundEffect", "ProjectileNoCollision", "ConsumesInfusion"],
+        lv,
+    )
+}
+
+fn sp2_enervating_nova() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 3.0, 3.0,
+        4.0, 5.0, 5.0, 6.0, 7.0, 8.0, 9.0, 11.0, 12.0, 14.0,
+        16.0, 18.0, 20.0, 23.0, 26.0, 30.0, 34.0, 39.0, 44.0, 50.0,
+        57.0, 65.0, 74.0, 84.0, 96.0, 109.0, 125.0, 143.0, 163.0, 187.0,
+    ],
+        [
+        7.0, 10.0, 14.0, 18.0, 23.0, 29.0, 36.0, 44.0, 54.0, 64.0,
+        77.0, 89.0, 103.0, 119.0, 137.0, 157.0, 179.0, 204.0, 233.0, 265.0,
+        301.0, 342.0, 389.0, 442.0, 501.0, 569.0, 647.0, 735.0, 835.0, 949.0,
+        1079.0, 1228.0, 1398.0, 1593.0, 1817.0, 2074.0, 2368.0, 2708.0, 3098.0, 3549.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(11.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Enervating Nova",
+        "Metadata/Items/Gems/SkillGemEnervatingNova",
+        "Skill Gems",
+        1u8, true, 0.0,
+        3u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Area", "Totemable", "Multicastable", "Triggerable", "Lightning", "Unleashable", "AreaSpell", "Nova", "Cascadable", "UsableWhileMoving", "Duration"],
+        lv,
+    )
+}
+
+fn sp2_grim_pillars() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        [
+        2.0, 3.0, 5.0, 6.0, 7.0, 9.0, 11.0, 13.0, 16.0, 19.0,
+        22.0, 25.0, 29.0, 33.0, 38.0, 44.0, 50.0, 57.0, 65.0, 74.0,
+        85.0, 96.0, 109.0, 124.0, 141.0, 160.0, 182.0, 206.0, 234.0, 266.0,
+        303.0, 345.0, 393.0, 447.0, 510.0, 582.0, 665.0, 760.0, 870.0, 996.0,
+    ],
+        [
+        4.0, 5.0, 7.0, 9.0, 11.0, 14.0, 17.0, 20.0, 24.0, 28.0,
+        32.0, 38.0, 44.0, 50.0, 58.0, 66.0, 75.0, 86.0, 98.0, 111.0,
+        127.0, 144.0, 164.0, 186.0, 211.0, 240.0, 272.0, 309.0, 351.0, 400.0,
+        454.0, 517.0, 589.0, 671.0, 765.0, 873.0, 997.0, 1140.0, 1305.0, 1494.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(12.0),
+        [
+        5.0, 6.5, 8.5, 11.5, 14.0, 17.5, 21.5, 26.0, 31.0, 36.5,
+        42.5, 50.0, 58.5, 67.5, 78.5, 91.0, 105.0, 120.5, 138.5, 159.5,
+        183.5, 210.0, 241.5, 277.5, 318.5, 366.0, 421.0, 484.0, 557.5, 641.5,
+        740.0, 853.5, 985.5, 1139.0, 1318.0, 1526.5, 1771.0, 2056.0, 2390.0, 2782.5,
+    ],
+    )
+    make_sp2_skill(
+        "Grim Pillars",
+        "Metadata/Items/Gems/SkillGemGrimPillars",
+        "Skill Gems",
+        1u8, true, 0.0,
+        2u64, 1.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Duration", "Cold", "CreatesGroundEffect", "IceCrystal", "Area", "Nova", "Cascadable", "ToggleSpawnedObjectTargetable_DefaultOn", "Limit", "Totemable", "Triggerable"],
+        lv,
+    )
+}
+
+fn sp2_unleash() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        fill40(2.0),
+    )
+    make_sp2_skill(
+        "Unleash",
+        "Metadata/Items/Gems/SkillGemUnleash",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.75, 1.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Cooldown", "Buff", "EmpowersOtherSkill", "UsableWhileMoving", "DynamicCooldown", "DoesNotBreakStealth"],
+        lv,
+    )
+}
+
+fn sp2_sigil_of_power() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        10.0, 10.0, 10.0, 10.0, 11.0, 11.0, 11.0, 11.0, 12.0, 12.0,
+        12.0, 12.0, 13.0, 13.0, 13.0, 13.0, 14.0, 14.0, 14.0, 14.0,
+        15.0, 15.0, 15.0, 15.0, 16.0, 16.0, 16.0, 16.0, 17.0, 17.0,
+        17.0, 17.0, 18.0, 18.0, 18.0, 18.0, 19.0, 19.0, 19.0, 19.0,
+    ],
+    )
+    make_sp2_skill(
+        "Sigil of Power",
+        "Metadata/Items/Gems/SkillGemSigilOfPower",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.6, 10.0, 1.0, 0u32,
+        false, 4i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Area", "Duration", "Triggerable", "AreaSpell", "Cooldown", "Totemable", "UsableWhileMoving", "Limit", "GainsStages"],
+        lv,
+    )
+}
+
+fn sp2_temporal_rift() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Temporal Rift",
+        "Metadata/Items/Gems/SkillGemTemporalRift",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.1, 5.1, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Cooldown", "HasReservation", "Buff", "Persistent", "OngoingSkill", "PersistentShowsCastTime", "FixedCastTime", "AttackInPlace"],
+        lv,
+    )
+}
+
+fn sp2_time_freeze() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        fill40(20.0),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Time Freeze",
+        "Metadata/Items/Gems/SkillGemTimeFreeze",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.7, 55.5, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Cooldown", "Area", "Duration", "AttackInPlace"],
+        lv,
+    )
+}
+
+fn sp2_time_snap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        fill40(20.0),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Time Snap",
+        "Metadata/Items/Gems/SkillGemTimeSnap",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.6, 32.4, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Cooldown", "AttackInPlace"],
+        lv,
+    )
+}
+
+fn sp2_power_siphon() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        [
+        3.0, 4.0, 6.0, 7.0, 10.0, 12.0, 15.0, 18.0, 22.0, 26.0,
+        32.0, 37.0, 43.0, 49.0, 56.0, 64.0, 74.0, 84.0, 96.0, 109.0,
+        124.0, 141.0, 160.0, 182.0, 206.0, 234.0, 266.0, 302.0, 343.0, 390.0,
+        444.0, 505.0, 575.0, 656.0, 748.0, 853.0, 974.0, 1114.0, 1275.0, 1460.0,
+    ],
+        [
+        5.0, 7.0, 10.0, 14.0, 18.0, 22.0, 28.0, 34.0, 41.0, 49.0,
+        59.0, 68.0, 79.0, 91.0, 104.0, 120.0, 137.0, 156.0, 178.0, 202.0,
+        230.0, 262.0, 297.0, 337.0, 383.0, 435.0, 494.0, 561.0, 638.0, 725.0,
+        825.0, 938.0, 1068.0, 1217.0, 1388.0, 1584.0, 1810.0, 2069.0, 2367.0, 2711.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(15.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Power Siphon",
+        "Metadata/Items/Gems/SkillGemPowerSiphon",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.7, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Totemable", "UsableWhileMoving", "Hit", "GeneratesCharges", "Physical"],
+        lv,
+    )
+}
+
+fn sp2_mana_drain() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Mana Drain",
+        "Metadata/Items/Gems/SkillGemManaDrain",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.85, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Totemable", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_mana_battery() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        fill40(1.0),
+        zeros40(),
+        zeros40(),
+        [
+        40.0, 42.0, 44.0, 46.0, 48.0, 50.0, 52.0, 54.0, 56.0, 58.0,
+        60.0, 62.0, 64.0, 66.0, 68.0, 70.0, 72.0, 74.0, 76.0, 78.0,
+        80.0, 82.0, 84.0, 86.0, 88.0, 90.0, 92.0, 94.0, 96.0, 98.0,
+        100.0, 102.0, 104.0, 106.0, 108.0, 110.0, 112.0, 114.0, 116.0, 118.0,
+    ],
+    )
+    make_sp2_skill(
+        "Mana Battery",
+        "Metadata/Items/Gems/SkillGemEternalManaTempest",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.6, 1.0, 1.0, 0u32,
+        true, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Buff", "Cooldown", "Lightning", "EmpowersOtherSkill", "Storm", "IndeterminateEmpowermentAmount", "Triggerable", "Triggered", "InbuiltTrigger"],
+        lv,
+    )
+}
+
+fn sp2_consecrate() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        2i32, 0i32, 2i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Consecrate",
+        "Metadata/Items/Gems/SkillGemStaffConsecrate",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 1.25, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Duration", "Triggerable", "Area", "AreaSpell", "Nova", "Cascadable", "UsableWhileMoving", "CreatesGroundEffect"],
+        lv,
+    )
+}
+
+fn sp2_barrage() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 1i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        11.0, 13.0, 14.0, 16.0, 18.0, 20.0, 21.0, 23.0, 25.0, 27.0,
+        29.0, 31.0, 34.0, 36.0, 38.0, 41.0, 43.0, 46.0, 48.0, 51.0,
+        54.0, 57.0, 59.0, 62.0, 66.0, 69.0, 72.0, 76.0, 79.0, 83.0,
+        86.0, 90.0, 94.0, 98.0, 102.0, 107.0, 111.0, 116.0, 120.0, 125.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Barrage",
+        "Metadata/Items/Gems/SkillGemBarrage",
+        "Skill Gems",
+        5u8, true, 0.0,
+        0u64, 0.7, 2.0, 1.0, WC_BOWS | WC_SPEARS,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Cooldown", "ConsumesCharges", "UsableWhileMoving", "Buff", "EmpowersOtherSkill", "SkillConsumesFrenzyChargesOnUse", "UsableWhileMounted", "DynamicCooldown", "DoesNotBreakStealth"],
+        lv,
+    )
+}
+
+fn sp2_animus_exchange() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        15.0, 17.0, 20.0, 23.0, 27.0, 30.0, 34.0, 37.0, 41.0, 45.0,
+        50.0, 55.0, 59.0, 64.0, 70.0, 75.0, 81.0, 88.0, 94.0, 101.0,
+        108.0, 115.0, 123.0, 131.0, 140.0, 149.0, 158.0, 168.0, 178.0, 189.0,
+        200.0, 211.0, 224.0, 236.0, 249.0, 263.0, 278.0, 293.0, 309.0, 325.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Animus Exchange",
+        "Metadata/Items/Gems/SkillGemAnimusExchange",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.6, 4.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "UsableWhileMoving", "Cooldown", "Triggerable"],
+        lv,
+    )
+}
+
+fn sp2_convalescence() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 1i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        fill40(30.0),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Convalescence",
+        "Metadata/Items/Gems/SkillGemConvalescence",
+        "Spirit Gems",
+        4u8, true, 30.0,
+        0u64, 0.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Buff", "OngoingSkill", "HasReservation", "Persistent", "ReserveInAllSets", "AttackInPlace"],
+        lv,
+    )
+}
+
+fn sp2_encase_in_jade() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        fill40(15.0),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Encase in Jade",
+        "Metadata/Items/Gems/SkillGemAscendancyEncasedInJade",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.3, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Buff", "Guard", "Duration", "Physical"],
+        lv,
+    )
+}
+
+fn sp2_hollow_shell() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Hollow Shell",
+        "Metadata/Items/Gems/SkillGemHollowShell",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.6, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Buff", "Area", "Cascadable", "Nova", "Triggerable", "Duration"],
+        lv,
+    )
+}
+
+fn sp2_pinnacle_of_power() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        fill40(93.0),
+        zeros40(),
+        zeros40(),
+        fill40(15.0),
+    )
+    make_sp2_skill(
+        "Pinnacle of Power",
+        "Metadata/Items/Gems/SkillGemPinnacleOfPower",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.0, 4.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Duration", "ConsumesCharges", "SkillConsumesPowerChargesOnUse", "Instant", "Cooldown", "Buff", "Fire", "Cold", "Lightning", "HasUsageCondition", "DoesNotBreakStealth"],
+        lv,
+    )
+}
+
+fn sp2_reflection() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Reflection",
+        "Metadata/Items/Gems/SkillGemReflection",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 12.0, 0.0, 1.0, WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "AttackInPlace"],
+        lv,
+    )
+}
+
+fn sp2_rite_of_restoration() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        10.0, 10.0, 10.0, 10.0, 11.0, 11.0, 11.0, 11.0, 12.0, 12.0,
+        12.0, 12.0, 13.0, 13.0, 13.0, 13.0, 14.0, 14.0, 14.0, 14.0,
+        15.0, 15.0, 15.0, 15.0, 16.0, 16.0, 16.0, 16.0, 17.0, 17.0,
+        17.0, 17.0, 18.0, 18.0, 18.0, 18.0, 19.0, 19.0, 19.0, 20.0,
+    ],
+    )
+    make_sp2_skill(
+        "Rite of Restoration",
+        "Metadata/Items/Gems/SkillGemSigilOfLife",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.6, 10.0, 1.0, 0u32,
+        false, 4i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Area", "Duration", "Triggerable", "AreaSpell", "Cooldown", "Totemable", "UsableWhileMoving", "Limit", "GainsStages"],
+        lv,
+    )
+}
+
+fn sp2_runic_reprieve() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Runic Reprieve",
+        "Metadata/Items/Gems/SkillGemRunicReprieve",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.12, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Channel", "UsableWhileMoving", "Spell", "ActiveBlock", "CanCancelActions"],
+        lv,
+    )
+}
+
+fn sp2_eternal_screams() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        [
+        9.0, 14.0, 20.0, 27.0, 34.0, 44.0, 54.0, 66.0, 79.0, 95.0,
+        112.0, 133.0, 156.0, 183.0, 213.0, 248.0, 289.0, 335.0, 389.0, 451.0,
+        522.0, 605.0, 701.0, 812.0, 942.0, 1092.0, 1267.0, 1471.0, 1709.0, 1988.0,
+        2315.0, 2698.0, 3148.0, 3677.0, 4301.0, 5037.0, 5908.0, 6938.0, 8161.0, 9613.0,
+    ],
+        [
+        14.0, 20.0, 29.0, 40.0, 52.0, 65.0, 81.0, 99.0, 119.0, 142.0,
+        169.0, 199.0, 234.0, 274.0, 320.0, 372.0, 433.0, 503.0, 583.0, 676.0,
+        784.0, 908.0, 1052.0, 1218.0, 1412.0, 1638.0, 1900.0, 2206.0, 2564.0, 2982.0,
+        3472.0, 4046.0, 4721.0, 5515.0, 6451.0, 7556.0, 8861.0, 10407.0, 12241.0, 14419.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(15.0),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Eternal Screams",
+        "Metadata/Items/Gems/SkillGemEternalScreams",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Hit", "Triggered", "Triggerable", "InbuiltTrigger", "Duration", "Physical"],
+        lv,
+    )
+}
+
+fn sp2_abyssal_apparition() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Abyssal Apparition",
+        "Metadata/Items/Gems/SkillGemTriggeredAbyssalApparition",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Triggerable", "Triggered", "InbuiltTrigger", "AttackInPlace"],
+        lv,
+    )
+}
+
+fn sp2_dancing_mirages() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Dancing Mirages",
+        "Metadata/Items/Gems/SkillGemDancingMirages",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.1, 5.1, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Spell", "Cooldown", "HasReservation", "Buff", "Persistent", "OngoingSkill", "PersistentShowsCastTime", "FixedCastTime", "AttackInPlace"],
+        lv,
+    )
+}
+
+fn sp2_contingency_plan() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        15.0, 17.0, 20.0, 22.0, 25.0, 28.0, 32.0, 35.0, 39.0, 43.0,
+        48.0, 52.0, 57.0, 63.0, 68.0, 74.0, 81.0, 87.0, 95.0, 102.0,
+        110.0, 119.0, 128.0, 138.0, 148.0, 159.0, 171.0, 183.0, 196.0, 210.0,
+        225.0, 240.0, 256.0, 274.0, 292.0, 311.0, 332.0, 353.0, 376.0, 400.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Contingency Plan",
+        "Metadata/Items/Gems/SkillGemContingencyPlan",
+        "Skill Gems",
+        11u8, true, 0.0,
+        0u64, 0.5, 50.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Cooldown", "Buff", "DoesNotBreakStealth", "Duration"],
+        lv,
+    )
+}
+
+fn sp2_detonate() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        4.0, 4.0, 5.0, 6.0, 6.0, 7.0, 8.0, 8.0, 9.0, 10.0,
+        11.0, 12.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0,
+        20.0, 21.0, 23.0, 24.0, 25.0, 26.0, 28.0, 29.0, 31.0, 32.0,
+        34.0, 35.0, 37.0, 38.0, 40.0, 42.0, 44.0, 46.0, 48.0, 50.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Detonate",
+        "Metadata/Items/Gems/SkillGemDetonate",
+        "Skill Gems",
+        9u8, true, 0.0,
+        0u64, 0.5, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["Detonator", "Spell"],
+        lv,
+    )
+}
+
+fn sp2_black_powder_blitz() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Black Powder Blitz",
+        "Metadata/Items/Gems/SkillGemBlackPowderBlitzReservation",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 0.0, 0.0, 1.0, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["OngoingSkill", "HasReservation", "Buff", "Persistent", "DodgeReplacement", "Detonator", "AttackInPlace"],
+        lv,
+    )
+}
+
+fn sp2_fire_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        [
+        110.0, 121.0, 134.0, 147.0, 160.0, 173.0, 187.0, 200.0, 212.0, 226.0,
+        241.0, 257.0, 274.0, 293.0, 313.0, 336.0, 361.0, 387.0, 417.0, 449.0,
+        484.0, 521.0, 562.0, 605.0, 652.0, 702.0, 756.0, 815.0, 878.0, 946.0,
+        1019.0, 1097.0, 1182.0, 1274.0, 1372.0, 1478.0, 1592.0, 1715.0, 1848.0, 1991.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        7.0, 8.0, 10.0, 11.0, 13.0, 14.0, 16.0, 18.0, 20.0, 22.0,
+        24.0, 26.0, 29.0, 31.0, 34.0, 37.0, 40.0, 44.0, 47.0, 51.0,
+        55.0, 60.0, 64.0, 69.0, 74.0, 80.0, 86.0, 92.0, 99.0, 105.0,
+        113.0, 121.0, 129.0, 138.0, 147.0, 157.0, 167.0, 178.0, 189.0, 201.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(150.0),
+    )
+    make_sp2_skill(
+        "Fire Trap",
+        "Metadata/Items/Gems/SkillGemFireTrap",
+        "Skill Gems",
+        5u8, true, 0.0,
+        1u64, 1.0, 6.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        1.0, 0.0, 0.0, 0.0,
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Fire", "Limit", "Cooldown", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_freezing_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        [
+        50.0, 55.0, 61.0, 66.0, 72.0, 77.0, 83.0, 88.0, 93.0, 99.0,
+        105.0, 111.0, 117.0, 125.0, 132.0, 141.0, 150.0, 159.0, 170.0, 181.0,
+        193.0, 206.0, 220.0, 234.0, 250.0, 267.0, 284.0, 303.0, 324.0, 345.0,
+        368.0, 393.0, 419.0, 447.0, 476.0, 508.0, 542.0, 578.0, 617.0, 658.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        7.0, 8.0, 9.0, 10.0, 11.0, 13.0, 14.0, 16.0, 18.0, 20.0,
+        22.0, 24.0, 26.0, 29.0, 31.0, 34.0, 37.0, 40.0, 43.0, 47.0,
+        51.0, 55.0, 59.0, 63.0, 68.0, 73.0, 79.0, 84.0, 90.0, 97.0,
+        103.0, 110.0, 118.0, 126.0, 134.0, 143.0, 153.0, 163.0, 173.0, 185.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 7.0, 7.0,
+        7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 8.0, 8.0, 8.0, 8.0,
+        8.0, 8.0, 8.0, 8.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0,
+        9.0, 9.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0,
+    ],
+    )
+    make_sp2_skill(
+        "Freezing Trap",
+        "Metadata/Items/Gems/SkillGemFreezingTrap",
+        "Skill Gems",
+        1u8, true, 0.0,
+        2u64, 1.0, 6.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 1.0, 0.0, 0.0,
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Cold", "Limit", "Cooldown", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_poison_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        [
+        160.0, 176.0, 194.0, 213.0, 232.0, 252.0, 273.0, 294.0, 314.0, 337.0,
+        362.0, 390.0, 422.0, 457.0, 496.0, 540.0, 590.0, 645.0, 708.0, 779.0,
+        857.0, 942.0, 1037.0, 1140.0, 1254.0, 1380.0, 1518.0, 1670.0, 1837.0, 2020.0,
+        2222.0, 2445.0, 2689.0, 2958.0, 3254.0, 3579.0, 3937.0, 4331.0, 4764.0, 5241.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 13.0, 15.0, 16.0, 18.0,
+        20.0, 22.0, 24.0, 26.0, 28.0, 31.0, 34.0, 36.0, 39.0, 43.0,
+        46.0, 50.0, 53.0, 58.0, 62.0, 66.0, 71.0, 76.0, 82.0, 88.0,
+        94.0, 100.0, 107.0, 114.0, 122.0, 130.0, 139.0, 148.0, 157.0, 167.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(8.0),
+    )
+    make_sp2_skill(
+        "Poison Trap",
+        "Metadata/Items/Gems/SkillGemPoisonTrap",
+        "Skill Gems",
+        7u8, true, 0.0,
+        0u64, 1.0, 3.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "Chaos", "Fire", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_electrocution_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        [
+        65.0, 71.0, 79.0, 86.0, 93.0, 100.0, 108.0, 115.0, 121.0, 128.0,
+        136.0, 144.0, 153.0, 162.0, 172.0, 183.0, 195.0, 207.0, 221.0, 235.0,
+        251.0, 268.0, 286.0, 305.0, 325.0, 347.0, 370.0, 394.0, 421.0, 449.0,
+        479.0, 510.0, 544.0, 581.0, 619.0, 661.0, 705.0, 752.0, 802.0, 855.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        9.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 25.0, 27.0,
+        30.0, 33.0, 36.0, 39.0, 43.0, 47.0, 51.0, 55.0, 59.0, 64.0,
+        69.0, 75.0, 80.0, 87.0, 93.0, 100.0, 107.0, 115.0, 123.0, 132.0,
+        141.0, 151.0, 161.0, 172.0, 183.0, 196.0, 208.0, 222.0, 236.0, 252.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0,
+        5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 6.0, 6.0, 6.0, 6.0,
+        6.0, 6.0, 6.0, 6.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0,
+        7.0, 7.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0,
+    ],
+    )
+    make_sp2_skill(
+        "Electrocution Trap",
+        "Metadata/Items/Gems/SkillGemElectrocutionTrap",
+        "Skill Gems",
+        9u8, true, 0.0,
+        3u64, 1.0, 5.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 1.0, 0.0,
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Lightning", "Limit", "Cooldown", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_shrapnel_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 0i32, 0i32,
+        [
+        35.0, 38.0, 42.0, 46.0, 50.0, 54.0, 58.0, 62.0, 65.0, 69.0,
+        73.0, 78.0, 82.0, 87.0, 93.0, 98.0, 105.0, 112.0, 119.0, 127.0,
+        135.0, 144.0, 154.0, 164.0, 175.0, 187.0, 199.0, 212.0, 227.0, 242.0,
+        258.0, 275.0, 293.0, 313.0, 334.0, 356.0, 379.0, 405.0, 432.0, 460.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 4.0, 4.0,
+        4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 5.0, 5.0,
+        5.0, 5.0, 5.0, 5.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0,
+        6.0, 6.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0,
+    ],
+    )
+    make_sp2_skill(
+        "Shrapnel Trap",
+        "Metadata/Items/Gems/SkillGemShrapnelTrap",
+        "Skill Gems",
+        1u8, true, 0.0,
+        0u64, 1.0, 3.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_cluster_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        [
+        50.0, 55.0, 61.0, 66.0, 72.0, 77.0, 83.0, 88.0, 93.0, 99.0,
+        105.0, 111.0, 117.0, 125.0, 132.0, 141.0, 150.0, 159.0, 170.0, 181.0,
+        193.0, 206.0, 220.0, 234.0, 250.0, 267.0, 284.0, 303.0, 324.0, 345.0,
+        368.0, 393.0, 419.0, 447.0, 476.0, 508.0, 542.0, 578.0, 617.0, 658.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        15.0, 18.0, 21.0, 24.0, 27.0, 30.0, 33.0, 37.0, 41.0, 46.0,
+        50.0, 55.0, 60.0, 66.0, 72.0, 78.0, 85.0, 92.0, 99.0, 107.0,
+        116.0, 125.0, 135.0, 145.0, 156.0, 167.0, 179.0, 192.0, 206.0, 220.0,
+        235.0, 252.0, 269.0, 287.0, 306.0, 326.0, 348.0, 371.0, 395.0, 420.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(3.0),
+    )
+    make_sp2_skill(
+        "Cluster Trap",
+        "Metadata/Items/Gems/SkillGemClusterTrap",
+        "Skill Gems",
+        13u8, true, 0.0,
+        0u64, 1.0, 8.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_concussive_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        [
+        70.0, 77.0, 85.0, 93.0, 100.0, 108.0, 116.0, 124.0, 131.0, 138.0,
+        146.0, 155.0, 164.0, 174.0, 185.0, 197.0, 209.0, 223.0, 238.0, 254.0,
+        270.0, 288.0, 308.0, 328.0, 350.0, 373.0, 398.0, 425.0, 453.0, 483.0,
+        515.0, 550.0, 586.0, 625.0, 667.0, 712.0, 759.0, 809.0, 863.0, 921.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        8.0, 9.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0,
+        26.0, 29.0, 32.0, 35.0, 38.0, 41.0, 45.0, 49.0, 53.0, 57.0,
+        61.0, 66.0, 71.0, 77.0, 82.0, 89.0, 95.0, 102.0, 109.0, 117.0,
+        125.0, 134.0, 143.0, 152.0, 163.0, 173.0, 185.0, 197.0, 209.0, 223.0,
+    ],
+        zeros40(),
+        zeros40(),
+        fill40(500.0),
+    )
+    make_sp2_skill(
+        "Concussive Trap",
+        "Metadata/Items/Gems/SkillGemConcussiveTrap",
+        "Skill Gems",
+        3u8, true, 0.0,
+        0u64, 1.0, 6.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 0.0,
+        ["ThrowsTrap", "Hazard", "Attack", "Duration", "TriggersOtherSkill", "Limit", "Cooldown", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_null_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        [
+        125.0, 138.0, 151.0, 165.0, 179.0, 193.0, 208.0, 221.0, 234.0, 247.0,
+        261.0, 277.0, 294.0, 312.0, 331.0, 352.0, 374.0, 398.0, 424.0, 453.0,
+        483.0, 515.0, 549.0, 586.0, 625.0, 667.0, 711.0, 758.0, 809.0, 863.0,
+        920.0, 982.0, 1047.0, 1117.0, 1191.0, 1271.0, 1355.0, 1446.0, 1542.0, 1645.0,
+    ],
+        zeros40(),
+        zeros40(),
+        [
+        7.0, 9.0, 10.0, 12.0, 13.0, 15.0, 16.0, 18.0, 20.0, 22.0,
+        25.0, 27.0, 30.0, 33.0, 36.0, 39.0, 42.0, 46.0, 49.0, 53.0,
+        58.0, 62.0, 67.0, 72.0, 77.0, 83.0, 89.0, 96.0, 103.0, 110.0,
+        117.0, 125.0, 134.0, 143.0, 153.0, 163.0, 174.0, 185.0, 197.0, 210.0,
+    ],
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Null Trap",
+        "Metadata/Items/Gems/SkillGemNullTrap",
+        "Skill Gems",
+        11u8, true, 0.0,
+        4u64, 1.0, 5.0, 1.0, 0u32,
+        false, 0i32, 0.0, "aoe",
+        0.0, 0.0, 0.0, 1.0,
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Chaos", "Limit", "Cooldown", "UsableWhileMoving"],
+        lv,
+    )
+}
+
+fn sp2_weavers_trap() -> ParsedSkillFile {
+    let lv = build_sp2_levels(
+        0i32, 2i32, 2i32,
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+        zeros40(),
+    )
+    make_sp2_skill(
+        "Weaver's Trap",
+        "Metadata/Items/Gems/SkillGemWeaverTrap",
+        "Meta Skill Gem",
+        13u8, true, 0.0,
+        0u64, 1.0, 0.0, 0.7, 0u32,
+        false, 0i32, 0.0, "proj",
+        0.0, 0.0, 0.0, 0.0,
+        ["ThrowsTrap", "Hazard", "Attack", "TriggersOtherSkill", "Meta"],
+        lv,
+    )
+}
+
+fn ggpk_chaos_phys_utility_spells_and_traps() -> Vec<ParsedSkillFile> {
+    let out = Vec.with_capacity<ParsedSkillFile>(62u64)
+    out.push(sp2_essence_drain())
+    out.push(sp2_contagion())
+    out.push(sp2_hexblast())
+    out.push(sp2_soulrend())
+    out.push(sp2_chaos_bolt())
+    out.push(sp2_profane_ritual())
+    out.push(sp2_decompose())
+    out.push(sp2_wither())
+    out.push(sp2_soul_extraction())
+    out.push(sp2_inevitable_agony())
+    out.push(sp2_chayulas_grasp())
+    out.push(sp2_into_the_shadows())
+    out.push(sp2_fungal_terrain())
+    out.push(sp2_bitter_dead())
+    out.push(sp2_bone_blast())
+    out.push(sp2_bone_cage())
+    out.push(sp2_bonestorm())
+    out.push(sp2_exsanguinate())
+    out.push(sp2_reap())
+    out.push(sp2_detonate_dead())
+    out.push(sp2_detonate_living())
+    out.push(sp2_volatile_dead())
+    out.push(sp2_entangle())
+    out.push(sp2_thrashing_vines())
+    out.push(sp2_crushing_earth())
+    out.push(sp2_bloodmoon_crystals())
+    out.push(sp2_arohonguis_bloodmoon())
+    out.push(sp2_enervating_nova())
+    out.push(sp2_grim_pillars())
+    out.push(sp2_unleash())
+    out.push(sp2_sigil_of_power())
+    out.push(sp2_temporal_rift())
+    out.push(sp2_time_freeze())
+    out.push(sp2_time_snap())
+    out.push(sp2_power_siphon())
+    out.push(sp2_mana_drain())
+    out.push(sp2_mana_battery())
+    out.push(sp2_consecrate())
+    out.push(sp2_barrage())
+    out.push(sp2_animus_exchange())
+    out.push(sp2_convalescence())
+    out.push(sp2_encase_in_jade())
+    out.push(sp2_hollow_shell())
+    out.push(sp2_pinnacle_of_power())
+    out.push(sp2_reflection())
+    out.push(sp2_rite_of_restoration())
+    out.push(sp2_runic_reprieve())
+    out.push(sp2_eternal_screams())
+    out.push(sp2_abyssal_apparition())
+    out.push(sp2_dancing_mirages())
+    out.push(sp2_contingency_plan())
+    out.push(sp2_detonate())
+    out.push(sp2_black_powder_blitz())
+    out.push(sp2_fire_trap())
+    out.push(sp2_freezing_trap())
+    out.push(sp2_poison_trap())
+    out.push(sp2_electrocution_trap())
+    out.push(sp2_shrapnel_trap())
+    out.push(sp2_cluster_trap())
+    out.push(sp2_concussive_trap())
+    out.push(sp2_null_trap())
+    out.push(sp2_weavers_trap())
+    out
+}
