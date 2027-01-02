@@ -3,22 +3,12 @@ namespace sebbuild.poe_items
 
 pub const ROLL_EPS: f64 = 1e-9
 
-pub const CAMPAIGN_JEWEL_MIN_ACT: i32 = 2i32
-pub const CAMPAIGN_JEWEL_MAX_MODS: i32 = 1i32
-pub const EARLY_JEWEL_MAX_MODS: i32 = 2i32
-
-// Priority-1 PoE2 1.0 maximum Area Level per Campaign Act (index 0 = Act 1 .. index 5 = Act 6).
-pub const CAMPAIGN_ACT_MAX_AREA_LEVEL: [i32; 6] = [15i32, 31i32, 45i32, 53i32, 60i32, 64i32]
-
 // Rare affix limits indexed by StageTier (Campaign=0, Early=1, Mid=2, Late=3, Chase=4).
 pub const RARE_MAX_T1: [i32; 5] = [0i32, 0i32, 0i32, 0i32, 2i32]
 pub const RARE_MAX_MODS: [i32; 5] = [3i32, 3i32, 3i32, 5i32, 6i32]
 pub const RARE_WEAPON_MAX_MODS: [i32; 5] = [2i32, 2i32, 3i32, 5i32, 6i32]
 // Within-tier numeric roll cap (Chase = -1.0 sentinel meaning uncapped).
 pub const RARE_ROLL_FRAC: [f64; 5] = [0.50, 0.55, 0.60, 0.70, -1.0]
-
-pub const MAGEBLOOD_DUPLICATE_EFFECT_CAP: f64 = 40.0
-pub const MAGEBLOOD_CHARM_SLOTS_CAP: i32 = 2i32
 
 fn tier_idx(t: sebbuild.poe_types.StageTier) -> u64 {
     match t {
@@ -27,14 +17,6 @@ fn tier_idx(t: sebbuild.poe_types.StageTier) -> u64 {
         .Mid => 2u64,
         .Late => 3u64,
         .Chase => 4u64,
-    }
-}
-
-pub fn campaign_act_max_area_level(act: i32) -> Option<i32> {
-    if act >= 1i32 && act <= 6i32 {
-        .Some(CAMPAIGN_ACT_MAX_AREA_LEVEL[(act - 1i32).to_u64()])
-    } else {
-        .None
     }
 }
 
@@ -65,30 +47,8 @@ pub fn unique_roll_position_cap(tier: sebbuild.poe_types.StageTier) -> f64 {
     sebbuild.poe_types.unique_roll_position_cap(tier)
 }
 
-pub fn stage_min_item_rarity(tier: sebbuild.poe_types.StageTier) -> f64 {
-    match tier {
-        .Campaign | .Early | .Mid => 0.0,
-        .Late => 30.0,
-        .Chase => 100.0,
-    }
-}
-
-pub fn tier_total_build_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    tier.total_build_cap_div()
-}
-
-pub fn time_lost_effect_cap(tier: sebbuild.poe_types.StageTier) -> f64 {
-    match tier {
-        .Chase => 22.0,
-        .Campaign | .Early | .Mid | .Late => 20.0,
-    }
-}
-
-pub fn prism_of_belief_max_level(tier: sebbuild.poe_types.StageTier) -> i32 {
-    match tier {
-        .Chase => 3i32,
-        .Campaign | .Early | .Mid | .Late => 2i32,
-    }
+pub fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
+    sebbuild.poe_types.tier_per_slot_div_cap(tier)
 }
 
 pub fn is_generic_only_tier(tier: sebbuild.poe_types.StageTier) -> bool {
@@ -233,65 +193,6 @@ pub fn clamp_rare_affix_values(raw_html: str, values: [f64], tier: sebbuild.poe_
             out
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Fast sorted family-ID exclusivity check (zero brittle dict nesting!)
-// ---------------------------------------------------------------------------
-pub fn validate_affix_family_exclusivity(db: ItemDatabase, affixes: [sebbuild.poe_types.ValidatedAffix]) -> Vec<str> {
-    let errors = Vec.new<str>()
-    if affixes.len() == 0u64 {
-        return errors
-    }
-    let fam_ids = Vec.new<u32>()
-    let seen_sigs = std.Map.new<str, u64>()
-    for idx in 0u64..affixes.len() {
-        let a = affixes[idx]
-        for rf in a.families {
-            let cf = canonicalize_mod_family(rf)
-            if cf.len() > 0u64 {
-                let fid: u16 = match db.family_id_by_name.lookup_str(cf) {
-                    .Some(id) => id,
-                    .None => {
-                        // Deterministic hash fallback into upper 16-bit space if unseen in DB
-                        let h = 2166136261u64
-                        for bi in 0u64..cf.len() {
-                            h = (h ^ cf.byte(bi).to_u64()) * 16777619u64
-                        }
-                        ((h & 0x7FFFu64) | 0x8000u64).to_u16()
-                    }
-                }
-                fam_ids.push(fid.to_u32())
-            }
-        }
-        let sig = normalize_mod_stat_signature(a.text)
-        if sig.len() >= 8u64 {
-            let pfx = if a.is_prefix { "P" } else { "S" }
-            let sk = "${pfx}|${sig}"
-            match seen_sigs.lookup_str(sk) {
-                .Some(prev) => {
-                    errors.push("Duplicate normalized explicit mod '${sig}' on affix[${prev}] and affix[${idx}]")
-                }
-                .None => { seen_sigs.insert(sk, idx) }
-            }
-        }
-    }
-    // Sort canonical family IDs and scan adjacent duplicates in O(k log k)
-    std.sort.sort_by_key(mut fam_ids, |x| x)
-    if fam_ids.len() >= 2u64 {
-        for i in 1u64..fam_ids.len() {
-            if fam_ids[i] == fam_ids[i - 1u64] {
-                let id_val = fam_ids[i]
-                let fname = if id_val >= 1u32 && id_val.to_u64() <= db.family_names.len() {
-                    db.family_names[id_val.to_u64() - 1u64].clone()
-                } else {
-                    "family#${id_val}"
-                }
-                errors.push("Duplicate canonical mod family '${fname}'")
-            }
-        }
-    }
-    errors
 }
 
 // ---------------------------------------------------------------------------
@@ -522,195 +423,6 @@ pub fn validate_rare_item_policy(
 // ---------------------------------------------------------------------------
 // UniqueRoll (with is_two_value fix!) & Unique Validation
 // ---------------------------------------------------------------------------
-@derive(Copy)
-pub struct UniqueRoll {
-    pub value: f64,
-    pub min_val: f64,
-    pub max_val: f64,
-    pub step: f64,          // <= 0.0 means auto-infer decimal precision
-    pub higher_is_better: bool,
-}
-
-pub fn UniqueRoll.new(value: f64, min_val: f64, max_val: f64) -> UniqueRoll {
-    UniqueRoll { value: value, min_val: min_val, max_val: max_val, step: 0.0, higher_is_better: true }
-}
-
-pub fn UniqueRoll.penalty(value: f64, min_val: f64, max_val: f64) -> UniqueRoll {
-    UniqueRoll { value: value, min_val: min_val, max_val: max_val, step: 0.0, higher_is_better: false }
-}
-
-pub fn UniqueRoll.effective_step(r: UniqueRoll) -> f64 {
-    if r.step > 0.0 && std.f64.is_finite(r.step) {
-        r.step
-    } else {
-        infer_roll_step(r.min_val, r.max_val, r.value)
-    }
-}
-
-pub fn UniqueRoll.is_fixed(r: UniqueRoll) -> bool {
-    if !std.f64.is_finite(r.min_val) || !std.f64.is_finite(r.max_val) {
-        return false
-    }
-    std.f64.abs(r.max_val - r.min_val) <= ROLL_EPS
-}
-
-pub fn UniqueRoll.possible_values(r: UniqueRoll) -> i64 {
-    if r.is_fixed() || !std.f64.is_finite(r.min_val) || !std.f64.is_finite(r.max_val) {
-        return 1i64
-    }
-    let step: f64 = r.effective_step()
-    if !std.f64.is_finite(step) || step <= 0.0 {
-        return 1i64
-    }
-    let lo: f64 = std.f64.min(r.min_val, r.max_val)
-    let hi: f64 = std.f64.max(r.min_val, r.max_val)
-    let span_steps: f64 = (hi - lo) / step
-    if !std.f64.is_finite(span_steps) {
-        return 1i64
-    }
-    std.f64.round(span_steps).to_i64() + 1i64
-}
-
-// W07/roll_policy FIX: exact finite step-aware two-value check (e.g. 2-3% -> true, 2.0-2.5% -> 6 values -> false).
-pub fn UniqueRoll.is_two_value(r: UniqueRoll) -> bool {
-    r.possible_values() == 2i64
-}
-
-pub fn UniqueRoll.position(r: UniqueRoll) -> f64 {
-    if r.is_fixed() {
-        return 1.0
-    }
-    let lo: f64 = std.f64.min(r.min_val, r.max_val)
-    let hi: f64 = std.f64.max(r.min_val, r.max_val)
-    let span: f64 = hi - lo
-    let raw_pos: f64 = if std.f64.is_finite(span) && span > 0.0 {
-        (r.value - lo) / span
-    } else {
-        (r.value * 0.5 - lo * 0.5) / (hi * 0.5 - lo * 0.5)
-    }
-    if r.higher_is_better { raw_pos } else { 1.0 - raw_pos }
-}
-
-pub fn UniqueRoll.is_best(r: UniqueRoll) -> bool {
-    r.position() >= 1.0 - ROLL_EPS
-}
-
-pub struct UniqueRollSpec {
-    pub roll_name: str,
-    pub min_val: f64,
-    pub max_val: f64,
-    pub higher_is_better: bool,
-}
-
-// PoE2DB 1.0 verified unique roll ranges.
-pub fn lookup_unique_roll_ranges(item_name: str) -> Vec<UniqueRollSpec> {
-    let out = Vec.new<UniqueRollSpec>()
-    match item_name {
-        "Cloak of Flame" => {
-            out.push(UniqueRollSpec { roll_name: "energy_shield", min_val: 30.0, max_val: 50.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "fire_res", min_val: 30.0, max_val: 50.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "reduced_ignite_duration", min_val: 30.0, max_val: 50.0, higher_is_better: true })
-        }
-        "Blood Price" => {
-            out.push(UniqueRollSpec { roll_name: "inc_armour", min_val: 80.0, max_val: 100.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "life", min_val: 180.0, max_val: 220.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "life_cost_as_phys", min_val: 15.0, max_val: 20.0, higher_is_better: true })
-        }
-        "Hinekora's Sight" => {
-            out.push(UniqueRollSpec { roll_name: "all_attributes", min_val: 5.0, max_val: 7.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "accuracy", min_val: 500.0, max_val: 1000.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "evasion", min_val: 500.0, max_val: 1000.0, higher_is_better: true })
-        }
-        "Mageblood" => {
-            out.push(UniqueRollSpec { roll_name: "charm_slots", min_val: 1.0, max_val: 2.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "duplicate_effect", min_val: 25.0, max_val: 50.0, higher_is_better: true })
-        }
-        "Lavianga's Spirits" => {
-            out.push(UniqueRollSpec { roll_name: "reduced_amount_recovered", min_val: 70.0, max_val: 80.0, higher_is_better: false })
-        }
-        "Sorrowshroud" => {
-            out.push(UniqueRollSpec { roll_name: "inc_ev_es", min_val: 180.0, max_val: 240.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "dexterity", min_val: 20.0, max_val: 30.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "ambushing_crit_chance", min_val: 30.0, max_val: 50.0, higher_is_better: true })
-        }
-        "Fidelio" => {
-            out.push(UniqueRollSpec { roll_name: "inc_ev_es", min_val: 100.0, max_val: 120.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "dex_and_int", min_val: 10.0, max_val: 20.0, higher_is_better: true })
-        }
-        "Berek's Respite" => {
-            out.push(UniqueRollSpec { roll_name: "str_and_dex", min_val: 10.0, max_val: 20.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "fire_and_light_res", min_val: 10.0, max_val: 20.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "crit_dmg_while_shocked", min_val: 15.0, max_val: 25.0, higher_is_better: true })
-        }
-        "Berek's Pass" => {
-            out.push(UniqueRollSpec { roll_name: "str_and_int", min_val: 10.0, max_val: 20.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "fire_and_cold_res", min_val: 10.0, max_val: 20.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "life_regen_while_ignited", min_val: 1.0, max_val: 2.0, higher_is_better: true })
-        }
-        "Polcirkeln" => {
-            out.push(UniqueRollSpec { roll_name: "cold_res", min_val: 20.0, max_val: 30.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "inc_cold_dmg", min_val: 20.0, max_val: 30.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "mana", min_val: 40.0, max_val: 60.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "strength", min_val: 10.0, max_val: 15.0, higher_is_better: true })
-        }
-        "Oro's Sacrifice" => {
-            out.push(UniqueRollSpec { roll_name: "fire_min", min_val: 234.0, max_val: 268.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "fire_max", min_val: 332.0, max_val: 410.0, higher_is_better: true })
-            out.push(UniqueRollSpec { roll_name: "inc_attack_speed", min_val: 14.0, max_val: 22.0, higher_is_better: true })
-        }
-        _ => {}
-    }
-    out
-}
-
-pub fn validate_unique_rolls(item_name: str, roll_names: [str], rolls: [UniqueRoll], tier: sebbuild.poe_types.StageTier) -> Vec<str> {
-    let errors = Vec.new<str>()
-    let cap: f64 = unique_roll_position_cap(tier)
-    let var_count = 0i32
-    let best_count = 0i32
-    for i in 0u64..rolls.len() {
-        let r = rolls[i]
-        let rname = if i < roll_names.len() { roll_names[i] } else { "roll" }
-        if !std.f64.is_finite(r.value) || !std.f64.is_finite(r.min_val) || !std.f64.is_finite(r.max_val) {
-            errors.push("${item_name}: non-finite roll ${rname}")
-            continue
-        }
-        let lo: f64 = std.f64.min(r.min_val, r.max_val)
-        let hi: f64 = std.f64.max(r.min_val, r.max_val)
-        if r.value < lo - ROLL_EPS || r.value > hi + ROLL_EPS {
-            errors.push("${item_name}: ${rname} outside range")
-            continue
-        }
-        if r.is_fixed() {
-            continue
-        }
-        var_count = var_count + 1i32
-        let pos: f64 = r.position()
-        if r.is_best() {
-            best_count = best_count + 1i32
-        }
-        if !r.is_two_value() && pos > cap + ROLL_EPS {
-            errors.push("${item_name}: ${rname} exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} roll cap")
-        }
-    }
-    if var_count >= 2i32 && best_count == var_count {
-        errors.push("${item_name}: every variable roll is maxed; all-max multi-roll items are unrealistic")
-    }
-    errors
-}
-
-pub fn validate_prism_of_belief(level_bonus: i32, tier: sebbuild.poe_types.StageTier) -> Vec<str> {
-    let errors = Vec.new<str>()
-    if level_bonus < 1i32 {
-        errors.push("Prism of Belief level_bonus must be >= 1")
-        return errors
-    }
-    let lim = prism_of_belief_max_level(tier)
-    if level_bonus > lim {
-        errors.push("Prism of Belief +${level_bonus} not allowed in ${sebbuild.poe_types.StageTier.as_str(tier)} (max +${lim})")
-    }
-    errors
-}
 
 pub fn unique_roll_cap_for_tier(tier: sebbuild.poe_types.StageTier, sensitivity: str) -> f64 {
     sebbuild.poe_types.unique_roll_cap_for_tier(tier, sensitivity)
@@ -744,142 +456,6 @@ pub fn validate_unique_variant_policy(
         if valid_cnt >= 2u64 && valid_cnt == roll_positions.len() && maxed_cnt == valid_cnt {
             errors.push("${name}: every variable roll is maxed; all-max multi-roll items are unrealistic")
         }
-    }
-    errors
-}
-
-// ---------------------------------------------------------------------------
-// Special-mod legality policies (desecrated, essence, corruption, flask/charm,
-// sanctification, forgemark)
-// ---------------------------------------------------------------------------
-pub fn validate_desecrated_affix_policy(tier: sebbuild.poe_types.StageTier, affixes: [sebbuild.poe_types.ValidatedAffix]) -> Vec<str> {
-    let errors = Vec.new<str>()
-    let d_cnt = 0i32
-    let p_cnt = 0i32
-    let s_cnt = 0i32
-    for a in affixes {
-        if a.is_desecrated { d_cnt = d_cnt + 1i32 }
-        if a.is_prefix { p_cnt = p_cnt + 1i32 } else { s_cnt = s_cnt + 1i32 }
-    }
-    if d_cnt == 0i32 {
-        return errors
-    }
-    if is_generic_only_tier(tier) {
-        errors.push("Desecrated affixes are disallowed in ${sebbuild.poe_types.StageTier.as_str(tier)}")
-    }
-    if d_cnt > 1i32 {
-        errors.push("Item has > 1 Desecrated affix (maximum 1)")
-    }
-    if p_cnt > 3i32 || s_cnt > 3i32 {
-        errors.push("Desecrated affix exceeds 3P/3S rare cap")
-    }
-    errors
-}
-
-pub fn validate_essence_policy(tier: sebbuild.poe_types.StageTier, essence_tier: str) -> Vec<str> {
-    let errors = Vec.new<str>()
-    let et = sebbuild.poe_types.norm_key(essence_tier)
-    let known = et == "lesser" || et == "regular" || et == "greater" || et == "perfect" || et == "corrupted"
-    if !known {
-        errors.push("Unknown essence tier: ${essence_tier}")
-        return errors
-    }
-    let allowed = match tier {
-        .Campaign => false,
-        .Early => et == "lesser",
-        .Mid => et == "lesser" || et == "regular",
-        .Late => et == "lesser" || et == "regular" || et == "greater",
-        .Chase => true,
-    }
-    if !allowed {
-        errors.push("Essence tier '${essence_tier}' is disallowed in ${sebbuild.poe_types.StageTier.as_str(tier)}")
-    }
-    errors
-}
-
-pub fn validate_corruption_policy(
-    item_class: str,
-    is_corrupted: bool,
-    is_sanctified: bool,
-    corrupted_implicit_lines: [str],
-) -> Vec<str> {
-    let errors = Vec.new<str>()
-    let has_imp = false
-    for ln in corrupted_implicit_lines {
-        if ln.trim().len() > 0u64 { has_imp = true }
-    }
-    if has_imp && !is_corrupted {
-        errors.push("Item has corrupted_implicit_lines but is_corrupted=false")
-    }
-    if !is_corrupted && !has_imp {
-        return errors
-    }
-    if is_sanctified {
-        errors.push("Sanctified items cannot be corrupted")
-    }
-    if is_uncorruptible_class(item_class) {
-        errors.push("Item class '${item_class}' cannot be corrupted")
-    }
-    errors
-}
-
-pub fn validate_flask_charm_policy(item_class: str, affixes: [sebbuild.poe_types.ValidatedAffix], quality: i32) -> Vec<str> {
-    let errors = Vec.new<str>()
-    let is_fl = is_flask_class(item_class)
-    let is_ch = is_charm_class(item_class)
-    if !is_fl && !is_ch {
-        return errors
-    }
-    let p_cnt = 0i32
-    let s_cnt = 0i32
-    for a in affixes {
-        if a.is_prefix { p_cnt = p_cnt + 1i32 } else { s_cnt = s_cnt + 1i32 }
-    }
-    if p_cnt > 1i32 || s_cnt > 1i32 {
-        errors.push("${item_class}: illegal affix counts (max 1P/1S)")
-    }
-    if is_ch && quality != 0i32 {
-        errors.push("${item_class}: quality must be 0")
-    }
-    if is_fl && (quality < 0i32 || quality > sebbuild.poe_types.MAX_ITEM_QUALITY) {
-        errors.push("${item_class}: quality outside [0, ${sebbuild.poe_types.MAX_ITEM_QUALITY}]")
-    }
-    errors
-}
-
-pub fn validate_sanctification_policy(tier: sebbuild.poe_types.StageTier, is_corrupted: bool, is_sanctified: bool) -> Vec<str> {
-    let errors = Vec.new<str>()
-    if !is_sanctified {
-        return errors
-    }
-    if tier != .Chase {
-        errors.push("Sanctified items are allowed in chase only")
-    }
-    if is_corrupted {
-        errors.push("Sanctified items cannot also be corrupted")
-    }
-    errors
-}
-
-pub fn validate_forgemark_policy(
-    tier: sebbuild.poe_types.StageTier,
-    forgemark_name: str,
-    ilvl: i32,
-    has_existing_fractured: bool,
-    bloodmark_count: i32,
-) -> Vec<str> {
-    let errors = Vec.new<str>()
-    if has_existing_fractured {
-        errors.push("Cannot apply a Forgemark to an item that already has a Fractured Modifier")
-    }
-    if bloodmark_count > 1i32 {
-        errors.push("Maximum 1 Bloodmark per item")
-    }
-    if tier == .Campaign && ilvl > 35i32 {
-        errors.push("Campaign Forgemark ilvl exceeds Upgrading Forgemark limit (35)")
-    }
-    if (forgemark_name == "Crimson Iron" || forgemark_name == "Scarlet Hide" || forgemark_name == "Vermilion Gold") && ilvl > 64i32 {
-        errors.push("${forgemark_name} cannot be used above item level 64")
     }
     errors
 }

@@ -148,14 +148,10 @@ pub const FLAG_SOUL_TETHER: u64 = 1u64 << 3u64
 pub const FLAG_KALANDRAS_TOUCH: u64 = 1u64 << 4u64
 pub const FLAG_LAVIANGAS_SPIRITS: u64 = 1u64 << 5u64
 pub const FLAG_CRIT_IGNORES_ELE_RES: u64 = 1u64 << 6u64
-pub const FLAG_INFINITE_SHADES: u64 = 1u64 << 7u64
-pub const FLAG_FIDELIO: u64 = 1u64 << 8u64
-pub const FLAG_HAS_FLAMEWALKER: u64 = 1u64 << 9u64
 pub const FLAG_ONLY_SOUL_CORES: u64 = 1u64 << 10u64
 pub const FLAG_USE_BONDED_MODS: u64 = 1u64 << 11u64
 pub const FLAG_NO_ATTR_REQS: u64 = 1u64 << 12u64
 pub const FLAG_BEJEWELLED: u64 = 1u64 << 13u64
-pub const FLAG_KALANDRA_MIRRORED: u64 = 1u64 << 14u64
 pub const FLAG_NO_PHYS_DMG: u64 = 1u64 << 15u64
 pub const FLAG_ONLY_RUNES: u64 = 1u64 << 16u64
 
@@ -221,10 +217,6 @@ pub fn ModOp.global(stat_id: u16, val: f64) -> ModOp {
     ModOp { is_local: false, stat_id: stat_id, mode: stat_merge_mode(stat_id), val: val }
 }
 
-pub fn ModOp.global_mode(stat_id: u16, mode: StatMergeMode, val: f64) -> ModOp {
-    ModOp { is_local: false, stat_id: stat_id, mode: mode, val: val }
-}
-
 // ---------------------------------------------------------------------------
 // Item class predicates
 // ---------------------------------------------------------------------------
@@ -282,11 +274,6 @@ pub fn is_flask_class(cls: str) -> bool {
 pub fn is_charm_class(cls: str) -> bool {
     let low = sebbuild.poe_types.norm_key(cls)
     low == "charm" || low == "charms"
-}
-
-pub fn is_uncorruptible_class(cls: str) -> bool {
-    let low = sebbuild.poe_types.norm_key(cls)
-    is_flask_class(cls) || is_charm_class(cls) || low == "transcendent limb"
 }
 
 pub fn is_armour_subslot(slot_type: str) -> bool {
@@ -540,64 +527,4 @@ pub fn ItemDatabase.find_augment_for_key(db: ItemDatabase, key: str) -> Option<u
         .Some(id) => .Some(id),
         .None => db.augment_by_name.lookup_str(norm),
     }
-}
-
-// ---------------------------------------------------------------------------
-// LoadoutSummary returned by aggregate_loadout
-// ---------------------------------------------------------------------------
-pub struct LoadoutSummary {
-    pub weapon_set: u8,
-    pub is_dual_wield: bool,
-    pub weapon_bases: Vec<str>,
-    pub weapon_phys_min: f64,
-    pub weapon_phys_max: f64,
-    pub weapon_cold_min: f64,
-    pub weapon_cold_max: f64,
-    pub weapon_fire_min: f64,
-    pub weapon_fire_max: f64,
-    pub weapon_light_min: f64,
-    pub weapon_light_max: f64,
-    pub weapon_chaos_min: f64,
-    pub weapon_chaos_max: f64,
-    pub weapon_aps: f64,
-    pub weapon_crit: f64,
-    pub weapon_pdps: f64,
-    pub weapon_edps: f64,
-    pub weapon_cdps: f64,
-    pub weapon_total_dps: f64,
-    pub glob_phys_min: f64,
-    pub glob_phys_max: f64,
-    pub glob_cold_min: f64,
-    pub glob_cold_max: f64,
-    pub glob_fire_min: f64,
-    pub glob_fire_max: f64,
-    pub glob_light_min: f64,
-    pub glob_light_max: f64,
-    pub glob_chaos_min: f64,
-    pub glob_chaos_max: f64,
-    pub gear_local_armour: f64,
-    pub gear_local_evasion: f64,
-    pub gear_local_es: f64,
-    pub body_local_armour: f64,
-    pub body_local_evasion: f64,
-    pub body_local_es: f64,
-    pub helm_local_es: f64,
-    pub shield_block: f64,
-    pub gear_ms_pen: f64,
-    pub req_lv: i32,
-    pub req_str: i32,
-    pub req_dex: i32,
-    pub req_int: i32,
-    pub equipment_spirit: f64,
-    pub stripped_equipment_spirit: f64,
-    pub cannot_be_blinded: bool,
-    pub inevitable_attack_crits: bool,
-    pub phys_taken_as_fire_pct: f64,
-    pub soul_tether: bool,
-    pub blood_magic: bool,
-    pub blood_price_pct: f64,
-    pub crit_ignores_ele_res: bool,
-    pub laviangas_spirits_base_mps: f64,
-    pub flags: u64,
-    pub stats: sebbuild.poe_types.StatBlock,
 }

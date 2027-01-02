@@ -227,71 +227,8 @@ test "finalize_item weapon/armour math, negative clamp, and bonded preservation"
     assert rejected
 }
 
-test "aggregate_loadout handles Spirit stripping, Kalandra reflection, and StatMergeMode" {
-    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
-
-    let ring1_raw = sebbuild.poe_types.LiteralItem {
-        slot: .Ring1,
-        rarity: .Unique,
-        name: "Test Ring",
-        base_name: "Prismatic Ring",
-        ilvl: 82i32,
-        quality: 0i32,
-        implicit_lines_override: ["+9% to all Elemental Resistances"],
-        unique_lines: [
-            "+40% to Fire Resistance",
-            "+30 to Spirit",
-        ],
-    }
-    let ring1 = finalize_item(db, mut ring1_raw, 0i32, false)?
-
-    let ring2_raw = sebbuild.poe_types.LiteralItem {
-        slot: .Ring2,
-        rarity: .Unique,
-        name: "Kalandra's Touch",
-        base_name: "Ring",
-        ilvl: 82i32,
-        quality: 0i32,
-        unique_lines: ["Reflects your other Ring"],
-    }
-    let ring2 = finalize_item(db, mut ring2_raw, 0i32, false)?
-
-    let helmet_raw = sebbuild.poe_types.LiteralItem {
-        slot: .Helmet,
-        rarity: .Unique,
-        name: "Test Blood Helm",
-        base_name: "Imperial Greathelm",
-        ilvl: 82i32,
-        quality: 20i32,
-        unique_lines: ["Inevitable Attack Critical Hits"],
-        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOOD_PRICE_PCT, val: 18.0 }],
-    }
-    let helmet = finalize_item(db, mut helmet_raw, 0i32, false)?
-
-    let items: Vec<sebbuild.poe_types.LiteralItem> = [ring1, ring2, helmet]
-
-    // Without lead_me_through_grace: Ring1 Spirit + Kalandra reflected Spirit = 60
-    let sum_normal = aggregate_loadout(db, items.view_of(), 1u8, false, false, 0.0, true, false)?
-    assert std.f64.abs(sum_normal.equipment_spirit - 60.0) < 0.1
-    assert sum_normal.stripped_equipment_spirit == 0.0
-    assert sum_normal.inevitable_attack_crits
-    assert std.f64.abs(sum_normal.blood_price_pct - 18.0) < 0.1
-    // Fire res = (9 implicit + 40 explicit) * 2 (reflected) = 98
-    assert std.f64.abs(sum_normal.stats.get(sebbuild.poe_types.STAT_FIRE_RES) - 98.0) < 0.1
-
-    // With lead_me_through_grace=true: all 60 equipment Spirit is stripped!
-    let sum_lmg = aggregate_loadout(db, items.view_of(), 1u8, true, false, 0.0, true, false)?
-    assert sum_lmg.equipment_spirit == 0.0
-    assert std.f64.abs(sum_lmg.stripped_equipment_spirit - 60.0) < 0.1
-}
-
 test "roll_policy gates, clamping, Belts.Lush decimal step, exclusivity, and UniqueRoll" {
-    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
 
-    // Constants
-    assert campaign_act_max_area_level(1i32) == .Some(15i32)
-    assert campaign_act_max_area_level(6i32) == .Some(64i32)
-    assert campaign_act_max_area_level(7i32) == .None
     assert rare_max_t1(.Late) == 0i32
     assert rare_max_t1(.Chase) == 2i32
     assert rare_roll_frac(.Early) == .Some(0.55)
@@ -330,38 +267,6 @@ test "roll_policy gates, clamping, Belts.Lush decimal step, exclusivity, and Uni
     )
     assert ok_early.len() == 0u64
 
-    // Affix family exclusivity (cross-source canonical alias collision!)
-    let a1 = sebbuild.poe_types.ValidatedAffix {
-        table: "Two_Hand_Swords", mod_name: "of Skill", is_prefix: false, level: 10i32,
-        families: ["IncreasedAttackSpeed"], values: [10.0], text: "10% increased Attack Speed",
-    }
-    let a2 = sebbuild.poe_types.ValidatedAffix {
-        table: "Two_Hand_Swords", mod_name: "Essence Speed", is_prefix: false, level: 50i32,
-        families: ["LocalIncreasedAttackSpeed"], values: [15.0], text: "15% increased Attack Speed",
-    }
-    let fam_errs = validate_affix_family_exclusivity(db, [a1, a2])
-    assert fam_errs.len() >= 1u64
-
-    // UniqueRoll.is_two_value fix verification
-    let two_val = UniqueRoll.new(3.0, 2.0, 3.0)
-    assert two_val.is_two_value()
-    let six_val = UniqueRoll.new(2.5, 2.0, 2.5)
-    assert !six_val.is_two_value()
-    assert six_val.possible_values() == 6i64
-
-    // All-max multi-roll rejection + two-value exemption
-    let r_errs = validate_unique_rolls(
-        "Test Unique",
-        ["r1", "r2"],
-        [UniqueRoll.new(50.0, 30.0, 50.0), UniqueRoll.new(50.0, 30.0, 50.0)],
-        .Chase,
-    )
-    assert r_errs.len() >= 1u64
-
-    // Lavianga's lower-is-better roll
-    let lav = UniqueRoll.penalty(70.0, 70.0, 80.0)
-    assert lav.is_best()
-
     // Variant policy checks
     let var_errs = validate_unique_variant_policy(
         .Late, "Test Unique", "normal", [0.75]
@@ -371,16 +276,6 @@ test "roll_policy gates, clamping, Belts.Lush decimal step, exclusivity, and Uni
         .Late, "Test Unique", "normal", [0.6]
     )
     assert var_ok.len() == 0u64
-
-    // Desecrated, Essence, Corruption, Sanctification, Flask/Charm, Forgemark checks
-    assert validate_essence_policy(.Campaign, "lesser").len() > 0u64
-    assert validate_essence_policy(.Early, "lesser").len() == 0u64
-    assert validate_essence_policy(.Early, "greater").len() > 0u64
-    assert validate_corruption_policy("Charms", true, false, []).len() > 0u64
-    assert validate_sanctification_policy(.Late, false, true).len() > 0u64
-    assert validate_sanctification_policy(.Chase, true, true).len() > 0u64
-    assert validate_flask_charm_policy("Charms", [], 10i32).len() > 0u64
-    assert validate_forgemark_policy(.Late, "Crimson Iron", 70i32, false, 0i32).len() > 0u64
 }
 
 fn find_stat_val(stats: [sebbuild.poe_types.StatDelta], id: u16) -> f64 {
@@ -1013,10 +908,6 @@ test "W17A-02 Prism Guardian parses reservation efficiency without life pct or s
     assert std.f64.abs(find_stat_val(st, sebbuild.poe_types.STAT_SPIRIT) - 50.0) < 1e-9
     assert std.f64.abs(pg_fin.local.spirit - 0.0) < 1e-9
 
-    // Check aggregate_loadout reports +50 Spirit (never +100)
-    let summary = aggregate_loadout(db, [pg_fin.clone()], 1u8, false, false, 0.0, false, false)?
-    assert std.f64.abs(summary.equipment_spirit - 50.0) < 1e-9
-
     // Chober Chaber (+50 to Spirit) also stores Spirit in global_stats only
     let cc_raw = sebbuild.poe_types.LiteralItem {
         slot: .Weapon1,
@@ -1165,8 +1056,6 @@ test "W20A-14 finalize_item preserves Blood Magic and all item-granted keystone 
     assert count_stat_id(bp_st, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1u64
     assert find_stat_val(bp_st, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
     assert find_stat_val(bp_st, sebbuild.poe_types.STAT_LIFE_FLAT) == 200.0
-    let bp_sum = aggregate_loadout(db, [bp_fin.clone()], 1u8, false, false, 0.0, false, false)?
-    assert bp_sum.blood_magic
 
     // 2. Blood Price WITH pre-populated STAT_EX_BLOOD_MAGIC_FLAG (no duplicate emit, idempotent)
     let bp_pre = sebbuild.poe_types.LiteralItem {
@@ -1220,8 +1109,6 @@ test "W20A-14 finalize_item preserves Blood Magic and all item-granted keystone 
     }
     let bp_sent_fin = finalize_item(db, mut bp_sent, 0i32, false)?
     assert find_stat_val(bp_sent_fin.global_stats.view_of(), sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG) == 1.0
-    let bp_sent_sum = aggregate_loadout(db, [bp_sent_fin], 1u8, false, false, 0.0, false, false)?
-    assert bp_sent_sum.blood_magic
 
     // 4. Blood Magic via corrupted implicit line and alternate wording
     let bm_corr = sebbuild.poe_types.LiteralItem {
@@ -1423,13 +1310,6 @@ test "W21A-01 physical attack leech is separated from unrestricted physical leec
     assert std.f64.abs(find_stat_val(ring_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH) - 6.0) < 1e-6
     assert std.f64.abs(find_stat_val(ring_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) - 0.0) < 1e-6
     assert std.f64.abs(find_stat_val(ring_fin.global_stats.view_of(), sebbuild.poe_types.STAT_PHYS_MANA_LEECH) - 0.0) < 1e-6
-
-    // Loadout aggregation merges STAT_PHYS_ATK_LIFE_LEECH additively (10 + 7 = 17)
-    let summary = aggregate_loadout(db, [aa_fin, ring_fin], 1u8, false, false, 0.0, false, false)?
-    assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) - 17.0) < 1e-6
-    assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH) - 6.0) < 1e-6
-    assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) - 0.0) < 1e-6
-    assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_MANA_LEECH) - 0.0) < 1e-6
 
     // Unrestricted physical leech (without "attack") still emits STAT_PHYS_LIFE_LEECH / STAT_PHYS_MANA_LEECH
     let u_life1 = db.rules.line("Leeches 10% of Physical Damage as Life", .Dagger)
