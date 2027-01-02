@@ -573,7 +573,7 @@ fn reconcile_travel_prepared(
     }
     let seeded = clone_build_state(pruned)
     let seeded_chg = pruned_chg
-    let locked = sebbuild.poe_validators.locks_retained_travel(spec.build_id, stage.stage_num)
+    let locked = sebbuild.poe_validators.locks_retained_travel(stage.stage_num)
     if locked && prev_opt is .Some(prev) {
         if sebbuild.poe_opt_travel_gems.seed_retained_travel(prev.state, tnodes.view_of(), mut seeded) {
             seeded_chg = true
@@ -946,7 +946,7 @@ pub fn respec_exceeded_with_csr(
     match prev_opt {
         .None => false,
         .Some(prev) => {
-            let locked = sebbuild.poe_validators.locks_retained_travel(prev.state.build_id, stage.stage_num)
+            let locked = sebbuild.poe_validators.locks_retained_travel(stage.stage_num)
             if !locked && stage.max_respec_from_prev is .None { return false }
             let report = sebbuild.poe_validators.measure_stage_respec_with_csr(prev.state, cand_st, csr)
             if locked && report.travel_flip_count > 0i32 { return true }
@@ -974,7 +974,7 @@ pub fn respec_exceeded(
     match prev_opt {
         .None => false,
         .Some(prev) => {
-            let locked = sebbuild.poe_validators.locks_retained_travel(prev.state.build_id, stage.stage_num)
+            let locked = sebbuild.poe_validators.locks_retained_travel(stage.stage_num)
             if !locked && stage.max_respec_from_prev is .None { return false }
             let report = sebbuild.poe_validators.measure_stage_respec_with_map(prev.state, cand_st, std.Map.new<i32, i32>())
             if locked && report.travel_flip_count > 0i32 { return true }
@@ -4266,7 +4266,7 @@ pub fn replan_travel_for_state(
         (.Some(_), .Some(c)) => c == 0i32,
         _ => false,
     }
-    let eff_lock = sebbuild.poe_validators.locks_retained_travel(spec.build_id, stage.stage_num) || lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
+    let eff_lock = sebbuild.poe_validators.locks_retained_travel(stage.stage_num) || lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
     let prev_tm = match prev_st_opt {
         .Some(p) => if eff_lock { sebbuild.poe_opt_travel_gems.allocated_travel_attrs(p) } else { p.travel_attrs.clone() },
         .None => Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),

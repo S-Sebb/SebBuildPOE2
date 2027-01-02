@@ -896,10 +896,8 @@ test "measure_stage_respec excludes Manifold Master choices across ascendancy an
     assert measure_stage_respec_with_csr(a, b, csr).respec_points == 13i32
 }
 
-test "both builds charge retained travel and anoint changes only against the destination budget" {
-    for id in ["chayula_dagger", "maa_sword"] {
-        for i in 2i32..11i32 { assert locks_retained_travel(id, i) == (i <= 6i32) }
-    }
+test "every build charges retained travel and anoint changes only against the destination budget" {
+    for i in 2i32..11i32 { assert locks_retained_travel(i) == (i <= 6i32) }
     assert stage_respec_limit("Act 6", "Early") == (.None, true)
     assert stage_respec_limit("Early", "Mid") == (.Some(10i32), true)
     assert stage_respec_limit("Mid", "Late") == (.Some(10i32), true)

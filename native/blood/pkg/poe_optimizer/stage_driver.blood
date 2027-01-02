@@ -15915,7 +15915,7 @@ priv fn polish_primary_travel(
                     if moved >= 4i32 { break }
                     let (nid, attr) = trial.travel_attrs[j]
                     if attr != src || !trial.shared_nodes.contains(nid) { continue }
-                    if sebbuild.poe_validators.locks_retained_travel(spec.build_id, stage.stage_num) && prev_opt is .Some(prev) {
+                    if sebbuild.poe_validators.locks_retained_travel(stage.stage_num) && prev_opt is .Some(prev) {
                         if prev.state.shared_nodes.contains(nid) || prev.state.ws1_nodes.contains(nid)
                             || prev.state.ws2_nodes.contains(nid) || prev.state.ws3_nodes.contains(nid)
                             || prev.state.disconnected_nodes.contains(nid) { continue }

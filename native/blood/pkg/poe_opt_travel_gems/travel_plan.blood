@@ -1648,7 +1648,7 @@ pub fn repair_stage_attributes(
     let min_fun = stage.min_fun_criteria
     let buf = attr_margin_buffer(stage)
     let cur_st = initial_state.clone()
-    let locked = sebbuild.poe_validators.locks_retained_travel(cur_st.build_id, stage.stage_num)
+    let locked = sebbuild.poe_validators.locks_retained_travel(stage.stage_num)
     let restored = false
     if locked && prev_state is .Some(prev) {
         restored = seed_retained_travel(prev, travel_nodes, mut cur_st)

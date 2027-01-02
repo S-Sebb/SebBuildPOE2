@@ -8,9 +8,7 @@ namespace sebbuild.poe_validators
 // ---------------------------------------------------------------------------
 
 // Campaign travel is locked. Later flips spend the same budget as passive changes.
-pub fn locks_retained_travel(build_id: str, destination: i32) -> bool {
-    destination > 1i32 && destination <= 6i32 && (build_id == "maa_sword" || build_id == "chayula_dagger")
-}
+pub fn locks_retained_travel(destination: i32) -> bool { destination > 1i32 && destination <= 6i32 }
 
 /// PoE2 1.0 endgame passive budgets (0 Expedition Boons, 24 campaign quest passives + bonus_asc_passives).
 pub fn stage_passive_budget(tier: sebbuild.poe_types.StageTier, bonus_asc_passives: i32) -> i32 {
