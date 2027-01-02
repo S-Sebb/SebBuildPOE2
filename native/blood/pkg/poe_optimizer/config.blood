@@ -245,6 +245,8 @@ pub fn stage_deadline_ms(
 priv fn primary_runs(r: sebbuild.poe_types.SimResult) -> bool {
     for e in r.legality_errors.view_of() {
         if e.starts_with("Boss primary skill ") || e.starts_with("Clear primary skill ") || e.starts_with("Primary skill ") { return false }
+        // Nor does any of them change the kind of weapon, which an exchange of one item can spoil.
+        if e.ends_with(" incompatible with equipped weapon classes") { return false }
     }
     true
 }
