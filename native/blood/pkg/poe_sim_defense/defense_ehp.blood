@@ -1072,8 +1072,10 @@ pub fn compute_defense_for_ws_with(
     let ehp_only_s: f64 = ev_cap_ehp_s
 
     let eff_abyssus: f64 = if !bare { effective_abyssus_inc_taken_pct(ws_stats, ex) } else { 0.0 }
-    let all_taken_inc: f64 = ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct + eff_abyssus
-    let phys_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.phys_dmg_taken_inc_pct) / 100.0)
+    let all_taken_inc: f64 = ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct
+    // Live Priority-1 poe2db.tw/us/Abyssus & uniques_1.0.json:7918:
+    // "Every Rage also grants 1% increased physical Damage Taken" (physical only).
+    let phys_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.phys_dmg_taken_inc_pct + eff_abyssus) / 100.0)
     let ele_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.ele_dmg_taken_inc_pct) / 100.0)
     let chaos_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.chaos_dmg_taken_inc_pct) / 100.0)
     if phys_taken_m != 1.0 || ele_taken_m != 1.0 || chaos_taken_m != 1.0 {

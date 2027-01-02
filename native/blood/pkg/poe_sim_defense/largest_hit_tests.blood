@@ -30,11 +30,24 @@ test "flat reduction, damage taken and bypass enter the largest hit before Armou
     let less = largest(2000.0, 0.0, 0.0, 0.0, 20000.0, plain, DefenseExtras { dmg_taken_red_pct: 20.0 })
     let taken = less * (1.0 - 20000.0 / (20000.0 + 10.0 * less)) * 0.8
     assert less > base && less < 1.25 * base && std.f64.abs(taken - 2000.0) < 0.01
-    // Abyssus: 30 Rage of 1.5 times the effect is 45% increased damage taken.
+    // Abyssus: 30 Rage of 1.5 times the effect is 45% increased physical damage taken (physical only).
     let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
     ws.stats.set(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE, 1.0)
     let raging = extras_for_largest_hit(ws, DefenseExtras { rage_effect: 1.5 }, 30.0)
     assert std.f64.abs(compute_defense_for_ws_with(ws, 82i32, false, raging).phys_max_hit - 2000.0 / 1.45) < 0.01
+    // When 50% of Physical is shifted to Fire (75% Fire res), Abyssus scales only the 50% Physical part:
+    // taken per 1 raw = 0.5 * 1.45 + 0.5 * 0.25 = 0.85 => max hit = 2000 / 0.85.
+    let ws_shift = ws.clone()
+    ws_shift.stats.set(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE, 50.0)
+    let raging_shift = extras_for_largest_hit(ws_shift, DefenseExtras { rage_effect: 1.5 }, 30.0)
+    assert std.f64.abs(compute_defense_for_ws_with(ws_shift, 82i32, false, raging_shift).phys_max_hit - 2000.0 / 0.85) < 0.05
+    // Combat Abyssus does not penalize pure Fire max hit.
+    let ab_cbt = DefenseExtras { bare_pob: false, has_abyssus: true, combat_rage: 30.0, rage_effect: 1.0 }
+    let no_ab = DefenseExtras { bare_pob: false }
+    let d_ab = compute_defense_for_ws_with(ws, 82i32, false, ab_cbt)
+    let d_no = compute_defense_for_ws_with(ws, 82i32, false, no_ab)
+    assert std.f64.abs(d_ab.fire_max_hit - d_no.fire_max_hit) < 1e-6
+    assert d_ab.phys_max_hit < d_no.phys_max_hit
 }
 
 test "Doryani's Prototype with Phys taken as Lightning uses exact LargestHit solver" {

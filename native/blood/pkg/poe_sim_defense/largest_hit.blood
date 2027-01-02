@@ -57,10 +57,11 @@ fn LargestHit.solve(h: LargestHit) -> f64 {
 }
 
 /// `bare` for a hit in the middle of a fight that holds `rage`: "Every Rage also grants 1% increased
-/// Damage Taken" (Abyssus.txt:101) is a price the fight always has. PoB2 shows a character without Rage.
+/// physical Damage Taken" (poe2db.tw/us/Abyssus, uniques_1.0.json:7918) is a price the fight always
+/// has. PoB2 shows a character without Rage.
 pub fn extras_for_largest_hit(ws: sebbuild.poe_types.ResolvedWeaponSetStats, bare: DefenseExtras, rage: f64) -> DefenseExtras {
     let ex = bare.clone()
     let per_rage = ws.stats.get(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE)
-    ex.dmg_taken_inc_pct += per_rage * std.f64.max(0.0, rage) * ex.rage_effect
+    ex.phys_dmg_taken_inc_pct += per_rage * std.f64.max(0.0, rage) * ex.rage_effect
     ex
 }
