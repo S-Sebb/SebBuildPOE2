@@ -105,7 +105,7 @@ fn apply_fate_link(mut st: TimelineState, cfg: TimelineConfig, w: WarcryEntry, l
         st.activated_mask = st.activated_mask | ACT_FATE_LINK
         st.util.fate_link_until = std.f64.max(st.util.fate_link_until, until)
         st.util.fate_link_share = w.fate_link_share
-        if st.util.fate_link_pack == pack {
+        if st.util.fate_link_pack == pack && link_t < st.util.fate_link_until {
             st.util.fate_link_mask = st.util.fate_link_mask | mask
         } else {
             st.util.fate_link_pack = pack

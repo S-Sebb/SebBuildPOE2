@@ -13638,9 +13638,23 @@ priv fn evaluate_ordered_windows(
         ex2_cbt.wind_dancer_lv = 0i32
         ex2_cbt.has_charge_regulation_endurance = false
     }
-    // A set the build never fights with meets the same enemies when it holds the Curse as well.
-    if (weak_seen & 1u8) == 0u8 && !tl_flags_ws1.curses.is_empty() { weak[0u64] = weak[1u64] }
-    if (weak_seen & 2u8) == 0u8 && !tl_flags_ws2.curses.is_empty() { weak[1u64] = weak[0u64] }
+    // A set the build never fights with meets the same Cursed enemies only when it holds a Curse
+    // that can actually affect enemies of this stage's level (never leak non-Curse debuffs via a dead Curse).
+    let def_lv: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
+    let ws1_live_curse = for c in tl_flags_ws1.curses.view_of() {
+        if c.max_target_level <= 0i32 || def_lv <= c.max_target_level { break true }
+    } else { false }
+    let ws2_live_curse = for c in tl_flags_ws2.curses.view_of() {
+        if c.max_target_level <= 0i32 || def_lv <= c.max_target_level { break true }
+    } else { false }
+    if (weak_seen & 1u8) == 0u8 && ws1_live_curse {
+        weak[0u64].cursed_damage = weak[1u64].cursed_damage
+        weak[0u64].pace = weak[1u64].pace
+    }
+    if (weak_seen & 2u8) == 0u8 && ws2_live_curse {
+        weak[1u64].cursed_damage = weak[0u64].cursed_damage
+        weak[1u64].pace = weak[0u64].pace
+    }
     ex1_bare.weakness = weak[0u64]
     ex2_bare.weakness = weak[1u64]
     ex1_cbt.weakness = weak[0u64]
@@ -13707,7 +13721,6 @@ priv fn evaluate_ordered_windows(
     }
     ex1_cbt.combat_rage = if max_rage_ws1 > 0.0 { max_rage_ws1 * 0.5 } else { 0.0 }
     ex2_cbt.combat_rage = if max_rage_ws2 > 0.0 { max_rage_ws2 * 0.5 } else { 0.0 }
-    let def_lv: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
     let hurt_ws1 = ws1_stats.clone()
     let hurt_ws2 = ws2_stats.clone()
     hurt_ws1.max_es = most_es(ws1_stats)
