@@ -1355,7 +1355,9 @@ test "W22A-08: Tabula Rasa and Jewel-socket uniques have item_socket_cap == 0 an
 
 test "W22A-08: Darkness Enthroned has item_socket_cap == 2 and fills 2 legal body-armour runes" {
     let item_db = make_test_item_db()
-    item_db.rules = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules }
+    let real_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+    item_db.rules = real_db.rules
+    item_db.unique_innate_sockets = real_db.unique_innate_sockets
     let econ_db = make_test_econ_db()
     add_test_base(mut item_db, "Fine Belt", "Belts", 0i32)
     add_test_aug(mut item_db, "Test Body Armour Rune", "body armour", "rune", 0i32, 0u16, "", 10i32,
@@ -1631,7 +1633,9 @@ test "W23A-03: Rune of the Prism and negative res/max-res augments are excluded 
 
 test "W23A-03: Darkness Enthroned swaps replaceable non-res rune for legal Desert Rune in Step 1" {
     let item_db = make_test_item_db()
-    item_db.rules = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules }
+    let real_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+    item_db.rules = real_db.rules
+    item_db.unique_innate_sockets = real_db.unique_innate_sockets
     let econ_db = make_test_econ_db()
     add_test_base(mut item_db, "Fine Belt", "Belts", 0i32)
     add_test_aug(mut item_db, "Body Rune", "armour", "rune", 0i32, 0u16, "", 15i32,

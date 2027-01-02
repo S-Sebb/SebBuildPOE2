@@ -442,6 +442,7 @@ pub struct ItemDatabase {
     pub special_mods: SpecialModsDb,
     pub rules: ItemRules = ItemRules.empty(),
     pub line_tags: LineTags = LineTags.empty(),
+    pub unique_innate_sockets: std.Map<str, i32> = std.Map.new<str, i32>(),
 }
 
 pub fn ItemDatabase.empty() -> ItemDatabase {

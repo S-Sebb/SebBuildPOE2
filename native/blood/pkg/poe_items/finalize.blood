@@ -563,6 +563,34 @@ fn find_compatible_augment_id(db: ItemDatabase, key: str, item_class: str, add_m
     .None
 }
 
+fn is_jewel_socket_unique(item: sebbuild.poe_types.LiteralItem) -> bool {
+    let low_nm = sebbuild.poe_types.norm_key(item.name)
+    if low_nm.contains("tabula rasa") || low_nm.contains("safrin's resolve")
+        || low_nm.contains("eshtera's path") || low_nm.contains("zaida's longevity") {
+        return true
+    }
+    for ln in item.implicit_lines_override.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("has ") && low.contains("jewel socket") { return true }
+    }
+    for ln in item.unique_lines.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("has ") && low.contains("jewel socket") { return true }
+    }
+    false
+}
+
+fn lookup_unique_innate_sockets(db: ItemDatabase, item: sebbuild.poe_types.LiteralItem) -> i32 {
+    if item.rarity != .Unique || is_jewel_socket_unique(item) {
+        return 0i32
+    }
+    let low_nm = sebbuild.poe_types.norm_key(item.name)
+    match db.unique_innate_sockets.lookup_str(low_nm) {
+        .Some(n) => n,
+        .None => 0i32,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Public: finalize_item
 // Computes exact PoE2 1.0+ local weapon/armour/shield stats, quality,
@@ -823,20 +851,7 @@ pub fn finalize_item_with(
     let exp_ov2 = explicit_sockets_from_lines(item.implicit_lines_override.view_of(), base_ord)
     if exp_ov2 > max_sock_override { max_sock_override = exp_ov2 }
     if item.rarity == .Unique {
-        let low_nm = sebbuild.poe_types.norm_key(item.name)
-        let innate = if std.text.contains(low_nm, "atziri's splendour") || std.text.contains(low_nm, "atziri's splendor") {
-            6i32
-        } else if std.text.contains(low_nm, "runeseeker's call") {
-            5i32
-        } else if std.text.contains(low_nm, "morior invictus") || std.text.contains(low_nm, "greymake") || std.text.contains(low_nm, "the bringer of rain") {
-            4i32
-        } else if std.text.contains(low_nm, "serle's grit") {
-            3i32
-        } else if std.text.contains(low_nm, "darkness enthroned") {
-            2i32
-        } else {
-            0i32
-        }
+        let innate = lookup_unique_innate_sockets(db, item)
         if innate > max_sock_override { max_sock_override = innate }
     }
     let is_bej = (flags & FLAG_BEJEWELLED) != 0u64 || is_bejewelled_base_name(base.base_name)

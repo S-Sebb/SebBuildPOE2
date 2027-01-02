@@ -1836,3 +1836,44 @@ test "ordinary item.socket_count does not bypass augment socket caps" {
     try { let _ = finalize_item(db, mut crown_imp_bad, 0i32, false)? } catch { ItemError => { rej_crown = true } }
     assert rej_crown
 }
+
+test "innate_sockets lookup is data-driven from uniques_1.0.json and excludes jewel-socket uniques" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    // All 7 non-jewel innate-socket uniques resolve to exact datamined caps.
+    let expected: [(str, i32); 7] = [
+        ("atziri's splendour", 6i32),
+        ("runeseeker's call", 5i32),
+        ("morior invictus", 4i32),
+        ("greymake", 4i32),
+        ("the bringer of rain", 4i32),
+        ("serle's grit", 3i32),
+        ("darkness enthroned", 2i32),
+    ]
+    for (nm, cap) in expected {
+        assert db.unique_innate_sockets.lookup_str(nm) == .Some(cap)
+    }
+    // Jewel-socket uniques are excluded from augment innate sockets.
+    for jnm in ["tabula rasa", "safrin's resolve", "eshtera's path", "zaida's longevity"] {
+        assert db.unique_innate_sockets.lookup_str(jnm) is .None
+        let jt = sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Unique, name: jnm.clone(), base_name: "Abyssal Cuirass" }
+        assert lookup_unique_innate_sockets(db, jt) == 0i32
+    }
+    // A dynamically injected entry changes finalize_item socket validation without code edits.
+    let custom_db = db.clone()
+    custom_db.unique_innate_sockets.insert("synthetic test chest", 4i32)
+    let custom_ok = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Synthetic Test Chest", base_name: "Abyssal Cuirass",
+        ilvl: 82i32, quality: 20i32,
+        augments: ["Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati", "Soul Core of Tacati"],
+    }
+    let _ = finalize_item(custom_db, mut custom_ok, 0i32, false)?
+    let rej_without = false
+    try { let _ = finalize_item(db, mut custom_ok, 0i32, false)? } catch { ItemError => { rej_without = true } }
+    assert rej_without
+    // Jewel-socket line on the item itself also suppresses innate_sockets lookup.
+    let custom_js = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "Synthetic Test Chest", base_name: "Abyssal Cuirass",
+        unique_lines: ["Has 2 Jewel Sockets (Hidden)"],
+    }
+    assert lookup_unique_innate_sockets(custom_db, custom_js) == 0i32
+}

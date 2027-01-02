@@ -902,6 +902,46 @@ fn load_crafted_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } 
     }
 }
 
+fn load_unique_innate_sockets_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+    if !exists {
+        return
+    }
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read uniques_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        if root.opt_field("uniques")? is .Some(uq) {
+            let cur = uq
+            while cur.next_field()? is .Some(f) {
+                let k_raw = f.key_str()?
+                let obj = f.value
+                let inn = obj.i64_or("innate_sockets", 0i64)?.to_i32()
+                if inn <= 0i32 { continue }
+                let jewel_only = false
+                if obj.opt_field("implicit_lines")? is .Some(arr) {
+                    for ln in read_str_vec(arr)? {
+                        let low = sebbuild.poe_types.norm_key(ln)
+                        if low.contains("has ") && low.contains("jewel socket") { jewel_only = true; break }
+                    }
+                }
+                if !jewel_only {
+                    if obj.opt_field("explicit_lines")? is .Some(arr) {
+                        for ln in read_str_vec(arr)? {
+                            let low = sebbuild.poe_types.norm_key(ln)
+                            if low.contains("has ") && low.contains("jewel socket") { jewel_only = true; break }
+                        }
+                    }
+                }
+                if !jewel_only {
+                    db.unique_innate_sockets.insert(sebbuild.poe_types.norm_key(k_raw), inn)
+                }
+            }
+        }
+    } catch {
+        e => fail json_err("uniques_1.0.json", e)
+    }
+}
+
 // `gems` supplies the skill types, so scopes here match the loaded skills.
 pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
     let db = ItemDatabase.empty()
@@ -909,6 +949,7 @@ pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -
     load_bases_into(mut db, std.path.join(poe2db_dir, "bases_1.0.json"))?
     load_base_ward(mut db, std.path.join(poe2db_dir, "Runic_Ward.txt"))?
     load_augments_into(mut db, std.path.join(poe2db_dir, "augments_1.0.json"))?
+    load_unique_innate_sockets_into(mut db, std.path.join(poe2db_dir, "uniques_1.0.json"))?
     load_all_mod_tables_into(mut db, std.path.join(poe2db_dir, "mods_json"))?
     // special_currencies_1.0.json beside it is read by nothing. It is the only copy of what Vaal
     // cultivation, corruption and Orbs of Sacrifice can add. crafting_101_extras.json is for reading too.

@@ -279,7 +279,9 @@ test "data-driven augment queries and res rune level tiers" {
 // ---------------------------------------------------------------------------
 test "W20 fix: apply_stage_runes prices chosen augment cost accurately" {
     let db = make_synthetic_item_db()
-    db.rules = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules }
+    let real_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+    db.rules = real_db.rules
+    db.unique_innate_sockets = real_db.unique_innate_sockets
     let cat = make_synthetic_catalog()
     let econ = sebbuild.poe_economy.EconomyDb.empty()
     // Price the stale/dropped augment wildly high (999 div) while the retained augment is cheap (0.1 div).
