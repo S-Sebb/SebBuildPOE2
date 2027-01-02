@@ -2,13 +2,14 @@ namespace sebbuild.poe_optimizer
 
 priv fn falls(was: f64, now: f64) -> bool { now < was - 0.000001 * std.f64.abs(was) }
 
-// Is the build without one support as good in everything a player would notice?
+// Is the build without one support or helper skill as good in everything a player would notice?
 fn link_is_idle(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimResult) -> bool {
     if (was.legal && !now.legal) || falls(was.objective, now.objective) { return false }
     // A better score may trade one number for another. An equal one must lose nothing.
     falls(now.objective, was.objective) || !(falls(was.boss_dps, now.boss_dps)
         || falls(was.clear_dps, now.clear_dps) || falls(was.exp_clear_dps, now.exp_clear_dps)
         || falls(was.sim_ehp_ws1, now.sim_ehp_ws1) || falls(was.sim_ehp_ws2, now.sim_ehp_ws2)
+        || falls(was.phys_hit, now.phys_hit)
         || falls(was.move_speed_pct, now.move_speed_pct) || falls(was.item_rarity_pct, now.item_rarity_pct)
         || falls(was.fun_score, now.fun_score))
 }
@@ -171,6 +172,68 @@ priv fn lower_idle_levels(
     evals
 }
 
+priv fn without_skill(st: sebbuild.poe_types.BuildState, name: str) -> sebbuild.poe_types.BuildState {
+    let out = clone_build_state(st)
+    out.skills = [s.clone() for s in st.skills if s.name != name]
+    out
+}
+
+priv fn is_triggered_host(st: sebbuild.poe_types.BuildState, name: str) -> bool {
+    for s in st.skills.view_of() {
+        if s.enabled && s.triggered_by == name { return true }
+    }
+    false
+}
+
+// Drop dead non-primary, non-travel, non-granted skills (for example a level-capped curse carried
+// past its monster level cap, or a utility/aura gem that contributes nothing in any fight).
+fn remove_idle_skills(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.tasks.Tasks } {
+    let evals = 0u64
+    if !score.legal { return evals }
+    let names = Vec.new<str>()
+    let hosts = Vec.new<str>()
+    for eq in st.skills.view_of() {
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc { continue }
+        if eq.name == st.primary_clear_skill || eq.name == st.primary_boss_skill { continue }
+        if sebbuild.poe_types.norm_key(eq.role) == "travel" { continue }
+        if is_triggered_host(st, eq.name) { hosts.push(eq.name.clone()) }
+        else { names.push(eq.name.clone()) }
+    }
+    for h in hosts.view_of() { names.push(h.clone()) }
+    if names.is_empty() { return evals }
+    let short = eval_state(world, spec, stage, st)
+    let scoring = pool.scoring_stage.clone()
+    let keep_mana = mana_sustainable(score)
+    let (now, was) = (st.clone(), score.clone())
+    let idle = std.tasks.par_map_dynamic<str, bool>(names.view_of(), 1u64, |nm| {
+        if is_triggered_host(now, nm) { return true }
+        let trial = without_skill(now, nm)
+        let r = eval_state(world, spec, stage, trial)
+        if !r.legal || clearly_worse(short, r) { return false }
+        let full = measure_finalist(world, spec, scoring, trial, r)
+        (!keep_mana || mana_sustainable(full)) && link_is_idle(was, full)
+    })
+    evals += names.len()
+    for k in 0u64..names.len() {
+        if !idle[k] || is_triggered_host(st, names[k]) { continue }
+        let trial = without_skill(st, names[k])
+        let r = eval_state(world, spec, stage, trial)
+        evals += 1u64
+        if !r.legal || dead_passive_count(world, spec, bundle, kw_table, trial) > dead_passive_count(world, spec, bundle, kw_table, st) { continue }
+        let full = measure_or_reuse(world, spec, trial, r, mut pool)
+        if (!keep_mana || mana_sustainable(full)) && keeps_floors(pool, score, full) && link_is_idle(score, full) {
+            st = trial
+            score = full
+        }
+    }
+    evals
+}
+
 // The sweeps fill sockets and only leave a support for a better one. What is left can
 // be a gem that does nothing on this host in this rotation (Subjugation on the banner
 // of a physical build, damage supports on a Shroud kept for travel), or one that costs
@@ -206,7 +269,8 @@ fn drop_idle_links(
         if !refilled { break }
         filled_any = true
     }
-    evals + lower_idle_levels(world, spec, stage, mut pool, mut st, mut score)
+    evals += lower_idle_levels(world, spec, stage, mut pool, mut st, mut score)
+    evals + remove_idle_skills(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
 }
 
 // A quick stage skips the rounds that open and fill links again, so a link that was
