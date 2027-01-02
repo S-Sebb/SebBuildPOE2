@@ -9,3 +9,181 @@ test "The strongest of many Ailments is worth what PoB2 says" {
     assert std.f64.abs(bleed.best(1.0001, 1.0) - 1.0) < 0.001
     assert std.f64.abs(bleed.best(2.0001, 2.0) - 1.0) < 0.001
 }
+
+priv fn roll_test_ail_cfg() -> AilmentConfigC {
+    AilmentConfigC {
+        ailment_threshold: 100.0,
+        poise_threshold: 1000.0,
+        boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0,
+        freeze_dur_mult: 1.0,
+        chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0,
+        shock_val: 0.20,
+        ignite_chance_mult: 1.0,
+        bleed_chance: 1.0,
+        bleed_mag_mult: 1.0,
+        bleed_dur_mult: 1.0,
+        bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 0.0,
+        blind_effect_mult: 1.0,
+        blind_dur: 4.0,
+        ignite_dur: 4.0,
+        shock_dur: 8.0,
+        t_start: 0.0,
+        t_end: 10.0,
+        bleed_aggravated: 0i32,
+        use_unbound: 0i32,
+        has_ice_bite2: 0i32,
+        ice_bite_source_skill_id: 0i32,
+        track_echoing: 0i32,
+        track_crit_8s: 0i32,
+    }
+}
+
+priv fn roll_test_ledger_cfg() -> LedgerConfigC {
+    LedgerConfigC {
+        pool_max: 1000.0,
+        regen_pool_max: 1000.0,
+        start_pool: 1000.0,
+        flat_regen_s: 0.0,
+        pct_regen_per_s: 0.0,
+        regen_rate_mult: 1.0,
+        recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32,
+        monster_level: 82i32,
+        regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0,
+        drain_s: 0.0,
+        flask_rate_s: 0.0,
+        leech_pct: 0.0,
+        leech_amount_mult: 1.0,
+        leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0,
+        vaal_pact: 0i32,
+        _pad: 0i32,
+    }
+}
+
+priv fn roll_test_bleed_ev(n_hits: i32) -> AilmentEventC {
+    AilmentEventC {
+        kind: AIL_EV_HIT_GROUP,
+        n_hits,
+        flags: FLAG_IS_PLAYER | FLAG_CAN_BLEED,
+        source_skill_id: 0i32,
+        t: 0.0,
+        total_dmg: 100.0 * n_hits.to_f64(),
+        cold_dmg: 0.0,
+        fire_dmg: 0.0,
+        light_dmg: 0.0,
+        phys_pre_mit_dmg: 100.0 * n_hits.to_f64(),
+        p_hit_crit: 0.308,
+        bleed_chance_override: 0.0,
+        ignite_dur_override: 0.0,
+        shock_chance_more_mult: 1.0,
+    }
+}
+
+priv fn roll_test_ignite_scfg(spread: RollSpread) -> CombatSessionConfigC {
+    let ail_cfg = roll_test_ail_cfg()
+    ail_cfg.ignite_rolls = spread
+    CombatSessionConfigC {
+        ail_cfg,
+        mana_cfg: roll_test_ledger_cfg(),
+        life_cfg: roll_test_ledger_cfg(),
+        self_life_cfg: roll_test_ledger_cfg(),
+        dur_s: 4.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 1000.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 0i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+}
+
+priv fn roll_test_ignite_step(n_hits: i32) -> CombatAilStepInC {
+    CombatAilStepInC {
+        t: 0.0,
+        do_ail_hit: 1i32,
+        n_ail_hits: n_hits,
+        ail_flags: FLAG_IS_PLAYER | FLAG_CAN_IGNITE,
+        ail_source_skill_id: 0i32,
+        ail_total_dmg: 1000.0 * n_hits.to_f64(),
+        ail_cold_dmg: 0.0,
+        ail_fire_dmg: 1000.0 * n_hits.to_f64(),
+        ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0,
+        ail_p_hit_crit: 0.25,
+        ail_ign_dur_ov: 0.0,
+        ail_fbm_scale: 1.0,
+        ail_shm_scale: 1.0,
+        do_ignite: 1i32,
+        do_poison: 0i32,
+        ign_dur: 4.0,
+        ign_coeff: 100.0,
+        poison_n_hits: 0i32,
+        poison_max_stacks: 1i32,
+        poison_dur: 0.0,
+        poison_dps_1: 0.0,
+    }
+}
+
+test "grouped Bleeding hits keep the same roll count as separate hits" {
+    let spread = RollSpread { low: 115.92, high: 248.4, crit_chance: 0.308, crit_mult: 4.22 }
+    let cfg = roll_test_ail_cfg()
+    cfg.bleed_chance = 1.0
+    cfg.bleed_rolls = spread
+    let grouped = new_ail_state()
+    grouped.bleed_rolls = spread
+    let separate = new_ail_state()
+    separate.bleed_rolls = spread
+    apply_hit_group_state(mut grouped, cfg, roll_test_bleed_ev(4i32), 1.0, 1.0)
+    for _ in 0i32..4i32 {
+        apply_hit_group_state(mut separate, cfg, roll_test_bleed_ev(1i32), 1.0, 1.0)
+    }
+    let g_dps = strongest_bleed_dps(grouped, 1.0)
+    let s_dps = strongest_bleed_dps(separate, 1.0)
+    assert spread.best(4.0, 1.0) > spread.best(1.0, 1.0)
+    assert std.f64.abs(g_dps - s_dps) < 1e-12
+    assert std.f64.abs(g_dps - spread.best(4.0, 1.0) * active_bleed_dps_at(grouped.bleed_events, 1.0)) < 1e-12
+
+    // Partial bleed chance preserves both expected roll count and active probability.
+    cfg.bleed_chance = 0.5
+    let g_half = new_ail_state()
+    g_half.bleed_rolls = spread
+    let s_half = new_ail_state()
+    s_half.bleed_rolls = spread
+    apply_hit_group_state(mut g_half, cfg, roll_test_bleed_ev(4i32), 1.0, 1.0)
+    for _ in 0i32..4i32 {
+        apply_hit_group_state(mut s_half, cfg, roll_test_bleed_ev(1i32), 1.0, 1.0)
+    }
+    assert std.f64.abs(bleed_prob_at(g_half.bleed_events, 1.0) - bleed_prob_at(s_half.bleed_events, 1.0)) < 1e-12
+    assert std.f64.abs(strongest_bleed_dps(g_half, 1.0) - strongest_bleed_dps(s_half, 1.0)) < 1e-12
+}
+
+test "grouped Ignite hits keep the same roll count as separate hits" {
+    let spread = RollSpread { low: 100.0, high: 200.0, crit_chance: 0.25, crit_mult: 3.0 }
+    let grouped = CombatSession.new(roll_test_ignite_scfg(spread))
+    let separate = CombatSession.new(roll_test_ignite_scfg(spread))
+    let _ = grouped.step_ail(roll_test_ignite_step(4i32))
+    for _ in 0i32..4i32 {
+        let _ = separate.step_ail(roll_test_ignite_step(1i32))
+    }
+    let g_active = active_ignite_dps_at(grouped.ignite_instances, 1.0, spread)
+    let s_active = active_ignite_dps_at(separate.ignite_instances, 1.0, spread)
+    assert spread.best(4.0, 1.0) > spread.best(1.0, 1.0)
+    assert std.f64.abs(g_active - s_active) < 1e-12
+    assert std.f64.abs(g_active - spread.best(4.0, 1.0) * 100.0) < 1e-12
+    let g_tot = integrate_ignite_max_overlap(grouped.ignite_instances, 4.0, spread)
+    let s_tot = integrate_ignite_max_overlap(separate.ignite_instances, 4.0, spread)
+    assert std.f64.abs(g_tot - s_tot) < 1e-12
+}

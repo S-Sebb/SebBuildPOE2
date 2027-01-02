@@ -154,6 +154,7 @@ priv struct BleedEv {
     ex: f64
     q: f64
     dps: f64
+    rolls: f64 = 0.0
 }
 
 @derive(Copy)
@@ -181,6 +182,7 @@ priv struct AilState {
     last_player_shock_t: f64
     last_player_ignite_t: f64
     last_ignite_hit_prob: f64
+    last_ignite_expected_rolls: f64
     last_hit_shock_prob: f64
     last_hit_expected_shocks: f64
     last_crit_t: f64
@@ -274,6 +276,7 @@ priv fn new_ail_state() -> AilState {
         last_player_shock_t: -1e9,
         last_player_ignite_t: -1e9,
         last_ignite_hit_prob: 0.0,
+        last_ignite_expected_rolls: 0.0,
         last_hit_shock_prob: 0.0,
         last_hit_expected_shocks: 0.0,
         last_crit_t: -1e9,
@@ -933,7 +936,7 @@ priv fn apply_bleed_from_hit(mut st: AilState, cfg: AilmentConfigC, ev: AilmentE
         let q_b = std.f64.pow(1.0 - p_b, n_h)
         let agg_mult = if cfg.bleed_aggravated != 0i32 || (ev.flags & FLAG_ENEMY_MOVING) != 0i32 { BLEED_AGGRAVATED_MULT } else { 1.0 }
         let (bleed_dps, bleed_dur) = bleed_size(cfg, per_phys)
-        st.bleed_events.push(BleedEv { st: ev.t, ex: ev.t + bleed_dur, q: q_b, dps: bleed_dps * agg_mult })
+        st.bleed_events.push(BleedEv { st: ev.t, ex: ev.t + bleed_dur, q: q_b, dps: bleed_dps * agg_mult, rolls: n_h * p_b })
     }
 }
 
@@ -968,6 +971,7 @@ priv fn apply_hit_group_state(
 ) {
     st.prune(ev.t)
     st.last_ignite_hit_prob = 0.0
+    st.last_ignite_expected_rolls = 0.0
     st.last_hit_shock_prob = 0.0
     st.last_hit_expected_shocks = 0.0
     if ev.n_hits <= 0i32 || ev.total_dmg <= 0.0 {
@@ -1086,7 +1090,7 @@ priv fn apply_hit_group_state(
                     ev.p_hit_crit,
                 )
                 if eff_sv > 0.0 {
-                    st.shock_mag_events.push(BleedEv { st: ev.t, ex: ev.t + cfg.shock_dur, q: q_sh, dps: eff_sv })
+                    st.shock_mag_events.push(BleedEv { st: ev.t, ex: ev.t + cfg.shock_dur, q: q_sh, dps: eff_sv, rolls: n_h * p_sh_1 })
                 }
             }
             if is_player {
@@ -1129,6 +1133,7 @@ priv fn apply_hit_group_state(
             }
             if q_ig < 1.0 - 1e-12 {
                 st.last_ignite_hit_prob = std.f64.clamp(1.0 - q_ig, 0.0, 1.0)
+                st.last_ignite_expected_rolls = sum_p_ig
                 let eff_ig_dur = if (f & FLAG_HAS_IGN_DUR_OV) != 0i32 {
                     std.f64.max(0.05, ev.ignite_dur_override)
                 } else {
@@ -1195,7 +1200,7 @@ priv fn archive_and_clear_bleed(mut dst: Vec<BleedEv>, mut src: Vec<BleedEv>, t:
         if ev.st < t {
             let ex = if ev.ex < t { ev.ex } else { t }
             if ex > ev.st {
-                dst.push(BleedEv { st: ev.st, ex, q: ev.q, dps: ev.dps })
+                dst.push(BleedEv { st: ev.st, ex, q: ev.q, dps: ev.dps, rolls: ev.rolls })
             }
         }
     }
@@ -1224,6 +1229,7 @@ priv fn clear_target_ailments_state(mut st: AilState, t: f64) {
     st.chilled_ground_until_t = -1.0
     st.freeze_until_t = -1.0
     st.last_ignite_hit_prob = 0.0
+    st.last_ignite_expected_rolls = 0.0
     st.last_hit_shock_prob = 0.0
     st.last_hit_expected_shocks = 0.0
     st.shroud_blind_start_t = -1e9

@@ -119,6 +119,7 @@ priv struct TimedDot {
     b: f64
     dps: f64
     prob: f64
+    rolls: f64 = 0.0
     break_ratio: f64 = 0.0
     necrotic: bool = false      // outside the limit on Poisons
 }
@@ -372,6 +373,7 @@ priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64, rolls: Ro
             lo_i = lo_i + 1u64
         }
         active.clear()
+        let n_rolls = 0.0
         for j in lo_i..n_ign {
             let it = ign_s[j]
             if it.a > mid {
@@ -379,10 +381,11 @@ priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64, rolls: Ro
             }
             if mid < it.b && it.dps > 0.0 && it.prob > 0.0 {
                 active.push(DotProb { dps: it.dps, prob: it.prob })
+                n_rolls += if it.rolls > 0.0 { it.rolls } else { it.prob }
             }
         }
         if active.len() > 0u64 {
-            total = total + expected_best(mut active, 1u64, rolls) * (v - u)
+            total = total + rolls.best(n_rolls, 1.0) * expected_topk_dot_dps(mut active, 1u64) * (v - u)
         }
     }
     total
@@ -490,13 +493,15 @@ priv fn active_ignite_dps_at(insts: Vec<TimedDot>, t: f64, rolls: RollSpread) ->
     }
     let cut = t + 1e-9
     let active = Vec.with_capacity<DotProb>(16u64)
+    let n_rolls = 0.0
     for i in 0u64..n {
         let it = insts[i]
         if it.a <= cut && cut < it.b && it.dps > 0.0 && it.prob > 0.0 {
             active.push(DotProb { dps: it.dps, prob: it.prob })
+            n_rolls += if it.rolls > 0.0 { it.rolls } else { it.prob }
         }
     }
-    expected_best(mut active, 1u64, rolls)
+    rolls.best(n_rolls, 1.0) * expected_topk_dot_dps(mut active, 1u64)
 }
 
 priv fn active_poison_dps_at(insts: Vec<TimedDot>, t: f64, max_stacks: i32, rolls: RollSpread) -> f64 {
@@ -648,7 +653,8 @@ priv fn do_step_ail(mut s: CombatSession, inp: CombatAilStepInC) -> (AilQueryC, 
             std.f64.clamp(aq.ignite_prob, 0.0, 1.0)
         }
         if ig_p > 0.0 {
-            s.ignite_instances.push(TimedDot { a: inp.t, b: inp.t + inp.ign_dur, dps: inp.ign_coeff, prob: ig_p })
+            let ig_rolls = if inp.do_ail_hit != 0i32 { s.ail.last_ignite_expected_rolls } else { ig_p }
+            s.ignite_instances.push(TimedDot { a: inp.t, b: inp.t + inp.ign_dur, dps: inp.ign_coeff, prob: ig_p, rolls: ig_rolls })
         }
     }
     if inp.do_poison != 0i32 && inp.poison_dps_1 > 0.0 {
@@ -1179,7 +1185,7 @@ priv fn clip_dots_at(mut insts: Vec<TimedDot>, t: f64) {
         if it.a < t {
             let b = if it.b < t { it.b } else { t }
             if b > it.a {
-                insts[w] = TimedDot { a: it.a, b, dps: it.dps, prob: it.prob }
+                insts[w] = TimedDot { a: it.a, b, dps: it.dps, prob: it.prob, rolls: it.rolls }
                 w = w + 1u64
             }
         }
