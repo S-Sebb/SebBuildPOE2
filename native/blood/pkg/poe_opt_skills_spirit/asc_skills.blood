@@ -2991,16 +2991,17 @@ pub fn optimize_active_skills(
                         // ledgers, including Expedition, for each payment option.
                         if max_sups > 0i32 && (r.clear_oom_events > 0i32 || r.exp_timeline.oom_events > 0i32)
                             && peak_id == .Some(c_sk.id) {
-                            let leech_blocked = false
+                            // Pairs only help where the link that returns Mana is not enough alone.
+                            let short = Vec.new<u16>()
                             for group in payment_options.view_of() {
-                                if group.len() > 1u64 && !leech_blocked { continue }
+                                if group.len() > 1u64 && !short.contains(group[0u64]) { continue }
                                 let trial = cand.clone()
                                 for id in group.view_of() {
                                     trial.skills[1u64] = eq_with_added_support(trial.skills[1u64], id, db.supports[id.to_u64()].name)
                                 }
                                 let paid = eval_fn(clone_build_state(trial))
-                                if group.len() == 1u64 && db.supports[group[0u64].to_u64()].name == "Mana Leech" {
-                                    leech_blocked = paid.clear_oom_events > 0i32 || paid.exp_timeline.oom_events > 0i32
+                                if group.len() == 1u64 && (paid.clear_oom_events > 0i32 || paid.exp_timeline.oom_events > 0i32) {
+                                    short.push(group[0u64])
                                 }
                                 if paid.legal && (!has_valid_best || bar_better(trial, paid, best_st, best_res, ctx, min_fun)) {
                                     best_st = trial

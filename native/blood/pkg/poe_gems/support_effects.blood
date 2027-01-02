@@ -896,6 +896,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.trigger_dmg_mult_hi = round6(1.0 + val / 100.0)
         } else if key == "support_spell_damage_+%_final_while_above_90%_maximum_mana" {
             mech.more_spell_dmg_above_90pct_mana = val / 100.0
+        } else if key == "support_inspiration_cost_+%_final" {
+            // Efficiency I and II: "Supported Skills have 30% / 40% less Cost".
+            cost_mult_pct = sebbuild.poe_types.lua_round(mul_pct(cost_mult_pct.to_f64(), val)).to_u16()
         } else if key == "base_mana_cost_efficiency_+%" {
             mech.mana_cost_efficiency_inc = val / 100.0
         } else if key == "support_additional_accurary_rating_+%_final" {

@@ -1938,7 +1938,6 @@ pub struct SupportFoldMeta {
     pub disk_extra_lightning: f64 = 0.0,
     pub phys_mana_leech_pct: f64 = 0.0,
     pub life_leech_persist_at_full_life: bool = false,
-    pub cost_mult: f64 = 1.0,
     pub converts_to_life: bool = false,
     pub atalui_rate: f64 = 0.0,
     pub atalui_cap: f64 = 0.0,
@@ -2215,18 +2214,6 @@ priv fn resolve_skill_and_supports_with_proj(
             .Some(sup_id) => {
                 let se = world.gems.supports[sup_id.to_u64()].clone()
                 if spec.base_spirit > 0.0 && se.refuses_spirit_skills { continue }
-                // Priority-1 fallback (`data/poe2db_1.0/Efficiency_I.txt:55-57` = 30% less Cost;
-                // `Efficiency_II.txt:54-56` = 40% less Cost). `supports_1.0.1.json` leaves both at 100%.
-                if se.cost_mult_pct == 100u16 {
-                    if sn_low == "efficiency i" {
-                        se.cost_mult_pct = 70u16
-                    } else if sn_low == "efficiency ii" {
-                        se.cost_mult_pct = 60u16
-                    }
-                }
-                if se.cost_mult_pct > 0u16 {
-                    meta.cost_mult = meta.cost_mult * (se.cost_mult_pct.to_f64() / 100.0)
-                }
                 if se.invert_enemy_ele_res {
                     meta.invert_enemy_ele_res = true
                 }
@@ -4959,15 +4946,8 @@ priv fn scan_timeline_run_flags_for_ws(
                         && sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) is .Some(host) {
                         if world.gems.skills[host.to_u64()].base_spirit > 0.0 { continue }
                     }
-                    let cm_pct: u16 = if se.cost_mult_pct == 100u16 && supk == "efficiency i" {
-                        70u16
-                    } else if se.cost_mult_pct == 100u16 && supk == "efficiency ii" {
-                        60u16
-                    } else {
-                        se.cost_mult_pct
-                    }
-                    if cm_pct > 0u16 {
-                        sup_cost_mult = sup_cost_mult * (cm_pct.to_f64() / 100.0)
+                    if se.cost_mult_pct > 0u16 {
+                        sup_cost_mult = sup_cost_mult * (se.cost_mult_pct.to_f64() / 100.0)
                     }
                     if se.more_duration > 0.0 && se.more_duration != 1.0 {
                         sup_more_dur = sup_more_dur * se.more_duration
