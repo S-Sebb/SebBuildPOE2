@@ -411,6 +411,23 @@ fn lookup_base_socket_limit_local(item_class: str, slot: sebbuild.poe_types.Item
     }
 }
 
+fn explicit_sockets_from_lines(lines: [str], base_ord: i32) -> i32 {
+    let best = 0i32
+    for ln in lines {
+        let s = ln.trim()
+        let v = if s == "Has 1 Socket" { 1i32 }
+            else if s == "Has 2 Sockets" { 2i32 }
+            else if s == "Has 3 Sockets" { 3i32 }
+            else if s == "Has 4 Sockets" { 4i32 }
+            else if s == "Has 5 Sockets" { 5i32 }
+            else if s == "Has 6 Sockets" { 6i32 }
+            else if s == "+1 to maximum Sockets" && base_ord > 0i32 { base_ord + 1i32 }
+            else { 0i32 }
+        if v > best { best = v }
+    }
+    best
+}
+
 fn get_augment_socket_caps_local(
     item_class: str,
     slot: sebbuild.poe_types.ItemSlot,
@@ -793,31 +810,47 @@ pub fn finalize_item_with(
         }
     }
 
-    // Enforce hard / ordinary / Bejewelled augment socket caps
-    let max_sock_override = if loc.augment_socket_override > item.socket_count {
-        loc.augment_socket_override
-    } else {
-        item.socket_count
+    // Enforce hard / ordinary / Bejewelled augment socket caps.
+    // Only explicit "Has N Sockets" / "+1 to maximum Sockets" implicits and innate-socket uniques
+    // override ordinary caps — never arbitrary item.socket_count on ordinary bases.
+    let base_ord = match lookup_base_socket_limit_local(base.item_class, item.slot) {
+        .Some(h) => if h - 2i32 > 0i32 { h - 2i32 } else { 0i32 },
+        .None => 0i32,
     }
-    if max_sock_override <= 0i32 {
+    let max_sock_override = loc.augment_socket_override
+    let exp_ov = explicit_sockets_from_lines(base.implicit_lines.view_of(), base_ord)
+    if exp_ov > max_sock_override { max_sock_override = exp_ov }
+    let exp_ov2 = explicit_sockets_from_lines(item.implicit_lines_override.view_of(), base_ord)
+    if exp_ov2 > max_sock_override { max_sock_override = exp_ov2 }
+    if item.rarity == .Unique {
         let low_nm = sebbuild.poe_types.norm_key(item.name)
-        if std.text.contains(low_nm, "atziri's splendour") || std.text.contains(low_nm, "atziri's splendor") {
-            max_sock_override = 6i32
-        } else if std.text.contains(low_nm, "morior invictus") {
-            max_sock_override = if item.socket_count > 4i32 { item.socket_count } else { 4i32 }
+        let innate = if std.text.contains(low_nm, "atziri's splendour") || std.text.contains(low_nm, "atziri's splendor") {
+            6i32
+        } else if std.text.contains(low_nm, "runeseeker's call") {
+            5i32
+        } else if std.text.contains(low_nm, "morior invictus") || std.text.contains(low_nm, "greymake") || std.text.contains(low_nm, "the bringer of rain") {
+            4i32
+        } else if std.text.contains(low_nm, "serle's grit") {
+            3i32
         } else if std.text.contains(low_nm, "darkness enthroned") {
-            max_sock_override = 2i32
+            2i32
+        } else {
+            0i32
         }
+        if innate > max_sock_override { max_sock_override = innate }
     }
     let is_bej = (flags & FLAG_BEJEWELLED) != 0u64 || is_bejewelled_base_name(base.base_name)
     match get_augment_socket_caps_local(base.item_class, item.slot, max_sock_override, base.base_name, is_bej) {
         .Some(caps) => {
             let n_aug = item.augments.len().to_i32()
+            let extra_ok = item.corrupted && item.corrupted_implicit_lines.is_empty()
+            let max_allowed = if extra_ok { caps.1 } else { caps.0 }
             if n_aug > caps.2 {
                 fail item_err("${item.name} (${base.item_class}): has ${n_aug} augments, exceeding socket cap ${caps.2}")
             }
-            if !item.corrupted && n_aug > caps.0 {
-                fail item_err("${item.name} (${base.item_class}): has ${n_aug} augments, exceeding ordinary socket cap ${caps.0} (uncorrupted item)")
+            if n_aug > max_allowed {
+                let why = if !item.corrupted { "uncorrupted item" } else { "corrupted implicit prevents extra socket" }
+                fail item_err("${item.name} (${base.item_class}): has ${n_aug} augments, exceeding ordinary socket cap ${max_allowed} (${why})")
             }
         }
         .None => {}

@@ -7,29 +7,116 @@
 // Not searched: a second corruption (Architects_Orb.txt).
 namespace sebbuild.poe_optimizer
 
+priv fn explicit_sockets_implicit(lines: [str], base_ord: i32) -> i32 {
+    let best = 0i32
+    for ln in lines {
+        let s = ln.trim()
+        let v = if s == "Has 1 Socket" { 1i32 }
+            else if s == "Has 2 Sockets" { 2i32 }
+            else if s == "Has 3 Sockets" { 3i32 }
+            else if s == "Has 4 Sockets" { 4i32 }
+            else if s == "Has 5 Sockets" { 5i32 }
+            else if s == "Has 6 Sockets" { 6i32 }
+            else if s == "+1 to maximum Sockets" && base_ord > 0i32 { base_ord + 1i32 }
+            else { 0i32 }
+        if v > best { best = v }
+    }
+    best
+}
+
+priv fn has_jewel_only_sockets(it: sebbuild.poe_types.LiteralItem) -> bool {
+    if it.rarity != .Unique { return false }
+    let nl = sebbuild.poe_types.norm_key(it.name)
+    if nl.contains("tabula rasa") || nl.contains("safrin's resolve") || nl.contains("eshtera's path") || nl.contains("zaida's longevity") {
+        return true
+    }
+    for ln in it.unique_lines.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("has ") && low.contains("jewel socket") { return true }
+    }
+    false
+}
+
+priv fn item_ordinary_and_corrupted_caps(
+    world: sebbuild.poe_sim.WorldContext, it: sebbuild.poe_types.LiteralItem,
+) -> (i32, i32) {
+    if has_jewel_only_sockets(it) { return (0i32, 0i32) }
+    let .Some(id) = world.items.find_base(it.base_name) else { return (0i32, 0i32) }
+    let base = world.items.bases[id.to_u64()]
+    let is_bej = sebbuild.poe_validators.is_bejewelled_base(base.base_name, base.implicit_lines.view_of())
+        || sebbuild.poe_validators.is_bejewelled_base(it.base_name, it.implicit_lines_override.view_of())
+    if is_bej { return (0i32, 0i32) }
+    let base_ord = match sebbuild.poe_validators.get_augment_socket_caps(base.item_class, it.slot.as_str(), 0i32, base.base_name, false) {
+        .Some(caps) => caps.0,
+        .None => 0i32,
+    }
+    let explicit_ov = explicit_sockets_implicit(base.implicit_lines.view_of(), base_ord)
+    let ov2 = explicit_sockets_implicit(it.implicit_lines_override.view_of(), base_ord)
+    if ov2 > explicit_ov { explicit_ov = ov2 }
+    if it.rarity == .Unique {
+        if world.uniques.get_id(it.name) is .Some(uid) {
+            if world.uniques.get_entry_view(uid) is .Some(card) {
+                if card.innate_sockets > explicit_ov { explicit_ov = card.innate_sockets }
+            }
+        }
+    }
+    let .Some(caps) = sebbuild.poe_validators.get_augment_socket_caps(base.item_class, it.slot.as_str(), explicit_ov, base.base_name, false) else { return (0i32, 0i32) }
+    (caps.0, caps.1)
+}
+
+priv fn trim_to_ordinary_sockets(mut it: sebbuild.poe_types.LiteralItem, ord: i32) {
+    if ord < 0i32 { return }
+    let cap_u = ord.to_u64()
+    if it.augments.len() > cap_u {
+        let kept = Vec.new<str>()
+        for i in 0u64..cap_u { kept.push(it.augments[i].clone()) }
+        it.augments = kept
+        it.augment_ids = []
+    }
+    if it.socket_count > ord {
+        it.socket_count = ord
+    }
+}
+
+priv fn has_corrupt_banned_augment(world: sebbuild.poe_sim.WorldContext, it: sebbuild.poe_types.LiteralItem) -> bool {
+    for key in it.augments.view_of() {
+        let found = world.items.find_augment_for_key(key)
+        if found is .None {
+            let cut = key.find(" (") ?? key.len()
+            found = world.items.find_augment_for_key(key[0u64..cut].trim())
+        }
+        if found is .Some(aid) {
+            if binds_to_socket(world, aid) { return true }
+        }
+    }
+    false
+}
+
 priv fn append_corruption_moves(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
 ) {
     if stage.is_campaign() || it.is_sanctified || it.sacrifice_cost_floor_div > 0.0 || it.corrupted_implicit_lines.len() > 1u64
-        || (it.corrupted && it.corrupted_implicit_lines.is_empty())
         || (it.rarity != .Rare && it.rarity != .Unique)
-        || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0 { return }
+        || sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_UNMODIFIABLE) > 0.0
+        || has_corrupt_banned_augment(world, it) { return }
     let .Some(id) = world.items.find_base(it.base_name) else { return }
     if id.to_u64() >= world.items.base_spawn_tags.len() { return }
     let base = world.items.bases[id.to_u64()]
     // special_mods_1.0.json, rules.corruptibility.
     if base.item_class.contains("Flask") || base.item_class.contains("Charm") { return }
+    let (ord, _corr) = item_ordinary_and_corrupted_caps(world, it)
     let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
     let tags = world.items.base_spawn_tags[id.to_u64()].view_of()
     let cap = std.num.min(it.ilvl, stage.ilvl_cap)
     for m in world.items.special_mods.corrupted_implicits.view_of() {
         if m.level > cap || m.lines.len() != 1u64 || !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) || !does_something(world, class, m) { continue }
         let roll = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, false, 1.0)
-        if it.corrupted && it.corrupted_implicit_lines[0] == roll.text { continue }
+        if it.corrupted && !it.corrupted_implicit_lines.is_empty() && it.corrupted_implicit_lines[0] == roll.text { continue }
         let t = it.clone()
         t.corrupted = true
         t.corrupted_implicit_lines = [roll.text.clone()]
+        trim_to_ordinary_sockets(mut t, ord)
         let .Some(fin) = finalize_item_preserving_ilvl(world.items, t) else { continue }
         if fin.req_lv <= stage.char_lv { out.push(PolishMove { item: .Some(fin) }) }
     }
@@ -42,16 +129,18 @@ priv fn append_extra_socket(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
 ) {
-    let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, it, false)
-    if cap <= 0i32 || it.augments.len().to_i32() != cap { return }
+    if has_corrupt_banned_augment(world, it) { return }
+    let (ord, corr) = item_ordinary_and_corrupted_caps(world, it)
+    if ord <= 0i32 || corr != ord + 1i32 || it.augments.len().to_i32() != ord { return }
+    if it.corrupted && it.corrupted_implicit_lines.is_empty() && std.num.max(it.socket_count, it.augments.len().to_i32()) >= corr { return }
     let more = it.clone()
     more.corrupted = true
     more.corrupted_implicit_lines = []
-    if sebbuild.poe_opt_repairs.item_socket_cap(world.items, more, true) != cap + 1i32 { return }
+    more.socket_count = corr
     let made = Vec.new<sebbuild.poe_types.LiteralItem>()
     priced_socket_alternatives(world, stage, st, more, mut made)
     for m in made.view_of() {
-        if m.augments.len().to_i32() != cap + 1i32 || binds_to_socket(world, m.augment_ids[cap.to_u64()]) { continue }
+        if m.augments.len().to_i32() != corr || binds_to_socket(world, m.augment_ids[ord.to_u64()]) { continue }
         out.push(PolishMove { item: .Some(m.clone()) })
     }
 }

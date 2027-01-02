@@ -23,7 +23,7 @@ test "one limited Augment per weapon set in use, and every item in its own slot"
         assert wearing_errors(world, stage, st).is_empty()
 
         // Two limited names without a group do not exclude each other, two Ancient Augments do.
-        st.items = [worn(.Weapon1, "Honed Dagger", [rune.clone(), "Soul Core of Quipolatl (weapon)"])]
+        st.items = [worn(.Weapon1, "Greatsword", [rune.clone(), "Soul Core of Quipolatl (weapon)"])]
         assert wearing_errors(world, stage, st).is_empty()
         st.items = [worn(.Helmet, "Runemastered Guarded Helm", ["Tecrod's Gaze (helmet)"]), worn(.Body, "Ornate Ringmail", ["Amanamu's Gaze (body armour)"])]
         assert wearing_errors(world, stage, st).len() == 1u64
@@ -37,15 +37,72 @@ test "one limited Augment per weapon set in use, and every item in its own slot"
         st.items = [helm]
         assert wearing_errors(world, stage, st).is_empty()
 
-        // Corrupted "Has 3 Sockets" Runemastered helmet may hold 4 sockets; uncorrupted may not.
+        // Corrupted "Has 3 Sockets" Runemastered helmet may hold 4 sockets without an implicit; uncorrupted may not.
         let crown = worn(.Helmet, "Runemastered Spiritbone Crown", [])
         crown.socket_count = 4i32
         crown.corrupted = false
         st.items = [crown.clone()]
         assert wearing_errors(world, stage, st).len() == 1u64
         crown.corrupted = true
-        st.items = [crown]
+        st.items = [crown.clone()]
         assert wearing_errors(world, stage, st).is_empty()
+        // Both a corrupted implicit and an extra socket are rejected.
+        crown.corrupted_implicit_lines = ["+1 to Level of all Melee Skills"]
+        st.items = [crown]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Unfilled ordinary socket_count > cap and extra augments > cap are both rejected.
+        let bad_body = worn(.Body, "Ornate Ringmail", [])
+        bad_body.socket_count = 3i32
+        st.items = [bad_body]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        let extra_aug = worn(.Helmet, "Paragon Greathelm", ["Desert Rune (armour)", "Glacial Rune (armour)"])
+        extra_aug.socket_count = 1i32
+        st.items = [extra_aug]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Corrupted item cannot hold Raven-Touched Shard or a rune banned from uniques.
+        let corr_helm = worn(.Helmet, "Runeforged Paragon Greathelm", ["Raven-Touched Shard"])
+        corr_helm.corrupted = true
+        st.items = [corr_helm]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        let corr_gloves = worn(.Gloves, "Runeforged Barbed Bracers", ["Kolr's Hunt (gloves)"])
+        corr_gloves.corrupted = true
+        st.items = [corr_gloves]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Morior Invictus: 4 uncorrupted allowed, 5 corrupted (no implicit) allowed, 6 rejected.
+        let morior = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Morior Invictus", base_name: "Grand Regalia", socket_count: 5i32,
+        }
+        st.items = [morior.clone()]
+        assert wearing_errors(world, stage, st).len() == 1u64
+        morior.corrupted = true
+        st.items = [morior.clone()]
+        assert wearing_errors(world, stage, st).is_empty()
+        morior.socket_count = 6i32
+        st.items = [morior]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Bejewelled base allows 0 sockets even when corrupted.
+        let bej = worn(.Weapon1, "Ornate Longsword", [])
+        bej.socket_count = 1i32
+        bej.corrupted = true
+        st.items = [bej]
+        assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Jewel-socket unique (Tabula Rasa) allows 6 jewel sockets with 0 augments, rejects augments.
+        let tabula = sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "Tabula Rasa", base_name: "Garment",
+            socket_count: 6i32, unique_lines: ["Has 6 Jewel Sockets (Hidden)"],
+        }
+        st.items = [tabula.clone()]
+        assert wearing_errors(world, stage, st).is_empty()
+        tabula.augments = ["Desert Rune (armour)"]
+        st.items = [tabula]
+        assert wearing_errors(world, stage, st).len() == 1u64
     }
 }
 

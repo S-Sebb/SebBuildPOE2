@@ -1916,3 +1916,48 @@ test "W26A-05: clone_sim_result and sibling clone helpers preserve every field" 
     assert(jw_dst.mod_targets[0u64] == "t1")
     assert(jw_dst.mod_targets[1u64] == "t2")
 }
+
+test "corrupted augment ban, explicit Has N Sockets cap, and trim_sockets_to_cap" {
+    let item_db = make_test_item_db()
+    add_test_base(mut item_db, "Ornate Ringmail", "Body Armours", 4i32)
+    add_test_base(mut item_db, "Runemastered Spiritbone Crown", "Helmets", 3i32)
+    if item_db.find_base("Runemastered Spiritbone Crown") is .Some(cid) {
+        item_db.bases[cid.to_u64()].implicit_lines = ["Has 3 Sockets"]
+    }
+
+    // augment_legal_for_item rejects Raven-Touched Shard and !can_socket_in_unique on corrupted items.
+    let raven_id = item_db.augments.len().to_u16()
+    add_test_aug(mut item_db, "Raven-Touched Shard", "helmet", "CongealedMist", 1i32, 0u16, "", 60i32, [])
+    let no_uniq_id = item_db.augments.len().to_u16()
+    add_test_aug(mut item_db, "Kolr's Hunt", "helmet", "rune", 0i32, 0u16, "", 1i32, [])
+    item_db.augments[no_uniq_id.to_u64()].can_socket_in_unique = false
+    let clean_helm = make_rare_item(.Helmet, "Helm", "Runemastered Spiritbone Crown", 3i32, [])
+    assert(augment_legal_for_item(item_db, raven_id, clean_helm, 90i32))
+    assert(augment_legal_for_item(item_db, no_uniq_id, clean_helm, 90i32))
+    let corr_helm = clean_helm.clone()
+    corr_helm.corrupted = true
+    assert(!augment_legal_for_item(item_db, raven_id, corr_helm, 90i32))
+    assert(!augment_legal_for_item(item_db, no_uniq_id, corr_helm, 90i32))
+
+    // Runemastered Spiritbone Crown: ordinary=3, corrupted without implicit=4, corrupted with implicit=3.
+    assert(item_socket_cap(item_db, clean_helm, false) == 3i32)
+    assert(item_socket_cap(item_db, corr_helm, true) == 4i32)
+    let imp_helm = corr_helm.clone()
+    imp_helm.socket_count = 4i32
+    imp_helm.corrupted_implicit_lines = ["+15% to Fire Resistance"]
+    assert(item_socket_cap(item_db, imp_helm, true) == 3i32)
+    assert(item_socket_cap(item_db, imp_helm, false) == 3i32)
+
+    // trim_sockets_to_cap trims ordinary Body Armour 3 -> 2 and Runemastered crown 4 -> 3.
+    let body = make_rare_item(.Body, "Corr Body", "Ornate Ringmail", 3i32, [])
+    body.augments = ["A", "B", "C"]
+    body.augment_ids = [1u16, 2u16, 3u16]
+    trim_sockets_to_cap(item_db, mut body)
+    assert(body.socket_count == 2i32 && body.augments.len() == 2u64 && body.augment_ids.len() == 2u64)
+
+    let crown_4 = make_rare_item(.Helmet, "Corr Crown", "Runemastered Spiritbone Crown", 4i32, [])
+    crown_4.augments = ["A", "B", "C", "D"]
+    crown_4.augment_ids = [1u16, 2u16, 3u16, 4u16]
+    trim_sockets_to_cap(item_db, mut crown_4)
+    assert(crown_4.socket_count == 3i32 && crown_4.augments.len() == 3u64 && crown_4.augment_ids.len() == 3u64)
+}

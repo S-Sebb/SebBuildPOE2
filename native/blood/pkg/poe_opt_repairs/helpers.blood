@@ -506,6 +506,42 @@ fn unique_has_innate_sockets(it: sebbuild.poe_types.LiteralItem) -> bool {
     false
 }
 
+priv fn explicit_sockets_implicit(lines: [str], base_ord: i32) -> i32 {
+    let best = 0i32
+    for ln in lines {
+        let s = ln.trim()
+        let v = if s == "Has 1 Socket" { 1i32 }
+            else if s == "Has 2 Sockets" { 2i32 }
+            else if s == "Has 3 Sockets" { 3i32 }
+            else if s == "Has 4 Sockets" { 4i32 }
+            else if s == "Has 5 Sockets" { 5i32 }
+            else if s == "Has 6 Sockets" { 6i32 }
+            else if s == "+1 to maximum Sockets" && base_ord > 0i32 { base_ord + 1i32 }
+            else { 0i32 }
+        if v > best { best = v }
+    }
+    best
+}
+
+priv fn socket_grid_cap(item_class: str, ov: i32) -> i32 {
+    let norm_cls = sebbuild.poe_types.norm_key(item_class)
+    if norm_cls == "body armours" || norm_cls == "body armour" || norm_cls == "two hand swords" || norm_cls == "two hand axes"
+        || norm_cls == "two hand maces" || norm_cls == "bows" || norm_cls == "crossbows" || norm_cls == "staves"
+        || norm_cls == "quarterstaves" || norm_cls == "warstaff" || norm_cls == "talismans" {
+        6i32
+    } else if norm_cls == "helmets" || norm_cls == "gloves" || norm_cls == "boots" || norm_cls == "shields"
+        || norm_cls == "crest shields" || norm_cls == "targes" || norm_cls == "tower shields" || norm_cls == "bucklers"
+        || norm_cls == "foci" {
+        4i32
+    } else if norm_cls == "one hand swords" || norm_cls == "one hand axes" || norm_cls == "one hand maces"
+        || norm_cls == "claws" || norm_cls == "daggers" || norm_cls == "flails" || norm_cls == "sceptres"
+        || norm_cls == "spears" || norm_cls == "wands" {
+        3i32
+    } else {
+        if ov > 1i32 { ov } else { 1i32 }
+    }
+}
+
 pub fn item_socket_cap(
     item_db: sebbuild.poe_items.ItemDatabase,
     it: sebbuild.poe_types.LiteralItem,
@@ -518,8 +554,8 @@ pub fn item_socket_cap(
     if it.rarity == .Unique && unique_has_jewel_only_sockets(it) {
         return 0i32
     }
-    let item_is_corr = it.corrupted || it.corrupted_implicit_lines.len() > 0u64
-    let is_corr = corrupted_bonus && item_is_corr
+    let extra_socket_allowed = it.corrupted && it.corrupted_implicit_lines.is_empty()
+    let is_corr = corrupted_bonus && extra_socket_allowed
     let (base_cap, hard_lim): (i32, i32) = match item_db.find_base(it.base_name) {
         .Some(bid) => {
             let meta = item_db.base_meta[bid.to_u64()]
@@ -531,7 +567,20 @@ pub fn item_socket_cap(
                 // Ordinary Artificer cap is hard_lim - 2 (2 Body/2H, 1 1H/small armour); corrupted normal cap is +1.
                 let cls_ord = base_default_socket_cap(bdef.item_class, it.slot, false)
                 let cls_corr = base_default_socket_cap(bdef.item_class, it.slot, true)
-                if cls_ord > 0i32 {
+                let exp_ov = explicit_sockets_implicit(bdef.implicit_lines.view_of(), cls_ord)
+                let exp_ov2 = explicit_sockets_implicit(it.implicit_lines_override.view_of(), cls_ord)
+                let best_ov = if exp_ov2 > exp_ov { exp_ov2 } else { exp_ov }
+                if best_ov > 0i32 {
+                    let grid = socket_grid_cap(bdef.item_class, best_ov)
+                    let max_g = if best_ov > grid { best_ov } else { grid }
+                    let corr_ov = if best_ov < grid {
+                        if best_ov + 1i32 < max_g { best_ov + 1i32 } else { max_g }
+                    } else {
+                        best_ov
+                    }
+                    let target = if is_corr { corr_ov } else { best_ov }
+                    (target, corr_ov)
+                } else if cls_ord > 0i32 {
                     let hlim = if meta.socket_limit >= 3i32 { meta.socket_limit } else { cls_ord + 2i32 }
                     let target = if is_corr {
                         if cls_corr < hlim { cls_corr } else { hlim }
@@ -558,9 +607,21 @@ pub fn item_socket_cap(
             } else {
                 let ic = sebbuild.poe_economy.item_class_from_slot_and_base(it.slot, it.base_name)
                 let ord = base_default_socket_cap(ic, it.slot, false)
-                let target = base_default_socket_cap(ic, it.slot, is_corr)
-                let hlim = if ord > 0i32 { ord + 2i32 } else { 0i32 }
-                (target, hlim)
+                let exp_ov = explicit_sockets_implicit(it.implicit_lines_override.view_of(), ord)
+                if exp_ov > 0i32 {
+                    let grid = socket_grid_cap(ic, exp_ov)
+                    let max_g = if exp_ov > grid { exp_ov } else { grid }
+                    let corr_ov = if exp_ov < grid {
+                        if exp_ov + 1i32 < max_g { exp_ov + 1i32 } else { max_g }
+                    } else {
+                        exp_ov
+                    }
+                    (if is_corr { corr_ov } else { exp_ov }, corr_ov)
+                } else {
+                    let target = base_default_socket_cap(ic, it.slot, is_corr)
+                    let hlim = if ord > 0i32 { ord + 2i32 } else { 0i32 }
+                    (target, hlim)
+                }
             }
         }
     }
@@ -581,10 +642,10 @@ pub fn item_socket_cap(
             return it.socket_count
         }
         // Normal socketable uniques (e.g. Cloak of Flame on Silk Robe) use the authoritative
-        // Artificer ordinary cap (or up to hard_lim when corrupted).
+        // Artificer ordinary cap (or up to hard_lim when corrupted without an implicit).
     }
     if base_cap <= 0i32 { return 0i32 }
-    let eff_max = if item_is_corr { hard_lim } else { base_cap }
+    let eff_max = if extra_socket_allowed { hard_lim } else { base_cap }
     if it.socket_count > base_cap {
         if eff_max > 0i32 && it.socket_count > eff_max { eff_max } else { it.socket_count }
     } else {
@@ -643,6 +704,7 @@ pub fn augment_legal_for_item(
     let ad = item_db.augments[idx]
     if ad.usable_from() > char_lv { return false }
     if it.rarity == .Unique && (!ad.can_socket_in_unique || sebbuild.poe_items.legacy_matches_donor(ad.name, it.name)) { return false }
+    if (it.corrupted || !it.corrupted_implicit_lines.is_empty()) && (!ad.can_socket_in_unique || ad.name == "Raven-Touched Shard") { return false }
     if it.rarity == .Unique && unique_has_jewel_only_sockets(it) { return false }
     let (only_sc, only_ru) = item_socket_restrictions(it)
     if only_sc && !aug_kind_is_soul_core(ad) { return false }

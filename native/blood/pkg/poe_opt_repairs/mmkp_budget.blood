@@ -496,6 +496,7 @@ pub fn run_mmkp_budget_repair_pass(
             stripped.corrupted = false
             stripped.is_sanctified = false
             stripped.corrupted_implicit_lines = []
+            trim_sockets_to_cap(item_db, mut stripped)
             let fin_s = finalize_item_safe(item_db, stripped, stage.char_lv)
             let fp = sebbuild.poe_opt_io.item_fingerprint(fin_s)
             let dup = for sfp in seen_fps { if sfp == fp { break true } } else { false }
@@ -525,6 +526,7 @@ pub fn run_mmkp_budget_repair_pass(
             step.corrupted = false
             step.is_sanctified = false
             step.corrupted_implicit_lines = []
+            trim_sockets_to_cap(item_db, mut step)
             let fin_st = finalize_item_safe(item_db, step, stage.char_lv)
             let fp = sebbuild.poe_opt_io.item_fingerprint(fin_st)
             let dup = for sfp in seen_fps { if sfp == fp { break true } } else { false }
@@ -854,6 +856,7 @@ pub fn repair_whole_build_budget(
                         s.corrupted = false
                         s.is_sanctified = false
                         s.corrupted_implicit_lines = []
+                        trim_sockets_to_cap(item_db, mut s)
                         cand_list.push(s)
                     } else if it.affixes.len() > 1u64 {
                         let s = sebbuild.poe_gear_synth.clone_literal_item(it)
@@ -896,6 +899,25 @@ pub fn repair_whole_build_budget(
 //    - Real delta scores for `cheap_pool` entries
 //    - `min_hamming=1` always included/merged for RingPair / multi-group MMKP
 // ---------------------------------------------------------------------------
+
+priv fn trim_sockets_to_cap(item_db: sebbuild.poe_items.ItemDatabase, mut it: sebbuild.poe_types.LiteralItem) {
+    let cap = item_socket_cap(item_db, it, false)
+    if cap < 0i32 { return }
+    let cap_u = cap.to_u64()
+    if it.augments.len() > cap_u {
+        let kept = Vec.new<str>()
+        for i in 0u64..cap_u { kept.push(it.augments[i].clone()) }
+        it.augments = kept
+    }
+    if it.augment_ids.len() > cap_u {
+        let kept_ids = Vec.new<u16>()
+        for i in 0u64..cap_u { kept_ids.push(it.augment_ids[i]) }
+        it.augment_ids = kept_ids
+    }
+    if it.socket_count > cap {
+        it.socket_count = cap
+    }
+}
 
 pub fn coupled_2slot_pairs() -> [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot); 16] {
     [

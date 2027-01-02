@@ -19,8 +19,30 @@ fn wearing_errors(
         if world.items.find_base(it.base_name) is .Some(id) {
             let base = world.items.bases[id.to_u64()]
             if !slot_holds(it.slot, base.item_class) { errors.push("${it.name} (${base.item_class}) does not fit the ${slot} slot") }
-            let sockets = most_sockets(world, it, base, world.items.base_meta[id.to_u64()].socket_limit)
-            if it.socket_count > sockets { errors.push("${slot} ${it.name} has ${it.socket_count} Augment Sockets, its base allows ${sockets}") }
+            let (ord_sockets, most_sockets, jewel_only_sockets) = socket_limits(world, it, base)
+            let used_sockets = std.num.max(it.socket_count, it.augments.len().to_i32())
+            if jewel_only_sockets > 0i32 {
+                if !it.augments.is_empty() {
+                    errors.push("${slot} ${it.name} has Jewel Sockets, not Augment Sockets")
+                } else if it.socket_count > jewel_only_sockets {
+                    errors.push("${slot} ${it.name} has ${it.socket_count} sockets, its card allows ${jewel_only_sockets}")
+                }
+            } else if !it.corrupted_implicit_lines.is_empty() && used_sockets > ord_sockets {
+                errors.push("${slot} ${it.name} has both a corrupted implicit and an extra Augment Socket (${used_sockets} > ${ord_sockets})")
+            } else if used_sockets > most_sockets {
+                errors.push("${slot} ${it.name} has ${used_sockets} Augment Sockets, its base allows ${most_sockets}")
+            }
+        }
+        if it.corrupted {
+            for key in it.augments.view_of() {
+                let found = world.items.find_augment_for_key(key)
+                if found is .None { found = world.items.find_augment_for_key(strip_paren_suffix(key)) }
+                let .Some(aid) = found else { continue }
+                let ad = world.items.augments[aid.to_u64()]
+                if !ad.can_socket_in_unique || ad.name == "Raven-Touched Shard" {
+                    errors.push("${slot} ${it.name} is corrupted and cannot hold ${ad.name}")
+                }
+            }
         }
         if it.anoint_node > 0i32 && it.slot != .Amulet && !(it.slot == .Helmet && is_raven_touched(it)) {
             errors.push("${slot} ${it.name} has an anoint, which only an Amulet can have")
@@ -74,26 +96,71 @@ priv fn count_limited(world: WorldContext, it: sebbuild.poe_types.LiteralItem, m
     }
 }
 
-// socket_limit in bases_1.0.json. Bases with an explicit "Has N Sockets" implicit (such as
-// Runemastered Spiritbone Crown) and Uniques with innate sockets can gain +1 socket on corruption.
-priv fn most_sockets(world: WorldContext, it: sebbuild.poe_types.LiteralItem, base: sebbuild.poe_types.BaseItemDef, base_limit: i32) -> i32 {
-    let lim = base_limit
-    let explicit_ov = explicit_sockets_implicit(base.implicit_lines.view_of())
-    let ov2 = explicit_sockets_implicit(it.implicit_lines_override.view_of())
-    if ov2 > explicit_ov { explicit_ov = ov2 }
-    if explicit_ov > 0i32 && it.corrupted {
-        if sebbuild.poe_validators.get_augment_socket_caps(base.item_class, it.slot.as_str(), explicit_ov, base.base_name, false) is .Some(caps) {
-            lim = std.num.max(lim, caps.1)
+// Compute (ordinary_cap, allowed_cap, jewel_only_sockets) using get_augment_socket_caps.
+// Respects Bejewelled (0), explicit "Has N Sockets" / "+1 to maximum Sockets" implicits,
+// unique innate_sockets, and Vaal extra socket ONLY when corrupted without a corrupted implicit.
+// Never falls back to raw GGPK base_meta.socket_limit or arbitrary item.socket_count.
+priv fn socket_limits(
+    world: WorldContext, it: sebbuild.poe_types.LiteralItem, base: sebbuild.poe_types.BaseItemDef,
+) -> (i32, i32, i32) {
+    let is_bej = sebbuild.poe_validators.is_bejewelled_base(base.base_name, base.implicit_lines.view_of())
+        || sebbuild.poe_validators.is_bejewelled_base(it.base_name, it.implicit_lines_override.view_of())
+    if is_bej { return (0i32, 0i32, 0i32) }
+    if it.rarity == .Unique && has_no_sockets_line(it) { return (0i32, 0i32, 0i32) }
+    let innate = 0i32
+    if it.rarity == .Unique {
+        if world.uniques.get_id(it.name) is .Some(id) {
+            if world.uniques.get_entry_view(id) is .Some(card) {
+                innate = card.innate_sockets
+            }
+        }
+        if has_jewel_only_sockets_line(it) {
+            return (0i32, 0i32, if innate > 0i32 { innate } else { 1i32 })
         }
     }
-    if it.rarity != .Unique { return lim }
-    let .Some(id) = world.uniques.get_id(it.name) else { return std.num.max(lim, it.socket_count) }
-    let .Some(card) = world.uniques.get_entry_view(id) else { return std.num.max(lim, it.socket_count) }
-    let innate = if card.innate_sockets > 0i32 && it.corrupted { card.innate_sockets + 1i32 } else { card.innate_sockets }
-    std.num.max(lim, innate)
+    let base_ord = match sebbuild.poe_validators.get_augment_socket_caps(base.item_class, it.slot.as_str(), 0i32, base.base_name, false) {
+        .Some(caps) => caps.0,
+        .None => 0i32,
+    }
+    let explicit_ov = explicit_sockets_implicit(base.implicit_lines.view_of(), base_ord)
+    let ov2 = explicit_sockets_implicit(it.implicit_lines_override.view_of(), base_ord)
+    if ov2 > explicit_ov { explicit_ov = ov2 }
+    if innate > explicit_ov { explicit_ov = innate }
+    let .Some(caps) = sebbuild.poe_validators.get_augment_socket_caps(base.item_class, it.slot.as_str(), explicit_ov, base.base_name, false) else { return (0i32, 0i32, 0i32) }
+    let extra_ok = it.corrupted && it.corrupted_implicit_lines.is_empty()
+    let allowed = if extra_ok { caps.1 } else { caps.0 }
+    (caps.0, allowed, 0i32)
 }
 
-priv fn explicit_sockets_implicit(lines: [str]) -> i32 {
+priv fn has_no_sockets_line(it: sebbuild.poe_types.LiteralItem) -> bool {
+    for ln in it.unique_lines.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("no sockets") || low.contains("cannot have sockets") || low.contains("can't have sockets") { return true }
+    }
+    for ln in it.implicit_lines_override.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("no sockets") || low.contains("cannot have sockets") || low.contains("can't have sockets") { return true }
+    }
+    false
+}
+
+priv fn has_jewel_only_sockets_line(it: sebbuild.poe_types.LiteralItem) -> bool {
+    let nl = sebbuild.poe_types.norm_key(it.name)
+    if nl.contains("tabula rasa") || nl.contains("safrin's resolve") || nl.contains("eshtera's path") || nl.contains("zaida's longevity") {
+        return true
+    }
+    for ln in it.unique_lines.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("has ") && low.contains("jewel socket") { return true }
+    }
+    for ln in it.implicit_lines_override.view_of() {
+        let low = sebbuild.poe_types.norm_key(ln)
+        if low.contains("has ") && low.contains("jewel socket") { return true }
+    }
+    false
+}
+
+priv fn explicit_sockets_implicit(lines: [str], base_ord: i32) -> i32 {
     let best = 0i32
     for ln in lines {
         let s = ln.trim()
@@ -102,6 +169,8 @@ priv fn explicit_sockets_implicit(lines: [str]) -> i32 {
             else if s == "Has 3 Sockets" { 3i32 }
             else if s == "Has 4 Sockets" { 4i32 }
             else if s == "Has 5 Sockets" { 5i32 }
+            else if s == "Has 6 Sockets" { 6i32 }
+            else if s == "+1 to maximum Sockets" && base_ord > 0i32 { base_ord + 1i32 }
             else { 0i32 }
         if v > best { best = v }
     }

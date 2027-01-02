@@ -305,18 +305,18 @@ test "W4-03 finalize_item enforces hard, ordinary, override, and Bejewelled sock
     try { let _ = finalize_item(db, mut gs_over_ord, 0i32, false)? } catch { ItemError => { rej_ord = true } }
     assert rej_ord
 
-    // Corrupted 2H Greatsword: 4 allowed, 5 rejected
+    // Corrupted 2H Greatsword (single Vaal corruption, no implicit): 3 allowed, 4 rejected
     let gs_corr_ok = sebbuild.poe_types.LiteralItem {
-        slot: .Weapon1, rarity: .Rare, name: "GS Four Corr", base_name: "Greatsword",
+        slot: .Weapon1, rarity: .Rare, name: "GS Three Corr", base_name: "Greatsword",
         ilvl: 82i32, quality: 20i32, corrupted: true,
-        augments: ["Desert Rune", "Desert Rune", "Desert Rune", "Desert Rune"],
+        augments: ["Desert Rune", "Desert Rune", "Desert Rune"],
     }
     let _ = finalize_item(db, mut gs_corr_ok, 0i32, false)?
 
     let gs_corr_over = sebbuild.poe_types.LiteralItem {
-        slot: .Weapon1, rarity: .Rare, name: "GS Five Corr", base_name: "Greatsword",
+        slot: .Weapon1, rarity: .Rare, name: "GS Four Corr", base_name: "Greatsword",
         ilvl: 82i32, quality: 20i32, corrupted: true,
-        augments: ["Desert Rune", "Desert Rune", "Desert Rune", "Desert Rune", "Desert Rune"],
+        augments: ["Desert Rune", "Desert Rune", "Desert Rune", "Desert Rune"],
     }
     let rej_hard = false
     try { let _ = finalize_item(db, mut gs_corr_over, 0i32, false)? } catch { ItemError => { rej_hard = true } }
@@ -1778,4 +1778,61 @@ test "an augment in any kind of shield changes that shield's own Block chance" {
         assert idol.global_effects.is_empty() && idol.local_effects.len() == 1u64
         assert idol.local_effects[0].stat_id == sebbuild.poe_mods.LOCAL_STAT_BLOCK_PCT && idol.local_effects[0].val == 15.0
     }
+}
+
+test "ordinary item.socket_count does not bypass augment socket caps" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    // Uncorrupted ordinary Body Armour with socket_count=3 and 3 augments must fail.
+    let bad_unc = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Bad Body", base_name: "Ornate Ringmail",
+        ilvl: 82i32, quality: 20i32, socket_count: 3i32,
+        augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+    }
+    let rej_unc = false
+    try { let _ = finalize_item(db, mut bad_unc, 0i32, false)? } catch { ItemError => { rej_unc = true } }
+    assert rej_unc
+
+    // Corrupted Body Armour WITH corrupted implicit cannot hold a 3rd augment.
+    let bad_imp = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Bad Imp Body", base_name: "Ornate Ringmail",
+        ilvl: 82i32, quality: 20i32, socket_count: 3i32, corrupted: true,
+        corrupted_implicit_lines: ["+15% to Fire Resistance"],
+        augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+    }
+    let rej_imp = false
+    try { let _ = finalize_item(db, mut bad_imp, 0i32, false)? } catch { ItemError => { rej_imp = true } }
+    assert rej_imp
+
+    // Corrupted Body Armour WITHOUT corrupted implicit may hold 3 augments.
+    let ok_corr = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Ok Corr Body", base_name: "Ornate Ringmail",
+        ilvl: 82i32, quality: 20i32, socket_count: 3i32, corrupted: true,
+        augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+    }
+    let _ = finalize_item(db, mut ok_corr, 0i32, false)?
+
+    // Runemastered Spiritbone Crown ("Has 3 Sockets"): 3 uncorrupted OK, 4 corrupted (no implicit) OK, 4 with implicit rejected.
+    let crown_ok = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Crown", base_name: "Runemastered Spiritbone Crown",
+        ilvl: 82i32, quality: 20i32, socket_count: 3i32,
+        augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+    }
+    let _ = finalize_item(db, mut crown_ok, 0i32, false)?
+
+    let crown_corr_ok = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Crown Corr", base_name: "Runemastered Spiritbone Crown",
+        ilvl: 82i32, quality: 20i32, socket_count: 4i32, corrupted: true,
+        augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+    }
+    let _ = finalize_item(db, mut crown_corr_ok, 0i32, false)?
+
+    let crown_imp_bad = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Crown Imp", base_name: "Runemastered Spiritbone Crown",
+        ilvl: 82i32, quality: 20i32, socket_count: 4i32, corrupted: true,
+        corrupted_implicit_lines: ["+15% to Fire Resistance"],
+        augments: ["Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)", "Desert Rune (armour)"],
+    }
+    let rej_crown = false
+    try { let _ = finalize_item(db, mut crown_imp_bad, 0i32, false)? } catch { ItemError => { rej_crown = true } }
+    assert rej_crown
 }
