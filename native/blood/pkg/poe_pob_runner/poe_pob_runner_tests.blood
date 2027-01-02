@@ -752,6 +752,78 @@ test "An unknown gem names its own stage and still fails verification" {
     assert script.contains("physMaxHitNoIntimidate")
 }
 
+priv fn make_curse_lv_test_xml(items_xml: str, slot_xml: str, skill_xml: str) -> str {
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><PathOfBuilding2><Build level=\"90\" targetVersion=\"0_1\" className=\"Witch\" ascendClassName=\"None\" mainSocketGroup=\"1\" viewMode=\"TREE\"/><Tree activeSpec=\"1\"><Spec title=\"Late Lv90\" treeVersion=\"1_0\" classInternalId=\"11\" ascendancyInternalId=\"\" nodes=\"\"/></Tree><Items activeItemSet=\"1\">${items_xml}<ItemSet id=\"1\" title=\"Late Lv90\">${slot_xml}</ItemSet></Items><Skills activeSkillSet=\"1\"><SkillSet id=\"1\" title=\"Late Lv90\">${skill_xml}</SkillSet></Skills><Config activeConfigSet=\"1\"><ConfigSet id=\"1\" title=\"Late Lv90\"><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"-60\"/></ConfigSet></Config></PathOfBuilding2>"
+}
+
+priv fn eval_curse_lv_ehp(
+    runtime: Pob2Runtime,
+    run_dir: str,
+    script_path: str,
+    label: str,
+    xml_text: str,
+) -> f64 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { PobError } {
+    let xml_path = "${run_dir}/${label}.xml"
+    let plan_path = "${run_dir}/${label}.plan.json"
+    let out_path = "${run_dir}/${label}.out.json"
+    let plan = parse_export_plan(xml_text, true)?
+    write_scratch_file(xml_path, xml_text, "curse test XML")?
+    write_scratch_file(plan_path, encode_plan_json(plan, .Some(1i32)), "curse test plan")?
+    let args: Vec<str> = [xml_path, plan_path, out_path.clone()]
+    let _ = run_oneshot_lua(runtime, script_path, args)?
+    let out_json = try {
+        std.sys.Fs.read_text(out_path)?
+    } catch {
+        _ => fail pob_dependency_error("failed reading curse test output"),
+    }
+    let metrics = decode_detailed_stages_json(plan, out_json, .Some(1i32))?
+    assert metrics.len() == 1u64
+    metrics[0].total_ehp
+}
+
+test "curse effective-level lookup uses PoB2 activeSkillList for +levels and corruptLevel" {
+    let script = lua_runner_script()
+    assert !script.contains("activeEffectList")
+    assert script.contains("env.player.activeSkillList")
+    assert script.contains("ae.srcInstance == gem and ae.grantedEffect == ge and ae.level")
+    assert script.contains("gem.displayEffect and gem.displayEffect.grantedEffect == ge and gem.displayEffect.level")
+    assert script.contains("gem.corruptLevel")
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        let has_pob = std.sys.Env.var_non_empty(ENV_POB2_SRC) is .Some(_)
+        let has_lj = std.sys.Env.var_non_empty(ENV_LUAJIT) is .Some(_)
+        if has_pob && has_lj {
+            let runtime = resolve_pob2_runtime()?
+            let scratch_root = resolve_scratch_root()?
+            let run_dir = create_unique_scratch_subdir(scratch_root, "curse-lv-test")?
+            defer cleanup_scratch_subdir(run_dir)
+            let script_path = "${run_dir}/runner.lua"
+            write_scratch_file(script_path, script, "curse test Lua runner")?
+
+            let spark = "<Skill enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Spark\" gemId=\"Metadata/Items/Gems/SkillGemSpark\" level=\"18\" quality=\"0\" enabled=\"true\"/></Skill>"
+            let enf17 = "<Skill enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Enfeeble\" gemId=\"Metadata/Items/Gems/SkillGemEnfeeble\" level=\"17\" quality=\"0\" enabled=\"true\"/></Skill>"
+            let enf17_c1 = "<Skill enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Enfeeble\" gemId=\"Metadata/Items/Gems/SkillGemEnfeeble\" level=\"17\" corruptLevel=\"1\" corrupted=\"true\" quality=\"0\" enabled=\"true\"/></Skill>"
+            let enf18_cm1 = "<Skill enabled=\"true\" mainActiveSkill=\"1\"><Gem nameSpec=\"Enfeeble\" gemId=\"Metadata/Items/Gems/SkillGemEnfeeble\" level=\"18\" corruptLevel=\"-1\" corrupted=\"true\" quality=\"0\" enabled=\"true\"/></Skill>"
+            let wand = "<Item id=\"1\">Rarity: RARE\nTest Wand\nWithered Wand\n+1 to Level of all Spell Skills\n</Item>"
+            let slot1 = "<Slot name=\"Weapon 1\" itemId=\"1\"/>"
+
+            let ehp_base = eval_curse_lv_ehp(runtime, run_dir, script_path, "base", make_curse_lv_test_xml("", "", spark))?
+            let ehp_17 = eval_curse_lv_ehp(runtime, run_dir, script_path, "enf17", make_curse_lv_test_xml("", "", enf17))?
+            let ehp_17_plus1 = eval_curse_lv_ehp(runtime, run_dir, script_path, "enf17p1", make_curse_lv_test_xml(wand, slot1, enf17))?
+            let ehp_17_c1 = eval_curse_lv_ehp(runtime, run_dir, script_path, "enf17c1", make_curse_lv_test_xml("", "", enf17_c1))?
+            let ehp_18_cm1 = eval_curse_lv_ehp(runtime, run_dir, script_path, "enf18cm1", make_curse_lv_test_xml("", "", enf18_cm1))?
+
+            // Lv17 Enfeeble (cap 78 < 82) is disabled for Lv82 Pinnacle Boss EHP.
+            assert ehp_17 == ehp_base
+            // Lv17 + +1 Spell Skills -> effective Lv18 (cap 0, unrestricted) stays enabled.
+            assert ehp_17_plus1 > ehp_base + 50.0
+            // Lv17 + corruptLevel +1 -> effective Lv18 stays enabled.
+            assert ehp_17_c1 > ehp_base + 50.0
+            // Lv18 + corruptLevel -1 -> effective Lv17 (cap 78 < 82) is disabled.
+            assert ehp_18_cm1 == ehp_base
+        }
+    }
+}
+
 test "decode_detailed_stages_json decodes physMaxHitNoIntimidate when present and defaults to 0" {
     let plan = parse_export_plan(quest_stage_xml("nodes=\"100\">", ""), true)?
     let with_no_intim = "{\"act4\":{\"totalEHPExact\":\"8061\",\"physMaxHit\":3226,\"physMaxHitNoIntimidate\":2903,\"weaponSet\":1,\"level\":75,\"specIndex\":1,\"warningText\":\"\"}}"
