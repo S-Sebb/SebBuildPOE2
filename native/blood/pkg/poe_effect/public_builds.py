@@ -171,7 +171,8 @@ def choices(st, tree):
         for n in st[field]:
             t = tree.get(str(n), {})
             if t.get("isKeystone") or t.get("isNotable"):
-                out.add(("passive", int(n)))
+                # Some ascendancies grant passives that are chosen per weapon set.
+                out.add(("ascendancy" if t.get("ascendancyId") else "passive", int(n)))
     out |= {("ascendancy", int(n)) for n in st["asc_nodes"]}
     for slot, it in st["items"].items():
         if not it:
@@ -377,7 +378,8 @@ def part_of(kind, name, text, by_name):
     """The choice that a removal of winner.py takes away, or None."""
     if kind in ("passive", "ascendancy"):
         ids = by_name.get(re.sub(r" \(\d+ nodes\)$", "", name), [])
-        return [(kind, n) for n in ids]
+        kinds = ("passive", "ascendancy") if kind == "passive" else (kind,)
+        return [(k, n) for k in kinds for n in ids]
     slot, _, rest = name.partition(" ")
     if kind == "item" and text.startswith("Unique"):
         return [("unique", slot_kind(slot), rest)]
