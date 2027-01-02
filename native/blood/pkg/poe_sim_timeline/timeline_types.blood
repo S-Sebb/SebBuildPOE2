@@ -2133,6 +2133,7 @@ pub struct TimelineState {
     pub morrigan_active_s: f64 = 0.0,
     pub morrigan_thorns_dmg: f64 = 0.0,
     pub fortifying_active_s: f64 = 0.0,
+    pub total_mana_spent: f64 = 0.0,
     pub demonflame_degen_area: f64 = 0.0,
     pub fire_exp_acc: f64 = 0.0,
     pub light_exp_acc: f64 = 0.0,
@@ -2454,4 +2455,5 @@ pub struct TimelineReport {
     pub morrigan_thorns_dps: f64 = 0.0,
     pub fortifying_guard_uptime: f64 = 0.0,
     pub fortifying_guard_value: f64 = 0.0,
+    pub mana_spent_per_s: f64 = 0.0,
 }

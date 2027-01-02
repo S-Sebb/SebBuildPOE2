@@ -744,6 +744,7 @@ pub struct TimelineReport {
     pub targets_killed: i32 = 0i32,
     pub replay_marks: u8 = 0u8,
     pub mana_settles: bool = true,
+    pub mana_spent_per_s: f64 = 0.0,
     pub ward_cost_ok: bool = true,
     pub engage_uses: i32 = 0i32,
     // Paid utility inputs per encounter, independent of weapon-set assignment.

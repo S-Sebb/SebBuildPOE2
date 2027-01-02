@@ -881,7 +881,7 @@ priv fn sorcery_ward_guard(armour: f64, evasion: f64, ex: DefenseExtras) -> f64 
     }
     let sw_cap: f64 = if ex.sorcery_ward_cap > 0.0 { ex.sorcery_ward_cap } else { 5000.0 }
     let sw_pool: f64 = std.f64.min(sw_cap, (std.f64.max(0.0, armour) + std.f64.max(0.0, evasion)) * (ex.sorcery_ward_pct_ar_ev / 100.0))
-    std.f64.max(0.0, sw_pool * 0.60)
+    std.f64.max(0.0, sw_pool)
 }
 
 // Exact elemental-only hit-barrier multiplier for Sorcery Ward (Sorcery_Ward.txt:65-88).

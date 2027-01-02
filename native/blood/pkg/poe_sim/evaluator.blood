@@ -10262,6 +10262,7 @@ priv fn run_template_timeline_impl(
     rep.activated_mask = trep.activated_mask
     rep.replay_marks = trep.replay_marks
     rep.mana_settles = trep.mana_settles
+    rep.mana_spent_per_s = trep.mana_spent_per_s
     rep.ward_cost_ok = trep.ward_cost_ok
     rep.engage_uses = trep.engage_uses
     rep.manual_seen = trep.manual_seen
@@ -13786,6 +13787,11 @@ priv fn item_granted_skill_level_on_item_in_world(
         .Some(lv) => return .Some(lv),
         .None => {},
     }
+    // Non-empty `implicit_lines_override` replaces the base item's implicits
+    // (finalize.blood:746, mod_tags.blood:136) — never fall back to overwritten base implicits.
+    if !it.implicit_lines_override.is_empty() {
+        return .None
+    }
     match world.items.find_base(it.base_name) {
         .Some(bid) => {
             let base = world.items.bases[bid.to_u64()]
@@ -14420,6 +14426,8 @@ priv fn validate_with_jewel_bundles(
                         } else {
                             if mismatch_grant_lv > 0i32 && sk.gem_lv != mismatch_grant_lv {
                                 errors.push("Item-granted skill ${sk.name} must be Lv ${mismatch_grant_lv} (got Lv ${sk.gem_lv})")
+                            } else if sk.gem_lv < 1i32 || sk.gem_lv > 20i32 {
+                                errors.push("Item-granted skill ${sk.name} level must be between 1 and 20 (got Lv ${sk.gem_lv})")
                             }
                             if sk.quality != 0i32 {
                                 errors.push("Item-granted skill ${sk.name} must have 0% quality (got ${sk.quality}%)")
@@ -15539,8 +15547,28 @@ priv fn minion_spirit_already_reserved(
     0.0
 }
 
-priv fn is_projected_mirage_compatible_attack(sspec: sebbuild.poe_types.SkillSpec) -> bool {
-    sspec.is_attack && sspec.is_projectile && !sspec.is_melee
+priv fn is_projected_mirage_compatible_attack(
+    world: WorldContext,
+    sub: sebbuild.poe_types.EquippedSkill,
+    sspec: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    // Priority-1 PoB2 0.28 `act_dex.lua:4929,5048` (`SupportMirageArcherPlayer`):
+    // requires `(RangedAttack || CrossbowAmmoSkill) && MirageArcherCanUse`;
+    // excludes `HasUsageCondition`, `Melee`, `Meta`, `Triggered`, `Persistent`, `UsedByProxy`.
+    if !sspec.is_attack || sspec.is_melee || sspec.is_triggered || sspec.is_persistent {
+        return false
+    }
+    if sebbuild.poe_gems.skill_is_default_weapon_attack(sub.name) {
+        return false
+    }
+    let has_ranged_or_xbow: bool = has_skill_type_tag(world, sspec, "RangedAttack")
+        || has_skill_type_tag(world, sspec, "CrossbowAmmoSkill")
+    if !has_ranged_or_xbow || !has_skill_type_tag(world, sspec, "MirageArcherCanUse") {
+        return false
+    }
+    !has_skill_type_tag(world, sspec, "HasUsageCondition")
+        && !has_skill_type_tag(world, sspec, "Meta")
+        && !has_skill_type_tag(world, sspec, "UsedByProxy")
 }
 
 priv fn is_meta_socket_compatible(
@@ -15557,11 +15585,28 @@ priv fn is_meta_socket_compatible(
         return false
     }
     match mkind {
-        .ProjectedMirage => is_projected_mirage_compatible_attack(sspec),
-        .FeralInvocation => sspec.is_attack && has_skill_type_tag(world, sspec, "Shapeshift"),
+        .ProjectedMirage => is_projected_mirage_compatible_attack(world, sub, sspec),
+        .FeralInvocation => {
+            // Priority-1 PoB2 0.28 `act_str.lua:5235-5237` (`SupportFeralInvocationPlayer`):
+            // requires Attack + Shapeshift; excludes Meta, HasUsageCondition, Triggered, Persistent, UsedByProxy.
+            sspec.is_attack
+                && has_skill_type_tag(world, sspec, "Shapeshift")
+                && !has_skill_type_tag(world, sspec, "Meta")
+                && !has_skill_type_tag(world, sspec, "HasUsageCondition")
+                && !sspec.is_triggered
+                && !sspec.is_persistent
+                && !has_skill_type_tag(world, sspec, "UsedByProxy")
+        },
         .CastOnCritical | .CastOnElementalAilment | .CastOnDodge
             | .BarrierInvocation | .ElementalInvocation | .ReapersInvocation => {
-            sspec.is_spell && !sspec.is_triggered && !has_skill_type_tag(world, sspec, "meta")
+            // Priority-1 PoB2 0.28 `act_int.lua` (`SupportMetaCastOn*`, `Support*InvocationPlayer`):
+            // requires Spell + Triggerable; excludes InbuiltTrigger, Triggered, Meta, Persistent.
+            sspec.is_spell
+                && has_skill_type_tag(world, sspec, "Triggerable")
+                && !has_skill_type_tag(world, sspec, "InbuiltTrigger")
+                && !sspec.is_triggered
+                && !sspec.is_persistent
+                && !has_skill_type_tag(world, sspec, "Meta")
         },
     }
 }
@@ -16109,14 +16154,8 @@ priv fn evaluate_ordered_windows(
                 boss_tl.dps = boss_tl.dps + dd_dps
                 boss_tl.total_damage = boss_tl.total_damage + dd_dps * boss_dur_s
             }
-            let b_hb_cost = sebbuild.poe_sim_hit.evaluate_template_hit(b_tpl, sebbuild.poe_sim_hit.HitDynState.default())
-            let b_mana_spend_s: f64 = if b_tpl.is_cost_per_second {
-                std.f64.max(0.0, b_hb_cost.mana_cost)
-            } else {
-                std.f64.max(0.0, boss_tl.hits_per_s * b_hb_cost.mana_cost)
-            }
             let b_meta_dps = compute_meta_trigger_bonus_dps_with_spend(
-                world, b_eff_state, b_ws, b_tl_flags, ws_b_sk, boss_tl, b_spec.is_melee || b_is_strike || b_is_slam, b_crit_est, boss_enemy, true, b_mana_spend_s,
+                world, b_eff_state, b_ws, b_tl_flags, ws_b_sk, boss_tl, b_spec.is_melee || b_is_strike || b_is_slam, b_crit_est, boss_enemy, true, boss_tl.mana_spent_per_s,
             )
             if b_meta_dps > 0.0 {
                 boss_tl.dps = boss_tl.dps + b_meta_dps
@@ -16307,14 +16346,8 @@ priv fn evaluate_ordered_windows(
                 clear_tl.dps = clear_tl.dps + dd_c_dps
                 clear_tl.total_damage = clear_tl.total_damage + dd_c_dps * clear_dur_s
             }
-            let c_hb_cost = sebbuild.poe_sim_hit.evaluate_template_hit(c_tpl, sebbuild.poe_sim_hit.HitDynState.default())
-            let c_mana_spend_s: f64 = if c_tpl.is_cost_per_second {
-                std.f64.max(0.0, c_hb_cost.mana_cost)
-            } else {
-                std.f64.max(0.0, clear_tl.hits_per_s * c_hb_cost.mana_cost)
-            }
             let c_meta_dps = compute_meta_trigger_bonus_dps_with_spend(
-                world, c_eff_state, c_ws, c_tl_flags, ws_c_sk, clear_tl, c_spec.is_melee || c_is_strike || c_is_slam, c_crit_est, clear_enemy, false, c_mana_spend_s,
+                world, c_eff_state, c_ws, c_tl_flags, ws_c_sk, clear_tl, c_spec.is_melee || c_is_strike || c_is_slam, c_crit_est, clear_enemy, false, clear_tl.mana_spent_per_s,
             )
             if c_meta_dps > 0.0 {
                 clear_tl.dps = clear_tl.dps + c_meta_dps

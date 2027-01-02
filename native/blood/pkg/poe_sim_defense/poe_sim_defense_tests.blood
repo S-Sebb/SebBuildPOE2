@@ -2974,8 +2974,9 @@ test "PR139-Fix1: reduced_shock_effect_pct, bare/LargestHit granted defenses, an
     assert d_es.phys_max_hit > d_base.phys_max_hit
     assert d_es.total_ehp > d_base.total_ehp
 
-    // Sorcery Ward (30% of AR+EV capped at 5000 -> 3000 effective elemental barrier):
-    // must NOT increase pure Physical or Chaos max hit / EHP, while strictly increasing Elemental max hit & EHP.
+    // Sorcery Ward (30% of AR+EV capped at 5000 -> full 1.0x elemental-only barrier):
+    // must NOT increase pure Physical or Chaos max hit / EHP, while strictly increasing Elemental max hit & EHP
+    // by the full barrier capacity divided by elemental damage taken factor.
     let ex_sw = DefenseExtras { bare_pob: true, is_boss_ws: true, sorcery_ward_pct_ar_ev: 30.0, sorcery_ward_cap: 5000.0 }
     let d_sw = compute_defense_for_ws_with(ws_g, 82i32, true, ex_sw)
     assert std.f64.abs(d_sw.effective_pool - d_base.effective_pool) < 1e-6
@@ -2983,7 +2984,10 @@ test "PR139-Fix1: reduced_shock_effect_pct, bare/LargestHit granted defenses, an
     assert std.f64.abs(d_sw.chaos_max_hit - d_base.chaos_max_hit) < 1e-5
     assert std.f64.abs(d_sw.phys_ehp - d_base.phys_ehp) < 1e-5
     assert std.f64.abs(d_sw.chaos_ehp - d_base.chaos_ehp) < 1e-5
-    assert d_sw.ele_max_hit > d_base.ele_max_hit
+    // Full 1.0x barrier capacity: min(5000, 0.30 * (AR+EV)) adds exact pool/(1-res) to pure Elemental max hit.
+    let exp_sw_pool: f64 = std.f64.min(5000.0, 0.30 * (ws_g.armour + ws_g.evasion))
+    let exp_ele_gain: f64 = exp_sw_pool / std.f64.max(0.01, 1.0 - d_base.net_fire_res_pct / 100.0)
+    assert std.f64.abs((d_sw.ele_max_hit - d_base.ele_max_hit) - exp_ele_gain) < 2.0
     assert d_sw.ele_ehp > d_base.ele_ehp
     assert d_sw.total_ehp > d_base.total_ehp
     assert estimate_pob2_total_ehp_for_ws(ws_g, 82i32, true, ex_sw, false) > e_bare_base

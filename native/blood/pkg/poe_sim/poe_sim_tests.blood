@@ -10267,5 +10267,37 @@ test "signfix-3 evaluator regressions: grant levels, meta sockets, mana budget, 
         // 5. Unsimulated Wind Serpent's Fury / Blood Hunt consumption post-multipliers stay disabled (1.0).
         assert martial_profile_extra_mult("wind serpent's fury", 10.0, 2.0, 3i32, 3i32, true, 1.0, 500.0, 10000.0, 500.0) == 1.0
         assert martial_profile_extra_mult("blood hunt", 10.0, 2.0, 3i32, 3i32, true, 1.0, 500.0, 10000.0, 500.0) == 1.0
+
+        // 6. Exact GGPK Meta socket compatibility (Triggerable / non-Meta / MirageArcherCanUse) & grant override cap.
+        let fb_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Flameblast") ?? 65535u16
+        assert fb_id != 65535u16
+        let fb_eq = sebbuild.poe_types.EquippedSkill { name: "Flameblast", gem_lv: 20i32, enabled: true, weapon_sets_mask: 1u8 }
+        assert !is_meta_socket_compatible(world, .CastOnCritical, fb_eq, world.gems.skills[fb_id.to_u64()])
+
+        let pnc_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Pounce") ?? 65535u16
+        assert pnc_id != 65535u16
+        let pnc_eq = sebbuild.poe_types.EquippedSkill { name: "Pounce", gem_lv: 20i32, enabled: true, weapon_sets_mask: 1u8 }
+        assert !is_meta_socket_compatible(world, .FeralInvocation, pnc_eq, world.gems.skills[pnc_id.to_u64()])
+
+        let ob_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Oil Barrage") ?? 65535u16
+        assert ob_id != 65535u16
+        let ob_eq = sebbuild.poe_types.EquippedSkill { name: "Oil Barrage", gem_lv: 20i32, enabled: true, weapon_sets_mask: 1u8 }
+        assert !is_meta_socket_compatible(world, .ProjectedMirage, ob_eq, world.gems.skills[ob_id.to_u64()])
+
+        let la_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Lightning Arrow") ?? 65535u16
+        assert la_id != 65535u16
+        let la_eq = sebbuild.poe_types.EquippedSkill { name: "Lightning Arrow", gem_lv: 20i32, enabled: true, weapon_sets_mask: 1u8 }
+        assert is_meta_socket_compatible(world, .ProjectedMirage, la_eq, world.gems.skills[la_id.to_u64()])
+
+        // Non-empty implicit_lines_override replaces base implicit (cannot fall back to Ashen Staff's Firebolt).
+        let corr_staff = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, name: "Corrupted Staff", base_name: "Ashen Staff", rarity: .Rare,
+            implicit_lines_override: ["+20% to Fire Resistance"],
+        }
+        assert item_granted_skill_level_on_item_in_world(world, corr_staff, "firebolt", "") is .None
+        let plain_staff = sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, name: "Plain Staff", base_name: "Ashen Staff", rarity: .Rare,
+        }
+        assert item_granted_skill_level_on_item_in_world(world, plain_staff, "firebolt", "") is .Some(_)
     }
 }

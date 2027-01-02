@@ -73,6 +73,7 @@ fn wave_sample(stage: sebbuild.poe_types.StageSpec, leaves_pack: bool) -> Sustai
 fn join_timeline(mut a: sebbuild.poe_types.TimelineReport, b: sebbuild.poe_types.TimelineReport) {
     a.oom_events += b.oom_events
     a.hits_per_s = std.f64.min(a.hits_per_s, b.hits_per_s)
+    a.mana_spent_per_s = std.f64.max(a.mana_spent_per_s, b.mana_spent_per_s)
     a.min_mana_pct = std.f64.min(a.min_mana_pct, b.min_mana_pct)
     a.min_life_pct = std.f64.min(a.min_life_pct, b.min_life_pct)
     a.life_ok = a.life_ok && b.life_ok
