@@ -346,7 +346,7 @@ pub fn make_seed_state(
     }
     let prev_w1: Option<sebbuild.poe_types.LiteralItem> = .None
     let seed_dw = spec.always_dual_wields()
-    let seed_ci = false
+    let seed_ci = stage.required_keystones.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION)
     let seed_wbase = weaps[0u64].clone()
     let seed_asc = ""
     let carry_ring2: Option<sebbuild.poe_types.LiteralItem> = .None
@@ -358,7 +358,7 @@ pub fn make_seed_state(
         let ps = prev.state
         prev_w1 = find_item_in_slot(ps, .Weapon1)
         seed_dw = spec.dual_wield_allowed && (seed_dw || is_dw_equipped(cat, ps)) && !is_two_hand_weapon_class(seed_wbase.item_class)
-        seed_ci = state_is_ci(ps)
+        seed_ci = seed_ci || state_is_ci(ps)
 
         // Respec-locked weapon class continuity from previous stage
         if stage.max_respec_from_prev is .Some(_) {
@@ -411,7 +411,7 @@ pub fn make_seed_state(
     }
 
     let seed_wstyle = infer_prev_weapon_style(prev_w1, stage)
-    let item_arch = if seed_ci { "ev_es" } else { arch.clone() }
+    let item_arch = if seed_ci && !arch.contains("es") { "ev_es" } else { arch.clone() }
     let items = Vec.new<sebbuild.poe_types.LiteralItem>()
     items.push(make_base_item_shell(.Weapon1, seed_wbase, stage, "Seed Weapon 1"))
     if seed_dw {

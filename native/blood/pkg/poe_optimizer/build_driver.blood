@@ -402,6 +402,8 @@ struct ProgressionPath {
 struct PathRun {
     path: u64,
     start: StageStart,
+    armour: str = "",
+    keystones: Vec<i32> = [],
     outcome: StageOptOutcome,
     alternatives: Vec<sebbuild.poe_types.BuildState>,
     off_hand: Option<bool> = .None,
@@ -421,15 +423,20 @@ fn optimize_progression(
     let paths: Vec<ProgressionPath> = [ProgressionPath {}]
     for idx in 0u64..stages.len() {
         let stage = stages[idx]
-        let jobs = path_jobs(stage, paths.view_of(), opts.fast)
-        // With one kind of off hand there is no other to try.
-        if spec.always_dual_wields() { jobs = [(p, s) for (p, s) in jobs.view_of() if s != .OtherHand] }
+        let jobs = [StageJob { path, start } for (path, start) in path_jobs(stage, paths.view_of(), opts.fast).view_of()
+            // With one kind of off hand there is no other to try.
+            if start != .OtherHand || !spec.always_dual_wields()]
+        if !opts.fast && may_change_armour(stage) {
+            for job in scout_keystones(world, asc_meta, spec, stage, paths[0u64], warm, opts, show_prog).view_of() {
+                jobs.push(job.clone())
+            }
+        }
         world.meters.clear_held()
         let runs = if jobs.len() > 1u64 {
             let all = Vec.new<u64>()
             for i in 0u64..jobs.len() { all.push(i) }
             let seeds = if opts.fast { Vec.new<str>() } else {
-                std.tasks.par_map<u64, str>(all.view_of(), |i| start_key(world, spec, stage, paths[jobs[i].0], jobs[i].1, warm, opts))
+                std.tasks.par_map<u64, str>(all.view_of(), |i| start_key(world, spec, stage, paths[jobs[i].path], jobs[i], warm, opts))
             }
             let runs = Vec.new<u64>()
             let started = std.Set.new<str>()
@@ -440,21 +447,22 @@ fn optimize_progression(
                 }
                 runs.push(i)
             }
-            std.tasks.par_map<u64, PathRun>(runs.view_of(), |i| run_path_stage(world, asc_meta, spec, stage, paths[jobs[i].0], jobs[i].0, jobs[i].1, i + 1u64, warm, opts))
+            std.tasks.par_map<u64, PathRun>(runs.view_of(), |i| run_path_stage(world, asc_meta, spec, stage, paths[jobs[i].path], jobs[i], i + 1u64, warm, opts))
         } else {
             let one = Vec.new<PathRun>()
-            one.push(run_path_stage(world, asc_meta, spec, stage, paths[0u64], 0u64, jobs[0u64].1, 1u64, warm, opts))
+            one.push(run_path_stage(world, asc_meta, spec, stage, paths[0u64], jobs[0u64], 1u64, warm, opts))
             one
         }
         let multi = runs.len() > 1u64
         if show_prog && multi {
             for r in runs.view_of() {
+                let label = format_run_label(world, r.start, r.armour, r.keystones.view_of())
                 if world.meters.held_before(r.meter) {
-                    emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: came to the build of an earlier start, dropped work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
+                    emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${label}: came to the build of an earlier start, dropped work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
                     continue
                 }
                 let m = r.outcome.stage_result.sim
-                emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: obj=${m.objective} | ${format_stage_metrics(m)} | legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
+                emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${label}: obj=${m.objective} | ${format_stage_metrics(m)} | legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
             }
         }
         runs = distinct_runs(world, runs.view_of())
@@ -475,17 +483,90 @@ fn optimize_progression(
     best.outcomes.clone()
 }
 
+struct StageJob {
+    path: u64,
+    start: StageStart,
+    // The armour type new gear starts from. Empty for the build's default.
+    armour: str = "",
+    // Keystones this start is built around.
+    keystones: Vec<i32> = [],
+}
+
+priv fn StageJob.suited(job: StageJob, spec: sebbuild.poe_types.BuildSpec) -> sebbuild.poe_types.BuildSpec {
+    let out = spec.clone()
+    if !job.armour.is_empty() { out.default_armour_archetype = job.armour.clone() }
+    out
+}
+
+priv fn format_run_label(
+    world: sebbuild.poe_sim.WorldContext, start: StageStart, armour: str, keystones: [i32],
+) -> str {
+    if keystones.is_empty() {
+        if armour.is_empty() { "${start}" } else { "${start} ${armour}" }
+    } else {
+        "${start} ${armour} ${plan_name(world, keystones)}"
+    }
+}
+
+// Another kind of armour needs another tree. An act gains too few passives and
+// pays too dearly for refunds, and a respec limit keeps the tree.
+fn may_change_armour(stage: sebbuild.poe_types.StageSpec) -> bool {
+    !stage.is_campaign() && stage.max_respec_from_prev is .None
+}
+
+// Fast-scout each measured keystone plan on its best armour type, then promote
+// up to `PLANS_KEPT` legal plans into full searches alongside the normal starts.
+priv fn scout_keystones(
+    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec, path: ProgressionPath,
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions, show_prog: bool,
+) -> Vec<StageJob> needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let quick = opts.clone()
+    quick.fast = true
+    let jobs = plan_jobs(world, spec, stage, path, warm, quick)
+    if jobs.is_empty() { return [] }
+    world.meters.clear_held()
+    let all = Vec.new<u64>()
+    for i in 0u64..jobs.len() { all.push(i) }
+    let runs = std.tasks.par_map<u64, PathRun>(all.view_of(), |i| run_path_stage(world, asc_meta, spec, stage, path, jobs[i], i + 1u64, warm, quick))
+    let order = Vec.new<(f64, u64)>()
+    for i in 0u64..runs.len() {
+        let r = runs[i].outcome.stage_result.sim
+        if show_prog {
+            let name = plan_name(world, jobs[i].keystones.view_of())
+            emit_progress_stderr("[${spec.build_id}]   ${stage.name} scout ${jobs[i].armour} ${name}: obj=${r.objective} | ${format_stage_metrics(r)} | legal=${r.legal} work=${runs[i].outcome.counted_ms / 1000u64}s")
+        }
+        order.push((if r.legal { r.objective } else { r.objective - 1000.0 }, i))
+    }
+    order.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
+        if a.0 > b.0 { .Less }
+        else if a.0 < b.0 { .Greater }
+        else if a.1 < b.1 { .Less }
+        else if a.1 > b.1 { .Greater }
+        else { .Equal }
+    })
+    let kept = Vec.new<StageJob>()
+    for (_, i) in order.view_of() {
+        if kept.len() >= PLANS_KEPT { break }
+        if runs[i].outcome.stage_result.sim.legal { kept.push(jobs[i].clone()) }
+    }
+    kept
+}
+
 // Two starts that assemble the same first build search the same way to the
 // same result. Run only one of them.
 priv fn start_key(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
-    path: ProgressionPath, start: StageStart, warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
+    path: ProgressionPath, job: StageJob, warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
 ) -> str needs { std.sys.Fs, std.tasks.Tasks } {
+    let start = job.start
     let (staged, from, own) = staged_start(stage, path, start, warm, opts)
-    let (seed, _, arch, style, carried, _) = build_initial_seed_and_carry(world, spec, staged, from, own.to_optimizer_config(), own)
+    staged.required_keystones = job.keystones.clone()
+    let suited = job.suited(spec)
+    let (seed, _, arch, style, carried, _) = build_initial_seed_and_carry(world, suited, staged, from, own.to_optimizer_config(), own)
     let keep = if start == .KeepClear { staged.allowed_clear_skills[0u64].clone() } else { "${staged.off_hand}" }
     let before = if from is .Some(f) { sebbuild.poe_opt_io.serialize_build_state_json(f.state) } else { "" }
-    "${sebbuild.poe_opt_io.serialize_build_state_json(seed)}|$arch|$style|$carried|$keep|$before"
+    "${sebbuild.poe_opt_io.serialize_build_state_json(seed)}|${staged.required_keystones}|$arch|$style|$carried|$keep|$before"
 }
 
 priv fn staged_start(
@@ -509,16 +590,19 @@ priv fn staged_start(
 priv fn run_path_stage(
     world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
     spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
-    path: ProgressionPath, index: u64, start: StageStart, meter: u64,
+    path: ProgressionPath, job: StageJob, meter: u64,
     warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
 ) -> PathRun needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let start = job.start
     let (staged, from, own) = staged_start(stage, path, start, warm, opts)
+    staged.required_keystones = job.keystones.clone()
+    let suited = job.suited(spec)
     // Fast stages count work too. On the clock, a busy machine cut their
     // search short, found another build and then paid to rescue it.
     staged.meter = meter
     let clock = std.time.Timer.start()
     let alternatives = path.alternatives.clone()
-    let outcome = optimize_stage_from_seed(world, asc_meta, spec, staged, from, own,
+    let outcome = optimize_stage_from_seed(world, asc_meta, suited, staged, from, own,
         find_warm_stage(warm, stage.stage_num), mut alternatives)
     let counted = outcome.elapsed_ms
     outcome.elapsed_ms = std.time.Timer.elapsed_ms(clock)
@@ -526,7 +610,7 @@ priv fn run_path_stage(
     outcome.counted_ms = counted
     let off_hand = sebbuild.poe_sim.off_hand_weapon(world, outcome.stage_result.state)
     let limits_met = stage_limits_met(world, stage, outcome.stage_result)
-    PathRun { path: index, start, outcome, alternatives, off_hand, limits_met, meter }
+    PathRun { path: job.path, start, armour: job.armour.clone(), keystones: job.keystones.clone(), outcome, alternatives, off_hand, limits_met, meter }
 }
 
 // Paths are sorted best first, and all go on. The best one is also tried with

@@ -137,5 +137,8 @@ test "of runs that came to the same build only the first listed counts, whicheve
         let other_atk = base_stage.clone()
         other_atk.previous_attacks = ["Whirling Slash"]
         assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(other_atk, .Some(p1.clone()), st)
+        let planned = base_stage.clone()
+        planned.required_keystones = [sebbuild.poe_types.KS_CHAOS_INOCULATION]
+        assert held_build_key(base_stage, .Some(p1.clone()), st) != held_build_key(planned, .Some(p1.clone()), st)
     }
 }

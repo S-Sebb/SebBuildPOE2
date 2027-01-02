@@ -3,7 +3,7 @@ namespace sebbuild.poe_sim
 // Simulation work, counted in nanoseconds of a typical core. Searches limited
 // by this instead of by the wall clock do the same work on a busy machine as
 // on an idle one, and so find the same build.
-pub const METERS: u64 = 16u64
+pub const METERS: u64 = 64u64
 // Measured on full Late and Chase runs.
 priv const BUILD_NS: u64 = 150000u64
 priv const STEP_NS: u64 = 1000u64

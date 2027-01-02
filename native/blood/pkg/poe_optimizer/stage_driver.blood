@@ -1493,27 +1493,26 @@ fn run_tree_phase_with_deadline_and_req(
         .None => (),
     }
     let extra_req_bs = sebbuild.poe_types.BitSet88.empty()
-    match extra_req_raw {
-        .Some(er_raw) => {
-            match bundle.raw_id_to_idx.lookup(er_raw) {
-                .Some(er_idx) => {
-                    if er_idx >= 0i32 && er_idx.to_u64() < csr.n.to_u64() {
-                        sebbuild.poe_types.BitSet88.clear(mut dead_arch, er_idx.to_u64())
-                        sebbuild.poe_types.BitSet88.set(mut extra_req_bs, er_idx.to_u64())
-                        let already_req = for ri in req_idx.view_of() {
-                            if ri == er_idx { break true }
-                        } else {
-                            false
-                        }
-                        if !already_req {
-                            req_idx.push(er_idx)
-                        }
+    let required = stage.required_keystones.clone()
+    if extra_req_raw is .Some(er_raw) && !required.contains(er_raw) { required.push(er_raw) }
+    for er_raw in required.view_of() {
+        match bundle.raw_id_to_idx.lookup(er_raw) {
+            .Some(er_idx) => {
+                if er_idx >= 0i32 && er_idx.to_u64() < csr.n.to_u64() {
+                    sebbuild.poe_types.BitSet88.clear(mut dead_arch, er_idx.to_u64())
+                    sebbuild.poe_types.BitSet88.set(mut extra_req_bs, er_idx.to_u64())
+                    let already_req = for ri in req_idx.view_of() {
+                        if ri == er_idx { break true }
+                    } else {
+                        false
                     }
-                },
-                .None => (),
-            }
-        },
-        .None => (),
+                    if !already_req {
+                        req_idx.push(er_idx)
+                    }
+                }
+            },
+            .None => (),
+        }
     }
     // Disconnected allocations consume points and cannot also enter a connected route.
     let disc = raw_ids_to_bitset(bundle.raw_id_to_idx, cur_st.disconnected_nodes.view_of())
@@ -1529,7 +1528,7 @@ fn run_tree_phase_with_deadline_and_req(
         }
     }
     dead_arch = sebbuild.poe_types.BitSet88.or_with(dead_arch, disc)
-    if is_ci_active(cur_st) || extra_req_raw == .Some(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+    if is_ci_active(cur_st) || required.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
         dead_arch = sebbuild.poe_types.BitSet88.or_with(dead_arch, ci_incompat)
     }
     for idx in req_idx.view_of() { dead_arch.clear(idx.to_u64()) }
@@ -1607,7 +1606,7 @@ fn run_tree_phase_with_deadline_and_req(
             cand.shared_nodes = idxs_to_raw_ids(csr, idxs)
             let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand, filler)
             // The start can lack the required node. It must not win as the incumbent.
-            let lacks = match extra_req_raw { .Some(id) => !cand_rec.shared_nodes.contains(id), .None => false }
+            let lacks = required.any({ id => !cand_rec.shared_nodes.contains(id) })
             if lacks || respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                 || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
                 .Illegal
@@ -13367,6 +13366,15 @@ priv fn optimize_stage_from_seed(
         world, spec, stage, prev_opt, cfg, opts,
     )
     total_evals = total_evals + e0
+
+    // Gems and prices of a planned start must see its keystones from the first step.
+    if !stage.required_keystones.is_empty() {
+        if fit_planned_keystones(world, bundle, spec, stage, prev_opt, seed_st, mut total_evals) is .Some(fit) {
+            seed_st = fit
+            seed_res = eval_state(world, spec, stage, seed_st)
+            total_evals += 1u64
+        }
+    }
 
     frontier.retain(seed_st, seed_res)
     let cur_st = seed_st

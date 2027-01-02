@@ -583,7 +583,7 @@ priv fn find_first_2h_base(
     }
 }
 
-priv fn clear_ci_incompatible_anoint(state: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+pub fn clear_ci_incompatible_anoint(state: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
     if find_item_in_slot(state, .Amulet) is .Some(am) {
         if am.anoint_node > 0i32 && sebbuild.poe_opt_tree_rules.is_ci_incompatible_raw_id(am.anoint_node) {
             let next_am = am.clone()

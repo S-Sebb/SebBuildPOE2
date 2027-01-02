@@ -136,6 +136,8 @@ pub struct StageSpec {
     pub previous_attacks: Vec<str> = [],
     // What one search start must hold in the off hand of Weapon Set 1.
     pub off_hand: OffHandRule = .Any,
+    // Keystones one search start is built around. Empty for specs and saved builds.
+    pub required_keystones: Vec<i32> = [],
     // Which of the world's work meters this stage run is counted on.
     pub meter: u64 = 0u64,
 }

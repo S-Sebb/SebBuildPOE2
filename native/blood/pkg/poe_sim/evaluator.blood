@@ -13822,7 +13822,10 @@ priv fn evaluate_ordered_windows(
             .None => if spec.off_hand_required && item_in_slot(state, main) { errors.push("Weapon Set ${set} needs ${std.text.join(spec.off_hand_classes, " or ")} in the off hand") },
         }
     }
-    // Binds one start of the search only. Specs and saved builds use `.Any`.
+    // Both bind one start of the search only. Specs and saved builds leave them open.
+    for id in stage.required_keystones.view_of() {
+        if !state.shared_nodes.contains(id) { errors.push("This start is built around passive ${id}") }
+    }
     if stage.off_hand != .Any {
         let weapon = off_hand_weapon(world, state) ?? false
         if weapon != (stage.off_hand == .Weapon) { errors.push("This search start needs the other kind of off-hand") }
