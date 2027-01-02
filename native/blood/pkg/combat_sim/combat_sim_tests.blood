@@ -3745,3 +3745,21 @@ test "Fix3B-2 AilmentsOnYou shock/chill/freeze fields and life_degen_per_s in hi
     let degen_h = b.hits_in_fight(AilmentsOnYou {}, GainRates { life_degen_per_s: 200.0 }, fire_only, 0.0)
     assert degen_h < calm_h
 }
+
+test "PR139-SignFix1: ignite immunity and ignite_able do not suppress shock/chill/freeze" {
+    let b = Burst { life_pool: 2000.0, es_pool: 0.0, es_rate: 0.0, life_rate_while_es: 0.0, life_rate: 400.0, chaos_from_es: 0.0 }
+    let base_a = AilmentsOnYou { ailment_threshold: 1000.0 }
+    let no_ign = AilmentsOnYou { ignite_taken: 0.0, ignite_able: 0.5, ..base_a }
+    let light_hit = StandardAttack { phys: 500.0, fire: 0.0, cold: 0.0, light: 2000.0, chaos: 200.0, phys_taken: 1.0, fire_taken: 0.25, chaos_taken: 1.0, lands: 1.0 }
+    let cold_hit = StandardAttack { phys: 500.0, fire: 0.0, cold: 1000.0, light: 0.0, chaos: 200.0, phys_taken: 1.0, fire_taken: 0.25, chaos_taken: 1.0, lands: 1.0 }
+    // Shock still applies identically with ignite_taken=0 and ignite_able=0.5.
+    assert std.f64.abs(b.hits_in_fight(no_ign, GainRates {}, light_hit, 0.0) - b.hits_in_fight(base_a, GainRates {}, light_hit, 0.0)) < 1e-9
+    assert b.hits_in_fight(no_ign, GainRates {}, light_hit, 0.0) < 5.0
+    // Chill/Freeze still apply identically with ignite_taken=0 and ignite_able=0.5.
+    let active_g = GainRates { life_per_hit: 100.0 }
+    assert std.f64.abs(b.hits_in_fight(no_ign, active_g, cold_hit, 0.0) - b.hits_in_fight(base_a, active_g, cold_hit, 0.0)) < 1e-9
+    assert b.hits_in_fight(no_ign, active_g, cold_hit, 0.0) < b.hits_in_fight(AilmentsOnYou { cannot_be_chilled: true, cannot_be_frozen: true, ..no_ign }, active_g, cold_hit, 0.0)
+    // Fire hit Ignite IS suppressed when ignite_able == 0.0.
+    let fire_hit = StandardAttack { phys: 0.0, fire: 2000.0, cold: 0.0, light: 0.0, chaos: 0.0, phys_taken: 1.0, fire_taken: 1.0, chaos_taken: 1.0, lands: 1.0 }
+    assert b.hits_in_fight(AilmentsOnYou { ignite_able: 0.0, ..base_a }, GainRates {}, fire_hit, 0.0) > b.hits_in_fight(base_a, GainRates {}, fire_hit, 0.0)
+}

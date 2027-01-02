@@ -20,13 +20,15 @@ struct LargestHit {
     bypass: f64,         // share of the damage that skips Energy Shield
     ignore_light_res: bool = false, // Doryani's Prototype (uniques_1.0.json:2195-2200)
     flat_phys_taken: f64 = 0.0,     // Flat Physical damage taken modifier applied after mitigation
+    pub ele_ward: f64 = 0.0,        // Sorcery Ward absorbs Elemental hit damage after shifting, before Life/ES (Sorcery_Ward.txt:65-88)
 }
 
 // CalcDefence.lua:455-489 (mitigation, Armour's share not rounded), 568-615 (Guard before ES/bypass,
 // Physical..Fire before Chaos), 617-640 (ES: Chaos first at 2x cost), and 689-705 (Runic Ward after Life drops to 1).
 priv fn LargestHit.survives(h: LargestHit, share: [f64; 5], raw: f64) -> bool {
     let chaos = 0.0
-    let other = 0.0
+    let ele = 0.0
+    let phys = 0.0
     for d in 0u64..5u64 {
         let part = raw * share[d]
         if part <= 0.0 || (d == 4u64 && h.chaos_immune) { continue }
@@ -34,9 +36,18 @@ priv fn LargestHit.survives(h: LargestHit, share: [f64; 5], raw: f64) -> bool {
         let dr = if d == 0u64 { std.f64.clamp(by_armour + h.flat_dr, 0.0, h.max_phys_dr) } else { std.f64.min(by_armour, 0.90) }
         let res = if d == 3u64 && h.ignore_light_res { 0.0 } else { h.res[d] }
         let taken = part * std.f64.max(0.0, 1.0 - res / 100.0) * (1.0 - dr) * h.taken[d]
-        if d == 0u64 { taken = std.f64.max(0.0, taken + h.flat_phys_taken) }
-        if d == 4u64 { chaos = taken } else { other += taken }
+        if d == 0u64 {
+            taken = std.f64.max(0.0, taken + h.flat_phys_taken)
+            phys = taken
+        } else if d == 4u64 {
+            chaos = taken
+        } else {
+            ele += taken
+        }
     }
+    // Sorcery Ward (Sorcery_Ward.txt:65-88): absorbs Elemental hit damage only, after shifting, before Life/Mana/ES.
+    let ew_taken = std.f64.min(ele, std.f64.max(0.0, h.ele_ward))
+    let other = phys + (ele - ew_taken)
     let guard_other = std.f64.min(other, h.guard)
     let rem_other = other - guard_other
     let guard_chaos = std.f64.min(chaos, h.guard - guard_other)
@@ -48,7 +59,7 @@ priv fn LargestHit.survives(h: LargestHit, share: [f64; 5], raw: f64) -> bool {
 }
 
 fn LargestHit.solve(h: LargestHit, share: [f64; 5]) -> f64 {
-    let hi = std.f64.max(1.0, h.life + h.energy_shield + h.guard + h.ward)
+    let hi = std.f64.max(1.0, h.life + h.energy_shield + h.guard + h.ward + std.f64.max(0.0, h.ele_ward))
     while h.survives(share, hi) {
         hi = hi * 2.0
         if hi > 1e15 { return std.f64.INFINITY }

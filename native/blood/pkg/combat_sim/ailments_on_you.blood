@@ -21,7 +21,7 @@ pub struct AilmentsOnYou {
     // Chance per attack that lands, 0 for a character immune to it.
     pub bleed_chance: f64 = 0.0,
     pub poison_chance: f64 = 0.0,
-    // Half of Life by default (Keywords.txt:2561). 0 for a character that cannot be Ignited.
+    // Half of Life by default (Keywords.txt:2561).
     pub ailment_threshold: f64 = 0.0,
     pub bleed_s: f64 = 5.0,
     pub poison_s: f64 = 4.0,
@@ -37,6 +37,7 @@ pub struct AilmentsOnYou {
     pub reduced_shock_effect_pct: f64 = 0.0,
     pub bleed_taken: f64 = 1.0,    // Magnitude on the character
     pub ignite_taken: f64 = 1.0,
+    pub ignite_able: f64 = 1.0,    // share of hits allowed to inflict Ignite (e.g. Blinded no-damaging-ailments)
     pub taken: f64 = 1.0,          // all damage over time
     pub spends_es: bool = false,   // damage over time cannot bypass Energy Shield
 }
@@ -165,7 +166,11 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
     let free = b.hits(0.0, 0.0)
     let d = a.damage(hit)
     // Keywords.txt:362-368: 1% per 5% of the threshold dealt as Fire, added up by every hit for 8 s.
-    let ignites = if a.ailment_threshold > 0.0 && d.ignite > 0.0 { hit.fire / (5.0 * a.ailment_threshold) } else { 0.0 }
+    let ignites = if a.ailment_threshold > 0.0 && a.ignite_able > 0.0 && d.ignite > 0.0 {
+        std.f64.clamp(a.ignite_able, 0.0, 1.0) * hit.fire / (5.0 * a.ailment_threshold)
+    } else {
+        0.0
+    }
     // Keywords.txt:574-587: Shock is 20% increased damage taken (1% chance per 4% of threshold, 4s on players)
     // inflicted by Lightning damage from Hits.
     let shock_eff_m = std.f64.max(0.0, 1.0 - a.reduced_shock_effect_pct / 100.0)
