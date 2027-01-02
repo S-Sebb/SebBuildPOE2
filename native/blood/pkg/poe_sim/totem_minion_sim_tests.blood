@@ -4,7 +4,7 @@ namespace sebbuild.poe_sim
 test "poe_sim loads all 54 Shapeshift, Totem, Offering, and Minion skills and builds TotemMinionConfig" {
     provide { std.sys.Host } {
         let world = load_world_context("../..")?
-        assert world.gems.skills.len() == 185u64
+        assert world.gems.skills.len() == 445u64
         let ws = mk_test_ws_stats_w14b()
 
         // Demon Form wires Demonflame degen & cast speed

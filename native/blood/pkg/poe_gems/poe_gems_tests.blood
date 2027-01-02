@@ -693,7 +693,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
             dw_count = dw_count + 1u64
         }
     }
-    assert restricted_count == 173u64
+    assert restricted_count == 200u64
     assert dw_count == 2u64
 } }
 
@@ -812,10 +812,10 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
         if sk.is_cost_per_second { cps_cnt = cps_cnt + 1u64 }
     }
     // Not Sword Slash and the thrown weapons: only the parts they set off use both.
-    assert dw2_cnt == 26u64
+    assert dw2_cnt == 27u64
     assert banner_cnt == 4u64
-    assert meta_cnt == 12u64
-    assert cps_cnt == 14u64
+    assert meta_cnt == 20u64
+    assert cps_cnt == 20u64
 
     // Wave 2A Shard W2-S2: verify all 13 newly loaded defensive Spirit & Meta gems
     let w2_specs: [(str, f64, f64, bool); 13] = [
