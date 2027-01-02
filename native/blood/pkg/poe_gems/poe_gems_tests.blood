@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (379 + 54 shapeshift/totem/offering/minion = 433)
-    assert db.skills.len() == 433u64
+    // Active / spirit / meta skills (all .txt + Wave 2A/2B GGPK supplemental & granted skills)
+    assert db.skills.len() == 445u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -288,9 +288,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 379 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All loaded skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 379u64
+    assert n_skills == 445u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i

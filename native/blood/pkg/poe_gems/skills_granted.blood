@@ -1,0 +1,484 @@
+namespace sebbuild.poe_gems
+
+// Priority-1 PoE2 1.0+ GGPK definitions for ascendancy-granted and item-granted
+// skills absent from `data/poe2db_1.0/*.txt` (verified against
+// `src/Data/Skills/{other,act_str,act_int}.lua` and `data/poe2db_1.0/uniques_1.0.json`).
+
+const GRANTED_REQ_LV: [i32; 20] = [
+    0i32, 3i32, 6i32, 10i32, 14i32, 18i32, 22i32, 26i32, 31i32, 36i32,
+    41i32, 46i32, 52i32, 58i32, 64i32, 66i32, 72i32, 78i32, 84i32, 90i32,
+]
+
+fn build_granted_levels(
+    base_spirit: f64,
+    crit_pct: f64,
+    mana_tbl: [f64; 20],
+    dmg_pct_tbl: [f64; 20],
+    min_tbl: [f64; 20],
+    max_tbl: [f64; 20],
+    extra_tbl: [f64; 20],
+) -> Vec<sebbuild.poe_types.SkillLevelRow> {
+    let rows = Vec.with_capacity<sebbuild.poe_types.SkillLevelRow>(20u64)
+    for i in 0u64..20u64 {
+        rows.push(sebbuild.poe_types.SkillLevelRow {
+            gem_lv: (i + 1u64).to_i32(),
+            req_lv: GRANTED_REQ_LV[i],
+            req_str: 0i32,
+            req_dex: 0i32,
+            req_int: 0i32,
+            attack_dmg_pct: dmg_pct_tbl[i],
+            flat_min: min_tbl[i],
+            flat_max: max_tbl[i],
+            mana_cost: mana_tbl[i],
+            spirit_cost: base_spirit,
+            crit_chance_pct: crit_pct,
+            extra_val: extra_tbl[i],
+        })
+    }
+    rows
+}
+
+fn make_granted_skill(
+    move name: str,
+    move meta_id: str,
+    move gem_class: str,
+    base_spirit: f64,
+    cast_time_s: f64,
+    cooldown_s: f64,
+    attack_speed_mult: f64,
+    flat_dmg_type: u64,
+    is_cost_per_sec: bool,
+    move raw_types: Vec<str>,
+    move levels: Vec<sebbuild.poe_types.SkillLevelRow>,
+) -> ParsedSkillFile {
+    let is_attack = has_type_norm(raw_types.view_of(), "attack")
+    let is_spell = has_type_norm(raw_types.view_of(), "spell")
+    let is_melee = has_type_norm(raw_types.view_of(), "melee")
+    let is_proj = has_type_norm(raw_types.view_of(), "projectile")
+    let is_aoe = has_type_norm(raw_types.view_of(), "area")
+    let is_spirit = base_spirit > 0.0 || gem_class == "Spirit Gems"
+    let is_triggered = has_type_norm(raw_types.view_of(), "triggered")
+    let is_warcry = has_type_norm(raw_types.view_of(), "warcry")
+    let is_curse = has_type_norm(raw_types.view_of(), "appliescurse")
+    let is_mark = has_type_norm(raw_types.view_of(), "mark")
+    let is_herald = has_type_norm(raw_types.view_of(), "herald")
+    let is_channelled = has_type_norm(raw_types.view_of(), "channel") || has_type_norm(raw_types.view_of(), "channelled")
+    let is_travel = has_type_norm(raw_types.view_of(), "travel")
+    let is_banner = has_type_norm(raw_types.view_of(), "banner")
+    let is_meta = has_type_norm(raw_types.view_of(), "meta")
+    let spec = sebbuild.poe_types.SkillSpec {
+        id: 0u16,
+        name: name,
+        name_zh_tw: "",
+        metadata_id: meta_id,
+        gem_class: gem_class,
+        is_attack: is_attack,
+        is_spell: is_spell,
+        is_melee: is_melee,
+        is_projectile: is_proj,
+        is_aoe: is_aoe,
+        flat_damage_type: flat_dmg_type,
+        is_spirit: is_spirit,
+        is_persistent: has_type_norm(raw_types.view_of(), "persistent"),
+        is_triggered: is_triggered,
+        is_warcry: is_warcry,
+        is_curse: is_curse,
+        is_mark: is_mark,
+        is_herald: is_herald,
+        is_channelled: is_channelled,
+        is_travel: is_travel,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: has_type_norm(raw_types.view_of(), "reserveinallsets"),
+        attack_speed_mult: attack_speed_mult,
+        base_cast_time_s: cast_time_s,
+        cooldown_s: cooldown_s,
+        base_spirit: base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: levels,
+        is_cost_per_second: is_cost_per_sec,
+        is_banner: is_banner,
+        is_meta: is_meta,
+        clear_delivery: if is_proj { "proj" } else if is_aoe { "aoe" } else { "single" },
+    }
+    ParsedSkillFile {
+        spec: spec,
+        raw_skill_types: raw_types,
+        raw_supported_by: Vec.new<str>(),
+        is_uncut_gem: false,
+        gem_tier: 0u8,
+        is_dnt_unused: false,
+        phys_to_fire: 0.0,
+        phys_to_cold: 0.0,
+        phys_to_light: 0.0,
+        phys_to_chaos: 0.0,
+    }
+}
+
+/// Priority-1 GGPK supplemental loader for ascendancy-granted and item-granted skills
+/// that are not present as standalone `.txt` files in `data/poe2db_1.0/`.
+pub fn ggpk_granted_skills() -> Vec<ParsedSkillFile> {
+    let out = Vec.new<ParsedSkillFile>()
+    let zeros: [f64; 20] = [0.0; 20]
+
+    // ---- Unloaded Ascendancy-Granted Skills ----
+    // Temper Weapon (other.lua:TemperWeaponPlayer)
+    let tw_mana: [f64; 20] = [
+        2.9, 4.0, 5.1, 6.2, 7.3, 8.4, 9.5, 10.6, 11.7, 12.8,
+        13.5, 14.2, 14.9, 15.6, 16.3, 17.0, 17.7, 18.4, 19.0, 19.65,
+    ]
+    out.push(make_granted_skill(
+        "Temper Weapon", "Metadata/Items/Gems/SkillGemAscendancyTemperWeapon", "Skill Gems",
+        0.0, 1.125, 1.0, 1.0, 0u64, true,
+        ["Buff", "Duration", "Channel", "Fire", "AttackInPlace"],
+        build_granted_levels(0.0, 0.0, tw_mana, zeros, zeros, zeros, zeros),
+    ))
+
+    // Time Freeze (other.lua:TimeFreezePlayer)
+    let tf_mana: [f64; 20] = [20.0; 20]
+    let tf_cd: [f64; 20] = [
+        65.0, 64.5, 64.0, 63.5, 63.0, 62.5, 62.0, 61.5, 61.0, 60.5,
+        60.0, 59.5, 59.0, 58.5, 58.0, 57.5, 57.0, 56.5, 56.0, 55.5,
+    ]
+    out.push(make_granted_skill(
+        "Time Freeze", "Metadata/Items/Gems/SkillGemAscendancyTimeFreeze", "Skill Gems",
+        0.0, 0.7, 55.5, 1.0, 0u64, false,
+        ["Spell", "Area", "Duration", "Cooldown", "AttackInPlace"],
+        build_granted_levels(0.0, 0.0, tf_mana, zeros, zeros, zeros, tf_cd),
+    ))
+
+    // Time Snap (other.lua:TimeSnapPlayer)
+    let ts_cd: [f64; 20] = [
+        40.0, 39.6, 39.2, 38.8, 38.4, 38.0, 37.6, 37.2, 36.8, 36.4,
+        36.0, 35.6, 35.2, 34.8, 34.4, 34.0, 33.6, 33.2, 32.8, 32.4,
+    ]
+    out.push(make_granted_skill(
+        "Time Snap", "Metadata/Items/Gems/SkillGemAscendancyTimeSnap", "Skill Gems",
+        0.0, 0.6, 32.4, 1.0, 0u64, false,
+        ["Spell", "Cooldown", "Instant", "AttackInPlace"],
+        build_granted_levels(0.0, 0.0, tf_mana, zeros, zeros, zeros, ts_cd),
+    ))
+
+    // Life Remnants (other.lua:LifeRemnantsPlayer — Blood Mage & The Covenant)
+    let lr_life: [f64; 20] = [
+        11.0, 14.0, 23.0, 31.0, 41.0, 52.0, 65.0, 81.0, 95.0, 112.0,
+        131.0, 157.0, 176.0, 205.0, 232.0, 263.0, 301.0, 337.0, 374.0, 410.0,
+    ]
+    out.push(make_granted_skill(
+        "Life Remnants", "Metadata/Items/Gems/SkillGemAscendancyLifeRemnants", "Skill Gems",
+        0.0, 0.0, 0.0, 1.0, 0u64, false,
+        ["Buff", "OngoingSkill", "Persistent", "GeneratesRemnants", "AttackInPlace"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, lr_life),
+    ))
+
+    // Supporting Fire (other.lua:SupportingFirePlayer)
+    out.push(make_granted_skill(
+        "Supporting Fire", "Metadata/Items/Gems/SkillGemAscendancySupportingFire", "Skill Gems",
+        0.0, 0.0, 0.0, 1.0, 0u64, false,
+        ["Minion", "CreatesMinion", "Persistent", "CommandableMinion"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, zeros),
+    ))
+
+    // ---- Registered Item-Granted Skill (previously unloaded) ----
+    // Arctic Cyclone (act_str.lua:ArcticCyclonePlayer — Shiversting Lv 2)
+    let ac_pct: [f64; 20] = [
+        18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 29.0, 31.0, 33.0, 34.0,
+        36.0, 38.0, 40.0, 42.0, 44.0, 46.0, 48.0, 51.0, 53.0, 56.0,
+    ]
+    let ac_cold_gain: [f64; 20] = [
+        20.0, 24.0, 28.0, 32.0, 36.0, 40.0, 44.0, 48.0, 52.0, 56.0,
+        60.0, 64.0, 68.0, 72.0, 76.0, 80.0, 84.0, 88.0, 92.0, 96.0,
+    ]
+    out.push(make_granted_skill(
+        "Arctic Cyclone", "Metadata/Items/Gems/SkillGemArcticCyclone", "Skill Gems",
+        0.0, 0.0, 0.0, 2.30, 2u64, true,
+        ["Attack", "Hit", "Area", "Melee", "Cold", "Channel", "UsableWhileMoving"],
+        build_granted_levels(0.0, 0.0, zeros, ac_pct, zeros, zeros, ac_cold_gain),
+    ))
+
+    // ---- Top Unregistered Item-Granted Skills ----
+    // Purity of Fire / Ice / Lightning (act_int.lua:PurityOf{Fire,Ice,Lightning}Player)
+    let purity_res: [f64; 20] = [
+        22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0,
+        32.0, 33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0,
+    ]
+    out.push(make_granted_skill(
+        "Purity of Fire", "Metadata/Items/Gems/SkillGemPurityOfFire", "Skill Gems",
+        0.0, 0.0, 0.0, 1.0, 0u64, false,
+        ["Buff", "Aura", "OngoingSkill", "Persistent", "Fire", "AffectsPresence", "ReserveInAllSets"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, purity_res),
+    ))
+    out.push(make_granted_skill(
+        "Purity of Ice", "Metadata/Items/Gems/SkillGemPurityOfIce", "Skill Gems",
+        0.0, 0.0, 0.0, 1.0, 0u64, false,
+        ["Buff", "Aura", "OngoingSkill", "Persistent", "Cold", "AffectsPresence", "ReserveInAllSets"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, purity_res),
+    ))
+    out.push(make_granted_skill(
+        "Purity of Lightning", "Metadata/Items/Gems/SkillGemPurityOfLightning", "Skill Gems",
+        0.0, 0.0, 0.0, 1.0, 0u64, false,
+        ["Buff", "Aura", "OngoingSkill", "Persistent", "Lightning", "AffectsPresence", "ReserveInAllSets"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, purity_res),
+    ))
+
+    // Discipline (act_int.lua:DisciplinePlayer — Stoic Sceptre / Sylvan's Effigy)
+    let disc_es: [f64; 20] = [
+        18.0, 20.0, 26.0, 32.0, 41.0, 51.0, 62.0, 74.0, 89.0, 104.0,
+        122.0, 140.0, 162.0, 185.0, 209.0, 235.0, 250.0, 278.0, 309.0, 328.0,
+    ]
+    out.push(make_granted_skill(
+        "Discipline", "Metadata/Items/Gems/SkillGemDiscipline", "Skill Gems",
+        0.0, 0.0, 0.0, 1.0, 0u64, false,
+        ["Buff", "Aura", "OngoingSkill", "Persistent", "AffectsPresence", "ReserveInAllSets"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, disc_es),
+    ))
+
+    // Malice (act_int.lua:MalicePlayer — Omen Sceptre / Font of Power)
+    let malice_ms: [f64; 20] = [
+        700.0, 690.0, 680.0, 670.0, 660.0, 650.0, 640.0, 630.0, 620.0, 610.0,
+        600.0, 590.0, 580.0, 570.0, 560.0, 550.0, 540.0, 530.0, 520.0, 510.0,
+    ]
+    out.push(make_granted_skill(
+        "Malice", "Metadata/Items/Gems/SkillGemMalice", "Skill Gems",
+        0.0, 1.0, 0.0, 1.0, 0u64, false,
+        ["Buff", "Aura", "OngoingSkill", "Persistent", "AffectsPresence", "Duration", "ReserveInAllSets"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, malice_ms),
+    ))
+
+    // Feast of Flesh (act_int.lua:FeastOfFleshPlayer — Ravenous Staff / The Unborn Lich)
+    let fof_rec: [f64; 20] = [
+        21.0, 24.0, 29.0, 35.0, 41.0, 51.0, 60.0, 69.0, 79.0, 90.0,
+        101.0, 113.0, 127.0, 140.0, 154.0, 168.0, 173.0, 188.0, 203.0, 211.0,
+    ]
+    out.push(make_granted_skill(
+        "Feast of Flesh", "Metadata/Items/Gems/SkillGemFeastOfFlesh", "Skill Gems",
+        0.0, 1.3, 0.0, 1.0, 0u64, false,
+        ["Spell", "Area", "Duration", "UsableWhileMoving", "AttackInPlace"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, fof_rec),
+    ))
+
+    // Thundergod's Wrath (act_str.lua:MetaCastLightningSpellOnHitPlayer — Mjölner Lv 14)
+    out.push(make_granted_skill(
+        "Thundergod's Wrath", "Metadata/Items/Gems/SkillGemCastLightningSpellOnHit", "Meta Skill Gem",
+        0.0, 0.0, 0.0, 1.0, 0u64, false,
+        ["Meta", "Lightning", "OngoingSkill", "Persistent", "Triggered"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, zeros),
+    ))
+
+    // Decompose (act_int.lua:CorpsewadeCorpseCloudPlayer — Acrid Wand / Corpsewade / Cursecarver)
+    out.push(make_granted_skill(
+        "Decompose", "Metadata/Items/Gems/SkillGemCorpsewadeCorpseCloud", "Skill Gems",
+        0.0, 0.8, 0.0, 1.0, 4u64, false,
+        ["Spell", "Area", "Chaos", "Duration", "UsableWhileMoving"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, zeros),
+    ))
+
+    // Chaos Bolt (act_int.lua:WeaponGrantedChaosboltPlayer)
+    let cb_min: [f64; 20] = [
+        5.0, 7.0, 10.0, 14.0, 18.0, 22.0, 27.0, 33.0, 41.0, 48.0,
+        58.0, 68.0, 78.0, 90.0, 103.0, 118.0, 135.0, 154.0, 176.0, 200.0,
+    ]
+    let cb_max: [f64; 20] = [
+        9.0, 13.0, 19.0, 25.0, 32.0, 41.0, 51.0, 62.0, 75.0, 91.0,
+        108.0, 125.0, 145.0, 167.0, 192.0, 220.0, 251.0, 286.0, 326.0, 371.0,
+    ]
+    out.push(make_granted_skill(
+        "Chaos Bolt", "Metadata/Items/Gems/SkillGemChaosbolt", "Skill Gems",
+        0.0, 0.75, 0.0, 1.0, 4u64, false,
+        ["Spell", "Hit", "Projectile", "Chaos", "Triggerable", "UsableWhileMoving"],
+        build_granted_levels(0.0, 7.0, zeros, zeros, cb_min, cb_max, zeros),
+    ))
+
+    // Firebolt (act_int.lua:FireboltPlayer)
+    let fb_min: [f64; 20] = [
+        7.0, 10.0, 15.0, 20.0, 25.0, 32.0, 40.0, 48.0, 58.0, 71.0,
+        84.0, 98.0, 113.0, 130.0, 150.0, 171.0, 196.0, 224.0, 255.0, 290.0,
+    ]
+    let fb_max: [f64; 20] = [
+        10.0, 15.0, 22.0, 29.0, 38.0, 48.0, 59.0, 73.0, 88.0, 106.0,
+        127.0, 147.0, 170.0, 196.0, 224.0, 257.0, 294.0, 335.0, 382.0, 435.0,
+    ]
+    out.push(make_granted_skill(
+        "Firebolt", "Metadata/Items/Gems/SkillGemFirebolt", "Skill Gems",
+        0.0, 0.9, 0.0, 1.0, 1u64, false,
+        ["Spell", "Hit", "Projectile", "Fire", "Triggerable", "UsableWhileMoving"],
+        build_granted_levels(0.0, 8.0, zeros, zeros, fb_min, fb_max, zeros),
+    ))
+
+    // Power Siphon (act_int.lua:PowerSiphonPlayer)
+    let ps_min: [f64; 20] = [
+        3.0, 4.0, 6.0, 7.0, 10.0, 12.0, 15.0, 18.0, 22.0, 26.0,
+        32.0, 37.0, 43.0, 49.0, 56.0, 64.0, 74.0, 84.0, 96.0, 109.0,
+    ]
+    let ps_max: [f64; 20] = [
+        5.0, 7.0, 10.0, 14.0, 18.0, 22.0, 28.0, 34.0, 41.0, 49.0,
+        59.0, 68.0, 79.0, 91.0, 104.0, 120.0, 137.0, 156.0, 178.0, 202.0,
+    ]
+    out.push(make_granted_skill(
+        "Power Siphon", "Metadata/Items/Gems/SkillGemPowerSiphon", "Skill Gems",
+        0.0, 0.7, 0.0, 1.0, 0u64, false,
+        ["Spell", "Hit", "Physical", "Triggerable", "UsableWhileMoving"],
+        build_granted_levels(0.0, 15.0, zeros, zeros, ps_min, ps_max, zeros),
+    ))
+
+    // Bone Blast (act_int.lua:BoneBlastPlayer)
+    let bb_min: [f64; 20] = [
+        5.0, 7.0, 10.0, 14.0, 18.0, 23.0, 28.0, 35.0, 43.0, 52.0,
+        61.0, 71.0, 83.0, 96.0, 112.0, 129.0, 149.0, 171.0, 197.0, 226.0,
+    ]
+    let bb_max: [f64; 20] = [
+        8.0, 11.0, 16.0, 21.0, 27.0, 34.0, 43.0, 52.0, 64.0, 78.0,
+        91.0, 107.0, 124.0, 145.0, 167.0, 193.0, 223.0, 257.0, 295.0, 339.0,
+    ]
+    out.push(make_granted_skill(
+        "Bone Blast", "Metadata/Items/Gems/SkillGemBoneBlast", "Skill Gems",
+        0.0, 0.75, 0.0, 1.0, 0u64, false,
+        ["Spell", "Hit", "Area", "Physical", "Triggerable", "UsableWhileMoving"],
+        build_granted_levels(0.0, 14.0, zeros, zeros, bb_min, bb_max, zeros),
+    ))
+
+    // Soulrend (act_int.lua:SoulrendPlayer)
+    let sr_min: [f64; 20] = [
+        2.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 9.0, 10.0, 12.0,
+        14.0, 16.0, 19.0, 22.0, 25.0, 29.0, 33.0, 38.0, 43.0, 49.0,
+    ]
+    let sr_max: [f64; 20] = [
+        3.0, 4.0, 6.0, 7.0, 9.0, 11.0, 14.0, 16.0, 19.0, 23.0,
+        26.0, 31.0, 35.0, 41.0, 47.0, 54.0, 61.0, 70.0, 80.0, 91.0,
+    ]
+    out.push(make_granted_skill(
+        "Soulrend", "Metadata/Items/Gems/SkillGemSoulrend", "Skill Gems",
+        0.0, 0.8, 0.0, 1.0, 4u64, false,
+        ["Spell", "Hit", "Projectile", "Chaos", "Triggerable", "UsableWhileMoving"],
+        build_granted_levels(0.0, 7.0, zeros, zeros, sr_min, sr_max, zeros),
+    ))
+
+    // Mana Drain (act_int.lua:ManaDrainPlayer)
+    let md_amt: [f64; 20] = [
+        30.0, 36.0, 48.0, 54.0, 66.0, 84.0, 96.0, 108.0, 126.0, 144.0,
+        162.0, 186.0, 210.0, 234.0, 258.0, 282.0, 312.0, 342.0, 378.0, 408.0,
+    ]
+    out.push(make_granted_skill(
+        "Mana Drain", "Metadata/Items/Gems/SkillGemManaDrain", "Skill Gems",
+        0.0, 0.85, 0.0, 1.0, 0u64, false,
+        ["Spell", "UsableWhileMoving"],
+        build_granted_levels(0.0, 0.0, zeros, zeros, zeros, zeros, md_amt),
+    ))
+
+    // Freezing Shards (act_int.lua:FreezingShardsPlayer — 5 proj)
+    let fs_min: [f64; 20] = [
+        2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 9.0, 11.0, 14.0, 16.0,
+        19.0, 22.0, 26.0, 30.0, 34.0, 38.0, 44.0, 50.0, 56.0, 64.0,
+    ]
+    let fs_max: [f64; 20] = [
+        3.0, 4.0, 5.0, 7.0, 9.0, 11.0, 14.0, 17.0, 20.0, 24.0,
+        29.0, 34.0, 39.0, 44.0, 51.0, 58.0, 66.0, 74.0, 84.0, 96.0,
+    ]
+    out.push(make_granted_skill(
+        "Freezing Shards", "Metadata/Items/Gems/SkillGemFreezingShards", "Skill Gems",
+        0.0, 1.2, 0.0, 1.0, 2u64, false,
+        ["Spell", "Hit", "Projectile", "Cold", "Triggerable", "UsableWhileMoving"],
+        build_granted_levels(0.0, 11.0, zeros, zeros, fs_min, fs_max, zeros),
+    ))
+
+    // Icestorm (act_int.lua:IcestormPlayer — The Whispering Ice Lv 17)
+    let ic_mana: [f64; 20] = [
+        12.0, 14.0, 17.0, 19.0, 22.0, 26.0, 30.0, 34.0, 38.0, 43.0,
+        48.0, 54.0, 61.0, 68.0, 75.0, 84.0, 93.0, 103.0, 114.0, 126.0,
+    ]
+    let ic_min: [f64; 20] = [
+        3.0, 4.0, 6.0, 7.0, 9.0, 12.0, 14.0, 17.0, 20.0, 23.0,
+        27.0, 31.0, 36.0, 42.0, 48.0, 55.0, 63.0, 72.0, 82.0, 93.0,
+    ]
+    let ic_max: [f64; 20] = [
+        5.0, 6.0, 9.0, 11.0, 14.0, 17.0, 21.0, 25.0, 30.0, 35.0,
+        41.0, 47.0, 54.0, 63.0, 72.0, 82.0, 94.0, 107.0, 122.0, 139.0,
+    ]
+    out.push(make_granted_skill(
+        "Icestorm", "Metadata/Items/Gems/SkillGemIcestorm", "Skill Gems",
+        0.0, 1.2, 0.0, 1.0, 2u64, false,
+        ["Spell", "Hit", "Area", "Duration", "Cold", "Triggerable", "UsableWhileMoving"],
+        build_granted_levels(0.0, 11.0, ic_mana, zeros, ic_min, ic_max, zeros),
+    ))
+
+    // Solar Orb (act_int.lua:SolarOrbPlayer)
+    let so_min: [f64; 20] = [
+        4.0, 5.0, 8.0, 11.0, 14.0, 18.0, 22.0, 27.0, 33.0, 40.0,
+        49.0, 57.0, 66.0, 77.0, 89.0, 103.0, 119.0, 137.0, 157.0, 181.0,
+    ]
+    let so_max: [f64; 20] = [
+        5.0, 8.0, 12.0, 16.0, 21.0, 27.0, 33.0, 41.0, 50.0, 61.0,
+        73.0, 85.0, 99.0, 115.0, 134.0, 154.0, 178.0, 205.0, 236.0, 271.0,
+    ]
+    out.push(make_granted_skill(
+        "Solar Orb", "Metadata/Items/Gems/SkillGemSolarOrb", "Skill Gems",
+        0.0, 0.8, 0.0, 1.0, 1u64, false,
+        ["Spell", "Hit", "Area", "Duration", "Fire", "Triggerable", "UsableWhileMoving"],
+        build_granted_levels(0.0, 7.0, zeros, zeros, so_min, so_max, zeros),
+    ))
+
+    // Living Bomb (act_int.lua:LivingBombPlayer)
+    let lb_mana: [f64; 20] = [
+        8.0, 9.0, 11.0, 13.0, 15.0, 17.0, 20.0, 23.0, 26.0, 29.0,
+        32.0, 36.0, 41.0, 46.0, 51.0, 57.0, 63.0, 70.0, 77.0, 85.0,
+    ]
+    let lb_min: [f64; 20] = [
+        10.0, 14.0, 21.0, 28.0, 37.0, 46.0, 57.0, 70.0, 85.0, 101.0,
+        120.0, 142.0, 166.0, 195.0, 227.0, 265.0, 308.0, 358.0, 415.0, 481.0,
+    ]
+    let lb_max: [f64; 20] = [
+        15.0, 22.0, 31.0, 42.0, 55.0, 70.0, 86.0, 105.0, 127.0, 152.0,
+        180.0, 212.0, 249.0, 292.0, 341.0, 397.0, 462.0, 536.0, 622.0, 721.0,
+    ]
+    out.push(make_granted_skill(
+        "Living Bomb", "Metadata/Items/Gems/SkillGemLivingBombPlayer", "Skill Gems",
+        0.0, 0.6, 0.0, 1.0, 1u64, false,
+        ["Spell", "Hit", "Area", "Duration", "Fire", "UsableWhileMoving"],
+        build_granted_levels(0.0, 7.0, lb_mana, zeros, lb_min, lb_max, zeros),
+    ))
+
+    // Bursting Fen Toad (other.lua:ExplodingPoisonToadPlayer — Murkshaft Lv 10)
+    let toad_pct: [f64; 20] = [
+        225.0, 248.0, 272.0, 297.0, 320.0, 345.0, 369.0, 391.0, 410.0, 431.0,
+        452.0, 475.0, 499.0, 524.0, 550.0, 577.0, 606.0, 637.0, 668.0, 702.0,
+    ]
+    let toad_min: [f64; 20] = [
+        6.0, 10.0, 16.0, 22.0, 28.0, 35.0, 42.0, 50.0, 58.0, 66.0,
+        75.0, 84.0, 94.0, 103.0, 114.0, 124.0, 135.0, 147.0, 158.0, 171.0,
+    ]
+    let toad_max: [f64; 20] = [
+        9.0, 16.0, 24.0, 33.0, 43.0, 53.0, 64.0, 75.0, 87.0, 99.0,
+        112.0, 126.0, 140.0, 155.0, 170.0, 186.0, 203.0, 220.0, 238.0, 256.0,
+    ]
+    out.push(make_granted_skill(
+        "Bursting Fen Toad", "Metadata/Items/Gems/SkillGemExplodingPoisonToad", "Skill Gems",
+        0.0, 0.0, 0.0, 1.0, 0u64, false,
+        ["Attack", "Hit", "Area", "Chaos", "Physical", "Triggered"],
+        build_granted_levels(0.0, 5.0, zeros, toad_pct, toad_min, toad_max, zeros),
+    ))
+
+    out
+}
+
+/// Exact extra unique-exclusive skill-to-unique mapping (only skills NOT granted by any base item).
+pub fn extra_unique_exclusive_granter(norm_skill: str) -> str {
+    match norm_skill {
+        "purity of ice" => "Guiding Palm of the Eye",
+        "purity of lightning" => "Guiding Palm of the Mind",
+        "thundergod's wrath" => "Mjölner",
+        "icestorm" => "The Whispering Ice",
+        "bursting fen toad" => "Murkshaft",
+        _ => "",
+    }
+}
+
+/// Exact fixed level for extra unique-exclusive skills (0 when the level varies).
+pub fn extra_unique_exclusive_level(norm_skill: str) -> i32 {
+    match norm_skill {
+        "thundergod's wrath" => 14i32,
+        "icestorm" => 17i32,
+        "bursting fen toad" => 10i32,
+        _ => 0i32,
+    }
+}

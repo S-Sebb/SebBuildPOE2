@@ -15347,6 +15347,10 @@ priv fn evaluate_ordered_windows(
     let dc_ws2_tot = 0.0
     let dc_ws1_dur = 0.0
     let dc_ws2_dur = 0.0
+    let b_crit_est = 0.0
+    let c_crit_est = 0.0
+    let b_ws_used = 2u8
+    let c_ws_used = 1u8
 
     match find_primary_skill(state, "boss", state.primary_boss_skill) {
         .Some(eq_b_raw) => {
@@ -15392,6 +15396,8 @@ priv fn evaluate_ordered_windows(
             let ws_b_sk = apply_support_meta_to_ws_stats(b_stats, b_spec_tpl.id, b_meta)
             apply_bespoke_ab_to_ws_stats(b_eff_state, b_ws, b_spec, mut ws_b_sk)
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec_tpl, eq_b, b_sups.view_of(), boss_enemy, b_opts)
+            b_ws_used = b_ws
+            b_crit_est = std.f64.clamp((b_tpl.row_crit_pct / 100.0) * (1.0 + b_tpl.crit_chance_inc_sum / 100.0) * b_tpl.base_more_crit, 0.0, 1.0)
             // Audit A #19: `hit_template.blood:1600-1601` already divides `cooldown_s` by `cdr_rate`
             // (which includes `extra_more_cdr_mult`). Do NOT divide a second time here!
             let b_tl_flags = populate_utility_own_hits(
@@ -15560,6 +15566,8 @@ priv fn evaluate_ordered_windows(
             }
             let c_is_strike: bool = is_skill_strike(world, c_spec)
             let c_is_slam: bool = is_skill_slam(world, c_spec)
+            c_ws_used = c_ws
+            c_crit_est = std.f64.clamp((c_tpl.row_crit_pct / 100.0) * (1.0 + c_tpl.crit_chance_inc_sum / 100.0) * c_tpl.base_more_crit, 0.0, 1.0)
             // One given replay, or the sample that scores a candidate on every ordinary layout.
             let cases = if replay.size() > 0i32 && !replay.is_wave() { one_case(replay) } else { clear_sample(stage, sebbuild.poe_sim_timeline.leaves_pack(c_spec.name)) }
             let first = true
@@ -15803,6 +15811,10 @@ priv fn evaluate_ordered_windows(
     }
     ex1_cbt.reflect_shock_to_self = tl_flags_ws1.reflect_shock_to_self
     ex2_cbt.reflect_shock_to_self = tl_flags_ws2.reflect_shock_to_self
+    let gs_ws1 = collect_granted_skills_for_ws(eff_state_ws1, 1u8)
+    let gs_ws2 = collect_granted_skills_for_ws(eff_state_ws2, 2u8)
+    apply_granted_skills_to_defense(gs_ws1, false, mut ex1_cbt)
+    apply_granted_skills_to_defense(gs_ws2, true, mut ex2_cbt)
     // Refraction I/II (`supports_1.0.1.json`): Refractive Plating grants Deflection Rating from
     // Evasion and Armour applying to Elemental Hits while inside a supported placed Banner's aura.
     ex1_cbt.armour_to_ele_pct += std.f64.max(
@@ -15974,7 +15986,11 @@ priv fn evaluate_ordered_windows(
     }
     // Keep the short timeline diagnostics intact. Use the measured layout
     // scores for final ranking, fun, exported DPS and the observed floors.
-    let clear_score = match measured { .Some(m) => m.clear, .None => clear_tl.dps }
+    let gs_boss = if b_ws_used == 1u8 { gs_ws1 } else if b_ws_used == 3u8 { collect_granted_skills_for_ws(eff_state_ws3, 3u8) } else { gs_ws2 }
+    let gs_clear = if c_ws_used == 2u8 { gs_ws2 } else if c_ws_used == 3u8 { collect_granted_skills_for_ws(eff_state_ws3, 3u8) } else { gs_ws1 }
+    let boss_dps_out: f64 = boss_tl.dps + granted_skills_bonus_dps(gs_boss, boss_tl.dps, boss_tl.hits_per_s, b_crit_est, true, boss_max_hp)
+    let clear_score_raw = match measured { .Some(m) => m.clear, .None => clear_tl.dps }
+    let clear_score: f64 = clear_score_raw + granted_skills_bonus_dps(gs_clear, clear_score_raw, clear_tl.hits_per_s, c_crit_est, false, clear_mob_hp)
     let wave_score = match measured { .Some(m) => m.wave, .None => exp_tl.dps }
     // 11. Fun / comfort criteria (`evaluate_fun_and_flashy_with`) with explicit ACT_* -> FUN_* mask translation (Audit A #41).
     let move_speed: f64 = std.f64.min(ws1_stats.move_speed_pct, ws2_stats.move_speed_pct)
@@ -16134,7 +16150,7 @@ priv fn evaluate_ordered_windows(
         || (need_ws3_ev && (flags_ws3.cannot_use_charms || has_allocated_node_for_ws(eff_state_ws3, 3u8, 25100i32)))
 
     let thorns_boss_dps = sebbuild.poe_sim_defense.thorns_retaliation_dps(ws1_stats, 0.0, 0.0)
-    let boss_dps_eff = boss_tl.dps + thorns_boss_dps
+    let boss_dps_eff = boss_dps_out + thorns_boss_dps
     let obj: f64 = sebbuild.poe_sim_defense.compute_stage_objective_full(
         stage, boss_dps_eff, clear_score, wave_score, std.f64.min(ehp_min, stage.hit_as_ehp(phys_hit)), def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
     )

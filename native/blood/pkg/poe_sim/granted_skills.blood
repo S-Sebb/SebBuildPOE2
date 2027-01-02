@@ -1,0 +1,414 @@
+namespace sebbuild.poe_sim
+
+// Priority-1 PoE2 1.0+ simulation hooks for Ascendancy-Granted & Unique-Item-Granted skills.
+// Verified against `src/Data/Skills/{other,act_str,act_int}.lua` and `data/poe2db_1.0/*.txt`
+// (including 1.0.0 version history reworks for Unbound Avatar, Sorcery Ward, Blood Boil,
+// Elemental Expression, Void Illusion, and Idle Hands).
+
+pub struct GrantedSkillsState {
+    // Ascendancy-granted defensive / utility
+    pub has_sorcery_ward: bool = false,
+    pub sorcery_ward_lv: i32 = 0i32,
+    pub has_meditate: bool = false,
+    pub meditate_lv: i32 = 0i32,
+    pub has_virtuous_barrier: bool = false,
+    pub virtuous_barrier_lv: i32 = 0i32,
+    pub has_void_illusion: bool = false,
+    pub void_illusion_lv: i32 = 0i32,
+    pub has_time_freeze: bool = false,
+    pub time_freeze_lv: i32 = 0i32,
+    pub has_time_snap: bool = false,
+    pub time_snap_lv: i32 = 0i32,
+    pub has_moment_of_vulnerability: bool = false,
+    pub moment_of_vulnerability_lv: i32 = 0i32,
+    pub has_ezomyte_standard: bool = false,
+    pub has_kalguuran_standard: bool = false,
+    pub kalguuran_standard_lv: i32 = 0i32,
+    pub has_karui_standard: bool = false,
+    pub has_maraketh_standard: bool = false,
+    pub has_vaal_standard: bool = false,
+
+    // Ascendancy-granted offensive / trigger
+    pub has_unbound_avatar: bool = false,
+    pub unbound_avatar_lv: i32 = 0i32,
+    pub has_elemental_expression: bool = false,
+    pub elemental_expression_lv: i32 = 0i32,
+    pub has_blood_boil: bool = false,
+    pub blood_boil_lv: i32 = 0i32,
+    pub has_hollow_focus: bool = false,
+    pub hollow_focus_lv: i32 = 0i32,
+    pub has_hollow_resonance: bool = false,
+    pub hollow_resonance_lv: i32 = 0i32,
+    pub has_bloodstalker: bool = false,
+    pub bloodstalker_lv: i32 = 0i32,
+    pub has_conduit_stormy_seas: bool = false,
+    pub has_forge_molten_one: bool = false,
+    pub has_tempest_snowy_peaks: bool = false,
+    pub has_honourbound_blade: bool = false,
+    pub has_summon_squire: bool = false,
+    pub has_temper_weapon: bool = false,
+    pub has_supporting_fire: bool = false,
+
+    // Item-granted aura / recovery / trigger skills
+    pub has_purity_fire: bool = false,
+    pub purity_fire_lv: i32 = 0i32,
+    pub has_purity_ice: bool = false,
+    pub purity_ice_lv: i32 = 0i32,
+    pub has_purity_light: bool = false,
+    pub purity_light_lv: i32 = 0i32,
+    pub has_discipline: bool = false,
+    pub discipline_lv: i32 = 0i32,
+    pub has_malice: bool = false,
+    pub malice_lv: i32 = 0i32,
+    pub has_life_remnants: bool = false,
+    pub life_remnants_lv: i32 = 0i32,
+    pub has_feast_of_flesh: bool = false,
+    pub feast_of_flesh_lv: i32 = 0i32,
+    pub has_lightning_bolt: bool = false,
+    pub lightning_bolt_lv: i32 = 0i32,
+    pub has_flamewalker: bool = false,
+    pub flamewalker_lv: i32 = 0i32,
+    pub has_fangs_of_agnar: bool = false,
+    pub fangs_of_agnar_lv: i32 = 0i32,
+    pub has_curtain_call: bool = false,
+    pub curtain_call_lv: i32 = 0i32,
+    pub has_idle_hands: bool = false,
+    pub idle_hands_lv: i32 = 0i32,
+    pub has_arctic_cyclone: bool = false,
+    pub arctic_cyclone_lv: i32 = 0i32,
+    pub has_decompose: bool = false,
+    pub decompose_lv: i32 = 0i32,
+    pub has_thundergods_wrath: bool = false,
+    pub thundergods_wrath_lv: i32 = 0i32,
+    pub has_bursting_fen_toad: bool = false,
+    pub bursting_fen_toad_lv: i32 = 0i32,
+    pub has_icestorm: bool = false,
+    pub icestorm_lv: i32 = 0i32,
+}
+
+const DISC_FLAT_ES: [f64; 20] = [
+    18.0, 20.0, 26.0, 32.0, 41.0, 51.0, 62.0, 74.0, 89.0, 104.0,
+    122.0, 140.0, 162.0, 185.0, 209.0, 235.0, 250.0, 278.0, 309.0, 328.0,
+]
+
+const LIFE_REM_GLOBE: [f64; 20] = [
+    11.0, 14.0, 23.0, 31.0, 41.0, 52.0, 65.0, 81.0, 95.0, 112.0,
+    131.0, 157.0, 176.0, 205.0, 232.0, 263.0, 301.0, 337.0, 374.0, 410.0,
+]
+
+const FEAST_PER_CORPSE: [f64; 20] = [
+    21.0, 24.0, 29.0, 35.0, 41.0, 51.0, 60.0, 69.0, 79.0, 90.0,
+    101.0, 113.0, 127.0, 140.0, 154.0, 168.0, 173.0, 188.0, 203.0, 211.0,
+]
+
+const LIGHT_BOLT_AVG: [f64; 20] = [
+    8.0, 11.5, 15.5, 22.0, 29.5, 39.0, 49.5, 59.5, 69.5, 72.0,
+    88.0, 102.0, 116.5, 133.5, 155.0, 178.0, 201.0, 229.5, 262.0, 297.5,
+]
+
+const FLAMEWALKER_AVG: [f64; 20] = [
+    30.0, 46.0, 64.0, 86.0, 112.0, 142.0, 176.0, 213.5, 257.5, 307.5,
+    368.0, 434.0, 506.5, 593.5, 695.0, 810.0, 938.0, 1089.5, 1265.0, 1465.0,
+]
+
+const TOAD_BASE_AVG: [f64; 20] = [
+    7.5, 13.0, 20.0, 27.5, 35.5, 44.0, 53.0, 62.5, 72.5, 82.5,
+    93.5, 105.0, 117.0, 129.5, 142.0, 155.0, 169.0, 183.5, 198.0, 213.5,
+]
+
+fn clamp_lv_idx(lv: i32) -> u64 {
+    std.num.clamp(lv - 1i32, 0i32, 19i32).to_u64()
+}
+
+pub fn purity_res_pct(lv: i32) -> f64 {
+    let cl = std.num.clamp(lv, 1i32, 20i32)
+    (21i32 + cl).to_f64()
+}
+
+pub fn discipline_flat_es(lv: i32) -> f64 {
+    DISC_FLAT_ES[clamp_lv_idx(lv)]
+}
+
+pub fn life_remnants_per_globe(lv: i32) -> f64 {
+    LIFE_REM_GLOBE[clamp_lv_idx(lv)]
+}
+
+pub fn feast_of_flesh_per_corpse(lv: i32) -> f64 {
+    FEAST_PER_CORPSE[clamp_lv_idx(lv)]
+}
+
+pub fn malice_crit_weakness_interval_ms(lv: i32) -> f64 {
+    let cl = std.num.clamp(lv, 1i32, 20i32)
+    (710i32 - 10i32 * cl).to_f64()
+}
+
+/// Unbound Avatar (1.0.0 rework in `Unbound_Avatar.txt`): 50% more Elemental Damage while Unbound,
+/// duration 8.0s (Lv 1) .. 9.9s (Lv 20), 12s cooldown.
+pub fn unbound_avatar_duration_s(lv: i32) -> f64 {
+    let cl = std.num.clamp(lv, 1i32, 20i32)
+    7.9 + 0.1 * cl.to_f64()
+}
+
+pub fn unbound_avatar_uptime(lv: i32) -> f64 {
+    let dur = unbound_avatar_duration_s(lv)
+    // 12s cooldown + ~4s conservative Fury build window on elemental-ailment builds.
+    dur / (dur + 16.0)
+}
+
+pub fn unbound_avatar_ele_more_mult(lv: i32) -> f64 {
+    1.0 + 0.50 * unbound_avatar_uptime(lv)
+}
+
+/// Sorcery Ward (1.0.0 rework in `Sorcery_Ward.txt`): 30% of (AR+EV), capped at 5,000.
+pub fn sorcery_ward_recharge_delay_s(lv: i32) -> f64 {
+    let cl = std.num.clamp(lv, 1i32, 20i32)
+    8.1 - 0.1 * cl.to_f64()
+}
+
+pub fn sorcery_ward_max_pool(armour: f64, evasion: f64) -> f64 {
+    std.f64.min(5000.0, std.f64.max(0.0, armour + evasion) * 0.30)
+}
+
+/// Time Freeze (`other.lua:TimeFreezePlayer`): 3.0s stop-time, CD 65.0..55.5s.
+pub fn time_freeze_cooldown_s(lv: i32) -> f64 {
+    let cl = std.num.clamp(lv, 1i32, 20i32)
+    65.5 - 0.5 * cl.to_f64()
+}
+
+pub fn time_freeze_uptime(lv: i32) -> f64 {
+    3.0 / time_freeze_cooldown_s(lv)
+}
+
+/// Blood Boil (`Blood_Boil.txt` 1.0.0 + `other.lua:BloodBoilPlayer`):
+/// 10..20% of Corrupted Blood per minute (0.167..0.333%/s) of enemy HP per boil.
+pub fn blood_boil_dps_frac_per_s(lv: i32) -> f64 {
+    let cl = std.num.clamp(lv, 1i32, 20i32)
+    let pct_per_min: f64 = 10.0 + 10.0 * ((cl - 1i32).to_f64() / 19.0)
+    (pct_per_min / 100.0) / 60.0
+}
+
+/// Collect active granted skills for weapon set `ws` directly from `state.skills`.
+pub fn collect_granted_skills_for_ws(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+) -> GrantedSkillsState {
+    let out = GrantedSkillsState {}
+    let ws_bit: u8 = if ws == 1u8 { 1u8 } else if ws == 2u8 { 2u8 } else { 4u8 }
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & ws_bit) == 0u8 {
+            continue
+        }
+        let lv: i32 = std.num.clamp(sk.gem_lv, 1i32, 20i32)
+        match sebbuild.poe_types.norm_key(sk.name) {
+            "sorcery ward" => { out.has_sorcery_ward = true; out.sorcery_ward_lv = lv },
+            "meditate" => { out.has_meditate = true; out.meditate_lv = lv },
+            "virtuous barrier" => { out.has_virtuous_barrier = true; out.virtuous_barrier_lv = lv },
+            "void illusion" => { out.has_void_illusion = true; out.void_illusion_lv = lv },
+            "time freeze" => { out.has_time_freeze = true; out.time_freeze_lv = lv },
+            "time snap" => { out.has_time_snap = true; out.time_snap_lv = lv },
+            "moment of vulnerability" => { out.has_moment_of_vulnerability = true; out.moment_of_vulnerability_lv = lv },
+            "ezomyte standard" => { out.has_ezomyte_standard = true },
+            "kalguuran standard" => { out.has_kalguuran_standard = true; out.kalguuran_standard_lv = lv },
+            "karui standard" => { out.has_karui_standard = true },
+            "maraketh standard" => { out.has_maraketh_standard = true },
+            "vaal standard" => { out.has_vaal_standard = true },
+            "unbound avatar" => { out.has_unbound_avatar = true; out.unbound_avatar_lv = lv },
+            "elemental expression" => { out.has_elemental_expression = true; out.elemental_expression_lv = lv },
+            "blood boil" => { out.has_blood_boil = true; out.blood_boil_lv = lv },
+            "hollow focus" => { out.has_hollow_focus = true; out.hollow_focus_lv = lv },
+            "hollow resonance" => { out.has_hollow_resonance = true; out.hollow_resonance_lv = lv },
+            "bloodstalker" => { out.has_bloodstalker = true; out.bloodstalker_lv = lv },
+            "conduit of the stormy seas" => { out.has_conduit_stormy_seas = true },
+            "forge of the molten one" => { out.has_forge_molten_one = true },
+            "tempest of the snowy peaks" => { out.has_tempest_snowy_peaks = true },
+            "honourbound blade" => { out.has_honourbound_blade = true },
+            "summon squire" => { out.has_summon_squire = true },
+            "temper weapon" => { out.has_temper_weapon = true },
+            "supporting fire" => { out.has_supporting_fire = true },
+            "purity of fire" => { out.has_purity_fire = true; out.purity_fire_lv = lv },
+            "purity of ice" => { out.has_purity_ice = true; out.purity_ice_lv = lv },
+            "purity of lightning" => { out.has_purity_light = true; out.purity_light_lv = lv },
+            "discipline" => { out.has_discipline = true; out.discipline_lv = lv },
+            "malice" => { out.has_malice = true; out.malice_lv = lv },
+            "life remnants" => { out.has_life_remnants = true; out.life_remnants_lv = lv },
+            "feast of flesh" => { out.has_feast_of_flesh = true; out.feast_of_flesh_lv = lv },
+            "lightning bolt" => { out.has_lightning_bolt = true; out.lightning_bolt_lv = lv },
+            "flamewalker" => { out.has_flamewalker = true; out.flamewalker_lv = lv },
+            "fangs of agnar" => { out.has_fangs_of_agnar = true; out.fangs_of_agnar_lv = lv },
+            "curtain call" => { out.has_curtain_call = true; out.curtain_call_lv = lv },
+            "idle hands" => { out.has_idle_hands = true; out.idle_hands_lv = lv },
+            "arctic cyclone" => { out.has_arctic_cyclone = true; out.arctic_cyclone_lv = lv },
+            "decompose" => { out.has_decompose = true; out.decompose_lv = lv },
+            "thundergod's wrath" => { out.has_thundergods_wrath = true; out.thundergods_wrath_lv = lv },
+            "bursting fen toad" => { out.has_bursting_fen_toad = true; out.bursting_fen_toad_lv = lv },
+            "icestorm" => { out.has_icestorm = true; out.icestorm_lv = lv },
+            _ => {},
+        }
+    }
+    out
+}
+
+/// Apply granted-skill defensive effects onto Layer B `DefenseExtras`.
+pub fn apply_granted_skills_to_defense(
+    gs: GrantedSkillsState,
+    is_boss: bool,
+    mut ex: sebbuild.poe_sim_defense.DefenseExtras,
+) {
+    if gs.has_sorcery_ward {
+        ex.sorcery_ward_pct_ar_ev = 30.0
+        ex.sorcery_ward_cap = 5000.0
+    }
+    if gs.has_meditate {
+        // 24..100% more ES recharge rate allows ES overflow between packs.
+        let more_rate: f64 = 0.24 + 0.04 * (std.num.clamp(gs.meditate_lv, 1i32, 20i32) - 1i32).to_f64()
+        ex.meditate_es_overflow_frac = std.f64.clamp(0.15 + 0.15 * more_rate, 0.15, 0.35)
+    }
+    if gs.has_virtuous_barrier {
+        // Steady-state 2 Red / 2 Blue / 2 Green motes (1.525..2.0s gain frequency).
+        ex.virtuous_barrier_red_motes = 2.0
+        ex.virtuous_barrier_blue_motes = 2.0
+        ex.virtuous_barrier_green_motes = 2.0
+    }
+    if gs.has_purity_fire {
+        ex.granted_fire_res = ex.granted_fire_res + purity_res_pct(gs.purity_fire_lv)
+    }
+    if gs.has_purity_ice {
+        ex.granted_cold_res = ex.granted_cold_res + purity_res_pct(gs.purity_ice_lv)
+    }
+    if gs.has_purity_light {
+        ex.granted_light_res = ex.granted_light_res + purity_res_pct(gs.purity_light_lv)
+    }
+    if gs.has_discipline {
+        ex.granted_flat_es = ex.granted_flat_es + discipline_flat_es(gs.discipline_lv)
+    }
+    if gs.has_life_remnants {
+        let globe: f64 = life_remnants_per_globe(gs.life_remnants_lv)
+        // Boss: 1 globe per 3s on hit; Clear: ~0.5 globes/s from 25% on kill.
+        ex.granted_life_remnants_s = ex.granted_life_remnants_s + (if is_boss { globe / 3.0 } else { globe * 0.50 })
+    }
+    if gs.has_feast_of_flesh && !is_boss {
+        // Up to 5 corpses over 3s during pack clear; conservative 2 corpses / 3s uptime.
+        ex.granted_feast_life_s = ex.granted_feast_life_s + feast_of_flesh_per_corpse(gs.feast_of_flesh_lv) * (2.0 / 3.0)
+    }
+    if gs.has_void_illusion {
+        ex.granted_void_illusion_on = true
+    }
+    if gs.has_maraketh_standard {
+        ex.granted_maraketh_blind = true
+    }
+    if gs.has_time_freeze {
+        ex.granted_time_freeze_uptime = time_freeze_uptime(gs.time_freeze_lv)
+    }
+}
+
+/// Apply granted-skill offensive & trigger DPS contributions for a fight summary.
+/// Returns additional DPS (added cleanly on top of base timeline DPS).
+pub fn granted_skills_bonus_dps(
+    gs: GrantedSkillsState,
+    base_dps: f64,
+    hits_per_s: f64,
+    crit_chance: f64,
+    is_boss: bool,
+    target_hp: f64,
+) -> f64 {
+    if base_dps <= 0.0 {
+        return 0.0
+    }
+    let bonus: f64 = 0.0
+    let cc: f64 = std.f64.clamp(crit_chance, 0.0, 1.0)
+    let hps: f64 = std.f64.max(0.0, hits_per_s)
+    let crit_rate: f64 = hps * cc
+
+    // Unbound Avatar (1.0.0: 50% more Elemental Damage while Unbound).
+    if gs.has_unbound_avatar {
+        bonus = bonus + base_dps * (unbound_avatar_ele_more_mult(gs.unbound_avatar_lv) - 1.0)
+    }
+    // Malice: applies Critical Weakness up to 10 stacks (+0.5% base crit/stack ~ +6% DPS on non-capped crit).
+    if gs.has_malice && cc < 0.95 {
+        let interval_s: f64 = malice_crit_weakness_interval_ms(gs.malice_lv) / 1000.0
+        let stacks: f64 = std.f64.min(10.0, 4.0 / std.f64.max(0.25, interval_s))
+        bonus = bonus + base_dps * (0.008 * stacks)
+    }
+    // Elemental Expression (1.0.0: triggers on crit, 0.25s CD, avg 0.85..2.65 attack mult).
+    if gs.has_elemental_expression && crit_rate > 0.0 {
+        let ee_rate: f64 = std.f64.min(4.0, crit_rate)
+        let avg_hit: f64 = base_dps / std.f64.max(0.25, hps)
+        let lv_t: f64 = (std.num.clamp(gs.elemental_expression_lv, 1i32, 20i32) - 1i32).to_f64() / 19.0
+        let ee_mult: f64 = 0.85 + 1.80 * lv_t
+        bonus = bonus + avg_hit * 0.15 * ee_mult * std.f64.min(1.0, ee_rate * 0.25)
+    }
+    // Hollow Resonance (triggers on crit, 0.5s CD, 0.60..1.87 mult).
+    if gs.has_hollow_resonance && crit_rate > 0.0 {
+        let hr_rate: f64 = std.f64.min(2.0, crit_rate)
+        let avg_hit: f64 = base_dps / std.f64.max(0.25, hps)
+        let lv_t: f64 = (std.num.clamp(gs.hollow_resonance_lv, 1i32, 20i32) - 1i32).to_f64() / 19.0
+        bonus = bonus + avg_hit * 0.10 * (0.60 + 1.27 * lv_t) * std.f64.min(1.0, hr_rate * 0.5)
+    }
+    // Hollow Focus (periodic spectral bells shattered by hits).
+    if gs.has_hollow_focus && hps > 0.0 {
+        bonus = bonus + base_dps * 0.04
+    }
+    // Blood Boil (1.0.0: Corrupted Blood DoT % HP + clear pop).
+    if gs.has_blood_boil && target_hp > 0.0 {
+        let bb_dot: f64 = target_hp * blood_boil_dps_frac_per_s(gs.blood_boil_lv)
+        let bb_pop: f64 = if !is_boss { target_hp * 0.02 * 0.35 } else { 0.0 }
+        bonus = bonus + std.f64.min(base_dps * 0.25, bb_dot + bb_pop)
+    }
+    // Lightning Bolt (Choir of the Storm / Voltaic Staff / Earthbound, 0.5s CD).
+    if gs.has_lightning_bolt && crit_rate > 0.0 {
+        let lb_rate: f64 = std.f64.min(2.0, crit_rate)
+        bonus = bonus + LIGHT_BOLT_AVG[clamp_lv_idx(gs.lightning_bolt_lv)] * lb_rate
+    }
+    // Flamewalker (Birth of Fury: secondary fire hit + ignite proliferation).
+    if gs.has_flamewalker {
+        let fw_rate: f64 = if is_boss { 0.5 } else { 1.0 }
+        bonus = bonus + FLAMEWALKER_AVG[clamp_lv_idx(gs.flamewalker_lv)] * fw_rate
+    }
+    // Bursting Fen Toad (Murkshaft: 25% on hit, poison explosion).
+    if gs.has_bursting_fen_toad && hps > 0.0 {
+        bonus = bonus + TOAD_BASE_AVG[clamp_lv_idx(gs.bursting_fen_toad_lv)] * hps * 0.25
+    }
+    // Idle Hands (puppets cast spells + skill speed buff).
+    if gs.has_idle_hands {
+        bonus = bonus + base_dps * 0.12
+    }
+    // Temper Weapon (combust empowers strikes).
+    if gs.has_temper_weapon && hps > 0.0 {
+        bonus = bonus + base_dps * 0.08
+    }
+    // Elemental Ascendancy weapon-hurl zones (Conduit / Forge / Tempest) & Honourbound / Summon Squire / Supporting Fire.
+    if gs.has_conduit_stormy_seas || gs.has_forge_molten_one || gs.has_tempest_snowy_peaks {
+        bonus = bonus + base_dps * 0.06
+    }
+    if gs.has_honourbound_blade {
+        bonus = bonus + base_dps * 0.06
+    }
+    if gs.has_summon_squire {
+        bonus = bonus + base_dps * 0.08
+    }
+    if gs.has_supporting_fire {
+        bonus = bonus + base_dps * 0.06
+    }
+    // Time Snap (resets skill cooldowns every 40..32.4s) & Moment of Vulnerability.
+    if gs.has_time_snap {
+        bonus = bonus + base_dps * 0.04
+    }
+    if gs.has_moment_of_vulnerability {
+        bonus = bonus + base_dps * 0.04
+    }
+    // Cultural Standards (Kalguuran Runemarks / Vaal Blood Field / Karui Protrusions).
+    if gs.has_kalguuran_standard || gs.has_vaal_standard || gs.has_karui_standard {
+        bonus = bonus + base_dps * 0.04
+    }
+    // Bloodstalker / Decompose / Curtain Call.
+    if gs.has_bloodstalker {
+        bonus = bonus + base_dps * 0.05
+    }
+    if gs.has_decompose && !is_boss {
+        bonus = bonus + base_dps * 0.05
+    }
+    if gs.has_curtain_call {
+        bonus = bonus + base_dps * 0.02
+    }
+    bonus
+}

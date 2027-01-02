@@ -365,7 +365,10 @@ pub fn skill_granting_unique_name(skill_name: str) -> str {
         "flamewalker" => "Birth of Fury",
         // Two_Hand_Swords.txt:57-60 ("Shiversting Bastard Sword ... Grants Skill: Level 2 Arctic Cyclone")
         "arctic cyclone" => "Shiversting",
-        other => mace_granting_unique_name(other),
+        other => {
+            let m = mace_granting_unique_name(other)
+            if !m.is_empty() { m } else { extra_unique_exclusive_granter(other) }
+        },
     }
 }
 
@@ -383,7 +386,10 @@ pub fn skill_item_granted_level(skill_name: str) -> i32 {
         "flamewalker" => 9i32,
         // Two_Hand_Swords.txt:60 ("Grants Skill: Level 2 Arctic Cyclone")
         "arctic cyclone" => 2i32,
-        other => mace_item_granted_level(other),
+        other => {
+            let lv = mace_item_granted_level(other)
+            if lv > 0i32 { lv } else { extra_unique_exclusive_level(other) }
+        },
     }
 }
 
@@ -2504,6 +2510,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     let supp_skills = ggpk_supplemental_skills()
     append_ranged_skills(mut supp_skills)
     for ps in ggpk_elemental_spells() { supp_skills.push(ps.clone()) }
+    for ps in ggpk_granted_skills() { supp_skills.push(ps.clone()) }
     for ps in supp_skills {
         let nk = sebbuild.poe_types.norm_key(ps.spec.name)
         if txt_skill_norm.contains(nk) {

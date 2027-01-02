@@ -281,7 +281,13 @@ fn known_granting_unique_low_p1(sk_low: str) -> str {
         "curtain call" => "fidelio",
         "lightning bolt" => "voltaic staff",
         "idle hands" | "sectioned bracers" => "sectioned bracers",
+        "flamewalker" => "birth of fury",
         "arctic cyclone" => "shiversting",
+        "purity of ice" => "guiding palm of the eye",
+        "purity of lightning" => "guiding palm of the mind",
+        "thundergod's wrath" => "mjölner",
+        "icestorm" => "the whispering ice",
+        "bursting fen toad" => "murkshaft",
         _ => "",
     }
 }

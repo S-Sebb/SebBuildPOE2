@@ -10262,8 +10262,9 @@
       "reason": "Not credited."
     },
     "grants skill: bone blast": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Bone Blast",
+      "scope": "Bone Blast skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: burning effigy": {
       "state": "unsupported_benefit",
@@ -10282,27 +10283,29 @@
       "reason": "Not credited."
     },
     "grants skill: decompose": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "dummy_display_conquerors_decompose"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_decompose",
+      "scope": "Decompose corpse cloud clear DPS modeled in granted_skills.blood."
     },
     "grants skill: discipline": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#discipline_flat_es",
+      "scope": "Discipline flat Energy Shield aura modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: feast of flesh": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#feast_of_flesh_per_corpse",
+      "scope": "Feast of Flesh clear recovery modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: firebolt": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Firebolt",
+      "scope": "Firebolt skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: freezing shards": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Freezing Shards",
+      "scope": "Freezing Shards skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: graven stakes": {
       "state": "unsupported_benefit",
@@ -10355,8 +10358,9 @@
       "reason": "Not credited."
     },
     "grants skill: level # arctic cyclone": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Arctic Cyclone",
+      "scope": "Shiversting granted skill loaded with Priority-1 GGPK levels and tracked in granted_skills.blood."
     },
     "grants skill: level # arctic tomb": {
       "state": "unsupported_benefit",
@@ -10407,8 +10411,9 @@
       "reason": "Not credited."
     },
     "grants skill: level # bone blast": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Bone Blast",
+      "scope": "Bone Blast skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: level # bonespear field": {
       "state": "unsupported_benefit",
@@ -10423,8 +10428,9 @@
       "reason": "Not credited."
     },
     "grants skill: level # bursting fen toad": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_bursting_fen_toad",
+      "scope": "Murkshaft Bursting Fen Toad on-hit poison explosion DPS modeled in granted_skills.blood."
     },
     "grants skill: level # cackling companions": {
       "state": "unsupported_benefit",
@@ -10475,8 +10481,9 @@
       "reason": "Not credited."
     },
     "grants skill: level # curtain call": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_curtain_call",
+      "scope": "Fidelio granted skill triggers Blind/Stealth/Shade bonus in granted_skills.blood."
     },
     "grants skill: level # dancing mirages": {
       "state": "unsupported_benefit",
@@ -10487,12 +10494,14 @@
       "reason": "Not credited."
     },
     "grants skill: level # decompose": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_decompose",
+      "scope": "Decompose corpse cloud clear DPS modeled in granted_skills.blood."
     },
     "grants skill: level # discipline": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#discipline_flat_es",
+      "scope": "Discipline flat Energy Shield aura modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: level # ember fusillade": {
       "state": "unsupported_benefit",
@@ -10519,28 +10528,33 @@
       "reason": "Not credited."
     },
     "grants skill: level # fangs of agnar": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_fangs_of_agnar",
+      "scope": "Agnar granted skill tracked in granted_skills.blood."
     },
     "grants skill: level # feast of flesh": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#feast_of_flesh_per_corpse",
+      "scope": "Feast of Flesh clear recovery modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: level # feasting blade": {
       "state": "unsupported_benefit",
       "reason": "Not credited."
     },
     "grants skill: level # firebolt": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Firebolt",
+      "scope": "Firebolt skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: level # flamewalker": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_flamewalker",
+      "scope": "Birth of Fury Flamewalker secondary fire hit DPS modeled in granted_skills.blood."
     },
     "grants skill: level # freezing shards": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Freezing Shards",
+      "scope": "Freezing Shards skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: level # frostflame": {
       "state": "unsupported_benefit",
@@ -10603,12 +10617,14 @@
       "reason": "Not credited."
     },
     "grants skill: level # icestorm": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Icestorm",
+      "scope": "The Whispering Ice Icestorm skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: level # idle hands": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_idle_hands",
+      "scope": "Idle Hands puppet spell bonus modeled in granted_skills.blood."
     },
     "grants skill: level # impurity": {
       "state": "unsupported_benefit",
@@ -10623,24 +10639,28 @@
       "reason": "Not credited."
     },
     "grants skill: level # life remnants": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#life_remnants_per_globe",
+      "scope": "Life Remnants globe recovery modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: level # lightless stalker": {
       "state": "unsupported_benefit",
       "reason": "Not credited."
     },
     "grants skill: level # lightning bolt": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_lightning_bolt",
+      "scope": "Lightning Bolt crit-triggered spell DPS modeled in granted_skills.blood."
     },
     "grants skill: level # malice": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#malice_crit_weakness_interval_ms",
+      "scope": "Malice Critical Weakness aura modeled in granted_skills.blood."
     },
     "grants skill: level # mana drain": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Mana Drain",
+      "scope": "Mana Drain skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: level # mana tempest": {
       "state": "unsupported_benefit",
@@ -10699,12 +10719,14 @@
       "reason": "Not credited."
     },
     "grants skill: level # power siphon": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Power Siphon",
+      "scope": "Power Siphon skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: level # purity of fire": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#purity_res_pct",
+      "scope": "Purity of Fire elemental resistance aura modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: level # radiance": {
       "state": "unsupported_benefit",
@@ -10799,12 +10821,14 @@
       "reason": "Not credited."
     },
     "grants skill: level # solar orb": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Solar Orb",
+      "scope": "Solar Orb skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: level # soulrend": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Soulrend",
+      "scope": "Soulrend skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: level # spark": {
       "state": "unsupported_benefit",
@@ -10859,8 +10883,9 @@
       "reason": "Not credited."
     },
     "grants skill: level # thundergod's wrath": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Thundergod's Wrath",
+      "scope": "Mjölner meta trigger skill loaded in skills_granted.blood and tracked in granted_skills.blood."
     },
     "grants skill: level # thunderous impact": {
       "state": "unsupported_benefit",
@@ -10907,16 +10932,19 @@
       "reason": "Not credited."
     },
     "grants skill: lightning bolt": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#has_lightning_bolt",
+      "scope": "Lightning Bolt crit-triggered spell DPS modeled in granted_skills.blood."
     },
     "grants skill: malice": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#malice_crit_weakness_interval_ms",
+      "scope": "Malice Critical Weakness aura modeled in granted_skills.blood."
     },
     "grants skill: mana drain": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Mana Drain",
+      "scope": "Mana Drain skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: mirror of refraction": {
       "state": "unsupported_benefit",
@@ -10927,29 +10955,24 @@
       "reason": "Base weapon or shield skill with no automatic effect."
     },
     "grants skill: power siphon": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Power Siphon",
+      "scope": "Power Siphon skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: purity of fire": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "dummy_display_conquerors_purity_of_fire"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#purity_res_pct",
+      "scope": "Purity of Fire elemental resistance aura modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: purity of ice": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "dummy_display_conquerors_purity_of_ice"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#purity_res_pct",
+      "scope": "Purity of Ice elemental resistance aura modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: purity of lightning": {
-      "state": "unsupported_benefit",
-      "stat_ids": [
-        "dummy_display_conquerors_purity_of_lightning"
-      ],
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_sim/granted_skills.blood#purity_res_pct",
+      "scope": "Purity of Lightning elemental resistance aura modeled in granted_skills.blood & defense_ehp.blood."
     },
     "grants skill: raise shield": {
       "state": "harmless",
@@ -10967,8 +10990,9 @@
       "reason": "Not credited."
     },
     "grants skill: solar orb": {
-      "state": "unsupported_benefit",
-      "reason": "Not credited."
+      "state": "modelled",
+      "via": "native/blood/pkg/poe_gems/skills_granted.blood#Solar Orb",
+      "scope": "Solar Orb skill loaded with Priority-1 GGPK levels in skills_granted.blood."
     },
     "grants skill: spear throw": {
       "state": "harmless",
