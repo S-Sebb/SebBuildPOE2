@@ -132,6 +132,7 @@ pub struct TemplateBuildOptions {
     pub has_ryslathas_coil: bool,
     pub has_abyssus: bool,
     pub has_styrns_ferocity: bool,
+    pub is_shield_skill: bool = false,
     pub has_open_wound: bool,
     pub has_her_declaration: bool,
     pub has_invert_emp: bool,
@@ -224,6 +225,13 @@ pub struct TemplateBuildOptions {
     pub has_bhatair: bool,
     pub has_garukhan: bool,
     pub has_medved: bool,
+    pub has_ngamahu: bool = false,
+    pub arbiter_archon_active: bool = false,
+    pub has_chains: bool = false,
+    pub innate_chains: i32 = 0i32,
+    pub passive_extra_chains: i32 = 0i32,
+    pub has_dominus_grasp: bool = false,
+    pub quality_extra_chains: i32 = 0i32,
     // Wave 5 support & secondary-scaling parity options (defaulted for backward compatibility).
     pub extra_more_hit_mult: f64 = 1.0,
     pub extra_more_as_mult: f64 = 1.0,
@@ -615,6 +623,7 @@ pub struct SkillHitTemplate {
     pub abyssus_phys_min_per_rage: f64,
     pub abyssus_phys_max_per_rage: f64,
     pub has_styrns_ferocity: bool,
+    pub is_shield_skill: bool = false,
     pub has_shield: bool,
     pub has_open_wound: bool,
     // Open Wound / Open Wound II increased Physical damage taken while bleeding (percentage points, e.g. 15.0).
@@ -656,6 +665,8 @@ pub struct SkillHitTemplate {
     pub has_bhatair: bool,
     pub has_garukhan: bool,
     pub has_medved: bool,
+    pub has_ngamahu: bool = false,
+    pub arbiter_archon_active: bool = false,
 
     // Dynamic bonus slopes / conditional additive buckets
     pub dauntless_req_s: f64,
@@ -1291,6 +1302,27 @@ priv fn is_spell_echo_support(sup_nk: str, metadata_id: str) -> bool {
         || metadata_id.contains("SpellEcho")
 }
 
+// Zarokh's Refrain (data/poe2db_1.0/Zarokhs_Refrain.txt:47-49,76; supports_1.0.1.json):
+// Supported Spells Echo 3 times (4x hits), 40% increased Echo AoE, 5.0s Cooldown, 130% Cost Mult.
+// Does NOT carry Spell Echo's 30% less Cast Speed penalty.
+priv fn is_zarokhs_refrain_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "zarokh's refrain"
+        || metadata_id == "SupportGemZarokhsRefrain"
+        || metadata_id == "SkillGemZarokhsRefrainSupport"
+        || metadata_id == "ZarokhsRefrainSupport"
+        || metadata_id.contains("ZarokhsRefrain")
+}
+
+// Dominus' Grasp (data/poe2db_1.0/Dominus_Grasp.txt; supports_1.0.1.json):
+// Supported Skills Chain 100% more times (doubles total chains).
+priv fn is_dominus_grasp_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "dominus' grasp"
+        || metadata_id == "SupportGemPietysMercy"
+        || metadata_id == "SkillGemPietysMercySupport"
+        || metadata_id == "PietysMercySupport"
+        || metadata_id.contains("PietysMercy")
+}
+
 // Unleash (data/poe2db_1.0/Unleash.txt:50-54, supports_1.0.1.json):
 // Max 2 Seals, 1 Seal every 200% of cast time, 1 repeat per Seal, 50% less repeat damage.
 priv fn is_unleash_support(sup_nk: str, metadata_id: str) -> bool {
@@ -1496,7 +1528,8 @@ pub fn build_skill_hit_template_with_opts(
     let sup_no_phys_dmg: bool = opts.no_phys_dmg
     let sup_has_hit_and_run: bool = false
     let sup_spell_echo_repeats: i32 = 0i32
-    let sup_extra_chains: i32 = 0i32
+    let sup_extra_chains: i32 = opts.quality_extra_chains
+    let sup_has_dominus: bool = opts.has_dominus_grasp
     let sup_extra_projectiles: i32 = 0i32
     let sup_wind_blade_stacks_on_hit: i32 = 0i32
     let eff_unleash_max_seals: i32 = opts.unleash_max_seals
@@ -1530,8 +1563,12 @@ pub fn build_skill_hit_template_with_opts(
         let sup_nk = sebbuild.poe_types.norm_key(se.name)
         let is_heavy_swing: bool = is_heavy_swing_support(sup_nk, se.metadata_id)
         let is_spell_echo: bool = is_spell_echo_support(sup_nk, se.metadata_id)
+        let is_zarokhs_refrain: bool = is_zarokhs_refrain_support(sup_nk, se.metadata_id)
         let is_unleash: bool = is_unleash_support(sup_nk, se.metadata_id)
-        if opts.projectile_component_active {
+        if is_dominus_grasp_support(sup_nk, se.metadata_id) {
+            sup_has_dominus = true
+        }
+        if opts.projectile_component_active || opts.has_chains {
             sup_extra_chains = sup_extra_chains + chain_support_extra_chains(sup_nk, se.metadata_id)
         }
         if skill.is_attack && skill.is_melee && is_wind_blades_support(sup_nk, se.metadata_id) {
@@ -1599,6 +1636,9 @@ pub fn build_skill_hit_template_with_opts(
         sup_more_as = sup_more_as * mspd
         if skill.is_spell && is_spell_echo {
             sup_spell_echo_repeats = sup_spell_echo_repeats + 1i32
+        }
+        if skill.is_spell && is_zarokhs_refrain {
+            sup_spell_echo_repeats = sup_spell_echo_repeats + 3i32
         }
         if skill.is_spell && is_unleash && eff_unleash_max_seals == 0i32 {
             eff_unleash_max_seals = 2i32
@@ -2294,13 +2334,16 @@ pub fn build_skill_hit_template_with_opts(
         0.0,
         1.0 + opts.enemy_dmg_taken_inc_pct / 100.0 + (if presence_intimidate { 0.10 } else { 0.0 }),
     )
-    let pdr_delta: f64 = (if opts.has_styrns_ferocity && skill.is_attack && opts.has_shield { -0.15 } else { 0.0 })
+    let pdr_delta: f64 = (if opts.has_styrns_ferocity && opts.is_shield_skill { -0.15 } else { 0.0 })
         + opts.enemy_pdr_delta_pct / 100.0
 
     let eff_echo_hit_mult: f64 = opts.echo_hit_mult * (1.0 + sup_spell_echo_repeats.to_f64())
     // Aftershocks and Flesh Chunks are separate hits. Apply expected
     // throughput after mitigation, without enlarging the primary hit.
     let procs = opts.attack_procs
+    if opts.has_ngamahu && skill.is_spell {
+        procs.ancestral_more = std.f64.max(procs.ancestral_more, 0.30)
+    }
     eff_echo_hit_mult = eff_echo_hit_mult + procs.aftershock_chance
     if procs.chunks_on_slice > 0.0 && !opts.is_boss_ctx {
         // GGPK sup_dex.lua:6639-6658 TriggeredSupportDismemberPlayer.
@@ -2310,7 +2353,12 @@ pub fn build_skill_hit_template_with_opts(
         eff_echo_hit_mult = eff_echo_hit_mult + procs.chunks_on_slice * 0.35 * chunk_ad / std.f64.max(100.0, ad_pct)
     }
     let eff_is_projectile: bool = skill.is_projectile && opts.projectile_component_active
-    let eff_extra_chains: i32 = if opts.projectile_component_active { sup_extra_chains } else { 0i32 }
+    let raw_extra_chains: i32 = if opts.projectile_component_active || opts.has_chains { sup_extra_chains } else { 0i32 }
+    let eff_extra_chains: i32 = if sup_has_dominus && (opts.projectile_component_active || opts.has_chains) {
+        opts.innate_chains + opts.passive_extra_chains + raw_extra_chains * 2i32
+    } else {
+        raw_extra_chains
+    }
     let eff_extra_projectiles: i32 = if opts.projectile_component_active { sup_extra_projectiles } else { 0i32 }
 
     let core_inp = sebbuild.combat_sim.HitCoreInputC {
@@ -2531,6 +2579,7 @@ pub fn build_skill_hit_template_with_opts(
         abyssus_phys_min_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE),
         abyssus_phys_max_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MAX_PER_RAGE),
         has_styrns_ferocity: opts.has_styrns_ferocity,
+        is_shield_skill: opts.is_shield_skill,
         has_shield: opts.has_shield,
         has_open_wound: eff_has_open_wound,
         open_wound_phys_taken_pct: eff_open_wound_pct,
@@ -2571,6 +2620,8 @@ pub fn build_skill_hit_template_with_opts(
         has_bhatair: opts.has_bhatair,
         has_garukhan: opts.has_garukhan,
         has_medved: opts.has_medved,
+        has_ngamahu: opts.has_ngamahu,
+        arbiter_archon_active: opts.arbiter_archon_active,
         dauntless_req_s: opts.dauntless_req_s,
         dauntless_per_step: opts.dauntless_per_step,
         dauntless_cap: opts.dauntless_cap,

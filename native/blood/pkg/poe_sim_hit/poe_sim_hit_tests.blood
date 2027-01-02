@@ -555,6 +555,7 @@ test "styrns ferocity and unleash echo seals" {
     let opts = TemplateBuildOptions.default()
     opts.has_styrns_ferocity = true
     opts.has_shield = true
+    opts.is_shield_skill = true
     let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
     let bh = evaluate_template_hit(tpl, HitDynState.default())
     // DR = 0.50 - 0.15 = 0.35 => post = 1000 * 0.65 = 650.0
@@ -2553,6 +2554,145 @@ test "W18A-07 Charged Slash inactive projectile gate clears is_projectile and Ch
     assert tpl_off.extra_chains == 0i32
     assert tpl_off.extra_projectiles == 0i32
     assert approx_eq(evaluate_template_hit(tpl_off, HitDynState.default()).pre_mit[DT_PHYS], 100.0, 1e-9)
+}
+
+test "Fix3A-3 Zarokh's Refrain grants 3 Echo repeats (4x hits) with no cast speed penalty" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 0.0, 10000.0, 0u64, sb)
+    let sk = make_spell_skill(100.0, 100.0, 0.0, 1.0, 0.0)
+    sk.name = "Comet"
+    sk.is_aoe = true
+    sk.is_projectile = false
+    let eq = make_eq("Comet")
+    let zarokh = sebbuild.poe_types.SupportEffect {
+        id: 901u16, name: "Zarokh's Refrain", name_zh_tw: "",
+        metadata_id: "Metadata/Items/Gems/SkillGemZarokhsRefrainSupport",
+        tier: 1u8, req_level: 65u8, cost_mult_pct: 130u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 5u8, is_lineage: true, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let opts_z = TemplateBuildOptions.default()
+    opts_z.sup_cannot_crit = true
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [zarokh], EnemyDefenseProfile.zero(), opts_z)
+    assert tpl.spell_echo_repeats == 3i32
+    assert approx_eq(tpl.echo_hit_mult, 4.0, 1e-9)
+    let hb = evaluate_template_hit(tpl, HitDynState.default())
+    assert approx_eq(hb.attack_time_s, 1.0, 1e-9)
+    assert approx_eq(hb.total_post_mit, 400.0, 1e-9)
+}
+
+test "Fix3A-3 Dominus' Grasp doubles total chains including innate and passive chains on non-projectile skills" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 0.0, 10000.0, 0u64, sb)
+    let sk = make_spell_skill(100.0, 100.0, 0.0, 1.0, 0.0)
+    sk.name = "Arc"
+    sk.is_aoe = false
+    sk.is_projectile = false
+    let eq = make_eq("Arc")
+    let dominus = sebbuild.poe_types.SupportEffect {
+        id: 902u16, name: "Dominus' Grasp", name_zh_tw: "",
+        metadata_id: "Metadata/Items/Gems/SkillGemPietysMercySupport",
+        tier: 1u8, req_level: 65u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: true, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let chain_1 = sebbuild.poe_types.SupportEffect {
+        id: 604u16, name: "Chain I", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemChain",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let opts = TemplateBuildOptions.default()
+    opts.projectile_component_active = false
+    opts.has_chains = true
+    opts.innate_chains = 4i32
+    opts.passive_extra_chains = 1i32
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [dominus, chain_1], EnemyDefenseProfile.zero(), opts)
+    // Total = 2 * (4 innate + 1 passive + 1 support) = 12; extra beyond innate+passive = 7.
+    assert tpl.extra_chains == 7i32
+}
+
+test "Fix3A-3 Styrn's Ferocity gates Crush on ShieldSkill instead of is_attack && has_shield" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([1000.0, 0.0, 0.0, 0.0, 0.0], [1000.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Shield Charge")
+    let enemy = EnemyDefenseProfile { armour: 10000.0, evasion: 0.0, ele_threshold: 0.0, poise_threshold: 0.0, level: 82i32, is_boss: true, res: [0.0; 5] }
+
+    let opts_non = TemplateBuildOptions.default()
+    opts_non.has_styrns_ferocity = true
+    opts_non.has_shield = true
+    opts_non.is_shield_skill = false
+    let tpl_non = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_non)
+    // DR = 0.50 -> post = 1000 * 0.50 = 500.0 (non-ShieldSkill must NOT get Crush!).
+    assert approx_eq(evaluate_template_hit(tpl_non, HitDynState.default()).post_mit[DT_PHYS], 500.0, 1e-9)
+
+    let opts_sh = TemplateBuildOptions.default()
+    opts_sh.has_styrns_ferocity = true
+    opts_sh.has_shield = true
+    opts_sh.is_shield_skill = true
+    let tpl_sh = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts_sh)
+    // DR = 0.50 - 0.15 = 0.35 -> post = 1000 * 0.65 = 650.0 (ShieldSkill gets Crush!).
+    assert approx_eq(evaluate_template_hit(tpl_sh, HitDynState.default()).post_mit[DT_PHYS], 650.0, 1e-9)
+}
+
+test "Fix3A-3 Bhatair's Vengeance uses snapshotted Rage for 15s buff even after Freeze ends" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 10.0)
+    let eq = make_eq("Frost Strike")
+    let opts = TemplateBuildOptions.default()
+    opts.has_bhatair = true
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts)
+    let ds = HitDynState.default()
+    ds.enemy_frozen = false
+    ds.rage = 0.0
+    ds.bhatair_buff_active = true
+    ds.bhatair_rage_snapshot = 20.0
+    let hb = evaluate_template_hit(tpl, ds)
+    // 20 Rage snapshotted -> 10% of Damage gained as Cold, even though Freeze ended and live Rage is 0.
+    assert approx_eq(hb.pre_mit[DT_COLD], 10.0, 1e-9)
+
+    let ds_off = HitDynState.default()
+    ds_off.enemy_frozen = true
+    ds_off.rage = 20.0
+    ds_off.bhatair_buff_active = false
+    assert approx_eq(evaluate_template_hit(tpl, ds_off).pre_mit[DT_COLD], 0.0, 1e-9)
+}
+
+test "Fix3A-3 Ngamahu's Fire gives 1.30x more damage only when Ancestrally Boosted by consuming a charge" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 0.0, 10000.0, 0u64, sb)
+    let sk = make_spell_skill(100.0, 100.0, 0.0, 1.0, 0.0)
+    sk.name = "Fireball"
+    sk.is_aoe = true
+    sk.is_projectile = true
+    let eq = make_eq("Fireball")
+    let opts = TemplateBuildOptions.default()
+    opts.has_ngamahu = true
+    opts.sup_cannot_crit = true
+    let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts)
+    let ds_no = HitDynState.default()
+    ds_no.boosts_known = true
+    ds_no.ancestral_boost = false
+    assert approx_eq(evaluate_template_hit(tpl, ds_no).total_post_mit, 100.0, 1e-9)
+
+    let ds_yes = HitDynState.default()
+    ds_yes.boosts_known = true
+    ds_yes.ancestral_boost = true
+    assert approx_eq(evaluate_template_hit(tpl, ds_yes).total_post_mit, 130.0, 1e-9)
 }
 
 test "W19A-07 Charged Slash 75% Phys-to-Light with Pure Brutality retains 25% phys" {

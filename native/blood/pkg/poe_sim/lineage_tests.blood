@@ -17,11 +17,11 @@ test "Lineage linked level, elemental gain and same-set persistent effects" {
         st.skills = [sebbuild.poe_types.EquippedSkill {
             name: "Ghost Dance", weapon_sets_mask: 2u8, supports: ["Her Declaration"],
         }]
-        apply_lineage_options(mut opts, world, st, spec, 1u8, ws, meta.lineage, true)
+        apply_lineage_options(mut opts, world, st, spec, 1u8, ws, meta.lineage, true, meta.cannot_ignite)
         assert !opts.has_her_declaration
         assert opts.has_extra_gft && opts.extra_gft[21u64] == 0.40 && opts.extra_gft[22u64] == 0.0
         let second = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
-        apply_lineage_options(mut second, world, st, spec, 2u8, ws, meta.lineage, true)
+        apply_lineage_options(mut second, world, st, spec, 2u8, ws, meta.lineage, true, meta.cannot_ignite)
         assert second.has_her_declaration
     }
 }
@@ -239,7 +239,7 @@ test "W2-L1 apply_lineage_options wires Lundara, Uruk, Esh's Prowess, and Zarokh
         }
         let (spec, _, meta) = resolve_skill_and_supports(world, eq, true)
         let opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
-        apply_lineage_options(mut opts, world, st, spec, 1u8, ws, meta.lineage, true)
+        apply_lineage_options(mut opts, world, st, spec, 1u8, ws, meta.lineage, true, meta.cannot_ignite)
         assert opts.has_lundaras_gale
         assert opts.has_uruk
         assert opts.has_eshs_prowess
@@ -259,5 +259,198 @@ test "W2-L1 apply_lineage_options wires Lundara, Uruk, Esh's Prowess, and Zarokh
         let rf = scan_timeline_run_flags_for_ws(world, st, mk_test_stage_w14b(90i32, false), 1u8, ws, std.Map.new<str, i32>())
         assert rf.mrem_khatal
         assert !rf.itb_khatal
+    }
+}
+
+test "Fix3A-3 Arbiter's Ignition gates on supported skill and enables Elemental Archon ailment doubling" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        let ws = mk_test_ws_stats_w14b()
+        // Unrelated Fire skill on WS must NOT trigger Arbiter's Ignition on a non-fire spell.
+        st.skills = [sebbuild.poe_types.EquippedSkill { name: "Fireball", weapon_sets_mask: 1u8 }]
+        let cold_eq = sebbuild.poe_types.EquippedSkill { name: "Eye of Winter", gem_lv: 20i32, supports: ["Arbiter's Ignition"] }
+        let (cold_spec, _, cold_meta) = resolve_skill_and_supports(world, cold_eq, true)
+        let opts_cold = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        apply_lineage_options(mut opts_cold, world, st, cold_spec, 1u8, ws, cold_meta.lineage, true, cold_meta.cannot_ignite)
+        assert !opts_cold.arbiter_archon_active
+        assert opts_cold.extra_more_ele_dmg_mult == 1.0
+
+        // Fire spell carrying Arbiter's Ignition DOES activate Elemental Archon (10s/30s cycle + 2x ailment buildup/mag).
+        let fire_spec = fallback_skill_spec("Test Fire Spell", true)
+        fire_spec.is_spell = true
+        if world.gems.skill_types.lookup("Fire") is .Some(fire_idx) {
+            fire_spec.skill_types.set(fire_idx)
+        }
+        let fire_eq = sebbuild.poe_types.EquippedSkill { name: "Test Fire Spell", gem_lv: 20i32, supports: ["Arbiter's Ignition"] }
+        let (_, _, fire_meta) = resolve_skill_and_supports(world, fire_eq, true)
+        let opts_fire = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        apply_lineage_options(mut opts_fire, world, st, fire_spec, 1u8, ws, fire_meta.lineage, true, false)
+        assert opts_fire.arbiter_archon_active
+        assert std.f64.abs(opts_fire.extra_more_ele_dmg_mult - (1.0 + 0.25 / 3.0)) < 1e-9
+        assert std.f64.abs(opts_fire.non_ele_dmg_mult - (2.0 / 3.0)) < 1e-9
+
+        // Cannot Ignite on the supported Fire spell suppresses Elemental Archon.
+        let opts_blocked = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        apply_lineage_options(mut opts_blocked, world, st, fire_spec, 1u8, ws, fire_meta.lineage, true, true)
+        assert !opts_blocked.arbiter_archon_active
+    }
+}
+
+test "Fix3A-3 Ngamahu's Fire sets timeline flag instead of unconditional 1.30x more damage" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        let ws = mk_test_ws_stats_w14b()
+        st.skills = [sebbuild.poe_types.EquippedSkill { name: "Enduring Cry", weapon_sets_mask: 1u8 }]
+        let fire_spec = fallback_skill_spec("Test Fire Spell", true)
+        fire_spec.is_spell = true
+        if world.gems.skill_types.lookup("Fire") is .Some(fire_idx) {
+            fire_spec.skill_types.set(fire_idx)
+        }
+        let fire_eq = sebbuild.poe_types.EquippedSkill { name: "Test Fire Spell", gem_lv: 20i32, supports: ["Ngamahu's Fire"] }
+        let (_, _, fire_meta) = resolve_skill_and_supports(world, fire_eq, true)
+        let opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        apply_lineage_options(mut opts, world, st, fire_spec, 1u8, ws, fire_meta.lineage, true, false)
+        assert opts.has_ngamahu
+        assert opts.extra_more_damage_mult == 1.0
+    }
+}
+
+test "Fix3A-3 Greatwolf's Bane credits Bloodmoon Beams only when linked to Endurance Charge generator" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        let ws = mk_test_ws_stats_w14b()
+        let atk_spec = world.gems.skills[(sebbuild.poe_gems.get_skill_by_name(world.gems, "Worldcutter") ?? 0u16).to_u64()].clone()
+        // Linked to a non-generator attack -> must NOT credit Bloodmoon Beams.
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Enduring Cry", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Worldcutter", weapon_sets_mask: 1u8, supports: ["Greatwolf's Bane"] },
+        ]
+        let opts_wrong = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        apply_lineage_options(mut opts_wrong, world, st, atk_spec, 1u8, ws, sebbuild.poe_gems.LineageMechanics {}, true, false)
+        assert !opts_wrong.greatwolf
+
+        // Linked to Enduring Cry -> DOES credit Attacks on the same weapon set.
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Enduring Cry", weapon_sets_mask: 1u8, supports: ["Greatwolf's Bane"] },
+            sebbuild.poe_types.EquippedSkill { name: "Worldcutter", weapon_sets_mask: 1u8 },
+        ]
+        let opts_ok = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        apply_lineage_options(mut opts_ok, world, st, atk_spec, 1u8, ws, sebbuild.poe_gems.LineageMechanics {}, true, false)
+        assert opts_ok.greatwolf
+    }
+}
+
+test "Fix3A-3 Seraph's Heart requires Persistent Buff skill and Spirit within capacity" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        // Ghost Dance is Persistent + Buff.
+        st.skills = [sebbuild.poe_types.EquippedSkill { name: "Ghost Dance", weapon_sets_mask: 1u8, supports: ["Seraph's Heart"] }]
+        let sp_ok = sebbuild.poe_sim_defense.SpiritLedger {
+            campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+            passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+            less_spirit_mult: 1.0, total_capacity: 100i32, entries: [], total_reserved: 75i32,
+            unreserved_spirit: 25i32, life_reserved_pct: 0.0, is_legal: true,
+        }
+        let ex_ok = sebbuild.poe_sim_defense.DefenseExtras.default()
+        apply_ws_defense_lineage_gates(world, st, 1u8, sp_ok, mut ex_ok)
+        assert ex_ok.has_seraphs_heart
+
+        // Over Spirit capacity -> disabled.
+        let sp_over = sebbuild.poe_sim_defense.SpiritLedger {
+            campaign_spirit: 50i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+            passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+            less_spirit_mult: 1.0, total_capacity: 50i32, entries: [], total_reserved: 75i32,
+            unreserved_spirit: -25i32, life_reserved_pct: 0.0, is_legal: false,
+        }
+        let ex_over = sebbuild.poe_sim_defense.DefenseExtras.default()
+        apply_ws_defense_lineage_gates(world, st, 1u8, sp_over, mut ex_over)
+        assert !ex_over.has_seraphs_heart
+
+        // Linked to non-Persistent-Buff skill -> disabled.
+        st.skills = [sebbuild.poe_types.EquippedSkill { name: "Fireball", weapon_sets_mask: 1u8, supports: ["Seraph's Heart"] }]
+        let ex_wrong = sebbuild.poe_sim_defense.DefenseExtras.default()
+        apply_ws_defense_lineage_gates(world, st, 1u8, sp_ok, mut ex_wrong)
+        assert !ex_wrong.has_seraphs_heart
+    }
+}
+
+test "Fix3A-3 Styrn's Mountain gates on ActiveBlock and grants 25% more Heavy Stun Threshold" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        let ws = mk_test_ws_stats_w14b()
+        ws.max_life = 1000.0
+        ws.stats = sebbuild.poe_types.StatBlock.new()
+        let sp = sebbuild.poe_sim_defense.SpiritLedger {
+            campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+            passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+            less_spirit_mult: 1.0, total_capacity: 100i32, entries: [], total_reserved: 0i32,
+            unreserved_spirit: 100i32, life_reserved_pct: 0.0, is_legal: true,
+        }
+        // Non-ActiveBlock skill must NOT activate Styrn's Mountain.
+        st.skills = [sebbuild.poe_types.EquippedSkill { name: "Worldcutter", weapon_sets_mask: 1u8, supports: ["Styrn's Mountain"] }]
+        let ex_off = sebbuild.poe_sim_defense.DefenseExtras.default()
+        apply_ws_defense_lineage_gates(world, st, 1u8, sp, mut ex_off)
+        assert !ex_off.has_styrns_mountain
+        let t_off = sebbuild.poe_sim_defense.heavy_stun_threshold(ws, ex_off)
+
+        // Direct ActiveBlock skill check on Heavy Stun Threshold (1.25x).
+        let ex_on = sebbuild.poe_sim_defense.DefenseExtras.default()
+        ex_on.has_styrns_mountain = true
+        let t_on = sebbuild.poe_sim_defense.heavy_stun_threshold(ws, ex_on)
+        assert std.f64.abs(t_on - t_off * 1.25) < 1e-9
+    }
+}
+
+test "Fix3A-3 Uhtred's Constellation removes < 4 cap and accepts support-granted cooldowns" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        let ws = mk_test_ws_stats_w14b()
+        // Collect 5 distinct non-instant, non-triggered, non-meta skills with cooldowns
+        // (including Fireball given a cooldown by Zarokh's Refrain).
+        let cd_names = Vec.new<str>()
+        for sk in world.gems.skills.view_of() {
+            if sk.cooldown_s > 0.0 && !sk.is_triggered && !sk.is_meta && !has_skill_type_tag(world, sk, "Instant") {
+                cd_names.push(sk.name.clone())
+                if cd_names.len() >= 4u64 { break }
+            }
+        }
+        assert cd_names.len() >= 4u64
+        let eqs = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        for nm in cd_names.view_of() {
+            eqs.push(sebbuild.poe_types.EquippedSkill { name: nm.clone(), weapon_sets_mask: 1u8 })
+        }
+        // 5th cooldown skill: Comet (a real loaded spell) with Zarokh's Refrain (adds 5.0s CD).
+        let fb_eq = sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 20i32, weapon_sets_mask: 1u8,
+            supports: ["Zarokh's Refrain", "Uhtred's Constellation"],
+        }
+        eqs.push(fb_eq.clone())
+        st.skills = eqs
+        let (fb_spec, _, fb_meta) = resolve_skill_and_supports(world, fb_eq, true)
+        let opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        opts.extra_added_cooldown_s = fb_meta.added_cooldown_s
+        assert opts.extra_added_cooldown_s > 0.0
+        apply_lineage_options(mut opts, world, st, fb_spec, 1u8, ws, fb_meta.lineage, true, false)
+        // Expected: 5 distinct cooldown skills * 8% = 40% more (would have been capped at 4*8%=32% or 0% before!).
+        let expected = 1.0 + 0.08 * (cd_names.len().to_f64() + 1.0)
+        assert std.f64.abs(opts.extra_more_damage_mult - expected) < 1e-9
+
+        // Uhtred's Rite also recognizes support-granted cooldowns.
+        st.items = [sebbuild.poe_types.LiteralItem { slot: .LifeFlask1, name: "Colossal Life Flask", base_name: "Colossal Life Flask", rarity: .Normal }]
+        let rite_eq = sebbuild.poe_types.EquippedSkill {
+            name: "Comet", gem_lv: 20i32, weapon_sets_mask: 1u8,
+            supports: ["Zarokh's Refrain", "Uhtred's Rite"],
+        }
+        let (_, _, rite_meta) = resolve_skill_and_supports(world, rite_eq, false)
+        let opts_rite = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        opts_rite.extra_added_cooldown_s = rite_meta.added_cooldown_s
+        apply_lineage_options(mut opts_rite, world, st, fb_spec, 1u8, ws, rite_meta.lineage, false, false)
+        assert std.f64.abs(opts_rite.extra_more_damage_mult - 1.20) < 1e-9
     }
 }

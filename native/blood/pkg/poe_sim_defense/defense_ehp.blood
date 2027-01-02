@@ -158,6 +158,8 @@ pub struct DefenseExtras {
     pub has_convalescence: bool = false,
     pub convalescence_es_per_s: f64 = 0.0,
     pub has_shield: bool = false,
+    // Styrn's Mountain (supports_1.0.1.json 1.0.0 rework): 25% more Stun Threshold for Heavy Stuns while using ActiveBlock skill.
+    pub has_styrns_mountain: bool = false,
     pub stone_of_lazhwar_block_pct: f64 = 0.0,
     pub has_charge_regulation_endurance: bool = false,
     pub charge_reg_end_more_def_pct: f64 = 0.0,
@@ -202,6 +204,25 @@ pub struct DefenseExtras {
 
 pub fn DefenseExtras.default() -> DefenseExtras {
     DefenseExtras {}
+}
+
+// Heavy Stun threshold while using a skill, including Styrn's Mountain (1.0.0: 25% more).
+pub fn heavy_stun_threshold_mult(ex: DefenseExtras) -> f64 {
+    if ex.has_styrns_mountain { 1.25 } else { 1.0 }
+}
+
+pub fn heavy_stun_threshold(
+    ws: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ex: DefenseExtras,
+) -> f64 {
+    let s = ws.stats
+    let life = std.f64.max(ws.max_life, s.get(sebbuild.poe_types.STAT_LIFE_FOR_THRESHOLD))
+    let base = life
+        + s.get(sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT)
+        + ws.max_es * s.get(sebbuild.poe_types.STAT_ES_TO_STUN_THRESHOLD) / 100.0
+    base
+        * std.f64.max(0.01, 1.0 + s.get(sebbuild.poe_types.STAT_STUN_THRESHOLD_INC) / 100.0)
+        * heavy_stun_threshold_mult(ex)
 }
 
 priv fn lua_round(x: f64) -> f64 {

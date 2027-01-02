@@ -1125,6 +1125,12 @@ pub fn simulate_timeline_with_ctx<C>(
         // attacks build Combo. A use cannot feed its own next attack.
         if uses.cadence_uses > 0i32 { note_use(mut st.cadence, t, uses) }
         st.util.boosts.take(t)
+        // Ngamahu's Fire: consume 1 Endurance Charge to Ancestrally Boost the Fire Spell cast
+        // (30% more damage in hit_eval, +25% increased AoE via Boosts.area / area_cov).
+        if cfg.primary_ngamahu && st.endurance_charges > 0i32 && t < st.endurance_until - 1e-9 {
+            st.endurance_charges = st.endurance_charges - 1i32
+            st.util.boosts.used_ancestral = true
+        }
         if st.util.boosts.used() { gain_glory(mut st, cfg, st.util.glory_per_boosted_use) }
         // The next hit no longer meets the armour this use consumed.
         if hit.consumes_broken_armour { st.armour_broken_until = t }
@@ -1761,6 +1767,10 @@ pub fn simulate_timeline_with_ctx<C>(
                     proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.65, 0.10 * cl_ch))
                 }
                 proj_cov_m = proj_cov_m * proj_geometry_clear_mult(hit)
+            } else if hit.extra_chains + st.procs.volt_consumed_chains > 0i32 {
+                // Non-projectile chaining skills (e.g. Arc with Dominus' Grasp).
+                let eff_chains = hit.extra_chains + st.procs.volt_consumed_chains
+                proj_cov_m = proj_cov_m * (1.0 + hit.chained_more * std.f64.min(0.45, 0.18 * eff_chains.to_f64()))
             }
             let ms_pen_mult: f64 = std.f64.max(0.0, 1.0 - cfg.primary_ms_penalty_while_using / 100.0)
             let ms_cov: f64 = if cfg.use_ms_cov {
@@ -1791,7 +1801,12 @@ pub fn simulate_timeline_with_ctx<C>(
             let per_strike_dmg: f64 = st_dmg / seq_strikes.to_f64()
             let eff_st: f64 = clear_strike_eff(per_strike_dmg, cfg.monster_base_life, cfg.scenario, cfg.is_campaign)
                 * seq_strikes.to_f64()
-            let area_cov = replay_credit(hit.aoe_cov, 1.0, 0.25)
+            let ngamahu_aoe_m: f64 = if cfg.primary_ngamahu && st.util.boosts.used_ancestral {
+                std.f64.sqrt(1.0 + 0.25 / std.f64.max(0.05, cfg.on_kills.area_base))
+            } else {
+                1.0
+            }
+            let area_cov = replay_credit(hit.aoe_cov * ngamahu_aoe_m, 1.0, 0.25)
             let cov_m: f64 = if is_seq_chain {
                 std.f64.max(0.15, hit.chain_splash_mult * area_cov * ms_cov * w_cov)
             } else {
@@ -2349,7 +2364,7 @@ pub fn simulate_timeline_with_ctx<C>(
             q_post = session.step_ail(sd_ail_in)
             shock_probability = 1.0 - (1.0 - shock_probability) * (1.0 - q_post.ail.last_hit_shock_prob)
         }
-        note_freeze(mut st, cfg, t, q_post.ail.freeze_until_t)
+        note_freeze_with_bhatair(mut st, cfg, t, q_post.ail.freeze_until_t, has_u32(fl, HIT_FLAG_HAS_BHATAIR))
         note_chill(mut st, t, q_post.ail)
         if cfg.gains.light_after_shock > 0.0 { st.shocks.add(t, shock_probability) }
 

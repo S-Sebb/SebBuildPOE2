@@ -2036,6 +2036,7 @@ pub struct SupportFoldMeta {
     pub extra_more_crit_dmg: f64 = 1.0,
     pub extra_projectiles: i32 = 0i32,
     pub extra_chains: i32 = 0i32,
+    pub quality_extra_chains: i32 = 0i32,
     pub pen_ele_res: f64 = 0.0,
     pub gain_extra_chaos: f64 = 0.0,
     pub bleed_chance_pct: f64 = 0.0,
@@ -2388,6 +2389,7 @@ priv fn resolve_skill_and_supports_with_proj(
     let is_atk: bool = spec.is_attack
     let is_sp: bool = spec.is_spell && !spec.is_attack
     let is_proj: bool = spec.is_projectile && proj_active
+    let has_chains_tag: bool = has_skill_type_tag(world, spec, "Chains")
 
     // Keywords.txt:1821-1833, 7820-7828: two Echoes of a Strike at half damage each, unless it
     // has a usage condition. Other skills get 30% more damage.
@@ -2616,6 +2618,8 @@ priv fn resolve_skill_and_supports_with_proj(
                     }
                     if is_proj {
                         meta.extra_projectiles = meta.extra_projectiles + mp.extra_projectiles
+                    }
+                    if is_proj || has_chains_tag {
                         meta.extra_chains = meta.extra_chains + mp.extra_chains
                     }
                     if mp.spell_echo_cascades > 0i32 {
@@ -2987,7 +2991,7 @@ priv fn resolve_skill_and_supports_with_proj(
             .None => {},
         }
     }
-    let quality_deltas = fold_gem_quality(world, spec, (eq.quality + meta.gem_quality_bonus).to_f64(), is_proj, mut meta)
+    let quality_deltas = fold_gem_quality(world, spec, (eq.quality + meta.gem_quality_bonus).to_f64(), is_proj, has_chains_tag, mut meta)
     meta.primary_slices = has_skill_type_tag(world, spec, "KillingBlowsSliceEnemies")
     // Spell Echo: average echoed AoE bonus across original + echoed casts.
     if meta.echoed_aoe_inc_pct > 0.0 && meta.spell_echo_cascades > 0i32 {
@@ -3052,9 +3056,8 @@ priv fn resolve_skill_and_supports_with_proj(
         }
         sups.push(synth)
     }
-    if meta.lineage.has(sebbuild.poe_gems.LINEAGE_DOMINUS) {
-        meta.extra_chains = meta.extra_chains * 2i32
-    }
+    // Dominus' Grasp doubling of total chains (innate + passive + support) is computed
+    // uniformly inside `poe_sim_hit/hit_template.blood` (and forwarded via `tpl.extra_chains`).
     if meta.use_supports.rising_tempest {
         // #133 _skill_ele_types uses native tags and conversions, never
         // the final damage mix (e.g. Comet.txt:41-53,248,253-259).
@@ -3353,7 +3356,7 @@ priv fn build_template_opts(
     // Wire Unleash support mechanics from `SupportFoldMeta` into `TemplateBuildOptions`.
     // Note: Do NOT multiply `opts.echo_hit_mult` by `(1 + sup_meta.spell_echo_cascades)` here,
     // because `poe_sim_hit/hit_template.blood` already applies `1 + sup_spell_echo_repeats`
-    // and the 0.70x cast-speed multiplier directly from the linked Spell Echo support.
+    // directly from the linked Spell Echo (+1, 0.70x cast speed) or Zarokh's Refrain (+3, no cast-speed penalty).
     if sk_spec.is_spell && sup_meta.unleash_max_seals > 0i32 {
         opts.unleash_max_seals = sup_meta.unleash_max_seals
         opts.unleash_repeats_per_seal = if sup_meta.unleash_repeats_per_seal > 0i32 {
@@ -3498,7 +3501,16 @@ priv fn build_template_opts(
     opts.trinity_more_per_30 = tr_m30
     opts.trinity_q_speed_inc = tr_q_spd
     opts.extra_flat_mana_cost = opts.extra_flat_mana_cost + resolve_archmage_mana_cost_for_opts(world, state, ws, ws_stats, sk_spec, opts.gemling_alt_quality)
-    apply_lineage_options(mut opts, world, state, sk_spec, ws, ws_stats, sup_meta.lineage, is_boss)
+    opts.is_shield_skill = has_skill_type_tag(world, sk_spec, "ShieldSkill")
+    opts.has_chains = has_skill_type_tag(world, sk_spec, "Chains")
+    opts.passive_extra_chains = if sk_spec.is_attack {
+        std.f64.floor(ws_stats.stats.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_CHAINS)).to_i32()
+    } else {
+        0i32
+    }
+    opts.has_dominus_grasp = sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_DOMINUS)
+    opts.quality_extra_chains = sup_meta.quality_extra_chains
+    apply_lineage_options(mut opts, world, state, sk_spec, ws, ws_stats, sup_meta.lineage, is_boss, sup_meta.cannot_ignite)
     opts
 }
 
@@ -7150,15 +7162,19 @@ priv fn eval_step_with_ctx(
     } else {
         0.0
     }
-    // Rakiata's Flow (1.0.0 rework): empowered hits only; Intimidate and Infernal Cry empower melee attacks.
+    // Rakiata's Flow (1.0.0 rework): empowered Attacks or Spells.
     dyn_st.is_empowered = !ctx.is_herald_primary
         && ((ctx.tpl.is_attack && ctx.tpl.is_melee && (st.util.empowered_left > 0i32 || st.util.intimidate_sw_left > 0i32))
-            || (ctx.tpl.is_attack && st.util.wc_chaos_empowered_left > 0i32))
+            || (ctx.tpl.is_attack && st.util.wc_chaos_empowered_left > 0i32)
+            || (ctx.tpl.is_spell && st.util.boosts.ancestral(t)))
     // Audit A #13: Resolved Berserk Rage effect from gem level & quality (never hardcoded 1.30).
     dyn_st.rage_effect_mult = rage_effect(ctx)
     dyn_st.boosts_known = true
     dyn_st.vampiric_boost = st.util.boosts.vampiric(t)
     dyn_st.ancestral_boost = st.util.boosts.ancestral(t)
+        || (ctx.tpl.has_ngamahu && st.endurance_charges > 0i32 && t < st.endurance_until - 1e-9)
+    dyn_st.bhatair_buff_active = t < st.bhatair_until - 1e-9
+    dyn_st.bhatair_rage_snapshot = st.bhatair_rage_snapshot
     dyn_st.frenzy_charges = st.frenzy
     if ctx.has_charge_reg && st.power_charges > 0i32 && t < st.power_until {
         dyn_st.grim_crit_inc = dyn_st.grim_crit_inc + ctx.charge_reg_crit_pct
@@ -8854,6 +8870,10 @@ priv fn run_template_timeline_impl(
     }
     base_dyn.self_low_life = false
     let base_hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_eff, base_dyn)
+    // Arbiter's Ignition (Elemental Archon, Keywords.txt:5244-5278): Spells have 100% more Flammability Magnitude.
+    if tpl_eff.arbiter_archon_active {
+        sess_cfg.ail_cfg.ignite_chance_mult = sess_cfg.ail_cfg.ignite_chance_mult * 2.0
+    }
     let is_herald_primary: bool = sebbuild.poe_types.norm_key(eq_skill.role) == "herald" || sk_low.starts_with("herald of ")
     let has_shadow_assault: bool = sk_low == "shadow assault"
     let has_worldcutter: bool = sk_low == "worldcutter"
@@ -8931,6 +8951,7 @@ priv fn run_template_timeline_impl(
         | (if tpl.has_open_wound { sebbuild.poe_sim_timeline.HIT_FLAG_OPEN_WOUND } else { 0u32 })
         | (if rflags.has_sword_equipped { sebbuild.poe_sim_timeline.HIT_FLAG_SWORD_EQUIPPED } else { 0u32 })
         | (if rflags.has_dagger_equipped { sebbuild.poe_sim_timeline.HIT_FLAG_DAGGER_EQUIPPED } else { 0u32 })
+        | (if tpl_eff.has_bhatair { sebbuild.poe_sim_timeline.HIT_FLAG_HAS_BHATAIR } else { 0u32 })
         | (if leech_chaos_tl { sebbuild.poe_sim_timeline.HIT_FLAG_SAP_NIGHTMARES } else { 0u32 })
 
     let ele_mask = sup_meta.skill_ele_mask
@@ -9153,7 +9174,7 @@ priv fn run_template_timeline_impl(
         eff_gem_lv: eff_gem_lv,
         gem_min_lv: 1i32,
         extra_projectiles: if tpl.is_projectile { sup_meta.extra_projectiles } else { 0i32 },
-        extra_chains: if tpl.is_projectile { sup_meta.extra_chains } else { 0i32 },
+        extra_chains: tpl_eff.extra_chains,
         projectiles_fork: tpl.is_projectile && sup_meta.projectiles_fork,
         fork_dmg_mult: sup_meta.fork_dmg_mult,
         pierce_chance_pct: if tpl.is_projectile { sup_meta.pierce_chance_pct } else { 0.0 },
@@ -9166,8 +9187,10 @@ priv fn run_template_timeline_impl(
         eff_shock_val: sess_cfg.ail_cfg.shock_val,
         // Keep support chance on the linked hit. Herald and utility hits
         // in this session only inherit the character's global modifiers.
-        shock_chance_mult: sup_meta.more_shock_chance_mult,
-        more_freeze_buildup: sup_meta.more_freeze_buildup,
+        // Elemental Archon (Arbiter's Ignition, Keywords.txt:5244-5278):
+        // Hits with Spells cause 100% more Freeze Buildup and 100% more Shock chance.
+        shock_chance_mult: sup_meta.more_shock_chance_mult * (if tpl_eff.arbiter_archon_active { 2.0 } else { 1.0 }),
+        more_freeze_buildup: sup_meta.more_freeze_buildup * (if tpl_eff.arbiter_archon_active { 2.0 } else { 1.0 }),
         more_ignite_mag: tpl_eff.extra_more_ignite_mag
             * std.f64.max(0.0, 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_MAG_INC) + damaging_ailment_inc(ws_stats.stats).0) / 100.0),
         more_ailment_mag: if sup_meta.more_damaging_ailment_mag_mult != 1.0 && sup_meta.more_ailment_mag == 1.0 {
@@ -9634,6 +9657,7 @@ priv fn run_template_timeline_impl(
         primary_zerphi_glory_req: sup_meta.zerphi_glory_req,
         primary_req_stationary_s: sup_meta.req_stationary_s,
         primary_overabundance_self_curse: sup_meta.overabundance_self_curse,
+        primary_ngamahu: tpl_eff.has_ngamahu,
         is_infernal_step: sk_low == "infernal step",
         infernal_step_self_fire_per_flame: if sk_low == "infernal step" { 400.0 } else { 0.0 },
         infernal_step_more_per_flame: if sk_low == "infernal step" {
@@ -11009,6 +11033,40 @@ priv fn populate_utility_own_hits(
     rf
 }
 
+priv fn apply_ws_defense_lineage_gates(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    spirit: sebbuild.poe_sim_defense.SpiritLedger,
+    mut ex: sebbuild.poe_sim_defense.DefenseExtras,
+) {
+    let spirit_ok = spirit.total_reserved <= spirit.total_capacity
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+        let has_seraph = false
+        let has_mountain = false
+        for sn in sk.supports.view_of() {
+            if sn == "Seraph's Heart" { has_seraph = true }
+            if sn == "Styrn's Mountain" { has_mountain = true }
+        }
+        if !has_seraph && !has_mountain { continue }
+        if sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) is .Some(id) {
+            let spec = world.gems.skills[id.to_u64()]
+            // Seraph's Heart (supports_1.0.1.json): Persistent Buff active and within Spirit capacity.
+            if has_seraph && spirit_ok
+                && has_skill_type_tag(world, spec, "Persistent")
+                && has_skill_type_tag(world, spec, "Buff")
+            {
+                ex.has_seraphs_heart = true
+            }
+            // Styrn's Mountain (supports_1.0.1.json 1.0.0): ActiveBlock skill grants 25% more Heavy Stun Threshold.
+            if has_mountain && has_skill_type_tag(world, spec, "ActiveBlock") {
+                ex.has_styrns_mountain = true
+            }
+        }
+    }
+}
+
 priv fn build_defense_extras(
     state: sebbuild.poe_types.BuildState,
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
@@ -11164,7 +11222,7 @@ priv fn build_defense_extras_for_ws(
         if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
         for sn in sk.supports.view_of() {
             if sn == "Atziri's Allure" { ex.has_atziri_allure = true }
-            if sn == "Seraph's Heart" { ex.has_seraphs_heart = true }
+            // Note: Seraph's Heart is gated strictly in `apply_ws_defense_lineage_gates` (Persistent+Buff + Spirit legal).
             if !bare_pob && sn == "Arbiter's Reach" {
                 ex.guard_amount = ex.guard_amount + sebbuild.poe_sim_timeline.arbiter_reach_guard(ws_stats.max_life)
             }
@@ -15428,6 +15486,10 @@ priv fn evaluate_ordered_windows(
     let ex2_bare = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, tl_flags_ws2, true, true)
     let ex1_cbt = build_defense_extras_for_ws(eff_state_ws1, 1u8, ws1_stats, flags_ws1, tl_flags_ws1, false, false)
     let ex2_cbt = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, tl_flags_ws2, true, false)
+    apply_ws_defense_lineage_gates(world, eff_state_ws1, 1u8, spirit_ws1, mut ex1_bare)
+    apply_ws_defense_lineage_gates(world, eff_state_ws2, 2u8, spirit_ws2, mut ex2_bare)
+    apply_ws_defense_lineage_gates(world, eff_state_ws1, 1u8, spirit_ws1, mut ex1_cbt)
+    apply_ws_defense_lineage_gates(world, eff_state_ws2, 2u8, spirit_ws2, mut ex2_cbt)
     // Ghost_Dance.txt:13-24,187-191 and Wind_Dancer.txt:20-25.
     // No time spent in this set means no shroud losses or staged buffs.
     // Keep the static defences and equipment requirements of both sets.
@@ -15627,6 +15689,7 @@ priv fn evaluate_ordered_windows(
     if tl_flags_ws2.has_tangmazu { append_companions(world, state, 2u8, ws2_stats, ex2_cbt, mut companions) }
     if need_ws3_ev && tl_flags_ws3.has_tangmazu {
         let ex3 = build_defense_extras_for_ws(eff_state_ws3, 3u8, ws3_stats, flags_ws3, tl_flags_ws3, true, false)
+        apply_ws_defense_lineage_gates(world, eff_state_ws3, 3u8, spirit_ws1, mut ex3)
         append_companions(world, state, 3u8, ws3_stats, ex3, mut companions)
     }
 

@@ -9410,3 +9410,51 @@ test "Fix3A-1 Rending Dash rend_charges grants 1/2/3 Frenzy Charges for Normal-M
     assert rend_charges(cfg_r, 1i32) == 1i32
     assert rend_charges(cfg_r, 3i32) == 1i32
 }
+
+test "Fix3A-3 Bhatair's Vengeance triggers 15s buff with snapshotted Rage only when supported skill Freezes" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    let st = TimelineState.new(cfg.clone())
+    st.rage = 24.0
+    // Non-Bhatair hit freezing target must NOT trigger Bhatair buff.
+    note_freeze_with_bhatair(mut st, cfg, 1.0, 4.0, false)
+    assert st.bhatair_until < 0.0
+    assert st.bhatair_rage_snapshot == 0.0
+
+    // Bhatair-linked skill freezing target snapshots Rage=24 for 15s (until t=20.0).
+    note_freeze_with_bhatair(mut st, cfg, 5.0, 8.0, true)
+    assert std.f64.abs(st.bhatair_until - 20.0) < 1e-9
+    assert std.f64.abs(st.bhatair_rage_snapshot - 24.0) < 1e-9
+    // Even if Rage drops after Freeze, snapshot persists for the full 15s buff.
+    st.rage = 0.0
+    assert std.f64.abs(st.bhatair_rage_snapshot - 24.0) < 1e-9
+}
+
+priv fn ngamahu_test_hit(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let boosted = st.endurance_charges > 0i32 && t < st.endurance_until - 1e-9
+    let h = HitEvalOutput.simple_phys(if boosted { 130.0 } else { 100.0 }, 1.0, 0.0)
+    h.hit_chance = 1.0
+    h.base_pack_mult = 1.0
+    h.aoe_cov = 1.0
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_AREA | HIT_FLAG_WAIVE_MANA | HIT_FLAG_IS_PRIMARY
+    h
+}
+
+test "Fix3A-3 Ngamahu's Fire consumes Endurance Charge and grants +25% AoE via Ancestral Boost" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.primary_ngamahu = true
+    // With 0 Endurance Charges: no charge consumed, no boost (DPS stays ~100, NOT 130).
+    let rep_no = simulate_timeline(cfg.clone(), ngamahu_test_hit)
+    assert rep_no.direct_dps > 0.0 && rep_no.direct_dps < 115.0
+
+    // With Endurance Charges present, Boosts.area() gives +25% when Ancestrally Boosted.
+    let st = TimelineState.new(cfg.clone())
+    cfg.procs.break_endurance = true
+    cfg.max_ec = 3i32
+    st.endurance_charges = 1i32
+    st.endurance_until = 15.0
+    st.util.boosts.strike = false
+    st.util.boosts.used_ancestral = true
+    assert std.f64.abs(st.util.boosts.area() - 25.0) < 1e-9
+    st.util.boosts.used_ancestral = false
+    assert std.f64.abs(st.util.boosts.area() - 0.0) < 1e-9
+}

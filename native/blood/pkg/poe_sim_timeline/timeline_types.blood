@@ -87,6 +87,7 @@ pub const HIT_FLAG_DAGGER_EQUIPPED: u32 = 1u32 << 22u32
 pub const HIT_FLAG_HAS_EONYRS: u32 = 1u32 << 23u32
 pub const HIT_FLAG_OISINS_OATH: u32 = 1u32 << 24u32
 pub const HIT_FLAG_SAP_NIGHTMARES: u32 = 1u32 << 25u32
+pub const HIT_FLAG_HAS_BHATAIR: u32 = 1u32 << 26u32
 pub const HIT_FLAG_IS_PRIMARY: u32 = 1u32 << 27u32
 pub const HIT_FLAG_NO_DOT: u32 = 1u32 << 28u32
 pub const HIT_FLAG_CAN_PIN: u32 = 1u32 << 29u32
@@ -1606,6 +1607,8 @@ pub struct TimelineConfig {
     pub primary_zerphi_glory_req: f64 = 0.0,
     pub primary_req_stationary_s: f64 = 0.0,
     pub primary_overabundance_self_curse: bool = false,
+    // Ngamahu's Fire: Supported Fire Spells consume an Endurance Charge to become Ancestrally Boosted.
+    pub primary_ngamahu: bool = false,
     pub is_infernal_step: bool = false,
     pub infernal_step_self_fire_per_flame: f64 = 0.0,
     pub infernal_step_more_per_flame: f64 = 0.15,
@@ -2099,6 +2102,9 @@ pub struct TimelineState {
     pub jolt_expire_t: f64 = -1.0,
     pub jolt_pct_per_stack: f64 = 0.0,
     pub jolt_stacks_carried: i32 = 0i32,
+    // Bhatair's Vengeance 15s buff triggered when the supported skill Freezes a target.
+    pub bhatair_until: f64 = -1.0,
+    pub bhatair_rage_snapshot: f64 = 0.0,
 }
 
 // Darkness.txt:102–107 and https://poe2db.tw/us/Darkness. Gains take

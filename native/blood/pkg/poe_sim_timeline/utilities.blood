@@ -278,9 +278,18 @@ pub fn record_crit_prob_event(
 // Keywords.txt:274-280: a Freeze can be Consumed once, twice on a Rare enemy and three
 // times on a Unique one.
 fn note_freeze(mut st: TimelineState, cfg: TimelineConfig, t: f64, until: f64) {
+    note_freeze_with_bhatair(mut st, cfg, t, until, false)
+}
+
+fn note_freeze_with_bhatair(mut st: TimelineState, cfg: TimelineConfig, t: f64, until: f64, has_bhatair: bool) {
     if until > std.f64.max(t, st.enemy_frozen_until) + 1e-9 {
         st.immobilised(t)
         st.freezes_left = if st.scenario.is_boss() { 3.0 } else if pack_power(cfg, st.packs_killed) == 5.0 { 2.0 } else { 1.0 }
+        if has_bhatair {
+            // Bhatair's Vengeance (supports_1.0.1.json): 15s buff, Rage snapshotted at Freeze time.
+            st.bhatair_until = t + 15.0
+            st.bhatair_rage_snapshot = st.rage
+        }
     }
     st.enemy_frozen_until = until
 }

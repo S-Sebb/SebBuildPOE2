@@ -2,7 +2,7 @@ namespace sebbuild.poe_sim
 
 // Quality that changes the supported skill's own hits. It joins the support
 // effects, so increases add up and "more" multiplies like any other link.
-priv fn fold_gem_quality(world: WorldContext, spec: sebbuild.poe_types.SkillSpec, quality: f64, is_proj: bool, mut meta: SupportFoldMeta) -> Vec<sebbuild.poe_types.StatDelta> {
+priv fn fold_gem_quality(world: WorldContext, spec: sebbuild.poe_types.SkillSpec, quality: f64, is_proj: bool, has_chains: bool, mut meta: SupportFoldMeta) -> Vec<sebbuild.poe_types.StatDelta> {
     let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
     if quality <= 0.0 || spec.id.to_u64() >= world.gems.skill_quality.len() { return deltas }
     for q in world.gems.skill_quality[spec.id.to_u64()] {
@@ -11,7 +11,11 @@ priv fn fold_gem_quality(world: WorldContext, spec: sebbuild.poe_types.SkillSpec
             .ExtraChaos => deltas.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EXTRA_CHAOS, val: v }),
             .ShockMagnitude => deltas.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SHOCK_MAG_INC, val: v }),
             .AttackSpeed => { meta.extra_inc_as = meta.extra_inc_as + v / 100.0 },
-            .Chains => if is_proj { meta.extra_chains = meta.extra_chains + std.f64.floor(v + 0.000001).to_i32() },
+            .Chains => if is_proj || has_chains {
+                let c = std.f64.floor(v + 0.000001).to_i32()
+                meta.extra_chains = meta.extra_chains + c
+                meta.quality_extra_chains = meta.quality_extra_chains + c
+            },
             .Projectiles => if is_proj { meta.extra_projectiles = meta.extra_projectiles + std.f64.floor(v + 0.000001).to_i32() },
             .MoreArea => { meta.more_aoe = meta.more_aoe * (1.0 + v / 100.0) },
             .IncreasedArea => { meta.inc_aoe = meta.inc_aoe + v },
