@@ -2196,12 +2196,9 @@ pub struct SupportFoldMeta {
     // Wave 2A W2-L2 lineage/shared support metadata.
     pub ward_cost_flat: f64 = 0.0,
     pub ward_cost_pct_max_ward: f64 = 0.0,
-    pub added_phys_pct_ward_cost: f64 = 0.0,
     pub added_cold_pct_ward_cost: f64 = 0.0,
     pub phys_can_freeze: bool = false,
     pub empower_extra_skills: i32 = 0i32,
-    pub extra_fissures: i32 = 0i32,
-    pub extra_crossbow_bolts: i32 = 0i32,
     pub load_bolt_on_kill_pct: f64 = 0.0,
     pub curse_zone: bool = false,
 }

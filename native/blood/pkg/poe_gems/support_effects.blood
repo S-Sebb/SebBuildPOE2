@@ -277,7 +277,6 @@ pub struct SupportMechParams {
     pub ammo_preserve_chance_pct: f64 = 0.0,
     // Wave 2A W2-L2 generic support mechanic fields (shared across lineage & standard supports).
     pub ward_cost_pct_max_ward: f64 = 0.0,
-    pub added_phys_pct_ward_cost: f64 = 0.0,
     pub added_cold_pct_ward_cost: f64 = 0.0,
     pub phys_can_freeze: bool = false,
     pub empower_extra_skills: i32 = 0i32,
