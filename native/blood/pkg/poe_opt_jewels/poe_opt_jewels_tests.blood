@@ -240,10 +240,10 @@ test "build_time_lost_candidates validates mechanics, effect caps, and campaign 
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let st = make_base_state([26725i32], .None)
 
-    let camp = build_time_lost_candidates(st, 26725i32, .Campaign, 0.5, true, false, g, .None, .None)
+    let camp = build_time_lost_candidates(st, 26725i32, .Campaign, 0.5, true, std.Map.new<str, f64>(), std.Map.new<i32, f64>(), g, .None, .None)
     assert camp.len() == 0u64
 
-    let late_fast = build_time_lost_candidates(st, 26725i32, .Late, 0.65, false, false, g, .None, .None)
+    let late_fast = build_time_lost_candidates(st, 26725i32, .Late, 0.65, false, std.Map.new<str, f64>(), std.Map.new<i32, f64>(), g, .None, .None)
     assert late_fast.len() > 0u64
     assert late_fast.len() <= 6u64
     for jw in late_fast {
@@ -257,7 +257,7 @@ test "build_time_lost_candidates validates mechanics, effect caps, and campaign 
         }
     }
 
-    let chase_full = build_time_lost_candidates(st, 26725i32, .Chase, 0.75, true, true, g, .None, .None)
+    let chase_full = build_time_lost_candidates(st, 26725i32, .Chase, 0.75, true, std.Map.new<str, f64>(), std.Map.new<i32, f64>(), g, .None, .None)
     assert chase_full.len() > late_fast.len()
     assert chase_full.len() <= 18u64
     let saw_22 = false
@@ -329,7 +329,7 @@ test "build_unique_jewel_candidates enforces Limit-1, Historic exclusion, and So
         st, 26725i32, .Late, 0.65, used, true,
         g, bundle.csr, bundle.raw_id_to_idx, root_raw,
         .Some(td.clone()), .None, mut cache, weights, 120i32, .None,
-        false, std.Set.new<i32>(), ev,
+        std.Map.new<str, f64>(), std.Set.new<i32>(), ev,
     )
     assert batch.jewels.len() > 0u64
     let wells = std.Set.new<str>()
@@ -365,7 +365,7 @@ test "build_unique_jewel_candidates enforces Limit-1, Historic exclusion, and So
         st, 26725i32, .Late, 0.65, used_h, false,
         g, bundle.csr, bundle.raw_id_to_idx, root_raw,
         .Some(td.clone()), .None, mut cache, weights, 120i32, .None,
-        false, std.Set.new<i32>(), ev,
+        std.Map.new<str, f64>(), std.Set.new<i32>(), ev,
     )
     for jw in batch2.jewels {
         let fam = jw.family()
@@ -1078,7 +1078,7 @@ test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribu
         st_high, 26725i32, .Chase, 0.75, used, true,
         g, bundle.csr, bundle.raw_id_to_idx, root_raw,
         .Some(td.clone()), .None, mut cache, weights, 200i32, .None,
-        false, std.Set.new<i32>(), ev,
+        std.Map.new<str, f64>(), std.Set.new<i32>(), ev,
     )
     let saw_ks_chase_high = false
     for jw in b_chase_high.jewels {
@@ -1099,7 +1099,7 @@ test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribu
         st_high, 26725i32, .Late, 0.75, used, true,
         g, bundle.csr, bundle.raw_id_to_idx, root_raw,
         .Some(td.clone()), .None, mut cache, weights, 200i32, .None,
-        false, std.Set.new<i32>(), ev,
+        std.Map.new<str, f64>(), std.Set.new<i32>(), ev,
     )
     for jw in b_late_high.jewels {
         match jw {
@@ -1115,7 +1115,7 @@ test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribu
         st_low, 26725i32, .Chase, 0.75, used, true,
         g, bundle.csr, bundle.raw_id_to_idx, root_raw,
         .Some(td.clone()), .None, mut cache, weights, 200i32, .None,
-        false, std.Set.new<i32>(), ev,
+        std.Map.new<str, f64>(), std.Set.new<i32>(), ev,
     )
     for jw in b_chase_low.jewels {
         match jw {
@@ -1189,7 +1189,7 @@ test "W9-08: TimeLost and GrandSpectrum JewelRecord keep mod_keys and mod_vals a
 
     // Also verify all generated TimeLost candidates keep mod_keys and mod_vals aligned.
     let st = make_base_state([26725i32], .None)
-    let chase_tl = build_time_lost_candidates(st, 26725i32, .Chase, 0.75, true, true, g, .None, .None)
+    let chase_tl = build_time_lost_candidates(st, 26725i32, .Chase, 0.75, true, std.Map.new<str, f64>(), std.Map.new<i32, f64>(), g, .None, .None)
     assert chase_tl.len() > 0u64
     for jw in chase_tl {
         let rec = jewel_to_record(jw, g)
@@ -1409,7 +1409,7 @@ test "W17A-08: roll_value_in_range quantizes integer domains and preserves fract
 
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let st = make_base_state([26725i32], .None)
-    let late_tl = build_time_lost_candidates(st, 26725i32, .Late, 0.65, true, false, g, .None, .None)
+    let late_tl = build_time_lost_candidates(st, 26725i32, .Late, 0.65, true, std.Map.new<str, f64>(), std.Map.new<i32, f64>(), g, .None, .None)
     assert late_tl.len() > 0u64
     for jw in late_tl {
         match jw {
@@ -1575,7 +1575,7 @@ test "W20A-07: Time-Lost Emerald Evasive and of Alacrity round-trip mod_targets 
 
     // All generated Time-Lost candidates must round-trip cleanly with valid mechanics.
     let st = make_base_state([26725i32], .None)
-    let chase_tl = build_time_lost_candidates(st, 26725i32, .Chase, 0.75, true, true, g, .None, .None)
+    let chase_tl = build_time_lost_candidates(st, 26725i32, .Chase, 0.75, true, std.Map.new<str, f64>(), std.Map.new<i32, f64>(), g, .None, .None)
     assert chase_tl.len() > 0u64
     for jw in chase_tl {
         let jrec = jewel_to_record(jw, g)

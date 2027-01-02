@@ -200,57 +200,17 @@ priv fn build_rare_jewel_candidates_for_socket(
     max_mods: i32,
     roll_q: f64,
     is_full: bool,
-    has_ci: bool,
+    worth: std.Map<str, f64>,
     adorned: bool,
     ctx: JewelOptContext,
 ) -> Vec<sebbuild.poe_jewels.Jewel> {
     let out = Vec.new<sebbuild.poe_jewels.Jewel>()
     let seen = std.Set.new<str>()
 
-    let ruby_prefs: [str; 4] = ["inc_attack", "inc_melee", "inc_phys", "inc_ele"]
-    let ruby_suffs: [str; 4] = ["inc_crit_dmg", "rage_on_melee_hit", "inc_life_regen_rate", "max_fire_res"]
-    let emerald_prefs: [str; 4] = ["inc_attack", "inc_ele", "inc_evasion", "inc_proj"]
-    let emerald_suffs: [str; 4] = ["inc_as", "inc_crit_dmg", "inc_ms", "max_light_res"]
-    let sapphire_prefs: [str; 4] = ["inc_es", "inc_spell", "inc_cold", "inc_chaos"]
-    let sapphire_suffs: [str; 4] = ["cast_speed", "inc_crit_dmg", "mana_regen_pct", "max_cold_res"]
-
     let bases: [str; 3] = ["Ruby", "Emerald", "Sapphire"]
     for bi in 0u64..3u64 {
         let bt = bases[bi].clone()
-        let p_list = if bt == "Ruby" { ruby_prefs } else if bt == "Emerald" { emerald_prefs } else { sapphire_prefs }
-        let s_list = if bt == "Ruby" { ruby_suffs } else if bt == "Emerald" { emerald_suffs } else { sapphire_suffs }
-
-        let p_mods = Vec.new<sebbuild.poe_jewels.RareJewelMod>()
-        let s_mods = Vec.new<sebbuild.poe_jewels.RareJewelMod>()
-        for i in 0u64..4u64 {
-            let pk = p_list[i].clone()
-            match sebbuild.poe_jewels.standard_rare_pool_spec(bt, pk) {
-                .Some(sp) => {
-                    p_mods.push(sebbuild.poe_jewels.RareJewelMod {
-                        affix_type: "prefix",
-                        stat_key: pk.clone(),
-                        value: roll_value_in_range(sp.min_val, sp.max_val, roll_q),
-                        roll_quality: roll_q,
-                    })
-                }
-                .None => {}
-            }
-            let sk = s_list[i].clone()
-            if has_ci && sebbuild.poe_tree_data.contains_sub(sk, "life") {
-                continue
-            }
-            match sebbuild.poe_jewels.standard_rare_pool_spec(bt, sk) {
-                .Some(sp) => {
-                    s_mods.push(sebbuild.poe_jewels.RareJewelMod {
-                        affix_type: "suffix",
-                        stat_key: sk.clone(),
-                        value: roll_value_in_range(sp.min_val, sp.max_val, roll_q),
-                        roll_quality: roll_q,
-                    })
-                }
-                .None => {}
-            }
-        }
+        let (p_mods, s_mods) = ranked_rare_mods(bt, roll_q, worth)
 
         // Always emit a cheap 1-mod jewel so tight whole-build budgets stay feasible!
         if p_mods.len() > 0u64 {
@@ -312,10 +272,20 @@ priv fn build_rare_jewel_candidates_for_socket(
                 out.push(j3)
             }
         }
-        // Include non-speed alternatives: a faster attack/cast can cross the
-        // mana sustainability boundary, invalidating every speed-first roll.
-        if is_full && max_mods >= 2i32 && bt != "Ruby" {
-            if non_speed_rare(socket_nid, bt == "Sapphire", max_mods, roll_q) is .Some(alt) {
+        // The second suffix too: a faster attack can cross the mana sustainability boundary
+        // that one modifier on its own does not reach.
+        if is_full && max_mods >= 2i32 && p_mods.len() >= 2u64 && s_mods.len() >= 2u64 {
+            let sets = Vec.new<Vec<sebbuild.poe_jewels.RareJewelMod>>()
+            if max_mods == 2i32 {
+                sets.push([p_mods[0].clone(), s_mods[1].clone()])
+            } else {
+                sets.push([p_mods[0].clone(), p_mods[1].clone(), s_mods[1].clone()])
+                sets.push([p_mods[0].clone(), s_mods[0].clone(), s_mods[1].clone()])
+            }
+            for mods in sets {
+                let alt: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                    base_type: bt.clone(), socket_nid: socket_nid, mods: mods.clone(),
+                })
                 let key = jewel_key(alt)
                 if !seen.contains(key) && validate_candidate_loadout(base_state, alt, socket_nid, [], ctx) {
                     seen.insert(key)
@@ -537,13 +507,12 @@ priv fn score_candidates_for_socket(
     is_full: bool,
     ctx: JewelOptContext,
     node_weights: std.Map<i32, f64>,
+    worth: std.Map<str, f64>,
     mut seed_cache: TimelessSeedCache,
     mut eval_count: u64,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
 ) -> Vec<ScoredSocketCand> {
     let base_val = eval_build_score(base_res_s, ctx.stage)
-    let mana_tight_j = state_mana_is_tight(base_res_s)
-    let has_ci_j = is_state_has_ci(base_st_s)
     let seen = std.Set.new<str>()
     let out = Vec.new<ScoredSocketCand>()
 
@@ -591,13 +560,13 @@ priv fn score_candidates_for_socket(
         ctx.geom, ctx.csr, ctx.raw_to_idx, ctx.root_raw,
         ctx.td_opt, ctx.affinities_opt, mut seed_cache, node_weights,
         ctx.eff_passive_budget, ctx.stage.max_respec_from_prev,
-        mana_tight_j, ctx.dead_nodes, ctx.market_evidence,
+        worth, ctx.dead_nodes, ctx.market_evidence,
     )
     let adorned = used_fams.contains("the_adorned") || for jewel in u_batch.jewels {
         if jewel.family() == "the_adorned" { break true }
     } else { false }
     // 2. Standard Rare jewel candidates (including cheap 1-mod for tight budgets).
-    let rare_cands = build_rare_jewel_candidates_for_socket(base_st_s, socket_nid, max_mods, roll_q, is_full, has_ci_j, adorned, ctx)
+    let rare_cands = build_rare_jewel_candidates_for_socket(base_st_s, socket_nid, max_mods, roll_q, is_full, worth, adorned, ctx)
     for rjw in rare_cands {
         let kk = "${jewel_key(rjw)}|disc="
         if !seen.insert(kk) { continue }
@@ -756,35 +725,24 @@ priv fn non_speed_rare(
     }))
 }
 
+// One modifier, the one worth most on any base.
 priv fn make_placeholder_jewel(
-    stage: sebbuild.poe_types.StageSpec,
-    socket_nid: i32,
-    state: sebbuild.poe_types.BuildState,
-) -> Option<sebbuild.poe_jewels.Jewel> {
-    let jb = jewel_budget_for_stage(stage, true)
-    let ctx_low = build_context_text(state)
-    let bt = if sebbuild.poe_tree_data.contains_sub(ctx_low, "sword")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "mace")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "axe")
-    {
-        "Ruby"
-    } else {
-        "Emerald"
+    stage: sebbuild.poe_types.StageSpec, socket_nid: i32, worth: std.Map<str, f64>,
+) -> sebbuild.poe_jewels.Jewel {
+    let (_, q) = jewel_budget_for_stage(stage, true)
+    let best_w = -1.0
+    let best = sebbuild.poe_jewels.StandardRareJewel { base_type: "Ruby", socket_nid: socket_nid, mods: [] }
+    for base in ["Ruby", "Emerald", "Sapphire"] {
+        let (pre, suf) = ranked_rare_mods(base, q, worth)
+        for m in [pre[0].clone(), suf[0].clone()] {
+            let w = worth_of(worth, m.stat_key, m.value)
+            if w > best_w {
+                best_w = w
+                best = sebbuild.poe_jewels.StandardRareJewel { base_type: base.clone(), socket_nid: socket_nid, mods: [m.clone()] }
+            }
+        }
     }
-    let pk = if bt == "Ruby" { "inc_attack" } else { "inc_evasion" }
-    match sebbuild.poe_jewels.standard_rare_pool_spec(bt, pk) {
-        .Some(sp) => .Some(.StandardRare(sebbuild.poe_jewels.StandardRareJewel {
-            base_type: bt,
-            socket_nid: socket_nid,
-            mods: [sebbuild.poe_jewels.RareJewelMod {
-                affix_type: sp.affix_type.clone(),
-                stat_key: pk,
-                value: roll_value_in_range(sp.min_val, sp.max_val, jb.1),
-                roll_quality: jb.1,
-            }],
-        })),
-        .None => .None,
-    }
+    .StandardRare(best)
 }
 
 // ---------------------------------------------------------------------------
@@ -870,6 +828,8 @@ pub fn optimize_jewels(
         }
     }
 
+    let worth = measure_stat_worth(cur_st, cur_res, ctx.stage, mut stats.eval_count, eval_fn)
+
     // Shared TimelessSeedCache across joint -> sequential fallback (W21 perf fix!).
     let seed_cache = TimelessSeedCache.new()
 
@@ -889,7 +849,7 @@ pub fn optimize_jewels(
             let empty_used = std.Set.new<str>()
             let scored_s = score_candidates_for_socket(
                 cur_st, cur_res, orig_st.jewels.view_of(), sid, empty_used,
-                mm, rq, is_full, ctx, live_weights, mut seed_cache,
+                mm, rq, is_full, ctx, live_weights, worth, mut seed_cache,
                 mut stats.eval_count, eval_fn,
             )
             if scored_s.len() == 0u64 {
@@ -1196,7 +1156,7 @@ pub fn optimize_jewels(
             }
             let scored_sock = score_candidates_for_socket(
                 cur_st, cur_res, orig_st.jewels.view_of(), sid, used_fam,
-                mm, rq, is_full, ctx, live_weights, mut seed_cache,
+                mm, rq, is_full, ctx, live_weights, worth, mut seed_cache,
                 mut stats.eval_count, eval_fn,
             )
             if scored_sock.len() == 0u64 { continue }
@@ -1271,16 +1231,12 @@ pub fn optimize_jewels(
         let added_ph = false
         for sid in sockets {
             if !filled.contains(sid) {
-                match make_placeholder_jewel(ctx.stage, sid, cur_st) {
-                    .Some(ph) => {
-                        let ph_cost = estimate_single_jewel_cost(ph, ctx)
-                        if budget_ok(cur_ph_cost + ph_cost, jewel_cost_cap) {
-                            cur_st.jewels.push(jewel_to_record(ph, ctx.geom))
-                            cur_ph_cost = cur_ph_cost + ph_cost
-                            added_ph = true
-                        }
-                    }
-                    .None => {}
+                let ph = make_placeholder_jewel(ctx.stage, sid, worth)
+                let ph_cost = estimate_single_jewel_cost(ph, ctx)
+                if budget_ok(cur_ph_cost + ph_cost, jewel_cost_cap) {
+                    cur_st.jewels.push(jewel_to_record(ph, ctx.geom))
+                    cur_ph_cost = cur_ph_cost + ph_cost
+                    added_ph = true
                 }
             }
         }

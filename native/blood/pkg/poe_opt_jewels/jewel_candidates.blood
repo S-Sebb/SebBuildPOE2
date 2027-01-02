@@ -1061,35 +1061,6 @@ pub fn is_state_has_mom(st: sebbuild.poe_types.BuildState) -> bool {
     alloc.contains(sebbuild.poe_types.KS_MIND_OVER_MATTER)
 }
 
-pub fn build_has_minion_skills(st: sebbuild.poe_types.BuildState) -> bool {
-    for eq in st.skills {
-        if !eq.enabled { continue }
-        let low = sebbuild.poe_tree_data.to_lower_ascii(eq.name)
-        if sebbuild.poe_tree_data.contains_sub(low, "skeletal")
-            || sebbuild.poe_tree_data.contains_sub(low, "zombie")
-            || sebbuild.poe_tree_data.contains_sub(low, "spectre")
-            || sebbuild.poe_tree_data.contains_sub(low, "minion")
-            || sebbuild.poe_tree_data.contains_sub(low, "raging spirits")
-            || sebbuild.poe_tree_data.contains_sub(low, "wolf pack")
-            || sebbuild.poe_tree_data.contains_sub(low, "companion")
-            || sebbuild.poe_tree_data.contains_sub(low, "offering")
-        {
-            return true
-        }
-    }
-    false
-}
-
-pub fn state_mana_is_tight(res: sebbuild.poe_types.SimResult) -> bool {
-    if res.boss_oom_events > 0i32 || res.clear_oom_events > 0i32 {
-        return true
-    }
-    if res.boss_timeline.min_mana_pct < 25.0 || res.clear_timeline.min_mana_pct < 25.0 {
-        return true
-    }
-    false
-}
-
 pub fn soft_target_ehp_bonus(res: sebbuild.poe_types.SimResult, stage: sebbuild.poe_types.StageSpec) -> f64 {
     match stage.target_pob_ehp {
         .Some(tgt) => {
@@ -1143,23 +1114,6 @@ pub fn is_result_strictly_better(
         }
     }
     a.objective > b.objective + tol
-}
-
-pub fn build_context_text(st: sebbuild.poe_types.BuildState) -> str {
-    let out = "${sebbuild.poe_tree_data.to_lower_ascii(st.class_name)} ${sebbuild.poe_tree_data.to_lower_ascii(st.ascendancy)}"
-    for it in st.items {
-        if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 || it.slot == .Offhand1 || it.slot == .Offhand2 {
-            out = "${out} ${sebbuild.poe_tree_data.to_lower_ascii(it.base_name)} ${sebbuild.poe_tree_data.to_lower_ascii(it.name)}"
-        }
-    }
-    for eq in st.skills {
-        if !eq.enabled { continue }
-        out = "${out} ${sebbuild.poe_tree_data.to_lower_ascii(eq.name)}"
-        for sp in eq.supports {
-            out = "${out} ${sebbuild.poe_tree_data.to_lower_ascii(sp)}"
-        }
-    }
-    out
 }
 
 // ---------------------------------------------------------------------------
@@ -1290,73 +1244,34 @@ priv fn time_lost_pool_for_base(base_type: str, desecrated_only: bool) -> Vec<Ti
     out
 }
 
-pub fn time_lost_stat_rank(
-    stat_key: str,
-    target: str,
-    ctx_low: str,
-    mana_tight: bool,
-    has_minions: bool,
-) -> f64 {
-    let low = sebbuild.poe_tree_data.to_lower_ascii(stat_key)
-    if !has_minions && (sebbuild.poe_tree_data.contains_sub(low, "minion") || sebbuild.poe_tree_data.contains_sub(low, "companion")) {
-        return 0.05
+// What lies around a socket in one radius: how many allocated small and Notable passives
+// there are, and what those passives are worth.
+@derive(Copy)
+priv struct RadiusWorth {
+    small_n: f64,
+    notable_n: f64,
+    small_w: f64,
+    notable_w: f64,
+}
+
+priv fn radius_worth(
+    socket_nid: i32, radius: str, alloc: sebbuild.poe_types.BitSet88, asc_id: str,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry, node_weights: std.Map<i32, f64>,
+) -> RadiusWorth {
+    let out = RadiusWorth { small_n: 0.0, notable_n: 0.0, small_w: 0.0, notable_w: 0.0 }
+    let .Some(rad) = sebbuild.poe_jewels.CircleRadius.from_str(radius) else { return out }
+    let eb = sebbuild.poe_types.BitSet88.empty()
+    let inside = geom.nodes_in_circle_mask(socket_nid, rad, true, false, true, false, false, false, asc_id, eb, false, eb).and_with(alloc)
+    for nid in geom.mask_to_raw_ids(inside) {
+        let w = node_weights.lookup(nid) ?? 0.0
+        if geom.is_notable_passive(nid) { out.notable_n += 1.0; out.notable_w += w }
+        else if geom.is_small_passive(nid) { out.small_n += 1.0; out.small_w += w }
     }
-    let w: f64 = 0.0
-    if sebbuild.poe_tree_data.contains_sub(low, "attack") || sebbuild.poe_tree_data.contains_sub(low, "melee") || sebbuild.poe_tree_data.contains_sub(low, "phys") {
-        w = w + 4.0
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "spell") || sebbuild.poe_tree_data.contains_sub(low, "cast") {
-        w = w + if sebbuild.poe_tree_data.contains_sub(ctx_low, "spell") || sebbuild.poe_tree_data.contains_sub(ctx_low, "cast") { 3.0 } else { 0.8 }
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "crit") {
-        w = w + if sebbuild.poe_tree_data.contains_sub(ctx_low, "crit") || sebbuild.poe_tree_data.contains_sub(ctx_low, "dagger") || sebbuild.poe_tree_data.contains_sub(ctx_low, "sword") { 3.2 } else { 1.2 }
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "inc_as") || sebbuild.poe_tree_data.contains_sub(low, "speed") {
-        w = w + 3.5
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "aoe") || sebbuild.poe_tree_data.contains_sub(low, "area") {
-        w = w + if sebbuild.poe_tree_data.contains_sub(ctx_low, "area") || sebbuild.poe_tree_data.contains_sub(ctx_low, "aoe") || sebbuild.poe_tree_data.contains_sub(ctx_low, "cyclone") { 2.8 } else { 1.2 }
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "proj") {
-        w = w + if sebbuild.poe_tree_data.contains_sub(ctx_low, "bow") || sebbuild.poe_tree_data.contains_sub(ctx_low, "crossbow") || sebbuild.poe_tree_data.contains_sub(ctx_low, "proj") { 2.4 } else { 0.2 }
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "light") || sebbuild.poe_tree_data.contains_sub(low, "cold") || sebbuild.poe_tree_data.contains_sub(low, "fire") || sebbuild.poe_tree_data.contains_sub(low, "chaos") || sebbuild.poe_tree_data.contains_sub(low, "ele") {
-        w = w + 2.8
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "es") || sebbuild.poe_tree_data.contains_sub(low, "energy_shield") {
-        w = w + if sebbuild.poe_tree_data.contains_sub(ctx_low, "es") || sebbuild.poe_tree_data.contains_sub(ctx_low, "chaos inoculation") { 2.5 } else { 1.1 }
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "evasion") {
-        w = w + 1.5
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "armour") {
-        w = w + 1.4
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "life") {
-        w = w + 2.2
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "mana") || sebbuild.poe_tree_data.contains_sub(low, "cost_efficiency") {
-        w = w + if mana_tight { 4.2 } else { 2.0 }
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "rage") {
-        w = w + 1.8
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "res") {
-        w = w + 1.8
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "ms") || sebbuild.poe_tree_data.contains_sub(low, "move") {
-        w = w + 2.0
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "ailment") || sebbuild.poe_tree_data.contains_sub(low, "ignite") || sebbuild.poe_tree_data.contains_sub(low, "bleed") || sebbuild.poe_tree_data.contains_sub(low, "shock") {
-        w = w + 2.4
-    }
-    if sebbuild.poe_tree_data.contains_sub(low, "block") {
-        w = w + if sebbuild.poe_tree_data.contains_sub(ctx_low, "shield") || sebbuild.poe_tree_data.contains_sub(ctx_low, "buckler") { 1.2 } else { 0.4 }
-    }
-    if target == "notable" {
-        w = w * 1.15
-    }
-    w
+    out
+}
+
+priv fn row_worth(row: TimeLostSpecRow, around: RadiusWorth, worth: std.Map<str, f64>) -> f64 {
+    worth_of(worth, row.stat_key, row.max_val) * (if row.target == "small" { around.small_n } else { around.notable_n })
 }
 
 priv fn make_tl_grant(row: TimeLostSpecRow, rq: f64) -> sebbuild.poe_jewels.TimeLostGrant {
@@ -1370,30 +1285,17 @@ priv fn make_tl_grant(row: TimeLostSpecRow, rq: f64) -> sebbuild.poe_jewels.Time
     }
 }
 
-priv fn rank_tl_jewel(
-    j: sebbuild.poe_jewels.TimeLostJewel,
-    ctx_low: str,
-    mana_tight: bool,
-    has_minions: bool,
-) -> f64 {
-    let sc: f64 = 0.0
-    if j.small_effect_pct > 0.0 { sc = sc + 5.0 + j.small_effect_pct / 10.0 }
-    if j.notable_effect_pct > 0.0 { sc = sc + 5.0 + j.notable_effect_pct / 10.0 }
-    for g in j.small_grants {
-        sc = sc + time_lost_stat_rank(g.stat_key, g.target, ctx_low, mana_tight, has_minions) * 0.8
+priv fn rank_tl_jewel(j: sebbuild.poe_jewels.TimeLostJewel, around: RadiusWorth, worth: std.Map<str, f64>) -> f64 {
+    let small = 0.0
+    let notable = 0.0
+    for g in j.small_grants { small += worth_of(worth, g.stat_key, g.value) }
+    for g in j.notable_grants { notable += worth_of(worth, g.stat_key, g.value) }
+    if j.desecrated_mod is .Some(g) {
+        if g.target == "small" { small += worth_of(worth, g.stat_key, g.value) } else { notable += worth_of(worth, g.stat_key, g.value) }
     }
-    for g in j.notable_grants {
-        sc = sc + time_lost_stat_rank(g.stat_key, g.target, ctx_low, mana_tight, has_minions) * 1.6
-    }
-    match j.desecrated_mod {
-        .Some(dm) => {
-            sc = sc + time_lost_stat_rank(dm.stat_key, dm.target, ctx_low, mana_tight, has_minions) * 1.2
-        }
-        .None => {}
-    }
-    if j.base_type == "Diamond" { sc = sc * 1.08 }
-    if j.radius_tier == "large" { sc = sc * 0.95 }
-    sc
+    let se = j.small_effect_pct / 100.0
+    let ne = j.notable_effect_pct / 100.0
+    small * around.small_n * (1.0 + se) + notable * around.notable_n * (1.0 + ne) + se * around.small_w + ne * around.notable_w
 }
 
 // ---------------------------------------------------------------------------
@@ -1406,7 +1308,8 @@ pub fn build_time_lost_candidates(
     tier: sebbuild.poe_types.StageTier,
     roll_q: f64,
     is_full: bool,
-    mana_tight: bool,
+    worth: std.Map<str, f64>,
+    node_weights: std.Map<i32, f64>,
     geom: sebbuild.poe_jewels.PassiveTreeGeometry,
     td_opt: Option<sebbuild.poe_jewels.TimelessData>,
     affinities_opt: Option<std.Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>>,
@@ -1415,8 +1318,13 @@ pub fn build_time_lost_candidates(
     if tier == .Campaign {
         return out
     }
-    let has_minions = build_has_minion_skills(state)
-    let ctx_low = build_context_text(state)
+    let alloc = geom.raw_ids_to_mask(collect_all_alloc_raw_sorted_vec(state).view_of())
+    let radii: [str; 3] = ["small", "medium", "large"]
+    let around: [RadiusWorth; 3] = [
+        radius_worth(socket_nid, radii[0], alloc, state.ascendancy, geom, node_weights),
+        radius_worth(socket_nid, radii[1], alloc, state.ascendancy, geom, node_weights),
+        radius_worth(socket_nid, radii[2], alloc, state.ascendancy, geom, node_weights),
+    ]
     let cap = time_lost_effect_cap(tier)
     let seen = std.Set.new<str>()
     let ranked_out = Vec.new<(f64, sebbuild.poe_jewels.Jewel)>()
@@ -1435,7 +1343,7 @@ pub fn build_time_lost_candidates(
         let s_p = Vec.new<(f64, TimeLostSpecRow)>()
         let s_s = Vec.new<(f64, TimeLostSpecRow)>()
         for row in pool {
-            let rk = time_lost_stat_rank(row.stat_key, row.target, ctx_low, mana_tight, has_minions)
+            let rk = worth_of(worth, row.stat_key, row.max_val)
             if row.target == "notable" {
                 if row.affix_type == "prefix" { n_p.push((-rk, row.clone())) } else { n_s.push((-rk, row.clone())) }
             } else {
@@ -1449,7 +1357,7 @@ pub fn build_time_lost_candidates(
 
         let des_ranked = Vec.new<(f64, TimeLostSpecRow)>()
         for row in des_pool {
-            let rk = time_lost_stat_rank(row.stat_key, row.target, ctx_low, mana_tight, has_minions)
+            let rk = worth_of(worth, row.stat_key, row.max_val)
             des_ranked.push((-rk, row.clone()))
         }
         des_ranked.sort_by_key({ x => x.0 })
@@ -1497,7 +1405,7 @@ pub fn build_time_lost_candidates(
             let k_s = jewel_key(jw_s)
             if !seen.contains(k_s) && sebbuild.poe_jewels.validate_jewel_mechanics(jw_s, geom, td_opt, affinities_opt).len() == 0u64 {
                 seen.insert(k_s)
-                ranked_out.push((-rank_tl_jewel(cand_s, ctx_low, mana_tight, has_minions), jw_s))
+                ranked_out.push((-rank_tl_jewel(cand_s, around[0], worth), jw_s))
             }
 
             // Secondary prefix-only notable pair for full mode.
@@ -1523,7 +1431,7 @@ pub fn build_time_lost_candidates(
                 let k_s2 = jewel_key(jw_s2)
                 if !seen.contains(k_s2) && sebbuild.poe_jewels.validate_jewel_mechanics(jw_s2, geom, td_opt, affinities_opt).len() == 0u64 {
                     seen.insert(k_s2)
-                    ranked_out.push((-rank_tl_jewel(cand_s2, ctx_low, mana_tight, has_minions), jw_s2))
+                    ranked_out.push((-rank_tl_jewel(cand_s2, around[0], worth), jw_s2))
                 }
             }
         }
@@ -1539,20 +1447,17 @@ pub fn build_time_lost_candidates(
         let use_large = is_full && (tier == .Late || tier == .Chase)
         let n_radii: u64 = if use_large { 2u64 } else { 1u64 }
         for ri in 0u64..n_radii {
-            let rad = if ri == 0u64 { "medium" } else { "large" }
+            let rad = radii[ri + 1u64]
             for ei in 0u64..3u64 {
                 let ek = eff_kinds[ei]
                 let se: f64 = if ek == "both" || ek == "small" { cap } else { 0.0 }
                 let ne: f64 = if ek == "both" || ek == "notable" { cap } else { 0.0 }
-                let p_left = 1i32 // medium/large consumes 1 prefix
-                let s_left = 2i32 - (if se > 0.0 { 1i32 } else { 0i32 }) - (if ne > 0.0 { 1i32 } else { 0i32 })
-
-                let pick_opt: Option<TimeLostSpecRow> = if p_left >= 1i32 && n_p.len() > 0u64 {
-                    .Some(n_p[0].1.clone())
-                } else if s_left >= 1i32 && n_s.len() > 0u64 {
-                    .Some(n_s[0].1.clone())
-                } else if p_left >= 1i32 && s_p.len() > 0u64 {
+                // The radius takes one prefix. The other goes to the better of the two targets.
+                let pick_opt: Option<TimeLostSpecRow> = if s_p.len() > 0u64
+                    && (n_p.is_empty() || row_worth(s_p[0].1, around[ri + 1u64], worth) > row_worth(n_p[0].1, around[ri + 1u64], worth)) {
                     .Some(s_p[0].1.clone())
+                } else if n_p.len() > 0u64 {
+                    .Some(n_p[0].1.clone())
                 } else {
                     .None
                 }
@@ -1575,7 +1480,7 @@ pub fn build_time_lost_candidates(
                         let k_m = jewel_key(jw_m)
                         if !seen.contains(k_m) && sebbuild.poe_jewels.validate_jewel_mechanics(jw_m, geom, td_opt, affinities_opt).len() == 0u64 {
                             seen.insert(k_m)
-                            ranked_out.push((-rank_tl_jewel(cand_m, ctx_low, mana_tight, has_minions), jw_m))
+                            ranked_out.push((-rank_tl_jewel(cand_m, around[ri + 1u64], worth), jw_m))
                         }
 
                         // Optional desecrated mod in full mode if affix slot remains.
@@ -1599,7 +1504,7 @@ pub fn build_time_lost_candidates(
                                         let k_md = jewel_key(jw_md)
                                         if !seen.contains(k_md) && sebbuild.poe_jewels.validate_jewel_mechanics(jw_md, geom, td_opt, affinities_opt).len() == 0u64 {
                                             seen.insert(k_md)
-                                            ranked_out.push((-rank_tl_jewel(cand_md, ctx_low, mana_tight, has_minions), jw_md))
+                                            ranked_out.push((-rank_tl_jewel(cand_md, around[ri + 1u64], worth), jw_md))
                                         }
                                     }
                                 }
@@ -2109,9 +2014,7 @@ pub fn compute_live_jewel_node_weights(
     curve: Option<sebbuild.poe_types.EhpCurve>,
 ) -> std.Map<i32, f64> {
     let br = eval_fn(clone_build_state(state))
-    // Where the stage asks for EHP, its price follows the distance to the floor.
-    let w_pool: f64 = if curve is .Some(_) { 0.0 } else { 0.25 }
-    let w_ehp: f64 = match curve { .Some(c) => c.price(br.sim_ehp_min), .None => 0.10 }
+    let scale = worth_scale(br, curve)
     let max_stat_id: u64 = 0u64
     for i in 0u64..csr.stat_ids.len() {
         let id_u = csr.stat_ids[i].to_u64()
@@ -2155,33 +2058,7 @@ pub fn compute_live_jewel_node_weights(
     for sid_u in 0u64..tbl_len {
         if present[sid_u] == 0u8 { continue }
         let delta: f64 = if max_mag[sid_u] > 1.0 { max_mag[sid_u] } else { 10.0 }
-        let probe = clone_build_state(state)
-        let probe_rec = sebbuild.poe_types.JewelRecord {
-            kind: .StandardRare,
-            socket_nid: -999i32,
-            name: "__probe__",
-            base_name: "Emerald",
-            stats: [sebbuild.poe_types.StatDelta { id: sid_u.to_u16(), val: delta }],
-        }
-        probe.jewels.push(probe_rec)
-        let rp = eval_fn(probe)
-        if !rp.legal && br.legal { continue }
-
-        let d_boss = log_delta(rp.boss_dps, br.boss_dps)
-        let d_clear = log_delta(rp.clear_dps, br.clear_dps)
-        let d_exp = log_delta(rp.exp_clear_dps, br.exp_clear_dps)
-        let d_pool = log_delta(rp.effective_pool, br.effective_pool)
-        let d_ehp = log_delta(rp.sim_ehp_min, br.sim_ehp_min)
-        let d_mana: f64 = 0.01 * ((rp.boss_timeline.min_mana_pct - br.boss_timeline.min_mana_pct) + (rp.clear_timeline.min_mana_pct - br.clear_timeline.min_mana_pct))
-
-        let combined: f64 = (
-            UNIFIED_BOSS_WEIGHT * d_boss
-            + UNIFIED_CLEAR_WEIGHT * d_clear
-            + UNIFIED_EXPEDITION_CLEAR_WEIGHT * d_exp
-            + w_pool * d_pool
-            + w_ehp * d_ehp
-            + 0.30 * d_mana
-        ) / delta
+        let combined = probe_stat_worth(state, br, scale, sid_u.to_u16(), delta, eval_fn)
         if std.f64.abs(combined) > 1e-12 {
             jac[sid_u] = combined
             any_nonzero = true
@@ -2214,66 +2091,6 @@ pub fn compute_live_jewel_node_weights(
 // exclusion, Megalomaniac obtainability gating, FromNothing/CM disconnected
 // plans, and cached Timeless seed scanning.
 // ---------------------------------------------------------------------------
-
-priv fn build_timeless_weight_map(st: sebbuild.poe_types.BuildState) -> (std.Map<str, f64>, u64) {
-    let ctx_low = build_context_text(st)
-    let has_ci = is_state_has_ci(st)
-    let has_minions = build_has_minion_skills(st)
-    let has_spell = sebbuild.poe_tree_data.contains_sub(ctx_low, "spell")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "cast")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "comet")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "spark")
-    let has_melee = sebbuild.poe_tree_data.contains_sub(ctx_low, "sword")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "mace")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "dagger")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "melee")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "cyclone")
-    let has_proj = sebbuild.poe_tree_data.contains_sub(ctx_low, "bow")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "crossbow")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "arrow")
-    let has_attack = has_melee || has_proj || !has_spell
-    let uses_chaos = sebbuild.poe_tree_data.contains_sub(ctx_low, "chayula")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "chaos")
-        || sebbuild.poe_tree_data.contains_sub(ctx_low, "original sin")
-
-    let w = std.Map.new<str, f64>()
-    if has_attack { w.insert("inc_attack", 0.004) }
-    if has_melee { w.insert("inc_melee", 0.004) }
-    w.insert("inc_phys", 0.003)
-    w.insert("inc_chaos", if uses_chaos { 0.004 } else { 0.001 })
-    w.insert("inc_fire", 0.002)
-    w.insert("inc_cold", 0.002)
-    w.insert("inc_light", 0.002)
-    w.insert("inc_ele", 0.003)
-    w.insert("inc_crit", 0.004)
-    if has_attack { w.insert("inc_as", 0.006) }
-    if has_spell {
-        w.insert("inc_spell", 0.004)
-        w.insert("cast_speed", 0.006)
-        w.insert("spell_crit_chance_inc", 0.004)
-        w.insert("spell_crit_dmg_bonus", 0.004)
-    }
-    if has_proj { w.insert("proj_dmg_inc", 0.004) }
-    if has_minions { w.insert("minion_inc_dmg", 0.004) }
-    w.insert("max_fire_res", 0.08)
-    w.insert("max_cold_res", 0.08)
-    w.insert("max_light_res", 0.08)
-    w.insert("inc_es", if has_ci { 0.005 } else { 0.002 })
-    if !has_ci { w.insert("inc_life", 0.005) }
-    w.insert("inc_evasion", 0.002)
-    w.insert("inc_armour", 0.002)
-    w.insert("spirit_res_eff", 0.008)
-
-    let sig: u64 = 14695981039346656037u64
-    sig = fnv1a_mix_u64(sig, if has_ci { 1u64 } else { 0u64 })
-    sig = fnv1a_mix_u64(sig, if has_attack { 2u64 } else { 0u64 })
-    sig = fnv1a_mix_u64(sig, if has_melee { 4u64 } else { 0u64 })
-    sig = fnv1a_mix_u64(sig, if has_spell { 8u64 } else { 0u64 })
-    sig = fnv1a_mix_u64(sig, if has_proj { 16u64 } else { 0u64 })
-    sig = fnv1a_mix_u64(sig, if has_minions { 32u64 } else { 0u64 })
-    sig = fnv1a_mix_u64(sig, if uses_chaos { 64u64 } else { 0u64 })
-    (w, sig)
-}
 
 priv struct HotwModKeys {
     pk1: str,
@@ -2316,21 +2133,6 @@ priv fn build_hotw_jewel(
     }
 }
 
-priv fn hotw_key_rank(
-    key: str,
-    ctx_low: str,
-    mana_tight: bool,
-    has_minions: bool,
-) -> f64 {
-    let base = time_lost_stat_rank(key, "notable", ctx_low, mana_tight, has_minions)
-    let bonus: f64 = match key {
-        "crit_chance" | "crit_damage_bonus" | "skill_speed" | "mana_cost_efficiency" | "mana_regen_rate" => 3.0,
-        "extra_chaos" | "extra_cold" | "extra_fire" | "extra_lightning" => 2.0,
-        _ => 0.0,
-    }
-    base + bonus
-}
-
 priv fn is_valid_unique_cand(
     jw: sebbuild.poe_jewels.Jewel,
     used_fams: std.Set<str>,
@@ -2350,6 +2152,19 @@ priv fn is_valid_unique_cand(
     sebbuild.poe_jewels.validate_jewel_mechanics(jw, geom, td_opt, affinities_opt).len() == 0u64
 }
 
+// Pairs of the best entries of a sorted list, best sum first.
+priv fn best_pairs(keys: [(f64, str)], limit: u64) -> Vec<(str, str)> {
+    let sums = Vec.new<(f64, u64, u64)>()
+    for i in 0u64..keys.len() { for j in i + 1u64..keys.len() { sums.push((keys[i].0 + keys[j].0, i, j)) } }
+    sums.sort_by_key({ x => x.0 })
+    let out = Vec.new<(str, str)>()
+    for p in sums {
+        if out.len() == limit { break }
+        out.push((keys[p.1].1.clone(), keys[p.2].1.clone()))
+    }
+    out
+}
+
 pub fn build_unique_jewel_candidates(
     state: sebbuild.poe_types.BuildState,
     socket_nid: i32,
@@ -2367,7 +2182,7 @@ pub fn build_unique_jewel_candidates(
     node_weights: std.Map<i32, f64>,
     eff_passive_budget: i32,
     max_respec_opt: Option<i32>,
-    mana_tight: bool,
+    worth: std.Map<str, f64>,
     dead_nodes: std.Set<i32>,
     market_evidence: std.Map<str, sebbuild.poe_jewels.ExactRollMarketEvidence>,
 ) -> UniqueJewelCandidateBatch {
@@ -2376,43 +2191,23 @@ pub fn build_unique_jewel_candidates(
     if tier == .Campaign {
         return UniqueJewelCandidateBatch { jewels: out_j, fn_plans: out_p }
     }
-    let ctx_low = build_context_text(state)
     let has_ci = is_state_has_ci(state)
     let has_bm = is_state_has_blood_magic(state)
-    let has_minions = build_has_minion_skills(state)
     let seen = std.Set.new<str>()
 
     // 1. Against the Darkness (Limit: 1)
     if !used_fams.contains("against_the_darkness") {
-        let pairs = Vec.new<(str, str)>()
-        if has_ci {
-            pairs.push(("notable_extra_cold", "notable_extra_chaos"))
-            pairs.push(("notable_extra_cold", "small_flat_mana"))
-            pairs.push(("notable_extra_chaos", "small_flat_mana"))
-            pairs.push(("notable_pct_dex", "notable_pct_int"))
-            if is_full {
-                pairs.push(("notable_extra_cold", "notable_extra_lightning"))
-                pairs.push(("notable_extra_fire", "notable_extra_chaos"))
-                pairs.push(("notable_extra_cold", "notable_pct_int"))
-                pairs.push(("notable_spirit", "notable_max_chaos_res"))
-                pairs.push(("notable_pct_str", "notable_pct_int"))
-            }
-        } else {
-            pairs.push(("notable_extra_cold", "notable_extra_chaos"))
-            pairs.push(("notable_extra_lightning", "notable_extra_chaos"))
-            pairs.push(("notable_spirit", "notable_extra_cold"))
-            pairs.push(("notable_spirit", "notable_extra_lightning"))
-            if is_full {
-                pairs.push(("notable_spirit", "notable_extra_fire"))
-                pairs.push(("notable_spirit", "notable_extra_chaos"))
-                pairs.push(("notable_extra_cold", "small_flat_life"))
-                pairs.push(("notable_extra_lightning", "small_flat_life"))
-                pairs.push(("notable_extra_cold", "notable_extra_lightning"))
-                pairs.push(("notable_pct_str", "notable_pct_int"))
-                pairs.push(("notable_pct_dex", "notable_pct_int"))
-                pairs.push(("small_flat_life", "small_flat_mana"))
-            }
+        // The mods count once per allocated small or Notable passive around the socket.
+        let alloc = geom.raw_ids_to_mask(collect_all_alloc_raw_sorted_vec(state).view_of())
+        let around = radius_worth(socket_nid, "small", alloc, state.ascendancy, geom, node_weights)
+        let keys = Vec.new<(f64, str)>()
+        for key in sebbuild.poe_jewels.against_the_darkness_keys() {
+            let .Some(sp) = sebbuild.poe_jewels.against_the_darkness_spec(key) else { continue }
+            let n = if sp.target == "small" { around.small_n } else { around.notable_n }
+            keys.push((-worth_of(worth, sp.stat_key, sp.max_val) * n, key.clone()))
         }
+        keys.sort_by_key({ x => x.0 })
+        let pairs = best_pairs(keys.view_of(), if is_full { 12u64 } else { 4u64 })
         for p in pairs {
             match (sebbuild.poe_jewels.against_the_darkness_spec(p.0), sebbuild.poe_jewels.against_the_darkness_spec(p.1)) {
                 (.Some(s1), .Some(s2)) => {
@@ -2436,42 +2231,14 @@ pub fn build_unique_jewel_candidates(
 
     // 2. Heart of the Well (Limit: 1)
     if !used_fams.contains("heart_of_the_well") {
-        let pre_keys: [str; 35] = [
-            "aggravate_bleeding_chance", "all_max_ele_res", "armour_body_armour", "attack_speed_presence",
-            "charm_effect", "charm_free_trigger_chance", "charm_recover_mana", "cooldown_recovery",
-            "culling_strike_threshold", "damage_companion_presence", "es_body_armour", "evasion_body_armour",
-            "exposure_effect", "extra_chaos", "extra_cold", "extra_fire",
-            "extra_lightning", "ice_crystal_life", "instant_leech", "life_regen_after_flask",
-            "lightning_lucky", "mana_cost_efficiency", "mana_regen_moving", "minions_life_as_extra_es",
-            "minions_life_regen", "minions_revive_speed", "phys_prevented_recouped_life", "phys_thorns_from_body_armour",
-            "recoup_speed", "recover_life_on_poisoned_kill", "skill_effect_duration", "skill_speed",
-            "surpassing_pierce_chance", "thorns_crit_chance", "trigger_refund_half_energy",
-        ]
-        let suf_keys: [str; 38] = [
-            "ailment_chance", "attack_speed", "bleed_chance", "cast_speed",
-            "cooldown_recovery_suffix", "crit_chance", "crit_damage_bonus", "damage_recouped_as_life",
-            "damage_taken_from_mana", "damaging_ailments_faster", "debuffs_expire_faster", "ele_ailment_threshold",
-            "es_to_ailment_threshold", "es_to_stun_threshold", "flask_charges_gained", "flask_duration",
-            "life_regen_rate", "mana_cost_converted_to_life", "mana_regen_rate", "max_cold_res",
-            "max_fire_res", "max_lightning_res", "minions_all_ele_res", "minions_attack_cast_speed",
-            "minions_crit_chance", "minions_pdr", "movement_speed", "poison_chance",
-            "rage_on_melee_hit", "rage_when_hit", "recover_life_on_kill", "recover_mana_on_kill",
-            "reduced_slow_potency", "skill_effect_duration_suffix", "spell_crit_chance", "spell_crit_damage_bonus",
-            "stun_buildup", "stun_threshold",
-        ]
         let pr = Vec.new<(f64, str)>()
-        for pk in pre_keys {
-            if sebbuild.poe_jewels.hotw_prefix_spec(pk).is_some() {
-                pr.push((-hotw_key_rank(pk, ctx_low, mana_tight, has_minions), pk.clone()))
-            }
+        let sr = Vec.new<(f64, str)>()
+        for key in sebbuild.poe_jewels.heart_of_the_well_keys() {
+            let stat = sebbuild.poe_jewels.hotw_output_stat_key(key)
+            if sebbuild.poe_jewels.hotw_prefix_spec(key) is .Some(sp) { pr.push((-worth_of(worth, stat, sp.max_val), key.clone())) }
+            else if sebbuild.poe_jewels.hotw_suffix_spec(key) is .Some(sp) { sr.push((-worth_of(worth, stat, sp.max_val), key.clone())) }
         }
         pr.sort_by_key({ x => x.0 })
-        let sr = Vec.new<(f64, str)>()
-        for sk in suf_keys {
-            if sebbuild.poe_jewels.hotw_suffix_spec(sk).is_some() {
-                sr.push((-hotw_key_rank(sk, ctx_low, mana_tight, has_minions), sk.clone()))
-            }
-        }
         sr.sort_by_key({ x => x.0 })
 
         // Heart_of_the_Well.txt:45-50,273-277. Rotate both pairs so
@@ -2507,7 +2274,7 @@ pub fn build_unique_jewel_candidates(
     }
 
     // 3. Time-Lost Jewels
-    let tl_cands = build_time_lost_candidates(state, socket_nid, tier, roll_q, is_full, mana_tight, geom, td_opt, affinities_opt)
+    let tl_cands = build_time_lost_candidates(state, socket_nid, tier, roll_q, is_full, worth, node_weights, geom, td_opt, affinities_opt)
     for tl in tl_cands {
         let kk = jewel_key(tl)
         if !seen.contains(kk) {
@@ -2627,13 +2394,12 @@ pub fn build_unique_jewel_candidates(
                     if geom.is_attribute_passive(nid) { attr_n = attr_n + 1i32 }
                 }
                 let trib_est = 5i32 * small_n + 3i32 * attr_n
-                let wm_pair = build_timeless_weight_map(state)
                 let top_k = if is_full { 3i32 } else { 1i32 }
                 let emit_seeds = if is_full { 2u64 } else { 1u64 }
 
                 let ht_hits = scan_timeless_seeds_cached(
                     mut seed_cache, td, "heroic_tragedy", socket_nid,
-                    conq_notables.view_of(), wm_pair.0, wm_pair.1, 0i32, top_k,
+                    conq_notables.view_of(), worth, 0u64, 0i32, top_k,
                 )
                 let ht_leaders: [str; 3] = ["Vorana", "Medved", "Olroth"]
                 let ht_n = if ht_hits.len() == 0u64 { 1u64 } else if ht_hits.len() < emit_seeds { ht_hits.len() } else { emit_seeds }
@@ -2655,7 +2421,7 @@ pub fn build_unique_jewel_candidates(
 
                 let uh_hits = scan_timeless_seeds_cached(
                     mut seed_cache, td, "undying_hate", socket_nid,
-                    conq_notables.view_of(), wm_pair.0, wm_pair.1, trib_est, top_k,
+                    conq_notables.view_of(), worth, 0u64, trib_est, top_k,
                 )
                 let uh_leaders: [str; 5] = ["Amanamu", "Kulemak", "Kurgal", "Tecrod", "Ulaman"]
                 let uh_n = if uh_hits.len() == 0u64 { 1u64 } else if uh_hits.len() < emit_seeds { uh_hits.len() } else { emit_seeds }
