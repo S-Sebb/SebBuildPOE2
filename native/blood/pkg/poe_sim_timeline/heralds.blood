@@ -1048,7 +1048,7 @@ fn apply_heralds_from_query(
     let same_pack = n > 0i32 && original / n == next / n
     let origin_idx = if same_pack { (original % n).to_u64() } else { 0u64 }
     let next_idx = if same_pack { (next % n).to_u64() } else { 0u64 }
-    if hoi_shatter && (n == 0i32 || in_pack_radius(cfg.replay, origin_idx, next_idx, live_replay(st, cfg, t_death).hoi_radius)) {
+    if hoi_shatter && (n == 0i32 || in_pack_radius(st.foes, origin_idx, next_idx, live_replay(st, cfg, t_death).hoi_radius)) {
         let hi_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
             | sebbuild.combat_sim.FLAG_CAN_SHOCK
             | sebbuild.combat_sim.FLAG_CAN_IGNITE
@@ -1072,7 +1072,7 @@ fn apply_heralds_from_query(
     let hoc_shock_prob: f64 = 0.0
     let hoc_shock_len: i32 = 0i32
     if hoc_shock_total > 0.0 && hoc_shock_light > 0.0
-        && (n == 0i32 || in_pack_radius(cfg.replay, origin_idx, next_idx, live_replay(st, cfg, t_death).hoc_radius)) {
+        && (n == 0i32 || in_pack_radius(st.foes, origin_idx, next_idx, live_replay(st, cfg, t_death).hoc_radius)) {
         let hoc_sh_flags: i32 = sebbuild.combat_sim.FLAG_CAN_SHOCK | sebbuild.combat_sim.FLAG_IS_PLAYER
         let q_hoc = apply_herald_ail_step_session(
             mut session,
@@ -1230,11 +1230,10 @@ fn apply_heralds_from_query(
     }
     let next_pack_hp = pack_life(cfg, st.packs_killed)
     if cfg.replay.size() > 0i32 {
-        let (live, walk) = (live_replay(st, cfg, t_death), walk_speed_pct(st, cfg, t_death))
-        st.pack_travel_s = pack_travel(live, walk, st.packs_killed, st.stand_x, st.stand_y, false)
-        if cfg.replay.ambush_reach_m > 0.0 {
-            st.pack_dash_saving_s = st.pack_travel_s - pack_travel(live, walk, st.packs_killed, st.stand_x, st.stand_y, true)
-        }
+        st.walk_stop_m = 0.0
+        // The next pack notices the character once this one is dead.
+        enter_pack(mut st, cfg, st.packs_killed, cfg.replay.gap_m() + cfg.replay.weapon_m)
+        st.pack_travel_s = travel_s(st, cfg, t_death, 1.0, false)
         // Despair.txt:17-25,293-299 and Elemental_Weakness.txt:67-95,442-448.
         // A different pack is outside the previous cast. Preserve auras,
         // actual cooldowns, energy and costs, discard target debuffs.

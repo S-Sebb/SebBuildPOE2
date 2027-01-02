@@ -7603,6 +7603,7 @@ test "Eviscerate takes its Frenzy Charge from Engage or a killing Dash, whicheve
 test "Engage on a pack first walks from Eviscerate's zone into its own short reach" {
     let cfg = make_eviscerate_cfg(.Clear, 30.0)
     cfg.replay.layout = .Standard
+    cfg.replay.foe_speed = 0.0
     cfg.replay.set_swing("eviscerate", 1.6, 0.0)
     cfg.monster_base_life = 1e9
     cfg.move_speed_pct = 0.0
@@ -7611,6 +7612,7 @@ test "Engage on a pack first walks from Eviscerate's zone into its own short rea
     assert step_utility_casts_session(mut st, cfg, mut session)
     // 6 m of zone against 2.1 m of reach, at 4 m/s.
     assert st.engage_uses == 0i32 && std.f64.abs(st.pack_travel_s - 3.9 / WALK_M_S) < 1e-9
+    step_to_target(mut st, cfg, 3.9)
     st.pack_travel_s = 0.0
     assert step_utility_casts_session(mut st, cfg, mut session)
     assert st.engage_uses == 1i32 && st.frenzy == 3i32
@@ -7865,48 +7867,102 @@ test "Darkness and Rage start empty and only displace overflow on a gain" {
     assert st.rage == 30.0 && st.darkness_cur == 0.0
 }
 
+/// Seconds of walking from `(x, y)` inside a pack, or over the whole gap to the next one,
+/// when no enemy moves.
+priv fn walk_s(base: TimelineConfig, kills: i32, x: f64, y: f64, ambush: bool) -> f64 {
+    let cfg = base.clone()
+    cfg.replay.foe_speed = 0.0
+    let st = TimelineState.new(cfg)
+    st.packs_killed = kills
+    st.stand_x = x
+    st.stand_y = y
+    if kills > 0i32 { enter_pack(mut st, cfg, kills, cfg.replay.gap_m() + cfg.replay.weapon_m) }
+    travel_s(st, cfg, 0.0, 1.0, ambush)
+}
+
+test "Enemies walk to the character once near, and stop at their reach" {
+    let cfg = make_base_cfg(.Clear, 30.0)
+    cfg.replay.layout = .Standard
+    cfg.replay.set_swing("perforate", 1.1, 0.0)
+    let st = TimelineState.new(cfg)
+    enter_pack(mut st, cfg, 0i32, FOE_NOTICE_M + 4.0)
+    st.foes.speed = [0.0; 10]
+    st.foes.speed[0u64] = 2.0
+    let none = st.foes.y[0u64]
+    // From here nobody has noticed the character.
+    st.t = 1.0
+    foes_walk(mut st, cfg)
+    assert st.foes.y[0u64] == none
+    // Noticed after 4 m. From there both close the distance down to 1.6 m of weapon reach.
+    let s = travel_s(st, cfg, st.t, 1.0, false)
+    assert std.f64.abs(s - (4.0 / WALK_M_S + (FOE_NOTICE_M - 1.6) / (WALK_M_S + 2.0))) < 1e-9
+    st.t += s
+    walk_to_target(mut st, cfg, WALK_M_S * s)
+    assert std.f64.abs(distance(st.stand_x, st.stand_y, st.foes.x[0u64], st.foes.y[0u64]) - 1.6) < 1e-9
+    // It comes on while the character stands, and no nearer than its own reach.
+    st.t += 10.0
+    foes_walk(mut st, cfg)
+    assert std.f64.abs(distance(st.stand_x, st.stand_y, st.foes.x[0u64], st.foes.y[0u64]) - FOE_REACH_M) < 1e-9
+    // Nobody follows a character in Stealth.
+    st.stand_y -= 5.0
+    st.util.ambush_pending = true
+    st.t += 1.0
+    foes_walk(mut st, cfg)
+    assert std.f64.abs(distance(st.stand_x, st.stand_y, st.foes.x[0u64], st.foes.y[0u64]) - FOE_REACH_M - 5.0) < 1e-9
+    // Over many packs the share that stands still and the mean speed are those of the game's monsters.
+    let still: f64 = 0.0
+    let sum: f64 = 0.0
+    for k in 0i32..600i32 {
+        let v = foe_speed(cfg, k)
+        if v == 0.0 { still += 1.0 }
+        sum += v
+    }
+    assert std.f64.abs(still / 600.0 - FOE_RANGED_SHARE) < 0.01 && std.f64.abs(sum / (600.0 - still) / 3.15 - 1.0) < 0.03
+}
+
 test "Dagger replay charges unassisted strikes for gaps and preserves pack transitions" {
     let cfg = make_base_cfg(.Clear, 30.0)
     cfg.replay.layout = .Spread
     cfg.replay.set_swing("dagger stab", 1.4, 0.0)
-    let walk = pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
-    assert walk > 0.0 && pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, true) == 0.0
+    let walk = walk_s(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
+    assert walk > 0.0 && walk_s(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, true) == 0.0
     // To the next pack, 6 m away here, an Ambush dashes 6.8 m minus the weapon's own reach.
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, false) - 6.0 / WALK_M_S) < 1e-9
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, true) - 0.6 / WALK_M_S) < 1e-9
+    assert std.f64.abs(walk_s(cfg, 10i32, 1.55, -1.5, false) - 6.0 / WALK_M_S) < 1e-9
+    assert std.f64.abs(walk_s(cfg, 10i32, 1.55, -1.5, true) - 0.6 / WALK_M_S) < 1e-9
     cfg.replay.set_swing("blade of night", 1.4, 0.0)
-    let blade = pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
+    let blade = walk_s(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
     assert blade > 0.0 && blade < walk
     cfg.replay.layout = .Standard
-    assert pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) < blade
+    assert walk_s(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) < blade
     cfg.replay.set_swing("whirling blades", 1.4, 0.0)
-    assert pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
+    assert walk_s(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
     // Viper_Strike.txt:16,25 dashes without an Ambush, over most of a 6 m gap but not 11 m.
     cfg.replay.layout = .Wide
     cfg.replay.set_swing("viper strike", 1.4, 0.0)
-    let viper = pack_travel(cfg.replay, cfg.move_speed_pct, 10i32, 1.55, -1.5, false)
-    assert pack_travel(cfg.replay, cfg.move_speed_pct, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
+    let viper = walk_s(cfg, 10i32, 1.55, -1.5, false)
+    assert walk_s(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
     assert std.f64.abs(viper - (11.0 - 6.8 + cfg.replay.weapon_m) / WALK_M_S) < 1e-9
 }
 
 test "A swing hits the enemies in its reach and arc, a single-target strike only its target" {
     let p = PackReplay { layout: .Standard }
+    let f = foes_at_rest(.Standard)
     // Standing 1.9 m below the first enemy, facing it.
     p.set_swing("blade of night", 1.4, 0.0)
     assert p.weapon_m > 1.89 && p.weapon_m < 1.91
     let hit = 0i32
-    for j in 1u64..10u64 { if swing_hits(p, 0.0, -1.9, 0u64, j, false) { hit = hit + 1i32 } }
+    for j in 1u64..10u64 { if swing_hits(p, f, 0.0, -1.9, 0u64, j, false) { hit = hit + 1i32 } }
     // (0, -1.05), (-1.15, -0.35), (1.15, -0.35) at 1.93 m, (+-1.55, -1.5) too wide.
     assert hit == 1i32
     p.set_swing("blade of night", 1.4, 0.2)
-    assert swing_hits(p, 0.0, -1.9, 0u64, 4u64, false)
-    assert !swing_hits(p, 0.0, -1.9, 0u64, 8u64, false) && swing_hits(p, 0.0, -1.9, 0u64, 8u64, true)
+    assert swing_hits(p, f, 0.0, -1.9, 0u64, 4u64, false)
+    assert !swing_hits(p, f, 0.0, -1.9, 0u64, 8u64, false) && swing_hits(p, f, 0.0, -1.9, 0u64, 8u64, true)
     p.set_swing("viper strike", 1.4, 0.5)
-    assert swing_hits(p, 0.0, -1.9, 0u64, 3u64, false) && !swing_hits(p, 0.0, -1.9, 0u64, 4u64, false)
+    assert swing_hits(p, f, 0.0, -1.9, 0u64, 3u64, false) && !swing_hits(p, f, 0.0, -1.9, 0u64, 4u64, false)
     p.set_swing("cyclone", 1.6, 0.0)
-    assert swing_hits(p, 0.0, 0.0, 0u64, 3u64, false) && swing_hits(p, 0.0, 0.0, 0u64, 1u64, false)
+    assert swing_hits(p, f, 0.0, 0.0, 0u64, 3u64, false) && swing_hits(p, f, 0.0, 0.0, 0u64, 1u64, false)
     p.set_swing("eviscerate", 1.6, 0.0)
-    for j in 1u64..10u64 { assert !swing_hits(p, 0.0, 0.0, 0u64, j, false) }
+    for j in 1u64..10u64 { assert !swing_hits(p, f, 0.0, 0.0, 0u64, j, false) }
 
     // Area of Effect scales weapon and Strike Range together, once, in whole percent.
     p.set_swing("blade of night", 1.4, 0.2)
@@ -7914,7 +7970,7 @@ test "A swing hits the enemies in its reach and arc, a single-target strike only
     assert std.f64.abs(p.reach_m - 2.1 * 1.14) < 1e-9 && std.f64.abs(p.weapon_m - 2.1) < 1e-9
     // Concentrated Area's 50% less costs reach: (-1.15, -0.35) is 1.93 m away.
     p.set_area(std.f64.sqrt(0.5), true)
-    assert std.f64.abs(p.reach_m - 2.1 * 0.70) < 1e-9 && !swing_hits(p, 0.0, -1.9, 0u64, 4u64, false)
+    assert std.f64.abs(p.reach_m - 2.1 * 0.70) < 1e-9 && !swing_hits(p, f, 0.0, -1.9, 0u64, 4u64, false)
     let st = TimelineState.new(make_base_cfg(.Clear, 10.0))
     let cfg = make_base_cfg(.Clear, 10.0)
     cfg.replay = p
@@ -7926,8 +7982,8 @@ test "A swing hits the enemies in its reach and arc, a single-target strike only
     for scale in [0.7f64, 1.0, 2.0] {
         p.set_area(scale, true)
         // From 1.4 m in front of the first enemy: the one right behind it, none of those beside it.
-        assert dash_path_hits(p, 0.0, 1.4, 0u64, 3u64)
-        for j in [1u64, 2u64, 4u64, 5u64] { assert !dash_path_hits(p, 0.0, 1.4, 0u64, j) }
+        assert dash_path_hits(f, 0.0, 1.4, 0u64, 3u64)
+        for j in [1u64, 2u64, 4u64, 5u64] { assert !dash_path_hits(f, 0.0, 1.4, 0u64, j) }
     }
     // Neither a strike without area damage nor Eviscerate, whose own zone grows.
     p.set_swing("dagger stab", 1.4, 0.0)
@@ -8088,6 +8144,7 @@ priv fn hit_spin(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
 test "No skill pays for its own movement twice" {
     let cfg = make_base_cfg(.Clear, 600.0)
     cfg.replay.layout = .Spread
+    cfg.replay.foe_speed = 0.0
     cfg.monster_base_life = 10.0
     cfg.session_cfg = make_base_session_cfg(600.0, 1e6, 0.0, 1e6, 0.0)
     cfg.replay.set_swing("cyclone", 1.0, 0.0)
@@ -8106,9 +8163,9 @@ test "No skill pays for its own movement twice" {
 
     let st = TimelineState.new(cfg)
     approach(mut st, cfg, 0i32, false)
-    let before = pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, st.stand_x, st.stand_y, false)
+    let before = walk_s(cfg, 1i32, st.stand_x, st.stand_y, false)
     drift(mut st, cfg, 0.5)
-    assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, st.stand_x, st.stand_y, false) < before
+    assert walk_s(cfg, 1i32, st.stand_x, st.stand_y, false) < before
     assert distance(st.stand_x, st.stand_y, 0.0, 0.0) <= cfg.replay.weapon_m + 1e-6
     // It hits those it passes on its way to a target out of reach.
     st.last_spin = SwingHit { damage: 10.0 }
@@ -8121,20 +8178,21 @@ test "No skill pays for its own movement twice" {
     // Perforate walks the whole gap and up to each enemy. Eviscerate teleports anywhere
     // in its zone, and starts on the next pack from the zone's edge.
     cfg.replay.set_swing("perforate", 1.0, 0.0)
-    assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) > 0.0
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - 6.0 / WALK_M_S) < 1e-9
+    assert walk_s(cfg, 1i32, 3.0, 0.0, false) > 0.0
+    assert std.f64.abs(walk_s(cfg, n, 0.0, 0.0, false) - 6.0 / WALK_M_S) < 1e-9
     cfg.replay.set_swing("eviscerate", 1.0, 0.0)
-    assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) == 0.0
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - (6.0 - 5.0) / WALK_M_S) < 1e-9
+    assert walk_s(cfg, 1i32, 3.0, 0.0, false) == 0.0
+    assert std.f64.abs(walk_s(cfg, n, 0.0, 0.0, false) - (6.0 - 5.0) / WALK_M_S) < 1e-9
     // Infernal Step stays within its pack.
     cfg.replay.set_swing("infernal step", 1.0, 0.0)
-    assert pack_travel(cfg.replay, cfg.move_speed_pct, 1i32, 3.0, 0.0, false) == 0.0
-    assert std.f64.abs(pack_travel(cfg.replay, cfg.move_speed_pct, n, 0.0, 0.0, false) - 6.0 / WALK_M_S) < 1e-9
+    assert walk_s(cfg, 1i32, 3.0, 0.0, false) == 0.0
+    assert std.f64.abs(walk_s(cfg, n, 0.0, 0.0, false) - 6.0 / WALK_M_S) < 1e-9
 }
 
 test "Shroud replaces only interpack walks with paid casts and immediate Ambush" {
     let cfg = make_base_cfg(.Clear, 1800.0)
     cfg.replay.layout = .Standard
+    cfg.replay.foe_speed = 0.0
     cfg.replay.reset = .BreakOnUse
     cfg.replay.set_swing("blade of night", 1.4, 0.0)
     // Same footing and one target a hit, so only the 4.5 m walks differ.

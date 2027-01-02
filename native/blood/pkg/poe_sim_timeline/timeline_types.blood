@@ -1623,7 +1623,8 @@ pub struct TimelineState {
     pub life_before_use: f64 = -1.0,
     pub pack_travel_s: f64 = 0.0,
     pub last_spin: SwingHit = SwingHit {},
-    pub pack_dash_saving_s: f64 = 0.0,
+    walk_stop_m: f64 = 0.0,         // walk this near instead of into the main attack's reach
+    between_packs_m: f64 = 0.0,     // the way covered from pack to pack
     pub shrouded_pack: i32 = 0i32, // the pack whose approach already had its chance to use Shroud
     pub engage_uses: i32 = 0i32,
     // Paid utility inputs per encounter, independent of weapon-set assignment.
@@ -1676,7 +1677,8 @@ pub struct TimelineState {
     pub mob_hp: f64,
     pub nearby_damage: [f64; 10] = [0.0; 10],
     near: [NearEnemy; 10] = [NearEnemy {}; 10],
-    // Where the character stands in the pack template, and the pack it is in.
+    foes: Foes = Foes {},
+    // Where the character stands among them, and the pack it is in.
     stand_x: f64 = 0.0,
     stand_y: f64 = 0.0,
     entered: i32 = -1i32,
@@ -1933,6 +1935,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         pack_hp
     }
     TimelineState {
+        foes: foes_of_pack(cfg, 0i32, 0.0),
         t: 0.0,
         frenzy_duration_s: std.f64.max(0.0, 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0)),
         next_charge_reg_t: std.f64.max(0.1, cfg.charge_reg_interval_s),

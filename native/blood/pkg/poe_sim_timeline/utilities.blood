@@ -504,7 +504,7 @@ fn flame_share(cfg: TimelineConfig, st: TimelineState, t: f64) -> f64 {
     // or as the wave's in Expedition.
     let packs = if cfg.replay.size() > 0i32 { cfg.replay }
         else { PackReplay { layout: if st.scenario.is_expedition() { .Runic } else { .Standard } } }
-    let walked = (st.packs_killed / packs.size()).to_f64() * packs.gap_m()
+    let walked = if cfg.replay.size() > 0i32 { st.between_packs_m } else { (st.packs_killed / packs.size()).to_f64() * packs.gap_m() }
     let ahead = walked * std.f64.min(1.0, FLAME_LIFE_S / t)
     std.f64.max(cfg.itb_pickup_frac, std.f64.min(cfg.itb_pickup_max, cfg.itb_pickup_frac + cfg.itb_pickup_per_m * ahead))
 }
@@ -1492,9 +1492,8 @@ pub fn step_utility_casts_session(
             // Walk into the reach of the stab first.
             let walk = walk_to_reach_s(st, cfg, st.util.engage_reach_m)
             if walk > 1e-9 {
-                stand_within(mut st, cfg, st.util.engage_reach_m)
+                st.walk_stop_m = st.util.engage_reach_m
                 st.pack_travel_s = walk
-                st.pack_dash_saving_s = 0.0
                 return true
             }
         }
@@ -1621,7 +1620,7 @@ pub fn step_utility_casts_session(
         let (toward, _) = rend_aim(st, cfg, eff_rd_dmg)
         let at = if cfg.replay.size() > 0i32 { st.packs_killed % cfg.replay.size() } else { 0i32 }
         let on_target = toward == at
-            || path_hits(cfg.replay, st.stand_x, st.stand_y, toward.to_u64(), at.to_u64(), REND_PATH_M, st.util.rd_half_width_m)
+            || path_hits(st.foes, st.stand_x, st.stand_y, toward.to_u64(), at.to_u64(), REND_PATH_M, st.util.rd_half_width_m)
         if rd_base > 0.0 && on_target {
             let imp = st.util.rd_impale
             let contacts = 1i32

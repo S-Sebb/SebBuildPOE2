@@ -127,28 +127,11 @@ priv fn entry_side(pack: i32) -> (f64, f64) {
 fn enter_pack(mut st: TimelineState, cfg: TimelineConfig, kills: i32, metres: f64) {
     let n = cfg.replay.size()
     if n == 0i32 || kills % n != 0i32 || st.entered == kills / n { return }
-    let (u, v) = pack_position(cfg.replay.layout, 0u64)
     let (a, b) = entry_side(kills / n)
     st.entered = kills / n
-    st.stand_x = u + metres * a
-    st.stand_y = v + metres * b
-}
-
-// Seconds of walking until the target is within `reach` metres.
-fn walk_to_reach_s(st: TimelineState, cfg: TimelineConfig, reach: f64) -> f64 {
-    let n = cfg.replay.size()
-    if n == 0i32 { return 0.0 }
-    let (u, v) = pack_position(cfg.replay.layout, (st.packs_killed % n).to_u64())
-    let speed = std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
-    std.f64.max(0.0, distance(st.stand_x, st.stand_y, u, v) - reach) / (WALK_M_S * speed)
-}
-
-fn stand_within(mut st: TimelineState, cfg: TimelineConfig, reach: f64) {
-    let (u, v) = pack_position(cfg.replay.layout, (st.packs_killed % cfg.replay.size()).to_u64())
-    let d = distance(st.stand_x, st.stand_y, u, v)
-    if d <= reach { return }
-    st.stand_x = u + (st.stand_x - u) * reach / d
-    st.stand_y = v + (st.stand_y - v) * reach / d
+    st.foes = foes_of_pack(cfg, st.entered, st.t)
+    st.stand_x = st.foes.x[0u64] + metres * a
+    st.stand_y = st.foes.y[0u64] + metres * b
 }
 
 // Stand where the character ends up facing target `kills`. A walk or step
@@ -157,7 +140,7 @@ fn approach(mut st: TimelineState, cfg: TimelineConfig, kills: i32, ambush: bool
     let p = live_replay(st, cfg, st.t)
     let n = p.size()
     if n == 0i32 { return }
-    let (u, v) = pack_position(p.layout, (kills % n).to_u64())
+    let (u, v) = (st.foes.x[(kills % n).to_u64()], st.foes.y[(kills % n).to_u64()])
     enter_pack(mut st, cfg, kills, 10.0)
     let d = distance(st.stand_x, st.stand_y, u, v)
     st.dashed = false
@@ -165,15 +148,14 @@ fn approach(mut st: TimelineState, cfg: TimelineConfig, kills: i32, ambush: bool
     let dash = if ambush { std.f64.max(p.swing.dash_m, p.swing.ambush_dash_m) } else { p.swing.dash_m }
     st.dashed = dash > 0.0
     let stop = if st.dashed || p.swing.zone_m > 0.0 { std.f64.clamp(p.weapon_m + p.swing.landing_m, 0.0, p.reach_m) } else { p.reach_m }
-    st.stand_x = u + (st.stand_x - u) * stop / d
-    st.stand_y = v + (st.stand_y - v) * stop / d
+    step_to_target(mut st, cfg, d - stop)
 }
 
-fn swing_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64, ambush: bool) -> bool {
+fn swing_hits(p: PackReplay, f: Foes, x: f64, y: f64, aim: u64, other: u64, ambush: bool) -> bool {
     let arc = if ambush { p.swing.ambush_arc_deg } else { p.swing.arc_deg }
     if arc <= 0.0 { return false }
-    let (u, v) = pack_position(p.layout, aim)
-    let (a, b) = pack_position(p.layout, other)
+    let (u, v) = (f.x[aim], f.y[aim])
+    let (a, b) = (f.x[other], f.y[other])
     let d = distance(x, y, a, b)
     if d > p.reach_m + 1e-9 { return false }
     if arc >= 360.0 || d < 1e-9 { return true }
@@ -183,13 +165,13 @@ fn swing_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64, ambush: bool)
 }
 
 // Shadow_Assault.txt:76-78. The Shade dashes 6 m through the target.
-fn dash_path_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64) -> bool {
-    path_hits(p, x, y, aim, other, 6.0, DASH_PATH_HALF_M)
+fn dash_path_hits(f: Foes, x: f64, y: f64, aim: u64, other: u64) -> bool {
+    path_hits(f, x, y, aim, other, 6.0, DASH_PATH_HALF_M)
 }
 
-fn path_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64, length: f64, half_width: f64) -> bool {
-    let (u, v) = pack_position(p.layout, aim)
-    let (a, b) = pack_position(p.layout, other)
+fn path_hits(f: Foes, x: f64, y: f64, aim: u64, other: u64, length: f64, half_width: f64) -> bool {
+    let (u, v) = (f.x[aim], f.y[aim])
+    let (a, b) = (f.x[other], f.y[other])
     let d = distance(x, y, u, v)
     if d < 1e-9 { return false }
     let along = ((a-x)*(u-x) + (b-y)*(v-y)) / d
@@ -208,8 +190,8 @@ fn swing_through(
     let pack = st.packs_killed - aim
     for j in (aim + 1i32)..n {
         let i = j.to_u64()
-        let in_arc = swing_hits(p, st.stand_x, st.stand_y, aim.to_u64(), i, hit.ambush)
-        let in_path = hit.dash_damage > 0.0 && dash_path_hits(p, st.stand_x, st.stand_y, aim.to_u64(), i)
+        let in_arc = swing_hits(p, st.foes, st.stand_x, st.stand_y, aim.to_u64(), i, hit.ambush)
+        let in_path = hit.dash_damage > 0.0 && dash_path_hits(st.foes, st.stand_x, st.stand_y, aim.to_u64(), i)
         if !in_arc && !in_path || st.nearby_damage[i] >= pack_life(cfg, pack + j) { continue }
         if in_arc {
             if hit.grasp > 0.0 {
@@ -252,11 +234,11 @@ fn rend_aim(st: TimelineState, cfg: TimelineConfig, damage: f64) -> (i32, i32) {
     let most = -1i32
     // Without a width it hits its target alone.
     for aim in first..(if st.util.rd_half_width_m > 0.0 { n } else { first + 1i32 }) {
-        let (u, v) = pack_position(p.layout, aim.to_u64())
+        let (u, v) = (st.foes.x[aim.to_u64()], st.foes.y[aim.to_u64()])
         if aim != first && (!dies[aim.to_u64()] || distance(st.stand_x, st.stand_y, u, v) > REND_PATH_M) { continue }
         let charges = 0i32
         for j in first..n {
-            if dies[j.to_u64()] && (j == aim || path_hits(p, st.stand_x, st.stand_y, aim.to_u64(), j.to_u64(), REND_PATH_M, st.util.rd_half_width_m)) {
+            if dies[j.to_u64()] && (j == aim || path_hits(st.foes, st.stand_x, st.stand_y, aim.to_u64(), j.to_u64(), REND_PATH_M, st.util.rd_half_width_m)) {
                 charges += rend_charges(cfg, pack + j)
             }
         }
@@ -281,7 +263,7 @@ fn rend_path(
     for j in (aim + 1i32)..n {
         let i = j.to_u64()
         let left = pack_life(cfg, pack + j) - st.nearby_damage[i]
-        if left <= 0.0 || (j != toward && !path_hits(cfg.replay, st.stand_x, st.stand_y, toward.to_u64(), i, REND_PATH_M, st.util.rd_half_width_m)) { continue }
+        if left <= 0.0 || (j != toward && !path_hits(st.foes, st.stand_x, st.stand_y, toward.to_u64(), i, REND_PATH_M, st.util.rd_half_width_m)) { continue }
         let culled = left <= rank_cull_share(pack_power(cfg, pack + j)) * pack_life(cfg, pack + j)
         let (_, killed) = hurt_nearby(mut st, cfg, mut session, t, if culled { left } else { damage }, pack + aim, pack + j)
         if killed { charges += rend_charges(cfg, pack + j) }
@@ -300,7 +282,7 @@ fn blast_others(
     let aim = st.packs_killed % n
     let pack = st.packs_killed - aim
     for j in (aim + 1i32)..n {
-        if in_pack_radius(cfg.replay, aim.to_u64(), j.to_u64(), radius) { let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j) }
+        if in_pack_radius(st.foes, aim.to_u64(), j.to_u64(), radius) { let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j) }
     }
 }
 
@@ -313,7 +295,7 @@ fn pierce_line(
     let aim = st.packs_killed % n
     let pack = st.packs_killed - aim
     for j in (aim + 1i32)..n {
-        if path_hits(cfg.replay, st.stand_x, st.stand_y, aim.to_u64(), j.to_u64(), length, DASH_PATH_HALF_M) {
+        if path_hits(st.foes, st.stand_x, st.stand_y, aim.to_u64(), j.to_u64(), length, DASH_PATH_HALF_M) {
             let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
         }
     }
@@ -372,7 +354,7 @@ fn PackReplay.strike_zone_m(p: PackReplay, kills: i32) -> f64 {
 fn in_strike_zone(st: TimelineState, cfg: TimelineConfig, kills: i32) -> bool {
     let p = cfg.replay
     if p.swing.zone_m <= 0.0 { return false }
-    let (u, v) = pack_position(p.layout, (st.packs_killed % p.size()).to_u64())
+    let (u, v) = (st.foes.x[(st.packs_killed % p.size()).to_u64()], st.foes.y[(st.packs_killed % p.size()).to_u64()])
     distance(st.stand_x, st.stand_y, u, v) <= live_replay(st, cfg, st.t).strike_zone_m(kills)
 }
 
@@ -387,18 +369,18 @@ fn drift(mut st: TimelineState, cfg: TimelineConfig, metres: f64) {
     let pack = st.packs_killed - aim
     let next = -1i32
     for j in (aim + 1i32)..n {
-        let (a, b) = pack_position(p.layout, j.to_u64())
+        let (a, b) = (st.foes.x[j.to_u64()], st.foes.y[j.to_u64()])
         if next < 0i32 && st.nearby_damage[j.to_u64()] < pack_life(cfg, pack + j)
             && distance(st.stand_x, st.stand_y, a, b) > p.reach_m + 1e-9 { next = j }
     }
     if next < 0i32 { return }
-    let (u, v) = pack_position(p.layout, next.to_u64())
+    let (u, v) = (st.foes.x[next.to_u64()], st.foes.y[next.to_u64()])
     let d = distance(st.stand_x, st.stand_y, u, v)
     let (dx, dy) = ((u - st.stand_x) / d, (v - st.stand_y) / d)
     let go = std.f64.min(metres, d - p.reach_m)
     for j in aim..n {
         if j != aim && st.nearby_damage[j.to_u64()] >= pack_life(cfg, pack + j) { continue }
-        let (a, b) = pack_position(p.layout, j.to_u64())
+        let (a, b) = (st.foes.x[j.to_u64()], st.foes.y[j.to_u64()])
         let (x, y) = (st.stand_x - a, st.stand_y - b)
         let inside = p.reach_m * p.reach_m - x * x - y * y
         if inside < -1e-6 {
@@ -417,14 +399,7 @@ fn drift(mut st: TimelineState, cfg: TimelineConfig, metres: f64) {
 fn spin_towards(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, metres: f64, share: f64,
 ) {
-    let p = cfg.replay
-    let (u, v) = pack_position(p.layout, (st.packs_killed % p.size()).to_u64())
-    let d = distance(st.stand_x, st.stand_y, u, v)
-    if d > 1e-9 {
-        let go = std.f64.min(metres, d)
-        st.stand_x += (u - st.stand_x) * go / d
-        st.stand_y += (v - st.stand_y) * go / d
-    }
+    walk_to_target(mut st, cfg, metres)
     let hit = st.last_spin
     hit.damage *= share
     hit.poison_stacks *= share
@@ -447,9 +422,9 @@ fn burst_around(
     if same {
         let first = st.packs_killed % n
         let pack = st.packs_killed - first
-        if !survived { hits_target = in_pack_radius(cfg.replay, origin.to_u64(), first.to_u64(), radius) }
+        if !survived { hits_target = in_pack_radius(st.foes, origin.to_u64(), first.to_u64(), radius) }
         for j in (first + 1i32)..n {
-            if !in_pack_radius(cfg.replay, origin.to_u64(), j.to_u64(), radius) { continue }
+            if !in_pack_radius(st.foes, origin.to_u64(), j.to_u64(), radius) { continue }
             poison_nearby(mut st, cfg, mut session, t, pack + j, burst)
             let _ = hurt_nearby(mut st, cfg, mut session, t, burst.damage, pack + first, pack + j)
         }

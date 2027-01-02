@@ -32,6 +32,7 @@ pub struct PackReplay {
     pub hoi_radius: f64 = 1.6,
     pub hoc_radius: f64 = 2.0,
     pub radius_scale: f64 = 1.0,
+    pub foe_speed: f64 = 1.0,       // 0 in tests that need every enemy to stay where it is
 }
 
 // What happened in a replay, so that a variant without it need not run.
@@ -51,6 +52,7 @@ pub fn PackReplay.goal(p: PackReplay) -> i32 { if p.layout == .Off { 0i32 } else
 pub fn PackReplay.is_wave(p: PackReplay) -> bool { p.layout == .Runic }
 
 // Order and positions from cb585a6f^:src/sebbuild_poe2/invoker/sim.py:13670-13714.
+// Where a pack stands before it notices the character (foes.blood moves it from there).
 // No assumed secondary projectile collisions or AoE kills. Follow the template
 // in order, closing any gap beyond the attack's reach before attacking.
 priv fn pack_position(layout: PackLayout, k: u64) -> (f64, f64) {
@@ -107,7 +109,7 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
 // (PoB2 0.28 Data/Misc.lua:384, `PlayerMovementSpeed` in Modules/Data.lua:304), 10 units to a metre.
 pub const WALK_M_S: f64 = 3.7
 
-// Metres to walk from a finished pack until the next one is in weapon range.
+// Metres from a finished pack until the next one, where it stands, is in weapon range.
 // maa_sword/engine.py:17634-17676 (cb585a6f^) names these distances for its dense,
 // chained, sparse and wave encounters. No source gives the spacing on real maps.
 pub fn PackReplay.gap_m(p: PackReplay) -> f64 {
@@ -118,32 +120,6 @@ pub fn PackReplay.gap_m(p: PackReplay) -> f64 {
         .Wide => 11.0,
         .Runic => 3.5,
     }
-}
-
-// The part of that gap an attack's own dash covers, or Eviscerate's zone.
-fn dash_over_gap_m(p: PackReplay, ambush: bool) -> f64 {
-    let dash = if ambush { std.f64.max(p.swing.dash_m, p.swing.ambush_dash_m) } else { p.swing.dash_m }
-    if p.swing.zone_grows { dash = std.f64.max(dash, p.strike_zone_m(0i32)) }
-    std.f64.max(0.0, dash - p.weapon_m)
-}
-
-// Seconds to walk the gap when `covered` metres of it are crossed some other way.
-fn gap_walk_s(p: PackReplay, speed_pct: f64, covered: f64) -> f64 {
-    let speed = std.f64.max(0.5, 1.0 + speed_pct / 100.0)
-    std.f64.max(0.0, p.gap_m() - covered) / (WALK_M_S * speed)
-}
-
-// One paid movement interval after a complete pack, never concurrent with an attack.
-// Within a pack the character walks from where it stands until the next
-// target is in reach.
-priv fn pack_travel(p: PackReplay, speed_pct: f64, kills: i32, x: f64, y: f64, ambush: bool) -> f64 {
-    let speed = std.f64.max(0.5, 1.0 + speed_pct / 100.0)
-    let k = (kills % p.size()).to_u64()
-    if k == 0u64 { return gap_walk_s(p, speed_pct, dash_over_gap_m(p, ambush)) }
-    let (u, v) = pack_position(p.layout, k)
-    let reach = std.f64.max(std.f64.max(p.reach_m, p.swing.dash_m), p.strike_zone_m(0i32))
-    if ambush { reach = std.f64.max(reach, p.ambush_reach_m) }
-    std.f64.max(0.0, distance(x, y, u, v) - reach) / (WALK_M_S * speed)
 }
 
 // Eviscerate.txt:49-60,253-257. The benchmark permits one adjacent
@@ -161,10 +137,10 @@ fn eviscerate_bonus(cfg: TimelineConfig, killed_index: i32) -> i32 {
 }
 
 // No explosion reaches across packs.
-fn in_pack_radius(p: PackReplay, from: u64, to: u64, radius: f64) -> bool {
-    if radius <= 0.0 || from == to || to >= p.size().to_u64() { return false }
-    let (x, y) = pack_position(p.layout, from)
-    let (u, v) = pack_position(p.layout, to)
+fn in_pack_radius(f: Foes, from: u64, to: u64, radius: f64) -> bool {
+    if radius <= 0.0 || from == to { return false }
+    let (x, y) = (f.x[from], f.y[from])
+    let (u, v) = (f.x[to], f.y[to])
     (x-u)*(x-u) + (y-v)*(y-v) <= radius * radius
 }
 
@@ -191,7 +167,7 @@ fn splash_from(
     let pack = origin - from
     let dealt = 0.0
     for j in (from + 1i32)..n {
-        if !in_pack_radius(cfg.replay, from.to_u64(), j.to_u64(), radius) { continue }
+        if !in_pack_radius(st.foes, from.to_u64(), j.to_u64(), radius) { continue }
         let (hit, dead) = hurt_nearby(mut st, cfg, mut session, t, damage, origin, pack + j)
         dealt = dealt + hit
         if wound > 0.0 && hit > 0.0 && !dead {
@@ -224,7 +200,7 @@ fn hurt_nearby(
     st.near[idx] = NearEnemy {}
     if blast > 0.0 {
         for j in (first % n + 1i32)..n {
-            if !in_pack_radius(cfg.replay, idx, j.to_u64(), 1.8 * live_replay(st, cfg, t).radius_scale) { continue }
+            if !in_pack_radius(st.foes, idx, j.to_u64(), 1.8 * live_replay(st, cfg, t).radius_scale) { continue }
             let (more, _) = hurt_nearby(mut st, cfg, mut session, t, blast, first, pack + j)
             dealt = dealt + more
         }

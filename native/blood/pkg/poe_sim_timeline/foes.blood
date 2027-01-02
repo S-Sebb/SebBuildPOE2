@@ -1,0 +1,156 @@
+// Where the enemies of a pack stand, and how they walk up to the character.
+//
+// ASSUMPTIONS.md G-CLR-01. Speed, reach and the share of ranged monsters come from the 611
+// monsters in PoB2 0.28 Data/Spectres.lua, which is generated from the game files. 10 units are
+// a metre, and the character's own `base_speed` of 37 is on the same scale.
+namespace sebbuild.poe_sim_timeline
+
+// `baseMovementSpeed` of the 446 melee monsters in metres per second: the middle of each tenth.
+const FOE_SPEED_M_S: [f64; 10] = [0.9, 1.1, 1.6, 2.3, 3.2, 3.5, 4.0, 4.3, 4.7, 5.6]
+// 165 of the 611 are tagged "ranged" or "caster". They shoot from where they stand.
+const FOE_RANGED_SHARE: f64 = 0.27
+// Median `attackRange` of the melee monsters. Assumed to run from centre to centre.
+const FOE_REACH_M: f64 = 1.2
+// poe2db.tw/us/Monster, Monster Rare Stats: base_movement_velocity_+% 10.
+const RARE_FOE_SPEED: f64 = 1.10
+// From how far a monster notices a character outside Stealth. Nothing in the game data says.
+// The owner (2027-01-02, from memory): a circle about as wide as the screen is high. Estimate
+// of half that height: 8.5 to 10 m are visible to each side of a 16:9 screen, 9/16 of that is
+// 4.8 to 5.6 m, and a tilted camera shows a little more (G-CLR-01).
+const FOE_NOTICE_M: f64 = 5.5
+
+@derive(Copy)
+pub struct Foes {
+    x: [f64; 10] = [0.0; 10],
+    y: [f64; 10] = [0.0; 10],
+    speed: [f64; 10] = [0.0; 10],   // 0 for one that stands still
+    noticed: [bool; 10] = [false; 10],
+    t: f64 = 0.0,                   // the time these positions belong to
+}
+
+// An even spread over the enemies in a fixed order, as for their Life but independent of it.
+priv fn spread(number: i32, step: f64) -> f64 {
+    let u = (number + 1i32).to_f64() * step
+    u - std.f64.floor(u)
+}
+
+fn foe_speed(cfg: TimelineConfig, number: i32) -> f64 {
+    if spread(number, 0.7320508075688772) < FOE_RANGED_SHARE { return 0.0 }
+    let tenth = std.f64.floor(10.0 * spread(number, 0.41421356237309515)).to_u64()
+    cfg.replay.foe_speed * FOE_SPEED_M_S[tenth] * (if pack_power(cfg, number) == 5.0 { RARE_FOE_SPEED } else { 1.0 })
+}
+
+// A pack before anyone in it has moved.
+fn foes_at_rest(layout: PackLayout) -> Foes {
+    let f = Foes {}
+    for k in 0u64..10u64 {
+        let (x, y) = pack_position(layout, k)
+        f.x[k] = x
+        f.y[k] = y
+    }
+    f
+}
+
+fn foes_of_pack(cfg: TimelineConfig, pack: i32, t: f64) -> Foes {
+    let f = foes_at_rest(cfg.replay.layout)
+    f.t = t
+    let n = cfg.replay.size()
+    for k in 0i32..n { f.speed[k.to_u64()] = foe_speed(cfg, pack * n + k) }
+    f
+}
+
+// Keywords.txt:7288. Enemies are not aware of a character in Stealth, and lose track of it.
+priv fn unseen(st: TimelineState) -> bool { st.util.ambush_pending }
+
+// Everyone alive who has noticed the character walks towards where it stands at time `t`.
+// It came there from `(from_x, from_y)` at an even pace since the last call.
+priv fn foes_follow(mut st: TimelineState, cfg: TimelineConfig, t: f64, from_x: f64, from_y: f64) {
+    let dt = t - st.foes.t
+    st.foes.t = t
+    let n = cfg.replay.size()
+    if dt <= 0.0 || n == 0i32 || st.entered != st.packs_killed / n || unseen(st) { return }
+    for j in (st.packs_killed % n)..n {
+        let k = j.to_u64()
+        if st.foes.speed[k] <= 0.0 { continue }
+        let (x, y) = (st.foes.x[k], st.foes.y[k])
+        let d = distance(x, y, st.stand_x, st.stand_y)
+        let s = dt
+        if !st.foes.noticed[k] {
+            if d > FOE_NOTICE_M { continue }
+            st.foes.noticed[k] = true
+            let before = distance(x, y, from_x, from_y)
+            if before > FOE_NOTICE_M { s = dt * (FOE_NOTICE_M - d) / (before - d) }
+        }
+        if d <= FOE_REACH_M { continue }
+        let go = std.f64.min(s * st.foes.speed[k], d - FOE_REACH_M) / d
+        st.foes.x[k] = x + (st.stand_x - x) * go
+        st.foes.y[k] = y + (st.stand_y - y) * go
+    }
+}
+
+/// The enemies' own steps up to now, while the character stood, attacked or used something.
+fn foes_walk(mut st: TimelineState, cfg: TimelineConfig) {
+    let (x, y) = (st.stand_x, st.stand_y)
+    foes_follow(mut st, cfg, st.t, x, y)
+}
+
+/// Move the character up to `metres` closer to its target, by any means.
+fn step_to_target(mut st: TimelineState, cfg: TimelineConfig, metres: f64) {
+    let k = (st.packs_killed % cfg.replay.size()).to_u64()
+    let (x, y) = (st.stand_x, st.stand_y)
+    let d = distance(x, y, st.foes.x[k], st.foes.y[k])
+    if d <= 1e-9 { return }
+    let go = std.f64.clamp(metres, 0.0, d)
+    st.stand_x = x + (st.foes.x[k] - x) * go / d
+    st.stand_y = y + (st.foes.y[k] - y) * go / d
+    if k == 0u64 && st.packs_killed > 0i32 { st.between_packs_m += go }
+}
+
+/// The character walked `metres` towards its target until now, and the enemies towards it.
+fn walk_to_target(mut st: TimelineState, cfg: TimelineConfig, metres: f64) {
+    let (x, y) = (st.stand_x, st.stand_y)
+    step_to_target(mut st, cfg, metres)
+    foes_follow(mut st, cfg, st.t, x, y)
+}
+
+fn walk_m_s(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
+    WALK_M_S * std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, t) / 100.0)
+}
+
+/// Seconds until two who are `d` metres apart are within `stop`: one walks at `own`, the other
+/// at `foe` once it notices, and that one stops at its own reach.
+fn closing_s(d: f64, stop: f64, own: f64, foe: f64) -> f64 {
+    if d <= stop { return 0.0 }
+    if foe <= 0.0 { return (d - stop) / own }
+    let near = std.f64.max(stop, FOE_NOTICE_M)
+    let met = std.f64.max(stop, FOE_REACH_M)
+    let far_s = std.f64.max(0.0, d - near) / own
+    let both_s = std.f64.max(0.0, std.f64.min(d, near) - met) / (own + foe)
+    far_s + both_s + (std.f64.min(d, met) - stop) / own
+}
+
+// How near the next target must be before the attack starts. Across the gap between packs only
+// the weapon's own range and a dash or zone count, as the gap is measured to that range.
+fn start_m(p: PackReplay, first: bool, ambush: bool) -> f64 {
+    let zone = if first && !p.swing.zone_grows { 0.0 } else { p.strike_zone_m(0i32) }
+    let m = std.f64.max(std.f64.max(if first { p.weapon_m } else { p.reach_m }, p.swing.dash_m), zone)
+    if ambush { std.f64.max(m, if first { p.swing.ambush_dash_m } else { p.ambush_reach_m }) } else { m }
+}
+
+/// Seconds to walk, at `pace` times the usual speed, until the next attack can start.
+fn travel_s(st: TimelineState, cfg: TimelineConfig, t: f64, pace: f64, ambush: bool) -> f64 {
+    let n = cfg.replay.size()
+    if n == 0i32 { return 0.0 }
+    let stop = if st.walk_stop_m > 0.0 { st.walk_stop_m } else { start_m(live_replay(st, cfg, t), st.packs_killed % n == 0i32, ambush) }
+    walk_within_s(st, cfg, t, pace, stop)
+}
+
+fn walk_to_reach_s(st: TimelineState, cfg: TimelineConfig, reach: f64) -> f64 {
+    if cfg.replay.size() == 0i32 { 0.0 } else { walk_within_s(st, cfg, st.t, 1.0, reach) }
+}
+
+priv fn walk_within_s(st: TimelineState, cfg: TimelineConfig, t: f64, pace: f64, stop: f64) -> f64 {
+    let k = (st.packs_killed % cfg.replay.size()).to_u64()
+    let foe = if unseen(st) { 0.0 } else { st.foes.speed[k] }
+    closing_s(distance(st.stand_x, st.stand_y, st.foes.x[k], st.foes.y[k]), stop, pace * walk_m_s(st, cfg, t), foe)
+}
