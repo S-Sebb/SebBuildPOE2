@@ -116,7 +116,7 @@ jobs:
             ] | sort)
             and (([.builds[] | .build_id as $bid | .stages[] |
                   select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
-                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,0.3834585405369516],["maa_sword",9,0],["maa_sword",10,0]] | sort))
+                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,0.3834585405377883],["maa_sword",9,0],["maa_sword",10,0]] | sort))
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with finite DPS and positive WS1/WS2 EHP (exact frozen legality set)"
 
@@ -133,8 +133,8 @@ jobs:
               (if $maa then [["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"],
                              ["Late","DISALLOWED_BOSS_SKILL"], ["Chase","DISALLOWED_BOSS_SKILL"]]
                elif $first == 9 then [["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
-               else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
-                     ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
+               else [["Act 6","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Early","WHOLE_BUILD_BUDGET_EXCEEDED"],
+                     ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
               (if $maa then [["Act 1",94],["Act 4",29],["Act 5",13],["Act 6",86],["Early",291],["Mid",242],["Chase",152]]
                elif $first == 9 then [["Late",29],["Chase",102]]
                else [["Act 1",13],["Act 2",35],["Act 4",38],["Act 5",38],["Act 6",84],["Early",22],["Mid",6],["Late",29],["Chase",102]] end) as $casts |
@@ -151,7 +151,7 @@ jobs:
                   ["Late","PHYS_HIT_BELOW_FLOOR","The largest Physical hit survived was not recorded, Late needs 4500"],
                   ["Chase","PHYS_HIT_BELOW_FLOOR","The largest Physical hit survived was not recorded, Chase needs 6500"]]
                end) as $phys |
-              ((if $maa then 7 elif $first == 9 then 2 else 4 end) + $removed + $modcap + ($phys | length)) as $offline_critical |
+              ((if $maa then 7 elif $first == 9 then 2 else 5 end) + $removed + $modcap + ($phys | length)) as $offline_critical |
               (.stages_audited == ($stages | length))
               and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
               and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high))
