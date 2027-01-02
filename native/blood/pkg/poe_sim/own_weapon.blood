@@ -23,7 +23,6 @@ fn own_ailment(
     if !ws.is_dual_wield { return OwnAilment { chance: p[0] } }
     let chance = (p[0] + p[1]) / 2.0
     if p[0] == p[1] || ws.hands[0] == ws.hands[1] { return OwnAilment { chance } }
-    let at = sebbuild.poe_sim_hit.HitDynState.default()
     let mean = ailment_source(tpl, with_chaos)
     if mean <= 0.0 { return OwnAilment { chance } }
     let sum = 0.0
